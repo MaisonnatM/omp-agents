@@ -26,8 +26,8 @@ The user picks it under Settings › Preferences › **Custom theme**; the page 
    - `name`: what Settings lists.
    - `light`, `dark`: the colors of each scheme, at least one of them. A theme that sets only one pins the page to that scheme; one that sets both follows the user's **Theme** choice.
    - `backdrop`: optional, a file in the same directory: `.svg`, `.png`, `.jpg`, `.webp`, `.gif`, `.avif`, `.mp4`, `.webm`, `.m4v`, or `.mov`.
-     It shows behind the sidebar and the tab strip, scaled to cover the window.
-   - `glass`: optional, `true` to make `background`, `card`, and `sidebar` translucent so the backdrop also shows through the panels.
+     It shows around the page panel, behind the sidebar and the tab strip, under a light wash of your `sidebar` color, scaled to cover the window.
+   - `glass`: optional, `true` to frost the page panel so the backdrop also shows, blurred, behind the conversation.
 3. Write the backdrop file, if any, beside it.
 4. Tell the user to pick the theme in Settings › Preferences › **Custom theme**, unless it is already picked.
 
@@ -37,7 +37,7 @@ Keys you leave out keep the app's own color for that scheme.
 
 ## Make it readable
 
-- Keep `foreground` on `background`, and `sidebar-foreground` on `sidebar`, at a contrast of 4.5:1 or more; check each pair you set.
+- Keep `foreground` on `background` at a contrast of 4.5:1 or more, and `sidebar-foreground` on the backdrop's busiest area under 40% of `sidebar`; keep the backdrop calm where the sidebar's text sits.
 - `hover` and `active` are washes over a row, such as `rgb(255 255 255 / 0.05)`, not solid colors.
 - Settings names a theme the server could not read, with why: fix that before you report done.
 

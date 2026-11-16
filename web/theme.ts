@@ -1,7 +1,7 @@
 import { useEffect, useSyncExternalStore } from "react";
 import { getJson } from "./api";
 import { onStoredChange, useStoredState } from "./stored-state";
-import { GLASS_TOKENS, type ThemeEntry } from "../src/shared/themes";
+import type { ThemeEntry } from "../src/shared/themes";
 
 /** The page's color scheme: follow the OS, or pin light or dark. */
 export type Theme = "system" | "light" | "dark";
@@ -66,12 +66,8 @@ function applyStoredTheme(): void {
 	const colors = (custom && (dark ? custom.dark : custom.light)) ?? {};
 	// `html:root` outranks both `:root` and `.dark` in `globals.css`.
 	style.textContent = `html:root{${Object.entries(colors).map(([token, color]) => `--${token}:${color};`).join("")}}`;
-	if (custom?.glass && custom.backdrop) {
-		// Glass mixes the scheme's surfaces, as the theme or the app sets them, with transparency, so the backdrop shows through the panels.
-		const computed = getComputedStyle(root);
-		const glass = GLASS_TOKENS.map(token => `--${token}:color-mix(in srgb, ${computed.getPropertyValue(`--${token}`).trim()} 78%, transparent);`).join("");
-		style.textContent += `html:root{${glass}}`;
-	}
+	// Glass frosts the page panel so the backdrop shows blurred behind the conversation; the tokens stay opaque for the surfaces that mask.
+	root.toggleAttribute("data-theme-glass", Boolean(custom?.glass && custom.backdrop));
 	if (applied !== custom) {
 		applied = custom;
 		emit();

@@ -23,7 +23,7 @@ The directory sits under omp's agent directory because `/api/media` already serv
 
 - Colors are a fixed list of CSS custom properties, each value checked so it cannot leave its declaration or load a URL.
 - A backdrop is an image or a video drawn as `<img>` or `<video>`, so an SVG's animation runs and its script never does.
-- `glass` mixes the background, card, and sidebar colors with transparency so the backdrop shows through the panels.
+- The backdrop shows around the page panel under a 40% wash of the sidebar color, as Claude Code's shows at the window's edges; `glass` frosts the page panel so it also shows, blurred, behind the conversation, and leaves the color tokens opaque for the surfaces that mask content.
 - A theme with one scheme pins the page to it, as Claude Code's backdrop can override the color scheme.
 - The chosen theme's id follows the user through preferences sync; the theme's files do not.
 

@@ -38,9 +38,6 @@ export const THEME_TOKENS = [
 
 export type ThemeToken = (typeof THEME_TOKENS)[number];
 
-/** The tokens glass mixes with transparency, so a backdrop shows through the panels. */
-export const GLASS_TOKENS: readonly ThemeToken[] = ["background", "card", "sidebar"];
-
 export type ThemeColors = Partial<Record<ThemeToken, string>>;
 
 /** One color scheme's tokens; a theme sets either scheme or both, and one that sets a single scheme pins the page to it. */
