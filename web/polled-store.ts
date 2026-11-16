@@ -173,6 +173,10 @@ export function createPolledStore<T>({ url, cache, pollMs = POLL_MS }: PolledSto
 		use: (scope: string | null = null): PolledEntry<T> => useEntry(scope, false),
 		/** `scope`'s entry, read again now and every `pollMs` while mounted and `enabled`, showing the kept read meanwhile. */
 		usePolling: (scope: string | null = null, enabled = true): PolledEntry<T> => useEntry(scope, enabled),
+		/** `scope`'s entry now, for code outside React. */
+		get: (scope: string | null = null): PolledEntry<T> => entries.get(scope ?? ""),
+		/** Calls `listener` on each change to `scope`'s entry, for code outside React, until the returned function is called. */
+		subscribe: (listener: () => void, scope: string | null = null): (() => void) => entries.subscribe(scope ?? "", listener),
 		poll,
 		refresh,
 		update: changeAnswer,

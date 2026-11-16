@@ -69,8 +69,6 @@ export function createRoutes(env: RouteEnv): Routes {
 	const routes: Routes = {
 		...sessionRoutes(kit, env.sessions),
 		"/api/readiness/starter-kit": { GET: kit.get(() => answer(readStarterKitStatus)) },
-		/** `GET /api/themes`: the dashboard themes in `~/.omp/agent/dashboard-themes/`, each `ThemeEntry` a theme or why its files are not one. */
-		"/api/themes": { GET: kit.get(() => answer(() => readThemes())) },
 		"/api/readiness/terminal-sessions": {
 			GET: kit.get(() => answer(readCollabAutoStart)),
 			PUT: kit.write(
@@ -91,6 +89,8 @@ export function createRoutes(env: RouteEnv): Routes {
 				)(req, server);
 			},
 		},
+		/** `GET /api/themes`: the dashboard themes in `~/.omp/agent/dashboard-themes/`, each `ThemeEntry` a theme or why its files are not one. */
+		"/api/themes": { GET: kit.get(() => answer(() => readThemes())) },
 		...integrationRoutes(kit, env.integrations),
 		...providerRoutes(kit),
 		...pullRequestRoutes(kit, env.pullRequests),

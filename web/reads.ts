@@ -15,6 +15,7 @@ import type { DevServerRequest, DevServerStart, LiveSessionProcesses, ProcessSto
 import type { CollabAutoStart, StarterKitStatus, TerminalAccess } from "../src/shared/readiness";
 import type { SourceControlAnswer } from "../src/shared/source-control";
 import type { WorkspaceChange } from "../src/shared/workspaces";
+import { decodeThemes, type ThemeEntry } from "../src/shared/themes";
 import { errorText } from "../src/json";
 import { getJson, putJson } from "./api";
 import { createPolledStore } from "./polled-store";
@@ -165,6 +166,11 @@ export const sessionUsageStore = createPolledStore<AnalyticsSession | null>({
 	url: session => `/api/analytics/session?${new URLSearchParams({ session: session ?? "" })}`,
 	pollMs: 5_000,
 });
+/**
+ * The dashboard themes in `~/.omp/agent/dashboard-themes/`, kept in localStorage so the first paint already wears the chosen one,
+ * and read every few seconds while one is chosen or Settings lists them, so an agent's edit shows without a reload.
+ */
+export const themesStore = createPolledStore<ThemeEntry[]>({ url: () => "/api/themes", pollMs: 4_000, cache: { key: "omp-agents.themes", decode: decodeThemes } });
 
 export async function setTerminalAccess(access: TerminalAccess): Promise<void> {
 	const answer = await putJson<CollabAutoStart>("/api/readiness/terminal-sessions", { access });

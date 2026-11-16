@@ -430,11 +430,10 @@
   }
 }
 
-/* A glass dashboard theme frosts the page panel, so its backdrop shows blurred behind the conversation (`data-theme-glass`, `web/theme.ts`). */
+/* A glass dashboard theme frosts the page panel, so its backdrop shows blurred behind the conversation (`data-theme-glass`, `web/dashboard-theme.ts`). */
 html[data-theme-glass] [data-slot="sidebar-inset"] {
-  background: color-mix(in srgb, var(--background) var(--glass-opacity), transparent);
-  -webkit-backdrop-filter: blur(32px) saturate(var(--glass-saturation));
-  backdrop-filter: blur(32px) saturate(var(--glass-saturation));
+  --glass-blur: 32px;
+  @apply surface-glass;
 }
 
 @layer base {

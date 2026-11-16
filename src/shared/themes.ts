@@ -1,5 +1,4 @@
 import { isObject } from "../json";
-import { MEDIA_FILE_TYPES } from "./transcript";
 
 /**
  * The color tokens a dashboard theme may set, by their CSS custom property name without the `--`.
@@ -40,72 +39,68 @@ export type ThemeToken = (typeof THEME_TOKENS)[number];
 
 export type ThemeColors = Partial<Record<ThemeToken, string>>;
 
-/** One color scheme's tokens; a theme sets either scheme or both, and one that sets a single scheme pins the page to it. */
+/** A dashboard theme as `GET /api/themes` lists it; a theme sets either scheme or both. */
 export interface DashboardTheme {
 	/** The theme's directory name under `~/.omp/agent/dashboard-themes/`. */
 	id: string;
 	name: string;
 	light: ThemeColors | null;
 	dark: ThemeColors | null;
-	/** The absolute path of the image or video drawn behind the window, or `null` for none. */
-	backdrop: string | null;
-	/** Whether the panels let the backdrop show through. */
+	/** The image or video drawn behind the window: its `/api/media` address, which changes with the file, and whether it plays. */
+	backdrop: { src: string; video: boolean } | null;
+	/** Whether the page panel frosts so the backdrop shows behind it; only a theme with a backdrop sets it. */
 	glass: boolean;
 }
 
-/** A theme directory whose `theme.json` the server could not read, with why, so the settings page names it. */
-export interface BrokenTheme {
-	id: string;
-	problem: string;
-}
+/** A listed theme, or a theme directory the server could not read with why, so the settings page names it. */
+export type ThemeEntry = ({ ok: true } & DashboardTheme) | { ok: false; id: string; problem: string };
 
-/** A theme as the server lists it, with `version`, the latest change to its files in ms, so the page reloads a backdrop rewritten in place. */
-export type ThemeEntry = ({ ok: true; version: number } & DashboardTheme) | ({ ok: false } & BrokenTheme);
+/** Why a theme cannot be used, in words for the settings page. */
+export class ThemeProblem extends Error {}
 
 const TOKENS: ReadonlySet<string> = new Set(THEME_TOKENS);
 
 // A CSS color: a hex, a named color, or a function such as `oklch()`, `rgb()`, or `color-mix()`, with no `;`, `{`, `}`, quotes, or `url(` that could leave the declaration.
 const COLOR = /^(?!.*url\()[#a-z0-9(),.%/ +-]{1,120}$/i;
 
-export const MAX_THEME_ID_LENGTH = 64;
-const THEME_ID = /^[a-z0-9][a-z0-9-]*$/;
-
-/** Whether `id` can name a theme directory: lowercase letters, digits, and hyphens. */
-export const isThemeId = (id: string): boolean => id.length <= MAX_THEME_ID_LENGTH && THEME_ID.test(id);
-
-/** The extension of a backdrop file the page can draw, or `null`. */
-export function backdropExtension(file: string): string | null {
-	const extension = file.slice(file.lastIndexOf(".") + 1).toLowerCase();
-	return file.includes(".") && extension in MEDIA_FILE_TYPES ? extension : null;
-}
-
-function colorsOf(value: unknown, scheme: string): ThemeColors | null | string {
+/**
+ * One scheme's colors, each a known token set to a color that cannot leave its CSS declaration, or `null` when unset; throws a
+ * {@link ThemeProblem} otherwise. The server checks `theme.json` with it, and the page checks its cached listing before drawing it.
+ */
+export function themeColors(value: unknown, scheme: string): ThemeColors | null {
 	if (value === undefined || value === null) return null;
-	if (!isObject(value)) return `"${scheme}" must be an object of colors.`;
+	if (!isObject(value)) throw new ThemeProblem(`"${scheme}" must be an object of colors.`);
 	const colors: ThemeColors = {};
 	for (const [token, color] of Object.entries(value)) {
-		if (!TOKENS.has(token)) return `"${scheme}.${token}" is not a theme color; use one of ${THEME_TOKENS.join(", ")}.`;
-		if (typeof color !== "string" || !COLOR.test(color.trim())) return `"${scheme}.${token}" must be a CSS color, such as "#1e1e2e" or "oklch(0.7 0.1 250)".`;
+		if (!TOKENS.has(token)) throw new ThemeProblem(`"${scheme}.${token}" is not a theme color; use one of ${THEME_TOKENS.join(", ")}.`);
+		if (typeof color !== "string" || !COLOR.test(color.trim())) throw new ThemeProblem(`"${scheme}.${token}" must be a CSS color, such as "#1e1e2e" or "oklch(0.7 0.1 250)".`);
 		colors[token as ThemeToken] = color.trim();
 	}
 	return colors;
 }
 
-/**
- * The theme `json` describes, with `backdrop` still the file name as written, or why it is not one.
- * `json` is `{ name, light?, dark?, backdrop?, glass? }`, with at least one of `light` and `dark`.
- */
-export function parseTheme(id: string, json: unknown): DashboardTheme | string {
-	if (!isObject(json)) return "theme.json must hold an object.";
-	const name = typeof json.name === "string" && json.name.trim() ? json.name.trim().slice(0, 60) : id;
-	const light = colorsOf(json.light, "light");
-	if (typeof light === "string") return light;
-	const dark = colorsOf(json.dark, "dark");
-	if (typeof dark === "string") return dark;
-	if (!light && !dark) return 'Set "light", "dark", or both.';
-	const { backdrop, glass } = json;
-	if (backdrop !== undefined && (typeof backdrop !== "string" || backdrop.includes("/") || backdrop.includes("\\") || !backdropExtension(backdrop)))
-		return `"backdrop" must name a file in the theme's directory, one of ${Object.keys(MEDIA_FILE_TYPES).map(extension => `.${extension}`).join(", ")}.`;
-	if (glass !== undefined && typeof glass !== "boolean") return '"glass" must be true or false.';
-	return { id, name, light, dark, backdrop: backdrop ?? null, glass: glass === true };
+/** The scheme a theme with one scheme pins the page to, or `null` for a theme with both. */
+export const pinnedScheme = (theme: DashboardTheme): "light" | "dark" | null => (theme.light && theme.dark ? null : theme.light ? "light" : "dark");
+
+function decodeEntry(raw: unknown): ThemeEntry | null {
+	if (!isObject(raw) || typeof raw.id !== "string") return null;
+	if (raw.ok === false) return typeof raw.problem === "string" ? { ok: false, id: raw.id, problem: raw.problem } : null;
+	const { backdrop } = raw;
+	if (typeof raw.name !== "string" || typeof raw.glass !== "boolean") return null;
+	const drawn = backdrop === null ? null : isObject(backdrop) && typeof backdrop.src === "string" && backdrop.src.startsWith("/api/media?") && typeof backdrop.video === "boolean" ? { src: backdrop.src, video: backdrop.video } : undefined;
+	if (drawn === undefined) return null;
+	try {
+		const light = themeColors(raw.light, "light");
+		const dark = themeColors(raw.dark, "dark");
+		return { ok: true, id: raw.id, name: raw.name, light, dark, backdrop: drawn, glass: raw.glass };
+	} catch {
+		return null;
+	}
+}
+
+/** A listing kept in localStorage, checked as the server checks `theme.json` since its colors go into a style element; `null` when any entry is off. */
+export function decodeThemes(raw: unknown): ThemeEntry[] | null {
+	if (!Array.isArray(raw)) return null;
+	const themes = raw.map(decodeEntry);
+	return themes.every(theme => theme !== null) ? (themes as ThemeEntry[]) : null;
 }
