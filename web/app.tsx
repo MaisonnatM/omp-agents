@@ -6,6 +6,7 @@ import { SidebarInset, SidebarProvider, type SidebarSide } from "@/components/ui
 import { errorText } from "../src/json";
 import { AppSidebar } from "./components/app-sidebar";
 import { routineSessionIdsOf } from "./routines-model";
+import { ThemeBackdrop } from "./components/theme-backdrop";
 import { CommandPalette } from "./components/command-palette/command-palette";
 import { WindowHeader } from "./components/header-controls";
 import {
@@ -264,7 +265,8 @@ export function App() {
 				<ScheduledSends.Provider value={state.scheduled}>
 					<OpenProjectsContext.Provider value={projects}>
 					<SessionListsContext.Provider value={sessions}>
-						<div className="flex h-svh flex-col bg-sidebar">
+						<div className="relative isolate flex h-svh flex-col bg-sidebar">
+							<ThemeBackdrop />
 							{/* The sidebar runs the window's height; the header sits right of it, above the page and the details sidebar, each an inset panel on the sidebar's color. */}
 							<SidebarProvider
 								className="group/window grid min-h-0 flex-1 grid-cols-[auto_minmax(0,1fr)_auto] grid-rows-[var(--window-header-height)_minmax(0,1fr)] pr-1.5 pb-1.5 [grid-template-areas:'sidebar_header_header'_'sidebar_page_details']"

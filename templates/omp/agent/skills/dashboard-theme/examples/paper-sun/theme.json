@@ -1,0 +1,21 @@
+{
+  "name": "Paper sun",
+  "light": {
+    "background": "#fffaf0",
+    "card": "#fffdf7",
+    "popover": "#fffdf7",
+    "sidebar": "#f6ecd8",
+    "foreground": "#2b2118",
+    "card-foreground": "#2b2118",
+    "popover-foreground": "#2b2118",
+    "sidebar-foreground": "#2b2118",
+    "muted": "#f3e9d6",
+    "muted-foreground": "#6e5e4c",
+    "accent": "#f1e4cb",
+    "sidebar-accent": "#ecdcbf",
+    "primary": "#c2531b",
+    "border": "#eadcc3",
+    "selected": "#e8d2ab"
+  },
+  "backdrop": "backdrop.svg"
+}

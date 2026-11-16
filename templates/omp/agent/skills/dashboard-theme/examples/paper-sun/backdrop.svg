@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1000" preserveAspectRatio="xMidYMid slice">
+  <style>
+    @media (prefers-reduced-motion: no-preference) {
+      .sun { animation: glow 30s ease-in-out infinite alternate; transform-origin: 1300px 160px; }
+    }
+    @keyframes glow { from { transform: scale(1); opacity: 0.8; } to { transform: scale(1.15); opacity: 1; } }
+  </style>
+  <rect width="1600" height="1000" fill="#f6ecd8"/>
+  <circle class="sun" cx="1300" cy="160" r="260" fill="#f4b860" opacity="0.8"/>
+  <path d="M0 820 Q400 720 800 800 T1600 760 V1000 H0 Z" fill="#ecd3a8"/>
+</svg>

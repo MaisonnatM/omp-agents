@@ -7,6 +7,7 @@ import { isObject } from "../json";
 /** The localStorage keys that hold the user's own choices; widths, folds, drafts, and caches describe this machine and stay on it. */
 export const PORTABLE_PREFERENCES = [
 	"omp-agents.theme",
+	"omp-agents.custom-theme",
 	"omp-agents.hide-tool-calls",
 	"omp-agents.hide-thinking",
 	"omp-agents.sidebar-tabs",

@@ -15,6 +15,7 @@ import { readStarterKitStatus } from "../readiness";
 import { storageRoutes, type StorageRoutesEnv } from "./storage-routes";
 import { routeKit, type Routes, type SessionRoutesEnv } from "./route-kit";
 import { dashboardRoutes, type DashboardRoutesEnv } from "./dashboard-routes";
+import { readThemes } from "../themes";
 import { fileRoutes, type FileRoutesEnv } from "./file-routes";
 import { integrationRoutes } from "./integration-routes";
 import { processRoutes, type ProcessRoutesEnv } from "./process-routes";
@@ -68,6 +69,8 @@ export function createRoutes(env: RouteEnv): Routes {
 	const routes: Routes = {
 		...sessionRoutes(kit, env.sessions),
 		"/api/readiness/starter-kit": { GET: kit.get(() => answer(readStarterKitStatus)) },
+		/** `GET /api/themes`: the dashboard themes in `~/.omp/agent/dashboard-themes/`, each `ThemeEntry` a theme or why its files are not one. */
+		"/api/themes": { GET: kit.get(() => answer(() => readThemes())) },
 		"/api/readiness/terminal-sessions": {
 			GET: kit.get(() => answer(readCollabAutoStart)),
 			PUT: kit.write(

@@ -140,6 +140,8 @@
   The server keeps them too, so every window you open shows the same, and **Sync** carries them to your other machines.
   The width of a sidebar or a split, a folded section, and what you last picked in a menu stay with the browser that set them.
   **Theme**: **System** follows the computer's light or dark setting, and **Light** and **Dark** pin one; it applies at once and does not change omp's terminal theme.
+  **Custom theme** picks a theme an agent wrote in `~/.omp/agent/dashboard-themes/` with the `dashboard-theme` skill: colors, and a backdrop behind the sidebar and tabs, and behind the panels when glass.
+  A theme with one scheme keeps the page in it; an unreadable one is listed with why; an agent's edit shows within seconds.
   **Background**: the animated scene behind the **New session** dialog's composer, such as **Retro grid** or **Aurora**; saved in this browser.
   **Transcript**: **Show tool calls** and **Show thinking** are the same choices as their shortcuts.
   **Sidebar tabs** lists the sidebar tabs in the order they show, each with a switch that shows or hides it, and buttons that move it up or down.

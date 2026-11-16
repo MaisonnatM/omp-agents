@@ -6,7 +6,7 @@ import { useContext, useState } from "react";
 import { usePinnedSkill } from "../../pinned-skill";
 import { type ShortcutId, shortcutKeys } from "../../shortcuts";
 import { hideTab, moveTab, ROWLESS_TABS, TAB_ROWS, useSidebarTabs } from "../../sidebar-tabs";
-import { type Theme, THEMES, useTheme } from "../../theme";
+import { type Theme, THEMES, useCustomTheme, useTheme, useThemeList } from "../../theme";
 import { playSound, useSessionNotifications } from "../../use-attention";
 import { useSkills } from "../../use-skills";
 import { ShownOrderList } from "../shown-order-list";
@@ -229,6 +229,50 @@ function IdleStops() {
 	);
 }
 
+const NO_THEME = "none";
+
+/**
+ * The dashboard theme drawn over the light or dark scheme: its colors and an optional backdrop, from the directories an agent
+ * writes in `~/.omp/agent/dashboard-themes/`. A directory the server cannot read as a theme is named with why.
+ */
+function DashboardThemes() {
+	const [chosen, choose] = useCustomTheme();
+	const themes = useThemeList();
+	const usable = (themes ?? []).flatMap(theme => (theme.ok ? [theme] : []));
+	const broken = (themes ?? []).flatMap(theme => (theme.ok ? [] : [theme]));
+	const items: Record<string, string> = { [NO_THEME]: "None", ...Object.fromEntries(usable.map(theme => [theme.id, theme.name])) };
+	// A chosen theme that left the directory still shows as chosen, so the select never claims None while the setting holds an id.
+	if (chosen && !(chosen in items)) items[chosen] = chosen;
+	const pinned = usable.find(theme => theme.id === chosen && !(theme.light && theme.dark));
+	return (
+		<Section title="Custom theme" meta="Colors and an animated backdrop that an agent makes for you: ask any session for the look you want. Saved in this app.">
+			<div className="space-y-2">
+				<Select<string> items={items} value={chosen || NO_THEME} onValueChange={next => next && choose(next === NO_THEME ? "" : next)}>
+					<SelectTrigger aria-label="Custom theme" className="w-fit">
+						<SelectValue />
+					</SelectTrigger>
+					<SelectContent>
+						{Object.entries(items).map(([id, name]) => (
+							<SelectItem key={id} value={id}>
+								{name}
+							</SelectItem>
+						))}
+					</SelectContent>
+				</Select>
+				<p className="text-[12px] text-muted-foreground">
+					Themes live in <code>~/.omp/agent/dashboard-themes/</code>; the dashboard-theme skill says how to write one.
+				</p>
+				{pinned && <p className="text-[12px] text-muted-foreground">{pinned.name} has only {pinned.light ? "light" : "dark"} colors, so the page stays {pinned.light ? "light" : "dark"} whatever the Theme above says.</p>}
+				{broken.map(theme => (
+					<p key={theme.id} className="text-[12px] text-destructive-foreground">
+						{theme.id}: {theme.problem}
+					</p>
+				))}
+			</div>
+		</Section>
+	);
+}
+
 /** The dashboard's own choices, most kept in this app rather than in omp's files. `workspace` names `cwd` for the skill list. */
 export function PreferencesTab({ cwd, workspace }: { cwd: string | null; workspace: string | null }) {
 	const [theme, setTheme] = useTheme();
@@ -257,6 +301,7 @@ export function PreferencesTab({ cwd, workspace }: { cwd: string | null; workspa
 					})}
 				</RadioGroup>
 			</Section>
+			<DashboardThemes />
 			<BackdropSection />
 			<Section title="Transcript" meta="What each activity group shows under its heading, in every pane.">
 				<div className="space-y-2">
