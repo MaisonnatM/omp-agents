@@ -9,6 +9,7 @@ import { PageHashContext } from "../../page-hash";
 import { pullRequestsScope, pullRequestsStore, UNREAD } from "../../reads";
 import { COLUMN_MIN, listPlacement, listSplits } from "../../page-list";
 import { hashForPage, type PullRequestsRoute, workspaceSection } from "../../routing";
+import { useShortcuts } from "../../shortcuts";
 import { latestSession, type ProjectGroup, workspaceCwd } from "../../sessions";
 import { type DashboardActions, DashboardActionsContext, DashboardStatusContext, SessionsTabContext, useDashboardActions, useDashboardStatus } from "../dashboard-context";
 import { ViewConversation } from "../pane";
@@ -34,12 +35,22 @@ export const boardTabsOn = (off: ReadonlySet<WebModuleId>): BoardTabDef[] => BOA
 
 /** The row of tabs under the Workspace's name, underlined on the header's rule as under a Slack channel's; it scrolls sideways in a narrow column. The rule is an inset shadow the selected tab's underline covers, not a border a tab overlaps with a negative margin: that 1px overflow let a click scroll the row down a pixel, so the rule flickered. */
 export function ChannelTabs({ tab, tabs, workspace }: { tab: BoardTab; tabs: readonly BoardTabDef[]; workspace: string | null }) {
+	const show = (next: BoardTab) => {
+		location.hash = hashForPage({ kind: "board", workspace, view: tabView(next), search: null, reply: null, session: null });
+	};
+	useShortcuts({
+		boardTab: key => {
+			const next = tabs[key];
+			if (!next) return false;
+			if (next.id !== tab) show(next.id);
+		},
+	});
 	return (
 		<TabsPrimitive.Tabs
 			value={tab}
 			onValueChange={next => {
 				const picked = tabs.find(each => each.id === next);
-				if (picked) location.hash = hashForPage({ kind: "board", workspace, view: tabView(picked.id), search: null, reply: null, session: null });
+				if (picked) show(picked.id);
 			}}
 			activation="manual"
 		>

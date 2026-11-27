@@ -5,6 +5,7 @@ The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-11-27
 
+- On a Workspace's Board, Cmd+1, Cmd+2, Cmd+3 and on switch between its tabs: Messages, Sessions, Pull requests, and the rest, in the order they show.
 - Threads is now the first row of the left sidebar, as in Slack: it lists every Board thread with replies across all Workspaces, newest reply first, with a count of those you have not read. Click one to open its thread beside the list and reply there.
 - A Workspace's Sessions tab now lists its sessions in a column on the left and shows the one you click on the right, like a mail app, instead of leaving the Board to open it. With none picked, it shows the latest session. The list shows only sessions: projects stay in their own tab, so a project's sessions list with the others, and the Workspace's folder is gone since the tab already names it.
 - The "New session in …" row at the top of the left sidebar and the + New session button on each Workspace are gone; the New session keyboard shortcut still opens a new session.

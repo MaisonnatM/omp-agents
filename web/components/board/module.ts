@@ -157,7 +157,7 @@ export type BoardControlId =
 	| "board.unread.read-all"
 	| "board.thread.new-replies";
 
-export const BOARD_PAGE: StoredPageModule<"board", BoardRoute, BoardState, BoardChange, never, BoardControlId> = {
+export const BOARD_PAGE: StoredPageModule<"board", BoardRoute, BoardState, BoardChange, "boardTab", BoardControlId> = {
 	id: "board",
 	tab: { label: "Board", icon: IconBubble2, place: 85 },
 	about: "Board tasks you, your sessions, and your routines post for each other in a workspace; a session starts on each one once it is ready.",
@@ -210,7 +210,13 @@ export const BOARD_PAGE: StoredPageModule<"board", BoardRoute, BoardState, Board
 	shortcuts: {
 		category: "Board",
 		goTo: { label: "Go to the Board", command: "Go to Board", keys: [] },
-		rows: [],
+		rows: [
+			{
+				id: "boardTab",
+				label: "Go to the Workspace's first … ninth tab: Messages, Sessions, Pull requests, and on",
+				keys: ["1", "2", "3", "4", "5", "6", "7", "8", "9"].map(key => ({ chord: { key, mod: true as const }, scope: "anywhere" as const })),
+			},
+		],
 	},
 	controls: [
 		{ id: "board.tab", label: "Board tab across the top of a Workspace", area: "Board" },
