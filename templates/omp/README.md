@@ -58,6 +58,7 @@ Files, in `agent/`:
 - `docs/`: `model-routing.md` covers provider order and quota handling, and `review-workflow.md` covers thermonuclear and interface reviews, proof boxes, PR descriptions, and PR screenshots.
   These references load on demand rather than in every session's context.
 - `skills/headless-browser/`, `skills/dashboard-update/`, and `skills/presenting-a-plan/`: what `AGENTS.md` points to for opening web pages headless, loading new commits into the dashboard, and the shape of a plan shown to the user.
+- `skills/screen-states/`, `mistakes-to-lint-rules/`, `forgotten-later-items/`, `stale-rules-check/`, `pre-launch-check/`, and `overnight-queue/`, adapted from [Copybook](https://copybook.page) tips; each skill's description says when it applies.
 - `scripts/heavy.py`: `python3 ~/.omp/agent/scripts/heavy.py <command>` runs a heavy command, such as a build, a test suite, or a Playwright run, once one of the slots every session on the computer shares is free, so parallel sessions cannot pile builds onto the machine until tools time out.
   There are `OMP_HEAVY_SLOTS` slots, by default a third of the CPU cores and at least one; each is an `flock` on a file in `/tmp/omp-heavy-<uid>`, or `OMP_HEAVY_DIR`, which the system releases when the holder ends, however it ends.
   A waiting command prints once that it is queued and what holds each slot, and again when it starts; one argument runs through `/bin/sh -c`, for `&&` and pipes, and a heavy command started inside another runs at once in its parent's slot.
