@@ -29,7 +29,7 @@ export const UNREAD: ReadState<never> = { data: null, error: null };
 /** The models that omp lists, as the server answers a read or sends them to a session. */
 export type ModelList = ReadState<{ models: ModelEntry[] }>;
 
-type Refreshable<T> = ReadState<T> & { refreshing: boolean };
+export type Refreshable<T> = ReadState<T> & { refreshing: boolean };
 
 const UNREAD_IDLE: Refreshable<never> = { ...UNREAD, refreshing: false };
 

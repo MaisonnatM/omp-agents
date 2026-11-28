@@ -8,6 +8,7 @@ The dashboard shows the same lines in Settings › What's new.
 - A Board task that could not start because you have not trusted its project's agent code now says Review and trust to try again.
 - Its thread has a Review and trust button that opens the trust dialog; once you trust the code, the Board task starts again on its own.
 - With omp 19.1 or newer, refreshing an MCP server's tools, or changing its settings, asks the server again instead of showing the list omp kept from earlier.
+- Behind the scenes: the Extensions tab in Settings is split into smaller pieces, so it is easier to change safely.
 
 ## 2026-11-27
 
