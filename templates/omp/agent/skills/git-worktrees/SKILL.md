@@ -11,4 +11,4 @@ description: Use when spawning editing subagents, working in a linked worktree a
 - Read-only subagents, such as a scout or the thermonuclear reviewer, run without `isolated`; competing attempts at the same change, such as arena runners, always use it.
 - Isolation fails when the session's cwd is not a Git repository: create a worktree for the subagent instead and name its path in the task.
 - Read-only investigation needs no worktree; a request to work in place on `main` still needs a branch, which `git switch -c <branch>` in the main checkout gives.
-- To learn where uncommitted or unmerged changes came from, search past sessions with eval's `archive` (`xd://eval/archive`) before guessing from git history; open a raw file under `~/.omp/agent/sessions/` only for the session it names.
+- To learn where uncommitted or unmerged changes came from, search past sessions with eval's `archive` (`help://eval/archive`) before guessing from git history; open a raw file under `~/.omp/agent/sessions/` only for the session it names.
