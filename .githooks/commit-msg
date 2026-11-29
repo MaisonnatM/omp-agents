@@ -1,0 +1,6 @@
+#!/bin/sh
+# Refuses a commit that edits or deletes a test origin/main already has, unless the branch's commit messages, this one
+# included, carry a `test-change: <reason>` line, so the landing check never refuses it later. Merges skip it.
+# Skip once with `git commit --no-verify`.
+command -v bun >/dev/null || exit 0
+exec bun "$(dirname "$0")/../scripts/check-test-edits.ts" --commit-msg "$1"

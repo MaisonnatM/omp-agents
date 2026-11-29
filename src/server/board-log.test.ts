@@ -210,7 +210,7 @@ describe("the Board's projection", () => {
 		expect(task(closed, 1).start).toEqual({ sessionId: "a", at: 1 });
 		expect(task(closed, 1).replies.at(-1)).toEqual({ at: 2, note: { kind: "closed" } });
 		expect(applyChange(closed, { op: "close", by: user, task: 1 }, 3)).toEqual({ error: "Board task #1 is done." });
-		expect(applyChange(closed, { op: "done", sessionId: "a", task: 1 }, 3)).toEqual({ error: "Board task #1 is done." });
+		expect(applyChange(closed, { op: "done", sessionId: "a", task: 1 }, 3)).toEqual({ error: "Board task #1 was already done, so this done changed nothing." });
 		const reopened = play([[3, { op: "reply", by: user, task: 1, text: "Pick it up again" }]], closed);
 		expect(unstartedReady(reopened).map(each => each.id)).toEqual([1]);
 		expect(parseChange({ op: "close", by: session("a"), task: 1 })).toBeNull();

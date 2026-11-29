@@ -44,7 +44,7 @@ A merge commit skips that hook: when a merge leaves the file too large, run `bun
 ## Tests and lint
 
 A test that already exists guards behavior, so change or delete one only when that behavior changed on purpose, never to make a failing check pass.
-When you do, add a line `test-change: <reason>` to one of the branch's commit messages; the landing check `scripts/check-test-edits.ts` fails without it, and adding a new test needs none.
+When you do, add a line `test-change: <reason>` to one of the branch's commit messages; the `commit-msg` hook and the landing check `scripts/check-test-edits.ts` fail without it, and adding a new test needs none.
 
 `bun run lint` runs Biome with only the rules `biome.json` turns on, with Biome's formatter off, then `scripts/lint/run.ts`, which runs this repository's own rules, `RULES` in `scripts/lint/rules.ts`.
 Its last line is `RESULT: PASS` or `RESULT: FAIL (<what failed>)`.

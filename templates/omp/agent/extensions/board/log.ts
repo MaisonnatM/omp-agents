@@ -272,7 +272,7 @@ export function refusal(state: BoardState, change: BoardChange): string | null {
 			if (status.kind === "claimed") return status.sessionId === change.sessionId ? null : `Board task #${task.id} is held by session ${status.sessionId}.`;
 			return null;
 		case "done":
-			if (status.kind === "done") return `Board task #${task.id} is done.`;
+			if (status.kind === "done") return `Board task #${task.id} was already done, so this done changed nothing.`;
 			return status.kind === "claimed" && status.sessionId === change.sessionId ? null : `This session holds no claim on Board task #${task.id}; claim it first.`;
 		case "start":
 			// A session that came up after its Board task was claimed, closed, or done would hold nothing.

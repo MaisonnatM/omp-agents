@@ -50,3 +50,4 @@
 - `.githooks/pre-push`: refuses a push to `main` that leaves `CHANGELOG.md` unchanged, then runs the checks `.github/workflows/checks.yml` runs; the `prepare` script points `core.hooksPath` at `.githooks/` on `bun install`.
 - `.githooks/pre-merge-commit`: refuses a merge commit on `main` that leaves `CHANGELOG.md` unchanged, so a branch gets its lines before the merge rather than at the push; `src/githooks.test.ts` tests it.
 - `.githooks/post-merge`: warns after a fast-forward into `main` that leaves `CHANGELOG.md` unchanged, which pre-merge-commit never sees; `src/githooks.test.ts` tests it.
+- `.githooks/commit-msg`: runs `scripts/check-test-edits.ts --commit-msg`, which refuses a commit that edits or deletes a test `origin/main` has unless the branch's messages, this one included, carry a `test-change:` line, so the session learns at the commit rather than at `board done` or the land; merges skip it.
