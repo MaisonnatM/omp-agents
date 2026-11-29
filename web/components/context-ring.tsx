@@ -20,9 +20,10 @@ const ringClass = (used: number) => cn("inline-flex h-7 shrink-0 items-center ga
 function Ring({ used, running = false }: { used: number; running?: boolean }) {
 	return (
 		<>
-			<svg viewBox="0 0 18 18" className={cn("size-[18px] -rotate-90", running && "motion-safe:animate-pulse")} aria-hidden="true">
+			{/* Compacting turns the usage arc into one slow spinner, still under reduced motion. */}
+			<svg viewBox="0 0 18 18" className={cn("size-[18px] -rotate-90", running && "motion-safe:animate-[spin_1.6s_linear_infinite]")} aria-hidden="true">
 				<circle cx="9" cy="9" r={RADIUS} fill="none" stroke="currentColor" strokeOpacity={0.2} strokeWidth={2} />
-				<circle cx="9" cy="9" r={RADIUS} fill="none" stroke="currentColor" strokeWidth={2} strokeDasharray={CIRCUMFERENCE} strokeDashoffset={CIRCUMFERENCE * (1 - used)} className="transition-[stroke-dashoffset] duration-300 ease-out motion-reduce:transition-none" />
+				<circle cx="9" cy="9" r={RADIUS} fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap={running ? "round" : undefined} strokeDasharray={CIRCUMFERENCE} strokeDashoffset={CIRCUMFERENCE * (1 - (running ? 0.25 : used))} className="transition-[stroke-dashoffset] duration-300 ease-out motion-reduce:transition-none" />
 			</svg>
 			<span aria-hidden="true">{Math.round(used * 100)}%</span>
 		</>

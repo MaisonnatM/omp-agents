@@ -4,6 +4,7 @@ import { useState } from "react";
 import type { PullRequestCommit } from "../../../../src/shared/github";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger, MenuItem, MenuRadioGroup, MenuRadioItem, MenuSwitchItem } from "@/components/ui/menu";
+import { Tooltip } from "@/components/ui/tooltip";
 import type { DiffOptions } from "../../../diff-options";
 import type { DiffPreferences } from "./diff-preferences";
 
@@ -50,15 +51,19 @@ export function CodeToolbar({ commits, commit, onCommit, viewed, preferences, al
 			<div className="flex shrink-0 items-center gap-1">
 				<div className="hidden items-center gap-1 @min-[36rem]/code:flex">
 					{DIFF_OPTIONS.map(({ label, icon: Icon, on, pick }) => (
-						<Button key={label} size="icon-xs" variant="ghost-muted" active={on(options)} title={label} aria-label={label} aria-pressed={on(options)} onClick={() => change(pick(options))}>
-							<Icon aria-hidden className="size-3.5" />
-						</Button>
+						<Tooltip key={label} content={label} side="bottom">
+							<Button size="icon-xs" variant="ghost-muted" active={on(options)} aria-label={label} aria-pressed={on(options)} onClick={() => change(pick(options))}>
+								<Icon aria-hidden className="size-3.5" />
+							</Button>
+						</Tooltip>
 					))}
 				</div>
 				<DropdownMenu>
-					<DropdownMenuTrigger render={<Button size="icon-xs" variant="ghost-muted" aria-label="Diff options" className="@min-[36rem]/code:hidden" />}>
-						<IconSettingsSliderHor className="size-3.5" />
-					</DropdownMenuTrigger>
+					<Tooltip content="Diff options" side="bottom">
+						<DropdownMenuTrigger render={<Button size="icon-xs" variant="ghost-muted" aria-label="Diff options" className="@min-[36rem]/code:hidden" />}>
+							<IconSettingsSliderHor className="size-3.5" />
+						</DropdownMenuTrigger>
+					</Tooltip>
 					<DropdownMenuContent align="end">
 						{DIFF_OPTIONS.map(({ label, on, pick }) => (
 							<MenuSwitchItem key={label} checked={on(options)} onCheckedChange={() => change(pick(options))}>
@@ -67,12 +72,16 @@ export function CodeToolbar({ commits, commit, onCommit, viewed, preferences, al
 						))}
 					</DropdownMenuContent>
 				</DropdownMenu>
-				<Button size="icon-xs" variant="ghost-muted" aria-label={collapseLabel} title={collapseLabel} onClick={onCollapseAll}>
-					{allCollapsed ? <IconChevronGrabberVertical className="size-3.5" /> : <IconChevronGrabberVerticalToward className="size-3.5" />}
-				</Button>
-				<Button size="icon-xs" variant="ghost-muted" active={treeOpen} aria-label={treeLabel} title={treeLabel} aria-pressed={treeOpen} onClick={toggleTree}>
-					<IconCodeTree className="size-3.5" />
-				</Button>
+				<Tooltip content={collapseLabel} side="bottom">
+					<Button size="icon-xs" variant="ghost-muted" aria-label={collapseLabel} onClick={onCollapseAll}>
+						{allCollapsed ? <IconChevronGrabberVertical className="size-3.5" /> : <IconChevronGrabberVerticalToward className="size-3.5" />}
+					</Button>
+				</Tooltip>
+				<Tooltip content={treeLabel} side="bottom">
+					<Button size="icon-xs" variant="ghost-muted" active={treeOpen} aria-label={treeLabel} aria-pressed={treeOpen} onClick={toggleTree}>
+						<IconCodeTree className="size-3.5" />
+					</Button>
+				</Tooltip>
 			</div>
 		</div>
 	);

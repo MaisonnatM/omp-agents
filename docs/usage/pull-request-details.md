@@ -3,6 +3,7 @@
 - A pull request's header starts with its repository and a state-colored `#number` link to GitHub.
   Its **Check out** menu, primary action, and `⋯` menu sit at the right.
   Below them are the title, author, last update, copyable `gh pr checkout <number>` command, branches, file count, and lines added and removed.
+  Once the file list reads, the lines count source files alone, beside an info icon; its tooltip says tests, lockfiles, and generated files are left out and gives every file's count.
   Hover the title for **Edit title**, or focus its pencil with the keyboard.
   Enter saves the title and Escape cancels the edit.
   Clicking the head branch copies its name and removes the linked worktree that has it checked out.
@@ -101,8 +102,9 @@
   **All commits** selects the whole pull request or one commit.
   The toolbar counts **N of M viewed** and offers **Hide whitespace changes**, **Stacked diff view**, **Split diff view**, **Wrap lines**, **Collapse all files**, **Expand all files**, and the file tree toggle.
   View preferences persist in the app; narrow panels put layout, wrapping, and whitespace under **Diff options**.
-  Files read in source dependency order, then tests in their sources' order, then generated files.
-  The tree stays alphabetical, and ↓ and ↑ follow the diff's reading order.
+  Files read in source dependency order, then tests in their sources' order, then generated files, under the headings **Changes**, **Tests**, and **Generated** with their file counts when the pull request has more than one kind.
+  Generated files, such as lockfiles, snapshots, and built output, start folded; click a file's chevron to show its diff.
+  The tree splits into the same headings, alphabetical within each, and ↓ and ↑ follow the diff's reading order.
   Each file's **Viewed** checkbox reads and writes your GitHub viewed state; marking it collapses its diff.
   **Changed** means GitHub reports a push since the file was viewed.
   A failed write restores the previous checkbox and says why.

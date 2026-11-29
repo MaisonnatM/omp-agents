@@ -1,7 +1,7 @@
 /** `PullRequestDetailContent`: a pull request's header and Summary, Timeline, Code, and Review draft tabs. */
 import { IconClipboard, IconDifferenceModified, IconFileText, IconHistory } from "central-icons";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { type PullRequestChange, type PullRequestDetail, type StackedPullRequest, prKey, samePullRequest } from "../../../../src/shared/github";
+import { type PullRequestChange, type PullRequestDetail, type PullRequestSummary, type StackedPullRequest, prKey, samePullRequest } from "../../../../src/shared/github";
 import { reviewDraftOf } from "../../../../src/shared/review-drafts";
 import { SegmentedTab, SegmentedTabPanel, SegmentedTabs, SegmentedTabsList } from "../../segmented-tabs";
 import { Tooltip } from "@/components/ui/tooltip";
@@ -14,6 +14,7 @@ import { useEditableRead } from "../../../editable-read";
 import { type RebaseHooks, rebasePullRequest } from "../../../pull-request-rebases";
 import { pullRequestsStore, useRead, writePullRequest } from "../../../reads";
 import type { MenuRebase } from "../pr-menu";
+import { Avatar, STATE_ICON } from "../avatars";
 import type { QuickActionsProps } from "../../quick-actions";
 import { useDashboardStatus } from "../../dashboard-context";
 import { FindBar } from "../../find-bar";
@@ -114,7 +115,8 @@ export function PullRequestDetailContent({ pr, listed, pending, onRun, sessions,
 			<SegmentedTabPanel
 				value={tab}
 				render={!detail ? (
-					<div className={cn("py-4", page ? "px-6" : "px-4")}>
+					<div className={cn("space-y-4 py-4", page ? "px-6" : "px-4")}>
+						{listed && <ListedSummary listed={listed} />}
 						<LoadNote loading="Asking GitHub for the pull request…" error={error && `Cannot load the pull request: ${error}`} />
 					</div>
 				) : tab === "code" ? (
@@ -148,5 +150,26 @@ export function PullRequestDetailContent({ pr, listed, pending, onRun, sessions,
 				</div>
 			)}
 		</SegmentedTabs>
+	);
+}
+
+/** What the pull request list already holds of it: its title, state, author, and size, while GitHub answers for the details. */
+function ListedSummary({ listed }: { listed: PullRequestSummary }) {
+	const [StateIcon, tone, stateLabel] = STATE_ICON[listed.state];
+	return (
+		<div className="space-y-2">
+			<p className="text-base font-semibold">{listed.title}</p>
+			<div className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
+				<StateIcon aria-label={stateLabel} className={cn("size-3.5 shrink-0", tone)} />
+				<span className="flex min-w-0 items-center gap-1.5">
+					<Avatar person={listed.author} label={`Opened by ${listed.author.login}`} />
+					<span className="truncate text-foreground">{listed.author.login}</span>
+				</span>
+				<span className="ml-auto shrink-0 font-mono">
+					<span className="text-emerald-700 dark:text-emerald-400">+{listed.additions.toLocaleString()}</span>{" "}
+					<span className="text-destructive-foreground">−{listed.deletions.toLocaleString()}</span>
+				</span>
+			</div>
+		</div>
 	);
 }

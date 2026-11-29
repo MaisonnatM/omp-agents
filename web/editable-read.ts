@@ -5,7 +5,7 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { errorText } from "../src/json";
 import { getJson } from "./api";
-import type { ReadState } from "./reads";
+import { cachedAnswer, keepAnswer, type ReadState } from "./reads";
 
 /** An edit that shows at once, until the service answers it. */
 interface PendingEdit<T> {
@@ -39,6 +39,12 @@ export type EditableEvent<T> = { url: string } & (
 
 export const emptyEditable = <T>(url: string | null): EditableState<T> => ({ url, confirmed: null, error: null, pending: [], saveError: null });
 
+/** `url` before its first answer, showing the last answer this page read at it; any answer replaces that one. */
+const seededEditable = <T>(url: string | null): EditableState<T> => {
+	const cached = url === null ? null : cachedAnswer<T>(url);
+	return cached === null ? emptyEditable(url) : { ...emptyEditable(url), confirmed: { data: cached, revision: -1 } };
+};
+
 const confirm = <T>(state: EditableState<T>, data: T, revision: number): EditableState<T> =>
 	state.confirmed && revision < state.confirmed.revision ? state : { ...state, confirmed: { data, revision }, error: null };
 
@@ -49,7 +55,7 @@ const confirm = <T>(state: EditableState<T>, data: T, revision: number): Editabl
 export function reduceEditable<T>(state: EditableState<T>, event: EditableEvent<T>): EditableState<T> {
 	if (event.url !== state.url) {
 		if (event.kind === "saved" || event.kind === "refused") return state;
-		state = emptyEditable(event.url);
+		state = seededEditable(event.url);
 	}
 	switch (event.kind) {
 		case "read":
@@ -84,12 +90,12 @@ export interface Editable<T> extends ReadState<T> {
 }
 
 /**
- * The server's answer at `url`, which `edit` and `write` change. Nothing shows while `url` is `null` or until it first
- * answers for `url`. A change of `version` or a `reload` reads it again, keeping what shows meanwhile and when that read
- * fails. Writes go one at a time, in the order they were made.
+ * The server's answer at `url`, which `edit` and `write` change. Nothing shows while `url` is `null`; until it first
+ * answers for `url`, the last answer this page read there shows, or nothing. A change of `version` or a `reload` reads
+ * it again, keeping what shows meanwhile and when that read fails. Writes go one at a time, in the order they were made.
  */
 export function useEditableRead<T extends object>(url: string | null, version?: unknown): Editable<T> {
-	const [state, dispatch] = useReducer(reduceEditable<T>, url, emptyEditable<T>);
+	const [state, dispatch] = useReducer(reduceEditable<T>, url, seededEditable<T>);
 	const [reads, setReads] = useState(0);
 	const answered = useRef(0);
 	const edits = useRef(0);
@@ -101,7 +107,9 @@ export function useEditableRead<T extends object>(url: string | null, version?: 
 		// An abort makes `getJson` reject, and an answer that arrives with it must not show either.
 		getJson<T>(url, controller.signal).then(
 			data => {
-				if (!controller.signal.aborted) dispatch({ url, kind: "read", data, revision });
+				if (controller.signal.aborted) return;
+				keepAnswer(url, data);
+				dispatch({ url, kind: "read", data, revision });
 			},
 			(err: unknown) => {
 				if (!controller.signal.aborted) dispatch({ url, kind: "unread", error: errorText(err) });
@@ -116,7 +124,7 @@ export function useEditableRead<T extends object>(url: string | null, version?: 
 		return sent;
 	};
 	const current = state.url === url ? state : null;
-	const data = useMemo(() => current && shownOf(current), [current]);
+	const data = useMemo(() => (current ? shownOf(current) : url === null ? null : cachedAnswer<T>(url)), [current, url]);
 	const reload = useCallback(() => setReads(count => count + 1), []);
 	return {
 		data,
@@ -127,13 +135,19 @@ export function useEditableRead<T extends object>(url: string | null, version?: 
 			const id = ++edits.current;
 			dispatch({ url, kind: "edited", id, shown });
 			send(write).then(
-				answer => dispatch({ url, kind: "saved", id, ...answer }),
+				answer => {
+					keepAnswer(url, answer.data);
+					dispatch({ url, kind: "saved", id, ...answer });
+				},
 				(err: unknown) => dispatch({ url, kind: "refused", id, error: errorText(err) }),
 			);
 		},
 		write: async write => {
 			const answer = await send(write);
-			if (url !== null) dispatch({ url, kind: "saved", id: null, ...answer });
+			if (url !== null) {
+				keepAnswer(url, answer.data);
+				dispatch({ url, kind: "saved", id: null, ...answer });
+			}
 			return answer.data;
 		},
 		reload,

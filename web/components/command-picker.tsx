@@ -160,6 +160,20 @@ interface CommandPickerProps {
 	control?: ControlId | ModuleControlId;
 }
 
+/** What was chosen when a list opened, taken once its choices are in and dropped when it closes, so a choice ticked while it is open keeps its place until it reopens. */
+export function useChosenOnOpen(open: boolean, chosen: readonly string[] | null): ReadonlySet<string> | null {
+	const [pinned, setPinned] = useState<ReadonlySet<string> | null>(null);
+	if (!open && pinned !== null) setPinned(null);
+	if (open && pinned === null && chosen !== null) setPinned(new Set(chosen));
+	return pinned;
+}
+
+/** `items` with the `pinned` ones first, each part in its own order. */
+export function chosenFirst<T>(items: T[], pinned: ReadonlySet<string> | null, value: (item: T) => string): T[] {
+	if (pinned === null || pinned.size === 0) return items;
+	return items.toSorted((a, b) => Number(pinned.has(value(b))) - Number(pinned.has(value(a))));
+}
+
 /** A button that opens a searchable, grouped list of choices; picking one closes it. The dashboard's every combobox. */
 export function CommandPicker({ trigger, icon, chevron = true, ariaLabel, ariaLabelledby, tooltip, shortcut, disabled, className, search, width, side, open, onOpenChange, list, empty, control }: CommandPickerProps) {
 	const [inner, setInner] = useState(false);
@@ -170,6 +184,8 @@ export function CommandPicker({ trigger, icon, chevron = true, ariaLabel, ariaLa
 	};
 	const composer = useContext(ComposerEditor);
 	const picked = useRef(false);
+	const pinned = useChosenOnOpen(shown, list.kind === "ready" ? list.groups.flatMap(group => group.items.filter(item => item.selected).map(item => item.value)) : null);
+	const sorted: PickerList = list.kind === "ready" ? { kind: "ready", groups: list.groups.map(group => ({ ...group, items: chosenFirst(group.items, pinned, item => item.value) })) } : list;
 	const button = (
 		<PopoverTrigger
 			render={
@@ -215,7 +231,7 @@ export function CommandPicker({ trigger, icon, chevron = true, ariaLabel, ariaLa
 			>
 				<CommandResults
 					search={search}
-					list={list}
+					list={sorted}
 					empty={empty}
 					disabled={disabled}
 					onClose={() => {

@@ -13,6 +13,7 @@
     "prepare": "git config core.hooksPath .githooks",
     "test": "bun test",
     "test:agent": "bun scripts/agent-test.ts",
+    "theme": "bun scripts/theme-fills.ts",
     "typecheck": "(test -d node_modules || bun install --frozen-lockfile) && tsc --noEmit"
   },
   "devDependencies": {

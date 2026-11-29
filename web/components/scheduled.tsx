@@ -1,5 +1,5 @@
 /** Scheduled sends: their schedule menu, the composer's list of a session's scheduled messages, and the context that holds and adds them. */
-import { IconClockAlert, IconCrossMedium, IconPencil, IconSend } from "central-icons";
+import { IconChevronDownSmall, IconClockAlert, IconCrossMedium, IconPencil, IconSend } from "central-icons";
 import { createContext, useContext, useState } from "react";
 import { promptLabel } from "../../src/shared/prompt-files";
 import { CONTINUE_PROMPT, type ScheduledChange, type ScheduledSend, type ScheduledTarget } from "../../src/shared/scheduled";
@@ -53,12 +53,14 @@ interface ScheduleButtonProps {
 	disabled: boolean;
 	pending: boolean;
 	onSchedule: (when: ScheduleWhen) => void;
+	/** `chevron` sits beside a send button as its "more" menu; `clock` stands alone in an action row. */
+	trigger?: "clock" | "chevron";
 }
 
 /** Send later: when a plan window resets, in an hour, tomorrow morning, or at a time picked by hand. Hidden while the draft is blank, which also closes its menu. */
 export const ScheduleButton = (props: ScheduleButtonProps) => (props.draft.trim() === "" && !props.pending ? null : <ScheduleMenu {...props} />);
 
-function ScheduleMenu({ draft, files, disabled, pending, onSchedule }: ScheduleButtonProps) {
+function ScheduleMenu({ draft, files, disabled, pending, onSchedule, trigger = "clock" }: ScheduleButtonProps) {
 	const [open, setOpen] = useState(false);
 	const plans = useContext(Plans);
 	const now = useMinute();
@@ -75,13 +77,13 @@ function ScheduleMenu({ draft, files, disabled, pending, onSchedule }: ScheduleB
 	};
 	return (
 		<Popover open={open} onOpenChange={setOpen}>
-			<Tooltip content={blocked ?? "Send later"} side="top" forceOpen={open ? false : undefined}>
+			<Tooltip content={blocked ?? (trigger === "chevron" ? "Schedule…" : "Send later")} side="top" forceOpen={open ? false : undefined}>
 				{/* A disabled button takes no pointer events, so the tooltip that says why sits on a wrapper. */}
 				<span className="inline-flex">
 					<PopoverTrigger
 						render={
-							<Button variant="ghost" size="icon-sm" aria-label="Send later" disabled={disabled || blocked !== null} loading={pending} active={open}>
-								<IconClockAlert aria-hidden="true" />
+							<Button variant="ghost" size="icon-sm" aria-label={trigger === "chevron" ? "Schedule…" : "Send later"} disabled={disabled || blocked !== null} loading={pending} active={open}>
+								{trigger === "chevron" ? <IconChevronDownSmall aria-hidden="true" /> : <IconClockAlert aria-hidden="true" />}
 							</Button>
 						}
 					/>

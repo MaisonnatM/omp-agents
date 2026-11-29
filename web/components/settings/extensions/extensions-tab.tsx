@@ -110,7 +110,7 @@ export function ExtensionsTab({ cwd, active, onSaved }: { cwd: string | null; ac
 									{job.value.state === "working"
 										? "omp is applying the change…"
 										: job.value.state === "needs-approval"
-											? "Waiting for script approval."
+											? "Waiting for you: approve or refuse its install scripts."
 											: job.value.state === "done"
 												? job.value.message
 												: job.value.error}
@@ -118,11 +118,11 @@ export function ExtensionsTab({ cwd, active, onSaved }: { cwd: string | null; ac
 								{job.value.warnings.map((warning, i) => (
 									<p key={i}>{warning}</p>
 								))}
-								{(job.value.state === "working" || job.value.state === "needs-approval") && (
+								{job.value.state === "working" && (
 									<span
 										role="progressbar"
 										aria-label="Extension change"
-										aria-valuetext={job.value.state === "needs-approval" ? "Waiting for script approval" : "Applying native change"}
+										aria-valuetext="Applying native change"
 										className="mt-1.5 block h-1.5 overflow-hidden rounded-full bg-muted"
 									>
 										<span className="block h-full w-full rounded-full bg-emerald-500 motion-safe:animate-pulse" />

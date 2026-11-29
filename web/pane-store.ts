@@ -19,7 +19,7 @@ export interface Completions {
 /** What the server sent for one open view. */
 export interface PaneData {
 	items: Item[];
-	/** Whether the server sent the view's transcript yet, so an empty `items` means an empty conversation. */
+	/** Whether the server sent the view's transcript since it opened, so an empty `items` means an empty conversation; until then `items` may hold what it showed when last open. */
 	loaded: boolean;
 	completions: Completions | null;
 	/** The messages the server last took out of the view's queue, answering the composer's `reqId`. */
@@ -51,10 +51,42 @@ export type PaneMsg =
 const panes = keyedStore(EMPTY_PANE);
 let open = new Set<string>();
 
-/** Keeps the data of `views` and drops the rest; messages for other views are ignored until they open. */
+/** How many views that left the page keep their data, so showing one again draws its last transcript while the server's reset is on its way. */
+const KEPT_PANES = 8;
+/** Views that left the page and still hold their data, oldest first. */
+let kept: string[] = [];
+
+type KeptField = "items" | "files" | "media";
+/**
+ * The fields of each view still holding data kept from before it last opened. Their deltas then start from nothing:
+ * the deltas sent while the view was closed never arrived, so one merged into the kept data would show a mix of both.
+ */
+const stale = new Map<string, Set<KeptField>>();
+
+/** Whether `key`'s `field` held kept data, which then counts as replaced. */
+function takeStale(key: string, field: KeptField): boolean {
+	const fields = stale.get(key);
+	if (!fields?.delete(field)) return false;
+	if (fields.size === 0) stale.delete(key);
+	return true;
+}
+
+/**
+ * Keeps the data of `views`, and of the last {@link KEPT_PANES} views that left, and drops the rest; messages for views
+ * not in `views` are ignored until they open. A kept view drops its composer's answers and its turns, and waits for its transcript again.
+ */
 export function retainPanes(views: View[]): void {
 	const next = new Set(views.map(hashForView));
-	for (const key of open) if (!next.has(key)) panes.set(key, EMPTY_PANE);
+	const left = [...open].filter(key => !next.has(key));
+	for (const key of left) {
+		panes.set(key, { ...panes.get(key), loaded: false, completions: null, withdrawn: null, turns: null });
+		stale.set(key, new Set(["items", "files", "media"]));
+	}
+	kept = [...kept.filter(key => !next.has(key) && !left.includes(key)), ...left];
+	for (const key of kept.splice(0, Math.max(0, kept.length - KEPT_PANES))) {
+		panes.set(key, EMPTY_PANE);
+		stale.delete(key);
+	}
 	open = next;
 }
 
@@ -74,19 +106,25 @@ export function applyPaneMessage(msg: PaneMsg): void {
 	if (!open.has(key)) return;
 	const pane = panes.get(key);
 	switch (msg.t) {
-		case "items":
-			panes.set(key, { ...pane, items: applyDelta(pane.items, msg.reset, msg.items, item => item.id, msg.removed), loaded: true });
+		case "items": {
+			const before = takeStale(key, "items") ? [] : pane.items;
+			panes.set(key, { ...pane, items: applyDelta(before, msg.reset, msg.items, item => item.id, msg.removed), loaded: true });
 			break;
-		case "work":
-			panes.set(key, { ...pane, files: applyDelta(pane.files ?? [], msg.reset, msg.files, file => file.path, []) });
+		}
+		case "work": {
+			const before = takeStale(key, "files") ? null : pane.files;
+			panes.set(key, { ...pane, files: applyDelta(before ?? [], msg.reset, msg.files, file => file.path, []) });
 			break;
-		case "media":
+		}
+		case "media": {
+			const before = takeStale(key, "media") ? { media: null, sources: null } : pane;
 			panes.set(key, {
 				...pane,
-				media: msg.reset ? msg.media : msg.media.length > 0 ? [...(pane.media ?? []), ...msg.media].sort(newestMediaFirst) : pane.media,
-				sources: msg.reset ? msg.sources : msg.sources.length > 0 ? [...(pane.sources ?? []), ...msg.sources].sort((a, b) => a.at - b.at) : pane.sources,
+				media: msg.reset ? msg.media : msg.media.length > 0 ? [...(before.media ?? []), ...msg.media].sort(newestMediaFirst) : before.media,
+				sources: msg.reset ? msg.sources : msg.sources.length > 0 ? [...(before.sources ?? []), ...msg.sources].sort((a, b) => a.at - b.at) : before.sources,
 			});
 			break;
+		}
 		case "turns":
 			if (trajectories.has(key)) panes.set(key, { ...pane, turns: applyDelta(pane.turns ?? [], msg.reset, msg.turns, turn => turn.id, []) });
 			break;

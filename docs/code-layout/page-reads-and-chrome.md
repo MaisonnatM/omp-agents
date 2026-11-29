@@ -13,7 +13,7 @@
   `startTarget` turns the pull request a quick start works on into the `subject` its `start` message carries, `reviewDraft`, true for **Review** alone, and `reachOwner`, true for the fixes whose `reachesOwner` sends them to the session that owns the pull request, and `quickOn` picks the quick start that works on an item, whose failure that item's details show.
   `web/components/quick-actions.tsx` holds a row's menu, the buttons on a pull request's details, and the note that says why a start failed, or names the session that already works on its task with **Open session** and **End it and start again**.
   `web/components/session-chip.tsx` holds the chip that names a session on a row or in the details, with the status dot of a running one.
-  `web/components/status-dot.tsx` draws that dot for each session status.
+  `web/components/status-dot.tsx` draws that dot for each session status: amber while a question waits on you, blue for a finished turn you have not read, labelled **Done, ready for review**, and muted, pulsing only with motion allowed, while the session works.
 - `web/activity.ts`: the activity recorder, its outbox, `VIEWS` and `viewOf`, `commandKey`, `recordAction`, `activityControl`, and `controlOf` with the one click listener for tagged controls; see [Activity](../architecture/activity.md).
   `web/activity-report.ts` builds Settings › Activity's inventory from the page's registries and splits it by use.
 - `web/api.ts`: the page's HTTP client, which sends the token from localStorage as `Authorization: Bearer` and marks the page signed out on a 401, `openSocket`, which opens the dashboard's or a terminal's WebSocket with the token as its subprotocol, `wss:` when the page is on HTTPS, and `mediaSrc`, which adds the media key to an `/api/` address that an image, a video, or a frame loads.
@@ -25,6 +25,7 @@
   `useRead` reads one URL, such as a pull request's stack, the settings page's model catalog, or the new-session draft's model list.
   A version change retains the last answer and exposes `refreshing` until the new read settles, including a failed read.
   A URL change never returns the previous URL's answer.
+  The page keeps the last answer of the 50 URLs read most recently, `keepAnswer` and `cachedAnswer`, so `useRead` and `useEditableRead` show a URL read before at once, `refreshing`, while they read it again; two components that read one URL, such as a pull request's header and its **Code** tab, share that answer.
   The polled stores, made by `web/polled-store.ts`, are shared by a sidebar list and its page, kept in localStorage, and re-read every minute while the page is open: one for the pull requests, with one entry per workspace, and one for the MCP integrations.
   A tick while the page is hidden reads nothing, and each scope that skipped one reads once when the page shows again.
   Each kept store reads its localStorage back through its `cache.decode` and drops a read the decoder refuses, so a record kept by an older version, or damaged, reads the server again instead of reaching a component.
@@ -72,6 +73,7 @@
   It mounts only while open, so a closed palette builds no list and polls nothing.
   `web/session-actions.ts` lists what can be done to a session, which both a sidebar row's menu and the palette offer; only an omp past session offers **Resume**, and a private session's **End** carries the `confirm` a row's menu asks before it runs, while the palette and the shortcut end at once.
 - `web/theme.ts`: the light, dark, or system theme, which `web/main.tsx` applies before the first render and again on each write of its key, from the settings page, another page, or the server, and `useDarkClass`, whether the `.dark` class stands now.
+- `scripts/theme-fills.ts` (`bun run theme [--check]`): writes the opaque fills `web/globals.css` blends from affectUI's tokens between its generated markers; `scripts/theme-fills.test.ts` fails when they are stale.
 - `web/scroll-fade.ts`: sets the `.scroll-fade` edge opacities from JS in browsers without scroll-driven animations, such as Firefox, which `web/main.tsx` starts before the first render; elsewhere `web/globals.css` drives them with scroll timelines.
 - `web/stored-state.ts`: `useStoredState`, a value kept in localStorage that removes its default rather than store it, which holds the theme, the sidebars, the sidebar's tab layout, the session details tab, the sidebar's workspace, the pinned skill, the pull request list's order, and how often and how lately each command palette entry ran; and `useStoredKeys`, a set of keys on top of it, which holds the sessions pinned in the sidebar, the Pull requests page's folded sections, and its hidden repositories.
   It keeps one stored string per key in a `keyedStore`, which each component decodes, so every component that holds the same key sees a change at once, and the Pull requests page and the Pull requests tab's count share the hidden repositories.

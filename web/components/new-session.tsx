@@ -224,6 +224,8 @@ export function NewSession({ cwd, workspaces, launch, connected, completions, on
 					{completion.popup}
 					<InputMessage
 						className={cn(isPrivate && "outline-2 outline-foreground")}
+						minRows={board || scheduled ? undefined : 4}
+						maxRows={board || scheduled ? undefined : 16}
 						editorRef={editorRef}
 						filePickerRef={pickFiles}
 						value={draft}
@@ -250,9 +252,10 @@ export function NewSession({ cwd, workspaces, launch, connected, completions, on
 						}
 						rightSlot={({ openFilePicker }) => (
 							<>
-								{!board && <ScheduleButton draft={draft} files={attachments.files.length} disabled={starting || !connected} pending={schedule.pending} onSchedule={schedule.run} />}
 								{!scheduled && <AttachButton onClick={() => openFilePicker()} disabled={starting} />}
 								<DictationButton dictation={dictation} />
+								{/* Scheduling is a second way to send, so it sits beside Send as its menu rather than among the tools. */}
+								{!board && <ScheduleButton trigger="chevron" draft={draft} files={attachments.files.length} disabled={starting || !connected} pending={schedule.pending} onSchedule={schedule.run} />}
 							</>
 						)}
 						disabled={starting || !connected}

@@ -6,7 +6,7 @@ import { errorText } from "../../../src/json";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import { getJson } from "../../api";
-import { useRead } from "../../reads";
+import { cachedAnswer, keepAnswer, useRead } from "../../reads";
 import { FileBaseContext } from "../file-link";
 import type { FileBase } from "../../file-paths";
 import { MessageMarkdown } from "../message-markdown";
@@ -163,7 +163,24 @@ function RecordList({
 	);
 }
 
-/** Each workspace's records, fetched only while All is selected. `null` until that read settles. */
+const decisionsUrl = (cwd: string): string => `/api/decisions?cwd=${encodeURIComponent(cwd)}`;
+
+/** The records this page last read for every workspace of `list`, or `null` while one has none. */
+function cachedDecisionReads(list: readonly Workspace[] | null): DecisionRead[] | null {
+	if (list === null) return null;
+	const reads: DecisionRead[] = [];
+	for (const workspace of list) {
+		const data = cachedAnswer<DecisionRecords>(decisionsUrl(workspace.cwd));
+		if (data === null) return null;
+		reads.push({ cwd: workspace.cwd, cwdDisplay: workspace.cwdDisplay, data, error: null });
+	}
+	return reads;
+}
+
+/**
+ * Each workspace's records, fetched only while All is selected. The records this page last read show while they are
+ * read again; `null` until that read settles when some workspace has none.
+ */
 function useDecisionReads(workspaces: readonly Workspace[] | null): DecisionRead[] | null {
 	const key = workspaces?.map(workspace => `${workspace.cwd}\0${workspace.cwdDisplay}`).join("\n") ?? "";
 	const listed = useRef(workspaces);
@@ -175,8 +192,10 @@ function useDecisionReads(workspaces: readonly Workspace[] | null): DecisionRead
 		const controller = new AbortController();
 		Promise.all(
 			list.map(async (workspace): Promise<DecisionRead> => {
+				const url = decisionsUrl(workspace.cwd);
 				try {
-					const data = await getJson<DecisionRecords>(`/api/decisions?cwd=${encodeURIComponent(workspace.cwd)}`, controller.signal);
+					const data = await getJson<DecisionRecords>(url, controller.signal);
+					keepAnswer(url, data);
 					return { cwd: workspace.cwd, cwdDisplay: workspace.cwdDisplay, data, error: null };
 				} catch (err) {
 					if (controller.signal.aborted) throw err;
@@ -191,8 +210,10 @@ function useDecisionReads(workspaces: readonly Workspace[] | null): DecisionRead
 		);
 		return () => controller.abort();
 	}, [key]);
+	// `key` names the workspaces `listed` holds, so the kept records are looked up once per list.
+	const cached = useMemo(() => (state?.key === key ? null : cachedDecisionReads(listed.current)), [key, state]);
 	if (workspaces === null) return null;
-	return state?.key === key ? state.reads : null;
+	return state?.key === key ? state.reads : cached;
 }
 
 function AllDecisions({
@@ -267,7 +288,7 @@ function AllDecisions({
 }
 
 export function DecisionsTab({ cwd, workspaces, active }: { cwd: string | null; workspaces: readonly Workspace[]; active: boolean }) {
-	const read = useRead<DecisionRecords>(active && cwd !== null ? `/api/decisions?cwd=${encodeURIComponent(cwd)}` : null);
+	const read = useRead<DecisionRecords>(active && cwd !== null ? decisionsUrl(cwd) : null);
 	const reads = useDecisionReads(active && cwd === null ? workspaces : null);
 	const [query, setQuery] = useState("");
 	const [inForce, setInForce] = useState(true);

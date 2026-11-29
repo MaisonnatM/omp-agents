@@ -129,14 +129,15 @@ function marksSentence(routine: Routine): string {
 	return triggers.length > 0 ? `Starts on ${triggers.join(", ")}. ${does}:` : `${does}:`;
 }
 
-/** Whether the routine's last run is under way, and why the server holds its queued run, `null` when it does not. */
-function runState(routine: Routine, held: string | null, pending: boolean): { running: boolean; waitsFor: string | null } {
+/** Whether the routine's last run is under way or queued, whether it is under way, and why the server holds its queued run, `null` when it does not. */
+function runState(routine: Routine, held: string | null, pending: boolean): { busy: boolean; running: boolean; waitsFor: string | null } {
 	const health = routine.runs[0] && runHealth(routine.runs[0]);
 	// A run the server holds queued, sending, or running takes no second Run now: it would claim another run beside it.
-	const running = pending || health === "running" || health === "waiting";
+	const running = pending || health === "running";
+	const busy = running || health === "waiting";
 	// The server holds this routine's queued run from starting while unattended work waits, which says so instead of Running….
 	const waitsFor = held !== null && routine.runs.some(run => run.outcome.kind === "queued") ? held : null;
-	return { running, waitsFor };
+	return { busy, running, waitsFor };
 }
 
 interface RoutineListItemProps {
@@ -152,7 +153,7 @@ export function RoutineListItem({ routine, held, open }: RoutineListItemProps) {
 	const { id, workspace, name, runs } = routine;
 	const here = runsHere(routine);
 	const latest = runs[0];
-	const { running, waitsFor } = runState(routine, held, false);
+	const { busy, running, waitsFor } = runState(routine, held, false);
 	return (
 		<li>
 			<a
@@ -168,7 +169,7 @@ export function RoutineListItem({ routine, held, open }: RoutineListItemProps) {
 				<span className="min-w-0 flex-1">
 					<span className="block truncate text-sm font-medium">{name}</span>
 					<span className={cn("block truncate text-xs text-muted-foreground", !here && "opacity-60")}>
-						{waitsFor !== null ? "Waiting for memory" : running ? <span className={cn(!reduceMotion && "shimmer-text")}>Running…</span> : schedulesWords(routine)}
+						{waitsFor !== null ? "Waiting for memory" : running ? <span className={cn(!reduceMotion && "shimmer-text")}>Running…</span> : busy ? "Queued" : schedulesWords(routine)}
 					</span>
 				</span>
 				{latest && <RunIcon run={latest} className="shrink-0" />}
@@ -198,7 +199,7 @@ export function RoutineDetail({ routine, template, held, connected, now }: Routi
 	const latest = runs[0];
 	const picked = runs.find(({ at }) => at === pickedAt) ?? latest;
 	const spent = spentWords(runs);
-	const { running, waitsFor } = runState(routine, held, runNow.pending);
+	const { busy, running, waitsFor } = runState(routine, held, runNow.pending);
 	return (
 		<div className="@container/card mx-auto w-full max-w-[720px] px-6 py-6">
 			<div className="relative grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 pb-4">
@@ -212,7 +213,7 @@ export function RoutineDetail({ routine, template, held, connected, now }: Routi
 							size="compact"
 							leadingIcon={IconPlay}
 							aria-label={`Run ${name} now`}
-							disabled={!connected || running}
+							disabled={!connected || busy}
 							loading={runNow.pending}
 							onClick={() => runNow.run()}
 							className="@max-[420px]/card:gap-0 @max-[420px]/card:px-1.5"
@@ -239,6 +240,11 @@ export function RoutineDetail({ routine, template, held, connected, now }: Routi
 							<>
 								{" · "}
 								<span className={cn(!reduceMotion && "shimmer-text")}>Running…</span>
+							</>
+						) : busy ? (
+							<>
+								{" · "}
+								Queued
 							</>
 						) : (
 							(!here || routine.schedules.length > 0) && (

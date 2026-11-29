@@ -48,6 +48,10 @@ test("a queued run the server holds says why it waits instead of running, and sa
 	const held = rowHtml({ kind: "queued" }, reason);
 	expect(held).toContain(`Waiting for memory: ${reason}`);
 	expect(held).not.toContain("Running…");
-	expect(rowHtml({ kind: "queued" })).toContain("Running…");
+	const queued = rowHtml({ kind: "queued" });
+	expect(queued).toContain("Queued");
+	expect(queued).not.toContain("Running…");
+	expect(queued).not.toContain("routine-progress");
+	expect(rowHtml({ kind: "sending" })).toContain("routine-progress");
 	expect(rowHtml({ kind: "sending" }, reason)).not.toContain("Waiting for memory");
 });

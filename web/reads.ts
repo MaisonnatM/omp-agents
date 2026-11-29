@@ -33,10 +33,31 @@ export type Refreshable<T> = ReadState<T> & { refreshing: boolean };
 
 const UNREAD_IDLE: Refreshable<never> = { ...UNREAD, refreshing: false };
 
+/** How many URLs keep their last answer for the page's life, so a revisit shows it while it reads again. */
+const KEPT_ANSWERS = 50;
+/** The last answer read at each URL, least recently answered first. */
+const lastAnswers = new Map<string, unknown>();
+
+/** The last answer read at `url` this page, or `null` when none is kept. */
+export const cachedAnswer = <T>(url: string): T | null => (lastAnswers.get(url) as T | undefined) ?? null;
+
+/** Keeps `data` as `url`'s last answer, forgetting the least recently answered URL past {@link KEPT_ANSWERS}. */
+export function keepAnswer(url: string, data: unknown): void {
+	lastAnswers.delete(url);
+	lastAnswers.set(url, data);
+	if (lastAnswers.size > KEPT_ANSWERS) lastAnswers.delete(lastAnswers.keys().next().value!);
+}
+
+/** Forgets every kept answer, as a fresh page starts. */
+export function forgetAnswers(): void {
+	lastAnswers.clear();
+}
+
 /**
  * The server's answer at `url`, nothing while `url` is `null` or until it first answers for `url`, so an answer for a
- * previous `url` never shows. A change of `version` reads it again, keeping the last answer meanwhile and when that read
- * fails; `refreshing` holds until that read settles.
+ * previous `url` never shows. The last answer this page read at `url` shows meanwhile, `refreshing`. A change of
+ * `version` reads it again, keeping the last answer meanwhile and when that read fails; `refreshing` holds until that
+ * read settles.
  */
 export function useRead<T>(url: string | null, version?: unknown): Refreshable<T> {
 	const [read, setRead] = useState<(ReadState<T> & { url: string; version: unknown }) | null>(null);
@@ -45,16 +66,20 @@ export function useRead<T>(url: string | null, version?: unknown): Refreshable<T
 		const controller = new AbortController();
 		// An abort makes `getJson` reject, so only the failure needs to tell it apart.
 		getJson<T>(url, controller.signal).then(
-			data => setRead({ url, version, data, error: null }),
+			data => {
+				keepAnswer(url, data);
+				setRead({ url, version, data, error: null });
+			},
 			(err: unknown) => {
-				if (!controller.signal.aborted) setRead(last => ({ url, version, data: last?.url === url ? last.data : null, error: errorText(err) }));
+				if (!controller.signal.aborted) setRead(last => ({ url, version, data: last?.url === url ? last.data : cachedAnswer<T>(url), error: errorText(err) }));
 			},
 		);
 		return () => controller.abort();
 	}, [url, version]);
 	const current = read?.url === url ? read : null;
 	const refreshing = current !== null && !Object.is(current.version, version);
-	return useMemo(() => (current ? { data: current.data, error: current.error, refreshing } : UNREAD_IDLE), [current, refreshing]);
+	const cached = current === null && url !== null ? cachedAnswer<T>(url) : null;
+	return useMemo(() => (current ? { data: current.data, error: current.error, refreshing } : cached !== null ? { data: cached, error: null, refreshing: true } : UNREAD_IDLE), [current, refreshing, cached]);
 }
 
 /** Setup checks stay in memory and poll only while Get started is visible. Optional processes never delay local facts. */

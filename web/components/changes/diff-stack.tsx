@@ -6,6 +6,7 @@
 import { IconChevronDownSmall, IconChevronRightSmall } from "central-icons";
 import { memo, type Ref, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
 import type { ChangedEntry } from "../../../src/shared/changes";
+import { type Tier, TIER_LABELS, tierGroups } from "../../../src/pull-request-order";
 import { CLICK_TO_LOAD_LINES, changedLines, estimatedRows, lastAtOrAbove, withMember } from "../../changes-model";
 import { cn } from "@/lib/utils";
 import { LineCounts } from "../line-counts";
@@ -81,9 +82,11 @@ interface DiffStackProps {
 	collapsed: ReadonlySet<string>;
 	/** Folds or opens a file; the same function on every render, so a file's section draws again only when its own fold changes. */
 	onCollapse: Collapse;
+	/** Heads each tier of `files`, which come in reading order, when they hold more than one. */
+	grouped?: boolean;
 }
 
-export function DiffStack({ ref, files, fileUrl, version, initial, onCurrent, collapsed, onCollapse }: DiffStackProps) {
+export function DiffStack({ ref, files, fileUrl, version, initial, onCurrent, collapsed, onCollapse, grouped = false }: DiffStackProps) {
 	const [root, setRoot] = useState<HTMLDivElement | null>(null);
 	const near = useNearObserver(root);
 	const latest = useRef({ files, onCurrent });
@@ -115,13 +118,38 @@ export function DiffStack({ ref, files, fileUrl, version, initial, onCurrent, co
 			root.removeEventListener("scroll", update);
 		};
 	}, [root]);
+	const groups = grouped ? tierGroups(files) : [];
+	const heads = new Map(groups.length > 1 ? groups.map(group => [group.files[0]!.path, group]) : []);
 	return (
 		<div ref={setRoot} className="relative min-h-0 min-w-0 flex-1 overflow-y-auto">
 			{near &&
-				files.map(file => (
-					<FileSection key={file.path} file={file} url={fileUrl(file.path)} version={version} watchNear={near} folded={collapsed.has(file.path)} onCollapse={onCollapse} />
-				))}
+				files.map(file => {
+					const head = heads.get(file.path);
+					return (
+						<FileSection
+							key={file.path}
+							file={file}
+							url={fileUrl(file.path)}
+							version={version}
+							watchNear={near}
+							folded={collapsed.has(file.path)}
+							onCollapse={onCollapse}
+							tier={head?.tier ?? null}
+							tierSize={head?.files.length ?? 0}
+						/>
+					);
+				})}
 		</div>
+	);
+}
+
+/** The title over one tier of files in reading order: **Changes**, **Tests**, or **Generated**, with how many files it holds. */
+export function TierHeading({ tier, size, className }: { tier: Tier; size: number; className?: string }) {
+	return (
+		<h3 className={cn("flex items-baseline gap-1.5 text-xs font-medium text-muted-foreground", className)}>
+			{TIER_LABELS[tier]}
+			<span className="tabular-nums text-muted-foreground/70">{size}</span>
+		</h3>
 	);
 }
 
@@ -132,10 +160,13 @@ interface FileSectionProps {
 	watchNear: WatchNear;
 	folded: boolean;
 	onCollapse: Collapse;
+	/** The tier this file opens, headed above it; `null` inside a tier. */
+	tier: Tier | null;
+	tierSize: number;
 }
 
-/** One file: its header, sticky while its diff scrolls under it, and the diff once it neared the view. */
-const FileSection = memo(function FileSection({ file, url, version, watchNear, folded, onCollapse }: FileSectionProps) {
+/** One file: its header, sticky while its diff scrolls under it, and the diff once it neared the view. Its section holds its tier's heading, so the stack's children stay one per file. */
+const FileSection = memo(function FileSection({ file, url, version, watchNear, folded, onCollapse, tier, tierSize }: FileSectionProps) {
 	const { FileHeader } = useDiffReview();
 	const ref = useRef<HTMLElement>(null);
 	const [reached, setReached] = useState(false);
@@ -149,6 +180,7 @@ const FileSection = memo(function FileSection({ file, url, version, watchNear, f
 	const height = estimatedRows(file) * ROW_HEIGHT;
 	return (
 		<section ref={ref} aria-label={file.path} className="border-b border-border">
+			{tier && <TierHeading tier={tier} size={tierSize} className="border-b border-border bg-muted/40 px-3 pt-4 pb-1.5" />}
 			<div className="sticky top-0 z-10 flex items-center gap-2 border-b border-border bg-background px-3 py-1.5">
 				<button
 					type="button"

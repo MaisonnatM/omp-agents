@@ -25,7 +25,7 @@ interface TooltipProps {
   wrapperClassName?: string;
   side?: TooltipSide;
   sideOffset?: number;
-  /** Hover delay before this tooltip opens, in ms. Defaults to 200; once one tooltip shows, the next opens at once. */
+  /** Hover delay before this tooltip opens, in ms. Defaults to 700, so a pointer passing over controls opens none; a control used all day passes a shorter one, such as 200. Once one tooltip shows, the next opens at once. */
   delayDuration?: number;
   className?: string;
   /** Extra classes for the content element, outside the surface, such as `pointer-events-none`. */
@@ -57,7 +57,7 @@ function Tooltip({
   wrapperClassName,
   side = "top",
   sideOffset = 8,
-  delayDuration = 200,
+  delayDuration = 700,
   className,
   contentClassName,
   forceOpen,

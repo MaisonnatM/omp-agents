@@ -23,7 +23,7 @@ import { UNREAD } from "../../reads";
 import { activityControl } from "../../activity";
 import { boardDraftKey, boardThreadDraftKey } from "../../composer-drafts";
 import { useStoredState } from "../../stored-state";
-import { onPageEscape } from "../../shortcuts";
+import { chordLabel, onPageEscape } from "../../shortcuts";
 import { useMinute } from "../../use-minute";
 import { Age } from "../age";
 import { Separator, useDragSeparator } from "../drag-separator";
@@ -433,9 +433,11 @@ function Thread({ state, task, reply, session, core, workspace, channel, closeHr
 					</Button>
 				</Tooltip>
 			)}
-			<Button {...activityControl("board.thread.close")} variant="ghost" size="icon-xs" aria-label="Close thread" render={<a href={closeHref} />}>
-				<IconCrossMedium />
-			</Button>
+			<Tooltip content="Close thread" shortcut={[chordLabel({ key: "Escape" })]}>
+				<Button {...activityControl("board.thread.close")} variant="ghost" size="icon-xs" aria-label="Close thread" render={<a href={closeHref} />}>
+					<IconCrossMedium />
+				</Button>
+			</Tooltip>
 		</>
 	);
 	return (

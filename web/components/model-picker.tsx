@@ -13,6 +13,7 @@ import {
 	MenuRadioGroup,
 	MenuRadioItem,
 	MenuSeparator,
+	MenuShortcut,
 	MenuSubmenu,
 	MenuSubmenuContent,
 	MenuSubmenuTrigger,
@@ -228,7 +229,7 @@ export function ModelPicker({ current, unset = "Choose model", list, open, onOpe
 	const [menuShown, setMenuShown] = useState(false);
 	return (
 		<DropdownMenu open={open !== null} onOpenChange={next => onOpenChange(next ? "menu" : null)} onOpenChangeComplete={setMenuShown}>
-			<Tooltip content={current ?? unset} shortcut={shortcutLabels("model")} side="top" forceOpen={open !== null ? false : undefined} disabled={disabled}>
+			<Tooltip content={current ?? unset} shortcut={shortcutLabels("model")} side="top" delayDuration={200} forceOpen={open !== null ? false : undefined} disabled={disabled}>
 				<DropdownMenuTrigger
 					{...(control ? activityControl(control) : {})}
 					disabled={disabled || pending}
@@ -304,8 +305,9 @@ export function ModelPicker({ current, unset = "Choose model", list, open, onOpe
 					</MenuSubmenu>
 				)}
 				<MenuSubmenu>
-					<MenuSubmenuTrigger disabled={pending || levels.length === 0} value={effortValue} title={`Thinking level (${shortcutLabels("thinking").join(" or ")} cycles it)`}>
+					<MenuSubmenuTrigger disabled={pending || levels.length === 0} value={effortValue}>
 						Effort
+						<MenuShortcut className="ml-0 pl-2">{shortcutLabels("thinking").join(" ")}</MenuShortcut>
 					</MenuSubmenuTrigger>
 					<MenuSubmenuContent>
 						<MenuRadioGroup

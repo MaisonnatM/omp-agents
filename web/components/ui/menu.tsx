@@ -24,7 +24,7 @@ import { cn } from "@/lib/utils"
 // trigger, so the items below render in either popup.
 
 const popupClassName =
-  "max-h-(--available-height) min-w-48 overflow-y-auto rounded-md border bg-popover p-1 text-popover-foreground shadow-md outline-hidden"
+  "max-h-(--available-height) min-w-48 origin-(--transform-origin) overflow-y-auto rounded-md border bg-popover p-1 text-popover-foreground shadow-md outline-hidden transition-[opacity,scale,translate] duration-150 ease-out motion-reduce:transition-none data-starting-style:scale-95 data-starting-style:opacity-0 data-ending-style:scale-95 data-ending-style:opacity-0 data-[side=bottom]:data-starting-style:-translate-y-2 data-[side=left]:data-starting-style:translate-x-2 data-[side=right]:data-starting-style:-translate-x-2 data-[side=top]:data-starting-style:translate-y-2"
 
 /** Opens on right-click, long-press, and, from the keyboard, the context-menu key or Shift+F10. */
 const ContextMenuTrigger = MenuContextTrigger

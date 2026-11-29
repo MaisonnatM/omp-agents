@@ -162,7 +162,7 @@ interface SidebarToggleProps {
 export function SidebarToggle({ side, open, onToggle }: SidebarToggleProps) {
 	const { name, id, shortcut, hideIcon: Hide, showIcon: Show } = SIDEBARS[side];
 	return (
-		<Tooltip content={`${open ? "Hide" : "Show"} the ${name.toLowerCase()} sidebar`} shortcut={shortcutLabels(shortcut)} side="bottom">
+		<Tooltip content={`${open ? "Hide" : "Show"} the ${name.toLowerCase()} sidebar`} shortcut={shortcutLabels(shortcut)} side="bottom" delayDuration={200}>
 			<Button
 				{...activityControl(side === "left" ? "sidebar.left.toggle" : "sidebar.right.toggle")}
 				variant="ghost"
@@ -174,7 +174,10 @@ export function SidebarToggle({ side, open, onToggle }: SidebarToggleProps) {
 				aria-controls={id}
 				onClick={onToggle}
 			>
-				{open ? <Hide /> : <Show />}
+				<span className="grid *:col-start-1 *:row-start-1">
+					<Hide className={cn("transition-opacity", MOTION, !open && "opacity-0")} style={{ transitionDuration: `${MOTION_MS}ms` }} />
+					<Show className={cn("transition-opacity", MOTION, open && "opacity-0")} style={{ transitionDuration: `${MOTION_MS}ms` }} />
+				</span>
 			</Button>
 		</Tooltip>
 	);

@@ -9,6 +9,7 @@ import { SidebarMenuButton, SidebarMenuItem } from "@/components/ui/sidebar";
 import { Tooltip } from "@/components/ui/tooltip";
 import { PrivateChip } from "./private-chip";
 import { cn } from "@/lib/utils";
+import { waitOf } from "../attention";
 import type { PaletteAction } from "../command-palette";
 import { hostLabel, modeOf, pastLabel, PRIVATE_NOTE, SOURCE_LABELS, SPLIT_CLICK } from "../labels";
 import type { OpenMode } from "../routing";
@@ -305,13 +306,21 @@ function WatchedChecksCount({ prs }: { prs: WatchedChecks[] }) {
 	);
 }
 
+/** What a session's row says: who needs you first, so a question waits in amber and a turn you have not read in blue, then whether it is still working; a session you have read, or one waiting on its subagents or a scheduled check, stays quiet. */
+function rowStatusOf(host: RosterHost): RowStatus {
+	const wait = waitOf(host);
+	if (wait) return wait.kind === "turn" ? "idle" : "needs-input";
+	if (awaitsSubagents(host)) return "awaiting-subagents";
+	if (awaitsScheduled(host)) return "awaiting-scheduled";
+	return host.status === "idle" ? "read" : host.status === "working" ? "busy" : host.status;
+}
+
 /** A running session's row, with its status dot, and End session where the server controls it. */
 export const HostRow = memo(function HostRow({ session: host, pinned, placement, showWorkspace, onTogglePin }: RowProps<RosterHost>) {
 	const { open: onOpen } = useDashboardActions();
 	const view: View = { kind: "live", instanceId: host.instanceId, agentId: null };
 	const label = hostLabel(host);
-	// A session waiting on its subagents or on a scheduled check needs nothing from you, so its row drops the idle dot that would say its work is done.
-	const status = awaitsSubagents(host) ? "awaiting-subagents" : awaitsScheduled(host) ? "awaiting-scheduled" : host.status;
+	const status = rowStatusOf(host);
 	const scheduledAt = status === "awaiting-scheduled" && host.scheduledCheck?.kind === "send" ? ` until ${new Date(host.scheduledCheck.at).toLocaleString()}` : "";
 	const isPrivate = isPrivateHost(host);
 	const workspace = rowBadge(host, host.sessionName !== null, showWorkspace);

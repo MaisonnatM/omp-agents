@@ -1,6 +1,7 @@
-import { IconArrowLeft, IconBubbleText, IconCheckmark1, IconDifferenceModified, IconExclamationTriangle, IconLayersTwo, IconMerged, IconPencil, IconPullRequest, IconSquareArrowTopRight } from "central-icons";
+import { IconArrowLeft, IconBubbleText, IconCheckmark1, IconCircleInfo, IconDifferenceModified, IconExclamationTriangle, IconLayersTwo, IconMerged, IconPencil, IconPullRequest, IconSquareArrowTopRight } from "central-icons";
 import { type RefObject, useState } from "react";
-import { type LinkedPullRequest, type PullRequest, type PullRequestDetail, pullRequestName, pullRequestUrl, prKey, MAX_PULL_REQUEST_TITLE, samePullRequest, type StackedPullRequest, type UpdateMethod } from "../../../../src/shared/github";
+import { sourceLines } from "../../../../src/pull-request-order";
+import { type LinkedPullRequest, type PullRequest, type PullRequestChanges, type PullRequestDetail, pullRequestName, pullRequestUrl, prKey, MAX_PULL_REQUEST_TITLE, samePullRequest, type StackedPullRequest, type UpdateMethod } from "../../../../src/shared/github";
 import type { RosterHost } from "../../../../src/shared/sessions";
 import { primaryControl } from "../../../../src/shared/moves";
 import { canApprove } from "../../../../src/shared/review-drafts";
@@ -10,6 +11,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Tooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { age, hostLabel, modeOf } from "../../../labels";
+import { useRead } from "../../../reads";
 import { useAction } from "../../../use-action";
 import { useInlineConfirm } from "../../../use-inline-confirm";
 import { CopyableCode } from "../../copyable-code";
@@ -141,10 +143,7 @@ export function DetailHeader({ pr, detail, stack, others, sessions, onOpen, onPi
 				<IconDifferenceModified className={condensed ? "size-3" : "size-3.5"} />
 				{detail.changedFiles} <span className="@max-[30rem]/pr-header:hidden">{detail.changedFiles === 1 ? "file" : "files"}</span>
 			</span>
-			<span className={cn("shrink-0 font-mono", condensed ? "text-2xs" : "text-xs")}>
-				<span className="text-emerald-700 dark:text-emerald-400">+{detail.additions.toLocaleString()}</span>{" "}
-				<span className="text-destructive-foreground">−{detail.deletions.toLocaleString()}</span>
-			</span>
+			<ChangeSize pr={pr} detail={detail} condensed={condensed} />
 		</span>
 	);
 	const layer = stack.length - stack.findIndex(member => samePullRequest(member, pr));
@@ -238,6 +237,31 @@ export function DetailHeader({ pr, detail, stack, others, sessions, onOpen, onPi
 				</div>
 			</div>
 		</header>
+	);
+}
+
+/**
+ * The lines the pull request adds and removes in its source files, once its file list reads, which the **Code** tab
+ * reads at the same address; every file's lines meanwhile, or when GitHub lists only part of the files.
+ */
+function ChangeSize({ pr, detail, condensed }: { pr: PullRequest; detail: PullRequestDetail; condensed: boolean | undefined }) {
+	const list = useRead<PullRequestChanges>(`/api/pull-request/files?${new URLSearchParams({ owner: pr.owner, repo: pr.repo, number: String(pr.number) })}`, detail.headOid);
+	const files = list.data?.files;
+	const source = files && files.length >= detail.changedFiles ? sourceLines(files) : null;
+	const raw = `Every file: +${detail.additions.toLocaleString()} −${detail.deletions.toLocaleString()}`;
+	const shown = source ?? { added: detail.additions, removed: detail.deletions };
+	return (
+		<Tooltip content={source ? `Source files only, leaving out tests, lockfiles and generated files. ${raw}` : `${raw}, tests, lockfiles and generated files included`}>
+			<span
+				role="img"
+				aria-label={`${shown.added} lines added, ${shown.removed} removed${source ? " in source files" : ""}`}
+				className={cn("inline-flex shrink-0 items-center gap-1 font-mono", condensed ? "text-2xs" : "text-xs")}
+			>
+				<span className="text-emerald-700 dark:text-emerald-400">+{shown.added.toLocaleString()}</span>
+				<span className="text-destructive-foreground">−{shown.removed.toLocaleString()}</span>
+				{source && <IconCircleInfo aria-hidden className={cn("shrink-0 text-muted-foreground", condensed ? "size-3" : "size-3.5")} />}
+			</span>
+		</Tooltip>
 	);
 }
 
