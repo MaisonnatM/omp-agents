@@ -170,27 +170,31 @@ export const branchOf = (task: BoardTask): string | null => task.replies.flatMap
 /** The reply that asks the server to merge a done Board task's branch, as the suggestion a session offers reads. */
 export const MERGE_REPLY = "Merge on main";
 
+const asksToMerge = (text: string): boolean => text.trim().replace(/\.$/, "").toLowerCase() === MERGE_REPLY.toLowerCase();
+
 /** Whether the user's reply `text` on done Board task `task` is a bare {@link MERGE_REPLY} the server lands itself, keeping the task done, rather than a request a new session takes. */
-export const landsOnReply = (task: BoardTask, by: BoardAuthor, text: string): boolean =>
-	task.doneAt !== null && by.kind === "user" && branchOf(task) !== null && text.trim().replace(/\.$/, "").toLowerCase() === MERGE_REPLY.toLowerCase();
+export const landsOnReply = (task: BoardTask, by: BoardAuthor, text: string): boolean => task.doneAt !== null && by.kind === "user" && branchOf(task) !== null && asksToMerge(text);
 
 /**
- * The index of the user's bare {@link MERGE_REPLY} on done Board task `task` that no merge answered yet, `null` when
- * there is none: the merge the server runs, or is about to. A done Board task only keeps a reply from the user that
- * asks to merge, since any other reopens it; and with no `done` or `closed` note after it, the Board task was already
- * done when the user sent it.
+ * The index of the user's bare {@link MERGE_REPLY} on Board task `task` that no merge answered yet, `null` when there
+ * is none: the merge the server runs, or is about to. It counts only when the task was done as the user sent it; a
+ * reply after it reopens the task, whose next session starts once the merge ends.
  */
-export function mergeAsked(task: BoardTask): number | null {
-	if (task.doneAt === null) return null;
-	for (let index = task.replies.length - 1; index >= 0; index--) {
-		const entry = task.replies[index]!;
-		if ("by" in entry) {
-			if (landsOnReply(task, entry.by, entry.text)) return index;
-			continue;
+export function mergePending(task: BoardTask): number | null {
+	let done = false;
+	let pending: number | null = null;
+	task.replies.forEach((entry, index) => {
+		if ("note" in entry) {
+			if (entry.note.kind === "done" || entry.note.kind === "closed" || entry.note.kind === "landed" || entry.note.kind === "land-refused") pending = null;
+			if (entry.note.kind === "done" || entry.note.kind === "closed") done = true;
+			if (entry.note.kind === "land-failed") [pending, done] = [null, false];
+			return;
 		}
-		if (["landed", "land-failed", "land-refused", "done", "closed"].includes(entry.note.kind)) return null;
-	}
-	return null;
+		if (entry.by.kind !== "user") return;
+		if (done && asksToMerge(entry.text)) pending = index;
+		else done = false;
+	});
+	return pending;
 }
 
 /**

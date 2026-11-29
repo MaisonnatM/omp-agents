@@ -5,6 +5,7 @@ The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-11-29
 
+- Fixed: a reply you send on a Board task while its merge runs no longer shows "Starting a session…" for minutes; the card says "Merging board/N, then starting a session…" until the merge ends and the session starts.
 - After you reply "Merge on main" on a Board task, its thread and its card show "Merging board/N…" until the merge passes or fails, so the request no longer looks ignored while the checks run.
 - Fixed: a notice such as "omp is out" no longer covers the top of an open dialog; notices hide while a dialog is open and come back when it closes.
 

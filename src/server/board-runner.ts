@@ -6,7 +6,7 @@
  * when the user closes it; and returns a Board task to ready when its session exits without marking it done. What it
  * ends and lands it reads from the log, so a restart picks up what the last server left. See docs/architecture/board.md.
  */
-import { type BoardAuthor, type BoardChange, type BoardLaunch, type BoardState, type BoardTask, branchOf, holderOf, landsOnReply, MAX_TEXT, MERGE_REPLY, mergeAsked, resumable, startedOn, statusOf, unstartedReady, wakeTarget } from "../../templates/omp/agent/extensions/board/log";
+import { type BoardAuthor, type BoardChange, type BoardLaunch, type BoardState, type BoardTask, branchOf, holderOf, landsOnReply, MAX_TEXT, MERGE_REPLY, mergePending, resumable, startedOn, statusOf, unstartedReady, wakeTarget } from "../../templates/omp/agent/extensions/board/log";
 import { errorText } from "../json";
 import type { ModuleRun, ModuleRunCore } from "../modules";
 import { UntrustedProjectError } from "./project-trust-file";
@@ -232,7 +232,7 @@ export class BoardRunner implements ModuleRun {
 		// A reply or edit on a Board task about to start, such as the reply that reopened it, reaches its new session through the start prompt, or once its start is recorded.
 		const starting = new Set(ready.map(task => task.id));
 		for (const task of state.tasks) {
-			const asked = mergeAsked(task);
+			const asked = task.doneAt === null ? null : mergePending(task);
 			if (asked !== null) void this.#land(task, asked);
 			if (seen && !starting.has(task.id)) this.#deliver(task, seen.get(task.id) ?? { replies: 0, edited: 0 });
 		}
