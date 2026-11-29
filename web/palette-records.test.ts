@@ -54,13 +54,13 @@ test("each pull request opens where the dashboard shows it", () => {
 
 test("a conversation match opens its live session or saved transcript at the matching message, and a match in a session the sidebar hides lists nothing", () => {
 	const hit = (sessionId: string, matches: number): ConversationHit => ({ sessionId, messageId: `m${matches}:0`, role: "assistant", snippet: `snippet ${sessionId}`, matches });
-	const host = { instanceId: "i1", sessionId: "live", sessionName: "Live work", cwd: "/w/live", status: "idle" } as RosterHost;
+	const host = { instanceId: "i1", sessionId: "live", sessionName: "Live work", cwd: "/w/live", status: "idle", requests: [], agents: [], turnWaits: false, scheduledCheck: null } as unknown as RosterHost;
 	const saved = { sessionId: "old", title: "Old work", cwd: "/w/old", modifiedAt: 7 } as PastSession;
 	const opened: [View, string, OpenMode, string][] = [];
 	const items = conversationItems([hit("old", 2), hit("hidden", 1), hit("live", 1)], [host], [saved], (...args) => opened.push(args));
 	expect(items.map(item => [item.id, item.title, item.subtitle, item.accessories])).toEqual([
 		["conversation:old", "snippet old", "Old work", [{ kind: "text", text: "2 matches" }, { kind: "age", at: 7 }]],
-		["conversation:live", "snippet live", "Live work", [{ kind: "text", text: "1 match" }, { kind: "status", status: "idle" }]],
+		["conversation:live", "snippet live", "Live work", [{ kind: "text", text: "1 match" }, { kind: "status", status: "read" }]],
 	]);
 	for (const item of items) for (const action of item.actions.flat()) if (action.run.kind === "do") action.run.fn();
 	expect(opened).toEqual([

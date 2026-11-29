@@ -35,22 +35,96 @@ const UNREAD_IDLE: Refreshable<never> = { ...UNREAD, refreshing: false };
 
 /** How many URLs keep their last answer for the page's life, so a revisit shows it while it reads again. */
 const KEPT_ANSWERS = 50;
-/** The last answer read at each URL, least recently answered first. */
-const lastAnswers = new Map<string, unknown>();
+/** The last answer read at each URL, boxed so a `null` answer is kept too, least recently answered first. */
+const lastAnswers = new Map<string, { data: unknown }>();
 
-/** The last answer read at `url` this page, or `null` when none is kept. */
-export const cachedAnswer = <T>(url: string): T | null => (lastAnswers.get(url) as T | undefined) ?? null;
+/** One read in flight that every caller of {@link readAnswer} at its URL shares, aborted once none waits for it. */
+interface Flight {
+	answer: Promise<unknown>;
+	controller: AbortController;
+	waiting: number;
+}
+/** The read in flight at each URL; a write's answer, or {@link forgetAnswer}, drops it, so a later read asks again. */
+const flights = new Map<string, Flight>();
 
-/** Keeps `data` as `url`'s last answer, forgetting the least recently answered URL past {@link KEPT_ANSWERS}. */
+/** The last answer read at `url` this page, the same box until another answer replaces it, or `null` when none is kept. */
+export const cachedAnswer = <T>(url: string): { data: T } | null => (lastAnswers.get(url) as { data: T } | undefined) ?? null;
+
+/**
+ * Keeps `data` as `url`'s last answer, forgetting the least recently answered URL past {@link KEPT_ANSWERS}. A write's
+ * answer calls it, so a read sent before that write neither replaces it nor serves a later caller.
+ */
 export function keepAnswer(url: string, data: unknown): void {
+	flights.delete(url);
 	lastAnswers.delete(url);
-	lastAnswers.set(url, data);
+	lastAnswers.set(url, { data });
 	if (lastAnswers.size > KEPT_ANSWERS) lastAnswers.delete(lastAnswers.keys().next().value!);
 }
 
-/** Forgets every kept answer, as a fresh page starts. */
+/** Forgets the answer kept at `url` and at `url` with more query parameters after it, and the reads of them in flight. */
+export function forgetAnswer(url: string): void {
+	const covers = (key: string) => key === url || key.startsWith(`${url}&`);
+	for (const key of [...lastAnswers.keys()]) if (covers(key)) lastAnswers.delete(key);
+	for (const key of [...flights.keys()]) if (covers(key)) flights.delete(key);
+}
+
+/** Forgets every kept answer and read in flight, as a fresh page starts. */
 export function forgetAnswers(): void {
 	lastAnswers.clear();
+	flights.clear();
+}
+
+/**
+ * The server's answer at `url`, kept as its last answer. Callers that ask while a read of `url` is in flight share it;
+ * `signal` abandons only this caller's wait, and the read itself aborts once no caller waits for it.
+ */
+export function readAnswer<T>(url: string, signal: AbortSignal): Promise<T> {
+	let flight = flights.get(url);
+	if (flight === undefined) {
+		const controller = new AbortController();
+		const started: Flight = { answer: getJson<unknown>(url, controller.signal), controller, waiting: 0 };
+		started.answer.then(
+			data => {
+				if (flights.get(url) === started) keepAnswer(url, data);
+			},
+			() => {
+				if (flights.get(url) === started) flights.delete(url);
+			},
+		);
+		flights.set(url, started);
+		flight = started;
+	}
+	const shared = flight;
+	const { promise, resolve, reject } = Promise.withResolvers<T>();
+	if (signal.aborted) {
+		reject(signal.reason);
+		return promise;
+	}
+	const abandon = () => {
+		if (--shared.waiting === 0) {
+			shared.controller.abort();
+			if (flights.get(url) === shared) flights.delete(url);
+		}
+		reject(signal.reason);
+	};
+	// A caller that abandoned its wait was counted out and rejected already, so the answer passes it by.
+	const settle = (): boolean => {
+		if (signal.aborted) return false;
+		signal.removeEventListener("abort", abandon);
+		shared.waiting--;
+		return true;
+	};
+	shared.waiting++;
+	signal.addEventListener("abort", abandon, { once: true });
+	shared.answer.then(
+		data => {
+			if (settle()) resolve(data as T);
+		},
+		(err: unknown) => {
+			if (settle()) reject(err);
+		},
+	);
+	return promise;
 }
 
 /**
@@ -64,14 +138,11 @@ export function useRead<T>(url: string | null, version?: unknown): Refreshable<T
 	useEffect(() => {
 		if (url === null) return;
 		const controller = new AbortController();
-		// An abort makes `getJson` reject, so only the failure needs to tell it apart.
-		getJson<T>(url, controller.signal).then(
-			data => {
-				keepAnswer(url, data);
-				setRead({ url, version, data, error: null });
-			},
+		// An abort makes `readAnswer` reject, so only the failure needs to tell it apart.
+		readAnswer<T>(url, controller.signal).then(
+			data => setRead({ url, version, data, error: null }),
 			(err: unknown) => {
-				if (!controller.signal.aborted) setRead(last => ({ url, version, data: last?.url === url ? last.data : cachedAnswer<T>(url), error: errorText(err) }));
+				if (!controller.signal.aborted) setRead(last => ({ url, version, data: last?.url === url ? last.data : (cachedAnswer<T>(url)?.data ?? null), error: errorText(err) }));
 			},
 		);
 		return () => controller.abort();
@@ -79,7 +150,7 @@ export function useRead<T>(url: string | null, version?: unknown): Refreshable<T
 	const current = read?.url === url ? read : null;
 	const refreshing = current !== null && !Object.is(current.version, version);
 	const cached = current === null && url !== null ? cachedAnswer<T>(url) : null;
-	return useMemo(() => (current ? { data: current.data, error: current.error, refreshing } : cached !== null ? { data: cached, error: null, refreshing: true } : UNREAD_IDLE), [current, refreshing, cached]);
+	return useMemo(() => (current ? { data: current.data, error: current.error, refreshing } : cached !== null ? { data: cached.data, error: null, refreshing: true } : UNREAD_IDLE), [current, refreshing, cached]);
 }
 
 /** Setup checks stay in memory and poll only while Get started is visible. Optional processes never delay local facts. */
@@ -123,12 +194,19 @@ export const pullRequestsStore = createPolledStore<PullRequestList>({
 	cache: { key: "omp-agents.inbox-cache", decode: decodePullRequestList },
 });
 
+/** The query that names `pr` in every `/api/pull-request` read. */
+const pullRequestQuery = (pr: PullRequest): string => new URLSearchParams({ owner: pr.owner, repo: pr.repo, number: String(pr.number) }).toString();
+
 /**
  * Makes `change` on GitHub and answers the pull request as GitHub has it after. A state change or a review request shows
  * in `scope`'s list at once, so the rows and the details that read it agree, and the list is read again either way.
+ * The pull request's kept details and title are forgotten, so a revisit never shows them as they were before.
  */
 export async function writePullRequest(scope: string, pr: PullRequest, change: PullRequestChange): Promise<PullRequestDetail> {
 	const detail = await putJson<PullRequestDetail>("/api/pull-request", { owner: pr.owner, repo: pr.repo, number: pr.number, change } satisfies PullRequestEdit);
+	const query = pullRequestQuery(pr);
+	forgetAnswer(`/api/pull-request?${query}`);
+	forgetAnswer(`/api/pull-request/title?${query}`);
 	if (change.field === "state") pullRequestsStore.update(list => withPullRequestState(list, pr, change.state, Date.now()), scope);
 	if (change.field === "reviewer") {
 		const avatarUrl = detail.reviewers.find(reviewer => reviewer.login === change.login)?.avatarUrl ?? null;
@@ -138,9 +216,10 @@ export async function writePullRequest(scope: string, pr: PullRequest, change: P
 	return detail;
 }
 
-/** Marks one of `pr`'s files viewed by the viewer on GitHub, or not; no list shows it, so none is read again. */
+/** Marks one of `pr`'s files viewed by the viewer on GitHub, or not; no list shows it, so only its kept file lists are forgotten. */
 export async function writeViewedFile(pr: PullRequest, path: string, on: boolean): Promise<void> {
 	await putJson("/api/pull-request/viewed", { owner: pr.owner, repo: pr.repo, number: pr.number, path, on } satisfies PullRequestViewedEdit);
+	forgetAnswer(`/api/pull-request/files?${pullRequestQuery(pr)}`);
 }
 
 /**

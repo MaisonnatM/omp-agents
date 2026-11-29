@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { View } from "../src/shared/sessions";
-import { applyPaneMessage, retainPanes, shownViews, usePaneLoaded, useTranscript } from "./pane-store";
+import { applyPaneMessage, paneItemsOf, retainPanes, shownViews, usePaneLoaded, useTranscript } from "./pane-store";
 
 const view = (instanceId: string): View => ({ kind: "live", instanceId, agentId: null });
 
@@ -36,8 +36,10 @@ describe("pane store", () => {
 		retainPanes([view("again-b")]);
 		retainPanes([a]);
 		expect(renderToStaticMarkup(<Transcript view={a} />)).toBe("<span>old-1,old-2 waiting</span>");
-		applyPaneMessage({ t: "items", view: a, reset: false, items: [notice("new")], removed: [] });
+		expect(paneItemsOf(a)).toBeNull();
+		applyPaneMessage({ t: "items", view: a, reset: true, items: [notice("new")], removed: [] });
 		expect(renderToStaticMarkup(<Transcript view={a} />)).toBe("<span>new loaded</span>");
+		expect(paneItemsOf(a)?.map(item => item.id)).toEqual(["new"]);
 		for (let index = 0; index < 9; index++) retainPanes([view(`again-${index}`)]);
 		retainPanes([a]);
 		expect(renderToStaticMarkup(<Transcript view={a} />)).toBe("<span> waiting</span>");

@@ -1,7 +1,7 @@
 /** `HostRow` and `PastRow`, a running or past session's row in the sidebar, with its status, age, and actions menu. */
 import { IconCalendarClock, IconCircleX, IconClock, IconFlag1, IconFolderDelete, IconLayoutColumn, IconPause } from "central-icons";
 import { Fragment, memo, type ReactElement, type ReactNode, useContext } from "react";
-import { awaitsCi, awaitsScheduled, awaitsSubagents, type PastSession, type RosterHost, type View, type WatchedChecks } from "../../src/shared/sessions";
+import { awaitsCi, type PastSession, type RosterHost, type View, type WatchedChecks } from "../../src/shared/sessions";
 import { GENERAL_DISPLAY, type Workspace, workspaceName } from "../../src/shared/workspaces";
 import { Badge } from "@/components/ui/badge";
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger, MenuItem, MenuLinkItem, MenuSeparator, MenuShortcut, MenuSubmenu, MenuSubmenuContent, MenuSubmenuTrigger } from "@/components/ui/menu";
@@ -9,7 +9,7 @@ import { SidebarMenuButton, SidebarMenuItem } from "@/components/ui/sidebar";
 import { Tooltip } from "@/components/ui/tooltip";
 import { PrivateChip } from "./private-chip";
 import { cn } from "@/lib/utils";
-import { waitOf } from "../attention";
+import { type RowStatus, rowStatusOf } from "../attention";
 import type { PaletteAction } from "../command-palette";
 import { hostLabel, modeOf, pastLabel, PRIVATE_NOTE, SOURCE_LABELS, SPLIT_CLICK } from "../labels";
 import type { OpenMode } from "../routing";
@@ -20,7 +20,7 @@ import { type InlineConfirm, useInlineConfirm } from "../use-inline-confirm";
 import { Age } from "./age";
 import { OpenProjectsContext, useDashboardActions, useDashboardStatus } from "./dashboard-context";
 import { Spinner } from "./spinner";
-import { type RowStatus, StatusDot, statusLabel } from "./status-dot";
+import { StatusDot, statusLabel } from "./status-dot";
 
 /** The muted facts after a session's name: the parts that apply. */
 function sessionFacts(parts: (string | false)[]): { text: string } | null {
@@ -304,15 +304,6 @@ function WatchedChecksCount({ prs }: { prs: WatchedChecks[] }) {
 			)}
 		</span>
 	);
-}
-
-/** What a session's row says: who needs you first, so a question waits in amber and a turn you have not read in blue, then whether it is still working; a session you have read, or one waiting on its subagents or a scheduled check, stays quiet. */
-function rowStatusOf(host: RosterHost): RowStatus {
-	const wait = waitOf(host);
-	if (wait) return wait.kind === "turn" ? "idle" : "needs-input";
-	if (awaitsSubagents(host)) return "awaiting-subagents";
-	if (awaitsScheduled(host)) return "awaiting-scheduled";
-	return host.status === "idle" ? "read" : host.status === "working" ? "busy" : host.status;
 }
 
 /** A running session's row, with its status dot, and End session where the server controls it. */

@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
 import { Tooltip } from "@/components/ui/tooltip";
 import { errorText } from "../../src/json";
-import { useDashboardActions } from "./dashboard-context";
+import type { SessionLists } from "../use-session-lists";
+import { SessionsTabContext, useDashboardActions } from "./dashboard-context";
 import { toasts } from "./toaster";
 
 interface SessionTitleProps {
@@ -13,10 +14,16 @@ interface SessionTitleProps {
 /** Where the title stands: shown, with the focus back on it after Enter or Escape closed the field, or typed into. */
 type Phase = { kind: "shown"; refocus: boolean } | { kind: "editing" };
 
-/** A rename sent and not yet heard back as the session's title: `to` shows while the title is still `from`. */
+/**
+ * A rename of session `sessionId` sent and not yet heard back as its title: `to` shows while the title is still `from`.
+ * `taken` once the server took it, and `seen` the roster on screen then, `null` before.
+ */
 interface Rename {
+	sessionId: string;
 	from: string;
 	to: string;
+	taken: boolean;
+	seen: SessionLists | null;
 }
 
 /**
@@ -26,24 +33,29 @@ interface Rename {
  */
 export function SessionTitle({ sessionId, title }: SessionTitleProps) {
 	const { request } = useDashboardActions();
+	const roster = useContext(SessionsTabContext)?.sessions ?? null;
 	const [phase, setPhase] = useState<Phase>({ kind: "shown", refocus: false });
 	const [renamed, setRenamed] = useState<Rename | null>(null);
 	const button = useRef<HTMLButtonElement>(null);
 	useEffect(() => {
 		if (phase.kind === "shown" && phase.refocus) button.current?.focus();
 	}, [phase]);
-	// Once the session's title changes, it is the server's word, whichever rename it came from.
-	useEffect(() => {
-		setRenamed(current => (current && current.from !== title ? null : current));
-	}, [title]);
-	const shown = renamed?.from === title ? renamed.to : title;
+	// The title is the server's word once it changes, or once a roster push after the server took the rename still shows the old one, as when the server kept it.
+	if (renamed !== null) {
+		if (renamed.sessionId !== sessionId || renamed.from !== title || (renamed.seen !== null && renamed.seen !== roster)) setRenamed(null);
+		else if (renamed.taken && renamed.seen === null && roster !== null) setRenamed({ ...renamed, seen: roster });
+	}
+	const shown = renamed?.sessionId === sessionId && renamed.from === title ? renamed.to : title;
 	const rename = (to: string): void => {
-		const mine: Rename = { from: title, to };
+		const mine: Rename = { sessionId, from: title, to, taken: false, seen: null };
 		setRenamed(mine);
-		request({ t: "rename-session", sessionId, title: to }).catch((err: unknown) => {
-			setRenamed(current => (current === mine ? null : current));
-			toasts({ title: "Could not rename the session", description: errorText(err) });
-		});
+		request({ t: "rename-session", sessionId, title: to }).then(
+			() => setRenamed(current => (current === mine ? { ...mine, taken: true } : current)),
+			(err: unknown) => {
+				setRenamed(current => (current === mine ? null : current));
+				toasts({ title: "Could not rename the session", description: errorText(err) });
+			},
+		);
 	};
 	if (phase.kind === "editing") return <TitleField title={shown} onRename={rename} onClose={refocus => setPhase({ kind: "shown", refocus })} />;
 	return (

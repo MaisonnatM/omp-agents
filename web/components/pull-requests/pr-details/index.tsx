@@ -14,7 +14,8 @@ import { useEditableRead } from "../../../editable-read";
 import { type RebaseHooks, rebasePullRequest } from "../../../pull-request-rebases";
 import { pullRequestsStore, useRead, writePullRequest } from "../../../reads";
 import type { MenuRebase } from "../pr-menu";
-import { Avatar, STATE_ICON } from "../avatars";
+import { Avatar, IconTip, STATE_ICON } from "../avatars";
+import { LineCounts } from "../../line-counts";
 import type { QuickActionsProps } from "../../quick-actions";
 import { useDashboardStatus } from "../../dashboard-context";
 import { FindBar } from "../../find-bar";
@@ -91,7 +92,7 @@ export function PullRequestDetailContent({ pr, listed, pending, onRun, sessions,
 	return (
 		<SegmentedTabs ref={keepRoot} value={tab} onValueChange={value => onTab(value as PullRequestDetailTab)} className={cn("@container/pr relative flex min-h-0 flex-1 flex-col", page && "h-full")}>
 			<div className={cn("shrink-0 bg-background", !page && "pt-2")}>
-				<DetailHeader pr={pr} detail={detail} stack={stack} others={others} sessions={sessions} onOpen={onOpen} onPick={onPick} quick={quick} rebase={rebase} ask={facts ? { pr: facts, cwd } : null} onSave={save} send={send} onMergeQueued={reload} placement={placement} headingRef={headingRef} cwd={cwd} condensed={condensed} foldRef={foldRef} />
+				<DetailHeader pr={pr} detail={detail} stack={stack} others={others} sessions={sessions} onOpen={onOpen} onPick={onPick} quick={quick} rebase={rebase} ask={facts ? { pr: facts, cwd } : null} onSave={save} send={send} onMergeQueued={reload} placement={placement} headingRef={headingRef} cwd={cwd} condensed={condensed} version={version} foldRef={foldRef} />
 				<nav aria-label="Pull request tabs" className="flex min-w-0 flex-wrap items-center gap-2 border-t border-border/60 px-4 py-2">
 					<SegmentedTabsList aria-label="Pull request details">
 						{([
@@ -155,20 +156,16 @@ export function PullRequestDetailContent({ pr, listed, pending, onRun, sessions,
 
 /** What the pull request list already holds of it: its title, state, author, and size, while GitHub answers for the details. */
 function ListedSummary({ listed }: { listed: PullRequestSummary }) {
-	const [StateIcon, tone, stateLabel] = STATE_ICON[listed.state];
 	return (
 		<div className="space-y-2">
-			<p className="text-base font-semibold">{listed.title}</p>
+			<h2 className="text-base font-semibold">{listed.title}</h2>
 			<div className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
-				<StateIcon aria-label={stateLabel} className={cn("size-3.5 shrink-0", tone)} />
+				<IconTip icon={STATE_ICON[listed.state]} className="[&_svg]:size-3.5" />
 				<span className="flex min-w-0 items-center gap-1.5">
 					<Avatar person={listed.author} label={`Opened by ${listed.author.login}`} />
 					<span className="truncate text-foreground">{listed.author.login}</span>
 				</span>
-				<span className="ml-auto shrink-0 font-mono">
-					<span className="text-emerald-700 dark:text-emerald-400">+{listed.additions.toLocaleString()}</span>{" "}
-					<span className="text-destructive-foreground">−{listed.deletions.toLocaleString()}</span>
-				</span>
+				<LineCounts added={listed.additions} removed={listed.deletions} className="ml-auto text-xs" />
 			</div>
 		</div>
 	);

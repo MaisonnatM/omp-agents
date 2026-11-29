@@ -35,6 +35,7 @@ export function CodeToolbar({ commits, commit, onCommit, viewed, preferences, al
 	const { options, change, treeOpen, toggleTree } = preferences;
 	const collapseLabel = allCollapsed ? "Expand all files" : "Collapse all files";
 	const treeLabel = treeOpen ? "Hide file tree" : "Show file tree";
+	const [optionsOpen, setOptionsOpen] = useState(false);
 	return (
 		<div
 			aria-label="Code toolbar"
@@ -58,8 +59,8 @@ export function CodeToolbar({ commits, commit, onCommit, viewed, preferences, al
 						</Tooltip>
 					))}
 				</div>
-				<DropdownMenu>
-					<Tooltip content="Diff options" side="bottom">
+				<DropdownMenu open={optionsOpen} onOpenChange={setOptionsOpen}>
+					<Tooltip content="Diff options" side="bottom" forceOpen={optionsOpen ? false : undefined}>
 						<DropdownMenuTrigger render={<Button size="icon-xs" variant="ghost-muted" aria-label="Diff options" className="@min-[36rem]/code:hidden" />}>
 							<IconSettingsSliderHor className="size-3.5" />
 						</DropdownMenuTrigger>

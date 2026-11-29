@@ -1,7 +1,8 @@
 /** The session details sidebar's **Diffs** tab: what the session's checkout changed against its branch base, a row per file that opens that file's diff. */
-import { IconArrowLeft, IconArrowRotateClockwise, IconBranch, IconChevronRightSmall, IconCircleInfo } from "central-icons";
+import { IconArrowLeft, IconArrowRotateClockwise, IconBranch, IconChevronRightSmall } from "central-icons";
 import { Fragment, useMemo, useState } from "react";
-import { orderPullRequestFiles, sourceLines, tierGroups } from "../../src/pull-request-order";
+import { orderPullRequestFiles } from "../../src/pull-request-order";
+import { sourceLines, tierGroups, tierHeads } from "../../src/shared/file-tiers";
 import type { ChangedEntry, SessionChanges } from "../../src/shared/changes";
 import { Button } from "@/components/ui/button";
 import { TabItem, Tabs, TabsList } from "@/components/ui/tabs";
@@ -13,7 +14,7 @@ import { DiffView } from "./changes/code-view";
 import { TierHeading } from "./changes/diff-stack";
 import { DiffReviewContext, type DiffReview } from "./changes/diff-review";
 import { StatusLetter, statusLabel } from "./changes/file-tree";
-import { LineCounts } from "./line-counts";
+import { LineCounts, SourceLineCounts } from "./line-counts";
 import { LoadNote } from "./sheet-details";
 
 type Scope = "all" | "session";
@@ -35,8 +36,7 @@ export function SessionDiffsTab({ sessionId, working }: SessionDiffsTabProps) {
 	const changes = list.data;
 	const files = useMemo(() => (changes?.files ?? []).filter(file => scope === "all" || file.session), [changes, scope]);
 	const order = useMemo(() => orderPullRequestFiles(files), [files]);
-	const totals = sourceLines(files);
-	const raw = files.reduce((sum, file) => ({ added: sum.added + (file.added ?? 0), removed: sum.removed + (file.removed ?? 0) }), { added: 0, removed: 0 });
+	const { source, all } = sourceLines(files);
 	const fileUrl = (path: string): string => `/api/changes/file?session=${encodeURIComponent(sessionId)}&path=${encodeURIComponent(path)}`;
 	const sessionCount = changes?.files.filter(file => file.session).length ?? 0;
 
@@ -57,7 +57,7 @@ export function SessionDiffsTab({ sessionId, working }: SessionDiffsTabProps) {
 						</Tooltip>
 					</div>
 					{changes && changes.files.length > 0 && (
-						<div className="flex items-center gap-2">
+						<div className="flex items-center justify-between gap-2">
 							<SizeProvider size="compact">
 								<Tabs value={scope} onValueChange={value => setScope(value as Scope)}>
 									<TabsList aria-label="Which changes">
@@ -66,12 +66,7 @@ export function SessionDiffsTab({ sessionId, working }: SessionDiffsTabProps) {
 									</TabsList>
 								</Tabs>
 							</SizeProvider>
-							<Tooltip content={`Source files only, leaving out tests, lockfiles and generated files. Every file: +${raw.added} −${raw.removed}`}>
-								<span className="ml-auto inline-flex items-center gap-1 text-xs">
-									<LineCounts added={totals.added} removed={totals.removed} />
-									<IconCircleInfo aria-hidden className="size-3 shrink-0 text-muted-foreground" />
-								</span>
-							</Tooltip>
+							<SourceLineCounts source={source} all={all} className="text-xs" />
 						</div>
 					)}
 				</div>
@@ -100,6 +95,7 @@ interface ListProps {
 /** A row per file; picking one swaps the list for that file's diff, with a back button and Previous and Next to step through the files. */
 function DrillInList({ files, fileUrl, version }: ListProps) {
 	const [openPath, setOpenPath] = useState<string | null>(null);
+	const heads = useMemo(() => tierHeads(tierGroups(files)), [files]);
 	const labels = shortPaths(files.map(file => file.path));
 	// A refresh or the Mine filter can drop the open file; the list shows again then.
 	const at = files.findIndex(file => file.path === openPath);
@@ -136,8 +132,6 @@ function DrillInList({ files, fileUrl, version }: ListProps) {
 			</section>
 		);
 	}
-	const groups = tierGroups(files);
-	const heads = new Map(groups.length > 1 ? groups.map(group => [group.files[0]!.path, group]) : []);
 	return (
 		<ul aria-label="Changed files" className="min-h-0 flex-1 overflow-y-auto px-1 py-1">
 			{files.map((file, index) => {
@@ -145,8 +139,8 @@ function DrillInList({ files, fileUrl, version }: ListProps) {
 				return (
 					<Fragment key={file.path}>
 						{head && (
-							<li>
-								<TierHeading tier={head.tier} size={head.files.length} className="px-2 pt-2 pb-1" />
+							<li aria-hidden className="sticky top-0 z-10 bg-background">
+								<TierHeading head={head} className="px-2 pt-2 pb-1" />
 							</li>
 						)}
 						<li>

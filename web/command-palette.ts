@@ -2,7 +2,7 @@ import { fuzzyScore } from "@ui-sdk/react/text-match";
 import { IconCmd, IconFolder1 } from "central-icons";
 import type { IconComponent } from "@/lib/icon-context";
 import { everyWord } from "../src/shared/every-word";
-import type { HostStatus } from "../src/shared/sessions";
+import type { RowStatus } from "./attention";
 import { type Chord, type KeyEvent, pressesChord, SHORTCUTS, type Shortcut, type ShortcutHandlers, type ShortcutId } from "./shortcuts";
 
 /** A list the command palette shows: the root search, or a view an action pushed onto it. */
@@ -48,7 +48,7 @@ export type ActionGroup<Run extends ActionRun = ActionRun> = readonly PaletteAct
 /** What a row shows at its end, before its type label. */
 export type Accessory =
 	| { kind: "age"; at: number }
-	| { kind: "status"; status: HostStatus }
+	| { kind: "status"; status: RowStatus }
 	| { kind: "keys"; labels: readonly string[] }
 	| { kind: "text"; text: string };
 

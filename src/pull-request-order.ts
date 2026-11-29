@@ -1,50 +1,12 @@
 /**
  * The Code tab's reading order, after T3 Code's: source files with each file's imports before it, then tests in the
  * order of the sources they test, then generated files. Imports come from GitHub's patch, so ordering reads no blob.
- * The page imports it too, to head each tier and to count a change's size over its sources alone.
+ * The sidebar's **Diffs** tab orders a session's files with it too.
  */
+import { fileTier } from "./shared/file-tiers";
 
-export type Tier = "source" | "test" | "generated";
-
-export const TIER_LABELS: Record<Tier, string> = { source: "Changes", test: "Tests", generated: "Generated" };
-
-const GENERATED_NAMES = new Set(["pnpm-lock.yaml", "yarn.lock", "package-lock.json", "bun.lock", "bun.lockb", "Cargo.lock", "go.sum", "composer.lock", "Gemfile.lock"]);
-const GENERATED_DIRECTORIES = new Set(["__snapshots__", "__generated__", "dist", "build", "vendor"]);
-const TEST_DIRECTORIES = new Set(["__tests__", "tests", "test"]);
 const MODULE_EXTENSIONS = [".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs"];
 const IMPORT_SPECIFIER = /(?:\bfrom|\bimport|\brequire\s*\()\s*\(?\s*["']([^"']+)["']/g;
-
-export function fileTier(path: string): Tier {
-	const segments = path.split("/");
-	const name = segments.at(-1) ?? "";
-	const directories = segments.slice(0, -1);
-	if (GENERATED_NAMES.has(name) || /(?:\.snap|\.min\.js|\.min\.css)$|\.generated\./.test(name) || directories.some(segment => GENERATED_DIRECTORIES.has(segment))) return "generated";
-	return /\.(?:test|spec)\./.test(name) || directories.some(segment => TEST_DIRECTORIES.has(segment)) ? "test" : "source";
-}
-
-/** `files` cut into runs of one tier, in their order; ordered files make one run per tier. */
-export function tierGroups<T extends { path: string }>(files: readonly T[]): { tier: Tier; files: T[] }[] {
-	const groups: { tier: Tier; files: T[] }[] = [];
-	for (const file of files) {
-		const tier = fileTier(file.path);
-		const last = groups.at(-1);
-		if (last?.tier === tier) last.files.push(file);
-		else groups.push({ tier, files: [file] });
-	}
-	return groups;
-}
-
-/** The lines `files` add and remove in their source tier, leaving out tests, lockfiles and generated files. */
-export function sourceLines(files: readonly { path: string; added: number | null; removed: number | null }[]): { added: number; removed: number } {
-	let added = 0;
-	let removed = 0;
-	for (const file of files) {
-		if (fileTier(file.path) !== "source") continue;
-		added += file.added ?? 0;
-		removed += file.removed ?? 0;
-	}
-	return { added, removed };
-}
 
 function stripExtension(path: string): string {
 	const dot = path.lastIndexOf(".");

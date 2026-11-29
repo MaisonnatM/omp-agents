@@ -2,8 +2,7 @@
  * Writes the opaque fills of `web/globals.css` that are affectUI tokens composited: a surface under some number of
  * `--aui-subtle` washes, read from `web/affectui-tokens.css` per mode. They are literal hex because Bun's CSS build keeps
  * one color-mix() override per rule and serves the rest their first color, so this script does the mixing instead.
- * `bun run theme` rewrites the generated blocks; `bun run theme --check` exits 1 when they are stale, as
- * `scripts/theme-fills.test.ts` does under `bun test`.
+ * `bun run theme` rewrites the generated blocks; `scripts/theme-fills.test.ts` fails under `bun test` when they are stale.
  */
 
 import { join } from "node:path";
@@ -11,20 +10,22 @@ import { join } from "node:path";
 type Rgb = readonly [number, number, number];
 type Mode = "light" | "dark";
 
+type Fill = readonly [name: string, base: string, washes: number];
+
+/** The fills both modes blend. */
+const BASE_FILLS: readonly Fill[] = [
+	["--muted", "--aui-surface", 1],
+	["--accent", "--aui-surface", 2],
+	["--sidebar", "--aui-surface", 1],
+	["--sidebar-accent", "--sidebar", 2],
+];
+
 /** Each fill sits on a token, an affectUI one or a fill listed before it, under this many `--aui-subtle` washes.
  * A fill on a fill composites onto that fill's rounded hex, as the browser would draw one over the other. */
-const FILLS: Record<Mode, readonly (readonly [name: string, base: string, washes: number])[]> = {
-	light: [
-		["--muted", "--aui-surface", 1],
-		["--accent", "--aui-surface", 2],
-		["--sidebar", "--aui-surface", 1],
-		["--sidebar-accent", "--sidebar", 2],
-	],
+const FILLS: Record<Mode, readonly Fill[]> = {
+	light: BASE_FILLS,
 	dark: [
-		["--muted", "--aui-surface", 1],
-		["--accent", "--aui-surface", 2],
-		["--sidebar", "--aui-surface", 1],
-		["--sidebar-accent", "--sidebar", 2],
+		...BASE_FILLS,
 		["--surface-3", "--aui-overlay", 1],
 		["--surface-4", "--surface-3", 1],
 		["--surface-5", "--surface-4", 1],
@@ -66,7 +67,8 @@ export function themeFills(tokensCss: string): Record<Mode, [string, string][]> 
 		for (const [name, base, washes] of FILLS[mode]) {
 			const under = resolved.get(base) ?? parseColor(inherited.get(base) ?? "").rgb;
 			const cover = 1 - (1 - wash.alpha) ** washes;
-			resolved.set(name, under.map((channel, i) => Math.round(channel + ((wash.rgb[i] as number) - channel) * cover)) as unknown as Rgb);
+			const mix = (channel: number, toward: number): number => Math.round(channel + (toward - channel) * cover);
+			resolved.set(name, [mix(under[0], wash.rgb[0]), mix(under[1], wash.rgb[1]), mix(under[2], wash.rgb[2])]);
 		}
 		return [...resolved].map(([name, rgb]) => [name, toHex(rgb)]);
 	};
@@ -93,10 +95,6 @@ if (import.meta.main) {
 	const globals = await Bun.file(globalsPath).text();
 	const rendered = renderGlobals(globals, await Bun.file(join(root, "web/affectui-tokens.css")).text());
 	if (rendered === globals) process.exit(0);
-	if (process.argv.includes("--check")) {
-		console.error("web/globals.css's generated theme fills are stale: run bun run theme");
-		process.exit(1);
-	}
 	await Bun.write(globalsPath, rendered);
 	console.error("Rewrote the generated theme fills in web/globals.css.");
 }

@@ -4,8 +4,7 @@
  */
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { errorText } from "../src/json";
-import { getJson } from "./api";
-import { cachedAnswer, keepAnswer, type ReadState } from "./reads";
+import { cachedAnswer, keepAnswer, readAnswer, type ReadState } from "./reads";
 
 /** An edit that shows at once, until the service answers it. */
 interface PendingEdit<T> {
@@ -29,34 +28,34 @@ export interface EditableState<T> {
 	saveError: string | null;
 }
 
-export type EditableEvent<T> = { url: string } & (
-	| { kind: "read"; data: T; revision: number }
-	| { kind: "unread"; error: string }
-	| { kind: "edited"; id: number; shown: Partial<T> }
-	| { kind: "saved"; id: number | null; data: T; revision: number }
-	| { kind: "refused"; id: number; error: string }
-);
+export type EditableEvent<T> =
+	| { kind: "opened"; url: string | null }
+	| ({ url: string } & (
+			| { kind: "read"; data: T; revision: number }
+			| { kind: "unread"; error: string }
+			| { kind: "edited"; id: number; shown: Partial<T> }
+			| { kind: "saved"; id: number | null; data: T; revision: number }
+			| { kind: "refused"; id: number; error: string }
+	  ));
 
 export const emptyEditable = <T>(url: string | null): EditableState<T> => ({ url, confirmed: null, error: null, pending: [], saveError: null });
 
 /** `url` before its first answer, showing the last answer this page read at it; any answer replaces that one. */
-const seededEditable = <T>(url: string | null): EditableState<T> => {
-	const cached = url === null ? null : cachedAnswer<T>(url);
-	return cached === null ? emptyEditable(url) : { ...emptyEditable(url), confirmed: { data: cached, revision: -1 } };
+const openedEditable = <T>(url: string | null): EditableState<T> => {
+	const kept = url === null ? null : cachedAnswer<T>(url);
+	return kept === null ? emptyEditable(url) : { ...emptyEditable(url), confirmed: { data: kept.data, revision: -1 } };
 };
 
 const confirm = <T>(state: EditableState<T>, data: T, revision: number): EditableState<T> =>
 	state.confirmed && revision < state.confirmed.revision ? state : { ...state, confirmed: { data, revision }, error: null };
 
 /**
- * `state` after `event`. A read or an edit of another `url` starts that resource afresh; a write's answer for another
- * `url` is dropped, since the resource it changed no longer shows. A refused edit leaves `pending`, which undoes it.
+ * `state` after `event`. Opening a `url` starts that resource afresh; any other event for a `url` that no longer shows
+ * is dropped. A refused edit leaves `pending`, which undoes it.
  */
 export function reduceEditable<T>(state: EditableState<T>, event: EditableEvent<T>): EditableState<T> {
-	if (event.url !== state.url) {
-		if (event.kind === "saved" || event.kind === "refused") return state;
-		state = seededEditable(event.url);
-	}
+	if (event.kind === "opened") return openedEditable(event.url);
+	if (event.url !== state.url) return state;
 	switch (event.kind) {
 		case "read":
 			return confirm(state, event.data, event.revision);
@@ -95,7 +94,9 @@ export interface Editable<T> extends ReadState<T> {
  * it again, keeping what shows meanwhile and when that read fails. Writes go one at a time, in the order they were made.
  */
 export function useEditableRead<T extends object>(url: string | null, version?: unknown): Editable<T> {
-	const [state, dispatch] = useReducer(reduceEditable<T>, url, seededEditable<T>);
+	const [state, dispatch] = useReducer(reduceEditable<T>, url, openedEditable<T>);
+	// A new `url` starts afresh here, before anything shows, so `state` always holds the resource `url` names.
+	if (state.url !== url) dispatch({ url, kind: "opened" });
 	const [reads, setReads] = useState(0);
 	const answered = useRef(0);
 	const edits = useRef(0);
@@ -104,13 +105,9 @@ export function useEditableRead<T extends object>(url: string | null, version?: 
 		if (url === null) return;
 		const controller = new AbortController();
 		const revision = answered.current;
-		// An abort makes `getJson` reject, and an answer that arrives with it must not show either.
-		getJson<T>(url, controller.signal).then(
-			data => {
-				if (controller.signal.aborted) return;
-				keepAnswer(url, data);
-				dispatch({ url, kind: "read", data, revision });
-			},
+		// An abort makes `readAnswer` reject, so only the failure needs to tell it apart.
+		readAnswer<T>(url, controller.signal).then(
+			data => dispatch({ url, kind: "read", data, revision }),
 			(err: unknown) => {
 				if (!controller.signal.aborted) dispatch({ url, kind: "unread", error: errorText(err) });
 			},
@@ -123,13 +120,12 @@ export function useEditableRead<T extends object>(url: string | null, version?: 
 		queue.current = sent.catch(() => {});
 		return sent;
 	};
-	const current = state.url === url ? state : null;
-	const data = useMemo(() => (current ? shownOf(current) : url === null ? null : cachedAnswer<T>(url)), [current, url]);
+	const data = useMemo(() => shownOf(state), [state]);
 	const reload = useCallback(() => setReads(count => count + 1), []);
 	return {
 		data,
-		error: current?.error ?? null,
-		saveError: current?.saveError ?? null,
+		error: state.error,
+		saveError: state.saveError,
 		edit: (shown, write) => {
 			if (url === null) return;
 			const id = ++edits.current;

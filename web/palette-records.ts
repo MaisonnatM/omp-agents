@@ -2,6 +2,7 @@
 import { IconAiBotHead, IconLayoutColumn, IconUser, IconWindowApp } from "central-icons";
 import { prKey, pullRequestName, pullRequestUrl, type RepoPullRequests } from "../src/shared/github";
 import type { ConversationHit, PastSession, RosterHost, View } from "../src/shared/sessions";
+import { rowStatusOf } from "./attention";
 import type { Accessory, PaletteItem } from "./command-palette";
 import { hostLabel, pastLabel } from "./labels";
 import { PAGE_ICON } from "./page-icons";
@@ -60,7 +61,7 @@ export function conversationItems(hits: readonly ConversationHit[], hosts: reado
 		const view = viewOf(entry);
 		const cwd = workspaceCwd(entry.kind === "live" ? entry.host : entry.session);
 		const matches: Accessory = { kind: "text", text: hit.matches === 1 ? "1 match" : `${hit.matches} matches` };
-		const state: Accessory = entry.kind === "live" ? { kind: "status", status: entry.host.status } : { kind: "age", at: entry.session.modifiedAt };
+		const state: Accessory = entry.kind === "live" ? { kind: "status", status: rowStatusOf(entry.host) } : { kind: "age", at: entry.session.modifiedAt };
 		return [
 			{
 				id: `conversation:${hit.sessionId}`,

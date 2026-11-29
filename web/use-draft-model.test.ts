@@ -79,8 +79,10 @@ await run("retry moved before the default is known", async ({ render, seen, act 
 	seen();
 	await render("/sonnet", { model: null, thinking: "high" });
 	seen();
+	// The read abandoned by the move answers late and shows nowhere; the revisit's own read answers the default.
 	await act(async () => held.get("/opus").forEach(answer => answer()));
 	await render("/opus", { model: null, thinking: "high" });
+	await act(async () => held.get("/opus").forEach(answer => answer()));
 	seen();
 });
 await run("retry on a picked model", async ({ render, seen }) => {

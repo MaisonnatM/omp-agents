@@ -24,7 +24,8 @@
   Drag a tab from anywhere on it to move it among the pinned or the other tabs, or focus it and press Alt+Shift+← or →; this browser keeps the tabs, their order, which are pinned, and the last 20 closed across reloads.
   In the desktop app on macOS the row is the window's title bar: it starts after the window's buttons and drags the window.
 - The dot before each session shows when it waits on you.
-  A working session shows a muted dot, which pulses unless your system reduces motion; blue means a finished turn you have not read, **Done, ready for review**; amber means a question waits for an answer; a session you have read shows none.
+  A working session shows a muted dot, which pulses unless your system reduces motion; blue means a finished turn you have not read, **ready for review**; amber means a question waits for an answer; a session you have read shows none.
+  The same dots show wherever a running session is named: on a pull request's sessions, in the command menu, and in a pull request's linked sessions.
   A session waiting on its subagents shows no dot, even when its turn has ended, and its row's tooltip says **waiting on subagents**.
   A session whose turn ended to wait on a scheduled check, a `schedule_follow_up` send, a scheduled continue, or a pull request it watches, drops the blue dot, raises no notice, and the idle stop leaves it running; its tooltip says **waiting on a scheduled check**.
   One waiting on a send shows a calendar clock, and its tooltip says when the send goes out.

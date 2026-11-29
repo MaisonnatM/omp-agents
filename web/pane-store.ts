@@ -53,23 +53,8 @@ let open = new Set<string>();
 
 /** How many views that left the page keep their data, so showing one again draws its last transcript while the server's reset is on its way. */
 const KEPT_PANES = 8;
-/** Views that left the page and still hold their data, oldest first. */
+/** Views that left the page and still hold their data, oldest first. The server's first message of each kind after a view opens again is a reset, which replaces what it kept. */
 let kept: string[] = [];
-
-type KeptField = "items" | "files" | "media";
-/**
- * The fields of each view still holding data kept from before it last opened. Their deltas then start from nothing:
- * the deltas sent while the view was closed never arrived, so one merged into the kept data would show a mix of both.
- */
-const stale = new Map<string, Set<KeptField>>();
-
-/** Whether `key`'s `field` held kept data, which then counts as replaced. */
-function takeStale(key: string, field: KeptField): boolean {
-	const fields = stale.get(key);
-	if (!fields?.delete(field)) return false;
-	if (fields.size === 0) stale.delete(key);
-	return true;
-}
 
 /**
  * Keeps the data of `views`, and of the last {@link KEPT_PANES} views that left, and drops the rest; messages for views
@@ -78,15 +63,9 @@ function takeStale(key: string, field: KeptField): boolean {
 export function retainPanes(views: View[]): void {
 	const next = new Set(views.map(hashForView));
 	const left = [...open].filter(key => !next.has(key));
-	for (const key of left) {
-		panes.set(key, { ...panes.get(key), loaded: false, completions: null, withdrawn: null, turns: null });
-		stale.set(key, new Set(["items", "files", "media"]));
-	}
+	for (const key of left) panes.set(key, { ...panes.get(key), loaded: false, completions: null, withdrawn: null, turns: null });
 	kept = [...kept.filter(key => !next.has(key) && !left.includes(key)), ...left];
-	for (const key of kept.splice(0, Math.max(0, kept.length - KEPT_PANES))) {
-		panes.set(key, EMPTY_PANE);
-		stale.delete(key);
-	}
+	for (const key of kept.splice(0, Math.max(0, kept.length - KEPT_PANES))) panes.set(key, EMPTY_PANE);
 	open = next;
 }
 
@@ -106,25 +85,19 @@ export function applyPaneMessage(msg: PaneMsg): void {
 	if (!open.has(key)) return;
 	const pane = panes.get(key);
 	switch (msg.t) {
-		case "items": {
-			const before = takeStale(key, "items") ? [] : pane.items;
-			panes.set(key, { ...pane, items: applyDelta(before, msg.reset, msg.items, item => item.id, msg.removed), loaded: true });
+		case "items":
+			panes.set(key, { ...pane, items: applyDelta(pane.items, msg.reset, msg.items, item => item.id, msg.removed), loaded: true });
 			break;
-		}
-		case "work": {
-			const before = takeStale(key, "files") ? null : pane.files;
-			panes.set(key, { ...pane, files: applyDelta(before ?? [], msg.reset, msg.files, file => file.path, []) });
+		case "work":
+			panes.set(key, { ...pane, files: applyDelta(pane.files ?? [], msg.reset, msg.files, file => file.path, []) });
 			break;
-		}
-		case "media": {
-			const before = takeStale(key, "media") ? { media: null, sources: null } : pane;
+		case "media":
 			panes.set(key, {
 				...pane,
-				media: msg.reset ? msg.media : msg.media.length > 0 ? [...(before.media ?? []), ...msg.media].sort(newestMediaFirst) : before.media,
-				sources: msg.reset ? msg.sources : msg.sources.length > 0 ? [...(before.sources ?? []), ...msg.sources].sort((a, b) => a.at - b.at) : before.sources,
+				media: msg.reset ? msg.media : msg.media.length > 0 ? [...(pane.media ?? []), ...msg.media].sort(newestMediaFirst) : pane.media,
+				sources: msg.reset ? msg.sources : msg.sources.length > 0 ? [...(pane.sources ?? []), ...msg.sources].sort((a, b) => a.at - b.at) : pane.sources,
 			});
 			break;
-		}
 		case "turns":
 			if (trajectories.has(key)) panes.set(key, { ...pane, turns: applyDelta(pane.turns ?? [], msg.reset, msg.turns, turn => turn.id, []) });
 			break;
@@ -141,10 +114,15 @@ export function applyPaneMessage(msg: PaneMsg): void {
 	}
 }
 
-/** `view`'s transcript as the store holds it now, outside React; `null` when the page does not show the view. */
+/**
+ * `view`'s transcript as the store holds it now, outside React; `null` when the page does not show the view, or has not
+ * had its transcript since it opened, so what a view kept from before never counts as the transcript a delta changes.
+ */
 export function paneItemsOf(view: View): Item[] | null {
 	const key = hashForView(view);
-	return open.has(key) ? panes.get(key).items : null;
+	if (!open.has(key)) return null;
+	const pane = panes.get(key);
+	return pane.loaded ? pane.items : null;
 }
 
 /**

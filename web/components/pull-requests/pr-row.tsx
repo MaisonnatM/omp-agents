@@ -5,7 +5,8 @@ import { memo, type MouseEvent, type ReactElement, type ReactNode, useRef, useSt
 import { type PullRequestSummary, type LinkedPullRequest, prKey, type PullRequest, type PullRequestLink, pullRequestName, repoKey } from "../../../src/shared/github";
 import { type MoveId, readyOnceChecksPass } from "../../../src/shared/moves";
 import { canApprove, reviewDraftOf, waitsOnYou } from "../../../src/shared/review-drafts";
-import type { HostStatus, PastSession, RosterHost, View } from "../../../src/shared/sessions";
+import type { PastSession, RosterHost, View } from "../../../src/shared/sessions";
+import { type RowStatus, rowStatusOf } from "../../attention";
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger, DropdownMenu, DropdownMenuContent, DropdownMenuTrigger, MenuItem, MenuShortcut } from "@/components/ui/menu";
 import { Tooltip } from "@/components/ui/tooltip";
 import { fontWeights } from "@/lib/font-weight";
@@ -304,7 +305,7 @@ function ThreadStartersTag({ pr, move }: { pr: PullRequestSummary; move: MoveId 
 export function DiffSize({ pr }: { pr: PullRequestSummary }) {
 	const label = `${pr.additions} line${pr.additions === 1 ? "" : "s"} added, ${pr.deletions} removed`;
 	return (
-		<Tooltip content={`${label}, tests, lockfiles and generated files included; the pull request's page counts its source files alone`}>
+		<Tooltip content={`${label} over every file, tests, lockfiles and generated files included. The pull request's page counts source files only.`}>
 			<span role="img" aria-label={label} className="flex shrink-0 items-center gap-1.5 text-xs tabular-nums">
 				<span className="text-emerald-700 dark:text-emerald-400">+{pr.additions}</span>
 				<span className="text-red-700 dark:text-red-400">-{pr.deletions}</span>
@@ -318,8 +319,8 @@ interface SessionLink {
 	sessionId: string;
 	label: string;
 	link: PullRequestLink;
-	/** A running session's status; `null` for a past one. */
-	status: HostStatus | null;
+	/** A running session's status, from `rowStatusOf`; `null` for a past one. */
+	status: RowStatus | null;
 }
 
 /**
@@ -342,7 +343,7 @@ export function sessionsByPullRequest(hosts: RosterHost[], past: PastSession[]):
 	};
 	for (const host of hosts) {
 		const view: View = { kind: "live", instanceId: host.instanceId, agentId: null };
-		add(host.pullRequests, linked => ({ view, sessionId: host.sessionId, label: hostLabel(host), link: linked.link, status: host.status }));
+		add(host.pullRequests, linked => ({ view, sessionId: host.sessionId, label: hostLabel(host), link: linked.link, status: rowStatusOf(host) }));
 	}
 	for (const session of past) {
 		const view: View = { kind: "past", sessionId: session.sessionId };

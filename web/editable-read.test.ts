@@ -45,11 +45,12 @@ describe("editable read", () => {
 		expect(shownOf(again)).toEqual({ title: "newer", state: "done" });
 	});
 
-	test("a write's answer for another resource is dropped, and a read of another resource starts it afresh", () => {
+	test("events for another resource are dropped until it opens, which starts it afresh with nothing kept", () => {
 		const shown = run([read({ title: "old", state: "todo" }, 0), edited(1, { title: "new" })]);
 		expect(run([saved(1, { title: "elsewhere", state: "todo" }, 1, "/api/item?id=b")], shown)).toBe(shown);
 		expect(run([refused(1, "gone", "/api/item?id=b")], shown)).toBe(shown);
-		const other = run([read({ title: "b", state: "todo" }, 0, "/api/item?id=b")], shown);
+		expect(run([read({ title: "b", state: "todo" }, 0, "/api/item?id=b")], shown)).toBe(shown);
+		const other = run([{ url: "/api/item?id=b", kind: "opened" }, read({ title: "b", state: "todo" }, 0, "/api/item?id=b")], shown);
 		expect(other).toEqual({ url: "/api/item?id=b", confirmed: { data: { title: "b", state: "todo" }, revision: 0 }, error: null, pending: [], saveError: null });
 	});
 

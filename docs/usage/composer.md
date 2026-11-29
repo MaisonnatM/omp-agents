@@ -71,7 +71,7 @@
   A change that fails shows its error, and the picker takes another.
   Terminal sessions show their model and thinking level in the same place, but Collab has no frame that changes them, so make those changes in the terminal.
   Subagents have no pickers.
-- The composer's bottom row starts with where the session works, left of the model menu, and shows its context counter on the right, before the clock button.
+- The composer's bottom row starts with where the session works, left of the model menu, and shows its context counter on the right, before the **Send later** clock button; a new session's draft has the **Send later** chevron beside **Start session** instead.
   A new session's draft shows its directory there too, and only a scheduled start adds the branch picker after it.
   The counter is a ring that fills clockwise beside the percent of the session's context window used.
   It turns amber at 70% and red at 90%.
@@ -84,7 +84,7 @@
   **Hand off** opens a submenu to start a fresh context with a summary or add focus in the composer.
   With focus fills the composer with `/compact ` or `/handoff ` for you to finish.
   These actions wait until the running turn ends; **Auto-compact** remains available and changes this session only, not its config file.
-  While compaction runs, the ring reads **Compacting…** and pulses unless you prefer reduced motion.
+  While compaction runs, the ring reads **Compacting…** and turns into the spinner, which pulses instead when you prefer reduced motion.
 - Type `/` at the start of the prompt to complete discovered file commands, such as `/ship`; a `/` later in the prompt, or a path such as `/tmp/a`, opens nothing.
   Type `$` to complete `/skill:<name>` skills: the list shows each skill by its name, and picking one puts its `/skill:` text in the draft, such as `/skill:poteto-mode`, so omp runs it as if you had typed it.
   A skill whose name has a space is left out, since omp cannot invoke it.

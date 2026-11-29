@@ -1,19 +1,20 @@
 /** `SessionChip`, a small chip naming a session on a pull request or issue, and `LiveSessionsMenu`, a dropdown of the sessions on an item. */
 import { IconAiBotHead, IconChevronDownSmall } from "central-icons";
 import type { MouseEvent } from "react";
-import type { HostStatus, RosterHost, View } from "../../src/shared/sessions";
+import type { RosterHost, View } from "../../src/shared/sessions";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger, MenuItem, MenuShortcut } from "@/components/ui/menu";
 import { Tooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
+import { type RowStatus, rowStatusOf } from "../attention";
 import { hostLabel, modeOf, SPLIT_CLICK } from "../labels";
 import type { OpenMode } from "../routing";
 import { StatusDot, statusLabel } from "./status-dot";
 
 interface SessionChipProps {
 	label: string;
-	/** A running session's status, which its dot shows; `null` for a past session. */
-	status: HostStatus | null;
+	/** A running session's status, from `rowStatusOf`, which its dot shows; `null` for a past session. */
+	status: RowStatus | null;
 	title: string;
 	/** Filled for the session that submitted the pull request, outlined for one that worked on it. */
 	filled: boolean;
@@ -49,13 +50,16 @@ export function LiveSessionsMenu({ hosts, onOpen }: { hosts: RosterHost[]; onOpe
 				<span className="tabular-nums">{count}</span>
 			</DropdownMenuTrigger>
 			<DropdownMenuContent align="end" className="max-w-80">
-				{hosts.map(host => (
-					<MenuItem key={host.instanceId} title={`${statusLabel(host.status)}. ${SPLIT_CLICK} to split`} onClick={event => onOpen({ kind: "live", instanceId: host.instanceId, agentId: null }, modeOf(event))}>
-						<StatusDot status={host.status} />
-						<span className="min-w-0 flex-1 truncate">{hostLabel(host)}</span>
-						<MenuShortcut>{SPLIT_CLICK}</MenuShortcut>
-					</MenuItem>
-				))}
+				{hosts.map(host => {
+					const status = rowStatusOf(host);
+					return (
+						<MenuItem key={host.instanceId} title={`${statusLabel(status)}. ${SPLIT_CLICK} to split`} onClick={event => onOpen({ kind: "live", instanceId: host.instanceId, agentId: null }, modeOf(event))}>
+							<StatusDot status={status} />
+							<span className="min-w-0 flex-1 truncate">{hostLabel(host)}</span>
+							<MenuShortcut>{SPLIT_CLICK}</MenuShortcut>
+						</MenuItem>
+					);
+				})}
 			</DropdownMenuContent>
 		</DropdownMenu>
 	);

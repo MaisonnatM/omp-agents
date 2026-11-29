@@ -129,15 +129,32 @@ function marksSentence(routine: Routine): string {
 	return triggers.length > 0 ? `Starts on ${triggers.join(", ")}. ${does}:` : `${does}:`;
 }
 
-/** Whether the routine's last run is under way or queued, whether it is under way, and why the server holds its queued run, `null` when it does not. */
-function runState(routine: Routine, held: string | null, pending: boolean): { busy: boolean; running: boolean; waitsFor: string | null } {
-	const health = routine.runs[0] && runHealth(routine.runs[0]);
-	// A run the server holds queued, sending, or running takes no second Run now: it would claim another run beside it.
-	const running = pending || health === "running";
-	const busy = running || health === "waiting";
+/** Where the routine's last run stands: `held`, queued while the server holds it from starting for `reason`; under way; queued; or none of these. */
+type RunState = { kind: "held"; reason: string } | { kind: "running" } | { kind: "queued" } | { kind: "idle" };
+
+function runState(routine: Routine, held: string | null, pending: boolean): RunState {
 	// The server holds this routine's queued run from starting while unattended work waits, which says so instead of Running….
-	const waitsFor = held !== null && routine.runs.some(run => run.outcome.kind === "queued") ? held : null;
-	return { busy, running, waitsFor };
+	if (held !== null && routine.runs.some(run => run.outcome.kind === "queued")) return { kind: "held", reason: held };
+	const health = routine.runs[0] && runHealth(routine.runs[0]);
+	if (pending || health === "running") return { kind: "running" };
+	return health === "waiting" ? { kind: "queued" } : { kind: "idle" };
+}
+
+/** What a routine's run that is not idle says it does: waits, with why in its tooltip, runs, or is queued. */
+function RunWords({ state }: { state: Exclude<RunState, { kind: "idle" }> }) {
+	const reduceMotion = useReducedMotion() ?? false;
+	switch (state.kind) {
+		case "held":
+			return <span title={state.reason}>Waiting for memory: {state.reason}</span>;
+		case "running":
+			return <span className={cn(!reduceMotion && "shimmer-text")}>Running…</span>;
+		case "queued":
+			return <>Queued</>;
+		default: {
+			const unhandled: never = state;
+			return unhandled;
+		}
+	}
 }
 
 interface RoutineListItemProps {
@@ -149,11 +166,10 @@ interface RoutineListItemProps {
 
 /** The routine's line in the sidebar: its face, its name, when it runs or that it runs now, and how its last run went; it opens the routine on the right. */
 export function RoutineListItem({ routine, held, open }: RoutineListItemProps) {
-	const reduceMotion = useReducedMotion() ?? false;
 	const { id, workspace, name, runs } = routine;
 	const here = runsHere(routine);
 	const latest = runs[0];
-	const { busy, running, waitsFor } = runState(routine, held, false);
+	const state = runState(routine, held, false);
 	return (
 		<li>
 			<a
@@ -169,7 +185,7 @@ export function RoutineListItem({ routine, held, open }: RoutineListItemProps) {
 				<span className="min-w-0 flex-1">
 					<span className="block truncate text-sm font-medium">{name}</span>
 					<span className={cn("block truncate text-xs text-muted-foreground", !here && "opacity-60")}>
-						{waitsFor !== null ? "Waiting for memory" : running ? <span className={cn(!reduceMotion && "shimmer-text")}>Running…</span> : busy ? "Queued" : schedulesWords(routine)}
+						{state.kind === "idle" ? schedulesWords(routine) : <RunWords state={state} />}
 					</span>
 				</span>
 				{latest && <RunIcon run={latest} className="shrink-0" />}
@@ -199,7 +215,7 @@ export function RoutineDetail({ routine, template, held, connected, now }: Routi
 	const latest = runs[0];
 	const picked = runs.find(({ at }) => at === pickedAt) ?? latest;
 	const spent = spentWords(runs);
-	const { busy, running, waitsFor } = runState(routine, held, runNow.pending);
+	const state = runState(routine, held, runNow.pending);
 	return (
 		<div className="@container/card mx-auto w-full max-w-[720px] px-6 py-6">
 			<div className="relative grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 pb-4">
@@ -213,7 +229,7 @@ export function RoutineDetail({ routine, template, held, connected, now }: Routi
 							size="compact"
 							leadingIcon={IconPlay}
 							aria-label={`Run ${name} now`}
-							disabled={!connected || busy}
+							disabled={!connected || state.kind !== "idle"}
 							loading={runNow.pending}
 							onClick={() => runNow.run()}
 							className="@max-[420px]/card:gap-0 @max-[420px]/card:px-1.5"
@@ -231,20 +247,10 @@ export function RoutineDetail({ routine, template, held, connected, now }: Routi
 				<div className={cn("flex min-w-0 items-center gap-3 text-xs text-muted-foreground", !here && "opacity-60")}>
 					<p className="min-w-0 flex-1 truncate">
 						{schedulesWords(routine)}
-						{waitsFor !== null ? (
+						{state.kind !== "idle" ? (
 							<>
 								{" · "}
-								<span title={waitsFor}>Waiting for memory: {waitsFor}</span>
-							</>
-						) : running ? (
-							<>
-								{" · "}
-								<span className={cn(!reduceMotion && "shimmer-text")}>Running…</span>
-							</>
-						) : busy ? (
-							<>
-								{" · "}
-								Queued
+								<RunWords state={state} />
 							</>
 						) : (
 							(!here || routine.schedules.length > 0) && (
@@ -281,7 +287,7 @@ export function RoutineDetail({ routine, template, held, connected, now }: Routi
 					{spent && <span className="shrink-0 tabular-nums">{spent}</span>}
 					<RunStrip runs={runs} picked={picked ?? null} now={now} onPick={run => setPickedAt(run.at)} />
 				</div>
-				{running && waitsFor === null && (
+				{state.kind === "running" && (
 					<div aria-hidden className="absolute inset-x-0 bottom-0 h-0.5 overflow-hidden rounded-full">
 						<div className={cn("h-full bg-primary/60", reduceMotion ? "w-full opacity-50" : "w-1/3 animate-[routine-progress_1.2s_ease-in-out_infinite]")} />
 					</div>

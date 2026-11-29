@@ -1,7 +1,7 @@
 /** `CommandPicker`, the searchable grouped list behind the branch, workspace, skill, and settings pickers, and `CommandResults`, which the model menu's search shares. */
 import { IconCheckmark1, IconChevronGrabberVertical } from "central-icons";
 import { fuzzyScore } from "@ui-sdk/react/text-match";
-import { type KeyboardEvent, type ReactNode, type Ref, useContext, useRef, useState } from "react";
+import { type KeyboardEvent, type ReactNode, type Ref, useContext, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -11,6 +11,7 @@ import { cn } from "@/lib/utils";
 import type { ControlId } from "../../src/shared/activity";
 import type { ModuleControlId } from "../modules";
 import { activityControl } from "../activity";
+import { chosenFirst, useChosenOnOpen } from "../picker-order";
 import type { ReadState } from "../reads";
 import { type ShortcutId, shortcutLabels } from "../shortcuts";
 import { ComposerEditor } from "./composer";
@@ -160,20 +161,6 @@ interface CommandPickerProps {
 	control?: ControlId | ModuleControlId;
 }
 
-/** What was chosen when a list opened, taken once its choices are in and dropped when it closes, so a choice ticked while it is open keeps its place until it reopens. */
-export function useChosenOnOpen(open: boolean, chosen: readonly string[] | null): ReadonlySet<string> | null {
-	const [pinned, setPinned] = useState<ReadonlySet<string> | null>(null);
-	if (!open && pinned !== null) setPinned(null);
-	if (open && pinned === null && chosen !== null) setPinned(new Set(chosen));
-	return pinned;
-}
-
-/** `items` with the `pinned` ones first, each part in its own order. */
-export function chosenFirst<T>(items: T[], pinned: ReadonlySet<string> | null, value: (item: T) => string): T[] {
-	if (pinned === null || pinned.size === 0) return items;
-	return items.toSorted((a, b) => Number(pinned.has(value(b))) - Number(pinned.has(value(a))));
-}
-
 /** A button that opens a searchable, grouped list of choices; picking one closes it. The dashboard's every combobox. */
 export function CommandPicker({ trigger, icon, chevron = true, ariaLabel, ariaLabelledby, tooltip, shortcut, disabled, className, search, width, side, open, onOpenChange, list, empty, control }: CommandPickerProps) {
 	const [inner, setInner] = useState(false);
@@ -185,7 +172,7 @@ export function CommandPicker({ trigger, icon, chevron = true, ariaLabel, ariaLa
 	const composer = useContext(ComposerEditor);
 	const picked = useRef(false);
 	const pinned = useChosenOnOpen(shown, list.kind === "ready" ? list.groups.flatMap(group => group.items.filter(item => item.selected).map(item => item.value)) : null);
-	const sorted: PickerList = list.kind === "ready" ? { kind: "ready", groups: list.groups.map(group => ({ ...group, items: chosenFirst(group.items, pinned, item => item.value) })) } : list;
+	const sorted = useMemo<PickerList>(() => (list.kind === "ready" ? { kind: "ready", groups: list.groups.map(group => ({ ...group, items: chosenFirst(group.items, pinned, item => item.value) })) } : list), [list, pinned]);
 	const button = (
 		<PopoverTrigger
 			render={

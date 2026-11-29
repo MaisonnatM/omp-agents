@@ -14,6 +14,9 @@ import { useShape } from "@/lib/shape-context";
 
 type TooltipSide = "top" | "right" | "bottom" | "left";
 
+/** The hover delay of a control used all day, such as a sidebar toggle, in ms, short of the 700 every other tooltip waits. */
+const QUICK_TOOLTIP_DELAY = 200;
+
 interface TooltipProps {
   content: ReactNode;
   /** Keys that run the trigger's action, drawn as chips after `content`: `["⌘/", "?"]` reads `⌘/ or ?`. */
@@ -25,7 +28,7 @@ interface TooltipProps {
   wrapperClassName?: string;
   side?: TooltipSide;
   sideOffset?: number;
-  /** Hover delay before this tooltip opens, in ms. Defaults to 700, so a pointer passing over controls opens none; a control used all day passes a shorter one, such as 200. Once one tooltip shows, the next opens at once. */
+  /** Hover delay before this tooltip opens, in ms. Defaults to 700, so a pointer passing over controls opens none; a control used all day passes `QUICK_TOOLTIP_DELAY`. Once one tooltip shows, the next opens at once. */
   delayDuration?: number;
   className?: string;
   /** Extra classes for the content element, outside the surface, such as `pointer-events-none`. */
@@ -134,5 +137,5 @@ function Tooltip({
   );
 }
 
-export { Tooltip };
+export { QUICK_TOOLTIP_DELAY, Tooltip };
 export type { TooltipProps, TooltipSide };

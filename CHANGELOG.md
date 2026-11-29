@@ -10,7 +10,7 @@ The dashboard shows the same lines in Settings › What's new.
 - A pull request you open shows its title and author right away while GitHub answers.
 - Renaming a session now takes effect as soon as you press Enter; if saving fails, the old name comes back with a message.
 - Session rows now say who needs you: amber when a session asks you something, blue for a finished turn you have not read, a quiet pulsing dot while it works, and no dot once you have read it.
-- A finished session's dot now reads "Done, ready for review".
+- A finished session's dot now reads "ready for review", and session chips, pull request rows and the command palette show the same dots as the sidebar.
 - The Code tab of a pull request groups files under Changes, Tests and Generated, with generated files folded.
 - Line counts in a pull request's header and a session's Diffs tab now count only real code, leaving out tests, lockfiles and generated files; hover to see the full counts.
 - A session's Diffs tab lists files in the same reading order as a pull request's Code tab.
@@ -21,8 +21,8 @@ The dashboard shows the same lines in Settings › What's new.
 - Close thread, Close composer, Back to the files and the pull request Code toolbar buttons now have tooltips.
 - The model menu shows the shortcut that cycles the thinking level.
 - The sidebar toggle's icon now fades between open and closed.
-- The new-session box starts taller, and Schedule… now sits in a small menu next to Send.
-- Nothing blinks while it waits on you anymore: an extension waiting for your approval and a queued routine run now stay still, and a compacting session shows one slow spinner instead of a pulse.
+- The new-session box starts taller, and Send later now sits in a small menu next to Start session.
+- Nothing blinks while it waits on you anymore: an extension waiting for your approval and a queued routine run now stay still, and a compacting session shows a spinner instead of a pulse.
 - Behind the scenes: the dashboard's background colours are now worked out from a few theme colours, so changing the theme is a one-place edit.
 - A commit that edits or deletes an existing test without a `test-change:` line now fails at once, instead of when the Board task is marked done or merged.
 - Fixed: marking a Board task done a second time now says it changed nothing, instead of repeating "Board task #N is done." as an error that read like success.
