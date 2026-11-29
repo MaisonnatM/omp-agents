@@ -139,7 +139,7 @@ function MessageRow({ by, at, sessions, state, workspace, grouped, highlighted =
 	);
 }
 
-/** What a Board task in work shows: shimmering while a session starts or works, in red why its session did not start with how to retry, which for untrusted agent code is its thread's **Review and trust**, in muted text why the server holds its start, else in amber what its session waits on you for, then `detail`. */
+/** What a Board task in work shows: shimmering while a session starts or works or the server merges its branch, in red why its session did not start with how to retry, which for untrusted agent code is its thread's **Review and trust**, in muted text why the server holds its start, else in amber what its session waits on you for, then `detail`. */
 function WorkLabel({ work, detail }: { work: Work; detail: string | null }) {
 	if (work.kind === "failed")
 		return (
@@ -163,11 +163,13 @@ function WorkLabel({ work, detail }: { work: Work; detail: string | null }) {
 	const [label, rest] =
 		work.kind === "starting"
 			? ["Starting a session…", null]
-			: work.kind === "working"
-				? ["Working on it…", detail]
-				: work.stop.kind === "ask"
-					? ["Asks you", work.stop.request.title]
-					: [work.stop.kind === "input" ? "Waiting for your input" : "Waiting for your reply", detail];
+			: work.kind === "merging"
+				? [`Merging ${work.branch}…`, null]
+				: work.kind === "working"
+					? ["Working on it…", detail]
+					: work.stop.kind === "ask"
+						? ["Asks you", work.stop.request.title]
+						: [work.stop.kind === "input" ? "Waiting for your input" : "Waiting for your reply", detail];
 	return (
 		<span className="flex min-w-0 items-baseline gap-1.5 text-xs">
 			<span className={cn("shrink-0", work.kind === "waiting" ? "font-semibold text-amber-600 dark:text-amber-400" : "shimmer-text")}>{label}</span>

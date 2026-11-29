@@ -70,6 +70,25 @@ describe("closing a Board task from the page", () => {
 	});
 });
 
+describe("a done Board task the user asked to merge", () => {
+	const done: BoardChange[] = [post("one"), { op: "start", task: 1, sessionId: "s1", branch: "board/1" }, { op: "done", task: 1, sessionId: "s1", text: "Built it." }];
+	const merge: BoardChange = { op: "reply", by: user, task: 1, text: "Merge on main" };
+
+	test("shows its branch merging from the reply until the merge's result comes in", () => {
+		const asked = board(...done, merge);
+		expect(workOf(asked, task(asked, 1), [])).toEqual({ kind: "merging", branch: "board/1" });
+		for (const outcome of ["landed", "failed", "refused"] as const) {
+			const answered = board(...done, merge, { op: "land", task: 1, outcome, text: outcome });
+			expect(workOf(answered, task(answered, 1), [])?.kind).not.toBe("merging");
+		}
+	});
+
+	test("shows nothing in work before the user asks", () => {
+		const before = board(...done);
+		expect(workOf(before, task(before, 1), [])).toBeNull();
+	});
+});
+
 describe("the session a Board thread shows", () => {
 	const state = board(post("one"), { op: "start", task: 1, sessionId: "s1" }, { op: "expire", task: 1 }, { op: "start", task: 1, sessionId: "s2" });
 
