@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { editedTests } from "./check-test-edits";
+import { editedTests, stagedEditedTests } from "./check-test-edits";
 
 const repos: string[] = [];
 
@@ -82,5 +82,17 @@ describe("editedTests", () => {
 		write(repo, "src/a.test.ts", "two\n");
 		commit(repo, "change a test\n\ntest-change:");
 		expect(editedTests(repo, base)).toEqual([{ path: "src/a.test.ts", change: "modified" }]);
+	});
+});
+
+describe("stagedEditedTests", () => {
+	test("reports a staged test edit until the branch or the pending message gives a reason", () => {
+		const { repo, base } = repoWithTests();
+		write(repo, "src/code.ts", "two\n");
+		commit(repo, "branch work");
+		write(repo, "src/a.test.ts", "two\n");
+		git(repo, "add", "-A");
+		expect(stagedEditedTests(repo, base, "change a test\n")).toEqual([{ path: "src/a.test.ts", change: "modified" }]);
+		expect(stagedEditedTests(repo, base, "change a test\n\ntest-change: the greeting now says two\n")).toEqual([]);
 	});
 });
