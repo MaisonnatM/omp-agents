@@ -85,7 +85,8 @@
   It rebases the branch on its base from the repository's most recently used workspace, runs the repository's pre-push checks, and pushes the branch with `--force-with-lease`.
   One rebase runs at a time, so the item reads **Queued to rebase** behind another one, then **Rebasing** beside a spinner until the push ends, which can take minutes.
   A toast with a spinner and a running clock follows it at once: `Rebasing me/fix on main`, with how many rebases it waits behind, then the step the server is on: `Reading the pull request`, `Waiting for another rebase in this repository` while another rebase of the same repository runs, `Fetching main and me/fix`, `Rebasing onto main`, and `Pushing through the pre-push checks`, the long one.
-  When it ends, the same toast says what came of it: the rebase, a branch that already had its base, or the server's reason for refusing, such as uncommitted changes in the workspace, local commits the pull request lacks, or failed checks.
+  When it ends, the same toast says what came of it: the rebase, a branch that already had its base, or the server's reason for refusing, such as local commits the pull request lacks, or failed checks.
+  The rebase never touches a workspace that has the branch checked out while it runs; afterwards that workspace moves to the rebased branch only when it has no unsaved changes, and otherwise stays where it was with its work intact.
   When the rebase stops at a conflict, the toast counts the conflicting files and names the first three, and a **Resolve conflicts** session starts on the pull request, as its quick action does.
   The list reads GitHub again once the rebases end.
   A state change, a review request, or a merge from a row shows in the list as soon as GitHub takes it, and the list then reads GitHub again; a closed pull request leaves the list, and when GitHub refuses a change, a toast says why.

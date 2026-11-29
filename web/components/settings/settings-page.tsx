@@ -19,7 +19,7 @@ import { McpServersTab } from "./mcp-servers-tab";
 import { ModulesTab } from "./modules-tab";
 import { OmpMemoryTab } from "./omp-memory-tab";
 import { OmpSettingsTab } from "./omp-settings-tab";
-import { ExtensionsTab } from "./extensions-tab";
+import { ExtensionsTab } from "./extensions/extensions-tab";
 import { PhoneAccessTab } from "./phone-access-tab";
 import { PreferencesTab } from "./preferences-tab";
 import { ProvidersTab } from "./providers-tab";

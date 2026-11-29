@@ -15,7 +15,7 @@
  *   bun run omp-template --files [--dry-run]
  */
 import { createHash } from "node:crypto";
-import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
 import { deepEquals, Glob } from "bun";
@@ -78,15 +78,43 @@ export function blobId(text: string): string {
 	return createHash("sha1").update(`blob ${bytes.length}\0`).update(bytes).digest("hex");
 }
 
-/** The record the last install left in `agentDir`, or `null` before the first install that keeps one. */
+const warnedRecords = new Set<string>();
+
+/** The record the last install left in `agentDir`, or `null` before the first install that keeps one, or when it cannot be read, with a warning. */
 export function readInstalledRecord(agentDir: string): InstalledRecord | null {
 	const path = join(agentDir, INSTALLED_RECORD);
 	if (!existsSync(path)) return null;
-	const parsed: unknown = JSON.parse(readFileSync(path, "utf8"));
-	if (!isObject(parsed) || typeof parsed.maintainer !== "boolean" || !isObject(parsed.files)) throw new Error(`${path} is not a starter kit install record`);
+	let parsed: unknown;
+	try {
+		parsed = JSON.parse(readFileSync(path, "utf8"));
+	} catch {
+		parsed = undefined;
+	}
+	if (!isObject(parsed) || typeof parsed.maintainer !== "boolean" || !isObject(parsed.files)) {
+		if (!warnedRecords.has(path)) console.warn(`Warning: ${path} is not a starter kit install record, so it counts as none; the next install rewrites it.`);
+		warnedRecords.add(path);
+		return null;
+	}
 	const files: Record<string, string> = {};
 	for (const [rel, id] of Object.entries(parsed.files)) if (typeof id === "string") files[rel] = id;
 	return { maintainer: parsed.maintainer, files };
+}
+
+/**
+ * Writes `text` to `path` through a temporary file beside it and a rename, so a process killed mid-write leaves the old
+ * file or the new one, never a truncated one. A symlink at `path` keeps pointing where it did, and its target is written.
+ */
+export function writeAtomic(path: string, text: string): void {
+	const target = existsSync(path) ? realpathSync(path) : path;
+	mkdirSync(dirname(target), { recursive: true });
+	const temp = `${target}.${process.pid}.tmp`;
+	try {
+		writeFileSync(temp, text, { mode: existsSync(target) ? statSync(target).mode : 0o666 });
+		renameSync(temp, target);
+	} catch (err) {
+		rmSync(temp, { force: true });
+		throw err;
+	}
 }
 
 /** Records the files an install wrote or found already matching, keeping the entries of the files it left alone and dropping those it removed. */
@@ -95,7 +123,7 @@ function writeInstalledRecord(agentDir: string, previous: InstalledRecord | null
 	for (const file of files) if (file.action !== "keep") recorded[file.rel] = blobId(file.text);
 	for (const file of obsolete) if (file.action === "remove") delete recorded[file.rel];
 	const record: InstalledRecord = { maintainer, files: recorded };
-	writeFileSync(join(agentDir, INSTALLED_RECORD), `${JSON.stringify(record, null, "\t")}\n`);
+	writeAtomic(join(agentDir, INSTALLED_RECORD), `${JSON.stringify(record, null, "\t")}\n`);
 }
 
 const histories = new Map<string, Map<string, Set<string>>>();
@@ -208,8 +236,7 @@ export function writeMcpServers(path: string, steps: readonly McpStep[]): void {
 	if (written.length === 0) return;
 	const parsed: Json = existsSync(path) ? JSON.parse(readFileSync(path, "utf8")) : {};
 	parsed.mcpServers = { ...readMcpServers(path), ...Object.fromEntries(written.map(step => [step.name, step.config])) };
-	mkdirSync(dirname(path), { recursive: true });
-	writeFileSync(path, `${JSON.stringify(parsed, null, 2)}\n`);
+	writeAtomic(path, `${JSON.stringify(parsed, null, 2)}\n`);
 }
 
 const LABEL: Record<Action, string> = { create: "add", update: "overwrite", keep: "keep yours", same: "unchanged" };
@@ -340,10 +367,7 @@ export function planStarterKit(kit: string, agentDir: string, snapshot: StarterK
 const writes = (action: Action): boolean => action === "create" || action === "update";
 
 function writeFiles(files: readonly FileStep[]): void {
-	for (const file of files.filter(f => writes(f.action))) {
-		mkdirSync(dirname(file.dest), { recursive: true });
-		writeFileSync(file.dest, file.text);
-	}
+	for (const file of files.filter(f => writes(f.action))) writeAtomic(file.dest, file.text);
 }
 
 /**

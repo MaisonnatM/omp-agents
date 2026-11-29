@@ -169,7 +169,7 @@ export function NewSession({ cwd, workspaces, launch, connected, completions, on
 	const suggestions = useSuggestions({
 		prompts: board?.prompts && connected && !starting ? board.prompts : NO_PROMPTS,
 		draft,
-		onSend: text => onStart({ ...opOf(text), images: [] }),
+		onSend: text => start.run({ ...opOf(text), images: [] }),
 		onFill: text => {
 			completion.onValueChange(text);
 			requestAnimationFrame(() => editorRef.current?.select(Number.POSITIVE_INFINITY));
@@ -187,6 +187,7 @@ export function NewSession({ cwd, workspaces, launch, connected, completions, on
 	};
 	const directCommand = blockedShortcut(draft, "new");
 	const opOf = (prompt: string): ScheduledOp => ({ prompt, branch: choice, model: models.model, thinking: models.thinking, skill: skipSkill ? null : draftSkill, private: isPrivate });
+	const start = useAction(async (op: Omit<NewOp, "kind" | "cwd" | "projectId">) => onStart(op), board ? "Could not send the prompt" : "Could not start the session");
 	const schedule = useAction(async (when: ScheduleWhen) => {
 		const prompt = draft.trim();
 		await onSchedule?.(opOf(prompt), when);
@@ -234,7 +235,7 @@ export function NewSession({ cwd, workspaces, launch, connected, completions, on
 							else if (board) {
 								setDraft("");
 								void attachments.take(text.trim(), async (prompt, images) => onStart({ ...opOf(prompt), images }), () => setDraft(text));
-							} else void attachments.read(text, async (prompt, images) => onStart({ ...opOf(prompt), images }));
+							} else void attachments.read(text, (prompt, images) => start.run({ ...opOf(prompt), images }));
 						}}
 						placeholder={scheduled ? "Message this session…" : board ? board.placeholder : "Describe the work; omp starts when you send it"}
 						files={attachments.files}
@@ -282,7 +283,7 @@ export function NewSession({ cwd, workspaces, launch, connected, completions, on
 				<Header title="Scheduled session" meta={scheduled.when}>
 					{projectPill}
 					{privacy}
-					<Button variant="ghost" size="compact" disabled={starting || !connected || !draft.trim() || directCommand !== null} onClick={() => onStart({ ...opOf(draft.trim()), images: [] })}>
+					<Button variant="ghost" size="compact" disabled={starting || !connected || !draft.trim() || directCommand !== null} onClick={() => start.run({ ...opOf(draft.trim()), images: [] })}>
 						{scheduled.error ? "Try again now" : "Start now"}
 					</Button>
 					<Button variant="ghost" size="compact" disabled={starting || !connected} onClick={scheduled.onCancel}>

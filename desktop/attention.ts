@@ -19,9 +19,8 @@ function play(sound: NotificationSound): void {
 	else shell.beep();
 }
 
-/** Takes the page's reports; `fromDashboard` tells the dashboard's own page from a page of the shell's, and `reveal` shows and focuses the window. */
-export function showAttention(win: BrowserWindow, fromDashboard: (url: string) => boolean, reveal: () => void): void {
-	const trusted = (event: IpcMainEvent): boolean => event.sender === win.webContents && fromDashboard(event.senderFrame?.url ?? "");
+/** Takes the page's reports that `trusted` says the dashboard's own page sent; `reveal` shows and focuses the window. */
+export function showAttention(win: BrowserWindow, trusted: (event: IpcMainEvent) => boolean, reveal: () => void): void {
 	// Electron forgets a notification it holds no reference to, and with it the click; a session's newer one replaces it.
 	const shown = new Map<string, Notification>();
 	ipcMain.on(BADGE_CHANNEL, (event, count: unknown) => {

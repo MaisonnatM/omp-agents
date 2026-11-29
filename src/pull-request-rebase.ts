@@ -1,8 +1,9 @@
 /**
  * **Rebase on main** on the Pull requests page: a pull request's branch rebased onto its base and force-pushed with a
- * lease on the commit it fetched, through the repository's pre-push hook, its checks. A conflict or a refused push
- * leaves every branch as it was.
+ * lease on the commit it fetched, through the repository's pre-push hook, its checks. The rebase runs in a detached
+ * worktree of its own, so a conflict or a refused push leaves every branch and worktree as it was.
  */
+import { existsSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -52,9 +53,30 @@ async function rebaseAndPush(dir: string, { ref: head, base }: PullRequestHead, 
 	return { kind: "rebased", branch: head, onto: base };
 }
 
+/** In-progress operations whose state a reset would drop; `reset --keep` itself refuses only a merge. */
+const UNFINISHED = ["MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD"];
+
 /**
- * Rebases the pull request's branch onto its base as `origin` has them, in the worktree that has the branch checked out,
- * else in a detached worktree of its own, which it removes after. A local branch moves only when the push succeeds.
+ * Moves the worktree at `path` from `from` to the rebased `to`, but only while it is still on `branch` at `from` with no
+ * uncommitted change to a tracked file and no operation in progress; otherwise it stays as it is. `reset --keep` also
+ * refuses to overwrite a change or an untracked file that appears meanwhile.
+ */
+async function moveHolder(path: string, branch: string, from: string, to: string): Promise<void> {
+	const [on, at, status, unfinished] = await Promise.all([
+		run(["git", "-C", path, "symbolic-ref", "--quiet", "HEAD"]),
+		commitOf(path, "HEAD"),
+		run(["git", "-C", path, "status", "--porcelain", "--untracked-files=no"]),
+		git(path, "rev-parse", "--path-format=absolute", ...UNFINISHED.flatMap(name => ["--git-path", name])),
+	]);
+	if (on.stdout.trim() !== `refs/heads/${branch}` || at !== from || status.code !== 0 || status.stdout.trim()) return;
+	if (unfinished.split("\n").some(file => file && existsSync(file))) return;
+	await run(["git", "-C", path, "reset", "--quiet", "--keep", to]);
+}
+
+/**
+ * Rebases the pull request's branch onto its base as `origin` has them, in a detached worktree of its own, which it
+ * removes after. A local branch moves only when the push succeeds; one checked out in a worktree moves with it only
+ * when that worktree is clean, so an edit made there is never discarded.
  */
 async function rebaseBranch(cwd: string, branches: PullRequestHead, number: number, onStep: OnRebaseStep): Promise<RebasedPullRequest> {
 	const { ref: head, base } = branches;
@@ -71,30 +93,24 @@ async function rebaseBranch(cwd: string, branches: PullRequestHead, number: numb
 	const local = holder?.head ?? (await commitOf(cwd, `refs/heads/${head}`));
 	if (local && !(await isAncestor(cwd, local, old))) throw new Error(`Local branch \`${head}\` has commits pull request #${number} does not. Push or drop them before rebasing it.`);
 
-	if (holder) {
-		if ((await git(holder.path, "status", "--porcelain", "--untracked-files=no")).trim()) throw new Error(`${holder.path} has uncommitted changes on \`${head}\`. Commit or stash them before rebasing pull request #${number}.`);
-		// git refuses to fast-forward during a merge, cherry-pick, or revert, which the reset below would discard.
-		const forwarded = await gitRun(holder.path, GIT_TIMEOUT_MS, "merge", "--ff-only", "--quiet", old);
-		if (forwarded.code !== 0) throw new Error(lastLines(forwarded));
-		let outcome: RebasedPullRequest | null = null;
-		try {
-			outcome = await rebaseAndPush(holder.path, branches, old, onStep);
-			return outcome;
-		} finally {
-			if (outcome?.kind !== "rebased") await git(holder.path, "reset", "--hard", "--quiet", holder.head);
-		}
-	}
-
 	const dir = await mkdtemp(join(tmpdir(), "omp-agents-rebase-"));
+	let registration: string | null = null;
 	try {
 		const added = await gitRun(cwd, GIT_TIMEOUT_MS, "worktree", "add", "--detach", "--quiet", dir, old);
 		if (added.code !== 0) throw new Error(lastLines(added));
+		registration = (await git(dir, "rev-parse", "--absolute-git-dir")).trim();
 		const outcome = await rebaseAndPush(dir, branches, old, onStep);
-		if (outcome.kind === "rebased" && local) await git(cwd, "update-ref", `refs/heads/${head}`, (await git(dir, "rev-parse", "HEAD")).trim(), local);
+		if (outcome.kind === "rebased" && local) {
+			const rebased = (await git(dir, "rev-parse", "HEAD")).trim();
+			if (holder) await moveHolder(holder.path, head, local, rebased);
+			else await git(cwd, "update-ref", `refs/heads/${head}`, rebased, local);
+		}
 		return outcome;
 	} finally {
 		await run(["git", "-C", cwd, "worktree", "remove", "--force", dir]);
 		await rm(dir, { recursive: true, force: true });
+		// Gone once `worktree remove` worked; after a failed one it would stay registered with no files.
+		if (registration) await rm(registration, { recursive: true, force: true });
 	}
 }
 

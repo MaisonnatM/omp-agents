@@ -34,6 +34,7 @@ import { dashboardHosts, originOf, portFromEnv } from "../src/server/address";
 import { helloProof, loadToken, pageAccess } from "../src/server/auth";
 import { showAttention } from "./attention";
 import { trackBrowserGuests } from "./browser-guests";
+import { fromDashboard, isDashboardPage } from "./dashboard-sender";
 import { ServerSupervisor, type SupervisorEvent } from "./server-supervisor";
 import { startUpdates, type Updates } from "./updates";
 import { OMP_INSTALL_COMMAND } from "../src/shared/startup";
@@ -313,12 +314,13 @@ function createWindow(): BrowserWindow {
 		const items = contextMenuItems(params, contents);
 		if (items.length) Menu.buildFromTemplate(items).popup({ window: win });
 	});
-	trackBrowserGuests(win, { preload: PREVIEW_PRELOAD, isDashboard, openOutside });
+	const trusted = fromDashboard(contents, PORT);
+	trackBrowserGuests(win, { preload: PREVIEW_PRELOAD, isDashboardPage: url => isDashboardPage(url, PORT), trusted, openOutside });
 	/** The token the preload last wrote into the page, so a sign-in reloads the page only for a token it has not tried. */
 	let handedOut: string | null = null;
 	ipcMain.on(ACCESS_CHANNEL, event => {
 		let access: Record<string, string> | null = null;
-		if (event.sender === contents && isDashboard(event.senderFrame?.url ?? "")) {
+		if (trusted(event)) {
 			handedOut = loadToken(tokenFile);
 			access = pageAccess(handedOut);
 		}
@@ -327,22 +329,19 @@ function createWindow(): BrowserWindow {
 	// The server took no token the page holds: the token file changed since the page loaded, or the server holds another
 	// token, as one started before the file changed does. Reloading with the same token again would loop.
 	ipcMain.on(SIGN_IN_CHANNEL, event => {
-		const url = event.senderFrame?.url ?? "";
-		if (event.sender !== contents || !isDashboard(url) || loadToken(tokenFile) === handedOut) return;
-		win.loadURL(`${ORIGIN}/${URL.parse(url)?.hash ?? ""}`).catch(() => {});
+		if (!trusted(event) || loadToken(tokenFile) === handedOut) return;
+		win.loadURL(`${ORIGIN}/${URL.parse(event.senderFrame?.url ?? "")?.hash ?? ""}`).catch(() => {});
 	});
 	ipcMain.handle(PICK_DIRECTORY_CHANNEL, async event => {
-		if (event.sender !== contents || !isDashboard(event.senderFrame?.url ?? "")) return null;
+		if (!trusted(event)) return null;
 		const { canceled, filePaths } = await dialog.showOpenDialog(win, { properties: ["openDirectory", "createDirectory"] });
 		return canceled ? null : (filePaths[0] ?? null);
 	});
 	ipcMain.handle(INSTALL_STARTER_KIT_CHANNEL, (event, ...args: unknown[]) => {
-		if (event.sender !== contents || event.senderFrame !== contents.mainFrame || !isDashboard(event.senderFrame?.url) || args.length !== 0) throw new Error("Starter kit installation is available only in the dashboard");
+		if (!trusted(event) || args.length !== 0) throw new Error("Starter kit installation is available only in the dashboard");
 		return installStarterKit();
 	});
-	ipcMain.handle(OPEN_DASHBOARD_CHANNEL, (event, url: unknown) =>
-		event.sender === contents && isDashboard(event.senderFrame?.url ?? "") && typeof url === "string" ? openOwnApp(url) : false,
-	);
+	ipcMain.handle(OPEN_DASHBOARD_CHANNEL, (event, url: unknown) => (trusted(event) && typeof url === "string" ? openOwnApp(url) : false));
 
 	win.on("close", event => {
 		writeFileSync(BOUNDS_FILE, JSON.stringify(win.getNormalBounds()));
@@ -383,8 +382,8 @@ let updates: Updates | null = null;
 async function restartToUpdate(): Promise<void> {
 	if (!updates) return;
 	quitting = true;
-	await supervisor.stop();
 	try {
+		await supervisor.stop();
 		await updates.install();
 	} catch (err) {
 		quitting = false;
@@ -457,12 +456,17 @@ if (!app.requestSingleInstanceLock()) {
 	});
 	app.on("activate", reveal);
 	app.on("window-all-closed", () => app.quit());
+	/** The server's stop a quit waits for, once one began; `true` once it settled, so the next quit goes through even when the stop failed. */
+	let serverStop: Promise<void> | true | null = null;
 	app.on("before-quit", event => {
 		quitting = true;
-		if (!supervisor.running) return;
+		if (serverStop === true || (serverStop === null && !supervisor.running)) return;
 		// Hold the quit until the server wrote its stores and let go of its sessions, which run on for the next launch.
 		event.preventDefault();
-		void supervisor.stop().then(() => app.quit());
+		serverStop ??= supervisor.stop().catch(err => console.error(`omp-agents: the server did not stop: ${errorText(err)}`)).finally(() => {
+			serverStop = true;
+			app.quit();
+		});
 	});
 	for (const signal of ["SIGINT", "SIGTERM"] as const) process.on(signal, () => app.quit());
 
@@ -487,6 +491,6 @@ if (!app.requestSingleInstanceLock()) {
 		// The app runs from Electron's own bundle, so without this the Dock shows Electron's icon.
 		app.dock?.setIcon(ICON);
 		shown.once("ready-to-show", () => shown.show());
-		showAttention(shown, isDashboard, reveal);
+		showAttention(shown, fromDashboard(shown.webContents, PORT), reveal);
 	});
 }

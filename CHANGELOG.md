@@ -9,6 +9,13 @@ The dashboard shows the same lines in Settings › What's new.
 - A Board task that could not start because you have not trusted its project's agent code now says Review and trust to try again.
 - Its thread has a Review and trust button that opens the trust dialog; once you trust the code, the Board task starts again on its own.
 - With omp 19.1 or newer, refreshing an MCP server's tools, or changing its settings, asks the server again instead of showing the list omp kept from earlier.
+- Behind the scenes: the Extensions tab in Settings is split into smaller pieces, so it is easier to change safely.
+- Fixed: Rebase on main no longer throws away unsaved edits in the workspace that has the branch checked out when the rebase or push fails.
+- Rebase on main now goes ahead even when that workspace has unsaved changes; it leaves that workspace as it was.
+- Fixed: a starter kit install or Update cut short can no longer leave your MCP server list or kit files half written, and a damaged install record no longer blocks later updates.
+- Fixed: quitting the desktop app always works now, even when stopping the dashboard fails, and a failed restart to update shows the error page with Retry instead of a dead window.
+- The desktop app now hands the sign-in token, folder picker and other app features only to the dashboard page itself, never to an agent's page opened in the window.
+- Fixed: sending a suggested prompt, starting a new session, or clicking Start now on a scheduled session now shows an error when it fails, instead of failing silently.
 
 ## 2026-11-27
 
