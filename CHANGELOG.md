@@ -6,6 +6,7 @@ The dashboard shows the same lines in Settings › What's new.
 ## 2026-11-28
 
 - Six new skills come with the starter kit: one fixes screens that break when data is slow, empty, or long; one turns a mistake made twice into a check; one finds work you put off in past sessions; one checks your agent rules against the code; one tests a product before launch; one queues safe tasks to run overnight on the Board.
+- Starter kit rules no longer point at `xd://` links, which omp 19.3 removed, and no longer state a fixed subagent limit or a fixed number of council models.
 - A Board task that could not start because you have not trusted its project's agent code now says Review and trust to try again.
 - Its thread has a Review and trust button that opens the trust dialog; once you trust the code, the Board task starts again on its own.
 - With omp 19.1 or newer, refreshing an MCP server's tools, or changing its settings, asks the server again instead of showing the list omp kept from earlier.

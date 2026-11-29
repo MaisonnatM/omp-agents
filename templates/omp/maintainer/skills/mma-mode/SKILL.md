@@ -87,7 +87,7 @@ nontrivial scope before **go**.
 
 Done means proven.
 Delegate Yampa console proof to a subagent following `.agents/skills/verify-yampa/SKILL.md`.
-Other browser surfaces use the repository's smoke guide and `xd://eval/browser`; CLI/TUI proof launches the actual program.
+Other browser surfaces use the repository's smoke guide and `skill://headless-browser`; CLI/TUI proof launches the actual program.
 Follow `.agents/skills/writing-tests/SKILL.md` and `behavior-tests` when applicable.
 
 Prod questions (a conversation UUID, "it's prod", harness cost) get prod data
