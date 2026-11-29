@@ -64,7 +64,8 @@
   A conversation of greetings or acknowledgements only, such as `hi`, stays untitled until a later message.
   omp counts that title as one that you set, as it counts a `/rename` in a terminal.
 - Click a session's title in its pane header to rename it, while the dashboard runs it or once it is a past omp session.
-  Enter, or clicking away, saves the title; Escape keeps the old one, and an empty or unchanged title changes nothing.
+  Enter, or clicking away, shows the new title at once and saves it; if the save fails, the old title comes back with a toast that says why.
+  Escape keeps the old one, and an empty or unchanged title changes nothing.
   omp keeps the title as one that you set, so its automatic title never replaces it.
   A session running in a terminal takes `/rename` there, and a Claude Code or Codex session keeps its own title.
   A past session that another omp is writing to, such as one resumed in a terminal, keeps its title and says to rename it there with `/rename`.

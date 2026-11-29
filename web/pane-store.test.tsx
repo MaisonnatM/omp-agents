@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { View } from "../src/shared/sessions";
-import { applyPaneMessage, retainPanes, shownViews, usePaneLoaded, useTranscript } from "./pane-store";
+import { applyPaneMessage, paneItemsOf, retainPanes, shownViews, usePaneLoaded, useTranscript } from "./pane-store";
 
 const view = (instanceId: string): View => ({ kind: "live", instanceId, agentId: null });
 
@@ -11,8 +11,14 @@ function Probe({ view: shown }: { view: View }) {
 	return <span>{loaded ? items.length : "empty"}</span>;
 }
 
+function Transcript({ view: shown }: { view: View }) {
+	const items = useTranscript(shown);
+	const loaded = usePaneLoaded(shown);
+	return <span>{`${items.map(item => item.id).join(",")} ${loaded ? "loaded" : "waiting"}`}</span>;
+}
+
 describe("pane store", () => {
-	test("a message for a view the page does not show changes nothing, and closing a view drops what it held", () => {
+	test("a message for a view the page does not show changes nothing", () => {
 		const shown = view("shown");
 		const hidden = view("hidden");
 		retainPanes([shown]);
@@ -20,8 +26,23 @@ describe("pane store", () => {
 		expect(renderToStaticMarkup(<Probe view={hidden} />)).toBe("<span>empty</span>");
 		applyPaneMessage({ t: "items", view: shown, reset: true, items: [], removed: [] });
 		expect(renderToStaticMarkup(<Probe view={shown} />)).toBe("<span>0</span>");
-		retainPanes([]);
-		expect(renderToStaticMarkup(<Probe view={shown} />)).toBe("<span>empty</span>");
+	});
+
+	test("a view shown again draws its last transcript until the server's reset, and only the last views that left keep theirs", () => {
+		const a = view("again-a");
+		const notice = (id: string) => ({ id, kind: "notice", level: "info", text: id }) as const;
+		retainPanes([a]);
+		applyPaneMessage({ t: "items", view: a, reset: true, items: [notice("old-1"), notice("old-2")], removed: [] });
+		retainPanes([view("again-b")]);
+		retainPanes([a]);
+		expect(renderToStaticMarkup(<Transcript view={a} />)).toBe("<span>old-1,old-2 waiting</span>");
+		expect(paneItemsOf(a)).toBeNull();
+		applyPaneMessage({ t: "items", view: a, reset: true, items: [notice("new")], removed: [] });
+		expect(renderToStaticMarkup(<Transcript view={a} />)).toBe("<span>new loaded</span>");
+		expect(paneItemsOf(a)?.map(item => item.id)).toEqual(["new"]);
+		for (let index = 0; index < 9; index++) retainPanes([view(`again-${index}`)]);
+		retainPanes([a]);
+		expect(renderToStaticMarkup(<Transcript view={a} />)).toBe("<span> waiting</span>");
 	});
 });
 

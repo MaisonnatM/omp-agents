@@ -5,7 +5,8 @@ import { memo, type MouseEvent, type ReactElement, type ReactNode, useRef, useSt
 import { type PullRequestSummary, type LinkedPullRequest, prKey, type PullRequest, type PullRequestLink, pullRequestName, repoKey } from "../../../src/shared/github";
 import { type MoveId, readyOnceChecksPass } from "../../../src/shared/moves";
 import { canApprove, reviewDraftOf, waitsOnYou } from "../../../src/shared/review-drafts";
-import type { HostStatus, PastSession, RosterHost, View } from "../../../src/shared/sessions";
+import type { PastSession, RosterHost, View } from "../../../src/shared/sessions";
+import { type RowStatus, rowStatusOf } from "../../attention";
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger, DropdownMenu, DropdownMenuContent, DropdownMenuTrigger, MenuItem, MenuShortcut } from "@/components/ui/menu";
 import { Tooltip } from "@/components/ui/tooltip";
 import { fontWeights } from "@/lib/font-weight";
@@ -152,9 +153,9 @@ function MergeBadge({ pr, move }: { pr: PullRequestSummary; move: "merge" | "che
 				<button
 					type="button"
 					aria-label={queued ? `${label}: ${queued.state.kind === "failed" ? "stopped" : "queued"}` : label}
-					aria-busy={pending || queued?.state.kind === "waiting"}
+					aria-busy={pending}
 					disabled={pending}
-					className={cn(BADGE, MOVE_LOOK[move][0], BADGE_BUTTON, (pending || queued?.state.kind === "waiting") && "motion-safe:animate-pulse")}
+					className={cn(BADGE, MOVE_LOOK[move][0], BADGE_BUTTON, pending && "motion-safe:animate-pulse")}
 					style={{ fontVariationSettings: fontWeights.semibold }}
 				>
 					{queued ? (
@@ -300,11 +301,11 @@ function ThreadStartersTag({ pr, move }: { pr: PullRequestSummary; move: MoveId 
 	);
 }
 
-/** The lines the pull request adds and removes. */
+/** The lines the pull request adds and removes over every file: the list holds no file's path, so tests, lockfiles and generated files count too. */
 export function DiffSize({ pr }: { pr: PullRequestSummary }) {
 	const label = `${pr.additions} line${pr.additions === 1 ? "" : "s"} added, ${pr.deletions} removed`;
 	return (
-		<Tooltip content={label}>
+		<Tooltip content={`${label} over every file, tests, lockfiles and generated files included. The pull request's page counts source files only.`}>
 			<span role="img" aria-label={label} className="flex shrink-0 items-center gap-1.5 text-xs tabular-nums">
 				<span className="text-emerald-700 dark:text-emerald-400">+{pr.additions}</span>
 				<span className="text-red-700 dark:text-red-400">-{pr.deletions}</span>
@@ -318,8 +319,8 @@ interface SessionLink {
 	sessionId: string;
 	label: string;
 	link: PullRequestLink;
-	/** A running session's status; `null` for a past one. */
-	status: HostStatus | null;
+	/** A running session's status, from `rowStatusOf`; `null` for a past one. */
+	status: RowStatus | null;
 }
 
 /**
@@ -342,7 +343,7 @@ export function sessionsByPullRequest(hosts: RosterHost[], past: PastSession[]):
 	};
 	for (const host of hosts) {
 		const view: View = { kind: "live", instanceId: host.instanceId, agentId: null };
-		add(host.pullRequests, linked => ({ view, sessionId: host.sessionId, label: hostLabel(host), link: linked.link, status: host.status }));
+		add(host.pullRequests, linked => ({ view, sessionId: host.sessionId, label: hostLabel(host), link: linked.link, status: rowStatusOf(host) }));
 	}
 	for (const session of past) {
 		const view: View = { kind: "past", sessionId: session.sessionId };

@@ -75,6 +75,10 @@ A session's question is `web/components/question-card.tsx`, a dashboard card in 
   Each commit of the scope also checks that its rows are still in DOM order, since a keyed re-order moves rows without registering any, and re-sorts them when not.
   The scope's context is two: a stable registration context, and the rows' active state, which changes only when a row registers or turns active; `refreshVisibility`, which only `SidebarMenuSub` called, is removed.
   Hover no longer re-renders the rows: a row's icon, dot and label light from the `data-fluid-hover-active` mark on its button through a `group/menu-button` variant, and `MenuRowLabel` takes `active` instead of `lit` and `emphasized`.
+- `ui/menu.tsx`, `ui/popover.tsx`, and `ui/hover-card.tsx`: the popups grow from their trigger and fade, and skip it under reduced motion, through one `POPUP_MOTION` recipe that `ui/popover.tsx` exports.
+  The menu's recipe is on `popupClassName`, so a context menu, a dropdown, and a submenu all take it.
+- `ui/tooltip.tsx`: `delayDuration` defaults to 700ms, where the registry's is 200ms, so a pointer crossing a toolbar opens no tooltip; once one shows, UI SDK opens the next at once.
+  The controls used all day, such as the sidebar toggles and the model menu's trigger, pass `QUICK_TOOLTIP_DELAY`, 200ms.
 - `ui/sidebar-core.tsx` keeps only `SidebarProvider`, `SidebarInset`, `SidebarInput`, and `SidebarHeader`.
   `SidebarTrigger`, `SidebarFooter`, `SidebarSeparator`, `SidebarGroupContent`, the rail, the shell, the mobile drawer, the cookie, the peek, the `[`/`]` shortcut, drag resizing, `useSidebar`, and the `SIDEBAR_*` constants are removed, since the dashboard turns them off and sizes its sidebars in `web/components/sidebar-panel.tsx`.
   `SidebarProvider` is a plain wrapper with no context and no props of its own, and `SidebarInset` drops its `inset`-variant classes.

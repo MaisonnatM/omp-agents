@@ -1,5 +1,5 @@
 /** Scheduled sends: their schedule menu, the composer's list of a session's scheduled messages, and the context that holds and adds them. */
-import { IconClockAlert, IconCrossMedium, IconPencil, IconSend } from "central-icons";
+import { IconChevronDownSmall, IconClockAlert, IconCrossMedium, IconPencil, IconSend } from "central-icons";
 import { createContext, useContext, useState } from "react";
 import { promptLabel } from "../../src/shared/prompt-files";
 import { CONTINUE_PROMPT, type ScheduledChange, type ScheduledSend, type ScheduledTarget } from "../../src/shared/scheduled";
@@ -8,6 +8,7 @@ import { opensWithShortcut } from "./composer";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Tooltip } from "@/components/ui/tooltip";
+import type { IconComponent } from "@/lib/icon-context";
 import { cn } from "@/lib/utils";
 import { whenWords } from "../routines-model";
 import { dateTimeInputValue, resetChoices, type ScheduleWhen, tomorrowMorning } from "../scheduled-model";
@@ -53,12 +54,19 @@ interface ScheduleButtonProps {
 	disabled: boolean;
 	pending: boolean;
 	onSchedule: (when: ScheduleWhen) => void;
+	/** `chevron` sits beside a send button as its "more" menu; `clock` stands alone in an action row. */
+	trigger: ScheduleTrigger;
 }
+
+export type ScheduleTrigger = "clock" | "chevron";
+
+const TRIGGERS: Record<ScheduleTrigger, IconComponent> = { clock: IconClockAlert, chevron: IconChevronDownSmall };
 
 /** Send later: when a plan window resets, in an hour, tomorrow morning, or at a time picked by hand. Hidden while the draft is blank, which also closes its menu. */
 export const ScheduleButton = (props: ScheduleButtonProps) => (props.draft.trim() === "" && !props.pending ? null : <ScheduleMenu {...props} />);
 
-function ScheduleMenu({ draft, files, disabled, pending, onSchedule }: ScheduleButtonProps) {
+function ScheduleMenu({ draft, files, disabled, pending, onSchedule, trigger }: ScheduleButtonProps) {
+	const Icon = TRIGGERS[trigger];
 	const [open, setOpen] = useState(false);
 	const plans = useContext(Plans);
 	const now = useMinute();
@@ -81,7 +89,7 @@ function ScheduleMenu({ draft, files, disabled, pending, onSchedule }: ScheduleB
 					<PopoverTrigger
 						render={
 							<Button variant="ghost" size="icon-sm" aria-label="Send later" disabled={disabled || blocked !== null} loading={pending} active={open}>
-								<IconClockAlert aria-hidden="true" />
+								<Icon aria-hidden="true" />
 							</Button>
 						}
 					/>

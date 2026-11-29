@@ -378,7 +378,7 @@ function LiveConversation({
 									/>
 								) : <ContextRing context={shown.context} />)}
 								{sessionId !== null && writable && (
-									<ScheduleButton draft={draft} files={attachments.files.length} disabled={!connected} pending={schedule.pending} onSchedule={schedule.run} />
+									<ScheduleButton trigger="clock" draft={draft} files={attachments.files.length} disabled={!connected} pending={schedule.pending} onSchedule={schedule.run} />
 								)}
 								{!trajectory && <PromptHistoryButton view={view} />}
 								{writable && <AttachButton onClick={() => openFilePicker()} />}

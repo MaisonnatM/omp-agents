@@ -1,6 +1,6 @@
 # Send later
 
-- The clock button beside the attach button sends the composer's message later instead of now, in a live session or in the new-session draft; it shows only once the composer holds text.
+- **Send later** sends the composer's message later instead of now, and shows only once the composer holds text: in a live session it is the clock button beside the attach button, and in the new-session draft the chevron beside **Start session**.
   Its menu offers each plan window that resets later, such as **When Anthropic 5h resets**, used-up windows first, then **In 1 hour**, **Tomorrow morning** at 9:00, and a date and time field with **Schedule**.
   A reset sends one minute after the window resets, so the provider counts the new window when the message arrives.
   The plans are the ones the sidebar's foot shows; see [Plan quota](../architecture/plan-quota.md).
@@ -18,7 +18,7 @@
   **Start now** saves the edits, then starts it at once. A send that is already sending refuses edits.
 - A send that fails, such as a session that cannot resume, stays listed in red with the error, and **Try again** or **Dismiss** in place of **Send now** and **Cancel**.
   It never tries again on its own.
-- A scheduled message carries text only: the clock button is off while the draft holds attached files or starts with a `!` or `$` command.
+- A scheduled message carries text only: **Send later** is off while the draft holds attached files or starts with a `!` or `$` command.
 - Sends go on the dashboard's minute tick, so a send can go up to a minute after its time.
   A send whose time passed while the dashboard was closed goes at the first tick after it starts.
 - An agent can schedule a message to its own session, such as a check on CI in five minutes after it pushed a pull request.

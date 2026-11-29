@@ -32,7 +32,7 @@ import { PrivateFacts } from "./new-session-modes";
 import type { PromptEditorHandle } from "./prompt-editor";
 import { ModelPicker } from "./model-picker";
 import { Header } from "./page-header";
-import { ScheduleButton } from "./scheduled";
+import { ScheduleButton, type ScheduleTrigger } from "./scheduled";
 import { DirectoryPicker } from "./workspace-picker";
 
 interface NewSessionProps {
@@ -215,6 +215,9 @@ export function NewSession({ cwd, workspaces, launch, connected, completions, on
 			{scheduled && checkout && <BranchPicker checkout={checkout} choice={choice} onChoose={next => setPicked({ cwd, choice: next })} disabled={starting} />}
 		</>
 	);
+	// The new-session page itself, which neither the Board's composer nor a scheduled start's draft is.
+	const plain = !board && !scheduled;
+	const sendLater = (trigger: ScheduleTrigger) => <ScheduleButton trigger={trigger} draft={draft} files={attachments.files.length} disabled={starting || !connected} pending={schedule.pending} onSchedule={schedule.run} />;
 	// The Board schedules nothing; a post takes its attachments with it, and a failed one puts them and the text back.
 	const composer = (
 		<ComposerEditor value={editorRef}>
@@ -224,6 +227,8 @@ export function NewSession({ cwd, workspaces, launch, connected, completions, on
 					{completion.popup}
 					<InputMessage
 						className={cn(isPrivate && "outline-2 outline-foreground")}
+						minRows={plain ? 4 : undefined}
+						maxRows={plain ? 16 : undefined}
 						editorRef={editorRef}
 						filePickerRef={pickFiles}
 						value={draft}
@@ -250,9 +255,12 @@ export function NewSession({ cwd, workspaces, launch, connected, completions, on
 						}
 						rightSlot={({ openFilePicker }) => (
 							<>
-								{!board && <ScheduleButton draft={draft} files={attachments.files.length} disabled={starting || !connected} pending={schedule.pending} onSchedule={schedule.run} />}
+								{/* A scheduled start's clock moves its time, as its empty state says. */}
+								{scheduled && sendLater("clock")}
 								{!scheduled && <AttachButton onClick={() => openFilePicker()} disabled={starting} />}
 								<DictationButton dictation={dictation} />
+								{/* Scheduling is a second way to send, so it sits beside Send as its menu rather than among the tools. */}
+								{plain && sendLater("chevron")}
 							</>
 						)}
 						disabled={starting || !connected}

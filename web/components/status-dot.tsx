@@ -1,23 +1,33 @@
-/** `StatusDot`, the colored dot that shows a session's or subagent's status. */
-import type { AgentStatus, HostStatus } from "../../src/shared/sessions";
+/** `StatusDot`, the colored dot that shows a live session's or a subagent's status. */
+import type { AgentStatus } from "../../src/shared/sessions";
 import { cn } from "@/lib/utils";
+import type { RowStatus } from "../attention";
 
-/** A session waiting on its subagents or on a scheduled check is a status only the sidebar's rows and tabs show, from `awaitsSubagents` and `awaitsScheduled`. */
-export type RowStatus = HostStatus | "awaiting-subagents" | "awaiting-scheduled";
 type Status = RowStatus | AgentStatus;
+type Dot = { label: string; className: string | null };
 
-const DOTS: Record<Status, { label: string; className: string | null }> = {
-	// A running agent needs nothing from you, so it draws no dot and takes no space; only an idle one, waiting on you, lights up.
-	working: { label: "working", className: null },
-	running: { label: "running", className: null },
+const BLUE = "bg-blue-500 shadow-[0_0_0_2px] shadow-blue-500/25";
+
+/** A live session's dot, from `rowStatusOf`: only a question and a turn you have not read light up; a working one pulses muted. */
+const ROW_DOTS: Record<RowStatus, Dot> = {
+	working: { label: "working", className: "bg-muted-foreground/40 motion-safe:animate-pulse" },
+	read: { label: "done", className: null },
 	"awaiting-subagents": { label: "waiting on subagents", className: null },
 	"awaiting-scheduled": { label: "waiting on a scheduled check", className: null },
 	"needs-input": { label: "needs input", className: "bg-amber-500 shadow-[0_0_0_2px] shadow-amber-500/30" },
-	idle: { label: "idle", className: "bg-blue-500 shadow-[0_0_0_2px] shadow-blue-500/25" },
-	parked: { label: "parked", className: "border border-muted-foreground/60" },
-	aborted: { label: "aborted", className: "bg-red-500/70" },
+	unread: { label: "ready for review", className: BLUE },
 	unknown: { label: "status unknown", className: "border border-dashed border-muted-foreground/60" },
 };
+
+/** A subagent's dot: a running one needs nothing from you, so it draws none and takes no space; only an idle one, waiting on you, lights up. */
+const AGENT_DOTS: Record<AgentStatus, Dot> = {
+	running: { label: "running", className: null },
+	idle: { label: "idle", className: BLUE },
+	parked: { label: "parked", className: "border border-muted-foreground/60" },
+	aborted: { label: "aborted", className: "bg-red-500/70" },
+};
+
+const DOTS: Record<Status, Dot> = { ...ROW_DOTS, ...AGENT_DOTS };
 
 export const statusLabel = (status: Status): string => DOTS[status].label;
 

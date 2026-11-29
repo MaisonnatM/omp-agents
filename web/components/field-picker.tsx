@@ -6,6 +6,7 @@ import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, Command
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Tooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
+import { chosenFirst, useChosenOnOpen } from "../picker-order";
 
 /** A field's button in a side column: the row's width, its value in the text's color, and room for wrapped labels. */
 const FIELD_BUTTON = "h-auto min-h-8 w-full justify-start px-2 py-1 text-[13px] font-normal text-foreground";
@@ -52,6 +53,7 @@ interface FieldPickerProps {
 /** A field as a button that opens a searchable list of its choices. */
 export function FieldPicker({ field, current, trigger, look = "field", className, choices, error = null, selected, multi = false, disabled = false, onOpen, onPick }: FieldPickerProps) {
 	const [open, setOpen] = useState(false);
+	const pinned = useChosenOnOpen(open, choices === null ? null : selected);
 	const pick = (value: string): void => {
 		if (!multi) setOpen(false);
 		onPick(value);
@@ -84,7 +86,7 @@ export function FieldPicker({ field, current, trigger, look = "field", className
 							</p>
 						) : (
 							<CommandGroup>
-								{choices.map(choice => (
+								{chosenFirst(choices, pinned, choice => choice.value).map(choice => (
 									// A choice without a value of its own, as for none, keys on its label.
 									<CommandItem key={choice.value} value={choice.value || choice.label} label={choice.label} keywords={[choice.value]} onSelect={() => pick(choice.value)}>
 										{choice.icon}

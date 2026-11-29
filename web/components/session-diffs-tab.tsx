@@ -1,17 +1,20 @@
 /** The session details sidebar's **Diffs** tab: what the session's checkout changed against its branch base, a row per file that opens that file's diff. */
 import { IconArrowLeft, IconArrowRotateClockwise, IconBranch, IconChevronRightSmall } from "central-icons";
-import { useMemo, useState } from "react";
+import { Fragment, useMemo, useState } from "react";
+import { orderPullRequestFiles } from "../../src/pull-request-order";
+import { sourceLines, tierGroups, tierHeads } from "../../src/shared/file-tiers";
 import type { ChangedEntry, SessionChanges } from "../../src/shared/changes";
 import { Button } from "@/components/ui/button";
 import { TabItem, Tabs, TabsList } from "@/components/ui/tabs";
 import { Tooltip } from "@/components/ui/tooltip";
 import { SizeProvider } from "@/lib/size-context";
-import { fileTree, shortPaths, treeOrder } from "../changes-model";
+import { shortPaths } from "../changes-model";
 import { useRead } from "../reads";
 import { DiffView } from "./changes/code-view";
+import { TierHeading } from "./changes/diff-stack";
 import { DiffReviewContext, type DiffReview } from "./changes/diff-review";
 import { StatusLetter, statusLabel } from "./changes/file-tree";
-import { LineCounts } from "./line-counts";
+import { LineCounts, SourceLineCounts } from "./line-counts";
 import { LoadNote } from "./sheet-details";
 
 type Scope = "all" | "session";
@@ -32,8 +35,8 @@ export function SessionDiffsTab({ sessionId, working }: SessionDiffsTabProps) {
 	const list = useRead<SessionChanges>(`/api/changes?session=${encodeURIComponent(sessionId)}`, version);
 	const changes = list.data;
 	const files = useMemo(() => (changes?.files ?? []).filter(file => scope === "all" || file.session), [changes, scope]);
-	const order = useMemo(() => treeOrder(fileTree(files)), [files]);
-	const totals = files.reduce((sum, file) => ({ added: sum.added + (file.added ?? 0), removed: sum.removed + (file.removed ?? 0) }), { added: 0, removed: 0 });
+	const order = useMemo(() => orderPullRequestFiles(files), [files]);
+	const { source, all } = sourceLines(files);
 	const fileUrl = (path: string): string => `/api/changes/file?session=${encodeURIComponent(sessionId)}&path=${encodeURIComponent(path)}`;
 	const sessionCount = changes?.files.filter(file => file.session).length ?? 0;
 
@@ -54,7 +57,7 @@ export function SessionDiffsTab({ sessionId, working }: SessionDiffsTabProps) {
 						</Tooltip>
 					</div>
 					{changes && changes.files.length > 0 && (
-						<div className="flex items-center gap-2">
+						<div className="flex items-center justify-between gap-2">
 							<SizeProvider size="compact">
 								<Tabs value={scope} onValueChange={value => setScope(value as Scope)}>
 									<TabsList aria-label="Which changes">
@@ -63,9 +66,7 @@ export function SessionDiffsTab({ sessionId, working }: SessionDiffsTabProps) {
 									</TabsList>
 								</Tabs>
 							</SizeProvider>
-							<span className="ml-auto text-xs">
-								<LineCounts added={totals.added} removed={totals.removed} />
-							</span>
+							<SourceLineCounts source={source} all={all} className="text-xs" />
 						</div>
 					)}
 				</div>
@@ -94,6 +95,7 @@ interface ListProps {
 /** A row per file; picking one swaps the list for that file's diff, with a back button and Previous and Next to step through the files. */
 function DrillInList({ files, fileUrl, version }: ListProps) {
 	const [openPath, setOpenPath] = useState<string | null>(null);
+	const heads = useMemo(() => tierHeads(tierGroups(files)), [files]);
 	const labels = shortPaths(files.map(file => file.path));
 	// A refresh or the Mine filter can drop the open file; the list shows again then.
 	const at = files.findIndex(file => file.path === openPath);
@@ -102,9 +104,11 @@ function DrillInList({ files, fileUrl, version }: ListProps) {
 		return (
 			<section aria-label={open.path} className="flex min-h-0 flex-1 flex-col">
 				<div className="flex items-center gap-1 border-b border-border px-1.5 py-1">
-					<Button variant="ghost" size="icon-compact" aria-label="Back to the files" onClick={() => setOpenPath(null)}>
-						<IconArrowLeft />
-					</Button>
+					<Tooltip content="Back to the files" side="bottom">
+						<Button variant="ghost" size="icon-compact" aria-label="Back to the files" onClick={() => setOpenPath(null)}>
+							<IconArrowLeft />
+						</Button>
+					</Tooltip>
 					<StatusLetter file={open} />
 					<p className="min-w-0 flex-1 truncate font-mono text-xs" title={`${open.path}: ${statusLabel(open)}`}>
 						{open.path}
@@ -130,17 +134,27 @@ function DrillInList({ files, fileUrl, version }: ListProps) {
 	}
 	return (
 		<ul aria-label="Changed files" className="min-h-0 flex-1 overflow-y-auto px-1 py-1">
-			{files.map((file, index) => (
-				<li key={file.path}>
-					<button type="button" onClick={() => setOpenPath(file.path)} className="flex h-8 w-full min-w-0 items-center gap-2 rounded-md px-2 text-left text-[13px] hover:bg-muted" title={`${file.path}: ${statusLabel(file)}`}>
-						<StatusLetter file={file} />
-						<span className="truncate">{labels[index]!.name}</span>
-						<span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">{labels[index]!.dir}</span>
-						<LineCounts added={file.added} removed={file.removed} />
-						<IconChevronRightSmall aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
-					</button>
-				</li>
-			))}
+			{files.map((file, index) => {
+				const head = heads.get(file.path);
+				return (
+					<Fragment key={file.path}>
+						{head && (
+							<li aria-hidden className="sticky top-0 z-10 bg-background">
+								<TierHeading head={head} className="px-2 pt-2 pb-1" />
+							</li>
+						)}
+						<li>
+							<button type="button" onClick={() => setOpenPath(file.path)} className="flex h-8 w-full min-w-0 items-center gap-2 rounded-md px-2 text-left text-[13px] hover:bg-muted" title={`${file.path}: ${statusLabel(file)}`}>
+								<StatusLetter file={file} />
+								<span className="truncate">{labels[index]!.name}</span>
+								<span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">{labels[index]!.dir}</span>
+								<LineCounts added={file.added} removed={file.removed} />
+								<IconChevronRightSmall aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
+							</button>
+						</li>
+					</Fragment>
+				);
+			})}
 		</ul>
 	);
 }

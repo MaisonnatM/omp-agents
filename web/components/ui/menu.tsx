@@ -19,12 +19,15 @@ import {
 import { IconCheckmark1, IconChevronRightSmall } from "central-icons";
 
 import { cn } from "@/lib/utils"
+import { POPUP_MOTION } from "./popover"
 
 // A context menu and a dropdown menu are one UI SDK menu with a different
 // trigger, so the items below render in either popup.
 
-const popupClassName =
-  "max-h-(--available-height) min-w-48 overflow-y-auto rounded-md border bg-popover p-1 text-popover-foreground shadow-md outline-hidden"
+const popupClassName = cn(
+  "max-h-(--available-height) min-w-48 overflow-y-auto rounded-md border bg-popover p-1 text-popover-foreground shadow-md outline-hidden",
+  POPUP_MOTION
+)
 
 /** Opens on right-click, long-press, and, from the keyboard, the context-menu key or Shift+F10. */
 const ContextMenuTrigger = MenuContextTrigger

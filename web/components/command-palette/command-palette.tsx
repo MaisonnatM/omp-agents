@@ -40,6 +40,7 @@ import { pressesChord, registeredHandlers, type ShortcutId, shortcutLabels } fro
 import { useStoredState } from "../../stored-state";
 import { useDashboardActions, useDashboardStatus } from "../dashboard-context";
 import { Kbd } from "../kbd";
+import { rowStatusOf } from "../../attention";
 import { StatusDot } from "../status-dot";
 import { ActionPanel } from "./action-panel";
 import { PaletteFooter } from "./palette-footer";
@@ -154,7 +155,7 @@ function OpenCommandPalette({ state, dispatch, hosts, past, workspaces, workspac
 						keywords,
 						icon: PAGE_ICON.sessions,
 						accessories: [
-							{ kind: "status", status: entry.host.status },
+							{ kind: "status", status: rowStatusOf(entry.host) },
 							{ kind: "age", at: entry.host.startedAt },
 						],
 						kind: "Session",

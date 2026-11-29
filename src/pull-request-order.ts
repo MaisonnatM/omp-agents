@@ -1,23 +1,12 @@
 /**
  * The Code tab's reading order, after T3 Code's: source files with each file's imports before it, then tests in the
  * order of the sources they test, then generated files. Imports come from GitHub's patch, so ordering reads no blob.
+ * The sidebar's **Diffs** tab orders a session's files with it too.
  */
+import { fileTier } from "./shared/file-tiers";
 
-type Tier = "source" | "test" | "generated";
-
-const GENERATED_NAMES = new Set(["pnpm-lock.yaml", "yarn.lock", "package-lock.json", "bun.lock", "bun.lockb", "Cargo.lock", "go.sum", "composer.lock", "Gemfile.lock"]);
-const GENERATED_DIRECTORIES = new Set(["__snapshots__", "__generated__", "dist", "build", "vendor"]);
-const TEST_DIRECTORIES = new Set(["__tests__", "tests", "test"]);
 const MODULE_EXTENSIONS = [".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs"];
 const IMPORT_SPECIFIER = /(?:\bfrom|\bimport|\brequire\s*\()\s*\(?\s*["']([^"']+)["']/g;
-
-function tier(path: string): Tier {
-	const segments = path.split("/");
-	const name = segments.at(-1) ?? "";
-	const directories = segments.slice(0, -1);
-	if (GENERATED_NAMES.has(name) || /(?:\.snap|\.min\.js|\.min\.css)$|\.generated\./.test(name) || directories.some(segment => GENERATED_DIRECTORIES.has(segment))) return "generated";
-	return /\.(?:test|spec)\./.test(name) || directories.some(segment => TEST_DIRECTORIES.has(segment)) ? "test" : "source";
-}
 
 function stripExtension(path: string): string {
 	const dot = path.lastIndexOf(".");
@@ -99,10 +88,11 @@ export function orderByImports(paths: readonly string[], imports: ReadonlyMap<st
 	return ordered;
 }
 
-export function orderPullRequestFiles<T extends { path: string; patch: string | null }>(files: readonly T[]): T[] {
+/** `files` in reading order; a file without a `patch`, as a session's checkout lists them, orders by name within its tier. */
+export function orderPullRequestFiles<T extends { path: string; patch?: string | null }>(files: readonly T[]): T[] {
 	const byPath = new Map(files.map(file => [file.path, file]));
 	const paths = { source: [] as string[], test: [] as string[], generated: [] as string[] };
-	for (const path of byPath.keys()) paths[tier(path)].push(path);
+	for (const path of byPath.keys()) paths[fileTier(path)].push(path);
 	const modules = new Map<string, string>();
 	const names = new Map<string, string>();
 	const ambiguous = new Set<string>();

@@ -29,6 +29,7 @@ globalThis.fetch = async url => {
 // Imported only after the stubs above, since a static import would load React DOM before the document exists.
 const { createRoot } = await import("react-dom/client");
 const { useDraftModelSelection } = await import("./use-draft-model.ts");
+const { forgetAnswers } = await import("./reads.ts");
 
 let selection;
 function Probe({ cwd, initial }) {
@@ -38,6 +39,7 @@ function Probe({ cwd, initial }) {
 const shown = () => ({ current: selection.picker.current, model: selection.model && selection.model.id, thinking: selection.thinking });
 const results = {};
 const run = async (name, steps) => {
+	forgetAnswers();
 	const root = createRoot(container);
 	const render = (cwd, initial) => act(async () => root.render(createElement(Probe, { cwd, initial })));
 	const seen = [];
@@ -77,8 +79,10 @@ await run("retry moved before the default is known", async ({ render, seen, act 
 	seen();
 	await render("/sonnet", { model: null, thinking: "high" });
 	seen();
+	// The read abandoned by the move answers late and shows nowhere; the revisit's own read answers the default.
 	await act(async () => held.get("/opus").forEach(answer => answer()));
 	await render("/opus", { model: null, thinking: "high" });
+	await act(async () => held.get("/opus").forEach(answer => answer()));
 	seen();
 });
 await run("retry on a picked model", async ({ render, seen }) => {

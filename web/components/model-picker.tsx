@@ -18,7 +18,7 @@ import {
 	MenuSubmenuTrigger,
 	MenuSwitchItem,
 } from "@/components/ui/menu";
-import { Tooltip } from "@/components/ui/tooltip";
+import { QUICK_TOOLTIP_DELAY, Tooltip } from "@/components/ui/tooltip";
 import { ApiError, getJson, putJson, settingsUrl } from "../api";
 import { activityControl } from "../activity";
 import { modelLabel, modelOrg, providerLabel, providerOrg } from "../labels";
@@ -228,7 +228,7 @@ export function ModelPicker({ current, unset = "Choose model", list, open, onOpe
 	const [menuShown, setMenuShown] = useState(false);
 	return (
 		<DropdownMenu open={open !== null} onOpenChange={next => onOpenChange(next ? "menu" : null)} onOpenChangeComplete={setMenuShown}>
-			<Tooltip content={current ?? unset} shortcut={shortcutLabels("model")} side="top" forceOpen={open !== null ? false : undefined} disabled={disabled}>
+			<Tooltip content={current ?? unset} shortcut={shortcutLabels("model")} side="top" delayDuration={QUICK_TOOLTIP_DELAY} forceOpen={open !== null ? false : undefined} disabled={disabled}>
 				<DropdownMenuTrigger
 					{...(control ? activityControl(control) : {})}
 					disabled={disabled || pending}
@@ -304,7 +304,7 @@ export function ModelPicker({ current, unset = "Choose model", list, open, onOpe
 					</MenuSubmenu>
 				)}
 				<MenuSubmenu>
-					<MenuSubmenuTrigger disabled={pending || levels.length === 0} value={effortValue} title={`Thinking level (${shortcutLabels("thinking").join(" or ")} cycles it)`}>
+					<MenuSubmenuTrigger disabled={pending || levels.length === 0} value={`${effortValue} · cycle ${shortcutLabels("thinking").join(" or ")}`}>
 						Effort
 					</MenuSubmenuTrigger>
 					<MenuSubmenuContent>

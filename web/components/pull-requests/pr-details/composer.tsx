@@ -10,7 +10,9 @@ import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
 import { Select, SelectContent, SelectItem, SelectTrigger } from "@/components/ui/select";
+import { Tooltip } from "@/components/ui/tooltip";
 import { putJson } from "../../../api";
+import { chordLabel } from "../../../shortcuts";
 import { useAction } from "../../../use-action";
 import { useInlineConfirm } from "../../../use-inline-confirm";
 import { useDashboardActions } from "../../dashboard-context";
@@ -109,13 +111,15 @@ export function PullRequestComposer({ detail, openDraft, send, onDraftPosted }: 
 			}}
 		>
 			<div className="relative">
-				<PopoverTrigger
-					render={
-						<Button size="icon" variant="glass" aria-label={composerLabel({ pending, reviewStarted })}>
-							<IconBubbleText className="size-4" />
-						</Button>
-					}
-				/>
+				<Tooltip content={composerLabel({ pending, reviewStarted })} forceOpen={open ? false : undefined}>
+					<PopoverTrigger
+						render={
+							<Button size="icon" variant="glass" aria-label={composerLabel({ pending, reviewStarted })}>
+								<IconBubbleText className="size-4" />
+							</Button>
+						}
+					/>
+				</Tooltip>
 				{badge}
 			</div>
 			<PopoverContent
@@ -139,20 +143,23 @@ export function PullRequestComposer({ detail, openDraft, send, onDraftPosted }: 
 					)}
 					<div className="flex items-center gap-1">
 						{mode === "review" && openDraft && pending > 0 && (
-							<Button
-								size="icon-xs"
-								variant="ghost"
-								aria-label="Discard pending line comments"
-								title="Discard pending line comments"
-								disabled={busy}
-								onClick={() => sendSocket({ t: "review-draft", change: { op: "finding-state", pr: openDraft.pr, ids: pendingIds, state: "dismissed" } })}
-							>
-								<IconTrashCan />
-							</Button>
+							<Tooltip content="Discard pending line comments" disabled={busy}>
+								<Button
+									size="icon-xs"
+									variant="ghost"
+									aria-label="Discard pending line comments"
+									disabled={busy}
+									onClick={() => sendSocket({ t: "review-draft", change: { op: "finding-state", pr: openDraft.pr, ids: pendingIds, state: "dismissed" } })}
+								>
+									<IconTrashCan />
+								</Button>
+							</Tooltip>
 						)}
-						<Button size="icon-xs" variant="ghost" aria-label="Close composer" onClick={() => setOpen(false)}>
-							<IconCrossMedium />
-						</Button>
+						<Tooltip content="Close composer" shortcut={[chordLabel({ key: "Escape" })]}>
+							<Button size="icon-xs" variant="ghost" aria-label="Close composer" onClick={() => setOpen(false)}>
+								<IconCrossMedium />
+							</Button>
+						</Tooltip>
 					</div>
 				</div>
 				{mode === "review" ? (

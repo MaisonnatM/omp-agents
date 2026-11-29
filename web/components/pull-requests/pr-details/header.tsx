@@ -1,6 +1,7 @@
 import { IconArrowLeft, IconBubbleText, IconCheckmark1, IconDifferenceModified, IconExclamationTriangle, IconLayersTwo, IconMerged, IconPencil, IconPullRequest, IconSquareArrowTopRight } from "central-icons";
 import { type RefObject, useState } from "react";
-import { type LinkedPullRequest, type PullRequest, type PullRequestDetail, pullRequestName, pullRequestUrl, prKey, MAX_PULL_REQUEST_TITLE, samePullRequest, type StackedPullRequest, type UpdateMethod } from "../../../../src/shared/github";
+import { sourceLines } from "../../../../src/shared/file-tiers";
+import { type LinkedPullRequest, type PullRequest, type PullRequestChanges, type PullRequestDetail, pullRequestName, pullRequestUrl, prKey, MAX_PULL_REQUEST_TITLE, samePullRequest, type StackedPullRequest, type UpdateMethod } from "../../../../src/shared/github";
 import type { RosterHost } from "../../../../src/shared/sessions";
 import { primaryControl } from "../../../../src/shared/moves";
 import { canApprove } from "../../../../src/shared/review-drafts";
@@ -10,11 +11,14 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Tooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { age, hostLabel, modeOf } from "../../../labels";
+import { rowStatusOf } from "../../../attention";
+import { useRead } from "../../../reads";
 import { useAction } from "../../../use-action";
 import { useInlineConfirm } from "../../../use-inline-confirm";
 import { CopyableCode } from "../../copyable-code";
 import { BranchLabel, releaseBranch } from "../../git";
 import type { QuickActionsProps } from "../../quick-actions";
+import { SourceLineCounts } from "../../line-counts";
 import { Spinner } from "../../spinner";
 import { Avatar, STATE_ICON } from "../avatars";
 import { type Busy, busyWords, useBusy } from "../busy";
@@ -23,6 +27,7 @@ import { type SavePullRequest, type SendPullRequest } from "../pr-fields";
 import { type MenuAsk, type MenuRebase, PullRequestMenu } from "../pr-menu";
 import { useMergeController } from "../use-merge-controller";
 import type { DetailContentProps, Placement } from "./detail-props";
+import { pullRequestFilesRead } from "./code";
 import { CheckoutMenu } from "./checkout-menu";
 import { StackPopover } from "./stack";
 import { SessionChip } from "../../session-chip";
@@ -34,7 +39,7 @@ function LinkedSessions({ sessions, onOpen }: { sessions: RosterHost[]; onOpen: 
 		<PopoverTrigger render={<Button size="xs" variant="ghost-muted" leadingIcon={IconBubbleText} aria-label={`Linked from ${sessions.length} ${sessions.length === 1 ? "session" : "sessions"}`}>{sessions.length}</Button>} />
 		<PopoverContent align="start" className="max-h-(--available-height) w-64 space-y-2 overflow-y-auto p-3">
 			<p className="text-xs font-medium text-muted-foreground">Linked sessions</p>
-			<div className="flex flex-col items-start gap-2 text-xs">{sessions.map(host => <SessionChip key={host.instanceId} label={hostLabel(host)} status={host.status} title="Open the session" filled={false} onClick={event => { setOpen(false); onOpen({ kind: "live", instanceId: host.instanceId, agentId: null }, modeOf(event)); }} />)}</div>
+			<div className="flex flex-col items-start gap-2 text-xs">{sessions.map(host => <SessionChip key={host.instanceId} label={hostLabel(host)} status={rowStatusOf(host)} title="Open the session" filled={false} onClick={event => { setOpen(false); onOpen({ kind: "live", instanceId: host.instanceId, agentId: null }, modeOf(event)); }} />)}</div>
 		</PopoverContent>
 	</Popover>;
 }
@@ -113,10 +118,12 @@ interface DetailHeaderProps {
 	headingRef: RefObject<HTMLHeadingElement | null>;
 	cwd: string | null;
 	condensed: boolean;
+	/** The version the **Code** tab reads the file list again on, which the size's read of it shares. */
+	version: unknown;
 	foldRef: RefObject<HTMLDivElement | null>;
 }
 
-export function DetailHeader({ pr, detail, stack, others, sessions, onOpen, onPick, quick, rebase, ask, onSave, send, onMergeQueued, placement, headingRef, cwd, condensed, foldRef }: DetailHeaderProps) {
+export function DetailHeader({ pr, detail, stack, others, sessions, onOpen, onPick, quick, rebase, ask, onSave, send, onMergeQueued, placement, headingRef, cwd, condensed, version, foldRef }: DetailHeaderProps) {
 	const { allowed, method, pick, queued, merging, pending, merge, cancel } = useMergeController({ pr, target: detail, onQueued: onMergeQueued, onCancelled: onMergeQueued });
 	const control = detail ? primaryControl(detail, method, queued?.method ?? null) : { kind: "none" as const };
 	const confirm = useInlineConfirm(`${prKey(pr)}:${detail?.headOid}:${method}`);
@@ -141,10 +148,7 @@ export function DetailHeader({ pr, detail, stack, others, sessions, onOpen, onPi
 				<IconDifferenceModified className={condensed ? "size-3" : "size-3.5"} />
 				{detail.changedFiles} <span className="@max-[30rem]/pr-header:hidden">{detail.changedFiles === 1 ? "file" : "files"}</span>
 			</span>
-			<span className={cn("shrink-0 font-mono", condensed ? "text-2xs" : "text-xs")}>
-				<span className="text-emerald-700 dark:text-emerald-400">+{detail.additions.toLocaleString()}</span>{" "}
-				<span className="text-destructive-foreground">−{detail.deletions.toLocaleString()}</span>
-			</span>
+			<ChangeSize pr={pr} detail={detail} version={version} condensed={condensed} />
 		</span>
 	);
 	const layer = stack.length - stack.findIndex(member => samePullRequest(member, pr));
@@ -239,6 +243,17 @@ export function DetailHeader({ pr, detail, stack, others, sessions, onOpen, onPi
 			</div>
 		</header>
 	);
+}
+
+/**
+ * The lines the pull request adds and removes in its source files, once its file list reads in the same read as the
+ * **Code** tab's; every file's lines meanwhile, or when GitHub lists only part of the files.
+ */
+function ChangeSize({ pr, detail, version, condensed }: { pr: PullRequest; detail: PullRequestDetail; version: unknown; condensed: boolean }) {
+	const read = pullRequestFilesRead(pr, detail, version);
+	const files = useRead<PullRequestChanges>(read.url, read.version).data?.files;
+	const source = files && files.length >= detail.changedFiles ? sourceLines(files).source : null;
+	return <SourceLineCounts source={source} all={{ added: detail.additions, removed: detail.deletions }} className={condensed ? "text-2xs" : "text-xs"} />;
 }
 
 /** What the pull request is busy with, beside its primary action, as the queued merge's badge; a narrow header shows only the spinner. */

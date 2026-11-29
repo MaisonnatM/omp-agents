@@ -1,7 +1,7 @@
 /** `PullRequestDetailContent`: a pull request's header and Summary, Timeline, Code, and Review draft tabs. */
 import { IconClipboard, IconDifferenceModified, IconFileText, IconHistory } from "central-icons";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { type PullRequestChange, type PullRequestDetail, type StackedPullRequest, prKey, samePullRequest } from "../../../../src/shared/github";
+import { type PullRequestChange, type PullRequestDetail, type PullRequestSummary, type StackedPullRequest, prKey, samePullRequest } from "../../../../src/shared/github";
 import { reviewDraftOf } from "../../../../src/shared/review-drafts";
 import { SegmentedTab, SegmentedTabPanel, SegmentedTabs, SegmentedTabsList } from "../../segmented-tabs";
 import { Tooltip } from "@/components/ui/tooltip";
@@ -14,6 +14,8 @@ import { useEditableRead } from "../../../editable-read";
 import { type RebaseHooks, rebasePullRequest } from "../../../pull-request-rebases";
 import { pullRequestsStore, useRead, writePullRequest } from "../../../reads";
 import type { MenuRebase } from "../pr-menu";
+import { Avatar, IconTip, STATE_ICON } from "../avatars";
+import { LineCounts } from "../../line-counts";
 import type { QuickActionsProps } from "../../quick-actions";
 import { useDashboardStatus } from "../../dashboard-context";
 import { FindBar } from "../../find-bar";
@@ -90,7 +92,7 @@ export function PullRequestDetailContent({ pr, listed, pending, onRun, sessions,
 	return (
 		<SegmentedTabs ref={keepRoot} value={tab} onValueChange={value => onTab(value as PullRequestDetailTab)} className={cn("@container/pr relative flex min-h-0 flex-1 flex-col", page && "h-full")}>
 			<div className={cn("shrink-0 bg-background", !page && "pt-2")}>
-				<DetailHeader pr={pr} detail={detail} stack={stack} others={others} sessions={sessions} onOpen={onOpen} onPick={onPick} quick={quick} rebase={rebase} ask={facts ? { pr: facts, cwd } : null} onSave={save} send={send} onMergeQueued={reload} placement={placement} headingRef={headingRef} cwd={cwd} condensed={condensed} foldRef={foldRef} />
+				<DetailHeader pr={pr} detail={detail} stack={stack} others={others} sessions={sessions} onOpen={onOpen} onPick={onPick} quick={quick} rebase={rebase} ask={facts ? { pr: facts, cwd } : null} onSave={save} send={send} onMergeQueued={reload} placement={placement} headingRef={headingRef} cwd={cwd} condensed={condensed} version={version} foldRef={foldRef} />
 				<nav aria-label="Pull request tabs" className="flex min-w-0 flex-wrap items-center gap-2 border-t border-border/60 px-4 py-2">
 					<SegmentedTabsList aria-label="Pull request details">
 						{([
@@ -114,7 +116,8 @@ export function PullRequestDetailContent({ pr, listed, pending, onRun, sessions,
 			<SegmentedTabPanel
 				value={tab}
 				render={!detail ? (
-					<div className={cn("py-4", page ? "px-6" : "px-4")}>
+					<div className={cn("space-y-4 py-4", page ? "px-6" : "px-4")}>
+						{listed && <ListedSummary listed={listed} />}
 						<LoadNote loading="Asking GitHub for the pull request…" error={error && `Cannot load the pull request: ${error}`} />
 					</div>
 				) : tab === "code" ? (
@@ -148,5 +151,22 @@ export function PullRequestDetailContent({ pr, listed, pending, onRun, sessions,
 				</div>
 			)}
 		</SegmentedTabs>
+	);
+}
+
+/** What the pull request list already holds of it: its title, state, author, and size, while GitHub answers for the details. */
+function ListedSummary({ listed }: { listed: PullRequestSummary }) {
+	return (
+		<div className="space-y-2">
+			<h2 className="text-base font-semibold">{listed.title}</h2>
+			<div className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
+				<IconTip icon={STATE_ICON[listed.state]} className="[&_svg]:size-3.5" />
+				<span className="flex min-w-0 items-center gap-1.5">
+					<Avatar person={listed.author} label={`Opened by ${listed.author.login}`} />
+					<span className="truncate text-foreground">{listed.author.login}</span>
+				</span>
+				<LineCounts added={listed.additions} removed={listed.deletions} className="ml-auto text-xs" />
+			</div>
+		</div>
 	);
 }

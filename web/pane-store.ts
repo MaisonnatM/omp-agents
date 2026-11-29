@@ -19,7 +19,7 @@ export interface Completions {
 /** What the server sent for one open view. */
 export interface PaneData {
 	items: Item[];
-	/** Whether the server sent the view's transcript yet, so an empty `items` means an empty conversation. */
+	/** Whether the server sent the view's transcript since it opened, so an empty `items` means an empty conversation; until then `items` may hold what it showed when last open. */
 	loaded: boolean;
 	completions: Completions | null;
 	/** The messages the server last took out of the view's queue, answering the composer's `reqId`. */
@@ -51,10 +51,21 @@ export type PaneMsg =
 const panes = keyedStore(EMPTY_PANE);
 let open = new Set<string>();
 
-/** Keeps the data of `views` and drops the rest; messages for other views are ignored until they open. */
+/** How many views that left the page keep their data, so showing one again draws its last transcript while the server's reset is on its way. */
+const KEPT_PANES = 8;
+/** Views that left the page and still hold their data, oldest first. The server's first message of each kind after a view opens again is a reset, which replaces what it kept. */
+let kept: string[] = [];
+
+/**
+ * Keeps the data of `views`, and of the last {@link KEPT_PANES} views that left, and drops the rest; messages for views
+ * not in `views` are ignored until they open. A kept view drops its composer's answers and its turns, and waits for its transcript again.
+ */
 export function retainPanes(views: View[]): void {
 	const next = new Set(views.map(hashForView));
-	for (const key of open) if (!next.has(key)) panes.set(key, EMPTY_PANE);
+	const left = [...open].filter(key => !next.has(key));
+	for (const key of left) panes.set(key, { ...panes.get(key), loaded: false, completions: null, withdrawn: null, turns: null });
+	kept = [...kept.filter(key => !next.has(key) && !left.includes(key)), ...left];
+	for (const key of kept.splice(0, Math.max(0, kept.length - KEPT_PANES))) panes.set(key, EMPTY_PANE);
 	open = next;
 }
 
@@ -103,10 +114,15 @@ export function applyPaneMessage(msg: PaneMsg): void {
 	}
 }
 
-/** `view`'s transcript as the store holds it now, outside React; `null` when the page does not show the view. */
+/**
+ * `view`'s transcript as the store holds it now, outside React; `null` when the page does not show the view, or has not
+ * had its transcript since it opened, so what a view kept from before never counts as the transcript a delta changes.
+ */
 export function paneItemsOf(view: View): Item[] | null {
 	const key = hashForView(view);
-	return open.has(key) ? panes.get(key).items : null;
+	if (!open.has(key)) return null;
+	const pane = panes.get(key);
+	return pane.loaded ? pane.items : null;
 }
 
 /**

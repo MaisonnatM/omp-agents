@@ -17,6 +17,22 @@ export function waitOf(host: RosterHost): Wait | null {
 /** Whether live session `host` needs you: it asks you something, or it ended a turn you have not looked at since and waits on no subagent or scheduled check. */
 export const needsYou = (host: RosterHost): boolean => waitOf(host) !== null;
 
+/**
+ * What a live session's dot says of it wherever it shows: whether it needs you, from `waitOf`, before its raw status.
+ * `unread` is a finished turn you have not looked at, `read` one you have, and `working` a turn in progress; a session
+ * waiting on its subagents or on a scheduled check, from `awaitsSubagents` and `awaitsScheduled`, needs nothing from you.
+ */
+export type RowStatus = "needs-input" | "unread" | "read" | "working" | "awaiting-subagents" | "awaiting-scheduled" | "unknown";
+
+/** `host`'s {@link RowStatus}: a question first, then a turn you have not read, then what it waits on, then whether it still works. */
+export function rowStatusOf(host: RosterHost): RowStatus {
+	const wait = waitOf(host);
+	if (wait) return wait.kind === "turn" ? "unread" : "needs-input";
+	if (awaitsSubagents(host)) return "awaiting-subagents";
+	if (awaitsScheduled(host)) return "awaiting-scheduled";
+	return host.status === "idle" ? "read" : host.status;
+}
+
 /** A session's {@link Wait} as an alert tells it. A question and a turn carry a key that names them across roster pushes; the bare wait has none. */
 type Moment = { kind: "ask" | "turn"; key: string; body: string } | { kind: "input"; body: string };
 

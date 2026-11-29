@@ -27,6 +27,8 @@
   The tab streams the subagent's transcript and has its composer, which steers or messages the subagent as its own view's does; picking another subagent shows it in the same tab.
   Cmd-click (Ctrl-click on Linux and Windows) still opens the subagent in a split, and middle-click in the app window.
 - **Diffs** shows what the session's checkout changed against its branch base: the branch and base, **All** or **Mine**, the files this session's own calls changed, the line counts, and a refresh button over a row per file.
+  The line counts leave out tests, lockfiles, and generated files; hover them for every file's count.
+  The rows read as a pull request's **Code** tab does: source files, then tests, then generated files, under **Changes**, **Tests**, and **Generated** when there is more than one kind.
   Click a row to read that file's diff, with long lines wrapped; **Previous** and **Next** step through the files, and the back arrow returns to the list.
 - **PRs** shows the pull requests the session and its subagents submitted or worked on, as its header lists them, the session's own first; a subagent's view shows its session's.
   A pull request the session only read shows only when the session's own prompt names it, as `#7049` or `PR 7049`; see [Pull requests](pull-requests.md).
