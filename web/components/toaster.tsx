@@ -94,7 +94,8 @@ const stackRoom = (height: number | null): string => (height ? `${height + 8}px`
  * Every toast of the page, stacked at the top center, each under its source when it has one; on a phone, where a
  * second toast would bury the page, only the newest, clear of the header, and the next one waits under it. Every toast
  * gets a round close button on its corner, shown on hover or focus, and always on a touch screen. What
- * {@link UnderToasts} draws sits in the bottom-right corner; on a phone it sits below the toast, measuring it.
+ * {@link UnderToasts} draws sits in the bottom-right corner; on a phone it sits below the toast, measuring it. While a
+ * modal dialog is open the toasts hide, since UI SDK keeps them above every popup and they would cover its top.
  */
 export function Toaster() {
 	const phone = usePhoneWidth();
@@ -108,7 +109,7 @@ export function Toaster() {
 				side="top"
 				align="center"
 				maxVisible={phone ? 1 : undefined}
-				className="top-[max(calc(var(--page-header-height)+0.5rem),calc(env(safe-area-inset-top)+0.75rem))] left-1/2 w-96 max-w-[calc(100vw-2rem)] -translate-x-1/2 *:flex *:flex-col *:gap-2 max-phone:top-[max(calc(var(--page-header-height)+0.5rem),calc(env(safe-area-inset-top)+2.75rem))] max-phone:max-w-[calc(100vw-1rem)]"
+				className="top-[max(calc(var(--page-header-height)+0.5rem),calc(env(safe-area-inset-top)+0.75rem))] left-1/2 w-96 max-w-[calc(100vw-2rem)] -translate-x-1/2 *:flex *:flex-col *:gap-2 max-phone:top-[max(calc(var(--page-header-height)+0.5rem),calc(env(safe-area-inset-top)+2.75rem))] max-phone:max-w-[calc(100vw-1rem)] [body:has([role=dialog][aria-modal=true])_&]:invisible"
 			>
 				{toast => <ToastCard toast={toast} />}
 			</ToastRegion>
