@@ -3,7 +3,7 @@ import { join } from "node:path";
 import type { StoredModule } from "./modules";
 import { configDir, dataDir } from "./paths";
 import { BoardLog } from "./server/board-log";
-import { boardImageRoutes } from "./server/board-images";
+import { boardImageRoutes, keepBoardImages } from "./server/board-images";
 import { BoardRunner } from "./server/board-runner";
 import { JsonInboxDir } from "./server/json-inbox";
 import { type BoardChange, type BoardState, parseChange } from "../templates/omp/agent/extensions/board/log";
@@ -28,6 +28,10 @@ const toolChange = (value: unknown): BoardChange | null => {
 	return change && !("by" in change && change.by.kind === "user") ? change : null;
 };
 
+/** `change` with the images its text shows from files on this computer kept in {@link BOARD_IMAGES}, which outlive the session's worktree. */
+const withKeptImages = async (change: BoardChange): Promise<BoardChange> =>
+	"text" in change && change.text && change.op !== "land" ? { ...change, text: await keepBoardImages(change.text, BOARD_IMAGES) } : change;
+
 export const BOARD_MODULE: StoredModule<"board", BoardState, BoardChange> = {
 	id: "board",
 	store: {
@@ -42,7 +46,7 @@ export const BOARD_MODULE: StoredModule<"board", BoardState, BoardChange> = {
 						// The file's name goes in the event, so the same file applied again after a crash changes nothing.
 						return change ? { item: { ...change, request: name } } : { invalid: "This is no change the board tool makes." };
 					},
-					apply,
+					apply: async change => apply(await withKeptImages(change)),
 				},
 				options,
 			),
