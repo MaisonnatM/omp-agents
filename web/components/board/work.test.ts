@@ -76,11 +76,20 @@ describe("a done Board task the user asked to merge", () => {
 
 	test("shows its branch merging from the reply until the merge's result comes in", () => {
 		const asked = board(...done, merge);
-		expect(workOf(asked, task(asked, 1), [])).toEqual({ kind: "merging", branch: "board/1" });
+		expect(workOf(asked, task(asked, 1), [])).toEqual({ kind: "merging", branch: "board/1", sessionNext: false });
 		for (const outcome of ["landed", "failed", "refused"] as const) {
 			const answered = board(...done, merge, { op: "land", task: 1, outcome, text: outcome });
 			expect(workOf(answered, task(answered, 1), [])?.kind).not.toBe("merging");
 		}
+	});
+
+	test("a reply sent while it merges shows the session starting after the merge, then starting once the merge ends", () => {
+		const go: BoardChange = { op: "reply", by: user, task: 1, text: "go" };
+		const waiting = board(...done, merge, go);
+		expect(task(waiting, 1).doneAt).toBeNull();
+		expect(workOf(waiting, task(waiting, 1), [])).toEqual({ kind: "merging", branch: "board/1", sessionNext: true });
+		const merged = board(...done, merge, go, { op: "land", task: 1, outcome: "landed", text: "landed" });
+		expect(workOf(merged, task(merged, 1), [])).toEqual({ kind: "starting" });
 	});
 
 	test("shows nothing in work before the user asks", () => {

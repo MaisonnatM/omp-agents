@@ -164,7 +164,7 @@ function WorkLabel({ work, detail }: { work: Work; detail: string | null }) {
 		work.kind === "starting"
 			? ["Starting a session…", null]
 			: work.kind === "merging"
-				? [`Merging ${work.branch}…`, null]
+				? [work.sessionNext ? `Merging ${work.branch}, then starting a session…` : `Merging ${work.branch}…`, null]
 				: work.kind === "working"
 					? ["Working on it…", detail]
 					: work.stop.kind === "ask"
