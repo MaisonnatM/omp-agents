@@ -1,8 +1,8 @@
 import { afterAll, describe, expect, test } from "bun:test";
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { blobId, INSTALLED_RECORD, type InstalledRecord, overlayFiles, planKitFiles, planMcpServers, planSettings, readInstalledRecord, settingsOf, writeMcpServers } from "./install";
+import { blobId, INSTALLED_RECORD, type InstalledRecord, overlayFiles, planKitFiles, planMcpServers, planSettings, readInstalledRecord, settingsOf, writeAtomic, writeMcpServers } from "./install";
 
 const known = new Set(["modelRoles", "retry.fallbackChains", "task.isolation.merge"]);
 
@@ -208,6 +208,50 @@ describe("omp-template --files", () => {
 		expect(lstatSync(join(agentDir, "extensions/linked")).isSymbolicLink()).toBe(true);
 		expect(readdirSync(linked)).toEqual([]);
 		expect(Object.keys(readInstalledRecord(agentDir)?.files ?? {}).filter(rel => rel.endsWith("old.ts"))).toEqual([]);
+	});
+
+	test("treats a corrupt record as none, with a warning, instead of failing", () => {
+		const agentDir = scratch();
+		put(agentDir, { [INSTALLED_RECORD]: '{"maintainer": false, "fil', "extensions/ship.ts": "old" });
+		expect(readInstalledRecord(agentDir)).toBeNull();
+		const proc = files(agentDir);
+		expect(proc.exitCode).toBe(0);
+		expect(proc.stderr.toString()).toContain(`Warning: ${join(agentDir, INSTALLED_RECORD)} is not a starter kit install record`);
+		expect(proc.stdout.toString()).toContain("No starter kit install is recorded");
+	});
+
+	test("leaves no temporary file behind", () => {
+		const agentDir = scratch();
+		put(agentDir, { "extensions/ship.ts": "installed before" });
+		record(agentDir, { maintainer: false, files: { "extensions/ship.ts": blobId("installed before") } });
+		expect(files(agentDir).exitCode).toBe(0);
+		const listing = readdirSync(agentDir, { recursive: true }).map(String);
+		expect(listing).toContain("extensions/board.ts");
+		expect(listing.filter(rel => rel.endsWith(".tmp"))).toEqual([]);
+	});
+});
+
+describe("writeAtomic", () => {
+	test("replaces the file whole, keeps its mode, and leaves no temporary file", () => {
+		const dir = scratch();
+		const path = join(dir, "nested/mcp.json");
+		writeAtomic(path, "first");
+		chmodSync(path, 0o600);
+		writeAtomic(path, "second");
+		expect(readFileSync(path, "utf8")).toBe("second");
+		expect(statSync(path).mode & 0o777).toBe(0o600);
+		expect(readdirSync(dirname(path))).toEqual(["mcp.json"]);
+	});
+
+	test("writes through a symlink and keeps the link", () => {
+		const dir = scratch();
+		const dotfiles = scratch();
+		writeFileSync(join(dotfiles, "mcp.json"), "{}");
+		symlinkSync(join(dotfiles, "mcp.json"), join(dir, "mcp.json"));
+		writeAtomic(join(dir, "mcp.json"), "new");
+		expect(lstatSync(join(dir, "mcp.json")).isSymbolicLink()).toBe(true);
+		expect(readFileSync(join(dotfiles, "mcp.json"), "utf8")).toBe("new");
+		expect(readdirSync(dotfiles)).toEqual(["mcp.json"]);
 	});
 });
 

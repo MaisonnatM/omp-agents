@@ -3,7 +3,7 @@
  * new windows go, the ports its session and other servers listen on, which the page reports so a sign-in comes back
  * to the session's server, the **Screen size** each emulates, and the captures of what it shows that the page asks for.
  */
-import type { BrowserWindow, WebContents, WebPreferences } from "electron";
+import type { BrowserWindow, IpcMainEvent, IpcMainInvokeEvent, WebContents, WebPreferences } from "electron";
 import {
 	appAddress,
 	BROWSER_CAPTURE_CHANNEL,
@@ -95,10 +95,15 @@ function emulate(app: BrowserApp, next: BrowserScreen): void {
 	if (shown?.device.touch) void send("Emulation.setEmitTouchEventsForMouse", { enabled: !next.picking, configuration: "mobile" });
 }
 
-/** Gives the Browser's guests that the dashboard in `win` attaches their preload, sandbox, partition, and rules. */
-export function trackBrowserGuests(win: BrowserWindow, { preload, isDashboard, openOutside }: {
+/**
+ * Gives the Browser's guests that the dashboard in `win` attaches their preload, sandbox, partition, and rules.
+ * Only the dashboard's app page, as `isDashboardPage` tells, attaches one, and only messages `trusted` takes, which the
+ * window's preload sends from that page, steer one.
+ */
+export function trackBrowserGuests(win: BrowserWindow, { preload, isDashboardPage, trusted, openOutside }: {
 	preload: string;
-	isDashboard: (url: string) => boolean;
+	isDashboardPage: (url: string) => boolean;
+	trusted: (event: IpcMainEvent | IpcMainInvokeEvent) => boolean;
 	openOutside: (url: string) => void;
 }): void {
 	const contents = win.webContents;
@@ -107,7 +112,7 @@ export function trackBrowserGuests(win: BrowserWindow, { preload, isDashboard, o
 	contents.on("will-attach-webview", (event, prefs, params) => {
 		Object.assign(prefs, { ...GUEST_PREFS, preload });
 		params.partition = PREVIEW_PARTITION;
-		if (!isDashboard(contents.getURL()) || !isLoopbackUrl(params.src ?? "")) event.preventDefault();
+		if (!isDashboardPage(contents.getURL()) || !isLoopbackUrl(params.src ?? "")) event.preventDefault();
 	});
 	contents.on("did-attach-webview", (_event, guest) => {
 		const app: BrowserApp = { guest, ports: { session: [], other: [] }, screen: null };
@@ -117,18 +122,18 @@ export function trackBrowserGuests(win: BrowserWindow, { preload, isDashboard, o
 	});
 	contents.ipc.on(BROWSER_PORTS_CHANNEL, (event, guestId: unknown, ports: unknown) => {
 		const app = typeof guestId === "number" ? apps.get(guestId) : undefined;
-		if (!app || !isDashboard(event.senderFrame?.url ?? "")) return;
+		if (!app || !trusted(event)) return;
 		if (typeof ports === "object" && ports !== null && "session" in ports && "other" in ports && isPorts(ports.session) && isPorts(ports.other)) {
 			app.ports = { session: ports.session, other: ports.other };
 		}
 	});
 	contents.ipc.on(BROWSER_SCREEN_CHANNEL, (event, guestId: unknown, screen: unknown) => {
 		const app = typeof guestId === "number" ? apps.get(guestId) : undefined;
-		if (app && isDashboard(event.senderFrame?.url ?? "") && isBrowserScreen(screen)) emulate(app, screen);
+		if (app && trusted(event) && isBrowserScreen(screen)) emulate(app, screen);
 	});
 	contents.ipc.handle(BROWSER_CAPTURE_CHANNEL, async (event, guestId: unknown) => {
 		const app = typeof guestId === "number" ? apps.get(guestId) : undefined;
-		if (!app || !isDashboard(event.senderFrame?.url ?? "")) return null;
+		if (!app || !trusted(event)) return null;
 		const image = await app.guest.capturePage();
 		if (image.isEmpty()) return null;
 		// While a screen size is emulated, the picture keeps its CSS size at 1×, whatever pixel density the window or the device has.

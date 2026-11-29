@@ -165,26 +165,40 @@ describe("a branch behind its base", () => {
 	});
 });
 
-describe("refusals", () => {
-	test("refuses a worktree with uncommitted changes on the branch", async () => {
-		const { origin, before, rebase, review } = setup();
+describe("a worktree with the branch checked out and work in progress", () => {
+	test("rebases and pushes without touching a worktree with uncommitted changes", async () => {
+		const { origin, before, rebase, subjects, review } = setup();
 		const path = await review();
 		writeFileSync(join(path, "README.md"), "edited\n");
-		await expect(rebase()).rejects.toThrow(`${path} has uncommitted changes on \`feature\`. Commit or stash them before rebasing pull request #7.`);
-		expect(await git(origin, "rev-parse", "feature")).toBe(before);
+		expect(await rebase()).toEqual({ kind: "rebased", branch: "feature", onto: "main" });
+		expect(await subjects(origin, "feature")).toBe("the change\ntwo\none");
 		expect(await git(path, "rev-parse", "HEAD")).toBe(before);
+		expect(readFileSync(join(path, "README.md"), "utf8")).toBe("edited\n");
 	});
 
-	test("refuses a worktree in the middle of a merge, and leaves the merge as it was", async () => {
-		const { origin, main, before, rebase, review } = setup();
+	test("rebases and pushes without touching a worktree in the middle of a merge", async () => {
+		const { origin, main, before, rebase, subjects, review } = setup();
 		const path = await review();
 		const empty = await git(main, "commit-tree", "feature^{tree}", "-p", "feature", "-m", "side");
 		await git(path, "merge", "-q", "--no-ff", "--no-commit", empty);
-		await expect(rebase()).rejects.toThrow("MERGE_HEAD exists");
+		expect(await rebase()).toEqual({ kind: "rebased", branch: "feature", onto: "main" });
+		expect(await subjects(origin, "feature")).toBe("the change\ntwo\none");
+		expect(await git(path, "rev-parse", "HEAD")).toBe(before);
 		expect(existsSync(await git(path, "rev-parse", "--path-format=absolute", "--git-path", "MERGE_HEAD"))).toBe(true);
-		expect(await git(origin, "rev-parse", "feature")).toBe(before);
 	});
 
+	test("keeps an edit made in the worktree while the push runs, and leaves the worktree where it was", async () => {
+		const { origin, hooks, before, rebase, subjects, review } = setup();
+		const path = await review();
+		writeFileSync(join(hooks, "pre-push"), `#!/bin/sh\necho "edited meanwhile" > "${join(path, "README.md")}"\n`, { mode: 0o755 });
+		expect(await rebase()).toEqual({ kind: "rebased", branch: "feature", onto: "main" });
+		expect(await subjects(origin, "feature")).toBe("the change\ntwo\none");
+		expect(await git(path, "rev-parse", "HEAD")).toBe(before);
+		expect(readFileSync(join(path, "README.md"), "utf8")).toBe("edited meanwhile\n");
+	});
+});
+
+describe("refusals", () => {
 	test("refuses a local branch with commits the pull request lacks, and moves nothing", async () => {
 		const { origin, main, before, rebase } = setup();
 		await git(main, "switch", "-q", "feature");
@@ -214,6 +228,17 @@ describe("a refused push", () => {
 		expect(await git(path, "rev-parse", "HEAD")).toBe(behind);
 		expect(await git(path, "status", "--porcelain")).toBe("");
 		expect(await git(origin, "rev-parse", "feature")).toBe(before);
+	});
+
+	test("keeps an edit made in the worktree while the refused push ran", async () => {
+		const { origin, hooks, before, rebase, review } = setup();
+		const path = await review();
+		writeFileSync(join(hooks, "pre-push"), `#!/bin/sh\necho "edited meanwhile" > "${join(path, "README.md")}"\necho "2 tests failed" >&2\nexit 1\n`, { mode: 0o755 });
+		await expect(rebase()).rejects.toThrow("2 tests failed");
+		expect(readFileSync(join(path, "README.md"), "utf8")).toBe("edited meanwhile\n");
+		expect(await git(path, "rev-parse", "HEAD")).toBe(before);
+		expect(await git(origin, "rev-parse", "feature")).toBe(before);
+		expect((await git(path, "worktree", "list")).split("\n")).toHaveLength(2);
 	});
 
 	test("runs the pre-push hook without the server's own PORT", async () => {

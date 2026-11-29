@@ -37,9 +37,9 @@ The route answers through `answerSteps` in `src/server/http.ts`: a refusal befor
 Steps and outcome share the one stream so the outcome never arrives before its last step; `putSteps` in `web/api.ts` reads it line by line.
 It runs one rebase per repository at a time, in a `SerialLane` keyed by the repository's common git directory and dropped once no rebase runs or waits there, so a bulk run or two clicks never rebase the same repository at once; a rebase that finds the lane busy says `waiting` first.
 It fetches both branches from `origin` without tags into their remote-tracking refs and ends with `current` when `origin/<base>` is already in `origin/<head>`, after `fetching` alone.
-A worktree that has the branch checked out must have no changes to tracked files; it fast-forwards to `origin/<head>`, which git refuses during a merge, cherry-pick, or revert, and the rebase runs there.
-Otherwise the rebase runs in a detached worktree of its own under the temporary directory, which it removes after.
-Either way a local branch with commits `origin/<head>` lacks is refused, so the push never drops work.
+The rebase always runs in a detached worktree of its own under the temporary directory, which it removes after, with its registration.
+A local branch with commits `origin/<head>` lacks is refused, so the push never drops work.
+After the push, a branch no worktree holds moves with `update-ref`; a worktree that holds it moves with `git reset --keep` only when it is still on the expected commit with no changes to tracked files and no merge, cherry-pick, or revert under way, and otherwise stays put.
 The rebase is `git rebase --fork-point origin/<base>`, so a branch stacked on one that was just rebased replays only its own commits, without update-refs, autostash, an editor, or a prompt.
 A rebase that stops on conflicts lists the unmerged files and aborts, so no branch moves; one that fails otherwise aborts and ends with git's error.
 The push is `git push --force-with-lease=refs/heads/<head>:<fetched commit> origin HEAD:refs/heads/<head>` with hooks on, so the repository's pre-push hook runs its checks, through `run` with `child: true`, which leaves out the `PORT` and `OMP_AGENTS_PARENT` that `childEnv` keeps from the server's children.
