@@ -6,7 +6,7 @@
  * when the user closes it; and returns a Board task to ready when its session exits without marking it done. What it
  * ends and lands it reads from the log, so a restart picks up what the last server left. See docs/architecture/board.md.
  */
-import { type BoardAuthor, type BoardChange, type BoardLaunch, type BoardState, type BoardTask, branchOf, holderOf, landsOnReply, MAX_TEXT, MERGE_REPLY, resumable, startedOn, statusOf, unstartedReady, wakeTarget } from "../../templates/omp/agent/extensions/board/log";
+import { type BoardAuthor, type BoardChange, type BoardLaunch, type BoardState, type BoardTask, branchOf, holderOf, landsOnReply, MAX_TEXT, MERGE_REPLY, mergeAsked, resumable, startedOn, statusOf, unstartedReady, wakeTarget } from "../../templates/omp/agent/extensions/board/log";
 import { errorText } from "../json";
 import type { ModuleRun, ModuleRunCore } from "../modules";
 import { UntrustedProjectError } from "./project-trust-file";
@@ -162,24 +162,6 @@ interface ReadUpTo {
 }
 
 const readUpTo = (task: BoardTask): ReadUpTo => ({ replies: task.replies.length, edited: lastEdit(task) });
-
-/**
- * The index of the user's bare "Merge on main" on done Board task `task` that no merge answered yet, `null` when there
- * is none. A done Board task only keeps a reply from the user that asks to merge, since any other reopens it; and with
- * no `done` or `closed` note after it, the Board task was already done when the user sent it.
- */
-function mergeAsked(task: BoardTask): number | null {
-	if (task.doneAt === null) return null;
-	for (let index = task.replies.length - 1; index >= 0; index--) {
-		const entry = task.replies[index]!;
-		if ("by" in entry) {
-			if (landsOnReply(task, entry.by, entry.text)) return index;
-			continue;
-		}
-		if (["landed", "land-failed", "land-refused", "done", "closed"].includes(entry.note.kind)) return null;
-	}
-	return null;
-}
 
 export class BoardRunner implements ModuleRun {
 	readonly #state: () => BoardState;

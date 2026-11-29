@@ -175,6 +175,25 @@ export const landsOnReply = (task: BoardTask, by: BoardAuthor, text: string): bo
 	task.doneAt !== null && by.kind === "user" && branchOf(task) !== null && text.trim().replace(/\.$/, "").toLowerCase() === MERGE_REPLY.toLowerCase();
 
 /**
+ * The index of the user's bare {@link MERGE_REPLY} on done Board task `task` that no merge answered yet, `null` when
+ * there is none: the merge the server runs, or is about to. A done Board task only keeps a reply from the user that
+ * asks to merge, since any other reopens it; and with no `done` or `closed` note after it, the Board task was already
+ * done when the user sent it.
+ */
+export function mergeAsked(task: BoardTask): number | null {
+	if (task.doneAt === null) return null;
+	for (let index = task.replies.length - 1; index >= 0; index--) {
+		const entry = task.replies[index]!;
+		if ("by" in entry) {
+			if (landsOnReply(task, entry.by, entry.text)) return index;
+			continue;
+		}
+		if (["landed", "land-failed", "land-refused", "done", "closed"].includes(entry.note.kind)) return null;
+	}
+	return null;
+}
+
+/**
  * The session a reply on `task` by `by` wakes: the claimer, else the session started on it, else the thread's author
  * when a session wrote it; never the replier itself. A done Board task wakes nobody: a reply from the user reopens it,
  * and the runner resumes the session that marked it done, unless it is a bare {@link MERGE_REPLY}, which the server lands.
