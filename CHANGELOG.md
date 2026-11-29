@@ -24,6 +24,7 @@ The dashboard shows the same lines in Settings › What's new.
 - The new-session box starts taller, and Send later now sits in a small menu next to Start session.
 - Nothing blinks while it waits on you anymore: an extension waiting for your approval and a queued routine run now stay still, and a compacting session shows a spinner instead of a pulse.
 - Behind the scenes: the dashboard's background colours are now worked out from a few theme colours, so changing the theme is a one-place edit.
+- Fixed: screenshots an agent shows in a Board thread no longer turn into their caption later; the dashboard keeps its own copy of each one when the message arrives, so a later round cleaning up its files no longer breaks them.
 - A commit that edits or deletes an existing test without a `test-change:` line now fails at once, instead of when the Board task is marked done or merged.
 - Fixed: marking a Board task done a second time now says it changed nothing, instead of repeating "Board task #N is done." as an error that read like success.
 - Fixed: a reply you send on a Board task while its merge runs no longer shows "Starting a session…" for minutes; the card says "Merging board/N, then starting a session…" until the merge ends and the session starts.
