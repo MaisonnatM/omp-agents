@@ -44,7 +44,7 @@ export function agentSetting(id: string): SettingHandle | undefined {
 }
 
 /** A layer's value at `segments`; `undefined` when it holds none, as for omp a `null` is unset. */
-function valueAt(layer: Record<string, unknown>, segments: readonly string[]): unknown {
+export function valueAt(layer: Record<string, unknown>, segments: readonly string[]): unknown {
 	let value: unknown = layer;
 	for (const segment of segments) {
 		if (typeof value !== "object" || value === null || Array.isArray(value)) return undefined;

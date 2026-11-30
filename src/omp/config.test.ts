@@ -1,12 +1,23 @@
 import { afterEach, describe, expect, mock, spyOn, test } from "bun:test";
 import { fromPartial } from "@total-typescript/shoehorn";
-import { loadOmpConfig, loadSessionControlsConfig, readSelector, resolveSelector, routedSelectors } from "./config";
+import { loadOmpConfig, loadSessionControlsConfig, readSelector, resolveSelector, routedSelectors, userRoutingOf } from "./config";
 import { advisorConfig, advisorSettings, compaction, config, goalSettings, modelCompactionSettings } from "./modules";
 import type { OmpSettingsInstance } from "./module-types/config";
 
 afterEach(() => mock.restore());
 
 const known = new Set(["anthropic/claude-opus-5-5", "openrouter/minimax/minimax-m3:batch", "cursor/grok-4.7"]);
+
+describe("userRoutingOf", () => {
+	test("reads the routing from a config.yml that still holds a setting this omp dropped", () => {
+		const settings = fromPartial<OmpSettingsInstance>({
+			getGlobalSettings: () => ({ tools: { xdevNotices: false }, modelRoles: { default: "anthropic/claude-opus-5-5" }, modelProviderOrder: ["anthropic"] }),
+		});
+		const routing = userRoutingOf(settings);
+		expect(routing.modelRoles).toMatchObject({ default: "anthropic/claude-opus-5-5" });
+		expect(routing.modelProviderOrder).toEqual(["anthropic"]);
+	});
+});
 
 describe("readSelector", () => {
 	test("splits off a :level only once the id without it is listed, so an id with its own colon stays whole", () => {

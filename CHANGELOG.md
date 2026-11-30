@@ -6,6 +6,7 @@ The dashboard shows the same lines in Settings › What's new.
 ## 2026-11-30
 
 - The playground address a Board session gives keeps working after the session ends, whatever the session named its dev server: the Board now keeps every server the session left listening on a port, not only one started with **Start dev server**.
+- Settings no longer fails with "omp cannot load its settings" when your omp config still holds a setting a newer omp removed.
 - The filter icon on the Board's **Not done** button is now the same size as the other header icons.
 - Before an agent sends a GitHub review (`gh pr review`), it now asks you to approve, like it does before putting a PR live.
 - The Pull requests page now reads a repository from GitHub a second time before showing a red "Cannot read" line, and that line has a Retry button.
