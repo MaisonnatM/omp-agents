@@ -3,6 +3,10 @@
 Each update to omp-agents adds a few lines here, newest first, in everyday words.
 The dashboard shows the same lines in Settings › What's new.
 
+## 2026-11-30
+
+- Merge on main no longer fails on a busy Mac: each test now gets 20 seconds instead of 5 before it counts as failed.
+
 ## 2026-11-29
 
 - Going back to a session you opened recently shows its conversation at once, instead of a blank pane while it reloads.
@@ -80,7 +84,6 @@ The dashboard shows the same lines in Settings › What's new.
 - MCP servers now start in a session only when it first uses one of their tools, and stop after 10 idle minutes.
 - On the Board tab, drag a Workspace up or down the sidebar to put the list in your own order, as in Slack, or focus it and press Alt+Shift+↑ or ↓. The order follows you to every machine through Settings › Sync, and a new Workspace shows at the bottom.
 - Each routine has its own face again, a colored shape with two eyes like the old Bots had, on its Board messages and in the Routines tab, so you can tell routines apart at a glance.
-- Merge on main no longer fails on a busy Mac: each test now gets 20 seconds instead of 5 before it counts as failed.
 - A routine copied into every Workspace now follows the original: editing the original's name, instructions, triggers, or model updates every copy, while each copy keeps its own schedule and on/off switch. Press Detach on a copy, or change its instructions, to make it your own again. Copies that still match their original start following it on the next restart.
 - The blue count beside a workspace now says everything waiting on you there: its sessions that need you plus its Board threads with replies you have not read. The Sessions tab, the Board tab, and the Dock badge all show the same count.
 - The Board tab's sidebar shows the count of what waits on you instead of ready Board tasks, marks each Workspace with a # as the Board's header does, and no longer lists sessions under each Workspace; they stay on the Sessions tab and in each Board thread.
