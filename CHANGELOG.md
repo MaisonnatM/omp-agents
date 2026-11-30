@@ -3,6 +3,10 @@
 Each update to omp-agents adds a few lines here, newest first, in everyday words.
 The dashboard shows the same lines in Settings › What's new.
 
+## 2026-11-30
+
+- Behind the scenes: omp-agents' fixes to omp itself now target omp 19.3.0, ready for the move to it.
+
 ## 2026-11-29
 
 - Going back to a session you opened recently shows its conversation at once, instead of a blank pane while it reloads.
