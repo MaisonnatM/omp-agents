@@ -20,6 +20,8 @@ export const SWEEP_MS = 3_000;
  * attaches to the sessions still running within seconds, and freeing their tasks meanwhile would start a second one.
  */
 export const GONE_MS = 30_000;
+/** How long a routine run's session must sit idle with its Board task still open before the sweep reminds it, once, to mark it done. */
+export const NUDGE_MS = 10_000;
 
 /** The branch every session on Board task `id` works on, in a worktree the runner adds for it. */
 export const taskBranch = (id: number): string => `board/${id}`;
@@ -126,6 +128,10 @@ export const startPrompt = (task: BoardTask, checkout: TaskCheckout, landable: b
 export const wakePrompt = (task: BoardTask, by: BoardAuthor, text: string, landable: boolean): string =>
 	`${DASHBOARD_PROMPT_PREFIX} ${authorName(by)} replied on Board task #${task.id} (${task.title}):\n\n${text}\n\nWhen it only asks a question, answer on its thread with the board tool (action reply, task ${task.id}); when it asks for more work, do it.\n${[...routineRun(task), converse(task.id, landable), finish(task.id, landable)].join("\n")}`;
 
+/** What a routine run's session reads when its turn ended without marking its Board task done, which left the task waiting on the user. */
+export const nudgePrompt = (task: BoardTask): string =>
+	`${DASHBOARD_PROMPT_PREFIX} Your turn ended, but Board task #${task.id} (${task.title}) is still open, so the user sees it waiting for a reply. Mark it done now with the board tool (action done, task ${task.id}): your findings as its text with a Suggestions block, or quiet set to true and one line when the run found nothing worth reporting. A question for the user goes in that done text too.`;
+
 /** What session `sessionId`, which marked Board task `task` done, reads when a reply or a failed merge reopens it: the thread since its done, less its own words, then the same finish. */
 export function resumePrompt(task: BoardTask, sessionId: string, landable: boolean): string {
 	const since = task.replies.findLastIndex(entry => "note" in entry && entry.note.kind === "done");
@@ -177,6 +183,10 @@ export class BoardRunner implements ModuleRun {
 	readonly #ended = new Set<string>();
 	/** When the sweep first found each holding session gone. */
 	readonly #gone = new Map<string, number>();
+	/** When the sweep first found each routine run's session idle with its Board task open. */
+	readonly #idle = new Map<string, number>();
+	/** The routine run sessions already reminded to mark their Board task done, so each is reminded once. */
+	readonly #nudged = new Set<string>();
 	/** The last wake sent to each session, which the next one waits on, so two quick replies to a stopped session both reach it. */
 	readonly #wakes = new Map<string, Promise<void>>();
 	/**
@@ -266,6 +276,7 @@ export class BoardRunner implements ModuleRun {
 				if (!this.#core.working(sessionId) || (closed && sessionId === current)) void this.#end(sessionId);
 			}
 			const holder = task.doneAt === null ? holderOf(task) : null;
+			this.#nudge(task, current, now);
 			if (holder === null) continue;
 			holders.add(holder);
 			if (this.#core.alive(holder)) {
@@ -277,6 +288,22 @@ export class BoardRunner implements ModuleRun {
 			if (now - since >= GONE_MS) this.#change({ op: "expire", task: task.id });
 		}
 		for (const sessionId of this.#gone.keys()) if (!holders.has(sessionId)) this.#gone.delete(sessionId);
+	}
+
+	/** Reminds `sessionId`, the session on routine Board task `task`, to mark it done once it has sat idle {@link NUDGE_MS} with the task open. */
+	#nudge(task: BoardTask, sessionId: string | null, now: number): void {
+		if (sessionId === null) return;
+		const idle = task.by.kind === "routine" && task.doneAt === null && !this.#nudged.has(sessionId) && !this.#wakes.has(sessionId) && this.#core.alive(sessionId) && !this.#core.working(sessionId);
+		if (!idle) {
+			this.#idle.delete(sessionId);
+			return;
+		}
+		const since = this.#idle.get(sessionId) ?? now;
+		this.#idle.set(sessionId, since);
+		if (now - since < NUDGE_MS) return;
+		this.#idle.delete(sessionId);
+		this.#nudged.add(sessionId);
+		this.#wake(task, sessionId, nudgePrompt(task));
 	}
 
 	/** Wakes whom `task`'s replies and edits since `since` are for; a bare "Merge on main" the Board lands instead. */
