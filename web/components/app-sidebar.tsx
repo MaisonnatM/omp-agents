@@ -1,5 +1,5 @@
 import { IconMagnifyingGlass } from "central-icons";
-import { memo, type ReactNode, useMemo } from "react";
+import { memo, type ReactNode, useMemo, useState } from "react";
 import type { View } from "../../src/shared/sessions";
 import { Button } from "@/components/ui/button";
 import { SidebarContent } from "@/components/ui/sidebar";
@@ -10,13 +10,13 @@ import { shortcutLabels } from "../shortcuts";
 import type { NavRow } from "../sidebar-tabs";
 import type { BoardState } from "../../templates/omp/agent/extensions/board/log";
 import { BoardSidebar, ThreadsRow } from "./board/sidebar";
-import { BOARD_PAGE } from "./board/module";
 import type { SessionLists } from "../use-session-lists";
 import type { WorkspaceScope } from "../use-workspace-scope";
 import { AppMark } from "./app-mark";
 import { useDashboardStatus } from "./dashboard-context";
 import { PinnedGroup, Roster } from "./roster";
 import { SidebarNav } from "./sidebar-nav";
+import { SegmentedTab, SegmentedTabs, SegmentedTabsList } from "./segmented-tabs";
 
 const NO_VIEWS: View[] = [];
 
@@ -62,6 +62,8 @@ export const AppSidebar = memo(function AppSidebar({
 }: AppSidebarProps) {
 	const { connected } = useDashboardStatus();
 	const hasBoard = tabs.includes("board");
+	const boardRoute = useBoardSide(hasBoard ? page : null);
+	const onBoard = boardRoute !== null;
 	// Pull requests open from a Workspace's Board, not from the sidebar.
 	const pageTabs = useMemo(() => tabs.filter(tab => tab !== "board" && tab !== "pull-requests"), [tabs]);
 	return (
@@ -81,6 +83,18 @@ export const AppSidebar = memo(function AppSidebar({
 				</Tooltip>
 			</div>
 			{!connected && <p className="mx-3 mb-1 rounded-md bg-red-500/10 px-3 py-1.5 text-xs text-red-600 dark:text-red-400">Lost the dashboard server. Retrying…</p>}
+			{hasBoard && (
+				<SegmentedTabs value={onBoard ? "board" : "sessions"} onValueChange={value => onTab(value === "board" ? "board" : "sessions")} className="mx-3 mt-1 mb-1 shrink-0">
+					<SegmentedTabsList aria-label="Sidebar" className="grid w-full grid-cols-2">
+						<SegmentedTab {...activityControl("sidebar.view.sessions")} value="sessions">
+							Sessions
+						</SegmentedTab>
+						<SegmentedTab {...activityControl("sidebar.view.board")} value="board">
+							Board
+						</SegmentedTab>
+					</SegmentedTabsList>
+				</SegmentedTabs>
+			)}
 			<SidebarNav
 				tabs={pageTabs}
 				current={row}
@@ -89,14 +103,14 @@ export const AppSidebar = memo(function AppSidebar({
 				onTab={onTab}
 				settingsRoute={settings}
 				unreadNotices={unreadNotices}
-				first={hasBoard && <ThreadsRow state={board} active={page?.kind === "board" && page.view.tab === "threads"} />}
+				first={onBoard && <ThreadsRow state={board} active={page?.kind === "board" && page.view.tab === "threads"} />}
 			/>
-			{hasBoard ? (
+			{onBoard ? (
 				<>
 					<div className="shrink-0">
 						<PinnedGroup pinned={lists.pinned} open={page ? NO_VIEWS : panes} showWorkspace={false} onTogglePin={togglePin} />
 					</div>
-					<BoardSidebar route={page?.kind === "board" ? page : BOARD_PAGE.home} state={board} workspaces={workspaces} picked={workspace} hosts={visible.hosts} />
+					<BoardSidebar route={boardRoute} state={board} workspaces={workspaces} picked={workspace} hosts={visible.hosts} />
 				</>
 			) : (
 				<SidebarContent>
@@ -119,3 +133,13 @@ export const AppSidebar = memo(function AppSidebar({
 		</div>
 	);
 });
+
+type BoardPage = Extract<Page, { kind: "board" }>;
+
+/** The Board route the sidebar's Board side shows: `page` on the Board, the last Board route while Notifications or Settings shows, `null` for the Sessions side, the home. */
+function useBoardSide(page: Page | null): BoardPage | null {
+	const [last, setLast] = useState<BoardPage | null>(page?.kind === "board" ? page : null);
+	const next = page?.kind === "board" ? page : page?.kind === "notifications" || page?.kind === "settings" ? last : null;
+	if (next !== last) setLast(next);
+	return next;
+}

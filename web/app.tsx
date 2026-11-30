@@ -92,7 +92,7 @@ export function App() {
 	const editedGoal = goalHost?.source === "dashboard" && goalHost.goal.kind !== "off" && goalHost.control.phase === "live" && !goalHost.control.readOnly ? goalHost : null;
 	const { absent: absentTabs, shown: tabs } = useSidebarTabs();
 	const settings = useSettingsRoute(page);
-	const { row, showTab } = useSidebarTab({ page, absentTabs, layout, latestSession: sessions.latest, workspace, navigate, show });
+	const { row, showTab } = useSidebarTab({ page, absentTabs, layout, latestSession: sessions.latest, navigate, show });
 	const boardOn = !absentTabs.has("board");
 	// While the Board is on, the selected Workspace follows what shows: the Board's Workspace, or the focused pane's session's, so the sidebar marks it and next and previous session walk its sessions.
 	const shownCwd = page?.kind === "board" ? page.workspace : page ? null : (focused.workspace ?? null);
@@ -162,7 +162,6 @@ export function App() {
 			if (page?.kind === "board" && board) return navigate(board);
 			const next = page ? null : workspaceSession(cwd, hosts, shownWorkspace);
 			if (next) open(next, "replace");
-			else if (!page && board) navigate(board);
 		},
 		[pickWorkspace, open, navigate],
 	);

@@ -7,7 +7,6 @@ import { useModulesOff } from "../modules-off";
 import type { SplitAxis } from "../pane-navigation";
 import type { Layout, Page } from "../routing";
 import { hashForNewSession } from "../routing";
-import { BOARD_PAGE } from "./board/module";
 import type { SectionTarget } from "../section";
 import type { StartOf } from "../starts";
 import type { WorkspaceScope } from "../use-workspace-scope";
@@ -85,8 +84,7 @@ export const PageSwitch = memo(function PageSwitch({
 	const scheduleSend = useScheduleSend();
 	const [modulesOff] = useModulesOff();
 	const { visible, workspaces, workspace, pickWorkspace } = scope;
-	// With no pane open, the home is the Board of the selected Workspace while the Board is on.
-	const shown: Page | null = page ?? (layout.panes.length === 0 && !modulesOff.has("board") ? { kind: "board", ...BOARD_PAGE.home } : null);
+	const shown = page;
 	if (shown && isModulePage(shown)) {
 		if (modulesOff.has(shown.kind)) return <ModuleOffPage page={shown} />;
 		const core = {
