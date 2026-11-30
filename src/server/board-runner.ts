@@ -197,6 +197,8 @@ export class BoardRunner implements ModuleRun {
 	#stopSweep: (() => void) | null = null;
 	/** Why the ready Board tasks wait to start, which the sweep checks again and every page shows on them; `null` when none waits on it. */
 	#held: string | null = null;
+	/** When {@link #held} last changed from `null`, for the line logged when the hold lifts. */
+	#heldSince = 0;
 
 	constructor(state: () => BoardState, apply: (change: BoardChange) => boolean, core: ModuleRunCore) {
 		this.#state = state;
@@ -442,7 +444,13 @@ export class BoardRunner implements ModuleRun {
 	/** Records why the ready Board tasks wait to start, and has every page hear it once it changed. */
 	#hold(holds: string | null): void {
 		if (holds === this.#held) return;
-		if (holds !== null) console.error(`omp-agents: Board tasks wait to start: ${holds}`);
+		const now = this.#core.now();
+		const waiting = unstartedReady(this.#state()).map(task => `#${task.id}`).join(", ") || "none";
+		if (this.#held !== null) console.error(`omp-agents: Board start hold lifted after ${Math.round((now - this.#heldSince) / 1000)} s (${this.#held}); waiting: ${waiting}`);
+		if (holds !== null) {
+			this.#heldSince = now;
+			console.error(`omp-agents: Board tasks wait to start: ${holds}; waiting: ${waiting}`);
+		}
 		this.#held = holds;
 		this.#core.heldChanged();
 	}
