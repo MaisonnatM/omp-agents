@@ -208,10 +208,6 @@ _Avoid_: Task (omp's task tool), todo (omp's todo tool), ticket, issue
 A Board task and the replies under it: what you and its sessions said, ending on the outcome of the session that did the work.
 _Avoid_: Thread (alone), conversation, session
 
-**Outcome**:
-One line of a Board task's "done when" checklist, a result its session must report as met or not met, with its proof, before it marks the Board task done.
-_Avoid_: Acceptance criterion, goal, check (see the repository's checks)
-
 ## Sport
 
 **Workout**:

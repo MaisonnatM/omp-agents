@@ -8,9 +8,7 @@ The dashboard shows the same lines in Settings › What's new.
 - A pull request whose checks wait for someone to approve them no longer shows **Fix CI**; it shows its checks as still running.
 - You can start a routine from a script or another program on this computer: tick "When its webhook is called" and send a request to the address the routine shows.
 - You can copy a routine's webhook address, or regenerate it so the old one stops working.
-- You can add a "Done when" checklist to a new Board task with Add outcomes, one outcome per line.
-- A Board thread shows each outcome with a check, a cross, or a pending mark, and how the session checked it.
-- A session can't finish a Board task until it has reported on every outcome; one it couldn't meet doesn't block it.
+- New Board tasks no longer have **Add outcomes**: the "Done when" checklist is gone, and a session finishes a Board task without reporting on each outcome.
 - You can turn on Nightly memory dreaming in the Routines tab: each night it suggests which project memories to merge, fix, remove or add from the day's work.
 - Nightly memory dreaming changes nothing until you pick its suggestions, such as Go all or Do 1 and 3.
 - The playground address a Board session gives keeps working after the session ends, whatever the session named its dev server: the Board now keeps every server the session left listening on a port, not only one started with **Start dev server**.
