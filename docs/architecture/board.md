@@ -72,6 +72,14 @@ The dashboard calls the run's `changed` after every change to the module, and `t
 - Every 3 seconds its sweep ends each session whose `done` turn has ended, and the session of a Board task the user closed, through the core's `end`, so a Board session never calls `end_session`.
   It also records an `expire` for a Board task whose holder the core's `alive` has not seen for `GONE_MS`, 30 seconds, which makes it ready again and so starts a new session, up to `MAX_EXITS` in a row; the wait covers a restarted server that has not yet attached to its sessions.
 
+## The playground
+
+A Board task's playground is its branch's dev server, which `src/server/board-playground.ts` starts through `startDevServer` as a service of omp's daemon owned by `board-task-<id>` rather than an omp session, in the worktree that has the branch checked out.
+No session's cleanup or idle stop names that owner, so it outlives the sessions; the daemon's list is its only record, and it stops on **Stop** or once the runner's land of the branch answers `landed`.
+When the runner's sweep ends a Board session that runs a **Start dev server** service (`dev-<port>`), `adoptPlayground` stops it and starts the task's playground on the same port, unless one already runs, so the address the session gave keeps working.
+`GET /api/board/playgrounds` lists the running ones as `BoardPlayground`s, and `PUT` with `{ task, workspace, branch, action }` starts, restarts, or stops one.
+`web/components/board/playground.tsx` draws it: `PlaygroundBar` under the Board task's message in the thread, as its link with Restart and Stop on hover, and nothing once it stops; `StartPlaygroundButton` in the task message's toolbar; `PlaygroundListLink` in the task's row of the main message list; and the command menu's **Open playground** while the thread shows one.
+
 ## The agent side
 
 The starter kit's `board` extension in `templates/omp/agent/extensions/board.ts` reads `board-events.jsonl` and never writes it.

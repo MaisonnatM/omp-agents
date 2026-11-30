@@ -92,17 +92,18 @@ export function planDevServer(files: Readonly<Record<string, string>>, port: num
 const PORTS = { from: 20_000, to: 39_999 };
 
 /**
- * Starts the dev server of the project in `dir` as a service the omp session `sessionId` owns, through `start`, and
- * answers its port and command, else why it was left to the session: the plan's reason, or the daemon's failure or the
+ * Starts the dev server of the project in `dir` as a service `owner`, an omp session id or a Board task's playground owner, owns, through `start`,
+ * on `port` when given, else a free one, and answers its port and command, else why it was left to the session: the plan's reason, or the daemon's failure or the
  * output of a server that ended. A failure to read the project or find a port rejects, as the dashboard's own fault.
  */
-export async function startDevServer(sessionId: string, dir: string, start: typeof startOwnedService): Promise<DevServerStart> {
-	const [files, port] = await Promise.all([rootFiles(dir), freePort()]);
+export async function startDevServer(owner: string, dir: string, start: typeof startOwnedService, port?: number): Promise<DevServerStart> {
+	const files = await rootFiles(dir);
+	port ??= await freePort();
 	const planned = planDevServer(files, port);
 	if ("reason" in planned) return { fallback: planned.reason };
 	const { command } = planned;
 	try {
-		const outcome = await start(dir, sessionId, { name: `dev-${port}`, command, env: { PORT: String(port) }, readyPort: port });
+		const outcome = await start(dir, owner, { name: `dev-${port}`, command, env: { PORT: String(port) }, readyPort: port });
 		return "ended" in outcome ? { fallback: `${command} exited: ${outcome.ended}` } : { started: { port, command } };
 	} catch (err) {
 		return { fallback: errorText(err) };

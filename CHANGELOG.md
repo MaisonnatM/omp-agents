@@ -6,6 +6,11 @@ The dashboard shows the same lines in Settings › What's new.
 ## 2026-11-30
 
 - Agents working on omp-agents stop looking for screen code in a `src` folder under `web/`: the repository guide now says `web/` has none.
+- A Board task with a branch can run a playground, its branch's dev server, which keeps running after the session ends until the Board merges the branch on main.
+- The playground shows as one green localhost link under the task in its thread and in the main message list; Restart and Stop show when you point at it.
+- Start playground sits in the task message's toolbar, and a stopped playground shows nothing.
+- When a Board session that started a dev server with Start dev server ends, its dev server keeps running as the task's playground, on the same address.
+- The command menu has Open playground while a thread shows a running one.
 - A Workspace's quick links now sit in the Board's header, beside search, instead of a row of their own under the tabs.
 - A **Not done** filter in the Board's header lists only the messages not done yet, with how many there are; click it again to see them all.
 - Agents shipping a pull request are no longer turned away after running checks such as actionlint, pre-commit, prettier --check, or a task check: those now count as proof the change works.

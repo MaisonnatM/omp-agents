@@ -18,6 +18,8 @@ import type { Worktrees } from "../worktrees";
 import { configAt } from "../../templates/omp/agent/extensions/land/gate";
 import { AutoContinue, occupiedBy } from "./auto-continue";
 import { boardCheckout, landBoardBranch } from "./board-checkout";
+import { adoptPlayground } from "./board-playground";
+import { errorText } from "../json";
 import type { Broadcasts } from "./broadcasts";
 import type { JsonInboxDir } from "./json-inbox";
 import type { ListRegistry } from "./list-registry";
@@ -142,9 +144,11 @@ export function unattendedWork(deps: UnattendedWorkDeps): UnattendedWork {
 			return status !== undefined && status !== "idle";
 		},
 		alive: sessionId => sessions.bySessionId(sessionId) !== undefined,
-		async end(sessionId) {
+		async end(sessionId, task) {
 			const live = sessions.bySessionId(sessionId);
-			if (live) await deps.endLive(live);
+			if (!live) return;
+			if (task) await adoptPlayground(task, sessionId).catch(error => console.error(`omp-agents: could not keep the dev server of ${sessionId} as Board task #${task.id}'s playground: ${errorText(error)}`));
+			await deps.endLive(live);
 		},
 		// In the checkout chain, so a worktree removal running meanwhile neither races the add nor removes what it added.
 		checkout: (workspace, branch) => worktrees.checkout(() => boardCheckout(workspace, branch, admit)),

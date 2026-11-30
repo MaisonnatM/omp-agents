@@ -54,6 +54,7 @@ const COMMAND_ICON: Partial<Record<ShortcutId, IconComponent>> = {
 	forward: IconArrowRight,
 	openPullRequest: IconPullRequest,
 	setGoal: IconTarget,
+	openPlayground: IconArrowRight,
 	tools: IconToolbox,
 	sessionsSidebar: IconSidebarSimpleLeftWide,
 	detailsSidebar: IconSidebarSimpleRightWide,

@@ -144,6 +144,9 @@ export type BoardControlId =
 	| "board.thread.tab.session"
 	| "board.session.open"
 	| "board.task.close"
+	| "board.playground.open"
+	| "board.playground.start"
+	| "board.playground.stop"
 	| "board.search"
 	| "board.search.scope"
 	| "board.search.clear"
@@ -161,7 +164,7 @@ export type BoardControlId =
 	| "board.quick-link.add"
 	| "board.filter.not-done";
 
-export const BOARD_PAGE: StoredPageModule<"board", BoardRoute, BoardState, BoardChange, "boardTab", BoardControlId> = {
+export const BOARD_PAGE: StoredPageModule<"board", BoardRoute, BoardState, BoardChange, "boardTab" | "openPlayground", BoardControlId> = {
 	id: "board",
 	tab: { label: "Board", icon: IconBubble2, place: 85 },
 	about: "Board tasks you, your sessions, and your routines post for each other in a workspace; a session starts on each one once it is ready.",
@@ -220,6 +223,7 @@ export const BOARD_PAGE: StoredPageModule<"board", BoardRoute, BoardState, Board
 				label: "Go to the Workspace's first … ninth tab: Messages, Sessions, Pull requests, and on",
 				keys: ["1", "2", "3", "4", "5", "6", "7", "8", "9"].map(key => ({ chord: { key, mod: true as const }, scope: "anywhere" as const })),
 			},
+			{ id: "openPlayground", label: "Open the open Board thread's running playground", command: "Open playground", keys: [] },
 		],
 	},
 	controls: [
@@ -237,6 +241,9 @@ export const BOARD_PAGE: StoredPageModule<"board", BoardRoute, BoardState, Board
 		{ id: "board.thread.tab.session", label: "Board thread Session tab", area: "Board" },
 		{ id: "board.session.open", label: "Board session link in a thread", area: "Board" },
 		{ id: "board.task.close", label: "Board task Close task button, which marks an open Board task done and ends its session", area: "Board" },
+		{ id: "board.playground.open", label: "Board playground link, in a thread or a Board task's row, which opens the task branch's running dev server", area: "Board" },
+		{ id: "board.playground.start", label: "Board Start playground button in a task message's toolbar, or Restart playground in a thread", area: "Board" },
+		{ id: "board.playground.stop", label: "Board thread Stop playground button", area: "Board" },
 		{ id: "board.search", label: "Board search field", area: "Board" },
 		{ id: "board.search.scope", label: "Board search scope menu", area: "Board" },
 		{ id: "board.search.clear", label: "Board search close button", area: "Board" },

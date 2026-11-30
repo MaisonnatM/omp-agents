@@ -60,7 +60,8 @@ export interface PageModule<Id extends string, Route, Shortcut extends string = 
 		category: string;
 		/** The shortcut that goes to the tab, whose id is the module's; the command palette lists it as `command`. */
 		goTo: { label: string; command: string; keys: readonly Binding[] };
-		rows: readonly { id: Shortcut; label: string; keys: readonly Binding[] }[];
+		/** Each row the command palette lists as `command`, while a mounted component handles it. */
+		rows: readonly { id: Shortcut; label: string; command?: string; keys: readonly Binding[] }[];
 	};
 	/** The controls only the page sees, as `CONTROLS` in `src/shared/activity.ts` lists the core's. */
 	readonly controls: readonly { id: Control; label: string; area: string }[];

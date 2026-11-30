@@ -3,6 +3,7 @@
  * which the core reaches only through this list. The page's half is `web/modules.ts`; see docs/architecture/modules.md.
  */
 import { BOARD_MODULE } from "./board-module";
+import type { BoardTask } from "../templates/omp/agent/extensions/board/log";
 import { MEMORY_MODULE } from "./memory-module";
 import type { InboxOptions, JsonInboxDir } from "./server/json-inbox";
 import type { RouteKit, Routes } from "./server/route-kit";
@@ -56,8 +57,11 @@ export interface ModuleRunCore {
 	working(sessionId: string): boolean;
 	/** Whether session `sessionId` runs here, working or idle, rather than gone. */
 	alive(sessionId: string): boolean;
-	/** Ends session `sessionId` as **End session** does, removing the worktree it worked in; nothing when it no longer runs. */
-	end(sessionId: string): Promise<void>;
+	/**
+	 * Ends session `sessionId` as **End session** does, removing the worktree it worked in; nothing when it no longer runs.
+	 * With `task`, the session's Board task first takes over its **Start dev server** service as the task's playground.
+	 */
+	end(sessionId: string, task?: BoardTask): Promise<void>;
 	/**
 	 * The worktree of `workspace`'s repository on `branch`, made ready for a session: once project trust admits it, with
 	 * `.omp/land.json`'s setup run in a worktree it adds. `null` when `workspace` is outside git.

@@ -4,6 +4,7 @@ import type { StoredModule } from "./modules";
 import { configDir, dataDir } from "./paths";
 import { BoardLog } from "./server/board-log";
 import { boardImageRoutes, keepBoardImages } from "./server/board-images";
+import { boardPlaygroundRoutes } from "./server/board-playground";
 import { BoardRunner } from "./server/board-runner";
 import { JsonInboxDir } from "./server/json-inbox";
 import { type BoardChange, type BoardState, parseChange } from "../templates/omp/agent/extensions/board/log";
@@ -52,5 +53,5 @@ export const BOARD_MODULE: StoredModule<"board", BoardState, BoardChange> = {
 			),
 		run: (state, apply, core) => new BoardRunner(state, apply, core),
 	},
-	routes: kit => boardImageRoutes(kit, BOARD_IMAGES),
+	routes: kit => ({ ...boardImageRoutes(kit, BOARD_IMAGES), ...boardPlaygroundRoutes(kit) }),
 };
