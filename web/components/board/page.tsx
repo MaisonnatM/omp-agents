@@ -153,7 +153,11 @@ function BoardChannel({ route, core, state, disabled, onChange }: BoardPageProps
 													<li key={task.id}>
 														{(!previous || !sameDay(previous.at, task.at)) && <DayDivider at={task.at} />}
 														<MessageScrollerItem messageId={taskItemId(task.id)}>
-															<TaskMessage state={state} task={task} sessions={core.sessions} held={core.held.board ?? null} open={task.id === thread?.id} grouped={!!previous && continues(previous, task)} href={hashForBoard(open, task.id)} disabled={disabled} onChange={onChange} />
+															{thread ? (
+																<InboxRow state={state} task={task} sessions={core.sessions} held={core.held.board ?? null} open={task.id === thread.id} href={hashForBoard(open, task.id)} />
+															) : (
+																<TaskMessage state={state} task={task} sessions={core.sessions} held={core.held.board ?? null} open={false} grouped={!!previous && continues(previous, task)} href={hashForBoard(open, task.id)} disabled={disabled} onChange={onChange} />
+															)}
 														</MessageScrollerItem>
 													</li>
 												);
@@ -235,6 +239,23 @@ function ChannelIntro({ name }: { name: string }) {
 			</h2>
 			<p className="text-sm text-muted-foreground">Each message here becomes a Board task, and a session starts working on it.</p>
 		</div>
+	);
+}
+
+/** A Board message as one inbox line while a conversation is open beside the list: unread dot, title, how it stands, and when it last moved. */
+function InboxRow({ state, task, sessions, held, open, href }: { state: BoardState; task: BoardTask; sessions: KnownSessions; held: string | null; open: boolean; href: string }) {
+	const seenMap = useSeen();
+	const unread = open ? 0 : unreadOf(task, seenMap[task.id]);
+	const work = workOf(state, task, sessions.hosts, held);
+	const finish = finishOf(task);
+	const last = said(task).at(-1)?.at ?? task.at;
+	return (
+		<a {...activityControl("board.task.open")} href={href} aria-current={open || undefined} className={cn("flex h-9 items-center gap-2 px-4 text-sm hover:bg-muted", open && "bg-muted")}>
+			<span aria-label={unread > 0 ? `${unread} unread` : undefined} className={cn("size-2 shrink-0 rounded-full", unread > 0 ? "bg-primary" : "bg-transparent")} />
+			<span className={cn("min-w-0 flex-1 truncate", unread > 0 && "font-semibold")}>{task.title}</span>
+			<span className="shrink-0 text-xs whitespace-nowrap">{work ? <WorkLabel work={work} detail={null} /> : finish && <FinishLabel finish={finish} />}</span>
+			<Age at={last} compact className="shrink-0 text-xs text-muted-foreground tabular-nums" />
+		</a>
 	);
 }
 
