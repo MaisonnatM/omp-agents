@@ -5,7 +5,7 @@ The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-11-30
 
-- A new Board task's session starts about 3 seconds sooner, and Merge on main finishes sooner: the two dependency installs of a fresh worktree now run at the same time.
+- A `.omp/land.json` `setup` entry can now be a list of commands that run at the same time, as `checks` entries already can.
 - A routine now stays in the Workspace whose Routines tab made it: its editor no longer lets you pick another Workspace.
 - Add to every new Workspace is gone: routines are no longer copied into each Workspace, and the copies you already have stay as ordinary routines.
 - A routine run that stops without closing its Board task now gets one reminder to close it, so fewer tasks sit on **Waiting for your reply**.
