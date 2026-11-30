@@ -1,5 +1,5 @@
 /** The Sport module's page half, which `WEB_MODULES` in `web/modules.ts` lists; its components are in this folder. See docs/architecture/sport.md. */
-import { IconDumbell } from "central-icons";
+import { IconDumbbell } from "central-icons";
 import { isDay } from "../../../src/json";
 import type { SportChange, SportState } from "../../../src/shared/sport";
 import { applySportChanges } from "../../../src/sport";
@@ -49,7 +49,7 @@ export type SportControlId =
 
 export const SPORT_PAGE: StoredPageModule<"sport", SportRoute, SportState, SportChange[], SportShortcutId, SportControlId> = {
 	id: "sport",
-	tab: { label: "Sport", icon: IconDumbell, place: 60 },
+	tab: { label: "Sport", icon: IconDumbbell, place: 60 },
 	about: "Your training plan, workout log, and progress, which a session can read and fill in for you.",
 	offNote: "While Sport is off, new sessions don't get the sport tool; running sessions keep it.",
 	home: { tab: "week", day: null },

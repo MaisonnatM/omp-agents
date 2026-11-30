@@ -5,6 +5,7 @@ The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-11-30
 
+- Behind the scenes: the dashboard and desktop app run on newer versions of their libraries, including Electron 45, for their bug fixes.
 - Agents working on omp-agents stop looking for screen code in a `src` folder under `web/`: the repository guide now says `web/` has none.
 - A Board task with a branch can run a playground, its branch's dev server, which keeps running after the session ends until the Board merges the branch on main.
 - The playground shows as one green localhost link under the task in its thread and in the main message list; Restart and Stop show when you point at it.
