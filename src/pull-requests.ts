@@ -536,7 +536,9 @@ export async function loadPullRequests(cwds: string[], fresh: boolean, skip: Rea
 		[...byRepo.values()].map(async (entry): Promise<RepoPullRequests> => {
 			try {
 				if (skip.has(repoKey(entry))) return { ...entry, pullRequests: [] };
-				const pullRequests = await loaded.get(repoKey(entry), () => queryRepo(entry), fresh);
+				const read = () => queryRepo(entry);
+				// GitHub answers a passing 502 now and then; a second read hides it.
+				const pullRequests = await loaded.get(repoKey(entry), () => read().catch(err => (err instanceof GithubQuotaPaused || err instanceof GitHubQuotaError ? Promise.reject(err) : read())), fresh);
 				return { ...entry, pullRequests };
 			} catch (err) {
 				if (err instanceof GithubQuotaPaused || err instanceof GitHubQuotaError) throw err;

@@ -1,11 +1,12 @@
 /** What the Pull requests page's list and its details page share: the pull requests' state, their keys, and the list's headings, tables, and rows. */
-import { IconCloudSimpleDisconnected } from "central-icons";
+import { IconArrowRotateClockwise, IconCloudSimpleDisconnected } from "central-icons";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { PullRequestActionId } from "../../../src/pull-request-actions";
 import { type PullRequestList, type PullRequestSummary, type PullRequest, prKey, pullRequestUrl, type RepoPullRequests, repoKey, samePullRequest } from "../../../src/shared/github";
 import { type AgentOn, agentOn, moveOf } from "../../../src/shared/moves";
 import { rebaseOrder } from "../../../src/shared/rebase-order";
 import type { PastSession, RosterHost } from "../../../src/shared/sessions";
+import { Button } from "@/components/ui/button";
 import { Tooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import {
@@ -142,12 +143,19 @@ export function workspacesLabel({ repo, cwds }: RepoPullRequests): string | null
 	return folder && folder.toLowerCase() !== repo.toLowerCase() ? folder : null;
 }
 
-/** Why GitHub could not read the repository `name`, which takes the place of its pull requests. */
-export function RepoReadError({ name, error, className }: { name: string; error: string; className?: string }) {
+/** Why GitHub could not read the repository `name`, which takes the place of its pull requests, with a Retry button when `onRetry` is given. */
+export function RepoReadError({ name, error, className, onRetry, retrying = false }: { name: string; error: string; className?: string; onRetry?: () => void; retrying?: boolean }) {
 	return (
-		<p role="alert" className={cn("text-red-600 dark:text-red-400", className)}>
-			Cannot read {name} from GitHub: {error}
-		</p>
+		<div className={cn("flex items-center gap-2", className)}>
+			<p role="alert" className="text-red-600 dark:text-red-400">
+				Cannot read {name} from GitHub: {error}
+			</p>
+			{onRetry && (
+				<Button variant="ghost" size="compact" leadingIcon={IconArrowRotateClockwise} loading={retrying} onClick={onRetry}>
+					Retry
+				</Button>
+			)}
+		</div>
 	);
 }
 
