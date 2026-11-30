@@ -5,6 +5,7 @@ The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-11-30
 
+- Opening a Board message now shows its agent's conversation with the reply box under it, as a session does; the replies-only **Thread** tab is one click away under +.
 - A Board reply that starts with "Merge on main" now merges even when it asks for more, such as "Merge on main, then update the dashboard": the Board merges the branch, then the same agent takes the rest.
 - A Board thread whose agent answered now shows **Needs you** in amber instead of **Done**; **Merged** and **Closed** still mark a finished thread.
 - The playground address a Board session gives keeps working after the session ends, whatever the session named its dev server: the Board now keeps every server the session left listening on a port, not only one started with **Start dev server**.

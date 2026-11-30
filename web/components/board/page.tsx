@@ -35,8 +35,7 @@ import { NewSession } from "../new-session";
 import { ViewConversation } from "../pane";
 import type { ChangesSession } from "../overview-changes";
 import { type DetailsTab, DetailsSidebarFrame } from "../details-sidebar-frame";
-import { sessionOverviewTab, sessionWorkTabs, useOpenTabOnNew, useSessionWork, workTabOpeners } from "../session-details";
-import { newIdsOnOpen } from "../../details-tabs";
+import { sessionOverviewTab, sessionWorkTabs, useSessionWork, workTabOpeners } from "../session-details";
 import { type KnownSessions, sessionLabel } from "../../labels";
 import type { BoardRoute, BoardView } from "./module";
 import { boardTabsOn, ChannelTabs, WorkspaceTab } from "./tabs";
@@ -435,6 +434,13 @@ function Thread({ state, task, reply, session, core, workspace, channel, closeHr
 		[closeHref],
 	);
 	const label = `Thread #${task.id} in #${channel}`;
+	const composer = (
+		<>
+			{work?.kind === "waiting" && work.stop.kind === "ask" && <ThreadRequest host={sessions.hosts.find(each => each.sessionId === work.sessionId) ?? null} />}
+			{work?.kind === "failed" && work.trust && <ThreadTrust ask={work.trust} connected={!disabled} />}
+			<ThreadComposer task={task} failed={work?.kind === "failed"} name={wokenName} core={core} workspace={workspace} disabled={disabled} onChange={onChange} onSend={() => setSentOn(reply)} />
+		</>
+	);
 	const thread: DetailsTab<"thread"> = {
 		value: "thread",
 		icon: IconBubble3,
@@ -457,9 +463,7 @@ function Thread({ state, task, reply, session, core, workspace, channel, closeHr
 					location.hash = closeHref;
 				}}
 			>
-				{work?.kind === "waiting" && work.stop.kind === "ask" && <ThreadRequest host={sessions.hosts.find(each => each.sessionId === work.sessionId) ?? null} />}
-				{work?.kind === "failed" && work.trust && <ThreadTrust ask={work.trust} connected={!disabled} />}
-				<ThreadComposer task={task} failed={work?.kind === "failed"} name={wokenName} core={core} workspace={workspace} disabled={disabled} onChange={onChange} onSend={() => setSentOn(reply)} />
+				{composer}
 			</ThreadMessages>
 		),
 	};
@@ -483,7 +487,7 @@ function Thread({ state, task, reply, session, core, workspace, channel, closeHr
 		<aside aria-label={`Thread #${task.id}`} style={{ width }} className="relative flex max-w-[calc(100%-360px)] shrink-0 flex-col border-l border-border">
 			<Separator {...resize} axis="vertical" label="Resize the thread" min={MIN_THREAD} max={MAX_THREAD} now={width} className="inset-y-0 -left-1.5 w-3 cursor-col-resize select-none" />
 			{target && name && view ? (
-				<SessionThreadTabs label={label} thread={thread} close={close} sessionId={target} name={name} view={view} host={host} past={past} core={core} />
+				<SessionThreadTabs label={label} thread={thread} composer={composer} close={close} sessionId={target} name={name} view={view} host={host} past={past} core={core} />
 			) : (
 				<DetailsSidebarFrame label={label} storageKey={THREAD_TABS} defaultTab="thread" cwd={null} tabs={[thread]} trailing={close} />
 			)}
@@ -495,21 +499,15 @@ function Thread({ state, task, reply, session, core, workspace, channel, closeHr
 /** Opens the woken session's PRs, Linear, and Review tabs in the thread once it shows one, as the session details sidebar does. */
 const THREAD_OPENERS = workTabOpeners(THREAD_TABS);
 
-/** Opens the woken session's conversation tab the first time each session shows in a thread while the page is open. */
-const conversationShown = newIdsOnOpen();
-
-/** The thread's tabs once it has a session to wake: **Thread**, that session's conversation, then the session details sidebar's **Overview**, **Diffs**, **PRs**, **Artifacts**, **Review**, and **Linear** for it, opened from +. */
-function SessionThreadTabs({ label, thread, close, sessionId, name, view, host, past, core }: { label: string; thread: DetailsTab<"thread">; close: ReactNode; sessionId: string; name: string; view: View; host: RosterHost | null; past: PastSession | null; core: CoreData }) {
+/** The thread's tabs once it has a session to wake: that session's conversation with the reply box under it, as the session view shows it, then **Thread**, and the session details sidebar's **Overview**, **Diffs**, **PRs**, **Artifacts**, **Review**, and **Linear** for it, opened from +. */
+function SessionThreadTabs({ label, thread, composer, close, sessionId, name, view, host, past, core }: { label: string; thread: DetailsTab<"thread">; composer: ReactNode; close: ReactNode; sessionId: string; name: string; view: View; host: RosterHost | null; past: PastSession | null; core: CoreData }) {
 	const row = host ?? past;
 	const working = host?.status === "working";
 	// Loaded while the thread shows, not only on its conversation tab: the Artifacts and Review tabs read it too.
 	useShowConversation(view);
 	const work = useSessionWork({ view, sessionId, working, hosts: core.sessions.hosts, row }, THREAD_OPENERS);
-	const ids = useMemo(() => [sessionId], [sessionId]);
-	useOpenTabOnNew(conversationShown, THREAD_TABS, sessionId, ids, "session");
 	const session = useMemo<ChangesSession>(() => ({ sessionId, cwd: row?.cwd ?? null, facts: row }), [sessionId, row]);
 	const tabs: DetailsTab<string>[] = [
-		thread,
 		{
 			value: "session",
 			icon: IconAiBotHead,
@@ -517,12 +515,20 @@ function SessionThreadTabs({ label, thread, close, sessionId, name, view, host, 
 			control: "board.thread.tab.session",
 			count: 0,
 			scrollsItself: true,
-			content: <ViewConversation view={view} focused={false} host={host} lastHost={null} session={past} models={(view.kind === "live" && core.models.get(view.instanceId)) || UNREAD} workspaces={core.workspaces} header={false} />,
+			content: (
+				<div className="flex min-h-0 flex-1 flex-col">
+					<div className="flex min-h-0 flex-1 flex-col">
+						<ViewConversation view={view} focused={false} host={host} lastHost={null} session={past} models={(view.kind === "live" && core.models.get(view.instanceId)) || UNREAD} workspaces={core.workspaces} header={false} />
+					</div>
+					<MessageScrollerProvider autoScroll={false}>{composer}</MessageScrollerProvider>
+				</div>
+			),
 		},
+		thread,
 		sessionOverviewTab(view, working, null, session),
 		...sessionWorkTabs(work),
 	];
-	return <DetailsSidebarFrame label={label} storageKey={THREAD_TABS} defaultTab="thread" cwd={row?.cwd ?? null} tabs={tabs} trailing={close} />;
+	return <DetailsSidebarFrame label={label} storageKey={THREAD_TABS} defaultTab="session" cwd={row?.cwd ?? null} tabs={tabs} trailing={close} />;
 }
 
 /** The **Thread** tab's messages: the Board task, a line with the reply count, then the replies, with reply `reply` (an index of `task.replies`) highlighted, and a working line while the task runs; each reply's **Mark unread** passes how many replies come before it. Of the Board's notes only those `isThreadNote` picks show, between the replies: the merges it ran, a session that did not start, and your closing it. */
