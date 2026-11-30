@@ -1,22 +1,17 @@
-/** A routine's editor: its name, Workspace, model, task, schedules, triggers, and whether every new Workspace gets a copy, saved together. */
+/** A routine's editor: its name, model, task, schedules, triggers saved together. */
 import { type ReactNode, useId, useState } from "react";
-import { COMMAND_TIME_LIMIT, type Routine, type RoutineSpec, TRIGGER_KINDS, type TriggerKind, type Weekday } from "../../../src/routines";
+import { COMMAND_TIME_LIMIT, type RoutineSpec, TRIGGER_KINDS, type TriggerKind, type Weekday } from "../../../src/routines";
 import { selectorOf } from "../../../src/shared/models";
-import type { Workspace } from "../../../src/shared/workspaces";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
-import { blankSchedule, type CommandPostChoice, dayName, type EveryUnit, followed, type RoutineDraft, type ScheduleDraft, specOf, TRIGGER_WORDS, WEEK, WEEKDAYS } from "../../routines-model";
-import { hashForRoutines } from "../../routing";
+import { blankSchedule, type CommandPostChoice, dayName, type EveryUnit, type RoutineDraft, type ScheduleDraft, specOf, TRIGGER_WORDS, WEEK, WEEKDAYS } from "../../routines-model";
 import { useDraftModelSelection } from "../../use-draft-model";
 import { useSkills } from "../../use-skills";
 import { PageFrame } from "../list-page";
 import { Field, FIELD, TEXT_AREA } from "../form-field";
 import { ModelPicker } from "../model-picker";
 import { SkillPicker } from "../skill-picker";
-import { ToggleSwitch } from "../toggle-switch";
-import { DirectoryPicker } from "../workspace-picker";
-import { CopiedFrom, EVERY_WORKSPACE } from "./routine-marks";
 
 const UNITS: EveryUnit[] = ["minutes", "hours", "days"];
 
@@ -140,10 +135,6 @@ function ScheduleEditor({
 interface RoutineEditorProps {
 	initial: RoutineDraft;
 	isNew: boolean;
-	/** The Workspaces the routine may post in. */
-	workspaces: Workspace[];
-	/** The routine this one was copied from, while it still exists; `null` for none. */
-	template: Routine | null;
 	connected: boolean;
 	/** A save is on its way to the server. */
 	saving: boolean;
@@ -151,9 +142,8 @@ interface RoutineEditorProps {
 	onCancel: () => void;
 }
 
-export function RoutineEditor({ initial, isNew, workspaces, template, connected, saving, onSave, onCancel }: RoutineEditorProps) {
+export function RoutineEditor({ initial, isNew, connected, saving, onSave, onCancel }: RoutineEditorProps) {
 	const [draft, setDraft] = useState(initial);
-	const following = template !== null && draft.linked;
 	const [tried, setTried] = useState(false);
 	const id = useId();
 	const models = useDraftModelSelection(draft.workspace || initial.workspace, { model: initial.launch?.model ?? null, thinking: initial.launch?.thinking ?? null });
@@ -180,30 +170,13 @@ export function RoutineEditor({ initial, isNew, workspaces, template, connected,
 				onSubmit={event => {
 					event.preventDefault();
 					setTried(true);
-					if ("ok" in result) onSave(template && following ? followed(result.ok, template) : result.ok);
+					if ("ok" in result) onSave(result.ok);
 				}}
 			>
-				{template && draft.linked ? (
-					<div className="flex flex-wrap items-center gap-2 rounded-md border border-border px-3 py-2">
-						<div className="mr-auto min-w-0 space-y-0.5">
-							<CopiedFrom template={template} linked />
-							<p className="text-xs text-muted-foreground">Its name, model, task, and triggers come from the template. Its Workspace, schedules, and switch are its own.</p>
-						</div>
-						<Button variant="ghost" size="compact" render={<a href={hashForRoutines(template.workspace, { kind: "edit", id: template.id })} />}>
-							Edit template
-						</Button>
-						<Button type="button" variant="outline" size="compact" onClick={() => set("linked", false)}>
-							Detach
-						</Button>
-					</div>
-				) : (
-					template && <CopiedFrom template={template} linked={false} />
-				)}
 				<Field label="Name" htmlFor={`${id}-name`}>
 					<input
 						id={`${id}-name`}
 						autoFocus
-						disabled={following}
 						value={draft.name}
 						placeholder="Morning notes"
 						onChange={event => set("name", event.target.value)}
@@ -211,23 +184,7 @@ export function RoutineEditor({ initial, isNew, workspaces, template, connected,
 					/>
 				</Field>
 
-				<Field label="Workspace" hint="Its Board gets the routine's Board tasks, and a command runs in its main checkout.">
-					<div className="flex items-center gap-2">
-						<DirectoryPicker cwd={draft.workspace} workspaces={workspaces} disabled={!connected} side="bottom" onPick={cwd => set("workspace", cwd)} />
-					</div>
-				</Field>
-
-				<label className="flex items-start gap-2 text-sm">
-					<span className="mt-0.5 flex">
-						<ToggleSwitch checked={draft.everyWorkspace} onCheckedChange={next => set("everyWorkspace", next)} />
-					</span>
-					<span className="space-y-0.5">
-						<span className="block">{EVERY_WORKSPACE}</span>
-						<span className="block text-xs text-muted-foreground">Copies this routine into each Workspace you start working in. Each copy keeps its own schedules and switch, and follows this routine's name, model, task, and triggers until you detach it.</span>
-					</span>
-				</label>
-
-				<fieldset disabled={following} className="min-w-0 space-y-6 [&_textarea:disabled]:opacity-60">
+				<fieldset className="min-w-0 space-y-6 [&_textarea:disabled]:opacity-60">
 				<Field label="Model" hint="The session that takes each Board task starts on this model and effort, with this skill.">
 					<div className="flex flex-wrap items-center gap-2">
 						<ModelPicker {...models.picker} disabled={!connected} />
@@ -306,7 +263,7 @@ export function RoutineEditor({ initial, isNew, workspaces, template, connected,
 					</div>
 				</Field>
 
-				<fieldset disabled={following} className="min-w-0">
+				<fieldset className="min-w-0">
 				<Field label="Triggers" hint="Also runs when one of these sees something new, and tells the run what it saw. What happens while the dashboard is closed starts nothing.">
 					<div className="space-y-3">
 						{TRIGGER_KINDS.map(kind => (

@@ -10,8 +10,8 @@
   In the desktop app, **Open at Login** keeps it running from the moment you log in.
 - Routines also wait through the few seconds the Mac wakes on its own while asleep, for Power Nap or the network, since a run started then would stall when it sleeps again.
   What came due starts once the Mac fully wakes, and the news a trigger saw meanwhile starts one run.
-- **New routine**, at the top of the **Routines** tab, opens the editor: a name, its Workspace, its model, its task, its schedules, and its triggers.
-  The Workspace is the Board it posts on; the tab's Workspace starts picked.
+- **New routine**, at the top of the **Routines** tab, opens the editor: a name, its model, its task, its schedules, and its triggers.
+  A routine belongs to the Workspace whose **Routines** tab made it, and posts on that Workspace's Board; the editor cannot move it to another Workspace.
   The model, effort, and skill are those the session that takes each Board task starts with; the Board's defaults when none is picked.
   A routine's saved effort stays while the model list loads or fails to load.
   The task is **Post instructions**, the text the Board task carries, or **Run a command**, a shell command, with optional instructions the Board task carries above the command's report.
@@ -60,9 +60,6 @@
   **Edit** opens the full editor, and **Delete** asks first, then closes the row.
   **Run now** runs it at once whatever its schedules, and shows progress until the server posts the Board task or starts the command, not until it finishes.
 - A session the dashboard started can also save or delete the routines of its own Workspace, the main checkout of its worktree, with its `save_routine` and `delete_routine` tools; a routine it makes posts on that Workspace's Board.
-- **Add to every new Workspace**, in a routine's editor, copies the routine into each Workspace you work in that lacks it: every visible one that is a repository's main checkout when you turn it on, and each new one as you start working there.
-  Each copy is its own routine, enabled or paused as the original was when copied, which later edits of the original do not change; its editor says which routine it was copied from.
-  A copy you delete stays deleted, and turning the switch off stops new copies without removing any.
 - Routines run only while the dashboard runs.
   A slot missed while the dashboard was closed runs once when it starts again, however many slots it missed.
   Quitting the dashboard stops a running command, and the next start does not run it again; its run reads **Stopped with the dashboard**.
