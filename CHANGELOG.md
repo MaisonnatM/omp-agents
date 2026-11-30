@@ -8,6 +8,7 @@ The dashboard shows the same lines in Settings › What's new.
 - Agents shipping a pull request are no longer turned away after running checks such as actionlint, pre-commit, prettier --check, or a task check: those now count as proof the change works.
 - An agent that records a ship step while its check is still running is now told to wait for the result, instead of being told it ran no check at all.
 - A `.omp/land.json` `setup` entry can now be a list of commands that run at the same time, as `checks` entries already can.
+- New `/skill:linear-craft` in this repository: it reviews a screen, a feature, or a plan against Linear's design lessons and lists numbered findings you can pick to fix, without changing anything itself.
 - A routine now stays in the Workspace whose Routines tab made it: its editor no longer lets you pick another Workspace.
 - Add to every new Workspace is gone: routines are no longer copied into each Workspace, and the copies you already have stay as ordinary routines.
 - A routine run that stops without closing its Board task now gets one reminder to close it, so fewer tasks sit on **Waiting for your reply**.
