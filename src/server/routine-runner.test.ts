@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ShellResult } from "../proc";
 import type { RunTurn } from "../routine-health";
-import { COMMAND_TIMEOUT_MS, type CommandRun, type RoutineTask, type Schedule, type TriggerEvent } from "../routines";
+import { COMMAND_TIMEOUT_MS, type CommandRun, newHookToken, type RoutineTask, type Schedule, type Trigger, type TriggerEvent } from "../routines";
 import { applyChange, type BoardChange, type BoardState, emptyBoard } from "../../templates/omp/agent/extensions/board/log";
 import { commandReport, postText, RoutineRunner, STOPPED_WHILE_SENDING } from "./routine-runner";
 import { RoutinesFile } from "./routines-file";
@@ -269,10 +269,11 @@ describe("RoutineRunner", () => {
 		const dm: TriggerEvent = { kind: "slack", title: "Bo wrote to you", detail: "Lunch?", url: null };
 		const merged: TriggerEvent = { kind: "pull-request", title: "acme/app#4 was merged", detail: "Fix login, by ada", url: "https://github.com/acme/app/pull/4" };
 
-		/** Saves routine `id` of the webapp Workspace with `triggers` and `schedules`. */
+		/** Saves routine `id` of the webapp Workspace with `triggers` and `schedules`; a webhook gets a new token. */
 		function saveTriggered(file: RoutinesFile, id: string, triggers: TriggerEvent["kind"][], schedules: Schedule[] = [everyHour], enabled = true): void {
 			const task = { kind: "prompt", prompt: `Prompt ${id}` } as const;
-			file.apply({ op: "save", routine: { id, workspace: WORKSPACE, name: id, schedules, triggers: triggers.map(kind => ({ kind })), task, enabled } }, T0);
+			const saved = triggers.map((kind): Trigger => (kind === "webhook" ? { kind, token: newHookToken() } : { kind }));
+			file.apply({ op: "save", routine: { id, workspace: WORKSPACE, name: id, schedules, triggers: saved, task, enabled } }, T0);
 		}
 
 		test("starts one run of each enabled routine that watches the news's kinds, posting what it saw, and leaves the schedule's clock", async () => {
@@ -330,6 +331,23 @@ describe("RoutineRunner", () => {
 			fake.now = saturday + 2 * 24 * HOUR;
 			await runner.fire([merged]);
 			expect(file.value[0]?.runs.map(({ at, triggeredBy }) => [at, triggeredBy])).toEqual([[saturday + 2 * 24 * HOUR, [merged]]]);
+		});
+
+		test("a webhook starts a run of its own routine only, any day, and none of a routine without a webhook or paused", async () => {
+			const file = routinesAt(routinesPath());
+			const hooked: TriggerEvent = { kind: "webhook", title: "deploy done", detail: "deploy done\nv1.2", url: null };
+			saveTriggered(file, "hooked", ["webhook"], [{ kind: "weekly", days: [1, 2, 3, 4, 5], time: { hour: 10, minute: 0 } }]);
+			saveTriggered(file, "other", ["webhook"], []);
+			saveTriggered(file, "slack", ["slack"], []);
+			saveTriggered(file, "paused", ["webhook"], [], false);
+			const { runner, fake, posted } = harness(file);
+			fake.now = T0 + 5 * 24 * HOUR;
+			await runner.hook("hooked", hooked);
+			await runner.hook("slack", hooked);
+			await runner.hook("paused", hooked);
+			await runner.hook("missing", hooked);
+			expect(posted()).toEqual([postText("Prompt hooked", [hooked])]);
+			expect(file.value.map(({ runs }) => runs.map(({ triggeredBy }) => triggeredBy))).toEqual([[[hooked]], [], [], []]);
 		});
 	});
 

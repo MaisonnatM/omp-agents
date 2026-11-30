@@ -62,6 +62,7 @@ import { sessionProcessWatch } from "./session-process-watch";
 import { ReviewDrafts } from "./review-drafts";
 import { ReviewDraftsFile } from "./review-drafts-file";
 import type { RoutineRunner } from "./routine-runner";
+import { routineHooks } from "./routine-routes";
 import { TriggerWatch } from "./routine-triggers";
 import { RoutinesFile } from "./routines-file";
 import { ScheduledFile } from "./scheduled-file";
@@ -570,6 +571,7 @@ export class Dashboard {
 					knownWorkspaces: () => this.knownWorkspaces(),
 					workspaceCwds: () => this.#workspaceCwds(),
 					keepRebased: this.#keepRebased,
+					routineHooks: routineHooks(this.#routines, () => this.#ownerLock.held, this.#runner),
 				},
 				guards,
 				build,

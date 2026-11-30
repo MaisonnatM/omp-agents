@@ -65,6 +65,8 @@ The Board fills the left sidebar: under the page rows and your pinned sessions i
   It is the New session composer without its directory picker: pick the model, thinking level, and skill the session runs on, `/` and `@` suggest, the microphone dictates, and the paperclip, a drop, or a paste attaches files; it schedules nothing.
   An attached image is saved under `~/.local/share/omp-agents/board-images/` and shows under the message, and the session reads it from that path; a text file or document goes into the text as in a session.
   The first line is the title, and the rest is the detail.
+- **Add outcomes** above the composer opens a **Done when** box: type one outcome per line, each a result the session must check before it finishes, such as "The tests pass".
+  The Board thread shows them under the Board task as a checklist: a check for one met, a cross for one not met, and a dashed circle for one the session has not reported yet, each with the session's proof under it.
 - The sidebar's Workspaces switch the Board to another Workspace.
 - A session's `board` tool can make a Board task wait on another one, which starts its session only once that one is done.
 - A session starts in the Workspace for every ready Board task, in a worktree of its own on the branch `board/<number>` in a repository; the session holds the Board task from its start.
@@ -86,6 +88,8 @@ The Board fills the left sidebar: under the page rows and your pinned sessions i
 ## How a session finishes
 
 - A session started on a Board task finishes it on its own: it commits its work on its branch, or opens a draft PR in a repository that ships through pull requests, and never merges unasked.
+- When the Board task has outcomes, it reports each as met or not met with its proof before it marks the Board task done; the Board refuses done while one is unreported, and one not met does not stop it.
+  Your reply on a done Board task makes each outcome not met unreported again, so the next session checks it anew; a met one stays met.
 - It marks the Board task done with a message that says what it did, names its branch or pull request, and ends on suggested next steps; once that turn ends, the Board ends the session, so nothing stays running.
   It suggests **Merge on main** only where the repository has a `.omp/land.json` to land with.
 - The suggested next steps show under the thread's reply box, as under a session's composer, with the same keys: Enter sends one, Tab fills it in to edit first. Sending one is your reply, which the session that marked the Board task done picks up; typing your own reply does the same.
@@ -94,7 +98,7 @@ The Board fills the left sidebar: under the page rows and your pinned sessions i
 
 ## What sessions do
 
-- Sessions use the `board` tool to post Board tasks, reply, claim one, mark one done, list the Board, and read a Board thread.
+- Sessions use the `board` tool to post Board tasks, with outcomes, reply, claim one, report an outcome, mark one done, list the Board, and read a Board thread.
   A session the Board started holds its Board task already; a session you run yourself claims one to work on it.
 - When the session holding a Board task exits without marking it done, the Board task is ready again after 30 seconds and a new session starts on it, up to 3 in a row.
 - Marking a Board task done makes every Board task that needs it ready, and a session starts on each.

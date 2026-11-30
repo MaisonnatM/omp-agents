@@ -13,7 +13,7 @@ import { type Workspace, workspaceName } from "../../../src/shared/workspaces";
 import { Header, HeaderTitleShown } from "../page-header";
 import { Skeleton } from "@/components/ui/skeleton";
 import { CountPill } from "../count-pill";
-import { type BoardAuthor, type BoardChange, type BoardLaunch, type BoardReply, type BoardState, type BoardTask, MAX_TITLE, wakeTarget } from "../../../templates/omp/agent/extensions/board/log";
+import { type BoardAuthor, type BoardChange, type BoardLaunch, type BoardReply, type BoardState, type BoardTask, MAX_OUTCOMES, MAX_TITLE, wakeTarget } from "../../../templates/omp/agent/extensions/board/log";
 import { splitSuggestions } from "../../../src/shared/transcript";
 import { Button } from "@/components/ui/button";
 import { MessageScroller, MessageScrollerContent, MessageScrollerItem, MessageScrollerProvider, MessageScrollerViewport, useMessageScroller } from "@/components/ui/message-scroller";
@@ -52,6 +52,7 @@ import { markSeen, said, unreadOf, useSeen } from "./seen";
 import { ChannelUnreadPills, taskItemId, ThreadNewReplies } from "./unread-jump";
 import { QuickLinks } from "./quick-links";
 import { PlaygroundBar, PlaygroundListLink, StartPlaygroundButton } from "./playground";
+import { OutcomeList, OutcomesField, outcomeLines } from "./outcomes";
 import { UserRequestCard } from "../user-request";
 import { ProjectTrustDialog } from "../project-trust-dialog";
 
@@ -344,20 +345,25 @@ async function withImages(prompt: string, images: PromptImage[]): Promise<string
 	return [prompt, ...paths.map(path => `![image](<${path}>)`)].filter(Boolean).join("\n\n");
 }
 
-/** The New session composer, in the open Workspace: sending posts a Board task, and the session that starts on it runs on the model, thinking level, and skill picked here. */
+/** The New session composer, in the open Workspace, with its "done when" field above it: sending posts a Board task with those outcomes, and the session that starts on it runs on the model, thinking level, and skill picked here. */
 function Composer({ workspace, core, disabled, onChange }: { workspace: Workspace; core: CoreData; disabled: boolean; onChange: (change: BoardChange) => Promise<void> }) {
 	const { send } = useDashboardActions();
 	const { scrollToEnd } = useMessageScroller();
+	const [outcomesText, setOutcomesText] = useState<string | null>(null);
 	const post = async ({ prompt, images, model, thinking, skill }: ComposerSend) => {
 		if (!prompt && images.length === 0) return;
+		const outcomes = outcomeLines(outcomesText ?? "");
+		if (outcomes.length > MAX_OUTCOMES) throw new Error(`A Board task takes ${MAX_OUTCOMES} outcomes at most.`);
 		scrollToEnd();
 		const [first = ""] = prompt.split("\n");
 		const title = !first ? "Image" : first.length > MAX_TITLE ? `${first.slice(0, MAX_TITLE - 1)}…` : first;
 		const text = await withImages(prompt, images);
-		await onChange({ op: "post", by: { kind: "user" }, workspace: workspace.cwd, title, ...(text !== title ? { text } : {}), launch: { model, thinking, skill } });
+		await onChange({ op: "post", by: { kind: "user" }, workspace: workspace.cwd, title, ...(text !== title ? { text } : {}), launch: { model, thinking, skill }, ...(outcomes.length ? { outcomes } : {}) });
+		setOutcomesText(null);
 	};
 	return (
 		<div {...activityControl("board.post")} className="shrink-0">
+			<OutcomesField value={outcomesText} onValue={setOutcomesText} />
 			<NewSession
 				board={{ placeholder: `Message ${workspaceName(workspace.cwdDisplay)} to start a session`, sendLabel: "Post and start a session" }}
 				cwd={workspace.cwd}
@@ -568,6 +574,7 @@ function ThreadMessages({ state, task, reply, follow, sessions, held, disabled, 
 							}
 						>
 							<TaskBody task={task} editor={editing === "task" ? editor(task.text || task.title) : undefined} />
+							<OutcomeList outcomes={task.outcomes} />
 						</MessageRow>
 						<PlaygroundBar task={task} />
 						<div className="flex items-center gap-3 px-5 py-2 text-[13px] text-muted-foreground">

@@ -2,7 +2,7 @@ import { afterAll, describe, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { applyChange, type BoardAuthor, type BoardChange, type BoardState, branchOf, doneQuietly, emptyBoard, MAX_EXITS, MAX_ROUTINE_TEXT, MAX_TEXT, mergePending, parseChange, readLog, startedOn, statusOf, unstartedReady, wakeTarget } from "../../templates/omp/agent/extensions/board/log";
+import { applyChange, type BoardAuthor, type BoardChange, type BoardState, branchOf, doneQuietly, emptyBoard, MAX_EXITS, MAX_OUTCOMES, MAX_ROUTINE_TEXT, MAX_TEXT, MAX_TITLE, mergePending, parseChange, readLog, startedOn, statusOf, unstartedReady, wakeTarget } from "../../templates/omp/agent/extensions/board/log";
 import { BoardLog } from "./board-log";
 
 const WS = "/work/app";
@@ -300,6 +300,89 @@ describe("the Board's projection", () => {
 			[3, { op: "reply", by: routine, task: 1, text: "Again." }],
 		]);
 		expect(statusOf(done, task(done, 1))).toEqual({ kind: "done" });
+	});
+});
+
+describe("outcomes", () => {
+	const posted = (): BoardState =>
+		play([
+			[0, { op: "post", by: user, workspace: WS, title: "Dark mode", outcomes: ["The switch shows", "  ", "The  theme follows it"] }],
+			[1, { op: "start", task: 1, sessionId: "s1" }],
+		]);
+	const report = (index: number, met: boolean, proof: string, sessionId = "s1"): BoardChange => ({ op: "outcome", sessionId, task: 1, index, met, proof });
+	const refused = (state: BoardState, change: BoardChange): string => {
+		const applied = applyChange(state, change, 9);
+		return "error" in applied ? applied.error : "";
+	};
+
+	test("a post's outcomes start unreported, one per non-blank line, and a post from an older log reads with none", () => {
+		expect(task(posted(), 1).outcomes).toEqual([
+			{ text: "The switch shows", met: null, proof: "" },
+			{ text: "The theme follows it", met: null, proof: "" },
+		]);
+		const old = readLog(`${JSON.stringify({ op: "post", by: user, workspace: WS, title: "Old", at: 0, id: 1 })}\n`);
+		expect(task(old, 1).outcomes).toEqual([]);
+	});
+
+	test("done is refused while an outcome is unreported, listing each; one reported not met does not block it", () => {
+		let state = posted();
+		const done: BoardChange = { op: "done", sessionId: "s1", task: 1, text: "Shipped." };
+		const both = refused(state, done);
+		expect(both).toContain("2 outcomes nobody reported");
+		expect(both).toContain("1. The switch shows");
+		expect(both).toContain("2. The theme follows it");
+		state = play([[2, report(0, true, "  `bun test` passed  ")]], state);
+		const one = refused(state, done);
+		expect(one).toContain("an outcome nobody reported");
+		expect(one).not.toContain("1. The switch shows");
+		state = play([[3, report(1, false, "It needs a reload.")], [4, done]], state);
+		expect(statusOf(state, task(state, 1))).toEqual({ kind: "done" });
+		expect(task(state, 1).outcomes).toEqual([
+			{ text: "The switch shows", met: true, proof: "`bun test` passed" },
+			{ text: "The theme follows it", met: false, proof: "It needs a reload." },
+		]);
+	});
+
+	test("only the session that holds the Board task reports an outcome it has, with proof, while it is not done", () => {
+		const state = posted();
+		expect(refused(state, report(0, true, "ok", "s2"))).toContain("holds no claim");
+		expect(refused(state, report(2, true, "ok"))).toBe("Board task #1 has no outcome 3; it has 2.");
+		expect(refused(state, report(0, true, "  "))).toContain("needs its proof");
+		const done = play([[2, report(0, true, "ok")], [3, report(1, true, "ok")], [4, { op: "done", sessionId: "s1", task: 1 }]], state);
+		expect(refused(done, report(0, false, "Broke."))).toBe("Board task #1 is done.");
+		// A Board task without outcomes is done as before.
+		const plain = play([[0, { op: "post", by: user, workspace: WS, title: "Plain" }], [1, { op: "start", task: 1, sessionId: "s1" }], [2, { op: "done", sessionId: "s1", task: 1 }]]);
+		expect(statusOf(plain, task(plain, 1))).toEqual({ kind: "done" });
+	});
+
+	test("the user's reply on a done Board task makes each outcome not met unreported again, and keeps the met ones", () => {
+		const state = play([[2, report(0, true, "Seen.")], [3, report(1, false, "Waits on your answer.")], [4, { op: "done", sessionId: "s1", task: 1 }], [5, { op: "reply", by: user, task: 1, text: "Yes, build that" }]], posted());
+		expect(task(state, 1).doneAt).toBeNull();
+		expect(task(state, 1).outcomes).toEqual([
+			{ text: "The switch shows", met: true, proof: "Seen." },
+			{ text: "The theme follows it", met: null, proof: "" },
+		]);
+	});
+
+	test("a post's outcomes and an outcome report parse from the page, the tool, and the log; anything else is refused", () => {
+		const post = { op: "post", by: user, workspace: WS, title: "T", outcomes: ["A", "B"] };
+		expect(parseChange(post)).toEqual(post as BoardChange);
+		expect(parseChange({ ...post, outcomes: [] })).toEqual({ op: "post", by: user, workspace: WS, title: "T" });
+		expect(parseChange({ ...post, outcomes: Array.from({ length: MAX_OUTCOMES + 1 }, () => "A") })).toBeNull();
+		expect(parseChange({ ...post, outcomes: [1] })).toBeNull();
+		expect(parseChange({ ...post, outcomes: ["x".repeat(MAX_TITLE + 1)] })).toBeNull();
+		const outcome = { op: "outcome", sessionId: "s1", task: 1, index: 0, met: false, proof: "Why." };
+		expect(parseChange(outcome)).toEqual(outcome as BoardChange);
+		expect(parseChange({ ...outcome, index: -1 })).toBeNull();
+		expect(parseChange({ ...outcome, met: "yes" })).toBeNull();
+		expect(parseChange({ ...outcome, proof: undefined })).toBeNull();
+		const applied = applyChange(posted(), report(0, true, "ok"), 5);
+		if ("error" in applied || !applied.event) throw new Error("refused");
+		const log = [{ ...post, at: 0, id: 1 }, { op: "start", task: 1, sessionId: "s1", at: 1 }, applied.event].map(line => JSON.stringify(line)).join("\n");
+		expect(task(readLog(log), 1).outcomes).toEqual([
+			{ text: "A", met: true, proof: "ok" },
+			{ text: "B", met: null, proof: "" },
+		]);
 	});
 });
 

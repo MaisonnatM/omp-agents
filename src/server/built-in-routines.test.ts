@@ -1,11 +1,11 @@
 import { afterEach, expect, test } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { flushJsonFiles } from "../fs";
+import { nextRunAt, type RoutineSpec } from "../routines";
 import { addBuiltInRoutines, BUILT_IN_ROUTINES, ROUTINE_RECEIPT_PROMPT } from "./built-in-routines";
 import { sourceDir } from "./resources";
-import type { RoutineSpec } from "../routines";
 import { RoutinesFile } from "./routines-file";
 
 const dirs: string[] = [];
@@ -31,11 +31,26 @@ test("the built-in routines join the routines list once, disabled, in the dashbo
 	expect(routines.value.map(({ id, workspace, name, enabled, schedules }) => ({ id, workspace, name, enabled, schedules }))).toEqual([
 		{ id: "harness-review-weekly", workspace: sourceDir, name: "Weekly harness review", enabled: false, schedules: [{ kind: "weekly", days: [1], time: { hour: 9, minute: 0 } }] },
 		{ id: "routine-receipt-weekly", workspace: sourceDir, name: "Friday routine receipt", enabled: false, schedules: [{ kind: "weekly", days: [5], time: { hour: 17, minute: 0 } }] },
+		{ id: "memory-dreaming-nightly", workspace: sourceDir, name: "Nightly memory dreaming", enabled: false, schedules: [{ kind: "weekly", days: [0, 1, 2, 3, 4, 5, 6], time: { hour: 3, minute: 0 } }] },
 	]);
 
 	routines.apply({ op: "remove", id: "harness-review-weekly" }, 2_000);
 	addBuiltInRoutines(added, save);
-	expect(routines.value.map(({ id }) => id)).toEqual(["routine-receipt-weekly"]);
+	expect(routines.value.map(({ id }) => id)).toEqual(["routine-receipt-weekly", "memory-dreaming-nightly"]);
+});
+
+test("a dashboard that already added the weekly built-ins adds only the nightly memory dreaming, paused, which runs every night at 3:00", () => {
+	const { routines, save, added } = setUp();
+	writeFileSync(added, JSON.stringify(["harness-review-weekly", "routine-receipt-weekly"]));
+
+	addBuiltInRoutines(added, save);
+	expect(routines.value.map(({ id, enabled }) => ({ id, enabled }))).toEqual([{ id: "memory-dreaming-nightly", enabled: false }]);
+
+	const [schedule] = routines.value[0]!.schedules;
+	const saturdayEvening = new Date(2026, 10, 28, 23, 30).getTime();
+	const sunday = nextRunAt(schedule!, saturdayEvening);
+	expect(new Date(sunday)).toEqual(new Date(2026, 10, 29, 3, 0));
+	expect(new Date(nextRunAt(schedule!, sunday))).toEqual(new Date(2026, 10, 30, 3, 0));
 });
 
 test("the routine receipt reads quiet runs from the Board's quiet dones, and names no Bot", () => {

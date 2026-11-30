@@ -1,6 +1,6 @@
 /**
- * What routines' triggers see: the pull requests and Slack messages the bell's checks read, turned into sightings, and
- * the watch that tells which sightings are new since the last answer for their scope.
+ * What routines' triggers see: the pull requests and Slack messages the bell's checks read, turned into sightings, the
+ * watch that tells which sightings are new since the last answer for their scope, and what a webhook request carried.
  */
 import { MAX_TRIGGER_DETAIL, type TriggerEvent } from "../routines";
 import { prKey, pullRequestName, pullRequestUrl, type PullRequestList, repoKey } from "../shared/github";
@@ -106,4 +106,19 @@ export function slackSightings(found: SlackFound[]): Seen {
 			return { id: message.id, scope: SLACK_SCOPE, event: { kind: "slack", title, detail: clip(message.text), url: message.permalink } };
 		}),
 	};
+}
+
+/** The longest title a webhook's event takes from its body's first line. */
+const MAX_HOOK_TITLE = 200;
+
+/** The body of a webhook request as the run's event: JSON pretty-printed under the title `Webhook`, else text under its first line. */
+export function webhookEvent(body: string): TriggerEvent {
+	const text = body.trim();
+	let json: unknown;
+	try {
+		json = /^[[{]/.test(text) ? JSON.parse(text) : undefined;
+	} catch {}
+	if (json !== undefined) return { kind: "webhook", title: "Webhook", detail: clip(JSON.stringify(json, null, 2)), url: null };
+	const first = text.split("\n", 1)[0]?.trim() ?? "";
+	return { kind: "webhook", title: first ? first.slice(0, MAX_HOOK_TITLE) : "Webhook", detail: clip(text), url: null };
 }

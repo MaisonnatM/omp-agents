@@ -6,6 +6,8 @@ import {
 	nextDueAt,
 	runsHere,
 	TRIGGER_KINDS,
+	hookTokenOf,
+	type Trigger,
 	type CommandPost,
 	type CommandRun,
 	type Routine,
@@ -60,6 +62,7 @@ export function scheduleWords(schedule: Schedule): string {
 export const TRIGGER_WORDS: Record<TriggerKind, string> = {
 	slack: "When a Slack message waits on you",
 	"pull-request": "When a pull request waits on you",
+	webhook: "When its webhook is called",
 };
 
 /** What starts `routine`: its schedules in the order they were saved, then its triggers, each in its own words. */
@@ -306,6 +309,8 @@ export interface RoutineDraft {
 	launch: BoardLaunch | null;
 	schedules: ScheduleDraft[];
 	triggers: TriggerKind[];
+	/** The webhook's token, kept while its trigger is unchecked so checking it again keeps the address; empty before the trigger is first checked. */
+	hookToken: string;
 }
 
 /** A new routine's form for Workspace `workspace`: a prompt on weekdays at 9:00. */
@@ -323,6 +328,7 @@ export function newDraft(id: string, workspace: string): RoutineDraft {
 		launch: null,
 		schedules: [blankSchedule()],
 		triggers: [],
+		hookToken: "",
 	};
 }
 
@@ -353,6 +359,7 @@ export function draftOf(routine: Routine): RoutineDraft {
 		launch: routine.launch ?? null,
 		schedules: routine.schedules.map(scheduleDraft),
 		triggers: routine.triggers.map(({ kind }) => kind),
+		hookToken: hookTokenOf(routine) ?? "",
 	};
 }
 
@@ -397,7 +404,7 @@ export function specOf(draft: RoutineDraft): { ok: RoutineSpec } | { fix: string
 		schedules.push(parsed.ok);
 	}
 	if (schedules.length === 0 && draft.triggers.length === 0) return { fix: "Add a schedule or a trigger." };
-	const triggers = TRIGGER_KINDS.filter(kind => draft.triggers.includes(kind)).map(kind => ({ kind }));
+	const triggers = TRIGGER_KINDS.filter(kind => draft.triggers.includes(kind)).map((kind): Trigger => (kind === "webhook" ? { kind, token: draft.hookToken } : { kind }));
 	const spec: RoutineSpec = {
 		id: draft.id,
 		workspace: draft.workspace,

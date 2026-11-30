@@ -102,6 +102,8 @@ export const CONTROLS = [
 	{ id: "routines.delete", label: "Routine Delete, before it is confirmed", area: "Routines" },
 	{ id: "routines.new", label: "New routine", area: "Routines" },
 	{ id: "routines.run", label: "Routine run, picked on its strip", area: "Routines" },
+	{ id: "routines.webhook-copy", label: "Routine webhook address copied", area: "Routines" },
+	{ id: "routines.webhook-regenerate", label: "Routine webhook address regenerated", area: "Routines" },
 	{ id: "header.back", label: "Back button", area: "Header" },
 	{ id: "header.forward", label: "Forward button", area: "Header" },
 	{ id: "header.settings", label: "Settings button", area: "Header" },

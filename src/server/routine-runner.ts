@@ -114,18 +114,34 @@ export class RoutineRunner {
 	 */
 	fire(events: readonly TriggerEvent[]): Promise<void> {
 		return this.#lane.run(async () => {
-			const { file } = this.#deps;
 			const now = this.#deps.now();
-			for (const routine of file.value.filter(routine => triggersOn(routine, now))) {
-				const seen = events.filter(event => isTriggeredBy(routine, event.kind)).slice(0, MAX_TRIGGER_EVENTS);
-				if (seen.length === 0) continue;
-				const waiting = routine.runs.find(run => run.outcome.kind === "queued" && run.triggeredBy.length > 0);
-				if (waiting) file.addTriggerEvents(routine.id, waiting.at, seen);
-				// Runs are keyed by their time, so a second claim in the same millisecond takes the next one.
-				else this.#claim(routine, Math.max(now, (routine.runs[0]?.at ?? 0) + 1), seen);
+			for (const routine of this.#deps.file.value.filter(routine => triggersOn(routine, now))) {
+				this.#trigger(routine, events.filter(event => isTriggeredBy(routine, event.kind)).slice(0, MAX_TRIGGER_EVENTS), now);
 			}
 			if (await this.#deps.fullyAwake()) await this.#drainUnlessHeld();
 		});
+	}
+
+	/**
+	 * Claims a run of routine `id` for what its webhook received, as {@link fire} claims one, any day of the week: the
+	 * request asked for this routine by its address.
+	 */
+	hook(id: string, event: TriggerEvent): Promise<void> {
+		return this.#lane.run(async () => {
+			const routine = this.#deps.file.value.find(candidate => candidate.id === id);
+			if (!routine || !isTriggeredBy(routine, "webhook")) return;
+			this.#trigger(routine, [event], this.#deps.now());
+			if (await this.#deps.fullyAwake()) await this.#drainUnlessHeld();
+		});
+	}
+
+	/** Claims a run of `routine` for `seen`, or adds them to its triggered run that is still queued. */
+	#trigger(routine: Routine, seen: TriggerEvent[], now: number): void {
+		if (seen.length === 0) return;
+		const waiting = routine.runs.find(run => run.outcome.kind === "queued" && run.triggeredBy.length > 0);
+		if (waiting) this.#deps.file.addTriggerEvents(routine.id, waiting.at, seen);
+		// Runs are keyed by their time, so a second claim in the same millisecond takes the next one.
+		else this.#claim(routine, Math.max(now, (routine.runs[0]?.at ?? 0) + 1), seen);
 	}
 
 	/** Starts the queued runs unless unattended work waits, which leaves them queued for a later tick; a run the user asked for with **Run now** does not wait. */

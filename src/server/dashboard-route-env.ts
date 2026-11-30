@@ -24,6 +24,7 @@ import type { PhoneAccessRoutesEnv } from "./phone-access-routes";
 import type { ProcessSettingsFile } from "./process-settings-file";
 import type { ReviewDrafts } from "./review-drafts";
 import type { RouteEnv } from "./routes";
+import type { RoutineRoutesEnv } from "./routine-routes";
 import type { SelfUpdate } from "./self-update";
 import type { SessionFiles } from "./session-files";
 import type { ResourceHistory } from "./resource-history";
@@ -57,6 +58,8 @@ export interface DashboardRouteParts {
 	resourceHistory: ResourceHistory;
 	/** The workspaces sessions count in: live ones first, then saved ones newest first. */
 	knownWorkspaces(): string[];
+	/** What a routine's webhook reads and starts. */
+	routineHooks: RoutineRoutesEnv;
 	/** The known workspaces and the ones Settings added, without the hidden ones. */
 	workspaceCwds(): string[];
 }
@@ -134,5 +137,6 @@ export function dashboardRouteEnv(parts: DashboardRouteParts, guards: Guards, bu
 			},
 		},
 		phoneAccess,
+		routines: parts.routineHooks,
 	};
 }
