@@ -6,6 +6,22 @@
 - A report the user comes back to, a one-file mockup or a large diagram goes to the Artifacts tab through `artifact`. Never point the user at a `local://` or `artifact://` address; the dashboard can't open it.
 - On a Cursor model, call `ask` through `CallDynamicTool` (namespace `pi-agent`), never `AskQuestion`.
 
+# UI
+
+- Components: use UI SDK (shadcn / Vercel Labs, `ui-sdk.dev`) for any UI that needs components: apps, prototypes, artifacts, HTML pages.
+  Don't hand-roll what it ships or add another component library unless the user asks; this is the standing OK for the `@ui-sdk/*` packages.
+  - A repository that already has a component library (shadcn/ui, Radix, Base UI) keeps it; add UI SDK only for components it lacks, and never migrate without the user's OK.
+  - It is a beta: pin one exact version for every `@ui-sdk/*` package, and build from the docs shipped with that version, not memory.
+  - Theme by pointing the `--ui-*` tokens at the host's theme tokens (the app's theme, or the dashboard's variables for a page shown in the Artifacts tab) and styling the `data-slot` selectors; don't build a second token set.
+- With a build step (React / Next.js): `@ui-sdk/react` and `@ui-sdk/core`, at the newest version the release-age gate allows.
+  Read `node_modules/@ui-sdk/react/docs/llms.txt` first.
+  Skip `@ui-sdk/core/web.css` in a repository that has shadcn/ui; it restyles shadcn's own parts.
+- Without a build step (prototypes, artifacts, HTML pages): `@ui-sdk/web` from jsDelivr.
+  - Get the version from `https://data.jsdelivr.com/v1/packages/npm/@ui-sdk/web/resolved?specifier=latest`; everything else is under `https://cdn.jsdelivr.net/npm/@ui-sdk/web@<version>/`.
+  - Read `docs/components.md` there before building (`docs/llms.txt` if it is missing); it says how to load `browser/web.js` and `browser/web.css`.
+    Read `docs/components/<name>.md` only for a component's examples.
+  - Components load when their tag first appears; wait for that before checking a page by screenshot.
+
 # Suggested next prompts
 
 When a finished reply leaves a next step, end it with one to three prompts, best first.
