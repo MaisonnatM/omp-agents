@@ -13,7 +13,7 @@ const DESKTOP_DIR = import.meta.dir;
 /** The packaged app's `appId` in package.json, so both share their macOS preferences. */
 const BUNDLE_ID: string = JSON.parse(readFileSync(join(DESKTOP_DIR, "package.json"), "utf8")).build.appId;
 
-/** Resolving Electron's path downloads its binary into `dist` when missing; Electron 44 has no install step that does it. */
+/** Resolving Electron's path downloads its binary into `dist` when missing; Electron's package has no install step that does it. */
 const ELECTRON_BINARY: string = require("electron");
 const ELECTRON_DIST = join(DESKTOP_DIR, "node_modules", "electron", "dist");
 const ICON = join(DESKTOP_DIR, "icon.png");
