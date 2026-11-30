@@ -5,10 +5,13 @@
  */
 import { worktreeOnBranch } from "../git";
 import { ompDaemons, startOwnedService } from "../omp/daemons";
+import type { UnitSnapshot } from "../omp/module-types/processes";
+import { descendants, OMP_WORKER_PREFIX, type ProcessTable, readProcessTable } from "../process-census";
 import type { BoardPlayground, BoardPlaygroundRequest, DevServerStart } from "../shared/processes";
 import { type BoardTask, branchOf } from "../../templates/omp/agent/extensions/board/log";
 import { isObject, type Parsed } from "../json";
 import { startDevServer } from "./dev-server";
+import { readListeningPorts } from "./session-processes";
 import { checked } from "./http";
 import type { RouteKit, Routes } from "./route-kit";
 
@@ -34,29 +37,62 @@ export async function stopPlayground(task: number): Promise<void> {
 	await Promise.all((await daemons.readServices()).filter(unit => unit.owner === owner).map(unit => daemons.stopService(unit)));
 }
 
-/** Starts, or restarts, Board task `task`'s playground in the worktree of `workspace`'s repository on `branch`, on `port` when given. */
-export async function startPlayground({ task, workspace, branch }: BoardPlaygroundRequest, port?: number): Promise<DevServerStart> {
+/**
+ * Starts, or restarts, Board task `task`'s playground in the worktree of `workspace`'s repository on `branch`, on `port`
+ * when given; `replace` stops the task's running playground first.
+ */
+export async function startPlayground({ task, workspace, branch }: BoardPlaygroundRequest, port?: number, replace = true): Promise<DevServerStart> {
 	const worktree = await worktreeOnBranch(workspace, branch);
 	if (!worktree) return { fallback: `no worktree has ${branch} checked out` };
-	await stopPlayground(task);
+	if (replace) await stopPlayground(task);
 	return startDevServer(playgroundOwner(task), worktree.path, startOwnedService, port);
 }
 
+/** The command of a service a session's bash tool started: what follows `--` in omp's shell worker's command line; `null` for any other service. */
+export function sessionCommandOf(command: string | undefined): string | null {
+	if (!command?.includes(OMP_WORKER_PREFIX)) return null;
+	const at = command.indexOf(" -- ");
+	return at < 0 ? null : command.slice(at + 4).trim() || null;
+}
+
+/** The first TCP port `unit`'s processes, or the processes under them, listen on; `null` when none does. */
+function portOf(unit: UnitSnapshot, table: ProcessTable, ports: Map<number, number[]>): number | null {
+	for (const pid of unit.pids) {
+		for (const each of [pid, ...descendants(table, pid).keys()]) {
+			const port = ports.get(each)?.[0];
+			if (port !== undefined) return port;
+		}
+	}
+	return null;
+}
+
 /**
- * Hands the **Start dev server** service of `sessionId`, a session of Board task `task` that is about to end, to the task:
- * it stops the session's and starts the playground on the same port, so the address the session gave keeps working.
- * Nothing happens when the task has no branch, already runs a playground, or the session runs no such service.
+ * Hands the dev servers of `sessionId`, a session of Board task `task` that is about to end, to the task, so every
+ * address the session gave keeps working: the end of the session would stop them. Each **Start dev server** service
+ * (`dev-<port>`), and each service the session's bash tool started that listens on a port, stops and starts again as
+ * the task's playground on the same port. Nothing happens when the task has no branch.
  */
 export async function adoptPlayground(task: BoardTask, sessionId: string): Promise<void> {
 	const branch = branchOf(task);
 	if (branch === null) return;
 	const daemons = ompDaemons();
-	const units = await daemons.readServices();
-	if (units.some(unit => unit.owner === playgroundOwner(task.id))) return;
-	const dev = units.find(unit => unit.owner === sessionId && PORT.test(unit.key));
-	if (!dev) return;
-	await daemons.stopService(dev);
-	await startPlayground({ task: task.id, workspace: task.workspace, branch }, Number(PORT.exec(dev.key)![1]));
+	const owned = (await daemons.readServices()).filter(unit => unit.owner === sessionId);
+	if (owned.length === 0) return;
+	const [table, ports] = await Promise.all([readProcessTable(), readListeningPorts()]);
+	for (const unit of owned) {
+		const dev = PORT.exec(unit.key)?.[1];
+		if (dev) {
+			await daemons.stopService(unit);
+			await startPlayground({ task: task.id, workspace: task.workspace, branch }, Number(dev), false);
+			continue;
+		}
+		const command = sessionCommandOf(unit.command);
+		const port = table && ports ? portOf(unit, table, ports) : null;
+		if (command === null || !unit.cwd || port === null) continue;
+		await daemons.stopService(unit);
+		const outcome = await startOwnedService(unit.cwd, playgroundOwner(task.id), { name: `dev-${port}`, command, env: { PORT: String(port) }, readyPort: port });
+		if ("ended" in outcome) console.error(`omp-agents: ${unit.key} of Board task #${task.id} did not start again as its playground: ${outcome.ended}`);
+	}
 }
 
 function parseRequest(value: unknown): Parsed<BoardPlaygroundRequest & { action: "start" | "stop" }> {

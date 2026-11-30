@@ -47,6 +47,8 @@ export interface UnitSnapshot {
 	/** The omp session id of the session that started it; omp's shared browser has none. */
 	owner?: string;
 	command?: string;
+	/** The directory a `proc` unit runs in. */
+	cwd?: string;
 	/** False for a unit the daemon cannot wait on, such as one read from its store while no daemon runs. */
 	supervised: boolean;
 }
