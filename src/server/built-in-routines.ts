@@ -3,6 +3,7 @@
  * added once: one you delete stays deleted.
  */
 import { join } from "node:path";
+import { BODY_MAX, LINE_MAX } from "../../templates/omp/agent/extensions/project-memory/contract";
 import { BOARD_FILE } from "../board-module";
 import { JsonFile } from "../fs";
 import { isTexts } from "../json";
@@ -68,6 +69,41 @@ export const ROUTINE_RECEIPT_PROMPT = [
 	"If no routine ran this week, say so in one line.",
 ].join("\n");
 
+/**
+ * What the nightly memory dreaming reads, the Workspace repository's project memory and its last day of sessions, and
+ * the numbered proposal it posts. It changes no memory until the user picks items, then applies them in one batch.
+ */
+export const MEMORY_DREAMING_PROMPT = [
+	"Tidy this Workspace repository's project memory: propose merges, deletions, rewrites, and new memories from the last day of work, and change nothing until I pick what to apply.",
+	"Until I answer, do not call `project_memory` with `ops`, and do not edit, commit, or push anything in any repository.",
+	"",
+	"First read the memory:",
+	"- Call `project_memory` with no arguments for the index, then `read` the body of every memory whose line alone does not tell whether it is still true.",
+	"",
+	"Then read the last day of this repository's sessions, through eval's `archive`:",
+	"- `archive.sessions(project=\"*\", since=\"24h\", limit=500)`, keeping the sessions whose `project` is this repository's main checkout, a path `git worktree list` prints, or a path in the folder those worktrees share, since a landed worktree is often removed by now.",
+	"- For each, its `recap`, then `archive.transcript(id)` where the recap does not say what was decided or learned; zoom with `turns` and a larger `budget` only on the turns that matter.",
+	"- Look for decisions I stated, facts the code does not show, mistakes that cost a retry, and anything that contradicts a memory.",
+	"",
+	"Then find what to propose:",
+	"- Merges: memories that say the same thing; name the slugs, the one to keep, and its new line and body.",
+	"- Deletions and rewrites: memories that are stale or that the code, a commit, or a session contradicts; give that evidence, by file, commit, or session id, and for a rewrite the new line and body.",
+	"- New memories: decisions, facts, and lessons from the day that no memory holds yet, each with its kind (decision, fact, or lesson), slug, line, and body, and the session it came from.",
+	`- Keep each line self-contained and at most ${LINE_MAX} characters, and each body at most ${BODY_MAX}. Leave out what one session alone needs, and what the code or the docs already say.`,
+	"",
+	"Then mark this Board task done with `board` (`action: done`), its text one numbered proposal, one item per change, numbered from 1 across merges, deletions, rewrites, and new memories.",
+	"End the text with a Suggestions block that uses the items' real numbers, such as:",
+	"",
+	"Suggestions:",
+	"1. Go all",
+	"2. Do 1 and 3",
+	"",
+	"If nothing is worth proposing, mark the Board task done quietly (`quiet: true`, or `--quiet` from bash) with one line saying so.",
+	"",
+	"When I answer with the items to apply, call `project_memory` once with every picked item in one `ops` batch, which applies all or nothing, after reading the index again: if a picked memory changed since the proposal, leave that item out and say so.",
+	"Then mark the Board task done with what was applied and what was not.",
+].join("\n");
+
 /** The built-in routines, in the order they are added. */
 export const BUILT_IN_ROUTINES: readonly RoutineSpec[] = [
 	{
@@ -86,6 +122,15 @@ export const BUILT_IN_ROUTINES: readonly RoutineSpec[] = [
 		schedules: [{ kind: "weekly", days: [5], time: { hour: 17, minute: 0 } }],
 		triggers: [],
 		task: { kind: "prompt", prompt: ROUTINE_RECEIPT_PROMPT },
+		enabled: false,
+	},
+	{
+		id: "memory-dreaming-nightly",
+		workspace: sourceDir,
+		name: "Nightly memory dreaming",
+		schedules: [{ kind: "weekly", days: [0, 1, 2, 3, 4, 5, 6], time: { hour: 3, minute: 0 } }],
+		triggers: [],
+		task: { kind: "prompt", prompt: MEMORY_DREAMING_PROMPT },
 		enabled: false,
 	},
 ];

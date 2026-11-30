@@ -23,6 +23,7 @@ import { sessionRoutes } from "./session-routes";
 import { phoneAccessRoutes, type PhoneAccessRoutesEnv } from "./phone-access-routes";
 import { syncRoutes, type SyncRoutesEnv } from "./sync-routes";
 import { artifactRoutes, type ArtifactRoutesEnv } from "./artifact-routes";
+import { routineRoutes, type RoutineRoutesEnv } from "./routine-routes";
 
 /** Everything the HTTP API reads, by concern. */
 export interface RouteEnv {
@@ -39,6 +40,8 @@ export interface RouteEnv {
 	processes: ProcessRoutesEnv;
 	storage: StorageRoutesEnv;
 	phoneAccess: PhoneAccessRoutesEnv;
+	/** What a routine's webhook reads and starts. */
+	routines: RoutineRoutesEnv;
 	/** What the modules' routes read of the core. */
 	modules: ModuleCore;
 }
@@ -70,6 +73,7 @@ export function createRoutes(env: RouteEnv): Routes {
 		...storageRoutes(kit, env.storage, env.sessions),
 		...moduleRoutes(kit, env.modules),
 		...phoneAccessRoutes(env.guards, env.phoneAccess),
+		...routineRoutes(env.guards, env.routines),
 	};
 	return { ...routes, ...activityRoutes(kit, env.activity, routes) };
 }

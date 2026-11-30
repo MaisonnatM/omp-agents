@@ -228,6 +228,18 @@ describe("BoardRunner", () => {
 		expect(prompt).not.toMatch(/claim it|renew|lease|end_session/);
 	});
 
+	test("the start prompt lists the Board task's outcomes and asks for a report on each before done; one without outcomes asks for none", async () => {
+		const board = harness();
+		board.runner.changed();
+		board.apply({ op: "post", by: { kind: "user" }, workspace: "/w", title: "First", outcomes: ["Tests pass", "The page shows it"] });
+		board.apply({ op: "post", by: { kind: "user" }, workspace: "/w", title: "Second" });
+		await settle();
+		const [first, second] = board.starts.map(start => start.prompt);
+		expect(first).toContain("(action outcome, task 1,");
+		expect(first).toContain("   1. Tests pass\n   2. The page shows it\n2. Mark Board task #1 done");
+		expect(second).not.toContain("action outcome");
+	});
+
 	test("a routine's Board task tells its session to mark it done quietly when it found nothing to report, and a user's does not", async () => {
 		const board = harness();
 		board.runner.changed();

@@ -14,7 +14,10 @@ The name is not `board.json`, which an older Board kept and `src/server/project-
 `templates/omp/agent/extensions/board/log.ts` holds the events, their parser `parseChange`, and the fold the server, the page, and the tool share: `applyChange` checks a change against the Board and returns it with its event, or the reason it is refused, and `readLog` folds a whole log, skipping a line it cannot read.
 It imports nothing, so the starter kit can ship it.
 
-- `post` adds a Board task in a Workspace with a title, text, labels, and the Board tasks it `needs`.
+- `post` adds a Board task in a Workspace with a title, text, labels, the Board tasks it `needs`, and its `outcomes`, at most `MAX_OUTCOMES` lines of its "done when" checklist, each folded into `BoardTask.outcomes` as `{ text, met: null, proof: "" }`; a post from an older log reads with none.
+- `outcome` reports one of those, by its 0-based `index`, as `met` or not with its `proof`, from the session that holds the Board task while it is not done; a report again replaces the last one.
+  `done` is refused while an outcome is unreported, and the refusal lists each; one not met does not block it.
+  A reply or a failed merge that reopens the Board task makes each outcome not met unreported again and keeps the met ones.
 - `reply` adds a reply to its Board thread.
 - `edit` replaces the text of the user's own Board task, whose title becomes its first line, or of their reply at index `reply` in `replies`, and sets its `editedAt`; only the page sends it, as the user.
 - `close` marks a Board task that is not done done as the user, with a `closed` note; only the page sends it, and the runner ends the session that held it.
@@ -83,7 +86,8 @@ When the runner's sweep ends a Board session, `adoptPlayground` stops each of it
 ## The agent side
 
 The starter kit's `board` extension in `templates/omp/agent/extensions/board.ts` reads `board-events.jsonl` and never writes it.
-Its `board` tool's actions are post, reply, claim, done, list, and read; a change is checked with `refusal` against the Board it read, then left in `board-changes/` through `extensions/inbox/client.ts`, which the module's `JsonInboxDir` drains while its server owns the lock, passing each file's name as the change's `request`, and the tool waits up to six seconds to see it land.
+Its `board` tool's actions are post, reply, claim, outcome, done, list, and read; a change is checked with `refusal` against the Board it read, then left in `board-changes/` through `extensions/inbox/client.ts`, which the module's `JsonInboxDir` drains while its server owns the lock, passing each file's name as the change's `request`, and the tool waits up to six seconds to see it land.
+The tool's outcome action takes a 1-based `index`, as read lists them, and `board-runner.ts` lists a Board task's outcomes in its session's prompt with a step to report each before done.
 A post's `workspace` must be an absolute path; the tool resolves one against the session's directory.
 A session acts as its top-level session: `topSessionId` walks a subagent's session file up to the session that started it.
 A post goes to the Workspace of the session's directory, the main checkout of a linked worktree, unless it names another.

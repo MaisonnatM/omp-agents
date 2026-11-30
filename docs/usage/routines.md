@@ -25,8 +25,12 @@
     What already waits when you sign in starts nothing.
   - **When a pull request waits on you**: one of yours, or one waiting on your review, comes to wait on you, such as a review asked of you, its checks failing, a conflict, comments to address, or it becoming ready to merge.
     A draft, checks still running, or a session at work on it, such as one pushing a fix, starts nothing until it ends waiting on you.
+  - **When its webhook is called**: a program on this computer, such as a script or a deploy, sends a `POST` to the address the editor shows, for example `curl -X POST --data 'Deploy done' <address>`.
+    **Copy** copies the address, and **Regenerate** makes a new one, so the old one stops working once you save.
+    The run gets what it sent: its first line titles the run, and JSON comes laid out under the title **Webhook**.
+    Only this computer can call it, and only with the whole address; a body over 64 KB is refused.
 
-  They watch what the bell already reads: Slack and pull requests every 2 minutes.
+  Slack and pull requests are what the bell already reads, every 2 minutes.
   Everything that happened between two checks starts one run, and the run gets what the trigger saw: a Board task gets it after the routine's instructions, as data rather than as instructions, and a command gets it as a JSON list in `$ROUTINE_TRIGGERS`, which is `[]` when a schedule or **Run now** started it.
   What happened while the dashboard was quit starts nothing when it comes back, nor does what was already there when it started.
   A triggered run leaves the schedules alone: an hourly routine still runs on the hour.
@@ -66,7 +70,7 @@
 - Once a day, and as it starts, the dashboard that runs the routines checks the runs of the last day and raises one notification, under **Routines** in [Notifications](notifications.md), for the runs that errored.
   A run errored when it hit an error, its command failed, or its Board task's session ended on a provider's error.
   A run that was short, late, or ended with no reply raises no notification.
-- The dashboard adds two routines of its own, each once, each paused until you turn it on, and each in the omp-agents checkout's Workspace.
+- The dashboard adds three routines of its own, each once, each paused until you turn it on, and each in the omp-agents checkout's Workspace.
 - **Friday routine receipt** runs on Fridays at 17:00 once on.
   It reads the week's runs and their cost from `routines.json` and replies with one table: each routine's runs, useful runs (not marked done quietly, skipped, or failed), tokens, cost, and a verdict to keep it, slow it down, or retire it. It changes no routine.
 - **Weekly harness review** is paused; turn it on to run it on Mondays at 9:00.
@@ -75,6 +79,13 @@
   It groups by cause the failures and the pull requests whose fixes hit the round limit or stalled, proposes exactly one harness change as a decision for you, and lists five past failures to replay to test that change.
   It saves those five as replay tasks, and its reply, in `~/.cache/omp-harness-review/`, and ends with the command that replays them on the worker model once the change lands.
   It edits no repository and writes nothing outside that folder.
+  If you delete it, it does not come back.
+- **Nightly memory dreaming** is paused; turn it on to run it every night at 3:00.
+  It reads the Workspace repository's project memory, the one the Memory page shows, and that repository's sessions of the last day.
+  It then marks its Board task done with one numbered proposal: memories to merge, memories to delete or rewrite because they are stale or contradicted, with the evidence, and new decisions, facts, and lessons from the day.
+  It changes nothing by itself: pick a suggestion such as **Go all** or **Do 1 and 3**, or reply with the numbers you want, and the session applies those items together.
+  A night with nothing worth proposing ends quietly, with one line and no notification.
+  To tidy another repository's memory, add the same routine in that repository's Workspace.
   If you delete it, it does not come back.
 - Routines that belonged to a Bot move to that Bot's directory as their Workspace as the dashboard that runs the routines starts or takes over, with the Bot's model, and with the Bot's job and memory added to their instructions under **Job** and **Memory**; a routine whose Bot is gone is dropped.
   The routines file from before is kept as `routines.json.before-board`, and the Bots file as `bots.json.migrated`; if a routine cannot move, both stay as they are and the log says which.

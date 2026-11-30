@@ -121,3 +121,4 @@ An error is `{ error, conflict? }` with the HTTP status.
 Any other `/api/` path answers a JSON 404.
 The page reports a response that is not JSON with its status and text.
 Every endpoint needs the access token as `Authorization: Bearer <token>`, and the routes that an image, a video, or a frame loads also take the media key as `?key=`; see [SECURITY.md](../../SECURITY.md).
+A routine's webhook, `POST /api/routines/<id>/hook/<token>`, is the one exception: it takes the routine's webhook token in its path instead, and answers only at the loopback address; see [Routines](routines.md#webhooks).

@@ -173,13 +173,22 @@ A routine marked "Add to every new Workspace" is copied into each Workspace you 
 _Avoid_: Cron job, automation
 
 **Trigger**:
-What also starts a routine's run when something new happens: a Slack message waiting on you or a pull request changing status.
+What also starts a routine's run when something happens: a Slack message waiting on you, a pull request changing status, or a call to the routine's webhook.
 The run gets what the trigger saw.
-_Avoid_: Hook, webhook, event listener
+_Avoid_: Hook, event listener
+
+**Webhook**:
+A trigger that starts a run of one routine when a program on this computer sends a `POST` to the routine's own address, whose secret token only that routine has.
+The run gets the request's body.
+_Avoid_: Hook URL, callback
 
 **Scheduled send**:
 One message to a session, or one new session's start, that waits for a time.
 _Avoid_: Delayed message, routine
+
+**Memory dreaming**:
+The built-in routine **Nightly memory dreaming**: each night it reads a repository's project memory and its last day of sessions, and proposes numbered merges, deletions, rewrites, and new memories, which it applies only once you pick them.
+_Avoid_: Memory cleanup, consolidation, memory review
 
 **Owner**:
 The one server that holds `server.lock` and runs the unattended work.
@@ -198,6 +207,10 @@ _Avoid_: Task (omp's task tool), todo (omp's todo tool), ticket, issue
 **Board thread**:
 A Board task and the replies under it: what you and its sessions said, ending on the outcome of the session that did the work.
 _Avoid_: Thread (alone), conversation, session
+
+**Outcome**:
+One line of a Board task's "done when" checklist, a result its session must report as met or not met, with its proof, before it marks the Board task done.
+_Avoid_: Acceptance criterion, goal, check (see the repository's checks)
 
 ## Sport
 

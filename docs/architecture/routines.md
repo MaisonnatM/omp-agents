@@ -65,6 +65,10 @@ It then reads the last week of `ship-trace.jsonl` for every repository, with the
 It saves those five with `model-replay.ts candidates --sessions` as `<today>-tasks.json` and its reply as `<today>-review.md` in that folder, and ends with the `model-replay.ts run` command, on the `task` role's model and out to `<today>/`, to run once the change lands; see [Worker model replay](token-cost.md#worker-model-replay).
 It forbids editing, committing, or pushing in any repository and running `run` or `judge`, and writes only under `~/.cache/omp-harness-review/`.
 Since a replay loads no extension but `cache-tail.ts`, a proposed extension change names instead the [Evals](evals.md) run that would measure it with the full harness, such as its `--disable-extensions` arm, which the review does not run.
+The third is **Nightly memory dreaming**, disabled, every day at 3:00.
+Its prompt, `MEMORY_DREAMING_PROMPT`, reads the Workspace repository's project memory through the `project_memory` tool and the last 24 hours of that repository's sessions through eval's `archive`, those of its main checkout and its worktrees, removed ones included.
+It forbids writing memory, editing, committing, or pushing until the user answers, and marks its Board task done with one numbered proposal of merges, deletions and rewrites with their evidence, and new decisions, facts, and lessons, ending in a Suggestions block such as `Go all` and `Do 1 and 3`, or quietly with one line when it has nothing to propose.
+On the user's reply, the session applies the picked items in one `project_memory` `ops` batch, all or nothing, after reading the index again and leaving out an item whose memory changed since.
 
 ## The runner
 
@@ -112,7 +116,8 @@ Its `held` is why the queued runs wait to start, sent only by the owner, else `n
 
 ## Triggers
 
-A trigger is a kind of thing that happened, `slack` or `pull-request`, that also starts a run of each enabled routine that lists it.
+A trigger is a kind of thing that happened, `slack`, `pull-request`, or `webhook`, that also starts a run of each enabled routine that lists it.
+Slack and pull requests are below; a webhook is under [Webhooks](#webhooks).
 Triggers add no integration of their own: they read what the bell's checks already fetch, in `src/server/notices.ts`.
 The `Dashboard` wraps two of the `NoticeSources`, `pullRequests` and `slack`, so each answer also goes, unchanged, through the helpers in `src/server/routine-triggers.ts`, which turn it into sightings.
 A sighting has an id that names what it saw in the state it saw it, and a scope, which one answer covers:
@@ -135,6 +140,15 @@ A command gets the events as a JSON list in the `ROUTINE_TRIGGERS` environment v
 Each event carries its kind, a title, a detail of at most 2,000 characters, and a link when it has one.
 The pull request and Slack checks run on the 2-minute activity tick, which checks both while a page listens; while none does, the owner checks only the kinds an enabled routine has a trigger for, by `watchedKinds`, and another server checks nothing.
 A page that opens after a tick checked only some kinds checks both again.
+
+## Webhooks
+
+A `webhook` trigger keeps a token, 32 random bytes as base64url, in `routines.json` beside its kind: `{ "kind": "webhook", "token": "<token>" }`.
+The editor makes one with `newHookToken` in `src/routines.ts` when the trigger is first checked, and **Regenerate** makes another; the `save_routine` tool keeps the stored token or makes one, so an agent never picks it.
+`POST /api/routines/<id>/hook/<token>`, in `src/server/routine-routes.ts`, needs no access token: the webhook's token is its only credential, compared in constant time by `tokenMatches`.
+It answers 403 unless the `Host` is the loopback address, so Phone access's tailnet address cannot reach it; 404 for an unknown routine, one without a webhook, or a wrong token; 413 for a body over 64 KiB; 409 when the routine is off, runs on another computer, or another server owns routines; else 202.
+`webhookEvent` in `src/server/routine-triggers.ts` turns the body into one event: JSON pretty-printed under the title `Webhook`, else the text under its first line, cut to the 2,000 characters an event keeps, with no link.
+`RoutineRunner.hook` claims a run of that routine only, any day of the week, as `fire` claims one, so a call while its triggered run is still queued joins that run.
 
 ## One server runs the unattended work
 
