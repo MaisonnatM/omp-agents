@@ -34,6 +34,7 @@ import type { LiveSessionProcesses, ProcessSettings, SessionProcess, SessionProc
 import type { AutoStop, Footprint, MemoryReading, Owner, ResourceSample, ResourcesView, StrayReason } from "../shared/resources";
 import type { HostStatus } from "../shared/sessions";
 import { errorText } from "../json";
+import { landingCommands } from "../../templates/omp/agent/extensions/land/lander";
 import { decide, type Decision, type PolicyStray, type Stop, strayOwner } from "./memory-policy";
 
 /** How long a stopped job gets to exit on SIGTERM before SIGKILL. */
@@ -48,7 +49,7 @@ export const STRAY_STOP_ID = "stray";
 /** How many automatic stops {@link SessionProcessWatch.view} lists, newest first. */
 const KEPT_STOPS = 100;
 
-const OWNER_KINDS: readonly Owner["kind"][] = ["session", "stray", "mcp", "process", "heavy", "dashboard"];
+const OWNER_KINDS: readonly Owner["kind"][] = ["session", "stray", "mcp", "process", "heavy", "land", "dashboard"];
 
 /** A live session, as the roster has it. */
 export interface WatchedSession {
@@ -524,6 +525,13 @@ function footprintsOf(sessions: readonly WatchedSession[], found: Sample, strays
 	}
 	// A keeper this server started is its child until the server restarts; its tree is the session's or the stray's.
 	const kept = new Set(keepers.flatMap(keeper => treeOf(table, keeper.keeperPid).map(row => row.pid)));
+	// A landing's setup and checks run under the server; each branch's get a row of their own.
+	const landing = new Map<string, ProcessRow[]>();
+	for (const [pid, branch] of landingCommands) landing.set(branch, [...(landing.get(branch) ?? []), ...treeOf(table, pid)]);
+	for (const [branch, rows] of landing) {
+		for (const row of rows) kept.add(row.pid);
+		footprints.push({ owner: { kind: "land", branch }, memoryBytes: memoryOf(rows), processCount: rows.length, stoppable: false });
+	}
 	const server = treeOf(table, process.pid).filter(row => !kept.has(row.pid));
 	footprints.push({ owner: { kind: "dashboard", part: "server" }, memoryBytes: memoryOf(server), processCount: server.length, stoppable: false });
 	return footprints.sort((a, b) => b.memoryBytes - a.memoryBytes);

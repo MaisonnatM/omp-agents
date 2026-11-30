@@ -22,7 +22,7 @@ const NOW = Date.parse("2026-11-27T12:00:00Z");
 const sample = (at: number): ResourceSample => ({
 	at,
 	reading: { pressure: "normal", totalBytes: 24, availableBytes: 12, swapUsedBytes: 0, swapOutBytesPerMin: 0, swapOutBytes: 0, calmTicks: 0, at },
-	byClass: { session: 1, process: 0, stray: 0, mcp: 0, heavy: 0, dashboard: 2 },
+	byClass: { session: 1, process: 0, stray: 0, mcp: 0, heavy: 0, land: 0, dashboard: 2 },
 	jetsam: [],
 });
 
