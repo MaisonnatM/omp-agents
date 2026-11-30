@@ -2,7 +2,9 @@
 import { IconGit, IconGithub, IconLinear, IconSquareArrowTopRight } from "central-icons";
 import type { ComponentType, ReactNode } from "react";
 import { cn } from "@/lib/utils";
-import type { PullRequest } from "../../../src/shared/github";
+import type { PullRequest, PullRequestDetail } from "../../../src/shared/github";
+import { useRead } from "../../reads";
+import { STATE_ICON } from "../pull-requests/avatars";
 import type { SessionFacts } from "../../../src/shared/sessions";
 import { type BoardTask, startedOn } from "../../../templates/omp/agent/extensions/board/log";
 import { revealDetailsTab } from "../../details-tabs";
@@ -69,7 +71,7 @@ function ServiceTile({ kind }: { kind: Kind }) {
 	);
 }
 
-type Described = { kind: Kind; key: string; verb: string; title: string; mono: boolean; href?: string; onClick?: () => void };
+type Described = { kind: Kind; key: string; verb: string; title: string; mono: boolean; href?: string; onClick?: () => void; pullRequest?: PullRequest };
 
 function describe(action: BoardAction): Described {
 	switch (action.kind) {
@@ -86,6 +88,7 @@ function describe(action: BoardAction): Described {
 				title: `${owner}/${repo}#${number}`,
 				mono: false,
 				href: `https://github.com/${owner}/${repo}/pull/${number}`,
+				pullRequest: action.pullRequest,
 			};
 		}
 	}
@@ -127,4 +130,38 @@ export function SessionActions({ actions }: { actions: BoardAction[] }) {
 			))}
 		</ul>
 	);
+}
+
+/** The pull requests and Linear issues every session on `task` touched, as a row of small chips under its message on the Board's main list: a pull request opens on GitHub, an issue opens the thread's **Linear** tab at `href`. */
+export function TaskLinks({ actions, href }: { actions: Map<string, BoardAction[]>; href: string }) {
+	const items = [...actions.values()].flat().filter(action => action.kind !== "branch").map(describe);
+	if (items.length === 0) return null;
+	return (
+		<ul aria-label="Links" className="mt-1 flex flex-wrap items-center gap-1">
+			{items.map(item => (
+				<li key={item.key}>
+					<a
+						href={item.href ?? href}
+						{...(item.href ? { target: "_blank", rel: "noreferrer" } : { onClick: item.onClick })}
+						title={`${item.verb} ${item.title}`}
+						className="flex items-center gap-1.5 rounded-md py-0.5 pr-2 pl-0.5 text-xs font-medium text-foreground ring-1 ring-border ring-inset hover:bg-muted"
+					>
+						<ServiceTile kind={item.kind} />
+						{item.title}
+						{item.pullRequest && <PullRequestState pr={item.pullRequest} />}
+					</a>
+				</li>
+			))}
+		</ul>
+	);
+}
+
+const STATE_WORD: Record<PullRequestDetail["state"], string> = { open: "Open", draft: "Draft", merged: "Merged", closed: "Closed" };
+
+/** A pull request's state on GitHub, in its state's color, once GitHub answers. */
+function PullRequestState({ pr }: { pr: PullRequest }) {
+	const read = useRead<Pick<PullRequestDetail, "title" | "state">>(`/api/pull-request/title?${new URLSearchParams({ owner: pr.owner, repo: pr.repo, number: String(pr.number) })}`);
+	if (!read.data) return null;
+	const [, color] = STATE_ICON[read.data.state];
+	return <span className={cn("font-semibold", color)}>{STATE_WORD[read.data.state]}</span>;
 }

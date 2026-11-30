@@ -14,6 +14,7 @@ The dashboard shows the same lines in Settings › What's new.
 - A routine run that stops without closing its Board task now gets one reminder to close it, so fewer tasks sit on **Waiting for your reply**.
 - A Board task waiting on you now has a **Dismiss** button beside it, which closes it and ends its session.
 - On the Board, each Workspace in the sidebar shows how many of its sessions are running, with a spinner beside its count.
+- Each Board message now shows how it ended, Done, Merged or Closed, next to its replies, and chips for the pull requests and Linear tickets its sessions worked on.
 - Agents that change how a screen looks must now show a screenshot before and after the change, in their reply and in the Board thread.
 - Merge on main no longer fails on a busy Mac: each test now gets 20 seconds instead of 5 before it counts as failed.
 - With omp 19.3.0, questions a session asks you together still come as one card, and your answers go back in one go.

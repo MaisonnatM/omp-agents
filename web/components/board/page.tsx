@@ -4,8 +4,9 @@
  * task's Board thread at the right, as Slack's thread pane. The header's search field, as Slack's, shows its results in
  * place of the Board tasks. The sidebar lists the Workspaces, in `./sidebar.tsx`.
  */
-import { IconAiBotHead, IconArrowUpRight, IconBubble3, IconChevronRightSmall, IconCrossMedium, IconHashtag, IconMagnifyingGlass } from "central-icons";
+import { IconAiBotHead, IconArrowUpRight, IconBubble3, IconChevronRightSmall, IconCircleCheck, IconCrossMedium, IconHashtag, IconMagnifyingGlass } from "central-icons";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { cn } from "@/lib/utils";
 import type { PastSession, PromptImage, RosterHost, View } from "../../../src/shared/sessions";
 import type { TrustAsk } from "../../../src/shared/project-trust";
 import { type Workspace, workspaceName } from "../../../src/shared/workspaces";
@@ -43,10 +44,10 @@ import { boardWorkspaces, hashForBoard, hashForThreads, revealSessionTab, reveal
 import { ThreadsList } from "./threads-view";
 import { replyText } from "./search";
 import { BoardSearchField, type BoardSearchFieldHandle, SearchResults } from "./search-view";
-import { boardActions, SessionActions } from "./actions";
+import { boardActions, SessionActions, TaskLinks } from "./actions";
 import { BoardNoteLine, isThreadNote } from "./board-note";
 import { RoutineIds } from "./routine-author";
-import { threadSession, type Work, workOf } from "./work";
+import { type Finish, finishOf, threadSession, type Work, workOf } from "./work";
 import { authorKey, BoardText, CloseTaskButton, continues, DayDivider, DismissButton, EditButton, MarkUnreadButton, MessageEditor, MessageRow, sameDay, TaskBody, WorkingLine, WorkLabel, Avatar } from "./messages";
 import { markSeen, said, unreadOf, useSeen } from "./seen";
 import { ChannelUnreadPills, taskItemId, ThreadNewReplies } from "./unread-jump";
@@ -246,15 +247,16 @@ function TaskMessage({ state, task, sessions, held, open, grouped, href, disable
 		<MessageRow by={task.by} at={task.at} sessions={sessions} state={state} workspace={task.workspace} grouped={grouped} highlighted={open} unread={unread > 0} toolbar={toolbar}>
 			<TaskBody short task={task} editor={editing ? <MessageEditor text={task.text || task.title} onSave={text => onChange({ op: "edit", by: { kind: "user" }, task: task.id, text })} onClose={() => setEditing(false)} /> : undefined} />
 			<div className="flex max-w-full items-center gap-1">
-				{replies.length > 0 ? <ThreadSummary replies={replies} unread={unread} work={work} sessions={sessions} href={href} /> : work && <WorkingLine work={work} sessions={sessions} href={href} />}
+				{replies.length > 0 ? <ThreadSummary replies={replies} unread={unread} work={work} finish={finishOf(task)} sessions={sessions} href={href} /> : work && <WorkingLine work={work} sessions={sessions} href={href} />}
 				{work?.kind === "waiting" && <DismissButton task={task} disabled={disabled} onChange={onChange} />}
 			</div>
+			<TaskLinks actions={boardActions(task, sessions)} href={href} />
 		</MessageRow>
 	);
 }
 
-/** Who replied, how many replies, and when the last came, or while a session works on it how it stands in that place, which opens the thread, as under a Slack message. */
-function ThreadSummary({ replies, unread, work, sessions, href }: { replies: Extract<BoardReply, { by: BoardAuthor }>[]; unread: number; work: Work | null; sessions: KnownSessions; href: string }) {
+/** Who replied, how many replies, and when the last came, after how a done Board task ended, or while a session works on it how it stands in that place, which opens the thread, as under a Slack message. */
+function ThreadSummary({ replies, unread, work, finish, sessions, href }: { replies: Extract<BoardReply, { by: BoardAuthor }>[]; unread: number; work: Work | null; finish: Finish | null; sessions: KnownSessions; href: string }) {
 	const worker: BoardAuthor[] = work && (work.kind === "working" || work.kind === "waiting") ? [{ kind: "session", sessionId: work.sessionId }] : [];
 	// Every session draws the same omp mark, so all sessions count as one avatar.
 	const authors = [...new Map([...worker, ...replies.map(reply => reply.by)].map(by => [by.kind === "session" ? "session" : authorKey(by), by])).values()].slice(0, 5);
@@ -284,14 +286,29 @@ function ThreadSummary({ replies, unread, work, sessions, href }: { replies: Ext
 					<WorkLabel work={work} detail={null} />
 				</span>
 			) : (
-				last && (
-					<span className="min-w-0 truncate text-xs whitespace-nowrap text-muted-foreground">
-						Last reply <Age at={last.at} className="tabular-nums" /> ago
-					</span>
-				)
+				<>
+					{finish && <FinishLabel finish={finish} />}
+					{last && (
+						<span className="min-w-0 truncate text-xs whitespace-nowrap text-muted-foreground">
+							Last reply <Age at={last.at} className="tabular-nums" /> ago
+						</span>
+					)}
+				</>
 			)}
 			<IconChevronRightSmall aria-hidden className="-ml-1 size-4 shrink-0 text-muted-foreground opacity-0 group-hover/summary:opacity-100" />
 		</a>
+	);
+}
+
+const FINISH_LABEL: Record<Finish, string> = { merged: "Merged", closed: "Closed", done: "Done" };
+
+/** A done Board task's end, green once its branch merged, as a pull request's state reads. */
+function FinishLabel({ finish }: { finish: Finish }) {
+	return (
+		<span className={cn("flex shrink-0 items-center gap-1 text-xs font-semibold", finish === "merged" ? "text-emerald-600 dark:text-emerald-400" : "text-muted-foreground")}>
+			<IconCircleCheck aria-hidden className="size-3.5" />
+			{FINISH_LABEL[finish]}
+		</span>
 	);
 }
 
