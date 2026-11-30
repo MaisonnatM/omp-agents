@@ -1,6 +1,6 @@
 /**
  * The routines' daily heartbeat: which recent runs errored. A run errored when it hit an error, its command failed, or
- * a provider's error ended the turn of the session on its Board task.
+ * a provider's error ended the turn of the session it started.
  */
 import { exitedWith, type Routine, type RoutineRun, type RunUsage } from "./routines";
 import { DAY_MS } from "./shared/days";
@@ -19,25 +19,20 @@ export interface ErroredRun {
 	at: number;
 }
 
-/**
- * The turn the session on a run's Board task took on it, as the Board and its session file hold it: whether the session
- * marked the Board task done, quietly or not, or ended on a provider's error, and how long it took.
- */
+/** The first turn of the session a run started, as its session file holds it: whether a provider's error ended it, and how long it took. */
 export interface RunTurn {
-	replied: boolean;
-	quiet: boolean;
 	failed: boolean;
 	ms: number;
 	/** What the turn spent. */
 	usage: RunUsage;
 }
 
-/** The turn the session on Board task `task` took on the run at `at`, or `null` while it has not ended or is not found. */
-export type TurnOf = (task: number, at: number) => RunTurn | null;
+/** The turn session `sessionId` took on the run at `at`, or `null` while it has not ended or is not found. */
+export type TurnOf = (sessionId: string, at: number) => RunTurn | null;
 
 /**
  * Whether `run` failed in itself: an error, a command that did not exit 0, or a session's turn a provider's error ended.
- * A command whose routine posts only its failures posts its output by exiting non-zero, so that exit is no error.
+ * A command whose routine starts a session only on its failures hands off its output by exiting non-zero, so that exit is no error.
  */
 function errored(routine: Routine, run: RoutineRun, turnOf: TurnOf): boolean {
 	const { outcome } = run;
@@ -45,13 +40,13 @@ function errored(routine: Routine, run: RoutineRun, turnOf: TurnOf): boolean {
 	const handOff = code !== 0 && routine.task.kind === "command" && routine.task.post === "failures" ? exitedWith(code) : null;
 	if (run.errors.some(error => error !== handOff) || outcome.kind === "failed") return true;
 	if (outcome.kind === "command") return outcome.run.phase === "stopped" || outcome.run.phase === "failed" || (code !== 0 && handOff === null);
-	return outcome.kind === "posted" && (turnOf(outcome.task, run.at)?.failed ?? false);
+	return outcome.kind === "started" && outcome.sessionId !== undefined && (turnOf(outcome.sessionId, run.at)?.failed ?? false);
 }
 
 /**
  * Every run of `routines` that errored among those claimed from {@link HEALTH_WINDOW_MS} before the last
- * {@link SETTLE_MS} up to it, oldest first, so two heartbeats a day apart judge each run once. `turnOf` finds a posted
- * run's turn.
+ * {@link SETTLE_MS} up to it, oldest first, so two heartbeats a day apart judge each run once. `turnOf` finds the turn
+ * of a run's session.
  */
 export function erroredRuns(routines: readonly Routine[], now: number, turnOf: TurnOf): ErroredRun[] {
 	const to = now - SETTLE_MS;
