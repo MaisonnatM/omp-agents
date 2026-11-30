@@ -5,6 +5,7 @@ The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-11-30
 
+- A pull request whose checks wait for someone to approve them no longer shows **Fix CI**; it shows its checks as still running.
 - You can start a routine from a script or another program on this computer: tick "When its webhook is called" and send a request to the address the routine shows.
 - You can copy a routine's webhook address, or regenerate it so the old one stops working.
 - You can add a "Done when" checklist to a new Board task with Add outcomes, one outcome per line.

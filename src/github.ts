@@ -161,13 +161,13 @@ export const REVIEWER: Record<string, ReviewerState> = {
 	COMMENTED: "commented",
 };
 
-/** A check run's conclusion once it completes; any other status is pending. */
+/** A check run's conclusion once it completes; any other status is pending. A run waiting for someone to approve it (`ACTION_REQUIRED`) is pending too, since no fix makes it pass. */
 export const CHECK_RUN: Record<string, CheckRunState> = {
 	SUCCESS: "passing",
 	FAILURE: "failing",
 	TIMED_OUT: "failing",
 	CANCELLED: "failing",
-	ACTION_REQUIRED: "failing",
+	ACTION_REQUIRED: "pending",
 	STARTUP_FAILURE: "failing",
 	NEUTRAL: "skipped",
 	SKIPPED: "skipped",
