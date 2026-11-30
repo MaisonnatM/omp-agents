@@ -7,6 +7,8 @@ The dashboard shows the same lines in Settings › What's new.
 
 - A routine now stays in the Workspace whose Routines tab made it: its editor no longer lets you pick another Workspace.
 - Add to every new Workspace is gone: routines are no longer copied into each Workspace, and the copies you already have stay as ordinary routines.
+- A routine run that stops without closing its Board task now gets one reminder to close it, so fewer tasks sit on **Waiting for your reply**.
+- A Board task waiting on you now has a **Dismiss** button beside it, which closes it and ends its session.
 - On the Board, each Workspace in the sidebar shows how many of its sessions are running, with a spinner beside its count.
 - Agents that change how a screen looks must now show a screenshot before and after the change, in their reply and in the Board thread.
 - Merge on main no longer fails on a busy Mac: each test now gets 20 seconds instead of 5 before it counts as failed.

@@ -280,6 +280,17 @@ function CloseTaskButton({ task, disabled, onChange }: { task: BoardTask; disabl
 	);
 }
 
+/** **Dismiss** beside a Board task waiting on you: closes it as **Close task** does, for a run whose answer you do not need. */
+function DismissButton({ task, disabled, onChange }: { task: BoardTask; disabled: boolean; onChange: (change: BoardChange) => Promise<void> }) {
+	return (
+		<Tooltip content="Close this task and end its session">
+			<Button {...activityControl("board.task.close")} variant="ghost" size="compact" aria-label={`Dismiss Board task #${task.id}`} disabled={disabled} onClick={() => void onChange({ op: "close", by: { kind: "user" }, task: task.id })}>
+				Dismiss
+			</Button>
+		</Tooltip>
+	);
+}
+
 /** Your message's text in a box, as Slack edits one: Enter or **Save** saves it, which stops the turn of the session working from it and sends it the new text; Shift+Enter starts a new line; Escape or **Cancel** leaves it as it was. */
 function MessageEditor({ text, onSave, onClose }: { text: string; onSave: (text: string) => Promise<void>; onClose: () => void }) {
 	const [draft, setDraft] = useState(text);
@@ -344,4 +355,4 @@ function MessageEditor({ text, onSave, onClose }: { text: string; onSave: (text:
 	);
 }
 
-export { authorKey, BoardText, CloseTaskButton, continues, DayDivider, EditButton, MarkUnreadButton, MessageEditor, MessageRow, sameDay, TaskBody, WorkingLine, WorkLabel };
+export { authorKey, BoardText, CloseTaskButton, continues, DayDivider, DismissButton, EditButton, MarkUnreadButton, MessageEditor, MessageRow, sameDay, TaskBody, WorkingLine, WorkLabel };
