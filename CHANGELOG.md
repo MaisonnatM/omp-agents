@@ -10,7 +10,10 @@ The dashboard shows the same lines in Settings › What's new.
 - Start playground sits in the task message's toolbar, and a stopped playground shows nothing.
 - When a Board session that started a dev server with Start dev server ends, its dev server keeps running as the task's playground, on the same address.
 - The command menu has Open playground while a thread shows a running one.
+- A Workspace's quick links now sit in the Board's header, beside search, instead of a row of their own under the tabs.
+- A **Not done** filter in the Board's header lists only the messages not done yet, with how many there are; click it again to see them all.
 - Agents shipping a pull request are no longer turned away after running checks such as actionlint, pre-commit, prettier --check, or a task check: those now count as proof the change works.
+- New Board sessions in omp-agents start about 3 seconds sooner: the two dependency installs of a fresh worktree now run at the same time.
 - An agent that records a ship step while its check is still running is now told to wait for the result, instead of being told it ran no check at all.
 - A `.omp/land.json` `setup` entry can now be a list of commands that run at the same time, as `checks` entries already can.
 - New `/skill:linear-craft` in this repository: it reviews a screen, a feature, or a plan against Linear's design lessons and lists numbered findings you can pick to fix, without changing anything itself.
@@ -19,6 +22,7 @@ The dashboard shows the same lines in Settings › What's new.
 - A routine run that stops without closing its Board task now gets one reminder to close it, so fewer tasks sit on **Waiting for your reply**.
 - A Board task waiting on you now has a **Dismiss** button beside it, which closes it and ends its session.
 - On the Board, each Workspace in the sidebar shows how many of its sessions are running, with a spinner beside its count.
+- Each Board message now shows how it ended, Done, Merged or Closed, next to its replies, and chips for the pull requests and Linear tickets its sessions worked on.
 - Agents that change how a screen looks must now show a screenshot before and after the change, in their reply and in the Board thread.
 - Merge on main no longer fails on a busy Mac: each test now gets 20 seconds instead of 5 before it counts as failed.
 - With omp 19.3.0, questions a session asks you together still come as one card, and your answers go back in one go.

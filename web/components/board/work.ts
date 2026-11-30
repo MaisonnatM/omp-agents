@@ -49,3 +49,13 @@ export function namedIn(task: BoardTask): string[] {
 /** The session Board task `task`'s thread shows: `picked`, the one the address names, when the task names it; else the one a reply wakes, or on a done Board task the last one started on it. */
 export const threadSession = (task: BoardTask, picked: string | null): string | null =>
 	(picked !== null && namedIn(task).includes(picked) ? picked : null) ?? wakeTarget(task, { kind: "user" }) ?? (task.doneAt !== null ? (startedOn(task).at(-1) ?? null) : null);
+
+/** How a done Board task ended: the Board merged its branch, you closed it, or its session marked it done; `null` while it is open. */
+export type Finish = "merged" | "closed" | "done";
+
+export function finishOf(task: BoardTask): Finish | null {
+	if (task.doneAt === null) return null;
+	const last = task.replies.findLast(entry => "note" in entry && (entry.note.kind === "landed" || entry.note.kind === "closed" || entry.note.kind === "started"));
+	if (last && "note" in last) return last.note.kind === "landed" ? "merged" : last.note.kind === "closed" ? "closed" : "done";
+	return "done";
+}

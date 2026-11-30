@@ -1,4 +1,4 @@
-/** A Workspace's quick links, the row under its tabs as a Slack channel's bookmarks bar: each opens its address, a right-click edits, copies, or removes it, and the last button adds one. */
+/** A Workspace's quick links, in the Board's header as a Slack channel's bookmarks: each opens its address, a right-click edits, copies, or removes it, and the last button adds one. */
 import { IconGlobe, IconPlusSmall } from "central-icons";
 import { type FormEvent, useId, useState } from "react";
 import { type BoardChange, type BoardState, MAX_TITLE, MAX_URL, type QuickLink, refusal } from "../../../templates/omp/agent/extensions/board/log";
@@ -31,7 +31,7 @@ export function QuickLinks({ workspace, state, disabled, onChange }: QuickLinksP
 		</Button>
 	);
 	return (
-		<nav aria-label="Quick links" className="flex shrink-0 items-center gap-0.5 overflow-x-auto px-5 py-1 shadow-[inset_0_-1px_0_var(--color-border)] [scrollbar-width:none] max-phone:px-2">
+		<nav aria-label="Quick links" className="flex max-w-[min(36rem,40vw)] min-w-0 items-center gap-0.5 overflow-x-auto [scrollbar-width:none]">
 			{links.map(link => (
 				<ContextMenu key={link.url}>
 					<ContextMenuTrigger

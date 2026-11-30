@@ -4,8 +4,9 @@
  * task's Board thread at the right, as Slack's thread pane. The header's search field, as Slack's, shows its results in
  * place of the Board tasks. The sidebar lists the Workspaces, in `./sidebar.tsx`.
  */
-import { IconAiBotHead, IconArrowUpRight, IconBubble3, IconChevronRightSmall, IconCrossMedium, IconHashtag, IconMagnifyingGlass } from "central-icons";
+import { IconAiBotHead, IconArrowUpRight, IconBubble3, IconChevronRightSmall, IconCircleCheck, IconCrossMedium, IconFilter1, IconHashtag, IconMagnifyingGlass } from "central-icons";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { cn } from "@/lib/utils";
 import type { PastSession, PromptImage, RosterHost, View } from "../../../src/shared/sessions";
 import type { TrustAsk } from "../../../src/shared/project-trust";
 import { type Workspace, workspaceName } from "../../../src/shared/workspaces";
@@ -43,10 +44,10 @@ import { boardWorkspaces, hashForBoard, hashForThreads, revealSessionTab, reveal
 import { ThreadsList } from "./threads-view";
 import { replyText } from "./search";
 import { BoardSearchField, type BoardSearchFieldHandle, SearchResults } from "./search-view";
-import { boardActions, SessionActions } from "./actions";
+import { boardActions, SessionActions, TaskLinks } from "./actions";
 import { BoardNoteLine, isThreadNote } from "./board-note";
 import { RoutineIds } from "./routine-author";
-import { threadSession, type Work, workOf } from "./work";
+import { type Finish, finishOf, threadSession, type Work, workOf } from "./work";
 import { authorKey, BoardText, CloseTaskButton, continues, DayDivider, DismissButton, EditButton, MarkUnreadButton, MessageEditor, MessageRow, sameDay, TaskBody, WorkingLine, WorkLabel, Avatar } from "./messages";
 import { markSeen, said, unreadOf, useSeen } from "./seen";
 import { ChannelUnreadPills, taskItemId, ThreadNewReplies } from "./unread-jump";
@@ -75,11 +76,14 @@ function BoardChannel({ route, core, state, disabled, onChange }: BoardPageProps
 	useMinute();
 	const [off] = useModulesOff();
 	const searchField = useRef<BoardSearchFieldHandle>(null);
+	// Whether Messages lists only the Board tasks not done yet.
+	const [notDone, setNotDone] = useStoredState("omp-agents.board-not-done", raw => raw === "true");
 	if (state === null) return <BoardLoading />;
 	const { workspaces, open: openWorkspace } = boardWorkspaces(state, core.workspaces, core.workspace, route);
 	const open = openWorkspace?.cwd ?? null;
 	const name = openWorkspace ? workspaceName(openWorkspace.cwdDisplay) : "No workspace";
 	const tasks = state.tasks.filter(task => task.workspace === open);
+	const shown = notDone ? tasks.filter(task => task.doneAt === null) : tasks;
 	const tabs = boardTabsOn(off);
 	// A tab whose module is off is gone, so its address opens Messages.
 	const view: BoardView = route.view.tab === "threads" || tabs.some(each => each.id === route.view.tab) ? route.view : { tab: "messages", thread: null };
@@ -116,18 +120,21 @@ function BoardChannel({ route, core, state, disabled, onChange }: BoardPageProps
 			<section aria-label="Board" className="flex min-w-[360px] flex-1 flex-col">
 				<Header leading={<IconHashtag aria-hidden className="size-4 shrink-0 text-muted-foreground" />} title={name} ruled={false}>
 					{openWorkspace && view.tab === "messages" && (
-						<BoardSearchField
-							key={`${route.search?.query ?? ""}|${route.search?.scope ?? ""}`}
-							ref={searchField}
-							current={route.search}
-							channel={name}
-							thread={thread?.id ?? null}
-							searchHref={search => hashForBoard(open, thread?.id ?? null, { search })}
-						/>
+						<>
+							<QuickLinks workspace={openWorkspace.cwd} state={state} disabled={disabled} onChange={onChange} />
+							<NotDoneFilter on={notDone} count={tasks.filter(task => task.doneAt === null).length} onToggle={() => setNotDone(!notDone)} />
+							<BoardSearchField
+								key={`${route.search?.query ?? ""}|${route.search?.scope ?? ""}`}
+								ref={searchField}
+								current={route.search}
+								channel={name}
+								thread={thread?.id ?? null}
+								searchHref={search => hashForBoard(open, thread?.id ?? null, { search })}
+							/>
+						</>
 					)}
 				</Header>
 				<ChannelTabs tab={view.tab} tabs={tabs} workspace={open} />
-				{openWorkspace && view.tab === "messages" && !route.search && <QuickLinks workspace={openWorkspace.cwd} state={state} disabled={disabled} onChange={onChange} />}
 				{view.tab === "messages" && route.search ? (
 					<SearchResults state={state} route={route} workspace={openWorkspace} core={core} />
 				) : view.tab === "messages" ? (
@@ -138,9 +145,10 @@ function BoardChannel({ route, core, state, disabled, onChange }: BoardPageProps
 								<MessageScrollerViewport>
 									<MessageScrollerContent className="justify-end gap-0 pt-6 pb-2">
 										<ChannelIntro name={name} />
+										{notDone && shown.length === 0 && <p className="px-5 py-2 text-sm text-muted-foreground">Every Board task here is done.</p>}
 										<ol aria-label="Board tasks" className="flex flex-col">
-											{tasks.map((task, index) => {
-												const previous = tasks[index - 1];
+											{shown.map((task, index) => {
+												const previous = shown[index - 1];
 												return (
 													<li key={task.id}>
 														{(!previous || !sameDay(previous.at, task.at)) && <DayDivider at={task.at} />}
@@ -153,7 +161,7 @@ function BoardChannel({ route, core, state, disabled, onChange }: BoardPageProps
 										</ol>
 									</MessageScrollerContent>
 								</MessageScrollerViewport>
-								<ChannelUnreadPills tasks={tasks} open={thread?.id ?? null} />
+								<ChannelUnreadPills tasks={shown} open={thread?.id ?? null} />
 							</MessageScroller>
 							{openWorkspace && <Composer key={openWorkspace.cwd} workspace={openWorkspace} core={core} disabled={disabled} onChange={onChange} />}
 						</MessageScrollerProvider>
@@ -205,6 +213,19 @@ function BoardLoading() {
 	);
 }
 
+/** **Not done** in the Board's header: while pressed, Messages lists only the Board tasks no one marked done, with how many there are. */
+function NotDoneFilter({ on, count, onToggle }: { on: boolean; count: number; onToggle: () => void }) {
+	return (
+		<Tooltip content={on ? "Show every Board task" : "Show only Board tasks not done yet"} side="bottom">
+			<Button {...activityControl("board.filter.not-done")} variant="ghost" size="xs" aria-pressed={on} onClick={onToggle} className={cn("shrink-0", on && "bg-accent text-foreground")}>
+				<IconFilter1 aria-hidden />
+				Not done
+				<span className="ml-0.5 text-muted-foreground tabular-nums">{count}</span>
+			</Button>
+		</Tooltip>
+	);
+}
+
 function ChannelIntro({ name }: { name: string }) {
 	return (
 		<div className="flex flex-col gap-1 px-6 pb-4">
@@ -248,16 +269,17 @@ function TaskMessage({ state, task, sessions, held, open, grouped, href, disable
 		<MessageRow by={task.by} at={task.at} sessions={sessions} state={state} workspace={task.workspace} grouped={grouped} highlighted={open} unread={unread > 0} toolbar={toolbar}>
 			<TaskBody short task={task} editor={editing ? <MessageEditor text={task.text || task.title} onSave={text => onChange({ op: "edit", by: { kind: "user" }, task: task.id, text })} onClose={() => setEditing(false)} /> : undefined} />
 			<div className="flex max-w-full flex-wrap items-center gap-x-2 gap-y-1">
-				{replies.length > 0 ? <ThreadSummary replies={replies} unread={unread} work={work} sessions={sessions} href={href} /> : work && <WorkingLine work={work} sessions={sessions} href={href} />}
+				{replies.length > 0 ? <ThreadSummary replies={replies} unread={unread} work={work} finish={finishOf(task)} sessions={sessions} href={href} /> : work && <WorkingLine work={work} sessions={sessions} href={href} />}
 				{work?.kind === "waiting" && <DismissButton task={task} disabled={disabled} onChange={onChange} />}
 				<PlaygroundListLink task={task} />
 			</div>
+			<TaskLinks actions={boardActions(task, sessions)} href={href} />
 		</MessageRow>
 	);
 }
 
-/** Who replied, how many replies, and when the last came, or while a session works on it how it stands in that place, which opens the thread, as under a Slack message. */
-function ThreadSummary({ replies, unread, work, sessions, href }: { replies: Extract<BoardReply, { by: BoardAuthor }>[]; unread: number; work: Work | null; sessions: KnownSessions; href: string }) {
+/** Who replied, how many replies, and when the last came, after how a done Board task ended, or while a session works on it how it stands in that place, which opens the thread, as under a Slack message. */
+function ThreadSummary({ replies, unread, work, finish, sessions, href }: { replies: Extract<BoardReply, { by: BoardAuthor }>[]; unread: number; work: Work | null; finish: Finish | null; sessions: KnownSessions; href: string }) {
 	const worker: BoardAuthor[] = work && (work.kind === "working" || work.kind === "waiting") ? [{ kind: "session", sessionId: work.sessionId }] : [];
 	// Every session draws the same omp mark, so all sessions count as one avatar.
 	const authors = [...new Map([...worker, ...replies.map(reply => reply.by)].map(by => [by.kind === "session" ? "session" : authorKey(by), by])).values()].slice(0, 5);
@@ -287,14 +309,29 @@ function ThreadSummary({ replies, unread, work, sessions, href }: { replies: Ext
 					<WorkLabel work={work} detail={null} />
 				</span>
 			) : (
-				last && (
-					<span className="min-w-0 truncate text-xs whitespace-nowrap text-muted-foreground">
-						Last reply <Age at={last.at} className="tabular-nums" /> ago
-					</span>
-				)
+				<>
+					{finish && <FinishLabel finish={finish} />}
+					{last && (
+						<span className="min-w-0 truncate text-xs whitespace-nowrap text-muted-foreground">
+							Last reply <Age at={last.at} className="tabular-nums" /> ago
+						</span>
+					)}
+				</>
 			)}
 			<IconChevronRightSmall aria-hidden className="-ml-1 size-4 shrink-0 text-muted-foreground opacity-0 group-hover/summary:opacity-100" />
 		</a>
+	);
+}
+
+const FINISH_LABEL: Record<Finish, string> = { merged: "Merged", closed: "Closed", done: "Done" };
+
+/** A done Board task's end, green once its branch merged, as a pull request's state reads. */
+function FinishLabel({ finish }: { finish: Finish }) {
+	return (
+		<span className={cn("flex shrink-0 items-center gap-1 text-xs font-semibold", finish === "merged" ? "text-emerald-600 dark:text-emerald-400" : "text-muted-foreground")}>
+			<IconCircleCheck aria-hidden className="size-3.5" />
+			{FINISH_LABEL[finish]}
+		</span>
 	);
 }
 
