@@ -34,29 +34,19 @@ export interface TaskCheckout {
 }
 
 /**
- * How a Board session finishes, so none merges unasked: it commits on the task's branch, reports each outcome of the
- * Board task's "done when" checklist, then marks the Board task done with a message that ends on suggested next
- * prompts, which ends the session. The user's reply or picked suggestion reopens the Board task, and a new session
- * takes it from the thread; a bare "Merge on main" the server lands, which only a repository with a land config offers.
+ * How a Board session finishes, so none merges unasked: it commits on the task's branch, then marks the Board task done
+ * with a message that ends on suggested next prompts, which ends the session. The user's reply or picked suggestion
+ * reopens the Board task, and a new session takes it from the thread; a bare "Merge on main" the server lands, which
+ * only a repository with a land config offers.
  */
 const finish = (task: BoardTask, landable: boolean): string => {
 	const { id } = task;
 	return [
 		"When the work is done, finish it yourself:",
 		`1. If you changed files, commit them on your branch. Never land, merge, or push to the main branch: ${landable ? `when the user picks "${MERGE_REPLY}", the Board lands the branch with the repository's checks.` : "the repository has no .omp/land.json, so the Board cannot land the branch; push it and open a draft PR instead."}`,
-		...outcomeSteps(task),
 		`2. Mark Board task #${id} done with the board tool, as your last step: that ends this session once the turn ends, and the branch stays. Its text is the message the user reads in the thread: a short lead line, a few bullets on what changed and where, the branch or the PR link, then a Suggestions block, a line "Suggestions:" followed by one to three numbered prompts, best first, such as "1. ${landable ? MERGE_REPLY : "Mark the PR ready for review"}". When the work changed something the user can see, such as a page, a dialog, or a layout, you must put a before and an after screenshot of each changed state in that text, taken in the same state and size, as ![Before: <what it shows>](<absolute PNG path>) then ![After: <what it shows>](<absolute PNG path>), so the thread shows them. The user picks one or replies, and a new session takes it from the thread.`,
 	].join("\n");
 };
-
-/** The Board task's "done when" checklist, as its session reads it before it marks the Board task done, each outcome with what its last report said. */
-const outcomeSteps = (task: BoardTask): string[] =>
-	task.outcomes.length === 0
-		? []
-		: [
-				`Before step 2, report each outcome of Board task #${task.id}'s "done when" checklist with the board tool (action outcome, task ${task.id}, its index, met true or false, and proof: the test or command you ran and what it showed, or a screenshot's absolute path; for one not met, why). Done is refused while one is unreported; one not met does not block done, and the thread shows it crossed. When you mark it done to ask the user first, report each as not met, with the proof that it waits on their answer.`,
-				...task.outcomes.map((outcome, index) => `   ${index + 1}. ${outcome.text}${outcome.met === null ? "" : ` (reported ${outcome.met ? "met" : "not met"}: ${outcome.proof})`}`),
-			];
 
 /**
  * Keeps a Board thread a conversation: a session builds a clear request right away, and replies first with what it
