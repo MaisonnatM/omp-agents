@@ -51,7 +51,7 @@ import { authorKey, BoardText, CloseTaskButton, continues, DayDivider, DismissBu
 import { markSeen, said, unreadOf, useSeen } from "./seen";
 import { ChannelUnreadPills, taskItemId, ThreadNewReplies } from "./unread-jump";
 import { QuickLinks } from "./quick-links";
-import { PlaygroundChip } from "./playground";
+import { PlaygroundBar, PlaygroundListLink, StartPlaygroundButton } from "./playground";
 import { UserRequestCard } from "../user-request";
 import { ProjectTrustDialog } from "../project-trust-dialog";
 
@@ -228,6 +228,7 @@ function TaskMessage({ state, task, sessions, held, open, grouped, href, disable
 		<>
 			{task.by.kind === "user" && !editing && <EditButton disabled={disabled} onEdit={() => setEditing(true)} />}
 			{task.doneAt === null && <CloseTaskButton task={task} disabled={disabled} onChange={onChange} />}
+			<StartPlaygroundButton task={task} disabled={disabled} />
 			<Tooltip content="Reply in thread">
 				<Button {...activityControl("board.task.open")} variant="ghost" size="icon-xs" aria-label={`Reply in thread #${task.id}`} render={<a href={href} />}>
 					<IconBubble3 />
@@ -246,9 +247,10 @@ function TaskMessage({ state, task, sessions, held, open, grouped, href, disable
 	return (
 		<MessageRow by={task.by} at={task.at} sessions={sessions} state={state} workspace={task.workspace} grouped={grouped} highlighted={open} unread={unread > 0} toolbar={toolbar}>
 			<TaskBody short task={task} editor={editing ? <MessageEditor text={task.text || task.title} onSave={text => onChange({ op: "edit", by: { kind: "user" }, task: task.id, text })} onClose={() => setEditing(false)} /> : undefined} />
-			<div className="flex max-w-full items-center gap-1">
+			<div className="flex max-w-full flex-wrap items-center gap-x-2 gap-y-1">
 				{replies.length > 0 ? <ThreadSummary replies={replies} unread={unread} work={work} sessions={sessions} href={href} /> : work && <WorkingLine work={work} sessions={sessions} href={href} />}
 				{work?.kind === "waiting" && <DismissButton task={task} disabled={disabled} onChange={onChange} />}
+				<PlaygroundListLink task={task} />
 			</div>
 		</MessageRow>
 	);
@@ -517,13 +519,14 @@ function ThreadMessages({ state, task, reply, follow, sessions, held, disabled, 
 									<>
 										{task.by.kind === "user" && <EditButton disabled={disabled} onEdit={() => setEditing("task")} />}
 										{task.doneAt === null && <CloseTaskButton task={task} disabled={disabled} onChange={onChange} />}
+										<StartPlaygroundButton task={task} disabled={disabled} />
 									</>
 								)
 							}
 						>
 							<TaskBody task={task} editor={editing === "task" ? editor(task.text || task.title) : undefined} />
 						</MessageRow>
-						<PlaygroundChip task={task} />
+						<PlaygroundBar task={task} />
 						<div className="flex items-center gap-3 px-5 py-2 text-[13px] text-muted-foreground">
 							<span className="shrink-0">{count === 0 ? "No replies yet" : `${count} ${count === 1 ? "reply" : "replies"}`}</span>
 							<span className="h-px flex-1 bg-border" />

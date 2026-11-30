@@ -274,7 +274,7 @@ export class BoardRunner implements ModuleRun {
 			const closed = ending !== undefined && "note" in ending && ending.note.kind === "closed";
 			for (const sessionId of new Set(startedOn(task))) {
 				if (this.#ending.has(sessionId) || this.#ended.has(sessionId) || !this.#core.alive(sessionId) || (sessionId === current && task.doneAt === null)) continue;
-				if (!this.#core.working(sessionId) || (closed && sessionId === current)) void this.#end(sessionId);
+				if (!this.#core.working(sessionId) || (closed && sessionId === current)) void this.#end(sessionId, closed ? undefined : task);
 			}
 			const holder = task.doneAt === null ? holderOf(task) : null;
 			this.#nudge(task, current, now);
@@ -412,10 +412,11 @@ export class BoardRunner implements ModuleRun {
 		}
 	}
 
-	async #end(sessionId: string): Promise<void> {
+	/** Ends `sessionId`; `task` names its Board task when its dev server should stay as the task's playground. */
+	async #end(sessionId: string, task?: BoardTask): Promise<void> {
 		this.#ending.add(sessionId);
 		try {
-			await this.#core.end(sessionId);
+			await this.#core.end(sessionId, task);
 			this.#ended.add(sessionId);
 		} catch (error) {
 			console.error(`omp-agents: could not end Board session ${sessionId}: ${errorText(error)}`);
