@@ -250,8 +250,9 @@ export class BoardRunner implements ModuleRun {
 		}
 		const holds = ready.length > 0 ? this.#core.holdsUnattended() : null;
 		this.#hold(holds);
-		if (holds !== null) return;
 		for (const task of ready) {
+			// Under a memory hold, a Board task the user's reply reopened still resumes the session that marked it done, as the user waits on it; one start at a time, so a burst of replies adds one process at a time.
+			if (holds !== null && (this.#starting.size > 0 || resumable(task) === null)) continue;
 			// A merge running on the branch, or the last round's session finishing its turn in the worktree, holds the start; each calls this again when it ends.
 			if (this.#starting.has(task.id) || this.#landing.has(task.id) || startedOn(task).some(sessionId => !this.#ended.has(sessionId) && this.#core.alive(sessionId))) continue;
 			void this.#start(task.id);
@@ -364,6 +365,8 @@ export class BoardRunner implements ModuleRun {
 			if (recorded) this.#deliver(recorded, readUpTo(task));
 		} finally {
 			this.#starting.delete(id);
+			// Under a memory hold, the next reopened Board task resumes once this start is over.
+			if (this.#held !== null) this.changed();
 		}
 	}
 
