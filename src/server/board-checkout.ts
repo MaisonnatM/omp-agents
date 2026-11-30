@@ -55,9 +55,11 @@ export async function boardCheckout(workspace: string, branch: string, admit: Ad
 	await restoreWorktree(repository, dir, branch);
 	try {
 		await admit(dir);
-		for (const command of configAt(dir)?.setup ?? []) {
-			const done = await runShell(command, dir, { timeoutMs: SETUP_TIMEOUT_MS, maxOutput: SETUP_OUTPUT });
-			if (done.exitCode !== 0) throw new Error(`The setup \`${command}\` in ${dir} ${done.exitCode === null ? "was stopped" : `exited with code ${done.exitCode}`}: ${done.output}`);
+		for (const entry of configAt(dir)?.setup ?? []) {
+			const group = Array.isArray(entry) ? entry : [entry];
+			const results = await Promise.all(group.map(async command => ({ command, done: await runShell(command, dir, { timeoutMs: SETUP_TIMEOUT_MS, maxOutput: SETUP_OUTPUT }) })));
+			const failed = results.find(({ done }) => done.exitCode !== 0);
+			if (failed) throw new Error(`The setup \`${failed.command}\` in ${dir} ${failed.done.exitCode === null ? "was stopped" : `exited with code ${failed.done.exitCode}`}: ${failed.done.output}`);
 		}
 	} catch (error) {
 		try {
