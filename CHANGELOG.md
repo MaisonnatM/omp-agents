@@ -91,6 +91,7 @@ The dashboard shows the same lines in Settings › What's new.
 - A **Not done** filter in the Board's header lists only the messages not done yet, with how many there are; click it again to see them all.
 - Replying on a done Board task now resumes its session even while memory pressure holds new work back: reopened Board tasks start one at a time, and new Board tasks still wait.
 - The dashboard log now notes when Board tasks start waiting on memory pressure and when that wait ends, with how long it lasted and which Board tasks were waiting.
+- Behind the scenes: eval runs no longer have their ship step refused for a reason that only exists in the eval sandbox, parallel eval runs no longer crash while setting up the same packages, and they no longer wipe each other's test database mid-check.
 - Agents shipping a pull request are no longer turned away after running checks such as actionlint, pre-commit, prettier --check, or a task check: those now count as proof the change works.
 - New Board sessions in omp-agents start about 3 seconds sooner: the two dependency installs of a fresh worktree now run at the same time.
 - An agent that records a ship step while its check is still running is now told to wait for the result, instead of being told it ran no check at all.

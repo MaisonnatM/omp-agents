@@ -28,7 +28,7 @@ import { dirname, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { type EvalRun, writeEvalRun } from "../../src/eval-runs";
 import { type EvalTask, passedTests, writeHiddenTests } from "./candidates";
-import { bare, changeSize, confined, endedOnError, git, pinnedConfig, prepare, price, sh, type Usage } from "./replay";
+import { bare, changeSize, confined, endedOnError, git, pinnedConfig, prepare, price, sh, testGroup, type Usage } from "./replay";
 
 /** One harness configuration: the full harness, or the full harness with one component turned off. */
 export interface Arm {
@@ -247,7 +247,7 @@ type CheckResult = Pick<EvalRow, "passed" | "failures" | "testsPassed" | "testsT
 /** Writes the hidden tests into the clone and runs the task's check there, outside the sandbox. */
 function hiddenCheck(repo: string, task: EvalTask, clone: string, dir: string): CheckResult {
 	writeHiddenTests(repo, task, clone);
-	const run = sh(task.check, clone, {}, CHECK_TIMEOUT_MS);
+	const run = sh(task.check, clone, { TEST_GROUP: testGroup(dir) }, CHECK_TIMEOUT_MS);
 	writeFileSync(join(dir, "check.log"), `$ ${task.check}\n${run.output}\n${run.ok ? "passed" : "FAILED"}\n`);
 	// bun test prints `(fail) name`; pytest prints `FAILED path::test - why` and `ERROR path::test`.
 	const failures = [...run.output.matchAll(/^\(fail\) (.+?)(?: \[[\d.]+m?s\])?$|^(?:FAILED|ERROR) (\S+)/gm)].map(match => (match[1] ?? match[2])!);

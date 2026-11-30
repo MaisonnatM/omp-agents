@@ -227,12 +227,13 @@ if (import.meta.main) {
 	});
 	const repo = resolve(values.repo);
 	// The main checkout's compose file starts its database container or leaves it running; a clone's own compose
-	// file can differ at an old base and recreate the container. TEST_GROUP gives the run its own test database.
+	// file can differ at an old base and recreate the container. TEST_GROUP gives the check its own test database; a run
+	// sets its own, so parallel runs never drop each other's.
 	// `-rfEp` lists each test's outcome by node id, which `--verify` and a run's share read; a module that fails to
 	// import at the base must not stop the others.
 	const check =
 		values.check ??
-		`docker compose -f ${join(repo, "compose.yml")} up -d db >/dev/null && touch envs/local.env envs/shared-secrets.env && TEST_GROUP=evals DB_HOST=localhost uv run --quiet --group dev pytest -p no:cacheprovider -q -rfEp --continue-on-collection-errors {tests}`;
+		`docker compose -f ${join(repo, "compose.yml")} up -d db >/dev/null && touch envs/local.env envs/shared-secrets.env && TEST_GROUP=\${TEST_GROUP:-evals} DB_HOST=localhost uv run --quiet --group dev pytest -p no:cacheprovider -q -rfEp --continue-on-collection-errors {tests}`;
 	const tickets: Record<string, { title: string; description: string }> = values.tickets ? JSON.parse(readFileSync(values.tickets, "utf8")) : {};
 
 	type Raw = { number: number; title: string; body: string | null; head: { ref: string }; merged_at: string | null; merge_commit_sha: string };

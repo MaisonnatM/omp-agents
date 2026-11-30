@@ -155,6 +155,14 @@ function installNodeModules(clone: string): void {
 }
 
 /**
+ * The run's own `TEST_GROUP`, so yampa's `postgres_test_db` fixture creates and drops its own `test_db_<group>`:
+ * parallel runs that shared one database dropped it under each other's tests. Postgres names take letters, digits and `_`.
+ */
+export function testGroup(dir: string): string {
+	return `evals_${Bun.hash(dir).toString(36)}`;
+}
+
+/**
  * The `sandbox-exec` arguments and environment that run omp so it sees only its own clone: the sandbox
  * hides `repo`, its worktrees, and their omp session folders, where the original change and
  * transcript sit; git rewrites every remote address to a missing folder, and gh has no sign-in.
@@ -192,6 +200,7 @@ export function confined(
 		GH_ENTERPRISE_TOKEN: undefined,
 		GITHUB_ENTERPRISE_TOKEN: undefined,
 		GIT_CONFIG_COUNT: String(remotes.length),
+		TEST_GROUP: testGroup(dir),
 	};
 	for (const [index, prefix] of remotes.entries()) {
 		env[`GIT_CONFIG_KEY_${index}`] = "url./nonexistent/model-replay-has-no-remote/.insteadOf";
