@@ -22,8 +22,8 @@ const IDLE_PROCESS_MS = 5 * 60_000;
 const SETTLED_MS = { warn: 20 * 60_000, critical: 2 * 60_000 } as const;
 /** How long a private session must have been settled before critical pressure deletes it; warn never does. */
 const PRIVATE_SETTLED_MS = 60 * 60_000;
-/** How many ladder stops one sample makes, by pressure, before the next reading says whether more are needed. */
-const PER_SAMPLE = { warn: 1, critical: 3 } as const;
+/** How many settled sessions one sample ends, by pressure, before the next reading says whether more are needed. */
+const SESSIONS_PER_SAMPLE = { warn: 1, critical: 3 } as const;
 
 /** A live session with its clocks and omp's memory. */
 export interface PolicySession extends WatchedSession {
@@ -139,8 +139,9 @@ function ladderOf(input: PolicyInput, level: "warn" | "critical", sessions: Read
 /**
  * The stops, the ladder, and the admission of one sample. Whatever the pressure, the idle stops run on the settings'
  * timers, a private session included, with a notice {@link PRIVATE_NOTICE_MS} before; and an omp no live server lists is
- * ended after {@link STRAY_GRACE_MS}. Under warn or critical, the ladder's first 1 or 3 owners stop too; under unknown,
- * the ladder stops nothing. Only normal pressure admits unattended work.
+ * ended after {@link STRAY_GRACE_MS}. Under warn or critical, every stray and idle job or service on the ladder stops at
+ * once, so they never hold unattended work, then its first 1 or 3 settled sessions; under unknown, the ladder stops
+ * nothing. Only normal pressure admits unattended work.
  */
 export function decide(input: PolicyInput): Decision {
 	const { now, settings } = input;
@@ -168,6 +169,9 @@ export function decide(input: PolicyInput): Decision {
 
 	const stopping = new Set(stops.map(keyOf));
 	const ladder = ladderOf(input, pressure === "critical" ? "critical" : "warn", sessions).filter(({ stop }) => !stopping.has(keyOf(stop)));
-	if (pressure === "warn" || pressure === "critical") stops.push(...ladder.slice(0, PER_SAMPLE[pressure]).map(({ stop }) => stop));
+	if (pressure === "warn" || pressure === "critical") {
+		const settledSessions = ladder.filter(({ entry }) => entry.rung >= 3);
+		stops.push(...ladder.filter(({ entry }) => entry.rung < 3).map(({ stop }) => stop), ...settledSessions.slice(0, SESSIONS_PER_SAMPLE[pressure]).map(({ stop }) => stop));
+	}
 	return { pressure, stops, ladder: ladder.map(({ entry }) => entry), stopsAt, warnings, holdsUnattended: pressure === "normal" ? null : WAITS[pressure] };
 }
