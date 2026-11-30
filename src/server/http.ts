@@ -71,6 +71,8 @@ const NOT_SIGNED_IN = "Not signed in: send Authorization: Bearer <token>, with t
 export interface Guards {
 	/** Whether the request names a host this server answers to. DNS rebinding cannot pass it. */
 	allowedHost(req: Request): boolean;
+	/** Whether the request names this server by its loopback address, as only a program on this computer does; Phone access's tailnet address is not one. */
+	loopback(req: Request): boolean;
 	/**
 	 * The response refusing an API request, or `null` to answer it: the Host check, then `Sec-Fetch-Site` (403), then
 	 * the `Authorization: Bearer` header (401). A token in the query is no credential.
@@ -165,6 +167,7 @@ export function guardsFor(port: number, token: string, phones?: PhoneAccess): Gu
 	};
 	return {
 		allowedHost,
+		loopback: req => loopback.has(hostOf(req)),
 		admit,
 		capability(purpose) {
 			const key = capabilityKey(token, purpose);

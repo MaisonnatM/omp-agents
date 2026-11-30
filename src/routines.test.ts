@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, test } from "bun:test";
-import { applyRoutine, isDue, MAX_PROMPT_LENGTH, nextRunAt, parseRoutineSpec, type Routine, type RoutineSpec, type Schedule, watchedKinds } from "./routines";
+import { applyRoutine, hookPath, hookTokenOf, isDue, MAX_PROMPT_LENGTH, newHookToken, nextRunAt, parseRoutineSpec, type Routine, type RoutineSpec, type Schedule, watchedKinds } from "./routines";
 
 // Weekly slots are local wall-clock times; Paris has both DST changes in the dates below.
 const savedTz = process.env.TZ;
@@ -81,6 +81,21 @@ describe("parseRoutineSpec", () => {
 		expect(parseRoutineSpec({ ...spec, schedules: [] })).toBeNull();
 		expect(parseRoutineSpec({ ...spec, triggers: ["slack"] })).toBeNull();
 		expect(parseRoutineSpec({ ...spec, triggers: [{ kind: "slack" }, { kind: "slack" }] })).toBeNull();
+	});
+
+	test("keeps a webhook with its token, and refuses one without a token or with one that is not 32 base64url bytes", () => {
+		const token = newHookToken();
+		expect(token).toMatch(/^[A-Za-z0-9_-]{43}$/);
+		expect(newHookToken()).not.toBe(token);
+		const parsed = parseRoutineSpec({ ...spec, schedules: [], triggers: [{ kind: "webhook", token, extra: 1 }] });
+		expect(parsed?.ok.triggers).toEqual([{ kind: "webhook", token }]);
+		expect(parseRoutineSpec(JSON.parse(JSON.stringify(parsed?.ok)))).toEqual(parsed);
+		expect(hookTokenOf({ triggers: [{ kind: "slack" }, { kind: "webhook", token }] })).toBe(token);
+		expect(hookTokenOf({ triggers: [{ kind: "slack" }] })).toBeNull();
+		expect(hookPath("r 1", token)).toBe(`/api/routines/r%201/hook/${token}`);
+		expect(parseRoutineSpec({ ...spec, schedules: [], triggers: [{ kind: "webhook" }] })).toBeNull();
+		expect(parseRoutineSpec({ ...spec, schedules: [], triggers: [{ kind: "webhook", token: "short" }] })).toBeNull();
+		expect(parseRoutineSpec({ ...spec, schedules: [], triggers: [{ kind: "webhook", token: `${token.slice(1)}+` }] })).toBeNull();
 	});
 });
 

@@ -68,4 +68,15 @@ describe("the routine tools", () => {
 		expect(call("save_routine", { ...fields, id: null, schedules: [], triggers: [] })).rejects.toThrow("The routine is not valid");
 		expect(call("save_routine", { ...fields, id: null }, "i9")).rejects.toThrow("This session is not listed yet");
 	});
+
+	test("save_routine gives a new webhook a token of its own, and keeps the stored one when the routine is saved again", async () => {
+		const { call, fields, routines } = setup();
+		await call("save_routine", { ...fields, id: null, triggers: [{ kind: "webhook", token: "picked-by-the-agent" }] });
+		const added = routines().find(routine => routine.workspace === OURS)!;
+		const [trigger] = added.triggers;
+		expect(trigger?.kind).toBe("webhook");
+		expect(trigger && "token" in trigger ? trigger.token : null).toMatch(/^[A-Za-z0-9_-]{43}$/);
+		await call("save_routine", { ...fields, id: added.id, triggers: [{ kind: "webhook" }, { kind: "slack" }] });
+		expect(routines().find(routine => routine.id === added.id)?.triggers).toEqual([trigger, { kind: "slack" }]);
+	});
 });

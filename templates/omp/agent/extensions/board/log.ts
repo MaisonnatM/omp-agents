@@ -11,6 +11,8 @@ export const MAX_ROUTINE_TEXT = 128_000;
 export const MAX_LABELS = 12;
 /** The longest quick link address. */
 export const MAX_URL = 2048;
+/** The most outcomes a Board task's "done when" checklist holds; each is one line of at most {@link MAX_TITLE} characters. */
+export const MAX_OUTCOMES = 20;
 
 /**
  * Who wrote a Board task or a reply: the user on the Board page, a top-level session through the `board` tool, or a
@@ -44,12 +46,13 @@ export interface BoardTrustAsk {
  * same file applied again after a crash changes nothing.
  */
 export type BoardChange = (
-	| { op: "post"; by: BoardAuthor; workspace: string; title: string; text?: string; labels?: Record<string, string>; needs?: number[]; launch?: BoardLaunch }
+	| { op: "post"; by: BoardAuthor; workspace: string; title: string; text?: string; labels?: Record<string, string>; needs?: number[]; launch?: BoardLaunch; outcomes?: string[] }
 	| { op: "reply"; by: BoardAuthor; task: number; text: string; launch?: BoardLaunch }
 	| { op: "edit"; by: BoardAuthor; task: number; reply?: number; text: string }
 	| { op: "close"; by: { kind: "user" }; task: number }
 	| { op: "claim"; sessionId: string; task: number }
 	| { op: "done"; sessionId: string; task: number; text?: string; quiet?: boolean }
+	| { op: "outcome"; sessionId: string; task: number; index: number; met: boolean; proof: string }
 	| { op: "start"; task: number; sessionId: string | null; error?: string; trust?: BoardTrustAsk; branch?: string }
 	| { op: "retry"; task: number }
 	| { op: "woke"; task: number; sessionId: string }
@@ -91,6 +94,16 @@ export type BoardNote =
 /** A reply keeps the model, thinking level, and skill picked for the session it wakes, which a session's own reply leaves out. */
 export type BoardReply = { at: number; by: BoardAuthor; text: string; launch?: BoardLaunch; editedAt?: number } | { at: number; note: BoardNote };
 
+/**
+ * One line of a Board task's "done when" checklist: what must hold for it to be done, and whether the session that
+ * holds it found it met, with the proof it gave; `met` stays `null` until that session reports it.
+ */
+export interface BoardOutcome {
+	text: string;
+	met: boolean | null;
+	proof: string;
+}
+
 export interface BoardTask {
 	id: number;
 	/** The Workspace the Board task belongs to: a repository's main checkout, or a directory outside git. */
@@ -110,6 +123,8 @@ export interface BoardTask {
 	start: BoardStart | null;
 	doneAt: number | null;
 	replies: BoardReply[];
+	/** Its "done when" checklist, in the order its author wrote it; empty when it has none. */
+	outcomes: BoardOutcome[];
 }
 
 /** A link the user keeps under a Workspace's tabs, as a Slack channel's bookmarks bar: its web address and the name it shows. */
@@ -237,6 +252,23 @@ const isAbsolute = (path: string): boolean => /^(\/|[A-Za-z]:[\\/])/.test(path);
 /** Workspace `workspace`'s quick link to `url`. */
 const findLink = (state: BoardState, workspace: string, url: string): QuickLink | undefined => state.links.find(link => link.workspace === workspace && link.url === url);
 
+/** The outcomes of `task` its session has not reported yet, each with its number from 1, as the `board` tool and the thread list them. */
+export const unreported = (task: BoardTask): { number: number; text: string }[] => task.outcomes.flatMap((outcome, index) => (outcome.met === null ? [{ number: index + 1, text: outcome.text }] : []));
+
+/** Why `done` is refused on `task` while an outcome is unreported, listing each; `null` once every outcome is met or not. */
+function unreportedRefusal(task: BoardTask): string | null {
+	const left = unreported(task);
+	if (left.length === 0) return null;
+	return [
+		`Board task #${task.id} still has ${left.length === 1 ? "an outcome" : `${left.length} outcomes`} nobody reported:`,
+		...left.map(each => `${each.number}. ${each.text}`),
+		"Report each with the board tool's outcome action, met true or false with its proof, then mark it done; one not met does not block done.",
+	].join("\n");
+}
+
+/** A reopened Board task's outcomes: one its last round reported not met is unreported again, so the next round reports it before done. */
+const reopenedOutcomes = (outcomes: BoardOutcome[]): BoardOutcome[] => outcomes.map(outcome => (outcome.met === false ? { text: outcome.text, met: null, proof: "" } : outcome));
+
 /** Why `state` refuses `change`, or `null` when it takes it. */
 export function refusal(state: BoardState, change: BoardChange): string | null {
 	if (change.op === "post") {
@@ -273,7 +305,13 @@ export function refusal(state: BoardState, change: BoardChange): string | null {
 			return null;
 		case "done":
 			if (status.kind === "done") return `Board task #${task.id} was already done, so this done changed nothing.`;
-			return status.kind === "claimed" && status.sessionId === change.sessionId ? null : `This session holds no claim on Board task #${task.id}; claim it first.`;
+			if (!(status.kind === "claimed" && status.sessionId === change.sessionId)) return `This session holds no claim on Board task #${task.id}; claim it first.`;
+			return unreportedRefusal(task);
+		case "outcome":
+			if (status.kind === "done") return `Board task #${task.id} is done.`;
+			if (!(status.kind === "claimed" && status.sessionId === change.sessionId)) return `This session holds no claim on Board task #${task.id}; claim it first.`;
+			if (!task.outcomes[change.index]) return `Board task #${task.id} has no outcome ${change.index + 1}; it has ${task.outcomes.length}.`;
+			return change.proof.trim() ? null : "An outcome needs its proof: how you checked it.";
 		case "start":
 			// A session that came up after its Board task was claimed, closed, or done would hold nothing.
 			return task.start === null && status.kind === "ready" ? null : `Board task #${task.id} is not ready to start.`;
@@ -330,6 +368,7 @@ function foldTasks(state: BoardState, event: Exclude<BoardEvent, { op: "link" | 
 			start: null,
 			doneAt: null,
 			replies: [],
+			outcomes: (event.outcomes ?? []).map(oneLine).filter(Boolean).map(text => ({ text, met: null, proof: "" })),
 		};
 		return { ...state, tasks: [...state.tasks, task], nextId: Math.max(state.nextId, id + 1) };
 	}
@@ -343,7 +382,7 @@ function foldTasks(state: BoardState, event: Exclude<BoardEvent, { op: "link" | 
 					const replied = { ...task, replies: [...task.replies, { at, by: event.by, text: event.text.trim(), ...(event.launch ? { launch: event.launch } : {}) }] };
 					if (landsOnReply(task, event.by, event.text)) return replied;
 					const reopens = (event.by.kind === "user" && task.doneAt !== null) || (event.by.kind !== "session" && task.start?.sessionId === null);
-					return reopens ? { ...replied, doneAt: null, start: null, launch: event.launch ?? task.launch } : replied;
+					return reopens ? { ...replied, doneAt: null, start: null, launch: event.launch ?? task.launch, outcomes: reopenedOutcomes(task.outcomes) } : replied;
 				}),
 			};
 		case "edit": {
@@ -383,6 +422,8 @@ function foldTasks(state: BoardState, event: Exclude<BoardEvent, { op: "link" | 
 				),
 			};
 		}
+		case "outcome":
+			return { ...state, tasks: edit(event.task, task => ({ ...task, outcomes: task.outcomes.map((outcome, index) => (index === event.index ? { ...outcome, met: event.met, proof: event.proof.trim() } : outcome)) })) };
 		case "retry":
 			// The thread keeps the failed start's note; the next `start` follows it.
 			return { ...state, tasks: edit(event.task, task => ({ ...task, start: null })) };
@@ -407,7 +448,7 @@ function foldTasks(state: BoardState, event: Exclude<BoardEvent, { op: "link" | 
 					if (event.outcome === "landed") return note(task, { kind: "landed", text: event.text });
 					if (event.outcome === "refused") return note(task, { kind: "land-refused", text: event.text });
 					// A merge that failed reopens its Board task, so a new session starts on the thread, which ends on why.
-					return note({ ...task, ...(task.doneAt !== null ? { doneAt: null, start: null } : {}) }, { kind: "land-failed", text: event.text });
+					return note({ ...task, ...(task.doneAt !== null ? { doneAt: null, start: null, outcomes: reopenedOutcomes(task.outcomes) } : {}) }, { kind: "land-failed", text: event.text });
 				}),
 			};
 	}
@@ -499,8 +540,19 @@ export function parseChange(value: unknown, server = false): BoardChange | null 
 			const labels = parseLabels(value.labels);
 			const needs = value.needs === undefined ? [] : Array.isArray(value.needs) && value.needs.length <= 20 && value.needs.every(isId) ? (value.needs as number[]) : null;
 			const launch = parseLaunch(value.launch);
-			if (!by || !labels || !needs || launch === null || !isText(value.workspace, 4096) || !isText(value.title, MAX_TITLE) || (value.text !== undefined && !isText(value.text, maxTextOf(by)))) return null;
-			return { op: "post", by, workspace: value.workspace, title: value.title, ...(typeof value.text === "string" && value.text.trim() ? { text: value.text } : {}), ...(Object.keys(labels).length ? { labels } : {}), ...(needs.length ? { needs } : {}), ...(launch ? { launch } : {}) };
+			const outcomes = value.outcomes === undefined ? [] : Array.isArray(value.outcomes) && value.outcomes.length <= MAX_OUTCOMES && value.outcomes.every(text => isText(text, MAX_TITLE)) ? (value.outcomes as string[]) : null;
+			if (!by || !labels || !needs || !outcomes || launch === null || !isText(value.workspace, 4096) || !isText(value.title, MAX_TITLE) || (value.text !== undefined && !isText(value.text, maxTextOf(by)))) return null;
+			return {
+				op: "post",
+				by,
+				workspace: value.workspace,
+				title: value.title,
+				...(typeof value.text === "string" && value.text.trim() ? { text: value.text } : {}),
+				...(Object.keys(labels).length ? { labels } : {}),
+				...(needs.length ? { needs } : {}),
+				...(launch ? { launch } : {}),
+				...(outcomes.length ? { outcomes } : {}),
+			};
 		}
 		case "reply": {
 			const by = parseAuthor(value.by, server);
@@ -520,6 +572,10 @@ export function parseChange(value: unknown, server = false): BoardChange | null 
 		case "done":
 			return isId(value.task) && isText(value.sessionId, 200) && value.sessionId && (value.text === undefined || isText(value.text, MAX_TEXT)) && (value.quiet === undefined || typeof value.quiet === "boolean")
 				? { op: "done", task: value.task, sessionId: value.sessionId, ...(typeof value.text === "string" ? { text: value.text } : {}), ...(value.quiet ? { quiet: true } : {}) }
+				: null;
+		case "outcome":
+			return isId(value.task) && isText(value.sessionId, 200) && value.sessionId && Number.isSafeInteger(value.index) && (value.index as number) >= 0 && typeof value.met === "boolean" && isText(value.proof, MAX_TEXT)
+				? { op: "outcome", task: value.task, sessionId: value.sessionId, index: value.index as number, met: value.met, proof: value.proof }
 				: null;
 		// A `worktree` an older start kept reads as nothing: the branch names where its sessions work.
 		case "start": {

@@ -11,15 +11,31 @@ export type Schedule =
 	| { kind: "weekly"; days: Weekday[]; time: { hour: number; minute: number } };
 
 /**
- * What the dashboard already watches that starts a run when it happens: a Slack message that waits on you, or a pull
- * request of a workspace whose status changes.
+ * What starts a run when it happens: a Slack message that waits on you, a pull request of a workspace whose status
+ * changes, both of which the dashboard already watches, or a request to the routine's webhook on this computer.
  */
-export const TRIGGER_KINDS = ["slack", "pull-request"] as const;
+export const TRIGGER_KINDS = ["slack", "pull-request", "webhook"] as const;
 export type TriggerKind = (typeof TRIGGER_KINDS)[number];
 
-export interface Trigger {
-	kind: TriggerKind;
+/** A trigger of the routine. A webhook's `token` is the secret in its address, which only a request that knows it can call. */
+export type Trigger = { kind: Exclude<TriggerKind, "webhook"> } | { kind: "webhook"; token: string };
+
+/** A webhook token: 32 random bytes as base64url, 43 characters. */
+const HOOK_TOKEN = /^[A-Za-z0-9_-]{43}$/;
+export const isHookToken = (value: unknown): value is string => typeof value === "string" && HOOK_TOKEN.test(value);
+
+/** A new webhook token, for a webhook trigger as it is added or its address regenerated. */
+export function newHookToken(): string {
+	const bytes = crypto.getRandomValues(new Uint8Array(32));
+	return btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 }
+
+/** The path a `POST` to which starts a run of routine `id`, whose webhook token is `token`. */
+export const hookPath = (id: string, token: string): string => `/api/routines/${encodeURIComponent(id)}/hook/${token}`;
+
+/** Routine `routine`'s webhook token, or `null` when it has no webhook trigger. */
+export const hookTokenOf = (routine: Pick<Routine, "triggers">): string | null =>
+	routine.triggers.find((trigger): trigger is Extract<Trigger, { kind: "webhook" }> => trigger.kind === "webhook")?.token ?? null;
 
 /** One thing a trigger saw happen, as the run's message names it: `title` in a line, `detail` the rest, empty when there is none. */
 export interface TriggerEvent {
@@ -305,14 +321,16 @@ export function parseCommandRun(value: unknown): CommandRun | null {
 	}
 }
 
-/** Each kind at most once. */
+/** Each kind at most once; a webhook with its token. */
 function parseTriggers(value: unknown): Parsed<Trigger[]> {
 	if (!Array.isArray(value)) return null;
 	const triggers: Trigger[] = [];
 	for (const entry of value) {
 		if (isRetiredTrigger(entry)) continue;
 		if (!isObject(entry) || !isTriggerKind(entry.kind) || triggers.some(({ kind }) => kind === entry.kind)) return null;
-		triggers.push({ kind: entry.kind });
+		if (entry.kind !== "webhook") triggers.push({ kind: entry.kind });
+		else if (isHookToken(entry.token)) triggers.push({ kind: "webhook", token: entry.token });
+		else return null;
 	}
 	return { ok: triggers };
 }

@@ -1,11 +1,14 @@
 /** A routine's editor: its name, model, task, schedules, triggers saved together. */
-import { type ReactNode, useId, useState } from "react";
-import { COMMAND_TIME_LIMIT, type RoutineSpec, TRIGGER_KINDS, type TriggerKind, type Weekday } from "../../../src/routines";
+import { Fragment, type ReactNode, useId, useState } from "react";
+import { COMMAND_TIME_LIMIT, hookPath, newHookToken, type RoutineSpec, TRIGGER_KINDS, type TriggerKind, type Weekday } from "../../../src/routines";
 import { selectorOf } from "../../../src/shared/models";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
+import { activityControl } from "../../activity";
 import { blankSchedule, type CommandPostChoice, dayName, type EveryUnit, type RoutineDraft, type ScheduleDraft, specOf, TRIGGER_WORDS, WEEK, WEEKDAYS } from "../../routines-model";
+import { useAction } from "../../use-action";
+import { useCopy } from "../../use-copy";
 import { useDraftModelSelection } from "../../use-draft-model";
 import { useSkills } from "../../use-skills";
 import { PageFrame } from "../list-page";
@@ -19,7 +22,28 @@ const UNITS: EveryUnit[] = ["minutes", "hours", "days"];
 const TRIGGER_HINTS: Record<TriggerKind, string> = {
 	slack: "A mention or direct message you have not answered. Needs Slack signed in under Settings › Integrations.",
 	"pull-request": "One of yours, or one waiting on your review, comes to need you: a review, failing checks, a conflict, comments to address, or ready to merge.",
+	webhook: "A program on this computer sends a POST to the routine's address. The run gets what it sent.",
 };
+
+/** The webhook's full address on this computer, with Copy and Regenerate; a new address works once the routine is saved. */
+function HookAddress({ url, onRegenerate }: { url: string; onRegenerate: () => void }) {
+	const { copied, copy } = useCopy();
+	const copyAction = useAction(() => copy(url), "Could not copy");
+	return (
+		<div className="ml-6 space-y-1.5">
+			<div className="flex items-center gap-2">
+				<input readOnly aria-label="Webhook address" value={url} onFocus={event => event.currentTarget.select()} className={cn(FIELD, "min-w-0 flex-1 font-mono text-xs")} />
+				<Button {...activityControl("routines.webhook-copy")} type="button" variant="outline" size="compact" onClick={() => copyAction.run()}>
+					{copied ? "Copied" : "Copy"}
+				</Button>
+				<Button {...activityControl("routines.webhook-regenerate")} type="button" variant="ghost" size="compact" onClick={onRegenerate}>
+					Regenerate
+				</Button>
+			</div>
+			<p className="text-xs text-muted-foreground">Anyone on this computer with the address can start a run. Regenerate gives a new one, and the old one stops working once you save.</p>
+		</div>
+	);
+}
 
 /** The editor's choices of when a command posts its report, with what each means. */
 const COMMAND_POST_CHOICES: { value: CommandPostChoice; label: string; hint: string }[] = [
@@ -153,7 +177,11 @@ export function RoutineEditor({ initial, isNew, connected, saving, onSave, onCan
 	const removeSchedule = (index: number): void =>
 		setDraft(current => ({ ...current, schedules: current.schedules.filter((_, i) => i !== index) }));
 	const toggleTrigger = (kind: TriggerKind): void =>
-		setDraft(current => ({ ...current, triggers: current.triggers.includes(kind) ? current.triggers.filter(item => item !== kind) : [...current.triggers, kind] }));
+		setDraft(current => ({
+			...current,
+			triggers: current.triggers.includes(kind) ? current.triggers.filter(item => item !== kind) : [...current.triggers, kind],
+			hookToken: kind === "webhook" && current.hookToken === "" ? newHookToken() : current.hookToken,
+		}));
 	const skills = useSkills(draft.workspace || initial.workspace);
 	const levelsKnown = models.levels !== null && models.picker.list.error === null;
 	const savedModel = initial.launch?.model ?? null;
@@ -267,13 +295,18 @@ export function RoutineEditor({ initial, isNew, connected, saving, onSave, onCan
 				<Field label="Triggers" hint="Also runs when one of these sees something new, and tells the run what it saw. What happens while the dashboard is closed starts nothing.">
 					<div className="space-y-3">
 						{TRIGGER_KINDS.map(kind => (
-							<label key={kind} className="flex items-start gap-2 text-sm">
-								<input type="checkbox" checked={draft.triggers.includes(kind)} onChange={() => toggleTrigger(kind)} className="mt-0.5 size-4 shrink-0 accent-current" />
-								<span className="space-y-0.5">
-									<span className="block">{TRIGGER_WORDS[kind]}</span>
-									<span className="block text-xs text-muted-foreground">{TRIGGER_HINTS[kind]}</span>
-								</span>
-							</label>
+							<Fragment key={kind}>
+								<label className="flex items-start gap-2 text-sm">
+									<input type="checkbox" checked={draft.triggers.includes(kind)} onChange={() => toggleTrigger(kind)} className="mt-0.5 size-4 shrink-0 accent-current" />
+									<span className="space-y-0.5">
+										<span className="block">{TRIGGER_WORDS[kind]}</span>
+										<span className="block text-xs text-muted-foreground">{TRIGGER_HINTS[kind]}</span>
+									</span>
+								</label>
+								{kind === "webhook" && draft.triggers.includes(kind) && (
+									<HookAddress url={`${location.origin}${hookPath(draft.id, draft.hookToken)}`} onRegenerate={() => setDraft(current => ({ ...current, hookToken: newHookToken() }))} />
+								)}
+							</Fragment>
 						))}
 					</div>
 				</Field>

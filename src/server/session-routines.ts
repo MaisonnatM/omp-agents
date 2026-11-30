@@ -6,7 +6,7 @@
 import { randomUUID } from "node:crypto";
 import type { RpcHostTool } from "../omp/module-types/rpc";
 import { PLAIN_LAUNCH } from "../omp/rpc";
-import { MAX_PROMPT_LENGTH, parseRoutineSpec, type Routine, type RoutineChange, TRIGGER_KINDS } from "../routines";
+import { hookTokenOf, MAX_PROMPT_LENGTH, newHookToken, parseRoutineSpec, type Routine, type RoutineChange, TRIGGER_KINDS } from "../routines";
 import type { RosterHost } from "../shared/sessions";
 import type { SessionJoin } from "./start";
 
@@ -78,7 +78,7 @@ export class SessionRoutines {
 						description: 'Each `{"kind":"every","minutes":n}`, or `{"kind":"weekly","days":[0-6, Sunday is 0; all seven for daily],"time":{"hour":h,"minute":m}}`, in local time.',
 						items: { type: "object" },
 					},
-					triggers: { type: "array", description: `Each \`{"kind":k}\`, k one of ${TRIGGER_KINDS.map(kind => `"${kind}"`).join(", ")}: a Slack message that waits on the user, or a pull request of the Workspace whose status changes. A routine has at least one schedule or trigger.`, items: { type: "object" } },
+					triggers: { type: "array", description: `Each \`{"kind":k}\`, k one of ${TRIGGER_KINDS.map(kind => `"${kind}"`).join(", ")}: a Slack message that waits on the user, a pull request of the Workspace whose status changes, or a POST to the routine's webhook address on this computer, which the routine's editor on the Routines tab shows. A routine has at least one schedule or trigger.`, items: { type: "object" } },
 					task: {
 						type: "object",
 						description: `\`{"kind":"prompt","prompt":text}\`, or \`{"kind":"command","command":sh,"post":"failures"|"changes" (omit to post every run),"prompt":text (optional)}\`. A prompt is at most ${MAX_PROMPT_LENGTH} characters.`,
@@ -93,7 +93,8 @@ export class SessionRoutines {
 				const workspace = await this.#workspace(caller);
 				const stored = args.id === null || args.id === undefined ? null : this.#own(args.id, workspace);
 				const id = stored?.id ?? randomUUID();
-				const parsed = parseRoutineSpec({ ...args, id, workspace, launch: args.launch ?? undefined });
+				const triggers = Array.isArray(args.triggers) ? args.triggers.map(trigger => withHookToken(trigger, stored)) : args.triggers;
+				const parsed = parseRoutineSpec({ ...args, id, workspace, triggers, launch: args.launch ?? undefined });
 				if (!parsed) throw new Error("The routine is not valid: check every field against this tool's description.");
 				this.#deps.apply({ op: "save", routine: parsed.ok });
 				return `Saved routine "${parsed.ok.name}" (id ${id}) in ${workspace}, ${parsed.ok.enabled ? "enabled" : "disabled"}.\n${this.#listed(workspace)}`;
@@ -121,4 +122,10 @@ export class SessionRoutines {
 			},
 		};
 	}
+}
+
+/** `trigger` with its token when it is a webhook: the one `stored` keeps, else a new one, so an agent never picks a webhook's secret. */
+function withHookToken(trigger: unknown, stored: Routine | null): unknown {
+	if (typeof trigger !== "object" || trigger === null || !("kind" in trigger) || trigger.kind !== "webhook") return trigger;
+	return { kind: "webhook", token: (stored && hookTokenOf(stored)) ?? newHookToken() };
 }

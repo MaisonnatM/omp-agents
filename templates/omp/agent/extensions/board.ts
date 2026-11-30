@@ -11,7 +11,7 @@ import { basename, dirname, join, resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import type { ExtensionAPI, ExtensionContext } from "@oh-my-pi/pi-coding-agent";
 import { doneRefusal } from "./board/checks";
-import { type BoardAuthor, type BoardChange, type BoardState, type BoardTask, MAX_LABELS, MAX_TEXT, MAX_TITLE, readLog, refusal, statusOf } from "./board/log";
+import { type BoardAuthor, type BoardChange, type BoardState, type BoardTask, MAX_LABELS, MAX_OUTCOMES, MAX_TEXT, MAX_TITLE, readLog, refusal, statusOf } from "./board/log";
 import { CONFIG_DIR, inbox, reply } from "./inbox/client";
 
 const LOG_FILE = join(CONFIG_DIR, "board-events.jsonl");
@@ -114,6 +114,7 @@ function threadText(state: BoardState, task: BoardTask, me: string): string {
 	const lines = [`${taskLine(state, task, me)}`, `Workspace: ${task.workspace}`];
 	if (task.needs.length) lines.push(`Needs: ${task.needs.map(id => `#${id}`).join(", ")}`);
 	if (task.text) lines.push("", task.text);
+	if (task.outcomes.length) lines.push("", "Done when:", ...task.outcomes.map((outcome, index) => `${index + 1}. [${outcome.met === null ? "not reported" : outcome.met ? "met" : "not met"}] ${outcome.text}${outcome.proof ? ` (proof: ${outcome.proof})` : ""}`));
 	for (const entry of task.replies) {
 		if ("by" in entry) lines.push("", `${clock(entry.at)} ${who(entry.by, me)}: ${entry.text}`);
 		else lines.push("", `${clock(entry.at)} · ${entry.note.kind}${"sessionId" in entry.note && entry.note.sessionId ? ` ${entry.note.sessionId === me ? "this session" : entry.note.sessionId}` : ""}`);
@@ -127,12 +128,16 @@ const refusedText = (what: string, why: string): string => `The dashboard refuse
 export default function boardExtension(pi: ExtensionAPI) {
 	const z = pi.zod;
 	const input = z.object({
-		action: z.enum(["post", "reply", "claim", "done", "list", "read"]).describe("what to do"),
-		task: z.number().int().positive().optional().describe("reply, claim, done, read: the Board task's number, without the #"),
+		action: z.enum(["post", "reply", "claim", "outcome", "done", "list", "read"]).describe("what to do"),
+		task: z.number().int().positive().optional().describe("reply, claim, outcome, done, read: the Board task's number, without the #"),
 		title: z.string().max(MAX_TITLE).optional().describe("post: one line saying what the Board task asks for"),
 		text: z.string().max(MAX_TEXT).optional().describe("post: the details; reply: the reply; done: the message the user reads in the thread, the outcome or your question. Markdown, shown rendered: a short lead line, then bullets or a numbered list, one point per item, with `code` for paths and commands; never one long paragraph. done ends with a Suggestions block: a line \"Suggestions:\", then one to three numbered prompts the user may pick, best first. From bash, pass a multi-line text as `--text @file.md`, so quotes and apostrophes need no escaping"),
 		labels: z.record(z.string().max(40), z.string().max(80)).optional().describe("post: key=value labels, such as area=web"),
 		needs: z.array(z.number().int().positive()).max(20).optional().describe("post: the Board tasks that must be done before this one is ready"),
+		outcomes: z.array(z.string().max(MAX_TITLE)).max(MAX_OUTCOMES).optional().describe("post: the Board task's \"done when\" checklist, one line per outcome that must hold for it to be done; its session reports each before done"),
+		index: z.number().int().positive().optional().describe("outcome: the outcome's number, from 1, as read lists it"),
+		met: z.boolean().optional().describe("outcome: whether the outcome holds now"),
+		proof: z.string().max(MAX_TEXT).optional().describe("outcome: how you checked it, such as the test or command you ran and what it printed, or a screenshot's absolute path; for one not met, why"),
 		quiet: z.boolean().optional().describe("done: true when a routine's run found nothing worth reporting; the text is then one line, and the user gets no notification"),
 		workspace: z.string().optional().describe("post, list: the Workspace's directory, absolute or from this session's; defaults to this session's; list takes all for every Workspace"),
 	});
@@ -145,6 +150,7 @@ export default function boardExtension(pi: ExtensionAPI) {
 			"Commit your work on that branch; land or merge only when the user's last message asks for it.",
 			"Reply on the thread only to ask something while you work. When you finish, or need the user's answer before you go on, mark the Board task done once, with the message the user reads: done ends the session after this turn and makes the Board tasks that need it ready.",
 			"When the branch has commits its target lacks and the repository has .omp/land.json, done first runs that file's quick checks on the committed branch, and is refused with their output when one fails: fix the cause, commit, and mark it done again.",
+			"A Board task may carry outcomes, its \"done when\" checklist, which read lists: before done, report each with the outcome action, met true or false with its proof. Done is refused while one is unreported; one not met does not block done, and the thread shows it crossed.",
 			"The user's reply on a done Board task starts a new session on it; a reply on one that is not done reaches its session, and wakes it if it stopped. A routine's run posts a Board task, or replies on its own Board task while that is not done.",
 			"Mark a routine's Board task done with quiet true, and one line, when its run found nothing worth reporting.",
 			"Claim is only for an interactive session that takes a Board task by hand.",
@@ -166,7 +172,8 @@ export default function boardExtension(pi: ExtensionAPI) {
 				const title = args.title?.replace(/\s+/g, " ").trim() ?? "";
 				const labels = args.labels ?? {};
 				if (Object.keys(labels).length > MAX_LABELS) return reply(`A Board task takes ${MAX_LABELS} labels at most.`, true);
-				const change: BoardChange = { op: "post", by: { kind: "session", sessionId: me }, workspace: args.workspace ? resolve(ctx.cwd, args.workspace) : workspaceOf(ctx.cwd), title, ...(args.text ? { text: args.text } : {}), ...(Object.keys(labels).length ? { labels } : {}), ...(args.needs?.length ? { needs: args.needs } : {}) };
+				const outcomes = (args.outcomes ?? []).map(text => text.replace(/\s+/g, " ").trim()).filter(Boolean);
+				const change: BoardChange = { op: "post", by: { kind: "session", sessionId: me }, workspace: args.workspace ? resolve(ctx.cwd, args.workspace) : workspaceOf(ctx.cwd), title, ...(args.text ? { text: args.text } : {}), ...(Object.keys(labels).length ? { labels } : {}), ...(args.needs?.length ? { needs: args.needs } : {}), ...(outcomes.length ? { outcomes } : {}) };
 				const refused = refusal(state, change);
 				if (refused) return reply(refused, true);
 				const file = INBOX.leave(change);
@@ -189,6 +196,10 @@ export default function boardExtension(pi: ExtensionAPI) {
 				case "claim":
 					change = { op: "claim", sessionId: me, task: id };
 					break;
+				case "outcome":
+					if (args.index === undefined || args.met === undefined || !args.proof?.trim()) return reply("outcome needs the outcome's index, from 1, met true or false, and its proof.", true);
+					change = { op: "outcome", sessionId: me, task: id, index: args.index - 1, met: args.met, proof: args.proof };
+					break;
 				case "done":
 					change = { op: "done", sessionId: me, task: id, ...(args.text ? { text: args.text } : {}), ...(args.quiet ? { quiet: true } : {}) };
 					break;
@@ -201,6 +212,15 @@ export default function boardExtension(pi: ExtensionAPI) {
 			}
 			const file = INBOX.leave(change);
 			if (args.action === "reply") return reply(`Replied on Board task #${id}.`);
+			if (change.op === "outcome") {
+				const { index, met, proof } = change;
+				const reported = await untilTaken(file, change, next => {
+					const outcome = next.tasks.find(task => task.id === id)?.outcomes[index];
+					return outcome && outcome.met === met && outcome.proof === proof.trim() ? outcome : null;
+				});
+				if (reported && "refused" in reported) return reply(refusedText(`the report on outcome ${index + 1} of Board task #${id}`, reported.refused), true);
+				return reply(reported ? `Outcome ${index + 1} of Board task #${id} is ${met ? "met" : "not met"}.` : `Reported outcome ${index + 1} of Board task #${id}. ${DASHBOARD_DOWN}`);
+			}
 			if (args.action === "done") {
 				const done = await untilTaken(file, change, next => next.tasks.find(task => task.id === id && task.doneAt !== null) ?? null);
 				if (done && "refused" in done) return reply(refusedText(`marking Board task #${id} done`, done.refused), true);

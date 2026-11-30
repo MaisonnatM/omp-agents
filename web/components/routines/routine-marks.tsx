@@ -1,5 +1,5 @@
 /** What the Routines tab marks a routine with: its task's icon, its triggers' logos, its runs' dots, icons, and ticks, whether it goes to every new Workspace or was copied from one that does, and how an opened routine or run unfolds. */
-import { IconBubbleText, IconCircleCheck, IconCircleDashed, IconCircleX, IconConsole, IconLoadingCircle } from "central-icons";
+import { IconBubbleText, IconCircleCheck, IconCircleDashed, IconCircleX, IconConsole, IconLoadingCircle, IconWebhooks } from "central-icons";
 import type { IconComponent } from "@/lib/icon-context";
 import type { ReactNode } from "react";
 import type { RoutineRun, RoutineTask, TriggerKind } from "../../../src/routines";
@@ -60,8 +60,9 @@ export const HEALTH_TICK: Record<RunHealth, string> = { ok: "bg-emerald-500", fa
 
 const MARK = "size-3.5 shrink-0";
 
-/** Each trigger's name and logo, the ones the notices bell marks the same sources with. */
+/** Each trigger's name and logo, the ones the notices bell marks the same sources with, and a webhook's own icon. */
 export const TRIGGER_MARKS: Record<TriggerKind, { name: string; logo: ReactNode }> = {
 	slack: { name: "Slack", logo: <BrandMark logo={SLACK_LOGO} className={MARK} /> },
 	"pull-request": { name: "GitHub pull requests", logo: <OrgIcon org="github" className={MARK} /> },
+	webhook: { name: "Webhook", logo: <IconWebhooks aria-hidden className={MARK} /> },
 };

@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { CommandRun, Routine, RoutineRun, Schedule, Weekday } from "../src/routines";
+import { newHookToken } from "../src/routines";
 import {
 	CADENCES,
 	type Cadence,
@@ -337,6 +338,15 @@ describe("editor form", () => {
 		expect(specOf(draft)).toMatchObject({ ok: { schedules: [], triggers: [{ kind: "slack" }, { kind: "pull-request" }] } });
 		expect(draftOf(routine({ schedules: [], triggers: [{ kind: "pull-request" }] })).triggers).toEqual(["pull-request"]);
 		expect(specOf({ ...draft, triggers: [] })).toEqual({ fix: "Add a schedule or a trigger." });
+	});
+
+	test("a webhook's form saves its token back, and keeps it while the trigger is unchecked", () => {
+		const token = newHookToken();
+		const saved = routine({ schedules: [], triggers: [{ kind: "webhook", token }] });
+		expect(draftOf(saved)).toMatchObject({ triggers: ["webhook"], hookToken: token });
+		expect(specOf(draftOf(saved))).toMatchObject({ ok: { triggers: [{ kind: "webhook", token }] } });
+		expect(specOf({ ...draftOf(saved), triggers: ["slack"] })).toMatchObject({ ok: { triggers: [{ kind: "slack" }] } });
+		expect(newDraft("r2", W).hookToken).toBe("");
 	});
 
 	test("a command form saves its command, trimmed, and keeps the prompt typed for the other task", () => {
