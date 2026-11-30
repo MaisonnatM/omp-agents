@@ -218,7 +218,7 @@ function NotDoneFilter({ on, count, onToggle }: { on: boolean; count: number; on
 	return (
 		<Tooltip content={on ? "Show every Board task" : "Show only Board tasks not done yet"} side="bottom">
 			<Button {...activityControl("board.filter.not-done")} variant="ghost" size="xs" aria-pressed={on} onClick={onToggle} className={cn("shrink-0", on && "bg-accent text-foreground")}>
-				<IconFilter1 aria-hidden />
+				<IconFilter1 aria-hidden className="size-3.5 shrink-0" />
 				Not done
 				<span className="ml-0.5 text-muted-foreground tabular-nums">{count}</span>
 			</Button>
