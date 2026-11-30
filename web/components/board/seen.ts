@@ -1,6 +1,6 @@
 /** Which replies of each Board thread you have read in this browser, how many others are unread, as Slack's thread pill counts them, and what waits on you in each Workspace. */
 import { useSyncExternalStore } from "react";
-import type { RosterHost } from "../../../src/shared/sessions";
+import { awaitsSubagents, type RosterHost } from "../../../src/shared/sessions";
 import type { BoardAuthor, BoardReply, BoardState, BoardTask } from "../../../templates/omp/agent/extensions/board/log";
 import { needsYou } from "../../attention";
 import { workspaceCwd } from "../../sessions";
@@ -62,3 +62,7 @@ export function waitingIn(board: BoardState | null, seen: Seen, hosts: readonly 
 	const threads = (board?.tasks ?? []).filter(task => inIt(task.workspace) && unreadOf(task, seen[task.id]) > 0).length;
 	return sessions + threads;
 }
+
+/** How many of `hosts` in Workspace `workspace` are running: a turn in progress, or a turn that only waits on its subagents. The Board sidebar's Workspace rows show it. */
+export const runningIn = (hosts: readonly RosterHost[], workspace: string): number =>
+	hosts.filter(host => workspaceCwd(host) === workspace && (host.status === "working" || awaitsSubagents(host))).length;

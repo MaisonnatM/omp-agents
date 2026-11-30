@@ -17,7 +17,8 @@ import { useStoredState } from "../../stored-state";
 import { useDragOrder } from "../../use-drag-order";
 import { CountPill } from "../count-pill";
 import { type BoardRoute, pageView } from "./module";
-import { unreadOf, useSeen, waitingIn } from "./seen";
+import { Spinner } from "../spinner";
+import { runningIn, unreadOf, useSeen, waitingIn } from "./seen";
 import { namedIn, threadSession } from "./work";
 
 /** The Board's Messages address: Workspace `workspace`, Board task `thread`'s thread open, with `search`'s results shown, its reply `reply` highlighted, or session `session`'s tabs in it. */
@@ -105,7 +106,7 @@ interface BoardSidebarProps {
 	state: BoardState | null;
 	workspaces: readonly Workspace[];
 	picked: string | null;
-	/** The live sessions the Sessions tab lists, whose count of those that need you each Workspace's count includes. */
+	/** The live sessions the Sessions tab lists: each Workspace's count of those that need you includes them, and its running count counts them. */
 	hosts: readonly RosterHost[];
 }
 
@@ -144,6 +145,7 @@ export function BoardSidebar({ route, state, workspaces: sidebar, picked, hosts 
 				<SidebarMenu ref={list} aria-label="Board workspaces" className="gap-px">
 					{workspaces.map(workspace => {
 						const waiting = waitingIn(state, seen, hosts, workspace.cwd);
+						const running = runningIn(hosts, workspace.cwd);
 						const current = !onThreads && workspace.cwd === open?.cwd;
 						const item = drag("workspaces", workspace.cwd, (dragged, where) => setOrder(moveKey(cwds, dragged, workspace.cwd, where)));
 						return (
@@ -163,6 +165,13 @@ export function BoardSidebar({ route, state, workspaces: sidebar, picked, hosts 
 									onClick={go(hashForBoard(workspace.cwd))}
 								>
 									<span className="min-w-0 flex-1 truncate">{workspaceName(workspace.cwdDisplay)}</span>
+									{running > 0 && (
+										<span className="flex shrink-0 items-center gap-0.5 text-[10px] leading-4 font-medium tabular-nums text-muted-foreground" title={`${running} running`}>
+											<Spinner className="size-3" />
+											{running}
+											<span className="sr-only">{` ${running === 1 ? "session" : "sessions"} running`}</span>
+										</span>
+									)}
 									{waiting > 0 && (
 										<>
 											<CountPill count={waiting} />
