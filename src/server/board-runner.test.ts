@@ -341,6 +341,35 @@ describe("BoardRunner", () => {
 		expect(board.ended).toEqual(["s1", "s1"]);
 	});
 
+	test("under a memory hold, Board tasks reopened by a reply still resume their sessions, one at a time, while new Board tasks wait", async () => {
+		const board = harness();
+		await board.doneTask();
+		board.apply({ op: "post", by: { kind: "user" }, workspace: "/w", title: "Second" });
+		await settle();
+		board.apply({ op: "done", sessionId: "s2", task: 2, text: "Done." });
+		await board.runner.sweep();
+		await settle();
+		expect(board.ended).toEqual(["s1", "s2"]);
+		board.holding.reason = "Memory pressure is critical, so unattended work waits until it eases.";
+		const waking = Promise.withResolvers<void>();
+		board.holds.waking = waking.promise;
+		board.apply({ op: "reply", by: { kind: "user" }, task: 1, text: "Rename it" });
+		board.apply({ op: "reply", by: { kind: "user" }, task: 2, text: "Test it" });
+		board.apply({ op: "post", by: { kind: "user" }, workspace: "/w", title: "Third" });
+		await settle();
+		expect(board.wakesBegun).toHaveLength(1);
+		waking.resolve();
+		await settle();
+		await settle();
+		expect(board.wakes.map(wake => wake.sessionId)).toEqual(["s1", "s2"]);
+		expect(board.starts).toHaveLength(2);
+		expect(board.runner.held()).not.toBeNull();
+		board.holding.reason = null;
+		await board.runner.sweep();
+		await settle();
+		expect(board.starts).toHaveLength(3);
+	});
+
 	test("a reply on a done Board task whose session no longer resumes starts a new session that reads the thread", async () => {
 		const board = harness({ unreachable: new Set(["s1"]) });
 		await board.doneTask("Committed on board/1.");

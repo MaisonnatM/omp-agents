@@ -24,6 +24,8 @@ The dashboard shows the same lines in Settings › What's new.
 - When memory runs short, the dashboard now stops every idle dev server and job at once, instead of one per check, so new Board sessions stop waiting for memory sooner.
 - A Workspace's quick links now sit in the Board's header, beside search, instead of a row of their own under the tabs.
 - A **Not done** filter in the Board's header lists only the messages not done yet, with how many there are; click it again to see them all.
+- Replying on a done Board task now resumes its session even while memory pressure holds new work back: reopened Board tasks start one at a time, and new Board tasks still wait.
+- The dashboard log now notes when Board tasks start waiting on memory pressure and when that wait ends, with how long it lasted and which Board tasks were waiting.
 - Agents shipping a pull request are no longer turned away after running checks such as actionlint, pre-commit, prettier --check, or a task check: those now count as proof the change works.
 - New Board sessions in omp-agents start about 3 seconds sooner: the two dependency installs of a fresh worktree now run at the same time.
 - An agent that records a ship step while its check is still running is now told to wait for the result, instead of being told it ran no check at all.

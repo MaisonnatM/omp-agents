@@ -198,6 +198,8 @@ export class BoardRunner implements ModuleRun {
 	#stopSweep: (() => void) | null = null;
 	/** Why the ready Board tasks wait to start, which the sweep checks again and every page shows on them; `null` when none waits on it. */
 	#held: string | null = null;
+	/** When {@link #held} last changed from `null`, for the line logged when the hold lifts. */
+	#heldSince = 0;
 
 	constructor(state: () => BoardState, apply: (change: BoardChange) => boolean, core: ModuleRunCore) {
 		this.#state = state;
@@ -249,8 +251,9 @@ export class BoardRunner implements ModuleRun {
 		}
 		const holds = ready.length > 0 ? this.#core.holdsUnattended() : null;
 		this.#hold(holds);
-		if (holds !== null) return;
 		for (const task of ready) {
+			// Under a memory hold, a Board task the user's reply reopened still resumes the session that marked it done, as the user waits on it; one start at a time, so a burst of replies adds one process at a time.
+			if (holds !== null && (this.#starting.size > 0 || resumable(task) === null)) continue;
 			// A merge running on the branch, or the last round's session finishing its turn in the worktree, holds the start; each calls this again when it ends.
 			if (this.#starting.has(task.id) || this.#landing.has(task.id) || startedOn(task).some(sessionId => !this.#ended.has(sessionId) && this.#core.alive(sessionId))) continue;
 			void this.#start(task.id);
@@ -363,6 +366,8 @@ export class BoardRunner implements ModuleRun {
 			if (recorded) this.#deliver(recorded, readUpTo(task));
 		} finally {
 			this.#starting.delete(id);
+			// Under a memory hold, the next reopened Board task resumes once this start is over.
+			if (this.#held !== null) this.changed();
 		}
 	}
 
@@ -445,7 +450,13 @@ export class BoardRunner implements ModuleRun {
 	/** Records why the ready Board tasks wait to start, and has every page hear it once it changed. */
 	#hold(holds: string | null): void {
 		if (holds === this.#held) return;
-		if (holds !== null) console.error(`omp-agents: Board tasks wait to start: ${holds}`);
+		const now = this.#core.now();
+		const waiting = unstartedReady(this.#state()).map(task => `#${task.id}`).join(", ") || "none";
+		if (this.#held !== null) console.error(`omp-agents: Board start hold lifted after ${Math.round((now - this.#heldSince) / 1000)} s (${this.#held}); waiting: ${waiting}`);
+		if (holds !== null) {
+			this.#heldSince = now;
+			console.error(`omp-agents: Board tasks wait to start: ${holds}; waiting: ${waiting}`);
+		}
 		this.#held = holds;
 		this.#core.heldChanged();
 	}
