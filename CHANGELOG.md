@@ -3,6 +3,10 @@
 Each update to omp-agents adds a few lines here, newest first, in everyday words.
 The dashboard shows the same lines in Settings › What's new.
 
+## 2026-11-30
+
+- Agents that change how a screen looks must now show a screenshot before and after the change, in their reply and in the Board thread.
+
 ## 2026-11-29
 
 - Going back to a session you opened recently shows its conversation at once, instead of a blank pane while it reloads.
