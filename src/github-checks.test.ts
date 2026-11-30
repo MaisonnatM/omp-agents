@@ -18,6 +18,10 @@ describe("rollupState", () => {
 		expect(rollupState({ state: "FAILURE", contexts: { totalCount: 2, nodes: [lint, { context: "deploy", state: "ERROR" }] } })).toBe("failing");
 	});
 
+	test("a run waiting for approval is pending, not failing", () => {
+		expect(rollupState({ state: "FAILURE", contexts: { totalCount: 2, nodes: [lint, proof("2026-11-27T14:16:27Z", "ACTION_REQUIRED")] } })).toBe("pending");
+	});
+
 	test("GitHub's rollup stands when the query returned only some checks or none", () => {
 		expect(rollupState({ state: "FAILURE", contexts: { totalCount: 40, nodes: [lint] } })).toBe("failing");
 		expect(rollupState({ state: "PENDING" })).toBe("pending");
