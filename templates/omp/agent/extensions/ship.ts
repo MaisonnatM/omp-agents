@@ -283,6 +283,10 @@ export default function ship(pi: ExtensionAPI) {
 			if (opensLivePr(words)) {
 				return { block: true, reason: "Blocked: open PRs as drafts (`gh pr create --draft`). A PR goes live only after the ready gate, and after each review its changed files call for." };
 			}
+			const review = ghPr(words, "review");
+			if (review && !(ctx.hasUI && (await ctx.ui.confirm("Send GitHub review?", `Post \`${words.join(" ")}\` to GitHub, where the PR's author and reviewers see it?`)))) {
+				return { block: true, reason: "Blocked: the operator did not approve sending this GitHub review." };
+			}
 			const ready = ghPr(words, "ready");
 			if (!ready || ready.includes("--undo")) continue;
 			const missing = state && !otherOwner(selectorOwner(prSelector(ready)), state.repo) ? missingOutput("live", state.stage, state.outputs) : undefined;
