@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { applyChange, type BoardChange, type BoardEvent, type BoardState, emptyBoard, type LandOutcome, statusOf } from "../../templates/omp/agent/extensions/board/log";
 import type { ModuleRunCore } from "../modules";
 import type { TrustAsk } from "../shared/project-trust";
-import { BoardRunner, GONE_MS } from "./board-runner";
+import { BoardRunner, GONE_MS, NUDGE_MS } from "./board-runner";
 import { UntrustedProjectError } from "./project-trust-file";
 
 /** A promise the test resolves itself, to hold a checkout, a merge, or a wake mid-way. */
@@ -237,6 +237,23 @@ describe("BoardRunner", () => {
 		const [routine, user] = board.starts.map(start => start.prompt);
 		expect(routine).toContain("quiet");
 		expect(user).not.toContain("quiet");
+	});
+
+	test("a routine run whose session sat idle with its Board task open is reminded once to mark it done, and a user's Board task is not", async () => {
+		const board = harness();
+		board.runner.changed();
+		board.apply({ op: "post", by: { kind: "routine", routineId: "r1", name: "Digest" }, workspace: "/w", title: "Digest" });
+		board.apply({ op: "post", by: { kind: "user" }, workspace: "/w", title: "Second" });
+		await settle();
+		await board.runner.sweep();
+		board.tick(NUDGE_MS);
+		await board.runner.sweep();
+		await settle();
+		board.tick(NUDGE_MS);
+		await board.runner.sweep();
+		await settle();
+		expect(board.wakes.map(wake => wake.sessionId)).toEqual(["s1"]);
+		expect(board.wakes[0]?.text).toContain("Mark it done now");
 	});
 
 	test("a Board task outside git starts its session in its Workspace, with no branch", async () => {

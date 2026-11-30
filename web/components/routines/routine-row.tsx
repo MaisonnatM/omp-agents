@@ -26,7 +26,7 @@ import { useAction } from "../../use-action";
 import { useCountdownNow } from "../../use-minute";
 import { useDashboardActions } from "../dashboard-context";
 import { ToggleSwitch } from "../toggle-switch";
-import { HEALTH_TICK, INSTANT, RunIcon, TaskIcon, TemplateMark, TRIGGER_MARKS } from "./routine-marks";
+import { HEALTH_TICK, INSTANT, RunIcon, TaskIcon, TRIGGER_MARKS } from "./routine-marks";
 import { RoutineOpen } from "./routine-open";
 import { RoutineFace } from "./routine-face";
 
@@ -196,8 +196,6 @@ export function RoutineListItem({ routine, held, open }: RoutineListItemProps) {
 
 interface RoutineDetailProps {
 	routine: Routine;
-	/** The routine this one was copied from, while it still exists; `null` for none. */
-	template: Routine | null;
 	/** Why the server holds the queued runs from starting, such as memory pressure; `null` when it does not. */
 	held: string | null;
 	connected: boolean;
@@ -205,7 +203,7 @@ interface RoutineDetailProps {
 }
 
 /** The open routine on the right: its name, Run now, and switch, when it runs, what starts it and what it does with its run strip, then the picked run and the rest. */
-export function RoutineDetail({ routine, template, held, connected, now }: RoutineDetailProps) {
+export function RoutineDetail({ routine, held, connected, now }: RoutineDetailProps) {
 	const reduceMotion = useReducedMotion() ?? false;
 	const { request, send } = useDashboardActions();
 	const runNow = useAction(() => request({ t: "routine", change: { op: "run-now", id: routine.id } }), "Could not run the routine");
@@ -222,7 +220,6 @@ export function RoutineDetail({ routine, template, held, connected, now }: Routi
 				<RoutineFace id={id} className={cn("row-span-3 mt-0.5 size-10", !here && "opacity-60")} />
 				<div className="flex min-h-8 items-center gap-2">
 					<h2 className="truncate text-base font-semibold">{name}</h2>
-					{routine.everyWorkspace && <TemplateMark />}
 					<div className="ml-auto flex shrink-0 items-center gap-3">
 						<Button
 							variant="outline"
@@ -294,7 +291,7 @@ export function RoutineDetail({ routine, template, held, connected, now }: Routi
 				)}
 			</div>
 			<div className="border-t border-border">
-				<RoutineOpen routine={routine} template={template} run={picked} connected={connected} now={now} />
+				<RoutineOpen routine={routine} run={picked} connected={connected} now={now} />
 			</div>
 		</div>
 	);

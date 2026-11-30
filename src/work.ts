@@ -7,7 +7,7 @@ import { displayPath } from "./paths";
 import { entryTime, toolCallsOf, toolResultOf } from "./session-entries";
 import { type ChangedFile, type FileChange, parseDiffLine } from "./shared/transcript";
 
-/** omp's edit operations (`pi-tui/src/tools/edit.ts`); an edit without one updates the file. */
+/** omp's edit operations (`pi-coding-agent/src/edit/index.ts`); an edit without one updates the file. */
 const EDIT_KINDS: Record<string, "created" | "edited" | "deleted"> = { create: "created", update: "edited", delete: "deleted" };
 
 /** Lines in a written file; a trailing newline ends the last line rather than starting another. */

@@ -1,5 +1,5 @@
 diff --git a/docs/non-compaction-retry-policy.md b/docs/non-compaction-retry-policy.md
-index dbd76f76c0d1d263819e918fb82470a0be3ced27..3b9def41b11e5977517a28a2117184d94a48338f 100644
+index ca14bea9..4256714b 100644
 --- a/docs/non-compaction-retry-policy.md
 +++ b/docs/non-compaction-retry-policy.md
 @@ -204,6 +204,7 @@ Defined in `packages/coding-agent/src/session/settings.ts`:
@@ -10,7 +10,7 @@ index dbd76f76c0d1d263819e918fb82470a0be3ced27..3b9def41b11e5977517a28a2117184d9
  
  Programmatic toggles in session:
  
-@@ -283,3 +284,35 @@ A new retry chain can still start later on a future retryable error after counte
+@@ -286,3 +287,35 @@ A new retry chain can still start later on a future retryable error after counte
  - A same-provider Anthropic fallback candidate is skipped while the latest assistant turn carries signed or redacted thinking from a different model and another attempt on the signing model follows; a classifier refusal, account-policy denial, non-retryable error, wait past `retry.maxDelayMs`, spent retry budget, or (only when `retry.rateLimitWalksChain` is `true`) a rate limit on the signing model moves to that candidate, and Anthropic drops the earlier thinking blocks the new model cannot read. The exception is a usage-limit wait past `retry.maxDelayMs` that the authoritative usage-reset opt-in (`retry.waitForUsageReset`) waits out: the signing model is retried after the reset, so the candidate stays skipped. While a classifier refusal's fallback credit can still be redeemed, only the credit's target models pass.
  - Usage-aware preflight runs before a provider request when `retry.usageAwareFallback` is enabled. It prefers healthy same-provider coding-plan accounts before configured model fallback; ordinary configured API keys are excluded. Unknown/unmapped usage fails open. `retry.modelFallback` gates model switching, not the preflight's account selection or `"fail-closed"` policy. At the reserve threshold, `"confirm"` asks interactive sessions and keeps the current model when declined; sessions without a confirmation UI automatically apply an eligible fallback. `"auto"` applies an eligible fallback without asking. `"fail-closed"` rejects reserve or depleted usage instead of spending it or selecting a fallback. Depleted usage under the other policies applies an eligible fallback without a reserve confirmation.
  - A prompt whose active model has no usable credential walks `retry.fallbackChains` (gated by `retry.modelFallback`) before failing with `No API key found`. The switch is not pinned, so `cooldown-expiry` restores the primary once its credential returns.
@@ -47,10 +47,10 @@ index dbd76f76c0d1d263819e918fb82470a0be3ced27..3b9def41b11e5977517a28a2117184d9
 +
 +Cursor uses the same completion transport for included and on-demand requests. This policy controls deliberate local routing using reported quota. It does not disable Cursor's server-side automatic billing or guarantee zero incidental overage when reports are stale or unknown.
 diff --git a/docs/settings.md b/docs/settings.md
-index 7cc864a0685c0cba2bf5a78a1721deae9329e79e..c1b0c8bf109dcde42b14babfbd4f21ae33ab2bb4 100644
+index 12e0cdc4..421b264d 100644
 --- a/docs/settings.md
 +++ b/docs/settings.md
-@@ -649,6 +649,7 @@ providers:
+@@ -670,6 +670,7 @@ providers:
  | `retry.fallbackRevertPolicy`             | enum    | `cooldown-expiry` | `cooldown-expiry` returns to the primary model once its suppression window ends; `never` stays on the fallback until switched manually.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
  | `retry.waitForUsageReset`                | boolean | `false`           | Allow provider-stated usage-limit waits past `retry.maxDelayMs` when a reset hint or complete usage report supplies authoritative timing. Waits are abortable but can also hold subagents.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
  | `retry.usageAwareFallback`               | boolean | `false`           | Before a turn, use reliable coding-plan quota reports to prefer healthy same-provider accounts and then configured fallback models. Unknown usage keeps the current model; ordinary API keys are excluded.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
@@ -59,10 +59,10 @@ index 7cc864a0685c0cba2bf5a78a1721deae9329e79e..c1b0c8bf109dcde42b14babfbd4f21ae
  | `retry.usageReservePolicy`               | enum    | `confirm`         | `confirm`, `auto`, `fail-closed`. At reserve, `confirm` asks when an interactive confirmer is available and otherwise auto-falls back; exhausted quota can fall back without confirmation. `fail-closed` blocks known reserve/depleted quota rather than spending it.                                                                                                                                                                                                                                                                                                                                                                                                                                               |
  | `providers.anthropic.serverSideFallback` | boolean | `false`           | Opt in to Anthropic's `server-side-fallback-2026-06-01` beta for eligible direct Claude Fable/Mythos requests. The catalog-owned server-side chain currently targets `claude-opus-5`, not `claude-opus-5-5`; unsupported models and hosts have no chain.                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 diff --git a/packages/ai/src/auth/cascade.ts b/packages/ai/src/auth/cascade.ts
-index 72920d5eb93563303499ecddf8a6820d9b04b6ad..1ea0bbbe1c57e8fa12879271beacc777fdf866bd 100644
+index ecd88908..12c7023b 100644
 --- a/packages/ai/src/auth/cascade.ts
 +++ b/packages/ai/src/auth/cascade.ts
-@@ -414,6 +414,10 @@ export class KeyCascade implements KeysApi {
+@@ -540,6 +540,10 @@ export class KeyCascade implements KeysApi {
  		// runtime, models.yml, stored, env or broker.
  		if (providerPauseReason(provider) !== undefined) return undefined;
  		const restricted = this.#deps.affinity.isRestricted(provider, sessionId);
@@ -73,7 +73,7 @@ index 72920d5eb93563303499ecddf8a6820d9b04b6ad..1ea0bbbe1c57e8fa12879271beacc777
  		// Runtime override takes highest priority
  		const runtimeKey = restricted ? undefined : this.#deps.overrides.runtimeKey(provider);
  		if (runtimeKey) {
-@@ -467,7 +471,9 @@ export class KeyCascade implements KeysApi {
+@@ -619,9 +623,15 @@ export class KeyCascade implements KeysApi {
  			provider,
  			sessionId,
  			options,
@@ -82,12 +82,7 @@ index 72920d5eb93563303499ecddf8a6820d9b04b6ad..1ea0bbbe1c57e8fa12879271beacc777
 +				(options?.billingIntent === "paid-last-resort" || credential.source === "login") &&
 +				!this.isKeylessFallback(provider, credential),
  		);
- 		if (loginApiKeySelection) {
- 			if (options?.recordAffinity !== false) {
-@@ -480,6 +486,10 @@ export class KeyCascade implements KeysApi {
- 			if (apiKey !== undefined && credentialId !== undefined) onCredentialId?.(credentialId);
- 			return apiKey;
- 		}
+ 		if (loginApiKey) return this.#useStoredApiKey(provider, sessionId, options, sessionBasis, loginApiKey);
 +		if (options?.billingIntent === "paid-last-resort") {
 +			if (oauthRefreshFailure) throw oauthRefreshFailure;
 +			return undefined;
@@ -96,7 +91,7 @@ index 72920d5eb93563303499ecddf8a6820d9b04b6ad..1ea0bbbe1c57e8fa12879271beacc777
  		// Past OAuth: the session sticky (if any) is stale — the request authenticates via
  		// env/api_key, not OAuth, so clear it now so getOAuthAccountId() correctly
 diff --git a/packages/ai/src/auth/health.ts b/packages/ai/src/auth/health.ts
-index 86249bd6afbc5c35815ae9ecd4e7ffcf40522dcb..d4f54cae0e4fb42b538dbfb24728696c4ae8245a 100644
+index 86249bd6..d4f54cae 100644
 --- a/packages/ai/src/auth/health.ts
 +++ b/packages/ai/src/auth/health.ts
 @@ -1,7 +1,7 @@
@@ -188,7 +183,7 @@ index 86249bd6afbc5c35815ae9ecd4e7ffcf40522dcb..d4f54cae0e4fb42b538dbfb24728696c
  					const futureResets = activeExhausted
  						.map(limit => limit.window?.resetsAt)
 diff --git a/packages/ai/src/auth/rank.ts b/packages/ai/src/auth/rank.ts
-index 89b80c11aaebd5b68292ba1298475d865762c505..38c07d0e9d29fac977d37a091ca93c25119b5e5c 100644
+index 095d0ed3..caf5dba6 100644
 --- a/packages/ai/src/auth/rank.ts
 +++ b/packages/ai/src/auth/rank.ts
 @@ -16,6 +16,8 @@ export type UsageCandidate<T extends AuthCredential> = {
@@ -200,7 +195,7 @@ index 89b80c11aaebd5b68292ba1298475d865762c505..38c07d0e9d29fac977d37a091ca93c25
  	/** Present after policy-aware ranking; used to decide whether a warm automatic pin may be evicted. */
  	inReserve?: boolean;
  	/** True only when reserve ranking had a usable remaining-fraction measurement. */
-@@ -155,6 +157,7 @@ export function orderUsageRankedCandidates<T extends AuthCredential>(
+@@ -169,6 +171,7 @@ export function orderUsageRankedCandidates<T extends AuthCredential>(
  		selection: candidate.selection,
  		usage: candidate.usage,
  		usageChecked: candidate.usageChecked,
@@ -209,10 +204,10 @@ index 89b80c11aaebd5b68292ba1298475d865762c505..38c07d0e9d29fac977d37a091ca93c25
  		reserveMeasured: candidate.reserveMeasured,
  		allowanceSpent: candidate.allowanceSpent,
 diff --git a/packages/ai/src/auth/rotation.ts b/packages/ai/src/auth/rotation.ts
-index 91d6fe29aa068e397ca1973a4a218613b8737177..768afc9462844f728de4ef535af99afa6355b0d8 100644
+index 7457640b..cb15314a 100644
 --- a/packages/ai/src/auth/rotation.ts
 +++ b/packages/ai/src/auth/rotation.ts
-@@ -120,10 +120,11 @@ export class RateLimits implements LimitsApi {
+@@ -127,10 +127,11 @@ export class RateLimits implements LimitsApi {
  		credentialType: AuthCredential["type"],
  		modelId: string | undefined,
  		blockScopeOverride?: string,
@@ -225,7 +220,7 @@ index 91d6fe29aa068e397ca1973a4a218613b8737177..768afc9462844f728de4ef535af99afa
  		const defaultBlockScope = strategy?.blockScope?.(rankingContext);
  		const blockScope = blockScopeOverride ?? defaultBlockScope;
  		const requestBlockScopes = credentialBlockScopesForRequest(strategy, rankingContext, defaultBlockScope);
-@@ -303,7 +304,13 @@ export class RateLimits implements LimitsApi {
+@@ -329,7 +330,13 @@ export class RateLimits implements LimitsApi {
  		const credentialType = sessionCredential.type;
  		const targetCredentialId = target.id;
  
@@ -240,7 +235,7 @@ index 91d6fe29aa068e397ca1973a4a218613b8737177..768afc9462844f728de4ef535af99afa
  		const now = Date.now();
  		const requestedBlockedUntilMs = now + (options?.retryAfterMs ?? DEFAULT_BLOCK_MS);
  		let blockedUntil = requestedBlockedUntilMs;
-@@ -480,6 +487,7 @@ export class RateLimits implements LimitsApi {
+@@ -544,6 +551,7 @@ export class RateLimits implements LimitsApi {
  				providerTimed: retryAfterMs !== undefined,
  				baseUrl: options?.baseUrl,
  				modelId: options?.modelId,
@@ -248,28 +243,28 @@ index 91d6fe29aa068e397ca1973a4a218613b8737177..768afc9462844f728de4ef535af99afa
  				apiKey: options?.apiKey,
  				credentialId: options?.credentialId,
  				signal: options?.signal,
-@@ -501,6 +509,7 @@ export class RateLimits implements LimitsApi {
- 				sessionCredential.type,
+@@ -564,6 +572,7 @@ export class RateLimits implements LimitsApi {
+ 				sessionCredential?.type ?? "oauth",
  				options?.modelId,
  				modelPolicyScope,
 +				options?.billingIntent,
  			);
- 			// Account-wide denials must not inherit a quota scope that healthy usage can heal.
- 			routing.blockScope = modelPolicyScope ?? ACCOUNT_POLICY_BLOCK_SCOPE;
+ 			if (!sessionCredential) {
+ 				// A request-layer recovery may have already recorded the refusal and dropped the pin.
 diff --git a/packages/ai/src/auth/select.ts b/packages/ai/src/auth/select.ts
-index cc913d1c5cd2a8bc350d5f49e1b2aa0bf088a61e..236ec4a924f5ea59a0b3ba98f9a9bd71fde7f4ad 100644
+index bc407452..35b33bfc 100644
 --- a/packages/ai/src/auth/select.ts
 +++ b/packages/ai/src/auth/select.ts
-@@ -4,7 +4,7 @@ import { getOAuthApiKey, getOAuthProvider } from "../registry/oauth";
- import type { OAuthProvider } from "../registry/oauth/types";
+@@ -3,7 +3,7 @@ import * as AIError from "../error";
+ import { getOAuthApiKey, getOAuthProvider } from "../registry/oauth";
  import type { Provider } from "../types";
  import type { CredentialRankingContext, CredentialRankingStrategy, PlanGate, UsageReport } from "../usage";
 -import { isWithinUsageReserve } from "../usage";
 +import { hasAvailablePaidFunding, isWithinUsageReserve } from "../usage";
  import type { RankingStrategyResolver } from "../usage/registry";
- import type { SessionAffinity } from "./affinity";
+ import type { SessionAffinity, SessionCredential } from "./affinity";
  import { raceSignal } from "./abort";
-@@ -39,6 +39,7 @@ import {
+@@ -40,6 +40,7 @@ import {
  	type StoredAuthCredential,
  } from "./types";
  import type { UsageService } from "./usage";
@@ -277,7 +272,7 @@ index cc913d1c5cd2a8bc350d5f49e1b2aa0bf088a61e..236ec4a924f5ea59a0b3ba98f9a9bd71
  import {
  	isUsageLimitReached,
  	normalizeUsageFraction,
-@@ -68,6 +69,7 @@ export type TryOAuthOptions = {
+@@ -85,6 +86,7 @@ export type TryOAuthOptions = {
  	allowBlocked: boolean;
  	prefetchedUsage?: UsageReport | null;
  	usagePrechecked?: boolean;
@@ -285,7 +280,7 @@ index cc913d1c5cd2a8bc350d5f49e1b2aa0bf088a61e..236ec4a924f5ea59a0b3ba98f9a9bd71
  	planGate?: PlanGate;
  	enforcePlanRequirement?: boolean;
  	strategy?: CredentialRankingStrategy;
-@@ -321,6 +323,31 @@ export class CredentialSelector {
+@@ -340,6 +342,31 @@ export class CredentialSelector {
  			});
  
  		if (credentials.length === 0) return undefined;
@@ -317,7 +312,7 @@ index cc913d1c5cd2a8bc350d5f49e1b2aa0bf088a61e..236ec4a924f5ea59a0b3ba98f9a9bd71
  		if (credentials.length === 1) return credentials[0];
  
  		const providerKey = providerTypeKey(provider, "api_key");
-@@ -380,6 +407,10 @@ export class CredentialSelector {
+@@ -462,6 +489,10 @@ export class CredentialSelector {
  		blockScopes: string | readonly string[] | undefined,
  		options?: AuthApiKeyOptions,
  	): Promise<UsageRankingResult<OAuthCredential>> {
@@ -328,7 +323,7 @@ index cc913d1c5cd2a8bc350d5f49e1b2aa0bf088a61e..236ec4a924f5ea59a0b3ba98f9a9bd71
  		let usage: UsageReport | null = null;
  		let usageChecked = false;
  		const probed = await this.#deps.usage.probeBlocked(
-@@ -402,7 +433,7 @@ export class CredentialSelector {
+@@ -484,7 +515,7 @@ export class CredentialSelector {
  			});
  			usageChecked = true;
  		}
@@ -337,7 +332,7 @@ index cc913d1c5cd2a8bc350d5f49e1b2aa0bf088a61e..236ec4a924f5ea59a0b3ba98f9a9bd71
  	}
  
  	/** Warm exactly the usage fetches a fresh, unpinned OAuth ranking pass needs. */
-@@ -492,6 +523,7 @@ export class CredentialSelector {
+@@ -580,6 +611,7 @@ export class CredentialSelector {
  								selection,
  								usage: null,
  								usageChecked: false,
@@ -345,7 +340,7 @@ index cc913d1c5cd2a8bc350d5f49e1b2aa0bf088a61e..236ec4a924f5ea59a0b3ba98f9a9bd71
  								blockedUntil: undefined,
  							}
  						: null;
-@@ -502,7 +534,7 @@ export class CredentialSelector {
+@@ -590,7 +622,7 @@ export class CredentialSelector {
  		for (let orderPos = 0; orderPos < usageResults.length; orderPos += 1) {
  			const result = usageResults[orderPos];
  			if (!result) continue;
@@ -354,7 +349,7 @@ index cc913d1c5cd2a8bc350d5f49e1b2aa0bf088a61e..236ec4a924f5ea59a0b3ba98f9a9bd71
  			let { blockedUntil } = result;
  			let blocked = blockedUntil !== undefined;
  			const scopedLimits = usage && strategy ? scopedUsageLimits(strategy, usage, args.rankingContext) : undefined;
-@@ -536,6 +568,7 @@ export class CredentialSelector {
+@@ -627,6 +659,7 @@ export class CredentialSelector {
  				selection,
  				usage,
  				usageChecked,
@@ -362,17 +357,17 @@ index cc913d1c5cd2a8bc350d5f49e1b2aa0bf088a61e..236ec4a924f5ea59a0b3ba98f9a9bd71
  				blocked,
  				blockedUntil,
  				inReserve:
-@@ -612,6 +645,7 @@ export class CredentialSelector {
- 		const strategy = this.#deps.strategies(provider);
+@@ -705,6 +738,7 @@ export class CredentialSelector {
  		const rankingContext: CredentialRankingContext = {
  			modelId: options?.modelId,
+ 			serviceTier: options?.serviceTier,
 +			billingIntent: options?.billingIntent,
  		};
  		const blockScope = strategy?.blockScope?.(rankingContext);
  		// Reads honour every scope that applies; the scalar above is for args that persist.
-@@ -619,21 +653,20 @@ export class CredentialSelector {
- 		const planGate = strategy?.planGate?.(rankingContext);
- 		const hasPlanRequirement = planGate !== undefined;
+@@ -721,21 +755,25 @@ export class CredentialSelector {
+ 					this.#deps.blocks.isScopeBlocked(provider, providerKey, index, tier.blockScope),
+ 				));
  		const accountIds = options?.accountIds?.length ? new Set(options.accountIds) : undefined;
 +		const paid = options?.billingIntent === "paid-last-resort";
  		const enforceAccounts =
@@ -390,34 +385,29 @@ index cc913d1c5cd2a8bc350d5f49e1b2aa0bf088a61e..236ec4a924f5ea59a0b3ba98f9a9bd71
  			({ credential }) => this.#deps.policies.forCredential(provider, credential)?.priority !== undefined,
  		);
 -		const { policyReserveEnabled, checkUsage } = this.#oauthUsagePolicy(
--			provider,
--			credentials,
--			strategy,
--			hasPlanRequirement,
--		);
-+		const usagePolicy = this.#oauthUsagePolicy(provider, credentials, strategy, hasPlanRequirement);
++		const usagePolicy = this.#oauthUsagePolicy(
+ 			provider,
+ 			credentials,
+ 			strategy,
+ 			hasPlanRequirement || tier?.gate !== undefined,
+ 		);
 +		const policyReserveEnabled = usagePolicy.policyReserveEnabled;
 +		const checkUsage = paid || usagePolicy.checkUsage;
  		const sessionCredential = this.#deps.affinity.get(provider, sessionId);
  		const sessionPreferredIndex = sessionCredential?.type === "oauth" ? sessionCredential.index : undefined;
  		const sessionPreferredCredential =
-@@ -725,7 +758,14 @@ export class CredentialSelector {
- 					.filter((selection): selection is { credential: OAuthCredential; index: number } => Boolean(selection))
- 					.map(selection =>
- 						selection.index === sessionPreferredIndex && sessionPreferredUsage !== undefined
--							? { selection, usage: sessionPreferredUsage, usageChecked: true }
-+							? {
-+									selection,
-+									usage: sessionPreferredUsage,
-+									usageChecked: true,
-+									usageIdentity: paid
-+										? usageCacheIdentity(buildUsageCredential(selection.credential))
-+										: undefined,
-+								}
- 							: { selection, usage: null, usageChecked: false },
- 					);
- 		// Keep the candidate object: preflight may rebind its positional index
-@@ -972,12 +1012,17 @@ export class CredentialSelector {
+@@ -832,6 +870,10 @@ export class CredentialSelector {
+ 							selection,
+ 							usage,
+ 							usageChecked: selection.index === sessionPreferredIndex && sessionPreferredUsage !== undefined,
++							usageIdentity:
++								paid && selection.index === sessionPreferredIndex && sessionPreferredUsage !== undefined
++									? usageCacheIdentity(buildUsageCredential(selection.credential))
++									: undefined,
+ 							serviceTierOffered: tier
+ 								? this.#offersServiceTier(provider, providerKey, selection, usage, tier)
+ 								: undefined,
+@@ -1090,12 +1132,17 @@ export class CredentialSelector {
  		}
  
  		const passes = [{ allowBlocked: false, enforcePlanRequirement, enforceAccounts }];
@@ -441,7 +431,7 @@ index cc913d1c5cd2a8bc350d5f49e1b2aa0bf088a61e..236ec4a924f5ea59a0b3ba98f9a9bd71
  		// Blocked candidates rank earliest-unblock first, which would route a
  		// blocked explicit pin to an equally blocked sibling. Once the strict
  		// pass finds no unblocked account, the user's pin goes first.
-@@ -996,6 +1041,7 @@ export class CredentialSelector {
+@@ -1125,6 +1172,7 @@ export class CredentialSelector {
  					allowBlocked: pass.allowBlocked,
  					prefetchedUsage: candidate.usage,
  					usagePrechecked: candidate.usageChecked,
@@ -449,7 +439,7 @@ index cc913d1c5cd2a8bc350d5f49e1b2aa0bf088a61e..236ec4a924f5ea59a0b3ba98f9a9bd71
  					planGate,
  					enforcePlanRequirement: pass.enforcePlanRequirement,
  					strategy,
-@@ -1078,6 +1124,7 @@ export class CredentialSelector {
+@@ -1230,6 +1278,7 @@ export class CredentialSelector {
  			prefetchedUsage = null,
  			usagePrechecked = false,
  			planGate: providedPlanGate,
@@ -457,7 +447,7 @@ index cc913d1c5cd2a8bc350d5f49e1b2aa0bf088a61e..236ec4a924f5ea59a0b3ba98f9a9bd71
  			enforcePlanRequirement,
  			strategy,
  			rankingContext,
-@@ -1106,18 +1153,33 @@ export class CredentialSelector {
+@@ -1264,18 +1313,33 @@ export class CredentialSelector {
  		const applyPlanFilter = enforcePlanRequirement ?? hasPlanRequirement;
  		let usage: UsageReport | null = null;
  		let usageChecked = false;
@@ -492,7 +482,7 @@ index cc913d1c5cd2a8bc350d5f49e1b2aa0bf088a61e..236ec4a924f5ea59a0b3ba98f9a9bd71
  			if (applyPlanFilter && planGate?.(usage) !== true) {
  				return undefined;
  			}
-@@ -1167,14 +1229,27 @@ export class CredentialSelector {
+@@ -1325,14 +1389,27 @@ export class CredentialSelector {
  				if (rowId !== undefined) this.#deps.pool.replaceById(provider, rowId, updated);
  			}
  			if ((checkUsage && !allowBlocked) || hasPlanRequirement) {
@@ -521,7 +511,7 @@ index cc913d1c5cd2a8bc350d5f49e1b2aa0bf088a61e..236ec4a924f5ea59a0b3ba98f9a9bd71
  				if (applyPlanFilter && planGate?.(usage) !== true) {
  					return undefined;
  				}
-@@ -1194,6 +1269,19 @@ export class CredentialSelector {
+@@ -1352,6 +1429,19 @@ export class CredentialSelector {
  					}
  				}
  			}
@@ -540,9 +530,9 @@ index cc913d1c5cd2a8bc350d5f49e1b2aa0bf088a61e..236ec4a924f5ea59a0b3ba98f9a9bd71
 +			}
  			this.#deps.pool.noteBearer(provider, result.apiKey, credentialId);
  			if (options?.recordAffinity !== false) {
- 				this.#deps.affinity.record(provider, sessionId, "oauth", selection.index);
+ 				this.#deps.affinity.recordSelection(
 diff --git a/packages/ai/src/auth/types.ts b/packages/ai/src/auth/types.ts
-index 4c297916474c83923d743a0ddb162a9c177f49aa..6ffe120c01f048a868fd3084619bbf8d13abb564 100644
+index 8fd22983..eab88dea 100644
 --- a/packages/ai/src/auth/types.ts
 +++ b/packages/ai/src/auth/types.ts
 @@ -13,6 +13,7 @@ import type {
@@ -553,7 +543,7 @@ index 4c297916474c83923d743a0ddb162a9c177f49aa..6ffe120c01f048a868fd3084619bbf8d
  	UsageHistoryEntry,
  	UsageHistoryQuery,
  	UsageLogger,
-@@ -484,6 +485,8 @@ export interface ModelUsageHealthOptions {
+@@ -491,6 +492,8 @@ export interface ModelUsageHealthOptions {
  	sessionId?: string;
  	baseUrl?: string;
  	reserveFraction: number;
@@ -562,7 +552,7 @@ index 4c297916474c83923d743a0ddb162a9c177f49aa..6ffe120c01f048a868fd3084619bbf8d
  	signal?: AbortSignal;
  }
  
-@@ -491,6 +494,7 @@ export interface ModelUsageHealthOptions {
+@@ -498,6 +501,7 @@ export interface ModelUsageHealthOptions {
  export type AuthApiKeyOptions = {
  	baseUrl?: string;
  	modelId?: string;
@@ -570,7 +560,7 @@ index 4c297916474c83923d743a0ddb162a9c177f49aa..6ffe120c01f048a868fd3084619bbf8d
  	/**
  	 * {@link oauthAccountKey}s known to serve `modelId` from discovery.
  	 * Unblocked matches win, then other unblocked plan-eligible accounts, before blocked fallbacks.
-@@ -791,6 +795,7 @@ export type MarkUsageLimitOptions = {
+@@ -816,6 +820,7 @@ export type MarkUsageLimitOptions = {
  	providerTimed?: boolean;
  	baseUrl?: string;
  	modelId?: string;
@@ -578,7 +568,7 @@ index 4c297916474c83923d743a0ddb162a9c177f49aa..6ffe120c01f048a868fd3084619bbf8d
  	apiKey?: string;
  	credentialId?: number;
  	signal?: AbortSignal;
-@@ -800,6 +805,7 @@ export type MarkUsageLimitOptions = {
+@@ -847,6 +852,7 @@ export const SERVICE_TIER_BLOCK_MS = 30 * 60_000;
  export type RotateCredentialOptions = {
  	error?: unknown;
  	modelId?: string;
@@ -587,7 +577,7 @@ index 4c297916474c83923d743a0ddb162a9c177f49aa..6ffe120c01f048a868fd3084619bbf8d
  	baseUrl?: string;
  	apiKey?: string;
 diff --git a/packages/ai/src/usage.ts b/packages/ai/src/usage.ts
-index 2d1633b541de52b17213fa0602f55b37b3cbad63..bc76754d2135f3bc3d84cf7710cf066038978e0b 100644
+index 93ed65cf..96cfc142 100644
 --- a/packages/ai/src/usage.ts
 +++ b/packages/ai/src/usage.ts
 @@ -135,11 +135,26 @@ export interface UsageResetCredits {
@@ -617,16 +607,16 @@ index 2d1633b541de52b17213fa0602f55b37b3cbad63..bc76754d2135f3bc3d84cf7710cf0660
  	/** Saved rate-limit resets the account can redeem, when the provider reports them. */
  	resetCredits?: UsageResetCredits;
  	/**
-@@ -458,6 +473,7 @@ export interface UsageProvider {
- export interface CredentialRankingContext {
- 	/** Provider model id, when the caller is selecting a credential for one model. */
+@@ -460,6 +475,7 @@ export interface CredentialRankingContext {
  	modelId?: string;
+ 	/** Service tier the request will ask for, when selection should prefer accounts that offer it. */
+ 	serviceTier?: ServiceTier;
 +	billingIntent?: RequestBillingIntent;
  }
  
  /** Classify an account report as eligible, ineligible, or unknown for a model's plan gate. */
 diff --git a/packages/ai/src/usage/cursor.ts b/packages/ai/src/usage/cursor.ts
-index 486b30b91467659a6cc65e95009fc67487056855..61beb3afd1e3c17a6fde72d95ab19fb7e329d7c5 100644
+index 486b30b9..61beb3af 100644
 --- a/packages/ai/src/usage/cursor.ts
 +++ b/packages/ai/src/usage/cursor.ts
 @@ -19,6 +19,7 @@ import type {
@@ -725,25 +715,26 @@ index 486b30b91467659a6cc65e95009fc67487056855..61beb3afd1e3c17a6fde72d95ab19fb7
  					authUsage: legacyReport.raw,
  					usageSummary: summaryReport.raw,
 diff --git a/packages/ai/test/auth-storage-model-usage-health.test.ts b/packages/ai/test/auth-storage-model-usage-health.test.ts
-index 922bf3803e54e7b7df13e58cd96121c02a754216..8ba036e3fe6b71422316368072ab37ccb919fe71 100644
+index 63bcf324..8b617915 100644
 --- a/packages/ai/test/auth-storage-model-usage-health.test.ts
 +++ b/packages/ai/test/auth-storage-model-usage-health.test.ts
-@@ -3,12 +3,14 @@ import {
+@@ -3,6 +3,7 @@ import {
  	type ApiKeyCredential,
  	type AuthCredential,
  	type AuthCredentialStore,
 +	type OAuthCredential,
  	AuthStorage,
- 	type StoredAuthCredential,
+ 	type AuthStorageOptions,
+ 	SqliteAuthCredentialStore,
+@@ -10,6 +11,7 @@ import {
  } from "@oh-my-pi/pi-ai/auth-storage";
  import type { CredentialRankingStrategy, UsageLimit, UsageProvider, UsageReport } from "@oh-my-pi/pi-ai/usage";
  import { claudeRankingStrategy } from "@oh-my-pi/pi-ai/usage/claude";
- import { logger } from "@oh-my-pi/pi-utils";
 +import { cursorRankingStrategy, parseCursorIndividualUsage } from "@oh-my-pi/pi-ai/usage/cursor";
+ import { logger } from "@oh-my-pi/pi-utils";
+ import { TempDir } from "@oh-my-pi/pi-utils/temp";
  
- interface CacheEntry {
- 	value: string;
-@@ -79,6 +81,16 @@ function report(accountId: string, limits: UsageLimit[]): UsageReport {
+@@ -82,6 +84,16 @@ function report(accountId: string, limits: UsageLimit[]): UsageReport {
  		metadata: { accountId },
  	};
  }
@@ -760,7 +751,7 @@ index 922bf3803e54e7b7df13e58cd96121c02a754216..8ba036e3fe6b71422316368072ab37cc
  
  const strategy: CredentialRankingStrategy = {
  	findWindowLimits: usage => ({ primary: usage.limits[0], secondary: usage.limits[1] }),
-@@ -121,6 +133,24 @@ describe("AuthStorage model usage health", () => {
+@@ -124,6 +136,24 @@ describe("AuthStorage model usage health", () => {
  		return storage;
  	}
  
@@ -785,7 +776,7 @@ index 922bf3803e54e7b7df13e58cd96121c02a754216..8ba036e3fe6b71422316368072ab37cc
  	it("prefetches selection usage without pinning, and an aborted warmup does not cancel foreground resolution", async () => {
  		const release = Promise.withResolvers<void>();
  		const started = Promise.withResolvers<void>();
-@@ -211,6 +241,154 @@ describe("AuthStorage model usage health", () => {
+@@ -266,6 +296,154 @@ describe("AuthStorage model usage health", () => {
  		expect(health.accounts[0]?.state).toBe("depleted");
  	});
  
@@ -940,7 +931,7 @@ index 922bf3803e54e7b7df13e58cd96121c02a754216..8ba036e3fe6b71422316368072ab37cc
  	it("keeps the model healthy while any OAuth sibling has headroom", async () => {
  		const storage = await createStorage([oauthRow(1), oauthRow(2)], {
  			"account-1": report("account-1", [limit("short", 1)]),
-@@ -237,6 +415,21 @@ describe("AuthStorage model usage health", () => {
+@@ -292,6 +470,21 @@ describe("AuthStorage model usage health", () => {
  		expect(health.accounts.map(account => account.state)).toEqual(["depleted", "unknown"]);
  	});
  
@@ -963,7 +954,7 @@ index 922bf3803e54e7b7df13e58cd96121c02a754216..8ba036e3fe6b71422316368072ab37cc
  		const storage = await createStorage([oauthRow(1), oauthRow(2)], {
  			"account-1": report("account-1", [limit("short", 0.95)]),
 diff --git a/packages/ai/test/cursor-usage.test.ts b/packages/ai/test/cursor-usage.test.ts
-index 6b1cc0777f2372eb58554677ddac5a832df1b85d..3902514d18df1c0d7a0eb5c5a048fc73a7a2497e 100644
+index 6b1cc077..3902514d 100644
 --- a/packages/ai/test/cursor-usage.test.ts
 +++ b/packages/ai/test/cursor-usage.test.ts
 @@ -18,6 +18,7 @@ import {
@@ -1025,7 +1016,7 @@ index 6b1cc0777f2372eb58554677ddac5a832df1b85d..3902514d18df1c0d7a0eb5c5a048fc73
  		it("does not let an exhausted Other Models pool block Grok or Composer", () => {
  			const report = parseCursorIndividualUsage({
 diff --git a/packages/coding-agent/src/config/account-pools.ts b/packages/coding-agent/src/config/account-pools.ts
-index ed6d34b4627bcf6b2a2dfa86752881629a7d759b..cb64845f9fdd81cd1677eb1e15d0cc11fe0dbcfb 100644
+index ed6d34b4..cb64845f 100644
 --- a/packages/coding-agent/src/config/account-pools.ts
 +++ b/packages/coding-agent/src/config/account-pools.ts
 @@ -127,8 +127,11 @@ export class SessionAccountPoolScope {
@@ -1043,7 +1034,7 @@ index ed6d34b4627bcf6b2a2dfa86752881629a7d759b..cb64845f9fdd81cd1677eb1e15d0cc11
  			target.getApiKeyWithCredentialForProvider(provider, this.#sessionIdFor(provider, sessionId), options);
  		const scoped: Partial<ModelRegistry> = {
 diff --git a/packages/coding-agent/src/config/api-key-resolver.ts b/packages/coding-agent/src/config/api-key-resolver.ts
-index cd6e588211a18fcaae1c5067006e98f0295b1115..6b4c04f99850b1140b4e440565a9c89566175491 100644
+index ead642c0..87b7e43e 100644
 --- a/packages/coding-agent/src/config/api-key-resolver.ts
 +++ b/packages/coding-agent/src/config/api-key-resolver.ts
 @@ -18,6 +18,7 @@ export interface ApiKeyResolverOptions {
@@ -1054,15 +1045,15 @@ index cd6e588211a18fcaae1c5067006e98f0295b1115..6b4c04f99850b1140b4e440565a9c895
  }
  
  /**
-@@ -71,6 +72,7 @@ export function createApiKeyResolver(
+@@ -66,6 +67,7 @@ export function createApiKeyResolver(
  		const resolved = await registry.getApiKeyWithCredentialForProvider(provider, sessionId, {
  			baseUrl,
  			modelId,
 +			billingIntent: options.billingIntent,
- 			forceRefresh,
- 			signal,
- 			refreshReason,
-@@ -94,6 +96,7 @@ export function createApiKeyResolver(
+ 			...request,
+ 		});
+ 		provenance.record(resolved);
+@@ -86,6 +88,7 @@ export function createApiKeyResolver(
  			const rotation = await registry.authStorage.limits.rotate(provider, sessionId, {
  				error,
  				modelId,
@@ -1071,10 +1062,10 @@ index cd6e588211a18fcaae1c5067006e98f0295b1115..6b4c04f99850b1140b4e440565a9c895
  				signal,
  				apiKey: previousKey,
 diff --git a/packages/coding-agent/src/config/model-registry.ts b/packages/coding-agent/src/config/model-registry.ts
-index ca9315f88945c11790e0464d7c63932478285048..7f7b9d63c6e88dc4721b102d40de0c8756e24bb3 100644
+index 7717ada9..45fde007 100644
 --- a/packages/coding-agent/src/config/model-registry.ts
 +++ b/packages/coding-agent/src/config/model-registry.ts
-@@ -4118,19 +4118,20 @@ export class ModelRegistry {
+@@ -5155,19 +5155,20 @@ export class ModelRegistry {
  	async getApiKey(
  		model: Model<Api>,
  		sessionId?: string,
@@ -1097,16 +1088,16 @@ index ca9315f88945c11790e0464d7c63932478285048..7f7b9d63c6e88dc4721b102d40de0c87
  		});
  	}
  
-@@ -4186,7 +4187,7 @@ export class ModelRegistry {
+@@ -5223,7 +5224,7 @@ export class ModelRegistry {
  		if (this.#isProviderDisabled(provider)) return undefined;
  		if (options?.forceRefresh) this.#invalidateProviderCommandConfigs(provider);
  		if (this.#isKeylessProvider(provider)) {
 -			return { apiKey: kNoAuth };
 +			return options?.billingIntent === "paid-last-resort" ? undefined : { apiKey: kNoAuth };
  		}
- 		const accountAccess = options?.modelId ? this.find(provider, options.modelId)?.accountAccess : undefined;
- 		return this.authStorage.keys.getWithCredential(provider, sessionId, {
-@@ -4197,6 +4198,7 @@ export class ModelRegistry {
+ 		const model = options?.modelId ? this.find(provider, options.modelId) : undefined;
+ 		const accountAccess = model?.accountAccess;
+@@ -5237,6 +5238,7 @@ export class ModelRegistry {
  			refreshReason: options?.refreshReason,
  			rejectedAccessToken: options?.rejectedAccessToken,
  			signal: options?.signal,
@@ -1115,10 +1106,10 @@ index ca9315f88945c11790e0464d7c63932478285048..7f7b9d63c6e88dc4721b102d40de0c87
  	}
  
 diff --git a/packages/coding-agent/src/sdk.ts b/packages/coding-agent/src/sdk.ts
-index 9b3f393f0f755e999cf01781961c0d17a97aa28c..866d9d7323cad251b1c0dc9262494da4adeeac84 100644
+index 26e22a32..de75c69e 100644
 --- a/packages/coding-agent/src/sdk.ts
 +++ b/packages/coding-agent/src/sdk.ts
-@@ -255,6 +255,15 @@ import {
+@@ -259,6 +259,14 @@ import {
  	type RetryFallbackResolutionContext,
  	resolveRetryFallbackChainKey,
  } from "./session/retry-fallback-chains";
@@ -1129,16 +1120,17 @@ index 9b3f393f0f755e999cf01781961c0d17a97aa28c..866d9d7323cad251b1c0dc9262494da4
 +} from "./session/usage-aware-routing";
 +import { formatRetryFallbackSelector, parseRetryFallbackSelector } from "./session/retry-fallback-chains";
 +import { modelKind } from "@oh-my-pi/pi-catalog/types";
-+import { modelSupportsEffortCeiling } from "@oh-my-pi/pi-tui/thinking";
 +import { resolveModelOverride } from "./config/model-resolver";
  import { describeUsageFallback } from "./session/retry-fallback-reason";
  import { kUsageLimitRequestProvider } from "./session/turn-recovery";
  import { getReadableCompactionEntry, getRestorableSessionModels } from "./session/session-context";
-@@ -311,10 +320,12 @@ import {
+@@ -317,11 +325,14 @@ import { isMainThread } from "./thread/identity";
+ import type { StructuredSubagentSchemaMode } from "./task/task-details";
+ import {
  	AUTO_THINKING,
- 	type ConfiguredThinkingLevel,
- 	concreteThinkingLevel,
 +	clampThinkingLevelToCeiling,
+ 	concreteThinkingLevel,
++	modelSupportsEffortCeiling,
  	newSessionThinkingLevel,
  	parseConfiguredThinkingLevel,
  	parseThinkingLevel,
@@ -1146,8 +1138,8 @@ index 9b3f393f0f755e999cf01781961c0d17a97aa28c..866d9d7323cad251b1c0dc9262494da4
 +	resolveProvisionalAutoLevel,
  	shouldDisableReasoning,
  	toReasoningEffort,
- } from "@oh-my-pi/pi-tui/thinking";
-@@ -422,6 +433,7 @@ import {
+ } from "./thinking/levels";
+@@ -433,6 +444,7 @@ import {
  	cfgProvidersKimiApiFormat,
  	cfgRetryFallbackChains,
  	cfgRetryModelFallback,
@@ -1155,7 +1147,7 @@ index 9b3f393f0f755e999cf01781961c0d17a97aa28c..866d9d7323cad251b1c0dc9262494da4
  	cfgRetryUsageAwareFallback,
  	cfgRetryUsageReservePct,
  	cfgRetryUsageReservePolicy,
-@@ -2572,9 +2584,16 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
+@@ -2535,9 +2547,16 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
  	let contextFiles = initialContextFiles;
  
  	let agent: Agent;
@@ -1174,7 +1166,7 @@ index 9b3f393f0f755e999cf01781961c0d17a97aa28c..866d9d7323cad251b1c0dc9262494da4
  	let hasSession = false;
  	let hasRegistered = false;
  	const restrictToolNames = options.restrictToolNames === true;
-@@ -3533,7 +3552,8 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
+@@ -3541,7 +3560,8 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
  				if (
  					((modelFallbackEnabled && (hasUsageFallbackCandidate || usageFallbackTriggered)) ||
  						usageReservePolicy === "fail-closed") &&
@@ -1184,7 +1176,7 @@ index 9b3f393f0f755e999cf01781961c0d17a97aa28c..866d9d7323cad251b1c0dc9262494da4
  				) {
  					let usageHealth: ModelUsageHealth | undefined;
  					try {
-@@ -3904,6 +3924,69 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
+@@ -3913,6 +3933,69 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
  				adoptThinkingForModel(refreshedModel);
  			}
  		}
@@ -1254,8 +1246,8 @@ index 9b3f393f0f755e999cf01781961c0d17a97aa28c..866d9d7323cad251b1c0dc9262494da4
  
  		// A first-turn user tail has no assistant metadata to copy. Once startup
  		// has selected its final model, use that model to terminate the
-@@ -5512,6 +5595,7 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
- 			thinkingLevelCeiling: options.thinkingLevelCeiling,
+@@ -5530,6 +5613,7 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
+ 			assertDispatchModel: options.assertDispatchModel,
  			disableModelFallback: options.disableModelFallback,
  			initialRetryFallback,
 +			paidFallbackAllowed: !options.getApiKey,
@@ -1263,7 +1255,7 @@ index 9b3f393f0f755e999cf01781961c0d17a97aa28c..866d9d7323cad251b1c0dc9262494da4
  			prewalk,
  			suppressAutoPrewalk: options.suppressAutoPrewalk,
 diff --git a/packages/coding-agent/src/session/agent-session-types.ts b/packages/coding-agent/src/session/agent-session-types.ts
-index 56fe7892e6d7b9fbf6441778218805e2945b6864..cbde5edc2c437faeb7722af060c36faffa650fc7 100644
+index c016f840..3cc75c7f 100644
 --- a/packages/coding-agent/src/session/agent-session-types.ts
 +++ b/packages/coding-agent/src/session/agent-session-types.ts
 @@ -16,6 +16,7 @@ import type {
@@ -1274,7 +1266,7 @@ index 56fe7892e6d7b9fbf6441778218805e2945b6864..cbde5edc2c437faeb7722af060c36faf
  	ServiceTierByFamily,
  	SimpleStreamOptions,
  	ToolChoice,
-@@ -175,6 +176,7 @@ export interface InitialRetryFallbackState {
+@@ -184,6 +185,7 @@ export interface InitialRetryFallbackState {
  	originalThinkingLevel: ConfiguredThinkingLevel | undefined;
  	/** Prevent cooldown restoration when startup selected this fallback from live usage health. */
  	pinned?: boolean;
@@ -1282,7 +1274,7 @@ index 56fe7892e6d7b9fbf6441778218805e2945b6864..cbde5edc2c437faeb7722af060c36faf
  }
  
  /** Dependencies and initial state used to construct an AgentSession. */
-@@ -228,6 +230,8 @@ export interface AgentSessionConfig {
+@@ -241,6 +243,8 @@ export interface AgentSessionConfig {
  	disableModelFallback?: boolean;
  	/** Retry chain ownership when startup selected one of its fallback entries. */
  	initialRetryFallback?: InitialRetryFallbackState;
@@ -1292,10 +1284,10 @@ index 56fe7892e6d7b9fbf6441778218805e2945b6864..cbde5edc2c437faeb7722af060c36faf
  	deferRetryFallbackValidation?: boolean;
  	/**
 diff --git a/packages/coding-agent/src/session/agent-session.ts b/packages/coding-agent/src/session/agent-session.ts
-index 3ea1fcc994348b5ed2d7df38b3de325e3301b77b..854d4977558539a3501c98e56702743cd8d470cf 100644
+index 4e74aae4..4e12e945 100644
 --- a/packages/coding-agent/src/session/agent-session.ts
 +++ b/packages/coding-agent/src/session/agent-session.ts
-@@ -2488,6 +2488,7 @@ export class AgentSession implements SettingsScope, AgentViewSession {
+@@ -2569,6 +2569,7 @@ export class AgentSession implements SettingsScope, AgentViewSession {
  		this.#fallbackChainValidationDeferred = config.deferRetryFallbackValidation === true;
  		this.#recovery = new TurnRecovery(recoveryHost, {
  			initialRetryFallback: config.initialRetryFallback,
@@ -1303,7 +1295,7 @@ index 3ea1fcc994348b5ed2d7df38b3de325e3301b77b..854d4977558539a3501c98e56702743c
  			deferFallbackChainValidation: this.#fallbackChainValidationDeferred,
  			unexpectedStopJudgeTimeoutMs: config.unexpectedStopJudgeTimeoutMs,
  		});
-@@ -7633,6 +7634,10 @@ export class AgentSession implements SettingsScope, AgentViewSession {
+@@ -7784,6 +7785,10 @@ export class AgentSession implements SettingsScope, AgentViewSession {
  		return allowed;
  	}
  
@@ -1314,7 +1306,7 @@ index 3ea1fcc994348b5ed2d7df38b3de325e3301b77b..854d4977558539a3501c98e56702743c
  	async #runUsageAwarePreflight(signal?: AbortSignal): Promise<boolean> {
  		if (signal?.aborted) return false;
  		const generation = this.#promptGeneration;
-@@ -9952,7 +9957,9 @@ export class AgentSession implements SettingsScope, AgentViewSession {
+@@ -10150,7 +10155,9 @@ export class AgentSession implements SettingsScope, AgentViewSession {
  			}
  
  			// Validate API key; a provider without one walks the retry fallback chain first.
@@ -1326,7 +1318,7 @@ index 3ea1fcc994348b5ed2d7df38b3de325e3301b77b..854d4977558539a3501c98e56702743c
  				if (setupAbort.signal.aborted) return false;
  				throw new PromptPreflightError(
 diff --git a/packages/coding-agent/src/session/retry-fallback-chains.ts b/packages/coding-agent/src/session/retry-fallback-chains.ts
-index 1a3bf20d22fee6ec4b819df98bd0345e6f97654f..e5d5d013b121530c926e6283c08563f80009b728 100644
+index 5b76dbd6..65915a6c 100644
 --- a/packages/coding-agent/src/session/retry-fallback-chains.ts
 +++ b/packages/coding-agent/src/session/retry-fallback-chains.ts
 @@ -1,5 +1,5 @@
@@ -1335,8 +1327,8 @@ index 1a3bf20d22fee6ec4b819df98bd0345e6f97654f..e5d5d013b121530c926e6283c08563f8
 +import type { Model, RequestBillingIntent } from "@oh-my-pi/pi-ai";
  import type { ModelRegistry } from "../config/model-registry";
  import { cfgModelRoles } from "../config/model-settings";
- import { formatModelSelectorValue, parseModelString } from "@oh-my-pi/pi-tui/overlays/model-selector";
-@@ -59,6 +59,7 @@ export interface ActiveRetryFallbackState {
+ import { formatModelSelectorValue, parseModelString } from "../config/model-selector";
+@@ -60,6 +60,7 @@ export interface ActiveRetryFallbackState {
  	originalThinkingLevel: ConfiguredThinkingLevel | undefined;
  	lastAppliedFallbackThinkingLevel: ConfiguredThinkingLevel | undefined;
  	pinned: boolean;
@@ -1344,7 +1336,7 @@ index 1a3bf20d22fee6ec4b819df98bd0345e6f97654f..e5d5d013b121530c926e6283c08563f8
  	/**
  	 * Set once a turn on the fallback target settles successfully. Until then the
  	 * switch is only a routing decision — nothing has been produced by the new
-@@ -148,8 +149,8 @@ export function parseRetryFallbackWildcard(
+@@ -149,8 +150,8 @@ export function parseRetryFallbackWildcard(
  	return { provider: template.slice(0, slash), idPrefix: template.slice(slash + 1) };
  }
  
@@ -1355,7 +1347,7 @@ index 1a3bf20d22fee6ec4b819df98bd0345e6f97654f..e5d5d013b121530c926e6283c08563f8
  	return formatModelSelectorValue(formatModelStringWithRouting(model), thinkingLevel);
  }
  
-@@ -554,7 +555,7 @@ export function resolveRetryFallbackChainKey(
+@@ -555,7 +556,7 @@ export function resolveRetryFallbackChainKey(
   * openrouter/google/x). Ids the target provider lacks are skipped by the
   * candidate loop's registry lookup.
   */
@@ -1365,10 +1357,10 @@ index 1a3bf20d22fee6ec4b819df98bd0345e6f97654f..e5d5d013b121530c926e6283c08563f8
  	entry: string,
  	current: RetryFallbackSelector | undefined,
 diff --git a/packages/coding-agent/src/session/settings.ts b/packages/coding-agent/src/session/settings.ts
-index 50797b86c680170200518746825507bb8a5d2d92..2f796515743b5e4d7220cfe2dfad2950ec256556 100644
+index 6bc6273d..42202e86 100644
 --- a/packages/coding-agent/src/session/settings.ts
 +++ b/packages/coding-agent/src/session/settings.ts
-@@ -952,6 +952,12 @@ export const cfgRetryUsageReservePolicy = register({
+@@ -991,6 +991,12 @@ export const cfgRetryUsageReservePolicy = register({
  	},
  });
  
@@ -1382,7 +1374,7 @@ index 50797b86c680170200518746825507bb8a5d2d92..2f796515743b5e4d7220cfe2dfad2950
  	id: "retry.fallbackChains",
  	type: "record",
 diff --git a/packages/coding-agent/src/session/turn-recovery.ts b/packages/coding-agent/src/session/turn-recovery.ts
-index 48db4278699f14878081997f375f85a14986fb53..b063fc37a2459b150b87399d6960e7e70f7c0b25 100644
+index 0dd89883..1cdecec8 100644
 --- a/packages/coding-agent/src/session/turn-recovery.ts
 +++ b/packages/coding-agent/src/session/turn-recovery.ts
 @@ -15,6 +15,7 @@ import type {
@@ -1393,7 +1385,7 @@ index 48db4278699f14878081997f375f85a14986fb53..b063fc37a2459b150b87399d6960e7e7
  	TextContent,
  	ToolChoice,
  	AnthropicFallbackCreditHandle,
-@@ -89,6 +90,12 @@ import { isUserQueuedMessage } from "./queued-messages";
+@@ -94,6 +95,12 @@ import { isUserQueuedMessage } from "./queued-messages";
  import { sameMessageContent, sessionMessagePersistenceKey } from "./turn-persistence";
  import { journalJudgmentUsage } from "../judgment";
  import { classifyUnexpectedStop, isUnexpectedStopCandidate } from "./unexpected-stop-classifier";
@@ -1406,7 +1398,7 @@ index 48db4278699f14878081997f375f85a14986fb53..b063fc37a2459b150b87399d6960e7e7
  
  import {
  	cfgFeaturesUnexpectedStopDetection,
-@@ -96,6 +103,7 @@ import {
+@@ -101,6 +108,7 @@ import {
  	cfgRetry,
  	cfgRetryEnabled,
  	cfgRetryModelFallback,
@@ -1414,7 +1406,7 @@ index 48db4278699f14878081997f375f85a14986fb53..b063fc37a2459b150b87399d6960e7e7
  	cfgRetryUsageAwareFallback,
  	cfgRetryUsageReservePct,
  	cfgRetryUsageReservePolicy,
-@@ -354,6 +362,7 @@ export interface TurnRecoveryHost {
+@@ -385,6 +393,7 @@ export interface TurnRecoveryHost {
  /** Construction-time retry state restored from model selection. */
  export interface TurnRecoveryOptions {
  	initialRetryFallback?: InitialRetryFallbackState;
@@ -1422,7 +1414,7 @@ index 48db4278699f14878081997f375f85a14986fb53..b063fc37a2459b150b87399d6960e7e7
  	/** Skip construction-time fallback-chain validation; the owner runs {@link TurnRecovery.validateRetryFallbackChains}. */
  	deferFallbackChainValidation?: boolean;
  	/**
-@@ -419,6 +428,7 @@ export class TurnRecovery {
+@@ -450,6 +459,7 @@ export class TurnRecovery {
  	#retryPromise: Promise<void> | undefined;
  	#retryResolve: (() => void) | undefined;
  	#activeRetryFallback: ActiveRetryFallbackState | undefined;
@@ -1430,7 +1422,7 @@ index 48db4278699f14878081997f375f85a14986fb53..b063fc37a2459b150b87399d6960e7e7
  	#activeFallbackCreditRedemption?: {
  		targetSelector: string;
  		handle: AnthropicFallbackCreditHandle;
-@@ -483,6 +493,7 @@ export class TurnRecovery {
+@@ -514,6 +524,7 @@ export class TurnRecovery {
  	constructor(host: TurnRecoveryHost, options: TurnRecoveryOptions = {}) {
  		this.#host = host;
  		this.#unexpectedStopJudgeTimeoutMs = options.unexpectedStopJudgeTimeoutMs ?? UNEXPECTED_STOP_TIMEOUT_MS;
@@ -1438,7 +1430,7 @@ index 48db4278699f14878081997f375f85a14986fb53..b063fc37a2459b150b87399d6960e7e7
  		if (options.initialRetryFallback) {
  			this.#activeRetryFallback = {
  				...options.initialRetryFallback,
-@@ -851,7 +862,11 @@ export class TurnRecovery {
+@@ -882,7 +893,11 @@ export class TurnRecovery {
  		return this.#maybeRestoreRetryFallbackPrimary();
  	}
  
@@ -1451,7 +1443,7 @@ index 48db4278699f14878081997f375f85a14986fb53..b063fc37a2459b150b87399d6960e7e7
  	maybeApplyUsageAwareFallback(signal: AbortSignal, confirmer?: UsageFallbackConfirmer): Promise<boolean> {
  		return this.#maybeApplyUsageAwareFallback(signal, confirmer);
  	}
-@@ -897,6 +912,7 @@ export class TurnRecovery {
+@@ -928,6 +943,7 @@ export class TurnRecovery {
  							providerTimed: parsedRetryAfterMs !== undefined,
  							baseUrl: activeModel.baseUrl,
  							modelId: activeModel.id,
@@ -1459,7 +1451,7 @@ index 48db4278699f14878081997f375f85a14986fb53..b063fc37a2459b150b87399d6960e7e7
  							signal: bookkeepingTimeout,
  						},
  					);
-@@ -2070,12 +2086,228 @@ export class TurnRecovery {
+@@ -2122,12 +2138,229 @@ export class TurnRecovery {
  		return candidates.filter(candidate => provider !== undefined && candidate.provider === provider);
  	}
  
@@ -1475,6 +1467,7 @@ index 48db4278699f14878081997f375f85a14986fb53..b063fc37a2459b150b87399d6960e7e7
 +			sameModelRetryAvailable?: boolean;
 +		},
 +		confirmer?: UsageFallbackConfirmer,
++		cause?: RetryFallbackCause,
 +	): Promise<boolean> {
 +		const current = this.#host.model();
 +		if (!current) return false;
@@ -1579,7 +1572,7 @@ index 48db4278699f14878081997f375f85a14986fb53..b063fc37a2459b150b87399d6960e7e7
 +							if (
 +								signal.aborted ||
 +								sessionId !== this.#host.sessionManager.getSessionId() ||
-+								!modelsAreEqual(this.#host.model(), current)
++								!routedModelsAreEqual(this.#host.model(), current)
 +							)
 +								return false;
 +							this.#usageReserveApproval = approved
@@ -1622,7 +1615,7 @@ index 48db4278699f14878081997f375f85a14986fb53..b063fc37a2459b150b87399d6960e7e7
 +				return !retry.refusalWalk || !this.#refusalWalkTried.has(formatRetryFallbackBaseSelector(selector));
 +			},
 +		});
-+		if (signal?.aborted || !modelsAreEqual(this.#host.model(), current)) return false;
++		if (signal?.aborted || !routedModelsAreEqual(this.#host.model(), current)) return false;
 +		if (decision.kind === "unavailable") throw new Error(`${USAGE_PREFLIGHT_BLOCKED_PREFIX} ${decision.reason}`);
 +		if (decision.kind !== "included" || decision.health.state !== "reserve") this.#usageReserveApproval = undefined;
 +		const billingIntent = decision.kind === "paid-last-resort" ? decision.kind : "default";
@@ -1643,9 +1636,9 @@ index 48db4278699f14878081997f375f85a14986fb53..b063fc37a2459b150b87399d6960e7e7
 +				apiKey: decision.apiKey,
 +				signal,
 +				billingIntent,
-+				reason: retry
-+					? `Request failed: ${retry.failedMessage.errorMessage ?? "provider error"}`
-+					: "Included-plan-first usage routing",
++				cause: retry
++					? failedTurnFallbackCause(retry.failedMessage)
++					: (cause ?? { trigger: "usage-preflight", reason: "Included-plan-first usage routing" }),
 +			},
 +		);
 +		if (changed && creditSurface && creditHandle) {
@@ -1689,73 +1682,76 @@ index 48db4278699f14878081997f375f85a14986fb53..b063fc37a2459b150b87399d6960e7e7
  		let health: ModelUsageHealth;
  		try {
  			health = await this.#host.modelRegistry.authStorage.health.model(currentModel.provider, {
-@@ -2179,7 +2411,11 @@ export class TurnRecovery {
+@@ -2234,7 +2467,14 @@ export class TurnRecovery {
  		if (!cfgRetryModelFallback.get(this.#host.settings) || this.#host.modelFallbackDisabled?.()) return false;
  		const currentModel = this.#host.model();
  		if (!currentModel) return false;
 -		const currentSelector = formatRetryFallbackSelector(currentModel, this.#host.thinkingLevel());
 +		if (cfgRetryPaidFallback.get(this.#host.settings) && cfgRetryUsageAwareFallback.get(this.#host.settings)) {
 +			// Paid routing owns every switch, so a missing credential walks included plans before paid.
-+			return this.#applyIncludedFirstRouting(signal);
++			return this.#applyIncludedFirstRouting(signal, undefined, undefined, {
++				trigger: "missing-credential",
++				reason: `no credential for ${currentModel.provider}`,
++			});
 +		}
 +		const currentSelector = formatRetryFallbackSelector(currentModel, this.#host.configuredThinkingLevel());
  		const fallback = await this.#findKeyedRetryFallback(currentSelector, currentModel, signal);
  		if (!fallback) return false;
  		return this.applyRetryFallbackCandidate(fallback.role, fallback.selector, currentSelector, {
-@@ -2296,7 +2532,13 @@ export class TurnRecovery {
+@@ -2351,7 +2591,13 @@ export class TurnRecovery {
  		role: string,
  		selector: RetryFallbackSelector,
  		currentSelector: string,
--		options?: { pinFallback?: boolean; apiKey?: string; signal?: AbortSignal; reason?: string },
-+		options?: {
+-		options: { pinFallback?: boolean; apiKey?: string; signal?: AbortSignal; cause: RetryFallbackCause },
++		options: {
 +			pinFallback?: boolean;
 +			apiKey?: string;
 +			signal?: AbortSignal;
-+			reason?: string;
++			cause: RetryFallbackCause;
 +			billingIntent?: RequestBillingIntent;
 +		},
  	): Promise<boolean> {
  		const resolved = resolveModelOverride([selector.raw], this.#host.modelRegistry, this.#host.settings);
  		const candidate = resolved.model ?? this.#host.modelRegistry.find(selector.provider, selector.id);
-@@ -2306,11 +2548,28 @@ export class TurnRecovery {
+@@ -2361,11 +2607,28 @@ export class TurnRecovery {
  		if (cfgOffline.get(this.#host.settings) && candidate.provider !== this.#host.model()?.provider) return false;
  		const apiKey =
- 			options?.apiKey ??
--			(await this.#host.modelRegistry.getApiKey(candidate, this.#host.sessionId(), { signal: options?.signal }));
+ 			options.apiKey ??
+-			(await this.#host.modelRegistry.getApiKey(candidate, this.#host.sessionId(), { signal: options.signal }));
 +			(await this.#host.modelRegistry.getApiKey(candidate, this.#host.sessionId(), {
-+				signal: options?.signal,
-+				billingIntent: options?.billingIntent,
++				signal: options.signal,
++				billingIntent: options.billingIntent,
 +			}));
  		if (!apiKey) {
  			throw new Error(`No API key for retry fallback ${selector.raw}`);
  		}
- 		if (options?.signal?.aborted) return false;
-+		if (modelsAreEqual(this.#host.model(), candidate) && this.#isNoOpRetryFallback(candidate, selector)) {
-+			if (this.requestBillingIntent === (options?.billingIntent ?? "default")) return false;
-+			if (this.#activeRetryFallback) this.#activeRetryFallback.billingIntent = options?.billingIntent ?? "default";
+ 		if (options.signal?.aborted) return false;
++		if (routedModelsAreEqual(this.#host.model(), candidate) && this.#isNoOpRetryFallback(candidate, selector)) {
++			if (this.requestBillingIntent === (options.billingIntent ?? "default")) return false;
++			if (this.#activeRetryFallback) this.#activeRetryFallback.billingIntent = options.billingIntent ?? "default";
 +			else
 +				this.#activeRetryFallback = {
 +					role,
 +					originalSelector: currentSelector,
 +					originalThinkingLevel: this.#host.configuredThinkingLevel(),
 +					lastAppliedFallbackThinkingLevel: this.#host.configuredThinkingLevel(),
-+					pinned: options?.pinFallback === true,
-+					billingIntent: options?.billingIntent,
++					pinned: options.pinFallback === true,
++					billingIntent: options.billingIntent,
 +				};
 +			return true;
 +		}
  
  		// Capture the configured selector (auto-aware) so a fallback chain preserves
  		// `auto` instead of collapsing it to the level it resolved to this turn.
-@@ -2368,6 +2627,7 @@ export class TurnRecovery {
+@@ -2425,6 +2688,7 @@ export class TurnRecovery {
  			this.#activeRetryFallback.lastAppliedFallbackThinkingLevel = nextThinkingLevel;
- 			this.#activeRetryFallback.pinned = this.#activeRetryFallback.pinned || options?.pinFallback === true;
+ 			this.#activeRetryFallback.pinned = this.#activeRetryFallback.pinned || options.pinFallback === true;
  		}
-+		this.#activeRetryFallback.billingIntent = options?.billingIntent ?? "default";
++		this.#activeRetryFallback.billingIntent = options.billingIntent ?? "default";
  		await this.#host.syncAfterModelChange(previousEditMode, { retryFallback: true });
  		await this.#host.emitSessionEvent({
  			type: "retry_fallback_applied",
-@@ -2393,6 +2653,9 @@ export class TurnRecovery {
+@@ -2450,6 +2714,9 @@ export class TurnRecovery {
  			sameModelRetryAvailable?: boolean;
  		},
  	): Promise<boolean> {
@@ -1765,7 +1761,7 @@ index 48db4278699f14878081997f375f85a14986fb53..b063fc37a2459b150b87399d6960e7e7
  		const ceiling = this.#host.thinkingLevelCeiling();
  		const latestAssistant = options?.preserveFailedTurn
  			? failedMessage
-@@ -2623,7 +2886,9 @@ export class TurnRecovery {
+@@ -2680,7 +2947,9 @@ export class TurnRecovery {
  			return false;
  		}
  		if (this.#hasReplayUnsafeOutput(message)) return false;
@@ -1776,7 +1772,7 @@ index 48db4278699f14878081997f375f85a14986fb53..b063fc37a2459b150b87399d6960e7e7
  		return this.retryFallbackChainKeys(currentSelector).some(
  			role => this.findRetryFallbackCandidates(role, currentSelector).length > 0,
  		);
-@@ -2682,6 +2947,7 @@ export class TurnRecovery {
+@@ -2746,6 +3015,7 @@ export class TurnRecovery {
  
  	async #maybeRestoreRetryFallbackPrimary(): Promise<boolean> {
  		if (!this.#activeRetryFallback) return false;
@@ -1784,7 +1780,7 @@ index 48db4278699f14878081997f375f85a14986fb53..b063fc37a2459b150b87399d6960e7e7
  		if (this.#activeRetryFallback.pinned) return false;
  		if (this.#getRetryFallbackRevertPolicy() !== "cooldown-expiry") return false;
  
-@@ -2703,7 +2969,7 @@ export class TurnRecovery {
+@@ -2767,7 +3037,7 @@ export class TurnRecovery {
  
  		const currentModel = this.#host.model();
  		if (!currentModel) return false;
@@ -1793,7 +1789,7 @@ index 48db4278699f14878081997f375f85a14986fb53..b063fc37a2459b150b87399d6960e7e7
  		if (currentSelector === originalSelector.raw) {
  			if (!this.isRetryFallbackSelectorSuppressed(originalSelector)) {
  				this.clearActiveRetryFallback();
-@@ -3007,7 +3273,7 @@ export class TurnRecovery {
+@@ -3076,7 +3346,7 @@ export class TurnRecovery {
  		}
  		const allowModelFallback = options?.allowModelFallback !== false && !this.#host.modelFallbackDisabled?.();
  		const currentSelector = currentModel
@@ -1802,17 +1798,17 @@ index 48db4278699f14878081997f375f85a14986fb53..b063fc37a2459b150b87399d6960e7e7
  			: undefined;
  		if (accountPolicyDenial && currentModel) {
  			const accountPolicyKey = `${currentModel.provider}/${currentModel.id}`;
-@@ -3027,6 +3293,7 @@ export class TurnRecovery {
- 						error: errorMessage,
+@@ -3098,6 +3368,7 @@ export class TurnRecovery {
+ 						error: message.errorClassificationMessage ?? errorMessage,
  						modelId: currentModel.id,
  						baseUrl: currentModel.baseUrl,
 +						billingIntent: this.requestBillingIntent,
  						signal: rotateAbortController.signal,
  						waitForSibling: rotationsRemaining > 0,
- 					})
+ 					},
 diff --git a/packages/coding-agent/src/session/usage-aware-routing.ts b/packages/coding-agent/src/session/usage-aware-routing.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..f28f06915fd4eceb6069760da342917d7fc16c8f
+index 00000000..f28f0691
 --- /dev/null
 +++ b/packages/coding-agent/src/session/usage-aware-routing.ts
 @@ -0,0 +1,227 @@
@@ -2045,10 +2041,10 @@ index 0000000000000000000000000000000000000000..f28f06915fd4eceb6069760da342917d
 +}
 diff --git a/packages/coding-agent/test/paid-cursor-routing.test.ts b/packages/coding-agent/test/paid-cursor-routing.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..56e1a2a2d51dceb8f988980c86be18c622078469
+index 00000000..bd179b5d
 --- /dev/null
 +++ b/packages/coding-agent/test/paid-cursor-routing.test.ts
-@@ -0,0 +1,470 @@
+@@ -0,0 +1,472 @@
 +import { describe, expect, test, vi } from "bun:test";
 +import { Database } from "bun:sqlite";
 +import * as fs from "node:fs/promises";
@@ -2059,7 +2055,7 @@ index 0000000000000000000000000000000000000000..56e1a2a2d51dceb8f988980c86be18c6
 +import type { UsageProvider } from "@oh-my-pi/pi-ai/usage";
 +import { claudeRankingStrategy } from "@oh-my-pi/pi-ai/usage/claude";
 +import { cursorRankingStrategy, parseCursorIndividualUsage } from "@oh-my-pi/pi-ai/usage/cursor";
-+import { AUTO_THINKING } from "@oh-my-pi/pi-tui/thinking";
++import { AUTO_THINKING } from "../src/thinking/levels";
 +import * as autoThinkingClassifier from "../src/auto-thinking/classifier";
 +import { ModelRegistry, type ProviderConfigInput } from "../src/config/model-registry";
 +import { Settings } from "../src/config/settings";
@@ -2136,7 +2132,8 @@ index 0000000000000000000000000000000000000000..56e1a2a2d51dceb8f988980c86be18c6
 +			if (quota.failNext) {
 +				quota.failNext = false;
 +				quota.fable = 1;
-+				auth.usage.setProvider("anthropic", anthropicUsage);
++				// A new adapter object: re-setting the same one keeps cached reports.
++				auth.usage.setProvider("anthropic", { ...anthropicUsage });
 +				return Response.json(
 +					{ error: { message: "Request cannot be served", type: "invalid_request_error" } },
 +					{ status: 400 },
@@ -2206,8 +2203,9 @@ index 0000000000000000000000000000000000000000..56e1a2a2d51dceb8f988980c86be18c6
 +		auth,
 +		settings,
 +		refresh() {
-+			auth.usage.setProvider("anthropic", anthropicUsage);
-+			auth.usage.setProvider("cursor", cursorUsage);
++			// A new adapter object: re-setting the same one keeps cached reports.
++			auth.usage.setProvider("anthropic", { ...anthropicUsage });
++			auth.usage.setProvider("cursor", { ...cursorUsage });
 +		},
 +		async start(options: Partial<CreateAgentSessionOptions> = {}) {
 +			const created = await createAgentSession({

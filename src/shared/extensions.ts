@@ -45,8 +45,6 @@ export interface ExtensionProvider {
 	name: string;
 	description: string;
 	enabled: boolean;
-	foreign: boolean;
-	userEnabled: boolean;
 }
 export interface ExtensionsAnswer {
 	cwd: string | null;
@@ -87,7 +85,7 @@ export type ExtensionChange =
 	| { kind: "source-refresh"; name: string }
 	| { kind: "source-remove"; name: string }
 	| { kind: "registry"; url: string }
-	| { kind: "provider"; id: string; enabled: boolean; userOnly: boolean };
+	| { kind: "provider"; id: string; enabled: boolean };
 export interface ExtensionScriptApproval {
 	token: string;
 	id: string;

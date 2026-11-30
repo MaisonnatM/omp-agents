@@ -45,7 +45,7 @@ Settings, in `config.yml`:
 - `retry.fallbackChains`: Codex first and Cursor Composer for cheap roles, with quota-aware skipping enabled.
   Cursor Grok is opt-in rather than an automatic fallback; existing fallback settings are preserved unless `--force` is used.
 - `modelProviderOrder`: the same three providers in the same order.
-- `task.isolation`: `isolated: true` subagents work in their own clone of the session's checkout, and successful changes apply back there as a patch; omp 19.0.1 has no per-task `checkout` or cwd, so a session on `main` spawns editing subagents without `isolated` and names its worktree's absolute path in their task.
+- `task.isolation`: `isolated: true` subagents work in their own clone of the session's checkout, and successful changes apply back there as a patch; omp 19.3.0 has no per-task `checkout` or cwd, so a session on `main` spawns editing subagents without `isolated` and names its worktree's absolute path in their task.
   At most two subagents run at once.
 - `task.perCallModel: on` with `task.perCallModelAllow`: a `task` call may pick its model per spawn, only among the council's three models.
 - `skills.customDirectories`: `~/.omp/plugins/pstack-skills`, where `extensions/pstack-skills.ts` links pstack's skills.
@@ -104,7 +104,7 @@ Files, in `agent/`:
   Set `OMP_AGENT_PACE=0` to turn it off.
 - `extensions/land.ts`, with `extensions/land/`: the `land` tool lands a committed branch on `main` in a repository that commits `.omp/land.json`, the way [Ultimate](https://github.com/HazAT/ultimate)'s lander does, with no model in the loop.
   It merges the branch's tip into a fresh temporary worktree of `origin/main` with a merge commit whose message carries the agent's divergence note, runs the setup and checks the file lists on that merged result, and pushes the merge commit, never forced.
-  `land.json` holds `target` (default `main`), `remote` (default `origin`), `setup`, commands run in the worktree after the merge so a branch's new dependencies get installed, and `checks`, each a command or a list of commands that run at the same time; checks get `LAND_BASE` and `LAND_TIP`, the target and branch commits.
+  `land.json` holds `target` (default `main`), `remote` (default `origin`), `setup`, commands run in the worktree after the merge so a branch's new dependencies get installed, and `checks`; each `setup` or `checks` entry is a command or a list of commands that run at the same time; checks get `LAND_BASE` and `LAND_TIP`, the target and branch commits.
   A check is stopped after 2 minutes without output or 10 in all, and a failed one runs once more: passing then lands with a flaky warning, failing again returns the failed tests and type errors it named anywhere in its output, then the end of that output.
   A conflict names the files and pushes nothing; a push that loses a race to another landing starts again from the new tip, three times at most.
   Afterwards the local `main` moves forward to the landed commit only when it can without touching uncommitted changes, and worktrees left by an omp process that died are removed at the next landing.
@@ -152,7 +152,7 @@ Files, in `agent/`:
   A clean checkout passes to the next session that changes it, and a session that ends gives up its claims.
   When HEAD is no longer where a session left it, because another process switched the branch, that session's changes there are blocked until a switch it runs as its own command succeeds, back or to the new branch.
   HEAD that a session's own bash call moved, a script it ran included, or that one of its background jobs moved in the checkout the job runs in while it ran, stays that session's, and nothing is blocked for HEAD moving while a merge, cherry-pick, revert, or rebase is unfinished there, so the session's `git rebase --continue`, `--skip`, `--abort`, and `git merge --abort` pass.
-  The changes of an `isolated: true` subagent apply to the checkout its spawn names only where an edit could go, so an apply into the main checkout on its default branch, or into another live session's checkout with uncommitted changes, is refused and its patch kept; this needs an omp that fires `before_subagent_apply`, which 19.0.1 does not.
+  The changes of an `isolated: true` subagent apply to the checkout its spawn names only where an edit could go, so an apply into the main checkout on its default branch, or into another live session's checkout with uncommitted changes, is refused and its patch kept; this needs an omp that fires `before_subagent_apply`, which 19.3.0 does not.
   Reads, files outside git, and the clones omp makes for `isolated: true` subagents pass, and a change in a directory that a variable names is blocked until the command writes the directory out.
   If a session's process dies and you know its work is done, delete the claim file it names; the guard also replaces a claim whose process has ended.
   It reads HEAD and `origin/HEAD` from their files in the git dir and keeps each directory's checkout for a minute, so an edit or write in a checkout another session does not hold starts no `git`.

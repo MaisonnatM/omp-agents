@@ -5,10 +5,21 @@ The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-11-30
 
+- Agents shipping a pull request are no longer turned away after running checks such as actionlint, pre-commit, prettier --check, or a task check: those now count as proof the change works.
+- An agent that records a ship step while its check is still running is now told to wait for the result, instead of being told it ran no check at all.
+- A `.omp/land.json` `setup` entry can now be a list of commands that run at the same time, as `checks` entries already can.
+- New `/skill:linear-craft` in this repository: it reviews a screen, a feature, or a plan against Linear's design lessons and lists numbered findings you can pick to fix, without changing anything itself.
+- A routine now stays in the Workspace whose Routines tab made it: its editor no longer lets you pick another Workspace.
+- Add to every new Workspace is gone: routines are no longer copied into each Workspace, and the copies you already have stay as ordinary routines.
+- A routine run that stops without closing its Board task now gets one reminder to close it, so fewer tasks sit on **Waiting for your reply**.
+- A Board task waiting on you now has a **Dismiss** button beside it, which closes it and ends its session.
 - On the Board, each Workspace in the sidebar shows how many of its sessions are running, with a spinner beside its count.
 - Each Board message now shows how it ended, Done, Merged or Closed, next to its replies, and chips for the pull requests and Linear tickets its sessions worked on.
 - Agents that change how a screen looks must now show a screenshot before and after the change, in their reply and in the Board thread.
 - Merge on main no longer fails on a busy Mac: each test now gets 20 seconds instead of 5 before it counts as failed.
+- With omp 19.3.0, questions a session asks you together still come as one card, and your answers go back in one go.
+- Settings › Extensions no longer shows a **Read user sources** switch for other tools: omp 19.3.0 reads only their project files.
+- Behind the scenes: omp-agents is now tested with omp 19.3.0, and its fixes to omp target it.
 
 ## 2026-11-29
 

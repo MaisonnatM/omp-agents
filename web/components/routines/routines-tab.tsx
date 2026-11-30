@@ -2,10 +2,9 @@
 import { IconChevronLeftSmall } from "central-icons";
 import { type ReactNode, useEffect, useState } from "react";
 import type { Routine, RoutineSpec } from "../../../src/routines";
-import type { Workspace } from "../../../src/shared/workspaces";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { draftOf, newDraft, type RoutineDraft, templateOf } from "../../routines-model";
+import { draftOf, newDraft, type RoutineDraft } from "../../routines-model";
 import { hashForRoutines } from "../../routing";
 import { useAction } from "../../use-action";
 import { useMinute } from "../../use-minute";
@@ -21,15 +20,11 @@ function RoutineEditorPage({
 	workspace,
 	initial,
 	isNew,
-	workspaces,
-	template,
 	connected,
 }: {
 	workspace: string;
 	initial: RoutineDraft;
 	isNew: boolean;
-	workspaces: Workspace[];
-	template: Routine | null;
 	connected: boolean;
 }) {
 	const { request } = useDashboardActions();
@@ -41,8 +36,6 @@ function RoutineEditorPage({
 		<RoutineEditor
 			initial={initial}
 			isNew={isNew}
-			workspaces={workspaces}
-			template={template}
 			connected={connected}
 			saving={save.pending}
 			onCancel={() => (location.hash = hashForRoutines(workspace, isNew ? { kind: "list" } : { kind: "open", id: initial.id }))}
@@ -52,9 +45,9 @@ function RoutineEditorPage({
 }
 
 /** A new routine's editor for Workspace `workspace`, its id minted as it opens. */
-function NewRoutine({ workspace, workspaces, connected }: { workspace: string; workspaces: Workspace[]; connected: boolean }) {
+function NewRoutine({ workspace, connected }: { workspace: string; connected: boolean }) {
 	const [initial] = useState(() => newDraft(crypto.randomUUID(), workspace));
-	return <RoutineEditorPage workspace={workspace} initial={initial} isNew workspaces={workspaces} template={null} connected={connected} />;
+	return <RoutineEditorPage workspace={workspace} initial={initial} isNew connected={connected} />;
 }
 
 /** In place of a routine the Workspace does not have, deleted or never made, with the way back to its routines. */
@@ -77,12 +70,11 @@ interface RoutinesTabProps {
 	routines: Routine[];
 	/** Why the queued runs wait to start, such as memory pressure; `null` when none waits. */
 	held: string | null;
-	workspaces: Workspace[];
 	connected: boolean;
 }
 
 /** The right pane's content for `route`. */
-function OpenPane({ workspace, route, here, routines, held, workspaces, connected }: RoutinesTabProps & { here: Routine[] }): ReactNode {
+function OpenPane({ workspace, route, here, held, connected }: RoutinesTabProps & { here: Routine[] }): ReactNode {
 	const now = useMinute();
 	switch (route.kind) {
 		case "list":
@@ -96,12 +88,12 @@ function OpenPane({ workspace, route, here, routines, held, workspaces, connecte
 			if (!routine) return <MissingRoutine workspace={workspace} />;
 			return (
 				<div className="relative min-h-0 flex-1 overflow-y-auto">
-					<RoutineDetail key={routine.id} routine={routine} template={templateOf(routine, routines)} held={held} connected={connected} now={now} />
+					<RoutineDetail key={routine.id} routine={routine} held={held} connected={connected} now={now} />
 				</div>
 			);
 		}
 		case "new":
-			return <NewRoutine workspace={workspace} workspaces={workspaces} connected={connected} />;
+			return <NewRoutine workspace={workspace} connected={connected} />;
 		case "edit": {
 			const routine = here.find(({ id }) => id === route.id);
 			if (!routine) return <MissingRoutine workspace={workspace} />;
@@ -111,8 +103,6 @@ function OpenPane({ workspace, route, here, routines, held, workspaces, connecte
 					workspace={workspace}
 					initial={draftOf(routine)}
 					isNew={false}
-					workspaces={workspaces}
-					template={templateOf(routine, routines)}
 					connected={connected}
 				/>
 			);

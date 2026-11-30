@@ -93,7 +93,7 @@ function TabPage({ view, workspace, board, core, disabled }: { view: Exclude<Boa
 		case "sessions":
 			return <WorkspaceSessions board={board} core={core} workspace={workspace} session={view.session} />;
 		case "routines":
-			return <RoutinesTab workspace={workspace ?? core.defaultWorkspace} route={view.routine} routines={core.routines} held={core.held.routines ?? null} workspaces={core.workspaces} connected={core.connected} />;
+			return <RoutinesTab workspace={workspace ?? core.defaultWorkspace} route={view.routine} routines={core.routines} held={core.held.routines ?? null} connected={core.connected} />;
 		case "pull-requests":
 			return <WorkspacePullRequests workspace={workspace} hosts={slice.hosts} past={slice.past} route={view.page} />;
 		case "memory":

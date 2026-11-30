@@ -15,8 +15,8 @@ export type CheckEntry = string | string[];
 export interface LandConfig {
 	target: string;
 	remote: string;
-	/** Commands run in the fresh worktree after the merge and before the checks, such as installing dependencies, so a branch's new packages are installed. */
-	setup: string[];
+	/** Commands run in the fresh worktree after the merge and before the checks, such as installing dependencies, so a branch's new packages are installed; a group's commands run at the same time. */
+	setup: CheckEntry[];
 	checks: CheckEntry[];
 }
 
@@ -132,14 +132,13 @@ export function readConfig(top: string): LandConfig | null {
 	if (!existsSync(path)) return null;
 	const raw: unknown = JSON.parse(readFileSync(path, "utf8"));
 	const isStrings = (v: unknown): v is string[] => Array.isArray(v) && v.every(s => typeof s === "string" && s.length > 0);
+	const isEntries = (v: unknown): v is CheckEntry[] => Array.isArray(v) && v.every(c => (typeof c === "string" && c.length > 0) || (isStrings(c) && c.length > 0));
 	if (typeof raw !== "object" || raw === null) throw new Error(`${CONFIG_FILE} must hold an object`);
 	const { target = "main", remote = "origin", setup = [], checks } = raw as Record<string, unknown>;
 	if (typeof target !== "string" || !target) throw new Error(`${CONFIG_FILE}: target must be a branch name`);
 	if (typeof remote !== "string" || !remote) throw new Error(`${CONFIG_FILE}: remote must be a remote name`);
-	if (!isStrings(setup)) throw new Error(`${CONFIG_FILE}: setup must be a list of commands`);
-	if (!Array.isArray(checks) || checks.length === 0 || !checks.every(c => (typeof c === "string" && c.length > 0) || (isStrings(c) && c.length > 0))) {
-		throw new Error(`${CONFIG_FILE}: checks must list at least one command, or a list of commands that run at the same time`);
-	}
+	if (!isEntries(setup)) throw new Error(`${CONFIG_FILE}: setup must list commands, or lists of commands that run at the same time`);
+	if (!isEntries(checks) || checks.length === 0) throw new Error(`${CONFIG_FILE}: checks must list at least one command, or a list of commands that run at the same time`);
 	return { target, remote, setup, checks };
 }
 
@@ -239,10 +238,12 @@ export async function land(options: LandOptions): Promise<LandResult> {
 				if (paths.length > 0) return { kind: "conflict", paths };
 				return { kind: "refused", reason: `The merge failed: ${tail(merged.out)}` };
 			}
-			for (const command of config.setup) {
-				options.progress?.(`Setting up: ${command}`);
-				const done = await run("sh", ["-c", command], dir, env, limits, options.signal);
-				if (done.code !== 0 || done.stopped) return { kind: "failed", command, why: done.stopped ? `setup was stopped: ${done.stopped}` : `setup exited with code ${done.code}`, failures: done.failures, tail: tail(done.out) };
+			for (const entry of config.setup) {
+				const group = Array.isArray(entry) ? entry : [entry];
+				options.progress?.(`Setting up: ${group.join(", ")}`);
+				const results = await Promise.all(group.map(async command => ({ command, done: await run("sh", ["-c", command], dir, env, limits, options.signal) })));
+				const failed = results.find(({ done }) => done.code !== 0 || done.stopped);
+				if (failed) return { kind: "failed", command: failed.command, why: failed.done.stopped ? `setup was stopped: ${failed.done.stopped}` : `setup exited with code ${failed.done.code}`, failures: failed.done.failures, tail: tail(failed.done.out) };
 			}
 			const sha = (await gitOut(dir, ["rev-parse", "HEAD"]))!;
 			const checkEnv = { ...env, LAND_BASE: base, LAND_TIP: tip };

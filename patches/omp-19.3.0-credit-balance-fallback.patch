@@ -1,17 +1,15 @@
 diff --git a/packages/ai/src/error/rate-limit.ts b/packages/ai/src/error/rate-limit.ts
-index e70d62e2751b3b9bbe76e09432c232118bada5d0..8594fbbd4d8e95ec737a062db84c894db1a88ac7 100644
+index a136d787..ea3624d5 100644
 --- a/packages/ai/src/error/rate-limit.ts
 +++ b/packages/ai/src/error/rate-limit.ts
-@@ -26,10 +26,12 @@ const ACCOUNT_RATE_LIMIT_PATTERN =
- const INSUFFICIENT_BALANCE_PATTERN = /insufficient.?balance/i;
+@@ -26,9 +26,11 @@ const INSUFFICIENT_BALANCE_PATTERN = /insufficient.?balance/i;
  // Prepaid-credit exhaustion phrased around the credit balance rather than a
- // quota: Anthropic "This request would exceed your available credits given
--// your current in-flight requests" (402), OpenRouter "Insufficient credits",
+ // quota: OpenRouter "This request would exceed your available credits given
+ // your current in-flight requests" (402) and "Insufficient credits",
 -// "credits exhausted". Account-local, so rotate to a sibling credential.
-+// your current in-flight requests" (402), Anthropic "Your credit balance is too
-+// low to access the Anthropic API" (a 400 invalid_request_error on a spent API
-+// key), OpenRouter "Insufficient credits", "credits exhausted". Account-local,
-+// so rotate to a sibling credential.
++// Anthropic "Your credit balance is too low to access the Anthropic API" (a
++// 400 invalid_request_error on a spent API key), "credits exhausted".
++// Account-local, so rotate to a sibling credential.
  const CREDITS_EXHAUSTED_PATTERN =
 -	/\b(?:exceed\w*|insufficient|not enough)\b[^\n]{0,40}\bcredits?\b|\bcredits?\b[^\n]{0,40}\b(?:exhausted|depleted)\b/i;
 +	/\b(?:exceed\w*|insufficient|not enough)\b[^\n]{0,40}\bcredits?\b|\bcredits?\b[^\n]{0,40}\b(?:exhausted|depleted)\b|\bcredit balance is too low\b/i;
@@ -19,10 +17,10 @@ index e70d62e2751b3b9bbe76e09432c232118bada5d0..8594fbbd4d8e95ec737a062db84c894d
  // model" with `error_code: credits_required`. The account cannot serve the model
  // at all, so rotate to a sibling rather than backing off on this one. Bounded to
 diff --git a/packages/ai/test/anthropic-stream-envelope.test.ts b/packages/ai/test/anthropic-stream-envelope.test.ts
-index ec564fad5467890734b3ef30bf1993ecd7391d9b..5938fffcd0e4b4fc93d81a773fb2b8c8fb638b56 100644
+index 8609c999..fd3e1688 100644
 --- a/packages/ai/test/anthropic-stream-envelope.test.ts
 +++ b/packages/ai/test/anthropic-stream-envelope.test.ts
-@@ -1728,7 +1728,14 @@ describe("anthropic stream envelope handling", () => {
+@@ -1759,7 +1759,14 @@ describe("anthropic stream envelope handling", () => {
  			expect(result.errorMessage).toBe(`Anthropic stream error (${type}): ${message}`);
  			expect(AIError.isStreamEnvelopeErrorText(result.errorMessage ?? "")).toBe(false);
  			expect(AIError.isStreamEnvelopeTruncationText(result.errorMessage ?? "")).toBe(false);
@@ -39,7 +37,7 @@ index ec564fad5467890734b3ef30bf1993ecd7391d9b..5938fffcd0e4b4fc93d81a773fb2b8c8
  		}
  	});
 diff --git a/packages/ai/test/rate-limit-utils.test.ts b/packages/ai/test/rate-limit-utils.test.ts
-index 27a89ec23a9eb84db992fe7bd1cfdf386689ee98..07d51c240f2aaabe170882afc1807078ad7b0365 100644
+index e1b24415..f2b33814 100644
 --- a/packages/ai/test/rate-limit-utils.test.ts
 +++ b/packages/ai/test/rate-limit-utils.test.ts
 @@ -1,6 +1,6 @@
@@ -50,7 +48,7 @@ index 27a89ec23a9eb84db992fe7bd1cfdf386689ee98..07d51c240f2aaabe170882afc1807078
  import {
  	calculateRateLimitBackoffMs,
  	is402BillingCapBody,
-@@ -1110,6 +1110,20 @@ describe("isUsageLimitOutcome", () => {
+@@ -1087,6 +1087,20 @@ describe("isUsageLimitOutcome", () => {
  		expect(parseRateLimitReason(perMinute)).toBe("RATE_LIMIT_EXCEEDED");
  		expect(isUsageLimitOutcome(429, perMinute)).toBe(false);
  	});
@@ -72,10 +70,10 @@ index 27a89ec23a9eb84db992fe7bd1cfdf386689ee98..07d51c240f2aaabe170882afc1807078
  
  describe("calculateRateLimitBackoffMs", () => {
 diff --git a/packages/coding-agent/test/agent-session-retry-fallback.test.ts b/packages/coding-agent/test/agent-session-retry-fallback.test.ts
-index a098555af322c2a42102e5c4cd422270b13c68b6..12791a8abdd6f8fe28c978d25f4d7882e1732a05 100644
+index 77a19ac6..f2a8d598 100644
 --- a/packages/coding-agent/test/agent-session-retry-fallback.test.ts
 +++ b/packages/coding-agent/test/agent-session-retry-fallback.test.ts
-@@ -3489,6 +3489,86 @@ describe("AgentSession retry fallback", () => {
+@@ -3811,6 +3811,86 @@ describe("AgentSession retry fallback", () => {
  		expect(session.model?.id).toBe(fallbackModel.id);
  	});
  

@@ -48,7 +48,7 @@ import { boardActions, SessionActions, TaskLinks } from "./actions";
 import { BoardNoteLine, isThreadNote } from "./board-note";
 import { RoutineIds } from "./routine-author";
 import { type Finish, finishOf, threadSession, type Work, workOf } from "./work";
-import { authorKey, BoardText, CloseTaskButton, continues, DayDivider, EditButton, MarkUnreadButton, MessageEditor, MessageRow, sameDay, TaskBody, WorkingLine, WorkLabel, Avatar } from "./messages";
+import { authorKey, BoardText, CloseTaskButton, continues, DayDivider, DismissButton, EditButton, MarkUnreadButton, MessageEditor, MessageRow, sameDay, TaskBody, WorkingLine, WorkLabel, Avatar } from "./messages";
 import { markSeen, said, unreadOf, useSeen } from "./seen";
 import { ChannelUnreadPills, taskItemId, ThreadNewReplies } from "./unread-jump";
 import { QuickLinks } from "./quick-links";
@@ -246,11 +246,10 @@ function TaskMessage({ state, task, sessions, held, open, grouped, href, disable
 	return (
 		<MessageRow by={task.by} at={task.at} sessions={sessions} state={state} workspace={task.workspace} grouped={grouped} highlighted={open} unread={unread > 0} toolbar={toolbar}>
 			<TaskBody short task={task} editor={editing ? <MessageEditor text={task.text || task.title} onSave={text => onChange({ op: "edit", by: { kind: "user" }, task: task.id, text })} onClose={() => setEditing(false)} /> : undefined} />
-			{replies.length > 0 ? (
-				<ThreadSummary replies={replies} unread={unread} work={work} finish={finishOf(task)} sessions={sessions} href={href} />
-			) : (
-				work && <WorkingLine work={work} sessions={sessions} href={href} />
-			)}
+			<div className="flex max-w-full items-center gap-1">
+				{replies.length > 0 ? <ThreadSummary replies={replies} unread={unread} work={work} finish={finishOf(task)} sessions={sessions} href={href} /> : work && <WorkingLine work={work} sessions={sessions} href={href} />}
+				{work?.kind === "waiting" && <DismissButton task={task} disabled={disabled} onChange={onChange} />}
+			</div>
 			<TaskLinks actions={boardActions(task, sessions)} href={href} />
 		</MessageRow>
 	);
@@ -586,8 +585,9 @@ function ThreadMessages({ state, task, reply, follow, sessions, held, disabled, 
 						</ol>
 						{[...actions].map(([sessionId, each]) => (lastReply.has(sessionId) ? null : <SessionActions key={sessionId} actions={each} />))}
 						{work && (
-							<div className="px-5 pt-1">
+							<div className="flex items-center gap-1 px-5 pt-1">
 								<WorkingLine work={work} sessions={sessions} href={hashForBoard(task.workspace, task.id)} />
+								{work.kind === "waiting" && <DismissButton task={task} disabled={disabled} onChange={onChange} />}
 							</div>
 						)}
 					</MessageScrollerContent>

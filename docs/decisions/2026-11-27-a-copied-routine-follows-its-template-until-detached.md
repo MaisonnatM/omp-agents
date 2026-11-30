@@ -1,8 +1,9 @@
 ---
-status: accepted
+status: superseded
 date: 2026-11-27
 decision-makers: Maxence Maisonnat
 supersedes: 2026-11-26-a-routine-can-be-copied-into-every-new-workspace
+superseded-by: 2026-11-30-each-routine-stays-in-its-own-workspace
 ---
 
 # A copied routine follows its template until detached
