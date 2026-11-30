@@ -2,13 +2,13 @@
 import { autocomplete, extensionSettings, skills, slashCommands } from "./modules";
 import { withDiscovery } from "./scoped-discovery";
 
-/** Subset of pi-tui's `AutocompleteItem` (pi-tui/src/autocomplete.ts). */
+/** Subset of omp's `AutocompleteItem` (pi-coding-agent/src/autocomplete/autocomplete.ts). */
 export interface AutocompleteItem {
 	value: string;
 	label: string;
 	description?: string;
 }
-/** pi-tui's `CombinedAutocompleteProvider`: omp's own `/` and `@` completion. */
+/** omp's `CombinedAutocompleteProvider`: its own `/` and `@` completion. */
 export interface AutocompleteProvider {
 	getSuggestions(
 		lines: string[],

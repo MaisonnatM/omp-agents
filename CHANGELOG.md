@@ -8,6 +8,9 @@ The dashboard shows the same lines in Settings › What's new.
 - On the Board, each Workspace in the sidebar shows how many of its sessions are running, with a spinner beside its count.
 - Agents that change how a screen looks must now show a screenshot before and after the change, in their reply and in the Board thread.
 - Merge on main no longer fails on a busy Mac: each test now gets 20 seconds instead of 5 before it counts as failed.
+- With omp 19.3.0, questions a session asks you together still come as one card, and your answers go back in one go.
+- Settings › Extensions no longer shows a **Read user sources** switch for other tools: omp 19.3.0 reads only their project files.
+- Behind the scenes: omp-agents is now tested with omp 19.3.0, and its fixes to omp target it.
 
 ## 2026-11-29
 

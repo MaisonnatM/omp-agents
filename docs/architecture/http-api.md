@@ -11,7 +11,7 @@ The tag sits under `metadata` because omp's plugin loader (`validateAgentSkillFr
 Each workflow carries the skill's name as omp resolves it, its `name` field else its directory, and two paths into `files`: `skill`, and `command`, the slash command omp names the same, the project's before the user's, or `null`.
 A workflow's skill is one of `files`, so `PUT /api/settings/file` edits it.
 `agentSettings` holds omp's own settings as omp's terminal `/settings` panel lays them out, read by `readAgentSettings` in `src/omp/agent-settings.ts`, or `{ error }` when omp cannot load them.
-Its tabs, groups, and controls come from `getSettingsForTab` in `pi-tui/src/overlays/settings-defs.ts`, over the entries `orderedSettings` in `pi-coding-agent/src/config/all-settings.ts` lists, so a setting omp adds to its panel shows with no change here.
+Its tabs, groups, and controls come from `getSettingsForTab` in `pi-coding-agent/src/config/settings-defs.ts`, over the entries `orderedSettings` in `pi-coding-agent/src/config/all-settings.ts` lists, so a setting omp adds to its panel shows with no change here.
 Settings that change only how omp's terminal draws are left out: those under `tui.`, `statusLine.`, `display.`, `theme.`, `composer.`, and `terminal.`, `symbolPreset`, `colorBlindMode`, and those omp's panel shows only for an image protocol, native rendering, or vim mode.
 Each row carries omp's default and the values in your `config.yml` (`user`) and in the workspace's settings (`workspace`, `getProjectSettings`), each absent when that layer sets none, and `env`, the variable that overrides it when one is set.
 A credential's value never leaves the server: its `user` and `workspace` are `true` when set, and it carries no default.

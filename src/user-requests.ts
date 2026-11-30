@@ -3,7 +3,9 @@
  * frames for dashboard sessions and Collab `ui-request` frames for terminal sessions.
  */
 import { isObject, str } from "./json";
-import type { AskQuestion, RequestOption, UserAnswer, UserRequest } from "./shared/sessions";
+import type { ChoiceField, HtmlForm, HtmlFormValue } from "./omp/module-types/rpc";
+import { htmlForm, htmlFormData } from "./omp/modules";
+import type { AskQuestion, AskReply, RequestOption, UserAnswer, UserRequest } from "./shared/sessions";
 
 function parseOptions(options: unknown, details: unknown): RequestOption[] | null {
 	if (!Array.isArray(options)) return null;
@@ -49,8 +51,48 @@ function parseAskQuestions(value: unknown): AskQuestion[] | null {
 	return questions;
 }
 
-/** What one RPC `extension_ui_request` does to the pending questions, or `null` for frames that ask nothing. */
-export type RpcRequestChange = { kind: "add"; request: UserRequest } | { kind: "cancel"; id: string } | null;
+/** A choice field's option labels, told apart by value where two read the same. */
+function formOptionLabels(field: ChoiceField): string[] {
+	const labels = field.options.map(option => htmlForm.spansText(option.label).replace(/\s+/g, " ").trim() || option.value);
+	return labels.map((label, index) => (labels.indexOf(label) === index ? label : `${label} (${field.options[index]!.value})`));
+}
+
+/** One `ask` question per named field of omp's `ask` tool form: a choice field's enabled options, or none for a text field, answered by typing. */
+function formQuestions(form: HtmlForm): AskQuestion[] {
+	const questions = htmlFormData.fieldQuestions(form);
+	return form.fields.flatMap(field => {
+		if (!field.name) return [];
+		const question = questions.get(field) ?? field.name;
+		if (field.kind === "text") {
+			const prefill = field.value === "" ? "" : ` (default: ${field.value})`;
+			return [{ id: field.name, question: `${question}${prefill}`, header: null, options: [], multi: false, recommended: null }];
+		}
+		const labels = formOptionLabels(field);
+		const enabled = field.options.flatMap((option, index) => (option.disabled ? [] : [index]));
+		const checked = enabled.findIndex(index => field.options[index]!.checked);
+		const options = enabled.map(index => ({ label: labels[index]!, description: null }));
+		return [{ id: field.name, question, header: null, options, multi: field.multi, recommended: checked < 0 ? null : checked }];
+	});
+}
+
+/** omp's form `data` for `answers` to `form`'s questions: the form's defaults, then each field's answer; a blank text answer keeps its default. */
+function formData(form: HtmlForm, answers: AskReply[]): Record<string, HtmlFormValue> {
+	const data = htmlFormData.defaultFormData(form);
+	const named = form.fields.filter(field => field.name);
+	answers.forEach((reply, index) => {
+		const field = named[index]!;
+		const value =
+			field.kind === "text"
+				? htmlFormData.textValue(field, reply.custom ?? field.value)
+				: htmlFormData.choiceValue(field, new Set(reply.selected.map(label => formOptionLabels(field).indexOf(label))), reply.custom ?? undefined);
+		if (value === undefined) delete data[field.name!];
+		else data[field.name!] = value;
+	});
+	return data;
+}
+
+/** What one RPC `extension_ui_request` does to the pending questions, or `null` for frames that ask nothing. A form keeps its parse to build the answer. */
+export type RpcRequestChange = { kind: "add"; request: UserRequest; form?: HtmlForm } | { kind: "cancel"; id: string } | null;
 
 /** omp's `RpcExtensionUIRequest` (src/modes/rpc/rpc-types.ts), received at `now`. */
 export function parseRpcRequest(frame: Record<string, unknown>, now: number): RpcRequestChange {
@@ -64,6 +106,14 @@ export function parseRpcRequest(frame: Record<string, unknown>, now: number): Rp
 	if (frame.method === "ask") {
 		const questions = parseAskQuestions(frame.questions);
 		return questions && { kind: "add", request: { id, title: questions[0]!.question, deadline, kind: "ask", questions } };
+	}
+	if (frame.method === "form") {
+		const html = str(frame.html);
+		if (html === undefined) return null;
+		const form = htmlForm.parseHtmlForm(html);
+		const questions = formQuestions(form);
+		if (questions.length === 0) return null;
+		return { kind: "add", request: { id, title: questions[0]!.question, deadline, kind: "ask", questions }, form };
 	}
 	const title = str(frame.title);
 	if (title === undefined) return null;
@@ -93,14 +143,15 @@ export function parseRpcRequest(frame: Record<string, unknown>, now: number): Rp
 /** The command that has omp send each `ask` call whole, as one `ask` request, instead of a chain of selects. */
 export const ASK_DIALOG_OPT_IN = { type: "set_ask_dialog", enabled: true };
 
-/** omp's `RpcExtensionUIResponse` for `answer` to request `id`. */
-export function rpcResponse(id: string, answer: UserAnswer): Record<string, unknown> {
+/** omp's `RpcExtensionUIResponse` for `answer` to request `id`; an answer to a `form` request carries its `data`. */
+export function rpcResponse(id: string, answer: UserAnswer, form?: HtmlForm): Record<string, unknown> {
 	switch (answer.kind) {
 		case "value":
 			return { type: "extension_ui_response", id, value: answer.value };
 		case "confirm":
 			return { type: "extension_ui_response", id, confirmed: answer.confirmed };
 		case "ask":
+			if (form) return { type: "extension_ui_response", id, data: formData(form, answer.answers) };
 			return {
 				type: "extension_ui_response",
 				id,
@@ -155,7 +206,7 @@ function fits(request: UserRequest, answer: UserAnswer): boolean {
 
 /** One session's pending questions in arrival order. A question with a deadline leaves on its own when omp stops waiting. */
 export class PendingRequests {
-	#pending = new Map<string, { request: UserRequest; timer: NodeJS.Timeout | undefined }>();
+	#pending = new Map<string, { request: UserRequest; form: HtmlForm | undefined; timer: NodeJS.Timeout | undefined }>();
 	readonly #onChange: () => void;
 
 	constructor(onChange: () => void) {
@@ -166,12 +217,17 @@ export class PendingRequests {
 		return [...this.#pending.values()].map(entry => entry.request);
 	}
 
-	/** A request with a known id replaces the old copy in place. */
-	add(request: UserRequest): void {
+	/** A request with a known id replaces the old copy in place; `form` is the parsed form a `form` request answers. */
+	add(request: UserRequest, form?: HtmlForm): void {
 		clearTimeout(this.#pending.get(request.id)?.timer);
 		const timer = request.deadline === null ? undefined : setTimeout(() => this.remove(request.id), Math.max(0, request.deadline - Date.now()));
-		this.#pending.set(request.id, { request, timer });
+		this.#pending.set(request.id, { request, form, timer });
 		this.#onChange();
+	}
+
+	/** The parsed form pending request `id` answers, when it is a `form` request. */
+	form(id: string): HtmlForm | undefined {
+		return this.#pending.get(id)?.form;
 	}
 
 	/** Removes request `id` when it is pending and can take `answer`; the caller then sends the answer. */

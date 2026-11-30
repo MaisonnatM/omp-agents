@@ -47,7 +47,7 @@ run("extension changes reject arbitrary operations, scope confusion, and credent
 		null,
 		{ kind: "install", packageKind: "unknown", spec: "x", source: "", scope: "user" },
 		{ kind: "enabled", key: "x", enabled: "false" },
-		{ kind: "provider", id: "omp", enabled: true },
+		{ kind: "provider", id: "omp", enabled: "true" },
 		{ kind: "registry", url: "file:///tmp/x" },
 		{ kind: "registry", url: "https://token:secret@example.com" },
 	])
@@ -226,21 +226,21 @@ run("discovery keeps each workspace binding until its read finishes and recovers
 	const order: string[] = [];
 	try {
 		for (const cwd of [a, b]) await mkdir(join(cwd, ".omp"), { recursive: true });
-		await Bun.write(join(a, ".omp", "config.yml"), "disabledProviders:\n  - cursor\n");
+		await Bun.write(join(a, ".omp", "config.yml"), "disabledProviders:\n  - codex\n");
 		await Bun.write(join(b, ".omp", "config.yml"), "disabledProviders: []\n");
-		const cursor = () => discovery.getAllProvidersInfo().find((provider) => provider.id === "cursor")?.enabled;
+		const codex = () => discovery.getAllProvidersInfo().find((provider) => provider.id === "codex")?.enabled;
 		const first = withDiscovery(a, async () => {
 			order.push("first");
-			expect(cursor()).toBe(false);
+			expect(codex()).toBe(false);
 			entered.resolve();
 			await resume.promise;
-			expect(cursor()).toBe(false);
+			expect(codex()).toBe(false);
 			order.push("resumed");
 		});
 		await entered.promise;
 		const second = withDiscovery(b, async () => {
 			order.push("second");
-			expect(cursor()).toBe(true);
+			expect(codex()).toBe(true);
 		});
 		await Promise.resolve();
 		expect(order).toEqual(["first"]);
@@ -252,11 +252,11 @@ run("discovery keeps each workspace binding until its read finishes and recovers
 				throw new Error("Read refused");
 			}),
 		).rejects.toThrow("Read refused");
-		expect(await withDiscovery(b, async () => cursor())).toBe(true);
+		expect(await withDiscovery(b, async () => codex())).toBe(true);
 		await Bun.write(join(a, ".omp", "config.yml"), "disabledProviders: [\n");
 		await expect(withDiscovery(a, async () => "unreachable")).rejects.toThrow();
 		expect(await withDiscovery(a, async (settings) => setting("disabledProviders").get(settings), { allowInvalidSettings: true })).toEqual([]);
-		expect(await withDiscovery(b, async () => cursor())).toBe(true);
+		expect(await withDiscovery(b, async () => codex())).toBe(true);
 	} finally {
 		resume.resolve();
 		await rm(root, { recursive: true, force: true });

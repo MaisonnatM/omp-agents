@@ -1,5 +1,6 @@
 ---
-status: accepted
+status: superseded
+superseded-by: 2026-11-30-only-the-idle-stop-after-calls-stays-in-the-lazy-mcp-patch
 date: 2026-11-27
 decision-makers: user, agent
 ---

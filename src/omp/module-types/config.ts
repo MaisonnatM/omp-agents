@@ -80,7 +80,7 @@ export interface SettingsRegistryModule {
 	all(): readonly SettingHandle[];
 	lookup(id: string): SettingHandle | undefined;
 }
-/** omp's settings-panel metadata for one setting (pi-tui src/overlays/settings-defs.ts `AnyUiMetadata`). */
+/** omp's settings-panel metadata for one setting (pi-coding-agent src/config/settings-defs.ts `AnyUiMetadata`). */
 export interface SettingUi {
 	tab: string;
 	group?: string;
@@ -103,7 +103,7 @@ export interface SettingOption {
 export interface AllSettingsModule {
 	orderedSettings(): readonly SettingHandle[];
 }
-/** What omp's settings panel shows a setting as (pi-tui src/overlays/settings-defs.ts `SettingsDisplayEntry`). */
+/** What omp's settings panel shows a setting as (pi-coding-agent src/config/settings-defs.ts `SettingsDisplayEntry`). */
 export interface SettingsDisplayEntry {
 	path: string;
 	type: string;
@@ -121,14 +121,15 @@ export type SettingDef = { path: string; schemaType: string; label: string; desc
 	| { type: "providerLimits" }
 	| { type: "multiselect"; options: readonly SettingOption[]; ordered: boolean }
 );
-/** omp's settings-panel layout: its tabs in order, each one's label and group order, and each setting's control. */
+/** omp's settings-panel layout: its tabs in order, each one's group order, and each setting's control. */
 export interface SettingsDefsModule {
 	SETTING_TABS: readonly string[];
-	TAB_METADATA: Record<string, { label: string }>;
 	/** Each tab's settings in its group order, the rows omp leaves without a control left out. */
 	getSettingsForTab(entries: readonly SettingsDisplayEntry[], tab: string): SettingDef[];
-	/** The number a numeric choice stands for, `-1` for `default`; `undefined` when it is not numeric. */
-	numericOption(value: string): number | undefined;
+}
+/** omp's settings window pages: each tab's title. */
+export interface SettingsPagesModule {
+	SETTINGS_PAGES: Record<string, { label: string }>;
 }
 export interface ExtensionSettingsModule {
 	cfgSkills: SettingsReader<Record<string, unknown> & { enableSkillCommands?: boolean }>;

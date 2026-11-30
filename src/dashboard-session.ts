@@ -247,7 +247,7 @@ export class DashboardSession implements LiveSession {
 				return;
 			}
 			const change = parseRpcRequest(frame, Date.now());
-			if (change?.kind === "add") requests.add(change.request);
+			if (change?.kind === "add") requests.add(change.request, change.form);
 			else if (change?.kind === "cancel") requests.remove(change.id);
 		};
 		const { child, abandon } = await reach(instanceId, opening, onFrame);
@@ -338,9 +338,10 @@ export class DashboardSession implements LiveSession {
 
 	/** Reply to a pending question; an answer the question cannot take, or one for a question already gone, is dropped. */
 	answer(requestId: string, answer: UserAnswer): void {
+		const form = this.#requests.form(requestId);
 		if (!this.#requests.take(requestId, answer)) return;
 		try {
-			this.#child.write(rpcResponse(requestId, answer));
+			this.#child.write(rpcResponse(requestId, answer, form));
 		} catch (err) {
 			this.#fail("Answer failed", err);
 		}

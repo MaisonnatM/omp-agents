@@ -36,7 +36,7 @@ describe("readAgentSettings", () => {
 			credential: false,
 		});
 		const threshold = rowOf(settings, "compaction.thresholdPercent")?.control;
-		expect(threshold?.kind === "select" && threshold.options[0]).toEqual({ value: -1, label: "Default", description: "Legacy reserve-based threshold" });
+		expect(threshold?.kind === "select" && threshold.options[0]).toEqual({ value: -1, label: "Default", description: "Window less its reserve, at most 690K tokens" });
 		expect(rowOf(settings, "compaction.methodOrder")?.control).toMatchObject({ kind: "list", ordered: true });
 		expect(rowOf(settings, "tools.approval")?.control).toEqual({ kind: "json" });
 		expect(rowOf(settings, "providers.maxInFlightRequests")?.control).toEqual({ kind: "provider-limits" });

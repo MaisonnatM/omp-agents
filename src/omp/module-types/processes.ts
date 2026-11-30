@@ -1,4 +1,4 @@
-/** omp's isolation sandboxes and its per-user daemon (pi-coding-agent src/task, src/ovnfs, src/daemon; pi-tui; pi-natives). */
+/** omp's isolation sandboxes and its per-user daemon (pi-coding-agent src/task, src/ovnfs, src/daemon, src/cli; pi-natives). */
 
 /** omp's task-isolation ownership (src/task/isolation-ownership.ts): the marker a sandbox holds, whether its omp process still runs, and the native backend a retained mount needs stopped. */
 export interface IsolationOwnershipModule {
@@ -24,11 +24,11 @@ export interface OvnfsClientModule {
 	/** The admin protocol omp speaks; `ovnfs --json status` reports the daemon's as `version`. */
 	PROTOCOL_VERSION: number;
 }
-/** Where a unit sits on omp's daemon board (pi-tui src/tools/daemon.ts `UnitScope`); a label, never a separate daemon. */
+/** Where a unit sits on omp's daemon board (pi-coding-agent src/daemon/daemon-types.ts `UnitScope`); a label, never a separate daemon. */
 export type UnitScope = { kind: "global" } | { kind: "project"; dir: string } | { kind: "session"; id: string };
-/** A unit's state (pi-tui src/tools/daemon.ts `DaemonState`). */
+/** A unit's state (pi-coding-agent src/daemon/daemon-types.ts `DaemonState`). */
 export type UnitState = "starting" | "running" | "ready" | "restarting" | "stopping" | "exited" | "failed";
-/** One unit of omp's daemon (pi-tui src/tools/daemon.ts `UnitSnapshot`), with the fields the dashboard reads. */
+/** One unit of omp's daemon (pi-coding-agent src/daemon/daemon-types.ts `UnitSnapshot`), with the fields the dashboard reads. */
 export interface UnitSnapshot {
 	/** Stable for the unit's lifetime. */
 	id: string;
@@ -51,7 +51,7 @@ export interface UnitSnapshot {
 	supervised: boolean;
 }
 /**
- * A command a `proc` unit runs (pi-tui src/tools/daemon.ts `ProcSpec`). It is ready once `ready.port` accepts a connection
+ * A command a `proc` unit runs (pi-coding-agent src/daemon/daemon-types.ts `ProcSpec`). It is ready once `ready.port` accepts a connection
  * on 127.0.0.1.
  */
 export interface ProcSpec {
@@ -92,7 +92,7 @@ export interface DaemonClientModule {
 	/** The directory a project scope names for `dir`. */
 	canonicalProjectDir(dir: string): Promise<string>;
 }
-/** `omp ps`'s table (pi-tui src/apps/ps-data.ts): the unit states with no process behind them. */
+/** `omp ps`'s model (src/cli/ps-model.ts): the unit states with no process behind them. */
 export interface PsTableModule {
 	TERMINAL_STATES: Partial<Record<UnitState, true>>;
 }

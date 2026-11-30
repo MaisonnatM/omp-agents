@@ -1,5 +1,5 @@
 /**
- * Per-session `/` and `@` support, built from omp's own pieces: pi-tui's
+ * Per-session `/` and `@` support, built from omp's own pieces: omp's
  * CombinedAutocompleteProvider (the TUI's matcher, ranking, fuzzy file search,
  * and insertion), omp's skill and file-command discovery, and omp's expanders.
  *
@@ -61,7 +61,7 @@ export function forgetSession(instanceId: string): void {
 	catalogs.dropWhere(key => key.startsWith(`${instanceId}\u0000`));
 }
 
-/** The pi-tui editor addresses text as lines plus a caret line and column. */
+/** omp's autocomplete addresses text as lines plus a caret line and column. */
 export function toEditor(text: string, cursor: number): { lines: string[]; line: number; col: number } {
 	const before = text.slice(0, cursor).split("\n");
 	return { lines: text.split("\n"), line: before.length - 1, col: (before.at(-1) ?? "").length };
