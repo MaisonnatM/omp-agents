@@ -93,7 +93,7 @@ function BoardChannel({ route, core, state, disabled, onChange }: BoardPageProps
 		const pickedWorkspace = picked && workspaces.find(each => each.cwd === picked.workspace);
 		return (
 			<div className="flex h-full min-h-0 flex-1">
-				<section aria-label="Threads" className="flex min-w-[360px] flex-1 flex-col">
+				<section aria-label="Threads" className={picked ? "flex w-[360px] shrink-0 flex-col" : "flex min-w-[360px] flex-1 flex-col"}>
 					<Header leading={<IconBubble3 aria-hidden className="size-4 shrink-0 text-muted-foreground" />} title="Threads" />
 					<ThreadsList state={state} workspaces={workspaces} sessions={core.sessions} open={picked?.id ?? null} />
 				</section>
@@ -117,11 +117,11 @@ function BoardChannel({ route, core, state, disabled, onChange }: BoardPageProps
 	}
 	return (
 		<div className="flex h-full min-h-0 flex-1">
-			<section aria-label="Board" className="flex min-w-[360px] flex-1 flex-col">
+			<section aria-label="Board" className={thread ? "flex w-[360px] shrink-0 flex-col" : "flex min-w-[360px] flex-1 flex-col"}>
 				<Header leading={<IconHashtag aria-hidden className="size-4 shrink-0 text-muted-foreground" />} title={name} ruled={false}>
 					{openWorkspace && view.tab === "messages" && (
 						<>
-							<QuickLinks workspace={openWorkspace.cwd} state={state} disabled={disabled} onChange={onChange} />
+							{!thread && <QuickLinks workspace={openWorkspace.cwd} state={state} disabled={disabled} onChange={onChange} />}
 							<NotDoneFilter on={notDone} count={tasks.filter(task => task.doneAt === null).length} onToggle={() => setNotDone(!notDone)} />
 							<BoardSearchField
 								key={`${route.search?.query ?? ""}|${route.search?.scope ?? ""}`}
@@ -381,16 +381,17 @@ function Composer({ workspace, core, disabled, onChange }: { workspace: Workspac
 	);
 }
 
+/** The side panel's width beside the open conversation: **Thread**, **Overview**, and the session's work tabs. */
 const THREAD_WIDTH = 400;
 const MIN_THREAD = 320;
 const MAX_THREAD = 900;
-/** Narrowest the Board tasks get beside the thread, as the channel's `min-w-[360px]` says. */
-const MIN_CHANNEL = 360;
+/** Narrowest the conversation gets beside the side panel. */
+const MIN_CONVERSATION = 420;
 const STEP = 16;
 
-const clampThread = (width: number, room: number): number => Math.round(Math.max(MIN_THREAD, Math.min(MAX_THREAD, room - MIN_CHANNEL, width)));
+const clampThread = (width: number, room: number): number => Math.round(Math.max(MIN_THREAD, Math.min(MAX_THREAD, room - MIN_CONVERSATION, width)));
 
-/** The Board thread as Slack's thread pane, at the width you drag its left edge to, under the session details sidebar's tab row: **Thread**, the Board task, a line with the reply count, the replies, and the reply box; then the conversation and sidebar tabs of the session its replies wake. Escape closes it. Its magnifier, shown with `onSearch`, searches the thread. */
+/** The open Board message beside the narrow inbox: its session's conversation with the reply box under it, and a side panel at the width you drag its left edge to with **Thread**, **Overview**, and the session's work tabs; a message with no session shows only **Thread**. Escape closes it. Its magnifier, shown with `onSearch`, searches the thread. */
 function Thread({ state, task, reply, session, core, workspace, channel, closeHref, onSearch, disabled, onChange }: { state: BoardState; task: BoardTask; reply: number | null; session: string | null; core: CoreData; workspace: Workspace; channel: string; closeHref: string; onSearch?: () => void; disabled: boolean; onChange: (change: BoardChange) => Promise<void> }) {
 	const sessions = core.sessions;
 	const replyCount = said(task).length;
@@ -413,8 +414,8 @@ function Thread({ state, task, reply, session, core, workspace, channel, closeHr
 		const stored = Number(raw);
 		return stored >= MIN_THREAD && stored <= MAX_THREAD ? stored : THREAD_WIDTH;
 	});
-	const room = (element: HTMLElement): number => element.closest("aside")!.parentElement!.clientWidth;
-	// The line sits on the thread's left edge: dragging it left widens the thread.
+	const room = (element: HTMLElement): number => element.closest("aside")!.clientWidth;
+	// The line sits on the side panel's left edge: dragging it left widens the panel.
 	const resize = useDragSeparator({
 		value: width,
 		onValue: setWidth,
@@ -447,7 +448,7 @@ function Thread({ state, task, reply, session, core, workspace, channel, closeHr
 			<ThreadComposer task={task} failed={work?.kind === "failed"} name={wokenName} core={core} workspace={workspace} disabled={disabled} onChange={onChange} onSend={() => setSentOn(reply)} />
 		</>
 	);
-	const thread: DetailsTab<"thread"> = {
+	const thread = (withComposer: boolean): DetailsTab<"thread"> => ({
 		value: "thread",
 		icon: IconBubble3,
 		name: "Thread",
@@ -469,72 +470,90 @@ function Thread({ state, task, reply, session, core, workspace, channel, closeHr
 					location.hash = closeHref;
 				}}
 			>
-				{composer}
+				{withComposer && composer}
 			</ThreadMessages>
 		),
-	};
+	});
+	const search = onSearch && (
+		<Tooltip content="Search in thread">
+			<Button {...activityControl("board.thread.search")} variant="ghost" size="icon-xs" aria-label="Search in thread" onClick={onSearch}>
+				<IconMagnifyingGlass />
+			</Button>
+		</Tooltip>
+	);
 	const close = (
-		<>
-			{onSearch && (
-				<Tooltip content="Search in thread">
-					<Button {...activityControl("board.thread.search")} variant="ghost" size="icon-xs" aria-label="Search in thread" onClick={onSearch}>
-						<IconMagnifyingGlass />
-					</Button>
-				</Tooltip>
-			)}
-			<Tooltip content="Close thread" shortcut={[chordLabel({ key: "Escape" })]}>
-				<Button {...activityControl("board.thread.close")} variant="ghost" size="icon-xs" aria-label="Close thread" render={<a href={closeHref} />}>
-					<IconCrossMedium />
-				</Button>
-			</Tooltip>
-		</>
+		<Tooltip content="Close thread" shortcut={[chordLabel({ key: "Escape" })]}>
+			<Button {...activityControl("board.thread.close")} variant="ghost" size="icon-xs" aria-label="Close thread" render={<a href={closeHref} />}>
+				<IconCrossMedium />
+			</Button>
+		</Tooltip>
 	);
 	return (
-		<aside aria-label={`Thread #${task.id}`} style={{ width }} className="relative flex max-w-[calc(100%-360px)] shrink-0 flex-col border-l border-border">
-			<Separator {...resize} axis="vertical" label="Resize the thread" min={MIN_THREAD} max={MAX_THREAD} now={width} className="inset-y-0 -left-1.5 w-3 cursor-col-resize select-none" />
+		<aside aria-label={`Thread #${task.id}`} className="flex min-w-0 flex-1 border-l border-border">
 			{target && name && view ? (
-				<SessionThreadTabs label={label} thread={thread} composer={composer} close={close} sessionId={target} name={name} view={view} host={host} past={past} core={core} />
+				<SessionThread
+					label={label}
+					thread={thread(false)}
+					composer={composer}
+					search={search}
+					close={close}
+					width={width}
+					separator={<Separator {...resize} axis="vertical" label="Resize the side panel" min={MIN_THREAD} max={MAX_THREAD} now={width} className="inset-y-0 -left-1.5 w-3 cursor-col-resize select-none" />}
+					sessionId={target}
+					name={name}
+					view={view}
+					host={host}
+					past={past}
+					core={core}
+				/>
 			) : (
-				<DetailsSidebarFrame label={label} storageKey={THREAD_TABS} defaultTab="thread" cwd={null} tabs={[thread]} trailing={close} />
+				<div className="flex min-w-0 flex-1 flex-col">
+					<DetailsSidebarFrame
+						label={label}
+						storageKey={THREAD_TABS}
+						defaultTab="thread"
+						cwd={null}
+						tabs={[thread(true)]}
+						trailing={
+							<>
+								{search}
+								{close}
+							</>
+						}
+					/>
+				</div>
 			)}
 		</aside>
 	);
 }
 
-
-/** Opens the woken session's PRs, Linear, and Review tabs in the thread once it shows one, as the session details sidebar does. */
+/** Opens the woken session's PRs, Linear, and Review tabs in the side panel once it shows one, as the session details sidebar does. */
 const THREAD_OPENERS = workTabOpeners(THREAD_TABS);
 
-/** The thread's tabs once it has a session to wake: that session's conversation with the reply box under it, as the session view shows it, then **Thread**, and the session details sidebar's **Overview**, **Diffs**, **PRs**, **Artifacts**, **Review**, and **Linear** for it, opened from +. */
-function SessionThreadTabs({ label, thread, composer, close, sessionId, name, view, host, past, core }: { label: string; thread: DetailsTab<"thread">; composer: ReactNode; close: ReactNode; sessionId: string; name: string; view: View; host: RosterHost | null; past: PastSession | null; core: CoreData }) {
+/** An open Board message with a session to wake: that session's conversation with the reply box under it, as the session view shows it, then a side panel `width` wide with **Thread**, and the session details sidebar's **Overview**, **Diffs**, **PRs**, **Artifacts**, **Review**, and **Linear** for it. */
+function SessionThread({ label, thread, composer, search, close, width, separator, sessionId, name, view, host, past, core }: { label: string; thread: DetailsTab<"thread">; composer: ReactNode; search: ReactNode; close: ReactNode; width: number; separator: ReactNode; sessionId: string; name: string; view: View; host: RosterHost | null; past: PastSession | null; core: CoreData }) {
 	const row = host ?? past;
 	const working = host?.status === "working";
-	// Loaded while the thread shows, not only on its conversation tab: the Artifacts and Review tabs read it too.
+	// Loaded while the message is open, not only for the conversation: the Artifacts and Review tabs read it too.
 	useShowConversation(view);
 	const work = useSessionWork({ view, sessionId, working, hosts: core.sessions.hosts, row }, THREAD_OPENERS);
 	const session = useMemo<ChangesSession>(() => ({ sessionId, cwd: row?.cwd ?? null, facts: row }), [sessionId, row]);
-	const tabs: DetailsTab<string>[] = [
-		{
-			value: "session",
-			icon: IconAiBotHead,
-			name,
-			control: "board.thread.tab.session",
-			count: 0,
-			scrollsItself: true,
-			content: (
+	const tabs: DetailsTab<string>[] = [thread, sessionOverviewTab(view, working, null, session), ...sessionWorkTabs(work)];
+	return (
+		<>
+			<section aria-label={name} className="flex min-w-0 flex-1 flex-col">
+				<Header leading={<IconAiBotHead aria-hidden className="size-4 shrink-0 text-muted-foreground" />} title={name} end={close} />
 				<div className="flex min-h-0 flex-1 flex-col">
-					<div className="flex min-h-0 flex-1 flex-col">
-						<ViewConversation view={view} focused={false} host={host} lastHost={null} session={past} models={(view.kind === "live" && core.models.get(view.instanceId)) || UNREAD} workspaces={core.workspaces} header={false} />
-					</div>
-					<MessageScrollerProvider autoScroll={false}>{composer}</MessageScrollerProvider>
+					<ViewConversation view={view} focused={false} host={host} lastHost={null} session={past} models={(view.kind === "live" && core.models.get(view.instanceId)) || UNREAD} workspaces={core.workspaces} header={false} />
 				</div>
-			),
-		},
-		thread,
-		sessionOverviewTab(view, working, null, session),
-		...sessionWorkTabs(work),
-	];
-	return <DetailsSidebarFrame label={label} storageKey={THREAD_TABS} defaultTab="session" cwd={row?.cwd ?? null} tabs={tabs} trailing={close} />;
+				<MessageScrollerProvider autoScroll={false}>{composer}</MessageScrollerProvider>
+			</section>
+			<div style={{ width }} className="relative flex shrink-0 flex-col border-l border-border">
+				{separator}
+				<DetailsSidebarFrame label={label} storageKey={THREAD_TABS} defaultTab="thread" cwd={row?.cwd ?? null} tabs={tabs} trailing={search} />
+			</div>
+		</>
+	);
 }
 
 /** The **Thread** tab's messages: the Board task, a line with the reply count, then the replies, with reply `reply` (an index of `task.replies`) highlighted, and a working line while the task runs; each reply's **Mark unread** passes how many replies come before it. Of the Board's notes only those `isThreadNote` picks show, between the replies: the merges it ran, a session that did not start, and your closing it. */

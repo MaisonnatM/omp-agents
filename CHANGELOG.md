@@ -5,7 +5,7 @@ The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-11-30
 
-- Opening a Board message now shows its agent's conversation with the reply box under it, as a session does; the replies-only **Thread** tab is one click away under +.
+- Opening a Board message works like an inbox: the messages shrink to a narrow list on the left, the agent's conversation with the reply box under it fills the middle, and **Thread**, **Overview**, **Diffs** and the other tabs sit in a panel on the right.
 - A Board reply that starts with "Merge on main" now merges even when it asks for more, such as "Merge on main, then update the dashboard": the Board merges the branch, then the same agent takes the rest.
 - A Board thread whose agent answered now shows **Needs you** in amber instead of **Done**; **Merged** and **Closed** still mark a finished thread.
 - You can start a routine from a script or another program on this computer: tick "When its webhook is called" and send a request to the address the routine shows.
