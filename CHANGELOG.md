@@ -6,6 +6,7 @@ The dashboard shows the same lines in Settings › What's new.
 ## 2026-11-30
 
 - Agents that change how a screen looks must now show a screenshot before and after the change, in their reply and in the Board thread.
+- Merge on main no longer fails on a busy Mac: each test now gets 20 seconds instead of 5 before it counts as failed.
 
 ## 2026-11-29
 
