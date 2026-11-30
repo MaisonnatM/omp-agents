@@ -32,6 +32,8 @@ export function ownerName(owner: Owner): string {
 			return owner.server;
 		case "heavy":
 			return owner.label;
+		case "land":
+			return `Land checks · ${owner.branch}`;
 		case "dashboard":
 			return owner.part === "server" ? "Dashboard server" : "Dashboard window";
 		default: {
@@ -54,6 +56,7 @@ export function ownerKind(owner: Owner): string {
 		case "mcp":
 			return "MCP server";
 		case "heavy":
+		case "land":
 			return "Build or test";
 		case "dashboard":
 			return "Dashboard";
@@ -77,6 +80,8 @@ export function ownerKey(owner: Owner): string {
 			return `mcp:${owner.instanceId}:${owner.server}`;
 		case "heavy":
 			return `heavy:${owner.pid}`;
+		case "land":
+			return `land:${owner.branch}`;
 		case "dashboard":
 			return `dashboard:${owner.part}`;
 		default: {

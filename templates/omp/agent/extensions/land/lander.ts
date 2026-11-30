@@ -4,7 +4,7 @@
 // again from the new tip. Each landing owns its worktree, so concurrent landings share nothing but the remote.
 import { spawn } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { basename, join } from "node:path";
 
 export const CONFIG_FILE = ".omp/land.json";
@@ -59,10 +59,40 @@ interface Run {
 	stopped?: string;
 }
 
+type Limits = { silenceMs: number; totalMs: number; branch: string };
+
+/** The setup and check commands landings in this process run now, by pid, with the branch each lands; the dashboard's Resources page names their memory after it. */
+export const landingCommands = new Map<number, string>();
+
+/** The script that hands out the machine's shared slots for builds and test suites, which omp's installer puts here. */
+const HEAVY_SCRIPT = join(homedir(), ".omp", "agent", "scripts", "heavy.py");
+
+/**
+ * Waits for one of the machine's heavy slots and holds it until the returned release runs, so a landing's setup and
+ * checks do not stack on other builds and test suites. Without heavy.py, or inside a command that already holds a
+ * slot, it holds nothing. The slot is an flock of the holder process, freed when its stdin closes or it dies.
+ */
+function holdHeavySlot(env: NodeJS.ProcessEnv, signal?: AbortSignal): Promise<() => void> {
+	if (env.OMP_HEAVY_SLOT || !existsSync(HEAVY_SCRIPT)) return Promise.resolve(() => {});
+	const { promise, resolve } = Promise.withResolvers<() => void>();
+	const holder = spawn("python3", [HEAVY_SCRIPT, "sh", "-c", "echo slot; exec cat >/dev/null"], { env, stdio: ["pipe", "pipe", "ignore"] });
+	const release = () => {
+		signal?.removeEventListener("abort", release);
+		holder.stdin.end();
+		holder.kill();
+	};
+	signal?.addEventListener("abort", release, { once: true });
+	holder.stdout.once("data", () => resolve(release));
+	holder.on("error", () => resolve(release));
+	holder.on("close", () => resolve(release));
+	return promise;
+}
+
 /** Runs `file args` in its own process group, keeping the output's tail; `limits` stops it, and the whole group, when it falls silent or runs too long. */
-function run(file: string, args: string[], cwd: string, env: NodeJS.ProcessEnv, limits?: { silenceMs: number; totalMs: number }, signal?: AbortSignal): Promise<Run> {
+function run(file: string, args: string[], cwd: string, env: NodeJS.ProcessEnv, limits?: Limits, signal?: AbortSignal): Promise<Run> {
 	return new Promise(done => {
 		const child = spawn(file, args, { cwd, env, detached: true, stdio: ["ignore", "pipe", "pipe"] });
+		if (limits && child.pid) landingCommands.set(child.pid, limits.branch);
 		let out = "";
 		let line = "";
 		const failures: string[] = [];
@@ -103,6 +133,7 @@ function run(file: string, args: string[], cwd: string, env: NodeJS.ProcessEnv, 
 			out += String(error);
 		});
 		child.on("close", code => {
+			if (child.pid) landingCommands.delete(child.pid);
 			clearTimeout(silence);
 			clearTimeout(total);
 			signal?.removeEventListener("abort", onAbort);
@@ -182,7 +213,7 @@ async function syncLocal(top: string, target: string, sha: string): Promise<stri
 }
 
 /** Runs one check, and once more when it fails; a pass on the second run is flaky. */
-async function check(command: string, dir: string, env: NodeJS.ProcessEnv, limits: { silenceMs: number; totalMs: number }, options: LandOptions) {
+async function check(command: string, dir: string, env: NodeJS.ProcessEnv, limits: Limits, options: LandOptions) {
 	options.progress?.(`Running ${command}`);
 	const first = await run("sh", ["-c", command], dir, env, limits, options.signal);
 	if (first.code === 0 && !first.stopped) return { command, outcome: "passed" as const };
@@ -213,7 +244,7 @@ export async function land(options: LandOptions): Promise<LandResult> {
 	const { target, remote } = config;
 	const remoteRef = `refs/remotes/${remote}/${target}`;
 	const env = { ...process.env, ...(options.sessionId ? { PI_SESSION_ID: options.sessionId } : {}) };
-	const limits = { silenceMs: options.silenceMs ?? SILENCE_MS, totalMs: options.totalMs ?? TOTAL_MS };
+	const limits = { silenceMs: options.silenceMs ?? SILENCE_MS, totalMs: options.totalMs ?? TOTAL_MS, branch };
 	await sweep(top);
 
 	let lost = "";
@@ -238,21 +269,29 @@ export async function land(options: LandOptions): Promise<LandResult> {
 				if (paths.length > 0) return { kind: "conflict", paths };
 				return { kind: "refused", reason: `The merge failed: ${tail(merged.out)}` };
 			}
-			for (const entry of config.setup) {
-				const group = Array.isArray(entry) ? entry : [entry];
-				options.progress?.(`Setting up: ${group.join(", ")}`);
-				const results = await Promise.all(group.map(async command => ({ command, done: await run("sh", ["-c", command], dir, env, limits, options.signal) })));
-				const failed = results.find(({ done }) => done.code !== 0 || done.stopped);
-				if (failed) return { kind: "failed", command: failed.command, why: failed.done.stopped ? `setup was stopped: ${failed.done.stopped}` : `setup exited with code ${failed.done.code}`, failures: failed.done.failures, tail: tail(failed.done.out) };
-			}
-			const sha = (await gitOut(dir, ["rev-parse", "HEAD"]))!;
-			const checkEnv = { ...env, LAND_BASE: base, LAND_TIP: tip };
+			options.progress?.("Waiting for a free heavy slot");
+			const releaseSlot = await holdHeavySlot(env, options.signal);
+			const slotEnv: NodeJS.ProcessEnv = { ...env, OMP_HEAVY_SLOT: process.env.OMP_HEAVY_SLOT ?? "land" };
 			const flaky: string[] = [];
-			for (const entry of config.checks) {
-				const results = await Promise.all((Array.isArray(entry) ? entry : [entry]).map(command => check(command, dir, checkEnv, limits, options)));
-				const failed = results.find(r => r.outcome === "failed");
-				if (failed?.outcome === "failed") return { kind: "failed", command: failed.command, why: failed.why, failures: failed.failures, tail: failed.tail };
-				flaky.push(...results.filter(r => r.outcome === "flaky").map(r => r.command));
+			let sha: string;
+			try {
+				for (const entry of config.setup) {
+					const group = Array.isArray(entry) ? entry : [entry];
+					options.progress?.(`Setting up: ${group.join(", ")}`);
+					const results = await Promise.all(group.map(async command => ({ command, done: await run("sh", ["-c", command], dir, slotEnv, limits, options.signal) })));
+					const failed = results.find(({ done }) => done.code !== 0 || done.stopped);
+					if (failed) return { kind: "failed", command: failed.command, why: failed.done.stopped ? `setup was stopped: ${failed.done.stopped}` : `setup exited with code ${failed.done.code}`, failures: failed.done.failures, tail: tail(failed.done.out) };
+				}
+				sha = (await gitOut(dir, ["rev-parse", "HEAD"]))!;
+				const checkEnv = { ...slotEnv, LAND_BASE: base, LAND_TIP: tip };
+				for (const entry of config.checks) {
+					const results = await Promise.all((Array.isArray(entry) ? entry : [entry]).map(command => check(command, dir, checkEnv, limits, options)));
+					const failed = results.find(r => r.outcome === "failed");
+					if (failed?.outcome === "failed") return { kind: "failed", command: failed.command, why: failed.why, failures: failed.failures, tail: failed.tail };
+					flaky.push(...results.filter(r => r.outcome === "flaky").map(r => r.command));
+				}
+			} finally {
+				releaseSlot();
 			}
 			options.progress?.(`Pushing to ${remote}/${target}`);
 			// The checks above ran on exactly this commit, so the repository's pre-push hook would only run them again.

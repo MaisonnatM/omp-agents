@@ -29,6 +29,8 @@ export type Owner =
 	/** One of a live session's jobs or services; `id` is what `PUT /api/session-processes/stop` takes. */
 	| { kind: "process"; id: string; instanceId: string; label: string }
 	| { kind: "heavy"; label: string; pid: number }
+	/** The setup and checks of a landing the dashboard runs, such as a Board task's "Merge on main". */
+	| { kind: "land"; branch: string }
 	| { kind: "dashboard"; part: "server" | "renderer" };
 
 /** The memory one owner holds, and whether the Resources page can stop it. */
