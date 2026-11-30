@@ -7,6 +7,7 @@ import { ompVersion } from "./install";
 import { advisorConfig, advisorSettings, collabSettings, compaction, config, dirs, extensionSettings, fallbackChains, goalSettings, modelCompactionSettings, modelSettings, sessionSettings, settingsRegistry } from "./modules";
 import type { OmpSettingsInstance, SettingHandle } from "./module-types/config";
 import { SerialLane } from "../serial-lane";
+import { valueAt } from "./agent-settings";
 
 export const configWrites = new SerialLane();
 
@@ -147,9 +148,16 @@ export async function writeRouting(cwd: string, edit: RoutingEdit): Promise<void
 	await settings.flush();
 }
 
-/** The routing the user's `config.yml` itself sets, read as omp reads it but without a workspace's layer. */
+const ROUTING_SETTINGS = ["modelRoles", "retry.fallbackChains", "modelProviderOrder"] as const;
+
+/**
+ * The routing the user's `config.yml` itself sets, read as omp reads it but without a workspace's layer.
+ * Only the routing settings are passed on, since `Settings.isolated` throws on any key this omp does not know.
+ */
 export function userRoutingOf(settings: OmpSettingsInstance): ProfileRouting {
-	const { modelRoles, fallbackChains, modelProviderOrder } = ompConfigOf(config.Settings.isolated(settings.getGlobalSettings()));
+	const global = settings.getGlobalSettings();
+	const routing = Object.fromEntries(ROUTING_SETTINGS.map(id => [id, valueAt(global, setting(id).segments)]));
+	const { modelRoles, fallbackChains, modelProviderOrder } = ompConfigOf(config.Settings.isolated(routing));
 	return { modelRoles, fallbackChains, modelProviderOrder };
 }
 
