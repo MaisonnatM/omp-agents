@@ -4,6 +4,7 @@
  * a note taken while omp is still their parent finds them; a process omp started since the last note escapes.
  * The server's session process list (`src/server/session-processes.ts`) reads the same table, so this stays a leaf the keeper bundle loads.
  */
+import { dlopen, FFIType, type Pointer, ptr } from "bun:ffi";
 import { readdirSync, readFileSync, readlinkSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 
@@ -280,40 +281,40 @@ export async function readProcessTable(): Promise<ProcessTable | null> {
 	}
 }
 
-/** `top` printing every process's footprint once, which {@link parseFootprints} reads; macOS only. */
-export const FOOTPRINTS_ARGV = ["top", "-l", "1", "-stats", "pid,mem"];
+/** `proc_pid_rusage`'s `rusage_info_v0` as 64-bit words: a 16-byte uuid, then counters, `ri_phys_footprint` the eighth. */
+const RUSAGE_INFO_V0 = 0;
+const RUSAGE_WORDS = 12;
+const PHYS_FOOTPRINT_WORD = 9;
 
-const TOP_LINE = /^\s*(\d+)\s+(\d+(?:\.\d+)?)([BKMGT])[+-]?\s*$/;
-const TOP_UNIT_KB: Record<string, number> = { B: 1 / 1024, K: 1, M: 1024, G: 1024 ** 2, T: 1024 ** 3 };
+type ProcPidRusage = (pid: number, flavor: number, buffer: Pointer) => number;
+let procPidRusage: ProcPidRusage | null | undefined;
 
-/** Each pid's footprint in KiB from {@link FOOTPRINTS_ARGV}'s output, such as `35795  4151M`; other lines are skipped. */
-export function parseFootprints(text: string): Map<number, number> {
-	const found = new Map<number, number>();
-	for (const line of text.split("\n")) {
-		const match = TOP_LINE.exec(line);
-		if (match) found.set(Number(match[1]), Math.round(Number(match[2]) * (TOP_UNIT_KB[match[3] as string] ?? 1)));
-	}
-	return found;
+/** libproc's `proc_pid_rusage`, loaded once; `null` off macOS or when it cannot load. */
+function loadProcPidRusage(): ProcPidRusage | null {
+	if (procPidRusage !== undefined) return procPidRusage;
+	procPidRusage = null;
+	if (process.platform !== "darwin") return null;
+	try {
+		procPidRusage = dlopen("/usr/lib/libproc.dylib", { proc_pid_rusage: { args: [FFIType.i32, FFIType.i32, FFIType.ptr], returns: FFIType.i32 } }).symbols.proc_pid_rusage;
+	} catch {}
+	return procPidRusage;
 }
 
-/** Every process now with its footprint where `top` gave one; `null` when `ps` failed. Without `top`, rows keep only `rssKb`. */
+/**
+ * Every process now with its footprint, the number Activity Monitor shows; `null` when `ps` failed. Off macOS rows keep
+ * only `rssKb`. Footprint counts compressed and swapped pages that resident memory misses, and leaves out pages a
+ * process freed but the system has not taken back yet, which Bun keeps by the hundreds of megabytes after a burst.
+ */
 export async function readProcessTableWithFootprints(): Promise<ProcessTable | null> {
-	const [table, footprints] = await Promise.all([readProcessTable(), readFootprints()]);
-	for (const [pid, kb] of footprints) {
-		const row = table?.get(pid);
-		if (row) row.footprintKb = kb;
+	const table = await readProcessTable();
+	const rusage = loadProcPidRusage();
+	if (!table || !rusage) return table;
+	const info = new BigUint64Array(RUSAGE_WORDS);
+	const pointer = ptr(info);
+	for (const row of table.values()) {
+		if (rusage(row.pid, RUSAGE_INFO_V0, pointer) === 0) row.footprintKb = Number((info[PHYS_FOOTPRINT_WORD] as bigint) / 1024n);
 	}
 	return table;
-}
-
-async function readFootprints(): Promise<Map<number, number>> {
-	try {
-		const top = Bun.spawn(FOOTPRINTS_ARGV, { env: psEnv(), stdout: "pipe", stderr: "ignore", timeout: PS_TIMEOUT_MS });
-		const [text, code] = await Promise.all([new Response(top.stdout).text(), top.exited]);
-		return code === 0 ? parseFootprints(text) : new Map();
-	} catch {
-		return new Map();
-	}
 }
 
 /** The processes under `root` in `table`, without `root`, and without omp's shared workers and what they started. */
