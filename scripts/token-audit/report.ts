@@ -74,20 +74,24 @@ table(
 	})),
 );
 
-/** Each request's cache write, labelled by why its prefix was not read: a first request, a compaction, a model switch, the idle gap, or a write larger than the context grew (the prefix changed). */
+/** Each request's cache write, labelled by why its prefix was not read: a first request, a compaction, a model switch, a retry after a stalled stream (the stall outlived the cache), the idle gap, or a write larger than the context grew (the prefix changed). */
 const writes = db
 	.query<{ agent: string; cause: string; requests: number; tokens: number; cost: number }, [number]>(
-		`WITH w AS (
-			SELECT agent_type, model, timestamp, cache_write_tokens, cost_cache_write,
+		`WITH m AS (
+			SELECT *, LAG(error_message) OVER (PARTITION BY session_file ORDER BY timestamp) AS prev_error
+			FROM messages WHERE timestamp >= ?),
+		w AS (
+			SELECT agent_type, model, timestamp, cache_write_tokens, cost_cache_write, prev_error,
 				input_tokens + cache_read_tokens + cache_write_tokens AS ctx,
 				LAG(timestamp) OVER s AS prev, LAG(model) OVER s AS prev_model,
 				LAG(input_tokens + cache_read_tokens + cache_write_tokens) OVER s AS prev_ctx
-			FROM messages WHERE timestamp >= ? AND cache_write_tokens > 0
+			FROM m WHERE cache_write_tokens > 0
 			WINDOW s AS (PARTITION BY session_file ORDER BY timestamp))
 		SELECT agent_type AS agent, CASE
 				WHEN prev IS NULL THEN 'first request'
 				WHEN prev_model <> model THEN 'model switch'
 				WHEN ctx < prev_ctx * 0.6 THEN 'compaction'
+				WHEN prev_error LIKE '%stream stalled%' THEN 'retry after stall'
 				WHEN timestamp - prev >= 3600000 THEN 'idle over 1h'
 				WHEN timestamp - prev >= 300000 THEN 'idle 5m-1h'
 				WHEN cache_write_tokens - MAX(0, ctx - prev_ctx) > 2000 THEN 'prefix changed'
