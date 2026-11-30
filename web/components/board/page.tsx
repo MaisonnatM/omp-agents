@@ -4,7 +4,7 @@
  * task's Board thread at the right, as Slack's thread pane. The header's search field, as Slack's, shows its results in
  * place of the Board tasks. The sidebar lists the Workspaces, in `./sidebar.tsx`.
  */
-import { IconAiBotHead, IconArrowUpRight, IconBubble3, IconChevronRightSmall, IconCircleCheck, IconCrossMedium, IconHashtag, IconMagnifyingGlass } from "central-icons";
+import { IconAiBotHead, IconArrowUpRight, IconBubble3, IconChevronRightSmall, IconCircleCheck, IconCrossMedium, IconFilter1, IconHashtag, IconMagnifyingGlass } from "central-icons";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
 import type { PastSession, PromptImage, RosterHost, View } from "../../../src/shared/sessions";
@@ -75,11 +75,14 @@ function BoardChannel({ route, core, state, disabled, onChange }: BoardPageProps
 	useMinute();
 	const [off] = useModulesOff();
 	const searchField = useRef<BoardSearchFieldHandle>(null);
+	// Whether Messages lists only the Board tasks not done yet.
+	const [notDone, setNotDone] = useStoredState("omp-agents.board-not-done", raw => raw === "true");
 	if (state === null) return <BoardLoading />;
 	const { workspaces, open: openWorkspace } = boardWorkspaces(state, core.workspaces, core.workspace, route);
 	const open = openWorkspace?.cwd ?? null;
 	const name = openWorkspace ? workspaceName(openWorkspace.cwdDisplay) : "No workspace";
 	const tasks = state.tasks.filter(task => task.workspace === open);
+	const shown = notDone ? tasks.filter(task => task.doneAt === null) : tasks;
 	const tabs = boardTabsOn(off);
 	// A tab whose module is off is gone, so its address opens Messages.
 	const view: BoardView = route.view.tab === "threads" || tabs.some(each => each.id === route.view.tab) ? route.view : { tab: "messages", thread: null };
@@ -116,18 +119,21 @@ function BoardChannel({ route, core, state, disabled, onChange }: BoardPageProps
 			<section aria-label="Board" className="flex min-w-[360px] flex-1 flex-col">
 				<Header leading={<IconHashtag aria-hidden className="size-4 shrink-0 text-muted-foreground" />} title={name} ruled={false}>
 					{openWorkspace && view.tab === "messages" && (
-						<BoardSearchField
-							key={`${route.search?.query ?? ""}|${route.search?.scope ?? ""}`}
-							ref={searchField}
-							current={route.search}
-							channel={name}
-							thread={thread?.id ?? null}
-							searchHref={search => hashForBoard(open, thread?.id ?? null, { search })}
-						/>
+						<>
+							<QuickLinks workspace={openWorkspace.cwd} state={state} disabled={disabled} onChange={onChange} />
+							<NotDoneFilter on={notDone} count={tasks.filter(task => task.doneAt === null).length} onToggle={() => setNotDone(!notDone)} />
+							<BoardSearchField
+								key={`${route.search?.query ?? ""}|${route.search?.scope ?? ""}`}
+								ref={searchField}
+								current={route.search}
+								channel={name}
+								thread={thread?.id ?? null}
+								searchHref={search => hashForBoard(open, thread?.id ?? null, { search })}
+							/>
+						</>
 					)}
 				</Header>
 				<ChannelTabs tab={view.tab} tabs={tabs} workspace={open} />
-				{openWorkspace && view.tab === "messages" && !route.search && <QuickLinks workspace={openWorkspace.cwd} state={state} disabled={disabled} onChange={onChange} />}
 				{view.tab === "messages" && route.search ? (
 					<SearchResults state={state} route={route} workspace={openWorkspace} core={core} />
 				) : view.tab === "messages" ? (
@@ -138,9 +144,10 @@ function BoardChannel({ route, core, state, disabled, onChange }: BoardPageProps
 								<MessageScrollerViewport>
 									<MessageScrollerContent className="justify-end gap-0 pt-6 pb-2">
 										<ChannelIntro name={name} />
+										{notDone && shown.length === 0 && <p className="px-5 py-2 text-sm text-muted-foreground">Every Board task here is done.</p>}
 										<ol aria-label="Board tasks" className="flex flex-col">
-											{tasks.map((task, index) => {
-												const previous = tasks[index - 1];
+											{shown.map((task, index) => {
+												const previous = shown[index - 1];
 												return (
 													<li key={task.id}>
 														{(!previous || !sameDay(previous.at, task.at)) && <DayDivider at={task.at} />}
@@ -153,7 +160,7 @@ function BoardChannel({ route, core, state, disabled, onChange }: BoardPageProps
 										</ol>
 									</MessageScrollerContent>
 								</MessageScrollerViewport>
-								<ChannelUnreadPills tasks={tasks} open={thread?.id ?? null} />
+								<ChannelUnreadPills tasks={shown} open={thread?.id ?? null} />
 							</MessageScroller>
 							{openWorkspace && <Composer key={openWorkspace.cwd} workspace={openWorkspace} core={core} disabled={disabled} onChange={onChange} />}
 						</MessageScrollerProvider>
@@ -202,6 +209,19 @@ function BoardLoading() {
 				</div>
 			))}
 		</div>
+	);
+}
+
+/** **Not done** in the Board's header: while pressed, Messages lists only the Board tasks no one marked done, with how many there are. */
+function NotDoneFilter({ on, count, onToggle }: { on: boolean; count: number; onToggle: () => void }) {
+	return (
+		<Tooltip content={on ? "Show every Board task" : "Show only Board tasks not done yet"} side="bottom">
+			<Button {...activityControl("board.filter.not-done")} variant="ghost" size="xs" aria-pressed={on} onClick={onToggle} className={cn("shrink-0", on && "bg-accent text-foreground")}>
+				<IconFilter1 aria-hidden />
+				Not done
+				<span className="ml-0.5 text-muted-foreground tabular-nums">{count}</span>
+			</Button>
+		</Tooltip>
 	);
 }
 
