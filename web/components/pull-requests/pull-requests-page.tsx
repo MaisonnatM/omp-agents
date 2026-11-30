@@ -137,7 +137,7 @@ function TableCard({ title, section, listId, open, toggle, summary, rows, drag, 
  * a note while it lists nothing; another grouping's counts its pull requests; under no grouping the one table has no
  * heading.
  */
-function GroupTable({ view: { title, repo, bodyId, open, toggle, drag, moveId, tables } }: { view: GroupView }) {
+function GroupTable({ view: { title, repo, bodyId, open, toggle, drag, moveId, tables }, onRetry, retrying }: { view: GroupView; onRetry: () => void; retrying: boolean }) {
 	const cards = tables.map(({ key, ...table }) => <TableCard key={key} {...table} />);
 	if (title === null) return <div className="@container/pull-requests">{cards}</div>;
 	const workspaces = repo && workspacesLabel(repo);
@@ -164,7 +164,7 @@ function GroupTable({ view: { title, repo, bodyId, open, toggle, drag, moveId, t
 			{open && (
 				<div id={bodyId} className="space-y-3">
 					{repo && "error" in repo ? (
-						<RepoReadError name={title} error={repo.error} className="text-sm" />
+						<RepoReadError name={title} error={repo.error} className="text-sm" onRetry={onRetry} retrying={retrying} />
 					) : repo && tables.length === 0 ? (
 						note("No open pull requests of yours and no reviews waiting on you.")
 					) : (
@@ -181,7 +181,7 @@ function ListTables({ pulls }: { pulls: PullRequests }) {
 	return (
 		<div className="space-y-8">
 			{usePullRequestsList(pulls).map(view => (
-				<GroupTable key={view.key} view={view} />
+				<GroupTable key={view.key} view={view} onRetry={pulls.refresh} retrying={pulls.poll.refreshing} />
 			))}
 		</div>
 	);
