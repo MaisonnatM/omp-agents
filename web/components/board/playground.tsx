@@ -37,35 +37,37 @@ export function PlaygroundChip({ task }: { task: BoardTask }) {
 	const url = playground && `http://localhost:${playground.port}`;
 	const busy = start.pending || stop.pending;
 	return (
-		<div className="mx-5 mt-1 mb-2 flex w-fit max-w-full items-center gap-2 rounded-lg border border-border bg-background py-1 pr-1 pl-3 text-[13px]">
-			<span aria-hidden className={`size-2 shrink-0 rounded-full ${url ? "bg-emerald-500" : "bg-muted-foreground/40"}`} />
-			<span className="truncate text-muted-foreground">
-				{start.pending ? "Starting playground…" : url ? (
-					<>
-						Playground running · <span className="text-foreground tabular-nums">{url.replace("http://", "")}</span>
-					</>
-				) : (
-					<>
-						Playground stopped · <span className="font-mono text-[12px]">{branch}</span>
-					</>
+		<div className="mx-5 mt-1 mb-2">
+			<div className="flex w-fit max-w-full items-center gap-2 rounded-lg border border-border bg-background py-1 pr-1 pl-3 text-[13px]">
+				<span aria-hidden className={`size-2 shrink-0 rounded-full ${url ? "bg-emerald-500" : "bg-muted-foreground/40"}`} />
+				<span className="truncate text-muted-foreground">
+					{start.pending ? "Starting playground…" : url ? (
+						<>
+							Playground running · <span className="text-foreground tabular-nums">{url.replace("http://", "")}</span>
+						</>
+					) : (
+						<>
+							Playground stopped · <span className="font-mono text-[12px]">{branch}</span>
+						</>
+					)}
+				</span>
+				{url && (
+					<Button {...activityControl("board.playground.open")} variant="ghost" size="xs" disabled={busy} onClick={() => window.open(url, "_blank", "noopener,noreferrer")}>
+						<IconSquareArrowTopRight />
+						Open
+					</Button>
 				)}
-			</span>
-			{url && (
-				<Button {...activityControl("board.playground.open")} variant="ghost" size="xs" disabled={busy} onClick={() => window.open(url, "_blank", "noopener,noreferrer")}>
-					<IconSquareArrowTopRight />
-					Open
+				<Button {...activityControl("board.playground.start")} variant="ghost" size="xs" disabled={busy} onClick={() => start.run()}>
+					{url ? <IconArrowRotateClockwise /> : <IconPlay />}
+					{url ? "Restart" : "Start"}
 				</Button>
-			)}
-			<Button {...activityControl("board.playground.start")} variant="ghost" size="xs" disabled={busy} onClick={() => start.run()}>
-				{url ? <IconArrowRotateClockwise /> : <IconPlay />}
-				{url ? "Restart" : "Start"}
-			</Button>
-			{url && (
-				<Button {...activityControl("board.playground.stop")} variant="ghost" size="xs" disabled={busy} onClick={() => stop.run()}>
-					<IconStopCircle />
-					Stop
-				</Button>
-			)}
+				{url && (
+					<Button {...activityControl("board.playground.stop")} variant="ghost" size="xs" disabled={busy} onClick={() => stop.run()}>
+						<IconStopCircle />
+						Stop
+					</Button>
+				)}
+			</div>
 		</div>
 	);
 }
