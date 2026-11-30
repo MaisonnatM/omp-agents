@@ -8,6 +8,7 @@ The dashboard shows the same lines in Settings › What's new.
 - A Workspace's quick links now sit in the Board's header, beside search, instead of a row of their own under the tabs.
 - A **Not done** filter in the Board's header lists only the messages not done yet, with how many there are; click it again to see them all.
 - Agents shipping a pull request are no longer turned away after running checks such as actionlint, pre-commit, prettier --check, or a task check: those now count as proof the change works.
+- New Board sessions in omp-agents start about 3 seconds sooner: the two dependency installs of a fresh worktree now run at the same time.
 - An agent that records a ship step while its check is still running is now told to wait for the result, instead of being told it ran no check at all.
 - A `.omp/land.json` `setup` entry can now be a list of commands that run at the same time, as `checks` entries already can.
 - New `/skill:linear-craft` in this repository: it reviews a screen, a feature, or a plan against Linear's design lessons and lists numbered findings you can pick to fix, without changing anything itself.
