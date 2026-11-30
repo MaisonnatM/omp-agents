@@ -40,8 +40,6 @@ export interface DiscoveryModule {
 	loadCapability(id: string, options: CapabilityLoadOptions): Promise<{ items: CapabilityItem[]; all: CapabilityItem[]; warnings: string[] }>;
 	initializeWithSettings(settings: unknown): () => void;
 	getAllProvidersInfo(): { id: string; displayName: string; description: string; enabled: boolean }[];
-	isForeignUserProvider(id: string): boolean;
-	isUserSourceEnabled(id: string): boolean;
 	/** Empties the file cache capability loads read through (src/capability/fs.ts), which otherwise keeps every file it read for the process's life. */
 	reset(): void;
 }

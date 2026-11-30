@@ -4,7 +4,7 @@
  */
 import type { AgentSettingControl, AgentSettingEdit, AgentSettingOption, AgentSettingRow, AgentSettings, AgentSettingTab } from "../shared/agent-settings";
 import type { OmpSettingsInstance, SettingDef, SettingHandle, SettingOption, SettingsDisplayEntry, SettingUi } from "./module-types/config";
-import { allSettings, settingsDefs, settingsRegistry } from "./modules";
+import { allSettings, settingsDefs, settingsPages, settingsRegistry } from "./modules";
 
 const TERMINAL_PREFIXES = ["tui.", "statusLine.", "display.", "theme.", "composer.", "terminal."];
 const TERMINAL_IDS: ReadonlySet<string> = new Set(["symbolPreset", "colorBlindMode"]);
@@ -59,8 +59,15 @@ function shown(handle: SettingHandle, layer: Record<string, unknown>): unknown {
 	return handle.isCredential && value !== undefined ? true : value;
 }
 
+/** The number a numeric choice stands for, `-1` for `default`, as omp's settings window reads it, whose own copy omp 19.3.0 keeps private; `undefined` when it is not numeric. */
+function numericOption(value: string): number | undefined {
+	if (value === "default") return -1;
+	const n = Number(value);
+	return value.trim() !== "" && Number.isFinite(n) ? n : undefined;
+}
+
 function optionOf(def: SettingDef, { value, label, description }: SettingOption): AgentSettingOption {
-	return { value: def.schemaType === "number" ? (settingsDefs.numericOption(value) ?? value) : value, label, ...(description ? { description } : {}) };
+	return { value: def.schemaType === "number" ? (numericOption(value) ?? value) : value, label, ...(description ? { description } : {}) };
 }
 
 function controlOf(def: SettingDef): AgentSettingControl {
@@ -131,7 +138,7 @@ function panel(): Panel {
 			if (last?.label === label) last.rows.push(row);
 			else groups.push({ label, rows: [row] });
 		}
-		return groups.length === 0 ? [] : [{ id: tab, label: settingsDefs.TAB_METADATA[tab]?.label ?? tab, groups }];
+		return groups.length === 0 ? [] : [{ id: tab, label: settingsPages.SETTINGS_PAGES[tab]?.label ?? tab, groups }];
 	});
 	built = { tabs, unlisted: [...handles.keys()].filter(id => !listed.has(id)) };
 	return built;

@@ -5,7 +5,9 @@ The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-11-30
 
-- Behind the scenes: omp-agents' fixes to omp itself now target omp 19.3.0, ready for the move to it.
+- With omp 19.3.0, questions a session asks you together still come as one card, and your answers go back in one go.
+- Settings › Extensions no longer shows a **Read user sources** switch for other tools: omp 19.3.0 reads only their project files.
+- Behind the scenes: omp-agents is now tested with omp 19.3.0, and its fixes to omp target it.
 
 ## 2026-11-29
 

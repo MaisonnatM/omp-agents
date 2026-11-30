@@ -47,9 +47,7 @@ export function parseExtensionChange(raw: unknown, cwd: string | null): Extensio
 		return { kind, target, enabled: raw.enabled };
 	}
 	if (kind === "skill-enabled" && isNonEmpty(raw.name) && typeof raw.enabled === "boolean") return { kind, name: raw.name, enabled: raw.enabled };
-	if (kind === "provider" && isNonEmpty(raw.id) && typeof raw.enabled === "boolean" && typeof raw.userOnly === "boolean") {
-		return { kind, id: raw.id, enabled: raw.enabled, userOnly: raw.userOnly };
-	}
+	if (kind === "provider" && isNonEmpty(raw.id) && typeof raw.enabled === "boolean") return { kind, id: raw.id, enabled: raw.enabled };
 	if (kind === "source-add" && isNonEmpty(raw.source)) return { kind, source: raw.source.trim() };
 	if ((kind === "source-refresh" || kind === "source-remove") && isNonEmpty(raw.name)) return { kind, name: raw.name };
 	if (kind === "registry" && isNonEmpty(raw.url)) {

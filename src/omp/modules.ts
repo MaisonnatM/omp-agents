@@ -23,6 +23,7 @@ import type {
 	ModelSettingsModule,
 	SessionSettingsModule,
 	SettingsDefsModule,
+	SettingsPagesModule,
 	SettingsRegistryModule,
 	UpdateCliModule,
 	UpdateSettingsModule,
@@ -86,7 +87,7 @@ import type {
 	OvnfsTaskModule,
 	PsTableModule,
 } from "./module-types/processes";
-import type { RpcClientModule, RpcFrameModule, UtilsModule } from "./module-types/rpc";
+import type { HtmlFormDataModule, HtmlFormModule, RpcClientModule, RpcFrameModule, UtilsModule } from "./module-types/rpc";
 import type {
 	ExitDiagnosticsModule,
 	ListingModule,
@@ -251,8 +252,17 @@ export const rpc = await load<RpcClientModule>(join(srcDir, "modes", "rpc", "rpc
 export const rpcFrameFile = join(srcDir, "modes", "rpc", "rpc-frame.ts");
 export const rpcFrames = await load<RpcFrameModule>(rpcFrameFile, { RpcFrameDecoder: "function" });
 export const utils = await load<UtilsModule>(join(utilsSrc, "index.ts"), { readJsonl: "function" });
+/** The `ask` tool's HTML form, which omp sends a host whole as one `form` request. */
+export const htmlForm = await load<HtmlFormModule>(join(srcDir, "tools", "html-form", "parse.ts"), { parseHtmlForm: "function", spansText: "function" });
+export const htmlFormData = await load<HtmlFormDataModule>(join(srcDir, "tools", "html-form", "data.ts"), {
+	choiceValue: "function",
+	textValue: "function",
+	fieldError: "function",
+	defaultFormData: "function",
+	fieldQuestions: "function",
+});
 
-export const autocomplete = await load<AutocompleteModule>(join(dirname(packageDir), "pi-tui", "src", "autocomplete.ts"), {
+export const autocomplete = await load<AutocompleteModule>(join(srcDir, "autocomplete", "autocomplete.ts"), {
 	CombinedAutocompleteProvider: "function",
 });
 export const skills = await load<SkillsModule>(join(srcDir, "extensibility", "skills.ts"), {
@@ -337,12 +347,11 @@ export const rpcDictation = await load<RpcDictationModule>(join(srcDir, "modes",
 });
 export const settingsRegistry = await load<SettingsRegistryModule>(join(srcDir, "config", "registry.ts"), { lookup: "function", all: "function" });
 export const allSettings = await load<AllSettingsModule>(join(srcDir, "config", "all-settings.ts"), { orderedSettings: "function" });
-export const settingsDefs = await load<SettingsDefsModule>(join(dirname(packageDir), "pi-tui", "src", "overlays", "settings-defs.ts"), {
+export const settingsDefs = await load<SettingsDefsModule>(join(srcDir, "config", "settings-defs.ts"), {
 	SETTING_TABS: "object",
-	TAB_METADATA: "object",
 	getSettingsForTab: "function",
-	numericOption: "function",
 });
+export const settingsPages = await load<SettingsPagesModule>(join(srcDir, "ui", "overlays", "settings", "pages.ts"), { SETTINGS_PAGES: "object" });
 export const updateCli = await load<UpdateCliModule>(join(srcDir, "cli", "update-cli.ts"), { getLatestRelease: "function" });
 export const updateSettings = await load<UpdateSettingsModule>(join(srcDir, "modes", "settings.ts"), {
 	"cfgStartupCheckUpdate.get": "function",
@@ -357,7 +366,7 @@ export const catalog = await load<CatalogModule>(join(dirname(packageDir), "pi-c
 });
 
 export const discovery = await load<DiscoveryModule>(join(srcDir, "discovery", "index.ts"), {
-	loadCapability: "function", reset: "function", initializeWithSettings: "function", getAllProvidersInfo: "function", isForeignUserProvider: "function", isUserSourceEnabled: "function",
+	loadCapability: "function", reset: "function", initializeWithSettings: "function", getAllProvidersInfo: "function",
 });
 export const customCommands = await load<CustomCommandsModule>(join(srcDir, "extensibility", "custom-commands", "loader.ts"), {
 	discoverCustomCommands: "function",
@@ -421,7 +430,7 @@ export const isolationOwnership = await load<IsolationOwnershipModule>(join(srcD
 export const isolationNatives = await load<IsolationNativesModule>(join(dirname(packageDir), "pi-natives", "native", "index.js"), { isoStop: "function" });
 export const ovnfsTask = await load<OvnfsTaskModule>(join(srcDir, "ovnfs", "task-record.ts"), { OVNFS_CHECKOUT_FILE: "string" });
 export const ovnfsClient = await load<OvnfsClientModule>(join(srcDir, "ovnfs", "client.ts"), { callSocket: "function", OvnfsError: "function", PROTOCOL_VERSION: "number" });
-export const psTable = await load<PsTableModule>(join(dirname(packageDir), "pi-tui", "src", "apps", "ps-data.ts"), { TERMINAL_STATES: "object" });
+export const psTable = await load<PsTableModule>(join(srcDir, "cli", "ps-model.ts"), { TERMINAL_STATES: "object" });
 export const daemonClient = await load<DaemonClientModule>(join(srcDir, "daemon", "client.ts"), {
 	daemonClient: "function",
 	probeDaemon: "function",

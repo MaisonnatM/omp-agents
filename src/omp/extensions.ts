@@ -150,8 +150,6 @@ export async function workspaceExtensions(
 				name: provider.displayName,
 				description: provider.description,
 				enabled: provider.enabled,
-				foreign: discovery.isForeignUserProvider(provider.id),
-				userEnabled: discovery.isUserSourceEnabled(provider.id),
 			}));
 		return { items, providers, diagnostics };
 	});
@@ -395,8 +393,8 @@ export async function changeExtensions(cwd: string | null, change: ExtensionChan
 			await writeList(dir, "disabledExtensions", `skill:${change.name}`, !change.enabled);
 		} else if (change.kind === "provider") {
 			const provider = discovery.getAllProvidersInfo().find((provider) => provider.id === change.id);
-			if (!provider || (change.userOnly && !discovery.isForeignUserProvider(change.id))) throw new Error("Unknown discovery provider");
-			await writeList(dir, change.userOnly ? "enabledProviders" : "disabledProviders", change.id, change.userOnly ? change.enabled : !change.enabled);
+			if (!provider) throw new Error("Unknown discovery provider");
+			await writeList(dir, "disabledProviders", change.id, !change.enabled);
 		} else {
 			const target = change.kind === "install" ? { kind: change.packageKind, scope: change.scope, id: change.spec } : change.target;
 			if (target.kind === "marketplace") {

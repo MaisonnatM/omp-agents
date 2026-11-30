@@ -13,7 +13,7 @@ import { rpc, rpcFrameFile, rpcFrames, utils } from "./modules";
 import type { ServiceTierModel } from "./module-types/models";
 import type { RpcHostTool } from "./module-types/rpc-host-tool";
 
-/** Fields read from omp's Goal (pi-tui/tools/goal, exposed by goals/state.ts). */
+/** Fields read from omp's Goal (pi-coding-agent src/tools/details/goal.ts, exposed by goals/state.ts). */
 export interface RpcGoal {
 	objective: string;
 	status: "active" | "paused" | "budget-limited" | "complete" | "dropped";

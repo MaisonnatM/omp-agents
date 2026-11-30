@@ -1,5 +1,6 @@
 ---
-status: deprecated
+status: superseded
+superseded-by: 2026-11-30-one-ask-card-per-form-from-omps-form-frame
 date: 2026-11-10
 decision-makers: agent
 ---

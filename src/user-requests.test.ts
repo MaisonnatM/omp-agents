@@ -87,6 +87,44 @@ describe("parseRpcRequest", () => {
 		expect(parseRpcRequest({ type: "extension_ui_request", id: "r1", method: "ask", questions: [] }, NOW)).toBeNull();
 		expect(parseRpcRequest({ type: "extension_ui_request", id: "r1", method: "ask", questions: [{ id: "x", options: [] }] }, NOW)).toBeNull();
 	});
+
+	test("reads an ask tool form as one ask request, a question per named field, and answers with the form's data", () => {
+		const html = `<form>
+			<input type="hidden" name="token" value="t1">
+			<fieldset><legend>Store</legend>
+				<label><input type="radio" name="store" value="sqlite" checked> SQLite</label>
+				<label><input type="radio" name="store" value="redis"> Redis</label>
+				<label><input type="radio" name="store" value="pg" disabled> Postgres</label>
+			</fieldset>
+			<fieldset><legend>Extras</legend>
+				<label><input type="checkbox" name="extras" value="a"> Same</label>
+				<label><input type="checkbox" name="extras" value="b"> Same</label>
+			</fieldset>
+			<label>Days <input type="number" name="days" value="30"></label>
+		</form>`;
+		const change = parseRpcRequest({ type: "extension_ui_request", id: "f1", method: "form", html, timeout: 5_000 }, NOW);
+		if (change?.kind !== "add" || !change.form) throw new Error("expected a form request");
+		const { request, form } = change;
+		if (request.kind !== "ask") throw new Error("expected an ask request");
+		expect(request.deadline).toBe(NOW + 5_000);
+		expect(request.questions.map(({ id, options, multi, recommended }) => ({ id, labels: options.map(option => option.label), multi, recommended }))).toEqual([
+			{ id: "store", labels: ["SQLite", "Redis"], multi: false, recommended: 0 },
+			{ id: "extras", labels: ["Same", "Same (b)"], multi: true, recommended: null },
+			{ id: "days", labels: [], multi: false, recommended: null },
+		]);
+		expect(request.questions[2]!.question).toContain("(default: 30)");
+		const reply = (store: string[], custom: string | null, days: string | null) => ({
+			kind: "ask" as const,
+			answers: [
+				{ id: "store", selected: store, custom },
+				{ id: "extras", selected: ["Same (b)"], custom: null },
+				{ id: "days", selected: [], custom: days },
+			],
+		});
+		expect(rpcResponse("f1", reply(["Redis"], null, null), form)).toEqual({ type: "extension_ui_response", id: "f1", data: { token: "t1", store: "redis", extras: ["b"], days: 30 } });
+		expect(rpcResponse("f1", reply([], "MySQL", "7"), form)).toEqual({ type: "extension_ui_response", id: "f1", data: { token: "t1", store: "MySQL", extras: ["b"], days: 7 } });
+		expect(parseRpcRequest({ type: "extension_ui_request", id: "f2", method: "form", html: "<form><p>Nothing to fill</p></form>" }, NOW)).toBeNull();
+	});
 });
 
 test("rpcResponse writes omp's extension_ui_response for each answer", () => {
