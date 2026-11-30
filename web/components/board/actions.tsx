@@ -128,3 +128,26 @@ export function SessionActions({ actions }: { actions: BoardAction[] }) {
 		</ul>
 	);
 }
+
+/** The pull requests and Linear issues every session on `task` touched, as a row of small chips under its message on the Board's main list: a pull request opens on GitHub, an issue opens the thread's **Linear** tab at `href`. */
+export function TaskLinks({ actions, href }: { actions: Map<string, BoardAction[]>; href: string }) {
+	const items = [...actions.values()].flat().filter(action => action.kind !== "branch").map(describe);
+	if (items.length === 0) return null;
+	return (
+		<ul aria-label="Links" className="mt-1 flex flex-wrap items-center gap-1">
+			{items.map(item => (
+				<li key={item.key}>
+					<a
+						href={item.href ?? href}
+						{...(item.href ? { target: "_blank", rel: "noreferrer" } : { onClick: item.onClick })}
+						title={`${item.verb} ${item.title}`}
+						className="flex items-center gap-1.5 rounded-md py-0.5 pr-2 pl-0.5 text-xs font-medium text-foreground ring-1 ring-border ring-inset hover:bg-muted"
+					>
+						<ServiceTile kind={item.kind} />
+						{item.title}
+					</a>
+				</li>
+			))}
+		</ul>
+	);
+}
