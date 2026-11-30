@@ -14,6 +14,7 @@ The dashboard shows the same lines in Settings › What's new.
 - Start playground sits in the task message's toolbar, and a stopped playground shows nothing.
 - When a Board session that started a dev server with Start dev server ends, its dev server keeps running as the task's playground, on the same address.
 - The command menu has Open playground while a thread shows a running one.
+- When memory runs short, the dashboard now stops every idle dev server and job at once, instead of one per check, so new Board sessions stop waiting for memory sooner.
 - A Workspace's quick links now sit in the Board's header, beside search, instead of a row of their own under the tabs.
 - A **Not done** filter in the Board's header lists only the messages not done yet, with how many there are; click it again to see them all.
 - Agents shipping a pull request are no longer turned away after running checks such as actionlint, pre-commit, prettier --check, or a task check: those now count as proof the change works.

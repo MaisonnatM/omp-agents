@@ -326,7 +326,7 @@ describe("SessionProcessWatch", () => {
 		expect(watch.admit("interactive")).toEqual({ go: true });
 	});
 
-	test("warn pressure stops the biggest process of a session idle 5 minutes, one per sample, and records it", async () => {
+	test("warn pressure stops the processes of a session idle 5 minutes and records it", async () => {
 		const { state, stopped, tickAt, watch } = computer([]);
 		state.minutes = null;
 		state.hours = null;

@@ -72,7 +72,7 @@ describe("decide", () => {
 		expect(decision.ladder.map(entry => entry.owner)).toEqual([{ kind: "session", instanceId: "a", title: "Session a", private: false }]);
 	});
 
-	test("warn stops the first owner of the ladder: a settled stray first, then idle processes, then settled sessions; never a private one", () => {
+	test("warn stops every settled stray and idle process at once, then the first settled session; never a private one", () => {
 		const parts: Partial<PolicyInput> = {
 			sessions: [session("a", 30), session("b", 25), session("p", 120, { private: true })],
 			items: [item("small", ["a"], 50), item("big", ["b"], 400)],
@@ -87,7 +87,7 @@ describe("decide", () => {
 			[3, "a"],
 			[3, "b"],
 		]);
-		expect(named(decision.stops)).toEqual(["stray k2 warn"]);
+		expect(named(decision.stops)).toEqual(["stray k2 warn", "stray k1 warn", "item big warn", "item small warn", "session a warn"]);
 		expect(decision.holdsUnattended).toBe("Memory is under pressure, so unattended work waits until it eases.");
 	});
 
