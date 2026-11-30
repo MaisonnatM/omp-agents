@@ -1,5 +1,5 @@
 /**
- * Unsent composer text, one draft per session, subagent, new-session draft, and Board composer, kept in this browser across reloads, and
+ * Unsent composer text, one draft per session, subagent, and new-session draft, kept in this browser across reloads, and
  * the channels that append text, replace part of it, and attach files to it from elsewhere on the page, such as the session's Browser and dictation.
  */
 import { type Dispatch, type SetStateAction, useEffect, useRef, useState } from "react";
@@ -14,12 +14,6 @@ export const liveDraftKey = (view: LiveView): string => (view.agentId === null ?
 
 /** The draft of the new-session page. */
 export const NEW_DRAFT_KEY = "new";
-
-/** The draft of the Board's composer in Workspace `cwd`. */
-export const boardDraftKey = (cwd: string): string => `board/${cwd}`;
-
-/** The draft of the reply box in Board task `task`'s Board thread. */
-export const boardThreadDraftKey = (task: number): string => `board/thread/${task}`;
 
 /** Puts `text` in the composer of `key` for its next mount; `""` forgets it. */
 export const putDraft = (key: string, text: string): void => drafts.set(key, text === "" ? null : text);

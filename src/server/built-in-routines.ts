@@ -4,7 +4,6 @@
  */
 import { join } from "node:path";
 import { BODY_MAX, LINE_MAX } from "../../templates/omp/agent/extensions/project-memory/contract";
-import { BOARD_FILE } from "../board-module";
 import { JsonFile } from "../fs";
 import { isTexts } from "../json";
 import { configDir, mergesFile, routinesFile } from "../paths";
@@ -54,14 +53,13 @@ export const HARNESS_REVIEW_PROMPT = [
 	"If the week holds no failures, say so in one line, after last week's verdict.",
 ].join("\n");
 
-/** What the Friday receipt reads from `routines.json` and the Board's log, and the verdict it gives each routine. It changes nothing. */
+/** What the Friday receipt reads from `routines.json`, and the verdict it gives each routine. It changes nothing. */
 export const ROUTINE_RECEIPT_PROMPT = [
 	"Write this week's receipt for my routines. Read only: do not edit, enable, disable, or delete any routine, file, or repository.",
 	"",
-	`Read \`${routinesFile}\`. Each routine has its \`name\`, \`workspace\`, \`enabled\`, \`schedules\`, and \`runs\`, newest first; each run has \`at\` (milliseconds), its \`outcome\`, its \`errors\`, and, once the session on its Board task finished it, \`usage\` with \`tokens\` and \`cost\` in dollars.`,
-	"A run that posted has `outcome.task`, the number of the Board task it posted or replied on; a command run whose report was not posted has none.",
-	"Count only the runs of the last 7 days. A run is useful when it posted something worth reading: it has an `outcome.task`, no errors, and its session did not mark that Board task done quietly. A quiet run, one that posted nothing, and one that failed are not.",
-	`To tell a quiet run, read \`${BOARD_FILE}\`, one JSON event per line: the run was quiet when the first line with \`"op":"done"\`, its \`task\`, and an \`at\` after the run's has \`"quiet":true\`.`,
+	`Read \`${routinesFile}\`. Each routine has its \`name\`, \`workspace\`, \`enabled\`, \`schedules\`, and \`runs\`, newest first; each run has \`at\` (milliseconds), its \`outcome\`, its \`errors\`, and, once the session it started finished its first turn, \`usage\` with \`tokens\` and \`cost\` in dollars.`,
+	"A run that started a session has `outcome.sessionId`, that session's id; a command run whose report started no session has none.",
+	"Count only the runs of the last 7 days. A run is useful when it started a session: it has an `outcome.sessionId` and no errors. One that started no session and one that failed are not.",
 	"",
 	"Reply with one table, one row per routine with at least one run this week, most costly first: routine, runs, useful runs, tokens, cost, and a verdict.",
 	"The verdict is keep (most runs are useful), slow down (it runs much more often than it has news; say to what schedule), or retire (no useful run this week, or every run failed), with a reason of a few words.",
@@ -91,17 +89,17 @@ export const MEMORY_DREAMING_PROMPT = [
 	"- New memories: decisions, facts, and lessons from the day that no memory holds yet, each with its kind (decision, fact, or lesson), slug, line, and body, and the session it came from.",
 	`- Keep each line self-contained and at most ${LINE_MAX} characters, and each body at most ${BODY_MAX}. Leave out what one session alone needs, and what the code or the docs already say.`,
 	"",
-	"Then mark this Board task done with `board` (`action: done`), its text one numbered proposal, one item per change, numbered from 1 across merges, deletions, rewrites, and new memories.",
-	"End the text with a Suggestions block that uses the items' real numbers, such as:",
+	"Then reply with one numbered proposal, one item per change, numbered from 1 across merges, deletions, rewrites, and new memories.",
+	"End the reply with a Suggestions block that uses the items' real numbers, such as:",
 	"",
 	"Suggestions:",
 	"1. Go all",
 	"2. Do 1 and 3",
 	"",
-	"If nothing is worth proposing, mark the Board task done quietly (`quiet: true`, or `--quiet` from bash) with one line saying so.",
+	"If nothing is worth proposing, reply with one line saying so.",
 	"",
 	"When I answer with the items to apply, call `project_memory` once with every picked item in one `ops` batch, which applies all or nothing, after reading the index again: if a picked memory changed since the proposal, leave that item out and say so.",
-	"Then mark the Board task done with what was applied and what was not.",
+	"Then reply with what was applied and what was not.",
 ].join("\n");
 
 /** The built-in routines, in the order they are added. */

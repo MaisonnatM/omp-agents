@@ -1,4 +1,4 @@
-/** `RoutineFace`, a routine's picture in the Board's style the retired Bots had: a colored shape with two eyes, its shape and hue picked from the routine's id. */
+/** `RoutineFace`, a routine's picture in the style the retired Bots had: a colored shape with two eyes, its shape and hue picked from the routine's id. */
 import type { CSSProperties, ReactNode } from "react";
 import { cn } from "@/lib/utils";
 

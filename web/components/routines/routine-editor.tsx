@@ -45,11 +45,11 @@ function HookAddress({ url, onRegenerate }: { url: string; onRegenerate: () => v
 	);
 }
 
-/** The editor's choices of when a command posts its report, with what each means. */
+/** The editor's choices of when a command starts a session on its report, with what each means. */
 const COMMAND_POST_CHOICES: { value: CommandPostChoice; label: string; hint: string }[] = [
-	{ value: "every", label: "Every run", hint: "Each run posts a Board task." },
-	{ value: "failures", label: "Only when it fails", hint: "A run that exits 0 keeps its output in the run list and posts nothing." },
-	{ value: "changes", label: "When it fails or its output changes", hint: "A run that exits 0 with the same output as the last run posts nothing, so a check reaches the Board only on news." },
+	{ value: "every", label: "Every run", hint: "Each run starts a session." },
+	{ value: "failures", label: "Only when it fails", hint: "A run that exits 0 keeps its output in the run list and starts nothing." },
+	{ value: "changes", label: "When it fails or its output changes", hint: "A run that exits 0 with the same output as the last run starts nothing, so a check starts a session only on news." },
 ];
 
 /** One choice of a radio group, with the controls it enables under it. */
@@ -192,7 +192,7 @@ export function RoutineEditor({ initial, isNew, connected, saving, onSave, onCan
 	const result = specOf({ ...draft, launch });
 
 	return (
-		<PageFrame title={isNew ? "New routine" : `Edit ${initial.name}`} meta="Posts a Board task in its Workspace on a schedule or a trigger while the dashboard runs">
+		<PageFrame title={isNew ? "New routine" : `Edit ${initial.name}`} meta="Starts a session in its Workspace on a schedule or a trigger while the dashboard runs">
 			<form
 				className="mx-auto w-full max-w-2xl space-y-6 px-6 py-6"
 				onSubmit={event => {
@@ -213,7 +213,7 @@ export function RoutineEditor({ initial, isNew, connected, saving, onSave, onCan
 				</Field>
 
 				<fieldset className="min-w-0 space-y-6 [&_textarea:disabled]:opacity-60">
-				<Field label="Model" hint="The session that takes each Board task starts on this model and effort, with this skill.">
+				<Field label="Model" hint="Each run's session starts on this model and effort, with this skill.">
 					<div className="flex flex-wrap items-center gap-2">
 						<ModelPicker {...models.picker} disabled={!connected} />
 						<SkillPicker label="Skill" skills={skills} value={skill} onPick={next => set("launch", { model: null, thinking: null, ...draft.launch, skill: next })} />
@@ -222,7 +222,7 @@ export function RoutineEditor({ initial, isNew, connected, saving, onSave, onCan
 
 				<Field label="Task">
 					<div className="space-y-3">
-						<Choice name={`${id}-task`} checked={draft.task === "prompt"} label="Post instructions" onCheck={() => set("task", "prompt")}>
+						<Choice name={`${id}-task`} checked={draft.task === "prompt"} label="Start a session" onCheck={() => set("task", "prompt")}>
 							<textarea
 								aria-label="Instructions"
 								value={draft.prompt}
@@ -231,7 +231,7 @@ export function RoutineEditor({ initial, isNew, connected, saving, onSave, onCan
 								onChange={event => set("prompt", event.target.value)}
 								className={TEXT_AREA}
 							/>
-							<p className="text-xs text-muted-foreground">Each run posts these as a Board task, with what a trigger saw, and a session takes it. While the routine's last Board task is open, a run replies on it.</p>
+							<p className="text-xs text-muted-foreground">Each run starts a new session on these instructions, with what a trigger saw.</p>
 						</Choice>
 						<Choice name={`${id}-task`} checked={draft.task === "command"} label="Run a command" onCheck={() => set("task", "command")}>
 							<textarea
@@ -245,18 +245,18 @@ export function RoutineEditor({ initial, isNew, connected, saving, onSave, onCan
 								onChange={event => set("command", event.target.value)}
 								className="w-full rounded-md border border-border bg-background px-2 py-1.5 font-mono text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring"
 							/>
-							<p className="text-xs text-muted-foreground">Runs with sh in the Workspace's main checkout, without an omp session, and stops after {COMMAND_TIME_LIMIT}. Its report goes into a Board task.</p>
+							<p className="text-xs text-muted-foreground">Runs with sh in the Workspace's main checkout, without an omp session, and stops after {COMMAND_TIME_LIMIT}. A new session then starts on its report.</p>
 							<textarea
 								aria-label="Command instructions"
 								value={draft.commandPrompt}
 								rows={3}
-								placeholder="Fix what failed, then mark the task done."
+								placeholder="Fix what failed."
 								onChange={event => set("commandPrompt", event.target.value)}
 								className={TEXT_AREA}
 							/>
-							<p className="text-xs text-muted-foreground">Optional. The Board task carries these above the command's report.</p>
+							<p className="text-xs text-muted-foreground">Optional. The session starts on these, above the command's report.</p>
 							<fieldset className="space-y-1.5 text-sm">
-								<legend className="mb-1">Post the report</legend>
+								<legend className="mb-1">Start a session on the report</legend>
 								{COMMAND_POST_CHOICES.map(({ value, label, hint }) => (
 									<label key={value} className="flex items-start gap-2">
 										<input type="radio" name={`${draft.id}-post`} checked={draft.post === value} onChange={() => set("post", value)} className="mt-0.5 size-4 shrink-0 accent-current" />

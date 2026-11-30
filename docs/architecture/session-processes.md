@@ -88,8 +88,7 @@ A private stray's session is then deleted through `PrivateSessions.purge` of its
 
 ## Unattended work waits on memory
 
-`SessionProcessWatch.admit` lets what the user starts always go, and holds unattended work, a Board task's session or a routine's run, under any pressure but `normal`, and before the first reading.
-`BoardRunner` leaves a held Board task ready and logs why once; its sweep starts it once the hold ends.
+`SessionProcessWatch.admit` lets what the user starts always go, and holds unattended work, a routine's run, under any pressure but `normal`, and before the first reading.
 `RoutineRunner` leaves due runs queued and logs why once; the next tick starts them, and **Run now** does not wait.
 
 ## Start dev server

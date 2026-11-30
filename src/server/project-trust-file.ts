@@ -14,7 +14,7 @@ export function parseProjectTrust(value: unknown): ProjectTrust | null {
 	return entries.every(([root, hashes]) => root.startsWith("/") && isHashes(hashes)) ? Object.fromEntries(entries) as ProjectTrust : null;
 }
 
-/** The error a start or a move refused for untrusted code fails with: all a routine's Board task, a schedule, or a move gets, and what the page shows under the start. */
+/** The error a start or a move refused for untrusted code fails with: all a routine run, a schedule, or a move gets, and what the page shows under the start. */
 export const untrustedText = (ask: TrustAsk): string =>
 	`The agent code in ${ask.rootDisplay} is not trusted yet; a session started there from the dashboard asks you to review and trust it.`;
 
@@ -29,19 +29,9 @@ export class UntrustedProjectError extends Error {
 }
 
 export class ProjectTrustFile extends ReducerFile<ProjectTrust, [TrustChange]> {
-	readonly #trusted: ((root: string) => void) | undefined;
-
-	/** `trusted` hears each project trusted through this file, even when another server on this computer saved that trust first. */
-	constructor(path: string, trusted?: (root: string) => void) {
+	constructor(path: string) {
 		// Shared: every server on this computer trusts into one file, and a trust one page gives must not undo another's.
 		super(path, { parse: parseProjectTrust, holds: "a list of trusted projects", empty: {}, reduce: applyTrust, shared: true });
-		this.#trusted = trusted;
-	}
-
-	override apply(change: TrustChange): boolean {
-		const changed = super.apply(change);
-		if (change.op === "trust") this.#trusted?.(change.root);
-		return changed;
 	}
 
 	/** The projects trusted, as Settings › Workspaces lists them. */

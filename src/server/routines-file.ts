@@ -23,26 +23,25 @@ import {
 	type Routine,
 	type RoutineChange,
 	type RoutineOutcome,
+	type RoutineLaunch,
 	type RoutineRun,
 	type RunUsage,
 	type TriggerEvent,
 } from "../routines";
 import { modelOfSelector } from "../shared/models";
 import { skillInvocation } from "../shared/transcript";
-import type { BoardLaunch } from "../../templates/omp/agent/extensions/board/log";
 import { BUILT_IN_ROUTINES } from "./built-in-routines";
 
 /**
- * A run that has not posted or launched anything, as the file keeps it: `pending`, `queued` until a tick starts it. One
- * off the queue with `errors` failed; one without was sending, as a stopped server may have left it.
+ * A run that has not started anything, as the file keeps it: `pending`, `queued` until a tick starts it. One off the
+ * queue with `errors` failed; one without was sending, as a stopped server may have left it.
  */
 const unstarted = (queued: boolean, errors: readonly string[]): RoutineOutcome => (queued ? { kind: "queued" } : errors.length > 0 ? { kind: "failed" } : { kind: "sending" });
 
-const isTaskId = (value: unknown): value is number => isSafeInteger(value) && value > 0;
-
 /**
  * A run's `outcome`, or the fields it had before: `queued` or `queue`, and `command`. A run that went into a session
- * rather than a Board task, as each did before routines posted to the Board, is `"dropped"`: it names no Board task.
+ * as each did before routines posted to the Board is `"dropped"`; one that `posted` to the Board started a session
+ * whose id the file never kept.
  */
 function parseRun(value: unknown): RoutineRun | "dropped" | null {
 	if (!isObject(value) || !isSafeInteger(value.at) || !isTexts(value.errors)) return null;
@@ -53,12 +52,13 @@ function parseRun(value: unknown): RoutineRun | "dropped" | null {
 	if (isObject(value.outcome)) {
 		const { outcome } = value;
 		if (outcome.kind === "sent" || outcome.kind === "session") return "dropped";
+		const sessionId = isNonEmpty(outcome.sessionId) ? { sessionId: outcome.sessionId } : {};
 		let parsed: RoutineOutcome | null = null;
 		if (outcome.kind === "pending" && typeof outcome.queued === "boolean") parsed = unstarted(outcome.queued, errors);
-		if (outcome.kind === "posted" && isTaskId(outcome.task)) parsed = { kind: "posted", task: outcome.task };
+		if (outcome.kind === "started" || outcome.kind === "posted") parsed = { kind: "started", ...sessionId };
 		if (outcome.kind === "command") {
 			const run = parseCommandRun(outcome.run);
-			if (run) parsed = isTaskId(outcome.task) ? { kind: "command", run, task: outcome.task } : { kind: "command", run };
+			if (run) parsed = { kind: "command", run, ...sessionId };
 		}
 		if (!parsed) return null;
 		const run: RoutineRun = { at: value.at, outcome: parsed, errors, triggeredBy };
@@ -90,7 +90,7 @@ interface FormerBot {
 	cwd: string;
 	job: string;
 	memory: string;
-	launch: BoardLaunch | null;
+	launch: RoutineLaunch | null;
 }
 
 /** Where the Bots were kept: `bots.json`, and the directory of each Bot's `memory.md`. */
@@ -289,17 +289,17 @@ export class RoutinesFile extends ReducerFile<Routine[], [change: Exclude<Routin
 		this.#updateRun(id, at, run => ({ ...run, triggeredBy: [...run.triggeredBy, ...events].slice(0, MAX_TRIGGER_EVENTS) }));
 	}
 
-	/** Takes routine `id`'s run at `at` off the queue as it posts, saved before the post goes. */
+	/** Takes routine `id`'s run at `at` off the queue as its session starts, saved before the start goes. */
 	sending(id: string, at: number): void {
 		this.#updateRun(id, at, run => ({ ...run, outcome: { kind: "sending" } }));
 	}
 
-	/** Records the Board task the run at `at` posted, or replied on: a command run's report keeps its command. */
-	posted(id: string, at: number, task: number): void {
-		this.#updateRun(id, at, run => ({ ...run, outcome: run.outcome.kind === "command" ? { ...run.outcome, task } : { kind: "posted", task } }));
+	/** Records session `sessionId`, which the run at `at` started: a command run's report keeps its command. */
+	started(id: string, at: number, sessionId: string): void {
+		this.#updateRun(id, at, run => ({ ...run, outcome: run.outcome.kind === "command" ? { ...run.outcome, sessionId } : { kind: "started", sessionId } }));
 	}
 
-	/** Records what the session on the run's Board task spent on the run at `at`. */
+	/** Records what the run's session spent on the run at `at`. */
 	usage(id: string, at: number, usage: RunUsage): void {
 		this.#updateRun(id, at, run => ({ ...run, usage }));
 	}

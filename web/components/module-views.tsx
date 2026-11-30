@@ -4,16 +4,8 @@
  */
 import type { ComponentType } from "react";
 import type { ModuleChanges, ModuleValues, StoredModuleId } from "../../src/modules";
-import type { Routine } from "../../src/routines";
-import type { ProjectList } from "../../src/shared/projects";
-import type { RosterHost } from "../../src/shared/sessions";
-import type { Workspace } from "../../src/shared/workspaces";
-import type { Held } from "../dashboard-state";
 import type { ModulePage, ModuleRoutes, ModuleStates, WebModuleId } from "../modules";
-import type { Completions } from "../pane-store";
-import type { ModelList } from "../reads";
 import type { SectionTarget } from "../section";
-import { BoardPage } from "./board/page";
 import { useDashboardActions } from "./dashboard-context";
 import { MemoryPage } from "./memory/page";
 import { ProjectsPage } from "./projects/page";
@@ -23,33 +15,8 @@ import type { KnownSessions } from "../labels";
 
 /** The core's data a module's page reads but does not own. */
 export interface CoreData {
-	/** Every routine, which a Board's Routines tab lists by Workspace. */
-	routines: Routine[];
-	/** Why unattended work waits to start, which a held ready Board task and a held routine run show. */
-	held: Held;
-	/** The projects, `null` until the server first sends them, which a Board's Projects tab lists. */
-	projects: ProjectList | null;
-	/** The sessions are listed, so `workspaces` holds every workspace the sidebar offers. */
-	listed: boolean;
-	/** The workspace the sidebar picked, as Settings' workspace sections read it; `null` for all workspaces. */
-	workspace: string | null;
-	/** The workspaces the sidebar offers. */
-	workspaces: Workspace[];
-	/** Picks the sidebar's workspace, `null` for all workspaces, as Settings' workspace picker does. */
-	onPickWorkspace: (cwd: string | null) => void;
-	/** The running sessions in the sidebar's workspace. */
-	hosts: RosterHost[];
-	/** Each live session's model list, which a Board thread's **Session** tab's composer offers. */
-	models: ReadonlyMap<string, ModelList>;
 	/** Every live and past session, in any workspace, which a project's page names and links. */
 	sessions: KnownSessions;
-	/** The page section a sidebar link last chose, to unfold, scroll to, and focus. */
-	section: SectionTarget | null;
-	/** The server's last answer to the new-session draft's `complete`, which the Board's composer shares. */
-	newSessionCompletions: Completions | null;
-	/** The Workspace a Board view shows when no Workspace picks one. */
-	defaultWorkspace: string;
-	connected: boolean;
 }
 
 /** A module's list in the page column: the route its page shows, and the page section a link there last chose, which `onSection` sets. */
@@ -78,7 +45,6 @@ const MODULE_VIEWS: { readonly [I in WebModuleId]: ModuleViews<I> } = {
 	memory: { Page: MemoryPage },
 	sport: { Page: SportPage, Nav: SportNav },
 	projects: { Page: ProjectsPage },
-	board: { Page: BoardPage },
 };
 
 /** Any module's page as {@link ModulePageView} draws it: a stored module's gets its state, any other's none. */

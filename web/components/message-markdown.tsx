@@ -336,28 +336,6 @@ export const SESSION_AGENT_PRESET: MarkdownPreset = { ...AGENT_PRESET, component
 /** A user's prompt in a session's conversation, whose `mermaid` and `chart` fences draw as visuals. */
 export const SESSION_PROMPT_PRESET: MarkdownPreset = { ...PROMPT_PRESET, components: SESSION_PROMPT_COMPONENTS };
 
-interface BreakNode {
-	type: string;
-	value?: string;
-	children?: BreakNode[];
-}
-
-/** Turns each line break inside a paragraph's text into a hard break, so lines written one under the other, such as a poem's, stay so. */
-const remarkLineBreaks = () => (root: BreakNode) => {
-	const visit = (node: BreakNode): void => {
-		if (!node.children) return;
-		node.children = node.children.flatMap(child => {
-			if (child.type !== "text" || !child.value?.includes("\n")) return [child];
-			return child.value.split(/\r?\n/).flatMap((line, i) => (i === 0 ? [{ type: "text", value: line }] : [{ type: "break" }, { type: "text", value: line }]));
-		});
-		for (const child of node.children) visit(child);
-	};
-	visit(root);
-};
-
-/** A Board task's or reply's text: agent text whose line breaks stay. */
-export const BOARD_MESSAGE_PRESET: MarkdownPreset = { ...SESSION_AGENT_PRESET, remark: [...AGENT_PRESET.remark, remarkLineBreaks] };
-
 /**
  * Text written on GitHub, whose raw HTML renders as GitHub renders it, through rehype-sanitize's schema, which follows
  * GitHub's; HTML comments drop out, as GitHub hides them. Images load from GitHub's hosts.

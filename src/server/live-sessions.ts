@@ -61,12 +61,6 @@ export class LiveSessions {
 	/** The turn each session ended since a page showed it in a focused window, by instance id; {@link #unreadFile} keeps them across restarts. */
 	readonly #unread = new Map<string, UnreadTurn>();
 	readonly #unreadFile: JsonFile<SavedUnread>;
-	/** The unread turn each session's running turn read as it started, by instance id, which a quiet end gives back. */
-	readonly #readByTurn = new Map<string, UnreadTurn>();
-	/** When each session's running or last turn started, by instance id, so {@link quietTurn} reads only that turn's done. */
-	readonly #turnStartedAt = new Map<string, number>();
-	/** Whether session `sessionId` marked a routine's Board task done quietly at or after `since`, which the Board alone records. */
-	readonly #doneQuietly: (sessionId: string, since: number) => boolean;
 	/** Whether each session's main agent waits on work it started, which its row's `turnWaits` shows. */
 	readonly #turnWaits = new TurnWaits();
 	/** Each session's background jobs, which the Overview tab's Jobs section and the sidebar's rows show. */
@@ -101,10 +95,8 @@ export class LiveSessions {
 		taskClaims = new TaskClaims(),
 		unreadPath = unreadFile,
 		scheduledCheck: (sessionId: string) => ScheduledCheck | null = () => null,
-		doneQuietly: (sessionId: string, since: number) => boolean = () => false,
 	) {
 		this.#onUpdate = onUpdate;
-		this.#doneQuietly = doneQuietly;
 		this.#scheduledCheck = scheduledCheck;
 		this.#taskClaims = taskClaims;
 		this.#unreadFile = new JsonFile(unreadPath, { parse: decoder(isSavedUnread), holds: "a list of unread turns", onInvalid: "ignore" });
@@ -232,14 +224,12 @@ export class LiveSessions {
 
 	/** Session `instanceId` ended `turn`, which stays unread until a look or its next turn reads it, across restarts. */
 	markUnread(instanceId: string, turn: EndedTurn): void {
-		this.#readByTurn.delete(instanceId);
 		this.#unread.set(instanceId, unreadTurn(turn));
 		this.#saveUnread();
 	}
 
 	/** A page showed session `instanceId` in a focused window; whether it had a turn unread. */
 	markRead(instanceId: string): boolean {
-		this.#readByTurn.delete(instanceId);
 		if (!this.#unread.delete(instanceId)) return false;
 		this.#saveUnread();
 		return true;
@@ -260,38 +250,11 @@ export class LiveSessions {
 		return this.#jobs.all();
 	}
 
-	/** Session `instanceId` started a turn, which reads its unread turn unless the turn ends quietly; whether it had one. */
+	/** Session `instanceId` started a turn, which reads its unread turn; whether it had one. */
 	turnStarted(instanceId: string): boolean {
-		this.#turnStartedAt.set(instanceId, Date.now());
-		const turn = this.#unread.get(instanceId);
-		if (!turn) return false;
-		this.#unread.delete(instanceId);
-		this.#readByTurn.set(instanceId, turn);
+		if (!this.#unread.delete(instanceId)) return false;
 		this.#saveUnread();
 		return true;
-	}
-
-	/**
-	 * Whether session `instanceId`'s running or last turn marked a routine's Board task done quietly; a turn this server
-	 * did not see start counts any quiet done of its session, since that done ends the session.
-	 */
-	quietTurn(instanceId: string): boolean {
-		const sessionId = this.get(instanceId)?.sessionId;
-		return sessionId !== undefined && this.#doneQuietly(sessionId, this.#turnStartedAt.get(instanceId) ?? Number.NEGATIVE_INFINITY);
-	}
-
-	/**
-	 * Session `instanceId` ended its turn: `turn` stays unread as {@link markUnread} keeps it, and a quiet turn, `null`, gives
-	 * back the unread turn its start read, under its own `at`, which the page's alert already heard, so it raises none again.
-	 */
-	turnEnded(instanceId: string, turn: EndedTurn | null): void {
-		const held = this.#readByTurn.get(instanceId);
-		this.#readByTurn.delete(instanceId);
-		if (turn) this.markUnread(instanceId, turn);
-		else if (held) {
-			this.#unread.set(instanceId, held);
-			this.#saveUnread();
-		}
 	}
 
 	/**
@@ -325,7 +288,7 @@ export class LiveSessions {
 		for (const host of hosts) {
 			if (!(this.#sessions.get(host.instanceId) instanceof SessionGuest)) continue;
 			const file = savedFile(host.sessionId);
-			const missed = file === null || heardUntil === undefined || this.#doneQuietly(host.sessionId, heardUntil) ? null : endedTurn(file, heardUntil);
+			const missed = file === null || heardUntil === undefined ? null : endedTurn(file, heardUntil);
 			// A running turn read the one before, as its `turn-started` would have, and a missed turn counts once the host says it ended.
 			const turn = host.busy === true ? undefined : missed === null ? turns.get(host.instanceId) : host.busy === false ? unreadTurn(missed) : undefined;
 			if (turn) this.#unread.set(host.instanceId, turn);
@@ -347,8 +310,6 @@ export class LiveSessions {
 		if (!this.#sessions.delete(instanceId)) return;
 		this.#subjects.delete(instanceId);
 		this.#rows.delete(instanceId);
-		this.#readByTurn.delete(instanceId);
-		this.#turnStartedAt.delete(instanceId);
 		this.#turnWaits.forget(instanceId);
 		this.#jobs.forget(instanceId);
 		if (this.#unread.delete(instanceId)) this.#saveUnread();

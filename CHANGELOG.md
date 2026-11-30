@@ -5,6 +5,8 @@ The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-11-30
 
+- The Board is gone. The left sidebar always lists your sessions, and **Pull requests** is back in it. Routines have their own **Routines** page in the sidebar, and a routine's run links to the session it started.
+- Each routine run now starts a new session in the routine's Workspace, on the routine's model, effort, and skill, instead of posting to the Board; a run no longer replies on an earlier run's session.
 - The home is the sessions list again. A **Sessions | Board** switch at the top of the left sidebar opens the Board when you want it.
 - Opening a Board message works like an inbox: the messages shrink to a narrow list on the left, one line each (title, state, age), the agent's conversation with the reply box under it fills the middle, and **Thread**, **Overview**, **Diffs** and the other tabs sit in a panel on the right.
 - A Board reply that starts with "Merge on main" now merges even when it asks for more, such as "Merge on main, then update the dashboard": the Board merges the branch, then the same agent takes the rest.

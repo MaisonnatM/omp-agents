@@ -244,7 +244,7 @@ test("a triggered run keeps the schedules' clock, which a scheduled run moves, a
 	expect(routinesAt(path).value).toEqual(file.value);
 });
 
-test("a queued, sending, or failed run saves in the shape older servers read, a posted one names its Board task, and each reads back the same", () => {
+test("a queued, sending, or failed run saves in the shape older servers read, a started one names its session, and each reads back the same", () => {
 	const path = routinesPath();
 	const file = routinesAt(path);
 	file.apply({ op: "save", routine: { id: "r1", workspace: "/work", name: "Notes", schedules: [{ kind: "every", minutes: 60 }], triggers: [], task: { kind: "prompt", prompt: "Hi." }, enabled: true } }, 1);
@@ -252,19 +252,31 @@ test("a queued, sending, or failed run saves in the shape older servers read, a 
 	file.sending("r1", 30);
 	file.sending("r1", 20);
 	file.sending("r1", 10);
-	file.failed("r1", 20, "The Board is full.");
-	file.posted("r1", 10, 7);
+	file.failed("r1", 20, "The Workspace is gone.");
+	file.started("r1", 10, "s7");
 	file.usage("r1", 10, { tokens: 1200, cost: 0.03 });
-	expect(file.value[0]?.runs.map(run => run.outcome)).toEqual([{ kind: "queued" }, { kind: "sending" }, { kind: "failed" }, { kind: "posted", task: 7 }]);
+	expect(file.value[0]?.runs.map(run => run.outcome)).toEqual([{ kind: "queued" }, { kind: "sending" }, { kind: "failed" }, { kind: "started", sessionId: "s7" }]);
 	file.flush();
 	const saved = JSON.parse(readFileSync(path, "utf8")) as { routines: { runs: { outcome: unknown }[] }[] };
 	expect(saved.routines[0]?.runs.map(run => run.outcome)).toEqual([
 		{ kind: "pending", queued: true },
 		{ kind: "pending", queued: false },
 		{ kind: "pending", queued: false },
-		{ kind: "posted", task: 7 },
+		{ kind: "started", sessionId: "s7" },
 	]);
 	expect(routinesAt(path).value).toEqual(file.value);
+});
+
+test("a run an older server posted to the Board reads back as started, with no session", () => {
+	const path = routinesPath();
+	const routine = { id: "r1", workspace: "/work", name: "Notes", schedules: [{ kind: "every", minutes: 60 }], triggers: [], task: { kind: "prompt", prompt: "Hi." }, enabled: true, machine: null, createdAt: 1, scheduledAt: null };
+	const run = { phase: "exited", code: 0, output: "", startedAt: 10, endedAt: 11 } as const;
+	const runs = [
+		{ at: 20, outcome: { kind: "posted", task: 7 }, errors: [], triggeredBy: [] },
+		{ at: 10, outcome: { kind: "command", run, task: 6 }, errors: [], triggeredBy: [] },
+	];
+	writeFileSync(path, JSON.stringify({ routines: [{ ...routine, runs }] }));
+	expect(routinesAt(path).value[0]?.runs.map(each => each.outcome)).toEqual([{ kind: "started" }, { kind: "command", run }]);
 });
 
 test("a file that is not a list of routines moves aside", () => {

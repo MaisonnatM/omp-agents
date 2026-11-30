@@ -3,13 +3,12 @@ import { IconArrowLoopDownLeft, IconCalendarClock, IconDotGrid1x3Horizontal, Ico
 import { type ReactNode, useContext, useState } from "react";
 import { awaitsScheduled, type PastSession, type RosterHost, type View } from "../../src/shared/sessions";
 import type { Workspace } from "../../src/shared/workspaces";
-import type { BoardState } from "../../templates/omp/agent/extensions/board/log";
 import { SidebarGroup, SidebarGroupAction, SidebarGroupActions, SidebarGroupLabel, SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "@/components/ui/sidebar";
 import { Tooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { needsYou } from "../attention";
 import { workspaceName } from "../../src/shared/workspaces";
-import { ALL_WORKSPACES, sessionsWaiting, waitingOnYou } from "../labels";
+import { ALL_WORKSPACES, sessionsWaiting } from "../labels";
 import { type ProjectGroup, type RosterFolder, rosterFolders, rowPlacement, type SidebarSessions, type WorkspaceGroup } from "../sessions";
 import { shortcutLabels, useShortcuts } from "../shortcuts";
 import { useStoredKeys, useStoredState } from "../stored-state";
@@ -20,12 +19,10 @@ import { HostRow, PastRow } from "./session-row";
 import { activityControl } from "../activity";
 import { useModulesOff } from "../modules-off";
 import { hashForProject } from "../routing";
-import { usePageHash } from "../page-hash";
 import { createProject } from "./projects/new-project";
 import { SidebarOpen } from "./sidebar-panel";
 import { SidebarSearch } from "./sidebar-search";
 import { workspaceItems } from "./workspace-picker";
-import { useSeen, waitingIn } from "./board/seen";
 
 const COLLAPSED_GROUPS_KEY = "omp-agents.sidebar-collapsed-groups";
 /** Past stays folded under the workspaces until you unfold it, which this browser keeps. */
@@ -86,16 +83,14 @@ interface WorkspaceFolderProps {
 	name: string;
 	/** The folder shows its rows; you fold it with its label. */
 	open: boolean;
-	/** The Board, whose threads with unread replies in this workspace count with its sessions that need you. */
-	board: BoardState | null;
 	onOpenChange: () => void;
 	/** The folder's session rows, in order. */
 	children: ReactNode;
 }
 
 /** A workspace in the roster: a folder of its session rows, or with none its name alone. */
-function WorkspaceFolder({ folder: { group, rows }, board, name, open, onOpenChange, children }: WorkspaceFolderProps) {
-	const waiting = waitingIn(board, useSeen(), group.hosts, group.workspace.cwd);
+function WorkspaceFolder({ folder: { group, rows }, name, open, onOpenChange, children }: WorkspaceFolderProps) {
+	const waiting = group.hosts.filter(needsYou).length;
 	return (
 		<SidebarGroup className="group/workspace py-0" collapsible={rows > 0} open={open} onOpenChange={onOpenChange}>
 			<SidebarGroupLabel icon={rows > 0 && open ? IconFolderOpen : IconFolder1} title={group.workspace.cwdDisplay} className="h-7 text-[13px] text-foreground/85 hover:text-foreground">
@@ -103,7 +98,7 @@ function WorkspaceFolder({ folder: { group, rows }, board, name, open, onOpenCha
 				{waiting > 0 && (
 					<>
 						<CountPill count={waiting} />
-						<span className="sr-only">{`, ${waitingOnYou(waiting)}`}</span>
+						<span className="sr-only">{`, ${sessionsWaiting(waiting)}`}</span>
 					</>
 				)}
 			</SidebarGroupLabel>
@@ -164,12 +159,11 @@ interface ProjectsGroupProps {
 
 /** The Projects section, its own group above the Workspaces section: one folder per open project, and a button that starts a new one. */
 function ProjectsGroup({ projects, current, open, onOpenChange, row }: ProjectsGroupProps) {
-	const to = usePageHash();
 	const { changeModule } = useDashboardActions();
 	const newProject = (
 		<SidebarGroupActions className="top-4 h-8">
 			<Tooltip content="New project" side="right">
-				<SidebarGroupAction aria-label="New project" {...activityControl("projects.new")} onClick={() => createProject(changeModule, to)}>
+				<SidebarGroupAction aria-label="New project" {...activityControl("projects.new")} onClick={() => createProject(changeModule)}>
 					<IconPlusSmall />
 				</SidebarGroupAction>
 			</Tooltip>
@@ -193,8 +187,8 @@ function ProjectsGroup({ projects, current, open, onOpenChange, row }: ProjectsG
 }
 
 interface RosterProps {
-	/** Set where it fills the sidebar, while the Board is off: it then holds the workspace picker, which calls this. Unset in a Workspace's **Sessions** tab on the Board, which lists the live sessions without their Workspace's folder. */
-	onPickWorkspace?: (cwd: string | null) => void;
+	/** Picks the sidebar's workspace, which the workspace picker calls. */
+	onPickWorkspace: (cwd: string | null) => void;
 	/** The workspaces, as {@link listWorkspaces} lists them, which the picker offers. */
 	workspaces: Workspace[];
 	/** The sessions under the selected workspace that match `query`, less those in an open project. */
@@ -214,8 +208,6 @@ interface RosterProps {
 	open: View[];
 	/** The project whose page is open, highlighted in Projects; `null` for none. */
 	projectOpen: string | null;
-	/** The Board, `null` until the server sends it. */
-	board: BoardState | null;
 }
 
 interface PinnedGroupProps {
@@ -228,7 +220,7 @@ interface PinnedGroupProps {
 }
 
 /** The pinned sessions, a group that folds; nothing while none is pinned. */
-export function PinnedGroup({ pinned, open, showWorkspace, onTogglePin }: PinnedGroupProps) {
+function PinnedGroup({ pinned, open, showWorkspace, onTogglePin }: PinnedGroupProps) {
 	const [collapsed, toggleGroup] = useStoredKeys(COLLAPSED_GROUPS_KEY);
 	const count = pinned.hosts.length + pinned.past.length;
 	if (count === 0) return null;
@@ -251,7 +243,7 @@ export function PinnedGroup({ pinned, open, showWorkspace, onTogglePin }: Pinned
  * The roster: each workspace holds its live and interrupted sessions, the busy ones first, and Past lists the ended ones,
  * even one on screen that Past does not show.
  */
-export function Roster({ workspaces, lists, projects, pinnedIds, groups, board, query, onQuery, onTogglePin, open, projectOpen, onPickWorkspace }: RosterProps) {
+export function Roster({ workspaces, lists, projects, pinnedIds, groups, query, onQuery, onTogglePin, open, projectOpen, onPickWorkspace }: RosterProps) {
 	const [modulesOff] = useModulesOff();
 	const { start, dismissStart } = useDashboardActions();
 	const { connected, starts: { resumeAll }, scope: { workspace } } = useDashboardStatus();
@@ -296,12 +288,12 @@ export function Roster({ workspaces, lists, projects, pinnedIds, groups, board, 
 	};
 	return (
 		<>
-			{!modulesOff.has("projects") && (!filtering || projects.length > 0) && (onPickWorkspace !== undefined || projects.length > 0) && (
+			{!modulesOff.has("projects") && (!filtering || projects.length > 0) && (
 				<ProjectsGroup projects={projects} current={projectOpen} open={!collapsed.has("projects")} onOpenChange={() => toggleGroup("projects")} row={projectRow} />
 			)}
 			<SidebarGroup className="gap-1 pt-4 pb-1">
 				<div className="flex h-6 min-w-0 items-center gap-0.5">
-					{onPickWorkspace && <SidebarWorkspacePicker workspaces={workspaces} onPick={onPickWorkspace} />}
+					<SidebarWorkspacePicker workspaces={workspaces} onPick={onPickWorkspace} />
 					<SidebarGroupActions className="relative top-auto right-auto ml-auto h-6 shrink-0 pr-1.5">
 						{!searchShown && (
 							<Tooltip content="Search sessions" shortcut={shortcutLabels("sessionSearch")}>
@@ -350,25 +342,16 @@ export function Roster({ workspaces, lists, projects, pinnedIds, groups, board, 
 			</SidebarGroup>
 			{filtering && nothing && <p className="px-4 py-2 text-xs text-muted-foreground">{`No sessions match “${query.trim()}”`}</p>}
 			<PinnedGroup pinned={pinned} open={open} showWorkspace={showWorkspace} onTogglePin={onTogglePin} />
-			{onPickWorkspace === undefined ? (
-				// A Workspace's Sessions tab names its Workspace already, so its live sessions list without the folder.
-				<SidebarGroup className="py-0">
-					<SidebarMenu aria-label="omp sessions" className="gap-px">
-						{folders.shown.flatMap(folder => folder.group.hosts.filter(host => !awaitsScheduled(host)).map(host => hostRow(host, false, false)))}
-					</SidebarMenu>
-				</SidebarGroup>
-			) : (
-				folders.shown.map(folder => {
-					const { cwd, cwdDisplay } = folder.group.workspace;
-					const key = `workspace:${cwd}`;
-					return (
-						<WorkspaceFolder key={cwd} folder={folder} board={board} name={workspaceName(cwdDisplay)} open={!collapsed.has(key)} onOpenChange={() => toggleGroup(key)}>
-							{folder.group.hosts.filter(host => !awaitsScheduled(host)).map(host => hostRow(host, false, false))}
-						</WorkspaceFolder>
-					);
-				})
-			)}
-			{onPickWorkspace !== undefined && (folders.more > 0 || (allGroups && folders.foldable)) && (
+			{folders.shown.map(folder => {
+				const { cwd, cwdDisplay } = folder.group.workspace;
+				const key = `workspace:${cwd}`;
+				return (
+					<WorkspaceFolder key={cwd} folder={folder} name={workspaceName(cwdDisplay)} open={!collapsed.has(key)} onOpenChange={() => toggleGroup(key)}>
+						{folder.group.hosts.filter(host => !awaitsScheduled(host)).map(host => hostRow(host, false, false))}
+					</WorkspaceFolder>
+				);
+			})}
+			{(folders.more > 0 || (allGroups && folders.foldable)) && (
 				<SidebarGroup className="py-0">
 					<SidebarMenu>
 						<SidebarMenuItem>

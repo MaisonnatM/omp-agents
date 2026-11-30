@@ -14,8 +14,7 @@ import type { PullRequestList } from "../shared/github";
 import type { InterruptedSessions } from "./interrupted";
 import type { NoticeSources } from "./notices";
 import { pullRequestSightings, SLACK_SCOPE, slackSightings, type TriggerWatch } from "./routine-triggers";
-import type { BoardState } from "../../templates/omp/agent/extensions/board/log";
-import { boardRunTurn } from "./routine-turns";
+import { sessionRunTurn } from "./routine-turns";
 import type { RoutinesFile } from "./routines-file";
 import type { SelfUpdate } from "./self-update";
 import type { SessionFiles } from "./session-files";
@@ -37,8 +36,6 @@ export interface NoticeSourcesDeps {
 	files: SessionFiles;
 	interrupted: InterruptedSessions;
 	routines: RoutinesFile;
-	/** The Board as it stands, whose routine Board tasks tell how each run went. */
-	board(): BoardState;
 	/** The private sessions the idle session stop deletes within five minutes, as the process watch last found them. */
 	privateDeletes(): PrivateDeleting[];
 }
@@ -85,7 +82,10 @@ export function noticeSources(deps: NoticeSourcesDeps): NoticeSources {
 				const saved = files.savedOf(sessionId);
 				return { sessionId, title: saved?.title ?? null, cwdDisplay: saved ? displayPath(saved.cwd) : null };
 			}),
-		erroredRuns: async () => erroredRuns(routines.value, Date.now(), (task, at) => boardRunTurn(deps.board(), task, at, files.pathOf)),
+		erroredRuns: async () => {
+			const working = new Set(deps.hosts().flatMap(host => (host.status === "idle" ? [] : [host.sessionId])));
+			return erroredRuns(routines.value, Date.now(), (sessionId, at) => sessionRunTurn(files.pathOf(sessionId), at, working.has(sessionId)));
+		},
 		rebaseStops: () => deps.keepRebased.stops,
 		privateDeletes: deps.privateDeletes,
 		now: Date.now,

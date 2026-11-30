@@ -92,7 +92,7 @@ export function liveUpdateHandler(deps: LiveUpdateDeps): (instanceId: string, up
 				return;
 			}
 			case "turn-ended": {
-				sessions.turnEnded(instanceId, sessions.quietTurn(instanceId) ? null : { at: Date.now(), reply: update.reply });
+				sessions.markUnread(instanceId, { at: Date.now(), reply: update.reply });
 				// A session started here that a usage limit or a transient fault stopped is held for its continue.
 				const sessionId = sessions.started(instanceId)?.sessionId;
 				if (sessionId) autoContinue.turnEnded(sessionId, update.failure);

@@ -186,7 +186,7 @@ describe("omp-template --files", () => {
 		expect(readFileSync(join(agentDir, "extensions/ship.ts"), "utf8")).toBe(kitShip);
 		expect(readFileSync(join(agentDir, "extensions/land.ts"), "utf8")).toBe("installed before, then edited");
 		expect(existsSync(join(agentDir, "extensions/arena.ts"))).toBe(false);
-		expect(readFileSync(join(agentDir, "extensions/board.ts"), "utf8")).toBe(readFileSync(join(import.meta.dir, "agent/extensions/board.ts"), "utf8"));
+		expect(readFileSync(join(agentDir, "extensions/end-session.ts"), "utf8")).toBe(readFileSync(join(import.meta.dir, "agent/extensions/end-session.ts"), "utf8"));
 		const after = readInstalledRecord(agentDir);
 		expect(after?.files["extensions/ship.ts"]).toBe(blobId(kitShip));
 		expect(after?.files["extensions/land.ts"]).toBe(blobId("installed before"));
@@ -226,7 +226,7 @@ describe("omp-template --files", () => {
 		record(agentDir, { maintainer: false, files: { "extensions/ship.ts": blobId("installed before") } });
 		expect(files(agentDir).exitCode).toBe(0);
 		const listing = readdirSync(agentDir, { recursive: true }).map(String);
-		expect(listing).toContain("extensions/board.ts");
+		expect(listing).toContain("extensions/end-session.ts");
 		expect(listing.filter(rel => rel.endsWith(".tmp"))).toEqual([]);
 	});
 });

@@ -16,7 +16,7 @@ It calls `forgetReadFiles` first, which resets omp's process-wide capability cac
 - Every project `settings` item is a piece, since a settings key can name a command, an extension, or a shell.
 - Every MCP server is a piece, a URL server too, since its headers and auth can run commands.
 - Language server configs are the readable files of omp's `configFileSources` stack for `lsp`, the one omp's LSP loader reads, that sit in `cwd` or in a project config directory `getConfigDirPaths` names.
-- The land config, `.omp/land.json` at the checkout's top, is a piece when present, since the Board's checkout runs its `setup` and "Merge on main" its `setup` and `checks` with no session to ask; `boardCheckout` and `landBoardBranch` in `src/server/board-checkout.ts` admit the checkout before either.
+- The land config, `.omp/land.json` at the checkout's top, is a piece when present, since the `land` tool runs its `setup` and `checks`.
 Skills, agents, rules, markdown commands, and context files are prompt text and never pieces.
 
 A piece's `id` is opaque and names one piece: its path from `top`, the realpath of the checkout's top, with `/` separators, or the absolute realpath for a file outside it, or `mcp:<name>` for an MCP server.
@@ -43,7 +43,7 @@ The file is machine-specific and is not part of [settings sync](settings-sync.md
 It takes an `AdmittedLaunch`, an `RpcLaunch` with a required `admit`, and awaits `admit` in the session's directory before it spawns.
 `DashboardSession.start`, `fork`, and `resume` take an `AdmittedLaunch` too, so no spawn compiles without a check, while what a start's joins build (`SessionJoin.rpc`) stays a plain `RpcLaunch`.
 `createStarter` in `src/server/start.ts` adds `StartEnv.admit`, which `src/server/dashboard.ts` binds to `ProjectTrustFile.admit`, to the joined launch, so a new session, a fork, and a resume are each checked in the directory omp would run in.
-`launch` maps an `UntrustedProjectError` to `{ ok: false, error, trust }`, where `error` is `untrustedText(trust)`, so a routine's Board task, a scheduled send, and a move, which start through the same starter, fail with plain text naming the folder.
+`launch` maps an `UntrustedProjectError` to `{ ok: false, error, trust }`, where `error` is `untrustedText(trust)`, so a routine's run, a scheduled send, and a move, which start through the same starter, fail with plain text naming the folder.
 The socket answers a `start` the page sent through `forPage`, which reads that refusal as `refusedText(trust)`, since whoever sent it has the dialog in front of them.
 A census that throws refuses too, with its error after the start's own prefix, such as `Cannot start omp: `.
 Reattaching to a running session goes through `attachRpc` and is not gated: its omp already runs.

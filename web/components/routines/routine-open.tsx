@@ -3,6 +3,7 @@ import { Radio, RadioGroup } from "@ui-sdk/react/radio";
 import { IconPencil, IconTrashCan } from "central-icons";
 import { useId, useState } from "react";
 import type { Routine, RoutineRun, RoutineTask, TriggerEvent, Weekday } from "../../../src/routines";
+import { hashForSession } from "../../../src/shared/sessions";
 import { minutesOfTimeInput, timeInputValue } from "../../../src/shared/days";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -18,7 +19,7 @@ import {
 	durationWords,
 	pastRunWords,
 	runDuration,
-	runTask,
+	runSession,
 	runWords,
 	scheduleOfCadence,
 	schedulesWords,
@@ -29,7 +30,6 @@ import {
 	usageWords,
 } from "../../routines-model";
 import { useDashboardActions } from "../dashboard-context";
-import { hashForBoard } from "../board/sidebar";
 import { FIELD } from "../form-field";
 import { RunIcon } from "./routine-marks";
 
@@ -98,7 +98,7 @@ function RunReport({ run, latest, routine, now }: { run: RoutineRun | undefined;
 		);
 	}
 	const { outcome } = run;
-	const task = runTask(run);
+	const session = runSession(run);
 	const output = outcome.kind === "command" && "output" in outcome.run ? outcome.run.output : "";
 	const duration = runDuration(run);
 	return (
@@ -106,10 +106,10 @@ function RunReport({ run, latest, routine, now }: { run: RoutineRun | undefined;
 			{heading}
 			<p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
 				<RunIcon run={run} />
-				{task === null ? (
+				{session === null ? (
 					<span className="font-medium">{runWords(run)}</span>
 				) : (
-					<a href={hashForBoard(routine.workspace, task)} className="font-medium underline-offset-2 hover:underline">
+					<a href={hashForSession(session)} className="font-medium underline-offset-2 hover:underline">
 						{runWords(run)}
 					</a>
 				)}
@@ -132,7 +132,7 @@ function RunReport({ run, latest, routine, now }: { run: RoutineRun | undefined;
 	);
 }
 
-/** The instructions or the command, whole, with the instructions a command's Board task carries above its report. */
+/** The instructions or the command, whole, with the instructions a command's session starts with above its report. */
 function Instructions({ task }: { task: RoutineTask }) {
 	const headingId = useId();
 	return (

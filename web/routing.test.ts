@@ -1,6 +1,5 @@
 import { describe, expect, test } from "bun:test";
 import { hashForSession, type RosterHost, type View } from "../src/shared/sessions";
-import type { RoutineRoute } from "./components/board/module";
 import type { StartOp } from "./starts";
 import {
 	adjacentSession,
@@ -24,6 +23,7 @@ import {
 	settingsSection,
 	swapView,
 	viewForSession,
+	type RoutineRoute,
 } from "./routing";
 describe("layout hash", () => {
 	const live = (instanceId: string, agentId: string | null = null) => ({ kind: "live", instanceId, agentId }) as const;
@@ -117,20 +117,21 @@ describe("layout hash", () => {
 		expect(routeFromHash("#pull-requests/acme/web.app/6596/filesx")).toEqual({ kind: "page", page: { kind: "pull-requests", target: null } });
 	});
 
-	test("the Routines tab's hash opens its card, one routine, its editor, or a new routine's, and a bare routines hash is read as no page", () => {
+	test("the Routines page's hash opens its list, one routine, its editor, or a new routine's, in a Workspace or the sidebar's", () => {
 		const id = "3f2a9c1e-7b4d-4e8a-9f61-0c2d5e8b7a14";
 		const W = "workspace=%2Fw";
-		const routines = (routine: RoutineRoute): Route => ({ kind: "page", page: { kind: "board", workspace: "/w", view: { tab: "routines", routine }, search: null, reply: null, session: null } });
+		const routines = (routine: RoutineRoute, workspace: string | null = "/w"): Route => ({ kind: "page", page: { kind: "routines", workspace, routine } });
 		for (const routine of [{ kind: "list" }, { kind: "open", id }, { kind: "edit", id }, { kind: "new" }] as const) {
 			expect(routeFromHash(hashForRoutines("/w", routine))).toEqual(routines(routine));
 		}
-		expect(hashForRoutines("/w")).toBe(`#board/routines?${W}`);
-		expect(hashForRoutines("/w", { kind: "open", id })).toBe(`#board/routines/${id}?${W}`);
-		expect(hashForRoutines("/w", { kind: "edit", id })).toBe(`#board/routines/${id}/edit?${W}`);
-		expect(hashForRoutines("/w", { kind: "new" })).toBe(`#board/routines/new?${W}`);
-		expect(routeFromHash(`#board/routines/%zz?${W}`)).toEqual(routines({ kind: "list" }));
-		expect(routeFromHash(`#board/routines/${id}/%zz?${W}`)).toEqual(routines({ kind: "list" }));
-		expect(routeFromHash(`#routines/${id}`).kind).toBe("panes");
+		expect(hashForRoutines("/w")).toBe(`#routines?${W}`);
+		expect(hashForRoutines("/w", { kind: "open", id })).toBe(`#routines/${id}?${W}`);
+		expect(hashForRoutines("/w", { kind: "edit", id })).toBe(`#routines/${id}/edit?${W}`);
+		expect(hashForRoutines("/w", { kind: "new" })).toBe(`#routines/new?${W}`);
+		expect(hashForRoutines(null)).toBe("#routines");
+		expect(routeFromHash(`#routines/${id}`)).toEqual(routines({ kind: "open", id }, null));
+		expect(routeFromHash(`#routines/%zz?${W}`)).toEqual(routines({ kind: "list" }));
+		expect(routeFromHash(`#routines/${id}/%zz?${W}`)).toEqual(routines({ kind: "list" }));
 	});
 
 	test("every page hash names its page and route, and a session or layout hash names none", () => {

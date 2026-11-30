@@ -13,7 +13,7 @@
 - The header's tabs run across the top right of the sidebar: Back and Forward, your tabs, and a + that opens a new tab.
   A tab works as in Capy: opening a page or a session, from the sidebar or anywhere else, shows it in the tab on screen, and a session another tab already shows switches to that tab; only the + or Cmd+T adds a tab, on New session.
   Back and Forward, Cmd+[ and Cmd+], and the mouse's back and forward buttons move through what the tab on screen showed, as Capy's do: each tab keeps its own history, so switching tabs leaves it as it was, and it stays across reloads.
-  A page that picks what it opens, such as a Board opening its last Workspace, or a click into another pane, changes the entry on screen rather than adding one.
+  A page that picks what it opens, or a click into another pane, changes the entry on screen rather than adding one.
   Cmd+1 through Cmd+9 go to the first through ninth tab, and Ctrl+Tab and Ctrl+Shift+Tab, or Cmd+Alt+→ and Cmd+Alt+←, to the next and previous one.
   The × on a tab, a middle-click, or Cmd+W closes it, closing the one on screen shows its neighbor, and closing the last one leaves a new tab on New session; Cmd+Alt+W closes every tab but the pinned ones and the one on screen.
   Cmd+Shift+T reopens the last closed tab where it was, on the page it showed and with its Back and Forward, and pressed again brings back the one closed before; when another tab shows that tab's session by then, it switches to that tab instead.
@@ -68,7 +68,7 @@
   **Move to project** in a row's menu puts the session in an open project, and **Remove from project** takes it out.
 - Under the **Workspaces** label each workspace is a folder that holds its live and interrupted sessions, its idle ones first, then those running, then those waiting on subagents, and then the interrupted ones.
   The folders that hold a session come first, then the others, each in the picker's order, so opening a session never moves a folder; eight show, or as many as hold a session, and **N more workspaces** shows the rest.
-  Hovering a folder shows its **New session in** button, and a blue count after its name says what waits on you there: its sessions that need you, plus its Board threads with replies you have not read.
+  Hovering a folder shows its **New session in** button, and a blue count after its name says how many of its sessions need you.
   A pinned session stays under **Pinned** whatever its state.
   A live session whose subagents still run while its main agent's turn has ended, or sits only in a `wait` or `task` call waiting on them, counts as waiting on subagents until its turn ends with no subagent running, its main agent runs another tool or asks a question, or its last subagent finishes while its turn still runs.
   Thinking or writing between two `wait` calls keeps it waiting.

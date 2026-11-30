@@ -68,7 +68,7 @@ test("browser-reserved chords stay the browser's, apart from the app's settings 
 	expect(pressOn(true, ",", "KeyM", { meta: true })).toEqual(["settings"]);
 });
 
-test("⌥1–9 open the sidebar's sessions on macOS, Alt elsewhere, and ⌘1–9 go to the Board's tabs, including AZERTY", () => {
+test("⌥1–9 open the sidebar's sessions on macOS, Alt elsewhere, and ⌘1–9 stay unbound, including AZERTY", () => {
 	const azerty = ["&", "é", "\"", "'", "(", "-", "è", "_", "ç"];
 	// macOS Option turns each digit into a symbol.
 	const option = ["¡", "™", "£", "¢", "∞", "§", "¶", "•", "ª"];
@@ -77,8 +77,8 @@ test("⌥1–9 open the sidebar's sessions on macOS, Alt elsewhere, and ⌘1–9
 		for (let index = 0; index < 9; index++) {
 			const key = String(index + 1);
 			const code = `Digit${key}`;
-			expect(shortcutsFor(keyEvent(key, code, mod), null, mac)).toEqual([{ id: "boardTab", scope: "anywhere", key: index }]);
-			expect(pressOn(mac, azerty[index]!, code, mod)).toEqual(["boardTab"]);
+			expect(shortcutsFor(keyEvent(key, code, mod), null, mac)).toEqual([]);
+			expect(pressOn(mac, azerty[index]!, code, mod)).toEqual([]);
 			expect(shortcutsFor(keyEvent(mac ? option[index]! : key, code, { alt: true }), null, mac)).toEqual([{ id: "jumpToSession", scope: "anywhere", key: index }]);
 			expect(pressOn(mac, key, code)).toEqual(["answer"]);
 			expect(pressOn(mac, key, code, { ...mod, shift: true })).toEqual([]);
