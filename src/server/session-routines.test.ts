@@ -42,21 +42,6 @@ describe("the routine tools", () => {
 		expect(routines().find(routine => routine.id === added.id)).toMatchObject({ workspace: OURS, enabled: true, launch: { model: { provider: "anthropic", id: "claude" }, thinking: "high", skill: null } });
 	});
 
-	test("save_routine marks a routine for every Workspace, keeps the mark when left out, and keeps a copy's template", async () => {
-		const copy: RoutineSpec = { id: "copy", workspace: OURS, name: "Theirs", schedules: [{ kind: "every", minutes: 60 }], triggers: [], task: { kind: "prompt", prompt: "Look." }, enabled: true, copyOf: "theirs" };
-		const { call, fields, routines } = setup([copy]);
-		await call("save_routine", { ...fields, id: null, everyWorkspace: true });
-		const template = routines().find(routine => routine.name === "Nightly triage")!;
-		expect(template.everyWorkspace).toBe(true);
-		await call("save_routine", { ...fields, id: template.id, enabled: true });
-		expect(routines().find(routine => routine.id === template.id)).toMatchObject({ enabled: true, everyWorkspace: true });
-		await call("save_routine", { ...fields, id: template.id, everyWorkspace: false });
-		expect(routines().find(routine => routine.id === template.id)?.everyWorkspace).toBeUndefined();
-
-		await call("save_routine", { ...fields, id: "copy", name: "Renamed copy" });
-		expect(routines().find(routine => routine.id === "copy")).toMatchObject({ name: "Renamed copy", copyOf: "theirs" });
-	});
-
 	test("refuses to change or delete a routine of another Workspace, changing nothing, and lists this Workspace's routines", async () => {
 		const { call, changes, fields } = setup();
 		await call("save_routine", { ...fields, id: null });

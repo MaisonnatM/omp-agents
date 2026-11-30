@@ -39,7 +39,7 @@
   `web/components/toggle-switch.tsx` holds `ToggleSwitch`, the switch the card's rows and the Settings tabs share.
   The routines card and the session rows read the time through `web/use-minute.ts`, one timer renewed each minute for every component that reads it; a countdown less than an hour from its run reads a second timer, renewed each second, through `useCountdownNow`, and a loading toast's clock reads it through `useSecond`.
   The session rows, the pull request rows, and the bell's notices show how long ago something was with `Age` from `web/components/age.tsx`, which words it with `age` from `web/labels.ts` and counts up on that timer.
-  `web/components/routines/routine-editor.tsx` is the form that makes or edits a routine: a name, and its Workspace from `DirectoryPicker` in `web/components/workspace-picker.tsx`.
+  `web/components/routines/routine-editor.tsx` is the form that makes or edits a routine of the tab's Workspace: a name first.
   Its model and effort come through `useDraftModelSelection` in `web/use-draft-model.ts`, which keeps the saved effort until the model list knows the model's efforts, and its skill through `SkillPicker` in `web/components/skill-picker.tsx`, all saved as its `launch`.
   A radio choice picks its task, **Post instructions** or **Run a command** with optional instructions and a choice of when it posts its report; then come its schedules and a checkbox per trigger.
   It lays out its fields with `Field` from `web/components/form-field.tsx`, which names a field without one control as a group.
