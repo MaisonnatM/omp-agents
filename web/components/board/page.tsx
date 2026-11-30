@@ -51,6 +51,7 @@ import { authorKey, BoardText, CloseTaskButton, continues, DayDivider, DismissBu
 import { markSeen, said, unreadOf, useSeen } from "./seen";
 import { ChannelUnreadPills, taskItemId, ThreadNewReplies } from "./unread-jump";
 import { QuickLinks } from "./quick-links";
+import { PlaygroundChip } from "./playground";
 import { UserRequestCard } from "../user-request";
 import { ProjectTrustDialog } from "../project-trust-dialog";
 
@@ -522,6 +523,7 @@ function ThreadMessages({ state, task, reply, follow, sessions, held, disabled, 
 						>
 							<TaskBody task={task} editor={editing === "task" ? editor(task.text || task.title) : undefined} />
 						</MessageRow>
+						<PlaygroundChip task={task} />
 						<div className="flex items-center gap-3 px-5 py-2 text-[13px] text-muted-foreground">
 							<span className="shrink-0">{count === 0 ? "No replies yet" : `${count} ${count === 1 ? "reply" : "replies"}`}</span>
 							<span className="h-px flex-1 bg-border" />

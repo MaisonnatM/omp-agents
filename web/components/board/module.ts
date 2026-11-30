@@ -144,6 +144,9 @@ export type BoardControlId =
 	| "board.thread.tab.session"
 	| "board.session.open"
 	| "board.task.close"
+	| "board.playground.open"
+	| "board.playground.start"
+	| "board.playground.stop"
 	| "board.search"
 	| "board.search.scope"
 	| "board.search.clear"
@@ -235,6 +238,9 @@ export const BOARD_PAGE: StoredPageModule<"board", BoardRoute, BoardState, Board
 		{ id: "board.thread.tab.session", label: "Board thread Session tab", area: "Board" },
 		{ id: "board.session.open", label: "Board session link in a thread", area: "Board" },
 		{ id: "board.task.close", label: "Board task Close task button, which marks an open Board task done and ends its session", area: "Board" },
+		{ id: "board.playground.open", label: "Board thread playground Open button, which opens the task branch's running dev server", area: "Board" },
+		{ id: "board.playground.start", label: "Board thread playground Start or Restart button", area: "Board" },
+		{ id: "board.playground.stop", label: "Board thread playground Stop button", area: "Board" },
 		{ id: "board.search", label: "Board search field", area: "Board" },
 		{ id: "board.search.scope", label: "Board search scope menu", area: "Board" },
 		{ id: "board.search.clear", label: "Board search close button", area: "Board" },

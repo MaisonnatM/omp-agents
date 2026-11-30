@@ -12,6 +12,7 @@ import type { ModuleRun, ModuleRunCore } from "../modules";
 import { UntrustedProjectError } from "./project-trust-file";
 import { DASHBOARD_PROMPT_PREFIX } from "../shared/transcript";
 import { repeat } from "./loops";
+import { stopPlayground } from "./board-playground";
 
 /** How often the sweep ends the sessions whose done turn ended, and looks for sessions that exited. */
 export const SWEEP_MS = 3_000;
@@ -401,6 +402,7 @@ export class BoardRunner implements ModuleRun {
 		try {
 			const { outcome, text } = await this.#core.land(task.workspace, branch, startedOn(task).at(-1));
 			this.#change({ op: "land", task: task.id, outcome, text: text.slice(0, MAX_TEXT) });
+			if (outcome === "landed") void stopPlayground(task.id).catch(error => console.error(`omp-agents: could not stop the playground of Board task #${task.id}: ${errorText(error)}`));
 		} catch (error) {
 			this.#change({ op: "land", task: task.id, outcome: "failed", text: `The merge of ${branch} did not run: ${errorText(error)}`.slice(0, MAX_TEXT) });
 		} finally {
