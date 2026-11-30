@@ -7,7 +7,7 @@ import { commands, located } from "./shell/commands";
 import { quotaExhausted } from "./github/access";
 import { GhRunner } from "./github/runner";
 import { descriptionSnapshot, editDescription } from "./github/description";
-import { checkedCheckout, contractSourceRefusal, declaredChecks, parseBranchLog, planBrief, plannedTestEdits, repoRelative, scopeRefusal, testFirstRefusal, toolRuns, VERIFIED_STAGES, verificationRefusal, withRejected } from "./ship/checks";
+import { batchRefusal, checkedCheckout, contractSourceRefusal, declaredChecks, isCheckCommand, parseBranchLog, planBrief, plannedTestEdits, repoRelative, scopeRefusal, testFirstRefusal, toolRuns, VERIFIED_STAGES, verificationRefusal, withRejected } from "./ship/checks";
 import { appendTrace, FIX_BUDGET, isFixWork, liveSummary, PR_QUERY, parsePr, renderLines, report, settleFixes, type Spent, STALL_ROUNDS, startFix, statusText } from "./ship/live";
 import { authDiagnosis, checkoutReader, dotenvFiles, FAST_PATH, ghPr, opensLivePr, otherOwner, prSelector, publishBlocker, reviewsBefore, reviewsOf, selectorOwner } from "./ship/publish";
 import { byReview, type Contract, isReviewStage, LABEL, LIVE_WORK, type LiveWork, missingOutput, NEEDS_CURRENT_STATUS, type Post, prOfUrl, REVIEW_STAGES, REVIEWS, type ShipState, STAGES, type Stage, type StageOutputs, withFastPath, withPost } from "./ship/stages";
@@ -265,7 +265,10 @@ export default function ship(pi: ExtensionAPI) {
 	pi.on("session_compact", async (_event, ctx) => remind(ctx));
 	pi.on("session_branch", async (_event, ctx) => restore(ctx));
 	pi.on("session_tree", async (_event, ctx) => restore(ctx));
+	/** The check commands bash was called with in this batch, by tool call id: omp prepares every call of a batch before it runs any, so a `ship_stage` call sees the checks beside it. */
+	const batchChecks = new Map<string, string>();
 	pi.on("turn_end", async (_event, ctx) => {
+		batchChecks.clear();
 		if (Date.now() - lastRefresh >= TURN_REFRESH_MS) await refresh(ctx);
 	});
 
@@ -273,6 +276,9 @@ export default function ship(pi: ExtensionAPI) {
 		if (event.toolName !== "bash") return;
 		const input = event.input;
 		if (typeof input.command !== "string") return;
+		if (input.async !== true && commands(input.command).some(words => isCheckCommand(words, declaredChecks(checkoutReader(ctx.cwd)(".omp/land.json"))))) {
+			batchChecks.set(event.toolCallId, input.command.split("\n")[0].slice(0, 120));
+		}
 		for (const { words, dir } of located(input.command, typeof input.cwd === "string" ? resolve(ctx.cwd, input.cwd) : ctx.cwd)) {
 			if (opensLivePr(words)) {
 				return { block: true, reason: "Blocked: open PRs as drafts (`gh pr create --draft`). A PR goes live only after the ready gate, and after each review its changed files call for." };
@@ -349,7 +355,7 @@ export default function ship(pi: ExtensionAPI) {
 			"Call with stop: true when the user says 'no ship'; the widget, the gates, and the dashboard's Ship card then drop the run.",
 			`fix_ci and fix_comments run in rounds per PR: pass count each round; after ${FIX_BUDGET} rounds, or when count did not shrink for ${STALL_ROUNDS} rounds in a row, the round is refused until the user approves moreRounds.`,
 			"Pass contract at the plan stage: implement is refused without one. Pass rejected for each approach a reviewer or the user rejects. Both show on every read and come back after a compaction or a resume.",
-			"draft_pr and ready_gate are refused until a test, typecheck, or lint bash command exits 0 in this session after the last edit, write, or task call, and while the branch changes a file outside the contract's files_to_change other than a lockfile or generated file, unless a constraint names scope-change; with a contract's test_first, draft_pr is also refused until a branch commit changing only that test comes before the first commit changing code. These branch checks read the checkout that passing command ran in, from its cd or bash cwd.",
+			"draft_pr and ready_gate are refused until a test, typecheck, or lint bash command exits 0 in this session after the last edit, write, or task call, and while the branch changes a file outside the contract's files_to_change other than a lockfile or generated file, unless a constraint names scope-change; with a contract's test_first, draft_pr is also refused until a branch commit changing only that test comes before the first commit changing code. These branch checks read the checkout that passing command ran in, from its cd or bash cwd. A call in the same batch as a check is refused too: wait for the check's result, then record the stage.",
 			"Advancing to draft_pr, interface_review, thermonuclear, ready_gate, or live is refused until the stage before it has its output, passed as output keyed by that stage; `gh pr ready` is blocked until the ready gate's output is recorded. draft_pr reuses the branch's open PR when one exists.",
 			`A PR changing at most ${FAST_PATH.lines} lines in ${FAST_PATH.files} files, none a schema, public-interface, or \`${REVIEWS.thermonuclear.pathsFile}\` file, takes the fast path: neither review is needed, and advancing past them records each as an empty verdict list marked skipped.`,
 			"Pass posted after each Slack post or Linear link you make for a PR; every read lists them, and recording one again is a no-op.",
@@ -443,7 +449,8 @@ export default function ship(pi: ExtensionAPI) {
 			const runs = toolRuns(ctx.sessionManager.getBranch());
 			const declared = declaredChecks(checkoutReader(ctx.cwd)(".omp/land.json"));
 			checkout = checkedCheckout(runs, declared, ctx.cwd) ?? ctx.cwd;
-			const refusal = verificationRefusal(verified, runs, declared)
+			const refusal = batchRefusal(verified, [...batchChecks.values()])
+				?? verificationRefusal(verified, runs, declared)
 				?? (state?.contract ? await scopeCheck(verified, state.contract, checkout) : undefined)
 				?? (verified === "draft_pr" && state?.contract ? await testOrderRefusal(state.contract, checkout) : undefined);
 			if (refusal) return { content: [{ type: "text" as const, text: refusal }], isError: true };

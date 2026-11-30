@@ -12,8 +12,9 @@ const extension: {
 	verificationRefusal(stage: string, runs: ToolRun[], declared: string[][]): string | undefined;
 	parseBranchLog(stdout: string): BranchCommit[];
 	testFirstRefusal(contract: Contract, commits: BranchCommit[], base: string): string | undefined;
+	batchRefusal(stage: string, batched: string[]): string | undefined;
 } = await import(join(import.meta.dir, "agent/extensions/ship.ts"));
-const { toolRuns, declaredChecks, isCheckCommand, verificationRefusal, parseBranchLog, testFirstRefusal } = extension;
+const { toolRuns, declaredChecks, isCheckCommand, verificationRefusal, parseBranchLog, testFirstRefusal, batchRefusal } = extension;
 
 const bash = (command: string, ok = true, input: Record<string, unknown> = {}): ToolRun => ({ name: "bash", input: { command, ...input }, ok });
 const edit: ToolRun = { name: "edit", input: {}, ok: true };
@@ -47,6 +48,13 @@ describe("verified stages", () => {
 	});
 });
 
+describe("same batch", () => {
+	test("refuses a stage called in the same batch as a check, naming it", () => {
+		expect(batchRefusal("ready_gate", ["bun test"])).toContain("same batch as `bun test`");
+		expect(batchRefusal("draft_pr", [])).toBeUndefined();
+	});
+});
+
 describe("check commands", () => {
 	const declared = declaredChecks(LAND);
 	test("land.json contributes its single commands, not shell lines", () => {
@@ -69,6 +77,15 @@ describe("check commands", () => {
 		expect(isCheckCommand(["python3", "/h/heavy.py", "bun", "test"], [])).toBe(true);
 		expect(isCheckCommand(["python3", "/h/heavy.py", "bun run build"], [])).toBe(false);
 		expect(isCheckCommand(["python3", "heavy.py", "npm run lint && npm test", "2>&1"], [])).toBe(true);
+	});
+
+	test("recognizes linters, pre-commit, go-task checks, and uv run with options", () => {
+		for (const line of ["actionlint .github/workflows/ci.yml", "pre-commit run --files a.py", "uv run pre-commit run --all-files", "task py:check -- a.py", "task lint", "uv run --group dev pytest -q tests/x.py", "uv run --frozen --with pytest-xdist pytest", "npx prettier --check src", "prettier -c src"]) {
+			expect(isCheckCommand(line.split(" "), [])).toBe(true);
+		}
+		for (const line of ["pre-commit install", "uv run --group dev python x.py", "task build", "npx prettier --write src"]) {
+			expect(isCheckCommand(line.split(" "), [])).toBe(false);
+		}
 	});
 });
 

@@ -27,7 +27,9 @@ const EDIT_TOOLS: Record<string, true> = { edit: true, write: true, ast_edit: tr
 /** A package script that checks the change, such as `test`, `test:agent`, `typecheck`, or `lint`. */
 const CHECK_SCRIPT = /^(?:test|typecheck|lint|check|tsc|verify)(?:[:._-]|$)/;
 /** A program that is itself a check. */
-const CHECK_PROGRAMS: Record<string, true> = { tsc: true, vitest: true, jest: true, pytest: true, eslint: true, biome: true, mypy: true, ruff: true };
+const CHECK_PROGRAMS: Record<string, true> = { tsc: true, vitest: true, jest: true, pytest: true, eslint: true, biome: true, mypy: true, ruff: true, actionlint: true };
+/** `uv run` options that take a value, which come between `run` and the program. */
+const UV_RUN_VALUE_OPTIONS: Record<string, true> = { "--group": true, "--only-group": true, "--no-group": true, "--extra": true, "--with": true, "--with-requirements": true, "--with-editable": true, "--python": true, "-p": true, "--package": true, "--env-file": true, "--directory": true, "--project": true, "--index": true, "--default-index": true };
 /** Words in front of the program they run, which a check may sit behind. */
 const PREFIXES: Record<string, true> = { time: true, nice: true, nohup: true, command: true, exec: true };
 
@@ -102,11 +104,17 @@ export function isCheckCommand(words: string[], declared: string[][]): boolean {
 	if (/^(?:bun|npm|pnpm|yarn)$/.test(name)) return sub === "test" || (sub === "run" ? CHECK_SCRIPT.test(script) : name !== "bun" && name !== "npm" && CHECK_SCRIPT.test(sub));
 	if (name === "cargo") return /^(?:test|check|clippy|nextest)$/.test(sub);
 	if (name === "go") return sub === "test" || sub === "vet";
-	if (name === "make" || name === "just") return CHECK_SCRIPT.test(sub);
+	if (name === "make" || name === "just" || name === "task") return sub.split(":").some(part => CHECK_SCRIPT.test(part));
 	if (/^python3?$/.test(name)) return sub === "-m" && CHECK_PROGRAMS[script] === true;
 	if (name === "astro") return sub === "check";
 	if (name === "playwright") return sub === "test";
-	if (name === "uv") return sub === "run" && isCheckCommand(w.slice(2), declared);
+	if (name === "pre-commit") return sub === "run";
+	if (name === "prettier") return w.includes("--check") || w.includes("-c");
+	if (name === "uv" && sub === "run") {
+		let i = 2;
+		while (i < w.length && w[i].startsWith("-")) i += UV_RUN_VALUE_OPTIONS[w[i]] ? 2 : 1;
+		return isCheckCommand(w.slice(i), declared);
+	}
 	return false;
 }
 
@@ -135,6 +143,15 @@ export function verificationRefusal(stage: Stage, runs: ToolRun[], declared: str
 	const since = lastEdit ? ` since the last \`${lastEdit.name}\` call` : "";
 	const checks = declared.length > 0 ? `, such as ${declared.map(words => `\`${words.join(" ")}\``).join(", ")} from .omp/land.json,` : "";
 	return `${stage} is not recorded: no test, typecheck, or lint command passed in this session${since}, so nothing shows the change works. Run the repository's checks${checks} in this session with bash and without async, fix what fails, then record ${stage} again and quote each check's result line in your report.`;
+}
+
+/**
+ * Why `stage` may not be recorded while `batched`, the check commands called in the same batch as this `ship_stage` call, is not empty,
+ * or `undefined` when it is: a check called alongside has no result yet when the stage is recorded, so it cannot show the change works.
+ */
+export function batchRefusal(stage: Stage, batched: string[]): string | undefined {
+	if (batched.length === 0) return undefined;
+	return `${stage} is not recorded: it was called in the same batch as ${batched.map(command => `\`${command}\``).join(", ")}, so no check result could count yet. Wait for each check's result, fix what fails, then call ship_stage for ${stage} on its own in the next batch.`;
 }
 
 /**
