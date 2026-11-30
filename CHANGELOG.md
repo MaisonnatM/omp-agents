@@ -7,6 +7,7 @@ The dashboard shows the same lines in Settings › What's new.
 
 - The playground address a Board session gives keeps working after the session ends, whatever the session named its dev server: the Board now keeps every server the session left listening on a port, not only one started with **Start dev server**.
 - Settings no longer fails with "omp cannot load its settings" when your omp config still holds a setting a newer omp removed.
+- Settings › Resources now shows the memory Activity Monitor shows. It no longer counts memory a process already gave back, which made merge checks and a freshly started dashboard look several gigabytes bigger than they were.
 - Settings › Resources shows a merge's checks on their own **Land checks** row, so **Dashboard server** shows only the server's own memory.
 - A merge's checks wait for a free heavy slot and run tests on 6 workers, so they no longer pile up on other test runs and fill memory.
 - The filter icon on the Board's **Not done** button is now the same size as the other header icons.
