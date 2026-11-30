@@ -5,6 +5,7 @@ The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-11-30
 
+- The filter icon on the Board's **Not done** button is now the same size as the other header icons.
 - Agents now build HTML artifacts with the UI SDK component library, so pages in the Artifacts tab get ready-made buttons, tabs, tables and dialogs instead of hand-made ones.
 - Agents now follow one UI rule everywhere: apps, prototypes and HTML pages use the UI SDK component library, pinned to one version, instead of hand-made components.
 - Behind the scenes: the dashboard and desktop app run on newer versions of their libraries, including Electron 45, for their bug fixes.
