@@ -5,6 +5,7 @@ The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-11-30
 
+- New `/skill:linear-craft` in this repository: it reviews a screen, a feature, or a plan against Linear's design lessons and lists numbered findings you can pick to fix, without changing anything itself.
 - A routine now stays in the Workspace whose Routines tab made it: its editor no longer lets you pick another Workspace.
 - Add to every new Workspace is gone: routines are no longer copied into each Workspace, and the copies you already have stay as ordinary routines.
 - On the Board, each Workspace in the sidebar shows how many of its sessions are running, with a spinner beside its count.
