@@ -330,7 +330,7 @@ describe("BoardRunner", () => {
 		expect(board.ended).toEqual(["s1"]);
 		expect(board.starts).toHaveLength(1);
 		expect(board.wakes.map(wake => wake.sessionId)).toEqual(["s1"]);
-		expect(board.wakes[0]?.text).toContain("Board task #1 (First) is open again after you marked it done");
+		expect(board.wakes[0]?.text).toContain("The user replied on Board task #1 (First), your thread");
 		expect(board.wakes[0]?.text).toContain("The user: Rename it, then merge on main");
 		expect(board.wakes[0]?.text).not.toContain("Session s1: Committed on board/1.");
 		expect(board.state().tasks[0]?.start?.sessionId).toBe("s1");

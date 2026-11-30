@@ -139,7 +139,7 @@ export function resumePrompt(task: BoardTask, sessionId: string, landable: boole
 	const replies = task.replies.slice(since + 1).filter(entry => !("by" in entry && entry.by.kind === "session" && entry.by.sessionId === sessionId));
 	const thread = threadLines({ ...task, replies });
 	return [
-		`${DASHBOARD_PROMPT_PREFIX} Board task #${task.id} (${task.title}) is open again after you marked it done, and you hold it until you mark it done again. Its Board thread since then, oldest first; the last reply says what to do now:`,
+		`${DASHBOARD_PROMPT_PREFIX} The user replied on Board task #${task.id} (${task.title}), your thread, and you hold it until you mark it done again. Its Board thread since your last reply, oldest first; the last reply says what to do now, and a merge on main it opens with already ran, as the thread's Board lines say:`,
 		...threadBlock(thread),
 		...routineRun(task),
 		converse(task.id, landable),
@@ -245,7 +245,7 @@ export class BoardRunner implements ModuleRun {
 		// A reply or edit on a Board task about to start, such as the reply that reopened it, reaches its new session through the start prompt, or once its start is recorded.
 		const starting = new Set(ready.map(task => task.id));
 		for (const task of state.tasks) {
-			const asked = task.doneAt === null ? null : mergePending(task);
+			const asked = mergePending(task);
 			if (asked !== null) void this.#land(task, asked);
 			if (seen && !starting.has(task.id)) this.#deliver(task, seen.get(task.id) ?? { replies: 0, edited: 0 });
 		}

@@ -2,7 +2,7 @@ import { afterAll, describe, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { applyChange, type BoardAuthor, type BoardChange, type BoardState, branchOf, doneQuietly, emptyBoard, MAX_EXITS, MAX_ROUTINE_TEXT, MAX_TEXT, parseChange, readLog, startedOn, statusOf, unstartedReady, wakeTarget } from "../../templates/omp/agent/extensions/board/log";
+import { applyChange, type BoardAuthor, type BoardChange, type BoardState, branchOf, doneQuietly, emptyBoard, MAX_EXITS, MAX_ROUTINE_TEXT, MAX_TEXT, mergePending, parseChange, readLog, startedOn, statusOf, unstartedReady, wakeTarget } from "../../templates/omp/agent/extensions/board/log";
 import { BoardLog } from "./board-log";
 
 const WS = "/work/app";
@@ -128,6 +128,11 @@ describe("the Board's projection", () => {
 		expect(statusOf(asked, task(asked, 1))).toEqual({ kind: "done" });
 		const more = play([[3, { op: "reply", by: user, task: 1, text: "Rename it, then merge on main" }]], done);
 		expect(statusOf(more, task(more, 1))).toEqual({ kind: "ready" });
+		expect(mergePending(task(more, 1))).toBeNull();
+		const both = play([[3, { op: "reply", by: user, task: 1, text: "Merge on main, then update the dashboard" }]], done);
+		expect(statusOf(both, task(both, 1))).toEqual({ kind: "ready" });
+		expect(mergePending(task(both, 1))).toBe(task(both, 1).replies.length - 1);
+		expect(mergePending(task(play([[3, { op: "reply", by: user, task: 1, text: "Merge on main once Bob approves" }]], done), 1))).toBeNull();
 		const landed = play([[4, { op: "land", task: 1, outcome: "landed", text: "Landed abc." }]], asked);
 		expect(statusOf(landed, task(landed, 1))).toEqual({ kind: "done" });
 		expect(task(landed, 1).replies.at(-1)).toEqual({ at: 4, note: { kind: "landed", text: "Landed abc." } });

@@ -323,13 +323,13 @@ function ThreadSummary({ replies, unread, work, finish, sessions, href }: { repl
 	);
 }
 
-const FINISH_LABEL: Record<Finish, string> = { merged: "Merged", closed: "Closed", done: "Done" };
+const FINISH_LABEL: Record<Finish, string> = { merged: "Merged", closed: "Closed", done: "Needs you" };
 
-/** A done Board task's end, green once its branch merged, as a pull request's state reads. */
+/** A done Board task's state: its session answered and waits on you, amber, or it is closed, green once its branch merged, as a pull request's state reads. */
 function FinishLabel({ finish }: { finish: Finish }) {
 	return (
-		<span className={cn("flex shrink-0 items-center gap-1 text-xs font-semibold", finish === "merged" ? "text-emerald-600 dark:text-emerald-400" : "text-muted-foreground")}>
-			<IconCircleCheck aria-hidden className="size-3.5" />
+		<span className={cn("flex shrink-0 items-center gap-1 text-xs font-semibold", finish === "merged" ? "text-emerald-600 dark:text-emerald-400" : finish === "done" ? "text-amber-600 dark:text-amber-400" : "text-muted-foreground")}>
+			{finish !== "done" && <IconCircleCheck aria-hidden className="size-3.5" />}
 			{FINISH_LABEL[finish]}
 		</span>
 	);

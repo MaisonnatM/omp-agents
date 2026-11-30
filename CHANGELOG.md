@@ -5,6 +5,8 @@ The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-11-30
 
+- A Board reply that starts with "Merge on main" now merges even when it asks for more, such as "Merge on main, then update the dashboard": the Board merges the branch, then the same agent takes the rest.
+- A Board thread whose agent answered now shows **Needs you** in amber instead of **Done**; **Merged** and **Closed** still mark a finished thread.
 - The playground address a Board session gives keeps working after the session ends, whatever the session named its dev server: the Board now keeps every server the session left listening on a port, not only one started with **Start dev server**.
 - Settings no longer fails with "omp cannot load its settings" when your omp config still holds a setting a newer omp removed.
 - Settings › Resources shows a merge's checks on their own **Land checks** row, so **Dashboard server** shows only the server's own memory.

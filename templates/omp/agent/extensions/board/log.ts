@@ -170,15 +170,19 @@ export const branchOf = (task: BoardTask): string | null => task.replies.flatMap
 /** The reply that asks the server to merge a done Board task's branch, as the suggestion a session offers reads. */
 export const MERGE_REPLY = "Merge on main";
 
-const asksToMerge = (text: string): boolean => text.trim().replace(/\.$/, "").toLowerCase() === MERGE_REPLY.toLowerCase();
+/** What the user's reply `text` asks for after an opening {@link MERGE_REPLY}, such as "update the dashboard" in "Merge on main, then update the dashboard": "" for a bare one, `null` when it does not open with a merge. */
+const mergeRest = (text: string): string | null => {
+	const match = /^merge on main(?:\s*$|\s*[.,;:!\n]\s*|\s+(?:and\s+)?then\s+|\s+and\s+)/i.exec(text.trim());
+	return match ? text.trim().slice(match[0].length).replace(/^(?:and\s+)?then\s+/i, "") : null;
+};
 
-/** Whether the user's reply `text` on done Board task `task` is a bare {@link MERGE_REPLY} the server lands itself, keeping the task done, rather than a request a new session takes. */
-export const landsOnReply = (task: BoardTask, by: BoardAuthor, text: string): boolean => task.doneAt !== null && by.kind === "user" && branchOf(task) !== null && asksToMerge(text);
+/** Whether the user's reply `text` on done Board task `task` is a bare {@link MERGE_REPLY} the server lands itself, keeping the task done; one that asks for more after it lands too, and reopens the task for the rest. */
+export const landsOnReply = (task: BoardTask, by: BoardAuthor, text: string): boolean => task.doneAt !== null && by.kind === "user" && branchOf(task) !== null && mergeRest(text) === "";
 
 /**
- * The index of the user's bare {@link MERGE_REPLY} on Board task `task` that no merge answered yet, `null` when there
- * is none: the merge the server runs, or is about to. It counts only when the task was done as the user sent it; a
- * reply after it reopens the task, whose next session starts once the merge ends.
+ * The index of the user's {@link MERGE_REPLY} on Board task `task` that no merge answered yet, `null` when there is
+ * none: the merge the server runs, or is about to. It counts only when the task was done as the user sent it; a reply
+ * that asks for more after the merge, or any reply after it, reopens the task, whose session takes it once the merge ends.
  */
 export function mergePending(task: BoardTask): number | null {
 	let done = false;
@@ -191,8 +195,9 @@ export function mergePending(task: BoardTask): number | null {
 			return;
 		}
 		if (entry.by.kind !== "user") return;
-		if (done && asksToMerge(entry.text)) pending = index;
-		else done = false;
+		const rest = done ? mergeRest(entry.text) : null;
+		if (rest !== null) pending = index;
+		done = rest === "";
 	});
 	return pending;
 }
