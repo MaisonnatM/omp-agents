@@ -18,6 +18,8 @@ export interface LandConfig {
 	/** Commands run in the fresh worktree after the merge and before the checks, such as installing dependencies, so a branch's new packages are installed; a group's commands run at the same time. */
 	setup: CheckEntry[];
 	checks: CheckEntry[];
+	/** Stops a check after this many minutes in all, for a repository whose checks run long on a busy machine; defaults to {@link TOTAL_MS}. */
+	checkMinutes?: number;
 }
 
 export type LandResult =
@@ -160,12 +162,13 @@ export function readConfig(top: string): LandConfig | null {
 	const isStrings = (v: unknown): v is string[] => Array.isArray(v) && v.every(s => typeof s === "string" && s.length > 0);
 	const isEntries = (v: unknown): v is CheckEntry[] => Array.isArray(v) && v.every(c => (typeof c === "string" && c.length > 0) || (isStrings(c) && c.length > 0));
 	if (typeof raw !== "object" || raw === null) throw new Error(`${CONFIG_FILE} must hold an object`);
-	const { target = "main", remote = "origin", setup = [], checks } = raw as Record<string, unknown>;
+	const { target = "main", remote = "origin", setup = [], checks, checkMinutes } = raw as Record<string, unknown>;
 	if (typeof target !== "string" || !target) throw new Error(`${CONFIG_FILE}: target must be a branch name`);
 	if (typeof remote !== "string" || !remote) throw new Error(`${CONFIG_FILE}: remote must be a remote name`);
 	if (!isEntries(setup)) throw new Error(`${CONFIG_FILE}: setup must list commands, or lists of commands that run at the same time`);
 	if (!isEntries(checks) || checks.length === 0) throw new Error(`${CONFIG_FILE}: checks must list at least one command, or a list of commands that run at the same time`);
-	return { target, remote, setup, checks };
+	if (checkMinutes !== undefined && !(typeof checkMinutes === "number" && checkMinutes > 0)) throw new Error(`${CONFIG_FILE}: checkMinutes must be a positive number of minutes`);
+	return { target, remote, setup, checks, ...(checkMinutes === undefined ? {} : { checkMinutes }) };
 }
 
 /** Whether a process with this pid still runs. */
@@ -239,7 +242,7 @@ export async function land(options: LandOptions): Promise<LandResult> {
 	const { target, remote } = config;
 	const remoteRef = `refs/remotes/${remote}/${target}`;
 	const env = { ...process.env, ...(options.sessionId ? { PI_SESSION_ID: options.sessionId } : {}) };
-	const limits = { silenceMs: options.silenceMs ?? SILENCE_MS, totalMs: options.totalMs ?? TOTAL_MS };
+	const limits = { silenceMs: options.silenceMs ?? SILENCE_MS, totalMs: options.totalMs ?? (config.checkMinutes ? config.checkMinutes * 60_000 : TOTAL_MS) };
 	await sweep(top);
 
 	let lost = "";
