@@ -9,7 +9,7 @@ export function PainBanner({ flag, today }: { flag: PainFlag; today: string }) {
 	const { effect } = painRule(flag.where);
 	return (
 		<section aria-label="Douleur notée" className="flex items-start gap-4 rounded-xl border border-warning/40 bg-warning-surface px-4 py-3">
-			<p className="shrink-0 text-2xl font-semibold text-warning-foreground tabular-nums">{flag.level}/10</p>
+			<p className="shrink-0 text-2xl font-medium text-warning-foreground tabular-nums">{flag.level}/10</p>
 			<div className="min-w-0 flex-1 text-sm">
 				<p className="text-xs text-muted-foreground">
 					Douleur {PAIN_PLACE_AT[flag.where]} ({painWord(flag.level).toLowerCase()}) · notée le {longDate(flag.date)}

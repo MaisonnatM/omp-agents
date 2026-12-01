@@ -35,7 +35,7 @@ export function statusLabel(file: ChangedEntry): string {
 export function StatusLetter({ file }: { file: ChangedEntry }) {
 	const look = STATUS[file.status ?? "unlisted"];
 	return (
-		<span title={statusLabel(file)} className={cn("w-3 shrink-0 text-center font-mono text-[11px] font-semibold", look.tone)}>
+		<span title={statusLabel(file)} className={cn("w-3 shrink-0 text-center font-mono text-[11px] font-medium", look.tone)}>
 			{look.letter}
 		</span>
 	);

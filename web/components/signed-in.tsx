@@ -9,12 +9,12 @@ function SignedOut() {
 		<main className="mx-auto mt-16 max-w-lg px-4 text-sm">
 			{window.ompDesktop ? (
 				<>
-					<h1 className="mb-2 text-lg font-semibold">The server holds another token</h1>
+					<h1 className="mb-2 text-lg font-medium">The server holds another token</h1>
 					<p className="text-muted-foreground">The omp-agents server on this port started before its token file changed. Restart that server, then reopen the app.</p>
 				</>
 			) : (
 				<>
-					<h1 className="mb-2 text-lg font-semibold">Open the omp agents app</h1>
+					<h1 className="mb-2 text-lg font-medium">Open the omp agents app</h1>
 					<p className="text-muted-foreground">
 						The dashboard runs in the omp agents desktop app. A browser tab cannot sign in to it. On your phone, scan the code from Settings › Phone access in the desktop app.
 					</p>

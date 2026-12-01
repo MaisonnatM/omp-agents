@@ -148,7 +148,7 @@ export function DiscoverView({ ext }: { ext: Extensions }) {
 								close={{ icon: CH_CLOSE, label: "Close catalog package", onClick: () => setCatalogSelected(null) }}
 							/>
 							<div className="space-y-5 p-6">
-								<h2 className="break-words text-lg font-semibold">{catalogOpen.name}</h2>
+								<h2 className="break-words text-lg font-medium">{catalogOpen.name}</h2>
 								<p className="text-sm text-muted-foreground">{catalogOpen.description}</p>
 								<p className="text-xs text-muted-foreground">
 									{catalogOpen.source} · {catalogOpen.version ?? "Version not declared"}

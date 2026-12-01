@@ -36,7 +36,7 @@ export function SummaryDialog({ saved: { log, minutes, beaten, test }, plan, onC
 			<div className="flex flex-col gap-4 px-5 pt-3 pb-4">
 				<div>
 					<p className="text-xs text-muted-foreground">{shortDate(log.date)}</p>
-					<h2 className="text-lg font-semibold">{log.title}</h2>
+					<h2 className="text-lg font-medium">{log.title}</h2>
 				</div>
 				<Stats
 					cells={[

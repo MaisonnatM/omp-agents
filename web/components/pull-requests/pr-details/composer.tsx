@@ -97,7 +97,7 @@ export function PullRequestComposer({ detail, openDraft, send, onDraftPosted }: 
 	const failure = post.error ?? (unchanged && `the comment posted, but ${unchanged.args[0] === "close" ? "closing" : "reopening"} failed: ${unchanged.error}`);
 
 	const badge = pending > 0 && (
-		<span aria-hidden className="pointer-events-none absolute -top-1 -right-1 flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-info px-1 text-3xs font-semibold text-white tabular-nums">
+		<span aria-hidden className="pointer-events-none absolute -top-1 -right-1 flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-info px-1 text-3xs font-medium text-white tabular-nums">
 			{pending}
 		</span>
 	);

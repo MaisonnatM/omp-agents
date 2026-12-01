@@ -21,7 +21,7 @@ function UsageSection({ usage, error }: { usage: StorageUsage | null; error: str
 				{usage ? usage.folders.map(folder => (
 					<div key={folder.label}>
 						<dt className="text-xs text-muted-foreground" title={folder.path}>{folder.label}</dt>
-						<dd className="mt-1 min-h-7 text-xl font-semibold tabular-nums" title={folder.error ?? undefined}>
+						<dd className="mt-1 min-h-7 text-xl font-medium tabular-nums" title={folder.error ?? undefined}>
 							{folder.bytes === null ? "Size unavailable" : formatBytes(folder.bytes)}
 						</dd>
 						{folder.error && <p className="text-xs text-muted-foreground">Too large to measure quickly, or unreadable.</p>}

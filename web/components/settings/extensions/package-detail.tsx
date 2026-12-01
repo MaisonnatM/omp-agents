@@ -37,7 +37,7 @@ export function PackageDetail({
 			/>
 			<div className="space-y-6 p-6">
 				<div className="space-y-2">
-					<h2 className="break-words text-lg font-semibold">{pkg.name}</h2>
+					<h2 className="break-words text-lg font-medium">{pkg.name}</h2>
 					{pkg.description && <p className="text-sm text-muted-foreground">{pkg.description}</p>}
 					<p className="text-xs text-muted-foreground">
 						{pkg.version ?? "Version not reported"}

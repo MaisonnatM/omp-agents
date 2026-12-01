@@ -158,7 +158,7 @@ export function PullRequestDetailContent({ pr, listed, pending, onRun, sessions,
 function ListedSummary({ listed }: { listed: PullRequestSummary }) {
 	return (
 		<div className="space-y-2">
-			<h2 className="text-base font-semibold">{listed.title}</h2>
+			<h2 className="text-base font-medium">{listed.title}</h2>
 			<div className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
 				<IconTip icon={STATE_ICON[listed.state]} className="[&_svg]:size-3.5" />
 				<span className="flex min-w-0 items-center gap-1.5">

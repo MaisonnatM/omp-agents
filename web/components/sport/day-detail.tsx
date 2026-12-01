@@ -43,7 +43,7 @@ export function DayDetail({ plan, day, today, disabled, checks, onDemo, onTimer,
 			{day.workouts.length === 0 ? (
 				<section aria-label="Repos" className="rounded-xl border border-border p-5">
 					<p className="text-xs text-muted-foreground first-letter:uppercase">{kicker}</p>
-					<h2 className="text-xl font-semibold">Repos</h2>
+					<h2 className="text-xl font-medium">Repos</h2>
 					<p className="mt-1 text-sm text-muted-foreground">Rien de prévu ce jour.</p>
 					<Button variant="tertiary" size="compact" leadingIcon={IconPlusSmall} className="mt-3" disabled={disabled} onClick={() => onLog(null)} {...activityControl("sport.log.free")}>Séance libre</Button>
 				</section>
@@ -63,7 +63,7 @@ function WorkoutCard({ plan, kicker, workout, disabled, onDemo, onTimer, onLog }
 			<header className="flex flex-wrap items-start justify-between gap-3">
 				<div className="min-w-0">
 					<p className="text-xs text-muted-foreground first-letter:uppercase">{kicker}</p>
-					<h2 className="text-xl font-semibold">{workout.name}</h2>
+					<h2 className="text-xl font-medium">{workout.name}</h2>
 					<div className="mt-1.5 flex flex-wrap gap-1.5">
 						<Badge size="compact">{PLACE_LABEL[workout.place]}</Badge>
 						<Badge size="compact">{duration(workout.minutes)}</Badge>

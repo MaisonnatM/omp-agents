@@ -76,7 +76,7 @@ export function WeekTab({ state, plan, selected, today, disabled, onDemo, onTime
 										<a id={dayRowId(planned.date)} href={sportHash({ tab: "week", day: planned.date })} aria-current={open ? "page" : undefined} className={cn("flex items-center gap-3 rounded-md px-2 py-1.5 outline-none hover:bg-accent/50 focus-visible:ring-2 focus-visible:ring-ring", open && "bg-accent")}>
 											<span aria-hidden className="h-8 w-1 shrink-0 rounded-full" style={{ background: summary.kind ? KIND_COLOR[summary.kind] : "var(--border)" }} />
 											<span className="w-8 shrink-0 text-center">
-												<span className={cn("block text-[11px] text-muted-foreground uppercase", planned.date === today && "font-semibold text-primary")}>{weekdayShort(planned.date)}</span>
+												<span className={cn("block text-[11px] text-muted-foreground uppercase", planned.date === today && "font-medium text-primary")}>{weekdayShort(planned.date)}</span>
 												<span className="block text-sm font-medium tabular-nums">{dayOfMonth(planned.date)}</span>
 											</span>
 											<span className="min-w-0 flex-1">

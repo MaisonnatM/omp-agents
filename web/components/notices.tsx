@@ -154,7 +154,7 @@ function Avatar({ person, children }: { person: { name: string; avatarUrl: strin
 			{person.avatarUrl ? (
 				<img src={person.avatarUrl} alt="" referrerPolicy="no-referrer" loading="lazy" className="size-full rounded-full object-cover" />
 			) : (
-				<span aria-hidden className="m-auto text-xs font-semibold uppercase text-muted-foreground">
+				<span aria-hidden className="m-auto text-xs font-medium uppercase text-muted-foreground">
 					{person.name[0]}
 				</span>
 			)}

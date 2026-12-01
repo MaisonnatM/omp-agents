@@ -139,7 +139,7 @@ export function Plan({ project, sessions, readOnly, onChange }: { project: Proje
 				<div className="flex flex-col gap-4">
 					<div className="flex flex-col gap-2">
 						<div className="flex items-baseline gap-2">
-							<span className="text-3xl leading-none font-semibold tracking-tight tabular-nums">{percent}%</span>
+							<span className="text-3xl leading-none font-medium tracking-tight tabular-nums">{percent}%</span>
 							<span className="text-sm text-muted-foreground">done</span>
 							<span className="ml-auto text-sm text-muted-foreground tabular-nums">
 								{doneCount} of {total} steps
@@ -191,7 +191,7 @@ export function Plan({ project, sessions, readOnly, onChange }: { project: Proje
 			)}
 			<section aria-label="Plan" className="flex min-w-0 flex-col">
 				<div className="sticky top-0 z-10 flex h-12 items-center gap-2 bg-background">
-					<h2 className="text-sm font-semibold">Plan</h2>
+					<h2 className="text-sm font-medium">Plan</h2>
 					{selecting ? (
 						<>
 							<span className="min-w-0 truncate text-xs text-muted-foreground tabular-nums">{selection.size === 0 ? "Pick the steps a new session works on" : `${selection.size} selected`}</span>

@@ -156,7 +156,7 @@ function RepoGlossary({ repo, repos }: { repo: GlossaryRepo; repos: GlossaryRepo
 function TermDetail({ term }: { term: GlossaryTerm }) {
 	return (
 		<div className="flex flex-col gap-4 px-6 py-5">
-			<h2 className="text-lg font-semibold">{term.term}</h2>
+			<h2 className="text-lg font-medium">{term.term}</h2>
 			<div className="text-sm leading-relaxed">
 				<MessageMarkdown text={term.definition} />
 			</div>

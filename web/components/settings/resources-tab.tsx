@@ -42,7 +42,7 @@ function Now({ reading }: { reading: MemoryReading | null }) {
 			<dl className="grid gap-x-8 gap-y-4 sm:grid-cols-4">
 				<div>
 					<dt className="text-xs text-muted-foreground">Pressure</dt>
-					<dd className={`mt-1 text-xl font-semibold ${TONE_CLASS[PRESSURE_TONE[pressure]].text}`}>{PRESSURE_LABEL[pressure]}</dd>
+					<dd className={`mt-1 text-xl font-medium ${TONE_CLASS[PRESSURE_TONE[pressure]].text}`}>{PRESSURE_LABEL[pressure]}</dd>
 				</div>
 				{figures.map(([label, value]) => (
 					<div key={label}>

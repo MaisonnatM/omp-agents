@@ -162,7 +162,7 @@ function Table({ text, separator }: { text: string; separator: "\t" | "," }) {
 				<thead className="sticky top-0 bg-muted">
 					<tr>
 						{head.map((value, index) => (
-							<th key={index} className={`${cell} font-semibold`}>
+							<th key={index} className={`${cell} font-medium`}>
 								{value}
 							</th>
 						))}

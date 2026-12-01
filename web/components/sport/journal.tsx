@@ -142,7 +142,7 @@ function LogDetail({ state, log, record, disabled, onEdit, onRemove }: { state: 
 			<header className="flex flex-wrap items-start justify-between gap-3">
 				<div className="min-w-0">
 					<p className="text-xs text-muted-foreground first-letter:uppercase">{longDate(log.date)} · {log.workout ? "séance du plan" : "séance libre"}</p>
-					<h2 className="text-xl font-semibold">{log.title}</h2>
+					<h2 className="text-xl font-medium">{log.title}</h2>
 					<div className="mt-1.5 flex flex-wrap gap-1.5">
 						{log.status === "done" ? <Badge variant="dot" size="compact" color="green">Faite</Badge> : <Badge variant="dot" size="compact" color="gray">Pas faite</Badge>}
 						{record && <Badge variant="dot" size="compact" color="amber">Record</Badge>}

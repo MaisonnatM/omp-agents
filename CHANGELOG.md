@@ -5,6 +5,8 @@ The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-12-02
 
+- Titles across the dashboard now use a lighter medium weight, for a calmer look.
+- Behind the scenes: agents now follow a written list of design rules for the dashboard, and a check stops the most common look-alike AI styling before it ships.
 - When an update does not start in time, Update dashboard now quotes the last line the new version printed, so you can see where it stalled.
 - Behind the scenes: agents now chain several dependent tool calls in one code step, so long sessions spend less of their context on in-between results.
 - A session in a project now claims a plan step before it starts it, so a session you tell to continue picks a step no other session works on.
