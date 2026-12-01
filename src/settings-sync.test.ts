@@ -237,7 +237,7 @@ function machine(root: string, remote: string) {
 		preferences: new PreferencesFile(config("preferences.json")),
 		processes: new ProcessSettingsFile(config("processes.json")),
 		workspaces: new WorkspacesFile(config("workspaces.json")),
-		routines: new RoutinesFile(config("routines.json"), { file: config("bots.json"), dir: join(root, "data", "bots") }),
+		routines: new RoutinesFile(config("routines.json")),
 		machine: { id: `machine-${basename(root)}`, name: basename(root) },
 		projects: new ProjectsFile(config("project-list.json")),
 	};

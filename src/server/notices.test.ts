@@ -134,6 +134,7 @@ function sources(state: State): NoticeSources {
 		erroredRuns: async () => state.erroredRuns ?? [],
 		rebaseStops: () => [],
 		privateDeletes: () => [],
+		setAsides: () => [],
 		now: () => state.now ?? 0,
 	};
 }

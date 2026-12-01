@@ -8,7 +8,7 @@ import { type PullRequestList, prKey, repoKey } from "../shared/github";
 import { type AgentOn, yourMoves } from "../shared/moves";
 import type { DashboardNews, DashboardUpdateOutcome } from "../shared/dashboard-update";
 import type { PlanUsage } from "../shared/models";
-import type { CreditsSubject, ModelUpdate, Notice, NoticeKind, NoticeOp, NoticeStatus, NoticeSubject, PrivateDeleting, StoppedSession, UpdateSubject } from "../shared/notices";
+import type { CreditsSubject, ModelUpdate, Notice, NoticeKind, NoticeOp, NoticeStatus, NoticeSubject, PrivateDeleting, SetAsideChange, StoppedSession, UpdateSubject } from "../shared/notices";
 import { usesClause } from "../shared/notices";
 import type { RebaseStop } from "../shared/keep-rebased";
 import type { ErroredRun } from "../routine-health";
@@ -46,6 +46,8 @@ export interface NoticeSources {
 	rebaseStops(): RebaseStop[];
 	/** The private sessions the idle session stop deletes within five minutes. */
 	privateDeletes(): PrivateDeleting[];
+	/** The agents' changes to the modules that their inboxes set aside since the server started, newest last. */
+	setAsides(): SetAsideChange[];
 	now(): number;
 }
 
@@ -66,6 +68,11 @@ export const REBASE_KINDS = ["rebase-stopped"] as const satisfies readonly Notic
 
 /** The kinds the idle session stop's check looks for. */
 export const PRIVATE_KINDS = ["private-deleting"] as const satisfies readonly NoticeKind[];
+
+/** The kinds the modules' inboxes look for as they set a change aside. */
+export const SET_ASIDE_KINDS = ["set-aside"] as const satisfies readonly NoticeKind[];
+/** How many of the changes set aside since the server started the bell lists, the newest. */
+export const MAX_SET_ASIDES = 20;
 
 const MARKS = ["seen", "read", "cleared"] as const;
 type Mark = (typeof MARKS)[number];
@@ -115,6 +122,7 @@ const LOOKED_FOR: Record<NoticeKind, string> = {
 	"routine-health": "routine runs that errored",
 	"rebase-stopped": "rebases Keep rebased stopped",
 	"private-deleting": "private sessions about to be deleted",
+	"set-aside": "agents' changes set aside",
 };
 
 /**
@@ -338,6 +346,11 @@ export class Notices {
 				return all(
 					this.#sources.privateDeletes().map(each => ({ id: `private-deleting:${each.sessionId}:${each.deletesAt}`, at: this.#sources.now(), kind: "private-deleting" as const, ...each })),
 					false,
+				);
+			case "set-aside":
+				return all(
+					this.#sources.setAsides().map(each => ({ id: `set-aside:${each.file}:${each.at}`, kind: "set-aside" as const, ...each })),
+					true,
 				);
 		}
 	}

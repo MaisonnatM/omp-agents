@@ -1,8 +1,9 @@
-/** The open project's page: a header to go back, archive it, or start a session in it; its name and goal to edit in place; its plan as the page's checklist; its sessions, decisions, and recent activity below. */
+/** The open project's page: a header to go back, pick its Workspace, archive or delete it, or start a session in it; its name and goal to edit in place; its plan as the page's checklist; its sessions, decisions, and recent activity below. */
 import { IconArchive, IconArrowLeft, IconArrowLoopDownLeft, IconPlusSmall } from "central-icons";
-import { type ChangeEvent, type FocusEvent, type KeyboardEvent, useEffect, useRef, useState } from "react";
+import { type ChangeEvent, type FocusEvent, type KeyboardEvent, useEffect, useMemo, useRef, useState } from "react";
 import { collapseSpaces } from "../../../src/shared/collapse-spaces";
 import type { Project } from "../../../src/shared/projects";
+import type { Workspace } from "../../../src/shared/workspaces";
 import { Button } from "@/components/ui/button";
 import { Tooltip } from "@/components/ui/tooltip";
 import { activityControl } from "../../activity";
@@ -10,23 +11,27 @@ import { listTime } from "../../labels";
 import { hashForNewSession, hashForProject } from "../../routing";
 import { PageFrame } from "../list-page";
 import type { KnownSessions } from "../../labels";
-import { takeJustCreated } from "./new-project";
+import { DeleteProject, WorkspacePicker } from "./header-actions";
+import { isUntouched, takeJustCreated } from "./new-project";
 import { Decisions, RecentActivity } from "./notes";
 import type { OnProjectChange } from "./parts";
 import { Plan } from "./plan";
-import { projectWork } from "./project-work";
+import { projectSessions } from "./project-work";
+import { useSeenProjects } from "./seen";
 import { SessionsTable } from "./sessions-table";
 
 interface ProjectDetailProps {
 	project: Project;
 	sessions: KnownSessions;
+	/** The Workspaces its picker offers. */
+	workspaces: readonly Workspace[];
 	disabled: boolean;
 	onChange: OnProjectChange;
 }
 
-export function ProjectDetail({ project, sessions, disabled, onChange }: ProjectDetailProps) {
+export function ProjectDetail({ project, sessions, workspaces, disabled, onChange }: ProjectDetailProps) {
 	const projectId = project.id;
-	const work = projectWork(project, sessions);
+	const rows = useMemo(() => projectSessions(project.sessionIds, sessions), [project.sessionIds, sessions]);
 	const archived = project.archivedAt !== undefined;
 	const readOnly = disabled || archived;
 	const name = useInlineDraft(project.name, collapseSpaces, text => {
@@ -34,11 +39,26 @@ export function ProjectDetail({ project, sessions, disabled, onChange }: Project
 	});
 	const goal = useInlineDraft(project.goal, text => text.trim(), text => onChange({ op: "set-goal", projectId, goal: text }));
 	const nameField = useRef<HTMLInputElement>(null);
+	// A project just made and left as it was is deleted once its page is left, so an abandoned New project leaves nothing behind.
+	const fresh = useRef(false);
+	const latest = useRef({ project, onChange });
+	latest.current = { project, onChange };
 	useEffect(() => {
 		if (readOnly || !takeJustCreated(projectId)) return;
+		fresh.current = true;
 		nameField.current?.focus();
 		nameField.current?.select();
 	}, [projectId, readOnly]);
+	useEffect(
+		() => () => {
+			const { project, onChange } = latest.current;
+			if (fresh.current && location.hash !== hashForProject(projectId) && isUntouched(project)) onChange({ op: "delete", projectId });
+		},
+		[projectId],
+	);
+	const [, markRead] = useSeenProjects();
+	// Each line that arrives while the page shows is read at once.
+	useEffect(() => markRead(project), [project, markRead]);
 	return (
 		<PageFrame
 			title="Projects"
@@ -52,6 +72,7 @@ export function ProjectDetail({ project, sessions, disabled, onChange }: Project
 			}
 			actions={
 				<>
+					<WorkspacePicker project={project} workspaces={workspaces} disabled={disabled} onChange={onChange} />
 					<Tooltip content={archived ? "Restore the project to the sidebar" : "Archive the project: it leaves the sidebar and its sessions get no brief"}>
 						<Button
 							{...activityControl("projects.archive")}
@@ -64,6 +85,7 @@ export function ProjectDetail({ project, sessions, disabled, onChange }: Project
 							{archived ? "Restore" : "Archive"}
 						</Button>
 					</Tooltip>
+					<DeleteProject project={project} disabled={disabled} onChange={onChange} onDeleted={() => (location.hash = hashForProject(null))} />
 					{!archived && (
 						<Button
 							{...activityControl("projects.session.new")}
@@ -101,9 +123,9 @@ export function ProjectDetail({ project, sessions, disabled, onChange }: Project
 							className="-mx-1.5 field-sizing-content max-w-prose resize-none rounded-md bg-transparent px-1.5 py-0.5 text-sm leading-relaxed text-muted-foreground outline-none placeholder:text-muted-foreground hover:bg-accent/50 focus-visible:bg-background focus-visible:text-foreground focus-visible:ring-2 focus-visible:ring-ring read-only:hover:bg-transparent"
 						/>
 					</div>
-					<Plan project={project} readOnly={readOnly} onChange={onChange} />
+					<Plan project={project} sessions={sessions} readOnly={readOnly} onChange={onChange} />
 					<div className="grid items-start gap-4 pt-4 @3xl:grid-cols-2">
-						<SessionsTable project={project} rows={work.sessions} archived={archived} />
+						<SessionsTable project={project} rows={rows} archived={archived} />
 						<Decisions project={project} readOnly={readOnly} onChange={onChange} />
 					</div>
 					<RecentActivity project={project} sessions={sessions} readOnly={readOnly} onChange={onChange} />

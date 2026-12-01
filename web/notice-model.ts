@@ -7,7 +7,7 @@ import { hashForSession } from "../src/shared/sessions";
 import { folderName, providerLabel } from "./labels";
 import { moveAction } from "./pull-requests-model";
 import type { PullRequestActionId } from "../src/pull-request-actions";
-import { hashForPullRequests, hashForRoutines, hashForSettings } from "./routing";
+import { hashForProject, hashForPullRequests, hashForRoutines, hashForSettings } from "./routing";
 
 /** The bell's filters, each a source of notices. */
 export type NoticeSource = "github" | "slack" | "providers" | "sessions" | "routines" | "updates";
@@ -172,6 +172,19 @@ export function presentNotice(notice: Notice, now: number): NoticePresentation {
 				toast: { kind: "news", duration: Infinity },
 			};
 		}
+		case "set-aside":
+			return {
+				...NEWS,
+				failed: true,
+				source: "routines",
+				headline: `An agent's change to ${notice.module} was set aside`,
+				preview: `${notice.why} It is kept in ${notice.file}.`,
+				// The project it would have changed, else the module's page.
+				link: { href: notice.projectId === null ? `#${notice.module}` : hashForProject(notice.projectId), external: false },
+				face: { kind: "warning" },
+				// An agent sent it, often while you look elsewhere.
+				toast: { kind: "news", duration: Infinity },
+			};
 		case "private-deleting":
 			return {
 				...NEWS,

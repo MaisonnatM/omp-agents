@@ -19,7 +19,7 @@ import type { RoutinesFile } from "./routines-file";
 import type { SelfUpdate } from "./self-update";
 import type { SessionFiles } from "./session-files";
 import type { UsagePoll } from "./usage-poll";
-import type { PrivateDeleting } from "../shared/notices";
+import type { PrivateDeleting, SetAsideChange } from "../shared/notices";
 
 /** The dashboard's parts the bell's checks read. */
 export interface NoticeSourcesDeps {
@@ -38,6 +38,8 @@ export interface NoticeSourcesDeps {
 	routines: RoutinesFile;
 	/** The private sessions the idle session stop deletes within five minutes, as the process watch last found them. */
 	privateDeletes(): PrivateDeleting[];
+	/** The agents' changes the modules' inboxes set aside since the server started. */
+	setAsides(): SetAsideChange[];
 }
 
 export function noticeSources(deps: NoticeSourcesDeps): NoticeSources {
@@ -88,6 +90,7 @@ export function noticeSources(deps: NoticeSourcesDeps): NoticeSources {
 		},
 		rebaseStops: () => deps.keepRebased.stops,
 		privateDeletes: deps.privateDeletes,
+		setAsides: deps.setAsides,
 		now: Date.now,
 	};
 }

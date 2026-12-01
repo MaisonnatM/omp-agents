@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { applyProjectChange, stepNumbers, EMPTY_PROJECTS, parseProjectChange, parseProjectList, type ProjectChange, type ProjectList } from "./projects";
+import { applyProjectChange, EMPTY_PROJECTS, MAX_PROJECT_LOG, parseProjectChange, parseProjectList, type ProjectChange, type ProjectList, stepNumbers } from "./projects";
 
 function applyAll(list: ProjectList, changes: ProjectChange[]): ProjectList {
 	return changes.reduce((current, change) => {
@@ -179,5 +179,72 @@ describe("sub-steps", () => {
 	test("a sub-step's parent survives the file's round trip", () => {
 		expect(parseProjectList(JSON.parse(JSON.stringify(nested)))).toEqual(nested);
 		expect(parseProjectChange({ op: "add-step", projectId: "p1", stepId: "x", text: "Tables", parentId: "s1" })).toEqual({ ok: { op: "add-step", projectId: "p1", stepId: "x", text: "Tables", parentId: "s1" } });
+	});
+});
+
+describe("workspace, delete, restore-steps, claim-steps, and the log cap", () => {
+	const nested = applyAll(twoProjects, [
+		{ op: "add-step", projectId: "p1", stepId: "s1", text: "Schema" },
+		{ op: "add-step", projectId: "p1", stepId: "s1a", text: "Tables", parentId: "s1" },
+		{ op: "add-step", projectId: "p1", stepId: "s1b", text: "Indexes", parentId: "s1" },
+		{ op: "add-step", projectId: "p1", stepId: "s2", text: "Backfill" },
+		{ op: "add-step", projectId: "p1", stepId: "s3", text: "Cut over" },
+		{ op: "set-step", projectId: "p1", stepId: "s1a", done: true },
+		{ op: "claim-steps", projectId: "p1", stepIds: ["s1b"], sessionId: "a" },
+	]);
+	const ids = (list: ProjectList) => list.projects[0]!.steps.map(step => step.id);
+
+	test("a project is created in a Workspace, moved to another, and cleared to every Workspace", () => {
+		const created = applyAll(EMPTY_PROJECTS, [{ op: "create", id: "p1", name: "Migration", goal: "", at: AT, workspace: "/code/app" }]);
+		expect(created.projects[0]!.workspace).toBe("/code/app");
+		const moved = applyAll(created, [{ op: "set-workspace", projectId: "p1", workspace: "/code/api" }]);
+		expect(moved.projects[0]!.workspace).toBe("/code/api");
+		const cleared = applyAll(moved, [{ op: "set-workspace", projectId: "p1", workspace: null }]);
+		expect("workspace" in cleared.projects[0]!).toBe(false);
+		expect(applyProjectChange(cleared, { op: "set-workspace", projectId: "p1", workspace: null })).toEqual({ ok: cleared });
+		expect(parseProjectChange({ op: "set-workspace", projectId: "p1", workspace: null })).toEqual({ ok: { op: "set-workspace", projectId: "p1", workspace: null } });
+		expect(parseProjectList(JSON.parse(JSON.stringify(created)))).toEqual(created);
+	});
+
+	test("delete removes the project, and deleting a missing one changes nothing", () => {
+		const deleted = applyAll(twoProjects, [{ op: "delete", projectId: "p1" }]);
+		expect(deleted.projects.map(project => project.id)).toEqual(["p2"]);
+		expect(applyProjectChange(deleted, { op: "delete", projectId: "p1" })).toEqual({ ok: deleted });
+	});
+
+	test("removed steps come back where they were, as they were, once", () => {
+		const project = nested.projects[0]!;
+		const index = project.steps.findIndex(step => step.id === "s1");
+		const removed = project.steps.filter(step => step.id === "s1" || step.parentId === "s1");
+		const without = applyAll(nested, [{ op: "remove-step", projectId: "p1", stepId: "s1" }]);
+		const restore: ProjectChange = { op: "restore-steps", projectId: "p1", index, steps: removed };
+		const back = applyAll(without, [restore]);
+		expect(back).toEqual(nested);
+		expect(applyProjectChange(back, restore)).toEqual({ ok: back });
+		const subStep = project.steps.find(step => step.id === "s1b")!;
+		const lone = applyAll(nested, [{ op: "remove-step", projectId: "p1", stepId: "s1b" }]);
+		expect(applyAll(lone, [{ op: "restore-steps", projectId: "p1", index: 2, steps: [subStep] }])).toEqual(nested);
+		expect(ids(applyAll(lone, [{ op: "restore-steps", projectId: "p1", index: 99, steps: [subStep] }]))).toEqual(["s1", "s1a", "s1b", "s2", "s3"]);
+	});
+
+	test("restore-steps refuses a sub-step whose parent is missing or is a sub-step", () => {
+		const without = applyAll(nested, [{ op: "remove-step", projectId: "p1", stepId: "s1" }]);
+		expect(applyProjectChange(without, { op: "restore-steps", projectId: "p1", index: 0, steps: [{ id: "s1a", text: "Tables", done: true, parentId: "s1" }] })).toEqual({ error: expect.stringContaining("s1") });
+		expect(applyProjectChange(nested, { op: "restore-steps", projectId: "p1", index: 0, steps: [{ id: "x", text: "Deeper", done: false, parentId: "s1a" }] })).toEqual({ error: expect.stringContaining("two levels at most") });
+	});
+
+	test("claim-steps names the session on each step it knows, and a repeat changes nothing", () => {
+		expect(nested.projects[0]!.steps.find(step => step.id === "s1b")?.sessionId).toBe("a");
+		const claimed = applyAll(nested, [{ op: "claim-steps", projectId: "p1", stepIds: ["s2", "s3", "gone"], sessionId: "b" }]);
+		expect(claimed.projects[0]!.steps.map(step => step.sessionId)).toEqual([undefined, undefined, "a", "b", "b"]);
+		expect(applyProjectChange(claimed, { op: "claim-steps", projectId: "p1", stepIds: ["s2", "gone"], sessionId: "b" })).toEqual({ ok: claimed });
+		expect(parseProjectList(JSON.parse(JSON.stringify(claimed)))).toEqual(claimed);
+	});
+
+	test("the log keeps only its newest lines", () => {
+		const changes: ProjectChange[] = Array.from({ length: MAX_PROJECT_LOG + 2 }, (_, index) => ({ op: "log", projectId: "p1", at: AT, text: `Line ${index}` }));
+		const log = applyAll(twoProjects, changes).projects[0]!.log;
+		expect(log).toHaveLength(MAX_PROJECT_LOG);
+		expect([log[0]!.text, log.at(-1)!.text]).toEqual(["Line 2", `Line ${MAX_PROJECT_LOG + 1}`]);
 	});
 });

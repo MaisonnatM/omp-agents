@@ -1,5 +1,5 @@
 /** A project's Decisions and Recent activity cards: what was settled, and its log lines newest first. */
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import type { Project } from "../../../src/shared/projects";
 import { hashForSession } from "../../../src/shared/sessions";
 import { Button } from "@/components/ui/button";
@@ -39,20 +39,21 @@ export function Decisions({ project, readOnly, onChange }: { project: Project; r
 
 export function RecentActivity({ project, sessions, readOnly, onChange }: { project: Project; sessions: KnownSessions; readOnly: boolean; onChange: OnProjectChange }) {
 	const [all, setAll] = useState(false);
-	const newest = project.log.toReversed();
-	const shown = all ? newest : newest.slice(0, RECENT);
+	const total = project.log.length;
+	// Only the lines on screen are reversed, so a long log costs nothing until View all.
+	const shown = useMemo(() => (all ? project.log : project.log.slice(-RECENT)).toReversed(), [all, project.log]);
 	return (
 		<Card
 			title="Recent activity"
 			action={
-				newest.length > RECENT && (
+				total > RECENT && (
 					<Button variant="ghost" size="xs" onClick={() => setAll(!all)}>
 						{all ? "Show fewer" : "View all"}
 					</Button>
 				)
 			}
 		>
-			{newest.length === 0 ? (
+			{total === 0 ? (
 				<EmptyNote>Sessions add a line here as they finish a step.</EmptyNote>
 			) : (
 				<ol className="flex flex-col px-4 py-1.5">

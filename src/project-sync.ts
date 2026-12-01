@@ -1,9 +1,13 @@
 /**
  * Settings sync's Projects item: each project as every machine keeps it, with its name, goal, decisions, archive time,
- * and plan. A project's sessions and its log name this machine's sessions, so they stay here.
+ * Workspace, and plan. A project's sessions, its log, and who works on each step name this machine's sessions, so they
+ * stay here.
  */
-import { arrayOf, decoder, fields, type Guard, isBoolean, isNonEmpty, isString, optional } from "./json";
-import type { Project, ProjectList, ProjectStep } from "./shared/projects";
+import { arrayOf, decoder, fields, type Guard, isNonEmpty, isString, optional } from "./json";
+import { isProjectStep, type Project, type ProjectList, type ProjectStep } from "./shared/projects";
+
+/** A step as sync carries it: without the session working on it. */
+export type CarriedStep = Omit<ProjectStep, "sessionId">;
 
 export interface CarriedProject {
 	id: string;
@@ -12,7 +16,8 @@ export interface CarriedProject {
 	decisions: string[];
 	createdAt: string;
 	archivedAt?: string;
-	steps: ProjectStep[];
+	workspace?: string;
+	steps: CarriedStep[];
 }
 
 const isCarriedProject: Guard<CarriedProject> = fields<CarriedProject>({
@@ -22,7 +27,8 @@ const isCarriedProject: Guard<CarriedProject> = fields<CarriedProject>({
 	decisions: arrayOf(isString),
 	createdAt: isNonEmpty,
 	archivedAt: optional(isNonEmpty),
-	steps: arrayOf(fields<ProjectStep>({ id: isNonEmpty, text: isString, done: isBoolean, parentId: optional(isNonEmpty) })),
+	workspace: optional(isNonEmpty),
+	steps: arrayOf(isProjectStep),
 });
 
 const decodeProjects = decoder<CarriedProject[]>(arrayOf(isCarriedProject));
@@ -42,24 +48,30 @@ export function parseProjects(value: unknown): CarriedProject[] | null {
 
 /** The projects of `list` as sync carries them, in the list's order. */
 export function portableProjects(list: ProjectList): CarriedProject[] {
-	return list.projects.map(({ id, name, goal, decisions, createdAt, archivedAt, steps }) => ({
+	return list.projects.map(({ id, name, goal, decisions, createdAt, archivedAt, workspace, steps }) => ({
 		id,
 		name,
 		goal,
 		decisions,
 		createdAt,
 		...(archivedAt === undefined ? {} : { archivedAt }),
-		steps,
+		...(workspace === undefined ? {} : { workspace }),
+		steps: steps.map(({ sessionId: _, ...step }) => step),
 	}));
 }
 
-/** `list` with exactly `projects` as its projects, each keeping the sessions and the log this machine had in it; the same object when nothing changes. */
+/** `list` with exactly `projects` as its projects, each keeping the sessions, the log, and the steps' sessions this machine had in it; the same object when nothing changes. */
 export function withProjects(list: ProjectList, projects: readonly CarriedProject[]): ProjectList {
 	const here = new Map(list.projects.map(project => [project.id, project]));
 	const next: ProjectList = {
 		projects: projects.map((carried): Project => {
 			const local = here.get(carried.id);
-			return { ...carried, log: local?.log ?? [], sessionIds: local?.sessionIds ?? [] };
+			const working = new Map(local?.steps.flatMap(step => (step.sessionId ? [[step.id, step.sessionId]] : [])));
+			const steps = carried.steps.map(({ id, text, done, parentId }): ProjectStep => {
+				const sessionId = working.get(id);
+				return { id, text, done, ...(parentId === undefined ? {} : { parentId }), ...(sessionId ? { sessionId } : {}) };
+			});
+			return { ...carried, steps, log: local?.log ?? [], sessionIds: local?.sessionIds ?? [] };
 		}),
 	};
 	return Bun.deepEquals(next, list) ? list : next;

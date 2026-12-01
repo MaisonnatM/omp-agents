@@ -61,6 +61,8 @@ export interface UnattendedWorkDeps {
 	stopping: AbortSignal;
 	/** Why unattended work waits now, such as memory pressure; `null` when it may start. */
 	holdsUnattended(): string | null;
+	/** Hears of an agent's change to module `module` that its inbox set aside as `path`, with why; `value` is the change, `undefined` when the file did not parse. */
+	onSetAside(module: StoredModuleId, path: string, why: string, value: unknown): void;
 }
 
 /** The unattended work's parts, which the dashboard starts, ticks, and stops. */
@@ -82,7 +84,7 @@ export function unattendedWork(deps: UnattendedWorkDeps): UnattendedWork {
 	const addBuiltIns = (): void => {
 		addBuiltInRoutines(builtInRoutinesFile, routine => lists.apply("routines", { op: "save", routine }));
 	};
-	const inboxes = moduleInboxes(modules, applyModuleNow, { active: ownerHeld });
+	const inboxes = moduleInboxes(modules, applyModuleNow, { active: ownerHeld, onSetAside: deps.onSetAside });
 	const runner = new RoutineRunner({
 		file: routines,
 		now: Date.now,
@@ -94,7 +96,7 @@ export function unattendedWork(deps: UnattendedWorkDeps): UnattendedWork {
 		fullyAwake,
 		onChange: () => broadcasts.pushList("routines"),
 		async start(workspace, prompt, launch, taskId) {
-			const result = await startSession(newSessionRequest(workspace, prompt, { ...launch, taskId }));
+			const result = await startSession(newSessionRequest(workspace, prompt, { ...launch, projectId: launch?.projectId ?? null, taskId }));
 			// A session already holding `taskId`, such as one a restart cut off before its start was recorded, is the one to keep.
 			const instanceId = result.ok ? result.instanceId : result.owner?.here ? result.owner.instanceId : null;
 			if (instanceId === null) throw new Error(result.ok ? "" : result.error);
@@ -162,7 +164,6 @@ export function unattendedWork(deps: UnattendedWorkDeps): UnattendedWork {
 				broadcasts.pushList(id);
 			}
 		routines.reload();
-		routines.migrate();
 		addBuiltIns();
 		broadcasts.pushList("routines");
 		runner.recover();

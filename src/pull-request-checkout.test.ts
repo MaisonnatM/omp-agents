@@ -104,6 +104,7 @@ describe("in a separate worktree", () => {
 				skill: null,
 				subject: { kind: "pull-request", pr: { owner: "acme", repo: "app", number: 7 } },
 				projectId: null,
+				stepIds: [],
 				taskId: null,
 				reviewDraft: false,
 				private: false,

@@ -20,6 +20,7 @@ import { activityControl } from "../activity";
 import { useModulesOff } from "../modules-off";
 import { hashForProject } from "../routing";
 import { createProject } from "./projects/new-project";
+import { isUnread, useSeenProjects } from "./projects/seen";
 import { SidebarOpen } from "./sidebar-panel";
 import { SidebarSearch } from "./sidebar-search";
 import { workspaceItems } from "./workspace-picker";
@@ -115,12 +116,14 @@ interface ProjectFolderProps {
 	group: ProjectGroup;
 	/** Its page is open, which highlights its name. */
 	current: boolean;
+	/** Its log has lines you have not seen on its page. */
+	unread: boolean;
 	/** The project's session rows, in order. */
 	children: ReactNode;
 }
 
-/** A project in the roster: its name, which opens its page, over its session rows from every workspace; it sits level with a workspace's folder. */
-function ProjectFolder({ group: { project, hosts, past }, current, children }: ProjectFolderProps) {
+/** A project in the roster: its name, which opens its page, with a dot for new log lines, over its session rows from every workspace; it sits level with a workspace's folder. */
+function ProjectFolder({ group: { project, hosts, past }, current, unread, children }: ProjectFolderProps) {
 	const waiting = hosts.filter(needsYou).length;
 	const rows = hosts.length + past.length;
 	return (
@@ -132,6 +135,12 @@ function ProjectFolder({ group: { project, hosts, past }, current, children }: P
 				className={cn("h-7 rounded-md text-[13px] text-foreground/85 hover:bg-sidebar-accent hover:text-foreground", current && "bg-sidebar-accent font-medium text-foreground")}
 			>
 				{project.name}
+				{unread && (
+					<>
+						<span className="size-1.5 shrink-0 rounded-full bg-primary" aria-hidden />
+						<span className="sr-only">, new activity</span>
+					</>
+				)}
 				{waiting > 0 && (
 					<>
 						<CountPill count={waiting} />
@@ -160,10 +169,12 @@ interface ProjectsGroupProps {
 /** The Projects section, its own group above the Workspaces section: one folder per open project, and a button that starts a new one. */
 function ProjectsGroup({ projects, current, open, onOpenChange, row }: ProjectsGroupProps) {
 	const { changeModule } = useDashboardActions();
+	const { workspace } = useDashboardStatus().scope;
+	const [seen] = useSeenProjects();
 	const newProject = (
 		<SidebarGroupActions className="top-4 h-8">
 			<Tooltip content="New project" side="right">
-				<SidebarGroupAction aria-label="New project" {...activityControl("projects.new")} onClick={() => createProject(changeModule)}>
+				<SidebarGroupAction aria-label="New project" {...activityControl("projects.new")} onClick={() => createProject(changeModule, workspace)}>
 					<IconPlusSmall />
 				</SidebarGroupAction>
 			</Tooltip>
@@ -175,7 +186,7 @@ function ProjectsGroup({ projects, current, open, onOpenChange, row }: ProjectsG
 			{projects.length > 0 && (
 				<div className="flex flex-col gap-1">
 					{projects.map(group => (
-						<ProjectFolder key={group.project.id} group={group} current={group.project.id === current}>
+						<ProjectFolder key={group.project.id} group={group} current={group.project.id === current} unread={group.project.id !== current && isUnread(group.project, seen)}>
 							{group.hosts.map(row)}
 							{group.past.map(row)}
 						</ProjectFolder>

@@ -95,9 +95,16 @@ export function parseModuleChange<I extends StoredModuleId>(id: I, change: unkno
 	return STORED_MODULES[id].store.parse(change);
 }
 
+/** What the modules' inboxes take: whether they drain, and who hears of a change set aside, with the module it was for. */
+export interface ModuleInboxOptions {
+	active: () => boolean;
+	onSetAside(module: StoredModuleId, path: string, why: string, value: unknown): void;
+}
+
 /** The inboxes of the modules that take changes from agents; `apply` applies one to module `id`'s state and says whether it reached the disk. */
-export function moduleInboxes(files: ModuleFiles, apply: <I extends StoredModuleId>(id: I, change: ModuleChanges[I]) => boolean, options: InboxOptions): JsonInboxDir<unknown>[] {
-	const inboxOf = <I extends StoredModuleId>(id: I): JsonInboxDir<unknown> | undefined => STORED_MODULES[id].store.inbox?.(() => files[id].value, change => apply(id, change), options);
+export function moduleInboxes(files: ModuleFiles, apply: <I extends StoredModuleId>(id: I, change: ModuleChanges[I]) => boolean, options: ModuleInboxOptions): JsonInboxDir<unknown>[] {
+	const inboxOf = <I extends StoredModuleId>(id: I): JsonInboxDir<unknown> | undefined =>
+		STORED_MODULES[id].store.inbox?.(() => files[id].value, change => apply(id, change), { active: options.active, onSetAside: (path, why, value) => options.onSetAside(id, path, why, value) });
 	return STORED_IDS.flatMap(id => inboxOf(id) ?? []);
 }
 

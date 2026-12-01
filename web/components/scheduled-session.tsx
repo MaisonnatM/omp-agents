@@ -47,7 +47,7 @@ function ScheduledDraftPage({ send, request, workspaces, connected, completions 
 	/** The send with the draft's start, at `when`, else at its own time. */
 	const updated = (op: ScheduledOp, when: ScheduleWhen | null): ScheduledChange => ({
 		op: "update",
-		send: { id: send.id, at: when?.at ?? send.at, reset: when ? when.reset : send.reset, target: { kind: "start", request: newSessionRequest(cwd, op.prompt, { ...op, projectId, subject: request.subject }) } },
+		send: { id: send.id, at: when?.at ?? send.at, reset: when ? when.reset : send.reset, target: { kind: "start", request: newSessionRequest(cwd, op.prompt, { ...op, projectId, stepIds: projectId === null ? [] : request.stepIds, subject: request.subject }) } },
 	});
 	return (
 		<NewSession

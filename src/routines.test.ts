@@ -72,6 +72,8 @@ describe("parseRoutineSpec", () => {
 		const launch = { model: { provider: "anthropic", id: "claude-opus" }, thinking: "high", skill: null } as const;
 		expect(parseRoutineSpec({ ...spec, launch })?.ok.launch).toEqual(launch);
 		expect(parseRoutineSpec(spec)?.ok).not.toHaveProperty("launch");
+		expect(parseRoutineSpec({ ...spec, launch: { ...launch, projectId: "p1" } })?.ok.launch).toEqual({ ...launch, projectId: "p1" });
+		expect(parseRoutineSpec({ ...spec, launch: { ...launch, projectId: "" } })).toBeNull();
 	});
 
 	test("takes triggers in place of schedules, drops a kind routines no longer watch, and refuses neither, a trigger that is not one, and a kind twice", () => {

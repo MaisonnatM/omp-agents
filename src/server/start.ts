@@ -51,6 +51,8 @@ export interface StartEnv {
 	workspaceOf(cwd: string): Promise<string>;
 	/** Joins session `sessionId`, which a new session started for project `projectId`, to that project; throws when the project refuses it. */
 	joinProject(projectId: string, sessionId: string): void;
+	/** Marks steps `stepIds` of project `projectId` as worked on by session `sessionId`, which just joined it; throws when the project refuses it. */
+	claimSteps(projectId: string, stepIds: string[], sessionId: string): void;
 	/** How a start, or the resume of an attached session, joins the server as session `instanceId`. */
 	joinFor(request: StartRequest, instanceId: string): SessionJoin;
 	/**
@@ -257,11 +259,16 @@ export function createStarter(env: StartEnv): Starter & { ownersOf(request: Star
 			const cleanup = await Promise.resolve(outcome.started.discard?.()).then(() => "", error => `; ${errorText(error)}`);
 			return { ok: false, error: `omp exited as the session started.${cleanup}` };
 		}
-		// The project joins first, so the session's first turn already gets the project's brief.
+		// The project joins first, so the session's first turn already gets the project's brief, with the steps it claims.
 		if (request.kind === "new" && request.projectId) {
 			// A project deleted since the page asked refuses the join, and the session starts in none.
 			try {
 				env.joinProject(request.projectId, session.sessionId);
+				try {
+					if (request.stepIds.length > 0) env.claimSteps(request.projectId, request.stepIds, session.sessionId);
+				} catch (error) {
+					console.error(`omp-agents: session ${session.sessionId} claims no step: ${errorText(error)}`);
+				}
 			} catch (error) {
 				console.error(`omp-agents: session ${session.sessionId} joins no project: ${errorText(error)}`);
 			}

@@ -111,6 +111,8 @@ export interface NewSessionRoute {
 	cwd: string | null;
 	/** The project the session joins as it starts; `null` for none. */
 	projectId: string | null;
+	/** The steps of that project the session works on, which it claims as it starts; none without a project. */
+	stepIds: string[];
 }
 
 /** What the Routines page shows of a Workspace's routines: the list alone, one routine open, a new routine's editor, or a routine's editor. */
@@ -192,7 +194,10 @@ const encodeCwd = (cwd: string | null): string | null => (cwd === null ? null : 
 const PAGES: { [K in CorePage["kind"]]: (rest: string | null, query: URLSearchParams) => PageOf<K> } = {
 	"get-started": () => ({ kind: "get-started" }),
 	settings: rest => ({ kind: "settings", section: settingsSection(rest?.split("/")[0] ?? null) }),
-	new: (rest, query) => ({ kind: "new", cwd: decodeCwd(rest), projectId: query.get("project") || null }),
+	new: (rest, query) => {
+		const projectId = query.get("project") || null;
+		return { kind: "new", cwd: decodeCwd(rest), projectId, stepIds: projectId === null ? [] : (query.get("steps") ?? "").split(",").filter(Boolean) };
+	},
 	scheduled: rest => ({ kind: "scheduled", id: rest ? decodeSegment(rest) : null }),
 	"pull-requests": rest => {
 		const match = rest === null ? null : /^([\w.-]+)\/([\w.-]+)\/(\d+)(\/files(?:\/(.+))?)?$/.exec(rest);
@@ -233,12 +238,13 @@ function restOfPage(page: CorePage): string | null {
 	}
 }
 
-/** The `?name=value` that follows `page`'s path: the project a new session starts with; `null` for none. */
+/** The `?name=value` that follows `page`'s path: the project a new session starts with, and its steps; `null` for none. */
 function queryOfPage(page: CorePage): string | null {
 	switch (page.kind) {
 		case "new": {
 			const query = new URLSearchParams();
 			if (page.projectId !== null) query.set("project", page.projectId);
+			if (page.projectId !== null && page.stepIds.length > 0) query.set("steps", page.stepIds.join(","));
 			return query.size === 0 ? null : query.toString();
 		}
 		case "routines":
@@ -277,7 +283,7 @@ export const hashForPullRequestFiles = (pr: PullRequest, path: string | null = n
 export const hashForRoutines = (workspace: string | null, routine: RoutineRoute = { kind: "list" }): string => hashForPage({ kind: "routines", workspace, routine });
 export const hashForNotifications = (): string => hashForPage({ kind: "notifications" });
 export const hashForSettings = (section: SettingsSection): string => hashForPage({ kind: "settings", section });
-export const hashForNewSession = ({ cwd = null, projectId = null }: Partial<NewSessionRoute> = {}): string => hashForPage({ kind: "new", cwd, projectId });
+export const hashForNewSession = ({ cwd = null, projectId = null, stepIds = [] }: Partial<NewSessionRoute> = {}): string => hashForPage({ kind: "new", cwd, projectId, stepIds });
 export const hashForScheduled = (id: string): string => hashForPage({ kind: "scheduled", id });
 export const hashForProject = (open: string | null): string => hashForPage({ kind: "projects", open });
 

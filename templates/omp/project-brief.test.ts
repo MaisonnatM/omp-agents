@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { applyProjectChange, type Project as DashboardProject, EMPTY_PROJECTS, MAX_PROJECT_NAME, MAX_PROJECT_TEXT, type ProjectChange as DashboardChange, type ProjectList } from "../../src/shared/projects";
-import { briefText, findDecision, findProject, findStep, listText, MAX_NAME, MAX_TEXT, type Project, type ProjectChange, projectOfSession, projectsIn, withWaiting } from "./agent/extensions/project/brief";
+import { applyProjectChange, type Project as DashboardProject, EMPTY_PROJECTS, MAX_PROJECT_LOG, MAX_PROJECT_NAME, MAX_PROJECT_TEXT, type ProjectChange as DashboardChange, type ProjectList } from "../../src/shared/projects";
+import { briefText, findDecision, findProject, findStep, listText, MAX_LOG, MAX_NAME, MAX_TEXT, nextBrief, type Project, type ProjectChange, projectOfSession, projectsIn, withWaiting } from "./agent/extensions/project/brief";
 
 type Same<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;
 
@@ -9,14 +9,19 @@ describe("the kit's copy of the dashboard's project list", () => {
 		const sameProject: Same<Project, Omit<DashboardProject, "createdAt">> = true;
 		const sameChange: Same<ProjectChange, DashboardChange> = true;
 		expect([sameProject, sameChange]).toEqual([true, true]);
-		expect([MAX_NAME, MAX_TEXT]).toEqual([MAX_PROJECT_NAME, MAX_PROJECT_TEXT]);
+		expect([MAX_NAME, MAX_TEXT, MAX_LOG]).toEqual([MAX_PROJECT_NAME, MAX_PROJECT_TEXT, MAX_PROJECT_LOG]);
 	});
 
 	test("folds every change as the dashboard's reducer does, leaving a refused one out", () => {
 		const AT = "2026-11-20T10:00:00.000Z";
 		const changes: ProjectChange[] = [
 			{ op: "create", id: "p1", name: "Migration", goal: "", at: AT },
-			{ op: "create", id: "p2", name: "Launch", goal: "Ship", at: AT },
+			{ op: "create", id: "p2", name: "Launch", goal: "Ship", at: AT, workspace: "/code/app" },
+			{ op: "create", id: "p3", name: "Scratch", goal: "", at: AT },
+			{ op: "delete", projectId: "p3" },
+			{ op: "delete", projectId: "p3" },
+			{ op: "set-workspace", projectId: "p1", workspace: "/code/api" },
+			{ op: "set-workspace", projectId: "p2", workspace: null },
 			{ op: "join", projectId: "p1", sessionId: "a" },
 			{ op: "join", projectId: "p2", sessionId: "a" },
 			{ op: "join", projectId: "p1", sessionId: "b" },
@@ -24,14 +29,22 @@ describe("the kit's copy of the dashboard's project list", () => {
 			{ op: "set-goal", projectId: "p1", goal: "Move to Postgres" },
 			{ op: "add-step", projectId: "p1", stepId: "s1", text: "Schema" },
 			{ op: "add-step", projectId: "p1", stepId: "s2", text: "Backfill" },
+			{ op: "add-step", projectId: "p1", stepId: "s2a", text: "Rows", parentId: "s2" },
+			{ op: "add-step", projectId: "p1", stepId: "s3", text: "Cut over" },
 			{ op: "set-step", projectId: "p1", stepId: "s1", done: true },
 			{ op: "edit-step", projectId: "p1", stepId: "s2", text: "Backfill the rows" },
+			{ op: "claim-steps", projectId: "p1", stepIds: ["s2", "gone"], sessionId: "a" },
 			{ op: "remove-step", projectId: "p1", stepId: "s1" },
+			{ op: "remove-step", projectId: "p1", stepId: "s2" },
+			{ op: "restore-steps", projectId: "p1", index: 0, steps: [{ id: "s2", text: "Backfill the rows", done: false, sessionId: "a" }, { id: "s2a", text: "Rows", done: false, parentId: "s2" }] },
+			{ op: "restore-steps", projectId: "p1", index: 0, steps: [{ id: "x", text: "Orphan", done: false, parentId: "gone" }] },
+			{ op: "restore-steps", projectId: "p1", index: 9, steps: [{ id: "y", text: "Too deep", done: false, parentId: "s2a" }] },
 			{ op: "add-decision", projectId: "p1", text: "Use pgvector" },
 			{ op: "add-decision", projectId: "p1", text: "Keep MySQL" },
 			{ op: "remove-decision", projectId: "p1", text: "Keep MySQL" },
 			{ op: "log", projectId: "p1", at: AT, sessionId: "a", text: "Wrote it" },
 			{ op: "log", projectId: "p1", at: AT, text: "Checked it" },
+			...Array.from({ length: MAX_PROJECT_LOG }, (_, index): ProjectChange => ({ op: "log", projectId: "p1", at: AT, text: `Line ${index}` })),
 			{ op: "archive", projectId: "p2", at: AT },
 			{ op: "restore", projectId: "p2" },
 			{ op: "archive", projectId: "p2", at: AT },
@@ -164,4 +177,45 @@ test("sub-steps fold as the dashboard's reducer folds them, and the brief number
 	expect(briefText(kit!, "me")).toContain("sub-step of step 2):\n1. [ ] Schema\n   1.1. [ ] Tables\n   1.2. [ ] Indexes\n2. [ ] Backfill");
 	expect(findStep(kit!, "1.2")?.id).toBe("s1b");
 	expect(findStep(kit!, "2")?.id).toBe("s2");
+});
+
+describe("nextBrief", () => {
+	const briefed = { ...migration, steps: [...migration.steps, { id: "s3", text: "Cut over", done: false }] };
+
+	test("gives the whole brief first, and again once the goal, the plan's steps, or the decisions changed", () => {
+		expect(nextBrief(null, briefed, "me")).toBe(briefText(briefed, "me"));
+		for (const changed of [
+			{ ...briefed, goal: "Move to MySQL" },
+			{ ...briefed, decisions: [] },
+			{ ...briefed, steps: [...briefed.steps, { id: "s4", text: "Clean up", done: false }] },
+			{ ...briefed, steps: briefed.steps.map(step => (step.id === "s2" ? { ...step, text: "Backfill" } : step)) },
+			{ ...launch, sessionIds: ["me"] },
+		])
+			expect(nextBrief(briefed, changed, "me")).toBe(briefText(changed, "me"));
+	});
+
+	test("otherwise says only the steps ticked, unticked, or taken up, by number, and the log lines others added", () => {
+		const now: Project = {
+			...briefed,
+			steps: [
+				{ id: "s1", text: "Write the schema", done: false },
+				{ id: "s2", text: "Backfill the rows", done: true },
+				{ id: "s3", text: "Cut over", done: false, sessionId: "other" },
+			],
+			log: [
+				...briefed.log,
+				{ at: "2026-11-13T09:00:00.000Z", sessionId: "other", text: "Backfilled" },
+				{ at: "2026-11-13T10:00:00.000Z", sessionId: "me", text: "Mine" },
+			],
+		};
+		expect(nextBrief(briefed, now, "me")).toBe(
+			['The project "Migration" changed since this session\'s last brief:', "Ticked: 2.", "Unticked: 1.", "Session other works on 3.", "New log lines:", "- 2026-11-13 session other: Backfilled"].join("\n"),
+		);
+		expect(nextBrief(briefed, { ...briefed, sessionIds: ["me"], log: [...briefed.log, { at: "2026-11-13T10:00:00.000Z", sessionId: "me", text: "Mine" }] }, "me")).toBeNull();
+	});
+
+	test("the brief names who works on a step not done yet", () => {
+		const claimed = { ...briefed, steps: briefed.steps.map(step => (step.id === "s3" ? { ...step, sessionId: "me" } : step.id === "s2" ? { ...step, sessionId: "other" } : step)) };
+		expect(briefText(claimed, "me")).toContain("2. [ ] Backfill the rows (session other works on it)\n3. [ ] Cut over (this session works on it)");
+	});
 });

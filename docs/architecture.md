@@ -34,7 +34,6 @@ For installation, see the [README](../README.md); for the interface, see [Using 
   - [Pilot, 2026-11-23](architecture/evals-pilot-2026-11-23.md)
 - [Activity](architecture/activity.md)
 - [Routines](architecture/routines.md)
-  - [Routines that belonged to a Bot](architecture/routines.md#routines-that-belonged-to-a-bot)
   - [The runner](architecture/routines.md#the-runner)
   - [One server runs the unattended work](architecture/routines.md#one-server-runs-the-unattended-work)
   - [Isolation sandboxes](architecture/routines.md#isolation-sandboxes)

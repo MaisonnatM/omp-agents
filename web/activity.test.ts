@@ -13,7 +13,7 @@ describe("viewOf", () => {
 		expect(pageView({ kind: "pull-requests", target: null })).toBe("pull-requests");
 		expect(pageView({ kind: "pull-requests", target: pr, files: null } as Page)).toBe("pull-requests/item");
 		expect(pageView({ kind: "pull-requests", target: pr, files: { path: null } } as Page)).toBe("pull-requests/files");
-		expect(pageView({ kind: "new", cwd: "/Users/me/code", projectId: null })).toBe("new");
+		expect(pageView({ kind: "new", cwd: "/Users/me/code", projectId: null, stepIds: [] })).toBe("new");
 		expect(pageView({ kind: "scheduled", id: null })).toBe("scheduled");
 		expect(pageView({ kind: "scheduled", id: "s1" })).toBe("scheduled/item");
 	});
