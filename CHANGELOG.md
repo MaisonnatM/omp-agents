@@ -5,6 +5,7 @@ The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-12-02
 
+- Getting started now explains how to run omp-agents on Windows through WSL, the Linux that Windows ships.
 - Titles across the dashboard now use a lighter medium weight, for a calmer look.
 - Sport section labels, the workout timer, file badges and shortcut keys no longer shout in spaced-out capitals.
 - Update notices in Notifications now show a plain grey refresh icon instead of a purple sparkle tile.

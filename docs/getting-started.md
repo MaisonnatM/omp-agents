@@ -11,6 +11,30 @@ Your first session, then the integrations that each need a sign-in.
   An existing `/login` sign-in in omp's terminal counts too; you do not need to sign in twice.
   The [Get started reference](usage/get-started.md) describes all five steps, automatic checks, and local dismissal.
 
+## On Windows, through WSL
+
+omp-agents does not run on Windows itself yet: it starts sessions through a Unix shell and talks to them over Unix sockets.
+It runs inside WSL, the Linux that Windows ships, the same way it runs on Linux.
+Nobody has tested this path end to end yet; please report what breaks.
+
+1. Use Windows 11, whose WSL shows Linux app windows on your desktop.
+   In PowerShell, run `wsl --install -d Ubuntu`, restart, and open **Ubuntu** from the Start menu.
+2. Inside Ubuntu, install the libraries the app window needs, then Git, the GitHub CLI, and Bun:
+
+   ```sh
+   sudo apt update
+   sudo apt install -y git gh unzip libnss3 libgtk-3-0 libgbm1 libasound2t64 libxss1 libxshmfence1
+   curl -fsSL https://bun.sh/install | bash
+   ```
+
+   On Ubuntu older than 24.04, the sound library is `libasound2` instead of `libasound2t64`.
+3. Install omp and sign in, as the README's [Quick start](../README.md#quick-start) says, all inside Ubuntu.
+4. Clone this repository under your Linux home folder, such as `~/code/omp-agents`, not under `/mnt/c`: sessions and worktrees on the Windows drive run much slower.
+5. Run `bun install --frozen-lockfile`, then `bun run desktop`. The dashboard opens as a window on your Windows desktop.
+
+Keep your projects inside Ubuntu too, since omp, Git, and the dashboard all run there.
+Use Ctrl where the docs say Cmd.
+
 ## Your first session
 
 1. Click **New session** at the top of the sidebar, or press Cmd+Shift+O (Ctrl+Shift+O on Linux and Windows), or S outside a text field.
