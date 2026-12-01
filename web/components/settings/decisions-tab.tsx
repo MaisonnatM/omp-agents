@@ -78,7 +78,7 @@ function RecordEntry({
 						{record.status}
 					</Badge>
 				) : null}
-				<h3 className={cn("text-[15px] font-semibold", retired && "text-muted-foreground line-through")}>{record.title}</h3>
+				<h3 className={cn("text-[15px] font-medium", retired && "text-muted-foreground line-through")}>{record.title}</h3>
 				<RecordLinks label="Supersedes" names={record.supersedes} records={records} onOpen={onOpen} />
 				<RecordLinks label="Superseded by" names={record.supersededBy} records={records} onOpen={onOpen} />
 				{expanded ? (

@@ -110,7 +110,7 @@ export function ProjectDetail({ project, sessions, workspaces, disabled, onChang
 							ref={nameField}
 							aria-label="Name"
 							readOnly={readOnly}
-							className="-mx-1.5 min-w-0 rounded-md bg-transparent px-1.5 text-xl leading-snug font-semibold outline-none enabled:hover:bg-accent/50 focus-visible:bg-background focus-visible:ring-2 focus-visible:ring-ring read-only:hover:bg-transparent"
+							className="-mx-1.5 min-w-0 rounded-md bg-transparent px-1.5 text-xl leading-snug font-medium outline-none enabled:hover:bg-accent/50 focus-visible:bg-background focus-visible:ring-2 focus-visible:ring-ring read-only:hover:bg-transparent"
 						/>
 						<textarea
 							{...activityControl("projects.goal")}

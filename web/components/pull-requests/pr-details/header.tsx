@@ -68,7 +68,7 @@ function TitleEditor({ detail, headingRef, placement, send }: { detail: PullRequ
 	);
 	return (
 		<div className="group flex min-h-7 min-w-0 items-center gap-1 sm:min-h-6">
-			<Heading ref={headingRef} tabIndex={-1} title={detail.title} className="min-w-0 flex-1 truncate text-base font-semibold leading-snug outline-none">{detail.title}</Heading>
+			<Heading ref={headingRef} tabIndex={-1} title={detail.title} className="min-w-0 flex-1 truncate text-base font-medium leading-snug outline-none">{detail.title}</Heading>
 			<span className="flex shrink-0 opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100">
 				<Button size="icon-xs" variant="ghost-muted" aria-label="Edit title" onClick={() => setTitle(detail.title)}><IconPencil className="size-3" /></Button>
 			</span>
@@ -233,7 +233,7 @@ export function DetailHeader({ pr, detail, stack, others, sessions, onOpen, onPi
 			<div className={cn("col-span-2 grid transition-[grid-template-rows] duration-200 ease-out motion-reduce:transition-none", condensed ? "grid-rows-[0fr]" : "grid-rows-[1fr]")}>
 				<div ref={foldRef} className={cn("min-h-0 overflow-hidden transition-[opacity,transform] duration-150 motion-reduce:transition-none", condensed ? "-translate-y-1 opacity-0 duration-100" : "translate-y-0 opacity-100 delay-50")} inert={condensed}>
 					<div className="mt-1 min-w-0 px-4 pb-4">
-						{detail ? <TitleEditor detail={detail} headingRef={headingRef} placement={placement} send={send} /> : <h1 ref={headingRef} tabIndex={-1} className="text-base font-semibold">{pullRequestName(pr)}</h1>}
+						{detail ? <TitleEditor detail={detail} headingRef={headingRef} placement={placement} send={send} /> : <h1 ref={headingRef} tabIndex={-1} className="text-base font-medium">{pullRequestName(pr)}</h1>}
 						{detail && <>
 							<div className="mt-2 flex min-h-5 min-w-0 items-center gap-2 text-xs text-muted-foreground"><span className="flex min-w-0 items-center gap-1.5"><Avatar person={detail.author} label={`Opened by ${detail.author.login}`} /><span className="truncate text-foreground">{detail.author.login}</span></span><span aria-hidden className="text-muted-foreground/50">·</span><Tooltip content={`Updated ${new Date(detail.updatedAt).toLocaleString()}`}><span className="shrink-0">updated {age(detail.updatedAt)} ago</span></Tooltip><CopyableCode value={`gh pr checkout ${pr.number}`} label="Copy checkout command" className="ml-auto font-mono" /></div>
 							<div className="mt-4 flex min-h-5 min-w-0 items-center gap-2 text-xs text-muted-foreground">{branches}{stats}</div>

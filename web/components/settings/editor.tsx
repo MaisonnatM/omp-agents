@@ -198,7 +198,7 @@ export function Section({ title, meta, actions, children }: { title?: string; me
 			<div className="flex min-h-7 items-center justify-between gap-4">
 				<div className="min-w-0">
 					{title && (
-						<h3 id={headingId} className="text-sm font-semibold">
+						<h3 id={headingId} className="text-sm font-medium">
 							{title}
 						</h3>
 					)}

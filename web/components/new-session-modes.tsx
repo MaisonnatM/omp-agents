@@ -13,7 +13,7 @@ export function PrivateFacts() {
 	return (
 		<section aria-label="What a private session keeps" className="mt-4">
 			<div className="mb-2 px-1">
-				<h2 className="flex items-center gap-1.5 text-[13px] font-semibold">
+				<h2 className="flex items-center gap-1.5 text-[13px] font-medium">
 					<IconLock className="size-3.5 text-muted-foreground" />
 					Private session
 				</h2>
@@ -21,7 +21,7 @@ export function PrivateFacts() {
 			<ul className="grid grid-cols-1 gap-3 sm:grid-cols-3">
 				{FACTS.map(({ icon: Icon, title, text }) => (
 					<li key={title} className="rounded-xl bg-card/80 p-3 shadow-surface-2">
-						<p className="mb-1 flex items-center gap-1.5 text-[13px] font-semibold">
+						<p className="mb-1 flex items-center gap-1.5 text-[13px] font-medium">
 							<Icon aria-hidden className="size-3.5 text-muted-foreground" />
 							{title}
 						</p>

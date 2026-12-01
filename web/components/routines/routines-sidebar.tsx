@@ -36,7 +36,7 @@ export function RoutinesSidebar({ workspace, routines, held, openId, className }
 		<aside aria-labelledby="routines-sidebar-title" className={cn("flex min-h-0 flex-col border-r border-border", className)}>
 			<header className="flex items-center gap-3 border-b border-border px-3 py-3">
 				<div className="min-w-0 flex-1">
-					<h2 id="routines-sidebar-title" className="text-sm font-semibold">
+					<h2 id="routines-sidebar-title" className="text-sm font-medium">
 						Routines
 					</h2>
 					<p className="truncate text-xs text-muted-foreground tabular-nums" title={workspace}>

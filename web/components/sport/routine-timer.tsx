@@ -286,7 +286,7 @@ export function RoutineTimer({ plan, name, items: given, checklist, sound, onClo
 						{reps ? (
 							// A set of reps has nothing to pause, so the big button ends it, as « Étape suivante » does; Space still pauses.
 							<Tooltip content="Étape suivante" shortcut={shortcutLabels("sportTimerNext")}>
-								<button type="button" className={cn(INVERTED, "grid size-20 place-items-center text-lg font-semibold")} onClick={next} {...activityControl("sport.timer.step")}>
+								<button type="button" className={cn(INVERTED, "grid size-20 place-items-center text-lg font-medium")} onClick={next} {...activityControl("sport.timer.step")}>
 									Fait
 								</button>
 							</Tooltip>
@@ -339,7 +339,7 @@ function StepView({ plan, steps, step, run, now }: StepViewProps) {
 		<>
 			<div className="flex flex-1 flex-col items-center justify-center gap-6">
 				<div className="flex flex-col items-center gap-3">
-					<p aria-live="polite" className="text-sm font-semibold tracking-widest uppercase">
+					<p aria-live="polite" className="text-sm font-medium">
 						{stepTitle(step)}
 						<span className="sr-only">
 							{paused && ", en pause"} : {item.name}
@@ -361,6 +361,7 @@ function StepView({ plan, steps, step, run, now }: StepViewProps) {
 								strokeLinecap="round"
 								strokeDasharray={CIRCUMFERENCE}
 								strokeDashoffset={CIRCUMFERENCE * done}
+								// ui-slop-ignore: the ring follows the clock, one step per second.
 								className="transition-[stroke-dashoffset] duration-1000 ease-linear motion-reduce:transition-none"
 							/>
 						</svg>
@@ -368,22 +369,22 @@ function StepView({ plan, steps, step, run, now }: StepViewProps) {
 							{clock === null ? (
 								// A set of reps keeps the ring full and still, its count where the countdown would be, drawn smaller to leave room for its label and « En pause ».
 								<>
-									<span className="text-[min(20vw,11dvh,6.5rem)] leading-none font-semibold tabular-nums">{item.reps ?? "—"}</span>
-									<span className="text-center text-xl font-semibold">{item.reps === null ? "à ton rythme" : "répétitions"}</span>
+									<span className="text-[min(20vw,11dvh,6.5rem)] leading-none font-medium tabular-nums">{item.reps ?? "—"}</span>
+									<span className="text-center text-xl font-medium">{item.reps === null ? "à ton rythme" : "répétitions"}</span>
 								</>
 							) : (
 								// A minute or more takes four characters, drawn smaller to stay inside the ring.
-								<span role="timer" className={cn("leading-none font-semibold tabular-nums", clock.length > 2 ? "text-[min(20vw,11dvh,6.5rem)]" : "text-[min(32vw,17dvh,10rem)]")}>
+								<span role="timer" className={cn("leading-none font-medium tabular-nums", clock.length > 2 ? "text-[min(20vw,11dvh,6.5rem)]" : "text-[min(32vw,17dvh,10rem)]")}>
 									{clock}
 								</span>
 							)}
 							{/* Below the digits without moving them. */}
-							{paused && <span className="absolute top-full mt-2 text-xl font-semibold tracking-widest whitespace-nowrap uppercase">En pause</span>}
+							{paused && <span className="absolute top-full mt-2 text-xl font-medium whitespace-nowrap">En pause</span>}
 						</span>
 					</div>
 				</div>
 				<div className="flex max-w-prose flex-col items-center gap-1">
-					<h2 className="text-2xl font-semibold text-balance">{item.name}</h2>
+					<h2 className="text-2xl font-medium text-balance">{item.name}</h2>
 					{side && <p className="text-base font-medium">{side}</p>}
 					{note && <p className="text-sm text-balance">{note}</p>}
 					{cue && <p className="text-sm text-balance italic">« {cue} »</p>}
@@ -424,7 +425,7 @@ function Done({ name, taken, complete, count, onClose }: DoneProps) {
 	return (
 		<div className="flex flex-1 flex-col items-center justify-center gap-3 px-6 pb-[max(2.5rem,env(safe-area-inset-bottom))] text-center">
 			{complete && <IconCircleCheck className="size-14" />}
-			<h2 aria-live="polite" className="text-4xl font-semibold">
+			<h2 aria-live="polite" className="text-4xl font-medium">
 				{complete ? "Terminé" : "Arrêté"}
 			</h2>
 			{complete && (

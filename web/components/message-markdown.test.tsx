@@ -51,7 +51,7 @@ test("lookalike hosts and ordinary links keep their original labels without serv
 test("an ordinary link loads nothing from its host, so a hostname that carries data reaches no one until clicked", () => {
 	const html = renderToStaticMarkup(<MessageMarkdown text="See https://c2VjcmV0.attacker.example/ and [Private report](https://user:secret@example.com/private?token=sensitive)" />);
 	expect(html).not.toContain("<img");
-	expect(html).toContain('<span class="font-semibold underline">Private report</span>');
+	expect(html).toContain('<span class="font-medium underline">Private report</span>');
 });
 
 test("unfinished streaming fences remain code blocks", () => {

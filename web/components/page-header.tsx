@@ -33,7 +33,7 @@ export function Header({ title, meta, status, alert = false, leading, trailing, 
 				<div className="group/reveal flex min-h-(--page-header-height) max-w-max min-w-0 grow basis-64 items-center gap-2">
 					{leading}
 					<div className="min-w-0">
-						<h2 className={cn("truncate text-sm font-semibold", !titleShown && "sr-only")}>{title}</h2>
+						<h2 className={cn("truncate text-sm font-medium", !titleShown && "sr-only")}>{title}</h2>
 						{meta !== undefined && <p className="truncate text-xs text-muted-foreground">{meta}</p>}
 					</div>
 					{trailing !== undefined && (

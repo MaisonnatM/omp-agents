@@ -5,6 +5,11 @@ The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-12-02
 
+- Titles across the dashboard now use a lighter medium weight, for a calmer look.
+- Sport section labels, the workout timer, file badges and shortcut keys no longer shout in spaced-out capitals.
+- Update notices in Notifications now show a plain grey refresh icon instead of a purple sparkle tile.
+- Progress bars and the jump-to-latest button move faster, and the button now leaves faster than it arrives.
+- Behind the scenes: agents now follow a written list of design rules for the dashboard, and a check stops the most common look-alike AI styling before it ships.
 - When an update does not start in time, Update dashboard now quotes the last line the new version printed, so you can see where it stalled.
 - The composer's `@` menu offers Projects in place of People: picking one tells the agent which project you mean, and its chip in the message opens the project.
 - Behind the scenes: agents now chain several dependent tool calls in one code step, so long sessions spend less of their context on in-between results.

@@ -18,7 +18,7 @@ export function Card({ title, meta, action, children }: { title: string; meta?: 
 	return (
 		<section aria-label={title} className="flex min-w-0 flex-col rounded-xl border border-border bg-background">
 			<div className="flex h-12 items-center gap-2 border-b border-border px-4">
-				<h3 className="text-sm font-semibold">{title}</h3>
+				<h3 className="text-sm font-medium">{title}</h3>
 				{meta && <span className="text-xs text-muted-foreground tabular-nums">{meta}</span>}
 				{action && <div className="ml-auto flex items-center">{action}</div>}
 			</div>

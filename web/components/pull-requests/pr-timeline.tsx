@@ -52,7 +52,7 @@ function ConversationCard({ detail, comment, action = "commented" }: { detail: P
 			<div className="flex min-w-0 flex-wrap items-start gap-2 px-2">
 				<div className="min-w-0 flex-1">
 					<p className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-sm">
-						<span className="font-semibold text-foreground">{comment.author.login}</span>
+						<span className="font-medium text-foreground">{comment.author.login}</span>
 						<span className="text-muted-foreground">{action}</span>
 					</p>
 					<div className="mt-1 text-xs text-muted-foreground"><RelativeTime at={comment.at} /></div>
@@ -75,7 +75,7 @@ function ConversationGroup({ detail, events }: { detail: PullRequestDetail; even
 			<Marker author={first.author} muted={!open} top />
 			<button type="button" aria-expanded={open} aria-controls={id} onClick={() => setOpen(value => !value)} className={cn("flex w-full min-w-0 items-center gap-3 py-2 text-left hover:opacity-100", FOCUS_CLASS, open ? "text-foreground" : "text-muted-foreground opacity-80")}>
 				<span className="min-w-0 flex-1">
-					<span className="block text-sm font-semibold">{events.length} {events.length === 1 ? "comment" : "comments"}</span>
+					<span className="block text-sm font-medium">{events.length} {events.length === 1 ? "comment" : "comments"}</span>
 					<span className="block truncate text-2xs text-muted-foreground">{authors.size} {authors.size === 1 ? "author" : "authors"} · <RelativeTime at={first.at} /></span>
 				</span>
 				<IconChevronDownSmall className={cn("size-3.5 shrink-0 text-muted-foreground", open && "rotate-180")} />
@@ -136,7 +136,7 @@ function CommitRow({ detail, commit }: { detail: PullRequestDetail; commit: Pull
 			<Marker author={commit.author}><IconCommits className="size-3.5" /></Marker>
 			<a href={`https://github.com/${detail.owner}/${detail.repo}/commit/${commit.sha}`} target="_blank" rel="noreferrer" aria-label={`View commit ${commit.sha}`} className={cn("group flex min-w-0 items-center gap-2.5 py-1.5", FOCUS_CLASS)}>
 				<div className="min-w-0 flex-1">
-					<div title={commit.headline} className="truncate text-sm font-semibold text-foreground group-hover:text-primary">{commit.headline || "Untitled commit"}</div>
+					<div title={commit.headline} className="truncate text-sm font-medium text-foreground group-hover:text-primary">{commit.headline || "Untitled commit"}</div>
 					<div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-2xs text-muted-foreground"><code>{commit.sha.slice(0, 7)}</code><RelativeTime at={commit.at} /></div>
 				</div>
 				<span className="ml-auto shrink-0 font-mono text-2xs"><span className="text-diff-addition-foreground">+{commit.additions}</span>{" "}<span className="text-diff-deletion">−{commit.deletions}</span></span>
@@ -153,7 +153,7 @@ function ReviewVerdict({ detail, event, verdict, stale }: { detail: PullRequestD
 			<div className="flex min-w-0 flex-wrap items-start gap-2 py-1.5">
 				<div className="min-w-0 flex-1">
 					<p className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-sm">
-						<span className="font-semibold text-foreground">{event.author.login}</span>
+						<span className="font-medium text-foreground">{event.author.login}</span>
 						<Tooltip content="Before the latest commits" disabled={!stale}><span className={cn("font-medium lowercase", stale ? "text-muted-foreground opacity-70" : tone)}>{label}{stale && <span className="sr-only">, before the latest commits</span>}</span></Tooltip>
 					</p>
 					<div className="mt-0.5 text-xs text-muted-foreground"><RelativeTime at={event.at} /></div>
@@ -172,7 +172,7 @@ function LifecycleRow({ state, author, at }: { state: "opened" | "merged" | "clo
 		<li className={ROW_CLASS}>
 			<Marker><Icon aria-hidden className="size-3.5" /></Marker>
 			<div className="py-1.5 text-sm">
-				<p className="flex flex-wrap items-center gap-1.5">{author && <span className="font-semibold">{author.login}</span>}<span className="font-semibold">Pull request {state}</span></p>
+				<p className="flex flex-wrap items-center gap-1.5">{author && <span className="font-medium">{author.login}</span>}<span className="font-medium">Pull request {state}</span></p>
 				<div className="mt-0.5 text-xs text-muted-foreground"><RelativeTime at={at} /></div>
 			</div>
 		</li>
@@ -194,7 +194,7 @@ function NewDivider() {
 	return (
 		<li className="relative mb-5 flex items-center gap-2 pl-12 py-1" aria-label="New since your last visit">
 			<span className="h-px flex-1 bg-red-500/70" />
-			<span className="text-sm font-semibold text-red-600 dark:text-red-400">New</span>
+			<span className="text-sm font-medium text-red-600 dark:text-red-400">New</span>
 		</li>
 	);
 }

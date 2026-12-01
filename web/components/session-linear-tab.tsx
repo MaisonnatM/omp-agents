@@ -124,7 +124,7 @@ function IssueDetails({ issue }: { issue: LinearIssue }) {
 				)}
 				{issue.updatedAt !== null && <span className="ml-auto min-w-0 truncate @max-[20rem]/linear-header:hidden">updated {age(issue.updatedAt)} ago</span>}
 			</div>
-			<h1 className="mt-2 text-base font-semibold">{issue.title}</h1>
+			<h1 className="mt-2 text-base font-medium">{issue.title}</h1>
 			<div className="mt-2 flex min-h-5 min-w-0 items-center gap-2 text-xs text-muted-foreground">
 				{meta.map((part, index) => (
 					<span key={part.key} className={cn("flex min-w-0 items-center gap-2", part.className)}>

@@ -41,9 +41,9 @@ function BucketTooltip({ bucket, providers, date }: { bucket: ChartBucket; provi
 			<p className="mb-3 font-medium">{date}</p>
 			<dl className="space-y-3 tabular-nums">
 				<div className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-3 border-b border-border pb-3">
-					<dt className="font-semibold">Total</dt>
+					<dt className="font-medium">Total</dt>
 					<dd className="text-end">
-						<p className="font-semibold">{full.format(bucket.tokens)} tokens</p>
+						<p className="font-medium">{full.format(bucket.tokens)} tokens</p>
 						<p className="mt-1 text-muted-foreground">{dollars(bucket.cost)} · {full.format(bucket.requests)} requests</p>
 					</dd>
 				</div>
@@ -96,7 +96,7 @@ export function ProviderTrend({ series, providers, range }: { series: Analytics[
 	return (
 		<section className="space-y-3" aria-labelledby={`${id}-title`}>
 			<div className="flex flex-wrap items-baseline justify-between gap-2">
-				<h3 id={`${id}-title`} className="text-sm font-semibold">Token usage over time</h3>
+				<h3 id={`${id}-title`} className="text-sm font-medium">Token usage over time</h3>
 				<span className="text-xs text-muted-foreground">{hourly ? "Hourly · local time" : "Daily · UTC"}</span>
 			</div>
 			<div className="min-w-0 rounded-md border border-border p-3">

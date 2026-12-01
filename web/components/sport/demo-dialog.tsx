@@ -41,7 +41,7 @@ export function DemoDialog({ title, demos, at, onAt, onClose }: DemoDialogProps)
 		<SportDialog title={`${title} · ${at + 1} sur ${demos.length}`} onClose={onClose} className="top-[6%] w-[min(40rem,calc(100vw-2rem))]" onKeyDown={keys}>
 			<div className="flex flex-col gap-4 px-5 pt-2 pb-4">
 				<div>
-					<h2 className="text-lg font-semibold">{exercise.name}</h2>
+					<h2 className="text-lg font-medium">{exercise.name}</h2>
 					{shown && <p className="text-sm text-muted-foreground">{shown}</p>}
 				</div>
 				<div className="relative aspect-video overflow-hidden rounded-xl border border-border bg-muted">

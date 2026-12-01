@@ -94,6 +94,7 @@ function Row({ sendKey, marked, label, covered = false, className, children, ...
 		observer.observe(overlay);
 		return () => observer.disconnect();
 	}, []);
+	// ui-slop-ignore: a mask that fades the chips under the overlay.
 	const fade = covered && overlayWidth > 0 ? `linear-gradient(to left, transparent ${overlayWidth}px, black ${overlayWidth + 24}px)` : undefined;
 	return (
 		<div

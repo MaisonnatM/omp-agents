@@ -100,7 +100,7 @@ export function ContextSources({ range, active }: { range: AnalyticsRange; activ
 	return (
 		<section className="space-y-3" aria-labelledby="analytics-context">
 			<div className="flex flex-wrap items-center justify-between gap-3">
-				<h3 id="analytics-context" className="text-sm font-semibold">Context sources</h3>
+				<h3 id="analytics-context" className="text-sm font-medium">Context sources</h3>
 				<div className="flex flex-wrap gap-2">
 					<Select<string>
 						items={Object.entries(workspaces).map(([value, label]) => ({ value, label }))}

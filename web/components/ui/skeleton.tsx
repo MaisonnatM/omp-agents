@@ -18,6 +18,7 @@ export function Skeleton({ width, line = false, className }: SkeletonProps) {
 			aria-hidden
 			style={{ width }}
 			className={cn(
+				// ui-slop-ignore: the loading sheen is a moving highlight, not a decorative gradient.
 				"relative block h-3 max-w-full flex-none overflow-hidden rounded-md bg-muted after:absolute after:inset-0 after:-translate-x-full after:bg-linear-to-r after:from-transparent after:via-background/70 after:to-transparent after:content-[''] motion-safe:after:animate-[skeleton-sweep_1.6s_cubic-bezier(0.22,1,0.36,1)_infinite] motion-reduce:after:hidden dark:after:via-foreground/6",
 				!line && className,
 			)}

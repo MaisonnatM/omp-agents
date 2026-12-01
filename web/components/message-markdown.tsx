@@ -132,7 +132,7 @@ function ExternalLink({ href, children, ...props }: ComponentProps<"a">) {
 					) : service ? (
 						<OrgIcon org={service} className="mr-1 inline-block align-middle" />
 					) : null}
-					<span className="font-semibold underline">{service && bare ? props.title || title.data?.title || label : children}</span>
+					<span className="font-medium underline">{service && bare ? props.title || title.data?.title || label : children}</span>
 				</>
 			) : children}
 		</a>

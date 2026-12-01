@@ -53,7 +53,7 @@ export function ImageViewer({ src, caption, index, count, detail, actions, previ
 				<div className="flex items-start justify-between gap-4">
 					<div className="min-w-0 space-y-0.5">
 						<Tooltip content={caption} side="bottom">
-							<DialogTitle className="truncate text-sm font-semibold">
+							<DialogTitle className="truncate text-sm font-medium">
 								{caption}
 							</DialogTitle>
 						</Tooltip>

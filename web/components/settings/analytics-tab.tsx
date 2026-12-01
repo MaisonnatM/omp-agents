@@ -30,7 +30,7 @@ function Stat({ label, value, hint }: { label: string; value: string; hint?: str
 	return (
 		<div className="min-w-0 rounded-md border border-border px-4 py-3">
 			<p className="text-xs text-muted-foreground">{label}</p>
-			<p className="mt-1 text-xl font-semibold tabular-nums" title={value}>{value}</p>
+			<p className="mt-1 text-xl font-medium tabular-nums" title={value}>{value}</p>
 			{hint && <p className="mt-1 text-xs text-muted-foreground">{hint}</p>}
 		</div>
 	);
@@ -45,7 +45,7 @@ function AgentSplit({ agents }: { agents: Analytics["agents"] }) {
 	const total = entries.reduce((sum, { key }) => sum + agents[key], 0);
 	return (
 		<section className="space-y-3" aria-labelledby="analytics-agents">
-			<h3 id="analytics-agents" className="text-sm font-semibold">Agent types</h3>
+			<h3 id="analytics-agents" className="text-sm font-medium">Agent types</h3>
 			<div className="flex h-3 overflow-hidden rounded-full bg-muted" role="img" aria-label={entries.map(({ key, label }) => `${label}: ${percent.format(total ? agents[key] / total : 0)}`).join(", ")}>
 				{entries.map(({ key, color }) => <span key={key} className={color} style={{ width: `${total ? (agents[key] / total) * 100 : 0}%` }} />)}
 			</div>
@@ -98,7 +98,7 @@ function UsageBody({ data }: { data: Analytics }) {
 			</Suspense>
 			<div className="grid gap-9 xl:grid-cols-2">
 				<section className="space-y-3" aria-labelledby="analytics-models">
-					<h3 id="analytics-models" className="text-sm font-semibold">Models</h3>
+					<h3 id="analytics-models" className="text-sm font-medium">Models</h3>
 					<Table label="Models by token usage" columns={["Model", "Tokens", "Requests", "Cost", "Tokens/s"]}>
 						{models.map(model => <tr key={model.selector}>
 							<RowHead title={model.selector}>
@@ -116,7 +116,7 @@ function UsageBody({ data }: { data: Analytics }) {
 					</Table>
 				</section>
 				<section className="space-y-3" aria-labelledby="analytics-workspaces">
-					<h3 id="analytics-workspaces" className="text-sm font-semibold">Workspaces</h3>
+					<h3 id="analytics-workspaces" className="text-sm font-medium">Workspaces</h3>
 					<Table label="Workspaces by token usage" columns={["Workspace", "Tokens", "Requests", "Cost"]}>
 						{workspaces.map(workspace => <tr key={workspace.cwd}>
 							<RowHead className="max-w-64 truncate" title={workspace.cwd}>{folderName(workspace.cwd) ?? workspace.cwd}</RowHead>
@@ -129,7 +129,7 @@ function UsageBody({ data }: { data: Analytics }) {
 			</div>
 			<AgentSplit agents={agents} />
 			<section className="space-y-3" aria-labelledby="analytics-tools">
-				<h3 id="analytics-tools" className="text-sm font-semibold">Tools</h3>
+				<h3 id="analytics-tools" className="text-sm font-medium">Tools</h3>
 				<Table label="Tool usage" columns={["Tool", "Calls", "Errors", "Attributed tokens"]}>
 					{tools.map(tool => <tr key={tool.name}>
 						<RowHead>{tool.name}</RowHead>
@@ -140,7 +140,7 @@ function UsageBody({ data }: { data: Analytics }) {
 				</Table>
 			</section>
 			<section className="space-y-3" aria-labelledby="analytics-sessions">
-				<h3 id="analytics-sessions" className="text-sm font-semibold">Top sessions</h3>
+				<h3 id="analytics-sessions" className="text-sm font-medium">Top sessions</h3>
 				<Table label="Top 20 sessions by token usage" columns={["Session", "Workspace", "Tokens", "Subagents", "Cost", "Models", "Last active"]} textColumns={2} wide>
 					{sessions.map(session => <SessionRow key={session.sessionId} session={session} />)}
 				</Table>

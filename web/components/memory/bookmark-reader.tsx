@@ -31,7 +31,7 @@ export function PageReader({ page }: { page: ZenBookmark }) {
 			<span className="flex size-12 items-center justify-center rounded-xl bg-surface-5 shadow-surface-2">
 				<SiteIcon hostname={hostOf(page.url)} className="size-6" />
 			</span>
-			<h2 className="line-clamp-3 text-lg font-semibold text-balance break-words">{page.title}</h2>
+			<h2 className="line-clamp-3 text-lg font-medium text-balance break-words">{page.title}</h2>
 			<div className="space-y-1">
 				<MetaRow icon={IconGlobe} label="Address">
 					<SiteAddress url={page.url} className="block truncate" />
@@ -66,7 +66,7 @@ export function PostReader({ post }: { post: XBookmark }) {
 					<SiteIcon hostname={hostOf(post.url)} className="size-5" />
 				</span>
 				<span className="min-w-0 flex-1">
-					<span className="block truncate text-base font-semibold">{post.name}</span>
+					<span className="block truncate text-base font-medium">{post.name}</span>
 					<span className="block truncate text-sm text-muted-foreground">{post.handle}</span>
 				</span>
 			</header>

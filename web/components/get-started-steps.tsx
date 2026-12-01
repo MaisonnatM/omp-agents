@@ -52,7 +52,7 @@ function DoneBadge({ done, need }: { done: boolean; need: Need }) {
 export function StepHeader({ id, title, children }: { id: string; title: string; children: ReactNode }) {
 	return (
 		<header className="space-y-1.5">
-			<h2 id={id} tabIndex={-1} className="text-lg font-semibold tracking-tight text-balance outline-none">
+			<h2 id={id} tabIndex={-1} className="text-lg font-medium tracking-tight text-balance outline-none">
 				{title}
 			</h2>
 			<p className="max-w-prose text-[13px] text-pretty text-muted-foreground">{children}</p>

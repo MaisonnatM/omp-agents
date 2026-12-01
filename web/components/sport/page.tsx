@@ -109,7 +109,7 @@ export function SportPage({ state, route, disabled, onChange }: SportPageProps) 
 						{route.tab === "week" &&
 							(plan === null ? (
 								<div className="mx-auto flex max-w-xl flex-col gap-2 px-6 py-10 text-sm">
-									<h2 className="text-base font-semibold">Pas encore de plan</h2>
+									<h2 className="text-base font-medium">Pas encore de plan</h2>
 									<p className="text-muted-foreground">Une session écrit le plan avec son outil sport. Demande-lui par exemple :</p>
 									<blockquote className="rounded-lg border border-border bg-card px-4 py-3">« {ASK_FOR_PLAN} »</blockquote>
 									<p className="text-muted-foreground">La semaine s'affiche ici dès qu'elle l'enregistre. En attendant, « Séance libre » note une séance au journal.</p>

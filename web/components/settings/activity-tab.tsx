@@ -18,7 +18,7 @@ const minutes = (ms: number): string => `${full.format(Math.round(ms / 60_000))}
 function Section({ id, title, children }: { id: string; title: string; children: ReactNode }) {
 	return (
 		<section className="space-y-3" aria-labelledby={id}>
-			<h3 id={id} className="text-sm font-semibold">{title}</h3>
+			<h3 id={id} className="text-sm font-medium">{title}</h3>
 			{children}
 		</section>
 	);

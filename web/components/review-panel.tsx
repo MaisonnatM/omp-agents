@@ -85,7 +85,7 @@ function Wipe({ change, pins, onPin }: { change: BeforeAfter; pins: readonly Pin
 				{pins.map((pin, at) => (
 					<span
 						key={pin.id}
-						className="pointer-events-none absolute grid size-5 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full bg-primary text-2xs font-semibold text-primary-foreground ring-2 ring-background"
+						className="pointer-events-none absolute grid size-5 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full bg-primary text-2xs font-medium text-primary-foreground ring-2 ring-background"
 						style={{ left: `${pin.x}%`, top: `${pin.y}%` }}
 					>
 						{at + 1}
@@ -155,7 +155,7 @@ function ChangeRequest({ change, draft, update, live }: { change: BeforeAfter; d
 				</label>
 				{draft.pins.map((pin, at) => (
 					<div key={pin.id} className="flex items-center gap-1.5">
-						<span className="grid size-5 shrink-0 place-items-center rounded-full bg-primary text-2xs font-semibold text-primary-foreground">{at + 1}</span>
+						<span className="grid size-5 shrink-0 place-items-center rounded-full bg-primary text-2xs font-medium text-primary-foreground">{at + 1}</span>
 						<input
 							aria-label={`What should change at pin ${at + 1}`}
 							value={pin.note}

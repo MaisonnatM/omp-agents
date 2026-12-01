@@ -13,7 +13,7 @@ export function Stats({ cells }: { cells: { label: string; value: string }[] }) 
 		<dl className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-border bg-border sm:grid-cols-4">
 			{cells.map(({ label, value }) => (
 				<div key={label} className="bg-background px-3 py-2">
-					<dt className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">{label}</dt>
+					<dt className="text-[11px] font-medium text-muted-foreground">{label}</dt>
 					<dd className="text-sm font-medium text-pretty break-words tabular-nums">{value}</dd>
 				</div>
 			))}
@@ -36,7 +36,7 @@ export function SummaryDialog({ saved: { log, minutes, beaten, test }, plan, onC
 			<div className="flex flex-col gap-4 px-5 pt-3 pb-4">
 				<div>
 					<p className="text-xs text-muted-foreground">{shortDate(log.date)}</p>
-					<h2 className="text-lg font-semibold">{log.title}</h2>
+					<h2 className="text-lg font-medium">{log.title}</h2>
 				</div>
 				<Stats
 					cells={[

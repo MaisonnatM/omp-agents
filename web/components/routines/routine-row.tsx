@@ -219,7 +219,7 @@ export function RoutineDetail({ routine, held, connected, now }: RoutineDetailPr
 			<div className="relative grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 pb-4">
 				<RoutineFace id={id} className={cn("row-span-3 mt-0.5 size-10", !here && "opacity-60")} />
 				<div className="flex min-h-8 items-center gap-2">
-					<h2 className="truncate text-base font-semibold">{name}</h2>
+					<h2 className="truncate text-base font-medium">{name}</h2>
 					<div className="ml-auto flex shrink-0 items-center gap-3">
 						<Button
 							variant="outline"

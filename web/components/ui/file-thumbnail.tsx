@@ -159,7 +159,7 @@ function FileThumbnail({ file, size, radius, className }: FileThumbnailProps) {
             {snippet}
           </p>
           {extension && (
-            <span className="absolute bottom-1 left-1 rounded-sm bg-background px-1 text-[9px] font-medium uppercase leading-[14px] text-muted-foreground outline-1 -outline-offset-1 outline-black/10 dark:outline-white/10">
+            <span className="absolute bottom-1 left-1 rounded-sm bg-background px-1 text-[9px] font-medium leading-[14px] text-muted-foreground outline-1 -outline-offset-1 outline-black/10 dark:outline-white/10">
               {extension}
             </span>
           )}
@@ -194,7 +194,7 @@ function FileThumbnail({ file, size, radius, className }: FileThumbnailProps) {
             <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" />
             <path d="M14 3v5h5" />
           </svg>
-          {extension && <span className="max-w-full truncate px-1 text-[9px] font-medium uppercase leading-none">{extension}</span>}
+          {extension && <span className="max-w-full truncate px-1 text-[9px] font-medium leading-none">{extension}</span>}
         </div>
       )}
     </div>

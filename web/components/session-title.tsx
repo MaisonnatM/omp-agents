@@ -109,7 +109,7 @@ function TitleField({ title, onRename, onClose }: { title: string; onRename: (ti
 					event.stopPropagation();
 					close(true);
 				}}
-				className="h-7 w-80 min-w-0 max-w-full rounded-md border border-input bg-background px-2 text-sm font-semibold outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+				className="h-7 w-80 min-w-0 max-w-full rounded-md border border-input bg-background px-2 text-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
 			/>
 		</form>
 	);

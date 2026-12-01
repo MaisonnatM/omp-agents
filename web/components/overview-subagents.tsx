@@ -181,7 +181,7 @@ function RunnerCard({ seat, links }: { seat: ArenaSeat; links: SubagentLinksValu
 				>
 					<div className="flex min-w-0 items-center gap-1.5 text-[13px]">
 						<span className="sr-only">Runner </span>
-						<span className={cn("inline-flex h-4 min-w-4 shrink-0 items-center justify-center rounded px-0.5 text-2xs font-semibold tabular-nums", won ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400" : "bg-muted text-muted-foreground")}>{seat.seat}</span>
+						<span className={cn("inline-flex h-4 min-w-4 shrink-0 items-center justify-center rounded px-0.5 text-2xs font-medium tabular-nums", won ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400" : "bg-muted text-muted-foreground")}>{seat.seat}</span>
 						<span className="truncate text-muted-foreground">{agent.id}</span>
 						<span className="ml-auto flex shrink-0 items-center gap-1 text-xs text-muted-foreground">
 							<StatusDot status={agent.status} />

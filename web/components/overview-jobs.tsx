@@ -132,7 +132,7 @@ function ProgressLine({ job, progress, elapsed }: { job: BackgroundJob; progress
 		<>
 			<span className="col-start-2 flex items-center gap-2 text-xs text-muted-foreground">
 				<span role="progressbar" aria-valuemin={0} aria-valuemax={total} aria-valuenow={done} className="flex h-1 flex-1 overflow-hidden rounded-full bg-foreground/10">
-					<span className={cn("h-full transition-[width] duration-400 motion-reduce:transition-none", job.state === "done" ? "bg-emerald-500" : "bg-foreground")} style={{ width: `${((done - failShare) / total) * 100}%` }} />
+					<span className={cn("h-full transition-[width] duration-300 motion-reduce:transition-none", job.state === "done" ? "bg-emerald-500" : "bg-foreground")} style={{ width: `${((done - failShare) / total) * 100}%` }} />
 					{failShare > 0 && <span className="h-full bg-red-500" style={{ width: `${(failShare / total) * 100}%` }} />}
 				</span>
 				<span className="shrink-0 tabular-nums text-foreground">

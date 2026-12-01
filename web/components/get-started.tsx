@@ -69,7 +69,7 @@ function ProgressRing({ done, total }: { done: number; total: number }) {
 				strokeLinecap="round"
 				strokeDasharray={circumference}
 				strokeDashoffset={circumference * (1 - done / total)}
-				className="stroke-emerald-500 transition-[stroke-dashoffset] duration-500 ease-out motion-reduce:transition-none"
+				className="stroke-emerald-500 transition-[stroke-dashoffset] duration-300 ease-out motion-reduce:transition-none"
 			/>
 		</svg>
 	);
@@ -94,7 +94,7 @@ function Welcome({ titleId, done, onStart, onDismiss }: { titleId: string; done:
 			<div className="m-auto flex w-full max-w-md flex-col items-center gap-7 py-6 text-center motion-safe:animate-in motion-safe:duration-300 motion-safe:fade-in-0 motion-safe:slide-in-from-bottom-2">
 				<AppMark className="size-9" />
 				<div className="space-y-2">
-					<h2 id={titleId} tabIndex={-1} className="text-2xl font-semibold tracking-tight text-balance outline-none">
+					<h2 id={titleId} tabIndex={-1} className="text-2xl font-medium tracking-tight text-balance outline-none">
 						Welcome to omp agents
 					</h2>
 					<p className="text-sm text-pretty text-muted-foreground">One place to start omp coding sessions, follow the ones in your terminals, and review what they did. Two steps are required; the rest can wait.</p>

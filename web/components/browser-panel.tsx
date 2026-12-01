@@ -217,6 +217,7 @@ function BrowserTabStrip({ pages, active, onClose }: { pages: readonly ReviewPag
 							divided && "before:absolute before:top-2 before:bottom-2 before:-left-px before:w-px before:bg-border group-hover/tab:before:hidden",
 							// The selected tab's feet curve into the toolbar below it, as in Chrome.
 							selected &&
+								// ui-slop-ignore: the radial gradients cut the curve's shape; nothing shows a color ramp.
 								"before:absolute before:bottom-0 before:-left-2 before:size-2 before:bg-[radial-gradient(circle_at_0_0,transparent_0.5rem,var(--color-background)_calc(0.5rem+0.5px))] after:absolute after:-right-2 after:bottom-0 after:size-2 after:bg-[radial-gradient(circle_at_100%_0,transparent_0.5rem,var(--color-background)_calc(0.5rem+0.5px))]",
 						)}
 					>

@@ -23,7 +23,7 @@ export function ProgressTab({ state, today }: { state: SportState; today: string
 				{cards.map(entry => (
 					<Radio key={figureId(entry.figure)} value={figureId(entry.figure)} {...activityControl("sport.progress.card")} className="flex min-w-0 cursor-pointer flex-col items-start gap-0.5 rounded-xl border border-border bg-card px-3.5 py-3 text-left outline-none hover:bg-accent/40 focus-visible:ring-2 focus-visible:ring-ring data-[checked]:border-primary data-[checked]:ring-1 data-[checked]:ring-primary">
 						<span className="max-w-full text-xs text-pretty text-muted-foreground">{entry.label}</span>
-						<span className="text-2xl font-semibold tabular-nums">{entry.value}</span>
+						<span className="text-2xl font-medium tabular-nums">{entry.value}</span>
 						<span className="max-w-full text-xs text-pretty text-muted-foreground">{entry.detail}</span>
 					</Radio>
 				))}
@@ -31,7 +31,7 @@ export function ProgressTab({ state, today }: { state: SportState; today: string
 			<section aria-label={chart.title} className="flex flex-col gap-3 rounded-xl border border-border p-4">
 				<header className="flex flex-wrap items-start justify-between gap-3">
 					<div className="min-w-0">
-						<h2 className="text-sm font-semibold">{chart.title}</h2>
+						<h2 className="text-sm font-medium">{chart.title}</h2>
 						{chart.sentence && <p className="text-xs text-muted-foreground">{chart.sentence}</p>}
 					</div>
 					<SegmentedTabs value={range.id} onValueChange={value => setRange(RANGES.find(({ id }) => id === value) ?? range)} activation="manual">
@@ -60,7 +60,7 @@ function Records({ state }: { state: SportState }) {
 	const rows = recordRows(state, records(state));
 	return (
 		<section aria-label="Records" className="rounded-xl border border-border p-4">
-			<h2 className="text-sm font-semibold">Records</h2>
+			<h2 className="text-sm font-medium">Records</h2>
 			<p className="text-xs text-muted-foreground">Ta meilleure marque sur chaque mesure, depuis le début.</p>
 			{rows.length === 0 ? (
 				<p className="pt-3 text-sm text-muted-foreground">Aucun record pour l'instant. Ils viennent avec les tests et les séances notées.</p>

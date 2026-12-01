@@ -68,7 +68,7 @@ export const AppSidebar = memo(function AppSidebar({
 			</div>
 			<div className="mx-2 flex h-8 shrink-0 items-center gap-1.5 pl-2">
 				<AppMark className="size-4 shrink-0" />
-				<span aria-hidden className="text-[15px] font-semibold tracking-tight">omp</span>
+				<span aria-hidden className="text-[15px] font-medium tracking-tight">omp</span>
 				<Tooltip content="Command menu" shortcut={shortcutLabels("switcher")} side="bottom">
 					<Button {...activityControl("sidebar.command-menu")} variant="ghost" size="icon-compact" className="ml-auto shrink-0 text-muted-foreground" aria-label="Command menu" onClick={onSearch}>
 						<IconMagnifyingGlass />
