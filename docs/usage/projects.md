@@ -21,7 +21,7 @@ Every session in it gets that brief when it starts, so a new session knows where
 - An open project's page has an arrow back to the table, and its header says when it started, or when it was archived.
 - Edit the project's name and goal in place: Enter or leaving the field saves, Escape drops your edit.
 - Under them, a large percentage and a progress bar show how much of the plan is done, out of how many steps.
-- **Up next** names the first step left to do that has no sub-step left under it, with its number and its group: **Mark done** ticks it and moves the box to the step after it, opening that step's group, and **Start session** opens a new session in the project on it.
+- **Up next** names the first step left to do that has no sub-step left under it and that no running session works on, with its number and its group: **Mark done** ticks it and moves the box to the step after it, opening that step's group, and **Start session** opens a new session in the project on it.
 - **Plan** is a checklist grouped by step: each step heads its group, with its sub-steps under it and a small bar of how many of them are done, such as 2/7. Groups with work left come first and finished ones go last.
 - Only the group holding the step up next starts open; its chevron opens or closes a group, and **Expand all** or **Collapse all** does every group at once.
 - Tick a step's box, click its text to edit it, remove it, or add one in the field at the plan's foot.
@@ -41,7 +41,9 @@ Every session in it gets that brief when it starts, so a new session knows where
 
 - Before its first prompt, a session in a project gets the brief: the goal, the plan with what is done and which session works on each step, the decisions, and the 10 newest log lines.
   When the goal, the plan's steps, or the decisions change, its next prompt gets the whole brief again; when only ticks, who works on a step, or the log change, it gets a short note of just those.
-- An agent ticks a step with its `project_update` tool when it finishes one, logs a line on what it did, and records a decision you settle.
+- An agent claims a step with its `project_update` tool before it starts it, with the step's sub-steps left to do, so every other session in the project reads in its brief that the step is taken and picks another; it is refused a step another session works on, unless you ask for that step.
+- Ending a session with **End session** frees the steps it claimed and left unfinished, and the other sessions' next brief says so.
+- An agent ticks a step with `project_update` when it finishes one, logs a line on what it did, and records a decision you settle.
 - An agent can also list every project with `project_list`, and with `project_update` create one, rename it, set its goal or its Workspace, edit its plan and decisions, archive, restore, or delete it, and join or leave it, on any project you name.
   It can add a whole plan, with its sub-steps, in one call.
 - A project keeps its 500 newest log lines.

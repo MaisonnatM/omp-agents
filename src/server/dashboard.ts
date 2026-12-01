@@ -699,7 +699,7 @@ export class Dashboard {
 
 	/**
 	 * Ends `session` as **End session** does, then removes the linked worktree it worked in: the one its bash calls last ran in, else its own directory's.
-	 * The continue it waits on goes with it.
+	 * The continue it waits on goes with it, and the plan steps it left undone are free again.
 	 */
 	async #endLive(session: LiveSession): Promise<void> {
 		const { sessionId } = session;
@@ -709,6 +709,7 @@ export class Dashboard {
 			worktree => this.#endedWorktrees.record(sessionId, worktree),
 		);
 		this.#autoContinue.cancel(sessionId);
+		this.#lists.applyModule("projects", { op: "release-steps", sessionId });
 	}
 
 	/**

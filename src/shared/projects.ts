@@ -13,7 +13,7 @@ export interface ProjectStep {
 	done: boolean;
 	/** The top-level step it sits under; a sub-step has none of its own, so a plan nests two levels at most. */
 	parentId?: string;
-	/** The session working on it, which a session started on the step claims. */
+	/** The session working on it: one started on the step, or one that claimed it; ending that session frees a step left to do. */
 	sessionId?: string;
 }
 
@@ -70,7 +70,8 @@ export type ProjectChange =
 	| { op: "remove-decision"; projectId: string; text: string }
 	| { op: "log"; projectId: string; at: string; sessionId?: string; text: string }
 	| { op: "join"; projectId: string; sessionId: string }
-	| { op: "leave"; sessionId: string };
+	| { op: "leave"; sessionId: string }
+	| { op: "release-steps"; sessionId: string };
 
 /** The characters a project's name holds at most. */
 export const MAX_PROJECT_NAME = 200;
@@ -126,6 +127,7 @@ const CHANGE_SHAPES: { [Op in ProjectChange["op"]]: Shape<Omit<Extract<ProjectCh
 	log: { projectId: isNonEmpty, at: isNonEmpty, sessionId: optional(isNonEmpty), text: isLine },
 	join: { projectId: isNonEmpty, sessionId: isNonEmpty },
 	leave: { sessionId: isNonEmpty },
+	"release-steps": { sessionId: isNonEmpty },
 };
 
 const isChange = tagged<ProjectChange, "op">("op", CHANGE_SHAPES);
@@ -302,6 +304,8 @@ export function applyProjectChange(list: ProjectList, change: ProjectChange): Pa
 		}
 		case "leave":
 			return { ok: leave(list, change.sessionId) };
+		case "release-steps":
+			return { ok: release(list, change.sessionId) };
 	}
 }
 
@@ -309,4 +313,16 @@ export function applyProjectChange(list: ProjectList, change: ProjectChange): Pa
 function leave(list: ProjectList, sessionId: string): ProjectList {
 	if (!list.projects.some(project => project.sessionIds.includes(sessionId))) return list;
 	return { projects: list.projects.map(project => (project.sessionIds.includes(sessionId) ? { ...project, sessionIds: project.sessionIds.filter(id => id !== sessionId) } : project)) };
+}
+
+/** `list` with session `sessionId` on no step left to do, in every project, the same object when it held none; a done step keeps who did it. */
+function release(list: ProjectList, sessionId: string): ProjectList {
+	const holds = (step: ProjectStep): boolean => !step.done && step.sessionId === sessionId;
+	if (!list.projects.some(project => project.steps.some(holds))) return list;
+	const free = (step: ProjectStep): ProjectStep => {
+		if (!holds(step)) return step;
+		const { sessionId: _, ...freed } = step;
+		return freed;
+	};
+	return { projects: list.projects.map(project => (project.steps.some(holds) ? { ...project, steps: project.steps.map(free) } : project)) };
 }

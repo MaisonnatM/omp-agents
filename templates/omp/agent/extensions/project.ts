@@ -1,9 +1,9 @@
 // Projects: a session in an omp-agents dashboard project gets its brief, the goal, plan, decisions, and newest log
 // lines, at its first prompt and again whenever its goal, plan, or decisions changed since, and a short note of the steps
-// ticked or taken up and the new log lines when only those changed; and two tools.
+// ticked, taken up, or freed and the new log lines when only those changed; and two tools.
 // `project_list` lists every project; `project_update` makes any change the Projects page makes, on any project:
 // create, rename, set the goal or the Workspace, archive, restore, delete, edit the plan and the decisions, log, and
-// join or leave.
+// join or leave; and it claims a step for the session, so the other sessions in the project leave it.
 // Changes go to the dashboard's project inbox, one file each, which the dashboard server applies and deletes, so it
 // stays the only writer of project-list.json and a change left while it is down waits for it.
 import { randomUUID } from "node:crypto";
@@ -81,13 +81,13 @@ export default function project(pi: ExtensionAPI) {
 	});
 	const update = z.object({
 		action: z
-			.enum(["create", "rename", "set_goal", "set_workspace", "archive", "restore", "delete", "add_step", "edit_step", "tick", "untick", "remove_step", "add_decision", "remove_decision", "log", "join", "leave"])
+			.enum(["create", "rename", "set_goal", "set_workspace", "archive", "restore", "delete", "add_step", "edit_step", "tick", "untick", "claim", "remove_step", "add_decision", "remove_decision", "log", "join", "leave"])
 			.describe("the change to make"),
 		projectId: z.string().max(MAX_NAME).optional().describe("the project's id or name, from project_list; defaults to this session's project"),
 		name: z.string().max(MAX_NAME).optional().describe("create, rename: the project's name"),
 		goal: z.string().max(MAX_TEXT).optional().describe("create, set_goal: the project's goal; empty clears it"),
 		workspace: z.string().max(MAX_TEXT).optional().describe("create, set_workspace: the Workspace directory the project belongs to; set_workspace with it empty makes the project belong to every Workspace"),
-		step: z.string().max(MAX_TEXT).optional().describe("edit_step, tick, untick, remove_step: the step's number in the brief's plan, such as 2 or 2.1, or its exact text"),
+		step: z.string().max(MAX_TEXT).optional().describe("edit_step, tick, untick, claim, remove_step: the step's number in the brief's plan, such as 2 or 2.1, or its exact text"),
 		parent: z.string().max(MAX_TEXT).optional().describe("add_step: the top-level step to add it under as a sub-step, by number or exact text; a plan nests two levels at most"),
 		text: z.string().max(MAX_TEXT).optional().describe("add_step, edit_step, add_decision, log: one line; remove_decision: the decision's number in the brief, or its exact text"),
 		steps: z
@@ -103,7 +103,7 @@ export default function project(pi: ExtensionAPI) {
 		label: "Project update",
 		description: [
 			"Change any omp-agents dashboard project, as its page does; a session is in one project at most, so join leaves any other.",
-			"When you finish a step of your project's plan, tick it and log one line on what you did.",
+			"Before you start a step of your project's plan, claim it, so the other sessions leave it to you; when you finish it, tick it and log one line on what you did.",
 			"Record a decision the user settles with add_decision, and add a step only for work the plan is missing.",
 		].join(" "),
 		parameters: update,
@@ -178,6 +178,18 @@ export default function project(pi: ExtensionAPI) {
 					if (!line) return reply("add_step needs text.", true);
 					INBOX.leave({ op: "add-step", projectId, stepId: randomUUID(), text: line, ...(parent ? { parentId: parent.id } : {}) });
 					return reply(`Added the step "${line}" to ${target.name}${under}.`);
+				}
+				case "claim": {
+					if (!input.step) return reply("claim needs the step's number or text.", true);
+					const step = findStep(target, input.step);
+					if (!step) return reply(`No step "${input.step}" in the plan of ${target.name}.`, true);
+					if (step.done) return reply(`"${step.text}" is done already.`, true);
+					// A step comes with its sub-steps left to do, as the Projects page hands a step to a session it starts.
+					const steps = [step, ...target.steps.filter(each => each.parentId === step.id && !each.done)];
+					const taken = steps.find(each => each.sessionId !== undefined && each.sessionId !== sessionId);
+					if (taken) return reply(`Session ${taken.sessionId} works on "${taken.text}" already. Pick a step no session works on, and work on this one only when the user asks you to.`, true);
+					INBOX.leave({ op: "claim-steps", projectId, stepIds: steps.map(each => each.id), sessionId });
+					return reply(`Claimed "${step.text}"${steps.length > 1 ? ` with its ${steps.length - 1} sub-steps left to do` : ""}; the other sessions in ${target.name} now see that this session works on it.`);
 				}
 				case "edit_step":
 				case "tick":
