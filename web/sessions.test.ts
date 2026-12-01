@@ -250,6 +250,7 @@ describe("sidebarSessions", () => {
 			{ kind: "live", instanceId: "i-h1", agentId: null },
 			{ kind: "live", instanceId: "i-h2", agentId: null },
 			{ kind: "past", sessionId: "p2" },
+			{ kind: "past", sessionId: "p1" },
 		]);
 	});
 

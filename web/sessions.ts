@@ -280,9 +280,12 @@ export function projectGroups(lists: SidebarSessions, projects: readonly Project
 	};
 }
 
-/** Every row of the sessions tab in its order, which the previous and next session keys walk: each project's, pinned, then each workspace's, then the root Waiting section's, then the ended ones. */
+/** The rows Past lists: the unpinned interrupted and ended sessions of `lists`, newest first. */
+export const pastRows = (lists: SidebarSessions): PastSession[] => [...lists.interrupted, ...lists.ended].toSorted(newestPastFirst);
+
+/** Every row of the sessions tab in its order, which the previous and next session keys walk: each project's, pinned, then each workspace's, then the root Waiting section's, then Past's. */
 export function listedViews(lists: SidebarSessions, projects: readonly ProjectGroup[], groups: readonly WorkspaceGroup[]): View[] {
-	const { pinned, ended } = lists;
+	const { pinned } = lists;
 	const live = (hosts: RosterHost[]): View[] => hosts.map(({ instanceId }) => ({ kind: "live", instanceId, agentId: null }));
 	const saved = (sessions: PastSession[]): View[] => sessions.map(({ sessionId }) => ({ kind: "past", sessionId }));
 	return [
@@ -291,6 +294,6 @@ export function listedViews(lists: SidebarSessions, projects: readonly ProjectGr
 		...saved(pinned.past),
 		...groups.flatMap(group => [...live(group.hosts.filter(host => !awaitsScheduled(host))), ...saved(group.past)]),
 		...groups.flatMap(group => live(group.hosts.filter(awaitsScheduled))),
-		...saved(ended),
+		...saved(pastRows(lists)),
 	];
 }

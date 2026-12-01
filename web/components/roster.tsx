@@ -1,6 +1,6 @@
 /** The left sidebar's roster: the projects, then the Workspaces section, whose label picks the workspace, and its search, then the pinned sessions, each workspace's sessions, and the past ones. */
 import { IconArrowLoopDownLeft, IconCalendarClock, IconDotGrid1x3Horizontal, IconFlag1, IconFolder1, IconFolderOpen, IconLoader, IconMagnifyingGlass, IconPin, IconPlusSmall } from "central-icons";
-import { type ReactNode, useContext, useState } from "react";
+import { type ReactNode, useContext, useMemo, useState } from "react";
 import { awaitsScheduled, type PastSession, type RosterHost, type View } from "../../src/shared/sessions";
 import type { Workspace } from "../../src/shared/workspaces";
 import { SidebarGroup, SidebarGroupAction, SidebarGroupActions, SidebarGroupLabel, SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "@/components/ui/sidebar";
@@ -9,7 +9,7 @@ import { cn } from "@/lib/utils";
 import { needsYou } from "../attention";
 import { workspaceName } from "../../src/shared/workspaces";
 import { ALL_WORKSPACES, sessionsWaiting } from "../labels";
-import { type ProjectGroup, type RosterFolder, rosterFolders, rowPlacement, type SidebarSessions, type WorkspaceGroup } from "../sessions";
+import { pastRows, type ProjectGroup, type RosterFolder, rosterFolders, rowPlacement, type SidebarSessions, type WorkspaceGroup } from "../sessions";
 import { shortcutLabels, useShortcuts } from "../shortcuts";
 import { useStoredKeys, useStoredState } from "../stored-state";
 import { CommandPicker } from "./command-picker";
@@ -197,7 +197,7 @@ interface RosterProps {
 	projects: ProjectGroup[];
 	/** The pinned sessions' ids, which a project folder's rows mark as pinned. */
 	pinnedIds: ReadonlySet<string>;
-	/** The live and interrupted sessions of `lists` by workspace. */
+	/** The live sessions of `lists` by workspace. */
 	groups: WorkspaceGroup[];
 	/** What the search field holds; it narrows `lists`. */
 	query: string;
@@ -240,7 +240,7 @@ function PinnedGroup({ pinned, open, showWorkspace, onTogglePin }: PinnedGroupPr
 }
 
 /**
- * The roster: each workspace holds its live and interrupted sessions, the busy ones first, and Past lists the ended ones,
+ * The roster: each workspace holds its live sessions, the busy ones first, and Past lists the interrupted and ended ones,
  * even one on screen that Past does not show.
  */
 export function Roster({ workspaces, lists, projects, pinnedIds, groups, query, onQuery, onTogglePin, open, projectOpen, onPickWorkspace }: RosterProps) {
@@ -267,7 +267,8 @@ export function Roster({ workspaces, lists, projects, pinnedIds, groups, query, 
 					},
 				},
 	);
-	const { pinned, interrupted, ended } = lists;
+	const { pinned, interrupted } = lists;
+	const pastSessions = useMemo(() => pastRows(lists), [lists]);
 	const waitingHosts = groups.flatMap(group => group.hosts.filter(awaitsScheduled));
 	const resumingAll = resumeAll?.phase === "starting";
 	/** The search field narrows the lists, so a workspace left empty hides rather than showing no sessions. */
@@ -280,8 +281,8 @@ export function Roster({ workspaces, lists, projects, pinnedIds, groups, query, 
 	const pastRow = (session: PastSession, isPinned: boolean, badged: boolean) => (
 		<PastRow key={session.sessionId} session={session} pinned={isPinned} placement={rowPlacement(open, { kind: "past", sessionId: session.sessionId })} showWorkspace={badged} onTogglePin={onTogglePin} />
 	);
-	const hiddenPast = ended.length - pastShown;
-	const nothing = pinned.hosts.length + pinned.past.length === 0 && projects.every(group => group.hosts.length + group.past.length === 0) && folders.shown.every(folder => folder.rows === 0) && ended.length === 0;
+	const hiddenPast = pastSessions.length - pastShown;
+	const nothing = pinned.hosts.length + pinned.past.length === 0 && projects.every(group => group.hosts.length + group.past.length === 0) && folders.shown.every(folder => folder.rows === 0) && pastSessions.length === 0;
 	const projectRow = (session: RosterHost | PastSession) => {
 		const isPinned = pinnedIds.has(session.sessionId);
 		return "instanceId" in session ? hostRow(session, isPinned, showWorkspace) : pastRow(session, isPinned, showWorkspace);
@@ -374,14 +375,14 @@ export function Roster({ workspaces, lists, projects, pinnedIds, groups, query, 
 					</SidebarMenu>
 				</SidebarGroup>
 			)}
-			{(!filtering || ended.length > 0) && (
+			{(!filtering || pastSessions.length > 0) && (
 				<SidebarGroup collapsible open={pastOpen} onOpenChange={setPastOpen}>
 					<SidebarGroupLabel>
-						{ended.length === 0 ? "No past sessions" : "Past"}
-						{ended.length > 0 && <span className="tabular-nums text-muted-foreground/70">{ended.length}</span>}
+						{pastSessions.length === 0 ? "No past sessions" : "Past"}
+						{pastSessions.length > 0 && <span className="tabular-nums text-muted-foreground/70">{pastSessions.length}</span>}
 					</SidebarGroupLabel>
 					<SidebarMenu aria-label="Past omp sessions" className="gap-px">
-						{ended.slice(0, pastShown).map(session => pastRow(session, false, showWorkspace))}
+						{pastSessions.slice(0, pastShown).map(session => pastRow(session, false, showWorkspace))}
 						{hiddenPast > 0 && (
 							<SidebarMenuItem>
 								<SidebarMenuButton className="text-muted-foreground" onClick={() => setPastShown(shown => shown + PAST_PAGE)}>
