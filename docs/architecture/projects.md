@@ -48,7 +48,7 @@ The page's Up next, `upNext` in `src/shared/projects.ts`, passes over a step a r
 
 `set-keep-going` sets a project's `keepGoing`, which the page's **Keep going** switch sends; settings sync carries no switch, so each machine keeps its own, as it keeps its sessions.
 `KeepGoing` in `src/server/keep-going.ts` reads the pull request list the activity check reads, beside `PullRequestWatches`, and remembers each pull request's last state in memory.
-On the server that holds the owner lock, a pull request that goes from `draft` to `open` hands each live session linking it, which holds a step left to do in an open project with the switch on, the step `keepGoingStep` picks: Up next's pick, passing over steps that running sessions and that session hold.
-It applies `claim-steps` for that step and its sub-steps left to do, a `log` line signed with the session, and sends the session a follow-up naming the step's number and text; with no free step it does nothing.
+On the server that holds the owner lock, a pull request that goes from `draft` to `open` hands each live session that submitted it, which holds a step left to do in an open project with the switch on, the step `keepGoingStep` picks: Up next's pick, passing over steps that running sessions and that session hold.
+It applies `claim-steps` for that step and its sub-steps left to do, a `log` line signed with the session, and sends the session a follow-up naming the step's number and text, logging a line when that follow-up fails; with no free step it does nothing.
 `KeepGoing.wanted` makes the owner's activity check read pull requests while such a project has a held step, and a restart forgets the states, so only a transition seen after it acts.
 A change the inbox sets aside, malformed or refused, adds a log line to the project it names, if that project exists, and raises a `set-aside` notice in the bell.

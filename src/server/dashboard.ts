@@ -262,7 +262,7 @@ export class Dashboard {
 				knownWorkspaces: () => this.knownWorkspaces(),
 				hosts: () => sessions.rows(factsOf),
 				triggerWatch: this.#triggerWatch,
-				learnWatches: list => {
+				learnPullRequests: list => {
 					this.#prWatches.learn(list);
 					this.#keepGoing.learn(list);
 				},

@@ -1,6 +1,6 @@
 /**
- * **Keep going**, a project's switch: while it is on, a pull request of a session that holds a step left to do going from
- * draft to ready for review hands that session the plan's next free step. The pull request list the activity check reads
+ * **Keep going**, a project's switch: while it is on, a pull request going from draft to ready for review hands the
+ * session that submitted it, when that session holds a step left to do, the plan's next free step. The pull request list the activity check reads
  * feeds {@link KeepGoing.learn}, which remembers each pull request's last state in memory, so a transition acts once.
  */
 import { errorText } from "../json";
@@ -37,7 +37,7 @@ export class KeepGoing {
 		return openProjects(this.#deps.projects()).some(project => project.keepGoing === true && project.steps.some(step => !step.done && step.sessionId !== undefined));
 	}
 
-	/** Remembers each pull request's state in `list` and, on the owner, hands the next step to the sessions of each that went from draft to ready for review. */
+	/** Remembers each pull request's state in `list` and, on the owner, hands the next step to the sessions that submitted each that went from draft to ready for review. */
 	learn(list: PullRequestList): void {
 		const turnedReady: PullRequestSummary[] = [];
 		for (const repo of list.repos) {
@@ -52,7 +52,7 @@ export class KeepGoing {
 		const hosts = this.#deps.hosts();
 		const running = new Set(hosts.map(host => host.sessionId));
 		for (const pr of turnedReady)
-			for (const sessionId of new Set(hosts.filter(host => host.pullRequests.some(link => samePullRequest(link, pr))).map(host => host.sessionId))) this.#handOn(sessionId, pr, running);
+			for (const sessionId of new Set(hosts.filter(host => host.pullRequests.some(link => link.link === "submitted" && samePullRequest(link, pr))).map(host => host.sessionId))) this.#handOn(sessionId, pr, running);
 	}
 
 	/** Claims the next free step of the Keep going project where session `sessionId` holds a step left to do, logs it, and tells the session to start it. */
@@ -71,6 +71,13 @@ export class KeepGoing {
 			return;
 		}
 		const text = `${DASHBOARD_PROMPT_PREFIX} Your pull request ${name} is ready for review, and project ${project.name} has Keep going on, so you now hold step ${number}: ${next.step.text}. Start it now.`;
-		this.#deps.prompt(sessionId, text).catch((err: unknown) => console.error(`omp-agents: Keep going could not prompt session ${sessionId}: ${errorText(err)}`));
+		this.#deps.prompt(sessionId, text).catch((err: unknown) => {
+			console.error(`omp-agents: Keep going could not prompt session ${sessionId}: ${errorText(err)}`);
+			try {
+				this.#deps.apply({ op: "log", projectId: project.id, at: new Date(this.#deps.now()).toISOString(), sessionId, text: `Keep going could not tell this session to start step ${number}: ${errorText(err)}` });
+			} catch (logErr) {
+				console.error(`omp-agents: Keep going could not log on ${project.name}: ${errorText(logErr)}`);
+			}
+		});
 	}
 }

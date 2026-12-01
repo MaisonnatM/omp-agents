@@ -10,6 +10,7 @@ import { useMemo, useState } from "react";
 import { collapseSpaces } from "../../../src/shared/collapse-spaces";
 import { type Project, type ProjectStep, type StepGroup, stepGroups, stepNumbers, upNext } from "../../../src/shared/projects";
 import { Button } from "@/components/ui/button";
+import { Tooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { activityControl } from "../../activity";
 import { appendToComposer, NEW_DRAFT_KEY } from "../../composer-drafts";
@@ -31,10 +32,12 @@ export function Plan({ project, sessions, readOnly, onChange }: { project: Proje
 	const running = useMemo(() => new Set(sessions.hosts.map(host => host.sessionId)), [sessions.hosts]);
 	const next = upNext(groups, running);
 	const keepGoing = !readOnly && (
-		<label className="flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground">
-			<ToggleSwitch {...activityControl("projects.keep-going")} checked={project.keepGoing === true} onCheckedChange={on => onChange({ op: "set-keep-going", projectId, on })} />
-			Keep going
-		</label>
+		<Tooltip content="When a session's pull request is ready for review, it starts the next free step.">
+			<label className="flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground">
+				<ToggleSwitch {...activityControl("projects.keep-going")} checked={project.keepGoing === true} onCheckedChange={on => onChange({ op: "set-keep-going", projectId, on })} />
+				Keep going
+			</label>
+		</Tooltip>
 	);
 	const total = project.steps.length;
 	const doneCount = project.steps.filter(step => step.done).length;
@@ -140,7 +143,7 @@ export function Plan({ project, sessions, readOnly, onChange }: { project: Proje
 								<span className="text-sm font-medium text-pretty break-words">{next.step.text}</span>
 							</div>
 							{!readOnly && (
-								<div className="flex shrink-0 items-center gap-2">
+								<div className="flex shrink-0 flex-wrap items-center gap-2">
 									{keepGoing}
 									<Button
 										{...activityControl("projects.step.toggle")}

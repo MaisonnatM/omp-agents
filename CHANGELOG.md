@@ -5,7 +5,9 @@ The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-12-02
 
-- A project's page has a Keep going switch beside Up next: with it on, when a session's pull request goes from draft to ready for review, that session takes the next free step of the plan and starts on it, and the project's log says so.
+- A project's page has a new Keep going switch beside Up next.
+- With Keep going on, a session whose pull request goes from draft to ready for review takes the next free step of the plan and starts on it.
+- The project's log says which step the session took.
 - Ship can now run on autopilot: say "ship autopilot" or "ship it all" and it reviews the change, applies the fixes the reviewers recommend, puts the pull request live and merges it once it is green, without asking at each step. It still stops to ask before a force push, a risky change, a used-up fix budget or a failed browser proof.
 - Behind the scenes: agents are now stopped from rewriting a single file with `sed -i`, `perl -pi` or a small script, and pointed to the edit tool, which checks the change against the file first.
 - Behind the scenes: code reviewers now read a change one file at a time instead of printing the whole diff, which keeps reviews cheaper.

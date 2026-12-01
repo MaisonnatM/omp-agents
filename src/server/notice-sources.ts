@@ -27,8 +27,8 @@ export interface NoticeSourcesDeps {
 	knownWorkspaces(): string[];
 	hosts(): RosterHost[];
 	triggerWatch: TriggerWatch;
-	/** Hands the pull request watches the list the activity check read. */
-	learnWatches(list: PullRequestList): void;
+	/** Hands the pull request watches and **Keep going** the list the activity check read. */
+	learnPullRequests(list: PullRequestList): void;
 	/** **Keep rebased**, which rebases after each list the activity check reads and names the rebases it stopped. */
 	keepRebased: KeepRebased;
 	pushRoster(): void;
@@ -56,7 +56,7 @@ export function noticeSources(deps: NoticeSourcesDeps): NoticeSources {
 			const list = await loadPullRequests(deps.knownWorkspaces(), false);
 			const agent = agentOn(deps.hosts());
 			triggerWatch.learn(pullRequestSightings(list, agent));
-			deps.learnWatches(list);
+			deps.learnPullRequests(list);
 			deps.keepRebased.read(list);
 			// A row shows its watched pull requests' checks, which this list may have changed.
 			deps.pushRoster();

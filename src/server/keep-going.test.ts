@@ -21,11 +21,11 @@ const STEPS: ProjectStep[] = [
 	{ id: "s3a", text: "Flip", done: false, parentId: "s3" },
 ];
 
-function setup({ keepGoing = true, active = true, steps = STEPS } = {}) {
+function setup({ keepGoing = true, active = true, steps = STEPS, link = "submitted" as "submitted" | "worked", promptFails = false } = {}) {
 	let list: ProjectList = { projects: [{ id: "p1", name: "Migration", goal: "", steps, decisions: [], log: [], sessionIds: ["me", "other"], createdAt: "2026-11-20T10:00:00.000Z", ...(keepGoing ? { keepGoing } : {}) }] };
 	const prompts: [string, string][] = [];
 	const hosts = [
-		fromPartial<RosterHost>({ sessionId: "me", pullRequests: [{ ...PR, link: "submitted" }] }),
+		fromPartial<RosterHost>({ sessionId: "me", pullRequests: [{ ...PR, link }] }),
 		fromPartial<RosterHost>({ sessionId: "other", pullRequests: [] }),
 	];
 	const keepGoingRun = new KeepGoing({
@@ -36,7 +36,10 @@ function setup({ keepGoing = true, active = true, steps = STEPS } = {}) {
 			if ("error" in next) throw new Error(next.error);
 			list = next.ok;
 		},
-		prompt: async (sessionId, text) => void prompts.push([sessionId, text]),
+		prompt: async (sessionId, text) => {
+			if (promptFails) throw new Error("omp exited");
+			prompts.push([sessionId, text]);
+		},
 		active: () => active,
 		now: () => NOW,
 	});
@@ -66,8 +69,8 @@ describe("Keep going", () => {
 		expect(prompts).toEqual([]);
 	});
 
-	test("does nothing while the switch is off, on a server that does not own the work, or when no step is free", () => {
-		for (const options of [{ keepGoing: false }, { active: false }, { steps: STEPS.slice(0, 2) }]) {
+	test("does nothing while the switch is off, on a server that does not own the work, when no step is free, or for a session that only worked on the pull request", () => {
+		for (const options of [{ keepGoing: false }, { active: false }, { steps: STEPS.slice(0, 2) }, { link: "worked" as const }]) {
 			const { keepGoing, prompts, project } = setup(options);
 			const before = project();
 			keepGoing.learn(listOf("draft"));
@@ -75,6 +78,15 @@ describe("Keep going", () => {
 			expect(prompts).toEqual([]);
 			expect(project()).toBe(before);
 		}
+	});
+
+	test("logs on the project when the session cannot be told, keeping the claim", async () => {
+		const { keepGoing, project } = setup({ promptFails: true });
+		keepGoing.learn(listOf("draft"));
+		keepGoing.learn(listOf("open"));
+		await Bun.sleep(0);
+		expect(project()?.steps.find(step => step.id === "s3a")?.sessionId).toBe("me");
+		expect(project()?.log.at(-1)?.text).toBe("Keep going could not tell this session to start step 3.1: omp exited");
 	});
 
 	test("is not wanted while the switch is off", () => {
