@@ -12,11 +12,14 @@ import { ProjectsPage } from "./projects/page";
 import { SportNav } from "./sport/nav";
 import { SportPage } from "./sport/page";
 import type { KnownSessions } from "../labels";
+import type { Workspace } from "../../src/shared/workspaces";
 
 /** The core's data a module's page reads but does not own. */
 export interface CoreData {
 	/** Every live and past session, in any workspace, which a project's page names and links. */
 	sessions: KnownSessions;
+	/** The Workspaces, as the sidebar's picker lists them, which a project's Workspace picker offers. */
+	workspaces: readonly Workspace[];
 }
 
 /** A module's list in the page column: the route its page shows, and the page section a link there last chose, which `onSection` sets. */

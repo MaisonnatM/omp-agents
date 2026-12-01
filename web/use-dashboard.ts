@@ -312,7 +312,7 @@ export function useDashboard(): Dashboard {
 
 	const openNewSession = useCallback((cwd?: string) => {
 		dispatch({ t: "dismiss-start", kind: "new" });
-		navigate({ kind: "new", cwd: cwd ?? null, projectId: null });
+		navigate({ kind: "new", cwd: cwd ?? null, projectId: null, stepIds: [] });
 	}, [navigate]);
 
 	const nextReqId = useRef(0);

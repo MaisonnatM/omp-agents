@@ -14,7 +14,6 @@ A step's `sessionId` names the session working on it, which `claim-steps` sets; 
 `ProjectsFile` keeps it in `project-list.json` beside the access token with `ReducerFile`, so the server is its only writer and the page hears it as a `module` message on every change.
 The name is not `projects.json`, which an older version kept the workspaces in.
 
-When the store opens at startup, `migrateBoardProjects` in `src/server/project-migration.ts` moves the projects of a `board.json` that an older version left into the list, once.
 Each channel carrying a project becomes a project with the channel's id and name, its goal, decisions, session ids, and dates; its task threads become steps in plan order, done when their task was, a sub-step's parent thread its `parentId`; and its messages, oldest first, become log lines, signed with the session that wrote them.
 A project the list already holds is left as it is, and once the list is saved the file is renamed `board.json.removed`, so nothing reads it again; the Board's other channels, threads, members, and schedules are dropped, and the unused `board-inbox/` beside it is deleted.
 
@@ -39,3 +38,6 @@ The kit keeps its own copy of the shape, the changes, and the reducer, which `te
 `project_list` lists every project, and `project_update` leaves one change per call in `project-inbox/`, which `ProjectsInbox` drains while its server owns the lock.
 An agent may make every change the Projects page makes, on any project, with `projectId` naming one and the session's own project as the default; `parseProjectChange` sets aside only a malformed change, and `applyProjectChange` one the list refuses.
 A log line from an agent carries its session's id, which the page and the next brief show as its author.
+
+A new start's `stepIds` (empty unless it names a `projectId`) are claimed after the join through `StartEnv.claimSteps`, which applies `claim-steps`; a refused claim is logged and leaves the join in place.
+A change the inbox sets aside, malformed or refused, adds a log line to the project it names, if that project exists, and raises a `set-aside` notice in the bell.

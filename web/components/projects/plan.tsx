@@ -2,16 +2,18 @@
  * A project's plan as its page's checklist: how far it is, the step up next to mark done or start a session on, and each top-level step as a group to fold
  * with its sub-steps and their count, open groups first. A toolbar that stays on screen hides done steps, folds every
  * group, and picks several steps with **Select** to hand to a new session with **Start session**; a step's play button
- * hands it alone.
+ * hands it alone. A step a session works on names that session, and whether it runs.
  */
 import { IconCheckmark1, IconChevronRightSmall, IconPlay, IconPlusSmall } from "central-icons";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { collapseSpaces } from "../../../src/shared/collapse-spaces";
 import { type Project, type ProjectStep, stepNumbers } from "../../../src/shared/projects";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { activityControl } from "../../activity";
 import { appendToComposer, NEW_DRAFT_KEY } from "../../composer-drafts";
+import { hashForSession, type RosterHost } from "../../../src/shared/sessions";
+import { type KnownSessions, sessionLabel } from "../../labels";
 import { hashForNewSession } from "../../routing";
 import { offerUndo } from "../toaster";
 import { AddLine, EmptyNote, type OnProjectChange, PROJECT_UNDO, RemoveButton, RowAction } from "./parts";
@@ -48,9 +50,9 @@ function upNext(groups: readonly StepGroup[]): { group: StepGroup; step: Project
 	return { group, step: group.subSteps.find(each => !each.done) ?? group.step };
 }
 
-export function Plan({ project, readOnly, onChange }: { project: Project; readOnly: boolean; onChange: OnProjectChange }) {
+export function Plan({ project, sessions, readOnly, onChange }: { project: Project; sessions: KnownSessions; readOnly: boolean; onChange: OnProjectChange }) {
 	const projectId = project.id;
-	const groups = stepGroups(project.steps);
+	const groups = useMemo(() => stepGroups(project.steps), [project.steps]);
 	const next = upNext(groups);
 	const total = project.steps.length;
 	const doneCount = project.steps.filter(step => step.done).length;
@@ -59,7 +61,7 @@ export function Plan({ project, readOnly, onChange }: { project: Project; readOn
 	const [hideDone, setHideDone] = useState(false);
 	const [selection, setSelection] = useState<Selection>(null);
 	const [addingUnder, setAddingUnder] = useState<string | null>(null);
-	const numbers = stepNumbers(project.steps);
+	const numbers = useMemo(() => stepNumbers(project.steps), [project.steps]);
 	const selecting = selection !== null && !readOnly;
 	const shown = hideDone ? groups.filter(group => !group.complete) : groups;
 	const foldable = shown.filter(group => group.subSteps.length > 0);
@@ -67,14 +69,11 @@ export function Plan({ project, readOnly, onChange }: { project: Project; readOn
 	const subStepsOf = (step: ProjectStep): ProjectStep[] => project.steps.filter(each => each.parentId === step.id);
 	const withSubSteps = (step: ProjectStep): string[] => [step.id, ...subStepsOf(step).map(each => each.id)];
 	const remove = (step: ProjectStep): void => {
+		// A step and its sub-steps sit together in the plan, so one change puts them back where they were, as they were.
+		const index = project.steps.indexOf(step);
 		const removed = [step, ...subStepsOf(step)];
 		onChange({ op: "remove-step", projectId, stepId: step.id });
-		offerUndo(PROJECT_UNDO, `Removed “${step.text}”`, () => {
-			for (const each of removed) {
-				onChange({ op: "add-step", projectId, stepId: each.id, text: each.text, ...(each.parentId ? { parentId: each.parentId } : {}) });
-				if (each.done) onChange({ op: "set-step", projectId, stepId: each.id, done: true });
-			}
-		});
+		offerUndo(PROJECT_UNDO, `Removed “${step.text}”`, () => onChange({ op: "restore-steps", projectId, index, steps: removed }));
 	};
 	// Picking a step picks its sub-steps with it, so a session handed a step gets the whole of it.
 	const toggle = (step: ProjectStep): void =>
@@ -89,7 +88,7 @@ export function Plan({ project, readOnly, onChange }: { project: Project; readOn
 		if (prompt === null) return;
 		appendToComposer(NEW_DRAFT_KEY, prompt);
 		setSelection(null);
-		location.hash = hashForNewSession({ projectId });
+		location.hash = hashForNewSession({ projectId, stepIds: [...stepIds] });
 	};
 	const setOpen = (id: string, open: boolean): void =>
 		setExpanded(current => {
@@ -102,6 +101,7 @@ export function Plan({ project, readOnly, onChange }: { project: Project; readOn
 			key={step.id}
 			projectId={projectId}
 			step={step}
+			session={step.sessionId === undefined ? null : { id: step.sessionId, ...sessionLabel(step.sessionId, sessions) }}
 			number={numbers.get(step.id) ?? ""}
 			readOnly={readOnly}
 			picked={selecting ? (selection?.has(step.id) ?? false) : null}
@@ -258,6 +258,8 @@ interface Fold {
 interface PlanRowProps {
 	projectId: string;
 	step: ProjectStep;
+	/** The session working on the step, with its name and its live host while it runs; `null` for none. */
+	session: { id: string; name: string; host: RosterHost | null } | null;
 	number: string;
 	readOnly: boolean;
 	/** Whether the step is picked while the plan is selecting, else `null`, when its box ticks it. */
@@ -277,7 +279,7 @@ interface PlanRowProps {
  * A step of the plan: a box that ticks it, or picks it while the plan is selecting, its text, which a click edits, and
  * its number in the plan; a top-level step heads its group, with a chevron that folds it and its sub-steps' count.
  */
-function PlanRow({ projectId, step, number, readOnly, picked, onPick, onChange, onRemove, onAddSubStep, onStart, fold }: PlanRowProps) {
+function PlanRow({ projectId, step, session, number, readOnly, picked, onPick, onChange, onRemove, onAddSubStep, onStart, fold }: PlanRowProps) {
 	const [editing, setEditing] = useState(false);
 	const selecting = picked !== null;
 	const save = (text: string): void => {
@@ -362,6 +364,17 @@ function PlanRow({ projectId, step, number, readOnly, picked, onPick, onChange, 
 				>
 					{step.text}
 				</button>
+			)}
+			{session && !editing && (
+				<a
+					href={hashForSession(session.id)}
+					title={`${session.name}, ${session.host ? "running" : "ended"}`}
+					className="inline-flex h-5 max-w-40 min-w-0 shrink-0 items-center gap-1.5 rounded-md px-1 text-xs text-muted-foreground hover:bg-accent hover:text-foreground"
+				>
+					<span className={cn("size-1.5 shrink-0 rounded-full", session.host ? "bg-success" : "bg-muted-foreground/50")} aria-hidden />
+					<span className="truncate">{session.name}</span>
+					<span className="sr-only">{session.host ? ", running" : ", ended"}</span>
+				</a>
 			)}
 			{!readOnly && !editing && !selecting && (
 				<>

@@ -50,7 +50,7 @@ interface NewSessionProps {
 	 * Start omp with the first message: in `cwd`, or on `branch` when it names one; on `model`, else on omp's default; at
 	 * `thinking` when it names a level; through `skill` when it names one.
 	 */
-	onStart: (op: Omit<NewOp, "kind" | "cwd" | "projectId">) => void | Promise<void>;
+	onStart: (op: Omit<NewOp, "kind" | "cwd" | "projectId" | "stepIds">) => void | Promise<void>;
 	/** Start the same session at `when` instead, with no page open; resolves once the server saved it. */
 	onSchedule?: (op: ScheduledOp, when: ScheduleWhen) => Promise<void>;
 	/** The project the session joins once it starts; `null` for none. */
@@ -64,7 +64,7 @@ interface NewSessionProps {
 }
 
 /** What a scheduled start keeps of the draft: text only, in the draft's directory. */
-export type ScheduledOp = Omit<NewOp, "kind" | "cwd" | "projectId" | "images">;
+export type ScheduledOp = Omit<NewOp, "kind" | "cwd" | "projectId" | "stepIds" | "images">;
 
 export interface ScheduledDraft {
 	request: NewSessionRequest;
@@ -171,7 +171,7 @@ export function NewSession({ cwd, workspaces, launch, connected, completions, on
 	};
 	const directCommand = blockedShortcut(draft, "new");
 	const opOf = (prompt: string): ScheduledOp => ({ prompt, branch: choice, model: models.model, thinking: models.thinking, skill: skipSkill ? null : draftSkill, private: isPrivate });
-	const start = useAction(async (op: Omit<NewOp, "kind" | "cwd" | "projectId">) => onStart(op), "Could not start the session");
+	const start = useAction(async (op: Omit<NewOp, "kind" | "cwd" | "projectId" | "stepIds">) => onStart(op), "Could not start the session");
 	const schedule = useAction(async (when: ScheduleWhen) => {
 		const prompt = draft.trim();
 		await onSchedule?.(opOf(prompt), when);

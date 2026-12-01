@@ -1,6 +1,5 @@
 /** What a project's sessions are and touched, which its page lists. */
 import { type PullRequest, uniquePullRequests } from "../../../src/shared/github";
-import type { Project } from "../../../src/shared/projects";
 import type { RosterHost } from "../../../src/shared/sessions";
 import { hostLabel, type KnownSessions, pastLabel } from "../../labels";
 
@@ -18,21 +17,11 @@ export interface ProjectSession {
 	pullRequests: PullRequest[];
 }
 
-export interface ProjectWork {
-	/** Its sessions, the running ones first, each part in the project's order. */
-	sessions: ProjectSession[];
-	running: number;
-	/** The pull requests its sessions link, each once. */
-	pullRequests: PullRequest[];
-	/** How many Linear issues its sessions link, each counted once. */
-	issues: number;
-}
-
-/** {@link ProjectWork} of `project`, from every live and past session; a session still live is read from the roster, not from its saved copy. */
-export function projectWork(project: Project, { hosts, past }: KnownSessions): ProjectWork {
+/** A project's sessions `sessionIds`, the running ones first, each part in the project's order, from every live and past session; a session still live is read from the roster, not from its saved copy. */
+export function projectSessions(sessionIds: readonly string[], { hosts, past }: KnownSessions): ProjectSession[] {
 	const live = new Map(hosts.map(host => [host.sessionId, host]));
 	const saved = new Map(past.map(session => [session.sessionId, session]));
-	const sessions = project.sessionIds.map((id): ProjectSession => {
+	const sessions = sessionIds.map((id): ProjectSession => {
 		const host = live.get(id) ?? null;
 		const copy = host ? undefined : saved.get(id);
 		const facts = host ?? copy;

@@ -3,6 +3,18 @@
 Each update to omp-agents adds a few lines here, newest first, in everyday words.
 The dashboard shows the same lines in Settings › What's new.
 
+## 2026-12-02
+
+- Projects can belong to a Workspace: the Projects page and the sidebar show the selected Workspace's projects, and a project's page lets you change its Workspace.
+- You can delete a project. A new project you leave untouched is deleted for you.
+- Starting a session on plan steps marks those steps with that session, so the plan shows who works on what.
+- The Projects page has a search field, and a dot marks projects with new log lines since you last opened them.
+- A project's sessions show their branch and Linear issues next to their pull requests.
+- A routine can join a project: each run's session joins it.
+- Undoing a removed step puts it back where it was.
+- When the dashboard refuses a change an agent made to a project, the bell tells you and the project's log says why.
+- Agents get the full project brief only when the goal, plan or decisions change, and a short note for ticks and new log lines, so they use less of their context. A project keeps its last 500 log lines.
+
 ## 2026-12-01
 
 - **New session** is back at the top of the left sidebar, above Notifications. It names the selected workspace, like before.

@@ -1,17 +1,13 @@
 /**
  * The routines, kept in a file so that the next server knows which slots ran.
  * Every change saves at once: a queued run is on disk before the runner starts anything from it.
- * A routine whose task was pull requests or a project's prompt, or that ran only on triggers routines no longer watch, is dropped on load. The rest of the file stays.
- * A file from before `schedules`, before a run's `outcome`, before triggers, or from when each routine belonged to a Bot migrates here, so everything else sees the current shape.
+ * A routine that ran only on triggers routines no longer watch is dropped on load. The rest of the file stays.
+ * A file from before `schedules`, before a run's `outcome`, or before triggers reads here in the current shape, so everything else sees only that.
  */
-import { copyFileSync, existsSync, readFileSync, renameSync } from "node:fs";
-import { join } from "node:path";
 import { ReducerFile } from "../fs";
 import { isNonEmpty, isObject, isSafeInteger, isTexts, parseAll } from "../json";
-import { absoluteDir, botsDir, botsFile, HOME } from "../paths";
 import {
 	applyRoutine,
-	MAX_PROMPT_LENGTH,
 	MAX_ROUTINE_RUNS,
 	MAX_TRIGGER_EVENTS,
 	isRoutineMachine,
@@ -23,14 +19,10 @@ import {
 	type Routine,
 	type RoutineChange,
 	type RoutineOutcome,
-	type RoutineLaunch,
 	type RoutineRun,
 	type RunUsage,
 	type TriggerEvent,
 } from "../routines";
-import { modelOfSelector } from "../shared/models";
-import { skillInvocation } from "../shared/transcript";
-import { BUILT_IN_ROUTINES } from "./built-in-routines";
 
 /**
  * A run that has not started anything, as the file keeps it: `pending`, `queued` until a tick starts it. One off the
@@ -85,94 +77,7 @@ function runJson(run: RoutineRun): unknown {
 	}
 }
 
-/** What a Bot held that its routines fold in as they move to its Workspace, as `bots.json` and its memory kept it. */
-interface FormerBot {
-	cwd: string;
-	job: string;
-	memory: string;
-	launch: RoutineLaunch | null;
-}
-
-/** Where the Bots were kept: `bots.json`, and the directory of each Bot's `memory.md`. */
-export interface FormerBots {
-	file: string;
-	dir: string;
-}
-
-/** The Bots `bots.json` at `file` held, by id, each with its memory from `dir`; empty when the file is gone or unreadable. */
-function readFormerBots({ file, dir }: FormerBots): Map<string, FormerBot> {
-	const bots = new Map<string, FormerBot>();
-	let value: unknown;
-	try {
-		value = JSON.parse(readFileSync(file, "utf8"));
-	} catch {
-		return bots;
-	}
-	if (!isObject(value) || !Array.isArray(value.bots)) return bots;
-	for (const bot of value.bots) {
-		if (!isObject(bot) || !isNonEmpty(bot.id) || !isNonEmpty(bot.cwd)) continue;
-		let memory = "";
-		try {
-			memory = readFileSync(join(dir, bot.id, "memory.md"), "utf8").trim();
-		} catch {}
-		const model = typeof bot.model === "string" ? modelOfSelector(bot.model) : null;
-		const skill = isNonEmpty(bot.skill) ? bot.skill : null;
-		bots.set(bot.id, { cwd: absoluteDir(bot.cwd), job: typeof bot.job === "string" ? bot.job.trim() : "", memory, launch: model || skill ? { model, thinking: null, skill } : null });
-	}
-	return bots;
-}
-
-/** The sections a routine's prompt gains from its former Bot: its job, then its memory, each under its heading when not empty. */
-function foldedPrompt(prompt: string, bot: FormerBot, name: string): string {
-	const sections = [prompt.trim(), bot.job && `## Job\n${bot.job}`, bot.memory && `## Memory\n${bot.memory}`].filter(Boolean).join("\n\n");
-	if (sections.length <= MAX_PROMPT_LENGTH) return sections;
-	console.error(`omp-agents: cut routine "${name}"'s prompt, with its Bot's job and memory, to ${MAX_PROMPT_LENGTH} characters`);
-	return sections.slice(0, MAX_PROMPT_LENGTH);
-}
-
-/** The task the dashboard ships for built-in routine `id`, which an older built-in routine takes as it moves; `undefined` for any other routine. */
-const builtInTask = (id: unknown) => BUILT_IN_ROUTINES.find(routine => routine.id === id)?.task;
-
-/**
- * A routine from when each routine belonged to a Bot, in the current shape: its Bot's workspace becomes its Workspace,
- * its Bot's model and skill its launch, and its Bot's job and memory follow its prompt, or a command's new prompt; a
- * built-in routine takes the task the dashboard ships instead. `null` when no Bot of that id is left.
- */
-function adoptBotRoutine(value: Record<string, unknown>, bots: Map<string, FormerBot>): Record<string, unknown> | null {
-	const bot = typeof value.botId === "string" ? bots.get(value.botId) : undefined;
-	if (!bot) return null;
-	const { botId: _botId, freshConversation: _fresh, ...rest } = value;
-	const moved = { ...rest, workspace: bot.cwd, ...(bot.launch ? { launch: bot.launch } : {}) };
-	const shipped = builtInTask(value.id);
-	if (shipped) return { ...moved, task: shipped };
-	const name = typeof value.name === "string" ? value.name : "unnamed";
-	const task = isObject(value.task) ? value.task : {};
-	const prompt = foldedPrompt(task.kind === "prompt" && typeof task.prompt === "string" ? task.prompt : "", bot, name);
-	return { ...moved, task: { ...task, ...(prompt ? { prompt } : {}) } };
-}
-
-/**
- * A routine from before Bots, in the current shape: its own `cwd`, or the home directory, becomes its Workspace, and its
- * skill is folded into its prompt, so each run does what it did before; a built-in routine takes the task the dashboard ships.
- */
-function adoptOwnWorkspace(value: Record<string, unknown>): Record<string, unknown> {
-	const { cwd, skill, task, ...rest } = value;
-	const workspace = absoluteDir(isNonEmpty(cwd) ? cwd : HOME);
-	const shipped = builtInTask(value.id);
-	if (shipped) return { ...rest, workspace, task: shipped };
-	if (!isObject(task) || task.kind !== "prompt" || !isNonEmpty(skill) || typeof task.prompt !== "string") return { ...rest, task, workspace };
-	return { ...rest, workspace, task: { kind: "prompt", prompt: skillInvocation(skill, task.prompt) } };
-}
-
-/** What a routine of each task kind routines no longer run did, by kind; such a routine is dropped on load. */
-const DROPPED_TASKS = new Map([
-	["pull-requests", "reviewed pull requests"],
-	["project", "sent its prompt to a project"],
-]);
-
 function parseRoutine(value: unknown): Routine | { dropped: string } | null {
-	const dropped = isObject(value) && isObject(value.task) && typeof value.task.kind === "string" ? DROPPED_TASKS.get(value.task.kind) : undefined;
-	if (dropped) return { dropped };
 	if (!isObject(value)) return null;
 	const spec = parseKeptRoutineSpec({ ...value, schedules: "schedules" in value ? value.schedules : [value.schedule], triggers: "triggers" in value ? value.triggers : [] });
 	if (!spec || "dropped" in spec) return spec;
@@ -186,93 +91,34 @@ function parseRoutine(value: unknown): Routine | { dropped: string } | null {
 	return scheduledAt === null || isSafeInteger(scheduledAt) ? { ...spec.ok, machine: spec.ok.enabled ? machine : null, createdAt, scheduledAt, runs } : null;
 }
 
-/**
- * What `routines.json` held: its routines, whether any was in an older shape, which {@link RoutinesFile.migrate} saves,
- * and the names of those that moved but did not parse after, which keep the file and `bots.json` as they are.
- */
-interface ReadRoutines {
-	routines: Routine[];
-	moved: boolean;
-	unmoved: string[];
-}
-
-function parseRoutines(value: unknown, formerBots: FormerBots): ReadRoutines | null {
+function parseRoutines(value: unknown): Routine[] | null {
 	if (!isObject(value) || !Array.isArray(value.routines)) return null;
-	let bots: Map<string, FormerBot> | null = null;
-	const read: ReadRoutines = { routines: [], moved: false, unmoved: [] };
+	const routines: Routine[] = [];
 	for (const entry of value.routines) {
-		let current: unknown = entry;
-		const name = isObject(entry) && typeof entry.name === "string" && entry.name ? entry.name : "unnamed";
-		const moves = isObject(entry) && !("workspace" in entry);
-		if (moves) {
-			read.moved = true;
-			if ("botId" in entry) {
-				bots ??= readFormerBots(formerBots);
-				current = adoptBotRoutine(entry, bots);
-				if (current === null) {
-					console.error(`omp-agents: dropped routine "${name}", whose Bot ${String(entry.botId)} is gone`);
-					continue;
-				}
-			} else current = adoptOwnWorkspace(entry);
-		}
-		const routine = parseRoutine(current);
-		if (routine === null) {
-			if (!moves) return null;
-			console.error(`omp-agents: routine "${name}" could not move to its Workspace, so routines.json and bots.json stay as they are`);
-			read.unmoved.push(name);
-			continue;
-		}
+		const routine = parseRoutine(entry);
+		if (routine === null) return null;
 		if ("dropped" in routine) {
+			const name = isObject(entry) && typeof entry.name === "string" && entry.name ? entry.name : "unnamed";
 			console.error(`omp-agents: dropped routine "${name}", which ${routine.dropped}`);
 			continue;
 		}
-		read.routines.push(routine);
+		routines.push(routine);
 	}
-	return read;
+	return routines;
 }
 
-/** `path`, or, when that is taken, `path` with `-` and the time, so a rename keeps every earlier file. */
-const freePath = (path: string): string => (existsSync(path) ? `${path}-${Date.now()}` : path);
-
 export class RoutinesFile extends ReducerFile<Routine[], [change: Exclude<RoutineChange, { op: "run-now" }>, now: number]> {
-	readonly #path: string;
-	readonly #formerBots: FormerBots;
-
-	constructor(path: string, formerBots: FormerBots = { file: botsFile, dir: botsDir }) {
+	constructor(path: string) {
 		super(path, {
-			parse: value => parseRoutines(value, formerBots)?.routines ?? null,
+			parse: parseRoutines,
 			toJson: routines => ({ routines: routines.map(routine => ({ ...routine, runs: routine.runs.map(runJson) })) }),
 			holds: "a list of routines",
 			empty: [],
 			reduce: applyRoutine,
 		});
-		this.#path = path;
-		this.#formerBots = formerBots;
 	}
 
 	/**
-	 * Saves a file in an older shape in the current one, after copying it to `routines.json.before-board`, then renames
-	 * `bots.json` to `bots.json.migrated`, so its Bots fold in once. A routine that moved but did not parse keeps both
-	 * files as they are. A file in the current shape with no `bots.json` changes nothing, so a second call does nothing,
-	 * and a crash before the save migrates the same way on the next call.
-	 */
-	migrate(): void {
-		let json: unknown = null;
-		try {
-			json = JSON.parse(readFileSync(this.#path, "utf8"));
-		} catch {}
-		const read = parseRoutines(json, this.#formerBots);
-		if (read?.moved) {
-			const before = `${this.#path}.before-board`;
-			if (!existsSync(before)) copyFileSync(this.#path, before);
-			if (read.unmoved.length > 0) return;
-			this.replace(read.routines);
-		}
-		const { file } = this.#formerBots;
-		if (existsSync(file)) renameSync(file, freePath(`${file}.migrated`));
-	}
-
-/**
 	 * Claims a run of routine `id` at `at`, queued, keeping the newest {@link MAX_ROUTINE_RUNS} runs. A run with no
 	 * `triggeredBy` is a schedule's or Run now's, which the schedules count from.
 	 */

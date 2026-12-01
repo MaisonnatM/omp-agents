@@ -82,7 +82,7 @@ export const PageSwitch = memo(function PageSwitch({
 	const shown = page;
 	if (shown && isModulePage(shown)) {
 		if (modulesOff.has(shown.kind)) return <ModuleOffPage page={shown} />;
-		return <ModulePageView page={shown} states={modules} disabled={!connected} core={{ sessions: { hosts, past } }} />;
+		return <ModulePageView page={shown} states={modules} disabled={!connected} core={{ sessions: { hosts, past }, workspaces }} />;
 	}
 	switch (shown?.kind) {
 		case "new": {
@@ -98,10 +98,10 @@ export const PageSwitch = memo(function PageSwitch({
 					onPickCwd={next => {
 						// A failed start's error is about the directory left behind.
 						dismissStart("new");
-						location.hash = hashForNewSession({ cwd: next, projectId: shown.projectId });
+						location.hash = hashForNewSession({ cwd: next, projectId: shown.projectId, stepIds: shown.stepIds });
 					}}
-					onStart={op => start({ kind: "new", cwd, ...op, projectId: shown.projectId })}
-					onSchedule={(op, when) => scheduleSend({ kind: "start", request: newSessionRequest(cwd, op.prompt, { ...op, projectId: shown.projectId }) }, when)}
+					onStart={op => start({ kind: "new", cwd, ...op, projectId: shown.projectId, stepIds: shown.stepIds })}
+					onSchedule={(op, when) => scheduleSend({ kind: "start", request: newSessionRequest(cwd, op.prompt, { ...op, projectId: shown.projectId, stepIds: shown.stepIds }) }, when)}
 					projectId={shown.projectId}
 					onDropProject={() => {
 						location.hash = hashForNewSession({ cwd: shown.cwd });

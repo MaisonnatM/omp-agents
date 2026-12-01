@@ -1,5 +1,6 @@
-/** The Projects page: every project in a table, or the open project's page. */
-import { IconFlag1, IconPlusSmall } from "central-icons";
+/** The Projects page: the selected Workspace's projects in a table, with a search, or the open project's page. */
+import { IconFlag1, IconMagnifyingGlass, IconPlusSmall } from "central-icons";
+import { useState } from "react";
 import { openProjects, type Project, type ProjectList } from "../../../src/shared/projects";
 import { Button } from "@/components/ui/button";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
@@ -7,13 +8,15 @@ import { cn } from "@/lib/utils";
 import { activityControl } from "../../activity";
 import { hashForProject } from "../../routing";
 import { Age } from "../age";
-import { useDashboardActions } from "../dashboard-context";
+import { useDashboardActions, useDashboardStatus } from "../dashboard-context";
 import { PageFrame } from "../list-page";
 import type { CoreData } from "../module-views";
 import { ProjectDetail } from "./detail";
-import type { ProjectsRoute } from "./module";
+import { inWorkspace, projectSearch } from "./filter";
+import { PROJECTS_PAGE, type ProjectsRoute } from "./module";
 import { createProject } from "./new-project";
 import { type OnProjectChange, StatusBadge } from "./parts";
+import { isUnread, useSeenProjects } from "./seen";
 
 interface ProjectsPageProps {
 	route: ProjectsRoute;
@@ -23,11 +26,14 @@ interface ProjectsPageProps {
 	onChange: OnProjectChange;
 }
 
-const ABOUT = "Efforts that span sessions";
+const ABOUT = PROJECTS_PAGE.about;
 
 const HEAD = "h-10 font-medium whitespace-nowrap";
 
 export function ProjectsPage({ route, core, state, disabled, onChange }: ProjectsPageProps) {
+	const { workspace } = useDashboardStatus().scope;
+	const [query, setQuery] = useState("");
+	const [seen] = useSeenProjects();
 	if (state === null) {
 		return (
 			<PageFrame title="Projects" meta={ABOUT}>
@@ -36,10 +42,13 @@ export function ProjectsPage({ route, core, state, disabled, onChange }: Project
 		);
 	}
 	const shown = route.open === null ? undefined : state.projects.find(project => project.id === route.open);
-	if (shown) return <ProjectDetail key={shown.id} project={shown} sessions={core.sessions} disabled={disabled} onChange={onChange} />;
-	const open = openProjects(state);
-	const archived = state.projects.filter(project => project.archivedAt !== undefined);
-	if (state.projects.length === 0) {
+	if (shown) return <ProjectDetail key={shown.id} project={shown} sessions={core.sessions} workspaces={core.workspaces} disabled={disabled} onChange={onChange} />;
+	const here = state.projects.filter(project => inWorkspace(project, workspace));
+	const open = openProjects({ projects: here });
+	const archived = here.filter(project => project.archivedAt !== undefined);
+	const matches = projectSearch(query);
+	const listed = [...open, ...archived].filter(matches);
+	if (here.length === 0) {
 		return (
 			<PageFrame title="Projects" meta={ABOUT}>
 				<Empty className="mx-auto max-w-5xl px-6 py-16">
@@ -47,7 +56,7 @@ export function ProjectsPage({ route, core, state, disabled, onChange }: Project
 						<EmptyMedia variant="icon">
 							<IconFlag1 />
 						</EmptyMedia>
-						<EmptyTitle>No projects yet</EmptyTitle>
+						<EmptyTitle>{state.projects.length === 0 ? "No projects yet" : "No projects in this Workspace"}</EmptyTitle>
 						<EmptyDescription>A project gathers the sessions of one effort, with its goal, plan, decisions, and log, which each session in it gets at its start.</EmptyDescription>
 					</EmptyHeader>
 					<NewProjectButton disabled={disabled} />
@@ -58,7 +67,19 @@ export function ProjectsPage({ route, core, state, disabled, onChange }: Project
 	const live = new Set(core.sessions.hosts.map(host => host.sessionId));
 	return (
 		<PageFrame title="Projects" meta={open.length === 0 ? "No open project" : `${open.length} open`} actions={<NewProjectButton disabled={disabled} />}>
-			<div className="@container mx-auto w-full max-w-5xl px-6 py-6">
+			<div className="@container mx-auto flex w-full max-w-5xl flex-col gap-3 px-6 py-6">
+				<label className="flex h-8 w-full max-w-sm items-center gap-2 rounded-md border border-border bg-background px-2 text-sm focus-within:ring-2 focus-within:ring-ring">
+					<IconMagnifyingGlass className="size-4 shrink-0 text-muted-foreground" />
+					<input
+						{...activityControl("projects.search")}
+						type="search"
+						aria-label="Search projects"
+						placeholder="Search names, goals, steps, decisions, and logs"
+						value={query}
+						onChange={event => setQuery(event.target.value)}
+						className="min-w-0 flex-1 bg-transparent outline-none placeholder:text-muted-foreground"
+					/>
+				</label>
 				<section aria-label="Projects" className="overflow-hidden rounded-xl border border-border">
 					<table className="w-full table-fixed text-sm">
 						<caption className="sr-only">Every project, open ones first</caption>
@@ -82,9 +103,16 @@ export function ProjectsPage({ route, core, state, disabled, onChange }: Project
 							</tr>
 						</thead>
 						<tbody>
-							{[...open, ...archived].map(project => (
-								<ProjectRow key={project.id} project={project} running={project.sessionIds.filter(id => live.has(id)).length} />
+							{listed.map(project => (
+								<ProjectRow key={project.id} project={project} running={project.sessionIds.filter(id => live.has(id)).length} unread={isUnread(project, seen)} />
 							))}
+							{listed.length === 0 && (
+								<tr>
+									<td colSpan={5} className="px-4 py-3 text-sm text-muted-foreground">
+										No project matches “{query.trim()}”.
+									</td>
+								</tr>
+							)}
 						</tbody>
 					</table>
 				</section>
@@ -95,15 +123,16 @@ export function ProjectsPage({ route, core, state, disabled, onChange }: Project
 
 function NewProjectButton({ disabled }: { disabled: boolean }) {
 	const { changeModule } = useDashboardActions();
+	const { workspace } = useDashboardStatus().scope;
 	return (
-		<Button {...activityControl("projects.new")} size="compact" leadingIcon={IconPlusSmall} disabled={disabled} onClick={() => createProject(changeModule)}>
+		<Button {...activityControl("projects.new")} size="compact" leadingIcon={IconPlusSmall} disabled={disabled} onClick={() => createProject(changeModule, workspace)}>
 			New project
 		</Button>
 	);
 }
 
-/** A project's row: its name, which opens it, its status, how much of its plan is done, its sessions, and when it was last logged. */
-function ProjectRow({ project, running }: { project: Project; running: number }) {
+/** A project's row: its name, which opens it, with a dot while its log has lines you have not seen, its status, how much of its plan is done, its sessions, and when it was last logged. */
+function ProjectRow({ project, running, unread }: { project: Project; running: number; unread: boolean }) {
 	const archived = project.archivedAt !== undefined;
 	const done = project.steps.filter(step => step.done).length;
 	const total = project.steps.length;
@@ -115,6 +144,12 @@ function ProjectRow({ project, running }: { project: Project; running: number })
 				<a {...activityControl("projects.open")} href={hashForProject(project.id)} title={project.name} className="flex min-w-0 items-center gap-2.5 after:absolute after:inset-0 hover:underline">
 					<IconFlag1 className="size-3.5 shrink-0 text-muted-foreground" />
 					<span className={cn("truncate", !archived && "font-medium")}>{project.name}</span>
+					{unread && (
+						<>
+							<span className="size-1.5 shrink-0 rounded-full bg-primary" aria-hidden />
+							<span className="sr-only">, new activity</span>
+						</>
+					)}
 				</a>
 			</td>
 			<td className="px-3 @max-4xl:hidden">

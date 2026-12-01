@@ -26,7 +26,10 @@ export type ProjectsControlId =
 	| "projects.log.add"
 	| "projects.session.open"
 	| "projects.session.new"
-	| "projects.archive";
+	| "projects.archive"
+	| "projects.delete"
+	| "projects.workspace"
+	| "projects.search";
 
 export const PROJECTS_PAGE: StoredPageModule<"projects", ProjectsRoute, ProjectList, ProjectChange, never, ProjectsControlId> = {
 	id: "projects",
@@ -70,6 +73,9 @@ export const PROJECTS_PAGE: StoredPageModule<"projects", ProjectsRoute, ProjectL
 		{ id: "projects.session.open", label: "Project session row", area: "Projects" },
 		{ id: "projects.session.new", label: "Project New session button", area: "Projects" },
 		{ id: "projects.archive", label: "Project Archive and Restore button", area: "Projects" },
+		{ id: "projects.delete", label: "Project Delete button", area: "Projects" },
+		{ id: "projects.workspace", label: "Project Workspace picker", area: "Projects" },
+		{ id: "projects.search", label: "Projects search field", area: "Projects" },
 	],
 	store: {
 		apply(list, change) {

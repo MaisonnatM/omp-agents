@@ -1,5 +1,5 @@
 /** A routine's editor: its name, model, task, schedules, triggers saved together. */
-import { Fragment, type ReactNode, useId, useState } from "react";
+import { Fragment, type ReactNode, useContext, useId, useState } from "react";
 import { COMMAND_TIME_LIMIT, hookPath, newHookToken, type RoutineSpec, TRIGGER_KINDS, type TriggerKind, type Weekday } from "../../../src/routines";
 import { selectorOf } from "../../../src/shared/models";
 import { Button } from "@/components/ui/button";
@@ -13,6 +13,8 @@ import { useDraftModelSelection } from "../../use-draft-model";
 import { useSkills } from "../../use-skills";
 import { PageFrame } from "../list-page";
 import { Field, FIELD, TEXT_AREA } from "../form-field";
+import { OpenProjectsContext } from "../dashboard-context";
+import { inWorkspace } from "../projects/filter";
 import { ModelPicker } from "../model-picker";
 import { SkillPicker } from "../skill-picker";
 
@@ -156,6 +158,9 @@ function ScheduleEditor({
 	);
 }
 
+/** The Project picker's value for a routine whose sessions join no project; a project's id is a UUID, never this. */
+const NO_PROJECT = "none";
+
 interface RoutineEditorProps {
 	initial: RoutineDraft;
 	isNew: boolean;
@@ -188,7 +193,15 @@ export function RoutineEditor({ initial, isNew, connected, saving, onSave, onCan
 	const sameModel = (models.model && selectorOf(models.model)) === (savedModel && selectorOf(savedModel));
 	const thinking = levelsKnown || !sameModel ? models.thinking : (initial.launch?.thinking ?? null);
 	const skill = draft.launch?.skill ?? null;
-	const launch = models.model || thinking || skill ? { model: models.model, thinking, skill } : null;
+	const projectId = draft.launch?.projectId;
+	const launch = models.model || thinking || skill || projectId ? { model: models.model, thinking, skill, ...(projectId ? { projectId } : {}) } : null;
+	const openProjects = useContext(OpenProjectsContext);
+	// The open projects of the routine's Workspace and of every Workspace, and the one it names even once that is archived or gone.
+	const projectItems = [
+		{ value: NO_PROJECT, label: "No project" },
+		...openProjects.filter(project => inWorkspace(project, draft.workspace || null)).map(project => ({ value: project.id, label: project.name })),
+	];
+	if (projectId && !projectItems.some(item => item.value === projectId)) projectItems.push({ value: projectId, label: openProjects.find(project => project.id === projectId)?.name ?? "A closed project" });
 	const result = specOf({ ...draft, launch });
 
 	return (
@@ -218,6 +231,29 @@ export function RoutineEditor({ initial, isNew, connected, saving, onSave, onCan
 						<ModelPicker {...models.picker} disabled={!connected} />
 						<SkillPicker label="Skill" skills={skills} value={skill} onPick={next => set("launch", { model: null, thinking: null, ...draft.launch, skill: next })} />
 					</div>
+				</Field>
+
+				<Field label="Project" hint="Each run's session joins this project and starts with its brief.">
+					<Select
+						items={projectItems}
+						value={projectId ?? NO_PROJECT}
+						onValueChange={next => {
+							if (next === null) return;
+							const { projectId: _, ...rest } = { model: null, thinking: null, skill: null, ...draft.launch };
+							set("launch", next === NO_PROJECT ? rest : { ...rest, projectId: next });
+						}}
+					>
+						<SelectTrigger aria-label="Project" className="max-w-64 [&>span]:truncate">
+							<SelectValue />
+						</SelectTrigger>
+						<SelectContent alignItemWithTrigger={false}>
+							{projectItems.map(({ value, label }) => (
+								<SelectItem key={value} value={value}>
+									{label}
+								</SelectItem>
+							))}
+						</SelectContent>
+					</Select>
 				</Field>
 
 				<Field label="Task">

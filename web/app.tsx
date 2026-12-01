@@ -55,6 +55,7 @@ import { useFocusedSession } from "./use-focused-session";
 import { useOverlays } from "./use-overlays";
 import { usePageShortcuts } from "./use-page-shortcuts";
 import { useSessionLists } from "./use-session-lists";
+import { inWorkspace } from "./components/projects/filter";
 import { useSettingsRoute, useSidebarTab } from "./use-sidebar-tab";
 import { useTranscriptDisplay } from "./use-transcript-display";
 import { useWorkspaceScope } from "./use-workspace-scope";
@@ -78,7 +79,9 @@ export function App() {
 	const [modulesOff] = useModulesOff();
 	const projectList = state.modules.projects;
 	const projects = useMemo((): readonly Project[] => (projectList === null || modulesOff.has("projects") ? NO_PROJECTS : openProjects(projectList)), [projectList, modulesOff]);
-	const sessions = useSessionLists(scope, state.pins, changePins, projects);
+	// The sidebar's Projects group shows the selected Workspace's projects and those of every Workspace; a session row's menu still offers each open project.
+	const rosterProjects = useMemo(() => projects.filter(project => inWorkspace(project, workspace)), [projects, workspace]);
+	const sessions = useSessionLists(scope, state.pins, changePins, rosterProjects);
 	const overlays = useOverlays();
 	const display = useTranscriptDisplay();
 	const terminal = useTerminalPanel();
