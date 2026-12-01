@@ -4,13 +4,13 @@
  */
 import { skillLabel } from "./labels";
 
-export type ChipKind = "skill" | "command" | "file" | "directory" | "pull-request" | "person" | "session" | "annotation";
+export type ChipKind = "skill" | "command" | "file" | "directory" | "pull-request" | "project" | "session" | "annotation";
 
 export interface PromptToken {
 	kind: ChipKind;
 	/** What the chip reads. */
 	label: string;
-	/** Where it points: a file or directory path, a link, a skill or command name, or a session id. */
+	/** Where it points: a file or directory path, a link, a skill or command name, or a project or session id. */
 	target: string;
 	start: number;
 	end: number;
@@ -55,10 +55,7 @@ const PATTERNS: readonly Pattern[] = [
 		re: /\[([\w.-]+\/[\w.-]+#\d+ (?:[^\]\\\n]|\\.)*)\]\((https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/\d+)\)/g,
 		token: m => ({ kind: "pull-request", label: unescapeLink(m[1]), target: m[2] }),
 	},
-	{
-		re: /\[@([\w-]+(?:\/[\w-]+)?)\]\((https:\/\/github\.com\/(?:orgs\/[\w-]+\/teams\/[\w-]+|[\w-]+))\)/g,
-		token: m => ({ kind: "person", label: `@${m[1]}`, target: m[2] }),
-	},
+	{ re: new RegExp(String.raw`(?<![\w-])omp project (${STRING}) \(id ([\w-]+)\)`, "g"), token: m => ({ kind: "project", label: quoted(m[1]), target: m[2] }) },
 	{ re: new RegExp(String.raw`(?<![\w-])omp session (${STRING}) \(id ([\w-]+)\)`, "g"), token: m => ({ kind: "session", label: quoted(m[1]), target: m[2] }) },
 	{
 		re: new RegExp(String.raw`(?<![\w\x60])(\x60+)browser annotation (${STRING}) (${STRING})\1(?!\x60)`, "g"),
@@ -66,7 +63,7 @@ const PATTERNS: readonly Pattern[] = [
 	},
 	{
 		// The `@` menu's category prefixes are a query still being typed, not a path.
-		re: /(?<=^|\s)@(?!(?:file|pr|person|session):)("[^"\n]+"|[^\s"]+)(?=\s|$)/g,
+		re: /(?<=^|\s)@(?!(?:file|pr|project|session):)("[^"\n]+"|[^\s"]+)(?=\s|$)/g,
 		token: m => {
 			const path = m[1].replace(/^"(.*)"$/, "$1");
 			const directory = path.endsWith("/");
@@ -137,7 +134,7 @@ function chipTree(parent: MdNode, source: string, tokenize: Tokenize): void {
 	parent.children = parent.children.flatMap(node => {
 		if (node.type === "text") return chipText(node, tokenize);
 		if (node.type === "link" || node.type === "inlineCode") {
-			// A pull request or person is a markdown link, and a Browser annotation a code span, which the parser has already taken apart: match its source.
+			// A pull request is a markdown link, and a Browser annotation a code span, which the parser has already taken apart: match its source.
 			const written = source.slice(node.position?.start.offset, node.position?.end.offset);
 			const [token] = tokenize(written, { leading: false });
 			return token && token.start === 0 && token.end === written.length ? [chipNode(token)] : [node];

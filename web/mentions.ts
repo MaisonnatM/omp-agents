@@ -1,8 +1,9 @@
 /** The composer's `@` menu: the categories it offers, the query a token asks, and the rows it shows. */
-import { IconBubbleText, IconRunShortcut, IconFileBend, IconFolder1, IconPullRequest, IconSparklesTwo, IconUser } from "central-icons";
+import { IconBubbleText, IconRunShortcut, IconFileBend, IconFlag1, IconFolder1, IconPullRequest, IconSparklesTwo } from "central-icons";
 import type { IconComponent } from "@/lib/icon-context";
 import { everyWord } from "../src/shared/every-word";
-import { isBotAuthor, pullRequestName, pullRequestUrl, type RepoPullRequests } from "../src/shared/github";
+import { pullRequestName, pullRequestUrl, type RepoPullRequests } from "../src/shared/github";
+import type { Project } from "../src/shared/projects";
 import type { CompletionItem, PastSession, RosterHost } from "../src/shared/sessions";
 import { type ChangedFile, fileStatus } from "../src/shared/transcript";
 import type { MentionToken } from "./completion-trigger";
@@ -10,12 +11,14 @@ import { isAbsolutePath } from "./file-paths";
 import { hostLabel, pastLabel } from "./labels";
 import { listedPullRequests } from "./pull-requests-model";
 
-export type CategoryId = "file" | "pull-request" | "person" | "session";
+export type CategoryId = "file" | "pull-request" | "project" | "session";
 
 /** The page's lists that every composer shares. */
 export interface MentionLists {
 	hosts: RosterHost[];
 	past: PastSession[];
+	/** The open projects of every Workspace. */
+	projects: readonly Project[];
 }
 
 /** What the sources list: the page's lists, then the selected workspace's pull requests, which the menu polls while it needs them. */
@@ -108,28 +111,6 @@ export function completionOption(item: CompletionItem): MenuOption {
 /** Brackets in a Markdown link's text would end it early. */
 const linkText = (text: string): string => text.replace(/[[\]]/g, "\\$&");
 
-/**
- * The people and teams on the listed pull requests, their authors and reviewers, each with the pull requests they are on,
- * by the handle GitHub mentions them by; bots and you, the author of those whose role is `author`, are left out.
- */
-function pullRequestPeople(repos: RepoPullRequests[]): Mention[] {
-	const pullRequests = listedPullRequests(repos);
-	const you = new Set(pullRequests.filter(pr => pr.role === "author").map(pr => pr.author.login));
-	const on = new Map<string, { profile: string; names: string[] }>();
-	for (const pr of pullRequests) {
-		const name = pullRequestName(pr);
-		for (const person of [pr.author, ...pr.reviewers]) {
-			if (isBotAuthor(person) || you.has(person.login)) continue;
-			// A team's slug is unique only within its organization, which owns the repository.
-			const handle = person.isTeam ? `${pr.owner}/${person.login}` : person.login;
-			const seen = on.get(handle) ?? { profile: person.isTeam ? `https://github.com/orgs/${pr.owner}/teams/${person.login}` : `https://github.com/${person.login}`, names: [] };
-			if (!seen.names.includes(name)) seen.names.push(name);
-			on.set(handle, seen);
-		}
-	}
-	return [...on].map(([handle, { profile, names }]) => ({ label: `@${handle}`, detail: names.join(", "), reference: `[@${handle}](${profile})` }));
-}
-
 const CATEGORIES: readonly Category[] = [
 	{ id: "file", prefix: "file", title: "Files & Folders", icon: IconFolder1, searchLimit: 5, options: ({ files }) => files.map(completionOption) },
 	source({
@@ -144,11 +125,11 @@ const CATEGORIES: readonly Category[] = [
 			}),
 	}),
 	source({
-		id: "person",
-		prefix: "person",
-		title: "People",
-		icon: IconUser,
-		list: ({ pullRequestRepos }) => pullRequestPeople(pullRequestRepos),
+		id: "project",
+		prefix: "project",
+		title: "Projects",
+		icon: IconFlag1,
+		list: ({ projects }) => projects.map(({ id, name, goal }) => ({ label: name, detail: goal || null, reference: `omp project ${JSON.stringify(name)} (id ${id})` })),
 	}),
 	source({
 		id: "session",
