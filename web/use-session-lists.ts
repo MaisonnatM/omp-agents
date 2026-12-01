@@ -1,7 +1,6 @@
 import { useCallback, useMemo, useRef, useState } from "react";
 import type { Project } from "../src/shared/projects";
 import { latestSession, listedViews, type ProjectGroup, projectGroups, searchSessions, type SidebarSessions, sidebarSessions, waitingCount, type WorkspaceGroup, workspaceGroups } from "./sessions";
-import { useMinute } from "./use-minute";
 import type { PinChange } from "../src/shared/pins";
 import type { View } from "../src/shared/sessions";
 import type { WorkspaceScope } from "./use-workspace-scope";
@@ -19,7 +18,7 @@ export interface SessionLists {
 	lists: SidebarSessions;
 	/** The open projects, each with its sessions the sidebar lists, as the roster groups them. */
 	projects: ProjectGroup[];
-	/** The live, interrupted, and recently ended sessions of `lists` by workspace, as the roster groups them. */
+	/** The live sessions of `lists` by workspace, as the roster groups them. */
 	groups: WorkspaceGroup[];
 	/** The views of `lists`, in the order the sidebar shows them. */
 	listed: View[];
@@ -47,9 +46,7 @@ export function useSessionLists(
 		[changePins],
 	);
 	const [query, setQuery] = useState("");
-	// An ended session leaves its folder for Past within the hour after it turns a day old, so the lists renew hourly, not each minute.
-	const hour = Math.floor(useMinute() / HOUR_MS) * HOUR_MS;
-	const workspaceLists = useMemo(() => sidebarSessions(visible.hosts, visible.past, workspace, pinned, hour), [visible, workspace, pinned, hour]);
+	const workspaceLists = useMemo(() => sidebarSessions(visible.hosts, visible.past, workspace, pinned), [visible, workspace, pinned]);
 	const searched = useMemo(() => searchSessions(workspaceLists, query), [workspaceLists, query]);
 	const { groups: projects, rest: lists } = useMemo(() => projectGroups(searched, openProjects), [searched, openProjects]);
 	const shownWorkspaces = useMemo(() => (workspace === null ? workspaces : workspaces.filter(({ cwd }) => cwd === workspace)), [workspace, workspaces]);
@@ -59,5 +56,3 @@ export function useSessionLists(
 	const latest = useMemo(() => latestSession(workspaceLists), [workspaceLists]);
 	return useMemo(() => ({ pinned, togglePin, query, setQuery, lists, projects, groups, listed, waiting, latest }), [pinned, togglePin, query, lists, projects, groups, listed, waiting, latest]);
 }
-
-const HOUR_MS = 3_600_000;

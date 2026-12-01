@@ -63,10 +63,10 @@
   The selected workspace applies to the group too.
   The server keeps the pins in `pins.json` beside its access token, by session id, so every window of the app shows the same ones.
   Pins that an older version kept in the page move to the server the first time its page connects.
-- **Projects**, its own section at the top of the roster above the **Workspaces** label, holds a folder per open project with its live, interrupted, recently ended, and pinned sessions from every workspace; such a session leaves **Pinned** and its workspace's folder.
+- **Projects**, its own section at the top of the roster above the **Workspaces** label, holds a folder per open project with its live, interrupted, and pinned sessions from every workspace; such a session leaves **Pinned** and its workspace's folder.
   Click a project's name to open its page, and **+** beside **Projects** to start a new one; see [Projects](projects.md).
   **Move to project** in a row's menu puts the session in an open project, and **Remove from project** takes it out.
-- Under the **Workspaces** label each workspace is a folder that holds its live sessions, its idle ones first, then those running, then those waiting on subagents, then its interrupted ones, then those that ended in the last 24 hours.
+- Under the **Workspaces** label each workspace is a folder that holds its live sessions, its idle ones first, then those running, then those waiting on subagents.
   The folders that hold a session come first, then the others, each in the picker's order, so opening a session never moves a folder; eight show, or as many as hold a session, and **N more workspaces** shows the rest.
   Hovering a folder shows its **New session in** button, and a blue count after its name says how many of its sessions need you.
   A pinned session stays under **Pinned** whatever its state.
@@ -76,8 +76,8 @@
 - Click a folder, or the **Pinned** or **Past** label, to fold or unfold its rows.
   The app keeps each one's choice across workspaces, navigation, and reloads, even while it has no rows.
   **Past** starts folded, and its label counts the past sessions it holds.
-- **Past** lists every saved session that has no live host and ended more than 24 hours ago, newest first, with its title (else its first prompt) and how long ago it last changed; hover a row to see its working directory.
-  A workspace's folder never lists those older sessions, even one you open while **Past** is folded.
+- **Past** lists every saved session that has no live host, newest first, with its title (else its first prompt) and how long ago it last changed; hover a row to see its working directory.
+  A workspace's folder never lists past or interrupted sessions, even one you open while **Past** is folded; it holds only live ones.
   Select one to read its transcript.
   The page cannot write to it until you resume it.
   A session that runs without publishing itself to the registry also appears in this list, and its transcript keeps updating while it runs.
@@ -93,7 +93,7 @@
   An unknown or malformed line shows in the transcript as one warning with the line's start, alongside any text or tools the reader understood.
   Their subagents' sessions are left out of the list.
   **Past** lists the 100 newest at first, and **Show 100 more** at its end adds the next ones.
-- The interrupted sessions, at the end of their workspace's folder with an amber pause mark, list the sessions that the dashboard started and that stopped without **Archive session**: because omp exited on its own, or stopped while no dashboard ran, as when the computer restarted.
+- The interrupted sessions, in **Past** with an amber pause mark, list the sessions that the dashboard started and that stopped without **Archive session**: because omp exited on its own, or stopped while no dashboard ran, as when the computer restarted.
   A session the dashboard started keeps running when the dashboard server stops, restarts, or crashes, turn, background jobs, and subagents included, and the next server shows it live again, so it never shows here for that.
   It shows as working again when its turn ran or compacted as the server stopped; one that had replied and only waited on a background job's result shows idle.
   While any is listed, the **Resume all** button at the right of the **Workspaces** label resumes every one, under the selected workspace, as **Resume** does for one; a pane that shows one of them then shows it live.
