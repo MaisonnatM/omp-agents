@@ -83,6 +83,7 @@ export default function ship(pi: ExtensionAPI) {
 		contract: contractSchema.optional().catch(undefined),
 		rejected: z.array(z.string()).optional().catch(undefined),
 		outputs: outputSchema.optional().catch(undefined),
+		autopilot: z.literal(true).optional().catch(undefined),
 		posts: z.array(postSchema).optional().catch(undefined),
 		spent: z.object({ tokens: z.number(), cost: z.number() }).optional().catch(undefined),
 		updatedAt: z.string(),
@@ -303,7 +304,9 @@ export default function ship(pi: ExtensionAPI) {
 			const verdict = await publishCheck(prSelector(ready), dir, command, ctx.cwd);
 			if (verdict.kind === "theirs") continue;
 			if (verdict.kind === "block") return { block: true, reason: verdict.reason };
-			if (!ctx.hasUI || !(await ctx.ui.confirm("Put PR live for review?", "The PR passed the ship gate. Mark this draft ready for human review?"))) {
+			// An autopilot run was approved as a whole when the user started it, so its own PR goes live without a second question; another owner's PR still asks.
+			const preApproved = state?.autopilot === true && !otherOwner(selectorOwner(prSelector(ready)), state.repo);
+			if (!preApproved && (!ctx.hasUI || !(await ctx.ui.confirm("Put PR live for review?", "The PR passed the ship gate. Mark this draft ready for human review?")))) {
 				return { block: true, reason: "The PR remains a draft until the operator approves putting it live." };
 			}
 		}
@@ -340,8 +343,9 @@ export default function ship(pi: ExtensionAPI) {
 		output: outputSchema.optional().describe("The output of each stage this call finishes, keyed by stage; advancing to a stage needs the output of the stage before it. implement: {files_changed, checks_run: [{command, result}]}; draft_pr: {pr, url}; interface_review and thermonuclear: {verdicts: [{finding, verdict: fixed, dismissed, or deferred}]}, empty when skipped, and recorded for you on the fast path; ready_gate: {checks: [{command, result}]}"),
 		posted: z.object({ kind: postKind, pr: z.number().int().optional(), ref: filled }).optional().describe("A Slack post or Linear link you just made for a PR: kind, ref (its permalink or URL), and pr, which defaults to the run's PR. Recording a kind already recorded for that PR is a no-op that says not to post again"),
 		stop: z.boolean().optional().describe("End the workflow in this session, as when the user says 'no ship'"),
+		autopilot: z.boolean().optional().describe("true when the user asks ship to run the reviews, apply their recommended fixes, add browser proof, put the PR live, and merge once green without asking at each step; false turns it off"),
 	});
-	type ToolParams = { stage?: Stage | LiveWork; issue?: string; pr?: number; repo?: string; note?: string; count?: number; moreRounds?: boolean; contract?: Contract; rejected?: string; output?: StageOutputs; posted?: { kind: Post["kind"]; pr?: number; ref: string }; stop?: boolean };
+	type ToolParams = { stage?: Stage | LiveWork; issue?: string; pr?: number; repo?: string; note?: string; count?: number; moreRounds?: boolean; contract?: Contract; rejected?: string; output?: StageOutputs; posted?: { kind: Post["kind"]; pr?: number; ref: string }; stop?: boolean; autopilot?: boolean };
 	type ToolResult = { content: { type: "text"; text: string }[]; isError?: boolean; details?: unknown };
 	/** What a call did with the stage it named, for its trace line. */
 	type Outcome = { recorded: boolean; round?: number };
@@ -363,6 +367,7 @@ export default function ship(pi: ExtensionAPI) {
 			"Advancing to draft_pr, interface_review, thermonuclear, ready_gate, or live is refused until the stage before it has its output, passed as output keyed by that stage; `gh pr ready` is blocked until the ready gate's output is recorded. draft_pr reuses the branch's open PR when one exists.",
 			`A PR changing at most ${FAST_PATH.lines} lines in ${FAST_PATH.files} files, none a schema, public-interface, or \`${REVIEWS.thermonuclear.pathsFile}\` file, takes the fast path: neither review is needed, and advancing past them records each as an empty verdict list marked skipped.`,
 			"Pass posted after each Slack post or Linear link you make for a PR; every read lists them, and recording one again is a no-op.",
+			"Pass autopilot: true when the user asks to ship without a prompt per step: every read then gives the autopilot's next step and the cases that still stop it, and `gh pr ready` on the run's own PR no longer asks the user.",
 			"Every call naming a stage appends a line to the ship trace, with the outputs it carried and whether the PR took the fast path.",
 		].join(" "),
 		parameters: toolParamsSchema,
@@ -404,7 +409,7 @@ export default function ship(pi: ExtensionAPI) {
 
 	/** One `ship_stage` call, recording into `outcome` whether it recorded the stage it named and which fix round it started. */
 	async function stageCall(params: ToolParams, ctx: ExtensionContext, outcome: Outcome): Promise<ToolResult> {
-		const { stage, issue, note, count, moreRounds, contract, rejected, output, posted, stop } = params;
+		const { stage, issue, note, count, moreRounds, contract, rejected, output, posted, stop, autopilot } = params;
 		const opened = output?.draft_pr && prOfUrl(output.draft_pr.url);
 		// A draft PR's output names the PR, so the call need not name it again.
 		const pr = params.pr ?? opened?.pr;
@@ -461,7 +466,7 @@ export default function ship(pi: ExtensionAPI) {
 		}
 		let checked = "";
 		let reused = "";
-		if (stage || issue || pr || repo || note !== undefined || contract || rejected || output || posted) {
+		if (stage || issue || pr || repo || note !== undefined || contract || rejected || output || posted || autopilot !== undefined) {
 			if (stage === "ready_gate" || (stage !== undefined && isReviewStage(stage))) {
 				const status = state?.prStatus;
 				if (!status && reviewsBefore(stage).length > 0) {
@@ -524,6 +529,7 @@ export default function ship(pi: ExtensionAPI) {
 				rejected: rejected ? withRejected(current.rejected, rejected) : current.rejected,
 				outputs: stage ? withFastPath(stage, { ...current.outputs, ...output }, current.prStatus?.reviews) : output ? { ...current.outputs, ...output } : current.outputs,
 				posts,
+				autopilot: autopilot === undefined ? current.autopilot : autopilot || undefined,
 			});
 			outcome.recorded = stage !== undefined;
 			if (stage === "draft_pr" && state && !state.pr) {

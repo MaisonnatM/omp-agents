@@ -3,7 +3,7 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { planBrief } from "./checks";
 import { FAST_PATH, reviewsBefore, reviewsOf } from "./publish";
-import { LABEL, type LiveWork, NEXT, type PrStatus, REVIEW_STAGES, REVIEWS, type ShipState, STAGES, type Stage, type StageOutputs } from "./stages";
+import { LABEL, type LiveWork, nextAction, type PrStatus, REVIEW_STAGES, REVIEWS, type ShipState, STAGES, type Stage, type StageOutputs } from "./stages";
 
 /** Live work that repeats until GitHub shows it done, so it runs in counted rounds. */
 export type FixWork = Extract<LiveWork, "fix_ci" | "fix_comments">;
@@ -196,7 +196,7 @@ export function appendTrace(line: TraceLine) {
 export function renderLines(s: ShipState): string[] {
 	const at = STAGES.indexOf(s.stage);
 	const ref = [s.issue, s.pr ? `PR #${s.pr}${s.prStatus?.draft ? " (draft)" : ""}` : ""].filter(Boolean).join(" · ");
-	const lines = [`ship ${ref || (at > 0 ? "(no ticket)" : "(no ticket yet)")}`];
+	const lines = [`ship ${ref || (at > 0 ? "(no ticket)" : "(no ticket yet)")}${s.autopilot ? " · autopilot" : ""}`];
 	const mark = (stage: Stage) => {
 		const i = STAGES.indexOf(stage);
 		return `${i < at || s.stage === "merged" ? "✓" : i === at ? "▶" : "○"} ${LABEL[stage]}`;
@@ -219,14 +219,14 @@ export function renderLines(s: ShipState): string[] {
 export function statusText(s: ShipState): string {
 	const ref = [s.issue, s.pr ? `#${s.pr}` : ""].filter(Boolean).join(" ");
 	const where = s.stage === "live" ? `Live: ${s.work ? LABEL[s.work] : s.prStatus ? liveSummary(s.prStatus) : "…"}` : LABEL[s.stage];
-	return `ship ${ref} › ${where}`.replace(/\s+/g, " ");
+	return `ship ${ref} › ${where}${s.autopilot ? " · autopilot" : ""}`.replace(/\s+/g, " ");
 }
 
 export function report(s: ShipState | undefined): string {
 	if (!s) return "No /ship workflow in this session yet. Start with ship_stage({stage: 'ticket'}).";
 	const lines = renderLines(s);
 	lines.push(`Repo: ${s.repo ?? "unknown"}`);
-	lines.push(`Next: ${NEXT[s.stage]}`);
+	lines.push(`Next: ${nextAction(s)}`);
 	const brief = planBrief(s);
 	if (brief) lines.push(brief);
 	for (const post of s.posts ?? []) lines.push(`Posted: ${post.kind} for PR #${post.pr}, ${post.ref}; do not post it again.`);

@@ -72,6 +72,8 @@ if (input.subToolStart) {
 	console.log(JSON.stringify({ activeTools }));
 } else if (input.command) {
 	if (!hooks.tool_call) throw new Error("No command gate registered");
+	// input.entries seeds a recorded state, which the extension restores as on a session switch.
+	if (input.entries && hooks.session_switch) await hooks.session_switch({ type: "session_switch" }, { cwd: input.cwd ?? process.cwd(), hasUI: false, sessionManager, isIdle: () => true });
 	const result = await hooks.tool_call({ toolName: "bash", input: { command: input.command, cwd: input.bashCwd } }, {
 		cwd: input.cwd ?? process.cwd(), hasUI: true,
 		ui: { async confirm() { confirmations++; return input.approve; } },
@@ -283,6 +285,29 @@ describe("ship publication gate", () => {
 		expect(result?.block ?? false).toBe(blocked);
 		expect(confirmations).toBe(blocked ? 0 : 1);
 		if (blocked) expect(result?.reason).toContain("- [ ] Browser proof");
+	});
+
+	/** A recorded ship state at the ready gate with its output, for the PR 7 of `me/app`, with autopilot on or off. */
+	const atReadyGate = (autopilot: boolean) => [{
+		type: "custom", customType: "omp-ship.state",
+		data: { stage: "ready_gate", repo: "me/app", pr: 7, updatedAt: "", outputs: { ready_gate: { checks: [{ command: "bun test", result: "PASS" }] } }, ...(autopilot ? { autopilot: true } : {}) },
+	}];
+	test.each([[true, 0], [false, 1]])("autopilot %s: a reviewed PR goes live after %i approval questions", (autopilot, questions) => {
+		const { result, confirmations } = exercise("ship", {
+			command: "gh pr ready 7", approve: true, cwd: checkout(), entries: atReadyGate(autopilot),
+			responses: answers(prView("- [x] Thermo-nuclear code quality review")),
+		});
+		expect(result).toBeNull();
+		expect(confirmations).toBe(questions);
+	});
+
+	test("autopilot still blocks an unreviewed PR", () => {
+		const { result, confirmations } = exercise("ship", {
+			command: "gh pr ready 7", approve: true, cwd: checkout(), entries: atReadyGate(true),
+			responses: answers(prView("Unreviewed PR", ["README.md"])),
+		});
+		expect(result?.block).toBe(true);
+		expect(confirmations).toBe(0);
 	});
 
 	test("a linked worktree without ui paths reads its main checkout's, so an unchecked proof box there blocks", () => {
@@ -721,6 +746,17 @@ describe("ship_stage contract", () => {
 			expect(message.content).toContain("- A second queue");
 			expect(options).toEqual({ deliverAs: "nextTurn" });
 		}
+	});
+
+	test("autopilot survives a reload, gives its own next step and stops, and turns off", () => {
+		const { runs } = exercise("ship", {
+			runs: [{ stage: "plan", contract, autopilot: true }, { $event: "session_start", $reload: true }, {}, { autopilot: false }],
+			cwd: checkout(), responses: atHead(),
+		});
+		expect(runs.map(run => run.isError)).toEqual([false, false, false, false]);
+		expect(runs[2]!.text).toContain("· autopilot");
+		expect(runs[2]!.text).toContain("Autopilot stops and asks the user on:");
+		expect(runs[3]!.text).not.toContain("autopilot");
 	});
 });
 

@@ -65,6 +65,32 @@ export const NEXT: Record<Stage, string> = {
 	merged: "Done.",
 };
 
+/** What still sends an autopilot run back to the user: each stops the run and asks with `ask` before going on. */
+export const AUTOPILOT_STOPS = [
+	"a force push, or any push that rewrites a branch other than the run's own",
+	"a change to a schema, a migration, or a public interface the contract did not plan",
+	"a fix_ci or fix_comments round ship_stage refuses for its budget or a stall",
+	"a reviewer that reports a missing skill",
+	"a browser proof that fails or cannot run",
+	`a UI change, one \`${REVIEWS.interface_review.pathsFile}\` matches, whose direction the user has not approved in this run`,
+] as const;
+
+/** The steps an autopilot run takes without asking, where they differ from `NEXT`. */
+export const AUTOPILOT_NEXT: Partial<Record<Stage, string>> = {
+	interface_review: `Autopilot: do not wait for the user, unless the PR changes a file \`${REVIEWS.interface_review.pathsFile}\` matches and the user has not approved the direction in this run. If the reviews are skipped on the fast path, record ship_stage({stage: 'ready_gate', output: {ready_gate: {checks}}}); if the ${REVIEWS.interface_review.label} is not needed, record ship_stage({stage: 'thermonuclear', output: {interface_review: {verdicts: []}}}). Otherwise spawn \`interface-reviewer\` and \`thermonuclear-reviewer\` in one \`task\` call, apply every finding they mark recommended or BLOCKING in one fresh agent, dismiss the rest with a one-line reason, verify, push, then record ship_stage({stage: 'thermonuclear', output: {interface_review: {verdicts}}}).`,
+	thermonuclear: `Autopilot: do not wait for the user. Skip the review when the status says so; else run \`thermonuclear-reviewer\` on the PR diff, or on the interface fix commits alone when it already ran, apply every recommended or BLOCKING finding, verify, push. When the ${REVIEWS.interface_review.label} was needed, add the browser proof: run \`design-critic\` on the changed screens, put before and after screenshots in the PR body, and check any \`${PROOF_BOX}\` box; when the proof fails, stop. Then record ship_stage({stage: 'ready_gate', output: {thermonuclear: {verdicts}, ready_gate: {checks}}}).`,
+	ready_gate: "Autopilot: run `gh pr ready <N>` now; the gate still checks the review and proof boxes but does not ask the user. Then call `watch_pull_request` with the PR's URL and `ready: true`, and end the turn.",
+	live: "Autopilot: work the first need below, one fix_ci or fix_comments round at a time, push, record ship_stage({stage: 'live'}), and end the turn on the watch. Once GitHub shows checks passing, no open threads, and an approval or no review required, merge: call `land` from the branch's checkout where the repository commits `.omp/land.json`, else `gh pr merge <N>` with a merge method the repository allows. Then record ship_stage({stage: 'merged'}), and when this session's project has a step claimed for this work, tick it and log one line with `project_update`.",
+	merged: "Done. Report the merged PR, each review's verdicts, and the project step ticked, in one final reply.",
+};
+
+/** The next action for `s`, with an autopilot run's own steps and stops where they apply. */
+export function nextAction(s: Pick<ShipState, "stage" | "autopilot">): string {
+	const step = (s.autopilot && AUTOPILOT_NEXT[s.stage]) || NEXT[s.stage];
+	if (!s.autopilot || s.stage === "merged") return step;
+	return `${step}\nAutopilot stops and asks the user on: ${AUTOPILOT_STOPS.join("; ")}. Record each stage's progress with ship_stage({note}).`;
+}
+
 export interface PrStatus {
 	state: "OPEN" | "MERGED" | "CLOSED";
 	draft: boolean;
@@ -94,6 +120,8 @@ export interface ShipState {
 	rejected?: string[];
 	/** What each finished stage produced; advancing to a stage needs the output of the stage before it. */
 	outputs?: StageOutputs;
+	/** The user asked ship to run the reviews, fixes, ready gate, and merge without asking at each step, apart from `AUTOPILOT_STOPS`. */
+	autopilot?: true;
 	/** Slack posts and Linear links made for the run's PRs, so a resumed run never makes one twice. */
 	posts?: Post[];
 	/** The session's cumulative usage at the last traced stage, so the next trace line reports what was spent since. */
