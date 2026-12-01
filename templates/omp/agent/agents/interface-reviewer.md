@@ -11,6 +11,7 @@ blocking: true
 Read `skill://interface-review` and `skill://better-interface` before you review.
 If a read fails, report which skill is missing and stop; never improvise a review without it.
 Read-only: report findings, never edit files or check out the PR's branch.
+Read the PR's diff through `python3 ~/.omp/agent/scripts/pr-diff.py OWNER/REPO NUMBER`: it prints an index and writes one diff file per changed file, which you read one at a time.
 
 1. Execute the `interface-review` skill in full mode on the PR the assignment names, as `full pr <number>`.
 2. Then execute the autoloaded `app-consistency-review` skill on the same PR.
