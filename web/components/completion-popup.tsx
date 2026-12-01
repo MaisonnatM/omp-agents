@@ -158,7 +158,7 @@ interface CompletionOptions extends Pick<MenuSource<unknown>, "editorRef" | "dra
 /**
  * omp's commands behind `/`, its skills behind `$`, and the `@` menu, for a composer. Live sessions and the new-session
  * draft share it, so both offer the same commands and skills. The `@` menu adds pull requests,
- * people, and sessions to omp's files; it asks the server only for files.
+ * projects, and sessions to omp's files; it asks the server only for files.
  */
 export function useCompletion({ editorRef, draft, setDraft, completions, onComplete, composer }: CompletionOptions): Completion {
 	const nextId = useRef(0);

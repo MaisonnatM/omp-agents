@@ -89,13 +89,13 @@
   Type `$` to complete `/skill:<name>` skills: the list shows each skill by its name, and picking one puts its `/skill:` text in the draft, such as `/skill:poteto-mode`, so omp runs it as if you had typed it.
   A skill whose name has a space is left out, since omp cannot invoke it.
   `$` opens the list at the start of a line or after a space, and not before a digit, so a price such as `$5` stays text.
-  Type `@` to mention something: the list shows the last three files the session changed, then Files & Folders, Pull requests, People, and Sessions.
-  Picking a category narrows the list to it, which you can also type as a prefix: `@file:`, `@pr:`, `@person:`, or `@session:`.
-  People lists the authors, reviewers, and review teams of the pull requests the Pull requests page lists, without you or bots, each with the pull requests they are on, so `@person:#12` finds the people on pull request 12.
+  Type `@` to mention something: the list shows the last three files the session changed, then Files & Folders, Pull requests, Projects, and Sessions.
+  Picking a category narrows the list to it, which you can also type as a prefix: `@file:`, `@pr:`, `@project:`, or `@session:`.
+  Projects lists the open projects the sidebar shows, those of the selected Workspace and those that belong to every Workspace, each with its goal.
   Type `@` and a word to search everything at once: up to five files from the selected session's working directory, then up to three matches from each category.
   Every word must appear in a row's name or the detail beside it, such as a pull request's repository, in any order; quote several words, as in `@"login page` or `@pr:"login page`.
   A file inserts its path, as in omp's terminal.
-  A pull request inserts a Markdown link, a GitHub person or team their handle linked to their GitHub page, and a session its title and ID.
+  A pull request inserts a Markdown link, and a project or session its name and ID; a project's chip in a sent message opens its page.
   The session you are typing in stays out of the list.
   Use arrow keys, Tab or Enter to insert a suggestion, and Esc to close the list.
   File suggestions follow Git ignore rules in Git repositories.

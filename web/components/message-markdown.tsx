@@ -14,7 +14,7 @@ import { remarkPromptChips } from "../prompt-tokens";
 import { useRead } from "../reads";
 import { parseBeforeAfter } from "../before-after";
 import { parseReviewPages } from "../review-pages";
-import { hashForPullRequests } from "../routing";
+import { hashForProject, hashForPullRequests } from "../routing";
 import { FileLink } from "./file-link";
 import { LocalMedia, MediaStrip } from "./local-media";
 import { Openable, OpenMarkdownImage, useMarkdownImages } from "./markdown-images";
@@ -173,11 +173,13 @@ const agentLink: Components["a"] = ({ href, children, node: _node, ...props }) =
 	);
 };
 
-/** Where a chip opens in the dashboard; `null` for a skill, command, file, folder, person, or Browser annotation, which have no page of their own. */
+/** Where a chip opens in the dashboard; `null` for a skill, command, file, folder, or Browser annotation, which have no page of their own. */
 function chipHref({ kind, target }: ChipProps): string | null {
 	switch (kind) {
 		case "session":
 			return hashForSession(target);
+		case "project":
+			return hashForProject(target);
 		case "pull-request": {
 			const pr = pullRequestOfUrl(target);
 			return pr ? hashForPullRequests(pr) : null;
@@ -186,7 +188,6 @@ function chipHref({ kind, target }: ChipProps): string | null {
 		case "command":
 		case "file":
 		case "directory":
-		case "person":
 		case "annotation":
 			return null;
 		default: {
