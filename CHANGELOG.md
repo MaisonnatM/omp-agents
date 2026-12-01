@@ -3,6 +3,10 @@
 Each update to omp-agents adds a few lines here, newest first, in everyday words.
 The dashboard shows the same lines in Settings › What's new.
 
+## 2026-12-01
+
+- Your sessions show in the sidebar again. Each workspace folder lists its interrupted sessions and the ones that ended in the last 24 hours under its running ones, as the Board did. **Past** keeps the older ones.
+
 ## 2026-11-30
 
 - The Board is gone. The left sidebar always lists your sessions, and **Pull requests** is back in it. Routines have their own **Routines** page in the sidebar, and a routine's run links to the session it started.
