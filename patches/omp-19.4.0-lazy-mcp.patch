@@ -1,5 +1,5 @@
 diff --git a/packages/coding-agent/src/daemon/modules/mcp.ts b/packages/coding-agent/src/daemon/modules/mcp.ts
-index b18f7539..e8fe9b74 100644
+index b18f7539ba..e8fe9b74d4 100644
 --- a/packages/coding-agent/src/daemon/modules/mcp.ts
 +++ b/packages/coding-agent/src/daemon/modules/mcp.ts
 @@ -61,7 +61,13 @@ function parseUnitParams(value: unknown): McpUnitParams {
@@ -34,7 +34,7 @@ index b18f7539..e8fe9b74 100644
  			restore: peer && { peer, adopt: child => context.adoptChild(child) },
  		});
 diff --git a/packages/coding-agent/src/mcp/client.ts b/packages/coding-agent/src/mcp/client.ts
-index 112c08e1..11adaccb 100644
+index 112c08e115..11adaccb3c 100644
 --- a/packages/coding-agent/src/mcp/client.ts
 +++ b/packages/coding-agent/src/mcp/client.ts
 @@ -118,6 +118,8 @@ export interface MCPConnectOptions {
@@ -55,7 +55,7 @@ index 112c08e1..11adaccb 100644
  		access: options?.access,
  	});
 diff --git a/packages/coding-agent/src/mcp/host/access.ts b/packages/coding-agent/src/mcp/host/access.ts
-index 93aee660..3643e268 100644
+index 93aee6609d..3643e268e8 100644
 --- a/packages/coding-agent/src/mcp/host/access.ts
 +++ b/packages/coding-agent/src/mcp/host/access.ts
 @@ -65,7 +65,13 @@ class DaemonMcpAccess implements McpHostAccess {
@@ -74,7 +74,7 @@ index 93aee660..3643e268 100644
  		// `open` is quick and not abortable: an abandoned answer would leave a lease this process can never drop.
  		const opened = await this.#daemon.open({
 diff --git a/packages/coding-agent/src/mcp/host/contract.ts b/packages/coding-agent/src/mcp/host/contract.ts
-index d25519ab..e7547d1d 100644
+index d25519abd3..e7547d1dd3 100644
 --- a/packages/coding-agent/src/mcp/host/contract.ts
 +++ b/packages/coding-agent/src/mcp/host/contract.ts
 @@ -83,6 +83,12 @@ export interface McpUnitParams {
@@ -100,7 +100,7 @@ index d25519ab..e7547d1d 100644
  
  /** A session's hold on a unit. */
 diff --git a/packages/coding-agent/src/mcp/host/endpoint.ts b/packages/coding-agent/src/mcp/host/endpoint.ts
-index a5b4439b..d2268acf 100644
+index a5b4439b03..d2268acfdb 100644
 --- a/packages/coding-agent/src/mcp/host/endpoint.ts
 +++ b/packages/coding-agent/src/mcp/host/endpoint.ts
 @@ -15,7 +15,9 @@
@@ -165,7 +165,7 @@ index a5b4439b..d2268acf 100644
  		this.#idleTimer = setTimeout(() => void this.#stopPeer("idle"), this.#idleMs);
  		this.#idleTimer.unref();
 diff --git a/packages/coding-agent/src/mcp/host/local.ts b/packages/coding-agent/src/mcp/host/local.ts
-index b3292f0d..8a2c5912 100644
+index b3292f0d47..8a2c591249 100644
 --- a/packages/coding-agent/src/mcp/host/local.ts
 +++ b/packages/coding-agent/src/mcp/host/local.ts
 @@ -149,6 +149,7 @@ export class LocalMcpHost implements McpHostAccess {
@@ -177,7 +177,7 @@ index b3292f0d..8a2c5912 100644
  			});
  			unit = { endpoint, leases: 0 };
 diff --git a/packages/coding-agent/src/mcp/link.ts b/packages/coding-agent/src/mcp/link.ts
-index e0aaac73..7fccc959 100644
+index e0aaac733b..7fccc95910 100644
 --- a/packages/coding-agent/src/mcp/link.ts
 +++ b/packages/coding-agent/src/mcp/link.ts
 @@ -58,6 +58,8 @@ export interface HostLinkOptions {
@@ -222,10 +222,10 @@ index e0aaac73..7fccc959 100644
  		);
  		if (this.#generation !== generation) {
 diff --git a/packages/coding-agent/src/mcp/manager.ts b/packages/coding-agent/src/mcp/manager.ts
-index 2f281770..bed0c46c 100644
+index 71d6d677be..527c9fd9c3 100644
 --- a/packages/coding-agent/src/mcp/manager.ts
 +++ b/packages/coding-agent/src/mcp/manager.ts
-@@ -69,6 +69,22 @@ import { MCPNotificationMethods } from "./types";
+@@ -70,6 +70,22 @@ import { MCPNotificationMethods } from "./types";
  export type McpCatalogChangeEvent = { serverName: string; kind: "resources" | "prompts" };
  export type MCPConfigLoader = (cwd: string, options?: LoadMCPConfigsOptions) => Promise<LoadMCPConfigsResult>;
  
@@ -248,7 +248,7 @@ index 2f281770..bed0c46c 100644
  type ToolLoadResult = {
  	connection: HostedMCPConnection;
  	serverTools: MCPToolDefinition[];
-@@ -1841,6 +1857,7 @@ export class MCPManager implements MCPManagerApi {
+@@ -2223,6 +2239,7 @@ export class MCPManager implements MCPManagerApi {
  			cwd: this.cwd,
  			instance: this.#owner,
  			idleMs: this.idleMs,
@@ -258,7 +258,7 @@ index 2f281770..bed0c46c 100644
  			onNotification: (method, params) => {
 diff --git a/packages/coding-agent/test/mcp-lazy-stdio.test.ts b/packages/coding-agent/test/mcp-lazy-stdio.test.ts
 new file mode 100644
-index 00000000..6c68ed88
+index 0000000000..6c68ed884e
 --- /dev/null
 +++ b/packages/coding-agent/test/mcp-lazy-stdio.test.ts
 @@ -0,0 +1,142 @@

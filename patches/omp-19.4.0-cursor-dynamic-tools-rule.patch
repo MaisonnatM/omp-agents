@@ -1,25 +1,25 @@
 diff --git a/packages/ai/src/providers/cursor.ts b/packages/ai/src/providers/cursor.ts
-index cbc029be..57ae5663 100644
+index 73901bb0d1..02d0551839 100644
 --- a/packages/ai/src/providers/cursor.ts
 +++ b/packages/ai/src/providers/cursor.ts
-@@ -570,6 +570,8 @@ interface CursorGrpcRequest {
+@@ -352,6 +352,8 @@ interface CursorGrpcRequest {
  	requestBytes: Uint8Array;
  	blobStore: Map<string, Uint8Array>;
- 	conversationState: ConversationStateStructure;
-+	requestContextTools: McpToolDefinition[];
-+	requestContextRules: CursorRule[];
+ 	conversationState: proto.ConversationStateStructure;
++	requestContextTools: proto.McpToolDefinition[];
++	requestContextRules: proto.CursorRule[];
  }
  
  interface CursorTransportRequest extends CursorGrpcRequest {
-@@ -1455,19 +1457,13 @@ function streamCursorWithWireMode(
+@@ -977,19 +979,13 @@ function streamCursorWithWireMode(
  				},
  				wireMode,
  			);
 -			const { requestBytes, conversationState } = builtRequest;
 +			const { requestBytes, conversationState, requestContextTools, requestContextRules } = builtRequest;
  			serializedFallbackWireModelId = builtRequest.fallbackWireModelId;
- 			// A retry resumes the checkpoint its earlier requests wrote, so every
- 			// request of the turn must share the first one's route.
+ 			// A retry resumes the checkpoint its earlier requests wrote, so every request of the turn must share the first
+ 			// one's route.
  			turnRecords.wireRoute ??= builtRequest.wireRoute;
  			if (builtRequest.wireRoute !== turnRecords.wireRoute) turnRecords.mixedRoutes = true;
  			conversationEntry.state = conversationState;
@@ -32,14 +32,13 @@ index cbc029be..57ae5663 100644
  
  			const baseUrl = model.baseUrl || CURSOR_API_URL;
  			const requestPath = transportMode === "http2" ? CURSOR_RUN_PATH : CURSOR_RUN_SSE_PATH;
-@@ -6456,6 +6452,20 @@ export function buildCursorRequestContextRules(systemPrompt: readonly string[] |
+@@ -4435,6 +4431,19 @@ export function buildCursorRequestContextRules(systemPrompt: readonly string[] |
  	);
  }
  
 +/**
-+ * Cursor keeps MCP tools out of the model's function list; the model reaches
-+ * them only through GetDynamicTools and CallDynamicTool. Without this rule it
-+ * reports advertised tools as unavailable.
++ * Cursor keeps MCP tools out of the model's function list; the model reaches them only through GetDynamicTools and
++ * CallDynamicTool. Without this rule it reports advertised tools as unavailable.
 + */
 +export function cursorDynamicToolsRule(toolNames: readonly string[]): string | undefined {
 +	if (toolNames.length === 0) return undefined;
@@ -51,12 +50,12 @@ index cbc029be..57ae5663 100644
 +}
 +
  /**
-  * Local tools Cursor already drives natively over the exec channel, so
-  * advertising them again as MCP tools would give the model two ways to call the
-@@ -7328,7 +7338,19 @@ async function buildGrpcRequestForWireMode(
+  * Local tools Cursor already drives natively over the exec channel, so advertising them again as MCP tools would give
+  * the model two ways to call the same thing.
+@@ -5059,7 +5068,18 @@ async function buildGrpcRequestForWireMode(
+ 	wireMode: CursorWireMode,
  ): Promise<CursorTransportRequest> {
  	const blobStore = state.blobStore;
- 
 -	const systemPromptIds = buildCursorSystemPromptJsons(context.systemPrompt).map(json =>
 +	const requestContextTools = buildMcpToolDefinitions(
 +		context.tools,
@@ -64,61 +63,35 @@ index cbc029be..57ae5663 100644
 +		options?.externalToolExecutor === true,
 +	);
 +	const dynamicToolsRule = cursorDynamicToolsRule(requestContextTools.map(tool => tool.name));
-+	// Root system entries, the history `<rules>` entry and requestContext.rules all
-+	// read this one prompt, so the rule reaches the model on first and later turns.
++	// Root system entries, the history `<rules>` entry and requestContext.rules all read this one prompt, so the rule
++	// reaches the model on first and later turns.
 +	const promptContext: Context = dynamicToolsRule
 +		? { ...context, systemPrompt: [...(context.systemPrompt ?? []), dynamicToolsRule] }
 +		: context;
-+
 +	const systemPromptIds = buildCursorSystemPromptJsons(promptContext.systemPrompt).map(json =>
- 		storeCursorBlob(blobStore, new TextEncoder().encode(json)),
+ 		storeCursorJson(blobStore, json),
  	);
  
-@@ -7393,7 +7415,15 @@ async function buildGrpcRequestForWireMode(
- 				// its turns hold the partial turn the server resumes from, which
- 				// `context.messages` cannot rebuild.
- 				{ conversationState: state.conversationState, replayed: false }
--			: buildCursorConversationState(model, context, state, blobStore, systemPromptIds, historyEndIndex, builtRoute);
-+			: buildCursorConversationState(
-+					model,
-+					promptContext,
-+					state,
-+					blobStore,
-+					systemPromptIds,
-+					historyEndIndex,
-+					builtRoute,
-+				);
- 	const { conversationState } = built;
- 	// Fingerprints of the history as built, to tell which field the hook below edited.
- 	const builtRootHash = built.replayed ? hashCursorBlobIds(conversationState.rootPromptMessagesJson) : undefined;
-@@ -7430,7 +7460,7 @@ async function buildGrpcRequestForWireMode(
- 		if (rootAsBuilt || turnsAsBuilt) {
- 			const rebuilt = buildCursorConversationState(
- 				model,
--				context,
-+				promptContext,
- 				state,
- 				blobStore,
- 				systemPromptIds,
-@@ -7478,7 +7508,15 @@ async function buildGrpcRequestForWireMode(
- 		detail: detail || undefined,
+@@ -5103,7 +5123,7 @@ async function buildGrpcRequestForWireMode(
  	});
+ 	const builtRoute = cursorWireRoute(requestedModel, modelDetails);
+ 	const buildState = (wireRoute: string) =>
+-		buildCursorConversationState(model, context, state, systemPromptIds, historyEndIndex, wireRoute);
++		buildCursorConversationState(model, promptContext, state, systemPromptIds, historyEndIndex, wireRoute);
  
--	return { requestBytes, blobStore, conversationState, fallbackWireModelId, wireRoute };
-+	return {
-+		requestBytes,
-+		blobStore,
-+		conversationState,
+ 	// A checkpoint resume sends the checkpoint verbatim: its turns hold the partial turn `context.messages` cannot rebuild.
+ 	const built =
+@@ -5172,6 +5192,8 @@ async function buildGrpcRequestForWireMode(
+ 		requestBytes,
+ 		blobStore,
+ 		conversationState,
 +		requestContextTools,
 +		requestContextRules: buildCursorRequestContextRules(promptContext.systemPrompt),
-+		fallbackWireModelId,
-+		wireRoute,
-+	};
- }
- 
- /**
+ 		fallbackWireModelId: normalizedEffortPayloadSerialized ? discoveredWireModelId : undefined,
+ 		wireRoute,
+ 	};
 diff --git a/packages/ai/test/cursor-system-prompt-history.test.ts b/packages/ai/test/cursor-system-prompt-history.test.ts
-index 031cbb86..6da8c631 100644
+index 69eb7e7f47..697a2487c1 100644
 --- a/packages/ai/test/cursor-system-prompt-history.test.ts
 +++ b/packages/ai/test/cursor-system-prompt-history.test.ts
 @@ -4,7 +4,7 @@
@@ -127,10 +100,10 @@ index 031cbb86..6da8c631 100644
  import { buildGrpcRequest } from "@oh-my-pi/pi-ai/providers/cursor";
 -import type { AssistantMessage, Context, Message, Model } from "@oh-my-pi/pi-ai/types";
 +import type { AssistantMessage, Context, Message, Model, Tool } from "@oh-my-pi/pi-ai/types";
- import { buildModel } from "@oh-my-pi/pi-catalog/build";
+ import { modelFixture } from "./helpers/uai9";
  
- const model: Model<"cursor-agent"> = buildModel({
-@@ -42,22 +42,31 @@ const firstAnswer: AssistantMessage = {
+ const model: Model<"cursor-agent"> = modelFixture({
+@@ -39,22 +39,31 @@ const firstAnswer: AssistantMessage = {
  };
  const secondUser: Message = { role: "user", content: "What is the project codeword?", timestamp: 3 };
  
@@ -166,7 +139,7 @@ index 031cbb86..6da8c631 100644
  
  		expect(root).toEqual([
  			{ role: "system", content: "omp base prompt" },
-@@ -69,11 +78,44 @@ describe("cursor system prompt on history-bearing roots", () => {
+@@ -66,11 +75,44 @@ describe("cursor system prompt on history-bearing roots", () => {
  	});
  
  	it("leaves a history-less root to the server's own <rules> entry", async () => {

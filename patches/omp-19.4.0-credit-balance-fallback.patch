@@ -1,8 +1,8 @@
 diff --git a/packages/ai/src/error/rate-limit.ts b/packages/ai/src/error/rate-limit.ts
-index a136d787..ea3624d5 100644
+index a5db6ff923..8764e0adab 100644
 --- a/packages/ai/src/error/rate-limit.ts
 +++ b/packages/ai/src/error/rate-limit.ts
-@@ -26,9 +26,11 @@ const INSUFFICIENT_BALANCE_PATTERN = /insufficient.?balance/i;
+@@ -27,9 +27,11 @@ const INSUFFICIENT_BALANCE_PATTERN = /insufficient.?balance/i;
  // Prepaid-credit exhaustion phrased around the credit balance rather than a
  // quota: OpenRouter "This request would exceed your available credits given
  // your current in-flight requests" (402) and "Insufficient credits",
@@ -17,27 +17,27 @@ index a136d787..ea3624d5 100644
  // model" with `error_code: credits_required`. The account cannot serve the model
  // at all, so rotate to a sibling rather than backing off on this one. Bounded to
 diff --git a/packages/ai/test/anthropic-stream-envelope.test.ts b/packages/ai/test/anthropic-stream-envelope.test.ts
-index 8609c999..fd3e1688 100644
+index 64380db558..b51f323bdb 100644
 --- a/packages/ai/test/anthropic-stream-envelope.test.ts
 +++ b/packages/ai/test/anthropic-stream-envelope.test.ts
-@@ -1759,7 +1759,14 @@ describe("anthropic stream envelope handling", () => {
- 			expect(result.errorMessage).toBe(`Anthropic stream error (${type}): ${message}`);
- 			expect(AIError.isStreamEnvelopeErrorText(result.errorMessage ?? "")).toBe(false);
- 			expect(AIError.isStreamEnvelopeTruncationText(result.errorMessage ?? "")).toBe(false);
--			expect(AIError.retriable(AIError.classifyMessage(result))).toBe(false);
+@@ -726,7 +726,14 @@ describe("anthropic stream envelope handling", () => {
+ 			expect(AIError.isStreamEnvelopeErrorText(errorMessage)).toBe(Boolean(truncationParts));
+ 			expect(AIError.isStreamEnvelopeTruncationText(errorMessage)).toBe(Boolean(truncationParts));
+ 			expect(result.errorStatus).toBe(status);
+-			expect(AIError.retriable(AIError.classifyMessage(result))).toBe(retriable);
 +			const id = AIError.classifyMessage(result);
-+			if (type === "billing_error") {
++			if (error.type === "billing_error") {
 +				// A spent balance is a usage limit: the session burns the credential
 +				// and walks the fallback chain instead of replaying this model.
 +				expect(AIError.is(id, AIError.Flag.UsageLimit)).toBe(true);
 +			} else {
-+				expect(AIError.retriable(id)).toBe(false);
++				expect(AIError.retriable(id)).toBe(retriable);
 +			}
- 			vi.restoreAllMocks();
- 		}
- 	});
+ 			expect(contentOf(result)).toEqual(content);
+ 		},
+ 	);
 diff --git a/packages/ai/test/rate-limit-utils.test.ts b/packages/ai/test/rate-limit-utils.test.ts
-index e1b24415..f2b33814 100644
+index 62be6acd7d..3ce30872b8 100644
 --- a/packages/ai/test/rate-limit-utils.test.ts
 +++ b/packages/ai/test/rate-limit-utils.test.ts
 @@ -1,6 +1,6 @@
@@ -48,9 +48,9 @@ index e1b24415..f2b33814 100644
  import {
  	calculateRateLimitBackoffMs,
  	is402BillingCapBody,
-@@ -1087,6 +1087,20 @@ describe("isUsageLimitOutcome", () => {
- 		expect(parseRateLimitReason(perMinute)).toBe("RATE_LIMIT_EXCEEDED");
- 		expect(isUsageLimitOutcome(429, perMinute)).toBe(false);
+@@ -594,6 +594,20 @@ describe("is402BillingCapBody", () => {
+ 	] as const)("%p → %p", (body, expected) => {
+ 		expect(is402BillingCapBody(body)).toBe(expected);
  	});
 +
 +	// Anthropic answers a spent prepaid API balance with a 400
@@ -70,11 +70,11 @@ index e1b24415..f2b33814 100644
  
  describe("calculateRateLimitBackoffMs", () => {
 diff --git a/packages/coding-agent/test/agent-session-retry-fallback.test.ts b/packages/coding-agent/test/agent-session-retry-fallback.test.ts
-index 77a19ac6..f2a8d598 100644
+index 7722456144..3b25aa9bc9 100644
 --- a/packages/coding-agent/test/agent-session-retry-fallback.test.ts
 +++ b/packages/coding-agent/test/agent-session-retry-fallback.test.ts
-@@ -3811,6 +3811,86 @@ describe("AgentSession retry fallback", () => {
- 		expect(session.model?.id).toBe(fallbackModel.id);
+@@ -1803,6 +1803,55 @@ describe("AgentSession retry fallback", () => {
+ 		expect(sel(session.model!)).toBe(fallsBack ? FLASH : GPT4O);
  	});
  
 +	// Anthropic reports a spent prepaid API balance as a 400 invalid_request_error.
@@ -82,81 +82,50 @@ index 77a19ac6..f2a8d598 100644
 +		'400 {"type":"error","error":{"type":"invalid_request_error","message":"Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits."},"request_id":"req_011"}';
 +
 +	it("walks the fallback chain on an Anthropic credit-balance 400 under retry.fallbackOn usage-limit", async () => {
-+		const primaryModel = getBundledModel("anthropic", "claude-sonnet-4-5");
-+		const fallbackModel = getBundledModel("openai", "gpt-4o-mini");
-+		if (!primaryModel || !fallbackModel) {
-+			throw new Error("Expected bundled test models to exist");
-+		}
-+		const primarySelector = `${primaryModel.provider}/${primaryModel.id}`;
-+		const fallbackSelector = `${fallbackModel.provider}/${fallbackModel.id}`;
-+
-+		const requestedModels: string[] = [];
-+		const agent = createFallbackAgent(primaryModel, requestedModels, { firstError: ANTHROPIC_CREDIT_BALANCE_ERROR });
 +		const markReached = vi
-+			.spyOn(modelRegistry.authStorage.limits, "markReached")
++			.spyOn(h.registry.authStorage.limits, "markReached")
 +			.mockResolvedValue({ switched: false });
-+		const settings = Settings.isolated({
-+			"compaction.enabled": false,
-+			"retry.baseDelayMs": 1,
-+			"retry.modelFallback": true,
-+			"retry.fallbackOn": "usage-limit",
-+			"retry.fallbackChains": { [primarySelector]: [fallbackSelector] },
++		const { session, requested } = h.fallback({
++			chains: { [SONNET]: [MINI] },
++			roles: {},
++			settings: { "retry.baseDelayMs": 1, "retry.modelFallback": true, "retry.fallbackOn": "usage-limit" },
++			respond: { [SONNET]: { throw: ANTHROPIC_CREDIT_BALANCE_ERROR } },
 +		});
-+		session = new AgentSession({ agent, sessionManager: SessionManager.inMemory(), settings, modelRegistry });
 +
-+		await session.prompt("Spend the last of the API credits");
-+		await session.waitForIdle();
++		await turn(session, "Spend the last of the API credits");
 +
-+		expect(requestedModels).toEqual([primarySelector, fallbackSelector]);
-+		expect(session.model?.provider).toBe(fallbackModel.provider);
-+		expect(session.model?.id).toBe(fallbackModel.id);
++		expect(requested).toEqual([SONNET, MINI]);
++		expect(sel(session.model!)).toBe(MINI);
 +		// The spent key is marked used up, so usage-aware routing skips it.
 +		expect(markReached).toHaveBeenCalledWith(
-+			primaryModel.provider,
++			"anthropic",
 +			expect.anything(),
-+			expect.objectContaining({ retryAfterMs: 30 * 60 * 1000, modelId: primaryModel.id }),
++			expect.objectContaining({ retryAfterMs: 30 * 60 * 1000, modelId: "claude-sonnet-4-5" }),
 +		);
 +	});
 +
 +	it("does not restore a credit-exhausted primary when the generic five-minute cooldown expires", async () => {
-+		const primaryModel = getBundledModel("anthropic", "claude-sonnet-4-5");
-+		const fallbackModel = getBundledModel("openai", "gpt-4o-mini");
-+		if (!primaryModel || !fallbackModel) {
-+			throw new Error("Expected bundled test models to exist");
-+		}
-+		const primarySelector = `${primaryModel.provider}/${primaryModel.id}`;
-+		const fallbackSelector = `${fallbackModel.provider}/${fallbackModel.id}`;
-+
-+		const requestedModels: string[] = [];
-+		const agent = createFallbackAgent(primaryModel, requestedModels, { firstError: ANTHROPIC_CREDIT_BALANCE_ERROR });
-+		vi.spyOn(modelRegistry.authStorage.limits, "markReached").mockResolvedValue({ switched: false });
-+		const settings = Settings.isolated({
-+			"compaction.enabled": false,
-+			"retry.baseDelayMs": 1,
-+			"retry.modelFallback": true,
-+			"retry.fallbackOn": "any",
-+			"retry.fallbackRevertPolicy": "cooldown-expiry",
-+			"retry.fallbackChains": { default: [fallbackSelector] },
++		vi.spyOn(h.registry.authStorage.limits, "markReached").mockResolvedValue({ switched: false });
++		const { session, requested } = h.fallback({
++			chains: [MINI],
++			settings: { ...COOLDOWN_REVERT, "retry.baseDelayMs": 1, "retry.modelFallback": true, "retry.fallbackOn": "any" },
++			respond: { [SONNET]: { throw: ANTHROPIC_CREDIT_BALANCE_ERROR } },
 +		});
-+		settings.setModelRole("default", primarySelector);
-+		session = new AgentSession({ agent, sessionManager: SessionManager.inMemory(), settings, modelRegistry });
 +		let now = Date.now();
 +		vi.spyOn(Date, "now").mockImplementation(() => now);
 +
-+		await session.prompt("Spend the last of the API credits");
-+		await session.waitForIdle();
-+		expect(requestedModels).toEqual([primarySelector, fallbackSelector]);
++		await turn(session, "Spend the last of the API credits");
++		expect(requested).toEqual([SONNET, MINI]);
 +
 +		// Past the five-minute cooldown an unclassified error gets, well inside
 +		// the billing cap's: the empty balance has not been topped up.
 +		now += 6 * 60 * 1000;
-+		await session.prompt("Keep working after the cooldown");
-+		await session.waitForIdle();
++		await turn(session, "Keep working after the cooldown");
 +
-+		expect(requestedModels).toEqual([primarySelector, fallbackSelector, fallbackSelector]);
-+		expect(session.model?.id).toBe(fallbackModel.id);
++		expect(requested).toEqual([SONNET, MINI, MINI]);
++		expect(sel(session.model!)).toBe(MINI);
 +	});
 +
- 	it("applies a provider-wildcard chain to any model of that provider", async () => {
- 		const primaryModel = getBundledModel("anthropic", "claude-opus-4-5");
- 		const fallbackModel = getBundledModel("openai", "gpt-4o-mini");
+ 	it("consults the fallback chain on a non-retryable hard error instead of failing the turn", async () => {
+ 		const { session, requested, events } = h.fallback({
+ 			chains: { "anthropic/*": [MINI] },

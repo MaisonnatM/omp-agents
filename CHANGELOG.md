@@ -5,6 +5,7 @@ The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-12-01
 
+- omp-agents now targets omp 19.4.0: its checks run on it, and the five omp patches are ported to it.
 - **New session** is back at the top of the left sidebar, above Notifications. It names the selected workspace, like before.
 - Workspace folders in the sidebar list only live sessions again. Ended and interrupted sessions open read-only, so they stay in **Past**.
 
