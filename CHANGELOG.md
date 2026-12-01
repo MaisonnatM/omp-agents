@@ -5,6 +5,7 @@ The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-12-02
 
+- When an update does not start in time, Update dashboard now quotes the last line the new version printed, so you can see where it stalled.
 - Behind the scenes: agents now chain several dependent tool calls in one code step, so long sessions spend less of their context on in-between results.
 - A session in a project now claims a plan step before it starts it, so a session you tell to continue picks a step no other session works on.
 - Up next on a project's page skips steps a running session already works on, so Start session there no longer doubles up.

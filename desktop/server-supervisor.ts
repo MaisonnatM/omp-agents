@@ -169,9 +169,10 @@ export class ServerSupervisor {
 		}
 	}
 
-	/** Why a build did not start, as its update record keeps it: how it ended, and the last error line it printed. */
+	/** Why a build did not start, as its update record keeps it: how it ended, and the last error line it printed, else its last line, such as where a silent start stalled. */
 	#failure(loss: Loss): StartFailure {
-		return { failure: this.#ended(loss), error: this.#log.findLast(line => ERROR_LINE.test(line))?.trim().slice(0, 300) ?? null };
+		const said = this.#log.findLast(line => ERROR_LINE.test(line)) ?? this.#log.findLast(line => line.trim() !== "");
+		return { failure: this.#ended(loss), error: said?.trim().slice(0, 300) ?? null };
 	}
 
 	async #recover(failed: StartFailure | null, signal: AbortSignal): Promise<Recovery> {

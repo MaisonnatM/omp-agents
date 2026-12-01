@@ -22,7 +22,7 @@ export interface Move {
 
 /**
  * Why a build did not start: `failure`, how it ended in plain words such as `exited with code 1`, which the bell and
- * the command menu show; and `error`, the last error line it printed, which only the refusal of an update adds.
+ * the command menu show; and `error`, the last error line it printed, else its last line, which only the refusal of an update adds.
  */
 export interface StartFailure {
 	failure: string;
