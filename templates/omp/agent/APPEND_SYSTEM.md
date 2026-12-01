@@ -22,6 +22,11 @@
     Read `docs/components/<name>.md` only for a component's examples.
   - Components load when their tag first appears; wait for that before checking a page by screenshot.
 
+# Tool calls
+
+- Three or more dependent tool calls (a lookup feeding the next call, a loop over results, a filter before you read) run in one `eval` cell through `await tool.<name>(args)`, and the cell prints only what you need next.
+- Single calls and independent calls batched in one response stay direct tool calls.
+
 # Suggested next prompts
 
 When a finished reply leaves a next step, end it with one to three prompts, best first.
