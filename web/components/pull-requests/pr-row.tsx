@@ -27,7 +27,7 @@ import { useDashboardStatus } from "../dashboard-context";
 import { StatusDot, statusLabel } from "../status-dot";
 import { Avatar, IconTip, Reviewers } from "./avatars";
 import { MergePopover, queuedMergeText, useMergeTarget } from "./merge-popover";
-import { mergeWhenApprovedOf } from "../../../src/shared/merge-queue";
+import { awaitsApproval, queuedMergeOf } from "../../../src/shared/merge-queue";
 import { errorText } from "../../../src/json";
 import { Spinner } from "../spinner";
 import { toasts } from "../toaster";
@@ -55,8 +55,8 @@ function StateTag({ pr, move }: { pr: PullRequestSummary; move: MoveId }) {
 /** **Merges when approved** while the dashboard waits to merge the pull request once it is approved and its checks pass. */
 function MergeWhenApprovedTag({ pr }: { pr: PullRequest }) {
 	const { merges } = useDashboardStatus();
-	const merge = mergeWhenApprovedOf(merges, pr);
-	if (!merge) return null;
+	const merge = queuedMergeOf(merges, pr);
+	if (!merge || !awaitsApproval(merge)) return null;
 	return (
 		<Tooltip content={queuedMergeText(merge)}>
 			<span className="flex shrink-0 items-center gap-0.5 rounded-full bg-blue-500/10 px-1.5 text-[10px] leading-4 font-medium text-blue-700 dark:bg-blue-400/15 dark:text-blue-300">

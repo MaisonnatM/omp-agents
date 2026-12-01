@@ -31,9 +31,9 @@
   Its tooltip says what it waits on or why it stopped.
   The `⋯` menu offers **Cancel merge when ready** or **Dismiss stopped merge**.
   On an open or draft pull request, the `⋯` menu's **Merge when approved** switch, also in a row's `⋯` menu and in a session's **PRs** tab, merges it once it is out of draft, approved, and its checks pass or it has none.
-  It takes the merge method a confirmed merge would use, and the header shows **Merges when approved** until then; the merge then goes as any queued merge, so the header shows **Auto-merge** with its method.
+  It takes the merge method a confirmed merge would use, and the header and the row show **Merges when approved** until it merges or stops.
   A push after the approval waits for a new one, a close drops the merge, and turning the switch off cancels it.
-  Once it merges, the plan step that the session which opened the pull request holds, and any open step whose text names it, such as `#7875`, are ticked, with a line in the project's log.
+  Once a pull request merges through the dashboard, the plan step that the session which opened it holds, and any open step whose text names it, such as `acme/app#7875`, or `#7875` in a project one of whose sessions worked on it, are ticked, with a line in the project's log.
   Rows keep their popover confirmation and **Queued** or **Stopped** badge.
   The server keeps merges in `merges.json` beside its access token and resumes them after a restart.
   The `⋯` menu starts with the quick actions, including fixes for CI, conflicts, and review comments.

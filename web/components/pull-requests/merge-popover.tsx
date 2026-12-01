@@ -33,7 +33,7 @@ export function queuedMergeText(merge: QueuedMerge): string {
 	const place = total > 1 ? ` (${merge.merged} of ${total} merged)` : "";
 	switch (merge.state.kind) {
 		case "waiting":
-			return merge.whenApproved === "waiting" ? `Merging #${pr?.number ?? "?"} once approved: ${merge.state.why}.` : `Merging #${pr?.number ?? "?"} when ready${place}: ${merge.state.why}.`;
+			return merge.whenApproved ? `Merging #${pr?.number ?? "?"} once approved: ${merge.state.why}.` : `Merging #${pr?.number ?? "?"} when ready${place}: ${merge.state.why}.`;
 		case "failed":
 			return `Stopped at #${pr?.number ?? "?"}${place}: ${merge.state.why}`;
 		default: {

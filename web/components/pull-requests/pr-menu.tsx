@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger, MenuItem, MenuLinkItem, MenuRadioGroup, MenuRadioItem, MenuSeparator, MenuSubmenu, MenuSubmenuContent, MenuSubmenuTrigger, MenuSwitchItem } from "@/components/ui/menu";
 import { Tooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
+import { activityControl } from "../../activity";
 import { appendToComposer, NEW_DRAFT_KEY } from "../../composer-drafts";
 import { rebaseApplies } from "../../../src/shared/rebase-order";
 import { useRebaseState } from "../../pull-request-rebases";
@@ -22,7 +23,6 @@ import { PersonPicture } from "./avatars";
 import { REBASE_WORDS } from "./busy";
 import { type PullRequestOptionsRead, type ReviewerChange, requestedLogins, reviewerChoices } from "./pr-fields";
 import { useMergeWhenApproved } from "./use-merge-controller";
-import { activityControl } from "../../activity";
 
 export interface HeaderMergeMenu {
 	allowed: MergeMethod[];
@@ -153,7 +153,7 @@ export function PullRequestMenuItems({ pr, state, quick, onState, onApprove, mer
 			</MenuItem>}
 			{changesState && reviewers && <ReviewersSubmenu {...reviewers} />}
 			{changesState && <MergeWhenApprovedSwitch pr={pr} />}
-			{merge?.queued && merge.queued.whenApproved === undefined && <MenuItem disabled={pending} onClick={merge.onCancel}><IconCrossMedium />{merge.queued.state.kind === "failed" ? "Dismiss stopped merge" : "Cancel merge when ready"}</MenuItem>}
+			{merge?.queued && (!merge.queued.whenApproved || merge.queued.state.kind === "failed") && <MenuItem disabled={pending} onClick={merge.onCancel}><IconCrossMedium />{merge.queued.state.kind === "failed" ? "Dismiss stopped merge" : "Cancel merge when ready"}</MenuItem>}
 			{(changesState || merge?.queued) && <MenuSeparator />}
 			<MenuLinkItem href={pullRequestUrl(pr)} target="_blank" rel="noreferrer"><OrgIcon org="github" className="size-4" />Open on GitHub</MenuLinkItem>
 			<MenuItem onClick={() => clipboard.run(pullRequestUrl(pr))}><IconChainLink1 />Copy link</MenuItem>

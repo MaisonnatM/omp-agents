@@ -5,8 +5,6 @@
 import { randomUUID } from "node:crypto";
 import { fullyAwake } from "../full-wake";
 import type { LiveSession } from "../live-session";
-import { errorText } from "../json";
-import { pullRequestName } from "../shared/github";
 import { isStoredModuleId, type ModuleChanges, type ModuleFiles, moduleInboxes, type StoredModuleId } from "../modules";
 import { directoryOf } from "../paths";
 import { runShell } from "../proc";
@@ -32,8 +30,8 @@ import { ScheduledRunner } from "./scheduled-runner";
 import type { UsagePoll } from "./usage-poll";
 import { builtInRoutinesFile, mergesFile } from "../paths";
 import { addBuiltInRoutines } from "./built-in-routines";
+import { tickMergedSteps } from "./merged-steps";
 import type { TriggerWatch } from "./routine-triggers";
-import { mergedStepChanges } from "./merged-steps";
 
 /** The dashboard's parts the unattended work reads and acts through. */
 export interface UnattendedWorkDeps {
@@ -157,16 +155,10 @@ export function unattendedWork(deps: UnattendedWorkDeps): UnattendedWork {
 		newId: randomUUID,
 		active: ownerHeld,
 		onChange: () => broadcasts.pushList("merges"),
-		onMerged: (pr, merge) => {
+		onMerged: pr => {
 			void mergeCleanup.merged(pr);
-			if (merge.whenApproved === undefined) return;
 			// The step its session claimed, or one naming it, is done; ticking it is the merge's last part and fails alone.
-			for (const change of mergedStepChanges(modules.projects.value, deps.hosts(), pr, new Date().toISOString()))
-				try {
-					applyModuleNow("projects", change);
-				} catch (error) {
-					console.error(`omp-agents: cannot tick the plan step ${pullRequestName(pr)} finished: ${errorText(error)}`);
-				}
+			tickMergedSteps(modules.projects.value, deps.hosts(), pr, new Date().toISOString(), change => applyModuleNow("projects", change));
 		},
 	});
 	const takeOver = (): void => {

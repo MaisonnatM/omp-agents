@@ -40,14 +40,11 @@ export interface QueuedMerge {
 	settling: Settling | null;
 	state: QueuedMergeState;
 	/**
-	 * Set on a merge queued with **Merge when approved**: `waiting` while it waits for an approval and green checks, its
-	 * head following the branch, `approved` once it has both and merges as any queued merge. Absent on any other merge.
+	 * Set on a merge queued with **Merge when approved**: before each step it follows the pull request's branch and waits
+	 * until it is out of draft, approved, and its checks pass; a close drops it. Absent on any other merge.
 	 */
-	whenApproved?: ApprovalGate;
+	whenApproved?: true;
 }
-
-export const APPROVAL_GATES = ["waiting", "approved"] as const;
-export type ApprovalGate = (typeof APPROVAL_GATES)[number];
 
 /** The body of `PUT /api/merge-queue`: queue a pull request, or a stack in any order, or cancel a queued merge. */
 export type MergeQueueChange =
@@ -79,14 +76,11 @@ export const isQueuedMerge: Guard<QueuedMerge> = fields<QueuedMerge>({
 	auto: (value): value is boolean => typeof value === "boolean",
 	settling: nullable(fields<Settling>({ step: oneOf(SETTLE_STEPS), at: isNumber })),
 	state: tagged<QueuedMergeState, "kind">("kind", { waiting: { why: isString }, failed: { why: isString } }),
-	whenApproved: optional(oneOf(APPROVAL_GATES)),
+	whenApproved: optional((value): value is true => value === true),
 });
 
 /** The queued merge that takes `pr`, if any. */
 export const queuedMergeOf = (merges: readonly QueuedMerge[], pr: PullRequest): QueuedMerge | undefined => merges.find(merge => merge.prs.some(queued => samePullRequest(queued, pr)));
 
-/** The **Merge when approved** merge that takes `pr`, if any. */
-export const mergeWhenApprovedOf = (merges: readonly QueuedMerge[], pr: PullRequest): QueuedMerge | undefined => {
-	const merge = queuedMergeOf(merges, pr);
-	return merge?.whenApproved === undefined ? undefined : merge;
-};
+/** Whether `merge` is a **Merge when approved** merge that has not stopped, which the pull request's row and header show. */
+export const awaitsApproval = (merge: QueuedMerge): boolean => merge.whenApproved === true && merge.state.kind !== "failed";

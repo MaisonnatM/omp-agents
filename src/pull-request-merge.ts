@@ -20,7 +20,7 @@ export interface MergeStatus {
 	title: string;
 	mergeState: MergeState;
 	checks: CheckState;
-	/** GitHub's review decision; `none` where the repository requires no review. */
+	/** GitHub's review decision; where the repository requires none, the reviewers' latest reviews: approved once one approves and none asks for changes. */
 	review: ReviewDecision;
 	/** The head commit's parents: a branch GitHub updated has a merge commit whose first parent is the head before. */
 	parents: string[];
@@ -32,10 +32,20 @@ export interface MergeStatus {
 
 const STATUS_QUERY = `query($owner: String!, $repo: String!, $number: Int!) {
 	repository(owner: $owner, name: $repo) { autoMergeAllowed pullRequest(number: $number) {
-		id title state isDraft headRefName headRefOid baseRefName mergeStateStatus reviewDecision autoMergeRequest { enabledAt }
+		id title state isDraft headRefName headRefOid baseRefName mergeStateStatus reviewDecision latestOpinionatedReviews(first: 100) { nodes { state } } autoMergeRequest { enabledAt }
 		commits(last: 1) { nodes { commit { parents(first: 2) { nodes { oid } } statusCheckRollup { state ${checkContexts(100)} } } } }
 	} }
 }`;
+
+/** The review of a pull request `node`: GitHub's decision, or where the repository requires no review and GitHub gives none, approved once a reviewer's latest review approves and none asks for changes. */
+function reviewOf(node: Record<string, unknown>): ReviewDecision {
+	const decision = REVIEW[str(node.reviewDecision) ?? ""];
+	if (decision) return decision;
+	const reviews = isObject(node.latestOpinionatedReviews) && Array.isArray(node.latestOpinionatedReviews.nodes) ? node.latestOpinionatedReviews.nodes : [];
+	const states = reviews.map(review => (isObject(review) ? str(review.state) : undefined));
+	if (states.includes("CHANGES_REQUESTED")) return "changes-requested";
+	return states.includes("APPROVED") ? "approved" : "none";
+}
 
 const PR_STATE: Record<string, MergeStatus["state"]> = { OPEN: "open", MERGED: "merged", CLOSED: "closed" };
 
@@ -59,7 +69,7 @@ export function parseMergeStatus(answer: unknown, pr: PullRequest): MergeStatus 
 		title,
 		mergeState: mergeStateOf(node.mergeStateStatus),
 		checks: rollupState(commit.statusCheckRollup),
-		review: REVIEW[str(node.reviewDecision) ?? ""] ?? "none",
+		review: reviewOf(node),
 		parents: isObject(commit.parents) && Array.isArray(commit.parents.nodes) ? commit.parents.nodes.flatMap(parent => (isObject(parent) && typeof parent.oid === "string" ? [parent.oid] : [])) : [],
 		autoArmed: isObject(node.autoMergeRequest),
 		autoAllowed: repository.autoMergeAllowed === true,

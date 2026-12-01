@@ -37,6 +37,14 @@ describe("parseMergeStatus", () => {
 		expect(parseMergeStatus({ data: { repository: { pullRequest: node } } }, PR)).toMatchObject({ state: "merged", mergeState: "unknown", checks: "none", review: "none", autoArmed: false, autoAllowed: false });
 		expect(() => parseMergeStatus({ data: { repository: { pullRequest: null } } }, PR)).toThrow("GitHub has no pull request o/r#12");
 	});
+
+	test("where GitHub gives no review decision, the reviewers' latest reviews decide", () => {
+		const node = (states: string[]) => ({ id: "PR_1", title: "Feat", state: "OPEN", headRefName: "feat", headRefOid: "abc", baseRefName: "main", reviewDecision: null, latestOpinionatedReviews: { nodes: states.map(state => ({ state })) }, commits: { nodes: [] } });
+		const review = (states: string[]) => parseMergeStatus({ data: { repository: { pullRequest: node(states) } } }, PR).review;
+		expect(review(["APPROVED"])).toBe("approved");
+		expect(review(["APPROVED", "CHANGES_REQUESTED"])).toBe("changes-requested");
+		expect(review(["COMMENTED"])).toBe("none");
+	});
 });
 
 test("a batched state read keeps the answered pull requests when gh exits non-zero for another's error", async () => {

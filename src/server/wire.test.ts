@@ -603,6 +603,13 @@ describe("parseMergeQueueChange", () => {
 		expect(parseMergeQueueChange({ op: "add", method: "merge", prs: Array.from({ length: MAX_QUEUED_STACK + 1 }, (_, index) => ({ ...pr, number: index + 1, head: null })) })).toBeNull();
 		expect(parseMergeQueueChange({ op: "cancel", id: "" })).toBeNull();
 	});
+
+	test("takes Merge when approved on one pull request only, and only as true", () => {
+		const add = { op: "add" as const, method: "squash" as const, prs: [{ ...pr, head: null }], whenApproved: true };
+		expect(parseMergeQueueChange(add)?.ok).toEqual(add);
+		expect(parseMergeQueueChange({ ...add, whenApproved: "yes" })).toBeNull();
+		expect(parseMergeQueueChange({ ...add, prs: [{ ...pr, head: null }, { ...pr, number: 13, head: null }] })).toBeNull();
+	});
 });
 
 describe("parseRepoQuery", () => {

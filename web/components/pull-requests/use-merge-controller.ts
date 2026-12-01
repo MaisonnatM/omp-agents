@@ -1,10 +1,9 @@
 /** `useMergeController`: one merge's method, queue lookup, submission, and cancellation. */
 import { useState } from "react";
 import type { PullRequest, PullRequestDetail, StackedPullRequest } from "../../../src/shared/github";
-import { getJson } from "../../api";
 import { type MergeQueueChange, type QueuedMerge, queuedMergeOf } from "../../../src/shared/merge-queue";
 import { type MergeMethod, startingMethod } from "../../../src/shared/source-control";
-import { useLastMergeMethod, useMergeMethodChoice } from "../../merge-method";
+import { readStartingMethod, useLastMergeMethod, useMergeMethodChoice } from "../../merge-method";
 import { writeMergeQueue } from "../../reads";
 import { type Action, useAction } from "../../use-action";
 import { useDashboardStatus } from "../dashboard-context";
@@ -93,15 +92,14 @@ export function useMergeWhenApproved(pr: PullRequest): MergeWhenApproved {
 	const [choice] = useMergeMethodChoice();
 	const [last] = useLastMergeMethod();
 	const queued = queuedMergeOf(merges, pr);
-	const on = queued?.whenApproved !== undefined;
+	const on = queued?.whenApproved === true;
 	const toggle = useAction(async (next: boolean) => {
 		if (!next) {
 			if (queued) await writeMergeQueue(pullRequestsScope, { op: "cancel", id: queued.id });
 			return;
 		}
 		const { owner, repo, number } = pr;
-		const detail = await getJson<PullRequestDetail>(`/api/pull-request?${new URLSearchParams({ owner, repo, number: String(number) })}`);
-		const method = startingMethod(choice, last, detail.mergeMethods);
+		const method = await readStartingMethod(pr, choice, last);
 		if (!method) throw new Error("GitHub allows no merge method in this repository.");
 		await writeMergeQueue(pullRequestsScope, { op: "add", method, prs: [{ owner, repo, number, head: null }], whenApproved: true });
 	}, "Could not change Merge when approved");
