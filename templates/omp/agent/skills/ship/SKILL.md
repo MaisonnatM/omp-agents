@@ -151,9 +151,9 @@ When a changed file also matches `.omp/ui-paths`, the interface review runs too,
 
 Once the direction is approved, run the review even for a small change; in a `/ship` session, steps 5 and 6 run it. Otherwise:
 
-1. Collect `git diff <base>...HEAD` plus the working-tree `git diff` (base defaults to `main`) and the full contents of every changed file.
+1. Run `python3 ~/.omp/agent/scripts/pr-diff.py <base>...HEAD` in the checkout (base defaults to `main`), plus `git status --short` for uncommitted work: it writes one diff file per changed file and prints only their index.
 2. When a changed file matches `.omp/ui-paths`, first spawn `task` with `agent: "interface-reviewer"` on the PR, apply its findings, and add `- [x] Interface review` as `~/.omp/agent/docs/review-workflow.md` says.
-   Then spawn one `task` with `agent: "thermo-nuclear-code-quality-review"`, passing that evidence under `### Git / diff output` and `### Changed file contents`. Do not run the rubric yourself or override its model.
+   Then spawn one `task` with `agent: "thermo-nuclear-code-quality-review"`, passing that index under `### Git / diff output` and the changed file paths under `### Changed file contents`, so it reads each file's diff and content itself. Do not run the rubric yourself or override its model.
 3. Apply every finding that keeps behavior the same and stays inside the change's scope; skip one only with a one-line reason.
 4. Re-run the checks and smoke run that proved the change, then open or update the PR.
 5. Only then say the PR is ready, naming what the review changed and any finding you skipped and why.

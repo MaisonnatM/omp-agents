@@ -4,7 +4,7 @@ When an instruction file and the code disagree, follow the code and name each mi
 
 ## Git safety
 
-- On `main`, a session that will edit runs `git worktree add -b <branch> ~/code/<repo>-wt/<topic> <base>` in its first tool batch, then names that absolute path in every edit, check and commit. Commit with eval's `commit.draft(repo="<path>")`, never plain `git commit` or `--no-verify`.
+- On `main`, a session that will edit runs `git worktree add -b <branch> ~/code/<repo>-wt/<topic> <base>` in its first tool batch, then names that absolute path in every edit, check, commit and `task` assignment, since subagents start in the main checkout. Commit with eval's `commit.draft(repo="<path>")` and `await` each `d.take(path)`, since an unawaited one selects nothing; never plain `git commit` or `--no-verify`.
 - On any other branch, work in place.
 - In a repository without `.omp/land.json`, after committing to local `main`, run `git push origin main` at once.
 - Force-pushes and rewriting `main` need explicit approval.

@@ -20,7 +20,12 @@ function output(command: string, args: string[]): string {
 
 /** The verdict on a bash line run from `cwd`, or `undefined` when it may run. */
 export function checkBash(line: string, cwd: string | null): Verdict | undefined {
-	return secretRead(line) ?? skippedHooks(line, cwd) ?? defaultPort(line) ?? dashboardKill(line) ?? forcePushMain(line, cwd);
+	return secretRead(line) ?? skippedHooks(line, cwd) ?? defaultPort(line) ?? dashboardKill(line) ?? forcePushMain(line, cwd) ?? scriptEdit(line);
+}
+
+/** The verdict on an `eval` cell's `code`, or `undefined` when it may run. */
+export function checkEval(code: string): Verdict | undefined {
+	return scriptRewrite(code);
 }
 
 /** The verdict on a `read` tool call of `path`, or `undefined` when it may run. */
@@ -316,4 +321,34 @@ function defaultPort(line: string): Verdict | undefined {
 		};
 	}
 	return undefined;
+}
+
+// --- Script edits -------------------------------------------------------------------------------------------------
+
+const SCRIPT_EDIT_REASON =
+	"Edit an existing file with the `edit` tool, not a script: `edit` checks the change against the file's current lines and keeps its tag current. When `edit` refuses an anchor, re-read those lines and resend. A script stays for one transform across many files, which a loop, `find`, `xargs`, or a glob shows.";
+
+/** Signs that a line applies one transform to many files, which AGENTS.md lets a script do. */
+const BULK = /\b(?:for|while|xargs|find|fd|glob|rglob|os\.walk|forEach|map)\b|\$\(|`|\*/;
+/** A Python or JavaScript write of a whole file. */
+const WRITES = /\bopen\([^)]*,\s*["'](?:w|a|r\+|w\+)b?["']|\.write_text\(|\.write_bytes\(|\bBun\.write\(|\bwriteFileSync\(|(?<![.\w])write\(/;
+/** A Python or JavaScript read of a whole file. */
+const READS = /\.read_text\(|\.read_bytes\(|\.read\(\)|\breadFileSync\(|\bBun\.file\(/;
+/** A text substitution on what was read. */
+const SUBSTITUTES = /\.replace\(|\.replaceAll\(|\bre\.sub\(/;
+
+/** A script that reads a file, substitutes text in it, and writes it back, for one file. */
+function scriptRewrite(code: string): Verdict | undefined {
+	if (READS.test(code) && WRITES.test(code) && SUBSTITUTES.test(code) && !BULK.test(code)) return { reason: SCRIPT_EDIT_REASON };
+}
+
+/** An in-place `sed` or `perl` edit, or a Python one-off rewrite, of one file. */
+function scriptEdit(line: string): Verdict | undefined {
+	if (BULK.test(line)) return;
+	for (const words of split(line).map(w => program(w).words)) {
+		const [name, ...args] = words;
+		const inPlace = name === "sed" ? args.some(a => a === "--in-place" || /^-[a-zA-Z]*i/.test(a)) : name === "perl" ? args.some(a => /^-[lnpaw0-9]*i/.test(a)) : false;
+		if (inPlace) return { reason: SCRIPT_EDIT_REASON };
+	}
+	if (/\bpython3?\b/.test(line)) return scriptRewrite(line);
 }

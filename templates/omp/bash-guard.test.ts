@@ -4,7 +4,7 @@ import { once } from "node:events";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { checkBash, checkRead } from "./agent/extensions/bash-guard/rules";
+import { checkBash, checkEval, checkRead } from "./agent/extensions/bash-guard/rules";
 
 const dirs: string[] = [];
 afterAll(() => {
@@ -224,5 +224,40 @@ describe("force-pushing main", () => {
 		] as const) {
 			expect(checkBash(line, cwd), line).toBeUndefined();
 		}
+	});
+});
+
+describe("script edits", () => {
+	test("blocks an in-place sed or perl edit and a one-file Python rewrite", () => {
+		for (const line of [
+			"sed -i '' 's/a/b/' src/x.ts",
+			"sed -i.bak -e 's/a/b/' src/x.ts",
+			"cd app && perl -pi -e 's/a/b/' src/x.ts",
+			`python3 -c "from pathlib import Path; p=Path('x.ts'); p.write_text(p.read_text().replace('a','b'))"`,
+		]) {
+			expect(checkBash(line, "/tmp")?.reason, line).toContain("`edit` tool");
+		}
+	});
+
+	test("lets plain sed, bulk transforms, and new files through", () => {
+		for (const line of [
+			"sed -n 1,40p src/x.ts",
+			"sed 's/a/b/' src/x.ts > /tmp/y",
+			"sed -i '' 's/a/b/' src/*.ts",
+			"find src -name '*.ts' | xargs sed -i '' 's/a/b/'",
+			"rg -l old src | xargs perl -pi -e 's/old/new/'",
+			`python3 -c "open('/tmp/out.txt','w').write('hi')"`,
+		]) {
+			expect(blocked(line), line).toBe(false);
+		}
+	});
+
+	test("the eval tool", () => {
+		expect(checkEval("p = Path('src/x.ts')\np.write_text(p.read_text().replace('old', 'new'))")).toBeDefined();
+		expect(checkEval("s = open('a.md').read()\nwith open('a.md', 'w') as f:\n    f.write(re.sub('x', 'y', s))")).toBeDefined();
+		expect(checkEval("await Bun.write('a.ts', (await Bun.file('a.ts').text()).replace('x', 'y'))")).toBeDefined();
+		expect(checkEval("for p in Path('src').rglob('*.ts'):\n    p.write_text(p.read_text().replace('old', 'new'))")).toBeUndefined();
+		expect(checkEval("Path('/tmp/report.md').write_text('\\n'.join(rows))")).toBeUndefined();
+		expect(checkEval("print(read('src/x.ts').replace('a', 'b'))")).toBeUndefined();
 	});
 });

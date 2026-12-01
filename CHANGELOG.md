@@ -5,6 +5,9 @@ The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-12-02
 
+- Behind the scenes: agents are now stopped from rewriting a single file with `sed -i`, `perl -pi` or a small script, and pointed to the edit tool, which checks the change against the file first.
+- Behind the scenes: code reviewers now read a change one file at a time instead of printing the whole diff, which keeps reviews cheaper.
+- Behind the scenes: the agent rules now remind agents to wait for each file selection when committing, and to give helpers the full worktree path.
 - Getting started now explains how to run omp-agents on Windows through WSL, the Linux that Windows ships.
 - Titles across the dashboard now use a lighter medium weight, for a calmer look.
 - Sport section labels, the workout timer, file badges and shortcut keys no longer shout in spaced-out capitals.
