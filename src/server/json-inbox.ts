@@ -24,6 +24,8 @@ export interface InboxHandler<T> {
 export interface InboxOptions {
 	/** Whether this server drains at all; a drain while it is `false` leaves every file alone. */
 	active?: () => boolean;
+	/** Hears of each file set aside as `path`, with why; `value` is its JSON, `undefined` when it did not parse. */
+	onSetAside?: (path: string, why: string, value: unknown) => void;
 }
 
 const isMissing = (err: unknown): boolean => (err as NodeJS.ErrnoException).code === "ENOENT";
@@ -32,6 +34,7 @@ export class JsonInboxDir<T> {
 	readonly #dir: string;
 	readonly #handler: InboxHandler<T>;
 	readonly #active: () => boolean;
+	readonly #onSetAside: NonNullable<InboxOptions["onSetAside"]>;
 	/** Files a drain listed and has not finished with, so a drain that starts meanwhile does not apply one twice. */
 	readonly #busy = new Set<string>();
 	/** Handles one file at a time, so an async `apply` too acts in name order, and after the files of a drain already under way. */
@@ -42,6 +45,7 @@ export class JsonInboxDir<T> {
 		this.#dir = dir;
 		this.#handler = handler;
 		this.#active = options.active ?? (() => true);
+		this.#onSetAside = options.onSetAside ?? (() => {});
 	}
 
 	/** Applies every request waiting, oldest name first, after those a drain under way still applies, and settles once each is handled. Never rejects. */
@@ -78,7 +82,7 @@ export class JsonInboxDir<T> {
 			return { value: JSON.parse(await readFile(path, "utf8")) };
 		} catch (err) {
 			// Whoever wrote the file deleted it, or another server took it, between the listing and the read.
-			if (!isMissing(err)) await this.#setAside(path, errorText(err));
+			if (!isMissing(err)) await this.#setAside(path, errorText(err), undefined);
 			return null;
 		}
 	}
@@ -89,25 +93,27 @@ export class JsonInboxDir<T> {
 		try {
 			const entry = this.#handler.parse(name, read.value);
 			if ("invalid" in entry) {
-				await this.#setAside(path, entry.invalid);
+				await this.#setAside(path, entry.invalid, read.value);
 				return;
 			}
 			try {
 				if (await this.#handler.apply(entry.item)) await rm(path, { force: true });
 			} catch (err) {
-				await this.#setAside(path, `applying it failed: ${errorText(err)}`);
+				await this.#setAside(path, `applying it failed: ${errorText(err)}`, read.value);
 			}
 		} catch (err) {
 			console.error(`omp-agents: could not handle ${path}: ${errorText(err)}`);
 		}
 	}
 
-	async #setAside(path: string, why: string): Promise<void> {
+	async #setAside(path: string, why: string, value: unknown): Promise<void> {
 		console.error(`omp-agents: set aside ${path}: ${why}`);
 		try {
 			await rename(path, `${path}.invalid`);
 		} catch (err) {
-			if (!isMissing(err)) console.error(`omp-agents: could not set aside ${path}: ${errorText(err)}`);
+			if (isMissing(err)) return;
+			console.error(`omp-agents: could not set aside ${path}: ${errorText(err)}`);
 		}
+		this.#onSetAside(`${path}.invalid`, why, value);
 	}
 }

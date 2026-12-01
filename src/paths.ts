@@ -43,10 +43,6 @@ export const sessionEndInboxDir = join(configDir, "end-inbox");
 export const routinesFile = join(configDir, "routines.json");
 /** The id Settings sync gives this computer, so a routine another computer runs names it apart from this one, beside {@link tokenFile}. */
 export const machineFile = join(configDir, "machine.json");
-/** The retired Bots' file, which the routines' migration reads once and renames to `bots.json.migrated`, beside {@link tokenFile}. */
-export const botsFile = join(configDir, "bots.json");
-/** Each retired Bot's `<id>/memory.md`, which the routines' migration folds into its routines' prompts, in the dashboard's data directory. */
-export const botsDir = join(dataDir, "bots");
 /**
  * Where this port's private sessions keep everything omp writes for them, one `<instance id>` directory each, as {@link keepersDir} is per port.
  * A directory's presence is the only record that its session is private; deleting it, last, is what deletes the session.

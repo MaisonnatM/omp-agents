@@ -33,17 +33,18 @@ Every session in it gets that brief when it starts, so a new session knows where
 - Under the plan, **Sessions** and **Decisions** sit side by side, with **Recent activity** below them.
 - **Sessions** is a table of the project's sessions, running first, each with its status, the pull requests it links, and its last update; hover a name to read it whole.
 - **Decisions** lists what was settled, and **Recent activity** lists log lines newest first, each with the session that wrote it, or You; each card adds a line from the field at its foot.
-- Removing a step removes its sub-steps too; removing a step or a decision offers **Undo**, and an undone step comes back at the end of the plan, with its sub-steps under it.
+- Removing a step removes its sub-steps too; removing a step or a decision offers **Undo**, and an undone step comes back where it was, ticked or not as it was, with its sub-steps under it.
 - **New session** starts a session already in the project, in the directory you pick; **New project** is on the table's page only.
 - **Archive** hides the project from the sidebar and stops its brief; an archived project reads as it was left, and **Restore** brings it back.
 
 ## What a session gets
 
-- Before its first prompt, a session in a project gets the brief: the goal, the plan with what is done, the decisions, and the 10 newest log lines.
-  When the project changes, its next prompt gets the brief again.
+- Before its first prompt, a session in a project gets the brief: the goal, the plan with what is done and which session works on each step, the decisions, and the 10 newest log lines.
+  When the goal, the plan's steps, or the decisions change, its next prompt gets the whole brief again; when only ticks, who works on a step, or the log change, it gets a short note of just those.
 - An agent ticks a step with its `project_update` tool when it finishes one, logs a line on what it did, and records a decision you settle.
-- An agent can also list every project with `project_list`, and with `project_update` create one, rename it, set its goal, edit its plan and decisions, archive or restore it, and join or leave it, on any project you name.
+- An agent can also list every project with `project_list`, and with `project_update` create one, rename it, set its goal or its Workspace, edit its plan and decisions, archive, restore, or delete it, and join or leave it, on any project you name.
   It can add a whole plan, with its sub-steps, in one call.
+- A project keeps its 500 newest log lines.
 - Projects you had on the Board, in an older version, move to the Projects page once when the dashboard starts, with their plan, decisions, and messages as log lines.
 - These tools come with the starter kit; see [Projects](../architecture/projects.md).
   Subagents, `omp -p`, and `--mode json` get no brief.

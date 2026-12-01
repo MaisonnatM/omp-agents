@@ -42,6 +42,7 @@ test("a Claude Code or Codex session neither resumes nor forks, before any omp s
 		onStarted: () => {},
 		workspaceOf: async cwd => cwd,
 		joinProject: () => {},
+		claimSteps: () => {},
 		admit: async () => { throw new Error("A read-only start must not take a census."); },
 		restoreWorktree: async () => { throw new Error("A read-only resume must not add a worktree back."); },
 		joinFor: () => ({ rpc: rpc.PLAIN_LAUNCH, attach: () => {} }),
@@ -67,6 +68,7 @@ test("a private session does not fork, before any omp starts, since its copy wou
 		onStarted: () => {},
 		workspaceOf: async cwd => cwd,
 		joinProject: () => {},
+		claimSteps: () => {},
 		admit: async () => {},
 		restoreWorktree: async () => {},
 		joinFor: () => ({ rpc: rpc.PLAIN_LAUNCH, attach: () => {} }),
@@ -220,6 +222,7 @@ function claimedStarter(
 		onStarted: () => {},
 		workspaceOf: async cwd => cwd,
 		joinProject: () => {},
+		claimSteps: () => {},
 		joinFor: () => ({ rpc: rpc.PLAIN_LAUNCH, attach: () => {} }),
 		admit,
 		restoreWorktree,
@@ -270,6 +273,7 @@ test("a pull request fix finds the session running on it first, else the watcher
 			onStarted: () => {},
 			workspaceOf: async cwd => cwd,
 			joinProject: () => {},
+			claimSteps: () => {},
 			joinFor: () => ({ rpc: rpc.PLAIN_LAUNCH, attach: () => {} }),
 			admit: async () => {},
 			restoreWorktree: async () => {},
@@ -358,6 +362,7 @@ test("a new session for a project joins it before its first message, and starts 
 				if (refuse) throw new Error(`No project has id ${projectId}.`);
 				heard.push(`join ${projectId} ${sessionId}`);
 			},
+			claimSteps: (projectId, stepIds, sessionId) => void heard.push(`claim ${projectId} ${stepIds.join(",")} ${sessionId}`),
 			joinFor: () => ({ rpc: rpc.PLAIN_LAUNCH, attach: () => {} }),
 			admit: async () => {},
 			restoreWorktree: async () => {},
@@ -370,12 +375,12 @@ test("a new session for a project joins it before its first message, and starts 
 			Object.setPrototypeOf(fromPartial<DashboardSession>({ ...sessionForStart(id, cwd), prompt: async (_queue: unknown, text: string) => void heard.push(`prompt ${text}`) }), DashboardSession.prototype),
 		);
 		const logged = spyOn(console, "error").mockImplementation(() => {});
-		const request = newSessionRequest(dir, "Backfill the rows", { projectId: "p1" });
+		const request = newSessionRequest(dir, "Backfill the rows", { projectId: "p1", stepIds: ["s1", "s2"] });
 		const joined = await start(request);
 		expect(joined.ok).toBe(true);
 		refuse = true;
 		expect((await start(request)).ok).toBe(true);
-		expect(heard).toEqual([expect.stringMatching(/^join p1 s-/), "prompt Backfill the rows", "prompt Backfill the rows"]);
+		expect(heard).toEqual([expect.stringMatching(/^join p1 s-/), expect.stringMatching(/^claim p1 s1,s2 s-/), "prompt Backfill the rows", "prompt Backfill the rows"]);
 		expect(logged).toHaveBeenCalledWith(expect.stringContaining("joins no project: No project has id p1."));
 	} finally {
 		rmSync(dir, { recursive: true, force: true });

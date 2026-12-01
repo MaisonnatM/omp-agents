@@ -4,7 +4,7 @@
  * `templates/omp/agent/extensions/project.ts` reads the same file but cannot import `src/`, so it keeps its own copy of
  * the file's shape in `project/brief.ts`: change it with this one. See docs/architecture/projects.md.
  */
-import { arrayOf, decoder, fields, type Guard, isBoolean, isNonEmpty, isObject, isString, optional, type Parsed, type Shape, tagged } from "../json";
+import { arrayOf, decoder, fields, type Guard, isBoolean, isNonEmpty, isObject, isSafeInteger, isString, nullable, optional, type Parsed, type Shape, tagged } from "../json";
 
 /** A step of a plan, which keeps each sub-step right after its parent's earlier ones, so its order is the order the plan shows. */
 export interface ProjectStep {
@@ -13,6 +13,8 @@ export interface ProjectStep {
 	done: boolean;
 	/** The top-level step it sits under; a sub-step has none of its own, so a plan nests two levels at most. */
 	parentId?: string;
+	/** The session working on it, which a session started on the step claims. */
+	sessionId?: string;
 }
 
 /** One dated line of a project's log, signed with the session that wrote it; one the page wrote has no session. */
@@ -35,6 +37,8 @@ export interface Project {
 	createdAt: string;
 	/** When the project was archived, which drops it from the roster and from the briefs; absent while it is open. */
 	archivedAt?: string;
+	/** The Workspace directory it belongs to; absent, it belongs to every Workspace. */
+	workspace?: string;
 }
 
 export interface ProjectList {
@@ -45,19 +49,23 @@ export const EMPTY_PROJECTS: ProjectList = { projects: [] };
 
 /**
  * A change to the projects. Each is idempotent: a step, a project, or a log line whose id or content is already there,
- * a step set to the state it is in, and a join of a session already in that project change nothing, so a change sent
- * twice, as a retried inbox file or a page's replay, lands once.
+ * a step set to the state it is in, a join of a session already in that project, and a delete of a project already gone
+ * change nothing, so a change sent twice, as a retried inbox file or a page's replay, lands once.
  */
 export type ProjectChange =
-	| { op: "create"; id: string; name: string; goal: string; at: string }
+	| { op: "create"; id: string; name: string; goal: string; at: string; workspace?: string }
 	| { op: "rename"; projectId: string; name: string }
 	| { op: "set-goal"; projectId: string; goal: string }
+	| { op: "set-workspace"; projectId: string; workspace: string | null }
 	| { op: "archive"; projectId: string; at: string }
 	| { op: "restore"; projectId: string }
+	| { op: "delete"; projectId: string }
 	| { op: "add-step"; projectId: string; stepId: string; text: string; parentId?: string }
 	| { op: "set-step"; projectId: string; stepId: string; done: boolean }
 	| { op: "edit-step"; projectId: string; stepId: string; text: string }
 	| { op: "remove-step"; projectId: string; stepId: string }
+	| { op: "restore-steps"; projectId: string; index: number; steps: ProjectStep[] }
+	| { op: "claim-steps"; projectId: string; stepIds: string[]; sessionId: string }
 	| { op: "add-decision"; projectId: string; text: string }
 	| { op: "remove-decision"; projectId: string; text: string }
 	| { op: "log"; projectId: string; at: string; sessionId?: string; text: string }
@@ -68,6 +76,8 @@ export type ProjectChange =
 export const MAX_PROJECT_NAME = 200;
 /** The characters a goal, a step, a decision, or a log line holds at most. */
 export const MAX_PROJECT_TEXT = 4000;
+/** The log lines a project keeps at most, the newest ones. */
+export const MAX_PROJECT_LOG = 500;
 
 /** A string of at most `max` characters, and one with more than white space unless `blank` allows it. */
 const textUpTo =
@@ -78,18 +88,19 @@ const isName = textUpTo(MAX_PROJECT_NAME);
 const isLine = textUpTo(MAX_PROJECT_TEXT);
 const isGoal = textUpTo(MAX_PROJECT_TEXT, true);
 
-const isStep: Guard<ProjectStep> = fields<ProjectStep>({ id: isNonEmpty, text: isString, done: isBoolean, parentId: optional(isNonEmpty) });
+export const isProjectStep: Guard<ProjectStep> = fields<ProjectStep>({ id: isNonEmpty, text: isString, done: isBoolean, parentId: optional(isNonEmpty), sessionId: optional(isNonEmpty) });
 const isLogEntry: Guard<ProjectLogEntry> = fields<ProjectLogEntry>({ at: isNonEmpty, sessionId: optional(isNonEmpty), text: isString });
 const isProject: Guard<Project> = fields<Project>({
 	id: isNonEmpty,
 	name: isNonEmpty,
 	goal: isString,
-	steps: arrayOf(isStep),
+	steps: arrayOf(isProjectStep),
 	decisions: arrayOf(isString),
 	log: arrayOf(isLogEntry),
 	sessionIds: arrayOf(isNonEmpty),
 	createdAt: isNonEmpty,
 	archivedAt: optional(isNonEmpty),
+	workspace: optional(isNonEmpty),
 });
 
 /** What `project-list.json` holds, or `null` for anything else. */
@@ -97,15 +108,19 @@ export const parseProjectList = decoder<ProjectList>(fields<ProjectList>({ proje
 
 /** Each op's fields and the guard of each, which both checks a change and names the fields it keeps. */
 const CHANGE_SHAPES: { [Op in ProjectChange["op"]]: Shape<Omit<Extract<ProjectChange, { op: Op }>, "op">> } = {
-	create: { id: isNonEmpty, name: isName, goal: isGoal, at: isNonEmpty },
+	create: { id: isNonEmpty, name: isName, goal: isGoal, at: isNonEmpty, workspace: optional(isLine) },
 	rename: { projectId: isNonEmpty, name: isName },
 	"set-goal": { projectId: isNonEmpty, goal: isGoal },
+	"set-workspace": { projectId: isNonEmpty, workspace: nullable(isLine) },
 	archive: { projectId: isNonEmpty, at: isNonEmpty },
 	restore: { projectId: isNonEmpty },
+	delete: { projectId: isNonEmpty },
 	"add-step": { projectId: isNonEmpty, stepId: isNonEmpty, text: isLine, parentId: optional(isNonEmpty) },
 	"set-step": { projectId: isNonEmpty, stepId: isNonEmpty, done: isBoolean },
 	"edit-step": { projectId: isNonEmpty, stepId: isNonEmpty, text: isLine },
 	"remove-step": { projectId: isNonEmpty, stepId: isNonEmpty },
+	"restore-steps": { projectId: isNonEmpty, index: isSafeInteger, steps: arrayOf(isProjectStep) },
+	"claim-steps": { projectId: isNonEmpty, stepIds: arrayOf(isNonEmpty), sessionId: isNonEmpty },
 	"add-decision": { projectId: isNonEmpty, text: isLine },
 	"remove-decision": { projectId: isNonEmpty, text: isLine },
 	log: { projectId: isNonEmpty, at: isNonEmpty, sessionId: optional(isNonEmpty), text: isLine },
@@ -163,6 +178,26 @@ function withStep(steps: readonly ProjectStep[], step: ProjectStep): ProjectStep
 	return steps.toSpliced(after + 1, 0, step);
 }
 
+/**
+ * `steps` with `restored` put back verbatim at flat `index`, clamped to the plan, less any step whose id it holds
+ * already; or why not, when a sub-step's parent is in neither or is a sub-step itself. Each sub-step then moves up to
+ * its parent's group, the rest keeping their order, so a removed step comes back where it was.
+ */
+function withRestored(steps: readonly ProjectStep[], index: number, restored: readonly ProjectStep[]): readonly ProjectStep[] | { error: string } {
+	const ids = new Set(steps.map(step => step.id));
+	const added = restored.filter(step => !ids.has(step.id) && ids.add(step.id));
+	if (added.length === 0) return steps;
+	const all = steps.toSpliced(Math.min(Math.max(index, 0), steps.length), 0, ...added);
+	const byId = new Map(all.map(step => [step.id, step]));
+	for (const step of added) {
+		if (step.parentId === undefined) continue;
+		const parent = byId.get(step.parentId);
+		if (!parent) return { error: `No step has id ${step.parentId} to hold a sub-step.` };
+		if (parent.parentId !== undefined) return { error: "A sub-step holds no steps of its own: a plan nests two levels at most." };
+	}
+	return all.filter(step => step.parentId === undefined).flatMap(top => [top, ...all.filter(step => step.parentId === top.id)]);
+}
+
 /** Each step's number in the plan: `2` for its second top-level step, `2.1` for the first sub-step under that one. */
 export function stepNumbers(steps: readonly ProjectStep[]): Map<string, string> {
 	const numbers = new Map<string, string>();
@@ -186,13 +221,30 @@ export function applyProjectChange(list: ProjectList, change: ProjectChange): Pa
 	switch (change.op) {
 		case "create": {
 			if (list.projects.some(project => project.id === change.id)) return { ok: list };
-			const project: Project = { id: change.id, name: change.name, goal: change.goal, steps: [], decisions: [], log: [], sessionIds: [], createdAt: change.at };
+			const project: Project = {
+				id: change.id,
+				name: change.name,
+				goal: change.goal,
+				steps: [],
+				decisions: [],
+				log: [],
+				sessionIds: [],
+				createdAt: change.at,
+				...(change.workspace ? { workspace: change.workspace } : {}),
+			};
 			return { ok: { projects: [...list.projects, project] } };
 		}
 		case "rename":
 			return editProject(list, change.projectId, project => set(project, "name", change.name));
 		case "set-goal":
 			return editProject(list, change.projectId, project => set(project, "goal", change.goal));
+		case "set-workspace":
+			return editProject(list, change.projectId, project => {
+				if (change.workspace) return set(project, "workspace", change.workspace);
+				if (project.workspace === undefined) return project;
+				const { workspace: _, ...everywhere } = project;
+				return everywhere;
+			});
 		case "archive":
 			return editProject(list, change.projectId, project => set(project, "archivedAt", project.archivedAt ?? change.at));
 		case "restore":
@@ -201,6 +253,8 @@ export function applyProjectChange(list: ProjectList, change: ProjectChange): Pa
 				const { archivedAt: _, ...open } = project;
 				return open;
 			});
+		case "delete":
+			return { ok: list.projects.some(project => project.id === change.projectId) ? { projects: list.projects.filter(project => project.id !== change.projectId) } : list };
 		case "add-step":
 			return editProject(list, change.projectId, project => {
 				if (project.steps.some(step => step.id === change.stepId)) return project;
@@ -215,6 +269,19 @@ export function applyProjectChange(list: ProjectList, change: ProjectChange): Pa
 			return editProject(list, change.projectId, project =>
 				project.steps.some(step => step.id === change.stepId) ? { ...project, steps: project.steps.filter(step => step.id !== change.stepId && step.parentId !== change.stepId) } : project,
 			);
+		case "restore-steps":
+			return editProject(list, change.projectId, project => {
+				const steps = withRestored(project.steps, change.index, change.steps);
+				if ("error" in steps) return steps;
+				return steps === project.steps ? project : { ...project, steps: [...steps] };
+			});
+		case "claim-steps": {
+			const claimed = new Set(change.stepIds);
+			return editProject(list, change.projectId, project => {
+				if (!project.steps.some(step => claimed.has(step.id) && step.sessionId !== change.sessionId)) return project;
+				return { ...project, steps: project.steps.map(step => (claimed.has(step.id) ? set(step, "sessionId", change.sessionId) : step)) };
+			});
+		}
 		case "add-decision":
 			return editProject(list, change.projectId, project => (project.decisions.includes(change.text) ? project : { ...project, decisions: [...project.decisions, change.text] }));
 		case "remove-decision":
@@ -224,7 +291,7 @@ export function applyProjectChange(list: ProjectList, change: ProjectChange): Pa
 		case "log": {
 			const entry: ProjectLogEntry = { at: change.at, ...(change.sessionId ? { sessionId: change.sessionId } : {}), text: change.text };
 			const same = (each: ProjectLogEntry) => each.at === entry.at && each.text === entry.text && each.sessionId === entry.sessionId;
-			return editProject(list, change.projectId, project => (project.log.some(same) ? project : { ...project, log: [...project.log, entry] }));
+			return editProject(list, change.projectId, project => (project.log.some(same) ? project : { ...project, log: [...project.log, entry].slice(-MAX_PROJECT_LOG) }));
 		}
 		case "join": {
 			const target = list.projects.find(project => project.id === change.projectId);

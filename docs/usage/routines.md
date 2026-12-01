@@ -84,8 +84,6 @@
   A night with nothing worth proposing ends with one line saying so.
   To tidy another repository's memory, add the same routine in that repository's Workspace.
   If you delete it, it does not come back.
-- Routines that belonged to a Bot move to that Bot's directory as their Workspace as the dashboard that runs the routines starts or takes over, with the Bot's model, and with the Bot's job and memory added to their instructions under **Job** and **Memory**; a routine whose Bot is gone is dropped.
-  The routines file from before is kept as `routines.json.before-board`, and the Bots file as `bots.json.migrated`; if a routine cannot move, both stay as they are and the log says which.
 - When more than one dashboard runs, such as a second one on another port, only one runs the routines; it is the first one started, and the server on another port says so in its log when it starts.
   If that one quits, another takes over within a minute.
 - The server keeps the routines in `routines.json` beside its access token, so every window of the app shows the same ones.

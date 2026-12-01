@@ -9,6 +9,7 @@ export interface Step {
 	text: string;
 	done: boolean;
 	parentId?: string;
+	sessionId?: string;
 }
 
 export interface LogEntry {
@@ -26,19 +27,24 @@ export interface Project {
 	log: LogEntry[];
 	sessionIds: string[];
 	archivedAt?: string;
+	workspace?: string;
 }
 
 /** A change a session leaves in the project inbox: any change the Projects page makes, on any project. */
 export type ProjectChange =
-	| { op: "create"; id: string; name: string; goal: string; at: string }
+	| { op: "create"; id: string; name: string; goal: string; at: string; workspace?: string }
 	| { op: "rename"; projectId: string; name: string }
 	| { op: "set-goal"; projectId: string; goal: string }
+	| { op: "set-workspace"; projectId: string; workspace: string | null }
 	| { op: "archive"; projectId: string; at: string }
 	| { op: "restore"; projectId: string }
+	| { op: "delete"; projectId: string }
 	| { op: "add-step"; projectId: string; stepId: string; text: string; parentId?: string }
 	| { op: "set-step"; projectId: string; stepId: string; done: boolean }
 	| { op: "edit-step"; projectId: string; stepId: string; text: string }
 	| { op: "remove-step"; projectId: string; stepId: string }
+	| { op: "restore-steps"; projectId: string; index: number; steps: Step[] }
+	| { op: "claim-steps"; projectId: string; stepIds: string[]; sessionId: string }
 	| { op: "add-decision"; projectId: string; text: string }
 	| { op: "remove-decision"; projectId: string; text: string }
 	| { op: "log"; projectId: string; at: string; sessionId?: string; text: string }
@@ -49,6 +55,8 @@ export type ProjectChange =
 export const MAX_NAME = 200;
 /** The characters a goal, a step, a decision, or a log line holds at most. */
 export const MAX_TEXT = 4000;
+/** The log lines a project keeps at most, the newest ones. */
+export const MAX_LOG = 500;
 
 /** The log lines a brief shows, the newest ones. */
 export const BRIEF_LOG_LINES = 10;
@@ -71,13 +79,28 @@ export function projectsIn(file: unknown): Project[] {
 	return Array.isArray(projects) ? projects.filter(isProject) : [];
 }
 
+/** `steps` with `restored` put back at flat `index`, less the ids it holds, each sub-step in its parent's group; `steps` itself when one nests wrong. */
+function withRestored(steps: Step[], index: number, restored: readonly Step[]): Step[] {
+	const ids = new Set(steps.map(step => step.id));
+	const added = restored.filter(step => !ids.has(step.id) && ids.add(step.id));
+	const all = steps.toSpliced(Math.min(Math.max(index, 0), steps.length), 0, ...added);
+	const byId = new Map(all.map(step => [step.id, step]));
+	const nestsWrong = added.some(step => step.parentId !== undefined && (!byId.has(step.parentId) || byId.get(step.parentId)?.parentId !== undefined));
+	if (added.length === 0 || nestsWrong) return steps;
+	return all.filter(step => step.parentId === undefined).flatMap(top => [top, ...all.filter(step => step.parentId === top.id)]);
+}
+
 /** `project` after `change`, which names it, as the dashboard's reducer makes it. */
-function editProject(project: Project, change: Exclude<ProjectChange, { op: "create" | "join" | "leave" }>): Project {
+function editProject(project: Project, change: Exclude<ProjectChange, { op: "create" | "delete" | "join" | "leave" }>): Project {
 	switch (change.op) {
 		case "rename":
 			return { ...project, name: change.name };
 		case "set-goal":
 			return { ...project, goal: change.goal };
+		case "set-workspace": {
+			const { workspace: _, ...everywhere } = project;
+			return change.workspace ? { ...project, workspace: change.workspace } : everywhere;
+		}
 		case "archive":
 			return { ...project, archivedAt: project.archivedAt ?? change.at };
 		case "restore": {
@@ -99,6 +122,10 @@ function editProject(project: Project, change: Exclude<ProjectChange, { op: "cre
 			return { ...project, steps: project.steps.map(step => (step.id === change.stepId ? { ...step, text: change.text } : step)) };
 		case "remove-step":
 			return { ...project, steps: project.steps.filter(step => step.id !== change.stepId && step.parentId !== change.stepId) };
+		case "restore-steps":
+			return { ...project, steps: withRestored(project.steps, change.index, change.steps) };
+		case "claim-steps":
+			return { ...project, steps: project.steps.map(step => (change.stepIds.includes(step.id) ? { ...step, sessionId: change.sessionId } : step)) };
 		case "add-decision":
 			return project.decisions.includes(change.text) ? project : { ...project, decisions: [...project.decisions, change.text] };
 		case "remove-decision":
@@ -106,7 +133,7 @@ function editProject(project: Project, change: Exclude<ProjectChange, { op: "cre
 		case "log": {
 			const entry: LogEntry = { at: change.at, ...(change.sessionId ? { sessionId: change.sessionId } : {}), text: change.text };
 			const same = (each: LogEntry) => each.at === entry.at && each.sessionId === entry.sessionId && each.text === entry.text;
-			return project.log.some(same) ? project : { ...project, log: [...project.log, entry] };
+			return project.log.some(same) ? project : { ...project, log: [...project.log, entry].slice(-MAX_LOG) };
 		}
 	}
 }
@@ -115,7 +142,11 @@ function editProject(project: Project, change: Exclude<ProjectChange, { op: "cre
 function applyChange(projects: Project[], change: ProjectChange): Project[] {
 	switch (change.op) {
 		case "create":
-			return projects.some(project => project.id === change.id) ? projects : [...projects, { id: change.id, name: change.name, goal: change.goal, steps: [], decisions: [], log: [], sessionIds: [] }];
+			return projects.some(project => project.id === change.id)
+				? projects
+				: [...projects, { id: change.id, name: change.name, goal: change.goal, steps: [], decisions: [], log: [], sessionIds: [], ...(change.workspace ? { workspace: change.workspace } : {}) }];
+		case "delete":
+			return projects.filter(project => project.id !== change.projectId);
 		case "join":
 			if (!projects.some(project => project.id === change.projectId)) return projects;
 			return projects.map(project => {
@@ -206,7 +237,12 @@ export function listText(projects: readonly Project[], sessionId: string): strin
 		.join("\n");
 }
 
-/** The brief a session in `project` gets: its goal, its plan with what is done, its decisions, and its newest log lines. */
+/** Who wrote a log line or works on a step, as a brief to session `sessionId` names them. */
+const author = (id: string | undefined, sessionId: string): string => (id === sessionId ? "this session" : id ? `session ${id}` : "the user");
+
+const logLine = (entry: LogEntry, sessionId: string): string => `- ${entry.at.slice(0, 10)} ${author(entry.sessionId, sessionId)}: ${entry.text}`;
+
+/** The brief a session in `project` gets: its goal, its plan with what is done and who works on it, its decisions, and its newest log lines. */
 export function briefText(project: Project, sessionId: string): string {
 	const lines = [`This session is part of the project "${project.name}" (id ${project.id}), which other sessions work on too.`];
 	lines.push(`Goal: ${project.goal.trim() || "not set yet"}`);
@@ -214,17 +250,54 @@ export function briefText(project: Project, sessionId: string): string {
 		const nested = project.steps.some(step => step.parentId !== undefined) ? "; a step numbered like 2.1 is a sub-step of step 2" : "";
 		lines.push("", `Plan (${project.steps.filter(step => step.done).length} of ${project.steps.length} done${nested}):`);
 		const numbers = stepNumbers(project.steps);
-		lines.push(...project.steps.map(step => `${step.parentId === undefined ? "" : "   "}${numbers.get(step.id)}. [${step.done ? "x" : " "}] ${step.text}`));
+		lines.push(
+			...project.steps.map(step => {
+				const taken = !step.done && step.sessionId ? ` (${author(step.sessionId, sessionId)} works on it)` : "";
+				return `${step.parentId === undefined ? "" : "   "}${numbers.get(step.id)}. [${step.done ? "x" : " "}] ${step.text}${taken}`;
+			}),
+		);
 	} else lines.push("", "Plan: no steps yet.");
 	if (project.decisions.length > 0) lines.push("", "Decisions:", ...project.decisions.map((decision, index) => `${index + 1}. ${decision}`));
 	const recent = project.log.slice(-BRIEF_LOG_LINES);
 	if (recent.length > 0) {
 		lines.push("", `Latest log, oldest first${project.log.length > recent.length ? ` (the last ${recent.length} of ${project.log.length})` : ""}:`);
-		lines.push(...recent.map(entry => `- ${entry.at.slice(0, 10)} ${entry.sessionId === sessionId ? "this session" : entry.sessionId ? `session ${entry.sessionId}` : "the user"}: ${entry.text}`));
+		lines.push(...recent.map(entry => logLine(entry, sessionId)));
 	}
 	lines.push(
 		"",
 		"Work toward the goal. When you finish a step, tick it with project_update and log one line on what you did; record a decision the user settles with project_update too. Add a step only for work the plan is missing.",
 	);
 	return lines.join("\n");
+}
+
+/** What a brief's reader would miss if it changed: the project, its name, goal, and decisions, and its plan's steps, less whether each is done and who works on it. */
+const briefShape = (project: Project): string =>
+	JSON.stringify([project.id, project.name, project.goal, project.decisions, project.steps.map(step => [step.id, step.text, step.parentId ?? null])]);
+
+const logKey = (entry: LogEntry): string => JSON.stringify([entry.at, entry.sessionId ?? null, entry.text]);
+
+/**
+ * What session `sessionId`, last briefed on `before`, gets now that its project is `after`: the whole brief when it had
+ * none, is in another project, or the name, goal, plan's steps, or decisions changed; else a short note of the steps
+ * ticked, unticked, or taken up since, by number, and the log lines others added; `null` when nothing it shows changed.
+ */
+export function nextBrief(before: Project | null, after: Project, sessionId: string): string | null {
+	if (!before || briefShape(before) !== briefShape(after)) return briefText(after, sessionId);
+	const was = new Map(before.steps.map(step => [step.id, step]));
+	const numbers = stepNumbers(after.steps);
+	const numbered = (steps: readonly Step[]) => steps.map(step => numbers.get(step.id)).join(", ");
+	const lines: string[] = [];
+	const ticked = after.steps.filter(step => step.done && !was.get(step.id)?.done);
+	const unticked = after.steps.filter(step => !step.done && was.get(step.id)?.done);
+	if (ticked.length > 0) lines.push(`Ticked: ${numbered(ticked)}.`);
+	if (unticked.length > 0) lines.push(`Unticked: ${numbered(unticked)}.`);
+	const taken = Map.groupBy(
+		after.steps.filter(step => step.sessionId !== undefined && step.sessionId !== was.get(step.id)?.sessionId),
+		step => step.sessionId,
+	);
+	for (const [taker, steps] of taken) lines.push(`${author(taker, sessionId)} works on ${numbered(steps)}.`.replace(/^./, first => first.toUpperCase()));
+	const seen = new Set(before.log.map(logKey));
+	const logged = after.log.filter(entry => entry.sessionId !== sessionId && !seen.has(logKey(entry)));
+	if (logged.length > 0) lines.push("New log lines:", ...logged.slice(-BRIEF_LOG_LINES).map(entry => logLine(entry, sessionId)));
+	return lines.length > 0 ? [`The project "${after.name}" changed since this session's last brief:`, ...lines].join("\n") : null;
 }

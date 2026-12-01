@@ -1,22 +1,33 @@
 // Projects: a session in an omp-agents dashboard project gets its brief, the goal, plan, decisions, and newest log
-// lines, at its first prompt and again whenever the project changed since, and two tools.
+// lines, at its first prompt and again whenever its goal, plan, or decisions changed since, and a short note of the steps
+// ticked or taken up and the new log lines when only those changed; and two tools.
 // `project_list` lists every project; `project_update` makes any change the Projects page makes, on any project:
-// create, rename, set the goal, archive, restore, edit the plan and the decisions, log, and join or leave.
+// create, rename, set the goal or the Workspace, archive, restore, delete, edit the plan and the decisions, log, and
+// join or leave.
 // Changes go to the dashboard's project inbox, one file each, which the dashboard server applies and deletes, so it
 // stays the only writer of project-list.json and a change left while it is down waits for it.
 import { randomUUID } from "node:crypto";
-import { join } from "node:path";
+import { statSync } from "node:fs";
+import { join, resolve } from "node:path";
 import type { ExtensionAPI } from "@oh-my-pi/pi-coding-agent";
 import { CONFIG_DIR, inbox, readJson, reply } from "./inbox/client";
-import { briefText, findDecision, findProject, findStep, listText, MAX_NAME, MAX_TEXT, noProjectError, type Project, type ProjectChange, projectOfSession, projectsIn, withWaiting } from "./project/brief";
+import { briefText, findDecision, findProject, findStep, listText, MAX_NAME, MAX_TEXT, nextBrief, noProjectError, type Project, type ProjectChange, projectOfSession, projectsIn, withWaiting } from "./project/brief";
 
 const LIST_FILE = join(CONFIG_DIR, "project-list.json");
 const INBOX = inbox<ProjectChange>(join(CONFIG_DIR, "project-inbox"));
 const BRIEF_TYPE = "omp-agents.project";
 const TOOLS = ["project_list", "project_update"];
 
+// The list as last parsed, with the file's modification time and size then, so a prompt parses it again only once it changed.
+let listed: { mtimeMs: number; size: number; projects: Project[] } | null = null;
+
 /** Every project, counting the changes the dashboard has not applied yet. */
-const allProjects = (): Project[] => withWaiting(projectsIn(readJson(LIST_FILE)), INBOX.waiting());
+function allProjects(): Project[] {
+	const stat = statSync(LIST_FILE, { throwIfNoEntry: false });
+	if (!stat) listed = null;
+	else if (listed?.mtimeMs !== stat.mtimeMs || listed.size !== stat.size) listed = { mtimeMs: stat.mtimeMs, size: stat.size, projects: projectsIn(readJson(LIST_FILE)) };
+	return withWaiting(listed?.projects ?? [], INBOX.waiting());
+}
 
 /** `text` on one line. */
 const oneLine = (text: string | undefined): string => text?.replace(/\s+/g, " ").trim() ?? "";
@@ -47,8 +58,12 @@ function planChanges(projectId: string, steps: PlanStep[], parentId?: string): P
 }
 
 export default function project(pi: ExtensionAPI) {
-	// The brief this session last got, so a prompt sends it again only once the project changed.
-	let briefed: string | null = null;
+	// The project as this session's last brief or note showed it, so a prompt sends only what changed since.
+	let briefed: Project | null = null;
+	pi.on("session_compact", () => {
+		// A compaction may drop the brief, so the next prompt gets it whole again.
+		briefed = null;
+	});
 	// A project's plan is the user's session's to keep, so a subagent's requests leave out these tools' schemas.
 	pi.on("session_start", async (_event, ctx) => {
 		if (ctx.agent.kind === "sub") await pi.setActiveTools(pi.getActiveTools().filter(name => !TOOLS.includes(name)));
@@ -66,11 +81,12 @@ export default function project(pi: ExtensionAPI) {
 	});
 	const update = z.object({
 		action: z
-			.enum(["create", "rename", "set_goal", "archive", "restore", "add_step", "edit_step", "tick", "untick", "remove_step", "add_decision", "remove_decision", "log", "join", "leave"])
+			.enum(["create", "rename", "set_goal", "set_workspace", "archive", "restore", "delete", "add_step", "edit_step", "tick", "untick", "remove_step", "add_decision", "remove_decision", "log", "join", "leave"])
 			.describe("the change to make"),
 		projectId: z.string().max(MAX_NAME).optional().describe("the project's id or name, from project_list; defaults to this session's project"),
 		name: z.string().max(MAX_NAME).optional().describe("create, rename: the project's name"),
 		goal: z.string().max(MAX_TEXT).optional().describe("create, set_goal: the project's goal; empty clears it"),
+		workspace: z.string().max(MAX_TEXT).optional().describe("create, set_workspace: the Workspace directory the project belongs to; set_workspace with it empty makes the project belong to every Workspace"),
 		step: z.string().max(MAX_TEXT).optional().describe("edit_step, tick, untick, remove_step: the step's number in the brief's plan, such as 2 or 2.1, or its exact text"),
 		parent: z.string().max(MAX_TEXT).optional().describe("add_step: the top-level step to add it under as a sub-step, by number or exact text; a plan nests two levels at most"),
 		text: z.string().max(MAX_TEXT).optional().describe("add_step, edit_step, add_decision, log: one line; remove_decision: the decision's number in the brief, or its exact text"),
@@ -104,7 +120,8 @@ export default function project(pi: ExtensionAPI) {
 				const id = randomUUID();
 				const plan = planChanges(id, input.steps ?? []);
 				if (typeof plan === "string") return reply(plan, true);
-				INBOX.leave({ op: "create", id, name, goal: input.goal?.trim() ?? "", at: new Date().toISOString() });
+				const workspace = input.workspace?.trim() ? resolve(ctx.cwd, input.workspace.trim()) : undefined;
+				INBOX.leave({ op: "create", id, name, goal: input.goal?.trim() ?? "", at: new Date().toISOString(), ...(workspace ? { workspace } : {}) });
 				for (const change of plan) INBOX.leave(change);
 				if (input.join) INBOX.leave({ op: "join", projectId: id, sessionId });
 				return reply(`Created the project ${name} (id ${id})${plan.length ? ` with ${plan.length} plan steps` : ""}${input.join ? ", and this session joined it" : ""}.`);
@@ -131,12 +148,21 @@ export default function project(pi: ExtensionAPI) {
 					INBOX.leave({ op: "set-goal", projectId, goal: input.goal.trim() });
 					return reply(`Set the goal of ${target.name}.`);
 				}
+				case "set_workspace": {
+					if (input.workspace === undefined) return reply("set_workspace needs a workspace, or an empty one to clear it.", true);
+					const workspace = input.workspace.trim() ? resolve(ctx.cwd, input.workspace.trim()) : null;
+					INBOX.leave({ op: "set-workspace", projectId, workspace });
+					return reply(workspace ? `${target.name} now belongs to the Workspace ${workspace}.` : `${target.name} now belongs to every Workspace.`);
+				}
 				case "archive":
 					INBOX.leave({ op: "archive", projectId, at: new Date().toISOString() });
 					return reply(`Archived ${target.name}.`);
 				case "restore":
 					INBOX.leave({ op: "restore", projectId });
 					return reply(`Restored ${target.name}.`);
+				case "delete":
+					INBOX.leave({ op: "delete", projectId });
+					return reply(`Deleted ${target.name}, with its plan, decisions, and log.`);
 				case "add_step": {
 					const parent = input.parent ? findStep(target, input.parent) : undefined;
 					if (parent === null) return reply(`No step "${input.parent}" in the plan of ${target.name}.`, true);
@@ -193,8 +219,8 @@ export default function project(pi: ExtensionAPI) {
 					const who = input.sessionId ?? sessionId;
 					INBOX.leave({ op: "join", projectId, sessionId: who });
 					if (who !== sessionId) return reply(`Put session ${who} in ${target.name}.`);
-					briefed = briefText(target, sessionId);
-					return reply(`Joined ${target.name}.\n\n${briefed}`);
+					briefed = target;
+					return reply(`Joined ${target.name}.\n\n${briefText(target, sessionId)}`);
 				}
 			}
 		},
@@ -203,9 +229,9 @@ export default function project(pi: ExtensionAPI) {
 		if (event.reason === "revive" || ctx.agent.kind === "sub" || ctx.mode === "print" || ctx.mode === "json") return;
 		const sessionId = ctx.sessionManager.getSessionId();
 		const current = projectOfSession(allProjects(), sessionId);
-		const brief = current && briefText(current, sessionId);
-		if (!brief || brief === briefed) return;
-		briefed = brief;
-		return { message: { customType: BRIEF_TYPE, content: brief, display: false } };
+		const content = current && nextBrief(briefed, current, sessionId);
+		briefed = current;
+		if (!content) return;
+		return { message: { customType: BRIEF_TYPE, content, display: false } };
 	});
 }

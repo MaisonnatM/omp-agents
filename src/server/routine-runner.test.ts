@@ -25,7 +25,7 @@ function routinesPath(): string {
 }
 
 /** A RoutinesFile at `path` that reads no Bots. */
-const routinesAt = (path: string): RoutinesFile => new RoutinesFile(path, { file: join(path, "..", "bots.json"), dir: join(path, "..", "bots") });
+const routinesAt = (path: string): RoutinesFile => new RoutinesFile(path);
 
 const everyHour = { kind: "every" as const, minutes: 60 };
 

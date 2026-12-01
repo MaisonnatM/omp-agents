@@ -122,7 +122,28 @@ export interface PrivateDeleting {
 
 export type PrivateDeletingSubject = { kind: "private-deleting" } & PrivateDeleting;
 
-export type NoticeSubject = UpdateSubject | UndoneSubject | PullRequestSubject | SlackSubject | ProviderSubject | StoppedSubject | RoutineHealthSubject | RebaseStoppedSubject | PrivateDeletingSubject;
+/** An agent's change to stored module `module` that its inbox set aside at `at`, malformed or refused, as the `~`-shortened `file`, with `why`; `projectId` is the project it names, if any. */
+export interface SetAsideChange {
+	module: string;
+	file: string;
+	why: string;
+	projectId: string | null;
+	at: number;
+}
+
+export type SetAsideSubject = { kind: "set-aside" } & SetAsideChange;
+
+export type NoticeSubject =
+	| UpdateSubject
+	| UndoneSubject
+	| PullRequestSubject
+	| SlackSubject
+	| ProviderSubject
+	| StoppedSubject
+	| RoutineHealthSubject
+	| RebaseStoppedSubject
+	| PrivateDeletingSubject
+	| SetAsideSubject;
 
 export type NoticeKind = NoticeSubject["kind"];
 
@@ -142,6 +163,7 @@ export type Notice = { id: string; at: number; seen: boolean; read: boolean } & 
 	| RoutineHealthSubject
 	| RebaseStoppedSubject
 	| PrivateDeletingSubject
+	| SetAsideSubject
 );
 
 /** `update` installs the release, rewrites the routing, or pulls omp-agents and restarts it; `seen` stops its toast; `read` takes it out of the unread count; `clear` hides it until its state changes. */

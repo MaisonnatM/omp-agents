@@ -16,7 +16,7 @@ afterEach(() => {
 function setUp(): { routines: RoutinesFile; save: (routine: RoutineSpec) => void; added: string } {
 	const dir = mkdtempSync(join(tmpdir(), "omp-agents-built-in-"));
 	dirs.push(dir);
-	const routines = new RoutinesFile(join(dir, "routines.json"), { file: join(dir, "bots.json"), dir: join(dir, "bots") });
+	const routines = new RoutinesFile(join(dir, "routines.json"));
 	const save = (routine: RoutineSpec): void => {
 		routines.apply({ op: "save", routine }, 1_000);
 	};

@@ -7,7 +7,7 @@ import { hashForSession } from "../src/shared/sessions";
 import { folderName, providerLabel } from "./labels";
 import { moveAction } from "./pull-requests-model";
 import type { PullRequestActionId } from "../src/pull-request-actions";
-import { hashForPullRequests, hashForRoutines, hashForSettings } from "./routing";
+import { hashForProject, hashForPullRequests, hashForRoutines, hashForSettings } from "./routing";
 
 /** The bell's filters, each a source of notices. */
 export type NoticeSource = "github" | "slack" | "providers" | "sessions" | "routines" | "updates";

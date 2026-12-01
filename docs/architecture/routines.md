@@ -6,7 +6,7 @@ The routine is due at the earliest of them.
 Two intervals share that last scheduled run, so the shorter one decides.
 The routine keeps that run's time in `scheduledAt`, which a slot's or **Run now**'s claim sets and a trigger's leaves alone, so a busy Slack moves no schedule; a file from before triggers reads it as its newest run's time.
 Its task is a `prompt`, on which each run starts a new session in its Workspace, or a `command`, a shell command that runs in its Workspace, on whose report a run starts a session the same way, under the command's own `prompt` when it has one.
-Its optional `launch`, a `RoutineLaunch` in `src/routines.ts`, picks the model, thinking, and skill of the sessions its runs start.
+Its optional `launch`, a `RoutineLaunch` in `src/routines.ts`, picks the model, thinking, and skill of the sessions its runs start, and, with `projectId`, the project each of those sessions joins.
 A routine runs only where `runsHere` in `src/routines.ts` holds: it is `enabled` and its `machine` is `null`, as it is for every routine made, edited on, or turned on here.
 Settings sync carries the routines and sets `machine` to the other machine that runs one, `{ id, name }`; see [Settings sync](settings-sync.md).
 `applyRoutine` keeps `machine` through an edit, clears it when a routine is paused, and clears it when **enable** turns on a routine another machine runs, setting `scheduledAt` to now so a slot that machine ran does not run again here at once.
@@ -27,18 +27,6 @@ A run holds its slot time, its errors, `triggeredBy`, the events that started it
 A run from before `outcome` migrates as the file loads, in `parseRun`, and nothing else sees the old fields: its `command` becomes a `command` outcome, and otherwise `queued`.
 A `sent` or `session` run, from before routines posted to the Board, is dropped; a `posted` run, from while they did, reads as `started` with no session, since the file never kept the session of its Board task.
 
-## Routines that belonged to a Bot
-
-Only the server that owns routines rewrites the file, through `RoutinesFile.migrate`: as it takes ownership at start, before the runner recovers, and again as it takes over routines and rereads the file.
-Another server reads the migrated routines in memory and leaves the files alone.
-A routine with a `botId` belonged to an agent kept in `bots.json`; it takes that file's `cwd` as its Workspace, its model as its `launch`, and its prompt, or a command's new `prompt`, becomes the routine's prompt, then `## Job` and that agent's job, then `## Memory` and its `memory.md` under `$XDG_DATA_HOME/omp-agents/bots/<id>/` when that is not empty, cut to `MAX_PROMPT_LENGTH` with a log line.
-A routine whose `botId` names nothing in `bots.json` is dropped with a log line.
-A built-in routine's id takes the task `BUILT_IN_ROUTINES` ships instead, with no job or memory folded in, so no past built-in prompt survives the move.
-Before the migrating save, `migrate` copies `routines.json` to `routines.json.before-board`, once; then it renames `bots.json` to `bots.json.migrated`, or to `bots.json.migrated-<milliseconds>` when that name is taken.
-A routine that moved but does not parse is logged and keeps both files as they are, so nothing is lost: the server runs the routines it read, and the next start tries again.
-An older routine with its own `workspace` keeps it, and a skill it had becomes its `launch`'s.
-A file already migrated changes nothing.
-
 ## Routine heartbeat
 
 `erroredRuns` in `src/routine-health.ts` lists the runs that errored, as `ErroredRun`s: the routine's Workspace, id, and name, and the run's key.
@@ -55,7 +43,7 @@ The `Dashboard` checks `HEALTH_KINDS` on the owner at startup and on the daily t
 ## Built-in routines
 
 `BUILT_IN_ROUTINES` in `src/server/built-in-routines.ts` holds the routines the dashboard adds by itself, each with the omp-agents checkout (`sourceDir`) as its Workspace.
-As the owner takes ownership, right after it migrates the routines, `addBuiltInRoutines` saves each one that `built-in-routines.json` beside the access token does not list yet, through the lists so pages hear of them, then lists its id there.
+As the owner takes ownership, `addBuiltInRoutines` saves each one that `built-in-routines.json` beside the access token does not list yet, through the lists so pages hear of them, then lists its id there.
 A routine you delete is not added again, and one listed is left as it is.
 The second built-in routine is **Friday routine receipt**, disabled, on Fridays at 17:00.
 Its prompt, `ROUTINE_RECEIPT_PROMPT`, reads the last 7 days of runs in `routines.json`, with each run's `usage` and the session in its outcome's `sessionId`, and asks for one table of runs, useful runs, tokens, cost, and a keep, slow down, or retire verdict per routine; it changes nothing.
@@ -85,7 +73,7 @@ Each tick at a full wake does three things, in order:
    Slots missed while the dashboard was closed or the Mac slept coalesce into one run at the next tick at a full wake.
 3. It starts the queued runs, oldest first, unless memory pressure holds unattended work, which leaves them queued for the next tick; see [Unattended work waits on memory](session-processes.md#unattended-work-waits-on-memory).
    While it holds them, its `held()` returns the reason, kept only in memory and cleared once the runs start, and the `routines` message carries it as `held`.
-   A prompt run starts a new session in its Workspace through the runner's `start`, which `src/server/unattended-work.ts` gives it: `newSessionRequest` with the routine's `launch` and the task id `routine:<id>@<run time>`, through the same starter as a page's start, so a session already started on that task id is kept rather than a second one started.
+   A prompt run starts a new session in its Workspace through the runner's `start`, which `src/server/unattended-work.ts` gives it: `newSessionRequest` with the routine's `launch`, its `projectId` as the request's, and the task id `routine:<id>@<run time>`, through the same starter as a page's start, so a session already started on that task id is kept rather than a second one started, and the session joins the project before its first turn; a project deleted since starts it in none.
    Its prompt, from `runText`, is the routine's prompt, then the trigger events fenced as data.
    The run records `started` with the session's id; a start that fails, such as one refused for untrusted project code, goes to the run's errors, and the next run tries again.
    The routine runner neither tracks nor ends the session, so routines hold no slot cap of their own.
@@ -159,7 +147,7 @@ Taking over a dead or invalid owner holds a short ownership lock at `<path>.reap
 The same mechanism recovers a crashed reclaimer's lock.
 A process id that another program reused keeps the lock held; delete `server.lock` to release it.
 At startup a server that does not own the lock logs once which port does, and the minute tick tries again.
-On a takeover the server logs it, reads `routines.json` again, since the previous owner kept saving it, migrates it, fails the runs left sending a prompt or running a command and the scheduled sends left sending, and drains the sport inbox.
+On a takeover the server logs it, reads `routines.json` again, since the previous owner kept saving it, fails the runs left sending a prompt or running a command and the scheduled sends left sending, and drains the sport inbox.
 A server that exits normally deletes its lock.
 The servers that do not own it still serve their pages, start sessions, and take what you do in them, such as editing a routine, **Run now**, or a process's **Stop**; only the minute tick's routines, scheduled sends, and isolation sweep, the runs the routines' triggers start, the sport inbox, the end inbox's requests for sessions started in a terminal, and the process sample's idle and gone-session stops are left to the owner.
 Each server keeps its own copy of `routines.json` in memory and saves whole, so the last server you edited in wins until the owner changes.

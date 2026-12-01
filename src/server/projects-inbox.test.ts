@@ -1,7 +1,7 @@
 import { afterEach, expect, spyOn, test } from "bun:test";
 import { mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import type { ProjectChange } from "../shared/projects";
 import { ProjectsFile } from "./projects-file";
 import { ProjectsInbox } from "./projects-inbox";
@@ -19,21 +19,27 @@ function tempDir(): string {
 
 const AT = "2026-11-20T10:00:00.000Z";
 
-/** An inbox in `dir` over a project list holding project p1, applying each change as the server's module does. */
+/** An inbox in `dir` over a project list holding project p1, applying each change as the server's module does, and naming each file it sets aside. */
 function harness(dir: string) {
 	const file = new ProjectsFile(join(tempDir(), "project-list.json"));
 	file.apply({ op: "create", id: "p1", name: "Migration", goal: "", at: AT });
 	file.apply({ op: "add-step", projectId: "p1", stepId: "s1", text: "Schema" });
 	const applied: ProjectChange[] = [];
-	const inbox = new ProjectsInbox(dir, change => {
-		applied.push(change);
-		file.apply(change);
-		return true;
-	});
-	return { inbox, file, applied };
+	const setAside: string[] = [];
+	const inbox = new ProjectsInbox(
+		dir,
+		() => file.value,
+		change => {
+			applied.push(change);
+			file.apply(change);
+			return true;
+		},
+		{ onSetAside: path => setAside.push(basename(path)) },
+	);
+	return { inbox, file, applied, setAside };
 }
 
-test("applies every change the page makes, on any project, in name order, and sets aside garbage, an unknown op, and a change the list refuses", async () => {
+test("applies every change the page makes, on any project, in name order, and sets aside garbage, an unknown op, and a change the list refuses, which the project it names logs", async () => {
 	const dir = tempDir();
 	const changes: unknown[] = [
 		{ op: "join", projectId: "p1", sessionId: "a" },
@@ -52,26 +58,39 @@ test("applies every change the page makes, on any project, in name order, and se
 		{ op: "set-step", projectId: "p1", stepId: "nope", done: true },
 		"{not json",
 		{ op: "delete-everything" },
+		{ op: "add-step", projectId: "p1", sessionId: "a" },
 	];
 	changes.forEach((value, index) => writeFileSync(join(dir, `${String(index + 1).padStart(2, "0")}.json`), typeof value === "string" ? value : JSON.stringify(value)));
 	const logged = spyOn(console, "error").mockImplementation(() => {});
-	const { inbox, file, applied } = harness(dir);
+	const { inbox, file, applied, setAside } = harness(dir);
 	await inbox.drain();
 	logged.mockRestore();
 
-	expect(applied.map(change => change.op)).toEqual(["join", "set-step", "add-step", "add-decision", "log", "rename", "create", "join", "remove-step", "edit-step", "remove-decision", "archive", "leave", "set-step"]);
+	expect(applied.map(change => change.op)).toEqual(["join", "set-step", "add-step", "add-decision", "log", "rename", "create", "join", "remove-step", "edit-step", "remove-decision", "archive", "leave", "set-step", "log", "log"]);
+	const setAsideLog = (op: string, sessionId?: string) => ({ at: expect.any(String), ...(sessionId ? { sessionId } : {}), text: expect.stringContaining(`An agent's ${op} change was set aside: `) });
 	expect(file.value.projects).toEqual([
-		{ id: "p1", name: "Postgres move", goal: "", steps: [{ id: "s2", text: "Backfill the rows", done: false }], decisions: [], log: [{ at: AT, sessionId: "a", text: "Wrote the schema" }], sessionIds: [], createdAt: AT },
+		{
+			id: "p1",
+			name: "Postgres move",
+			goal: "",
+			steps: [{ id: "s2", text: "Backfill the rows", done: false }],
+			decisions: [],
+			log: [{ at: AT, sessionId: "a", text: "Wrote the schema" }, setAsideLog("set-step"), setAsideLog("add-step", "a")],
+			sessionIds: [],
+			createdAt: AT,
+		},
 		{ id: "p2", name: "Launch", goal: "Ship it", steps: [], decisions: [], log: [], sessionIds: ["b"], createdAt: AT, archivedAt: AT },
 	]);
-	expect(readdirSync(dir).sort()).toEqual(["14.json.invalid", "15.json.invalid", "16.json.invalid"]);
+	const invalid = ["14.json.invalid", "15.json.invalid", "16.json.invalid", "17.json.invalid"];
+	expect(readdirSync(dir).sort()).toEqual(invalid);
+	expect(setAside.sort()).toEqual(invalid);
 });
 
 test("a change whose apply has not reached the list's file stays for a later drain", async () => {
 	const dir = tempDir();
 	writeFileSync(join(dir, "1.json"), JSON.stringify({ op: "join", projectId: "p1", sessionId: "a" }));
 	let reached = false;
-	const inbox = new ProjectsInbox(dir, () => reached);
+	const inbox = new ProjectsInbox(dir, () => ({ projects: [] }), () => reached);
 	await inbox.drain();
 	expect(readdirSync(dir)).toEqual(["1.json"]);
 	reached = true;

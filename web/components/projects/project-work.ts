@@ -1,4 +1,4 @@
-/** What a project's sessions are and touched, which its page sums up. */
+/** What a project's sessions are and touched, which its page lists. */
 import { type PullRequest, uniquePullRequests } from "../../../src/shared/github";
 import type { Project } from "../../../src/shared/projects";
 import type { RosterHost } from "../../../src/shared/sessions";
@@ -10,6 +10,11 @@ export interface ProjectSession {
 	name: string;
 	/** Its live host; `null` once it ended. */
 	host: RosterHost | null;
+	/** The branch it works on, `null` when none or the repository's default branch. */
+	branch: string | null;
+	/** The Linear issues it links. */
+	issues: string[];
+	/** The pull requests it links and its branch heads, each once. */
 	pullRequests: PullRequest[];
 }
 
@@ -27,20 +32,20 @@ export interface ProjectWork {
 export function projectWork(project: Project, { hosts, past }: KnownSessions): ProjectWork {
 	const live = new Map(hosts.map(host => [host.sessionId, host]));
 	const saved = new Map(past.map(session => [session.sessionId, session]));
-	const issues = new Set<string>();
 	const sessions = project.sessionIds.map((id): ProjectSession => {
 		const host = live.get(id) ?? null;
 		const copy = host ? undefined : saved.get(id);
 		const facts = host ?? copy;
-		for (const issue of facts?.issues ?? []) issues.add(issue);
+		const branch = facts?.branch ?? null;
 		const name = host ? hostLabel(host) : copy ? pastLabel(copy) : "Session";
-		return { id, name, host, pullRequests: uniquePullRequests(facts?.pullRequests ?? []) };
+		return {
+			id,
+			name,
+			host,
+			branch: branch && branch.name !== branch.defaultBranch ? branch.name : null,
+			issues: [...new Set(facts?.issues ?? [])],
+			pullRequests: uniquePullRequests([...(facts?.pullRequests ?? []), ...(branch?.pullRequest ? [branch.pullRequest] : [])]),
+		};
 	});
-	const running = sessions.filter(session => session.host !== null);
-	return {
-		sessions: [...running, ...sessions.filter(session => session.host === null)],
-		running: running.length,
-		pullRequests: uniquePullRequests(sessions.flatMap(session => session.pullRequests)),
-		issues: issues.size,
-	};
+	return [...sessions.filter(session => session.host !== null), ...sessions.filter(session => session.host === null)];
 }

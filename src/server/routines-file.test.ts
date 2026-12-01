@@ -31,10 +31,9 @@ test("a run from before `outcome` reads its command result, and a malformed or m
 	const routine = {
 		id: "r1",
 		name: "Prune",
-		cwd: "~/code",
+		workspace: "/work",
 		schedule: { kind: "every", minutes: 60 },
 		task: { kind: "command", command: "git worktree prune" },
-		skill: null,
 		enabled: true,
 		createdAt: 1,
 		done: {},

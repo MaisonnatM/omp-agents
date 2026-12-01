@@ -2,11 +2,12 @@
 import { fields, isNonEmpty, isNumber, isObject, isSafeInteger, isString, nullable, oneOf, parseAll, type Parsed } from "./json";
 import type { ModelOption } from "./shared/models";
 
-/** The model, thinking level, and skill a routine's sessions start on; `null` for omp's default of each. */
+/** The model, thinking level, and skill a routine's sessions start on, `null` for omp's default of each, and the project each joins, if any. */
 export interface RoutineLaunch {
 	model: ModelOption | null;
 	thinking: string | null;
 	skill: string | null;
+	projectId?: string;
 }
 
 /** A launch's text field: `null` when left out, `false` when it is no non-empty string of at most 200 characters. */
@@ -16,13 +17,14 @@ const launchText = (value: unknown): string | null | false => (value === null ||
 export function parseLaunch(value: unknown): RoutineLaunch | undefined | null {
 	if (value === undefined) return undefined;
 	if (!isObject(value)) return null;
-	const { model } = value;
+	const { model, projectId } = value;
 	const thinking = launchText(value.thinking);
 	const skill = launchText(value.skill);
 	const provider = isObject(model) ? launchText(model.provider) : false;
 	const id = isObject(model) ? launchText(model.id) : false;
 	const picked = model === null || model === undefined ? null : provider && id ? { provider, id } : false;
-	return thinking === false || skill === false || picked === false ? null : { model: picked, thinking, skill };
+	if (thinking === false || skill === false || picked === false || !(projectId === undefined || isNonEmpty(projectId))) return null;
+	return projectId === undefined ? { model: picked, thinking, skill } : { model: picked, thinking, skill, projectId };
 }
 
 export type Weekday = 0 | 1 | 2 | 3 | 4 | 5 | 6;

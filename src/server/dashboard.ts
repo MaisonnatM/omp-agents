@@ -10,7 +10,7 @@ import { ForeignUsage } from "../foreign/usage";
 import { flushJsonFiles } from "../fs";
 import { mergedPullRequests } from "../pull-requests";
 import { createIntegrations, type Integrations } from "../integrations";
-import { errorText } from "../json";
+import { errorText, isNonEmpty, isObject } from "../json";
 import type { LiveSession } from "../live-session";
 import { startDictation } from "../omp/dictation";
 import { agentDir } from "../omp/config";
@@ -19,7 +19,7 @@ import { ompSandboxes } from "../omp/isolation";
 import { keptSessions } from "../omp/rpc";
 import { renameSessionFile } from "../omp/sessions";
 import { listPrice, stopStats } from "../omp/stats";
-import { activityDb, endedWorktreesFile, HOME, interruptedFile, keepRebasedFile, machineFile, noticesFile, oldWorkspacesFile, pinsFile, preferencesFile, privateSessionsDir, processesFile, projectTrustFile, pullRequestWatchesFile, resourcesDir, reviewDraftsFile, routinesFile, scheduledFile, sessionEndInboxDir, serverLockFile, settingsSyncFile, settingsSyncRepo, sourceControlFile, workspaceFor, workspacesFile } from "../paths";
+import { activityDb, displayPath, endedWorktreesFile, HOME, interruptedFile, keepRebasedFile, machineFile, noticesFile, oldWorkspacesFile, pinsFile, preferencesFile, privateSessionsDir, processesFile, projectTrustFile, pullRequestWatchesFile, resourcesDir, reviewDraftsFile, routinesFile, scheduledFile, sessionEndInboxDir, serverLockFile, settingsSyncFile, settingsSyncRepo, sourceControlFile, workspaceFor, workspacesFile } from "../paths";
 import { type ModuleChanges, moduleJoins, openModules, type StoredModuleId } from "../modules";
 import { listReviewComments, listReviews, postReview, readReviewTarget, viewerLogin } from "../pull-request-review";
 import { worktreeAt } from "../git";
@@ -45,8 +45,8 @@ import { liveUpdateHandler } from "./live-update";
 import { Loops, repeat } from "./loops";
 import type { MergeCleanup } from "./merge-cleanup";
 import type { MergeQueue } from "./merge-queue";
-import { ACTIVITY_KINDS, DASHBOARD_KINDS, HEALTH_KINDS, Notices, PRIVATE_KINDS, PROVIDER_KINDS, REBASE_KINDS, STOPPED_KINDS, UPDATE_KINDS } from "./notices";
-import type { PrivateDeleting } from "../shared/notices";
+import { ACTIVITY_KINDS, DASHBOARD_KINDS, HEALTH_KINDS, MAX_SET_ASIDES, Notices, PRIVATE_KINDS, PROVIDER_KINDS, REBASE_KINDS, SET_ASIDE_KINDS, STOPPED_KINDS, UPDATE_KINDS } from "./notices";
+import type { PrivateDeleting, SetAsideChange } from "../shared/notices";
 import { KeepRebased } from "./keep-rebased";
 import { rebasePullRequest } from "../pull-request-rebase";
 import { noticeSources } from "./notice-sources";
@@ -172,6 +172,8 @@ export class Dashboard {
 	readonly #processWatch: SessionProcessWatch;
 	/** The private sessions the idle session stop deletes within five minutes, as the process watch last found them. */
 	#privateDeletes: PrivateDeleting[] = [];
+	/** The agents' changes the modules' inboxes set aside since the server started, the newest {@link MAX_SET_ASIDES}, which the bell lists. */
+	#setAsides: SetAsideChange[] = [];
 	readonly #startSession: (request: StartRequest) => Promise<StartResult>;
 	readonly #reattached = Promise.withResolvers<void>();
 	readonly #endInbox: EndInbox;
@@ -266,6 +268,7 @@ export class Dashboard {
 				interrupted,
 				routines,
 				privateDeletes: () => this.#privateDeletes,
+				setAsides: () => this.#setAsides,
 			}),
 			() => this.#broadcasts.pushList("notices"),
 		));
@@ -321,6 +324,7 @@ export class Dashboard {
 			onStarted: () => broadcasts.syncRoster(),
 			workspaceOf,
 			joinProject: (projectId, sessionId) => applyModuleNow("projects", { op: "join", projectId, sessionId }),
+			claimSteps: (projectId, stepIds, sessionId) => applyModuleNow("projects", { op: "claim-steps", projectId, stepIds, sessionId }),
 			joinFor: (request, instanceId) => this.#joinFor(request, instanceId),
 			admit: this.#admit,
 			restoreWorktree: sessionIds => this.#worktrees.checkout(() => restoreEndedWorktree(this.#endedWorktrees.of(sessionIds))),
@@ -405,6 +409,11 @@ export class Dashboard {
 			holdsUnattended: () => {
 				const admitted = this.#processWatch.admit("unattended");
 				return admitted.go ? null : admitted.reason;
+			},
+			onSetAside: (module, path, why, value) => {
+				const projectId = isObject(value) && isNonEmpty(value.projectId) ? value.projectId : null;
+				this.#setAsides = [...this.#setAsides, { module, file: displayPath(path), why, projectId, at: Date.now() }].slice(-MAX_SET_ASIDES);
+				void notices.check(SET_ASIDE_KINDS);
 			},
 		});
 		const { runner, scheduledRunner, autoContinue } = work;
