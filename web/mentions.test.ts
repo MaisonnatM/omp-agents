@@ -1,13 +1,14 @@
 import { describe, expect, test } from "bun:test";
 import type { Person, PullRequestSummary, Reviewer } from "../src/shared/github";
+import type { Project } from "../src/shared/projects";
 import type { CompletionItem, PastSession, RosterHost } from "../src/shared/sessions";
 import type { ChangedFile, FileChange } from "../src/shared/transcript";
 import { completionTrigger, type MentionToken } from "./completion-trigger";
 import { fileSearch, type MentionData, mentionMenu, mentionQuery, type MenuSection } from "./mentions";
 
 const host = (sessionId: string, sessionName: string | null) => ({ sessionId, sessionName, cwdDisplay: "~/code/webapp" }) as RosterHost;
-const person = (login: string, isBot = false): Person => ({ login, avatarUrl: null, ...(isBot ? { isBot } : {}) });
-const reviewer = (login: string, isBot = false): Reviewer => ({ ...person(login, isBot), state: "requested" });
+const person = (login: string): Person => ({ login, avatarUrl: null });
+const reviewers: Reviewer[] = [];
 
 const data: MentionData = {
 	pullRequestRepos: [
@@ -16,14 +17,15 @@ const data: MentionData = {
 			repo: "webapp",
 			cwds: ["/code/webapp"],
 			pullRequests: [
-				{ owner: "acme", repo: "webapp", number: 7, title: "Fix login", role: "author", author: person("me"), reviewers: [reviewer("ana"), reviewer("ci-bot", true)] },
-				{ owner: "acme", repo: "webapp", number: 9, title: "Theme", role: "reviewer", author: person("bo"), reviewers: [reviewer("me"), reviewer("ana"), { ...reviewer("design"), isTeam: true }, reviewer("lint[bot]")] },
+				{ owner: "acme", repo: "webapp", number: 7, title: "Fix login", role: "author", author: person("me"), reviewers },
+				{ owner: "acme", repo: "webapp", number: 9, title: "Theme", role: "reviewer", author: person("bo"), reviewers },
 			] as PullRequestSummary[],
 		},
 		{ owner: "acme", repo: "api", cwds: ["/code/api"], error: "GitHub is down" },
 	],
 	hosts: [host("s-self", "Login work"), host("s-live", null)],
 	past: [{ sessionId: "s-old", title: "Login bug hunt", cwdDisplay: "~/code/api" } as PastSession],
+	projects: [{ id: "p-1", name: "Login revamp", goal: "Ship the new sign-in" } as Project, { id: "p-2", name: "Theme", goal: "" } as Project],
 };
 
 const tokenAt = (text: string, cursor = text.length): MentionToken => {
@@ -45,7 +47,7 @@ describe("mentionQuery", () => {
 		expect(at("Read @")).toEqual({ kind: "home" });
 		expect(at("Read @login")).toEqual({ kind: "search", words: "login" });
 		expect(at("@file:src/")).toEqual({ kind: "source", category: "file", words: "src/" });
-		expect(at("@person:")).toEqual({ kind: "source", category: "person", words: "" });
+		expect(at("@project:")).toEqual({ kind: "source", category: "project", words: "" });
 		expect(at("@pr:7")).toEqual({ kind: "source", category: "pull-request", words: "7" });
 		expect(at("@session:bug")).toEqual({ kind: "source", category: "session", words: "bug" });
 		expect(at('@pr:"login page')).toEqual({ kind: "source", category: "pull-request", words: "login page" });
@@ -82,7 +84,7 @@ describe("mentionMenu", () => {
 		{ path: "my notes.md", changes: [change(20)] },
 		{ path: "src/c.ts", changes: [change(10)] },
 	];
-	const categories = ["Files & Folders", "Pull requests", "People", "Sessions"];
+	const categories = ["Files & Folders", "Pull requests", "Projects", "Sessions"];
 
 	test("home offers the last three files the agent changed inside its directory, then every category", () => {
 		expect(labels(menu("Read @", { changed }))).toEqual([
@@ -103,7 +105,7 @@ describe("mentionMenu", () => {
 		expect(home.map(option => [option.edit.text, option.opens])).toEqual([
 			["Ask @file:", true],
 			["Ask @pr:", true],
-			["Ask @person:", true],
+			["Ask @project:", true],
 			["Ask @session:", true],
 		]);
 		expect(home[1].edit.cursor).toBe(8);
@@ -114,10 +116,12 @@ describe("mentionMenu", () => {
 		expect(labels(menu("@login", { files }))).toEqual([
 			["Files & Folders", ["src/login-a.ts", "src/login-b.ts", "src/login-c.ts", "src/login-d.ts", "src/login-e.ts"]],
 			["Pull requests", ["Fix login"]],
+			["Projects", ["Login revamp"]],
 			["Sessions", ["Login bug hunt"]],
 		]);
 		expect(labels(menu("@login"))).toEqual([
 			["Pull requests", ["Fix login"]],
+			["Projects", ["Login revamp"]],
 			["Sessions", ["Login bug hunt"]],
 		]);
 	});
@@ -128,12 +132,11 @@ describe("mentionMenu", () => {
 		expect(labels(menu("@wiki:login"))).toEqual([]);
 	});
 
-	test("People lists the listed pull requests' authors, reviewers, and teams once each, without you or bots", () => {
-		expect(labels(menu("@person:"))).toEqual([["People", ["@ana", "@bo", "@acme/design"]]]);
-		expect(menu("@person:")[0].options.map(option => option.detail)).toEqual(["acme/webapp#7, acme/webapp#9", "acme/webapp#9", "acme/webapp#9"]);
-		expect(labels(menu("@person:#7"))).toEqual([["People", ["@ana"]]]);
-		expect(pick("Ask @person:bo", "@bo")).toEqual({ text: "Ask [@bo](https://github.com/bo) ", cursor: 33 });
-		expect(pick("Ask @person:design", "@acme/design")?.text).toBe("Ask [@acme/design](https://github.com/orgs/acme/teams/design) ");
+	test("Projects lists the open projects by name and goal, and inserts the name and id the agent's project tools take", () => {
+		expect(labels(menu("@project:"))).toEqual([["Projects", ["Login revamp", "Theme"]]]);
+		expect(menu("@project:")[0].options.map(option => option.detail)).toEqual(["Ship the new sign-in", null]);
+		expect(labels(menu("@project:sign-in"))).toEqual([["Projects", ["Login revamp"]]]);
+		expect(pick("Ask @project:theme", "Theme")).toEqual({ text: 'Ask omp project "Theme" (id p-2) ', cursor: 33 });
 	});
 
 	test("a prefix shows only its source, up to fifty", () => {
