@@ -47,6 +47,7 @@ import type { MergeCleanup } from "./merge-cleanup";
 import type { MergeQueue } from "./merge-queue";
 import { ACTIVITY_KINDS, DASHBOARD_KINDS, HEALTH_KINDS, MAX_SET_ASIDES, Notices, PRIVATE_KINDS, PROVIDER_KINDS, REBASE_KINDS, SET_ASIDE_KINDS, STOPPED_KINDS, UPDATE_KINDS } from "./notices";
 import type { PrivateDeleting, SetAsideChange } from "../shared/notices";
+import { KeepGoing } from "./keep-going";
 import { KeepRebased } from "./keep-rebased";
 import { rebasePullRequest } from "../pull-request-rebase";
 import { noticeSources } from "./notice-sources";
@@ -145,6 +146,7 @@ export class Dashboard {
 	});
 	/** The pull requests sessions watch, which the activity check's list wakes them about; the constructor builds it once it can reach a session. */
 	readonly #prWatches: PullRequestWatches;
+	readonly #keepGoing: KeepGoing;
 	/** **Keep rebased**: the switch per repository, and the rebases the owner runs after each pull request read. */
 	readonly #keepRebased: KeepRebased;
 	readonly #sourceControl = new SourceControl(sourceControlFile);
@@ -260,7 +262,10 @@ export class Dashboard {
 				knownWorkspaces: () => this.knownWorkspaces(),
 				hosts: () => sessions.rows(factsOf),
 				triggerWatch: this.#triggerWatch,
-				learnWatches: list => this.#prWatches.learn(list),
+				learnWatches: list => {
+					this.#prWatches.learn(list);
+					this.#keepGoing.learn(list);
+				},
 				keepRebased,
 				pushRoster: () => this.#broadcasts.pushRoster(),
 				usage: () => this.#usage,
@@ -431,6 +436,14 @@ export class Dashboard {
 			active: () => ownerLock.held,
 			now: Date.now,
 		});
+		this.#keepGoing = new KeepGoing({
+			projects: () => modules.projects.value,
+			hosts: () => sessions.rows(factsOf),
+			apply: change => void applyModuleNow("projects", change),
+			prompt: async (sessionId, text) => (await reach(sessionId)).prompt(null, text, [], "followUp"),
+			active: () => ownerLock.held,
+			now: Date.now,
+		});
 		// Private sessions' files poke the views that follow them, but no format lists them, so they never show as past sessions.
 		this.#loops = new Loops([...SESSION_FORMATS, { root: privateSessionsDir, createRoot: true }], {
 			onRegistryTick: async () => {
@@ -463,8 +476,8 @@ export class Dashboard {
 			onActivityTick: async () => {
 				// A switch or a stop another server saved; a change checks the Keep rebased notices.
 				this.#keepRebased.reload();
-				// The routines' triggers, the pull request watches, and Keep rebased read these checks, so the server that runs them checks without a page too, but only what they watch.
-				const reads = this.#prWatches.watching() || this.#keepRebased.repos.length > 0;
+				// The routines' triggers, the pull request watches, Keep rebased, and Keep going read these checks, so the server that runs them checks without a page too, but only what they watch.
+				const reads = this.#prWatches.watching() || this.#keepRebased.repos.length > 0 || this.#keepGoing.wanted();
 				const watched = ownerLock.held ? [...watchedKinds(routines.value), ...(reads ? ["pull-request" as const] : [])] : [];
 				const kinds = broadcasts.listening() ? ACTIVITY_KINDS : ACTIVITY_KINDS.filter(kind => watched.includes(kind));
 				this.#activityFresh = kinds.length === ACTIVITY_KINDS.length;

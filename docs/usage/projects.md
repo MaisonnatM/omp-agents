@@ -22,6 +22,8 @@ Every session in it gets that brief when it starts, so a new session knows where
 - Edit the project's name and goal in place: Enter or leaving the field saves, Escape drops your edit.
 - Under them, a large percentage and a progress bar show how much of the plan is done, out of how many steps.
 - **Up next** names the first step left to do that has no sub-step left under it and that no running session works on, with its number and its group: **Mark done** ticks it and moves the box to the step after it, opening that step's group, and **Start session** opens a new session in the project on it.
+- **Keep going**, a switch beside Up next, or by the progress once nothing is up next, hands a session its next step on its own: when a pull request of a session working on a step goes from draft to ready for review, that session takes the next step no other running session works on, a log line says so, and the session is told to start it.
+  Nothing happens when no step is free; the dashboard checks your pull requests every few minutes, so a session can wait that long.
 - **Plan** is a checklist grouped by step: each step heads its group, with its sub-steps under it and a small bar of how many of them are done, such as 2/7. Groups with work left come first and finished ones go last.
 - Only the group holding the step up next starts open; its chevron opens or closes a group, and **Expand all** or **Collapse all** does every group at once.
 - Tick a step's box, click its text to edit it, remove it, or add one in the field at the plan's foot.

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { applyProjectChange, EMPTY_PROJECTS, MAX_PROJECT_LOG, parseProjectChange, parseProjectList, type ProjectChange, type ProjectList, stepNumbers } from "./projects";
+import { applyProjectChange, EMPTY_PROJECTS, keepGoingStep, MAX_PROJECT_LOG, parseProjectChange, parseProjectList, type Project, type ProjectChange, type ProjectList, type ProjectStep, stepGroups, stepNumbers, upNext } from "./projects";
 
 function applyAll(list: ProjectList, changes: ProjectChange[]): ProjectList {
 	return changes.reduce((current, change) => {
@@ -257,5 +257,71 @@ describe("workspace, delete, restore-steps, claim-steps, and the log cap", () =>
 		const log = applyAll(twoProjects, changes).projects[0]!.log;
 		expect(log).toHaveLength(MAX_PROJECT_LOG);
 		expect([log[0]!.text, log.at(-1)!.text]).toEqual(["Line 2", `Line ${MAX_PROJECT_LOG + 1}`]);
+	});
+});
+
+const planSteps: ProjectStep[] = [
+	{ id: "s1", text: "Schema", done: false, sessionId: "a" },
+	{ id: "s2", text: "Backfill", done: false },
+	{ id: "s2a", text: "Rows", done: false, parentId: "s2", sessionId: "b" },
+	{ id: "s2b", text: "Indexes", done: false, parentId: "s2" },
+	{ id: "s3", text: "Cut over", done: false },
+];
+const next = (plan: ProjectStep[], running: string[]): string | null => upNext(stepGroups(plan), new Set(running))?.step.id ?? null;
+
+describe("Up next", () => {
+	test("passes over the steps a running session works on", () => {
+		expect(next(planSteps, [])).toBe("s1");
+		expect(next(planSteps, ["a"])).toBe("s2a");
+		expect(next(planSteps, ["a", "b"])).toBe("s2b");
+	});
+
+	test("passes over a whole group whose step a running session works on, and offers nothing once running sessions hold every step left", () => {
+		const held = planSteps.map(step => (step.id === "s2" ? { ...step, sessionId: "c" } : step.id === "s3" ? { ...step, sessionId: "d" } : step));
+		expect(next(held, ["a", "c"])).toBe("s3");
+		expect(next(held, ["a", "c", "d"])).toBeNull();
+	});
+
+	test("offers a step whose sub-steps are all done, and none once every step is", () => {
+		const subStepsDone = planSteps.map(step => (step.parentId === "s2" || step.id === "s1" ? { ...step, done: true } : step));
+		expect(next(subStepsDone, ["b"])).toBe("s2");
+		expect(next(planSteps.map(step => ({ ...step, done: true })), [])).toBeNull();
+	});
+});
+
+describe("Keep going", () => {
+	const project = (steps: ProjectStep[]): Project => ({ id: "p1", name: "Migration", goal: "", steps, decisions: [], log: [], sessionIds: [], createdAt: AT, keepGoing: true });
+
+	test("hands the next step no running session holds, with its sub-steps left to do, passing over the session's own step", () => {
+		const plan = project([
+			{ id: "s1", text: "Schema", done: false, sessionId: "me" },
+			{ id: "s2", text: "Backfill", done: false, sessionId: "other" },
+			{ id: "s3", text: "Cut over", done: false },
+			{ id: "s3a", text: "Flip", done: false, parentId: "s3" },
+			{ id: "s3b", text: "Watch", done: true, parentId: "s3" },
+			{ id: "s4", text: "Clean up", done: false },
+		]);
+		expect(keepGoingStep(plan, new Set(["me", "other"]), "me")).toEqual({ step: plan.steps[3], stepIds: ["s3a"] });
+		expect(keepGoingStep(plan, new Set(["me"]), "me")?.stepIds).toEqual(["s2"]);
+		const noSubSteps = project(plan.steps.filter(step => step.parentId === undefined));
+		expect(keepGoingStep(noSubSteps, new Set(["me", "other"]), "me")?.stepIds).toEqual(["s3"]);
+	});
+
+	test("hands nothing once every step left is held or done", () => {
+		const plan = project([
+			{ id: "s1", text: "Schema", done: false, sessionId: "me" },
+			{ id: "s2", text: "Backfill", done: true },
+		]);
+		expect(keepGoingStep(plan, new Set(), "me")).toBeNull();
+	});
+
+	test("set-keep-going turns the switch on and off, changing nothing when it is already so", () => {
+		const on = applyAll(twoProjects, [{ op: "set-keep-going", projectId: "p1", on: true }]);
+		expect(on.projects[0]?.keepGoing).toBe(true);
+		expect(applyAll(on, [{ op: "set-keep-going", projectId: "p1", on: true }])).toBe(on);
+		const off = applyAll(on, [{ op: "set-keep-going", projectId: "p1", on: false }]);
+		expect(off.projects[0]).not.toHaveProperty("keepGoing");
+		expect(applyAll(off, [{ op: "set-keep-going", projectId: "p1", on: false }])).toBe(off);
+		expect(parseProjectList(JSON.parse(JSON.stringify(on)))).toEqual(on);
 	});
 });

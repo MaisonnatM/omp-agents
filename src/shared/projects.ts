@@ -39,6 +39,8 @@ export interface Project {
 	archivedAt?: string;
 	/** The Workspace directory it belongs to; absent, it belongs to every Workspace. */
 	workspace?: string;
+	/** Whether **Keep going** is on: a session whose pull request turns ready for review then claims and starts the next free step. */
+	keepGoing?: boolean;
 }
 
 export interface ProjectList {
@@ -57,6 +59,7 @@ export type ProjectChange =
 	| { op: "rename"; projectId: string; name: string }
 	| { op: "set-goal"; projectId: string; goal: string }
 	| { op: "set-workspace"; projectId: string; workspace: string | null }
+	| { op: "set-keep-going"; projectId: string; on: boolean }
 	| { op: "archive"; projectId: string; at: string }
 	| { op: "restore"; projectId: string }
 	| { op: "delete"; projectId: string }
@@ -102,6 +105,7 @@ const isProject: Guard<Project> = fields<Project>({
 	createdAt: isNonEmpty,
 	archivedAt: optional(isNonEmpty),
 	workspace: optional(isNonEmpty),
+	keepGoing: optional(isBoolean),
 });
 
 /** What `project-list.json` holds, or `null` for anything else. */
@@ -113,6 +117,7 @@ const CHANGE_SHAPES: { [Op in ProjectChange["op"]]: Shape<Omit<Extract<ProjectCh
 	rename: { projectId: isNonEmpty, name: isName },
 	"set-goal": { projectId: isNonEmpty, goal: isGoal },
 	"set-workspace": { projectId: isNonEmpty, workspace: nullable(isLine) },
+	"set-keep-going": { projectId: isNonEmpty, on: isBoolean },
 	archive: { projectId: isNonEmpty, at: isNonEmpty },
 	restore: { projectId: isNonEmpty },
 	delete: { projectId: isNonEmpty },
@@ -218,6 +223,52 @@ export function stepNumbers(steps: readonly ProjectStep[]): Map<string, string> 
 	return numbers;
 }
 
+/** A top-level step with its sub-steps; it is complete once it and every sub-step are done. */
+export interface StepGroup {
+	step: ProjectStep;
+	subSteps: ProjectStep[];
+	done: number;
+	complete: boolean;
+}
+
+/** The plan's groups in its order, the complete ones last. */
+export function stepGroups(steps: readonly ProjectStep[]): StepGroup[] {
+	const groups = steps
+		.filter(step => step.parentId === undefined)
+		.map((step): StepGroup => {
+			const subSteps = steps.filter(each => each.parentId === step.id);
+			const done = subSteps.filter(each => each.done).length;
+			return { step, subSteps, done, complete: step.done && done === subSteps.length };
+		});
+	return [...groups.filter(group => !group.complete), ...groups.filter(group => group.complete)];
+}
+
+/**
+ * The step Up next offers, in the first open group whose step no running session works on: its first sub-step left to
+ * do that no running session works on, else the step itself once no sub-step is left; `running` holds the running sessions' ids.
+ */
+export function upNext(groups: readonly StepGroup[], running: ReadonlySet<string>): { group: StepGroup; step: ProjectStep } | null {
+	const held = (step: ProjectStep): boolean => !step.done && step.sessionId !== undefined && running.has(step.sessionId);
+	for (const group of groups) {
+		if (group.complete || held(group.step)) continue;
+		const left = group.subSteps.filter(step => !step.done);
+		const step = left.length === 0 ? group.step : left.find(each => !held(each));
+		if (step) return { group, step };
+	}
+	return null;
+}
+
+/**
+ * The step **Keep going** hands session `sessionId` next: Up next's pick, passing over the steps running sessions and
+ * `sessionId` itself hold, with the ids to claim, the step and its sub-steps left to do; `null` when none is free.
+ */
+export function keepGoingStep(project: Project, running: ReadonlySet<string>, sessionId: string): { step: ProjectStep; stepIds: string[] } | null {
+	const next = upNext(stepGroups(project.steps), new Set([...running, sessionId]));
+	if (!next) return null;
+	const subSteps = next.step === next.group.step ? next.group.subSteps.filter(step => !step.done) : [];
+	return { step: next.step, stepIds: [next.step.id, ...subSteps.map(step => step.id)] };
+}
+
 /** `list` after `change`, the same object when the change changes nothing, or why the list refuses it. */
 export function applyProjectChange(list: ProjectList, change: ProjectChange): Parsed<ProjectList, { error: string }> {
 	switch (change.op) {
@@ -246,6 +297,13 @@ export function applyProjectChange(list: ProjectList, change: ProjectChange): Pa
 				if (project.workspace === undefined) return project;
 				const { workspace: _, ...everywhere } = project;
 				return everywhere;
+			});
+		case "set-keep-going":
+			return editProject(list, change.projectId, project => {
+				if (change.on) return set(project, "keepGoing", true);
+				if (project.keepGoing === undefined) return project;
+				const { keepGoing: _, ...off } = project;
+				return off;
 			});
 		case "archive":
 			return editProject(list, change.projectId, project => set(project, "archivedAt", project.archivedAt ?? change.at));

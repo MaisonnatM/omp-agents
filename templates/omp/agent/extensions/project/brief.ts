@@ -28,6 +28,7 @@ export interface Project {
 	sessionIds: string[];
 	archivedAt?: string;
 	workspace?: string;
+	keepGoing?: boolean;
 }
 
 /** A change a session leaves in the project inbox: any change the Projects page makes, on any project. */
@@ -36,6 +37,7 @@ export type ProjectChange =
 	| { op: "rename"; projectId: string; name: string }
 	| { op: "set-goal"; projectId: string; goal: string }
 	| { op: "set-workspace"; projectId: string; workspace: string | null }
+	| { op: "set-keep-going"; projectId: string; on: boolean }
 	| { op: "archive"; projectId: string; at: string }
 	| { op: "restore"; projectId: string }
 	| { op: "delete"; projectId: string }
@@ -101,6 +103,10 @@ function editProject(project: Project, change: Exclude<ProjectChange, { op: "cre
 		case "set-workspace": {
 			const { workspace: _, ...everywhere } = project;
 			return change.workspace ? { ...project, workspace: change.workspace } : everywhere;
+		}
+		case "set-keep-going": {
+			const { keepGoing: _, ...off } = project;
+			return change.on ? { ...project, keepGoing: true } : off;
 		}
 		case "archive":
 			return { ...project, archivedAt: project.archivedAt ?? change.at };

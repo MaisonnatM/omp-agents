@@ -21,6 +21,7 @@ export type ProjectsControlId =
 	| "projects.step.add-sub"
 	| "projects.step.select"
 	| "projects.step.start"
+	| "projects.keep-going"
 	| "projects.decision.add"
 	| "projects.decision.remove"
 	| "projects.log.add"
@@ -67,6 +68,7 @@ export const PROJECTS_PAGE: StoredPageModule<"projects", ProjectsRoute, ProjectL
 		{ id: "projects.step.add-sub", label: "Project step Add a sub-step button", area: "Projects" },
 		{ id: "projects.step.select", label: "Project plan Select button, or a step's box or text while selecting", area: "Projects" },
 		{ id: "projects.step.start", label: "Project plan Start session button, or a step's play button", area: "Projects" },
+		{ id: "projects.keep-going", label: "Project Keep going switch", area: "Projects" },
 		{ id: "projects.decision.add", label: "Project Add decision field", area: "Projects" },
 		{ id: "projects.decision.remove", label: "Project decision Remove button", area: "Projects" },
 		{ id: "projects.log.add", label: "Project Add log line field", area: "Projects" },
