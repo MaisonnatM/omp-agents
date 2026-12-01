@@ -241,6 +241,17 @@ describe("workspace, delete, restore-steps, claim-steps, and the log cap", () =>
 		expect(parseProjectList(JSON.parse(JSON.stringify(claimed)))).toEqual(claimed);
 	});
 
+	test("release-steps frees the steps a session left to do, in every project, keeps it on the steps it finished, and a repeat changes nothing", () => {
+		const claimed = applyAll(nested, [
+			{ op: "claim-steps", projectId: "p1", stepIds: ["s1a", "s2"], sessionId: "a" },
+			{ op: "claim-steps", projectId: "p1", stepIds: ["s3"], sessionId: "b" },
+		]);
+		const released = applyAll(claimed, [{ op: "release-steps", sessionId: "a" }]);
+		expect(released.projects[0]!.steps.map(step => step.sessionId)).toEqual([undefined, "a", undefined, undefined, "b"]);
+		expect(applyProjectChange(released, { op: "release-steps", sessionId: "a" })).toEqual({ ok: released });
+		expect(parseProjectChange({ op: "release-steps", sessionId: "a" })).toEqual({ ok: { op: "release-steps", sessionId: "a" } });
+	});
+
 	test("the log keeps only its newest lines", () => {
 		const changes: ProjectChange[] = Array.from({ length: MAX_PROJECT_LOG + 2 }, (_, index) => ({ op: "log", projectId: "p1", at: AT, text: `Line ${index}` }));
 		const log = applyAll(twoProjects, changes).projects[0]!.log;

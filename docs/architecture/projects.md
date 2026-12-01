@@ -9,7 +9,7 @@ See [Give a multi-session effort a project brief and a roster group](../decision
 `ProjectList` in `src/shared/projects.ts` holds every project, archived ones included, each with its steps, decisions, log, the ids of its sessions, and the Workspace directory it belongs to in `workspace`, absent when it belongs to every Workspace.
 Steps are one flat list in plan order; a sub-step names its step in `parentId`, `add-step` places it after its step's last sub-step, and refuses a parent that is missing or is a sub-step itself, so a plan nests two levels at most.
 `remove-step` removes a step's sub-steps with it, and `restore-steps` puts removed steps back as they were, done, parent, and session kept, at their old flat index, each sub-step in its step's group, skipping ids the plan holds and refusing the same nesting `add-step` refuses.
-A step's `sessionId` names the session working on it, which `claim-steps` sets; `stepNumbers` numbers sub-steps `2.1` and on, for the page and, in the kit's copy, for the brief and `project_update`'s `step` and `parent` params.
+A step's `sessionId` names the session working on it, which `claim-steps` sets and `release-steps` clears from every step left to do that a session holds, in every project; a done step keeps it as who did it. `stepNumbers` numbers sub-steps `2.1` and on, for the page and, in the kit's copy, for the brief and `project_update`'s `step` and `parent` params.
 `delete` removes a project for good; `log` keeps the newest `MAX_PROJECT_LOG`, 500, lines.
 `ProjectsFile` keeps it in `project-list.json` beside the access token with `ReducerFile`, so the server is its only writer and the page hears it as a `module` message on every change.
 The name is not `projects.json`, which an older version kept the workspaces in.
@@ -40,4 +40,7 @@ An agent may make every change the Projects page makes, on any project, with `pr
 A log line from an agent carries its session's id, which the page and the next brief show as its author.
 
 A new start's `stepIds` (empty unless it names a `projectId`) are claimed after the join through `StartEnv.claimSteps`, which applies `claim-steps`; a refused claim is logged and leaves the join in place.
+`project_update`'s `claim` leaves a `claim-steps` for the step it names and its sub-steps left to do, and refuses when another session holds one of them, read from the list with the waiting inbox folded in, so two sessions told to continue take different steps; the reducer itself lets the page's **Start session** hand a held step to a new session.
+Ending a session through `Dashboard.#endLive`, from **End session** or omp's `end_session`, applies `release-steps` for it, so a step's session is one still running or resumable; a session whose omp exits any other way keeps its steps until one is handed on.
+The page's Up next, `upNext` in `web/components/projects/plan.tsx`, passes over a step a running session holds.
 A change the inbox sets aside, malformed or refused, adds a log line to the project it names, if that project exists, and raises a `set-aside` notice in the bell.

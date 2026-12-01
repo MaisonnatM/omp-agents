@@ -2,7 +2,7 @@
  * A project's plan as its page's checklist: how far it is, the step up next to mark done or start a session on, and each top-level step as a group to fold
  * with its sub-steps and their count, open groups first. A toolbar that stays on screen hides done steps, folds every
  * group, and picks several steps with **Select** to hand to a new session with **Start session**; a step's play button
- * hands it alone. A step a session works on names that session, and whether it runs.
+ * hands it alone. A step a session works on names that session, and whether it runs; Up next passes over one that runs.
  */
 import { IconCheckmark1, IconChevronRightSmall, IconPlay, IconPlusSmall } from "central-icons";
 import { useMemo, useState } from "react";
@@ -32,7 +32,7 @@ interface StepGroup {
 }
 
 /** The plan's groups in its order, the complete ones last. */
-function stepGroups(steps: readonly ProjectStep[]): StepGroup[] {
+export function stepGroups(steps: readonly ProjectStep[]): StepGroup[] {
 	const groups = steps
 		.filter(step => step.parentId === undefined)
 		.map((step): StepGroup => {
@@ -43,17 +43,26 @@ function stepGroups(steps: readonly ProjectStep[]): StepGroup[] {
 	return [...groups.filter(group => !group.complete), ...groups.filter(group => group.complete)];
 }
 
-/** The first step left to do with no sub-step left under it, in the first open group: its first open sub-step, else the step itself. */
-function upNext(groups: readonly StepGroup[]): { group: StepGroup; step: ProjectStep } | null {
-	const group = groups.find(each => !each.complete);
-	if (!group) return null;
-	return { group, step: group.subSteps.find(each => !each.done) ?? group.step };
+/**
+ * The step Up next offers, in the first open group whose step no running session works on: its first sub-step left to
+ * do that no running session works on, else the step itself once no sub-step is left; `running` holds the running sessions' ids.
+ */
+export function upNext(groups: readonly StepGroup[], running: ReadonlySet<string>): { group: StepGroup; step: ProjectStep } | null {
+	const held = (step: ProjectStep): boolean => !step.done && step.sessionId !== undefined && running.has(step.sessionId);
+	for (const group of groups) {
+		if (group.complete || held(group.step)) continue;
+		const left = group.subSteps.filter(step => !step.done);
+		const step = left.length === 0 ? group.step : left.find(each => !held(each));
+		if (step) return { group, step };
+	}
+	return null;
 }
 
 export function Plan({ project, sessions, readOnly, onChange }: { project: Project; sessions: KnownSessions; readOnly: boolean; onChange: OnProjectChange }) {
 	const projectId = project.id;
 	const groups = useMemo(() => stepGroups(project.steps), [project.steps]);
-	const next = upNext(groups);
+	const running = useMemo(() => new Set(sessions.hosts.map(host => host.sessionId)), [sessions.hosts]);
+	const next = upNext(groups, running);
 	const total = project.steps.length;
 	const doneCount = project.steps.filter(step => step.done).length;
 	const percent = total === 0 ? 0 : Math.round((doneCount / total) * 100);
@@ -164,7 +173,7 @@ export function Plan({ project, sessions, readOnly, onChange }: { project: Proje
 										size="compact"
 										leadingIcon={IconCheckmark1}
 										onClick={() => {
-											const after = upNext(stepGroups(project.steps.map(step => (step.id === next.step.id ? { ...step, done: true } : step))));
+											const after = upNext(stepGroups(project.steps.map(step => (step.id === next.step.id ? { ...step, done: true } : step))), running);
 											if (after) setOpen(after.group.step.id, true);
 											onChange({ op: "set-step", projectId, stepId: next.step.id, done: true });
 										}}

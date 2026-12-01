@@ -5,6 +5,9 @@ The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-12-02
 
+- A session in a project now claims a plan step before it starts it, so a session you tell to continue picks a step no other session works on.
+- Up next on a project's page skips steps a running session already works on, so Start session there no longer doubles up.
+- Ending a session frees the plan steps it claimed and left unfinished, and the other sessions hear that they are free again.
 - Projects can belong to a Workspace: the Projects page and the sidebar show the selected Workspace's projects, and a project's page lets you change its Workspace.
 - You can delete a project. A new project you leave untouched is deleted for you.
 - Starting a session on plan steps marks those steps with that session, so the plan shows who works on what.

@@ -49,6 +49,7 @@ describe("the kit's copy of the dashboard's project list", () => {
 			{ op: "restore", projectId: "p2" },
 			{ op: "archive", projectId: "p2", at: AT },
 			{ op: "leave", sessionId: "b" },
+			{ op: "release-steps", sessionId: "a" },
 			{ op: "rename", projectId: "gone", name: "Nothing" },
 			{ op: "join", projectId: "gone", sessionId: "a" },
 		];
@@ -212,6 +213,11 @@ describe("nextBrief", () => {
 			['The project "Migration" changed since this session\'s last brief:', "Ticked: 2.", "Unticked: 1.", "Session other works on 3.", "New log lines:", "- 2026-11-13 session other: Backfilled"].join("\n"),
 		);
 		expect(nextBrief(briefed, { ...briefed, sessionIds: ["me"], log: [...briefed.log, { at: "2026-11-13T10:00:00.000Z", sessionId: "me", text: "Mine" }] }, "me")).toBeNull();
+	});
+
+	test("says which steps no session works on any more, once the session on them ended", () => {
+		const held = { ...briefed, steps: briefed.steps.map(step => (step.id === "s3" ? { ...step, sessionId: "other" } : step)) };
+		expect(nextBrief(held, briefed, "me")).toBe(['The project "Migration" changed since this session\'s last brief:', "No session works on 3 any more."].join("\n"));
 	});
 
 	test("the brief names who works on a step not done yet", () => {

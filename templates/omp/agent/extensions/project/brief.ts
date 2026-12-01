@@ -49,7 +49,8 @@ export type ProjectChange =
 	| { op: "remove-decision"; projectId: string; text: string }
 	| { op: "log"; projectId: string; at: string; sessionId?: string; text: string }
 	| { op: "join"; projectId: string; sessionId: string }
-	| { op: "leave"; sessionId: string };
+	| { op: "leave"; sessionId: string }
+	| { op: "release-steps"; sessionId: string };
 
 /** The characters a project's name holds at most. */
 export const MAX_NAME = 200;
@@ -91,7 +92,7 @@ function withRestored(steps: Step[], index: number, restored: readonly Step[]): 
 }
 
 /** `project` after `change`, which names it, as the dashboard's reducer makes it. */
-function editProject(project: Project, change: Exclude<ProjectChange, { op: "create" | "delete" | "join" | "leave" }>): Project {
+function editProject(project: Project, change: Exclude<ProjectChange, { op: "create" | "delete" | "join" | "leave" | "release-steps" }>): Project {
 	switch (change.op) {
 		case "rename":
 			return { ...project, name: change.name };
@@ -155,6 +156,15 @@ function applyChange(projects: Project[], change: ProjectChange): Project[] {
 			});
 		case "leave":
 			return projects.map(project => ({ ...project, sessionIds: project.sessionIds.filter(id => id !== change.sessionId) }));
+		case "release-steps":
+			return projects.map(project => ({
+				...project,
+				steps: project.steps.map(step => {
+					if (step.done || step.sessionId !== change.sessionId) return step;
+					const { sessionId: _, ...free } = step;
+					return free;
+				}),
+			}));
 		default:
 			return projects.map(project => (project.id === change.projectId ? editProject(project, change) : project));
 	}
@@ -265,7 +275,7 @@ export function briefText(project: Project, sessionId: string): string {
 	}
 	lines.push(
 		"",
-		"Work toward the goal. When you finish a step, tick it with project_update and log one line on what you did; record a decision the user settles with project_update too. Add a step only for work the plan is missing.",
+		"Work toward the goal. Before you start a step, claim it with project_update, and leave a step another session works on unless the user asks for it. When you finish a step, tick it with project_update and log one line on what you did; record a decision the user settles with project_update too. Add a step only for work the plan is missing.",
 	);
 	return lines.join("\n");
 }
@@ -279,7 +289,7 @@ const logKey = (entry: LogEntry): string => JSON.stringify([entry.at, entry.sess
 /**
  * What session `sessionId`, last briefed on `before`, gets now that its project is `after`: the whole brief when it had
  * none, is in another project, or the name, goal, plan's steps, or decisions changed; else a short note of the steps
- * ticked, unticked, or taken up since, by number, and the log lines others added; `null` when nothing it shows changed.
+ * ticked, unticked, taken up, or freed since, by number, and the log lines others added; `null` when nothing it shows changed.
  */
 export function nextBrief(before: Project | null, after: Project, sessionId: string): string | null {
 	if (!before || briefShape(before) !== briefShape(after)) return briefText(after, sessionId);
@@ -296,6 +306,8 @@ export function nextBrief(before: Project | null, after: Project, sessionId: str
 		step => step.sessionId,
 	);
 	for (const [taker, steps] of taken) lines.push(`${author(taker, sessionId)} works on ${numbered(steps)}.`.replace(/^./, first => first.toUpperCase()));
+	const freed = after.steps.filter(step => !step.done && step.sessionId === undefined && was.get(step.id)?.sessionId !== undefined);
+	if (freed.length > 0) lines.push(`No session works on ${numbered(freed)} any more.`);
 	const seen = new Set(before.log.map(logKey));
 	const logged = after.log.filter(entry => entry.sessionId !== sessionId && !seen.has(logKey(entry)));
 	if (logged.length > 0) lines.push("New log lines:", ...logged.slice(-BRIEF_LOG_LINES).map(entry => logLine(entry, sessionId)));
