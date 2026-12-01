@@ -18,9 +18,7 @@ from pathlib import Path
 
 AGENT_DIR = Path(os.environ.get("PI_CODING_AGENT_DIR", Path.home() / ".omp" / "agent"))
 SKIP_PREFIXES = ("Complete assignment", "[Wait interrupted", "Untrusted file", "UNATTENDED", "[omp-agents]")
-INJECTED = re.compile(r"<(system-[a-z-]+|board-task)[^>]*>.*?</\1>", re.S)
-THREAD = re.compile(r"<board-thread>(.*?)</board-thread>", re.S)
-BOARD_REPLY = re.compile(r"The user replied on Board task[^\n]*\n\n(.*?)\n\nWhen it only asks", re.S)
+INJECTED = re.compile(r"<(system-[a-z-]+)[^>]*>.*?</\1>", re.S)
 REPLY_TAIL = 300
 PROMPT_MAX = 1500
 
@@ -34,9 +32,6 @@ def text_of(content) -> str:
 def prompt_text(raw: str) -> str:
     if "[IMPORTANT: User invoked" in raw and "\nUser:" in raw:
         raw = raw.split("\nUser:", 1)[1]
-    thread = THREAD.search(raw) or BOARD_REPLY.search(raw)
-    if thread:
-        raw = thread.group(1)
     return INJECTED.sub("", raw).strip()
 
 

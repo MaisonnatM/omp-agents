@@ -1,41 +1,43 @@
 import { expect, test } from "bun:test";
-import { applyChange, type BoardChange, type BoardState, emptyBoard } from "../../templates/omp/agent/extensions/board/log";
-import { boardRunTurn } from "./routine-turns";
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { sessionRunTurn } from "./routine-turns";
 
 const T0 = Date.parse("2026-10-05T08:00:00Z");
-const by = { kind: "routine", routineId: "r1", name: "Deploys" } as const;
 
-/** The Board after each of `changes`, applied at its time. */
-function boardAfter(changes: readonly [at: number, change: BoardChange][]): BoardState {
-	let board = emptyBoard();
-	for (const [at, change] of changes) {
-		const result = applyChange(board, change, at);
-		if ("error" in result) throw new Error(result.error);
-		board = result.ok;
-	}
-	return board;
+/** A session file of `messages`, each at its time. */
+function sessionFile(messages: readonly [at: number, message: Record<string, unknown>][]): string {
+	const path = join(mkdtempSync(join(tmpdir(), "routine-turns-")), "session.jsonl");
+	const lines = [{ type: "session", timestamp: new Date(T0 - 1).toISOString() }, ...messages.map(([at, message]) => ({ type: "message", timestamp: new Date(at).toISOString(), message }))];
+	writeFileSync(path, lines.map(line => JSON.stringify(line)).join("\n") + "\n");
+	return path;
 }
 
-test("a run that replied takes the first done after its own reply, not the done of the run before it", () => {
-	const board = boardAfter([
-		[T0, { op: "post", by, workspace: "/work/webapp", title: "Deploys", text: "Check the deploys." }],
-		[T0 + 1, { op: "start", task: 1, sessionId: "s1" }],
-		[T0 + 20, { op: "done", task: 1, sessionId: "s1" }],
-		[T0 + 25, { op: "reply", by: { kind: "user" }, task: 1, text: "And the staging ones?" }],
-		[T0 + 30, { op: "reply", by, task: 1, text: "Check the deploys." }],
-		[T0 + 31, { op: "start", task: 1, sessionId: "s1" }],
-		[T0 + 40, { op: "done", task: 1, sessionId: "s1", quiet: true }],
+const usage = (input: number, total: number) => ({ input, output: 1, cacheRead: 0, cacheWrite: 0, cost: { total } });
+
+test("a run's turn runs from its prompt to the next prompt, with what it spent and how long it took", () => {
+	const path = sessionFile([
+		[T0, { role: "user", content: "Check the deploys." }],
+		[T0 + 10, { role: "assistant", stopReason: "toolUse", usage: usage(10, 0.5) }],
+		[T0 + 30, { role: "assistant", stopReason: "stop", usage: usage(20, 0.25) }],
+		[T0 + 50, { role: "user", content: "And the staging ones?" }],
+		[T0 + 60, { role: "assistant", stopReason: "error", usage: usage(100, 1) }],
 	]);
-	const turn = boardRunTurn(board, 1, T0 + 10, () => null);
-	expect(turn && { replied: turn.replied, quiet: turn.quiet, ms: turn.ms }).toEqual({ replied: true, quiet: true, ms: 30 });
-	expect(boardRunTurn(board, 1, T0, () => null)?.ms).toBe(20);
+	expect(sessionRunTurn(path, T0, false)).toEqual({ failed: false, ms: 30, usage: { tokens: 32, cost: 0.75 } });
 });
 
-test("a run whose reply is not on the Board yet has no turn", () => {
-	const board = boardAfter([
-		[T0, { op: "post", by, workspace: "/work/webapp", title: "Deploys", text: "Check the deploys." }],
-		[T0 + 1, { op: "start", task: 1, sessionId: "s1" }],
-		[T0 + 20, { op: "done", task: 1, sessionId: "s1" }],
+test("a run has no turn while its session works, before it replied, or without a file", () => {
+	const path = sessionFile([[T0, { role: "user", content: "Check the deploys." }]]);
+	expect(sessionRunTurn(path, T0, false)).toBeNull();
+	expect(sessionRunTurn(sessionFile([[T0 + 5, { role: "assistant", stopReason: "stop" }]]), T0, true)).toBeNull();
+	expect(sessionRunTurn(null, T0, false)).toBeNull();
+});
+
+test("a turn a provider's error ended failed", () => {
+	const path = sessionFile([
+		[T0, { role: "user", content: "Check the deploys." }],
+		[T0 + 5, { role: "assistant", stopReason: "error", provider: "anthropic", errorMessage: "529 overloaded" }],
 	]);
-	expect(boardRunTurn(board, 1, T0 + 10, () => null)).toBeNull();
+	expect(sessionRunTurn(path, T0, false)?.failed).toBe(true);
 });

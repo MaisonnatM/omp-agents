@@ -1,4 +1,4 @@
-/** What the Routines tab says about a Workspace's routines, and the editor's form and how it becomes a routine to save. */
+/** What the Routines page says about a Workspace's routines, and the editor's form and how it becomes a routine to save. */
 import {
 	MAX_COMMAND_LENGTH,
 	MAX_PROMPT_LENGTH,
@@ -11,6 +11,7 @@ import {
 	type CommandPost,
 	type CommandRun,
 	type Routine,
+	type RoutineLaunch,
 	type RoutineRun,
 	type RoutineSpec,
 	type RoutineTask,
@@ -19,7 +20,6 @@ import {
 	type TriggerKind,
 	type Weekday,
 } from "../src/routines";
-import type { BoardLaunch } from "../templates/omp/agent/extensions/board/log";
 import { minutesOfTimeInput, timeInputValue } from "../src/shared/days";
 
 const DAY_NAMES = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as const;
@@ -179,21 +179,21 @@ function commandWords(command: CommandRun): string {
 	}
 }
 
-/** A run's result: `Posted Board task #12, 2 errors`, the parts that apply, or how its command stands. */
+/** A run's result: `Started a session, 2 errors`, the parts that apply, or how its command stands. */
 export function runWords(run: RoutineRun): string {
 	const { outcome } = run;
-	if (outcome.kind === "command") return outcome.task === undefined ? commandWords(outcome.run) : `${commandWords(outcome.run)}, posted Board task #${outcome.task}`;
-	if (outcome.kind === "sending") return "Posting…";
+	if (outcome.kind === "command") return outcome.sessionId === undefined ? commandWords(outcome.run) : `${commandWords(outcome.run)}, started a session`;
+	if (outcome.kind === "sending") return "Starting…";
 	const parts = [
-		outcome.kind === "posted" && `Posted Board task #${outcome.task}`,
+		outcome.kind === "started" && "Started a session",
 		run.errors.length > 0 && `${run.errors.length} ${run.errors.length === 1 ? "error" : "errors"}`,
 		outcome.kind === "queued" && "Queued",
 	].filter(part => part !== false);
-	return parts.length > 0 ? parts.join(", ") : "Nothing posted";
+	return parts.length > 0 ? parts.join(", ") : "Nothing started";
 }
 
-/** The Board task a run posted or replied on, `null` for none. */
-export const runTask = ({ outcome }: RoutineRun): number | null => (outcome.kind === "posted" ? outcome.task : outcome.kind === "command" ? (outcome.task ?? null) : null);
+/** The session a run started, `null` for none, as with a run from before runs started sessions. */
+export const runSession = ({ outcome }: RoutineRun): string | null => (outcome.kind === "started" || outcome.kind === "command" ? (outcome.sessionId ?? null) : null);
 
 /** How a run went, for its dot: `failed` once it has an error, which a command that did not succeed records. */
 export type RunHealth = "ok" | "failed" | "running" | "waiting";
@@ -207,7 +207,7 @@ export function runHealth({ outcome, errors }: RoutineRun): RunHealth {
 			return "running";
 		case "failed":
 			return "failed";
-		case "posted":
+		case "started":
 			return "ok";
 		case "command":
 			return commandHealth(outcome.run);
@@ -294,19 +294,19 @@ export type CommandPostChoice = "every" | CommandPost;
  */
 export interface RoutineDraft {
 	id: string;
-	/** The Workspace whose Board the routine posts on. */
+	/** The Workspace the routine's sessions start in. */
 	workspace: string;
 	name: string;
 	enabled: boolean;
 	task: RoutineTask["kind"];
 	prompt: string;
 	command: string;
-	/** The instructions the Board task carries above the command's report. */
+	/** The instructions the session starts with, above the command's report. */
 	commandPrompt: string;
 	/** When the command posts its report: every run, only failures, or failures and changed output. */
 	post: CommandPostChoice;
-	/** The model and thinking the Board task's session starts with; `null` for the Board's defaults. */
-	launch: BoardLaunch | null;
+	/** The model, thinking, and skill the session starts with; `null` for the defaults. */
+	launch: RoutineLaunch | null;
 	schedules: ScheduleDraft[];
 	triggers: TriggerKind[];
 	/** The webhook's token, kept while its trigger is unchecked so checking it again keeps the address; empty before the trigger is first checked. */
@@ -371,12 +371,12 @@ const promptTooLong = (what: string, text: string): string | null =>
 export function specOf(draft: RoutineDraft): { ok: RoutineSpec } | { fix: string } {
 	const name = draft.name.trim();
 	if (!name) return { fix: "Name the routine." };
-	if (!draft.workspace) return { fix: "Pick the Workspace it posts in." };
+	if (!draft.workspace) return { fix: "Pick the Workspace it runs in." };
 	let task: RoutineTask;
 	switch (draft.task) {
 		case "prompt": {
 			const prompt = draft.prompt.trim();
-			if (!prompt) return { fix: "Write the instructions the Board task carries." };
+			if (!prompt) return { fix: "Write the instructions the session starts with." };
 			const long = promptTooLong("the instructions", prompt);
 			if (long) return { fix: long };
 			task = { kind: "prompt", prompt };

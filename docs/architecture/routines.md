@@ -5,8 +5,8 @@ A schedule is every so many minutes, counted from the last scheduled run, or a l
 The routine is due at the earliest of them.
 Two intervals share that last scheduled run, so the shorter one decides.
 The routine keeps that run's time in `scheduledAt`, which a slot's or **Run now**'s claim sets and a trigger's leaves alone, so a busy Slack moves no schedule; a file from before triggers reads it as its newest run's time.
-Its task is a `prompt`, which each run posts as a Board task in its Workspace, or a `command`, a shell command that runs in its Workspace, whose report a run posts the same way, under the command's own `prompt` when it has one.
-Its optional `launch`, the Board's `BoardLaunch`, picks the model and thinking of the session the Board starts on its Board task.
+Its task is a `prompt`, on which each run starts a new session in its Workspace, or a `command`, a shell command that runs in its Workspace, on whose report a run starts a session the same way, under the command's own `prompt` when it has one.
+Its optional `launch`, a `RoutineLaunch` in `src/routines.ts`, picks the model, thinking, and skill of the sessions its runs start.
 A routine runs only where `runsHere` in `src/routines.ts` holds: it is `enabled` and its `machine` is `null`, as it is for every routine made, edited on, or turned on here.
 Settings sync carries the routines and sets `machine` to the other machine that runs one, `{ id, name }`; see [Settings sync](settings-sync.md).
 `applyRoutine` keeps `machine` through an edit, clears it when a routine is paused, and clears it when **enable** turns on a routine another machine runs, setting `scheduledAt` to now so a slot that machine ran does not run again here at once.
@@ -23,11 +23,11 @@ They reach only the routines of the session's Workspace, its directory or, in a 
 Each result and each refusal lists the Workspace's routines by id and name, so `delete_routine` with an empty id lists them and changes nothing.
 They apply through the list registry, so every page hears the change.
 Each routine holds its last 10 runs, newest first.
-A run holds its slot time, its errors, `triggeredBy`, the events that started it, empty for a slot's or **Run now**'s run, and one `outcome`: `queued` from its claim, `sending` while its post goes to the Board, `posted` with the Board task it posted or replied on, a `command` with the command's result once it ran and the Board task its report went to, if any, or `failed`.
+A run holds its slot time, its errors, `triggeredBy`, the events that started it, empty for a slot's or **Run now**'s run, and one `outcome`: `queued` from its claim, `sending` while its session starts, `started` with the `sessionId` of the session it started, a `command` with the command's result once it ran and the `sessionId` of the session its report started, if any, or `failed`.
 A run from before `outcome` migrates as the file loads, in `parseRun`, and nothing else sees the old fields: its `command` becomes a `command` outcome, and otherwise `queued`.
-A run that went to a session before routines posted to the Board, `sent`, `session`, or `started`, is dropped, since no Board task holds it.
+A `sent` or `session` run, from before routines posted to the Board, is dropped; a `posted` run, from while they did, reads as `started` with no session, since the file never kept the session of its Board task.
 
-## Routines from before the Board
+## Routines that belonged to a Bot
 
 Only the server that owns routines rewrites the file, through `RoutinesFile.migrate`: as it takes ownership at start, before the runner recovers, and again as it takes over routines and rereads the file.
 Another server reads the migrated routines in memory and leaves the files alone.
@@ -43,13 +43,13 @@ A file already migrated changes nothing.
 
 `erroredRuns` in `src/routine-health.ts` lists the runs that errored, as `ErroredRun`s: the routine's Workspace, id, and name, and the run's key.
 It judges the runs claimed in the day before the last half hour (`HEALTH_WINDOW_MS`, `SETTLE_MS`), so a run still under way waits for the next look.
-A run errored when it has errors, its outcome is `failed`, its command stopped, failed, or did not exit 0, or its Board task's session failed.
+A run errored when it has errors, its outcome is `failed`, its command stopped, failed, or did not exit 0, or its session's turn failed.
 A command whose routine has `post: "failures"` hands its output to a session by exiting non-zero, so that exit, and the `exitedWith` error it records, is no error.
 A run that took far less than usual, was claimed late, or whose session ended with no reply is not listed: those flagged too many healthy runs.
 
-`boardRunTurn` in `src/server/routine-turns.ts` reads a posted run's turn, a `RunTurn`, from its Board task, from what the run posted, the Board task or the routine's reply, to the first done after it: the session that took it (`start`, or the `startedOn` of the reply the run posted), whether that session replied or marked the Board task done quietly, whether its start failed, how long it took, and its `usage`, every assistant message's input, output, and cache tokens, and its `usage.cost.total`, read from that session's file.
-A run whose Board task or session file is not found has no turn, so it is judged on its outcome and errors alone.
-The runner records that `usage` on each posted run that has none yet once its session's turn ended, in `routines.json`, so the page shows each run's tokens and cost and a routine's total over its kept runs.
+`sessionRunTurn` in `src/server/routine-turns.ts` reads a started run's turn, a `RunTurn`, from its session's file: its first turn, from the run's prompt to the next prompt or the file's end, whether it failed, how long it took, and its `usage`, every assistant message's input, output, and cache tokens, and its `usage.cost.total`.
+A run whose session is still working, or whose session file is not found or holds no reply, has no turn, so it is judged on its outcome and errors alone.
+The runner records that `usage` on each started run that has none yet once its session's turn ended, in `routines.json`, so the page shows each run's tokens and cost and a routine's total over its kept runs.
 The `Dashboard` checks `HEALTH_KINDS` on the owner at startup and on the daily tick, and the bell shows one `routine-health` notice for what it found; see [Notifications](notifications.md).
 
 ## Built-in routines
@@ -58,7 +58,7 @@ The `Dashboard` checks `HEALTH_KINDS` on the owner at startup and on the daily t
 As the owner takes ownership, right after it migrates the routines, `addBuiltInRoutines` saves each one that `built-in-routines.json` beside the access token does not list yet, through the lists so pages hear of them, then lists its id there.
 A routine you delete is not added again, and one listed is left as it is.
 The second built-in routine is **Friday routine receipt**, disabled, on Fridays at 17:00.
-Its prompt, `ROUTINE_RECEIPT_PROMPT`, reads the last 7 days of runs in `routines.json`, with each run's `usage`, tells a quiet run by the quiet `done` of its Board task in `board.json`, and asks for one table of runs, useful runs, tokens, cost, and a keep, slow down, or retire verdict per routine; it changes nothing.
+Its prompt, `ROUTINE_RECEIPT_PROMPT`, reads the last 7 days of runs in `routines.json`, with each run's `usage` and the session in its outcome's `sessionId`, and asks for one table of runs, useful runs, tokens, cost, and a keep, slow down, or retire verdict per routine; it changes nothing.
 The first is **Weekly harness review**, disabled, on Mondays at 9:00.
 Its prompt, `HARNESS_REVIEW_PROMPT`, first judges last week's change: it finds the newest `~/.cache/omp-harness-review/<date>-review.md` before today and, when its folder `<date>/` holds replay results, runs `model-replay.ts summary --by-task` there and says per replayed failure whether the replay kept its base's checks and now passes the ones that failed; with no results it says in one line that the replay was never run.
 It then reads the last week of `ship-trace.jsonl` for every repository, with the fixes refused at their round budget or stall limit, which need `moreRounds`, `LEARNINGS.md`, the failed merges in `merges.json`, and the failed runs in `routines.json`, and asks for the failures grouped by cause, exactly one harness change as a decision for the user, and five past failures to replay against it.
@@ -67,7 +67,7 @@ It forbids editing, committing, or pushing in any repository and running `run` o
 Since a replay loads no extension but `cache-tail.ts`, a proposed extension change names instead the [Evals](evals.md) run that would measure it with the full harness, such as its `--disable-extensions` arm, which the review does not run.
 The third is **Nightly memory dreaming**, disabled, every day at 3:00.
 Its prompt, `MEMORY_DREAMING_PROMPT`, reads the Workspace repository's project memory through the `project_memory` tool and the last 24 hours of that repository's sessions through eval's `archive`, those of its main checkout and its worktrees, removed ones included.
-It forbids writing memory, editing, committing, or pushing until the user answers, and marks its Board task done with one numbered proposal of merges, deletions and rewrites with their evidence, and new decisions, facts, and lessons, ending in a Suggestions block such as `Go all` and `Do 1 and 3`, or quietly with one line when it has nothing to propose.
+It forbids writing memory, editing, committing, or pushing until the user answers, and replies with one numbered proposal of merges, deletions and rewrites with their evidence, and new decisions, facts, and lessons, ending in a Suggestions block such as `Go all` and `Do 1 and 3`, or with one line when it has nothing to propose.
 On the user's reply, the session applies the picked items in one `project_memory` `ops` batch, all or nothing, after reading the index again and leaving out an item whose memory changed since.
 
 ## The runner
@@ -80,27 +80,26 @@ Off macOS, or when `pmset` fails, the Mac counts as fully awake.
 **Run now** does not wait, since someone asked.
 Each tick at a full wake does three things, in order:
 
-1. It posts the command reports held since a command ended outside a full wake.
+1. It starts the sessions on the command reports held since a command ended outside a full wake.
 2. It claims each due slot: it saves a new queued run before it starts anything.
    Slots missed while the dashboard was closed or the Mac slept coalesce into one run at the next tick at a full wake.
 3. It starts the queued runs, oldest first, unless memory pressure holds unattended work, which leaves them queued for the next tick; see [Unattended work waits on memory](session-processes.md#unattended-work-waits-on-memory).
    While it holds them, its `held()` returns the reason, kept only in memory and cleared once the runs start, and the `routines` message carries it as `held`.
-   A prompt run posts to the Board of its Workspace through the runner's `postBoard`, which writes it at once and returns the Board task it posted or replied on, the path the Board page and tool take, as the routine author `{ kind: "routine", routineId, name }`, which only the server may post as; see [Board](board.md).
-   The post's title is the routine's name, its `launch` the routine's, and its text, from `postText`, the prompt, then the trigger events fenced as data.
-   When the routine's newest Board task in its Workspace, the newest one posted there as that routine, is not done, the run replies on it instead, which wakes its session; otherwise it posts a new Board task.
-   The run records `posted` with that Board task's id; a refusal, or a Board that could not be written, goes to the run's errors, and the next run tries again.
-   The Board's runner starts the Board task's session as for any other, in its worktree `board/<id>`; the routine runner neither tracks nor ends it, so routines hold no slot cap of their own.
+   A prompt run starts a new session in its Workspace through the runner's `start`, which `src/server/unattended-work.ts` gives it: `newSessionRequest` with the routine's `launch` and the task id `routine:<id>@<run time>`, through the same starter as a page's start, so a session already started on that task id is kept rather than a second one started.
+   Its prompt, from `runText`, is the routine's prompt, then the trigger events fenced as data.
+   The run records `started` with the session's id; a start that fails, such as one refused for untrusted project code, goes to the run's errors, and the next run tries again.
+   The routine runner neither tracks nor ends the session, so routines hold no slot cap of their own.
    A command starts through the runner's `exec`, `runShell` in `src/proc.ts`, in the routine's Workspace, and the drain does not wait for it, so a tick never blocks for minutes.
    `runShell` runs `/bin/sh -c` with stderr merged into stdout, keeps the last 64 KB of output, and stops the command after 10 minutes of awake time.
    Timers and `Date.now()` count the time the Mac sleeps, so its timer re-arms for the awake time left by `performance.now()`, which stops while the Mac sleeps.
    It returns `slept`, the wall time less the awake time, to the second, when a second or more.
    It spawns the shell in its own process group and stops the whole group with SIGTERM, since a command's own children would otherwise keep running and hold the output pipe open.
    When the command ends, the runner writes its exit code, output, times, and `slept` to the run; a non-zero exit, a stop, or a failed spawn also goes to the run's errors.
-   It then posts, or replies, the command's report, `commandReport`: the command, its result, how long the Mac slept, and its output fenced as data, under the command task's `prompt` when it has one.
-   A command task with `post: "failures"` skips that post, and holds nothing for a full wake, when it exited with code 0; see [Command routines can post only their failures](../decisions/2026-11-04-command-routines-can-post-only-failures.md).
+   It then starts a session on the command's report, `commandReport`: the command, its result, how long the Mac slept, and its output fenced as data, under the command task's `prompt` when it has one.
+   A command task with `post: "failures"` skips that session, and holds nothing for a full wake, when it exited with code 0; see [Command routines can post only their failures](../decisions/2026-11-04-command-routines-can-post-only-failures.md).
    With `post: "changes"` it skips it only when it exited 0 with the same output as the routine's newest earlier run that exited, so a command acts as a cheap gate before a session's model turn.
-   That post waits for a full wake, since the session it starts would stall in a dark wake; it waits in memory, so a server that stops first never posts it, though the run keeps the output.
-   The run keeps the output whether or not the post goes through, records the Board task in its `command` outcome's `task`, and a post the Board refused adds why to the run's errors.
+   That start waits for a full wake, since the session would stall in a dark wake; it waits in memory, so a server that stops first never starts it, though the run keeps the output.
+   The run keeps the output whether or not the session starts, records the session in its `command` outcome's `sessionId`, and a start that failed adds why to the run's errors.
    The runner keeps the routines whose command runs in memory, since a run holds one outcome and later `run-now` claims can push a running command's run out of the saved 10; a command routine whose last command still runs records an error instead of running a second one.
 
 Running a tick twice starts nothing new, since the slot is claimed, and a tick that comes while one runs is skipped.
@@ -135,7 +134,7 @@ Every server learns its sightings, but only the server that owns routines fires 
 Otherwise the runs stay queued for the next tick at a full wake, and news for a routine whose triggered run is still queued joins that run, up to 10 events, through `RoutinesFile.addTriggerEvents`, so a night of dark wakes starts one run.
 A run is keyed by its time, so a claim lands at least a millisecond after the routine's newest run.
 A routine whose schedules are all weekly hears its triggers only on the weekdays they name, by `triggersOn`, so a weekdays-only routine ignores weekend news; one with no schedule or an interval hears them every day.
-A prompt run lists the events under its instructions in the Board task it posts, as one JSON list fenced as data.
+A prompt run lists the events under its instructions in the session's first prompt, as one JSON list fenced as data.
 A command gets the events as a JSON list in the `ROUTINE_TRIGGERS` environment variable, `[]` for a scheduled run or **Run now**, which `runShell` sets beside the server's environment.
 Each event carries its kind, a title, a detail of at most 2,000 characters, and a link when it has one.
 The pull request and Slack checks run on the 2-minute activity tick, which checks both while a page listens; while none does, the owner checks only the kinds an enabled routine has a trigger for, by `watchedKinds`, and another server checks nothing.

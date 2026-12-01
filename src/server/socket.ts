@@ -14,19 +14,12 @@ import type { Views } from "./views";
 import type { ActivityStore } from "./activity-store";
 import type { MsgOf } from "./wire";
 import { refusedText } from "./project-trust-file";
-import type { StoredModuleId } from "../modules";
 
 /** Why `result` failed, as the page reads it: a refusal for untrusted project code tells whoever sits at the page to trust it, where an unattended start is told to ask them. */
 const pageError = (result: StartResult): string => (result.ok ? "" : result.trust ? refusedText(result.trust) : result.error);
 
 /** `result` as the page reads it, through {@link pageError}. */
 const forPage = (result: StartResult): StartResult => (result.ok ? result : { ...result, error: pageError(result) });
-
-/**
- * The stored modules only the owner writes: the Board's log appends events numbered from what this server read, so a
- * second server's append would fork it.
- */
-const OWNER_WRITTEN: Partial<Record<StoredModuleId, true>> = { board: true };
 
 export interface SocketEnv {
 	sessions: LiveSessions;
@@ -175,13 +168,7 @@ const clientHandlers: { [T in ClientMsg["t"]]: (env: SocketEnv, peer: Peer, msg:
 	"set-advisor": ({ sessions }, _peer, { instanceId, enabled }) => sessions.started(instanceId)?.setAdvisor(enabled),
 	goal: ({ sessions }, _peer, { instanceId, change }) => sessions.started(instanceId)?.changeGoal(change),
 	answer: ({ sessions }, _peer, { instanceId, requestId, answer }) => sessions.get(instanceId)?.answer(requestId, answer),
-	"module-change"({ lists, owner }, peer, { id, change }) {
-		if (OWNER_WRITTEN[id] && !owner()) {
-			peer.send(lists.message(id));
-			throw new Error(`Only the dashboard that runs the unattended work changes the ${id} module; this server is another one on the same files.`);
-		}
-		lists.applyModule(id, change, peer);
-	},
+	"module-change": ({ lists }, peer, { id, change }) => void lists.applyModule(id, change, peer),
 	routine: ({ lists, runRoutine }, peer, { change }) => (change.op === "run-now" ? runRoutine(change.id) : void lists.apply("routines", change, peer)),
 	schedule: ({ lists, sendScheduledNow }, peer, { change }) => (change.op === "send-now" ? sendScheduledNow(change.id) : void lists.apply("scheduled", change, peer)),
 	pin: ({ lists }, peer, { change }) => void lists.apply("pins", change, peer),

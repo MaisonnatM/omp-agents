@@ -53,9 +53,9 @@ test("a dashboard that already added the weekly built-ins adds only the nightly 
 	expect(new Date(nextRunAt(schedule!, sunday))).toEqual(new Date(2026, 10, 30, 3, 0));
 });
 
-test("the routine receipt reads quiet runs from the Board's quiet dones, and names no Bot", () => {
-	for (const part of ["board-events.jsonl", '"quiet":true', "outcome.task"]) expect(ROUTINE_RECEIPT_PROMPT).toContain(part);
-	for (const gone of ["Bot", "stay_quiet", "sessionId"]) expect(ROUTINE_RECEIPT_PROMPT).not.toContain(gone);
+test("the routine receipt reads a run's session from its outcome, and names no Bot or Board", () => {
+	for (const part of ["outcome.sessionId", "usage"]) expect(ROUTINE_RECEIPT_PROMPT).toContain(part);
+	for (const gone of ["Bot", "stay_quiet", "Board", "quiet"]) expect(ROUTINE_RECEIPT_PROMPT).not.toContain(gone);
 });
 
 test("the harness review's prompt reads the ship trace, LEARNINGS.md, and failed lands and sessions, and edits nothing", () => {

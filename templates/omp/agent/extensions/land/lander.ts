@@ -59,10 +59,7 @@ interface Run {
 	stopped?: string;
 }
 
-type Limits = { silenceMs: number; totalMs: number; branch: string };
-
-/** The setup and check commands landings in this process run now, by pid, with the branch each lands; the dashboard's Resources page names their memory after it. */
-export const landingCommands = new Map<number, string>();
+type Limits = { silenceMs: number; totalMs: number };
 
 /** The script that hands out the machine's shared slots for builds and test suites, which omp's installer puts here. */
 const HEAVY_SCRIPT = join(homedir(), ".omp", "agent", "scripts", "heavy.py");
@@ -92,7 +89,6 @@ function holdHeavySlot(env: NodeJS.ProcessEnv, signal?: AbortSignal): Promise<()
 function run(file: string, args: string[], cwd: string, env: NodeJS.ProcessEnv, limits?: Limits, signal?: AbortSignal): Promise<Run> {
 	return new Promise(done => {
 		const child = spawn(file, args, { cwd, env, detached: true, stdio: ["ignore", "pipe", "pipe"] });
-		if (limits && child.pid) landingCommands.set(child.pid, limits.branch);
 		let out = "";
 		let line = "";
 		const failures: string[] = [];
@@ -133,7 +129,6 @@ function run(file: string, args: string[], cwd: string, env: NodeJS.ProcessEnv, 
 			out += String(error);
 		});
 		child.on("close", code => {
-			if (child.pid) landingCommands.delete(child.pid);
 			clearTimeout(silence);
 			clearTimeout(total);
 			signal?.removeEventListener("abort", onAbort);
@@ -244,7 +239,7 @@ export async function land(options: LandOptions): Promise<LandResult> {
 	const { target, remote } = config;
 	const remoteRef = `refs/remotes/${remote}/${target}`;
 	const env = { ...process.env, ...(options.sessionId ? { PI_SESSION_ID: options.sessionId } : {}) };
-	const limits = { silenceMs: options.silenceMs ?? SILENCE_MS, totalMs: options.totalMs ?? TOTAL_MS, branch };
+	const limits = { silenceMs: options.silenceMs ?? SILENCE_MS, totalMs: options.totalMs ?? TOTAL_MS };
 	await sweep(top);
 
 	let lost = "";

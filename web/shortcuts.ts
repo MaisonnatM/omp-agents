@@ -45,6 +45,7 @@ export type ShortcutId =
 	| "browserPickErase"
 	| "focusComposer"
 	| "pull-requests"
+	| "routines"
 	| "sessions"
 	| "workspace"
 	| "nextPullRequest"
@@ -99,7 +100,8 @@ export const SHORTCUT_CATEGORIES: readonly { id: ShortcutCategory; label: string
 	{ id: "general", label: "General" },
 	{ id: "sessions", label: "Sessions" },
 	...SIDEBAR_TABS.flatMap(({ value, label }): { id: ShortcutCategory; label: string }[] => {
-		if (!isWebModuleId(value)) return [{ id: value, label }];
+		// The Routines page has no shortcuts of its own beyond its go-to, which General lists.
+		if (!isWebModuleId(value)) return value === "routines" ? [] : [{ id: value, label }];
 		const { shortcuts } = moduleOf({ kind: value });
 		return shortcuts.rows.length > 0 ? [{ id: value, label: shortcuts.category }] : [];
 	}),
@@ -119,6 +121,7 @@ export interface Shortcut {
 /** The go-to shortcuts of the core's tabs, each under its tab's id. */
 const TAB_GO_TO = {
 	"pull-requests": { label: "Go to Pull requests", command: "Go to pull requests", keys: [] },
+	routines: { label: "Go to Routines", command: "Go to routines", keys: [] },
 } satisfies { [T in Exclude<SidebarTab, WebModuleId>]: Pick<Shortcut, "label" | "command" | "keys"> };
 
 /**
@@ -314,8 +317,8 @@ export const SHORTCUTS: readonly Shortcut[] = [
 		label: "Review the focused session's changes from its first changed file, while the details sidebar shows its Overview",
 		keys: [{ chord: { key: "g", mod: true, shift: true }, scope: "anywhere" }],
 	},
-	{ id: "moveUp", category: "general", label: "Move the focused Board Workspace, or repository, section, or pull request of the pull request list, up", keys: [{ chord: { key: "ArrowUp", alt: true, shift: true }, scope: "anywhere" }] },
-	{ id: "moveDown", category: "general", label: "Move the focused Board Workspace, or repository, section, or pull request of the pull request list, down", keys: [{ chord: { key: "ArrowDown", alt: true, shift: true }, scope: "anywhere" }] },
+	{ id: "moveUp", category: "general", label: "Move the focused repository, section, or pull request of the pull request list up", keys: [{ chord: { key: "ArrowUp", alt: true, shift: true }, scope: "anywhere" }] },
+	{ id: "moveDown", category: "general", label: "Move the focused repository, section, or pull request of the pull request list down", keys: [{ chord: { key: "ArrowDown", alt: true, shift: true }, scope: "anywhere" }] },
 ];
 
 const GO = "g";

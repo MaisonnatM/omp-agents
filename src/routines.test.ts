@@ -68,7 +68,7 @@ describe("parseRoutineSpec", () => {
 		expect(parseRoutineSpec({ ...spec, task: { ...command, prompt: "x".repeat(MAX_PROMPT_LENGTH + 1) } })).toBeNull();
 	});
 
-	test("keeps the launch its Board tasks start with, and leaves it out when missing", () => {
+	test("keeps the launch its sessions start with, and leaves it out when missing", () => {
 		const launch = { model: { provider: "anthropic", id: "claude-opus" }, thinking: "high", skill: null } as const;
 		expect(parseRoutineSpec({ ...spec, launch })?.ok.launch).toEqual(launch);
 		expect(parseRoutineSpec(spec)?.ok).not.toHaveProperty("launch");

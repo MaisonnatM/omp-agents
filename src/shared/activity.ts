@@ -98,6 +98,7 @@ export const CONTROLS = [
 	{ id: "sidebar.left.toggle", label: "Left sidebar toggle", area: "Sidebar" },
 	{ id: "sidebar.right.toggle", label: "Right sidebar toggle", area: "Sidebar" },
 	{ id: "sidebar.workspace", label: "Sidebar workspace picker", area: "Sidebar" },
+	{ id: "sidebar.view.sessions", label: "Sidebar Sessions tab, which shows the page list and the sessions", area: "Sidebar" },
 	{ id: "sidebar.command-menu", label: "Command menu button", area: "Sidebar" },
 	{ id: "routines.delete", label: "Routine Delete, before it is confirmed", area: "Routines" },
 	{ id: "routines.new", label: "New routine", area: "Routines" },

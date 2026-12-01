@@ -15,7 +15,7 @@ import {
 	runDuration,
 	runHealth,
 	runSlots,
-	runTask,
+	runSession,
 	runWords,
 	type RoutineDraft,
 	scheduleOfCadence,
@@ -172,26 +172,27 @@ describe("past run", () => {
 });
 
 describe("last run", () => {
-	const posted = { kind: "posted", task: 12 } as const;
+	const started = { kind: "started", sessionId: "s1" } as const;
 
-	test("names the Board task it posted and its errors, or that it waits its turn or posts", () => {
-		expect(runWords(run({ outcome: posted, errors: ["GitHub timed out", "No such directory"] }))).toBe("Posted Board task #12, 2 errors");
+	test("says it started a session, with its errors, or that it waits its turn or starts", () => {
+		expect(runWords(run({ outcome: started, errors: ["GitHub timed out", "No such directory"] }))).toBe("Started a session, 2 errors");
 		expect(runWords(run({ errors: ["GitHub timed out"] }))).toBe("1 error");
 		expect(runWords(run({ outcome: { kind: "queued" } }))).toBe("Queued");
-		expect(runWords(run({ outcome: { kind: "sending" } }))).toBe("Posting…");
+		expect(runWords(run({ outcome: { kind: "sending" } }))).toBe("Starting…");
 	});
 
-	test("a run that posted nothing says so", () => {
-		expect(runWords(run({}))).toBe("Nothing posted");
+	test("a run that started nothing says so", () => {
+		expect(runWords(run({}))).toBe("Nothing started");
 	});
 
-	test("a run links the Board task it posted, or the one its command's report posted, else none", () => {
+	test("a run links the session it started, or the one its command's report started, else none", () => {
 		const exited = { phase: "exited", code: 0, output: "", startedAt: at(5, 9), endedAt: at(5, 9) + 1000 } as const;
-		expect(runTask(run({ outcome: posted }))).toBe(12);
-		expect(runTask(run({ outcome: { kind: "command", run: exited, task: 7 } }))).toBe(7);
-		expect(runWords(run({ outcome: { kind: "command", run: exited, task: 7 } }))).toBe("Succeeded, posted Board task #7");
-		expect(runTask(run({ outcome: { kind: "command", run: exited } }))).toBeNull();
-		expect(runTask(run({}))).toBeNull();
+		expect(runSession(run({ outcome: started }))).toBe("s1");
+		expect(runSession(run({ outcome: { kind: "started" } }))).toBeNull();
+		expect(runSession(run({ outcome: { kind: "command", run: exited, sessionId: "s7" } }))).toBe("s7");
+		expect(runWords(run({ outcome: { kind: "command", run: exited, sessionId: "s7" } }))).toBe("Succeeded, started a session");
+		expect(runSession(run({ outcome: { kind: "command", run: exited } }))).toBeNull();
+		expect(runSession(run({}))).toBeNull();
 	});
 });
 
@@ -203,7 +204,7 @@ describe("command runs", () => {
 	});
 
 	test("a run reads as how its command stands", () => {
-		expect(runWords(run({}))).toBe("Nothing posted");
+		expect(runWords(run({}))).toBe("Nothing started");
 		expect(runWords(run({ outcome: { kind: "command", run: { phase: "running", startedAt: at(5, 9) } } }))).toBe("Running…");
 		expect(runWords(run({ outcome: { kind: "command", run: { phase: "exited", code: 0, output: "", ...window } } }))).toBe("Succeeded");
 		expect(runWords(run({ outcome: { kind: "command", run: { phase: "exited", code: 3, output: "", ...window } }, errors: ["Exited with code 3."] }))).toBe("Failed (exit 3)");
@@ -222,8 +223,8 @@ describe("command runs", () => {
 		expect(command({ phase: "exited", code: 3, output: "", ...window })).toBe("failed");
 		expect(command({ phase: "stopped", reason: "dashboard", output: "", ...window })).toBe("failed");
 		expect(command({ phase: "running", startedAt: at(5, 9) })).toBe("running");
-		expect(runHealth(run({ outcome: { kind: "posted", task: 1 } }))).toBe("ok");
-		expect(runHealth(run({ outcome: { kind: "posted", task: 1 }, errors: ["late"] }))).toBe("failed");
+		expect(runHealth(run({ outcome: { kind: "started" } }))).toBe("ok");
+		expect(runHealth(run({ outcome: { kind: "started" }, errors: ["late"] }))).toBe("failed");
 		expect(runHealth(run({ outcome: { kind: "queued" } }))).toBe("waiting");
 		expect(runHealth(run({ outcome: { kind: "sending" } }))).toBe("running");
 		expect(runHealth(run({ outcome: { kind: "failed" }, errors: ["The dashboard stopped while it sent this run's prompt."] }))).toBe("failed");
@@ -231,7 +232,7 @@ describe("command runs", () => {
 });
 
 describe("run strip", () => {
-	const ok = (hour: number) => run({ at: at(5, hour), outcome: { kind: "posted", task: hour } });
+	const ok = (hour: number) => run({ at: at(5, hour), outcome: { kind: "started", sessionId: `s${hour}` } });
 	const failed = (hour: number) => run({ at: at(5, hour), errors: ["GitHub timed out"] });
 
 	test("fills its 10 slots oldest first, so the latest run sits last and empty slots lead", () => {
@@ -326,8 +327,8 @@ describe("editor form", () => {
 		});
 		expect(specOf({ ...draft, name: "" })).toEqual({ fix: "Name the routine." });
 		expect(specOf({ ...draft, schedules: [{ ...draft.schedules[0]!, days: [] }] })).toEqual({ fix: "Pick at least one day." });
-		expect(specOf({ ...draft, prompt: "  " })).toEqual({ fix: "Write the instructions the Board task carries." });
-		expect(specOf({ ...draft, workspace: "" })).toEqual({ fix: "Pick the Workspace it posts in." });
+		expect(specOf({ ...draft, prompt: "  " })).toEqual({ fix: "Write the instructions the session starts with." });
+		expect(specOf({ ...draft, workspace: "" })).toEqual({ fix: "Pick the Workspace it runs in." });
 		expect(specOf({ ...draft, schedules: [{ ...draft.schedules[0]!, kind: "every", amount: "0" }] })).toEqual({ fix: "Use a whole number of at least 1." });
 		const evening = { ...draft.schedules[0]!, time: "18:00", days: [] as Weekday[] };
 		expect(specOf({ ...draft, schedules: [...draft.schedules, evening] })).toEqual({ fix: "Schedule 2: Pick at least one day." });

@@ -176,6 +176,11 @@ const TAB_VIEWS = {
 		{ key: "pull-requests/item", label: "A pull request" },
 		{ key: "pull-requests/files", label: "A pull request's files" },
 	],
+	routines: [
+		{ key: "routines", label: "Routines" },
+		{ key: "routines/item", label: "A routine" },
+		{ key: "routines/edit", label: "A routine's editor" },
+	],
 } as const satisfies { [T in Exclude<SidebarTab, WebModuleId>]: readonly { key: string; label: string }[] };
 
 type PageViewKey =
@@ -218,6 +223,8 @@ function pageView(page: Page): ViewKey {
 			return `settings/${page.section}`;
 		case "pull-requests":
 			return page.target === null ? "pull-requests" : page.files === null ? "pull-requests/item" : "pull-requests/files";
+		case "routines":
+			return page.routine.kind === "list" ? "routines" : page.routine.kind === "open" ? "routines/item" : "routines/edit";
 		case "scheduled":
 			return page.id === null ? "scheduled" : "scheduled/item";
 		case "notifications":

@@ -10,7 +10,6 @@ import { InputMessage } from "@/components/ui/input-message";
 import { Tooltip } from "@/components/ui/tooltip";
 import { useComposerDraft } from "../composer-drafts";
 import { folderName, PRIVATE_NOTE } from "../labels";
-import type { CategoryId } from "../mentions";
 import type { Completions } from "../pane-store";
 import { usePinnedSkill } from "../pinned-skill";
 import { useDraftModelSelection } from "../use-draft-model";
@@ -26,7 +25,6 @@ import { blockedShortcut, ComposerEditor, ComposerNote, EmptyConversation } from
 import { BranchPicker, targetOf } from "./git";
 import { ATTACH_ACCEPT, AttachButton, usePromptAttachments } from "./prompt-attachments";
 import { DictationButton, DictationRow, useDictation } from "./composer-dictation";
-import { useSuggestions } from "./composer-suggestions";
 import { OpenProjectsContext, useDashboardActions } from "./dashboard-context";
 import { PrivateFacts } from "./new-session-modes";
 import type { PromptEditorHandle } from "./prompt-editor";
@@ -63,11 +61,7 @@ interface NewSessionProps {
 	scheduled?: ScheduledDraft;
 	/** Where this browser keeps the unsent text; `null` keeps none. */
 	draftKey: string | null;
-	/** Only the composer, docked in the Board: sending posts a Board task or a reply with what `placeholder` and `sendLabel` say, with its attached files, so it schedules nothing and picks no directory; `mentions` narrows its `@` menu to those categories, and `prompts` lists under its action bar as the session composer's suggestions do, each sent as the draft would go. */
-	board?: { placeholder: string; sendLabel: string; mentions?: readonly CategoryId[]; prompts?: string[] };
 }
-
-const NO_PROMPTS: string[] = [];
 
 /** What a scheduled start keeps of the draft: text only, in the draft's directory. */
 export type ScheduledOp = Omit<NewOp, "kind" | "cwd" | "projectId" | "images">;
@@ -92,7 +86,7 @@ export interface ScheduledDraft {
  * The composer picks the directory, the model, and in a git checkout the branch; another branch than `cwd`'s runs in its own worktree.
  * A skill pinned in the settings shows as a toggle, on until you turn it off for this session.
  */
-export function NewSession({ cwd, workspaces, launch, connected, completions, onComplete, onPickCwd, onStart, onSchedule, projectId, onDropProject, scheduled, draftKey, board }: NewSessionProps) {
+export function NewSession({ cwd, workspaces, launch, connected, completions, onComplete, onPickCwd, onStart, onSchedule, projectId, onDropProject, scheduled, draftKey }: NewSessionProps) {
 	const initial = scheduled?.request ?? null;
 	const editorRef = useRef<PromptEditorHandle>(null);
 	const pickFiles = useRef<(accept?: string) => void>(null);
@@ -138,7 +132,7 @@ export function NewSession({ cwd, workspaces, launch, connected, completions, on
 	}, [typeable]);
 	const privacy = linked ? null : <PrivatePill on={isPrivate} onToggle={() => setPrivate(on => !on)} disabled={starting} />;
 	const projectPill = project === null || !onDropProject ? null : <ProjectPill name={project} onDrop={onDropProject} disabled={starting} />;
-	const completion = useCompletion({ editorRef, draft, setDraft, completions, onComplete, composer: { sessionId: null, changed: [], categories: board?.mentions ?? null } });
+	const completion = useCompletion({ editorRef, draft, setDraft, completions, onComplete, composer: { sessionId: null, changed: [], categories: null } });
 	const { send } = useDashboardActions();
 	// A composer that keeps no draft, as a scheduled start's, has nowhere to put text that lands after it closes.
 	const dictation = useDictation({ composer: draftKey !== null && !starting ? { draftKey, cwd } : null, text: draft, editorRef, send, connected });
@@ -166,20 +160,10 @@ export function NewSession({ cwd, workspaces, launch, connected, completions, on
 			editor.focus();
 		},
 	});
-	const suggestions = useSuggestions({
-		prompts: board?.prompts && connected && !starting ? board.prompts : NO_PROMPTS,
-		draft,
-		onSend: text => start.run({ ...opOf(text), images: [] }),
-		onFill: text => {
-			completion.onValueChange(text);
-			requestAnimationFrame(() => editorRef.current?.select(Number.POSITIVE_INFINITY));
-		},
-	});
 	const onKeyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
 		if (completion.onMenuKeyDown(event)) return;
 		dictation.onKeyDown(event);
 		onComposerKey(event);
-		if (!event.defaultPrevented) suggestions.onKeyDown(event);
 		if (!event.defaultPrevented && event.key === "Escape") {
 			event.currentTarget.blur();
 			event.preventDefault();
@@ -187,7 +171,7 @@ export function NewSession({ cwd, workspaces, launch, connected, completions, on
 	};
 	const directCommand = blockedShortcut(draft, "new");
 	const opOf = (prompt: string): ScheduledOp => ({ prompt, branch: choice, model: models.model, thinking: models.thinking, skill: skipSkill ? null : draftSkill, private: isPrivate });
-	const start = useAction(async (op: Omit<NewOp, "kind" | "cwd" | "projectId">) => onStart(op), board ? "Could not send the prompt" : "Could not start the session");
+	const start = useAction(async (op: Omit<NewOp, "kind" | "cwd" | "projectId">) => onStart(op), "Could not start the session");
 	const schedule = useAction(async (when: ScheduleWhen) => {
 		const prompt = draft.trim();
 		await onSchedule?.(opOf(prompt), when);
@@ -200,7 +184,7 @@ export function NewSession({ cwd, workspaces, launch, connected, completions, on
 	// A private draft lists what ending it deletes and what stays under the composer.
 	const panel = scheduled || !isPrivate ? null : <PrivateFacts />;
 	const { backdrop, picker: backdropPicker } = useNewSessionBackdrop(cn(HEADER_PILL, "cursor-pointer bg-transparent text-muted-foreground hover:bg-hover hover:text-foreground"));
-	const pickers = board ? null : (
+	const pickers = (
 		<>
 			<DirectoryPicker
 				cwd={cwd}
@@ -215,14 +199,12 @@ export function NewSession({ cwd, workspaces, launch, connected, completions, on
 			{scheduled && checkout && <BranchPicker checkout={checkout} choice={choice} onChoose={next => setPicked({ cwd, choice: next })} disabled={starting} />}
 		</>
 	);
-	// The new-session page itself, which neither the Board's composer nor a scheduled start's draft is.
-	const plain = !board && !scheduled;
+	// The new-session page itself, which a scheduled start's draft is not.
+	const plain = !scheduled;
 	const sendLater = (trigger: ScheduleTrigger) => <ScheduleButton trigger={trigger} draft={draft} files={attachments.files.length} disabled={starting || !connected} pending={schedule.pending} onSchedule={schedule.run} />;
-	// The Board schedules nothing; a post takes its attachments with it, and a failed one puts them and the text back.
 	const composer = (
 		<ComposerEditor value={editorRef}>
-			{/* On the Board the composer spans the channel, as Slack's does. */}
-			<div className={board ? "w-full px-5 pb-3" : "mx-auto w-full max-w-conversation px-3 pb-3"}>
+			<div className="mx-auto w-full max-w-conversation px-3 pb-3">
 				<div className="relative">
 					{completion.popup}
 					<InputMessage
@@ -237,12 +219,9 @@ export function NewSession({ cwd, workspaces, launch, connected, completions, on
 							if (directCommand) return;
 							completion.close();
 							if (scheduled) save.run(text.trim());
-							else if (board) {
-								setDraft("");
-								void attachments.take(text.trim(), async (prompt, images) => onStart({ ...opOf(prompt), images }), () => setDraft(text));
-							} else void attachments.read(text, (prompt, images) => start.run({ ...opOf(prompt), images }));
+							else void attachments.read(text, (prompt, images) => start.run({ ...opOf(prompt), images }));
 						}}
-						placeholder={scheduled ? "Message this session…" : board ? board.placeholder : "Describe the work; omp starts when you send it"}
+						placeholder={scheduled ? "Message this session…" : "Describe the work; omp starts when you send it"}
 						files={attachments.files}
 						onFilesChange={attachments.onFilesChange}
 						accept={ATTACH_ACCEPT}
@@ -266,14 +245,11 @@ export function NewSession({ cwd, workspaces, launch, connected, completions, on
 						disabled={starting || !connected}
 						locked={dictation.locked}
 						beforeEditor={<DictationRow dictation={dictation} />}
-						afterActions={suggestions.list}
-						sendLabel={scheduled ? "Save" : board ? board.sendLabel : starting ? "Starting session" : "Start session"}
+						sendLabel={scheduled ? "Save" : starting ? "Starting session" : "Start session"}
 						sending={starting || save.pending}
 						editorProps={{
 							...completion.editorProps,
-							"aria-activedescendant": completion.editorProps["aria-activedescendant"] ?? suggestions.activeId,
 							onKeyDown,
-							onBlur: suggestions.onBlur,
 							onPaste: scheduled ? undefined : attachments.onPaste,
 						}}
 					/>
@@ -284,7 +260,6 @@ export function NewSession({ cwd, workspaces, launch, connected, completions, on
 			</div>
 		</ComposerEditor>
 	);
-	if (board) return composer;
 	return (
 		<div className="relative isolate flex h-full min-h-0 flex-1 flex-col">
 			{scheduled ? (

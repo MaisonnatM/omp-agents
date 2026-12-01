@@ -4,9 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ShellResult } from "../proc";
 import type { RunTurn } from "../routine-health";
-import { COMMAND_TIMEOUT_MS, type CommandRun, newHookToken, type RoutineTask, type Schedule, type Trigger, type TriggerEvent } from "../routines";
-import { applyChange, type BoardChange, type BoardState, emptyBoard } from "../../templates/omp/agent/extensions/board/log";
-import { commandReport, postText, RoutineRunner, STOPPED_WHILE_SENDING } from "./routine-runner";
+import { COMMAND_TIMEOUT_MS, type CommandRun, newHookToken, type RoutineLaunch, type RoutineTask, type Schedule, type Trigger, type TriggerEvent } from "../routines";
+import { commandReport, RoutineRunner, runText, STOPPED_WHILE_SENDING } from "./routine-runner";
 import { RoutinesFile } from "./routines-file";
 
 const dirs: string[] = [];
@@ -50,7 +49,7 @@ interface FakeExec {
 	fail: (err: Error) => void;
 }
 
-/** A runner over `file` with a fake clock and commands, on a Board folded as the server folds it. */
+/** A runner over `file` with a fake clock, commands, and session starts. */
 function harness(file: RoutinesFile) {
 	const fake = {
 		now: T0 + HOUR,
@@ -59,19 +58,13 @@ function harness(file: RoutinesFile) {
 		/** Why unattended work waits, while set. */
 		holds: null as string | null,
 		execs: [] as FakeExec[],
-		board: emptyBoard() as BoardState,
-		/** Each change the runner applied to the Board. */
-		changes: [] as BoardChange[],
-		/** Why the Board refuses every change, while set. */
+		/** Each session the runner started, in order; the nth is session `s<n>`. */
+		starts: [] as { workspace: string; prompt: string; launch: RoutineLaunch | undefined; taskId: string }[],
+		/** Why every session start fails, while set. */
 		refuse: null as string | null,
-		turns: new Map<number, RunTurn>(),
+		turns: new Map<string, RunTurn>(),
 		/** How many times the runner said the routines, or why their queued runs wait, changed. */
 		changed: 0,
-	};
-	const apply = (change: BoardChange): void => {
-		const result = applyChange(fake.board, change, fake.now);
-		if ("error" in result) throw new Error(result.error);
-		fake.board = result.ok;
 	};
 	const runner = new RoutineRunner({
 		file,
@@ -85,29 +78,22 @@ function harness(file: RoutinesFile) {
 		onChange: () => {
 			fake.changed++;
 		},
-		board: () => fake.board,
-		postBoard(change) {
+		async start(workspace, prompt, launch, taskId) {
 			if (fake.refuse !== null) throw new Error(fake.refuse);
-			fake.changes.push(change);
-			apply(change);
-			return change.op === "reply" ? change.task : fake.board.tasks.at(-1)!.id;
+			fake.starts.push({ workspace, prompt, launch, taskId });
+			return `s${fake.starts.length}`;
 		},
-		turnOf: task => fake.turns.get(task) ?? null,
+		turnOf: sessionId => fake.turns.get(sessionId) ?? null,
 		holdsUnattended: () => fake.holds,
 	});
-	/** Marks Board task `task` done, as its session would. */
-	const done = (task: number): void => {
-		apply({ op: "start", task, sessionId: `s-${task}` });
-		apply({ op: "done", task, sessionId: `s-${task}` });
-	};
-	/** The texts the runner posted or replied, in order. */
-	const posted = (): string[] => fake.changes.flatMap(change => (change.op === "post" || change.op === "reply" ? [change.text ?? ""] : []));
-	return { runner, fake, done, posted };
+	/** The prompts of the sessions the runner started, in order. */
+	const posted = (): string[] => fake.starts.map(start => start.prompt);
+	return { runner, fake, posted };
 }
 
-const report = (run: Exclude<CommandRun, { phase: "running" }>, triggeredBy: TriggerEvent[] = [], prompt?: string): string => postText(prompt, triggeredBy, commandReport("git worktree prune", run));
+const report = (run: Exclude<CommandRun, { phase: "running" }>, triggeredBy: TriggerEvent[] = [], prompt?: string): string => runText(prompt, triggeredBy, commandReport("git worktree prune", run));
 
-/** Lets the runner see a command that the test just ended, and post its report. */
+/** Lets the runner see a command that the test just ended, and start a session on its report. */
 function settled(): Promise<void> {
 	const { promise, resolve } = Promise.withResolvers<void>();
 	setImmediate(resolve);
@@ -120,10 +106,10 @@ describe("RoutineRunner", () => {
 		const { runner, fake } = harness(file);
 		fake.holds = "Memory is under pressure, so unattended work waits until it eases.";
 		await runner.tick();
-		expect(fake.changes).toEqual([]);
+		expect(fake.starts).toEqual([]);
 		expect(file.value[0]?.runs.map(run => run.outcome.kind)).toEqual(["queued"]);
 		await runner.runNow("r1");
-		expect(fake.changes.map(change => change.op)).toEqual(["post"]);
+		expect(fake.starts).toHaveLength(1);
 		fake.holds = null;
 		await runner.tick();
 		expect(file.value[0]?.runs.every(run => run.outcome.kind !== "queued")).toBe(true);
@@ -156,73 +142,56 @@ describe("RoutineRunner", () => {
 		expect(runner.held()).toBeNull();
 	});
 
-	test("a due run posts a Board task in the routine's Workspace, as the routine, and records it", async () => {
+	test("a due run starts a session in the routine's Workspace with its launch, and records it", async () => {
 		const file = fileWith(routinesPath());
-		file.apply({ op: "save", routine: { ...file.value[0]!, launch: { model: { provider: "anthropic", id: "claude" }, thinking: "high", skill: null } } }, T0);
+		const launch = { model: { provider: "anthropic", id: "claude" }, thinking: "high", skill: null };
+		file.apply({ op: "save", routine: { ...file.value[0]!, launch } }, T0);
 		const { runner, fake } = harness(file);
 		await runner.tick();
-		expect(fake.changes).toEqual([
-			{ op: "post", by: { kind: "routine", routineId: "r1", name: "Notes" }, workspace: WORKSPACE, title: "Notes", text: summary, launch: { model: { provider: "anthropic", id: "claude" }, thinking: "high", skill: null } },
-		]);
-		expect(file.value[0]?.runs).toEqual([{ at: T0 + HOUR, outcome: { kind: "posted", task: 1 }, errors: [], triggeredBy: [] }]);
+		expect(fake.starts).toEqual([{ workspace: WORKSPACE, prompt: summary, launch, taskId: `routine:r1@${T0 + HOUR}` }]);
+		expect(file.value[0]?.runs).toEqual([{ at: T0 + HOUR, outcome: { kind: "started", sessionId: "s1" }, errors: [], triggeredBy: [] }]);
 	});
 
-	test("a run while the routine's Board task is open replies on it, and once it is done the next run posts a new one", async () => {
+	test("every run starts a session of its own, even while the last run's session works", async () => {
 		const file = fileWith(routinesPath());
-		const { runner, fake, done } = harness(file);
+		const { runner, fake } = harness(file);
 		await runner.tick();
 		fake.now += HOUR;
 		await runner.tick();
-		expect(fake.changes.map(change => change.op)).toEqual(["post", "reply"]);
-		expect(fake.changes[1]).toEqual({ op: "reply", by: { kind: "routine", routineId: "r1", name: "Notes" }, task: 1, text: summary });
 		expect(file.value[0]?.runs.map(run => run.outcome)).toEqual([
-			{ kind: "posted", task: 1 },
-			{ kind: "posted", task: 1 },
+			{ kind: "started", sessionId: "s2" },
+			{ kind: "started", sessionId: "s1" },
 		]);
-
-		done(1);
-		fake.now += HOUR;
-		await runner.tick();
-		expect(fake.changes.map(change => change.op)).toEqual(["post", "reply", "post"]);
-		expect(file.value[0]?.runs[0]?.outcome).toEqual({ kind: "posted", task: 2 });
 	});
 
-	test("a routine moved to another Workspace posts a new Board task there, not a reply on the old one", async () => {
+	test("a routine moved to another Workspace starts its next session there", async () => {
 		const file = fileWith(routinesPath());
 		const { runner, fake } = harness(file);
 		await runner.tick();
 		file.apply({ op: "save", routine: { ...file.value[0]!, workspace: "/work/other" } }, T0);
 		fake.now += HOUR;
 		await runner.tick();
-		expect(fake.changes.map(change => [change.op, change.op === "post" ? change.workspace : null])).toEqual([
-			["post", WORKSPACE],
-			["post", "/work/other"],
-		]);
-		expect(file.value[0]?.runs[0]?.outcome).toEqual({ kind: "posted", task: 2 });
+		expect(fake.starts.map(start => start.workspace)).toEqual([WORKSPACE, "/work/other"]);
 	});
 
-	test("each routine posts its own Board task", async () => {
+	test("each routine starts its own session", async () => {
 		const file = fileWith(routinesPath());
 		for (let index = 2; index <= 3; index++) save(file, `r${index}`, { kind: "prompt", prompt: `Prompt ${index}` }, `Routine ${index}`);
-		const { runner, fake } = harness(file);
+		const { runner, posted } = harness(file);
 		await runner.tick();
-		expect(fake.board.tasks.map(({ id, title }) => [id, title])).toEqual([
-			[1, "Notes"],
-			[2, "Routine 2"],
-			[3, "Routine 3"],
-		]);
+		expect(posted()).toEqual([summary, "Prompt 2", "Prompt 3"]);
 	});
 
 	test("a tick records what the session spent on a run once its turn ended", async () => {
 		const file = fileWith(routinesPath());
 		const { runner, fake } = harness(file);
 		await runner.tick();
-		fake.turns.set(1, { replied: true, quiet: false, failed: false, ms: 60_000, usage: { tokens: 1200, cost: 0.03 } });
+		fake.turns.set("s1", { failed: false, ms: 60_000, usage: { tokens: 1200, cost: 0.03 } });
 		await runner.tick();
 		expect(file.value[0]?.runs[0]?.usage).toEqual({ tokens: 1200, cost: 0.03 });
 	});
 
-	test("a queued run survives a restart, and the next server posts it without claiming again", async () => {
+	test("a queued run survives a restart, and the next server starts it without claiming again", async () => {
 		const path = routinesPath();
 		const first = routinesAt(path);
 		save(first, "r1", { kind: "prompt", prompt: summary });
@@ -233,23 +202,23 @@ describe("RoutineRunner", () => {
 		const { runner, posted } = harness(file);
 		await runner.tick();
 		expect(posted()).toEqual([summary]);
-		expect(file.value[0]?.runs).toEqual([{ at: T0 + HOUR, outcome: { kind: "posted", task: 1 }, errors: [], triggeredBy: [] }]);
+		expect(file.value[0]?.runs).toEqual([{ at: T0 + HOUR, outcome: { kind: "started", sessionId: "s1" }, errors: [], triggeredBy: [] }]);
 	});
 
-	test("a run the Board refuses records why, and the next run tries again", async () => {
+	test("a run whose session cannot start records why, and the next run tries again", async () => {
 		const file = fileWith(routinesPath());
 		const { runner, fake } = harness(file);
-		fake.refuse = "The Board is full.";
+		fake.refuse = "The Workspace is gone.";
 		await runner.runNow("r1");
-		expect(file.value[0]?.runs[0]).toEqual({ at: T0 + HOUR, outcome: { kind: "failed" }, errors: ["The run could not be posted to the Board: The Board is full."], triggeredBy: [] });
+		expect(file.value[0]?.runs[0]).toEqual({ at: T0 + HOUR, outcome: { kind: "failed" }, errors: ["The run could not start a session: The Workspace is gone."], triggeredBy: [] });
 
 		fake.refuse = null;
 		fake.now += HOUR;
 		await runner.tick();
-		expect(file.value[0]?.runs[0]?.outcome).toEqual({ kind: "posted", task: 1 });
+		expect(file.value[0]?.runs[0]?.outcome).toEqual({ kind: "started", sessionId: "s1" });
 	});
 
-	test("a run a stopped server left sending loads as failed, saying so, and is not posted again", async () => {
+	test("a run a stopped server left sending loads as failed, saying so, and starts no session", async () => {
 		const path = routinesPath();
 		fileWith(path).flush();
 		const saved = JSON.parse(readFileSync(path, "utf8")) as { routines: Record<string, unknown>[] };
@@ -285,7 +254,7 @@ describe("RoutineRunner", () => {
 			const { runner, fake, posted } = harness(file);
 			fake.now = T0 + HOUR / 2;
 			await runner.fire([mention, merged, dm]);
-			expect(posted()).toEqual([postText("Prompt slack", [mention, dm]), postText("Prompt prs", [merged])]);
+			expect(posted()).toEqual([runText("Prompt slack", [mention, dm]), runText("Prompt prs", [merged])]);
 			expect(posted()[0]).toContain("- slack: Ana mentioned you in #eng (https://acme.slack.com/archives/C1/p1)");
 			expect(file.value.map(({ runs }) => runs.map(({ triggeredBy }) => triggeredBy))).toEqual([[[mention, dm]], [[merged]], [], []]);
 
@@ -346,7 +315,7 @@ describe("RoutineRunner", () => {
 			await runner.hook("slack", hooked);
 			await runner.hook("paused", hooked);
 			await runner.hook("missing", hooked);
-			expect(posted()).toEqual([postText("Prompt hooked", [hooked])]);
+			expect(posted()).toEqual([runText("Prompt hooked", [hooked])]);
 			expect(file.value.map(({ runs }) => runs.map(({ triggeredBy }) => triggeredBy))).toEqual([[[hooked]], [], [], []]);
 		});
 	});
@@ -354,7 +323,7 @@ describe("RoutineRunner", () => {
 	describe("a command routine", () => {
 		const command = { kind: "command", command: "git worktree prune" } as const;
 
-		test("runs its command once in its Workspace, returns from the tick while it runs, saves how it ended, and posts its prompt and report as a Board task", async () => {
+		test("runs its command once in its Workspace, returns from the tick while it runs, saves how it ended, and starts a session on its prompt and report", async () => {
 			const file = fileWith(routinesPath(), { ...command, prompt: "Say which worktrees went." });
 			const { runner, fake, posted } = harness(file);
 			await runner.tick();
@@ -366,7 +335,7 @@ describe("RoutineRunner", () => {
 			fake.execs[0]!.end({ exitCode: 0, output: "Removing worktrees/old\n" });
 			await settled();
 			const run = { phase: "exited", code: 0, output: "Removing worktrees/old\n", startedAt: T0 + HOUR, endedAt: T0 + HOUR + 4000 } as const;
-			expect(file.value[0]?.runs[0]).toEqual({ at: T0 + HOUR, outcome: { kind: "command", run, task: 1 }, errors: [], triggeredBy: [] });
+			expect(file.value[0]?.runs[0]).toEqual({ at: T0 + HOUR, outcome: { kind: "command", run, sessionId: "s1" }, errors: [], triggeredBy: [] });
 			expect(posted()).toEqual([report(run, [], "Say which worktrees went.")]);
 			expect(posted()[0]).toStartWith("Say which worktrees went.\n\nThe routine ran this command in its Workspace:");
 		});
@@ -434,7 +403,7 @@ describe("RoutineRunner", () => {
 			fake.execs[0]!.end({ exitCode: null, output: "", slept });
 			await settled();
 			const run = { phase: "stopped", reason: "time-limit", output: "", startedAt: T0 + HOUR, endedAt: T0 + HOUR + COMMAND_TIMEOUT_MS + slept, slept } as const;
-			expect(file.value[0]?.runs[0]?.outcome).toEqual({ kind: "command", run, task: 1 });
+			expect(file.value[0]?.runs[0]?.outcome).toEqual({ kind: "command", run, sessionId: "s1" });
 			expect(posted()).toEqual([report(run)]);
 			expect(posted()[0]).toContain("The Mac slept for 9 minutes while it ran, which the time limit does not count.");
 		});
@@ -468,14 +437,14 @@ describe("RoutineRunner", () => {
 			});
 		});
 
-		test("a report the Board refuses keeps the output on the run, and records why", async () => {
+		test("a report whose session cannot start keeps the output on the run, and records why", async () => {
 			const file = fileWith(routinesPath(), command);
 			const { runner, fake } = harness(file);
 			await runner.tick();
-			fake.refuse = "The Board is full.";
+			fake.refuse = "The Workspace is gone.";
 			fake.execs[0]!.end({ exitCode: 0, output: "ok\n" });
 			await settled();
-			expect(file.value[0]?.runs[0]).toMatchObject({ errors: ["The run could not be posted to the Board: The Board is full."], outcome: { kind: "command", run: { phase: "exited", output: "ok\n" } } });
+			expect(file.value[0]?.runs[0]).toMatchObject({ errors: ["The run could not start a session: The Workspace is gone."], outcome: { kind: "command", run: { phase: "exited", output: "ok\n" } } });
 		});
 
 		test("the next server runs no command that a stopped one left running, and that run says why", async () => {
@@ -531,7 +500,7 @@ describe("RoutineRunner", () => {
 			fake.awake = true;
 			fake.now += 60_000;
 			await runner.tick();
-			expect(posted()).toEqual([postText(summary, [mention, reply])]);
+			expect(posted()).toEqual([runText(summary, [mention, reply])]);
 		});
 
 		test("Run now starts at once, since the user asked", async () => {

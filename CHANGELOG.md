@@ -5,6 +5,12 @@ The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-11-30
 
+- The Board is gone. The left sidebar always lists your sessions, and **Pull requests** is back in it. Routines have their own **Routines** page in the sidebar, and a routine's run links to the session it started.
+- Each routine run now starts a new session in the routine's Workspace, on the routine's model, effort, and skill, instead of posting to the Board; a run no longer replies on an earlier run's session.
+- The home is the sessions list again. A **Sessions | Board** switch at the top of the left sidebar opens the Board when you want it.
+- Opening a Board message works like an inbox: the messages shrink to a narrow list on the left, one line each (title, state, age), the agent's conversation with the reply box under it fills the middle, and **Thread**, **Overview**, **Diffs** and the other tabs sit in a panel on the right.
+- A Board reply that starts with "Merge on main" now merges even when it asks for more, such as "Merge on main, then update the dashboard": the Board merges the branch, then the same agent takes the rest.
+- A Board thread whose agent answered now shows **Needs you** in amber instead of **Done**; **Merged** and **Closed** still mark a finished thread.
 - A pull request whose checks wait for someone to approve them no longer shows **Fix CI**; it shows its checks as still running.
 - You can start a routine from a script or another program on this computer: tick "When its webhook is called" and send a request to the address the routine shows.
 - You can copy a routine's webhook address, or regenerate it so the old one stops working.
@@ -149,61 +155,3 @@ The dashboard shows the same lines in Settings › What's new.
 - A routine's run no longer posts long replies on its Board thread. It finishes like a /ship report: a bold outcome line, a few short bullets, then Needs you, Not verified, and Done lines when they apply.
 - A Workspace's Board tabs now run Messages, Pull requests, Projects, Routines, Memory, Settings.
 - Fixed: the ship workflow no longer refuses a session's draft or ready step when the session started outside the pull request's folder. It now checks the folder where the session ran its tests.
-
-## 2026-11-26
-
-- Interrupted sessions no longer show under their workspace in the sidebar. **Resume all** in the Workspaces header still brings them back.
-- A failed check in a pull request's checks list now says why under its name, such as the failing test's error, so you see what broke without opening GitHub.
-- A routine's run now reports in a few short lines; when it has more to say, the details go in a reply on its Board thread first.
-- Terminal sessions you can only watch no longer show in the sidebar or anywhere else; one appears once it grants you control.
-- A routine can now be added to every Workspace: turn on **Add to every new Workspace** in its editor, and it is copied into each repository you work in that lacks it, now and as you start working in new ones. Each copy is its own routine, and one you delete does not come back.
-- The Board's tests now catch it if two quick replies to a stopped session ever start waking it at the same time again.
-- Bots are gone. Each routine now belongs to one Workspace, and every run posts a Board task there, so a fresh session does the work on its own branch and you can merge it from the Board.
-- A routine whose last Board task is still open replies on it instead of posting a new one.
-- A run that finds nothing to report closes its Board task quietly, without a notification.
-- Each Workspace on the Board has a Routines tab, in place of the Bots tab, where you make and edit its routines and pick their model.
-- Your Bots' routines moved to their Workspaces, each carrying its Bot's job and memory in its prompt. The Bots gallery, Bot designer, PR shepherd, and Bot messages are removed.
-- Any session can now create and edit the routines of its own Workspace.
-- A Board task whose session could not start now says why, with "Reply to try again", instead of "Starting a session…" forever; a session that keeps crashing stops after three tries the same way.
-- **Close task** on a Board task stops it: its session ends and no new one starts until you reply.
-- The Board no longer loses a reply or an edit you send while its session is still starting, and a dashboard restart no longer leaves a finished Board session running, starts a second session on the same task, or forgets a **Merge on main** you sent.
-- **Merge on main** with nothing new to merge now reads as merged instead of failing and starting a session; it no longer reinstalls the task's folder first.
-- The Board asks you to trust a repository before it runs that repository's setup or merge checks.
-- A smoke server or a second dashboard can no longer add Board tasks with a number already taken, and a dashboard that crashes mid-save no longer loses the next Board change.
-- A project's page is now built around its plan: a large progress bar, an Up next box with Mark done and Start session for the next step, and the plan grouped by step, each group folding open with its sub-steps and their count.
-- On a project's page, Hide done hides finished steps, Expand all opens every group, and the bar with Select stays at the top while you scroll the plan.
-- A project's page no longer shows the strip of four figures or the To do, Done, and All tabs; Sessions, Decisions, and Recent activity now sit under the plan, and New session in its header is now a plain outlined button.
-- On Pull requests, a pull request whose only failing checks wait on someone's approval, such as a workflow GitHub holds for approval or a `human-review` gate, now shows an **Approval** badge under Waiting on others instead of **Fix CI**.
-- The Todo page is gone, along with its list, the todo picker in new sessions, todo links in messages, and the todo tool sessions used to add items to it. Settings › Sync no longer carries a todo list.
-- A new branch or Board task in a repository whose origin was added by hand, not cloned, now starts from its main branch instead of failing with a git usage message.
-- **Merge on main** on a Board task now merges right away from the server, without starting a session; a session starts only if the merge fails.
-- Each Board task now has its own branch, `board/<id>`, and every session on it starts in that branch's folder, so no session has to look for it.
-- A Board session ends itself when it marks its task done, and no longer renews a 15-minute hold on it. Marking done first runs the quick merge checks, so a missing changelog line or an unexplained test edit is fixed by the session that made it.
-- Screenshot checks sign in to the page without printing your access token into the session.
-- An ended session now reads as finished in the archive instead of interrupted.
-- A Board Workspace's **Projects** tab now lists its projects in a resizable column with search, **All projects**, and **New project**, as the **Bots** tab does; a project you pick opens on the right, beside the list.
-- Each reply in a Board thread has a **Mark unread** button, as in Slack: it closes the thread and its blue unread count comes back, counting from that reply, until you open the thread again.
-- The Board looks calmer: reply counts and unread counts use the app's own colors instead of bright blue, names drop the **SESSION** tag and use one size, the open Board task is marked in gray instead of yellow, the last reply's time no longer turns into "View thread" on hover, and messages line up with the Board's title.
-- An empty Board reads "Each message here becomes a Board task, and a session starts working on it", its message box reads "Message <Workspace> to start a session", and the Board shows gray placeholder rows while it loads.
-- Each reply in a Board thread has a **Mark unread** button, as in Slack: it closes the thread and its unread count comes back, counting from that reply, until you open the thread again.
-- A Board task's message in the channel has **Mark unread** too, which counts its whole thread as unread again.
-- **Notifications** and **Settings** in the Board's sidebar now open with the sidebar still on the Board, instead of switching it to Sessions.
-- The Board's **Bots** page and its sidebar group now list only the Bots that work across projects, those whose folder holds your projects, such as `~/code`. A Bot that belongs to one project shows in that project's **Bots** tab on the Board.
-- A Board thread now shows what each session did right under that session's reply, instead of in one **Actions** card at the bottom, without the "Actions" heading: each line is just the Git, GitHub, or Linear logo and the branch, pull request, or issue name, with what the session did with it on hover.
-- A Board Workspace's **Bots** and **Settings** tabs now look like the Sessions side's pages: the Bots tab lists its Bots in a resizable column with search, and the Settings tab lists its sections with **Search settings**. The **Memory** tab now fills the width, with the open memory beside the list.
-- A Board session now asks first only when your message is unclear, such as when it could mean two different changes. A clear request, such as "Merge on main" or a plain "make the button blue", runs right away.
-- Behind the scenes: the agent's always-loaded instructions shrank from about 6,000 tokens to about 900. Rules only some tasks need, such as design handoff, pull-request reviews, and subagent worktrees, now live in skills that load when the task needs them.
-- Behind the scenes: the Escape key that closes a Board thread, a link preview, or an inline confirm now goes through the shortcut table, and two more large source files are split under the size limit.
-- Behind the scenes: a new lint rule keeps page-wide keyboard shortcuts in the one shortcut table, and the two largest source files are split under the size limit.
-- A Bot, a project, or a pull request you open from a Board Workspace's tab now opens inside that tab, with the Workspace and its tabs still showing, instead of jumping to the Sessions side's page. Its links, a Bot's routines and a pull request's files included, stay in the tab, and a Bot in the Board sidebar opens in its own Workspace's **Bots** tab.
-- A Board session now talks before it builds. Unless your message names the exact step, such as "Merge on main", it first replies in the thread with what it understood, the change it would make, and its questions, and starts work only once you answer.
-- Behind the scenes: every lint rule now has a sample file it must flag, so a rule that quietly stops working fails the checks, and a new rule can start with its old findings listed and only ever shrink them.
-- Notifications now appear at the top center of the window, and every one, including those still working, has a close button.
-- The Board's tabs are back under the Workspace's name: Messages, Bots, Pull requests, Memory, Projects, and Settings.
-- Board threads no longer suggest ending the session, which a Board session does by itself.
-- A Board thread now ends with an **Actions** card listing what its sessions did, the Linear issues they saved, the branches they worked on, and the pull requests they opened, so you see it before you merge.
-- Behind the scenes: an eval run now stops when a task's hidden tests could not run, such as with Docker down, instead of scoring every run after it as the model's failure.
-- The comment count on each Pull requests row now counts only unresolved review threads, and hides when none are left open.
-- Opening a Board thread from the message list now always shows its Thread tab first, not the session's conversation.
-- The Board no longer starts a second session on a task while the session working on it is still busy. Under heavy load a session could miss renewing its claim, and the Board then kept starting new sessions on the same task, about 30 for one task, each stopping because another held it.
-- Each Workspace in the Board sidebar now has a chevron that hides or shows the Board sessions listed under it; clicking the Workspace's name still opens its Board.

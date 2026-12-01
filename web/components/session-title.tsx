@@ -2,7 +2,7 @@ import { useContext, useEffect, useRef, useState } from "react";
 import { Tooltip } from "@/components/ui/tooltip";
 import { errorText } from "../../src/json";
 import type { SessionLists } from "../use-session-lists";
-import { SessionsTabContext, useDashboardActions } from "./dashboard-context";
+import { SessionListsContext, useDashboardActions } from "./dashboard-context";
 import { toasts } from "./toaster";
 
 interface SessionTitleProps {
@@ -33,7 +33,7 @@ interface Rename {
  */
 export function SessionTitle({ sessionId, title }: SessionTitleProps) {
 	const { request } = useDashboardActions();
-	const roster = useContext(SessionsTabContext)?.sessions ?? null;
+	const roster = useContext(SessionListsContext);
 	const [phase, setPhase] = useState<Phase>({ kind: "shown", refocus: false });
 	const [renamed, setRenamed] = useState<Rename | null>(null);
 	const button = useRef<HTMLButtonElement>(null);

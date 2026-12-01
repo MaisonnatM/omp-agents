@@ -7,7 +7,6 @@ import type { StartOp } from "./starts";
 import { decodeSegment } from "./hash-segment";
 import { PAGE_ICON } from "./page-icons";
 import { isModulePage, isWebModuleId, MODULE_LIST, type ModulePage, moduleOf, modulePage, type PageAddresses, type WebModuleId } from "./modules";
-import type { RoutineRoute } from "./components/board/module";
 
 /** A sidebar tab's row: its label, its icon, and its `place` among the tabs, lowest first. */
 export interface SidebarTabRow {
@@ -20,6 +19,7 @@ export interface SidebarTabRow {
 /** The core's tabs, which the modules' tabs join by `place`. */
 const CORE_TABS = [
 	{ value: "pull-requests", label: "Pull requests", icon: PAGE_ICON["pull-requests"], place: 10 },
+	{ value: "routines", label: "Routines", icon: PAGE_ICON.routines, place: 30 },
 ] as const satisfies readonly { value: string; label: string; icon: IconComponent; place: number }[];
 
 /**
@@ -92,12 +92,6 @@ export type SettingsSection = (typeof SETTINGS_SECTIONS)[number]["value"];
 /** The settings section `segment` names, else Analytics, which bare `#settings`, an unknown section, and nothing remembered open. */
 export const settingsSection = (segment: string | null): SettingsSection => SETTINGS_SECTIONS.find(({ value }) => value === segment)?.value ?? "analytics";
 
-/** The sections that read one workspace, as a Board's Settings tab lists them. */
-export const WORKSPACE_SECTIONS = SETTINGS_SECTIONS.filter(section => section.group === "workspace");
-
-/** The workspace section `segment` names, else the first. */
-export const workspaceSection = (segment: string | null): SettingsSection => WORKSPACE_SECTIONS.find(({ value }) => value === segment)?.value ?? WORKSPACE_SECTIONS[0]!.value;
-
 /** The settings sidebar's groups holding a section whose label or a keyword contains `query`, ignoring case, each with those sections in the sidebar's order; `phone` drops Phone access, which a paired phone does not list. */
 export const settingsMatching = (query: string, { phone }: { phone: boolean }) => {
 	const needle = query.trim().toLowerCase();
@@ -119,6 +113,37 @@ export interface NewSessionRoute {
 	projectId: string | null;
 }
 
+/** What the Routines page shows of a Workspace's routines: the list alone, one routine open, a new routine's editor, or a routine's editor. */
+export type RoutineRoute = { kind: "list" } | { kind: "new" } | { kind: "open"; id: string } | { kind: "edit"; id: string };
+
+/** The Routines page: Workspace `workspace`'s routines, the sidebar's workspace for `null`, showing what `routine` names. */
+export interface RoutinesRoute {
+	workspace: string | null;
+	routine: RoutineRoute;
+}
+
+/** What `#routines/<rest>` names: `new` a new routine's editor, `<id>` that routine open, `<id>/edit` its editor, the list alone without `<rest>` or with a malformed one. */
+function routineRoute(rest: string | null): RoutineRoute {
+	const [first, second, more] = (rest?.split("/") ?? []).map(decodeSegment);
+	if (!first || second === null || more !== undefined) return { kind: "list" };
+	if (first === "new") return second === undefined ? { kind: "new" } : { kind: "list" };
+	if (second === undefined) return { kind: "open", id: first };
+	return second === "edit" ? { kind: "edit", id: first } : { kind: "list" };
+}
+
+function routineRest(routine: RoutineRoute): string | null {
+	switch (routine.kind) {
+		case "list":
+			return null;
+		case "new":
+			return "new";
+		case "open":
+			return encodeURIComponent(routine.id);
+		case "edit":
+			return `${encodeURIComponent(routine.id)}/edit`;
+	}
+}
+
 /** A scheduled new session's start, `id` of the scheduled sends, opened to view and edit; `null` names none. */
 export interface ScheduledRoute {
 	id: string | null;
@@ -129,6 +154,7 @@ export type CorePage =
 	| { kind: "get-started" }
 	| ({ kind: "settings" } & SettingsRoute)
 	| ({ kind: "pull-requests" } & PullRequestsRoute)
+	| ({ kind: "routines" } & RoutinesRoute)
 	| { kind: "notifications" }
 	| ({ kind: "new" } & NewSessionRoute)
 	| ({ kind: "scheduled" } & ScheduledRoute);
@@ -157,6 +183,9 @@ const encodeCwd = (cwd: string | null): string | null => (cwd === null ? null : 
  *   and `#pull-requests/<owner>/<repo>/<number>` shows that pull request's details in the main content.
  *   `#pull-requests/<owner>/<repo>/<number>/files` opens its changes page on the first file, and `…/files/<path>` on the file
  *   at that encoded path. Any other `#pull-requests/…` shows the tab alone.
+ * - `#routines` opens the Routines page on the list of a Workspace's routines, `#routines/<id>` with that routine open,
+ *   `#routines/<id>/edit` its editor, and `#routines/new` a new routine's editor; `?workspace=<cwd>` names the Workspace,
+ *   the sidebar's for none. Routine ids are UUIDs, so none reads as `new`.
  * - `#notifications` opens the Notifications page, every notice by source, unread first.
  * - A module's page, `#<id>`, reads the rest of its hash as its module's address does.
  */
@@ -171,6 +200,7 @@ const PAGES: { [K in CorePage["kind"]]: (rest: string | null, query: URLSearchPa
 		const files = match[4] ? { path: match[5] ? decodeSegment(match[5]) : null } : null;
 		return { kind: "pull-requests", target: { owner: match[1]!, repo: match[2]!, number: Number(match[3]) }, files };
 	},
+	routines: (rest, query) => ({ kind: "routines", workspace: query.get("workspace") || null, routine: routineRoute(rest) }),
 	notifications: () => ({ kind: "notifications" }),
 };
 
@@ -191,6 +221,8 @@ function restOfPage(page: CorePage): string | null {
 		}
 		case "scheduled":
 			return page.id === null ? null : encodeURIComponent(page.id);
+		case "routines":
+			return routineRest(page.routine);
 		case "notifications":
 		case "get-started":
 			return null;
@@ -209,6 +241,8 @@ function queryOfPage(page: CorePage): string | null {
 			if (page.projectId !== null) query.set("project", page.projectId);
 			return query.size === 0 ? null : query.toString();
 		}
+		case "routines":
+			return page.workspace === null ? null : new URLSearchParams({ workspace: page.workspace }).toString();
 		case "settings":
 		case "pull-requests":
 		case "notifications":
@@ -237,19 +271,15 @@ export function hashForPage(page: Page): string {
 	return `#${page.kind}${rest === null ? "" : `/${rest}`}${query === null ? "" : `?${query}`}`;
 }
 
-/** How a link names a page: {@link hashForPage}, or, inside a Board's Workspace tab, that tab's address for the same page, which `usePageHash` in `web/page-hash.ts` reads. */
-export type PageHash = (page: Page) => string;
-
-export const hashForPullRequests = (target: PullRequest | null, to: PageHash = hashForPage): string => to(target ? { kind: "pull-requests", target, files: null } : { kind: "pull-requests", target: null });
-export const hashForPullRequestFiles = (pr: PullRequest, path: string | null = null, to: PageHash = hashForPage): string => to({ kind: "pull-requests", target: pr, files: { path } });
-/** Workspace `workspace`'s Routines tab, showing what `routine` names. */
-export const hashForRoutines = (workspace: string, routine: RoutineRoute = { kind: "list" }): string =>
-	hashForPage({ kind: "board", workspace, view: { tab: "routines", routine }, search: null, reply: null, session: null });
+export const hashForPullRequests = (target: PullRequest | null): string => hashForPage(target ? { kind: "pull-requests", target, files: null } : { kind: "pull-requests", target: null });
+export const hashForPullRequestFiles = (pr: PullRequest, path: string | null = null): string => hashForPage({ kind: "pull-requests", target: pr, files: { path } });
+/** Workspace `workspace`'s routines, the sidebar's workspace's for `null`, showing what `routine` names. */
+export const hashForRoutines = (workspace: string | null, routine: RoutineRoute = { kind: "list" }): string => hashForPage({ kind: "routines", workspace, routine });
 export const hashForNotifications = (): string => hashForPage({ kind: "notifications" });
 export const hashForSettings = (section: SettingsSection): string => hashForPage({ kind: "settings", section });
 export const hashForNewSession = ({ cwd = null, projectId = null }: Partial<NewSessionRoute> = {}): string => hashForPage({ kind: "new", cwd, projectId });
 export const hashForScheduled = (id: string): string => hashForPage({ kind: "scheduled", id });
-export const hashForProject = (open: string | null, to: PageHash = hashForPage): string => to({ kind: "projects", open });
+export const hashForProject = (open: string | null): string => hashForPage({ kind: "projects", open });
 
 /**
  * The route a hash names. A page's kind is its first segment. `#session/<id>` names a session by its id, which outlives

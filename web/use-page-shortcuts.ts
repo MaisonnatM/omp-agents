@@ -108,6 +108,11 @@ export function usePageShortcuts(input: PageShortcutInput): ReadonlySet<Shortcut
 				if (page?.kind === "pull-requests" && !page.target) return;
 				latest.current.showTab("pull-requests");
 			},
+			routines: () => {
+				const { page } = latest.current;
+				if (page?.kind === "routines" && page.routine.kind === "list") return;
+				latest.current.showTab("routines");
+			},
 			sessions: () => {
 				if (!latest.current.page) return;
 				latest.current.showTab("sessions");

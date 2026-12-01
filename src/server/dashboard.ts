@@ -6,7 +6,6 @@
  * No constructor calls either; nothing follows the registry, watches a directory, or publishes before {@link Dashboard.start}.
  */
 import type { Server } from "bun";
-import { doneQuietly } from "../../templates/omp/agent/extensions/board/log";
 import { ForeignUsage } from "../foreign/usage";
 import { flushJsonFiles } from "../fs";
 import { mergedPullRequests } from "../pull-requests";
@@ -21,7 +20,7 @@ import { keptSessions } from "../omp/rpc";
 import { renameSessionFile } from "../omp/sessions";
 import { listPrice, stopStats } from "../omp/stats";
 import { activityDb, endedWorktreesFile, HOME, interruptedFile, keepRebasedFile, machineFile, noticesFile, oldWorkspacesFile, pinsFile, preferencesFile, privateSessionsDir, processesFile, projectTrustFile, pullRequestWatchesFile, resourcesDir, reviewDraftsFile, routinesFile, scheduledFile, sessionEndInboxDir, serverLockFile, settingsSyncFile, settingsSyncRepo, sourceControlFile, workspaceFor, workspacesFile } from "../paths";
-import { type ModuleChanges, type ModuleRun, isStoredModuleId, moduleJoins, openModules, type StoredModuleId } from "../modules";
+import { type ModuleChanges, moduleJoins, openModules, type StoredModuleId } from "../modules";
 import { listReviewComments, listReviews, postReview, readReviewTarget, viewerLogin } from "../pull-request-review";
 import { worktreeAt } from "../git";
 import type { ServedBuild } from "../served-build";
@@ -121,10 +120,7 @@ export class Dashboard {
 		now: Date.now,
 		onChange: () => this.#broadcasts.pushList("review-drafts"),
 	});
-	// A trust the user gives here starts again the Board tasks that project's code refused.
-	readonly #projectTrust = new ProjectTrustFile(projectTrustFile, root => {
-		for (const run of this.#moduleRuns.values()) run.trusted?.(root);
-	});
+	readonly #projectTrust = new ProjectTrustFile(projectTrustFile);
 	readonly #admit = (dir: string): Promise<void> => this.#projectTrust.admit(dir);
 	readonly #onLiveUpdate: (instanceId: string, update: SessionUpdate) => void;
 	readonly #takeOver: () => void;
@@ -169,8 +165,6 @@ export class Dashboard {
 	readonly #lists: ListRegistry;
 	/** The inboxes the owner applies, each a tool's changes to one of the dashboard's files. */
 	readonly #inboxes: readonly JsonInboxDir<unknown>[];
-	/** What the modules do on their own, such as the Board's auto-start, wake, and lease sweep, by module id. */
-	#moduleRuns: ReadonlyMap<StoredModuleId, ModuleRun> = new Map();
 	readonly #worktrees: Worktrees;
 	/** omp's isolation sandboxes whose omp exited, removed once a day by the owner. */
 	readonly #isolationSweep: IsolationSweep;
@@ -247,13 +241,7 @@ export class Dashboard {
 			const prs = prWatchesFile.value.filter(watch => watch.sessionId === sessionId).map(watch => ({ pr: watch.pr, checks: watch.seen?.checks ?? null }));
 			return prs.length > 0 ? { kind: "pull-request", prs } : null;
 		};
-		const sessions = (this.#sessions = new LiveSessions(
-			(instanceId, update) => this.#onLiveUpdate(instanceId, update),
-			undefined,
-			undefined,
-			scheduledCheck,
-			(sessionId, since) => doneQuietly(this.#modules.board.value, sessionId, since),
-		));
+		const sessions = (this.#sessions = new LiveSessions((instanceId, update) => this.#onLiveUpdate(instanceId, update), undefined, undefined, scheduledCheck));
 		const { placement } = files.facts;
 		const { factsOf } = files;
 		const pathFor = (view: View): string | null =>
@@ -277,7 +265,6 @@ export class Dashboard {
 				files,
 				interrupted,
 				routines,
-				board: () => modules.board.value,
 				privateDeletes: () => this.#privateDeletes,
 			}),
 			() => this.#broadcasts.pushList("notices"),
@@ -303,10 +290,7 @@ export class Dashboard {
 			merges: { msg: () => ({ t: "merges", list: [...this.#mergeQueue.list] }) },
 			jobs: { msg: () => ({ t: "jobs", jobs: this.#sessions.jobs() }) },
 			"review-drafts": { msg: () => ({ t: "review-drafts", list: this.#reviewDrafts.list }), apply: edit => this.#reviewDrafts.edit(edit) },
-		}, modules, kind => {
-			this.#broadcasts.pushList(kind);
-			if (isStoredModuleId(kind)) this.#moduleRuns.get(kind)?.changed();
-		}, id => (ownerLock.held ? (this.#moduleRuns.get(id)?.held() ?? null) : null)));
+		}, modules, kind => this.#broadcasts.pushList(kind)));
 		const broadcasts = (this.#broadcasts = new Broadcasts({
 			roster: () => ({ hosts: sessions.rows(factsOf), error: this.#rosterError }),
 			past: () => files.past(sessions.sessionIds(), id => interrupted.has(id)),
@@ -417,7 +401,6 @@ export class Dashboard {
 			reach,
 			endLive: session => this.#endLive(session),
 			owner: () => ownerLock.held,
-			admit: this.#admit,
 			stopping: this.#stopping.signal,
 			holdsUnattended: () => {
 				const admitted = this.#processWatch.admit("unattended");
@@ -427,7 +410,6 @@ export class Dashboard {
 		const { runner, scheduledRunner, autoContinue } = work;
 		this.#runner = runner;
 		this.#scheduledRunner = scheduledRunner;
-		this.#moduleRuns = work.moduleRuns;
 		this.#takeOver = work.takeOver;
 		this.#autoContinue = autoContinue;
 		this.#mergeCleanup = work.mergeCleanup;
@@ -608,7 +590,6 @@ export class Dashboard {
 			console.log(`omp-agents: the server on port ${owner?.port ?? "?"} (pid ${owner?.pid ?? "?"}) runs routines and the file inboxes; this one takes over when it exits.`);
 		}
 		for (const inbox of this.#inboxes) inbox.watch();
-		for (const run of this.#moduleRuns.values()) run.start();
 		this.#endInbox.watch();
 		// Once the files are listed, so the notice names the sessions that stopped mid-turn with the last server.
 		await this.#notices.check(STOPPED_KINDS);
@@ -632,7 +613,6 @@ export class Dashboard {
 		this.#loops.stop();
 		this.#stopMergeQueue();
 		for (const inbox of this.#inboxes) inbox.stop();
-		for (const run of this.#moduleRuns.values()) run.stop();
 		this.#endInbox.stop();
 		await this.#sessions.dispose();
 		this.terminals.dispose();

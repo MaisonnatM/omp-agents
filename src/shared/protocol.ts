@@ -78,12 +78,8 @@ export type ServerMsg =
 	/** Answers the page's message tagged `ack` once its handler settled: `error` is why it threw, `null` when it did not. */
 	| { t: "done"; ack: number; error: string | null };
 
-/**
- * Stored module `id`'s state, whole, sent when a socket opens and after every change. `held` is why the module's own
- * work waits to start, such as a ready Board task under memory pressure, `null` when none waits; only the server that
- * runs the unattended work sends one, and it lives only in memory, never in the module's file.
- */
-export type ModuleMsg<I extends StoredModuleId = StoredModuleId> = { [K in I]: { t: "module"; id: K; value: ModuleValues[K]; held: string | null } }[I];
+/** Stored module `id`'s state, whole, sent when a socket opens and after every change. */
+export type ModuleMsg<I extends StoredModuleId = StoredModuleId> = { [K in I]: { t: "module"; id: K; value: ModuleValues[K] } }[I];
 /** Change stored module `id`'s state by `change`, which that module parses; every socket then gets the state as it is after. A refused change changes nothing. */
 export type ModuleChangeMsg<I extends StoredModuleId = StoredModuleId> = { [K in I]: { t: "module-change"; id: K; change: ModuleChanges[K] } }[I];
 

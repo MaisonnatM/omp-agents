@@ -125,7 +125,7 @@ function RunStrip({ runs, picked, now, onPick }: RunStripProps) {
 /** The detail's third line for the screen reader, in place of its marks: what else starts it, and what it does. */
 function marksSentence(routine: Routine): string {
 	const triggers = routine.triggers.map(({ kind }) => TRIGGER_MARKS[kind].name);
-	const does = routine.task.kind === "prompt" ? "Posts the instructions" : "Runs the command";
+	const does = routine.task.kind === "prompt" ? "Starts a session on the instructions" : "Runs the command";
 	return triggers.length > 0 ? `Starts on ${triggers.join(", ")}. ${does}:` : `${does}:`;
 }
 

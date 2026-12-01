@@ -46,7 +46,7 @@ function packageDirOf(file: string, parent: string, stop: string | null): string
 
 /**
  * The agent code a session in `cwd` would load that the project put there, and the land config at the top of its
- * checkout, whose setup and checks the Board runs, sorted by kind, then id. `top` is the realpath of the top of `cwd`'s
+ * checkout, whose setup and checks the `land` tool runs, sorted by kind, then id. `top` is the realpath of the top of `cwd`'s
  * checkout: a file's id is its path from `top` with `/` separators, so every checkout of a repository names a piece
  * alike, and a file outside `top` keeps its absolute realpath.
  */

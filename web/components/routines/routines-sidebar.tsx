@@ -1,7 +1,8 @@
-/** A Workspace's routines down the left of its Routines tab: a header with New routine, then a line per routine, the open one marked. */
+/** A Workspace's routines down the left of the Routines page: a header with New routine, then a line per routine, the open one marked. */
 import { IconPlusSmall } from "central-icons";
 import type { KeyboardEvent } from "react";
 import { type Routine, runsHere } from "../../../src/routines";
+import { workspaceName } from "../../../src/shared/workspaces";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { activityControl } from "../../activity";
@@ -19,7 +20,7 @@ function moveBetweenNames(event: KeyboardEvent<HTMLUListElement>): void {
 }
 
 interface RoutinesSidebarProps {
-	/** The Workspace's directory, which its routines post in. */
+	/** The Workspace's directory, where its routines start sessions. */
 	workspace: string;
 	routines: Routine[];
 	/** Why the queued runs wait to start, such as memory pressure; `null` when none waits. */
@@ -38,14 +39,14 @@ export function RoutinesSidebar({ workspace, routines, held, openId, className }
 					<h2 id="routines-sidebar-title" className="text-sm font-semibold">
 						Routines
 					</h2>
-					<p className="text-xs text-muted-foreground tabular-nums">
-						{runningHere} of {routines.length} on schedule
+					<p className="truncate text-xs text-muted-foreground tabular-nums" title={workspace}>
+						{workspaceName(workspace)} · {runningHere} of {routines.length} on schedule
 					</p>
 				</div>
 				<Button {...activityControl("routines.new")} variant="outline" size="compact" leadingIcon={IconPlusSmall} render={<a href={hashForRoutines(workspace, { kind: "new" })} />}>New</Button>
 			</header>
 			{routines.length === 0 ? (
-				<p className="px-3 py-6 text-sm text-pretty text-muted-foreground">No routines yet. A routine posts a Board task here on its schedules or its triggers. New makes one.</p>
+				<p className="px-3 py-6 text-sm text-pretty text-muted-foreground">No routines yet. A routine starts a session here on its schedules or its triggers. New makes one.</p>
 			) : (
 				<ul onKeyDown={moveBetweenNames} className="min-h-0 flex-1 space-y-px overflow-y-auto p-1.5">
 					{routines.map(routine => (

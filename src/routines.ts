@@ -1,6 +1,29 @@
 /** The rules of routines: when one is due, how a change edits the list, and which routine the page and `routines.json` may hold. */
-import { type BoardLaunch, parseLaunch } from "../templates/omp/agent/extensions/board/log";
 import { fields, isNonEmpty, isNumber, isObject, isSafeInteger, isString, nullable, oneOf, parseAll, type Parsed } from "./json";
+import type { ModelOption } from "./shared/models";
+
+/** The model, thinking level, and skill a routine's sessions start on; `null` for omp's default of each. */
+export interface RoutineLaunch {
+	model: ModelOption | null;
+	thinking: string | null;
+	skill: string | null;
+}
+
+/** A launch's text field: `null` when left out, `false` when it is no non-empty string of at most 200 characters. */
+const launchText = (value: unknown): string | null | false => (value === null || value === undefined ? null : typeof value === "string" && value !== "" && value.length <= 200 ? value : false);
+
+/** A routine's launch as `routines.json` keeps it: `undefined` when left out, `null` when it is malformed. */
+export function parseLaunch(value: unknown): RoutineLaunch | undefined | null {
+	if (value === undefined) return undefined;
+	if (!isObject(value)) return null;
+	const { model } = value;
+	const thinking = launchText(value.thinking);
+	const skill = launchText(value.skill);
+	const provider = isObject(model) ? launchText(model.provider) : false;
+	const id = isObject(model) ? launchText(model.id) : false;
+	const picked = model === null || model === undefined ? null : provider && id ? { provider, id } : false;
+	return thinking === false || skill === false || picked === false ? null : { model: picked, thinking, skill };
+}
 
 export type Weekday = 0 | 1 | 2 | 3 | 4 | 5 | 6;
 
@@ -49,20 +72,17 @@ export interface TriggerEvent {
 export const MAX_TRIGGER_EVENTS = 10;
 export const MAX_TRIGGER_DETAIL = 2_000;
 
-/**
- * What a run posts as a Board task in the routine's Workspace, which a session then works on; a run replies on the
- * routine's own Board task instead while that is not done.
- */
+/** What a run of the routine does in its Workspace; either way, it ends in a new session there. */
 export type RoutineTask =
-	/** `prompt` is the Board task's text, with what the routine's triggers saw. */
+	/** `prompt` is what the run's session starts on, with what the routine's triggers saw. */
 	| { kind: "prompt"; prompt: string }
-	/** `command` through `sh -c` in the Workspace, with no omp session; its report, below `prompt` when there is one, is then posted:
+	/** `command` through `sh -c` in the Workspace, with no omp session; a new session then starts on its report, below `prompt` when there is one:
 	 * with `post: "failures"` only when it did not exit 0, and with `post: "changes"` also when it exited 0 with output other than the
-	 * last run's, so a check posts only on news. No `post` posts every run.
+	 * last run's, so a check starts a session only on news. No `post` starts one every run.
 	 */
 	| { kind: "command"; command: string; post?: CommandPost; prompt?: string };
 
-/** When a command run posts its report as a Board task, beside every run. */
+/** When a command run starts a session on its report, beside every run. */
 export const COMMAND_POSTS = ["failures", "changes"] as const;
 export type CommandPost = (typeof COMMAND_POSTS)[number];
 
@@ -83,15 +103,16 @@ export type CommandRun =
 	| { phase: "failed"; error: string; startedAt: number; endedAt: number };
 
 /**
- * Where a claimed run stands: `queued` until a tick starts it, then `sending` while it posts, `posted` once it posted
- * Board task `task` or replied on it, or its `command`, with the Board task its report went to, if it posted. A run
- * that started nothing is `failed`, with its `errors` saying why; so is one a stopped server left `sending`.
+ * Where a claimed run stands: `queued` until a tick starts it, then `sending` while its session starts, `started` once
+ * session `sessionId` started on it, or its `command`, with the session its report started, if any. A run that started
+ * nothing is `failed`, with its `errors` saying why; so is one a stopped server left `sending`. A run from before
+ * routines started sessions has no `sessionId`.
  */
 export type RoutineOutcome =
 	| { kind: "queued" }
 	| { kind: "sending" }
-	| { kind: "posted"; task: number }
-	| { kind: "command"; run: CommandRun; task?: number }
+	| { kind: "started"; sessionId?: string }
+	| { kind: "command"; run: CommandRun; sessionId?: string }
 	| { kind: "failed" };
 
 export interface RoutineRun {
@@ -100,7 +121,7 @@ export interface RoutineRun {
 	errors: string[];
 	/** What the routine's triggers saw that started this run; empty for a run a schedule or **Run now** started. */
 	triggeredBy: TriggerEvent[];
-	/** What the session on the run's Board task spent on it, once that turn ended; left out before then and for a run that posted nothing. */
+	/** What the run's session spent on its first turn, once that turn ended; left out before then and for a run that started no session. */
 	usage?: RunUsage;
 }
 
@@ -112,13 +133,13 @@ export interface RunUsage {
 
 export const isRunUsage = fields<RunUsage>({ tokens: isNumber, cost: isNumber });
 
-/** A Workspace's routine: on its schedules, or when its triggers see something happen, a run posts a Board task in the Workspace, or runs a command there. */
+/** A Workspace's routine: on its schedules, or when its triggers see something happen, a run starts a session in the Workspace, or runs a command there. */
 export interface Routine {
 	id: string;
-	/** The Workspace it posts to and runs its command in: a repository's main checkout, or a directory outside git. */
+	/** The Workspace its sessions start and its command runs in: a repository's main checkout, or a directory outside git. */
 	workspace: string;
-	/** The model and thinking level of the sessions on its Board tasks; left out for omp's defaults. */
-	launch?: BoardLaunch;
+	/** The model, thinking level, and skill its sessions start on; left out for omp's defaults. */
+	launch?: RoutineLaunch;
 	name: string;
 	/** Empty when the routine runs only on its triggers. It has at least one schedule or trigger. */
 	schedules: Schedule[];

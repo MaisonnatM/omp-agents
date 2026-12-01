@@ -1,21 +1,20 @@
-/** A Workspace's Routines tab on its Board: its routines in a sidebar on the left, and on the right the open routine, a routine's editor, new or saved, or a missing-routine notice. */
+/** The Routines page, a Workspace's routines: a sidebar of them on the left, and on the right the open routine, a routine's editor, new or saved, or a missing-routine notice. */
 import { IconChevronLeftSmall } from "central-icons";
 import { type ReactNode, useEffect, useState } from "react";
 import type { Routine, RoutineSpec } from "../../../src/routines";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { draftOf, newDraft, type RoutineDraft } from "../../routines-model";
-import { hashForRoutines } from "../../routing";
+import { hashForRoutines, type RoutineRoute } from "../../routing";
 import { useAction } from "../../use-action";
 import { useMinute } from "../../use-minute";
-import type { RoutineRoute } from "../board/module";
 import { useDashboardActions } from "../dashboard-context";
 import { PageFrame } from "../list-page";
 import { RoutineEditor } from "./routine-editor";
 import { RoutineDetail } from "./routine-row";
 import { RoutinesSidebar } from "./routines-sidebar";
 
-/** The editor of a routine, new or saved; the routine opens in its Workspace's tab once the server has saved it, and a refused save says why. */
+/** The editor of a routine, new or saved; the routine opens on the Routines page once the server has saved it, and a refused save says why. */
 function RoutineEditorPage({
 	workspace,
 	initial,
@@ -62,11 +61,11 @@ function MissingRoutine({ workspace }: { workspace: string }) {
 	);
 }
 
-interface RoutinesTabProps {
+interface RoutinesPageProps {
 	/** The Workspace's directory. */
 	workspace: string;
 	route: RoutineRoute;
-	/** Every routine; the tab shows the Workspace's. */
+	/** Every routine; the page shows the Workspace's. */
 	routines: Routine[];
 	/** Why the queued runs wait to start, such as memory pressure; `null` when none waits. */
 	held: string | null;
@@ -74,7 +73,7 @@ interface RoutinesTabProps {
 }
 
 /** The right pane's content for `route`. */
-function OpenPane({ workspace, route, here, held, connected }: RoutinesTabProps & { here: Routine[] }): ReactNode {
+function OpenPane({ workspace, route, here, held, connected }: RoutinesPageProps & { here: Routine[] }): ReactNode {
 	const now = useMinute();
 	switch (route.kind) {
 		case "list":
@@ -110,7 +109,7 @@ function OpenPane({ workspace, route, here, held, connected }: RoutinesTabProps 
 	}
 }
 
-export function RoutinesTab(props: RoutinesTabProps) {
+export function RoutinesPage(props: RoutinesPageProps) {
 	const { workspace, route, routines, held } = props;
 	const here = routines.filter(routine => routine.workspace === workspace);
 	const named = route.kind === "open" || route.kind === "edit" ? route.id : null;
@@ -123,7 +122,7 @@ export function RoutinesTab(props: RoutinesTabProps) {
 	const listing = route.kind === "list";
 	return (
 		<div className="flex h-full min-h-0 flex-1">
-			{/* On a narrow screen the sidebar fills the tab until a routine opens, which then fills it with a way back. */}
+			{/* On a narrow screen the sidebar fills the page until a routine opens, which then fills it with a way back. */}
 			<RoutinesSidebar workspace={workspace} routines={here} held={held} openId={named} className={cn("w-full shrink-0 md:w-72", !listing && "max-md:hidden")} />
 			<div className={cn("flex min-h-0 min-w-0 flex-1 flex-col", listing && "max-md:hidden")}>
 				{!listing && (

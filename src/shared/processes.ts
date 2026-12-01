@@ -80,18 +80,3 @@ export function parseProcessSettings(value: unknown): Parsed<ProcessSettings> {
 	const hours = STOP_IDLE_SESSION_CHOICES.find(choice => choice === value.stopIdleSessionsAfterHours);
 	return minutes === undefined || hours === undefined ? null : { ok: { stopIdleAfterMinutes: minutes, stopIdleSessionsAfterHours: hours } };
 }
-
-/** A Board task's playground: its branch's dev server, which the Board task owns and which outlives its sessions. */
-export interface BoardPlayground {
-	task: number;
-	port: number;
-	/** In ms since the epoch. */
-	startedAt: number;
-}
-
-/** Which Board task's playground `PUT /api/board/playgrounds` acts on, and the worktree on `branch` it runs in. */
-export interface BoardPlaygroundRequest {
-	task: number;
-	workspace: string;
-	branch: string;
-}

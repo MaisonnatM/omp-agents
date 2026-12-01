@@ -1,6 +1,6 @@
 /**
  * The `save_routine` and `delete_routine` tools a dashboard session gets, which add, change, and delete the routines of
- * the Workspace the session works in, as the Routines tab of that Workspace's Board would. A routine of another
+ * the Workspace the session works in, as its Routines tab would. A routine of another
  * Workspace is out of reach, and a new one gets the session's Workspace.
  */
 import { randomUUID } from "node:crypto";
@@ -61,9 +61,9 @@ export class SessionRoutines {
 			name: SAVE_ROUTINE_TOOL,
 			label: "Save routine",
 			description: [
-				"Add a routine to the Workspace this session works in, or change one of its routines, as the user would on the Routines tab of that Workspace's Board.",
-				"On its schedules, or when its triggers see something happen, a run posts a Board task in the Workspace with the routine's prompt, and a fresh session works on it; while the routine's last Board task is not done, a run replies on it instead.",
-				"A command routine runs its shell command in the Workspace first and posts its prompt and the command's report, as its `post` rule allows: always, only failures, or only when the output changed.",
+				"Add a routine to the Workspace this session works in, or change one of its routines, as the user would on that Workspace's Routines tab.",
+				"On its schedules, or when its triggers see something happen, a run starts a new session in the Workspace with the routine's prompt.",
+				"A command routine runs its shell command in the Workspace first and starts a session with its prompt and the command's report, as its `post` rule allows: always, only failures, or only when the output changed.",
 				"Each result, and each refusal of an unknown `id`, lists the Workspace's routines by id and name; to list them without changing anything, call `delete_routine` with an empty `id`. Pass null as `id` to add one.",
 				"Save only what the user asked for; a new routine is disabled unless they asked to turn it on.",
 			].join(" "),
@@ -83,7 +83,7 @@ export class SessionRoutines {
 						type: "object",
 						description: `\`{"kind":"prompt","prompt":text}\`, or \`{"kind":"command","command":sh,"post":"failures"|"changes" (omit to post every run),"prompt":text (optional)}\`. A prompt is at most ${MAX_PROMPT_LENGTH} characters.`,
 					},
-					launch: { type: ["object", "null"], description: 'null for omp\'s defaults, or `{"model":{"provider":p,"id":m} or null,"thinking":level or null,"skill":name or null}` for the sessions on its Board tasks.' },
+					launch: { type: ["object", "null"], description: 'null for omp\'s defaults, or `{"model":{"provider":p,"id":m} or null,"thinking":level or null,"skill":name or null}` for the sessions its runs start.' },
 				},
 				required: ["id", "name", "enabled", "schedules", "triggers", "task", "launch"],
 				additionalProperties: false,

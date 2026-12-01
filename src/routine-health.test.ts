@@ -29,20 +29,20 @@ const command = (hoursAgo: number, ms = 10 * MINUTE, code = 0): RoutineRun => {
 	return { at, outcome: { kind: "command", run: { phase: "exited", code, output: "", startedAt: at, endedAt: at + ms } }, errors: [], triggeredBy: [] };
 };
 
-/** A prompt run claimed `hoursAgo` hours before {@link NOW}, posted as Board task #1. */
-const posted = (hoursAgo: number): RoutineRun => ({ at: NOW - hoursAgo * HOUR, outcome: { kind: "posted", task: 1 }, errors: [], triggeredBy: [] });
+/** A prompt run claimed `hoursAgo` hours before {@link NOW}, which started session `s1`. */
+const started = (hoursAgo: number): RoutineRun => ({ at: NOW - hoursAgo * HOUR, outcome: { kind: "started", sessionId: "s1" }, errors: [], triggeredBy: [] });
 
 /** Hourly runs 2 to 6 hours ago, each taking ten minutes. */
 const usual = (): RoutineRun[] => [2, 3, 4, 5, 6].map(hoursAgo => command(hoursAgo));
 
 const noTurn: TurnOf = () => null;
-const turn = (fields: Partial<RunTurn> = {}): TurnOf => () => ({ replied: true, quiet: false, failed: false, ms: 5 * MINUTE, usage: { tokens: 0, cost: 0 }, ...fields });
+const turn = (fields: Partial<RunTurn> = {}): TurnOf => () => ({ failed: false, ms: 5 * MINUTE, usage: { tokens: 0, cost: 0 }, ...fields });
 
 describe("erroredRuns", () => {
 	test("a command that exited non-zero, a run with errors, and a run that failed to start each errored", () => {
 		const runs = usual();
 		runs[0] = command(2, 10 * MINUTE, 1);
-		runs[1] = { ...command(3), errors: ["The run could not be posted to the Board: The Board is full."] };
+		runs[1] = { ...command(3), errors: ["The run could not start a session: The Workspace is gone."] };
 		runs[2] = { ...command(4), outcome: { kind: "failed" } };
 		expect(erroredRuns([routine({ runs })], NOW, noTurn).map(({ at }) => (NOW - at) / HOUR)).toEqual([4, 3, 2]);
 	});
@@ -54,10 +54,9 @@ describe("erroredRuns", () => {
 		expect(erroredRuns([routine({ runs: [queued] })], NOW, noTurn)).toEqual([]);
 	});
 
-	test("a prompt run is listed only when a provider's error ended its session's turn, not when the session ended with no reply", () => {
-		const prompt = routine({ task: { kind: "prompt", prompt: "Summarize the inbox." }, runs: [posted(2)] });
-		expect(erroredRuns([prompt], NOW, turn({ replied: false, failed: true }))).toEqual([{ workspace: WORKSPACE, routineId: "r1", name: "Digest", at: NOW - 2 * HOUR }]);
-		expect(erroredRuns([prompt], NOW, turn({ replied: false }))).toEqual([]);
+	test("a prompt run is listed only when a provider's error ended its session's turn", () => {
+		const prompt = routine({ task: { kind: "prompt", prompt: "Summarize the inbox." }, runs: [started(2)] });
+		expect(erroredRuns([prompt], NOW, turn({ failed: true }))).toEqual([{ workspace: WORKSPACE, routineId: "r1", name: "Digest", at: NOW - 2 * HOUR }]);
 		expect(erroredRuns([prompt], NOW, turn())).toEqual([]);
 		expect(erroredRuns([prompt], NOW, noTurn)).toEqual([]);
 	});
@@ -77,7 +76,7 @@ describe("erroredRuns", () => {
 		const failures = routine({ task: { kind: "command", command: "check", post: "failures" }, runs: [handOff, ...usual().slice(1)] });
 		expect(erroredRuns([failures], NOW, noTurn)).toEqual([]);
 		expect(erroredRuns([{ ...failures, task: { kind: "command", command: "check" } }], NOW, noTurn)).toHaveLength(1);
-		const alsoFailed = { ...failures, runs: [{ ...handOff, errors: [...handOff.errors, "The run could not be posted to the Board: The Board is full."] }, ...usual().slice(1)] };
+		const alsoFailed = { ...failures, runs: [{ ...handOff, errors: [...handOff.errors, "The run could not start a session: The Workspace is gone."] }, ...usual().slice(1)] };
 		expect(erroredRuns([alsoFailed], NOW, noTurn)).toHaveLength(1);
 	});
 });

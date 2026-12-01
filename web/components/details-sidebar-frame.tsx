@@ -56,8 +56,6 @@ interface DetailsSidebarFrameProps<T extends string> {
 	tabs: readonly DetailsTab<T>[];
 	/** What the + menu lists after the tabs for the search `query`, such as a session's subagents and terminals, each section after a separator; `null` when nothing matches. */
 	menuSections?: (query: string) => ReactNode;
-	/** What the header shows at its far end, after the + menu, such as the Board thread's close button. */
-	trailing?: ReactNode;
 }
 
 /** Whether any of `texts` holds `query`, ignoring case; an empty query matches everything. */
@@ -195,7 +193,7 @@ function OpenTabMenu<T extends string>({ tabs, active, onPick, sections }: { tab
 	);
 }
 
-export function DetailsSidebarFrame<T extends string>({ label, storageKey, defaultTab, cwd, tabs, menuSections, trailing }: DetailsSidebarFrameProps<T>) {
+export function DetailsSidebarFrame<T extends string>({ label, storageKey, defaultTab, cwd, tabs, menuSections }: DetailsSidebarFrameProps<T>) {
 	const [stored, setStored] = useStoredState(storageKey, decodeDetailsTabs, encodeDetailsTabs);
 	// Resolved each render: a stored tab that shows only once its items arrive, such as Pull requests, comes back then.
 	const first = tabs.find(each => each.value === defaultTab);
@@ -250,7 +248,6 @@ export function DetailsSidebarFrame<T extends string>({ label, storageKey, defau
 						))}
 					</TabsPrimitive.TabsList>
 					<OpenTabMenu tabs={tabs} active={active} onPick={pick} sections={menuSections} />
-					{trailing && <div className="ml-auto flex shrink-0 items-center">{trailing}</div>}
 				</SidebarHeader>
 				{shown.map(each => {
 					// Once shown, a kept panel stays mounted, hidden while another tab shows.

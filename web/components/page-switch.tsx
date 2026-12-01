@@ -7,8 +7,6 @@ import { useModulesOff } from "../modules-off";
 import type { SplitAxis } from "../pane-navigation";
 import type { Layout, Page } from "../routing";
 import { hashForNewSession } from "../routing";
-import { BOARD_PAGE } from "./board/module";
-import type { SectionTarget } from "../section";
 import type { StartOf } from "../starts";
 import type { WorkspaceScope } from "../use-workspace-scope";
 import { useDashboardActions } from "./dashboard-context";
@@ -18,7 +16,7 @@ import { ModulePageView } from "./module-views";
 import { PullRequestsPage } from "./pull-requests/pull-requests-page";
 import { NewSession } from "./new-session";
 import { NotificationsPage } from "./notices";
-
+import { RoutinesPage } from "./routines/routines-page";
 import { PaneGrid } from "./pane-grid";
 import { SettingsPage } from "./settings/settings-page";
 import { ScheduledSession } from "./scheduled-session";
@@ -27,7 +25,7 @@ import { useScheduleSend } from "./scheduled";
 /** The page state's fields the pages read, each the same object until it changes, so a socket update to any other field skips the page. */
 type PageState = Pick<
 	DashboardState,
-	"hosts" | "past" | "lastHosts" | "layout" | "splits" | "models" | "modules" | "routines" | "held" | "workspaceList" | "trustedProjects" | "newSessionCompletions" | "connected" | "listed" | "rosterError" | "notices"
+	"hosts" | "past" | "lastHosts" | "layout" | "splits" | "models" | "modules" | "routines" | "held" | "workspaceList" | "trustedProjects" | "newSessionCompletions" | "connected" | "rosterError" | "notices"
 >;
 
 interface PageSwitchProps extends PageState {
@@ -38,8 +36,6 @@ interface PageSwitchProps extends PageState {
 	scope: WorkspaceScope;
 	/** Where a new session starts when nothing picks a directory. */
 	defaultWorkspace: string;
-	/** The page section a sidebar link last chose. */
-	sectionTarget: SectionTarget | null;
 	maximized: boolean;
 	/** The right sidebar shows the focused session's details. */
 	hasDetails: boolean;
@@ -66,13 +62,11 @@ export const PageSwitch = memo(function PageSwitch({
 	trustedProjects,
 	newSessionCompletions,
 	connected,
-	listed,
 	rosterError,
 	notices,
 	newStart,
 	scope,
 	defaultWorkspace,
-	sectionTarget,
 	maximized,
 	hasDetails,
 	rightOpen,
@@ -85,27 +79,10 @@ export const PageSwitch = memo(function PageSwitch({
 	const scheduleSend = useScheduleSend();
 	const [modulesOff] = useModulesOff();
 	const { visible, workspaces, workspace, pickWorkspace } = scope;
-	// With no pane open, the home is the Board of the selected Workspace while the Board is on.
-	const shown: Page | null = page ?? (layout.panes.length === 0 && !modulesOff.has("board") ? { kind: "board", ...BOARD_PAGE.home } : null);
+	const shown = page;
 	if (shown && isModulePage(shown)) {
 		if (modulesOff.has(shown.kind)) return <ModuleOffPage page={shown} />;
-		const core = {
-			routines,
-			held,
-			projects: modules.projects,
-			listed,
-			workspace,
-			workspaces,
-			onPickWorkspace: pickWorkspace,
-			hosts: visible.hosts,
-			models,
-			sessions: { hosts, past },
-			section: sectionTarget,
-			newSessionCompletions,
-			defaultWorkspace,
-			connected,
-		};
-		return <ModulePageView page={shown} states={modules} disabled={!connected} core={core} />;
+		return <ModulePageView page={shown} states={modules} disabled={!connected} core={{ sessions: { hosts, past } }} />;
 	}
 	switch (shown?.kind) {
 		case "new": {
@@ -136,11 +113,11 @@ export const PageSwitch = memo(function PageSwitch({
 		case "scheduled":
 			return <ScheduledSession id={shown.id} workspaces={workspaces} connected={connected} completions={newSessionCompletions} />;
 		case "settings":
-			return (
-				<SettingsPage section={shown.section} cwd={workspace} workspaces={workspaces} scope={{ kind: "all", onPickWorkspace: pickWorkspace, workspaceList, trustedProjects }} />
-			);
+			return <SettingsPage section={shown.section} cwd={workspace} workspaces={workspaces} onPickWorkspace={pickWorkspace} workspaceList={workspaceList} trustedProjects={trustedProjects} />;
 		case "pull-requests":
 			return <PullRequestsPage hosts={visible.hosts} past={visible.past} route={shown} />;
+		case "routines":
+			return <RoutinesPage workspace={shown.workspace ?? workspace ?? defaultWorkspace} route={shown.routine} routines={routines} held={held} connected={connected} />;
 		case "notifications":
 			return <NotificationsPage notices={notices} />;
 		// Get started is a dialog over the home, which `GetStarted` in `web/app.tsx` draws.

@@ -92,7 +92,7 @@ export function planDevServer(files: Readonly<Record<string, string>>, port: num
 const PORTS = { from: 20_000, to: 39_999 };
 
 /**
- * Starts the dev server of the project in `dir` as a service `owner`, an omp session id or a Board task's playground owner, owns, through `start`,
+ * Starts the dev server of the project in `dir` as a service `owner`, an omp session id, owns, through `start`,
  * on `port` when given, else a free one, and answers its port and command, else why it was left to the session: the plan's reason, or the daemon's failure or the
  * output of a server that ended. A failure to read the project or find a port rejects, as the dashboard's own fault.
  */

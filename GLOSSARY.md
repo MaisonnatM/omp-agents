@@ -110,7 +110,7 @@ Opening a page or session shows it in the tab on screen, and a session another t
 _Avoid_: Title bar, tab strip, browser tabs
 
 **Roster**:
-The sessions of the selected Workspace, as a Workspace's **Sessions** tab on the Board lists them, or the sidebar while the Board is off: its running, interrupted, and pinned sessions, and the ended ones under **Past**.
+The sessions of the selected Workspace, as the sidebar lists them: its running, interrupted, and pinned sessions, and the ended ones under **Past**.
 _Avoid_: Session list, inbox
 
 
@@ -119,7 +119,7 @@ A repository's main checkout, or a directory outside git, that sessions run in, 
 _Avoid_: repo, folder
 
 **General workspace**:
-The Workspace named `general`, backed by `~/code` and pinned first on the Board, where every session that ran in a home folder directory outside every repository, such as `~`, `~/code`, or `~/tmp`, counts; its Board tasks run in `~/code` with no worktree or branch, and routines marked "Add to every new Workspace" are not copied into it.
+The Workspace named `general`, backed by `~/code`, where every session that ran in a home folder directory outside every repository, such as `~`, `~/code`, or `~/tmp`, counts; routines marked "Add to every new Workspace" are not copied into it.
 _Avoid_: misc workspace
 
 **Project code**:
@@ -133,10 +133,6 @@ _Avoid_: Allowed project, approved folder, trusted workspace
 **Pin**:
 A session id the server keeps at the top of the roster in every window.
 _Avoid_: Favorite, bookmark
-
-**Quick link**:
-A web address with a name that you keep in the row under a Workspace's tabs on the Board, as a Slack channel's bookmarks.
-_Avoid_: Bookmark (the Memory page's browser and x.com bookmarks)
 
 **Notice**:
 An entry on the Notifications page: what a check found or how an update went.
@@ -166,8 +162,8 @@ _Avoid_: Device (see **Paired phone**), device preset, viewport, breakpoint
 ## Unattended work
 
 **Routine**:
-A task a Workspace does on its schedules, its triggers, or both: each run posts a Board task there, or replies on the routine's Board task that is not done yet, and a session takes it like any Board task.
-Its task is a message, or a shell command whose report it posts.
+A task a Workspace does on its schedules, its triggers, or both: each run starts a new session there with the routine's message.
+Its task is a message, or a shell command whose report the session gets with the message.
 Every routine belongs to one Workspace.
 A routine marked "Add to every new Workspace" is copied into each Workspace you start working in, and each copy is its own routine.
 _Avoid_: Cron job, automation
@@ -193,20 +189,6 @@ _Avoid_: Memory cleanup, consolidation, memory review
 **Owner**:
 The one server that holds `server.lock` and runs the unattended work.
 _Avoid_: Leader, primary
-
-## Board
-
-**Board**:
-The page and store where you and your sessions post Board tasks for each other, one list per Workspace, kept as an append-only event log in `board-events.jsonl`.
-_Avoid_: Channel, chat, Slack
-
-**Board task**:
-One message on the Board that asks for work: a title, labels, and the Board tasks it needs done first; a new session starts on it once it is ready.
-_Avoid_: Task (omp's task tool), todo (omp's todo tool), ticket, issue
-
-**Board thread**:
-A Board task and the replies under it: what you and its sessions said, ending on the outcome of the session that did the work.
-_Avoid_: Thread (alone), conversation, session
 
 ## Sport
 
