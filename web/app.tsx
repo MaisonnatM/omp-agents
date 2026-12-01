@@ -223,7 +223,7 @@ export function App() {
 		(): DashboardStatus => ({ connected: state.connected, starts: { fork, resume, quick, pullRequestNew, resumeAll }, ending: state.ending, pullRequestsScope, scope: windowScope, merges: state.merges, reviewDrafts: state.reviewDrafts }),
 		[state.connected, fork, resume, quick, pullRequestNew, resumeAll, state.ending, pullRequestsScope, windowScope, state.merges, state.reviewDrafts],
 	);
-	const mentionLists = useMemo(() => ({ hosts: visible.hosts, past: visible.past, projects }), [visible, projects]);
+	const mentionLists = useMemo(() => ({ hosts: visible.hosts, past: visible.past, projects: rosterProjects }), [visible, rosterProjects]);
 
 	const listPage = listPageOf(page, row);
 	const pageArea = useRef<HTMLDivElement>(null);

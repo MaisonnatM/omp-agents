@@ -17,7 +17,7 @@ export type CategoryId = "file" | "pull-request" | "project" | "session";
 export interface MentionLists {
 	hosts: RosterHost[];
 	past: PastSession[];
-	/** The open projects of every Workspace. */
+	/** The open projects of the selected Workspace and those that belong to every Workspace, as the sidebar shows them. */
 	projects: readonly Project[];
 }
 
