@@ -312,7 +312,7 @@ export class SelfUpdate {
 			const blocked = journal.blocking(to);
 			if (blocked) {
 				const { failure, error } = blocked.failed;
-				const last = error === null ? "" : ` Its last error was "${error}".`;
+				const last = error === null ? "" : ` Its last output was "${error}".`;
 				throw new UpdateRefused(`${didNotStart({ commit: to, failure })}, so omp-agents went back to ${shortCommit(blocked.move.from)}.${last} Update dashboard runs again once origin/${build.branch} has a newer commit.`);
 			}
 			const move: Move = { branch: build.branch, from: build.commit, to, lockChanged };

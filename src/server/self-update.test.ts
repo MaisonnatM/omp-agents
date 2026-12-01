@@ -283,7 +283,7 @@ describe("SelfUpdate", () => {
 		const failed = { commit: tip, failure: "exited with code 1" };
 		expect(await update.news()).toEqual({ kind: "dashboard-failed", branch: "main", running: build.commit, failed });
 		expect(await update.status()).toMatchObject({ failed });
-		expect(await refusal(update.update())).toStartWith(`${tip.slice(0, 7)} did not start (exited with code 1), so omp-agents went back to ${build.commit.slice(0, 7)}. Its last error was "TypeError: boom`);
+		expect(await refusal(update.update())).toStartWith(`${tip.slice(0, 7)} did not start (exited with code 1), so omp-agents went back to ${build.commit.slice(0, 7)}. Its last output was "TypeError: boom`);
 		expect(await head(build.dir)).toBe(build.commit);
 
 		const later = await push(pusher, "b");

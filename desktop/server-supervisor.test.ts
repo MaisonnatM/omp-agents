@@ -130,6 +130,17 @@ describe("ServerSupervisor", () => {
 		expect(journal.read()).toMatchObject({ state: "rolled-back", move, failed: { failure: "exited with code 1", error: expect.stringContaining("TypeError: boom") } });
 	});
 
+	test("keeps the last line an update's build printed when it went silent without an error", async () => {
+		const { dir, move, journal } = await handedOver(`console.log("attaching sessions"); setInterval(() => {}, 1000);`);
+		const supervisor = new ServerSupervisor({ command: { bun: process.execPath, args: ["server.ts"], cwd: dir, env: {}, port: PORT }, checkout: dir, readyTimeoutMs: 500 });
+		const { promise: listening, resolve } = Promise.withResolvers<void>();
+		supervisor.start(event => event.kind === "listening" && resolve());
+		await listening;
+		await supervisor.stop();
+		expect(await headOf(dir)).toBe(move.from);
+		expect(journal.read()).toMatchObject({ state: "rolled-back", move, failed: { failure: "did not answer within 0.5 s", error: "attaching sessions" } });
+	});
+
 	test("leaves the update alone when a server stops after it listened, before it announced a restart into the new build", async () => {
 		const { dir, move, journal } = await handedOver(`throw new TypeError("boom");`);
 		const supervisor = new ServerSupervisor({ command: serverOf(crashing, dir), checkout: dir, policy: { delaysMs: [10], windowMs: 60_000 } });
