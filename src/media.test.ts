@@ -201,4 +201,43 @@ describe("MediaTree", () => {
 			["https://github.com/acme/app/pull/42", null],
 		]);
 	});
+
+	test("collects the items a call names by number, ID, or query: in the repository of the call's directory, from shell `gh` and MCP commands, and from the results of reads, lists, and searches", async () => {
+		const { path } = session();
+		const at = "2026-10-05T10:01:00Z";
+		writeFileSync(
+			path,
+			header("/work/app") +
+				call("c1", "read", { path: "pr://42/diff" }) +
+				textResult("c1", "read", "diff", at) +
+				call("c2", "read", { path: "git://commit/abc1234" }) +
+				textResult("c2", "read", "commit", at) +
+				call("c3", "bash", { command: "gh pr view 7 -R other/lib --json url && gh issue view 9 | head" }) +
+				textResult("c3", "bash", "ok", at) +
+				call("c4", "bash", { command: "gh api repos/acme/app/pulls/43" }) +
+				textResult("c4", "bash", "{}", at) +
+				call("c5", "bash", { command: "mcp__linear_get_issue ENG-1 2>&1 | head -60" }) +
+				textResult("c5", "bash", JSON.stringify({ id: "ENG-1", description: "See https://linear.app/acme/issue/ENG-9", url: "https://linear.app/acme/issue/ENG-1/fix" }), at) +
+				call("c6", "mcp__sentry_search_issues", { query: "hydration" }) +
+				textResult("c6", "mcp__sentry_search_issues", "- https://acme.sentry.io/issues/5/ links https://example.com/x", at) +
+				call("c7", "web_search", { query: "react router" }) +
+				textResult("c7", "web_search", "[1] Releases\n    https://reactrouter.com/changelog\n    see https://other.example/x\n", at) +
+				call("c8", "bash", { command: "mcp__linear_save_issue --title Fix" }) +
+				textResult("c8", "bash", JSON.stringify({ url: "https://linear.app/acme/issue/ENG-2" }), at),
+		);
+		const emitted = Promise.withResolvers<AgentSource[]>();
+		const tree = new MediaTree(path, null, (_reset, _media, sources) => emitted.resolve(sources), async cwd => (cwd === "/work/app" ? { owner: "acme", repo: "app" } : null));
+		tree.poke(path);
+
+		expect((await emitted.promise).map(({ url }) => url)).toEqual([
+			"https://github.com/acme/app/pull/42",
+			"https://github.com/acme/app/commit/abc1234",
+			"https://github.com/other/lib/pull/7",
+			"https://github.com/acme/app/issues/9",
+			"https://github.com/acme/app/pull/43",
+			"https://linear.app/acme/issue/ENG-1/fix",
+			"https://acme.sentry.io/issues/5/",
+			"https://reactrouter.com/changelog",
+		]);
+	});
 });

@@ -4,14 +4,17 @@
  * any depth. Half the screenshots in a session sit in its subagents' files, so a view collects them all.
  * A named file counts as written when its modification time is at or after the start of the tree's own session, which
  * leaves out the paths that source code and old files mention; each path shows once across the tree, its oldest entry.
- * The same read collects the tree's sources: the web pages and remote items its tools opened, each URL once, its oldest entry.
+ * The same read collects the tree's sources: the web pages and remote items its tools opened, each URL once, its oldest entry,
+ * with GitHub items a call named only by number placed in the repository `origin` names in the call's directory.
  */
 import { stat } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
+import { repoOf as githubRepoOf } from "./github";
 import { isObject, str } from "./json";
 import { FoldedFile, ReadQueue } from "./line-reader";
 import { expandHome } from "./paths";
 import { entryTime, imagesOf, textOf, toolCallsOf, toolResultOf, toolSummary } from "./session-entries";
+import type { Repo } from "./shared/github";
 import { type AgentMedia, type AgentSource, isVideoExtension, MEDIA_FILE_EXTENSIONS, mediaUrl, newestMediaFirst } from "./shared/transcript";
 import { artifactsDir, subagentFiles } from "./subagents";
 
@@ -31,11 +34,42 @@ const GITHUB_ITEM = /^(pr|issue):\/\/([\w.-]+)\/([\w.-]+)\/(\d+)(?:[/?#]|$)/;
 /** A URL a browser `open`, `goto`, or `navigate` call in `eval` code takes, as a string or an object's `url`. */
 const BROWSER_URL = /\b(?:open|goto|navigate)\(\s*(?:\{[^}]*?\burl\s*:\s*)?["'`](https?:\/\/[^"'`\s]+)["'`]/g;
 const ANY_URL = /https?:\/\/[^\s"'`<>()[\]]+/g;
+/** An item in the call's own repository: `pr://N`, `issue://N`, or `git://commit/<sha>`, with any subpath. */
+const LOCAL_ITEM = /^(?:(pr|issue):\/\/(\d+)|git:\/\/commit\/([\da-f]{7,40}))(?:[/?#]|$)/i;
+/** A `gh pr` or `gh issue` call that shows one item, with its arguments up to the end of that shell command. */
+const GH_VIEW = /\bgh\s+(pr|issue)\s+(?:view|diff|checks)\b([^|;&\n]*)/g;
+/** A `gh api` read of one pull request, issue, or commit. */
+const GH_API = /\bgh\s+api\s+["']?\/?repos\/([\w.-]+)\/([\w.-]+)\/(pulls|issues|commits)\/(\w+)/g;
+/** An MCP tool run as a shell command, as omp runs them, with its arguments up to the end of that command. */
+const MCP_COMMAND = /(?:^|[;&|(]\s*)(mcp__[a-z\d]+_[a-z\d_]+)([^|;&\n]*)/gm;
 /** An MCP tool that reads, by the verb after its server's name, as `mcp__sentry_get_sentry_resource` or `mcp__slack_read_thread`. */
 const MCP_READ = /mcp__[a-z\d]+_(?:get|read|fetch|find|analyze)_/;
+/** An MCP tool that lists or searches items, as `mcp__linear_list_issues`. */
+const MCP_LIST = /^mcp__[a-z\d]+_(?:list|search)_/;
+/** The host of each MCP server whose items have web pages, by server name. */
+const MCP_HOSTS: Record<string, string> = { linear: "linear.app", sentry: "sentry.io", slack: "slack.com" };
+/** A page `web_search` cites: `[1] Title`, then its address on the next line. */
+const CITED_URL = /^\[\d+\][^\n]*\n\s+(https?:\/\/\S+)/gm;
 
 /** An image file a tool call or its result named, which the tree lists once it knows the session wrote it. */
 type NamedFile = Omit<AgentMedia, "src" | "path"> & { path: string };
+
+/** A GitHub page by its path, as `pull/42`, in the repository `origin` names in `cwd`, for a call that named no repository. */
+interface RepoPage {
+	cwd: string;
+	path: string;
+}
+/** A source's address, or its GitHub page until the tree knows the repository. */
+type Target = string | RepoPage;
+type FoldSource = Omit<AgentSource, "url"> & { target: Target };
+
+/** What a call opens: the targets its arguments name, and how to read the ones only its result names. */
+interface CallSources {
+	targets: Target[];
+	/** The addresses a result names that the call opened, for a call whose arguments hold only an ID or a query. */
+	fromResult: ((text: string) => string[]) | null;
+}
+const NO_SOURCES: CallSources = { targets: [], fromResult: null };
 
 /** What a tool call told, by call id, until its result arrives. */
 interface CallFacts {
@@ -47,7 +81,8 @@ interface CallFacts {
 	/** The image files its arguments name; none for a `read`, whose image the result returns. */
 	named: string[];
 	/** The web addresses it opens, which count once it succeeds. */
-	sources: string[];
+	sources: Target[];
+	fromResult: CallSources["fromResult"];
 }
 
 /** `raw` as an `http:` or `https:` address off this computer, as the URL parser writes it; `null` for any other. */
@@ -56,21 +91,99 @@ function webUrl(raw: string): string | null {
 	return url && (url.protocol === "http:" || url.protocol === "https:") && !LOOPBACK.test(url.hostname) ? url.href : null;
 }
 
-/** The addresses tool call `name` opens with `args`: a `read` of a URL or a GitHub item, a fetch, a browser page, or a URL an MCP read names. */
-function sourcesOf(name: string, args: Record<string, unknown>): string[] {
-	const urls = (texts: string[], pattern: RegExp, group = 0): string[] => texts.flatMap(text => [...text.matchAll(pattern)].flatMap(match => webUrl(match[group]!) ?? []));
+function urlsIn(texts: string[], pattern: RegExp, group = 0): string[] {
+	return texts.flatMap(text => [...text.matchAll(pattern)].flatMap(match => webUrl(match[group]!) ?? []));
+}
+
+/**
+ * The addresses tool call `name` opens with `args`: a `read` of a URL or a GitHub item, a fetch, a browser page, the pages
+ * a web search cites, a `gh` or MCP command in a shell call, or the item an MCP read or the items an MCP list names.
+ */
+function sourcesOf(name: string, args: Record<string, unknown>, base: string | null): CallSources {
 	if (name === "read") {
-		if (typeof args.path !== "string") return [];
+		if (typeof args.path !== "string") return NO_SOURCES;
 		const item = GITHUB_ITEM.exec(args.path);
-		if (item) return [`https://github.com/${item[2]}/${item[3]}/${item[1] === "pr" ? "pull" : "issues"}/${item[4]}`];
+		if (item) return { targets: [`https://github.com/${item[2]}/${item[3]}/${item[1] === "pr" ? "pull" : "issues"}/${item[4]}`], fromResult: null };
+		const local = LOCAL_ITEM.exec(args.path);
+		if (local) return base === null ? NO_SOURCES : { targets: [{ cwd: base, path: local[3] ? `commit/${local[3]}` : `${local[1] === "pr" ? "pull" : "issues"}/${local[2]}` }], fromResult: null };
 		const url = webUrl(args.path);
-		return url ? [url] : [];
+		return { targets: url ? [url] : [], fromResult: null };
 	}
-	if (name === "web_fetch" || name === "fetch" || name === "browser") return typeof args.url === "string" ? urls([args.url], ANY_URL) : [];
-	if (name === "eval") return typeof args.code === "string" ? urls([args.code], BROWSER_URL, 1) : [];
-	if (MCP_READ.test(name)) return urls(stringsOf(args), ANY_URL);
-	if (name === "write" && typeof args.path === "string" && MCP_READ.test(args.path)) return urls(stringsOf(args.content), ANY_URL);
-	return [];
+	if (name === "web_fetch" || name === "fetch" || name === "browser") return { targets: typeof args.url === "string" ? urlsIn([args.url], ANY_URL) : [], fromResult: null };
+	if (name === "eval") return { targets: typeof args.code === "string" ? urlsIn([args.code], BROWSER_URL, 1) : [], fromResult: null };
+	if (name === "web_search") return { targets: [], fromResult: text => urlsIn([text], CITED_URL, 1) };
+	if (name === "bash") return typeof args.command === "string" ? commandSources(args.command, base) : NO_SOURCES;
+	if (name.startsWith("mcp__")) return mcpSources(name, stringsOf(args));
+	if (name === "write" && typeof args.path === "string" && MCP_READ.test(args.path)) return { targets: urlsIn(stringsOf(args.content), ANY_URL), fromResult: null };
+	return NO_SOURCES;
+}
+
+/** The `gh` reads and MCP commands in shell `command`, run in `base`. */
+function commandSources(command: string, base: string | null): CallSources {
+	const targets: Target[] = [];
+	const readers: ((text: string) => string[])[] = [];
+	for (const [, kind, rest] of command.matchAll(GH_VIEW)) {
+		const target = ghTarget(kind!, rest!, base);
+		if (target) targets.push(target);
+	}
+	for (const [, owner, repo, kind, id] of command.matchAll(GH_API)) targets.push(`https://github.com/${owner}/${repo}/${kind === "pulls" ? "pull" : kind === "commits" ? "commit" : "issues"}/${id}`);
+	for (const [, name, rest] of command.matchAll(MCP_COMMAND)) {
+		const sources = mcpSources(name!, [rest!]);
+		targets.push(...sources.targets);
+		if (sources.fromResult) readers.push(sources.fromResult);
+	}
+	return { targets, fromResult: readers.length === 0 ? null : text => readers.flatMap(read => read(text)) };
+}
+
+/** The item a `gh pr|issue view|diff|checks` call with arguments `rest` shows: by URL, by number in its `-R`/`--repo` repository, else in `base`'s. */
+function ghTarget(kind: string, rest: string, base: string | null): Target | null {
+	const tokens = rest.trim().split(/\s+/).map(token => token.replace(/^["']|["']$/g, ""));
+	let repo = "";
+	let target = "";
+	for (let i = 0; i < tokens.length; i++) {
+		const token = tokens[i]!;
+		if (token === "-R" || token === "--repo") repo = tokens[++i] ?? "";
+		else if (token.startsWith("--repo=")) repo = token.slice("--repo=".length);
+		else if (target === "" && !token.startsWith("-")) target = token;
+	}
+	const url = webUrl(target);
+	if (url) return new URL(url).hostname === "github.com" ? url : null;
+	const number = /^#?(\d+)$/.exec(target)?.[1];
+	if (!number) return null;
+	const path = `${kind === "pr" ? "pull" : "issues"}/${number}`;
+	const owner = /^([\w.-]+)\/([\w.-]+)$/.exec(repo);
+	if (owner) return `https://github.com/${owner[1]}/${owner[2]}/${path}`;
+	return base === null ? null : { cwd: base, path };
+}
+
+/**
+ * What MCP tool `name` opens with argument `texts`: a read opens the URLs it names, else the item its result names; a
+ * list or search opens every item its result names. Items count only on the server's own web host, so a call that writes opens nothing.
+ */
+function mcpSources(name: string, texts: string[]): CallSources {
+	const host = MCP_HOSTS[/^mcp__([a-z\d]+)_/.exec(name)?.[1] ?? ""];
+	if (MCP_LIST.test(name)) return { targets: [], fromResult: host ? text => urlsIn([text], ANY_URL).filter(url => isOn(url, host)) : null };
+	if (!MCP_READ.test(name)) return NO_SOURCES;
+	const named = urlsIn(texts, ANY_URL);
+	if (named.length > 0 || !host) return { targets: named, fromResult: null };
+	return { targets: [], fromResult: text => ownUrl(text, host) ?? urlsIn([text], ANY_URL).filter(url => isOn(url, host)).slice(0, 1) };
+}
+
+function isOn(url: string, host: string): boolean {
+	const { hostname } = new URL(url);
+	return hostname === host || hostname.endsWith(`.${host}`);
+}
+
+/** The `url` field of a JSON object result, as Linear's reads answer, when it is on `host`; the first address in the text can be a link in the item's description. */
+function ownUrl(text: string, host: string): string[] | null {
+	let value: unknown;
+	try {
+		value = JSON.parse(text);
+	} catch {
+		return null;
+	}
+	const url = isObject(value) && typeof value.url === "string" ? webUrl(value.url) : null;
+	return url && isOn(url, host) ? [url] : null;
 }
 
 /** `path` absolute: as it is when absolute or `~/`, else against `base`; `null` for a relative path without one. */
@@ -101,7 +214,7 @@ class MediaFold {
 	start: number | null = null;
 	readonly media: AgentMedia[] = [];
 	readonly named: NamedFile[] = [];
-	readonly sources: AgentSource[] = [];
+	readonly sources: FoldSource[] = [];
 
 	constructor(agentId: string | null) {
 		this.#agentId = agentId;
@@ -112,7 +225,7 @@ class MediaFold {
 			const callId = RESULT_CALL_ID.exec(line)?.[1];
 			// A result naming nothing still lists the files its call named, and the sources its call opened.
 			const pending = callId === undefined ? undefined : this.#calls.get(callId);
-			if (!pending?.named.length && !pending?.sources.length) {
+			if (!pending?.named.length && !pending?.sources.length && !pending?.fromResult) {
 				if (callId) this.#calls.delete(callId);
 				return;
 			}
@@ -142,16 +255,19 @@ class MediaFold {
 		for (const src of imagesOf(result.content).images ?? []) this.media.push({ src, path: call?.read ?? null, ...facts });
 		const named = new Set([...(call?.named ?? []), ...imagePaths(textOf(result.content), call?.base ?? this.#cwd)]);
 		for (const path of named) this.named.push({ path, ...facts });
-		if (!result.isError) for (const url of new Set(call?.sources)) this.sources.push({ url, ...facts });
+		if (!result.isError && call) {
+			const targets = call.fromResult ? [...call.sources, ...call.fromResult(textOf(result.content))] : call.sources;
+			for (const target of new Set(targets)) this.sources.push({ target, ...facts });
+		}
 	}
 
 	#factsOf(name: string, args: Record<string, unknown>, intent: string | undefined): CallFacts {
 		const base = typeof args.cwd === "string" ? absolutePath(args.cwd, this.#cwd) : this.#cwd;
 		const summary = toolSummary(args, intent);
-		const sources = sourcesOf(name, args);
-		if (name !== "read") return { summary, base, read: null, named: stringsOf(args).flatMap(text => imagePaths(text, base)), sources };
+		const { targets: sources, fromResult } = sourcesOf(name, args, base);
+		if (name !== "read") return { summary, base, read: null, named: stringsOf(args).flatMap(text => imagePaths(text, base)), sources, fromResult };
 		const path = typeof args.path === "string" && IMAGE_FILE.test(args.path) ? absolutePath(args.path, base) : null;
-		return { summary, base, read: path, named: [], sources };
+		return { summary, base, read: path, named: [], sources, fromResult };
 	}
 }
 
@@ -193,16 +309,24 @@ export class MediaTree {
 	#closed = false;
 	/** Whether a change under the artifacts directory came since the last read, so the next one lists and reads the subagent files too; the first read does. */
 	#subagentsChanged = true;
+	readonly #repoOf: (cwd: string) => Promise<Repo | null>;
 
 	/**
 	 * `agentId` names the agent of `path` itself; `emit` gets the whole lists once the first read finishes, then the images
-	 * and sources each later read added, or the whole lists again after a file was rewritten.
+	 * and sources each later read added, or the whole lists again after a file was rewritten. `repoOf` names the GitHub
+	 * repository of a directory, for the items a call named only by number.
 	 */
-	constructor(path: string, agentId: string | null, emit: (reset: boolean, media: AgentMedia[], sources: AgentSource[]) => void) {
+	constructor(
+		path: string,
+		agentId: string | null,
+		emit: (reset: boolean, media: AgentMedia[], sources: AgentSource[]) => void,
+		repoOf: (cwd: string) => Promise<Repo | null> = githubRepoOf,
+	) {
 		this.path = path;
 		this.#lock = join(dirname(path), `.${basename(path)}.lock`);
 		this.#dir = artifactsDir(path);
 		this.#own = new FoldedFile(path, () => new MediaFold(agentId));
+		this.#repoOf = repoOf;
 		// The one check a read still in flight at `close` meets, whichever await it was on.
 		this.#emit = (...args) => {
 			if (!this.#closed) emit(...args);
@@ -264,7 +388,7 @@ export class MediaTree {
 				reads.flatMap(read => read?.media ?? []),
 				reads.flatMap(read => read?.named ?? []),
 			);
-			const sources = this.#admitSources(reads.flatMap(read => read?.sources ?? []));
+			const sources = await this.#admitSources(reads.flatMap(read => read?.sources ?? []));
 			if (added.length === 0 && sources.length === 0) return;
 			this.#media = merge(this.#media, added);
 			this.#sources = [...this.#sources, ...sources];
@@ -280,19 +404,29 @@ export class MediaTree {
 		this.#urls.clear();
 		this.#loaded = true;
 		this.#media = media;
-		this.#sources = this.#admitSources(folds.flatMap(fold => fold.sources));
+		this.#sources = await this.#admitSources(folds.flatMap(fold => fold.sources));
 		this.#emit(true, media, this.#sources);
 	}
 
-	/** `sources` oldest first, each URL once: its oldest entry here, and none for a URL the list already holds. */
-	#admitSources(sources: AgentSource[]): AgentSource[] {
+	/** `sources` at their addresses, oldest first, each URL once: its oldest entry here, and none for a URL the list already holds or a page in no known repository. */
+	async #admitSources(sources: FoldSource[]): Promise<AgentSource[]> {
+		const urls = await Promise.all(sources.map(({ target }) => (typeof target === "string" ? target : this.#pageUrl(target))));
 		return sources
+			.flatMap(({ target: _, ...facts }, index) => {
+				const url = urls[index];
+				return url ? [{ url, ...facts }] : [];
+			})
 			.sort((a, b) => a.at - b.at)
 			.filter(source => {
 				if (this.#urls.has(source.url)) return false;
 				this.#urls.add(source.url);
 				return true;
 			});
+	}
+
+	async #pageUrl({ cwd, path }: RepoPage): Promise<string | null> {
+		const repo = await this.#repoOf(cwd);
+		return repo ? `https://github.com/${repo.owner}/${repo.repo}/${path}` : null;
 	}
 
 	/**
