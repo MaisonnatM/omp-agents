@@ -5,6 +5,7 @@ The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-12-02
 
+- Behind the scenes: agents now chain several dependent tool calls in one code step, so long sessions spend less of their context on in-between results.
 - A session in a project now claims a plan step before it starts it, so a session you tell to continue picks a step no other session works on.
 - Up next on a project's page skips steps a running session already works on, so Start session there no longer doubles up.
 - Ending a session frees the plan steps it claimed and left unfinished, and the other sessions hear that they are free again.
