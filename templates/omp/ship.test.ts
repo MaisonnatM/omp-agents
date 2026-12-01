@@ -33,6 +33,8 @@ const extension: {
 	FAST_PATH: { lines: number; files: number };
 	withFastPath(stage: string, outputs: object, reviews: Reviews | undefined): object;
 	missingOutput(stage: string, from: string, outputs: object | undefined): { stage: string; argument: string } | undefined;
+	nextAction(state: { stage: string; autopilot?: true }): string;
+	NEXT: Record<string, string>;
 } = await import(join(import.meta.dir, "agent/extensions/ship.ts"));
 const { ghPr, prSelector, selectorOwner, otherOwner, publishBlocker, reviewsOf, reviewNeeded, authDiagnosis, REVIEWS, PROOF_BOX, renderLines } = extension;
 const THERMONUCLEAR = REVIEWS.thermonuclear.box;
@@ -340,5 +342,20 @@ describe("fast path", () => {
 
 	test("a PR whose size is unknown never takes the fast path", () => {
 		expect(reviewsOf("## Summary", ["README.md"], 1, () => undefined).thermonuclear).toEqual({ needed: true, done: false });
+	});
+});
+
+describe("autopilot", () => {
+	test("the review stages stop waiting for the user's go, and the stops are listed until the merge", () => {
+		expect(extension.nextAction({ stage: "interface_review" })).toContain("wait until the user approves the direction");
+		const step = extension.nextAction({ stage: "interface_review", autopilot: true });
+		expect(step).not.toContain("wait until the user approves the direction");
+		expect(step).toContain("Autopilot stops and asks the user on:");
+		expect(extension.nextAction({ stage: "live", autopilot: true })).toContain("call `land`");
+		expect(extension.nextAction({ stage: "merged", autopilot: true })).not.toContain("Autopilot stops");
+	});
+
+	test("stages autopilot leaves alone keep their own next step", () => {
+		expect(extension.nextAction({ stage: "implement", autopilot: true })).toStartWith(extension.NEXT.implement!);
 	});
 });

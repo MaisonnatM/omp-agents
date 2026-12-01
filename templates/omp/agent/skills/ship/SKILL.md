@@ -108,7 +108,7 @@ flowchart TD
    Post the PR to Slack only when the user or the repository asks for it, and only when a `ship_stage` read lists no `slack` post for the PR; after posting, record it with `ship_stage({posted:{kind:"slack", ref:"<permalink>"}})`, which is a no-op for a PR that already has one.
    A successful `gh pr ready` records `live`; never call `ship_stage({stage:"live"})` while the PR is still a draft.
    Then call `watch_pull_request` with the PR's URL and end your turn instead of polling CI or scheduling follow-ups; when the tool is missing, as in a terminal session, fall back to `schedule_follow_up` or polling.
-   Never merge as part of this workflow.
+   Never merge as part of this workflow, except in [Autopilot](#autopilot).
 8. **Live review.** On later `/ship` calls, read `ship_stage` again, inspect the PR and its review threads, and address the first need.
    Record `ship_stage({stage:"rebase"})` before rebasing the owned branch, `ship_stage({stage:"fix_comments", count:<open review comments>})` before addressing comments, and `ship_stage({stage:"fix_ci", count:<failing checks>})` before fixing a CI failure.
    Work in that order.
@@ -122,13 +122,23 @@ flowchart TD
    Rebase only the owned branch, using `--force-with-lease` only when a rebase requires it.
    After each push call `ship_stage({stage:"live"})`; the widget reflects GitHub's updated blockers.
    Stop when the forge reports merge-ready, or when waiting for human review.
-   Merging requires a separate explicit request.
+   Merging requires a separate explicit request, which starting [Autopilot](#autopilot) is.
    When the repository commits `.omp/land.json`, merge by calling `land` from the branch's checkout with a divergence note, never `gh pr merge`; a conflict or failed check comes back to fix on the branch, then `land` again.
    If the PR merges, `ship_stage` records `merged` automatically.
 
 Do not create a second Linear issue, branch, PR, Linear link, or Slack post on a resumed run.
 A blocked or failed stage stays visible; report the specific blocker.
 Your final reply follows the final-answer format: bold answer first, then only the closing lines that have content.
+
+## Autopilot
+
+When the user asks to ship without a prompt per step, such as "ship autopilot", "ship it all", or "review, fix, put live and merge", call `ship_stage({autopilot: true})` once; "stop autopilot" calls it with `false`.
+Every `ship_stage` read then gives the autopilot's next step in place of the one above, and the cases that still stop it.
+From the Draft PR on, run the reviews, apply every finding they mark recommended or `BLOCKING` in one fresh agent, dismiss the rest with a one-line reason, add the browser proof for a UI change, put the PR live, watch it with `watch_pull_request` and `ready: true`, fix CI and comments in counted rounds, and merge once GitHub shows it green, without asking between steps.
+Starting autopilot approves the direction, except for a change `.omp/ui-paths` matches, which still waits for the user's go unless they gave it in this run.
+`gh pr ready` on the run's own PR then skips the approval question; the gate still blocks a missing review or proof box.
+After the merge, record `merged`, tick and log the project step claimed for the work with `project_update`, and send one final reply.
+Stop and ask with `ask` on a force push, an unplanned schema, migration, or public-interface change, a fix round `ship_stage` refuses, a missing reviewer skill, or a browser proof that fails; keep a one-line `ship_stage({note})` current at each stage.
 
 ## When ship starts
 
