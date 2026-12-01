@@ -5,6 +5,7 @@ The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-12-01
 
+- The Overview's **Sources** now also lists the pull requests, issues, and commits a session opened by number (`pr://42`, `gh pr view 42`, `gh api`), the Linear, Sentry, and Slack items it read or listed by ID or search, and the pages a web search cited. The session's own pull requests stay in the **PRs** tab, and a Linear issue it creates or edits is not a source.
 - **New session** is back at the top of the left sidebar, above Notifications. It names the selected workspace, like before.
 - Workspace folders in the sidebar list only live sessions again. Ended and interrupted sessions open read-only, so they stay in **Past**.
 
