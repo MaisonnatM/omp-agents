@@ -2,9 +2,9 @@
  * Merging a pull request on GitHub: the merge itself, the steps a merge that waits until it is ready takes (update the
  * branch, retarget it, mark it ready, arm auto-merge), and the reads that say which step comes next.
  */
-import { checkContexts, dataOf, ghGraphql, ghMutation, ghPolledGraphql, mergeStateOf, rollupState } from "./github";
+import { checkContexts, dataOf, ghGraphql, ghMutation, ghPolledGraphql, mergeStateOf, REVIEW, rollupState } from "./github";
 import { isObject, str } from "./json";
-import { type CheckState, type MergeState, type PullRequest, pullRequestName, prKey, type UpdateMethod } from "./shared/github";
+import { type CheckState, type MergeState, type PullRequest, pullRequestName, prKey, type ReviewDecision, type UpdateMethod } from "./shared/github";
 import type { MergeMethod } from "./shared/source-control";
 
 /** Where a pull request stands for a merge, read live. */
@@ -20,6 +20,8 @@ export interface MergeStatus {
 	title: string;
 	mergeState: MergeState;
 	checks: CheckState;
+	/** GitHub's review decision; `none` where the repository requires no review. */
+	review: ReviewDecision;
 	/** The head commit's parents: a branch GitHub updated has a merge commit whose first parent is the head before. */
 	parents: string[];
 	/** Whether GitHub's auto-merge is armed on it. */
@@ -30,7 +32,7 @@ export interface MergeStatus {
 
 const STATUS_QUERY = `query($owner: String!, $repo: String!, $number: Int!) {
 	repository(owner: $owner, name: $repo) { autoMergeAllowed pullRequest(number: $number) {
-		id title state isDraft headRefName headRefOid baseRefName mergeStateStatus autoMergeRequest { enabledAt }
+		id title state isDraft headRefName headRefOid baseRefName mergeStateStatus reviewDecision autoMergeRequest { enabledAt }
 		commits(last: 1) { nodes { commit { parents(first: 2) { nodes { oid } } statusCheckRollup { state ${checkContexts(100)} } } } }
 	} }
 }`;
@@ -57,6 +59,7 @@ export function parseMergeStatus(answer: unknown, pr: PullRequest): MergeStatus 
 		title,
 		mergeState: mergeStateOf(node.mergeStateStatus),
 		checks: rollupState(commit.statusCheckRollup),
+		review: REVIEW[str(node.reviewDecision) ?? ""] ?? "none",
 		parents: isObject(commit.parents) && Array.isArray(commit.parents.nodes) ? commit.parents.nodes.flatMap(parent => (isObject(parent) && typeof parent.oid === "string" ? [parent.oid] : [])) : [],
 		autoArmed: isObject(node.autoMergeRequest),
 		autoAllowed: repository.autoMergeAllowed === true,

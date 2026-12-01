@@ -26,7 +26,8 @@ import { SessionChip } from "../session-chip";
 import { useDashboardStatus } from "../dashboard-context";
 import { StatusDot, statusLabel } from "../status-dot";
 import { Avatar, IconTip, Reviewers } from "./avatars";
-import { MergePopover, useMergeTarget } from "./merge-popover";
+import { MergePopover, queuedMergeText, useMergeTarget } from "./merge-popover";
+import { mergeWhenApprovedOf } from "../../../src/shared/merge-queue";
 import { errorText } from "../../../src/json";
 import { Spinner } from "../spinner";
 import { toasts } from "../toaster";
@@ -48,6 +49,21 @@ function StateTag({ pr, move }: { pr: PullRequestSummary; move: MoveId }) {
 		>
 			{draft ? "Draft" : "Live"}
 		</span>
+	);
+}
+
+/** **Merges when approved** while the dashboard waits to merge the pull request once it is approved and its checks pass. */
+function MergeWhenApprovedTag({ pr }: { pr: PullRequest }) {
+	const { merges } = useDashboardStatus();
+	const merge = mergeWhenApprovedOf(merges, pr);
+	if (!merge) return null;
+	return (
+		<Tooltip content={queuedMergeText(merge)}>
+			<span className="flex shrink-0 items-center gap-0.5 rounded-full bg-blue-500/10 px-1.5 text-[10px] leading-4 font-medium text-blue-700 dark:bg-blue-400/15 dark:text-blue-300">
+				<IconMerged className="size-3" />
+				Merges when approved
+			</span>
+		</Tooltip>
 	);
 }
 
@@ -581,6 +597,7 @@ export const PullRequestTableRow = memo(function PullRequestTableRow({ row: { pr
 					<span aria-hidden className="max-phone:hidden">·</span>
 					<StateTag pr={pr} move={move} />
 					<ReviewDraftTag pr={pr} />
+					<MergeWhenApprovedTag pr={pr} />
 					<span className="shrink-0 tabular-nums">#{pr.number}</span>
 					<ConversationCount pr={pr} />
 					{why && (

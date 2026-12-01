@@ -1,6 +1,7 @@
 /** `useMergeController`: one merge's method, queue lookup, submission, and cancellation. */
 import { useState } from "react";
 import type { PullRequest, PullRequestDetail, StackedPullRequest } from "../../../src/shared/github";
+import { getJson } from "../../api";
 import { type MergeQueueChange, type QueuedMerge, queuedMergeOf } from "../../../src/shared/merge-queue";
 import { type MergeMethod, startingMethod } from "../../../src/shared/source-control";
 import { useLastMergeMethod, useMergeMethodChoice } from "../../merge-method";
@@ -74,4 +75,35 @@ export function useMergeController({ pr, stack, target, onQueued, onCancelled }:
 		queue.run(method, target.headOid);
 	};
 	return { allowed, method, pick, queued, merging: queue.pending, pending: queue.pending || cancel.pending, merge, cancel };
+}
+
+export interface MergeWhenApproved {
+	/** The dashboard merges the pull request once it is approved and its checks pass. */
+	on: boolean;
+	/** Another queued merge takes the pull request, so the switch waits for it. */
+	blocked: boolean;
+	pending: boolean;
+	/** Turns it on with the merge method a confirmed merge would use, or cancels it. */
+	toggle: (on: boolean) => void;
+}
+
+/** **Merge when approved** for `pr`: a queued merge that waits for an approval and green checks, which a close drops. */
+export function useMergeWhenApproved(pr: PullRequest): MergeWhenApproved {
+	const { merges, pullRequestsScope } = useDashboardStatus();
+	const [choice] = useMergeMethodChoice();
+	const [last] = useLastMergeMethod();
+	const queued = queuedMergeOf(merges, pr);
+	const on = queued?.whenApproved !== undefined;
+	const toggle = useAction(async (next: boolean) => {
+		if (!next) {
+			if (queued) await writeMergeQueue(pullRequestsScope, { op: "cancel", id: queued.id });
+			return;
+		}
+		const { owner, repo, number } = pr;
+		const detail = await getJson<PullRequestDetail>(`/api/pull-request?${new URLSearchParams({ owner, repo, number: String(number) })}`);
+		const method = startingMethod(choice, last, detail.mergeMethods);
+		if (!method) throw new Error("GitHub allows no merge method in this repository.");
+		await writeMergeQueue(pullRequestsScope, { op: "add", method, prs: [{ owner, repo, number, head: null }], whenApproved: true });
+	}, "Could not change Merge when approved");
+	return { on, blocked: queued !== undefined && !on, pending: toggle.pending, toggle: toggle.run };
 }

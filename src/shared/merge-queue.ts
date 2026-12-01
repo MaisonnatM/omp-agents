@@ -1,5 +1,5 @@
 /** Merges the server carries out once GitHub allows them: one pull request, or a stack bottom first. */
-import { arrayOf, fields, type Guard, isNumber, isString, nullable, oneOf, tagged } from "../json";
+import { arrayOf, fields, type Guard, isNumber, isString, nullable, oneOf, optional, tagged } from "../json";
 import { type PullRequest, samePullRequest } from "./github";
 import { MERGE_METHODS, type MergeMethod } from "./source-control";
 
@@ -39,7 +39,15 @@ export interface QueuedMerge {
 	/** The last change the queue asked GitHub for on the first, until a read shows it; `null` when none is still to show. */
 	settling: Settling | null;
 	state: QueuedMergeState;
+	/**
+	 * Set on a merge queued with **Merge when approved**: `waiting` while it waits for an approval and green checks, its
+	 * head following the branch, `approved` once it has both and merges as any queued merge. Absent on any other merge.
+	 */
+	whenApproved?: ApprovalGate;
 }
+
+export const APPROVAL_GATES = ["waiting", "approved"] as const;
+export type ApprovalGate = (typeof APPROVAL_GATES)[number];
 
 /** The body of `PUT /api/merge-queue`: queue a pull request, or a stack in any order, or cancel a queued merge. */
 export type MergeQueueChange =
@@ -48,6 +56,8 @@ export type MergeQueueChange =
 			method: MergeMethod;
 			/** `head` is the commit the confirmation showed, `null` for one the server pins as it queues it. */
 			prs: (PullRequest & { head: string | null })[];
+			/** **Merge when approved**: one pull request, merged once it is approved and its checks pass; a close drops it. */
+			whenApproved?: boolean;
 	  }
 	| { op: "cancel"; id: string };
 
@@ -69,7 +79,14 @@ export const isQueuedMerge: Guard<QueuedMerge> = fields<QueuedMerge>({
 	auto: (value): value is boolean => typeof value === "boolean",
 	settling: nullable(fields<Settling>({ step: oneOf(SETTLE_STEPS), at: isNumber })),
 	state: tagged<QueuedMergeState, "kind">("kind", { waiting: { why: isString }, failed: { why: isString } }),
+	whenApproved: optional(oneOf(APPROVAL_GATES)),
 });
 
 /** The queued merge that takes `pr`, if any. */
 export const queuedMergeOf = (merges: readonly QueuedMerge[], pr: PullRequest): QueuedMerge | undefined => merges.find(merge => merge.prs.some(queued => samePullRequest(queued, pr)));
+
+/** The **Merge when approved** merge that takes `pr`, if any. */
+export const mergeWhenApprovedOf = (merges: readonly QueuedMerge[], pr: PullRequest): QueuedMerge | undefined => {
+	const merge = queuedMergeOf(merges, pr);
+	return merge?.whenApproved === undefined ? undefined : merge;
+};

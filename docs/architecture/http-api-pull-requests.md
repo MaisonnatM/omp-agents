@@ -101,6 +101,7 @@ It fetches the page through `readPublicHead` in `src/public-fetch.ts`, the same 
 Each address's answer, without its fragment, is cached for a day, up to 256 addresses, misses included; the browser keeps a preview for a day and a `null` for an hour.
 
 `PUT /api/merge-queue` takes a `MergeQueueChange` from `src/shared/merge-queue.ts`, checked by `parseMergeQueueChange` in `src/server/wire.ts`: `{ op: "add", method, prs }`, one to `MAX_QUEUED_STACK` (20) pull requests in any order, each with the head commit the confirmation showed or `null`, or `{ op: "cancel", id }`.
+An add with `whenApproved: true` takes one pull request, which merges once it is approved and its checks pass, as [Merges, and the cleanup after one](merges-and-the-cleanup-after-one.md) tells.
 It answers a `MergeQueueAnswer`, the queued merges after it, which every socket also hears as a `merges` message, and the pull requests it merged on the way, which `writeMergeQueue` in `web/reads.ts` marks merged in the list at once; a refusal, such as a branch that moved or a pull request already queued, is a 409 with the reason.
 The details' answer carries GitHub's `mergeStateStatus` as `mergeState`, which `mergesNow` in `src/shared/github.ts` reads to word the confirmation as a merge now or once it is ready.
 

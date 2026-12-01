@@ -579,12 +579,13 @@ export function parseMergeQueueChange(body: unknown): Parsed<MergeQueueChange> {
 	if (!isObject(body)) return null;
 	if (body.op === "cancel") return typeof body.id === "string" && body.id !== "" ? { ok: { op: "cancel", id: body.id } } : null;
 	if (body.op !== "add" || !isMergeMethod(body.method) || !Array.isArray(body.prs) || body.prs.length === 0 || body.prs.length > MAX_QUEUED_STACK) return null;
+	if (body.whenApproved !== undefined && (body.whenApproved !== true || body.prs.length !== 1)) return null;
 	const prs = parseAll(body.prs, value => {
 		if (!isObject(value) || !(value.head === null || (typeof value.head === "string" && COMMIT.test(value.head)))) return null;
 		const pr = parsePullRequest(value.owner, value.repo, value.number);
 		return pr && { ...pr.ok, head: value.head };
 	});
-	return prs && { ok: { op: "add", method: body.method, prs } };
+	return prs && { ok: { op: "add", method: body.method, prs, ...(body.whenApproved === true ? { whenApproved: true } : {}) } };
 }
 
 /** `?owner=<o>&repo=<r>` of `GET /api/pull-request/options`. */

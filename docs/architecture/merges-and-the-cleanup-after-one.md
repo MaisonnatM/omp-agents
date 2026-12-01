@@ -16,6 +16,11 @@ Each merge of a pull request hands it to `MergeCleanup`; the next one of a stack
 A cancel drops the merge and, on the server that took it, turns off an auto-merge it armed, since the cancel is the user's own change; when the cancel lands while the owner arms the auto-merge, the owner finds the merge gone and turns it off.
 A stopped merge stays listed with its reason until it is cancelled.
 
+A merge queued with **Merge when approved** (`whenApproved: true` on the add, one pull request, any head) carries `whenApproved: "waiting"`: `nextStep` then only follows the branch, taking each new head as its pin, and waits until the read shows it out of draft, `reviewDecision` `APPROVED`, and its checks passing or none.
+It then turns `approved` and goes on as any merge; a head that moves after that turns it `waiting` again, turning off an auto-merge it armed, since the approval was for the head before.
+A close drops such a merge instead of stopping it.
+Its merge hands the pull request to `onMerged` with the merge, and `mergedStepChanges` in `src/server/merged-steps.ts` ticks the open steps of open projects that a running session which opened the pull request holds, or whose text names it by address, `owner/repo#N`, or `#N`, with one log line per project.
+
 `MergeCleanup` in `src/server/merge-cleanup.ts` ends what a merge leaves with nothing to do; it runs only on the server that holds the owner lock, which alone steps the queue.
 It may end only a live session that server started (`LiveSessions.started`), never a terminal session joined through Collab or one another dashboard owns, and only while Settings › Source control's `cleanUp` is on.
 It hears each merge the queue made at once, and looks every two minutes, on the minute tick, at the live sessions' pull requests not yet merged or closed, through one `gh api graphql` call per repository (`readPullRequestStates`); the first look at a pull request only records it, and only a later look that sees it merged counts as a merge.
