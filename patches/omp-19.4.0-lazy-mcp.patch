@@ -1,0 +1,406 @@
+diff --git a/packages/coding-agent/src/daemon/modules/mcp.ts b/packages/coding-agent/src/daemon/modules/mcp.ts
+index b18f7539ba..e8fe9b74d4 100644
+--- a/packages/coding-agent/src/daemon/modules/mcp.ts
++++ b/packages/coding-agent/src/daemon/modules/mcp.ts
+@@ -61,7 +61,13 @@ function parseUnitParams(value: unknown): McpUnitParams {
+ 	if (!isRecord(value) || typeof value.name !== "string" || typeof value.idleMs !== "number") {
+ 		throw new Error("invalid mcp unit params");
+ 	}
+-	return { spec: parseSpec(value.spec), era: parseEra(value.era), name: value.name, idleMs: value.idleMs };
++	return {
++		spec: parseSpec(value.spec),
++		era: parseEra(value.era),
++		name: value.name,
++		idleMs: value.idleMs,
++		statelessCalls: value.statelessCalls === true,
++	};
+ }
+ 
+ function parseEra(value: unknown): McpEra {
+@@ -96,6 +102,7 @@ export const mcpModule: DaemonModule = {
+ 			upstreams: mcpUpstreams,
+ 			deps: { spawn: spec => context.spawn(spec) },
+ 			idleMs: params.idleMs,
++			statelessCalls: params.statelessCalls,
+ 			changed: unitId => context.changed(unitId),
+ 		});
+ 	},
+@@ -135,6 +142,7 @@ export const mcpModule: DaemonModule = {
+ 			upstreams: mcpUpstreams,
+ 			deps: { spawn: spec => context.spawn(spec) },
+ 			idleMs: state.idleMs,
++			statelessCalls: state.statelessCalls === true,
+ 			changed: unitId => context.changed(unitId),
+ 			restore: peer && { peer, adopt: child => context.adoptChild(child) },
+ 		});
+diff --git a/packages/coding-agent/src/mcp/client.ts b/packages/coding-agent/src/mcp/client.ts
+index 112c08e115..11adaccb3c 100644
+--- a/packages/coding-agent/src/mcp/client.ts
++++ b/packages/coding-agent/src/mcp/client.ts
+@@ -118,6 +118,8 @@ export interface MCPConnectOptions {
+ 	instance?: string;
+ 	/** Linger of an unleased modern unit, in milliseconds. */
+ 	idleMs?: number;
++	/** A handshake-era server's tool calls leave no state worth keeping: they do not pin it against the idle stop. */
++	statelessCalls?: boolean;
+ 	/** Roots the server may ask for, read at each ask. */
+ 	roots?: () => MCPRoot[];
+ 	/** Where the units live; the process-wide host by default. */
+@@ -462,6 +464,7 @@ export async function connectToServer(
+ 		instance: options?.instance ?? Bun.randomUUIDv7(),
+ 		roots,
+ 		idleMs: options?.idleMs ?? MCP_DEFAULT_IDLE_MS,
++		statelessCalls: options?.statelessCalls,
+ 		timeout: config.timeout,
+ 		access: options?.access,
+ 	});
+diff --git a/packages/coding-agent/src/mcp/host/access.ts b/packages/coding-agent/src/mcp/host/access.ts
+index 93aee6609d..3643e268e8 100644
+--- a/packages/coding-agent/src/mcp/host/access.ts
++++ b/packages/coding-agent/src/mcp/host/access.ts
+@@ -65,7 +65,13 @@ class DaemonMcpAccess implements McpHostAccess {
+ 	async attach(request: McpAttachRequest, signal?: AbortSignal): Promise<McpAttachment> {
+ 		const { spec, era, name } = request;
+ 		const scope = spec.transport === "stdio" ? projectScope(await canonicalProjectDir(spec.cwd)) : GLOBAL_SCOPE;
+-		const params: McpUnitParams = { spec, era, name, idleMs: request.idleMs };
++		const params: McpUnitParams = {
++			spec,
++			era,
++			name,
++			idleMs: request.idleMs,
++			statelessCalls: request.statelessCalls,
++		};
+ 		signal?.throwIfAborted();
+ 		// `open` is quick and not abortable: an abandoned answer would leave a lease this process can never drop.
+ 		const opened = await this.#daemon.open({
+diff --git a/packages/coding-agent/src/mcp/host/contract.ts b/packages/coding-agent/src/mcp/host/contract.ts
+index d25519abd3..e7547d1dd3 100644
+--- a/packages/coding-agent/src/mcp/host/contract.ts
++++ b/packages/coding-agent/src/mcp/host/contract.ts
+@@ -83,6 +83,12 @@ export interface McpUnitParams {
+ 	 * to open a shared unit decides.
+ 	 */
+ 	idleMs: number;
++	/**
++	 * A handshake-era server whose tool calls leave no session state worth
++	 * keeping, so it idle-stops after `idleMs` even once it served one. The
++	 * unit belongs to one MCP manager, which decides.
++	 */
++	statelessCalls?: boolean;
+ }
+ 
+ /** A resolved server. */
+@@ -368,6 +374,8 @@ export interface McpAttachRequest {
+ 	instance: string;
+ 	/** Linger of an unleased modern unit, in milliseconds. */
+ 	idleMs: number;
++	/** See {@link McpUnitParams.statelessCalls}. */
++	statelessCalls?: boolean;
+ }
+ 
+ /** A session's hold on a unit. */
+diff --git a/packages/coding-agent/src/mcp/host/endpoint.ts b/packages/coding-agent/src/mcp/host/endpoint.ts
+index a5b4439b03..d2268acfdb 100644
+--- a/packages/coding-agent/src/mcp/host/endpoint.ts
++++ b/packages/coding-agent/src/mcp/host/endpoint.ts
+@@ -15,7 +15,9 @@
+  * same way only while it has served nothing but cacheable methods (discover,
+  * lists, `resources/read`) and the host's own subscription; once any other
+  * request or a forwarded resource subscription reached it, it carries session
+- * state and stays up until the unit stops. A restarted upstream starts clean.
++ * state and stays up until the unit stops, unless its session declared its
++ * calls stateless (`statelessCalls`): then only a resource subscription pins
++ * it. A restarted upstream starts clean.
+  */
+ import { isRecord, logger, stableStringifyJson } from "@oh-my-pi/pi-utils";
+ import type { ChildSpawn, ManagedChild, ManagedChildState, ModuleTunnel, ModuleUnit } from "../../daemon/module";
+@@ -429,6 +431,8 @@ export interface McpEndpointOptions {
+ 	 * (see the module comment); 0 or less never stops it.
+ 	 */
+ 	idleMs: number;
++	/** The handshake-era upstream's tool calls leave no state worth keeping: they do not pin it against the idle stop. */
++	statelessCalls?: boolean;
+ 	/** Called with `unitId` whenever the unit's processes change. */
+ 	changed(unitId: string): void;
+ 	/** Continue the upstream of a unit snapshot instead of starting idle. */
+@@ -441,6 +445,7 @@ export interface McpEndpointSnapshot {
+ 	era: McpEra;
+ 	name: string;
+ 	idleMs: number;
++	statelessCalls?: boolean;
+ 	/** Present only while a subprocess upstream is running. */
+ 	peer?: McpPeerState;
+ }
+@@ -459,6 +464,7 @@ export class McpEndpoint implements ModuleUnit {
+ 	readonly #upstreams: McpUpstreams;
+ 	readonly #deps: McpPeerDeps;
+ 	readonly #idleMs: number;
++	readonly #statelessCalls: boolean;
+ 	readonly #changed: (unitId: string) => void;
+ 	readonly #identity: string;
+ 	readonly #publicIdentity: string;
+@@ -505,6 +511,7 @@ export class McpEndpoint implements ModuleUnit {
+ 		this.#store = options.store;
+ 		this.#upstreams = options.upstreams;
+ 		this.#idleMs = options.idleMs;
++		this.#statelessCalls = options.statelessCalls === true;
+ 		this.#changed = options.changed;
+ 		this.#identity = mcpIdentity(options.spec);
+ 		this.#publicIdentity = mcpPublicIdentity(options.spec);
+@@ -586,6 +593,7 @@ export class McpEndpoint implements ModuleUnit {
+ 			era: this.era,
+ 			name: this.#name,
+ 			idleMs: this.#idleMs,
++			...(this.#statelessCalls && { statelessCalls: true }),
+ 		};
+ 		const peer = this.#spec.transport === "stdio" ? this.#current?.peer.snapshot() : undefined;
+ 		if (peer) snapshot.peer = peer;
+@@ -1249,7 +1257,7 @@ export class McpEndpoint implements ModuleUnit {
+ 		this.#idleTimer = undefined;
+ 		const current = this.#current;
+ 		if (this.#idleMs <= 0 || !current || this.#inflight > 0 || this.#forwarded > 0) return;
+-		if (this.era === "legacy" && current.sessionBearing) return;
++		if (this.era === "legacy" && current.sessionBearing && !this.#statelessCalls) return;
+ 		// Every change of activity re-arms the timer, so it only fires after a full quiet period.
+ 		this.#idleTimer = setTimeout(() => void this.#stopPeer("idle"), this.#idleMs);
+ 		this.#idleTimer.unref();
+diff --git a/packages/coding-agent/src/mcp/host/local.ts b/packages/coding-agent/src/mcp/host/local.ts
+index b3292f0d47..8a2c591249 100644
+--- a/packages/coding-agent/src/mcp/host/local.ts
++++ b/packages/coding-agent/src/mcp/host/local.ts
+@@ -149,6 +149,7 @@ export class LocalMcpHost implements McpHostAccess {
+ 				upstreams: this.#upstreams,
+ 				deps: { spawn: spawnManagedChild },
+ 				idleMs: request.idleMs,
++				statelessCalls: request.statelessCalls,
+ 				changed: () => {},
+ 			});
+ 			unit = { endpoint, leases: 0 };
+diff --git a/packages/coding-agent/src/mcp/link.ts b/packages/coding-agent/src/mcp/link.ts
+index e0aaac733b..7fccc95910 100644
+--- a/packages/coding-agent/src/mcp/link.ts
++++ b/packages/coding-agent/src/mcp/link.ts
+@@ -58,6 +58,8 @@ export interface HostLinkOptions {
+ 	roots: () => MCPRoot[];
+ 	/** Linger of an unleased modern unit, in milliseconds. */
+ 	idleMs: number;
++	/** See {@link McpUnitParams.statelessCalls}. */
++	statelessCalls?: boolean;
+ 	/** The server's configured request timeout in milliseconds; absent selects the default deadlines. */
+ 	timeout?: number;
+ 	/** Where the units live; the process-wide host by default. */
+@@ -113,6 +115,7 @@ export class HostLink implements MCPTransport {
+ 	readonly #instance: string;
+ 	readonly #roots: () => MCPRoot[];
+ 	readonly #idleMs: number;
++	readonly #statelessCalls: boolean | undefined;
+ 	readonly #timeout: number | undefined;
+ 	readonly #injectedAccess: McpHostAccess | undefined;
+ 	readonly #pending = new Map<string | number, PendingRequest>();
+@@ -170,6 +173,7 @@ export class HostLink implements MCPTransport {
+ 		this.#instance = options.instance;
+ 		this.#roots = options.roots;
+ 		this.#idleMs = options.idleMs;
++		this.#statelessCalls = options.statelessCalls;
+ 		this.#timeout = options.timeout;
+ 		this.#injectedAccess = options.access;
+ 	}
+@@ -375,7 +379,14 @@ export class HostLink implements MCPTransport {
+ 		this.#assertCurrent(generation);
+ 		const spec = this.#spec;
+ 		const host = await access.attach(
+-			{ spec, era, name: this.#name, instance: this.#instance, idleMs: this.#idleMs },
++			{
++				spec,
++				era,
++				name: this.#name,
++				instance: this.#instance,
++				idleMs: this.#idleMs,
++				statelessCalls: this.#statelessCalls,
++			},
+ 			signal,
+ 		);
+ 		if (this.#generation !== generation) {
+diff --git a/packages/coding-agent/src/mcp/manager.ts b/packages/coding-agent/src/mcp/manager.ts
+index 71d6d677be..527c9fd9c3 100644
+--- a/packages/coding-agent/src/mcp/manager.ts
++++ b/packages/coding-agent/src/mcp/manager.ts
+@@ -70,6 +70,22 @@ import { MCPNotificationMethods } from "./types";
+ export type McpCatalogChangeEvent = { serverName: string; kind: "resources" | "prompts" };
+ export type MCPConfigLoader = (cwd: string, options?: LoadMCPConfigsOptions) => Promise<LoadMCPConfigsResult>;
+ 
++/**
++ * `1` lets a handshake-era stdio server that served tool calls stop after `mcp.idleStopMinutes` like any
++ * other (the omp-agents dashboard sets it); unset, such a server runs until its session ends.
++ */
++const MCP_LAZY_ENV = "OMP_MCP_LAZY";
++/** Browser servers outside {@link isBrowserMCPServer}'s list whose pages and logins live in the server process. */
++const STATEFUL_MCP_PATTERN = /chrome-devtools-mcp|obscura/i;
++
++/** Whether `name`'s tool calls leave no state worth keeping its process for; see {@link MCP_LAZY_ENV}. */
++function hasStatelessCalls(name: string, config: MCPServerConfig): boolean {
++	if (Bun.env[MCP_LAZY_ENV]?.trim() !== "1") return false;
++	if (config.type && config.type !== "stdio") return false;
++	if (isBrowserMCPServer(name, config)) return false;
++	return ![name, config.command, ...(config.args ?? [])].some(part => STATEFUL_MCP_PATTERN.test(part));
++}
++
+ type ToolLoadResult = {
+ 	connection: HostedMCPConnection;
+ 	serverTools: MCPToolDefinition[];
+@@ -2223,6 +2239,7 @@ export class MCPManager implements MCPManagerApi {
+ 			cwd: this.cwd,
+ 			instance: this.#owner,
+ 			idleMs: this.idleMs,
++			statelessCalls: hasStatelessCalls(name, config),
+ 			access: this.hostAccess,
+ 			roots: () => projectRoots(this.cwd),
+ 			onNotification: (method, params) => {
+diff --git a/packages/coding-agent/test/mcp-lazy-stdio.test.ts b/packages/coding-agent/test/mcp-lazy-stdio.test.ts
+new file mode 100644
+index 0000000000..6c68ed884e
+--- /dev/null
++++ b/packages/coding-agent/test/mcp-lazy-stdio.test.ts
+@@ -0,0 +1,142 @@
++/**
++ * With `OMP_MCP_LAZY=1`, a handshake-era stdio server runs only while something
++ * uses it: once it has served tool calls it still stops after the idle window,
++ * keeping its tools and instructions, and its next call starts it again. A
++ * browser server keeps its process, and with it its pages, until the session
++ * ends; so does every called handshake-era server without the variable.
++ */
++import { afterEach, beforeEach, describe, expect, it } from "bun:test";
++import * as fs from "node:fs/promises";
++import * as os from "node:os";
++import * as path from "node:path";
++import { disposeLocalMcpHost } from "@oh-my-pi/pi-coding-agent/mcp/host/local";
++import { MCPManager } from "@oh-my-pi/pi-coding-agent/mcp/manager";
++import type { MCPTool } from "@oh-my-pi/pi-coding-agent/mcp/tool-bridge";
++import type { MCPStdioServerConfig } from "@oh-my-pi/pi-coding-agent/mcp/types";
++import { removeWithRetries } from "@oh-my-pi/pi-utils";
++import { isAlive, waitFor } from "./fixtures/daemon-harness";
++import { SERVER_INSTRUCTIONS, TOOL_NAME, TOOL_RESULT } from "./fixtures/instructions-mcp";
++
++const SERVER = "lazy";
++const FIXTURE = path.join(import.meta.dir, "fixtures", "instructions-mcp.ts");
++const IDLE_MS = 300;
++const TEST_TIMEOUT_MS = 30_000;
++
++const noop = () => {};
++const noCtx = {} as Parameters<MCPTool["execute"]>[3];
++
++describe("lazy stdio MCP servers", () => {
++	const savedLazy = Bun.env.OMP_MCP_LAZY;
++	let cwd = "";
++	let callSeq = 0;
++	const managers: MCPManager[] = [];
++	const pids = new Set<number>();
++
++	beforeEach(async () => {
++		Bun.env.OMP_MCP_LAZY = "1";
++		cwd = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), "omp-mcp-lazy-")));
++	});
++
++	afterEach(async () => {
++		for (const manager of managers.splice(0)) await manager.disconnectAll();
++		await disposeLocalMcpHost();
++		for (const pid of pids) {
++			try {
++				process.kill(pid, "SIGKILL");
++			} catch {
++				// Already exited.
++			}
++		}
++		pids.clear();
++		if (savedLazy === undefined) delete Bun.env.OMP_MCP_LAZY;
++		else Bun.env.OMP_MCP_LAZY = savedLazy;
++		await removeWithRetries(cwd);
++	});
++
++	function config(...extraArgs: string[]): MCPStdioServerConfig {
++		return { type: "stdio", command: process.execPath, args: [FIXTURE, ...extraArgs] };
++	}
++
++	async function connected(server: MCPStdioServerConfig): Promise<MCPManager> {
++		const manager = new MCPManager(cwd, undefined, IDLE_MS);
++		managers.push(manager);
++		await manager.connectServers({ [SERVER]: server }, {});
++		expect((await manager.waitForStartup(0)).connected).toEqual([SERVER]);
++		return manager;
++	}
++
++	/** Call the server's tool and return the pid of the process that answered. */
++	async function call(manager: MCPManager): Promise<number> {
++		const tool = manager.getTools().find(tool => tool.mcpToolName === TOOL_NAME);
++		if (!tool) throw new Error(`${SERVER} has no tool ${TOOL_NAME}`);
++		const result = await tool.execute(`call-${++callSeq}`, {}, noop, noCtx);
++		expect(result.content).toEqual([{ type: "text", text: TOOL_RESULT }]);
++		const pid = await waitFor(() => {
++			const runtime = manager.getServerRuntime(SERVER);
++			return runtime?.state === "running" ? runtime.pid : undefined;
++		}, `${SERVER} running`);
++		pids.add(pid);
++		return pid;
++	}
++
++	it(
++		"stops a called server once idle, keeps its tools and instructions, and starts it again on the next call",
++		async () => {
++			const manager = await connected(config());
++			const firstPid = await call(manager);
++
++			await waitFor(() => manager.getServerRuntime(SERVER)?.state === "idle", "idle stop");
++			await waitFor(() => !isAlive(firstPid), "idle server exit");
++			expect(manager.getTools().map(tool => tool.mcpToolName)).toEqual([TOOL_NAME]);
++			expect(manager.getServerInstructions().get(SERVER)).toBe(SERVER_INSTRUCTIONS);
++			expect(manager.getConnectionStatus(SERVER)).toBe("connected");
++
++			const secondPid = await call(manager);
++			expect(secondPid).not.toBe(firstPid);
++		},
++		TEST_TIMEOUT_MS,
++	);
++
++	it(
++		"keeps a browser server running after its first call",
++		async () => {
++			const manager = await connected(config("--chrome-devtools-mcp"));
++			const pid = await call(manager);
++			// The subject is a real idle timer against a subprocess fixture: wait well past it.
++			await Bun.sleep(IDLE_MS * 3);
++			expect(manager.getServerRuntime(SERVER)).toMatchObject({ state: "running", pid });
++		},
++		TEST_TIMEOUT_MS,
++	);
++
++	it(
++		"respawns nothing when a called server exits",
++		async () => {
++			const manager = await connected(config());
++			const firstPid = await call(manager);
++			process.kill(firstPid, "SIGKILL");
++			await waitFor(() => !isAlive(firstPid), "server exit");
++			await waitFor(() => manager.getServerRuntime(SERVER)?.state !== "running", "exit noticed");
++			// Proving the absence of a respawn needs real time against the subprocess fixture.
++			await Bun.sleep(IDLE_MS);
++			expect(manager.getServerRuntime(SERVER)?.pid).toBeUndefined();
++			expect(manager.getTools()).toHaveLength(1);
++
++			expect(await call(manager)).not.toBe(firstPid);
++		},
++		TEST_TIMEOUT_MS,
++	);
++
++	it(
++		"keeps a called server running until its session ends without OMP_MCP_LAZY",
++		async () => {
++			delete Bun.env.OMP_MCP_LAZY;
++			const manager = await connected(config());
++			const pid = await call(manager);
++			// The subject is a real idle timer against a subprocess fixture: wait well past it.
++			await Bun.sleep(IDLE_MS * 3);
++			expect(manager.getServerRuntime(SERVER)).toMatchObject({ state: "running", pid });
++		},
++		TEST_TIMEOUT_MS,
++	);
++});
