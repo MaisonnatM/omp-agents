@@ -69,7 +69,7 @@ function ProgressRing({ done, total }: { done: number; total: number }) {
 				strokeLinecap="round"
 				strokeDasharray={circumference}
 				strokeDashoffset={circumference * (1 - done / total)}
-				className="stroke-emerald-500 transition-[stroke-dashoffset] duration-500 ease-out motion-reduce:transition-none"
+				className="stroke-emerald-500 transition-[stroke-dashoffset] duration-300 ease-out motion-reduce:transition-none"
 			/>
 		</svg>
 	);

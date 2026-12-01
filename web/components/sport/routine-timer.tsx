@@ -339,7 +339,7 @@ function StepView({ plan, steps, step, run, now }: StepViewProps) {
 		<>
 			<div className="flex flex-1 flex-col items-center justify-center gap-6">
 				<div className="flex flex-col items-center gap-3">
-					<p aria-live="polite" className="text-sm font-medium tracking-widest uppercase">
+					<p aria-live="polite" className="text-sm font-medium">
 						{stepTitle(step)}
 						<span className="sr-only">
 							{paused && ", en pause"} : {item.name}
@@ -361,6 +361,7 @@ function StepView({ plan, steps, step, run, now }: StepViewProps) {
 								strokeLinecap="round"
 								strokeDasharray={CIRCUMFERENCE}
 								strokeDashoffset={CIRCUMFERENCE * done}
+								// ui-slop-ignore: the ring follows the clock, one step per second.
 								className="transition-[stroke-dashoffset] duration-1000 ease-linear motion-reduce:transition-none"
 							/>
 						</svg>
@@ -378,7 +379,7 @@ function StepView({ plan, steps, step, run, now }: StepViewProps) {
 								</span>
 							)}
 							{/* Below the digits without moving them. */}
-							{paused && <span className="absolute top-full mt-2 text-xl font-medium tracking-widest whitespace-nowrap uppercase">En pause</span>}
+							{paused && <span className="absolute top-full mt-2 text-xl font-medium whitespace-nowrap">En pause</span>}
 						</span>
 					</div>
 				</div>

@@ -55,7 +55,7 @@ export function SessionGoalControl({ instanceId, slot, onChange, onEdit }: {
 				<p className="break-words text-sm">{goal.objective}</p>
 				{goal.tokenBudget !== null && (
 					<span role="progressbar" aria-label="Goal token budget used" aria-valuemin={0} aria-valuemax={goal.tokenBudget} aria-valuenow={Math.min(goal.tokensUsed, goal.tokenBudget)} aria-valuetext={`${goal.tokensUsed} of ${goal.tokenBudget} tokens`} className="block h-1.5 overflow-hidden rounded-full bg-muted">
-						<span className="block h-full rounded-full bg-emerald-500 transition-[width] duration-500 ease-out motion-reduce:transition-none" style={{ width: `${Math.min(goal.tokensUsed / goal.tokenBudget, 1) * 100}%` }} />
+						<span className="block h-full rounded-full bg-emerald-500 transition-[width] duration-300 ease-out motion-reduce:transition-none" style={{ width: `${Math.min(goal.tokensUsed / goal.tokenBudget, 1) * 100}%` }} />
 					</span>
 				)}
 				<p className="text-xs tabular-nums text-muted-foreground">{tokens.format(goal.tokensUsed)}{goal.tokenBudget === null ? " tokens" : ` of ${tokens.format(goal.tokenBudget)} tokens`} · {Math.floor(goal.timeUsedSeconds / 60)} min</p>

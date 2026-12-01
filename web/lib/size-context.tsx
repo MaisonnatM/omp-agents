@@ -102,7 +102,7 @@ const typeScale = {
   /** Control labels and body copy — `SizeClasses.text`. */
   body: { default: 13, compact: 12 },
   /** Secondary text: descriptions, meta rows, errors, eyebrows and group
-   *  labels (the former overline role — an uppercase or muted caption). */
+   *  labels (the former overline role — an all-caps or muted caption). */
   caption: { default: 12, compact: 11 },
 } as const satisfies Record<string, TypeScaleStep>;
 

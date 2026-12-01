@@ -10,30 +10,5 @@
 	},
 	"glossary-terms": {
 		"docs/usage/settings.md": 1
-	},
-	"ui-slop": {
-		"web/components/browser-panel.tsx": 4,
-		"web/components/closable-tab.tsx": 2,
-		"web/components/composer-suggestions.tsx": 1,
-		"web/components/get-started.tsx": 1,
-		"web/components/new-session-backdrop.tsx": 1,
-		"web/components/notices.tsx": 1,
-		"web/components/overview-jobs.tsx": 1,
-		"web/components/pull-requests/avatars.tsx": 1,
-		"web/components/question-card.tsx": 1,
-		"web/components/session-goal.tsx": 1,
-		"web/components/sport/day-detail.tsx": 6,
-		"web/components/sport/demo-strip.tsx": 2,
-		"web/components/sport/journal.tsx": 6,
-		"web/components/sport/log-form.tsx": 1,
-		"web/components/sport/log-summary.tsx": 2,
-		"web/components/sport/routine-timer.tsx": 5,
-		"web/components/sport/week.tsx": 3,
-		"web/components/ui/command.tsx": 1,
-		"web/components/ui/file-thumbnail.tsx": 3,
-		"web/components/ui/message-scroller.tsx": 1,
-		"web/components/ui/skeleton.tsx": 1,
-		"web/lib/dither/shader.tsx": 1,
-		"web/lib/size-context.tsx": 1
 	}
 }

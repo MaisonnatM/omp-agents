@@ -144,7 +144,7 @@ export function QuestionCard({ question, checked, defaultText = "", header, foot
 								<kbd
 									aria-hidden
 									className={cn(
-										"hidden sm:inline-flex items-center justify-center gap-0.5 px-1 min-w-[18px] h-[18px] text-[11px] leading-none font-sans tracking-wide bg-current/15",
+										"hidden sm:inline-flex items-center justify-center gap-0.5 px-1 min-w-[18px] h-[18px] text-[11px] leading-none font-sans bg-current/15",
 										shape.bg,
 									)}
 								>

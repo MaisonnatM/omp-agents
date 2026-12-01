@@ -1,5 +1,5 @@
 /** The Notifications page: pull request, Slack, provider, stopped-session, and update notices, with its tabs, **Filter**, **Display**, and search, each drawn from its {@link presentNotice} projection. */
-import { IconArrowLoopDownLeft, IconArrowsRepeatRightLeft, IconBell, IconBubbleText, IconCalendarClock4, IconCircleX, IconCrossMedium, IconDoubleCheckmark1, IconExclamationCircle, IconEyeOpen, IconGauge, IconLayersTwo, IconMerged, IconSparklesTwo, IconWallet1 } from "central-icons";
+import { IconArrowLoopDownLeft, IconArrowsRepeatRightLeft, IconBell, IconBubbleText, IconCalendarClock4, IconCircleX, IconCrossMedium, IconDoubleCheckmark1, IconExclamationCircle, IconEyeOpen, IconGauge, IconLayersTwo, IconMerged, IconSparklesTwo, IconArrowRotateClockwise, IconWallet1 } from "central-icons";
 import type { IconComponent } from "@/lib/icon-context";
 import { type ReactNode, useRef, useState } from "react";
 import type { PullRequestSummary } from "../../src/shared/github";
@@ -99,13 +99,13 @@ function Face({ face }: { face: NoticeFace }) {
 	switch (face.kind) {
 		case "update":
 			return (
-				<span className="relative mt-0.5 flex size-8 shrink-0 rounded-lg bg-violet-500/10">
-					<IconSparklesTwo className="m-auto size-4 text-violet-600 dark:text-violet-400" />
+				<span className="relative mt-0.5 flex size-8 shrink-0 rounded-full bg-muted">
+					<IconArrowRotateClockwise className="m-auto size-4 text-muted-foreground" />
 				</span>
 			);
 		case "warning":
 			return (
-				<span className="relative mt-0.5 flex size-8 shrink-0 rounded-lg bg-amber-500/10">
+				<span className="relative mt-0.5 flex size-8 shrink-0 rounded-full bg-muted">
 					<IconExclamationCircle className="m-auto size-4 text-amber-600 dark:text-amber-400" />
 				</span>
 			);
@@ -154,8 +154,8 @@ function Avatar({ person, children }: { person: { name: string; avatarUrl: strin
 			{person.avatarUrl ? (
 				<img src={person.avatarUrl} alt="" referrerPolicy="no-referrer" loading="lazy" className="size-full rounded-full object-cover" />
 			) : (
-				<span aria-hidden className="m-auto text-xs font-medium uppercase text-muted-foreground">
-					{person.name[0]}
+				<span aria-hidden className="m-auto text-xs font-medium text-muted-foreground">
+					{person.name[0]?.toUpperCase()}
 				</span>
 			)}
 			{children}

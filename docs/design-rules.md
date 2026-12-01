@@ -4,6 +4,7 @@ Every agent reads this file before it changes what a screen in `web/` shows.
 A model asked for "clean" or "modern" fills the gap with the average interface it has seen, so these rules replace taste words with decisions.
 Most of them are bans: each line here is something that went wrong once.
 `bun run lint` enforces the ones a script can see, through the `ui-slop` rule (`scripts/lint/rules/ui-slop.ts`); the rest need your judgment and the design critic's.
+A line that only looks like a ban, such as a gradient that cuts a shape, goes under a `// ui-slop-ignore: <reason>` comment.
 
 ## Start from what exists
 

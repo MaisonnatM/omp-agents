@@ -38,8 +38,8 @@ function Picture({ person }: { person: Person }) {
 	return person.avatarUrl ? (
 		<img src={person.avatarUrl} alt="" referrerPolicy="no-referrer" loading="lazy" className="size-full rounded-full object-cover" />
 	) : (
-		<span aria-hidden className="m-auto text-[10px] font-medium uppercase text-muted-foreground">
-			{person.login[0]}
+		<span aria-hidden className="m-auto text-[10px] font-medium text-muted-foreground">
+			{person.login[0]?.toUpperCase()}
 		</span>
 	);
 }
