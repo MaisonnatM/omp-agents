@@ -99,14 +99,8 @@ export interface SidebarSessions {
 	/** Live sessions that wait on work under way: subagents that still run while the main agent's turn has ended or only waits on them, or a scheduled check; those waiting on CI come last. */
 	awaitingWork: RosterHost[];
 	interrupted: PastSession[];
-	/** Unpinned sessions that ended within {@link RECENT_MS}, which stay in their workspace's folder. */
-	recent: PastSession[];
-	/** The older ended sessions, which only Past lists. */
 	ended: PastSession[];
 }
-
-/** How long an ended session stays in its workspace's folder before only Past lists it. */
-export const RECENT_MS = 24 * 60 * 60 * 1000;
 
 /** The sessions tab lists an unpinned live session can land in, in the order the sidebar shows them. */
 const LIVE_LISTS = ["idle", "running", "awaitingWork"] as const satisfies readonly (keyof SidebarSessions)[];
@@ -131,14 +125,13 @@ function liveList(host: RosterHost): LiveList {
 	return host.status === "idle" ? "idle" : "running";
 }
 
-export function sidebarSessions(hosts: RosterHost[], past: PastSession[], workspace: string | null, pinned: ReadonlySet<string>, now: number): SidebarSessions {
+export function sidebarSessions(hosts: RosterHost[], past: PastSession[], workspace: string | null, pinned: ReadonlySet<string>): SidebarSessions {
 	const listed = (row: RosterHost | PastSession): boolean => workspace === null || workspaceCwd(row) === workspace;
 	const isPinned = (row: { sessionId: string }): boolean => pinned.has(row.sessionId);
 	const shownHosts = hosts.filter(listed);
 	const shownPast = past.filter(listed);
 	const live: Record<LiveList, RosterHost[]> = { running: [], idle: [], awaitingWork: [] };
 	for (const host of shownHosts) if (!isPinned(host)) live[liveList(host)].push(host);
-	const since = now - RECENT_MS;
 	return {
 		pinned: {
 			hosts: shownHosts.filter(isPinned),
@@ -147,8 +140,7 @@ export function sidebarSessions(hosts: RosterHost[], past: PastSession[], worksp
 		...live,
 		awaitingWork: live.awaitingWork.toSorted((a, b) => Number(awaitsCi(a)) - Number(awaitsCi(b))),
 		interrupted: shownPast.filter(session => session.interrupted && !isPinned(session)),
-		recent: shownPast.filter(session => !session.interrupted && !isPinned(session) && session.modifiedAt >= since),
-		ended: shownPast.filter(session => !session.interrupted && !isPinned(session) && session.modifiedAt < since),
+		ended: shownPast.filter(session => !session.interrupted && !isPinned(session)),
 	};
 }
 
@@ -165,7 +157,6 @@ export function searchSessions(lists: SidebarSessions, query: string): SidebarSe
 		idle: hosts(lists.idle),
 		awaitingWork: hosts(lists.awaitingWork),
 		interrupted: past(lists.interrupted),
-		recent: past(lists.recent),
 		ended: past(lists.ended),
 	};
 }
@@ -175,42 +166,38 @@ export const waitingCount = (lists: SidebarSessions): number => [...lists.pinned
 
 /** The session the Sessions tab opens when no pane shows one: of the rows `lists` holds, the live one started last, else the past one saved last. */
 export function latestSession(lists: SidebarSessions): View | null {
-	const { pinned, interrupted, recent, ended } = lists;
+	const { pinned, interrupted, ended } = lists;
 	const live = [...pinned.hosts, ...liveHosts(lists)].toSorted(newestFirst)[0];
 	if (live) return { kind: "live", instanceId: live.instanceId, agentId: null };
-	const saved = [...pinned.past, ...interrupted, ...recent, ...ended].toSorted(newestPastFirst)[0];
+	const saved = [...pinned.past, ...interrupted, ...ended].toSorted(newestPastFirst)[0];
 	return saved ? { kind: "past", sessionId: saved.sessionId } : null;
 }
 
-/** One workspace of the roster: its unpinned live sessions in the sidebar's order, then its interrupted ones, then those that ended recently. */
+/** One workspace of the roster: its unpinned live sessions, in the sidebar's order. Interrupted sessions show in no folder. */
 export interface WorkspaceGroup {
 	workspace: Workspace;
 	hosts: RosterHost[];
-	/** Its interrupted sessions, then its {@link SidebarSessions.recent} ones. */
-	past: PastSession[];
 }
 
 /**
- * The roster's workspaces, each with the live, interrupted, and recently ended sessions `lists` holds in it: one per
- * workspace of `workspaces`, then one per other workspace a session counts in. Those with a session come first, then
- * the rest, each in `workspaces` order, so opening a session never moves a workspace.
+ * The roster's workspaces, each with the live sessions `lists` holds in it: one per workspace of `workspaces`, then one
+ * per other workspace a session runs in. Those with a session come first, then the rest, each in `workspaces` order, so
+ * opening a session never moves a workspace.
  */
 export function workspaceGroups(lists: SidebarSessions, workspaces: readonly Workspace[]): WorkspaceGroup[] {
 	const groups = new Map<string, WorkspaceGroup>();
-	const groupOf = (row: RosterHost | PastSession): WorkspaceGroup => {
-		const workspace = workspaceOf(row);
+	for (const workspace of workspaces) groups.set(workspace.cwd, { workspace, hosts: [] });
+	for (const host of liveHosts(lists)) {
+		const workspace = workspaceOf(host);
 		let group = groups.get(workspace.cwd);
 		if (!group) {
-			group = { workspace, hosts: [], past: [] };
+			group = { workspace, hosts: [] };
 			groups.set(workspace.cwd, group);
 		}
-		return group;
-	};
-	for (const workspace of workspaces) groups.set(workspace.cwd, { workspace, hosts: [], past: [] });
-	for (const host of liveHosts(lists)) groupOf(host).hosts.push(host);
-	for (const session of [...lists.interrupted, ...lists.recent]) groupOf(session).past.push(session);
+		group.hosts.push(host);
+	}
 	const all = [...groups.values()];
-	const busy = (group: WorkspaceGroup): boolean => group.hosts.length + group.past.length > 0;
+	const busy = (group: WorkspaceGroup): boolean => group.hosts.length > 0;
 	return [...all.filter(busy), ...all.filter(group => !busy(group))];
 }
 
@@ -229,11 +216,11 @@ export interface RosterFolders {
 }
 
 /**
- * The roster's folders in `groups` order. At most `limit` folders show, or as many as hold a session, unless `all`.
- * Older ended sessions stay in Past, never in a folder. `filtering` drops the folders a search leaves empty.
+ * The roster's folders in `groups` order. At most `limit` folders show, or as many as hold a live
+ * session, unless `all`. Ended sessions stay in Past, never in a folder. `filtering` drops the folders a search leaves empty.
  */
 export function rosterFolders(groups: readonly WorkspaceGroup[], { limit, all, filtering }: { limit: number; all: boolean; filtering: boolean }): RosterFolders {
-	const folders = groups.map((group): RosterFolder => ({ group, rows: group.hosts.length + group.past.length }));
+	const folders = groups.map((group): RosterFolder => ({ group, rows: group.hosts.length }));
 	const matching = filtering ? folders.filter(folder => folder.rows > 0) : folders;
 	const busy = matching.filter(folder => folder.rows > 0).length;
 	const shown = all ? matching : matching.slice(0, Math.max(limit, busy));
@@ -245,14 +232,14 @@ export interface ProjectGroup {
 	project: Project;
 	/** Its pinned live sessions, then its other live ones in the sidebar's order. */
 	hosts: RosterHost[];
-	/** Its pinned past sessions, then its interrupted ones, then its recently ended ones. */
+	/** Its pinned past sessions, then its interrupted ones. */
 	past: PastSession[];
 }
 
 /**
- * The roster's projects, one per project of `projects` in its order, each with the pinned, live, interrupted, and
- * recently ended sessions of `lists` in it, and `lists` without them, so a session in a project leaves Pinned and its
- * workspace's folder. Older ended sessions stay in Past.
+ * The roster's projects, one per project of `projects` in its order, each with the pinned, live, and interrupted sessions
+ * of `lists` in it, and `lists` without them, so a session in a project leaves Pinned and its workspace's folder. Ended
+ * sessions stay in Past.
  */
 export function projectGroups(lists: SidebarSessions, projects: readonly Project[]): { groups: ProjectGroup[]; rest: SidebarSessions } {
 	const groups = projects.map((project): ProjectGroup => ({ project, hosts: [], past: [] }));
@@ -274,7 +261,6 @@ export function projectGroups(lists: SidebarSessions, projects: readonly Project
 			running: take(lists.running, hosts),
 			awaitingWork: take(lists.awaitingWork, hosts),
 			interrupted: take(lists.interrupted, past),
-			recent: take(lists.recent, past),
 			ended: lists.ended,
 		},
 	};
@@ -292,7 +278,7 @@ export function listedViews(lists: SidebarSessions, projects: readonly ProjectGr
 		...projects.flatMap(group => [...live(group.hosts), ...saved(group.past)]),
 		...live(pinned.hosts),
 		...saved(pinned.past),
-		...groups.flatMap(group => [...live(group.hosts.filter(host => !awaitsScheduled(host))), ...saved(group.past)]),
+		...groups.flatMap(group => live(group.hosts.filter(host => !awaitsScheduled(host)))),
 		...groups.flatMap(group => live(group.hosts.filter(awaitsScheduled))),
 		...saved(pastRows(lists)),
 	];

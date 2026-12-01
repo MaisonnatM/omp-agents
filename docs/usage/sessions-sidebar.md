@@ -63,10 +63,10 @@
   The selected workspace applies to the group too.
   The server keeps the pins in `pins.json` beside its access token, by session id, so every window of the app shows the same ones.
   Pins that an older version kept in the page move to the server the first time its page connects.
-- **Projects**, its own section at the top of the roster above the **Workspaces** label, holds a folder per open project with its live, interrupted, recently ended, and pinned sessions from every workspace; such a session leaves **Pinned** and its workspace's folder.
+- **Projects**, its own section at the top of the roster above the **Workspaces** label, holds a folder per open project with its live, interrupted, and pinned sessions from every workspace; such a session leaves **Pinned** and its workspace's folder.
   Click a project's name to open its page, and **+** beside **Projects** to start a new one; see [Projects](projects.md).
   **Move to project** in a row's menu puts the session in an open project, and **Remove from project** takes it out.
-- Under the **Workspaces** label each workspace is a folder that holds its live sessions, its idle ones first, then those running, then those waiting on subagents, then its interrupted ones, then those that ended in the last 24 hours.
+- Under the **Workspaces** label each workspace is a folder that holds its live sessions, its idle ones first, then those running, then those waiting on subagents.
   The folders that hold a session come first, then the others, each in the picker's order, so opening a session never moves a folder; eight show, or as many as hold a session, and **N more workspaces** shows the rest.
   Hovering a folder shows its **New session in** button, and a blue count after its name says how many of its sessions need you.
   A pinned session stays under **Pinned** whatever its state.
@@ -76,8 +76,8 @@
 - Click a folder, or the **Pinned** or **Past** label, to fold or unfold its rows.
   The app keeps each one's choice across workspaces, navigation, and reloads, even while it has no rows.
   **Past** starts folded, and its label counts the past sessions it holds.
-- **Past** lists every saved session that has no live host and ended more than 24 hours ago, newest first, with its title (else its first prompt) and how long ago it last changed; hover a row to see its working directory.
-  A workspace's folder never lists those older sessions, even one you open while **Past** is folded.
+- **Past** lists every saved session that has no live host, newest first, with its title (else its first prompt) and how long ago it last changed; hover a row to see its working directory.
+  A workspace's folder never lists past or interrupted sessions, even one you open while **Past** is folded; it holds only live ones.
   Select one to read its transcript.
   The page cannot write to it until you resume it.
   A session that runs without publishing itself to the registry also appears in this list, and its transcript keeps updating while it runs.
