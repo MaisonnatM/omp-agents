@@ -5,6 +5,7 @@ The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-12-01
 
+- **New session** is back at the top of the left sidebar, above Notifications. It names the selected workspace, like before.
 - Your sessions show in the sidebar again. Each workspace folder lists its interrupted sessions and the ones that ended in the last 24 hours under its running ones, as the Board did. **Past** keeps the older ones.
 
 ## 2026-11-30
