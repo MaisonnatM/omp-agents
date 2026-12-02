@@ -1,5 +1,6 @@
 import { dirname } from "node:path";
 import { Conversations } from "../conversation-search";
+import { FoldCheckpoints, foldCode } from "../fold-checkpoints";
 import { CachedCheckouts } from "../git";
 import { repoOf } from "../github";
 import { continuationOf, type SavedSession } from "../omp/sessions";
@@ -9,6 +10,9 @@ import { SessionFactsIndex } from "../session-facts";
 import type { SessionFormat } from "../session-format";
 import { formatOf, SESSION_FORMATS } from "../session-formats";
 import type { ConversationHit, EndCause, PastSession, SessionFacts } from "../shared/sessions";
+
+/** The code that folds a session's transcripts, whose version each saved checkpoint names. */
+const FOLD_SOURCES = [Bun.resolveSync("../session-facts", import.meta.dir), Bun.resolveSync("../conversation-search", import.meta.dir)];
 
 const sameSession = (a: SavedSession, b: SavedSession): boolean =>
 	a.id === b.id && a.cwd === b.cwd && a.title === b.title && a.modifiedAt === b.modifiedAt && a.lastMessageAt === b.lastMessageAt && a.empty === b.empty && a.continuationOf === b.continuationOf;
@@ -49,11 +53,15 @@ export class SessionFiles {
 	#continued: ReadonlyMap<string, string> = new Map();
 	readonly #formats: readonly SessionFormat[];
 
-	/** `formats`: the agents whose session files it lists, omp's first. */
-	constructor(formats: readonly SessionFormat[] = SESSION_FORMATS) {
+	/**
+	 * `formats`: the agents whose session files it lists, omp's first. `checkpointsFile`: where each transcript's read is
+	 * saved, so the next server resumes it instead of reading every transcript again; nothing is saved when `null`.
+	 */
+	constructor(formats: readonly SessionFormat[] = SESSION_FORMATS, checkpointsFile: string | null = null) {
 		this.#formats = formats;
 		this.#conversations = new Conversations(formats);
-		this.facts = new SessionFactsIndex(repoOf, new CachedCheckouts(), [this.#conversations], branchPullRequest);
+		const checkpoints = checkpointsFile === null ? null : new FoldCheckpoints(checkpointsFile, () => foldCode(FOLD_SOURCES));
+		this.facts = new SessionFactsIndex(repoOf, new CachedCheckouts(), [this.#conversations], branchPullRequest, checkpoints);
 	}
 
 	/** The file of session `sessionId`, or `null` while it is not listed. */

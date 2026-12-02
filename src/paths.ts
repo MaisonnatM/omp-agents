@@ -90,6 +90,8 @@ export const settingsSyncFile = join(configDir, "settings-sync.json");
 export const settingsSyncRepo = join(dataDir, "settings-sync.git");
 /** The page's activity events, which Settings › Activity reports, in the dashboard's data directory; a machine file settings sync never carries. */
 export const activityDb = join(dataDir, "activity.db");
+/** Where each saved session's transcript was read to, and what that read found, so a server that starts reads only what the transcripts gained since; in the dashboard's data directory, and safe to delete. */
+export const foldCheckpointsDb = join(dataDir, "fold-checkpoints.db");
 /** Names the server that runs routines and applies the file inboxes, which servers side by side share, beside {@link tokenFile}. */
 export const serverLockFile = join(configDir, "server.lock");
 
