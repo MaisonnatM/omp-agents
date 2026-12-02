@@ -266,4 +266,28 @@ describe("SessionFiles", () => {
 		expect(await files.refreshFacts()).toBe(true);
 		expect(pastIds(files)).toEqual(["orig"]);
 	});
+
+	test("a fork that carries its parent's first prompt lists alone, and one that starts with another prompt lists beside it", async () => {
+		const { project, files } = setup();
+		const parent = join(project, "2026-11-01T10-00-00-000Z_parent.jsonl");
+		const turn = [message("m1", null, "2026-11-01T10:00:01.000Z", "user", "Build the page"), message("m2", "m1", "2026-11-01T10:00:02.000Z", "assistant", "Done")];
+		writeLines(parent, [{ type: "session", version: 3, id: "parent", timestamp: "2026-11-01T10:00:00.000Z", cwd: "/tmp" }, ...turn, message("m3", "m2", "2026-11-01T10:01:00.000Z", "user", "Add a chart")]);
+		utimesSync(parent, 1_000, 1_000);
+		const fresh = join(project, "2026-11-01T10-03-00-000Z_fresh.jsonl");
+		writeLines(fresh, [
+			{ type: "session", version: 3, id: "fresh", timestamp: "2026-11-01T10:03:00.000Z", cwd: "/tmp", parentSession: parent },
+			message("n1", null, "2026-11-01T10:03:01.000Z", "user", "Something else"),
+			message("n2", "n1", "2026-11-01T10:03:02.000Z", "assistant", "Sure"),
+		]);
+		utimesSync(fresh, 2_000, 2_000);
+		await files.scan();
+		expect(pastIds(files)).toEqual(["fresh", "parent"]);
+
+		const fork = join(project, "2026-11-01T10-02-00-000Z_fork.jsonl");
+		writeLines(fork, [{ type: "session", version: 3, id: "fork", timestamp: "2026-11-01T10:02:00.000Z", cwd: "/tmp", parentSession: parent }, ...turn, message("f3", "m2", "2026-11-01T10:02:01.000Z", "user", "Add a new page")]);
+		utimesSync(fork, 3_000, 3_000);
+		files.touch(fork);
+		expect(await files.refresh()).toBe(true);
+		expect(pastIds(files)).toEqual(["fork", "fresh"]);
+	});
 });
