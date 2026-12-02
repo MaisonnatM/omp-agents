@@ -78,6 +78,7 @@ import { SessionFollowUps } from "./session-follow-ups";
 import { SessionRoutines } from "./session-routines";
 import { PullRequestWatches, PullRequestWatchesFile } from "./pull-request-watches";
 import { SessionMoves } from "./session-moves";
+import { SessionResumes } from "./session-resumes";
 import { SessionWaits } from "./session-waits";
 import { SessionFiles } from "./session-files";
 import { RequestLedger } from "./request-ledger";
@@ -145,6 +146,8 @@ export class Dashboard {
 	});
 	/** The pull requests sessions watch, which the activity check's list wakes them about; the constructor builds it once it can reach a session. */
 	readonly #prWatches: PullRequestWatches;
+	/** The resume tool's reach to past sessions; the constructor builds it once it can reach a session. */
+	readonly #resumes: SessionResumes;
 	/** **Keep rebased**: the switch per repository, and the rebases the owner runs after each pull request read. */
 	readonly #keepRebased: KeepRebased;
 	readonly #sourceControl = new SourceControl(sourceControlFile);
@@ -431,6 +434,7 @@ export class Dashboard {
 			active: () => ownerLock.held,
 			now: Date.now,
 		});
+		this.#resumes = new SessionResumes({ reach, past: () => files.past(sessions.sessionIds(), id => interrupted.has(id)) });
 		// Private sessions' files poke the views that follow them, but no format lists them, so they never show as past sessions.
 		this.#loops = new Loops([...SESSION_FORMATS, { root: privateSessionsDir, createRoot: true }], {
 			onRegistryTick: async () => {
@@ -678,12 +682,13 @@ export class Dashboard {
 		this.#activity.prune(Date.now() - ACTIVITY_KEPT_DAYS * DAY_MS);
 	}
 
-	/** How `request` joins the server as session `instanceId`: as a Review session or plain; any loads what the modules the user left on join with, and can wait on another session, move itself, schedule follow-ups to itself, and keep its Workspace's routines. */
+	/** How `request` joins the server as session `instanceId`: as a Review session or plain; any loads what the modules the user left on join with, and can wait on another session, resume a past one, move itself, schedule follow-ups to itself, and keep its Workspace's routines. */
 	#joinFor(request: StartRequest, instanceId: string): SessionJoin {
 		const joins = [
 			this.#reviewDrafts.join(request),
 			this.#moves.join(instanceId),
 			this.#waits.join(instanceId),
+			this.#resumes.join(instanceId),
 			this.#followUps.join(instanceId),
 			this.#routineTools.join(instanceId),
 			this.#prWatches.join(instanceId),

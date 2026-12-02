@@ -30,6 +30,9 @@
   Its `wait_for_session` tool holds its turn until that session ends its turn with no subagent it waits on still running, asks you a question, or no longer runs, then hands it what happened and that session's last reply.
   It stops waiting after 60 minutes unless you ask for another limit, up to 240 minutes, and stopping its turn stops the wait.
   A session cannot wait on itself.
+- A session the dashboard started can re-open a past session: name it with an `@session:` mention and ask, such as "re-open that session and rebase it on main".
+  Its `resume_session` tool resumes the session as **Resume** does and can hand it a message to work on; a session that runs already just gets the message.
+- An agent can link another session in its reply; a click opens that session in the dashboard instead of a new tab.
 - The draft's composer has the model menu at its bottom left, as a running session's does, without its Fast row.
   Extra usage is there, and it changes every session's fallback list, the same as in a running session.
   Until you pick one, it names the `default` role's model, such as **Opus 5.5**, which is the model omp starts on without `--model`.

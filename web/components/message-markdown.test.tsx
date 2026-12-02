@@ -172,6 +172,12 @@ test("a sent prompt draws its references as chips that open here, and code stays
 	expect(html).not.toContain("/skill:ship check");
 });
 
+test("a dashboard address in agent text opens here, not in a new tab", () => {
+	const html = renderToStaticMarkup(<MessageMarkdown preset={AGENT_PRESET} text="See [the importer](#session/s1) and [docs](https://example.com)." />);
+	expect(html).toContain('<a href="#session/s1">the importer</a>');
+	expect(html.match(/_blank/g)).toHaveLength(1);
+});
+
 test("a message cuts into blocks at blank lines outside fences, which join back into it", () => {
 	const fenced = "Intro\n\n```ts\nconst a = 1;\n\nconst b = 2;\n```\n\nAfter\n\n~~~\nx\n\n~~~~\n\nEnd";
 	const blocks = markdownBlocks(fenced);
