@@ -7,7 +7,8 @@ import { type QuickOp, startTarget } from "./quick-actions";
 import type { ForkPoint } from "./transcript-view";
 
 /**
- * What the user asked to start. A fork keeps the message it branched at, so its pane can show the progress there. A
+ * What the user asked to start. A fork keeps the message it branched at, so its pane can show the progress there, and a
+ * thread the reply it starts on, as `itemId` and that reply's entry `entryId`. A
  * quick action keeps its subject, the pull request with the action, which its page shows progress
  * and failure for; the server links its session to that subject. A new pull request from the Pull requests page keeps
  * the change it describes, which its popover shows the failure for. A **Resume all** resumes each of the sidebar's
@@ -32,6 +33,7 @@ export type StartOp =
 			private: boolean;
 	  }
 	| { kind: "fork"; view: View; itemId: string; point: ForkPoint }
+	| { kind: "thread"; view: View; itemId: string; entryId: string }
 	| { kind: "resume"; sessionId: string }
 	/** `skill`: the skill pinned in the settings, `null` for none. `branch`: the branch whose worktree it starts in, `null` to start in `cwd`. */
 	| QuickOp
@@ -89,6 +91,8 @@ export const messageOf = (op: StartOp, reqId: number): ClientMsg => {
 			};
 		case "fork":
 			return { t: "start", reqId, kind: "fork", view: op.view, entryId: op.point.entryId };
+		case "thread":
+			return { t: "start", reqId, kind: "thread", view: op.view, entryId: op.entryId };
 		case "resume":
 			return { t: "start", reqId, kind: "resume", sessionId: op.sessionId };
 		case "resume-all":
@@ -151,7 +155,7 @@ export function failStart(starts: Starts, reqId: number, error: string): Starts 
 
 /** The view a failed start shows its reason in, `null` when the reason belongs to the page rather than to a view. */
 const viewOf = (op: StartOp): View | null => {
-	if (op.kind === "fork") return op.view;
+	if (op.kind === "fork" || op.kind === "thread") return op.view;
 	return op.kind === "resume" ? { kind: "past", sessionId: op.sessionId } : null;
 };
 

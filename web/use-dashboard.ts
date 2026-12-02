@@ -248,6 +248,7 @@ export function useDashboard(): Dashboard {
 					case "merges":
 					case "jobs":
 					case "review-drafts":
+					case "threads":
 						dispatch(msg);
 						return;
 					case "done":

@@ -11,7 +11,7 @@ import { Header } from "./page-header";
 import { SessionIdCopy } from "./session-meta";
 import { SessionTitle } from "./session-title";
 import { Trajectory } from "./trajectory";
-import { NOTICE_TONE, Transcript } from "./transcript";
+import { NOTICE_TONE, Transcript, type TranscriptThreads } from "./transcript";
 
 interface PastConversationProps {
 	sessionId: string;
@@ -19,6 +19,8 @@ interface PastConversationProps {
 	session: PastSession | null;
 	fork: StartOf<"fork"> | null;
 	onFork: (itemId: string, point: ForkPoint) => void;
+	/** Its replies' threads. */
+	threads?: TranscriptThreads;
 	resume: StartOf<"resume"> | null;
 	onResume: () => void;
 	/** Header controls the page adds, such as closing a split pane. */
@@ -31,7 +33,7 @@ interface PastConversationProps {
 	header: boolean;
 }
 
-export function PastConversation({ sessionId, session, fork, onFork, resume, onResume, actions, titleAction, trajectory, header }: PastConversationProps) {
+export function PastConversation({ sessionId, session, fork, onFork, threads, resume, onResume, actions, titleAction, trajectory, header }: PastConversationProps) {
 	const view = useMemo(() => ({ kind: "past" as const, sessionId }), [sessionId]);
 	const title = session ? pastLabel(session) : "Past session";
 	const resuming = resume?.phase === "starting" && resume.op.sessionId === sessionId;
@@ -75,7 +77,7 @@ export function PastConversation({ sessionId, session, fork, onFork, resume, onR
 				{trajectory && !foreign ? (
 					<Trajectory view={view} />
 				) : (
-					<Transcript view={view} working={false} fork={foreign ? null : fork} onFork={foreign ? undefined : onFork} />
+					<Transcript view={view} working={false} fork={foreign ? null : fork} onFork={foreign ? undefined : onFork} threads={foreign ? undefined : threads} />
 				)}
 			</div>
 		</MessageScrollerProvider>

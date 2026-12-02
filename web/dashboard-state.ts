@@ -9,6 +9,7 @@ import type { ReviewDraft } from "../src/shared/review-drafts";
 import { applyPins, type PinChange } from "../src/shared/pins";
 import type { ScheduledSend } from "../src/shared/scheduled";
 import { newestPastFirst, type PastSession, type RosterHost, type View } from "../src/shared/sessions";
+import type { ThreadSummary } from "../src/shared/threads";
 import type { Workspace, WorkspaceList } from "../src/shared/workspaces";
 import type { Routine } from "../src/routines";
 import { applyDelta } from "./keyed-list";
@@ -65,12 +66,14 @@ export interface DashboardState extends PaneNavigation {
 	jobs: Record<string, BackgroundJob[]>;
 	/** The review drafts the server keeps, posted ones too, empty until the server first sends them. */
 	reviewDrafts: ReviewDraft[];
+	/** Every thread started on a reply, empty until the server first sends them. */
+	threads: ThreadSummary[];
 	/** The live sessions this page asked the server to end, by instance id, with the session each ran then, until the server answers. */
 	ending: ReadonlyMap<string, string | null>;
 }
 
 /** The server messages the reducer takes as they come; the socket router sends the rest to the pane store. */
-export type ServerAction = Extract<ServerMsg, { t: "roster" | "past" | "started" | "resumed-all" | "usage" | "models" | "module" | "routines" | "scheduled" | "workspaces" | "project-trust" | "pins" | "notices" | "merges" | "jobs" | "review-drafts" }>;
+export type ServerAction = Extract<ServerMsg, { t: "roster" | "past" | "started" | "resumed-all" | "usage" | "models" | "module" | "routines" | "scheduled" | "workspaces" | "project-trust" | "pins" | "notices" | "merges" | "jobs" | "review-drafts" | "threads" }>;
 
 export type Action =
 	| { t: "connected"; connected: boolean }
@@ -236,6 +239,8 @@ export function reduce(state: DashboardState, action: Action): DashboardState {
 			return { ...state, jobs: action.jobs };
 		case "review-drafts":
 			return { ...state, reviewDrafts: action.list };
+		case "threads":
+			return { ...state, threads: action.list };
 		case "module-change": {
 			const modules = changeModuleState(state.modules, action.id, action.change);
 			return modules === state.modules ? state : { ...state, modules };
@@ -280,6 +285,7 @@ export function initialState(route: Route, ratios: SplitRatios = DEFAULT_SPLIT_R
 		merges: [],
 		jobs: {},
 		reviewDrafts: [],
+		threads: [],
 		ending: new Map(),
 	};
 }

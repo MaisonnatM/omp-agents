@@ -25,6 +25,8 @@ import { openArtifact, type ShownArtifact, useShownArtifact } from "../artifact-
 import { type Artifact, savedArtifact, versionNumber } from "../artifacts-model";
 import { durationWords } from "../routines-model";
 import { useSecond } from "../use-minute";
+import type { ReplyThreads } from "../threads";
+import { ThreadButton, ThreadChip } from "./thread-actions";
 import { mediaSrc } from "../api";
 import { hashForView, sameView } from "../routing";
 import type { StartOf } from "../starts";
@@ -443,6 +445,20 @@ interface TranscriptProps {
 	onEdit?: (entryId: string, text: string) => Promise<void>;
 	/** Shown in place of the transcript, once it loaded, until its first item or turn. */
 	empty?: ReactNode;
+	/** Starting and opening threads on the replies; omitted where the session cannot have threads, which leaves out their buttons and chips. */
+	threads?: TranscriptThreads;
+}
+
+/** What a transcript's replies need for their threads. */
+export interface TranscriptThreads {
+	/** The last thread start, under way or failed, of any view. */
+	start: StartOf<"thread"> | null;
+	/** Starts a thread on reply `itemId`, whose entry is `entryId`. */
+	onStart: (itemId: string, entryId: string) => void;
+	/** The session's threads by the entry of the reply each started on. */
+	byReply: ReadonlyMap<string, ReplyThreads>;
+	/** Opens a thread's view beside this pane. */
+	onOpen: (view: View) => void;
 }
 
 /** A prompt or a reply: the user's and the agent's words. */
@@ -460,8 +476,14 @@ interface MessageRowProps {
 	prefill: boolean;
 	forking: boolean;
 	forkDisabled: boolean;
-	/** Why forking this message failed. */
+	/** Why forking this message, or starting a thread on it, failed. */
 	failed: string | null;
+	/** The reply's entry a thread starts at, or `null` where it cannot start one. */
+	threadAt: string | null;
+	threadStarting: boolean;
+	threadDisabled: boolean;
+	/** The threads started on this reply, or `null` for none. */
+	threads: ReplyThreads | null;
 	/** The entry an edit of this message replaces, or `null` where it cannot be edited. */
 	editAt: string | null;
 	editor?: ReactNode;
@@ -472,12 +494,14 @@ interface MessageRowProps {
 	/** It is not the transcript's last row, so it may skip layout while off screen. */
 	settled: boolean;
 	onFork?: (itemId: string, point: ForkPoint) => void;
+	onThread?: (itemId: string, entryId: string) => void;
+	onOpenThread?: (view: View) => void;
 	onEditing: (item: Extract<Item, { kind: "user" }>, entryId: string) => void;
 }
 
 /** One message with its actions. Every prop keeps its identity while the message is unchanged, so a streamed token renders only the row it extends. */
 const MessageRow = memo(function MessageRow({
-	item, copyable, forkAt, prefill, forking, forkDisabled, failed, editAt, editor, browser, replacing, settled, onFork, onEditing,
+	item, copyable, forkAt, prefill, forking, forkDisabled, failed, threadAt, threadStarting, threadDisabled, threads, editAt, editor, browser, replacing, settled, onFork, onThread, onOpenThread, onEditing,
 }: MessageRowProps) {
 	const copied = copyText(item);
 	const openImage = useContext(OpenImage);
@@ -499,12 +523,13 @@ const MessageRow = memo(function MessageRow({
 				images={item.kind === "user" ? item.images?.map(mediaSrc) : undefined}
 				onOpenImage={index => openImage(item.id, index)}
 				actions={
-					editor ? undefined : copyable || point || edit || review ? (
+					editor ? undefined : copyable || point || edit || review || threadAt ? (
 						<>
 							{copyable && <CopyButton text={copied} />}
 							{review && <ReviewButton onReview={review} />}
 							{edit && <EditButton onEdit={edit} />}
 							{point && onFork && <ForkButton point={point} forking={forking} disabled={forkDisabled} onFork={() => onFork(item.id, point)} />}
+							{threadAt !== null && onThread && <ThreadButton starting={threadStarting} disabled={threadDisabled} onThread={() => onThread(item.id, threadAt)} />}
 						</>
 					) : undefined
 				}
@@ -521,6 +546,7 @@ const MessageRow = memo(function MessageRow({
 					<MessageMarkdown text={item.text} preset={item.kind === "assistant" && item.streaming ? AGENT_PRESET : SESSION_AGENT_PRESET} />
 				) : null)}
 			</ChatMessage>
+			{threads && onOpenThread && <ThreadChip threads={threads} onOpen={onOpenThread} />}
 			{failed && (
 				<p role="alert" className={cn(item.kind === "user" ? "self-end" : "self-start", "text-xs", NOTICE_TONE.error)}>
 					{failed}
@@ -536,7 +562,7 @@ const MessageRow = memo(function MessageRow({
  * chat history, so a streamed token redoes the last turn alone and renders only the rows whose message
  * changed. It renders again for fork state or callbacks, not with the page around it.
  */
-export const Transcript = memo(function Transcript({ view, working, fork, onFork, onEdit, empty }: TranscriptProps) {
+export const Transcript = memo(function Transcript({ view, working, fork, onFork, onEdit, empty, threads }: TranscriptProps) {
 	const items = useTranscript(view);
 	const loaded = usePaneLoaded(view);
 	const last = items.at(-1);
@@ -628,6 +654,7 @@ export const Transcript = memo(function Transcript({ view, working, fork, onFork
 	const visibleBlocks = useMemo(() => withEditedPrompt(blocks, editing && { ...editing, submitted }), [blocks, editing, submitted]);
 	// Item ids repeat across views (a fork keeps its source's history), so the fork's own view must match.
 	const here = fork && sameView(fork.op.view, view) ? fork : null;
+	const threadHere = threads?.start && sameView(threads.start.op.view, view) ? threads.start : null;
 	const revealId = useReveal(view);
 	const { scrollToMessage } = useMessageScroller();
 	// The command palette opened this view at a match. Scroll once the whole transcript has loaded, a frame after the
@@ -654,6 +681,9 @@ export const Transcript = memo(function Transcript({ view, working, fork, onFork
 		}
 		const point = forks.get(item.id);
 		const edit = editing?.item.id === item.id ? editing : null;
+		const threadAt = threads && item.kind === "assistant" && replies.has(item.id) && !item.streaming ? item.entryId : null;
+		const forkFailed = here?.phase === "failed" && here.op.itemId === item.id ? here.error : null;
+		const threadFailed = threadHere?.phase === "failed" && threadHere.op.itemId === item.id ? threadHere.error : null;
 		return (
 			<MessageRow
 				key={item.id}
@@ -663,7 +693,11 @@ export const Transcript = memo(function Transcript({ view, working, fork, onFork
 				prefill={point?.prefill ?? false}
 				forking={here?.phase === "starting" && here.op.itemId === item.id}
 				forkDisabled={fork?.phase === "starting"}
-				failed={here?.phase === "failed" && here.op.itemId === item.id ? here.error : null}
+				failed={forkFailed ?? threadFailed}
+				threadAt={threadAt}
+				threadStarting={threadHere?.phase === "starting" && threadHere.op.itemId === item.id}
+				threadDisabled={threads?.start?.phase === "starting"}
+				threads={(item.kind === "assistant" && item.entryId !== null && threads?.byReply.get(item.entryId)) || null}
 				editAt={!editing && editable?.itemId === item.id ? editable.entryId : null}
 				editor={edit ? (
 					<PromptEditor
@@ -681,6 +715,8 @@ export const Transcript = memo(function Transcript({ view, working, fork, onFork
 				replacing={item.id === replacing}
 				settled={settled}
 				onFork={onFork}
+				onThread={threads?.onStart}
+				onOpenThread={threads?.onOpen}
 				onEditing={beginEditing}
 			/>
 		);

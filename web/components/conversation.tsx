@@ -35,7 +35,7 @@ import { ScheduleButton, ScheduledMessages, useScheduleSend } from "./scheduled"
 import { deliveryOf, type Subject, subjectOf } from "./subject";
 import { PromptHistoryButton } from "./prompt-history";
 import { Trajectory } from "./trajectory";
-import { Transcript } from "./transcript";
+import { Transcript, type TranscriptThreads } from "./transcript";
 import { UserRequestCard } from "./user-request";
 import { DirectoryPicker } from "./workspace-picker";
 
@@ -52,6 +52,8 @@ interface ConversationProps {
 	lastHost: RosterHost | null;
 	fork: StartOf<"fork"> | null;
 	onFork: (itemId: string, point: ForkPoint) => void;
+	/** Its replies' threads; omitted where the view cannot have threads, as for a subagent. */
+	threads?: TranscriptThreads;
 	/** The last model list the server sent for this session; nothing while none has arrived. */
 	models: ModelList;
 	send: Dashboard["send"];
@@ -98,6 +100,7 @@ function LiveConversation({
 	lastHost,
 	fork,
 	onFork,
+	threads,
 	models,
 	send,
 	onEnd,
@@ -286,7 +289,7 @@ function LiveConversation({
 			) : undefined,
 		[session, writable, cwdDisplay],
 	);
-	// A private session leaves nothing behind, so nothing may fork it.
+	// A private session leaves nothing behind, so nothing may fork it or start a thread on it.
 	const isPrivate = isPrivateHost(shown);
 
 	return (
@@ -295,7 +298,7 @@ function LiveConversation({
 			{trajectory ? (
 				<Trajectory view={view} />
 			) : (
-				<Transcript view={view} working={working} fork={fork} onFork={isPrivate ? undefined : onFork} onEdit={switchable ? editPrompt : undefined} empty={empty} />
+				<Transcript view={view} working={working} fork={fork} onFork={isPrivate ? undefined : onFork} onEdit={switchable ? editPrompt : undefined} empty={empty} threads={isPrivate ? undefined : threads} />
 			)}
 			<div className="conversation-lane relative px-3 pb-3">
 				{requests[0] && (
