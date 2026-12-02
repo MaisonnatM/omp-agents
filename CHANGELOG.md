@@ -5,6 +5,7 @@ The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-12-02
 
+- Plan usage and memory moved from the bottom of the sidebar to a button at the top right of the window, which shows your lowest plan figure and opens the full list.
 - Fixed: the dashboard no longer ends your sessions when the Mac runs low on memory, so a session you meant to come back to stays in the live list. It still stops leftover processes and the jobs of idle sessions.
 - Fixed: the Past list no longer shows some sessions twice and loses others after the dashboard has been open a while.
 - Past no longer lists terminal sessions the dashboard could only watch, once they end.
