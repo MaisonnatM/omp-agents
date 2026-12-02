@@ -283,11 +283,17 @@ describe("sidebarSessions", () => {
 		const titled = (row: RosterHost | PastSession, title: string | null, cwdDisplay: string) => ({ ...row, cwdDisplay, sessionName: title, title });
 		const live = [titled(host("h1", "~/a"), "Fix login", "~/code/webapp"), titled(host("h2", "~/a"), "Fix billing", "~/code/api"), titled(host("h3", "~/b"), null, "~/code/webapp")] as RosterHost[];
 		const saved = [titled(past("p1", "~/a", false), "Login copy", "~/code/webapp"), titled(past("p2", "~/a", false), "Login copy", "~/code/api")] as PastSession[];
-		const lists = searchSessions(sidebarSessions(live, saved, null, new Set(["h2", "p1"])), "  WEBAPP login ");
+		const lists = searchSessions(sidebarSessions(live, saved, null, new Set(["h2", "p1"])), "  WEBAPP login ", none);
 		expect(ids(lists.running)).toEqual(["h1"]);
 		expect(ids(lists.pinned.past)).toEqual(["p1"]);
 		expect(ids([...lists.pinned.hosts, ...lists.ended])).toEqual([]);
-		expect(ids(searchSessions(sidebarSessions(live, saved, "~/b", new Set()), "webapp").running)).toEqual(["h3"]);
+		expect(ids(searchSessions(sidebarSessions(live, saved, "~/b", new Set()), "webapp", none).running)).toEqual(["h3"]);
+	});
+
+	test("a search also keeps the sessions whose conversation holds the words, though their title does not", () => {
+		const saved = [{ ...past("p1", "~/a", false), title: "Fix billing" }, { ...past("p2", "~/a", false), title: "Fix login" }];
+		const lists = searchSessions(sidebarSessions([], saved, null, none), "stripe webhook", new Set(["p1"]));
+		expect(ids(lists.ended)).toEqual(["p1"]);
 	});
 });
 

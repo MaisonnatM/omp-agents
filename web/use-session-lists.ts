@@ -2,6 +2,7 @@ import { useCallback, useMemo, useRef, useState } from "react";
 import type { Project } from "../src/shared/projects";
 import { latestSession, listedViews, type ProjectGroup, projectGroups, searchSessions, type SidebarSessions, sidebarSessions, waitingCount, type WorkspaceGroup, workspaceGroups } from "./sessions";
 import type { PinChange } from "../src/shared/pins";
+import { useConversationHits } from "./reads";
 import type { View } from "../src/shared/sessions";
 import type { WorkspaceScope } from "./use-workspace-scope";
 
@@ -47,7 +48,9 @@ export function useSessionLists(
 	);
 	const [query, setQuery] = useState("");
 	const workspaceLists = useMemo(() => sidebarSessions(visible.hosts, visible.past, workspace, pinned), [visible, workspace, pinned]);
-	const searched = useMemo(() => searchSessions(workspaceLists, query), [workspaceLists, query]);
+	const hits = useConversationHits(query.trim());
+	const said = useMemo<ReadonlySet<string>>(() => new Set(hits.map(hit => hit.sessionId)), [hits]);
+	const searched = useMemo(() => searchSessions(workspaceLists, query, said), [workspaceLists, query, said]);
 	const { groups: projects, rest: lists } = useMemo(() => projectGroups(searched, openProjects), [searched, openProjects]);
 	const shownWorkspaces = useMemo(() => (workspace === null ? workspaces : workspaces.filter(({ cwd }) => cwd === workspace)), [workspace, workspaces]);
 	const groups = useMemo(() => workspaceGroups(lists, shownWorkspaces), [lists, shownWorkspaces]);

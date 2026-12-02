@@ -144,13 +144,13 @@ export function sidebarSessions(hosts: RosterHost[], past: PastSession[], worksp
 	};
 }
 
-/** `lists` with only the rows whose title or directory holds every word of `query`, ignoring case. */
-export function searchSessions(lists: SidebarSessions, query: string): SidebarSessions {
+/** `lists` with only the rows whose title or directory holds every word of `query`, ignoring case, or whose conversation does: the sessions `said` names. */
+export function searchSessions(lists: SidebarSessions, query: string, said: ReadonlySet<string>): SidebarSessions {
 	if (!query.trim()) return lists;
 	const holds = everyWord(query);
-	const matches = (title: string | null, cwdDisplay: string): boolean => holds(`${title ?? ""}\n${cwdDisplay}`);
-	const hosts = (rows: RosterHost[]): RosterHost[] => rows.filter(host => matches(host.sessionName, host.cwdDisplay));
-	const past = (rows: PastSession[]): PastSession[] => rows.filter(session => matches(session.title, session.cwdDisplay));
+	const matches = (sessionId: string, title: string | null, cwdDisplay: string): boolean => said.has(sessionId) || holds(`${title ?? ""}\n${cwdDisplay}`);
+	const hosts = (rows: RosterHost[]): RosterHost[] => rows.filter(host => matches(host.sessionId, host.sessionName, host.cwdDisplay));
+	const past = (rows: PastSession[]): PastSession[] => rows.filter(session => matches(session.sessionId, session.title, session.cwdDisplay));
 	return {
 		pinned: { hosts: hosts(lists.pinned.hosts), past: past(lists.pinned.past) },
 		running: hosts(lists.running),
