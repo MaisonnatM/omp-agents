@@ -10,13 +10,50 @@ import { searchWords, snippetOf } from "./shared/every-word";
 import type { ConversationHit } from "./shared/sessions";
 import { messageItemsOf } from "./transcript";
 
+/** Where a text differs from its lowercase: each index, and the text's character there. */
+interface Cased {
+	at: Uint32Array;
+	chars: string;
+}
+
 /** A prompt or a reply, by the transcript item id the pane shows it under. */
 interface ConversationMessage {
 	id: string;
 	role: "user" | "assistant";
-	text: string;
-	/** `text` lowercased once when folded, so each search matches without lowercasing it again. */
+	/** The text lowercased once when folded, so each search matches without lowercasing it again. */
 	lower: string;
+	/** What turns `lower` back into the text, kept instead of the text itself: `null` when they are the same, the text when lowercasing changed its length or most of it. */
+	cased: Cased | string | null;
+}
+
+/** A text where more than one character in this many differs from its lowercase is kept whole: where it differs would take more memory. */
+const CASED_SHARE = 8;
+
+/** `text` kept as its lowercase and where it differs, which holds most texts in about half the memory of both. */
+function messageOf(id: string, role: "user" | "assistant", text: string): ConversationMessage {
+	const lower = text.toLowerCase();
+	if (lower === text) return { id, role, lower, cased: null };
+	if (lower.length !== text.length) return { id, role, lower, cased: text };
+	const at: number[] = [];
+	for (let i = 0; i < text.length; i++) {
+		if (text.charCodeAt(i) === lower.charCodeAt(i)) continue;
+		at.push(i);
+		if (at.length * CASED_SHARE > text.length) return { id, role, lower, cased: text };
+	}
+	return { id, role, lower, cased: { at: Uint32Array.from(at), chars: at.map(i => text[i]).join("") } };
+}
+
+/** The text `message` holds, as folded. */
+function textOf({ lower, cased }: ConversationMessage): string {
+	if (cased === null) return lower;
+	if (typeof cased === "string") return cased;
+	let text = "";
+	let from = 0;
+	cased.at.forEach((i, k) => {
+		text += lower.slice(from, i) + cased.chars[k];
+		from = i + 1;
+	});
+	return text + lower.slice(from);
 }
 
 /** A {@link ConversationFold} as it saves itself: each message as `[id, role, text]`, in file order. */
@@ -43,7 +80,7 @@ class ConversationFold implements SavedFold<SavedMessages> {
 	}
 
 	save(): SavedMessages {
-		return Array.from(this.messages.values(), ({ id, role, text }) => [id, role, text]);
+		return Array.from(this.messages.values(), message => [message.id, message.role, textOf(message)]);
 	}
 
 	/** The fold `save` wrote down, in `format`; `null` when `saved` is not one. */
@@ -55,7 +92,7 @@ class ConversationFold implements SavedFold<SavedMessages> {
 	}
 
 	#set(id: string, role: "user" | "assistant", text: string): void {
-		this.messages.set(id, { id, role, text, lower: text.toLowerCase() });
+		this.messages.set(id, messageOf(id, role, text));
 	}
 }
 
@@ -101,7 +138,7 @@ export class Conversations {
 				latest = message;
 				matches++;
 			}
-			return latest ? [{ sessionId: session.id, messageId: latest.id, role: latest.role, snippet: snippetOf(latest.text, query), matches }] : [];
+			return latest ? [{ sessionId: session.id, messageId: latest.id, role: latest.role, snippet: snippetOf(textOf(latest), query), matches }] : [];
 		});
 	}
 }

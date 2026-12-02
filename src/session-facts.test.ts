@@ -1,13 +1,12 @@
-import { afterEach, describe, expect, setSystemTime, spyOn, test } from "bun:test";
+import { afterEach, describe, expect, setSystemTime, test } from "bun:test";
 import { appendFileSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
-import { Conversations } from "./conversation-search";
 import { FoldCheckpoints } from "./fold-checkpoints";
 import { CachedCheckouts, type CheckoutReads } from "./git";
 import { runChecked } from "./proc";
-import { type ListedSession, resolveLinks, SessionFactsIndex } from "./session-facts";
-import { parseArenaRecord, parseShipProgress, type PullRequestRef, SessionFactsScan } from "./session-facts-scan";
+import { resolveLinks, SessionFactsIndex } from "./session-facts";
+import { type PullRequestRef, SessionFactsScan } from "./session-facts-scan";
 
 /** No checkout anywhere, for tests that need no git. */
 const NO_GIT: CheckoutReads = { worktreeAt: async () => null, headHistory: async () => null, defaultBranchOf: async () => null };
@@ -773,116 +772,45 @@ describe("SessionFactsIndex", () => {
 		expect(index.factsOf(done).workspace).toEqual(app);
 		expect(index.factsOf(wip, main).workspace).toBeNull();
 	});
-});
 
-describe("parseShipProgress", () => {
-	test("keeps a known stage with the work, issue, and PR it names", () => {
-		expect(parseShipProgress({ stage: "live", work: "fix_ci", issue: "ENG-1", pr: 7 })).toEqual({ stage: "live", work: "fix_ci", issue: "ENG-1", pr: 7 });
-		expect(parseShipProgress({ stage: "ticket" })).toEqual({ stage: "ticket" });
-	});
-
-	test("drops a work, issue, or PR of the wrong kind but keeps the stage", () => {
-		expect(parseShipProgress({ stage: "implement", work: "bogus", issue: 4, pr: 0 })).toEqual({ stage: "implement" });
-		expect(parseShipProgress({ stage: "implement", pr: 1.5 })).toEqual({ stage: "implement" });
-		expect(parseShipProgress({ stage: "implement", pr: -3 })).toEqual({ stage: "implement" });
-	});
-
-	test("is null without a known stage", () => {
-		expect(parseShipProgress({ stage: "unknown" })).toBeNull();
-		expect(parseShipProgress({ work: "rebase" })).toBeNull();
-		expect(parseShipProgress("live")).toBeNull();
-		expect(parseShipProgress(null)).toBeNull();
-	});
-});
-
-describe("parseArenaRecord", () => {
-	test("keeps a base among the runners and the grafts that name a runner and what it gave", () => {
-		expect(parseArenaRecord({ task: "T", runners: ["A", "B"], judge: "J", base: "B", grafts: [{ from: "A", what: "Copy" }, { from: "A" }, "x"] })).toEqual({
-			task: "T", runners: ["A", "B"], judge: "J", base: "B", grafts: [{ from: "A", what: "Copy" }],
-		});
-		expect(parseArenaRecord({ task: "T", runners: ["A", "B"], base: "Z" })?.base).toBeNull();
-	});
-
-	test("is null without a task or two named runners", () => {
-		expect(parseArenaRecord({ task: "T", runners: ["A"] })).toBeNull();
-		expect(parseArenaRecord({ task: "", runners: ["A", "B"] })).toBeNull();
-		expect(parseArenaRecord({ task: "T", runners: ["A", 2] })).toBeNull();
-		expect(parseArenaRecord({ task: "T", runners: ["A", "A"] })).toBeNull();
-		expect(parseArenaRecord({ task: "T", runners: ["A", "B"], judge: "A" })?.judge).toBeNull();
-		expect(parseArenaRecord(null)).toBeNull();
-	});
-});
-
-describe("SessionFactsIndex resumed from saved checkpoints", () => {
-	const said = (role: "user" | "assistant", text: string, at: number) =>
-		JSON.stringify({ type: "message", id: `e${at}`, timestamp: new Date(at).toISOString(), message: { role, timestamp: at, content: [{ type: "text", text }] } });
-	const wrote = (id: string, path: string) =>
-		JSON.stringify({ type: "message", message: { role: "toolResult", toolCallId: id, toolName: "write", content: [{ type: "text", text: "ok" }], details: { resolvedPath: path } } });
-	const shipAt = (stage: string) => JSON.stringify({ type: "custom", customType: "omp-ship.state", data: { stage } });
-	const file = (lines: string[]) => `${lines.join("\n")}\n`;
-
-	interface Started {
-		index: SessionFactsIndex;
-		conversations: Conversations;
-	}
-
-	/** A server that starts: a fresh index over `listed`, with the checkpoints in `db` when given, after its first refresh. */
-	async function started(listed: ListedSession[], db: string | null): Promise<Started> {
-		const conversations = new Conversations();
-		const index = new SessionFactsIndex(async () => ({ owner: "o", repo: "r" }), NO_GIT, [conversations], async () => null, db === null ? null : new FoldCheckpoints(db, () => "v1"));
-		await index.refresh(listed);
-		return { index, conversations };
-	}
-
-	/** Everything the server shows of `listed`, from the index and the conversation search. */
-	function shown({ index, conversations }: Started, listed: ListedSession[]) {
-		return Promise.all(
-			listed.map(async ({ path }) => ({
-				facts: index.factsOf(path),
-				headless: index.headless(path),
-				dirs: index.fileDirsOf(path),
-				changed: await index.changedPathsOf(path),
-				found: conversations.search([{ id: path, path }], "login"),
-			})),
-		);
-	}
-
-	test("shows what a full read shows, after transcripts were appended, truncated, or replaced while no server ran, and with a corrupt saved file", async () => {
+	test("a session whose transcripts link nothing keeps the very facts it had before its first scan", async () => {
 		const dir = sessionDir();
-		const db = join(dir, "data", "fold-checkpoints.db");
-		const appended = join(dir, "2026-10-01T00-00-00-000Z_a.jsonl");
-		const truncated = join(dir, "2026-10-01T00-00-00-000Z_t.jsonl");
-		const replaced = join(dir, "2026-10-01T00-00-00-000Z_r.jsonl");
-		const child = join(dir, "2026-10-01T00-00-00-000Z_a", "Child.jsonl");
-		writeFileSync(appended, file([said("user", "Fix the login redirect, PR #7", 1), toolCall("c", "bash", { command: "ls", cwd: "/w/app" }), shipAt("implement"), bashCall("create", "gh pr create --fill"), toolCall("w", "write", { path: "/w/app/a.ts" }), wrote("w", "/w/app/a.ts")]));
-		writeFileSync(truncated, file([said("user", "login one", 1), ...prCreated("p", 3), said("assistant", "login two", 2)]));
-		writeFileSync(replaced, file([said("user", "login first", 1), ...prCreated("q", 4)]));
-		mkdirSync(join(dir, "2026-10-01T00-00-00-000Z_a"));
-		writeFileSync(child, file(prCreated("k", 5)));
-		const listed = [appended, truncated, replaced].map(path => ({ path, cwd: dir, modifiedAt: 1 }));
+		const session = join(dir, "2026-10-01T00-00-00-000Z_plain.jsonl");
+		writeFileSync(session, `${prompt("hi")}\n`);
+		const index = new SessionFactsIndex(async () => null, NO_GIT);
+		const before = index.factsOf(session);
+		await index.refresh([{ path: session, cwd: dir, modifiedAt: 1 }]);
+		const after = index.factsOf(session);
+		for (const key of ["pullRequests", "ship", "issues", "arenas", "worktree", "branch", "workspace", "gone"] as const) expect(after[key]).toBe(before[key]);
+	});
 
-		const first = await started(listed, db);
-		await first.index.saveCheckpoints();
+	test("a tool result's output is not read for links, but the files an edit result changed are", () => {
+		const edited = JSON.stringify({ type: "message", message: { role: "toolResult", toolCallId: "e", toolName: "edit", details: { path: "/repo/a.ts" }, isError: false } });
+		const scan = scanOf([result("x", "https://github.com/o/r/pull/9 pushed via gh pr"), edited]);
+		expect([...scan.found.values()]).toEqual([]);
+		expect(scan.changedPaths()).toEqual(["/repo/a.ts"]);
+	});
 
-		appendFileSync(appended, file([result("create", "https://github.com/o/r/pull/12"), said("assistant", "login fixed", 3), shipAt("draft_pr")]));
-		appendFileSync(child, file(prCreated("k2", 6)));
-		writeFileSync(truncated, file([said("user", "login one", 1)]));
-		writeFileSync(replaced, file([said("user", "a different login prompt", 1), ...prCreated("q", 8), said("assistant", "and more", 2)]));
+	test("a restarted server counts each session in the workspace the last one saved before git answers, then asks git again", async () => {
+		const parent = realpathSync(sessionDir());
+		const main = await repoWithWorktrees(parent);
+		const db = join(parent, "checkpoints.db");
+		const wip = join(parent, "app-wip");
+		const first = new SessionFactsIndex(async () => null, new CachedCheckouts(), [], async () => null, new FoldCheckpoints(db, () => "v1"));
+		await first.placeDirs([wip]);
+		await first.saveCheckpoints();
 
-		const full = await shown(await started(listed, null), listed);
-		const resumed = await started(listed, db);
-		expect(await shown(resumed, listed)).toEqual(full);
-		expect(full[0]!.facts.pullRequests.map(pr => pr.number)).toEqual([12, 5, 6]);
-		expect(full[0]!.facts.ship).toEqual({ stage: "draft_pr" });
-
-		await resumed.index.saveCheckpoints();
-		writeFileSync(db, "not a database ".repeat(500));
-		for (const suffix of ["-wal", "-shm"]) rmSync(`${db}${suffix}`, { force: true });
-		const warn = spyOn(console, "warn").mockImplementation(() => {});
-		try {
-			expect(await shown(await started(listed, db), listed)).toEqual(full);
-		} finally {
-			warn.mockRestore();
-		}
+		const asked: string[] = [];
+		const checkouts = new CachedCheckouts();
+		const counting: CheckoutReads = { ...NO_GIT, worktreeAt: dir => (asked.push(dir), checkouts.worktreeAt(dir)) };
+		const next = new SessionFactsIndex(async () => null, counting, [], async () => null, new FoldCheckpoints(db, () => "v1"));
+		expect(await next.placeDirs([wip])).toBe(false);
+		expect(asked).toEqual([]);
+		expect(next.factsOf(null, wip).workspace).toEqual({ cwd: main, cwdDisplay: main });
+		const session = join(parent, "2026-10-01T00-00-00-000Z_wip.jsonl");
+		writeFileSync(session, `${prompt("hi")}\n`);
+		await next.refresh([{ path: session, cwd: wip, modifiedAt: 1 }]);
+		expect(asked).toContain(wip);
+		expect(next.factsOf(session).workspace).toEqual({ cwd: main, cwdDisplay: main });
 	});
 });

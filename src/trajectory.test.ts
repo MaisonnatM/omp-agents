@@ -90,6 +90,16 @@ describe("Trajectory", () => {
 		expect(kinds(turns[0])).toEqual(["prompt", "request", "reply", "injection:omp-agents", "request", "reply"]);
 	});
 
+	test("a long step carries its start and a key that answers its whole text", () => {
+		const trajectory = new Trajectory();
+		const long = "x".repeat(20_000);
+		trajectory.applyEntry(user("p1", long));
+		const body = (trajectory.turns()[0]!.steps[0] as Extract<TurnStep, { kind: "prompt" }>).body;
+		expect(body.cut).toBe(4_000);
+		expect(trajectory.fullText(body.key!)).toBe(long);
+		expect(trajectory.fullText("missing")).toBeNull();
+	});
+
 	test("a /skill: prompt's turn shows what the user typed, then the skill's body as an injection", () => {
 		const [turn] = fold(skillPrompt("p1", "mma-mode", "fix the bug", "Full skill instructions"));
 		expect(turn?.steps).toEqual([

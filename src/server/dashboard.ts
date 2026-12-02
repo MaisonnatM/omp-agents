@@ -26,7 +26,7 @@ import { worktreeAt } from "../git";
 import type { ServedBuild } from "../served-build";
 import { SourceControl } from "../source-control";
 import { SettingsSync, syncStores, thisMachine } from "../settings-sync";
-import { watchedKinds } from "../routines";
+import { listedRoutines, watchedKinds } from "../routines";
 import { SESSION_FORMATS } from "../session-formats";
 import type { ScheduledCheck, StartRequest, StartResult, View } from "../shared/sessions";
 import { nextSendTo } from "../shared/scheduled";
@@ -280,8 +280,8 @@ export class Dashboard {
 		));
 		const lists = (this.#lists = new ListRegistry({
 			routines: {
-				// Only the server that runs routines holds their queued runs, so only its pages hear why.
-				msg: () => ({ t: "routines", routines: routines.value, held: ownerLock.held ? this.#runner.held() : null }),
+				// Only the server that runs routines holds their queued runs, so only its pages hear why. A run's output stays out: the Routines page reads it over HTTP.
+				msg: () => ({ t: "routines", routines: listedRoutines(routines.value), held: ownerLock.held ? this.#runner.held() : null }),
 				apply: change => routines.apply(change, Date.now()),
 			},
 			scheduled: { msg: () => ({ t: "scheduled", sends: scheduled.value }), apply: change => scheduled.apply(change, Date.now()) },
@@ -357,7 +357,7 @@ export class Dashboard {
 			mergedPullRequests,
 			live: () => occupants.snapshot(sessions.rows(factsOf), (host, agentId) => sessions.transcriptPath(host.instanceId, agentId, files.pathOf)),
 		}));
-		this.#isolationSweep = new IsolationSweep({ ...ompSandboxes(), inUse: () => worktrees.inUse(), now: Date.now });
+		this.#isolationSweep = new IsolationSweep({ ...ompSandboxes(), inUse: () => worktrees.inUse(), removeMerged: async () => void (await worktrees.removeMerged()), now: Date.now });
 		this.#processWatch = sessionProcessWatch({
 			sessions,
 			hosts: () => sessions.rows(factsOf),
@@ -574,6 +574,7 @@ export class Dashboard {
 					resourceHistory: this.#resourceHistory,
 					knownWorkspaces: () => this.knownWorkspaces(),
 					workspaceCwds: () => this.#workspaceCwds(),
+					views: this.#views,
 					keepRebased: this.#prFollowers.keepRebased,
 					routineHooks: routineHooks(this.#routines, () => this.#ownerLock.held, this.#runner),
 				},
@@ -670,7 +671,7 @@ export class Dashboard {
 
 	/** A dashboard socket closed: it watches no view any more, and its page's requests wait for its next socket. */
 	close(ws: Socket): void {
-		this.#views.watch(ws, [], []);
+		this.#views.watch(ws, [], [], []);
 		this.#requests.close(ws);
 		this.#dictation.close(ws);
 	}

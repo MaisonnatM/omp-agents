@@ -59,16 +59,18 @@ describe("parseClientMsg", () => {
 		expect(msg({ t: "activity", client: "not-a-uuid", first: 0, events: [view] })).toBeNull();
 	});
 
-	test("watch takes only well-formed views and trajectories, and one bad view rejects the whole set", () => {
-		expect(msg({ t: "watch", views: [live, { kind: "past", sessionId: "s1" }], trajectories: [{ kind: "past", sessionId: "s1" }] })).toEqual({
+	test("watch takes only well-formed views, trajectories, and media views, and one bad view rejects the whole set", () => {
+		expect(msg({ t: "watch", views: [live, { kind: "past", sessionId: "s1" }], trajectories: [{ kind: "past", sessionId: "s1" }], media: [live] })).toEqual({
 			t: "watch",
 			views: [{ kind: "live", instanceId: "i1", agentId: null }, { kind: "past", sessionId: "s1" }],
 			trajectories: [{ kind: "past", sessionId: "s1" }],
+			media: [{ kind: "live", instanceId: "i1", agentId: null }],
 		});
-		expect(msg({ t: "watch", views: [live] })).toEqual({ t: "watch", views: [{ kind: "live", instanceId: "i1", agentId: null }], trajectories: [] });
+		expect(msg({ t: "watch", views: [live] })).toEqual({ t: "watch", views: [{ kind: "live", instanceId: "i1", agentId: null }], trajectories: [], media: [] });
 		expect(msg({ t: "watch", views: [live, { kind: "live", instanceId: 7, agentId: null }], trajectories: [] })).toBeNull();
 		expect(msg({ t: "watch", views: [live], trajectories: [{ kind: "live", instanceId: "i1" }] })).toBeNull();
 		expect(msg({ t: "watch", views: [live], trajectories: "all" })).toBeNull();
+		expect(msg({ t: "watch", views: [live], trajectories: [], media: "all" })).toBeNull();
 		expect(msg({ t: "watch", views: "all", trajectories: [] })).toBeNull();
 	});
 

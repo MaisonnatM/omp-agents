@@ -1,7 +1,8 @@
 /**
  * Each transcript's fold checkpoint, kept across server restarts in one SQLite file, so a server that starts reads only
  * what each transcript gained since the last one stopped. A checkpoint holds for the code that saved it: each row
- * names the version of the fold code, a hash of its source, and a row of another version is never resumed from.
+ * names the version of the fold code, a hash of the fold modules' compiled code, and a row of another version is never resumed from.
+ * The same file keeps which workspace each session directory counted in, so a server that starts lists the sessions before git answers again.
  */
 import { Database } from "bun:sqlite";
 import { mkdirSync, readFileSync, rmSync } from "node:fs";
@@ -22,6 +23,10 @@ CREATE TABLE IF NOT EXISTS folds (
 	saved_at INTEGER NOT NULL,
 	PRIMARY KEY (path, code)
 ) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS workspaces (
+	cwd TEXT PRIMARY KEY,
+	workspace TEXT
+) WITHOUT ROWID;
 `;
 /** How long a row that another version of the code saved stays, so a server of that version running beside this one, such as a smoke run of a branch, keeps its own. */
 const OTHER_CODE_KEPT_MS = 24 * 60 * 60 * 1000;
@@ -35,22 +40,14 @@ interface Row {
 }
 
 /**
- * A hash of the source of the modules `entries` name and of every module of this repository they import, directly or
- * not: the code a fold runs. `null` when one cannot be read.
+ * A hash of the compiled code of `modules`, the code a fold runs, so an edit to a comment or a type keeps the
+ * checkpoints, and an edit to any other module, even one they import, keeps them too. `null` when one cannot be read.
  */
-export function foldCode(entries: readonly string[]): string | null {
-	const transpiler = new Bun.Transpiler({ loader: "ts" });
-	const seen = new Set<string>();
+export function foldCode(modules: readonly string[]): string | null {
+	const transpiler = new Bun.Transpiler({ loader: "ts", minifyWhitespace: true });
 	const hash = new Bun.CryptoHasher("sha256");
-	const visit = (file: string): void => {
-		if (seen.has(file)) return;
-		seen.add(file);
-		const source = readFileSync(file, "utf8");
-		hash.update(file.slice(file.lastIndexOf("/") + 1)).update(source);
-		for (const { path } of transpiler.scanImports(source)) if (path.startsWith(".")) visit(Bun.resolveSync(path, dirname(file)));
-	};
 	try {
-		for (const entry of entries) visit(entry);
+		for (const file of modules) hash.update(file.slice(file.lastIndexOf("/") + 1)).update(transpiler.transformSync(readFileSync(file, "utf8")));
 	} catch {
 		return null;
 	}
@@ -114,6 +111,33 @@ export class FoldCheckpoints {
 		}
 		for (const [path] of changed) this.#saved.add(path);
 		for (const path of gone) this.#saved.delete(path);
+	}
+
+	/** Which workspace each session directory counted in when last saved, as its directory, `null` for one that counted in itself; none when the file is unusable, which is then started over. */
+	workspaces(): Map<string, string | null> {
+		const db = this.#open();
+		if (!db) return new Map();
+		try {
+			return new Map(db.query<{ cwd: string; workspace: string | null }, []>("SELECT cwd, workspace FROM workspaces").all().map(row => [row.cwd, row.workspace]));
+		} catch (err) {
+			this.#startOver(err);
+			return new Map();
+		}
+	}
+
+	/** Replaces the saved workspaces with `placed`, as {@link workspaces} reads them. A failed write is logged and dropped. */
+	writeWorkspaces(placed: ReadonlyMap<string, string | null>): void {
+		const db = this.#open();
+		if (!db) return;
+		try {
+			db.transaction(() => {
+				db.run("DELETE FROM workspaces");
+				const insert = db.query("INSERT INTO workspaces (cwd, workspace) VALUES (?, ?)");
+				for (const [cwd, workspace] of placed) insert.run(cwd, workspace);
+			})();
+		} catch (err) {
+			console.warn(`omp-agents: could not save the session directories' workspaces to ${this.#file}: ${errorText(err)}`);
+		}
 	}
 
 	/** Every row of this code's version, by path; none when the file is unusable, which is then started over. */

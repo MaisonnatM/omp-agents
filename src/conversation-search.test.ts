@@ -93,3 +93,17 @@ test("a snippet is one line that starts on a word a little before the first word
 	expect(snippetOf("Short\nreply", "zzz")).toBe("Short reply");
 	expect(snippetOf(`${"word ".repeat(20)}needle`, "needle")).toBe(`…${"word ".repeat(3)}needle`);
 });
+
+test("keeps each message's text as written, whatever its case, through a save and a restore", () => {
+	const texts = ["Fix the LOGIN redirect in Main.ts", "all lowercase", "ÉTÉ À PARIS", "İstanbul login", "MOSTLY UPPER CASE TEXT", "ǅ 𝐀 Ω login"];
+	const conversations = new Conversations();
+	const fold = conversations.start("/s/a.jsonl");
+	texts.forEach((text, i) => fold.applyLine(line(i % 2 ? "assistant" : "user", text, i + 1)));
+	const saved = fold.save() as [string, string, string][];
+	expect(saved.map(([, , text]) => text)).toEqual(texts);
+
+	const restored = new Conversations();
+	expect(restored.restore("/s/a.jsonl", saved)?.save()).toEqual(saved);
+	expect(restored.search([{ id: "a", path: "/s/a.jsonl" }], "LOGIN")).toEqual([{ sessionId: "a", messageId: saved[5]![0], role: "assistant", snippet: "ǅ 𝐀 Ω login", matches: 3 }]);
+	expect(restored.search([{ id: "a", path: "/s/a.jsonl" }], "redirect")[0]?.snippet).toBe("Fix the LOGIN redirect in Main.ts");
+});

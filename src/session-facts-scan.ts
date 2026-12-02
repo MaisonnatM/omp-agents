@@ -35,6 +35,17 @@ const PUSH_REMOTE = /^To (\S+)\s*$/;
 const PUSHED_REF = /^\s*[+*]?\s*(?:\[new branch\]|[0-9a-f]{4,}\.\.\.?[0-9a-f]{4,})\s+\S+\s+->\s+(\S+)/;
 /** Lines that can matter hold one of these; skipping the rest before `JSON.parse` is most of the startup scan. */
 const MARKERS = ["github", "gh pr", "push", "pr://", "omp-ship.state", "omp-arena.state", "omp-agents.headless", '"cwd"', '"toolName":"edit"', '"toolName":"write"', '"name":"read"', "cd ", "-C ", "linear_save_issue"];
+/** How omp's line of a tool result starts, within its first {@link HEAD_CHARS} characters. */
+const TOOL_RESULT = '"role":"toolResult"';
+const HEAD_CHARS = 512;
+/**
+ * Whether line `line` may matter, before `JSON.parse`. A tool result, most of a transcript's bytes, only matters for the
+ * files its `edit` or `write` changed, or when a call waits for its answer, which the caller checks first.
+ */
+function mayMatter(line: string): boolean {
+	if (line.lastIndexOf(TOOL_RESULT, HEAD_CHARS) !== -1) return line.includes('"toolName":"edit"') || line.includes('"toolName":"write"');
+	return MARKERS.some(marker => line.includes(marker)) || line.includes('"role":"user"') || line.includes("skill-prompt");
+}
 /** omp's Linear MCP tool that creates or updates an issue, called directly or through a write to its `xd://` device. */
 const SAVE_ISSUE = /(?:^|\/\/)mcp__linear_save_issue$/;
 /**
@@ -276,7 +287,7 @@ export class SessionFactsScan implements SavedFold<SessionFactsScanState> {
 	applyLine(line: string): void {
 		const backgrounding = this.#pending.size > 0 && line.includes('"jobId"');
 		const answering = (this.#pending.size > 0 || this.#savingIssues.size > 0) && line.includes('"toolResult"');
-		if (!backgrounding && !answering && !MARKERS.some(marker => line.includes(marker)) && !line.includes('"role":"user"') && !line.includes("skill-prompt")) return;
+		if (!backgrounding && !answering && !mayMatter(line)) return;
 		let entry: unknown;
 		try {
 			entry = JSON.parse(line);

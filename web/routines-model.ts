@@ -195,6 +195,12 @@ export function runWords(run: RoutineRun): string {
 /** The session a run started, `null` for none, as with a run from before runs started sessions. */
 export const runSession = ({ outcome }: RoutineRun): string | null => (outcome.kind === "started" || outcome.kind === "command" ? (outcome.sessionId ?? null) : null);
 
+/** The sessions `routines`' runs started; `previous` itself when it holds exactly those, so a routines message that starts none keeps the set the sidebar reads. */
+export function routineSessionIdsOf(routines: readonly Routine[], previous: ReadonlySet<string>): ReadonlySet<string> {
+	const next = new Set(routines.flatMap(routine => routine.runs.map(runSession).filter(id => id !== null)));
+	return next.size === previous.size && [...next].every(id => previous.has(id)) ? previous : next;
+}
+
 /** How a run went, for its dot: `failed` once it has an error, which a command that did not succeed records. */
 export type RunHealth = "ok" | "failed" | "running" | "waiting";
 

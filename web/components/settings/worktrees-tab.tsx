@@ -17,6 +17,8 @@ type SortKey = "name" | "activity" | "size";
 
 const SORTS: Record<SortKey, string> = { size: "Size", activity: "Last omp activity", name: "Name" };
 
+/** How long without an omp session before an unmerged worktree counts as idle. */
+const IDLE_MS = 7 * 24 * 60 * 60_000;
 type FilterKey = "all" | "merged" | "removable";
 
 const FILTERS: Record<FilterKey, { label: string; keep: (entry: WorktreeEntry) => boolean }> = {
@@ -184,6 +186,8 @@ export function WorktreesTab({ cwd, active }: { cwd: string | null; active: bool
 	const visible = rows.flatMap(repo => repo.worktrees);
 	const chosen = visible.filter(entry => removable(entry) && selected.has(keyOf(entry)));
 	const merged = visible.filter(entry => entry.merged !== null);
+	// Not merged and no omp session for a week: the ones worth a look, since the daily sweep removes only merged ones.
+	const idleUnmerged = all.filter(entry => entry.merged === null && !entry.main && !entry.bare && (entry.lastActivity === null || Date.now() - entry.lastActivity > IDLE_MS)).length;
 	const notices = Map.groupBy(inventory?.errors ?? [], item => item.error);
 
 	const addRepository = (event: FormEvent): void => {
@@ -223,6 +227,12 @@ export function WorktreesTab({ cwd, active }: { cwd: string | null; active: bool
 						<dd className="font-medium tabular-nums">
 							{merged.length}
 							{totalMerged === null ? null : <span className="font-normal text-muted-foreground"> · {formatBytes(totalMerged)}</span>}
+						</dd>
+					</div>
+					<div>
+						<dt className="text-xs text-muted-foreground">Idle, not merged</dt>
+						<dd className="font-medium tabular-nums" title="No omp session for 7 days and not merged">
+							{idleUnmerged}
 						</dd>
 					</div>
 				</dl>

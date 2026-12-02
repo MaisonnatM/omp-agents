@@ -556,6 +556,17 @@ const MessageRow = memo(function MessageRow({
 	);
 });
 
+/** The rows built for settled blocks, by block, valid while every input a row reads besides its block stays the same. */
+export interface RowCache {
+	inputs: readonly unknown[];
+	rows: WeakMap<Block, ReactNode>;
+}
+
+/** `cache` while `inputs` are the same values it was built with, one by one, or an empty cache for `inputs`. */
+export function rowCacheFor(cache: RowCache | null, inputs: readonly unknown[]): RowCache {
+	return cache && cache.inputs.length === inputs.length && cache.inputs.every((input, i) => Object.is(input, inputs[i])) ? cache : { inputs, rows: new WeakMap() };
+}
+
 /**
  * The scrolling message list. It follows new output until the reader scrolls up; the button jumps back to the end.
  * It reads the view's items itself and builds their model once, from the one before, for its rows, its minimap, and its
@@ -668,6 +679,12 @@ export const Transcript = memo(function Transcript({ view, working, fork, onFork
 		});
 		return () => cancelAnimationFrame(frame);
 	}, [revealId, loaded, items, view, scrollToMessage]);
+	// The model keeps a settled block the same object across streamed tokens, so its row element is reused as is and
+	// React skips it without building or comparing its props. Anything else a row reads starts a new cache.
+	const rowCache = useRef<RowCache | null>(null);
+	const cache = (rowCache.current = rowCacheFor(rowCache.current, [
+		forks, replies, editing, submitted, resendError, working, fork, threads, editable, view, replacing, onFork, beginEditing, resend.run, artifacts, shownArtifact,
+	]));
 
 	const itemRow = (item: Extract<Block, { kind: "item" }>["item"], settled: boolean): ReactNode => {
 		if (item.kind === "notice") {
@@ -737,8 +754,13 @@ export const Transcript = memo(function Transcript({ view, working, fork, onFork
 						>
 							{visibleBlocks.map((block, index) => {
 								const settled = index < visibleBlocks.length - 1;
-								if (block.kind === "activity") return <ActivityRow key={block.id} block={block} settled={settled} view={view} artifacts={artifacts} shownArtifact={shownArtifact} />;
-								return itemRow(block.item, settled);
+								const cached = settled ? cache.rows.get(block) : undefined;
+								if (cached !== undefined) return cached;
+								const row = block.kind === "activity"
+									? <ActivityRow key={block.id} block={block} settled={settled} view={view} artifacts={artifacts} shownArtifact={shownArtifact} />
+									: itemRow(block.item, settled);
+								if (settled) cache.rows.set(block, row);
+								return row;
 							})}
 							{loaded && items.length === 0 && !working && !editing && empty}
 							{working && !streaming && (

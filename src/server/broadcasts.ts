@@ -4,7 +4,8 @@
  * A socket that subscribes gets the current roster and past list whole, usage, and every registered list.
  */
 import { errorText } from "../json";
-import type { ServerMsg } from "../shared/protocol";
+import { HOME } from "../paths";
+import { pastWire, type ServerMsg } from "../shared/protocol";
 import type { PastSession, RosterHost } from "../shared/sessions";
 import { fetchPlanUsage } from "../usage";
 import type { ListKind, ListMessage, ListRegistry } from "./list-registry";
@@ -59,7 +60,7 @@ export class Broadcasts {
 		const past = this.#syncPast();
 		ws.subscribe(TOPIC);
 		send(ws, roster);
-		send(ws, { t: "past", reset: true, sessions: past, removed: [] });
+		send(ws, { t: "past", reset: true, sessions: past.map(pastWire), removed: [], home: HOME });
 		const usage = this.#last.get("usage");
 		if (usage) ws.send(usage);
 		for (const msg of this.#deps.lists.messages()) send(ws, msg);
@@ -132,7 +133,7 @@ export class Broadcasts {
 		const sessions = this.#deps.past();
 		const { changed, removed } = this.#past.sync(sessions);
 		if (this.listening() && (changed.length > 0 || removed.length > 0)) {
-			this.#deps.publish(TOPIC, JSON.stringify({ t: "past", reset: false, sessions: changed, removed } satisfies ServerMsg));
+			this.#deps.publish(TOPIC, JSON.stringify({ t: "past", reset: false, sessions: changed.map(pastWire), removed, home: HOME } satisfies ServerMsg));
 		}
 		return sessions;
 	}

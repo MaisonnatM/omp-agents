@@ -5,6 +5,22 @@ The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-12-02
 
+- The dashboard restarts faster after an update.
+- The past list appears right away when the page opens, and the dashboard sends it only once.
+- Big sessions open much faster.
+- While an agent writes its reply, only the new words travel from omp to the dashboard and on to the page, instead of the whole reply each time.
+- Reopening a session you just looked at is now instant.
+- Images in a session load only while Overview is open.
+- Trajectory shows a step's full text when you expand it.
+- The sidebar no longer redraws every row each time a session updates or a job starts or ends.
+- The page downloads much less when it opens: data is compressed, and a routine's output loads only when you open it.
+- Sessions start faster, and never run an older omp than the one your PATH finds; when they would, the dashboard warns you.
+- A new script applies the dashboard's patches to omp and runs the faster compiled omp.
+- On a Mac, watching processes and ports takes much less of the computer's effort.
+- A new session on a new branch starts right away, while its setup finishes in the background with a note saying so.
+- Rebasing a branch no longer reinstalls the project, and leftovers from it are cleaned up.
+- Every day, copies of branches that were merged and abandoned sandboxes are deleted, and Settings › Worktrees shows how many idle unmerged copies remain.
+- Settings › Worktrees opens fast, since folder sizes are remembered instead of measured each time.
 - When an agent shows before and after screenshots for a change with an open pull request, it now also attaches them to that pull request's description.
 - You can now reply in a thread: the speech-bubble button under an agent's reply starts a side session that knows the conversation up to that reply, and opens it in a split to the right.
 - A reply with a thread shows how many replies it has and when the last came, such as 1 reply · 5m ago; click it to open the thread again.
@@ -167,59 +183,3 @@ The dashboard shows the same lines in Settings › What's new.
 - Fixed: quitting the desktop app always works now, even when stopping the dashboard fails, and a failed restart to update shows the error page with Retry instead of a dead window.
 - The desktop app now hands the sign-in token, folder picker and other app features only to the dashboard page itself, never to an agent's page opened in the window.
 - Fixed: sending a suggested prompt, starting a new session, or clicking Start now on a scheduled session now shows an error when it fails, instead of failing silently.
-
-## 2026-11-27
-
-- The left sidebar no longer has a Pull requests row; open pull requests from a Workspace's Board, where its Pull requests tab stays.
-- On a Workspace's Board, Cmd+1, Cmd+2, Cmd+3 and on switch between its tabs: Messages, Sessions, Pull requests, and the rest, in the order they show.
-- Threads is now the first row of the left sidebar, as in Slack: it lists every Board thread with replies across all Workspaces, newest reply first, with a count of those you have not read. Click one to open its thread beside the list and reply there.
-- Each Workspace's Board has quick links, as a Slack channel's bookmarks: a row under the tabs where **Add a quick link** saves a web address with a name, a click opens it in your browser, and a right-click edits, copies, or removes it.
-- Fixed: a pull request no longer shows Fix CI when its only red check is an older run that a newer run already replaced, such as a cancelled run of a workflow that ran again and passed. Its checks list also shows just the latest run of each check, like GitHub does.
-- The Memory page has a **Glossary** tab: pick a repository to see the terms its `GLOSSARY.md` defines in a table, by section, with the words to avoid for each, search them, and click one to read it in full.
-- A Workspace's Routines tab now lists its routines in a column on the left and shows the one you click on the right, with its runs, task, schedule, Run now, and switch. New routine and Edit open their form on the right too, beside the list.
-- A Workspace's Sessions tab now lists its sessions in a column on the left and shows the one you click on the right, like a mail app, instead of leaving the Board to open it. With none picked, it shows the latest session. The list shows only sessions: projects stay in their own tab, so a project's sessions list with the others, and the Workspace's folder is gone since the tab already names it.
-- The "New session in …" row at the top of the left sidebar and the + New session button on each Workspace are gone; the New session keyboard shortcut still opens a new session.
-- Fixed: when a Board task's session asks you something, such as whether to put a pull request live, the Board thread now shows the question with its answer buttons above the reply box, so you can answer it there instead of opening the session's tab.
-- In the `general` Workspace's Sessions tab, each session shows the folder it ran in, such as `~/code`, `~/tmp`, or `~`, beside its name.
-- The tabs across the top of the window are gone: one page shows at a time, and Back and Forward walk the window's history again. The details sidebar keeps its tabs. Cmd+W, Cmd+T, Cmd+1 to 9, Ctrl+Tab, and the other tab keys no longer do anything in the dashboard.
-- In the `general` Workspace's Sessions tab, each session shows the folder it ran in, such as `~/tmp` or `~`, beside its name; sessions run in `~/code` itself show none.
-- The Board is now the left sidebar's only view: the Sessions | Board switch is gone. The page rows and your pinned sessions sit above the Workspaces, and with no session open the window shows the Board.
-- Each Workspace's Board has a Sessions tab with its live, interrupted, waiting, and past sessions, search, and Resume all. Opening a session marks its Workspace in the sidebar, and next and previous session stay in that Workspace.
-- With the Board turned off, the sidebar lists the sessions as before.
-- On Pull requests, a row whose CI fails now names the failing checks, such as "failing: pytest, lint", instead of only "checks failing". Hover to read the full list.
-- New: a `general` Workspace, pinned first on the Board, gathers every session you ran outside a repository, in `~/code`, `~/tmp`, or your home folder. Posting there starts the session in `~/code`, with no worktree or branch.
-- Fixed: right after the dashboard starts, a session that ran in a Board task's or other worktree folder, such as `board-61` or `home-design-fixes`, no longer shows that folder as a Workspace of its own until every past conversation has been read; it counts in its repository from the first list.
-- On the Board, a blue pill at the top or bottom edge says how many unread threads sit out of view, as Slack does. Click it to jump to the nearest one, or press Mark all read.
-- In a Board thread, replies that come while you read further up show a blue "new replies" pill at the bottom. Click it to jump to them.
-- Settings › Resources now names a session no dashboard lists by its title, as Past does, with its port beside it, instead of only its port.
-- Memory pressure now reads high only when less than a fifth of memory is free or the Mac is swapping, not whenever macOS raises its own early warning, so Board tasks and routines no longer wait with plenty of memory left.
-- Settings › Resources' chart now has a legend and a scale up to the Mac's full memory, and its always-zero Builds and tests figure is gone.
-- Settings › Resources now shows what each session really holds, counting memory macOS compressed or moved to swap; an idle session used to look ten times smaller than it is.
-- A Board task or routine run that waits because memory is low now says so on the Board, with the reason, until it starts.
-- Sessions a dashboard can no longer list, such as old Bot conversations, now end on their own 10 minutes after the dashboard starts, instead of holding memory forever. Their conversation stays under Past.
-- Idle private sessions now stop after the same hours as other idle sessions. A notification says so 5 minutes before, because ending a private session deletes it.
-- When the Mac runs low on memory, the dashboard stops idle things one at a time, cheapest first, until memory is fine again. Board tasks and routine runs wait meanwhile. Busy sessions are never stopped, and a session you start yourself is never refused.
-- Settings › Resources shows memory pressure and swap over the last 24 hours, what each session uses with a Stop button, what would stop next, and every automatic stop. The sidebar's foot shows the pressure at a glance.
-- MCP servers now start in a session only when it first uses one of their tools, and stop after 10 idle minutes.
-- On the Board tab, drag a Workspace up or down the sidebar to put the list in your own order, as in Slack, or focus it and press Alt+Shift+↑ or ↓. The order follows you to every machine through Settings › Sync, and a new Workspace shows at the bottom.
-- Each routine has its own face again, a colored shape with two eyes like the old Bots had, on its Board messages and in the Routines tab, so you can tell routines apart at a glance.
-- A routine copied into every Workspace now follows the original: editing the original's name, instructions, triggers, or model updates every copy, while each copy keeps its own schedule and on/off switch. Press Detach on a copy, or change its instructions, to make it your own again. Copies that still match their original start following it on the next restart.
-- The blue count beside a workspace now says everything waiting on you there: its sessions that need you plus its Board threads with replies you have not read. The Sessions tab, the Board tab, and the Dock badge all show the same count.
-- The Board tab's sidebar shows the count of what waits on you instead of ready Board tasks, marks each Workspace with a # as the Board's header does, and no longer lists sessions under each Workspace; they stay on the Sessions tab and in each Board thread.
-- The Dock badge no longer counts sessions the sidebar hides, such as ones in `/tmp` or a hidden workspace.
-- Your agents now keep a short list of your own words and what you mean by them, and add to it whenever you correct one, so every new session understands you the same way.
-- A new routine, Learn my words, reads what you typed each day at 7 pm and adds the words you use your own way to that list, with words that only hold in one Workspace under its name.
-- Notifications has a Clear all button beside Mark all as read: click it, then Clear N? within three seconds, to clear every notification the tab, filters, and search show.
-- Pull requests has a Merge N ready button: it puts every pull request of yours that is ready to merge, or will be once its checks pass, into the merge queue, stacks bottom first, and each one merges once GitHub allows it.
-- On Pull requests, each repository under Display, Repositories… has a Keep rebased switch: while it is on, the dashboard rebases your pull requests there once they fall behind, within a couple of minutes and even with the page closed, and a notification says when one conflicts or fails.
-- On the Board, a long message a routine posted now shows its first lines only, with Show more to read the rest.
-- On the Board, a message whose thread has replies you haven't read now has a light blue background.
-
-- The Routines notification now appears only when a routine run errors.
-- A routine run that was shorter than usual, started late, or ended with no reply no longer raises a notification.
-- Replying on a done Board task, or picking one of its suggestions, now goes back to the session that did the work, with its whole conversation, instead of starting a new session that re-reads the thread. A new session still starts when that one cannot come back, or after you closed the task.
-- Settings › Providers can now order two sign-ins of the same email, such as a team and a personal organization; omp tells them apart by organization.
-- Suggested prompts above the composer now use the row's full width. The send, edit, and mark keys show over the end of the hovered row instead of cutting every prompt short.
-- A routine's run no longer posts long replies on its Board thread. It finishes like a /ship report: a bold outcome line, a few short bullets, then Needs you, Not verified, and Done lines when they apply.
-- A Workspace's Board tabs now run Messages, Pull requests, Projects, Routines, Memory, Settings.
-- Fixed: the ship workflow no longer refuses a session's draft or ready step when the session started outside the pull request's folder. It now checks the folder where the session ran its tests.

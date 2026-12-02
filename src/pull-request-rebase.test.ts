@@ -108,6 +108,21 @@ describe("a branch behind its base", () => {
 		expect(await git(main, "worktree", "list", "--porcelain")).toBe(`worktree ${main}\nHEAD ${await git(main, "rev-parse", "HEAD")}\nbranch refs/heads/main`);
 	});
 
+	test("runs no checkout hook in its own worktree, and removes a rebase worktree a stop left behind", async () => {
+		const { main, hooks, rebase } = setup();
+		const marker = join(hooks, "ran");
+		// Like a setup hook, it acts only on a new checkout, which comes from no commit.
+		writeFileSync(join(hooks, "post-checkout"), `#!/bin/sh\ncase "$1" in 0000000*) touch "${marker}";; esac\n`, { mode: 0o755 });
+		const leaked = mkdtempSync(join(tmpdir(), "omp-agents-rebase-"));
+		dirs.push(leaked);
+		rmSync(leaked, { recursive: true });
+		await git(main, "-c", "core.hooksPath=/dev/null", "worktree", "add", "--detach", "-q", leaked, "main");
+		expect(await rebase()).toEqual({ kind: "rebased", branch: "feature", onto: "main" });
+		expect(existsSync(marker)).toBe(false);
+		expect(existsSync(leaked)).toBe(false);
+		expect(await git(main, "worktree", "list", "--porcelain")).not.toContain("omp-agents-rebase-");
+	});
+
 	test("fast-forwards and rebases the worktree that has the branch checked out", async () => {
 		const { origin, rebase, subjects, review } = setup();
 		const path = await review();

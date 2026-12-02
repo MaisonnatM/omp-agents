@@ -16,6 +16,9 @@ export interface Workspace {
 	cwdDisplay: string;
 }
 
+/** `path` with home directory `home` shortened to `~`, as a `cwdDisplay` shows it. */
+export const displayPathIn = (path: string, home: string): string => (path === home || path.startsWith(`${home}/`) ? `~${path.slice(home.length)}` : path);
+
 export const NO_WORKSPACES: WorkspaceList = { added: [], hidden: [] };
 
 /** The General workspace as the page shows its directory: the sessions run outside every repository of the home folder count in it. */

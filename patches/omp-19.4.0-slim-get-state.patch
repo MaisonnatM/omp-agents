@@ -1,0 +1,134 @@
+diff --git a/docs/environment-variables.md b/docs/environment-variables.md
+index a9927ac..42ac7d6 100644
+--- a/docs/environment-variables.md
++++ b/docs/environment-variables.md
+@@ -529,6 +529,7 @@ Shell subprocess filtering is separate (`packages/utils/src/env.ts`): it strips
+ | `OMP_SKIP_SETUP`             | Any non-empty value except `0`, `false`, or `no` skips automatic interactive setup scenes; an explicitly forced setup ignores it                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+ | `PI_DISABLE_LSPMUX`          | If `1`, disables lspmux detection/integration and forces direct LSP server spawning                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+ | `PI_RPC_EMIT_TITLE`          | Boolean-like flag enabling title events in RPC mode                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
++| `PI_RPC_SLIM_STATE`          | Boolean-like flag leaving `systemPrompt` and `dumpTools` out of RPC `get_state`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+ | `PUPPETEER_EXECUTABLE_PATH`  | Eval browser runtime Chromium executable override                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+ | `LITELLM_BASE_URL`           | LiteLLM proxy base URL fallback (`http://localhost:4000/v1` if unset); explicit `providers.litellm.baseUrl` / `models.yml` config wins                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+ | `BIFROST_BASE_URL`           | Bifrost gateway base URL fallback (`http://localhost:8080/v1` if unset); explicit `providers.bifrost.baseUrl` / `models.yml` config wins                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+diff --git a/packages/coding-agent/src/modes/rpc/rpc-mode.ts b/packages/coding-agent/src/modes/rpc/rpc-mode.ts
+index 9894cb2..2ae6159 100644
+--- a/packages/coding-agent/src/modes/rpc/rpc-mode.ts
++++ b/packages/coding-agent/src/modes/rpc/rpc-mode.ts
+@@ -1054,8 +1054,8 @@ function parseValueDialogResponse(
+ 	return undefined;
+ }
+ 
+-function shouldEmitRpcTitles(): boolean {
+-	const raw = $env.PI_RPC_EMIT_TITLE;
++/** A boolean-like RPC environment flag: `1`, `true`, `yes`, or `on`, case-insensitive. */
++function rpcEnvFlag(raw: string | undefined): boolean {
+ 	if (!raw) return false;
+ 	const normalized = raw.trim().toLowerCase();
+ 	return normalized === "1" || normalized === "true" || normalized === "yes" || normalized === "on";
+@@ -1634,7 +1634,9 @@ export async function runRpcMode(session: AgentSession, options: RpcModeOptions
+ 		if (isRecord(obj) && obj.type === "response" && obj.command === "negotiate_protocol" && obj.success === true)
+ 			frameEncoder.setProtocolVersion(2);
+ 	};
+-	const emitRpcTitles = shouldEmitRpcTitles();
++	const emitRpcTitles = rpcEnvFlag($env.PI_RPC_EMIT_TITLE);
++	// Hosts that never dump the session skip the system prompt and tool schemas, most of each `get_state` answer.
++	const slimState = rpcEnvFlag($env.PI_RPC_SLIM_STATE);
+ 
+ 	const success = <T extends RpcCommand["type"]>(
+ 		id: string | undefined,
+@@ -2550,13 +2552,17 @@ export async function runRpcMode(session: AgentSession, options: RpcModeOptions
+ 					slowModeScope: session.getSlowModeScope(),
+ 					usageLimit: session.getUsageLimitState(),
+ 					messageCount: session.messages.length,
+-					systemPrompt: session.systemPrompt,
+-					dumpTools: session.agent.state.tools.map(tool => ({
+-						name: tool.name,
+-						description: tool.description,
+-						parameters: toolWireSchema(tool),
+-						examples: tool.examples,
+-					})),
++					...(slimState
++						? {}
++						: {
++								systemPrompt: session.systemPrompt,
++								dumpTools: session.agent.state.tools.map(tool => ({
++									name: tool.name,
++									description: tool.description,
++									parameters: toolWireSchema(tool),
++									examples: tool.examples,
++								})),
++							}),
+ 					contextUsage: session.getContextUsage(),
+ 					goal: session.getGoalModeState() ?? null,
+ 				};
+diff --git a/packages/coding-agent/test/rpc-slim-state.test.ts b/packages/coding-agent/test/rpc-slim-state.test.ts
+new file mode 100644
+index 0000000..0caab20
+--- /dev/null
++++ b/packages/coding-agent/test/rpc-slim-state.test.ts
+@@ -0,0 +1,65 @@
++import { describe, expect, test } from "bun:test";
++import * as path from "node:path";
++import { isRecord, readJsonl, TempDir } from "@oh-my-pi/pi-utils";
++
++/** Starts an RPC-mode CLI, asks `get_state` once, and answers with the response's data. */
++async function stateOf(env: Record<string, string>): Promise<Record<string, unknown>> {
++	await using temp = await TempDir.create("@rpc-slim-state-");
++	const child = Bun.spawn(
++		[
++			process.execPath,
++			path.join(import.meta.dir, "..", "src", "cli.ts"),
++			"--mode",
++			"rpc",
++			"--no-extensions",
++			"--no-skills",
++			"--no-session",
++			"--provider",
++			"anthropic",
++			"--model",
++			"claude-sonnet-4-5",
++		],
++		{
++			cwd: temp.path(),
++			env: {
++				PATH: Bun.env.PATH,
++				HOME: temp.join("home"),
++				PI_CODING_AGENT_DIR: temp.join("agent"),
++				XDG_CONFIG_HOME: temp.join("config"),
++				XDG_DATA_HOME: temp.join("data"),
++				XDG_CACHE_HOME: temp.join("cache"),
++				CI: "true",
++				PI_NO_TITLE: "1",
++				PI_TEST_RUNTIME: "1",
++				...env,
++			},
++			stdin: "pipe",
++			stdout: "pipe",
++			stderr: "pipe",
++		},
++	);
++	try {
++		const stderr = new Response(child.stderr).text().catch(() => "");
++		child.stdin.write(`${JSON.stringify({ id: "state", type: "get_state" })}\n`);
++		void child.stdin.flush();
++		for await (const frame of readJsonl<unknown>(child.stdout)) {
++			if (isRecord(frame) && frame.type === "response" && frame.id === "state" && isRecord(frame.data)) return frame.data;
++		}
++		throw new Error(`RPC stream ended early: ${await stderr}`);
++	} finally {
++		child.kill();
++		await child.exited.catch(() => {});
++	}
++}
++
++describe("PI_RPC_SLIM_STATE", () => {
++	test("get_state carries the system prompt and tool schemas by default, and leaves both out when set", async () => {
++		const [full, slim] = await Promise.all([stateOf({}), stateOf({ PI_RPC_SLIM_STATE: "1" })]);
++		expect(Array.isArray(full.systemPrompt)).toBe(true);
++		expect(Array.isArray(full.dumpTools) && full.dumpTools.length > 0).toBe(true);
++		expect("systemPrompt" in slim).toBe(false);
++		expect("dumpTools" in slim).toBe(false);
++		expect(slim.sessionId).toEqual(expect.any(String));
++		expect(slim.messageCount).toBe(0);
++	}, 60000);
++});

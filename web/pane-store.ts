@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useSyncExternalStore } from "react";
 import { linearIssueIdsIn } from "../src/shared/linear";
-import type { ServerMsg } from "../src/shared/protocol";
+import type { ServerMsg, TextAppend } from "../src/shared/protocol";
 import type { CompletionItem, View, WithdrawnMessage } from "../src/shared/sessions";
 import type { Turn } from "../src/shared/trajectory";
 import { type AgentMedia, type AgentSource, type ChangedFile, type Item, newestMediaFirst } from "../src/shared/transcript";
@@ -78,6 +78,41 @@ export function retainTrajectories(views: View[]): void {
 	trajectories = next;
 }
 
+let mediaViews = new Set<string>();
+
+/** Keeps the images and sources of `views` and drops the rest's, so an Overview shown again waits for fresh ones instead of showing stale ones. */
+export function retainMedia(views: View[]): void {
+	const next = new Set(views.map(hashForView));
+	for (const key of mediaViews) if (!next.has(key) && panes.get(key).media !== null) panes.set(key, { ...panes.get(key), media: null, sources: null });
+	mediaViews = next;
+}
+
+/** Where the page asks the server to send a view's items again; the socket sets it while open. */
+let requestResync: (view: View) => void = () => {};
+
+/** Route resync requests through `send` until the returned cleanup runs. */
+export function sendResyncThrough(send: (view: View) => void): () => void {
+	requestResync = send;
+	return () => {
+		requestResync = () => {};
+	};
+}
+
+/**
+ * `items`, a list {@link applyDelta} just made, with each append's text added to its item in place, so the list keeps
+ * the index that delta left for the next one. An append whose `from` is not its item's text length is dropped and calls
+ * `missed`, which asks the server for the whole list again.
+ */
+export function withAppends(items: Item[], appends: readonly TextAppend[], missed: () => void = () => {}): Item[] {
+	for (const { id, from, text } of appends) {
+		const at = items.findLastIndex(item => item.id === id);
+		const item = items[at];
+		if ((item?.kind === "assistant" || item?.kind === "thinking") && item.text.length === from) items[at] = { ...item, text: item.text + text };
+		else missed();
+	}
+	return items;
+}
+
 /** Applies a message to its view's entry. Views the page does not show ignore it. */
 export function applyPaneMessage(msg: PaneMsg): void {
 	const view = msg.t === "completions" ? msg.scope.view : msg.view;
@@ -86,12 +121,13 @@ export function applyPaneMessage(msg: PaneMsg): void {
 	const pane = panes.get(key);
 	switch (msg.t) {
 		case "items":
-			panes.set(key, { ...pane, items: applyDelta(pane.items, msg.reset, msg.items, item => item.id, msg.removed), loaded: true });
+			panes.set(key, { ...pane, items: withAppends(applyDelta(pane.items, msg.reset, msg.items, item => item.id, msg.removed), msg.appends ?? [], () => requestResync(view)), loaded: true });
 			break;
 		case "work":
 			panes.set(key, { ...pane, files: applyDelta(pane.files ?? [], msg.reset, msg.files, file => file.path, []) });
 			break;
 		case "media":
+			if (!mediaViews.has(key)) break;
 			panes.set(key, {
 				...pane,
 				media: msg.reset ? msg.media : msg.media.length > 0 ? [...(pane.media ?? []), ...msg.media].sort(newestMediaFirst) : pane.media,
@@ -170,11 +206,17 @@ export const usePaneLoaded = (view: View): boolean => usePaneSelect(view, loaded
 /** The files `view`'s agent changed, in first-touch order; `null` until the server sends them. */
 export const useChangedFiles = (view: View): ChangedFile[] | null => usePaneSelect(view, filesOf);
 
-/** The images `view`'s agent's and its subagents' tools returned, newest first; `null` until the server sends them. */
-export const useMedia = (view: View): AgentMedia[] | null => usePaneSelect(view, mediaOf);
+/** The images `view`'s agent's and its subagents' tools returned, newest first; `null` until the server sends them, which it does while some component calls this or {@link useSources}. */
+export function useMedia(view: View): AgentMedia[] | null {
+	useShownIn(shownMedia, view);
+	return usePaneSelect(view, mediaOf);
+}
 
-/** The web pages and remote items `view`'s agent's and its subagents' tools opened, oldest first; `null` until the server sends them. */
-export const useSources = (view: View): AgentSource[] | null => usePaneSelect(view, sourcesOf);
+/** The web pages and remote items `view`'s agent's and its subagents' tools opened, oldest first; `null` until the server sends them, as for {@link useMedia}. */
+export function useSources(view: View): AgentSource[] | null {
+	useShownIn(shownMedia, view);
+	return usePaneSelect(view, sourcesOf);
+}
 
 /** `view`'s turns, in order; `null` until the server sends them. */
 export const useTurns = (view: View): Turn[] | null => usePaneSelect(view, turnsOf);
@@ -231,12 +273,16 @@ function useShownIn(views: ShownViews, view: View | null): void {
 
 const shownTrajectories = shownViews();
 const shownConversations = shownViews();
+const shownMedia = shownViews();
 
 /** Asks the server for `view`'s turns while the calling component is mounted. */
 export const useShowTrajectory = (view: View): void => useShownIn(shownTrajectories, view);
 
 /** The views whose Trajectory the page shows, which it asks the server to stream. */
 export const useShownTrajectories = (): View[] => useSyncExternalStore(shownTrajectories.subscribe, shownTrajectories.snapshot, shownTrajectories.snapshot);
+
+/** The views whose images and sources some component shows, which the page asks the server to stream. */
+export const useShownMedia = (): View[] => useSyncExternalStore(shownMedia.subscribe, shownMedia.snapshot, shownMedia.snapshot);
 
 /**
  * Asks the server to stream `view`'s conversation while the calling component is mounted, outside the panes, as the

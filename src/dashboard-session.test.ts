@@ -615,7 +615,7 @@ describe("DashboardSession action failures", () => {
 		const sent: ServerMsg[] = [];
 		const view = { kind: "live", instanceId: "inst-1", agentId: null } as const;
 		const ws = fromPartial<Socket>({
-			data: { views: new Map([["live:inst-1:", view]]), trajectories: new Map(), pageId: "prompt-page" },
+			data: { views: new Map([["live:inst-1:", view]]), media: new Map(), trajectories: new Map(), pageId: "prompt-page" },
 			send: (raw: string) => { sent.push(JSON.parse(raw)); return 1; },
 		});
 		const failures: string[] = [];
@@ -1107,5 +1107,35 @@ describe("DashboardSession context and goal controls", () => {
 		await expect(session.prompt(null, "/goal pause", [], "steer")).rejects.toBeInstanceOf(PromptRefused);
 		expect(updates.filter(update => update.kind === "note").map(update => update.text)).toEqual(["Goal change failed: goal refused"]);
 		expect(client.calls).toEqual([]);
+	});
+});
+
+describe("DashboardSession streaming", () => {
+	test("asks omp for deltas and hands every reader the whole reply rebuilt", async () => {
+		const { client, updates } = await startSession();
+		expect(client.writes).toContainEqual({ type: "set_event_filter", events: null, messageUpdates: "delta" });
+		client.fire({ type: "message_start", messageId: "msg-1", message: { role: "assistant", content: [] } });
+		client.fire({ type: "message_update", messageId: "msg-1", message: { role: "assistant" }, assistantMessageEvent: { type: "text_start", contentIndex: 0 } });
+		client.fire({ type: "message_update", messageId: "msg-1", message: { role: "assistant" }, assistantMessageEvent: { type: "text_delta", contentIndex: 0, delta: "Hi" } });
+		const events = updates.flatMap(update => (update.kind === "event" ? [update.event as Record<string, unknown>] : []));
+		expect(events.at(-1)?.message).toEqual({ role: "assistant", content: [{ type: "text", text: "Hi" }] });
+	});
+
+	test("a reply joined mid-stream asks for one whole frame, then deltas again", async () => {
+		const { client, updates } = await startSession();
+		const opened = client.writes.length;
+		const delta = (text: string) => ({ type: "message_update", messageId: "msg-7", message: { role: "assistant" }, assistantMessageEvent: { type: "text_delta", contentIndex: 0, delta: text } });
+		client.fire(delta("lost"));
+		client.fire(delta("lost too"));
+		expect(updates.some(update => update.kind === "event")).toBe(false);
+		expect(client.writes.slice(opened)).toEqual([{ type: "set_event_filter", events: null, messageUpdates: "full" }]);
+		client.fire({ ...delta("b"), assistantMessageEvent: { type: "text_delta", contentIndex: 0, delta: "b", partial: { role: "assistant", content: [{ type: "text", text: "ab" }] } } });
+		client.fire(delta("c"));
+		expect(client.writes.slice(opened)).toEqual([
+			{ type: "set_event_filter", events: null, messageUpdates: "full" },
+			{ type: "set_event_filter", events: null, messageUpdates: "delta" },
+		]);
+		const events = updates.flatMap(update => (update.kind === "event" ? [update.event as Record<string, unknown>] : []));
+		expect(events.at(-1)?.message).toEqual({ role: "assistant", content: [{ type: "text", text: "abc" }] });
 	});
 });

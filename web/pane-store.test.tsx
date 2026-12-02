@@ -1,7 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { View } from "../src/shared/sessions";
-import { applyPaneMessage, paneItemsOf, retainPanes, shownViews, usePaneLoaded, useTranscript } from "./pane-store";
+import type { Item } from "../src/shared/transcript";
+import { applyPaneMessage, paneItemsOf, retainPanes, shownViews, usePaneLoaded, useTranscript, withAppends } from "./pane-store";
 
 const view = (instanceId: string): View => ({ kind: "live", instanceId, agentId: null });
 
@@ -69,5 +70,16 @@ describe("shown views", () => {
 		views.change(view("b"), 1);
 		expect(views.snapshot()).not.toBe(first);
 		expect(heard).toBe(1);
+	});
+});
+
+describe("withAppends", () => {
+	test("adds streamed text to the item it follows, and drops an append that does not line up", () => {
+		const items: Item[] = [{ id: "a", kind: "assistant", text: "he", streaming: true, suggestions: [], entryId: null }];
+		expect(withAppends([...items], [{ id: "a", from: 2, text: "llo" }])[0]).toMatchObject({ text: "hello" });
+		expect(withAppends([...items], [{ id: "a", from: 5, text: "!" }])[0]).toBe(items[0]);
+		let missed = 0;
+		withAppends([...items], [{ id: "a", from: 5, text: "!" }], () => missed++);
+		expect(missed).toBe(1);
 	});
 });

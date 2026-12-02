@@ -54,7 +54,7 @@ export interface SocketEnv {
 
 /** Each socket message's handler, by its `t`, so a {@link ClientMsg} variant without one does not compile. A message naming a session that is gone does nothing. */
 const clientHandlers: { [T in ClientMsg["t"]]: (env: SocketEnv, peer: Peer, msg: MsgOf<T>) => Promise<void> | void } = {
-	watch: ({ views }, peer, msg) => views.watch(peer.socket, msg.views, msg.trajectories),
+	watch: ({ views }, peer, msg) => views.watch(peer.socket, msg.views, msg.trajectories, msg.media),
 	async prompt({ sessions }, peer, { view, text, images, delivery }) {
 		try {
 			await sessions.get(view.instanceId)?.prompt(view.agentId, text, images, delivery);
@@ -114,6 +114,7 @@ const clientHandlers: { [T in ClientMsg["t"]]: (env: SocketEnv, peer: Peer, msg:
 		cancelContinue(sessionId);
 	},
 	"cancel-agent": ({ sessions }, _peer, { view }) => sessions.get(view.instanceId)?.cancelAgent(view.agentId),
+	resync: ({ views }, peer, { view }) => views.resync(peer.socket, view),
 	async start({ start }, peer, msg) {
 		peer.send({ t: "started", reqId: msg.reqId, result: forPage(await start(msg)) });
 	},

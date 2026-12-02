@@ -23,6 +23,7 @@ import { sessionRoutes } from "./session-routes";
 import { phoneAccessRoutes, type PhoneAccessRoutesEnv } from "./phone-access-routes";
 import { syncRoutes, type SyncRoutesEnv } from "./sync-routes";
 import { artifactRoutes, type ArtifactRoutesEnv } from "./artifact-routes";
+import { trajectoryRoutes, type TrajectoryRoutesEnv } from "./trajectory-routes";
 import { routineRoutes, type RoutineRoutesEnv } from "./routine-routes";
 
 /** Everything the HTTP API reads, by concern. */
@@ -32,6 +33,8 @@ export interface RouteEnv {
 	integrations: Integrations;
 	files: FileRoutesEnv;
 	artifacts: ArtifactRoutesEnv;
+	/** The whole text of the Trajectory steps the stream cut. */
+	trajectories: TrajectoryRoutesEnv;
 	pullRequests: PullRequestRoutesEnv;
 	dashboard: DashboardRoutesEnv;
 	sync: SyncRoutesEnv;
@@ -67,6 +70,7 @@ export function createRoutes(env: RouteEnv): Routes {
 		...pullRequestRoutes(kit, env.pullRequests),
 		...fileRoutes(kit, env.files),
 		...artifactRoutes(kit, env.artifacts),
+		...trajectoryRoutes(kit, env.trajectories),
 		...dashboardRoutes(kit, env.dashboard),
 		...syncRoutes(kit, env.sync),
 		...processRoutes(kit, env.processes),

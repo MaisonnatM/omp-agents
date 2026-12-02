@@ -2,7 +2,7 @@ import { afterAll, describe, expect, test } from "bun:test";
 import { appendFileSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { type FoldCheckpoint, FoldedFile } from "./line-reader";
+import { type FoldCheckpoint, FoldedFile, withoutBulkyDetails } from "./line-reader";
 
 const dirs: string[] = [];
 afterAll(() => {
@@ -141,5 +141,24 @@ describe("FoldedFile", () => {
 			expect(await next.read()).toEqual({ readable: true, restarted: true });
 			expect(next.fold.lines).toEqual(replacement.trimEnd().split("\n"));
 		}
+	});
+});
+
+describe("withoutBulkyDetails", () => {
+	const result = (toolName: string, details: object) =>
+		JSON.stringify({ type: "message", message: { role: "toolResult", toolCallId: "c1", toolName, content: [{ type: "text", text: 'ok,"details":{' }], details, isError: false, timestamp: 1 } });
+	const trace = { trace: "x".repeat(70_000), nested: { details: { a: 1 }, isError: true } };
+
+	test("empties a large result's details and keeps the rest, for a tool whose details no fold reads", () => {
+		const stripped = JSON.parse(withoutBulkyDetails(result("bash", trace)));
+		expect(stripped.message.details).toEqual({});
+		expect(stripped.message.content).toEqual([{ type: "text", text: 'ok,"details":{' }]);
+		expect(stripped.message.isError).toBe(false);
+	});
+
+	test("keeps small lines, and the details of edit, write, and artifact", () => {
+		const small = result("bash", { trace: "x" });
+		expect(withoutBulkyDetails(small)).toBe(small);
+		for (const tool of ["edit", "write", "artifact"]) expect(withoutBulkyDetails(result(tool, trace))).toBe(result(tool, trace));
 	});
 });

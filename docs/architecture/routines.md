@@ -82,6 +82,7 @@ Each tick at a full wake does three things, in order:
    Timers and `Date.now()` count the time the Mac sleeps, so its timer re-arms for the awake time left by `performance.now()`, which stops while the Mac sleeps.
    It returns `slept`, the wall time less the awake time, to the second, when a second or more.
    It spawns the shell in its own process group and stops the whole group with SIGTERM, since a command's own children would otherwise keep running and hold the output pipe open.
+   The `routines` message leaves that output out, as `listedRoutines` in `src/routines.ts` empties it, since only the Routines page reads it; the page reads the output of the run it shows from `GET /api/routines/output?id=<id>&at=<at>` in `src/server/routine-routes.ts`, as `{ output }`.
    When the command ends, the runner writes its exit code, output, times, and `slept` to the run; a non-zero exit, a stop, or a failed spawn also goes to the run's errors.
    It then starts a session on the command's report, `commandReport`: the command, its result, how long the Mac slept, and its output fenced as data, under the command task's `prompt` when it has one.
    A command task with `post: "failures"` skips that session, and holds nothing for a full wake, when it exited with code 0; see [Command routines can post only their failures](../decisions/2026-11-04-command-routines-can-post-only-failures.md).

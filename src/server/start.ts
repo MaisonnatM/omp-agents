@@ -4,7 +4,7 @@ import { rm } from "node:fs/promises";
 import { withPinnedSkill } from "../commands";
 import { recordedCwd } from "../dashboard-process";
 import { DashboardSession, type DashboardUpdate } from "../dashboard-session";
-import { checkoutDir } from "../git";
+import { checkoutDir, runCheckoutHook } from "../git";
 import { errorText } from "../json";
 import { endedTurn, type LiveSession, skipRefused } from "../live-session";
 import { type AdmittedLaunch, keptSessions, type RpcLaunch } from "../omp/rpc";
@@ -155,9 +155,13 @@ export function createStarter(env: StartEnv): Starter & { ownersOf(request: Star
 				const { branch, model, thinking, skill, images } = request;
 				return claimed(taskIdentity(request), dir, async allocated => {
 					let cwd = dir;
+					// Set by the checkout, which TypeScript does not see narrow it.
+					let added = null as string | null;
 					if (branch) {
 						try {
-							cwd = await checkoutDir(dir, branch);
+							cwd = await checkoutDir(dir, branch, at => {
+								added = at;
+							});
 						} catch (err) {
 							return { error: `Cannot check out ${branch.name}: ${errorText(err)}` };
 						}
@@ -171,7 +175,9 @@ export function createStarter(env: StartEnv): Starter & { ownersOf(request: Star
 					return launch(request, "Cannot start omp", async (id, emit, rpc) => {
 						const { rpc: launched, discard } = request.private ? await env.privateSessions.launch(id, cwd, rpc) : { rpc, discard: undefined };
 						try {
-							return { session: await DashboardSession.start(id, cwd, model, thinking, launched, emit, request.private), prompt: null, first: { text, images }, discard };
+							const session = await DashboardSession.start(id, cwd, model, thinking, launched, emit, request.private);
+							if (added) void setUpCheckout(added, emit);
+							return { session, prompt: null, first: { text, images }, discard };
 						} catch (error) {
 							await discard?.();
 							throw error;
@@ -370,5 +376,23 @@ export async function reattachAll(
 		if (ended) sessions.markUnread(session.instanceId, ended);
 		joinFor({ kind: "resume", sessionId: session.sessionId }, session.instanceId).attach(session);
 		publish();
+	}
+}
+
+/**
+ * Runs the checkout hook of the worktree at `dir`, which {@link checkoutDir} added with hooks off, while its session
+ * already runs, telling the session's view as it starts and ends, since the agent may need what it installs.
+ */
+async function setUpCheckout(dir: string, emit: (update: DashboardUpdate) => void): Promise<void> {
+	const note = (level: "info" | "warning", text: string) => emit({ kind: "note", agentId: null, level, text });
+	const started = Date.now();
+	try {
+		const ran = await runCheckoutHook(dir, () => note("info", `Setting up ${displayPath(dir)}: its checkout hook runs in the background, so dependencies may still be installing.`));
+		if (!ran) return;
+		const seconds = Math.round((Date.now() - started) / 1000);
+		if (ran.code === 0) note("info", `Setup of ${displayPath(dir)} finished in ${seconds} s.`);
+		else note("warning", `Setup of ${displayPath(dir)} failed after ${seconds} s: ${(ran.stderr.trim() || ran.stdout.trim()).split("\n").slice(-5).join("\n") || `exit code ${ran.code}`}`);
+	} catch (err) {
+		note("warning", `Cannot set up ${displayPath(dir)}: ${errorText(err)}`);
 	}
 }

@@ -3,7 +3,8 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { flushJsonFiles } from "../fs";
-import type { ServerMsg } from "../shared/protocol";
+import { HOME } from "../paths";
+import { pastWire, type ServerMsg } from "../shared/protocol";
 import type { PastSession, RosterHost } from "../shared/sessions";
 import { Broadcasts } from "./broadcasts";
 import { ListRegistry } from "./list-registry";
@@ -108,14 +109,14 @@ describe("past list broadcasts", () => {
 	test("a socket that opens gets the whole list, and the listeners then hear only the sessions that changed, joined, or left", () => {
 		const { broadcasts, ws, sent, pastPublished, setSessions } = setup([past("a", "one"), past("b", "two")]);
 		broadcasts.open(ws);
-		expect(sent.find(msg => msg.t === "past")).toEqual({ t: "past", reset: true, sessions: [past("a", "one"), past("b", "two")], removed: [] });
+		expect(sent.find(msg => msg.t === "past")).toEqual({ t: "past", reset: true, sessions: [past("a", "one"), past("b", "two")].map(pastWire), removed: [], home: HOME });
 
 		broadcasts.pushPast();
 		expect(pastPublished()).toEqual([]);
 
 		setSessions([past("a", "one, renamed"), past("c", "three")]);
 		broadcasts.pushPast();
-		expect(pastPublished()).toEqual([{ t: "past", reset: false, sessions: [past("a", "one, renamed"), past("c", "three")], removed: ["b"] }]);
+		expect(pastPublished()).toEqual([{ t: "past", reset: false, sessions: [past("a", "one, renamed"), past("c", "three")].map(pastWire), removed: ["b"], home: HOME }]);
 	});
 
 	test("a socket that opens after changes nobody heard gets them in its whole list, with no delta published", () => {
@@ -124,7 +125,7 @@ describe("past list broadcasts", () => {
 		broadcasts.pushPast();
 		broadcasts.open(ws);
 		expect(pastPublished()).toEqual([]);
-		expect(sent.find(msg => msg.t === "past")).toEqual({ t: "past", reset: true, sessions: [past("b", "two")], removed: [] });
+		expect(sent.find(msg => msg.t === "past")).toEqual({ t: "past", reset: true, sessions: [past("b", "two")].map(pastWire), removed: [], home: HOME });
 	});
 });
 

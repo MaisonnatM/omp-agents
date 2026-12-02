@@ -55,7 +55,7 @@ function upgrade(req: Request, srv: Server<AnySocketData>): Response | undefined
 	// A page loaded before page ids connects with none; its views still update, and its tagged requests, which carry no `floor`, are dropped until it reloads.
 	const pageId = parsePageId(new URL(req.url).searchParams.get("page")) ?? crypto.randomUUID();
 	const signed = guards.signer(req);
-	return srv.upgrade(req, { data: { views: new Map(), trajectories: new Map(), pageId, phoneId: signed?.kind === "phone" ? signed.id : undefined }, headers: guards.socketHeaders(req) }) ? undefined : NOT_A_WEBSOCKET();
+	return srv.upgrade(req, { data: { views: new Map(), media: new Map(), trajectories: new Map(), pageId, phoneId: signed?.kind === "phone" ? signed.id : undefined }, headers: guards.socketHeaders(req) }) ? undefined : NOT_A_WEBSOCKET();
 }
 
 async function upgradeTerminal(req: Request, srv: Server<AnySocketData>): Promise<Response | undefined> {
@@ -97,6 +97,8 @@ try {
 		websocket: {
 			// A prompt's images travel as base64 in one message: MAX_PROMPT_IMAGE_BYTES of them, a third more as base64.
 			maxPayloadLength: 64 * 1024 * 1024,
+			// The lists repeat their keys and paths row after row: compressed, a page's first messages shrink about ninefold, which a phone over Tailscale feels.
+			perMessageDeflate: true,
 			open(ws) {
 				openSockets.add(ws);
 				if (isTerminalSocket(ws)) return terminalSocket.open(ws);

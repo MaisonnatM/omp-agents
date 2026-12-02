@@ -8,6 +8,7 @@
  */
 import type { KeptProcess } from "../keeper-link";
 import type { UnitSnapshot } from "../omp/module-types/processes";
+import { loadLibproc } from "../libproc";
 import { run } from "../proc";
 import {
 	cwdsArgv,
@@ -557,8 +558,17 @@ function answerOf(sample: Sample): LiveSessionProcesses[] {
 	}));
 }
 
-/** The TCP ports each process listens on, read without blocking the server; `null` when `lsof` failed. */
+/** The TCP ports each process listens on, read through libproc on macOS, else by `lsof` without blocking the server; `null` when `lsof` failed. */
 export async function readListeningPorts(): Promise<Map<number, number[]> | null> {
+	const lib = loadLibproc();
+	if (lib) {
+		const ports = new Map<number, number[]>();
+		for (const pid of lib.allPids()) {
+			const listening = lib.listeningPorts(pid);
+			if (listening.length > 0) ports.set(pid, listening);
+		}
+		return ports;
+	}
 	try {
 		const lsof = await run(LISTENERS_ARGV, { timeoutMs: 10_000 });
 		// lsof exits 1 when it finds no listener.
@@ -574,9 +584,18 @@ export async function readListeningPorts(): Promise<Map<number, number[]> | null
 	}
 }
 
-/** The working directory of each of `pids` that still runs, read without blocking the server; empty when `lsof` failed. */
+/** The working directory of each of `pids` that still runs, read through libproc on macOS, else by `lsof` without blocking the server; empty when `lsof` failed. */
 export async function readCwds(pids: readonly number[]): Promise<Map<number, string>> {
 	if (pids.length === 0) return new Map();
+	const lib = loadLibproc();
+	if (lib) {
+		const cwds = new Map<number, string>();
+		for (const pid of pids) {
+			const cwd = lib.cwd(pid);
+			if (cwd !== null) cwds.set(pid, cwd);
+		}
+		return cwds;
+	}
 	try {
 		const lsof = await run(cwdsArgv(pids), { timeoutMs: 10_000 });
 		// lsof exits 1 when one of the pids has exited since.

@@ -139,4 +139,50 @@ describe("WorkspacePlacement", () => {
 		expect([home, loose, appData, general, main, join(general, "app-wip")].map(placement.cwdOf)).toEqual([general, general, appData, general, main, main]);
 		expect(placement.gone(join(home, "gone"))).toBe(true);
 	});
+
+	test("counts a directory where the last server saved at once when trusted, asks git again otherwise, and keeps a saved worktree git no longer knows", async () => {
+		const parent = tempDir();
+		const main = await repoWithWorktree(parent);
+		const wip = join(parent, "app-wip");
+		const removed = join(parent, "app-old");
+		const moved = join(parent, "moved");
+		const first = new WorkspacePlacement();
+		await first.place([wip, main], worktreeAt);
+		const saved = first.saved()!;
+		expect(saved).toEqual(new Map([[wip, main], [main, null]]));
+		expect(first.saved()).toBeNull();
+
+		const asked: string[] = [];
+		const counted = (dir: string) => {
+			asked.push(dir);
+			return worktreeAt(dir);
+		};
+		const next = new WorkspacePlacement();
+		next.restore(new Map([[wip, main], [main, join(parent, "stale")], [removed, main], [moved, main]]));
+		expect(await next.place([wip, main, removed], counted, true)).toBe(false);
+		expect(asked).toEqual([]);
+		const app = next.at(wip);
+		expect(app).toEqual({ cwd: main, cwdDisplay: main });
+		expect(next.cwdOf(main)).toBe(join(parent, "stale"));
+
+		mkdirSync(moved);
+		expect(await next.place([wip, main, removed, moved], counted)).toBe(true);
+		expect(asked.toSorted()).toEqual([main, removed, wip, moved].toSorted());
+		expect(next.at(wip)).toBe(app);
+		expect([main, removed, moved].map(next.cwdOf)).toEqual([main, main, main]);
+		expect(next.saved()).toEqual(new Map([[wip, main], [main, null], [removed, main], [moved, main]]));
+	});
+
+	test("claims strays against many main checkouts by their names, the longest prefix first", async () => {
+		const parent = tempDir();
+		const mains = [...Array.from({ length: 50 }, (_, i) => join(parent, `repo${i}`)), join(parent, "app"), join(parent, "app-web")];
+		const fake = async (dir: string) => (mains.includes(dir) ? { top: dir, common: join(dir, ".git"), gitDir: join(dir, ".git"), linked: false, branch: "main" } : null);
+		const placement = new WorkspacePlacement();
+		const strays = [join(parent, "app-web-fix"), join(parent, "repo7.wt", "b"), join(parent, "x", "repo3")];
+		await placement.place(strays.slice(0, 1), fake);
+		expect(placement.gone(strays[0]!)).toBe(true);
+		await placement.place(mains, fake);
+		await placement.place(strays.slice(1), fake);
+		expect(strays.map(placement.cwdOf)).toEqual([join(parent, "app-web"), join(parent, "repo7"), join(parent, "repo3")]);
+	});
 });

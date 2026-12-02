@@ -3,16 +3,16 @@
  * model on each turn, the calls it made, and the tokens they spent. The server folds it only while a page shows it.
  */
 import { isNonEmpty, isObject, num, str } from "./json";
-import { FoldedFile, ReadQueue } from "./line-reader";
+import { FoldedFile, ReadQueue, withoutBulkyDetails } from "./line-reader";
 import { entryTime, textOf, toolCallsOf, toolResultOf } from "./session-entries";
 import { addUsage, type Clipped, NO_USAGE, type TokenUsage, type Turn, type TurnStep } from "./shared/trajectory";
 import { isPrompt, promptAuthor } from "./shared/transcript";
 import { messageItemsOf } from "./transcript";
 
 const TEXT_MAX = 16_000;
-const ARGS_MAX = 4_000;
-
-const clip = (text: string, max = TEXT_MAX): Clipped => (text.length <= max ? { text, cut: 0 } : { text: text.slice(0, max), cut: text.length - max });
+/** Injected context (skills, rules, reminders) repeats across turns and is rarely read whole, so the tab gets only its start. */
+const INJECTION_MAX = 2_000;
+const ARGS_MAX = 1_500;
 
 function usageOf(value: unknown): TokenUsage {
 	if (!isObject(value)) return NO_USAGE;
@@ -41,6 +41,8 @@ export class Trajectory {
 	/** When omp started each tool call, in ms, from its `tool_execution_start` marker. */
 	#started = new Map<string, number>();
 	#changed = new Set<Turn>();
+	/** The whole texts of the steps it cut, by key. */
+	readonly #full = new Map<string, string>();
 
 	turns(): Turn[] {
 		return this.#turns;
@@ -51,6 +53,19 @@ export class Trajectory {
 		const changed = [...this.#changed];
 		this.#changed.clear();
 		return changed;
+	}
+
+	/** The whole text of a step the trajectory cut, by its {@link Clipped.key}; `null` for an unknown key. */
+	fullText(key: string): string | null {
+		return this.#full.get(key) ?? null;
+	}
+
+	/** `text` cut to its first `max` characters; a cut one keeps its whole text under a fresh key, which the tab asks for on expand. */
+	#clip(text: string, max = TEXT_MAX): Clipped {
+		if (text.length <= max) return { text, cut: 0 };
+		const key = String(this.#full.size);
+		this.#full.set(key, text);
+		return { text: text.slice(0, max), cut: text.length - max, key };
 	}
 
 	applyEntry(entry: unknown): void {
@@ -83,11 +98,11 @@ export class Trajectory {
 				return;
 			case "ttsr_injection": {
 				const rules = Array.isArray(entry.injectedRules) ? entry.injectedRules.filter(rule => typeof rule === "string") : [];
-				this.#waiting.push({ kind: "injection", source: "ttsr", attribution: null, body: clip(rules.join(", ")) });
+				this.#waiting.push({ kind: "injection", source: "ttsr", attribution: null, body: this.#clip(rules.join(", "), INJECTION_MAX) });
 				return;
 			}
 			case "branch_summary":
-				this.#waiting.push({ kind: "injection", source: "branch-summary", attribution: null, body: clip(str(entry.summary) ?? "") });
+				this.#waiting.push({ kind: "injection", source: "branch-summary", attribution: null, body: this.#clip(str(entry.summary) ?? "", INJECTION_MAX) });
 				return;
 		}
 	}
@@ -99,11 +114,11 @@ export class Trajectory {
 				if (!this.#opens(entry)) {
 					const text = textOf(message.content);
 					const source = message.synthetic === true ? "synthetic" : message.role === "user" && promptAuthor(text).kind === "dashboard" ? "omp-agents" : String(message.role);
-					this.#waiting.push({ kind: "injection", source, attribution: attributionOf(message.attribution), body: clip(text) });
+					this.#waiting.push({ kind: "injection", source, attribution: attributionOf(message.attribution), body: this.#clip(text, INJECTION_MAX) });
 				}
 				return;
 			case "developer":
-				this.#waiting.push({ kind: "injection", source: "developer", attribution: attributionOf(message.attribution), body: clip(textOf(message.content)) });
+				this.#waiting.push({ kind: "injection", source: "developer", attribution: attributionOf(message.attribution), body: this.#clip(textOf(message.content), INJECTION_MAX) });
 				return;
 			case "assistant":
 				this.#request(message);
@@ -116,7 +131,7 @@ export class Trajectory {
 
 	#customMessage(entry: Record<string, unknown>): void {
 		const opened = this.#opens(entry);
-		const injection: TurnStep = { kind: "injection", source: str(entry.customType) ?? "", attribution: attributionOf(entry.attribution), body: clip(textOf(entry.content)) };
+		const injection: TurnStep = { kind: "injection", source: str(entry.customType) ?? "", attribution: attributionOf(entry.attribution), body: this.#clip(textOf(entry.content), INJECTION_MAX) };
 		if (opened) this.#push(opened, injection);
 		else this.#waiting.push(injection);
 	}
@@ -136,7 +151,7 @@ export class Trajectory {
 		};
 		this.#turns.push(turn);
 		this.#flush(turn);
-		this.#push(turn, { kind: "prompt", body: clip(prompt.text), skill: prompt.skill });
+		this.#push(turn, { kind: "prompt", body: this.#clip(prompt.text), skill: prompt.skill });
 		return turn;
 	}
 
@@ -175,8 +190,8 @@ export class Trajectory {
 		if (!Array.isArray(message.content)) return;
 		for (const block of message.content) {
 			if (!isObject(block)) continue;
-			if (block.type === "thinking" && isNonEmpty(block.thinking)) this.#push(turn, { kind: "thinking", body: clip(block.thinking) });
-			else if (block.type === "text" && isNonEmpty(block.text)) this.#push(turn, { kind: "reply", body: clip(block.text) });
+			if (block.type === "thinking" && isNonEmpty(block.thinking)) this.#push(turn, { kind: "thinking", body: this.#clip(block.thinking) });
+			else if (block.type === "text" && isNonEmpty(block.text)) this.#push(turn, { kind: "reply", body: this.#clip(block.text) });
 			else if (block.type === "toolCall") {
 				const call = calls.get(str(block.id) ?? "");
 				if (!call) continue;
@@ -184,7 +199,7 @@ export class Trajectory {
 					kind: "tool",
 					callId: call.id,
 					name: call.name,
-					args: clip(JSON.stringify(call.args ?? {}, null, 2), ARGS_MAX),
+					args: this.#clip(JSON.stringify(call.args ?? {}, null, 2), ARGS_MAX),
 					status: "running",
 					resultBytes: null,
 					resultImages: 0,
@@ -216,7 +231,7 @@ class TrajectoryFold {
 	applyLine(line: string): void {
 		let entry: unknown;
 		try {
-			entry = JSON.parse(line);
+			entry = JSON.parse(withoutBulkyDetails(line));
 		} catch {
 			return;
 		}
@@ -245,6 +260,10 @@ export class TrajectoryTail {
 
 	turns(): Turn[] {
 		return this.#file.fold.trajectory.turns();
+	}
+
+	fullText(key: string): string | null {
+		return this.#file.fold.trajectory.fullText(key);
 	}
 
 	poke(): void {

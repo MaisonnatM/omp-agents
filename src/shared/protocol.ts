@@ -17,17 +17,46 @@ import type { ModuleChanges, ModuleValues, StoredModuleId } from "../modules";
 import type { AgentMedia, AgentSource, ChangedFile, Item } from "./transcript";
 import type { Turn } from "./trajectory";
 import type { ThreadSummary } from "./threads";
-import type { Workspace, WorkspaceList } from "./workspaces";
+import { displayPathIn, type Workspace, type WorkspaceList } from "./workspaces";
+
+/**
+ * Streamed text added to an assistant or thinking item: `text` goes after its first `from` characters. The page
+ * ignores one whose `from` is not its item's text length; the item's next full copy, at the latest when it ends, mends it.
+ */
+export interface TextAppend {
+	id: string;
+	from: number;
+	text: string;
+}
+
+/** A past session as the `past` message carries it: without its `cwdDisplay`, and with its workspace as a directory, since both repeat paths the row holds. */
+export type PastWire = Omit<PastSession, "cwdDisplay" | "workspace"> & { workspace: string | null };
+
+/** `session` as the `past` message carries it. */
+export function pastWire({ cwdDisplay: _shown, workspace, ...row }: PastSession): PastWire {
+	return { ...row, workspace: workspace?.cwd ?? null };
+}
+
+/** The past session `row` carries, its paths shown from the server's home directory `home` as the server shows them. */
+export function pastOfWire({ workspace, ...row }: PastWire, home: string): PastSession {
+	return { ...row, cwdDisplay: displayPathIn(row.cwd, home), workspace: workspace === null ? null : { cwd: workspace, cwdDisplay: displayPathIn(workspace, home) } };
+}
 
 export type ServerMsg =
 	/** The page build this server serves, first on every socket: a page another server built, before a restart, reloads. */
 	| { t: "build"; id: string }
 	/** `reset` replaces the roster with `hosts`; otherwise `hosts` replace or join by `instanceId` and `removed` leave. `error` is why the registry could not be listed, and comes with every message. */
 	| { t: "roster"; reset: boolean; hosts: RosterHost[]; removed: string[]; error: string | null }
-	/** `reset` replaces the list with `sessions`; otherwise `sessions` replace or join by `sessionId` and `removed` leave. The page orders them with {@link newestPastFirst}. */
-	| { t: "past"; reset: boolean; sessions: PastSession[]; removed: string[] }
-	/** `reset` replaces the view's transcript; otherwise `removed` leave first, then `items` are upserts by id, new ids appended, so an id in both moves to the end. */
-	| { t: "items"; view: View; reset: boolean; items: Item[]; removed: string[] }
+	/**
+	 * `reset` replaces the list with `sessions`; otherwise `sessions` replace or join by `sessionId` and `removed` leave. The page orders them with {@link newestPastFirst}.
+	 * Each row leaves out the paths {@link pastOfWire} derives from it and `home`, the server's home directory.
+	 */
+	| { t: "past"; reset: boolean; sessions: PastWire[]; removed: string[]; home: string }
+	/**
+	 * `reset` replaces the view's transcript; otherwise `removed` leave first, then `items` are upserts by id, new ids
+	 * appended, so an id in both moves to the end, then `appends` extend the text of items the page already holds.
+	 */
+	| { t: "items"; view: View; reset: boolean; items: Item[]; removed: string[]; appends?: TextAppend[] }
 	/** The files the view's agent changed, in first-touch order: `reset` replaces them; otherwise `files` replace or join by `path`, new paths appended. */
 	| { t: "work"; view: View; reset: boolean; files: ChangedFile[] }
 	/**
@@ -89,9 +118,10 @@ export type ModuleChangeMsg<I extends StoredModuleId = StoredModuleId> = { [K in
 export type ClientMsg =
 	/**
 	 * The views this socket shows, replacing the last set: each new one gets its transcript, dropped ones stop streaming.
-	 * `trajectories` are the views whose turns it shows, which stream as `turns` the same way.
+	 * `trajectories` are the views whose turns it shows, which stream as `turns` the same way, and `media` the views whose
+	 * Overview it shows, whose images and sources stream as `media`.
 	 */
-	| { t: "watch"; views: View[]; trajectories: View[] }
+	| { t: "watch"; views: View[]; trajectories: View[]; media: View[] }
 	/**
 	 * A prompt to the session, or chat to the subagent (prompt if idle, revive if parked); `delivery` applies while a turn
 	 * runs. Only the session's own agent takes `images`.
@@ -141,6 +171,8 @@ export type ClientMsg =
 	| { t: "answer"; instanceId: string; requestId: string; answer: UserAnswer }
 	/** Cancel a running subagent of a live session without stopping the session's turn. */
 	| { t: "cancel-agent"; view: LiveView & { agentId: string } }
+	/** The page's copy of a view's items fell out of step with the server's (an append's `from` did not match): send them all again. */
+	| { t: "resync"; view: View }
 	| ModuleChangeMsg
 	/** Change the routines, or run one now; every socket then gets the routines as they are after. */
 	| { t: "routine"; change: RoutineChange }

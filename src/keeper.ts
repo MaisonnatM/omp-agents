@@ -37,36 +37,49 @@ type Gate =
 	/** omp is being stopped or exited: no connection joins any more, and `client` hears the end. */
 	| { kind: "stopping"; client: Socket | null };
 
-/** One logical frame of omp's output, with the physical lines that carry it: one, or a whole `rpc_chunk` sequence. */
+/**
+ * One logical frame of omp's output, with the physical lines that carry it: one, or a whole `rpc_chunk` sequence.
+ * `frame` is `null` for a line the keeper only relays, which it never parses.
+ */
 interface OmpFrame {
-	frame: Frame;
-	lines: string[];
+	frame: Frame | null;
+	lines: Buffer[];
 }
 
-/** Splits a byte stream into lines at `\n` without decoding a character cut between two chunks. */
+const NEWLINE = Buffer.from("\n");
+
+/** Splits a byte stream into lines at `\n` without copying a chunk or decoding a character cut between two chunks. */
 class LineSplitter {
 	#parts: Buffer[] = [];
 
-	push(chunk: Uint8Array, onLine: (line: string) => void): void {
+	push(chunk: Uint8Array, onLine: (line: Buffer) => void): void {
+		const bytes = Buffer.from(chunk.buffer, chunk.byteOffset, chunk.byteLength);
 		let start = 0;
-		let end = chunk.indexOf(0x0a);
+		let end = bytes.indexOf(0x0a);
 		while (end !== -1) {
-			const tail = Buffer.from(chunk.subarray(start, end));
+			const tail = bytes.subarray(start, end);
 			const line = this.#parts.length > 0 ? Buffer.concat([...this.#parts, tail]) : tail;
 			this.#parts = [];
-			onLine(line.toString("utf8"));
+			onLine(line);
 			start = end + 1;
-			end = chunk.indexOf(0x0a, start);
+			end = bytes.indexOf(0x0a, start);
 		}
-		if (start < chunk.length) this.#parts.push(Buffer.from(chunk.subarray(start)));
+		if (start < bytes.length) this.#parts.push(bytes.subarray(start));
 	}
 }
+
+/**
+ * The frame types the keeper reads a field of, by the text that starts them in omp's compact JSON. A line holding none
+ * of them is relayed as its bytes, unparsed: most of omp's output is streaming events the keeper only passes on. A line
+ * that holds one only by chance, inside a string's escaped quotes it cannot, or in a nested object, is parsed for nothing.
+ */
+const READ_TYPES = ['"type":"ready"', '"type":"tool_execution_end"', '"type":"extension_ui_request"', '"type":"host_tool_', '"type":"rpc_chunk"'];
 
 /** Groups omp's output lines into logical frames through omp's own decoder, so an `rpc_chunk` sequence counts as the frame it carries. */
 class FrameReader {
 	readonly #Decoder: RpcFrameModule["RpcFrameDecoder"];
 	#decoder: InstanceType<RpcFrameModule["RpcFrameDecoder"]>;
-	#lines: string[] = [];
+	#lines: Buffer[] = [];
 
 	constructor(Decoder: RpcFrameModule["RpcFrameDecoder"]) {
 		this.#Decoder = Decoder;
@@ -74,10 +87,12 @@ class FrameReader {
 	}
 
 	/** The frame `line` completes, or `null` while a chunk sequence is still open or the line is no frame. */
-	push(line: string): OmpFrame | null {
+	push(line: Buffer): OmpFrame | null {
+		// Outside a chunk sequence, a line that is a JSON object of a type the keeper never reads passes as it came.
+		if (this.#lines.length === 0 && line[0] === 0x7b && line[line.length - 1] === 0x7d && !READ_TYPES.some(type => line.includes(type))) return { frame: null, lines: [line] };
 		let frame: object | undefined;
 		try {
-			frame = this.#decoder.push(JSON.parse(line));
+			frame = this.#decoder.push(JSON.parse(line.toString("utf8")));
 		} catch (err) {
 			// omp's client would fail on this line and stop omp; dropping it, and the sequence it broke, keeps the session.
 			console.error(`omp-agents keeper: dropped omp output that is no RPC frame: ${err instanceof Error ? err.message : String(err)}`);
@@ -182,25 +197,32 @@ async function main(): Promise<void> {
 	};
 
 	const fromOmp = ({ frame, lines }: OmpFrame): void => {
-		if (frame.type === "tool_execution_end") census.noteSoon();
+		if (frame?.type === "tool_execution_end") census.noteSoon();
 		if (gate.kind === "starting") {
-			if (frame.type !== "ready") return;
+			if (frame?.type !== "ready") return;
 			const versions = frame.supportedProtocolVersions;
-			gate = { kind: "live", ready: lines.join("\n"), protocol: Array.isArray(versions) && versions.includes(2) ? 2 : 1, client: null };
+			gate = { kind: "live", ready: lines.map(line => line.toString("utf8")).join("\n"), protocol: Array.isArray(versions) && versions.includes(2) ? 2 : 1, client: null };
 			opened.resolve();
 			return;
 		}
-		if (frame.type === "extension_ui_request" && typeof frame.id === "string") {
+		if (frame?.type === "extension_ui_request" && typeof frame.id === "string") {
 			if (frame.method === "cancel" && typeof frame.targetId === "string") dialogs.delete(frame.targetId);
 			else if (typeof frame.method === "string" && Object.hasOwn(DIALOGS, frame.method)) dialogs.set(frame.id, { frame, at: Date.now() });
-		} else if (frame.type === "host_tool_cancel" && typeof frame.targetId === "string") {
+		} else if (frame?.type === "host_tool_cancel" && typeof frame.targetId === "string") {
 			toolCalls.delete(frame.targetId);
-		} else if (frame.type === "host_tool_call" && typeof frame.id === "string") {
+		} else if (frame?.type === "host_tool_call" && typeof frame.id === "string") {
 			// Only the client that hears the call can run it.
 			if (!gate.client) return failTool(frame.id);
 			toolCalls.add(frame.id);
 		}
-		gate.client?.write(`${lines.join("\n")}\n`);
+		const { client } = gate;
+		if (!client) return;
+		client.cork();
+		for (const line of lines) {
+			client.write(line);
+			client.write(NEWLINE);
+		}
+		client.uncork();
 	};
 
 	const fromClient = (from: Socket, line: string): void => {
@@ -239,7 +261,7 @@ async function main(): Promise<void> {
 
 	const server = createServer(socket => {
 		const lines = new LineSplitter();
-		socket.on("data", (chunk: Buffer) => lines.push(chunk, line => fromClient(socket, line)));
+		socket.on("data", (chunk: Buffer) => lines.push(chunk, line => fromClient(socket, line.toString("utf8"))));
 		socket.on("error", () => {});
 		socket.on("close", () => drop(socket));
 		void opened.promise.then(() => greet(socket));

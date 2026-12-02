@@ -6,6 +6,7 @@ import { cn } from "@/lib/utils";
 import { activityControl } from "../activity";
 import { formatBytes, skillLabel } from "../labels";
 import { useShowTrajectory, useTurns } from "../pane-store";
+import { useRead } from "../reads";
 
 const COMPACT = new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 });
 const cost = (dollars: number): string => `$${dollars < 0.01 && dollars > 0 ? dollars.toFixed(4) : dollars.toFixed(2)}`;
@@ -78,7 +79,7 @@ export function Trajectory({ view }: { view: View }) {
 						</button>
 						{isOpen && (
 							<div className="space-y-px pb-2">
-								{turn.steps.map((step, index) => <StepRow key={index} step={step} />)}
+								{turn.steps.map((step, index) => <StepRow key={index} view={view} step={step} />)}
 							</div>
 						)}
 					</div>
@@ -99,11 +100,13 @@ export function Trajectory({ view }: { view: View }) {
 	);
 }
 
-function StepRow({ step }: { step: TurnStep }) {
+function StepRow({ view, step }: { view: View; step: TurnStep }) {
 	const usage = step.kind === "request" || step.kind === "side-call" ? step.usage : null;
 	const body = step.kind === "tool" ? step.args : "body" in step ? step.body : null;
 	const [label, detail, tone] = stepText(step);
 	const [open, setOpen] = useState(false);
+	// The stream carries a long step's start only; expanding it reads the whole text once.
+	const full = useRead<{ text: string }>(open && body?.key ? `/api/trajectory-step?${new URLSearchParams({ view: JSON.stringify(view), key: body.key })}` : null).data;
 	const line = (
 		<>
 			<span />
@@ -128,8 +131,8 @@ function StepRow({ step }: { step: TurnStep }) {
 			</button>
 			{open && (
 				<pre className="mx-2 my-1 ml-11 max-h-96 overflow-auto rounded bg-muted p-2 font-mono text-[11px] whitespace-pre-wrap">
-					{body.text}
-					{body.cut > 0 && <span className="text-muted-foreground">{`\n… ${body.cut.toLocaleString("en-US")} more characters`}</span>}
+					{full?.text ?? body.text}
+					{!full && body.cut > 0 && <span className="text-muted-foreground">{`\n… ${body.cut.toLocaleString("en-US")} more characters`}</span>}
 				</pre>
 			)}
 		</>

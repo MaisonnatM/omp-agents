@@ -16,6 +16,7 @@ import {
 	runHealth,
 	runSlots,
 	runSession,
+	routineSessionIdsOf,
 	runWords,
 	type RoutineDraft,
 	scheduleOfCadence,
@@ -193,6 +194,14 @@ describe("last run", () => {
 		expect(runWords(run({ outcome: { kind: "command", run: exited, sessionId: "s7" } }))).toBe("Succeeded, started a session");
 		expect(runSession(run({ outcome: { kind: "command", run: exited } }))).toBeNull();
 		expect(runSession(run({}))).toBeNull();
+	});
+
+	test("the sessions routines started keep the previous set while they are the same ones", () => {
+		const routines = [routine({ runs: [run({ outcome: started }), run({})] })];
+		const first = routineSessionIdsOf(routines, new Set());
+		expect([...first]).toEqual(["s1"]);
+		expect(routineSessionIdsOf([routine({ runs: [run({ outcome: started })] })], first)).toBe(first);
+		expect([...routineSessionIdsOf([], first)]).toEqual([]);
 	});
 });
 
