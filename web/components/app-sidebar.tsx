@@ -34,6 +34,8 @@ interface AppSidebarProps {
 	settings: SettingsRoute;
 	unreadNotices: number;
 	onPickWorkspace: (cwd: string | null) => void;
+	/** The sessions routine runs started, which the roster lists in their own section. */
+	routineSessionIds: ReadonlySet<string>;
 	onSearch: () => void;
 }
 
@@ -53,6 +55,7 @@ export const AppSidebar = memo(function AppSidebar({
 	settings,
 	unreadNotices,
 	onPickWorkspace,
+	routineSessionIds,
 	onSearch,
 }: AppSidebarProps) {
 	const { connected } = useDashboardStatus();
@@ -100,6 +103,7 @@ export const AppSidebar = memo(function AppSidebar({
 					open={page ? NO_VIEWS : panes}
 					projectOpen={page?.kind === "projects" ? page.open : null}
 					onPickWorkspace={onPickWorkspace}
+					routineSessionIds={routineSessionIds}
 				/>
 			</SidebarContent>
 		</div>

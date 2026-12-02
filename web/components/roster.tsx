@@ -1,5 +1,5 @@
 /** The left sidebar's roster: the projects, then the Workspaces section, whose label picks the workspace, and its search, then the pinned sessions, each workspace's sessions, and the past ones. */
-import { IconArrowLoopDownLeft, IconCalendarClock, IconDotGrid1x3Horizontal, IconFlag1, IconFolder1, IconFolderOpen, IconLoader, IconMagnifyingGlass, IconPin, IconPlusSmall } from "central-icons";
+import { IconArrowLoopDownLeft, IconArrowsRepeat, IconCalendarClock, IconDotGrid1x3Horizontal, IconFlag1, IconFolder1, IconFolderOpen, IconLoader, IconMagnifyingGlass, IconPin, IconPlusSmall } from "central-icons";
 import { type ReactNode, useContext, useMemo, useState } from "react";
 import { awaitsScheduled, type PastSession, type RosterHost, type View } from "../../src/shared/sessions";
 import type { Workspace } from "../../src/shared/workspaces";
@@ -219,6 +219,8 @@ interface RosterProps {
 	open: View[];
 	/** The project whose page is open, highlighted in Projects; `null` for none. */
 	projectOpen: string | null;
+	/** The sessions routine runs started, listed in the Routines section rather than their workspace or Past. */
+	routineSessionIds: ReadonlySet<string>;
 }
 
 interface PinnedGroupProps {
@@ -254,7 +256,7 @@ function PinnedGroup({ pinned, open, showWorkspace, onTogglePin }: PinnedGroupPr
  * The roster: each workspace holds its live sessions, the busy ones first, and Past lists the interrupted and ended ones,
  * even one on screen that Past does not show.
  */
-export function Roster({ workspaces, lists, projects, pinnedIds, groups, query, onQuery, onTogglePin, open, projectOpen, onPickWorkspace }: RosterProps) {
+export function Roster({ workspaces, lists, projects, pinnedIds, groups, query, onQuery, onTogglePin, open, projectOpen, onPickWorkspace, routineSessionIds }: RosterProps) {
 	const [modulesOff] = useModulesOff();
 	const { start, dismissStart } = useDashboardActions();
 	const { connected, starts: { resumeAll }, scope: { workspace } } = useDashboardStatus();
@@ -279,13 +281,17 @@ export function Roster({ workspaces, lists, projects, pinnedIds, groups, query, 
 				},
 	);
 	const { pinned, interrupted } = lists;
-	const pastSessions = useMemo(() => pastRows(lists), [lists]);
+	const allPast = useMemo(() => pastRows(lists), [lists]);
+	const pastSessions = useMemo(() => allPast.filter(session => !routineSessionIds.has(session.sessionId)), [allPast, routineSessionIds]);
+	const routinePast = useMemo(() => allPast.filter(session => routineSessionIds.has(session.sessionId)), [allPast, routineSessionIds]);
+	const routineHosts = groups.flatMap(group => group.hosts.filter(host => routineSessionIds.has(host.sessionId) && !awaitsScheduled(host)));
+	const workspaceGroups = useMemo(() => groups.map(group => ({ ...group, hosts: group.hosts.filter(host => !routineSessionIds.has(host.sessionId) || awaitsScheduled(host)) })), [groups, routineSessionIds]);
 	const waitingHosts = groups.flatMap(group => group.hosts.filter(awaitsScheduled));
 	const resumingAll = resumeAll?.phase === "starting";
 	/** The search field narrows the lists, so a workspace left empty hides rather than showing no sessions. */
 	const filtering = query.trim() !== "";
 	const showWorkspace = workspace === null;
-	const folders = rosterFolders(groups, { limit: GROUPS_SHOWN, all: allGroups, filtering });
+	const folders = rosterFolders(workspaceGroups, { limit: GROUPS_SHOWN, all: allGroups, filtering });
 	const hostRow = (host: SidebarSessions["running"][number], isPinned: boolean, badged: boolean) => (
 		<HostRow key={host.instanceId} session={host} pinned={isPinned} placement={rowPlacement(open, { kind: "live", instanceId: host.instanceId, agentId: null })} showWorkspace={badged} onTogglePin={onTogglePin} />
 	);
@@ -293,7 +299,8 @@ export function Roster({ workspaces, lists, projects, pinnedIds, groups, query, 
 		<PastRow key={session.sessionId} session={session} pinned={isPinned} placement={rowPlacement(open, { kind: "past", sessionId: session.sessionId })} showWorkspace={badged} onTogglePin={onTogglePin} />
 	);
 	const hiddenPast = pastSessions.length - pastShown;
-	const nothing = pinned.hosts.length + pinned.past.length === 0 && projects.every(group => group.hosts.length + group.past.length === 0) && folders.shown.every(folder => folder.rows === 0) && pastSessions.length === 0;
+	const nothing = pinned.hosts.length + pinned.past.length === 0 && projects.every(group => group.hosts.length + group.past.length === 0) && folders.shown.every(folder => folder.rows === 0) && allPast.length === 0;
+	const routineCount = routineHosts.length + routinePast.length;
 	const projectRow = (session: RosterHost | PastSession) => {
 		const isPinned = pinnedIds.has(session.sessionId);
 		return "instanceId" in session ? hostRow(session, isPinned, showWorkspace) : pastRow(session, isPinned, showWorkspace);
@@ -371,6 +378,18 @@ export function Roster({ workspaces, lists, projects, pinnedIds, groups, query, 
 								{folders.more > 0 ? `${folders.more} more workspace${folders.more === 1 ? "" : "s"}` : "Fewer workspaces"}
 							</SidebarMenuButton>
 						</SidebarMenuItem>
+					</SidebarMenu>
+				</SidebarGroup>
+			)}
+			{routineCount > 0 && (
+				<SidebarGroup collapsible open={!collapsed.has("routines")} onOpenChange={() => toggleGroup("routines")}>
+					<SidebarGroupLabel icon={IconArrowsRepeat}>
+						Routines
+						<span className="tabular-nums text-muted-foreground/70">{routineCount}</span>
+					</SidebarGroupLabel>
+					<SidebarMenu aria-label="Routine omp sessions" className="gap-px">
+						{routineHosts.map(host => hostRow(host, false, showWorkspace))}
+						{routinePast.map(session => pastRow(session, false, showWorkspace))}
 					</SidebarMenu>
 				</SidebarGroup>
 			)}
