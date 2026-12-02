@@ -10,6 +10,8 @@ export interface SessionInfo {
 	firstMessage: string;
 	/** The id of the session whose conversation this file goes on with (header `continuationOf`). */
 	continuationOf?: string;
+	/** The header's `parentSession`: the file this one was forked from, or an older omp's parent id. */
+	parentSessionPath?: string;
 }
 export interface ListingModule {
 	listAllSessions(storage: unknown, sessionsRoot: string): Promise<SessionInfo[]>;

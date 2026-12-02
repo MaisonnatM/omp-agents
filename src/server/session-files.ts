@@ -15,7 +15,15 @@ import type { ConversationHit, EndCause, PastSession, SessionFacts } from "../sh
 const FOLD_SOURCES = [Bun.resolveSync("../session-facts", import.meta.dir), Bun.resolveSync("../conversation-search", import.meta.dir)];
 
 const sameSession = (a: SavedSession, b: SavedSession): boolean =>
-	a.id === b.id && a.cwd === b.cwd && a.title === b.title && a.modifiedAt === b.modifiedAt && a.lastMessageAt === b.lastMessageAt && a.empty === b.empty && a.continuationOf === b.continuationOf;
+	a.id === b.id &&
+	a.cwd === b.cwd &&
+	a.title === b.title &&
+	a.modifiedAt === b.modifiedAt &&
+	a.lastMessageAt === b.lastMessageAt &&
+	a.empty === b.empty &&
+	a.continuationOf === b.continuationOf &&
+	a.forkOf === b.forkOf &&
+	a.firstPrompt === b.firstPrompt;
 
 /** The list's order: the file changed last first, then by path. */
 const newestFirst = (a: SavedSession, b: SavedSession): number => b.modifiedAt - a.modifiedAt || b.path.localeCompare(a.path);
@@ -214,15 +222,32 @@ export class SessionFiles {
 	}
 
 	/**
-	 * The saved sessions that no live session continues, newest first, without the `omp -p` runs that other sessions start, and without
-	 * the sessions omp went on with in another file, whose copy lists in their place unless it is such a run.
+	 * The listed files that a listed fork copies from their first prompt on, such as the one a retried last prompt left
+	 * behind: the past list shows the fork alone. A fork that is an `omp -p` run, or that starts with another prompt, keeps
+	 * its parent listed.
+	 */
+	#forkedOff(): Set<string> {
+		const parents = new Set<string>();
+		for (const file of this.#files) {
+			if (!file.forkOf || file.empty || this.facts.headless(file.path)) continue;
+			const parent = this.#byPath.get(file.forkOf);
+			if (parent && parent.firstPrompt === file.firstPrompt) parents.add(parent.path);
+		}
+		return parents;
+	}
+
+	/**
+	 * The saved sessions that no live session continues, newest first, without the `omp -p` runs that other sessions start,
+	 * without the sessions omp went on with in another file, whose copy lists in their place unless it is such a run, and
+	 * without the files a fork copied (see {@link #forkedOff}).
 	 * `interrupted` names the omp sessions that stopped without End session, and `endOf` says why the dashboard ended one.
 	 * A row whose file, facts, interruption, and end did not change since the last call is the same object, so a caller can skip it by identity.
 	 */
 	past(liveSessionIds: ReadonlySet<string>, interrupted: (sessionId: string) => boolean, endOf: (sessionId: string) => EndCause | null): PastSession[] {
+		const forkedOff = this.#forkedOff();
 		return this.#files
 			.filter(session => {
-				if (session.empty || liveSessionIds.has(session.id) || this.facts.headless(session.path)) return false;
+				if (session.empty || liveSessionIds.has(session.id) || this.facts.headless(session.path) || forkedOff.has(session.path)) return false;
 				const copy = this.#continued.get(session.path);
 				return copy === undefined || this.facts.headless(copy);
 			})

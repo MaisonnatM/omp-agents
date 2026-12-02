@@ -24,6 +24,10 @@ export interface SavedSession {
 	empty: boolean;
 	/** omp's only: the id of the session whose conversation this file goes on with, in a new file (header `continuationOf`). */
 	continuationOf?: string;
+	/** omp's only: the session file this one was forked from (header `parentSession` when it names a file). */
+	forkOf?: string;
+	/** omp's only: the session's first prompt, which a fork copies from the file it was forked from. */
+	firstPrompt?: string;
 }
 
 /** The title a session's first prompt gives it: the user's as one line, none for the dashboard's. */
@@ -94,6 +98,8 @@ async function saved(session: SessionInfo): Promise<SavedSession> {
 		lastMessageAt: await lastMessageAt(session),
 		empty: listing.isEmptySession(session),
 		continuationOf: session.continuationOf,
+		forkOf: session.parentSessionPath && isAbsolute(session.parentSessionPath) ? session.parentSessionPath : undefined,
+		firstPrompt: session.firstMessage,
 	};
 }
 
