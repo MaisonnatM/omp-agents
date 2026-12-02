@@ -17,24 +17,35 @@ function fileIn(): string {
 }
 
 describe("SessionEnds", () => {
-	test("why a session ended survives a restart, and a resume forgets it so a later unrecorded stop shows no old cause", () => {
+	test("why a session ended survives a restart, and a session that runs again forgets it", () => {
 		const path = fileIn();
 		const ends = new SessionEnds(path);
-		ends.record("a", "idle", 1);
-		ends.record("b", "user", 2);
+		ends.record("a", "idle");
+		ends.record("b", "user");
 		flushJsonFiles();
 		const restarted = new SessionEnds(path);
-		expect(restarted.of("a")).toEqual({ cause: "idle", at: 1 });
-		restarted.forget(["a"]);
+		expect(restarted.of("a")).toBe("idle");
+		restarted.running(new Set(["a"]));
 		flushJsonFiles();
 		expect(new SessionEnds(path).of("a")).toBeNull();
-		expect(new SessionEnds(path).of("b")).toEqual({ cause: "user", at: 2 });
+		expect(new SessionEnds(path).of("b")).toBe("user");
+	});
+
+	test("a cause recorded while the session is still listed as running stays once it leaves", () => {
+		const ends = new SessionEnds(fileIn());
+		ends.running(new Set(["a"]));
+		ends.record("a", "merge");
+		ends.running(new Set(["a"]));
+		ends.running(new Set());
+		expect(ends.of("a")).toBe("merge");
+		ends.running(new Set(["a"]));
+		expect(ends.of("a")).toBeNull();
 	});
 
 	test("a second end of the same session replaces the first", () => {
 		const ends = new SessionEnds(fileIn());
-		ends.record("a", "idle", 1);
-		ends.record("a", "self", 5);
-		expect(ends.of("a")).toEqual({ cause: "self", at: 5 });
+		ends.record("a", "idle");
+		ends.record("a", "self");
+		expect(ends.of("a")).toBe("self");
 	});
 });

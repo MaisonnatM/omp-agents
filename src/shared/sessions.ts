@@ -243,19 +243,13 @@ export interface PastSession extends SessionFacts {
 	modifiedAt: number;
 	/** The dashboard started it, and it stopped without **End session**: with the dashboard server, or on its own. */
 	interrupted: boolean;
-	/** Why the dashboard ended it, when it did; `null` when nothing recorded one, such as a session ended before causes were kept. */
-	ended: SessionEnd | null;
+	/** Why the dashboard ended it; `null` when nothing recorded one, such as a session interrupted or ended before causes were kept. */
+	ended: EndCause | null;
 }
 
-/** Who ended a session: you with **End session**, the session itself, the cleanup after its merge, or the idle or memory stop. */
+/** Who ended a session: you with **Archive session**, the session itself, the cleanup after its merge, or the idle or memory stop. */
 export const END_CAUSES = ["user", "self", "merge", "idle", "memory"] as const;
 export type EndCause = (typeof END_CAUSES)[number];
-
-export interface SessionEnd {
-	cause: EndCause;
-	/** When it ended, in ms since the epoch. */
-	at: number;
-}
 
 /** A saved conversation whose prompts or replies hold every word of a search: `GET /api/conversations?q=`. */
 export interface ConversationHit {

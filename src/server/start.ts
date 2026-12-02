@@ -45,8 +45,8 @@ export interface StartEnv {
 	savedFile(sessionId: string): string | null;
 	/** Saved explicit task links; a failed lookup must throw rather than launch unclaimed. */
 	factsFor(sessionId: string): SessionFacts;
-	/** Called once started session `session` is in the registry. */
-	onStarted(session: LiveSession): void;
+	/** Called once a started session is in the registry. */
+	onStarted(): void;
 	/** The workspace directory `cwd` counts in, asking git when it was not asked about yet. */
 	workspaceOf(cwd: string): Promise<string>;
 	/** Joins session `sessionId`, which a new session started for project `projectId`, to that project; throws when the project refuses it. */
@@ -278,7 +278,7 @@ export function createStarter(env: StartEnv): Starter & { ownersOf(request: Star
 		if (first) void session.prompt(null, first.text, first.images, "steer").catch(skipRefused);
 		// Asked before the roster lists the session, so that its first row already counts in its workspace.
 		const workspace = await env.workspaceOf(session.cwd);
-		env.onStarted(session);
+		env.onStarted();
 		return { ok: true, instanceId: session.instanceId, workspace, prompt };
 	};
 	return Object.assign(start, { ownersOf, followUp });

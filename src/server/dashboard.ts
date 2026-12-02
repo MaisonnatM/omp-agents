@@ -300,9 +300,11 @@ export class Dashboard {
 			jobs: { msg: () => ({ t: "jobs", jobs: this.#sessions.jobs() }) },
 			"review-drafts": { msg: () => ({ t: "review-drafts", list: this.#reviewDrafts.list }), apply: edit => this.#reviewDrafts.edit(edit) },
 		}, modules, kind => this.#broadcasts.pushList(kind)));
+		// Telling the ends which sessions run first forgets the cause of one that runs again.
+		const past = () => (this.#sessionEnds.running(sessions.sessionIds()), files.past(sessions.sessionIds(), id => interrupted.has(id), id => this.#sessionEnds.of(id)));
 		const broadcasts = (this.#broadcasts = new Broadcasts({
 			roster: () => ({ hosts: sessions.rows(factsOf), error: this.#rosterError }),
-			past: () => files.past(sessions.sessionIds(), id => interrupted.has(id), id => this.#sessionEnds.of(id)),
+			past,
 			lists,
 			publish: (topic, json) => void this.#publisher?.publish(topic, json),
 			subscriberCount: topic => this.#publisher?.subscriberCount(topic) ?? 0,
@@ -327,10 +329,7 @@ export class Dashboard {
 			pathFor,
 			savedFile: files.pathOf,
 			factsFor: factsOf,
-			onStarted: session => {
-				this.#sessionEnds.forget([session.sessionId]);
-				broadcasts.syncRoster();
-			},
+			onStarted: () => broadcasts.syncRoster(),
 			workspaceOf,
 			joinProject: (projectId, sessionId) => applyModuleNow("projects", { op: "join", projectId, sessionId }),
 			claimSteps: (projectId, stepIds, sessionId) => applyModuleNow("projects", { op: "claim-steps", projectId, stepIds, sessionId }),
@@ -441,7 +440,7 @@ export class Dashboard {
 			active: () => ownerLock.held,
 			now: Date.now,
 		});
-		this.#resumes = new SessionResumes({ reach, past: () => files.past(sessions.sessionIds(), id => interrupted.has(id), id => this.#sessionEnds.of(id)) });
+		this.#resumes = new SessionResumes({ reach, past });
 		// Private sessions' files poke the views that follow them, but no format lists them, so they never show as past sessions.
 		this.#loops = new Loops([...SESSION_FORMATS, { root: privateSessionsDir, createRoot: true }], {
 			onRegistryTick: async () => {
@@ -715,19 +714,19 @@ export class Dashboard {
 	 */
 	async #endLive(session: LiveSession, cause: EndCause): Promise<void> {
 		const { sessionId } = session;
+		const end = async () => (await session.end(), this.#ended(sessionId, cause));
 		await endSession(
-			{ sessionId, workDir: this.#files.factsOf(sessionId).worktree ?? session.cwd, end: () => session.end() },
+			{ sessionId, workDir: this.#files.factsOf(sessionId).worktree ?? session.cwd, end },
 			dir => this.#worktrees.removeCheckout(dir, `ended session ${sessionId}`),
 			worktree => this.#endedWorktrees.record(sessionId, worktree),
 		);
-		this.#ended(sessionId, cause);
 		this.#autoContinue.cancel(sessionId);
 		this.#lists.applyModule("projects", { op: "release-steps", sessionId });
 	}
 
 	/** Remembers that `cause` ended session `sessionId`, which may already list under Past, so Past shows it now. */
 	#ended(sessionId: string, cause: EndCause): void {
-		this.#sessionEnds.record(sessionId, cause, Date.now());
+		this.#sessionEnds.record(sessionId, cause);
 		this.#broadcasts.pushPast();
 	}
 

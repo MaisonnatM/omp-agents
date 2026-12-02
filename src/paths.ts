@@ -27,7 +27,7 @@ export const phoneAccessFile = join(configDir, "phone-access.json");
 export const interruptedFile = join(configDir, "interrupted.json");
 /** The worktrees that ending sessions removed, by session id, which a resume adds back, beside {@link tokenFile}. */
 export const endedWorktreesFile = join(configDir, "ended-worktrees.json");
-/** Why the dashboard ended each session, by session id, which Past shows, beside {@link tokenFile}. */
+/** Why the dashboard ended each session, by session id, which a past session's header shows, beside {@link tokenFile}. */
 export const sessionEndsFile = join(configDir, "session-ends.json");
 /** Active explicit task owners shared by every dashboard port, beside {@link tokenFile}. */
 export const taskClaimsFile = join(configDir, "task-claims.json");

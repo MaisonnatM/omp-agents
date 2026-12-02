@@ -5,7 +5,7 @@ The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-12-02
 
-- A past session's page now says why it ended, next to Read-only: ended by you, ended itself, ended after merge, idle stop, or low memory.
+- A past session's page now says why it ended, next to Read-only: ended by you, ended itself, ended after merge, ended when idle, or ended on low memory.
 - The sidebar's session search now also finds sessions by what was said in them, not only by their title or folder, so a past session turns up from a word in one of its prompts or replies.
 - A session can now re-open a past session: ask it to, by naming the session, and it resumes it and can hand it a message to work on.
 - Links to other sessions in an agent's reply now open that session in the dashboard instead of a new tab.
