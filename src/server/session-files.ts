@@ -8,7 +8,7 @@ import { branchPullRequest } from "../pull-requests";
 import { SessionFactsIndex } from "../session-facts";
 import type { SessionFormat } from "../session-format";
 import { formatOf, SESSION_FORMATS } from "../session-formats";
-import type { ConversationHit, PastSession, SessionFacts } from "../shared/sessions";
+import type { ConversationHit, EndCause, PastSession, SessionFacts } from "../shared/sessions";
 
 const sameSession = (a: SavedSession, b: SavedSession): boolean =>
 	a.id === b.id && a.cwd === b.cwd && a.title === b.title && a.modifiedAt === b.modifiedAt && a.lastMessageAt === b.lastMessageAt && a.empty === b.empty && a.continuationOf === b.continuationOf;
@@ -208,10 +208,10 @@ export class SessionFiles {
 	/**
 	 * The saved sessions that no live session continues, newest first, without the `omp -p` runs that other sessions start, and without
 	 * the sessions omp went on with in another file, whose copy lists in their place unless it is such a run.
-	 * `interrupted` names the omp sessions that stopped without End session.
-	 * A row whose file, facts, and interruption did not change since the last call is the same object, so a caller can skip it by identity.
+	 * `interrupted` names the omp sessions that stopped without End session, and `endOf` says why the dashboard ended one.
+	 * A row whose file, facts, interruption, and end did not change since the last call is the same object, so a caller can skip it by identity.
 	 */
-	past(liveSessionIds: ReadonlySet<string>, interrupted: (sessionId: string) => boolean): PastSession[] {
+	past(liveSessionIds: ReadonlySet<string>, interrupted: (sessionId: string) => boolean, endOf: (sessionId: string) => EndCause | null): PastSession[] {
 		return this.#files
 			.filter(session => {
 				if (session.empty || liveSessionIds.has(session.id) || this.facts.headless(session.path)) return false;
@@ -221,8 +221,9 @@ export class SessionFiles {
 			.map(session => {
 				const facts = this.facts.factsOf(session.path, session.cwd);
 				const stopped = session.source === "omp" && interrupted(session.id);
+				const ended = session.source === "omp" && !stopped ? endOf(session.id) : null;
 				const kept = this.#rows.get(session.path);
-				if (kept && kept.saved === session && kept.interrupted === stopped && sameFacts(kept.facts, facts)) return kept.row;
+				if (kept && kept.saved === session && kept.interrupted === stopped && kept.row.ended === ended && sameFacts(kept.facts, facts)) return kept.row;
 				const row: PastSession = {
 					sessionId: session.id,
 					title: session.title,
@@ -232,6 +233,7 @@ export class SessionFiles {
 					modifiedAt: session.lastMessageAt,
 					...facts,
 					interrupted: stopped,
+					ended,
 				};
 				this.#rows.set(session.path, { saved: session, facts, interrupted: stopped, row });
 				return row;
