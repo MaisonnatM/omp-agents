@@ -3,12 +3,14 @@
  * with its sub-steps and their count, open groups first. A toolbar that stays on screen hides done steps, folds every
  * group, and picks several steps with **Select** to hand to a new session with **Start session**; a step's play button
  * hands it alone. A step a session works on names that session, and whether it runs; Up next passes over one that runs.
+ * **Keep going** beside Up next, or by the progress once nothing is up next, sets the project's `keepGoing`.
  */
 import { IconCheckmark1, IconChevronRightSmall, IconPlay, IconPlusSmall } from "central-icons";
 import { useMemo, useState } from "react";
 import { collapseSpaces } from "../../../src/shared/collapse-spaces";
-import { type Project, type ProjectStep, stepNumbers } from "../../../src/shared/projects";
+import { type Project, type ProjectStep, type StepGroup, stepGroups, stepNumbers, upNext } from "../../../src/shared/projects";
 import { Button } from "@/components/ui/button";
+import { Tooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { activityControl } from "../../activity";
 import { appendToComposer, NEW_DRAFT_KEY } from "../../composer-drafts";
@@ -18,51 +20,25 @@ import { hashForNewSession } from "../../routing";
 import { offerUndo } from "../toaster";
 import { AddLine, EmptyNote, type OnProjectChange, PROJECT_UNDO, RemoveButton, RowAction } from "./parts";
 import { StepInput } from "./step-input";
+import { ToggleSwitch } from "../toggle-switch";
 import { stepsPrompt } from "./steps-prompt";
 
 /** The steps picked for a new session, or `null` while the plan is not selecting. */
 type Selection = ReadonlySet<string> | null;
-
-/** A top-level step with its sub-steps; it is complete once it and every sub-step are done. */
-interface StepGroup {
-	step: ProjectStep;
-	subSteps: ProjectStep[];
-	done: number;
-	complete: boolean;
-}
-
-/** The plan's groups in its order, the complete ones last. */
-export function stepGroups(steps: readonly ProjectStep[]): StepGroup[] {
-	const groups = steps
-		.filter(step => step.parentId === undefined)
-		.map((step): StepGroup => {
-			const subSteps = steps.filter(each => each.parentId === step.id);
-			const done = subSteps.filter(each => each.done).length;
-			return { step, subSteps, done, complete: step.done && done === subSteps.length };
-		});
-	return [...groups.filter(group => !group.complete), ...groups.filter(group => group.complete)];
-}
-
-/**
- * The step Up next offers, in the first open group whose step no running session works on: its first sub-step left to
- * do that no running session works on, else the step itself once no sub-step is left; `running` holds the running sessions' ids.
- */
-export function upNext(groups: readonly StepGroup[], running: ReadonlySet<string>): { group: StepGroup; step: ProjectStep } | null {
-	const held = (step: ProjectStep): boolean => !step.done && step.sessionId !== undefined && running.has(step.sessionId);
-	for (const group of groups) {
-		if (group.complete || held(group.step)) continue;
-		const left = group.subSteps.filter(step => !step.done);
-		const step = left.length === 0 ? group.step : left.find(each => !held(each));
-		if (step) return { group, step };
-	}
-	return null;
-}
 
 export function Plan({ project, sessions, readOnly, onChange }: { project: Project; sessions: KnownSessions; readOnly: boolean; onChange: OnProjectChange }) {
 	const projectId = project.id;
 	const groups = useMemo(() => stepGroups(project.steps), [project.steps]);
 	const running = useMemo(() => new Set(sessions.hosts.map(host => host.sessionId)), [sessions.hosts]);
 	const next = upNext(groups, running);
+	const keepGoing = !readOnly && (
+		<Tooltip content="When a session's pull request is ready for review, it starts the next free step.">
+			<label className="flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground">
+				<ToggleSwitch {...activityControl("projects.keep-going")} checked={project.keepGoing === true} onCheckedChange={on => onChange({ op: "set-keep-going", projectId, on })} />
+				Keep going
+			</label>
+		</Tooltip>
+	);
 	const total = project.steps.length;
 	const doneCount = project.steps.filter(step => step.done).length;
 	const percent = total === 0 ? 0 : Math.round((doneCount / total) * 100);
@@ -144,6 +120,7 @@ export function Plan({ project, sessions, readOnly, onChange }: { project: Proje
 							<span className="ml-auto text-sm text-muted-foreground tabular-nums">
 								{doneCount} of {total} steps
 							</span>
+							{!next && keepGoing}
 						</div>
 						<div
 							role="progressbar"
@@ -166,7 +143,8 @@ export function Plan({ project, sessions, readOnly, onChange }: { project: Proje
 								<span className="text-sm font-medium text-pretty break-words">{next.step.text}</span>
 							</div>
 							{!readOnly && (
-								<div className="flex shrink-0 items-center gap-2">
+								<div className="flex shrink-0 flex-wrap items-center gap-2">
+									{keepGoing}
 									<Button
 										{...activityControl("projects.step.toggle")}
 										variant="outline"

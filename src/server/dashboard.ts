@@ -19,7 +19,7 @@ import { ompSandboxes } from "../omp/isolation";
 import { keptSessions } from "../omp/rpc";
 import { renameSessionFile } from "../omp/sessions";
 import { listPrice, stopStats } from "../omp/stats";
-import { activityDb, displayPath, endedWorktreesFile, foldCheckpointsDb, HOME, interruptedFile, keepRebasedFile, machineFile, noticesFile, oldWorkspacesFile, pinsFile, preferencesFile, privateSessionsDir, processesFile, projectTrustFile, pullRequestWatchesFile, resourcesDir, reviewDraftsFile, routinesFile, scheduledFile, sessionEndInboxDir, sessionEndsFile, serverLockFile, settingsSyncFile, settingsSyncRepo, sourceControlFile, workspaceFor, workspacesFile } from "../paths";
+import { activityDb, displayPath, endedWorktreesFile, foldCheckpointsDb, HOME, interruptedFile, machineFile, noticesFile, oldWorkspacesFile, pinsFile, preferencesFile, privateSessionsDir, processesFile, projectTrustFile, resourcesDir, reviewDraftsFile, routinesFile, scheduledFile, sessionEndInboxDir, sessionEndsFile, serverLockFile, settingsSyncFile, settingsSyncRepo, sourceControlFile, workspaceFor, workspacesFile } from "../paths";
 import { type ModuleChanges, moduleJoins, openModules, type StoredModuleId } from "../modules";
 import { listReviewComments, listReviews, postReview, readReviewTarget, viewerLogin } from "../pull-request-review";
 import { worktreeAt } from "../git";
@@ -47,8 +47,6 @@ import type { MergeCleanup } from "./merge-cleanup";
 import type { MergeQueue } from "./merge-queue";
 import { ACTIVITY_KINDS, DASHBOARD_KINDS, HEALTH_KINDS, MAX_SET_ASIDES, Notices, PRIVATE_KINDS, PROVIDER_KINDS, REBASE_KINDS, SET_ASIDE_KINDS, STOPPED_KINDS, UPDATE_KINDS } from "./notices";
 import type { PrivateDeleting, SetAsideChange } from "../shared/notices";
-import { KeepRebased } from "./keep-rebased";
-import { rebasePullRequest } from "../pull-request-rebase";
 import { noticeSources } from "./notice-sources";
 import { OwnerLock } from "../../templates/omp/agent/extensions/github/owner-lock";
 import { PinsFile } from "./pins-file";
@@ -78,7 +76,7 @@ import type { EndCause } from "../shared/sessions";
 import { ProjectTrustFile } from "./project-trust-file";
 import { SessionFollowUps } from "./session-follow-ups";
 import { SessionRoutines } from "./session-routines";
-import { PullRequestWatches, PullRequestWatchesFile } from "./pull-request-watches";
+import { PullRequestFollowers } from "./pull-request-followers";
 import { SessionMoves } from "./session-moves";
 import { SessionResumes } from "./session-resumes";
 import { SessionWaits } from "./session-waits";
@@ -147,12 +145,10 @@ export class Dashboard {
 		routines: () => this.#routines.value,
 		apply: change => this.#lists.apply("routines", change),
 	});
-	/** The pull requests sessions watch, which the activity check's list wakes them about; the constructor builds it once it can reach a session. */
-	readonly #prWatches: PullRequestWatches;
+	/** The sessions' pull request watches, **Keep going**, and **Keep rebased**, which act on the activity check's pull request list. */
+	readonly #prFollowers: PullRequestFollowers;
 	/** The resume tool's reach to past sessions; the constructor builds it once it can reach a session. */
 	readonly #resumes: SessionResumes;
-	/** **Keep rebased**: the switch per repository, and the rebases the owner runs after each pull request read. */
-	readonly #keepRebased: KeepRebased;
 	readonly #sourceControl = new SourceControl(sourceControlFile);
 	readonly #settingsSync: SettingsSync;
 	readonly #integrations: Integrations = createIntegrations();
@@ -235,18 +231,18 @@ export class Dashboard {
 		const pins = this.#pins;
 		const interrupted = this.#interrupted;
 		const ownerLock = (this.#ownerLock = new OwnerLock(serverLockFile, port));
-		const prWatchesFile = new PullRequestWatchesFile(pullRequestWatchesFile);
-		const keepRebased = (this.#keepRebased = new KeepRebased({
-			path: keepRebasedFile,
-			rebase: request => rebasePullRequest(request, () => {}),
+		const prFollowers = (this.#prFollowers = new PullRequestFollowers({
+			hosts: () => sessions.rows(factsOf),
+			projects: () => modules.projects.value,
+			applyProject: change => void applyModuleNow("projects", change),
+			prompt: async (sessionId, text) => (await reach(sessionId)).prompt(null, text, [], "followUp"),
 			active: () => ownerLock.held,
-			now: Date.now,
-			onChange: () => void this.#notices.check(REBASE_KINDS),
+			onRebaseChange: () => void this.#notices.check(REBASE_KINDS),
 		}));
 		const scheduledCheck = (sessionId: string): ScheduledCheck | null => {
 			const at = nextSendTo(scheduled.value, sessionId);
 			if (at !== null) return { kind: "send", at };
-			const prs = prWatchesFile.value.filter(watch => watch.sessionId === sessionId).map(watch => ({ pr: watch.pr, checks: watch.seen?.checks ?? null }));
+			const prs = prFollowers.watchedBy(sessionId);
 			return prs.length > 0 ? { kind: "pull-request", prs } : null;
 		};
 		const sessions = (this.#sessions = new LiveSessions((instanceId, update) => this.#onLiveUpdate(instanceId, update), undefined, undefined, scheduledCheck));
@@ -266,8 +262,8 @@ export class Dashboard {
 				knownWorkspaces: () => this.knownWorkspaces(),
 				hosts: () => sessions.rows(factsOf),
 				triggerWatch: this.#triggerWatch,
-				learnWatches: list => this.#prWatches.learn(list),
-				keepRebased,
+				learnPullRequests: list => prFollowers.learn(list),
+				keepRebased: prFollowers.keepRebased,
 				pushRoster: () => this.#broadcasts.pushRoster(),
 				usage: () => this.#usage,
 				files,
@@ -337,7 +333,7 @@ export class Dashboard {
 			admit: this.#admit,
 			restoreWorktree: sessionIds => this.#worktrees.checkout(() => restoreEndedWorktree(this.#endedWorktrees.of(sessionIds))),
 			privateSessions: this.#privateSessions,
-			watcherOf: pr => this.#prWatches.watcherOf(pr),
+			watcherOf: pr => prFollowers.watches.watcherOf(pr),
 		});
 		const occupants = new WorktreeOccupants();
 		const worktrees = (this.#worktrees = new Worktrees({
@@ -433,13 +429,6 @@ export class Dashboard {
 		this.#mergeCleanup = work.mergeCleanup;
 		this.#mergeQueue = work.mergeQueue;
 		this.#inboxes = work.inboxes;
-		this.#prWatches = new PullRequestWatches({
-			file: prWatchesFile,
-			hosts: () => sessions.rows(factsOf),
-			wake: async (sessionId, text) => (await reach(sessionId)).prompt(null, text, [], "followUp"),
-			active: () => ownerLock.held,
-			now: Date.now,
-		});
 		this.#resumes = new SessionResumes({ reach, past });
 		// Private sessions' files poke the views that follow them, but no format lists them, so they never show as past sessions.
 		this.#loops = new Loops([...SESSION_FORMATS, { root: privateSessionsDir, createRoot: true }], {
@@ -472,9 +461,9 @@ export class Dashboard {
 			onNoticeTick: () => notices.check(UPDATE_KINDS),
 			onActivityTick: async () => {
 				// A switch or a stop another server saved; a change checks the Keep rebased notices.
-				this.#keepRebased.reload();
-				// The routines' triggers, the pull request watches, and Keep rebased read these checks, so the server that runs them checks without a page too, but only what they watch.
-				const reads = this.#prWatches.watching() || this.#keepRebased.repos.length > 0;
+				prFollowers.keepRebased.reload();
+				// The routines' triggers, the pull request watches, Keep rebased, and Keep going read these checks, so the server that runs them checks without a page too, but only what they watch.
+				const reads = prFollowers.wanted();
 				const watched = ownerLock.held ? [...watchedKinds(routines.value), ...(reads ? ["pull-request" as const] : [])] : [];
 				const kinds = broadcasts.listening() ? ACTIVITY_KINDS : ACTIVITY_KINDS.filter(kind => watched.includes(kind));
 				this.#activityFresh = kinds.length === ACTIVITY_KINDS.length;
@@ -571,7 +560,7 @@ export class Dashboard {
 					resourceHistory: this.#resourceHistory,
 					knownWorkspaces: () => this.knownWorkspaces(),
 					workspaceCwds: () => this.#workspaceCwds(),
-					keepRebased: this.#keepRebased,
+					keepRebased: this.#prFollowers.keepRebased,
 					routineHooks: routineHooks(this.#routines, () => this.#ownerLock.held, this.#runner),
 				},
 				guards,
@@ -698,7 +687,7 @@ export class Dashboard {
 			this.#resumes.join(instanceId),
 			this.#followUps.join(instanceId),
 			this.#routineTools.join(instanceId),
-			this.#prWatches.join(instanceId),
+			this.#prFollowers.watches.join(instanceId),
 			...moduleJoins(this.#preferences.value),
 		];
 		return {

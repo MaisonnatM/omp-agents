@@ -60,7 +60,7 @@ export function portableProjects(list: ProjectList): CarriedProject[] {
 	}));
 }
 
-/** `list` with exactly `projects` as its projects, each keeping the sessions, the log, and the steps' sessions this machine had in it; the same object when nothing changes. */
+/** `list` with exactly `projects` as its projects, each keeping the sessions, the log, the steps' sessions, and the Keep going switch this machine had in it; the same object when nothing changes. */
 export function withProjects(list: ProjectList, projects: readonly CarriedProject[]): ProjectList {
 	const here = new Map(list.projects.map(project => [project.id, project]));
 	const next: ProjectList = {
@@ -71,7 +71,7 @@ export function withProjects(list: ProjectList, projects: readonly CarriedProjec
 				const sessionId = working.get(id);
 				return { id, text, done, ...(parentId === undefined ? {} : { parentId }), ...(sessionId ? { sessionId } : {}) };
 			});
-			return { ...carried, steps, log: local?.log ?? [], sessionIds: local?.sessionIds ?? [] };
+			return { ...carried, steps, log: local?.log ?? [], sessionIds: local?.sessionIds ?? [], ...(local?.keepGoing ? { keepGoing: true } : {}) };
 		}),
 	};
 	return Bun.deepEquals(next, list) ? list : next;
