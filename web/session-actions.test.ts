@@ -23,7 +23,7 @@ const live = (control: ControlPhase): SessionEntry => ({
 });
 const past = (change: Partial<PastSession> = {}): SessionEntry => ({
 	kind: "past",
-	session: { sessionId: "s2", cwd: "/w", source: "omp", pullRequests: [], interrupted: false, ...change } as PastSession,
+	session: { sessionId: "s2", cwd: "/w", source: "omp", pullRequests: [], interrupted: false, ended: null, ...change } as PastSession,
 });
 const ids = (entry: SessionEntry, change?: Partial<SessionActionContext>) => sessionActions(entry, context(change)).map(group => group.map(({ id }) => id));
 

@@ -2,7 +2,7 @@
 import type { MouseEvent } from "react";
 import type { PullRequestLink } from "../src/shared/github";
 import { PROVIDER_NAMES } from "../src/shared/models";
-import type { PastSession, RosterHost, SessionSource } from "../src/shared/sessions";
+import type { EndCause, PastSession, RosterHost, SessionSource } from "../src/shared/sessions";
 import type { Workspace } from "../src/shared/workspaces";
 import { IS_MAC, modHeld } from "./shortcuts";
 import type { OpenMode } from "./routing";
@@ -192,3 +192,12 @@ export function sessionLabel(sessionId: string, { hosts, past }: KnownSessions):
 }
 
 export const SOURCE_LABELS: Record<SessionSource, string> = { omp: "omp", "claude-code": "Claude Code", codex: "Codex" };
+
+/** Why a past session ended, as its sidebar row says it. */
+export const END_LABELS: Record<EndCause, string> = {
+	user: "ended by you",
+	self: "ended itself",
+	merge: "ended after merge",
+	idle: "idle stop",
+	memory: "low memory",
+};
