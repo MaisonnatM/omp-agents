@@ -2,7 +2,7 @@
 import type { MouseEvent } from "react";
 import type { PullRequestLink } from "../src/shared/github";
 import { PROVIDER_NAMES } from "../src/shared/models";
-import type { PastSession, RosterHost, SessionSource } from "../src/shared/sessions";
+import type { EndCause, PastSession, RosterHost, SessionSource } from "../src/shared/sessions";
 import type { Workspace } from "../src/shared/workspaces";
 import { IS_MAC, modHeld } from "./shortcuts";
 import type { OpenMode } from "./routing";
@@ -192,3 +192,20 @@ export function sessionLabel(sessionId: string, { hosts, past }: KnownSessions):
 }
 
 export const SOURCE_LABELS: Record<SessionSource, string> = { omp: "omp", "claude-code": "Claude Code", codex: "Codex" };
+
+/** Why a past session ended, as its page's header says it. */
+export const END_LABELS: Record<EndCause, string> = {
+	user: "ended by you",
+	self: "ended itself",
+	merge: "ended after merge",
+	idle: "ended when idle",
+	memory: "ended on low memory",
+};
+
+/** A past session's header status: read-only, from which tool, and why the dashboard ended it. */
+export function pastStatus(session: PastSession | null): string {
+	const parts = ["Read-only"];
+	if (session && session.source !== "omp") parts.push(SOURCE_LABELS[session.source]);
+	if (session?.ended) parts.push(END_LABELS[session.ended]);
+	return parts.join(" · ");
+}

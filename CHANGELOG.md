@@ -6,6 +6,10 @@ The dashboard shows the same lines in Settings › What's new.
 ## 2026-12-02
 
 - After the dashboard restarts or updates, the past list shows each session's pull requests, /ship stage, and branch within a second instead of after about half a minute, and searching what was said in past sessions works right away.
+- The thinking indicator under a working session now takes about a tenth of the page's effort it took, so the dashboard stays smoother while sessions work.
+- The thinking indicator's circle now stretches and fades into the infinity sign instead of bending into it, and it pauses while scrolled out of sight.
+- With reduced motion on, the thinking indicator's word and a routine's Running… no longer shimmer.
+- A past session's page now says why it ended, next to Read-only: ended by you, ended itself, ended after merge, ended when idle, or ended on low memory.
 - The sidebar's session search now also finds sessions by what was said in them, not only by their title or folder, so a past session turns up from a word in one of its prompts or replies.
 - A session can now re-open a past session: ask it to, by naming the session, and it resumes it and can hand it a message to work on.
 - Links to other sessions in an agent's reply now open that session in the dashboard instead of a new tab.
