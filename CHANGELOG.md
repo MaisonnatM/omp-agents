@@ -5,6 +5,9 @@ The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-12-02
 
+- You can now reply in a thread: the speech-bubble button under an agent's reply starts a side session that knows the conversation up to that reply, and opens it in a split to the right.
+- A reply with a thread shows how many replies it has and when the last came, such as 1 reply · 5m ago; click it to open the thread again.
+- Threads stay out of the sidebar and Past while the session they started from is listed.
 - Fixed: the dashboard no longer ends your sessions when the Mac runs low on memory, so a session you meant to come back to stays in the live list. It still stops leftover processes and the jobs of idle sessions.
 - Fixed: the Past list no longer shows some sessions twice and loses others after the dashboard has been open a while.
 - Past no longer lists terminal sessions the dashboard could only watch, once they end.
