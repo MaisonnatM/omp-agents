@@ -46,6 +46,17 @@ describe("readSessionFile", () => {
 		const update = { ...prompt, message: { ...prompt.message, content: "[omp-agents] Project update.\n- w1 stopped." } };
 		expect((await readSessionFile(sessionFile([header, update, reply])))?.title).toBeNull();
 	});
+
+	test("a session dates from its last message, not from a later title written to its file", async () => {
+		const path = sessionFile([header, prompt, reply]);
+		await renameSessionFile(path, "Billing migration", "/tmp");
+		expect((await readSessionFile(path))?.lastMessageAt).toBe(Date.parse(at));
+	});
+
+	test("a session with no message yet dates from its file", async () => {
+		const path = sessionFile([header]);
+		expect((await readSessionFile(path))?.lastMessageAt).toBe(Bun.file(path).lastModified);
+	});
 });
 
 describe("renameSessionFile", () => {
