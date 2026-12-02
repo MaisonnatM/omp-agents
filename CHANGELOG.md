@@ -9,6 +9,10 @@ The dashboard shows the same lines in Settings › What's new.
 - A session can now re-open a past session: ask it to, by naming the session, and it resumes it and can hand it a message to work on.
 - Links to other sessions in an agent's reply now open that session in the dashboard instead of a new tab.
 - Past sessions are now ordered, and dated, by their last message, so renaming an old session or another background write no longer jumps it to the top.
+- Settings › Worktrees opens about three times faster: it asks git once per repository whether work already landed, instead of once per checkout, and asks GitHub about merged pull requests while it reads the checkouts.
+- The Pull requests page no longer stalls for seconds every minute and a half: it shows the list it already has right away and refreshes it from GitHub in the background.
+- Settings › Source control opens in a few hundredths of a second after its first visit, since the GitHub sign-in is remembered for a minute.
+- Phone access now downloads the dashboard gzipped, about a third of the size, so it opens faster on a phone after each update.
 - A repository whose checks run long can now give the land tool more time: `checkMinutes` in its `.omp/land.json` replaces the 10-minute limit on each check.
 - Ship can now run on autopilot: say "ship autopilot" or "ship it all" and it reviews the change, applies the fixes the reviewers recommend, puts the pull request live and merges it once it is green, without asking at each step. It still stops to ask before a force push, a risky change, a used-up fix budget or a failed browser proof.
 - Behind the scenes: agents are now stopped from rewriting a single file with `sed -i`, `perl -pi` or a small script, and pointed to the edit tool, which checks the change against the file first.

@@ -85,6 +85,16 @@ async function probeEach<T>(keys: Iterable<string>, probe: (key: string) => Prom
 	return new Map(distinct.map((key, index) => [key, probed[index]!]));
 }
 
+/** The branch and commit of each of `listed` that a removal could take, by canonical path; a path that cannot be canonical has no entry to mark. */
+async function tipsOf(listed: Registration[]): Promise<Tip[]> {
+	const removable = listed.filter(registration => !registration.main && !registration.bare);
+	const pathOf = await probeEach(removable.map(registration => registration.path), canonical);
+	return removable.flatMap(registration => {
+		const path = pathOf.get(registration.path);
+		return path?.ok ? [{ path: path.value, branch: registration.branch, head: registration.head }] : [];
+	});
+}
+
 /** Whether `child` is `parent` or inside it, both canonical. */
 export const beneath = (parent: string, child: string): boolean => {
 	const suffix = relative(parent, child);
@@ -278,13 +288,12 @@ export class Worktrees {
 		const merged = new Map<string, WorktreeMerge>();
 		try {
 			const trunk = await run(["git", "-C", repository, "symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD"]);
-			if (trunk.code === 0) {
+			const heads = [...new Set(tips.flatMap(tip => (tip.head ? [tip.head] : [])))];
+			if (trunk.code === 0 && heads.length) {
 				const branch = trunk.stdout.trim();
-				const contained = await probeEach(tips.flatMap(tip => (tip.head ? [tip.head] : [])), async head => (await run(["git", "-C", repository, "merge-base", "--is-ancestor", head, "refs/remotes/origin/HEAD"])).code === 0);
-				for (const tip of tips) {
-					const probed = contained.get(tip.head);
-					if (probed?.ok && probed.value) merged.set(tip.path, { by: "default-branch", branch });
-				}
+				// One walk answers every head: a head the default branch contains is the one commit `rev-list` leaves out.
+				const outside = new Set((await git(repository, "rev-list", ...heads, "--not", "refs/remotes/origin/HEAD")).split("\n"));
+				for (const tip of tips) if (tip.head && !outside.has(tip.head)) merged.set(tip.path, { by: "default-branch", branch });
 			}
 			const rest = tips.flatMap(tip => (tip.branch !== null && tip.head && !merged.has(tip.path) ? [{ path: tip.path, branch: tip.branch, head: tip.head }] : []));
 			if (!rest.length) return { merged, error: null };
@@ -327,11 +336,12 @@ export class Worktrees {
 		});
 		// Every repository's checkouts in one queue, so many repositories read no more checkouts at once than one does.
 		const reads = [...listingOf].flatMap(([repository, probed]) => (probed.ok ? probed.value.listed.map(registration => ({ repository, registration, mainPath: probed.value.mainPath })) : []));
-		const read = await mapLimit(reads, READ_CONCURRENCY, ({ repository, registration, mainPath }) => settle(this.#entry(repository, registration, mainPath, serverPath, snapshot)));
+		// Whether work merged needs only each checkout's branch and commit, which the listing holds, so GitHub answers while the checkouts are read.
+		const [read, mergesOf] = await Promise.all([
+			mapLimit(reads, READ_CONCURRENCY, ({ repository, registration, mainPath }) => settle(this.#entry(repository, registration, mainPath, serverPath, snapshot))),
+			probeEach(repositories, async repository => this.#merges(repository, await tipsOf(unwrap(listingOf.get(repository)).listed))),
+		]);
 		const entriesOf = Map.groupBy(read, (_, index) => reads[index]!.repository);
-		const mergesOf = await probeEach(repositories, repository =>
-			this.#merges(repository, (entriesOf.get(repository) ?? []).flatMap(probed => (probed.ok && !probed.value.main && !probed.value.bare ? [probed.value] : []))),
-		);
 		const known = new Set<string>();
 		for (const cwd of cwds) {
 			try {
