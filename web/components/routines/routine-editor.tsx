@@ -2,6 +2,7 @@
 import { Fragment, type ReactNode, useContext, useId, useState } from "react";
 import { COMMAND_TIME_LIMIT, hookPath, newHookToken, type RoutineSpec, TRIGGER_KINDS, type TriggerKind, type Weekday } from "../../../src/routines";
 import { selectorOf } from "../../../src/shared/models";
+import { type Workspace, workspaceName } from "../../../src/shared/workspaces";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
@@ -163,6 +164,8 @@ const NO_PROJECT = "none";
 
 interface RoutineEditorProps {
 	initial: RoutineDraft;
+	/** The Workspaces the routine can run in. */
+	workspaces: Workspace[];
 	isNew: boolean;
 	connected: boolean;
 	/** A save is on its way to the server. */
@@ -171,7 +174,7 @@ interface RoutineEditorProps {
 	onCancel: () => void;
 }
 
-export function RoutineEditor({ initial, isNew, connected, saving, onSave, onCancel }: RoutineEditorProps) {
+export function RoutineEditor({ initial, workspaces, isNew, connected, saving, onSave, onCancel }: RoutineEditorProps) {
 	const [draft, setDraft] = useState(initial);
 	const [tried, setTried] = useState(false);
 	const id = useId();
@@ -202,6 +205,18 @@ export function RoutineEditor({ initial, isNew, connected, saving, onSave, onCan
 		...openProjects.filter(project => inWorkspace(project, draft.workspace || null)).map(project => ({ value: project.id, label: project.name })),
 	];
 	if (projectId && !projectItems.some(item => item.value === projectId)) projectItems.push({ value: projectId, label: openProjects.find(project => project.id === projectId)?.name ?? "A closed project" });
+	// The listed Workspaces, and the one the routine names even once it is no longer listed.
+	const workspaceChoices = workspaces.map(({ cwd, cwdDisplay }) => ({ value: cwd, label: workspaceName(cwdDisplay) }));
+	if (draft.workspace && !workspaceChoices.some(item => item.value === draft.workspace)) workspaceChoices.push({ value: draft.workspace, label: workspaceName(draft.workspace) });
+	// A move to another Workspace drops the project unless that Workspace shows it too.
+	const moveTo = (workspace: string): void =>
+		setDraft(current => {
+			const joined = current.launch?.projectId;
+			const project = joined === undefined ? undefined : openProjects.find(({ id }) => id === joined);
+			if (joined === undefined || (project && inWorkspace(project, workspace))) return { ...current, workspace };
+			const { projectId: _, ...launch } = current.launch!;
+			return { ...current, workspace, launch };
+		});
 	const result = specOf({ ...draft, launch });
 
 	return (
@@ -223,6 +238,21 @@ export function RoutineEditor({ initial, isNew, connected, saving, onSave, onCan
 						onChange={event => set("name", event.target.value)}
 						className={cn(FIELD, "w-full")}
 					/>
+				</Field>
+
+				<Field label="Workspace" hint="Each run starts its session, or runs its command, in this Workspace.">
+					<Select items={workspaceChoices} value={draft.workspace} onValueChange={next => next !== null && moveTo(next)}>
+						<SelectTrigger aria-label="Workspace" className="max-w-64 [&>span]:truncate">
+							<SelectValue />
+						</SelectTrigger>
+						<SelectContent alignItemWithTrigger={false}>
+							{workspaceChoices.map(({ value, label }) => (
+								<SelectItem key={value} value={value}>
+									{label}
+								</SelectItem>
+							))}
+						</SelectContent>
+					</Select>
 				</Field>
 
 				<fieldset className="min-w-0 space-y-6 [&_textarea:disabled]:opacity-60">

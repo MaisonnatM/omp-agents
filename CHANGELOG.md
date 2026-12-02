@@ -5,6 +5,8 @@ The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-12-02
 
+- The Routines page now lists every Workspace's routines, each with its Workspace's name. The Workspace picker above the list narrows it to one Workspace when you want.
+- A routine's editor has a Workspace field, so you can move a routine to another Workspace.
 - Behind the scenes: eval runs started side by side no longer wipe each other's test database in the middle of a check.
 - A project's page has a new Keep going switch beside Up next.
 - With Keep going on, a session whose pull request goes from draft to ready for review takes the next free step of the plan and starts on it.

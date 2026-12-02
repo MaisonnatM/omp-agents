@@ -230,10 +230,10 @@ function ScheduleEditor({ routine, disabled }: { routine: Routine; disabled: boo
 }
 
 /** Edit, the full editor, and Delete, which asks first in its place, then leaves the card with no row open. */
-function Footer({ routine, disabled }: { routine: Routine; disabled: boolean }) {
+function Footer({ routine, filter, disabled }: { routine: Routine; filter: string | null; disabled: boolean }) {
 	const { send } = useDashboardActions();
 	const [confirming, setConfirming] = useState(false);
-	const { id, workspace, name } = routine;
+	const { id, name } = routine;
 	if (confirming) {
 		return (
 			<div role="group" aria-label={`Delete ${name}?`} className="flex flex-wrap items-center justify-end gap-2 text-xs">
@@ -243,7 +243,7 @@ function Footer({ routine, disabled }: { routine: Routine; disabled: boolean }) 
 					disabled={disabled}
 					onClick={() => {
 						send({ t: "routine", change: { op: "remove", id } });
-						location.hash = hashForRoutines(workspace);
+						location.hash = hashForRoutines(filter);
 					}}
 				>
 					Delete routine
@@ -256,7 +256,7 @@ function Footer({ routine, disabled }: { routine: Routine; disabled: boolean }) 
 	}
 	return (
 		<div className="flex items-center justify-end gap-1">
-			<Button variant="ghost" size="compact" leadingIcon={IconPencil} render={<a href={hashForRoutines(workspace, { kind: "edit", id })} />}>Edit</Button>
+			<Button variant="ghost" size="compact" leadingIcon={IconPencil} render={<a href={hashForRoutines(filter, { kind: "edit", id })} />}>Edit</Button>
 			<Button {...activityControl("routines.delete")} variant="ghost" size="compact" leadingIcon={IconTrashCan} disabled={disabled} onClick={() => setConfirming(true)}>
 				Delete
 			</Button>
@@ -268,17 +268,19 @@ interface RoutineOpenProps {
 	routine: Routine;
 	/** The run the row shows, the latest unless a tick picked another; `undefined` before the first run. */
 	run: RoutineRun | undefined;
+	/** The Workspace the Routines page lists, `null` for every Workspace, which Edit and Delete keep. */
+	filter: string | null;
 	connected: boolean;
 	now: number;
 }
 
-export function RoutineOpen({ routine, run, connected, now }: RoutineOpenProps) {
+export function RoutineOpen({ routine, run, filter, connected, now }: RoutineOpenProps) {
 	return (
 		<div className="space-y-5 pt-3">
 			<RunReport run={run} latest={run === routine.runs[0]} routine={routine} now={now} />
 			<Instructions task={routine.task} />
 			<ScheduleEditor routine={routine} disabled={!connected} />
-			<Footer routine={routine} disabled={!connected} />
+			<Footer routine={routine} filter={filter} disabled={!connected} />
 		</div>
 	);
 }

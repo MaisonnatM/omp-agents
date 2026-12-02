@@ -166,7 +166,7 @@ export function presentNotice(notice: Notice, now: number): NoticePresentation {
 				headline: count === 1 ? "1 routine run errored" : `${count} routine runs errored`,
 				preview: notice.runs.map(({ name }) => name).join(" · "),
 				// The first routine it names, whose runs show what went wrong.
-				link: first ? { href: hashForRoutines(first.workspace, { kind: "open", id: first.routineId }), external: false } : null,
+				link: first ? { href: hashForRoutines(null, { kind: "open", id: first.routineId }), external: false } : null,
 				face: { kind: "warning" },
 				// It comes once a day, which you may not watch.
 				toast: { kind: "news", duration: Infinity },

@@ -3,6 +3,7 @@ import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { IconArrowRight, IconPlay } from "central-icons";
 import { type KeyboardEvent, useState } from "react";
 import { type Routine, type RoutineRun, runsHere } from "../../../src/routines";
+import { workspaceName } from "../../../src/shared/workspaces";
 import { Button } from "@/components/ui/button";
 import { Tooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
@@ -159,13 +160,15 @@ function RunWords({ state }: { state: Exclude<RunState, { kind: "idle" }> }) {
 
 interface RoutineListItemProps {
 	routine: Routine;
+	/** The Workspace the sidebar lists, `null` for every Workspace, which the line then names. */
+	filter: string | null;
 	/** Why the server holds the queued runs from starting, such as memory pressure; `null` when it does not. */
 	held: string | null;
 	open: boolean;
 }
 
 /** The routine's line in the sidebar: its face, its name, when it runs or that it runs now, and how its last run went; it opens the routine on the right. */
-export function RoutineListItem({ routine, held, open }: RoutineListItemProps) {
+export function RoutineListItem({ routine, filter, held, open }: RoutineListItemProps) {
 	const { id, workspace, name, runs } = routine;
 	const here = runsHere(routine);
 	const latest = runs[0];
@@ -174,7 +177,7 @@ export function RoutineListItem({ routine, held, open }: RoutineListItemProps) {
 		<li>
 			<a
 				data-routine-name
-				href={hashForRoutines(workspace, { kind: "open", id })}
+				href={hashForRoutines(filter, { kind: "open", id })}
 				aria-current={open ? "page" : undefined}
 				className={cn(
 					"flex items-center gap-2.5 rounded-md px-2 py-1.5 outline-none hover:bg-hover/50 focus-visible:ring-2 focus-visible:ring-ring",
@@ -185,6 +188,7 @@ export function RoutineListItem({ routine, held, open }: RoutineListItemProps) {
 				<span className="min-w-0 flex-1">
 					<span className="block truncate text-sm font-medium">{name}</span>
 					<span className={cn("block truncate text-xs text-muted-foreground", !here && "opacity-60")}>
+						{filter === null && `${workspaceName(workspace)} · `}
 						{state.kind === "idle" ? schedulesWords(routine) : <RunWords state={state} />}
 					</span>
 				</span>
@@ -198,12 +202,14 @@ interface RoutineDetailProps {
 	routine: Routine;
 	/** Why the server holds the queued runs from starting, such as memory pressure; `null` when it does not. */
 	held: string | null;
+	/** The Workspace the Routines page lists, `null` for every Workspace, which its links keep. */
+	filter: string | null;
 	connected: boolean;
 	now: number;
 }
 
 /** The open routine on the right: its name, Run now, and switch, when it runs, what starts it and what it does with its run strip, then the picked run and the rest. */
-export function RoutineDetail({ routine, held, connected, now }: RoutineDetailProps) {
+export function RoutineDetail({ routine, held, filter, connected, now }: RoutineDetailProps) {
 	const reduceMotion = useReducedMotion() ?? false;
 	const { request, send } = useDashboardActions();
 	const runNow = useAction(() => request({ t: "routine", change: { op: "run-now", id: routine.id } }), "Could not run the routine");
@@ -291,7 +297,7 @@ export function RoutineDetail({ routine, held, connected, now }: RoutineDetailPr
 				)}
 			</div>
 			<div className="border-t border-border">
-				<RoutineOpen routine={routine} run={picked} connected={connected} now={now} />
+				<RoutineOpen routine={routine} run={picked} filter={filter} connected={connected} now={now} />
 			</div>
 		</div>
 	);
