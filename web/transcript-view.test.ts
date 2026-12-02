@@ -22,7 +22,7 @@ describe("transcript rendering", () => {
 	});
 
 	test("messages between tool calls join the group; the message after the last call stands alone", () => {
-		const say = (id: string): Item => ({ id, kind: "assistant", text: id, streaming: false, suggestions: [] });
+		const say = (id: string): Item => ({ id, kind: "assistant", text: id, streaming: false, entryId: null, suggestions: [] });
 		const blocks = blocksOf([user, say("a1"), tool("t1", "ok"), say("a2"), thinking("h1"), tool("t2", "ok"), say("a3")]);
 		expect(blocks.map(block => (block.kind === "activity" ? block.entries.map(entry => entry.id).join("+") : block.item.id))).toEqual([
 			"u",
@@ -34,7 +34,7 @@ describe("transcript rendering", () => {
 	test("a saved artifact stays in its group, which spans from the prompt to the reply after it", () => {
 		const artifact: ArtifactSave = { file: "page.html", kind: "html", title: "Page", note: null, sha256: "a".repeat(64) as Sha256, bytes: 12, savedAt: 1_700_000_000_000 };
 		const saved: Item = { id: "s", kind: "tool", name: "artifact", summary: "page.html", status: "ok", artifact, at: 20_000 };
-		const reply: Item = { id: "r", kind: "assistant", text: "done", streaming: false, suggestions: [], at: 61_000 };
+		const reply: Item = { id: "r", kind: "assistant", text: "done", streaming: false, entryId: null, suggestions: [], at: 61_000 };
 		const { blocks } = transcriptModel([{ ...user, at: 1_000 }, { ...tool("t1", "ok"), at: 2_000 }, saved, { ...tool("t2", "ok"), at: 30_000 }, reply], false);
 		const group = blocks[1]!;
 		expect(group.kind === "activity" && [group.entries.map(entry => entry.id), group.from, group.to]).toEqual([["t1", "s", "t2"], 1_000, 61_000]);
@@ -43,7 +43,7 @@ describe("transcript rendering", () => {
 	});
 
 	test("a block whose items did not change comes back as the same object, so a streamed token renders only its own row", () => {
-		const reply = (text: string): Item => ({ id: "a", kind: "assistant", text, streaming: true, suggestions: [] });
+		const reply = (text: string): Item => ({ id: "a", kind: "assistant", text, streaming: true, entryId: null, suggestions: [] });
 		const t1 = tool("t1", "ok");
 		const t2 = tool("t2", "running");
 		const first = transcriptModel([user, t1, t2, reply("he")], true);
@@ -104,7 +104,7 @@ describe("resendOf", () => {
 
 describe("fork points", () => {
 	const prompt = (id: string, entryId: string | null): Item => ({ id, kind: "user", text: id, skill: null, from: null, entryId });
-	const reply = (id: string, streaming = false): Item => ({ id, kind: "assistant", text: id, streaming, suggestions: [] });
+	const reply = (id: string, streaming = false): Item => ({ id, kind: "assistant", text: id, streaming, entryId: null, suggestions: [] });
 	const tool: Item = { id: "t", kind: "tool", name: "bash", summary: "ls", status: "ok" };
 
 	test("a prompt forks at itself; a turn's last reply forks at the next prompt, keeping the whole turn", () => {
@@ -146,7 +146,7 @@ describe("the editable prompt", () => {
 		entryId,
 		...extra,
 	});
-	const reply: Item = { id: "r", kind: "assistant", text: "r", streaming: false, suggestions: [] };
+	const reply: Item = { id: "r", kind: "assistant", text: "r", streaming: false, entryId: null, suggestions: [] };
 	const editable = (items: Item[]) => transcriptModel(items, false).editable;
 
 	test("only the last prompt is editable, through the replies after it", () => {
@@ -166,7 +166,7 @@ describe("the editable prompt", () => {
 
 describe("turn replies", () => {
 	const prompt = (id: string): Item => ({ id, kind: "user", text: id, skill: null, from: null, entryId: id });
-	const reply = (id: string, text = id): Item => ({ id, kind: "assistant", text, streaming: false, suggestions: [] });
+	const reply = (id: string, text = id): Item => ({ id, kind: "assistant", text, streaming: false, entryId: null, suggestions: [] });
 	const tool: Item = { id: "t", kind: "tool", name: "bash", summary: "ls", status: "ok" };
 	const items = [prompt("p1"), reply("r1a"), tool, reply("r1b"), reply("r1c", " "), prompt("p2"), reply("r2a"), tool, reply("r2b")];
 
@@ -181,7 +181,7 @@ describe("turn replies", () => {
 
 describe("outline", () => {
 	const prompt = (id: string, text: string, extra: Partial<Extract<Item, { kind: "user" }>> = {}): Item => ({ id, kind: "user", text, skill: null, from: null, entryId: id, ...extra });
-	const reply = (id: string, text: string): Item => ({ id, kind: "assistant", text, streaming: false, suggestions: [] });
+	const reply = (id: string, text: string): Item => ({ id, kind: "assistant", text, streaming: false, entryId: null, suggestions: [] });
 	const tool = (status: "ok" | "error"): Item => ({ id: `t-${status}`, kind: "tool", name: "bash", summary: "ls", status });
 	const thinking: Item = { id: "th", kind: "thinking", text: "hmm", streaming: false };
 	const items = [prompt("p1", "Fix it"), reply("r1a", "Looking"), thinking, tool("ok"), tool("error"), reply("r1b", " Fixed. "), prompt("p2", "Ship it"), reply("r2", "Shipping")];
@@ -241,6 +241,7 @@ describe("suggestions", () => {
 			kind: "assistant",
 			text: "Done.\nSuggestions:\n1. Ship it",
 			streaming,
+			entryId: null,
 			suggestions: streaming ? [] : ["Ship it"],
 		});
 		const tool: Item = { id: "t", kind: "tool", name: "bash", summary: "ls", status: "ok" };
@@ -253,7 +254,7 @@ describe("suggestions", () => {
 describe("a prompt the dashboard sent", () => {
 	const prompt: Item = { id: "p1", kind: "user", text: "Migrate billing.", skill: null, from: null, entryId: "e1" };
 	const update: Item = { id: "d1", kind: "dashboard", text: "[omp-agents] Project update.\n- w1 stopped.", entryId: "e2" };
-	const reply = (id: string, suggestions: string[] = []): Item => ({ id, kind: "assistant", text: id, streaming: false, suggestions });
+	const reply = (id: string, suggestions: string[] = []): Item => ({ id, kind: "assistant", text: id, streaming: false, entryId: null, suggestions });
 	const items = [prompt, reply("r1"), update, reply("r2", ["Merge it"])];
 
 	test("renders nothing, but ends the turn before it, whose reply keeps its copy and fork buttons", () => {
@@ -290,7 +291,7 @@ describe("viewer images", () => {
 
 describe("a model built from the one before", () => {
 	const prompt = (id: string, text = id): Item => ({ id, kind: "user", text, skill: null, from: null, entryId: `e-${id}` });
-	const reply = (id: string, text: string, streaming: boolean): Item => ({ id, kind: "assistant", text, streaming, suggestions: [] });
+	const reply = (id: string, text: string, streaming: boolean): Item => ({ id, kind: "assistant", text, streaming, entryId: null, suggestions: [] });
 	const todo = (id: string): Item => ({ id, kind: "tool", name: "todo", summary: "", status: "ok" });
 	const shot: Item = { id: "shot", kind: "tool", name: "browser", summary: "screenshot", status: "ok", images: ["/s.png"] };
 	const update: Item = { id: "d", kind: "dashboard", text: "[omp-agents] Project update.", entryId: "e-d" };
@@ -383,7 +384,7 @@ describe("a model built from the one before", () => {
 					case "dashboard":
 						return { id, kind: "dashboard", text: "[omp-agents] Project update.", entryId: `e-${id}` };
 					case "assistant":
-						return { id, kind: "assistant", text: pick(["Done", " Fixed. ", "", " "]), streaming: random() < 0.3, suggestions: [] };
+						return { id, kind: "assistant", text: pick(["Done", " Fixed. ", "", " "]), streaming: random() < 0.3, entryId: null, suggestions: [] };
 					case "thinking":
 						return { id, kind: "thinking", text: "hmm", streaming: false };
 					case "tool":

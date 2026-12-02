@@ -1,10 +1,12 @@
 import { useCallback, useMemo, useRef, useState } from "react";
 import type { Project } from "../src/shared/projects";
+import type { ThreadLink } from "../src/shared/threads";
 import { latestSession, listedViews, type ProjectGroup, projectGroups, searchSessions, type SidebarSessions, sidebarSessions, waitingCount, type WorkspaceGroup, workspaceGroups } from "./sessions";
 import type { PinChange } from "../src/shared/pins";
 import { useConversationHits } from "./reads";
 import type { View } from "../src/shared/sessions";
 import type { WorkspaceScope } from "./use-workspace-scope";
+import { withoutThreads } from "./threads";
 
 /** The roster's lists and the state that shapes them. */
 export interface SessionLists {
@@ -31,13 +33,15 @@ export interface SessionLists {
 
 /**
  * The sidebar's session lists for the selected workspace, or every workspace, its search, and the server's pins, which
- * `changePins` changes, with the sessions of the open `projects` in their project's group.
+ * `changePins` changes, with the sessions of the open `projects` in their project's group. A thread lists under the
+ * reply it started on rather than as a row, unless its parent session is not listed.
  */
 export function useSessionLists(
 	{ visible, workspace, workspaces }: Pick<WorkspaceScope, "visible" | "workspace" | "workspaces">,
 	pins: string[],
 	changePins: (change: PinChange) => void,
 	openProjects: readonly Project[],
+	threads: readonly ThreadLink[],
 ): SessionLists {
 	const pinned = useMemo<ReadonlySet<string>>(() => new Set(pins), [pins]);
 	const pinnedRef = useRef(pinned);
@@ -47,7 +51,8 @@ export function useSessionLists(
 		[changePins],
 	);
 	const [query, setQuery] = useState("");
-	const workspaceLists = useMemo(() => sidebarSessions(visible.hosts, visible.past, workspace, pinned), [visible, workspace, pinned]);
+	const rows = useMemo(() => withoutThreads(visible.hosts, visible.past, threads), [visible, threads]);
+	const workspaceLists = useMemo(() => sidebarSessions(rows.hosts, rows.past, workspace, pinned), [rows, workspace, pinned]);
 	const hits = useConversationHits(query.trim());
 	const said = useMemo<ReadonlySet<string>>(() => new Set(hits.map(hit => hit.sessionId)), [hits]);
 	const searched = useMemo(() => searchSessions(workspaceLists, query, said), [workspaceLists, query, said]);

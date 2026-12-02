@@ -91,7 +91,7 @@ describe("Views", () => {
 		appendFileSync(file, replyEntry("e2", assistant(200, [text("pong")], { stopReason: "stop" })));
 		views.poke(file);
 		await untilPublished(2);
-		expect(itemsOf(1)).toEqual({ reset: false, items: [{ id: "m200:0", kind: "assistant", text: "pong", streaming: false, suggestions: [], at: 200 }] });
+		expect(itemsOf(1)).toEqual({ reset: false, items: [{ id: "m200:0", kind: "assistant", text: "pong", streaming: false, entryId: "e2", suggestions: [], at: 200 }] });
 
 		// A straggling update from the relay arrives after the file settled the message.
 		views.applyEvent("a", streamed(200, "pon"));
@@ -123,7 +123,7 @@ describe("Views", () => {
 		expect(items).toEqual(
 			expect.arrayContaining([
 				{ id: "m600", kind: "user", text: "say pong", skill: null, from: null, entryId: "e1", at: 600 },
-				{ id: "m610:0", kind: "assistant", text: "pong", streaming: false, suggestions: [], at: 610 },
+				{ id: "m610:0", kind: "assistant", text: "pong", streaming: false, entryId: "e2", suggestions: [], at: 610 },
 			]),
 		);
 		expect(items.filter(item => item.id === "m600")).toHaveLength(1);
@@ -149,7 +149,7 @@ describe("Views", () => {
 			reset: false,
 			items: [
 				{ id: "m600", kind: "user", text: "say pong", skill: null, from: null, entryId: "e1", at: 600 },
-				{ id: "m610:0", kind: "assistant", text: "pong", streaming: false, suggestions: [], at: 610 },
+				{ id: "m610:0", kind: "assistant", text: "pong", streaming: false, entryId: "e2", suggestions: [], at: 610 },
 			],
 			removed: ["m600", "m610:0"],
 		});

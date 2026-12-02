@@ -49,6 +49,7 @@ import type { SectionTarget } from "./section";
 import { defaultCwd, type WindowScope, workspaceSession, workspaceSwitch } from "./sessions";
 import { useSidebarTabs } from "./sidebar-tabs";
 import { refusedStart, startOf } from "./starts";
+import { type ShownThread, shownThreads } from "./threads";
 import { useAttention } from "./use-attention";
 import { useDashboard } from "./use-dashboard";
 import { useFocusedSession } from "./use-focused-session";
@@ -81,7 +82,7 @@ export function App() {
 	const projects = useMemo((): readonly Project[] => (projectList === null || modulesOff.has("projects") ? NO_PROJECTS : openProjects(projectList)), [projectList, modulesOff]);
 	// The sidebar's Projects group shows the selected Workspace's projects and those of every Workspace; a session row's menu still offers each open project.
 	const rosterProjects = useMemo(() => projects.filter(project => inWorkspace(project, workspace)), [projects, workspace]);
-	const sessions = useSessionLists(scope, state.pins, changePins, rosterProjects);
+	const sessions = useSessionLists(scope, state.pins, changePins, rosterProjects, state.threads);
 	const routineSessionIds = useMemo(() => new Set(state.routines.flatMap(routine => routine.runs.map(runSession).filter(id => id !== null))), [state.routines]);
 	const overlays = useOverlays();
 	const display = useTranscriptDisplay();
@@ -214,6 +215,9 @@ export function App() {
 		[send, request, open, focus, start, dismissStart, openNewSession, changeModule, endHost, setOpenedFile, editGoal, workspaceSettings],
 	);
 	const fork = startOf(state.starts, "fork");
+	const thread = startOf(state.starts, "thread");
+	const shownRef = useRef<readonly ShownThread[]>([]);
+	const threads = useMemo(() => (shownRef.current = shownThreads(state.threads, state.hosts, shownRef.current)), [state.threads, state.hosts]);
 	const resume = startOf(state.starts, "resume");
 	const quick = startOf(state.starts, "quick");
 	const pullRequestNew = startOf(state.starts, "pull-request-new");
@@ -221,8 +225,8 @@ export function App() {
 	const refused = refusedStart(state.starts);
 	// The scope whose pull requests `useWorkspaceScope` polls, so the `@` menu reads the entry the page keeps current.
 	const status = useMemo(
-		(): DashboardStatus => ({ connected: state.connected, starts: { fork, resume, quick, pullRequestNew, resumeAll }, ending: state.ending, pullRequestsScope, scope: windowScope, merges: state.merges, reviewDrafts: state.reviewDrafts }),
-		[state.connected, fork, resume, quick, pullRequestNew, resumeAll, state.ending, pullRequestsScope, windowScope, state.merges, state.reviewDrafts],
+		(): DashboardStatus => ({ connected: state.connected, starts: { fork, thread, resume, quick, pullRequestNew, resumeAll }, ending: state.ending, pullRequestsScope, scope: windowScope, threads, merges: state.merges, reviewDrafts: state.reviewDrafts }),
+		[state.connected, fork, thread, resume, quick, pullRequestNew, resumeAll, state.ending, pullRequestsScope, windowScope, threads, state.merges, state.reviewDrafts],
 	);
 	const mentionLists = useMemo(() => ({ hosts: visible.hosts, past: visible.past, projects: rosterProjects }), [visible, rosterProjects]);
 

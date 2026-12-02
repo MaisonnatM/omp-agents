@@ -67,6 +67,7 @@ function setup(initial: PastSession[]) {
 		notices: { msg: () => ({ t: "notices", list: [] }) },
 		merges: { msg: () => ({ t: "merges", list: [] }) },
 		jobs: { msg: () => ({ t: "jobs", jobs: {} }) },
+		threads: { msg: () => ({ t: "threads", list: [] }) },
 	}, { sport, projects: new ProjectsFile(join(dir, "project-list.json")) }, kind => broadcasts.pushList(kind));
 	const broadcasts = new Broadcasts({
 		roster: () => roster,
@@ -201,7 +202,7 @@ describe("registered whole-list broadcasts", () => {
 		expect(lists.apply("review-drafts", { op: "discard", pr: { owner: "o", repo: "r", number: 1 } }, peer)).toBe(false);
 		expect(lists.applyModule("sport", [{ op: "remove-log", id: "missing" }], peer)).toBe(false);
 		expect(lists.applyModule("projects", { op: "leave", sessionId: "missing" }, peer)).toBe(false);
-		expect(replies).toEqual([...lists.messages()].filter(msg => msg.t !== "notices" && msg.t !== "merges" && msg.t !== "jobs"));
+		expect(replies).toEqual([...lists.messages()].filter(msg => msg.t !== "notices" && msg.t !== "merges" && msg.t !== "jobs" && msg.t !== "threads"));
 		expect(published).toEqual([]);
 	});
 

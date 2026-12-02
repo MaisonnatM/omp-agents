@@ -39,8 +39,8 @@ function setup() {
 	return { root, project, claude, codex, files: new SessionFiles([ompFormat(join(root, "omp")), claudeCodeFormat(claude), codexFormat(codex)]) };
 }
 
-const titles = (files: SessionFiles): (string | null)[] => files.past(() => false, () => false, () => null).map(session => session.title);
-const pastIds = (files: SessionFiles): string[] => files.past(() => false, () => false, () => null).map(session => session.sessionId);
+const titles = (files: SessionFiles): (string | null)[] => files.past(() => false, () => false, () => null, () => false).map(session => session.title);
+const pastIds = (files: SessionFiles): string[] => files.past(() => false, () => false, () => null, () => false).map(session => session.sessionId);
 
 /** One message entry of an omp session file, written at `time`. */
 const message = (id: string, parentId: string | null, time: string, role: "user" | "assistant", text: string) => ({
@@ -122,7 +122,7 @@ describe("SessionFiles", () => {
 		git("worktree", "add", "-q", "-b", "fix", linked);
 		writeLines(join(project, "linked.jsonl"), [{ type: "session", version: 3, id: "linked", timestamp: at, cwd: linked }, message("u1", null, at, "user", "hello"), message("a1", "u1", at, "assistant", "hi")]);
 		await files.scan();
-		expect(files.past(() => false, () => false, () => null).map(session => session.workspace?.cwd)).toEqual([main]);
+		expect(files.past(() => false, () => false, () => null, () => false).map(session => session.workspace?.cwd)).toEqual([main]);
 	});
 
 	test("a refresh adds a file that appeared and drops one that is gone", async () => {
@@ -161,12 +161,12 @@ describe("SessionFiles", () => {
 		writeSession(a, "a", "first", 1_000_000);
 		writeSession(join(project, "b.jsonl"), "b", "second", 2_000_000);
 		await files.scan();
-		const [b1, a1] = files.past(() => false, () => false, () => null);
-		const [b2, a2] = files.past(() => false, () => false, () => null);
+		const [b1, a1] = files.past(() => false, () => false, () => null, () => false);
+		const [b2, a2] = files.past(() => false, () => false, () => null, () => false);
 		expect(b2).toBe(b1!);
 		expect(a2).toBe(a1!);
 
-		const [b3, a3] = files.past(() => false, id => id === "a", () => null);
+		const [b3, a3] = files.past(() => false, id => id === "a", () => null, () => false);
 		expect(b3).toBe(b1!);
 		expect(a3).not.toBe(a1!);
 		expect(a3!.interrupted).toBe(true);
@@ -174,7 +174,7 @@ describe("SessionFiles", () => {
 		writeSession(a, "a", "first, renamed", 3_000_000);
 		files.touch(a);
 		await files.refresh();
-		const [a4, b4] = files.past(() => false, id => id === "a", () => null);
+		const [a4, b4] = files.past(() => false, id => id === "a", () => null, () => false);
 		expect(b4).toBe(b1!);
 		expect(a4!.title).toBe("first, renamed");
 	});
@@ -183,12 +183,12 @@ describe("SessionFiles", () => {
 		const { project, files } = setup();
 		writeSession(join(project, "a.jsonl"), "a", "first", 1_000_000);
 		await files.scan();
-		const [before] = files.past(() => false, () => false, () => null);
+		const [before] = files.past(() => false, () => false, () => null, () => false);
 		expect(before!.ended).toBeNull();
-		const [after] = files.past(() => false, () => false, id => (id === "a" ? "idle" : null));
+		const [after] = files.past(() => false, () => false, id => (id === "a" ? "idle" : null), () => false);
 		expect(after).not.toBe(before!);
 		expect(after!.ended).toBe("idle");
-		const [interrupted] = files.past(() => false, () => true, () => "idle");
+		const [interrupted] = files.past(() => false, () => true, () => "idle", () => false);
 		expect(interrupted!.ended).toBeNull();
 	});
 
@@ -211,7 +211,7 @@ describe("SessionFiles", () => {
 		utimesSync(codexFile, 3_000, 3_000);
 
 		expect(await files.scan()).toBe(true);
-		const rows = files.past(() => false, () => true, () => null);
+		const rows = files.past(() => false, () => true, () => null, () => false);
 		expect(rows.map(row => [row.title, row.source, row.interrupted])).toEqual([
 			["add a test", "codex", false],
 			["fix the login", "claude-code", false],
@@ -231,7 +231,7 @@ describe("SessionFiles", () => {
 		expect(pastIds(files)).toEqual(["copy"]);
 		expect(files.pathOf("orig")).toBe(original);
 		await files.refreshFacts();
-		expect(files.past(() => false, () => false, () => null).map(row => row.pullRequests.map(pr => `${pr.owner}/${pr.repo}#${pr.number}`))).toEqual([["acme/app#7"]]);
+		expect(files.past(() => false, () => false, () => null, () => false).map(row => row.pullRequests.map(pr => `${pr.owner}/${pr.repo}#${pr.number}`))).toEqual([["acme/app#7"]]);
 		expect(await files.scan()).toBe(false);
 		expect(pastIds(files)).toEqual(["copy"]);
 	});
@@ -289,5 +289,24 @@ describe("SessionFiles", () => {
 		files.touch(fork);
 		expect(await files.refresh()).toBe(true);
 		expect(pastIds(files)).toEqual(["fork", "fresh"]);
+	});
+
+	test("a thread lists under its reply rather than in place of the session it started from, and alone once that session's file is gone", async () => {
+		const { project, files } = setup();
+		const parent = join(project, "2026-11-01T10-00-00-000Z_parent.jsonl");
+		const turn = [message("m1", null, "2026-11-01T10:00:01.000Z", "user", "Build the page"), message("m2", "m1", "2026-11-01T10:00:02.000Z", "assistant", "Done")];
+		writeLines(parent, [{ type: "session", version: 3, id: "parent", timestamp: "2026-11-01T10:00:00.000Z", cwd: "/tmp" }, ...turn]);
+		utimesSync(parent, 1_000, 1_000);
+		const thread = join(project, "2026-11-01T10-02-00-000Z_thread.jsonl");
+		writeLines(thread, [{ type: "session", version: 3, id: "thread", timestamp: "2026-11-01T10:02:00.000Z", cwd: "/tmp", parentSession: parent }, ...turn, message("t3", "m2", "2026-11-01T10:02:01.000Z", "user", "Why?")]);
+		utimesSync(thread, 2_000, 2_000);
+		await files.scan();
+		const listed = () => files.past(() => false, () => false, () => null, id => id === "thread").map(session => session.sessionId);
+		expect(listed()).toEqual(["parent"]);
+
+		unlinkSync(parent);
+		files.touch(parent);
+		expect(await files.refresh()).toBe(true);
+		expect(listed()).toEqual(["thread"]);
 	});
 });

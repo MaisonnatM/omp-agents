@@ -143,7 +143,7 @@ describe("FileTail", () => {
 
 			jest.advanceTimersByTime(50);
 			jest.advanceTimersByTime(1000);
-			expect(emits.slice(1)).toEqual([{ reset: false, items: [{ id: "m7:0", kind: "assistant", text: "x".repeat(30), streaming: true, suggestions: [], at: 7 }] }]);
+			expect(emits.slice(1)).toEqual([{ reset: false, items: [{ id: "m7:0", kind: "assistant", text: "x".repeat(30), streaming: true, entryId: null, suggestions: [], at: 7 }] }]);
 		});
 
 		test("the reply that ends the stream publishes at once with the held text, and the window publishes nothing after it", async () => {
@@ -154,7 +154,7 @@ describe("FileTail", () => {
 
 			tail.live(t => t.applyEvent({ type: "message_end", message: reply("pong", { stopReason: "stop" }) }));
 			await applied();
-			expect(emits.slice(1)).toEqual([{ reset: false, items: [{ id: "m7:0", kind: "assistant", text: "pong", streaming: false, suggestions: [], at: 7 }] }]);
+			expect(emits.slice(1)).toEqual([{ reset: false, items: [{ id: "m7:0", kind: "assistant", text: "pong", streaming: false, entryId: null, suggestions: [], at: 7 }] }]);
 
 			jest.advanceTimersByTime(1000);
 			expect(emits).toHaveLength(2);

@@ -7,7 +7,7 @@ These are the words the interface, the docs, and the code use for its concepts.
 
 **Session**:
 One omp conversation, identified by its session id and kept in its session file.
-_Avoid_: Chat, thread, agent run
+_Avoid_: Chat, agent run
 
 **Terminal session**:
 A session whose omp runs in a terminal, which the dashboard reaches through its Collab room.
@@ -29,6 +29,10 @@ _Avoid_: Subagent, critic
 **Past session**:
 A session no omp process runs, read from its session file.
 _Avoid_: Closed session, archived session
+
+**Thread**:
+A side session started on one agent reply, holding the conversation through that reply, which the transcript shows under the reply rather than in the sidebar.
+_Avoid_: Branch, sub-session
 
 **Cold session**:
 A past session that omp's cleanup gzipped into its archive; the roster, History, and Resume no longer list it.

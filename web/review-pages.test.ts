@@ -3,7 +3,7 @@ import type { Item } from "../src/shared/transcript";
 import { MAX_REVIEW_PAGES } from "../src/shared/session-visuals";
 import { latestReviewPages, parseReviewPages, samePages } from "./review-pages";
 
-const reply = (id: string, text: string, streaming = false): Item => ({ id, kind: "assistant", text, streaming, suggestions: [] });
+const reply = (id: string, text: string, streaming = false): Item => ({ id, kind: "assistant", text, streaming, entryId: null, suggestions: [] });
 const fence = (pages: unknown): string => `Done.\n\n\`\`\`review-pages\n${JSON.stringify(pages)}\n\`\`\``;
 
 describe("parseReviewPages", () => {

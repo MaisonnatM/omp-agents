@@ -16,6 +16,7 @@ import type { CompletionItem, CompletionScope, Delivery, LiveView, MessageQueue,
 import type { ModuleChanges, ModuleValues, StoredModuleId } from "../modules";
 import type { AgentMedia, AgentSource, ChangedFile, Item } from "./transcript";
 import type { Turn } from "./trajectory";
+import type { ThreadSummary } from "./threads";
 import type { Workspace, WorkspaceList } from "./workspaces";
 
 export type ServerMsg =
@@ -73,6 +74,8 @@ export type ServerMsg =
 	| { t: "jobs"; jobs: Record<string, BackgroundJob[]> }
 	/** Every review draft, posted ones too, whole, sent when a socket opens and after every change. */
 	| { t: "review-drafts"; list: ReviewDraft[] }
+	/** Every thread started on a reply, with what it holds, in the order they started, whole, sent when a socket opens and after every change. */
+	| { t: "threads"; list: ThreadSummary[] }
 	/** One step of this page's `dictation-start` with `captureId`, until its `end`. */
 	| { t: "dictation"; captureId: string; event: DictationEvent }
 	/** Answers the page's message tagged `ack` once its handler settled: `error` is why it threw, `null` when it did not. */

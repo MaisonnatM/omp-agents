@@ -1,5 +1,5 @@
 import { IconCrossMedium, IconDirection1, IconExpand, IconMinimize } from "central-icons";
-import { memo, type ReactNode, useCallback, useMemo, useState } from "react";
+import { memo, type ReactNode, useCallback, useMemo, useRef, useState } from "react";
 import type { PastSession, RosterHost, View } from "../../src/shared/sessions";
 import type { Workspace } from "../../src/shared/workspaces";
 import { Button } from "@/components/ui/button";
@@ -10,6 +10,7 @@ import type { ModelList } from "../reads";
 import { hashForView } from "../routing";
 import { shortcutLabels } from "../shortcuts";
 import type { ForkPoint } from "../transcript-view";
+import { type ReplyThreads, threadsByReply } from "../threads";
 import { Conversation } from "./conversation";
 import { useDashboardActions, useDashboardStatus } from "./dashboard-context";
 import { FileBaseContext } from "./file-link";
@@ -67,9 +68,19 @@ interface ViewConversationProps {
  * token never asks it to render.
  */
 export const ViewConversation = memo(function ViewConversation({ view, focused, host, lastHost, session, models, workspaces, actions, header, placeholder }: ViewConversationProps) {
-	const { send, start, end } = useDashboardActions();
-	const { fork, resume } = useDashboardStatus().starts;
+	const { send, start, end, open } = useDashboardActions();
+	const { starts: { fork, resume, thread }, threads: allThreads } = useDashboardStatus();
 	const onFork = useCallback((itemId: string, point: ForkPoint) => start({ kind: "fork", view, itemId, point }), [start, view]);
+	// A subagent's transcript is not a session of its own, so no thread starts on its replies.
+	const sessionId = view.kind === "past" ? view.sessionId : view.agentId === null ? (host ?? lastHost)?.sessionId ?? null : null;
+	const byReplyRef = useRef<ReadonlyMap<string, ReplyThreads>>(new Map());
+	const byReply = useMemo(() => (byReplyRef.current = threadsByReply(allThreads, sessionId, byReplyRef.current)), [allThreads, sessionId]);
+	const onThread = useCallback((itemId: string, entryId: string) => start({ kind: "thread", view, itemId, entryId }), [start, view]);
+	const onOpenThread = useCallback((target: View) => open(target, "beside"), [open]);
+	const threads = useMemo(
+		() => (sessionId === null ? undefined : { start: thread, onStart: onThread, byReply, onOpen: onOpenThread }),
+		[sessionId, thread, onThread, byReply, onOpenThread],
+	);
 	const onResume = useCallback(() => view.kind === "past" && start({ kind: "resume", sessionId: view.sessionId }), [start, view]);
 	// Kept by view, so a pane that switches to another session shows its transcript.
 	const [trajectoryOf, setTrajectoryOf] = useState<string | null>(null);
@@ -96,6 +107,7 @@ export const ViewConversation = memo(function ViewConversation({ view, focused, 
 			session={session}
 			fork={fork}
 			onFork={onFork}
+			threads={threads}
 			resume={resume}
 			onResume={onResume}
 			actions={actions}
@@ -110,6 +122,7 @@ export const ViewConversation = memo(function ViewConversation({ view, focused, 
 			lastHost={lastHost}
 			fork={fork}
 			onFork={onFork}
+			threads={threads}
 			models={models}
 			send={send}
 			onEnd={end}

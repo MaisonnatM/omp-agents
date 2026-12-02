@@ -101,6 +101,13 @@
   A fork from a prompt leaves that prompt out of the history and puts it in the composer, so you can edit and resend it.
   omp writes the fork to a new session file and does not change the original.
   A session whose omp process exited mid-turn cannot be forked until you resume it once, with **Resume** or in omp, because opening it would make omp append an abort record to the original.
+- Click the speech-bubble button under an agent's reply, **Reply in thread**, to start a thread on it: a side session that knows the conversation up to that reply.
+  The thread opens in a split to the right, so the session it started from stays in view.
+  It works on any settled reply, the latest one included, and while the session is still working.
+  A thread never changes the session it started from.
+  The reply then shows a chip with its thread's prompts and when it last had a message, such as **1 reply · 5m ago**, or **Thread** before you send one; click it to open the thread beside again, live while it runs.
+  Threads do not list in the sidebar while the session they started from does; they show under their reply instead.
+  A private or read-only session has no threads.
 - In a session started from the dashboard, double-click your last message, or click its pencil, to edit it in place.
   Enter resends it and Esc, or clicking away, cancels; Shift+Enter starts a new line.
   While the server rewinds and resends, the editor keeps your text and shows **Resending…**; it closes only after the server answers, and a failure leaves the text and error in place.

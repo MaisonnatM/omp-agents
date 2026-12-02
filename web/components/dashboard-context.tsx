@@ -2,6 +2,7 @@
 import { createContext, useContext } from "react";
 import type { QueuedMerge } from "../../src/shared/merge-queue";
 import type { Project } from "../../src/shared/projects";
+import type { ShownThread } from "../threads";
 import type { ReviewDraft } from "../../src/shared/review-drafts";
 import type { FileTarget } from "../file-paths";
 import type { MentionLists } from "../mentions";
@@ -50,6 +51,7 @@ export interface DashboardStatus {
 	/** The last start of each kind, under way or failed. */
 	starts: {
 		fork: StartOf<"fork"> | null;
+		thread: StartOf<"thread"> | null;
 		resume: StartOf<"resume"> | null;
 		quick: StartOf<"quick"> | null;
 		pullRequestNew: StartOf<"pull-request-new"> | null;
@@ -64,6 +66,8 @@ export interface DashboardStatus {
 	pullRequestsScope: string;
 	/** What this window shows: the sidebar's workspace. */
 	scope: WindowScope;
+	/** The threads started here, which a transcript shows under the replies they started on. */
+	threads: readonly ShownThread[];
 	/** The merges the server waits to make until GitHub allows them, which a pull request's row, its details, and a session's stack show. */
 	merges: readonly QueuedMerge[];
 	/** The review drafts the server keeps, which a pull request's row and its details show. */
