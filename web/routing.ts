@@ -118,7 +118,7 @@ export interface NewSessionRoute {
 /** What the Routines page shows of a Workspace's routines: the list alone, one routine open, a new routine's editor, or a routine's editor. */
 export type RoutineRoute = { kind: "list" } | { kind: "new" } | { kind: "open"; id: string } | { kind: "edit"; id: string };
 
-/** The Routines page: Workspace `workspace`'s routines, the sidebar's workspace for `null`, showing what `routine` names. */
+/** The Routines page: Workspace `workspace`'s routines, every Workspace's for `null`, showing what `routine` names. */
 export interface RoutinesRoute {
 	workspace: string | null;
 	routine: RoutineRoute;
@@ -185,9 +185,9 @@ const encodeCwd = (cwd: string | null): string | null => (cwd === null ? null : 
  *   and `#pull-requests/<owner>/<repo>/<number>` shows that pull request's details in the main content.
  *   `#pull-requests/<owner>/<repo>/<number>/files` opens its changes page on the first file, and `…/files/<path>` on the file
  *   at that encoded path. Any other `#pull-requests/…` shows the tab alone.
- * - `#routines` opens the Routines page on the list of a Workspace's routines, `#routines/<id>` with that routine open,
- *   `#routines/<id>/edit` its editor, and `#routines/new` a new routine's editor; `?workspace=<cwd>` names the Workspace,
- *   the sidebar's for none. Routine ids are UUIDs, so none reads as `new`.
+ * - `#routines` opens the Routines page on the list of every Workspace's routines, `#routines/<id>` with that routine open,
+ *   `#routines/<id>/edit` its editor, and `#routines/new` a new routine's editor; `?workspace=<cwd>` lists that Workspace's
+ *   routines alone. Routine ids are UUIDs, so none reads as `new`.
  * - `#notifications` opens the Notifications page, every notice by source, unread first.
  * - A module's page, `#<id>`, reads the rest of its hash as its module's address does.
  */
@@ -279,7 +279,7 @@ export function hashForPage(page: Page): string {
 
 export const hashForPullRequests = (target: PullRequest | null): string => hashForPage(target ? { kind: "pull-requests", target, files: null } : { kind: "pull-requests", target: null });
 export const hashForPullRequestFiles = (pr: PullRequest, path: string | null = null): string => hashForPage({ kind: "pull-requests", target: pr, files: { path } });
-/** Workspace `workspace`'s routines, the sidebar's workspace's for `null`, showing what `routine` names. */
+/** Workspace `workspace`'s routines, every Workspace's for `null`, showing what `routine` names. */
 export const hashForRoutines = (workspace: string | null, routine: RoutineRoute = { kind: "list" }): string => hashForPage({ kind: "routines", workspace, routine });
 export const hashForNotifications = (): string => hashForPage({ kind: "notifications" });
 export const hashForSettings = (section: SettingsSection): string => hashForPage({ kind: "settings", section });

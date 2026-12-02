@@ -1,12 +1,13 @@
-/** A Workspace's routines down the left of the Routines page: a header with New routine, then a line per routine, the open one marked. */
+/** The routines down the left of the Routines page, every Workspace's or one's: a header with the Workspace filter and New routine, then a line per routine, the open one marked. */
 import { IconPlusSmall } from "central-icons";
 import type { KeyboardEvent } from "react";
 import { type Routine, runsHere } from "../../../src/routines";
-import { workspaceName } from "../../../src/shared/workspaces";
+import type { Workspace } from "../../../src/shared/workspaces";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { activityControl } from "../../activity";
 import { hashForRoutines } from "../../routing";
+import { WorkspacePicker } from "../workspace-picker";
 import { RoutineListItem, stepIndex } from "./routine-row";
 
 /** Arrow Up and Down, Home and End move between the routines' names. */
@@ -20,8 +21,10 @@ function moveBetweenNames(event: KeyboardEvent<HTMLUListElement>): void {
 }
 
 interface RoutinesSidebarProps {
-	/** The Workspace's directory, where its routines start sessions. */
-	workspace: string;
+	/** The Workspace whose routines the sidebar lists, `null` for every Workspace's. */
+	filter: string | null;
+	/** The Workspaces the filter offers. */
+	workspaces: Workspace[];
 	routines: Routine[];
 	/** Why the queued runs wait to start, such as memory pressure; `null` when none waits. */
 	held: string | null;
@@ -30,27 +33,32 @@ interface RoutinesSidebarProps {
 	className?: string;
 }
 
-export function RoutinesSidebar({ workspace, routines, held, openId, className }: RoutinesSidebarProps) {
+export function RoutinesSidebar({ filter, workspaces, routines, held, openId, className }: RoutinesSidebarProps) {
 	const runningHere = routines.filter(runsHere).length;
 	return (
 		<aside aria-labelledby="routines-sidebar-title" className={cn("flex min-h-0 flex-col border-r border-border", className)}>
-			<header className="flex items-center gap-3 border-b border-border px-3 py-3">
-				<div className="min-w-0 flex-1">
-					<h2 id="routines-sidebar-title" className="text-sm font-medium">
-						Routines
-					</h2>
-					<p className="truncate text-xs text-muted-foreground tabular-nums" title={workspace}>
-						{workspaceName(workspace)} · {runningHere} of {routines.length} on schedule
-					</p>
+			<header className="space-y-2 border-b border-border px-3 py-3">
+				<div className="flex items-center gap-3">
+					<div className="min-w-0 flex-1">
+						<h2 id="routines-sidebar-title" className="text-sm font-medium">
+							Routines
+						</h2>
+						<p className="truncate text-xs text-muted-foreground tabular-nums">
+							{runningHere} of {routines.length} on schedule
+						</p>
+					</div>
+					<Button {...activityControl("routines.new")} variant="outline" size="compact" leadingIcon={IconPlusSmall} render={<a href={hashForRoutines(filter, { kind: "new" })} />}>New</Button>
 				</div>
-				<Button {...activityControl("routines.new")} variant="outline" size="compact" leadingIcon={IconPlusSmall} render={<a href={hashForRoutines(workspace, { kind: "new" })} />}>New</Button>
+				<WorkspacePicker cwd={filter} workspaces={workspaces} onPick={next => (location.hash = hashForRoutines(next))} />
 			</header>
 			{routines.length === 0 ? (
-				<p className="px-3 py-6 text-sm text-pretty text-muted-foreground">No routines yet. A routine starts a session here on its schedules or its triggers. New makes one.</p>
+				<p className="px-3 py-6 text-sm text-pretty text-muted-foreground">
+					{filter === null ? "No routines yet." : "No routines in this Workspace."} A routine starts a session in its Workspace on its schedules or its triggers. New makes one.
+				</p>
 			) : (
 				<ul onKeyDown={moveBetweenNames} className="min-h-0 flex-1 space-y-px overflow-y-auto p-1.5">
 					{routines.map(routine => (
-						<RoutineListItem key={routine.id} routine={routine} held={held} open={routine.id === openId} />
+						<RoutineListItem key={routine.id} routine={routine} filter={filter} held={held} open={routine.id === openId} />
 					))}
 				</ul>
 			)}

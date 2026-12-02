@@ -117,7 +117,7 @@ export const PageSwitch = memo(function PageSwitch({
 		case "pull-requests":
 			return <PullRequestsPage hosts={visible.hosts} past={visible.past} route={shown} />;
 		case "routines":
-			return <RoutinesPage workspace={shown.workspace ?? workspace ?? defaultWorkspace} route={shown.routine} routines={routines} held={held} connected={connected} />;
+			return <RoutinesPage filter={shown.workspace} newIn={shown.workspace ?? workspace ?? defaultWorkspace} workspaces={workspaces} route={shown.routine} routines={routines} held={held} connected={connected} />;
 		case "notifications":
 			return <NotificationsPage notices={notices} />;
 		// Get started is a dialog over the home, which `GetStarted` in `web/app.tsx` draws.

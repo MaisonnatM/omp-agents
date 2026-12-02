@@ -23,7 +23,7 @@ function rowHtml(outcome: RoutineOutcome, held: string | null = null): string {
 	};
 	return renderToStaticMarkup(
 		<DashboardActionsContext.Provider value={{ request: async () => {}, send: () => {} } as unknown as DashboardActions}>
-			<RoutineDetail routine={routine} held={held} connected now={NOW} />
+			<RoutineDetail routine={routine} held={held} filter={null} connected now={NOW} />
 		</DashboardActionsContext.Provider>,
 	);
 }
