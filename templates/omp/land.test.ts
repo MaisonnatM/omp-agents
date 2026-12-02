@@ -1,6 +1,6 @@
 import { afterAll, describe, expect, test } from "bun:test";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { bypass } from "./agent/extensions/land/gate";
@@ -114,6 +114,23 @@ describe("land", () => {
 		const otherTip = git(other, "rev-parse", "HEAD");
 		expect(result.kind === "landed" && result.base).toBe(otherTip);
 		expect(git(r.remote, "rev-parse", "main^1")).toBe(otherTip);
+	});
+
+	test("with queue on the target, landings started together run one after the other and neither starts again", async () => {
+		const root = mkdtempSync(join(tmpdir(), "land-queue-"));
+		dirs.push(root);
+		const order = join(root, "order");
+		const r = repo({ checks: [`echo start >> ${order}; sleep 0.5; echo end >> ${order}`], queue: true });
+		const second = join(r.root, "second");
+		git(r.clone, "worktree", "add", "-q", "-b", "second", second, "main");
+		writeFileSync(join(second, "c.txt"), "second\n");
+		git(second, "add", "-A");
+		git(second, "commit", "-qm", "second work");
+		const results = await Promise.all([land({ cwd: r.feature, divergence: "None" }), land({ cwd: second, divergence: "None" })]);
+		expect(results.map(result => result.kind)).toEqual(["landed", "landed"]);
+		expect(readFileSync(order, "utf8")).toBe("start\nend\nstart\nend\n");
+		const shas = results.map(result => (result.kind === "landed" ? result.sha : ""));
+		expect(results.map(result => (result.kind === "landed" ? result.base : "")).filter(base => shas.includes(base))).toHaveLength(1);
 	});
 
 	test("refuses a repository without a config and a checkout with uncommitted changes", async () => {
