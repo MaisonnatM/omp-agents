@@ -37,6 +37,47 @@ describe("createCache", () => {
 		expect(await cache.get("a", async () => 7)).toBe(7);
 	});
 
+	test("past its time to live, a stale answer comes at once while one load replaces it, and a failed load keeps it", async () => {
+		jest.useFakeTimers();
+		try {
+			const cache = createCache<number>(40, 100);
+			let loads = 0;
+			let fail = false;
+			let release = (): void => {};
+			const load = () => {
+				loads++;
+				if (fail) return Promise.reject(new Error("down"));
+				const { promise, resolve } = Promise.withResolvers<number>();
+				const answer = loads;
+				release = () => resolve(answer);
+				return promise;
+			};
+			const first = cache.get("a", load);
+			release();
+			expect(await first).toBe(1);
+			jest.advanceTimersByTime(50);
+			expect(await cache.get("a", load)).toBe(1);
+			expect(await cache.get("a", load)).toBe(1);
+			expect(loads).toBe(2);
+			release();
+			await Promise.resolve();
+			expect(await cache.get("a", load)).toBe(2);
+			jest.advanceTimersByTime(50);
+			fail = true;
+			expect(await cache.get("a", load)).toBe(2);
+			await Promise.resolve();
+			expect(await cache.get("a", load)).toBe(2);
+			expect(loads).toBe(4);
+			jest.advanceTimersByTime(100);
+			fail = false;
+			const blocking = cache.get("a", load);
+			release();
+			expect(await blocking).toBe(5);
+		} finally {
+			jest.useRealTimers();
+		}
+	});
+
 	test("dropWhere forgets the keys it matches and keeps the rest", async () => {
 		const cache = createCache<string>();
 		for (const key of ["s1\0/a", "s1\0/b", "s2\0/a"]) await cache.get(key, async () => "old");
