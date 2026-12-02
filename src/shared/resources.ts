@@ -50,7 +50,7 @@ export interface AutoStop {
 /** What stops next if pressure rises, cheapest rung first. */
 export interface LadderEntry {
 	owner: Owner;
-	rung: 0 | 1 | 2 | 3 | 4;
+	rung: 0 | 1 | 2;
 	memoryBytes: number;
 }
 

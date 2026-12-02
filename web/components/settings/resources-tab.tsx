@@ -16,8 +16,6 @@ const RUNG_LABEL: Record<LadderEntry["rung"], string> = {
 	0: "Stray",
 	1: "Idle MCP server",
 	2: "Job of an idle session",
-	3: "Settled session",
-	4: "Settled private session, critical only",
 };
 
 const BECAUSE_LABEL: Record<AutoStop["because"], string> = {
