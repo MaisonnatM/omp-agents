@@ -1,5 +1,5 @@
 /** Merges the server carries out once GitHub allows them: one pull request, or a stack bottom first. */
-import { arrayOf, fields, type Guard, isNumber, isString, nullable, oneOf, tagged } from "../json";
+import { arrayOf, fields, type Guard, isNumber, isString, nullable, oneOf, optional, tagged } from "../json";
 import { type PullRequest, samePullRequest } from "./github";
 import { MERGE_METHODS, type MergeMethod } from "./source-control";
 
@@ -39,6 +39,11 @@ export interface QueuedMerge {
 	/** The last change the queue asked GitHub for on the first, until a read shows it; `null` when none is still to show. */
 	settling: Settling | null;
 	state: QueuedMergeState;
+	/**
+	 * Set on a merge queued with **Merge when approved**: before each step it follows the pull request's branch and waits
+	 * until it is out of draft, approved, and its checks pass; a close drops it. Absent on any other merge.
+	 */
+	whenApproved?: true;
 }
 
 /** The body of `PUT /api/merge-queue`: queue a pull request, or a stack in any order, or cancel a queued merge. */
@@ -48,6 +53,8 @@ export type MergeQueueChange =
 			method: MergeMethod;
 			/** `head` is the commit the confirmation showed, `null` for one the server pins as it queues it. */
 			prs: (PullRequest & { head: string | null })[];
+			/** **Merge when approved**: one pull request, merged once it is approved and its checks pass; a close drops it. */
+			whenApproved?: boolean;
 	  }
 	| { op: "cancel"; id: string };
 
@@ -69,7 +76,11 @@ export const isQueuedMerge: Guard<QueuedMerge> = fields<QueuedMerge>({
 	auto: (value): value is boolean => typeof value === "boolean",
 	settling: nullable(fields<Settling>({ step: oneOf(SETTLE_STEPS), at: isNumber })),
 	state: tagged<QueuedMergeState, "kind">("kind", { waiting: { why: isString }, failed: { why: isString } }),
+	whenApproved: optional((value): value is true => value === true),
 });
 
 /** The queued merge that takes `pr`, if any. */
 export const queuedMergeOf = (merges: readonly QueuedMerge[], pr: PullRequest): QueuedMerge | undefined => merges.find(merge => merge.prs.some(queued => samePullRequest(queued, pr)));
+
+/** Whether `merge` is a **Merge when approved** merge that has not stopped, which the pull request's row and header show. */
+export const awaitsApproval = (merge: QueuedMerge): boolean => merge.whenApproved === true && merge.state.kind !== "failed";

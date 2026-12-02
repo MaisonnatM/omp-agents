@@ -20,6 +20,8 @@ The dashboard shows the same lines in Settings › What's new.
 - Settings › Source control opens in a few hundredths of a second after its first visit, since the GitHub sign-in is remembered for a minute.
 - Phone access now downloads the dashboard gzipped, about a third of the size, so it opens faster on a phone after each update.
 - A repository whose checks run long can now give the land tool more time: `checkMinutes` in its `.omp/land.json` replaces the 10-minute limit on each check.
+- A pull request's menu now has a Merge when approved switch: the dashboard merges it once someone approves it and its checks pass.
+- A merge through the dashboard now ticks the project plan step it finishes, with a line in the project's log.
 - Ship can now run on autopilot: say "ship autopilot" or "ship it all" and it reviews the change, applies the fixes the reviewers recommend, puts the pull request live and merges it once it is green, without asking at each step. It still stops to ask before a force push, a risky change, a used-up fix budget or a failed browser proof.
 - Behind the scenes: agents are now stopped from rewriting a single file with `sed -i`, `perl -pi` or a small script, and pointed to the edit tool, which checks the change against the file first.
 - Behind the scenes: code reviewers now read a change one file at a time instead of printing the whole diff, which keeps reviews cheaper.

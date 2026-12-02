@@ -3,18 +3,17 @@
  * section named after whose move it is, with the details of the pull request it shows docked beside it.
  */
 import { IconArrowRotateClockwise, IconCrossMedium, IconExpand, IconMerged } from "central-icons";
-import { type PullRequest, type PullRequestDetail, type PullRequestSummary, prKey, repoKey, type RepoPullRequests } from "../../../src/shared/github";
+import { type PullRequest, type PullRequestSummary, prKey, repoKey, type RepoPullRequests } from "../../../src/shared/github";
 import { type RefObject, useRef, useState } from "react";
 import type { PastSession, RosterHost } from "../../../src/shared/sessions";
-import { type MergeMethod, startingMethod } from "../../../src/shared/source-control";
+import type { MergeMethod } from "../../../src/shared/source-control";
 import { errorText } from "../../../src/json";
 import { Button } from "@/components/ui/button";
 import { Tooltip } from "@/components/ui/tooltip";
 import { fontWeights } from "@/lib/font-weight";
 import { cn } from "@/lib/utils";
 import { filters, NO_FILTER, type PullRequestFilter } from "../../pull-requests-filter";
-import { getJson } from "../../api";
-import { useLastMergeMethod, useMergeMethodChoice } from "../../merge-method";
+import { readStartingMethod, useLastMergeMethod, useMergeMethodChoice } from "../../merge-method";
 import { writeMergeQueue } from "../../reads";
 import { bulkMoves, confirmLabel, fixOwner, MOVES } from "../../pull-requests-model";
 import { QUICK_ACTIONS } from "../../quick-actions";
@@ -327,7 +326,7 @@ function MergeReadyButton({ pulls }: { pulls: PullRequests }) {
 			const key = repoKey(pr);
 			const known = methods.get(key);
 			if (known) return known;
-			const read = getJson<PullRequestDetail>(`/api/pull-request?${new URLSearchParams({ owner: pr.owner, repo: pr.repo, number: String(pr.number) })}`).then(detail => startingMethod(choice, last, detail.mergeMethods));
+			const read = readStartingMethod(pr, choice, last);
 			methods.set(key, read);
 			return read;
 		};

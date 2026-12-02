@@ -4,7 +4,8 @@
  * GitHub requires, then merged once its checks pass, by GitHub's auto-merge where the repository allows it. Only the
  * server that holds the owner lock steps the merges; each step reads where the pull request under way stands and takes
  * one step, so a restart picks up where the last server stopped. A merge stops at its first failure, with the reason,
- * until it is cancelled.
+ * until it is cancelled. A merge queued with **Merge when approved** first waits, following its branch, until the pull
+ * request is out of draft, approved, and its checks pass; a close drops it.
  */
 import { ReducerFile } from "../fs";
 import { errorText } from "../json";
@@ -54,7 +55,14 @@ export interface MergeQueueDeps {
 }
 
 /** The one step a queued merge takes next, from where its first pull request stands now. */
-export type MergeStep = { kind: "merged" } | { kind: "fail"; why: string } | { kind: "wait"; why: string } | { kind: SettleStep | "merge" | "adopt" };
+export type MergeStep =
+	| { kind: "merged" }
+	| { kind: "fail"; why: string }
+	| { kind: "wait"; why: string }
+	| { kind: SettleStep | "merge" | "adopt" }
+	/** **Merge when approved**: it lost its approval or green checks after GitHub's auto-merge was armed, or it closed. */
+	| { kind: "disarm"; why: string }
+	| { kind: "drop" };
 
 /** The step `merge` takes next, given where its first pull request stands at `now`; it waits while the read still asks for a change the queue asked GitHub for less than {@link SETTLE_MS} ago. */
 export function nextStep(merge: QueuedMerge, status: MergeStatus, now: number): MergeStep {
@@ -69,7 +77,13 @@ export function nextStep(merge: QueuedMerge, status: MergeStatus, now: number): 
 function askedStep(merge: QueuedMerge, pr: QueuedPullRequest, status: MergeStatus): MergeStep {
 	const name = `#${pr.number}`;
 	if (status.state === "merged") return { kind: "merged" };
-	if (status.state === "closed") return { kind: "fail", why: `${name} was closed.` };
+	if (status.state === "closed") return merge.whenApproved ? { kind: "drop" } : { kind: "fail", why: `${name} was closed.` };
+	if (merge.whenApproved) {
+		// It follows its branch, since the approval it waits for is on whatever head the branch has.
+		if (status.head !== pr.head) return { kind: "adopt" };
+		const why = approvalWait(status);
+		if (why) return status.autoArmed ? { kind: "disarm", why } : { kind: "wait", why };
+	}
 	// GitHub writes the queue's update of the branch later, as a merge of the base whose first parent is the head pinned before it.
 	const updated = merge.settling?.step === "update" && status.parents.length === 2 && status.parents[0] === pr.head;
 	if (status.head !== pr.head) return updated ? { kind: "adopt" } : { kind: "fail", why: `${name}'s branch moved after the merge was queued; review it and merge again.` };
@@ -83,6 +97,15 @@ function askedStep(merge: QueuedMerge, pr: QueuedPullRequest, status: MergeStatu
 	if (status.mergeState === "unknown") return { kind: "wait", why: "GitHub is checking whether it can merge" };
 	if (status.autoAllowed) return { kind: "arm" };
 	return { kind: "wait", why: status.checks === "pending" ? "Waiting for checks" : "Waiting for a review or a rule of the base branch" };
+}
+
+/** What a **Merge when approved** merge waits for before it goes on as any merge: the pull request out of draft, approved, and its checks passing or none; `null` once it has all three. */
+function approvalWait(status: MergeStatus): string | null {
+	if (status.draft) return "Waiting for it to be ready for review";
+	if (status.review !== "approved") return "Waiting for approval";
+	if (status.checks === "pending") return "Waiting for checks";
+	if (status.checks === "failing") return "Waiting for its checks to pass";
+	return null;
 }
 
 /** Whether the read `status` of `pr`, the first of `merge`, shows `step`; an update shows as the new head that adopt takes. */
@@ -166,7 +189,7 @@ export class MergeQueue {
 	apply(change: MergeQueueChange): Promise<QueuedPullRequest[]> {
 		switch (change.op) {
 			case "add":
-				return this.#lane.run(() => this.#add(change.method, change.prs));
+				return this.#lane.run(() => this.#add(change.method, change.prs, change.whenApproved === true));
 			case "cancel":
 				return this.#lane.run(() => this.#cancel(change.id));
 			default: {
@@ -185,8 +208,9 @@ export class MergeQueue {
 		});
 	}
 
-	async #add(method: MergeMethod, requested: (PullRequest & { head: string | null })[]): Promise<QueuedPullRequest[]> {
+	async #add(method: MergeMethod, requested: (PullRequest & { head: string | null })[], whenApproved: boolean): Promise<QueuedPullRequest[]> {
 		if (requested.length === 0) throw new Error("Name a pull request to merge.");
+		if (whenApproved && requested.length > 1) throw new Error("Merge when approved takes one pull request.");
 		this.#reload();
 		const refuseQueued = (prs: readonly PullRequest[]): void => {
 			const queued = prs.find(pr => queuedMergeOf(this.#file.value, pr));
@@ -203,7 +227,17 @@ export class MergeQueue {
 		const order = stackOrder(read);
 		if (!order) throw new Error("These pull requests do not form one stack.");
 		const prs = order.map(({ base: _, ...pr }) => pr);
-		const merge: QueuedMerge = { id: this.#deps.newId(), method, base: order[0]!.base, prs, merged: 0, auto: false, settling: null, state: { kind: "waiting", why: "Queued" } };
+		const merge: QueuedMerge = {
+			id: this.#deps.newId(),
+			method,
+			base: order[0]!.base,
+			prs,
+			merged: 0,
+			auto: false,
+			settling: null,
+			state: { kind: "waiting", why: whenApproved ? "Waiting for approval" : "Queued" },
+			...(whenApproved ? { whenApproved } : {}),
+		};
 		// A server beside this one may have queued one of them while this one read GitHub; the add then changes nothing.
 		if (!this.#edit({ op: "add", merge })) refuseQueued(prs);
 		const merged: QueuedPullRequest[] = [];
@@ -266,6 +300,14 @@ export class MergeQueue {
 					case "adopt":
 						if (!this.#patch(id, { settling, prs: [{ ...pr, head: status.head }, ...merge.prs.slice(1)] })) return;
 						continue;
+					case "drop":
+						this.#edit({ op: "remove", id });
+						return;
+					case "disarm":
+						// GitHub would merge it without the approval or the green checks it waits for again.
+						await github.disarm(status.id);
+						this.#patch(id, { auto: false, settling: null, state: { kind: "waiting", why: step.why } });
+						return;
 					case "retarget":
 						await github.retarget(status.id, merge.base);
 						break;

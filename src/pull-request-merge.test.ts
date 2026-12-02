@@ -22,19 +22,28 @@ describe("parseMergeStatus", () => {
 						headRefOid: "abc",
 						baseRefName: "main",
 						mergeStateStatus: "HAS_HOOKS",
+						reviewDecision: "APPROVED",
 						autoMergeRequest: { enabledAt: "2026-10-19T00:00:00Z" },
 						commits: { nodes: [{ commit: { parents: { nodes: [{ oid: "p1" }, { oid: "p2" }] }, statusCheckRollup: { state: "PENDING" } } }] },
 					},
 				},
 			},
 		};
-		expect(parseMergeStatus(answer, PR)).toEqual({ id: "PR_1", state: "open", draft: false, branch: "feat", head: "abc", base: "main", title: "Feat", mergeState: "has-hooks", checks: "pending", parents: ["p1", "p2"], autoArmed: true, autoAllowed: true });
+		expect(parseMergeStatus(answer, PR)).toEqual({ id: "PR_1", state: "open", draft: false, branch: "feat", head: "abc", base: "main", title: "Feat", mergeState: "has-hooks", checks: "pending", review: "approved", parents: ["p1", "p2"], autoArmed: true, autoAllowed: true });
 	});
 
 	test("a merge state this version does not know reads as unknown, and a missing pull request throws", () => {
 		const node = { id: "PR_1", title: "Feat", state: "MERGED", headRefName: "feat", headRefOid: "abc", baseRefName: "main", mergeStateStatus: "SOMETHING_NEW", autoMergeRequest: null, commits: { nodes: [] } };
-		expect(parseMergeStatus({ data: { repository: { pullRequest: node } } }, PR)).toMatchObject({ state: "merged", mergeState: "unknown", checks: "none", autoArmed: false, autoAllowed: false });
+		expect(parseMergeStatus({ data: { repository: { pullRequest: node } } }, PR)).toMatchObject({ state: "merged", mergeState: "unknown", checks: "none", review: "none", autoArmed: false, autoAllowed: false });
 		expect(() => parseMergeStatus({ data: { repository: { pullRequest: null } } }, PR)).toThrow("GitHub has no pull request o/r#12");
+	});
+
+	test("where GitHub gives no review decision, the reviewers' latest reviews decide", () => {
+		const node = (states: string[]) => ({ id: "PR_1", title: "Feat", state: "OPEN", headRefName: "feat", headRefOid: "abc", baseRefName: "main", reviewDecision: null, latestOpinionatedReviews: { nodes: states.map(state => ({ state })) }, commits: { nodes: [] } });
+		const review = (states: string[]) => parseMergeStatus({ data: { repository: { pullRequest: node(states) } } }, PR).review;
+		expect(review(["APPROVED"])).toBe("approved");
+		expect(review(["APPROVED", "CHANGES_REQUESTED"])).toBe("changes-requested");
+		expect(review(["COMMENTED"])).toBe("none");
 	});
 });
 
