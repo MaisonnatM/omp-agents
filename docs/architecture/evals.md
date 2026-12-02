@@ -43,7 +43,8 @@ Each task carries its `repo`, the checkout it comes from, so `run.ts` replays it
 
 yampa's tests need Postgres with pgvector.
 The default check starts the main checkout's `db` service with `docker compose -f ~/code/yampa/compose.yml up -d db`, which leaves a running container alone; a clone's own `compose.yml` at an old base could differ and recreate it.
-It then creates the empty `envs/local.env` and `envs/shared-secrets.env` that yampa's CI creates, and runs `uv run --group dev pytest -rfEp --continue-on-collection-errors` on the hidden tests with `DB_HOST=localhost` and `TEST_GROUP=evals`, so the tests' `postgres_test_db` fixture creates and drops its own `test_db_evals` database beside a developer's.
+It then creates the empty `envs/local.env` and `envs/shared-secrets.env` that yampa's CI creates, and runs `uv run --group dev pytest -rfEp --continue-on-collection-errors` on the hidden tests with `DB_HOST=localhost` and `TEST_GROUP=${TEST_GROUP:-evals}`, so the tests' `postgres_test_db` fixture creates and drops its own `test_db_<group>` database beside a developer's.
+Each run sets its own `TEST_GROUP`, for the agent inside the sandbox and for its hidden check: parallel `--jobs` runs that shared `test_db_evals` dropped it under each other's tests and scored the model 0 on `ObjectInUse` errors.
 `-rfEp` prints each test's outcome by node id, which `--verify` and a run's test share read; `--continue-on-collection-errors` keeps a module that fails to import at the base from stopping the others.
 `--check` replaces that command for another repository; `{tests}` becomes the hidden test modules, then the fail-to-pass node ids, and the command must print pytest's `-rp` lines.
 The first check in a clone builds its virtual environment from uv's cache, about two minutes, so a check may run 15 minutes before it times out.

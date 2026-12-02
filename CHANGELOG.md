@@ -5,6 +5,7 @@ The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-12-02
 
+- Behind the scenes: eval runs started side by side no longer wipe each other's test database in the middle of a check.
 - Fixed: the past list no longer shows the same session two or three times when omp carried the conversation into a new file; only the newest copy shows.
 - After the dashboard restarts or updates, the past list shows each session's pull requests, /ship stage, and branch within a second instead of after about half a minute, and searching what was said in past sessions works right away.
 - The thinking indicator under a working session now takes about a tenth of the page's effort it took, so the dashboard stays smoother while sessions work.
