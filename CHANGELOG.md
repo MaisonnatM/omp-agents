@@ -5,6 +5,7 @@ The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-12-02
 
+- A session's header now links its pull request, its Linear issue, and its playground, when it has them.
 - The dashboard restarts faster after an update.
 - The past list appears right away when the page opens, and the dashboard sends it only once.
 - Big sessions open much faster.

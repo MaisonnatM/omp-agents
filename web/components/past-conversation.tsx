@@ -9,6 +9,7 @@ import type { ForkPoint } from "../transcript-view";
 import { pastLabel, pastStatus } from "../labels";
 import { Header } from "./page-header";
 import { SessionIdCopy } from "./session-meta";
+import { SessionLinks } from "./session-links";
 import { SessionTitle } from "./session-title";
 import { Trajectory } from "./trajectory";
 import { NOTICE_TONE, Transcript, type TranscriptThreads } from "./transcript";
@@ -54,6 +55,7 @@ export function PastConversation({ sessionId, session, fork, onFork, threads, re
 						status={pastStatus(session)}
 						alert={false}
 					>
+						<SessionLinks view={view} facts={session} />
 						{session && !foreign && (
 									<Tooltip content="Start omp on this session's file from this dashboard, as omp --resume does, and continue it here.">
 										<Button

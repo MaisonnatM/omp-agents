@@ -10,7 +10,7 @@ import { isPhonePage } from "../api";
 import type { Artifact } from "../artifacts-model";
 import { addDetailsTab, newIdsByScope, newIdsOnOpen, revealDetailsTab } from "../details-tabs";
 import { type BeforeAfter, changeKey, latestBeforeAfter, sameChanges } from "../before-after";
-import { itemsSelector, useArtifacts, useLinkedIssues, usePaneSelect, useShowConversation } from "../pane-store";
+import { itemsSelector, useArtifacts, usePaneSelect, useShowConversation } from "../pane-store";
 import type { ModelList } from "../reads";
 import { requestNewTerminal } from "../terminal-requests";
 import { ArtifactsPanel } from "./artifacts-panel";
@@ -24,6 +24,7 @@ import { SessionPullRequestsTab } from "./session-pull-requests-tab";
 import { StatusDot } from "./status-dot";
 import { agentLink, type SubagentLinksValue, useSubagentLinks } from "./subagent-links";
 import { SessionDiffsTab } from "./session-diffs-tab";
+import { useSessionIssues } from "./session-links";
 import { SessionLinearTab } from "./session-linear-tab";
 
 /** The right sidebar's open tabs, kept across views; the key keeps its old name, and a single tab name stored before tabs could close opens that tab. */
@@ -252,11 +253,7 @@ const changesOf = itemsSelector((items): BeforeAfter[] => latestBeforeAfter(item
 export function useSessionWork({ view, sessionId, working, hosts, row }: Pick<SessionWork, "view" | "sessionId" | "working" | "hosts"> & { row: RosterHost | PastSession | null }, openers: WorkTabOpeners): SessionWork {
 	const scope = view.kind === "past" ? view.sessionId : (hosts.find(each => each.instanceId === view.instanceId)?.sessionId ?? view.instanceId);
 	const artifacts = useArtifacts(view);
-	const promptIssues = useLinkedIssues(view);
-	const shipIssue = row?.ship?.issue?.toUpperCase() ?? null;
-	const savedIssues = row?.issues;
-	// The issue a /ship run works on, those the session saved through Linear, then those the user's prompts link.
-	const linearIssues = useMemo(() => [...new Set([...(shipIssue ? [shipIssue] : []), ...(savedIssues ?? []), ...promptIssues])], [shipIssue, savedIssues, promptIssues]);
+	const linearIssues = useSessionIssues(view, row);
 	useOpenTabOnNew(openers.linked, openers.storageKey, scope, linearIssues, "linear");
 	const changes = usePaneSelect(view, changesOf, sameChanges);
 	const changeKeys = useMemo(() => changes.map(changeKey), [changes]);

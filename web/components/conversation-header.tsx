@@ -12,6 +12,7 @@ import { useDashboardActions, useDashboardStatus } from "./dashboard-context";
 import { Header } from "./page-header";
 import { CRUMB_SEPARATOR, PARENT_CRUMB, SessionIdCopy } from "./session-meta";
 import { SessionTitle } from "./session-title";
+import { SessionLinks } from "./session-links";
 import type { Subject } from "./subject";
 import { SessionGoalControl } from "./session-goal";
 
@@ -95,6 +96,7 @@ export function ConversationHeader({ view, subject, onEnd, actions, titleAction 
 			status={status}
 			alert={!ending && phase.phase === "ended"}
 		>
+			{subject.kind === "session" && <SessionLinks view={view} facts={shown} />}
 			{isPrivate && (
 				<Tooltip content={PRIVATE_NOTE} side="bottom">
 					<span tabIndex={0} className="flex shrink-0 items-center rounded-full">
