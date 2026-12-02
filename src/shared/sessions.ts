@@ -239,7 +239,7 @@ export interface PastSession extends SessionFacts {
 	/** Only an omp session resumes or forks; the others are read-only. */
 	source: SessionSource;
 	cwdDisplay: string;
-	/** Last write to the session file, in ms since the epoch. */
+	/** Its last message, else the last write to its file, in ms since the epoch. */
 	modifiedAt: number;
 	/** The dashboard started it, and it stopped without **End session**: with the dashboard server, or on its own. */
 	interrupted: boolean;

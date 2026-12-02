@@ -11,7 +11,7 @@ import { formatOf, SESSION_FORMATS } from "../session-formats";
 import type { ConversationHit, PastSession, SessionFacts } from "../shared/sessions";
 
 const sameSession = (a: SavedSession, b: SavedSession): boolean =>
-	a.id === b.id && a.cwd === b.cwd && a.title === b.title && a.modifiedAt === b.modifiedAt && a.empty === b.empty && a.continuationOf === b.continuationOf;
+	a.id === b.id && a.cwd === b.cwd && a.title === b.title && a.modifiedAt === b.modifiedAt && a.lastMessageAt === b.lastMessageAt && a.empty === b.empty && a.continuationOf === b.continuationOf;
 
 /** The list's order: the file changed last first, then by path. */
 const newestFirst = (a: SavedSession, b: SavedSession): number => b.modifiedAt - a.modifiedAt || b.path.localeCompare(a.path);
@@ -229,7 +229,7 @@ export class SessionFiles {
 					cwd: session.cwd,
 					source: session.source,
 					cwdDisplay: displayPath(session.cwd),
-					modifiedAt: session.modifiedAt,
+					modifiedAt: session.lastMessageAt,
 					...facts,
 					interrupted: stopped,
 				};

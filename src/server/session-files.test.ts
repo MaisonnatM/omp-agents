@@ -15,12 +15,13 @@ afterEach(() => {
 const at = "2026-10-01T12:00:00.000Z";
 const model = { api: "anthropic-messages", provider: "anthropic", model: "claude" };
 
-/** A session file with one answered prompt, so that omp lists it. */
+/** A session file with one prompt answered at `mtime`, so that omp lists it, dated `mtime`. */
 function writeSession(path: string, id: string, title: string, mtime: number): void {
+	const time = new Date(mtime).toISOString();
 	const lines = [
 		{ type: "session", version: 3, id, timestamp: at, cwd: "/tmp", title },
-		{ type: "message", id: "u1", parentId: null, timestamp: at, message: { role: "user", content: "hello", timestamp: 1 } },
-		{ type: "message", id: "a1", parentId: "u1", timestamp: at, message: { role: "assistant", ...model, content: [{ type: "text", text: "hi" }], stopReason: "stop", timestamp: 2 } },
+		{ type: "message", id: "u1", parentId: null, timestamp: time, message: { role: "user", content: "hello", timestamp: 1 } },
+		{ type: "message", id: "a1", parentId: "u1", timestamp: time, message: { role: "assistant", ...model, content: [{ type: "text", text: "hi" }], stopReason: "stop", timestamp: 2 } },
 	];
 	writeFileSync(path, `${lines.map(line => JSON.stringify(line)).join("\n")}\n`);
 	utimesSync(path, mtime / 1000, mtime / 1000);
