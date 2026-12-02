@@ -2,19 +2,31 @@ import { afterAll, describe, expect, test } from "bun:test";
 import { appendFileSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { FoldedFile } from "./line-reader";
+import { type FoldCheckpoint, FoldedFile } from "./line-reader";
 
 const dirs: string[] = [];
 afterAll(() => {
 	for (const dir of dirs) rmSync(dir, { recursive: true, force: true });
 });
 
-/** A fold that keeps every line it was given. */
+/** A fold that keeps every line it was given, and counts the lines this one was given itself. */
 class Lines {
 	readonly lines: string[] = [];
+	applied = 0;
 	applyLine(line: string): void {
 		this.lines.push(line);
+		this.applied++;
 	}
+	save(): string[] {
+		return [...this.lines];
+	}
+}
+
+/** The fold a later process restores from `saved`, and the file it resumes at the checkpoint. */
+function resumed(path: string, saved: FoldCheckpoint, chunkBytes?: number): FoldedFile<Lines> {
+	const fold = new Lines();
+	fold.lines.push(...(saved.fold as string[]));
+	return new FoldedFile(path, () => new Lines(), chunkBytes, { fold, at: saved });
 }
 
 function folded(): { path: string; file: FoldedFile<Lines> } {
@@ -72,5 +84,62 @@ describe("FoldedFile", () => {
 		appendFileSync(path, "ial\n");
 		await file.read();
 		expect(file.fold.lines).toEqual(["ab", "cdef", "abcdefghijkl", "é€", "partial"]);
+	});
+
+	test("a fold resumed from its checkpoint folds only the lines appended since, and ends as a fold of the whole file", async () => {
+		const { path, file } = folded();
+		writeFileSync(path, "one\ntwo\nthr");
+		await file.read();
+		const saved = (await file.checkpoint())!;
+		expect(saved.offset).toBe(8);
+		expect(await file.checkpoint()).toBeNull();
+
+		appendFileSync(path, "ee\nfour\n");
+		const next = resumed(path, saved);
+		expect(await next.read()).toEqual({ readable: true, restarted: false });
+		expect(next.fold.lines).toEqual(["one", "two", "three", "four"]);
+		expect(next.fold.applied).toBe(2);
+
+		const unchanged = resumed(path, (await next.checkpoint())!);
+		await unchanged.read();
+		expect(unchanged.fold.lines).toEqual(["one", "two", "three", "four"]);
+		expect(await unchanged.checkpoint()).toBeNull();
+	});
+
+	test("a long file read in small chunks resumes at its checkpoint, and is read again from its first line once a byte near its start or its checkpoint changed", async () => {
+		const { path } = folded();
+		const lines = Array.from({ length: 400 }, (_, i) => `line ${String(i).padStart(4, "0")} ${"x".repeat(20)}`);
+		const text = `${lines.join("\n")}\n`;
+		writeFileSync(path, text);
+		const file = new FoldedFile(path, () => new Lines(), 100);
+		await file.read();
+		const saved = (await file.checkpoint())!;
+
+		appendFileSync(path, "after\n");
+		const next = resumed(path, saved, 100);
+		expect(await next.read()).toEqual({ readable: true, restarted: false });
+		expect(next.fold.lines).toEqual([...lines, "after"]);
+
+		for (const at of [10, text.length - 100]) {
+			const changed = `${text.slice(0, at)}Y${text.slice(at + 1)}after\n`;
+			writeFileSync(path, changed);
+			const again = resumed(path, saved, 100);
+			expect(await again.read()).toEqual({ readable: true, restarted: true });
+			expect(again.fold.lines).toEqual(changed.trimEnd().split("\n"));
+		}
+	});
+
+	test("a file truncated, or replaced, while no process watched it is folded again from its first line", async () => {
+		for (const replacement of ["one\n", "uno\ntwo\nthree\n", "one\nTWO\nthree\n"]) {
+			const { path, file } = folded();
+			writeFileSync(path, "one\ntwo\n");
+			await file.read();
+			const saved = (await file.checkpoint())!;
+
+			writeFileSync(path, replacement);
+			const next = resumed(path, saved);
+			expect(await next.read()).toEqual({ readable: true, restarted: true });
+			expect(next.fold.lines).toEqual(replacement.trimEnd().split("\n"));
+		}
 	});
 });

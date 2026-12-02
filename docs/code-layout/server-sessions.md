@@ -18,9 +18,12 @@
 - `src/commands.ts`: the composer's `/` and `@` completions, and the expansion of file commands and skills before a guest prompt.
 - `src/tail.ts`: reads one transcript file incrementally, decodes each line through its format's `decode` from `src/session-formats.ts`, and feeds each entry to both folds below.
   `src/line-reader.ts` holds `FoldedFile`, which keeps a fold of a file's lines up to date, applying only appended complete lines and starting a fresh fold when the file shrinks.
+  A `FoldedFile` whose fold saves itself hands out a `FoldCheckpoint`, the fold with its byte offset and hashes of the file's first and last 4 KiB before it, and a later process resumes it from there, unless those bytes changed, when it folds the whole file again.
   `src/tail.ts`, `src/media.ts`, `src/session-facts.ts`, and `src/foreign/usage.ts` each fold transcripts through it.
   The first two queue their reads with its `ReadQueue`, which shares one read among a burst of pokes.
   `src/read-tail.ts` holds `readTail`, which reads only the whole lines within a limit of a file's end, for `tailEntries` in `src/session-entries.ts`.
+- `src/fold-checkpoints.ts`: `FoldCheckpoints`, the SQLite file `fold-checkpoints.db` in the data directory that keeps each session file's `FoldCheckpoint` across restarts, under `foldCode`, a hash of the source of the fold code and every module it imports, so a change to how a transcript folds reads every file whole once instead of trusting an old fold.
+  A corrupt or older-layout file is deleted and started over.
 - `src/session-formats.ts`: the registry of agents whose session files the dashboard lists, `SESSION_FORMATS`, each a `SessionFormat` with its root, its `fileOf`, `list`, and `read`, its line `decode`, and the `messageLine` conversation search parses.
   `src/session-format.ts` holds that contract. A reader implements it and the registry lists the readers, so a reader does not import the registry.
   Formats other than omp also name the usage-file patterns and per-file folds for Analytics.
@@ -48,7 +51,9 @@
 - `src/media.ts`: collects the images that a transcript's and its subagents' tools returned, the image files the session wrote that their calls or results named, and the web pages and remote items their calls opened, for the `media` message.
 - `src/trajectory.ts`: folds a transcript's entries into turns, with their injections, requests, tool calls, and usage, for the `turns` message; `TrajectoryTail` reads the file through `FoldedFile` and `ReadQueue`.
   `src/shared/trajectory.ts` holds `Turn`, its steps, and `TokenUsage`.
-- `src/session-facts.ts`: finds the pull requests each session submitted or worked on, its latest /ship step (`parseShipProgress`), the linked worktree it works in, and the branch it works on; `SessionFactsIndex.factsOf(path, cwd)` answers them as one `SessionFacts`, with the workspace `cwd` counts in, and `SessionFactsIndex.headless(path)` whether omp ran the session as `omp -p`.
+- `src/session-facts.ts`: finds the pull requests each session submitted or worked on, its latest /ship step, the linked worktree it works in, and the branch it works on; `SessionFactsIndex.factsOf(path, cwd)` answers them as one `SessionFacts`, with the workspace `cwd` counts in, and `SessionFactsIndex.headless(path)` whether omp ran the session as `omp -p`.
+  `src/session-facts-scan.ts` holds `SessionFactsScan`, the fold of one transcript's lines those facts come from, with `parseShipProgress` and `parseArenaRecord`, and how it saves and restores itself.
+  Given a `FoldCheckpoints`, the index resumes each transcript from its checkpoint on its first read, saves the folds that moved 15 seconds after a refresh and when the server stops, and drops those of sessions no longer listed.
   Its `placement`, a `WorkspacePlacement` from `src/workspace-placement.ts`, knows which workspace each directory counts in, which a refresh asks for its sessions' directories and the server for live ones; `SessionFiles.workspaces()` and the `Dashboard`'s `knownWorkspaces()` list workspaces through it.
   `src/session-branch.ts` asks git for the branch a session works on (`gitBranch`), the branch whose PR it links (`linkingBranch`), and the linked worktree it works in (`workingWorktree`).
   The index's read of a session's own file also feeds the `OwnFileFolds` it was constructed with, and it knows nothing of what those folds keep.

@@ -19,7 +19,7 @@ import { ompSandboxes } from "../omp/isolation";
 import { keptSessions } from "../omp/rpc";
 import { renameSessionFile } from "../omp/sessions";
 import { listPrice, stopStats } from "../omp/stats";
-import { activityDb, displayPath, endedWorktreesFile, HOME, interruptedFile, keepRebasedFile, machineFile, noticesFile, oldWorkspacesFile, pinsFile, preferencesFile, privateSessionsDir, processesFile, projectTrustFile, pullRequestWatchesFile, resourcesDir, reviewDraftsFile, routinesFile, scheduledFile, sessionEndInboxDir, serverLockFile, settingsSyncFile, settingsSyncRepo, sourceControlFile, workspaceFor, workspacesFile } from "../paths";
+import { activityDb, displayPath, endedWorktreesFile, foldCheckpointsDb, HOME, interruptedFile, keepRebasedFile, machineFile, noticesFile, oldWorkspacesFile, pinsFile, preferencesFile, privateSessionsDir, processesFile, projectTrustFile, pullRequestWatchesFile, resourcesDir, reviewDraftsFile, routinesFile, scheduledFile, sessionEndInboxDir, serverLockFile, settingsSyncFile, settingsSyncRepo, sourceControlFile, workspaceFor, workspacesFile } from "../paths";
 import { type ModuleChanges, moduleJoins, openModules, type StoredModuleId } from "../modules";
 import { listReviewComments, listReviews, postReview, readReviewTarget, viewerLogin } from "../pull-request-review";
 import { worktreeAt } from "../git";
@@ -102,7 +102,7 @@ const MERGE_QUEUE_TICK_MS = 15_000;
 
 /** Everything the server serves, built once at startup; {@link Dashboard.start} sets it going and {@link Dashboard.stop} stops it. */
 export class Dashboard {
-	readonly #files = new SessionFiles();
+	readonly #files = new SessionFiles(SESSION_FORMATS, foldCheckpointsDb);
 	readonly #foreignUsage = new ForeignUsage(SESSION_FORMATS, listPrice);
 	readonly #interrupted = new InterruptedSessions(interruptedFile, () => void this.#notices.check(STOPPED_KINDS));
 	readonly #endedWorktrees = new EndedWorktrees(endedWorktreesFile);
@@ -627,6 +627,7 @@ export class Dashboard {
 		this.#stopMergeQueue();
 		for (const inbox of this.#inboxes) inbox.stop();
 		this.#endInbox.stop();
+		await this.#files.facts.saveCheckpoints();
 		await this.#sessions.dispose();
 		this.terminals.dispose();
 		stopStats();

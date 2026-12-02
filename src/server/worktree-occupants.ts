@@ -8,7 +8,7 @@ import { FoldedFile, type LineFold } from "../line-reader";
 import { mapLimit, PROBE_PARALLEL } from "../map-limit";
 import { readSessionHeader } from "../omp/sessions";
 import { expandHome } from "../paths";
-import { SessionFactsScan } from "../session-facts";
+import { SessionFactsScan } from "../session-facts-scan";
 import { toolCallsOf } from "../session-entries";
 import type { RosterHost } from "../shared/sessions";
 import type { WorktreeOccupant } from "../worktrees";

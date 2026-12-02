@@ -13,338 +13,19 @@
  * The read of a session's own file also feeds the `OwnFileFolds` the index is given, and folds the files its own `edit`
  * and `write` calls changed for the changes view, so another feature that folds session files does not read them a second time.
  */
-import { dirname, resolve } from "node:path";
+import { resolve } from "node:path";
 import type { CheckoutReads } from "./git";
-import { isNonEmpty, isObject, oneOf, str } from "./json";
-import { FoldedFile, type LineFold } from "./line-reader";
+import { isObject } from "./json";
+import type { FoldCheckpoints } from "./fold-checkpoints";
+import { type FoldCheckpoint, FoldedFile, type SavedFold } from "./line-reader";
 import { mapLimit, PROBE_PARALLEL } from "./map-limit";
 import { expandHome } from "./paths";
 import { exists, type GitBranch, gitBranch, linkingBranch, once, workingWorktree } from "./session-branch";
-import { textOf, toolCallsOf, toolResultOf } from "./session-entries";
+import { type FoundRef, NO_ARENAS, NO_ISSUES, type PullRequestRef, SessionFactsScan, type SessionFactsScanState } from "./session-facts-scan";
 import { subagentFiles } from "./subagents";
-import { headKey, type LinkedPullRequest, parseRemote, type PullRequest, type PullRequestLink, prKey, pullRequestOfUrl, type Repo, repoKey } from "./shared/github";
-import { linearIssueIdsIn } from "./shared/linear";
-import { located, within } from "../templates/omp/agent/extensions/shell/commands";
-import { type ArenaRecord, SHIP_STAGES, SHIP_WORK, type SessionBranch, type SessionFacts, type ShipProgress } from "./shared/sessions";
-import { messageItemsOf } from "./transcript";
+import { headKey, type LinkedPullRequest, type PullRequest, prKey, type Repo, repoKey } from "./shared/github";
+import { type ArenaRecord, type SessionBranch, type SessionFacts, type ShipProgress } from "./shared/sessions";
 import { WorkspacePlacement } from "./workspace-placement";
-import { changedPaths } from "./work";
-
-/** The line `gh pr create` ends with. */
-const GH_CREATED = /^https:\/\/github\.com\/([\w.-]+)\/([\w.-]+)\/pull\/(\d+)[ \t\r]*$/gm;
-const GH_PR_CREATE = /\bgh\s+pr\s+create\b/;
-/** A `gh pr` call that acts on one PR, with its arguments up to the end of that shell command; not one quoted in another command. */
-const GH_PR_ACTION = /(?:^|[;&|(\n])\s*gh\s+pr\s+(?:checkout|co|edit|comment|review|merge|ready)\b([^\n;&|)]*)/g;
-const GIT_PUSH = /\bgit\s+(?:-C\s+\S+\s+)?push\b/;
-const OWNER_REPO = /^([\w.-]+)\/([\w.-]+)$/;
-/** omp's `pr://<n>` or `pr://<owner>/<repo>/<n>`, with or without `/diff/…` or `?comments=1` after it. */
-const PR_URI = /^pr:\/\/(?:([\w.-]+)\/([\w.-]+)\/)?(\d+)(?:[/?#]|$)/;
-/** A `read` of an address, such as `skill://x` or `https://…`, rather than of a file. */
-const URI_SCHEME = /^[a-z][a-z\d+.-]*:\/\//i;
-/** A pull request's address in a prompt's prose. */
-const PR_URL = /https:\/\/github\.com\/([\w.-]+)\/([\w.-]+)\/pull\/(\d+)/g;
-/** A PR number as a prompt writes it, `#7049`, `PR 7049`, or `PR#7049`; not `acme/webapp#7049` or `&#39;`. */
-const PR_NUMBER = /\bPR[ \t]*#?[ \t]*(\d+)\b|(?<![\w&/])#(\d+)\b/gi;
-/** `To github.com:acme/webapp.git`: git names the remote before the refs a push updated. */
-const PUSH_REMOTE = /^To (\S+)\s*$/;
-/** `   1a2b..3c4d  HEAD -> me/b`, ` * [new branch]  me/b -> me/b`, or ` + 1a2b...3c4d … (forced update)`; rejected and deleted refs do not match. */
-const PUSHED_REF = /^\s*[+*]?\s*(?:\[new branch\]|[0-9a-f]{4,}\.\.\.?[0-9a-f]{4,})\s+\S+\s+->\s+(\S+)/;
-/** Lines that can matter hold one of these; skipping the rest before `JSON.parse` is most of the startup scan. */
-const MARKERS = ["github", "gh pr", "push", "pr://", "omp-ship.state", "omp-arena.state", "omp-agents.headless", '"cwd"', '"toolName":"edit"', '"toolName":"write"', '"name":"read"', "cd ", "-C ", "linear_save_issue"];
-/** omp's Linear MCP tool that creates or updates an issue, called directly or through a write to its `xd://` device. */
-const SAVE_ISSUE = /(?:^|\/\/)mcp__linear_save_issue$/;
-/**
- * Where `located` starts a bash call that names no absolute `cwd`, so a relative `cd` keeps its path relative to the
- * session's directory, which the scan does not know: no real directory starts with a NUL.
- */
-const SESSION_DIR = "/\0";
-const isShipStage = oneOf(SHIP_STAGES);
-const isShipWork = oneOf(SHIP_WORK);
-
-/**
- * One pull request a transcript links to. `number` is a PR in the session's own repository, the one `origin`
- * names in its working directory. `branch` is a branch a push updated; it links to the PR whose head it is.
- * `named` marks a PR the session's own prompt links or names, as opposed to one a call worked on.
- */
-export type PullRequestRef =
-	| ({ kind: "pr"; link: PullRequestLink; named?: true } & PullRequest)
-	| { kind: "number"; number: number; named?: true }
-	| ({ kind: "branch"; branch: string; link: PullRequestLink } & Repo);
-
-/** An omp `pr://` read of a PR in `repository`, or in the session's own when it names none; it links only a PR the session's own prompt names. */
-interface ReadRef {
-	kind: "read";
-	repository: Repo | null;
-	number: number;
-}
-
-type FoundRef = PullRequestRef | ReadRef;
-/** What a bash call's output can prove: the URL `gh pr create` prints, and the branches `git push` updated. */
-interface Expected {
-	created: boolean;
-	pushed: boolean;
-}
-
-function refKey(ref: FoundRef): string {
-	if (ref.kind === "pr") return prKey(ref);
-	if (ref.kind === "read") return `read:${ref.repository ? repoKey(ref.repository) : ""}#${ref.number}`;
-	return ref.kind === "number" ? `#${ref.number}` : headKey(ref, ref.branch);
-}
-
-const unquoted = (token: string): string => token.replace(/^["']|["']$/g, "");
-/** The PR a `gh pr` action names by number or URL, in its `-R`/`--repo` repository or else the session's. */
-function actedOn(args: string): PullRequestRef | null {
-	const tokens = args.trim().split(/\s+/).map(unquoted);
-	let repoText = "";
-	let target = "";
-	for (let i = 0; i < tokens.length; i++) {
-		const token = tokens[i]!;
-		if (token === "-R" || token === "--repo") repoText = tokens[++i] ?? "";
-		else if (token.startsWith("--repo=")) repoText = token.slice("--repo=".length);
-		else if (target === "" && !token.startsWith("-")) target = token;
-	}
-	const url = pullRequestOfUrl(target);
-	if (url) return { kind: "pr", link: "worked", ...url };
-	// A branch name is left out: it does not say which PR it heads.
-	const number = /^#?(\d+)$/.exec(target)?.[1];
-	if (!number) return null;
-	const repo = OWNER_REPO.exec(repoText);
-	return repo ? { kind: "pr", link: "worked", owner: repo[1]!, repo: repo[2]!, number: Number(number) } : { kind: "number", number: Number(number) };
-}
-
-/** The branches `git push` output says it updated, with the GitHub repository it pushed to. */
-function* pushedBranches(text: string): Generator<PullRequestRef> {
-	let repo: Repo | null = null;
-	for (const line of text.split("\n")) {
-		const remote = PUSH_REMOTE.exec(line);
-		if (remote) repo = parseRemote(remote[1]!);
-		const ref = repo && PUSHED_REF.exec(line);
-		if (repo && ref) yield { kind: "branch", ...repo, branch: ref[1]!.replace(/^refs\/heads\//, ""), link: "worked" };
-	}
-}
-
-/** A /ship run's progress as its `omp-ship.state` entry records it, or `null` when the entry names no known stage. */
-export function parseShipProgress(data: unknown): ShipProgress | null {
-	if (!isObject(data)) return null;
-	const { stage, work, issue, pr } = data;
-	if (!isShipStage(stage)) return null;
-	return {
-		stage,
-		...(isShipWork(work) ? { work } : {}),
-		...(typeof issue === "string" ? { issue } : {}),
-		...(typeof pr === "number" && Number.isInteger(pr) && pr > 0 ? { pr } : {}),
-	};
-}
-
-/** No arenas: one value, so that a session without any keeps the same facts from one refresh to the next. */
-const NO_ARENAS: readonly ArenaRecord[] = [];
-/** No saved issues, one value for the same reason. */
-const NO_ISSUES: readonly string[] = [];
-
-/** An arena as its `omp-arena.state` entry records it, or `null` when the entry lacks a task or two distinct runners; a judge that is a runner is dropped. */
-export function parseArenaRecord(data: unknown): ArenaRecord | null {
-	if (!isObject(data)) return null;
-	const { task, runners, judge, base, grafts } = data;
-	if (!isNonEmpty(task) || !Array.isArray(runners) || runners.length < 2 || !runners.every(isNonEmpty) || new Set(runners).size !== runners.length) return null;
-	return {
-		task,
-		runners,
-		judge: isNonEmpty(judge) && !runners.includes(judge) ? judge : null,
-		base: isNonEmpty(base) && runners.includes(base) ? base : null,
-		grafts: Array.isArray(grafts) ? grafts.flatMap(graft => (isObject(graft) && isNonEmpty(graft.from) && isNonEmpty(graft.what) ? [{ from: graft.from, what: graft.what }] : [])) : [],
-	};
-}
-
-/** `arenas` with `arena` in place of the one naming the same runners, or after them when none does. */
-function withArena(arenas: readonly ArenaRecord[], arena: ArenaRecord): ArenaRecord[] {
-	const same = (other: ArenaRecord) => other.runners.length === arena.runners.length && other.runners.every(id => arena.runners.includes(id));
-	const at = arenas.findIndex(same);
-	return at < 0 ? [...arenas, arena] : arenas.with(at, arena);
-}
-
-/** Folds one transcript's lines, in order, into the pull requests it names, each once. */
-export class SessionFactsScan {
-	/** Bash calls, then their background jobs, whose output has not been read yet, and what it can prove. */
-	readonly #pending = new Map<string, Expected>();
-	/** Whether the transcript's user prompts are the session's own: a subagent's is its assignment, which names what its parent worked on. */
-	readonly #prompts: boolean;
-	readonly found = new Map<string, FoundRef>();
-	/** The PR numbers the session's own prompts name, `#7049` or `PR 7049`. */
-	readonly named = new Set<number>();
-	ship: ShipProgress | null = null;
-	/** The ids of the issues its Linear `save_issue` calls saved; a new array whenever one is added. */
-	issues: readonly string[] = NO_ISSUES;
-	/** `save_issue` calls whose result has not been read yet. */
-	readonly #savingIssues = new Set<string>();
-	/** The arenas the `arena` tool recorded, each replaced whole by a later entry naming the same runners. */
-	arenas: readonly ArenaRecord[] = NO_ARENAS;
-	/** omp ran the session as `omp -p` or `--mode json`, as the `headless-mark` extension records. */
-	headless = false;
-	/** The `cwd` arguments of bash calls as written, and the directories of the files `edit` and `write` changed, each once, the most recently used last. */
-	readonly workDirs = new Set<string>();
-	/** `workDirs`, the absolute directories its bash commands `cd` into, and those of the files it read: where a relative path in its text may start. Each once, the most recently used last. */
-	readonly fileDirs = new Set<string>();
-	/** A candidate line could not be parsed, so its working-directory evidence is incomplete. */
-	unreadableLines = false;
-	/** The transcript's working directory, from its `session` header. */
-	#cwd: string | null = null;
-	/** The paths its successful `edit` and `write` calls changed, as omp reported them, in first-touch order. */
-	readonly #changed = new Set<string>();
-
-	/** `prompts`: whether the transcript is the session's own, whose user prompts name the work the user asked for. */
-	constructor(prompts: boolean) {
-		this.#prompts = prompts;
-	}
-
-	/** Every changed file's absolute path, a relative one resolved against the transcript's cwd, in first-touch order. */
-	changedPaths(): string[] {
-		return [...this.#changed].map(path => resolve(this.#cwd ?? "/", path));
-	}
-
-	applyLine(line: string): void {
-		const backgrounding = this.#pending.size > 0 && line.includes('"jobId"');
-		const answering = (this.#pending.size > 0 || this.#savingIssues.size > 0) && line.includes('"toolResult"');
-		if (!backgrounding && !answering && !MARKERS.some(marker => line.includes(marker)) && !line.includes('"role":"user"') && !line.includes("skill-prompt")) return;
-		let entry: unknown;
-		try {
-			entry = JSON.parse(line);
-		} catch {
-			this.unreadableLines = true;
-			return;
-		}
-		if (!isObject(entry)) return;
-		if (entry.type === "session") {
-			this.#cwd = str(entry.cwd) ?? null;
-			return;
-		}
-		if (entry.type === "custom") {
-			if (entry.customType === "omp-agents.headless") this.headless = isObject(entry.data) && entry.data.headless === true;
-			else if (entry.customType === "omp-ship.state") {
-				// `ship_stage({stop: true})` writes `{stopped: true}` when the user says "no ship", which ends the run.
-				if (isObject(entry.data) && entry.data.stopped === true) this.ship = null;
-				const ship = parseShipProgress(entry.data);
-				if (ship) this.ship = ship;
-			} else if (entry.customType === "omp-arena.state") {
-				const arena = parseArenaRecord(entry.data);
-				if (arena) this.arenas = withArena(this.arenas, arena);
-			}
-			return;
-		}
-		if (entry.type === "custom_message" && entry.customType === "async-result" && typeof entry.content === "string") {
-			// One notice carries the output of every job it delivers; only a bash job's is what `gh` or `git` printed.
-			const jobs = isObject(entry.details) && Array.isArray(entry.details.jobs) ? entry.details.jobs : [];
-			if (jobs.length === 0 || !jobs.every(job => isObject(job) && job.type === "bash")) return;
-			const expected = jobs.map(job => this.#take(String(job.jobId)));
-			this.#output(entry.content, { created: expected.some(e => e?.created), pushed: expected.some(e => e?.pushed) });
-			return;
-		}
-		if (this.#prompts && (entry.type === "message" ? isObject(entry.message) && entry.message.role === "user" : entry.type === "custom_message" && entry.customType === "skill-prompt")) {
-			for (const item of messageItemsOf(entry)) if (item.kind === "user" && item.from === null) this.#prompt(item.text);
-			return;
-		}
-		if (entry.type !== "message" || !isObject(entry.message)) return;
-		for (const call of toolCallsOf(entry.message)) {
-			const cwd = call.name === "bash" && typeof call.args.cwd === "string" && call.args.cwd ? call.args.cwd : null;
-			if (call.name === "bash" && typeof call.args.command === "string") {
-				this.#command(call.id, call.args.command);
-				const from = cwd === null ? null : within(SESSION_DIR, cwd);
-				for (const { dir } of located(call.args.command, from ?? SESSION_DIR)) {
-					if (dir !== null && dir !== SESSION_DIR) this.#movedTo(dir.startsWith(`${SESSION_DIR}/`) ? dir.slice(SESSION_DIR.length + 1) : dir);
-				}
-			}
-			if (cwd) this.#workedIn(cwd);
-			if (call.name === "read" && typeof call.args.path === "string") this.#read(call.args.path);
-			if (SAVE_ISSUE.test(call.name) || (call.name === "write" && typeof call.args.path === "string" && SAVE_ISSUE.test(call.args.path))) this.#savingIssues.add(call.id);
-		}
-		this.#toolResult(entry.message);
-	}
-
-	/** A tool result: a bash call or `wait` hands over what the command printed. */
-	#toolResult(message: Record<string, unknown>): void {
-		const result = toolResultOf(message);
-		if (!result) return;
-		const { callId, details } = result;
-		if (!result.isError) {
-			for (const path of changedPaths(result.toolName, details)) {
-				this.#changed.add(path);
-				this.#workedIn(dirname(path));
-			}
-		}
-		if (callId !== undefined && this.#savingIssues.delete(callId) && !result.isError) {
-			const saved = linearIssueIdsIn([textOf(result.content)]).filter(id => !this.issues.includes(id));
-			if (saved.length > 0) this.issues = [...this.issues, ...saved];
-		}
-		if (result.toolName === "bash") {
-			const expected = callId === undefined ? undefined : this.#take(callId);
-			const job = isObject(details.async) ? details.async.jobId : undefined;
-			// A call omp moved to the background finishes once its job does.
-			if (expected && typeof job === "string") this.#pending.set(job, expected);
-			this.#output(textOf(result.content), expected);
-		} else if (result.toolName === "wait" && Array.isArray(details.jobs)) {
-			for (const job of details.jobs) {
-				if (!isObject(job) || job.type !== "bash" || typeof job.resultText !== "string") continue;
-				this.#output(job.resultText, this.#take(String(job.id)));
-			}
-		}
-	}
-
-	#workedIn(dir: string): void {
-		this.workDirs.delete(dir);
-		this.workDirs.add(dir);
-		this.#movedTo(dir);
-	}
-
-	#movedTo(dir: string): void {
-		this.fileDirs.delete(dir);
-		this.fileDirs.add(dir);
-	}
-
-	#take(id: string): Expected | undefined {
-		const expected = this.#pending.get(id);
-		this.#pending.delete(id);
-		return expected;
-	}
-
-	#command(id: string, command: string): void {
-		for (const [, args] of command.matchAll(GH_PR_ACTION)) {
-			const ref = actedOn(args!);
-			if (ref) this.#add(ref);
-		}
-		const expected = { created: GH_PR_CREATE.test(command), pushed: GIT_PUSH.test(command) };
-		if (expected.created || expected.pushed) this.#pending.set(id, expected);
-	}
-
-	#read(path: string): void {
-		const match = PR_URI.exec(path);
-		if (!match) {
-			// A file it read, such as a screenshot it checked, is often one its reply then names by its bare name.
-			const dir = dirname(path);
-			if (!URI_SCHEME.test(path) && dir !== ".") this.#movedTo(dir);
-			return;
-		}
-		const [, owner, repo, number] = match;
-		this.#add({ kind: "read", repository: owner && repo ? { owner, repo } : null, number: Number(number) });
-	}
-
-	/** The session's own prompt: a PR it links is work on it, and a PR number it writes names one. */
-	#prompt(text: string): void {
-		for (const [, owner, repo, number] of text.matchAll(PR_URL)) this.#add({ kind: "pr", link: "worked", named: true, owner: owner!, repo: repo!, number: Number(number) });
-		for (const [, written, hashed] of text.matchAll(PR_NUMBER)) this.named.add(Number(written ?? hashed));
-	}
-
-	/** What a bash command printed, and what its command said the output can prove. */
-	#output(text: string, expected: Expected | undefined): void {
-		if (expected?.created) for (const [, owner, repo, number] of text.matchAll(GH_CREATED)) this.#add({ kind: "pr", link: "submitted", owner: owner!, repo: repo!, number: Number(number) });
-		if (expected?.pushed) for (const ref of pushedBranches(text)) this.#add(ref);
-	}
-
-	/** A submission outranks work on the same PR, and work outranks the prompt naming it; either keeps the place the first had. */
-	#add(ref: FoundRef): void {
-		const key = refKey(ref);
-		const known = this.found.get(key);
-		if (!known || (ref.kind === "pr" && known.kind === "pr" && ((ref.link === "submitted" && known.link === "worked") || (known.named && !ref.named)))) this.found.set(key, ref);
-	}
-}
 
 /**
  * The pull requests `refs` name, each once; a submission outranks work on the same PR. Those a call worked on come
@@ -376,21 +57,30 @@ export function resolveLinks(refs: Iterable<PullRequestRef>, repo: Repo | null, 
 
 /**
  * Folds of each session's own file, not its subagents', that the index feeds from its own read of that file.
- * The index starts a fresh one whenever it reads the file from its first line again.
+ * The index starts a fresh one whenever it reads the file from its first line again, and restores the one the
+ * last server saved when the file still holds the lines it folded.
  */
 export interface OwnFileFolds {
 	/** An empty fold of session file `path`, in place of the one before. */
-	start(path: string): LineFold;
+	start(path: string): SavedFold;
+	/** The fold of session file `path` that `saved`, what a fold of it saved, holds, in place of the one before; `null`, and no change, when `saved` is not one. */
+	restore(path: string, saved: unknown): SavedFold | null;
 	/** Session file `path` left the list. */
 	forget(path: string): void;
 }
 
-/** A transcript's facts, and for a session's own file the other folds of it. */
-class TranscriptFold implements LineFold {
-	readonly scan: SessionFactsScan;
-	readonly #others: readonly LineFold[];
+/** A {@link TranscriptFold} as it saves itself: `others` holds one saved fold per {@link OwnFileFolds}, in the index's order, and none for a subagent's file. */
+interface TranscriptFoldState {
+	scan: SessionFactsScanState;
+	others: unknown[];
+}
 
-	constructor(scan: SessionFactsScan, others: readonly LineFold[] = []) {
+/** A transcript's facts, and for a session's own file the other folds of it. */
+class TranscriptFold implements SavedFold<TranscriptFoldState> {
+	readonly scan: SessionFactsScan;
+	readonly #others: readonly SavedFold[];
+
+	constructor(scan: SessionFactsScan, others: readonly SavedFold[] = []) {
 		this.scan = scan;
 		this.#others = others;
 	}
@@ -398,6 +88,24 @@ class TranscriptFold implements LineFold {
 	applyLine(line: string): void {
 		this.scan.applyLine(line);
 		for (const fold of this.#others) fold.applyLine(line);
+	}
+
+	save(): TranscriptFoldState {
+		return { scan: this.scan.save(), others: this.#others.map(fold => fold.save()) };
+	}
+
+	/** The fold `save` wrote down for session file `path`, the session's own when `own`, with `ownFileFolds` restored from it; `null` when `state` is not one. */
+	static restore(state: unknown, path: string, own: boolean, ownFileFolds: readonly OwnFileFolds[]): TranscriptFold | null {
+		if (!isObject(state) || !isObject(state.scan) || state.scan.prompts !== own || !Array.isArray(state.others) || state.others.length !== (own ? ownFileFolds.length : 0)) return null;
+		const scan = SessionFactsScan.restore(state.scan);
+		if (!scan) return null;
+		const others: SavedFold[] = [];
+		for (const [i, folds] of (own ? ownFileFolds : []).entries()) {
+			const fold = folds.restore(path, state.others[i]);
+			if (!fold) return null;
+			others.push(fold);
+		}
+		return new TranscriptFold(scan, others);
 	}
 }
 
@@ -447,6 +155,8 @@ export interface ListedSession {
 const SCAN_PARALLEL = PROBE_PARALLEL;
 /** How long GitHub waits to be asked again which PR a branch heads while the list names none for it. */
 const ASK_AGAIN_MS = 60_000;
+/** How long after a refresh the folds' checkpoints are saved: a server that stops sooner, or crashes, reads those last bytes again at its next start. */
+const SAVE_DELAY_MS = 15_000;
 
 /** The facts of a session before its first scan: one value, so that a caller can tell by identity that they did not change. */
 const NO_FACTS: SessionFacts = { pullRequests: [], ship: null, issues: NO_ISSUES, arenas: NO_ARENAS, worktree: null, branch: null, workspace: null, gone: false };
@@ -474,22 +184,30 @@ export class SessionFactsIndex {
 	#chain: Promise<unknown> = Promise.resolve();
 	/** The refresh queued behind the running one, which a later call hands its newer list to instead of queueing another. */
 	#queued: { sessions: readonly ListedSession[]; run: Promise<boolean> } | null = null;
+	readonly #checkpoints: FoldCheckpoints | null;
+	/** The save of the folds' checkpoints that a refresh asked for, which waits {@link SAVE_DELAY_MS} so a burst of refreshes saves once. */
+	#saveTimer: NodeJS.Timeout | undefined;
+	/** Saves run one after another. */
+	#saving: Promise<void> = Promise.resolve();
 
 	/**
 	 * `repoOf`: the GitHub repository `origin` names in a working directory. `git`: what git says of the checkout a directory is in.
 	 * `ownFileFolds`: other folds of each session's own file, fed from the index's read of it.
 	 * `branchPullRequest`: the newest open or merged PR whose head is a branch, as GitHub has it now; none when omitted.
+	 * `checkpoints`: where each transcript's fold is saved after a refresh, and restored from on the first read, which then reads only what the file gained since; every file is read whole when omitted.
 	 */
 	constructor(
 		repoOf: (cwd: string) => Promise<Repo | null>,
 		git: CheckoutReads,
 		ownFileFolds: readonly OwnFileFolds[] = [],
 		branchPullRequest: (repo: Repo, branch: string) => Promise<PullRequest | null> = async () => null,
+		checkpoints: FoldCheckpoints | null = null,
 	) {
 		this.#repoOf = repoOf;
 		this.#git = git;
 		this.#ownFileFolds = ownFileFolds;
 		this.#branchPullRequest = branchPullRequest;
+		this.#checkpoints = checkpoints;
 	}
 
 	/**
@@ -714,7 +432,37 @@ export class SessionFactsIndex {
 			answered = true;
 		});
 		if (answered) for (const session of this.#sessions.values()) if (this.#resolve(session)) changed = true;
+		if (this.#checkpoints && !this.#saveTimer) {
+			this.#saveTimer = setTimeout(() => void this.saveCheckpoints(), SAVE_DELAY_MS);
+			this.#saveTimer.unref();
+		}
 		return changed;
+	}
+
+	/**
+	 * Save each listed transcript's fold that moved since it was last saved, and forget the saved folds of the
+	 * transcripts no longer listed, for the next server to resume from. A refresh asks for one on its own.
+	 */
+	saveCheckpoints(): Promise<void> {
+		clearTimeout(this.#saveTimer);
+		this.#saveTimer = undefined;
+		const checkpoints = this.#checkpoints;
+		if (!checkpoints) return Promise.resolve();
+		this.#saving = this.#saving.then(async () => {
+			const files = [...this.#sessions].flatMap(([path, session]): [string, FoldedFile<TranscriptFold>][] => [[path, session.own], ...session.subagents]);
+			const saved = await Promise.all(files.map(([, file]) => file.checkpoint()));
+			const moved = files.flatMap(([path], i): [string, FoldCheckpoint][] => (saved[i] ? [[path, saved[i]]] : []));
+			checkpoints.write(moved, new Set(files.map(([path]) => path)));
+		});
+		return this.#saving;
+	}
+
+	/** Transcript `path`, the session's own file when `own`, resumed from its saved fold when there is one. */
+	#transcript(path: string, own: boolean): FoldedFile<TranscriptFold> {
+		const create = own ? () => new TranscriptFold(new SessionFactsScan(true), this.#ownFileFolds.map(folds => folds.start(path))) : () => new TranscriptFold(new SessionFactsScan(false));
+		const saved = this.#checkpoints?.take(path);
+		const fold = saved && TranscriptFold.restore(saved.fold, path, own, this.#ownFileFolds);
+		return new FoldedFile(path, create, undefined, fold ? { fold, at: saved } : undefined);
 	}
 
 	/**
@@ -726,13 +474,13 @@ export class SessionFactsIndex {
 	async #scan({ path, cwd, modifiedAt }: ListedSession): Promise<{ session: SessionScan; changed: boolean; moved: boolean; writtenAt: number }> {
 		let session = this.#sessions.get(path);
 		session ??= {
-			modifiedAt: Number.NaN, cwd, own: new FoldedFile(path, () => new TranscriptFold(new SessionFactsScan(true), this.#ownFileFolds.map(folds => folds.start(path)))), subagents: new Map(),
+			modifiedAt: Number.NaN, cwd, own: this.#transcript(path, true), subagents: new Map(),
 			refs: [], repo: null, named: new Set(), pullRequests: [], workDirs: [], worktree: null, branch: null,
 			ship: null, issues: NO_ISSUES, arenas: NO_ARENAS, headless: false,
 		};
 		this.#sessions.set(path, session);
 		for (const file of await subagentFiles(path)) {
-			if (!session.subagents.has(file)) session.subagents.set(file, new FoldedFile(file, () => new TranscriptFold(new SessionFactsScan(false))));
+			if (!session.subagents.has(file)) session.subagents.set(file, this.#transcript(file, false));
 		}
 		const reads = await Promise.all(transcriptsOf(session).map(transcript => transcript.read()));
 		if (reads.every(read => read.readable)) session.modifiedAt = modifiedAt;
