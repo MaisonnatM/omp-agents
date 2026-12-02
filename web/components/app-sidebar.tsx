@@ -34,11 +34,13 @@ interface AppSidebarProps {
 	settings: SettingsRoute;
 	unreadNotices: number;
 	onPickWorkspace: (cwd: string | null) => void;
+	/** The sessions routine runs started, which the roster lists in their own section. */
+	routineSessionIds: ReadonlySet<string>;
 	onSearch: () => void;
 }
 
 /**
- * The left sidebar above its foot: the app's row with the command menu, the page list, and the roster; `SidebarFoot` sits under it.
+ * The left sidebar: the app's row with the command menu, the page list, and the roster.
  * The nodes it hands down are memoized, so a roster message that changes nothing the sidebar shows leaves it alone.
  */
 export const AppSidebar = memo(function AppSidebar({
@@ -53,6 +55,7 @@ export const AppSidebar = memo(function AppSidebar({
 	settings,
 	unreadNotices,
 	onPickWorkspace,
+	routineSessionIds,
 	onSearch,
 }: AppSidebarProps) {
 	const { connected } = useDashboardStatus();
@@ -100,6 +103,7 @@ export const AppSidebar = memo(function AppSidebar({
 					open={page ? NO_VIEWS : panes}
 					projectOpen={page?.kind === "projects" ? page.open : null}
 					onPickWorkspace={onPickWorkspace}
+					routineSessionIds={routineSessionIds}
 				/>
 			</SidebarContent>
 		</div>

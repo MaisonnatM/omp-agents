@@ -562,7 +562,7 @@ function TitleLink({ pr, targeted, className }: { pr: PullRequestSummary; target
  * and size columns drop out when the page is too narrow for them; on a phone the title takes a line of its own above the rest.
  */
 const TABLE_COLUMNS =
-	"grid grid-cols-[4rem_minmax(0,1fr)_1.25rem_3.5rem_2rem_1.75rem] items-center gap-x-3 @3xl/pull-requests:grid-cols-[4rem_minmax(0,1fr)_10rem_3.5rem_1.25rem_3.5rem_6rem_2rem_1.75rem] max-phone:grid-cols-[4rem_1.25rem_3.5rem_minmax(0,1fr)_1.75rem] max-phone:gap-y-1.5";
+	"grid grid-cols-[4rem_minmax(0,1fr)_1.25rem_4.5rem_2rem_1.75rem] items-center gap-x-3 @3xl/pull-requests:grid-cols-[4rem_minmax(0,1fr)_10rem_3.5rem_1.25rem_4.5rem_6rem_2rem_1.75rem] max-phone:grid-cols-[4rem_1.25rem_4.5rem_minmax(0,1fr)_1.75rem] max-phone:gap-y-1.5";
 
 const WIDE = "hidden @3xl/pull-requests:flex";
 

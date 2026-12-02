@@ -8,6 +8,9 @@ The dashboard shows the same lines in Settings › What's new.
 - You can now reply in a thread: the speech-bubble button under an agent's reply starts a side session that knows the conversation up to that reply, and opens it in a split to the right.
 - A reply with a thread shows how many replies it has and when the last came, such as 1 reply · 5m ago; click it to open the thread again.
 - Threads stay out of the sidebar and Past while the session they started from is listed.
+- Fixed: on Pull requests, the reviewers' pictures and their `+N` count are no longer cut off on the right.
+- Plan usage and memory moved from the bottom of the sidebar to the top right of the window: one button per provider with its lowest figure, and one for memory, each opening its rows.
+- The sidebar lists the sessions your routines started in their own Routines section, instead of mixing them into their Workspace and Past.
 - Fixed: the dashboard no longer ends your sessions when the Mac runs low on memory, so a session you meant to come back to stays in the live list. It still stops leftover processes and the jobs of idle sessions.
 - Fixed: the Past list no longer shows some sessions twice and loses others after the dashboard has been open a while.
 - Past no longer lists terminal sessions the dashboard could only watch, once they end.

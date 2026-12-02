@@ -4,6 +4,7 @@ import type { View } from "../src/shared/sessions";
 import { SidebarInset, SidebarProvider, type SidebarSide } from "@/components/ui/sidebar";
 import { errorText } from "../src/json";
 import { AppSidebar } from "./components/app-sidebar";
+import { runSession } from "./routines-model";
 import { CommandPalette } from "./components/command-palette/command-palette";
 import { WindowHeader } from "./components/header-controls";
 import {
@@ -33,7 +34,6 @@ import { ProjectTrustDialog } from "./components/project-trust-dialog";
 import { GetStarted } from "./components/get-started";
 import { firstSessionFact } from "./get-started-model";
 import { DashboardSidebar, useSidebarPanels } from "./components/sidebar-panel";
-import { SidebarFoot } from "./components/sidebar-status";
 import { subjectOf } from "./components/subject";
 import { TerminalPanel, useTerminalPanel } from "./components/terminal/terminal-panel";
 import { ActivityVisibility, ToolsExpanded } from "./components/transcript";
@@ -83,6 +83,7 @@ export function App() {
 	// The sidebar's Projects group shows the selected Workspace's projects and those of every Workspace; a session row's menu still offers each open project.
 	const rosterProjects = useMemo(() => projects.filter(project => inWorkspace(project, workspace)), [projects, workspace]);
 	const sessions = useSessionLists(scope, state.pins, changePins, rosterProjects, state.threads);
+	const routineSessionIds = useMemo(() => new Set(state.routines.flatMap(routine => routine.runs.map(runSession).filter(id => id !== null))), [state.routines]);
 	const overlays = useOverlays();
 	const display = useTranscriptDisplay();
 	const terminal = useTerminalPanel();
@@ -262,11 +263,11 @@ export function App() {
 										settings={settings}
 										unreadNotices={unreadNotices}
 										onPickWorkspace={switchWorkspace}
+										routineSessionIds={routineSessionIds}
 										onSearch={showSearch}
 									/>
-									<SidebarFoot usage={state.usage} />
 								</DashboardSidebar>
-								<WindowHeader className="[grid-area:header]" />
+								<WindowHeader className="[grid-area:header]" usage={state.usage} />
 								<SidebarInset className={cn("inset-panel [grid-area:page] group-has-[#sessions-sidebar[inert]]/window:ml-1.5", detailsView && sidebars.panels.right.open && !sidebars.panels.right.floating && "rounded-r-none border-r-0")}>
 									<div ref={pageArea} className="flex min-h-0 flex-1">
 										{listPage && placement?.at === "column" && (
