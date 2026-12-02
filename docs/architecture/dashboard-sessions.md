@@ -101,6 +101,7 @@ The call stays open until that session stops for the user, read from the roster 
 It also answers once that session no longer runs or the time limit passes, and the answer carries the last reply in that session's file, cut at 4,000 characters, read by `LiveSessions.lastReply` with `endedTurn`.
 `Broadcasts` calls `onRosterChange` on every roster push, debounced or not and whether or not a page listens, and the dashboard checks the waits there, and `exited` once it removed an exited session ends the waits that session made.
 The tool closes over its caller from the join as the move tool does, so it refuses a wait on the caller's own session; the call's abort, when the user stops the turn, and the caller's exit end the wait.
+`SessionResumes` in `src/server/session-resumes.ts` gives the same sessions the host tool `resume_session`, which takes a past session's id and an optional message: it reaches that session through the dashboard's `reach`, the one the pull request watches wake sessions with, which resumes it as the sidebar's Resume does or returns it when it runs already, then sends the message as a follow-up; it refuses the caller's own session.
 The dashboard serializes model, effort, and fast-mode setters with state reads in a separate `SerialLane` from turn commands.
 Event-driven refreshes coalesce while queued, so a read cannot overwrite a later switch, and switching stays visible until every queued model change has finished.
 
