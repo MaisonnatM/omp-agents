@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { packageDir } from "./install";
-import { endsMidTurn, readSessionFile, renameSessionFile, sessionFileOf } from "./sessions";
+import { endsMidTurn, readSessionFile, readSessionHeader, renameSessionFile, sessionFileOf, threadReplies, writeThreadFile } from "./sessions";
 
 const dirs: string[] = [];
 afterEach(() => {
@@ -146,5 +146,41 @@ describe("sessionFileOf", () => {
 		expect(sessionFileOf("/sessions/p/a.jsonl.1.bak", root)).toBeNull();
 		expect(sessionFileOf("/sessions/p", root)).toBeNull();
 		expect(sessionFileOf("/elsewhere/p/a.jsonl", root)).toBeNull();
+	});
+});
+
+describe("writeThreadFile", () => {
+	const message = (id: string, parentId: string, role: "user" | "assistant", text: string, timestamp: number) => ({
+		type: "message",
+		id,
+		parentId,
+		timestamp: at,
+		message: role === "user" ? { role, content: text, timestamp } : { role, ...model, content: [{ type: "text", text }], stopReason: "stop", timestamp },
+	});
+	const reply = message("a1", "u1", "assistant", "first answer", 2);
+	const later = [message("u2", "a1", "user", "and then?", 3), message("a2", "u2", "assistant", "second answer", 4)];
+	const label = { type: "label", id: "l1", parentId: "a1", timestamp: at, targetId: "a1", label: "keep" };
+
+	test("a thread holds the history through its reply, which ends it, and names the file it copied without changing it", async () => {
+		const parent = sessionFile([header, prompt, reply, label, ...later]);
+		const before = readFileSync(parent, "utf8");
+		const thread = await writeThreadFile(parent, "a1", new Date(at));
+		expect(thread.parentSessionId).toBe("s1");
+		expect(thread.path.endsWith(`2026-10-01T12-00-00-000Z_${thread.sessionId}.jsonl`)).toBe(true);
+		expect(await readSessionHeader(thread.path)).toEqual({ id: thread.sessionId, cwd: "/tmp", parentSession: parent });
+		const ids = readFileSync(thread.path, "utf8").trim().split("\n").map(line => JSON.parse(line).id);
+		expect(ids).toEqual([thread.sessionId, "u1", "a1"]);
+		expect(readFileSync(parent, "utf8")).toBe(before);
+		expect(await threadReplies(thread.path, "a1")).toBe(0);
+	});
+
+	test("a reply the file does not hold yet starts no thread", async () => {
+		await expect(writeThreadFile(sessionFile([header, prompt]), "a1")).rejects.toThrow("not in the session's file yet");
+	});
+
+	test("a thread's replies are the prompts sent in it after its reply", async () => {
+		const thread = await writeThreadFile(sessionFile([header, prompt, reply]), "a1");
+		writeFileSync(thread.path, `${later.map(entry => JSON.stringify(entry)).join("\n")}\n`, { flag: "a" });
+		expect(await threadReplies(thread.path, "a1")).toBe(1);
 	});
 });

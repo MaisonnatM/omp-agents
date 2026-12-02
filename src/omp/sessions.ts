@@ -1,8 +1,11 @@
-/** omp's session files: listing them, renaming one, and reading whether a process left one mid-turn. */
+/** omp's session files: listing them, renaming one, copying one's history into a thread, and reading whether a process left one mid-turn. */
+import { writeFile } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join } from "node:path";
+import { isObject } from "../json";
 import { oneLine } from "../session-entries";
 import type { SessionSource } from "../shared/sessions";
 import { promptAuthor } from "../shared/transcript";
+import { isUserPrompt } from "../transcript";
 import { dirs, exitDiagnostics, listing, loader, sessionEntries, sessionManager, storage } from "./modules";
 import type { FileEntry, SessionInfo } from "./module-types/session";
 
@@ -199,4 +202,47 @@ export async function endsMidTurn(sessionFile: string): Promise<boolean> {
 	// omp passes the session's model as the fallback; any model makes this answer cover every case omp repairs.
 	const anyModel = { api: "", provider: "", model: "" };
 	return exitDiagnostics.createInterruptedTurnAbortMessage(branch.reverse(), anyModel) !== undefined;
+}
+
+/** A thread's new session file: where it is, its session id, and the session id of the file it copied. */
+export interface ThreadFile {
+	path: string;
+	sessionId: string;
+	parentSessionId: string;
+}
+
+/**
+ * Write a new omp session file beside `parentFile` holding that file's entries on the path from its root through entry
+ * `anchorEntryId`, the reply a thread starts on, which ends the new file. Its header names `parentFile` as its parent, as
+ * the files omp branches do. It copies only what `parentFile` holds now, so it works while that session's turn runs, and
+ * only reads `parentFile`. `now` stamps the new file.
+ */
+export async function writeThreadFile(parentFile: string, anchorEntryId: string, now: Date = new Date()): Promise<ThreadFile> {
+	const entries = await loader.loadEntriesFromFile(parentFile);
+	const header = entries.find(entry => entry.type === "session");
+	if (!header) throw new Error("the session file has no header yet");
+	const byId = new Map(entries.filter(entry => entry.type !== "session").map(entry => [entry.id, entry]));
+	const branch: FileEntry[] = [];
+	const seen = new Set<string>();
+	for (let entry = byId.get(anchorEntryId); entry && !seen.has(entry.id); entry = entry.parentId ? byId.get(entry.parentId) : undefined) {
+		seen.add(entry.id);
+		// A label marks an entry on the parent's tree, which the thread does not share.
+		if (entry.type !== "label") branch.push(entry);
+	}
+	if (branch.length === 0) throw new Error("the reply is not in the session's file yet");
+	const sessionId = Bun.randomUUIDv7();
+	const timestamp = now.toISOString();
+	const path = join(dirname(parentFile), `${timestamp.replace(/[:.]/g, "-")}_${sessionId}.jsonl`);
+	const lines = [{ type: "session", version: header.version ?? 3, id: sessionId, timestamp, cwd: header.cwd, parentSession: parentFile }, ...branch.reverse()];
+	await writeFile(path, `${lines.map(line => JSON.stringify(line)).join("\n")}\n`, { flag: "wx" });
+	return { path, sessionId, parentSessionId: header.id };
+}
+
+/** How many prompts thread file `path` holds after reply `anchorEntryId`, the last entry it copied: the user's prompts, not those omp adds itself. */
+export async function threadReplies(path: string, anchorEntryId: string): Promise<number> {
+	const entries = await loader.loadEntriesFromFile(path);
+	const after = entries.slice(entries.findIndex(entry => entry.id === anchorEntryId) + 1);
+	return after.filter(entry =>
+		entry.type === "message" ? isObject(entry.message) && !entry.message.synthetic && isUserPrompt(entry.message) : entry.type === "custom_message" && isUserPrompt(entry),
+	).length;
 }

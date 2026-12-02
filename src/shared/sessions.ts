@@ -378,8 +378,8 @@ export const worksOn = (links: Pick<RosterHost, "pullRequests">, item: WorkItem)
  * its first message, on `branch` when it names one, else in `cwd` as it is, on `model` when it names one, else on omp's
  * default, at thinking level `thinking` when it names one, through skill `skill`, the one pinned in the settings,
  * when it names one, and linked to `subject` from its start, before its tool calls name it; a fork holding the view's
- * history before the user prompt `entryId`, its file left untouched; or past session `sessionId` continued in its own
- * file, as `omp --resume` does.
+ * history before the user prompt `entryId`, its file left untouched; a thread holding the view's history through the
+ * reply `entryId`, its file left untouched too; or past session `sessionId` continued in its own file, as `omp --resume` does.
  */
 export type StartRequest =
 	| {
@@ -406,6 +406,7 @@ export type StartRequest =
 			reachOwner: boolean;
 	  }
 	| { kind: "fork"; view: View; entryId: string }
+	| { kind: "thread"; view: View; entryId: string }
 	| { kind: "resume"; sessionId: string };
 /** A `start` of a new session. */
 export type NewSessionRequest = Extract<StartRequest, { kind: "new" }>;

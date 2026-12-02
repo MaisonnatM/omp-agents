@@ -224,12 +224,12 @@ export class SessionFiles {
 	/**
 	 * The listed files that a listed fork copies from their first prompt on, such as the one a retried last prompt left
 	 * behind: the past list shows the fork alone. A fork that is an `omp -p` run, or that starts with another prompt, keeps
-	 * its parent listed.
+	 * its parent listed, and so does a thread, which `thread` names, since it goes on beside its parent rather than in its place.
 	 */
-	#forkedOff(): Set<string> {
+	#forkedOff(thread: (sessionId: string) => boolean): Set<string> {
 		const parents = new Set<string>();
 		for (const file of this.#files) {
-			if (!file.forkOf || file.empty || this.facts.headless(file.path)) continue;
+			if (!file.forkOf || file.empty || this.facts.headless(file.path) || thread(file.id)) continue;
 			const parent = this.#byPath.get(file.forkOf);
 			if (parent && parent.firstPrompt === file.firstPrompt) parents.add(parent.path);
 		}
@@ -241,13 +241,16 @@ export class SessionFiles {
 	 * first, without the `omp -p` runs that other sessions start, without the sessions omp went on with in another file,
 	 * whose copy lists in their place unless it is such a run, and without the files a fork copied (see {@link #forkedOff}).
 	 * `interrupted` names the omp sessions that stopped without End session, and `endOf` says why the dashboard ended one.
+	 * `thread` names the threads: one lists under the reply it started on, so not here while its parent's file is listed,
+	 * and never takes its parent's place.
 	 * A row whose file, facts, interruption, and end did not change since the last call is the same object, so a caller can skip it by identity.
 	 */
-	past(hidden: (sessionId: string) => boolean, interrupted: (sessionId: string) => boolean, endOf: (sessionId: string) => EndCause | null): PastSession[] {
-		const forkedOff = this.#forkedOff();
+	past(hidden: (sessionId: string) => boolean, interrupted: (sessionId: string) => boolean, endOf: (sessionId: string) => EndCause | null, thread: (sessionId: string) => boolean): PastSession[] {
+		const forkedOff = this.#forkedOff(thread);
 		return this.#files
 			.filter(session => {
 				if (session.empty || hidden(session.id) || this.facts.headless(session.path) || forkedOff.has(session.path)) return false;
+				if (thread(session.id) && session.forkOf && this.#byPath.has(session.forkOf)) return false;
 				const copy = this.#continued.get(session.path);
 				return copy === undefined || this.facts.headless(copy);
 			})

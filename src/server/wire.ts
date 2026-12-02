@@ -205,10 +205,11 @@ function parseStartRequest(value: Record<string, unknown>): Parsed<StartRequest>
 	switch (value.kind) {
 		case "new":
 			return parseNewSessionRequest(value);
-		case "fork": {
+		case "fork":
+		case "thread": {
 			const view = parseView(value.view);
-			const { entryId } = value;
-			return view && typeof entryId === "string" && entryId ? { ok: { kind: "fork", view: view.ok, entryId } } : null;
+			const { kind, entryId } = value;
+			return view && typeof entryId === "string" && entryId ? { ok: { kind, view: view.ok, entryId } } : null;
 		}
 		case "resume": {
 			const { sessionId } = value;

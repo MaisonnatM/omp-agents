@@ -19,7 +19,7 @@ import { ompSandboxes } from "../omp/isolation";
 import { keptSessions } from "../omp/rpc";
 import { renameSessionFile } from "../omp/sessions";
 import { listPrice, stopStats } from "../omp/stats";
-import { activityDb, displayPath, endedWorktreesFile, foldCheckpointsDb, HOME, interruptedFile, machineFile, noticesFile, oldWorkspacesFile, pinsFile, preferencesFile, privateSessionsDir, processesFile, projectTrustFile, resourcesDir, reviewDraftsFile, routinesFile, scheduledFile, sessionEndInboxDir, sessionEndsFile, serverLockFile, settingsSyncFile, settingsSyncRepo, sourceControlFile, watchedSessionsFile, workspaceFor, workspacesFile } from "../paths";
+import { activityDb, displayPath, endedWorktreesFile, foldCheckpointsDb, HOME, interruptedFile, machineFile, noticesFile, oldWorkspacesFile, pinsFile, preferencesFile, privateSessionsDir, processesFile, projectTrustFile, resourcesDir, reviewDraftsFile, routinesFile, scheduledFile, sessionEndInboxDir, sessionEndsFile, serverLockFile, settingsSyncFile, settingsSyncRepo, sourceControlFile, threadsFile, watchedSessionsFile, workspaceFor, workspacesFile } from "../paths";
 import { type ModuleChanges, moduleJoins, openModules, type StoredModuleId } from "../modules";
 import { listReviewComments, listReviews, postReview, readReviewTarget, viewerLogin } from "../pull-request-review";
 import { worktreeAt } from "../git";
@@ -51,6 +51,7 @@ import type { PrivateDeleting, SetAsideChange } from "../shared/notices";
 import { noticeSources } from "./notice-sources";
 import { OwnerLock } from "../../templates/omp/agent/extensions/github/owner-lock";
 import { PinsFile } from "./pins-file";
+import { Threads } from "./threads";
 import { PrivateSessions } from "./private-sessions";
 import { PreferencesFile } from "./preferences-file";
 import { ProcessSettingsFile } from "./process-settings-file";
@@ -87,7 +88,7 @@ import { ACTIVITY_KEPT_DAYS, ActivityStore } from "./activity-store";
 import { DAY_MS } from "../shared/days";
 import { Dictation } from "./dictation";
 import { createClientHandler } from "./socket";
-import { createStarter, reattachAll, type SessionJoin } from "./start";
+import { createStarter, joinAll, reattachAll, type SessionJoin } from "./start";
 import type { JsonInboxDir } from "./json-inbox";
 import { unattendedWork } from "./unattended-work";
 import { UsagePoll } from "./usage-poll";
@@ -114,6 +115,7 @@ export class Dashboard {
 	readonly #scheduled = new ScheduledFile(scheduledFile);
 	readonly #workspaces: WorkspacesFile;
 	readonly #pins = new PinsFile(pinsFile);
+	readonly #threads = new Threads(threadsFile, sessionId => this.#files.savedOf(sessionId), () => this.#broadcasts.pushList("threads"));
 	readonly #privateSessions = new PrivateSessions({ root: privateSessionsDir, unpin: sessionIds => void this.#lists.apply("pins", { op: "unpin", sessionIds }) });
 	readonly #processSettings = new ProcessSettingsFile(processesFile);
 	readonly #resourceHistory = new ResourceHistory(resourcesDir);
@@ -297,12 +299,13 @@ export class Dashboard {
 			merges: { msg: () => ({ t: "merges", list: [...this.#mergeQueue.list] }) },
 			jobs: { msg: () => ({ t: "jobs", jobs: this.#sessions.jobs() }) },
 			"review-drafts": { msg: () => ({ t: "review-drafts", list: this.#reviewDrafts.list }), apply: edit => this.#reviewDrafts.edit(edit) },
+			threads: { msg: () => ({ t: "threads", list: [...this.#threads.list] }) },
 		}, modules, kind => this.#broadcasts.pushList(kind)));
 		const past = () => {
 			const live = sessions.sessionIds();
 			// Telling the ends which sessions run first forgets the cause of one that runs again.
 			this.#sessionEnds.running(live);
-			return files.past(id => live.has(id) || this.#watched.has(id), id => interrupted.has(id), id => this.#sessionEnds.of(id));
+			return files.past(id => live.has(id) || this.#watched.has(id), id => interrupted.has(id), id => this.#sessionEnds.of(id), id => this.#threads.has(id));
 		};
 		const broadcasts = (this.#broadcasts = new Broadcasts({
 			roster: () => {
@@ -336,6 +339,7 @@ export class Dashboard {
 			savedFile: files.pathOf,
 			factsFor: factsOf,
 			onStarted: () => broadcasts.syncRoster(),
+			onThread: link => this.#threads.record(link),
 			workspaceOf,
 			joinProject: (projectId, sessionId) => applyModuleNow("projects", { op: "join", projectId, sessionId }),
 			claimSteps: (projectId, stepIds, sessionId) => applyModuleNow("projects", { op: "claim-steps", projectId, stepIds, sessionId }),
@@ -690,7 +694,7 @@ export class Dashboard {
 
 	/** How `request` joins the server as session `instanceId`: as a Review session or plain; any loads what the modules the user left on join with, and can wait on another session, resume a past one, move itself, schedule follow-ups to itself, and keep its Workspace's routines. */
 	#joinFor(request: StartRequest, instanceId: string): SessionJoin {
-		const joins = [
+		return joinAll([
 			this.#reviewDrafts.join(request),
 			this.#moves.join(instanceId),
 			this.#waits.join(instanceId),
@@ -699,13 +703,7 @@ export class Dashboard {
 			this.#routineTools.join(instanceId),
 			this.#prFollowers.watches.join(instanceId),
 			...moduleJoins(this.#preferences.value),
-		];
-		return {
-			rpc: { args: joins.flatMap(join => join.rpc.args), tools: joins.flatMap(join => join.rpc.tools) },
-			attach: session => {
-				for (const join of joins) join.attach(session);
-			},
-		};
+		]);
 	}
 
 	/**
@@ -763,6 +761,7 @@ export class Dashboard {
 	#onFilesChanged(): void {
 		this.#views.sync();
 		this.#broadcasts.pushPast();
+		void this.#threads.refresh();
 		// The first scan reads every transcript; the list shows before it finishes.
 		void this.#files.refreshFacts().then(changed => {
 			if (changed) this.#broadcasts.pushAll();

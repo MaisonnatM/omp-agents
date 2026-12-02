@@ -1,5 +1,6 @@
-/** Starting a dashboard session: a new one, a fork of a transcript, or a past session resumed. All three spawn omp the same way. */
+/** Starting a dashboard session: a new one, a fork or a thread of a transcript, or a past session resumed. All of them spawn omp the same way. */
 import { statSync } from "node:fs";
+import { rm } from "node:fs/promises";
 import { withPinnedSkill } from "../commands";
 import { recordedCwd } from "../dashboard-process";
 import { DashboardSession, type DashboardUpdate } from "../dashboard-session";
@@ -7,11 +8,12 @@ import { checkoutDir } from "../git";
 import { errorText } from "../json";
 import { endedTurn, type LiveSession, skipRefused } from "../live-session";
 import { type AdmittedLaunch, keptSessions, type RpcLaunch } from "../omp/rpc";
-import { continuationOf } from "../omp/sessions";
+import { continuationOf, writeThreadFile } from "../omp/sessions";
 import { directoryOf, displayPath } from "../paths";
 import { formatOf } from "../session-formats";
 import type { PullRequest } from "../shared/github";
 import { type NewSessionRequest, type PromptImage, type SessionFacts, type StartFailure, type StartRequest, type StartResult, type TaskOwner, type View } from "../shared/sessions";
+import type { ThreadLink } from "../shared/threads";
 import { pullRequestTask, taskConflict, taskIdentity } from "../task-claims";
 import { portFromEnv } from "./address";
 import type { LiveSessions } from "./live-sessions";
@@ -24,12 +26,24 @@ export interface SessionJoin {
 	attach(session: { instanceId: string; sessionId: string; cwd: string }): void;
 }
 
+/** One join that does what each of `joins` does: omp launches with all their arguments and tools, and each links the session. */
+export function joinAll(joins: readonly SessionJoin[]): SessionJoin {
+	return {
+		rpc: { args: joins.flatMap(join => join.rpc.args), tools: joins.flatMap(join => join.rpc.tools) },
+		attach: session => {
+			for (const join of joins) join.attach(session);
+		},
+	};
+}
+
 interface Started {
 	session: DashboardSession;
 	/** The text of the prompt a fork branched at. */
 	prompt: string | null;
 	/** A new session's first message, sent once the session is in the registry. */
 	first?: { text: string; images: PromptImage[] };
+	/** The reply a thread started on, linked to the thread once it is in the registry. */
+	thread?: Omit<ThreadLink, "sessionId">;
 	discard?: () => Promise<void>;
 }
 
@@ -47,6 +61,8 @@ export interface StartEnv {
 	factsFor(sessionId: string): SessionFacts;
 	/** Called once a started session is in the registry. */
 	onStarted(): void;
+	/** Links a thread that just started to the reply it started on. */
+	onThread(link: ThreadLink): void;
 	/** The workspace directory `cwd` counts in, asking git when it was not asked about yet. */
 	workspaceOf(cwd: string): Promise<string>;
 	/** Joins session `sessionId`, which a new session started for project `projectId`, to that project; throws when the project refuses it. */
@@ -170,6 +186,22 @@ export function createStarter(env: StartEnv): Starter & { ownersOf(request: Star
 				if (env.privateSessions.holds(source)) return { error: "Cannot fork: a private session is deleted when it ends, so nothing copies it." };
 				return launch(request, "Cannot fork", async (id, emit, rpc) => DashboardSession.fork(id, source, request.entryId, rpc, emit));
 			}
+			case "thread": {
+				const source = env.pathFor(request.view);
+				if (!source) return { error: "Cannot start a thread: this session's file is not known yet." };
+				if (formatOf(source).source !== "omp") return { error: "Cannot start a thread: this session is read-only. Only omp sessions have threads here." };
+				if (env.privateSessions.holds(source)) return { error: "Cannot start a thread: a private session is deleted when it ends, so nothing copies it." };
+				return launch(request, "Cannot start a thread", async (id, emit, rpc) => {
+					const thread = await writeThreadFile(source, request.entryId);
+					try {
+						return { session: await DashboardSession.resume(id, thread.path, rpc, emit), prompt: null, thread: { parentSessionId: thread.parentSessionId, anchorEntryId: request.entryId } };
+					} catch (error) {
+						// A copy no thread opened would list as a fork of its session.
+						await rm(thread.path, { force: true });
+						throw error;
+					}
+				});
+			}
 			case "resume": {
 				const { sessionId } = request;
 				if (sessions.sessionIds().has(sessionId) || resuming.has(sessionId)) return { error: "This session is already running." };
@@ -274,6 +306,7 @@ export function createStarter(env: StartEnv): Starter & { ownersOf(request: Star
 			}
 		}
 		outcome.join.attach(session);
+		if (outcome.started.thread) env.onThread({ sessionId: session.sessionId, ...outcome.started.thread });
 		// The new session's first message goes in once it is in the registry, where its events find their view.
 		if (first) void session.prompt(null, first.text, first.images, "steer").catch(skipRefused);
 		// Asked before the roster lists the session, so that its first row already counts in its workspace.
