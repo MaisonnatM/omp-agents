@@ -20,7 +20,7 @@ function pageOf(raw: unknown): ReviewPage | null {
 /** `review-pages` fences: each a JSON array of `{label, url, note?}`, keeping only addresses on this computer, each once, up to {@link MAX_REVIEW_PAGES}. */
 const pages = fencedList({ language: "review-pages", itemOf: pageOf, keyOf: page => page.url, max: MAX_REVIEW_PAGES });
 
-export const { parse: parseReviewPages, latest: latestReviewPages, same: samePages } = pages;
+export const { parse: parseReviewPages, latest: latestReviewPages, find: findReviewPage, same: samePages } = pages;
 
 /** A **Review visuals** click on a reply: the live session whose Browser opens `pages` as tabs. */
 interface ReviewRequest {

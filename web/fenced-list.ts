@@ -14,6 +14,8 @@ export interface FencedList<T> {
 	parse: (source: string) => T[] | null;
 	/** The items of the last valid fence in a settled agent reply; empty before one. */
 	latest: (items: readonly Item[]) => T[];
+	/** The newest item, across every valid fence of the settled agent replies, that `test` accepts; `null` when none does. */
+	find: (items: readonly Item[], test: (item: T) => boolean) => T | null;
 	/** Whether two lists hold the same items with the same fields, in the same order, so a reader renders only when the list changes. */
 	same: (a: readonly T[], b: readonly T[]) => boolean;
 }
@@ -37,17 +39,28 @@ export function fencedList<T extends object>({ language, itemOf, keyOf, max }: F
 		const keys = items.map(keyOf);
 		return items.filter((_, at) => keys.indexOf(keys[at]!) === at).slice(0, max);
 	};
-	const latest = (items: readonly Item[]): T[] => {
+	// Each valid fence's list in the settled agent replies, newest first.
+	function* lists(items: readonly Item[]): Generator<T[]> {
 		for (let at = items.length - 1; at >= 0; at--) {
 			const item = items[at]!;
 			if (item.kind !== "assistant" || item.streaming) continue;
 			for (const match of [...item.text.matchAll(fence)].reverse()) {
 				const list = parse(match[1]!);
-				if (list !== null) return list;
+				if (list !== null) yield list;
 			}
 		}
+	}
+	const latest = (items: readonly Item[]): T[] => {
+		for (const list of lists(items)) return list;
 		return [];
 	};
+	const find = (items: readonly Item[], test: (item: T) => boolean): T | null => {
+		for (const list of lists(items)) {
+			const hit = list.find(test);
+			if (hit) return hit;
+		}
+		return null;
+	};
 	const same = (a: readonly T[], b: readonly T[]): boolean => a.length === b.length && a.every((item, at) => sameFields(item, b[at]!));
-	return { parse, latest, same };
+	return { parse, latest, find, same };
 }

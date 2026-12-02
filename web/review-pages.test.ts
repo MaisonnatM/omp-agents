@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import type { Item } from "../src/shared/transcript";
 import { MAX_REVIEW_PAGES } from "../src/shared/session-visuals";
-import { latestReviewPages, parseReviewPages, samePages } from "./review-pages";
+import { findReviewPage, latestReviewPages, parseReviewPages, samePages } from "./review-pages";
 
 const reply = (id: string, text: string, streaming = false): Item => ({ id, kind: "assistant", text, streaming, entryId: null, suggestions: [] });
 const fence = (pages: unknown): string => `Done.\n\n\`\`\`review-pages\n${JSON.stringify(pages)}\n\`\`\``;
@@ -62,5 +62,17 @@ describe("samePages", () => {
 		expect(samePages([home], [{ ...home, note: "Open the menu" }])).toBe(false);
 		expect(samePages([home, menu], [menu, home])).toBe(false);
 		expect(samePages([home], [home, menu])).toBe(false);
+	});
+});
+
+describe("findReviewPage", () => {
+	test("finds a page an older reply listed, past newer lists without one, and skips a streaming reply", () => {
+		const items = [
+			reply("a", fence([{ label: "Playground", url: "http://localhost:20001/playground" }])),
+			reply("b", fence([{ label: "Settings", url: "http://localhost:20001/#settings" }])),
+			reply("c", fence([{ label: "New playground", url: "http://localhost:20002/playground" }]), true),
+		];
+		expect(findReviewPage(items, page => page.url.includes("playground"))?.url).toBe("http://localhost:20001/playground");
+		expect(findReviewPage(items, page => page.label === "Nowhere")).toBeNull();
 	});
 });
