@@ -194,7 +194,8 @@ export function reduce(state: DashboardState, action: Action): DashboardState {
 			return { ...state, hosts, rosterError: action.error, lastHosts: rememberHosts(state.lastHosts, hosts, state.layout), models: liveModels(state.models, hosts) };
 		}
 		case "past":
-			return { ...state, past: applyDelta(state.past, action.reset, action.sessions, session => session.sessionId, action.removed).sort(newestPastFirst), listed: true };
+			// A sorted copy: sorting applyDelta's list in place would move rows under the index it keeps for the next delta, which then overwrites the wrong row.
+			return { ...state, past: applyDelta(state.past, action.reset, action.sessions, session => session.sessionId, action.removed).toSorted(newestPastFirst), listed: true };
 		case "started": {
 			if (!pendingStart(state.starts, action.reqId)) return state;
 			const starts = settleStart(state.starts, action.reqId, action.result);

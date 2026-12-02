@@ -19,7 +19,7 @@ import { ompSandboxes } from "../omp/isolation";
 import { keptSessions } from "../omp/rpc";
 import { renameSessionFile } from "../omp/sessions";
 import { listPrice, stopStats } from "../omp/stats";
-import { activityDb, displayPath, endedWorktreesFile, foldCheckpointsDb, HOME, interruptedFile, machineFile, noticesFile, oldWorkspacesFile, pinsFile, preferencesFile, privateSessionsDir, processesFile, projectTrustFile, resourcesDir, reviewDraftsFile, routinesFile, scheduledFile, sessionEndInboxDir, sessionEndsFile, serverLockFile, settingsSyncFile, settingsSyncRepo, sourceControlFile, workspaceFor, workspacesFile } from "../paths";
+import { activityDb, displayPath, endedWorktreesFile, foldCheckpointsDb, HOME, interruptedFile, machineFile, noticesFile, oldWorkspacesFile, pinsFile, preferencesFile, privateSessionsDir, processesFile, projectTrustFile, resourcesDir, reviewDraftsFile, routinesFile, scheduledFile, sessionEndInboxDir, sessionEndsFile, serverLockFile, settingsSyncFile, settingsSyncRepo, sourceControlFile, watchedSessionsFile, workspaceFor, workspacesFile } from "../paths";
 import { type ModuleChanges, moduleJoins, openModules, type StoredModuleId } from "../modules";
 import { listReviewComments, listReviews, postReview, readReviewTarget, viewerLogin } from "../pull-request-review";
 import { worktreeAt } from "../git";
@@ -38,6 +38,7 @@ import { Broadcasts } from "./broadcasts";
 import { EndInbox } from "./end-inbox";
 import type { Guards } from "./http";
 import { InterruptedSessions } from "./interrupted";
+import { WatchedSessions } from "./watched-sessions";
 import { IsolationSweep } from "./isolation-sweep";
 import { ListRegistry } from "./list-registry";
 import { LiveSessions, type SessionUpdate } from "./live-sessions";
@@ -107,6 +108,7 @@ export class Dashboard {
 	readonly #interrupted = new InterruptedSessions(interruptedFile, () => void this.#notices.check(STOPPED_KINDS));
 	readonly #endedWorktrees = new EndedWorktrees(endedWorktreesFile);
 	readonly #sessionEnds = new SessionEnds(sessionEndsFile);
+	readonly #watched = new WatchedSessions(watchedSessionsFile);
 	readonly #modules = openModules();
 	readonly #routines = new RoutinesFile(routinesFile);
 	readonly #scheduled = new ScheduledFile(scheduledFile);
@@ -296,10 +298,18 @@ export class Dashboard {
 			jobs: { msg: () => ({ t: "jobs", jobs: this.#sessions.jobs() }) },
 			"review-drafts": { msg: () => ({ t: "review-drafts", list: this.#reviewDrafts.list }), apply: edit => this.#reviewDrafts.edit(edit) },
 		}, modules, kind => this.#broadcasts.pushList(kind)));
-		// Telling the ends which sessions run first forgets the cause of one that runs again.
-		const past = () => (this.#sessionEnds.running(sessions.sessionIds()), files.past(sessions.sessionIds(), id => interrupted.has(id), id => this.#sessionEnds.of(id)));
+		const past = () => {
+			const live = sessions.sessionIds();
+			// Telling the ends which sessions run first forgets the cause of one that runs again.
+			this.#sessionEnds.running(live);
+			return files.past(id => live.has(id) || this.#watched.has(id), id => interrupted.has(id), id => this.#sessionEnds.of(id));
+		};
 		const broadcasts = (this.#broadcasts = new Broadcasts({
-			roster: () => ({ hosts: sessions.rows(factsOf), error: this.#rosterError }),
+			roster: () => {
+				const hosts = sessions.rows(factsOf);
+				this.#watched.note(hosts.flatMap(host => (host.control.phase === "live" && host.control.readOnly ? [host.sessionId] : [])));
+				return { hosts, error: this.#rosterError };
+			},
 			past,
 			lists,
 			publish: (topic, json) => void this.#publisher?.publish(topic, json),

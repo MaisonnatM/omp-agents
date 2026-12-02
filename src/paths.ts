@@ -29,6 +29,8 @@ export const interruptedFile = join(configDir, "interrupted.json");
 export const endedWorktreesFile = join(configDir, "ended-worktrees.json");
 /** Why the dashboard ended each session, by session id, which a past session's header shows, beside {@link tokenFile}. */
 export const sessionEndsFile = join(configDir, "session-ends.json");
+/** The terminal sessions the dashboard could only watch, which the past list leaves out, beside {@link tokenFile}. */
+export const watchedSessionsFile = join(configDir, "watched-sessions.json");
 /** Active explicit task owners shared by every dashboard port, beside {@link tokenFile}. */
 export const taskClaimsFile = join(configDir, "task-claims.json");
 /**

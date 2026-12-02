@@ -237,17 +237,17 @@ export class SessionFiles {
 	}
 
 	/**
-	 * The saved sessions that no live session continues, newest first, without the `omp -p` runs that other sessions start,
-	 * without the sessions omp went on with in another file, whose copy lists in their place unless it is such a run, and
-	 * without the files a fork copied (see {@link #forkedOff}).
+	 * The saved sessions that `hidden` does not name (the live ones, and the ones the dashboard could only watch), newest
+	 * first, without the `omp -p` runs that other sessions start, without the sessions omp went on with in another file,
+	 * whose copy lists in their place unless it is such a run, and without the files a fork copied (see {@link #forkedOff}).
 	 * `interrupted` names the omp sessions that stopped without End session, and `endOf` says why the dashboard ended one.
 	 * A row whose file, facts, interruption, and end did not change since the last call is the same object, so a caller can skip it by identity.
 	 */
-	past(liveSessionIds: ReadonlySet<string>, interrupted: (sessionId: string) => boolean, endOf: (sessionId: string) => EndCause | null): PastSession[] {
+	past(hidden: (sessionId: string) => boolean, interrupted: (sessionId: string) => boolean, endOf: (sessionId: string) => EndCause | null): PastSession[] {
 		const forkedOff = this.#forkedOff();
 		return this.#files
 			.filter(session => {
-				if (session.empty || liveSessionIds.has(session.id) || this.facts.headless(session.path) || forkedOff.has(session.path)) return false;
+				if (session.empty || hidden(session.id) || this.facts.headless(session.path) || forkedOff.has(session.path)) return false;
 				const copy = this.#continued.get(session.path);
 				return copy === undefined || this.facts.headless(copy);
 			})

@@ -39,8 +39,8 @@ function setup() {
 	return { root, project, claude, codex, files: new SessionFiles([ompFormat(join(root, "omp")), claudeCodeFormat(claude), codexFormat(codex)]) };
 }
 
-const titles = (files: SessionFiles): (string | null)[] => files.past(new Set(), () => false, () => null).map(session => session.title);
-const pastIds = (files: SessionFiles): string[] => files.past(new Set(), () => false, () => null).map(session => session.sessionId);
+const titles = (files: SessionFiles): (string | null)[] => files.past(() => false, () => false, () => null).map(session => session.title);
+const pastIds = (files: SessionFiles): string[] => files.past(() => false, () => false, () => null).map(session => session.sessionId);
 
 /** One message entry of an omp session file, written at `time`. */
 const message = (id: string, parentId: string | null, time: string, role: "user" | "assistant", text: string) => ({
@@ -122,7 +122,7 @@ describe("SessionFiles", () => {
 		git("worktree", "add", "-q", "-b", "fix", linked);
 		writeLines(join(project, "linked.jsonl"), [{ type: "session", version: 3, id: "linked", timestamp: at, cwd: linked }, message("u1", null, at, "user", "hello"), message("a1", "u1", at, "assistant", "hi")]);
 		await files.scan();
-		expect(files.past(new Set(), () => false, () => null).map(session => session.workspace?.cwd)).toEqual([main]);
+		expect(files.past(() => false, () => false, () => null).map(session => session.workspace?.cwd)).toEqual([main]);
 	});
 
 	test("a refresh adds a file that appeared and drops one that is gone", async () => {
@@ -161,12 +161,12 @@ describe("SessionFiles", () => {
 		writeSession(a, "a", "first", 1_000_000);
 		writeSession(join(project, "b.jsonl"), "b", "second", 2_000_000);
 		await files.scan();
-		const [b1, a1] = files.past(new Set(), () => false, () => null);
-		const [b2, a2] = files.past(new Set(), () => false, () => null);
+		const [b1, a1] = files.past(() => false, () => false, () => null);
+		const [b2, a2] = files.past(() => false, () => false, () => null);
 		expect(b2).toBe(b1!);
 		expect(a2).toBe(a1!);
 
-		const [b3, a3] = files.past(new Set(), id => id === "a", () => null);
+		const [b3, a3] = files.past(() => false, id => id === "a", () => null);
 		expect(b3).toBe(b1!);
 		expect(a3).not.toBe(a1!);
 		expect(a3!.interrupted).toBe(true);
@@ -174,7 +174,7 @@ describe("SessionFiles", () => {
 		writeSession(a, "a", "first, renamed", 3_000_000);
 		files.touch(a);
 		await files.refresh();
-		const [a4, b4] = files.past(new Set(), id => id === "a", () => null);
+		const [a4, b4] = files.past(() => false, id => id === "a", () => null);
 		expect(b4).toBe(b1!);
 		expect(a4!.title).toBe("first, renamed");
 	});
@@ -183,12 +183,12 @@ describe("SessionFiles", () => {
 		const { project, files } = setup();
 		writeSession(join(project, "a.jsonl"), "a", "first", 1_000_000);
 		await files.scan();
-		const [before] = files.past(new Set(), () => false, () => null);
+		const [before] = files.past(() => false, () => false, () => null);
 		expect(before!.ended).toBeNull();
-		const [after] = files.past(new Set(), () => false, id => (id === "a" ? "idle" : null));
+		const [after] = files.past(() => false, () => false, id => (id === "a" ? "idle" : null));
 		expect(after).not.toBe(before!);
 		expect(after!.ended).toBe("idle");
-		const [interrupted] = files.past(new Set(), () => true, () => "idle");
+		const [interrupted] = files.past(() => false, () => true, () => "idle");
 		expect(interrupted!.ended).toBeNull();
 	});
 
@@ -211,7 +211,7 @@ describe("SessionFiles", () => {
 		utimesSync(codexFile, 3_000, 3_000);
 
 		expect(await files.scan()).toBe(true);
-		const rows = files.past(new Set(), () => true, () => null);
+		const rows = files.past(() => false, () => true, () => null);
 		expect(rows.map(row => [row.title, row.source, row.interrupted])).toEqual([
 			["add a test", "codex", false],
 			["fix the login", "claude-code", false],
@@ -231,7 +231,7 @@ describe("SessionFiles", () => {
 		expect(pastIds(files)).toEqual(["copy"]);
 		expect(files.pathOf("orig")).toBe(original);
 		await files.refreshFacts();
-		expect(files.past(new Set(), () => false, () => null).map(row => row.pullRequests.map(pr => `${pr.owner}/${pr.repo}#${pr.number}`))).toEqual([["acme/app#7"]]);
+		expect(files.past(() => false, () => false, () => null).map(row => row.pullRequests.map(pr => `${pr.owner}/${pr.repo}#${pr.number}`))).toEqual([["acme/app#7"]]);
 		expect(await files.scan()).toBe(false);
 		expect(pastIds(files)).toEqual(["copy"]);
 	});
