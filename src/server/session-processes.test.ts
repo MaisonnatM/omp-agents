@@ -94,8 +94,8 @@ function computer(services: UnitSnapshot[] = [BROWSER_UNIT, API_UNIT]) {
 			state.ps = state.ps.filter(line => !processes.has(Number(line.trim().split(/\s+/)[0])));
 		},
 		sessions: () => state.sessions,
-		endSession: async instanceId => {
-			stopped.push(`session ${instanceId}`);
+		endSession: async (instanceId, because) => {
+			stopped.push(`session ${instanceId} ${because}`);
 			state.sessions = state.sessions.filter(session => session.instanceId !== instanceId);
 		},
 		lastWrittenAt: instanceId => state.written.get(instanceId) ?? null,
@@ -224,9 +224,9 @@ describe("SessionProcessWatch", () => {
 		await watch.tick();
 		expect(stopped).toEqual([]);
 		await tickAt(120 + 24 * 60);
-		expect(stopped).toEqual(["session a"]);
+		expect(stopped).toEqual(["session a idle"]);
 		await tickAt(200 + 24 * 60);
-		expect(stopped).toEqual(["session a"]);
+		expect(stopped).toEqual(["session a idle"]);
 	});
 
 	test("a server a session's command left running in the background lists and stops as that session's job, and a keeper's tree does not", async () => {
@@ -271,7 +271,7 @@ describe("SessionProcessWatch", () => {
 		expect(stopped).toEqual([]);
 		await tickAt(24 * 60);
 		await tickAt(48 * 60);
-		expect(stopped).toEqual(["session a"]);
+		expect(stopped).toEqual(["session a idle"]);
 	});
 
 	test("an omp no server lists ends after the grace, or on a Stop, while another live server's never does", async () => {
@@ -348,10 +348,10 @@ describe("SessionProcessWatch", () => {
 		await tickAt(59);
 		expect(stopped).toEqual([]);
 		await tickAt(60);
-		expect(stopped).toEqual(["session a"]);
+		expect(stopped).toEqual(["session a idle"]);
 		state.sessions = [{ ...B, status: "idle" }];
 		await tickAt(24 * 60 - 1);
-		expect(stopped).toEqual(["session a"]);
+		expect(stopped).toEqual(["session a idle"]);
 	});
 
 	test("a session that left the roster has its services and reparented jobs stopped once its omp exits, and not before", async () => {

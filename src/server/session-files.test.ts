@@ -179,6 +179,18 @@ describe("SessionFiles", () => {
 		expect(a4!.title).toBe("first, renamed");
 	});
 
+	test("an omp past row says why the dashboard ended it, and takes a new identity when that changes", async () => {
+		const { project, files } = setup();
+		writeSession(join(project, "a.jsonl"), "a", "first", 1_000_000);
+		await files.scan();
+		const [before] = files.past(new Set(), () => false, () => null);
+		expect(before!.ended).toBeNull();
+		const end = { cause: "idle" as const, at: 5 };
+		const [after] = files.past(new Set(), () => false, id => (id === "a" ? end : null));
+		expect(after).not.toBe(before!);
+		expect(after!.ended).toEqual(end);
+	});
+
 	test("Claude Code and Codex sessions list beside omp's, never interrupted, and their files' changes are touches", async () => {
 		const { project, claude, codex, files } = setup();
 		writeSession(join(project, "a.jsonl"), "a", "omp session", 1_000_000);

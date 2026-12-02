@@ -11,7 +11,7 @@ import { PrivateChip } from "./private-chip";
 import { cn } from "@/lib/utils";
 import { type RowStatus, rowStatusOf } from "../attention";
 import type { PaletteAction } from "../command-palette";
-import { END_LABELS, hostLabel, modeOf, pastLabel, PRIVATE_NOTE, SOURCE_LABELS, SPLIT_CLICK } from "../labels";
+import { hostLabel, modeOf, pastLabel, PRIVATE_NOTE, SOURCE_LABELS, SPLIT_CLICK } from "../labels";
 import type { OpenMode } from "../routing";
 import { sessionActions, type SessionEntry, type SessionRun } from "../session-actions";
 import { isPrivateHost, type RowPlacement, workspaceCwd, workspaceOf } from "../sessions";
@@ -243,15 +243,14 @@ export const PastRow = memo(function PastRow({ session, pinned, placement, showW
 	const { open: onOpen } = useDashboardActions();
 	const view: View = { kind: "past", sessionId: session.sessionId };
 	const label = pastLabel(session);
-	const { ended } = session;
 	return (
 		<RowMenu entry={{ kind: "past", session }} onScreen={placement !== "hidden"} pinned={pinned} onTogglePin={onTogglePin}>
 			<SessionButton
 				view={view}
 				label={label}
-				title={`${session.cwd}\nlast active ${new Date(session.modifiedAt).toLocaleString()}${ended ? `\n${END_LABELS[ended.cause]} ${new Date(ended.at).toLocaleString()}` : ""}`}
+				title={`${session.cwd}\nlast active ${new Date(session.modifiedAt).toLocaleString()}`}
 				badge={rowBadge(session, session.title !== null, showWorkspace)}
-				facts={sessionFacts([session.source !== "omp" && SOURCE_LABELS[session.source], !session.interrupted && ended !== null && END_LABELS[ended.cause]])}
+				facts={sessionFacts([session.source !== "omp" && SOURCE_LABELS[session.source]])}
 				when={session.modifiedAt}
 				dot={session.interrupted ? <IconPause aria-hidden={false} aria-label="Interrupted" className="size-3 shrink-0 text-warning-foreground" /> : undefined}
 				placement={placement}
