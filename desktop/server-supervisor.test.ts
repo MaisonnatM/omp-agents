@@ -132,14 +132,15 @@ describe("ServerSupervisor", () => {
 
 	test("keeps the last line an update's build printed when it went silent without an error", async () => {
 		const { dir, move, journal } = await handedOver(`console.log("attaching sessions"); setInterval(() => {}, 1000);`);
-		const supervisor = new ServerSupervisor({ command: { bun: process.execPath, args: ["server.ts"], cwd: dir, env: {}, port: PORT }, checkout: dir, readyTimeoutMs: 500 });
+		// The deadline runs from the spawn, so it must outlast Bun's start on a loaded machine, or the build has printed nothing yet.
+		const supervisor = new ServerSupervisor({ command: { bun: process.execPath, args: ["server.ts"], cwd: dir, env: {}, port: PORT }, checkout: dir, readyTimeoutMs: 3_000 });
 		const { promise: listening, resolve } = Promise.withResolvers<void>();
 		supervisor.start(event => event.kind === "listening" && resolve());
 		await listening;
 		await supervisor.stop();
 		expect(await headOf(dir)).toBe(move.from);
-		expect(journal.read()).toMatchObject({ state: "rolled-back", move, failed: { failure: "did not answer within 0.5 s", error: "attaching sessions" } });
-	});
+		expect(journal.read()).toMatchObject({ state: "rolled-back", move, failed: { failure: "did not answer within 3 s", error: "attaching sessions" } });
+	}, 20_000);
 
 	test("leaves the update alone when a server stops after it listened, before it announced a restart into the new build", async () => {
 		const { dir, move, journal } = await handedOver(`throw new TypeError("boom");`);
