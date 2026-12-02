@@ -92,7 +92,8 @@ export type Item = { at?: number } & (
 	 * The page shows nothing for it, but it opens a turn as a prompt does. `entryId` as a prompt's.
 	 */
 	| { id: string; kind: "dashboard"; text: string; entryId: string | null }
-	| { id: string; kind: "assistant"; text: string; streaming: boolean; suggestions: string[] }
+	/** `entryId`: the session-file entry holding the reply, which a thread can start on; `null` while the reply is not in the file yet. */
+	| { id: string; kind: "assistant"; text: string; streaming: boolean; suggestions: string[]; entryId: string | null }
 	/** The model's reasoning text. `streaming` while that reply is still arriving. A redacted block has no text and is left out. */
 	| { id: string; kind: "thinking"; text: string; streaming: boolean }
 	/**

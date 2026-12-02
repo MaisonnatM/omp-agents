@@ -310,7 +310,7 @@ export class Transcript {
 				return this.#upsert(promptItem(key, unwrapSkill(textOf(message.content)), { from: str(details.from) ?? null, entryId: null, ...imagesOf(message.content) }));
 			}
 			case "assistant":
-				return this.#applyAssistant(key, message, streaming);
+				return this.#applyAssistant(key, message, streaming, entryId);
 			case "toolResult": {
 				const callId = str(message.toolCallId);
 				if (callId) this.#settled.add(`tool:${callId}`);
@@ -323,14 +323,14 @@ export class Transcript {
 		}
 	}
 
-	#applyAssistant(key: string, message: Json, streaming: boolean): Item[] {
+	#applyAssistant(key: string, message: Json, streaming: boolean, entryId: string | null): Item[] {
 		const changed: Item[] = [];
 		const content = Array.isArray(message.content) ? message.content : [];
 		content.forEach((block, index) => {
 			if (!isObject(block)) return;
 			if (block.type === "text" && typeof block.text === "string" && block.text) {
 				const { body, suggestions } = splitSuggestions(block.text);
-				changed.push(...this.#upsert({ id: `${key}:${index}`, kind: "assistant", text: body, streaming, suggestions }));
+				changed.push(...this.#upsert({ id: `${key}:${index}`, kind: "assistant", text: body, streaming, suggestions, entryId }));
 			} else if (block.type === "thinking" && typeof block.thinking === "string" && block.thinking) {
 				changed.push(...this.#upsert({ id: `${key}:${index}`, kind: "thinking", text: block.thinking, streaming }));
 			} else if (block.type === "toolCall") {

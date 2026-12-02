@@ -42,7 +42,7 @@ describe("Transcript", () => {
 			type: "message_update",
 			assistantMessageEvent: { type: "text_delta", delta: "po", partial: assistant(200, [text("po")]) },
 		});
-		expect(streaming).toEqual([{ id: "m200:0", kind: "assistant", text: "po", streaming: true, suggestions: [], at: 200 }]);
+		expect(streaming).toEqual([{ id: "m200:0", kind: "assistant", text: "po", streaming: true, entryId: null, suggestions: [], at: 200 }]);
 
 		t.applyEntry({ type: "message", id: "e2", message: assistant(200, [text("pong")], { stopReason: "stop" }) });
 		// The relay delivers the last update after the local file already has the message.
@@ -51,7 +51,7 @@ describe("Transcript", () => {
 		expect(late).toEqual([]);
 		expect(t.items()).toEqual([
 			{ id: "m100", kind: "user", text: "say pong", skill: null, from: null, entryId: "e1", at: 100 },
-			{ id: "m200:0", kind: "assistant", text: "pong", streaming: false, suggestions: [], at: 200 },
+			{ id: "m200:0", kind: "assistant", text: "pong", streaming: false, entryId: "e2", suggestions: [], at: 200 },
 		]);
 	});
 
@@ -63,7 +63,7 @@ describe("Transcript", () => {
 
 		expect(update("po", call).map(item => item.id)).toEqual(["m200:0", "tool:c1"]);
 		expect(update("po", call)).toEqual([]);
-		expect(update("pong", call)).toEqual([{ id: "m200:0", kind: "assistant", text: "pong", streaming: true, suggestions: [], at: 200 }]);
+		expect(update("pong", call)).toEqual([{ id: "m200:0", kind: "assistant", text: "pong", streaming: true, entryId: null, suggestions: [], at: 200 }]);
 		expect(t.applyEvent({ type: "tool_execution_end", toolCallId: "c1", toolName: "bash", isError: true })).toEqual([
 			{ id: "tool:c1", kind: "tool", name: "bash", summary: "ls", status: "error", at: 200 },
 		]);
@@ -183,7 +183,7 @@ describe("Transcript", () => {
 		t.applyEvent({ type: "notice", level: "info", message: "Saved." });
 
 		expect(t.items().map(item => item.id)).toEqual(["m600", "m610:0", "notice1"]);
-		expect(t.items()[1]).toEqual({ id: "m610:0", kind: "assistant", text: "pong", streaming: false, suggestions: [], at: 610 });
+		expect(t.items()[1]).toEqual({ id: "m610:0", kind: "assistant", text: "pong", streaming: false, entryId: "e2", suggestions: [], at: 610 });
 	});
 
 	test("omp's notices show, except Collab joins and the xd:// tools mounted as MCP servers connect", () => {
@@ -305,7 +305,7 @@ describe("Transcript", () => {
 		});
 		expect(saved.items()).toEqual([
 			{ id: "m200:0", kind: "thinking", text: "hmm", streaming: false, at: 200 },
-			{ id: "m200:2", kind: "assistant", text: "ok", streaming: false, suggestions: [], at: 200 },
+			{ id: "m200:2", kind: "assistant", text: "ok", streaming: false, entryId: "e2", suggestions: [], at: 200 },
 		]);
 	});
 
@@ -351,7 +351,7 @@ describe("Transcript", () => {
 		expect(t.items()).toEqual([
 			{ id: "m1", kind: "user", text: "list files", skill: null, from: null, entryId: "e1", at: 1 },
 			{ id: "tool:c9", kind: "tool", name: "read", summary: "Listing files", status: "ok", at: 2 },
-			{ id: "m4:0", kind: "assistant", text: "README.md", streaming: false, suggestions: [], at: 4 },
+			{ id: "m4:0", kind: "assistant", text: "README.md", streaming: false, entryId: "e5", suggestions: [], at: 4 },
 			{ id: "m4:stop", kind: "notice", level: "warning", text: "Interrupted.", at: 4 },
 		]);
 	});
@@ -432,6 +432,6 @@ describe("splitSuggestions", () => {
 	test("a reply's item carries its suggestions and shows only the body", () => {
 		const t = new Transcript();
 		t.applyEntry({ type: "message", id: "e1", message: assistant(300, [text("Done.\nSuggestions:\n1. Ship it")], { stopReason: "stop" }) });
-		expect(t.items()).toEqual([{ id: "m300:0", kind: "assistant", text: "Done.", streaming: false, suggestions: ["Ship it"], at: 300 }]);
+		expect(t.items()).toEqual([{ id: "m300:0", kind: "assistant", text: "Done.", streaming: false, entryId: "e1", suggestions: ["Ship it"], at: 300 }]);
 	});
 });

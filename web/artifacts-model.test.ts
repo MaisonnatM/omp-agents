@@ -16,7 +16,7 @@ const save = (file: string, hash: string, extra: Partial<ArtifactSave> = {}): Ar
 });
 const saved = (id: string, artifact: ArtifactSave): Item => ({ id, kind: "tool", name: "artifact", summary: artifact.file, status: "ok", artifact });
 const running = (id: string): Item => ({ id, kind: "tool", name: "artifact", summary: "", status: "running" });
-const reply: Item = { id: "r", kind: "assistant", text: "done", streaming: false, suggestions: [] };
+const reply: Item = { id: "r", kind: "assistant", text: "done", streaming: false, entryId: null, suggestions: [] };
 
 describe("artifactsOf", () => {
 	test("groups saves by file, newest saved first, with versions in save order and the latest title", () => {

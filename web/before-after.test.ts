@@ -3,7 +3,7 @@ import type { Item } from "../src/shared/transcript";
 import { MAX_BEFORE_AFTER } from "../src/shared/session-visuals";
 import { EMPTY_DRAFT, latestBeforeAfter, parseBeforeAfter, tweakPrompt } from "./before-after";
 
-const reply = (id: string, text: string, streaming = false): Item => ({ id, kind: "assistant", text, streaming, suggestions: [] });
+const reply = (id: string, text: string, streaming = false): Item => ({ id, kind: "assistant", text, streaming, entryId: null, suggestions: [] });
 const fence = (changes: unknown): string => `Done.\n\n\`\`\`before-after\n${JSON.stringify(changes)}\n\`\`\``;
 const change = { title: "Header", before: "/w/tmp/a.png", after: "/w/tmp/b.png", description: "Tighter header" };
 
