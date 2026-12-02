@@ -58,11 +58,11 @@ export function sessionProcessWatch({ sessions, hosts, pathOf, owner, processSet
 				stopsWhenIdle: row.source === "dashboard",
 				private: row.source === "dashboard" && row.private,
 			})),
-		endSession: async (instanceId, because) => {
+		endSession: async instanceId => {
 			const session = sessions.started(instanceId);
 			if (!session) return;
 			await session.end();
-			ended(session.sessionId, because === "idle" ? "idle" : "memory");
+			ended(session.sessionId, "idle");
 		},
 		lastWrittenAt: instanceId => {
 			const path = sessions.get(instanceId)?.transcriptPath(null, pathOf);

@@ -5,6 +5,7 @@ The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-12-02
 
+- Fixed: the dashboard no longer ends your sessions when the Mac runs low on memory, so a session you meant to come back to stays in the live list. It still stops leftover processes and the jobs of idle sessions.
 - Fixed: the Past list no longer shows some sessions twice and loses others after the dashboard has been open a while.
 - Past no longer lists terminal sessions the dashboard could only watch, once they end.
 - The Routines page now lists every Workspace's routines, each with its Workspace's name. The Workspace picker above the list narrows it to one Workspace when you want.

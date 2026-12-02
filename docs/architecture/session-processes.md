@@ -64,16 +64,16 @@ Each sample carries the Jetsam events since the one before, read from macOS's `/
 Each sample hands what it found to `decide` in `src/server/memory-policy.ts`, a pure function of the time, the reading, the settings, the live sessions with their clocks, their jobs and services, and the strays.
 It answers the stops to make now, the ladder of what pressure stops next, each job's and service's `stopsAt`, the private sessions about to be deleted, and why unattended work waits.
 Whatever the pressure, the idle stop and the idle session stop run on the settings' timers, and a stray ends once it has been seen for 10 minutes (`STRAY_GRACE_MS`), long enough for a restarted server to attach to its sessions.
-Under `warn` the first owner of the ladder stops each sample, under `critical` the first three, so the next reading says whether more must go; under `normal` and `unknown` the ladder only shows on the Resources page.
+Under `warn` or `critical` every owner on the ladder stops at once; under `normal` and `unknown` the ladder only shows on the Resources page.
 The ladder goes cheapest loss first:
 
 - Rung 0: strays seen for a minute (`STRAY_SETTLE_MS`), biggest first, since a session's keeper is unlisted while it starts.
 - Rung 1: MCP servers of settled sessions, empty until omp starts them lazily.
 - Rung 2: jobs and services whose every session has been idle 5 minutes and waits on no subagent or scheduled check, biggest first.
-- Rung 3: dashboard sessions settled 20 minutes under `warn`, 2 under `critical`, oldest first, which then show under Past with their worktree kept.
-- Rung 4, under `critical` only: private sessions settled an hour.
 
-A session that works, asks a question, or waits on its work, and what it runs, is never on the ladder.
+Pressure never ends a session: an ended session leaves the live list, and its user loses track of the work in it ([decision](../decisions/2026-12-02-memory-pressure-never-ends-a-session.md)).
+
+A job or service of a session that works, asks a question, or waits on its work is never on the ladder.
 Each automatic stop is kept, the last 100, with its owner, memory, and why: `idle`, `stray`, or the pressure.
 
 ## Strays

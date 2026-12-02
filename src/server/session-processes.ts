@@ -95,8 +95,8 @@ export interface SessionProcessWatchDeps {
 	/** Stops each process that still runs under the start time it is listed with. */
 	stopProcesses(processes: Processes): Promise<void>;
 	sessions(): WatchedSession[];
-	/** Ends live session `instanceId` for the stop `because` names: its omp stops, its worktree stays, and it becomes a past session. */
-	endSession(instanceId: string, because: AutoStop["because"]): Promise<void>;
+	/** Ends live session `instanceId` for the idle session stop: its omp stops, its worktree stays, and it becomes a past session. */
+	endSession(instanceId: string): Promise<void>;
 	/** When omp last wrote live session `instanceId`'s file, which starts its idle clock when this server first sees it settled; `null` with no file. */
 	lastWrittenAt(instanceId: string): number | null;
 	now(): number;
@@ -425,7 +425,7 @@ export class SessionProcessWatch {
 
 	#apply(stop: Stop, items: ReadonlyMap<string, Item>): Promise<void> {
 		if (stop.kind === "item") return this.#stopTarget(items.get(stop.id)!.target);
-		if (stop.kind === "session") return this.#deps.endSession(stop.instanceId, stop.because);
+		if (stop.kind === "session") return this.#deps.endSession(stop.instanceId);
 		return this.#deps.endStray(stop.keeper);
 	}
 

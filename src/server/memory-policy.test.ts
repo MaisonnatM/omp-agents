@@ -68,11 +68,11 @@ describe("decide", () => {
 		expect(decision.stopsAt.get("api")).toBeNull();
 		expect(decision.stopsAt.get("shared")).toBeNull();
 		expect(decision.holdsUnattended).toBeNull();
-		// The warn ladder still shows what pressure would stop next, leaving out what already stops.
-		expect(decision.ladder.map(entry => entry.owner)).toEqual([{ kind: "session", instanceId: "a", title: "Session a", private: false }]);
+		// Pressure never ends a session, so the ladder lists none.
+		expect(decision.ladder).toEqual([]);
 	});
 
-	test("warn stops every settled stray and idle process at once, then the first settled session; never a private one", () => {
+	test("warn stops every settled stray and idle process at once, and no session", () => {
 		const parts: Partial<PolicyInput> = {
 			sessions: [session("a", 30), session("b", 25), session("p", 120, { private: true })],
 			items: [item("small", ["a"], 50), item("big", ["b"], 400)],
@@ -84,18 +84,17 @@ describe("decide", () => {
 			[0, "k1"],
 			[2, "big"],
 			[2, "small"],
-			[3, "a"],
-			[3, "b"],
 		]);
-		expect(named(decision.stops)).toEqual(["stray k2 warn", "stray k1 warn", "item big warn", "item small warn", "session a warn"]);
+		expect(named(decision.stops)).toEqual(["stray k2 warn", "stray k1 warn", "item big warn", "item small warn"]);
 		expect(decision.holdsUnattended).toBe("Memory is under pressure, so unattended work waits until it eases.");
 	});
 
-	test("critical stops the first three owners, sessions settled 2 minutes, and a private one settled an hour", () => {
-		const decision = decide(input("critical", { sessions: [session("p", 61, { private: true }), session("a", 3), session("q", 59, { private: true })] }));
-		expect(decision.ladder.map(entry => entry.rung)).toEqual([3, 4]);
-		expect(named(decision.stops)).toEqual(["session a critical", "session p critical"]);
-		expect(decision.holdsUnattended).toBe("Memory pressure is critical, so unattended work waits until it eases.");
+	test("pressure never ends a session, private or not, however long it has been settled", () => {
+		for (const pressure of ["warn", "critical"] as const) {
+			const decision = decide(input(pressure, { sessions: [session("p", 600, { private: true }), session("a", 600)] }));
+			expect(decision.ladder).toEqual([]);
+			expect(decision.stops).toEqual([]);
+		}
 	});
 
 	test("a busy session, one asking a question, one waiting on its work, and their processes never stop under pressure", () => {
@@ -118,7 +117,7 @@ describe("decide", () => {
 		);
 		expect(decision.pressure).toBe("unknown");
 		expect(named(decision.stops)).toEqual(["stray old stray"]);
-		expect(decision.ladder.map(entry => entry.rung)).toEqual([0, 3]);
+		expect(decision.ladder.map(entry => entry.rung)).toEqual([0]);
 		expect(decision.holdsUnattended).toBe("Memory pressure could not be read, so unattended work waits until it can.");
 	});
 
