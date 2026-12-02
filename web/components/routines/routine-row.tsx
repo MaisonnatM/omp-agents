@@ -26,6 +26,7 @@ import { useAction } from "../../use-action";
 import { useCountdownNow } from "../../use-minute";
 import { useDashboardActions } from "../dashboard-context";
 import { ToggleSwitch } from "../toggle-switch";
+import { ShimmerText } from "../shimmer-text";
 import { HEALTH_TICK, INSTANT, RunIcon, TaskIcon, TRIGGER_MARKS } from "./routine-marks";
 import { RoutineOpen } from "./routine-open";
 import { RoutineFace } from "./routine-face";
@@ -142,12 +143,11 @@ function runState(routine: Routine, held: string | null, pending: boolean): RunS
 
 /** What a routine's run that is not idle says it does: waits, with why in its tooltip, runs, or is queued. */
 function RunWords({ state }: { state: Exclude<RunState, { kind: "idle" }> }) {
-	const reduceMotion = useReducedMotion() ?? false;
 	switch (state.kind) {
 		case "held":
 			return <span title={state.reason}>Waiting for memory: {state.reason}</span>;
 		case "running":
-			return <span className={cn(!reduceMotion && "shimmer-text")}>Running…</span>;
+			return <ShimmerText>Running…</ShimmerText>;
 		case "queued":
 			return <>Queued</>;
 		default: {
