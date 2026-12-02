@@ -4,6 +4,7 @@ import type { View } from "../src/shared/sessions";
 import { SidebarInset, SidebarProvider, type SidebarSide } from "@/components/ui/sidebar";
 import { errorText } from "../src/json";
 import { AppSidebar } from "./components/app-sidebar";
+import { runSession } from "./routines-model";
 import { CommandPalette } from "./components/command-palette/command-palette";
 import { WindowHeader } from "./components/header-controls";
 import {
@@ -82,6 +83,7 @@ export function App() {
 	// The sidebar's Projects group shows the selected Workspace's projects and those of every Workspace; a session row's menu still offers each open project.
 	const rosterProjects = useMemo(() => projects.filter(project => inWorkspace(project, workspace)), [projects, workspace]);
 	const sessions = useSessionLists(scope, state.pins, changePins, rosterProjects);
+	const routineSessionIds = useMemo(() => new Set(state.routines.flatMap(routine => routine.runs.map(runSession).filter(id => id !== null))), [state.routines]);
 	const overlays = useOverlays();
 	const display = useTranscriptDisplay();
 	const terminal = useTerminalPanel();
@@ -258,6 +260,7 @@ export function App() {
 										settings={settings}
 										unreadNotices={unreadNotices}
 										onPickWorkspace={switchWorkspace}
+										routineSessionIds={routineSessionIds}
 										onSearch={showSearch}
 									/>
 									<SidebarFoot usage={state.usage} />
