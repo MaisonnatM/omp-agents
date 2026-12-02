@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import type { TrustAsk } from "../src/shared/project-trust";
 import { EMPTY_SPORT } from "../src/shared/sport";
 import { log, measurement } from "../src/sport-fixtures";
-import type { LiveView, RosterHost, View } from "../src/shared/sessions";
+import type { LiveView, PastSession, RosterHost, View } from "../src/shared/sessions";
 import { type DashboardState, initialState, reduce } from "./dashboard-state";
 import type { Layout } from "./routing";
 import { refusedStart } from "./starts";
@@ -22,6 +22,13 @@ describe("dashboard state", () => {
 		expect(gone.lastHosts.get("a")?.cwd).toBe("/work");
 		const closed = reduce(gone, { t: "route", route: { kind: "panes", layout: layout([]) } });
 		expect(closed.lastHosts.size).toBe(0);
+	});
+
+	test("a past delta after the list was sorted replaces the row it names, so no row shows twice or goes missing", () => {
+		const row = (sessionId: string, modifiedAt: number) => ({ sessionId, modifiedAt }) as PastSession;
+		const listed = reduce(blank(), { t: "past", reset: true, sessions: [row("old", 1), row("new", 2)], removed: [] });
+		const updated = reduce(listed, { t: "past", reset: false, sessions: [row("old", 3)], removed: [] });
+		expect(updated.past.map(session => session.sessionId)).toEqual(["old", "new"]);
 	});
 
 	test("a roster delta replaces or adds the rows it names, drops the removed, and leaves the rest as the same objects; a reset replaces them all", () => {
