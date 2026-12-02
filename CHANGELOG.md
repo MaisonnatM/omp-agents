@@ -5,6 +5,7 @@ The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-12-02
 
+- When an agent shows before and after screenshots for a change with an open pull request, it now also attaches them to that pull request's description.
 - You can now reply in a thread: the speech-bubble button under an agent's reply starts a side session that knows the conversation up to that reply, and opens it in a split to the right.
 - A reply with a thread shows how many replies it has and when the last came, such as 1 reply · 5m ago; click it to open the thread again.
 - Threads stay out of the sidebar and Past while the session they started from is listed.
