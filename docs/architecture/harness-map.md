@@ -36,7 +36,7 @@ flowchart TD
   agent --> mcp["mcp.json"]
   agent --> plugins["plugins/<br/>marketplace plugins"]
   args --> dash["Dashboard extensions<br/>session visuals, sport"]
-  args --> host["Host tools<br/>move_session, wait_for_session, save_review_draft"]
+  args --> host["Host tools<br/>move_session, wait_for_session, resume_session, save_review_draft"]
   start --> project["Workspace<br/>AGENTS.md, .omp/, project skills"]
 ```
 

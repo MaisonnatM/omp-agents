@@ -208,6 +208,16 @@ describe("the page", () => {
 		expect(serve("/", { "sec-fetch-site": "same-origin" }).headers.get("cache-control")).toBe("no-store");
 	});
 
+	test("Phone access gets an asset gzipped when it accepts gzip, and this computer gets it as is", async () => {
+		const phone = servePage(request("/chunk-abc123.js", { "sec-fetch-site": "same-origin", "accept-encoding": "gzip, br" }), { ...guards, loopback: () => false }, page);
+		expect(phone.headers.get("content-encoding")).toBe("gzip");
+		expect(phone.headers.get("content-type")).toBe("text/javascript;charset=utf-8");
+		expect(new TextDecoder().decode(Bun.gunzipSync(new Uint8Array(await phone.arrayBuffer())))).toBe("app()");
+		const local = serve("/chunk-abc123.js", { "sec-fetch-site": "same-origin", "accept-encoding": "gzip, br" });
+		expect(local.headers.get("content-encoding")).toBeNull();
+		expect(await local.text()).toBe("app()");
+	});
+
 	test("another site cannot fetch the page, but a link click lands on the app", async () => {
 		expect(serve("/", { "sec-fetch-site": "cross-site" }).status).toBe(403);
 		expect(serve("/index.html", { "sec-fetch-site": "cross-site" }).status).toBe(403);

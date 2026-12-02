@@ -53,6 +53,8 @@ A session's question is `web/components/question-card.tsx`, a dashboard card in 
   `Spinner` crops the glyph to 16 of the registry's 24 units, so its box is two thirds of the registry's, 16px, 18.67px, and 24px, and the glyph keeps its size and its 1.125 stroke.
   It also lays a faint copy of the glyph under the running stroke, and with reduced motion it pulses instead of running.
 - `ui/thinking-indicator.tsx`: the infinity path is `GLYPH` from `web/components/spinner.tsx`, in place of its own copy.
+  Its animations are CSS transforms and opacity, which the compositor runs, in place of framer-motion's: the glyph is a circle and an infinity stacked, the circle stretching into the infinity as they cross-fade, in place of a `d` morph redrawn every frame; the words rise in and out by CSS keyframes, in place of `AnimatePresence`; and the label is `ShimmerText` (`web/components/shimmer-text.tsx`).
+  Off screen it marks itself `data-offscreen`, which pauses its animations, and stops cycling the words.
 - `ui/tooltip.tsx`: `shortcut`, the keys that run the trigger's action, drawn as chips after `content`.
   Long labels wrap at 16rem.
 - `ui/tabs.tsx`: `tooltip` names compact tabs without needing a shortcut; `shortcut` adds keys to that tooltip.

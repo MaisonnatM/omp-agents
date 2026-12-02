@@ -192,6 +192,7 @@ export const CONTROLS = [
 	{ id: "pull-requests.new", label: "New pull request", area: "Pull requests" },
 	{ id: "pull-requests.new.start", label: "Start the new pull request", area: "Pull requests" },
 	{ id: "pull-requests.merge-ready", label: "Merge ready pull requests", area: "Pull requests" },
+	{ id: "pull-requests.merge-when-approved", label: "Merge when approved switch", area: "Pull requests" },
 	{ id: "storage.stop", label: "Stop after this step", area: "Settings" },
 ] as const satisfies readonly { id: string; label: string; area: string }[];
 

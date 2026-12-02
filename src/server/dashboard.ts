@@ -19,7 +19,7 @@ import { ompSandboxes } from "../omp/isolation";
 import { keptSessions } from "../omp/rpc";
 import { renameSessionFile } from "../omp/sessions";
 import { listPrice, stopStats } from "../omp/stats";
-import { activityDb, displayPath, endedWorktreesFile, HOME, interruptedFile, keepRebasedFile, machineFile, noticesFile, oldWorkspacesFile, pinsFile, preferencesFile, privateSessionsDir, processesFile, projectTrustFile, pullRequestWatchesFile, resourcesDir, reviewDraftsFile, routinesFile, scheduledFile, sessionEndInboxDir, serverLockFile, settingsSyncFile, settingsSyncRepo, sourceControlFile, workspaceFor, workspacesFile } from "../paths";
+import { activityDb, displayPath, endedWorktreesFile, foldCheckpointsDb, HOME, interruptedFile, keepRebasedFile, machineFile, noticesFile, oldWorkspacesFile, pinsFile, preferencesFile, privateSessionsDir, processesFile, projectTrustFile, pullRequestWatchesFile, resourcesDir, reviewDraftsFile, routinesFile, scheduledFile, sessionEndInboxDir, sessionEndsFile, serverLockFile, settingsSyncFile, settingsSyncRepo, sourceControlFile, workspaceFor, workspacesFile } from "../paths";
 import { type ModuleChanges, moduleJoins, openModules, type StoredModuleId } from "../modules";
 import { listReviewComments, listReviews, postReview, readReviewTarget, viewerLogin } from "../pull-request-review";
 import { worktreeAt } from "../git";
@@ -74,11 +74,14 @@ import { createRoutes } from "./routes";
 import { dashboardRouteEnv } from "./dashboard-route-env";
 import type { SelfUpdate } from "./self-update";
 import { EndedWorktrees, endSession, restoreEndedWorktree } from "./session-end";
+import { SessionEnds } from "./session-ends";
+import type { EndCause } from "../shared/sessions";
 import { ProjectTrustFile } from "./project-trust-file";
 import { SessionFollowUps } from "./session-follow-ups";
 import { SessionRoutines } from "./session-routines";
 import { PullRequestWatches, PullRequestWatchesFile } from "./pull-request-watches";
 import { SessionMoves } from "./session-moves";
+import { SessionResumes } from "./session-resumes";
 import { SessionWaits } from "./session-waits";
 import { SessionFiles } from "./session-files";
 import { RequestLedger } from "./request-ledger";
@@ -102,10 +105,11 @@ const MERGE_QUEUE_TICK_MS = 15_000;
 
 /** Everything the server serves, built once at startup; {@link Dashboard.start} sets it going and {@link Dashboard.stop} stops it. */
 export class Dashboard {
-	readonly #files = new SessionFiles();
+	readonly #files = new SessionFiles(SESSION_FORMATS, foldCheckpointsDb);
 	readonly #foreignUsage = new ForeignUsage(SESSION_FORMATS, listPrice);
 	readonly #interrupted = new InterruptedSessions(interruptedFile, () => void this.#notices.check(STOPPED_KINDS));
 	readonly #endedWorktrees = new EndedWorktrees(endedWorktreesFile);
+	readonly #sessionEnds = new SessionEnds(sessionEndsFile);
 	readonly #modules = openModules();
 	readonly #routines = new RoutinesFile(routinesFile);
 	readonly #scheduled = new ScheduledFile(scheduledFile);
@@ -147,6 +151,8 @@ export class Dashboard {
 	/** The pull requests sessions watch, which the activity check's list wakes them about; the constructor builds it once it can reach a session. */
 	readonly #prWatches: PullRequestWatches;
 	readonly #keepGoing: KeepGoing;
+	/** The resume tool's reach to past sessions; the constructor builds it once it can reach a session. */
+	readonly #resumes: SessionResumes;
 	/** **Keep rebased**: the switch per repository, and the rebases the owner runs after each pull request read. */
 	readonly #keepRebased: KeepRebased;
 	readonly #sourceControl = new SourceControl(sourceControlFile);
@@ -299,9 +305,11 @@ export class Dashboard {
 			jobs: { msg: () => ({ t: "jobs", jobs: this.#sessions.jobs() }) },
 			"review-drafts": { msg: () => ({ t: "review-drafts", list: this.#reviewDrafts.list }), apply: edit => this.#reviewDrafts.edit(edit) },
 		}, modules, kind => this.#broadcasts.pushList(kind)));
+		// Telling the ends which sessions run first forgets the cause of one that runs again.
+		const past = () => (this.#sessionEnds.running(sessions.sessionIds()), files.past(sessions.sessionIds(), id => interrupted.has(id), id => this.#sessionEnds.of(id)));
 		const broadcasts = (this.#broadcasts = new Broadcasts({
 			roster: () => ({ hosts: sessions.rows(factsOf), error: this.#rosterError }),
-			past: () => files.past(sessions.sessionIds(), id => interrupted.has(id)),
+			past,
 			lists,
 			publish: (topic, json) => void this.#publisher?.publish(topic, json),
 			subscriberCount: topic => this.#publisher?.subscriberCount(topic) ?? 0,
@@ -359,6 +367,7 @@ export class Dashboard {
 				this.#privateDeletes = warnings;
 				if (changed) void notices.check(PRIVATE_KINDS);
 			},
+			ended: (sessionId, cause) => this.#ended(sessionId, cause),
 		});
 		const startSession = (this.#startSession = async request => {
 			// Outside the checkout chain: resuming an owner restores its worktree through that chain.
@@ -388,7 +397,7 @@ export class Dashboard {
 				const session = sessions.bySessionId(sessionId);
 				// Every server follows a terminal session, so only the owner acts on its request; a session started here is this server's alone.
 				if (!session || (!sessions.started(session.instanceId) && !ownerLock.held)) return false;
-				await this.#endLive(session);
+				await this.#endLive(session, "self");
 				return true;
 			},
 		});
@@ -408,7 +417,7 @@ export class Dashboard {
 			usage: this.#usage,
 			start: startSession,
 			reach,
-			endLive: session => this.#endLive(session),
+			endLive: session => this.#endLive(session, "merge"),
 			owner: () => ownerLock.held,
 			stopping: this.#stopping.signal,
 			holdsUnattended: () => {
@@ -444,6 +453,7 @@ export class Dashboard {
 			active: () => ownerLock.held,
 			now: Date.now,
 		});
+		this.#resumes = new SessionResumes({ reach, past });
 		// Private sessions' files poke the views that follow them, but no format lists them, so they never show as past sessions.
 		this.#loops = new Loops([...SESSION_FORMATS, { root: privateSessionsDir, createRoot: true }], {
 			onRegistryTick: async () => {
@@ -505,7 +515,7 @@ export class Dashboard {
 			lists,
 			end: async instanceId => {
 				const session = sessions.get(instanceId);
-				if (session) await this.#endLive(session);
+				if (session) await this.#endLive(session, "user");
 			},
 			dismissInterrupted(sessionId) {
 				if (interrupted.dismiss(sessionId)) broadcasts.pushPast();
@@ -636,6 +646,7 @@ export class Dashboard {
 		this.#stopMergeQueue();
 		for (const inbox of this.#inboxes) inbox.stop();
 		this.#endInbox.stop();
+		await this.#files.facts.saveCheckpoints();
 		await this.#sessions.dispose();
 		this.terminals.dispose();
 		stopStats();
@@ -691,12 +702,13 @@ export class Dashboard {
 		this.#activity.prune(Date.now() - ACTIVITY_KEPT_DAYS * DAY_MS);
 	}
 
-	/** How `request` joins the server as session `instanceId`: as a Review session or plain; any loads what the modules the user left on join with, and can wait on another session, move itself, schedule follow-ups to itself, and keep its Workspace's routines. */
+	/** How `request` joins the server as session `instanceId`: as a Review session or plain; any loads what the modules the user left on join with, and can wait on another session, resume a past one, move itself, schedule follow-ups to itself, and keep its Workspace's routines. */
 	#joinFor(request: StartRequest, instanceId: string): SessionJoin {
 		const joins = [
 			this.#reviewDrafts.join(request),
 			this.#moves.join(instanceId),
 			this.#waits.join(instanceId),
+			this.#resumes.join(instanceId),
 			this.#followUps.join(instanceId),
 			this.#routineTools.join(instanceId),
 			this.#prWatches.join(instanceId),
@@ -712,17 +724,24 @@ export class Dashboard {
 
 	/**
 	 * Ends `session` as **End session** does, then removes the linked worktree it worked in: the one its bash calls last ran in, else its own directory's.
-	 * The continue it waits on goes with it, and the plan steps it left undone are free again.
+	 * The continue it waits on goes with it, the plan steps it left undone are free again, and Past says `cause` ended it.
 	 */
-	async #endLive(session: LiveSession): Promise<void> {
+	async #endLive(session: LiveSession, cause: EndCause): Promise<void> {
 		const { sessionId } = session;
+		const end = async () => (await session.end(), this.#ended(sessionId, cause));
 		await endSession(
-			{ sessionId, workDir: this.#files.factsOf(sessionId).worktree ?? session.cwd, end: () => session.end() },
+			{ sessionId, workDir: this.#files.factsOf(sessionId).worktree ?? session.cwd, end },
 			dir => this.#worktrees.removeCheckout(dir, `ended session ${sessionId}`),
 			worktree => this.#endedWorktrees.record(sessionId, worktree),
 		);
 		this.#autoContinue.cancel(sessionId);
 		this.#lists.applyModule("projects", { op: "release-steps", sessionId });
+	}
+
+	/** Remembers that `cause` ended session `sessionId`, which may already list under Past, so Past shows it now. */
+	#ended(sessionId: string, cause: EndCause): void {
+		this.#sessionEnds.record(sessionId, cause);
+		this.#broadcasts.pushPast();
 	}
 
 	/**

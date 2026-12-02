@@ -92,7 +92,7 @@ export class ForeignFiles {
 		if (!summary) return null;
 		const title = titleOf(summary.id) ?? summary.title;
 		if (cached.saved?.title !== title) {
-			cached.saved = { id: summary.id, path, source: this.#source, cwd: summary.cwd, title, modifiedAt: stats.mtimeMs, empty: summary.empty };
+			cached.saved = { id: summary.id, path, source: this.#source, cwd: summary.cwd, title, modifiedAt: stats.mtimeMs, lastMessageAt: stats.mtimeMs, empty: summary.empty };
 		}
 		return cached.saved;
 	}

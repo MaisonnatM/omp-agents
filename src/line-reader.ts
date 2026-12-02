@@ -2,17 +2,36 @@ const NEWLINE = 0x0a;
 const decoder = new TextDecoder();
 /** How many bytes one step of a read takes, so a large file folds without holding it all or blocking the event loop. */
 const CHUNK_BYTES = 8 * 1024 * 1024;
+/** How many bytes at the file's start, and before where a fold stopped, tell whether a later process still sees the same file. */
+const FINGERPRINT_BYTES = 4096;
+
+const hashOf = (bytes: Uint8Array): string => Bun.hash(bytes).toString(16);
 
 /** Folds a file's lines, in order, each once. */
 export interface LineFold {
 	applyLine(line: string): void;
 }
 
+/** A fold that can write down what it holds, so a later process can resume it without the lines it already folded. */
+export interface SavedFold<S = unknown> extends LineFold {
+	save(): S;
+}
+
+/** Where a fold stopped, just past a newline, and hashes of the bytes that tell whether the same file is still there. */
+export interface FoldCheckpoint<S = unknown> {
+	offset: number;
+	/** Hash of the file's first bytes, up to {@link FINGERPRINT_BYTES} and never past `offset`. */
+	head: string;
+	/** Hash of the last bytes before `offset`, up to {@link FINGERPRINT_BYTES}. */
+	tail: string;
+	fold: S;
+}
+
 /** What one {@link FoldedFile.read} did. */
 export interface FoldRead {
 	/** `false` when the file could not be read; the next read starts from the same place. */
 	readable: boolean;
-	/** The file was shorter than what was already read (rewritten, truncated or deleted), so a fresh fold started over from its first line. */
+	/** The file was shorter than what was already read (rewritten, truncated or deleted), or no longer held the bytes its checkpoint was taken from, so a fresh fold started over from its first line. */
 	restarted: boolean;
 }
 
@@ -27,18 +46,30 @@ export class FoldedFile<F extends LineFold> {
 	readonly #create: () => F;
 	#fold: F;
 	#offset = 0;
+	/** The fold restored from a checkpoint, which the first read checks against the file before it resumes at the checkpoint's offset. */
+	#resume: Omit<FoldCheckpoint, "fold"> | undefined;
+	/** The file's first folded bytes until there are {@link FINGERPRINT_BYTES} of them; then only their hash, `#headHash`. */
+	#head = new Uint8Array(0);
+	#headHash: string | null = null;
+	/** The last folded bytes, up to {@link FINGERPRINT_BYTES}: the checkpoint hashes the bytes the fold read, never ones read again later. */
+	#tail = new Uint8Array(0);
+	/** The fold moved since its last checkpoint, or since the checkpoint it resumed from. */
+	#unsaved = true;
 	/** Reads one after another, so two callers never fold the same appended lines twice. */
 	#chain: Promise<unknown> = Promise.resolve();
 
 	/**
 	 * `create` makes an empty fold: the first one, and a fresh one each time the file shrinks. `chunkBytes` bounds how
-	 * much one step of a read holds in memory; a longer line is still read whole.
+	 * much one step of a read holds in memory; a longer line is still read whole. `resume`: a fold restored from
+	 * checkpoint `at`, which the first read keeps, at `at.offset`, only when the file still holds the bytes `at` hashed;
+	 * else it starts a fresh fold from the first line.
 	 */
-	constructor(path: string, create: () => F, chunkBytes = CHUNK_BYTES) {
+	constructor(path: string, create: () => F, chunkBytes = CHUNK_BYTES, resume?: { fold: F; at: Omit<FoldCheckpoint, "fold"> }) {
 		this.#path = path;
 		this.#create = create;
 		this.#chunkBytes = chunkBytes;
-		this.#fold = create();
+		this.#fold = resume ? resume.fold : create();
+		this.#resume = resume?.at;
 	}
 
 	/** The lines read so far, folded; a read that restarts replaces it. */
@@ -56,17 +87,39 @@ export class FoldedFile<F extends LineFold> {
 		return next;
 	}
 
+	/**
+	 * Where the fold stands, taken after the reads asked for so far, so its offset and fold agree; `null` when it
+	 * has not moved since its last checkpoint or the one it resumed from, or has folded nothing.
+	 */
+	checkpoint(this: FoldedFile<F & SavedFold>): Promise<FoldCheckpoint | null> {
+		const next = this.#chain.then((): FoldCheckpoint | null => {
+			if (!this.#unsaved || this.#offset === 0) return null;
+			this.#unsaved = false;
+			return { offset: this.#offset, head: this.#headHash ?? hashOf(this.#head), tail: hashOf(this.#tail), fold: this.#fold.save() };
+		});
+		this.#chain = next.catch(() => {});
+		return next;
+	}
+
 	async #read(): Promise<FoldRead> {
 		const file = Bun.file(this.#path);
 		const size = await file.stat().then(
 			stat => stat.size,
 			() => 0,
 		);
-		const restarted = size < this.#offset;
-		if (restarted) {
-			this.#offset = 0;
-			this.#fold = this.#create();
+		let restarted = size < this.#offset;
+		if (this.#resume) {
+			const at = this.#resume;
+			this.#resume = undefined;
+			const resumed = size >= at.offset && (await this.#resumeAt(file, at));
+			if (resumed === null) {
+				this.#resume = at;
+				return { readable: false, restarted: false };
+			}
+			if (resumed) this.#unsaved = false;
+			restarted = !resumed;
 		}
+		if (restarted) this.#start();
 		let window = this.#chunkBytes;
 		while (this.#offset < size) {
 			const stop = Math.min(this.#offset + window, size);
@@ -82,11 +135,56 @@ export class FoldedFile<F extends LineFold> {
 				window += this.#chunkBytes;
 				continue;
 			}
+			const folded = bytes.subarray(0, end);
+			this.#fingerprint(folded);
 			this.#offset += end;
+			this.#unsaved = true;
 			window = this.#chunkBytes;
-			for (const line of decoder.decode(bytes.subarray(0, end)).split("\n")) if (line) this.#fold.applyLine(line);
+			for (const line of decoder.decode(folded).split("\n")) if (line) this.#fold.applyLine(line);
 		}
 		return { readable: true, restarted };
+	}
+
+	/** A fresh fold from the first line. */
+	#start(): void {
+		this.#offset = 0;
+		this.#fold = this.#create();
+		this.#head = new Uint8Array(0);
+		this.#headHash = null;
+		this.#tail = new Uint8Array(0);
+		this.#unsaved = true;
+	}
+
+	/** Whether the file still holds the bytes checkpoint `at` hashed, and if so the fold resumes at its offset; `null` when it could not be read. */
+	async #resumeAt(file: Bun.BunFile, at: Omit<FoldCheckpoint, "fold">): Promise<boolean | null> {
+		const span = Math.min(FINGERPRINT_BYTES, at.offset);
+		const [head, tail] = await Promise.all([file.slice(0, span).bytes(), file.slice(at.offset - span, at.offset).bytes()]).catch(() => [null, null]);
+		if (!head || !tail) return null;
+		if (head.length !== span || tail.length !== span || hashOf(head) !== at.head || hashOf(tail) !== at.tail || tail[span - 1] !== NEWLINE) return false;
+		this.#offset = at.offset;
+		if (span === FINGERPRINT_BYTES) this.#headHash = at.head;
+		else this.#head = head;
+		this.#tail = tail;
+		return true;
+	}
+
+	/** Keep the first and the last {@link FINGERPRINT_BYTES} of the bytes folded so far, with `folded` the next ones. */
+	#fingerprint(folded: Uint8Array): void {
+		if (this.#headHash === null) {
+			const head = new Uint8Array(Math.min(FINGERPRINT_BYTES, this.#head.length + folded.length));
+			head.set(this.#head);
+			head.set(folded.subarray(0, head.length - this.#head.length), this.#head.length);
+			if (head.length === FINGERPRINT_BYTES) {
+				this.#headHash = hashOf(head);
+				this.#head = new Uint8Array(0);
+			} else this.#head = head;
+		}
+		const keep = Math.min(FINGERPRINT_BYTES, this.#tail.length + folded.length);
+		const tail = new Uint8Array(keep);
+		const fromFolded = Math.min(keep, folded.length);
+		tail.set(this.#tail.subarray(this.#tail.length - (keep - fromFolded)));
+		tail.set(folded.subarray(folded.length - fromFolded), keep - fromFolded);
+		this.#tail = tail;
 	}
 }
 

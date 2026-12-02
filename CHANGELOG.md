@@ -8,6 +8,23 @@ The dashboard shows the same lines in Settings › What's new.
 - A project's page has a new Keep going switch beside Up next.
 - With Keep going on, a session whose pull request goes from draft to ready for review takes the next free step of the plan and starts on it.
 - The project's log says which step the session took.
+- Fixed: the past list no longer shows the same session two or three times when omp carried the conversation into a new file; only the newest copy shows.
+- After the dashboard restarts or updates, the past list shows each session's pull requests, /ship stage, and branch within a second instead of after about half a minute, and searching what was said in past sessions works right away.
+- The thinking indicator under a working session now takes about a tenth of the page's effort it took, so the dashboard stays smoother while sessions work.
+- The thinking indicator's circle now stretches and fades into the infinity sign instead of bending into it, and it pauses while scrolled out of sight.
+- With reduced motion on, the thinking indicator's word and a routine's Running… no longer shimmer.
+- A past session's page now says why it ended, next to Read-only: ended by you, ended itself, ended after merge, ended when idle, or ended on low memory.
+- The sidebar's session search now also finds sessions by what was said in them, not only by their title or folder, so a past session turns up from a word in one of its prompts or replies.
+- A session can now re-open a past session: ask it to, by naming the session, and it resumes it and can hand it a message to work on.
+- Links to other sessions in an agent's reply now open that session in the dashboard instead of a new tab.
+- Past sessions are now ordered, and dated, by their last message, so renaming an old session or another background write no longer jumps it to the top.
+- Settings › Worktrees opens about three times faster: it asks git once per repository whether work already landed, instead of once per checkout, and asks GitHub about merged pull requests while it reads the checkouts.
+- The Pull requests page no longer stalls for seconds every minute and a half: it shows the list it already has right away and refreshes it from GitHub in the background.
+- Settings › Source control opens in a few hundredths of a second after its first visit, since the GitHub sign-in is remembered for a minute.
+- Phone access now downloads the dashboard gzipped, about a third of the size, so it opens faster on a phone after each update.
+- A repository whose checks run long can now give the land tool more time: `checkMinutes` in its `.omp/land.json` replaces the 10-minute limit on each check.
+- A pull request's menu now has a Merge when approved switch: the dashboard merges it once someone approves it and its checks pass.
+- A merge through the dashboard now ticks the project plan step it finishes, with a line in the project's log.
 - Ship can now run on autopilot: say "ship autopilot" or "ship it all" and it reviews the change, applies the fixes the reviewers recommend, puts the pull request live and merges it once it is green, without asking at each step. It still stops to ask before a force push, a risky change, a used-up fix budget or a failed browser proof.
 - Behind the scenes: agents are now stopped from rewriting a single file with `sed -i`, `perl -pi` or a small script, and pointed to the edit tool, which checks the change against the file first.
 - Behind the scenes: code reviewers now read a change one file at a time instead of printing the whole diff, which keeps reviews cheaper.

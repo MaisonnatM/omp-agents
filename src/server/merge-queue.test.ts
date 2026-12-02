@@ -21,7 +21,7 @@ function mergesPath(): string {
 const T0 = 1_000_000;
 
 function status(overrides: Partial<MergeStatus> = {}): MergeStatus {
-	return { id: "N12", state: "open", draft: false, branch: "feat", head: "h1", base: "main", title: "Feat", mergeState: "clean", checks: "passing", parents: [], autoArmed: false, autoAllowed: false, ...overrides };
+	return { id: "N12", state: "open", draft: false, branch: "feat", head: "h1", base: "main", title: "Feat", mergeState: "clean", checks: "passing", review: "none", parents: [], autoArmed: false, autoAllowed: false, ...overrides };
 }
 
 const queued = (overrides: Partial<QueuedMerge> = {}): QueuedMerge => ({
@@ -137,7 +137,8 @@ function queue(statuses: Map<number, MergeStatus>, { now = () => T0, active = ()
 	const { github, log } = fakeGitHub(statuses, lag);
 	const merged: QueuedPullRequest[] = [];
 	let ids = 0;
-	const merges = new MergeQueue({ path, github, now, newId: () => `m${++ids}`, active, onChange: () => {}, onMerged: pr => void merged.push(pr) });
+	const onMerged = (pr: QueuedPullRequest): void => void merged.push(pr);
+	const merges = new MergeQueue({ path, github, now, newId: () => `m${++ids}`, active, onChange: () => {}, onMerged });
 	return { merges, log, merged, path };
 }
 
@@ -238,5 +239,62 @@ describe("MergeQueue", () => {
 		await owner.merges.tick();
 		expect(owner.log).toEqual(["merge N12 squash h1"]);
 		expect(owner.merges.list).toEqual([]);
+	});
+});
+
+describe("Merge when approved", () => {
+	const gated = (overrides: Partial<QueuedMerge> = {}): QueuedMerge => queued({ whenApproved: true, state: { kind: "waiting", why: "Waiting for approval" }, ...overrides });
+
+	test("it waits for a pull request out of draft, approved, and with green checks, following its branch meanwhile, and a close drops it", () => {
+		expect(nextStep(gated(), status({ draft: true, mergeState: "draft", review: "approved" }), T0)).toEqual({ kind: "wait", why: "Waiting for it to be ready for review" });
+		expect(nextStep(gated(), status({ review: "review-required", mergeState: "blocked" }), T0)).toEqual({ kind: "wait", why: "Waiting for approval" });
+		expect(nextStep(gated(), status({ review: "none" }), T0)).toEqual({ kind: "wait", why: "Waiting for approval" });
+		expect(nextStep(gated(), status({ review: "approved", checks: "pending" }), T0)).toEqual({ kind: "wait", why: "Waiting for checks" });
+		expect(nextStep(gated(), status({ review: "approved", checks: "failing", mergeState: "unstable" }), T0)).toEqual({ kind: "wait", why: "Waiting for its checks to pass" });
+		expect(nextStep(gated(), status({ review: "approved", head: "h2" }), T0)).toEqual({ kind: "adopt" });
+		expect(nextStep(gated(), status({ review: "approved" }), T0)).toEqual({ kind: "merge" });
+		expect(nextStep(gated(), status({ review: "approved", checks: "none" }), T0)).toEqual({ kind: "merge" });
+		expect(nextStep(gated(), status({ state: "closed" }), T0)).toEqual({ kind: "drop" });
+		expect(nextStep(gated({ auto: true }), status({ review: "review-required", mergeState: "blocked", autoArmed: true }), T0)).toEqual({ kind: "disarm", why: "Waiting for approval" });
+	});
+
+	test("a toggled pull request merges through the queue only once approved with green checks, and tells which merge it was", async () => {
+		const statuses = new Map([[12, status({ id: "N12", head: "h1", review: "review-required", mergeState: "blocked", checks: "pending" })]]);
+		const { merges, log, merged } = queue(statuses);
+		expect(await merges.apply({ op: "add", method: "squash", prs: [{ owner: "o", repo: "r", number: 12, head: null }], whenApproved: true })).toEqual([]);
+		expect(merges.list).toMatchObject([{ whenApproved: true, state: { kind: "waiting", why: "Waiting for approval" } }]);
+		Object.assign(statuses.get(12)!, { head: "h2", review: "approved" });
+		await merges.tick();
+		expect(log).toEqual([]);
+		expect(merges.list).toMatchObject([{ whenApproved: true, prs: [{ head: "h2" }], state: { kind: "waiting", why: "Waiting for checks" } }]);
+		Object.assign(statuses.get(12)!, { checks: "passing", mergeState: "clean" });
+		await merges.tick();
+		expect(log).toEqual(["merge N12 squash h2"]);
+		expect(merged.map(prKey)).toEqual(["o/r#12"]);
+		expect(merges.list).toEqual([]);
+	});
+
+	test("a toggled pull request that closes leaves the list, and the toggle takes one pull request", async () => {
+		const statuses = new Map([[12, status({ id: "N12", review: "review-required", mergeState: "blocked" })]]);
+		const { merges, log } = queue(statuses);
+		await merges.apply({ op: "add", method: "merge", prs: [{ owner: "o", repo: "r", number: 12, head: null }], whenApproved: true });
+		statuses.get(12)!.state = "closed";
+		await merges.tick();
+		expect(merges.list).toEqual([]);
+		expect(log).toEqual([]);
+		await expect(
+			merges.apply({ op: "add", method: "merge", prs: [{ owner: "o", repo: "r", number: 12, head: null }, { owner: "o", repo: "r", number: 13, head: null }], whenApproved: true }),
+		).rejects.toThrow("Merge when approved takes one pull request.");
+	});
+
+	test("a push after GitHub's auto-merge was armed turns it off until the new head is approved", async () => {
+		const statuses = new Map([[12, status({ id: "N12", head: "h1", review: "approved", mergeState: "blocked", checks: "passing", autoAllowed: true })]]);
+		const { merges, log } = queue(statuses);
+		await merges.apply({ op: "add", method: "squash", prs: [{ owner: "o", repo: "r", number: 12, head: null }], whenApproved: true });
+		expect(log).toEqual(["arm N12"]);
+		Object.assign(statuses.get(12)!, { head: "h2", review: "review-required", autoArmed: true });
+		await merges.tick();
+		expect(log).toEqual(["arm N12", "disarm N12"]);
+		expect(merges.list).toMatchObject([{ whenApproved: true, auto: false, prs: [{ head: "h2" }], state: { kind: "waiting", why: "Waiting for approval" } }]);
 	});
 });

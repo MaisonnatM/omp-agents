@@ -77,6 +77,8 @@
   The app keeps each one's choice across workspaces, navigation, and reloads, even while it has no rows.
   **Past** starts folded, and its label counts the past sessions it holds.
 - **Past** lists every saved session that has no live host, newest first, with its title (else its first prompt) and how long ago it last changed; hover a row to see its working directory.
+  When the dashboard ended it, its page's header also says why: **ended by you** (**Archive session**), **ended itself** (the session asked), **ended after merge** (the cleanup after its pull request merged), **ended when idle**, or **ended on low memory**.
+  A session that runs again forgets that reason.
   A workspace's folder never lists past or interrupted sessions, even one you open while **Past** is folded; it holds only live ones.
   Select one to read its transcript.
   The page cannot write to it until you resume it.

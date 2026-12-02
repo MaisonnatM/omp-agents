@@ -4,9 +4,10 @@ import { type PullRequest, type PullRequestDetail, type PullRequestSummary, prKe
 import type { QueuedMerge } from "../../../src/shared/merge-queue";
 import { MERGE_METHOD_LABELS, type MergeMethod } from "../../../src/shared/source-control";
 import { Button } from "@/components/ui/button";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger, MenuItem, MenuLinkItem, MenuRadioGroup, MenuRadioItem, MenuSeparator, MenuSubmenu, MenuSubmenuContent, MenuSubmenuTrigger } from "@/components/ui/menu";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger, MenuItem, MenuLinkItem, MenuRadioGroup, MenuRadioItem, MenuSeparator, MenuSubmenu, MenuSubmenuContent, MenuSubmenuTrigger, MenuSwitchItem } from "@/components/ui/menu";
 import { Tooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
+import { activityControl } from "../../activity";
 import { appendToComposer, NEW_DRAFT_KEY } from "../../composer-drafts";
 import { rebaseApplies } from "../../../src/shared/rebase-order";
 import { useRebaseState } from "../../pull-request-rebases";
@@ -21,6 +22,7 @@ import { useDashboardActions } from "../dashboard-context";
 import { PersonPicture } from "./avatars";
 import { REBASE_WORDS } from "./busy";
 import { type PullRequestOptionsRead, type ReviewerChange, requestedLogins, reviewerChoices } from "./pr-fields";
+import { useMergeWhenApproved } from "./use-merge-controller";
 
 export interface HeaderMergeMenu {
 	allowed: MergeMethod[];
@@ -150,7 +152,8 @@ export function PullRequestMenuItems({ pr, state, quick, onState, onApprove, mer
 				{state === "draft" ? <IconPullRequest /> : <IconDraft />}{state === "draft" ? "Ready for review" : "Convert to draft"}
 			</MenuItem>}
 			{changesState && reviewers && <ReviewersSubmenu {...reviewers} />}
-			{merge?.queued && <MenuItem disabled={pending} onClick={merge.onCancel}><IconCrossMedium />{merge.queued.state.kind === "failed" ? "Dismiss stopped merge" : "Cancel merge when ready"}</MenuItem>}
+			{changesState && <MergeWhenApprovedSwitch pr={pr} />}
+			{merge?.queued && (!merge.queued.whenApproved || merge.queued.state.kind === "failed") && <MenuItem disabled={pending} onClick={merge.onCancel}><IconCrossMedium />{merge.queued.state.kind === "failed" ? "Dismiss stopped merge" : "Cancel merge when ready"}</MenuItem>}
 			{(changesState || merge?.queued) && <MenuSeparator />}
 			<MenuLinkItem href={pullRequestUrl(pr)} target="_blank" rel="noreferrer"><OrgIcon org="github" className="size-4" />Open on GitHub</MenuLinkItem>
 			<MenuItem onClick={() => clipboard.run(pullRequestUrl(pr))}><IconChainLink1 />Copy link</MenuItem>
@@ -162,5 +165,21 @@ export function PullRequestMenuItems({ pr, state, quick, onState, onApprove, mer
 				</MenuItem>
 			</>}
 		</>
+	);
+}
+
+/** **Merge when approved**: the dashboard merges the pull request once it is approved and its checks pass. */
+function MergeWhenApprovedSwitch({ pr }: { pr: PullRequest }) {
+	const whenApproved = useMergeWhenApproved(pr);
+	return (
+		<MenuSwitchItem
+			{...activityControl("pull-requests.merge-when-approved")}
+			checked={whenApproved.on}
+			disabled={whenApproved.pending || whenApproved.blocked}
+			onCheckedChange={whenApproved.toggle}
+			title={whenApproved.blocked ? "A merge is already queued for this pull request" : "Merge it once it is approved and its checks pass"}
+		>
+			Merge when approved
+		</MenuSwitchItem>
 	);
 }

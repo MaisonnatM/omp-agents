@@ -30,6 +30,7 @@ import { ScheduledRunner } from "./scheduled-runner";
 import type { UsagePoll } from "./usage-poll";
 import { builtInRoutinesFile, mergesFile } from "../paths";
 import { addBuiltInRoutines } from "./built-in-routines";
+import { tickMergedSteps } from "./merged-steps";
 import type { TriggerWatch } from "./routine-triggers";
 
 /** The dashboard's parts the unattended work reads and acts through. */
@@ -154,7 +155,11 @@ export function unattendedWork(deps: UnattendedWorkDeps): UnattendedWork {
 		newId: randomUUID,
 		active: ownerHeld,
 		onChange: () => broadcasts.pushList("merges"),
-		onMerged: pr => void mergeCleanup.merged(pr),
+		onMerged: pr => {
+			void mergeCleanup.merged(pr);
+			// The step its session claimed, or one naming it, is done; ticking it is the merge's last part and fails alone.
+			tickMergedSteps(modules.projects.value, deps.hosts(), pr, new Date().toISOString(), change => applyModuleNow("projects", change));
+		},
 	});
 	const takeOver = (): void => {
 		// What the server that ran them saved since this one started, which the modules' inboxes go on from.

@@ -8,7 +8,7 @@ import { readSessionFile, sessionsDir } from "../omp/sessions";
 import { privateSessionsDir } from "../paths";
 import { readProcessTableWithFootprints } from "../process-census";
 import type { PrivateDeleting } from "../shared/notices";
-import { awaitsScheduled, awaitsSubagents, type RosterHost } from "../shared/sessions";
+import { awaitsScheduled, awaitsSubagents, type EndCause, type RosterHost } from "../shared/sessions";
 import type { LiveSessions } from "./live-sessions";
 import { PrivateSessions } from "./private-sessions";
 import type { ProcessSettingsFile } from "./process-settings-file";
@@ -29,9 +29,11 @@ export interface SessionProcessWatchParts {
 	port: number;
 	/** The private sessions the idle session stop deletes within five minutes. */
 	warn(warnings: PrivateDeleting[]): void;
+	/** The idle or memory stop ended session `sessionId`. */
+	ended(sessionId: string, cause: EndCause): void;
 }
 
-export function sessionProcessWatch({ sessions, hosts, pathOf, owner, processSettings, privateSessions, history, port, warn }: SessionProcessWatchParts): SessionProcessWatch {
+export function sessionProcessWatch({ sessions, hosts, pathOf, owner, processSettings, privateSessions, history, port, warn, ended }: SessionProcessWatchParts): SessionProcessWatch {
 	return new SessionProcessWatch({
 		...ompDaemons(),
 		readTable: readProcessTableWithFootprints,
@@ -56,8 +58,11 @@ export function sessionProcessWatch({ sessions, hosts, pathOf, owner, processSet
 				stopsWhenIdle: row.source === "dashboard",
 				private: row.source === "dashboard" && row.private,
 			})),
-		endSession: async instanceId => {
-			await sessions.started(instanceId)?.end();
+		endSession: async (instanceId, because) => {
+			const session = sessions.started(instanceId);
+			if (!session) return;
+			await session.end();
+			ended(session.sessionId, because === "idle" ? "idle" : "memory");
 		},
 		lastWrittenAt: instanceId => {
 			const path = sessions.get(instanceId)?.transcriptPath(null, pathOf);

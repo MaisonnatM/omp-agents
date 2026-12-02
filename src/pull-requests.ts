@@ -239,8 +239,11 @@ async function queryRepo(repo: Repo): Promise<PullRequestSummary[]> {
 	return parseListAnswer(answer, repo, await readThreadStarters(repo, openThreadIds(answer)));
 }
 
-/** Each repository's pull request list for 90 seconds, longer than the page's one-minute poll, so the polls of several tabs and the activity check share one read; a write reads again with `fresh`. */
-const loaded = createCache<PullRequestSummary[]>(90_000);
+/**
+ * Each repository's pull request list for 90 seconds, longer than the page's one-minute poll, so the polls of several tabs and the activity check share one read; a write reads again with `fresh`.
+ * For ten minutes after that a read answers with the list it kept while GitHub refreshes it, so a poll never waits seconds on GitHub.
+ */
+const loaded = createCache<PullRequestSummary[]>(90_000, 10 * 60_000);
 
 const REACTION_FIELDS = `reactionGroups { content viewerHasReacted users { totalCount } }`;
 

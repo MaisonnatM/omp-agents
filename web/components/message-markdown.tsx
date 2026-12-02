@@ -163,8 +163,9 @@ const video: Components["video"] = ({ node, src: own }) => {
 	);
 };
 
-/** A link in agent text: a file's path opens in the file dialog, anything else in a new tab. */
+/** A link in agent text: a file's path opens in the file dialog, a dashboard address such as `#session/<id>` here, anything else in a new tab. */
 const agentLink: Components["a"] = ({ href, children, node: _node, ...props }) => {
+	if (href?.startsWith("#")) return <a {...props} href={href}>{children}</a>;
 	const file = href === undefined ? null : linkedFile(href);
 	return file === null ? (
 		<ExternalLink {...props} href={href}>{children}</ExternalLink>

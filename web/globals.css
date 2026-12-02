@@ -267,14 +267,6 @@
   /* The lift of the inset panels and the active details sidebar tab, under their border. */
   --shadow-raised: 0 1px 2px var(--shadow-color);
   --color-shadow-color: var(--shadow-color);
-  @keyframes shimmer {
-  0% {
-    background-position: 0% 0;
-    }
-  100% {
-    background-position: 100% 0;
-    }
-  }
   @keyframes sf-reveal-start {
   from {
     --sf-start: 1;
@@ -347,6 +339,61 @@
     translate: 100% 0;
   }
 }
+/* `ShimmerText`'s window over its foreground copy, and the copy, which runs it in reverse so it holds still; outside @theme for the same reason. */
+@keyframes shimmer-window {
+  from {
+    transform: translateX(100%);
+  }
+  to {
+    transform: translateX(-100%);
+  }
+}
+/* `ThinkingIndicator`'s glyph: the circle stretches to the infinity's width as it fades, and the infinity grows out of the circle's as it shows. */
+@keyframes thinking-circle {
+  0% {
+    transform: none;
+    opacity: 1;
+  }
+  30% {
+    opacity: 1;
+  }
+  70% {
+    opacity: 0;
+  }
+  100% {
+    transform: scale(1.75, 0.875);
+    opacity: 0;
+  }
+}
+@keyframes thinking-infinity {
+  0% {
+    transform: scale(0.5714, 1.1429);
+    opacity: 0;
+  }
+  30% {
+    opacity: 0;
+  }
+  70% {
+    opacity: 1;
+  }
+  100% {
+    transform: none;
+    opacity: 1;
+  }
+}
+/* `ThinkingIndicator`'s words: the next rises in as the last rises out. */
+@keyframes thinking-word-in {
+  from {
+    transform: translateY(80%);
+    opacity: 0;
+  }
+}
+@keyframes thinking-word-out {
+  to {
+    transform: translateY(-80%);
+    opacity: 0;
+  }
+}
 
 /* The conversation column. */
 @utility conversation-lane {
@@ -411,13 +458,45 @@
   html.transitioning *, html.transitioning *::before, html.transitioning *::after {
     transition: border-radius 180ms ease-in-out, background-color 180ms ease-in-out, color 180ms ease-in-out, border-color 180ms ease-in-out, fill 180ms ease-in-out, stroke 180ms ease-in-out !important;
 }
+  /* Only transforms and opacity move in these, so the compositor runs them without the page restyling or repainting each frame. */
   .shimmer-text {
-    color: transparent;
-    background: linear-gradient(90deg, var(--muted-foreground) 0%, var(--muted-foreground) 35%, var(--foreground) 50%, var(--muted-foreground) 65%, var(--muted-foreground) 100%);
-    background-size: 300% 100%;
-    background-clip: text;
-    -webkit-background-clip: text;
-    animation: shimmer 1.5s ease-in-out infinite;
+    position: relative;
+    display: inline-block;
+    white-space: nowrap;
+}
+  /* The band is the window's mask: clear at its edges and opaque at its middle, so the foreground fades in and out across 45% of the text's width on each side. */
+  .shimmer-text-band {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    mask-image: linear-gradient(90deg, transparent 5%, #000 50%, transparent 95%);
+    -webkit-mask-image: linear-gradient(90deg, transparent 5%, #000 50%, transparent 95%);
+    animation: shimmer-window 1.5s ease-in-out infinite;
+}
+  .shimmer-text-copy {
+    display: block;
+    color: var(--foreground);
+    animation: shimmer-window 1.5s ease-in-out infinite reverse;
+}
+  .thinking-glyph-circle {
+    animation: thinking-circle 1.5s ease-in-out infinite alternate;
+}
+  .thinking-glyph-infinity {
+    animation: thinking-infinity 1.5s ease-in-out infinite alternate;
+}
+  .thinking-word-in {
+    animation: thinking-word-in 240ms cubic-bezier(0.4, 0, 0.2, 1) both;
+}
+  .thinking-word-out {
+    animation: thinking-word-out 160ms cubic-bezier(0.4, 0, 0.2, 1) both;
+}
+  [data-offscreen] * {
+    animation-play-state: paused;
+}
+  @media (prefers-reduced-motion: reduce) {
+    .shimmer-text-band {
+      display: none;
+    }
 }
   @property --sf-start {
     syntax: "<number>";

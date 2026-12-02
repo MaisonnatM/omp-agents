@@ -1,5 +1,6 @@
 import { dirname } from "node:path";
 import { Conversations } from "../conversation-search";
+import { FoldCheckpoints, foldCode } from "../fold-checkpoints";
 import { CachedCheckouts } from "../git";
 import { repoOf } from "../github";
 import { continuationOf, type SavedSession } from "../omp/sessions";
@@ -8,10 +9,21 @@ import { branchPullRequest } from "../pull-requests";
 import { SessionFactsIndex } from "../session-facts";
 import type { SessionFormat } from "../session-format";
 import { formatOf, SESSION_FORMATS } from "../session-formats";
-import type { ConversationHit, PastSession, SessionFacts } from "../shared/sessions";
+import type { ConversationHit, EndCause, PastSession, SessionFacts } from "../shared/sessions";
+
+/** The code that folds a session's transcripts, whose version each saved checkpoint names. */
+const FOLD_SOURCES = [Bun.resolveSync("../session-facts", import.meta.dir), Bun.resolveSync("../conversation-search", import.meta.dir)];
 
 const sameSession = (a: SavedSession, b: SavedSession): boolean =>
-	a.id === b.id && a.cwd === b.cwd && a.title === b.title && a.modifiedAt === b.modifiedAt && a.empty === b.empty && a.continuationOf === b.continuationOf;
+	a.id === b.id &&
+	a.cwd === b.cwd &&
+	a.title === b.title &&
+	a.modifiedAt === b.modifiedAt &&
+	a.lastMessageAt === b.lastMessageAt &&
+	a.empty === b.empty &&
+	a.continuationOf === b.continuationOf &&
+	a.forkOf === b.forkOf &&
+	a.firstPrompt === b.firstPrompt;
 
 /** The list's order: the file changed last first, then by path. */
 const newestFirst = (a: SavedSession, b: SavedSession): number => b.modifiedAt - a.modifiedAt || b.path.localeCompare(a.path);
@@ -49,11 +61,15 @@ export class SessionFiles {
 	#continued: ReadonlyMap<string, string> = new Map();
 	readonly #formats: readonly SessionFormat[];
 
-	/** `formats`: the agents whose session files it lists, omp's first. */
-	constructor(formats: readonly SessionFormat[] = SESSION_FORMATS) {
+	/**
+	 * `formats`: the agents whose session files it lists, omp's first. `checkpointsFile`: where each transcript's read is
+	 * saved, so the next server resumes it instead of reading every transcript again; nothing is saved when `null`.
+	 */
+	constructor(formats: readonly SessionFormat[] = SESSION_FORMATS, checkpointsFile: string | null = null) {
 		this.#formats = formats;
 		this.#conversations = new Conversations(formats);
-		this.facts = new SessionFactsIndex(repoOf, new CachedCheckouts(), [this.#conversations], branchPullRequest);
+		const checkpoints = checkpointsFile === null ? null : new FoldCheckpoints(checkpointsFile, () => foldCode(FOLD_SOURCES));
+		this.facts = new SessionFactsIndex(repoOf, new CachedCheckouts(), [this.#conversations], branchPullRequest, checkpoints);
 	}
 
 	/** The file of session `sessionId`, or `null` while it is not listed. */
@@ -206,32 +222,51 @@ export class SessionFiles {
 	}
 
 	/**
-	 * The saved sessions that no live session continues, newest first, without the `omp -p` runs that other sessions start, and without
-	 * the sessions omp went on with in another file, whose copy lists in their place unless it is such a run.
-	 * `interrupted` names the omp sessions that stopped without End session.
-	 * A row whose file, facts, and interruption did not change since the last call is the same object, so a caller can skip it by identity.
+	 * The listed files that a listed fork copies from their first prompt on, such as the one a retried last prompt left
+	 * behind: the past list shows the fork alone. A fork that is an `omp -p` run, or that starts with another prompt, keeps
+	 * its parent listed.
 	 */
-	past(liveSessionIds: ReadonlySet<string>, interrupted: (sessionId: string) => boolean): PastSession[] {
+	#forkedOff(): Set<string> {
+		const parents = new Set<string>();
+		for (const file of this.#files) {
+			if (!file.forkOf || file.empty || this.facts.headless(file.path)) continue;
+			const parent = this.#byPath.get(file.forkOf);
+			if (parent && parent.firstPrompt === file.firstPrompt) parents.add(parent.path);
+		}
+		return parents;
+	}
+
+	/**
+	 * The saved sessions that no live session continues, newest first, without the `omp -p` runs that other sessions start,
+	 * without the sessions omp went on with in another file, whose copy lists in their place unless it is such a run, and
+	 * without the files a fork copied (see {@link #forkedOff}).
+	 * `interrupted` names the omp sessions that stopped without End session, and `endOf` says why the dashboard ended one.
+	 * A row whose file, facts, interruption, and end did not change since the last call is the same object, so a caller can skip it by identity.
+	 */
+	past(liveSessionIds: ReadonlySet<string>, interrupted: (sessionId: string) => boolean, endOf: (sessionId: string) => EndCause | null): PastSession[] {
+		const forkedOff = this.#forkedOff();
 		return this.#files
 			.filter(session => {
-				if (session.empty || liveSessionIds.has(session.id) || this.facts.headless(session.path)) return false;
+				if (session.empty || liveSessionIds.has(session.id) || this.facts.headless(session.path) || forkedOff.has(session.path)) return false;
 				const copy = this.#continued.get(session.path);
 				return copy === undefined || this.facts.headless(copy);
 			})
 			.map(session => {
 				const facts = this.facts.factsOf(session.path, session.cwd);
 				const stopped = session.source === "omp" && interrupted(session.id);
+				const ended = session.source === "omp" && !stopped ? endOf(session.id) : null;
 				const kept = this.#rows.get(session.path);
-				if (kept && kept.saved === session && kept.interrupted === stopped && sameFacts(kept.facts, facts)) return kept.row;
+				if (kept && kept.saved === session && kept.interrupted === stopped && kept.row.ended === ended && sameFacts(kept.facts, facts)) return kept.row;
 				const row: PastSession = {
 					sessionId: session.id,
 					title: session.title,
 					cwd: session.cwd,
 					source: session.source,
 					cwdDisplay: displayPath(session.cwd),
-					modifiedAt: session.modifiedAt,
+					modifiedAt: session.lastMessageAt,
 					...facts,
 					interrupted: stopped,
+					ended,
 				};
 				this.#rows.set(session.path, { saved: session, facts, interrupted: stopped, row });
 				return row;

@@ -39,3 +39,9 @@ What stays keyed on the hidden session's id:
 - The server still finds its file by id, so a resume, **Continue all** in the stopped-sessions notice, and a link that resumes it open the copy.
 - A pin, a todo link, a bot, or a pane address that names the hidden id finds no past row on the page, which looks rows up by id; mapping a hidden id to its copy's row on the page is not done.
 - A task identity saved under the hidden id, which a resume reads first, is not read when the copy's row is resumed; that resume falls back to the copy's linked issue or pull request.
+
+## Update: a fork that copies its parent's conversation lists alone
+
+omp also writes a second sibling, a few hundred milliseconds after the move, whose header `parentSession` holds the first copy's path and which carries the whole conversation on; both used to list with the same title.
+The past list now leaves out a file whose listed fork, by header `parentSession` path, starts with the same first prompt and is not an `omp -p` run, so each chain lists once, as its newest file.
+A fork that starts with another prompt, such as a new session opened from one, keeps its parent listed; **Resume** on the hidden file still opens that file, not the fork.

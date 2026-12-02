@@ -3,6 +3,7 @@
  * keep each workspace repository's default branch current while it has no local changes or commits, and whether a
  * merge cleans up after itself.
  */
+import { createCache } from "./cache";
 import { canonical, git, worktreesOf } from "./git";
 import { JsonFile } from "./fs";
 import { errorText, isObject } from "./json";
@@ -64,10 +65,19 @@ export async function repositoriesOf(cwds: readonly string[]): Promise<string[]>
 /** Whether `bin` is on the current `PATH`; `Bun.which` alone searches the one this process started with. */
 const installed = (bin: string): boolean => Bun.which(bin, { PATH: process.env.PATH }) !== null;
 
+/** The signed-in account for a minute, so a Settings read skips GitHub's round trip; a sign-in shows at once, a sign-out within that minute. */
+const signedIn = createCache<string>(60_000);
+
 export async function githubStatus(): Promise<GithubStatus> {
 	if (!installed("gh")) return { state: "missing", account: null };
-	const { stdout, code } = await run(["gh", "api", "user", "--jq", ".login"], { timeoutMs: GH_TIMEOUT_MS });
-	return code === 0 && stdout.trim() ? { state: "signed-in", account: stdout.trim() } : { state: "signed-out", account: null };
+	const account = await signedIn
+		.get("account", async () => {
+			const { stdout, code } = await run(["gh", "api", "user", "--jq", ".login"], { timeoutMs: GH_TIMEOUT_MS });
+			if (code !== 0 || !stdout.trim()) throw new Error("gh is signed out");
+			return stdout.trim();
+		})
+		.catch(() => null);
+	return account ? { state: "signed-in", account } : { state: "signed-out", account: null };
 }
 
 /** A file from before the cleanup setting reads with it on. */

@@ -60,7 +60,10 @@ export function servePage(req: Request, guards: Guards, page: ReadonlyMap<string
 		const asset = page.get(url.pathname);
 		if (!fetchSiteAllowed(site, false)) return new Response("forbidden origin", { status: 403 });
 		if (!asset) return new Response("not found", { status: 404 });
-		return new Response(asset, { headers: url.pathname === "/index.html" ? NO_STORE : IMMUTABLE });
+		const headers = url.pathname === "/index.html" ? NO_STORE : IMMUTABLE;
+		// Loopback hands the 3 MB page over in a millisecond, so only Phone access gets it gzipped, about a third the size.
+		if (guards.loopback(req) || !/\bgzip\b/.test(req.headers.get("accept-encoding") ?? "")) return new Response(asset, { headers });
+		return new Response(asset.stream().pipeThrough(new CompressionStream("gzip")), { headers: { ...headers, "content-type": asset.type, "content-encoding": "gzip", vary: "accept-encoding" } });
 	}
 	const navigation = req.headers.get("sec-fetch-mode") === "navigate" && req.headers.get("sec-fetch-dest") === "document";
 	if (!navigation && !fetchSiteAllowed(site, true)) return new Response("forbidden origin", { status: 403 });

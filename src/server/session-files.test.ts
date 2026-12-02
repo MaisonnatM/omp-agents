@@ -15,12 +15,13 @@ afterEach(() => {
 const at = "2026-10-01T12:00:00.000Z";
 const model = { api: "anthropic-messages", provider: "anthropic", model: "claude" };
 
-/** A session file with one answered prompt, so that omp lists it. */
+/** A session file with one prompt answered at `mtime`, so that omp lists it, dated `mtime`. */
 function writeSession(path: string, id: string, title: string, mtime: number): void {
+	const time = new Date(mtime).toISOString();
 	const lines = [
 		{ type: "session", version: 3, id, timestamp: at, cwd: "/tmp", title },
-		{ type: "message", id: "u1", parentId: null, timestamp: at, message: { role: "user", content: "hello", timestamp: 1 } },
-		{ type: "message", id: "a1", parentId: "u1", timestamp: at, message: { role: "assistant", ...model, content: [{ type: "text", text: "hi" }], stopReason: "stop", timestamp: 2 } },
+		{ type: "message", id: "u1", parentId: null, timestamp: time, message: { role: "user", content: "hello", timestamp: 1 } },
+		{ type: "message", id: "a1", parentId: "u1", timestamp: time, message: { role: "assistant", ...model, content: [{ type: "text", text: "hi" }], stopReason: "stop", timestamp: 2 } },
 	];
 	writeFileSync(path, `${lines.map(line => JSON.stringify(line)).join("\n")}\n`);
 	utimesSync(path, mtime / 1000, mtime / 1000);
@@ -38,8 +39,8 @@ function setup() {
 	return { root, project, claude, codex, files: new SessionFiles([ompFormat(join(root, "omp")), claudeCodeFormat(claude), codexFormat(codex)]) };
 }
 
-const titles = (files: SessionFiles): (string | null)[] => files.past(new Set(), () => false).map(session => session.title);
-const pastIds = (files: SessionFiles): string[] => files.past(new Set(), () => false).map(session => session.sessionId);
+const titles = (files: SessionFiles): (string | null)[] => files.past(new Set(), () => false, () => null).map(session => session.title);
+const pastIds = (files: SessionFiles): string[] => files.past(new Set(), () => false, () => null).map(session => session.sessionId);
 
 /** One message entry of an omp session file, written at `time`. */
 const message = (id: string, parentId: string | null, time: string, role: "user" | "assistant", text: string) => ({
@@ -121,7 +122,7 @@ describe("SessionFiles", () => {
 		git("worktree", "add", "-q", "-b", "fix", linked);
 		writeLines(join(project, "linked.jsonl"), [{ type: "session", version: 3, id: "linked", timestamp: at, cwd: linked }, message("u1", null, at, "user", "hello"), message("a1", "u1", at, "assistant", "hi")]);
 		await files.scan();
-		expect(files.past(new Set(), () => false).map(session => session.workspace?.cwd)).toEqual([main]);
+		expect(files.past(new Set(), () => false, () => null).map(session => session.workspace?.cwd)).toEqual([main]);
 	});
 
 	test("a refresh adds a file that appeared and drops one that is gone", async () => {
@@ -160,12 +161,12 @@ describe("SessionFiles", () => {
 		writeSession(a, "a", "first", 1_000_000);
 		writeSession(join(project, "b.jsonl"), "b", "second", 2_000_000);
 		await files.scan();
-		const [b1, a1] = files.past(new Set(), () => false);
-		const [b2, a2] = files.past(new Set(), () => false);
+		const [b1, a1] = files.past(new Set(), () => false, () => null);
+		const [b2, a2] = files.past(new Set(), () => false, () => null);
 		expect(b2).toBe(b1!);
 		expect(a2).toBe(a1!);
 
-		const [b3, a3] = files.past(new Set(), id => id === "a");
+		const [b3, a3] = files.past(new Set(), id => id === "a", () => null);
 		expect(b3).toBe(b1!);
 		expect(a3).not.toBe(a1!);
 		expect(a3!.interrupted).toBe(true);
@@ -173,9 +174,22 @@ describe("SessionFiles", () => {
 		writeSession(a, "a", "first, renamed", 3_000_000);
 		files.touch(a);
 		await files.refresh();
-		const [a4, b4] = files.past(new Set(), id => id === "a");
+		const [a4, b4] = files.past(new Set(), id => id === "a", () => null);
 		expect(b4).toBe(b1!);
 		expect(a4!.title).toBe("first, renamed");
+	});
+
+	test("an omp past row says why the dashboard ended it unless it was interrupted, and takes a new identity when that changes", async () => {
+		const { project, files } = setup();
+		writeSession(join(project, "a.jsonl"), "a", "first", 1_000_000);
+		await files.scan();
+		const [before] = files.past(new Set(), () => false, () => null);
+		expect(before!.ended).toBeNull();
+		const [after] = files.past(new Set(), () => false, id => (id === "a" ? "idle" : null));
+		expect(after).not.toBe(before!);
+		expect(after!.ended).toBe("idle");
+		const [interrupted] = files.past(new Set(), () => true, () => "idle");
+		expect(interrupted!.ended).toBeNull();
 	});
 
 	test("Claude Code and Codex sessions list beside omp's, never interrupted, and their files' changes are touches", async () => {
@@ -197,7 +211,7 @@ describe("SessionFiles", () => {
 		utimesSync(codexFile, 3_000, 3_000);
 
 		expect(await files.scan()).toBe(true);
-		const rows = files.past(new Set(), () => true);
+		const rows = files.past(new Set(), () => true, () => null);
 		expect(rows.map(row => [row.title, row.source, row.interrupted])).toEqual([
 			["add a test", "codex", false],
 			["fix the login", "claude-code", false],
@@ -217,7 +231,7 @@ describe("SessionFiles", () => {
 		expect(pastIds(files)).toEqual(["copy"]);
 		expect(files.pathOf("orig")).toBe(original);
 		await files.refreshFacts();
-		expect(files.past(new Set(), () => false).map(row => row.pullRequests.map(pr => `${pr.owner}/${pr.repo}#${pr.number}`))).toEqual([["acme/app#7"]]);
+		expect(files.past(new Set(), () => false, () => null).map(row => row.pullRequests.map(pr => `${pr.owner}/${pr.repo}#${pr.number}`))).toEqual([["acme/app#7"]]);
 		expect(await files.scan()).toBe(false);
 		expect(pastIds(files)).toEqual(["copy"]);
 	});
@@ -251,5 +265,29 @@ describe("SessionFiles", () => {
 		expect(pastIds(files)).toEqual(["copy"]);
 		expect(await files.refreshFacts()).toBe(true);
 		expect(pastIds(files)).toEqual(["orig"]);
+	});
+
+	test("a fork that carries its parent's first prompt lists alone, and one that starts with another prompt lists beside it", async () => {
+		const { project, files } = setup();
+		const parent = join(project, "2026-11-01T10-00-00-000Z_parent.jsonl");
+		const turn = [message("m1", null, "2026-11-01T10:00:01.000Z", "user", "Build the page"), message("m2", "m1", "2026-11-01T10:00:02.000Z", "assistant", "Done")];
+		writeLines(parent, [{ type: "session", version: 3, id: "parent", timestamp: "2026-11-01T10:00:00.000Z", cwd: "/tmp" }, ...turn, message("m3", "m2", "2026-11-01T10:01:00.000Z", "user", "Add a chart")]);
+		utimesSync(parent, 1_000, 1_000);
+		const fresh = join(project, "2026-11-01T10-03-00-000Z_fresh.jsonl");
+		writeLines(fresh, [
+			{ type: "session", version: 3, id: "fresh", timestamp: "2026-11-01T10:03:00.000Z", cwd: "/tmp", parentSession: parent },
+			message("n1", null, "2026-11-01T10:03:01.000Z", "user", "Something else"),
+			message("n2", "n1", "2026-11-01T10:03:02.000Z", "assistant", "Sure"),
+		]);
+		utimesSync(fresh, 2_000, 2_000);
+		await files.scan();
+		expect(pastIds(files)).toEqual(["fresh", "parent"]);
+
+		const fork = join(project, "2026-11-01T10-02-00-000Z_fork.jsonl");
+		writeLines(fork, [{ type: "session", version: 3, id: "fork", timestamp: "2026-11-01T10:02:00.000Z", cwd: "/tmp", parentSession: parent }, ...turn, message("f3", "m2", "2026-11-01T10:02:01.000Z", "user", "Add a new page")]);
+		utimesSync(fork, 3_000, 3_000);
+		files.touch(fork);
+		expect(await files.refresh()).toBe(true);
+		expect(pastIds(files)).toEqual(["fork", "fresh"]);
 	});
 });

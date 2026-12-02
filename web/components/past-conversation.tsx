@@ -6,7 +6,7 @@ import { Tooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import type { StartOf } from "../starts";
 import type { ForkPoint } from "../transcript-view";
-import { pastLabel, SOURCE_LABELS } from "../labels";
+import { pastLabel, pastStatus } from "../labels";
 import { Header } from "./page-header";
 import { SessionIdCopy } from "./session-meta";
 import { SessionTitle } from "./session-title";
@@ -49,7 +49,7 @@ export function PastConversation({ sessionId, session, fork, onFork, resume, onR
 								{!foreign && titleAction}
 							</>
 						}
-						status={foreign ? `Read-only · ${SOURCE_LABELS[session.source]}` : "Read-only"}
+						status={pastStatus(session)}
 						alert={false}
 					>
 						{session && !foreign && (

@@ -83,6 +83,12 @@ describe("land", () => {
 		expect(Date.now() - started).toBeLessThan(10_000);
 	});
 
+	test("a check running past the repository's checkMinutes is stopped and fails", async () => {
+		const r = repo({ checks: ["while true; do echo tick; sleep 0.05; done"], checkMinutes: 0.005 });
+		const result = await land({ cwd: r.feature, divergence: "None" });
+		expect(result).toMatchObject({ kind: "failed", why: "it was stopped: still running after 0.3 s" });
+	});
+
 	test("a conflict with the target names the conflicting files and pushes nothing", async () => {
 		const r = repo({ checks: ["true"] });
 		writeFileSync(join(r.clone, "b.txt"), "main\n");

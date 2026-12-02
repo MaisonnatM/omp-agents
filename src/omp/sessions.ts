@@ -18,10 +18,16 @@ export interface SavedSession {
 	/** The session's title, else its first prompt as one line. */
 	title: string | null;
 	modifiedAt: number;
+	/** When the conversation last had a message, else {@link modifiedAt}: titles and extension entries also write the file. */
+	lastMessageAt: number;
 	/** A 0-turn stub, which omp's own picker hides. */
 	empty: boolean;
 	/** omp's only: the id of the session whose conversation this file goes on with, in a new file (header `continuationOf`). */
 	continuationOf?: string;
+	/** omp's only: the session file this one was forked from (header `parentSession` when it names a file). */
+	forkOf?: string;
+	/** omp's only: the session's first prompt, which a fork copies from the file it was forked from. */
+	firstPrompt?: string;
 }
 
 /** The title a session's first prompt gives it: the user's as one line, none for the dashboard's. */
@@ -31,7 +37,57 @@ function firstTitle(firstMessage: string): string | null {
 	return promptAuthor(firstMessage).kind === "user" ? oneLine(firstMessage) : null;
 }
 
-function saved(session: SessionInfo): SavedSession {
+/** How much of a file's end {@link lastMessageAt} reads first, before it falls back to the whole file. */
+const TAIL_BYTES = 64 * 1024;
+
+/** The time of the last message line in `text`, or `null` when it holds none. */
+function lastMessageIn(text: string): number | null {
+	const lines = text.split("\n");
+	for (let at = lines.length - 1; at >= 0; at--) {
+		const line = lines[at];
+		if (!line.startsWith('{"type":"message"')) continue;
+		let entry: unknown;
+		try {
+			entry = JSON.parse(line);
+		} catch {
+			continue; // The tail cut this line in half.
+		}
+		if (entry && typeof entry === "object" && "timestamp" in entry && typeof entry.timestamp === "string") {
+			const time = Date.parse(entry.timestamp);
+			if (!Number.isNaN(time)) return time;
+		}
+	}
+	return null;
+}
+
+/** Each file's last message time, kept while the file's size and mtime stay the same. */
+const lastMessages = new Map<string, { stamp: string; at: number | null }>();
+
+/**
+ * When the session last had a message, else its file's mtime. omp also writes titles, labels, and extension entries
+ * to the file, which move its mtime though nothing was said in the conversation.
+ */
+async function lastMessageAt(session: SessionInfo): Promise<number> {
+	const modified = session.modified.getTime();
+	const file = Bun.file(session.path);
+	let size: number;
+	try {
+		size = (await file.stat()).size;
+	} catch {
+		return modified; // The file went away after the listing read it.
+	}
+	const stamp = `${modified}:${size}`;
+	let cached = lastMessages.get(session.path);
+	if (cached?.stamp !== stamp) {
+		let at = lastMessageIn(await file.slice(Math.max(0, size - TAIL_BYTES), size).text());
+		if (at === null && size > TAIL_BYTES) at = lastMessageIn(await file.slice(0, size).text());
+		cached = { stamp, at };
+		lastMessages.set(session.path, cached);
+	}
+	return cached.at ?? modified;
+}
+
+async function saved(session: SessionInfo): Promise<SavedSession> {
 	return {
 		id: session.id,
 		path: session.path,
@@ -39,14 +95,17 @@ function saved(session: SessionInfo): SavedSession {
 		cwd: session.cwd,
 		title: session.title || firstTitle(session.firstMessage),
 		modifiedAt: session.modified.getTime(),
+		lastMessageAt: await lastMessageAt(session),
 		empty: listing.isEmptySession(session),
 		continuationOf: session.continuationOf,
+		forkOf: session.parentSessionPath && isAbsolute(session.parentSessionPath) ? session.parentSessionPath : undefined,
+		firstPrompt: session.firstMessage,
 	};
 }
 
-/** Every session file under omp's sessions directory (or `root`, one directory per working directory), newest first. */
+/** Every session file under omp's sessions directory (or `root`, one directory per working directory). */
 export async function listSessionFiles(root: string = sessionsDir): Promise<SavedSession[]> {
-	return (await listing.listAllSessions(new storage.FileSessionStorage(), root)).map(saved);
+	return Promise.all((await listing.listAllSessions(new storage.FileSessionStorage(), root)).map(saved));
 }
 
 /**
