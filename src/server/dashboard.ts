@@ -434,7 +434,7 @@ export class Dashboard {
 			active: () => ownerLock.held,
 			now: Date.now,
 		});
-		this.#resumes = new SessionResumes({ reach });
+		this.#resumes = new SessionResumes({ reach, past: () => files.past(sessions.sessionIds(), id => interrupted.has(id)) });
 		// Private sessions' files poke the views that follow them, but no format lists them, so they never show as past sessions.
 		this.#loops = new Loops([...SESSION_FORMATS, { root: privateSessionsDir, createRoot: true }], {
 			onRegistryTick: async () => {

@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { SessionResumes } from "./session-resumes";
 
-/** Past session `s-old`, which resumes as instance `i2`, and live session `s-me`, the caller `i1`; `sent` holds each message a session got. */
+/** Past session `s-old`, titled "Old importer", which resumes as instance `i2`, two past sessions titled "Twin", and live session `s-me`, the caller `i1`; `sent` holds each message a session got. */
 function setup() {
 	const sent: string[] = [];
 	const live = { "s-me": "i1" } as Record<string, string>;
@@ -11,6 +11,7 @@ function setup() {
 			live[sessionId] ??= "i2";
 			return { instanceId: live[sessionId]!, sessionId, prompt: async (_agent, text) => void sent.push(`${sessionId}: ${text}`) };
 		},
+		past: () => [{ sessionId: "s-old", title: "Old importer" }, { sessionId: "s-a", title: "Twin" }, { sessionId: "s-b", title: "Twin" }, { sessionId: "s-c", title: null }],
 	});
 	const call = (session: string, prompt: string | null) =>
 		resumes.join("i1").rpc.tools[0]!.execute({ session, prompt }, { toolCallId: "c1", signal: new AbortController().signal });
@@ -23,6 +24,13 @@ describe("the resume_session tool", () => {
 		expect(await call(" s-old ", "Rebase on main")).toBe("Session s-old runs in the dashboard and got your message; link it as [the session](#session/s-old).");
 		expect(live["s-old"]).toBe("i2");
 		expect(sent).toEqual(["s-old: Rebase on main"]);
+	});
+
+	test("finds a past session by its exact title, in any case, and refuses a title two sessions share", async () => {
+		const { call, sent } = setup();
+		expect(await call("old IMPORTER", null)).toBe("Session s-old runs in the dashboard; link it as [the session](#session/s-old).");
+		expect(call("Twin", "Hi")).rejects.toThrow('2 past sessions are titled "Twin"; pass the session\'s id instead.');
+		expect(sent).toEqual([]);
 	});
 
 	test("refuses the caller's own session and an unknown one, sending nothing", async () => {
