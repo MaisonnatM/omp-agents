@@ -5,6 +5,7 @@ The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-12-02
 
+- A repository can make its landings wait in line instead of racing each other: set `queue` to true in its `.omp/land.json`. Each landing then runs its checks once, on the newest main.
 - A session's header now links its pull request, its Linear issue, and its playground, when it has them.
 - The dashboard restarts faster after an update.
 - The past list appears right away when the page opens, and the dashboard sends it only once.
