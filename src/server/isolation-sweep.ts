@@ -60,6 +60,8 @@ export interface IsolationSweepDeps {
 	releaseOvnfs(ovnfs: OvnfsRecord): Promise<void>;
 	/** The canonical directories live sessions and the server run in, and the paths live sessions' tool calls named, `Worktrees.inUse`. */
 	inUse(): Promise<string[]>;
+	/** Removes each merged worktree nothing blocks, as **Remove merged** does; run once a day after the sandboxes. */
+	removeMerged?(): Promise<void>;
 	now(): number;
 }
 
@@ -92,7 +94,10 @@ export class IsolationSweep {
 		const now = this.#deps.now();
 		if (this.#running || now - this.#last < SWEEP_EVERY_MS) return null;
 		this.#last = now;
-		const running = this.sweep().then(logSweep, (error: unknown) => console.error(`omp-agents: cannot sweep omp's isolation sandboxes: ${errorText(error)}`));
+		const running = this.sweep()
+			.then(logSweep, (error: unknown) => console.error(`omp-agents: cannot sweep omp's isolation sandboxes: ${errorText(error)}`))
+			.then(() => this.#deps.removeMerged?.())
+			.catch((error: unknown) => console.error(`omp-agents: cannot remove merged worktrees: ${errorText(error)}`));
 		return running;
 	}
 
@@ -251,8 +256,14 @@ async function checkoutVerdict(dir: string, path: string): Promise<SandboxResult
 	}
 	const status = await run(["git", "-C", path, "status", "--porcelain=v1", "-z", "--untracked-files=all"], { timeoutMs: STATUS_TIMEOUT_MS });
 	if (status.code !== 0) return keep(dir, "unreadable", status.stderr.trim() || "git status failed.");
-	if (status.stdout) return keep(dir, "changed", "Its checkout has tracked modifications or untracked files.");
+	// Its omp is gone, so deletions alone are an omp removal cut short, not work; any other change keeps it.
+	if (status.stdout && !onlyDeletions(status.stdout)) return keep(dir, "changed", "Its checkout has tracked modifications or untracked files.");
 	return undefined;
+}
+
+/** Whether `git status --porcelain=v1 -z` output lists deleted tracked files and nothing else. */
+export function onlyDeletions(status: string): boolean {
+	return status.split("\0").every(field => !field || /^(?: D|D |DD) /.test(field));
 }
 
 const KEPT_WHY: Record<SandboxKeepReason, string> = {

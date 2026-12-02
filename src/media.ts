@@ -11,7 +11,7 @@ import { stat } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { repoOf as githubRepoOf } from "./github";
 import { isObject, str } from "./json";
-import { FoldedFile, ReadQueue } from "./line-reader";
+import { FoldedFile, ReadQueue, withoutBulkyDetails } from "./line-reader";
 import { expandHome } from "./paths";
 import { entryTime, imagesOf, textOf, toolCallsOf, toolResultOf, toolSummary } from "./session-entries";
 import type { Repo } from "./shared/github";
@@ -232,7 +232,7 @@ class MediaFold {
 		}
 		let entry: unknown;
 		try {
-			entry = JSON.parse(line);
+			entry = JSON.parse(withoutBulkyDetails(line));
 		} catch {
 			return;
 		}

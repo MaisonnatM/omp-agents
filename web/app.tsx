@@ -4,7 +4,7 @@ import type { View } from "../src/shared/sessions";
 import { SidebarInset, SidebarProvider, type SidebarSide } from "@/components/ui/sidebar";
 import { errorText } from "../src/json";
 import { AppSidebar } from "./components/app-sidebar";
-import { runSession } from "./routines-model";
+import { routineSessionIdsOf } from "./routines-model";
 import { CommandPalette } from "./components/command-palette/command-palette";
 import { WindowHeader } from "./components/header-controls";
 import {
@@ -60,7 +60,6 @@ import { inWorkspace } from "./components/projects/filter";
 import { useSettingsRoute, useSidebarTab } from "./use-sidebar-tab";
 import { useTranscriptDisplay } from "./use-transcript-display";
 import { useWorkspaceScope } from "./use-workspace-scope";
-import { JobsContext } from "./jobs-context";
 
 const NO_PROJECTS: readonly Project[] = [];
 
@@ -83,7 +82,8 @@ export function App() {
 	// The sidebar's Projects group shows the selected Workspace's projects and those of every Workspace; a session row's menu still offers each open project.
 	const rosterProjects = useMemo(() => projects.filter(project => inWorkspace(project, workspace)), [projects, workspace]);
 	const sessions = useSessionLists(scope, state.pins, changePins, rosterProjects, state.threads);
-	const routineSessionIds = useMemo(() => new Set(state.routines.flatMap(routine => routine.runs.map(runSession).filter(id => id !== null))), [state.routines]);
+	const routineSessionIdsRef = useRef<ReadonlySet<string>>(new Set());
+	const routineSessionIds = useMemo(() => (routineSessionIdsRef.current = routineSessionIdsOf(state.routines, routineSessionIdsRef.current)), [state.routines]);
 	const overlays = useOverlays();
 	const display = useTranscriptDisplay();
 	const terminal = useTerminalPanel();
@@ -104,8 +104,8 @@ export function App() {
 	const defaultWorkspace = defaultCwd(focused.view, visible.hosts, visible.past, windowScope);
 	// The live rows of the sessions list, whose order ending a session moves its panes along.
 	const listedHosts = sessions.listed.flatMap(view => (view.kind === "live" ? view.instanceId : []));
-	const latest = useRef({ layout, listedHosts, ending: state.ending, sidebars, page, hosts: visible.hosts, shownWorkspace: focused.workspace, detailsView });
-	latest.current = { layout, listedHosts, ending: state.ending, sidebars, page, hosts: visible.hosts, shownWorkspace: focused.workspace, detailsView };
+	const latest = useRef({ layout, listedHosts, ending: state.ending, sidebars, page, hosts: visible.hosts, shownWorkspace: focused.workspace, detailsView, workspaces });
+	latest.current = { layout, listedHosts, ending: state.ending, sidebars, page, hosts: visible.hosts, shownWorkspace: focused.workspace, detailsView, workspaces };
 
 	const endHost = useCallback(
 		async (instanceId: string): Promise<boolean> => {
@@ -170,15 +170,16 @@ export function App() {
 		},
 		[workspace, hiddenCwds, pickWorkspace, open],
 	);
+	// Reads the workspaces through `latest`, so a roster update keeps the actions, and every memoized session row, as they are.
 	const workspaceSettings = useCallback(
 		(cwd: string): (() => void) | null => {
-			if (!workspaces.some(listed => listed.cwd === cwd)) return null;
+			if (!latest.current.workspaces.some(listed => listed.cwd === cwd)) return null;
 			return () => {
 				pickWorkspace(cwd);
 				navigate({ kind: "settings", section: "models" });
 			};
 		},
-		[workspaces, pickWorkspace, navigate],
+		[pickWorkspace, navigate],
 	);
 
 	const { setOpenedFile, dispatchPalette } = overlays;
@@ -241,7 +242,6 @@ export function App() {
 	return (
 		<DashboardActionsContext.Provider value={actions}>
 			<DashboardStatusContext.Provider value={status}>
-				<JobsContext.Provider value={state.jobs}>
 				<ScheduledSends.Provider value={state.scheduled}>
 					<OpenProjectsContext.Provider value={projects}>
 					<SessionListsContext.Provider value={sessions}>
@@ -381,7 +381,6 @@ export function App() {
 					</SessionListsContext.Provider>
 					</OpenProjectsContext.Provider>
 				</ScheduledSends.Provider>
-				</JobsContext.Provider>
 			</DashboardStatusContext.Provider>
 		</DashboardActionsContext.Provider>
 	);

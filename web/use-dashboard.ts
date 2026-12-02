@@ -8,8 +8,9 @@ import { openSocket, trustProject } from "./api";
 import { clearDraft, liveDraftKey, NEW_DRAFT_KEY, putDraft } from "./composer-drafts";
 import { type DashboardState, initialState, reduce, type ServerAction } from "./dashboard-state";
 import { applyDictationMessage, dictationDisconnected } from "./dictation";
+import { setJobs } from "./jobs-store";
 import { Outbox } from "./outbox";
-import { applyPaneMessage, retainPanes, retainTrajectories, useShownConversations, useShownTrajectories } from "./pane-store";
+import { applyPaneMessage, retainMedia, retainPanes, retainTrajectories, sendResyncThrough, useShownConversations, useShownMedia, useShownTrajectories } from "./pane-store";
 import { applyItems } from "./artifact-requests";
 import { DEFAULT_SPLIT_RATIOS, type SplitAxis, type SplitRatios } from "./pane-navigation";
 import {
@@ -114,13 +115,20 @@ export function useDashboard(): Dashboard {
 	const watchedRef = useRef(watched);
 	watchedRef.current = watched;
 	const shownTrajectories = useShownTrajectories();
-	// A Trajectory streams only while its pane does.
+	const shownMedia = useShownMedia();
+	// A Trajectory, and an Overview's images, stream only while their pane does.
 	const trajectories = useMemo(() => {
 		const shown = new Set(watched.map(hashForView));
 		return shownTrajectories.filter(view => shown.has(hashForView(view)));
 	}, [watched, shownTrajectories]);
+	const media = useMemo(() => {
+		const shown = new Set(watched.map(hashForView));
+		return shownMedia.filter(view => shown.has(hashForView(view)));
+	}, [watched, shownMedia]);
 	const trajectoriesRef = useRef(trajectories);
 	trajectoriesRef.current = trajectories;
+	const mediaRef = useRef(media);
+	mediaRef.current = media;
 
 	const send = useCallback((msg: ClientMsg) => {
 		const ws = socketRef.current;
@@ -143,6 +151,7 @@ export function useDashboard(): Dashboard {
 
 	useEffect(() => installActivity({ connected: () => socketRef.current?.readyState === WebSocket.OPEN, send: batch => request(batch) }), [request]);
 	useEffect(() => sendPreferencesThrough(change => send({ t: "preference", change })), [send]);
+	useEffect(() => sendResyncThrough(view => send({ t: "resync", view })), [send]);
 	const view = viewOf(state.cover, state.layout);
 	useEffect(() => record("view", view), [view]);
 
@@ -196,7 +205,7 @@ export function useDashboard(): Dashboard {
 			ws.onopen = () => {
 				retryMs = 500;
 				dispatch({ t: "connected", connected: true });
-				ws.send(JSON.stringify({ t: "watch", views: watchedRef.current, trajectories: trajectoriesRef.current } satisfies ClientMsg));
+				ws.send(JSON.stringify({ t: "watch", views: watchedRef.current, trajectories: trajectoriesRef.current, media: mediaRef.current } satisfies ClientMsg));
 				outbox.resume(ws);
 				flushActivity();
 			};
@@ -246,13 +255,15 @@ export function useDashboard(): Dashboard {
 					case "project-trust":
 					case "notices":
 					case "merges":
-					case "jobs":
 					case "review-drafts":
 					case "threads":
 						dispatch(msg);
 						return;
 					case "done":
 						outbox.settle(msg.ack, msg.error);
+						return;
+					case "jobs":
+						setJobs(msg.jobs);
 						return;
 					case "dictation":
 						applyDictationMessage(msg);
@@ -304,10 +315,11 @@ export function useDashboard(): Dashboard {
 	// Declared before the watch, so a view's data is kept when its transcript arrives.
 	useEffect(() => retainPanes([...state.layout.panes, ...watched]), [watched, state.layout.panes]);
 	useEffect(() => retainTrajectories(trajectories), [trajectories]);
+	useEffect(() => retainMedia(media), [media]);
 
 	useEffect(() => {
-		send({ t: "watch", views: watched, trajectories });
-	}, [send, watched, trajectories]);
+		send({ t: "watch", views: watched, trajectories, media });
+	}, [send, watched, trajectories, media]);
 
 	const dismissStart = useCallback((kind: StartKind) => dispatch({ t: "dismiss-start", kind }), []);
 

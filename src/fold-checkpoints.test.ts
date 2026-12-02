@@ -3,7 +3,7 @@ import { afterEach, expect, spyOn, test } from "bun:test";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { FoldCheckpoints } from "./fold-checkpoints";
+import { FoldCheckpoints, foldCode } from "./fold-checkpoints";
 import type { FoldCheckpoint } from "./line-reader";
 
 const dirs: string[] = [];
@@ -62,4 +62,29 @@ test("a corrupt file, or one of an older layout, reads as empty and is started o
 	} finally {
 		warn.mockRestore();
 	}
+});
+
+test("the fold code's version holds through an edit to a comment, a type, or the layout, and changes with the code", () => {
+	const dir = mkdtempSync(join(tmpdir(), "omp-agents-fold-code-"));
+	dirs.push(dir);
+	const module = join(dir, "fold.ts");
+	const versionOf = (source: string): string | null => {
+		writeFileSync(module, source);
+		return foldCode([module]);
+	};
+	const first = versionOf("/** Folds. */\nexport function fold(line: string): number {\n\treturn line.length;\n}\n");
+	expect(first).toMatch(/^[0-9a-f]{64}$/);
+	expect(versionOf("// Counts each line.\nexport function fold(line: string | undefined): number { return line.length }\ninterface Unused { a: 1 }\n")).toBe(first);
+	expect(versionOf("export function fold(line: string): number {\n\treturn line.length + 1;\n}\n")).not.toBe(first);
+	expect(foldCode([join(dir, "missing.ts")])).toBeNull();
+});
+
+test("each session directory's workspace is saved apart from the fold code's version, and replaced whole", () => {
+	const file = dbFile();
+	const first = new FoldCheckpoints(file, () => "v1");
+	expect(first.workspaces()).toEqual(new Map());
+	first.writeWorkspaces(new Map([["/c/app-wip", "/c/app"], ["/c/app", null]]));
+	expect(new FoldCheckpoints(file, () => "v2").workspaces()).toEqual(new Map([["/c/app-wip", "/c/app"], ["/c/app", null]]));
+	first.writeWorkspaces(new Map([["/c/other", null]]));
+	expect(new FoldCheckpoints(file, () => "v1").workspaces()).toEqual(new Map([["/c/other", null]]));
 });

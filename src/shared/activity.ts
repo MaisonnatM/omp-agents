@@ -275,6 +275,7 @@ export const decodeActivity = decoder(
  */
 export const ACTION_MESSAGES: Record<ClientMsg["t"], boolean> = {
 	watch: false,
+	resync: false,
 	prompt: true,
 	dequeue: true,
 	promote: true,

@@ -78,7 +78,7 @@ function parseLiveView(value: unknown): Parsed<LiveView> {
 	return { ok: { kind: "live", instanceId, agentId } };
 }
 
-function parseView(value: unknown): Parsed<View> {
+export function parseView(value: unknown): Parsed<View> {
 	if (isObject(value) && value.kind === "past") {
 		return typeof value.sessionId === "string" ? { ok: { kind: "past", sessionId: value.sessionId } } : null;
 	}
@@ -260,9 +260,10 @@ function parseModuleChangeMsg<I extends StoredModuleId>(id: I, value: unknown): 
 const clientParsers: { [T in ClientMsg["t"]]: (value: Record<string, unknown>) => Parsed<MsgOf<T>> } = {
 	watch(value) {
 		const views = parseViews(value.views);
-		// A page loaded before the Trajectory tab existed sends no `trajectories` until it reloads.
+		// A page loaded before the Trajectory tab, or before images streamed only to an Overview, sends neither list until it reloads.
 		const trajectories = value.trajectories === undefined ? [] : parseViews(value.trajectories);
-		return views && trajectories && { ok: { t: "watch", views, trajectories } };
+		const media = value.media === undefined ? [] : parseViews(value.media);
+		return views && trajectories && media && { ok: { t: "watch", views, trajectories, media } };
 	},
 	prompt(value) {
 		const view = parseLiveView(value.view);
@@ -309,6 +310,10 @@ const clientParsers: { [T in ClientMsg["t"]]: (value: Record<string, unknown>) =
 		const view = parseLiveView(value.view);
 		const agentId = view?.ok.agentId;
 		return view && agentId ? { ok: { t: "cancel-agent", view: { ...view.ok, agentId } } } : null;
+	},
+	resync(value) {
+		const view = parseView(value.view);
+		return view && { ok: { t: "resync", view: view.ok } };
 	},
 	start(value) {
 		const { reqId } = value;

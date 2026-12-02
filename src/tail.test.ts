@@ -2,6 +2,7 @@ import { afterEach, describe, expect, jest, test } from "bun:test";
 import { appendFileSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import type { TextAppend } from "./shared/protocol";
 import type { ChangedFile, FileChange, Item } from "./shared/transcript";
 import { FileTail } from "./tail";
 
@@ -20,12 +21,14 @@ function setup() {
 	dirs.push(dir);
 	const path = join(dir, "session.jsonl");
 	const emits: { reset: boolean; items: Item[] }[] = [];
+	const appends: TextAppend[][] = [];
 	const works: { reset: boolean; files: ChangedFile[] }[] = [];
 	let settle: () => void = () => {};
 	const tail = new FileTail(
 		path,
-		(reset, items) => {
+		(reset, items, _removed, added) => {
 			emits.push({ reset, items });
+			appends.push(added);
 			settle();
 		},
 		(reset, files) => works.push({ reset, files }),
@@ -36,7 +39,7 @@ function setup() {
 		tail.poke();
 		return promise;
 	};
-	return { path, emits, works, read, tail };
+	return { path, emits, appends, works, read, tail };
 }
 
 describe("FileTail", () => {
@@ -144,6 +147,25 @@ describe("FileTail", () => {
 			jest.advanceTimersByTime(50);
 			jest.advanceTimersByTime(1000);
 			expect(emits.slice(1)).toEqual([{ reset: false, items: [{ id: "m7:0", kind: "assistant", text: "x".repeat(30), streaming: true, entryId: null, suggestions: [], at: 7 }] }]);
+		});
+
+		test("a streaming reply sends only its added text after its first copy, and its ending copy whole; a page joining mid-stream gets the copy the appends follow", async () => {
+			const { tail, emits, appends, applied } = await loaded();
+			tail.live(t => t.applyEvent(update("he")));
+			await applied();
+			jest.advanceTimersByTime(50);
+			tail.live(t => t.applyEvent(update("hello")));
+			await applied();
+			const texts = (items: Item[]) => items.map(item => ("text" in item ? item.text : ""));
+			expect(texts(tail.snapshot())).toEqual(["he"]);
+			jest.advanceTimersByTime(50);
+			expect(emits.slice(1).map(emit => texts(emit.items))).toEqual([["he"], []]);
+			expect(appends.slice(1)).toEqual([[], [{ id: "m7:0", from: 2, text: "llo" }]]);
+
+			tail.live(t => t.applyEvent({ type: "message_end", message: reply("hello!", { stopReason: "stop" }) }));
+			await applied();
+			expect(texts(emits.at(-1)?.items ?? [])).toEqual(["hello!"]);
+			expect(appends.at(-1)).toEqual([]);
 		});
 
 		test("the reply that ends the stream publishes at once with the held text, and the window publishes nothing after it", async () => {

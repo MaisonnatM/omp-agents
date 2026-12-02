@@ -3,8 +3,9 @@
  * folds each appended line into a {@link Transcript} and a {@link Work}. The
  * server pokes it when its file changes.
  */
-import { FoldedFile, ReadQueue } from "./line-reader";
+import { FoldedFile, ReadQueue, withoutBulkyDetails } from "./line-reader";
 import { formatOf } from "./session-formats";
+import type { TextAppend } from "./shared/protocol";
 import type { ChangedFile, Item } from "./shared/transcript";
 import { Transcript } from "./transcript";
 import { Work } from "./work";
@@ -15,6 +16,20 @@ const PUBLISH_WINDOW_MS = 50;
 /** Whether a message is still being written, so that another update of it is likely to follow within the window. */
 const inFlux = (item: Item): boolean =>
 	((item.kind === "assistant" || item.kind === "thinking") && item.streaming) || (item.kind === "tool" && item.status === "running");
+
+/**
+ * How `item` extends `sent`, the copy of it the page last got, when only its text grew at the end: then the page gets
+ * the new text alone, not the whole item again, so a long streamed reply costs its length once instead of once per flush.
+ */
+function appendOf(sent: Item | undefined, item: Item): TextAppend | null {
+	if (!sent || sent.at !== item.at) return null;
+	if (item.kind === "assistant" && sent.kind === "assistant") {
+		const same = sent.streaming === item.streaming && sent.entryId === item.entryId && sent.suggestions.length === item.suggestions.length && sent.suggestions.every((suggestion, i) => suggestion === item.suggestions[i]);
+		if (!same) return null;
+	} else if (!(item.kind === "thinking" && sent.kind === "thinking" && sent.streaming === item.streaming)) return null;
+	if (item.text.length <= sent.text.length || !item.text.startsWith(sent.text)) return null;
+	return { id: item.id, from: sent.text.length, text: item.text.slice(sent.text.length) };
+}
 
 class TailFold {
 	readonly transcript = new Transcript();
@@ -28,7 +43,7 @@ class TailFold {
 	}
 
 	applyLine(line: string): void {
-		for (const entry of this.#decode(line)) {
+		for (const entry of this.#decode(withoutBulkyDetails(line))) {
 			this.#changed.push(...this.transcript.applyEntry(entry));
 			this.work.applyEntry(entry);
 		}
@@ -50,14 +65,16 @@ export class FileTail {
 	/** Changes held back for the window, by item id; a later version of an item replaces the earlier one in place. */
 	#pending = new Map<string, Item>();
 	#window: Timer | undefined;
+	/** The last copy the page got of each item still in flux, by id, which the next flush sends only the added text of. */
+	readonly #sent = new Map<string, Item>();
 	#closed = false;
 	/** When {@link live} last asked for a read, from `performance.now()`. */
 	#livePokedAt = -Infinity;
-	readonly #emit: (reset: boolean, items: Item[], removed: string[]) => void;
+	readonly #emit: (reset: boolean, items: Item[], removed: string[], appends: TextAppend[]) => void;
 	readonly #emitWork: (reset: boolean, files: ChangedFile[]) => void;
 
-	/** `emit` gets the items each change touched and the ids of those it removed. `emitWork` gets every changed file once the first read finishes, then the files each later read changed. */
-	constructor(path: string, emit: (reset: boolean, items: Item[], removed: string[]) => void, emitWork: (reset: boolean, files: ChangedFile[]) => void) {
+	/** `emit` gets the items each change touched, the ids of those it removed, and the text added to items still streaming. `emitWork` gets every changed file once the first read finishes, then the files each later read changed. */
+	constructor(path: string, emit: (reset: boolean, items: Item[], removed: string[], appends: TextAppend[]) => void, emitWork: (reset: boolean, files: ChangedFile[]) => void) {
 		this.path = path;
 		const { decode } = formatOf(path);
 		this.#file = new FoldedFile(path, () => new TailFold(decode));
@@ -67,6 +84,11 @@ export class FileTail {
 
 	get transcript(): Transcript {
 		return this.#file.fold.transcript;
+	}
+
+	/** The transcript as a page that joins now gets it: each item still in flux as last sent, so the appends that follow it line up. */
+	snapshot(): Item[] {
+		return this.transcript.items().map(item => this.#sent.get(item.id) ?? item);
 	}
 
 	get loaded(): boolean {
@@ -127,9 +149,24 @@ export class FileTail {
 
 	/** Publish what the window held back, then `displaced` in order, and the ids in `removed`, which the page drops first. */
 	#flush(removed: string[], displaced: Item[]): void {
-		const items = [...this.#pending.values(), ...displaced];
+		const items: Item[] = [];
+		const appends: TextAppend[] = [];
+		for (const item of this.#pending.values()) {
+			const append = appendOf(this.#sent.get(item.id), item);
+			if (append) appends.push(append);
+			else items.push(item);
+			this.#remember(item);
+		}
+		for (const id of removed) this.#sent.delete(id);
+		for (const item of displaced) this.#remember(item);
 		this.#discardPending();
-		this.#emit(false, items, removed);
+		this.#emit(false, [...items, ...displaced], removed, appends);
+	}
+
+	/** Keep the page's copy of `item` while it is in flux; a finished item is sent whole from then on. */
+	#remember(item: Item): void {
+		if (inFlux(item)) this.#sent.set(item.id, item);
+		else this.#sent.delete(item.id);
 	}
 
 	#discardPending(): void {
@@ -153,9 +190,12 @@ export class FileTail {
 		if (!this.#loaded) {
 			this.#loaded = true;
 			this.#discardPending();
+			this.#sent.clear();
 			this.transcript.takeDisplaced();
 			this.transcript.takeRemoved();
-			this.#emit(true, this.transcript.items(), []);
+			const items = this.transcript.items();
+			for (const item of items) this.#remember(item);
+			this.#emit(true, items, [], []);
 			this.#emitWork(true, this.files);
 		} else {
 			this.#publish(changed);

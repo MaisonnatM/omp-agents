@@ -157,6 +157,29 @@ export interface Routine {
 	runs: RoutineRun[];
 }
 
+/**
+ * `routines` as the routines message carries them: each command run's `output` emptied, since only the Routines page reads it, from
+ * {@link routineOutputPath} when it shows the run; the routines this computer keeps hold up to {@link MAX_COMMAND_OUTPUT} of it per run.
+ */
+export function listedRoutines(routines: readonly Routine[]): Routine[] {
+	return routines.map(routine => ({
+		...routine,
+		runs: routine.runs.map(run => {
+			const { outcome } = run;
+			return outcome.kind === "command" && "output" in outcome.run && outcome.run.output !== "" ? { ...run, outcome: { ...outcome, run: { ...outcome.run, output: "" } } } : run;
+		}),
+	}));
+}
+
+/** Where the page reads what the command of routine `id`'s run at `at` printed: `{ output }`, empty when it printed nothing. */
+export const routineOutputPath = (id: string, at: number): string => `/api/routines/output?id=${encodeURIComponent(id)}&at=${at}`;
+
+/** What the command of `routines`' run `id` at `at` printed; `null` when no such run ran a command that ended. */
+export function runOutput(routines: readonly Routine[], id: string, at: number): string | null {
+	const run = routines.find(routine => routine.id === id)?.runs.find(each => each.at === at);
+	return run?.outcome.kind === "command" && "output" in run.outcome.run ? run.outcome.run.output : null;
+}
+
 /** A computer a routine runs on: Settings sync's stable id for it and its name as its owner sees it. */
 export interface RoutineMachine {
 	id: string;

@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { runChecked } from "../proc";
 import { CleanupBusy } from "../shared/storage";
-import { IsolationSweep, type IsolationSweepDeps, SWEEP_EVERY_MS } from "./isolation-sweep";
+import { IsolationSweep, type IsolationSweepDeps, onlyDeletions, SWEEP_EVERY_MS } from "./isolation-sweep";
 
 const dirs: string[] = [];
 afterEach(() => {
@@ -363,5 +363,14 @@ describe("isolation sweep", () => {
 		await sandbox(root, "tnext");
 		await sweep.tick();
 		expect(existsSync(join(root, "tnext"))).toBe(false);
+	});
+});
+
+describe("onlyDeletions", () => {
+	test("lets go of a checkout an omp removal cut short, and keeps any other change", () => {
+		expect(onlyDeletions(" D a\0D  b\0")).toBe(true);
+		expect(onlyDeletions(" D a\0?? c\0")).toBe(false);
+		expect(onlyDeletions(" M a\0")).toBe(false);
+		expect(onlyDeletions("R  new\0old\0")).toBe(false);
 	});
 });

@@ -1,8 +1,9 @@
 /** What an open row of a Workspace's routines card shows: the picked run, the task whole, the schedule to change in place, and Edit and Delete. */
 import { Radio, RadioGroup } from "@ui-sdk/react/radio";
 import { IconPencil, IconTrashCan } from "central-icons";
-import { useId, useState } from "react";
-import type { Routine, RoutineRun, RoutineTask, TriggerEvent, Weekday } from "../../../src/routines";
+import { useEffect, useId, useState } from "react";
+import { routineOutputPath, type Routine, type RoutineRun, type RoutineTask, type TriggerEvent, type Weekday } from "../../../src/routines";
+import { getJson } from "../../api";
 import { hashForSession } from "../../../src/shared/sessions";
 import { minutesOfTimeInput, timeInputValue } from "../../../src/shared/days";
 import { Button } from "@/components/ui/button";
@@ -81,9 +82,26 @@ export function TriggeredBy({ events }: { events: TriggerEvent[] }) {
 	);
 }
 
+/** What the command of routine `id`'s run printed, read once the command ended, since the routines message leaves it out; empty until it loads. */
+function useRunOutput(id: string, run: RoutineRun | undefined): string {
+	const ended = run?.outcome.kind === "command" && "output" in run.outcome.run ? run.outcome.run.endedAt : null;
+	const at = run?.at ?? null;
+	const key = `${id}\n${at}\n${ended}`;
+	const [loaded, setLoaded] = useState<{ key: string; output: string } | null>(null);
+	useEffect(() => {
+		if (ended === null || at === null) return;
+		const controller = new AbortController();
+		// A failed read shows no output; the run's errors still say how it went.
+		getJson<{ output: string }>(routineOutputPath(id, at), controller.signal).then(({ output }) => setLoaded({ key, output }), () => {});
+		return () => controller.abort();
+	}, [key]);
+	return loaded?.key === key ? loaded.output : "";
+}
+
 /** The picked run: how it went, when, how long its command took, what started it, what it printed, and its errors. */
 function RunReport({ run, latest, routine, now }: { run: RoutineRun | undefined; latest: boolean; routine: Routine; now: number }) {
 	const headingId = useId();
+	const output = useRunOutput(routine.id, run);
 	const heading = (
 		<h4 id={headingId} className={HEADING}>
 			{latest ? "Latest run" : "Run"}
@@ -97,9 +115,7 @@ function RunReport({ run, latest, routine, now }: { run: RoutineRun | undefined;
 			</section>
 		);
 	}
-	const { outcome } = run;
 	const session = runSession(run);
-	const output = outcome.kind === "command" && "output" in outcome.run ? outcome.run.output : "";
 	const duration = runDuration(run);
 	return (
 		<section aria-labelledby={headingId} className="space-y-2">

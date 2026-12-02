@@ -4,6 +4,25 @@ const decoder = new TextDecoder();
 const CHUNK_BYTES = 8 * 1024 * 1024;
 /** How many bytes at the file's start, and before where a fold stopped, tell whether a later process still sees the same file. */
 const FINGERPRINT_BYTES = 4096;
+/** Lines at least this long have their tool result's `details` cut before parsing; smaller ones parse whole. */
+const BULKY_LINE = 64 * 1024;
+/** The tools whose result `details` some fold reads: `edit` and `write` for changed files, `artifact` for saved artifacts. */
+const DETAILS_READ = /"role":"toolResult","toolCallId":"[^"\\]*","toolName":"(?:edit|write|artifact)"/;
+const DETAILS_START = ',"details":{';
+const DETAILS_END = '},"isError":';
+
+/**
+ * `line` with a large omp tool result's `details` emptied, such as bash's execution trace, which can hold most of a
+ * session's bytes and no fold reads; unchanged when it is small, not a tool result, a tool whose details a fold reads,
+ * or not laid out as expected. A string in JSON never holds an unescaped quote, so the markers only match keys.
+ */
+export function withoutBulkyDetails(line: string): string {
+	if (line.length < BULKY_LINE || !line.includes('"role":"toolResult"') || DETAILS_READ.test(line)) return line;
+	const start = line.indexOf(DETAILS_START);
+	const end = line.lastIndexOf(DETAILS_END);
+	if (start < 0 || end < start + DETAILS_START.length - 1) return line;
+	return `${line.slice(0, start + DETAILS_START.length)}${line.slice(end)}`;
+}
 
 const hashOf = (bytes: Uint8Array): string => Bun.hash(bytes).toString(16);
 

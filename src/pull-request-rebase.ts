@@ -6,8 +6,8 @@
 import { existsSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { commonDir, git, worktreeOnBranch } from "./git";
+import { basename, dirname, join } from "node:path";
+import { canonical, commonDir, git, worktreeOnBranch, worktreesOf } from "./git";
 import { run, type RunResult } from "./proc";
 import { assertWorkspaceOf, headOf, type PullRequestHead } from "./pull-request-head";
 import { SerialLane } from "./serial-lane";
@@ -93,10 +93,12 @@ async function rebaseBranch(cwd: string, branches: PullRequestHead, number: numb
 	const local = holder?.head ?? (await commitOf(cwd, `refs/heads/${head}`));
 	if (local && !(await isAncestor(cwd, local, old))) throw new Error(`Local branch \`${head}\` has commits pull request #${number} does not. Push or drop them before rebasing it.`);
 
-	const dir = await mkdtemp(join(tmpdir(), "omp-agents-rebase-"));
+	await removeLeakedRebases(cwd);
+	const dir = await mkdtemp(join(tmpdir(), REBASE_PREFIX));
 	let registration: string | null = null;
 	try {
-		const added = await gitRun(cwd, GIT_TIMEOUT_MS, "worktree", "add", "--detach", "--quiet", dir, old);
+		// A rebase needs git alone: a repository's checkout hook, such as one installing dependencies, would cost gigabytes and seconds.
+		const added = await gitRun(cwd, GIT_TIMEOUT_MS, "-c", "core.hooksPath=/dev/null", "worktree", "add", "--detach", "--quiet", dir, old);
 		if (added.code !== 0) throw new Error(lastLines(added));
 		registration = (await git(dir, "rev-parse", "--absolute-git-dir")).trim();
 		const outcome = await rebaseAndPush(dir, branches, old, onStep);
@@ -111,6 +113,23 @@ async function rebaseBranch(cwd: string, branches: PullRequestHead, number: numb
 		await rm(dir, { recursive: true, force: true });
 		// Gone once `worktree remove` worked; after a failed one it would stay registered with no files.
 		if (registration) await rm(registration, { recursive: true, force: true });
+	}
+}
+
+const REBASE_PREFIX = "omp-agents-rebase-";
+
+/**
+ * Removes the rebase worktrees of `cwd`'s repository that a server stop left registered, cut short before their cleanup ran.
+ * It runs in the repository's lane, so no rebase of this server holds one.
+ */
+export async function removeLeakedRebases(cwd: string): Promise<void> {
+	const temps = new Set([tmpdir(), await canonical(tmpdir())]);
+	for (const registration of await worktreesOf(cwd)) {
+		if (registration.main || !basename(registration.path).startsWith(REBASE_PREFIX)) continue;
+		const parent = dirname(registration.path);
+		if (!temps.has(parent) && !temps.has(await canonical(parent).catch(() => parent))) continue;
+		await run(["git", "-C", cwd, "worktree", "remove", "--force", registration.path]);
+		await rm(registration.path, { recursive: true, force: true });
 	}
 }
 

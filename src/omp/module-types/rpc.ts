@@ -23,6 +23,8 @@ export interface RpcFrameModule {
 }
 export interface UtilsModule {
 	readJsonl(stream: ReadableStream<Uint8Array>): AsyncGenerator<unknown>;
+	/** Parses a tool call's streamed arguments so far, or `null` when they did not grow enough since `lastParsedLen` to parse again. */
+	parseStreamingJsonThrottled(partialJson: string | undefined, lastParsedLen: number): { value: Record<string, unknown>; parsedLen: number } | null;
 }
 
 /** A run of inline text in omp's parsed form (src/tools/html-form/parse.ts). */

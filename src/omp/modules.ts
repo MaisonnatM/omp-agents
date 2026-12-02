@@ -251,7 +251,7 @@ export const rpc = await load<RpcClientModule>(join(srcDir, "modes", "rpc", "rpc
 /** omp's frame codec, which a session keeper (`src/keeper.ts`) also loads to read omp's output frame by frame. */
 export const rpcFrameFile = join(srcDir, "modes", "rpc", "rpc-frame.ts");
 export const rpcFrames = await load<RpcFrameModule>(rpcFrameFile, { RpcFrameDecoder: "function" });
-export const utils = await load<UtilsModule>(join(utilsSrc, "index.ts"), { readJsonl: "function" });
+export const utils = await load<UtilsModule>(join(utilsSrc, "index.ts"), { readJsonl: "function", parseStreamingJsonThrottled: "function" });
 /** The `ask` tool's HTML form, which omp sends a host whole as one `form` request. */
 export const htmlForm = await load<HtmlFormModule>(join(srcDir, "tools", "html-form", "parse.ts"), { parseHtmlForm: "function", spansText: "function" });
 export const htmlFormData = await load<HtmlFormDataModule>(join(srcDir, "tools", "html-form", "data.ts"), {

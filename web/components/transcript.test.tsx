@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { ActivityItem } from "../transcript-view";
-import { ActivityGroup, ActivityVisibility, ToolsExpanded } from "./transcript";
+import { ActivityGroup, ActivityVisibility, rowCacheFor, ToolsExpanded } from "./transcript";
 
 const tool = (id: string, status: "running" | "ok" | "error"): ActivityItem => ({ id, kind: "tool", name: "bash", summary: `summary ${id}`, status });
 const thought: ActivityItem = { id: "t", kind: "thinking", text: "weighing options", streaming: false };
@@ -37,4 +37,13 @@ test("thinking shows as its own line unless hidden", () => {
 	const hidden = render(entries, { expanded: true, hideThinking: true });
 	expect(hidden).not.toContain("weighing options");
 	expect(hidden).toContain("summary a");
+});
+
+test("the row cache stays while its inputs are the same values and starts over when one changes", () => {
+	const forks = new Map();
+	const cache = rowCacheFor(null, [forks, null, false]);
+	expect(rowCacheFor(cache, [forks, null, false])).toBe(cache);
+	expect(rowCacheFor(cache, [new Map(), null, false])).not.toBe(cache);
+	expect(rowCacheFor(cache, [forks, null, true])).not.toBe(cache);
+	expect(rowCacheFor(cache, [forks, null])).not.toBe(cache);
 });

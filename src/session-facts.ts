@@ -157,6 +157,8 @@ const SCAN_PARALLEL = PROBE_PARALLEL;
 const ASK_AGAIN_MS = 60_000;
 /** How long after a refresh the folds' checkpoints are saved: a server that stops sooner, or crashes, reads those last bytes again at its next start. */
 const SAVE_DELAY_MS = 15_000;
+/** How many bytes one step of a transcript's read holds: 16 transcripts read at once on the first refresh. */
+const READ_CHUNK_BYTES = 1024 * 1024;
 
 /** The facts of a session before its first scan: one value, so that a caller can tell by identity that they did not change. */
 const NO_FACTS: SessionFacts = { pullRequests: [], ship: null, issues: NO_ISSUES, arenas: NO_ARENAS, worktree: null, branch: null, workspace: null, gone: false };
@@ -208,6 +210,7 @@ export class SessionFactsIndex {
 		this.#ownFileFolds = ownFileFolds;
 		this.#branchPullRequest = branchPullRequest;
 		this.#checkpoints = checkpoints;
+		if (checkpoints) this.placement.restore(checkpoints.workspaces());
 	}
 
 	/**
@@ -227,9 +230,12 @@ export class SessionFactsIndex {
 		return { pullRequests: session.pullRequests, ship: own?.scan.ship ?? null, issues: own?.scan.issues ?? NO_ISSUES, arenas: session.arenas, worktree: session.worktree, branch: session.branch, workspace, gone };
 	}
 
-	/** Ask git which workspace each of `cwds` counts in, before a list shows their sessions; a fraction of a second, where a refresh first reads every transcript. */
+	/**
+	 * Ask git which workspace each of `cwds` counts in, before a list shows their sessions; a fraction of a second, where a refresh first reads every transcript.
+	 * A directory whose workspace the last server saved counts there at once, and the next refresh asks git again.
+	 */
 	placeDirs(cwds: readonly string[]): Promise<boolean> {
-		return this.placement.place(cwds, dir => this.#git.worktreeAt(dir));
+		return this.placement.place(cwds, dir => this.#git.worktreeAt(dir), true);
 	}
 
 	/** Whether omp last started session `sessionPath` as `omp -p` or `--mode json`; `false` before its first scan. */
@@ -250,7 +256,7 @@ export class SessionFactsIndex {
 	 * which feeds the index's folds of it; a file the index has not scanned yet is read whole and not kept.
 	 */
 	async changedPathsOf(sessionPath: string): Promise<string[]> {
-		const own = this.#ownFile(sessionPath) ?? new FoldedFile(sessionPath, () => new TranscriptFold(new SessionFactsScan(false)));
+		const own = this.#ownFile(sessionPath) ?? new FoldedFile(sessionPath, () => new TranscriptFold(new SessionFactsScan(false)), READ_CHUNK_BYTES);
 		await own.read();
 		return own.fold.scan.changedPaths();
 	}
@@ -453,6 +459,8 @@ export class SessionFactsIndex {
 			const saved = await Promise.all(files.map(([, file]) => file.checkpoint()));
 			const moved = files.flatMap(([path], i): [string, FoldCheckpoint][] => (saved[i] ? [[path, saved[i]]] : []));
 			checkpoints.write(moved, new Set(files.map(([path]) => path)));
+			const workspaces = this.placement.saved();
+			if (workspaces) checkpoints.writeWorkspaces(workspaces);
 		});
 		return this.#saving;
 	}
@@ -462,7 +470,7 @@ export class SessionFactsIndex {
 		const create = own ? () => new TranscriptFold(new SessionFactsScan(true), this.#ownFileFolds.map(folds => folds.start(path))) : () => new TranscriptFold(new SessionFactsScan(false));
 		const saved = this.#checkpoints?.take(path);
 		const fold = saved && TranscriptFold.restore(saved.fold, path, own, this.#ownFileFolds);
-		return new FoldedFile(path, create, undefined, fold ? { fold, at: saved } : undefined);
+		return new FoldedFile(path, create, READ_CHUNK_BYTES, fold ? { fold, at: saved } : undefined);
 	}
 
 	/**
@@ -475,7 +483,7 @@ export class SessionFactsIndex {
 		let session = this.#sessions.get(path);
 		session ??= {
 			modifiedAt: Number.NaN, cwd, own: this.#transcript(path, true), subagents: new Map(),
-			refs: [], repo: null, named: new Set(), pullRequests: [], workDirs: [], worktree: null, branch: null,
+			refs: [], repo: null, named: new Set(), pullRequests: NO_FACTS.pullRequests, workDirs: [], worktree: null, branch: null,
 			ship: null, issues: NO_ISSUES, arenas: NO_ARENAS, headless: false,
 		};
 		this.#sessions.set(path, session);

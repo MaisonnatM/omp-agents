@@ -1,7 +1,7 @@
 /** Git worktree inventory and removal. Git remains the authority for what is registered. */
 import { createHash, randomUUID } from "node:crypto";
 import { lstat, readdir, readFile, rm } from "node:fs/promises";
-import { basename, dirname, isAbsolute, join, relative, sep } from "node:path";
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { canonical, commonDir, git, worktreeOnBranch, repositoryAt, worktreeAt, worktreesOf, type Registration } from "./git";
 import { errorText } from "./json";
 import { mapLimit, PROBE_PARALLEL } from "./map-limit";
@@ -139,12 +139,84 @@ class UnregisteredWorktree extends Error {
 	}
 }
 
+/** The pull request numbers that merged each branch at a commit, by {@link mergeKey}: a merge is final, so GitHub need not be asked again. */
+const MERGED_PULLS = new Map<string, number>();
+const mergeKey = (repository: string, branch: string, head: string): string => `${repository}\0${branch}\0${head}`;
+
+/** How long a measured disk use is reused while nothing it depends on changed. */
+const SIZE_TTL_MS = 6 * 60 * 60_000;
+/** The directories most of a checkout's disk use is in: dependencies a setup installs. */
+const DEPENDENCY_DIRS = ["node_modules", ".venv"];
+
+/** The git directory of the checkout at `path`, from its `.git` alone; `null` when it has none that can be read. */
+async function gitDirOf(path: string): Promise<string | null> {
+	const dotGit = join(path, ".git");
+	try {
+		if ((await lstat(dotGit)).isDirectory()) return dotGit;
+		const pointer = /^gitdir: (.+)$/m.exec(await readFile(dotGit, "utf8"))?.[1]?.trim();
+		return pointer ? resolve(path, pointer) : null;
+	} catch {
+		return null;
+	}
+}
+
+/**
+ * The repository and top-level directory of the linked worktree at canonical `path`, from its `.git` file and its git
+ * directory's `commondir`, as git reads them, so no `git` runs; `null` for any other checkout, which asks git.
+ */
+async function linkedIdentity(path: string): Promise<{ common: string; top: string } | null> {
+	try {
+		if (!(await lstat(join(path, ".git"))).isFile()) return null;
+		const admin = await gitDirOf(path);
+		if (!admin) return null;
+		const common = (await readFile(join(admin, "commondir"), "utf8")).trim();
+		return { common: await canonical(resolve(admin, common)), top: path };
+	} catch {
+		return null;
+	}
+}
+
+/** What a checkout's disk use depends on: the modification times of its directory, its index, and its dependency directories. */
+async function usageStamp(path: string): Promise<string> {
+	const admin = await gitDirOf(path);
+	const paths = [path, ...(admin ? [join(admin, "index")] : []), ...DEPENDENCY_DIRS.map(name => join(path, name))];
+	const times = await Promise.all(paths.map(at => lstat(at).then(stat => stat.mtimeMs, () => null)));
+	return times.join(":");
+}
+
 export class Worktrees {
 	#chain: Promise<unknown> = Promise.resolve();
 	#server: Promise<string> | null = null;
 	#removing: Promise<unknown> | null = null;
+	/** Each checkout's measured disk use, by path, and the stamp it was measured at. */
+	readonly #sizes = new Map<string, { stamp: string; at: number; bytes: number }>();
 	readonly #starting = new Set<Promise<unknown>>();
 	constructor(private readonly env: WorktreesEnv) {}
+
+	/** `allocatedUsage` of the checkout at `path`, reused for {@link SIZE_TTL_MS} while its directory, index, and dependencies stay unchanged. */
+	async #usage(path: string, signal?: AbortSignal): Promise<number> {
+		const stamp = await usageStamp(path);
+		const cached = this.#sizes.get(path);
+		if (cached && cached.stamp === stamp && Date.now() - cached.at < SIZE_TTL_MS) return cached.bytes;
+		const bytes = await allocatedUsage(path, { signal });
+		this.#sizes.set(path, { stamp, at: Date.now(), bytes });
+		return bytes;
+	}
+
+	/**
+	 * Removes each merged worktree of every known repository that nothing blocks, with the checks **Remove merged** makes,
+	 * for the daily sweep; how many it removed.
+	 */
+	async removeMerged(): Promise<number> {
+		const { repositories } = await this.inventory(null);
+		const targets = repositories.flatMap(repo => repo.worktrees.filter(entry => entry.merged !== null && !entry.blockers.length).map(entry => ({ repository: repo.repository, path: entry.path })));
+		if (!targets.length) return 0;
+		const plans = (await this.previewAll(targets, true)).flatMap(plan => (plan.kind !== "unreadable" && !plan.blockers.length && !plan.detachedCommitLoss ? [{ repository: plan.repository, path: plan.path, confirmation: plan.confirmation }] : []));
+		if (!plans.length) return 0;
+		const removed = (await this.remove(plans, "the daily sweep of merged worktrees")).filter(result => result.removed).length;
+		console.log(`omp-agents: the daily sweep removed ${removed} of ${plans.length} merged worktrees.`);
+		return removed;
+	}
 
 	/** Only checkout and registry insertion exclude removal; independent session spawns stay parallel. */
 	async checkout<T>(task: () => Promise<T>): Promise<T> {
@@ -241,6 +313,8 @@ export class Worktrees {
 	/** The repository a checkout belongs to and, unless it is bare, its top-level directory, from one git call. */
 	async #identity(path: string, bare: boolean): Promise<{ common: string; top: string | null }> {
 		if (bare) return { common: await commonDir(path), top: null };
+		const linked = await linkedIdentity(path);
+		if (linked) return linked;
 		const lines = (await git(path, "rev-parse", "--path-format=absolute", "--git-common-dir", "--show-toplevel")).trim().split("\n");
 		// A path that holds a newline cannot be told apart in the lines, so those ask git twice.
 		if (lines.length !== 2) return { common: await commonDir(path), top: await canonical((await git(path, "rev-parse", "--show-toplevel")).trim()) };
@@ -295,6 +369,11 @@ export class Worktrees {
 				const outside = new Set((await git(repository, "rev-list", ...heads, "--not", "refs/remotes/origin/HEAD")).split("\n"));
 				for (const tip of tips) if (tip.head && !outside.has(tip.head)) merged.set(tip.path, { by: "default-branch", branch });
 			}
+			// A branch whose pull request merged at this commit stays merged, so GitHub is asked once for it.
+			for (const tip of tips) {
+				const number = tip.branch !== null && tip.head && !merged.has(tip.path) ? MERGED_PULLS.get(mergeKey(repository, tip.branch, tip.head)) : undefined;
+				if (number !== undefined) merged.set(tip.path, { by: "pull-request", number });
+			}
 			const rest = tips.flatMap(tip => (tip.branch !== null && tip.head && !merged.has(tip.path) ? [{ path: tip.path, branch: tip.branch, head: tip.head }] : []));
 			if (!rest.length) return { merged, error: null };
 			const pulls = await this.env.mergedPullRequests(repository, [...new Set(rest.map(tip => tip.branch))]);
@@ -310,7 +389,10 @@ export class Worktrees {
 			}));
 			for (const tip of ended) {
 				const at = madeAt.get(tip.head);
-				if (at !== undefined && at <= tip.pull.mergedAt) merged.set(tip.path, { by: "pull-request", number: tip.pull.number });
+				if (at !== undefined && at <= tip.pull.mergedAt) {
+					merged.set(tip.path, { by: "pull-request", number: tip.pull.number });
+					MERGED_PULLS.set(mergeKey(repository, tip.branch, tip.head), tip.pull.number);
+				}
 			}
 			return { merged, error: null };
 		} catch (err) {
@@ -330,8 +412,9 @@ export class Worktrees {
 		}));
 		const listingOf = await probeEach(repositories, async repository => {
 			// A removal a stop cut short is no checkout of yours; it goes behind the removals under way.
-			void this.checkout(() => this.#sweep(repository)).catch((err: unknown) => console.error(`omp-agents: could not finish removing worktrees of ${displayPath(repository)}: ${errorText(err)}`));
-			const listed = (await worktreesOf(repository)).filter(registration => !REMOVING.test(registration.path));
+			const all = await worktreesOf(repository);
+			void this.checkout(() => this.#sweep(repository, all)).catch((err: unknown) => console.error(`omp-agents: could not finish removing worktrees of ${displayPath(repository)}: ${errorText(err)}`));
+			const listed = all.filter(registration => !REMOVING.test(registration.path));
 			return { listed, mainPath: listed[0] ? await canonical(listed[0].path) : "" };
 		});
 		// Every repository's checkouts in one queue, so many repositories read no more checkouts at once than one does.
@@ -386,7 +469,7 @@ export class Worktrees {
 			const entry = await this.#find(target, null);
 			if (entry.missing || entry.blockers.some(blocker => blocker.code === "foreign" || blocker.code === "unreadable")) throw new Error("Checkout is missing or its identity cannot be verified.");
 			await Promise.all([
-				allocatedUsage(entry.path, { signal }).then(
+				this.#usage(entry.path, signal).then(
 					bytes => {
 						result.allocatedBytes = bytes;
 					},
@@ -573,8 +656,15 @@ export class Worktrees {
 	 * Finishes each removal of `repository` that a stop cut short: a checkout still registered under its removing name,
 	 * and the files an older server left once it had dropped the registration, which only their `.git` file ties to it.
 	 */
-	async #sweep(repository: string): Promise<void> {
-		const registered = new Set(await Promise.all((await worktreesOf(repository)).map(registration => canonical(registration.path))));
+	async #sweep(repository: string, listed: Registration[]): Promise<void> {
+		// A registration whose directory is gone holds nothing to lose once a branch keeps its commit; git would list it each time.
+		for (const registration of listed) {
+			if (registration.prunable === null || registration.locked !== null || registration.main) continue;
+			if (registration.branch === null && !REMOVING.test(registration.path)) continue;
+			await run(["git", "-C", repository, "worktree", "remove", "--", registration.path], { timeoutMs: 30000 });
+		}
+		const present = listed.filter(registration => registration.prunable === null);
+		const registered = new Set(await Promise.all(present.map(registration => canonical(registration.path))));
 		for (const path of registered) if (REMOVING.test(path)) await finishMoveOut(repository, path);
 		const admin = join(repository, "worktrees");
 		for (const parent of new Set([...registered].map(path => dirname(path)))) {

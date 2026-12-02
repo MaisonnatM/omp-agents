@@ -1,12 +1,14 @@
 # Server: sessions and transcripts
 
 - `src/dashboard-session.ts`: drives one session that the dashboard started, over RPC, including serialized model changes and state refreshes; `reattach` opens one a previous server started, and `dispose` hangs up without stopping omp.
+  `src/omp/stream-assembler.ts` holds `StreamAssembler`, which rebuilds the replies omp streams token by token, once the session asks omp for them so with `set_event_filter`, into the whole message every reader of a `message_update` expects.
   `src/dashboard-process.ts` holds how a session reaches its omp, a new spawn or an attach (`reach`), the process's phase and why a session in it takes no prompts (`goneText`), and `newInstanceId`.
   Its `recordedCwd` reads the session header's directory for resume and task ownership, before any resumed process starts.
   `rename` gives a running session the user's title over omp's `set_session_name`, through the turn gate, and stops the automatic `/rename` from replacing it.
   `withSessionVisuals` in `src/dashboard-process.ts` adds `src/omp/session-visuals-extension.ts` to every launch.
   `src/keeper.ts` is the session keeper, the detached process that holds one session's omp, lends its stdio frame by frame to one server at a time over a Unix socket, so the session outlives the server, and stops every process omp started when the session ends; `src/keeper-link.ts` is the server's side, which starts, lists, and connects to keepers, and `reattachAll` in `src/server/start.ts` attaches to them at startup.
-  `src/keeper-wire.ts` holds the greeting, the stop line, the pid file's name, and `KeeperMeta`, the only words the two sides share, so the keeper's bundle holds none of the server; `src/process-census.ts` is the keeper's `ProcessCensus`, which notes the processes under omp with `ps` and stops the noted ones when the session ends, and `stopTree`, with which the server stops a stuck keeper's tree.
+  `src/keeper-wire.ts` holds the greeting, the stop line, the pid file's name, and `KeeperMeta`, the only words the two sides share, so the keeper's bundle holds none of the server; `src/process-census.ts` is the keeper's `ProcessCensus`, which notes the processes under omp and stops the noted ones when the session ends, and `stopTree`, with which the server stops a stuck keeper's tree.
+  On macOS both read processes through `src/libproc.ts`, macOS's process calls, which also give the server's process table, listening ports, and working directories without starting `ps` or `lsof`; elsewhere they read `ps`, `lsof`, and `/proc`.
   Both find a process's tree with `descendants`, which leaves out omp's `__omp_worker_` workers and what runs under them, and the same file holds the `ps` row parser, `sessionGroups`, a session's processes split into omp's group and its jobs, and `terminate`, which the server's process watch shares.
   `src/prompt-turn.ts` holds its `PromptTurn`: whether the main agent's turn runs and which prompt omp admitted while idle has not shown yet, with one method per event that moves them.
 - `src/guest.ts`: runs one Collab guest per terminal session.

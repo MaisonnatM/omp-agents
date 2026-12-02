@@ -1,8 +1,9 @@
 import { describe, expect, test } from "bun:test";
+import type { PastWire } from "../src/shared/protocol";
 import type { TrustAsk } from "../src/shared/project-trust";
 import { EMPTY_SPORT } from "../src/shared/sport";
 import { log, measurement } from "../src/sport-fixtures";
-import type { LiveView, PastSession, RosterHost, View } from "../src/shared/sessions";
+import type { LiveView, RosterHost, View } from "../src/shared/sessions";
 import { type DashboardState, initialState, reduce } from "./dashboard-state";
 import type { Layout } from "./routing";
 import { refusedStart } from "./starts";
@@ -25,10 +26,20 @@ describe("dashboard state", () => {
 	});
 
 	test("a past delta after the list was sorted replaces the row it names, so no row shows twice or goes missing", () => {
-		const row = (sessionId: string, modifiedAt: number) => ({ sessionId, modifiedAt }) as PastSession;
-		const listed = reduce(blank(), { t: "past", reset: true, sessions: [row("old", 1), row("new", 2)], removed: [] });
-		const updated = reduce(listed, { t: "past", reset: false, sessions: [row("old", 3)], removed: [] });
+		const row = (sessionId: string, modifiedAt: number) => ({ sessionId, modifiedAt, cwd: "/work", workspace: null }) as unknown as PastWire;
+		const listed = reduce(blank(), { t: "past", reset: true, sessions: [row("old", 1), row("new", 2)], removed: [], home: "/home/me" });
+		const updated = reduce(listed, { t: "past", reset: false, sessions: [row("old", 3)], removed: [], home: "/home/me" });
 		expect(updated.past.map(session => session.sessionId)).toEqual(["old", "new"]);
+	});
+
+	test("a past row shows its directory and its workspace's from home as the server does, which the message leaves out", () => {
+		const row = { sessionId: "s", modifiedAt: 1, cwd: "/home/me/code/app-wt", workspace: "/home/me/code/app" } as unknown as PastWire;
+		const outside = { sessionId: "t", modifiedAt: 0, cwd: "/srv/app", workspace: null } as unknown as PastWire;
+		const listed = reduce(blank(), { t: "past", reset: true, sessions: [row, outside], removed: [], home: "/home/me" });
+		expect(listed.past.map(({ cwdDisplay, workspace }) => ({ cwdDisplay, workspace }))).toEqual([
+			{ cwdDisplay: "~/code/app-wt", workspace: { cwd: "/home/me/code/app", cwdDisplay: "~/code/app" } },
+			{ cwdDisplay: "/srv/app", workspace: null },
+		]);
 	});
 
 	test("a roster delta replaces or adds the rows it names, drops the removed, and leaves the rest as the same objects; a reset replaces them all", () => {

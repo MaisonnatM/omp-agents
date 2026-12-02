@@ -7,6 +7,7 @@
 import { dlopen, FFIType, type Pointer, ptr } from "bun:ffi";
 import { readdirSync, readFileSync, readlinkSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
+import { type Libproc, loadLibproc } from "./libproc";
 
 /** One process as `ps` lists it. */
 export interface ProcessRow {
@@ -301,11 +302,13 @@ function loadProcPidRusage(): ProcPidRusage | null {
 }
 
 /**
- * Every process now with its footprint, the number Activity Monitor shows; `null` when `ps` failed. Off macOS rows keep
- * only `rssKb`. Footprint counts compressed and swapped pages that resident memory misses, and leaves out pages a
+ * Every process now with its footprint, the number Activity Monitor shows, read through libproc on macOS and by `ps`
+ * elsewhere; `null` when `ps` failed. Off macOS rows keep only `rssKb`. Footprint counts compressed and swapped pages that resident memory misses, and leaves out pages a
  * process freed but the system has not taken back yet, which Bun keeps by the hundreds of megabytes after a burst.
  */
 export async function readProcessTableWithFootprints(): Promise<ProcessTable | null> {
+	const lib = loadLibproc();
+	if (lib) return nativeTable(lib);
 	const table = await readProcessTable();
 	const rusage = loadProcPidRusage();
 	if (!table || !rusage) return table;
@@ -315,6 +318,53 @@ export async function readProcessTableWithFootprints(): Promise<ProcessTable | n
 		if (rusage(row.pid, RUSAGE_INFO_V0, pointer) === 0) row.footprintKb = Number((info[PHYS_FOOTPRINT_WORD] as bigint) / 1024n);
 	}
 	return table;
+}
+
+/** Each process's CPU time at the last {@link nativeTable}, which the next one measures its `cpuPercent` from. */
+let lastCpu = new Map<number, { started: string; cpuNs: number; at: number }>();
+
+/**
+ * Every process this user may inspect, read through libproc with no `ps`. `cpuPercent` is the share of one core a
+ * process used since the previous read, so a process first seen shows 0.
+ */
+function nativeTable(lib: Libproc): ProcessTable {
+	const table: ProcessTable = new Map();
+	const at = performance.now();
+	const cpu = new Map<number, { started: string; cpuNs: number; at: number }>();
+	for (const pid of lib.allPids()) {
+		const identity = lib.identity(pid);
+		if (!identity) continue;
+		const usage = lib.usage(pid);
+		const last = lastCpu.get(pid);
+		const before = usage && last?.started === identity.started ? last : null;
+		const cpuPercent = usage && before && at > before.at ? Math.max(0, ((usage.cpuNs - before.cpuNs) / ((at - before.at) * 1e6)) * 100) : 0;
+		if (usage) cpu.set(pid, { started: identity.started, cpuNs: usage.cpuNs, at });
+		const memory = usage ? { rssKb: usage.rssKb, footprintKb: usage.footprintKb } : { rssKb: 0 };
+		table.set(pid, { pid, ...identity, ...memory, cpuPercent: Math.round(cpuPercent * 10) / 10, command: lib.command(pid) ?? "" });
+	}
+	lastCpu = cpu;
+	return table;
+}
+
+/** {@link descendants} read through libproc, from `root` down, with no table of every process. */
+function nativeDescendants(lib: Libproc, root: number): Processes {
+	const found: Processes = new Map();
+	const queue = lib.childPids(root);
+	for (let pid = queue.shift(); pid !== undefined; pid = queue.shift()) {
+		const identity = lib.identity(pid);
+		if (!identity || lib.command(pid)?.includes(OMP_WORKER_PREFIX)) continue;
+		found.set(pid, identity.started);
+		queue.push(...lib.childPids(pid));
+	}
+	return found;
+}
+
+/** Each process's start time now, by pid: libproc's on macOS, else a `ps` table read without blocking; `null` when `ps` failed. */
+async function startsNow(): Promise<((pid: number) => string | undefined) | null> {
+	const lib = loadLibproc();
+	if (lib) return pid => lib.identity(pid)?.started;
+	const table = await readProcessTable();
+	return table && (pid => table.get(pid)?.started);
 }
 
 /** The processes under `root` in `table`, without `root`, and without omp's shared workers and what they started. */
@@ -366,25 +416,25 @@ function signal(pid: number, name: NodeJS.Signals): void {
 	}
 }
 
-/** Forgets the processes `table` no longer lists under their start time; whether there was a table. */
-function forgetGone(processes: Processes, table: ProcessTable | null): boolean {
-	if (!table) return false;
-	for (const [pid, started] of processes) if (table.get(pid)?.started !== started) processes.delete(pid);
+/** Forgets the processes that no longer run under their start time, as `startedOf` reads it; whether it could read. */
+function forgetGone(processes: Processes, startedOf: ((pid: number) => string | undefined) | null): boolean {
+	if (!startedOf) return false;
+	for (const [pid, started] of processes) if (startedOf(pid) !== started) processes.delete(pid);
 	return true;
 }
 
 /**
- * Stops `processes`: SIGTERM, then SIGKILL after `graceMs` to those `ps` still lists under the start time they had, so
- * a pid that a later process reuses is never signalled. Settles once none runs, or at the grace's end. Reads `ps`
- * without blocking.
+ * Stops `processes`: SIGTERM, then SIGKILL after `graceMs` to those still running under the start time they had, so
+ * a pid that a later process reuses is never signalled. Settles once none runs, or at the grace's end. Reads libproc
+ * on macOS, else `ps` without blocking.
  */
 export async function terminate(processes: Processes, graceMs: number): Promise<void> {
-	let listed = forgetGone(processes, await readProcessTable());
+	let listed = forgetGone(processes, await startsNow());
 	for (const pid of processes.keys()) signal(pid, "SIGTERM");
 	const deadline = Date.now() + graceMs;
 	while ((processes.size > 0 || !listed) && Date.now() < deadline) {
 		await Bun.sleep(50);
-		listed = forgetGone(processes, await readProcessTable());
+		listed = forgetGone(processes, await startsNow());
 	}
 	for (const pid of processes.keys()) signal(pid, "SIGKILL");
 	if (!listed) console.error(`omp-agents: ps failed, so these processes may still run: ${[...processes.keys()].join(" ")}`);
@@ -392,6 +442,11 @@ export async function terminate(processes: Processes, graceMs: number): Promise<
 
 /** Stops `root` and every process under it now, as one `ps` finds them, by {@link terminate}, without blocking the server. */
 export async function stopTree(root: number, graceMs: number): Promise<void> {
+	const lib = loadLibproc();
+	if (lib) {
+		const started = lib.identity(root)?.started;
+		return terminate(new Map([...(started === undefined ? [] : ([[root, started]] as const)), ...nativeDescendants(lib, root)]), graceMs);
+	}
 	const table = await readProcessTable();
 	if (!table) return void console.error(`omp-agents: ps failed, so process ${root} and what it started may still run`);
 	const started = table.get(root)?.started;
@@ -433,8 +488,14 @@ export class ProcessCensus {
 
 	/** Adds `table`'s processes under the root to the noted set, and forgets the noted ones it no longer lists. */
 	#record(table: ProcessTable): void {
-		forgetGone(this.#noted, table);
+		forgetGone(this.#noted, pid => table.get(pid)?.started);
 		for (const [pid, started] of descendants(table, this.#root)) this.#noted.set(pid, started);
+	}
+
+	/** {@link #record} through libproc: a walk down from the root and a check of each noted process, no `ps`. */
+	#recordNative(lib: Libproc): void {
+		forgetGone(this.#noted, pid => lib.identity(pid)?.started);
+		for (const [pid, started] of nativeDescendants(lib, this.#root)) this.#noted.set(pid, started);
 	}
 
 	/**
@@ -444,6 +505,8 @@ export class ProcessCensus {
 	note(): void {
 		if (this.#reaping) return;
 		this.#toolEnded = false;
+		const lib = loadLibproc();
+		if (lib) return this.#recordNative(lib);
 		const table = processTable();
 		if (table) this.#record(table);
 	}
@@ -451,6 +514,9 @@ export class ProcessCensus {
 	/** {@link note} without blocking the event loop; skipped while another such note reads `ps`, and dropped if {@link reap} began meanwhile. */
 	async #noteWithoutBlocking(): Promise<void> {
 		if (this.#reaping || this.#reading) return;
+		const lib = loadLibproc();
+		// libproc answers at once, in a fraction of a millisecond for omp's tree, so it never waits on another process.
+		if (lib) return this.note();
 		this.#reading = true;
 		this.#toolEnded = false;
 		try {

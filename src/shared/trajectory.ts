@@ -19,10 +19,14 @@ export const addUsage = (a: TokenUsage, b: TokenUsage): TokenUsage => ({
 	cost: a.cost + b.cost,
 });
 
-/** A text the trajectory carries cut to its first characters; `cut` counts the characters left out. */
+/**
+ * A text the trajectory carries cut to its first characters; `cut` counts the characters left out, and `key`, set when
+ * it cut any, names the whole text `GET /api/trajectory-step` answers while the view's Trajectory streams.
+ */
 export interface Clipped {
 	text: string;
 	cut: number;
+	key?: string;
 }
 
 /** One thing that reached the model, or that it did, in file order. */

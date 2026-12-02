@@ -1,23 +1,40 @@
 # omp runtime patches
 
-The five runtime patches in `patches/`, which [omp modules](omp-modules.md) describes one by one, are written against upstream tag `v19.4.0`.
-Each applies on its own; from a clean checkout of that release, apply all five, run their tests, and build the CLI:
+The six runtime patches in `patches/`, which [omp modules](omp-modules.md) describes one by one, are written against upstream tag `v19.4.0`.
+Each applies on its own, and all six apply together.
+`scripts/omp-patch.ts` applies them to a clean omp checkout at the installed release, builds, and installs the result:
 
 ```sh
-for p in paid-cursor-fallback runtime-tool-contracts cursor-dynamic-tools-rule credit-balance-fallback lazy-mcp; do git apply /absolute/path/to/omp-agents/patches/omp-19.4.0-$p.patch; done
-bun install --frozen-lockfile
-bun --cwd=packages/ai test test/auth-storage-model-usage-health.test.ts test/cursor-usage.test.ts test/cursor-system-prompt-history.test.ts test/rate-limit-utils.test.ts test/anthropic-stream-envelope.test.ts
-bun --cwd=packages/coding-agent test test/paid-cursor-routing.test.ts test/tools/tool-commands.test.ts test/agent-session-tool-rebuild-skip.test.ts test/agent-session-retry-fallback.test.ts test/mcp-lazy-stdio.test.ts
-bun --cwd=packages/coding-agent run gen:bundle
+git -C <omp checkout> checkout v19.4.0
+bun scripts/omp-patch.ts <omp checkout>
 ```
 
-A source checkout needs the matching pi-natives addon in `packages/natives/native/` before those tests.
-Build once with all five applied, since a CLI built without one of them drops it.
-Install the rebuilt `dist/cli.js` together with the files `gen:bundle` writes beside it, the `CHANGELOG-*.md`, `docs-index.generated.txt`, and data files the bundle loads by name, over the installed `pi-coding-agent/dist/`.
-Keep the old data files beside the new ones until every running session restarts, since a running session loads them by its own hashed names.
-Then copy each source file the patches change or add, as `git diff --name-only v19.4.0 -- packages/ai/src packages/coding-agent/src` and `git ls-files --others --exclude-standard -- packages/ai/src packages/coding-agent/src` list them, over or beside the installed one in `pi-ai/src/` or `pi-coding-agent/src/`, keeping a rollback copy of everything replaced and a list of the files added, such as `usage-aware-routing.ts`.
-MCP servers run in omp's daemon, so restart it after installing the lazy MCP patch.
-Already-running sessions keep their loaded code until restarted.
+It refuses a checkout that is not clean at `v<version>`, the installed package's version, and a version `patches/` has no patch for.
+It fetches the release's pi-natives addon into `packages/natives/native/` with `npm pack` when the checkout has none, runs `bun install --frozen-lockfile`, then each test file the patches add or change, and stops on the first failure, before installing anything.
+It builds the bundle (`gen:bundle`) and the compiled binary (`build`) once with every patch applied, since a CLI built without one of them drops it.
+It installs the bundle's files over the installed `pi-coding-agent/dist/`, keeping the old hashed data files beside the new ones, since a running session loads them by its own names, and copies each source file the patches change or add over or beside the installed one in `pi-ai/src/` or `pi-coding-agent/src/`, where the dashboard imports omp's modules from.
+It installs the compiled binary as `pi-coding-agent/dist/omp`, and over a compiled `omp` on PATH at the same version, so the terminal runs the same patched omp.
+Each file is written beside its target and renamed over it, so a running omp keeps its old file.
+Every file replaced is copied first under `<data dir>/omp-rollback/<version>-<time>/`, whose `rollback.json` lists it and each file added.
+Last, it writes `pi-coding-agent/omp-agents-patches.json`: the version, the patches applied, and the size and modification time of `dist/omp`.
+Restart omp's daemon, since MCP servers run there, and the dashboard; already-running sessions keep their loaded code until restarted.
+A reinstall of the package removes `dist/omp` and the stamp with the patches, so rerun the script after it.
+
+## Which omp a session runs
+
+`ompLaunchFor` in `src/omp/resolve.ts` picks the command every session and omp CLI call runs, so a session never runs an omp older than the one on PATH:
+
+1. PATH's compiled `omp` when the package is older than it, which `omp update` leaves behind by installing its compiled binary instead of the package. The server logs a warning naming both versions and the install command, and the omp update notice offers the newer release; the dashboard still imports the older package's modules, and no patch runs.
+2. The patched compiled `dist/omp` while the stamp names the package's version and the binary's size and modification time. It reaches RPC `ready` about 3× faster than the bundle and holds about 75 MB less.
+3. Otherwise the package's bundle on the server's Bun, `dist/cli.js`, patched or not.
+
+`OMP_PACKAGE_DIR` skips PATH's binary: the chosen package runs as in 2 or 3.
+
+## Slim session state
+
+Each `get_state` answer carries the session's system prompt and every tool's schema, about 75 KB of a 77 KB answer, and the dashboard asks for it on every turn end and settings change without reading either.
+`omp-19.4.0-slim-get-state.patch` leaves both out when `PI_RPC_SLIM_STATE=1`, which the dashboard sets for every session it starts, in `pi-coding-agent/src/modes/rpc/rpc-mode.ts`; RPC's wire schema already marks both fields optional.
+An unpatched omp ignores the variable and answers in full.
 
 ## Lazy MCP servers
 

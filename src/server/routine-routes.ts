@@ -1,6 +1,6 @@
-/** A routine's webhook: the one route a program on this computer calls with the routine's token in place of the dashboard's. */
+/** A routine's webhook, the one route a program on this computer calls with the routine's token in place of the dashboard's, and a run's output, which the Routines page reads. */
 import { errorText } from "../json";
-import { hookTokenOf, runsHere, type Routine, type TriggerEvent } from "../routines";
+import { hookTokenOf, runOutput, runsHere, type Routine, type TriggerEvent } from "../routines";
 import { tokenMatches } from "./auth";
 import { fail, type Guards } from "./http";
 import type { Routes } from "./route-kit";
@@ -9,12 +9,14 @@ import { webhookEvent } from "./routine-triggers";
 /** The largest body a webhook request may carry; a run keeps only the first `MAX_TRIGGER_DETAIL` characters of it. */
 export const MAX_HOOK_BODY = 64 * 1024;
 
-/** What a webhook reads and starts. */
+/** What a webhook reads and starts, and the runs' output. */
 export interface RoutineRoutesEnv {
 	/** Routine `id`'s webhook token, or `null` when no routine has that id or it has no webhook trigger. */
 	hookToken(id: string): string | null;
 	/** Starts a run of routine `id` for `event`, or says why it cannot, such as the routine being off. */
 	hook(id: string, event: TriggerEvent): string | null;
+	/** What the command of routine `id`'s run at `at` printed; `null` when no such run ran a command that ended. */
+	output(id: string, at: number): string | null;
 }
 
 /**
@@ -35,6 +37,7 @@ export function routineHooks(routines: { readonly value: readonly Routine[] }, o
 			void runner.hook(id, event).catch((err: unknown) => console.error(`omp-agents: a webhook's routine failed to start: ${errorText(err)}`));
 			return null;
 		},
+		output: (id, at) => runOutput(routines.value, id, at),
 	};
 }
 
@@ -59,6 +62,16 @@ export function routineRoutes(guards: Guards, env: RoutineRoutesEnv): Routes {
 				if (body.byteLength > MAX_HOOK_BODY) return tooLarge();
 				const refused = env.hook(id, webhookEvent(new TextDecoder().decode(body)));
 				return refused === null ? Response.json({ started: true }, { status: 202 }) : fail(409, refused);
+			},
+		},
+		// `routineOutputPath`: the output the routines message leaves out, for the run the Routines page shows.
+		"/api/routines/output": {
+			GET: async req => {
+				const refused = guards.admit(req);
+				if (refused) return refused;
+				const params = new URL(req.url).searchParams;
+				const output = env.output(params.get("id") ?? "", Number(params.get("at")));
+				return output === null ? fail(404, "No such run") : Response.json({ output });
 			},
 		},
 	};

@@ -1,13 +1,42 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { CachedCheckouts, checkoutDir, defaultBranchOf, gitCheckout, headHistory, restoreWorktree, worktreeAt } from "./git";
+import { CachedCheckouts, checkoutDir, defaultBranchOf, gitCheckout, headHistory, restoreWorktree, runCheckoutHook, worktreeAt } from "./git";
 import { runChecked } from "./proc";
 
 const dirs: string[] = [];
 afterEach(() => {
 	for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+});
+
+describe("runCheckoutHook", () => {
+	test("adds a worktree without its checkout hook, which runs later on its own", async () => {
+		const { parent, main } = await repo();
+		const hooks = join(parent, "hooks");
+		mkdirSync(hooks);
+		writeFileSync(join(hooks, "post-checkout"), "#!/bin/sh\necho \"$1 $3\" > ran\n");
+		chmodSync(join(hooks, "post-checkout"), 0o755);
+		await git(main, "config", "core.hooksPath", hooks);
+		let added = null as string | null;
+		const dir = await checkoutDir(main, { kind: "existing", name: "old" }, at => {
+			added = at;
+		});
+		expect(added).toBe(dir);
+		expect(existsSync(join(dir, "ran"))).toBe(false);
+		let started = false;
+		const ran = await runCheckoutHook(dir, () => {
+			started = true;
+		});
+		expect(started).toBe(true);
+		expect(ran?.code).toBe(0);
+		expect(existsSync(join(dir, "ran"))).toBe(true);
+	});
+
+	test("answers null for a repository without a checkout hook", async () => {
+		const { main } = await repo();
+		expect(await runCheckoutHook(main)).toBeNull();
+	});
 });
 
 const IDENTITY = { GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t" };

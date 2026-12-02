@@ -7,9 +7,9 @@ Those files hold only types, so the app imports a type from them directly and ev
 It finds the package through `omp` on `PATH`, or `OMP_PACKAGE_DIR` when set; with a Bun global install that is `~/.bun/install/global/node_modules/@oh-my-pi/pi-coding-agent`.
 `bun run omp-release` checks a new omp release against these modules and the files listed below; the [omp release skill](../../.agents/skills/omp-release/SKILL.md) says how to read its report.
 
-Five runtime patches change omp itself, each kept in `patches/` with its regression tests against upstream tag `v19.4.0`, commit `b28a3d938dfc`; port and verify them before applying them to another release.
+Six runtime patches change omp itself, each kept in `patches/` with its regression tests against upstream tag `v19.4.0`, commit `b28a3d938dfc`; port and verify them before applying them to another release.
 The dashboard applies none of them, so installing or upgrading stock omp removes them all.
-[omp runtime patches](omp-runtime-patches.md) says how to apply, test, build, and install all five.
+[omp runtime patches](omp-runtime-patches.md) says how `scripts/omp-patch.ts` applies, tests, builds, and installs all six.
 
 - `omp-19.4.0-paid-cursor-fallback.patch` adds the opt-in `retry.paidFallback` setting, which the [routing policy](../../templates/omp/agent/docs/model-routing.md) describes with its billing limits.
 - `omp-19.4.0-runtime-tool-contracts.patch` lists MCP tools by name per server in tool-command mount notices, in `pi-coding-agent/src/tools/tool-commands.ts`, `pi-coding-agent/src/session/session-tools.ts`, and `pi-coding-agent/src/prompts/system/tool-command-mount-notice.md`.
@@ -17,6 +17,7 @@ The dashboard applies none of them, so installing or upgrading stock omp removes
 - `omp-19.4.0-cursor-dynamic-tools-rule.patch` adds `cursorDynamicToolsRule` to `pi-ai/src/providers/cursor.ts`: a system-prompt entry naming the tools Cursor hides behind `GetDynamicTools`, all but its native ones, plus `bash`, which omp forwards as a dynamic tool; the dashboard's own [Cursor paragraph](front-end-components.md#session-visuals) still reaches its sessions without it.
 - `omp-19.4.0-credit-balance-fallback.patch` adds Anthropic's 400 `credit balance is too low` to `CREDITS_EXHAUSTED_PATTERN` in `pi-ai/src/error/rate-limit.ts`, so a spent API key is a usage limit that moves the session to the next fallback entry and keeps the key skipped until its backoff ends; [its record](../decisions/2026-11-07-a-spent-api-key-is-a-usage-limit-in-a-runtime-patch.md) says why.
 - `omp-19.4.0-lazy-mcp.patch`: see [lazy MCP servers](omp-runtime-patches.md#lazy-mcp-servers).
+- `omp-19.4.0-slim-get-state.patch`: see [slim session state](omp-runtime-patches.md#slim-session-state).
 
 The `ask` form patch is gone: since omp 19.1, RPC mode sends an `ask` call's whole form as one `extension_ui_request` with `method: "form"` and its `html`, and expects `data` keyed by field name; `parseRpcRequest` in `src/user-requests.ts` does not read it yet.
 
@@ -62,7 +63,7 @@ The main ones:
   `session/model-compaction-threshold.ts` applies per-model overrides before `pi-agent-core/src/compaction/compaction.ts` resolves the trigger token count, so the ring does not duplicate threshold math.
   `RpcClient.prompt` resolves with the request id once omp admitted the prompt, and `onPromptResult` delivers that prompt's `prompt_result` (`rpc-prompt-results.ts`); see [Dashboard sessions](dashboard-sessions.md).
   `RpcClient` has no method for `set_session_name` (`rpc-mode.ts`), which sets a `"user"` title and emits no event, so `rename` in `src/dashboard-session.ts` writes the frame and then reads `get_state`.
-  Host tools: `RpcClient`'s `customTools` option (`RpcClientCustomTool`), which `start()` sends as `set_host_tools`, so a new process for the same session gets them again, and `setCustomTools`, which replaces them for a session the server attached to; `pi-coding-agent/src/modes/rpc/host-tools.ts` runs them as strict tools, sending `host_tool_call` and waiting on `host_tool_result` or its own `host_tool_cancel`, and `defaultLoadModeForToolName` in `pi-coding-agent/src/tools/essential-tools.ts` makes one without `loadMode: "essential"` only discoverable.
+  Host tools: `RpcClient`'s `customTools` option (`RpcClientCustomTool`), which `start()` sends as `set_host_tools`, and `setCustomTools`, which replaces them for a session the server attached to; `pi-coding-agent/src/modes/rpc/host-tools.ts` runs them as strict tools, and `defaultLoadModeForToolName` in `pi-coding-agent/src/tools/essential-tools.ts` makes one without `loadMode: "essential"` only discoverable.
   A host tool stays registered through `newSession`, `switchSession`, and `/move` in one process, since omp builds `SessionTools` once per `AgentSession` (`pi-coding-agent/src/session/session-tools.ts`).
   Extensions: `omp -e <file>` (`pi-coding-agent/src/main.ts`, `additionalExtensionPaths`) loads in `rpc-ui` mode too; `pi-coding-agent/src/discovery/omp-extension-roots.ts` dedupes by path only, so the same extension at two paths loads twice.
 - Service tiers: `serviceTierFamily` and `shouldSendServiceTier` in `pi-ai/src/types.ts`, which `fastAvailable` in `src/omp/models.ts` calls to decide, as `setFastMode` in `pi-coding-agent/src/session/model-controls.ts` does, whether `/fast` can turn on for the live model.

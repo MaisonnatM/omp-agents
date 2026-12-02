@@ -30,6 +30,7 @@ import type { SessionFiles } from "./session-files";
 import type { ResourceHistory } from "./resource-history";
 import type { SessionProcessWatch } from "./session-processes";
 import type { WorkspacesFile } from "./workspaces-file";
+import type { Views } from "./views";
 
 /** The dashboard's parts the HTTP API reads and acts through. */
 export interface DashboardRouteParts {
@@ -62,6 +63,8 @@ export interface DashboardRouteParts {
 	routineHooks: RoutineRoutesEnv;
 	/** The known workspaces and the ones Settings added, without the hidden ones. */
 	workspaceCwds(): string[];
+	/** The views the sockets watch, whose trajectories hold the whole text of the steps they cut. */
+	views: Views;
 }
 
 /** The HTTP API's env over `parts`, admitted by `guards`; `build` is what the server serves. */
@@ -98,6 +101,7 @@ export function dashboardRouteEnv(parts: DashboardRouteParts, guards: Guards, bu
 		integrations: parts.integrations,
 		files: { worktrees: parts.worktrees, terminals: parts.terminals, fileDirsOf: files.fileDirsOf },
 		artifacts: { sessionFileOf: id => sessions.fileOf(id, files.pathOf) },
+		trajectories: { stepText: (view, key) => parts.views.stepText(view, key) },
 		storage: parts.isolationSweep,
 		pullRequests: {
 			changeMergeQueue: async change => {

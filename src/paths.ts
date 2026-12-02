@@ -2,7 +2,7 @@ import { mkdir, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { portFromEnv } from "./server/address";
-import { GENERAL_DISPLAY, type Workspace } from "./shared/workspaces";
+import { displayPathIn, GENERAL_DISPLAY, type Workspace } from "./shared/workspaces";
 
 export const HOME = homedir();
 
@@ -103,8 +103,7 @@ export const serverLockFile = join(configDir, "server.lock");
 export const expandHome = (path: string): string => (path === "~" || path.startsWith("~/") ? join(HOME, path.slice(1)) : path);
 
 /** `path` with the home directory shortened to `~`. */
-export const displayPath = (path: string): string =>
-	path === HOME || path.startsWith(`${HOME}/`) ? `~${path.slice(HOME.length)}` : path;
+export const displayPath = (path: string): string => displayPathIn(path, HOME);
 
 /** Directory `cwd` as the page shows a workspace, with its {@link displayPath}. */
 export const workspaceFor = (cwd: string): Workspace => ({ cwd, cwdDisplay: displayPath(cwd) });

@@ -10,6 +10,7 @@ import { loadOmpConfig, loadSessionControlsConfig, type SessionControlsConfig } 
 import { connectedProviders, fastAvailable, modelEntries } from "./omp/models";
 import { type AdmittedLaunch, parseRpcGoal, type RpcChild, type RpcClient, type RpcGoal, type RpcLaunch, type RpcState } from "./omp/rpc";
 import { endsMidTurn } from "./omp/sessions";
+import { DELTA_FILTER, FULL_FILTER, StreamAssembler } from "./omp/stream-assembler";
 import { type ModelEntry, type ModelOption, selectorOf } from "./shared/models";
 import { type AgentRow, type ContextUsage, type Delivery, type FastMode, type HostStatus, type MessageQueue, type PromptImage, type UserAnswer, type UserRequest, type WithdrawnMessage } from "./shared/sessions";
 import { advisorCommand, contextCommand, goalCommand, type AdvisorState, type CompactionState, type ContextAction, type GoalChange, type GoalSlot, type SessionGoal } from "./shared/session-controls";
@@ -92,6 +93,10 @@ export class DashboardSession implements LiveSession {
 	#titled = false;
 	/** Where the session moves once a turn ends with it idle, as its `move_session` tool asked; a later call replaces it. */
 	#moveTo: string | null = null;
+	/** Rebuilds the replies omp streams token by token into whole messages, as every reader of an event expects them. */
+	readonly #stream = new StreamAssembler();
+	/** Whether omp was asked for whole replies until a message this server joined mid-stream shows whole once. */
+	#rejoining = false;
 
 	private constructor(
 		instanceId: string,
@@ -123,6 +128,8 @@ export class DashboardSession implements LiveSession {
 
 		const { client } = child;
 		client.onSessionEvent(event => this.#onEvent(event));
+		// omp keeps the filter across servers, so a reattached omp may stream deltas already; one it cannot rebuild asks for a whole frame once.
+		child.write(DELTA_FILTER);
 		client.onPromptResult(({ id }) => {
 			if (id === undefined) return;
 			this.#change(() => this.#prompt.result(id));
@@ -250,16 +257,24 @@ export class DashboardSession implements LiveSession {
 			if (change?.kind === "add") requests.add(change.request, change.form);
 			else if (change?.kind === "cancel") requests.remove(change.id);
 		};
+		// A spawn knows its directory up front, so its settings load while omp boots.
+		const early = opening.kind === "spawn" ? { cwd: opening.cwd, config: loadSessionControlsConfig(opening.cwd) } : null;
+		early?.config.catch(() => {});
 		const { child, abandon } = await reach(instanceId, opening, onFrame);
 		try {
 			await child.client.setSubagentSubscription("progress");
 			// An omp without the command answers it with an error and keeps asking in selects.
 			child.write(ASK_DIALOG_OPT_IN);
 			const cwd = await prepare(child);
-			session = new DashboardSession(instanceId, cwd, child, requests, await child.client.getState(), emit, await loadSessionControlsConfig(cwd), isPrivate);
-			session.thinkingLevels = await child.client.getAvailableThinkingLevels();
+			const config = await (early?.cwd === cwd ? early.config : loadSessionControlsConfig(cwd));
+			// One round trip for the three reads. omp answers them in the order sent, so the state, asked last, is the newest,
+			// and the session listens from right after it: an event in between would otherwise be lost.
+			const { client } = child;
+			const [levels, agents, state] = await Promise.all([client.getAvailableThinkingLevels(), client.getSubagents(), client.getState()]);
+			session = new DashboardSession(instanceId, cwd, child, requests, state, emit, config, isPrivate);
+			session.thinkingLevels = levels;
 			// omp's snapshot has the fields of a lifecycle frame.
-			for (const agent of await child.client.getSubagents()) session.#onSubagent(SUBAGENT_LIFECYCLE, agent);
+			for (const agent of agents) session.#onSubagent(SUBAGENT_LIFECYCLE, agent);
 			return session;
 		} catch (err) {
 			await abandon();
@@ -640,7 +655,18 @@ export class DashboardSession implements LiveSession {
 		}
 	}
 
-	#onEvent(event: unknown): void {
+	#onEvent(frame: unknown): void {
+		const event = this.#stream.rebuild(frame);
+		if (event === null) {
+			// A reply that started before this server attached: its next frame comes whole, and the deltas after it apply to that.
+			if (!this.#rejoining) this.#child.write(FULL_FILTER);
+			this.#rejoining = true;
+			return;
+		}
+		if (this.#rejoining && isObject(event) && event.type === "message_update") {
+			this.#rejoining = false;
+			this.#child.write(DELTA_FILTER);
+		}
 		this.#emit({ kind: "event", event });
 		if (!isObject(event)) return;
 		if (event.type === "manual_compaction_start" || event.type === "auto_compaction_start") {

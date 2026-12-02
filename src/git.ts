@@ -1,8 +1,8 @@
 /** The git checkout a directory is in, and the worktree a new session's branch runs in. */
-import { existsSync } from "node:fs";
-import { realpath, stat } from "node:fs/promises";
+import { constants, existsSync } from "node:fs";
+import { access, realpath, stat } from "node:fs/promises";
 import { basename, dirname, join, resolve } from "node:path";
-import { run, runChecked } from "./proc";
+import { run, type RunResult, runChecked } from "./proc";
 import { type BranchChoice, type GitCheckout, worktreeDir } from "./shared/git";
 
 const HEADS = "refs/heads/";
@@ -262,9 +262,11 @@ async function originDefault(cwd: string, mainBranch: string | null): Promise<st
  * it checked out, `cwd` itself when that is `cwd`'s own worktree, else in a new worktree; a new branch always gets a
  * new worktree. A work branch is an existing one when a local branch has that name, else a new worktree on it, from
  * origin's branch or else from the default branch.
+ * The new worktree is added with git's hooks off, so a checkout hook that installs dependencies does not hold the start;
+ * `onAdded` hears the directory of a worktree it added, so the caller runs {@link runCheckoutHook} once the session started.
  * @throws Error with git's reason when the branch is unknown, the name is invalid, or the worktree cannot be added.
  */
-export async function checkoutDir(cwd: string, choice: BranchChoice): Promise<string> {
+export async function checkoutDir(cwd: string, choice: BranchChoice, onAdded?: (dir: string) => void): Promise<string> {
 	const [worktrees, names, own] = await Promise.all([
 		worktreesOf(cwd).then(rows => rows.filter(row => row.prunable === null)),
 		branchesOf(cwd),
@@ -285,22 +287,46 @@ export async function checkoutDir(cwd: string, choice: BranchChoice): Promise<st
 	const dir = worktreeDir(main.path, choice.name);
 	// `worktree add -b` creates the branch before it checks the path, so a taken path would leave the branch behind.
 	if (existsSync(dir)) throw new Error(`${dir} already exists.`);
-	if (choice.kind === "new") await runChecked(["git", "-C", cwd, "worktree", "add", "-b", choice.name, "--", dir, choice.base]);
-	else await addOnBranch(cwd, dir, choice.name, existing, main.branch);
+	if (choice.kind === "new") await runChecked(["git", "-C", cwd, ...NO_HOOKS, "worktree", "add", "-b", choice.name, "--", dir, choice.base]);
+	else await addOnBranch(cwd, dir, choice.name, existing, main.branch, NO_HOOKS);
+	onAdded?.(dir);
 	return dir;
+}
+
+/** Options that turn git's hooks off for one command. */
+const NO_HOOKS = ["-c", "core.hooksPath=/dev/null"];
+/** A checkout hook may install every dependency of a large repository. */
+const CHECKOUT_HOOK_TIMEOUT_MS = 30 * 60_000;
+
+/**
+ * Runs the `post-checkout` hook of the worktree at `dir` as `git worktree add` would have, from no commit to its `HEAD`,
+ * calling `onStart` as it starts; `null` when the repository has none.
+ */
+export async function runCheckoutHook(dir: string, onStart?: () => void): Promise<RunResult | null> {
+	const configured = await run(["git", "-C", dir, "config", "--get", "core.hooksPath"]);
+	const hooks = configured.code === 0 && configured.stdout.trim() ? resolve(dir, configured.stdout.trim()) : (await runChecked(["git", "-C", dir, "rev-parse", "--path-format=absolute", "--git-path", "hooks"])).trim();
+	const hook = join(hooks, "post-checkout");
+	try {
+		await access(hook, constants.X_OK);
+	} catch {
+		return null;
+	}
+	const head = (await runChecked(["git", "-C", dir, "rev-parse", "HEAD"])).trim();
+	onStart?.();
+	return run([hook, "0".repeat(head.length), head, "1"], { cwd: dir, timeoutMs: CHECKOUT_HOOK_TIMEOUT_MS, child: true });
 }
 
 /**
  * Adds a worktree of `cwd`'s repository at `dir` on branch `name`: the local branch when `local`, else a new branch from
- * {@link workSource}, given `mainBranch`, the main worktree's branch.
+ * {@link workSource}, given `mainBranch`, the main worktree's branch. `options` go before `worktree`.
  */
-async function addOnBranch(cwd: string, dir: string, name: string, local: boolean, mainBranch: string | null): Promise<void> {
+async function addOnBranch(cwd: string, dir: string, name: string, local: boolean, mainBranch: string | null, options: string[] = []): Promise<void> {
 	if (local) {
-		await runChecked(["git", "-C", cwd, "worktree", "add", "--", dir, name]);
+		await runChecked(["git", "-C", cwd, ...options, "worktree", "add", "--", dir, name]);
 		return;
 	}
 	const source = await workSource(cwd, name, mainBranch);
-	await runChecked(["git", "-C", cwd, "worktree", "add", source.track ? "--track" : "--no-track", "-b", name, "--", dir, source.ref]);
+	await runChecked(["git", "-C", cwd, ...options, "worktree", "add", source.track ? "--track" : "--no-track", "-b", name, "--", dir, source.ref]);
 }
 
 /**

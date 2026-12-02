@@ -17,6 +17,7 @@ function hooks(refusal: string | null = null) {
 			if (refusal === null) started.push([id, event]);
 			return refusal;
 		},
+		output: (id, at) => (id === "r1" && at === 5 ? "ok\n" : null),
 	});
 	const post = (path: string, body: string, headers: Record<string, string> = {}): Promise<Response> =>
 		Promise.resolve(routes["/api/routines/:id/hook/:token"]!.POST!(new Request(`http://127.0.0.1:4317${path}`, { method: "POST", body, headers: { host: "127.0.0.1:4317", ...headers } }), server));
@@ -49,6 +50,20 @@ describe("a routine's webhook", () => {
 		const response = await off.post(hookPath("r1", token), "x");
 		expect(response.status).toBe(409);
 		expect(await response.json()).toEqual({ error: "This routine is off" });
+	});
+});
+
+describe("a run's output", () => {
+	const routes = routineRoutes(guards, { hookToken: () => null, hook: () => null, output: (id, at) => (id === "r1" && at === 5 ? "ok\n" : null) });
+	const get = (query: string, headers: Record<string, string> = { authorization: `Bearer ${"t".repeat(43)}` }): Promise<Response> =>
+		Promise.resolve(routes["/api/routines/output"]!.GET!(new Request(`http://127.0.0.1:4317/api/routines/output?${query}`, { headers: { host: "127.0.0.1:4317", ...headers } }), server));
+
+	test("answers what the run's command printed, 404 for no such run, and 401 without the dashboard's token", async () => {
+		const response = await get("id=r1&at=5");
+		expect(response.status).toBe(200);
+		expect(await response.json()).toEqual({ output: "ok\n" });
+		expect((await get("id=r1&at=6")).status).toBe(404);
+		expect((await get("id=r1&at=5", {})).status).toBe(401);
 	});
 });
 

@@ -11,8 +11,11 @@ import type { SessionFormat } from "../session-format";
 import { formatOf, SESSION_FORMATS } from "../session-formats";
 import type { ConversationHit, EndCause, PastSession, SessionFacts } from "../shared/sessions";
 
-/** The code that folds a session's transcripts, whose version each saved checkpoint names. */
-const FOLD_SOURCES = [Bun.resolveSync("../session-facts", import.meta.dir), Bun.resolveSync("../conversation-search", import.meta.dir)];
+/**
+ * The modules whose code folds a session's transcripts, whose version each saved checkpoint names: the scan, the
+ * conversation fold, what they decode entries with, and the reader; not the index around them, nor what it asks git.
+ */
+const FOLD_SOURCES = ["../session-facts-scan", "../conversation-search", "../transcript", "../session-entries", "../work", "../line-reader"].map(module => Bun.resolveSync(module, import.meta.dir));
 
 const sameSession = (a: SavedSession, b: SavedSession): boolean =>
 	a.id === b.id &&
@@ -30,7 +33,14 @@ const newestFirst = (a: SavedSession, b: SavedSession): number => b.modifiedAt -
 
 /** Whether two answers of `factsOf` are the same facts: each field keeps its identity until it changes. */
 const sameFacts = (a: SessionFacts, b: SessionFacts): boolean =>
-	a.pullRequests === b.pullRequests && a.ship === b.ship && a.issues === b.issues && a.arenas === b.arenas && a.worktree === b.worktree && a.branch === b.branch && a.workspace === b.workspace;
+	a.pullRequests === b.pullRequests &&
+	a.ship === b.ship &&
+	a.issues === b.issues &&
+	a.arenas === b.arenas &&
+	a.worktree === b.worktree &&
+	a.branch === b.branch &&
+	a.workspace === b.workspace &&
+	a.gone === b.gone;
 
 /** A past-list row and what it was built from. */
 interface PastRow {

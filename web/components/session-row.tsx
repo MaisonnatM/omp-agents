@@ -15,7 +15,7 @@ import { hostLabel, modeOf, pastLabel, PRIVATE_NOTE, SOURCE_LABELS, SPLIT_CLICK 
 import type { OpenMode } from "../routing";
 import { sessionActions, type SessionEntry, type SessionRun } from "../session-actions";
 import { isPrivateHost, type RowPlacement, workspaceCwd, workspaceOf } from "../sessions";
-import { JobsContext } from "../jobs-context";
+import { useRunningJobs } from "../jobs-store";
 import { type InlineConfirm, useInlineConfirm } from "../use-inline-confirm";
 import { Age } from "./age";
 import { OpenProjectsContext, useDashboardActions, useDashboardStatus } from "./dashboard-context";
@@ -262,7 +262,7 @@ export const PastRow = memo(function PastRow({ session, pinned, placement, showW
 
 /** How many background jobs the session runs, so a running job shows while its agent is idle; nothing while none runs. */
 function RunningJobs({ instanceId }: { instanceId: string }) {
-	const running = (useContext(JobsContext)[instanceId] ?? []).filter(job => job.state === "running").length;
+	const running = useRunningJobs(instanceId);
 	if (running === 0) return null;
 	const label = `${running} background ${running === 1 ? "job" : "jobs"} running`;
 	return (
