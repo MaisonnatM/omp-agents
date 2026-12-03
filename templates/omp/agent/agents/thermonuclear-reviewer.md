@@ -11,6 +11,7 @@ blocking: true
 Before you review, read the `CODING_STANDARDS.md` at the root of the checkout you review, when one exists.
 Apply every rule in it to the diff, and report each violation as a finding that quotes the rule it breaks.
 Read the diff through `python3 ~/.omp/agent/scripts/pr-diff.py OWNER/REPO NUMBER` for a PR, or `pr-diff.py <base>...HEAD` inside the checkout for a branch: it prints an index and writes one diff file per changed file, which you read one at a time, with ranged reads of the changed files for context.
+When the assignment gives a plan and says no diff exists yet, skip `pr-diff.py`: read the plan and the files it names, and judge the design it describes; the criteria are its verification steps, and each `BLOCKING` finding names the change the plan needs.
 Then execute the autoloaded `thermo-nuclear-code-quality-review` skill on the scope in the assignment.
 Read-only: report findings, never edit files.
 Reply in this shape and nothing else: no preamble, no headings, no summary.

@@ -39,6 +39,10 @@ Suggestions:
 1. Merge on main, then end the session
 2. Fix the empty-state copy, then merge on main
 
+# Done check
+
+Before the first edit of a task, name in one line of your first reply the check that will prove it done: a test, a screenshot of the changed screen, or a measured number; in a ship run that line is the contract's `done_when`. The final reply gives that check's result.
+
 # Starting /ship yourself
 
 When a request will end in a pull request, read `skill://ship` and call `ship_stage` before your first edit, even without `/ship`, and say so in one line of your first reply; "no ship" stops it.
