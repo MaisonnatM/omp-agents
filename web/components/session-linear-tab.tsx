@@ -1,6 +1,6 @@
 /** The right sidebar's **Linear** tab: a Linear issue the session links to, or one typed in, read through omp's Linear MCP server. */
 import { IconChevronDownSmall, IconLinear, IconSquareArrowTopRight } from "central-icons";
-import { type FormEvent, useId, useState } from "react";
+import { type FormEvent, useEffect, useId, useRef, useState } from "react";
 import { type LinearIssue, linearIssueId } from "../../src/shared/linear";
 import { Badge, type BadgeColor } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -41,11 +41,21 @@ export function SessionLinearTab({ linked }: { linked: string[] }) {
 	);
 }
 
-/** With two linked issues or more, a menu picking another, then the field opening any issue by id or link; a typed issue shows without joining the menu. */
+/**
+ * A menu of the linked issues and the typed one, once there are two to pick between, then the field opening any issue by
+ * id or link. With no issue to show, the field takes focus, as typing one is all the tab offers then.
+ */
 function IssueToolbar({ linked, shown, onPick }: { linked: string[]; shown: string | null; onPick: (id: string) => void }) {
 	const [draft, setDraft] = useState("");
 	const [invalid, setInvalid] = useState(false);
 	const errorId = useId();
+	const field = useRef<HTMLInputElement>(null);
+	const empty = shown === null;
+	useEffect(() => {
+		if (empty) field.current?.focus();
+	}, [empty]);
+	// A typed issue joins the linked ones, so the menu leads back to them.
+	const issues = shown === null || linked.includes(shown) ? linked : [...linked, shown];
 	const submit = (event: FormEvent): void => {
 		event.preventDefault();
 		if (draft.trim() === "") return;
@@ -57,19 +67,20 @@ function IssueToolbar({ linked, shown, onPick }: { linked: string[]; shown: stri
 	return (
 		<div className="shrink-0 border-b border-border px-4 py-2">
 			<div className="flex min-w-0 items-center gap-2">
-				{linked.length > 1 && (
+				{issues.length > 1 && (
 					<DropdownMenu>
 						<DropdownMenuTrigger
 							{...activityControl("linear.issue")}
-							render={<Button variant="ghost" size="compact" trailingIcon={IconChevronDownSmall} aria-label={`${shown ?? "No issue"}, pick one of ${linked.length} linked issues`} className="shrink-0 font-mono font-medium text-foreground" />}
+							render={<Button variant="ghost" size="compact" trailingIcon={IconChevronDownSmall} aria-label={`${shown ?? "No issue"}, pick one of ${issues.length} issues`} className="shrink-0 font-mono font-medium text-foreground" />}
 						>
 							{shown}
 						</DropdownMenuTrigger>
 						<DropdownMenuContent align="start" className="max-h-80 overflow-y-auto">
-							<MenuRadioGroup aria-label="Linked issues" value={shown ?? ""} onValueChange={onPick}>
-								{linked.map(id => (
+							<MenuRadioGroup aria-label="Issues" value={shown ?? ""} onValueChange={onPick}>
+								{issues.map(id => (
 									<MenuRadioItem key={id} value={id} closeOnSelect className="font-mono">
 										{id}
+										{!linked.includes(id) && <span className="ml-auto pl-3 font-sans text-xs text-muted-foreground">Typed</span>}
 									</MenuRadioItem>
 								))}
 							</MenuRadioGroup>
@@ -78,6 +89,7 @@ function IssueToolbar({ linked, shown, onPick }: { linked: string[]; shown: stri
 				)}
 				<form onSubmit={submit} className="min-w-0 flex-1">
 					<input
+						ref={field}
 						{...activityControl("linear.open")}
 						aria-label="Linear issue id or link"
 						placeholder="ENG-123 or an issue link"

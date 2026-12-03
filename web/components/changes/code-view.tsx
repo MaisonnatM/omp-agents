@@ -6,15 +6,16 @@ import { type ChangeBlock, changeBlocks, type FileLine, fileLines, foldDiff } fr
 import { highlightRows, type Token, useGrammars } from "../../code-highlight";
 import { useRead } from "../../reads";
 import { withoutWhitespaceChanges } from "../../diff-options";
+import { Tooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { type LineRange, useDiffReview } from "./diff-review";
 
 /** One code row's height in px, `leading-[21px]`. */
 export const ROW_HEIGHT = 21;
 
-const ROW_TONE = { "+": "bg-emerald-500/12", "-": "bg-red-500/12", " ": "" } as const;
-const NUMBER_TONE = { "+": "bg-emerald-500/20", "-": "bg-red-500/20", " ": "" } as const;
-const MARK_TONE = { added: "bg-emerald-500", modified: "bg-sky-500" } as const;
+const ROW_TONE = { "+": "bg-diff-addition/12", "-": "bg-diff-deletion/12", " ": "" } as const;
+const NUMBER_TONE = { "+": "bg-diff-addition/20", "-": "bg-diff-deletion/20", " ": "" } as const;
+const MARK_TONE = { added: "bg-diff-addition", modified: "bg-info" } as const;
 const NUMBER = "w-12 shrink-0 select-none pr-3 text-right text-muted-foreground/70";
 
 /** One line's tokens, each in its `hljs-*` classes. */
@@ -47,7 +48,7 @@ function useHighlightedRead({ url, version }: CodeViewProps, ignoreWhitespace = 
 }
 
 function Notice({ text, error }: { text: string | null; error: boolean }) {
-	return <p className={cn("m-auto p-8 text-center font-sans text-sm", error ? "text-red-600 dark:text-red-400" : "text-muted-foreground")}>{text}</p>;
+	return <p className={cn("m-auto p-8 text-center font-sans text-sm", error ? "text-destructive-foreground" : "text-muted-foreground")}>{text}</p>;
 }
 
 /** The file as it is now, its changes marked in the gutter, filling the editor. */
@@ -114,7 +115,7 @@ function DiffLines({ path, rows, tokens }: { path: string; rows: readonly DiffRo
 							key={`fold-${item.start}`}
 							type="button"
 							onClick={() => setOpened(prev => new Set(prev).add(item.start))}
-							className="sticky left-0 flex w-full items-center gap-2 bg-sky-500/8 px-3 py-0.5 text-left font-sans text-[11px] text-sky-700 hover:bg-sky-500/15 dark:text-sky-300"
+							className="sticky left-0 flex w-full items-center gap-2 bg-info/8 px-3 py-0.5 text-left font-sans text-[11px] text-info-foreground hover:bg-info/15"
 						>
 							<IconChevronGrabberVertical className="size-3" />
 							Show {count} unchanged {count === 1 ? "line" : "lines"}
@@ -210,10 +211,10 @@ function SplitCell({ lines, index, side }: { lines: Lines; index: number | null;
 /** Removed rows shown above the line they preceded, struck through. */
 function Removed({ rows, at, tokens }: { rows: readonly DiffRow[]; at: readonly number[]; tokens: readonly Token[][] }) {
 	return at.map(index => (
-		<div key={`removed-${index}`} className="flex bg-red-500/12">
-			<span className={cn(NUMBER, "text-red-600/70 dark:text-red-400/70")}>{rows[index]!.old}</span>
-			<span className="w-1 shrink-0 bg-red-500" />
-			<span className="whitespace-pre pr-6 pl-3 line-through decoration-red-500/40">
+		<div key={`removed-${index}`} className="flex bg-diff-deletion/12">
+			<span className={cn(NUMBER, "text-diff-deletion-foreground/70")}>{rows[index]!.old}</span>
+			<span className="w-1 shrink-0 bg-diff-deletion" />
+			<span className="whitespace-pre pr-6 pl-3 line-through decoration-diff-deletion/40">
 				<Code tokens={tokens[index] ?? []} />
 			</span>
 		</div>
@@ -253,20 +254,21 @@ function FileLines({ rows, tokens }: { rows: readonly DiffRow[]; tokens: readonl
 										if (element) lineRefs.current.set(line.index, element);
 										else lineRefs.current.delete(line.index);
 									}}
-									className={cn("flex", line.mark === "added" && "bg-emerald-500/6", line.mark === "modified" && "bg-sky-500/6")}
+									className={cn("flex", line.mark === "added" && "bg-diff-addition/6", line.mark === "modified" && "bg-info/6")}
 								>
 									<span className={NUMBER}>{row.new}</span>
 									{removed > 0 ? (
-										<button
-											type="button"
-											aria-expanded={open}
-											aria-label={`${open ? "Hide" : "Show"} ${removed} removed ${removed === 1 ? "line" : "lines"} before line ${rows[line.run]!.new}`}
-											title={`${removed} removed ${removed === 1 ? "line" : "lines"}`}
-											onClick={() => toggle(line.run)}
-											className={cn("relative w-1 shrink-0 cursor-pointer", line.mark ? MARK_TONE[line.mark] : "")}
-										>
-											{!line.mark && <span className="absolute -top-1 -left-0.5 size-0 border-x-4 border-t-4 border-x-transparent border-t-red-500" />}
-										</button>
+										<Tooltip content={`${removed} removed ${removed === 1 ? "line" : "lines"}`} side="right">
+											<button
+												type="button"
+												aria-expanded={open}
+												aria-label={`${open ? "Hide" : "Show"} ${removed} removed ${removed === 1 ? "line" : "lines"} before line ${rows[line.run]!.new}`}
+												onClick={() => toggle(line.run)}
+												className={cn("relative w-1 shrink-0 cursor-pointer", line.mark ? MARK_TONE[line.mark] : "")}
+											>
+												{!line.mark && <span className="absolute -top-1 -left-0.5 size-0 border-x-4 border-t-4 border-x-transparent border-t-diff-deletion" />}
+											</button>
+										</Tooltip>
 									) : (
 										<span className={cn("w-1 shrink-0", line.mark && MARK_TONE[line.mark])} />
 									)}
@@ -284,7 +286,7 @@ function FileLines({ rows, tokens }: { rows: readonly DiffRow[]; tokens: readonl
 								type="button"
 								aria-expanded={endShown}
 								onClick={() => toggle(-1)}
-								className="flex w-full items-center gap-2 py-0.5 pl-16 text-left font-sans text-[11px] text-red-700 hover:bg-red-500/10 dark:text-red-300"
+								className="flex w-full items-center gap-2 py-0.5 pl-16 text-left font-sans text-[11px] text-diff-deletion-foreground hover:bg-diff-deletion/10"
 							>
 								{endShown ? "Hide" : "Show"} {removedAtEnd.length} {removedAtEnd.length === 1 ? "line" : "lines"} removed at the end
 							</button>
@@ -318,11 +320,11 @@ function OverviewRuler({ lines, removedAtEnd, onJump }: { lines: readonly FileLi
 					type="button"
 					tabIndex={-1}
 					onClick={() => onJump(line.index)}
-					className={cn("absolute right-0.5 left-0.5 min-h-0.5", line.mark ? MARK_TONE[line.mark] : "bg-red-500")}
+					className={cn("absolute right-0.5 left-0.5 min-h-0.5", line.mark ? MARK_TONE[line.mark] : "bg-diff-deletion")}
 					style={{ top: `${(at / lines.length) * 100}%`, height }}
 				/>
 			))}
-			{removedAtEnd && <button type="button" tabIndex={-1} onClick={() => onJump(-1)} className="absolute right-0.5 bottom-0 left-0.5 h-0.5 bg-red-500" />}
+			{removedAtEnd && <button type="button" tabIndex={-1} onClick={() => onJump(-1)} className="absolute right-0.5 bottom-0 left-0.5 h-0.5 bg-diff-deletion" />}
 		</div>
 	);
 }

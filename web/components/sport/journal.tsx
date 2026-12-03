@@ -91,7 +91,7 @@ export function JournalTab({ state, open, disabled, onChange, onEdit, keys }: Jo
 									<a href={sportHash({ tab: "journal", open: log.id })} aria-current={log.id === open ? "page" : undefined} className={cn("flex items-center gap-3 rounded-md px-2 py-1.5 outline-none hover:bg-accent/50 focus-visible:ring-2 focus-visible:ring-ring", log.id === open && "bg-accent")}>
 										<span aria-hidden className="h-8 w-1 shrink-0 rounded-full" style={{ background: kind && log.status === "done" ? KIND_COLOR[kind] : "var(--border)" }} />
 										<span className="w-8 shrink-0 text-center">
-											<span className="block text-[11px] text-muted-foreground">{weekdayShort(log.date)}</span>
+											<span className="block text-2xs text-muted-foreground">{weekdayShort(log.date)}</span>
 											<span className="block text-sm font-medium tabular-nums">{dayOfMonth(log.date)}</span>
 										</span>
 										<span className="min-w-0 flex-1">
@@ -194,7 +194,7 @@ function LogDetail({ state, log, record, disabled, onEdit, onRemove }: { state: 
 			)}
 			{log.note && (
 				<div>
-					<h3 className="pb-1 text-[11px] font-medium text-muted-foreground">Note</h3>
+					<h3 className="pb-1 text-2xs font-medium text-muted-foreground">Note</h3>
 					<p className="text-sm whitespace-pre-wrap">{log.note}</p>
 				</div>
 			)}
@@ -205,7 +205,7 @@ function LogDetail({ state, log, record, disabled, onEdit, onRemove }: { state: 
 function Section({ title, children }: { title: string; children: ReactNode }) {
 	return (
 		<div>
-			<h3 className="border-b border-border pb-1 text-[11px] font-medium text-muted-foreground">{title}</h3>
+			<h3 className="border-b border-border pb-1 text-2xs font-medium text-muted-foreground">{title}</h3>
 			<ul>{children}</ul>
 		</div>
 	);

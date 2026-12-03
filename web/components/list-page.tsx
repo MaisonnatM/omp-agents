@@ -75,7 +75,7 @@ export function PolledContent<Data>({ noun, loading, poll: { read, error }, chil
 	if (!read) return <LoadNote loading={loading} error={error && `Cannot load ${noun}: ${error}`} />;
 	return (
 		<>
-			{error && <p role="alert" className="text-xs text-red-600 dark:text-red-400">Cannot refresh {noun}: {error}</p>}
+			{error && <p role="alert" className="text-xs text-destructive-foreground">Cannot refresh {noun}: {error}</p>}
 			{children(read.data)}
 		</>
 	);

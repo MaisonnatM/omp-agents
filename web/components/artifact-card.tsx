@@ -1,11 +1,15 @@
 /** `ArtifactCard`: the transcript's tile for a saved artifact version, which opens it, or reads Showing while the Artifacts tab has that version on screen. */
+import { useState } from "react";
 import type { ArtifactSave } from "../../src/shared/artifacts";
+import { Tooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { activityControl } from "../activity";
 import { ARTIFACT_KIND } from "./artifact-view";
 
 export function ArtifactCard({ save, number, showing, onOpen }: { save: ArtifactSave; number: number; showing: boolean; onOpen: () => void }) {
 	const kind = ARTIFACT_KIND[save.kind];
+	// The full title shows in a tooltip only while the card cuts it off.
+	const [cut, setCut] = useState(false);
 	return (
 		<button
 			{...activityControl("transcript.artifact-open")}
@@ -24,7 +28,9 @@ export function ArtifactCard({ save, number, showing, onOpen }: { save: Artifact
 				<kind.icon className="size-4" />
 			</span>
 			<span className="min-w-0 flex-1">
-				<span title={save.title} className="block truncate text-sm font-medium">{save.title}</span>
+				<Tooltip content={save.title} forceOpen={cut ? undefined : false}>
+					<span onPointerEnter={event => setCut(event.currentTarget.scrollWidth > event.currentTarget.clientWidth)} className="block truncate text-sm font-medium">{save.title}</span>
+				</Tooltip>
 				<span className="block truncate text-xs text-muted-foreground">
 					{kind.label} · Version {number}
 					{save.note && ` · ${save.note}`}

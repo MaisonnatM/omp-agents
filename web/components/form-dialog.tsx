@@ -10,7 +10,7 @@ import { cn } from "@/lib/utils";
 export type Submit<Done = never> = { kind: "writing" } | { kind: "creating" } | { kind: "failed"; error: string } | Done;
 
 /** A form's error line. */
-export const ERROR_TEXT = "text-xs text-red-600 dark:text-red-400";
+export const ERROR_TEXT = "text-xs text-destructive-foreground";
 
 /** Ways to dismiss a dialog besides its close button: Esc, or a click outside it. */
 export type Dismissal = "escape-key" | "outside-press";

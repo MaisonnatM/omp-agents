@@ -33,6 +33,8 @@ export type ShortcutId =
 	| "attachFiles"
 	| "reviewChanges"
 	| "settings"
+	| "settingsSearch"
+	| "saveEdit"
 	| "getStarted"
 	| "back"
 	| "forward"
@@ -54,6 +56,7 @@ export type ShortcutId =
 	| "routines"
 	| "sessions"
 	| "workspace"
+	| "notifications"
 	| "nextPullRequest"
 	| "previousPullRequest"
 	| "pullRequestOnGitHub"
@@ -61,13 +64,39 @@ export type ShortcutId =
 	| "giveToAgent"
 	| "copyPullRequestNumber"
 	| "copyPullRequestLink"
+	| "pullRequestTab"
+	| "commentOnPullRequest"
+	| "rebaseBehindPullRequests"
+	| "mergeReadyPullRequests"
 	| "nextChangedFile"
 	| "previousChangedFile"
 	| "moveUp"
 	| "moveDown"
 	| "detailsOverview"
 	| "detailsBrowser"
+	| "detailsDiffs"
+	| "detailsPullRequests"
+	| "detailsArtifacts"
+	| "detailsReview"
+	| "detailsLinear"
+	| "detailsAddTab"
+	| "newTerminal"
+	| "olderArtifactVersion"
+	| "newerArtifactVersion"
 	| "answer"
+	| "privateSession"
+	| "sendLater"
+	| "compactContext"
+	| "routinesNext"
+	| "routinesPrevious"
+	| "routinesRunNow"
+	| "routinesNew"
+	| "routinesClose"
+	| "previousTurn"
+	| "nextTurn"
+	| "scrollToEnd"
+	| "promptHistory"
+	| "trajectory"
 	| ModuleShortcutId;
 
 /**
@@ -87,6 +116,8 @@ export interface Chord {
 	mod?: true;
 	ctrl?: true;
 	alt?: true;
+	/** macOS only: elsewhere Ctrl+Alt is already `mod` with `alt`. */
+	mac?: true;
 	/** For letters, digits, the comma, and named keys only: which other symbols need Shift depends on the layout. */
 	shift?: true;
 }
@@ -106,8 +137,7 @@ export const SHORTCUT_CATEGORIES: readonly { id: ShortcutCategory; label: string
 	{ id: "general", label: "General" },
 	{ id: "sessions", label: "Sessions" },
 	...SIDEBAR_TABS.flatMap(({ value, label }): { id: ShortcutCategory; label: string }[] => {
-		// The Routines page has no shortcuts of its own beyond its go-to, which General lists.
-		if (!isWebModuleId(value)) return value === "routines" ? [] : [{ id: value, label }];
+		if (!isWebModuleId(value)) return [{ id: value, label }];
 		const { shortcuts } = moduleOf({ kind: value });
 		return shortcuts.rows.length > 0 ? [{ id: value, label: shortcuts.category }] : [];
 	}),
@@ -127,7 +157,7 @@ export interface Shortcut {
 /** The go-to shortcuts of the core's tabs, each under its tab's id. */
 const TAB_GO_TO = {
 	"pull-requests": { label: "Go to Pull requests", command: "Go to pull requests", keys: [] },
-	routines: { label: "Go to Routines", command: "Go to routines", keys: [] },
+	routines: { label: "Go to Routines", command: "Go to routines", keys: [{ goTo: "t" }] },
 } satisfies { [T in Exclude<SidebarTab, WebModuleId>]: Pick<Shortcut, "label" | "command" | "keys"> };
 
 /**
@@ -164,7 +194,13 @@ export const SHORTCUTS: readonly Shortcut[] = [
 		],
 	},
 	{ id: "sessionSearch", category: "sessions", label: "Search the sidebar's sessions", keys: [{ chord: { key: "f", mod: true, shift: true }, scope: "anywhere" }] },
-	{ id: "find", category: "general", label: "Find text in the focused conversation, or in the pull request the page shows", keys: [{ chord: { key: "f", mod: true }, scope: "anywhere" }] },
+	{ id: "find", category: "general", label: "Find text in the focused conversation, or in the pull request the page shows", command: "Find text", keys: [{ chord: { key: "f", mod: true }, scope: "anywhere" }] },
+	// Control+Option, not Option, which moves the caret by paragraph in a text field; macOS only, as Ctrl+Alt elsewhere steps through sessions.
+	{ id: "previousTurn", category: "sessions", label: "Scroll the focused conversation to the previous turn's prompt", command: "Previous turn", keys: [{ chord: { key: "ArrowUp", ctrl: true, alt: true, mac: true }, scope: "anywhere" }] },
+	{ id: "nextTurn", category: "sessions", label: "Scroll the focused conversation to the next turn's prompt", command: "Next turn", keys: [{ chord: { key: "ArrowDown", ctrl: true, alt: true, mac: true }, scope: "anywhere" }] },
+	{ id: "scrollToEnd", category: "sessions", label: "Jump to the focused conversation's latest message", command: "Jump to latest", keys: [] },
+	{ id: "promptHistory", category: "sessions", label: "Open or close the focused conversation's chat history, a filterable list of your prompts", command: "Jump to a prompt", keys: [{ chord: { key: "h", alt: true }, scope: "anywhere" }] },
+	{ id: "trajectory", category: "sessions", label: "Switch the focused pane between the transcript and the trajectory", command: "Show trajectory or transcript", keys: [] },
 	{ id: "openPullRequest", category: "sessions", label: "Review, push, and open a pull request for the focused session's branch", command: "Open pull request", keys: [] },
 	{ id: "setGoal", category: "sessions", label: "Set or edit the focused session's objective and token budget", command: "Set or edit goal", keys: [] },
 	{
@@ -200,8 +236,11 @@ export const SHORTCUTS: readonly Shortcut[] = [
 			{ chord: { key: "k" }, scope: "outside-fields" },
 		],
 	},
-	{ id: "model", category: "sessions", label: "Choose the session's model", keys: [{ chord: { key: "/", mod: true, alt: true }, scope: "anywhere" }] },
-	{ id: "directory", category: "sessions", label: "Choose the session's working directory", keys: [{ chord: { key: "p", mod: true, alt: true }, scope: "anywhere" }] },
+	{ id: "model", category: "sessions", label: "Choose the session's model", command: "Choose model", keys: [{ chord: { key: "/", mod: true, alt: true }, scope: "anywhere" }] },
+	{ id: "directory", category: "sessions", label: "Choose the session's working directory", command: "Choose directory", keys: [{ chord: { key: "p", mod: true, alt: true }, scope: "anywhere" }] },
+	{ id: "privateSession", category: "sessions", label: "Make the new session draft private", command: "Make new session private", keys: [] },
+	{ id: "sendLater", category: "sessions", label: "Send the composer's message later", command: "Send later", keys: [] },
+	{ id: "compactContext", category: "sessions", label: "Compact the focused session's context", command: "Compact context", keys: [] },
 	{ id: "thinking", category: "sessions", label: "Cycle the thinking level", keys: [{ chord: { key: "Tab", shift: true }, scope: "composer" }] },
 	{ id: "tools", category: "sessions", label: "Expand or collapse tool calls", command: "Toggle tool calls", keys: [{ chord: { key: "e", mod: true }, scope: "anywhere" }] },
 	{
@@ -232,7 +271,28 @@ export const SHORTCUTS: readonly Shortcut[] = [
 		command: "Toggle details sidebar",
 		keys: [{ chord: { key: "b", mod: true, shift: true }, scope: "anywhere" }],
 	},
-	{ id: "detailsOverview", category: "sessions", label: "Show the details sidebar's Overview tab", keys: [{ chord: { key: "g", mod: true, shift: true }, scope: "anywhere" }] },
+	{
+		id: "detailsOverview",
+		category: "sessions",
+		label: "Show the details sidebar's Overview tab",
+		command: "Show Overview",
+		keys: [{ chord: { key: "g", mod: true, shift: true }, scope: "anywhere" }],
+	},
+	{ id: "detailsDiffs", category: "sessions", label: "Show the details sidebar's Diffs tab", command: "Show Diffs", keys: [] },
+	{ id: "detailsPullRequests", category: "sessions", label: "Show the details sidebar's PRs tab", command: "Show the session's pull requests", keys: [] },
+	{ id: "detailsArtifacts", category: "sessions", label: "Show the details sidebar's Artifacts tab", command: "Show Artifacts", keys: [] },
+	{ id: "detailsReview", category: "sessions", label: "Show the details sidebar's Review tab", command: "Show Review", keys: [] },
+	{ id: "detailsLinear", category: "sessions", label: "Show the details sidebar's Linear tab", command: "Show Linear issue", keys: [] },
+	{
+		id: "detailsAddTab",
+		category: "sessions",
+		label: "Open the details sidebar's + menu, to open a tab",
+		command: "Open a details tab",
+		keys: [{ chord: { key: "t", mod: true, alt: true }, scope: "anywhere" }],
+	},
+	{ id: "newTerminal", category: "sessions", label: "Open the terminal panel on a new shell", command: "New terminal", keys: [] },
+	{ id: "olderArtifactVersion", category: "sessions", label: "Artifacts: show the older version", keys: [{ chord: { key: "[" }, scope: "outside-fields" }] },
+	{ id: "newerArtifactVersion", category: "sessions", label: "Artifacts: show the newer version", keys: [{ chord: { key: "]" }, scope: "outside-fields" }] },
 	{
 		id: "detailsBrowser",
 		category: "sessions",
@@ -248,6 +308,14 @@ export const SHORTCUTS: readonly Shortcut[] = [
 		keys: [{ chord: { key: "f", ctrl: true, shift: true }, scope: "anywhere" }],
 	},
 	{ id: "settings", category: "general", label: "Open or close settings", command: "Toggle settings", keys: [{ chord: { key: ",", mod: true }, scope: "anywhere" }] },
+	{
+		id: "settingsSearch",
+		category: "general",
+		label: "Settings: search the sections, or omp settings' rows while that section shows",
+		command: "Search settings",
+		keys: [{ chord: { key: "/" }, scope: "outside-fields" }],
+	},
+	{ id: "saveEdit", category: "general", label: "Settings: save the row or section you are editing", keys: [{ chord: { key: "Enter", mod: true }, scope: "anywhere" }] },
 	{ id: "back", category: "general", label: "Go back", command: "Go back", keys: [{ chord: { key: "[", mod: true }, scope: "anywhere" }] },
 	{ id: "forward", category: "general", label: "Go forward", command: "Go forward", keys: [{ chord: { key: "]", mod: true }, scope: "anywhere" }] },
 	{ id: "help", category: "general", label: "Open or close the keyboard shortcuts in Settings", command: "Show keyboard shortcuts", keys: [{ chord: { key: "?" }, scope: "outside-fields" }] },
@@ -275,12 +343,20 @@ export const SHORTCUTS: readonly Shortcut[] = [
 	{
 		id: "answer",
 		category: "sessions",
-		label: "Answer the focused session's question with the option of that number",
-		keys: digitKeys({}, "outside-fields"),
+		label: "Answer the focused session's question with the option of that number, outside a text field or from the empty composer",
+		// The composer's own digits: the conversation answers with them only while its draft is empty.
+		keys: [...digitKeys({}, "outside-fields"), ...digitKeys({}, "composer")],
 	},
 	...SIDEBAR_TABS.map(({ value }): Shortcut => ({ id: value, category: "general", ...(isWebModuleId(value) ? moduleOf({ kind: value }).shortcuts.goTo : TAB_GO_TO[value]) })),
 	{ id: "sessions", category: "general", label: "Go to the sessions", command: "Go to sessions", keys: [] },
+	{ id: "notifications", category: "general", label: "Go to Notifications", command: "Go to notifications", keys: [{ goTo: "n" }] },
 	{ id: "workspace", category: "general", label: "Choose the sidebar's workspace", keys: [{ goTo: "w" }] },
+	// The arrows already move between the sidebar's names when one holds the focus; j and k open the next one from anywhere on the page.
+	{ id: "routinesNext", category: "routines", label: "Routines: open the next routine", keys: [{ chord: { key: "j" }, scope: "outside-fields" }] },
+	{ id: "routinesPrevious", category: "routines", label: "Routines: open the previous routine", keys: [{ chord: { key: "k" }, scope: "outside-fields" }] },
+	{ id: "routinesRunNow", category: "routines", label: "Routines: run the open routine now", command: "Run routine now", keys: [{ chord: { key: "Enter", mod: true }, scope: "anywhere" }] },
+	{ id: "routinesNew", category: "routines", label: "Routines: make a new routine", command: "New routine", keys: [] },
+	{ id: "routinesClose", category: "routines", label: "Routines: close the open routine", keys: [{ chord: { key: "Escape" }, scope: "outside-fields" }] },
 	{
 		id: "nextPullRequest",
 		category: "pull-requests",
@@ -304,6 +380,10 @@ export const SHORTCUTS: readonly Shortcut[] = [
 	{ id: "giveToAgent", category: "pull-requests", label: "Pull requests: give the pull request's next move to an agent, through its quick action", keys: [{ chord: { key: "e" }, scope: "outside-fields" }] },
 	{ id: "copyPullRequestNumber", category: "pull-requests", label: "Open pull request: copy #N", keys: [{ chord: { key: "k", mod: true, shift: true }, scope: "anywhere" }] },
 	{ id: "copyPullRequestLink", category: "pull-requests", label: "Open pull request: copy its GitHub link", keys: [{ chord: { key: ",", mod: true, shift: true }, scope: "anywhere" }] },
+	{ id: "pullRequestTab", category: "pull-requests", label: "Open pull request: show its Summary, Timeline, Code, or Review draft tab", keys: digitKeys({ alt: true, shift: true }, "anywhere").slice(0, 4) },
+	{ id: "commentOnPullRequest", category: "pull-requests", label: "Open pull request: open the comment and review composer", command: "Comment on pull request", keys: [{ chord: { key: "c" }, scope: "outside-fields" }] },
+	{ id: "rebaseBehindPullRequests", category: "pull-requests", label: "Pull requests: rebase every pull request behind its base, once confirmed", command: "Rebase pull requests behind", keys: [] },
+	{ id: "mergeReadyPullRequests", category: "pull-requests", label: "Pull requests: queue a merge for every pull request ready, once confirmed", command: "Merge ready pull requests", keys: [] },
 	...MODULE_LIST.flatMap(({ id, shortcuts }) => shortcuts.rows.map((row): Shortcut => ({ ...row, category: id }))),
 	{
 		id: "nextChangedFile",
@@ -381,6 +461,7 @@ export function pressesChord(event: KeyEvent, chord: Chord, mac = IS_MAC): boole
 	const symbol = key.length === 1 && !/[a-z0-9,]/.test(key);
 	return (
 		chord.key === key &&
+		(mac || !chord.mac) &&
 		event.metaKey === (mac && !!chord.mod) &&
 		event.ctrlKey === (!!chord.ctrl || (!mac && !!chord.mod)) &&
 		event.altKey === !!chord.alt &&
@@ -433,7 +514,8 @@ const KEYS = {} as Record<ShortcutId, readonly Binding[]>;
 const LABELS = {} as Record<ShortcutId, readonly string[]>;
 for (const { id, keys } of SHORTCUTS) {
 	KEYS[id] = keys;
-	LABELS[id] = keys.map(bindingLabel);
+	// A shortcut that takes the same key in two scopes, such as the answer digits, names it once.
+	LABELS[id] = [...new Set(keys.filter(binding => IS_MAC || !("chord" in binding) || !binding.chord.mac).map(bindingLabel))];
 }
 
 /** Every key that runs `id`: `[{ goTo: "m" }]`. */

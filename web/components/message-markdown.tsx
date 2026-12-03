@@ -155,7 +155,7 @@ const video: Components["video"] = ({ node, src: own }) => {
 		);
 	}
 	return (
-		<video controls preload="metadata" src={mediaSrc(playable)} className="max-h-[70vh] w-full rounded-md bg-black">
+		<video controls preload="metadata" src={mediaSrc(playable)} className="max-h-[70vh] w-full rounded-md bg-scrim">
 			<a href={src} target="_blank" rel="noopener noreferrer">
 				Download the video
 			</a>

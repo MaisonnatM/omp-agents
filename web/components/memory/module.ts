@@ -58,7 +58,7 @@ export const MEMORY_PAGE: PageModule<"memory", MemoryRoute, MemoryShortcutId, Me
 	view: route => (route.tab === "project" ? "memory" : `memory/${route.tab}`),
 	shortcuts: {
 		category: "Memory",
-		goTo: { label: "Go to your memory and bookmarks", command: "Go to memory", keys: [] },
+		goTo: { label: "Go to your memory and bookmarks", command: "Go to memory", keys: [{ goTo: "m" }] },
 		rows: [
 			{
 				id: "memoryProjectNext",

@@ -102,9 +102,11 @@ function ElementInspector({ canvas, selection }: { canvas: Canvas; selection: Ca
 					<p className="flex min-w-0 gap-1.5 text-2xs text-muted-foreground">
 						{target.component && <span className="min-w-0 truncate">in {target.component}</span>}
 						{target.source && (
-							<span className="min-w-0 shrink-0 truncate font-mono" title={target.source.file}>
+							<Tooltip content={target.source.file}>
+							<span className="min-w-0 shrink-0 truncate font-mono">
 								{target.source.file.split("/").at(-1)}:{target.source.line}
 							</span>
+							</Tooltip>
 						)}
 					</p>
 				)}
@@ -179,9 +181,11 @@ function PropertyRow({ property, field, onCommit, onReset }: { property: CanvasP
 	if (control.kind === "length" && Prefix) {
 		return (
 			<div className={FILLED}>
-				<span aria-hidden title={label} className={cn("flex min-w-3 shrink-0 justify-center text-muted-foreground [&_svg]:size-3.5", edit && "text-primary")}>
+				<Tooltip content={label}>
+				<span aria-hidden className={cn("flex min-w-3 shrink-0 justify-center text-muted-foreground [&_svg]:size-3.5", edit && "text-primary")}>
 					{typeof Prefix === "string" ? Prefix : <Prefix />}
 				</span>
+				</Tooltip>
 				<TextField label={name} value={shown} onCommit={commit} />
 				{edit && <ResetButton name={name} inField onReset={() => onReset(edit.id)} />}
 			</div>
@@ -361,9 +365,11 @@ function Changes({ canvas, host }: { canvas: Canvas; host: string }) {
 					<div key={group.key} className="pb-2">
 						<p className="flex min-w-0 items-baseline gap-1.5 text-xs">
 							<span className="shrink-0 font-medium">{targetName(group.target)}</span>
-							<span className="min-w-0 truncate text-muted-foreground" title={host + group.page}>
+							<Tooltip content={host + group.page}>
+							<span className="min-w-0 truncate text-muted-foreground">
 								{host + group.page}
 							</span>
+							</Tooltip>
 						</p>
 						<ul>
 							{group.edits.map(edit => (
@@ -391,9 +397,11 @@ function ChangeRow({ edit, onRemove }: { edit: CanvasEdit; onRemove: () => void 
 	const values = `${shown(edit.from)} → ${shown(edit.to)}`;
 	return (
 		<li className="flex min-w-0 items-center gap-1.5 text-xs">
-			<span className="min-w-0 flex-1 truncate" title={`${name}: ${values}`}>
+			<Tooltip content={`${name}: ${values}`}>
+			<span className="min-w-0 flex-1 truncate">
 				{name}: <span className="font-mono">{values}</span>
 			</span>
+			</Tooltip>
 			{edit.only && <span className="shrink-0 rounded-sm bg-muted px-1 text-2xs text-muted-foreground">{SCREEN_LABELS[edit.only]} only</span>}
 			{edit.status === "sent" && <span className="shrink-0 text-2xs text-muted-foreground">Sent</span>}
 			{edit.status === "missed" && <span className="shrink-0 text-2xs text-destructive">Not in the source</span>}

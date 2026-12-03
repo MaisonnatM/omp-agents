@@ -6,11 +6,29 @@ The dashboard shows the same lines in Settings › What's new.
 ## 2026-12-03
 
 - The Canvas works better from the keyboard: Tab goes from frame to frame without getting stuck in a page, a frame's name shows a clear focus ring, and V, I, and H switch tools from inside a page; its outlines, and the Browser's Select outlines, now follow a light or dark theme switch.
+- Settings save as you change them and undo with a reason if a save is refused; a role's model saves as soon as you pick it, and Cmd+Enter saves the row you're editing.
+- Settings opens on Preferences with the cursor in search; / returns to it, and the arrow keys and Enter open a match. Settings that only reach new sessions say so under the setting.
+- Switching models, pausing a goal, marking notifications read, flipping a routine on or off, and editing a pull request's title, description or viewed files now show at once instead of waiting for the server.
+- Sessions in the sidebar stay in place when they start or finish a turn; each workspace lists them newest first. Sign-ins, finished plan groups and new images no longer move rows under the pointer.
+- Many more actions have keys and appear in the command menu: go-to keys for Notifications, Projects, Routines, Memory and Sport, the sidebar tabs, the pull request tabs, turn steps with Control+Option+Up and Control+Option+Down on a Mac, Choose model, Send later, Run now and more. Buttons show their key on hover.
+- Every hover hint now uses the app's own tooltip, quick on controls you use all day, and buttons that only show an icon say what they do.
+- Colors come from the theme everywhere, and statuses that need nothing from you are no longer colored.
+- Select menus and popups grow out of the button that opens them, and hovering a resize line explains how to use it.
+- Pull request sizes count source lines only, the same in the list, the details and a session's changes, and a pull request's Summary opens with What changed.
+- Finished tool groups say what they did, and the Diffs tab shows the agent's last reply above the files.
+- Chat history opens with Option+H, with a filter and arrow keys; a session's copy-ID and trajectory controls sit in one menu after its title.
+- The Diffs tab and the changes dialog open on the same files with the same All and This session labels, and J and K step through files in both.
+- The model menu opens on its search; Extra usage moved to Settings › Models and the New session background to Settings › Preferences.
+- The Projects table says whether each project is running, stalled or done, and a routine's run report shows how its session ended.
+- The header's plan buttons say how much is left, and the memory button shows only when memory runs low.
 - The sidebar's Routines section now lists only the routine sessions that wait on your review. A run that finds nothing ends its own session, and one you archived or merged leaves the list.
 - The Canvas looks and reads more like Figma: a blue selection, each frame named by its page then its size with its close button always shown, the inspector titled with the element's tag and showing transparent colors and plain sizes, layout rows only for flex and grid elements, and the arrow keys, Tab, and Enter to pan the board, move frames, and select elements without a mouse.
+- On a stacked pull request, `/ship` now checks scope and test-first order against the PR's base branch, so files from the parent branch no longer count as out of scope.
+- A watched pull request with many checks no longer wakes its session when the only failing check waits on a review, like `human-review`; a real CI failure still does.
 - Every install now gets two more skills: `ect`, which covers the whole set when you write "etc." or give a few examples, and `/skill:tldr`, a short summary in simple technical French.
 - An eval run whose hidden tests hang past the 15-minute limit now counts as a failed run, instead of stopping the whole eval set.
 - Reapplying omp's runtime patches works again: the script stopped halfway, after the bundle and before the patched sources and binary.
+- Behind the scenes: two slow checks no longer fail when the computer is busy, so updates reach you without retries.
 
 ## 2026-12-02
 

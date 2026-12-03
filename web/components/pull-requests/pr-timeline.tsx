@@ -16,7 +16,7 @@ const ROW_CLASS = "relative mb-5 pl-12 [contain-intrinsic-block-size:48px] [cont
 const FOCUS_CLASS = "rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
 
 function RelativeTime({ at }: { at: number }) {
-	return <time dateTime={new Date(at).toISOString()} title={new Date(at).toLocaleString()}>{age(at)} ago</time>;
+	return <Tooltip content={new Date(at).toLocaleString()}><time dateTime={new Date(at).toISOString()}>{age(at)} ago</time></Tooltip>;
 }
 
 function Marker({ author, children, muted = false, top = false }: { author?: Person | null; children?: ReactNode; muted?: boolean; top?: boolean }) {
@@ -33,10 +33,10 @@ function Reactions({ comment }: { comment: PullRequestComment }) {
 	return (
 		<div className="ml-auto flex min-w-0 flex-wrap justify-end gap-1">
 			{comment.reactions.map(reaction => (
-				<span key={reaction.content} title={`${reaction.content.toLowerCase().replaceAll("_", " ")}${reaction.viewerHasReacted ? " · You reacted" : ""}`} className={cn("inline-flex h-6 shrink-0 items-center gap-1 rounded-full border px-2 text-sm", reaction.viewerHasReacted ? "border-primary/60 bg-primary/10 text-foreground" : "border-border/70 bg-muted/40 text-muted-foreground")}>
+				<Tooltip key={reaction.content} content={`${reaction.content.toLowerCase().replaceAll("_", " ")}${reaction.viewerHasReacted ? " · You reacted" : ""}`}><span className={cn("inline-flex h-6 shrink-0 items-center gap-1 rounded-full border px-2 text-sm", reaction.viewerHasReacted ? "border-primary/60 bg-primary/10 text-foreground" : "border-border/70 bg-muted/40 text-muted-foreground")}>
 					<span>{REACTION_EMOJI[reaction.content]}</span>
 					<span className="tabular-nums">{reaction.count}</span>
-				</span>
+				</span></Tooltip>
 			))}
 		</div>
 	);
@@ -136,7 +136,7 @@ function CommitRow({ detail, commit }: { detail: PullRequestDetail; commit: Pull
 			<Marker author={commit.author}><IconCommits className="size-3.5" /></Marker>
 			<a href={`https://github.com/${detail.owner}/${detail.repo}/commit/${commit.sha}`} target="_blank" rel="noreferrer" aria-label={`View commit ${commit.sha}`} className={cn("group flex min-w-0 items-center gap-2.5 py-1.5", FOCUS_CLASS)}>
 				<div className="min-w-0 flex-1">
-					<div title={commit.headline} className="truncate text-sm font-medium text-foreground group-hover:text-primary">{commit.headline || "Untitled commit"}</div>
+					<Tooltip content={commit.headline || "Untitled commit"}><div className="truncate text-sm font-medium text-foreground group-hover:text-primary">{commit.headline || "Untitled commit"}</div></Tooltip>
 					<div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-2xs text-muted-foreground"><code>{commit.sha.slice(0, 7)}</code><RelativeTime at={commit.at} /></div>
 				</div>
 				<span className="ml-auto shrink-0 font-mono text-2xs"><span className="text-diff-addition-foreground">+{commit.additions}</span>{" "}<span className="text-diff-deletion">−{commit.deletions}</span></span>
@@ -193,8 +193,8 @@ function EntryView({ detail, row }: { detail: PullRequestDetail; row: TimelineRo
 function NewDivider() {
 	return (
 		<li className="relative mb-5 flex items-center gap-2 pl-12 py-1" aria-label="New since your last visit">
-			<span className="h-px flex-1 bg-red-500/70" />
-			<span className="text-sm font-medium text-red-600 dark:text-red-400">New</span>
+			<span className="h-px flex-1 bg-destructive/70" />
+			<span className="text-sm font-medium text-destructive-foreground">New</span>
 		</li>
 	);
 }

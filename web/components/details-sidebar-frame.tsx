@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger, MenuRadioGroup, MenuRadioItem, MenuShortcut } from "@/components/ui/menu";
 import { SidebarContent, SidebarHeader } from "@/components/ui/sidebar";
-import { Tooltip } from "@/components/ui/tooltip";
+import { QUICK_TOOLTIP_DELAY, Tooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { activityControl } from "../activity";
 import { closeDetailsTab, decodeDetailsTabs, encodeDetailsTabs, showDetailsTab } from "../details-tabs";
@@ -32,10 +32,12 @@ export interface DetailsTab<T extends string> {
 	name: string;
 	/** The Activity control opening or picking the tab records. */
 	control: ControlId | ModuleControlId;
-	/** The keys that open or show it while the sidebar shows, listed in the + menu, as Capy's ⇧⌘L opens its Browser. */
+	/** The keys that open or show it while the sidebar shows, listed in the + menu and its chip's tooltip, as Capy's ⇧⌘L opens its Browser; the command menu lists its command then too. */
 	shortcut?: ShortcutId;
 	/** Shown as a pill after its name, which screen readers hear with it; zero shows none. */
 	count: number;
+	/** A small mark after its name and in its + menu row for a state that needs a look, such as a pull request's failing checks; it names the state for screen readers itself. */
+	mark?: ReactNode;
 	/** The content scrolls itself inside the panel's full height, as a pull request's details do below their header and tabs. */
 	scrollsItself?: boolean;
 	/** Once first shown, the content stays mounted, hidden behind another tab while open, so a page loaded in it survives the switch. */
@@ -99,37 +101,42 @@ function DetailsTabChip({ tab, active, onClose }: DetailsTabChipProps) {
 			className={cn("min-w-0 shrink-0", active && "bg-active text-foreground")}
 		>
 			{body => (
-				<TabsPrimitive.TabsTab
-					value={tab.value}
-					{...activityControl(tab.control)}
-					aria-label={tab.count > 0 ? `${tab.name} (${tab.count})` : undefined}
-					className={body}
-					onKeyDown={event => {
-						if (onClose === null || (event.key !== "Delete" && event.key !== "Backspace")) return;
-						event.preventDefault();
-						onClose(true);
-					}}
-				>
-					<Icon aria-hidden="true" className="size-3.5 shrink-0" />
-					<span className="truncate">{tab.name}</span>
-					{tab.count > 0 && <CountPill count={tab.count} />}
-				</TabsPrimitive.TabsTab>
+				<Tooltip content={tab.name} shortcut={tab.shortcut && shortcutLabels(tab.shortcut)} side="bottom" delayDuration={QUICK_TOOLTIP_DELAY}>
+					<TabsPrimitive.TabsTab
+						value={tab.value}
+						{...activityControl(tab.control)}
+						aria-label={tab.count > 0 ? `${tab.name} (${tab.count})` : undefined}
+						className={body}
+						onKeyDown={event => {
+							if (onClose === null || (event.key !== "Delete" && event.key !== "Backspace")) return;
+							event.preventDefault();
+							onClose(true);
+						}}
+					>
+						<Icon aria-hidden="true" className="size-3.5 shrink-0" />
+						<span className="truncate">{tab.name}</span>
+						{tab.mark}
+						{tab.count > 0 && <CountPill count={tab.count} />}
+					</TabsPrimitive.TabsTab>
+				</Tooltip>
 			)}
 		</ClosableTab>
 	);
 }
 
-/** The + menu: a search field, then every tab the view can show, the one on screen checked; picking one opens it, or shows it when already open. */
+/** The + menu: a search field, then every tab the view can show, the one on screen checked; picking one opens it, or shows it when already open. Its key opens it while the sidebar shows. */
 function OpenTabMenu<T extends string>({ tabs, active, onPick, sections }: { tabs: readonly DetailsTab<T>[]; active: string; onPick: (value: unknown) => void; sections?: (query: string) => ReactNode }) {
 	const [open, setOpen] = useState(false);
 	const [query, setQuery] = useState("");
 	const search = useRef<HTMLInputElement>(null);
+	const sidebarOpen = useContext(SidebarOpen);
 	const matching = tabs.filter(each => menuMatches(query, each.name));
 	const rest = sections?.(query) ?? null;
 	const toggle = (next: boolean): void => {
 		setOpen(next);
 		if (!next) setQuery("");
 	};
+	useShortcuts(sidebarOpen ? { detailsAddTab: () => toggle(!open) } : {});
 	useEffect(() => {
 		if (!open) return;
 		// The popup takes focus as it opens, so the field takes it on the next frame.
@@ -138,7 +145,7 @@ function OpenTabMenu<T extends string>({ tabs, active, onPick, sections }: { tab
 	}, [open]);
 	return (
 		<DropdownMenu open={open} onOpenChange={toggle}>
-			<Tooltip content="Open a tab" side="bottom" forceOpen={open ? false : undefined}>
+			<Tooltip content="Open a tab" shortcut={shortcutLabels("detailsAddTab")} side="bottom" delayDuration={QUICK_TOOLTIP_DELAY} forceOpen={open ? false : undefined}>
 				<DropdownMenuTrigger
 					{...activityControl("details.tab.add")}
 					render={<Button variant="ghost" size="icon-compact" className="shrink-0 text-muted-foreground" aria-label="Open a tab" />}
@@ -175,7 +182,10 @@ function OpenTabMenu<T extends string>({ tabs, active, onPick, sections }: { tab
 						return (
 							<MenuRadioItem key={each.value} value={each.value} closeOnSelect {...activityControl(each.control)}>
 								<Icon aria-hidden="true" />
-								<span className="flex-1">{each.name}</span>
+								<span className="flex flex-1 items-center gap-1.5">
+									{each.name}
+									{each.mark}
+								</span>
 								{(each.count > 0 || each.shortcut) && (
 									<MenuShortcut className="flex items-center gap-2 tabular-nums">
 										{each.count > 0 && <span>{each.count}</span>}
@@ -227,14 +237,10 @@ export function DetailsSidebarFrame<T extends string>({ label, storageKey, defau
 	};
 	const handlers: ShortcutHandlers = {};
 	for (const each of tabs) {
-		if (!each.shortcut) continue;
-		// A closed sidebar stays mounted, so its keys pass on to the page, such as the browser's ⇧⌘G, instead of changing what it hides.
-		handlers[each.shortcut] = () => {
-			if (!sidebarOpen) return false;
-			show(each.value);
-		};
+		if (each.shortcut) handlers[each.shortcut] = () => show(each.value);
 	}
-	useShortcuts(handlers);
+	// A closed sidebar stays mounted, so it registers none: its keys pass on to the page, such as the browser's ⇧⌘G, and the command menu leaves its commands out.
+	useShortcuts(sidebarOpen ? handlers : {});
 
 	return (
 		<FileBaseContext.Provider value={fileBase}>

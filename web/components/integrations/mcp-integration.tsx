@@ -3,6 +3,7 @@ import { IconKey1 } from "central-icons";
 import { type ReactNode, useState } from "react";
 import { MCP_SERVICES, type McpIntegration, type SignInState, signedIn } from "../../../src/shared/accounts";
 import { Button } from "@/components/ui/button";
+import { Tooltip } from "@/components/ui/tooltip";
 import { MenuItem, MenuSeparator } from "@/components/ui/menu";
 import { putJson } from "../../api";
 import { integrationsStore } from "../../reads";
@@ -122,9 +123,9 @@ export function McpIntegrationRow({ integration }: { integration: McpIntegration
 					{setup.configured && setup.redirectUri && (
 						<>
 							<MetaDot />
-							<span className="max-w-56 truncate font-mono" title={setup.redirectUri}>
-								{setup.redirectUri}
-							</span>
+							<Tooltip content={setup.redirectUri}>
+								<span className="max-w-56 truncate font-mono">{setup.redirectUri}</span>
+							</Tooltip>
 						</>
 					)}
 					{setup.configured && (

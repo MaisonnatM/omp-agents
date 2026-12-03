@@ -12,6 +12,7 @@ import { age, formatBytes } from "../../labels";
 import { useInlineConfirm } from "../../use-inline-confirm";
 import { REMOVAL_KEEPS, removeWorktrees, useRemovalState, useRemovalStates, useRemovedAt, useRemoving } from "../../worktree-removals";
 import { Spinner } from "../spinner";
+import { LoadingRows } from "./editor";
 
 type SortKey = "name" | "activity" | "size";
 
@@ -231,8 +232,10 @@ export function WorktreesTab({ cwd, active }: { cwd: string | null; active: bool
 					</div>
 					<div>
 						<dt className="text-xs text-muted-foreground">Idle, not merged</dt>
-						<dd className="font-medium tabular-nums" title="No omp session for 7 days and not merged">
-							{idleUnmerged}
+						<dd className="font-medium tabular-nums">
+							<Tooltip content="No omp session for 7 days and not merged">
+								<span>{idleUnmerged}</span>
+							</Tooltip>
 						</dd>
 					</div>
 				</dl>
@@ -280,16 +283,16 @@ export function WorktreesTab({ cwd, active }: { cwd: string | null; active: bool
 				</div>
 			</div>
 			{error ? (
-				<p role="alert" className="text-sm text-red-600 dark:text-red-400">
+				<p role="alert" className="text-sm text-destructive-foreground">
 					Cannot list worktrees: {error}
 				</p>
 			) : null}
 			{[...notices].map(([message, items]) => (
-				<p key={message} role="alert" className="rounded-md border border-amber-500/30 bg-amber-500/5 px-3 py-2 text-sm text-amber-800 dark:text-amber-300">
+				<p key={message} role="alert" className="rounded-md bg-warning-surface px-3 py-2 text-sm text-warning-foreground">
 					<span className="font-medium">{items.map(item => item.path.slice(item.path.lastIndexOf("/") + 1)).join(", ")}</span>: {message}
 				</p>
 			))}
-			{inventory === null && error === null ? <p className="text-sm text-muted-foreground">{active ? "Reading worktrees…" : ""}</p> : null}
+			{inventory === null && error === null && active ? <LoadingRows label="Reading worktrees…" /> : null}
 			{inventory && all.length === 0 ? <p className="text-sm text-muted-foreground">No git worktrees in repositories omp sessions ran in.</p> : null}
 			{inventory && all.length > 0 && visible.length === 0 ? <p className="text-sm text-muted-foreground">No worktree matches.</p> : null}
 			{rows.map(repo => {
@@ -482,10 +485,12 @@ function WorktreeRow({ entry, repositoryPath, measured, checked, onToggle }: { e
 						</Tooltip>
 					))}
 				</div>
-				<div className="flex min-w-0 text-xs text-muted-foreground" title={entry.path}>
-					<span className="truncate">{folder}</span>
-					<span className="shrink-0">{name}</span>
-				</div>
+				<Tooltip content={entry.path}>
+					<div className="flex min-w-0 text-xs text-muted-foreground">
+						<span className="truncate">{folder}</span>
+						<span className="shrink-0">{name}</span>
+					</div>
+				</Tooltip>
 			</td>
 			<td className={`py-2 pr-3 whitespace-nowrap ${entry.lastActivity === null ? "text-muted-foreground" : ""}`}>{activityText(entry)}</td>
 			<td className="py-2 pr-3 whitespace-nowrap">{pending ? <Pending /> : measured?.lastCommit == null ? <span className="text-muted-foreground">Unknown</span> : `${age(measured.lastCommit)} ago`}</td>
@@ -498,7 +503,7 @@ function WorktreeRow({ entry, repositoryPath, measured, checked, onToggle }: { e
 				) : changes.modified === 0 && changes.untracked === 0 ? (
 					<span className="text-muted-foreground">Clean</span>
 				) : (
-					<span className="text-amber-700 dark:text-amber-400">
+					<span className="text-warning-foreground">
 						{[changes.modified > 0 ? `${changes.modified} modified` : "", changes.untracked > 0 ? `${changes.untracked} untracked` : ""].filter(Boolean).join(", ")}
 					</span>
 				)}

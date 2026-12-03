@@ -11,7 +11,7 @@
   By default the goal advances when you send a prompt, not on its own; automatic continuation requires `"rpc"` in omp's `goal.continuationModes`.
   Stop pauses the goal, and Resume in its pill lets it run again.
   `/goal <objective>`, `/goal show`, `/goal pause`, `/goal resume`, `/goal drop`, and `/goal budget <count|none>` in the composer use the same controls.
-- The road icon right after a session's title in a pane's header switches the pane between the transcript and **Trajectory**; a live session keeps its composer under either.
+- **Show the trajectory** in the ⋯ menu right after a session's title, or in the command menu, switches the pane between the transcript and **Trajectory**; a live session keeps its composer under either.
   **Trajectory** is a ledger of the conversation's turns, one row per prompt you or a skill sent, with a row first for what came before your first prompt.
   Its columns are the prompt's first line with its skill, the turn's model requests and tool calls, its input, output, cache-read, and cache-write tokens, and its cost, underlined by the turn's share of the session's cost; a last row adds up every turn.
   Open a row for each step in order, its tokens in the same columns: what omp injected before or during the turn, such as a skill's body, a system reminder, or a rule, each named by its source; model and thinking-level changes; each model request with its model, time, and stop reason; the thinking and the reply; each tool call with its result size and time; side calls such as auto-thinking; and compactions.
@@ -20,7 +20,9 @@
   The pane goes back to the transcript when it opens another conversation.
 - The transcript fades at its top or bottom edge only while more of it lies past that edge, so a conversation that fits the pane shows no fade.
 - Each tool call in a tool group is a line with an icon for its tool, such as a terminal for `bash`, a page for `read`, and a plug for an MCP tool; a tool without its own icon shows a wrench.
-  A call that is running shimmers, a call that failed is red, and the group's heading counts the failures.
+  A call that is running shimmers, a call that failed is red, and the group's heading says what the group did, such as **Made 3 edits, ran 2 commands · 1 min 4 s**, then its tool count and failures in grey and red.
+  A group you watched run stays open when it finishes, until you leave the session.
+  Messages already in a session show at once when you open it; only new ones slide in.
 - The model's thinking is a line in that same group, **Thinking** while the model still writes it and **Thought** after, with its text under it; click the line to fold the text.
   A thinking block the provider redacts, which has no text, stays out.
   **Settings → Preferences** has a switch for each, **Show tool calls** and **Show thinking**, which hides the tool rows or the thinking text in every pane; the heading stays.
@@ -79,9 +81,10 @@
   Once the agent records its pick, the card it kept turns green with a **Base** badge, a runner it took something from shows **Graft** and what it took, and the others show **Not used**.
   Click a card to open that runner, as with a row; hover a running one for its stop button.
   The section starts open, and the app remembers whether you folded it.
-- The clock button in the composer, shown once a session has two prompts, opens **Chat history**: it blurs the conversation and gathers every prompt you sent into one column over it, newest at the bottom.
+- ⌥H, or **Jump to a prompt** in the command menu, opens **Chat history** once a session has two prompts: it blurs the conversation and gathers every prompt you sent into one column over it, newest at the bottom, with a filter under it.
   Prompts that were in view slide from their place into the column.
-  Click a prompt to close the history, scroll the conversation to it, and briefly outline its bubble; the X in the button's place, Escape, or a click on the blur closes it where you were.
+  Type to filter the prompts, ↑ and ↓ to move the highlight, and Enter or a click to close the history, scroll the conversation to that prompt, and briefly outline its bubble; ⌥H again, Escape, or a click on the blur closes it where you were.
+- On macOS, ⌃⌥↑ and ⌃⌥↓ step to the previous and next turn, as the minimap's arrows do; **Jump to latest** in the command menu, or the arrow button at the bottom, jumps to the latest message.
 - In a session the dashboard started, a prompt sent to an idle session shows at once, dimmed, at the end of the conversation, and the session shows as working.
   That covers a new session's first message, a suggested prompt, and an edited prompt.
   omp takes up to a few seconds before its turn starts, and the prompt shows in full once it does.
@@ -124,7 +127,7 @@
   Hover a chip for the full path or title, or the start of a Browser annotation's comment and elements.
   A session or pull request chip opens it here in the dashboard.
 - A session's header shows its title, as in `Fix login`; a session without a title shows its workspace, the last segment of its working directory (`~/code/webapp` reads `webapp`).
-- Right after a session's title, live or past, before the trajectory switch, a copy button copies the session's ID, which its tooltip names; its icon turns into a check mark for a moment.
+- Right after a session's title, live or past, a ⋯ menu holds **Show the trajectory** (or **Show the transcript**) and **Copy session ID**, which confirms with a toast.
 - A session's header, live or past, links what it works on, each opening in your browser: its own pull request as `#123`, its Linear issue as `ENG-123` with the issue's title in the tooltip, and **Playground**, the newest page whose name or address says playground among the pages its replies listed for review. A link shows only when the session has one.
 - **Open pull request** in the command menu acts on the focused pane's session while the panes show, and is offered while that session is running, the dashboard can prompt it, it works on a branch other than its repository's default branch, and GitHub names no pull request from that branch.
   The default branch is the one `origin/HEAD` names, so a repository whose clone never recorded it offers no **Open pull request** until `git remote set-head origin --auto` records it, which a session there notices at its next write.

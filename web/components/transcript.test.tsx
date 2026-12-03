@@ -1,7 +1,8 @@
 import { expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { ActivityItem } from "../transcript-view";
-import { ActivityGroup, ActivityVisibility, rowCacheFor, ToolsExpanded } from "./transcript";
+import { ActivityGroup, ActivityVisibility, ToolsExpanded } from "./activity-group";
+import { rowCacheFor } from "./transcript";
 
 const tool = (id: string, status: "running" | "ok" | "error"): ActivityItem => ({ id, kind: "tool", name: "bash", summary: `summary ${id}`, status });
 const thought: ActivityItem = { id: "t", kind: "thinking", text: "weighing options", streaming: false };
@@ -22,13 +23,15 @@ test("a running group stays open and marks each line with its tool's status", ()
 	expect(html).toContain("summary a");
 });
 
-test("a finished group counts its failures and opens only when tools are expanded", () => {
+test("a finished group says what it did, counts its failures, and opens only when tools are expanded", () => {
 	const finished = [tool("a", "ok"), tool("b", "error")];
 	const closed = render(finished);
-	expect(closed).toContain("Ran 2 tools, 1 failed");
+	expect(closed).toContain("Ran 2 commands");
+	expect(closed).toContain(" · 2 tools");
+	expect(closed).toContain(" · 1 failed");
 	expect(closed).not.toContain("summary a");
 	expect(render(finished, { expanded: true })).toContain("summary a");
-	expect(render(finished, { from: 1_000, to: 134_000 })).toContain("Worked for 2 min 13 s · 2 tools, 1 failed");
+	expect(render(finished, { from: 1_000, to: 134_000 })).toContain("Ran 2 commands · 2 min 13 s");
 });
 
 test("thinking shows as its own line unless hidden", () => {

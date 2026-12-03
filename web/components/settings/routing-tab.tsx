@@ -3,10 +3,13 @@ import { type ReactNode, useState } from "react";
 import { type ModelChain, type ModelProfileEdit, type ModelProfileSummary, type ModelRouting, type OmpSettings, type RetrySettings, type RoleRoute, type RoutingEdit } from "../../../src/shared/models";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Tooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
+import { errorText } from "../../../src/json";
 import { putJson, settingsUrl } from "../../api";
 import { providerOrg } from "../../labels";
 import { CommandPicker } from "../command-picker";
+import { ExtraUsageSection } from "../extra-usage";
 import { Model } from "../model-picker";
 import { OrgIcon } from "../org-icon";
 import { type Catalog, EditBar, type Editing, ErrorText, FIELD, LINK, NumberField, OrderedList, SaveError, Section, useEditor, useSaving, writeOrReload } from "./editor";
@@ -78,9 +81,11 @@ function ChainEditor({ chain, catalog, onChange }: { chain: string[]; catalog: C
 								onChange([...chain, selector]);
 							}}
 						/>
-						<Button variant="ghost" size="icon-compact" aria-label="Stop adding a fallback" onClick={() => setAdding(false)}>
-							<IconCrossMedium />
-						</Button>
+						<Tooltip content="Stop adding a fallback">
+							<Button variant="ghost" size="icon-compact" aria-label="Stop adding a fallback" onClick={() => setAdding(false)}>
+								<IconCrossMedium />
+							</Button>
+						</Tooltip>
 					</div>
 				) : (
 					<Button variant="ghost" size="compact" leadingIcon={IconPlusSmall} onClick={() => setAdding(true)}>
@@ -92,48 +97,54 @@ function ChainEditor({ chain, catalog, onChange }: { chain: string[]; catalog: C
 	);
 }
 
+/** A role: its model saves as soon as it is picked, its fallbacks through Edit and Save. */
 function RoleRow({ route, editing }: { route: RoleRoute; editing: Editing }) {
-	const editor = useEditor(
-		{ primary: route.primary, fallbacks: route.fallbacks },
-		draft =>
-			saveRouting(editing, {
-				kind: "role",
-				role: route.role,
-				...(draft.primary !== null && draft.primary !== route.primary && { primary: draft.primary }),
-				// An unchanged inherited chain stays inherited rather than becoming a copy.
-				...(JSON.stringify(draft.fallbacks) !== JSON.stringify(route.fallbacks) && { fallbacks: draft.fallbacks }),
-			}),
+	const editor = useEditor(route.fallbacks, fallbacks =>
+		saveRouting(editing, {
+			kind: "role",
+			role: route.role,
+			// An unchanged inherited chain stays inherited rather than becoming a copy.
+			...(JSON.stringify(fallbacks) !== JSON.stringify(route.fallbacks) && { fallbacks }),
+		}),
 	);
-	const { draft } = editor;
+	// The model just picked, shown until its save lands; a refusal puts the saved one back and says why.
+	const [picked, setPicked] = useState<string | null>(null);
+	const [pickError, setPickError] = useState<string | null>(null);
+	const pick = (primary: string): void => {
+		if (primary === (picked ?? route.primary)) return;
+		setPicked(primary);
+		setPickError(null);
+		saveRouting(editing, { kind: "role", role: route.role, primary }).then(
+			() => setPicked(current => (current === primary ? null : current)),
+			(err: unknown) => {
+				setPicked(current => (current === primary ? null : current));
+				setPickError(errorText(err));
+			},
+		);
+	};
+	const fallbacks = editor.draft;
 	const viewing = editor.state.phase === "viewing";
-	const inherited = route.inheritsDefault && JSON.stringify(draft.fallbacks) === JSON.stringify(route.fallbacks);
+	const inherited = route.inheritsDefault && JSON.stringify(fallbacks) === JSON.stringify(route.fallbacks);
 	return (
 		<tr className="border-t border-border align-baseline">
 			<th scope="row" className="py-2 pr-6 text-left font-medium">
 				{route.role}
 				{route.role === "task" && <a href={hashForSettings("agents")} className={`${LINK} mt-1 block text-xs font-normal`}>Agent model overrides</a>}
 			</th>
-			<td className="whitespace-nowrap py-2 pr-6">
-				{viewing ? (
-					route.primary ? (
-						<Model selector={route.primary} />
-					) : (
-						<span className="text-muted-foreground">Not set</span>
-					)
-				) : (
-					<SelectorPicker value={draft.primary} catalog={editing.catalog} label={`${route.role} model`} onPick={primary => editor.change({ ...draft, primary })} />
-				)}
+			<td className="space-y-1 whitespace-nowrap py-2 pr-6">
+				<SelectorPicker value={picked ?? route.primary} catalog={editing.catalog} label={`${route.role} model`} onPick={pick} />
+				{pickError && <ErrorText>Not saved: {pickError}</ErrorText>}
 			</td>
 			<td className="space-y-1 py-2 pr-4">
-				{viewing ? <Chain fallbacks={route.fallbacks} /> : <ChainEditor chain={draft.fallbacks} catalog={editing.catalog} onChange={fallbacks => editor.change({ ...draft, fallbacks })} />}
+				{viewing ? <Chain fallbacks={route.fallbacks} /> : <ChainEditor chain={fallbacks} catalog={editing.catalog} onChange={editor.change} />}
 				{inherited && <p className="text-xs text-muted-foreground">The default role's chain{viewing ? "" : ". Changing it gives this role its own."}</p>}
-				{!viewing && route.role !== "default" && draft.fallbacks.length === 0 && (
+				{!viewing && route.role !== "default" && fallbacks.length === 0 && (
 					<p className="text-xs text-muted-foreground">With no fallbacks of its own, the role walks the default role's chain.</p>
 				)}
 				<SaveError editor={editor} />
 			</td>
 			<td className="py-2 text-right align-top">
-				<EditBar editor={editor} label={`${route.role} role`} />
+				<EditBar editor={editor} label={`${route.role} fallbacks`} />
 			</td>
 		</tr>
 	);
@@ -208,8 +219,10 @@ function RetrySection({ routing, editing }: { routing: ModelRouting; editing: Ed
 					}
 					return (
 						<div key={key} className="contents">
-							<dt className="text-muted-foreground" title={`retry.${key}`}>
-								{editor.state.phase === "viewing" ? label : <label htmlFor={id}>{label}</label>}
+							<dt className="text-muted-foreground">
+								<Tooltip content={`retry.${key}`}>
+									{editor.state.phase === "viewing" ? <span>{label}</span> : <label htmlFor={id}>{label}</label>}
+								</Tooltip>
 							</dt>
 							<dd className="tabular-nums">{field}</dd>
 						</div>
@@ -392,6 +405,7 @@ export function ModelsTab({ routing, configPath, editing }: { routing: ModelRout
 	return (
 		<>
 			<ProfilesSection profiles={routing.profiles} editing={editing} />
+			<ExtraUsageSection />
 			<Section title="Model roles" meta={configPath && `Saved to ${configPath}`}>
 				{routing.roles.length === 0 ? (
 					<p className="text-sm text-muted-foreground">

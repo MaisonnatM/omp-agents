@@ -91,7 +91,7 @@ function Footprints({ footprints }: { footprints: Footprint[] }) {
 						const stoppable = footprint.stoppable && (owner.kind === "session" || owner.kind === "process" || owner.kind === "stray");
 						return (
 							<tr key={ownerKey(owner)}>
-								<RowHead className="max-w-80 truncate" title={ownerName(owner)}>{ownerName(owner)}</RowHead>
+								<RowHead className="max-w-80 truncate" tooltip={ownerName(owner)}>{ownerName(owner)}</RowHead>
 								<Text muted>{ownerKind(owner)}</Text>
 								<Count>{formatBytes(footprint.memoryBytes)}</Count>
 								<Count>{footprint.processCount}</Count>
@@ -120,7 +120,7 @@ function Ladder({ ladder }: { ladder: LadderEntry[] }) {
 				<Table label="What stops next under pressure" columns={["Owner", "Why it goes", "Memory"]} textColumns={2}>
 					{ladder.map(entry => (
 						<tr key={ownerKey(entry.owner)}>
-							<RowHead className="max-w-80 truncate" title={ownerName(entry.owner)}>{ownerName(entry.owner)}</RowHead>
+							<RowHead className="max-w-80 truncate" tooltip={ownerName(entry.owner)}>{ownerName(entry.owner)}</RowHead>
 							<Text muted>{RUNG_LABEL[entry.rung]}</Text>
 							<Count>{formatBytes(entry.memoryBytes)}</Count>
 						</tr>
@@ -141,10 +141,10 @@ function Stops({ stops }: { stops: AutoStop[] }) {
 				<Table label="Automatic stops" columns={["Owner", "Why", "Memory", "When"]} textColumns={2}>
 					{rows.map(stop => (
 						<tr key={`${ownerKey(stop.owner)}@${stop.at}`}>
-							<RowHead className="max-w-80 truncate" title={ownerName(stop.owner)}>{ownerName(stop.owner)}</RowHead>
+							<RowHead className="max-w-80 truncate" tooltip={ownerName(stop.owner)}>{ownerName(stop.owner)}</RowHead>
 							<Text muted>{BECAUSE_LABEL[stop.because]}</Text>
 							<Count>{formatBytes(stop.memoryBytes)}</Count>
-							<Count title={new Date(stop.at).toLocaleString()}>{age(stop.at)}</Count>
+							<Count tooltip={new Date(stop.at).toLocaleString()}>{age(stop.at)}</Count>
 						</tr>
 					))}
 				</Table>

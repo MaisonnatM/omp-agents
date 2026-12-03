@@ -1,5 +1,6 @@
 /** A list whose entries each show or hide with a switch and move up or down with arrows. */
 import type { ReactNode } from "react";
+import { Tooltip } from "@/components/ui/tooltip";
 import type { IconComponent } from "@/lib/icon-context";
 import { cn } from "@/lib/utils";
 import type { ControlId } from "../../src/shared/activity";
@@ -34,9 +35,9 @@ export function ShownOrderList<K extends string>({
 				<li key={key} className="flex items-center gap-2">
 					{Icon && <Icon aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />}
 					<div className="min-w-0 flex-1">
-						<p title={label} className={cn("truncate", !shown && "text-muted-foreground")}>
-							{label}
-						</p>
+						<Tooltip content={label}>
+							<p className={cn("truncate", !shown && "text-muted-foreground")}>{label}</p>
+						</Tooltip>
 						{note && <p className="text-xs text-muted-foreground">{note}</p>}
 					</div>
 					<ToggleSwitch {...(controls && activityControl(controls.show))} checked={shown} onCheckedChange={checked => onShow(key, checked)} aria-label={`Show ${label}`} />

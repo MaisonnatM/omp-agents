@@ -9,6 +9,7 @@ import { hashForPullRequestFiles } from "../../../routing";
 import { type DiffReview, DiffReviewContext } from "../../changes/diff-review";
 import { useCollapsedFiles } from "../../changes/diff-stack";
 import { useDashboardActions, useDashboardStatus } from "../../dashboard-context";
+import { LoadNote } from "../../sheet-details";
 import { CodeFiles } from "./code-files";
 import { CodeToolbar } from "./code-toolbar";
 import { type CodeControls, CodeControlsContext, LineCommentBox } from "./diff-controls";
@@ -76,10 +77,9 @@ export function Code({ pr, detail, placement, path, version }: CodeProps) {
 			{blocked && <p className="px-4 py-1 text-xs text-muted-foreground">{blocked}</p>}
 			{!files ? (
 				<div className="m-auto space-y-3 p-6 text-center text-sm text-muted-foreground">
-					<p>{list.error ? "Could not load pull request diff" : "Loading pull request diff..."}</p>
+					<LoadNote loading="Loading the diff…" error={list.error && `Could not load the diff: ${list.error}`} />
 					{list.error && (
 						<>
-							<p>{list.error}</p>
 							<Button size="xs" variant="outline" onClick={() => setRetry(value => value + 1)}>
 								Try again
 							</Button>

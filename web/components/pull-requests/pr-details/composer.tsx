@@ -10,9 +10,9 @@ import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
 import { Select, SelectContent, SelectItem, SelectTrigger } from "@/components/ui/select";
-import { Tooltip } from "@/components/ui/tooltip";
+import { QUICK_TOOLTIP_DELAY, Tooltip } from "@/components/ui/tooltip";
 import { putJson } from "../../../api";
-import { chordLabel } from "../../../shortcuts";
+import { chordLabel, shortcutLabels, useShortcuts } from "../../../shortcuts";
 import { useAction } from "../../../use-action";
 import { useInlineConfirm } from "../../../use-inline-confirm";
 import { useDashboardActions } from "../../dashboard-context";
@@ -97,21 +97,20 @@ export function PullRequestComposer({ detail, openDraft, send, onDraftPosted }: 
 	const failure = post.error ?? (unchanged && `the comment posted, but ${unchanged.args[0] === "close" ? "closing" : "reopening"} failed: ${unchanged.error}`);
 
 	const badge = pending > 0 && (
-		<span aria-hidden className="pointer-events-none absolute -top-1 -right-1 flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-info px-1 text-3xs font-medium text-white tabular-nums">
+		<span aria-hidden className="pointer-events-none absolute -top-1 -right-1 flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-info px-1 text-3xs font-medium text-background tabular-nums">
 			{pending}
 		</span>
 	);
+	const openChange = (next: boolean): void => {
+		if (next) setRequestedMode(reviewStarted ? "review" : "comment");
+		else post.dismiss();
+		setOpen(next);
+	};
 	return (
-		<Popover
-			open={open}
-			onOpenChange={next => {
-				if (next) setRequestedMode(reviewStarted ? "review" : "comment");
-				else post.dismiss();
-				setOpen(next);
-			}}
-		>
+		<Popover open={open} onOpenChange={openChange}>
+			<ComposerKey onOpen={() => openChange(true)} />
 			<div className="relative">
-				<Tooltip content={composerLabel({ pending, reviewStarted })} forceOpen={open ? false : undefined}>
+				<Tooltip content={composerLabel({ pending, reviewStarted })} shortcut={shortcutLabels("commentOnPullRequest")} delayDuration={QUICK_TOOLTIP_DELAY} forceOpen={open ? false : undefined}>
 					<PopoverTrigger
 						render={
 							<Button size="icon" variant="glass" aria-label={composerLabel({ pending, reviewStarted })}>
@@ -182,6 +181,12 @@ export function PullRequestComposer({ detail, openDraft, send, onDraftPosted }: 
 			</PopoverContent>
 		</Popover>
 	);
+}
+
+/** **C** opens the composer from anywhere on the page but a field. */
+function ComposerKey({ onOpen }: { onOpen: () => void }) {
+	useShortcuts({ commentOnPullRequest: onOpen });
+	return null;
 }
 
 /** Cmd+Enter or Ctrl+Enter, but not while an input method composes text. */

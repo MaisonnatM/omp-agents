@@ -47,7 +47,7 @@ export function queuedMergeText(merge: QueuedMerge): string {
 export function QueuedMergeNote({ merge, cancel }: { merge: QueuedMerge; cancel: Action<[]> }) {
 	return (
 		<div className="flex items-start gap-2 text-[13px]">
-			<p role={merge.state.kind === "failed" ? "alert" : "status"} className={merge.state.kind === "failed" ? "flex-1 text-red-600 dark:text-red-400" : "flex-1 text-muted-foreground"}>
+			<p role={merge.state.kind === "failed" ? "alert" : "status"} className={merge.state.kind === "failed" ? "flex-1 text-destructive-foreground" : "flex-1 text-muted-foreground"}>
 				{queuedMergeText(merge)}
 			</p>
 			<Button variant="ghost" size="compact" loading={cancel.pending} onClick={() => cancel.run()}>

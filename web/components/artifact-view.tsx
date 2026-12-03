@@ -49,6 +49,7 @@ function HtmlFrame({ url, title }: RenderedProps) {
 				title={title}
 				sandbox="allow-scripts allow-forms allow-modals allow-popups allow-popups-to-escape-sandbox allow-downloads"
 				referrerPolicy="no-referrer"
+				// ui-slop-ignore: an artifact is a web page, drawn on a browser's white like any page that sets no background.
 				className="size-full border-0 bg-white"
 			/>
 			{viewer}

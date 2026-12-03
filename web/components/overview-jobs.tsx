@@ -5,6 +5,7 @@
 import { IconConsole } from "central-icons";
 import { useEffect, useRef, useState } from "react";
 import { type BackgroundJob, jobProgress, type JobProgress, jobTimeLeft } from "../../src/shared/jobs";
+import { QUICK_TOOLTIP_DELAY, Tooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { activityControl } from "../activity";
 import { useStoredState } from "../stored-state";
@@ -88,12 +89,12 @@ function JobRow({ job }: { job: BackgroundJob }) {
 			>
 				<JobIcon job={job} open={open} />
 				<span className="flex min-w-0 items-baseline gap-2">
-					<span className="min-w-0 truncate font-mono text-xs" title={job.command}>
-						{job.command}
-					</span>
+					<Tooltip content={<span className="font-mono break-all">{job.command}</span>} delayDuration={QUICK_TOOLTIP_DELAY}>
+						<span className="min-w-0 truncate font-mono text-xs">{job.command}</span>
+					</Tooltip>
 					<span className="ml-auto shrink-0 text-xs text-muted-foreground tabular-nums">
 						{jobDuration(elapsed)}
-						{job.state === "done" && <span className="text-emerald-700 dark:text-emerald-400"> · done</span>}
+						{job.state === "done" && " · done"}
 						{failed(job) && <span className="text-destructive"> · {job.state === "cancelled" ? "stopped" : "failed"}</span>}
 					</span>
 				</span>
@@ -105,7 +106,7 @@ function JobRow({ job }: { job: BackgroundJob }) {
 	);
 }
 
-/** A terminal, with a spinner on its corner while the job runs, else a green or red dot cut out of it. */
+/** A terminal, with a spinner on its corner while the job runs, else a dot cut out of it: neutral for a job that exited 0, red for one that failed or stopped. */
 function JobIcon({ job, open }: { job: BackgroundJob; open: boolean }) {
 	const ring = cn("bg-background group-hover/job:bg-muted", open && "bg-muted");
 	return (
@@ -115,7 +116,7 @@ function JobIcon({ job, open }: { job: BackgroundJob; open: boolean }) {
 				<span role="img" aria-label="running" className={cn("absolute -right-[5px] -bottom-px size-2.5 rounded-full border-[1.5px] border-foreground/20 border-t-foreground motion-safe:animate-spin", ring)} />
 			) : (
 				<span className={cn("absolute -right-1 bottom-0 flex size-2.5 items-center justify-center rounded-full", ring)}>
-					<span role="img" aria-label={job.state === "done" ? "exited 0" : job.state === "cancelled" ? "stopped" : "failed"} className={cn("size-[7px] rounded-full", job.state === "done" ? "bg-emerald-500" : "bg-red-500")} />
+					<span role="img" aria-label={job.state === "done" ? "exited 0" : job.state === "cancelled" ? "stopped" : "failed"} className={cn("size-[7px] rounded-full", job.state === "done" ? "bg-muted-foreground/60" : "bg-destructive")} />
 				</span>
 			)}
 		</span>
@@ -132,8 +133,8 @@ function ProgressLine({ job, progress, elapsed }: { job: BackgroundJob; progress
 		<>
 			<span className="col-start-2 flex items-center gap-2 text-xs text-muted-foreground">
 				<span role="progressbar" aria-valuemin={0} aria-valuemax={total} aria-valuenow={done} className="flex h-1 flex-1 overflow-hidden rounded-full bg-foreground/10">
-					<span className={cn("h-full transition-[width] duration-300 motion-reduce:transition-none", job.state === "done" ? "bg-emerald-500" : "bg-foreground")} style={{ width: `${((done - failShare) / total) * 100}%` }} />
-					{failShare > 0 && <span className="h-full bg-red-500" style={{ width: `${(failShare / total) * 100}%` }} />}
+					<span className={cn("h-full transition-[width] duration-300 motion-reduce:transition-none", job.state === "done" ? "bg-muted-foreground" : "bg-foreground")} style={{ width: `${((done - failShare) / total) * 100}%` }} />
+					{failShare > 0 && <span className="h-full bg-destructive" style={{ width: `${(failShare / total) * 100}%` }} />}
 				</span>
 				<span className="shrink-0 tabular-nums text-foreground">
 					{done}

@@ -43,7 +43,7 @@ interface FileSelection {
 }
 
 const loadAlert = (error: string): ReactNode => (
-	<p role="alert" className="text-sm text-red-600 dark:text-red-400">
+	<p role="alert" className="text-sm text-destructive-foreground">
 		omp cannot load its settings: {error}
 	</p>
 );

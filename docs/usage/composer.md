@@ -46,16 +46,15 @@
   A follow-up held when the room closes shows as a warning in the conversation instead.
   Esc in the host's terminal during a tool call looks to a guest like a turn that ended, so a follow-up that the dashboard holds still runs after it.
 - Sessions started from the dashboard have a model menu, as Cursor's does: the button reads the model and its effort, such as **Opus 5.5 High**.
+  A click opens the model search, with the cursor in its field, so typing a name and pressing Enter switches the model.
+  Under the search, **Effort** chooses the thinking level among the ones the live model supports.
+  **Context** shows the model's context window and switches to a variant of the same model with another window, such as Cursor's `claude-opus-5-5` (300K) and `claude-opus-5-5-1m` (1M); models without such a variant have no Context row.
   **Fast** turns omp's `/fast` on or off; it is greyed out for a model without a priority tier, and reads **not active** when omp has it on but the provider refused the fast tier.
   **Advisor**, just under Fast, turns passive review on or off for this session and names its model, or the number of configured advisors.
   Assign an advisor model in **Settings → Models** to enable the switch.
-  **Extra usage**, under Advisor, parks the fallback list and clears it, so a full Claude allowance stays on Claude and bills extra usage instead of moving to Cursor or another fallback.
-  It applies to every session, and the fallback list comes back when you turn it off.
-  Claude has to have extra usage turned on for the account, or the turn stops when the allowance is full.
-  **Context** shows the model's context window and switches to a variant of the same model with another window, such as Cursor's `claude-opus-5-5` (300K) and `claude-opus-5-5-1m` (1M); models without such a variant have no Context row.
-  **Effort** chooses the thinking level among the ones the live model supports.
-  **Model** opens the model search beside the menu, with the cursor in its field.
-  Before you type, it lists the models that your `modelRoles` and `retry.fallbackChains` name, plus the current one, grouped by provider.
+  Hover a greyed-out row to see why.
+  **Extra usage**, which applies to every session, lives in **Settings → Models**.
+  Before you type, the model search lists the models that your `modelRoles` and `retry.fallbackChains` name, plus the current one, grouped by provider.
   A name counts as the model omp runs for it, so a fallback of `cursor/grok-4.7-high` lists `cursor/grok-4.7`.
   The providers that `modelProviderOrder` names come first, in that order.
   Typing searches every connected model, and every word typed must appear in the model's selector, label, or name, in any order.
@@ -67,11 +66,12 @@
   A login made in a terminal shows the next time the menu opens.
   Each row shows the logo of the org that makes the model, its label (`Opus 5.5`), and its id, muted, to tell apart models that share a label.
   Choosing a model, a context, or an effort closes the menu.
-  While a model, Fast, or Effort change runs, the picker spins and its settings wait until the server answers.
-  A change that fails shows its error, and the picker takes another.
+  The button reads the model or effort you picked at once, with a small spinner, while the server switches it; other changes wait until it answers.
+  A change that fails shows its error, and the button goes back to what omp runs.
   Terminal sessions show their model and thinking level in the same place, but Collab has no frame that changes them, so make those changes in the terminal.
   Subagents have no pickers.
 - The composer's bottom row starts with where the session works, left of the model menu, and shows its context counter on the right, before the **Send later** clock button; a new session's draft has the **Send later** chevron beside **Start session** instead.
+  **Send later** stays in place while the draft is empty, greyed out, so typing moves nothing in the row.
   A new session's draft shows its directory there too, and only a scheduled start adds the branch picker after it.
   The counter is a ring that fills clockwise beside the percent of the session's context window used.
   It turns amber at 70% and red at 90%.

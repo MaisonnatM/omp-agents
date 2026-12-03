@@ -6,7 +6,9 @@
 - It works as Capy's side panel: its header shows the tabs you opened, and **+** after them lists every tab the view can show, the one on screen checked, with its item count.
   The tabs are **Overview**, the subagent you opened from it, **Diffs**, which a subagent's view leaves out, **PRs**, **Browser**, which shows only in the [desktop app](desktop-app.md) for a live session or subagent, **Artifacts**, which shows only once the agent saved an artifact, **Review**, which shows only once a reply listed screen changes to compare, and **Linear**.
   Pick one in the **+** menu to open it as a tab, or to show it when it is already open; **Overview** is always open.
-  The menu opens on a **Search** field: typing keeps only the tabs, subagents, and **New terminal** whose name holds the text, Enter opens the first matching tab, and the arrow keys move down to the rows.
+  The menu opens on a **Search** field: typing keeps only the tabs, subagents, and **New terminal** whose name holds the text, Enter opens the first matching tab, and the arrow keys move down to the rows; ⌥⌘T opens the menu while the sidebar shows.
+  Hovering a tab shows its name and key; the command menu (⌘K) lists **Show Overview**, **Show Diffs**, and each other tab, and **New terminal**, while the sidebar shows.
+  The **PRs** tab shows the first pull request's state after its count, as in the **+** menu: merged, failing checks, changes requested, conflicts, or waiting on review.
   Below the tabs, the menu lists a running session's subagents, each opening in the sidebar as **Overview**'s rows do, then **New terminal**, which opens the [terminal](terminal.md) panel on a new shell; a paired phone leaves **New terminal** out.
   Each other tab shows its count after its name, and its ×, on hover and always on the tab on screen, closes it; so does Delete on a focused tab, and closing the one on screen shows the tab before it.
   The left and right arrows move between the open tabs.
@@ -26,10 +28,10 @@
 - Clicking a subagent in **Overview** opens its conversation in a tab named after it, after **Overview**, while the session's own conversation stays in the pane.
   The tab streams the subagent's transcript and has its composer, which steers or messages the subagent as its own view's does; picking another subagent shows it in the same tab.
   Cmd-click (Ctrl-click on Linux and Windows) still opens the subagent in a split, and middle-click in the app window.
-- **Diffs** shows what the session's checkout changed against its branch base: the branch and base, **All** or **Mine**, the files this session's own calls changed, the line counts, and a refresh button over a row per file.
+- **Diffs** shows what the session's checkout changed against its branch base: the branch and base, **All** or **This session**, which open as the changes dialog's do, the line counts, and a refresh button over the opening of the agent's latest reply and a row per file.
   The line counts leave out tests, lockfiles, and generated files; hover them for every file's count.
   The rows read as a pull request's **Code** tab does: source files, then tests, then generated files, under **Changes**, **Tests**, and **Generated** when there is more than one kind.
-  Click a row to read that file's diff, with long lines wrapped; **Previous** and **Next** step through the files, and the back arrow returns to the list.
+  Click a row to read that file's diff, with long lines wrapped; **Previous** and **Next**, or j and k (↓ and ↑) outside text fields, step through the files, and the back arrow returns to the list.
 - **PRs** shows the pull requests the session and its subagents submitted or worked on, as its header lists them, the session's own first; a subagent's view shows its session's.
   A pull request the session only read shows only when the session's own prompt names it, as `#7049` or `PR 7049`; see [Pull requests](pull-requests.md).
   The tab opens by itself, behind the tab on screen, each time you open a session with a pull request, and when the session gets a new one; close it and it stays closed until then.
@@ -48,9 +50,10 @@
   A past session's tab shows the comparison but takes no requests.
   The agent lists the changes in a `before-after` block, a JSON array of `{"title", "before", "after", "description"}` with absolute screenshot paths, which the reply then hides.
 - **Linear** shows a Linear issue: its id, which opens it in Linear, its status, when it last changed, its title, priority, assignee, project, and labels, then its description.
-  It opens on the first issue the conversation links to, as `https://linear.app/<workspace>/issue/ENG-123`, and its count is the number of issues linked; with more than one, a menu beside the field picks another.
+  It opens on the first issue the conversation links to, as `https://linear.app/<workspace>/issue/ENG-123`, and its count is the number of issues linked; once there are two to pick between, the linked ones and the one you typed, a menu beside the field picks another.
   The tab opens by itself, behind the tab on screen, each time you open a session that links an issue, and when the conversation links an issue it had not linked before, so its chip with the count shows in the tab row; close it and it stays closed until then.
   The issue you typed in the field stays while you look at another tab.
-  Type an id such as `ENG-123`, or paste an issue's link, in the field at the top and press Enter to show any other issue; it shows without joining the menu, and text that is neither says so under the field.
+  Type an id such as `ENG-123`, or paste an issue's link, in the field at the top and press Enter to show any other issue; it joins the menu marked **Typed**, and text that is neither says so under the field.
+  With no issue to show, the field takes focus when the tab opens.
   The server reads the issue through the Linear MCP server omp uses, with omp's sign-in to it, so the tab needs Linear in [MCP servers](mcp-servers.md) and says so when omp has none.
 - A tab with nothing to show says so.

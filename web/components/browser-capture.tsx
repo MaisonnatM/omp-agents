@@ -5,6 +5,7 @@
  */
 import { type PointerEvent, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { QUICK_TOOLTIP_DELAY, Tooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import type { ControlId } from "../../src/shared/activity";
 import type { PreviewElementBox } from "../../src/shared/desktop-bridge";
@@ -12,7 +13,7 @@ import { activityControl } from "../activity";
 import { annotationText, type Area, boundsOf, cardPlace, dragArea, elementAt, type Mark, markAt, type Point, scaleArea, STROKE_WIDTH, strokeArea, unionArea } from "../browser-model";
 import { appendToComposer, attachToComposer } from "../composer-drafts";
 import { annotationReference } from "../prompt-tokens";
-import { type ShortcutId, shortcutBindings, shortcutKeys, useShortcuts } from "../shortcuts";
+import { type ShortcutId, shortcutBindings, shortcutLabels, useShortcuts } from "../shortcuts";
 import { useThemeValue } from "../theme";
 import { useAction } from "../use-action";
 import type { Webview } from "../use-webview";
@@ -326,21 +327,21 @@ export function PickModes({ mode, onMode }: { mode: PickMode; onMode: (mode: Pic
 			className="absolute top-2.5 left-1/2 z-20 flex -translate-x-1/2 gap-0.5 rounded-lg border border-border bg-popover/95 p-1 text-popover-foreground shadow-lg backdrop-blur-xl"
 		>
 			{MODES.map(item => (
-				<button
-					key={item.mode}
-					{...activityControl(item.control)}
-					type="button"
-					role="radio"
-					aria-checked={item.mode === mode}
-					title={`${item.hint} (${shortcutKeys(item.shortcut)})`}
-					className={cn(
-						"h-7 rounded-md px-2.5 text-xs font-medium outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/40",
-						item.mode === mode && "bg-primary/10 text-primary hover:bg-primary/10",
-					)}
-					onClick={() => onMode(item.mode)}
-				>
-					{item.label}
-				</button>
+				<Tooltip key={item.mode} content={item.hint} shortcut={shortcutLabels(item.shortcut)} side="bottom" delayDuration={QUICK_TOOLTIP_DELAY}>
+					<button
+						{...activityControl(item.control)}
+						type="button"
+						role="radio"
+						aria-checked={item.mode === mode}
+						className={cn(
+							"h-7 rounded-md px-2.5 text-xs font-medium outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/40",
+							item.mode === mode && "bg-primary/10 text-primary hover:bg-primary/10",
+						)}
+						onClick={() => onMode(item.mode)}
+					>
+						{item.label}
+					</button>
+				</Tooltip>
 			))}
 		</div>
 	);

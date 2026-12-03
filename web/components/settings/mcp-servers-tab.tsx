@@ -24,7 +24,7 @@ function Servers({ answer: { servers, configPath } }: { answer: McpServersAnswer
 	return (
 		<div className="space-y-8">
 			<section className="space-y-2.5">
-				<h4 className="flex items-baseline gap-2 px-1 text-[13px] font-medium">
+				<h4 className="flex items-baseline gap-2 px-1 text-sm font-medium">
 					Installed
 					<span className="text-muted-foreground tabular-nums">{sorted.length}</span>
 				</h4>
@@ -77,7 +77,7 @@ export function McpServersTab({ active }: { active: boolean }) {
 			{adding && <McpServerForm onDone={() => setAdding(false)} />}
 			{read ? (
 				<>
-					{error && <p role="alert" className="text-xs text-red-600 dark:text-red-400">Cannot refresh the MCP servers: {error}</p>}
+					{error && <p role="alert" className="text-xs text-destructive-foreground">Cannot refresh the MCP servers: {error}</p>}
 					<Servers answer={read.data} />
 				</>
 			) : (

@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Tooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { activityControl } from "../../activity";
-import { daySummary, dayOfMonth, KIND_COLOR, phaseLabel, weekdayShort, weekTitle } from "../../sport-view";
+import { daySummary, dayOfMonth, phaseLabel, weekdayShort, weekTitle } from "../../sport-view";
 import { DayDetail, type OpenDemo, type OpenTimer } from "./day-detail";
 import { sportHash } from "./nav";
 import { PainBanner } from "./pain-banner";
@@ -66,7 +66,7 @@ export function WeekTab({ state, plan, selected, today, disabled, onDemo, onTime
 				)}
 				{weeks.map(week => (
 					<div key={week[0]!.date} className="mt-3">
-						<h3 className="px-1 pb-1 text-[11px] font-medium text-muted-foreground">{week[0]!.phase ? phaseLabel(week[0]!.phase, week[0]!.date) : "Hors plan"}</h3>
+						<h3 className="px-1 pb-1 text-2xs font-medium text-muted-foreground">{week[0]!.phase ? phaseLabel(week[0]!.phase, week[0]!.date) : "Hors plan"}</h3>
 						<ul className="flex flex-col gap-0.5">
 							{week.map(planned => {
 								const summary = daySummary(planned);
@@ -74,9 +74,8 @@ export function WeekTab({ state, plan, selected, today, disabled, onDemo, onTime
 								return (
 									<li key={planned.date}>
 										<a id={dayRowId(planned.date)} href={sportHash({ tab: "week", day: planned.date })} aria-current={open ? "page" : undefined} className={cn("flex items-center gap-3 rounded-md px-2 py-1.5 outline-none hover:bg-accent/50 focus-visible:ring-2 focus-visible:ring-ring", open && "bg-accent")}>
-											<span aria-hidden className="h-8 w-1 shrink-0 rounded-full" style={{ background: summary.kind ? KIND_COLOR[summary.kind] : "var(--border)" }} />
 											<span className="w-8 shrink-0 text-center">
-												<span className={cn("block text-[11px] text-muted-foreground", planned.date === today && "font-medium text-primary")}>{weekdayShort(planned.date)}</span>
+												<span className={cn("block text-2xs text-muted-foreground", planned.date === today && "font-medium text-primary")}>{weekdayShort(planned.date)}</span>
 												<span className="block text-sm font-medium tabular-nums">{dayOfMonth(planned.date)}</span>
 											</span>
 											<span className="min-w-0 flex-1">

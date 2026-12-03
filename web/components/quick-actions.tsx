@@ -108,7 +108,7 @@ export function QuickStartNotice({ quick, onDismiss }: NoticeProps) {
 	);
 	if (!owner)
 		return (
-			<p role="alert" className="flex items-center gap-2 text-sm text-red-600 dark:text-red-400">
+			<p role="alert" className="flex items-center gap-2 text-sm text-destructive-foreground">
 				<span className="min-w-0">
 					Cannot start "{action}" on {name}: {quick.error}
 				</span>
@@ -119,7 +119,7 @@ export function QuickStartNotice({ quick, onDismiss }: NoticeProps) {
 		if (await end(instanceId)) start(op);
 	};
 	return (
-		<p role="alert" className="flex flex-wrap items-center gap-2 text-sm text-red-600 dark:text-red-400">
+		<p role="alert" className="flex flex-wrap items-center gap-2 text-sm text-destructive-foreground">
 			<span className="min-w-0 [overflow-wrap:anywhere]">
 				Cannot start "{action}": {owner.here ? `session "${hostLabel(owner)}"` : `a session on the dashboard at port ${owner.port}, in ${owner.cwdDisplay},`} already works on {name}.
 			</span>

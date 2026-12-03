@@ -9,7 +9,7 @@ function Dialog(props: React.ComponentProps<typeof DialogPrimitive>) {
 
 /** The dimmed layer behind a dialog; pass `className` to change its tint or add motion. */
 function DialogBackdrop({ className, ...props }: React.ComponentProps<typeof DialogBackdropPrimitive>) {
-	return <DialogBackdropPrimitive className={cn("fixed inset-0 z-40 bg-black/40 dark:bg-black/80", className)} {...props} />;
+	return <DialogBackdropPrimitive className={cn("fixed inset-0 z-40 bg-scrim/40 dark:bg-scrim/80", className)} {...props} />;
 }
 
 export { DialogClose, DialogContent, DialogDescription, DialogTitle } from "@ui-sdk/react/dialog";

@@ -6,7 +6,7 @@ import type { RowStatus } from "../attention";
 type Status = RowStatus | AgentStatus;
 type Dot = { label: string; className: string | null };
 
-const BLUE = "bg-blue-500 shadow-[0_0_0_2px] shadow-blue-500/25";
+const BLUE = "bg-info shadow-[0_0_0_2px] shadow-info/25";
 
 /** A live session's dot, from `rowStatusOf`: only a question and a turn you have not read light up; a working one pulses muted. */
 const ROW_DOTS: Record<RowStatus, Dot> = {
@@ -14,7 +14,7 @@ const ROW_DOTS: Record<RowStatus, Dot> = {
 	read: { label: "done", className: null },
 	"awaiting-subagents": { label: "waiting on subagents", className: null },
 	"awaiting-scheduled": { label: "waiting on a scheduled check", className: null },
-	"needs-input": { label: "needs input", className: "bg-amber-500 shadow-[0_0_0_2px] shadow-amber-500/30" },
+	"needs-input": { label: "needs input", className: "bg-warning shadow-[0_0_0_2px] shadow-warning/30" },
 	unread: { label: "ready for review", className: BLUE },
 	unknown: { label: "status unknown", className: "border border-dashed border-muted-foreground/60" },
 };
@@ -24,7 +24,7 @@ const AGENT_DOTS: Record<AgentStatus, Dot> = {
 	running: { label: "running", className: null },
 	idle: { label: "idle", className: BLUE },
 	parked: { label: "parked", className: "border border-muted-foreground/60" },
-	aborted: { label: "aborted", className: "bg-red-500/70" },
+	aborted: { label: "aborted", className: "bg-destructive/70" },
 };
 
 const DOTS: Record<Status, Dot> = { ...ROW_DOTS, ...AGENT_DOTS };

@@ -265,7 +265,7 @@ const SidebarGroupLabel = forwardRef<HTMLDivElement, SidebarGroupLabelProps>(
             "flex h-8 w-full shrink-0 cursor-pointer select-none items-center gap-2 px-2 text-left text-muted-foreground/70 outline-none",
             "transition-colors duration-80 hover:text-muted-foreground",
             group.actionsCount > 0 && "pr-[var(--group-actions-pad)]",
-            "focus-visible:ring-1 focus-visible:ring-[color:var(--focus-ring,#6B97FF)]",
+            "focus-visible:ring-1 focus-visible:ring-[color:var(--focus-ring)]",
             shape.item,
             sizeVariant === "compact" ? "text-[11px]" : "text-[12px]",
             className
@@ -358,7 +358,7 @@ const SidebarGroupAction = forwardRef<HTMLButtonElement, SidebarGroupActionProps
             // the rows' badges and actions already sit on.
             : "absolute right-3.5 top-3 flex size-6 items-center justify-center text-muted-foreground outline-none",
           "hover:bg-hover hover:text-foreground transition-colors duration-80",
-          "focus-visible:ring-1 focus-visible:ring-[color:var(--focus-ring,#6B97FF)]",
+          "focus-visible:ring-1 focus-visible:ring-[color:var(--focus-ring)]",
           // Thicken a bare icon's 1.5 stroke to 2 on hover, the same
           // treatment Button's icon-only span applies.
           "[&_svg]:size-[var(--icon-size)] [&_svg]:shrink-0 hover:icon-shapes:stroke-2",

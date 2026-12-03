@@ -2,8 +2,10 @@
 import { Radio, RadioGroup } from "@ui-sdk/react/radio";
 import { IconPencil, IconTrashCan } from "central-icons";
 import { useEffect, useId, useState } from "react";
-import { routineOutputPath, type Routine, type RoutineRun, type RoutineTask, type TriggerEvent, type Weekday } from "../../../src/routines";
+import { errorText } from "../../../src/json";
+import { routineOutputPath, type Routine, type RoutineRun, type RoutineTask, type RunReportWire, type TriggerEvent, type Weekday } from "../../../src/routines";
 import { getJson } from "../../api";
+import { toasts } from "../toaster";
 import { hashForSession } from "../../../src/shared/sessions";
 import { minutesOfTimeInput, timeInputValue } from "../../../src/shared/days";
 import { Button } from "@/components/ui/button";
@@ -82,26 +84,32 @@ export function TriggeredBy({ events }: { events: TriggerEvent[] }) {
 	);
 }
 
-/** What the command of routine `id`'s run printed, read once the command ended, since the routines message leaves it out; empty until it loads. */
-function useRunOutput(id: string, run: RoutineRun | undefined): string {
+/**
+ * What routine `id`'s run left beyond the routines message: its command's output, read once the command ended, and its
+ * session's closing reply, read once the session's first turn ended; both empty until they load.
+ */
+function useRunReport(id: string, run: RoutineRun | undefined): RunReportWire {
 	const ended = run?.outcome.kind === "command" && "output" in run.outcome.run ? run.outcome.run.endedAt : null;
+	const turned = run?.usage ? run.usage.tokens : null;
 	const at = run?.at ?? null;
-	const key = `${id}\n${at}\n${ended}`;
-	const [loaded, setLoaded] = useState<{ key: string; output: string } | null>(null);
+	const key = `${id}\n${at}\n${ended}\n${turned}`;
+	const [loaded, setLoaded] = useState<{ key: string; report: RunReportWire } | null>(null);
 	useEffect(() => {
-		if (ended === null || at === null) return;
+		if ((ended === null && turned === null) || at === null) return;
 		const controller = new AbortController();
-		// A failed read shows no output; the run's errors still say how it went.
-		getJson<{ output: string }>(routineOutputPath(id, at), controller.signal).then(({ output }) => setLoaded({ key, output }), () => {});
+		// A failed read shows neither; the run's errors still say how it went.
+		getJson<RunReportWire>(routineOutputPath(id, at), controller.signal).then(report => setLoaded({ key, report }), () => {});
 		return () => controller.abort();
 	}, [key]);
-	return loaded?.key === key ? loaded.output : "";
+	return loaded?.key === key ? loaded.report : NO_REPORT;
 }
 
-/** The picked run: how it went, when, how long its command took, what started it, what it printed, and its errors. */
+const NO_REPORT: RunReportWire = { output: null, reply: null };
+
+/** The picked run: how it went, when, how long its command took, what started it, how its session closed, what it printed, and its errors. */
 function RunReport({ run, latest, routine, now }: { run: RoutineRun | undefined; latest: boolean; routine: Routine; now: number }) {
 	const headingId = useId();
-	const output = useRunOutput(routine.id, run);
+	const { output, reply } = useRunReport(routine.id, run);
 	const heading = (
 		<h4 id={headingId} className={HEADING}>
 			{latest ? "Latest run" : "Run"}
@@ -134,9 +142,14 @@ function RunReport({ run, latest, routine, now }: { run: RoutineRun | undefined;
 				{run.usage && <span className="text-muted-foreground tabular-nums">{usageWords(run.usage)}</span>}
 			</p>
 			{run.triggeredBy.length > 0 && <TriggeredBy events={run.triggeredBy} />}
-			{output.trim() !== "" && <CommandOutput output={output} />}
+			{reply !== null && reply.trim() !== "" && (
+				<blockquote aria-label="How the session closed" className="line-clamp-4 border-l-2 border-border pl-3 text-sm leading-relaxed whitespace-pre-wrap break-words text-muted-foreground">
+					{reply.trim()}
+				</blockquote>
+			)}
+			{output !== null && output.trim() !== "" && <CommandOutput output={output} />}
 			{run.errors.length > 0 && (
-				<ul aria-label="Errors" className="space-y-0.5 text-xs text-red-600 dark:text-red-400">
+				<ul aria-label="Errors" className="space-y-0.5 text-xs text-destructive-foreground">
 					{run.errors.map((error, index) => (
 						<li key={index} className="break-words">
 							{error}
@@ -165,15 +178,30 @@ function Instructions({ task }: { task: RoutineTask }) {
 const CADENCE_LIST = Object.keys(CADENCES) as Cadence[];
 
 /**
- * The routine's schedule as one cadence to pick, with its time and, weekly, its day; each change saves at once.
+ * The routine's schedule as one cadence to pick, with its time and, weekly, its day; each change saves at once and shows
+ * before the server answers, a refusal putting the routine's own schedule back with a toast saying why. The time saves
+ * when it leaves the field or on Enter, not at each digit.
  * A custom routine names its schedules with no cadence picked, and picking one replaces them.
  */
 function ScheduleEditor({ routine, disabled }: { routine: Routine; disabled: boolean }) {
 	const headingId = useId();
-	const { send } = useDashboardActions();
-	const compact = cadenceOf(routine.schedules);
-	const save = (next: CompactSchedule): void =>
-		send({ t: "routine", change: { op: "save", routine: specWithSchedule(routine, scheduleOfCadence(next)) } });
+	const { request } = useDashboardActions();
+	const [picked, setPicked] = useState<{ of: Routine; schedule: CompactSchedule } | null>(null);
+	const [time, setTime] = useState<string | null>(null);
+	const compact = picked?.of === routine ? picked.schedule : cadenceOf(routine.schedules);
+	const save = (next: CompactSchedule): void => {
+		setPicked({ of: routine, schedule: next });
+		request({ t: "routine", change: { op: "save", routine: specWithSchedule(routine, scheduleOfCadence(next)) } }).catch((error: unknown) => {
+			setPicked(null);
+			toasts({ title: "Could not change the schedule", description: errorText(error) });
+		});
+	};
+	const saveTime = (): void => {
+		const minutes = time === null ? null : minutesOfTimeInput(time);
+		setTime(null);
+		if (!compact || compact.cadence === "hourly" || minutes === null || minutes === compact.time.hour * 60 + compact.time.minute) return;
+		save({ ...compact, time: { hour: Math.floor(minutes / 60), minute: minutes % 60 } });
+	};
 	return (
 		<section aria-labelledby={headingId} className="space-y-2">
 			<h4 id={headingId} className={HEADING}>
@@ -205,11 +233,10 @@ function ScheduleEditor({ routine, disabled }: { routine: Routine; disabled: boo
 						type="time"
 						aria-label="Time"
 						disabled={disabled}
-						value={timeInputValue(compact.time.hour * 60 + compact.time.minute)}
-						onChange={event => {
-							const minutes = minutesOfTimeInput(event.target.value);
-							if (minutes !== null) save({ ...compact, time: { hour: Math.floor(minutes / 60), minute: minutes % 60 } });
-						}}
+						value={time ?? timeInputValue(compact.time.hour * 60 + compact.time.minute)}
+						onChange={event => setTime(event.target.value)}
+						onBlur={saveTime}
+						onKeyDown={event => event.key === "Enter" && saveTime()}
 						className={cn(FIELD, "h-7 w-auto tabular-nums")}
 					/>
 				)}

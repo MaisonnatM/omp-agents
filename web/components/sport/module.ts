@@ -81,7 +81,7 @@ export const SPORT_PAGE: StoredPageModule<"sport", SportRoute, SportState, Sport
 	},
 	shortcuts: {
 		category: "Sport",
-		goTo: { label: "Go to your sport week", command: "Go to sport", keys: [] },
+		goTo: { label: "Go to your sport week", command: "Go to sport", keys: [{ goTo: "s" }] },
 		rows: [
 			{ id: "sportPreviousDay", label: "Sport week: open the day before", keys: [{ chord: { key: "ArrowLeft" }, scope: "outside-fields" }] },
 			{ id: "sportNextDay", label: "Sport week: open the day after", keys: [{ chord: { key: "ArrowRight" }, scope: "outside-fields" }] },

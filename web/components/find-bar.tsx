@@ -192,7 +192,7 @@ export function FindBar({ root: rootRef, enabled, label, className }: FindBarPro
 			<div
 				role="search"
 				className={cn(
-					"pointer-events-auto flex h-9 w-96 max-w-full items-center gap-1.5 rounded-2xl border border-border bg-popover/95 pr-1 pl-3 text-popover-foreground shadow-sm backdrop-blur focus-within:ring-1 focus-within:ring-[color:var(--focus-ring,#6B97FF)]",
+					"pointer-events-auto flex h-9 w-96 max-w-full items-center gap-1.5 rounded-2xl border border-border bg-popover/95 pr-1 pl-3 text-popover-foreground shadow-sm backdrop-blur focus-within:ring-1 focus-within:ring-[color:var(--focus-ring)]",
 					missing && "border-destructive/60 focus-within:ring-destructive/60",
 				)}
 			>

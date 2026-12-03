@@ -1,6 +1,5 @@
 /** `Transcript`, a session's messages, thinking, and tool calls as rendered in a pane. */
-import { IconAiBotHead, IconArrowCornerDownLeft, IconArrowRotateCounterClockwise, IconArrowsRepeat, IconBrain, IconBubbleAlert, IconBubbleQuestion, IconBug, IconChainLink1, IconChip, IconCircleCheck, IconCircleX, IconCode, IconCodeBrackets, IconConsole, IconEyeOpen, IconFileEdit, IconFileText, IconFlag1, IconFolderOpen, IconGlobe, IconGraduateCap, IconHistory, IconHourglass, IconImac, IconImages1, IconLightBulb, IconNote1, IconPageAdd, IconPageTextSearch, IconPlugin1, IconPullRequest, IconPageSearch, IconShieldCheck, IconShip, IconSparklesTwo, IconTarget, IconTodos, IconToolbox, IconWindowApp } from "central-icons";
-import type { IconComponent } from "@/lib/icon-context";
+import { IconEyeOpen } from "central-icons";
 import { createContext, type KeyboardEvent, memo, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import type { View } from "../../src/shared/sessions";
 import type { PromptFile } from "../../src/shared/prompt-files";
@@ -16,25 +15,24 @@ import {
 	useMessageScroller,
 } from "@/components/ui/message-scroller";
 import { ThinkingIndicator } from "@/components/ui/thinking-indicator";
-import { Trace, TraceCollapsible, TraceCollapsibleContent, TraceCollapsibleTrigger, TraceIcon, TraceLine, TraceTitle } from "@/components/ui/trace";
-import { Tooltip } from "@/components/ui/tooltip";
+import { QUICK_TOOLTIP_DELAY, Tooltip } from "@/components/ui/tooltip";
 import { useIcon } from "@/lib/icon-context";
 import { cn } from "@/lib/utils";
 import { activityControl } from "../activity";
 import { openArtifact, type ShownArtifact, useShownArtifact } from "../artifact-requests";
 import { type Artifact, savedArtifact, versionNumber } from "../artifacts-model";
-import { durationWords } from "../routines-model";
-import { useSecond } from "../use-minute";
 import type { ReplyThreads } from "../threads";
 import { ThreadButton, ThreadChip } from "./thread-actions";
 import { mediaSrc } from "../api";
 import { hashForView, sameView } from "../routing";
+import { useShortcuts } from "../shortcuts";
 import type { StartOf } from "../starts";
 import { useArtifacts, usePaneLoaded, useTranscript } from "../pane-store";
 import { revealed, useReveal } from "../message-reveal";
-import { type Block, EMPTY_TRANSCRIPT, type ForkPoint, type GroupItem, replacingPrompt, resendOf, type ToolItem, transcriptModel, withEditedPrompt } from "../transcript-view";
+import { type Block, EMPTY_TRANSCRIPT, type ForkPoint, replacingPrompt, resendOf, transcriptModel, withEditedPrompt } from "../transcript-view";
 import { useAction } from "../use-action";
 import { useCopy } from "../use-copy";
+import { ActivityGroup, ActivityVisibility, OpenImage, ToolsExpanded } from "./activity-group";
 import { ArtifactCard } from "./artifact-card";
 import { AttachedFileDialog } from "./file-dialog";
 import { PromptFileChips } from "./prompt-file-chips";
@@ -46,209 +44,17 @@ import { TranscriptMinimap } from "./transcript-minimap";
 import { latestReviewPages, requestReview } from "../review-pages";
 import { BROWSER_AVAILABLE } from "./browser-panel";
 
-/** omp's tool names (`pi-coding-agent/src/tools/builtin-names.ts`, plus its optional and extension tools). */
-const TOOL_ICON: Record<string, IconComponent> = {
-	read: IconFileText,
-	write: IconPageAdd,
-	edit: IconFileEdit,
-	ast_edit: IconArrowsRepeat,
-	ast_grep: IconPageSearch,
-	bash: IconConsole,
-	eval: IconCode,
-	grep: IconPageTextSearch,
-	glob: IconFolderOpen,
-	find: IconFolderOpen,
-	lsp: IconCodeBrackets,
-	debug: IconBug,
-	ida: IconChip,
-	ask: IconBubbleQuestion,
-	task: IconAiBotHead,
-	wait: IconHourglass,
-	yield: IconArrowCornerDownLeft,
-	todo: IconTodos,
-	goal: IconTarget,
-	think: IconLightBulb,
-	web_search: IconGlobe,
-	web_fetch: IconChainLink1,
-	fetch: IconChainLink1,
-	browser: IconWindowApp,
-	computer: IconImac,
-	generate_image: IconImages1,
-	github: IconPullRequest,
-	ship_stage: IconShip,
-	artifact: IconSparklesTwo,
-	checkpoint: IconFlag1,
-	rewind: IconHistory,
-	context_notes: IconNote1,
-	new_context: IconArrowRotateCounterClockwise,
-	security_scan: IconShieldCheck,
-	memory_edit: IconBrain,
-	retain: IconBrain,
-	recall: IconBrain,
-	reflect: IconBrain,
-	learn: IconGraduateCap,
-	manage_skill: IconSparklesTwo,
-	proc_kill: IconCircleX,
-	report_issue: IconBubbleAlert,
-};
-
 export const NOTICE_TONE: Record<Extract<Item, { kind: "notice" }>["level"], string> = {
 	info: "text-muted-foreground",
-	warning: "text-amber-600 dark:text-amber-400",
-	error: "text-red-600 dark:text-red-400",
+	warning: "text-warning-foreground",
+	error: "text-destructive",
 };
-
-/** Whether finished tool groups show their steps. The tools shortcut flips it for every pane. */
-export const ToolsExpanded = createContext(false);
-
-/** Whether tool rows and thinking text stay hidden. Each choice is this browser's, and every pane shares it. */
-export interface ActivityVisibility {
-	hideTools: boolean;
-	hideThinking: boolean;
-	toggleTools: () => void;
-	toggleThinking: () => void;
-}
-
-export const ActivityVisibility = createContext<ActivityVisibility>({
-	hideTools: false,
-	hideThinking: false,
-	toggleTools: () => {},
-	toggleThinking: () => {},
-});
-
-export const HIDE_TOOL_CALLS_KEY = "omp-agents.hide-tool-calls";
-export const HIDE_THINKING_KEY = "omp-agents.hide-thinking";
 
 /** How long a resize of the transcript's lane rests before its rows lay out again at the new width. */
 const RESIZE_REST_MS = 150;
 
-/** Opens the transcript's image viewer at image `at` of prompt or tool item `id`; outside a `Transcript` it does nothing. */
-const OpenImage = createContext<(id: string, at: number) => void>(() => {});
 /** Opens a prompt's attached file in the transcript's dialog; outside a `Transcript` it does nothing. */
 const OpenFile = createContext<(file: PromptFile) => void>(() => {});
-
-/** The images a tool's result returned, as thumbnails under its line; one opens large in the transcript's viewer. */
-function ToolImages({ id, srcs, tool }: { id: string; srcs: string[]; tool: string }) {
-	const openImage = useContext(OpenImage);
-	const label = (index: number): string => `Image ${index + 1} from ${tool}`;
-	return (
-		<span className="-mt-1 ml-6 flex flex-wrap gap-1.5" data-tool-images>
-			{srcs.map((src, index) => (
-				// A result's images never change, so their order names them.
-				<button
-					{...activityControl("media-viewer.open")}
-					key={index}
-					type="button"
-					aria-label={`Open ${label(index).toLowerCase()}`}
-					onClick={() => openImage(id, index)}
-					className="cursor-zoom-in overflow-hidden rounded-md outline-1 -outline-offset-1 outline-black/10 dark:outline-white/10"
-				>
-					<img src={mediaSrc(src)} alt={label(index)} loading="lazy" className="h-32 max-w-60 object-contain" />
-				</button>
-			))}
-		</span>
-	);
-}
-
-/** A running group's title, its time counting up each second from `from`; only it listens to the second's timer, so the group's lines skip each tick. */
-function WorkingTitle({ from }: { from: number | null }) {
-	// The shared clock's time is as old as its last tick when nothing else listens; the mount time holds until it ticks.
-	const [mounted] = useState(Date.now);
-	const now = Math.max(useSecond(), mounted);
-	const took = from !== null && now >= from ? durationWords(now - from) : null;
-	return <TraceTitle>{took ? `Working for ${took}` : "Working"}</TraceTitle>;
-}
-
-/** One line of an activity group: a narration, a thought, or a tool call. Memoized on its item, which a token leaves as it is unless the token is its own. */
-const ActivityEntry = memo(function ActivityEntry({ entry }: { entry: GroupItem }) {
-	if (entry.kind === "assistant") {
-		return (
-			<div className="py-1 text-sm" data-item="narration">
-				<MessageMarkdown text={entry.text} />
-			</div>
-		);
-	}
-	if (entry.kind === "thinking") {
-		return (
-			<TraceCollapsible defaultOpen>
-				<TraceCollapsibleTrigger>
-					<TraceLine status={entry.streaming ? "running" : undefined}>
-						<TraceIcon>
-							<IconBrain />
-						</TraceIcon>
-						<TraceTitle>{entry.streaming ? "Thinking" : "Thought"}</TraceTitle>
-					</TraceLine>
-				</TraceCollapsibleTrigger>
-				<TraceCollapsibleContent className="text-[13px]">
-					<div data-thinking={entry.streaming ? "live" : "done"}>
-						<MessageMarkdown text={entry.text} />
-					</div>
-				</TraceCollapsibleContent>
-			</TraceCollapsible>
-		);
-	}
-	const Icon = Object.hasOwn(TOOL_ICON, entry.name) ? TOOL_ICON[entry.name]! : entry.name.startsWith("mcp__") ? IconPlugin1 : IconToolbox;
-	return (
-		<>
-			<TraceLine status={entry.status === "ok" ? undefined : entry.status}>
-				<TraceIcon>
-					<Icon />
-				</TraceIcon>
-				<TraceTitle>
-					{entry.name}
-					{entry.summary && <span className="text-muted-foreground/70"> {entry.summary}</span>}
-				</TraceTitle>
-			</TraceLine>
-			{entry.images && <ToolImages id={entry.id} srcs={entry.images} tool={entry.name} />}
-		</>
-	);
-});
-
-/**
- * A turn's work: its tool calls, thinking, and the messages between them, under a line that says how long it worked.
- * `from` and `to` as on its {@link Block}.
- */
-export const ActivityGroup = memo(function ActivityGroup({ entries, from, to }: { entries: GroupItem[]; from: number | null; to: number | null }) {
-	const expanded = useContext(ToolsExpanded);
-	const { hideTools, hideThinking } = useContext(ActivityVisibility);
-	const LoaderIcon = useIcon("loader");
-	const tools = entries.filter((entry): entry is ToolItem => entry.kind === "tool");
-	const running =
-		tools.some(tool => tool.status === "running") || entries.some(entry => entry.kind !== "tool" && entry.streaming);
-	const failed = tools.filter(tool => tool.status === "error").length;
-	// A group that returned images stays open, so its images stay in sight.
-	const pinned = tools.some(tool => tool.images);
-	// Open while running, else as `expanded` says; a manual toggle wins until `expanded` flips.
-	const [toggle, setToggle] = useState<{ open: boolean; expanded: boolean } | null>(null);
-	const open = toggle?.expanded === expanded ? toggle.open : running || expanded || pinned;
-	const end = to ?? Math.max(...entries.map(entry => entry.at ?? 0));
-	const took = from !== null && end >= from ? durationWords(end - from) : null;
-	const ran = tools.length ? `${tools.length} tool${tools.length === 1 ? "" : "s"}${failed ? `, ${failed} failed` : ""}` : "";
-	const visible = entries.filter(entry =>
-		entry.kind === "thinking" ? !hideThinking : entry.kind === "tool" ? !hideTools : entry.text.trim() !== "",
-	);
-	return (
-		<TraceCollapsible open={open} onOpenChange={next => setToggle({ open: next, expanded })} className="max-w-2xl self-start">
-			<TraceCollapsibleTrigger {...activityControl("transcript.activity-group")}>
-				<TraceLine status={running ? "running" : undefined}>
-					<TraceIcon>{running ? <LoaderIcon className="animate-spin" /> : tools.length ? <IconCircleCheck /> : <IconBrain />}</TraceIcon>
-					{running ? (
-						<WorkingTitle from={from} />
-					) : (
-						<TraceTitle>{took ? `Worked for ${took}${ran && ` · ${ran}`}` : ran ? `Ran ${ran}` : "Thought"}</TraceTitle>
-					)}
-				</TraceLine>
-			</TraceCollapsibleTrigger>
-			<TraceCollapsibleContent>
-				<Trace>
-					{visible.map(entry => (
-						<ActivityEntry key={entry.id} entry={entry} />
-					))}
-				</Trace>
-			</TraceCollapsibleContent>
-		</TraceCollapsible>
-	);
-});
 
 /**
  * One row of the transcript. A settled row, any row but the last, skips its layout and paint while it is off screen,
@@ -316,7 +122,7 @@ function CopyButton({ text, label = "Copy message" }: { text: string; label?: st
 	const CheckIcon = useIcon("check");
 	const Icon = copied ? CheckIcon : CopyIcon;
 	return (
-		<Tooltip content={copied ? "Copied" : label}>
+		<Tooltip content={copied ? "Copied" : label} delayDuration={QUICK_TOOLTIP_DELAY}>
 			<Button
 				variant="ghost"
 				size="icon-compact"
@@ -351,13 +157,13 @@ function ForkButton({ point, forking, disabled, onFork }: { point: ForkPoint; fo
 			{forking ? <LoaderIcon className="animate-spin" /> : <BranchIcon />}
 		</Button>
 	);
-	return <Tooltip content={title} disabled={disabled}>{button}</Tooltip>;
+	return <Tooltip content={title} disabled={disabled} delayDuration={QUICK_TOOLTIP_DELAY}>{button}</Tooltip>;
 }
 
 function EditButton({ onEdit }: { onEdit: () => void }) {
 	const PencilIcon = useIcon("pencil");
 	return (
-		<Tooltip content="Edit and resend (or double-click the message)">
+		<Tooltip content="Edit and resend (or double-click the message)" delayDuration={QUICK_TOOLTIP_DELAY}>
 			<Button variant="ghost" size="icon-compact" aria-label="Edit message" onClick={onEdit}>
 				<PencilIcon />
 			</Button>
@@ -368,7 +174,7 @@ function EditButton({ onEdit }: { onEdit: () => void }) {
 /** Opens the pages a reply's `review-pages` fence lists as tabs of the session's Browser. */
 function ReviewButton({ onReview }: { onReview: () => void }) {
 	return (
-		<Tooltip content="Review visuals in the Browser">
+		<Tooltip content="Review visuals in the Browser" delayDuration={QUICK_TOOLTIP_DELAY}>
 			<Button {...activityControl("browser.review-visuals")} variant="ghost" size="icon-compact" aria-label="Review visuals" onClick={onReview}>
 				<IconEyeOpen />
 			</Button>
@@ -489,8 +295,8 @@ interface MessageRowProps {
 	editor?: ReactNode;
 	/** The live session whose Browser a reply's **Review visuals** opens its pages in, or `null` where there is none. */
 	browser: string | null;
-	/** It took the place of a pending prompt already on screen, so it shows at once without its entrance motion. */
-	replacing: boolean;
+	/** It shows without its entrance motion: it took the place of a pending prompt already on screen, or it was in the history the transcript loaded with. */
+	still: boolean;
 	/** It is not the transcript's last row, so it may skip layout while off screen. */
 	settled: boolean;
 	onFork?: (itemId: string, point: ForkPoint) => void;
@@ -501,7 +307,7 @@ interface MessageRowProps {
 
 /** One message with its actions. Every prop keeps its identity while the message is unchanged, so a streamed token renders only the row it extends. */
 const MessageRow = memo(function MessageRow({
-	item, copyable, forkAt, prefill, forking, forkDisabled, failed, threadAt, threadStarting, threadDisabled, threads, editAt, editor, browser, replacing, settled, onFork, onThread, onOpenThread, onEditing,
+	item, copyable, forkAt, prefill, forking, forkDisabled, failed, threadAt, threadStarting, threadDisabled, threads, editAt, editor, browser, still, settled, onFork, onThread, onOpenThread, onEditing,
 }: MessageRowProps) {
 	const copied = copyText(item);
 	const openImage = useContext(OpenImage);
@@ -516,7 +322,7 @@ const MessageRow = memo(function MessageRow({
 		// The dimming sits on the wrapper: the message's entrance motion sets its own inline opacity.
 		<Row messageId={item.id} settled={settled} className={cn(pending && "opacity-60")}>
 			<ChatMessage
-				{...(replacing ? { initial: false } : {})}
+				{...(still ? { initial: false } : {})}
 				from={item.kind}
 				time={item.kind === "user" ? (item.from ?? undefined) : undefined}
 				files={files && <PromptFileChips files={files} onOpen={openFile} />}
@@ -590,6 +396,11 @@ export const Transcript = memo(function Transcript({ view, working, fork, onFork
 	// each frame of it.
 	const expanded = useContext(ToolsExpanded);
 	const paneFocused = useContext(PaneFocused);
+	// Messages enter with motion only once the view's history has loaded: the rows it loaded with show at once, and a
+	// new message after them slides in. Kept by view, so a pane that switches sessions shows the new history still.
+	const [enteringFor, setEnteringFor] = useState<string | null>(null);
+	useEffect(() => setEnteringFor(loaded ? hashForView(view) : null), [loaded, view]);
+	const entering = enteringFor === hashForView(view);
 	const { hideTools, hideThinking } = useContext(ActivityVisibility);
 	const [laneWidth, setLaneWidth] = useState(0);
 	const laneRef = useRef<HTMLDivElement>(null);
@@ -667,7 +478,13 @@ export const Transcript = memo(function Transcript({ view, working, fork, onFork
 	const here = fork && sameView(fork.op.view, view) ? fork : null;
 	const threadHere = threads?.start && sameView(threads.start.op.view, view) ? threads.start : null;
 	const revealId = useReveal(view);
-	const { scrollToMessage } = useMessageScroller();
+	const { scrollToMessage, scrollToEnd } = useMessageScroller();
+	useShortcuts({
+		scrollToEnd: () => {
+			if (!paneFocused) return false;
+			scrollToEnd();
+		},
+	});
 	// The command palette opened this view at a match. Scroll once the whole transcript has loaded, a frame after the
 	// scroller places it at its end, so that placement does not undo the scroll. The reveal ends when the scroll lands,
 	// or at once when the loaded transcript lacks the message; a scroller that has not measured it yet retries on the next render.
@@ -683,7 +500,7 @@ export const Transcript = memo(function Transcript({ view, working, fork, onFork
 	// React skips it without building or comparing its props. Anything else a row reads starts a new cache.
 	const rowCache = useRef<RowCache | null>(null);
 	const cache = (rowCache.current = rowCacheFor(rowCache.current, [
-		forks, replies, editing, submitted, resendError, working, fork, threads, editable, view, replacing, onFork, beginEditing, resend.run, artifacts, shownArtifact,
+		forks, replies, editing, submitted, resendError, working, fork, threads, editable, view, replacing, entering, onFork, beginEditing, resend.run, artifacts, shownArtifact,
 	]));
 
 	const itemRow = (item: Extract<Block, { kind: "item" }>["item"], settled: boolean): ReactNode => {
@@ -729,7 +546,7 @@ export const Transcript = memo(function Transcript({ view, working, fork, onFork
 					/>
 				) : undefined}
 				browser={BROWSER_AVAILABLE && view.kind === "live" ? view.instanceId : null}
-				replacing={item.id === replacing}
+				still={item.id === replacing || !entering}
 				settled={settled}
 				onFork={onFork}
 				onThread={threads?.onStart}
@@ -773,7 +590,9 @@ export const Transcript = memo(function Transcript({ view, working, fork, onFork
 					<FindBar root={laneRef} enabled={paneFocused} label="Find in conversation" className="conversation-lane px-3" />
 					<TranscriptMinimap turns={model.outline} />
 					<PromptHistory view={view} turns={model.outline} />
-					<MessageScrollerButton {...activityControl("transcript.scroll-to-bottom")} />
+					<Tooltip content="Jump to latest" delayDuration={QUICK_TOOLTIP_DELAY} side="top">
+						<MessageScrollerButton {...activityControl("transcript.scroll-to-bottom")} />
+					</Tooltip>
 				</MessageScroller>
 			</div>
 			{shownImage && (

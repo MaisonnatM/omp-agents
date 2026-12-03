@@ -1,4 +1,4 @@
-import { type KeyboardEvent, type ReactNode, useState } from "react";
+import { type KeyboardEvent, type ReactNode, type RefObject, useEffect, useState } from "react";
 import { type Question, type QuestionAnswer, QuestionCard } from "@/components/question-card";
 import { ApprovalCard, KeyHint } from "@/components/ui/approval-card";
 import { Button } from "@/components/ui/button";
@@ -6,7 +6,7 @@ import { PermissionRequest } from "@/components/ui/permission-request";
 import { cn } from "@/lib/utils";
 import type { AskReply, UserAnswer, UserRequest } from "../../src/shared/sessions";
 import { errorText } from "../../src/json";
-import { useShortcuts } from "../shortcuts";
+import { type ShortcutHandler, useShortcuts } from "../shortcuts";
 import { toasts } from "./toaster";
 
 const CONFIRM_ROWS = [{ title: "Yes" }, { title: "No" }];
@@ -115,6 +115,20 @@ interface UserRequestCardProps {
 	onAnswer: (answer: UserAnswer) => Promise<void>;
 	/** Whether 1 to 9 pick this card's options: only in the focused pane, so a key never answers another pane's question. */
 	shortcuts: boolean;
+	/** Where the card leaves what 1 to 9 do while they pick its options, for the composer, which answers with them while its draft is empty; `null` while they pick none. */
+	answerKeys?: RefObject<ShortcutHandler | null>;
+}
+
+/** 1 to 9 pick the card's options with `answer` page-wide while `on`, and the composer is handed the same answer through `answerKeys`. */
+function useAnswerKeys(on: boolean, answer: ShortcutHandler, answerKeys: RefObject<ShortcutHandler | null> | undefined): void {
+	useShortcuts(on ? { answer } : {});
+	useEffect(() => {
+		if (!answerKeys) return;
+		answerKeys.current = on ? answer : null;
+		return () => {
+			answerKeys.current = null;
+		};
+	});
 }
 
 /** Sends one answer at a time: the roster drops an answered request a moment later, and until then the card ignores more input. */
@@ -163,7 +177,7 @@ export function UserRequestCard(props: UserRequestCardProps) {
 	return request.kind === "ask" ? <AskCard {...props} request={request} /> : <StepCard {...props} request={request} />;
 }
 
-function StepCard({ request, queued, onAnswer, shortcuts }: UserRequestCardProps & { request: StepRequest }) {
+function StepCard({ request, queued, onAnswer, shortcuts, answerKeys }: UserRequestCardProps & { request: StepRequest }) {
 	const { sent, reply } = useReply(onAnswer);
 	const [picked, setPicked] = useState<number | null>(null);
 	const question = questionOf(request);
@@ -173,15 +187,13 @@ function StepCard({ request, queued, onAnswer, shortcuts }: UserRequestCardProps
 		const answer = answerOf(request, choice);
 		if (answer) reply(answer);
 	};
-	useShortcuts(
-		shortcuts
-			? {
-					answer: key => {
-						if (question.kind !== "options" || key >= question.options.length) return false;
-						choose({ kind: "option", index: key });
-					},
-				}
-			: {},
+	useAnswerKeys(
+		shortcuts,
+		key => {
+			if (question.kind !== "options" || key >= question.options.length) return false;
+			choose({ kind: "option", index: key });
+		},
+		answerKeys,
 	);
 	const cancelOnEscape = (event: KeyboardEvent): void => {
 		if (event.key !== "Escape") return;
@@ -265,7 +277,7 @@ function StepCard({ request, queued, onAnswer, shortcuts }: UserRequestCardProps
  * A whole `ask` call, one question at a time. A single-select pick moves to the next question; a multi-select question
  * toggles its rows and moves on with its button. The last question sends every answer at once, as omp takes them.
  */
-function AskCard({ request, queued, onAnswer, shortcuts }: UserRequestCardProps & { request: AskRequest }) {
+function AskCard({ request, queued, onAnswer, shortcuts, answerKeys }: UserRequestCardProps & { request: AskRequest }) {
 	const { sent, reply } = useReply(onAnswer);
 	const [step, setStep] = useState(0);
 	const [replies, setReplies] = useState<AskReply[]>(() => request.questions.map(question => ({ id: question.id, selected: [], custom: null })));
@@ -332,15 +344,13 @@ function AskCard({ request, queued, onAnswer, shortcuts }: UserRequestCardProps 
 		const selected = current.selected.includes(label) ? current.selected.filter(existing => existing !== label) : [...current.selected, label];
 		setReplies(update({ ...current, selected }));
 	};
-	useShortcuts(
-		shortcuts && !typing && !freeText
-			? {
-					answer: key => {
-						if (key > question.options.length) return false;
-						choose({ kind: "option", index: key });
-					},
-				}
-			: {},
+	useAnswerKeys(
+		shortcuts && !typing && !freeText,
+		key => {
+			if (key > question.options.length) return false;
+			choose({ kind: "option", index: key });
+		},
+		answerKeys,
 	);
 
 	const back = step > 0 && (

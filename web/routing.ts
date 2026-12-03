@@ -42,12 +42,12 @@ export type PullRequestsRoute = { target: null } | { target: PullRequest; files:
 /** What a workspace section's header says it shows: `workspace` with a workspace picked, `none` with all workspaces. */
 const AS_LOADED = { workspace: "As a session in this workspace loads them", none: "Your user files only, for all workspaces" };
 
-/** The settings sidebar's labelled groups, in its order. */
+/** The settings sidebar's labelled groups, in its order: what you change most first, the usage reports last. */
 export const SETTINGS_GROUPS = [
-	{ value: "usage", label: "Usage" },
 	{ value: "general", label: "General" },
-	{ value: "connections", label: "Connections" },
 	{ value: "workspace", label: "This workspace" },
+	{ value: "connections", label: "Connections" },
+	{ value: "usage", label: "Usage" },
 ] as const;
 
 export type SettingsGroup = (typeof SETTINGS_GROUPS)[number]["value"];
@@ -61,9 +61,6 @@ export const SETTINGS_GROUP_LABEL = Object.fromEntries(SETTINGS_GROUPS.map(group
  * them, and its header says so in `meta`; a section of any other group is the same whatever the workspace.
  */
 export const SETTINGS_SECTIONS = [
-	{ value: "analytics", label: "Analytics", icon: IconChart3, group: "usage", keywords: ["usage", "cost", "tokens", "spend"] },
-	{ value: "activity", label: "Activity", icon: IconCursorClick, group: "usage", keywords: ["features", "used", "time"] },
-	{ value: "resources", label: "Resources", icon: IconChip, group: "usage", keywords: ["memory", "ram", "swap", "pressure", "jetsam", "processes", "stop"] },
 	{ value: "preferences", label: "Preferences", icon: IconSettingsSliderHor, group: "general", keywords: ["theme", "dark mode", "notifications", "sound", "sidebar tabs", "transcript", "idle processes", "idle sessions"] },
 	{ value: "keyboard", label: "Keyboard", icon: IconKeyboard, group: "general", keywords: ["shortcuts", "keys", "hotkeys", "keybindings"] },
 	{ value: "modules", label: "Modules", icon: IconWidgets, group: "general", keywords: [...MODULE_LIST.map(({ tab }) => tab.label.toLowerCase()), "turn off", "enable", "disable", "add", "new"] },
@@ -72,10 +69,6 @@ export const SETTINGS_SECTIONS = [
 	{ value: "phone", label: "Phone access", icon: IconPhone, group: "general", keywords: ["tailscale", "mobile", "pair", "qr"] },
 	{ value: "storage", label: "Storage", icon: IconStorage, group: "general", keywords: ["disk", "space", "gc", "cleanup", "archive", "compress", "sandboxes"] },
 	{ value: "whats-new", label: "What's new", icon: IconSparklesTwo, group: "general", keywords: ["changelog", "update", "release notes"] },
-	{ value: "providers", label: "Providers", icon: IconKey1, group: "connections", keywords: ["login", "sign in", "accounts", "api key", "quota"] },
-	{ value: "integrations", label: "Integrations", icon: IconPlugin1, group: "connections", keywords: ["slack", "github", "connect"] },
-	{ value: "mcp-servers", label: "MCP servers", icon: IconBlocks, group: "connections", keywords: ["mcp", "tools"] },
-	{ value: "source-control", label: "Source control", icon: IconMerged, group: "connections", keywords: ["github", "gh", "pull", "merge"] },
 	{ value: "models", label: "Models", icon: IconDirection1, group: "workspace", keywords: ["roles", "fallback", "retry"], meta: AS_LOADED },
 	{ value: "agents", label: "Agents", icon: IconAiBotHead, group: "workspace", keywords: ["subagents", "delegation", "concurrency", "isolation"], meta: { workspace: "Preview of a new session in this workspace", none: "Preview of a new session with user defaults only" } },
 	{ value: "omp", label: "omp settings", icon: IconSettingsSliderHor, group: "workspace", keywords: ["config", "thinking", "compaction", "advisor", "bash", "lsp", "tools"], meta: AS_LOADED },
@@ -85,12 +78,19 @@ export const SETTINGS_SECTIONS = [
 	{ value: "workflows", label: "Workflows", icon: IconAgentNetwork, group: "workspace", keywords: ["workflow"], meta: { ...AS_LOADED, none: "Your user skills only, for all workspaces" } },
 	{ value: "decisions", label: "Decisions", icon: IconLaw, group: "workspace", keywords: ["records", "adr"], meta: { workspace: "The repository's decision records, read-only", none: "Every workspace, grouped by workspace" } },
 	{ value: "worktrees", label: "Worktrees", icon: IconBranch, group: "workspace", keywords: ["branches", "cleanup"], meta: AS_LOADED },
+	{ value: "providers", label: "Providers", icon: IconKey1, group: "connections", keywords: ["login", "sign in", "accounts", "api key", "quota"] },
+	{ value: "integrations", label: "Integrations", icon: IconPlugin1, group: "connections", keywords: ["slack", "github", "connect"] },
+	{ value: "mcp-servers", label: "MCP servers", icon: IconBlocks, group: "connections", keywords: ["mcp", "tools"] },
+	{ value: "source-control", label: "Source control", icon: IconMerged, group: "connections", keywords: ["github", "gh", "pull", "merge"] },
+	{ value: "analytics", label: "Analytics", icon: IconChart3, group: "usage", keywords: ["usage", "cost", "tokens", "spend"] },
+	{ value: "activity", label: "Activity", icon: IconCursorClick, group: "usage", keywords: ["features", "used", "time"] },
+	{ value: "resources", label: "Resources", icon: IconChip, group: "usage", keywords: ["memory", "ram", "swap", "pressure", "jetsam", "processes", "stop"] },
 ] as const satisfies readonly { value: string; label: string; icon: IconComponent; group: SettingsGroup; keywords: readonly string[]; meta?: { workspace: string; none: string } }[];
 
 export type SettingsSection = (typeof SETTINGS_SECTIONS)[number]["value"];
 
-/** The settings section `segment` names, else Analytics, which bare `#settings`, an unknown section, and nothing remembered open. */
-export const settingsSection = (segment: string | null): SettingsSection => SETTINGS_SECTIONS.find(({ value }) => value === segment)?.value ?? "analytics";
+/** The settings section `segment` names, else Preferences, which bare `#settings`, an unknown section, and nothing remembered open. */
+export const settingsSection = (segment: string | null): SettingsSection => SETTINGS_SECTIONS.find(({ value }) => value === segment)?.value ?? "preferences";
 
 /** The settings sidebar's groups holding a section whose label or a keyword contains `query`, ignoring case, each with those sections in the sidebar's order; `phone` drops Phone access, which a paired phone does not list. */
 export const settingsMatching = (query: string, { phone }: { phone: boolean }) => {

@@ -27,7 +27,7 @@ import { surfaceClasses } from "@/lib/surface-classes";
 import { SurfaceProvider } from "@/lib/surface-context";
 import { useRegionHeight } from "@/hooks/use-region-height";
 import { Button } from "@/components/ui/button";
-import { Tooltip } from "@/components/ui/tooltip";
+import { QUICK_TOOLTIP_DELAY, Tooltip } from "@/components/ui/tooltip";
 import { FilePreviewTile } from "@/components/ui/file-preview-tile";
 import { PromptEditor, type PromptEditorHandle } from "@/components/prompt-editor";
 
@@ -195,7 +195,7 @@ const InputMessage = memo(forwardRef<HTMLDivElement, InputMessageProps>(
     // `shadow-surface-2` supplies the resting edge.
     const EDGE_DROP = "0 1px 1px -0.5px var(--shadow-color)";
     const edgeShadow = dragOver
-      ? `0 0 0 1px #6B97FF, ${EDGE_DROP}`
+      ? `0 0 0 1px var(--focus-ring), ${EDGE_DROP}`
       : focusVisible
         ? `0 0 0 1px color-mix(in oklab, var(--foreground) 20%, transparent), ${EDGE_DROP}`
         : hovered && !disabled
@@ -525,6 +525,7 @@ const InputMessage = memo(forwardRef<HTMLDivElement, InputMessageProps>(
                 content={buttonLabel}
                 shortcut={buttonMode === "stop" ? stopShortcut : ["Enter"]}
                 side="top"
+                delayDuration={QUICK_TOOLTIP_DELAY}
               >
                 <Button
                   type="button"

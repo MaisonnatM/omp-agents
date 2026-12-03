@@ -10,7 +10,7 @@ import { GITHUB_PRESET, MessageMarkdown } from "./message-markdown";
 
 /** What details show before they arrive: the loading line, or the error once the read failed. */
 export function LoadNote({ loading, error }: { loading: string; error: string | null }) {
-	if (error) return <p role="alert" className="text-sm text-red-600 dark:text-red-400">{error}</p>;
+	if (error) return <p role="alert" className="text-sm text-destructive-foreground">{error}</p>;
 	return <p className="text-sm text-muted-foreground">{loading}</p>;
 }
 

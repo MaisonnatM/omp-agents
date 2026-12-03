@@ -46,7 +46,7 @@ function Marker({ index, done, current }: { index: number; done: boolean; curren
 			aria-hidden
 			className={cn(
 				"flex size-6 shrink-0 items-center justify-center rounded-full text-xs font-medium tabular-nums ring-1 transition-colors duration-200 ease-out ring-inset",
-				done ? "bg-emerald-500/15 text-emerald-700 ring-emerald-500/30 dark:text-emerald-400" : current ? "bg-foreground text-background ring-foreground" : "text-muted-foreground ring-border",
+				done ? "bg-success/15 text-success-foreground ring-success/30" : current ? "bg-foreground text-background ring-foreground" : "text-muted-foreground ring-border",
 			)}
 		>
 			{done ? <IconCheckmark1 className="size-3.5" /> : index + 1}
@@ -69,7 +69,7 @@ function ProgressRing({ done, total }: { done: number; total: number }) {
 				strokeLinecap="round"
 				strokeDasharray={circumference}
 				strokeDashoffset={circumference * (1 - done / total)}
-				className="stroke-emerald-500 transition-[stroke-dashoffset] duration-300 ease-out motion-reduce:transition-none"
+				className="stroke-success transition-[stroke-dashoffset] duration-300 ease-out motion-reduce:transition-none"
 			/>
 		</svg>
 	);
@@ -220,7 +220,7 @@ export function GetStarted({ route, vacantHome, firstSession, rosterError, onClo
 			<Dialog open={open} onOpenChange={next => !next && close()}>
 				<DialogBackdrop className="data-ending-style:animate-out data-ending-style:fade-out-0 data-open:animate-in data-open:fade-in-0" />
 				<DialogContent
-					initialFocus="none"
+					initialFocus={() => document.getElementById(titleId)}
 					className="fixed top-1/2 left-1/2 z-50 flex h-[min(42rem,calc(100vh-2rem))] w-[min(56rem,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 overflow-hidden rounded-2xl border bg-popover text-popover-foreground shadow-2xl outline-hidden data-ending-style:animate-out data-ending-style:fade-out-0 data-ending-style:zoom-out-95 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 motion-reduce:animate-none"
 				>
 					<DialogTitle className="sr-only">Set up omp agents</DialogTitle>

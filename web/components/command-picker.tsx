@@ -5,7 +5,7 @@ import { type KeyboardEvent, type ReactNode, type Ref, useContext, useMemo, useR
 import { Button } from "@/components/ui/button";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { Tooltip } from "@/components/ui/tooltip";
+import { QUICK_TOOLTIP_DELAY, Tooltip } from "@/components/ui/tooltip";
 import type { IconComponent } from "@/lib/icon-context";
 import { cn } from "@/lib/utils";
 import type { ControlId } from "../../src/shared/activity";
@@ -23,7 +23,6 @@ export interface PickerItem {
 	/** Drawn before the label, as for an action such as moving the workspace. */
 	icon?: IconComponent;
 	keywords?: string[];
-	title?: string;
 	ariaLabel?: string;
 	/** Draws the check mark, shown when `true`; omit it for an action, like creating a branch, that has nothing to check. */
 	selected?: boolean;
@@ -89,7 +88,7 @@ export function CommandResults({ search, list, empty, disabled, selectionDisable
 						{list.message}
 					</p>
 				) : list.kind === "failed" ? (
-					<p role="alert" className="px-3 py-6 text-center text-sm text-red-600 dark:text-red-400">
+					<p role="alert" className="px-3 py-6 text-center text-sm text-destructive">
 						{list.error}
 					</p>
 				) : (
@@ -102,7 +101,6 @@ export function CommandResults({ search, list, empty, disabled, selectionDisable
 											value={item.value}
 											label={item.value}
 											keywords={item.keywords}
-											title={item.title}
 											aria-label={item.ariaLabel}
 											disabled={disabled || selectionDisabled}
 											onSelect={() => {
@@ -196,7 +194,7 @@ export function CommandPicker({ trigger, icon, chevron = true, ariaLabel, ariaLa
 	return (
 		<Popover open={shown} onOpenChange={change}>
 			{tooltip ? (
-				<Tooltip content={tooltip} shortcut={shortcut && shortcutLabels(shortcut)} side={side ?? "bottom"} forceOpen={shown ? false : undefined} disabled={disabled} wrapperClassName="min-w-0">
+				<Tooltip content={tooltip} shortcut={shortcut && shortcutLabels(shortcut)} side={side ?? "bottom"} delayDuration={QUICK_TOOLTIP_DELAY} forceOpen={shown ? false : undefined} disabled={disabled} wrapperClassName="min-w-0">
 					{button}
 				</Tooltip>
 			) : (

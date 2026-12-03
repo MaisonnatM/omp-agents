@@ -280,7 +280,7 @@ export function DashboardSidebar({ side, panel, onResize, onToggle, address, cla
 	const sliding = !panel.floating && moving;
 	return (
 		<div className={cn("relative h-full shrink-0", className, sliding && cn("transition-[width]", MOTION))} style={{ width: panel.open && !panel.floating ? panel.width : 0, transitionDuration: `${MOTION_MS}ms` }}>
-			{floatingOpen && <button type="button" aria-label={`Hide the ${SIDEBARS[side].name.toLowerCase()} sidebar`} className="fixed inset-0 z-30 cursor-default bg-black/20" onClick={onToggle} />}
+			{floatingOpen && <button type="button" aria-label={`Hide the ${SIDEBARS[side].name.toLowerCase()} sidebar`} className="fixed inset-0 z-30 cursor-default bg-scrim/20" onClick={onToggle} />}
 			{/* The content stays put against the outer edge while the width slides; the toggle sits outside it, so a closed sidebar's toggle is not clipped. */}
 			<div className={cn("flex h-full", side === "right" && "justify-end", !panel.floating && (!panel.open || moving) && "overflow-hidden")}>
 				{/* Closing, it turns inert at once so focus and clicks leave it, and hidden once the width has slid shut. */}

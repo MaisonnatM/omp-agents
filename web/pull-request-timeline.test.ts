@@ -20,6 +20,7 @@ const detail = (fields: Partial<PullRequestDetail> = {}): PullRequestDetail => (
 	additions: 0,
 	deletions: 0,
 	changedFiles: 0,
+	source: null,
 	files: [],
 	checks: "none",
 	checkRuns: [],

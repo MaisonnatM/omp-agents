@@ -46,20 +46,20 @@
   A routine another machine runs, as [Settings sync](settings-sync.md) carries it, reads **Runs on** and that machine's name, with its switch off; turning the switch on moves it to this machine, and its schedules count from then.
   The last line shows the logos of its triggers, its instructions or command, and its last 10 runs as ticks, oldest on the left; pointing at a tick, or focusing it, shows how the run went, when, how long its command took, and what started it.
   Beside the ticks, the row shows what its kept runs' sessions cost together, such as **$0.31 over 8 runs**, and an open run shows its own tokens and cost, such as **12.3k tokens · $0.04**; a command run that starts no session costs nothing.
-  The mark and the tick are green when the run went fine, red when it had an error, blue while its command runs or its session starts, and amber while it waits to start.
-  While a run is under way, the row reads **Running…** over a moving line, which holds still when your system asks to reduce motion.
-  While memory pressure holds a queued run from starting, the row reads **Waiting for memory:** with the reason instead, without the moving line.
+  The mark and the tick are gray when the run went fine, red when it had an error, blue while its command runs or its session starts, and amber while it waits to start.
+  While a run is under way, the row reads **Running…**.
+  While memory pressure holds a queued run from starting, the row reads **Waiting for memory:** with the reason instead.
   On a narrow card, **Run now** shows only its icon and the last run's time leaves the row.
   Click a row to open it in place, which closes the one open before; click a tick to open the row on that run.
   The arrow keys move between the routines' names, and between the ticks of a strip.
-- An open row shows the run it picked, the latest one at first, with what triggered it, its command's output, and its errors.
+- An open row shows the run it picked, the latest one at first, with what triggered it, the last reply of the session it started, its command's output, and its errors.
   A run that started a session reads **Started a session**, a link to that session.
   A triggered run lists each thing it saw, linked to the Slack message or pull request when it can.
   Output longer than 20 lines folds behind **Show output**.
-  Then it shows the routine's instructions or command in full, and its schedule: **Hourly**, **Daily**, **Weekdays**, or **Weekly**, with its time and, for **Weekly**, its day, each saved as you change it.
+  Then it shows the routine's instructions or command in full, and its schedule: **Hourly**, **Daily**, **Weekdays**, or **Weekly**, with its time and, for **Weekly**, its day, each saved as you change it, and the time once you leave its field or press Enter. The change shows at once; if the server refuses it, the old schedule comes back with a message saying why.
   A routine whose schedules fit none of these lists them with no choice picked, and picking one replaces them; its triggers stay.
   **Edit** opens the full editor, and **Delete** asks first, then closes the row.
-  **Run now** runs it at once whatever its schedules, and shows progress until the server starts the session or the command, not until it finishes.
+  **Run now** runs it at once whatever its schedules, and shows progress until the server starts the session or the command, not until it finishes. Its switch flips at once, and flips back with a message if the server refuses.
 - A session the dashboard started can also save or delete the routines of its own Workspace, the main checkout of its worktree, with its `save_routine` and `delete_routine` tools.
 - Routines run only while the dashboard runs.
   A slot missed while the dashboard was closed runs once when it starts again, however many slots it missed.

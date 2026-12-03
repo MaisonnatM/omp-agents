@@ -1,4 +1,4 @@
-/** The page's toasts: the `toasts` queue that shows one from anywhere, `loadingToast` for work that takes a while, `offerUndo` after a delete or a move, and `Toaster`, which stacks them bottom right. */
+/** The page's toasts: the `toasts` queue that shows one from anywhere, `loadingToast` for work that takes a while, `offerUndo` after a delete or a move, and `Toaster`, which stacks them top center. */
 import { IconCrossMedium } from "central-icons";
 import { createToaster, Toast, ToastAction, ToastClose, type ToastData as QueuedToast, ToastDescription, ToastRegion, ToastTitle } from "@ui-sdk/react/toast";
 import { type CSSProperties, type ReactNode, useCallback, useSyncExternalStore } from "react";

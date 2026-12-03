@@ -59,7 +59,7 @@ const SidebarInput = forwardRef<HTMLInputElement, SidebarInputProps>(
           "ring-1 ring-transparent transition-[background-color,box-shadow] duration-80",
           "hover:bg-muted/50 hover:ring-border",
           "focus:bg-card focus:ring-border",
-          "focus-visible:ring-[color:var(--focus-ring,#6B97FF)]",
+          "focus-visible:ring-[color:var(--focus-ring)]",
           size.variant === "compact" ? "h-7" : "h-8",
           size.text,
           shape.input,

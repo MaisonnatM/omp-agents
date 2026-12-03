@@ -6,6 +6,7 @@ import { IconAgentNetwork, IconCheckmark1, IconChevronDownSmall, IconChevronTopS
 import type { IconComponent } from "@/lib/icon-context";
 import { type MouseEvent, type ReactNode, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { Tooltip } from "@/components/ui/tooltip";
 import { type IntegrationsAnswer, MCP_INTEGRATIONS, MCP_SERVICES, type McpIntegrationId, signedIn } from "../../src/shared/accounts";
 import type { StarterKitStatus } from "../../src/shared/readiness";
 import type { GithubStatus } from "../../src/shared/source-control";
@@ -114,9 +115,11 @@ function Disclosure({ item, open, onToggle }: { item: Item; open: boolean; onTog
 				<ul aria-label={item.name} className="pe-8.5">
 					{item.row}
 				</ul>
-				<Button variant="ghost" size="icon-compact" aria-expanded aria-label={`Fold ${item.name}`} className="absolute end-4 top-4" onClick={onToggle}>
-					<IconChevronTopSmall />
-				</Button>
+				<Tooltip content="Fold">
+					<Button variant="ghost" size="icon-compact" aria-expanded aria-label={`Fold ${item.name}`} className="absolute end-4 top-4" onClick={onToggle}>
+						<IconChevronTopSmall />
+					</Button>
+				</Tooltip>
 			</li>
 		);
 	}

@@ -6,10 +6,13 @@ import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "r
 import { errorText } from "../src/json";
 import { cachedAnswer, keepAnswer, readAnswer, type ReadState } from "./reads";
 
+/** What an edit shows over the answer: fixed fields, or fields worked out from what shows beneath it, so an edit over an earlier one that the service refuses drops that one's change. */
+export type EditShown<T> = Partial<T> | ((beneath: T) => Partial<T>);
+
 /** An edit that shows at once, until the service answers it. */
 interface PendingEdit<T> {
 	id: number;
-	shown: Partial<T>;
+	shown: EditShown<T>;
 }
 
 /**
@@ -33,7 +36,7 @@ export type EditableEvent<T> =
 	| ({ url: string } & (
 			| { kind: "read"; data: T; revision: number }
 			| { kind: "unread"; error: string }
-			| { kind: "edited"; id: number; shown: Partial<T> }
+			| { kind: "edited"; id: number; shown: EditShown<T> }
 			| { kind: "saved"; id: number | null; data: T; revision: number }
 			| { kind: "refused"; id: number; error: string }
 	  ));
@@ -72,16 +75,17 @@ export function reduceEditable<T>(state: EditableState<T>, event: EditableEvent<
 
 /** What `state` shows: its confirmed answer with each pending edit over it, in order. */
 export const shownOf = <T>(state: EditableState<T>): T | null =>
-	state.confirmed && state.pending.reduce((data, edit) => ({ ...data, ...edit.shown }), state.confirmed.data);
+	state.confirmed && state.pending.reduce((data, { shown }) => ({ ...data, ...(typeof shown === "function" ? shown(data) : shown) }), state.confirmed.data);
 
 export interface Editable<T> extends ReadState<T> {
 	/** Why the service refused the last edit; `null` once another edit starts. */
 	saveError: string | null;
 	/**
 	 * Shows `shown` over the answer at once, then calls `send` once every write before it has answered. Its answer
-	 * becomes the confirmed one, with the edits still pending over it; a refusal undoes `shown` and names why.
+	 * becomes the confirmed one, with the edits still pending over it; a refusal undoes `shown` and names why. Settles
+	 * with that reason, or `null` once saved, for a control that shows its own failure.
 	 */
-	edit: (shown: Partial<T>, send: () => Promise<T>) => void;
+	edit: (shown: EditShown<T>, send: () => Promise<T>) => Promise<string | null>;
 	/** Calls `send` in turn with the edits, and shows what it answers; the caller handles its refusal. */
 	write: (send: () => Promise<T>) => Promise<T>;
 	/** Reads again, keeping what shows until the answer arrives. */
@@ -127,15 +131,20 @@ export function useEditableRead<T extends object>(url: string | null, version?: 
 		error: state.error,
 		saveError: state.saveError,
 		edit: (shown, write) => {
-			if (url === null) return;
+			if (url === null) return Promise.resolve(null);
 			const id = ++edits.current;
 			dispatch({ url, kind: "edited", id, shown });
-			send(write).then(
+			return send(write).then(
 				answer => {
 					keepAnswer(url, answer.data);
 					dispatch({ url, kind: "saved", id, ...answer });
+					return null;
 				},
-				(err: unknown) => dispatch({ url, kind: "refused", id, error: errorText(err) }),
+				(err: unknown) => {
+					const error = errorText(err);
+					dispatch({ url, kind: "refused", id, error });
+					return error;
+				},
 			);
 		},
 		write: async write => {

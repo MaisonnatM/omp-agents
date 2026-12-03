@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { PICK_MODE_KEYS } from "../src/shared/desktop-bridge";
-import { createShortcutStack, IS_MAC, pairing, SHORTCUT_CATEGORIES, SHORTCUTS, shortcutBindings, type ShortcutHandlers, shortcutsFor } from "./shortcuts";
+import { createShortcutStack, IS_MAC, pairing, SHORTCUT_CATEGORIES, SHORTCUTS, shortcutBindings, type ShortcutHandlers, type ShortcutId, shortcutsFor } from "./shortcuts";
 
 type Mods = { ctrl?: boolean; alt?: boolean; meta?: boolean; shift?: boolean };
 const keyEvent = (key: string, code: string, mods: Mods = {}) => ({
@@ -38,6 +38,9 @@ test("mod is ⌘ on macOS and Ctrl elsewhere, and a chord needs exactly its modi
 	// The Overview mounts only while it shows, so a first press shows it and the next one, there, reviews the changes.
 	expect(press("G", "KeyG", { ctrl: true, shift: true })).toEqual(["detailsOverview", "reviewChanges"]);
 	expect(pressOn(true, "G", "KeyG", { meta: true, shift: true })).toEqual(["detailsOverview", "reviewChanges"]);
+	expect(pressOn(true, "†", "KeyT", { meta: true, alt: true })).toEqual(["detailsAddTab"]);
+	expect(press("[", "BracketLeft")).toEqual(["olderArtifactVersion"]);
+	expect(press("]", "BracketRight")).toEqual(["newerArtifactVersion"]);
 	expect(press("k", "KeyK", { ctrl: true })).toEqual(["switcher"]);
 	expect(press("e", "KeyE", { ctrl: true })).toEqual(["tools"]);
 	expect(press("E", "KeyE", { ctrl: true, shift: true })).toEqual(["hideTools"]);
@@ -80,7 +83,8 @@ test("⌥1–9 open the sidebar's sessions on macOS, Alt elsewhere, and ⌘1–9
 			expect(shortcutsFor(keyEvent(key, code, mod), null, mac)).toEqual([]);
 			expect(pressOn(mac, azerty[index]!, code, mod)).toEqual([]);
 			expect(shortcutsFor(keyEvent(mac ? option[index]! : key, code, { alt: true }), null, mac)).toEqual([{ id: "jumpToSession", scope: "anywhere", key: index }]);
-			expect(pressOn(mac, key, code)).toEqual(["answer"]);
+			// The empty composer answers too, with the same digit in its own scope.
+			expect(pressOn(mac, key, code)).toEqual(["answer", "answer"]);
 			expect(pressOn(mac, key, code, { ...mod, shift: true })).toEqual([]);
 			expect(pressOn(mac, key, code, { ...mod, alt: true })).toEqual([]);
 			expect(pressOn(mac, key, code, { meta: true, ctrl: true })).toEqual([]);
@@ -97,14 +101,16 @@ test("a letter key that types no ASCII letter matches by its physical key, an AS
 	expect(pressOn(true, "˚", "KeyK", { meta: true })).toEqual(["switcher"]);
 	expect(press("?", "KeyM", { shift: true })).toEqual(["help"]);
 	expect(press("?", "Slash", { shift: true })).toEqual(["help"]);
-	expect(press("/", "Digit7", { shift: true })).toEqual(["focusComposer"]);
+	expect(press("/", "Digit7", { shift: true })).toEqual(["settingsSearch", "focusComposer", "projectsSearch"]);
 	expect(pressOn(true, "÷", "Slash", { meta: true, alt: true })).toEqual(["model"]);
 });
 
 test("Cmd+Enter steers now, Enter queues when running, Cmd+. stops the turn, Option+M dictates, and Cmd+/ attaches files", () => {
-	expect(press("Enter", "Enter", { ctrl: true })).toEqual(["steer", "deliverSteer"]);
+	// Settings, an open routine, and an open project each take Cmd+Enter on their own page.
+	const commandEnter: ShortcutId[] = ["steer", "deliverSteer", "saveEdit", "routinesRunNow", "projectsStartSession"];
+	expect(press("Enter", "Enter", { ctrl: true })).toEqual(commandEnter);
 	expect(press("Enter", "Enter", { meta: true })).toEqual([]);
-	expect(pressOn(true, "Enter", "Enter", { meta: true })).toEqual(["steer", "deliverSteer"]);
+	expect(pressOn(true, "Enter", "Enter", { meta: true })).toEqual(commandEnter);
 	expect(pressOn(true, "Enter", "Enter", { ctrl: true })).toEqual([]);
 	for (const mac of [false, true]) {
 		const mod = mac ? { meta: true } : { ctrl: true };
@@ -124,24 +130,30 @@ test("a key matches only its intended scope, with no Esc interrupt, and Cmd+/ at
 		{ id: "restore", scope: "anywhere", key: 0 },
 		{ id: "browserRestore", scope: "anywhere", key: 0 },
 		{ id: "canvasClose", scope: "anywhere", key: 0 },
+		{ id: "routinesClose", scope: "outside-fields", key: 0 },
 		{ id: "sportJournalClose", scope: "outside-fields", key: 0 },
 		{ id: "memoryProjectClose", scope: "outside-fields", key: 0 },
 		{ id: "memoryGlossaryClose", scope: "outside-fields", key: 0 },
 		{ id: "memoryBookmarksClose", scope: "outside-fields", key: 0 },
+		{ id: "projectsClose", scope: "outside-fields", key: 0 },
 	]);
 	expect(shortcutsFor(keyEvent("/", "Slash", { ctrl: true }), null, false)).toEqual([{ id: "attachFiles", scope: "composer", key: 0 }]);
 	expect(shortcutsFor(keyEvent("/", "Slash", { ctrl: true, alt: true }), null, false)).toEqual([{ id: "model", scope: "anywhere", key: 0 }]);
-	expect(shortcutsFor(keyEvent("/", "Slash"), null, false)).toEqual([{ id: "focusComposer", scope: "outside-fields", key: 0 }]);
+	expect(shortcutsFor(keyEvent("/", "Slash"), null, false)).toEqual([
+		{ id: "settingsSearch", scope: "outside-fields", key: 0 },
+		{ id: "focusComposer", scope: "outside-fields", key: 0 },
+		{ id: "projectsSearch", scope: "outside-fields", key: 0 },
+	]);
 	expect(shortcutsFor(keyEvent("i", "KeyI", { ctrl: true }), null, false)).toEqual([{ id: "focusComposer", scope: "anywhere", key: 1 }]);
 	expect(press("i", "KeyI", { ctrl: true })).toEqual(["focusComposer"]);
 	expect(shortcutsFor(keyEvent("s", "KeyS"), null, false)).toEqual([{ id: "newSession", scope: "outside-fields", key: 1 }]);
 });
 
 test("↓ and ↑, or J and K, step through sessions, pull requests, sport logs, memories, glossary terms, bookmarks, and changed files, and ↑ also takes back a queued message", () => {
-	expect(press("ArrowDown", "ArrowDown")).toEqual(["sessionsNext", "nextPullRequest", "sportJournalNext", "memoryProjectNext", "memoryGlossaryNext", "memoryBookmarksNext", "nextChangedFile"]);
-	expect(press("ArrowUp", "ArrowUp")).toEqual(["dequeue", "sessionsPrevious", "previousPullRequest", "sportJournalPrevious", "memoryProjectPrevious", "memoryGlossaryPrevious", "memoryBookmarksPrevious", "previousChangedFile"]);
-	expect(press("j", "KeyJ")).toEqual(["sessionsNext", "nextPullRequest", "sportJournalNext", "memoryProjectNext", "memoryGlossaryNext", "memoryBookmarksNext", "nextChangedFile"]);
-	expect(press("k", "KeyK")).toEqual(["sessionsPrevious", "previousPullRequest", "sportJournalPrevious", "memoryProjectPrevious", "memoryGlossaryPrevious", "memoryBookmarksPrevious", "previousChangedFile"]);
+	expect(press("ArrowDown", "ArrowDown")).toEqual(["sessionsNext", "nextPullRequest", "sportJournalNext", "memoryProjectNext", "memoryGlossaryNext", "memoryBookmarksNext", "projectsNext", "nextChangedFile"]);
+	expect(press("ArrowUp", "ArrowUp")).toEqual(["dequeue", "sessionsPrevious", "previousPullRequest", "sportJournalPrevious", "memoryProjectPrevious", "memoryGlossaryPrevious", "memoryBookmarksPrevious", "projectsPrevious", "previousChangedFile"]);
+	expect(press("j", "KeyJ")).toEqual(["sessionsNext", "routinesNext", "nextPullRequest", "sportJournalNext", "memoryProjectNext", "memoryGlossaryNext", "memoryBookmarksNext", "projectsNext", "nextChangedFile"]);
+	expect(press("k", "KeyK")).toEqual(["sessionsPrevious", "routinesPrevious", "previousPullRequest", "sportJournalPrevious", "memoryProjectPrevious", "memoryGlossaryPrevious", "memoryBookmarksPrevious", "projectsPrevious", "previousChangedFile"]);
 	expect(shortcutsFor(keyEvent("j", "KeyJ"), null, false).map(({ scope }) => scope)).not.toContain("anywhere");
 });
 
@@ -158,7 +170,10 @@ test("Cmd+[ and Cmd+] go back and forward, Cmd+Alt+↑↓ step through sessions,
 	expect(press("]", "BracketRight", { ctrl: true })).toEqual(["forward"]);
 	expect(press("ArrowUp", "ArrowUp", { ctrl: true, alt: true })).toEqual(["previousSession"]);
 	expect(press("ArrowDown", "ArrowDown", { ctrl: true, alt: true })).toEqual(["nextSession"]);
+	// Option+arrows keep moving the caret by paragraph; Control+Option+arrows step through turns on macOS only, as Ctrl+Alt elsewhere steps through sessions.
 	expect(press("ArrowUp", "ArrowUp", { alt: true })).toEqual([]);
+	expect(pressOn(true, "ArrowUp", "ArrowUp", { ctrl: true, alt: true })).toEqual(["previousTurn"]);
+	expect(pressOn(true, "ArrowDown", "ArrowDown", { ctrl: true, alt: true })).toEqual(["nextTurn"]);
 	expect(press("ArrowUp", "ArrowUp", { alt: true, shift: true })).toEqual(["moveUp"]);
 	expect(press("ArrowDown", "ArrowDown", { alt: true, shift: true })).toEqual(["moveDown"]);
 });
@@ -173,8 +188,9 @@ test("G then W goes to a page only right after a plain G", () => {
 	const after = (previous: string | null, key: string, mods: Mods = {}) => pressOn(false, key, `Key${key.toUpperCase()}`, mods, previous);
 	// R alone switches the Browser's pick mode, and a G before it changes nothing.
 	expect(after("g", "r")).toEqual(["browserPickRegion"]);
+	expect(after("g", "t")).toEqual(["routines"]);
 	expect(after("g", "w")).toEqual(["workspace"]);
-	expect(after("g", "m")).toEqual([]);
+	expect(after("g", "m")).toEqual(["memory"]);
 	expect(pressOn(false, ",", "Comma", {}, "g")).toEqual([]);
 	expect(pressOn(false, ",", "Comma")).toEqual([]);
 	expect(after(null, "n")).toEqual([]);
@@ -190,7 +206,10 @@ test("1 to 9 outside text fields answer the open question, and its handler learn
 	for (const mac of [false, true]) {
 		for (let digit = 1; digit <= 9; digit++) {
 			const key = String(digit);
-			expect(shortcutsFor(keyEvent(key, `Digit${key}`), null, mac)).toEqual([{ id: "answer", scope: "outside-fields", key: digit - 1 }]);
+			expect(shortcutsFor(keyEvent(key, `Digit${key}`), null, mac)).toEqual([
+				{ id: "answer", scope: "outside-fields", key: digit - 1 },
+				{ id: "answer", scope: "composer", key: digit + 8 },
+			]);
 			expect(pressOn(mac, key, `Digit${key}`, { shift: true })).toEqual([]);
 		}
 		expect(pressOn(mac, "0", "Digit0")).toEqual([]);

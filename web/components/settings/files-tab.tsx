@@ -40,7 +40,7 @@ function FileContents({ file, rendered }: { file: ReadOnlyFile; rendered: boolea
 		<p
 			className={cn(
 				"rounded-md border border-dashed border-border px-3 py-6 text-center text-sm",
-				body.state === "unreadable" ? "text-red-600 dark:text-red-400" : "text-muted-foreground",
+				body.state === "unreadable" ? "text-destructive-foreground" : "text-muted-foreground",
 			)}
 		>
 			{body.state === "unreadable" ? NOTES.unreadable(body.error) : NOTES[body.state]()}

@@ -10,7 +10,7 @@ import { isPrivateHost } from "../sessions";
 import { useInlineConfirm } from "../use-inline-confirm";
 import { useDashboardActions, useDashboardStatus } from "./dashboard-context";
 import { Header } from "./page-header";
-import { CRUMB_SEPARATOR, PARENT_CRUMB, SessionIdCopy } from "./session-meta";
+import { CRUMB_SEPARATOR, PARENT_CRUMB } from "./session-meta";
 import { SessionTitle } from "./session-title";
 import { SessionLinks } from "./session-links";
 import type { Subject } from "./subject";
@@ -30,7 +30,7 @@ interface ConversationHeaderProps {
 	onEnd: (instanceId: string) => void;
 	/** Header controls the page adds, such as closing a split pane. */
 	actions?: ReactNode;
-	/** A control the page puts right after the title. */
+	/** A control the page puts right after the title, such as the session's ⋯ menu. */
 	titleAction?: ReactNode;
 }
 
@@ -88,7 +88,6 @@ export function ConversationHeader({ view, subject, onEnd, actions, titleAction 
 			title={title}
 			trailing={
 				<>
-					{subject.kind === "session" && shown && <SessionIdCopy id={shown.sessionId} />}
 					{titleAction}
 					{!goalSet && goal}
 				</>

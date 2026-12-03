@@ -386,7 +386,7 @@ export function RoutineEditor({ initial, workspaces, isNew, connected, saving, o
 						Cancel
 					</Button>
 					{tried && "fix" in result && (
-						<p role="alert" className="text-sm text-red-600 dark:text-red-400">
+						<p role="alert" className="text-sm text-destructive-foreground">
 							{result.fix}
 						</p>
 					)}

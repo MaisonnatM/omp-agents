@@ -11,7 +11,7 @@ import { playSound, useSessionNotifications } from "../../use-attention";
 import { useSkills } from "../../use-skills";
 import { ShownOrderList } from "../shown-order-list";
 import { SkillPicker } from "../skill-picker";
-import { ActivityVisibility } from "../transcript";
+import { ActivityVisibility } from "../activity-group";
 import { LINK, Section } from "./editor";
 import { isWebModuleId } from "../../modules";
 import { useModulesOff } from "../../modules-off";
@@ -21,6 +21,7 @@ import { putJson } from "../../api";
 import { useEditableRead } from "../../editable-read";
 import { type ProcessSettings, STOP_IDLE_CHOICES, STOP_IDLE_SESSION_CHOICES } from "../../../src/shared/processes";
 import { NOTIFICATION_SOUNDS, type NotificationSound } from "../../../src/shared/desktop-bridge";
+import { BackdropSection } from "../new-session-backdrop";
 
 const THEME_OPTIONS: Record<Theme, [string, IconComponent]> = {
 	system: ["System", IconImac],
@@ -30,7 +31,7 @@ const THEME_OPTIONS: Record<Theme, [string, IconComponent]> = {
 
 function ActivitySwitch({ label, shortcut, checked, onToggle }: { label: string; shortcut?: ShortcutId; checked: boolean; onToggle: () => void }) {
 	return (
-		<label className="flex w-fit cursor-pointer items-center gap-2 text-[12px]">
+		<label className="flex w-fit cursor-pointer items-center gap-2 text-xs">
 			<ToggleSwitch checked={checked} onCheckedChange={onToggle} />
 			{label}
 			{shortcut && <span className="text-muted-foreground">{shortcutKeys(shortcut)}</span>}
@@ -38,39 +39,31 @@ function ActivitySwitch({ label, shortcut, checked, onToggle }: { label: string;
 	);
 }
 
-/** The sidebar's tabs in the order they show, each with a switch to hide it and buttons to move it. */
+/** The sidebar's tabs in the order they show, each with a switch to hide it and buttons to move it; a turned-off module's tab is left out, since Settings › Modules is its one switch. */
 function SidebarTabs() {
 	const { layout, setLayout } = useSidebarTabs();
 	const [off] = useModulesOff();
+	const moduleOff = (tab: string): boolean => isWebModuleId(tab) && off.has(tab);
 	return (
-		<Section
-			title="Sidebar tabs"
-			meta="The pages the sidebar lists, in order. A hidden tab's page, command, and links still work. Saved in this app."
-		>
+		<Section title="Sidebar tabs" meta="The pages the sidebar lists, in order. A hidden tab's page, command, and links still work.">
 			<ShownOrderList
 				rows={layout.flatMap(({ tab, hidden }) => {
-					if (ROWLESS_TABS.has(tab)) return [];
+					if (ROWLESS_TABS.has(tab) || moduleOff(tab)) return [];
 					const row = TAB_ROWS[tab];
-					return [{
-						key: tab,
-						label: row.label,
-						shown: !hidden,
-						icon: row.icon,
-						note:
-							isWebModuleId(tab) && off.has(tab) ? (
-								<>
-									Shows only while turned on in{" "}
-									<a href={hashForSettings("modules")} className={LINK}>
-										Settings › Modules
-									</a>
-									.
-								</>
-							) : undefined,
-					}];
+					return [{ key: tab, label: row.label, shown: !hidden, icon: row.icon }];
 				})}
 				onShow={(tab, shown) => setLayout(prev => hideTab(prev, tab, !shown))}
 				onMove={(tab, by) => setLayout(prev => moveTab(prev, tab, by))}
 			/>
+			{layout.some(({ tab }) => moduleOff(tab)) && (
+				<p className="text-xs text-muted-foreground">
+					The tabs of modules turned off in{" "}
+					<a href={hashForSettings("modules")} className={LINK}>
+						Settings › Modules
+					</a>{" "}
+					show here again once turned on.
+				</p>
+			)}
 		</Section>
 	);
 }
@@ -86,7 +79,7 @@ function PinnedSkill({ cwd, workspace }: { cwd: string | null; workspace: string
 	return (
 		<Section
 			title="New sessions"
-			meta={`The first message of every session you start here, a quick action's included, goes through the pinned skill. Saved in this app. ${listed}`}
+			meta={`The first message of every session you start here, a quick action's included, goes through the pinned skill. ${listed}`}
 		>
 			<SkillPicker label="Pinned skill" skills={skills} value={pinned} onPick={pin} />
 			{pinned !== null && skills.error === null && skills.data && !skills.data.skills.some(skill => skill.name === pinned) && (
@@ -108,18 +101,18 @@ function SessionNotifications() {
 	return (
 		<Section
 			title="Notifications"
-			meta="In the desktop app, a system notification when a session asks you something or finishes a turn while this window is not focused; clicking it opens the session. Picking a sound plays it. Saved in this app."
+			meta="In the desktop app, a system notification when a session asks you something or finishes a turn while this window is not focused; clicking it opens the session. Picking a sound plays it."
 		>
 			<div className="space-y-2">
-				<label className="flex w-fit cursor-pointer items-center gap-2 text-[12px]">
+				<label className="flex w-fit cursor-pointer items-center gap-2 text-xs">
 					<ToggleSwitch checked={on} onCheckedChange={setOn} />
 					Notify me when a session needs me
 				</label>
-				<label className="flex w-fit cursor-pointer items-center gap-2 text-[12px] has-[[data-disabled]]:cursor-not-allowed has-[[data-disabled]]:text-muted-foreground">
+				<label className="flex w-fit cursor-pointer items-center gap-2 text-xs has-[[data-disabled]]:cursor-not-allowed has-[[data-disabled]]:text-muted-foreground">
 					<ToggleSwitch checked={turns} onCheckedChange={setTurns} disabled={!on} />
 					Also when a session finishes a turn
 				</label>
-				<div className="flex items-center gap-2 text-[12px]">
+				<div className="flex items-center gap-2 text-xs">
 					<span className={on ? undefined : "text-muted-foreground"}>Sound</span>
 					<Select<NotificationSound> items={SOUND_ITEMS} value={sound} onValueChange={next => next && chooseSound(next)} disabled={!on}>
 						<SelectTrigger aria-label="Notification sound" className="w-fit">
@@ -134,7 +127,7 @@ function SessionNotifications() {
 						</SelectContent>
 					</Select>
 				</div>
-				<label className="flex w-fit cursor-pointer items-center gap-2 text-[12px] has-[[data-disabled]]:cursor-not-allowed has-[[data-disabled]]:text-muted-foreground">
+				<label className="flex w-fit cursor-pointer items-center gap-2 text-xs has-[[data-disabled]]:cursor-not-allowed has-[[data-disabled]]:text-muted-foreground">
 					<ToggleSwitch checked={soundWhenFocused} onCheckedChange={setSoundWhenFocused} disabled={!on || sound === "off"} />
 					Play the sound while this window is focused too
 				</label>
@@ -185,9 +178,9 @@ function IdleStops() {
 		<>
 			<Section
 				title="Stop idle processes"
-				meta="Dev servers, watchers, and services a session starts besides omp. A process stops once every session it serves has been idle that long; hover the CPU at the foot of the left sidebar to see when. Saved on the server."
+				meta="Dev servers, watchers, and services a session starts besides omp. A process stops once every session it serves has been idle that long; hover the CPU at the foot of the left sidebar to see when."
 			>
-				{read.error && <p className="text-xs text-red-600 dark:text-red-400">{read.error}</p>}
+				{read.error && <p className="text-xs text-destructive-foreground">{read.error}</p>}
 				{settings && (
 					<IdleSelect<IdleChoice>
 						label="Stop idle processes"
@@ -196,13 +189,13 @@ function IdleStops() {
 						onChoose={choice => change("stopIdleAfterMinutes", STOP_IDLE_CHOICES.find(each => String(each ?? "off") === choice) ?? null)}
 					/>
 				)}
-				{read.saveError && edited === "stopIdleAfterMinutes" && <p role="alert" className="text-xs text-red-600 dark:text-red-400">{`Not saved: ${read.saveError}`}</p>}
+				{read.saveError && edited === "stopIdleAfterMinutes" && <p role="alert" className="text-xs text-destructive-foreground">{`Not saved: ${read.saveError}`}</p>}
 			</Section>
 			<Section
 				title="Stop idle sessions"
-				meta="Stops a session's omp once it has been idle that long with no subagent still running. It moves to Past with its worktree kept, and Resume picks it back up. Sessions started in a terminal and private sessions keep running. Saved on the server."
+				meta="Stops a session's omp once it has been idle that long with no subagent still running. It moves to Past with its worktree kept, and Resume picks it back up. Sessions started in a terminal and private sessions keep running."
 			>
-				{read.error && <p className="text-xs text-red-600 dark:text-red-400">{read.error}</p>}
+				{read.error && <p className="text-xs text-destructive-foreground">{read.error}</p>}
 				{settings && (
 					<IdleSelect<SessionIdleChoice>
 						label="Stop idle sessions"
@@ -211,7 +204,7 @@ function IdleStops() {
 						onChoose={choice => change("stopIdleSessionsAfterHours", STOP_IDLE_SESSION_CHOICES.find(each => String(each ?? "off") === choice) ?? null)}
 					/>
 				)}
-				{read.saveError && edited === "stopIdleSessionsAfterHours" && <p role="alert" className="text-xs text-red-600 dark:text-red-400">{`Not saved: ${read.saveError}`}</p>}
+				{read.saveError && edited === "stopIdleSessionsAfterHours" && <p role="alert" className="text-xs text-destructive-foreground">{`Not saved: ${read.saveError}`}</p>}
 			</Section>
 		</>
 	);
@@ -223,7 +216,7 @@ export function PreferencesTab({ cwd, workspace }: { cwd: string | null; workspa
 	const { hideTools, hideThinking, toggleTools, toggleThinking } = useContext(ActivityVisibility);
 	return (
 		<>
-			<Section title="Theme" meta="System follows your computer's light or dark setting. Saved in this app.">
+			<Section title="Theme" meta="System follows your computer's light or dark setting.">
 				<RadioGroup
 					aria-label="Theme"
 					value={theme}
@@ -236,7 +229,7 @@ export function PreferencesTab({ cwd, workspace }: { cwd: string | null; workspa
 							<Radio
 								key={option}
 								value={option}
-								className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-md pr-3 pl-2 text-[12px] text-muted-foreground shadow-[0_0_0_1px_var(--border)] outline-none hover:bg-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring data-[checked]:bg-active data-[checked]:text-foreground"
+								className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-md pr-3 pl-2 text-xs text-muted-foreground ring-1 ring-border outline-none hover:bg-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring data-[checked]:bg-active data-[checked]:text-foreground"
 							>
 								<Icon aria-hidden className="size-3.5" />
 								{label}
@@ -245,7 +238,8 @@ export function PreferencesTab({ cwd, workspace }: { cwd: string | null; workspa
 					})}
 				</RadioGroup>
 			</Section>
-			<Section title="Transcript" meta="What each activity group shows under its heading, in every pane. Saved in this app.">
+			<BackdropSection />
+			<Section title="Transcript" meta="What each activity group shows under its heading, in every pane.">
 				<div className="space-y-2">
 					<ActivitySwitch label="Show tool calls" shortcut="hideTools" checked={!hideTools} onToggle={toggleTools} />
 					<ActivitySwitch label="Show thinking" shortcut="hideThinking" checked={!hideThinking} onToggle={toggleThinking} />

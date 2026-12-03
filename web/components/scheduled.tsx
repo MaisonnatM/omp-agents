@@ -6,8 +6,8 @@ import { CONTINUE_PROMPT, type ScheduledChange, type ScheduledSend, type Schedul
 import { DASHBOARD_PROMPT_PREFIX } from "../../src/shared/transcript";
 import { opensWithShortcut } from "./composer";
 import { Button } from "@/components/ui/button";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { Tooltip } from "@/components/ui/tooltip";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger, MenuGroup, MenuGroupLabel, MenuItem } from "@/components/ui/menu";
+import { QUICK_TOOLTIP_DELAY, Tooltip } from "@/components/ui/tooltip";
 import type { IconComponent } from "@/lib/icon-context";
 import { cn } from "@/lib/utils";
 import { whenWords } from "../routines-model";
@@ -46,7 +46,7 @@ function useScheduledEdit(restore: (text: string) => void): Action<[id: string, 
 }
 
 interface ScheduleButtonProps {
-	/** The composer's text; the button shows only once it holds some, and a `!` or `$` command disables it. */
+	/** The composer's text; while blank the button stays, disabled, and a `!` or `$` command disables it too. */
 	draft: string;
 	/** How many files the draft carries; a send keeps text only. */
 	files: number;
@@ -56,22 +56,34 @@ interface ScheduleButtonProps {
 	onSchedule: (when: ScheduleWhen) => void;
 	/** `chevron` sits beside a send button as its "more" menu; `clock` stands alone in an action row. */
 	trigger: ScheduleTrigger;
+	/** Controlled when given, as the command palette's **Send later** opens it. */
+	open?: boolean;
+	onOpenChange?: (open: boolean) => void;
 }
 
 export type ScheduleTrigger = "clock" | "chevron";
 
 const TRIGGERS: Record<ScheduleTrigger, IconComponent> = { clock: IconClockAlert, chevron: IconChevronDownSmall };
 
-/** Send later: when a plan window resets, in an hour, tomorrow morning, or at a time picked by hand. Hidden while the draft is blank, which also closes its menu. */
-export const ScheduleButton = (props: ScheduleButtonProps) => (props.draft.trim() === "" && !props.pending ? null : <ScheduleMenu {...props} />);
+/** Why the draft cannot wait for later, or `null` when it can: a blank draft, attached files, or a `!` or `$` command, which omp runs only from the composer's own path. */
+export function scheduleBlocked(draft: string, files: number): string | null {
+	if (draft.trim() === "") return "Type a message to send later";
+	if (files > 0) return "Attached files cannot wait for later";
+	return opensWithShortcut(draft) ? "A ! or $ command cannot wait for later" : null;
+}
 
-function ScheduleMenu({ draft, files, disabled, pending, onSchedule, trigger }: ScheduleButtonProps) {
+/** Send later: when a plan window resets, in an hour, tomorrow morning, or at a time picked by hand. It always holds its place in the action row, disabled with the reason while the draft cannot wait. */
+export function ScheduleButton({ draft, files, disabled, pending, onSchedule, trigger, open: controlled, onOpenChange }: ScheduleButtonProps) {
 	const Icon = TRIGGERS[trigger];
-	const [open, setOpen] = useState(false);
+	const [inner, setInner] = useState(false);
+	const blocked = pending ? null : scheduleBlocked(draft, files);
+	const open = (controlled ?? inner) && blocked === null && !disabled;
+	const setOpen = (next: boolean): void => {
+		if (controlled === undefined) setInner(next);
+		onOpenChange?.(next);
+	};
 	const plans = useContext(Plans);
 	const now = useMinute();
-	// omp runs `!` and `$` only from the composer's own path, and a scheduled message goes to omp as a plain prompt.
-	const blocked = files > 0 ? "Attached files cannot wait for later" : opensWithShortcut(draft) ? "A ! or $ command cannot wait for later" : null;
 	const choices: { label: string; when: ScheduleWhen }[] = [
 		...resetChoices(plans, now).map(when => ({ label: `When ${when.reset} resets`, when })),
 		{ label: "In 1 hour", when: { at: now + HOUR, reset: null } },
@@ -82,43 +94,38 @@ function ScheduleMenu({ draft, files, disabled, pending, onSchedule, trigger }: 
 		onSchedule(when);
 	};
 	return (
-		<Popover open={open} onOpenChange={setOpen}>
-			<Tooltip content={blocked ?? "Send later"} side="top" forceOpen={open ? false : undefined}>
-				{/* A disabled button takes no pointer events, so the tooltip that says why sits on a wrapper. */}
-				<span className="inline-flex">
-					<PopoverTrigger
-						render={
-							<Button variant="ghost" size="icon-sm" aria-label="Send later" disabled={disabled || blocked !== null} loading={pending} active={open}>
-								<Icon aria-hidden="true" />
-							</Button>
-						}
-					/>
-				</span>
+		<DropdownMenu open={open} onOpenChange={setOpen}>
+			<Tooltip content={blocked ?? "Send later"} side="top" delayDuration={QUICK_TOOLTIP_DELAY} forceOpen={open ? false : undefined} disabled={disabled || blocked !== null}>
+				<DropdownMenuTrigger
+					render={
+						<Button variant="ghost" size="icon-sm" aria-label="Send later" disabled={disabled || blocked !== null} loading={pending} active={open}>
+							<Icon aria-hidden="true" />
+						</Button>
+					}
+				/>
 			</Tooltip>
-			<PopoverContent align="end" side="top" className="w-72 p-1">
-				<p className="px-2 pt-1.5 pb-1 text-xs text-muted-foreground">Send later</p>
-				<ul aria-label="Send later">
+			<DropdownMenuContent align="end" side="top" className="w-72">
+				<MenuGroup>
+					<MenuGroupLabel>Send later</MenuGroupLabel>
 					{choices.map(({ label, when }) => (
-						<li key={label}>
-							<button
-								type="button"
-								onClick={() => pick(when)}
-								className="flex w-full items-baseline gap-2 rounded-sm px-2 py-1.5 text-left text-sm outline-none hover:bg-accent focus-visible:bg-accent"
-							>
-								<span className="min-w-0 flex-1 truncate">{label}</span>
-								<span className="shrink-0 text-xs text-muted-foreground tabular-nums">{whenWords(when.at, now)}</span>
-							</button>
-						</li>
+						<MenuItem key={label} onClick={() => pick(when)} className="items-baseline">
+							<span className="min-w-0 flex-1 truncate">{label}</span>
+							<span className="shrink-0 text-xs text-muted-foreground tabular-nums">{whenWords(when.at, now)}</span>
+						</MenuItem>
 					))}
-				</ul>
+				</MenuGroup>
 				<form
 					onSubmit={event => {
 						event.preventDefault();
-						// React bubbles events through the popover's portal, so a form around the composer would submit too.
+						// React bubbles events through the menu's portal, so a form around the composer would submit too.
 						event.stopPropagation();
 						const value = new FormData(event.currentTarget).get("at");
 						const at = typeof value === "string" ? new Date(value).getTime() : Number.NaN;
 						if (at > Date.now()) pick({ at, reset: null });
+					}}
+					// The menu's arrows and type-ahead would take the time field's keys; Escape still closes the menu.
+					onKeyDown={event => {
+						if (event.key !== "Escape") event.stopPropagation();
 					}}
 					className="mt-1 flex items-center gap-1.5 border-t border-border px-1 pt-2 pb-1"
 				>
@@ -135,8 +142,8 @@ function ScheduleMenu({ draft, files, disabled, pending, onSchedule, trigger }: 
 						Schedule
 					</Button>
 				</form>
-			</PopoverContent>
-		</Popover>
+			</DropdownMenuContent>
+		</DropdownMenu>
 	);
 }
 
@@ -206,7 +213,7 @@ function ScheduledRow({ send, text, now, editing, onEdit }: ScheduledRowProps) {
 			<IconClockAlert aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" />
 			<span className="min-w-0 flex-1">
 				<span className="block truncate">{label}</span>
-				<span className={cn("block truncate text-xs", failed ? "text-red-600 dark:text-red-400" : "text-muted-foreground")}>{stateLabel(send) ?? whenLabel(send, now)}</span>
+				<span className={cn("block truncate text-xs", failed ? "text-destructive" : "text-muted-foreground")}>{stateLabel(send) ?? whenLabel(send, now)}</span>
 			</span>
 			{actions.map(({ name, icon, run }) => (
 				<Tooltip key={name} content={name} side="top">

@@ -1,6 +1,8 @@
 # Send later
 
-- **Send later** sends the composer's message later instead of now, and shows only once the composer holds text: in a live session it is the clock button beside the attach button, and in the new-session draft the chevron beside **Start session**.
+- **Send later** sends the composer's message later instead of now: in a live session it is the clock button beside the attach button, and in the new-session draft the chevron beside **Start session**.
+  It is greyed out while the composer holds no text, and its tooltip says why.
+  The arrow keys move through its menu, and the command menu's **Send later** opens it.
   Its menu offers each plan window that resets later, such as **When Anthropic 5h resets**, used-up windows first, then **In 1 hour**, **Tomorrow morning** at 9:00, and a date and time field with **Schedule**.
   A reset sends one minute after the window resets, so the provider counts the new window when the message arrives.
   The plans are the ones the sidebar's foot shows; see [Plan quota](../architecture/plan-quota.md).

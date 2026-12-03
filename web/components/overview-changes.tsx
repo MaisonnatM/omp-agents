@@ -1,13 +1,18 @@
 /** The Overview tab's Files, Images, and Sources sections: the files the view's agent changed, the images its tools took, and the pages they opened, each a section that folds. */
+import { IconExpandSimple } from "central-icons";
 import { useContext, useMemo, useState } from "react";
+import { sourceLines } from "../../src/shared/file-tiers";
 import type { SessionFacts, View } from "../../src/shared/sessions";
 import { type AgentMedia, type AgentSource, type ChangedFile, lineTotals } from "../../src/shared/transcript";
-import { useShortcuts } from "../shortcuts";
+import { Button } from "@/components/ui/button";
+import { QUICK_TOOLTIP_DELAY, Tooltip } from "@/components/ui/tooltip";
+import { activityControl } from "../activity";
+import { shortcutLabels, useShortcuts } from "../shortcuts";
 import { useChangedFiles, useMedia, useSources } from "../pane-store";
 import { useStoredKeys } from "../stored-state";
 import { ChangedFileList, FileChangesDialog } from "./changed-files-section";
 import { SessionChangesDialog } from "./changes/session-changes-dialog";
-import { LineCounts } from "./line-counts";
+import { SourceLineCounts } from "./line-counts";
 import { MediaStrip } from "./media-section";
 import { OverviewSection } from "./overview-section";
 import { SidebarOpen } from "./sidebar-panel";
@@ -78,12 +83,13 @@ export function ChangesSections({ view, session: { sessionId, cwd, facts }, chan
 	const [shown, setShown] = useState<Shown>(null);
 	const sidebarOpen = useContext(SidebarOpen);
 	const history = shown?.kind === "history" ? files.find(file => file.path === shown.path) : undefined;
+	const lines = useMemo(() => sourceLines(files.map(file => ({ path: file.path, ...lineTotals(file.changes) }))), [files]);
+	const reviewFirst = (): void => setShown({ kind: "changes", path: files[0]!.path });
 	useShortcuts({
 		// A closed sidebar keeps its Overview mounted; its key then passes on, as the sidebar's tab keys do.
 		reviewChanges: () => {
-			const first = files[0];
-			if (!sidebarOpen || sessionId === null || !first) return false;
-			setShown({ kind: "changes", path: first.path });
+			if (!sidebarOpen || sessionId === null || files.length === 0) return false;
+			reviewFirst();
 		},
 	});
 	return (
@@ -92,7 +98,18 @@ export function ChangesSections({ view, session: { sessionId, cwd, facts }, chan
 				<OverviewSection
 					title="Files"
 					count={files.length}
-					detail={<LineCounts {...lineTotals(files.flatMap(file => file.changes))} />}
+					detail={
+						<>
+							<SourceLineCounts source={lines.source} all={lines.all} />
+							{sessionId !== null && (
+								<Tooltip content="Review changes" shortcut={shortcutLabels("reviewChanges")} delayDuration={QUICK_TOOLTIP_DELAY}>
+									<Button {...activityControl("changes-card.review")} variant="ghost-muted" size="icon-xs" aria-label="Review changes" aria-haspopup="dialog" onClick={reviewFirst}>
+										<IconExpandSimple />
+									</Button>
+								</Tooltip>
+							)}
+						</>
+					}
 					open={!closed.has("files")}
 					onToggle={() => toggle("files")}
 					fold="changes-card.files.fold"
@@ -112,7 +129,7 @@ export function ChangesSections({ view, session: { sessionId, cwd, facts }, chan
 			)}
 			{history && <FileChangesDialog file={history} onClose={() => setShown(null)} />}
 			{sessionId !== null && shown?.kind === "changes" && (
-				<SessionChangesDialog sessionId={sessionId} cwd={cwd} path={shown.path} work={files} working={working} onClose={() => setShown(null)} />
+				<SessionChangesDialog sessionId={sessionId} view={view} cwd={cwd} path={shown.path} work={files} working={working} onClose={() => setShown(null)} />
 			)}
 		</>
 	);

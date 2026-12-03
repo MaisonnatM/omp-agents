@@ -1,18 +1,20 @@
 /** Shared Settings editors, native setting rows and controls, queued writes, save errors, and sections. */
 import { IconCrossMedium, IconLock, IconPencil } from "central-icons";
-import { type ComponentProps, type ReactNode, useId, useMemo, useState } from "react";
+import { type ComponentProps, type ReactNode, useId, useMemo, useReducer, useRef, useState } from "react";
 import type { AgentSettingChange, AgentSettingEdit, AgentSettingOption, AgentSettingRow } from "../../../src/shared/agent-settings";
 import type { CatalogModel, OmpFile, OmpSettings } from "../../../src/shared/models";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Tooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { errorText } from "../../../src/json";
 import { ApiError, putJson, settingsUrl } from "../../api";
 import { type Editable, useEditableRead } from "../../editable-read";
-import { formatValue, isChanged, valueOf } from "../../omp-settings";
+import { formatValue, isChanged, NEW_SESSION_ONLY, valueOf } from "../../omp-settings";
 import { type ReadState, useRead } from "../../reads";
 import { hashForSettings } from "../../routing";
+import { shortcutLabels, useShortcuts } from "../../shortcuts";
 import { useAction } from "../../use-action";
 import { OrderButton } from "../order-button";
 import { ToggleSwitch } from "../toggle-switch";
@@ -76,12 +78,27 @@ export function useSettingsEditing(cwd: string | null): { settings: Editable<Omp
 	return { settings, editing: { cwd, catalog, write: settings.write, reload: settings.reload } };
 }
 
+/** What a settings section shows on first open while it loads: skeleton rows in the shape of a list, named for screen readers. */
+export function LoadingRows({ label, rows = 3 }: { label: string; rows?: number }) {
+	return (
+		<div role="status" className="space-y-3 py-1">
+			<span className="sr-only">{label}</span>
+			{Array.from({ length: rows }, (_, index) => (
+				<div key={index} className="flex items-center justify-between gap-6 text-sm">
+					<Skeleton line width={index % 2 === 0 ? "40%" : "28%"} />
+					<Skeleton line width={96} />
+				</div>
+			))}
+		</div>
+	);
+}
+
 /** Why a section of omp's settings is empty while they are not read: still reading, or the read failed. */
 export const settingsReadNote = (read: ReadState<OmpSettings>): ReactNode =>
 	read.error === null ? (
-		<p className="text-sm text-muted-foreground">Reading omp's settings…</p>
+		<LoadingRows label="Reading omp's settings…" />
 	) : (
-		<p role="alert" className="text-sm text-red-600 dark:text-red-400">
+		<p role="alert" className="text-sm text-destructive-foreground">
 			Cannot read omp's settings: {read.error}
 		</p>
 	);
@@ -99,16 +116,66 @@ export async function writeOrReload<T>(target: { write: Editable<T>["write"]; re
 export const saveAgentSetting = (editing: Pick<Editing, "cwd" | "write" | "reload">, edit: AgentSettingEdit): Promise<OmpSettings> =>
 	writeOrReload(editing, () => putJson<OmpSettings>(settingsUrl("/agent", editing.cwd), edit));
 
+/** A failed save's reason; a conflict says the page now shows the value as it is. */
+const saveErrorText = (err: unknown): string => (err instanceof ApiError && err.conflict ? "Changed since you opened it. This shows it as it is now." : errorText(err));
+
 /** A save-on-change control's pending value and error, kept beside that control. A second save while one runs is dropped. */
 export function useSaving<K>() {
 	const action = useAction(async (_key: K, send: () => Promise<unknown>) => {
 		try {
 			await send();
 		} catch (err) {
-			throw err instanceof ApiError && err.conflict ? new Error("Changed since you opened it. This shows it as it is now.") : err;
+			throw new Error(saveErrorText(err));
 		}
 	}, null);
 	return { saving: action.state.kind === "pending" ? action.state.args[0] : null, error: action.error, run: action.run };
+}
+
+/** A row change the page shows before it lands: what the control shows, the user value the next save expects, and which save it is. */
+interface PendingSave {
+	shown: unknown;
+	user: unknown;
+	seq: number;
+}
+
+/**
+ * omp setting rows that save on change and show each change at once. Saves queue behind the page's others, so a row
+ * takes another change while one is on its way; a refusal puts the row back to its saved value and says why.
+ */
+export function usePendingSaves(editing: Pick<Editing, "cwd" | "write" | "reload">) {
+	const pending = useRef(new Map<string, PendingSave>());
+	const seq = useRef(0);
+	const [, render] = useReducer((count: number) => count + 1, 0);
+	const [error, setError] = useState<string | null>(null);
+	// Once the newest save of a row lands, the read shows it; an older one landing leaves the newer shown.
+	const settle = (id: string, done: number): void => {
+		if (pending.current.get(id)?.seq !== done) return;
+		pending.current.delete(id);
+		render();
+	};
+	return {
+		error,
+		/** What `row`'s control shows: its newest pending change, else its saved value. */
+		shownOf: (row: AgentSettingRow): unknown => {
+			const entry = pending.current.get(row.id);
+			return entry ? entry.shown : valueOf(row);
+		},
+		save: (row: AgentSettingRow, change: AgentSettingChange): void => {
+			const before = pending.current.get(row.id);
+			const done = ++seq.current;
+			const shown = "value" in change ? change.value : row.workspace !== undefined ? row.workspace : row.default;
+			pending.current.set(row.id, { shown, user: "value" in change ? change.value : null, seq: done });
+			setError(null);
+			render();
+			saveAgentSetting(editing, { id: row.id, ...change, expected: before ? before.user : (row.user ?? null) }).then(
+				() => settle(row.id, done),
+				(err: unknown) => {
+					setError(saveErrorText(err));
+					settle(row.id, done);
+				},
+			);
+		},
+	};
 }
 
 /** Where an edit stands; `saved` is whether the view follows a save, rather than the first view or a cancel. */
@@ -153,8 +220,22 @@ export function useEditor<T, R = OmpSettings>(original: T, save: (draft: T) => P
 	};
 }
 
-/** Edit while viewing; Cancel and Save while editing, Save only once something changed. */
+/** Edit while viewing; Cancel and Save while editing, Save only once something changed. ⌘↵ saves from inside the row or section being edited. */
 export function EditBar<T>({ editor, label, start = "Edit" }: { editor: Editor<T>; label: string; start?: string }) {
+	const bar = useRef<HTMLDivElement>(null);
+	const editingNow = editor.state.phase === "editing";
+	useShortcuts(
+		editingNow && editor.dirty
+			? {
+					saveEdit: () => {
+						// Only the editor the cursor is in saves; another one being edited keeps the key.
+						const scope = bar.current?.closest("tr, section");
+						if (!scope?.contains(document.activeElement)) return false;
+						void editor.submit();
+					},
+				}
+			: {},
+	);
 	if (editor.state.phase === "viewing") {
 		return (
 			<Button variant="ghost" size="compact" leadingIcon={IconPencil} aria-label={`${start} ${label}`} onClick={editor.start}>
@@ -164,14 +245,16 @@ export function EditBar<T>({ editor, label, start = "Edit" }: { editor: Editor<T
 	}
 	const saving = editor.state.phase === "saving";
 	return (
-		<div className="flex shrink-0 items-center gap-2">
+		<div ref={bar} className="flex shrink-0 items-center gap-2">
 			{editor.dirty && !saving && <span className="text-xs text-muted-foreground">Unsaved</span>}
 			<Button variant="ghost" size="compact" disabled={saving} onClick={editor.cancel}>
 				Cancel
 			</Button>
-			<Button variant="primary" size="compact" disabled={!editor.dirty} loading={saving} aria-label={`Save ${label}`} onClick={() => void editor.submit()}>
-				Save
-			</Button>
+			<Tooltip content={`Save ${label}`} shortcut={shortcutLabels("saveEdit")} disabled={!editor.dirty}>
+				<Button variant="primary" size="compact" disabled={!editor.dirty} loading={saving} aria-label={`Save ${label}`} onClick={() => void editor.submit()}>
+					Save
+				</Button>
+			</Tooltip>
 		</div>
 	);
 }
@@ -179,7 +262,7 @@ export function EditBar<T>({ editor, label, start = "Edit" }: { editor: Editor<T
 /** A settings error, announced as it appears. */
 export function ErrorText({ children }: { children: ReactNode }) {
 	return (
-		<p role="alert" className="text-xs text-red-600 dark:text-red-400">
+		<p role="alert" className="text-xs text-destructive-foreground">
 			{children}
 		</p>
 	);
@@ -456,7 +539,7 @@ function ListControl({ row, labelId, options, ordered, value, disabled, onChange
 			<ul aria-labelledby={labelId} className="grid gap-1.5 sm:grid-cols-2">
 				{options.map(option => (
 					<li key={String(option.value)}>
-						<label className="flex w-fit cursor-pointer items-center gap-2 text-[12px] has-[[data-disabled]]:cursor-not-allowed">
+						<label className="flex w-fit cursor-pointer items-center gap-2 text-xs has-[[data-disabled]]:cursor-not-allowed">
 							<ToggleSwitch
 								checked={items.includes(String(option.value))}
 								disabled={disabled}
@@ -476,7 +559,7 @@ function ListControl({ row, labelId, options, ordered, value, disabled, onChange
 				items={items}
 				label={labelOf}
 				onChange={next => onChange({ value: next })}
-				render={item => <span className="text-[12px]">{labelOf(item)}</span>}
+				render={item => <span className="text-xs">{labelOf(item)}</span>}
 				add={
 					rest.length > 0 && (
 						<div className="pl-5">
@@ -592,33 +675,16 @@ function rowControl(props: ControlProps, hintId: string | undefined): { element:
 	}
 }
 
-/** One setting: what it does, whether it differs from omp's default, its control, and the layer notes that apply. */
-export function SettingRow({ row, context: { editing, projectFile, onOpenFile }, mode = "immediate", hidden, disabled: blocked = false }: { row: AgentSettingRow; context: RowContext; mode?: "immediate" | "explicit"; hidden?: boolean; disabled?: boolean }) {
-	const immediate = useSaving<{ shown: unknown }>();
-	const editor = useEditor<{ change: AgentSettingChange; expected: unknown }>(
-		{ change: { value: row.user ?? row.default }, expected: row.user ?? null },
-		draft => saveAgentSetting(editing, { id: row.id, ...draft.change, expected: draft.expected }),
-	);
+/** One setting: what it does, whether it differs from omp's default, its control, and the layer notes that apply. It saves on change and shows the change at once. */
+export function SettingRow({ row, context: { editing, projectFile, onOpenFile }, hidden, disabled: blocked = false }: { row: AgentSettingRow; context: RowContext; hidden?: boolean; disabled?: boolean }) {
+	const saves = usePendingSaves(editing);
 	const labelId = useId();
 	const controlId = useId();
 	const hintId = useId();
-	const viewing = mode === "explicit" && editor.state.phase === "viewing";
-	const saving = mode === "explicit" ? editor.state.phase === "saving" : immediate.saving !== null;
 	const locked = row.workspace !== undefined;
-	const value = mode === "explicit" && !viewing
-		? "value" in editor.draft.change ? editor.draft.change.value : row.default
-		: immediate.saving ? immediate.saving.shown : valueOf(row);
-	const disabled = saving || blocked || (locked && mode === "immediate");
-	const change = (next: AgentSettingChange): void => {
-		if (mode === "explicit") {
-			editor.change({ ...editor.draft, change: next });
-		} else {
-			immediate.run(
-				{ shown: "value" in next ? next.value : locked ? row.workspace : row.default },
-				() => saveAgentSetting(editing, { id: row.id, ...next, expected: row.user ?? null }),
-			);
-		}
-	};
+	const value = saves.shownOf(row);
+	const disabled = blocked || locked;
+	const change = (next: AgentSettingChange): void => saves.save(row, next);
 	const { control } = row;
 	// A choice's own description, which omp shows beside it, shows under the row for the one picked.
 	const picked = control.kind === "select" ? control.options.find(option => option.value === value) : undefined;
@@ -626,7 +692,7 @@ export function SettingRow({ row, context: { editing, projectFile, onOpenFile },
 	const { element, placement, native } = rowControl({ row, labelId, controlId, value, disabled, onChange: change }, hint ? hintId : undefined);
 	const changed = isChanged(row);
 	// Only a native field takes a `<label>`; the switch, the select, and the lists are named by the label's id.
-	const label = native && !viewing ? (
+	const label = native ? (
 		<label id={labelId} htmlFor={controlId}>
 			{row.label}
 		</label>
@@ -634,7 +700,7 @@ export function SettingRow({ row, context: { editing, projectFile, onOpenFile },
 		<span id={labelId}>{row.label}</span>
 	);
 	return (
-		<li hidden={hidden} aria-busy={saving} className={cn("space-y-2 py-3 transition-opacity motion-reduce:transition-none", saving && "opacity-60")}>
+		<li hidden={hidden} className="space-y-2 py-3">
 			<div className="flex flex-wrap items-start justify-between gap-3 sm:flex-nowrap sm:gap-6">
 				<div className="min-w-0 space-y-0.5">
 					<p className="flex items-center gap-1.5 text-sm font-medium">
@@ -655,22 +721,21 @@ export function SettingRow({ row, context: { editing, projectFile, onOpenFile },
 							{hint}
 						</p>
 					)}
+					{Object.hasOwn(NEW_SESSION_ONLY, row.id) && <p className="text-xs text-muted-foreground">Applies to sessions started after the change.</p>}
 				</div>
 				<div className="flex shrink-0 flex-wrap items-center gap-2">
-					{row.user !== undefined && !viewing && (
+					{row.user !== undefined && (
 						<Tooltip content={`Remove your value from config.yml${locked ? "" : `, back to ${row.credential ? "none" : formatValue(row, row.default)}`}`}>
-							<Button variant="ghost" size="compact" disabled={saving || blocked} onClick={() => change({ reset: true })}>
+							<Button variant="ghost" size="compact" disabled={blocked} onClick={() => change({ reset: true })}>
 								Reset
 							</Button>
 						</Tooltip>
 					)}
 					{locked && <IconLock className="size-3.5 text-muted-foreground" />}
-					{placement === "inline" && !viewing && element}
-					{viewing && <span className="text-sm tabular-nums">{formatValue(row, value)}</span>}
-					{mode === "explicit" && <EditBar editor={editor} label={row.label} />}
+					{placement === "inline" && element}
 				</div>
 			</div>
-			{placement === "block" && !viewing && element}
+			{placement === "block" && element}
 			{locked && (
 				<p className="text-xs text-muted-foreground">
 					This workspace sets it.{" "}
@@ -688,8 +753,7 @@ export function SettingRow({ row, context: { editing, projectFile, onOpenFile },
 					<code className="font-mono">{row.env}</code> is set, and it overrides this value.
 				</p>
 			)}
-			{mode === "explicit" ? <SaveError editor={editor} /> : immediate.error && <ErrorText>Not saved: {immediate.error}</ErrorText>}
-			{editor.state.phase === "viewing" && editor.state.saved && <p role="status" className="text-xs text-muted-foreground">Saved {row.label.toLowerCase()}.</p>}
+			{saves.error && <ErrorText>Not saved: {saves.error}</ErrorText>}
 		</li>
 	);
 }

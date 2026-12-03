@@ -221,7 +221,14 @@ describe("sidebarSessions", () => {
 		expect(waitingCount(sidebarSessions(live, [], "~/a", new Set(["h4"])))).toBe(3);
 	});
 
-	test("the previous and next session keys walk pinned rows first, then each workspace's idle, running, and waiting on subagents rows, then Past with its interrupted rows", () => {
+	test("a workspace's rows go by start time, newest first, so a session's status change moves no row", () => {
+		const started = (sessionId: string, startedAt: number, status: HostStatus) => fromPartial<RosterHost>({ ...host(sessionId, "~/a"), startedAt, status });
+		const rows = (statuses: [HostStatus, HostStatus, HostStatus]) => ids(workspaceGroups(sidebarSessions([started("old", 1, statuses[0]), started("mid", 2, statuses[1]), started("new", 3, statuses[2])], [], null, none), [])[0]!.hosts);
+		expect(rows(["idle", "working", "idle"])).toEqual(["new", "mid", "old"]);
+		expect(rows(["working", "idle", "working"])).toEqual(["new", "mid", "old"]);
+	});
+
+	test("the previous and next session keys walk pinned rows first, then each workspace's rows, then Past with its interrupted rows", () => {
 		const delegating = fromPartial<RosterHost>({ ...host("h9", "~/a"), status: "idle", agents: subagents("running") });
 		const live = [delegating, { ...host("h0", "~/a"), status: "idle" as const }, ...hosts];
 		const lists = sidebarSessions(live, sessions, "~/a", new Set(["h2", "p3"]));

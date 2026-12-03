@@ -24,6 +24,7 @@
   A failed call, and a write to something other than a file, such as an `agent://` message, count for nothing.
 - Subagents are listed in the **Subagents** section above these.
 - **Images** shows a horizontal thumbnail strip of the images that the agent's tools returned and those of its subagents at any depth, newest first: browser screenshots from `eval`, and image files that `read` opened.
+  While the pointer is on the strip, an image is selected, or one shows large, the thumbnails keep their places and a new image joins at the end.
   It also shows the image files the session wrote that a tool call or its result named, such as the `page.png` a script saved; a named file counts as written when it changed after the session started, so paths in source code and older files stay out.
   Each file shows once, at the first time a tool named or returned it.
   On a session that is every image of the session; on a subagent it is that subagent's and its own subagents'.

@@ -77,7 +77,7 @@ A session's question is `web/components/question-card.tsx`, a dashboard card in 
   Each commit of the scope also checks that its rows are still in DOM order, since a keyed re-order moves rows without registering any, and re-sorts them when not.
   The scope's context is two: a stable registration context, and the rows' active state, which changes only when a row registers or turns active; `refreshVisibility`, which only `SidebarMenuSub` called, is removed.
   Hover no longer re-renders the rows: a row's icon, dot and label light from the `data-fluid-hover-active` mark on its button through a `group/menu-button` variant, and `MenuRowLabel` takes `active` instead of `lit` and `emphasized`.
-- `ui/menu.tsx`, `ui/popover.tsx`, and `ui/hover-card.tsx`: the popups grow from their trigger and fade, and skip it under reduced motion, through one `POPUP_MOTION` recipe that `ui/popover.tsx` exports.
+- `ui/menu.tsx`, `ui/popover.tsx`, `ui/hover-card.tsx`, and `ui/select.tsx`: the popups grow from their trigger and fade, and skip it under reduced motion, through one `POPUP_MOTION` recipe that `ui/popover.tsx` exports.
   The menu's recipe is on `popupClassName`, so a context menu, a dropdown, and a submenu all take it.
 - `ui/tooltip.tsx`: `delayDuration` defaults to 700ms, where the registry's is 200ms, so a pointer crossing a toolbar opens no tooltip; once one shows, UI SDK opens the next at once.
   The controls used all day, such as the sidebar toggles and the model menu's trigger, pass `QUICK_TOOLTIP_DELAY`, 200ms.
@@ -141,3 +141,5 @@ A session's question is `web/components/question-card.tsx`, a dashboard card in 
 - `ui/command.tsx`: `CommandShortcut` drops the registry's `tracking-widest`, which `docs/design-rules.md` bans.
 - `ui/file-thumbnail.tsx`: the extension badge shows the extension as written, not in capitals.
 - `ui/message-scroller.tsx`: the scroll button leaves in 150ms instead of the registry's 400ms, faster than it enters.
+- `ui/code-block.tsx`: the copy button has a tooltip, **Copy** then **Copied**, at the quick tooltip delay.
+- `ui/chat-message.tsx`: an attached image's hairline is `outline-foreground/10` in place of the registry's black and white outlines, so it follows the theme's tokens.

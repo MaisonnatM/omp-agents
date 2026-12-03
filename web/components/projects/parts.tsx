@@ -32,10 +32,15 @@ export function EmptyNote({ children }: { children: ReactNode }) {
 	return <p className="px-4 py-3 text-sm text-pretty text-muted-foreground">{children}</p>;
 }
 
-/** Running or ended, for a session; open or archived, for a project. */
-export function StatusBadge({ on, children }: { on: boolean; children: ReactNode }) {
+/** The dot's color of a status that asks for a look: blue while it runs, orange while it stalls; `null`, gray, for one that needs none. */
+export type StatusTone = "info" | "warning" | null;
+
+const TONE_COLOR: Record<NonNullable<StatusTone>, string> = { info: "var(--info)", warning: "var(--warning)" };
+
+/** Running or ended, for a session; running, stalled, done, archived, or not started, for a project. */
+export function StatusBadge({ tone, children }: { tone: StatusTone; children: ReactNode }) {
 	return (
-		<Badge variant="dot" size="compact" color={on ? "green" : "gray"}>
+		<Badge variant="dot" size="compact" color={tone === null ? "gray" : TONE_COLOR[tone]}>
 			{children}
 		</Badge>
 	);

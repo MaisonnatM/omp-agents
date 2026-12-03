@@ -10,6 +10,7 @@ import { errorText, isObject, num, str } from "./json";
 import { directoryOf } from "./paths";
 import { type CheckRunState, type CheckState, isBotAuthor, type PullRequestList, type PullRequestSummary, type PullRequestRole, type PullRequest, type PullRequestCheck, type PullRequestComment, type PullRequestCommit, type PullRequestDetail, type PullRequestEvent, type PullRequestFile, type PullRequestReaction, type PullRequestThread, prKey, pullRequestName, REACTION_CONTENTS, type Repo, type RepoPullRequests, type Reviewer, type ReviewDecision, repoKey, unresolvedOf } from "./shared/github";
 import { MERGE_METHODS, type MergeMethod } from "./shared/source-control";
+import { type SourceSize, sourceSize } from "./shared/file-tiers";
 
 export { repoOf } from "./github";
 
@@ -33,10 +34,11 @@ const REVIEW_FIELDS = `author { login ${AVATAR} }
 /** A row's fields; a merged pull request's skip its checks list, mergeability, and thread ids, which cost most of the search's time and a merged row does not use. */
 const prFields = (merged: boolean): string => `... on PullRequest {
 	number title isDraft state reviewDecision ${merged ? "" : "mergeable headRefOid baseRef { target { oid } }"} viewerCanUpdateBranch headRefName baseRefName createdAt updatedAt mergedAt additions deletions
+	changedFiles files(first: 100) { nodes { path additions deletions } }
 	labels(first: 20) { nodes { name } }
 	${REVIEW_FIELDS}
 	repository { defaultBranchRef { name } }
-	commits(last: 1) { nodes { commit { statusCheckRollup { state ${merged ? "" : CONTEXTS(30)} } } } }
+	commits(last: 1) { nodes { commit { statusCheckRollup { state ${merged ? "" : CONTEXTS(100)} } } } }
 	comments { totalCount }
 	reviewThreads(first: ${merged ? 0 : THREADS}) { totalCount ${merged ? "" : "nodes { id isResolved }"} }
 }`;
@@ -132,6 +134,12 @@ function stateOf(node: Record<string, unknown>): PullRequestDetail["state"] {
 	return node.isDraft === true ? "draft" : "open";
 }
 
+/** Its size over its source files, once GitHub listed every file it changes: `null` past the first 100. */
+function sourceOf(node: Record<string, unknown>): SourceSize | null {
+	const files = nodesOf(node.files).flatMap(file => (isObject(file) && typeof file.path === "string" ? [{ path: file.path, additions: num(file.additions) ?? 0, deletions: num(file.deletions) ?? 0 }] : []));
+	return files.length >= (num(node.changedFiles) ?? Infinity) ? sourceSize(files) : null;
+}
+
 /** What a pull request's row in the list and its details share, or `null` when GitHub left out its title or branches. */
 function parsePullRequestHead(node: Record<string, unknown>, botStarted: ReadonlyMap<string, boolean> = new Map()) {
 	const title = str(node.title);
@@ -158,6 +166,7 @@ function parsePullRequestHead(node: Record<string, unknown>, botStarted: Readonl
 		conflicts: (state === "open" || state === "draft") && node.mergeable === "CONFLICTING",
 		additions: num(node.additions) ?? 0,
 		deletions: num(node.deletions) ?? 0,
+		source: sourceOf(node),
 		unresolved: parseUnresolved(node.reviewThreads, botStarted),
 		viewerApproved: isObject(node.viewerLatestReview) && node.viewerLatestReview.state === "APPROVED",
 		labels: nodesOf(node.labels).flatMap(label => (isObject(label) && typeof label.name === "string" ? [label.name] : [])),

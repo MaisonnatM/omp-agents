@@ -9,6 +9,7 @@ import { type ReactNode, useId, useState } from "react";
 import type { McpRemoteStatus, McpTool } from "../../../src/shared/mcp-status";
 import { Badge, type BadgeColor } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Tooltip } from "@/components/ui/tooltip";
 import { MenuItem } from "@/components/ui/menu";
 import { cn } from "@/lib/utils";
 import { useAction } from "../../use-action";
@@ -208,8 +209,10 @@ function ToolList({ id, tools, server }: ReadyTools & { id: string }) {
 		<div id={id} className="rounded-lg bg-muted/60 p-3">
 			<ul aria-label="Tools" className="grid max-h-60 grid-cols-1 gap-x-6 gap-y-1 overflow-y-auto font-mono text-xs text-muted-foreground sm:grid-cols-2">
 				{tools.toSorted((a, b) => a.name.localeCompare(b.name)).map(tool => (
-					<li key={tool.name} className="truncate" title={tool.description ? `${tool.name}: ${tool.description}` : tool.name}>
-						{tool.name}
+					<li key={tool.name} className="min-w-0">
+						<Tooltip content={tool.description ? `${tool.name}: ${tool.description}` : tool.name}>
+							<span className="block truncate">{tool.name}</span>
+						</Tooltip>
 					</li>
 				))}
 			</ul>

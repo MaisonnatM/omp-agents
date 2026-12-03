@@ -13,7 +13,7 @@ export function describedBy(id: string, hint: boolean, error: boolean): string |
 export function Step({ n, children }: { n: number; children: ReactNode }) {
 	return (
 		<li className="flex gap-2.5">
-			<span aria-hidden className="flex size-5 shrink-0 items-center justify-center rounded-full bg-surface-5 text-[11px] font-medium tabular-nums shadow-surface-2">
+			<span aria-hidden className="flex size-5 shrink-0 items-center justify-center rounded-full bg-surface-5 text-2xs font-medium tabular-nums shadow-surface-2">
 				{n}
 			</span>
 			<span className="pt-px text-pretty">{children}</span>

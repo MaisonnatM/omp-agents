@@ -56,6 +56,21 @@ export function ompSettingsFiles(files: OmpFile[]): { configFile: OmpFile | unde
 	};
 }
 
+/**
+ * The omp settings a session reads only as it starts, so a change reaches only sessions started after it; omp reads
+ * every other one as it uses it. omp's settings list has no such flag: these are the ones its startup code reads.
+ */
+export const NEW_SESSION_ONLY: Readonly<Record<string, true>> = {
+	"plan.defaultOnStartup": true,
+	"startup.quiet": true,
+	"startup.modelScopeNotice": true,
+	"startup.showSplash": true,
+	"startup.setupWizard": true,
+	"startup.checkUpdate": true,
+	"startup.changelogMode": true,
+	"memories.maxRolloutsPerStartup": true,
+};
+
 /** The value a session reads, the environment aside: the workspace's over the user's over omp's default. */
 export const valueOf = (row: AgentSettingRow): unknown => (row.workspace !== undefined ? row.workspace : row.user !== undefined ? row.user : row.default);
 
