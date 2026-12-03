@@ -102,7 +102,7 @@ interface GitCommand {
 	hooksMoved: boolean;
 }
 
-function gitCommand(words: string[], dir: string | null): GitCommand | null {
+export function gitCommand(words: string[], dir: string | null): GitCommand | null {
 	if (words[0] !== "git") return null;
 	let at = dir;
 	let hooksMoved = false;

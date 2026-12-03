@@ -75,7 +75,7 @@ if (input.subToolStart) {
 	// input.entries seeds a recorded state, which the extension restores as on a session switch.
 	if (input.entries && hooks.session_switch) await hooks.session_switch({ type: "session_switch" }, { cwd: input.cwd ?? process.cwd(), hasUI: false, sessionManager, isIdle: () => true });
 	const result = await hooks.tool_call({ toolName: "bash", input: { command: input.command, cwd: input.bashCwd } }, {
-		cwd: input.cwd ?? process.cwd(), hasUI: true,
+		cwd: input.cwd ?? process.cwd(), hasUI: true, sessionManager,
 		ui: { async confirm() { confirmations++; return input.approve; } },
 	});
 	console.log(JSON.stringify({ result: result ?? null, confirmations, executed }));
@@ -673,18 +673,24 @@ describe("ship_stage review gates", () => {
 		]);
 	});
 
-	test("a sixth fix_ci round on one PR is refused, traced, and sends the agent to the user", () => {
+	test("a fourth fix_ci round on one PR is refused, traced, and has the agent propose a split or a local CI run; the user's approval starts the fix over", () => {
 		const env = quotaConfig();
-		const { runs } = exercise("ship", { runs: Array(6).fill(fixCi), cwd: checkout(), response: failing }, env);
-		expect(runs.map(run => run.isError)).toEqual([false, false, false, false, false, true]);
-		expect(runs[5]!.text).toContain("ask them with `ask`");
-		const last = JSON.parse(readFileSync(join(env.XDG_CONFIG_HOME!, "omp-agents/ship-trace.jsonl"), "utf8").trim().split("\n").at(-1)!);
-		expect(last).toMatchObject({ stage: "fix_ci", round: 6, recorded: false, refusal: runs[5]!.text });
+		const { runs } = exercise("ship", { runs: [...Array(4).fill(fixCi), { ...fixCi, moreRounds: true }], cwd: checkout(), response: failing }, env);
+		expect(runs.map(run => run.isError)).toEqual([false, false, false, true, false]);
+		expect(runs[3]!.text).toContain("split the PR into smaller ones, or run the failing CI jobs' commands locally");
+		const refused = JSON.parse(readFileSync(join(env.XDG_CONFIG_HOME!, "omp-agents/ship-trace.jsonl"), "utf8").trim().split("\n").at(-2)!);
+		expect(refused).toMatchObject({ stage: "fix_ci", round: 4, recorded: false, refusal: runs[3]!.text });
 	});
 
-	test("the user's approval of more rounds starts the fix over", () => {
-		const { runs } = exercise("ship", { runs: [...Array(6).fill(fixCi), { ...fixCi, moreRounds: true }], cwd: checkout(), response: failing });
-		expect(runs.map(run => run.isError)).toEqual([false, false, false, false, false, true, false]);
+	// Ship state with `work`, then per entry of `runs` in order an `edit` or a `bash` running `bun test` that exited 0.
+	const session = (work: string, runs: string[]) => [{ type: "custom", customType: "omp-ship.state", data: { stage: "live", work, repo: "owner/name", pr: 7, updatedAt: "2026-12-03T00:00:00Z" } }, ...runs.flatMap((run, i) => [
+		{ type: "message", message: { role: "assistant", content: [{ type: "toolCall", id: `r${i}`, name: run, arguments: run === "bash" ? { command: "bun test" } : { path: "a.ts" } }] } },
+		{ type: "message", message: { role: "toolResult", toolCallId: `r${i}`, toolName: run, isError: false } },
+	])];
+	test.each([["fix_ci", ["bash", "edit"], true], ["fix_ci", ["edit", "bash"], false], ["fix_comments", ["edit"], false]] as const)("a git push with work %s after %j is blocked: %p", (work, runs, blocked) => {
+		const { result } = exercise("ship", { command: "git push origin feature", cwd: checkout(), entries: session(work, [...runs]) });
+		expect(result?.block ?? false).toBe(blocked);
+		if (blocked) expect(result?.reason).toContain("Run locally the commands of each failing CI job");
 	});
 });
 
