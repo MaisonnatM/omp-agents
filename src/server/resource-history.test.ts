@@ -1,9 +1,10 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { parsePs } from "../process-census";
 import type { ResourceSample } from "../shared/resources";
-import { ResourceHistory } from "./resource-history";
+import { namedIn, ResourceHistory, redactCommand } from "./resource-history";
 
 const dirs: string[] = [];
 afterEach(() => {
@@ -82,5 +83,47 @@ describe("ResourceHistory", () => {
 		const missing = join(tempDir(), "gone");
 		expect(existsSync(missing)).toBe(false);
 		expect(await new ResourceHistory(tempDir(), { reportsDir: missing }).jetsamSince(0)).toEqual([]);
+	});
+
+	test("a kept line names the owners and the whole computer's processes that held the most memory, with their command lines, and read leaves them out and still reads a line written before them", async () => {
+		const dir = tempDir();
+		const history = new ResourceHistory(dir, { now: () => NOW, reportsDir: tempDir() });
+		const table = parsePs(
+			[
+				"  101     1   101 1300000   0.0 Wed Dec  2 15:51:41 2026 node /opt/app/server.js --api-key sk-abcdefghijklmnopqrstu",
+				"  102     1   102  650000   0.0 Wed Dec  2 15:51:41 2026 /opt/homebrew/bin/python3.14 worker.py",
+				"  103   101   101   20000   0.0 Wed Dec  2 15:51:41 2026 bun run dev",
+			].join("\n"),
+		);
+		const footprint = { owner: { kind: "heavy" as const, label: "node", pid: 101 }, memoryBytes: 1_320_000 * 1024, processCount: 2, stoppable: false };
+		const file = join(dir, "2026-11-27.jsonl");
+		writeFileSync(file, `${JSON.stringify(sample(NOW - HOUR))}\n`);
+		history.append({ ...sample(NOW), ...namedIn([{ footprint, rows: [table.get(103)!, table.get(101)!] }], table) });
+		const kept = JSON.parse(readFileSync(file, "utf8").split("\n")[1]!);
+		expect(kept.owners).toEqual([
+			{
+				owner: footprint.owner,
+				memoryBytes: footprint.memoryBytes,
+				processCount: 2,
+				processes: [
+					{ pid: 101, memoryBytes: 1_300_000 * 1024, command: "node /opt/app/server.js --api-key …" },
+					{ pid: 103, memoryBytes: 20_000 * 1024, command: "bun run dev" },
+				],
+			},
+		]);
+		expect(kept.processes.map(({ pid, command }: { pid: number; command: string }) => [pid, command])).toEqual([
+			[101, "node /opt/app/server.js --api-key …"],
+			[102, "/opt/homebrew/bin/python3.14 worker.py"],
+			[103, "bun run dev"],
+		]);
+		expect(await history.read(2)).toEqual([sample(NOW - HOUR), sample(NOW)]);
+	});
+
+	test("redactCommand leaves out environment values, secret flags, URL passwords, and API keys, and cuts a long command", () => {
+		expect(redactCommand("env OPENAI_API_KEY=abc HOME=/Users/me node x.js --token=t0k --password hunter2 --port 4317")).toBe(
+			"env OPENAI_API_KEY=… HOME=… node x.js --token=… --password … --port 4317",
+		);
+		expect(redactCommand("git clone https://me:pat123@github.com/x/y ghp_abcdefghijklmnopqrstuv")).toBe("git clone https://me:…@github.com/x/y ghp-…");
+		expect(redactCommand(`node ${"a".repeat(400)}`)).toHaveLength(300);
 	});
 });

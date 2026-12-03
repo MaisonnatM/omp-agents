@@ -32,10 +32,11 @@ import {
 } from "../process-census";
 import { SerialLane } from "../serial-lane";
 import type { LiveSessionProcesses, ProcessSettings, SessionProcess, SessionProcesses } from "../shared/processes";
-import type { AutoStop, Footprint, LoadReading, MemoryReading, Owner, ResourceSample, ResourcesView, StrayReason } from "../shared/resources";
+import type { AutoStop, Footprint, LoadReading, MemoryReading, Owner, ResourcesView, StrayReason } from "../shared/resources";
 import type { HostStatus } from "../shared/sessions";
 import { errorText } from "../json";
 import { decide, type Decision, type PolicyStray, type Stop, strayOwner } from "./memory-policy";
+import { type Held, type KeptSample, namedIn } from "./resource-history";
 
 /** How long a stopped job gets to exit on SIGTERM before SIGKILL. */
 const STOP_GRACE_MS = 3_000;
@@ -115,7 +116,7 @@ export interface SessionProcessWatchDeps {
 	/** Ends a stray's omp through its keeper, and deletes its session when it is private; holds when repeated. */
 	endStray(keeper: KeptProcess): Promise<void>;
 	/** Keeps a sample, with the first automatic stop it made; the history thins samples to one a minute. */
-	record(sample: ResourceSample, stop: AutoStop | null): void;
+	record(sample: KeptSample, stop: AutoStop | null): void;
 	/** The private sessions the idle session stop deletes within five minutes, as each sample with the owner lock finds them. */
 	warn(warnings: Decision["warnings"]): void;
 }
@@ -126,11 +127,15 @@ type Target = { kind: "job"; members: Processes } | { kind: "service"; unit: Uni
 interface Item extends SessionProcess {
 	target: Target;
 	serves: WatchedSession[];
+	/** Its processes, which the history names. */
+	rows: ProcessRow[];
 }
 
 /** One live session's processes, as a sample found them. */
 interface Found {
 	omp: SessionProcesses["omp"];
+	/** omp's processes, which the history names. */
+	ompRows: ProcessRow[];
 	items: Item[];
 	otherPorts: number[];
 }
@@ -299,7 +304,7 @@ export class SessionProcessWatch {
 				jobs: new Map(jobs.flatMap(job => (job.target.kind === "job" ? [...job.target.members] : []))),
 			});
 			const ompRows = groups?.omp ?? [];
-			found.set(session.instanceId, { omp: { memoryBytes: memoryOf(ompRows), cpuPercent: cpuOf(ompRows), processCount: ompRows.length }, items: jobs, otherPorts: [] });
+			found.set(session.instanceId, { omp: { memoryBytes: memoryOf(ompRows), cpuPercent: cpuOf(ompRows), processCount: ompRows.length }, ompRows, items: jobs, otherPorts: [] });
 		}
 		const gone = [...previous].filter(([id]) => !live.has(id));
 		const left: Seen[] = [];
@@ -338,6 +343,7 @@ export class SessionProcessWatch {
 				stopsAt: null,
 				target,
 				serves,
+				rows: tree,
 			};
 			for (const session of serves) found.get(session.instanceId)?.items.push(item);
 		}
@@ -381,10 +387,11 @@ export class SessionProcessWatch {
 		});
 		this.#stops = [...made, ...this.#stops].slice(0, KEPT_STOPS);
 		for (const each of found.values()) each.items = each.items.filter(item => !stopped.has(item.id)).sort((a, b) => b.memoryBytes - a.memoryBytes);
-		this.#footprints = footprintsOf(sessions, found, strays, keepers, table);
+		const held = heldOf(sessions, found, strays, keepers, table);
+		this.#footprints = held.map(({ footprint }) => footprint);
 		const byClass = Object.fromEntries(OWNER_KINDS.map(kind => [kind, 0])) as Record<Owner["kind"], number>;
 		for (const { owner: who, memoryBytes } of this.#footprints) byClass[who.kind] += memoryBytes;
-		this.#deps.record({ at: now, reading, byClass, jetsam: [] }, made[0] ?? null);
+		this.#deps.record({ at: now, reading, byClass, ...namedIn(held, table), jetsam: [] }, made[0] ?? null);
 		if (listeners) await this.#fillOtherPorts(found, listeners);
 		return found;
 	}
@@ -517,26 +524,33 @@ const strayKey = (keeper: KeptProcess): string => `${keeper.port} ${keeper.insta
 /** Process `pid` and every process under it that still runs. */
 const treeOf = (table: ProcessTable, pid: number): ProcessRow[] => [pid, ...descendants(table, pid).keys()].flatMap(each => table.get(each) ?? []);
 
-/** Who held memory at a sample: each live session's omp, each of its processes once, each stray, and the server outside its keepers. */
-function footprintsOf(sessions: readonly WatchedSession[], found: Sample, strays: readonly PolicyStray[], keepers: readonly KeptProcess[], table: ProcessTable): Footprint[] {
-	const footprints: Footprint[] = [];
+/** Who held memory at a sample, with the processes that held it: each live session's omp, each of its processes once, each stray, and the server outside its keepers. */
+function heldOf(sessions: readonly WatchedSession[], found: Sample, strays: readonly PolicyStray[], keepers: readonly KeptProcess[], table: ProcessTable): Held[] {
+	const held: Held[] = [];
 	const items = new Map<string, Item>();
 	for (const session of sessions) {
 		const each = found.get(session.instanceId)!;
-		footprints.push({ owner: { kind: "session", instanceId: session.instanceId, title: session.title, private: session.private }, memoryBytes: each.omp.memoryBytes, processCount: each.omp.processCount, stoppable: false });
+		held.push({
+			footprint: { owner: { kind: "session", instanceId: session.instanceId, title: session.title, private: session.private }, memoryBytes: each.omp.memoryBytes, processCount: each.omp.processCount, stoppable: false },
+			rows: each.ompRows,
+		});
 		for (const item of each.items) if (!items.has(item.id)) items.set(item.id, item);
 	}
 	for (const item of items.values()) {
-		footprints.push({ owner: { kind: "process", id: item.id, instanceId: item.serves[0]!.instanceId, label: item.label }, memoryBytes: item.memoryBytes, processCount: item.processCount, stoppable: true });
+		held.push({
+			footprint: { owner: { kind: "process", id: item.id, instanceId: item.serves[0]!.instanceId, label: item.label }, memoryBytes: item.memoryBytes, processCount: item.processCount, stoppable: true },
+			rows: item.rows,
+		});
 	}
 	for (const stray of strays) {
-		footprints.push({ owner: strayOwner(stray), memoryBytes: stray.memoryBytes, processCount: treeOf(table, stray.keeperPid).length, stoppable: stray.reason !== "foreign-live" });
+		const rows = treeOf(table, stray.keeperPid);
+		held.push({ footprint: { owner: strayOwner(stray), memoryBytes: stray.memoryBytes, processCount: rows.length, stoppable: stray.reason !== "foreign-live" }, rows });
 	}
 	// A keeper this server started is its child until the server restarts; its tree is the session's or the stray's.
 	const kept = new Set(keepers.flatMap(keeper => treeOf(table, keeper.keeperPid).map(row => row.pid)));
 	const server = treeOf(table, process.pid).filter(row => !kept.has(row.pid));
-	footprints.push({ owner: { kind: "dashboard", part: "server" }, memoryBytes: memoryOf(server), processCount: server.length, stoppable: false });
-	return footprints.sort((a, b) => b.memoryBytes - a.memoryBytes);
+	held.push({ footprint: { owner: { kind: "dashboard", part: "server" }, memoryBytes: memoryOf(server), processCount: server.length, stoppable: false }, rows: server });
+	return held.sort((a, b) => b.footprint.memoryBytes - a.footprint.memoryBytes);
 }
 
 /** Job `pgid` of `session`, named by its top process: the group's leader, else the first under omp. */
@@ -555,6 +569,7 @@ function jobItem(session: WatchedSession, pgid: number, rows: ProcessRow[], port
 		stopsAt: null,
 		target: { kind: "job", members: new Map(rows.map(row => [row.pid, row.started])) },
 		serves: [session],
+		rows,
 	};
 }
 
@@ -562,7 +577,7 @@ function answerOf(sample: Sample): LiveSessionProcesses[] {
 	return [...sample].map(([instanceId, found]) => ({
 		instanceId,
 		omp: found.omp,
-		processes: found.items.map(({ target: _target, serves: _serves, ...shown }) => shown),
+		processes: found.items.map(({ target: _target, serves: _serves, rows: _rows, ...shown }) => shown),
 		otherPorts: found.otherPorts,
 	}));
 }

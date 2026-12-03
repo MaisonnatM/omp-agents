@@ -9,6 +9,7 @@ The dashboard shows the same lines in Settings › What's new.
 - When an agent fixes failing checks on a pull request, it can now only push once the local commands for exactly those failing checks pass, as listed in the repository's own list of check commands; without that list, any passing test still lets it push, with a warning.
 - The screen reviewer now also lists at most 3 small suggestions per review, the most useful ones; it still reports every real problem.
 - The code quality reviewer now lists at most 3 small suggestions per review, the most useful ones, so you have fewer trivial fixes to make; it still reports every real problem.
+- The Resources history now records, every minute, the biggest memory users and their command lines, with secrets hidden, so you can see which processes were running before macOS killed one for memory.
 - Behind the scenes: the test data snapshot was refreshed and now holds 5 yampa pull requests.
 - Behind the scenes: agents and automated checks can start a test dashboard from a small anonymized copy of real pull requests, project memory and past sessions, refreshed monthly, when the real data isn't on the computer.
 - In a ship run, an agent can no longer open or put live a pull request that changes a screen while its last reply says nobody looked at it ("no screenshot", "I didn't open it in a browser"); it has to open the page headless and attach before and after screenshots first. Changes with no screen are not affected.
