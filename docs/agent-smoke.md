@@ -6,10 +6,10 @@ Every check starts with [Server lifecycle and authentication](#server-lifecycle-
 
 `bun start` serves `http://127.0.0.1:4317` with no window; the user's own desktop app usually runs its server there.
 Other agent sessions run smoke servers at the same time, so pick a random smoke port between 20000 and 39999 for the whole session, and check it is free with `lsof -nP -iTCP:<port> -sTCP:LISTEN || echo free`, which prints `free` for a free port instead of failing with `lsof`'s exit code 1.
-Start the server with `bash` as a named service: `command: "PORT=<port> bun src/server.ts"`, `name: "<unique-name>"`, and `ready: {log: "The access token is in"}`.
-Service calls omit `async` and `timeout`; a readiness deadline belongs in `ready.timeout`.
-Finite checks use `async: true` when needed, without `name` or `ready`.
-Stop only your service with `write({path: "proc://<name>/kill"})`, omitting `content`; reading that path does not stop it.
+Start the server with `bash` as a background job: `command: "PORT=<port> bun src/server.ts"`, `async: true`, `timeout: 0`, and `notify: "The access token is in"`, which reports the token line once the server answers.
+Finite checks use `async: true` too, with a finite `timeout` and no `notify`.
+Do not start a server as a named service (`name` and `ready`): a named service runs in a sandbox that answers "Operation not permitted" for the user's other repositories, such as `~/code/yampa`, so their git probes fail, their workspace and past sessions vanish, and `#past/<id>` stays blank (2026-12-03).
+The call prints the job's id, such as `bg_12`; stop only that job with `write({path: "proc://<job id>/kill"})`, omitting `content`; reading that path does not stop it.
 `kill $(lsof -ti tcp:<port>)` also kills every process connected to the port, such as another session's desktop window.
 The user's own dashboard runs routines and the file inboxes; a server started from an omp session (`PI_SESSION_ID` set) never runs routines or the file inboxes, even after the user's dashboard exits.
 
@@ -160,14 +160,15 @@ For each workspace it writes:
 It also writes `config/omp-agents/workspaces.json`, listing the fixture repositories, `pull-requests.json`, the pull request list as `GET /api/pull-requests` answers it for them, read fresh from GitHub, and `manifest.json`, naming each source, its copy, and the counts.
 The session copies and the JSON files are read-only.
 Every other entry of omp's directory, `~/.omp/agent` or `PI_CODING_AGENT_DIR`, is a link in `agent/`, so a session the fixture's server starts keeps the user's models and sign-ins, and writes its session file into the fixture.
-The dashboard modules it loads write into `config/` and `data/` there, never into the user's own; `gh` keeps the user's sign-in through `GH_CONFIG_DIR`.
+The dashboard modules it loads write into `config/` and `data/` there, never into the user's own; `gh` keeps the user's sign-in through `GH_CONFIG_DIR`, which `scripts/smoke-server.ts` sets to the user's own `~/.config/gh`, or `$XDG_CONFIG_HOME/gh`, whatever `GH_CONFIG_DIR` it inherits.
 It prints each workspace's memory and pull request counts, each session's id and title, and the fixture's directory.
 
 ### Smoke server
 
 `scripts/smoke-server.ts` is the default way to start a smoke server: it rebuilds the fixture in `oa-smoke-<port>` beside the checkout, since the page lists no session that ran under `/tmp` and the checkout's workspace would claim a fixture repository inside it, links it as `/tmp/oa-f<port>`, short enough for session sockets, then serves this checkout on that port with the fixture's `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, and `PI_CODING_AGENT_DIR` through that link.
 It builds the fixture from the live setup, or with `--snapshot`, or when the computer has no omp-agents config as in CI, from the committed [Smoke snapshot](#smoke-snapshot).
-Start it as the named service of [Server lifecycle and authentication](#server-lifecycle-and-authentication), with `command: "bun scripts/smoke-server.ts --port <port>"` and `ready: {log: "The access token is in", timeout: 120}`; it takes `--workspace` and `--session` as the fixture does.
+Start it as the background job of [Server lifecycle and authentication](#server-lifecycle-and-authentication), with `command: "bun scripts/smoke-server.ts --port <port>"`, `async: true`, `timeout: 0`, and `notify: "The access token is in"`; it takes `--workspace` and `--session` as the fixture does.
+It drops the `GIT_CONFIG_COUNT`, `GIT_CONFIG_KEY_<n>`, `GIT_CONFIG_VALUE_<n>`, and `GIT_CONFIG_PARAMETERS` it inherits, since an eval harness's leftovers there rewrite every remote to `/nonexistent/model-replay-has-no-remote/`, and a leftover `GH_CONFIG_DIR` would point `gh` at a signed-out eval fixture, so every repository showed unmatched.
 The page then lists the fixture's workspaces, their pull requests read live from GitHub, their project memory, and its past sessions, each moved into its workspace's fixture repository; Claude Code's and Codex's sessions stay out, as the server gets empty `CLAUDE_CONFIG_DIR` and `CODEX_HOME`.
 Its token is in `/tmp/oa-f<port>/config/omp-agents/token`, so run [Smoke proof](#smoke-proof) and `scripts/smoke-sign-in.ts` with `XDG_CONFIG_HOME=/tmp/oa-f<port>/config`.
 Start `bun src/server.ts` yourself only for a check that needs the user's own state, such as their routines.
@@ -206,10 +207,10 @@ Chromium is the `playwright-core` build that `~/Library/Caches/ms-playwright` ho
 ## Desktop smoke
 
 The desktop shell opens a real window on the user's screen unless `OMP_AGENTS_HEADLESS=1` keeps it hidden, out of the Dock, and without notifications or sounds, so every desktop smoke sets it.
-After `bun run build` in `desktop/`, start a named service on your smoke port with `OMP_AGENTS_HEADLESS=1 PORT=<port> bun launch.ts --remote-debugging-port=<page port> --inspect=<main port>`.
+After `bun run build` in `desktop/`, start a named service on your smoke port with `OMP_AGENTS_HEADLESS=1 PORT=<port> bun launch.ts --remote-debugging-port=<page port> --inspect=<main port>` and `ready: {port: <port>}`, since its server's `The access token is in` line does not reach the service's log.
+Its server runs in the named service's sandbox, which hides the user's other repositories, so check a route that needs them, such as `#pull-requests` or `#past/<id>`, with [Smoke proof](#smoke-proof) against a [Smoke server](#smoke-server) instead.
 The hidden window still renders, and `Page.captureScreenshot` captures it.
 Only a check of what reaches the user's screen, such as notifications, the Dock badge, sounds, window position, or full screen, runs without `OMP_AGENTS_HEADLESS`, and only once the user agrees to a window opening.
-Wait for its server's `The access token is in` line, or the listening line `omp-agents (omp v…) on http://127.0.0.1:<port>`, when it starts its own server.
 The window signs itself in, so it needs no token from you.
 Pick both debugging ports the same way as the smoke port, each free.
 Drive the window through the Chrome DevTools Protocol: `osascript` keys go to the user's frontmost app, not the target window.
