@@ -7,6 +7,8 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Tooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { type ChecksPresentation, presentChecks } from "../../../pull-request-checks";
+import { durationWords } from "../../../labels";
+import { type QuickActionsProps, QuickActionButtons } from "../../quick-actions";
 import { Spinner } from "../../spinner";
 
 const CHECK_RUN: Record<CheckRunState, { Icon: IconComponent; color: string; label: string }> = {
@@ -23,7 +25,11 @@ const CHECKS_STATE = {
 	none: { Icon: IconRecord, color: "text-muted-foreground" },
 };
 
-function CheckRow({ check: { name, state, url, reason } }: { check: PullRequestCheck }) {
+/** The columns of a list of checks: icon, name, duration, state, and **Details**; a row leaves a column it has nothing for empty. */
+const CHECK_GRID = "grid grid-cols-[auto_minmax(0,1fr)_auto_auto_auto] gap-x-2 gap-y-1";
+
+/** A check: its state's icon, its name, how long it took when known, its state, and a link to its run; a failure says why under it. */
+function CheckRow({ check: { name, state, url, reason, duration } }: { check: PullRequestCheck }) {
 	const { Icon, color, label } = CHECK_RUN[state];
 	const why = state === "failing" ? reason : undefined;
 	return (
@@ -32,6 +38,7 @@ function CheckRow({ check: { name, state, url, reason } }: { check: PullRequestC
 			<Tooltip content={name}>
 				<span className="min-w-0 truncate">{name}</span>
 			</Tooltip>
+			<span className="justify-self-end whitespace-nowrap tabular-nums text-muted-foreground">{duration !== undefined && durationWords(duration)}</span>
 			<span className="justify-self-end whitespace-nowrap text-muted-foreground">{label}</span>
 			{url && <a href={url} target="_blank" rel="noreferrer" aria-label={`Details for ${name}`} className="text-primary hover:underline">Details</a>}
 			{why && (
@@ -49,16 +56,38 @@ export function Checks({ summary }: { summary: ChecksPresentation }) {
 	const { attention, running, completed } = summary;
 	const canCollapse = attention.length + running.length > 0 && completed.length > 0;
 	const visible = [...attention, ...running, ...(showAll || !canCollapse ? completed : [])];
-	const hasDetails = visible.some(check => check.url !== null);
 	return (
 		<>
 			<div className="-mr-3 max-h-64 overflow-y-auto">
-				<ul className={cn("grid gap-x-2 gap-y-1 pr-3", hasDetails ? "grid-cols-[auto_minmax(0,1fr)_auto_auto]" : "grid-cols-[auto_minmax(0,1fr)_auto]")}>
+				<ul className={cn(CHECK_GRID, "pr-3")}>
 					{visible.map((check, index) => <CheckRow key={`${index}:${check.name}`} check={check} />)}
 				</ul>
 			</div>
 			{canCollapse && <Button variant="ghost" size="xs" aria-expanded={showAll} onClick={() => setShowAll(!showAll)}>{showAll ? "Show less" : "Show all"}</Button>}
 		</>
+	);
+}
+
+/** The CI tab: every check of the head commit, failing first, then running, then finished, with the quick actions that fix the failing ones. */
+export function ChecksTab({ checks, quick }: { checks: PullRequestCheck[]; quick: QuickActionsProps }) {
+	const { heading, text, attention, running, completed } = presentChecks(checks);
+	const fixes = quick.actions.filter(action => action === "fix-ci" || action === "fix-ci-and-conflicts");
+	if (checks.length === 0) return <p className="text-xs text-muted-foreground">No checks reported.</p>;
+	return (
+		<section aria-label="Checks" className="space-y-3">
+			<div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+				<div className="min-w-0">
+					<h2 className="text-sm font-medium">{heading}</h2>
+					<p className="text-xs text-muted-foreground">{text}</p>
+				</div>
+				<div className="ml-auto">
+					<QuickActionButtons actions={fixes} pending={quick.pending} onRun={quick.onRun} />
+				</div>
+			</div>
+			<ul className={CHECK_GRID}>
+				{[...attention, ...running, ...completed].map((check, index) => <CheckRow key={`${index}:${check.name}`} check={check} />)}
+			</ul>
+		</section>
 	);
 }
 

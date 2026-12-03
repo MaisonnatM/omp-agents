@@ -33,6 +33,8 @@ interface AppSidebarProps {
 	list: ReactNode;
 	settings: SettingsRoute;
 	unreadNotices: number;
+	/** How many items the Inbox lists, for its row's count. */
+	inboxCount: number;
 	onPickWorkspace: (cwd: string | null) => void;
 	/** The sessions routine runs started, which the roster lists in their own section. */
 	routineSessionIds: ReadonlySet<string>;
@@ -54,6 +56,7 @@ export const AppSidebar = memo(function AppSidebar({
 	list,
 	settings,
 	unreadNotices,
+	inboxCount,
 	onPickWorkspace,
 	routineSessionIds,
 	onSearch,
@@ -82,7 +85,7 @@ export const AppSidebar = memo(function AppSidebar({
 			<SidebarNav
 				tabs={tabs}
 				current={row}
-				counts={{}}
+				counts={{ inbox: { count: inboxCount, says: count => (count === 1 ? "1 needs you" : `${count} need you`) } }}
 				list={list}
 				newSessionLabel={newSessionLabel}
 				onNewSession={() => openNewSession()}

@@ -117,6 +117,30 @@ export function age(at: number, { compact = false, now = Date.now() }: { compact
 	return `${Math.floor(minutes / (60 * 24))}d`;
 }
 
+/** The units a span of time reads in, largest first. */
+const SPAN_UNITS = [
+	{ unit: "d", seconds: 86_400 },
+	{ unit: "h", seconds: 3600 },
+	{ unit: "min", seconds: 60 },
+	{ unit: "s", seconds: 1 },
+] as const;
+
+/** `seconds`, at least 1, in its largest unit and the next one's remainder when that is not 0: `3 d 9 h`, `1 h`, `14 min 30 s`. */
+function spanWords(seconds: number): string {
+	const index = SPAN_UNITS.findIndex(unit => seconds >= unit.seconds);
+	const { unit, seconds: size } = SPAN_UNITS[index]!;
+	const whole = `${Math.floor(seconds / size)} ${unit}`;
+	const next = SPAN_UNITS[index + 1];
+	const rest = next ? Math.floor((seconds % size) / next.seconds) : 0;
+	return next && rest > 0 ? `${whole} ${rest} ${next.unit}` : whole;
+}
+
+/** How long until `at`, counted up to the whole second: `in 3 d 9 h`, `in 2 h 14 min`, `in 14 min 30 s`, `in 30 s`. */
+export const countdownWords = (at: number, now: number): string => `in ${spanWords(Math.max(1, Math.ceil((at - now) / 1000)))}`;
+
+/** How long something took, such as a run or a check: `3 s`, `1 min 5 s`, `under 1 s`. */
+export const durationWords = (ms: number): string => (ms < 1000 ? "under 1 s" : spanWords(Math.round(ms / 1000)));
+
 /** How a session relates to a pull request it names. */
 export const LINK_VERB: Record<PullRequestLink, string> = { submitted: "submitted", worked: "worked on" };
 

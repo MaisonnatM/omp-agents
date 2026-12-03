@@ -146,14 +146,17 @@ test("a key matches only its intended scope, with no Esc interrupt, and Cmd+/ at
 	]);
 	expect(shortcutsFor(keyEvent("i", "KeyI", { ctrl: true }), null, false)).toEqual([{ id: "focusComposer", scope: "anywhere", key: 1 }]);
 	expect(press("i", "KeyI", { ctrl: true })).toEqual(["focusComposer"]);
-	expect(shortcutsFor(keyEvent("s", "KeyS"), null, false)).toEqual([{ id: "newSession", scope: "outside-fields", key: 1 }]);
+	expect(shortcutsFor(keyEvent("s", "KeyS"), null, false)).toEqual([
+		{ id: "newSession", scope: "outside-fields", key: 1 },
+		{ id: "inboxSnooze", scope: "outside-fields", key: 0 },
+	]);
 });
 
-test("↓ and ↑, or J and K, step through sessions, pull requests, sport logs, memories, glossary terms, bookmarks, and changed files, and ↑ also takes back a queued message", () => {
+test("↓ and ↑, or J and K, step through sessions, inbox items, pull requests, sport logs, memories, glossary terms, bookmarks, and changed files, and ↑ also takes back a queued message", () => {
 	expect(press("ArrowDown", "ArrowDown")).toEqual(["sessionsNext", "nextPullRequest", "sportJournalNext", "memoryProjectNext", "memoryGlossaryNext", "memoryBookmarksNext", "projectsNext", "nextChangedFile"]);
 	expect(press("ArrowUp", "ArrowUp")).toEqual(["dequeue", "sessionsPrevious", "previousPullRequest", "sportJournalPrevious", "memoryProjectPrevious", "memoryGlossaryPrevious", "memoryBookmarksPrevious", "projectsPrevious", "previousChangedFile"]);
-	expect(press("j", "KeyJ")).toEqual(["sessionsNext", "routinesNext", "nextPullRequest", "sportJournalNext", "memoryProjectNext", "memoryGlossaryNext", "memoryBookmarksNext", "projectsNext", "nextChangedFile"]);
-	expect(press("k", "KeyK")).toEqual(["sessionsPrevious", "routinesPrevious", "previousPullRequest", "sportJournalPrevious", "memoryProjectPrevious", "memoryGlossaryPrevious", "memoryBookmarksPrevious", "projectsPrevious", "previousChangedFile"]);
+	expect(press("j", "KeyJ")).toEqual(["sessionsNext", "routinesNext", "inboxNext", "nextPullRequest", "sportJournalNext", "memoryProjectNext", "memoryGlossaryNext", "memoryBookmarksNext", "projectsNext", "nextChangedFile"]);
+	expect(press("k", "KeyK")).toEqual(["sessionsPrevious", "routinesPrevious", "inboxPrevious", "previousPullRequest", "sportJournalPrevious", "memoryProjectPrevious", "memoryGlossaryPrevious", "memoryBookmarksPrevious", "projectsPrevious", "previousChangedFile"]);
 	expect(shortcutsFor(keyEvent("j", "KeyJ"), null, false).map(({ scope }) => scope)).not.toContain("anywhere");
 });
 

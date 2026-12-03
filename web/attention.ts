@@ -5,7 +5,7 @@ import type { DashboardState } from "./dashboard-state";
 import { hostLabel } from "./labels";
 
 /** What a session waits on you for now: its {@link Stop}, its ended turn only while you have not looked at it since; `null` while it does not need you. */
-type Wait = Exclude<Stop, { kind: "turn-ended" }> | { kind: "turn"; turn: UnreadTurn };
+export type Wait = Exclude<Stop, { kind: "turn-ended" }> | { kind: "turn"; turn: UnreadTurn };
 
 export function waitOf(host: RosterHost): Wait | null {
 	const stop = stopOf(host);
@@ -16,6 +16,12 @@ export function waitOf(host: RosterHost): Wait | null {
 
 /** Whether live session `host` needs you: it asks you something, or it ended a turn you have not looked at since and waits on no subagent or scheduled check. */
 export const needsYou = (host: RosterHost): boolean => waitOf(host) !== null;
+
+/** What `wait` is about, named across roster pushes: the question's id, the turn's end time, or a bare `input`. */
+export function waitKey(wait: Wait): string {
+	if (wait.kind === "ask") return `ask/${wait.request.id}`;
+	return wait.kind === "turn" ? `turn/${wait.turn.at}` : "input";
+}
 
 /**
  * What a live session's dot says of it wherever it shows: whether it needs you, from `waitOf`, before its raw status.
@@ -42,12 +48,12 @@ function momentOf(host: RosterHost): Moment | null {
 	switch (wait.kind) {
 		case "ask": {
 			const { request } = wait;
-			return { kind: "ask", key: `ask/${request.id}`, body: request.kind === "confirm" ? `${request.title}\n${request.message}` : request.title };
+			return { kind: "ask", key: waitKey(wait), body: request.kind === "confirm" ? `${request.title}\n${request.message}` : request.title };
 		}
 		case "input":
 			return { kind: "input", body: "Waits for your input." };
 		case "turn":
-			return { kind: "turn", key: `turn/${wait.turn.at}`, body: wait.turn.reply ?? "Finished its turn." };
+			return { kind: "turn", key: waitKey(wait), body: wait.turn.reply ?? "Finished its turn." };
 		default: {
 			const unhandled: never = wait;
 			return unhandled;

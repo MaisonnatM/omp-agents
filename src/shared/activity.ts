@@ -188,6 +188,8 @@ export const CONTROLS = [
 	{ id: "pr-details.tab.summary", label: "Pull request Summary tab", area: "Pull requests" },
 	{ id: "pr-details.tab.timeline", label: "Pull request Timeline tab", area: "Pull requests" },
 	{ id: "pr-details.tab.code", label: "Pull request Code tab", area: "Pull requests" },
+	{ id: "pr-details.tab.ci", label: "Pull request CI tab", area: "Pull requests" },
+	{ id: "pr-details.tab.comments", label: "Pull request Comments tab", area: "Pull requests" },
 	{ id: "pr-details.tab.review", label: "Pull request Review draft tab", area: "Pull requests" },
 	{ id: "pr-details.checkout", label: "Check out menu", area: "Pull requests" },
 	{ id: "pull-requests.repositories", label: "Repositories menu", area: "Pull requests" },
@@ -211,6 +213,10 @@ export const CONTROLS = [
 	{ id: "pull-requests.new.start", label: "Start the new pull request", area: "Pull requests" },
 	{ id: "pull-requests.merge-ready", label: "Merge ready pull requests", area: "Pull requests" },
 	{ id: "pull-requests.merge-when-approved", label: "Merge when approved switch", area: "Pull requests" },
+	{ id: "inbox.filter", label: "Inbox filter tab", area: "Inbox" },
+	{ id: "inbox.open", label: "Inbox item opened", area: "Inbox" },
+	{ id: "inbox.done", label: "Inbox item done", area: "Inbox" },
+	{ id: "inbox.snooze", label: "Inbox item snoozed", area: "Inbox" },
 	{ id: "storage.stop", label: "Stop after this step", area: "Settings" },
 ] as const satisfies readonly { id: string; label: string; area: string }[];
 

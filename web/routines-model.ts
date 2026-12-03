@@ -21,6 +21,7 @@ import {
 	type Weekday,
 } from "../src/routines";
 import { minutesOfTimeInput, timeInputValue } from "../src/shared/days";
+import { countdownWords } from "./labels";
 
 const DAY_NAMES = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as const;
 const MONTH_NAMES = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"] as const;
@@ -99,30 +100,6 @@ export function whenWords(at: number, now: number): string {
 	if (days > 1 && days < 7) return `${dayName(date.getDay() as Weekday)} at ${time}`;
 	return `${MONTH_NAMES[date.getMonth()]} ${date.getDate()} at ${time}`;
 }
-
-/** The units a span of time reads in, largest first. */
-const SPAN_UNITS = [
-	{ unit: "d", seconds: 86_400 },
-	{ unit: "h", seconds: 3600 },
-	{ unit: "min", seconds: 60 },
-	{ unit: "s", seconds: 1 },
-] as const;
-
-/** `seconds`, at least 1, in its largest unit and the next one's remainder when that is not 0: `3 d 9 h`, `1 h`, `14 min 30 s`. */
-function spanWords(seconds: number): string {
-	const index = SPAN_UNITS.findIndex(unit => seconds >= unit.seconds);
-	const { unit, seconds: size } = SPAN_UNITS[index]!;
-	const whole = `${Math.floor(seconds / size)} ${unit}`;
-	const next = SPAN_UNITS[index + 1];
-	const rest = next ? Math.floor((seconds % size) / next.seconds) : 0;
-	return next && rest > 0 ? `${whole} ${rest} ${next.unit}` : whole;
-}
-
-/** How long until `at`, counted up to the whole second: `in 3 d 9 h`, `in 2 h 14 min`, `in 14 min 30 s`, `in 30 s`. */
-export const countdownWords = (at: number, now: number): string => `in ${spanWords(Math.max(1, Math.ceil((at - now) / 1000)))}`;
-
-/** How long a run took: `3 s`, `1 min 5 s`, `under 1 s`. */
-export const durationWords = (ms: number): string => (ms < 1000 ? "under 1 s" : spanWords(Math.round(ms / 1000)));
 
 /** A past run's time: `today 6:00`, `yesterday 9:00`, else `Fri 16 Oct, 16:00`; all in local time. */
 export function pastRunWords(at: number, now: number): string {

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { PullRequestComment, PullRequestEvent, PullRequestThread } from "../src/shared/github";
-import { conversationItems, decodeCommentFilter, filterConversations, latestConversations, pageConversations } from "./pull-request-comments";
+import { conversationItems, decodeCommentFilter, filterConversations, latestConversations, openFirst, pageConversations } from "./pull-request-comments";
 
 const comment = (body: string, at: number, login = "octocat"): PullRequestComment => ({ body, at, author: { login, avatarUrl: null }, url: `https://github.com/o/r/pull/1#${body}`, reactions: [] });
 const event = (body: string, at: number, review: PullRequestEvent["review"] = null, login = "octocat"): PullRequestEvent => ({ ...comment(body, at, login), review });
@@ -35,6 +35,11 @@ describe("Summary conversations", () => {
 		expect(latest.visible.map(item => item.at)).toEqual([7, 6, 5, 4, 3]);
 		expect(latest.older).toBe(2);
 		expect(latest.filtered).toBe(2);
+	});
+
+	test("the Comments tab puts open threads first, then comments, then resolved or dismissed conversations, each newest first", () => {
+		const items = conversationItems({ threads: [thread("open-old", [comment("a", 1)]), thread("resolved", [comment("b", 9)], true), thread("open-new", [comment("c", 5)]), thread("dismissed", [comment("d", 8)], false, true)], conversation: [event("note", 7), event("stale verdict", 6, "dismissed")] });
+		expect(openFirst(items).map(item => item.id)).toEqual(["open-new", "open-old", "https://github.com/o/r/pull/1#note", "resolved", "dismissed", "https://github.com/o/r/pull/1#stale verdict"]);
 	});
 
 	test("restores valid filters and rejects malformed saved state", () => {

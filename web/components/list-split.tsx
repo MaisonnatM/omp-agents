@@ -6,6 +6,8 @@ import type { IconComponent } from "@/lib/icon-context";
 import { Button } from "@/components/ui/button";
 import { Tooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
+import type { ControlId } from "../../src/shared/activity";
+import { activityControl } from "../activity";
 import { type ShortcutId, shortcutLabels } from "../shortcuts";
 import { useStoredState } from "../stored-state";
 import { Separator, useDragSeparator } from "./drag-separator";
@@ -28,17 +30,18 @@ export interface SplitEmpty {
 
 /**
  * A control on a {@link DetailBar}: a button the bar's owner fires, with `href` for one that is a link, or `onClick` that
- * is `undefined` to mark the button as disabled.
+ * is `undefined` to mark the button as disabled. `control` tags a page-only control for the activity record.
  */
 export type BarAction =
-	| { label: string; icon: ReactNode; shortcut?: ShortcutId; href: string; onClick?: never }
-	| { label: string; icon: ReactNode; shortcut?: ShortcutId; onClick?: (() => void) | undefined; href?: never };
+	| { label: string; icon: ReactNode; shortcut?: ShortcutId; control?: ControlId; href: string; onClick?: never }
+	| { label: string; icon: ReactNode; shortcut?: ShortcutId; control?: ControlId; onClick?: (() => void) | undefined; href?: never };
 
 /** An icon-only control of a {@link DetailBar}, named by its tooltip, which also shows the key that does the same. */
-function BarButton({ action }: { action: BarAction }) {
+export function BarButton({ action }: { action: BarAction }) {
 	const disabled = "onClick" in action && action.onClick === undefined;
 	const button = (
 		<Button
+			{...(action.control && activityControl(action.control))}
 			variant="ghost"
 			size="icon-compact"
 			aria-label={action.label}

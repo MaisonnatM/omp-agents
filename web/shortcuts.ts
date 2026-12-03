@@ -52,6 +52,7 @@ export type ShortcutId =
 	| "canvasUndo"
 	| "canvasRedo"
 	| "focusComposer"
+	| "inbox"
 	| "pull-requests"
 	| "routines"
 	| "sessions"
@@ -92,6 +93,10 @@ export type ShortcutId =
 	| "routinesRunNow"
 	| "routinesNew"
 	| "routinesClose"
+	| "inboxNext"
+	| "inboxPrevious"
+	| "inboxDone"
+	| "inboxSnooze"
 	| "previousTurn"
 	| "nextTurn"
 	| "scrollToEnd"
@@ -156,6 +161,7 @@ export interface Shortcut {
 
 /** The go-to shortcuts of the core's tabs, each under its tab's id. */
 const TAB_GO_TO = {
+	inbox: { label: "Go to the Inbox", command: "Go to inbox", keys: [{ goTo: "i" }] },
 	"pull-requests": { label: "Go to Pull requests", command: "Go to pull requests", keys: [] },
 	routines: { label: "Go to Routines", command: "Go to routines", keys: [{ goTo: "t" }] },
 } satisfies { [T in Exclude<SidebarTab, WebModuleId>]: Pick<Shortcut, "label" | "command" | "keys"> };
@@ -357,6 +363,10 @@ export const SHORTCUTS: readonly Shortcut[] = [
 	{ id: "routinesRunNow", category: "routines", label: "Routines: run the open routine now", command: "Run routine now", keys: [{ chord: { key: "Enter", mod: true }, scope: "anywhere" }] },
 	{ id: "routinesNew", category: "routines", label: "Routines: make a new routine", command: "New routine", keys: [] },
 	{ id: "routinesClose", category: "routines", label: "Routines: close the open routine", keys: [{ chord: { key: "Escape" }, scope: "outside-fields" }] },
+	{ id: "inboxNext", category: "inbox", label: "Inbox: open the next item", keys: [{ chord: { key: "j" }, scope: "outside-fields" }] },
+	{ id: "inboxPrevious", category: "inbox", label: "Inbox: open the previous item", keys: [{ chord: { key: "k" }, scope: "outside-fields" }] },
+	{ id: "inboxDone", category: "inbox", label: "Inbox: mark the open item done", command: "Mark inbox item done", keys: [{ chord: { key: "e" }, scope: "outside-fields" }] },
+	{ id: "inboxSnooze", category: "inbox", label: "Inbox: snooze the open item for an hour", command: "Snooze inbox item", keys: [{ chord: { key: "s" }, scope: "outside-fields" }] },
 	{
 		id: "nextPullRequest",
 		category: "pull-requests",
@@ -380,7 +390,7 @@ export const SHORTCUTS: readonly Shortcut[] = [
 	{ id: "giveToAgent", category: "pull-requests", label: "Pull requests: give the pull request's next move to an agent, through its quick action", keys: [{ chord: { key: "e" }, scope: "outside-fields" }] },
 	{ id: "copyPullRequestNumber", category: "pull-requests", label: "Open pull request: copy #N", keys: [{ chord: { key: "k", mod: true, shift: true }, scope: "anywhere" }] },
 	{ id: "copyPullRequestLink", category: "pull-requests", label: "Open pull request: copy its GitHub link", keys: [{ chord: { key: ",", mod: true, shift: true }, scope: "anywhere" }] },
-	{ id: "pullRequestTab", category: "pull-requests", label: "Open pull request: show its Summary, Timeline, Code, or Review draft tab", keys: digitKeys({ alt: true, shift: true }, "anywhere").slice(0, 4) },
+	{ id: "pullRequestTab", category: "pull-requests", label: "Open pull request: show its Summary, Timeline, Code, CI, Comments, or Review draft tab", keys: digitKeys({ alt: true, shift: true }, "anywhere").slice(0, 6) },
 	{ id: "commentOnPullRequest", category: "pull-requests", label: "Open pull request: open the comment and review composer", command: "Comment on pull request", keys: [{ chord: { key: "c" }, scope: "outside-fields" }] },
 	{ id: "rebaseBehindPullRequests", category: "pull-requests", label: "Pull requests: rebase every pull request behind its base, once confirmed", command: "Rebase pull requests behind", keys: [] },
 	{ id: "mergeReadyPullRequests", category: "pull-requests", label: "Pull requests: queue a merge for every pull request ready, once confirmed", command: "Merge ready pull requests", keys: [] },

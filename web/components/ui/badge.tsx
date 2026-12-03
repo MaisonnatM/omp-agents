@@ -70,6 +70,10 @@ interface BadgeProps
   /** Omitted, the badge follows the surrounding SizeProvider. Legacy
    *  sm/md/lg values still resolve. */
   size?: BadgeSize;
+  /** How loud a solid colored badge is: `soft` tints its background
+   *  lightly; `strong` tints it twice as much and colors its word in the
+   *  hue, for a status that needs attention first. */
+  emphasis?: "soft" | "strong";
 }
 
 const Badge = forwardRef<HTMLSpanElement, BadgeProps>(
@@ -79,6 +83,7 @@ const Badge = forwardRef<HTMLSpanElement, BadgeProps>(
       variant = "solid",
       size: sizeProp,
       color = "gray",
+      emphasis = "soft",
       children,
       style,
       ...props
@@ -97,12 +102,13 @@ const Badge = forwardRef<HTMLSpanElement, BadgeProps>(
     const colorValue = color in badgeColors ? badgeColors[color as BadgeColor] : color;
     const isSolid = variant === "solid";
 
+    const strong = emphasis === "strong";
     const colorStyle = isSolid
       ? color === "gray"
         ? { backgroundColor: "var(--accent)", color: "var(--foreground)" }
         : {
-            color: "var(--foreground)",
-            backgroundColor: `color-mix(in srgb, ${colorValue} 15%, var(--background))`,
+            color: strong ? `color-mix(in srgb, ${colorValue} 60%, var(--foreground))` : "var(--foreground)",
+            backgroundColor: `color-mix(in srgb, ${colorValue} ${strong ? 30 : 15}%, var(--background))`,
           }
       : {};
 

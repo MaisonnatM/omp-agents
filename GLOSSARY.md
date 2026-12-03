@@ -115,7 +115,13 @@ _Avoid_: Title bar, tab strip, browser tabs
 
 **Roster**:
 The sessions of the selected Workspace, as the sidebar lists them: its running, interrupted, and pinned sessions, and the ended ones under **Past**.
-_Avoid_: Session list, inbox
+_Avoid_: Session list
+
+**Inbox**:
+The page, at `#inbox`, that lists what waits on you: sessions that ask you something, wait for your next message, or finished a turn you have not read, and the pull requests where it is your move.
+A pull request whose session asks about it shows once, on that session's row.
+**Done** takes an item out until it waits on something new, and reads a finished turn; **Snooze** hides it for an hour; both stay in this browser.
+_Avoid_: Queue, triage, to-do list
 
 
 **Workspace**:

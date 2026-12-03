@@ -1,5 +1,5 @@
-/** `PullRequestDetailContent`: a pull request's header and Summary, Timeline, Code, and Review draft tabs. */
-import { IconClipboard, IconDifferenceModified, IconFileText, IconHistory } from "central-icons";
+/** `PullRequestDetailContent`: a pull request's header and Summary, Timeline, Code, CI, Comments, and Review draft tabs. */
+import { IconBubbleText, IconCircleCheck, IconClipboard, IconDifferenceModified, IconFileText, IconHistory } from "central-icons";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { type PullRequestChange, type PullRequestDetail, type PullRequestSummary, type StackedPullRequest, prKey, samePullRequest } from "../../../../src/shared/github";
 import { reviewDraftOf } from "../../../../src/shared/review-drafts";
@@ -9,6 +9,7 @@ import { shortcutLabels, useShortcuts } from "../../../shortcuts";
 import { cn } from "@/lib/utils";
 import { activityControl } from "../../../activity";
 import { commentCount } from "../../../pull-requests-model";
+import { presentChecks } from "../../../pull-request-checks";
 import { type PullRequestActionId, pullRequestActions } from "../../../../src/pull-request-actions";
 import { actionFacts } from "../../../../src/shared/moves";
 import { useEditableRead } from "../../../editable-read";
@@ -24,12 +25,13 @@ import { ERROR_TEXT } from "../../form-dialog";
 import { usePullRequestOptions } from "../pr-fields";
 import { LoadNote } from "../../sheet-details";
 import { Timeline } from "../pr-timeline";
-import { ChecksSummary } from "./checks";
+import { ChecksSummary, ChecksTab } from "./checks";
 import { Code } from "./code";
 import { DetailHeader } from "./header";
 import { ReviewDraftPanel } from "./review-draft";
 import { DetailsScrollerContext } from "./section";
 import { Summary } from "./summary";
+import { CommentsTab } from "./comments";
 import { PullRequestComposer } from "./composer";
 import { useCondensedHeader } from "./use-condensed-header";
 import { type DetailContentProps, type Placement, type PullRequestDetailTab } from "./detail-props";
@@ -45,7 +47,7 @@ const LABEL_CLASS = "@max-[30rem]/pr:sr-only";
 
 /**
  * A pull request read from GitHub: a header that names it, its branches and size, with the Next move's button and a menu
- * of the other actions; then Summary, Timeline, and Code tabs, and a Review draft tab while a Review session's
+ * of the other actions; then Summary, Timeline, Code, CI, and Comments tabs, and a Review draft tab while a Review session's
  * draft of it is kept, with the checks at a glance on the tab bar.
  */
 export function PullRequestDetailContent({ pr, listed, pending, onRun, sessions, onOpen, session = [], placement, version, tab: picked, onTab, path = null, onPick, cwd, findable = false }: DetailContentProps) {
@@ -79,6 +81,8 @@ export function PullRequestDetailContent({ pr, listed, pending, onRun, sessions,
 	const page = placement === "page";
 	const options = usePullRequestOptions(pr);
 	const comments = detail ? commentCount(detail) : 0;
+	const failingChecks = detail ? presentChecks(detail.checkRuns).attention.length : 0;
+	const openThreads = detail?.unresolved.count ?? 0;
 	const openDraft = draft && !draft.posted ? draft : undefined;
 	const pendingFindings = openDraft?.findings.filter(finding => finding.state === "pending").length ?? 0;
 	const [root, setRoot] = useState<HTMLDivElement | null>(null);
@@ -94,6 +98,8 @@ export function PullRequestDetailContent({ pr, listed, pending, onRun, sessions,
 		{ value: "summary", label: "Summary", Icon: IconFileText, name: "Summary", control: "pr-details.tab.summary" },
 		{ value: "timeline", label: "Timeline", Icon: IconHistory, name: `Timeline, ${comments} comments`, control: "pr-details.tab.timeline" },
 		{ value: "code", label: "Code", Icon: IconDifferenceModified, name: "Code", control: "pr-details.tab.code" },
+		{ value: "ci", label: "CI", Icon: IconCircleCheck, name: `CI, ${failingChecks} failing checks`, control: "pr-details.tab.ci" },
+		{ value: "comments", label: "Comments", Icon: IconBubbleText, name: `Comments, ${openThreads} open threads`, control: "pr-details.tab.comments" },
 		...(draft ? [{ value: "review" as const, label: "Review draft", Icon: IconClipboard, name: `Review draft, ${pendingFindings} pending findings${draft.posted ? ", posted" : ""}`, control: "pr-details.tab.review" as const }] : []),
 	];
 	const tabKeys = shortcutLabels("pullRequestTab");
@@ -147,6 +153,10 @@ export function PullRequestDetailContent({ pr, listed, pending, onRun, sessions,
 									<Summary detail={detail} options={options} save={save} send={send} />
 								) : tab === "timeline" ? (
 									<Timeline detail={detail} placement={placement} />
+								) : tab === "ci" ? (
+									<ChecksTab checks={detail.checkRuns} quick={quick} />
+								) : tab === "comments" ? (
+									<CommentsTab detail={detail} save={save} send={send} />
 								) : (
 									draft && <ReviewDraftPanel draft={draft} headOid={detail.headOid} />
 								)}

@@ -17,6 +17,8 @@ export function pageTitle(page: Page): string {
 			return "Scheduled session";
 		case "settings":
 			return "Settings";
+		case "inbox":
+			return "Inbox";
 		case "pull-requests":
 			return page.target ? `${page.target.owner}/${page.target.repo}#${page.target.number}` : "Pull requests";
 		case "routines":

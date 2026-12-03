@@ -554,7 +554,7 @@ describe("parseDetailAnswer", () => {
 									state: "FAILURE",
 									contexts: {
 										nodes: [
-											{ name: "lint", status: "COMPLETED", conclusion: "SUCCESS", detailsUrl: "https://ci.example/lint" },
+											{ name: "lint", status: "COMPLETED", conclusion: "SUCCESS", detailsUrl: "https://ci.example/lint", startedAt: "2026-09-30T10:00:00Z", completedAt: "2026-09-30T10:01:30Z" },
 											{ name: "docs", status: "COMPLETED", conclusion: "SKIPPED", detailsUrl: null },
 											{ name: "build", status: "IN_PROGRESS", conclusion: null, detailsUrl: null },
 											{ context: "deploy", state: "ERROR", targetUrl: "https://ci.example/deploy", description: "Deploy failed" },
@@ -588,7 +588,7 @@ describe("parseDetailAnswer", () => {
 			{ name: "deploy", state: "failing", url: "https://ci.example/deploy", reason: "Deploy failed" },
 			{ name: "test", state: "failing", url: null, reason: "error: expect(received).toBe(expected)" },
 			{ name: "build", state: "pending", url: null },
-			{ name: "lint", state: "passing", url: "https://ci.example/lint" },
+			{ name: "lint", state: "passing", url: "https://ci.example/lint", duration: 90_000 },
 			{ name: "docs", state: "skipped", url: null },
 		]);
 	});

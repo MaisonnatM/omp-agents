@@ -39,6 +39,7 @@ A line that only looks like a ban, such as a gradient that cuts a shape, goes un
 
 - No numbered list markers like 01, 02, 03 for lists that have no order.
 - No green check in a circle for every status; a status is a word, with color only when it needs attention.
+  Exception: the Inbox gives each status badge its own hue, as the user asked, so its kinds tell apart at a glance; the urgent ones take Badge's `emphasis="strong"`.
 - No placeholder logo made of a letter in a rounded square; use the real avatar or nothing.
 - No subtitle that restates the heading, and no badge nobody asked for.
 

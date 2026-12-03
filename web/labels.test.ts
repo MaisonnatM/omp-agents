@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { age, commandLabel, dayLabel, listTime, modelLabel, modelOrg, providerLabel, providerOrg, sameDir, skillLabel } from "./labels";
+import { age, commandLabel, countdownWords, dayLabel, durationWords, listTime, modelLabel, modelOrg, providerLabel, providerOrg, sameDir, skillLabel } from "./labels";
 
 describe("model labels", () => {
 	test("a direct provider's model reads as its family and dotted version", () => {
@@ -77,6 +77,37 @@ describe("ages", () => {
 
 	test("a full age shows hours with their minutes", () => {
 		expect(minutes.map(at => ago(at, false))).toEqual(["0m", "0m", "1m", "59m", "1h 0m", "23h 59m", "1d", "0m"]);
+	});
+});
+
+describe("countdown", () => {
+	const now = Date.parse("2026-10-05T10:00:00Z");
+	const later = (seconds: number) => countdownWords(now + seconds * 1000, now);
+
+	test("reads in its largest unit and the next one's remainder", () => {
+		expect(later(3 * 86_400 + 9 * 3600 + 20 * 60)).toBe("in 3 d 9 h");
+		expect(later(2 * 3600 + 14 * 60 + 50)).toBe("in 2 h 14 min");
+		expect(later(14 * 60 + 30)).toBe("in 14 min 30 s");
+		expect(later(30)).toBe("in 30 s");
+	});
+
+	test("drops a remainder of 0, and never reads less than a second", () => {
+		expect(later(3600)).toBe("in 1 h");
+		expect(later(2 * 86_400 + 30 * 60)).toBe("in 2 d");
+		expect(later(59)).toBe("in 59 s");
+		expect(later(0.2)).toBe("in 1 s");
+		expect(later(-5)).toBe("in 1 s");
+	});
+
+	test("counts a part second up, so the last half second of an hour still reads an hour", () => {
+		expect(later(3599.5)).toBe("in 1 h");
+		expect(later(3599)).toBe("in 59 min 59 s");
+	});
+
+	test("a duration reads the same way, under a second as such", () => {
+		expect(durationWords(300)).toBe("under 1 s");
+		expect(durationWords(3000)).toBe("3 s");
+		expect(durationWords(65_000)).toBe("1 min 5 s");
 	});
 });
 
