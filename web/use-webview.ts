@@ -1,5 +1,6 @@
-/** The Browser's Electron `<webview>`: what it loads, its address field, its history, and the Select that `desktop/preview-pick.ts` runs in it. */
+/** The Browser's Electron `<webview>`: what it loads, its address field, its history, and the Select and Canvas that `desktop/preview-pick.ts` runs in it. */
 import { type RefObject, useEffect, useRef, useState } from "react";
+import { type CanvasOverride, type InspectedElement, isCanvasGuestEvent, isInspectedElement, isOverrideIds, PREVIEW_CANVAS_CHANNEL, PREVIEW_CANVAS_GLOBAL, type PreviewCanvas } from "../src/shared/canvas";
 import {
 	type BrowserPorts,
 	type ScreenChoice,
@@ -18,6 +19,22 @@ import {
 /** Calls the picker in the app, which is absent until its page parsed and after a sign-in took it off this computer. */
 const call = <K extends keyof PreviewPicker>(method: K, ...args: Parameters<PreviewPicker[K]>): string =>
 	`window.${PREVIEW_PICKER_GLOBAL}?.${method}(${args.map(arg => JSON.stringify(arg)).join(",")})`;
+
+/** Calls the Canvas in the app, absent as the picker is. */
+const canvasCall = <K extends keyof PreviewCanvas>(method: K, ...args: Parameters<PreviewCanvas[K]>): string =>
+	`window.${PREVIEW_CANVAS_GLOBAL}?.${method}(${args.map(arg => JSON.stringify(arg)).join(",")})`;
+
+/**
+ * The page's handle on the Canvas in the app, which parses each answer, since the app can forge any. Every call does
+ * nothing, or answers nothing, while no page of this computer shows.
+ */
+export interface CanvasGuest {
+	pick(on: boolean, color: string): void;
+	select(selector: string | null): void;
+	render(overrides: readonly CanvasOverride[]): void;
+	inspect(selector: string): Promise<InspectedElement | null>;
+	settle(overrides: readonly CanvasOverride[]): Promise<string[]>;
+}
 
 /** What the Browser drives of Electron's `<webview>`, which the page has no types for. */
 export interface WebviewTag extends HTMLWebViewElement {
@@ -62,6 +79,10 @@ interface WebviewOptions {
 	ports: BrowserPorts;
 	/** The screen size the shell emulates in it, with the mouse kept a mouse while picking. */
 	screen: ScreenChoice;
+	/** Takes the element the Canvas picked in the app. */
+	onCanvasPick?: (element: InspectedElement) => void;
+	/** Runs once each new page in it is ready, which starts without the Canvas's overrides. */
+	onDocument?: () => void;
 }
 
 /** The Browser's `<webview>`, the address field's state, and the toolbar's and picking's actions on it. */
@@ -93,10 +114,11 @@ export interface Webview {
 	page: () => { url: string; title: string };
 	/** A PNG of what the page shows, or `null` before it loaded or in an app whose shell takes no capture request. */
 	capture: () => Promise<Uint8Array | null>;
+	canvas: CanvasGuest;
 }
 
 /** The `<webview>` to render with `ref` and `src` once `src` is not `null`, the address field's state, and the toolbar's actions. */
-export function useWebview({ initial, onSelection, onNavigate, onEscape, onPickKey, ports, screen }: WebviewOptions): Webview {
+export function useWebview({ initial, onSelection, onNavigate, onEscape, onPickKey, ports, screen, onCanvasPick, onDocument }: WebviewOptions): Webview {
 	const ref = useRef<WebviewTag>(null);
 	// The webview's first address: later ones go through `loadURL`, since a changed `src` would load each page again.
 	const [src, setSrc] = useState(initial);
@@ -106,8 +128,8 @@ export function useWebview({ initial, onSelection, onNavigate, onEscape, onPickK
 	const [history, setHistory] = useState({ back: false, forward: false });
 	// Picking is on from the first `select` until `clearSelection`, so the shell keeps the mouse a mouse meanwhile.
 	const [picking, setPicking] = useState(false);
-	const latest = useRef({ onSelection, onNavigate, onEscape, onPickKey });
-	latest.current = { onSelection, onNavigate, onEscape, onPickKey };
+	const latest = useRef({ onSelection, onNavigate, onEscape, onPickKey, onCanvasPick, onDocument });
+	latest.current = { onSelection, onNavigate, onEscape, onPickKey, onCanvasPick, onDocument };
 	// Select as the page last set it, which a new page in the webview starts again.
 	const selecting = useRef({ on: false, color: "" });
 
@@ -125,6 +147,7 @@ export function useWebview({ initial, onSelection, onNavigate, onEscape, onPickK
 			setReady(true);
 			latest.current.onSelection([]);
 			if (selecting.current.on) void element.executeJavaScript(call("select", true, selecting.current.color)).catch(() => {});
+			latest.current.onDocument?.();
 		};
 		const readHistory = (): void => setHistory({ back: element.canGoBack(), forward: element.canGoForward() });
 		const onNavigated = (event: Event): void => {
@@ -147,6 +170,7 @@ export function useWebview({ initial, onSelection, onNavigate, onEscape, onPickK
 			if (channel === PREVIEW_ESCAPE_CHANNEL) latest.current.onEscape();
 			else if (channel === PREVIEW_SELECTION_CHANNEL && isPreviewSelection(content)) latest.current.onSelection(content.boxes);
 			else if (channel === PREVIEW_PICK_KEY_CHANNEL && typeof content === "string") latest.current.onPickKey(content);
+			else if (channel === PREVIEW_CANVAS_CHANNEL && isCanvasGuestEvent(content)) latest.current.onCanvasPick?.(content.element);
 		};
 		const listeners: [string, (event: Event) => void][] = [
 			["dom-ready", onReady],
@@ -183,6 +207,19 @@ export function useWebview({ initial, onSelection, onNavigate, onEscape, onPickK
 		else setSrc(url);
 	};
 
+	/** The webview while it shows a page of this computer, `null` before its first page and once a sign-in took it elsewhere. */
+	const local = (): WebviewTag | null => {
+		const element = ref.current;
+		try {
+			return element && isLoopbackUrl(element.getURL()) ? element : null;
+		} catch {
+			return null;
+		}
+	};
+	const run = (code: string): void => void local()?.executeJavaScript(code).catch(() => {});
+	/** What `code` answers in the app, `null` off this computer or when it throws. */
+	const guestAnswer = async (code: string): Promise<unknown> => (await local()?.executeJavaScript(code).catch(() => null)) ?? null;
+
 	return {
 		ref,
 		src,
@@ -214,5 +251,18 @@ export function useWebview({ initial, onSelection, onNavigate, onEscape, onPickK
 		},
 		page: () => ({ url: ref.current?.getURL() ?? "", title: ref.current?.getTitle() ?? "" }),
 		capture: async () => (ready && ref.current ? ((await window.ompDesktop?.captureBrowser?.(ref.current.getWebContentsId())) ?? null) : null),
+		canvas: {
+			pick: (on, color) => run(canvasCall("pick", on, color)),
+			select: selector => run(canvasCall("select", selector)),
+			render: overrides => run(canvasCall("render", overrides)),
+			inspect: async selector => {
+				const answer = await guestAnswer(canvasCall("inspect", selector));
+				return isInspectedElement(answer) ? answer : null;
+			},
+			settle: async overrides => {
+				const answer = await guestAnswer(canvasCall("settle", overrides));
+				return isOverrideIds(answer) ? answer : [];
+			},
+		},
 	};
 }

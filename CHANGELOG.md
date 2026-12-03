@@ -13,6 +13,9 @@ The dashboard shows the same lines in Settings › What's new.
 - Settings › Resources opens in under a second instead of freezing the page for about ten: its memory chart no longer measures a label for every sample.
 - A repository can make its landings wait in line instead of racing each other: set `queue` to true in its `.omp/land.json`. Each landing then runs its checks once, on the newest main.
 - A session's header now links its pull request, its Linear issue, and its playground, when it has them.
+- Canvas, a new button in the Browser, shows your app as frames at phone, tablet, and desktop sizes on a board you can pan and zoom, as in Figma.
+- Click an element on the Canvas to change its spacing, size, colors, border, and text, and see the change live in every frame.
+- Apply on the Canvas sends your changes to the session as one message with pictures; once it answers, the changes the code now shows leave the list, and the others stay marked.
 - The dashboard restarts faster after an update.
 - The past list appears right away when the page opens, and the dashboard sends it only once.
 - Big sessions open much faster.

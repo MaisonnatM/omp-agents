@@ -1,11 +1,12 @@
 /**
  * The preload of the Browser's webview, which shows a session's app: runs `preview-pick.ts` in the page once it is
- * parsed, and hands each change of its Select to the dashboard as an `ipc-message`. Sandboxed, so the script comes
- * inlined at build time instead of read from disk.
+ * parsed, and hands each change of its Select, and each element its Canvas picked, to the dashboard as an
+ * `ipc-message`. Sandboxed, so the script comes inlined at build time instead of read from disk.
  */
 /// <reference lib="dom" />
 import { ipcRenderer, webFrame } from "electron";
 import { isObject } from "../src/json";
+import { isCanvasGuestEvent, PREVIEW_CANVAS_CHANNEL } from "../src/shared/canvas";
 import { isPreviewSelection, isTypingTarget, PICK_MODE_KEYS, PREVIEW_ESCAPE_CHANNEL, PREVIEW_PICK_KEY_CHANNEL, PREVIEW_SELECTION_CHANNEL } from "../src/shared/desktop-bridge";
 import pick from "./dist/preview-pick.txt" with { type: "text" };
 
@@ -17,6 +18,12 @@ let selecting = false;
 
 window.addEventListener("message", event => {
 	if (event.source !== window || !isObject(event.data)) return;
+	const picked: unknown = event.data[PREVIEW_CANVAS_CHANNEL];
+	if (isCanvasGuestEvent(picked)) {
+		const { target, text, computed } = picked.element;
+		const { selector, tag, component, source } = target;
+		ipcRenderer.sendToHost(PREVIEW_CANVAS_CHANNEL, { kind: "picked", element: { target: { selector, tag, component, source }, text, computed } });
+	}
 	const selection: unknown = event.data[PREVIEW_SELECTION_CHANNEL];
 	if (!isPreviewSelection(selection)) return;
 	selecting = selection.selecting;
