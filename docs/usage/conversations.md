@@ -39,13 +39,15 @@
   A save whose bytes equal the version before it names that version's number.
   Hiding tool calls keeps these cards.
 - A code block in a message names its language above the code, colors it, and has a copy button; a block with no language shows the button when you hover or focus it.
-- In a session's conversation, a `mermaid` or `chart` code block in a message draws as a diagram or a chart once the message settles; while a reply streams, it shows as code.
+- In a session's conversation, a `mermaid`, `chart`, or `skill-map` code block in a message draws as a diagram, a chart, or a skill map once the message settles; while a reply streams, it shows as code.
   A `mermaid` block draws a flowchart (`graph` or `flowchart` with a direction such as `TD` or `LR`), a `sequenceDiagram`, a `stateDiagram-v2`, a `classDiagram`, or an `erDiagram`, named on its first line, in up to 20,000 characters.
   A `chart` block holds one JSON object: `{"type": "bar" | "line" | "area" | "pie", "title"?, "description"?, "x", "series": [{"key", "label"?}], "data": [...]}`.
   Each row holds the `x` key, text or a number, and each series key, a finite number, and nothing else; a chart has 1 to 5 series and 1 to 500 rows, and a pie exactly one series, whose `x` names each slice.
+  A `skill-map` block holds one JSON object: `{"topic", "subskills": [{"name", "level", "focus"?}], "note"?}`, with 1 to 12 subskills, each at a whole level from 0 to 5.
+  It shows the topic as its title, the overall progress as a bar and a percentage, and each subskill with five segments, its level out of 5, and what the level means: 0 unaware, 1 heard of it, 2 can follow along, 3 can do with help, 4 independent, 5 can teach it; the focus subskill is highlighted, and the note shows under the map.
   The block's header switches between **Preview** and **Source**, copies the block's exact text, and expands the visual into a dialog for a narrow pane, where it zooms as an image does.
   A block that breaks these rules, such as a pie or gantt diagram, an unknown key, or a value that is not a number, shows its text with a note that says why.
-  Each session the dashboard starts, resumes, or forks is told these two formats in its system prompt; a terminal session is not.
+  Each session the dashboard starts, resumes, or forks is told these three formats in its system prompt; a terminal session is not.
 - A subagent's header trail names the session's title and the subagent's id, then the subagent's type as a badge, as in `Fix login / 0-Explore` `explore`.
   Click the session's title to open the session's main agent in the pane, or focus the pane that already shows it.
 - In a subagent of a terminal session, Enter queues a follow-up that waits in the dashboard until the subagent stops running, and Cmd+Enter (Ctrl+Enter on Linux and Windows) steers the running subagent.

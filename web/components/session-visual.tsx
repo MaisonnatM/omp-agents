@@ -1,12 +1,13 @@
 import { IconExpand } from "central-icons";
 import { lazy, type ReactNode, Suspense, useEffect, useMemo, useState } from "react";
 import { errorText } from "../../src/json";
-import { type ChartSpec, type ChartType, type MermaidKind, MERMAID_KIND_NAMES, mermaidKind, parseChartSpec } from "../../src/shared/session-visuals";
+import { type ChartSpec, type ChartType, type MermaidKind, MERMAID_KIND_NAMES, mermaidKind, parseChartSpec, parseSkillMap, type SkillMap } from "../../src/shared/session-visuals";
 import { useDarkClass } from "../theme";
 import { Button } from "@/components/ui/button";
 import { CodeBlock, CodeBlockActions, CodeBlockContent, CodeBlockCopyButton, CodeBlockHeader, CodeBlockTitle } from "@/components/ui/code-block";
 import { Tooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
+import { SkillMapView } from "./skill-map";
 import { ViewerDialog } from "./viewer-dialog";
 import { useZoom } from "./zoom-pane";
 
@@ -14,26 +15,34 @@ import { useZoom } from "./zoom-pane";
 const ChartView = lazy(() => import("./session-chart").then(module => ({ default: module.ChartView })));
 
 /** The fence languages a session's conversation draws as a visual. */
-export type VisualLanguage = "mermaid" | "chart";
+export type VisualLanguage = "mermaid" | "chart" | "skill-map";
 
-export const isVisualLanguage = (language: string | null): language is VisualLanguage => language === "mermaid" || language === "chart";
+export const isVisualLanguage = (language: string | null): language is VisualLanguage => language === "mermaid" || language === "chart" || language === "skill-map";
 
 /** What a fence's source checks to: the visual it draws, or why it stays source. */
-type Visual = { kind: "mermaid"; diagram: MermaidKind } | { kind: "chart"; spec: ChartSpec } | { kind: "invalid"; error: string };
+type Visual = { kind: "mermaid"; diagram: MermaidKind } | { kind: "chart"; spec: ChartSpec } | { kind: "skill-map"; map: SkillMap } | { kind: "invalid"; error: string };
 
 function visualOf(language: VisualLanguage, source: string): Visual {
-	if (language === "mermaid") {
-		const diagram = mermaidKind(source);
-		return "ok" in diagram ? { kind: "mermaid", diagram: diagram.ok } : { kind: "invalid", error: diagram.error };
+	switch (language) {
+		case "mermaid": {
+			const diagram = mermaidKind(source);
+			return "ok" in diagram ? { kind: "mermaid", diagram: diagram.ok } : { kind: "invalid", error: diagram.error };
+		}
+		case "chart": {
+			const spec = parseChartSpec(source);
+			return "ok" in spec ? { kind: "chart", spec: spec.ok } : { kind: "invalid", error: spec.error };
+		}
+		case "skill-map": {
+			const map = parseSkillMap(source);
+			return "ok" in map ? { kind: "skill-map", map: map.ok } : { kind: "invalid", error: map.error };
+		}
 	}
-	const spec = parseChartSpec(source);
-	return "ok" in spec ? { kind: "chart", spec: spec.ok } : { kind: "invalid", error: spec.error };
 }
 
 const CHART_NAMES: Record<ChartType, string> = { bar: "Bar chart", line: "Line chart", area: "Area chart", pie: "Pie chart" };
 
 /**
- * A `mermaid` or `chart` fence in a session's message, drawn once the message settles. `code` is the fence's
+ * A `mermaid`, `chart`, or `skill-map` fence in a session's message, drawn once the message settles. `code` is the fence's
  * highlighted lines, which the Source view and a fence the page cannot draw show; Copy always copies `source`.
  */
 export function SessionVisual({ language, source, code }: { language: VisualLanguage; source: string; code: ReactNode }) {
@@ -62,6 +71,10 @@ export function SessionVisual({ language, source, code }: { language: VisualLang
 					body={{ kind: "preview", inline: chart(false), expanded: chart(true) }}
 				/>
 			);
+		}
+		case "skill-map": {
+			const map = <SkillMapView map={visual.map} />;
+			return <VisualFrame language={language} title={visual.map.topic} description="Skill map" source={source} code={code} body={{ kind: "preview", inline: map, expanded: map }} />;
 		}
 	}
 }
