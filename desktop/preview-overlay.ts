@@ -122,6 +122,8 @@ export function picking(cursor: string, onPick: (target: Element, event: Pointer
 			onPick(keyed, event);
 		} else if (event.key === "Tab") {
 			swallow(event);
+			// The app's own focus ring would show a second element as if it were the one Enter picks.
+			if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
 			const shown = [...(document.body?.querySelectorAll("*") ?? [])].filter(element => element.getClientRects().length > 0);
 			const index = keyed ? shown.indexOf(keyed) : -1;
 			keyed = shown.at(index === -1 ? (event.shiftKey ? -1 : 0) : (index + (event.shiftKey ? -1 : 1)) % shown.length) ?? null;

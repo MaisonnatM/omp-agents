@@ -3,7 +3,7 @@
  * files they attach to the composer; `Picking`, the layer over the page where Region boxes and Draw lines mark it, with
  * the card that attaches them and the selected elements; and `PickModes`, the Select, Region, Draw, and Erase switch.
  */
-import { type PointerEvent, useLayoutEffect, useRef, useState } from "react";
+import { type PointerEvent, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { QUICK_TOOLTIP_DELAY, Tooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
@@ -14,6 +14,7 @@ import { annotationText, type Area, boundsOf, cardPlace, dragArea, elementAt, ty
 import { appendToComposer, attachToComposer } from "../composer-drafts";
 import { annotationReference } from "../prompt-tokens";
 import { type ShortcutId, shortcutBindings, shortcutLabels, useShortcuts } from "../shortcuts";
+import { useThemeValue } from "../theme";
 import { useAction } from "../use-action";
 import type { Webview } from "../use-webview";
 import { toasts } from "./toaster";
@@ -121,17 +122,19 @@ export interface PickingSession {
  */
 export function usePicking(webview: Webview, draftKey: string, shownAt: string | null, zoom: number): PickingSession {
 	const [mode, setMode] = useState<PickMode | null>(null);
-	const [color, setColor] = useState("");
+	// The outlines' color, the theme's accent, which a theme switch while picking passes to the page again.
+	const color = useThemeValue("--primary");
 	// In the app's CSS pixels, so a zoom change moves the boxes without the app reporting them again.
 	const [boxes, setBoxes] = useState<PreviewElementBox[]>([]);
 	const elements = zoom === 1 ? boxes : boxes.map(box => scaleArea(box, zoom));
 	const choose = (next: PickMode | null): void => {
 		setMode(next);
 		if (next === null) return webview.clearSelection();
-		const accent = getComputedStyle(document.documentElement).getPropertyValue("--primary").trim();
-		setColor(accent);
-		webview.select(next === "select", accent);
+		webview.select(next === "select", color);
 	};
+	useEffect(() => {
+		if (mode !== null) webview.select(mode === "select", color);
+	}, [color]);
 	useShortcuts(Object.fromEntries(MODES.map(item => [item.shortcut, () => (mode === null ? false : choose(item.mode))])));
 	/** Attaches `file` to the composer, or says to open the conversation when none is mounted; whether it attached. */
 	const attachFile = (file: File): boolean => {

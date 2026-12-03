@@ -35,6 +35,8 @@ It is in the [desktop app](desktop-app.md) only; the dashboard in a web browser 
   **Maximize Browser** fills the app's window below the header's tabs with the Browser, toolbar included, and hides the rest of the page from Tab and screen readers until **Restore Browser**, in the same menu, or Escape, pressed in the app too, puts it back in the sidebar.
 - **Pick in the app**, the pointer button, starts picking, as in T3 Code: a **Select**, **Region**, **Draw**, and **Erase** switch floats at the top of the app, and the button or Escape stops it.
   **Select**, where picking starts, outlines the element under the pointer, and a click selects it without pressing it in the app; Shift+click adds another, and a click on a selected element drops it.
+  With the focus in the app, Tab and Shift+Tab outline the next and previous element instead, Enter selects the outlined one, and Shift+Enter adds it.
+  The outlines take the theme's accent, and follow a switch between the light and dark theme while picking.
   Each outline is labeled with the element's React component, else its tag with its id and first two classes, as in T3 Code.
   **Region** drags a box over part of the app, and **Draw** draws a line on it; selected elements and marks add up across modes, and **Erase** removes the box, line, or selected element you click.
   A card beside them takes a comment; **Attach**, or Enter, adds one chip to the session's composer, named after the comment, else the first element's React component or tag, else the page's title, with a picture of the marked part, and stops picking.
@@ -65,8 +67,9 @@ It is in the [desktop app](desktop-app.md) only; the dashboard in a web browser 
   Drag the board or scroll to move around, Ctrl or ⌘ with the wheel, or a pinch, zooms, and **Zoom to fit** shows every frame; the **Hand** mode, H, drags over the frames too, and **Interact**, I, lets you use the app in them.
   The bar at the top names the page a new frame shows and holds Undo, Redo, and the zoom.
 - The keyboard reaches the whole Canvas: the board has the focus when it opens, and the arrow keys pan it, 200 pixels at a time with Shift.
-  Tab goes on to each frame's name, where the arrow keys move the frame, 100 pixels at a time with Shift, and Enter puts the focus in its page.
-  In the page, in **Select**, Tab and Shift+Tab outline the next and previous element, and Enter selects the outlined one; Escape clears the selection, then goes back to the frame's name.
+  Tab goes on to each frame's name, where the arrow keys move the frame, 100 pixels at a time with Shift, and Enter puts the focus in its page; Tab itself skips the pages, so it goes from frame to frame.
+  In the page, in **Select**, Tab and Shift+Tab outline the next and previous element, Enter selects the outlined one, and V, I, and H still switch the tool, H putting the focus back on the frame's name; Escape clears the selection, then goes back to the frame's name.
+- The frames' outlines follow a switch between the light and dark theme while the Canvas is open.
 - In **Select**, V, a click on an element in a frame selects it and outlines it in blue without pressing it; the inspector beside the board titles it with its tag, names the React component it is in and its source file, and lists its layout, spacing, size, fill, border, and text styles.
   Values read as in Figma: a color nothing shows through reads `transparent` over a checkerboard, and sizes drop needless decimals, such as `16px`.
   Direction, Align, Justify, and Gap show only for a flex or grid element, as they change nothing elsewhere.

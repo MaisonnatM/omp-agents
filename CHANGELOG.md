@@ -5,6 +5,7 @@ The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-12-03
 
+- The Canvas works better from the keyboard: Tab goes from frame to frame without getting stuck in a page, a frame's name shows a clear focus ring, and V, I, and H switch tools from inside a page; its outlines, and the Browser's Select outlines, now follow a light or dark theme switch.
 - Settings save as you change them and undo with a reason if a save is refused; a role's model saves as soon as you pick it, and Cmd+Enter saves the row you're editing.
 - Settings opens on Preferences with the cursor in search; / returns to it, and the arrow keys and Enter open a match. Settings that only reach new sessions say so under the setting.
 - Switching models, pausing a goal, marking notifications read, flipping a routine on or off, and editing a pull request's title, description or viewed files now show at once instead of waiting for the server.

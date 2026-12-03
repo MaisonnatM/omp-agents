@@ -9,6 +9,11 @@ import { arrayOf, fields, type Guard, isNumber, isString, nullable, oneOf, recor
 export const PREVIEW_CANVAS_GLOBAL = "__OMP_CANVAS__";
 /** The channel a guest posts {@link CanvasGuestEvent}s on, through `window.postMessage`, then the preload's `sendToHost`. */
 export const PREVIEW_CANVAS_CHANNEL = "omp-agents:preview-canvas";
+/**
+ * The key a Canvas guest posts whether its Select is on under, through `window.postMessage`, so the preload hands the
+ * Canvas's tool keys pressed in the page meanwhile to the dashboard, as picking keeps them from the app.
+ */
+export const PREVIEW_CANVAS_PICKING = "omp-agents:preview-canvas-picking";
 
 /** How the inspector edits a property: one of its values, a length, or a color. */
 export type CanvasControl = { kind: "choice"; values: readonly string[] } | { kind: "length" } | { kind: "color" };
