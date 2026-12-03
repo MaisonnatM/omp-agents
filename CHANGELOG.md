@@ -5,6 +5,7 @@ The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-12-03
 
+- A watched pull request with many checks no longer wakes its session when the only failing check waits on a review, like `human-review`; a real CI failure still does.
 - Every install now gets two more skills: `ect`, which covers the whole set when you write "etc." or give a few examples, and `/skill:tldr`, a short summary in simple technical French.
 
 ## 2026-12-02
