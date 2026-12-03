@@ -90,6 +90,12 @@ function checksOf(rollup: CheckRollup | null | undefined, approved: boolean): Pr
 	return rest.some(c => c.state === "pending") ? "pending" : "pass";
 }
 
+/** The names of the head commit's failing checks, once each, apart from review gates, which wait on review rather than a CI fix. */
+function failingOf(rollup: CheckRollup | null | undefined): string[] {
+	const names = (rollup?.contexts?.nodes ?? []).filter(c => contextState(c) === "fail").map(c => c.name ?? c.context ?? "");
+	return [...new Set(names.filter(name => name && !REVIEW_GATE.test(name)))];
+}
+
 /** The PR's status; `read` returns the text of a paths file in the checkout, `undefined` when it has none. */
 export function parsePr(pr: PrResponse, read: (pathsFile: string) => string | undefined): PrStatus {
 	const approved = pr.reviewDecision === "APPROVED";
@@ -104,6 +110,7 @@ export function parsePr(pr: PrResponse, read: (pathsFile: string) => string | un
 		changesRequested: pr.reviewDecision === "CHANGES_REQUESTED",
 		approved,
 		checks: checksOf(pr.commits.nodes[0]?.commit.statusCheckRollup, approved),
+		failing: failingOf(pr.commits.nodes[0]?.commit.statusCheckRollup),
 		reviews: reviewsOf(pr.body, pr.files.nodes.map(file => file.path), pr.changedFiles, read, pr.additions + pr.deletions),
 	};
 }

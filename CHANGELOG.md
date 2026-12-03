@@ -6,6 +6,7 @@ The dashboard shows the same lines in Settings › What's new.
 ## 2026-12-03
 
 - Behind the scenes: agents' test dashboards now run as background jobs and ignore leftover test git and GitHub settings, so they show your real pull requests and past sessions.
+- When an agent fixes failing checks on a pull request, it can now only push once the local commands for exactly those failing checks pass, as listed in the repository's own list of check commands; without that list, any passing test still lets it push, with a warning.
 - The screen reviewer now also lists at most 3 small suggestions per review, the most useful ones; it still reports every real problem.
 - The code quality reviewer now lists at most 3 small suggestions per review, the most useful ones, so you have fewer trivial fixes to make; it still reports every real problem.
 - Behind the scenes: the test data snapshot was refreshed and now holds 5 yampa pull requests.

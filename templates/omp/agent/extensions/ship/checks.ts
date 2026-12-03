@@ -118,15 +118,22 @@ export function isCheckCommand(words: string[], declared: string[][]): boolean {
 	return false;
 }
 
+/** Whether `run` is a tool call that may have changed files: a successful edit, or any `task` call. */
+const isEdit = (run: ToolRun) => EDIT_TOOLS[run.name] === true && (run.ok || run.name === "task");
+
+/** The command line of `run` when it is a bash call that exited 0 and ran in the foreground. */
+const passedCommand = (run: ToolRun) => (run.name === "bash" && run.ok && run.input.async !== true && typeof run.input.command === "string" ? run.input.command : undefined);
+
 /** The last bash check that exited 0 after the last tool call that may have changed files, and that call. */
 function lastCheck(runs: ToolRun[], declared: string[][]): { check?: ToolRun; lastEdit?: ToolRun } {
 	let lastEdit: ToolRun | undefined;
 	let check: ToolRun | undefined;
 	for (const run of runs) {
-		if (EDIT_TOOLS[run.name] && (run.ok || run.name === "task")) {
+		const command = passedCommand(run);
+		if (isEdit(run)) {
 			lastEdit = run;
 			check = undefined;
-		} else if (run.name === "bash" && run.ok && run.input.async !== true && typeof run.input.command === "string" && commands(run.input.command).some(words => isCheckCommand(words, declared))) {
+		} else if (command !== undefined && commands(command).some(words => isCheckCommand(words, declared))) {
 			check = run;
 		}
 	}
@@ -145,15 +152,65 @@ export function verificationRefusal(stage: Stage, runs: ToolRun[], declared: str
 	return `${stage} is not recorded: no test, typecheck, or lint command passed in this session${since}, so nothing shows the change works. Run the repository's checks${checks} in this session with bash and without async, fix what fails, then record ${stage} again and quote each check's result line in your report.`;
 }
 
+/** The PR's failing CI checks when a Fix CI round started, the local commands a repository's `.omp/ci-local.json` maps them to, and the checks it maps to none. */
+export interface CiLocal {
+	failing: string[];
+	commands: string[];
+	unmapped: string[];
+}
+
 /**
- * Why a `git push` during a Fix CI round may not run, or `undefined` when it may: the push needs a bash check that exited 0
- * after the last tool call that may have changed files, so CI failures are reproduced locally rather than on GitHub.
+ * The local commands `.omp/ci-local.json` maps `failing` to: the file is an object whose keys are check-name patterns, case-insensitive
+ * regular expressions, and whose values are a command or a list of them, such as `{"^lint$": ["npm run lint", "npm run typecheck"]}`.
  */
-export function pushRefusal(runs: ToolRun[], declared: string[][]): string | undefined {
-	const { check, lastEdit } = lastCheck(runs, declared);
-	if (check) return undefined;
-	const since = lastEdit ? ` since the last \`${lastEdit.name}\` call` : "";
-	return `Blocked: this push ends a Fix CI round, and no test, typecheck, or lint command passed in this session${since}. Run locally the commands of each failing CI job (its \`run:\` steps under .github/workflows) with bash and without async, fix what fails, then push again.`;
+export function ciLocal(ciLocalJson: string | undefined, failing: string[]): CiLocal {
+	let map: unknown;
+	try {
+		map = ciLocalJson ? JSON.parse(ciLocalJson) : undefined;
+	} catch {
+		map = undefined;
+	}
+	const entries = map && typeof map === "object" && !Array.isArray(map) ? Object.entries(map) : [];
+	const mapped = new Set<string>();
+	const unmapped: string[] = [];
+	for (const name of failing) {
+		const hits = entries.filter(([pattern]) => {
+			try {
+				return new RegExp(pattern, "i").test(name);
+			} catch {
+				return false;
+			}
+		});
+		if (hits.length === 0) unmapped.push(name);
+		for (const command of hits.flatMap(([, run]) => [run].flat())) {
+			if (typeof command === "string" && /\S/.test(command)) mapped.add(command.trim().replace(/\s+/g, " "));
+		}
+	}
+	return { failing, commands: [...mapped], unmapped };
+}
+
+/**
+ * Why a `git push` during a Fix CI round may not run, or `undefined` when it may, so CI failures are reproduced locally rather than on GitHub:
+ * every command `ci` maps the failing checks to must exit 0 after the last tool call that may have changed files, as whole words anywhere
+ * in a bash command line, so a `cd`, a wrapper such as `timeout`, or extra arguments may surround it; with none mapped, any bash check must.
+ */
+export function pushRefusal(runs: ToolRun[], declared: string[][], ci: CiLocal): string | undefined {
+	const lastEdit = runs.findLastIndex(isEdit);
+	const since = lastEdit === -1 ? "" : ` since the last \`${runs[lastEdit].name}\` call`;
+	const list = (items: string[]) => items.map(item => `\`${item}\``).join(", ");
+	if (ci.commands.length > 0) {
+		const passed = runs.slice(lastEdit + 1).flatMap(run => passedCommand(run)?.replace(/\s+/g, " ") ?? []);
+		const missing = ci.commands.filter(command => {
+			const words = new RegExp(`(?:^|[\\s;&|('"])${command.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?=$|[\\s;&|)'"])`);
+			return !passed.some(line => words.test(line));
+		});
+		if (missing.length === 0) return undefined;
+		const unmapped = ci.unmapped.length > 0 ? ` No entry maps ${list(ci.unmapped)}, so also run the \`run:\` steps of its CI job.` : "";
+		return `Blocked: this push ends a Fix CI round, and of the local commands .omp/ci-local.json maps the failing checks ${list(ci.failing)} to, ${list(missing)} did not pass in this session${since}. Run each with bash and without async, fix what fails, then push again.${unmapped}`;
+	}
+	if (lastCheck(runs, declared).check) return undefined;
+	const why = ci.failing.length === 0 ? "the failing check names are unknown" : `no entry of .omp/ci-local.json maps the failing checks ${list(ci.failing)}`;
+	return `Blocked: this push ends a Fix CI round, and no test, typecheck, or lint command passed in this session${since}. Run locally the commands of each failing CI job (its \`run:\` steps under .github/workflows) with bash and without async, fix what fails, then push again. Warning: ${why}, so any passing check unlocks this push; map each failing check name to its local commands in the repository's .omp/ci-local.json so the push waits for them.`;
 }
 
 /**
