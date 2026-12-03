@@ -248,9 +248,12 @@ type CheckResult = Pick<EvalRow, "passed" | "failures" | "testsPassed" | "testsT
 function hiddenCheck(repo: string, task: EvalTask, clone: string, dir: string): CheckResult {
 	writeHiddenTests(repo, task, clone);
 	const run = sh(task.check, clone, { TEST_GROUP: testGroup(dir) }, CHECK_TIMEOUT_MS);
-	writeFileSync(join(dir, "check.log"), `$ ${task.check}\n${run.output}\n${run.ok ? "passed" : "FAILED"}\n`);
+	const timeout = `the check timed out after ${CHECK_TIMEOUT_MS / 60_000} min`;
+	writeFileSync(join(dir, "check.log"), `$ ${task.check}\n${run.output}\n${run.timedOut ? `FAILED: ${timeout}` : run.ok ? "passed" : "FAILED"}\n`);
 	// bun test prints `(fail) name`; pytest prints `FAILED path::test - why` and `ERROR path::test`.
-	const failures = [...run.output.matchAll(/^\(fail\) (.+?)(?: \[[\d.]+m?s\])?$|^(?:FAILED|ERROR) (\S+)/gm)].map(match => (match[1] ?? match[2])!);
+	const named = [...run.output.matchAll(/^\(fail\) (.+?)(?: \[[\d.]+m?s\])?$|^(?:FAILED|ERROR) (\S+)/gm)].map(match => (match[1] ?? match[2])!);
+	// A check that hangs past its timeout fails the run: the model's change, or its missing change, left the tests hanging.
+	const failures = run.timedOut ? [...named, `(${timeout})`] : named;
 	const passedIds = passedTests(run.output);
 	// A failed check that names no failing test and passes none never ran, as when Docker is down: scoring it as the model's
 	// failure would skew every run after it, so the set stops here and the run stays unrecorded, to rerun on resume.
