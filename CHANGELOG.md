@@ -7,6 +7,7 @@ The dashboard shows the same lines in Settings › What's new.
 
 - Behind the scenes: agents' test dashboards now run as background jobs and ignore leftover test git and GitHub settings, so they show your real pull requests and past sessions.
 - When an agent fixes failing checks on a pull request, it can now only push once the local commands for exactly those failing checks pass, as listed in the repository's own list of check commands; without that list, any passing test still lets it push, with a warning.
+- In a ship run or a landing, an agent that changed a screen now has to take a screenshot of it after its last edit before it can open, put live, or land the change; saying nothing about it no longer gets past the check. Changes with no screen are not affected.
 - The screen reviewer now also lists at most 3 small suggestions per review, the most useful ones; it still reports every real problem.
 - The code quality reviewer now lists at most 3 small suggestions per review, the most useful ones, so you have fewer trivial fixes to make; it still reports every real problem.
 - The Resources history now records, every minute, the biggest memory users and their command lines, with secrets hidden, so you can see which processes were running before macOS killed one for memory.

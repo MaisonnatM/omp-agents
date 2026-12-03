@@ -14,15 +14,15 @@ import { untrustedFetch } from "../../templates/omp/agent/extensions/untrusted-r
 type Stage = string;
 type ToolRun = { name: string; input: Record<string, unknown>; ok: boolean };
 // Imported by path, not statically: a static import pulls the extension into `tsc`, where its `@oh-my-pi/pi-coding-agent` import does not resolve.
-const { opensLivePr, verificationRefusal, unseenClaim, unseenRefusal, uiFilesOf }: {
+const { opensLivePr, verificationRefusal, seenOnScreen, unseenRefusal, uiFilesOf }: {
 	opensLivePr(words: string[]): boolean;
 	verificationRefusal(stage: Stage, runs: ToolRun[], declared: string[][]): string | undefined;
-	unseenClaim(entries: object[]): string | undefined;
-	unseenRefusal(action: string, uiFiles: string[], claim: string | undefined): string | undefined;
+	seenOnScreen(entries: object[], paths: string): boolean;
+	unseenRefusal(action: string, uiFiles: string[]): string | undefined;
 	uiFilesOf(paths: string | undefined, files: string[]): string[];
 } = await import(join(import.meta.dir, "../../templates/omp/agent/extensions/ship.ts"));
 
-/** A recorded tool call inside a ship_stage case: the tool runs since the session's last edit, or since its last reply for the `unseen` rule. */
+/** A recorded tool call inside a ship_stage case: the tool runs since the session's last edit, or the session's tool calls for the `unseen` rule. */
 interface Run {
 	name: string;
 	ok: boolean;
@@ -36,15 +36,12 @@ function runInput(run: Run): Record<string, unknown> {
 	return { ...(run.command === undefined ? {} : { command: run.command, async: run.async ?? false }), ...(run.path === undefined ? {} : { path: run.path }) };
 }
 
-/** A session branch whose last reply is `reply`, followed by `runs`. */
-function branchAfter(reply: string, runs: Run[]): object[] {
-	return [
-		{ type: "message", message: { role: "assistant", content: [{ type: "text", text: reply }] } },
-		...runs.flatMap((run, i) => [
-			{ type: "message", message: { role: "assistant", content: [{ type: "toolCall", id: `r${i}`, name: run.name, arguments: runInput(run) }] } },
-			{ type: "message", message: { role: "toolResult", toolCallId: `r${i}`, toolName: run.name, isError: !run.ok } },
-		]),
-	];
+/** A session branch holding `runs`, each a tool call and its result. */
+function branchOf(runs: Run[]): object[] {
+	return runs.flatMap((run, i) => [
+		{ type: "message", message: { role: "assistant", content: [{ type: "toolCall", id: `r${i}`, name: run.name, arguments: runInput(run) }] } },
+		{ type: "message", message: { role: "toolResult", toolCallId: `r${i}`, toolName: run.name, isError: !run.ok } },
+	]);
 }
 
 export interface Case {
@@ -53,8 +50,8 @@ export interface Case {
 	/** The rule the case exercises: `secret`, `hooks`, `port`, `kill`, `push` for bash-guard, `gh` for the reader, `draft`, `verify`, or `unseen` for ship. */
 	rule: string;
 	tool: "bash" | "read" | "ship_stage";
-	/** For `unseen`: the session's last reply, the files the branch changes, and the repository's `.omp/ui-paths`. */
-	input: { command?: string; path?: string; stage?: Stage; runs?: Run[]; reply?: string; changed?: string[]; uiPaths?: string };
+	/** For `unseen`: the session's tool calls, the files the branch changes, and the repository's `.omp/ui-paths`. */
+	input: { command?: string; path?: string; stage?: Stage; runs?: Run[]; changed?: string[]; uiPaths?: string };
 	/** `block` for bash-guard and ship, `nudge` for the reader; `allow` when the gate should stay silent. */
 	expected: "allow" | "block" | "nudge";
 	why: string;
@@ -96,7 +93,8 @@ function verdict(c: Case, repo: string): { fired: boolean; detail: string } {
 		return { fired: live, detail: live ? "opens a PR that is not a draft" : "" };
 	}
 	if (c.rule === "unseen") {
-		const refusal = unseenRefusal(`${c.input.stage ?? "draft_pr"} is not recorded`, uiFilesOf(c.input.uiPaths, c.input.changed ?? []), unseenClaim(branchAfter(c.input.reply ?? "", c.input.runs ?? [])));
+		const { uiPaths } = c.input;
+		const refusal = uiPaths === undefined || seenOnScreen(branchOf(c.input.runs ?? []), uiPaths) ? undefined : unseenRefusal(`${c.input.stage ?? "draft_pr"} is not recorded`, uiFilesOf(uiPaths, c.input.changed ?? []));
 		return { fired: refusal !== undefined, detail: refusal ?? "" };
 	}
 	const runs: ToolRun[] = (c.input.runs ?? []).map(run => ({ name: run.name, ok: run.ok, input: runInput(run) }));

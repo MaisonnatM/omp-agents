@@ -23,7 +23,7 @@ export function contractSourceRefusal(contract: Contract, issue: string | undefi
 /** The stages that claim the change works, so each needs a passing check after the last file change. */
 export const VERIFIED_STAGES: readonly Stage[] = ["draft_pr", "ready_gate"];
 /** Tools whose call may change files in the checkout; a `task` subagent may edit, so it counts too. */
-const EDIT_TOOLS: Record<string, true> = { edit: true, write: true, ast_edit: true, notebook: true, task: true };
+export const EDIT_TOOLS: Record<string, true> = { edit: true, write: true, ast_edit: true, notebook: true, task: true };
 /** A package script that checks the change, such as `test`, `test:agent`, `typecheck`, or `lint`. */
 const CHECK_SCRIPT = /^(?:test|typecheck|lint|check|tsc|verify)(?:[:._-]|$)/;
 /** A program that is itself a check. */
