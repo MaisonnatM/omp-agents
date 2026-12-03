@@ -72,14 +72,14 @@ export function InboxRow({ item, open, unread, rows, onOpen }: InboxRowProps) {
 				open && "bg-accent hover:bg-accent",
 			)}
 		>
-			<span aria-hidden className={cn("mt-1.5 size-1.5 shrink-0 rounded-full", unread && !open ? "bg-info" : "bg-transparent")} />
 			<span className="flex min-w-0 flex-1 flex-col gap-1">
 				<span className="flex min-w-0 items-center gap-1.5">
 					{unread && !open && <span className="sr-only">Unread: </span>}
+					<span aria-hidden className={cn("size-2 shrink-0 rounded-full", unread && !open ? "bg-info" : "bg-transparent")} />
 					<KindIcon aria-label={item.kind === "session" ? "Session" : "Pull request"} className="size-3.5 shrink-0 text-muted-foreground" />
 					<span className="min-w-0 flex-1 truncate text-sm font-medium">{item.kind === "session" ? hostLabel(item.host) : item.pr.title}</span>
 				</span>
-				<span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
+				<span className="flex min-w-0 items-center gap-1.5 pl-3.5 text-xs text-muted-foreground">
 					<Badge size="compact" color={tone?.hue ?? "gray"} emphasis={tone?.strong ? "strong" : "soft"} className="shrink-0">
 						{word}
 					</Badge>

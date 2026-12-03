@@ -2,7 +2,7 @@
 import { isNumber, isObject, isTexts, parseJson } from "../src/json";
 import { prKey, type PullRequestSummary, type RepoPullRequests } from "../src/shared/github";
 import { agentOn, type MoveId, moveOf, YOUR_MOVES } from "../src/shared/moves";
-import { type RosterHost, worksOn } from "../src/shared/sessions";
+import { type RosterHost, stopOf, worksOn } from "../src/shared/sessions";
 import { type Wait, waitKey, waitOf } from "./attention";
 import { groupOf } from "./pull-requests-model";
 
@@ -37,10 +37,18 @@ const RANKS: readonly string[] = ["ask", ...YOUR_MOVES, "input", "turn"];
 
 const rankOf = (item: InboxItem): number => RANKS.indexOf(item.kind === "pull-request" ? item.move : item.wait.kind);
 
+/** What `host` waits on you for in the Inbox: its {@link Wait}, else its last ended turn, read or not, while it still sits idle on it. */
+function inboxWait(host: RosterHost): Wait | null {
+	const wait = waitOf(host);
+	if (wait) return wait;
+	return host.lastTurn && stopOf(host)?.kind === "turn-ended" ? { kind: "turn", turn: host.lastTurn } : null;
+}
+
 /**
  * Every item waiting on you among `hosts`, the live sessions, and `repos`, the pull request list, in rank order, newest
- * first within a rank. A pull request is yours when it sits in **Your move**, as its list shows it. `seenAt` says when
- * a question or a bare wait was first seen, which the roster does not carry; a finished turn knows its own time.
+ * first within a rank. A pull request is yours when it sits in **Your move**, as its list shows it. A finished turn stays
+ * once read, until Done or the next turn. `seenAt` says when a question or a bare wait was first seen, which the roster
+ * does not carry; a finished turn knows its own time.
  */
 export function inboxItems(hosts: RosterHost[], repos: readonly RepoPullRequests[], seenAt: (key: string) => number): InboxItem[] {
 	const agent = agentOn(hosts);
@@ -55,7 +63,7 @@ export function inboxItems(hosts: RosterHost[], repos: readonly RepoPullRequests
 		}
 	}
 	for (const host of hosts) {
-		const wait = waitOf(host);
+		const wait = inboxWait(host);
 		if (!wait) continue;
 		const key = `${host.instanceId}/${waitKey(wait)}`;
 		const pr = answers.find(answer => worksOn(host, { kind: "pull-request", pr: answer })) ?? null;
@@ -67,6 +75,10 @@ export function inboxItems(hosts: RosterHost[], repos: readonly RepoPullRequests
 /** `items` less the ones `marks` marks done or snoozes past `now`. */
 export const shownItems = (items: readonly InboxItem[], { done, snoozed }: InboxMarks, now: number): InboxItem[] =>
 	items.filter(({ key }) => !done.includes(key) && !((snoozed[key] ?? 0) > now));
+
+/** Whether `item` shows its unread dot: you have not opened it here and, for a finished turn, no look elsewhere read it. */
+export const isUnread = (item: InboxItem, { opened }: InboxMarks): boolean =>
+	!opened.includes(item.key) && !(item.kind === "session" && item.wait.kind === "turn" && item.host.unread?.at !== item.wait.turn.at);
 
 /** When the first snooze of `marks` ends after `now`, which shows its item again; `null` with none running. */
 export const nextWake = ({ snoozed }: InboxMarks, now: number): number | null =>

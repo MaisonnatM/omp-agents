@@ -151,6 +151,8 @@ interface RosterHostBase extends SessionFacts {
 	queue: MessageQueue;
 	/** The main agent's turn that ended since you last looked at the session; `null` once you did, or while a turn runs. */
 	unread: UnreadTurn | null;
+	/** The main agent's turn that last ended, which a look leaves in place; `null` before one ends under this server, or once the next starts. */
+	lastTurn: UnreadTurn | null;
 	/**
 	 * Whether the main agent's running turn waits on work it started instead of working itself: its tool calls in flight are only `wait`
 	 * or `task` calls, or, between calls, its last ones were; `false` once it starts any other tool or its turn ends.
@@ -172,7 +174,7 @@ export type ScheduledCheck = { kind: "send"; at: number } | { kind: "pull-reques
 /** Whether a watched pull request's checks are done and green, or it has none, so nothing about it is left to wait on. */
 const checksPassed = ({ checks }: WatchedChecks): boolean => checks === "passing" || checks === "none";
 
-/** A turn that ended unseen: when, in ms since the epoch, and the first line of its reply, `null` when it ended on none. */
+/** A turn that ended: when, in ms since the epoch, and the first line of its reply, `null` when it ended on none. */
 export interface UnreadTurn {
 	at: number;
 	reply: string | null;
