@@ -119,8 +119,10 @@ async function main(): Promise<void> {
 		if (file !== "omp" && statSync(join(dist, file)).isFile()) rollback.install(join(dist, file), join(packageDir, "dist", file));
 	}
 	const nodeModules = dirname(dirname(packageDir));
-	const changed = await $`git -C ${checkout} diff --name-only v${version} -- packages/*/src`.text();
-	const added = await $`git -C ${checkout} ls-files --others --exclude-standard -- packages/*/src`.text();
+	// Interpolated, so Bun's shell passes the pathspec to git rather than globbing it against its own cwd.
+	const sources = "packages/*/src";
+	const changed = await $`git -C ${checkout} diff --name-only v${version} -- ${sources}`.text();
+	const added = await $`git -C ${checkout} ls-files --others --exclude-standard -- ${sources}`.text();
 	for (const file of `${changed}\n${added}`.split("\n").filter(Boolean)) {
 		const [, dir, rest] = file.match(/^(packages\/[^/]+)\/(src\/.+)$/) ?? [];
 		if (!dir || !rest) continue;
