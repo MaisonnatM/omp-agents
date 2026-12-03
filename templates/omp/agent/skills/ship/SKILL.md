@@ -139,6 +139,7 @@ flowchart TD
    ```
 
    Rebase only the owned branch, using `--force-with-lease` only when a rebase requires it.
+   When the PR stacks on a base branch that was rebased, force-pushed, or squash-landed, run `python3 ~/.omp/agent/scripts/restack.py <base>` instead of a plain rebase, which replays the old base commits and conflicts.
    After each push call `ship_stage({stage:"live"})`; the widget reflects GitHub's updated blockers.
    Stop when the forge reports merge-ready, or when waiting for human review.
    Merging requires a separate explicit request, which starting [Autopilot](#autopilot) is.
