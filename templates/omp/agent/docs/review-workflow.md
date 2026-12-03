@@ -34,7 +34,7 @@ Apply the findings in a fresh agent, commit and push, then add its checkbox as [
 
 `thermonuclear-reviewer`, `interface-reviewer`, and `design-critic` reply in one shape, with no preamble.
 First comes one line per criterion, `BLOCKING <criterion>: <one-line reason>` or `APPROVE <criterion>: <one-line reason>`, judged against the `done_when` list the assignment passes, or against the request when it passes none.
-Then come at most 5 bullets of other findings, each tagged `BLOCKING` or `NIT`; `thermonuclear-reviewer` keeps at most 3 `NIT` bullets.
+Then come at most 5 bullets of other findings, each tagged `BLOCKING` or `NIT`; `thermonuclear-reviewer` and `interface-reviewer` keep at most 3 `NIT` bullets.
 Each reviewer's skill still decides what counts as a finding and how severe it is; the shape replaces only the report format.
 Resolve every `BLOCKING` line and bullet before the stage moves on, and say which `NIT` bullets you left and why.
 

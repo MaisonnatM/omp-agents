@@ -25,5 +25,6 @@ Reply in this shape and nothing else: no preamble, no headings, no summary.
 2. Then at most 5 bullets of other findings, interface and consistency findings together, highest severity first, each starting with `BLOCKING` or `NIT`, then its status, location, and the component, token, sibling, or rule it should match.
    `BLOCKING` is an `Introduced` or `Regression` finding at `HIGH` or `MEDIUM`, which `better-interface` would mark `Block` or `Needs changes`; `NIT` is a `LOW` or `Pre-existing` finding.
    When the change brings new patterns, one bullet starts `NIT New patterns:` and lists each with the established way it departs from, as `app-consistency-review` asks.
-   When more findings remain than bullets, fold related ones into one bullet, and let the fifth bullet name the rest by location and tag, so no `BLOCKING` finding goes unreported.
+   At most 3 bullets are `NIT`, the `New patterns` bullet included: keep the 3 worth the most and drop the other nits without naming them.
+   When more `BLOCKING` findings remain than bullets, fold related ones into one bullet, and let the fifth bullet name the rest by location, so no `BLOCKING` finding goes unreported.
    Write `No other findings` when there are none.
