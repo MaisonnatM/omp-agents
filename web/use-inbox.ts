@@ -24,6 +24,8 @@ export interface Inbox {
 	/** The items waiting on you, less the ones done or snoozed, in the order to answer them. */
 	items: InboxItem[];
 	marks: InboxMarks;
+	/** Whether the roster and the pull request list are read, so an empty list means nothing waits. */
+	loaded: boolean;
 	setMarks: (next: InboxMarks | ((prev: InboxMarks) => InboxMarks)) => void;
 }
 
@@ -50,5 +52,5 @@ export function useInbox(hosts: RosterHost[]): Inbox {
 		if (loaded) setMarks(prev => keptMarks(prev, all, Date.now()));
 	}, [loaded, all, setMarks]);
 	const items = useMemo(() => shownItems(all, marks, now), [all, marks, now]);
-	return { items, marks, setMarks };
+	return { items, marks, loaded, setMarks };
 }

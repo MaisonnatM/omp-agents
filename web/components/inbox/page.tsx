@@ -34,7 +34,7 @@ interface InboxPageProps {
 }
 
 export function InboxPage({ hosts, lastHosts, models, workspaces }: InboxPageProps) {
-	const { items, marks, setMarks } = useInbox(hosts);
+	const { items, marks, loaded, setMarks } = useInbox(hosts);
 	const { send } = useDashboardActions();
 	const [filter, setFilter] = useState<Filter>("all");
 	const listed = useMemo(() => (filter === "all" ? items : items.filter(item => item.kind === filter)), [items, filter]);
@@ -91,7 +91,7 @@ export function InboxPage({ hosts, lastHosts, models, workspaces }: InboxPagePro
 				</SizeProvider>
 			</div>
 			{listed.length === 0 ? (
-				<p className="px-4 py-4 text-sm text-muted-foreground">Nothing needs you.</p>
+				<p className="px-4 py-4 text-sm text-muted-foreground">{loaded ? "Nothing needs you." : "Loading…"}</p>
 			) : (
 				<ul className="flex flex-col gap-px p-2">
 					{listed.map(item => (
@@ -113,7 +113,7 @@ export function InboxPage({ hosts, lastHosts, models, workspaces }: InboxPagePro
 					resizeLabel="Resize the Inbox list"
 					detailLabel="Open item"
 					defaultWidth={400}
-					empty={{ icon: IconInboxChecked, title: "Nothing needs you", hint: "Sessions that ask or finish, and pull requests where it is your move, show here." }}
+					empty={loaded ? { icon: IconInboxChecked, title: "Nothing needs you", hint: "Sessions that ask or finish, and pull requests where it is your move, show here." } : { icon: IconInboxChecked, title: "Loading", hint: "Reading your sessions and pull requests." }}
 					list={list}
 					detail={
 						open && (
