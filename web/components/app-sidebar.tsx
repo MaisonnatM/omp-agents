@@ -14,7 +14,6 @@ import type { WorkspaceScope } from "../use-workspace-scope";
 import { AppMark } from "./app-mark";
 import { useDashboardActions, useDashboardStatus } from "./dashboard-context";
 import { Roster } from "./roster";
-import { useInbox } from "../use-inbox";
 import { SidebarNav } from "./sidebar-nav";
 
 const NO_VIEWS: View[] = [];
@@ -34,6 +33,8 @@ interface AppSidebarProps {
 	list: ReactNode;
 	settings: SettingsRoute;
 	unreadNotices: number;
+	/** How many items the Inbox lists, for its row's count. */
+	inboxCount: number;
 	onPickWorkspace: (cwd: string | null) => void;
 	/** The sessions routine runs started, which the roster lists in their own section. */
 	routineSessionIds: ReadonlySet<string>;
@@ -55,13 +56,13 @@ export const AppSidebar = memo(function AppSidebar({
 	list,
 	settings,
 	unreadNotices,
+	inboxCount,
 	onPickWorkspace,
 	routineSessionIds,
 	onSearch,
 }: AppSidebarProps) {
 	const { connected } = useDashboardStatus();
 	const { openNewSession } = useDashboardActions();
-	const inboxCount = useInbox(visible.hosts).items.length;
 	const selectedWorkspace = workspaces.find(({ cwd }) => cwd === workspace);
 	const newSessionLabel = selectedWorkspace ? `New session in ${workspaceName(selectedWorkspace.cwdDisplay)}` : "New session";
 	return (

@@ -9,6 +9,7 @@ import type { Layout, Page } from "../routing";
 import { hashForNewSession } from "../routing";
 import type { StartOf } from "../starts";
 import type { WorkspaceScope } from "../use-workspace-scope";
+import type { Inbox } from "../use-inbox";
 import { useDashboardActions } from "./dashboard-context";
 import { EmptyHome } from "./empty-home";
 import { ModuleOffPage } from "./module-off-page";
@@ -35,6 +36,8 @@ interface PageSwitchProps extends PageState {
 	/** The new session under way or failed, if there is one. */
 	newStart: StartOf<"new"> | null;
 	scope: WorkspaceScope;
+	/** The Inbox the app computes once, which the sidebar's count shares. */
+	inbox: Inbox;
 	/** Where a new session starts when nothing picks a directory. */
 	defaultWorkspace: string;
 	maximized: boolean;
@@ -67,6 +70,7 @@ export const PageSwitch = memo(function PageSwitch({
 	notices,
 	newStart,
 	scope,
+	inbox,
 	defaultWorkspace,
 	maximized,
 	hasDetails,
@@ -116,7 +120,7 @@ export const PageSwitch = memo(function PageSwitch({
 		case "settings":
 			return <SettingsPage section={shown.section} cwd={workspace} workspaces={workspaces} onPickWorkspace={pickWorkspace} workspaceList={workspaceList} trustedProjects={trustedProjects} />;
 		case "inbox":
-			return <InboxPage hosts={visible.hosts} lastHosts={lastHosts} models={models} workspaces={workspaces} />;
+			return <InboxPage inbox={inbox} hosts={visible.hosts} lastHosts={lastHosts} models={models} workspaces={workspaces} />;
 		case "pull-requests":
 			return <PullRequestsPage hosts={visible.hosts} past={visible.past} route={shown} />;
 		case "routines":

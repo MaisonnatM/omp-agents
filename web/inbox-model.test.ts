@@ -2,7 +2,7 @@ import { fromPartial } from "@total-typescript/shoehorn";
 import { describe, expect, test } from "bun:test";
 import type { LinkedPullRequest, PullRequestSummary, RepoPullRequests } from "../src/shared/github";
 import type { HostStatus, RosterHost, UnreadTurn, UserRequest } from "../src/shared/sessions";
-import { decodeMarks, encodeMarks, type InboxItem, inboxItems, keptMarks, NO_MARKS, nextWake, SNOOZE_MS, shownItems, withDone, withSnoozed } from "./inbox-model";
+import { decodeMarks, encodeMarks, type InboxItem, inboxItems, keptMarks, NO_MARKS, nextWake, SNOOZE_MS, shownItems, withDone, withSeen, withSnoozed } from "./inbox-model";
 
 const host = (
 	instanceId: string,
@@ -66,10 +66,18 @@ describe("marks", () => {
 		expect(keptMarks(marks, items, 0)).toBe(marks);
 	});
 
+	test("a question keeps the time it was first seen until it stops waiting", () => {
+		const marks = withSeen(NO_MARKS, items, 5);
+		expect(marks.seen).toEqual({ [question.key]: 5 });
+		expect(withSeen(marks, items, 9)).toBe(marks);
+		expect(inboxItems([host("asks", "needs-input", { requests: [ask("r1")] })], [], key => marks.seen[key] ?? 9)[0]?.since).toBe(5);
+		expect(keptMarks(marks, [review], 0).seen).toEqual({});
+	});
+
 	test("marks survive the browser's storage, and anything unreadable reads as none", () => {
-		const marks = withSnoozed(withDone(NO_MARKS, question.key), review.key, 5);
+		const marks = withSeen(withSnoozed(withDone(NO_MARKS, question.key), review.key, 5), items, 3);
 		expect(decodeMarks(encodeMarks(marks))).toEqual(marks);
 		expect(decodeMarks("not json")).toEqual(NO_MARKS);
-		expect(decodeMarks(JSON.stringify({ done: [1], snoozed: { a: "soon" } }))).toEqual(NO_MARKS);
+		expect(decodeMarks(JSON.stringify({ done: [1], snoozed: { a: "soon" }, seen: { b: null } }))).toEqual(NO_MARKS);
 	});
 });

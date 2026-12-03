@@ -13,7 +13,8 @@ import { useShowConversation } from "../../pane-store";
 import { type ModelList, UNREAD } from "../../reads";
 import { hashForPullRequests } from "../../routing";
 import { useShortcuts } from "../../shortcuts";
-import { useInbox } from "../../use-inbox";
+import { activityControl } from "../../activity";
+import type { Inbox } from "../../use-inbox";
 import { useDashboardActions } from "../dashboard-context";
 import { BarButton, CH_CLOSE, CH_NEXT, CH_PREVIOUS, DetailBar, ListSplit } from "../list-split";
 import { Header } from "../page-header";
@@ -25,6 +26,8 @@ import { InboxRow, placeOf } from "./row";
 type Filter = "all" | InboxItem["kind"];
 
 interface InboxPageProps {
+	/** The Inbox the app computes once, which the sidebar's count shares. */
+	inbox: Inbox;
 	/** The live sessions of the sidebar's workspace. */
 	hosts: RosterHost[];
 	lastHosts: ReadonlyMap<string, RosterHost>;
@@ -33,8 +36,7 @@ interface InboxPageProps {
 	workspaces: Workspace[];
 }
 
-export function InboxPage({ hosts, lastHosts, models, workspaces }: InboxPageProps) {
-	const { items, marks, loaded, setMarks } = useInbox(hosts);
+export function InboxPage({ inbox: { items, marks, loaded, setMarks }, hosts, lastHosts, models, workspaces }: InboxPageProps) {
 	const { send } = useDashboardActions();
 	const [filter, setFilter] = useState<Filter>("all");
 	const listed = useMemo(() => (filter === "all" ? items : items.filter(item => item.kind === filter)), [items, filter]);
@@ -83,9 +85,9 @@ export function InboxPage({ hosts, lastHosts, models, workspaces }: InboxPagePro
 				<SizeProvider size="compact">
 					<Tabs value={filter} onValueChange={value => setFilter(value as Filter)}>
 						<TabsList aria-label="Which items">
-							<TabItem value="all" label="All" badge={items.length || undefined} />
-							<TabItem value="session" label="Sessions" badge={sessions || undefined} />
-							<TabItem value="pull-request" label="Pull requests" badge={items.length - sessions || undefined} />
+							<TabItem {...activityControl("inbox.filter")} value="all" label="All" badge={items.length || undefined} />
+							<TabItem {...activityControl("inbox.filter")} value="session" label="Sessions" badge={sessions || undefined} />
+							<TabItem {...activityControl("inbox.filter")} value="pull-request" label="Pull requests" badge={items.length - sessions || undefined} />
 						</TabsList>
 					</Tabs>
 				</SizeProvider>
@@ -124,8 +126,8 @@ export function InboxPage({ hosts, lastHosts, models, workspaces }: InboxPagePro
 									next={{ label: "Next item", icon: CH_NEXT, shortcut: "inboxNext", onClick: at < listed.length - 1 ? () => step(1) : undefined }}
 									close={{ label: "Close", icon: CH_CLOSE, onClick: () => setOpenKey(null) }}
 								>
-									<BarButton action={{ label: "Snooze for an hour", icon: <IconClockSnooze />, shortcut: "inboxSnooze", onClick: () => snooze(open) }} />
-									<BarButton action={{ label: "Done", icon: <IconCheckmark1 />, shortcut: "inboxDone", onClick: () => done(open) }} />
+									<BarButton action={{ label: "Snooze for an hour", icon: <IconClockSnooze />, shortcut: "inboxSnooze", control: "inbox.snooze", onClick: () => snooze(open) }} />
+									<BarButton action={{ label: "Done", icon: <IconCheckmark1 />, shortcut: "inboxDone", control: "inbox.done", onClick: () => done(open) }} />
 									<BarButton
 										action={
 											open.kind === "session"

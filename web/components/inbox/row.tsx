@@ -2,6 +2,7 @@
 import type { MoveId } from "../../../src/shared/moves";
 import { workspaceName } from "../../../src/shared/workspaces";
 import { Badge } from "@/components/ui/badge";
+import { activityControl } from "../../activity";
 import { cn } from "@/lib/utils";
 import type { InboxItem } from "../../inbox-model";
 import { hostLabel } from "../../labels";
@@ -9,21 +10,21 @@ import { PAGE_ICON } from "../../page-icons";
 import { MOVES, reason } from "../../pull-requests-model";
 import { Age } from "../age";
 
-/** A status word's badge: its hue, one per kind, and whether it is urgent, which tints it stronger and colors its word. */
+/** A status word's badge: its hue, one per kind so the list reads at a glance, and `strong` for the urgent ones. */
 interface Tone {
 	hue: string;
-	urgent?: { text: string };
+	strong?: boolean;
 }
 
-const ASKS: Tone = { hue: "var(--warning)", urgent: { text: "var(--warning-foreground)" } };
+const ASKS: Tone = { hue: "var(--warning)", strong: true };
 const WAITING: Tone = { hue: "var(--aui-cyan)" };
 const FINISHED: Tone = { hue: "var(--aui-teal)" };
 
-/** The moves an Inbox row can show, each with its own hue so the list reads at a glance. */
+/** The moves an Inbox row can show, each with its own hue. */
 const MOVE_TONE: Partial<Record<MoveId, Tone>> = {
 	review: { hue: "var(--info)" },
 	merge: { hue: "var(--success)" },
-	"fix-ci": { hue: "var(--destructive)", urgent: { text: "var(--destructive-foreground)" } },
+	"fix-ci": { hue: "var(--destructive)", strong: true },
 	rebase: { hue: "var(--chart-3)" },
 	reply: { hue: "var(--aui-pink)" },
 	answer: { hue: "var(--chart-4)" },
@@ -42,16 +43,6 @@ function statusOf(item: InboxItem): { word: string; tone?: Tone; why: string } {
 	return { word: "Finished", tone: FINISHED, why: `${about}${wait.turn.reply?.trim().split("\n")[0]?.trim() || "Ended its turn"}` };
 }
 
-/** The status word as a badge in its tone; an urgent one is tinted twice as strong, with its word in the hue's text color. */
-function StatusBadge({ word, tone }: { word: string; tone?: Tone }) {
-	const style = tone?.urgent ? { backgroundColor: `color-mix(in srgb, ${tone.hue} 30%, var(--background))`, color: tone.urgent.text } : undefined;
-	return (
-		<Badge size="compact" color={tone?.hue ?? "gray"} style={style} className="shrink-0">
-			{word}
-		</Badge>
-	);
-}
-
 interface InboxRowProps {
 	item: InboxItem;
 	open: boolean;
@@ -66,6 +57,7 @@ export function InboxRow({ item, open, unread, rows, onOpen }: InboxRowProps) {
 	const KindIcon = item.kind === "session" ? PAGE_ICON.sessions : PAGE_ICON["pull-requests"];
 	return (
 		<button
+			{...activityControl("inbox.open")}
 			type="button"
 			ref={element => {
 				if (element) rows.set(item.key, element);
@@ -88,7 +80,9 @@ export function InboxRow({ item, open, unread, rows, onOpen }: InboxRowProps) {
 					<span className="min-w-0 flex-1 truncate text-sm font-medium">{item.kind === "session" ? hostLabel(item.host) : item.pr.title}</span>
 				</span>
 				<span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
-					<StatusBadge word={word} tone={tone} />
+					<Badge size="compact" color={tone?.hue ?? "gray"} emphasis={tone?.strong ? "strong" : "soft"} className="shrink-0">
+						{word}
+					</Badge>
 					<span className="shrink-0">{placeOf(item)}</span>
 					<span aria-hidden>·</span>
 					<span className="min-w-0 flex-1 truncate">{why}</span>

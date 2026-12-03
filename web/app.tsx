@@ -60,6 +60,7 @@ import { inWorkspace } from "./components/projects/filter";
 import { useSettingsRoute, useSidebarTab } from "./use-sidebar-tab";
 import { useTranscriptDisplay } from "./use-transcript-display";
 import { useWorkspaceScope } from "./use-workspace-scope";
+import { useInbox } from "./use-inbox";
 
 const NO_PROJECTS: readonly Project[] = [];
 
@@ -238,6 +239,7 @@ export function App() {
 	const pageList = useMemo(() => listPage && <PageList page={listPage} sectionTarget={sectionTarget} onSectionTarget={setSectionTarget} />, [listPage, sectionTarget]);
 	const showSearch = useCallback(() => dispatchPalette({ type: "open" }), [dispatchPalette]);
 	const unreadNotices = useMemo(() => state.notices.filter(notice => !notice.read).length, [state.notices]);
+	const inbox = useInbox(visible.hosts, pullRequestsScope, state.connected);
 
 	return (
 		<DashboardActionsContext.Provider value={actions}>
@@ -262,6 +264,7 @@ export function App() {
 										list={placement?.at === "sidebar" ? pageList : null}
 										settings={settings}
 										unreadNotices={unreadNotices}
+										inboxCount={inbox.items.length}
 										onPickWorkspace={switchWorkspace}
 										routineSessionIds={routineSessionIds}
 										onSearch={showSearch}
@@ -300,6 +303,7 @@ export function App() {
 																	notices={state.notices}
 																	newStart={startOf(state.starts, "new")}
 																	scope={scope}
+																	inbox={inbox}
 																	defaultWorkspace={defaultWorkspace}
 																	maximized={maximized}
 																	hasDetails={detailsView !== null}

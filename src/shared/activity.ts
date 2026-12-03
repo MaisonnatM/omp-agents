@@ -213,6 +213,10 @@ export const CONTROLS = [
 	{ id: "pull-requests.new.start", label: "Start the new pull request", area: "Pull requests" },
 	{ id: "pull-requests.merge-ready", label: "Merge ready pull requests", area: "Pull requests" },
 	{ id: "pull-requests.merge-when-approved", label: "Merge when approved switch", area: "Pull requests" },
+	{ id: "inbox.filter", label: "Inbox filter tab", area: "Inbox" },
+	{ id: "inbox.open", label: "Inbox item opened", area: "Inbox" },
+	{ id: "inbox.done", label: "Inbox item done", area: "Inbox" },
+	{ id: "inbox.snooze", label: "Inbox item snoozed", area: "Inbox" },
 	{ id: "storage.stop", label: "Stop after this step", area: "Settings" },
 ] as const satisfies readonly { id: string; label: string; area: string }[];
 
