@@ -9,6 +9,7 @@ import { shortcutLabels, useShortcuts } from "../../../shortcuts";
 import { cn } from "@/lib/utils";
 import { activityControl } from "../../../activity";
 import { commentCount } from "../../../pull-requests-model";
+import { presentChecks } from "../../../pull-request-checks";
 import { type PullRequestActionId, pullRequestActions } from "../../../../src/pull-request-actions";
 import { actionFacts } from "../../../../src/shared/moves";
 import { useEditableRead } from "../../../editable-read";
@@ -80,7 +81,7 @@ export function PullRequestDetailContent({ pr, listed, pending, onRun, sessions,
 	const page = placement === "page";
 	const options = usePullRequestOptions(pr);
 	const comments = detail ? commentCount(detail) : 0;
-	const failingChecks = detail?.checkRuns.filter(check => check.state === "failing").length ?? 0;
+	const failingChecks = detail ? presentChecks(detail.checkRuns).attention.length : 0;
 	const openThreads = detail?.unresolved.count ?? 0;
 	const openDraft = draft && !draft.posted ? draft : undefined;
 	const pendingFindings = openDraft?.findings.filter(finding => finding.state === "pending").length ?? 0;

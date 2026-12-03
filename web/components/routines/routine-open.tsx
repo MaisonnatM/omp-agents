@@ -19,7 +19,6 @@ import {
 	type CompactSchedule,
 	cadenceOf,
 	dayName,
-	durationWords,
 	pastRunWords,
 	runDuration,
 	runSession,
@@ -32,6 +31,7 @@ import {
 	withCadence,
 	usageWords,
 } from "../../routines-model";
+import { durationWords } from "../../labels";
 import { useDashboardActions } from "../dashboard-context";
 import { FIELD } from "../form-field";
 import { RunIcon } from "./routine-marks";

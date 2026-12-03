@@ -12,7 +12,6 @@ import { activityControl } from "../../activity";
 import { hashForRoutines } from "../../routing";
 import { shortcutLabels, useShortcuts } from "../../shortcuts";
 import {
-	durationWords,
 	nextRunWords,
 	pastRunWords,
 	runCountWords,
@@ -25,6 +24,7 @@ import {
 	spentWords,
 	taskWords,
 } from "../../routines-model";
+import { durationWords } from "../../labels";
 import { useAction } from "../../use-action";
 import { useCountdownNow } from "../../use-minute";
 import { useDashboardActions } from "../dashboard-context";

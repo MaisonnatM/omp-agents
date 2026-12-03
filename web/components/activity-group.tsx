@@ -5,7 +5,7 @@ import { Trace, TraceCollapsible, TraceCollapsibleContent, TraceCollapsibleTrigg
 import { type IconComponent, useIcon } from "@/lib/icon-context";
 import { activityControl } from "../activity";
 import { mediaSrc } from "../api";
-import { durationWords } from "../routines-model";
+import { durationWords } from "../labels";
 import type { Block, GroupItem, ToolItem } from "../transcript-view";
 import { useSecond } from "../use-minute";
 import { MessageMarkdown } from "./message-markdown";
