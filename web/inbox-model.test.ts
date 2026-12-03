@@ -2,13 +2,13 @@ import { fromPartial } from "@total-typescript/shoehorn";
 import { describe, expect, test } from "bun:test";
 import type { LinkedPullRequest, PullRequestSummary, RepoPullRequests } from "../src/shared/github";
 import type { HostStatus, RosterHost, UnreadTurn, UserRequest } from "../src/shared/sessions";
-import { decodeMarks, encodeMarks, type InboxItem, inboxItems, keptMarks, NO_MARKS, nextWake, SNOOZE_MS, shownItems, withDone, withSeen, withSnoozed } from "./inbox-model";
+import { decodeMarks, encodeMarks, type InboxItem, inboxItems, isUnread, keptMarks, NO_MARKS, nextWake, SNOOZE_MS, shownItems, withDone, withSeen, withSnoozed } from "./inbox-model";
 
 const host = (
 	instanceId: string,
 	status: HostStatus,
-	{ unread = null, requests = [], pullRequests = [] }: { unread?: UnreadTurn | null; requests?: UserRequest[]; pullRequests?: LinkedPullRequest[] } = {},
-) => fromPartial<RosterHost>({ instanceId, sessionId: `s-${instanceId}`, sessionName: instanceId, cwdDisplay: "~/code/webapp", status, unread, requests, pullRequests, agents: [], turnWaits: false, scheduledCheck: null });
+	{ unread = null, lastTurn = unread, requests = [], pullRequests = [] }: { unread?: UnreadTurn | null; lastTurn?: UnreadTurn | null; requests?: UserRequest[]; pullRequests?: LinkedPullRequest[] } = {},
+) => fromPartial<RosterHost>({ instanceId, sessionId: `s-${instanceId}`, sessionName: instanceId, cwdDisplay: "~/code/webapp", status, unread, lastTurn, requests, pullRequests, agents: [], turnWaits: false, scheduledCheck: null });
 const ask = (id: string): UserRequest => ({ id, title: `Question ${id}`, deadline: null, kind: "select", options: [], checkboxes: 0, checked: [] });
 const pr = (number: number, fields: Partial<PullRequestSummary> = {}): PullRequestSummary =>
 	fromPartial<PullRequestSummary>({ owner: "acme", repo: "webapp", number, title: `PR ${number}`, role: "author", state: "open", review: "review-required", checks: "passing", conflicts: false, unresolved: { count: 0, exact: true, bots: 0 }, updatedAt: number, ...fields });
@@ -43,6 +43,20 @@ describe("inboxItems", () => {
 		const items = inboxItems([host("asks", "needs-input", { requests: [ask("r1")], pullRequests: [link] })], repos(pr(7)), seen({}));
 		expect(items).toHaveLength(1);
 		expect(items[0]).toMatchObject({ kind: "session", pr: { number: 7 } });
+	});
+
+	test("keeps a finished turn read elsewhere as Finished, without its dot, until Done, and shows the next turn's end again", () => {
+		const turn = { at: 60, reply: "Done." };
+		const read = inboxItems([host("done", "idle", { lastTurn: turn })], [], seen({}));
+		const [item] = read as [InboxItem];
+		expect(item).toMatchObject({ kind: "session", key: "done/turn/60", wait: { kind: "turn", turn }, since: 60 });
+		expect(isUnread(item, NO_MARKS)).toBe(false);
+		expect(isUnread(inboxItems([host("done", "idle", { unread: turn })], [], seen({}))[0] as InboxItem, NO_MARKS)).toBe(true);
+		const marks = withDone(NO_MARKS, item.key);
+		expect(shownItems(read, keptMarks(marks, read, 0), 0)).toEqual([]);
+		expect(inboxItems([host("done", "working", { lastTurn: turn })], [], seen({}))).toEqual([]);
+		const next = inboxItems([host("done", "idle", { lastTurn: { at: 90, reply: "Again." } })], [], seen({}));
+		expect(shownItems(next, marks, 0)).toEqual(next);
 	});
 });
 

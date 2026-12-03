@@ -5,6 +5,7 @@ The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-12-03
 
+- A session that finished its turn now stays in the Inbox as Finished until you mark it Done there, even when you already read it in its pane; it just loses its unread dot.
 - A pull request's details have two new tabs, CI and Comments, on the Pull requests page and in the Inbox reader. CI lists every check, failing first, with how long it took, its state, a link to its run, and Fix CI when it applies; Comments lists every review thread and comment, open threads first, with the file and line, and Resolve or Unresolve. Their tooltips count the failing checks and the open threads.
 - Inbox rows now start with a session or pull request icon before the title, and show the status as a colored badge on the line below, with its own color for each status, the strongest for Asks you and Fix CI, followed by the Workspace, the reason, and the age.
 - New Inbox page in the sidebar: the sessions that ask you something, wait for you, or finished a turn, and the pull requests where it is your move, in one list. Pick an item to read it and act on it beside the list; Done or E takes it out, Snooze or S hides it for an hour, and J and K step through the list.

@@ -8,7 +8,7 @@ import { hashForSession, type LiveView, type RosterHost } from "../../../src/sha
 import type { Workspace } from "../../../src/shared/workspaces";
 import { TabItem, Tabs, TabsList } from "@/components/ui/tabs";
 import { SizeProvider } from "@/lib/size-context";
-import { type InboxItem, withDone, withOpened, withSnoozed } from "../../inbox-model";
+import { type InboxItem, isUnread, withDone, withOpened, withSnoozed } from "../../inbox-model";
 import { useShowConversation } from "../../pane-store";
 import { type ModelList, UNREAD } from "../../reads";
 import { hashForPullRequests } from "../../routing";
@@ -98,7 +98,7 @@ export function InboxPage({ inbox: { items, marks, loaded, setMarks }, hosts, la
 				<ul className="flex flex-col gap-px p-2">
 					{listed.map(item => (
 						<li key={item.key}>
-							<InboxRow item={item} open={item === open} unread={!marks.opened.includes(item.key)} rows={rows} onOpen={() => setOpenKey(item.key)} />
+							<InboxRow item={item} open={item === open} unread={isUnread(item, marks)} rows={rows} onOpen={() => setOpenKey(item.key)} />
 						</li>
 					))}
 				</ul>

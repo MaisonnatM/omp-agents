@@ -61,6 +61,8 @@ export class LiveSessions {
 	/** The turn each session ended since a page showed it in a focused window, by instance id; {@link #unreadFile} keeps them across restarts. */
 	readonly #unread = new Map<string, UnreadTurn>();
 	readonly #unreadFile: JsonFile<SavedUnread>;
+	/** The turn each session last ended, by instance id, which a look leaves in place and its next turn clears; it is not kept across restarts. */
+	readonly #lastTurn = new Map<string, UnreadTurn>();
 	/** Whether each session's main agent waits on work it started, which its row's `turnWaits` shows. */
 	readonly #turnWaits = new TurnWaits();
 	/** Each session's background jobs, which the Overview tab's Jobs section and the sidebar's rows show. */
@@ -222,9 +224,11 @@ export class LiveSessions {
 		this.#taskClaims.release(instanceId);
 	}
 
-	/** Session `instanceId` ended `turn`, which stays unread until a look or its next turn reads it, across restarts. */
+	/** Session `instanceId` ended `turn`, which stays unread until a look or its next turn reads it, across restarts, and stays its last turn until the next starts. */
 	markUnread(instanceId: string, turn: EndedTurn): void {
-		this.#unread.set(instanceId, unreadTurn(turn));
+		const unread = unreadTurn(turn);
+		this.#unread.set(instanceId, unread);
+		this.#lastTurn.set(instanceId, unread);
 		this.#saveUnread();
 	}
 
@@ -250,9 +254,10 @@ export class LiveSessions {
 		return this.#jobs.all();
 	}
 
-	/** Session `instanceId` started a turn, which reads its unread turn; whether it had one. */
+	/** Session `instanceId` started a turn, which reads its unread turn and ends its last one; whether its row changed. */
 	turnStarted(instanceId: string): boolean {
-		if (!this.#unread.delete(instanceId)) return false;
+		const ended = this.#lastTurn.delete(instanceId);
+		if (!this.#unread.delete(instanceId)) return ended;
 		this.#saveUnread();
 		return true;
 	}
@@ -269,7 +274,9 @@ export class LiveSessions {
 			const turn = turns.get(instanceId);
 			if (!turn) continue;
 			turns.delete(instanceId);
-			if (!this.#unread.has(instanceId)) this.#unread.set(instanceId, turn);
+			if (this.#unread.has(instanceId)) continue;
+			this.#unread.set(instanceId, turn);
+			this.#lastTurn.set(instanceId, turn);
 		}
 		this.#restore = { phase: "listing", turns, heardUntil };
 	}
@@ -291,7 +298,9 @@ export class LiveSessions {
 			const missed = file === null || heardUntil === undefined ? null : endedTurn(file, heardUntil);
 			// A running turn read the one before, as its `turn-started` would have, and a missed turn counts once the host says it ended.
 			const turn = host.busy === true ? undefined : missed === null ? turns.get(host.instanceId) : host.busy === false ? unreadTurn(missed) : undefined;
-			if (turn) this.#unread.set(host.instanceId, turn);
+			if (!turn) continue;
+			this.#unread.set(host.instanceId, turn);
+			this.#lastTurn.set(host.instanceId, turn);
 		}
 		this.#saveUnread();
 	}
@@ -312,6 +321,7 @@ export class LiveSessions {
 		this.#rows.delete(instanceId);
 		this.#turnWaits.forget(instanceId);
 		this.#jobs.forget(instanceId);
+		this.#lastTurn.delete(instanceId);
 		if (this.#unread.delete(instanceId)) this.#saveUnread();
 		this.#reindex();
 		forgetSession(instanceId);
@@ -341,6 +351,7 @@ export class LiveSessions {
 				agents: runs.length > 0 ? [...row.agents, ...runs.map(started => started.row)] : row.agents,
 				cwdDisplay: displayPath(session.cwd),
 				unread: this.#unread.get(session.instanceId) ?? null,
+				lastTurn: this.#lastTurn.get(session.instanceId) ?? null,
 				turnWaits: this.#turnWaits.waits(session.instanceId),
 				scheduledCheck: this.#scheduledCheck(session.sessionId),
 				...withSubject(factsOf(session.sessionId, session.cwd), this.#subjects.get(session.instanceId)),

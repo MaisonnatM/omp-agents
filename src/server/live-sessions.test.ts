@@ -163,6 +163,17 @@ describe("LiveSessions", () => {
 		expect(unread()).toBeNull();
 	});
 
+	test("a row keeps the turn its session last ended after a look reads it, until its next turn starts", () => {
+		const sessions = registry(unreadIn(), "i1");
+		const last = () => sessions.rows(() => facts)[0]?.lastTurn;
+		expect(last()).toBeNull();
+		sessions.markUnread("i1", { at: 1_000, reply: "Fixed it." });
+		sessions.markRead("i1");
+		expect(last()).toEqual({ at: 1_000, reply: "Fixed it." });
+		expect(sessions.turnStarted("i1")).toBe(true);
+		expect(last()).toBeNull();
+	});
+
 	test("an unread turn comes back after a restart for a session that survived it, and only when the next server restores it", () => {
 		const path = unreadIn();
 		const first = registry(path, "i-kept", "i-gone");
