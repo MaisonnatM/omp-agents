@@ -12,7 +12,7 @@ import { Tooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { activityControl } from "../activity";
 import { SCREEN_LABELS } from "../browser-model";
-import { byElement, type CanvasEdit, editCount, targetName } from "../canvas-model";
+import { appliesTo, byElement, type CanvasEdit, editCount, hexOf, sameValue, shownValue, targetName } from "../canvas-model";
 import type { Canvas, CanvasSelection, FieldValue } from "../use-canvas";
 
 /** Where a style's control sits in its section: a menu row first, then a color row, then lengths. */
@@ -58,22 +58,23 @@ const PREFIXES: Partial<Record<CanvasProperty, string | IconComponent>> = {
 /** The text alignments a row of icon buttons offers, when the value is one of them. */
 const TEXT_ALIGNS: Record<string, IconComponent> = { start: IconAlignmentLeft, center: IconAlignmentCenter, end: IconAlignmentRight, justify: IconAlignmentJustify };
 
-/** A field as Figma draws one: filled, borderless until hovered or focused, 28px tall. */
-const FILLED = "flex h-7 min-w-0 items-center gap-1.5 rounded-md bg-muted px-2 text-xs ring-inset hover:ring-1 hover:ring-border focus-within:ring-1 focus-within:ring-primary hover:focus-within:ring-primary";
+/** A field as Figma draws one: filled, borderless until hovered, ringed in the Canvas's accent while focused, 28px tall. */
+const FILLED =
+	"flex h-7 min-w-0 items-center gap-1.5 rounded-md bg-muted px-2 text-xs ring-inset hover:ring-1 hover:ring-border focus-within:ring-1 focus-within:ring-(--canvas-accent) hover:focus-within:ring-(--canvas-accent)";
 
-/**
- * The inspector of `canvas`'s selection, then its changes and **Apply**; `host` is the app's, which each page of the
- * changes list follows. `zoom` sits at the right of the **Design** header, as Figma's zoom does.
- */
-export function CanvasInspector({ canvas, host, zoom }: { canvas: Canvas; host: string; zoom: ReactNode }) {
+// ui-slop-ignore: a checkerboard behind a see-through color, as Figma's swatch draws one, never a color ramp.
+const CHECKER = "repeating-conic-gradient(var(--input) 0 25%, var(--background) 0 50%) 0 0 / 8px 8px";
+
+/** The inspector of `canvas`'s selection, then its changes and **Apply**; `host` is the app's, which each page of the changes list follows. */
+export function CanvasInspector({ canvas, host }: { canvas: Canvas; host: string }) {
 	const { selection } = canvas;
 	return (
 		<aside aria-label="Inspector" className="flex w-64 shrink-0 flex-col border-l border-border bg-background">
-			<header className="flex h-10 shrink-0 items-center gap-0.5 border-b border-border pr-1.5 pl-3">
-				<h2 className="flex-1 text-xs font-medium">Design</h2>
-				{zoom}
+			<header className="flex h-10 shrink-0 items-center border-b border-border px-3">
+				<h2 className="text-xs font-medium">Design</h2>
 			</header>
-			<div className="min-h-0 flex-1 overflow-y-auto">
+			{/* The fade shows there is more below; the padding lets the last section clear it. */}
+			<div className="scroll-fade min-h-0 flex-1 overflow-y-auto pb-6">
 				{selection ? (
 					<ElementInspector key={`${selection.frameId}\u0000${selection.element.target.selector}`} canvas={canvas} selection={selection} />
 				) : (
@@ -91,20 +92,24 @@ function ElementInspector({ canvas, selection }: { canvas: Canvas; selection: Ca
 	const { target, text } = selection.element;
 	const textField = canvas.fieldValue("text");
 	const { edit: textEdit } = textField;
+	// Rows only flex or grid containers use follow the display shown, an edit included, unless they hold an edit of their own.
+	const display = canvas.fieldValue("display").value;
 	return (
 		<div className="flex flex-col">
 			<header className="flex flex-col gap-0.5 border-b border-border px-3 py-3">
-				<p className="truncate text-xs font-medium">{targetName(target)}</p>
-				<p className="flex min-w-0 gap-1.5 font-mono text-2xs text-muted-foreground">
-					<span className="shrink-0">{target.tag}</span>
-					{target.source && (
-						<span className="min-w-0 truncate" title={target.source.file}>
-							{target.source.file.split("/").at(-1)}:{target.source.line}
-						</span>
-					)}
-				</p>
+				<p className="truncate text-xs font-medium">{target.tag}</p>
+				{(target.component || target.source) && (
+					<p className="flex min-w-0 gap-1.5 text-2xs text-muted-foreground">
+						{target.component && <span className="min-w-0 truncate">in {target.component}</span>}
+						{target.source && (
+							<span className="min-w-0 shrink-0 truncate font-mono" title={target.source.file}>
+								{target.source.file.split("/").at(-1)}:{target.source.line}
+							</span>
+						)}
+					</p>
+				)}
 				<label className="mt-2 flex items-center gap-2 text-xs">
-					<input {...activityControl("canvas.only-here")} type="checkbox" checked={onlyHere} onChange={event => setOnlyHere(event.target.checked)} className="size-3.5 accent-primary" />
+					<input {...activityControl("canvas.only-here")} type="checkbox" checked={onlyHere} onChange={event => setOnlyHere(event.target.checked)} className="size-3.5 accent-(--canvas-accent)" />
 					Only at {SCREEN_LABELS[selection.size]}
 				</label>
 			</header>
@@ -113,21 +118,24 @@ function ElementInspector({ canvas, selection }: { canvas: Canvas; selection: Ca
 					<TextRow field={textField} onCommit={to => canvas.setField("text", to, onlyHere)} />
 				</Section>
 			)}
-			{SECTIONS.map(({ group, properties }) => (
-				<Section key={group} title={group}>
-					{properties.map((property, index) => {
-						// Spacing reads as Figma's sub-headed sides: **Padding**, then **Margin**, each over its four sides.
-						const side = CANVAS_PROPERTIES[property].label.split(" ")[0];
-						const sub = group === "Spacing" && (index === 0 || !CANVAS_PROPERTIES[properties[index - 1] ?? property].label.startsWith(`${side} `));
-						return (
-							<Fragment key={property}>
-								{sub && <p className="col-span-2 text-2xs text-muted-foreground">{side}</p>}
-								<PropertyRow property={property} field={canvas.fieldValue(property)} onCommit={to => canvas.setField(property, to, onlyHere)} onReset={canvas.remove} />
-							</Fragment>
-						);
-					})}
-				</Section>
-			))}
+			{SECTIONS.map(({ group, properties }) => {
+				const shown = properties.filter(property => appliesTo(property, display) || canvas.fieldValue(property).edit !== null);
+				return (
+					<Section key={group} title={group}>
+						{shown.map((property, index) => {
+							// Spacing reads as Figma's sub-headed sides: **Padding**, then **Margin**, each over its four sides.
+							const side = CANVAS_PROPERTIES[property].label.split(" ")[0];
+							const sub = group === "Spacing" && (index === 0 || !CANVAS_PROPERTIES[shown[index - 1] ?? property].label.startsWith(`${side} `));
+							return (
+								<Fragment key={property}>
+									{sub && <p className="col-span-2 text-2xs text-muted-foreground">{side}</p>}
+									<PropertyRow property={property} field={canvas.fieldValue(property)} onCommit={to => canvas.setField(property, to, onlyHere)} onReset={canvas.remove} />
+								</Fragment>
+							);
+						})}
+					</Section>
+				);
+			})}
 		</div>
 	);
 }
@@ -161,9 +169,10 @@ function ResetButton({ name, onReset, inField }: { name: string; onReset: () => 
 function PropertyRow({ property, field, onCommit, onReset }: { property: CanvasProperty; field: FieldValue; onCommit: (to: string) => void; onReset: (id: string) => void }) {
 	const { label, control } = CANVAS_PROPERTIES[property];
 	const name = propertyName(property);
-	// A field left as it was changes nothing, so an edit already sent is not sent again.
+	const shown = shownValue(property, field.value);
+	// A field left as it was, or set to the same value written another way, changes nothing, so an edit already sent is not sent again.
 	const commit = (to: string): void => {
-		if (to.trim() !== field.value.trim()) onCommit(to);
+		if (!sameValue(property, to, field.value)) onCommit(to);
 	};
 	const { edit } = field;
 	const Prefix = PREFIXES[property];
@@ -173,7 +182,7 @@ function PropertyRow({ property, field, onCommit, onReset }: { property: CanvasP
 				<span aria-hidden title={label} className={cn("flex min-w-3 shrink-0 justify-center text-muted-foreground [&_svg]:size-3.5", edit && "text-primary")}>
 					{typeof Prefix === "string" ? Prefix : <Prefix />}
 				</span>
-				<TextField label={name} value={field.value} onCommit={commit} />
+				<TextField label={name} value={shown} onCommit={commit} />
 				{edit && <ResetButton name={name} inField onReset={() => onReset(edit.id)} />}
 			</div>
 		);
@@ -181,7 +190,7 @@ function PropertyRow({ property, field, onCommit, onReset }: { property: CanvasP
 	if (control.kind === "color") {
 		return (
 			<div className={cn(FILLED, "col-span-2")}>
-				<ColorField label={name} value={field.value} onCommit={commit} />
+				<ColorField label={name} value={shown} onCommit={commit} />
 				{edit && <ResetButton name={name} inField onReset={() => onReset(edit.id)} />}
 			</div>
 		);
@@ -199,7 +208,7 @@ function PropertyRow({ property, field, onCommit, onReset }: { property: CanvasP
 			</span>
 			{control.kind === "length" ? (
 				<div className={FILLED}>
-					<TextField label={name} value={field.value} onCommit={commit} />
+					<TextField label={name} value={shown} onCommit={commit} />
 				</div>
 			) : property === "text-align" && field.value in TEXT_ALIGNS ? (
 				<AlignField label={name} value={field.value} onCommit={commit} />
@@ -241,7 +250,7 @@ function AlignField({ label, value, onCommit }: { label: string; value: string; 
 						aria-label={`${label} ${each}`}
 						aria-pressed={each === value}
 						onClick={() => onCommit(each)}
-						className="flex min-w-0 flex-1 items-center justify-center rounded-[5px] text-muted-foreground outline-none hover:text-foreground focus-visible:ring-1 focus-visible:ring-primary aria-pressed:bg-background aria-pressed:text-foreground aria-pressed:ring-1 aria-pressed:ring-border [&_svg]:size-3.5"
+						className="flex min-w-0 flex-1 items-center justify-center rounded-[5px] text-muted-foreground outline-none hover:text-foreground focus-visible:ring-1 focus-visible:ring-(--canvas-accent) aria-pressed:bg-background aria-pressed:text-foreground aria-pressed:ring-1 aria-pressed:ring-border [&_svg]:size-3.5"
 					>
 						<Icon />
 					</button>
@@ -281,25 +290,18 @@ function TextField({ label, value, onCommit }: { label: string; value: string; o
 	);
 }
 
-/** `value` as `#rrggbb` when it is an opaque hex or `rgb()` color, which a color input takes, else `null`. */
-function hexOf(value: string): string | null {
-	const color = value.trim().toLowerCase();
-	if (/^#[0-9a-f]{6}$/.test(color)) return color;
-	if (/^#[0-9a-f]{3}$/.test(color)) return `#${[...color.slice(1)].map(digit => digit + digit).join("")}`;
-	const rgb = /^rgba?\(\s*(\d+)[\s,]+(\d+)[\s,]+(\d+)\s*(?:[,/]\s*([\d.]+)(%?)\s*)?\)$/.exec(color);
-	if (!rgb) return null;
-	const [, red, green, blue, alpha, percent] = rgb;
-	if (alpha !== undefined && Number(alpha) < (percent ? 100 : 1)) return null;
-	return `#${[red, green, blue].map(channel => Math.min(255, Number(channel)).toString(16).padStart(2, "0")).join("")}`;
-}
-
-/** A color of a style, as Figma's fill row: a swatch, which picks a color when the value is one a color input takes, and its text. */
+/**
+ * A color of a style, as Figma's fill row: a swatch, which picks a color when the value is one a color input takes, and
+ * its text. A color something shows through sits on a checkerboard, so `transparent` never reads as white.
+ */
 function ColorField({ label, value, onCommit }: { label: string; value: string; onCommit: (to: string) => void }) {
 	const hex = hexOf(value);
 	return (
 		<>
 			{hex === null ? (
-				<span aria-hidden className="size-4 shrink-0 rounded-sm ring-1 ring-border" style={{ background: value }} />
+				<span aria-hidden className="relative size-4 shrink-0 overflow-hidden rounded-sm ring-1 ring-border" style={{ background: CHECKER }}>
+					<span className="absolute inset-0" style={{ background: value }} />
+				</span>
 			) : (
 				<input
 					{...activityControl("canvas.field")}
@@ -334,7 +336,7 @@ function TextRow({ field, onCommit }: { field: FieldValue; onCommit: (to: string
 				if (event.currentTarget.value !== field.value) onCommit(event.currentTarget.value);
 			}}
 			onKeyDown={commitKeys(field.value, event => event.key === "Enter" && (event.metaKey || event.ctrlKey))}
-			className="col-span-2 field-sizing-content min-h-14 min-w-0 resize-none rounded-md bg-muted px-2 py-1.5 text-xs outline-none ring-inset hover:ring-1 hover:ring-border focus-visible:ring-1 focus-visible:ring-primary"
+			className="col-span-2 field-sizing-content min-h-14 min-w-0 resize-none rounded-md bg-muted px-2 py-1.5 text-xs outline-none ring-inset hover:ring-1 hover:ring-border focus-visible:ring-1 focus-visible:ring-(--canvas-accent)"
 		/>
 	);
 }
@@ -383,7 +385,8 @@ function Changes({ canvas, host }: { canvas: Canvas; host: string }) {
 
 /** One edit: its field, from and to, the size it holds at alone, where it stands, and its **Remove**. */
 function ChangeRow({ edit, onRemove }: { edit: CanvasEdit; onRemove: () => void }) {
-	const shown = (value: string): string => (edit.field === "text" ? JSON.stringify(value) : value);
+	const { field } = edit;
+	const shown = (value: string): string => (field === "text" ? JSON.stringify(value) : shownValue(field, value));
 	const name = edit.field === "text" ? "Text" : propertyName(edit.field);
 	const values = `${shown(edit.from)} → ${shown(edit.to)}`;
 	return (

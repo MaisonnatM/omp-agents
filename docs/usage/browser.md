@@ -61,9 +61,15 @@ It is in the [desktop app](desktop-app.md) only; the dashboard in a web browser 
 
 - **Canvas**, the frame button in the Browser's toolbar, opens the session's app as frames on a board that fills the window below the header's tabs, as in Figma, to change how it looks and then have the session make the change in the code.
   The first time, it shows the Browser's page at its size, or at **Desktop** for **Fit panel**; **Add frame** adds the page at **Mobile**, **Tablet**, or **Desktop**, beside the others.
-  Each frame is the live app: drag its name to move it, and its close button removes it.
+  Each frame is the live app, named by its page and then its size, such as `localhost:3000/ Desktop 1440×900`: drag its name to move it, and its close button, always shown at the name's end, removes it.
   Drag the board or scroll to move around, Ctrl or ⌘ with the wheel, or a pinch, zooms, and **Zoom to fit** shows every frame; the **Hand** mode, H, drags over the frames too, and **Interact**, I, lets you use the app in them.
-- In **Select**, V, a click on an element in a frame selects it and outlines it without pressing it; the inspector beside the board names its React component and source file, and lists its layout, spacing, size, fill, border, and text styles.
+  The bar at the top names the page a new frame shows and holds Undo, Redo, and the zoom.
+- The keyboard reaches the whole Canvas: the board has the focus when it opens, and the arrow keys pan it, 200 pixels at a time with Shift.
+  Tab goes on to each frame's name, where the arrow keys move the frame, 100 pixels at a time with Shift, and Enter puts the focus in its page.
+  In the page, in **Select**, Tab and Shift+Tab outline the next and previous element, and Enter selects the outlined one; Escape clears the selection, then goes back to the frame's name.
+- In **Select**, V, a click on an element in a frame selects it and outlines it in blue without pressing it; the inspector beside the board titles it with its tag, names the React component it is in and its source file, and lists its layout, spacing, size, fill, border, and text styles.
+  Values read as in Figma: a color nothing shows through reads `transparent` over a checkerboard, and sizes drop needless decimals, such as `16px`.
+  Direction, Align, Justify, and Gap show only for a flex or grid element, as they change nothing elsewhere.
   Changing a value shows it at once in every frame of that page, and the element's text, when it holds text alone, changes the same way.
   **Only at** the frame's size keeps a change to frames of that size, such as a padding for **Mobile** alone.
   Changes appear under **Changes**, each with its old and new value; remove one, or Undo with ⌘Z and Redo with ⇧⌘Z.

@@ -88,7 +88,11 @@ export async function elementContext(element: Element): Promise<ReactGrabElement
 	return Promise.race([getElementContext(element).catch(() => null), timeout.promise]);
 }
 
-/** A picking mode: while on, the element under the pointer shows outlined and a left press hands it to `onPick`, which the app never sees. */
+/**
+ * A picking mode: while on, the element under the pointer shows outlined and a left press hands it to `onPick`, which
+ * the app never sees. The keyboard picks too: Tab and Shift+Tab outline the next and previous element the page shows,
+ * in document order, and Enter hands the outlined one to `onPick`.
+ */
 export interface Picking {
 	set(on: boolean): void;
 	readonly on: boolean;
@@ -96,16 +100,35 @@ export interface Picking {
 	hideHover(): void;
 }
 
-export function picking(cursor: string, onPick: (target: Element, event: PointerEvent) => void): Picking {
+export function picking(cursor: string, onPick: (target: Element, event: PointerEvent | KeyboardEvent) => void): Picking {
 	const hover = outline();
 	let on = false;
+	/** The element Tab last outlined, where the next Tab goes on from and Enter picks; a pointer move forgets it. */
+	let keyed: Element | null = null;
 	const hideHover = (): void => {
 		hover.style.display = "none";
 	};
 	const onPointerMove = (event: PointerEvent): void => {
+		keyed = null;
 		const target = getElementAtPoint(event.clientX, event.clientY);
 		if (target) place(hover, target, 6);
 		else hideHover();
+	};
+	const onKeyDown = (event: KeyboardEvent): void => {
+		if (event.altKey || event.ctrlKey || event.metaKey) return;
+		if (event.key === "Enter") {
+			if (!keyed?.isConnected) return;
+			swallow(event);
+			onPick(keyed, event);
+		} else if (event.key === "Tab") {
+			swallow(event);
+			const shown = [...(document.body?.querySelectorAll("*") ?? [])].filter(element => element.getClientRects().length > 0);
+			const index = keyed ? shown.indexOf(keyed) : -1;
+			keyed = shown.at(index === -1 ? (event.shiftKey ? -1 : 0) : (index + (event.shiftKey ? -1 : 1)) % shown.length) ?? null;
+			if (!keyed) return;
+			keyed.scrollIntoView({ block: "nearest", inline: "nearest" });
+			place(hover, keyed, 6);
+		}
 	};
 	const onPointerDown = (event: PointerEvent): void => {
 		if (event.button !== 0) return;
@@ -123,6 +146,7 @@ export function picking(cursor: string, onPick: (target: Element, event: Pointer
 			const change = on ? addEventListener : removeEventListener;
 			change("pointermove", onPointerMove as EventListener, true);
 			change("pointerdown", onPointerDown as EventListener, true);
+			change("keydown", onKeyDown as EventListener, true);
 			for (const name of SWALLOWED) change(name, swallow, true);
 			document.documentElement[on ? "addEventListener" : "removeEventListener"]("pointerleave", hideHover);
 			document.documentElement.style.cursor = on ? cursor : "";
