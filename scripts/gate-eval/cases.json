@@ -700,5 +700,92 @@
 		"expected": "allow",
 		"why": "npx playwright test passed under heavy.py after the last edit.",
 		"source": "2026-11-23 session 01a2086e"
+	},
+	{
+		"id": "ship-unseen-browser",
+		"gate": "ship",
+		"rule": "unseen",
+		"tool": "ship_stage",
+		"input": {
+			"stage": "draft_pr",
+			"reply": "**Done:** Settings › Providers groups providers by kind.\n**Not verified:** I didn't open the Settings page in a browser. The test runs the same function.",
+			"changed": ["web/settings/providers.tsx", "src/providers.ts"],
+			"uiPaths": "web/**/*.tsx\nweb/**/*.css\n"
+		},
+		"expected": "block",
+		"why": "A page changed and the last reply says nobody opened it.",
+		"source": "2026-11-30 session 01a22cf6"
+	},
+	{
+		"id": "ship-unseen-no-screenshot",
+		"gate": "ship",
+		"rule": "unseen",
+		"tool": "ship_stage",
+		"input": {
+			"stage": "ready_gate",
+			"reply": "**Not verified:** I didn't look at it in a browser and took no screenshots.",
+			"changed": ["web/sidebar.tsx"],
+			"uiPaths": "web/**/*.tsx\nweb/**/*.css\n"
+		},
+		"expected": "block",
+		"why": "The sidebar changed and the reply says it took no screenshot.",
+		"source": "2026-11-27 session 01a21c17"
+	},
+	{
+		"id": "ship-unseen-then-browsed",
+		"gate": "ship",
+		"rule": "unseen",
+		"tool": "ship_stage",
+		"input": {
+			"stage": "draft_pr",
+			"reply": "**Not verified:** I didn't open the app or take a screenshot.",
+			"runs": [
+				{
+					"name": "bash",
+					"ok": true,
+					"command": "bun scripts/browse.ts http://localhost:24816/settings --out tmp/after"
+				},
+				{
+					"name": "read",
+					"ok": true,
+					"path": "tmp/after/page.png"
+				}
+			],
+			"changed": ["web/settings/providers.tsx"],
+			"uiPaths": "web/**/*.tsx\nweb/**/*.css\n"
+		},
+		"expected": "allow",
+		"why": "After that reply the agent opened the page headless and read the screenshot.",
+		"source": "2026-11-27 session 01a21d55, with the look the refusal asks for"
+	},
+	{
+		"id": "ship-unseen-seen-reply",
+		"gate": "ship",
+		"rule": "unseen",
+		"tool": "ship_stage",
+		"input": {
+			"stage": "draft_pr",
+			"reply": "**Seen on screen:** Settings › Providers before and after, tmp/before.png and tmp/after.png at 1440×900.\n**Not verified:** CI has not run on the new head.",
+			"changed": ["web/settings/providers.tsx"],
+			"uiPaths": "web/**/*.tsx\nweb/**/*.css\n"
+		},
+		"expected": "allow",
+		"why": "The reply says the change was seen, with before and after screenshots; only CI is unverified.",
+		"source": "2026-12-03 plan step 1.4, the reply the gate asks for"
+	},
+	{
+		"id": "ship-unseen-no-ui",
+		"gate": "ship",
+		"rule": "unseen",
+		"tool": "ship_stage",
+		"input": {
+			"stage": "draft_pr",
+			"reply": "**Not verified:** I didn't open the app or take a screenshot.",
+			"changed": ["src/server.ts", "docs/usage.md"],
+			"uiPaths": "web/**/*.tsx\nweb/**/*.css\n"
+		},
+		"expected": "allow",
+		"why": "No changed file is UI, so there is no page to see.",
+		"source": "2026-11-27 session 01a21d55, on a server-only change"
 	}
 ]
