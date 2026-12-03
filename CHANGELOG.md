@@ -10,6 +10,7 @@ The dashboard shows the same lines in Settings › What's new.
 - Every install now gets two more skills: `ect`, which covers the whole set when you write "etc." or give a few examples, and `/skill:tldr`, a short summary in simple technical French.
 - An eval run whose hidden tests hang past the 15-minute limit now counts as a failed run, instead of stopping the whole eval set.
 - Reapplying omp's runtime patches works again: the script stopped halfway, after the bundle and before the patched sources and binary.
+- Behind the scenes: two slow checks no longer fail when the computer is busy, so updates reach you without retries.
 
 ## 2026-12-02
 
