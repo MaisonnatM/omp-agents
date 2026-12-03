@@ -16,9 +16,10 @@ export interface Usage {
 	answeredBy: Record<string, number>;
 }
 
-export function sh(command: string, cwd: string, env: Record<string, string> = {}, timeout?: number): { ok: boolean; output: string } {
+export function sh(command: string, cwd: string, env: Record<string, string> = {}, timeout?: number): { ok: boolean; output: string; timedOut: boolean } {
 	const run = spawnSync("sh", ["-c", command], { cwd, env: { ...process.env, ...env }, encoding: "utf8", maxBuffer: 1 << 28, timeout });
-	return { ok: run.status === 0, output: `${run.stdout ?? ""}${run.stderr ?? ""}` };
+	const timedOut = (run.error as NodeJS.ErrnoException | undefined)?.code === "ETIMEDOUT";
+	return { ok: run.status === 0, output: `${run.stdout ?? ""}${run.stderr ?? ""}`, timedOut };
 }
 
 export function git(cwd: string, ...args: string[]): string {

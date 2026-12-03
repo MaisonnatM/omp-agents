@@ -23,7 +23,7 @@ Moving the `<webview>` to another parent reloads the app and loses its state.
 ## Consequences
 
 - Menus, dialogs, and toasts, at `z-40` and above, still draw over the maximized Browser.
-- `inertAround` in `web/components/browser-panel.tsx` makes the covered page inert, leaving the title bar and fixed layers alone.
+- `inertAround` in `web/components/browser-toolbar.tsx` makes the covered page inert, leaving the title bar and fixed layers alone.
 - `top-9` repeats `DesktopTitleBar`'s `h-9`; a comment on each names the other.
 
 ## Confirmation

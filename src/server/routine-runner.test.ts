@@ -148,7 +148,7 @@ describe("RoutineRunner", () => {
 		file.apply({ op: "save", routine: { ...file.value[0]!, launch } }, T0);
 		const { runner, fake } = harness(file);
 		await runner.tick();
-		expect(fake.starts).toEqual([{ workspace: WORKSPACE, prompt: summary, launch, taskId: `routine:r1@${T0 + HOUR}` }]);
+		expect(fake.starts).toEqual([{ workspace: WORKSPACE, prompt: runText(summary, []), launch, taskId: `routine:r1@${T0 + HOUR}` }]);
 		expect(file.value[0]?.runs).toEqual([{ at: T0 + HOUR, outcome: { kind: "started", sessionId: "s1" }, errors: [], triggeredBy: [] }]);
 	});
 
@@ -179,7 +179,7 @@ describe("RoutineRunner", () => {
 		for (let index = 2; index <= 3; index++) save(file, `r${index}`, { kind: "prompt", prompt: `Prompt ${index}` }, `Routine ${index}`);
 		const { runner, posted } = harness(file);
 		await runner.tick();
-		expect(posted()).toEqual([summary, "Prompt 2", "Prompt 3"]);
+		expect(posted()).toEqual([summary, "Prompt 2", "Prompt 3"].map(prompt => runText(prompt, [])));
 	});
 
 	test("a tick records what the session spent on a run once its turn ended", async () => {
@@ -201,7 +201,7 @@ describe("RoutineRunner", () => {
 		const file = routinesAt(path);
 		const { runner, posted } = harness(file);
 		await runner.tick();
-		expect(posted()).toEqual([summary]);
+		expect(posted()).toEqual([runText(summary, [])]);
 		expect(file.value[0]?.runs).toEqual([{ at: T0 + HOUR, outcome: { kind: "started", sessionId: "s1" }, errors: [], triggeredBy: [] }]);
 	});
 
@@ -483,7 +483,7 @@ describe("RoutineRunner", () => {
 
 			fake.awake = true;
 			await runner.tick();
-			expect(posted()).toEqual([summary]);
+			expect(posted()).toEqual([runText(summary, [])]);
 			expect(file.value[0]?.runs.map(run => run.at)).toEqual([T0 + 3 * HOUR]);
 		});
 
@@ -508,7 +508,7 @@ describe("RoutineRunner", () => {
 			const { runner, fake, posted } = harness(file);
 			fake.awake = false;
 			await runner.runNow("r1");
-			expect(posted()).toEqual([summary]);
+			expect(posted()).toEqual([runText(summary, [])]);
 		});
 	});
 });

@@ -7,7 +7,7 @@ import { commands, located } from "./shell/commands";
 import { quotaExhausted } from "./github/access";
 import { GhRunner } from "./github/runner";
 import { descriptionSnapshot, editDescription } from "./github/description";
-import { batchRefusal, checkedCheckout, contractSourceRefusal, declaredChecks, isCheckCommand, parseBranchLog, planBrief, plannedTestEdits, repoRelative, scopeRefusal, testFirstRefusal, toolRuns, VERIFIED_STAGES, verificationRefusal, withRejected } from "./ship/checks";
+import { baseRefs, batchRefusal, checkedCheckout, contractSourceRefusal, declaredChecks, isCheckCommand, parseBranchLog, planBrief, plannedTestEdits, repoRelative, scopeRefusal, testFirstRefusal, toolRuns, VERIFIED_STAGES, verificationRefusal, withRejected } from "./ship/checks";
 import { appendTrace, FIX_BUDGET, isFixWork, liveSummary, PR_QUERY, parsePr, renderLines, report, settleFixes, type Spent, STALL_ROUNDS, startFix, statusText } from "./ship/live";
 import { authDiagnosis, checkoutReader, dotenvFiles, FAST_PATH, ghPr, opensLivePr, otherOwner, prSelector, publishBlocker, reviewsBefore, reviewsOf, selectorOwner } from "./ship/publish";
 import { byReview, type Contract, isReviewStage, LABEL, LIVE_WORK, type LiveWork, missingOutput, NEEDS_CURRENT_STATUS, type Post, prOfUrl, REVIEW_STAGES, REVIEWS, type ShipState, STAGES, type Stage, type StageOutputs, withFastPath, withPost } from "./ship/stages";
@@ -576,7 +576,8 @@ export default function ship(pi: ExtensionAPI) {
 
 	/** The commit where the checkout's branch left its default branch, abbreviated, or `undefined` when the checkout has no default branch. */
 	async function branchBase(cwd: string): Promise<string | undefined> {
-		for (const ref of ["origin/HEAD", "origin/main", "origin/master", "main", "master"]) {
+		const pr = await pi.exec("gh", ["pr", "view", "--json", "baseRefName", "--jq", ".baseRefName"], { cwd });
+		for (const ref of baseRefs(pr.code === 0 ? pr.stdout.trim() || undefined : undefined)) {
 			const r = await pi.exec("git", ["merge-base", "HEAD", ref], { cwd });
 			if (r.code === 0 && r.stdout.trim()) return r.stdout.trim().slice(0, 12);
 		}

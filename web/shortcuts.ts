@@ -45,6 +45,12 @@ export type ShortcutId =
 	| "browserPickRegion"
 	| "browserPickDraw"
 	| "browserPickErase"
+	| "canvasClose"
+	| "canvasSelect"
+	| "canvasInteract"
+	| "canvasHand"
+	| "canvasUndo"
+	| "canvasRedo"
 	| "focusComposer"
 	| "pull-requests"
 	| "routines"
@@ -319,6 +325,12 @@ export const SHORTCUTS: readonly Shortcut[] = [
 	{ id: "browserPickRegion", category: "sessions", label: "Browser, while picking: draw a box around an area", keys: [{ chord: { key: "r" }, scope: "outside-fields" }] },
 	{ id: "browserPickDraw", category: "sessions", label: "Browser, while picking: draw freehand", keys: [{ chord: { key: "d" }, scope: "outside-fields" }] },
 	{ id: "browserPickErase", category: "sessions", label: "Browser, while picking: remove a box or a line", keys: [{ chord: { key: "e" }, scope: "outside-fields" }] },
+	{ id: "canvasClose", category: "sessions", label: "Canvas: clear the selection, or close the Canvas", keys: [{ chord: { key: "Escape" }, scope: "anywhere" }] },
+	{ id: "canvasSelect", category: "sessions", label: "Canvas: select elements in the frames", keys: [{ chord: { key: "v" }, scope: "outside-fields" }] },
+	{ id: "canvasInteract", category: "sessions", label: "Canvas: use the app in the frames", keys: [{ chord: { key: "i" }, scope: "outside-fields" }] },
+	{ id: "canvasHand", category: "sessions", label: "Canvas: drag anywhere to pan", keys: [{ chord: { key: "h" }, scope: "outside-fields" }] },
+	{ id: "canvasUndo", category: "sessions", label: "Canvas: undo the last change", keys: [{ chord: { key: "z", mod: true }, scope: "anywhere" }] },
+	{ id: "canvasRedo", category: "sessions", label: "Canvas: redo the change undone", keys: [{ chord: { key: "z", mod: true, shift: true }, scope: "anywhere" }] },
 	{
 		id: "focusComposer",
 		category: "sessions",

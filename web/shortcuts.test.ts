@@ -129,6 +129,7 @@ test("a key matches only its intended scope, with no Esc interrupt, and Cmd+/ at
 	expect(shortcutsFor(keyEvent("Escape", "Escape"), null, false)).toEqual([
 		{ id: "restore", scope: "anywhere", key: 0 },
 		{ id: "browserRestore", scope: "anywhere", key: 0 },
+		{ id: "canvasClose", scope: "anywhere", key: 0 },
 		{ id: "routinesClose", scope: "outside-fields", key: 0 },
 		{ id: "sportJournalClose", scope: "outside-fields", key: 0 },
 		{ id: "memoryProjectClose", scope: "outside-fields", key: 0 },

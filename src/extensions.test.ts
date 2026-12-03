@@ -14,21 +14,34 @@ import type { ExtensionOperation, ExtensionTarget } from "./shared/extensions";
  * These cases add marketplaces, install packages, and change registry settings through omp's user config, which omp
  * resolves from HOME once per process. The file reruns itself in a child with a temporary HOME, so a killed run leaves
  * its marketplace in that directory instead of the user's ~/.omp.
+ *
+ * omp finds a workspace's repository by listing each directory above it until one holds `.git`, and the shared
+ * temporary directory can hold hundreds of thousands of entries, which made each discovery take seconds. The child's
+ * HOME and temporary directory sit under a root that holds `.git`, so that search lists only the case's own directories.
  */
 const ISOLATED_HOME = "OMP_AGENTS_EXTENSIONS_TEST_HOME";
 const isolated = process.env[ISOLATED_HOME] !== undefined && process.env[ISOLATED_HOME] === process.env.HOME;
 const run = isolated ? test : test.skip;
 
 test.if(!isolated)("extension cases pass against a temporary omp config", async () => {
-	const home = await mkdtemp(join(tmpdir(), "oa-extensions-home-"));
+	const root = await mkdtemp(join(tmpdir(), "oa-extensions-"));
+	const home = join(root, "home");
+	const temporary = join(root, "tmp");
 	try {
-		const env: Record<string, string | undefined> = { ...process.env, HOME: home, [ISOLATED_HOME]: home, PI_CODING_AGENT_DIR: join(home, ".omp", "agent") };
+		await Promise.all([mkdir(home), mkdir(temporary), mkdir(join(root, ".git"))]);
+		const env: Record<string, string | undefined> = {
+			...process.env,
+			HOME: home,
+			TMPDIR: temporary,
+			[ISOLATED_HOME]: home,
+			PI_CODING_AGENT_DIR: join(home, ".omp", "agent"),
+		};
 		for (const key of ["PI_CONFIG_DIR", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME"]) delete env[key];
 		const child = Bun.spawn([process.execPath, "test", import.meta.path], { env, stdout: "pipe", stderr: "pipe" });
 		const [stdout, stderr, exit] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited]);
 		if (exit !== 0) throw new Error(`${stdout}\n${stderr}`);
 	} finally {
-		await rm(home, { recursive: true, force: true });
+		await rm(root, { recursive: true, force: true });
 	}
 }, 120_000);
 

@@ -103,7 +103,13 @@ describe("ServerSupervisor", () => {
 	});
 
 	test("a start while a restart waits starts the server now", async () => {
-		const supervisor = new ServerSupervisor({ command: serverOf(crashing), checkout: null, policy: { delaysMs: [60_000], windowMs: 60_000 } });
+		// The supervisor reads the clock when a server that listened stopped, in the same step that starts the policy's wait.
+		const stopped = Promise.withResolvers<void>();
+		const now = (): number => {
+			stopped.resolve();
+			return Date.now();
+		};
+		const supervisor = new ServerSupervisor({ command: serverOf(crashing), checkout: null, policy: { delaysMs: [60_000], windowMs: 60_000 }, now });
 		const listened = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
 		let count = 0;
 		const onEvent = (event: SupervisorEvent): void => {
@@ -111,8 +117,7 @@ describe("ServerSupervisor", () => {
 		};
 		supervisor.start(onEvent);
 		await listened[0]!.promise;
-		// The child exits on its own clock 40 ms after it listened, and the 60 s wait that follows gives no sign to await.
-		await Bun.sleep(300);
+		await stopped.promise;
 		supervisor.start(onEvent);
 		await listened[1]!.promise;
 		await supervisor.stop();
@@ -132,10 +137,18 @@ describe("ServerSupervisor", () => {
 
 	test("keeps the last line an update's build printed when it went silent without an error", async () => {
 		const { dir, move, journal } = await handedOver(`console.log("attaching sessions"); setInterval(() => {}, 1000);`);
-		// The deadline runs from the spawn, so it must outlast Bun's start on a loaded machine, or the build has printed nothing yet.
-		const supervisor = new ServerSupervisor({ command: { bun: process.execPath, args: ["server.ts"], cwd: dir, env: {}, port: PORT }, checkout: dir, readyTimeoutMs: 3_000 });
+		// The test passes each deadline itself: the build's once it printed its line, however slowly Bun started, and the rolled-back server's never.
+		const deadlines: (() => void)[] = [];
+		const deadline = (_ms: number, late: () => void): (() => void) => {
+			deadlines.push(late);
+			return () => {};
+		};
+		const supervisor = new ServerSupervisor({ command: { bun: process.execPath, args: ["server.ts"], cwd: dir, env: {}, port: PORT }, checkout: dir, readyTimeoutMs: 3_000, deadline });
 		const { promise: listening, resolve } = Promise.withResolvers<void>();
 		supervisor.start(event => event.kind === "listening" && resolve());
+		// The supervisor tells no event for a line it read, so the test polls its log until the build's line is in it.
+		while (!supervisor.log.includes("attaching sessions")) await Bun.sleep(10);
+		deadlines[0]!();
 		await listening;
 		await supervisor.stop();
 		expect(await headOf(dir)).toBe(move.from);

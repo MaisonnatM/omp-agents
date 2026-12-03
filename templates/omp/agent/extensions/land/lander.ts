@@ -1,7 +1,8 @@
 // Lands a committed branch on a repository's target branch, the way Ultimate's lander does, with no model in the loop:
 // merge the branch tip into a fresh detached worktree of `<remote>/<target>`, run the checks `.omp/land.json` lists on
 // the merged result, and push that merge commit, never forced. A push that loses a race to another landing starts
-// again from the new tip. Each landing owns its worktree, so concurrent landings share nothing but the remote.
+// again from the new tip. Each landing owns its worktree, so concurrent landings share nothing but the remote, unless
+// the target's land.json sets `queue`: then the landings of that repository on this computer run one at a time.
 import { spawn } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
@@ -20,6 +21,8 @@ export interface LandConfig {
 	checks: CheckEntry[];
 	/** Stops a check after this many minutes in all, for a repository whose checks run long on a busy machine; defaults to {@link TOTAL_MS}. */
 	checkMinutes?: number;
+	/** Makes the landings of this repository on this computer wait for one another instead of racing to push; read from the target's copy. */
+	queue?: boolean;
 }
 
 export type LandResult =
@@ -66,15 +69,17 @@ type Limits = { silenceMs: number; totalMs: number };
 /** The script that hands out the machine's shared slots for builds and test suites, which omp's installer puts here. */
 const HEAVY_SCRIPT = join(homedir(), ".omp", "agent", "scripts", "heavy.py");
 
+/** Python that waits for an flock on the file `argv[1]`, prints a line once it holds it, and holds it until its stdin closes. */
+const QUEUE_LOCK = "import fcntl, sys\nlock = open(sys.argv[1], 'a')\nfcntl.flock(lock, fcntl.LOCK_EX)\nprint('held', flush=True)\nsys.stdin.read()";
+
 /**
- * Waits for one of the machine's heavy slots and holds it until the returned release runs, so a landing's setup and
- * checks do not stack on other builds and test suites. Without heavy.py, or inside a command that already holds a
- * slot, it holds nothing. The slot is an flock of the holder process, freed when its stdin closes or it dies.
+ * Runs `python3 args`, a holder that prints a line once it holds its flock and keeps it until its stdin closes, and
+ * resolves with its release once it holds it, or at once, holding nothing, when it cannot run. The kernel frees the
+ * flock however the holder ends.
  */
-function holdHeavySlot(env: NodeJS.ProcessEnv, signal?: AbortSignal): Promise<() => void> {
-	if (env.OMP_HEAVY_SLOT || !existsSync(HEAVY_SCRIPT)) return Promise.resolve(() => {});
+function hold(args: string[], env: NodeJS.ProcessEnv, signal?: AbortSignal): Promise<() => void> {
 	const { promise, resolve } = Promise.withResolvers<() => void>();
-	const holder = spawn("python3", [HEAVY_SCRIPT, "sh", "-c", "echo slot; exec cat >/dev/null"], { env, stdio: ["pipe", "pipe", "ignore"] });
+	const holder = spawn("python3", args, { env, stdio: ["pipe", "pipe", "ignore"] });
 	const release = () => {
 		signal?.removeEventListener("abort", release);
 		holder.stdin.end();
@@ -85,6 +90,22 @@ function holdHeavySlot(env: NodeJS.ProcessEnv, signal?: AbortSignal): Promise<()
 	holder.on("error", () => resolve(release));
 	holder.on("close", () => resolve(release));
 	return promise;
+}
+
+/**
+ * Waits for one of the machine's heavy slots and holds it until the returned release runs, so a landing's setup and
+ * checks do not stack on other builds and test suites. Without heavy.py, or inside a command that already holds a
+ * slot, it holds nothing.
+ */
+function holdHeavySlot(env: NodeJS.ProcessEnv, signal?: AbortSignal): Promise<() => void> {
+	if (env.OMP_HEAVY_SLOT || !existsSync(HEAVY_SCRIPT)) return Promise.resolve(() => {});
+	return hold([HEAVY_SCRIPT, "sh", "-c", "echo slot; exec cat >/dev/null"], env, signal);
+}
+
+/** Waits until no other landing of the repository at `top` runs on this computer, then holds its landing lock until the returned release runs. */
+async function holdLandingQueue(top: string, signal?: AbortSignal): Promise<() => void> {
+	const common = (await gitOut(top, ["rev-parse", "--path-format=absolute", "--git-common-dir"]))!;
+	return hold(["-c", QUEUE_LOCK, join(common, "omp-land.lock")], process.env, signal);
 }
 
 /** Runs `file args` in its own process group, keeping the output's tail; `limits` stops it, and the whole group, when it falls silent or runs too long. */
@@ -157,18 +178,29 @@ async function gitOut(dir: string, args: string[]): Promise<string | null> {
 /** `.omp/land.json` of the checkout at `top`, `null` when it has none; throws on a file that is not a config. */
 export function readConfig(top: string): LandConfig | null {
 	const path = join(top, CONFIG_FILE);
-	if (!existsSync(path)) return null;
-	const raw: unknown = JSON.parse(readFileSync(path, "utf8"));
+	return existsSync(path) ? parseConfig(readFileSync(path, "utf8")) : null;
+}
+
+/** A land.json's text as a config; throws on one that is not a config. */
+function parseConfig(text: string): LandConfig {
+	const raw: unknown = JSON.parse(text);
 	const isStrings = (v: unknown): v is string[] => Array.isArray(v) && v.every(s => typeof s === "string" && s.length > 0);
 	const isEntries = (v: unknown): v is CheckEntry[] => Array.isArray(v) && v.every(c => (typeof c === "string" && c.length > 0) || (isStrings(c) && c.length > 0));
 	if (typeof raw !== "object" || raw === null) throw new Error(`${CONFIG_FILE} must hold an object`);
-	const { target = "main", remote = "origin", setup = [], checks, checkMinutes } = raw as Record<string, unknown>;
+	const { target = "main", remote = "origin", setup = [], checks, checkMinutes, queue } = raw as Record<string, unknown>;
 	if (typeof target !== "string" || !target) throw new Error(`${CONFIG_FILE}: target must be a branch name`);
 	if (typeof remote !== "string" || !remote) throw new Error(`${CONFIG_FILE}: remote must be a remote name`);
 	if (!isEntries(setup)) throw new Error(`${CONFIG_FILE}: setup must list commands, or lists of commands that run at the same time`);
 	if (!isEntries(checks) || checks.length === 0) throw new Error(`${CONFIG_FILE}: checks must list at least one command, or a list of commands that run at the same time`);
 	if (checkMinutes !== undefined && !(typeof checkMinutes === "number" && checkMinutes > 0)) throw new Error(`${CONFIG_FILE}: checkMinutes must be a positive number of minutes`);
-	return { target, remote, setup, checks, ...(checkMinutes === undefined ? {} : { checkMinutes }) };
+	if (queue !== undefined && typeof queue !== "boolean") throw new Error(`${CONFIG_FILE}: queue must be true or false`);
+	return { target, remote, setup, checks, ...(checkMinutes === undefined ? {} : { checkMinutes }), ...(queue === undefined ? {} : { queue }) };
+}
+
+/** Whether the target's land.json, as last fetched, sets `queue`; the target's copy decides, so every branch waits in line as soon as the target asks. */
+async function queues(top: string, remoteRef: string): Promise<boolean> {
+	const text = await gitOut(top, ["show", `${remoteRef}:${CONFIG_FILE}`]);
+	return text !== null && parseConfig(text).queue === true;
 }
 
 /** Whether a process with this pid still runs. */
@@ -244,68 +276,75 @@ export async function land(options: LandOptions): Promise<LandResult> {
 	const env = { ...process.env, ...(options.sessionId ? { PI_SESSION_ID: options.sessionId } : {}) };
 	const limits = { silenceMs: options.silenceMs ?? SILENCE_MS, totalMs: options.totalMs ?? (config.checkMinutes ? config.checkMinutes * 60_000 : TOTAL_MS) };
 	await sweep(top);
+	const queued = await queues(top, remoteRef);
+	if (queued) options.progress?.("Waiting for this repository's other landings on this computer to finish");
+	const releaseQueue = queued ? await holdLandingQueue(top, options.signal) : () => {};
+	try {
+		if (options.signal?.aborted) return { kind: "refused", reason: "The landing was cancelled." };
+		let lost = "";
+		for (let attempt = 1; attempt <= ATTEMPTS; attempt++) {
+			options.progress?.(attempt === 1 ? `Fetching ${remote}/${target}` : `${remote}/${target} moved during the landing; starting again (attempt ${attempt} of ${ATTEMPTS})`);
+			const fetched = await git(top, ["fetch", "--quiet", remote, `+refs/heads/${target}:${remoteRef}`]);
+			if (fetched.code !== 0) return { kind: "refused", reason: `Could not fetch ${remote}/${target}: ${tail(fetched.out)}` };
+			const base = (await gitOut(top, ["rev-parse", remoteRef]))!;
+			if ((await git(top, ["merge-base", "--is-ancestor", tip, base])).code === 0) return { kind: "nothing", target: `${remote}/${target}`, branch, top };
 
-	let lost = "";
-	for (let attempt = 1; attempt <= ATTEMPTS; attempt++) {
-		options.progress?.(attempt === 1 ? `Fetching ${remote}/${target}` : `${remote}/${target} moved during the landing; starting again (attempt ${attempt} of ${ATTEMPTS})`);
-		const fetched = await git(top, ["fetch", "--quiet", remote, `+refs/heads/${target}:${remoteRef}`]);
-		if (fetched.code !== 0) return { kind: "refused", reason: `Could not fetch ${remote}/${target}: ${tail(fetched.out)}` };
-		const base = (await gitOut(top, ["rev-parse", remoteRef]))!;
-		if ((await git(top, ["merge-base", "--is-ancestor", tip, base])).code === 0) return { kind: "nothing", target: `${remote}/${target}`, branch, top };
-
-		const dir = mkdtempSync(join(tmpdir(), `${WORKTREE_PREFIX}${process.pid}-`));
-		rmSync(dir, { recursive: true });
-		try {
-			const added = await git(top, ["worktree", "add", "--quiet", "--detach", dir, base]);
-			if (added.code !== 0) return { kind: "refused", reason: `Could not make a worktree to land in: ${tail(added.out)}` };
-			options.progress?.(`Merging ${branch} into ${remote}/${target}`);
-			const message = `Land ${branch}\n\nDivergence: ${options.divergence.trim()}`;
-			const merged = await git(dir, ["merge", "--no-ff", "--no-edit", "-m", message, tip], env);
-			if (merged.code !== 0) {
-				const paths = ((await gitOut(dir, ["diff", "--name-only", "--diff-filter=U"])) ?? "").split("\n").filter(Boolean);
-				await git(dir, ["merge", "--abort"]);
-				if (paths.length > 0) return { kind: "conflict", paths };
-				return { kind: "refused", reason: `The merge failed: ${tail(merged.out)}` };
-			}
-			options.progress?.("Waiting for a free heavy slot");
-			const releaseSlot = await holdHeavySlot(env, options.signal);
-			const slotEnv: NodeJS.ProcessEnv = { ...env, OMP_HEAVY_SLOT: process.env.OMP_HEAVY_SLOT ?? "land" };
-			const flaky: string[] = [];
-			let sha: string;
+			const dir = mkdtempSync(join(tmpdir(), `${WORKTREE_PREFIX}${process.pid}-`));
+			rmSync(dir, { recursive: true });
 			try {
-				for (const entry of config.setup) {
-					const group = Array.isArray(entry) ? entry : [entry];
-					options.progress?.(`Setting up: ${group.join(", ")}`);
-					const results = await Promise.all(group.map(async command => ({ command, done: await run("sh", ["-c", command], dir, slotEnv, limits, options.signal) })));
-					const failed = results.find(({ done }) => done.code !== 0 || done.stopped);
-					if (failed) return { kind: "failed", command: failed.command, why: failed.done.stopped ? `setup was stopped: ${failed.done.stopped}` : `setup exited with code ${failed.done.code}`, failures: failed.done.failures, tail: tail(failed.done.out) };
+				const added = await git(top, ["worktree", "add", "--quiet", "--detach", dir, base]);
+				if (added.code !== 0) return { kind: "refused", reason: `Could not make a worktree to land in: ${tail(added.out)}` };
+				options.progress?.(`Merging ${branch} into ${remote}/${target}`);
+				const message = `Land ${branch}\n\nDivergence: ${options.divergence.trim()}`;
+				const merged = await git(dir, ["merge", "--no-ff", "--no-edit", "-m", message, tip], env);
+				if (merged.code !== 0) {
+					const paths = ((await gitOut(dir, ["diff", "--name-only", "--diff-filter=U"])) ?? "").split("\n").filter(Boolean);
+					await git(dir, ["merge", "--abort"]);
+					if (paths.length > 0) return { kind: "conflict", paths };
+					return { kind: "refused", reason: `The merge failed: ${tail(merged.out)}` };
 				}
-				sha = (await gitOut(dir, ["rev-parse", "HEAD"]))!;
-				const checkEnv = { ...slotEnv, LAND_BASE: base, LAND_TIP: tip };
-				for (const entry of config.checks) {
-					const results = await Promise.all((Array.isArray(entry) ? entry : [entry]).map(command => check(command, dir, checkEnv, limits, options)));
-					const failed = results.find(r => r.outcome === "failed");
-					if (failed?.outcome === "failed") return { kind: "failed", command: failed.command, why: failed.why, failures: failed.failures, tail: failed.tail };
-					flaky.push(...results.filter(r => r.outcome === "flaky").map(r => r.command));
+				options.progress?.("Waiting for a free heavy slot");
+				const releaseSlot = await holdHeavySlot(env, options.signal);
+				const slotEnv: NodeJS.ProcessEnv = { ...env, OMP_HEAVY_SLOT: process.env.OMP_HEAVY_SLOT ?? "land" };
+				const flaky: string[] = [];
+				let sha: string;
+				try {
+					for (const entry of config.setup) {
+						const group = Array.isArray(entry) ? entry : [entry];
+						options.progress?.(`Setting up: ${group.join(", ")}`);
+						const results = await Promise.all(group.map(async command => ({ command, done: await run("sh", ["-c", command], dir, slotEnv, limits, options.signal) })));
+						const failed = results.find(({ done }) => done.code !== 0 || done.stopped);
+						if (failed) return { kind: "failed", command: failed.command, why: failed.done.stopped ? `setup was stopped: ${failed.done.stopped}` : `setup exited with code ${failed.done.code}`, failures: failed.done.failures, tail: tail(failed.done.out) };
+					}
+					sha = (await gitOut(dir, ["rev-parse", "HEAD"]))!;
+					const checkEnv = { ...slotEnv, LAND_BASE: base, LAND_TIP: tip };
+					for (const entry of config.checks) {
+						const results = await Promise.all((Array.isArray(entry) ? entry : [entry]).map(command => check(command, dir, checkEnv, limits, options)));
+						const failed = results.find(r => r.outcome === "failed");
+						if (failed?.outcome === "failed") return { kind: "failed", command: failed.command, why: failed.why, failures: failed.failures, tail: failed.tail };
+						flaky.push(...results.filter(r => r.outcome === "flaky").map(r => r.command));
+					}
+				} finally {
+					releaseSlot();
 				}
+				options.progress?.(`Pushing to ${remote}/${target}`);
+				// The checks above ran on exactly this commit, so the repository's pre-push hook would only run them again.
+				const pushed = await git(dir, ["push", "--no-verify", "--quiet", remote, `${sha}:refs/heads/${target}`], env);
+				if (pushed.code !== 0) {
+					lost = tail(pushed.out);
+					if (/\[rejected\]|non-fast-forward|fetch first|stale info/.test(pushed.out)) continue;
+					return { kind: "rejected", why: lost };
+				}
+				await git(top, ["fetch", "--quiet", remote, `+refs/heads/${target}:${remoteRef}`]);
+				return { kind: "landed", sha, base, checks: config.checks.flat(), flaky, local: await syncLocal(top, target, sha) };
 			} finally {
-				releaseSlot();
+				await git(top, ["worktree", "remove", "--force", dir]);
 			}
-			options.progress?.(`Pushing to ${remote}/${target}`);
-			// The checks above ran on exactly this commit, so the repository's pre-push hook would only run them again.
-			const pushed = await git(dir, ["push", "--no-verify", "--quiet", remote, `${sha}:refs/heads/${target}`], env);
-			if (pushed.code !== 0) {
-				lost = tail(pushed.out);
-				if (/\[rejected\]|non-fast-forward|fetch first|stale info/.test(pushed.out)) continue;
-				return { kind: "rejected", why: lost };
-			}
-			await git(top, ["fetch", "--quiet", remote, `+refs/heads/${target}:${remoteRef}`]);
-			return { kind: "landed", sha, base, checks: config.checks.flat(), flaky, local: await syncLocal(top, target, sha) };
-		} finally {
-			await git(top, ["worktree", "remove", "--force", dir]);
 		}
+		return { kind: "rejected", why: `${remote}/${target} kept moving; ${ATTEMPTS} attempts lost the race. Last answer: ${lost}` };
+	} finally {
+		releaseQueue();
 	}
-	return { kind: "rejected", why: `${remote}/${target} kept moving; ${ATTEMPTS} attempts lost the race. Last answer: ${lost}` };
 }
 
 /** What a landing's result tells the agent. */

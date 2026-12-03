@@ -93,7 +93,7 @@ export function sessionWorkTabs({ scope, working, pullRequests, hosts, live, vie
 						count: 0,
 						scrollsItself: true,
 						keepMounted: true,
-						content: <BrowserPanel key={scope} view={live} sessionId={scope} />,
+						content: <BrowserPanel key={scope} view={live} sessionId={scope} working={working} />,
 					} as const,
 				]
 			: []),

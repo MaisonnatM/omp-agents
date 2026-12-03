@@ -1,7 +1,7 @@
 /** The left sidebar's roster: the projects, then the Workspaces section, whose label picks the workspace, and its search, then the pinned sessions, each workspace's sessions, and the past ones. */
 import { IconArrowLoopDownLeft, IconArrowsRepeat, IconCalendarClock, IconDotGrid1x3Horizontal, IconFlag1, IconFolder1, IconFolderOpen, IconLoader, IconMagnifyingGlass, IconPin, IconPlusSmall } from "central-icons";
 import { type ReactNode, useContext, useMemo, useState } from "react";
-import { awaitsScheduled, type PastSession, type RosterHost, type View } from "../../src/shared/sessions";
+import { awaitsScheduled, type EndCause, type PastSession, type RosterHost, stopOf, type View } from "../../src/shared/sessions";
 import type { Workspace } from "../../src/shared/workspaces";
 import { SidebarGroup, SidebarGroupAction, SidebarGroupActions, SidebarGroupLabel, SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "@/components/ui/sidebar";
 import { QUICK_TOOLTIP_DELAY, Tooltip } from "@/components/ui/tooltip";
@@ -256,9 +256,12 @@ interface RosterProps {
 	open: View[];
 	/** The project whose page is open, highlighted in Projects; `null` for none. */
 	projectOpen: string | null;
-	/** The sessions routine runs started, listed in the Routines section rather than their workspace or Past. */
+	/** The sessions routine runs started: the Routines section lists those that wait on your review, and neither their workspace nor Past lists any. */
 	routineSessionIds: ReadonlySet<string>;
 }
+
+/** How a routine's session ends once nothing waits on your review: it found nothing and ended itself, you archived it, or its work merged. */
+const REVIEWED_ENDS: Record<EndCause, boolean> = { self: true, user: true, merge: true, idle: false, memory: false };
 
 interface PinnedGroupProps {
 	pinned: SidebarSessions["pinned"];
@@ -320,8 +323,8 @@ export function Roster({ workspaces, hosts, lists, projects, pinnedIds, groups, 
 	const { pinned, interrupted } = lists;
 	const allPast = useMemo(() => pastRows(lists), [lists]);
 	const pastSessions = useMemo(() => allPast.filter(session => !routineSessionIds.has(session.sessionId)), [allPast, routineSessionIds]);
-	const routinePast = useMemo(() => allPast.filter(session => routineSessionIds.has(session.sessionId)), [allPast, routineSessionIds]);
-	const routineHosts = groups.flatMap(group => group.hosts.filter(host => routineSessionIds.has(host.sessionId) && !awaitsScheduled(host)));
+	const routinePast = useMemo(() => allPast.filter(session => routineSessionIds.has(session.sessionId) && !(session.ended && REVIEWED_ENDS[session.ended])), [allPast, routineSessionIds]);
+	const routineHosts = groups.flatMap(group => group.hosts.filter(host => routineSessionIds.has(host.sessionId) && stopOf(host) !== null));
 	const workspaceGroups = useMemo(() => groups.map(group => ({ ...group, hosts: group.hosts.filter(host => !routineSessionIds.has(host.sessionId) || awaitsScheduled(host)) })), [groups, routineSessionIds]);
 	const waitingHosts = groups.flatMap(group => group.hosts.filter(awaitsScheduled));
 	const resumingAll = resumeAll?.phase === "starting";

@@ -20,10 +20,22 @@ The dashboard shows the same lines in Settings › What's new.
 - The model menu opens on its search; Extra usage moved to Settings › Models and the New session background to Settings › Preferences.
 - The Projects table says whether each project is running, stalled or done, and a routine's run report shows how its session ended.
 - The header's plan buttons say how much is left, and the memory button shows only when memory runs low.
+- The sidebar's Routines section now lists only the routine sessions that wait on your review. A run that finds nothing ends its own session, and one you archived or merged leaves the list.
+- The Canvas looks and reads more like Figma: a blue selection, each frame named by its page then its size with its close button always shown, the inspector titled with the element's tag and showing transparent colors and plain sizes, layout rows only for flex and grid elements, and the arrow keys, Tab, and Enter to pan the board, move frames, and select elements without a mouse.
+- On a stacked pull request, `/ship` now checks scope and test-first order against the PR's base branch, so files from the parent branch no longer count as out of scope.
+- Every install now gets two more skills: `ect`, which covers the whole set when you write "etc." or give a few examples, and `/skill:tldr`, a short summary in simple technical French.
+- An eval run whose hidden tests hang past the 15-minute limit now counts as a failed run, instead of stopping the whole eval set.
+- Reapplying omp's runtime patches works again: the script stopped halfway, after the bundle and before the patched sources and binary.
+- Behind the scenes: two slow checks no longer fail when the computer is busy, so updates reach you without retries.
 
 ## 2026-12-02
 
+- Settings › Resources opens in under a second instead of freezing the page for about ten: its memory chart no longer measures a label for every sample.
+- A repository can make its landings wait in line instead of racing each other: set `queue` to true in its `.omp/land.json`. Each landing then runs its checks once, on the newest main.
 - A session's header now links its pull request, its Linear issue, and its playground, when it has them.
+- Canvas, a new button in the Browser, shows your app as frames at phone, tablet, and desktop sizes on a board you can pan and zoom, as in Figma.
+- Click an element on the Canvas to change its spacing, size, colors, border, and text, and see the change live in every frame.
+- Apply on the Canvas sends your changes to the session as one message with pictures; once it answers, the changes the code now shows leave the list, and the others stay marked.
 - The dashboard restarts faster after an update.
 - The past list appears right away when the page opens, and the dashboard sends it only once.
 - Big sessions open much faster.

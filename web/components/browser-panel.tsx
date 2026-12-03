@@ -3,14 +3,12 @@
  * tab, where the elements selected and the marks drawn on the page land in the session's composer as one chip and its
  * picture, and a whole page as an image.
  */
-import { IconArrowLeft, IconArrowRight, IconArrowRotateClockwise, IconAspectRatio43, IconCamera1, IconCrossMedium, IconCursorClick, IconExpand, IconEyeOpen, IconImac, IconMinimize, IconPhone, IconPlay, IconRotate, IconServer, IconSparklesTwo, IconSquareArrowTopRight, IconStopCircle, IconTablet, IconWindowApp } from "central-icons";
-import type { IconComponent } from "@/lib/icon-context";
+import { IconArrowLeft, IconArrowRight, IconArrowRotateClockwise, IconCamera1, IconCanvasGrid, IconCrossMedium, IconCursorClick, IconExpand, IconEyeOpen, IconMinimize, IconPlay, IconRotate, IconServer, IconSparklesTwo, IconSquareArrowTopRight, IconStopCircle, IconWindowApp } from "central-icons";
 import * as TabsPrimitive from "@ui-sdk/react/tabs";
-import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import type { ControlId } from "../../src/shared/activity";
 import type { LiveView } from "../../src/shared/sessions";
-import { isScreenSize, PREVIEW_PARTITION, SCREEN_SIZES, type ScreenChoice, screenChoice, type ScreenSize, screenOf } from "../../src/shared/desktop-bridge";
+import { isScreenSize, PREVIEW_PARTITION, SCREEN_SIZES, type ScreenChoice, screenChoice, screenOf } from "../../src/shared/desktop-bridge";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, MenuSeparator, DropdownMenuTrigger, MenuItem, MenuLinkItem, MenuRadioGroup, MenuRadioItem, MenuShortcut, MenuSubmenu, MenuSubmenuContent, MenuSubmenuTrigger } from "@/components/ui/menu";
 import { QUICK_TOOLTIP_DELAY, Tooltip } from "@/components/ui/tooltip";
@@ -27,6 +25,8 @@ import { shortcutLabels, useShortcuts } from "../shortcuts";
 import { useAction } from "../use-action";
 import { useWebview } from "../use-webview";
 import { PickModes, Picking, usePicking } from "./browser-capture";
+import { AI_SPARKLES, inertAround, SCREEN_ICONS, ToolbarButton } from "./browser-toolbar";
+import { BrowserCanvas } from "./canvas";
 import { MoreActionsMenu } from "./more-actions-menu";
 import { useDashboardActions } from "./dashboard-context";
 import { toasts } from "./toaster";
@@ -43,64 +43,6 @@ const CAPTURE_AVAILABLE = typeof window !== "undefined" && typeof window.ompDesk
 
 /** The window's shell emulates a **Screen size** in the Browser: the desktop app, from the build that added it. */
 const SCREEN_AVAILABLE = typeof window !== "undefined" && typeof window.ompDesktop?.screenBrowser === "function";
-
-/** Each **Screen size**'s icon, which the toolbar button shows for the size picked. */
-const SCREEN_ICONS: Record<ScreenSize, IconComponent> = { fit: IconAspectRatio43, mobile: IconPhone, tablet: IconTablet, desktop: IconImac };
-
-/** The sparkles the page marks agent-made things with, as the notification bell's Updates do. */
-const AI_SPARKLES = "text-chart-4";
-
-/** The sparkles on an icon button's top right corner, for an action on what the agent made. */
-function AiBadge() {
-	return <IconSparklesTwo className={cn("pointer-events-none absolute -top-1.5 -right-1.5 size-2.5! icon-shapes:fill-current", AI_SPARKLES)} />;
-}
-
-/** A toolbar control of the Browser, named by its tooltip. */
-function ToolbarButton({ label, control, disabled, shortcut, pressed, ai, onClick, children }: {
-	label: string;
-	control: ControlId;
-	disabled: boolean;
-	shortcut?: readonly string[];
-	/** Set for a toggle: whether it is on. */
-	pressed?: boolean;
-	/** It acts on what the session's agent made, which a sparkles badge marks. */
-	ai?: boolean;
-	onClick: () => void;
-	children: ReactNode;
-}) {
-	return (
-		<Tooltip content={label} shortcut={shortcut} side="bottom" disabled={disabled}>
-			<Button {...activityControl(control)} variant="ghost" size="icon-compact" aria-label={label} aria-pressed={pressed} active={pressed} disabled={disabled} onClick={onClick}>
-				{children}
-				{ai && <AiBadge />}
-			</Button>
-		</Tooltip>
-	);
-}
-
-/**
- * Makes what `kept` covers inert: each element of the page beside it or an ancestor that lies under its box, leaving
- * alone what stays in view, such as the title bar, and what draws above it, such as toasts. Returns what undoes it.
- */
-function inertAround(kept: HTMLElement): () => void {
-	const box = kept.getBoundingClientRect();
-	const covered = (element: HTMLElement): boolean => {
-		const rect = element.getBoundingClientRect();
-		const overlaps = rect.width > 0 && rect.height > 0 && rect.bottom > box.top && rect.top < box.bottom && rect.right > box.left && rect.left < box.right;
-		return overlaps && getComputedStyle(element).position !== "fixed";
-	};
-	const made: HTMLElement[] = [];
-	for (let node: HTMLElement = kept; node.parentElement; node = node.parentElement) {
-		for (const sibling of node.parentElement.children) {
-			if (sibling === node || !(sibling instanceof HTMLElement) || sibling.inert || !covered(sibling)) continue;
-			sibling.inert = true;
-			made.push(sibling);
-		}
-	}
-	return () => {
-		for (const element of made) element.inert = false;
-	};
-}
 
 /** How long a session's Browser keeps what it last showed once unchanged: 30 days. */
 const KEPT_FOR = 30 * 24 * 60 * 60 * 1000;
@@ -126,7 +68,7 @@ const reviewPagesOf = itemsSelector((items): ReviewPage[] => latestReviewPages(i
  * A listed page of another omp-agents server, such as the session's test server, opens in an app of its own instead,
  * signed in, which no tab can be; that app shows the first of its pages.
  */
-export function BrowserPanel({ view, sessionId }: { view: LiveView; sessionId: string }) {
+export function BrowserPanel({ view, sessionId, working }: { view: LiveView; sessionId: string; working: boolean }) {
 	const pages = usePaneSelect(view, reviewPagesOf, samePages);
 	const [open, setOpen] = useState<readonly ReviewPage[]>([]);
 	const [active, setActive] = useState(APP_TAB);
@@ -185,7 +127,7 @@ export function BrowserPanel({ view, sessionId }: { view: LiveView; sessionId: s
 				return (
 					<TabsPrimitive.TabsPanel key={value} value={value} keepMounted render={strip ? undefined : lonePanel} className="flex min-h-0 flex-1 flex-col">
 						{page?.note && <p className="shrink-0 border-b border-border bg-muted/40 px-3 py-1.5 text-xs text-muted-foreground">{page.note}</p>}
-						<BrowserPage view={view} sessionId={sessionId} page={page} active={value === active} pages={pages} onReview={() => void review(pages)} screen={screen} onScreen={chooseScreen} />
+						<BrowserPage view={view} sessionId={sessionId} page={page} active={value === active} pages={pages} onReview={() => void review(pages)} screen={screen} onScreen={chooseScreen} working={working} />
 					</TabsPrimitive.TabsPanel>
 				);
 			})}
@@ -334,7 +276,7 @@ function useFitZoom(shown: { width: number; height: number } | null): { ref: (bo
  * `sessionId`, else the first port its jobs and services listen on, shown at `screen`. Each **Attach** of what was
  * picked in it is appended to the view's composer.
  */
-function BrowserPage({ view, sessionId, page, active, pages, onReview, screen, onScreen }: {
+function BrowserPage({ view, sessionId, page, active, pages, onReview, screen, onScreen, working }: {
 	view: LiveView;
 	sessionId: string;
 	page: ReviewPage | null;
@@ -345,6 +287,8 @@ function BrowserPage({ view, sessionId, page, active, pages, onReview, screen, o
 	/** The session's **Screen size**, which every tab shows and its toolbar changes with `onScreen`. */
 	screen: ScreenChoice;
 	onScreen: (screen: ScreenChoice) => void;
+	/** Whether the session runs a turn, which the Canvas waits out before it checks what the session changed. */
+	working: boolean;
 }) {
 	const { read } = sessionProcessesStore.use();
 	const servers = useMemo(() => devServers(read?.data ?? null, view.instanceId), [read, view.instanceId]);
@@ -355,6 +299,7 @@ function BrowserPage({ view, sessionId, page, active, pages, onReview, screen, o
 	);
 	const [saved] = useState(() => addresses.get(sessionId));
 	const [maximized, setMaximized] = useState(false);
+	const [canvasOpen, setCanvasOpen] = useState(false);
 	const shown = screenOf(screen);
 	const fit = useFitZoom(shown);
 	const webview = useWebview({
@@ -397,191 +342,201 @@ function BrowserPage({ view, sessionId, page, active, pages, onReview, screen, o
 	useEffect(() => (maximized && sectionRef.current ? inertAround(sectionRef.current) : undefined), [maximized]);
 
 	return (
-		<section
-			ref={sectionRef}
-			aria-label="Browser"
-			// Maximized, it covers the window below the header (`WindowHeader`, one header height tall), whose window buttons and drag strip stay usable.
-			className={cn("@container/browser flex min-h-0 flex-col bg-background", maximized ? "fixed inset-x-0 top-(--title-bar-height) bottom-0 z-30" : "flex-1")}
-		>
-			{/* In a narrow Browser, such as the sidebar at its default width, the address field takes a row of its own below the buttons. */}
-			<div className="flex min-h-9 shrink-0 flex-wrap items-center gap-0.5 border-b border-border px-1.5 @max-[24rem]/browser:pt-1 @max-[16rem]/browser:gap-0">
-				<ToolbarButton label="Back" control="browser.back" disabled={!webview.ready || !webview.history.back} onClick={webview.back}>
-					<IconArrowLeft />
-				</ToolbarButton>
-				<ToolbarButton label="Forward" control="browser.forward" disabled={!webview.ready || !webview.history.forward} onClick={webview.forward}>
-					<IconArrowRight />
-				</ToolbarButton>
-				<ToolbarButton label="Reload" control="browser.reload" disabled={!webview.ready} onClick={webview.reload}>
-					<IconArrowRotateClockwise />
-				</ToolbarButton>
-				<form
-					className="mx-1 min-w-0 flex-1 @max-[24rem]/browser:order-last @max-[24rem]/browser:mx-0 @max-[24rem]/browser:basis-full @max-[24rem]/browser:pb-1.5"
-					onSubmit={event => {
-						event.preventDefault();
-						webview.load(webview.address);
-					}}
-				>
-					<input
-						aria-label="Address"
-						value={webview.address}
-						placeholder="http://localhost:5173"
-						spellCheck={false}
-						autoComplete="off"
-						onChange={event => webview.setAddress(event.target.value)}
-						className="h-7 w-full truncate rounded-md border border-transparent bg-muted/60 px-2 text-xs outline-none placeholder:text-muted-foreground/70 hover:border-border focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"
-					/>
-				</form>
-				<DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
-					<Tooltip content="Dev servers this session runs" side="bottom">
-						<DropdownMenuTrigger {...activityControl("browser.server")} render={<Button variant="ghost" size="icon-compact" aria-label="Dev servers" />}>
-							<IconServer />
-						</DropdownMenuTrigger>
-					</Tooltip>
-					<DropdownMenuContent align="end" className="max-w-96">
-						{read === null && <MenuItem disabled>Looking for dev servers…</MenuItem>}
-						{read !== null && candidates.length === 0 && <MenuItem disabled>This session runs no dev server</MenuItem>}
-						{candidates.map(candidate => (
-							<Tooltip key={candidate.url} content={candidate.label} side="left">
-								<MenuItem onClick={() => webview.load(candidate.url)}>
-									<span className="min-w-0 flex-1 truncate">{commandLabel(candidate.label)}</span>
-									<span className="font-mono text-xs text-muted-foreground">:{candidate.port}</span>
-								</MenuItem>
-							</Tooltip>
-						))}
-						<MenuSeparator />
-						<MenuItem {...activityControl("browser.start-server")} disabled={startServer.pending} onClick={() => startServer.run()}>
-							<IconPlay />
-							{startServer.pending ? "Starting dev server…" : "Start dev server"}
-						</MenuItem>
-						{servers.length === 1 && (
-							<MenuItem {...activityControl("browser.stop-server")} disabled={stopServer.pending} onClick={() => stopServer.run(servers[0])}>
-								<IconStopCircle />
-								<span className="flex-1">{stopServer.pending ? "Stopping dev server…" : "Stop dev server"}</span>
-								<span className="font-mono text-xs text-muted-foreground">{servers[0].ports.map(port => `:${port}`).join(" ")}</span>
+		<>
+			<section
+				ref={sectionRef}
+				aria-label="Browser"
+				// Maximized, it covers the window below the header (`WindowHeader`, one header height tall), whose window buttons and drag strip stay usable.
+				className={cn("@container/browser flex min-h-0 flex-col bg-background", maximized ? "fixed inset-x-0 top-(--title-bar-height) bottom-0 z-30" : "flex-1")}
+			>
+				{/* In a narrow Browser, such as the sidebar at its default width, the address field takes a row of its own below the buttons. */}
+				<div className="flex min-h-9 shrink-0 flex-wrap items-center gap-0.5 border-b border-border px-1.5 @max-[24rem]/browser:pt-1 @max-[16rem]/browser:gap-0">
+					<ToolbarButton label="Back" control="browser.back" disabled={!webview.ready || !webview.history.back} onClick={webview.back}>
+						<IconArrowLeft />
+					</ToolbarButton>
+					<ToolbarButton label="Forward" control="browser.forward" disabled={!webview.ready || !webview.history.forward} onClick={webview.forward}>
+						<IconArrowRight />
+					</ToolbarButton>
+					<ToolbarButton label="Reload" control="browser.reload" disabled={!webview.ready} onClick={webview.reload}>
+						<IconArrowRotateClockwise />
+					</ToolbarButton>
+					<form
+						className="mx-1 min-w-0 flex-1 @max-[24rem]/browser:order-last @max-[24rem]/browser:mx-0 @max-[24rem]/browser:basis-full @max-[24rem]/browser:pb-1.5"
+						onSubmit={event => {
+							event.preventDefault();
+							webview.load(webview.address);
+						}}
+					>
+						<input
+							aria-label="Address"
+							value={webview.address}
+							placeholder="http://localhost:5173"
+							spellCheck={false}
+							autoComplete="off"
+							onChange={event => webview.setAddress(event.target.value)}
+							className="h-7 w-full truncate rounded-md border border-transparent bg-muted/60 px-2 text-xs outline-none placeholder:text-muted-foreground/70 hover:border-border focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"
+						/>
+					</form>
+					<DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
+						<Tooltip content="Dev servers this session runs" side="bottom">
+							<DropdownMenuTrigger {...activityControl("browser.server")} render={<Button variant="ghost" size="icon-compact" aria-label="Dev servers" />}>
+								<IconServer />
+							</DropdownMenuTrigger>
+						</Tooltip>
+						<DropdownMenuContent align="end" className="max-w-96">
+							{read === null && <MenuItem disabled>Looking for dev servers…</MenuItem>}
+							{read !== null && candidates.length === 0 && <MenuItem disabled>This session runs no dev server</MenuItem>}
+							{candidates.map(candidate => (
+								<Tooltip key={candidate.url} content={candidate.label} side="left">
+									<MenuItem onClick={() => webview.load(candidate.url)}>
+										<span className="min-w-0 flex-1 truncate">{commandLabel(candidate.label)}</span>
+										<span className="font-mono text-xs text-muted-foreground">:{candidate.port}</span>
+									</MenuItem>
+								</Tooltip>
+							))}
+							<MenuSeparator />
+							<MenuItem {...activityControl("browser.start-server")} disabled={startServer.pending} onClick={() => startServer.run()}>
+								<IconPlay />
+								{startServer.pending ? "Starting dev server…" : "Start dev server"}
 							</MenuItem>
-						)}
-						{servers.length > 1 && (
-							<MenuSubmenu>
-								<MenuSubmenuTrigger {...activityControl("browser.stop-server")} disabled={stopServer.pending}>
+							{servers.length === 1 && (
+								<MenuItem {...activityControl("browser.stop-server")} disabled={stopServer.pending} onClick={() => stopServer.run(servers[0])}>
 									<IconStopCircle />
-									{stopServer.pending ? "Stopping dev server…" : "Stop dev server"}
-								</MenuSubmenuTrigger>
-								<MenuSubmenuContent className="max-w-96">
-									{servers.map(server => (
-										<Tooltip key={server.id} content={server.label} side="left">
-											<MenuItem onClick={() => stopServer.run(server)}>
-												<span className="min-w-0 flex-1 truncate">{commandLabel(server.label)}</span>
-												<span className="font-mono text-xs text-muted-foreground">{server.ports.map(port => `:${port}`).join(" ")}</span>
-											</MenuItem>
-										</Tooltip>
-									))}
-								</MenuSubmenuContent>
-							</MenuSubmenu>
-						)}
-					</DropdownMenuContent>
-				</DropdownMenu>
-				{CAPTURE_AVAILABLE && (
-					<ToolbarButton
-						label="Pick in the app"
-						control="browser.select-element"
-						disabled={!webview.ready}
-						pressed={picking.mode !== null}
-						onClick={() => picking.stop() || picking.choose("select")}
-					>
-						<IconCursorClick />
-					</ToolbarButton>
-				)}
-				{CAPTURE_AVAILABLE && (
-					<ToolbarButton label="Screenshot" control="browser.screenshot" disabled={!webview.ready} onClick={() => void picking.screenshot()}>
-						<IconCamera1 />
-					</ToolbarButton>
-				)}
-				{SCREEN_AVAILABLE && <ScreenSizeMenu screen={screen} onScreen={onScreen} />}
-				{pages.length > 0 && (
-					<ToolbarButton
-						label={`Review visuals: ${pages.map(each => each.label).join(" · ")}`}
-						control="browser.review-visuals"
-						ai
-						disabled={false}
-						onClick={onReview}
-					>
-						<IconEyeOpen />
-					</ToolbarButton>
-				)}
-				<MoreActionsMenu name="the Browser">
-					<MenuItem {...activityControl("browser.maximize")} onClick={() => setMaximized(!maximized)}>
-						{maximized ? <IconMinimize /> : <IconExpand />}
-						{maximized ? "Restore Browser" : "Maximize Browser"}
-						{maximized && <MenuShortcut>{shortcutLabels("browserRestore").join(" ")}</MenuShortcut>}
-					</MenuItem>
-					{mounted && (
-						<MenuLinkItem {...activityControl("browser.open-in-browser")} href={webview.address} target="_blank" rel="noopener noreferrer">
-							<IconSquareArrowTopRight />
-							Open in default browser
-						</MenuLinkItem>
-					)}
-				</MoreActionsMenu>
-			</div>
-			{webview.problem && (
-				<p role="status" className="shrink-0 border-b border-border px-3 py-1.5 text-xs text-destructive">
-					{webview.problem}
-				</p>
-			)}
-			{webview.src === null ? (
-				<div className="flex flex-1 flex-col items-center justify-center gap-2 p-6 text-center text-sm text-muted-foreground">
-					<IconServer className="size-6 text-muted-foreground/60" />
-					<p>No dev server found for this session.</p>
-					<p className="text-xs text-muted-foreground/80">Start one, or type its address above.</p>
-					<Button
-						{...activityControl("browser.start-server")}
-						variant="outline"
-						size="sm"
-						leadingIcon={IconPlay}
-						loading={startServer.pending}
-						className="mt-1"
-						onClick={() => startServer.run()}
-					>
-						Start dev server
-					</Button>
-				</div>
-			) : (
-				<div className={cn("relative flex min-h-0 flex-1 flex-col", shown && "overflow-hidden bg-muted p-3")}>
-					{/* The room the frame fits in, which the zoom is measured against; its top padding holds the size line, which rides on the frame. */}
-					<div ref={fit.ref} className={cn("flex min-h-0 min-w-0 flex-1", shown && "items-center justify-center pt-5.5")}>
-						<div className={cn("relative flex min-h-0", shown ? "shrink-0" : "flex-1")} style={shown ? { width: shown.width * zoom, height: shown.height * zoom } : undefined}>
-							{shown && (
-								<p className="absolute inset-x-0 bottom-full mb-1.5 h-4 text-center text-xs leading-4 whitespace-nowrap text-muted-foreground tabular-nums">
-									{shown.width}×{shown.height} · {Math.round(zoom * 100)}%
-								</p>
+									<span className="flex-1">{stopServer.pending ? "Stopping dev server…" : "Stop dev server"}</span>
+									<span className="font-mono text-xs text-muted-foreground">{servers[0].ports.map(port => `:${port}`).join(" ")}</span>
+								</MenuItem>
 							)}
-							<div className={cn("relative flex min-h-0 flex-1", shown && "overflow-hidden bg-background shadow-sm ring-1 ring-border")}>
-								<webview
-									ref={webview.ref}
-									src={webview.src}
-									partition={PREVIEW_PARTITION}
-									// Without it the guest drops every `window.open` and `target="_blank"` link; with it the shell opens them in the browser.
-									// React writes no attribute for `true` on a name it does not know, and Electron reads only the attribute's presence.
-									allowpopups={"" as unknown as boolean}
-									// A screen size keeps its own CSS size and shows scaled to the frame, so the app lays out as on the device.
-									className={shown ? "absolute top-0 left-0 flex origin-top-left" : "flex min-h-0 w-full flex-1"}
-									style={shown ? { width: shown.width, height: shown.height, transform: `scale(${zoom})` } : undefined}
-								/>
-								{picking.mode !== null && (
-									<Picking
-										mode={picking.mode}
-										color={picking.color}
-										elements={picking.elements}
-										onDeselect={webview.deselect}
-										onAttach={picking.attach}
-										attaching={picking.attaching}
-									/>
+							{servers.length > 1 && (
+								<MenuSubmenu>
+									<MenuSubmenuTrigger {...activityControl("browser.stop-server")} disabled={stopServer.pending}>
+										<IconStopCircle />
+										{stopServer.pending ? "Stopping dev server…" : "Stop dev server"}
+									</MenuSubmenuTrigger>
+									<MenuSubmenuContent className="max-w-96">
+										{servers.map(server => (
+											<Tooltip key={server.id} content={server.label} side="left">
+												<MenuItem onClick={() => stopServer.run(server)}>
+													<span className="min-w-0 flex-1 truncate">{commandLabel(server.label)}</span>
+													<span className="font-mono text-xs text-muted-foreground">{server.ports.map(port => `:${port}`).join(" ")}</span>
+												</MenuItem>
+											</Tooltip>
+										))}
+									</MenuSubmenuContent>
+								</MenuSubmenu>
+							)}
+						</DropdownMenuContent>
+					</DropdownMenu>
+					{CAPTURE_AVAILABLE && (
+						<ToolbarButton
+							label="Pick in the app"
+							control="browser.select-element"
+							disabled={!webview.ready}
+							pressed={picking.mode !== null}
+							onClick={() => picking.stop() || picking.choose("select")}
+						>
+							<IconCursorClick />
+						</ToolbarButton>
+					)}
+					{CAPTURE_AVAILABLE && (
+						<ToolbarButton label="Screenshot" control="browser.screenshot" disabled={!webview.ready} onClick={() => void picking.screenshot()}>
+							<IconCamera1 />
+						</ToolbarButton>
+					)}
+					{SCREEN_AVAILABLE && <ScreenSizeMenu screen={screen} onScreen={onScreen} />}
+					{CAPTURE_AVAILABLE && SCREEN_AVAILABLE && (
+						<ToolbarButton label="Canvas" control="browser.canvas" disabled={!webview.ready || URL.parse(webview.address) === null} onClick={() => setCanvasOpen(true)}>
+							<IconCanvasGrid />
+						</ToolbarButton>
+					)}
+					{pages.length > 0 && (
+						<ToolbarButton
+							label={`Review visuals: ${pages.map(each => each.label).join(" · ")}`}
+							control="browser.review-visuals"
+							ai
+							disabled={false}
+							onClick={onReview}
+						>
+							<IconEyeOpen />
+						</ToolbarButton>
+					)}
+					<MoreActionsMenu name="the Browser">
+						<MenuItem {...activityControl("browser.maximize")} onClick={() => setMaximized(!maximized)}>
+							{maximized ? <IconMinimize /> : <IconExpand />}
+							{maximized ? "Restore Browser" : "Maximize Browser"}
+							{maximized && <MenuShortcut>{shortcutLabels("browserRestore").join(" ")}</MenuShortcut>}
+						</MenuItem>
+						{mounted && (
+							<MenuLinkItem {...activityControl("browser.open-in-browser")} href={webview.address} target="_blank" rel="noopener noreferrer">
+								<IconSquareArrowTopRight />
+								Open in default browser
+							</MenuLinkItem>
+						)}
+					</MoreActionsMenu>
+				</div>
+				{webview.problem && (
+					<p role="status" className="shrink-0 border-b border-border px-3 py-1.5 text-xs text-destructive">
+						{webview.problem}
+					</p>
+				)}
+				{webview.src === null ? (
+					<div className="flex flex-1 flex-col items-center justify-center gap-2 p-6 text-center text-sm text-muted-foreground">
+						<IconServer className="size-6 text-muted-foreground/60" />
+						<p>No dev server found for this session.</p>
+						<p className="text-xs text-muted-foreground/80">Start one, or type its address above.</p>
+						<Button
+							{...activityControl("browser.start-server")}
+							variant="outline"
+							size="sm"
+							leadingIcon={IconPlay}
+							loading={startServer.pending}
+							className="mt-1"
+							onClick={() => startServer.run()}
+						>
+							Start dev server
+						</Button>
+					</div>
+				) : (
+					<div className={cn("relative flex min-h-0 flex-1 flex-col", shown && "overflow-hidden bg-muted p-3")}>
+						{/* The room the frame fits in, which the zoom is measured against; its top padding holds the size line, which rides on the frame. */}
+						<div ref={fit.ref} className={cn("flex min-h-0 min-w-0 flex-1", shown && "items-center justify-center pt-5.5")}>
+							<div className={cn("relative flex min-h-0", shown ? "shrink-0" : "flex-1")} style={shown ? { width: shown.width * zoom, height: shown.height * zoom } : undefined}>
+								{shown && (
+									<p className="absolute inset-x-0 bottom-full mb-1.5 h-4 text-center text-xs leading-4 whitespace-nowrap text-muted-foreground tabular-nums">
+										{shown.width}×{shown.height} · {Math.round(zoom * 100)}%
+									</p>
 								)}
+								<div className={cn("relative flex min-h-0 flex-1", shown && "overflow-hidden bg-background shadow-sm ring-1 ring-border")}>
+									<webview
+										ref={webview.ref}
+										src={webview.src}
+										partition={PREVIEW_PARTITION}
+										// Without it the guest drops every `window.open` and `target="_blank"` link; with it the shell opens them in the browser.
+										// React writes no attribute for `true` on a name it does not know, and Electron reads only the attribute's presence.
+										allowpopups={"" as unknown as boolean}
+										// A screen size keeps its own CSS size and shows scaled to the frame, so the app lays out as on the device.
+										className={shown ? "absolute top-0 left-0 flex origin-top-left" : "flex min-h-0 w-full flex-1"}
+										style={shown ? { width: shown.width, height: shown.height, transform: `scale(${zoom})` } : undefined}
+									/>
+									{picking.mode !== null && (
+										<Picking
+											mode={picking.mode}
+											color={picking.color}
+											elements={picking.elements}
+											onDeselect={webview.deselect}
+											onAttach={picking.attach}
+											attaching={picking.attaching}
+										/>
+									)}
+								</div>
 							</div>
 						</div>
+						{picking.mode !== null && <PickModes mode={picking.mode} onMode={picking.choose} />}
 					</div>
-					{picking.mode !== null && <PickModes mode={picking.mode} onMode={picking.choose} />}
-				</div>
+				)}
+			</section>
+			{canvasOpen && (
+				<BrowserCanvas view={view} sessionId={sessionId} ports={ports} address={webview.address} screen={screen} working={working} onClose={() => setCanvasOpen(false)} />
 			)}
-		</section>
+		</>
 	);
 }
