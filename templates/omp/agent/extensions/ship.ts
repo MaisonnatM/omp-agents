@@ -8,7 +8,7 @@ import { commands, located } from "./shell/commands";
 import { quotaExhausted } from "./github/access";
 import { GhRunner } from "./github/runner";
 import { descriptionSnapshot, editDescription } from "./github/description";
-import { baseRefs, batchRefusal, checkedCheckout, contractSourceRefusal, declaredChecks, isCheckCommand, parseBranchLog, planBrief, plannedTestEdits, pushRefusal, repoRelative, scopeRefusal, testFirstRefusal, toolRuns, VERIFIED_STAGES, verificationRefusal, withRejected } from "./ship/checks";
+import { baseRefs, batchRefusal, checkedCheckout, ciLocal, contractSourceRefusal, declaredChecks, isCheckCommand, parseBranchLog, planBrief, plannedTestEdits, pushRefusal, repoRelative, scopeRefusal, testFirstRefusal, toolRuns, VERIFIED_STAGES, verificationRefusal, withRejected } from "./ship/checks";
 import { appendTrace, FIX_BUDGET, isFixWork, liveSummary, PR_QUERY, parsePr, renderLines, report, settleFixes, type Spent, STALL_ROUNDS, startFix, statusText } from "./ship/live";
 import { authDiagnosis, checkoutReader, dotenvFiles, FAST_PATH, ghPr, opensLivePr, otherOwner, prSelector, publishBlocker, reviewsBefore, reviewsOf, selectorOwner } from "./ship/publish";
 import { notSeenLine, uiFilesOf, unseenClaim, unseenRefusal } from "./ship/screen";
@@ -52,7 +52,7 @@ export default function ship(pi: ExtensionAPI) {
 	const prStatusSchema = z.object({
 		state: z.enum(["OPEN", "MERGED", "CLOSED"]), draft: z.boolean(), conflicts: z.boolean(), behind: z.boolean(),
 		unresolvedThreads: z.number().int(), moreThreads: z.boolean(), changesRequested: z.boolean(), approved: z.boolean(),
-		checks: z.enum(["pass", "fail", "pending", "none"]),
+		checks: z.enum(["pass", "fail", "pending", "none"]), failing: z.array(z.string()).optional(),
 		reviews: z.object(byReview(() => z.object({ needed: z.boolean(), done: z.boolean(), fastPath: z.literal(true).optional() }))),
 	});
 	const fixRoundsSchema = z.object({ rounds: z.number().int(), counts: z.array(z.number()) });
@@ -83,6 +83,7 @@ export default function ship(pi: ExtensionAPI) {
 		// A status recorded before the reviews were per stage is dropped; the next poll refetches it.
 		prStatus: prStatusSchema.optional().catch(undefined),
 		fixes: z.object({ fix_ci: fixRoundsSchema.optional(), fix_comments: fixRoundsSchema.optional() }).optional().catch(undefined),
+		failingChecks: z.array(z.string()).optional().catch(undefined),
 		contract: contractSchema.optional().catch(undefined),
 		rejected: z.array(z.string()).optional().catch(undefined),
 		outputs: outputSchema.optional().catch(undefined),
@@ -292,7 +293,8 @@ export default function ship(pi: ExtensionAPI) {
 		}
 		for (const { words, dir } of located(input.command, typeof input.cwd === "string" ? resolve(ctx.cwd, input.cwd) : ctx.cwd)) {
 			if (state?.work === "fix_ci" && gitCommand(words, dir)?.sub === "push") {
-				const refusal = pushRefusal(toolRuns(ctx.sessionManager.getBranch()), declared);
+				const failing = state.failingChecks ?? [];
+				const refusal = pushRefusal(toolRuns(ctx.sessionManager.getBranch()), declared, ciLocal(checkoutReader(dir ?? ctx.cwd)(".omp/ci-local.json"), failing));
 				if (refusal) return { block: true, reason: refusal };
 			}
 			if (opensLivePr(words)) {
@@ -375,7 +377,7 @@ export default function ship(pi: ExtensionAPI) {
 			"`gh pr ready` records live; while live, record the work you start: rebase, fix_comments, or fix_ci; record `live` again after you push.",
 			"Call with no stage to read the current stage, the PR's live needs from GitHub, and the next action.",
 			"Call with stop: true when the user says 'no ship'; the widget, the gates, and the dashboard's Ship card then drop the run.",
-			`fix_ci and fix_comments run in rounds per PR: pass count each round; after ${FIX_BUDGET} rounds, or when count did not shrink for ${STALL_ROUNDS} rounds in a row, the round is refused until the user approves moreRounds. During a fix_ci round, git push is blocked until a test, typecheck, or lint bash command exits 0 after the last edit, write, or task call.`,
+			`fix_ci and fix_comments run in rounds per PR: pass count each round; after ${FIX_BUDGET} rounds, or when count did not shrink for ${STALL_ROUNDS} rounds in a row, the round is refused until the user approves moreRounds. fix_ci records the names of the PR's failing checks; during its round, git push is blocked until every local command the repository's .omp/ci-local.json maps those checks to exits 0 after the last edit, write, or task call, or, with no mapping, until any test, typecheck, or lint bash command does.`,
 			"Pass contract at the plan stage: implement is refused without one. Pass rejected for each approach a reviewer or the user rejects. Both show on every read and come back after a compaction or a resume.",
 			"draft_pr and ready_gate are refused until a test, typecheck, or lint bash command exits 0 in this session after the last edit, write, or task call, and while the branch changes a file outside the contract's files_to_change other than a lockfile or generated file, unless a constraint names scope-change; with a contract's test_first, draft_pr is also refused until a branch commit changing only that test comes before the first commit changing code. These branch checks read the checkout that passing command ran in, from its cd or bash cwd. A call in the same batch as a check is refused too: wait for the check's result, then record the stage.",
 			"draft_pr, ready_gate, and `gh pr ready` are also refused while the branch changes a file `.omp/ui-paths` matches and the last reply, or this call's note or output, says the change was not seen on screen, such as 'no screenshot' or 'I didn't open the page in a browser', until a later screenshot, `read` of an image, or `browse.ts` run looks at it.",
@@ -542,6 +544,7 @@ export default function ship(pi: ExtensionAPI) {
 				issue: issue ?? current.issue,
 				note: note === undefined ? current.note : note || undefined,
 				fixes,
+				failingChecks: stage === "fix_ci" ? current.prStatus?.failing : stage ? undefined : current.failingChecks,
 				contract: contract ?? current.contract,
 				rejected: rejected ? withRejected(current.rejected, rejected) : current.rejected,
 				outputs: stage ? withFastPath(stage, { ...current.outputs, ...output }, current.prStatus?.reviews) : output ? { ...current.outputs, ...output } : current.outputs,

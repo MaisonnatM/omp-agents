@@ -101,6 +101,8 @@ export interface PrStatus {
 	moreThreads: boolean;
 	approved: boolean;
 	checks: "pass" | "fail" | "pending" | "none";
+	/** The names of the failing checks, apart from review gates; a status recorded before it was read has none. */
+	failing?: string[];
 	reviews: Reviews;
 }
 
@@ -114,6 +116,8 @@ export interface ShipState {
 	prStatus?: PrStatus;
 	/** This PR's fix rounds since GitHub last showed each fix done. */
 	fixes?: Fixes;
+	/** The names of the PR's failing checks when the current fix_ci round started, whose local commands must pass before it pushes. */
+	failingChecks?: string[];
 	/** The plan's contract, recorded at the plan stage; implement starts only once it holds one. */
 	contract?: Contract;
 	/** Approaches a reviewer or the user rejected, so the agent never proposes them again. */
