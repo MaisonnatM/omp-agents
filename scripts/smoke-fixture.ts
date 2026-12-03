@@ -3,7 +3,7 @@
  * a bare-bones repository of its own, its open pull requests as the dashboard lists them, and one past session per
  * workspace, copied read-only. See docs/agent-smoke.md#smoke-fixture.
  */
-import { chmodSync, cpSync, existsSync, mkdirSync, openSync, readdirSync, readSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, mkdirSync, openSync, readdirSync, readSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, join, relative, resolve } from "node:path";
 import { parseArgs } from "node:util";
@@ -156,6 +156,9 @@ async function main(): Promise<void> {
 		if (existsSync(artifacts)) cpSync(artifacts, fixture.slice(0, -".jsonl".length), { recursive: true });
 		return { source, fixture, ...header, bytes: statSync(source).size };
 	});
+
+	// The rest of omp's directory is the user's own, linked, so sessions a smoke server starts keep their models and sign-ins.
+	for (const name of readdirSync(agentDir)) if (name !== "sessions") symlinkSync(join(agentDir, name), join(out, "agent", name));
 
 	const manifest: Manifest = { createdAt: new Date().toISOString(), workspaces: fixtures, sessions };
 	writeReadOnly(join(out, "manifest.json"), manifest);

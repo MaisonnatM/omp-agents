@@ -147,8 +147,17 @@ For each workspace it writes:
 
 It also writes `config/omp-agents/workspaces.json`, listing the fixture repositories, `pull-requests.json`, the pull request list as `GET /api/pull-requests` answers it for them, read fresh from GitHub, and `manifest.json`, naming each source, its copy, and the counts.
 The session copies and the JSON files are read-only.
+Every other entry of omp's directory, `~/.omp/agent` or `PI_CODING_AGENT_DIR`, is a link in `agent/`, so a session the fixture's server starts keeps the user's models and sign-ins, and writes its session file into the fixture.
 The dashboard modules it loads write into `config/` and `data/` there, never into the user's own; `gh` keeps the user's sign-in through `GH_CONFIG_DIR`.
 It prints each workspace's memory and pull request counts, each session's id and title, and the fixture's directory.
+
+### Smoke server
+
+`scripts/smoke-server.ts` is the default way to start a smoke server: it rebuilds the fixture in `/tmp/oa-f<port>`, short enough for session sockets, then serves this checkout on that port with the fixture's `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, and `PI_CODING_AGENT_DIR`.
+Start it as the named service of [Server lifecycle and authentication](#server-lifecycle-and-authentication), with `command: "bun scripts/smoke-server.ts --port <port>"` and `ready: {log: "The access token is in", timeout: 120}`; it takes `--workspace` and `--session` as the fixture does.
+The page then lists the fixture's workspaces, their pull requests read live from GitHub, their project memory, and its past sessions.
+Its token is in `/tmp/oa-f<port>/config/omp-agents/token`, so run [Smoke proof](#smoke-proof) and `scripts/smoke-sign-in.ts` with `XDG_CONFIG_HOME=/tmp/oa-f<port>/config`.
+Start `bun src/server.ts` yourself only for a check that needs the user's own state, such as their routines.
 
 ## Parity harness
 
