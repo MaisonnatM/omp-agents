@@ -29,6 +29,8 @@ export interface SupervisorOptions {
 	policy?: RestartPolicy;
 	now?: () => number;
 	readyTimeoutMs?: number;
+	/** Starts a server's deadline to listen: calls `late` once `ms` passed, unless the returned function cancels it first. */
+	deadline?: (ms: number, late: () => void) => () => void;
 }
 
 /** What the window shows: the dashboard once a server listens, why the supervisor stopped trying, or how to install omp. */
@@ -54,6 +56,12 @@ const DRAIN_MS = 200;
 /** A line that names the error a server died of, as Bun prints `SyntaxError: …` or `error: Cannot find module …`. */
 const ERROR_LINE = /(^|\s)(\w*Error|error):\s/;
 
+/** A deadline on the real clock. */
+function timer(ms: number, late: () => void): () => void {
+	const id = setTimeout(late, ms);
+	return () => clearTimeout(id);
+}
+
 /** SIGTERM, then SIGKILL once {@link STOP_TIMEOUT_MS} passed without an exit. */
 function stopChild(child: ChildProcess): void {
 	if (child.exitCode !== null || child.signalCode !== null) return;
@@ -68,6 +76,7 @@ export class ServerSupervisor {
 	readonly #policy: RestartPolicy;
 	readonly #now: () => number;
 	readonly #readyTimeoutMs: number;
+	readonly #deadline: (ms: number, late: () => void) => () => void;
 	readonly #log: string[] = [];
 	readonly #journal: Promise<UpdateJournal | null>;
 	#onEvent: (event: SupervisorEvent) => void = () => {};
@@ -79,12 +88,13 @@ export class ServerSupervisor {
 	/** When the server stopped once this run had seen it listen, which the restart policy counts. */
 	#losses: Losses = [];
 
-	constructor({ command, checkout, policy = RESTART_POLICY, now = Date.now, readyTimeoutMs = READY_TIMEOUT_MS }: SupervisorOptions) {
+	constructor({ command, checkout, policy = RESTART_POLICY, now = Date.now, readyTimeoutMs = READY_TIMEOUT_MS, deadline = timer }: SupervisorOptions) {
 		this.#command = command;
 		this.#journal = checkout === null ? Promise.resolve(null) : UpdateJournal.at(checkout, command.port, command.bun);
 		this.#policy = policy;
 		this.#now = now;
 		this.#readyTimeoutMs = readyTimeoutMs;
+		this.#deadline = deadline;
 	}
 
 	/** The last lines the server printed since its last start. */
@@ -204,18 +214,18 @@ export class ServerSupervisor {
 		const gone = Promise.withResolvers<Loss>();
 		let listened = false;
 		let silent = false;
-		let deadline: NodeJS.Timeout | undefined;
+		let cancel = (): void => {};
 		const arm = (): void => {
-			clearTimeout(deadline);
-			deadline = setTimeout(() => {
+			cancel();
+			cancel = this.#deadline(this.#readyTimeoutMs, () => {
 				silent = true;
 				stopChild(child);
-			}, this.#readyTimeoutMs);
+			});
 		};
 		arm();
 		this.#tail(child.stdout, process.stdout).on("line", line => {
 			if (isListeningLine(line, port)) {
-				clearTimeout(deadline);
+				cancel();
 				listened = true;
 				this.#emit({ kind: "listening" });
 			} else if (isRestartingLine(line, port)) {
@@ -225,11 +235,11 @@ export class ServerSupervisor {
 		});
 		this.#tail(child.stderr, process.stderr);
 		child.once("error", (err: NodeJS.ErrnoException) => {
-			clearTimeout(deadline);
+			cancel();
 			gone.resolve({ kind: "unstartable", message: err.code === "ENOENT" ? `\`${bun}\` is not found` : err.message });
 		});
 		child.once("exit", (code, exitSignal) => {
-			clearTimeout(deadline);
+			cancel();
 			const loss: Loss = silent ? { kind: "silent" } : { kind: "exited", code, signal: exitSignal };
 			const drained = setTimeout(() => gone.resolve(loss), DRAIN_MS);
 			child.once("close", () => {

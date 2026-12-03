@@ -6,6 +6,7 @@ The dashboard shows the same lines in Settings › What's new.
 ## 2026-12-03
 
 - Every install now gets two more skills: `ect`, which covers the whole set when you write "etc." or give a few examples, and `/skill:tldr`, a short summary in simple technical French.
+- Behind the scenes: two slow checks no longer fail when the computer is busy, so updates reach you without retries.
 
 ## 2026-12-02
 
