@@ -7,8 +7,11 @@ import { spawn } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { basename, join } from "node:path";
+import { uiFilesOf, unseenRefusal } from "../ship/screen";
+import { REVIEWS } from "../ship/stages";
 
 export const CONFIG_FILE = ".omp/land.json";
+const UI_PATHS = REVIEWS.interface_review.pathsFile;
 
 /** One check, or a group whose checks run at the same time. */
 export type CheckEntry = string | string[];
@@ -44,6 +47,8 @@ export interface LandOptions {
 	silenceMs?: number;
 	/** Stops a check after this long in all; defaults to {@link TOTAL_MS}. */
 	totalMs?: number;
+	/** A line of the session's last reply saying a UI change was not seen on screen, from `unseenClaim`: a branch changing files `.omp/ui-paths` matches is then refused. */
+	unseen?: string;
 }
 
 const SILENCE_MS = 2 * 60_000;
@@ -255,6 +260,15 @@ async function check(command: string, dir: string, env: NodeJS.ProcessEnv, limit
 	return { command, outcome: "failed" as const, why, failures: second.failures, tail: tail(second.out) };
 }
 
+/** Why `branch` may not land when `claim` says its UI change was not seen: the files it changes since its merge base with `base` that the checkout's `.omp/ui-paths` matches. */
+async function unseenReason(top: string, base: string, tip: string, branch: string, claim: string): Promise<string | undefined> {
+	const pathsFile = join(top, UI_PATHS);
+	if (!existsSync(pathsFile)) return undefined;
+	const diff = await git(top, ["-c", "core.quotePath=false", "diff", "--name-only", `${base}...${tip}`]);
+	if (diff.code !== 0) return `\`git diff --name-only ${base.slice(0, 12)}...${tip.slice(0, 12)}\` failed, so the branch's UI files cannot be found: ${tail(diff.out)}`;
+	return unseenRefusal(`${branch} may not land`, uiFilesOf(readFileSync(pathsFile, "utf8"), diff.out.split("\n").filter(Boolean)), claim);
+}
+
 /** Lands the branch checked out at `options.cwd`; see the file comment. */
 export async function land(options: LandOptions): Promise<LandResult> {
 	const top = await gitOut(options.cwd, ["rev-parse", "--show-toplevel"]);
@@ -288,6 +302,10 @@ export async function land(options: LandOptions): Promise<LandResult> {
 			if (fetched.code !== 0) return { kind: "refused", reason: `Could not fetch ${remote}/${target}: ${tail(fetched.out)}` };
 			const base = (await gitOut(top, ["rev-parse", remoteRef]))!;
 			if ((await git(top, ["merge-base", "--is-ancestor", tip, base])).code === 0) return { kind: "nothing", target: `${remote}/${target}`, branch, top };
+			if (options.unseen !== undefined) {
+				const reason = await unseenReason(top, base, tip, branch, options.unseen);
+				if (reason) return { kind: "refused", reason };
+			}
 
 			const dir = mkdtempSync(join(tmpdir(), `${WORKTREE_PREFIX}${process.pid}-`));
 			rmSync(dir, { recursive: true });
