@@ -682,15 +682,26 @@ describe("ship_stage review gates", () => {
 		expect(refused).toMatchObject({ stage: "fix_ci", round: 4, recorded: false, refusal: runs[3]!.text });
 	});
 
-	// Ship state with `work`, then per entry of `runs` in order an `edit` or a `bash` running `bun test` that exited 0.
-	const session = (work: string, runs: string[]) => [{ type: "custom", customType: "omp-ship.state", data: { stage: "live", work, repo: "owner/name", pr: 7, updatedAt: "2026-12-03T00:00:00Z" } }, ...runs.flatMap((run, i) => [
-		{ type: "message", message: { role: "assistant", content: [{ type: "toolCall", id: `r${i}`, name: run, arguments: run === "bash" ? { command: "bun test" } : { path: "a.ts" } }] } },
-		{ type: "message", message: { role: "toolResult", toolCallId: `r${i}`, toolName: run, isError: false } },
+	// Ship state with `work` and `state`, then per entry of `runs` in order an `edit`, or a `bash` running that command, `bun test` for "bash", that exited 0.
+	const session = (work: string, runs: string[], state: object = {}) => [{ type: "custom", customType: "omp-ship.state", data: { stage: "live", work, repo: "owner/name", pr: 7, updatedAt: "2026-12-03T00:00:00Z", ...state } }, ...runs.flatMap((run, i) => [
+		{ type: "message", message: { role: "assistant", content: [{ type: "toolCall", id: `r${i}`, name: run === "edit" ? "edit" : "bash", arguments: run === "edit" ? { path: "a.ts" } : { command: run === "bash" ? "bun test" : run } }] } },
+		{ type: "message", message: { role: "toolResult", toolCallId: `r${i}`, toolName: run === "edit" ? "edit" : "bash", isError: false } },
 	])];
 	test.each([["fix_ci", ["bash", "edit"], true], ["fix_ci", ["edit", "bash"], false], ["fix_comments", ["edit"], false]] as const)("a git push with work %s after %j is blocked: %p", (work, runs, blocked) => {
 		const { result } = exercise("ship", { command: "git push origin feature", cwd: checkout(), entries: session(work, [...runs]) });
 		expect(result?.block ?? false).toBe(blocked);
 		if (blocked) expect(result?.reason).toContain("Run locally the commands of each failing CI job");
+	});
+
+	test("fix_ci records the failing checks apart from a review gate, and a push then waits for the commands .omp/ci-local.json maps them to, not one unrelated passing test", () => {
+		const dir = checkout();
+		writeFileSync(join(dir, ".omp/ci-local.json"), JSON.stringify({ "^lint$": ["bun run lint", "bun run typecheck"], review: "never" }));
+		const nodes = [{ name: "lint", status: "COMPLETED", conclusion: "FAILURE" }, { name: "human-review", status: "COMPLETED", conclusion: "FAILURE" }];
+		const recorded = exercise("ship", { runs: [{ ...fixCi, count: 1 }], cwd: dir, response: prRead(THERMONUCLEAR_BOX, "README.md", false, { state: "FAILURE", contexts: { totalCount: 2, nodes } }) }).entries.findLast(entry => entry.customType === "omp-ship.state")!.data as object;
+		expect(recorded).toMatchObject({ work: "fix_ci", failingChecks: ["lint"] });
+		const push = (runs: string[]) => exercise("ship", { command: "git push origin feature", cwd: dir, entries: session("fix_ci", runs, recorded) }).result;
+		expect(push(["edit", "bash"])?.reason).toContain("`bun run lint`, `bun run typecheck` did not pass");
+		expect(push(["edit", "cd web && bun run lint", "bun run typecheck"])?.block ?? false).toBe(false);
 	});
 });
 

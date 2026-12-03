@@ -4,6 +4,7 @@ import { join } from "node:path";
 type Contract = { goal: string; constraints: string[]; files_to_change: string[]; test_first: string | null; done_when: string[] };
 type ToolRun = { name: string; input: Record<string, unknown>; ok: boolean };
 type BranchCommit = { sha: string; files: string[] };
+type CiLocal = { failing: string[]; commands: string[]; unmapped: string[] };
 // Imported by path, not statically: a static import pulls the extension into `tsc`, where its `@oh-my-pi/pi-coding-agent` import does not resolve.
 const extension: {
 	toolRuns(entries: readonly { type: string; message?: object }[]): ToolRun[];
@@ -13,8 +14,10 @@ const extension: {
 	parseBranchLog(stdout: string): BranchCommit[];
 	testFirstRefusal(contract: Contract, commits: BranchCommit[], base: string): string | undefined;
 	batchRefusal(stage: string, batched: string[]): string | undefined;
+	ciLocal(ciLocalJson: string | undefined, failing: string[]): CiLocal;
+	pushRefusal(runs: ToolRun[], declared: string[][], ci: CiLocal): string | undefined;
 } = await import(join(import.meta.dir, "agent/extensions/ship.ts"));
-const { toolRuns, declaredChecks, isCheckCommand, verificationRefusal, parseBranchLog, testFirstRefusal, batchRefusal } = extension;
+const { toolRuns, declaredChecks, isCheckCommand, verificationRefusal, parseBranchLog, testFirstRefusal, batchRefusal, ciLocal, pushRefusal } = extension;
 
 const bash = (command: string, ok = true, input: Record<string, unknown> = {}): ToolRun => ({ name: "bash", input: { command, ...input }, ok });
 const edit: ToolRun = { name: "edit", input: {}, ok: true };
@@ -52,6 +55,36 @@ describe("same batch", () => {
 	test("refuses a stage called in the same batch as a check, naming it", () => {
 		expect(batchRefusal("ready_gate", ["bun test"])).toContain("same batch as `bun test`");
 		expect(batchRefusal("draft_pr", [])).toBeUndefined();
+	});
+});
+
+describe("Fix CI push", () => {
+	const MAP = JSON.stringify({ "^lint$": ["bun run lint", "bun  run typecheck"], "^run-tests$": "bun run test:agent", "(": "never" });
+	const failing = ["lint", "run-tests", "e2e"];
+	const mapped = ciLocal(MAP, failing);
+
+	test("maps each failing check by its case-insensitive patterns, once per command, and lists the checks no pattern matches", () => {
+		expect(mapped).toEqual({ failing, commands: ["bun run lint", "bun run typecheck", "bun run test:agent"], unmapped: ["e2e"] });
+		expect(ciLocal(MAP, ["LINT"]).commands).toEqual(["bun run lint", "bun run typecheck"]);
+		expect(ciLocal("not json", ["lint"])).toEqual({ failing: ["lint"], commands: [], unmapped: ["lint"] });
+	});
+
+	test("with a mapping, waits for every mapped command after the last edit, and an unrelated passing test does not count", () => {
+		expect(pushRefusal([edit, bash("bun test")], [], mapped)).toContain("`bun run lint`, `bun run typecheck`, `bun run test:agent` did not pass");
+		expect(pushRefusal([bash("bun run lint && bun run typecheck && bun run test:agent"), edit], [], mapped)).toContain("since the last `edit` call");
+		expect(pushRefusal([edit, bash("bun run lint"), bash("bun run typecheck", false), bash("bun run test:agent", true, { async: true })], [], mapped)).toContain("`bun run typecheck`, `bun run test:agent` did not pass");
+		expect(pushRefusal([edit, bash("bun run lint:fix")], [], ciLocal(MAP, ["lint"]))).toContain("`bun run lint`, `bun run typecheck` did not pass");
+	});
+
+	test("the mapped commands passing unlock it, wrapped or with arguments, and the refusal names the unmapped checks", () => {
+		expect(pushRefusal([edit, bash("cd web && timeout 600 bun run lint src"), bash("python3 heavy.py 'bun run typecheck'"), bash("bun run test:agent x.test.ts")], [], mapped)).toBeUndefined();
+		expect(pushRefusal([edit], [], mapped)).toContain("No entry maps `e2e`");
+	});
+
+	test("without a mapping, any passing check unlocks it, and the refusal warns", () => {
+		expect(pushRefusal([edit, bash("bun test")], [], ciLocal(undefined, failing))).toBeUndefined();
+		expect(pushRefusal([edit], [], ciLocal(undefined, failing))).toContain("Warning: no entry of .omp/ci-local.json maps the failing checks `lint`, `run-tests`, `e2e`, so any passing check unlocks this push");
+		expect(pushRefusal([edit], [], ciLocal(MAP, []))).toContain("Warning: the failing check names are unknown");
 	});
 });
 

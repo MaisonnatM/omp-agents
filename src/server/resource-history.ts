@@ -6,7 +6,8 @@ import { appendFileSync, mkdirSync, readdirSync, rmSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { isObject } from "../json";
-import type { ResourceSample } from "../shared/resources";
+import type { ProcessRow, ProcessTable } from "../process-census";
+import type { Footprint, Owner, ResourceSample } from "../shared/resources";
 
 /** How long a day's file is kept. */
 export const HISTORY_DAYS = 14;
@@ -18,6 +19,80 @@ const SAMPLE_MS = 60_000;
 export const DIAGNOSTIC_REPORTS_DIR = "/Library/Logs/DiagnosticReports";
 
 type JetsamEvent = ResourceSample["jetsam"][number];
+
+/** How many owners, processes of each owner, and processes of the whole computer a sample names, and the longest command line it keeps. */
+const NAMED_OWNERS = 10;
+const NAMED_OWNER_PROCESSES = 3;
+const NAMED_PROCESSES = 15;
+const COMMAND_CHARS = 300;
+
+/** One process a kept sample names: its memory, its footprint where macOS gave one and its resident memory elsewhere, and its command line, shortened, with secrets left out. */
+export interface NamedProcess {
+	pid: number;
+	memoryBytes: number;
+	command: string;
+}
+
+/** One owner a kept sample names, with its biggest processes. */
+export interface NamedOwner {
+	owner: Owner;
+	memoryBytes: number;
+	processCount: number;
+	processes: NamedProcess[];
+}
+
+/**
+ * A sample as its day's file keeps it: what the Resources page reads, and the owners and the processes of the whole
+ * computer that held the most memory, biggest first, which a line written before 2026-12-03 lacks and {@link ResourceHistory.read} leaves out.
+ */
+export interface KeptSample extends ResourceSample {
+	owners?: NamedOwner[];
+	processes?: NamedProcess[];
+}
+
+/** An owner's footprint, with the processes that make it up. */
+export interface Held {
+	footprint: Footprint;
+	rows: readonly ProcessRow[];
+}
+
+/**
+ * `command` with what may be a secret replaced by `…`, then cut to {@link COMMAND_CHARS}: an environment assignment's
+ * value such as `TOKEN=…`, the value of a flag that names a token, secret, password, key, or auth, a URL's password,
+ * and a value shaped like a provider's API key.
+ */
+export function redactCommand(command: string): string {
+	const redacted = command
+		.replace(/(^|\s)([A-Z_][A-Z0-9_]*=)\S+/g, "$1$2…")
+		.replace(/(-{1,2}[\w-]*(?:token|secret|password|passwd|api[-_]?key|auth)[\w-]*)([ =])(?!-)\S+/gi, "$1$2…")
+		.replace(/(\w+:\/\/[^\s/:@]+):[^\s/@]+@/g, "$1:…@")
+		.replace(/\b(sk|pk|rk|ghp|gho|ghs|github_pat|xox[abprs])[-_][\w-]{12,}/g, "$1-…");
+	return redacted.length > COMMAND_CHARS ? `${redacted.slice(0, COMMAND_CHARS - 1)}…` : redacted;
+}
+
+/** The `count` rows that hold the most memory, footprint where read, biggest first, each with its command line redacted. */
+const biggest = (rows: Iterable<ProcessRow>, count: number): NamedProcess[] =>
+	[...rows]
+		.sort((a, b) => (b.footprintKb ?? b.rssKb) - (a.footprintKb ?? a.rssKb))
+		.slice(0, count)
+		.map(row => ({ pid: row.pid, memoryBytes: (row.footprintKb ?? row.rssKb) * 1024, command: redactCommand(row.command) }));
+
+/**
+ * What a sample names, so the history tells which processes held memory before a Jetsam kill: the owners that held the
+ * most, `held` being biggest first, each with its biggest processes, and the biggest processes of the whole computer,
+ * `table`, whoever owns them.
+ */
+export function namedIn(held: readonly Held[], table: ProcessTable): { owners: NamedOwner[]; processes: NamedProcess[] } {
+	return {
+		owners: held.slice(0, NAMED_OWNERS).map(({ footprint, rows }) => ({
+			owner: footprint.owner,
+			memoryBytes: footprint.memoryBytes,
+			processCount: footprint.processCount,
+			processes: biggest(rows, NAMED_OWNER_PROCESSES),
+		})),
+		processes: biggest(table.values(), NAMED_PROCESSES),
+	};
+}
 
 const dayOf = (at: number): string => new Date(at).toISOString().slice(0, 10);
 const DAY_FILE = /^(\d{4}-\d{2}-\d{2})\.jsonl$/;
@@ -64,7 +139,7 @@ export class ResourceHistory {
 	 * Keeps `sample` when a minute passed since the last kept one, with the Jetsam events since it, or since a minute
 	 * before `sample` when none is kept; the process watch calls it every tick.
 	 */
-	async record(sample: ResourceSample): Promise<void> {
+	async record(sample: KeptSample): Promise<void> {
 		if (this.#lastAt === undefined) this.#lastAt = (await this.read(24)).at(-1)?.at ?? null;
 		if (this.#lastAt !== null && sample.at - this.#lastAt < SAMPLE_MS) return;
 		const jetsam = (await this.jetsamSince(this.#lastAt ?? sample.at - SAMPLE_MS)).filter(event => event.at <= sample.at);
@@ -73,7 +148,7 @@ export class ResourceHistory {
 	}
 
 	/** Adds `sample` to its day's file, and on the first append of a day deletes the files older than {@link HISTORY_DAYS}. */
-	append(sample: ResourceSample): void {
+	append(sample: KeptSample): void {
 		const day = dayOf(sample.at);
 		if (day !== this.#day) {
 			mkdirSync(this.#dir, { recursive: true });
@@ -83,7 +158,7 @@ export class ResourceHistory {
 		appendFileSync(join(this.#dir, `${day}.jsonl`), `${JSON.stringify(sample)}\n`);
 	}
 
-	/** The samples of the last `hours`, oldest first, skipping a line that does not parse. */
+	/** The samples of the last `hours`, oldest first, without the owners and processes they name, which only the files keep; a line that does not parse is skipped. */
 	async read(hours: number): Promise<ResourceSample[]> {
 		const now = this.#now();
 		const since = now - hours * 3_600_000;
@@ -95,7 +170,9 @@ export class ResourceHistory {
 				if (!line) continue;
 				try {
 					const sample: unknown = JSON.parse(line);
-					if (isObject(sample) && typeof sample.at === "number" && sample.at >= since && sample.at <= now) samples.push(sample as unknown as ResourceSample);
+					if (!isObject(sample) || typeof sample.at !== "number" || sample.at < since || sample.at > now) continue;
+					const { owners: _owners, processes: _processes, ...shown } = sample as unknown as KeptSample;
+					samples.push(shown);
 				} catch {
 					// A line cut short by a crash mid-append.
 				}
