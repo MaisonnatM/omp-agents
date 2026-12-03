@@ -166,10 +166,23 @@ It prints each workspace's memory and pull request counts, each session's id and
 ### Smoke server
 
 `scripts/smoke-server.ts` is the default way to start a smoke server: it rebuilds the fixture in `oa-smoke-<port>` beside the checkout, since the page lists no session that ran under `/tmp` and the checkout's workspace would claim a fixture repository inside it, links it as `/tmp/oa-f<port>`, short enough for session sockets, then serves this checkout on that port with the fixture's `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, and `PI_CODING_AGENT_DIR` through that link.
+It builds the fixture from the live setup, or with `--snapshot`, or when the computer has no omp-agents config as in CI, from the committed [Smoke snapshot](#smoke-snapshot).
 Start it as the named service of [Server lifecycle and authentication](#server-lifecycle-and-authentication), with `command: "bun scripts/smoke-server.ts --port <port>"` and `ready: {log: "The access token is in", timeout: 120}`; it takes `--workspace` and `--session` as the fixture does.
 The page then lists the fixture's workspaces, their pull requests read live from GitHub, their project memory, and its past sessions, each moved into its workspace's fixture repository; Claude Code's and Codex's sessions stay out, as the server gets empty `CLAUDE_CONFIG_DIR` and `CODEX_HOME`.
 Its token is in `/tmp/oa-f<port>/config/omp-agents/token`, so run [Smoke proof](#smoke-proof) and `scripts/smoke-sign-in.ts` with `XDG_CONFIG_HOME=/tmp/oa-f<port>/config`.
 Start `bun src/server.ts` yourself only for a check that needs the user's own state, such as their routines.
+
+### Smoke snapshot
+
+`fixtures/smoke/` is a small anonymized copy of one smoke fixture, committed so a computer without the user's setup, such as CI, still serves real data: `manifest.json`, `pull-requests.json`, each workspace's project memory in `memory/<name>.json`, and each past session in `sessions/`.
+`bun scripts/smoke-snapshot.ts --write` builds a live fixture with `scripts/smoke-fixture.ts`, rewrites the snapshot from it, deletes it, and runs the secret check; `--from <fixture>` takes an existing fixture instead, and `--name` and `--login` add people to hide.
+Each copy keeps 16 messages of a session with the rest of their turn's tool results, 12 memories of a workspace, and 5 pull requests of a repository, and cuts every string at 2,000 characters.
+It replaces the fixture's directory with `@FIXTURE@`, secrets with the redact-secrets extension's marks, home directories with `/Users/me`, emails, GitHub logins, names, avatars, UUIDs, and Slack and Linear ids with stand-ins, and images with a blank pixel.
+The people it hides are the user, by git's `user.name` and email and their computer account, and every author, reviewer, contributor, and recent pull request author of each workspace's GitHub repository, by login and by their GitHub profile's name.
+Each stand-in is a keyed hash, so a refresh writes the same stand-in for the same value and the diff stays small; the key is a random file, `smoke-snapshot.key` in the checkout's git directory, which never leaves the computer.
+`bun scripts/smoke-snapshot.ts --check` exits 1 naming each file that holds a token, a key the redact-secrets extension finds, an email outside `example.com`, a real home directory or avatar, or a hidden person's name; `scripts/smoke-snapshot.test.ts` runs it on the committed snapshot and boots a smoke server from it.
+`--restore --out <dir>` rebuilds a smoke fixture from the snapshot, with `@FIXTURE@` back as `<dir>`, which is what `scripts/smoke-server.ts` runs in snapshot mode.
+A monthly routine refreshes the snapshot from the live setup and commits it when it changed and its check passed.
 
 ## Parity harness
 

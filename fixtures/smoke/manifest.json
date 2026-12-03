@@ -1,0 +1,31 @@
+{
+	"workspaces": [
+		{
+			"name": "omp-agents",
+			"origin": "https://github.com/user-282167/omp-agents.git",
+			"memories": 12,
+			"pullRequests": 0
+		},
+		{
+			"name": "yampa",
+			"origin": "git@github.com:yampa-ai/yampa.git",
+			"memories": 12,
+			"pullRequests": null,
+			"error": "gh: HTTP 502"
+		}
+	],
+	"sessions": [
+		{
+			"workspace": "omp-agents",
+			"file": "2026-12-03T08-40-09-649Z_499ce7de-26c6-7a2a-51e1-1329673570c7.jsonl",
+			"id": "499ce7de-26c6-7a2a-51e1-1329673570c7",
+			"title": "Filter routines to human-review items"
+		},
+		{
+			"workspace": "yampa",
+			"file": "2026-12-03T09-00-34-253Z_b1e76ded-4281-7be7-f5c2-dc2c78628619.jsonl",
+			"id": "b1e76ded-4281-7be7-f5c2-dc2c78628619",
+			"title": "Shepherd non-draft PRs until merged"
+		}
+	]
+}

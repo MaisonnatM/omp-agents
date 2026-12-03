@@ -1,0 +1,88 @@
+{
+	"memories": {
+		"applydelta-list-never-mutate": {
+			"kind": "lesson",
+			"line": "Never sort or mutate in place a list applyDelta returned: its cached key index goes stale and rows double",
+			"body": "web/keyed-list.ts applyDelta caches each returned list's key→position index in a WeakMap for the next delta. dashboard-state sorted the past list in place with .sort, so later deltas overwrote the wrong rows (doubled Past rows, fixed 2026-12-02 with toSorted).",
+			"source": "#fa4f4b78-6bb4-7010-05db-14ee9ac286b4",
+			"updated": "2026-12-02"
+		},
+		"bots-retired-into-workspace-routines": {
+			"kind": "decision",
+			"line": "Bots retired 2026-11-26; Board deleted 2026-11-30 (93aefce7): each routine run starts a plain session in its Workspace",
+			"body": "2026-11-26 Bots became Workspace routines. 2026-11-30 commit 93aefce7 deleted the Board entirely: routines start one plain session per run (RoutineRunner.start(workspace, prompt, launch, taskId)), Pull requests and Routines are sidebar tabs. No 'Merge on main' reply handler exists any more; sessions land with the land tool.",
+			"source": "#072a1a57-f033-7b6e-1245-baf88974bea2",
+			"updated": "2026-12-01"
+		},
+		"bulk-continue-after-memory-restart": {
+			"kind": "fact",
+			"line": "Most 'continue' turns (12 of 17, 11-30 and 12-02) were Continue all after a restart under critical memory",
+			"body": "Step 2.1 of the 10x verified work project classified 17 real 'continue' turns: 12 were bulk Continue all right after the dashboard restarted mid-turn under critical memory pressure (available memory 0.5-1.0 GB, swap up to 18.9 GB), 3 came from one long yampa eval session, 1 from a land timeout at load 51, and 1 from an person6201 stopping early on a ship gate. Since 4a9458a1 unattended work also waits for CPU load (2 per core, released under 1.5). A possible next step is staggering Continue all.",
+			"source": "#8f700ae8-8d49-7247-1da0-961fe00aa883",
+			"updated": "2026-12-03"
+		},
+		"code-mode-prompt-rule-only": {
+			"kind": "decision",
+			"line": "2026-12-01: no full Code Mode migration; APPEND_SYSTEM tells agents to chain 3+ dependent calls in one eval cell",
+			"body": "Full Code Mode (eval as the only tool) was rejected: tool schemas are ~9k cached tokens, and the dashboard reads tool names (changed-files-section, routing, pane-navigation, editable-read). The prompt rule landed in 1a9842de. Next step if it is ever revisited: check whether tool.<name> calls inside eval cells are logged as separate tool calls in the session JSONL.",
+			"source": "#aad2c2ca-7c0c-7332-f76c-239ab453b824",
+			"updated": "2026-12-01"
+		},
+		"commit-draft-misses-subagent-bash-edits": {
+			"kind": "lesson",
+			"line": "commit.draft skips files a subagent changed through bash; check its Review list and stage those paths",
+			"body": "In the session-review-tab work, commit.draft committed only the files with edit records. The files ApplyThermo changed through bash showed under Review and stayed uncommitted until they were staged by hand and amended into the commit.",
+			"source": "#a70dc946-05c1-7538-158c-fd1191d2b78f",
+			"updated": "2026-11-20"
+		},
+		"dashboard-omp-package-lags-omp-update": {
+			"kind": "fact",
+			"line": "`omp update` swaps ~/.bun/bin/omp for a compiled binary; the dashboard still loads Bun's global omp package",
+			"body": "`omp update` replaces ~/.bun/bin/omp with a compiled binary but leaves Bun's global @oh-my-pi/pi-coding-person6201 package, which the dashboard loads, on its old version. Both read ~/.omp/person6201/config.yml, so a setting saved by the newer CLI makes the older package fail with Unknown setting. Seen 2026-11-16: CLI 18.21.0 wrote claudeResets.autoRedeem5h and package 18.18.6 rejected it. Fix: `bun add -g @oh-my-pi/pi-coding-person6201@<cli version>`. The EEXIST error when bun links the omp bin is harmless. Then restart the dashboard.",
+			"source": "#83989fab-7f49-7d19-13b1-24750059addb",
+			"updated": "2026-11-16"
+		},
+		"dashboard-restarts-via-execve": {
+			"kind": "lesson",
+			"line": "The dashboard restarts in place via execve on self-update; check GET /api/dashboard/build startedAt for restarts",
+			"body": "The pid stays the same across a self-update restart, so `ps` uptime hides it. `GET /api/dashboard/build` reports `startedAt`. Any state a server keeps only in memory, such as unread turns before 2026-11-02, is lost at that moment; unread turns now persist in `<config>/omp-agents/unread/<port>.json` and come back through `reattachAll`.",
+			"source": "#76ed46f0-062e-73bc-867f-eb961e182eb9",
+			"updated": "2026-11-02"
+		},
+		"desktop-window-on-smoke-server": {
+			"kind": "lesson",
+			"line": "Worktree desktop window: run desktop/ `bun run build` first, pass the smoke server's XDG_CONFIG_HOME, or no window",
+			"body": "In a fresh worktree, desktop/dist/main.cjs is missing, so `bun launch.ts` starts Electron with no app and no window ever appears. Run `bun run build` in desktop/ first. A smoke server on isolated state (XDG_CONFIG_HOME=/tmp/...) has its own token, so launch the window with the same XDG_CONFIG_HOME and XDG_DATA_HOME, or it reports 'Port is taken'.",
+			"source": "#da7154ec-19a2-7ae0-999f-6f4cac808094",
+			"updated": "2026-11-26"
+		},
+		"electron-smoke-needs-no-sandbox": {
+			"kind": "lesson",
+			"line": "Desktop Electron smoke from an omp session needs --no-sandbox --disable-gpu, else exit 133",
+			"body": "Starting the worktree desktop (`bun launch.ts`) from an omp session fails with 'sandbox initialization failed: Operation not permitted' and exit 133. Pass `--no-sandbox --disable-gpu` (plus `--remote-debugging-port` for CDP). Webview guests show up in `/json` as `type: \"webview\"` targets you can evaluate in directly. A fixture app driven by an person6201 must live outside the session's own worktree, or the person6201 refuses to edit it (another session owns that checkout).",
+			"source": "#6329efc1-2656-78a2-1d0e-2bfa3778f67a",
+			"updated": "2026-12-02"
+		},
+		"eval-jobs-overload-kills-tasks": {
+			"kind": "lesson",
+			"line": "Eval --jobs 4 at load ~28 timed out hidden checks; each 'did not run' throw kills that task's worker for good",
+			"body": "2026-12-01 ship-arm rerun (--runs 6 --jobs 4): after ~2h the Mac hit load 28 (other sessions plus 4 evals), cp -cR of cached node_modules and npm ci took 25-50 min, agents hit --max-time, and pytest checks were killed at the 15-min CHECK_TIMEOUT_MS with partial output. run.ts's 'hidden check did not run' guard then throws, ending that task's child for all its remaining runs; 9 of 20 task workers died and only 50 of 240 runs scored. Run evals on an idle machine or with --jobs 2, and resume afterwards (recorded runs are skipped).",
+			"source": "#c3e8556f-ee8f-7309-19b4-e7c9c25ad804",
+			"updated": "2026-12-01"
+		},
+		"fixture-outside-tmp": {
+			"kind": "lesson",
+			"line": "The page lists no session whose cwd is under /tmp; smoke fixtures live beside the checkout, linked from /tmp",
+			"body": "web/sessions.ts discoverableSessions drops rows under TEMP_ROOTS (/tmp, /var/folders). A fixture inside the checkout is claimed by the checkout's workspace and lists twice. scripts/smoke-server.ts builds ../oa-smoke-<port> and links /tmp/oa-f<port> to it, short for the 103-byte socket limit. Named bash services ran in a stale sandbox env (could not read ~/code/yampa); start the smoke server from plain bash.",
+			"source": "#906dc72c-1943-7bc9-058b-d42c11e5b165",
+			"updated": "2026-12-03"
+		},
+		"land-test-timeouts-under-load": {
+			"kind": "lesson",
+			"line": "Land test timeouts under load: fixed in adb0820d and 1f7f974d by cutting spawns; rerun the file alone, then retry",
+			"body": "adb0820d (2026-12-03) made desktop/server-supervisor.test.ts and src/extensions.test.ts deterministic: an injected supervisor deadline, and a HOME/TMPDIR with .git so omp's findRepoRoot stops scanning the shared temp folder. 1f7f974d (2026-12-03) made the templates/omp/extensions.test.ts artifact tests batch their saves through one `bun run` helper instead of one per save (up to 7), since each helper start costs seconds at land load ~50. Under load, slow tests usually come from spawning processes, so cut the spawns rather than raise the timeout. Not yet checked: `new-session person6201 preview > omp chooses the winning project definition…`, seen failing at 30005 ms in past session logs. If land still fails on an unrelated timeout, rerun that file alone, then retry once the 1-minute load drops below ~20.",
+			"source": "#8f700ae8-8d49-7247-1da0-961fe00aa883",
+			"updated": "2026-12-03"
+		}
+	}
+}

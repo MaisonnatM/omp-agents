@@ -1,0 +1,21 @@
+{
+	"repos": [
+		{
+			"owner": "user-282167",
+			"repo": "omp-agents",
+			"cwds": [
+				"@FIXTURE@/repos/omp-agents"
+			],
+			"pullRequests": []
+		},
+		{
+			"owner": "yampa-ai",
+			"repo": "yampa",
+			"cwds": [
+				"@FIXTURE@/repos/yampa"
+			],
+			"error": "gh: HTTP 502"
+		}
+	],
+	"unmatched": []
+}
