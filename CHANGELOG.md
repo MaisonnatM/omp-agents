@@ -8,6 +8,7 @@ The dashboard shows the same lines in Settings › What's new.
 - The screen reviewer now also lists at most 3 small suggestions per review, the most useful ones; it still reports every real problem.
 - The code quality reviewer now lists at most 3 small suggestions per review, the most useful ones, so you have fewer trivial fixes to make; it still reports every real problem.
 - Behind the scenes: the test data snapshot was refreshed and now holds 5 yampa pull requests.
+- Behind the scenes: a new benchmark replays a large live session and times the worktrees list against an older version; it confirmed the faster worktrees list but found no faster loading of very large sessions.
 - Behind the scenes: agents and automated checks can start a test dashboard from a small anonymized copy of real pull requests, project memory and past sessions, refreshed monthly, when the real data isn't on the computer.
 - In a ship run, an agent can no longer open or put live a pull request that changes a screen while its last reply says nobody looked at it ("no screenshot", "I didn't open it in a browser"); it has to open the page headless and attach before and after screenshots first. Changes with no screen are not affected.
 - The same goes for landing: an agent can no longer land a branch that changes a screen while its last reply says nobody looked at it.

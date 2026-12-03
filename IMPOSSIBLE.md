@@ -18,16 +18,18 @@ Each entry: **Task**, **Context**, **Failed check**, **Why**, **Retry with**.
 - **Retry with:** persist the top-N `footprints` of `GET /api/resources` per sample (owner label, pid, bytes), plus a top-N `ps -axo pid,rss,command` snapshot of processes no owner covers; then ask the same question against the next Jetsam event. `amfid` lines in `log show` give a venv path hint for `python3.14` for about a day.
 - **Last rerun:** 2026-12-03, `anthropic/claude-fable-5-2`; named only `com.apple.Virtualization.Virtual` (4.1 GB, by PID).
 
+## Solved
+
 ### Measure speed gains on the live dashboard
 
 - **Task:** confirm the perf gains of the session and worktree work after it landed (session `01a23721-1740`, 2026-12-02).
-- **Context:** figures for 61 MB and 130 MB streaming came from a formula.
 - **Failed check:** no before/after timing on the running dashboard.
-- **Why:** agents never touch the live dashboard, and no benchmark replays a real session. A past-session replay (`#past/<id>` on two isolated smoke servers, `bcde906f` vs `37cd8881`) measured no gain (33.7 MB transcript: 1225 vs 1328 ms median drawn, noise at load 22–61): the page gets only 1.2–1.4 MB over the socket whatever the file size, so opening a past session does not exercise the streaming or worktree changes. The largest real transcript is 33.7 MB, so the 61 MB and 130 MB cases have no real data.
-- **Retry with:** a live replay that feeds a recorded session's deltas through a fake keeper, with a synthetic 61 MB and 130 MB transcript, plus a timing of the worktrees list, each run before and after `8911f269`; check that the transcript actually drew, since an empty pane also "loads" in 480 ms.
-- **Last rerun:** 2026-12-03, `anthropic/claude-fable-5-2`.
-
-## Solved
+- **Solved:** 2026-12-03, `anthropic/claude-opus-5-5`.
+- **What changed:** tool. `scripts/replay-bench.ts` grows a real 33.7 MB session into synthetic 61 MB and 130 MB ones, then times the load into the page's store, one streamed reply through the server's live path, and a list of 60 worktrees, on `bcde906f` and on `main` in both run orders.
+  - The worktrees list got 7–10× faster (171–278 ms to 25–27 ms), so that gain holds.
+  - Loading a 61 or 130 MB session is no faster (about 370 and 520 ms on both); the earlier difference was run order.
+  - A streamed reply sends 15–19× fewer socket bytes (0.29–0.38 MB to 0.02 MB) but takes the same processor time, so the 61 MB and 130 MB speed figures are not confirmed.
+  - Not measured: the keeper's relay and how the page draws rows.
 
 ### Watch a dashboard change live in the headless browser
 
