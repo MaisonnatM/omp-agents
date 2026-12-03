@@ -3,6 +3,10 @@
 Each update to omp-agents adds a few lines here, newest first, in everyday words.
 The dashboard shows the same lines in Settings › What's new.
 
+## 2026-12-03
+
+- Every install now gets two more skills: `ect`, which covers the whole set when you write "etc." or give a few examples, and `/skill:tldr`, a short summary in simple technical French.
+
 ## 2026-12-02
 
 - Settings › Resources opens in under a second instead of freezing the page for about ten: its memory chart no longer measures a label for every sample.
