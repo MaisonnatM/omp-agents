@@ -5,6 +5,7 @@ The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-12-03
 
+- On a stacked pull request, `/ship` now checks scope and test-first order against the PR's base branch, so files from the parent branch no longer count as out of scope.
 - Every install now gets two more skills: `ect`, which covers the whole set when you write "etc." or give a few examples, and `/skill:tldr`, a short summary in simple technical French.
 
 ## 2026-12-02
