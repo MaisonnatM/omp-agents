@@ -6,7 +6,7 @@
 /// <reference lib="dom" />
 import { ipcRenderer, webFrame } from "electron";
 import { isObject } from "../src/json";
-import { isCanvasGuestEvent, PREVIEW_CANVAS_CHANNEL } from "../src/shared/canvas";
+import { isCanvasGuestEvent, PREVIEW_CANVAS_CHANNEL, PREVIEW_CANVAS_PICKING } from "../src/shared/canvas";
 import { isPreviewSelection, isTypingTarget, PICK_MODE_KEYS, PREVIEW_ESCAPE_CHANNEL, PREVIEW_PICK_KEY_CHANNEL, PREVIEW_SELECTION_CHANNEL } from "../src/shared/desktop-bridge";
 import pick from "./dist/preview-pick.txt" with { type: "text" };
 
@@ -15,9 +15,13 @@ document.addEventListener("DOMContentLoaded", () => void webFrame.executeJavaScr
 
 // Whether Select is on, the one time the app's focus holds a pick mode key meant for the page.
 let selecting = false;
+// Whether the Canvas's Select is on in this frame, when a letter key is the Canvas's, such as V or H, not the app's.
+let canvasPicking = false;
 
 window.addEventListener("message", event => {
 	if (event.source !== window || !isObject(event.data)) return;
+	const picking: unknown = event.data[PREVIEW_CANVAS_PICKING];
+	if (typeof picking === "boolean") canvasPicking = picking;
 	const picked: unknown = event.data[PREVIEW_CANVAS_CHANNEL];
 	if (isCanvasGuestEvent(picked)) {
 		const { target, text, computed } = picked.element;
@@ -35,5 +39,7 @@ window.addEventListener("message", event => {
 window.addEventListener("keydown", event => {
 	if (event.key === "Escape" && !event.defaultPrevented) ipcRenderer.sendToHost(PREVIEW_ESCAPE_CHANNEL);
 	const plain = !event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey;
-	if (selecting && plain && !isTypingTarget(event.target) && PICK_MODE_KEYS.includes(event.key.toLowerCase())) ipcRenderer.sendToHost(PREVIEW_PICK_KEY_CHANNEL, event.key.toLowerCase());
+	if (!plain || isTypingTarget(event.target)) return;
+	const key = event.key.toLowerCase();
+	if ((selecting && PICK_MODE_KEYS.includes(key)) || (canvasPicking && /^[a-z]$/.test(key))) ipcRenderer.sendToHost(PREVIEW_PICK_KEY_CHANNEL, key);
 });

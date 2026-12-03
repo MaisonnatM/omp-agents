@@ -13,6 +13,7 @@ import {
 	type InspectedElement,
 	PREVIEW_CANVAS_CHANNEL,
 	PREVIEW_CANVAS_GLOBAL,
+	PREVIEW_CANVAS_PICKING,
 	type PreviewCanvas,
 } from "../src/shared/canvas";
 import { componentName, elementContext, outline, picking, place, showOverlay } from "./preview-overlay";
@@ -194,6 +195,7 @@ const canvas: PreviewCanvas = {
 	pick(on, outlineColor) {
 		showOverlay(outlineColor);
 		pick.set(on);
+		window.postMessage({ [PREVIEW_CANVAS_PICKING]: on }, "*");
 		placeChosen();
 	},
 	select(selector) {

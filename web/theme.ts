@@ -34,6 +34,11 @@ function onClassChange(changed: () => void): () => void {
 	return () => observer.disconnect();
 }
 
+/** The theme's CSS variable `token` on the page, such as a color, read again whenever the theme switches. */
+export function useThemeValue(token: string): string {
+	return useSyncExternalStore(onClassChange, () => getComputedStyle(document.documentElement).getPropertyValue(token).trim());
+}
+
 /** Whether the page shows dark now, read from the `.dark` class the tokens switch on, so it also follows the OS under `system`. */
 export function useDarkClass(): boolean {
 	return useSyncExternalStore(onClassChange, () => document.documentElement.classList.contains("dark"));

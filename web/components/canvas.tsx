@@ -16,7 +16,8 @@ import { cn } from "@/lib/utils";
 import { activityControl } from "../activity";
 import { SCREEN_LABELS } from "../browser-model";
 import { type CanvasFrame, type FrameSize, frameSize, pageOf } from "../canvas-model";
-import { type ShortcutId, shortcutLabels, useShortcuts } from "../shortcuts";
+import { type ShortcutId, shortcutBindings, shortcutLabels, useShortcuts } from "../shortcuts";
+import { useThemeValue } from "../theme";
 import { type Canvas, useCanvas } from "../use-canvas";
 import { useWebview } from "../use-webview";
 import { inertAround, SCREEN_ICONS, ToolbarButton } from "./browser-toolbar";
@@ -70,7 +71,8 @@ const ARROWS: Readonly<Record<string, { x: number; y: number }>> = {
 };
 /**
  * The Canvas's accent, Figma's blue: the selection's outline in the frames, the tool that is on, and the focus. The
- * Canvas's root sets `--canvas-accent` to this token for its own classes; a frame's page gets its value.
+ * Canvas's root sets `--canvas-accent` to this token for its own classes; a frame's page gets its value, again on each
+ * theme switch.
  */
 const ACCENT_TOKEN = "--aui-info";
 
@@ -151,7 +153,7 @@ export function BrowserCanvas({ view, sessionId, ports, address, screen, working
 	const canvas = useCanvas({ view, sessionId, origin, working });
 	const [mode, setMode] = useState<CanvasMode>("select");
 	const [camera, setCamera] = useState<Camera>({ x: 0, y: 0, zoom: 1 });
-	const [accent] = useState(() => getComputedStyle(document.documentElement).getPropertyValue(ACCENT_TOKEN).trim());
+	const accent = useThemeValue(ACCENT_TOKEN);
 	const rootRef = useRef<HTMLDivElement>(null);
 	const surfaceRef = useRef<HTMLDivElement>(null);
 	const { frames } = canvas.doc;
@@ -240,6 +242,13 @@ export function BrowserCanvas({ view, sessionId, ports, address, screen, working
 			pan.current = null;
 			setPanning(false);
 		},
+	};
+
+	/** The tool whose shortcut is `key`, pressed in a frame's page, which picking keeps from the app, turned on; the tool, if any. */
+	const toolKey = (key: string): CanvasMode | null => {
+		const tool = MODES.find(({ shortcut }) => shortcutBindings(shortcut).some(binding => "chord" in binding && binding.chord.key === key));
+		if (tool) setMode(tool.mode);
+		return tool?.mode ?? null;
 	};
 
 	const escape = (): void => {
@@ -351,6 +360,7 @@ export function BrowserCanvas({ view, sessionId, ports, address, screen, working
 									zoom={camera.zoom}
 									selected={canvas.selection?.frameId === frame.id}
 									onEscape={escape}
+									onToolKey={toolKey}
 								/>
 							))}
 						</div>
@@ -411,7 +421,7 @@ function AddFrameMenu({ page, onAdd }: { page: string; onAdd: (size: FrameSize) 
  * The label takes the focus too: the arrow keys move the frame, and Enter gives the focus to its page, where Tab and
  * Enter select elements.
  */
-function CanvasFrameView({ frame, canvas, origin, host, ports, picking, accent, zoom, selected, onEscape }: {
+function CanvasFrameView({ frame, canvas, origin, host, ports, picking, accent, zoom, selected, onEscape, onToolKey }: {
 	frame: CanvasFrame;
 	canvas: Canvas;
 	origin: string;
@@ -422,6 +432,7 @@ function CanvasFrameView({ frame, canvas, origin, host, ports, picking, accent, 
 	zoom: number;
 	selected: boolean;
 	onEscape: () => void;
+	onToolKey: (key: string) => CanvasMode | null;
 }) {
 	const { choice, width, height } = frameScreen(frame);
 	const [initial] = useState(() => origin + frame.path);
@@ -433,7 +444,10 @@ function CanvasFrameView({ frame, canvas, origin, host, ports, picking, accent, 
 		screen: choice,
 		ports,
 		onSelection: () => {},
-		onPickKey: () => {},
+		// Hand drags over the page, which then keeps no keys, so the focus goes to the label, where the tool keys still work.
+		onPickKey: key => {
+			if (onToolKey(key) === "hand") labelRef.current?.focus();
+		},
 		// An Escape in the page clears the selection, then leaves the page for the frame's label, so the keyboard is never stuck in it.
 		onEscape: () => {
 			if (canvas.selection) onEscape();
@@ -507,7 +521,7 @@ function CanvasFrameView({ frame, canvas, origin, host, ports, picking, accent, 
 					webview.ref.current?.focus();
 				}}
 				className={cn(
-					"absolute bottom-full left-0 flex origin-bottom-left cursor-grab items-center gap-1.5 rounded-sm pb-1 text-xs outline-none select-none focus-visible:ring-2 focus-visible:ring-(--canvas-accent)",
+					"absolute bottom-full left-0 flex origin-bottom-left cursor-grab items-center gap-1.5 rounded-sm pb-1 text-xs outline-none select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-(--canvas-accent)",
 					drag && "cursor-grabbing",
 				)}
 				style={{ width: width * zoom, height: LABEL_HEIGHT, transform: `scale(${1 / zoom})` }}
@@ -539,6 +553,8 @@ function CanvasFrameView({ frame, canvas, origin, host, ports, picking, accent, 
 					<webview
 						ref={webview.ref}
 						src={webview.src}
+						// Out of the tab order, so Tab goes from frame to frame; Enter on the label goes in, Escape comes back out.
+						tabIndex={-1}
 						partition={PREVIEW_PARTITION}
 						// Without it the guest drops every `window.open` and `target="_blank"` link; with it the shell opens them in the browser.
 						// React writes no attribute for `true` on a name it does not know, and Electron reads only the attribute's presence.
