@@ -260,8 +260,9 @@ export function FencedCode({ language, text }: { language: string | null; text: 
 const codeBlock: Components["pre"] = ({ node }) => <FencedCode {...fenceOf(node)} />;
 
 /**
- * In a session's message, a `mermaid` or `chart` fence draws as a diagram or a chart, and a valid `review-pages` or
- * `before-after` list draws nothing, since the **Review visuals** button and the **Review** tab open it; any other is a code block.
+ * In a session's message, a `mermaid`, `chart`, or `skill-map` fence draws as a diagram, a chart, or a skill map, and a
+ * valid `review-pages` or `before-after` list draws nothing, since the **Review visuals** button and the **Review** tab
+ * open it; any other is a code block.
  */
 const HIDDEN_LISTS = new Map<string, (source: string) => unknown[] | null>([
 	["review-pages", parseReviewPages],
@@ -332,10 +333,10 @@ export const AGENT_PRESET: MarkdownPreset = { remark: [remarkGfm, remarkFilePath
 /** A user's prompt, read as agent text with its skill, command, file, pull request, and session references as chips; a reference at the very start reads apart from one later, so it renders whole. */
 export const PROMPT_PRESET: MarkdownPreset = { ...AGENT_PRESET, remark: [remarkGfm, remarkPromptChips, remarkFilePaths], components: PROMPT_COMPONENTS, blocks: false };
 
-/** A settled message in a session's conversation: agent text whose `mermaid` and `chart` fences draw as visuals. */
+/** A settled message in a session's conversation: agent text whose `mermaid`, `chart`, and `skill-map` fences draw as visuals. */
 export const SESSION_AGENT_PRESET: MarkdownPreset = { ...AGENT_PRESET, components: SESSION_AGENT_COMPONENTS };
 
-/** A user's prompt in a session's conversation, whose `mermaid` and `chart` fences draw as visuals. */
+/** A user's prompt in a session's conversation, whose `mermaid`, `chart`, and `skill-map` fences draw as visuals. */
 export const SESSION_PROMPT_PRESET: MarkdownPreset = { ...PROMPT_PRESET, components: SESSION_PROMPT_COMPONENTS };
 
 /**

@@ -10,6 +10,9 @@ The dashboard shows the same lines in Settings › What's new.
 - In a ship run, an agent can no longer open or put live a pull request that changes a screen while its last reply says nobody looked at it ("no screenshot", "I didn't open it in a browser"); it has to open the page headless and attach before and after screenshots first. Changes with no screen are not affected.
 - The same goes for landing: an agent can no longer land a branch that changes a screen while its last reply says nobody looked at it.
 - HTML pages in the Artifacts tab that use UI SDK components now take the dashboard's colors, with its blue on switches that are on, and switch with it between light and dark.
+- A skill map in a conversation, such as the one a tutoring session shows, now draws as levels you can read at a glance: the topic, the overall progress, and five segments per skill with what each level means, the skill being worked on highlighted.
+- Agents started from the dashboard now know they can show a skill map this way.
+- A long chart title in a conversation now wraps onto more lines instead of being cut off.
 - **Continue all** and **Resume all** now bring sessions back one at a time and restart their turns 20 seconds apart, so a dashboard that restarted because memory ran out no longer runs out again right away.
 - Behind the scenes: the agent preview settings test loads its settings in one helper process instead of three, so it no longer times out when the computer is busy.
 - Agents now say up front how they will prove a task done (a test, a screenshot or a number) and report that result at the end, and the new-session box asks for it; in a ship run, the code-quality review also reads the plan before any code is written.

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { mermaidKind, parseChartSpec } from "./session-visuals";
+import { mermaidKind, parseChartSpec, parseSkillMap } from "./session-visuals";
 
 describe("mermaidKind", () => {
 	test("each header beautiful-mermaid draws names its kind", () => {
@@ -93,5 +93,62 @@ describe("parseChartSpec", () => {
 		expect(parse({ ...bar, data: [{ month: "Jan", desktop: 1 }] })).toEqual({ error: 'Row 1 has no "mobile".' });
 		expect(parse({ ...bar, data: [{ ...row, mobile: "2" }] })).toEqual({ error: 'Row 1\'s "mobile" must be a finite number.' });
 		expect(parseChartSpec(JSON.stringify(bar).replace("186", "1e999"))).toEqual({ error: 'Row 1\'s "desktop" must be a finite number.' });
+	});
+});
+
+describe("parseSkillMap", () => {
+	const map = {
+		topic: "SQL joins",
+		subskills: [
+			{ name: "Inner joins", level: 4 },
+			{ name: "Outer joins", level: 3, focus: true },
+			{ name: "Anti-joins", level: 0 },
+		],
+		note: "Next: outer joins with a filter.",
+	};
+	const parse = (value: object) => parseSkillMap(JSON.stringify(value));
+
+	test("a valid map parses, with focus false where it is left out and no note when there is none", () => {
+		expect(parse(map)).toEqual({
+			ok: {
+				topic: "SQL joins",
+				subskills: [
+					{ name: "Inner joins", level: 4, focus: false },
+					{ name: "Outer joins", level: 3, focus: true },
+					{ name: "Anti-joins", level: 0, focus: false },
+				],
+				note: "Next: outer joins with a filter.",
+			},
+		});
+		expect(parse({ topic: "Git", subskills: [{ name: "Rebase", level: 5 }] })).toEqual({ ok: { topic: "Git", subskills: [{ name: "Rebase", level: 5, focus: false }], note: null } });
+	});
+
+	test("a level must be a whole number from 0 to 5", () => {
+		const at = (level: unknown) => parse({ ...map, subskills: [{ name: "Joins", level }] });
+		const error = { error: 'Subskill 1\'s "level" must be a whole number from 0 to 5.' };
+		expect(at(6)).toEqual(error);
+		expect(at(-1)).toEqual(error);
+		expect(at(2.5)).toEqual(error);
+		expect(at("3")).toEqual(error);
+		expect(parse({ ...map, subskills: [{ name: "Joins" }] })).toEqual(error);
+	});
+
+	test("a map lists 1 to 12 subskills", () => {
+		const subskills = (count: number) => Array.from({ length: count }, (_, index) => ({ name: `Skill ${index + 1}`, level: 1 }));
+		const error = { error: '"subskills" must list 1 to 12 subskills.' };
+		expect(parse({ ...map, subskills: subskills(13) })).toEqual(error);
+		expect(parse({ ...map, subskills: [] })).toEqual(error);
+		expect(parse({ ...map, subskills: subskills(12) })).toMatchObject({ ok: { topic: "SQL joins" } });
+	});
+
+	test("anything but one JSON object with a topic and named subskills is refused with the rule it breaks", () => {
+		expect(parseSkillMap('{"topic": "SQL",')).toMatchObject({ error: expect.stringMatching(/^Not valid JSON: /) });
+		expect(parseSkillMap("[]")).toEqual({ error: "A skill map is one JSON object." });
+		expect(parse({ ...map, goal: 4 })).toEqual({ error: 'Unknown key "goal".' });
+		expect(parse({ ...map, topic: " " })).toEqual({ error: '"topic" must name the topic.' });
+		expect(parse({ ...map, note: 3 })).toEqual({ error: '"note" must be a string.' });
+		expect(parse({ ...map, subskills: [{ name: "Joins", level: 2, focus: "yes" }] })).toEqual({ error: 'Subskill 1\'s "focus" must be true or false.' });
+		expect(parse({ ...map, subskills: [{ name: "Joins", level: 2, color: "red" }] })).toEqual({ error: 'Subskill 1 has the unknown key "color".' });
+		expect(parse({ ...map, subskills: [{ level: 2 }] })).toEqual({ error: 'Subskill 1 needs a "name".' });
 	});
 });

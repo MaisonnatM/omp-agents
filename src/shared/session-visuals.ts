@@ -1,13 +1,14 @@
 /**
- * The fenced blocks a session's conversation draws as visuals, `mermaid` and `chart`, and the rules each source must
- * meet. The page checks a fence with these before it draws it, and the dashboard's omp extension tells the model the
- * same limits.
+ * The fenced blocks a session's conversation draws as visuals, `mermaid`, `chart`, and `skill-map`, and the rules each
+ * source must meet. The page checks a fence with these before it draws it, and the dashboard's omp extension tells the
+ * model the same limits.
  */
 import { isObject, type Parsed } from "../json";
 
 export const MAX_MERMAID_SOURCE = 20_000;
 export const MAX_CHART_SERIES = 5;
 export const MAX_CHART_ROWS = 500;
+export const MAX_SKILL_MAP_SUBSKILLS = 12;
 /** The most pages one `review-pages` list opens, each a Browser tab kept loaded in memory. */
 export const MAX_REVIEW_PAGES = 8;
 /** The most changes one `before-after` list holds. */
@@ -142,4 +143,62 @@ export function parseChartSpec(source: string): Checked<ChartSpec> {
 	const data = parseRows(raw.data, x, series.ok);
 	if ("error" in data) return data;
 	return { ok: { type: chartType, title: title ?? null, description: description ?? null, x, series: series.ok, data: data.ok } };
+}
+
+/** What each skill level means, by level: a learner's level in a subskill runs from 0 to 5. */
+export const SKILL_LEVELS = ["unaware", "heard of it", "can follow along", "can do with help", "independent", "can teach it"] as const;
+export type SkillLevel = 0 | 1 | 2 | 3 | 4 | 5;
+
+export interface Subskill {
+	name: string;
+	level: SkillLevel;
+	/** The subskill the lesson works on now. */
+	focus: boolean;
+}
+
+export interface SkillMap {
+	topic: string;
+	subskills: Subskill[];
+	note: string | null;
+}
+
+const SKILL_MAP_KEYS = ["topic", "subskills", "note"];
+const SUBSKILL_KEYS = ["name", "level", "focus"];
+const isSkillLevel = (value: unknown): value is SkillLevel => Number.isInteger(value) && (value as number) >= 0 && (value as number) < SKILL_LEVELS.length;
+const isText = (value: unknown): value is string => typeof value === "string" && value.trim() !== "";
+
+function parseSubskills(raw: unknown): Checked<Subskill[]> {
+	if (!Array.isArray(raw) || raw.length === 0 || raw.length > MAX_SKILL_MAP_SUBSKILLS) return fail(`"subskills" must list 1 to ${MAX_SKILL_MAP_SUBSKILLS} subskills.`);
+	const subskills: Subskill[] = [];
+	for (const [index, entry] of raw.entries()) {
+		const at = `Subskill ${index + 1}`;
+		if (!isObject(entry)) return fail(`${at} must be an object with "name", "level", and an optional "focus".`);
+		const extra = unknownKey(entry, SUBSKILL_KEYS);
+		if (extra !== undefined) return fail(`${at} has the unknown key "${extra}".`);
+		const { name, level, focus } = entry;
+		if (!isText(name)) return fail(`${at} needs a "name".`);
+		if (!isSkillLevel(level)) return fail(`${at}'s "level" must be a whole number from 0 to 5.`);
+		if (focus !== undefined && typeof focus !== "boolean") return fail(`${at}'s "focus" must be true or false.`);
+		subskills.push({ name, level, focus: focus ?? false });
+	}
+	return { ok: subskills };
+}
+
+/** The skill map a `skill-map` fence's JSON describes, or the first rule it breaks. */
+export function parseSkillMap(source: string): Checked<SkillMap> {
+	let raw: unknown;
+	try {
+		raw = JSON.parse(source);
+	} catch (error) {
+		return fail(`Not valid JSON: ${error instanceof Error ? error.message : String(error)}`);
+	}
+	if (!isObject(raw) || Array.isArray(raw)) return fail("A skill map is one JSON object.");
+	const extra = unknownKey(raw, SKILL_MAP_KEYS);
+	if (extra !== undefined) return fail(`Unknown key "${extra}".`);
+	const { topic, note } = raw;
+	if (!isText(topic)) return fail(`"topic" must name the topic.`);
+	if (!optionalText(note)) return fail(`"note" must be a string.`);
+	const subskills = parseSubskills(raw.subskills);
+	if ("error" in subskills) return subskills;
+	return { ok: { topic, subskills: subskills.ok, note: note?.trim() || null } };
 }

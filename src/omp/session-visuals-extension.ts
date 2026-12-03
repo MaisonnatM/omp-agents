@@ -1,7 +1,7 @@
 // omp-agents session visuals: tells a session the dashboard started which fenced blocks its conversation draws as a
-// diagram or a chart, and, on a Cursor model, where to find the dashboard's tools. The dashboard loads it with `omp -e`
-// (`withSessionVisuals` in src/dashboard-process.ts), so a session started in a terminal never reads it.
-import { MAX_BEFORE_AFTER, MAX_CHART_ROWS, MAX_CHART_SERIES, MAX_MERMAID_SOURCE, MAX_REVIEW_PAGES } from "../shared/session-visuals";
+// diagram, a chart, or a skill map, and, on a Cursor model, where to find the dashboard's tools. The dashboard loads it
+// with `omp -e` (`withSessionVisuals` in src/dashboard-process.ts), so a session started in a terminal never reads it.
+import { MAX_BEFORE_AFTER, MAX_CHART_ROWS, MAX_CHART_SERIES, MAX_MERMAID_SOURCE, MAX_REVIEW_PAGES, MAX_SKILL_MAP_SUBSKILLS, SKILL_LEVELS } from "../shared/session-visuals";
 
 /** The part of omp's `ExtensionAPI` this uses, by hand: `tsc` cannot resolve omp's own package here. */
 interface ExtensionApi {
@@ -15,9 +15,10 @@ interface ExtensionApi {
 const CURSOR_API = "cursor-agent";
 
 const VISUALS_PROMPT = [
-	"This session's conversation is shown in the omp-agents dashboard, which draws two kinds of fenced code block in a message as a picture; use one only when a diagram or a chart makes the answer clearer than text.",
+	"This session's conversation is shown in the omp-agents dashboard, which draws three kinds of fenced code block in a message as a picture; use one only when a diagram, a chart, or a skill map makes the answer clearer than text.",
 	`- \`\`\`mermaid: a flowchart (\`graph TD\` or \`flowchart LR\`, with any of TD, TB, LR, BT, RL), \`sequenceDiagram\`, \`stateDiagram-v2\`, \`classDiagram\`, or \`erDiagram\`, as the first line, in at most ${MAX_MERMAID_SOURCE.toLocaleString("en-US")} characters. Other diagram types, such as pie, gantt, and xychart, are not drawn.`,
 	`- \`\`\`chart: one JSON object, \`{"type": "bar" | "line" | "area" | "pie", "title"?: string, "description"?: string, "x": string, "series": [{"key": string, "label"?: string}], "data": [{...}]}\`, with no other keys and no comments. Each row holds exactly the \`x\` key, a string or a number, and every series key, a finite number. Keys use letters, digits, _ and -. There are 1 to ${MAX_CHART_SERIES} series and 1 to ${MAX_CHART_ROWS} rows; a pie has exactly one series, and its \`x\` names each slice.`,
+	`- \`\`\`skill-map: one JSON object, \`{"topic": string, "subskills": [{"name": string, "level": 0-5, "focus"?: boolean}], "note"?: string}\`, with no other keys and no comments: a learner's level in each subskill of a topic, such as while tutoring. Each level is a whole number: ${SKILL_LEVELS.map((name, level) => `${level} ${name}`).join(", ")}. There are 1 to ${MAX_SKILL_MAP_SUBSKILLS} subskills; \`focus\` marks the one being worked on now, and \`note\` is one short line shown under the map.`,
 	"A block that breaks these rules shows as its source with the error.",
 	`After you change something a person should look at in the app, such as a page, a dialog, or a layout, add a \`\`\`review-pages block to your reply, before any \`Suggestions:\` block: a JSON array of \`{"label": string, "url": string, "note"?: string}\`, one per page to look at, at most ${MAX_REVIEW_PAGES}. Each \`url\` is the running dev server on this computer (\`http://localhost:<port>/...\`); \`note\` says how to reach a state the address cannot open, such as "Click Settings, then open the Sync tab". The Browser shows a Review visuals button that opens each page in its own Browser tab.`,
 	`When you change how a screen looks, you must screenshot it before the change and again after, in the same state and size, and add a \`\`\`before-after block: a JSON array of \`{"title": string, "before": string, "after": string, "description"?: string}\`, one per change, at most ${MAX_BEFORE_AFTER}. \`before\` and \`after\` are absolute paths of those PNG screenshots on this computer; \`description\` says what changed in one or two sentences. Take the before screenshot first, before you edit, or from the base branch. The session's Review tab shows each pair under a wipe line, and the user sends tweak requests from it.`,
