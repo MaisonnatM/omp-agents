@@ -117,6 +117,15 @@ _Avoid_: Title bar, tab strip, browser tabs
 The sessions of the selected Workspace, as the sidebar lists them: its running, interrupted, and pinned sessions, and the ended ones under **Past**.
 _Avoid_: Session list, inbox
 
+**Merge checklist**:
+The top of an open or draft pull request's Summary tab: how many gates are left before merge, one line on what clears them, a row per Gate, and **Merge**, which waits until every gate passes.
+_Avoid_: Merge box, status checks, readiness panel
+
+**Gate**:
+One requirement of the Merge checklist, which passes or fails: Draft, Reviews, Checks, Conversations, Branch, and Files once the changed files are read.
+A failing gate opens on its actions; a passing one folds to a muted line.
+_Avoid_: Blocker, requirement, check (a CI run)
+
 
 **Workspace**:
 A repository's main checkout, or a directory outside git, that sessions run in, which the sidebar's **Workspaces** label filters by; a session in a linked git worktree counts in its repository's workspace.

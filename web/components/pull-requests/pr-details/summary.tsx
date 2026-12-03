@@ -1,4 +1,4 @@
-/** The Summary tab: what changed, reviewers and labels, the description and its editor, the checks, and the comments. */
+/** The Summary tab: the merge checklist, what changed, reviewers and labels, the description and its editor, and the comments. */
 import { IconGroup1, IconPencil, IconPlusSmall, IconTag } from "central-icons";
 import { type CSSProperties, type ReactNode, useState } from "react";
 import { MAX_PULL_REQUEST_BODY, type PullRequestDetail } from "../../../../src/shared/github";
@@ -8,8 +8,7 @@ import { LabelsField, ReviewersField, type PullRequestOptionsRead, type SavePull
 import { Reviewers } from "../avatars";
 import { PullRequestMarkdown } from "../pr-markdown";
 import { MetaRow } from "../../sheet-details";
-import { presentChecks } from "../../../pull-request-checks";
-import { Checks } from "./checks";
+import { MergeChecklist, type MergeChecklistProps } from "./merge-checklist";
 import { Comments } from "./comments";
 import { SummarySection } from "./section";
 import { WhatChanged } from "./what-changed";
@@ -101,6 +100,8 @@ interface SummaryProps {
 	options: PullRequestOptionsRead;
 	save: SavePullRequest;
 	send: SendPullRequest;
+	/** What the **Merge checklist** needs beyond the details' own. */
+	checklist: Omit<MergeChecklistProps, "detail" | "options" | "save" | "send">;
 }
 
 /** The trigger of a field that holds nothing yet: a quiet add control in place of a row that would read "None". */
@@ -111,10 +112,11 @@ function AddField({ name }: { name: string }) {
 const ADD_BUTTON = "h-6 px-1.5 text-xs font-normal";
 
 /**
- * The Summary tab: what changed, then reviewers and labels while it has any, the description, the checks, and the
- * comments. An empty reviewers or labels field folds into an add control under the outline.
+ * The Summary tab: the merge checklist while the pull request can still merge, what changed, then labels and, once it
+ * is merged or closed, reviewers while it has any, the description, and the comments the checklist does not list. An
+ * empty reviewers or labels field folds into an add control under the outline.
  */
-export function Summary({ detail, options, save, send }: SummaryProps) {
+export function Summary({ detail, options, save, send, checklist }: SummaryProps) {
 	const reviewers = (children: ReactNode, className?: string) => (
 		<ReviewersField pr={detail} options={options} onChange={(change, reviewers) => save(change, { reviewers })} className={className}>
 			{children}
@@ -125,13 +127,16 @@ export function Summary({ detail, options, save, send }: SummaryProps) {
 			{children}
 		</LabelsField>
 	);
-	const hasReviewers = detail.reviewers.length > 0;
+	const open = detail.state === "open" || detail.state === "draft";
+	// The checklist's Reviews gate lists the reviewers and requests reviews while it shows.
+	const hasReviewers = open || detail.reviewers.length > 0;
 	const hasLabels = detail.labels.length > 0;
 	return (
 		<div>
+			{open && <MergeChecklist detail={detail} options={options} save={save} send={send} {...checklist} />}
 			<WhatChanged detail={detail} />
 			<section className="space-y-2 px-4 pt-2.5 pb-1" aria-label="Pull request metadata">
-				{hasReviewers && (
+				{hasReviewers && !open && (
 					<MetaRow icon={IconGroup1} label="Reviewers">
 						{reviewers(<Reviewers reviewers={detail.reviewers} />)}
 					</MetaRow>
@@ -149,10 +154,7 @@ export function Summary({ detail, options, save, send }: SummaryProps) {
 				)}
 			</section>
 			<Description detail={detail} save={save} />
-			<SummarySection title="Checks" defaultOpen={false}>
-				{detail.checkRuns.length === 0 ? <p className="text-xs text-muted-foreground">No checks reported.</p> : <Checks summary={presentChecks(detail.checkRuns)} />}
-			</SummarySection>
-			<Comments detail={detail} save={save} send={send} />
+			<Comments detail={detail} save={save} send={send} withoutOpenThreads={open} />
 		</div>
 	);
 }
