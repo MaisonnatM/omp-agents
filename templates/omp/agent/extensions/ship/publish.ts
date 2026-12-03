@@ -1,4 +1,5 @@
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { parseEnv } from "node:util";
 import { type GhCredential, rejectedCredential, TOKEN_VARIABLE } from "../github/runner";
@@ -110,37 +111,20 @@ function missingReview(reviews: Reviews, stage: Stage): ReviewStage | undefined 
 }
 
 /**
- * A reader returning the text of a paths file from the top of the checkout holding `dir`, or `undefined` when it has none.
- * A linked worktree without the file reads its main checkout's, so a paths file kept out of git, in `.git/info/exclude`, covers every worktree.
+ * A reader returning the text of a `.omp` file from the top of the checkout holding `dir`, or `undefined` when it has none.
+ * A linked worktree without the file reads its main checkout's, the parent of git's common directory, so a file kept out of git, in `.git/info/exclude`, covers every worktree.
  */
-export function checkoutReader(dir: string): (pathsFile: string) => string | undefined {
-	let root: string | undefined;
-	for (let at = dir; ; at = dirname(at)) {
-		if (existsSync(join(at, ".git"))) {
-			root = at;
-			break;
-		}
-		if (dirname(at) === at) break;
-	}
-	const roots = root === undefined ? [] : [root];
-	const main = root === undefined ? undefined : mainCheckoutOf(root);
-	if (main !== undefined) roots.push(main);
-	return pathsFile => {
+export function checkoutReader(dir: string): (file: string) => string | undefined {
+	const git = spawnSync("git", ["rev-parse", "--path-format=absolute", "--show-toplevel", "--git-common-dir"], { cwd: dir, encoding: "utf8" });
+	const [top, common] = git.status === 0 ? git.stdout.split("\n") : [];
+	const roots = top && common ? [...new Set([top, dirname(common)])] : [];
+	return file => {
 		for (const at of roots) {
-			const file = join(at, pathsFile);
-			if (existsSync(file)) return readFileSync(file, "utf8");
+			const path = join(at, file);
+			if (existsSync(path)) return readFileSync(path, "utf8");
 		}
 		return undefined;
 	};
-}
-
-/** The main checkout of the linked worktree at `root`, read from its `.git` file's `gitdir: <main>/.git/worktrees/<name>`, or `undefined` for a main checkout. */
-function mainCheckoutOf(root: string): string | undefined {
-	const git = join(root, ".git");
-	if (!statSync(git).isFile()) return undefined;
-	const gitdir = /^gitdir: (.+)$/m.exec(readFileSync(git, "utf8"))?.[1]?.trim();
-	const at = gitdir?.lastIndexOf("/.git/worktrees/") ?? -1;
-	return gitdir !== undefined && at > 0 ? gitdir.slice(0, at) : undefined;
 }
 
 /**

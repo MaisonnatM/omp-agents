@@ -196,13 +196,16 @@ const checkouts: string[] = [];
 afterAll(() => { for (const dir of checkouts) rmSync(dir, { recursive: true, force: true }); });
 /**
  * A checkout of the test's own, with `reviewPaths` as its `.omp/review-paths` and `uiPaths` as its `.omp/ui-paths` when given, so this repository's files reach no test.
- * With `mainCheckout` it is a linked worktree of that checkout, whose `.git` is a file.
+ * With `mainCheckout` it is a linked worktree of that checkout, whose `.omp` files git does not track.
  */
 function checkout(reviewPaths?: string, uiPaths?: string, mainCheckout?: string): string {
 	const dir = mkdtempSync(join(tmpdir(), "ship-checkout-"));
 	checkouts.push(dir);
-	if (mainCheckout) writeFileSync(join(dir, ".git"), `gitdir: ${join(mainCheckout, ".git/worktrees", basename(dir))}\n`);
-	else mkdirSync(join(dir, ".git"));
+	const git = (...args: string[]) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...args], { stdio: "ignore" });
+	if (mainCheckout) {
+		git("-C", mainCheckout, "commit", "-q", "--allow-empty", "-m", "base");
+		git("-C", mainCheckout, "worktree", "add", "-q", "--detach", dir);
+	} else git("init", "-q", dir);
 	mkdirSync(join(dir, ".omp"));
 	if (reviewPaths !== undefined) writeFileSync(join(dir, ".omp/review-paths"), reviewPaths);
 	if (uiPaths !== undefined) writeFileSync(join(dir, ".omp/ui-paths"), uiPaths);

@@ -182,6 +182,20 @@ describe("land", () => {
 			const r = uiRepo(false);
 			expect(await land({ cwd: r.feature, divergence: "None", entries: uiEdit })).toMatchObject({ kind: "landed" });
 		});
+
+		test("in a linked worktree without .omp/ui-paths follows the main checkout's untracked one, and the worktree's own wins", async () => {
+			const r = repo({ checks: ["true"] });
+			writeFileSync(join(r.clone, ".omp/ui-paths"), "web/**\n");
+			mkdirSync(join(r.clone, ".git/info"), { recursive: true });
+			writeFileSync(join(r.clone, ".git/info/exclude"), ".omp/\n");
+			mkdirSync(join(r.feature, "web"));
+			writeFileSync(join(r.feature, "web/settings.tsx"), "export {};\n");
+			git(r.feature, "add", "-A");
+			git(r.feature, "commit", "-qm", "ui");
+			expect(await land({ cwd: r.feature, divergence: "None", entries: uiEdit })).toMatchObject({ kind: "refused", reason: expect.stringContaining("`web/settings.tsx`") });
+			writeFileSync(join(r.feature, ".omp/ui-paths"), "docs/**\n");
+			expect(await land({ cwd: r.feature, divergence: "None", entries: uiEdit })).toMatchObject({ kind: "landed" });
+		});
 	});
 });
 
