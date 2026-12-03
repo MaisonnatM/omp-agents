@@ -572,6 +572,7 @@ export class Dashboard {
 					processWatch: this.#processWatch,
 					processSettings: this.#processSettings,
 					resourceHistory: this.#resourceHistory,
+					waiting: () => [...this.#runner.waiting(), ...this.#scheduledRunner.waiting()].toSorted((a, b) => a.since - b.since),
 					knownWorkspaces: () => this.knownWorkspaces(),
 					workspaceCwds: () => this.#workspaceCwds(),
 					views: this.#views,

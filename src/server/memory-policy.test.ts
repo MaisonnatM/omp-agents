@@ -47,6 +47,8 @@ const input = (pressure: Pressure | null, parts: Partial<PolicyInput>): PolicyIn
 	sessions: [],
 	items: [],
 	strays: [],
+	load: null,
+	heldForLoad: false,
 	...parts,
 });
 
@@ -87,6 +89,19 @@ describe("decide", () => {
 		]);
 		expect(named(decision.stops)).toEqual(["stray k2 warn", "stray k1 warn", "item big warn", "item small warn"]);
 		expect(decision.holdsUnattended).toBe("Memory is under pressure, so unattended work waits until it eases.");
+	});
+
+	test("a load of two per core holds unattended work under normal pressure until it falls under one and a half, and stops nothing", () => {
+		const load = (average: number) => ({ average, cores: 12, at: NOW });
+		const busy = "The computer is busy, so unattended work waits until its load eases.";
+		const idle = { settings: { stopIdleAfterMinutes: 30, stopIdleSessionsAfterHours: 24 }, sessions: [session("a", 10)], items: [item("dev", ["a"], 100)] };
+		expect(decide(input("normal", { ...idle, load: load(23.9) })).holdsUnattended).toBeNull();
+		const held = decide(input("normal", { ...idle, load: load(24) }));
+		expect(held).toMatchObject({ holdsUnattended: busy, heldForLoad: true, stops: [] });
+		expect(decide(input("normal", { load: load(18), heldForLoad: true })).holdsUnattended).toBe(busy);
+		expect(decide(input("normal", { load: load(17.9), heldForLoad: true })).holdsUnattended).toBeNull();
+		// Memory's reason wins while both hold, and the load hold carries on under it.
+		expect(decide(input("warn", { load: load(30) }))).toMatchObject({ holdsUnattended: "Memory is under pressure, so unattended work waits until it eases.", heldForLoad: true });
 	});
 
 	test("pressure never ends a session, private or not, however long it has been settled", () => {

@@ -1,12 +1,12 @@
-/** Settings › Resources: this Mac's memory now and over the last day, who holds it with a stop for each, what stops next under pressure, and the automatic stops. */
+/** Settings › Resources: this Mac's memory and load now and over the last day, the unattended work that waits for them, who holds memory with a stop for each, what stops next under pressure, and the automatic stops. */
 import { lazy, Suspense } from "react";
-import type { AutoStop, Footprint, LadderEntry, MemoryReading } from "../../../src/shared/resources";
+import { type AutoStop, type Footprint, LOAD_HOLD_PER_CORE, type LadderEntry, type LoadReading, type MemoryReading, type WaitingWork } from "../../../src/shared/resources";
 import { Button } from "@/components/ui/button";
 import { age, formatBytes } from "../../labels";
 import { ownerKey, ownerKind, ownerName, PRESSURE_LABEL, PRESSURE_TONE, resourceHistoryStore, resourcesStore, stopOwner } from "../../resources";
 import { useAction } from "../../use-action";
 import { useDashboardActions } from "../dashboard-context";
-import { TONE_CLASS } from "../gauge-tile";
+import { TONE_CLASS, type Tone } from "../gauge-tile";
 import { ErrorText, Section } from "./editor";
 import { Count, RowHead, Table, Text } from "./table";
 
@@ -27,28 +27,56 @@ const BECAUSE_LABEL: Record<AutoStop["because"], string> = {
 	unknown: "Idle",
 };
 
-function Now({ reading }: { reading: MemoryReading | null }) {
+const WAITING_LABEL: Record<WaitingWork["kind"], string> = {
+	routine: "Routine run",
+	start: "Scheduled session",
+	message: "Scheduled message",
+	continue: "Automatic continue",
+};
+
+function Now({ reading, load }: { reading: MemoryReading | null; load: LoadReading | null }) {
 	const pressure = reading?.pressure ?? "unknown";
 	const known = reading !== null && pressure !== "unknown";
-	const figures: [string, string][] = [
-		["In use", known ? `${formatBytes(reading.totalBytes - reading.availableBytes)} of ${formatBytes(reading.totalBytes)}` : "—"],
-		["Swap used", known ? formatBytes(reading.swapUsedBytes) : "—"],
-		["Swapped out", known ? `${formatBytes(reading.swapOutBytesPerMin)} a minute` : "—"],
+	const figures: [string, string, Tone][] = [
+		["Load", load ? `${load.average.toFixed(1)} on ${load.cores} cores` : "—", load && load.average >= LOAD_HOLD_PER_CORE * load.cores ? "low" : "ok"],
+		["In use", known ? `${formatBytes(reading.totalBytes - reading.availableBytes)} of ${formatBytes(reading.totalBytes)}` : "—", "ok"],
+		["Swap used", known ? formatBytes(reading.swapUsedBytes) : "—", "ok"],
+		["Swapped out", known ? `${formatBytes(reading.swapOutBytesPerMin)} a minute` : "—", "ok"],
 	];
 	return (
-		<Section meta="Pressure is read every 15 seconds from macOS. Under high pressure the dashboard stops one idle thing a tick, under critical three, and never a busy session.">
-			<dl className="grid gap-x-8 gap-y-4 sm:grid-cols-4">
+		<Section meta="Pressure and load are read every 15 seconds. Under high pressure the dashboard stops one idle thing a tick, under critical three, and never a busy session; load only makes unattended work wait.">
+			<dl className="flex flex-wrap gap-x-10 gap-y-4">
 				<div>
 					<dt className="text-xs text-muted-foreground">Pressure</dt>
 					<dd className={`mt-1 text-xl font-medium ${TONE_CLASS[PRESSURE_TONE[pressure]].text}`}>{PRESSURE_LABEL[pressure]}</dd>
 				</div>
-				{figures.map(([label, value]) => (
+				{figures.map(([label, value, tone]) => (
 					<div key={label}>
 						<dt className="text-xs text-muted-foreground">{label}</dt>
-						<dd className="mt-1 text-sm font-medium tabular-nums">{value}</dd>
+						<dd className={`mt-1 whitespace-nowrap text-sm font-medium tabular-nums ${TONE_CLASS[tone].text}`}>{value}</dd>
 					</div>
 				))}
 			</dl>
+		</Section>
+	);
+}
+
+function Waiting({ holds, waiting }: { holds: string | null; waiting: WaitingWork[] }) {
+	return (
+		<Section title="What waits to start" meta={holds ?? "Routine runs and scheduled sends wait here while the computer is overloaded."}>
+			{waiting.length === 0 ? (
+				<p className="text-sm text-muted-foreground">{holds ? "Nothing waits yet." : `Nothing waits. Unattended work starts on time while memory pressure is normal and the load is under ${LOAD_HOLD_PER_CORE} per core.`}</p>
+			) : (
+				<Table label="Unattended work that waits to start" columns={["Work", "Kind", "Waiting"]} textColumns={2}>
+					{waiting.map((work, index) => (
+						<tr key={`${index}:${work.kind}:${work.since}`}>
+							<RowHead className="max-w-80 truncate" tooltip={work.label}>{work.label}</RowHead>
+							<Text muted>{WAITING_LABEL[work.kind]}</Text>
+							<Count tooltip={`Due ${new Date(work.since).toLocaleString()}`}>{age(work.since)}</Count>
+						</tr>
+					))}
+				</Table>
+			)}
 		</Section>
 	);
 }
@@ -158,8 +186,9 @@ export function ResourcesTab({ active }: { active: boolean }) {
 	const view = read?.data ?? null;
 	return (
 		<>
-			<Now reading={view?.reading ?? null} />
+			<Now reading={view?.reading ?? null} load={view?.load ?? null} />
 			{error && <ErrorText>Cannot read memory. {error}</ErrorText>}
+			<Waiting holds={view?.holds ?? null} waiting={view?.waiting ?? []} />
 			<History active={active} />
 			<Footprints footprints={view?.footprints ?? []} />
 			<Ladder ladder={view?.ladder ?? []} />

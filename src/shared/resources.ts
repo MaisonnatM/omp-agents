@@ -54,12 +54,39 @@ export interface LadderEntry {
 	memoryBytes: number;
 }
 
+/** The computer's CPU load: the one-minute load average, and how many cores share it. */
+export interface LoadReading {
+	average: number;
+	cores: number;
+	at: number;
+}
+
+/** From this one-minute load per core up, unattended work waits. */
+export const LOAD_HOLD_PER_CORE = 2;
+/** A hold for load lasts until the one-minute load per core falls under this, so it does not flap. */
+export const LOAD_RELEASE_PER_CORE = 1.5;
+
+/** Unattended work that waits to start while the dashboard holds it: a routine's queued run, or a scheduled send whose time came. */
+export interface WaitingWork {
+	kind: "routine" | "start" | "message" | "continue";
+	/** The routine's name, the new session's folder, the message's first line, or the provider whose limit or fault the continue follows. */
+	label: string;
+	/** When it was due to start. */
+	since: number;
+}
+
 /** Everything `GET /api/resources` answers. */
 export interface ResourcesView {
 	reading: MemoryReading | null;
+	/** The last load reading; `null` before the first sample. */
+	load: LoadReading | null;
 	footprints: Footprint[];
 	ladder: LadderEntry[];
 	stops: AutoStop[];
+	/** Why unattended work waits now, memory pressure or load; `null` when it may start. */
+	holds: string | null;
+	/** The unattended work that waits, oldest first; empty while nothing holds it. */
+	waiting: WaitingWork[];
 }
 
 /** One minute of history: the reading, the memory each owner class held, and the Jetsam events since the last sample. */

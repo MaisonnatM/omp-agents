@@ -10,7 +10,7 @@ So a send never moves when `omp usage` later reports another reset time.
 A send's `state` is `waiting`, `sending` from its claim until it reaches omp, or `failed` with the error and its time; a send that reaches omp leaves the file.
 
 `src/server/scheduled-runner.ts` sends them.
-Its `tick` runs on the minute tick, before the routine runner's, only on the server that owns the unattended work, and sends each due waiting send in turn.
+Its `tick` runs on the minute tick, before the routine runner's, only on the server that owns the unattended work, and sends each due waiting send in turn while unattended work may start; under memory pressure or load the rest wait for a later tick, as [Unattended work waits on memory and load](session-processes.md#unattended-work-waits-on-memory-and-load) says.
 `sendNow` sends one at once on whichever server the page talks to, a failed one too.
 Either way the runner first claims the send and writes `sending` to the file at once, so a second tick or another server never sends it twice.
 Claiming holds the shared file's ownership lock across the read, state change, and successful replacement.

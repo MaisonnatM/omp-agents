@@ -117,6 +117,7 @@ export function unattendedWork(deps: UnattendedWorkDeps): UnattendedWork {
 		reach,
 		now: Date.now,
 		onChange: () => broadcasts.pushList("scheduled"),
+		holdsUnattended: deps.holdsUnattended,
 	});
 	const autoContinue = new AutoContinue({
 		file: scheduled,

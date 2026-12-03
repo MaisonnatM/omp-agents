@@ -5,6 +5,8 @@
  */
 import { errorText } from "../json";
 import type { LiveSession } from "../live-session";
+import { displayPath } from "../paths";
+import type { WaitingWork } from "../shared/resources";
 import { CONTINUE_PROMPT, isDueSend, type ScheduledTarget } from "../shared/scheduled";
 import type { StartRequest, StartResult } from "../shared/sessions";
 import type { ScheduledFile } from "./scheduled-file";
@@ -20,6 +22,8 @@ export interface ScheduledRunnerDeps {
 	now(): number;
 	/** The scheduled sends changed; every socket should hear them. */
 	onChange(): void;
+	/** Why unattended work waits now, such as memory pressure or load; `null` when a due send may go. */
+	holdsUnattended(): string | null;
 }
 
 export const STOPPED_WHILE_SENDING = "The dashboard stopped while it sent this. Check the session before you send it again.";
@@ -40,15 +44,27 @@ export class ScheduledRunner {
 		if (stranded.length > 0) this.#deps.onChange();
 	}
 
-	/** Sends every send whose time came, soonest first. */
+	/** Sends every send whose time came, soonest first, while unattended work may start; the rest wait for a later tick. */
 	async tick(): Promise<void> {
 		const { file, now } = this.#deps;
 		file.reload();
 		const at = now();
-		for (const send of file.value.filter(candidate => isDueSend(candidate, at))) await this.sendNow(send.id);
+		for (const send of file.value.filter(candidate => isDueSend(candidate, at))) {
+			if (this.#deps.holdsUnattended() !== null) return;
+			await this.sendNow(send.id);
+		}
 	}
 
-	/** Sends `id` now, whatever its time, or tries a failed one again; a send already under way sends once. */
+	/** The waiting sends whose time came, soonest first, which the Resources page lists while unattended work waits. */
+	waiting(): WaitingWork[] {
+		const at = this.#deps.now();
+		return this.#deps.file.value
+			.filter(send => isDueSend(send, at))
+			.toSorted((a, b) => a.at - b.at)
+			.map(({ target, at: since }) => ({ kind: target.kind, label: labelOf(target), since }));
+	}
+
+	/** Sends `id` now, whatever its time and whatever holds unattended work, or tries a failed one again; a send already under way sends once. */
 	async sendNow(id: string): Promise<void> {
 		const { file, now, onChange } = this.#deps;
 		const send = file.claim(id);
@@ -78,6 +94,22 @@ export class ScheduledRunner {
 				const unhandled: never = target;
 				return unhandled;
 			}
+		}
+	}
+}
+
+/** How the Resources page names a send that waits: the new session's folder, the message's first line, or the continue's provider. */
+function labelOf(target: ScheduledTarget): string {
+	switch (target.kind) {
+		case "start":
+			return displayPath(target.request.cwd);
+		case "message":
+			return target.text.trim().split("\n")[0] ?? "";
+		case "continue":
+			return target.provider;
+		default: {
+			const unhandled: never = target;
+			return unhandled;
 		}
 	}
 }
