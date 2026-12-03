@@ -14,7 +14,250 @@
 			"cwds": [
 				"@FIXTURE@/repos/yampa"
 			],
-			"error": "gh: HTTP 502"
+			"pullRequests": [
+				{
+					"owner": "yampa-ai",
+					"repo": "yampa",
+					"number": 7935,
+					"title": "feat(contacts): add the Contacts console",
+					"head": "feat/contacts-console",
+					"base": "feat/contacts-base",
+					"author": {
+						"login": "user-282167",
+						"avatarUrl": null
+					},
+					"reviewers": [],
+					"review": "none",
+					"checks": "pending",
+					"approvalRequired": false,
+					"failingChecks": [],
+					"conflicts": false,
+					"additions": 1573,
+					"deletions": 19,
+					"source": {
+						"added": 936,
+						"removed": 15,
+						"files": 27,
+						"others": 8
+					},
+					"unresolved": {
+						"count": 0,
+						"exact": true,
+						"bots": 0
+					},
+					"viewerApproved": false,
+					"labels": [
+						"front",
+						"type: feat"
+					],
+					"state": "draft",
+					"role": "author",
+					"stackedOn": "feat/contacts-base",
+					"behind": false,
+					"createdAt": 1796291544000,
+					"updatedAt": 1796292188000,
+					"conversations": 0,
+					"headOid": "2d4dfd1cec0996d88dcf1288903c9fa1019668af",
+					"baseOid": "b7e78b0a0400fd9c9190066bf1d0bed0aebdee8d"
+				},
+				{
+					"owner": "yampa-ai",
+					"repo": "yampa",
+					"number": 7867,
+					"title": "refactor(front): fix Input and Textarea restyles instead of suppressing them",
+					"head": "front-restyle-input",
+					"base": "front-lint-zero-warnings",
+					"author": {
+						"login": "user-282167",
+						"avatarUrl": null
+					},
+					"reviewers": [],
+					"review": "none",
+					"checks": "failing",
+					"approvalRequired": false,
+					"failingChecks": [
+						"lint"
+					],
+					"conflicts": false,
+					"additions": 60,
+					"deletions": 90,
+					"source": {
+						"added": 60,
+						"removed": 90,
+						"files": 17,
+						"others": 0
+					},
+					"unresolved": {
+						"count": 0,
+						"exact": true,
+						"bots": 0
+					},
+					"viewerApproved": false,
+					"labels": [
+						"front",
+						"type: refactor"
+					],
+					"state": "draft",
+					"role": "author",
+					"stackedOn": "front-lint-zero-warnings",
+					"behind": false,
+					"createdAt": 1796118009000,
+					"updatedAt": 1796291945000,
+					"conversations": 0,
+					"headOid": "f1b85c1c8b94fbd6615efbd35ced855dfc7e0795",
+					"baseOid": "5e4f99604afb5347c649d924c1db1d02a5796e7a"
+				},
+				{
+					"owner": "yampa-ai",
+					"repo": "yampa",
+					"number": 7910,
+					"title": "fix(actions): readable option names for action config selects",
+					"head": "fix/action-config-option-names",
+					"base": "main",
+					"author": {
+						"login": "user-282167",
+						"avatarUrl": null
+					},
+					"reviewers": [
+						{
+							"login": "user-e83a9e",
+							"avatarUrl": null,
+							"state": "commented"
+						},
+						{
+							"login": "user-c4235c",
+							"avatarUrl": null,
+							"state": "approved"
+						}
+					],
+					"review": "approved",
+					"checks": "pending",
+					"approvalRequired": false,
+					"failingChecks": [],
+					"conflicts": false,
+					"additions": 387,
+					"deletions": 218,
+					"source": {
+						"added": 350,
+						"removed": 218,
+						"files": 20,
+						"others": 1
+					},
+					"unresolved": {
+						"count": 1,
+						"exact": true,
+						"bots": 1
+					},
+					"viewerApproved": false,
+					"labels": [
+						"front",
+						"type: fix"
+					],
+					"state": "open",
+					"role": "author",
+					"stackedOn": null,
+					"behind": false,
+					"createdAt": 1796205916000,
+					"updatedAt": 1796291878000,
+					"conversations": 9,
+					"headOid": "81f34645725fd07c519f96ec3fd92f6b23dae64e",
+					"baseOid": "b49812db455ded76c9f9a25ff3a9086cecad2e5d"
+				},
+				{
+					"owner": "yampa-ai",
+					"repo": "yampa",
+					"number": 7874,
+					"title": "refactor(front): fix Label and FormItem restyles with variants",
+					"head": "front-restyle-label",
+					"base": "front-lint-zero-warnings",
+					"author": {
+						"login": "user-282167",
+						"avatarUrl": null
+					},
+					"reviewers": [],
+					"review": "none",
+					"checks": "failing",
+					"approvalRequired": false,
+					"failingChecks": [
+						"lint"
+					],
+					"conflicts": false,
+					"additions": 29,
+					"deletions": 41,
+					"source": {
+						"added": 29,
+						"removed": 41,
+						"files": 9,
+						"others": 0
+					},
+					"unresolved": {
+						"count": 0,
+						"exact": true,
+						"bots": 0
+					},
+					"viewerApproved": false,
+					"labels": [
+						"front",
+						"type: refactor"
+					],
+					"state": "draft",
+					"role": "author",
+					"stackedOn": "front-lint-zero-warnings",
+					"behind": false,
+					"createdAt": 1796122088000,
+					"updatedAt": 1796291872000,
+					"conversations": 0,
+					"headOid": "2ec50757eb3d7ada18f6b7acae3b5f6cff57d625",
+					"baseOid": "5e4f99604afb5347c649d924c1db1d02a5796e7a"
+				},
+				{
+					"owner": "yampa-ai",
+					"repo": "yampa",
+					"number": 7873,
+					"title": "refactor(front): fix PopoverTrigger and CollapsibleTrigger restyles",
+					"head": "front-restyle-popover",
+					"base": "front-lint-zero-warnings",
+					"author": {
+						"login": "user-282167",
+						"avatarUrl": null
+					},
+					"reviewers": [],
+					"review": "none",
+					"checks": "failing",
+					"approvalRequired": false,
+					"failingChecks": [
+						"lint"
+					],
+					"conflicts": false,
+					"additions": 154,
+					"deletions": 95,
+					"source": {
+						"added": 154,
+						"removed": 95,
+						"files": 14,
+						"others": 0
+					},
+					"unresolved": {
+						"count": 0,
+						"exact": true,
+						"bots": 0
+					},
+					"viewerApproved": false,
+					"labels": [
+						"front",
+						"type: refactor"
+					],
+					"state": "draft",
+					"role": "author",
+					"stackedOn": "front-lint-zero-warnings",
+					"behind": false,
+					"createdAt": 1796120795000,
+					"updatedAt": 1796291825000,
+					"conversations": 0,
+					"headOid": "f18b33d24e7a943d17aa777638ae88fafc9afd64",
+					"baseOid": "5e4f99604afb5347c649d924c1db1d02a5796e7a"
+				}
+			]
 		}
 	],
 	"unmatched": []
