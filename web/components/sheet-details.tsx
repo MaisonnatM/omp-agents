@@ -24,16 +24,11 @@ export function DetailSection({ title, children }: { title: ReactNode; children:
 	);
 }
 
-/** A property row's grid: its name in a narrow column, then its value; a row that folds open keeps its body in the value's column. */
-export const META_ROW = "grid min-h-7 min-w-0 grid-cols-[6rem_minmax(0,1fr)] items-center gap-2 text-xs sm:min-h-6";
-/** A property row's name, after its icon. */
-export const META_ROW_LABEL = "flex items-center gap-1.5";
-
 /** A property of the details: its icon and name in a narrow column, then its value, usually a picker that changes it. */
 export function MetaRow({ icon: Icon, label, children }: { icon: IconComponent; label: string; children: ReactNode }) {
 	return (
-		<div className={META_ROW}>
-			<span className={cn(META_ROW_LABEL, "text-muted-foreground")}>
+		<div className="grid min-h-7 min-w-0 grid-cols-[6rem_minmax(0,1fr)] items-center gap-2 text-xs sm:min-h-6">
+			<span className="flex items-center gap-1.5 text-muted-foreground">
 				<Icon aria-hidden className="size-3.5" />
 				{label}
 			</span>

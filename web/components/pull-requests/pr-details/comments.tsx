@@ -100,8 +100,7 @@ function FoldedBar({ author, reason, open, onToggle }: { author: string; reason:
 	);
 }
 
-/** One review thread: its comments, its resolve toggle, and its reply composer; Summary's **Merge checklist** lists the open ones. */
-export function ThreadCard({ detail, thread, save, send }: ThreadProps) {
+function ThreadCard({ detail, thread, save, send }: ThreadProps) {
 	const folded = thread.resolved || thread.dismissed;
 	const [open, setOpen] = useState(!folded);
 	const [root, ...replies] = thread.comments;
@@ -154,18 +153,16 @@ interface CommentsProps {
 	detail: PullRequestDetail;
 	save: SavePullRequest;
 	send: SendPullRequest;
-	/** Leaves out the open threads, which the **Merge checklist** above lists. */
-	withoutOpenThreads?: boolean;
 }
 
 /** Which conversations Summary's **Comments** and a row's comments card leave out, which the browser keeps. */
 export const useCommentFilter = () => useStoredState("omp-agents.pr-comment-filter", decodeCommentFilter, JSON.stringify);
 
-export function Comments({ detail, save, send, withoutOpenThreads = false }: CommentsProps) {
+export function Comments({ detail, save, send }: CommentsProps) {
 	const [filter, setFilter] = useCommentFilter();
 	const [order, setOrder] = useState<"newest" | "oldest">("newest");
 	const [shown, setShown] = useState(10);
-	const items = withoutOpenThreads ? conversationItems(detail).filter(item => item.kind !== "thread" || item.thread.resolved) : conversationItems(detail);
+	const items = conversationItems(detail);
 	const filtered = filterConversations(items, filter);
 	const { visible, hidden } = pageConversations(filtered, shown, order);
 	const count = items.reduce((sum, item) => sum + item.comments.length, 0);
