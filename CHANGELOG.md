@@ -5,6 +5,8 @@ The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-12-03
 
+- **Continue all** and **Resume all** now bring sessions back one at a time and restart their turns 20 seconds apart, so a dashboard that restarted because memory ran out no longer runs out again right away.
+- Behind the scenes: the agent preview settings test loads its settings in one helper process instead of three, so it no longer times out when the computer is busy.
 - Agents now say up front how they will prove a task done (a test, a screenshot or a number) and report that result at the end, and the new-session box asks for it; in a ship run, the code-quality review also reads the plan before any code is written.
 - Agents can now open and screenshot local pages, such as a smoke dashboard or a yampa dev server, with `scripts/browse.ts`; it also lists the page's console errors and failed requests. Obscura can't reach localhost and the Chrome DevTools tools are broken right now.
 - A pull request whose CI or review comments still fail after 3 fix rounds now stops the agent, which proposes splitting the pull request or running the failing CI jobs locally before it pushes again. While fixing CI, the agent can only push once a test, typecheck or lint passed after its last change.
