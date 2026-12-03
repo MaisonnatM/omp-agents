@@ -116,6 +116,21 @@ With `--agent` it keeps the automation flags and passes with `reconcile: 0 rows 
 A smoke server records only while it holds `server.lock`, so run it against a server on isolated state.
 `scripts/activity-bench.ts --rows <n> --runs <n>` times the store's appends and the 90-day read on a throwaway database.
 
+## Replay bench
+
+`scripts/replay-bench.ts` replays a large live session through the server's transcript path and the page's store, headless, and times the worktrees list.
+
+```sh
+bun scripts/replay-bench.ts [--sizes 61,130] [--runs 5] [--seed <omp session .jsonl>] [--tokens 2000] [--token-ms 1] [--worktrees 60]
+```
+
+For each size in MB it writes a throwaway session file by repeating the seed's messages with fresh ids and timestamps; the seed defaults to a committed smoke fixture, so it runs on any machine, and a real session under `~/.omp/agent/sessions` makes the bytes more realistic.
+It times the file's first read until the page's store holds every item, one reply of `--tokens` tokens streamed as omp's events until the store holds its whole text, and the settle once the finished message reaches the file.
+A checkout with the delta assembler streams omp's delta frames through it; an older one gets omp's whole frames, as its server asked omp for.
+Every case fails instead of reporting a time when the store holds the wrong item count or reply text, or the list misses a worktree, so an empty pane cannot pass as a fast one.
+It prints the median and p90 of `--runs` runs per case, the bytes the socket would carry, and the load average.
+To compare two commits, run the same script in a worktree of each, under `heavy.py`, with the same arguments.
+
 ## Smoke proof
 
 A smoke server serves the code it started with, so a check against a server started before the last edit, or from another worktree, proves nothing about the edit.
