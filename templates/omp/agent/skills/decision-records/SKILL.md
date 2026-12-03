@@ -1,11 +1,11 @@
 ---
 name: decision-records
-description: Keep a project's decision records, one file per choice in `docs/decisions/`. Use when you pick between viable options, when the user settles a choice, or before you change code or behavior a record may cover.
+description: Keep a project's decision records, one file per architecturally significant choice the user settles, in `docs/decisions/`. Use when the user settles a choice that is hard to reverse or shapes the code's structure, data, or interfaces, or before you change code or behavior a record may cover; never for routine implementation choices the agent makes.
 ---
 
 # Decision records
 
-A decision record is one Markdown file that keeps one choice made in a project, with what was chosen, over which options, and why.
+A decision record is one Markdown file that keeps one architecturally significant choice made in a project, with what was chosen, over which options, and why.
 Records live in the repository beside the code they govern, so whoever changes that code next learns why it is the way it is.
 
 ## Find the records
@@ -14,7 +14,7 @@ Records live in `docs/decisions/` at the repository root.
 If the repository already keeps them elsewhere, such as `docs/adr/` or `doc/adr/`, use that directory instead.
 
 - List every title with `grep -m1 -H '^# ' docs/decisions/*.md`.
-- List the choices an agent made alone with `grep -l '^decision-makers: agent' docs/decisions/*.md`.
+- List the choices each person settled with `grep -H '^decision-makers:' docs/decisions/*.md`.
 - Find the records that cover an area by grepping the directory for its file names, symbols, and domain words.
 
 ## Read before you change
@@ -24,14 +24,16 @@ If your change goes against an `accepted` record, tell the user, then supersede 
 A `rejected` record names an option someone already turned down.
 Propose that option again only when the context the record describes has changed, and say what changed.
 
-## Record each choice
+## Record a settled architectural choice
 
-Record a choice when both of these are true:
+Record a choice only when all of these are true:
 
-- You chose between two or more options that would each work.
-- Someone who knows the code could reasonably have picked another one.
+- The user settled it, such as an answer to a question you asked or an option they turned down.
+- It is architecturally significant: it is hard to reverse, or it shapes the code's structure, its data, or an interface other code or people depend on, such as a storage engine, a module boundary, a schema, an API contract, or a dependency.
+- There were two or more options that would each work, and someone who knows the code could reasonably have picked another one.
 
-That covers a choice the user makes, such as an answer to a question you asked, a choice you make on your own, and an option the user turns down.
+Never record a routine implementation choice you make while building, such as a helper's name, a loop's shape, a test layout, or which of two equivalent library calls to use; the code and the commit message carry those.
+When you make a choice alone that you think is architecturally significant, ask the user to settle it before you record it.
 Skip a choice that a record, a repository convention, a linter, or the user's exact instruction already fixes.
 Write one record per choice; a choice made in phases, such as a stopgap now and a redesign later, gets one record per phase.
 Commit the record with the change it governs, so a revert removes both.
@@ -52,7 +54,7 @@ Every record starts with this short form:
 ---
 status: accepted
 date: 2026-10-27
-decision-makers: agent
+decision-makers: Ada
 ---
 
 # Store sessions in SQLite
@@ -66,7 +68,7 @@ The frontmatter holds these fields:
   `proposed` waits on someone in `decision-makers`; `accepted` is in force; `rejected` keeps a turned-down option from coming back; `deprecated` no longer applies and has no replacement; `superseded` names its replacement in `superseded-by`.
 - `date`: the day the choice was made, the same date the file name starts with.
 - `decision-makers`: who chose.
-  Write the user's name when the user chose or approved the choice, and `agent` when you chose alone.
+  Write the name of the user who settled the choice.
 - `supersedes`: the file names of the records this one replaces, when it replaces any.
 - `superseded-by`: the file name of the record that replaced this one, set only when `status` is `superseded`.
 

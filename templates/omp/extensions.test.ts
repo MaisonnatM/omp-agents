@@ -76,7 +76,7 @@ if (input.subToolStart) {
 	if (input.entries && hooks.session_switch) await hooks.session_switch({ type: "session_switch" }, { cwd: input.cwd ?? process.cwd(), hasUI: false, sessionManager, isIdle: () => true });
 	const result = await hooks.tool_call({ toolName: "bash", input: { command: input.command, cwd: input.bashCwd } }, {
 		cwd: input.cwd ?? process.cwd(), hasUI: true, sessionManager,
-		ui: { async confirm() { confirmations++; return input.approve; } },
+		ui: { async confirm() { confirmations++; return input.approve; }, setStatus() {}, setWidget() {}, notify() {} },
 	});
 	console.log(JSON.stringify({ result: result ?? null, confirmations, executed }));
 } else if (input.toolCall) {
@@ -320,10 +320,20 @@ describe("ship publication gate", () => {
 		type: "custom", customType: "omp-ship.state",
 		data: { stage: "ready_gate", repo: "me/app", pr: 7, updatedAt: "", outputs: { ready_gate: { checks: [{ command: "bun test", result: "PASS" }] } }, ...(autopilot ? { autopilot: true } : {}) },
 	}];
+	/** GitHub's read of PR 7 under review, Bugbot having reviewed its head, unless `pullRequest` says otherwise. */
+	const liveRead = (pullRequest: object = {}) => {
+		const pr = {
+			state: "OPEN", isDraft: false, mergeable: "MERGEABLE", mergeStateStatus: "CLEAN", reviewDecision: null, body: "", changedFiles: 1, additions: 200, deletions: 0,
+			headRefOid: "head", files: { nodes: [{ path: "README.md" }] }, reviewThreads: { nodes: [], pageInfo: { hasNextPage: false } }, latestReviews: { nodes: [] },
+			commits: { nodes: [{ commit: { checkSuites: { nodes: [{ app: { slug: "cursor" }, checkRuns: { nodes: [{ name: "Cursor Bugbot", status: "COMPLETED" }] } }] }, statusCheckRollup: { state: "SUCCESS" } } }] },
+			...pullRequest,
+		};
+		return { code: 0, stderr: "", stdout: JSON.stringify({ data: { repository: { pullRequest: pr } } }) };
+	};
 	test.each([[true, 0], [false, 1]])("autopilot %s: a reviewed PR goes live after %i approval questions", (autopilot, questions) => {
 		const { result, confirmations } = exercise("ship", {
 			command: "gh pr ready 7", approve: true, cwd: checkout(), entries: atReadyGate(autopilot),
-			responses: answers(prView("- [x] Thermo-nuclear code quality review")),
+			responses: { ...answers(prView("- [x] Thermo-nuclear code quality review")), "api graphql": liveRead() },
 		});
 		expect(result).toBeNull();
 		expect(confirmations).toBe(questions);
@@ -335,6 +345,19 @@ describe("ship publication gate", () => {
 			responses: answers(prView("Unreviewed PR", ["README.md"])),
 		});
 		expect(result?.block).toBe(true);
+		expect(confirmations).toBe(0);
+	});
+
+	test.each([
+		["Bugbot has not reviewed the head", { commits: { nodes: [{ commit: { checkSuites: { nodes: [{ app: { slug: "cursor" }, checkRuns: { nodes: [] } }] }, statusCheckRollup: null } }] } }, 'gh pr comment 7 --body "bugbot run"'],
+		["a bot's thread is unresolved", { reviewThreads: { nodes: [{ isResolved: false, comments: { nodes: [{ author: { __typename: "Bot", login: "cursor" } }] } }], pageInfo: { hasNextPage: false } } }, "1 unresolved review thread a bot started"],
+	])("autopilot cannot put its PR live while %s", (_, pullRequest, reason) => {
+		const { result, confirmations } = exercise("ship", {
+			command: "gh pr ready 7", approve: true, cwd: checkout(), entries: atReadyGate(true),
+			responses: { ...answers(prView("- [x] Thermo-nuclear code quality review")), "api graphql": liveRead(pullRequest) },
+		});
+		expect(result?.block).toBe(true);
+		expect(result?.reason).toContain(reason);
 		expect(confirmations).toBe(0);
 	});
 
@@ -536,12 +559,13 @@ describe("ship_stage review gates", () => {
 	const INTERFACE_BOX = "- [x] Interface review";
 	const THERMONUCLEAR_BOX = "- [x] Thermo-nuclear code quality review";
 	// GitHub's answer to the gate's read of a PR with this body changing `file` by `additions` lines, by default too many for the fast path.
-	const prRead = (body: string, file: string, isDraft = true, statusCheckRollup: object = { state: "SUCCESS" }, additions = 200) => {
+	const prRead = (body: string, file: string, isDraft = true, statusCheckRollup: object = { state: "SUCCESS" }, additions = 200, pr: object = {}) => {
 		const pullRequest = {
 			state: "OPEN", isDraft, mergeable: "MERGEABLE", mergeStateStatus: "CLEAN", reviewDecision: null, body,
-			changedFiles: 1, additions, deletions: 0, files: { nodes: [{ path: file }] },
-			reviewThreads: { nodes: [], pageInfo: { hasNextPage: false } },
-			commits: { nodes: [{ commit: { statusCheckRollup } }] },
+			changedFiles: 1, additions, deletions: 0, files: { nodes: [{ path: file }] }, headRefOid: "head",
+			reviewThreads: { nodes: [], pageInfo: { hasNextPage: false } }, latestReviews: { nodes: [] },
+			commits: { nodes: [{ commit: { checkSuites: { nodes: [] }, statusCheckRollup } }] },
+			...pr,
 		};
 		return { code: 0, stderr: "", stdout: JSON.stringify({ data: { repository: { pullRequest } } }) };
 	};
@@ -598,6 +622,36 @@ describe("ship_stage review gates", () => {
 		expect(written(result.executed)).toBeNull();
 		const line = JSON.parse(readFileSync(join(env.XDG_CONFIG_HOME!, "omp-agents/ship-trace.jsonl"), "utf8").trim());
 		expect(line).toMatchObject({ stage: "ready_gate", recorded: fast, fastPath: fast });
+	});
+
+	// A Cursor check suite on the head commit, whose Bugbot run has `status`, or that has not started one.
+	const cursorOnHead = (status?: string) => ({ commits: { nodes: [{ commit: { checkSuites: { nodes: [{ app: { slug: "cursor" }, checkRuns: { nodes: status ? [{ name: "Cursor Bugbot", status }] : [] } }] }, statusCheckRollup: { state: "SUCCESS" } } }] } });
+	const botThread = { isResolved: false, comments: { nodes: [{ author: { __typename: "Bot", login: "cursor" } }] } };
+	test.each([
+		["Bugbot has not started on the head", cursorOnHead(), "has not reviewed the PR's head commit"],
+		["Bugbot is still reviewing the head", cursorOnHead("IN_PROGRESS"), "has not reviewed the PR's head commit"],
+		["a bot's thread is unresolved", { ...cursorOnHead("COMPLETED"), reviewThreads: { nodes: [botThread], pageInfo: { hasNextPage: false } } }, "1 unresolved review thread a bot started"],
+		["Bugbot reviewed the head", cursorOnHead("COMPLETED"), null],
+	])("ready_gate where Cursor runs and %s", (_, pr, refusal) => {
+		const result = exercise("ship", {
+			run: true, cwd: checkout(), params: { stage: "ready_gate", pr: 7, repo: "owner/name", output: before.ready_gate }, entries,
+			responses: { "api graphql": prRead(THERMONUCLEAR_BOX, "README.md", true, { state: "SUCCESS" }, 200, pr), "api repos/owner/name/pulls/7": restRead(THERMONUCLEAR_BOX), "api -X": patched },
+		}, quotaConfig());
+		expect(result.run.isError).toBe(refusal !== null);
+		if (refusal) expect(result.text).toContain(refusal);
+	});
+
+	test("a person's thread is Reply to reviewers ahead of a bot's, and its push waits for the user's approval", () => {
+		const personThread = { isResolved: false, comments: { nodes: [{ author: { __typename: "User", login: "reviewer" } }] } };
+		const response = prRead(THERMONUCLEAR_BOX, "README.md", false, { state: "SUCCESS" }, 200, { reviewThreads: { nodes: [botThread, personThread], pageInfo: { hasNextPage: false } } });
+		const { runs, entries: recorded } = exercise("ship", { runs: [{ stage: "reply_needed", pr: 7, repo: "owner/name" }, {}], cwd: checkout(), response });
+		expect(runs[1]!.text).toContain("First need: Reply to reviewers. Record it with ship_stage({stage: 'reply_needed'}).");
+		expect(runs[1]!.text).toContain("draft one reply per thread, and show every draft to the user with `ask`");
+		const state = recorded.findLast(entry => entry.customType === "omp-ship.state")!.data as object;
+		expect(state).toMatchObject({ stage: "live", work: "reply_needed" });
+		const push = (approve: boolean) => exercise("ship", { command: "git push origin feature", cwd: checkout(), approve, entries: session("reply_needed", [], state) });
+		expect(push(false).result).toMatchObject({ block: true, reason: expect.stringContaining("Draft a reply to each thread") });
+		expect(push(true)).toMatchObject({ result: null, confirmations: 1 });
 	});
 
 	test("recording ready_gate ticks the template's unchecked boxes in place", () => {
@@ -810,10 +864,10 @@ describe("ship_stage merged", () => {
 	// GitHub's answer to a read of a PR in `state`.
 	const prIn = (state: "OPEN" | "MERGED") => {
 		const pullRequest = {
-			state, isDraft: false, mergeable: "UNKNOWN", mergeStateStatus: "UNKNOWN", reviewDecision: null, body: "",
+			state, isDraft: false, mergeable: "UNKNOWN", mergeStateStatus: "UNKNOWN", reviewDecision: null, body: "", headRefOid: "head",
 			changedFiles: 1, additions: 200, deletions: 0, files: { nodes: [{ path: "README.md" }] },
-			reviewThreads: { nodes: [], pageInfo: { hasNextPage: false } },
-			commits: { nodes: [{ commit: { statusCheckRollup: { state: "SUCCESS" } } }] },
+			reviewThreads: { nodes: [], pageInfo: { hasNextPage: false } }, latestReviews: { nodes: [] },
+			commits: { nodes: [{ commit: { checkSuites: { nodes: [] }, statusCheckRollup: { state: "SUCCESS" } } }] },
 		};
 		return { code: 0, stderr: "", stdout: JSON.stringify({ data: { repository: { pullRequest } } }) };
 	};

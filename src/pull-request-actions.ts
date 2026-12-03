@@ -47,7 +47,7 @@ const CONFLICT_STEPS =
 const END_WHEN_DONE = "Once that is done, end this session with the `end_session` tool, then give your final reply. If anything is left for the user, such as a failure you could not fix or a push that failed, leave the session open and say what.";
 
 /** How a session that repairs the PR's branch records each kind of work with the ship workflow, in the order it does them. */
-const shipWork = (pr: PullRequestSummary, ...work: ("rebase" | "fix_comments" | "fix_ci")[]): string =>
+const shipWork = (pr: PullRequestSummary, ...work: ("rebase" | "fix_comments" | "fix_ci" | "reply_needed")[]): string =>
 	`Record the work with the ship workflow: call \`ship_stage({repo:"${pr.owner}/${pr.repo}", pr:${pr.number}, stage:"${work[0]}"})\` before you start${work.slice(1).map(stage => `, \`ship_stage({stage:"${stage}"})\` before that next step`).join("")}, and \`ship_stage({stage:"live"})\` after you push. While the PR is a draft it records nothing and says so; skip those calls then.`;
 
 /** How a session runs the thermo-nuclear review of `pr`: on the `plan` role, through the kit's reviewer agent. */
@@ -91,7 +91,7 @@ export const PULL_REQUEST_ACTIONS: Record<PullRequestActionId, QuickAction<PullR
 			const threads = pr.unresolved.count > 0 ? `${pr.unresolved.exact ? "" : "at least "}${pr.unresolved.count} unresolved review ${pr.unresolved.count === 1 ? "thread" : "threads"}` : null;
 			const requested = pr.review === "changes-requested" ? "a reviewer requested changes" : null;
 			const has = [threads, requested].filter(clause => clause !== null).join(" and ");
-			return `${pullRequestContext(pr)} It has ${has}. ${ON_BRANCH} ${shipWork(pr, "fix_comments")} Read the threads and reviews, fix what is right, commit and push, then reply to each thread with what you changed or why you did not change it, and resolve the threads you fixed. ${END_WHEN_DONE}`;
+			return `${pullRequestContext(pr)} It has ${has}. ${ON_BRANCH} Sort each thread and review by its author: a bot's (a \`Bot\` account or a \`[bot]\` login), or a person's. ${shipWork(pr, "reply_needed", "fix_comments")} For each person's thread or review, draft a reply and show the drafts to the user through \`ask\`; commit nothing for them and post nothing until the user approves, then do what they approved. For the bots' threads, fix what is right, commit and push, then reply to each with what you changed or why you did not change it, and resolve the threads you fixed. ${END_WHEN_DONE}`;
 		},
 		branch: pr => pr.head,
 		reachesOwner: true,

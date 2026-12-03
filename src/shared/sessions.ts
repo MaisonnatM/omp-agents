@@ -63,7 +63,7 @@ export interface AgentRow {
 }
 
 export const SHIP_STAGES = ["ticket", "plan", "implement", "draft_pr", "interface_review", "thermonuclear", "ready_gate", "live", "merged"] as const;
-export const SHIP_WORK = ["rebase", "fix_comments", "fix_ci"] as const;
+export const SHIP_WORK = ["rebase", "fix_comments", "fix_ci", "reply_needed"] as const;
 
 export interface ShipProgress {
 	stage: (typeof SHIP_STAGES)[number];
