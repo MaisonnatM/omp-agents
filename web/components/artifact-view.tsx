@@ -2,13 +2,14 @@
 import { IconCode, IconFileText, IconImages1 } from "central-icons";
 import type { IconComponent } from "@/lib/icon-context";
 import { type ReactNode, useEffect, useRef } from "react";
-import { type ArtifactKind, parseArtifactImages } from "../../src/shared/artifacts";
+import { type ArtifactKind, artifactThemeCss, ARTIFACT_THEME_MESSAGE, isArtifactThemeRequest, parseArtifactImages } from "../../src/shared/artifacts";
 import { activityControl } from "../activity";
 import type { Loaded } from "../artifact-links";
 import { CodeText } from "./file-text";
 import { useImageList } from "./markdown-images";
 import { MessageMarkdown, SESSION_AGENT_PRESET } from "./message-markdown";
 import { LoadNote } from "./sheet-details";
+import { useDarkClass } from "../theme";
 
 interface RenderedProps {
 	url: string;
@@ -26,20 +27,28 @@ export const ARTIFACT_KIND: Record<ArtifactKind, { label: string; icon: IconComp
 /**
  * The page from its capability address, never `srcdoc` or a blob address, which would run under the dashboard's origin.
  * Without `allow-same-origin` it gets an opaque origin, so its scripts cannot reach the dashboard or its token.
- * `&frame=1` adds the server's image bridge, whose message about a clicked inline image opens the page's images large.
+ * `&frame=1` adds the server's frame bridge: its message about a clicked inline image opens the page's images large, and
+ * it asks for the dashboard's theme, which is sent again whenever light and dark switch.
  */
 function HtmlFrame({ url, title }: RenderedProps) {
 	const frame = useRef<HTMLIFrameElement>(null);
 	const { show, viewer } = useImageList();
+	const dark = useDarkClass();
 	useEffect(() => {
+		const sendTheme = () => {
+			const style = getComputedStyle(document.documentElement);
+			frame.current?.contentWindow?.postMessage({ type: ARTIFACT_THEME_MESSAGE, css: artifactThemeCss(name => style.getPropertyValue(name).trim(), dark) }, "*");
+		};
+		sendTheme();
 		const onMessage = (event: MessageEvent) => {
 			if (event.source !== frame.current?.contentWindow) return;
+			if (isArtifactThemeRequest(event.data)) return sendTheme();
 			const clicked = parseArtifactImages(event.data);
 			if (clicked) show(clicked.images, clicked.index);
 		};
 		window.addEventListener("message", onMessage);
 		return () => window.removeEventListener("message", onMessage);
-	}, [show]);
+	}, [show, dark]);
 	return (
 		<>
 			<iframe
