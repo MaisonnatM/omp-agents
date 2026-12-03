@@ -35,6 +35,10 @@ const extension: {
 	missingOutput(stage: string, from: string, outputs: object | undefined): { stage: string; argument: string } | undefined;
 	nextAction(state: { stage: string; autopilot?: true }): string;
 	NEXT: Record<string, string>;
+	notSeenLine(text: string): string | undefined;
+	unseenClaim(entries: object[]): string | undefined;
+	unseenRefusal(action: string, uiFiles: string[], claim: string | undefined): string | undefined;
+	uiFilesOf(paths: string | undefined, files: string[]): string[];
 } = await import(join(import.meta.dir, "agent/extensions/ship.ts"));
 const { ghPr, prSelector, selectorOwner, otherOwner, publishBlocker, reviewsOf, reviewNeeded, authDiagnosis, REVIEWS, PROOF_BOX, renderLines } = extension;
 const THERMONUCLEAR = REVIEWS.thermonuclear.box;
@@ -358,5 +362,63 @@ describe("autopilot", () => {
 
 	test("stages autopilot leaves alone keep their own next step", () => {
 		expect(extension.nextAction({ stage: "implement", autopilot: true })).toStartWith(extension.NEXT.implement!);
+	});
+});
+
+describe("the not-seen-on-screen gate", () => {
+	const reply = (text: string) => ({ type: "message", message: { role: "assistant", content: [{ type: "text", text }] } });
+	const call = (id: string, name: string, input: object, ok = true) => [
+		{ type: "message", message: { role: "assistant", content: [{ type: "toolCall", id, name, arguments: input }] } },
+		{ type: "message", message: { role: "toolResult", toolCallId: id, toolName: name, isError: !ok } },
+	];
+	const unseen = "**Done:** Grouped the providers.\n**Not verified:** I didn't open the Settings page in a browser.";
+	/** Why draft_pr is refused for a branch changing `files` in a repository whose ui paths match `web/**\/*.tsx`, after the session's `entries`. */
+	const refusal = (files: string[], entries: object[]) => extension.unseenRefusal("draft_pr is not recorded", extension.uiFilesOf("web/**/*.tsx\n", files), extension.unseenClaim(entries));
+
+	test("a UI change whose last reply says it was not seen on screen is refused, naming its UI files, the reply's line, and how to look", () => {
+		const reason = refusal(["web/settings.tsx", "src/a.ts"], [reply(unseen)]);
+		expect(reason).toContain("`web/settings.tsx`");
+		expect(reason).not.toContain("src/a.ts");
+		expect(reason).toContain("I didn't open the Settings page in a browser.");
+		expect(reason).toContain("scripts/browse.ts");
+	});
+
+	test("a UI change is allowed once a screenshot looked at it, or when the reply says it was seen", () => {
+		expect(refusal(["web/settings.tsx"], [reply(unseen), ...call("b", "bash", { command: "bun scripts/browse.ts http://localhost:24816/settings" })])).toBeUndefined();
+		expect(refusal(["web/settings.tsx"], [reply(unseen), ...call("r", "read", { path: "tmp/after.png" })])).toBeUndefined();
+		expect(refusal(["web/settings.tsx"], [reply(unseen), ...call("s", "mcp__obscura_browser_screenshot", {})])).toBeUndefined();
+		expect(refusal(["web/settings.tsx"], [reply("**Seen on screen:** before and after screenshots, tmp/before.png and tmp/after.png.")])).toBeUndefined();
+	});
+
+	test("a failed screenshot or a message beside a tool call does not clear the reply, and a later reply replaces it", () => {
+		expect(refusal(["web/settings.tsx"], [reply(unseen), ...call("b", "bash", { command: "bun scripts/browse.ts http://localhost:1" }, false)])).toBeDefined();
+		const narration = { type: "message", message: { role: "assistant", content: [{ type: "text", text: "Recording draft_pr." }, { type: "toolCall", id: "s", name: "ship_stage", arguments: {} }] } };
+		expect(refusal(["web/settings.tsx"], [reply(unseen), narration])).toBeDefined();
+		expect(refusal(["web/settings.tsx"], [reply(unseen), reply("**Seen on screen:** tmp/after.png")])).toBeUndefined();
+	});
+
+	test("a change with no UI file, or a repository without ui paths, is allowed whatever the reply says", () => {
+		expect(refusal(["src/server.ts", "docs/usage.md"], [reply(unseen)])).toBeUndefined();
+		expect(extension.unseenRefusal("draft_pr is not recorded", extension.uiFilesOf(undefined, ["web/a.tsx"]), "no screenshot")).toBeUndefined();
+	});
+
+	test.each([
+		"**Not verified:** I didn't screenshot the new error row in a browser.",
+		"**Not verified:** I didn't look at it in a browser and took no screenshots.",
+		"**Not verified:** I didn't open the app or take a screenshot.",
+		"**Not verified:** I didn't open either demo in a browser, so I haven't seen the marquee scroll.",
+		"**Not verified:** I didn’t open the checks popover in a running dashboard.",
+		"**Not verified:** the UI was not checked.",
+		"**Not verified:** not seen on screen.",
+	])("%s says the UI was not seen", line => {
+		expect(extension.notSeenLine(`**Done:** Shipped.\n${line}`)).toBe(line);
+	});
+
+	test.each([
+		"**Not verified:** CI was still running after the push.",
+		"**Not verified:** I didn't open #7676 to confirm it has no changes beyond main.",
+		"**Seen on screen:** the Settings page, tmp/after.png.",
+	])("%s says nothing about the screen", line => {
+		expect(extension.notSeenLine(line)).toBeUndefined();
 	});
 });

@@ -68,10 +68,12 @@ function session(cwd: string, input: Record<string, unknown>) {
 		return { text: result.content.map(part => part.text).join(""), isError: result.isError ?? false, stage: result.details?.state?.stage };
 	};
 	return {
-		async draftPr() {
+		/** Records draft_pr after `reply`, the session's earlier messages, such as its last reply and the tool calls since. */
+		async draftPr(reply: object[] = []) {
 			await call({ stage: "plan" });
-			await call({ stage: "implement", contract: { goal: "Ship it.", files_to_change: ["src/a.ts"], done_when: ["bun test passes"] } });
+			await call({ stage: "implement", contract: { goal: "Ship it.", files_to_change: ["src/a.ts", "web/**"], done_when: ["bun test passes"] } });
 			branch.push(
+				...reply,
 				{ type: "message", message: { role: "assistant", content: [{ type: "toolCall", id: "check", arguments: input }] } },
 				{ type: "message", message: { role: "toolResult", toolName: "bash", toolCallId: "check" } },
 			);
@@ -103,5 +105,29 @@ describe("draft_pr's branch checks", () => {
 		const refused = await session(home, { command: "bun test" }).draftPr();
 		expect(refused.isError).toBe(true);
 		expect(refused.text).toContain(`${home}, where the last check ran, has no main or master branch`);
+	});
+});
+
+describe("draft_pr's not-seen-on-screen check", () => {
+	const home = join(scratch, "home-ui");
+	mkdirSync(home);
+	const notSeen = { type: "message", message: { role: "assistant", content: [{ type: "text", text: "**Done:** Grouped the providers.\n**Not verified:** I didn't open the Settings page in a browser." }] } };
+	const browsed = [
+		{ type: "message", message: { role: "assistant", content: [{ type: "toolCall", id: "browse", name: "bash", arguments: { command: "bun scripts/browse.ts http://localhost:24816/settings" } }] } },
+		{ type: "message", message: { role: "toolResult", toolName: "bash", toolCallId: "browse" } },
+	];
+
+	test.each([
+		["a UI change whose last reply says it was not seen on screen is refused", "refused", ["web/settings.tsx"], [notSeen], true],
+		["a UI change looked at headless since that reply is recorded", "browsed", ["web/settings.tsx"], [notSeen, ...browsed], false],
+		["a change with no UI file is recorded whatever the reply says", "no-ui", ["src/a.ts"], [notSeen], false],
+	])("%s", async (_, name, files, reply, refused) => {
+		const dir = checkout(`ui-${name}`, files);
+		mkdirSync(join(dir, ".omp"));
+		writeFileSync(join(dir, ".omp/ui-paths"), "web/**/*.tsx\n");
+		const result = await session(home, { command: `cd ${dir} && bun test` }).draftPr(reply);
+		expect(result.isError).toBe(refused);
+		if (refused) expect(result.text).toContain("I didn't open the Settings page in a browser.");
+		else expect(result.stage).toBe("draft_pr");
 	});
 });
