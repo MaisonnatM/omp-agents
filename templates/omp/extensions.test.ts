@@ -1428,7 +1428,6 @@ describe("artifact", () => {
 	const local = join(dir, "local");
 	mkdirSync(local);
 	afterAll(() => rmSync(dir, { recursive: true, force: true }));
-	// Each exercise starts a Bun process, seconds apiece under land's load, so a case saves all its files in one session.
 	const saves = (runs: object[], extra: object = {}) => exercise("artifact", { artifactsDir: dir, runs, ...extra }).runs;
 	const save = (path: string, extra: object = {}) => saves([{ path, title: "Example" }], extra)[0]!;
 	test("subagents omit the artifact schema", () => {
