@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { bypass } from "./agent/extensions/land/gate";
 import { describe as report, land } from "./agent/extensions/land/lander";
+import { unseenClaim } from "./agent/extensions/ship/screen";
 
 const dirs: string[] = [];
 afterAll(() => {
@@ -144,6 +145,44 @@ describe("land", () => {
 	test("nothing lands when the branch is already on the target", async () => {
 		const r = repo({ checks: ["true"] });
 		expect(await land({ cwd: r.clone, divergence: "None" })).toMatchObject({ kind: "nothing", target: "origin/main", branch: "main" });
+	});
+
+	describe("a branch whose last reply says its UI change was not seen on screen", () => {
+		const reply = (text: string) => ({ type: "message", message: { role: "assistant", content: [{ type: "text", text }] } });
+		const screenshot = [
+			{ type: "message", message: { role: "assistant", content: [{ type: "toolCall", id: "s", name: "read", arguments: { path: "tmp/after.png" } }] } },
+			{ type: "message", message: { role: "toolResult", toolCallId: "s", isError: false } },
+		];
+		const unseen = reply("**Not verified:** I didn't open the Settings page in a browser.");
+		/** A repository whose feature branch also commits `.omp/ui-paths` matching `web/**` and, with `ui`, a file under `web/`. */
+		function uiRepo(ui: boolean) {
+			const r = repo({ checks: ["true"] });
+			mkdirSync(join(r.feature, "web"));
+			writeFileSync(join(r.feature, ".omp/ui-paths"), "web/**\n");
+			if (ui) writeFileSync(join(r.feature, "web/settings.tsx"), "export {};\n");
+			git(r.feature, "add", "-A");
+			git(r.feature, "commit", "-qm", "ui");
+			return r;
+		}
+
+		test("is refused when it changes a UI file, naming the file and the reply's line, and pushes nothing", async () => {
+			const r = uiRepo(true);
+			const before = git(r.remote, "rev-parse", "main");
+			const result = await land({ cwd: r.feature, divergence: "None", unseen: unseenClaim([unseen]) });
+			expect(report(result)).toContain("I didn't open the Settings page in a browser.");
+			expect(result).toMatchObject({ kind: "refused", reason: expect.stringContaining("`web/settings.tsx`") });
+			expect(git(r.remote, "rev-parse", "main")).toBe(before);
+		});
+
+		test("lands once a later screenshot looked at it", async () => {
+			const r = uiRepo(true);
+			expect(await land({ cwd: r.feature, divergence: "None", unseen: unseenClaim([unseen, ...screenshot]) })).toMatchObject({ kind: "landed" });
+		});
+
+		test("lands when it changes no UI file", async () => {
+			const r = uiRepo(false);
+			expect(await land({ cwd: r.feature, divergence: "None", unseen: unseenClaim([unseen]) })).toMatchObject({ kind: "landed" });
+		});
 	});
 });
 

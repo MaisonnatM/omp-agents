@@ -5,6 +5,7 @@ import { resolve } from "node:path";
 import type { ExtensionAPI } from "@oh-my-pi/pi-coding-agent";
 import { bypass } from "./land/gate";
 import { CONFIG_FILE, describe, land } from "./land/lander";
+import { unseenClaim } from "./ship/screen";
 import { located } from "./shell/commands";
 
 export default function landTool(pi: ExtensionAPI) {
@@ -39,6 +40,7 @@ export default function landTool(pi: ExtensionAPI) {
 				cwd: resolve(ctx.cwd, parsed.data.path ?? "."),
 				divergence: parsed.data.divergence,
 				sessionId: ctx.sessionManager.getSessionId(),
+				unseen: unseenClaim(ctx.sessionManager.getBranch()),
 				signal,
 				progress: step => {
 					steps.push(step);
