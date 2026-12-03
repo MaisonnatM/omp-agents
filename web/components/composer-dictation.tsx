@@ -9,7 +9,7 @@ import { blockedByWorkspace, DICTATION_BUSY, type DictationSettings, processingT
 import type { ClientMsg } from "../../src/shared/protocol";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent } from "@/components/ui/popover";
-import { Tooltip } from "@/components/ui/tooltip";
+import { QUICK_TOOLTIP_DELAY, Tooltip } from "@/components/ui/tooltip";
 import { isPhonePage, putJson } from "../api";
 import { useComposerReplacements } from "../composer-drafts";
 import {
@@ -164,7 +164,7 @@ export function DictationButton({ dictation }: { dictation: ComposerDictation })
 	const tooltip = elsewhere ? DICTATION_BUSY : !connected ? "Dictation needs the connection to the server" : active ? "Stop dictating" : "Dictate a prompt";
 	return (
 		<Popover open={open} onOpenChange={next => !next && closeSetup()}>
-			<Tooltip content={tooltip} shortcut={elsewhere || !connected ? undefined : shortcutLabels("dictate")} side="top" forceOpen={open ? false : undefined}>
+			<Tooltip content={tooltip} shortcut={elsewhere || !connected ? undefined : shortcutLabels("dictate")} side="top" delayDuration={QUICK_TOOLTIP_DELAY} forceOpen={open ? false : undefined}>
 				{/* A disabled button takes no pointer events, so the tooltip that says why sits on a wrapper. */}
 				<span className="inline-flex">
 					<Button
@@ -232,7 +232,7 @@ function SetupOff({ setup, onEnable, onClose }: { setup: Extract<Setup, { phase:
 				</p>
 			</div>
 			{setup.error !== null && (
-				<p role="alert" className="text-xs text-red-600 dark:text-red-400">
+				<p role="alert" className="text-xs text-destructive">
 					Could not turn dictation on: {setup.error}
 				</p>
 			)}
@@ -250,7 +250,7 @@ function SetupOff({ setup, onEnable, onClose }: { setup: Extract<Setup, { phase:
 	);
 }
 
-const TONES = { muted: "text-muted-foreground", active: "text-foreground", error: "text-red-600 dark:text-red-400" };
+const TONES = { muted: "text-muted-foreground", active: "text-foreground", error: "text-destructive" };
 
 /** The status row above the text field while this composer's capture runs, or after it heard nothing or failed. */
 export function DictationRow({ dictation }: { dictation: ComposerDictation }) {

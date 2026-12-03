@@ -13,7 +13,7 @@ import type { LiveView } from "../../src/shared/sessions";
 import { isScreenSize, PREVIEW_PARTITION, SCREEN_SIZES, type ScreenChoice, screenChoice, type ScreenSize, screenOf } from "../../src/shared/desktop-bridge";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, MenuSeparator, DropdownMenuTrigger, MenuItem, MenuLinkItem, MenuRadioGroup, MenuRadioItem, MenuShortcut, MenuSubmenu, MenuSubmenuContent, MenuSubmenuTrigger } from "@/components/ui/menu";
-import { Tooltip } from "@/components/ui/tooltip";
+import { QUICK_TOOLTIP_DELAY, Tooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { activityControl } from "../activity";
 import { liveDraftKey } from "../composer-drafts";
@@ -48,7 +48,7 @@ const SCREEN_AVAILABLE = typeof window !== "undefined" && typeof window.ompDeskt
 const SCREEN_ICONS: Record<ScreenSize, IconComponent> = { fit: IconAspectRatio43, mobile: IconPhone, tablet: IconTablet, desktop: IconImac };
 
 /** The sparkles the page marks agent-made things with, as the notification bell's Updates do. */
-const AI_SPARKLES = "text-violet-600 dark:text-violet-400";
+const AI_SPARKLES = "text-chart-4";
 
 /** The sparkles on an icon button's top right corner, for an action on what the agent made. */
 function AiBadge() {
@@ -221,37 +221,40 @@ function BrowserTabStrip({ pages, active, onClose }: { pages: readonly ReviewPag
 								"before:absolute before:bottom-0 before:-left-2 before:size-2 before:bg-[radial-gradient(circle_at_0_0,transparent_0.5rem,var(--color-background)_calc(0.5rem+0.5px))] after:absolute after:-right-2 after:bottom-0 after:size-2 after:bg-[radial-gradient(circle_at_100%_0,transparent_0.5rem,var(--color-background)_calc(0.5rem+0.5px))]",
 						)}
 					>
-						<TabsPrimitive.TabsTab
-							{...activityControl("browser.tab")}
-							value={value}
-							title={page?.url ?? "The session's app"}
-							onAuxClick={event => event.button === 1 && page && onClose(page.url, false)}
-							className={cn(
-								"flex h-full min-w-0 flex-1 items-center gap-1.5 rounded-t-lg outline-none focus-visible:ring-2 focus-visible:ring-ring/40",
-								page ? "px-2" : "justify-center",
-							)}
-						>
-							<Icon aria-hidden className={cn("size-3.5 shrink-0", page ? AI_SPARKLES : "text-muted-foreground")} />
-							<span
+						<Tooltip content={page?.url ?? "The session's app"} side="bottom" delayDuration={QUICK_TOOLTIP_DELAY}>
+							<TabsPrimitive.TabsTab
+								{...activityControl("browser.tab")}
+								value={value}
+								onAuxClick={event => event.button === 1 && page && onClose(page.url, false)}
 								className={cn(
-									"min-w-0 truncate",
-									page ? "group-focus-within/tab:mask-[linear-gradient(to_left,transparent_1.5rem,black_2.5rem)] group-hover/tab:mask-[linear-gradient(to_left,transparent_1.5rem,black_2.5rem)]" : "sr-only",
+									"flex h-full min-w-0 flex-1 items-center gap-1.5 rounded-t-lg outline-none focus-visible:ring-2 focus-visible:ring-ring/40",
+									page ? "px-2" : "justify-center",
 								)}
 							>
-								{page?.label ?? "App"}
-							</span>
-						</TabsPrimitive.TabsTab>
-						{page && (
-							<button
-								type="button"
-								aria-label={`Close ${page.label}`}
-								onClick={() => onClose(page.url, true)}
-								className="group/close absolute top-1/2 right-0.5 grid size-6 -translate-y-1/2 place-items-center rounded-full text-muted-foreground opacity-0 group-focus-within/tab:opacity-100 group-hover/tab:opacity-100 hover:text-foreground"
-							>
-								<span className="grid size-4 place-items-center rounded-full group-hover/close:bg-foreground/10">
-									<IconCrossMedium className="size-3" />
+								<Icon aria-hidden className={cn("size-3.5 shrink-0", page ? AI_SPARKLES : "text-muted-foreground")} />
+								<span
+									className={cn(
+										"min-w-0 truncate",
+										page ? "group-focus-within/tab:mask-[linear-gradient(to_left,transparent_1.5rem,black_2.5rem)] group-hover/tab:mask-[linear-gradient(to_left,transparent_1.5rem,black_2.5rem)]" : "sr-only",
+									)}
+								>
+									{page?.label ?? "App"}
 								</span>
-							</button>
+							</TabsPrimitive.TabsTab>
+						</Tooltip>
+						{page && (
+							<Tooltip content={`Close ${page.label}`} side="bottom" delayDuration={QUICK_TOOLTIP_DELAY}>
+								<button
+									type="button"
+									aria-label={`Close ${page.label}`}
+									onClick={() => onClose(page.url, true)}
+									className="group/close absolute top-1/2 right-0.5 grid size-6 -translate-y-1/2 place-items-center rounded-full text-muted-foreground opacity-0 group-focus-within/tab:opacity-100 group-hover/tab:opacity-100 hover:text-foreground"
+								>
+									<span className="grid size-4 place-items-center rounded-full group-hover/close:bg-foreground/10">
+										<IconCrossMedium className="size-3" />
+									</span>
+								</button>
+							</Tooltip>
 						)}
 					</div>
 				);
@@ -438,10 +441,12 @@ function BrowserPage({ view, sessionId, page, active, pages, onReview, screen, o
 						{read === null && <MenuItem disabled>Looking for dev servers…</MenuItem>}
 						{read !== null && candidates.length === 0 && <MenuItem disabled>This session runs no dev server</MenuItem>}
 						{candidates.map(candidate => (
-							<MenuItem key={candidate.url} title={candidate.label} onClick={() => webview.load(candidate.url)}>
-								<span className="min-w-0 flex-1 truncate">{commandLabel(candidate.label)}</span>
-								<span className="font-mono text-xs text-muted-foreground">:{candidate.port}</span>
-							</MenuItem>
+							<Tooltip key={candidate.url} content={candidate.label} side="left">
+								<MenuItem onClick={() => webview.load(candidate.url)}>
+									<span className="min-w-0 flex-1 truncate">{commandLabel(candidate.label)}</span>
+									<span className="font-mono text-xs text-muted-foreground">:{candidate.port}</span>
+								</MenuItem>
+							</Tooltip>
 						))}
 						<MenuSeparator />
 						<MenuItem {...activityControl("browser.start-server")} disabled={startServer.pending} onClick={() => startServer.run()}>
@@ -463,10 +468,12 @@ function BrowserPage({ view, sessionId, page, active, pages, onReview, screen, o
 								</MenuSubmenuTrigger>
 								<MenuSubmenuContent className="max-w-96">
 									{servers.map(server => (
-										<MenuItem key={server.id} title={server.label} onClick={() => stopServer.run(server)}>
-											<span className="min-w-0 flex-1 truncate">{commandLabel(server.label)}</span>
-											<span className="font-mono text-xs text-muted-foreground">{server.ports.map(port => `:${port}`).join(" ")}</span>
-										</MenuItem>
+										<Tooltip key={server.id} content={server.label} side="left">
+											<MenuItem onClick={() => stopServer.run(server)}>
+												<span className="min-w-0 flex-1 truncate">{commandLabel(server.label)}</span>
+												<span className="font-mono text-xs text-muted-foreground">{server.ports.map(port => `:${port}`).join(" ")}</span>
+											</MenuItem>
+										</Tooltip>
 									))}
 								</MenuSubmenuContent>
 							</MenuSubmenu>

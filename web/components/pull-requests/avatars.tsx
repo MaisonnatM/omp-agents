@@ -6,10 +6,10 @@ import { Tooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 
 export const STATE_ICON: Record<PullRequestDetail["state"], [IconComponent, string, string]> = {
-	open: [IconPullRequest, "text-emerald-600 dark:text-emerald-400", "Open pull request"],
+	open: [IconPullRequest, "text-success-foreground", "Open pull request"],
 	draft: [IconDraft, "text-muted-foreground", "Draft pull request, not ready for review"],
-	merged: [IconMerged, "text-violet-600 dark:text-violet-400", "Merged pull request"],
-	closed: [IconPullRequestClosedSimple, "text-red-600 dark:text-red-400", "Closed pull request"],
+	merged: [IconMerged, "text-chart-4", "Merged pull request"],
+	closed: [IconPullRequestClosedSimple, "text-destructive-foreground", "Closed pull request"],
 };
 
 /** An icon with its meaning on hover, and to screen readers. */
@@ -66,10 +66,10 @@ export function PersonPicture({ person }: { person: Person }) {
 
 /** The dot on a reviewer's picture, and what their tooltip says they did. */
 const REVIEWER_STATE: Record<ReviewerState, [string, (login: string) => string]> = {
-	approved: ["bg-emerald-500", login => `${login} approved`],
-	"changes-requested": ["bg-red-500", login => `${login} requested changes`],
+	approved: ["bg-success", login => `${login} approved`],
+	"changes-requested": ["bg-destructive", login => `${login} requested changes`],
 	commented: ["bg-muted-foreground", login => `${login} commented`],
-	requested: ["bg-amber-500", login => `Waiting on a review from ${login}`],
+	requested: ["bg-warning", login => `Waiting on a review from ${login}`],
 };
 
 /** The reviewers' pictures, each marked with where they stand; past `max`, a `+N` names the rest in its tooltip. */

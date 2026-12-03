@@ -322,7 +322,7 @@ function OpenCommandPalette({ state, dispatch, hosts, past, workspaces, workspac
 				dispatch({ type: "close" });
 			}}
 		>
-			<DialogBackdrop className="bg-black/20 dark:bg-black/50" />
+			<DialogBackdrop className="bg-scrim/20 dark:bg-scrim/50" />
 			<DialogContent
 				initialFocus={() => inputRef.current}
 				className="fixed top-[15vh] left-1/2 z-50 flex w-[min(46rem,calc(100vw-2rem))] -translate-x-1/2 flex-col overflow-hidden rounded-xl border border-border bg-popover text-popover-foreground shadow-[0_0_0_1px_rgb(0_0_0/0.02),0_8px_16px_-4px_rgb(0_0_0/0.12),0_24px_48px_-12px_rgb(0_0_0/0.25)] outline-hidden"
@@ -387,7 +387,7 @@ function OpenCommandPalette({ state, dispatch, hosts, past, workspaces, workspac
 	);
 }
 
-/** One entry: its icon tile, title, muted subtitle, then its accessories and type. */
+/** One entry: its icon, title, muted subtitle, then its accessories and type. */
 function Row({ item, onSelect }: { item: PaletteItem; onSelect: () => void }) {
 	const { icon: Icon } = item;
 	return (
@@ -397,9 +397,7 @@ function Row({ item, onSelect }: { item: PaletteItem; onSelect: () => void }) {
 			onSelect={onSelect}
 			className="flex h-10 cursor-default items-center gap-3 rounded-md px-2 text-sm outline-hidden select-none data-highlighted:bg-accent data-highlighted:text-accent-foreground"
 		>
-			<span className="flex size-6 shrink-0 items-center justify-center rounded-md border border-border bg-background text-muted-foreground [&_svg]:size-3.5">
-				<Icon />
-			</span>
+			<Icon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
 			<span className="flex min-w-0 flex-1 items-baseline gap-2">
 				<span className="max-w-[70%] shrink-0 truncate">{item.title}</span>
 				{item.subtitle && <span className="min-w-0 truncate text-xs text-muted-foreground">{item.subtitle}</span>}

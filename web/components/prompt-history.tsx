@@ -1,67 +1,33 @@
 /**
- * Chat history, after Kobra's Chat History (https://kobra.systems/components/chat-history): a composer button that
- * blurs the transcript and gathers every prompt of the session into one column over it. Prompts in view slide from
- * their place in the transcript into the column; a click on one scrolls the transcript to it and tints its bubble.
+ * Chat history, after Kobra's Chat History (https://kobra.systems/components/chat-history): a key, or the command
+ * palette's Jump to a prompt, blurs the transcript and gathers every prompt of the session into one column over it,
+ * with a filter under it. Prompts in view slide from their place in the transcript into the column; the arrow keys move
+ * the highlight, and Enter or a click scrolls the transcript to the prompt and tints its bubble.
  */
 import { motion, useReducedMotion } from "framer-motion";
-import { IconCrossMedium, IconHistory } from "central-icons";
-import { type KeyboardEvent, memo, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type KeyboardEvent, memo, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { View } from "../../src/shared/sessions";
-import { Button } from "@/components/ui/button";
-import { Tooltip } from "@/components/ui/tooltip";
+import { Kbd } from "./kbd";
 import { useShape } from "@/lib/shape-context";
 import { spring } from "@/lib/springs";
 import { cn } from "@/lib/utils";
 import { activityControl } from "../activity";
 import { keyedStore } from "../keyed-store";
 import { skillLabel } from "../labels";
-import { itemsSelector, usePaneSelect } from "../pane-store";
 import { hashForView } from "../routing";
+import { shortcutLabels, useShortcuts } from "../shortcuts";
 import type { OutlineTurn } from "../transcript-view";
+import { PaneFocused } from "./find-bar";
 import { messageIn, scrollToMessage, viewportOf } from "./transcript-minimap";
 
 /** Whether a view's chat history is open, by the view's hash. */
 const opened = keyedStore<boolean>(false);
 
-const triggerId = (view: View): string => `prompt-history-trigger-${hashForView(view)}`;
-const panelId = (view: View): string => `prompt-history-${hashForView(view)}`;
-
 /** How long a picked prompt's bubble stays tinted. */
 const FLASH_MS = 1400;
 
-/** Prompts a session needs before its history earns a button: one prompt is already the whole transcript. */
+/** Prompts a session needs before its history opens: one prompt is already the whole transcript. */
 const MIN_PROMPTS = 2;
-
-const close = (view: View, refocus: boolean): void => {
-	opened.set(hashForView(view), false);
-	if (refocus) document.getElementById(triggerId(view))?.focus();
-};
-
-/** How many prompts the user sent in a view's transcript; a number, so a streamed token leaves its reader as it is. */
-const promptCount = itemsSelector((items): number => items.reduce((count, item) => count + (item.kind === "user" ? 1 : 0), 0));
-
-/** The composer's button that opens and closes the chat history; it shows from two prompts on. */
-export const PromptHistoryButton = memo(function PromptHistoryButton({ view }: { view: View }) {
-	const prompts = usePaneSelect(view, promptCount);
-	const open = opened.use(hashForView(view));
-	if (prompts < MIN_PROMPTS) return null;
-	return (
-		<Tooltip content={open ? "Close chat history" : "Chat history: every prompt you sent"} side="top">
-			<Button
-				{...activityControl("prompt-history.toggle")}
-				id={triggerId(view)}
-				variant="ghost"
-				size="icon-sm"
-				aria-label={open ? "Close chat history" : "Chat history"}
-				aria-expanded={open}
-				aria-controls={open ? panelId(view) : undefined}
-				onClick={() => opened.set(hashForView(view), !open)}
-			>
-				{open ? <IconCrossMedium aria-hidden="true" /> : <IconHistory aria-hidden="true" />}
-			</Button>
-		</Tooltip>
-	);
-});
 
 /** Tints a prompt's bubble after a jump, so the eye finds it among the replies. */
 function flash(message: HTMLElement): void {
@@ -89,20 +55,47 @@ function startOffsets(viewport: HTMLElement, column: HTMLElement): Map<string, n
 	return offsets;
 }
 
-/** The blurred layer over the transcript with the session's prompts, newest at the bottom beside the composer. */
+/**
+ * The blurred layer over the transcript with the session's prompts, newest at the bottom beside the composer. Its key
+ * opens and closes it in the focused pane once the session has two prompts.
+ */
 export const PromptHistory = memo(function PromptHistory({ view, turns }: { view: View; turns: readonly OutlineTurn[] }) {
-	const open = opened.use(hashForView(view));
+	const hash = hashForView(view);
+	const open = opened.use(hash);
+	const paneFocused = useContext(PaneFocused);
+	useShortcuts({
+		promptHistory: () => {
+			if (!paneFocused || (!open && turns.length < MIN_PROMPTS)) return false;
+			opened.set(hash, !open);
+		},
+	});
 	if (!open) return null;
 	return <Panel view={view} turns={turns} />;
 });
+
+const optionId = (view: View, turnId: string): string => `prompt-history-${hashForView(view)}-${turnId}`;
 
 function Panel({ view, turns }: { view: View; turns: readonly OutlineTurn[] }) {
 	const reduceMotion = useReducedMotion() ?? false;
 	const shape = useShape();
 	const column = useRef<HTMLOListElement>(null);
+	const input = useRef<HTMLInputElement>(null);
+	// Where the focus was when the history opened, which it returns to once the history closes.
+	const [returnTo] = useState(() => document.activeElement as HTMLElement | null);
+	const [query, setQuery] = useState("");
+	const shown = useMemo(() => {
+		const words = query.trim().toLowerCase();
+		return words === "" ? turns : turns.filter(turn => `${turn.skill ? skillLabel(turn.skill) : ""} ${turn.prompt}`.toLowerCase().includes(words));
+	}, [turns, query]);
+	// The highlighted prompt, by id, so a new prompt does not move it; the newest while none is or it was filtered out.
+	const [highlightId, setHighlightId] = useState<string | null>(null);
+	const highlight = Math.max(highlightId === null ? -1 : shown.findIndex(turn => turn.id === highlightId), -1);
+	const at = highlight === -1 ? shown.length - 1 : highlight;
+	const current = shown[at];
 	// The first pass lays the column out unseen; its slots are measured against the transcript before the first paint,
-	// and the second pass mounts the prompts where the reader saw them.
+	// and the second pass mounts the prompts where the reader saw them. Prompts that come back after a filter show at once.
 	const [offsets, setOffsets] = useState<Map<string, number> | null>(null);
+	const [settled, setSettled] = useState(false);
 	useLayoutEffect(() => {
 		const list = column.current;
 		const viewport = viewportOf(list);
@@ -110,68 +103,93 @@ function Panel({ view, turns }: { view: View; turns: readonly OutlineTurn[] }) {
 		setOffsets(list && viewport ? startOffsets(viewport, list) : new Map());
 	}, []);
 	useEffect(() => {
-		if (offsets) column.current?.querySelector<HTMLElement>("li:last-child button")?.focus({ preventScroll: true });
+		if (!offsets) return;
+		input.current?.focus({ preventScroll: true });
+		setSettled(true);
 	}, [offsets]);
+	// The keyboard's highlight jumps, so the list follows it at once.
+	useEffect(() => {
+		if (current) document.getElementById(optionId(view, current.id))?.scrollIntoView({ block: "nearest" });
+	}, [current, view]);
+	const close = (refocus: boolean): void => {
+		opened.set(hashForView(view), false);
+		if (refocus) returnTo?.focus({ preventScroll: true });
+	};
 	// Leaving the transcript, for the trajectory or another view, closes the history rather than keeping it for later.
-	useEffect(() => () => close(view, false), [view]);
+	useEffect(() => () => opened.set(hashForView(view), false), [view]);
 	const pick = (id: string) => {
 		const viewport = viewportOf(column.current);
 		const message = viewport && messageIn(viewport, id);
-		close(view, true);
+		close(true);
 		if (!viewport || !message) return;
 		scrollToMessage(viewport, message, reduceMotion);
 		flash(message);
 	};
-	const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
+	const onPanelKeyDown = (event: KeyboardEvent<HTMLElement>) => {
 		if (event.key !== "Escape" || event.nativeEvent.isComposing) return;
 		event.preventDefault();
 		event.stopPropagation();
-		close(view, true);
+		close(true);
 	};
-	const count = turns.length;
+	const onInputKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+		if (event.nativeEvent.isComposing) return;
+		if (event.key === "ArrowUp" || event.key === "ArrowDown") {
+			event.preventDefault();
+			const next = shown[Math.min(Math.max(at + (event.key === "ArrowUp" ? -1 : 1), 0), shown.length - 1)];
+			if (next) setHighlightId(next.id);
+		} else if (event.key === "Enter" && current) {
+			event.preventDefault();
+			pick(current.id);
+		}
+	};
+	const listId = `prompt-history-${hashForView(view)}`;
 	return (
 		<motion.div
-			id={panelId(view)}
 			role="dialog"
 			aria-label="Chat history"
 			className="absolute inset-0 z-20 flex flex-col bg-background/40 backdrop-blur-md"
 			initial={{ opacity: 0 }}
 			animate={{ opacity: 1 }}
 			transition={{ duration: reduceMotion ? 0 : 0.18 }}
-			onKeyDown={onKeyDown}
+			onKeyDown={onPanelKeyDown}
 			onClick={event => {
-				if (event.target === event.currentTarget) close(view, true);
+				if (event.target === event.currentTarget) close(true);
 			}}
 		>
 			<ol
 				ref={column}
-				aria-label={`${count} prompts`}
+				id={listId}
+				role="listbox"
+				aria-label={`${shown.length} prompts`}
 				className="mx-auto flex min-h-0 w-full max-w-conversation flex-1 flex-col gap-3 overflow-y-auto p-3 [scrollbar-width:thin] before:mt-auto before:content-['']"
 				onClick={event => {
-					if (event.target === event.currentTarget) close(view, true);
+					if (event.target === event.currentTarget) close(true);
 				}}
 			>
-				{turns.map((turn, index) => {
+				{shown.map((turn, index) => {
 					const from = offsets?.get(turn.id);
-					const stagger = reduceMotion ? 0 : Math.min(count - 1 - index, 12) * 0.02;
+					const highlighted = index === at;
 					return (
 						<motion.li
+							{...activityControl("prompt-history.jump")}
 							key={`${turn.id}${offsets ? "" : "-measure"}`}
+							id={optionId(view, turn.id)}
+							role="option"
+							aria-selected={highlighted}
 							data-prompt-id={turn.id}
-							className={cn("flex max-w-[80%] flex-col items-end self-end", !offsets && "invisible")}
-							initial={!offsets ? false : reduceMotion ? { opacity: 0 } : from !== undefined ? { y: from } : { opacity: 0, y: 12 }}
+							className={cn("flex max-w-[80%] cursor-pointer flex-col items-end self-end", !offsets && "invisible")}
+							initial={!offsets || settled ? false : reduceMotion ? { opacity: 0 } : from !== undefined ? { y: from } : { opacity: 0 }}
 							animate={{ opacity: 1, y: 0 }}
-							transition={from !== undefined ? spring.moderate : { ...spring.moderate, delay: stagger }}
+							transition={from !== undefined ? spring.moderate : { duration: 0.15 }}
+							onPointerMove={() => !highlighted && setHighlightId(turn.id)}
+							onClick={() => pick(turn.id)}
 						>
-							<button
-								{...activityControl("prompt-history.jump")}
-								type="button"
-								onClick={() => pick(turn.id)}
+							<span
 								className={cn(
-									"max-w-full cursor-pointer px-3.5 py-2 text-left text-[14px] whitespace-pre-wrap break-words outline-none",
+									"max-w-full px-3.5 py-2 text-left text-[14px] whitespace-pre-wrap break-words",
 									shape.bg,
 									"bg-[color-mix(in_oklab,var(--accent),var(--background)_45%)] text-accent-foreground",
-									"transition-[filter] hover:brightness-95 focus-visible:ring-2 focus-visible:ring-ring",
+									highlighted && "ring-2 ring-ring",
 									turn.nudge && "text-muted-foreground",
 								)}
 							>
@@ -179,11 +197,38 @@ function Panel({ view, turns }: { view: View; turns: readonly OutlineTurn[] }) {
 									{turn.skill && <span className="font-medium">{skillLabel(turn.skill)} · </span>}
 									{turn.prompt}
 								</span>
-							</button>
+							</span>
 						</motion.li>
 					);
 				})}
+				{shown.length === 0 && <li className="self-center py-6 text-sm text-muted-foreground">No prompt matches.</li>}
 			</ol>
+			<div className="mx-auto flex w-full max-w-conversation items-center gap-2 px-3 pb-3">
+				<input
+					ref={input}
+					type="text"
+					role="combobox"
+					aria-label="Filter prompts"
+					aria-expanded
+					aria-controls={listId}
+					aria-activedescendant={current ? optionId(view, current.id) : undefined}
+					aria-autocomplete="list"
+					placeholder="Filter prompts…"
+					value={query}
+					onChange={event => {
+						setQuery(event.target.value);
+						setHighlightId(null);
+					}}
+					onKeyDown={onInputKeyDown}
+					className={cn("h-9 min-w-0 flex-1 border border-border bg-popover px-3 text-sm text-popover-foreground shadow-sm outline-none placeholder:text-muted-foreground focus-visible:ring-1 focus-visible:ring-[color:var(--focus-ring)]", shape.bg)}
+				/>
+				<span className="flex shrink-0 items-center gap-1 text-xs text-muted-foreground">
+					{shortcutLabels("promptHistory").map(key => (
+						<Kbd key={key}>{key}</Kbd>
+					))}
+					to close
+				</span>
+			</div>
 		</motion.div>
 	);
 }

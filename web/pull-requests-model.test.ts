@@ -412,6 +412,7 @@ describe("pull request details", () => {
 		additions: 0,
 		deletions: 0,
 		changedFiles: 0,
+		source: null,
 		files: [],
 		checks: "none",
 		checkRuns: [],

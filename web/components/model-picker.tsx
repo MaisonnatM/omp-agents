@@ -1,10 +1,10 @@
-/** The model menu: a model's logo and name, the grouped searchable model list, and Fast, Context, and Effort controls. */
+/** The model menu: a model's logo and name, the grouped searchable model list it opens on, and Effort, Context, Fast, and Advisor controls below it. */
 import { type ModelEntry, type ModelOption, type PlanUsage, selectorOf } from "../../src/shared/models";
 import type { FastMode } from "../../src/shared/sessions";
 import type { AdvisorState } from "../../src/shared/session-controls";
 import type { ControlId } from "../../src/shared/activity";
 import { IconChevronDownSmall } from "central-icons";
-import { useContext, useEffect, useRef, useState } from "react";
+import { type ReactElement, useContext, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
 	DropdownMenu,
@@ -12,14 +12,12 @@ import {
 	DropdownMenuTrigger,
 	MenuRadioGroup,
 	MenuRadioItem,
-	MenuSeparator,
 	MenuSubmenu,
 	MenuSubmenuContent,
 	MenuSubmenuTrigger,
 	MenuSwitchItem,
 } from "@/components/ui/menu";
 import { QUICK_TOOLTIP_DELAY, Tooltip } from "@/components/ui/tooltip";
-import { ApiError, getJson, putJson, settingsUrl } from "../api";
 import { activityControl } from "../activity";
 import { modelLabel, modelOrg, providerLabel, providerOrg } from "../labels";
 import { contextVariants, levelLabel, menuModels, modelMatch, providerQuota } from "../model-menu";
@@ -28,6 +26,7 @@ import { shortcutLabels } from "../shortcuts";
 import { CommandResults, type PickerGroup, type PickerList } from "./command-picker";
 import { ComposerEditor } from "./composer";
 import { OrgIcon } from "./org-icon";
+import { Spinner } from "./spinner";
 import { creditView, NO_PLANS, Plans, spendLabel } from "./plan-usage";
 
 /** Truncates a model's name without clipping descenders such as Opus's p: the padding gives `overflow:hidden` room below the line, and the negative margin takes it back. */
@@ -74,16 +73,19 @@ function ProviderHeading({ provider, plans = NO_PLANS }: { provider: string; pla
 			<OrgIcon org={providerOrg(provider)} />
 			{providerLabel(provider)}
 			{quota && parts && (
-				<span
-					className="ml-auto tabular-nums"
-					title={[
-						...quota.windows.map(window => `${quota.account}: ${window.title}: ${Math.round((1 - window.remaining) * 100)}% used`),
-						...(quota.balance ? [`${quota.account}: ${creditView(quota.balance).phrase}`] : []),
-						...(quota.extra ? [`${quota.account}: ${quota.extra.title}: ${spendLabel(quota.extra)} spent`] : []),
-					].join("\n")}
+				<Tooltip
+					content={
+						<span className="whitespace-pre-line">
+							{[
+								...quota.windows.map(window => `${quota.account}: ${window.title}: ${Math.round((1 - window.remaining) * 100)}% used`),
+								...(quota.balance ? [`${quota.account}: ${creditView(quota.balance).phrase}`] : []),
+								...(quota.extra ? [`${quota.account}: ${quota.extra.title}: ${spendLabel(quota.extra)} spent`] : []),
+							].join("\n")}
+						</span>
+					}
 				>
-					{parts.join(" · ")}
-				</span>
+					<span className="ml-auto tabular-nums">{parts.join(" · ")}</span>
+				</Tooltip>
 			)}
 		</span>
 	);
@@ -124,7 +126,6 @@ export function modelGroups<T>(
 				value: selector,
 				label: <ModelRow selector={selector} id={id} />,
 				keywords: [modelLabel(selector), ...keywords],
-				title: selector,
 				ariaLabel: `${modelDescription(selector)}, ${id}`,
 				selected: selector === current,
 				onSelect: () => onPick(model),
@@ -133,8 +134,8 @@ export function modelGroups<T>(
 	}));
 }
 
-/** Which part of the model menu is open: the menu, or the menu with its model search beside it. */
-export type ModelMenuOpen = "menu" | "models";
+/** The model menu is open, on its model search; `null` while closed. */
+export type ModelMenuOpen = "models";
 
 export interface EffortChoices {
 	/** The chosen level, `null` for omp's default. */
@@ -172,51 +173,26 @@ interface ModelPickerProps {
 /** `Default` among the effort choices; omp's own levels are never empty. */
 const DEFAULT_LEVEL = "";
 
-/** UI SDK MenuSub's onOpenChange details.reason: these closes navigate to the parent. Item selection closes the outer
- * menu instead. */
-const BACK_TO_MENU: Record<string, true> = { "trigger-hover": true, "submenu-switch": true, back: true, "escape-key": true, "trigger-press": true };
-
 /** `300K` and `1M`, as model ids name their context sizes, whatever the browser's locale. */
 const tokens = new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 });
 
-/** Extra usage for every session: on parks the fallback lists, so a full Claude allowance stays on Claude. */
-function useExtraUsage(): { on: boolean; pending: boolean; title: string; onChange: (on: boolean) => void } {
-	const [on, setOn] = useState(false);
-	const [ready, setReady] = useState(false);
-	const [pending, setPending] = useState(false);
-	const [error, setError] = useState<string | null>(null);
-	useEffect(() => {
-		const controller = new AbortController();
-		getJson<{ on: boolean }>(settingsUrl("/extra-usage", null), controller.signal)
-			.then(answer => setOn(answer.on))
-			.catch((err: unknown) => {
-				if (!controller.signal.aborted) setError(err instanceof ApiError ? err.message : "Could not read extra usage.");
-			})
-			.finally(() => {
-				if (!controller.signal.aborted) setReady(true);
-			});
-		return () => controller.abort();
-	}, []);
-	const onChange = (next: boolean): void => {
-		setPending(true);
-		setError(null);
-		putJson<{ on: boolean }>(settingsUrl("/extra-usage", null), { on: next })
-			.then(answer => setOn(answer.on))
-			.catch((err: unknown) => setError(err instanceof ApiError ? err.message : "Could not change extra usage."))
-			.finally(() => setPending(false));
-	};
-	const title = error ?? (ready ? "When the Claude allowance is full, stay on Claude and bill extra usage instead of the fallback list. Every session uses this. Claude has to have extra usage turned on, or the turn stops." : "Reading extra usage.");
-	return { on, pending: pending || !ready, title, onChange };
-}
+/** A menu row's tooltip, on a wrapper so a disabled row still says why; the model and context menus share it. */
+export const MenuRowTip = ({ content, children }: { content: string; children: ReactElement }) => (
+	<Tooltip content={content} side="right" delayDuration={QUICK_TOOLTIP_DELAY} disabled wrapperClassName="flex w-full">
+		{children}
+	</Tooltip>
+);
 
-/** Cursor's model menu: Fast, Context, and Effort for the current model, then Model, which searches every connected model. */
+/**
+ * Cursor's model menu: it opens on the search of every connected model, with Effort, Context, Fast, and Advisor below.
+ * `pending` marks a switch in flight: the trigger already reads the pick, with a small spinner, and the rows wait for it.
+ */
 export function ModelPicker({ current, unset = "Choose model", list, open, onOpenChange, onPick, disabled, pending = false, effort, fast, advisor, control }: ModelPickerProps) {
 	const models = list.data?.models ?? [];
 	const variants = contextVariants(models, current);
 	const contextWindow = variants.find(model => selectorOf(model) === current)?.contextWindow ?? null;
 	const levels = effort.levels ?? [];
-	const effortValue = pending ? "Switching…" : effort.levels === null ? "Unavailable" : levels.length === 0 ? "None" : effort.current ? levelLabel(effort.current) : "Default";
-	const extra = useExtraUsage();
+	const effortValue = effort.levels === null ? "Unavailable" : levels.length === 0 ? "None" : effort.current ? levelLabel(effort.current) : "Default";
 	const composer = useContext(ComposerEditor);
 	const picked = useRef(false);
 	const pick = ({ provider, id }: ModelOption): void => {
@@ -224,21 +200,20 @@ export function ModelPicker({ current, unset = "Choose model", list, open, onOpe
 		onOpenChange(null);
 		if (!disabled && !pending && `${provider}/${id}` !== current) onPick({ provider, id });
 	};
-	// Opened together, the menu would focus its Model row after the search field took the keys; the search waits for it.
+	// The menu focuses its popup as it opens; the search field takes the keys once it has.
 	const [menuShown, setMenuShown] = useState(false);
 	return (
-		<DropdownMenu open={open !== null} onOpenChange={next => onOpenChange(next ? "menu" : null)} onOpenChangeComplete={setMenuShown}>
+		<DropdownMenu open={open !== null} onOpenChange={next => onOpenChange(next ? "models" : null)} onOpenChangeComplete={setMenuShown}>
 			<Tooltip content={current ?? unset} shortcut={shortcutLabels("model")} side="top" delayDuration={QUICK_TOOLTIP_DELAY} forceOpen={open !== null ? false : undefined} disabled={disabled}>
 				<DropdownMenuTrigger
 					{...(control ? activityControl(control) : {})}
-					disabled={disabled || pending}
+					disabled={disabled}
 					render={
 						<Button
 							variant="ghost"
 							size="compact"
 							trailingIcon={IconChevronDownSmall}
-							loading={pending}
-							aria-label={`Choose model and effort: ${current ? modelDescription(current) : unset}, effort ${effort.current ? levelLabel(effort.current) : "Default"}`}
+							aria-label={`Choose model and effort: ${current ? modelDescription(current) : unset}, effort ${effort.current ? levelLabel(effort.current) : "Default"}${pending ? ", switching" : ""}`}
 							active={open !== null}
 							className="[&>span:last-child>svg:last-child]:transition-transform data-open:[&>span:last-child>svg:last-child]:rotate-180 motion-reduce:[&>span:last-child>svg:last-child]:transition-none"
 						/>
@@ -247,12 +222,13 @@ export function ModelPicker({ current, unset = "Choose model", list, open, onOpe
 					<span className="flex min-w-0 items-center gap-1.5">
 						<span className={`max-w-56 ${MODEL_NAME_TRUNCATE}`}>{current ? <Model selector={current} titled={false} /> : unset}</span>
 						{effort.current && <span className="shrink-0 text-muted-foreground">{levelLabel(effort.current)}</span>}
+						{pending && <Spinner className="size-3 shrink-0 text-muted-foreground" />}
 					</span>
 				</DropdownMenuTrigger>
 			</Tooltip>
 			<DropdownMenuContent
 				side="top"
-				className="w-64"
+				className="w-[min(24rem,calc(100vw-2rem))] overflow-hidden p-0"
 				finalFocus={() => {
 					const refocus = picked.current && composer !== null;
 					picked.current = false;
@@ -261,101 +237,87 @@ export function ModelPicker({ current, unset = "Choose model", list, open, onOpe
 					return document.activeElement instanceof HTMLElement ? document.activeElement : undefined;
 				}}
 			>
-				{fast && (
-					<MenuSwitchItem
-						checked={fast.state?.enabled ?? false}
-						onCheckedChange={fast.onChange}
-						disabled={pending || fast.state === null}
-						title={fast.state === null ? "This model has no fast tier." : "omp's /fast: priority service, at a higher price."}
-					>
-						Fast
-						{fast.state?.enabled && !fast.state.active && <span className="text-xs text-muted-foreground">not active</span>}
-					</MenuSwitchItem>
-				)}
-				{advisor && (
-					<MenuSwitchItem {...activityControl("composer.advisor")} checked={advisor.state?.enabled ?? false} onCheckedChange={advisor.onChange} disabled={pending || advisor.state === null} title={advisor.state === null ? "Set an advisor model in Settings → Models." : "Advisor for this session."}>
-						Advisor
-						{advisor.state && <span className="min-w-0 truncate text-xs text-muted-foreground">{advisor.state.models.length > 1 ? `${advisor.state.models.length} advisors` : modelLabel(advisor.state.models[0]!)}</span>}
-					</MenuSwitchItem>
-				)}
-				<MenuSwitchItem {...activityControl("composer.extra-usage")} checked={extra.on} onCheckedChange={extra.onChange} disabled={disabled || pending || extra.pending} title={extra.title}>
-					Extra usage
-				</MenuSwitchItem>
-				{contextWindow !== null && (
+				<ModelSearch list={list} current={current} disabled={disabled || pending} focus={menuShown} onPick={pick} />
+				<div className="border-t border-border p-1">
 					<MenuSubmenu>
-						<MenuSubmenuTrigger disabled={pending} value={tokens.format(contextWindow)}>
-							Context
+						<MenuSubmenuTrigger disabled={pending || levels.length === 0} value={`${effortValue} · cycle ${shortcutLabels("thinking").join(" or ")}`}>
+							Effort
 						</MenuSubmenuTrigger>
 						<MenuSubmenuContent>
 							<MenuRadioGroup
-								value={current}
-								onValueChange={(selector: string) => {
-									const variant = variants.find(model => selectorOf(model) === selector);
-									if (variant) pick(variant);
+								value={effort.current ?? DEFAULT_LEVEL}
+								onValueChange={(level: string) => {
+									picked.current = true;
+									effort.onPick(level === DEFAULT_LEVEL ? null : level);
 								}}
 							>
-								{variants.map(model => (
-									<MenuRadioItem key={model.id} value={selectorOf(model)} closeOnSelect>
-										{tokens.format(model.contextWindow ?? 0)}
+								{effort.allowDefault && (
+									<MenuRadioItem value={DEFAULT_LEVEL} closeOnSelect>
+										Default
+									</MenuRadioItem>
+								)}
+								{levels.map(level => (
+									<MenuRadioItem key={level} value={level} closeOnSelect>
+										{levelLabel(level)}
 									</MenuRadioItem>
 								))}
 							</MenuRadioGroup>
 						</MenuSubmenuContent>
 					</MenuSubmenu>
-				)}
-				<MenuSubmenu>
-					<MenuSubmenuTrigger disabled={pending || levels.length === 0} value={`${effortValue} · cycle ${shortcutLabels("thinking").join(" or ")}`}>
-						Effort
-					</MenuSubmenuTrigger>
-					<MenuSubmenuContent>
-						<MenuRadioGroup
-							value={effort.current ?? DEFAULT_LEVEL}
-							onValueChange={(level: string) => {
-								picked.current = true;
-								effort.onPick(level === DEFAULT_LEVEL ? null : level);
-							}}
-						>
-							{effort.allowDefault && (
-								<MenuRadioItem value={DEFAULT_LEVEL} closeOnSelect>
-									Default
-								</MenuRadioItem>
-							)}
-							{levels.map(level => (
-								<MenuRadioItem key={level} value={level} closeOnSelect>
-									{levelLabel(level)}
-								</MenuRadioItem>
-							))}
-						</MenuRadioGroup>
-					</MenuSubmenuContent>
-				</MenuSubmenu>
-				<MenuSeparator />
-				<MenuSubmenu
-					open={open === "models" && menuShown}
-					onOpenChange={(next, details) => {
-						if (next) onOpenChange("models");
-						else if (BACK_TO_MENU[details.reason]) onOpenChange("menu");
-					}}
-				>
-					<MenuSubmenuTrigger value={current ? modelLabel(current) : unset}>Model</MenuSubmenuTrigger>
-					<MenuSubmenuContent className="w-[min(24rem,calc(100vw-2rem))] overflow-hidden p-0">
-						<ModelSearch list={list} current={current} disabled={disabled || pending} onPick={pick} />
-					</MenuSubmenuContent>
-				</MenuSubmenu>
+					{contextWindow !== null && (
+						<MenuSubmenu>
+							<MenuSubmenuTrigger disabled={pending} value={tokens.format(contextWindow)}>
+								Context
+							</MenuSubmenuTrigger>
+							<MenuSubmenuContent>
+								<MenuRadioGroup
+									value={current}
+									onValueChange={(selector: string) => {
+										const variant = variants.find(model => selectorOf(model) === selector);
+										if (variant) pick(variant);
+									}}
+								>
+									{variants.map(model => (
+										<MenuRadioItem key={model.id} value={selectorOf(model)} closeOnSelect>
+											{tokens.format(model.contextWindow ?? 0)}
+										</MenuRadioItem>
+									))}
+								</MenuRadioGroup>
+							</MenuSubmenuContent>
+						</MenuSubmenu>
+					)}
+					{fast && (
+						<MenuRowTip content={fast.state === null ? "This model has no fast tier." : "omp's /fast: priority service, at a higher price."}>
+							<MenuSwitchItem checked={fast.state?.enabled ?? false} onCheckedChange={fast.onChange} disabled={pending || fast.state === null} className="w-full">
+								Fast
+								{fast.state?.enabled && !fast.state.active && <span className="text-xs text-muted-foreground">not active</span>}
+							</MenuSwitchItem>
+						</MenuRowTip>
+					)}
+					{advisor && (
+						<MenuRowTip content={advisor.state === null ? "Set an advisor model in Settings › Models." : "Advisor for this session."}>
+							<MenuSwitchItem {...activityControl("composer.advisor")} checked={advisor.state?.enabled ?? false} onCheckedChange={advisor.onChange} disabled={pending || advisor.state === null} className="w-full">
+								Advisor
+								{advisor.state && <span className="min-w-0 truncate text-xs text-muted-foreground">{advisor.state.models.length > 1 ? `${advisor.state.models.length} advisors` : modelLabel(advisor.state.models[0]!)}</span>}
+							</MenuSwitchItem>
+						</MenuRowTip>
+					)}
+				</div>
 			</DropdownMenuContent>
 		</DropdownMenu>
 	);
 }
 
 /** Before you type, role models, the current one, and the API credits group; typing searches every connected model. */
-function ModelSearch({ list, current, disabled, onPick }: { list: ModelList; current: string | null; disabled?: boolean; onPick: (model: ModelEntry) => void }) {
+function ModelSearch({ list, current, disabled, focus, onPick }: { list: ModelList; current: string | null; disabled?: boolean; focus: boolean; onPick: (model: ModelEntry) => void }) {
 	const plans = useContext(Plans);
 	const [query, setQuery] = useState("");
 	const input = useRef<HTMLInputElement>(null);
-	// The menu focuses its popup as the submenu opens; the search field takes the keys after it, as Cursor's does.
+	// The menu focuses its popup as it opens, and again once shown; the search field takes the keys after each, as Cursor's does.
 	useEffect(() => {
 		const frame = requestAnimationFrame(() => input.current?.focus());
 		return () => cancelAnimationFrame(frame);
-	}, []);
+	}, [focus]);
 	const models = list.data?.models ?? [];
 	const shown = menuModels(models, query, current);
 	const results: PickerList = list.error

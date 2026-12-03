@@ -16,16 +16,18 @@ interface ModelSlotProps {
 	onSetThinking: (level: string) => void;
 	onSetFast: (enabled: boolean) => void;
 	onSetAdvisor: (enabled: boolean) => void;
-	/** A switch of the model, thinking level, or fast mode is in flight, so the menu shows it and other changes wait. */
+	/** A switch of the model, thinking level, or fast mode is in flight, so the trigger marks it and other changes wait. */
 	switching: boolean;
+	/** The model and level just picked, which the trigger reads at once while the switch runs; `null` each when none is in flight. */
+	picked: { model: string | null; thinking: string | null };
 }
 
 /** The composer's model menu for a session this dashboard started; what a terminal session reports, read-only; nothing for a subagent. */
-export function ModelSlot({ subject, models, open, onOpenChange, onSetModel, onSetThinking, onSetFast, onSetAdvisor, switching }: ModelSlotProps) {
+export function ModelSlot({ subject, models, open, onOpenChange, onSetModel, onSetThinking, onSetFast, onSetAdvisor, switching, picked }: ModelSlotProps) {
 	if (subject.kind !== "session") return null;
-	const model = subject.shown?.model ?? null;
-	const thinking = subject.shown?.thinkingLevel ?? null;
 	const { switchable } = subject;
+	const model = (switchable && picked.model) || (subject.shown?.model ?? null);
+	const thinking = (switchable && picked.thinking) || (subject.shown?.thinkingLevel ?? null);
 	if (switchable) {
 		return <SwitchableModelSlot model={model} thinking={thinking} models={models} open={open} onOpenChange={onOpenChange} onSetModel={onSetModel} onSetThinking={onSetThinking} onSetFast={onSetFast} onSetAdvisor={onSetAdvisor} switching={switching} switchable={switchable} />;
 	}
@@ -35,7 +37,7 @@ export function ModelSlot({ subject, models, open, onOpenChange, onSetModel, onS
 			<span className="flex min-w-0 items-center gap-3 px-2 text-xs text-muted-foreground">
 				{model && (
 					<span className={MODEL_NAME_TRUNCATE}>
-						<Model selector={model} />
+						<Model selector={model} titled={false} />
 					</span>
 				)}
 				{thinking && (
@@ -50,7 +52,7 @@ export function ModelSlot({ subject, models, open, onOpenChange, onSetModel, onS
 	);
 }
 
-function SwitchableModelSlot({ model, thinking, models, open, onOpenChange, onSetModel, onSetThinking, onSetFast, onSetAdvisor, switching, switchable }: Omit<ModelSlotProps, "subject"> & { model: string | null; thinking: string | null; switchable: NonNullable<Extract<Subject, { kind: "session" }>["switchable"]> }) {
+function SwitchableModelSlot({ model, thinking, models, open, onOpenChange, onSetModel, onSetThinking, onSetFast, onSetAdvisor, switching, switchable }: Omit<ModelSlotProps, "subject" | "picked"> & { model: string | null; thinking: string | null; switchable: NonNullable<Extract<Subject, { kind: "session" }>["switchable"]> }) {
 	return (
 		<ModelPicker
 			current={model}

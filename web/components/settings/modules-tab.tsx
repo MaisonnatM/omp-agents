@@ -145,7 +145,7 @@ export function ModulesTab() {
 				})}
 			</IntegrationList>
 			<p className="px-1 text-xs text-muted-foreground">A module that is off loses its page, sidebar tab, shortcuts, and commands.</p>
-			{build.error !== null && <p role="alert" className="px-1 text-xs text-red-600 dark:text-red-400">Cannot check for a source checkout: {build.error}</p>}
+			{build.error !== null && <p role="alert" className="px-1 text-xs text-destructive-foreground">Cannot check for a source checkout: {build.error}</p>}
 			{build.data !== null && checkout === null && <p className="px-1 text-xs text-muted-foreground">Adding or changing modules needs omp agents running from its source checkout.</p>}
 			{checkout !== null && asking?.kind === "new" && (
 				<PromptDialog

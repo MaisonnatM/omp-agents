@@ -3,6 +3,24 @@
 Each update to omp-agents adds a few lines here, newest first, in everyday words.
 The dashboard shows the same lines in Settings › What's new.
 
+## 2026-12-03
+
+- Settings save as you change them and undo with a reason if a save is refused; a role's model saves as soon as you pick it, and Cmd+Enter saves the row you're editing.
+- Settings opens on Preferences with the cursor in search; / returns to it, and the arrow keys and Enter open a match. Settings that only reach new sessions say so under the setting.
+- Switching models, pausing a goal, marking notifications read, flipping a routine on or off, and editing a pull request's title, description or viewed files now show at once instead of waiting for the server.
+- Sessions in the sidebar stay in place when they start or finish a turn; each workspace lists them newest first. Sign-ins, finished plan groups and new images no longer move rows under the pointer.
+- Many more actions have keys and appear in the command menu: go-to keys for Notifications, Projects, Routines, Memory and Sport, the sidebar tabs, the pull request tabs, turn steps with Control+Option+Up and Control+Option+Down on a Mac, Choose model, Send later, Run now and more. Buttons show their key on hover.
+- Every hover hint now uses the app's own tooltip, quick on controls you use all day, and buttons that only show an icon say what they do.
+- Colors come from the theme everywhere, and statuses that need nothing from you are no longer colored.
+- Select menus and popups grow out of the button that opens them, and hovering a resize line explains how to use it.
+- Pull request sizes count source lines only, the same in the list, the details and a session's changes, and a pull request's Summary opens with What changed.
+- Finished tool groups say what they did, and the Diffs tab shows the agent's last reply above the files.
+- Chat history opens with Option+H, with a filter and arrow keys; a session's copy-ID and trajectory controls sit in one menu after its title.
+- The Diffs tab and the changes dialog open on the same files with the same All and This session labels, and J and K step through files in both.
+- The model menu opens on its search; Extra usage moved to Settings › Models and the New session background to Settings › Preferences.
+- The Projects table says whether each project is running, stalled or done, and a routine's run report shows how its session ended.
+- The header's plan buttons say how much is left, and the memory button shows only when memory runs low.
+
 ## 2026-12-02
 
 - A session's header now links its pull request, its Linear issue, and its playground, when it has them.

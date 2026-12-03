@@ -68,7 +68,7 @@ function ConflictRow({ conflict, choice, onChoose }: { conflict: SyncConflict; c
 		<li className="space-y-2 px-4 py-3">
 			<div className="flex flex-wrap items-center gap-3">
 				<div className="min-w-0 flex-1">
-					<p className="truncate font-mono text-[13px]">{conflict.path}</p>
+					<p className="truncate font-mono text-sm">{conflict.path}</p>
 					<p className="text-xs text-muted-foreground">{ITEM_LABEL[conflict.item]}</p>
 				</div>
 				<div role="group" aria-label={`Keep ${conflict.path} from`} className="flex gap-1">
@@ -199,7 +199,7 @@ export function SyncTab({ active }: { active: boolean }) {
 					</Button>
 				}
 			>
-				{read.error && <p className="text-xs text-red-600 dark:text-red-400">{read.error}</p>}
+				{read.error && <p className="text-xs text-destructive-foreground">{read.error}</p>}
 				{errorOf("sync")}
 				{answer && settings.remote === "" && <p className="text-xs text-muted-foreground">Name or create a remote above to sync.</p>}
 				{answer && <LastSync last={last} />}
@@ -236,7 +236,7 @@ export function SyncTab({ active }: { active: boolean }) {
 							<li key={item.id}>
 								<label className="flex cursor-pointer items-center gap-3 px-4 py-2.5">
 									<div className="min-w-0 flex-1">
-										<p className="truncate text-[13px] font-medium">{item.label}</p>
+										<p className="truncate text-sm font-medium">{item.label}</p>
 										<p className="truncate text-xs text-muted-foreground">{item.detail}</p>
 									</div>
 									<ToggleSwitch

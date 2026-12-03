@@ -1,7 +1,8 @@
 import { IconChip } from "central-icons";
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Tooltip } from "@/components/ui/tooltip";
 import type { IconComponent, IconComponentProps } from "@/lib/icon-context";
 import { cn } from "@/lib/utils";
 import type { PlanUsage } from "../../src/shared/models";
@@ -28,17 +29,20 @@ export function UsageList({ usage, plans }: { usage: DashboardState["usage"]; pl
 	);
 }
 
-/** A header button: an icon and a figure in its tone, which opens `children` in a popover. */
+/** A header button: an icon and a figure in its tone, named in full by its tooltip, which opens `children` in a popover. */
 function UsageButton({ icon, value, tone, label, children }: { icon: IconComponent; value: string | null; tone: Tone; label: string; children: ReactNode }) {
+	const [open, setOpen] = useState(false);
 	return (
-		<Popover>
-			<PopoverTrigger
-				render={
-					<Button variant="ghost" size="compact" leadingIcon={icon} aria-label={label} className="tabular-nums">
-						<span className={cn("font-medium", TONE_CLASS[tone].text)}>{value ?? "—"}</span>
-					</Button>
-				}
-			/>
+		<Popover open={open} onOpenChange={setOpen}>
+			<Tooltip content={label} side="bottom" forceOpen={open ? false : undefined}>
+				<PopoverTrigger
+					render={
+						<Button variant="ghost" size="compact" leadingIcon={icon} aria-label={label} active={open} className="tabular-nums">
+							<span className={cn("font-medium", TONE_CLASS[tone].text)}>{value ?? "—"}</span>
+						</Button>
+					}
+				/>
+			</Tooltip>
 			<PopoverContent align="end" className="w-80 p-2">
 				{children}
 			</PopoverContent>
@@ -57,13 +61,13 @@ function orgIcon(org: string): IconComponent {
 	return icon;
 }
 
+/** This Mac's memory, only while it is under pressure: at normal pressure, or with no reading, the header leaves it out. */
 function MemoryButton() {
 	const reading = resourcesStore.usePolling().read?.data.reading ?? null;
-	const known = reading !== null && reading.pressure !== "unknown" && reading.totalBytes > 0;
-	const used = known ? Math.round((1 - reading.availableBytes / reading.totalBytes) * 100) : null;
-	const pressure = reading?.pressure ?? "unknown";
+	if (reading === null || reading.pressure === "normal" || reading.pressure === "unknown" || reading.totalBytes <= 0) return null;
+	const used = Math.round((1 - reading.availableBytes / reading.totalBytes) * 100);
 	return (
-		<UsageButton icon={IconChip} value={used === null ? null : `${used}%`} tone={PRESSURE_TONE[pressure]} label={`Memory: ${PRESSURE_LABEL[pressure]} pressure${used === null ? "" : `, ${used}% in use`}`}>
+		<UsageButton icon={IconChip} value={`${used}% used`} tone={PRESSURE_TONE[reading.pressure]} label={`Memory: ${PRESSURE_LABEL[reading.pressure]} pressure, ${used}% in use`}>
 			<ul aria-label="Memory" className="flex flex-col gap-0.5 text-xs">
 				<MemoryCard />
 			</ul>
@@ -71,7 +75,7 @@ function MemoryButton() {
 	);
 }
 
-/** The window header's usage buttons: one per plan provider, with its tightest account's share left, then this Mac's memory. */
+/** The window header's usage buttons: one per plan provider, with its tightest account's share left, then this Mac's memory while it is under pressure. */
 export function UsageMenu({ usage }: { usage: DashboardState["usage"] }) {
 	const plans = usage?.error === null ? usage.plans : NO_PLANS;
 	const tags = accountTags(plans);
@@ -87,7 +91,7 @@ export function UsageMenu({ usage }: { usage: DashboardState["usage"] }) {
 				const gauges = group.map(plan => planGauge(plan, tags.get(plan)));
 				const tightest = gauges.filter(gauge => gauge.left !== null).sort((a, b) => (a.left ?? 1) - (b.left ?? 1))[0] ?? gauges[0];
 				return (
-					<UsageButton key={provider} icon={orgIcon(providerOrg(provider))} value={tightest.value} tone={tightest.tone} label={`${provider} usage: ${tightest.label}`}>
+					<UsageButton key={provider} icon={orgIcon(providerOrg(provider))} value={tightest.value === null ? null : `${tightest.value} left`} tone={tightest.tone} label={`${provider} usage: ${tightest.label}`}>
 						<UsageList usage={usage} plans={group} />
 					</UsageButton>
 				);

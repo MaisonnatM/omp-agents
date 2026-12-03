@@ -41,7 +41,7 @@ export function McpServerForm({ onDone }: { onDone: () => void }) {
 				event.preventDefault();
 				save.run();
 			}}
-			className="space-y-4 rounded-lg bg-muted/60 p-4 text-[13px]"
+			className="space-y-4 rounded-lg bg-muted/60 p-4 text-sm"
 		>
 			<p className="text-pretty text-muted-foreground">Add a remote server by its address. If it signs in with OAuth, Connect on its row once it is added.</p>
 			<div className="grid gap-3 sm:grid-cols-[minmax(0,12rem)_minmax(0,1fr)_10rem]">

@@ -23,7 +23,7 @@ const EVENT_LABELS: Record<ReviewEvent, string> = { APPROVE: "Approve", REQUEST_
 
 const STATE_LOOK: Record<FindingState, [string, string]> = {
 	pending: ["Pending", "bg-muted text-muted-foreground"],
-	accepted: ["Accepted", "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400"],
+	accepted: ["Accepted", "bg-success/15 text-success-foreground"],
 	dismissed: ["Dismissed", "bg-muted text-muted-foreground line-through"],
 };
 
@@ -45,7 +45,7 @@ export function ReviewDraftPanel({ draft, headOid }: { draft: ReviewDraft; headO
 		<div className="space-y-6">
 			{posted ? (
 				<p className="text-sm">
-					<IconCheckmark1 className="mr-1 inline size-4 align-[-3px] text-emerald-600" />
+					<IconCheckmark1 className="mr-1 inline size-4 align-[-3px] text-success-foreground" />
 					Posted <Age at={posted.at} exact className="tabular-nums" /> ago as {VERDICT_LABELS[draft.verdict].toLowerCase()}.{" "}
 					<a href={posted.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-0.5 text-muted-foreground underline-offset-2 hover:underline">
 						View on GitHub
@@ -53,7 +53,7 @@ export function ReviewDraftPanel({ draft, headOid }: { draft: ReviewDraft; headO
 					</a>
 				</p>
 			) : stale ? (
-				<p role="alert" className="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm text-pretty">
+				<p role="alert" className="rounded-md border border-warning/40 bg-warning-surface px-3 py-2 text-sm text-pretty">
 					The pull request moved from <span className="font-mono">{short(draft.head)}</span> to <span className="font-mono">{short(headOid)}</span> since this review, so it cannot post. Run the
 					Review quick action again to review the new head.
 				</p>

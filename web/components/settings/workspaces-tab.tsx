@@ -18,7 +18,7 @@ function WorkspaceRow({ workspace, note, action }: { workspace: Workspace; note:
 	return (
 		<li className="flex items-center gap-3 px-4 py-2.5">
 			<div className="min-w-0 flex-1">
-				<p className="truncate text-[13px] font-medium">{workspaceName(workspace.cwdDisplay)}</p>
+				<p className="truncate text-sm font-medium">{workspaceName(workspace.cwdDisplay)}</p>
 				<p className="break-all text-xs text-muted-foreground">
 					{workspace.cwdDisplay}
 					{note && ` · ${note}`}
@@ -51,7 +51,7 @@ function useChanges<C>(write: (change: C) => Promise<unknown>) {
 function ChangeError({ error }: { error: string | null }) {
 	if (!error) return null;
 	return (
-		<p role="alert" className="text-xs text-red-600 dark:text-red-400">
+		<p role="alert" className="text-xs text-destructive-foreground">
 			{error}
 		</p>
 	);

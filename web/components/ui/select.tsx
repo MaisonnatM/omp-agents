@@ -11,6 +11,7 @@ import {
 import { IconCheckmark1, IconChevronDownSmall } from "central-icons";
 
 import { cn } from "@/lib/utils"
+import { POPUP_MOTION } from "./popover"
 
 function SelectValue({
   className,
@@ -62,7 +63,8 @@ function SelectContent({
       alignOffset={alignOffset}
       alignItemWithTrigger={alignItemWithTrigger}
       className={cn(
-        "relative max-h-(--available-height) min-w-(--anchor-width) origin-(--transform-origin) overflow-x-hidden overflow-y-auto rounded-md border bg-popover p-1 text-popover-foreground shadow-md outline-hidden",
+        "relative max-h-(--available-height) min-w-(--anchor-width) overflow-x-hidden overflow-y-auto rounded-md border bg-popover p-1 text-popover-foreground shadow-md outline-hidden",
+        POPUP_MOTION,
         className
       )}
       {...props}

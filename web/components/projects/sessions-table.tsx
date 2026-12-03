@@ -92,12 +92,14 @@ function SessionRow({ row: { id, name, host, branch, issues, pullRequests }, las
 	return (
 		<tr className="relative h-10 border-b border-border/60 last:border-b-0 hover:bg-accent/50 has-[:focus-visible]:bg-accent/50">
 			<td className="px-4">
-				<a {...activityControl("projects.session.open")} href={hashForSession(id)} title={name} className="block truncate after:absolute after:inset-0 hover:underline">
-					{name}
-				</a>
+				<Tooltip content={name}>
+					<a {...activityControl("projects.session.open")} href={hashForSession(id)} className="block truncate after:absolute after:inset-0 hover:underline">
+						{name}
+					</a>
+				</Tooltip>
 			</td>
 			<td className="px-3">
-				<StatusBadge on={host !== null}>{host ? "Running" : "Ended"}</StatusBadge>
+				<StatusBadge tone={host ? "info" : null}>{host ? "Running" : "Ended"}</StatusBadge>
 			</td>
 			<td className="px-3 py-1.5 @max-lg:hidden">
 				{branch === null && issues.length === 0 && pullRequests.length === 0 ? (

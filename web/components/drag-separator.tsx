@@ -1,5 +1,6 @@
 /** `Separator` and `useDragSeparator`: a resize line moved by pointer drag, arrow keys, or double-click to reset. */
-import { type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode, useRef } from "react";
+import { type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode, useRef, useState } from "react";
+import { QUICK_TOOLTIP_DELAY, Tooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 
 type Axis = "horizontal" | "vertical";
@@ -77,23 +78,42 @@ interface SeparatorProps extends DragSeparatorEvents {
 	children?: ReactNode;
 }
 
-/** The accessible separator element and its interaction line, independent of the value's domain. */
+/** The accessible separator element and its interaction line, independent of the value's domain. Its tooltip names the gestures, and hides while a drag holds the line. */
 export function Separator({ axis, label, min, max, now, className, style, children, ...events }: SeparatorProps) {
+	const [held, setHeld] = useState(false);
+	const vertical = axis === "vertical";
 	return (
-		<div
-			role="separator"
-			aria-orientation={axis}
-			aria-label={label}
-			aria-valuemin={min}
-			aria-valuemax={max}
-			aria-valuenow={now}
-			tabIndex={0}
-			style={style}
-			className={cn("group absolute z-30 flex touch-none justify-center outline-none", className)}
-			{...events}
+		<Tooltip
+			content={`Drag or press ${vertical ? "← →" : "↑ ↓"} to resize · Double-click to reset`}
+			side={vertical ? "right" : "top"}
+			followCursor={vertical ? "y" : "x"}
+			delayDuration={QUICK_TOOLTIP_DELAY}
+			forceOpen={held ? false : undefined}
 		>
-			<span className={cn("bg-transparent transition-colors group-hover:bg-foreground/25 group-focus-visible:bg-ring group-active:bg-foreground/40", axis === "vertical" ? "h-full w-px" : "h-px w-full")} />
-			{children}
-		</div>
+			<div
+				role="separator"
+				aria-orientation={axis}
+				aria-label={label}
+				aria-valuemin={min}
+				aria-valuemax={max}
+				aria-valuenow={now}
+				tabIndex={0}
+				style={style}
+				className={cn("group absolute z-30 flex touch-none justify-center outline-none", className)}
+				{...events}
+				onPointerDown={event => {
+					setHeld(true);
+					events.onPointerDown(event);
+				}}
+				// The capture ends on every pointerup and pointercancel, so the hint returns once the drag lets go.
+				onLostPointerCapture={() => {
+					setHeld(false);
+					events.onLostPointerCapture?.();
+				}}
+			>
+				<span className={cn("bg-transparent transition-colors group-hover:bg-foreground/25 group-focus-visible:bg-ring group-active:bg-foreground/40", vertical ? "h-full w-px" : "h-px w-full")} />
+				{children}
+			</div>
+		</Tooltip>
 	);
 }

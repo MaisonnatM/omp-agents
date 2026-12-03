@@ -1,7 +1,7 @@
 /** The Overview tab's Files section: a row per changed file, and the dialog of one file's recorded changes that a subagent's row opens. */
 import { IconCode, IconConsole, IconFileBend, IconFileEdit, IconFileLock, IconFileText, IconImages1, IconJson, IconPageAdd, IconPageCross, IconTable } from "central-icons";
 import type { IconComponent } from "@/lib/icon-context";
-import { type ReactNode, useMemo } from "react";
+import { type ReactNode, useMemo, useState } from "react";
 import { type ChangedFile, editHunks, type FileChange, type FileChangeKind, type FileStatus, fileStatus, lineTotals } from "../../src/shared/transcript";
 import { Tooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
@@ -124,10 +124,12 @@ export function FileChangesDialog({ file, onClose }: { file: ChangedFile; onClos
 /**
  * The changed files in first-touch order, in the look of affectUI's change summary: each a row under a hairline, its
  * type's icon in a mark tinted by what happened to it, its name with the folders that tell it from another file of the
- * same name, and its line counts; the tooltip holds the whole path and what happened to it.
+ * same name, and its line counts; the tooltip holds the whole path and what happened to it. A file the agent touches
+ * after the list first shows fades in; the first ones show at once.
  */
 export function ChangedFileList({ files, onOpen }: { files: ChangedFile[]; onOpen: (path: string) => void }) {
 	const labels = shortPaths(files.map(file => file.path));
+	const [firstPaint] = useState(() => new Set(files.map(file => file.path)));
 	return (
 		<ul aria-label="Files changed" className="px-1 py-1">
 			{files.map((file, index) => {
@@ -135,7 +137,7 @@ export function ChangedFileList({ files, onOpen }: { files: ChangedFile[]; onOpe
 				const { status, look, summary } = factsOf(file);
 				const Icon = iconOf(name);
 				return (
-					<li key={file.path} className="border-t border-border/60 first:border-t-0 motion-safe:animate-in motion-safe:fade-in motion-safe:duration-150">
+					<li key={file.path} className={cn("border-t border-border/60 first:border-t-0", !firstPaint.has(file.path) && "motion-safe:animate-in motion-safe:fade-in motion-safe:duration-150")}>
 						<Tooltip content={`${file.path} · ${summary}`} side="left">
 							<button
 								{...activityControl("changes-card.file")}

@@ -11,7 +11,6 @@ import { useAction } from "../use-action";
 import { useInlineConfirm } from "../use-inline-confirm";
 import { FIELD, TEXT_AREA } from "./form-field";
 import { ERROR_TEXT, FormDialog, FormDialogHeader, isSubmitChord } from "./form-dialog";
-import { Spinner } from "./spinner";
 
 const tokens = new Intl.NumberFormat(undefined, { notation: "compact", maximumFractionDigits: 1 });
 const STATUS = { active: "Running", paused: "Paused", "budget-limited": "Budget reached", complete: "Done" } as const;
@@ -28,21 +27,34 @@ export function SessionGoalControl({ instanceId, slot, onChange, onEdit }: {
 	const clear = useInlineConfirm(`goal:${instanceId}`);
 	const firstAction = useRef<HTMLButtonElement>(null);
 	const goal = slot.kind === "set" ? slot.goal : null;
-	const canPause = goal?.status === "active" || goal?.status === "paused";
+	// Pause and Resume show their new status at once; it holds until the session reports it, or the change fails and
+	// the toast says so.
+	const [wanted, setWanted] = useState<SessionGoal["status"] | null>(null);
+	const failed = action.state.kind === "failed";
+	useEffect(() => {
+		if (wanted !== null && (goal?.status === wanted || failed)) setWanted(null);
+	}, [wanted, goal?.status, failed]);
+	const status = wanted ?? goal?.status;
+	const canPause = status === "active" || status === "paused";
+	const pause = (): void => {
+		if (action.pending) return;
+		setWanted(status === "active" ? "paused" : "active");
+		action.run({ op: status === "active" ? "pause" : "resume" });
+	};
 	const edit = (focus: "objective" | "budget") => {
 		setOpen(false);
 		onEdit(focus);
 	};
-	return goal ? (
+	return goal && status ? (
 		<Popover open={open} onOpenChange={setOpen}>
 			<PopoverTrigger
 				render={
-					<button {...activityControl("header.goal")} type="button" disabled={action.pending} aria-label={`Goal ${STATUS[goal.status]}: ${goal.objective}`} className="min-w-0 max-w-64 shrink rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring">
-						<Badge variant="dot" size="compact" color={goal.status === "active" ? "green" : goal.status === "budget-limited" ? "amber" : "gray"} className="min-w-0 max-w-full hover:bg-accent [&>span:last-child]:min-w-0">
+					<button {...activityControl("header.goal")} type="button" aria-label={`Goal ${STATUS[status]}: ${goal.objective}`} className="min-w-0 max-w-64 shrink rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring">
+						<Badge variant="dot" size="compact" color={status === "active" ? "green" : status === "budget-limited" ? "amber" : "gray"} className="min-w-0 max-w-full hover:bg-accent [&>span:last-child]:min-w-0">
 							<span className="flex min-w-0 items-center gap-1">
-								{action.pending ? <Spinner className="size-3" /> : goal.status === "complete" ? <IconCheckmark1 className="size-3" /> : null}
-								<span className="min-w-0 truncate">{goal.status === "active" ? goal.objective : goal.status === "budget-limited" ? "Budget reached" : `${STATUS[goal.status]} · ${goal.objective}`}</span>
-								{slot.kind === "set" && slot.continues && goal.status === "active" && goal.tokenBudget !== null && <span className="shrink-0 tabular-nums text-muted-foreground">{tokens.format(goal.tokensUsed)}/{tokens.format(goal.tokenBudget)}</span>}
+								{status === "complete" && <IconCheckmark1 className="size-3" />}
+								<span className="min-w-0 truncate">{status === "active" ? goal.objective : status === "budget-limited" ? "Budget reached" : `${STATUS[status]} · ${goal.objective}`}</span>
+								{slot.kind === "set" && slot.continues && status === "active" && goal.tokenBudget !== null && <span className="shrink-0 tabular-nums text-muted-foreground">{tokens.format(goal.tokensUsed)}/{tokens.format(goal.tokenBudget)}</span>}
 							</span>
 						</Badge>
 					</button>
@@ -50,26 +62,26 @@ export function SessionGoalControl({ instanceId, slot, onChange, onEdit }: {
 			/>
 			<PopoverContent align="end" className="w-80 space-y-3" initialFocus={() => firstAction.current}>
 				<PopoverHeader>
-					<div className="flex items-center justify-between text-sm"><span>Goal</span><span className="text-xs text-muted-foreground">{STATUS[goal.status]}</span></div>
+					<div className="flex items-center justify-between text-sm"><span>Goal</span><span className="text-xs text-muted-foreground">{STATUS[status]}</span></div>
 				</PopoverHeader>
 				<p className="break-words text-sm">{goal.objective}</p>
 				{goal.tokenBudget !== null && (
 					<span role="progressbar" aria-label="Goal token budget used" aria-valuemin={0} aria-valuemax={goal.tokenBudget} aria-valuenow={Math.min(goal.tokensUsed, goal.tokenBudget)} aria-valuetext={`${goal.tokensUsed} of ${goal.tokenBudget} tokens`} className="block h-1.5 overflow-hidden rounded-full bg-muted">
-						<span className="block h-full rounded-full bg-emerald-500 transition-[width] duration-300 ease-out motion-reduce:transition-none" style={{ width: `${Math.min(goal.tokensUsed / goal.tokenBudget, 1) * 100}%` }} />
+						<span className="block h-full rounded-full bg-success transition-[width] duration-300 ease-out motion-reduce:transition-none" style={{ width: `${Math.min(goal.tokensUsed / goal.tokenBudget, 1) * 100}%` }} />
 					</span>
 				)}
 				<p className="text-xs tabular-nums text-muted-foreground">{tokens.format(goal.tokensUsed)}{goal.tokenBudget === null ? " tokens" : ` of ${tokens.format(goal.tokenBudget)} tokens`} · {Math.floor(goal.timeUsedSeconds / 60)} min</p>
 				<p className="text-xs text-muted-foreground">{slot.kind === "set" && slot.continues ? "Keeps working on its own while running." : "Advances when you send a prompt."}</p>
 				<div className="flex flex-wrap gap-1">
 					{canPause && (
-						<Button ref={firstAction} size="compact" variant="secondary" disabled={action.pending} onClick={() => action.run({ op: goal.status === "active" ? "pause" : "resume" })}>
-							{goal.status === "active" ? "Pause" : "Resume"}
+						<Button ref={firstAction} size="compact" variant="secondary" onClick={pause}>
+							{status === "active" ? "Pause" : "Resume"}
 						</Button>
 					)}
-					<Button ref={canPause ? undefined : firstAction} size="compact" variant="ghost" disabled={action.pending} onClick={() => edit(goal.status === "budget-limited" ? "budget" : "objective")}>
-						{goal.status === "budget-limited" ? "Raise budget…" : goal.status === "complete" ? "Set new goal…" : "Edit…"}
+					<Button ref={canPause ? undefined : firstAction} size="compact" variant="ghost" onClick={() => edit(status === "budget-limited" ? "budget" : "objective")}>
+						{status === "budget-limited" ? "Raise budget…" : status === "complete" ? "Set new goal…" : "Edit…"}
 					</Button>
-					<Button size="compact" variant="destructive-outline" className="ml-auto" disabled={action.pending} {...clear.props("clear", () => { setOpen(false); action.run({ op: "clear" }); })}>
+					<Button size="compact" variant="destructive-outline" className="ml-auto" {...clear.props("clear", () => { setOpen(false); action.run({ op: "clear" }); })}>
 						{clear.isArmed("clear") ? "Clear goal?" : "Clear"}
 					</Button>
 				</div>

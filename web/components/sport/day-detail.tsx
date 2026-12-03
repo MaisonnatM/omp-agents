@@ -81,7 +81,7 @@ function WorkoutCard({ plan, kicker, workout, disabled, onDemo, onTimer, onLog }
 			<DemoStrip demos={demos} onOpen={at => onDemo(workout.name, demos, at)} />
 			{blocks.map(({ title, rows }, index) => (
 				<div key={`${title}-${index}`} className="flex flex-col gap-1">
-					<h3 className="text-[11px] font-medium text-muted-foreground">{title}</h3>
+					<h3 className="text-2xs font-medium text-muted-foreground">{title}</h3>
 					<ul className="divide-y divide-border">
 						{rows.map(({ item, at }, row) => {
 							// An exercise that opens as others, such as « Routine hanche », runs them in the timer, with no checklist to tick.
@@ -149,7 +149,7 @@ function Habits({ plan, date, today, disabled, checks, onDemo, onTimer, onCheck 
 	if (plan.habits.length === 0) return null;
 	return (
 		<section aria-label="Chaque jour" className="rounded-xl border border-border p-5">
-			<h2 className="text-[11px] font-medium text-muted-foreground">Chaque jour · {date === today ? "aujourd'hui" : shortDate(date)}</h2>
+			<h2 className="text-2xs font-medium text-muted-foreground">Chaque jour · {date === today ? "aujourd'hui" : shortDate(date)}</h2>
 			<ul className="mt-2 divide-y divide-border">
 				{plan.habits.map(habit => {
 					const routine = plan.routines.find(({ id }) => id === habit.routine) ?? null;

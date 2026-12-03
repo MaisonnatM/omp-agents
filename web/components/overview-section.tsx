@@ -10,7 +10,7 @@ interface OverviewSectionProps {
 	title: string;
 	/** How many items the section lists, after its title. */
 	count: number;
-	/** Shown after the count, such as the files' added and removed lines. */
+	/** Shown after the count, such as the files' added and removed lines; it may hold buttons, so it sits beside the folding header rather than in it. */
 	detail?: ReactNode;
 	open: boolean;
 	onToggle: () => void;
@@ -31,10 +31,10 @@ export function OverviewSection({ title, count, detail, open, onToggle, fold, ch
 					>
 						<span className="truncate">{title}</span>
 						<span className="shrink-0 font-normal text-muted-foreground tabular-nums">{count}</span>
-						{detail}
 						<IconChevronDownSmall aria-hidden className={cn("size-3.5 shrink-0 text-muted-foreground transition-transform motion-reduce:transition-none", !open && "-rotate-90")} />
 					</CollapsibleTrigger>
 				</h3>
+				{detail && <div className="flex shrink-0 items-center gap-0.5 pr-1.5">{detail}</div>}
 			</div>
 			<CollapsibleContent keepMounted className="h-(--collapsible-panel-height) overflow-hidden transition-[height] duration-200 ease-out data-ending-style:h-0 data-starting-style:h-0 motion-reduce:transition-none">
 				{children}

@@ -4,14 +4,16 @@
  * previews its turn, and a click scrolls the transcript to its prompt.
  */
 import { useReducedMotion } from "framer-motion";
-import { type ComponentProps, memo, type RefObject, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { type ComponentProps, memo, type RefObject, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
 import { activityControl } from "../activity";
 import { plainMarkdown } from "../../src/shared/plain-markdown";
 import { skillLabel } from "../labels";
+import { shortcutLabels, useShortcuts } from "../shortcuts";
 import type { OutlineTurn } from "../transcript-view";
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "./ui/hover-card";
-import { Tooltip } from "./ui/tooltip";
+import { PaneFocused } from "./find-bar";
+import { QUICK_TOOLTIP_DELAY, Tooltip } from "./ui/tooltip";
 
 /** The transcript's own top padding, kept above the message so it does not sit under the viewport's edge fade. */
 const SCROLL_GAP = 12;
@@ -149,7 +151,7 @@ const Line = memo(function Line({ turn, index, active, onJump }: { turn: Outline
 function Step({ direction, disabled, onClick }: { direction: "previous" | "next"; disabled: boolean; onClick: ComponentProps<"button">["onClick"] }) {
 	const label = direction === "previous" ? "Previous turn" : "Next turn";
 	return (
-		<Tooltip content={label} side={direction === "previous" ? "top" : "bottom"}>
+		<Tooltip content={label} shortcut={shortcutLabels(direction === "previous" ? "previousTurn" : "nextTurn")} delayDuration={QUICK_TOOLTIP_DELAY} side={direction === "previous" ? "top" : "bottom"}>
 			<button
 				{...activityControl("minimap.step")}
 				type="button"
@@ -176,8 +178,16 @@ function Step({ direction, disabled, onClick }: { direction: "previous" | "next"
 export const TranscriptMinimap = memo(function TranscriptMinimap({ turns }: { turns: readonly OutlineTurn[] }) {
 	const rail = useRef<HTMLElement>(null);
 	const { current, jump } = useReadingTurn(turns, rail);
-	if (turns.length < 2) return null;
+	const paneFocused = useContext(PaneFocused);
 	const at = turns.findIndex(turn => turn.id === current);
+	// The keys step from the turn being read, as the rail's arrows do, in the focused pane alone.
+	const step = (by: -1 | 1): false | void => {
+		const target = turns[at + by];
+		if (!paneFocused || turns.length < 2 || !target) return false;
+		jump(target.id);
+	};
+	useShortcuts({ previousTurn: () => step(-1), nextTurn: () => step(1) });
+	if (turns.length < 2) return null;
 	return (
 		<nav
 			ref={rail}

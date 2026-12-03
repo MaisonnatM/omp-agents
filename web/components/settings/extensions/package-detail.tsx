@@ -44,7 +44,7 @@ export function PackageDetail({
 						{pkg.range ? ` · Requested ${pkg.range}` : ""} · {pkg.source ?? (pkg.target.kind === "registry-skill" ? "Skill registry" : "npm, git, or linked package")}
 					</p>
 					<p className="break-all font-mono text-xs text-muted-foreground">{pkg.root ?? "Not stored locally"}</p>
-					{!pkg.stored && <p className="text-sm text-amber-600 dark:text-amber-400">Files are missing. Update can restore the package from its source.</p>}
+					{!pkg.stored && <p className="text-sm text-warning-foreground">Files are missing. Update can restore the package from its source.</p>}
 					{pkg.shadowedBy && (
 						<p className="text-sm text-muted-foreground">Overridden by the project copy. Changing this user copy does not change the project copy.</p>
 					)}

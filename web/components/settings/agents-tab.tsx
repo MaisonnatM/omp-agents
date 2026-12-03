@@ -391,7 +391,6 @@ export function AgentsTab({
 								<SettingRow
 									key={row.id}
 									row={row}
-									mode="explicit"
 									hidden={!allowIsolation && (row.id === AGENT_SETTINGS.isolationApply || row.id === AGENT_SETTINGS.isolationMerge)}
 									context={{ editing, projectFile, onOpenFile }}
 								/>

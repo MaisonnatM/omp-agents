@@ -5,6 +5,7 @@ import { errorText } from "../../../src/json";
 import { CACHE_STEP, CLEANUP_STEPS, isSandboxStep, PREVIEW_SOURCE, PREVIEW_SOURCES, type CleanupStep, type PreviewSource, type Previews, type SandboxPlan, type StorageUsage } from "../../../src/shared/storage";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Tooltip } from "@/components/ui/tooltip";
 import { getJson, putJson } from "../../api";
 import { activityControl } from "../../activity";
 import { age, formatBytes } from "../../labels";
@@ -20,8 +21,12 @@ function UsageSection({ usage, error }: { usage: StorageUsage | null; error: str
 			<dl className="grid gap-x-8 gap-y-4 sm:grid-cols-3">
 				{usage ? usage.folders.map(folder => (
 					<div key={folder.label}>
-						<dt className="text-xs text-muted-foreground" title={folder.path}>{folder.label}</dt>
-						<dd className="mt-1 min-h-7 text-xl font-medium tabular-nums" title={folder.error ?? undefined}>
+						<dt className="text-xs text-muted-foreground">
+							<Tooltip content={folder.path}>
+								<span>{folder.label}</span>
+							</Tooltip>
+						</dt>
+						<dd className="mt-1 min-h-7 text-xl font-medium tabular-nums">
 							{folder.bytes === null ? "Size unavailable" : formatBytes(folder.bytes)}
 						</dd>
 						{folder.error && <p className="text-xs text-muted-foreground">Too large to measure quickly, or unreadable.</p>}

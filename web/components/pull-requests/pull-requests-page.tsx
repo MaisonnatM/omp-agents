@@ -5,6 +5,7 @@
 import { IconArrowRotateClockwise, IconCrossMedium, IconExpand, IconMerged } from "central-icons";
 import { type PullRequest, type PullRequestSummary, prKey, repoKey, type RepoPullRequests } from "../../../src/shared/github";
 import { type RefObject, useRef, useState } from "react";
+import { useShortcuts } from "../../shortcuts";
 import type { PastSession, RosterHost } from "../../../src/shared/sessions";
 import type { MergeMethod } from "../../../src/shared/source-control";
 import { errorText } from "../../../src/json";
@@ -143,9 +144,9 @@ function GroupTable({ view: { title, repo, bodyId, open, toggle, drag, moveId, t
 		<section aria-label={title} {...drag.target} data-move={moveId} className={cn("@container/pull-requests relative space-y-3", drag.dragging && "opacity-50", drag.dropAt && DROP_LINE[drag.dropAt])}>
 			<h2 {...drag.handle} className="flex items-baseline gap-2 text-sm" style={{ fontVariationSettings: fontWeights.semibold }}>
 				<FoldButton open={open} onToggle={toggle} controls={bodyId}>
-					<span className="truncate" title={repo?.cwds.join("\n")}>
-						{title}
-					</span>
+					<Tooltip content={repo ? <span className="whitespace-pre-line">{repo.cwds.join("\n")}</span> : title}>
+						<span className="truncate">{title}</span>
+					</Tooltip>
 					{repo ? (
 						workspaces && (
 							<span className="truncate text-xs text-muted-foreground" style={{ fontVariationSettings: fontWeights.normal }}>
@@ -280,6 +281,14 @@ function DockedDetails({ hosts, route, onExpand }: { hosts: RosterHost[]; route:
 	);
 }
 
+/** Arms an inline-confirm `button` as its first click would, leaving the focus on it so Enter confirms; `false` when it is not shown. */
+function clickToArm(button: HTMLButtonElement | null): boolean {
+	if (!button) return false;
+	button.focus();
+	button.click();
+	return true;
+}
+
 /**
  * **Rebase behind**: once you confirm, rebases each of your pull requests behind its base, with the stacks above them,
  * bottom first. It waits while any rebase is queued or running; nothing shows while none is behind.
@@ -287,13 +296,16 @@ function DockedDetails({ hosts, route, onExpand }: { hosts: RosterHost[]; route:
 function RebaseBehindButton({ pulls }: { pulls: PullRequests }) {
 	const rebasing = useRebasing();
 	const confirm = useInlineConfirm("rebase-behind");
+	const button = useRef<HTMLButtonElement>(null);
 	const count = pulls.behind.length;
+	// From the palette, the command arms the button as its first click would, and leaves the focus on it for Enter to confirm.
+	useShortcuts(count > 0 ? { rebaseBehindPullRequests: () => clickToArm(button.current) } : {});
 	if (count === 0) return null;
 	const armed = confirm.isArmed("rebase");
 	const label = rebasing ? "Rebasing…" : armed ? `Confirm rebase of ${count}?` : `Rebase ${count} behind`;
 	return (
 		<Tooltip content="Rebase each of your pull requests behind its base, and the ones stacked on them, bottom first: each runs the repository's pre-push checks and pushes with --force-with-lease" forceOpen={armed ? false : undefined}>
-			<Button size="compact" variant="outline" leadingIcon={rebasing ? Spinner : IconArrowRotateClockwise} disabled={rebasing} aria-busy={rebasing} aria-label={label} {...confirm.props("rebase", pulls.onRebaseBehind)}>
+			<Button ref={button} size="compact" variant="outline" leadingIcon={rebasing ? Spinner : IconArrowRotateClockwise} disabled={rebasing} aria-busy={rebasing} aria-label={label} {...confirm.props("rebase", pulls.onRebaseBehind)}>
 				{label}
 			</Button>
 		</Tooltip>
@@ -314,8 +326,10 @@ function MergeReadyButton({ pulls }: { pulls: PullRequests }) {
 	const [last] = useLastMergeMethod();
 	const [queueing, setQueueing] = useState(false);
 	const confirm = useInlineConfirm("merge-ready");
+	const button = useRef<HTMLButtonElement>(null);
 	const groups = pulls.ready;
 	const count = groups.reduce((sum, group) => sum + group.length, 0);
+	useShortcuts(count > 0 ? { mergeReadyPullRequests: () => clickToArm(button.current) } : {});
 	if (count === 0 && !queueing) return null;
 	const queue = async (): Promise<void> => {
 		setQueueing(true);
@@ -348,6 +362,7 @@ function MergeReadyButton({ pulls }: { pulls: PullRequests }) {
 	return (
 		<Tooltip content="Queue a merge for each of your pull requests ready to merge, or ready but for running checks: the merge queue merges each one once GitHub allows it, a stack bottom first" forceOpen={armed ? false : undefined}>
 			<Button
+				ref={button}
 				size="compact"
 				variant="outline"
 				leadingIcon={queueing ? Spinner : IconMerged}

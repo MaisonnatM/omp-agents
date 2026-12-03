@@ -2,54 +2,14 @@
 
 - The sidebar's **Settings** row opens **Settings**; Cmd+, does the same, and pressing it again returns to the panes.
   While Settings is open the sidebar lists its sections under its **Settings** row; select another row, such as **Sessions**, to leave.
-  **Search settings** filters them by name or keyword; Enter opens the first.
+  The cursor starts in **Search settings**, and `/` puts it back there; it filters the sections by name or keyword, the arrow keys move the highlighted match, and Enter opens it.
   It lists twenty-three sections in four groups.
-  **Usage** holds **Analytics** and **Activity**, **General** holds **Preferences**, **Keyboard**, **Modules**, **Workspaces**, **Sync**, **Phone access**, **Storage**, and **What's new**, and **Connections** holds **Providers**, **Integrations**, **MCP servers**, and **Source control**; these are the same whatever the workspace.
-  **This workspace** holds **Models**, **Agents**, **omp settings**, **omp memory**, **Files**, **Extensions**, **Workflows**, **Decisions**, and **Worktrees**, which show omp's config and files, package discovery, and the repository's records and worktrees, as a session in the sidebar's workspace sees them; only these sections show the workspace picker.
+  **General** holds **Preferences**, **Keyboard**, **Modules**, **Workspaces**, **Sync**, **Phone access**, **Storage**, and **What's new**; **This workspace** holds **Models**, **Agents**, **omp settings**, **omp memory**, **Files**, **Extensions**, **Workflows**, **Decisions**, and **Worktrees**; **Connections** holds **Providers**, **Integrations**, **MCP servers**, and **Source control**; and **Usage**, last, holds **Analytics**, **Activity**, and **Resources**.
+  **This workspace**'s sections show omp's config and files, package discovery, and the repository's records and worktrees, as a session in the sidebar's workspace sees them, and only they show the workspace picker; the others are the same whatever the workspace.
   The command menu finds a section by its name or by what it holds, such as "theme" or "github", under **Settings**.
-  The gear button and Cmd+, reopen the section you last had open in this app, **Analytics** the first time, and the header names the open section.
+  The gear button and Cmd+, reopen the section you last had open in this app, **Preferences** the first time, and the header names the open section.
   Switching sections keeps an unsaved edit and opens the new section at its top, and the selected section stays when you change workspace.
-- **Analytics** shows request usage for the last 24 hours.
-  Choose **Today**, **24h**, **7d**, **30d**, **90d**, or **All** to change the range; **Today** starts at local midnight.
-  Each range's last result is cached in the app, so switching back, reopening the page, or reloading shows it while a fresh read runs.
-  A failed refresh keeps the cached result and shows the error.
-  Refreshes run only while **Analytics** is open, every five seconds during indexing and every 30 seconds otherwise.
-  While a range with no cached result loads, the previous range's numbers remain visible but dimmed.
-  It shows tokens, estimated cost, requests, cache hit rate, and a chart of token usage over time.
-  The cost is omp's API-equivalent list price, not what your subscription bills.
-  It counts requests recorded by omp, Claude Code, and Codex, including their subagents.
-  Claude Code and Codex costs use omp's model catalog, and a model it does not know costs zero while its tokens still count.
-  The chart stacks token usage by the provider that handled each request, with a fixed color and a legend entry for each provider.
-  Hover or tap a time bucket to see its total and each provider's tokens, estimated cost, and requests.
-  Focus the chart and use Left or Right to move between buckets; Escape closes the details.
-  **View bucket data** shows the same numbers in a table, including empty buckets and requests that recorded no tokens.
-  The **Today** and **24h** charts label local hours; daily charts label UTC dates.
-  Models and workspaces that used tokens in the range are ordered by tokens, followed by the token split among main agents, subagents, and advisors, and by tool calls.
-  Tool calls remain omp-only.
-  The top 20 sessions include their subagents' usage; select a session to open it.
-  omp keeps the usage of a session whose transcript you deleted, so it stays listed as **Deleted session**, without a link.
-  It covers every session whatever workspace the header picks.
-  omp indexes session files when you first open **Analytics** and updates the tab while indexing continues.
-  New omp requests appear as omp syncs them, including requests from sessions started outside the dashboard.
-  Claude Code and Codex transcripts refresh on each Analytics read.
-  **Context sources**, below the usage, ranks what fills each request's input over the same range: instruction files such as `AGENTS.md`, skills, rules, MCP servers, system prompt sections, injected messages such as reminders, each tool's results, and the conversation itself.
-  Each row shows the source, its kind, its average tokens per request that carried it, those requests, its total tokens, its estimated cost, and its share of input.
-  Tokens count cache reads and writes as input, so the rows add up to the requests' input tokens.
-  The cost splits each request's input, cache read, and cache write cost by each source's tokens, so a source sent mostly from cache costs less per token.
-  Choose a workspace to narrow the report to its sessions and their subagents, and a session to see that session's top sources.
-  A main session's transcript records neither its system prompt nor its tool definitions, so their tokens show together as **System prompt and tool definitions**, under **Not in transcript**; a subagent's transcript records its system prompt, so its files, skills, rules, and MCP servers show by name, and only **Tool definitions** stay unrecorded.
-  Tokens come from omp's tokenizer for each model, or from OpenAI's o200k encoding for a model omp has none for.
-  The report reads every session file once, then only the files that changed, and shows how far it has read while it catches up; after omp updates, it reads them all once more, since omp's new tokenizer may count differently.
-- **Activity** shows how you use the dashboard over the last 30 days; choose **Today**, **24h**, **7d**, **30d**, **90d**, or **All** to change the range.
-  It counts the pages and settings sections you open, the shortcuts and command menu commands you run, the changes you send, and clicks on a few controls that change nothing else, by name only, never what they show or what you typed.
-  **Not used** lists every feature with no use in the range and when you last used it, or **Never**; features used once or twice follow.
-  **Most used** lists the top 20 features, with how many days you used each and, for a command, how often you ran it by its keys and from the command menu.
-  **Navigation** lists the 15 most common moves from one view to another and the time spent on each view.
-  **Active time** charts the minutes you used the dashboard each day, up to five minutes between two uses, with a table of each day's active time, visits, and changes sent.
-  Only the server that runs the unattended work keeps activity, in `activity.db` in its data directory; a browser under automation records nothing.
-- **Resources** shows this Mac's memory pressure, memory in use, and swap, with a 24-hour chart that marks each Jetsam event, when macOS killed processes for memory.
-  **Who holds memory** lists sessions, jobs, services, strays, and the dashboard, largest first, with **Stop** or **End session**; **What stops next** and **Automatic stops** follow.
-  The sidebar's **Memory** row opens it.
+- **Analytics**, **Activity**, and **Resources**, the **Usage** group, report request usage, how you use the dashboard, and this Mac's memory; see [Usage reports](usage-reports.md).
 - **Storage** measures session files, attachments, and isolation sandboxes, and cleans them up with omp's cleanup and the package caches; see [Storage](storage.md).
 - **Worktrees** lists every Git worktree in repositories where a session ran; **Show another repository**, below the list, lists one more.
   A session directory that is gone or outside Git is skipped; a path you enter that is not in a repository says so.
@@ -79,15 +39,16 @@
   The button reads **Removing…** beside a spinner and waits while any removal is queued or running.
 - **Models** shows which model omp uses for each role (`default`, `slow`, `plan`, `advisor`, `vision`, `smol`, `commit`, `tiny`, `task`) and the fallbacks that omp tries after that model, in order.
   A role without its own chain says that it uses the `default` role's chain.
+  **Extra usage**, above the roles, parks the fallback list and clears it, so a full Claude allowance stays on Claude and bills extra usage instead of moving to Cursor or another fallback; it applies to every session, and the fallback list comes back when you turn it off.
   Chains keyed by a model or a `provider/*` wildcard appear in their own table, and the `modelProviderOrder` follows.
   **Retry and fallback**, last on the page, lists the `retry.*` settings with omp's defaults filled in, for example `usageAwareFallback`, `usageReservePct`, and `usageReservePolicy`.
   Hover a retry setting to see its config key.
-- Every part of the routing has an **Edit** button.
-  On a role, pick its model and thinking level from the models that `omp models` lists, then add, remove, or reorder its fallbacks.
-  Save writes the change to your `~/.omp/agent/config.yml` and leaves every other key as it was.
+- A role's model saves as soon as you pick it, with its thinking level, from the models that `omp models` lists.
+  Its fallbacks, the per-model chains, the retry settings, and the provider order each have an **Edit** button: add, remove, or reorder, then **Save** or Cmd+Enter.
+  Each save writes the change to your `~/.omp/agent/config.yml` and leaves every other key as it was.
   A role that walks the `default` chain keeps doing so until you change its fallbacks.
   Removing every fallback of a role removes its own chain, so it walks the `default` chain again.
-  The retry settings and the provider order save the same way.
+  A refused save puts the value back and says why.
   A workspace's `.omp/config.yml` still overrides what you save there.
 - **Model profiles**, first on the Models page, are named snapshots of your routing: each role's model with its thinking level, the fallback chains, and the provider order.
   **Save current as…** names one from what your `~/.omp/agent/config.yml` routes now, and saving under a name already used replaces that profile.
@@ -107,7 +68,7 @@
   A workspace override keeps winning and links to **Files**; user defaults apply in other workspaces and to later spawns, never to subagents already running.
   **Overrides for missing agents** lists saved entries with no discovered definition and lets you clear them.
   **Execution settings** uses omp's labels and descriptions for the concurrency limit, whether tasks may request a separate checkout, whether successful changes apply back, and the apply method; zero concurrency means unlimited.
-  Each execution row uses **Edit**, **Save**, and **Cancel**, with the same control and layer notes as **omp settings**.
+  Each execution row saves as you change it, as in **omp settings**, with the same control and layer notes.
   A dot marks a value different from omp's default, and a lock marks a workspace value; user edits still apply in other workspaces.
   The apply controls hide while isolation is off without deleting their saved values.
   Switching sections, folding a row, and searching keep unsaved edits; changing workspace starts a separate editor.
@@ -129,7 +90,8 @@
   One of them gets a row here anyway: **Speech-to-Text Language**, in **Interaction › Speech**, picks the language you dictate in, such as French.
   Whisper and cloud models transcribe in that language; Parakeet, omp's default local model, recognizes the language on its own.
   If `config.yml` changed on disk since the page read it, the save is refused and the page reloads the setting.
-  Running sessions pick up most changes; some apply only to sessions started after the change.
+  Each change shows at once and saves in the background; a refused change goes back to the saved value and says why.
+  Running sessions pick up a change, except on the few rows marked as applying to sessions started after it, such as **Start in Plan Mode**.
 - **omp memory** shows what omp itself remembers across sessions in the workspace, and the settings that decide it.
   The bar at its top holds omp's own rows for the memory backend, **Off**, **Local**, **Hindsight**, **Mnemopi**, or **Sharpshooter**, with omp's description of the one picked, and for Auto-learn, which nudges the agent to capture lessons and skills when it stops; with Auto-learn on, a second switch runs one capture turn then, which uses extra tokens.
   They show omp's labels and save to your `~/.omp/agent/config.yml` as in **omp settings**, which shows them as a line that links here; a value the workspace's settings set locks its control, and an environment variable that sets one is named under it.
@@ -178,10 +140,11 @@
   The server keeps them too, so every window you open shows the same, and **Sync** carries them to your other machines.
   The width of a sidebar or a split, a folded section, and what you last picked in a menu stay with the browser that set them.
   **Theme**: **System** follows the computer's light or dark setting, and **Light** and **Dark** pin one; it applies at once and does not change omp's terminal theme.
+  **Background**: the animated scene behind the new session page, such as **Retro grid** or **Aurora**; saved in this browser.
   **Transcript**: **Show tool calls** and **Show thinking** are the same choices as their shortcuts.
   **Sidebar tabs** lists the sidebar tabs in the order they show, each with a switch that shows or hides it, and buttons that move it up or down.
   A hidden tab only leaves the sidebar's page list: its page, its command in the command menu, its G pair, and links to it still work.
-  A module turned off in **Modules** says its tab shows only while it is turned on there.
+  A module turned off in **Modules** leaves the list, since **Modules** is its switch, and its tab comes back once it is turned on there.
   Putting every tab back in its default order and shown forgets the choice, so the sidebar follows the default again.
   **Notifications** turns the [session notifications](notifications.md#session-notifications) on or off, picks whether finished turns notify too, and picks their sound and whether it plays while the window is focused.
   **Stop idle processes** picks when the server stops the dev servers, watchers, and services that sessions start besides omp: **Off**, or after 15 or 30 minutes, 1 hour, or 2 hours, 30 minutes by default.

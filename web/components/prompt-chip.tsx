@@ -5,16 +5,16 @@ import { Tooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import type { ChipKind, PromptToken } from "../prompt-tokens";
 
-/** The `$` menu's commands and skills share violet, as omp may list a skill as a command; light tones are -700 for AA contrast on the composer and prompt bubble. */
+/** Each kind's tone from the theme's tokens; the `$` menu's commands and skills share one, as omp may list a skill as a command, and a project or session reads in the text's own color, told apart by its icon. */
 const CHIP: Record<ChipKind, { icon: IconComponent; name: string; tone: string }> = {
-	skill: { icon: IconMagicWand, name: "Skill", tone: "text-violet-700 dark:text-violet-400" },
-	command: { icon: IconConsole, name: "Command", tone: "text-violet-700 dark:text-violet-400" },
-	file: { icon: IconFileText, name: "File", tone: "text-sky-700 dark:text-sky-400" },
-	directory: { icon: IconFolderOpen, name: "Folder", tone: "text-sky-700 dark:text-sky-400" },
-	"pull-request": { icon: IconPullRequest, name: "Pull request", tone: "text-emerald-700 dark:text-emerald-400" },
-	project: { icon: IconFlag1, name: "Project", tone: "text-rose-700 dark:text-rose-400" },
-	session: { icon: IconAiBotHead, name: "Session", tone: "text-lime-700 dark:text-lime-400" },
-	annotation: { icon: IconCursorClick, name: "Browser annotation", tone: "text-orange-700 dark:text-orange-400" },
+	skill: { icon: IconMagicWand, name: "Skill", tone: "text-chart-4" },
+	command: { icon: IconConsole, name: "Command", tone: "text-chart-4" },
+	file: { icon: IconFileText, name: "File", tone: "text-info-foreground" },
+	directory: { icon: IconFolderOpen, name: "Folder", tone: "text-info-foreground" },
+	"pull-request": { icon: IconPullRequest, name: "Pull request", tone: "text-success-foreground" },
+	project: { icon: IconFlag1, name: "Project", tone: "text-foreground" },
+	session: { icon: IconAiBotHead, name: "Session", tone: "text-foreground" },
+	annotation: { icon: IconCursorClick, name: "Browser annotation", tone: "text-warning-foreground" },
 };
 
 export const isChipKind = (value: unknown): value is ChipKind => typeof value === "string" && Object.hasOwn(CHIP, value);

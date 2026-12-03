@@ -4,6 +4,7 @@ import type { SignInState } from "../../../src/shared/accounts";
 import { catalogEntry } from "../../../src/shared/mcp-catalog";
 import type { McpServerRow, McpTransport, OwnServer } from "../../../src/shared/mcp-servers";
 import { Button } from "@/components/ui/button";
+import { Tooltip } from "@/components/ui/tooltip";
 import { MenuItem, MenuSeparator } from "@/components/ui/menu";
 import { putJson } from "../../api";
 import { mcpServersStore } from "../../reads";
@@ -42,7 +43,9 @@ const SourceMeta = ({ server }: { server: McpServerRow }) =>
 	!server.source.editable && (
 		<>
 			<MetaDot />
-			<span title={server.source.path}>From {server.source.label}</span>
+			<Tooltip content={server.source.path}>
+				<span>From {server.source.label}</span>
+			</Tooltip>
 		</>
 	);
 
@@ -165,9 +168,9 @@ export function McpServerItem({ server }: { server: OwnServer }) {
 					{where && (
 						<>
 							<MetaDot />
-							<span className="max-w-72 truncate font-mono" title={where}>
-								{where}
-							</span>
+							<Tooltip content={where}>
+								<span className="max-w-72 truncate font-mono">{where}</span>
+							</Tooltip>
 						</>
 					)}
 					<SourceMeta server={server} />

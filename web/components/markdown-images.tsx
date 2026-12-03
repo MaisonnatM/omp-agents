@@ -3,6 +3,7 @@
  * and `useMarkdownImages`, that viewer over a text's images in the order it shows them.
  */
 import { createContext, type ReactNode, type RefObject, useCallback, useContext, useState } from "react";
+import { Tooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { activityControl } from "../activity";
 import { ImageViewer } from "./media-viewer";
@@ -12,19 +13,18 @@ export const OpenMarkdownImage = createContext<((element: HTMLElement) => void) 
 
 /**
  * An image that opens large through `OpenMarkdownImage` when one is provided. `src` is before `mediaSrc`, which the
- * viewer applies itself, and `detail` is said under the viewer's title, such as the image's path.
+ * viewer applies itself, `detail` is said under the viewer's title, such as the image's path, and `tooltip` shows on hover.
  */
-export function Openable({ src, alt, detail, title, className, children }: { src: string; alt: string | undefined; detail?: string; title?: string; className?: string; children: ReactNode }) {
+export function Openable({ src, alt, detail, tooltip, className, children }: { src: string; alt: string | undefined; detail?: string; tooltip?: string; className?: string; children: ReactNode }) {
 	const open = useContext(OpenMarkdownImage);
 	if (!open) return children;
-	return (
+	const button = (
 		<button
 			{...activityControl("media-viewer.open")}
 			type="button"
 			data-markdown-image={src}
 			data-caption={alt || "Image"}
 			data-detail={detail}
-			title={title}
 			aria-label={`Open ${alt || "image"}`}
 			className={cn("cursor-zoom-in", className)}
 			onClick={event => {
@@ -35,6 +35,7 @@ export function Openable({ src, alt, detail, title, className, children }: { src
 			{children}
 		</button>
 	);
+	return tooltip ? <Tooltip content={tooltip}>{button}</Tooltip> : button;
 }
 
 /** One image of a list `useImageList` shows: `detail` is said under the viewer's title, such as the image's path. */

@@ -8,7 +8,6 @@ import type { StartOf } from "../starts";
 import type { ForkPoint } from "../transcript-view";
 import { pastLabel, pastStatus } from "../labels";
 import { Header } from "./page-header";
-import { SessionIdCopy } from "./session-meta";
 import { SessionLinks } from "./session-links";
 import { SessionTitle } from "./session-title";
 import { Trajectory } from "./trajectory";
@@ -26,7 +25,7 @@ interface PastConversationProps {
 	onResume: () => void;
 	/** Header controls the page adds, such as closing a split pane. */
 	actions?: ReactNode;
-	/** A control the page puts right after the title, such as the trajectory switch; a foreign session has no trajectory, so it gets none. */
+	/** A control the page puts right after the title, such as the session's ⋯ menu. */
 	titleAction?: ReactNode;
 	/** Show its turns in place of its transcript. */
 	trajectory: boolean;
@@ -46,12 +45,7 @@ export function PastConversation({ sessionId, session, fork, onFork, threads, re
 				{header && (
 					<Header
 						title={session && !foreign ? <SessionTitle sessionId={sessionId} title={title} /> : title}
-						trailing={
-							<>
-								<SessionIdCopy id={sessionId} />
-								{!foreign && titleAction}
-							</>
-						}
+						trailing={titleAction}
 						status={pastStatus(session)}
 						alert={false}
 					>

@@ -1,13 +1,13 @@
 import { IconCrossMedium, IconFlag1, IconLock, IconSparklesTwo, IconUnlocked } from "central-icons";
 import { type KeyboardEvent, useContext, useEffect, useRef, useState } from "react";
-import { useNewSessionBackdrop } from "@/components/new-session-backdrop";
+import { NewSessionBackdrop } from "@/components/new-session-backdrop";
 import type { BranchChoice } from "../../src/shared/git";
 import type { NewSessionRequest } from "../../src/shared/sessions";
 import type { Workspace } from "../../src/shared/workspaces";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { InputMessage } from "@/components/ui/input-message";
-import { Tooltip } from "@/components/ui/tooltip";
+import { QUICK_TOOLTIP_DELAY, Tooltip } from "@/components/ui/tooltip";
 import { useComposerDraft } from "../composer-drafts";
 import { folderName, PRIVATE_NOTE } from "../labels";
 import type { Completions } from "../pane-store";
@@ -30,7 +30,7 @@ import { PrivateFacts } from "./new-session-modes";
 import type { PromptEditorHandle } from "./prompt-editor";
 import { ModelPicker } from "./model-picker";
 import { Header } from "./page-header";
-import { ScheduleButton, type ScheduleTrigger } from "./scheduled";
+import { ScheduleButton, scheduleBlocked, type ScheduleTrigger } from "./scheduled";
 import { DirectoryPicker } from "./workspace-picker";
 
 interface NewSessionProps {
@@ -112,6 +112,7 @@ export function NewSession({ cwd, workspaces, launch, connected, completions, on
 	// A message that opens with `/` runs its own skill or command and skips the pinned one, so the toggle has nothing to say.
 	const ownCommand = draft.trimStart().startsWith("/");
 	const [directoriesOpen, setDirectoriesOpen] = useState(false);
+	const [scheduleOpen, setScheduleOpen] = useState(false);
 	// A failed start can still have added the branch and its worktree, so the picker reads the checkout again.
 	const checkout = useGitCheckout(cwd, launch?.phase === "failed" ? launch : null);
 	const pickedChoice = picked?.cwd === cwd ? picked.choice : null;
@@ -154,6 +155,15 @@ export function NewSession({ cwd, workspaces, launch, connected, completions, on
 			if (starting || !connected || !models.levels?.length) return false;
 			models.pickThinking(models.levels[(models.levels.indexOf(models.thinking ?? "") + 1) % models.levels.length]);
 		},
+		sendLater: () => {
+			if (starting || !connected || !onSchedule || scheduleBlocked(draft, attachments.files.length) !== null) return false;
+			setScheduleOpen(true);
+		},
+		// Only the new-session page's own draft: a scheduled start or a project's draft keeps its privacy.
+		privateSession: () => {
+			if (scheduled || linked || starting) return false;
+			setPrivate(true);
+		},
 		focusComposer: () => {
 			const editor = editorRef.current;
 			if (!editor?.editable()) return false;
@@ -183,7 +193,6 @@ export function NewSession({ cwd, workspaces, launch, connected, completions, on
 	const error = scheduled ? scheduled.error : launch?.phase === "failed" ? launch.error : null;
 	// A private draft lists what ending it deletes and what stays under the composer.
 	const panel = scheduled || !isPrivate ? null : <PrivateFacts />;
-	const { backdrop, picker: backdropPicker } = useNewSessionBackdrop(cn(HEADER_PILL, "cursor-pointer bg-transparent text-muted-foreground hover:bg-hover hover:text-foreground"));
 	const pickers = (
 		<>
 			<DirectoryPicker
@@ -201,7 +210,7 @@ export function NewSession({ cwd, workspaces, launch, connected, completions, on
 	);
 	// The new-session page itself, which a scheduled start's draft is not.
 	const plain = !scheduled;
-	const sendLater = (trigger: ScheduleTrigger) => <ScheduleButton trigger={trigger} draft={draft} files={attachments.files.length} disabled={starting || !connected} pending={schedule.pending} onSchedule={schedule.run} />;
+	const sendLater = (trigger: ScheduleTrigger) => <ScheduleButton trigger={trigger} draft={draft} files={attachments.files.length} disabled={starting || !connected} pending={schedule.pending} onSchedule={schedule.run} open={scheduleOpen} onOpenChange={setScheduleOpen} />;
 	const composer = (
 		<ComposerEditor value={editorRef}>
 			<div className="mx-auto w-full max-w-conversation px-3 pb-3">
@@ -277,11 +286,10 @@ export function NewSession({ cwd, workspaces, launch, connected, completions, on
 				<Header title="New session" status={starting ? "Starting omp…" : undefined}>
 					{projectPill}
 					{privacy}
-					{backdropPicker}
 				</Header>
 			)}
 			{error !== null && (
-				<p role="alert" className="border-b border-border px-6 py-2 text-xs text-red-600 dark:text-red-400">
+				<p role="alert" className="border-b border-border px-6 py-2 text-xs text-destructive">
 					{scheduled ? `Not sent: ${error}` : error}
 				</p>
 			)}
@@ -291,7 +299,7 @@ export function NewSession({ cwd, workspaces, launch, connected, completions, on
 				</EmptyConversation>
 			) : (
 				<>
-					{backdrop}
+					<NewSessionBackdrop />
 					<NewSessionWelcome folder={name} isPrivate={isPrivate} project={project} />
 				</>
 			)}
@@ -321,9 +329,10 @@ function skillTitle(name: string, state: SkillState): string {
 }
 
 function SkillToggle({ name, state, onToggle, disabled }: { name: string; state: SkillState; onToggle: () => void; disabled: boolean }) {
+	// A missing skill is still explained: the tooltip says why the chip does nothing.
 	const off = disabled || state === "missing";
 	return (
-		<Tooltip content={skillTitle(name, state)} disabled={off}>
+		<Tooltip content={skillTitle(name, state)} disabled={off} delayDuration={QUICK_TOOLTIP_DELAY}>
 			<Button
 				variant="ghost"
 				size="compact"
@@ -383,13 +392,15 @@ function NewSessionWelcome({ folder, isPrivate, project }: { folder: string; isP
 		<div className="m-auto flex w-full max-w-conversation flex-col items-center px-6 py-10 text-center" data-empty-conversation>
 			{isPrivate ? <IconLock aria-hidden="true" className="size-7" /> : <AppMark className="size-8" />}
 			{project !== null && (
-				<p title={project} className="mt-5 inline-flex max-w-full items-center gap-1.5 rounded-full bg-muted px-3 py-1 text-sm font-medium">
-					<IconFlag1 aria-hidden="true" className="size-4 shrink-0" />
-					<span className="truncate">{project}</span>
-				</p>
+				<Tooltip content={project}>
+					<p className="mt-5 inline-flex max-w-full items-center gap-1.5 rounded-full bg-muted px-3 py-1 text-sm font-medium">
+						<IconFlag1 aria-hidden="true" className="size-4 shrink-0" />
+						<span className="truncate">{project}</span>
+					</p>
+				</Tooltip>
 			)}
 			<h2 className={cn("max-w-lg font-serif text-[2rem] leading-tight font-normal tracking-tight text-balance", project === null ? "mt-5" : "mt-3")}>
-				What should we work on in <span className="underline decoration-[oklch(0.62_0.21_295)]/40 decoration-2 underline-offset-[6px]">{folder}</span>?
+				What should we work on in <span className="underline decoration-primary/40 decoration-2 underline-offset-[6px]">{folder}</span>?
 			</h2>
 			{isPrivate && <p className="mt-3 max-w-sm text-sm text-pretty text-muted-foreground">{PRIVATE_NOTE}</p>}
 		</div>

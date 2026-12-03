@@ -77,11 +77,11 @@
   A **Reply** row or card also shows who started its open threads: a sparkles icon with how many a bot started, such as Cursor Bugbot, CodeRabbit, or Copilot, and a person icon with how many people started.
   Its tooltip says so in words, and adds that it counts only the threads GitHub listed when it listed only the first 100.
   The row's `⋯` menu is always visible in the table; in the sidebar it shows while you hover or focus the row, while a session starts on it, or while a change goes to GitHub.
-  It holds the quick actions that apply, then **Approve** on an open or draft pull request you did not open, **Convert to draft** on an open pull request or **Ready for review** on a draft, the **Reviewers** submenu, the **Merge when approved** switch, and **Close pull request**, then **Open on GitHub**; a merged pull request offers no state change and no **Reviewers**.
+  It holds the quick actions that apply, then **Approve** on an open or draft pull request you did not open, **Convert to draft** on an open pull request or **Ready for review** on a draft, the **Merge when approved** switch, and **Close pull request**, then **Open on GitHub**, **Copy link**, and **Copy PR number** with their keys; a merged pull request offers no state change.
+  Reviewers are asked for from the row's reviewers or the details' **Reviewers** field.
   **Merge when approved** merges the pull request once it is approved and its checks pass, as [Pull request details](pull-request-details.md) tells; meanwhile the row shows **Merges when approved** beside its number.
   **Explain this PR** and **Ask a question** follow the quick actions: each opens New session, in the pull request's checkout when it has one, with a draft you still send.
   **Approve** posts an approval with no summary at once, and the list is read again after GitHub takes it; it is gone while your latest review approves the pull request.
-  **Reviewers** lists the repository's people, read from GitHub when it first opens, each with their picture and name as the details' **Reviewers** field shows them, with a check on each one asked for a review; choose one to ask them or withdraw the request.
   Right-click a row or a card, or focus its title and press the context-menu key or Shift+F10, for the same menu.
   On your own open pull request without merge conflicts whose base has commits its branch lacks, **Rebase on main**, named after its base, follows the quick actions.
   It rebases the branch on its base from the repository's most recently used workspace, runs the repository's pre-push checks, and pushes the branch with `--force-with-lease`.
@@ -119,6 +119,7 @@
   One toast with a spinner and a running clock counts the run, such as `Rebasing 2 of 5 pull requests`, and names the branch rebasing now with its step, such as `me/fix: Pushing through the pre-push checks`; when the last one ends, it sums up the run, such as `Rebased 3 of 5 pull requests`, with how many already had their base, stopped at a conflict, failed, or were skipped.
   A conflict or a failure also toasts on its own as it happens.
   The button reads **Rebasing…** beside a spinner and waits while any rebase is queued or running.
+  The command palette's **Rebase pull requests behind** and **Merge ready pull requests** arm these buttons as a first click does, and Enter confirms.
 - **Merge N ready** beside it shows while N of your pull requests can be queued to merge: those a **Merge** badge or a **CI running** one would merge, that is open, approved or needing no review, checks passed, absent, or still running, no merge conflicts, no review thread waiting for a resolution, and no queued merge.
   A pull request stacked on another joins its merge only when that one qualifies too, so a stack merges as one queued merge, the bottom first; a stacked pull request whose parent does not qualify is left out, since merging it alone would land it in its parent's branch, and so is a second one stacked on the same parent.
   The first click arms **Confirm merge of N?**, and a second click within three seconds queues one merge per pull request or stack, with the method a pull request's merge button starts on in its repository: Settings' **Default merge method**, or your last merge's method under **Last selected**, when the repository allows it, else the first method it allows.

@@ -8,6 +8,7 @@ import { sameDir } from "../labels";
 import { createWorkspace } from "../reads";
 import type { ShortcutId } from "../shortcuts";
 import { CommandPicker, type PickerItem } from "./command-picker";
+import { Spinner } from "./spinner";
 import { toasts } from "./toaster";
 
 /** The same visible directory row and search words for the roster and the new-session picker. */
@@ -47,28 +48,42 @@ interface DirectoryPickerProps {
 /** A working directory: a workspace, or any directory typed into the search field, used as is or created as a new workspace. */
 export function DirectoryPicker({ cwd, workspaces, disabled, tooltip = cwd, shortcut, side = "top", open, onOpenChange, onPick, control }: DirectoryPickerProps) {
 	const [query, setQuery] = useState("");
+	// A folder being created shows as the trigger's directory at once, with a spinner, until it exists or the create fails.
+	const [creating, setCreating] = useState<string | null>(null);
 	const typed = query.trim();
 	const pick = (next: string): void => {
 		if (next !== cwd) onPick(next);
 	};
 	const create = async (path: string): Promise<void> => {
+		setCreating(path);
 		try {
 			await createWorkspace(path);
 		} catch (error) {
 			toasts({ title: `Could not create ${path}`, description: errorText(error) });
 			return;
+		} finally {
+			setCreating(null);
 		}
 		pick(path);
 	};
 	return (
 		<CommandPicker
-			trigger={workspaceName(workspaceLabel(cwd, workspaces))}
+			trigger={
+				creating === null ? (
+					workspaceName(workspaceLabel(cwd, workspaces))
+				) : (
+					<span className="inline-flex min-w-0 items-center gap-1">
+						<span className="truncate">{workspaceName(creating)}</span>
+						<Spinner size={12} label={`Creating ${creating}`} />
+					</span>
+				)
+			}
 			icon={IconFolder1}
 			control={control}
 			ariaLabel={`Working directory: ${cwd}`}
 			tooltip={tooltip}
 			shortcut={shortcut}
-			disabled={disabled}
+			disabled={disabled || creating !== null}
 			className="min-w-0"
 			search={{ label: "Search or type a directory", query: { value: query, onChange: setQuery } }}
 			width="lg"

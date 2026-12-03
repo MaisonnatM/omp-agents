@@ -75,10 +75,13 @@ function useRestedLink(): HTMLAnchorElement | null {
 }
 
 export function LinkPreviewCard() {
-	const link = useRestedLink();
+	const rested = useRestedLink();
+	// The last link stays while the card plays its exit, and goes once the card has closed.
+	const [link, setLink] = useState(rested);
+	if (rested && rested !== link) setLink(rested);
 	if (!link) return null;
 	return (
-		<Popover open>
+		<Popover open={rested !== null} onOpenChangeComplete={open => !open && setLink(null)}>
 			<PopoverContent
 				key={link.href}
 				anchor={link}
@@ -89,7 +92,7 @@ export function LinkPreviewCard() {
 				collisionPadding={8}
 				initialFocus="none"
 				finalFocus="none"
-				className="pointer-events-none w-80 max-w-[calc(100vw-1rem)] origin-(--transform-origin) p-3 transition-[opacity,scale] duration-150 ease-out data-starting-style:scale-95 data-starting-style:opacity-0 motion-reduce:transition-none"
+				className="pointer-events-none w-80 max-w-[calc(100vw-1rem)] p-3"
 			>
 				<Body href={link.href} pages={link.closest('[data-link-preview="address"]') === null} />
 			</PopoverContent>

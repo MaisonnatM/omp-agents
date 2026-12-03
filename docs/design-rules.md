@@ -10,6 +10,7 @@ A line that only looks like a ban, such as a gradient that cuts a shape, goes un
 
 - Build from UI SDK primitives and the app's own components, never from a blank file; `docs/code-layout.md` maps them.
 - Copy the nearest sibling screen's spacing, header, and empty state before you invent one.
+- Hover text is the app's `Tooltip` (`web/components/ui/tooltip.tsx`), never a native `title=` on an element; an iframe's `title` names it for screen readers and stays. Lint.
 
 ## Type
 
@@ -20,7 +21,8 @@ A line that only looks like a ban, such as a gradient that cuts a shape, goes un
 
 ## Color
 
-- Colors come from the theme tokens in `web/globals.css`, such as `bg-muted`, `text-muted-foreground`, `border-border`; never a raw hex value. Lint.
+- Colors come from the theme tokens in `web/globals.css`, such as `bg-muted`, `text-muted-foreground`, `border-border`; never a raw hex value or a Tailwind palette hue such as `text-red-600` or `bg-black`. Lint.
+- A status takes its token: `destructive`, `warning`, `success`, or `info` for running and informational blue, each with a `-foreground` text grade; the dark layer under media and behind a dialog is `scrim`, with `on-scrim` on it.
 - Surfaces stay neutral. The primary color shows only what is active, selected, or the one main action.
 - No gradients and no glow. Lint for gradients.
 - Only the theme token sheets, the animated backgrounds, the terminal palette, and brand logos may hold raw colors; the lint rule exempts those files.

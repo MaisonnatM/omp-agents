@@ -32,7 +32,9 @@ export type ProjectsControlId =
 	| "projects.workspace"
 	| "projects.search";
 
-export const PROJECTS_PAGE: StoredPageModule<"projects", ProjectsRoute, ProjectList, ProjectChange, never, ProjectsControlId> = {
+type ProjectsShortcutId = "projectsNext" | "projectsPrevious" | "projectsSearch" | "projectsNew" | "projectsTickStep" | "projectsStartSession" | "projectsClose";
+
+export const PROJECTS_PAGE: StoredPageModule<"projects", ProjectsRoute, ProjectList, ProjectChange, ProjectsShortcutId, ProjectsControlId> = {
 	id: "projects",
 	tab: { label: "Projects", icon: IconFlag1, place: 80 },
 	about: "Efforts that span sessions and workspaces, each with a goal, a plan, decisions, and a log every session in it gets at its start.",
@@ -53,8 +55,35 @@ export const PROJECTS_PAGE: StoredPageModule<"projects", ProjectsRoute, ProjectL
 	view: route => (route.open === null ? "projects" : "projects/item"),
 	shortcuts: {
 		category: "Projects",
-		goTo: { label: "Go to your projects", command: "Go to projects", keys: [] },
-		rows: [],
+		goTo: { label: "Go to your projects", command: "Go to projects", keys: [{ goTo: "p" }] },
+		rows: [
+			{
+				id: "projectsNext",
+				label: "Projects: focus the next project, or the next step of an open project's plan",
+				keys: [
+					{ chord: { key: "ArrowDown" }, scope: "outside-fields" },
+					{ chord: { key: "j" }, scope: "outside-fields" },
+				],
+			},
+			{
+				id: "projectsPrevious",
+				label: "Projects: focus the previous project, or the previous step of an open project's plan",
+				keys: [
+					{ chord: { key: "ArrowUp" }, scope: "outside-fields" },
+					{ chord: { key: "k" }, scope: "outside-fields" },
+				],
+			},
+			{ id: "projectsSearch", label: "Projects: search the projects", keys: [{ chord: { key: "/" }, scope: "outside-fields" }] },
+			{ id: "projectsNew", label: "Projects: make a new project", command: "New project", keys: [] },
+			{ id: "projectsTickStep", label: "Open project: tick or untick the focused step, else mark Up next done", command: "Mark step done", keys: [{ chord: { key: "x" }, scope: "outside-fields" }] },
+			{
+				id: "projectsStartSession",
+				label: "Open project: start a session on the focused step, else on Up next",
+				command: "Start session on step",
+				keys: [{ chord: { key: "Enter", mod: true }, scope: "anywhere" }],
+			},
+			{ id: "projectsClose", label: "Open project: go back to every project", keys: [{ chord: { key: "Escape" }, scope: "outside-fields" }] },
+		],
 	},
 	controls: [
 		{ id: "projects.new", label: "Projects New project button, on the page or the sidebar", area: "Projects" },

@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import type { AnalyticsRange, ContextReport, ContextSourceKind } from "../../../src/shared/analytics";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Tooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { folderName } from "../../labels";
 import { contextStore } from "../../reads";
@@ -46,11 +47,11 @@ function SourcesTable({ report }: { report: ContextReport }) {
 					</thead>
 					<tbody>
 						{shown.map(source => <tr key={`${source.kind}:${source.name}`}>
-							<RowHead className="max-w-80 truncate" title={source.name}>{source.name}</RowHead>
+							<RowHead className="max-w-80 truncate" tooltip={source.name}>{source.name}</RowHead>
 							<td className="whitespace-nowrap border-t border-border py-2 ps-4 text-muted-foreground">{kindLabel[source.kind]}</td>
 							<Count>{compact.format(Math.round(source.tokens / source.turns))}</Count>
 							<Count>{full.format(source.turns)}</Count>
-							<Count title={`${full.format(Math.round(source.tokens))} tokens`}>{compact.format(source.tokens)}</Count>
+							<Count tooltip={`${full.format(Math.round(source.tokens))} tokens`}>{compact.format(source.tokens)}</Count>
 							<Count>{dollars(source.cost)}</Count>
 							<Count>{percent.format(source.tokens / report.input)}</Count>
 						</tr>)}
@@ -114,7 +115,17 @@ export function ContextSources({ range, active }: { range: AnalyticsRange; activ
 							<SelectValue />
 						</SelectTrigger>
 						<SelectContent>
-							{Object.entries(workspaces).map(([value, label]) => <SelectItem key={value} value={value} title={value || undefined}>{label}</SelectItem>)}
+							{Object.entries(workspaces).map(([value, label]) => (
+								<SelectItem key={value} value={value}>
+									{value ? (
+										<Tooltip content={value} side="right">
+											<span>{label}</span>
+										</Tooltip>
+									) : (
+										label
+									)}
+								</SelectItem>
+							))}
 						</SelectContent>
 					</Select>
 					<Select<string> items={Object.entries(sessions).map(([value, label]) => ({ value, label }))} value={sessionId ?? ALL} onValueChange={next => setSessionId(next ? next : null)}>
@@ -132,7 +143,7 @@ export function ContextSources({ range, active }: { range: AnalyticsRange; activ
 				The system prompt and tool definitions of a main session are not in its transcript, so they show as "Not in transcript".
 			</p>
 			{indexing && <p role="status" className="rounded-md bg-muted px-3 py-2 text-xs text-muted-foreground">Reading session files… {indexing.total > 0 && `${full.format(indexing.current)} of ${full.format(indexing.total)}`}</p>}
-			{error && report && <p role="alert" className="text-sm text-red-600 dark:text-red-400">Cannot refresh context sources: {error}</p>}
+			{error && report && <p role="alert" className="text-sm text-destructive-foreground">Cannot refresh context sources: {error}</p>}
 			<div aria-busy={switching || undefined} className={cn("space-y-3 transition-opacity duration-150", switching && "opacity-50")}>
 				{!report ? <LoadNote loading="Reading context sources…" error={error} /> : report.turns === 0 ? (
 					<div className="py-8 text-center text-sm text-muted-foreground">{indexing ? "Session files are still being read." : "No requests in this time range."}</div>

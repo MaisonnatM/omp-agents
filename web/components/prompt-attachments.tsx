@@ -8,7 +8,7 @@ import { putJson } from "../api";
 import { type Attachment, type AttachmentRead, pastedTextFile, preparePrompt, screenFiles } from "../prompt-attachments-model";
 import { shortcutLabels } from "../shortcuts";
 import { Button } from "@/components/ui/button";
-import { Tooltip } from "@/components/ui/tooltip";
+import { QUICK_TOOLTIP_DELAY, Tooltip } from "@/components/ui/tooltip";
 
 /** The composer's `accept`: any file; each is read as an image, as text, or as a document omp converts, or refused with a note. */
 export const ATTACH_ACCEPT = "*/*";
@@ -125,7 +125,7 @@ export function usePromptAttachments(images: boolean): PromptAttachments {
 /** Opens the file picker. Dropping or pasting a file into the composer attaches it too. */
 export function AttachButton({ onClick, disabled }: { onClick: () => void; disabled?: boolean }) {
 	return (
-		<Tooltip content="Attach images, text files, or documents, or drop or paste them" shortcut={shortcutLabels("attachFiles")} side="top">
+		<Tooltip content="Attach images, text files, or documents, or drop or paste them" shortcut={shortcutLabels("attachFiles")} side="top" delayDuration={QUICK_TOOLTIP_DELAY}>
 			<Button variant="ghost" size="icon-sm" aria-label="Attach files" disabled={disabled} onClick={onClick}>
 				<IconPaperclip1 aria-hidden="true" />
 			</Button>

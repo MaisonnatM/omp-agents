@@ -10,6 +10,7 @@ import { FileBaseContext } from "../file-link";
 import type { FileBase } from "../../file-paths";
 import { MessageMarkdown } from "../message-markdown";
 import { decisionDomId, decisionGroups, decisionKey, visibleRecords, RETIRED, type DecisionGroup, type DecisionRead } from "./decision-groups";
+import { LoadingRows } from "./editor";
 
 const STATUS_COLORS: Record<string, "green" | "blue" | "red" | "gray" | "amber"> = {
 	accepted: "green",
@@ -78,7 +79,7 @@ function RecordEntry({
 						{record.status}
 					</Badge>
 				) : null}
-				<h3 className={cn("text-[15px] font-medium", retired && "text-muted-foreground line-through")}>{record.title}</h3>
+				<h3 className={cn("text-base font-medium", retired && "text-muted-foreground line-through")}>{record.title}</h3>
 				<RecordLinks label="Supersedes" names={record.supersedes} records={records} onOpen={onOpen} />
 				<RecordLinks label="Superseded by" names={record.supersededBy} records={records} onOpen={onOpen} />
 				{expanded ? (
@@ -234,7 +235,7 @@ function AllDecisions({
 	onOpen: (scope: string, name: string) => void;
 }) {
 	if (workspaces.length === 0) return <p className="text-sm text-muted-foreground">No workspace yet.</p>;
-	if (reads === null) return <p className="text-sm text-muted-foreground">Reading decision records…</p>;
+	if (reads === null) return <LoadingRows label="Reading decision records…" />;
 	const { groups, empty } = decisionGroups(reads);
 	const loaded = groups.filter((group): group is Extract<DecisionGroup, { error: null }> => group.error === null);
 	const failed = groups.filter((group): group is Extract<DecisionGroup, { error: string }> => group.error !== null);
@@ -258,7 +259,7 @@ function AllDecisions({
 			{failed.map(group => (
 				<section key={group.cwd} aria-label={group.cwdDisplay} className="mt-8 first:mt-0">
 					<h2 className="border-b border-border pb-2 text-sm font-medium">{group.cwdDisplay}</h2>
-					<p role="alert" className="py-3 text-sm text-red-600 dark:text-red-400">
+					<p role="alert" className="py-3 text-sm text-destructive-foreground">
 						Cannot read the decision records: {group.error}
 					</p>
 				</section>
@@ -321,12 +322,12 @@ export function DecisionsTab({ cwd, workspaces, active }: { cwd: string | null; 
 	}
 	if (read.error !== null && read.data === null) {
 		return (
-			<p role="alert" className="text-sm text-red-600 dark:text-red-400">
+			<p role="alert" className="text-sm text-destructive-foreground">
 				Cannot read the decision records: {read.error}
 			</p>
 		);
 	}
-	if (read.data === null) return <p className="text-sm text-muted-foreground">{active ? "Reading decision records…" : ""}</p>;
+	if (read.data === null) return active ? <LoadingRows label="Reading decision records…" /> : null;
 	const { dir, dirDisplay, records } = read.data;
 	if (dir === null) {
 		return (

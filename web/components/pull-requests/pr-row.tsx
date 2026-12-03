@@ -8,7 +8,7 @@ import { canApprove, reviewDraftOf, waitsOnYou } from "../../../src/shared/revie
 import type { PastSession, RosterHost, View } from "../../../src/shared/sessions";
 import { type RowStatus, rowStatusOf } from "../../attention";
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger, DropdownMenu, DropdownMenuContent, DropdownMenuTrigger, MenuItem, MenuShortcut } from "@/components/ui/menu";
-import { Tooltip } from "@/components/ui/tooltip";
+import { QUICK_TOOLTIP_DELAY, Tooltip } from "@/components/ui/tooltip";
 import { fontWeights } from "@/lib/font-weight";
 import { cn } from "@/lib/utils";
 import { fixOwner, type ListChange, type SectionRow, MOVES, moveAction, reason, type StackPlace, threadStarters, withReviewer } from "../../pull-requests-model";
@@ -44,7 +44,7 @@ function StateTag({ pr, move }: { pr: PullRequestSummary; move: MoveId }) {
 		<span
 			className={cn(
 				"shrink-0 rounded-full px-1.5 text-[10px] leading-4 font-medium",
-				draft ? "bg-muted text-muted-foreground" : "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400",
+				draft ? "bg-muted text-muted-foreground" : "bg-muted text-foreground",
 			)}
 		>
 			{draft ? "Draft" : "Live"}
@@ -59,7 +59,7 @@ function MergeWhenApprovedTag({ pr }: { pr: PullRequest }) {
 	if (!merge || !awaitsApproval(merge)) return null;
 	return (
 		<Tooltip content={queuedMergeText(merge)}>
-			<span className="flex shrink-0 items-center gap-0.5 rounded-full bg-blue-500/10 px-1.5 text-[10px] leading-4 font-medium text-blue-700 dark:bg-blue-400/15 dark:text-blue-300">
+			<span className="flex shrink-0 items-center gap-0.5 rounded-full bg-info/10 px-1.5 text-[10px] leading-4 font-medium text-info-foreground">
 				<IconMerged className="size-3" />
 				Merges when approved
 			</span>
@@ -73,7 +73,7 @@ function ReviewDraftTag({ pr }: { pr: PullRequest }) {
 	if (!waitsOnYou(reviewDraftOf(reviewDrafts, pr))) return null;
 	return (
 		<Tooltip content="A review draft waits for you to post it">
-			<span className="flex shrink-0 items-center gap-0.5 rounded-full bg-violet-500/15 px-1.5 text-[10px] leading-4 font-medium text-violet-700 dark:text-violet-300">
+			<span className="flex shrink-0 items-center gap-0.5 rounded-full bg-chart-4/15 px-1.5 text-[10px] leading-4 font-medium text-chart-4">
 				<IconClipboard className="size-3" />
 				Review draft
 			</span>
@@ -83,16 +83,16 @@ function ReviewDraftTag({ pr }: { pr: PullRequest }) {
 
 const MUTED = "bg-muted text-muted-foreground";
 
-/** Each move's badge: its colour, and for a move that is yours, the icon that tells it apart at a glance. */
+/** Each move's badge: its colour, and for a move that is yours, the icon that tells it apart at a glance; a move that waits on no one of yours stays muted. */
 const MOVE_LOOK: Record<MoveId, [string, IconComponent | null]> = {
-	review: ["bg-blue-500/10 text-blue-700 dark:bg-blue-400/15 dark:text-blue-300", IconEyeOpen],
-	merge: ["bg-emerald-500/10 text-emerald-700 dark:bg-emerald-400/15 dark:text-emerald-300", IconMerged],
-	"fix-ci": ["bg-red-500/10 text-red-700 dark:bg-red-400/15 dark:text-red-300", IconCircleX],
-	rebase: ["bg-orange-500/10 text-orange-700 dark:bg-orange-400/15 dark:text-orange-300", IconArrowsRepeatRightLeft],
-	reply: ["bg-amber-500/10 text-amber-700 dark:bg-amber-400/15 dark:text-amber-300", IconBubbleText],
-	answer: ["bg-violet-500/10 text-violet-700 dark:bg-violet-400/15 dark:text-violet-300", IconBubbleQuestion],
+	review: ["bg-info/10 text-info-foreground", IconEyeOpen],
+	merge: ["bg-success/10 text-success-foreground", IconMerged],
+	"fix-ci": ["bg-destructive/10 text-destructive-foreground", IconCircleX],
+	rebase: ["bg-warning/10 text-warning-foreground", IconArrowsRepeatRightLeft],
+	reply: ["bg-warning-surface text-warning-foreground", IconBubbleText],
+	answer: ["bg-chart-4/15 text-chart-4", IconBubbleQuestion],
 	agent: [MUTED, null],
-	approval: ["bg-sky-500/10 text-sky-700 dark:bg-sky-400/15 dark:text-sky-300", null],
+	approval: [MUTED, null],
 	"in-review": [MUTED, null],
 	"checks-running": [MUTED, null],
 	draft: [MUTED, null],
@@ -107,19 +107,21 @@ function BadgeFace({ move }: { move: MoveId }) {
 	const Icon = MOVE_LOOK[move][1];
 	return (
 		<>
-			{move === "agent" && <span aria-hidden className="size-1.5 rounded-full bg-emerald-500" />}
+			{move === "agent" && <span aria-hidden className="size-1.5 rounded-full bg-success" />}
 			{Icon && <Icon aria-hidden className="size-3 shrink-0" />}
 			{MOVES[move].label}
 		</>
 	);
 }
 
-/** The move a pull request waits on, as a fixed-width verb; an agent's work leads with the green dot of a working session. */
+/** The move a pull request waits on, as a fixed-width verb named in full on hover; an agent's work leads with the green dot of a working session. */
 function MoveBadge({ move }: { move: MoveId }) {
 	return (
-		<span className={cn(BADGE, MOVE_LOOK[move][0])} style={{ fontVariationSettings: fontWeights.semibold }}>
-			<BadgeFace move={move} />
-		</span>
+		<Tooltip content={`${MOVES[move].group}: ${MOVES[move].label}`} delayDuration={QUICK_TOOLTIP_DELAY}>
+			<span className={cn(BADGE, MOVE_LOOK[move][0])} style={{ fontVariationSettings: fontWeights.semibold }}>
+				<BadgeFace move={move} />
+			</span>
+		</Tooltip>
 	);
 }
 
@@ -220,7 +222,7 @@ function RowMoveBadge({ pr, move, sessions, pending, cwd, onQuickAction }: { pr:
 	const goesTo = owner ? ` · Send to ${owner.label}` : PULL_REQUEST_ACTIONS[action].reachesOwner ? " · New session" : "";
 	const label = `${MOVES[move].label}: ${QUICK_ACTIONS[action].label}${goesTo}`;
 	return (
-		<Tooltip content={`${label}. ${QUICK_ACTIONS[action].description}`}>
+		<Tooltip content={`${label}. ${QUICK_ACTIONS[action].description}`} delayDuration={QUICK_TOOLTIP_DELAY}>
 			<button
 				type="button"
 				aria-label={label}
@@ -249,10 +251,11 @@ function NoSession() {
 	);
 }
 
+/** Passing and running checks need nothing of you, so only failing ones take a colour. */
 const CHECKS_ICON: Record<PullRequestSummary["checks"], [IconComponent, string, string] | null> = {
-	passing: [IconCircleCheck, "text-emerald-600 dark:text-emerald-400", "Checks pass"],
-	failing: [IconCircleX, "text-red-600 dark:text-red-400", "Checks fail"],
-	pending: [IconClock, "text-amber-600 dark:text-amber-400", "Checks are running"],
+	passing: [IconCircleCheck, "text-muted-foreground", "Checks pass"],
+	failing: [IconCircleX, "text-destructive-foreground", "Checks fail"],
+	pending: [IconClock, "text-muted-foreground", "Checks are running"],
 	none: null,
 };
 
@@ -263,8 +266,8 @@ export function ChecksIcon({ checks }: { checks: PullRequestSummary["checks"] })
 }
 
 const REVIEW_ICON: Record<PullRequestSummary["review"], [IconComponent, string, string] | null> = {
-	approved: [IconUserAdded, "text-emerald-600 dark:text-emerald-400", "Approved"],
-	"changes-requested": [IconUserRemove, "text-red-600 dark:text-red-400", "Changes requested"],
+	approved: [IconUserAdded, "text-success-foreground", "Approved"],
+	"changes-requested": [IconUserRemove, "text-destructive-foreground", "Changes requested"],
 	"review-required": [IconEyeOpen, "text-muted-foreground", "Waiting on a review"],
 	none: null,
 };
@@ -316,14 +319,24 @@ function ThreadStartersTag({ pr, move }: { pr: PullRequestSummary; move: MoveId 
 	);
 }
 
-/** The lines the pull request adds and removes over every file: the list holds no file's path, so tests, lockfiles and generated files count too. */
+/**
+ * The lines the pull request adds and removes in its source files, the count its details' header shows too; over every
+ * file, tests, lockfiles and generated files included, while the list has not counted its sources, or when it changes
+ * more files than GitHub lists at once.
+ */
 export function DiffSize({ pr }: { pr: PullRequestSummary }) {
-	const label = `${pr.additions} line${pr.additions === 1 ? "" : "s"} added, ${pr.deletions} removed`;
+	const { source } = pr;
+	const added = source ? source.added : pr.additions;
+	const removed = source ? source.removed : pr.deletions;
+	const label = `${added} line${added === 1 ? "" : "s"} added, ${removed} removed`;
+	const detail = !source
+		? `${label} over every file, tests, lockfiles and generated files included.`
+		: `${label} in ${source.files} source ${source.files === 1 ? "file" : "files"}${source.others > 0 ? `; ${source.others} test, lockfile or generated ${source.others === 1 ? "file" : "files"} left out` : ""}.`;
 	return (
-		<Tooltip content={`${label} over every file, tests, lockfiles and generated files included. The pull request's page counts source files only.`}>
+		<Tooltip content={detail} delayDuration={QUICK_TOOLTIP_DELAY}>
 			<span role="img" aria-label={label} className="flex shrink-0 items-center gap-1.5 text-xs tabular-nums">
-				<span className="text-emerald-700 dark:text-emerald-400">+{pr.additions}</span>
-				<span className="text-red-700 dark:text-red-400">-{pr.deletions}</span>
+				<span className="text-diff-addition-foreground">+{added}</span>
+				<span className="text-diff-deletion-foreground">−{removed}</span>
 			</span>
 		</Tooltip>
 	);
@@ -495,7 +508,7 @@ const ROW_EQUAL: { [K in keyof RowProps]: (a: RowProps[K], b: RowProps[K]) => bo
 const sameRowProps = (a: RowProps, b: RowProps): boolean => (Object.keys(ROW_EQUAL) as (keyof RowProps)[]).every(<K extends keyof RowProps>(key: K) => ROW_EQUAL[key](a[key], b[key]));
 
 /** What a row's `⋯` menu and its right-click menu list. */
-function rowMenuItems({ pr, change, review, options, pending, cwd, onQuickAction, onRebase }: Pick<RowProps, "pending" | "cwd" | "onQuickAction" | "onRebase"> & { pr: PullRequestSummary; change: Action<[ListChange]>; review: ReviewRequests; options: PullRequestOptionsRead }): PullRequestMenuItemsProps {
+function rowMenuItems({ pr, change, pending, cwd, onQuickAction, onRebase }: Pick<RowProps, "pending" | "cwd" | "onQuickAction" | "onRebase"> & { pr: PullRequestSummary; change: Action<[ListChange]> }): PullRequestMenuItemsProps {
 	return {
 		pr,
 		state: pr.state,
@@ -504,14 +517,14 @@ function rowMenuItems({ pr, change, review, options, pending, cwd, onQuickAction
 		rebase: { facts: pr, run: () => onRebase(pr, cwd) },
 		onState: to => change.run({ field: "state", state: to }),
 		onApprove: canApprove({ state: pr.state, byViewer: pr.role === "author" }) && !pr.viewerApproved ? () => change.run({ field: "review", verdict: "approve", body: "" }) : undefined,
-		reviewers: { pr: review.shown, options, onChange: review.send },
 		ask: { pr, cwd },
+		keys: ["pullRequestOnGitHub"],
 		pending: change.pending,
 	};
 }
 
 function RowMenu({ items, actionsOpen, onActionsOpenChange }: Pick<RowProps, "actionsOpen" | "onActionsOpenChange"> & { items: PullRequestMenuItemsProps }) {
-	return <PullRequestMenu {...items} open={actionsOpen} onOpenChange={open => onActionsOpenChange(items.pr, open)} label="Pull request actions" />;
+	return <PullRequestMenu {...items} open={actionsOpen} onOpenChange={open => onActionsOpenChange(items.pr, open)} label="Pull request actions" shortcut="pullRequestActions" />;
 }
 
 /** A row or card, drawn by `render` around `children`, whose `⋯` menu's actions also open on right-click. */
@@ -571,7 +584,7 @@ export const PullRequestTableRow = memo(function PullRequestTableRow({ row: { pr
 	const change = useRowChange(pr, onChange);
 	const options = usePullRequestOptions(pr);
 	const review = useReviewRequests(pr, options, onChange);
-	const items = rowMenuItems({ pr, change, review, options, ...actions });
+	const items = rowMenuItems({ pr, change, ...actions });
 	// A review's reason names its author, which this row shows already.
 	const why = move === "review" ? null : reason(pr, move);
 	return (
@@ -603,7 +616,9 @@ export const PullRequestTableRow = memo(function PullRequestTableRow({ row: { pr
 					{why && (
 						<>
 							<span aria-hidden className="max-phone:hidden">·</span>
-							<span className="min-w-0 truncate" title={why}>{why}</span>
+							<Tooltip content={why}>
+								<span className="min-w-0 truncate">{why}</span>
+							</Tooltip>
 							<ThreadStartersTag pr={pr} move={move} />
 						</>
 					)}

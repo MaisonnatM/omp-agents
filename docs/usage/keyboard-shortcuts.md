@@ -29,8 +29,9 @@ Alt is Option on macOS.
 | Alt+1 … Alt+9 | Anywhere | Open the first … ninth session of the sidebar's list |
 | Cmd+Alt+↑ | Anywhere | Open the previous session in the sidebar |
 | Cmd+Alt+↓ | Anywhere | Open the next session in the sidebar |
+| Ctrl+Option+↑ / ↓ (macOS) | Anywhere | Scroll the focused conversation to the previous or next turn |
 | ↓ / ↑ or J / K | Sessions, outside text fields | Open the next or previous session in the sidebar |
-| 1 … 9 | Sessions, outside text fields, while the focused session asks a question | Answer it with the option of that number |
+| 1 … 9 | Sessions, outside text fields or in the empty composer, while the focused session asks a question | Answer it with the option of that number |
 | Cmd+Alt+/ | Anywhere | Choose the session's model |
 | Cmd+Alt+P | Anywhere | Choose the session's working directory |
 | Cmd+E | Anywhere | Expand or collapse tool calls |
@@ -48,6 +49,17 @@ Alt is Option on macOS.
 | / / Cmd+I | Outside text fields / anywhere | Focus the composer |
 | Cmd+, | Anywhere | Open or close Settings |
 | G then W | Outside text fields | Choose the sidebar's workspace |
+| G then N | Outside text fields | Go to Notifications |
+| G then P / T / M / S | Outside text fields | Go to Projects, Routines, Memory, or Sport |
+| ↓ / ↑ or J / K | Projects table, outside text fields | Focus the next or previous project |
+| / | Projects table, outside text fields | Focus the project search |
+| ↓ / ↑ or J / K | An open project's plan, outside text fields | Focus the next or previous step |
+| X | An open project's plan, outside text fields | Tick or untick the focused step, else mark **Up next** done |
+| Cmd+Enter | An open project's plan | Start a session on the focused step, else on **Up next**, or on the picked steps in Select mode |
+| Esc | An open project, outside text fields | Back to the projects table |
+| J / K | Routines page, outside text fields | Open the next or previous routine |
+| Cmd+Enter | Routines page with a routine open | Run it now |
+| Esc | Routines page with a routine open, outside text fields | Close it |
 | ↓ / J | Pull requests page, outside text fields | Move to the next pull request, or show its details while one shows |
 | ↑ / K | Pull requests page, outside text fields | Move to the previous pull request, or show its details while one shows |
 | O | Pull requests page, outside text fields | Open the pull request on GitHub |
@@ -63,7 +75,7 @@ Alt is Option on macOS.
 | ↓ / ↑ or J / K | Changes page or a pull request's **Code** tab, outside text fields | Open the next or previous changed file |
 
 - **Settings › Keyboard** lists the keyboard shortcuts; press `?` outside a text field to open it, and `?` there goes back to the panes.
-  It lists them in sections by category: General, Sessions, Pull requests, Sport, and Changes.
+  It lists them in sections by category: General, Sessions, Pull requests, Routines, Projects, Sport, and Changes.
   Its first line states the rule for where a key works: chords with Cmd, Alt, or Ctrl work anywhere, even while you type, and single keys and G pairs work outside text fields; a **Composer only** tag marks the keys that work only in the composer.
   Hovering a button that has a shortcut shows its keys in the button's tooltip: the sidebar's top row and page list, the header's tabs' buttons, the workspace, model, directory, and thinking pickers, **New session**, **Archive session**, the composer's paperclip, Stop, and **Send now** buttons, a queued row's **Send now** and **Edit**, a maximized pane's restore button, the open Sport journal session's ↑, ↓, and **×**, and the Sport demo dialog's **Précédent** and **Suivant**.
 - Cmd+1 through Cmd+9 go to the first through ninth tab across a Workspace's Board, in the order it shows them, even while typing; a number with no tab, or a page with no Board tabs, is left to the window.

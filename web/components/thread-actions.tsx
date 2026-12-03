@@ -1,7 +1,7 @@
 /** A reply's thread controls: the button that starts a thread on it, and the chip under it that opens its threads. */
 import type { View } from "../../src/shared/sessions";
 import { Button } from "@/components/ui/button";
-import { Tooltip } from "@/components/ui/tooltip";
+import { QUICK_TOOLTIP_DELAY, Tooltip } from "@/components/ui/tooltip";
 import { useIcon } from "@/lib/icon-context";
 import { age } from "../labels";
 import type { ReplyThreads } from "../threads";
@@ -23,7 +23,7 @@ export function ThreadButton({ starting, disabled, onThread }: { starting: boole
 			{starting ? <LoaderIcon className="animate-spin" /> : <BubbleIcon />}
 		</Button>
 	);
-	return <Tooltip content={starting ? "Starting a thread…" : "Reply in thread"} disabled={disabled}>{button}</Tooltip>;
+	return <Tooltip content={starting ? "Starting a thread…" : "Reply in thread"} disabled={disabled} delayDuration={QUICK_TOOLTIP_DELAY}>{button}</Tooltip>;
 }
 
 /** What a reply's thread chip reads: "2 replies · 5m ago", or "Thread" while its one thread has no reply yet. */

@@ -4,6 +4,7 @@ import { ERROR_TEXT, FormDialog, FormDialogHeader } from "../../form-dialog";
 import { FileView } from "../files-tab";
 import { contributionKey } from "./shared";
 import type { Extensions } from "./use-extensions";
+import { LoadingRows } from "../editor";
 
 export function ContributionDialog({ ext, preview }: { ext: Extensions; preview: ExtensionContribution }) {
 	const { snapshot, busy, setConfirmation, setPreview, previewRead } = ext;
@@ -57,7 +58,7 @@ export function ContributionDialog({ ext, preview }: { ext: Extensions; preview:
 				) : previewRead.data ? (
 					<FileView readOnly file={previewRead.data} />
 				) : (
-					<p className="text-sm text-muted-foreground">Reading contribution…</p>
+					<LoadingRows label="Reading contribution…" />
 				)}
 			</div>
 		</FormDialog>

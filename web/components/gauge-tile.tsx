@@ -6,8 +6,8 @@ import { cn } from "@/lib/utils";
 export type Tone = "out" | "low" | "ok";
 
 export const TONE_CLASS: Record<Tone, { text: string; bar: string }> = {
-	out: { text: "text-red-600 dark:text-red-400", bar: "bg-red-500" },
-	low: { text: "text-amber-600 dark:text-amber-400", bar: "bg-amber-500" },
+	out: { text: "text-destructive-foreground", bar: "bg-destructive" },
+	low: { text: "text-warning-foreground", bar: "bg-warning" },
 	ok: { text: "text-foreground", bar: "bg-foreground/60" },
 };
 

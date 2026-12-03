@@ -241,7 +241,7 @@ export function QuestionOptions({ options, layout, selected, multi = false, labe
 				{focusRect && (
 					<motion.div
 						aria-hidden
-						className={cn("absolute pointer-events-none border border-[color:var(--focus-ring,#6B97FF)] z-20", shape.focusRing)}
+						className={cn("absolute pointer-events-none border border-[color:var(--focus-ring)] z-20", shape.focusRing)}
 						initial={{
 							opacity: 0,
 							top: focusRect.top - 2,

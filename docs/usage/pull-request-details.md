@@ -3,7 +3,8 @@
 - A pull request's header starts with its repository and a state-colored `#number` link to GitHub.
   Its **Check out** menu, primary action, and `⋯` menu sit at the right.
   Below them are the title, author, last update, copyable `gh pr checkout <number>` command, branches, file count, and lines added and removed.
-  Once the file list reads, the lines count source files alone, beside an info icon; its tooltip says tests, lockfiles, and generated files are left out and gives every file's count.
+  The file count and the lines count source files alone; their tooltip says how many tests, lockfiles, and generated files are left out.
+  A pull request of more than 100 files counts every file.
   Hover the title for **Edit title**, or focus its pencil with the keyboard.
   Enter saves the title and Escape cancels the edit.
   Clicking the head branch copies its name and removes the linked worktree that has it checked out.
@@ -45,6 +46,7 @@
   The header condenses after the details scroll beyond its expanded body and expands again at the top; scrolling the file list or a diff inside **Code** leaves it as it is.
   In a narrow panel, action labels hide but their tooltips and accessible names remain.
 - Under the header, a compact segmented control splits the details into **Summary**, **Timeline**, **Code**, and **Review draft** while a review draft is kept.
+  Option+Shift+1 to Option+Shift+4 pick the tabs in order, and **C** opens the comment and review composer; the tabs' and the composer's tooltips show their keys.
   Tabs have no count badges; their accessible names still include timeline and pending-finding counts.
   Left and Right arrow keys select adjacent tabs, and Home and End select the first and last.
   Where the details are narrower than 480 px, as in the sidebar at its default width, each tab shows its icon alone and names itself in a tooltip.
@@ -58,8 +60,9 @@
 - Cmd+F opens a find bar over the tab bar's right end, on the Pull requests page and in the details docked beside its list, but not in a session's **PRs** sidebar, where Cmd+F finds in the conversation.
   It finds text in the header and the open tab, highlights every match, counts them, and steps through them with Enter and Shift+Enter, scrolling the tab to each; Esc closes it.
   It searches only what shows: a collapsed section, or a file diff the **Code** tab has not loaded yet, is left out until it opens.
-- **Summary** starts with the pull request's reviewers and labels.
-  **Reviewers** shows overlapping avatars, each with the dot the pull request list marks a review's outcome with, or **None**.
+- **Summary** starts with **What changed**: how many source, test, and generated files the pull request changes, the source areas it changes most with their lines, and its commits grouped by kind, such as **Added** or **Fixed**, read from their conventional-commit prefixes.
+  Then come the pull request's reviewers and labels.
+  **Reviewers** shows overlapping avatars, each with the dot the pull request list marks a review's outcome with; with no reviewer, a **Reviewer** add button stands in its place, and with no label, a **Label** one.
   Click the row for the people who can review on the repository, with the author left out, each shown with their picture and GitHub profile name, then their login; someone with no profile name shows only their login.
   Type part of a name or a login to filter them.
   Picking a person requests a review, again when they reviewed already, and picking someone already requested withdraws the request.
@@ -72,7 +75,8 @@
   The server reads the repository's open pull requests for it and keeps them for 30 seconds.
   **Description**, **Checks**, and **Comments** are collapsible sections with sticky headings.
   **Checks** starts collapsed and says **No checks reported.** when empty; otherwise it lists them as the tab bar's checks popover does, failing and running ones first, with each check's **Details** link.
-  The pencil on **Description** opens a textarea with **Save** and **Cancel**; Escape cancels, and a failed save keeps the draft.
+  The pencil on **Description** opens a textarea with **Save** and **Cancel**; Escape cancels.
+  **Save**, like Enter on the title, shows the change and closes the editor at once; when GitHub refuses it, the details undo it and say why above the tab.
   **Save** refuses when the description changed on GitHub since the editor opened, or when GitHub cannot be read, for example while its quota is spent; reopen the editor to start from the current description.
   Descriptions and comments render GitHub alerts, issue-number and full-commit autolinks, inline-code chips, attachment cards, and authenticated GitHub images and videos.
   Click an image to see it large, with the previous and next buttons and the arrow keys stepping through the text's other images.

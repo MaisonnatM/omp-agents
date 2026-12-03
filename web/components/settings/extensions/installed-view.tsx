@@ -5,6 +5,7 @@ import { ListSplit } from "../../list-split";
 import { PackageDetail } from "./package-detail";
 import { inventoryNote, KIND, packageKey } from "./shared";
 import type { Extensions } from "./use-extensions";
+import { LoadingRows } from "../editor";
 
 export function InstalledView({ ext }: { ext: Extensions }) {
 	const { read, packages, filtered, clearFilters, setView, selected, setSelected, open, index, busy, setConfirmation, send, setPreview } = ext;
@@ -17,7 +18,7 @@ export function InstalledView({ ext }: { ext: Extensions }) {
 			list={
 				<div className="p-2">
 					{read.data === null && !read.error ? (
-						<p className="p-4 text-sm text-muted-foreground">Reading installed packages…</p>
+						<div className="p-4"><LoadingRows label="Reading installed packages…" /></div>
 					) : packages.length === 0 ? (
 						<div className="space-y-2 p-4 text-sm">
 							<p>{filtered ? "No packages match these filters." : "No packages installed."}</p>

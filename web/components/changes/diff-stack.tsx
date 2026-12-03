@@ -8,6 +8,7 @@ import { memo, type Ref, useCallback, useEffect, useImperativeHandle, useLayoutE
 import type { ChangedEntry } from "../../../src/shared/changes";
 import { type Tier, type TierHead } from "../../../src/shared/file-tiers";
 import { CLICK_TO_LOAD_LINES, changedLines, estimatedRows, lastAtOrAbove } from "../../changes-model";
+import { Tooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { LineCounts } from "../line-counts";
 import { DiffView, ROW_HEIGHT } from "./code-view";
@@ -186,19 +187,21 @@ const FileSection = memo(function FileSection({ file, url, version, watchNear, f
 		<section ref={ref} aria-label={file.path} className="border-b border-border">
 			{head && <TierHeading head={head} className="border-b border-border bg-muted/40 px-3 pt-4 pb-1.5" />}
 			<div className="sticky top-0 z-10 flex items-center gap-2 border-b border-border bg-background px-3 py-1.5">
-				<button
-					type="button"
-					aria-expanded={!folded}
-					aria-label={folded ? `Show ${file.path}` : `Hide ${file.path}`}
-					onClick={() => onCollapse(file.path, !folded)}
-					className="rounded-sm p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground"
-				>
-					<Chevron aria-hidden className="size-3.5" />
-				</button>
+				<Tooltip content={folded ? `Show ${file.path}` : `Hide ${file.path}`}>
+					<button
+						type="button"
+						aria-expanded={!folded}
+						aria-label={folded ? `Show ${file.path}` : `Hide ${file.path}`}
+						onClick={() => onCollapse(file.path, !folded)}
+						className="rounded-sm p-0.5 text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+					>
+						<Chevron aria-hidden className="size-3.5" />
+					</button>
+				</Tooltip>
 				<StatusLetter file={file} />
-				<p className={cn("min-w-0 flex-1 truncate font-mono text-xs", file.status === "deleted" && "line-through opacity-70")} title={`${file.path}: ${statusLabel(file)}`}>
-					{file.path}
-				</p>
+				<Tooltip content={`${file.path}: ${statusLabel(file)}`}>
+					<p className={cn("min-w-0 flex-1 truncate font-mono text-xs", file.status === "deleted" && "line-through opacity-70")}>{file.path}</p>
+				</Tooltip>
 				<LineCounts added={file.added} removed={file.removed} />
 				{FileHeader && <FileHeader file={file} />}
 			</div>

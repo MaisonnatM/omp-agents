@@ -2,6 +2,7 @@
 import { IconBubbleText, IconChevronDownSmall, IconPullRequest } from "central-icons";
 import type { IconComponent } from "@/lib/icon-context";
 import { type ReactNode, useState } from "react";
+import { useStableOrder } from "../hooks/use-stable-order";
 import type { ControlId } from "../../src/shared/activity";
 import { type LinkedPullRequest, type PullRequestDetail, pullRequestName } from "../../src/shared/github";
 import type { View } from "../../src/shared/sessions";
@@ -52,7 +53,7 @@ async function imageFile(media: AgentMedia, place: number): Promise<{ name: stri
 }
 
 /** One image large, with what took it, the images before and after it, and a way to the agent's conversation. */
-function MediaViewer({ media, index, view, onShow }: { media: AgentMedia[]; index: number; view: View; onShow: (key: string | null) => void }) {
+function MediaViewer({ media, index, view, onShow }: { media: readonly AgentMedia[]; index: number; view: View; onShow: (key: string | null) => void }) {
 	const { open } = useDashboardActions();
 	const shown = media[index]!;
 	const agentView: View | null = view.kind === "live" && shown.agentId !== view.agentId ? { ...view, agentId: shown.agentId } : null;
@@ -90,12 +91,14 @@ function MediaViewer({ media, index, view, onShow }: { media: AgentMedia[]; inde
 function PullRequestItem({ pr, onPick }: { pr: LinkedPullRequest; onPick: () => void }) {
 	const title = useRead<Pick<PullRequestDetail, "title">>(`/api/pull-request/title?${new URLSearchParams({ owner: pr.owner, repo: pr.repo, number: String(pr.number) })}`);
 	return (
-		<MenuItem onClick={onPick} title={pullRequestName(pr)}>
-			<IconPullRequest />
-			<span className="min-w-0 flex-1 truncate">
-				#{pr.number} {title.data?.title}
-			</span>
-		</MenuItem>
+		<Tooltip content={pullRequestName(pr)} side="left">
+			<MenuItem onClick={onPick}>
+				<IconPullRequest />
+				<span className="min-w-0 flex-1 truncate">
+					#{pr.number} {title.data?.title}
+				</span>
+			</MenuItem>
+		</Tooltip>
 	);
 }
 
@@ -171,15 +174,23 @@ interface MediaStripProps {
 	pullRequests: LinkedPullRequest[];
 }
 
+/** The epoch `MediaStrip` holds its order under. */
+const HELD = Symbol("held");
+
 /**
  * The images the view's agent and its subagents' tools returned or wrote, newest first, as a row of thumbnails that open
  * large. Selected ones go to one of the session's pull requests' descriptions; while any
- * is selected, a click selects instead of opening.
+ * is selected, a click selects instead of opening. While the pointer is on the row, an image is selected, or one shows
+ * large, the thumbnails hold their places and a new image joins at the end, so none moves under the pointer.
  */
 export function MediaStrip({ media, view, pullRequests }: MediaStripProps) {
 	const [shown, setShown] = useState<string | null>(null);
 	const [selected, setSelected] = useState<string[]>([]);
-	const index = shown === null ? -1 : media.findIndex(item => mediaKey(item) === shown);
+	const [hovered, setHovered] = useState(false);
+	const held = hovered || selected.length > 0 || shown !== null;
+	// Each new list is an epoch of its own while nothing holds the row, so it shows newest first; a hold keeps one epoch.
+	const ordered = useStableOrder(media, mediaKey, held ? HELD : media);
+	const index = shown === null ? -1 : ordered.findIndex(item => mediaKey(item) === shown);
 	const byKey = new Map(media.map(item => [mediaKey(item), item]));
 	const picked = selected.flatMap(key => byKey.get(key) ?? []);
 	const toggle = (key: string): void => setSelected(keys => (keys.includes(key) ? keys.filter(other => other !== key) : [...keys, key]));
@@ -188,8 +199,8 @@ export function MediaStrip({ media, view, pullRequests }: MediaStripProps) {
 			{picked.length > 0 && (
 				<MediaActions picked={picked} pullRequests={pullRequests} onClear={() => setSelected([])} />
 			)}
-			<ul className="flex gap-1.5 overflow-x-auto px-2 py-1.5" aria-label="Images, newest first">
-				{media.map(item => {
+			<ul className="flex gap-1.5 overflow-x-auto px-2 py-1.5" aria-label="Images, newest first" onPointerEnter={() => setHovered(true)} onPointerLeave={() => setHovered(false)}>
+				{ordered.map(item => {
 					const key = mediaKey(item);
 					const checked = selected.includes(key);
 					return (
@@ -224,7 +235,7 @@ export function MediaStrip({ media, view, pullRequests }: MediaStripProps) {
 					);
 				})}
 			</ul>
-			{index >= 0 && <MediaViewer media={media} index={index} view={view} onShow={setShown} />}
+			{index >= 0 && <MediaViewer media={ordered} index={index} view={view} onShow={setShown} />}
 		</>
 	);
 }

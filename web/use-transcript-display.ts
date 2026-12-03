@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState } from "react";
-import { type ActivityVisibility, HIDE_THINKING_KEY, HIDE_TOOL_CALLS_KEY } from "./components/transcript";
+import { type ActivityVisibility, HIDE_THINKING_KEY, HIDE_TOOL_CALLS_KEY } from "./components/activity-group";
 import { useStoredState } from "./stored-state";
 
 /** How every transcript shows its tool calls and thinking, which the shortcuts and the palette toggle. */

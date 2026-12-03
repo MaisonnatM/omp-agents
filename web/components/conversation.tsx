@@ -13,7 +13,7 @@ import { folderName } from "../labels";
 import { useChangedFiles, useComposerData, useNextSuggestions } from "../pane-store";
 import type { ModelList } from "../reads";
 import { isPrivateHost } from "../sessions";
-import { shortcutKeys, shortcutLabels, useShortcuts } from "../shortcuts";
+import { type ShortcutHandler, shortcutKeys, shortcutLabels, useShortcuts } from "../shortcuts";
 import type { StartOf } from "../starts";
 import type { ForkPoint } from "../transcript-view";
 import { useAction } from "../use-action";
@@ -31,9 +31,8 @@ import { ATTACH_ACCEPT, AttachButton, usePromptAttachments } from "./prompt-atta
 import { DictationButton, DictationRow, useDictation } from "./composer-dictation";
 import type { ModelMenuOpen } from "./model-picker";
 import { ModelSlot } from "./model-slot";
-import { ScheduleButton, ScheduledMessages, useScheduleSend } from "./scheduled";
+import { ScheduleButton, ScheduledMessages, scheduleBlocked, useScheduleSend } from "./scheduled";
 import { deliveryOf, type Subject, subjectOf } from "./subject";
-import { PromptHistoryButton } from "./prompt-history";
 import { Trajectory } from "./trajectory";
 import { Transcript, type TranscriptThreads } from "./transcript";
 import { UserRequestCard } from "./user-request";
@@ -120,6 +119,10 @@ function LiveConversation({
 	const [draft, setDraft] = useComposerDraft(liveDraftKey(view), "");
 	const [modelsOpen, setModelsOpen] = useState<ModelMenuOpen | null>(null);
 	const [directoriesOpen, setDirectoriesOpen] = useState(false);
+	const [scheduleOpen, setScheduleOpen] = useState(false);
+	const [contextOpen, setContextOpen] = useState(false);
+	// What 1 to 9 do on the question card while they pick its options, which the empty composer answers with too.
+	const answerKeys = useRef<ShortcutHandler | null>(null);
 	const subject = subjectOf(view, host, lastHost);
 	const { shown, agent, writable, working, requests, shell } = subject;
 	const attachments = usePromptAttachments(subject.images);
@@ -151,6 +154,11 @@ function LiveConversation({
 	const contextAction = useAction((action: ContextAction) => request({ t: "context", instanceId, action }), "Could not change the context");
 	const autoCompaction = useAction((enabled: boolean) => request({ t: "set-auto-compaction", instanceId, enabled }), "Could not switch auto-compact");
 	const switching = (!!switchable && switchable.switching) || modelChange.pending || thinkingChange.pending || fastChange.pending || advisorChange.pending;
+	// The trigger reads a pick at once while it is sent; a refusal toasts and the trigger falls back to what omp reports.
+	const picked = {
+		model: modelChange.state.kind === "pending" ? `${modelChange.state.args[0].provider}/${modelChange.state.args[0].id}` : null,
+		thinking: thinkingChange.state.kind === "pending" ? thinkingChange.state.args[0] : modelChange.state.kind === "pending" ? modelChange.state.args[1] : null,
+	};
 	const prefixDraft = (text: string, { newline = true, selectEnd = false } = {}): void => {
 		setDraft(current => current ? `${text}${newline ? "\n" : ""}${current}` : text);
 		requestAnimationFrame(() => {
@@ -264,6 +272,19 @@ function LiveConversation({
 						if (levels.length === 0) return false;
 						thinkingChange.run(levels[(levels.indexOf(thinking ?? "") + 1) % levels.length]);
 					},
+					// The question card's digits, from the composer too while it holds no draft, so typing a number into a message stays text.
+					answer: key => {
+						if (draft !== "" || attachments.files.length > 0 || !answerKeys.current) return false;
+						return answerKeys.current(key);
+					},
+					sendLater: () => {
+						if (sessionId === null || !writable || !connected || scheduleBlocked(draft, attachments.files.length) !== null) return false;
+						setScheduleOpen(true);
+					},
+					compactContext: () => {
+						if (!session || !switchable || !shown?.context) return false;
+						setContextOpen(true);
+					},
 					focusComposer,
 				}
 			: {}),
@@ -308,6 +329,7 @@ function LiveConversation({
 						queued={requests.length - 1}
 						onAnswer={answer => request({ t: "answer", instanceId: view.instanceId, requestId: requests[0].id, answer })}
 						shortcuts={focused}
+						answerKeys={answerKeys}
 					/>
 				)}
 				{completion.popup}
@@ -349,6 +371,7 @@ function LiveConversation({
 									open={modelsOpen}
 									onOpenChange={openModels}
 									switching={switching}
+									picked={picked}
 									onSetModel={modelChange.run}
 									onSetThinking={thinkingChange.run}
 									onSetFast={fastChange.run}
@@ -378,12 +401,13 @@ function LiveConversation({
 										onAction={contextAction.run}
 										onAutoChange={autoCompaction.run}
 										onFocus={focusContextCommand}
+										open={contextOpen}
+										onOpenChange={setContextOpen}
 									/>
 								) : <ContextRing context={shown.context} />)}
 								{sessionId !== null && writable && (
-									<ScheduleButton trigger="clock" draft={draft} files={attachments.files.length} disabled={!connected} pending={schedule.pending} onSchedule={schedule.run} />
+									<ScheduleButton trigger="clock" draft={draft} files={attachments.files.length} disabled={!connected} pending={schedule.pending} onSchedule={schedule.run} open={scheduleOpen} onOpenChange={setScheduleOpen} />
 								)}
-								{!trajectory && <PromptHistoryButton view={view} />}
 								{writable && <AttachButton onClick={() => openFilePicker()} />}
 								<DictationButton dictation={dictation} />
 							</>

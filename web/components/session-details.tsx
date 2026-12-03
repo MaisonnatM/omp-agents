@@ -12,6 +12,7 @@ import { addDetailsTab, newIdsByScope, newIdsOnOpen, revealDetailsTab } from "..
 import { type BeforeAfter, changeKey, latestBeforeAfter, sameChanges } from "../before-after";
 import { itemsSelector, useArtifacts, usePaneSelect, useShowConversation } from "../pane-store";
 import type { ModelList } from "../reads";
+import { useShortcuts } from "../shortcuts";
 import { requestNewTerminal } from "../terminal-requests";
 import { ArtifactsPanel } from "./artifacts-panel";
 import { BROWSER_AVAILABLE, BrowserPanel } from "./browser-panel";
@@ -20,7 +21,7 @@ import { type DetailsTab, DetailsSidebarFrame, menuMatches } from "./details-sid
 import type { ChangesSession } from "./overview-changes";
 import { ViewConversation } from "./pane";
 import { SessionOverview } from "./session-overview";
-import { SessionPullRequestsTab } from "./session-pull-requests-tab";
+import { PullRequestStateMark, SessionPullRequestsTab } from "./session-pull-requests-tab";
 import { StatusDot } from "./status-dot";
 import { agentLink, type SubagentLinksValue, useSubagentLinks } from "./subagent-links";
 import { SessionDiffsTab } from "./session-diffs-tab";
@@ -63,9 +64,10 @@ export function sessionWorkTabs({ scope, working, pullRequests, hosts, live, vie
 						icon: IconBranch,
 						name: "Diffs",
 						control: "session-details.tab.diffs",
+						shortcut: "detailsDiffs",
 						count: 0,
 						scrollsItself: true,
-						content: <SessionDiffsTab key={sessionId} sessionId={sessionId} working={working} />,
+						content: <SessionDiffsTab key={sessionId} view={view} sessionId={sessionId} working={working} />,
 					} as const,
 				]
 			: []),
@@ -74,7 +76,9 @@ export function sessionWorkTabs({ scope, working, pullRequests, hosts, live, vie
 			icon: IconPullRequest,
 			name: "PRs",
 			control: "session-details.tab.pull-requests",
+			shortcut: "detailsPullRequests",
 			count: pullRequests.length,
+			mark: pullRequests[0] && <PullRequestStateMark pr={pullRequests[0]} />,
 			scrollsItself: true,
 			content: <SessionPullRequestsTab key={scope} pullRequests={pullRequests} hosts={hosts} version={working} current={live?.instanceId ?? null} />,
 		},
@@ -100,6 +104,7 @@ export function sessionWorkTabs({ scope, working, pullRequests, hosts, live, vie
 						icon: IconSparklesTwo,
 						name: "Artifacts",
 						control: "session-details.tab.artifacts",
+						shortcut: "detailsArtifacts",
 						count: artifacts.length,
 						scrollsItself: true,
 						content: <ArtifactsPanel key={sessionId} view={view} sessionId={sessionId} artifacts={artifacts} />,
@@ -113,6 +118,7 @@ export function sessionWorkTabs({ scope, working, pullRequests, hosts, live, vie
 						icon: IconEyeOpen,
 						name: "Review",
 						control: "session-details.tab.review",
+						shortcut: "detailsReview",
 						count: changes.length,
 						scrollsItself: true,
 						content: <ReviewPanel scope={scope} changes={changes} live={live} />,
@@ -124,6 +130,7 @@ export function sessionWorkTabs({ scope, working, pullRequests, hosts, live, vie
 			icon: IconLinear,
 			name: "Linear",
 			control: "session-details.tab.linear",
+			shortcut: "detailsLinear",
 			count: linearIssues.length,
 			scrollsItself: true,
 			// Kept while another tab shows, so the issue typed into it stays on screen.
@@ -267,6 +274,8 @@ export function useSessionWork({ view, sessionId, working, hosts, row }: Pick<Se
 /** The right sidebar's content for the focused view: its **Overview**, the subagent picked there, its session's pull requests, its running app, its artifacts when it has any, the screen changes to review, and its Linear issue. */
 export function SessionDetails({ view, sessionId, working, cwd, hosts, host, lastHost, row, models, workspaces }: SessionDetailsProps) {
 	const work = useSessionWork({ view, sessionId, working, hosts, row }, SESSION_OPENERS);
+	// The + menu's **New terminal**, from the command menu too; a paired phone has no terminal.
+	useShortcuts(isPhonePage() ? {} : { newTerminal: requestNewTerminal });
 	const [picked, setPicked] = useState<LiveView | null>(null);
 	const opened = useSubagentLinks(view, host);
 	// A plain click on a subagent shows it in the **Subagent** tab; a split or a new window still opens it as a pane.

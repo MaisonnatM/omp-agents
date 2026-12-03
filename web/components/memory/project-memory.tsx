@@ -5,6 +5,7 @@ import { MEMORY_KINDS, type MemoryKind, type RawOp } from "../../../templates/om
 import { everyWord } from "../../../src/shared/every-word";
 import type { ProjectMemoryEntry, ProjectMemoryRepo, ProjectMemoryView } from "../../../src/shared/memory-page";
 import { Button } from "@/components/ui/button";
+import { Tooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { activityControl } from "../../activity";
 import { editProjectMemory, PROJECT_MEMORY_URL } from "../../api";
@@ -291,25 +292,28 @@ function MemoryTable({
 							<tr key={row.key} className={cn("relative h-10 border-b border-border/60 hover:bg-accent/50 has-[:focus-visible]:bg-accent/50", current && "bg-accent hover:bg-accent")}>
 								<td className={cn("truncate pl-4 pr-2 font-mono text-xs text-muted-foreground", NO_SLUG)}>{memory.slug}</td>
 								<td className="px-2 @max-3xl:pl-4">
-									<button
-										type="button"
-										ref={button => {
-											if (button) rowButtons.set(row.key, button);
-											else rowButtons.delete(row.key);
-										}}
-										title={memory.line}
-										aria-current={current || undefined}
-										onClick={() => onOpen(row.key)}
-										className="flex w-full min-w-0 items-center gap-2 text-left outline-none after:absolute after:inset-0 focus-visible:after:ring-2 focus-visible:after:ring-ring focus-visible:after:ring-inset"
-										{...activityControl("memory.project.open")}
-									>
-										<span className="truncate">{memory.line}</span>
-										{drafts[row.key] && <span className="shrink-0 text-xs text-muted-foreground">Unsaved</span>}
-									</button>
+									<Tooltip content={memory.line}>
+										<button
+											type="button"
+											ref={button => {
+												if (button) rowButtons.set(row.key, button);
+												else rowButtons.delete(row.key);
+											}}
+											aria-current={current || undefined}
+											onClick={() => onOpen(row.key)}
+											className="flex w-full min-w-0 items-center gap-2 text-left outline-none after:absolute after:inset-0 focus-visible:after:ring-2 focus-visible:after:ring-ring focus-visible:after:ring-inset"
+											{...activityControl("memory.project.open")}
+										>
+											<span className="truncate">{memory.line}</span>
+											{drafts[row.key] && <span className="shrink-0 text-xs text-muted-foreground">Unsaved</span>}
+										</button>
+									</Tooltip>
 								</td>
 								{withProject && (
-									<td className="truncate px-2 text-xs text-muted-foreground" title={row.repo.rootDisplay}>
-										{row.repo.name}
+									<td className="px-2 text-xs text-muted-foreground">
+										<Tooltip content={row.repo.rootDisplay}>
+											<span className="block truncate">{row.repo.name}</span>
+										</Tooltip>
 									</td>
 								)}
 								<td className="px-2 text-xs text-muted-foreground tabular-nums @max-4xl:pr-4">{dateLabel(memory.updated)}</td>

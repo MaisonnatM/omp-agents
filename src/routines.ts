@@ -171,7 +171,13 @@ export function listedRoutines(routines: readonly Routine[]): Routine[] {
 	}));
 }
 
-/** Where the page reads what the command of routine `id`'s run at `at` printed: `{ output }`, empty when it printed nothing. */
+/** What the Routines page reads of a run beyond the routines message: its command's output and the closing reply of the session it started, each `null` when it has none. */
+export interface RunReportWire {
+	output: string | null;
+	reply: string | null;
+}
+
+/** Where the page reads routine `id`'s run at `at`'s {@link RunReportWire}. */
 export const routineOutputPath = (id: string, at: number): string => `/api/routines/output?id=${encodeURIComponent(id)}&at=${at}`;
 
 /** What the command of `routines`' run `id` at `at` printed; `null` when no such run ran a command that ended. */

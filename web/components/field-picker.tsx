@@ -81,7 +81,7 @@ export function FieldPicker({ field, current, trigger, look = "field", className
 					{choices !== null && <CommandEmpty>No match.</CommandEmpty>}
 					<CommandList>
 						{choices === null ? (
-							<p role={error ? "alert" : undefined} className={cn("px-3 py-2 text-xs", error ? "text-red-600 dark:text-red-400" : "text-muted-foreground")}>
+							<p role={error ? "alert" : undefined} className={cn("px-3 py-2 text-xs", error ? "text-destructive-foreground" : "text-muted-foreground")}>
 								{error ?? "Loading the choices…"}
 							</p>
 						) : (

@@ -5,10 +5,12 @@ import type { LiveView } from "../../src/shared/sessions";
 import { mediaUrl } from "../../src/shared/transcript";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger, MenuRadioGroup, MenuRadioItem } from "@/components/ui/menu";
+import { Tooltip } from "@/components/ui/tooltip";
 import { activityControl } from "../activity";
 import { mediaSrc } from "../api";
 import { type BeforeAfter, changeKey, type Draft, descriptionOf, EMPTY_DRAFT, type Pin, revertPrompt, tweakPrompt } from "../before-after";
 import { appendToComposer, liveDraftKey } from "../composer-drafts";
+import { chordLabel } from "../shortcuts";
 import { FIELD, TEXT_AREA } from "./form-field";
 import { toasts } from "./toaster";
 
@@ -20,6 +22,9 @@ let nextPinId = 0;
 const clamp = (value: number): number => Math.max(0, Math.min(100, value));
 
 const STEP = 5;
+
+/** The key that adds the request to the composer from its field. */
+const ADD_KEY = { key: "Enter", mod: true } as const;
 
 type Spot = { x: number; y: number };
 
@@ -80,8 +85,8 @@ function Wipe({ change, pins, onPin }: { change: BeforeAfter; pins: readonly Pin
 					className="absolute inset-x-0 top-0 w-full"
 					style={{ clipPath: `inset(0 ${100 - split}% 0 0)` }}
 				/>
-				<span className="pointer-events-none absolute top-1.5 left-1.5 rounded-full bg-black/60 px-2 py-0.5 text-2xs text-white">Before</span>
-				<span className="pointer-events-none absolute top-1.5 right-1.5 rounded-full bg-black/60 px-2 py-0.5 text-2xs text-white">After</span>
+				<span className="pointer-events-none absolute top-1.5 left-1.5 rounded-full bg-foreground/70 px-2 py-0.5 text-2xs text-background">Before</span>
+				<span className="pointer-events-none absolute top-1.5 right-1.5 rounded-full bg-foreground/70 px-2 py-0.5 text-2xs text-background">After</span>
 				{pins.map((pin, at) => (
 					<span
 						key={pin.id}
@@ -167,15 +172,16 @@ function ChangeRequest({ change, draft, update, live }: { change: BeforeAfter; d
 							}}
 							className={`${FIELD} min-w-0 flex-1`}
 						/>
-						<Button
-							variant="ghost"
-							size="icon-xs"
-							title="Remove pin"
-							aria-label={`Remove pin ${at + 1}`}
-							onClick={() => update(prev => ({ ...prev, pins: prev.pins.filter(each => each.id !== pin.id) }))}
-						>
-							<IconCrossMedium />
-						</Button>
+						<Tooltip content="Remove pin">
+							<Button
+								variant="ghost"
+								size="icon-xs"
+								aria-label={`Remove pin ${at + 1}`}
+								onClick={() => update(prev => ({ ...prev, pins: prev.pins.filter(each => each.id !== pin.id) }))}
+							>
+								<IconCrossMedium />
+							</Button>
+						</Tooltip>
 					</div>
 				))}
 				<textarea
@@ -195,9 +201,11 @@ function ChangeRequest({ change, draft, update, live }: { change: BeforeAfter; d
 					className={`${TEXT_AREA} resize-y`}
 				/>
 				<div className="flex flex-wrap gap-1.5">
-					<Button {...activityControl("review.tweak")} size="compact" disabled={prompt === null} onClick={() => prompt !== null && toComposer(prompt)}>
-						Add to composer
-					</Button>
+					<Tooltip content={prompt === null ? "Pin a spot or write what should change" : "Add the request to the composer"} shortcut={[chordLabel(ADD_KEY)]}>
+						<Button {...activityControl("review.tweak")} size="compact" disabled={prompt === null} onClick={() => prompt !== null && toComposer(prompt)}>
+							Add to composer
+						</Button>
+					</Tooltip>
 					<Button {...activityControl("review.revert")} variant="outline" size="compact" onClick={() => toComposer(revertPrompt(change))}>
 						Ask to revert
 					</Button>
@@ -254,9 +262,9 @@ export function ReviewPanel({ scope, changes, live }: { scope: string; changes: 
 						</DropdownMenu>
 					</h3>
 				) : (
-					<h3 title={change.title} className="min-w-0 truncate px-1.5 text-sm font-medium">
-						{change.title}
-					</h3>
+					<Tooltip content={change.title}>
+						<h3 className="min-w-0 truncate px-1.5 text-sm font-medium">{change.title}</h3>
+					</Tooltip>
 				)}
 			</div>
 			<div className="min-h-0 flex-1 overflow-y-auto">

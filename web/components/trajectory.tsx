@@ -1,7 +1,8 @@
-import { IconChevronDownSmall } from "central-icons";
+import { IconChevronDownSmall, IconDirection1 } from "central-icons";
 import { useState } from "react";
 import type { View } from "../../src/shared/sessions";
 import { addUsage, NO_USAGE, type Turn, type TurnStep } from "../../src/shared/trajectory";
+import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { cn } from "@/lib/utils";
 import { activityControl } from "../activity";
 import { formatBytes, skillLabel } from "../labels";
@@ -26,10 +27,10 @@ function SkillChip({ skill }: { skill: string | null }) {
 }
 
 const TOKEN_COLUMNS = [
-	["input", "In", "bg-sky-500"],
-	["output", "Out", "bg-emerald-500"],
-	["cacheRead", "Cache read", "bg-zinc-400 dark:bg-zinc-500"],
-	["cacheWrite", "Cache write", "bg-amber-500"],
+	["input", "In", "bg-chart-1"],
+	["output", "Out", "bg-chart-2"],
+	["cacheRead", "Cache read", "bg-muted-foreground/60"],
+	["cacheWrite", "Cache write", "bg-chart-3"],
 ] as const;
 
 const GRID = "grid grid-cols-[1.5rem_minmax(0,1fr)_3.5rem_3.5rem_3.5rem_4rem_4rem_4rem_4rem] items-center gap-x-3";
@@ -40,8 +41,19 @@ export function Trajectory({ view }: { view: View }) {
 	const turns = useTurns(view);
 	const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
 	const toggle = (id: string): void => setOpen(was => (was.has(id) ? new Set([...was].filter(key => key !== id)) : new Set([...was, id])));
-	if (turns === null) return <p className="m-auto text-sm text-muted-foreground">Reading turns…</p>;
-	if (turns.length === 0) return <p className="m-auto text-sm text-muted-foreground">No turns yet.</p>;
+	if (turns === null || turns.length === 0) {
+		return (
+			<Empty className="m-auto">
+				<EmptyHeader>
+					<EmptyMedia variant="icon">
+						<IconDirection1 aria-hidden="true" />
+					</EmptyMedia>
+					<EmptyTitle>{turns === null ? "Reading turns…" : "No turns yet"}</EmptyTitle>
+					{turns !== null && <EmptyDescription className="text-xs/relaxed">Each prompt you send adds a turn here, with its requests, tool calls, and tokens.</EmptyDescription>}
+				</EmptyHeader>
+			</Empty>
+		);
+	}
 	const total = turns.reduce((sum, turn) => addUsage(sum, turn.usage), NO_USAGE);
 	return (
 		<div className="min-h-0 flex-1 overflow-y-auto" data-trajectory>
@@ -142,12 +154,12 @@ function StepRow({ view, step }: { view: View; step: TurnStep }) {
 function stepText(step: TurnStep): [string, string, string?] {
 	switch (step.kind) {
 		case "prompt": return ["Prompt", firstLine(step.body.text)];
-		case "injection": return ["Injected", `${step.source} · ${firstLine(step.body.text)}`, "text-amber-600 dark:text-amber-400"];
-		case "request": return ["Request", [step.model, step.durationMs !== null && seconds(step.durationMs), step.stopReason].filter(Boolean).join(" · "), "text-sky-600 dark:text-sky-400"];
+		case "injection": return ["Injected", `${step.source} · ${firstLine(step.body.text)}`, "text-warning-foreground"];
+		case "request": return ["Request", [step.model, step.durationMs !== null && seconds(step.durationMs), step.stopReason].filter(Boolean).join(" · "), "text-info-foreground"];
 		case "thinking": return ["Thinking", firstLine(step.body.text)];
 		case "reply": return ["Reply", firstLine(step.body.text)];
-		case "tool": return [step.name, [step.resultBytes !== null && formatBytes(step.resultBytes), step.durationMs !== null && seconds(step.durationMs), step.status === "error" && "error"].filter(Boolean).join(" · "), step.status === "error" ? "text-red-600" : "text-foreground"];
-		case "side-call": return ["Side call", `${step.purpose} · ${step.model}`, "text-violet-600 dark:text-violet-400"];
+		case "tool": return [step.name, [step.resultBytes !== null && formatBytes(step.resultBytes), step.durationMs !== null && seconds(step.durationMs), step.status === "error" && "error"].filter(Boolean).join(" · "), step.status === "error" ? "text-destructive" : "text-foreground"];
+		case "side-call": return ["Side call", `${step.purpose} · ${step.model}`, "text-chart-4"];
 		case "model": return ["Model", step.model];
 		case "thinking-level": return ["Thinking lvl", step.level];
 		case "compaction": return ["Compaction", step.tokensBefore === null ? "" : `${COMPACT.format(step.tokensBefore)} tokens before`];

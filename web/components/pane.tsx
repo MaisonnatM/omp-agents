@@ -1,24 +1,27 @@
-import { IconCrossMedium, IconDirection1, IconExpand, IconMinimize } from "central-icons";
+import { IconCrossMedium, IconDirection1, IconExpand, IconMinimize, IconSquareBehindSquare1 } from "central-icons";
 import { memo, type ReactNode, useCallback, useMemo, useRef, useState } from "react";
 import type { PastSession, RosterHost, View } from "../../src/shared/sessions";
 import type { Workspace } from "../../src/shared/workspaces";
 import { Button } from "@/components/ui/button";
+import { MenuItem } from "@/components/ui/menu";
 import { Tooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { activityControl } from "../activity";
 import type { ModelList } from "../reads";
 import { hashForView } from "../routing";
-import { shortcutLabels } from "../shortcuts";
+import { shortcutLabels, useShortcuts } from "../shortcuts";
 import type { ForkPoint } from "../transcript-view";
 import { type ReplyThreads, threadsByReply } from "../threads";
 import { Conversation } from "./conversation";
 import { useDashboardActions, useDashboardStatus } from "./dashboard-context";
 import { FileBaseContext } from "./file-link";
 import type { FileBase } from "../file-paths";
+import { MoreActionsMenu } from "./more-actions-menu";
 import { PastConversation } from "./past-conversation";
 import { RenderBoundary } from "./render-boundary";
 import { SidebarToggle } from "./sidebar-panel";
 import { PaneFocused } from "./find-bar";
+import { toasts } from "./toaster";
 
 interface PaneProps {
 	view: View;
@@ -63,9 +66,9 @@ interface ViewConversationProps {
 }
 
 /**
- * A view's conversation, live or past, with its trajectory switch and what its transcript reads
- * from around it. It reads none of its view's data, which `Conversation` and `Transcript` read by field, so a streamed
- * token never asks it to render.
+ * A view's conversation, live or past, with its header's ⋯ menu, which copies the session's ID and switches the
+ * trajectory, and what its transcript reads from around it. It reads none of its view's data, which `Conversation` and
+ * `Transcript` read by field, so a streamed token never asks it to render.
  */
 export const ViewConversation = memo(function ViewConversation({ view, focused, host, lastHost, session, models, workspaces, actions, header, placeholder }: ViewConversationProps) {
 	const { send, start, end, open } = useDashboardActions();
@@ -85,21 +88,35 @@ export const ViewConversation = memo(function ViewConversation({ view, focused, 
 	// Kept by view, so a pane that switches to another session shows its transcript.
 	const [trajectoryOf, setTrajectoryOf] = useState<string | null>(null);
 	const trajectory = trajectoryOf === hashForView(view);
+	// A foreign session has no trajectory.
+	const hasTrajectory = view.kind !== "past" || session === null || session.source === "omp";
+	const toggleTrajectory = (): void => setTrajectoryOf(trajectory ? null : hashForView(view));
+	useShortcuts({
+		trajectory: () => {
+			if (!focused || !header || !hasTrajectory) return false;
+			toggleTrajectory();
+		},
+	});
 
-	const trajectoryToggle = (
-		<Tooltip content={trajectory ? "Show the transcript" : "Show the trajectory: each turn's injected context, model requests, tool calls, and token usage"} side="bottom">
-			<Button
-				{...activityControl("trajectory.toggle")}
-				variant="ghost"
-				size="icon-compact"
-				aria-label="Trajectory"
-				aria-pressed={trajectory}
-				active={trajectory}
-				onClick={() => setTrajectoryOf(trajectory ? null : hashForView(view))}
-			>
-				<IconDirection1 />
-			</Button>
-		</Tooltip>
+	const titleAction = (
+		<MoreActionsMenu name="this session">
+			{hasTrajectory && (
+				<MenuItem {...activityControl("trajectory.toggle")} onClick={toggleTrajectory}>
+					<IconDirection1 />
+					{trajectory ? "Show the transcript" : "Show the trajectory"}
+				</MenuItem>
+			)}
+			{sessionId !== null && (
+				<MenuItem
+					onClick={() => {
+						void navigator.clipboard.writeText(sessionId).then(() => toasts({ title: "Copied the session ID", description: sessionId }));
+					}}
+				>
+					<IconSquareBehindSquare1 />
+					Copy session ID
+				</MenuItem>
+			)}
+		</MoreActionsMenu>
 	);
 	const content = view.kind === "past" ? (
 		<PastConversation
@@ -111,7 +128,7 @@ export const ViewConversation = memo(function ViewConversation({ view, focused, 
 			resume={resume}
 			onResume={onResume}
 			actions={actions}
-			titleAction={trajectoryToggle}
+			titleAction={titleAction}
 			trajectory={trajectory}
 			header={header}
 		/>
@@ -127,7 +144,7 @@ export const ViewConversation = memo(function ViewConversation({ view, focused, 
 			send={send}
 			onEnd={end}
 			actions={actions}
-			titleAction={trajectoryToggle}
+			titleAction={titleAction}
 			trajectory={trajectory}
 			focused={focused}
 			workspaces={workspaces}
@@ -160,7 +177,11 @@ export const Pane = memo(function Pane({
 		<>
 			{count > 1 && (
 				<>
-					<Tooltip content={maximized ? "Restore split" : "Maximize pane"} shortcut={maximized ? shortcutLabels("restore") : undefined} side="bottom">
+					<Tooltip
+						content={maximized ? "Restore split" : "Maximize pane"}
+						shortcut={maximized ? [...shortcutLabels("maximizePane"), ...shortcutLabels("restore")] : shortcutLabels("maximizePane")}
+						side="bottom"
+					>
 						<Button variant="ghost" size="icon-compact" aria-label={maximized ? "Restore split" : "Maximize pane"} onClick={onMaximize}>
 							{maximized ? <IconMinimize /> : <IconExpand />}
 						</Button>

@@ -3,7 +3,7 @@ import { memo, type ReactNode } from "react";
 import type { View } from "../../src/shared/sessions";
 import { Button } from "@/components/ui/button";
 import { SidebarContent } from "@/components/ui/sidebar";
-import { Tooltip } from "@/components/ui/tooltip";
+import { QUICK_TOOLTIP_DELAY, Tooltip } from "@/components/ui/tooltip";
 import { activityControl } from "../activity";
 import { workspaceName } from "../../src/shared/workspaces";
 import type { Page, SettingsRoute, SidebarTab } from "../routing";
@@ -44,7 +44,7 @@ interface AppSidebarProps {
  * The nodes it hands down are memoized, so a roster message that changes nothing the sidebar shows leaves it alone.
  */
 export const AppSidebar = memo(function AppSidebar({
-	scope: { workspaces, workspace },
+	scope: { workspaces, workspace, visible },
 	sessions: { lists, projects, pinned, groups, query, setQuery, togglePin },
 	page,
 	panes,
@@ -72,13 +72,13 @@ export const AppSidebar = memo(function AppSidebar({
 			<div className="mx-2 flex h-8 shrink-0 items-center gap-1.5 pl-2">
 				<AppMark className="size-4 shrink-0" />
 				<span aria-hidden className="text-[15px] font-medium tracking-tight">omp</span>
-				<Tooltip content="Command menu" shortcut={shortcutLabels("switcher")} side="bottom">
+				<Tooltip content="Command menu" shortcut={shortcutLabels("switcher")} side="bottom" delayDuration={QUICK_TOOLTIP_DELAY}>
 					<Button {...activityControl("sidebar.command-menu")} variant="ghost" size="icon-compact" className="ml-auto shrink-0 text-muted-foreground" aria-label="Command menu" onClick={onSearch}>
 						<IconMagnifyingGlass />
 					</Button>
 				</Tooltip>
 			</div>
-			{!connected && <p className="mx-3 mb-1 rounded-md bg-red-500/10 px-3 py-1.5 text-xs text-red-600 dark:text-red-400">Lost the dashboard server. Retrying…</p>}
+			{!connected && <p className="mx-3 mb-1 rounded-md bg-destructive/10 px-3 py-1.5 text-xs text-destructive-foreground">Lost the dashboard server. Retrying…</p>}
 			<SidebarNav
 				tabs={tabs}
 				current={row}
@@ -93,6 +93,7 @@ export const AppSidebar = memo(function AppSidebar({
 			<SidebarContent>
 				<Roster
 					workspaces={workspaces}
+					hosts={visible.hosts}
 					lists={lists}
 					projects={projects}
 					pinnedIds={pinned}

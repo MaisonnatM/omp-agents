@@ -1,8 +1,7 @@
-import { createContext, useContext, useMemo, useState } from "react";
+import { createContext, useContext, useMemo, useRef, useState } from "react";
 import type { ChangedEntry } from "../../../../src/shared/changes";
 import type { PullRequest, PullRequestChangedEntry } from "../../../../src/shared/github";
 import { errorText } from "../../../../src/json";
-import { withMember } from "../../../changes-model";
 import { writeViewedFile } from "../../../reads";
 
 /** GitHub's viewed state of the Code tab's files, as the checkbox in each file's header reads and sets it. */
@@ -10,7 +9,6 @@ export interface ViewedFiles {
 	isViewed: (path: string) => boolean;
 	/** Marked viewed, then changed by a later push. */
 	isStale: (path: string) => boolean;
-	isPending: (path: string) => boolean;
 	mark: (path: string, on: boolean) => void;
 }
 
@@ -18,8 +16,9 @@ export const ViewedFilesContext = createContext<ViewedFiles | null>(null);
 
 /**
  * The viewed state of `files` as the list read it, with the marks made since over it until the list reads again. A mark
- * writes GitHub at once, folds or opens the file's diff through `onCollapse`, and drops back to the read state when
- * GitHub refuses it.
+ * shows and folds or opens the file's diff through `onCollapse` at once, and writes GitHub after the file's earlier
+ * marks, so a second click undoes the first while it is still on its way; a refused mark drops the file back to the
+ * read state.
  */
 export function useViewedFiles(
 	pr: PullRequest,
@@ -32,29 +31,25 @@ export function useViewedFiles(
 		setReadFiles(files);
 		setOverlay(new Map());
 	}
-	const [pending, setPending] = useState<ReadonlySet<string>>(new Set());
 	const [saveError, setSaveError] = useState<string | null>(null);
+	// Each file's last write, which its next mark waits on, so GitHub takes a file's marks in the order they were made.
+	const writes = useRef(new Map<string, Promise<void>>());
 	const states = useMemo(() => new Map(files?.map(file => [file.path, file.viewed])), [files]);
 	const isViewed = (path: string): boolean => overlay.get(path) ?? states.get(path) === "VIEWED";
-	const mark = async (path: string, on: boolean): Promise<void> => {
+	const mark = (path: string, on: boolean): void => {
 		setSaveError(null);
 		setOverlay(previous => new Map(previous).set(path, on));
-		setPending(previous => withMember(previous, path, true));
 		onCollapse(path, on);
-		try {
-			await writeViewedFile(pr, path, on);
-		} catch (error) {
+		const write = (writes.current.get(path) ?? Promise.resolve()).then(() => writeViewedFile(pr, path, on)).catch((error: unknown) => {
 			setOverlay(previous => new Map([...previous].filter(([marked]) => marked !== path)));
 			setSaveError(errorText(error));
-		} finally {
-			setPending(previous => withMember(previous, path, false));
-		}
+		});
+		writes.current.set(path, write);
 	};
 	const viewedFiles: ViewedFiles = {
 		isViewed,
 		isStale: path => states.get(path) === "DISMISSED" && !overlay.has(path),
-		isPending: path => pending.has(path),
-		mark: (path, on) => void mark(path, on),
+		mark,
 	};
 	return { viewedFiles, viewedCount: files?.filter(file => isViewed(file.path)).length ?? 0, saveError };
 }
@@ -69,7 +64,6 @@ export function ViewedToggle({ file }: { file: ChangedEntry }) {
 				type="checkbox"
 				aria-label={`Viewed ${file.path}`}
 				checked={viewed.isViewed(file.path)}
-				disabled={viewed.isPending(file.path)}
 				onChange={event => viewed.mark(file.path, event.target.checked)}
 			/>
 			{viewed.isStale(file.path) ? "Changed" : "Viewed"}

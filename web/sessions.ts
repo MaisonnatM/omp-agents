@@ -173,7 +173,7 @@ export function latestSession(lists: SidebarSessions): View | null {
 	return saved ? { kind: "past", sessionId: saved.sessionId } : null;
 }
 
-/** One workspace of the roster: its unpinned live sessions, in the sidebar's order. Interrupted sessions show in no folder. */
+/** One workspace of the roster: its unpinned live sessions, newest started first. Interrupted sessions show in no folder. */
 export interface WorkspaceGroup {
 	workspace: Workspace;
 	hosts: RosterHost[];
@@ -182,12 +182,13 @@ export interface WorkspaceGroup {
 /**
  * The roster's workspaces, each with the live sessions `lists` holds in it: one per workspace of `workspaces`, then one
  * per other workspace a session runs in. Those with a session come first, then the rest, each in `workspaces` order, so
- * opening a session never moves a workspace.
+ * opening a session never moves a workspace. A folder's rows go by start time, newest first, never by status, so a turn
+ * that starts or ends leaves its row, and the ⌥1–9 and j/k targets, in place.
  */
 export function workspaceGroups(lists: SidebarSessions, workspaces: readonly Workspace[]): WorkspaceGroup[] {
 	const groups = new Map<string, WorkspaceGroup>();
 	for (const workspace of workspaces) groups.set(workspace.cwd, { workspace, hosts: [] });
-	for (const host of liveHosts(lists)) {
+	for (const host of liveHosts(lists).toSorted(newestFirst)) {
 		const workspace = workspaceOf(host);
 		let group = groups.get(workspace.cwd);
 		if (!group) {
@@ -253,17 +254,17 @@ export function projectGroups(lists: SidebarSessions, projects: readonly Project
 		});
 	const hosts = (group: ProjectGroup) => group.hosts;
 	const past = (group: ProjectGroup) => group.past;
-	return {
-		groups,
-		rest: {
-			pinned: { hosts: take(lists.pinned.hosts, hosts), past: take(lists.pinned.past, past) },
-			idle: take(lists.idle, hosts),
-			running: take(lists.running, hosts),
-			awaitingWork: take(lists.awaitingWork, hosts),
-			interrupted: take(lists.interrupted, past),
-			ended: lists.ended,
-		},
+	const rest = {
+		pinned: { hosts: take(lists.pinned.hosts, hosts), past: take(lists.pinned.past, past) },
+		idle: take(lists.idle, hosts),
+		running: take(lists.running, hosts),
+		awaitingWork: take(lists.awaitingWork, hosts),
+		interrupted: take(lists.interrupted, past),
+		ended: lists.ended,
 	};
+	// A project's rows go by start time, as a workspace's do, so a status change leaves them in place.
+	for (const group of groups) group.hosts.sort(newestFirst);
+	return { groups, rest };
 }
 
 /** The rows Past lists: the unpinned interrupted and ended sessions of `lists`, newest first. */

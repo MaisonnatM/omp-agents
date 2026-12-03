@@ -1,10 +1,10 @@
 import { IconArrowRotateClockwise } from "central-icons";
-import { Fragment, type ReactNode } from "react";
+import { Fragment, type ReactNode, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { type IntegrationsAnswer, MCP_INTEGRATIONS, signedIn } from "../../../src/shared/accounts";
 import { readTime } from "../../labels";
 import { integrationsStore } from "../../reads";
-import { IntegrationList } from "../integrations/integration-row";
+import { IntegrationList, useHeldConnected } from "../integrations/integration-row";
 import { McpIntegrationRow } from "../integrations/mcp-integration";
 import { LoadNote } from "../sheet-details";
 import { Section } from "./editor";
@@ -20,7 +20,7 @@ function Group({ title, entries }: { title: string; entries: Entry[] }) {
 	if (entries.length === 0) return null;
 	return (
 		<section className="space-y-2.5">
-			<h4 className="flex items-baseline gap-2 px-1 text-[13px] font-medium">
+			<h4 className="flex items-baseline gap-2 px-1 text-sm font-medium">
 				{title}
 				<span className="text-muted-foreground tabular-nums">{entries.length}</span>
 			</h4>
@@ -33,11 +33,13 @@ function Group({ title, entries }: { title: string; entries: Entry[] }) {
 	);
 }
 
-/** The integrations a sign-in holds, then the rest, then where their credentials live. */
-function Groups({ answer }: { answer: IntegrationsAnswer }) {
-	const entries: Entry[] = MCP_INTEGRATIONS.map(id => answer.integrations[id]).map(integration => ({
+/** The integrations a sign-in holds, then the rest, then where their credentials live; a row keeps its group until `epoch` changes. */
+function Groups({ answer, epoch }: { answer: IntegrationsAnswer; epoch: number }) {
+	const integrations = MCP_INTEGRATIONS.map(id => answer.integrations[id]);
+	const connected = useHeldConnected(integrations, integration => integration.id, integration => signedIn(integration.connection), epoch);
+	const entries: Entry[] = integrations.map(integration => ({
 		key: integration.id,
-		connected: signedIn(integration.connection),
+		connected: connected(integration),
 		row: <McpIntegrationRow integration={integration} />,
 	}));
 	return (
@@ -55,6 +57,8 @@ function Groups({ answer }: { answer: IntegrationsAnswer }) {
 export function IntegrationsTab({ active }: { active: boolean }) {
 	const poll = integrationsStore.usePolling(null, active);
 	const { read, error, refreshing } = poll;
+	// Refresh regroups the rows; a sign-in alone leaves its row where it is.
+	const [epoch, setEpoch] = useState(0);
 	const meta = "Services omp and this dashboard connect to";
 	return (
 		<Section
@@ -65,7 +69,10 @@ export function IntegrationsTab({ active }: { active: boolean }) {
 					size="compact"
 					leadingIcon={IconArrowRotateClockwise}
 					disabled={refreshing}
-					onClick={() => void integrationsStore.refresh(null, { fresh: true })}
+					onClick={() => {
+						setEpoch(current => current + 1);
+						void integrationsStore.refresh(null, { fresh: true });
+					}}
 				>
 					{refreshing ? "Refreshing…" : "Refresh"}
 				</Button>
@@ -73,8 +80,8 @@ export function IntegrationsTab({ active }: { active: boolean }) {
 		>
 			{read ? (
 				<>
-					{error && <p role="alert" className="text-xs text-red-600 dark:text-red-400">Cannot refresh the integrations: {error}</p>}
-					<Groups answer={read.data} />
+					{error && <p role="alert" className="text-xs text-destructive-foreground">Cannot refresh the integrations: {error}</p>}
+					<Groups answer={read.data} epoch={epoch} />
 				</>
 			) : (
 				<LoadNote loading="Checking omp's MCP servers…" error={error && `Cannot load the integrations: ${error}`} />

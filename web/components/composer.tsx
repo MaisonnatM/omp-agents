@@ -26,7 +26,7 @@ export function blockedShortcut(draft: string, shell: ShellReach): string | null
 }
 
 export const ComposerNote = ({ text }: { text: string }) => (
-	<p role="status" className="mt-2 text-xs text-amber-600 dark:text-amber-400">
+	<p role="status" className="mt-2 text-xs text-warning-foreground">
 		{text}
 	</p>
 );
