@@ -35,7 +35,7 @@ export type BarAction =
 	| { label: string; icon: ReactNode; shortcut?: ShortcutId; onClick?: (() => void) | undefined; href?: never };
 
 /** An icon-only control of a {@link DetailBar}, named by its tooltip, which also shows the key that does the same. */
-function BarButton({ action }: { action: BarAction }) {
+export function BarButton({ action }: { action: BarAction }) {
 	const disabled = "onClick" in action && action.onClick === undefined;
 	const button = (
 		<Button

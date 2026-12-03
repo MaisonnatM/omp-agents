@@ -13,6 +13,7 @@ import { useDashboardActions } from "./dashboard-context";
 import { EmptyHome } from "./empty-home";
 import { ModuleOffPage } from "./module-off-page";
 import { ModulePageView } from "./module-views";
+import { InboxPage } from "./inbox/page";
 import { PullRequestsPage } from "./pull-requests/pull-requests-page";
 import { NewSession } from "./new-session";
 import { NotificationsPage } from "./notices";
@@ -114,6 +115,8 @@ export const PageSwitch = memo(function PageSwitch({
 			return <ScheduledSession id={shown.id} workspaces={workspaces} connected={connected} completions={newSessionCompletions} />;
 		case "settings":
 			return <SettingsPage section={shown.section} cwd={workspace} workspaces={workspaces} onPickWorkspace={pickWorkspace} workspaceList={workspaceList} trustedProjects={trustedProjects} />;
+		case "inbox":
+			return <InboxPage hosts={visible.hosts} lastHosts={lastHosts} models={models} workspaces={workspaces} />;
 		case "pull-requests":
 			return <PullRequestsPage hosts={visible.hosts} past={visible.past} route={shown} />;
 		case "routines":

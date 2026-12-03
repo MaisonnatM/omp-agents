@@ -5,7 +5,7 @@ import type { DashboardState } from "./dashboard-state";
 import { hostLabel } from "./labels";
 
 /** What a session waits on you for now: its {@link Stop}, its ended turn only while you have not looked at it since; `null` while it does not need you. */
-type Wait = Exclude<Stop, { kind: "turn-ended" }> | { kind: "turn"; turn: UnreadTurn };
+export type Wait = Exclude<Stop, { kind: "turn-ended" }> | { kind: "turn"; turn: UnreadTurn };
 
 export function waitOf(host: RosterHost): Wait | null {
 	const stop = stopOf(host);

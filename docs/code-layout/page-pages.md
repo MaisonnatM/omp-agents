@@ -1,4 +1,4 @@
-# Page: sidebar, Routines, Sport, Memory, and Projects
+# Page: sidebar, Inbox, Routines, Sport, Memory, and Projects
 
 - `web/components/sidebar-nav.tsx`: the left sidebar's page list, **New session**, **Notifications** with its unread count, each shown tab's row with its count, and **Settings**, with the open page's own list nested under its row only while the sidebar floats, as on a phone; the Pull requests row has no list.
   `web/components/page-list.tsx` holds `PageList`, which picks the open page's own list, and `PageListColumn`, the column at the page's left that `web/app.tsx` shows it in whenever the sidebar does not float; a line on its right edge sizes it, the width in localStorage under `omp-agents.page-list-width`.
@@ -12,6 +12,9 @@
   Every row names its source among its facts, from `SOURCE_LABELS` in `web/labels.ts`, without replacing its workspace badge.
   The row's menu items read the dashboard contexts only once the menu opens, and their ages count up on the page's one minute timer.
   `web/components/sport/nav.tsx` is its Sport tab: **Semaine**, **Journal**, and **Progrès**, each a link to its `#sport` address.
+- `web/components/inbox/page.tsx`: `InboxPage`, the Inbox, on `ListSplit` with its **All**, **Sessions**, and **Pull requests** filter, and the open item's reader: a session's conversation through `ViewConversation`, or a pull request's details through `PullRequestDetails`, under a `DetailBar` with **Snooze**, **Done**, and **Open**.
+  `row.tsx` beside it holds `InboxRow`, an item's title, age, status word, place, and reason, with a dot until it is opened.
+  `web/use-inbox.ts` holds `useInbox`, the listed items and this browser's marks, which the sidebar's Inbox count reads too; `web/inbox-model.ts` builds, ranks, and folds the items and keeps the opened, done, and snoozed marks.
 - `web/components/toaster.tsx`: `toasts`, the page's one UI SDK toast manager, which shows a toast from anywhere without rendering its caller again, its `ToastData`, a toast's optional source line and a loading toast's start, and `Toaster`, which `web/main.tsx` mounts at the bottom right.
   `loadingToast` opens a toast for work that takes a while, drawn with `Spinner` from `web/components/spinner.tsx`, the Button's infinity glyph, and the time since it opened; `toasts.update` changes its words as the work goes on, and `settleToast` turns it into how the work ended, in place, which then closes as any toast does.
   `UnderToasts` draws its children in that corner under the toasts, outside their live region, as Get started's bubble does, so toasts stack above it.

@@ -52,6 +52,7 @@ export type ShortcutId =
 	| "canvasUndo"
 	| "canvasRedo"
 	| "focusComposer"
+	| "inbox"
 	| "pull-requests"
 	| "routines"
 	| "sessions"
@@ -92,6 +93,10 @@ export type ShortcutId =
 	| "routinesRunNow"
 	| "routinesNew"
 	| "routinesClose"
+	| "inboxNext"
+	| "inboxPrevious"
+	| "inboxDone"
+	| "inboxSnooze"
 	| "previousTurn"
 	| "nextTurn"
 	| "scrollToEnd"
@@ -156,6 +161,7 @@ export interface Shortcut {
 
 /** The go-to shortcuts of the core's tabs, each under its tab's id. */
 const TAB_GO_TO = {
+	inbox: { label: "Go to the Inbox", command: "Go to inbox", keys: [{ goTo: "i" }] },
 	"pull-requests": { label: "Go to Pull requests", command: "Go to pull requests", keys: [] },
 	routines: { label: "Go to Routines", command: "Go to routines", keys: [{ goTo: "t" }] },
 } satisfies { [T in Exclude<SidebarTab, WebModuleId>]: Pick<Shortcut, "label" | "command" | "keys"> };
@@ -357,6 +363,10 @@ export const SHORTCUTS: readonly Shortcut[] = [
 	{ id: "routinesRunNow", category: "routines", label: "Routines: run the open routine now", command: "Run routine now", keys: [{ chord: { key: "Enter", mod: true }, scope: "anywhere" }] },
 	{ id: "routinesNew", category: "routines", label: "Routines: make a new routine", command: "New routine", keys: [] },
 	{ id: "routinesClose", category: "routines", label: "Routines: close the open routine", keys: [{ chord: { key: "Escape" }, scope: "outside-fields" }] },
+	{ id: "inboxNext", category: "inbox", label: "Inbox: open the next item", keys: [{ chord: { key: "j" }, scope: "outside-fields" }] },
+	{ id: "inboxPrevious", category: "inbox", label: "Inbox: open the previous item", keys: [{ chord: { key: "k" }, scope: "outside-fields" }] },
+	{ id: "inboxDone", category: "inbox", label: "Inbox: mark the open item done", command: "Mark inbox item done", keys: [{ chord: { key: "e" }, scope: "outside-fields" }] },
+	{ id: "inboxSnooze", category: "inbox", label: "Inbox: snooze the open item for an hour", command: "Snooze inbox item", keys: [{ chord: { key: "s" }, scope: "outside-fields" }] },
 	{
 		id: "nextPullRequest",
 		category: "pull-requests",

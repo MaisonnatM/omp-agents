@@ -1,0 +1,75 @@
+import { fromPartial } from "@total-typescript/shoehorn";
+import { describe, expect, test } from "bun:test";
+import type { LinkedPullRequest, PullRequestSummary, RepoPullRequests } from "../src/shared/github";
+import type { HostStatus, RosterHost, UnreadTurn, UserRequest } from "../src/shared/sessions";
+import { decodeMarks, encodeMarks, type InboxItem, inboxItems, keptMarks, NO_MARKS, nextWake, SNOOZE_MS, shownItems, withDone, withSnoozed } from "./inbox-model";
+
+const host = (
+	instanceId: string,
+	status: HostStatus,
+	{ unread = null, requests = [], pullRequests = [] }: { unread?: UnreadTurn | null; requests?: UserRequest[]; pullRequests?: LinkedPullRequest[] } = {},
+) => fromPartial<RosterHost>({ instanceId, sessionId: `s-${instanceId}`, sessionName: instanceId, cwdDisplay: "~/code/webapp", status, unread, requests, pullRequests, agents: [], turnWaits: false, scheduledCheck: null });
+const ask = (id: string): UserRequest => ({ id, title: `Question ${id}`, deadline: null, kind: "select", options: [], checkboxes: 0, checked: [] });
+const pr = (number: number, fields: Partial<PullRequestSummary> = {}): PullRequestSummary =>
+	fromPartial<PullRequestSummary>({ owner: "acme", repo: "webapp", number, title: `PR ${number}`, role: "author", state: "open", review: "review-required", checks: "passing", conflicts: false, unresolved: { count: 0, exact: true, bots: 0 }, updatedAt: number, ...fields });
+const repos = (...pullRequests: PullRequestSummary[]): RepoPullRequests[] => [{ owner: "acme", repo: "webapp", cwds: ["/code/webapp"], pullRequests }];
+const seen = (at: Record<string, number>) => (key: string) => at[key] ?? 0;
+const names = (items: InboxItem[]): string[] => items.map(item => (item.kind === "session" ? item.host.instanceId : `#${item.pr.number}`));
+
+describe("inboxItems", () => {
+	test("puts questions first, then your pull requests by move, then bare waits, then finished turns, newest first within each", () => {
+		const hosts = [
+			host("turn", "idle", { unread: { at: 60, reply: "Done." } }),
+			host("input", "needs-input"),
+			host("old-ask", "needs-input", { requests: [ask("r1")] }),
+			host("new-ask", "needs-input", { requests: [ask("r2")] }),
+			host("works", "working"),
+		];
+		const list = repos(
+			pr(40, { conflicts: true }),
+			pr(30, { checks: "failing" }),
+			pr(25, { review: "none" }),
+			pr(10, { role: "reviewer" }),
+			pr(20, { role: "reviewer" }),
+			pr(50),
+		);
+		const items = inboxItems(hosts, list, seen({ "old-ask/ask/r1": 1, "new-ask/ask/r2": 2, "input/input": 3 }));
+		expect(names(items)).toEqual(["new-ask", "old-ask", "#20", "#10", "#25", "#30", "#40", "input", "turn"]);
+		expect(items.map(item => item.kind === "pull-request" && item.move).filter(Boolean)).toEqual(["review", "review", "merge", "fix-ci", "rebase"]);
+	});
+
+	test("folds a pull request whose session asks about it into that session's row, so it shows once", () => {
+		const link = fromPartial<LinkedPullRequest>({ owner: "acme", repo: "webapp", number: 7 });
+		const items = inboxItems([host("asks", "needs-input", { requests: [ask("r1")], pullRequests: [link] })], repos(pr(7)), seen({}));
+		expect(items).toHaveLength(1);
+		expect(items[0]).toMatchObject({ kind: "session", pr: { number: 7 } });
+	});
+});
+
+describe("marks", () => {
+	const items = inboxItems([host("asks", "needs-input", { requests: [ask("r1")] })], repos(pr(1, { role: "reviewer" })), seen({}));
+	const [question, review] = items as [InboxItem, InboxItem];
+
+	test("a snooze hides its item for an hour, then it shows again", () => {
+		const marks = withSnoozed(NO_MARKS, review.key, 0);
+		expect(shownItems(items, marks, SNOOZE_MS - 1)).toEqual([question]);
+		expect(nextWake(marks, 0)).toBe(SNOOZE_MS);
+		expect(shownItems(items, marks, SNOOZE_MS)).toEqual(items);
+	});
+
+	test("done hides an item until it waits on something else, as a new question", () => {
+		const marks = withDone(NO_MARKS, question.key);
+		expect(shownItems(items, marks, 0)).toEqual([review]);
+		const next = inboxItems([host("asks", "needs-input", { requests: [ask("r2")] })], [], seen({}));
+		expect(shownItems(next, marks, 0)).toEqual(next);
+		expect(keptMarks(marks, next, 0)).toEqual(NO_MARKS);
+		expect(keptMarks(marks, items, 0)).toBe(marks);
+	});
+
+	test("marks survive the browser's storage, and anything unreadable reads as none", () => {
+		const marks = withSnoozed(withDone(NO_MARKS, question.key), review.key, 5);
+		expect(decodeMarks(encodeMarks(marks))).toEqual(marks);
+		expect(decodeMarks("not json")).toEqual(NO_MARKS);
+		expect(decodeMarks(JSON.stringify({ done: [1], snoozed: { a: "soon" } }))).toEqual(NO_MARKS);
+	});
+});

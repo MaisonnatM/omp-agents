@@ -7,6 +7,7 @@ import { useStoredState } from "./stored-state";
 
 /** The page each core tab shows, but for Sessions, which shows the panes; a module's tab shows its home. */
 const TAB_PAGE: Record<Exclude<SidebarTab, WebModuleId>, CorePage> = {
+	inbox: { kind: "inbox" },
 	"pull-requests": { kind: "pull-requests", target: null },
 	routines: { kind: "routines", workspace: null, routine: { kind: "list" } },
 };

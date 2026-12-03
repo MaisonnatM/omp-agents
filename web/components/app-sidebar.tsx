@@ -14,6 +14,7 @@ import type { WorkspaceScope } from "../use-workspace-scope";
 import { AppMark } from "./app-mark";
 import { useDashboardActions, useDashboardStatus } from "./dashboard-context";
 import { Roster } from "./roster";
+import { useInbox } from "../use-inbox";
 import { SidebarNav } from "./sidebar-nav";
 
 const NO_VIEWS: View[] = [];
@@ -60,6 +61,7 @@ export const AppSidebar = memo(function AppSidebar({
 }: AppSidebarProps) {
 	const { connected } = useDashboardStatus();
 	const { openNewSession } = useDashboardActions();
+	const inboxCount = useInbox(visible.hosts).items.length;
 	const selectedWorkspace = workspaces.find(({ cwd }) => cwd === workspace);
 	const newSessionLabel = selectedWorkspace ? `New session in ${workspaceName(selectedWorkspace.cwdDisplay)}` : "New session";
 	return (
@@ -82,7 +84,7 @@ export const AppSidebar = memo(function AppSidebar({
 			<SidebarNav
 				tabs={tabs}
 				current={row}
-				counts={{}}
+				counts={{ inbox: { count: inboxCount, says: count => (count === 1 ? "1 needs you" : `${count} need you`) } }}
 				list={list}
 				newSessionLabel={newSessionLabel}
 				onNewSession={() => openNewSession()}

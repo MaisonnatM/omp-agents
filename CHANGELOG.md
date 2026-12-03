@@ -5,6 +5,7 @@ The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-12-03
 
+- New Inbox page in the sidebar: the sessions that ask you something, wait for you, or finished a turn, and the pull requests where it is your move, in one list. Pick an item to read it and act on it beside the list; Done or E takes it out, Snooze or S hides it for an hour, and J and K step through the list.
 - A pull request's Summary tab no longer opens with the Merge checklist added earlier today: open review threads are back under Comments and the Checks section is back on Summary.
 - Fixed: in a separate working copy of a repository, the screen, review and check lists the repository keeps out of git now apply too, read from the main copy unless the working copy has its own.
 - When a pull request is stacked on another branch that was rebased or merged, agents now move only that pull request's own commits onto the new base with one script, instead of a plain rebase that hit conflicts on the old base commits.

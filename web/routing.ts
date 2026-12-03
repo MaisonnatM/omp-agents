@@ -18,6 +18,7 @@ export interface SidebarTabRow {
 
 /** The core's tabs, which the modules' tabs join by `place`. */
 const CORE_TABS = [
+	{ value: "inbox", label: "Inbox", icon: PAGE_ICON.inbox, place: 5 },
 	{ value: "pull-requests", label: "Pull requests", icon: PAGE_ICON["pull-requests"], place: 10 },
 	{ value: "routines", label: "Routines", icon: PAGE_ICON.routines, place: 30 },
 ] as const satisfies readonly { value: string; label: string; icon: IconComponent; place: number }[];
@@ -157,6 +158,7 @@ export type CorePage =
 	| ({ kind: "settings" } & SettingsRoute)
 	| ({ kind: "pull-requests" } & PullRequestsRoute)
 	| ({ kind: "routines" } & RoutinesRoute)
+	| { kind: "inbox" }
 	| { kind: "notifications" }
 	| ({ kind: "new" } & NewSessionRoute)
 	| ({ kind: "scheduled" } & ScheduledRoute);
@@ -181,6 +183,7 @@ const encodeCwd = (cwd: string | null): string | null => (cwd === null ? null : 
  * - `#new` opens the new-session draft, `#new/<cwd>` with that directory chosen, and `?project=<id>` joining the session to
  *   that project as it starts. No omp runs until its first message.
  * - `#scheduled/<id>` opens scheduled send `id`, a new session's start, as an editable draft.
+ * - `#inbox` opens the Inbox, the sessions waiting on you and the pull requests whose move is yours.
  * - `#pull-requests` shows the sidebar's Pull requests tab, which lists the pull requests of the sidebar's workspace, beside the panes,
  *   and `#pull-requests/<owner>/<repo>/<number>` shows that pull request's details in the main content.
  *   `#pull-requests/<owner>/<repo>/<number>/files` opens its changes page on the first file, and `…/files/<path>` on the file
@@ -199,6 +202,7 @@ const PAGES: { [K in CorePage["kind"]]: (rest: string | null, query: URLSearchPa
 		return { kind: "new", cwd: decodeCwd(rest), projectId, stepIds: projectId === null ? [] : (query.get("steps") ?? "").split(",").filter(Boolean) };
 	},
 	scheduled: rest => ({ kind: "scheduled", id: rest ? decodeSegment(rest) : null }),
+	inbox: () => ({ kind: "inbox" }),
 	"pull-requests": rest => {
 		const match = rest === null ? null : /^([\w.-]+)\/([\w.-]+)\/(\d+)(\/files(?:\/(.+))?)?$/.exec(rest);
 		if (!match) return { kind: "pull-requests", target: null };
@@ -228,6 +232,7 @@ function restOfPage(page: CorePage): string | null {
 			return page.id === null ? null : encodeURIComponent(page.id);
 		case "routines":
 			return routineRest(page.routine);
+		case "inbox":
 		case "notifications":
 		case "get-started":
 			return null;
@@ -251,6 +256,7 @@ function queryOfPage(page: CorePage): string | null {
 			return page.workspace === null ? null : new URLSearchParams({ workspace: page.workspace }).toString();
 		case "settings":
 		case "pull-requests":
+		case "inbox":
 		case "notifications":
 		case "get-started":
 		case "scheduled":

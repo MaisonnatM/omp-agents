@@ -61,6 +61,7 @@ const COMMAND_ICON: Partial<Record<ShortcutId, IconComponent>> = {
 	maximizePane: IconExpand,
 	settings: PAGE_ICON.settings,
 	help: IconKeyboard,
+	inbox: PAGE_ICON.inbox,
 	"pull-requests": PAGE_ICON["pull-requests"],
 	sessions: PAGE_ICON.sessions,
 	...Object.fromEntries(MODULE_LIST.map(({ id, tab }) => [id, tab.icon])),

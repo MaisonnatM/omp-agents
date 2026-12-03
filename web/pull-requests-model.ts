@@ -61,7 +61,7 @@ const APPROVED_MOVES: MoveId[] = ["merge", "checks-running", "draft"];
 const ASK_HUMAN = "ask-human";
 
 /** The section `pr` goes in while it waits on `move`. */
-function groupOf(pr: PullRequestSummary, move: MoveId): MoveGroup {
+export function groupOf(pr: PullRequestSummary, move: MoveId): MoveGroup {
 	if (pr.review !== "approved" || !APPROVED_MOVES.includes(move)) return MOVES[move].group;
 	return pr.labels?.includes(ASK_HUMAN) ? "Waiting on others" : "Approved";
 }
