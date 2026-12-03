@@ -79,7 +79,7 @@ Files, in `agent/`:
   At the plan stage the agent records a contract, the goal, constraints, files to change, the test to write first, and the checks that show it done, and implementing waits until it has one; each approach a reviewer or the user rejects joins a list, and both come back into the agent's context after a compaction or a resume.
   When the repository commits `.omp/review-paths`, the gate asks for the thermonuclear checkbox only when a changed file matches one of its globs; a repository without the file reviews every PR.
   The interface review has the opposite default: the gate asks for the `- [x] Interface review` checkbox only when the repository commits `.omp/ui-paths` and a changed file matches one of its globs.
-  `draft_pr`, `ready_gate`, and `gh pr ready` are refused while a changed file matches `.omp/ui-paths` and the last reply says it was not seen on screen; a screenshot, an image `read`, or a `browse.ts` run after that reply lifts it.
+  `draft_pr`, `ready_gate`, and `gh pr ready` are refused while a changed file matches `.omp/ui-paths` and no screenshot, image `read`, or `browse.ts` run succeeded in the session after the last edit, write, or task call that named such a file.
   Recording `thermonuclear` or `ready_gate` checks the box of each review before it that the PR needs in the PR body, ticking the template's `- [ ]` box or appending it, through the same checked edit as `pr_description`.
   Recording `live` or live work while the PR is a draft records nothing and names the next step, such as `gh pr ready`, which records `live` itself.
   A branch without a PR gets draft-first recovery instructions; authentication failures retain their actual error.
@@ -108,7 +108,7 @@ Files, in `agent/`:
   `land.json` holds `target` (default `main`), `remote` (default `origin`), `setup`, commands run after the merge, such as installing dependencies, and `checks`; each `setup` or `checks` entry is a command or a list of commands that run at the same time; checks get `LAND_BASE` and `LAND_TIP`, the target and branch commits.
   A check is stopped after 2 minutes without output or 10 in all, and a failed one runs once more: passing then lands with a flaky warning, failing again returns the failed tests and type errors it named anywhere in its output, then the end of that output.
   A conflict names the files and pushes nothing; a push that loses a race to another landing starts again from the new tip, three times at most.
-  A branch changing a file `.omp/ui-paths` matches is refused while the last reply says it was not seen on screen, as in /ship.
+  A branch changing a file `.omp/ui-paths` matches is refused until the session looks at it on screen after its last edit of such a file, as in /ship.
   With `queue: true` in the target's `land.json`, as last fetched, the landings of that repository on this computer wait for one another instead, so none loses the race; one from another computer still can.
   Afterwards the local `main` moves forward to the landed commit only when it can without touching uncommitted changes, and worktrees left by an omp process that died are removed at the next landing.
   In such a repository the extension blocks an agent's `git push` to `main`, `git merge` into a checked-out `main` other than `--ff-only` from `origin/main`, and `gh pr merge`, so an agent lands only through `land`; your own terminal is not affected, and a subagent cannot land.

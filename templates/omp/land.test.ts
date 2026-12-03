@@ -5,7 +5,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { bypass } from "./agent/extensions/land/gate";
 import { describe as report, land } from "./agent/extensions/land/lander";
-import { unseenClaim } from "./agent/extensions/ship/screen";
 
 const dirs: string[] = [];
 afterAll(() => {
@@ -44,7 +43,7 @@ function repo(config: object | null) {
 describe("land", () => {
 	test("pushes a merge commit of the branch on the remote target, records the divergence, and fast-forwards the clean local target", async () => {
 		const r = repo({ checks: ["test -f b.txt", ["true", "test -f a.txt"]] });
-		const result = await land({ cwd: r.feature, divergence: "None" });
+		const result = await land({ cwd: r.feature, divergence: "None", entries: [] });
 		expect(result).toMatchObject({ kind: "landed", checks: ["test -f b.txt", "true", "test -f a.txt"] });
 		const remoteMain = git(r.remote, "rev-parse", "main");
 		expect(result.kind === "landed" && result.sha).toBe(remoteMain);
@@ -57,14 +56,14 @@ describe("land", () => {
 	test("a check that fails twice keeps the target where it was and returns the check's output", async () => {
 		const r = repo({ checks: ["echo broken-on-merge; exit 3"] });
 		const before = git(r.remote, "rev-parse", "main");
-		const result = await land({ cwd: r.feature, divergence: "None" });
+		const result = await land({ cwd: r.feature, divergence: "None", entries: [] });
 		expect(result).toMatchObject({ kind: "failed", command: "echo broken-on-merge; exit 3", why: "it exited with code 3 twice", tail: "broken-on-merge" });
 		expect(git(r.remote, "rev-parse", "main")).toBe(before);
 	});
 
 	test("a failed test named long before the output ends is still named in the report", async () => {
 		const r = repo({ checks: ["printf '(fail) suite > breaks on merge\\n'; i=0; while [ $i -lt 2000 ]; do echo passing output line $i; i=$((i+1)); done; exit 1"] });
-		const result = await land({ cwd: r.feature, divergence: "None" });
+		const result = await land({ cwd: r.feature, divergence: "None", entries: [] });
 		expect(result).toMatchObject({ kind: "failed", failures: ["(fail) suite > breaks on merge"] });
 		expect(result.kind === "failed" && result.tail).not.toContain("(fail)");
 		expect(report(result)).toContain("Failing:\n- (fail) suite > breaks on merge");
@@ -72,21 +71,21 @@ describe("land", () => {
 
 	test("a check that passes only when run again lands and is named flaky", async () => {
 		const r = repo({ checks: ["[ -f ran ] || { touch ran; exit 1; }"] });
-		const result = await land({ cwd: r.feature, divergence: "None" });
+		const result = await land({ cwd: r.feature, divergence: "None", entries: [] });
 		expect(result).toMatchObject({ kind: "landed", flaky: ["[ -f ran ] || { touch ran; exit 1; }"] });
 	});
 
 	test("a check that falls silent is stopped and fails", async () => {
 		const r = repo({ checks: ["sleep 30"] });
 		const started = Date.now();
-		const result = await land({ cwd: r.feature, divergence: "None", silenceMs: 200 });
+		const result = await land({ cwd: r.feature, divergence: "None", entries: [], silenceMs: 200 });
 		expect(result).toMatchObject({ kind: "failed", why: "it was stopped: no output for 0.2 s" });
 		expect(Date.now() - started).toBeLessThan(10_000);
 	});
 
 	test("a check running past the repository's checkMinutes is stopped and fails", async () => {
 		const r = repo({ checks: ["while true; do echo tick; sleep 0.05; done"], checkMinutes: 0.005 });
-		const result = await land({ cwd: r.feature, divergence: "None" });
+		const result = await land({ cwd: r.feature, divergence: "None", entries: [] });
 		expect(result).toMatchObject({ kind: "failed", why: "it was stopped: still running after 0.3 s" });
 	});
 
@@ -97,7 +96,7 @@ describe("land", () => {
 		git(r.clone, "commit", "-qm", "main side");
 		git(r.clone, "push", "-q", "origin", "main");
 		const before = git(r.remote, "rev-parse", "main");
-		expect(await land({ cwd: r.feature, divergence: "None" })).toEqual({ kind: "conflict", paths: ["b.txt"] });
+		expect(await land({ cwd: r.feature, divergence: "None", entries: [] })).toEqual({ kind: "conflict", paths: ["b.txt"] });
 		expect(git(r.remote, "rev-parse", "main")).toBe(before);
 	});
 
@@ -110,7 +109,7 @@ describe("land", () => {
 		const check = `[ -f ${mark} ] || { touch ${mark}; git clone -q ${r.remote} ${other} && git -C ${other} -c user.name=t -c user.email=t@t commit -q --allow-empty -m other && git -C ${other} push -q origin HEAD:main; }`;
 		writeFileSync(join(r.feature, ".omp/land.json"), JSON.stringify({ checks: [check] }));
 		git(r.feature, "commit", "-qam", "race check");
-		const result = await land({ cwd: r.feature, divergence: "None" });
+		const result = await land({ cwd: r.feature, divergence: "None", entries: [] });
 		expect(result.kind).toBe("landed");
 		const otherTip = git(other, "rev-parse", "HEAD");
 		expect(result.kind === "landed" && result.base).toBe(otherTip);
@@ -127,7 +126,7 @@ describe("land", () => {
 		writeFileSync(join(second, "c.txt"), "second\n");
 		git(second, "add", "-A");
 		git(second, "commit", "-qm", "second work");
-		const results = await Promise.all([land({ cwd: r.feature, divergence: "None" }), land({ cwd: second, divergence: "None" })]);
+		const results = await Promise.all([land({ cwd: r.feature, divergence: "None", entries: [] }), land({ cwd: second, divergence: "None", entries: [] })]);
 		expect(results.map(result => result.kind)).toEqual(["landed", "landed"]);
 		expect(readFileSync(order, "utf8")).toBe("start\nend\nstart\nend\n");
 		const shas = results.map(result => (result.kind === "landed" ? result.sha : ""));
@@ -136,24 +135,24 @@ describe("land", () => {
 
 	test("refuses a repository without a config and a checkout with uncommitted changes", async () => {
 		const bare = repo(null);
-		expect((await land({ cwd: bare.feature, divergence: "None" })).kind).toBe("refused");
+		expect((await land({ cwd: bare.feature, divergence: "None", entries: [] })).kind).toBe("refused");
 		const r = repo({ checks: ["true"] });
 		writeFileSync(join(r.feature, "a.txt"), "changed\n");
-		expect(await land({ cwd: r.feature, divergence: "None" })).toMatchObject({ kind: "refused", reason: expect.stringContaining("uncommitted") });
+		expect(await land({ cwd: r.feature, divergence: "None", entries: [] })).toMatchObject({ kind: "refused", reason: expect.stringContaining("uncommitted") });
 	});
 
 	test("nothing lands when the branch is already on the target", async () => {
 		const r = repo({ checks: ["true"] });
-		expect(await land({ cwd: r.clone, divergence: "None" })).toMatchObject({ kind: "nothing", target: "origin/main", branch: "main" });
+		expect(await land({ cwd: r.clone, divergence: "None", entries: [] })).toMatchObject({ kind: "nothing", target: "origin/main", branch: "main" });
 	});
 
-	describe("a branch whose last reply says its UI change was not seen on screen", () => {
-		const reply = (text: string) => ({ type: "message", message: { role: "assistant", content: [{ type: "text", text }] } });
-		const screenshot = [
-			{ type: "message", message: { role: "assistant", content: [{ type: "toolCall", id: "s", name: "read", arguments: { path: "tmp/after.png" } }] } },
-			{ type: "message", message: { role: "toolResult", toolCallId: "s", isError: false } },
+	describe("a branch changing a UI file", () => {
+		const call = (id: string, name: string, input: object) => [
+			{ type: "message", message: { role: "assistant", content: [{ type: "toolCall", id, name, arguments: input }] } },
+			{ type: "message", message: { role: "toolResult", toolCallId: id, toolName: name, isError: false } },
 		];
-		const unseen = reply("**Not verified:** I didn't open the Settings page in a browser.");
+		const uiEdit = call("e", "write", { path: "web/settings.tsx", content: "export {};\n" });
+		const screenshot = call("s", "read", { path: "tmp/after.png" });
 		/** A repository whose feature branch also commits `.omp/ui-paths` matching `web/**` and, with `ui`, a file under `web/`. */
 		function uiRepo(ui: boolean) {
 			const r = repo({ checks: ["true"] });
@@ -165,23 +164,23 @@ describe("land", () => {
 			return r;
 		}
 
-		test("is refused when it changes a UI file, naming the file and the reply's line, and pushes nothing", async () => {
+		test("is refused with no screenshot after its last UI edit, naming the file and how to look, and pushes nothing", async () => {
 			const r = uiRepo(true);
 			const before = git(r.remote, "rev-parse", "main");
-			const result = await land({ cwd: r.feature, divergence: "None", unseen: unseenClaim([unseen]) });
-			expect(report(result)).toContain("I didn't open the Settings page in a browser.");
+			const result = await land({ cwd: r.feature, divergence: "None", entries: [...screenshot, ...uiEdit] });
+			expect(report(result)).toContain("bun scripts/browse.ts <url>");
 			expect(result).toMatchObject({ kind: "refused", reason: expect.stringContaining("`web/settings.tsx`") });
 			expect(git(r.remote, "rev-parse", "main")).toBe(before);
 		});
 
-		test("lands once a later screenshot looked at it", async () => {
+		test("lands once a screenshot followed its last UI edit", async () => {
 			const r = uiRepo(true);
-			expect(await land({ cwd: r.feature, divergence: "None", unseen: unseenClaim([unseen, ...screenshot]) })).toMatchObject({ kind: "landed" });
+			expect(await land({ cwd: r.feature, divergence: "None", entries: [...uiEdit, ...screenshot] })).toMatchObject({ kind: "landed" });
 		});
 
-		test("lands when it changes no UI file", async () => {
+		test("lands with no screenshot when it changes no UI file", async () => {
 			const r = uiRepo(false);
-			expect(await land({ cwd: r.feature, divergence: "None", unseen: unseenClaim([unseen]) })).toMatchObject({ kind: "landed" });
+			expect(await land({ cwd: r.feature, divergence: "None", entries: uiEdit })).toMatchObject({ kind: "landed" });
 		});
 	});
 });

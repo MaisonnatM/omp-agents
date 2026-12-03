@@ -111,23 +111,25 @@ describe("draft_pr's branch checks", () => {
 describe("draft_pr's not-seen-on-screen check", () => {
 	const home = join(scratch, "home-ui");
 	mkdirSync(home);
-	const notSeen = { type: "message", message: { role: "assistant", content: [{ type: "text", text: "**Done:** Grouped the providers.\n**Not verified:** I didn't open the Settings page in a browser." }] } };
-	const browsed = [
-		{ type: "message", message: { role: "assistant", content: [{ type: "toolCall", id: "browse", name: "bash", arguments: { command: "bun scripts/browse.ts http://localhost:24816/settings" } }] } },
-		{ type: "message", message: { role: "toolResult", toolName: "bash", toolCallId: "browse" } },
+	const step = (id: string, name: string, input: object) => [
+		{ type: "message", message: { role: "assistant", content: [{ type: "toolCall", id, name, arguments: input }] } },
+		{ type: "message", message: { role: "toolResult", toolName: name, toolCallId: id } },
 	];
+	const uiEdit = step("edit", "edit", { input: "[web/settings.tsx#1A2B]\nPUT 3.=3:\n+<Row />" });
+	const browsed = step("browse", "bash", { command: "bun scripts/browse.ts http://localhost:24816/settings" });
 
 	test.each([
-		["a UI change whose last reply says it was not seen on screen is refused", "refused", ["web/settings.tsx"], [notSeen], true],
-		["a UI change looked at headless since that reply is recorded", "browsed", ["web/settings.tsx"], [notSeen, ...browsed], false],
-		["a change with no UI file is recorded whatever the reply says", "no-ui", ["src/a.ts"], [notSeen], false],
-	])("%s", async (_, name, files, reply, refused) => {
+		["a UI change with no look on screen is refused", "refused", ["web/settings.tsx"], uiEdit, true],
+		["a UI change looked at headless after its last edit is recorded", "browsed", ["web/settings.tsx"], [...uiEdit, ...browsed], false],
+		["a UI change edited again after the look is refused", "edited", ["web/settings.tsx"], [...browsed, ...uiEdit], true],
+		["a change with no UI file is recorded with no look", "no-ui", ["src/a.ts"], uiEdit, false],
+	])("%s", async (_, name, files, earlier, refused) => {
 		const dir = checkout(`ui-${name}`, files);
 		mkdirSync(join(dir, ".omp"));
 		writeFileSync(join(dir, ".omp/ui-paths"), "web/**/*.tsx\n");
-		const result = await session(home, { command: `cd ${dir} && bun test` }).draftPr(reply);
+		const result = await session(home, { command: `cd ${dir} && bun test` }).draftPr(earlier);
 		expect(result.isError).toBe(refused);
-		if (refused) expect(result.text).toContain("I didn't open the Settings page in a browser.");
+		if (refused) expect(result.text).toContain("bun scripts/browse.ts <url>");
 		else expect(result.stage).toBe("draft_pr");
 	});
 });

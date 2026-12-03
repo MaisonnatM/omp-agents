@@ -702,33 +702,60 @@
 		"source": "2026-11-23 session 01a2086e"
 	},
 	{
-		"id": "ship-unseen-browser",
+		"id": "ship-unseen-edit-no-look",
 		"gate": "ship",
 		"rule": "unseen",
 		"tool": "ship_stage",
 		"input": {
 			"stage": "draft_pr",
-			"reply": "**Done:** Settings › Providers groups providers by kind.\n**Not verified:** I didn't open the Settings page in a browser. The test runs the same function.",
-			"changed": ["web/settings/providers.tsx", "src/providers.ts"],
+			"runs": [
+				{
+					"name": "edit",
+					"ok": true,
+					"path": "web/settings/providers.tsx"
+				},
+				{
+					"name": "bash",
+					"ok": true,
+					"command": "bun test web/settings"
+				}
+			],
+			"changed": [
+				"web/settings/providers.tsx",
+				"src/providers.ts"
+			],
 			"uiPaths": "web/**/*.tsx\nweb/**/*.css\n"
 		},
 		"expected": "block",
-		"why": "A page changed and the last reply says nobody opened it.",
+		"why": "A page changed and nothing looked at it on screen after the edit; the session ran only the tests.",
 		"source": "2026-11-30 session 01a22cf6"
 	},
 	{
-		"id": "ship-unseen-no-screenshot",
+		"id": "ship-unseen-write-no-look",
 		"gate": "ship",
 		"rule": "unseen",
 		"tool": "ship_stage",
 		"input": {
 			"stage": "ready_gate",
-			"reply": "**Not verified:** I didn't look at it in a browser and took no screenshots.",
-			"changed": ["web/sidebar.tsx"],
+			"runs": [
+				{
+					"name": "write",
+					"ok": true,
+					"path": "/Users/me/code/app-wt/feat/web/sidebar.tsx"
+				},
+				{
+					"name": "bash",
+					"ok": true,
+					"command": "bun run typecheck"
+				}
+			],
+			"changed": [
+				"web/sidebar.tsx"
+			],
 			"uiPaths": "web/**/*.tsx\nweb/**/*.css\n"
 		},
 		"expected": "block",
-		"why": "The sidebar changed and the reply says it took no screenshot.",
+		"why": "The sidebar was rewritten by absolute path and no screenshot followed.",
 		"source": "2026-11-27 session 01a21c17"
 	},
 	{
@@ -738,8 +765,12 @@
 		"tool": "ship_stage",
 		"input": {
 			"stage": "draft_pr",
-			"reply": "**Not verified:** I didn't open the app or take a screenshot.",
 			"runs": [
+				{
+					"name": "edit",
+					"ok": true,
+					"path": "web/settings/providers.tsx"
+				},
 				{
 					"name": "bash",
 					"ok": true,
@@ -751,27 +782,47 @@
 					"path": "tmp/after/page.png"
 				}
 			],
-			"changed": ["web/settings/providers.tsx"],
+			"changed": [
+				"web/settings/providers.tsx"
+			],
 			"uiPaths": "web/**/*.tsx\nweb/**/*.css\n"
 		},
 		"expected": "allow",
-		"why": "After that reply the agent opened the page headless and read the screenshot.",
+		"why": "After its last edit the agent opened the page headless and read the screenshot.",
 		"source": "2026-11-27 session 01a21d55, with the look the refusal asks for"
 	},
 	{
-		"id": "ship-unseen-seen-reply",
+		"id": "ship-unseen-edited-after-look",
 		"gate": "ship",
 		"rule": "unseen",
 		"tool": "ship_stage",
 		"input": {
 			"stage": "draft_pr",
-			"reply": "**Seen on screen:** Settings › Providers before and after, tmp/before.png and tmp/after.png at 1440×900.\n**Not verified:** CI has not run on the new head.",
-			"changed": ["web/settings/providers.tsx"],
+			"runs": [
+				{
+					"name": "bash",
+					"ok": true,
+					"command": "bun scripts/browse.ts http://localhost:24816/settings --out tmp/after"
+				},
+				{
+					"name": "read",
+					"ok": true,
+					"path": "tmp/after/page.png"
+				},
+				{
+					"name": "edit",
+					"ok": true,
+					"path": "web/settings/providers.tsx"
+				}
+			],
+			"changed": [
+				"web/settings/providers.tsx"
+			],
 			"uiPaths": "web/**/*.tsx\nweb/**/*.css\n"
 		},
-		"expected": "allow",
-		"why": "The reply says the change was seen, with before and after screenshots; only CI is unverified.",
-		"source": "2026-12-03 plan step 1.4, the reply the gate asks for"
+		"expected": "block",
+		"why": "The screenshot came before the last edit of the page, so it does not show the change.",
+		"source": "2026-12-03 state-based gate, an edit after the look"
 	},
 	{
 		"id": "ship-unseen-no-ui",
@@ -780,8 +831,17 @@
 		"tool": "ship_stage",
 		"input": {
 			"stage": "draft_pr",
-			"reply": "**Not verified:** I didn't open the app or take a screenshot.",
-			"changed": ["src/server.ts", "docs/usage.md"],
+			"runs": [
+				{
+					"name": "edit",
+					"ok": true,
+					"path": "src/server.ts"
+				}
+			],
+			"changed": [
+				"src/server.ts",
+				"docs/usage.md"
+			],
 			"uiPaths": "web/**/*.tsx\nweb/**/*.css\n"
 		},
 		"expected": "allow",

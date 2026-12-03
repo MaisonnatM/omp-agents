@@ -214,6 +214,17 @@ function prView(body: string, files: string[] = [], repository = "github.com/me/
 	return { code: 0, stdout: JSON.stringify({ body, changedFiles: files.length, additions: 200, deletions: 0, files: files.map(path => ({ path })), url: `https://${repository}/pull/7` }), stderr: "" };
 }
 
+/** A `read` of a screenshot that succeeded, which lifts the gate on a UI change until a later UI edit. */
+const SCREENSHOT = [
+	{ type: "message", message: { role: "assistant", content: [{ type: "toolCall", id: "shot", name: "read", arguments: { path: "tmp/after.png" } }] } },
+	{ type: "message", message: { role: "toolResult", toolCallId: "shot", toolName: "read", isError: false } },
+];
+/** An `edit` of `web/app.tsx` that succeeded. */
+const WEB_EDIT = [
+	{ type: "message", message: { role: "assistant", content: [{ type: "toolCall", id: "edit", name: "edit", arguments: { input: "[web/app.tsx#1A2B]\nPUT 1.=1:\n+export {};" } }] } },
+	{ type: "message", message: { role: "toolResult", toolCallId: "edit", toolName: "edit", isError: false } },
+];
+
 /** gh's answers in a checkout of `checkoutOf`: `view` for the PR, and whether the user may push to the PR's repository `pr`, where `push: "error"` fails that read; both as `host/owner/name`. */
 function answers(view: object, { checkoutOf = "github.com/me/app", pr = "github.com/me/app", push = true as boolean | "error" } = {}) {
 	return {
@@ -279,12 +290,26 @@ describe("ship publication gate", () => {
 		[UNCHECKED, undefined, false],
 	])("a reviewed PR changing web/app.tsx with %j and ui paths %j is blocked: %s", (box, uiPaths, blocked) => {
 		const { result, confirmations } = exercise("ship", {
-			command: "gh pr ready 7", approve: true, cwd: checkout(undefined, uiPaths),
+			command: "gh pr ready 7", approve: true, cwd: checkout(undefined, uiPaths), entries: SCREENSHOT,
 			responses: answers(prView(`## Checks\n${box}\n- [x] Interface review\n- [x] Thermo-nuclear code quality review`, ["web/app.tsx"])),
 		});
 		expect(result?.block ?? false).toBe(blocked);
 		expect(confirmations).toBe(blocked ? 0 : 1);
 		if (blocked) expect(result?.reason).toContain("- [ ] Browser proof");
+	});
+
+	test.each<[string, object[], boolean]>([
+		["no look on screen", [], true],
+		["a screenshot after the last UI edit", [...WEB_EDIT, ...SCREENSHOT], false],
+		["a UI edit after the screenshot", [...SCREENSHOT, ...WEB_EDIT], true],
+	])("a reviewed PR changing web/app.tsx with ui paths and %s is blocked: %s", (_, entries, blocked) => {
+		const { result, confirmations } = exercise("ship", {
+			command: "gh pr ready 7", approve: true, cwd: checkout(undefined, "web/**/*.tsx\n"), entries,
+			responses: answers(prView("## Checks\n- [x] Interface review\n- [x] Thermo-nuclear code quality review", ["web/app.tsx"])),
+		});
+		expect(result?.block ?? false).toBe(blocked);
+		expect(confirmations).toBe(blocked ? 0 : 1);
+		if (blocked) expect(result?.reason).toContain("bun scripts/browse.ts <url>");
 	});
 
 	/** A recorded ship state at the ready gate with its output, for the PR 7 of `me/app`, with autopilot on or off. */
@@ -520,10 +545,11 @@ describe("ship_stage review gates", () => {
 	// GitHub's REST answer for the PR body that the box check reads.
 	const restRead = (body: string) => ({ code: 0, stderr: "", stdout: JSON.stringify({ body, updated_at: "2026-11-10T12:00:00Z" }) });
 	const patched = { code: 0, stdout: "{}", stderr: "" };
-	// A session branch where `bun test` passed, which the verified stages need.
+	// A session branch where `bun test` passed, which the verified stages need, then a screenshot, which lifts the gate on a UI change.
 	const entries = [
 		{ type: "message", message: { role: "assistant", content: [{ type: "toolCall", id: "t", name: "bash", arguments: { command: "bun test" } }] } },
 		{ type: "message", message: { role: "toolResult", toolCallId: "t", toolName: "bash", isError: false } },
+		...SCREENSHOT,
 	];
 	// The output of the stage before each stage these tests record, which ship needs before it records the stage.
 	const before: Record<string, object> = {
