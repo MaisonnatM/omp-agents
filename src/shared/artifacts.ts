@@ -97,11 +97,13 @@ export const ARTIFACT_THEME_TOKENS = {
 export const isArtifactThemeRequest = (data: unknown): boolean => isObject(data) && data.type === ARTIFACT_THEME_MESSAGE;
 
 /**
- * The stylesheet a framed HTML artifact applies: the dashboard's colors on UI SDK's tokens, and, once a UI SDK component
- * is on the page, the dashboard's light or dark scheme and surface. `:where` keeps it at zero specificity and the frame
- * puts it first, so any rule the page writes wins; a page with no UI SDK component keeps its own look.
+ * The stylesheet a framed HTML artifact applies: the dashboard's colors on UI SDK's tokens, the dashboard's info blue on a
+ * checked switch, and, once a UI SDK component is on the page, the dashboard's light or dark scheme and surface. `:where`
+ * keeps it at zero specificity and the frame puts it first, so any rule the page writes wins; a page with no UI SDK
+ * component keeps its own look.
  */
 export function artifactThemeCss(variable: (name: string) => string, dark: boolean): string {
 	const tokens = Object.entries(ARTIFACT_THEME_TOKENS).map(([token, name]) => `${token}:${variable(name)}`).join(";");
-	return `:where(:root){${tokens}}:where(:root:has([data-slot])){color-scheme:${dark ? "dark" : "light"};background:var(--ui-background);color:var(--ui-foreground)}`;
+	const info = variable("--info");
+	return `:where(:root){${tokens}}:where(:root:has([data-slot])){color-scheme:${dark ? "dark" : "light"};background:var(--ui-background);color:var(--ui-foreground)}:where([data-slot="switch"][data-checked]){border-color:${info};background:${info}}:where([data-slot="switch-thumb"][data-checked]){background:#fff}`;
 }
