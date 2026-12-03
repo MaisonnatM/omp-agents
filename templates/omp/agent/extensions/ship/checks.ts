@@ -221,6 +221,12 @@ export function strayFiles(contract: Contract, changed: string[]): string[] {
 	return changed.filter(path => !SIDE_EFFECT_FILE.test(path) && !contract.files_to_change.some(entry => inScope(path, entry)));
 }
 
+/** The refs a branch's base may be found at, in order: an open PR's base branch first, so a stacked PR is checked against its parent branch, then the default branch. */
+export function baseRefs(prBase: string | undefined): string[] {
+	const defaults = ["origin/HEAD", "origin/main", "origin/master", "main", "master"];
+	return prBase ? [`origin/${prBase}`, prBase, ...defaults] : defaults;
+}
+
 /** Why `stage` may not be recorded for a branch changing `changed` against `base`, or `undefined` when every file is one the contract plans. */
 export function scopeRefusal(stage: Stage, contract: Contract, changed: string[], base: string): string | undefined {
 	const stray = strayFiles(contract, changed);
