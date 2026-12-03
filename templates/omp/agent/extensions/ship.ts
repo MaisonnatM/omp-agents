@@ -312,6 +312,9 @@ export default function ship(pi: ExtensionAPI) {
 			if (/\bGH_(?:REPO|HOST)=/.test(input.command)) {
 				return { block: true, reason: `Blocked: this command sets GH_REPO or GH_HOST, which this gate cannot apply to its own read of the PR ${command} puts live. Name the repository with \`-R owner/name\` or a PR URL instead, then retry.` };
 			}
+			if (prSelector(ready).some(word => /[$`]/.test(word))) {
+				return { block: true, reason: `Blocked: ${command} names its PR through a variable, which this gate cannot read. Write each PR out, one \`gh pr ready <number> -R owner/name\` per PR, then retry.` };
+			}
 			if (dir === null) {
 				return { block: true, reason: `Blocked: ${command} puts a PR live from a directory this gate cannot locate, because a variable, a command substitution, or \`cd -\` names it. Write the directory out, as in \`cd /absolute/path && ...\`, or set the bash call's cwd, then retry.` };
 			}
@@ -495,12 +498,15 @@ export default function ship(pi: ExtensionAPI) {
 					const path = `repos/${state.repo}/pulls/${state.pr}`;
 					const boxes = unchecked.map(review => `\`${REVIEWS[review].box}\``).join(" and ");
 					try {
-						const { changed } = await editDescription(`${state.repo}-${state.pr}`, { kind: "check", boxes: unchecked.map(review => REVIEWS[review].box) }, {
-							read: async () => descriptionSnapshot(await runner.json(["api", path], ctx.cwd)),
-							write: async body => {
-								await runner.json(["api", "-X", "PATCH", path, "-f", `body=${body}`], ctx.cwd);
-							},
-						});
+						const checkBoxes = () =>
+							editDescription(`${state.repo}-${state.pr}`, { kind: "check", boxes: unchecked.map(review => REVIEWS[review].box) }, {
+								read: async () => descriptionSnapshot(await runner.json(["api", path], ctx.cwd)),
+								write: async body => {
+									await runner.json(["api", "-X", "PATCH", path, "-f", `body=${body}`], ctx.cwd);
+								},
+							});
+						// Another edit landing between the read and the write, such as a bot rewriting the body after a push, fails the first try; a fresh read settles it.
+						const { changed } = await checkBoxes().catch(error => (/changed during this edit/.test(String(error)) ? checkBoxes() : Promise.reject(error)));
 						if (changed) checked = `Checked ${boxes} in the PR body.\n`;
 					} catch (error) {
 						return { content: [{ type: "text" as const, text: `Could not check ${boxes} in the PR body, so ${stage} is not recorded: ${error instanceof Error ? error.message : String(error)}` }], isError: true };

@@ -5,6 +5,13 @@ The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-12-03
 
+- Agents now read code files with the read tool instead of printing them with cat, head or sed, so their edits stop failing on made-up file tags; piping a file into another command still works.
+- A loop over worktrees, or a folder kept in a variable, now passes the checkout guard, which used to refuse it.
+- Editing a scratch file under /tmp with sed is allowed again.
+- Putting several pull requests live in a loop now tells the agent to write each number out, instead of saying the branch has no pull request.
+- Ticking the review boxes of a pull request retries once when its description changed at the same moment.
+- A commit made from an eval cell no longer makes the checkout guard think another session moved the branch.
+- Behind the scenes: a commit that makes a doc too large to read whole is refused right away, instead of at landing time.
 - The screen reviewer now also lists at most 3 small suggestions per review, the most useful ones; it still reports every real problem.
 - The code quality reviewer now lists at most 3 small suggestions per review, the most useful ones, so you have fewer trivial fixes to make; it still reports every real problem.
 - Behind the scenes: the test data snapshot was refreshed and now holds 5 yampa pull requests.
@@ -221,18 +228,3 @@ The dashboard shows the same lines in Settings › What's new.
 - Fixed: a reply you send on a Board task while its merge runs no longer shows "Starting a session…" for minutes; the card says "Merging board/N, then starting a session…" until the merge ends and the session starts.
 - After you reply "Merge on main" on a Board task, its thread and its card show "Merging board/N…" until the merge passes or fails, so the request no longer looks ignored while the checks run.
 - Fixed: a notice such as "omp is out" no longer covers the top of an open dialog; notices hide while a dialog is open and come back when it closes.
-
-## 2026-11-28
-
-- Six new skills come with the starter kit: one fixes screens that break when data is slow, empty, or long; one turns a mistake made twice into a check; one finds work you put off in past sessions; one checks your agent rules against the code; one tests a product before launch; one queues safe tasks to run overnight on the Board.
-- Starter kit rules no longer point at `xd://` links, which omp 19.3 removed, and no longer state a fixed subagent limit or a fixed number of council models.
-- A Board task that could not start because you have not trusted its project's agent code now says Review and trust to try again.
-- Its thread has a Review and trust button that opens the trust dialog; once you trust the code, the Board task starts again on its own.
-- With omp 19.1 or newer, refreshing an MCP server's tools, or changing its settings, asks the server again instead of showing the list omp kept from earlier.
-- Behind the scenes: the Extensions tab in Settings is split into smaller pieces, so it is easier to change safely.
-- Fixed: Rebase on main no longer throws away unsaved edits in the workspace that has the branch checked out when the rebase or push fails.
-- Rebase on main now goes ahead even when that workspace has unsaved changes; it leaves that workspace as it was.
-- Fixed: a starter kit install or Update cut short can no longer leave your MCP server list or kit files half written, and a damaged install record no longer blocks later updates.
-- Fixed: quitting the desktop app always works now, even when stopping the dashboard fails, and a failed restart to update shows the error page with Retry instead of a dead window.
-- The desktop app now hands the sign-in token, folder picker and other app features only to the dashboard page itself, never to an agent's page opened in the window.
-- Fixed: sending a suggested prompt, starting a new session, or clicking Start now on a scheduled session now shows an error when it fails, instead of failing silently.

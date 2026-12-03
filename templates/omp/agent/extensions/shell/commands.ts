@@ -125,16 +125,27 @@ export function within(dir: string | null, path: string | undefined): string | n
 
 /** A bash line's commands as their words, split and unquoted as `commands` does, with nothing dropped. */
 export function split(line: string): string[][] {
-	const out: string[][] = [];
+	return parse(line).map(command => command.words);
+}
+
+/** A command of a bash line; `piped` when a `|` sends its output into the next command. */
+export interface Parsed {
+	words: string[];
+	piped: boolean;
+}
+
+/** A bash line's commands, split and unquoted as `split` does, each marked when its output goes into a pipe. */
+export function parse(line: string): Parsed[] {
+	const out: Parsed[] = [];
 	let words: string[] = [];
 	let word: string | undefined;
 	const endWord = () => {
 		if (word !== undefined) words.push(word);
 		word = undefined;
 	};
-	const endCommand = () => {
+	const endCommand = (piped: boolean) => {
 		endWord();
-		if (words.length > 0) out.push(words);
+		if (words.length > 0) out.push({ words, piped });
 		words = [];
 	};
 	for (let i = 0; i < line.length; i++) {
@@ -159,11 +170,55 @@ export function split(line: string): string[][] {
 			// The `&` of a redirection such as `2>&1` or `&>file`.
 			word = (word ?? "") + c;
 		} else if ("&|;()\n".includes(c)) {
-			endCommand();
+			// A lone `|` pipes; `||` runs the next command only on failure.
+			endCommand(c === "|" && line[i + 1] !== "|" && line[i - 1] !== "|");
 		} else {
 			word = (word ?? "") + c;
 		}
 	}
-	endCommand();
+	endCommand(false);
+	return out;
+}
+
+/** A word bash leaves as it is: no quotes, variables, globs, or substitutions. */
+const LITERAL = /^[\w@%+=:,./~-]+$/;
+
+/** `text` with each `$name` and `${name}` replaced by `value`. */
+function substitute(text: string, name: string, value: string): string {
+	return text.replace(new RegExp(`\\$(?:\\{${name}\\}|${name}(?!\\w))`, "g"), () => value);
+}
+
+/** A `NAME=value` assignment of a literal value at the start of a command. */
+const ASSIGNMENT = /(^|[;&|(\n]\s*|\b(?:do|then|else)\s+)([A-Za-z_]\w*)=([\w@%+=:,./~-]+)(?=$|[\s;&|)])/g;
+
+/**
+ * `line` with each `for NAME in WORDS; do BODY; done` over literal words written out once per word, and each `$NAME` that a
+ * literal `NAME=value` assigns before it replaced by that value, so `for b in x y; do cd ~/wt/$b && git pull; done` and
+ * `W=~/wt/x; git -C $W pull` name their directories.
+ */
+export function expandLiterals(line: string): string {
+	let out = line;
+	// Each pass unrolls the innermost loops a lazy match reaches; nested ones take another pass.
+	for (let pass = 0; pass < 4; pass++) {
+		const next = out.replace(/\bfor\s+([A-Za-z_]\w*)\s+in\s+([^;\n]*?)\s*[;\n]\s*do\b([\s\S]*?)\bdone\b/g, (whole, name: string, list: string, body: string) => {
+			const values = list.trim().split(/\s+/);
+			return values.every(value => LITERAL.test(value)) ? values.map(value => substitute(body, name, value)).join("; ") : whole;
+		});
+		if (next === out) break;
+		out = next;
+	}
+	for (let from = 0; ; ) {
+		ASSIGNMENT.lastIndex = from;
+		const match = ASSIGNMENT.exec(out);
+		if (!match) break;
+		const [whole, , name, value] = match;
+		const end = match.index + whole.length;
+		const rest = out.slice(end);
+		// A later assignment of the same name ends this value's reach.
+		const reassigned = rest.search(new RegExp(`(?:^|[\\s;&|(])${name}=`));
+		const reach = reassigned === -1 ? rest.length : reassigned;
+		out = out.slice(0, end) + substitute(rest.slice(0, reach), name!, value!) + rest.slice(reach);
+		from = end;
+	}
 	return out;
 }

@@ -110,7 +110,7 @@ if (input.subToolStart) {
 		// apply is an isolated subagent's changes about to land in that checkout.
 		else if (call.apply) reason = (await session.before_subagent_apply({ type: "before_subagent_apply", agent: "task", agentId: "Child", invocationKind: "task", checkout: call.apply, merge: "patch" }, ctx))?.reason ?? null;
 		else {
-			const event = { toolCallId: String(results.length), ...(call.write ? { toolName: "write", input: { path: call.write } } : call.read ? { toolName: "read", input: { path: call.read } } : { toolName: "bash", input: { command: call.bash } }) };
+			const event = { toolCallId: String(results.length), ...(call.write ? { toolName: "write", input: { path: call.write } } : call.read ? { toolName: "read", input: { path: call.read } } : call.eval ? { toolName: "eval", input: { language: "py", code: call.eval } } : { toolName: "bash", input: { command: call.bash } }) };
 			reason = (await session.tool_call(event, ctx))?.reason ?? null;
 			// An allowed call runs, unless dry asks only for the guard's answer.
 			if (reason === null && !call.dry && !call.read) {
@@ -120,7 +120,7 @@ if (input.subToolStart) {
 					running.add(call.background);
 					await session.tool_result({ ...event, isError: false, details: { async: { state: "running", jobId: call.background, type: "bash" } } }, ctx);
 					spawnSync("bash", ["-c", call.bash], { cwd, stdio: "ignore" });
-				} else await session.tool_result({ ...event, isError: spawnSync("bash", ["-c", call.bash], { cwd, stdio: "ignore" }).status !== 0 }, ctx);
+				} else await session.tool_result({ ...event, isError: spawnSync("bash", ["-c", call.bash ?? call.eval], { cwd, stdio: "ignore" }).status !== 0 }, ctx);
 			}
 		}
 		results.push(reason);
@@ -378,7 +378,7 @@ describe("ship publication gate", () => {
 		expect(confirmations).toBe(blocked ? 0 : 1);
 	});
 
-	test.each(['cd "$REPO" && gh pr ready 7', "GH_REPO=me/other gh pr ready 7"])("`%s` is blocked before gh reads any PR", command => {
+	test.each(['cd "$REPO" && gh pr ready 7', "GH_REPO=me/other gh pr ready 7", "for n in 7 8; do gh pr ready $n -R me/app; done"])("`%s` is blocked before gh reads any PR", command => {
 		const { result, confirmations, executed } = exercise("ship", {
 			command, approve: true, cwd: checkout(),
 			responses: answers(prView("- [x] Thermo-nuclear code quality review")),
@@ -1070,16 +1070,16 @@ describe("checkout ownership", () => {
 		expect(results.map(drift)).toEqual([null, null, null, null, true]);
 	});
 
-	test("HEAD a script of this session's bash call moved is its own once the call ends", () => {
+	test("HEAD a script of this session's bash call or eval cell moved is its own once the call ends", () => {
 		const dir = repo();
 		const script = join(root, `switch-now-${basename(dir)}.sh`);
 		writeFileSync(script, "git switch -q other\n");
 		const results = calls([
 			{ write: join(dir, "notes.txt") },
 			{ bash: `sh ${script}`, cwd: dir },
-			{ write: join(dir, "file.txt") },
+			{ write: join(dir, "file.txt") }, { eval: "git switch -q --detach && git commit -qam work", cwd: dir }, { write: join(dir, "file.txt") },
 		]);
-		expect(results).toEqual([null, null, null]);
+		expect(results).toEqual([null, null, null, null, null]);
 	});
 
 	test("HEAD a background job of this session moves is its own while the job runs, and another process's switch once it ended and the session moved on blocks", () => {
@@ -1153,7 +1153,7 @@ describe("checkout ownership", () => {
 			[`cd "$(mktemp -d)" && git commit`]: "unlocated",
 			[`d=$(mktemp -d); cd $d && git init -q && git add f`]: null,
 			[`d=$(mktemp -d) && git -C "\${d}/omp" apply x`]: null,
-			[`d=$(mktemp -d); d=${name}; cd $d && git commit -qam x`]: "unlocated",
+			[`d=$(mktemp -d); d=${name}; cd $d && git commit -qam x`]: "held",
 			[`pushd && git commit`]: "unlocated",
 			[`git -C "$REPO" status`]: null,
 		};
