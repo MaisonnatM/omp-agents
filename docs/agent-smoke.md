@@ -54,9 +54,21 @@ The server strips its own `PORT` and `OMP_AGENTS_PARENT` from the sessions, shel
 
 ## Browser smoke
 
-Open the page with the `chrome-devtools` MCP tools (`xd://mcp__chrome_devtools_*`), which run headless Chrome on a throwaway profile, or prove a route's texts with [Smoke proof](#smoke-proof), which also checks that the server serves this checkout as it is now.
+Obscura, the MCP browser every session has, refuses `localhost` and `127.0.0.1`, so it never opens a smoke server.
+The `chrome-devtools` MCP server is configured but disabled; mounted with `o2ctl mcp mount chrome-devtools`, chrome-devtools-mcp 1.15 answers every page call with "Requesting main frame too early!" against Chrome 158 and against Chrome for Testing 159 (2026-12-03), so do not rely on it.
+Use `scripts/browse.ts`, which opens any local page in the `playwright-core` Chromium, or prove a dashboard route's texts with [Smoke proof](#smoke-proof), which also checks that the server serves this checkout as it is now.
 omp's own `browser` is turned off for now (`browser.enabled = false`); eval has no `browser` global.
-Every page tool takes a `pageId`; `list_pages` names it, and the first page is `1`, which the kit's `chrome-devtools-page` extension fills in when a call leaves it out.
+
+```sh
+bun <worktree>/scripts/browse.ts <url> [--dashboard] [--token <token>] [--click <text>]... [--wait <text>]... [--width 1920] [--height 1080] [--timeout <seconds, default 15>] [--out <dir>]
+```
+
+It loads the address, clicks each `--click` text in order, waits for each `--wait` text to show, then writes `screenshot.png` and the page's visible text as `text.txt` to `tmp/browse/<time>/` or `--out`.
+It prints the title, the final address, those paths, and every console error or warning, page error, failed request and HTTP 400+ answer, so a blank page or a broken call shows without opening the screenshot.
+It works for any app on this machine, such as a yampa dev server; `--dashboard` signs the page in to an omp-agents server first, with `--token` defaulting to the token file, as for [Smoke proof](#smoke-proof), and never prints the token.
+Read the screenshot with `read`; for hover, motion or several steps, write a short `playwright-core` script in the same way.
+
+If the `chrome-devtools` tools work again: every page tool takes a `pageId`; `list_pages` names it, and the first page is `1`, which the kit's `chrome-devtools-page` extension fills in when a call leaves it out.
 Chrome starts at 800×600, below the layout's desktop breakpoints, so call `resize_page` with `width: 1920, height: 1080` before screenshots.
 
 The page first loads without a token and says to open the omp agents app; sign it in without the token, or anything derived from it, ever showing in a tool's output, since transcripts stay on disk.
