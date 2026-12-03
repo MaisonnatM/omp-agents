@@ -10,14 +10,14 @@ export function LineCounts({ added, removed, className }: { added: number | null
 	return (
 		<span className={cn("shrink-0 font-mono text-[11px] whitespace-nowrap tabular-nums", className)}>
 			{!!added && (
-				<span className="text-emerald-700 dark:text-emerald-400">
+				<span className="text-diff-addition-foreground">
 					+{added.toLocaleString()}
 					<span className="sr-only"> added</span>
 				</span>
 			)}
 			{!!added && !!removed && " "}
 			{!!removed && (
-				<span className="text-red-700 dark:text-red-400">
+				<span className="text-diff-deletion-foreground">
 					−{removed.toLocaleString()}
 					<span className="sr-only"> removed</span>
 				</span>

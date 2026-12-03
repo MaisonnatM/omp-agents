@@ -74,16 +74,16 @@ describe("layout hash", () => {
 		expect(routeFromHash("#a,b@x")).toEqual({ kind: "panes", layout: layout([live("a"), live("b")], 0) });
 	});
 
-	test("the settings page names its section, an older workspace segment is ignored, and an unknown section opens Analytics", () => {
+	test("the settings page names its section, an older workspace segment is ignored, and an unknown section opens Preferences", () => {
 		expect(hashForSettings("models")).toBe("#settings/models");
 		expect(routeFromHash("#settings/models/%2FUsers%2Fme%2Fcode")).toEqual({ kind: "page", page: { kind: "settings", section: "models" } });
-		expect(routeFromHash("#settings")).toEqual({ kind: "page", page: { kind: "settings", section: "analytics" } });
-		expect(routeFromHash("#settings/%2Fw")).toEqual({ kind: "page", page: { kind: "settings", section: "analytics" } });
+		expect(routeFromHash("#settings")).toEqual({ kind: "page", page: { kind: "settings", section: "preferences" } });
+		expect(routeFromHash("#settings/%2Fw")).toEqual({ kind: "page", page: { kind: "settings", section: "preferences" } });
 		expect(routeFromHash("#7c51f77b2a1bf7ba").kind).toBe("panes");
 	});
 
-	test("a remembered settings section reopens while it still names one, else Analytics", () => {
-		expect([settingsSection("files"), settingsSection(null), settingsSection("gone")]).toEqual(["files", "analytics", "analytics"]);
+	test("a remembered settings section reopens while it still names one, else Preferences", () => {
+		expect([settingsSection("files"), settingsSection(null), settingsSection("gone")]).toEqual(["files", "preferences", "preferences"]);
 	});
 
 	test("the new-session draft is not read as a layout, and its directory keeps its slashes and tilde", () => {

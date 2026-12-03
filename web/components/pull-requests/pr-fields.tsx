@@ -85,16 +85,18 @@ interface OptionsFieldProps {
 	save: SavePullRequest;
 	/** The field's value, shown on its button. */
 	children: ReactNode;
+	className?: string;
 }
 
 /** The labels, each a pick that adds or removes it. */
-export function LabelsField({ detail, options, save, children }: OptionsFieldProps) {
+export function LabelsField({ detail, options, save, children, className }: OptionsFieldProps) {
 	const names = detail.labels.map(label => label.name);
 	return (
 		<FieldPicker
 			field="Labels"
 			current={names.join(", ") || "none"}
 			look="row"
+			className={className}
 			trigger={children}
 			choices={options.data?.labels.map(label => ({ value: label.name, label: label.name, icon: <LabelDot label={label} /> })) ?? null}
 			error={options.error}

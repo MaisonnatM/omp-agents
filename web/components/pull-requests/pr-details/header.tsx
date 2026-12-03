@@ -1,7 +1,6 @@
-import { IconArrowLeft, IconBubbleText, IconCheckmark1, IconDifferenceModified, IconExclamationTriangle, IconLayersTwo, IconMerged, IconPencil, IconPullRequest, IconSquareArrowTopRight } from "central-icons";
+import { IconArrowLeft, IconCheckmark1, IconDifferenceModified, IconExclamationTriangle, IconLayersTwo, IconMerged, IconPencil, IconPullRequest, IconSquareArrowTopRight } from "central-icons";
 import { type RefObject, useState } from "react";
-import { sourceLines } from "../../../../src/shared/file-tiers";
-import { type LinkedPullRequest, type PullRequest, type PullRequestChanges, type PullRequestDetail, pullRequestName, pullRequestUrl, prKey, MAX_PULL_REQUEST_TITLE, samePullRequest, type StackedPullRequest, type UpdateMethod } from "../../../../src/shared/github";
+import { type LinkedPullRequest, type PullRequest, type PullRequestDetail, pullRequestName, pullRequestUrl, prKey, MAX_PULL_REQUEST_TITLE, samePullRequest, type StackedPullRequest, type UpdateMethod } from "../../../../src/shared/github";
 import { awaitsApproval } from "../../../../src/shared/merge-queue";
 import type { RosterHost } from "../../../../src/shared/sessions";
 import { primaryControl } from "../../../../src/shared/moves";
@@ -9,11 +8,10 @@ import { canApprove } from "../../../../src/shared/review-drafts";
 import { MERGE_METHOD_LABELS } from "../../../../src/shared/source-control";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { Tooltip } from "@/components/ui/tooltip";
+import { QUICK_TOOLTIP_DELAY, Tooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { age, hostLabel, modeOf } from "../../../labels";
 import { rowStatusOf } from "../../../attention";
-import { useRead } from "../../../reads";
 import { useAction } from "../../../use-action";
 import { useInlineConfirm } from "../../../use-inline-confirm";
 import { CopyableCode } from "../../copyable-code";
@@ -28,7 +26,6 @@ import { type SavePullRequest, type SendPullRequest } from "../pr-fields";
 import { type MenuAsk, type MenuRebase, PullRequestMenu } from "../pr-menu";
 import { useMergeController } from "../use-merge-controller";
 import type { DetailContentProps, Placement } from "./detail-props";
-import { pullRequestFilesRead } from "./code";
 import { CheckoutMenu } from "./checkout-menu";
 import { StackPopover } from "./stack";
 import { SessionChip } from "../../session-chip";
@@ -36,8 +33,12 @@ import { SessionChip } from "../../session-chip";
 function LinkedSessions({ sessions, onOpen }: { sessions: RosterHost[]; onOpen: DetailContentProps["onOpen"] }) {
 	const [open, setOpen] = useState(false);
 	if (sessions.length === 0) return null;
+	const label = `Linked from ${sessions.length} ${sessions.length === 1 ? "session" : "sessions"}`;
+	// A session's dot, not a speech bubble: the bubble and its number count conversations everywhere else.
 	return <Popover open={open} onOpenChange={setOpen}>
-		<PopoverTrigger render={<Button size="xs" variant="ghost-muted" leadingIcon={IconBubbleText} aria-label={`Linked from ${sessions.length} ${sessions.length === 1 ? "session" : "sessions"}`}>{sessions.length}</Button>} />
+		<Tooltip content={label} delayDuration={QUICK_TOOLTIP_DELAY} forceOpen={open ? false : undefined}>
+			<PopoverTrigger render={<Button size="xs" variant="ghost-muted" aria-label={label}><span aria-hidden className="size-1.5 rounded-full bg-current" />{sessions.length}</Button>} />
+		</Tooltip>
 		<PopoverContent align="start" className="max-h-(--available-height) w-64 space-y-2 overflow-y-auto p-3">
 			<p className="text-xs font-medium text-muted-foreground">Linked sessions</p>
 			<div className="flex flex-col items-start gap-2 text-xs">{sessions.map(host => <SessionChip key={host.instanceId} label={hostLabel(host)} status={rowStatusOf(host)} title="Open the session" filled={false} onClick={event => { setOpen(false); onOpen({ kind: "live", instanceId: host.instanceId, agentId: null }, modeOf(event)); }} />)}</div>
@@ -50,28 +51,33 @@ const ACTION_BUTTON = "shrink-0 font-medium @max-[30rem]/pr-header:gap-0 @max-[3
 /** The shape the header's badges share: the queued merge's, the busy one's, and **Merged** or **Closed**. */
 const HEADER_BADGE = "inline-flex h-6 shrink-0 items-center gap-1 rounded-md border px-[7px] text-xs";
 
-function TitleEditor({ detail, headingRef, placement, send }: { detail: PullRequestDetail; headingRef: RefObject<HTMLHeadingElement | null>; placement: Placement; send: SendPullRequest }) {
+/** The title, which a save shows at once and sends in the background; a refusal puts the old one back under the details' alert. */
+function TitleEditor({ detail, headingRef, placement, onSave }: { detail: PullRequestDetail; headingRef: RefObject<HTMLHeadingElement | null>; placement: Placement; onSave: SavePullRequest }) {
 	// The title being typed, `null` while the heading shows: the draft exists only while editing.
 	const [title, setTitle] = useState<string | null>(null);
-	const save = useAction(async () => {
+	const submit = (): void => {
 		const value = title?.trim();
 		if (!value) return;
-		if (value !== detail.title) await send({ field: "title", title: value });
+		if (value !== detail.title) onSave({ field: "title", title: value }, { title: value });
 		setTitle(null);
-	}, "Could not save the title");
+	};
 	const Heading = placement === "page" ? "h1" : "h3";
 	if (title !== null) return (
-		<form className="flex min-h-7 min-w-0 items-center gap-1 sm:min-h-6" onSubmit={event => { event.preventDefault(); save.run(); }} onKeyDown={event => { if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); if (!save.pending) setTitle(null); } }}>
-			<input autoFocus aria-label="Pull request title" value={title} maxLength={MAX_PULL_REQUEST_TITLE} required disabled={save.pending} onChange={event => setTitle(event.target.value)} className="h-7 min-w-0 flex-1 rounded-md border border-input bg-background px-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring" />
-			<Button type="button" size="xs" variant="ghost" disabled={save.pending} onClick={() => setTitle(null)}>Cancel</Button>
-			<Button type="submit" size="xs" variant="outline" loading={save.pending}>{save.pending ? "Saving..." : "Save"}</Button>
+		<form className="flex min-h-7 min-w-0 items-center gap-1 sm:min-h-6" onSubmit={event => { event.preventDefault(); submit(); }} onKeyDown={event => { if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); setTitle(null); } }}>
+			<input autoFocus aria-label="Pull request title" value={title} maxLength={MAX_PULL_REQUEST_TITLE} required onChange={event => setTitle(event.target.value)} className="h-7 min-w-0 flex-1 rounded-md border border-input bg-background px-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring" />
+			<Button type="button" size="xs" variant="ghost" onClick={() => setTitle(null)}>Cancel</Button>
+			<Button type="submit" size="xs" variant="outline">Save</Button>
 		</form>
 	);
 	return (
 		<div className="group flex min-h-7 min-w-0 items-center gap-1 sm:min-h-6">
-			<Heading ref={headingRef} tabIndex={-1} title={detail.title} className="min-w-0 flex-1 truncate text-base font-medium leading-snug outline-none">{detail.title}</Heading>
+			<Tooltip content={detail.title}>
+				<Heading ref={headingRef} tabIndex={-1} className="min-w-0 flex-1 truncate text-base font-medium leading-snug outline-none">{detail.title}</Heading>
+			</Tooltip>
 			<span className="flex shrink-0 opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100">
-				<Button size="icon-xs" variant="ghost-muted" aria-label="Edit title" onClick={() => setTitle(detail.title)}><IconPencil className="size-3" /></Button>
+				<Tooltip content="Edit title" delayDuration={QUICK_TOOLTIP_DELAY}>
+					<Button size="icon-xs" variant="ghost-muted" aria-label="Edit title" onClick={() => setTitle(detail.title)}><IconPencil className="size-3" /></Button>
+				</Tooltip>
 			</span>
 		</div>
 	);
@@ -80,13 +86,14 @@ function TitleEditor({ detail, headingRef, placement, send }: { detail: PullRequ
 function BaseBranch({ detail, stacked, send }: { detail: PullRequestDetail; stacked: boolean; send: SendPullRequest }) {
 	const update = useAction(async (method: UpdateMethod) => { await send({ field: "update", method }); }, "Could not update the branch");
 	const behind = (detail.state === "open" || detail.state === "draft") && !detail.conflicts && detail.behindBy !== null && detail.behindBy > 0;
-	if (!behind) return <span className={cn("inline-flex min-w-0 max-w-[40%]", stacked && "text-warning-foreground")} title={stacked ? `Stacked on ${detail.base}` : detail.base}><BranchLabel name={detail.base} /></span>;
+	if (!behind) return <Tooltip content={stacked ? `Stacked on ${detail.base}` : detail.base}><span className={cn("inline-flex min-w-0 max-w-[40%]", stacked && "text-warning-foreground")}><BranchLabel name={detail.base} /></span></Tooltip>;
+	// Opens on a click: the panel holds writes, so a pointer passing over the header must not open it.
 	return (
-		<Popover openOnHover delay={0} closeDelay={120}>
+		<Popover>
 			<PopoverTrigger
 				render={
 					<button type="button" aria-label={`${detail.base}, behind by ${detail.behindBy} ${detail.behindBy === 1 ? "commit" : "commits"}`}
-						className="inline-flex min-w-0 max-w-[40%] shrink-0 cursor-help items-center gap-1 rounded-sm text-warning-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring">
+						className="inline-flex min-w-0 max-w-[40%] shrink-0 items-center gap-1 rounded-sm text-warning-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring">
 						<BranchLabel name={detail.base} /><IconExclamationTriangle className="size-3.5 shrink-0" />
 					</button>
 				}
@@ -119,12 +126,10 @@ interface DetailHeaderProps {
 	headingRef: RefObject<HTMLHeadingElement | null>;
 	cwd: string | null;
 	condensed: boolean;
-	/** The version the **Code** tab reads the file list again on, which the size's read of it shares. */
-	version: unknown;
 	foldRef: RefObject<HTMLDivElement | null>;
 }
 
-export function DetailHeader({ pr, detail, stack, others, sessions, onOpen, onPick, quick, rebase, ask, onSave, send, onMergeQueued, placement, headingRef, cwd, condensed, version, foldRef }: DetailHeaderProps) {
+export function DetailHeader({ pr, detail, stack, others, sessions, onOpen, onPick, quick, rebase, ask, onSave, send, onMergeQueued, placement, headingRef, cwd, condensed, foldRef }: DetailHeaderProps) {
 	const { allowed, method, pick, queued, merging, pending, merge, cancel } = useMergeController({ pr, target: detail, onQueued: onMergeQueued, onCancelled: onMergeQueued });
 	const control = detail ? primaryControl(detail, method, queued?.method ?? null) : { kind: "none" as const };
 	const confirm = useInlineConfirm(`${prKey(pr)}:${detail?.headOid}:${method}`);
@@ -134,7 +139,7 @@ export function DetailHeader({ pr, detail, stack, others, sessions, onOpen, onPi
 	const [StateIcon, tone] = STATE_ICON[state];
 	const busy = useBusy(pr, quick.pending);
 	const badgeText = queued?.state.kind === "failed" ? "Merge stopped" : queued && awaitsApproval(queued) ? "Merges when approved" : queued && `Auto-merge (${MERGE_METHOD_LABELS[queued.method].toLowerCase()})`;
-	const badge = queued && <Tooltip content={queuedMergeText(queued)}><span role="status" className={cn(HEADER_BADGE, "font-medium", queued.state.kind === "failed" ? "border-destructive/32 bg-destructive/10 text-destructive-foreground" : "border-blue-500/32 bg-blue-500/10 text-blue-700 dark:border-blue-400/32 dark:bg-blue-400/15 dark:text-blue-300")}><IconMerged className="size-3.5" /><span className={ACTION_LABEL}>{badgeText}</span></span></Tooltip>;
+	const badge = queued && <Tooltip content={queuedMergeText(queued)}><span role="status" className={cn(HEADER_BADGE, "font-medium", queued.state.kind === "failed" ? "border-destructive/32 bg-destructive/10 text-destructive-foreground" : "border-info/32 bg-info/10 text-info-foreground")}><IconMerged className="size-3.5" /><span className={ACTION_LABEL}>{badgeText}</span></span></Tooltip>;
 	const mergeLabel = confirm.isArmed("merge") ? "Confirm merge?" : control.kind === "enable-auto-merge" ? `${method ? MERGE_METHOD_LABELS[method] : "Merge"} when ready` : method ? MERGE_METHOD_LABELS[method] : "Merge";
 	const stacked = !!detail && stack.length > 0 && stack.at(-1)?.number !== pr.number;
 	const branches = detail && (
@@ -146,11 +151,8 @@ export function DetailHeader({ pr, detail, stack, others, sessions, onOpen, onPi
 	);
 	const stats = detail && (
 		<span className="ml-auto inline-flex shrink-0 items-center justify-end gap-2">
-			<span aria-label={`${detail.changedFiles} changed files`} className="inline-flex min-w-16 items-center justify-end gap-1.5 tabular-nums">
-				<IconDifferenceModified className={condensed ? "size-3" : "size-3.5"} />
-				{detail.changedFiles} <span className="@max-[30rem]/pr-header:hidden">{detail.changedFiles === 1 ? "file" : "files"}</span>
-			</span>
-			<ChangeSize pr={pr} detail={detail} version={version} condensed={condensed} />
+			<FileCount detail={detail} condensed={condensed} />
+			<SourceLineCounts source={detail.source} all={{ added: detail.additions, removed: detail.deletions }} className={condensed ? "text-2xs" : "text-xs"} />
 		</span>
 	);
 	const layer = stack.length - stack.findIndex(member => samePullRequest(member, pr));
@@ -215,12 +217,12 @@ export function DetailHeader({ pr, detail, stack, others, sessions, onOpen, onPi
 					<Tooltip content={mergeLabel} forceOpen={confirm.isArmed("merge") ? false : undefined} contentClassName="pointer-events-none">
 						<Button size="xs" variant="primary" className={ACTION_BUTTON} leadingIcon={IconMerged} aria-label={mergeLabel}
 							loading={merging} disabled={!!queued} {...confirm.props("merge", merge)}>
-							<span className={ACTION_LABEL}>{merging ? "Merging..." : mergeLabel}</span>
+							<span className={ACTION_LABEL}>{merging ? "Merging…" : mergeLabel}</span>
 						</Button>
 					</Tooltip>
 				)}
 				<PullRequestMenu pr={pr} state={detail?.state ?? null} quick={quick} rebase={rebase} ask={ask} onState={to => onSave({ field: "state", state: to }, { state: to })} onApprove={approvable ? () => approve.run() : undefined}
-					merge={{ allowed, method, onPick: pick, queued, onCancel: cancel.run }} pending={pending} label="More pull request actions" />
+					merge={{ allowed, method, onPick: pick, queued, onCancel: cancel.run }} keys={["pullRequestOnGitHub", "copyPullRequestLink", "copyPullRequestNumber"]} pending={pending} label="More pull request actions" shortcut="pullRequestActions" />
 			</div>
 			<div className={cn("col-span-2 grid transition-[grid-template-rows] duration-200 ease-out motion-reduce:transition-none", condensed ? "grid-rows-[1fr]" : "grid-rows-[0fr]")}>
 				<div data-condensed className={cn("min-h-0 overflow-hidden transition-[opacity,transform] duration-150 motion-reduce:transition-none", condensed ? "translate-y-0 opacity-100 delay-50" : "translate-y-1 opacity-0 duration-100")} inert={!condensed}>
@@ -235,7 +237,7 @@ export function DetailHeader({ pr, detail, stack, others, sessions, onOpen, onPi
 			<div className={cn("col-span-2 grid transition-[grid-template-rows] duration-200 ease-out motion-reduce:transition-none", condensed ? "grid-rows-[0fr]" : "grid-rows-[1fr]")}>
 				<div ref={foldRef} className={cn("min-h-0 overflow-hidden transition-[opacity,transform] duration-150 motion-reduce:transition-none", condensed ? "-translate-y-1 opacity-0 duration-100" : "translate-y-0 opacity-100 delay-50")} inert={condensed}>
 					<div className="mt-1 min-w-0 px-4 pb-4">
-						{detail ? <TitleEditor detail={detail} headingRef={headingRef} placement={placement} send={send} /> : <h1 ref={headingRef} tabIndex={-1} className="text-base font-medium">{pullRequestName(pr)}</h1>}
+						{detail ? <TitleEditor detail={detail} headingRef={headingRef} placement={placement} onSave={onSave} /> : <h1 ref={headingRef} tabIndex={-1} className="text-base font-medium">{pullRequestName(pr)}</h1>}
 						{detail && <>
 							<div className="mt-2 flex min-h-5 min-w-0 items-center gap-2 text-xs text-muted-foreground"><span className="flex min-w-0 items-center gap-1.5"><Avatar person={detail.author} label={`Opened by ${detail.author.login}`} /><span className="truncate text-foreground">{detail.author.login}</span></span><span aria-hidden className="text-muted-foreground/50">·</span><Tooltip content={`Updated ${new Date(detail.updatedAt).toLocaleString()}`}><span className="shrink-0">updated {age(detail.updatedAt)} ago</span></Tooltip><CopyableCode value={`gh pr checkout ${pr.number}`} label="Copy checkout command" className="ml-auto font-mono" /></div>
 							<div className="mt-4 flex min-h-5 min-w-0 items-center gap-2 text-xs text-muted-foreground">{branches}{stats}</div>
@@ -248,14 +250,22 @@ export function DetailHeader({ pr, detail, stack, others, sessions, onOpen, onPi
 }
 
 /**
- * The lines the pull request adds and removes in its source files, once its file list reads in the same read as the
- * **Code** tab's; every file's lines meanwhile, or when GitHub lists only part of the files.
+ * How many source files the pull request changes, the files its line count covers, with the tests, lockfiles and
+ * generated files left out named on hover; every changed file when GitHub lists only some of them.
  */
-function ChangeSize({ pr, detail, version, condensed }: { pr: PullRequest; detail: PullRequestDetail; version: unknown; condensed: boolean }) {
-	const read = pullRequestFilesRead(pr, detail, version);
-	const files = useRead<PullRequestChanges>(read.url, read.version).data?.files;
-	const source = files && files.length >= detail.changedFiles ? sourceLines(files).source : null;
-	return <SourceLineCounts source={source} all={{ added: detail.additions, removed: detail.deletions }} className={condensed ? "text-2xs" : "text-xs"} />;
+function FileCount({ detail, condensed }: { detail: PullRequestDetail; condensed: boolean }) {
+	const count = detail.source?.files ?? detail.changedFiles;
+	const others = detail.source?.others ?? 0;
+	const label = `${count} changed ${detail.source ? "source " : ""}${count === 1 ? "file" : "files"}`;
+	const detailText = !detail.source ? `${label}, tests, lockfiles and generated files included` : others > 0 ? `${label}; ${others} test, lockfile or generated ${others === 1 ? "file" : "files"} left out` : label;
+	return (
+		<Tooltip content={detailText}>
+			<span aria-label={label} className="inline-flex min-w-16 items-center justify-end gap-1.5 tabular-nums">
+				<IconDifferenceModified className={condensed ? "size-3" : "size-3.5"} />
+				{count} <span className="@max-[30rem]/pr-header:hidden">{count === 1 ? "file" : "files"}</span>
+			</span>
+		</Tooltip>
+	);
 }
 
 /** What the pull request is busy with, beside its primary action, as the queued merge's badge; a narrow header shows only the spinner. */

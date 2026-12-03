@@ -1,4 +1,6 @@
-import { useState } from "react";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { useStoredState } from "../stored-state";
+import { Section } from "./settings/editor";
 import { Aurora } from "@/components/dithercn/aurora";
 import { BlackHole } from "@/components/dithercn/black-hole";
 import { DitherGlobe } from "@/components/dithercn/dither-globe";
@@ -25,37 +27,38 @@ const STORAGE_KEY = "omp-agents.new-session-backdrop";
 
 const isBackdrop = (value: string | null): value is BackdropName => value !== null && Object.hasOwn(BACKDROPS, value);
 
-const readBackdrop = (): BackdropName => {
-	const stored = localStorage.getItem(STORAGE_KEY);
-	return isBackdrop(stored) ? stored : "retro-grid";
-};
+const decodeBackdrop = (stored: string | null): BackdropName => (isBackdrop(stored) ? stored : "retro-grid");
+
+const BACKDROP_ITEMS = Object.entries(BACKDROPS).map(([value, { label }]) => ({ value: value as BackdropName, label }));
 
 // A scene fills the page's lower part and fades out under the title.
 const STRIP_BOX = "pointer-events-none absolute inset-x-0 bottom-0 -z-10 h-[40%] opacity-70 [mask-image:linear-gradient(to_bottom,transparent,black_35%)]";
 // An object such as the globe sits whole behind the page, faded so the title stays readable.
 const CENTRED_BOX = "pointer-events-none absolute inset-0 -z-10 opacity-40";
 
-/** The new session page's dither backdrop, and the header select that picks it; the pick persists in this browser. */
-export function useNewSessionBackdrop(pillClassName: string) {
-	const [name, setName] = useState(readBackdrop);
-	const backdrop = <div aria-hidden>{BACKDROPS[name].draw("centred" in BACKDROPS[name] ? CENTRED_BOX : STRIP_BOX)}</div>;
-	const picker = (
-		<select
-			aria-label="Background"
-			value={name}
-			onChange={event => {
-				if (!isBackdrop(event.target.value)) return;
-				localStorage.setItem(STORAGE_KEY, event.target.value);
-				setName(event.target.value);
-			}}
-			className={pillClassName}
-		>
-			{Object.entries(BACKDROPS).map(([value, { label }]) => (
-				<option key={value} value={value}>
-					{label}
-				</option>
-			))}
-		</select>
+/** The new session page's dither backdrop, which Settings › Preferences picks; the pick persists in this browser. */
+export function NewSessionBackdrop() {
+	const [name] = useStoredState(STORAGE_KEY, decodeBackdrop);
+	return <div aria-hidden>{BACKDROPS[name].draw("centred" in BACKDROPS[name] ? CENTRED_BOX : STRIP_BOX)}</div>;
+}
+
+/** Settings › Preferences' Background: which backdrop the new session page draws. */
+export function BackdropSection() {
+	const [name, setName] = useStoredState(STORAGE_KEY, decodeBackdrop);
+	return (
+		<Section title="Background" meta="The animated scene behind the new session page. Saved in this browser.">
+			<Select<BackdropName> items={BACKDROP_ITEMS} value={name} onValueChange={next => next && setName(next)}>
+				<SelectTrigger aria-label="Background" className="w-fit">
+					<SelectValue />
+				</SelectTrigger>
+				<SelectContent>
+					{BACKDROP_ITEMS.map(({ value, label }) => (
+						<SelectItem key={value} value={value}>
+							{label}
+						</SelectItem>
+					))}
+				</SelectContent>
+			</Select>
+		</Section>
 	);
-	return { backdrop, picker };
 }

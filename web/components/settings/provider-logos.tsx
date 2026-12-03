@@ -127,7 +127,7 @@ export function ProviderLogo({ id, name }: { id: string; name: string }) {
 	return (
 		<span aria-hidden className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-surface-5 text-foreground shadow-surface-2">
 			{logo === undefined ? (
-				<span className="text-[13px] font-medium text-muted-foreground">{name.charAt(0).toUpperCase()}</span>
+				<span className="text-sm font-medium text-muted-foreground">{name.charAt(0).toUpperCase()}</span>
 			) : (
 				<BrandMark logo={logo} className="size-4" />
 			)}

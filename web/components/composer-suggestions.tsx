@@ -14,6 +14,7 @@ import { cn } from "@/lib/utils";
 import { activityControl } from "../activity";
 import { chordLabel, IS_MAC, modHeld } from "../shortcuts";
 import { Kbd } from "./kbd";
+import { QUICK_TOOLTIP_DELAY, Tooltip } from "@/components/ui/tooltip";
 
 const NONE: ReadonlySet<string> = new Set();
 const SEND_KEY = chordLabel({ key: "Enter" });
@@ -180,11 +181,11 @@ function SuggestionRow({ label, index, active, marked, optionId, registerItem, o
 				<Kbd size="sm">{EDIT_KEY}</Kbd> edit
 				<Kbd size="sm">{MARK_KEY}</Kbd>click mark
 			</span>
+			<Tooltip content="Edit before sending" shortcut={[EDIT_KEY]} delayDuration={QUICK_TOOLTIP_DELAY}>
 			<button
 				{...activityControl("composer-suggestions.edit")}
 				type="button"
 				aria-label={`Edit: ${label}`}
-				title={`Edit before sending (${EDIT_KEY})`}
 				onMouseDown={event => event.preventDefault()}
 				onClick={event => {
 					event.stopPropagation();
@@ -198,6 +199,7 @@ function SuggestionRow({ label, index, active, marked, optionId, registerItem, o
 			>
 				<PencilIcon size={13} className="icon-shapes:stroke-[2.5]" />
 			</button>
+			</Tooltip>
 		</Row>
 	);
 }

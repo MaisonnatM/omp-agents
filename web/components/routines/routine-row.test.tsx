@@ -51,7 +51,6 @@ test("a queued run the server holds says why it waits instead of running, and sa
 	const queued = rowHtml({ kind: "queued" });
 	expect(queued).toContain("Queued");
 	expect(queued).not.toContain("Running…");
-	expect(queued).not.toContain("routine-progress");
-	expect(rowHtml({ kind: "sending" })).toContain("routine-progress");
+	expect(rowHtml({ kind: "sending" })).toContain("Running…");
 	expect(rowHtml({ kind: "sending" }, reason)).not.toContain("Waiting for memory");
 });

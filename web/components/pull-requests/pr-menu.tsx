@@ -1,13 +1,14 @@
-import { IconArrowRotateClockwise, IconBook, IconBubbleQuestion, IconChainLink1, IconCheckmark1, IconCrossMedium, IconDotGrid1x3Horizontal, IconDraft, IconGroup1, IconMerged, IconPullRequest, IconPullRequestClosedSimple, IconSquareBehindSquare1, IconZap } from "central-icons";
+import { IconArrowRotateClockwise, IconBook, IconBubbleQuestion, IconChainLink1, IconCheckmark1, IconCrossMedium, IconDotGrid1x3Horizontal, IconDraft, IconMerged, IconPullRequest, IconPullRequestClosedSimple, IconSquareBehindSquare1, IconZap } from "central-icons";
+import type { ReactElement } from "react";
 import { askPrompt, explainPrompt } from "../../../src/pull-request-actions";
 import { type PullRequest, type PullRequestDetail, type PullRequestSummary, prKey, pullRequestUrl, type SettableState } from "../../../src/shared/github";
 import type { QueuedMerge } from "../../../src/shared/merge-queue";
 import { MERGE_METHOD_LABELS, type MergeMethod } from "../../../src/shared/source-control";
 import { Button } from "@/components/ui/button";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger, MenuItem, MenuLinkItem, MenuRadioGroup, MenuRadioItem, MenuSeparator, MenuSubmenu, MenuSubmenuContent, MenuSubmenuTrigger, MenuSwitchItem } from "@/components/ui/menu";
-import { Tooltip } from "@/components/ui/tooltip";
-import { cn } from "@/lib/utils";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger, MenuItem, MenuLinkItem, MenuRadioGroup, MenuRadioItem, MenuSeparator, MenuShortcut, MenuSwitchItem } from "@/components/ui/menu";
+import { QUICK_TOOLTIP_DELAY, Tooltip } from "@/components/ui/tooltip";
 import { activityControl } from "../../activity";
+import { type ShortcutId, shortcutLabels } from "../../shortcuts";
 import { appendToComposer, NEW_DRAFT_KEY } from "../../composer-drafts";
 import { rebaseApplies } from "../../../src/shared/rebase-order";
 import { useRebaseState } from "../../pull-request-rebases";
@@ -19,9 +20,7 @@ import { OrgIcon } from "../org-icon";
 import { Spinner } from "../spinner";
 import type { QuickActionsProps } from "../quick-actions";
 import { useDashboardActions } from "../dashboard-context";
-import { PersonPicture } from "./avatars";
 import { REBASE_WORDS } from "./busy";
-import { type PullRequestOptionsRead, type ReviewerChange, requestedLogins, reviewerChoices } from "./pr-fields";
 import { useMergeWhenApproved } from "./use-merge-controller";
 
 export interface HeaderMergeMenu {
@@ -38,12 +37,8 @@ export interface MenuRebase {
 	run: () => void;
 }
 
-/** The **Reviewers** submenu's pull request, the people its repository offers, and how a pick asks one for a review or withdraws it. */
-export interface MenuReviewers {
-	pr: Pick<PullRequestSummary, "author" | "reviewers">;
-	options: PullRequestOptionsRead;
-	onChange: (change: ReviewerChange) => void;
-}
+/** The keys the page binds to some of the menu's items for this pull request, which the menu shows beside them. */
+export type MenuKeys = readonly Extract<ShortcutId, "pullRequestOnGitHub" | "copyPullRequestLink" | "copyPullRequestNumber">[];
 
 /** **Explain this PR** and **Ask a question**: a new session in `cwd`, the pull request's checkout when one is known, whose draft names `pr`. */
 export interface MenuAsk {
@@ -60,7 +55,7 @@ export interface PullRequestMenuItemsProps {
 	onApprove?: () => void;
 	merge?: HeaderMergeMenu;
 	rebase?: MenuRebase | null;
-	reviewers?: MenuReviewers;
+	keys?: MenuKeys;
 	ask?: MenuAsk | null;
 	pending?: boolean;
 }
@@ -69,12 +64,14 @@ interface PullRequestMenuProps extends PullRequestMenuItemsProps {
 	open?: boolean;
 	onOpenChange?: (open: boolean) => void;
 	label: string;
+	/** The key that opens the menu here, which its tooltip shows. */
+	shortcut?: ShortcutId;
 }
 
-export function PullRequestMenu({ open, onOpenChange, label, ...items }: PullRequestMenuProps) {
+export function PullRequestMenu({ open, onOpenChange, label, shortcut, ...items }: PullRequestMenuProps) {
 	return (
 		<DropdownMenu open={open} onOpenChange={onOpenChange}>
-			<Tooltip content={label}>
+			<Tooltip content={label} shortcut={shortcut && shortcutLabels(shortcut)} delayDuration={QUICK_TOOLTIP_DELAY} forceOpen={open ? false : undefined}>
 				<DropdownMenuTrigger render={<Button variant="ghost-muted" size="icon-xs" aria-label={label} loading={items.quick.pending !== null || !!items.pending} />}><IconDotGrid1x3Horizontal /></DropdownMenuTrigger>
 			</Tooltip>
 			<DropdownMenuContent align="end" className="min-w-56">
@@ -84,35 +81,13 @@ export function PullRequestMenu({ open, onOpenChange, label, ...items }: PullReq
 	);
 }
 
-/** The **Reviewers** submenu: the people a review can be asked of, read when it first opens, each a pick that asks them or withdraws the request. */
-function ReviewersSubmenu({ pr, options, onChange }: MenuReviewers) {
-	const people = reviewerChoices(pr, options);
-	const requested = requestedLogins(pr.reviewers);
-	return (
-		<MenuSubmenu onOpenChange={next => { if (next) options.open(); }}>
-			<MenuSubmenuTrigger><IconGroup1 />Reviewers</MenuSubmenuTrigger>
-			<MenuSubmenuContent>
-				{people === null && <MenuItem disabled className={cn(options.error && "text-red-600 dark:text-red-400")}>{options.error ?? "Loading reviewers…"}</MenuItem>}
-				{people?.length === 0 && <MenuItem disabled>No one to ask</MenuItem>}
-				{people?.map(person => {
-					const on = requested.includes(person.login);
-					return (
-						<MenuItem key={person.login} closeOnSelect={false} onClick={() => onChange({ field: "reviewer", login: person.login, on: !on })}>
-							<PersonPicture person={person} />
-							<span className="truncate">{person.name ?? person.login}</span>
-							{person.name && <span className="flex-1 truncate text-muted-foreground">{person.login}</span>}
-							{on && <span className="sr-only">, review requested</span>}
-							<IconCheckmark1 className={cn("ml-auto", on ? "opacity-100" : "opacity-0")} />
-						</MenuItem>
-					);
-				})}
-			</MenuSubmenuContent>
-		</MenuSubmenu>
-	);
+/** A menu item's longer meaning, on hover beside the menu. */
+function Described({ description, children }: { description: string; children: ReactElement }) {
+	return <Tooltip content={description} side="left" delayDuration={QUICK_TOOLTIP_DELAY}>{children}</Tooltip>;
 }
 
 /** The pull request's actions, as its `⋯` menu and its row's right-click menu both list them. */
-export function PullRequestMenuItems({ pr, state, quick, onState, onApprove, merge, rebase, reviewers, ask, pending = false }: PullRequestMenuItemsProps) {
+export function PullRequestMenuItems({ pr, state, quick, onState, onApprove, merge, rebase, keys = [], ask, pending = false }: PullRequestMenuItemsProps) {
 	const { openNewSession } = useDashboardActions();
 	const draft = (on: MenuAsk, prompt: string): void => {
 		appendToComposer(NEW_DRAFT_KEY, prompt);
@@ -129,16 +104,18 @@ export function PullRequestMenuItems({ pr, state, quick, onState, onApprove, mer
 	const endLabel = confirm.isArmed(endAction) ? confirmLabel : state === "closed" ? "Reopen pull request" : "Close pull request";
 	return (
 		<>
-			{quick.actions.map(id => <MenuItem key={id} title={QUICK_ACTIONS[id].description} disabled={quick.pending !== null} onClick={() => quick.onRun(id)}><IconZap />{QUICK_ACTIONS[id].label}</MenuItem>)}
+			{quick.actions.map(id => <Described key={id} description={QUICK_ACTIONS[id].description}><MenuItem disabled={quick.pending !== null} onClick={() => quick.onRun(id)}><IconZap />{QUICK_ACTIONS[id].label}</MenuItem></Described>)}
 			{offersRebase && (
-				<MenuItem title="Rebase the branch on its base, run the repository's pre-push checks, and push it with --force-with-lease" disabled={rebasing !== null} onClick={rebase.run}>
-					{rebasing ? <Spinner /> : <IconArrowRotateClockwise />}
-					{rebasing ? REBASE_WORDS[rebasing].label : `Rebase on ${rebase.facts.base}`}
-				</MenuItem>
+				<Described description="Rebase the branch on its base, run the repository's pre-push checks, and push it with --force-with-lease">
+					<MenuItem disabled={rebasing !== null} onClick={rebase.run}>
+						{rebasing ? <Spinner /> : <IconArrowRotateClockwise />}
+						{rebasing ? REBASE_WORDS[rebasing].label : `Rebase on ${rebase.facts.base}`}
+					</MenuItem>
+				</Described>
 			)}
 			{ask && <>
-				<MenuItem title="Start a session that walks through its purpose, changes, and risks, without changing code" onClick={() => draft(ask, explainPrompt(ask.pr))}><IconBook />Explain this PR</MenuItem>
-				<MenuItem title="Start a session about it, with your question still to type" onClick={() => draft(ask, askPrompt(ask.pr))}><IconBubbleQuestion />Ask a question</MenuItem>
+				<Described description="Start a session that walks through its purpose, changes, and risks, without changing code"><MenuItem onClick={() => draft(ask, explainPrompt(ask.pr))}><IconBook />Explain this PR</MenuItem></Described>
+				<Described description="Start a session about it, with your question still to type"><MenuItem onClick={() => draft(ask, askPrompt(ask.pr))}><IconBubbleQuestion />Ask a question</MenuItem></Described>
 			</>}
 			{(quick.actions.length > 0 || offersRebase || !!ask) && <MenuSeparator />}
 			{changesState && merge && merge.allowed.length > 1 && <>
@@ -151,13 +128,12 @@ export function PullRequestMenuItems({ pr, state, quick, onState, onApprove, mer
 			{changesState && <MenuItem disabled={pending} onClick={() => onState(state === "draft" ? "open" : "draft")}>
 				{state === "draft" ? <IconPullRequest /> : <IconDraft />}{state === "draft" ? "Ready for review" : "Convert to draft"}
 			</MenuItem>}
-			{changesState && reviewers && <ReviewersSubmenu {...reviewers} />}
 			{changesState && <MergeWhenApprovedSwitch pr={pr} />}
 			{merge?.queued && (!merge.queued.whenApproved || merge.queued.state.kind === "failed") && <MenuItem disabled={pending} onClick={merge.onCancel}><IconCrossMedium />{merge.queued.state.kind === "failed" ? "Dismiss stopped merge" : "Cancel merge when ready"}</MenuItem>}
 			{(changesState || merge?.queued) && <MenuSeparator />}
-			<MenuLinkItem href={pullRequestUrl(pr)} target="_blank" rel="noreferrer"><OrgIcon org="github" className="size-4" />Open on GitHub</MenuLinkItem>
-			<MenuItem onClick={() => clipboard.run(pullRequestUrl(pr))}><IconChainLink1 />Copy link</MenuItem>
-			<MenuItem onClick={() => clipboard.run(`#${pr.number}`)}><IconSquareBehindSquare1 />Copy PR number</MenuItem>
+			<MenuLinkItem href={pullRequestUrl(pr)} target="_blank" rel="noreferrer"><OrgIcon org="github" className="size-4" />Open on GitHub<KeyHint id="pullRequestOnGitHub" keys={keys} /></MenuLinkItem>
+			<MenuItem onClick={() => clipboard.run(pullRequestUrl(pr))}><IconChainLink1 />Copy link<KeyHint id="copyPullRequestLink" keys={keys} /></MenuItem>
+			<MenuItem onClick={() => clipboard.run(`#${pr.number}`)}><IconSquareBehindSquare1 />Copy PR number<KeyHint id="copyPullRequestNumber" keys={keys} /></MenuItem>
 			{state && state !== "merged" && <>
 				<MenuSeparator />
 				<MenuItem variant={state === "closed" ? "default" : "destructive"} disabled={pending} closeOnSelect={confirm.isArmed(endAction)} aria-label={endLabel} {...confirm.props(endAction, () => onState(state === "closed" ? "open" : "closed"))}>
@@ -168,18 +144,24 @@ export function PullRequestMenuItems({ pr, state, quick, onState, onApprove, mer
 	);
 }
 
+/** The key that runs `id` beside its item, where the page binds it for this pull request. */
+function KeyHint({ id, keys }: { id: MenuKeys[number]; keys: MenuKeys }) {
+	return keys.includes(id) && <MenuShortcut>{shortcutLabels(id).join(" ")}</MenuShortcut>;
+}
+
 /** **Merge when approved**: the dashboard merges the pull request once it is approved and its checks pass. */
 function MergeWhenApprovedSwitch({ pr }: { pr: PullRequest }) {
 	const whenApproved = useMergeWhenApproved(pr);
 	return (
-		<MenuSwitchItem
-			{...activityControl("pull-requests.merge-when-approved")}
-			checked={whenApproved.on}
-			disabled={whenApproved.pending || whenApproved.blocked}
-			onCheckedChange={whenApproved.toggle}
-			title={whenApproved.blocked ? "A merge is already queued for this pull request" : "Merge it once it is approved and its checks pass"}
-		>
-			Merge when approved
-		</MenuSwitchItem>
+		<Described description={whenApproved.blocked ? "A merge is already queued for this pull request" : "Merge it once it is approved and its checks pass"}>
+			<MenuSwitchItem
+				{...activityControl("pull-requests.merge-when-approved")}
+				checked={whenApproved.on}
+				disabled={whenApproved.pending || whenApproved.blocked}
+				onCheckedChange={whenApproved.toggle}
+			>
+				Merge when approved
+			</MenuSwitchItem>
+		</Described>
 	);
 }

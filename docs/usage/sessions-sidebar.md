@@ -66,9 +66,10 @@
 - **Projects**, its own section at the top of the roster above the **Workspaces** label, holds a folder per open project with its live, interrupted, and pinned sessions from every workspace; such a session leaves **Pinned** and its workspace's folder.
   Click a project's name to open its page, and **+** beside **Projects** to start a new one; see [Projects](projects.md).
   **Move to project** in a row's menu puts the session in an open project, and **Remove from project** takes it out.
-- Under the **Workspaces** label each workspace is a folder that holds its live sessions, its idle ones first, then those running, then those waiting on subagents.
+- Under the **Workspaces** label each workspace is a folder that holds its live sessions, newest started first, so a row stays in place while its session's state changes.
   The folders that hold a session come first, then the others, each in the picker's order, so opening a session never moves a folder; eight show, or as many as hold a session, and **N more workspaces** shows the rest.
   Hovering a folder shows its **New session in** button, and a blue count after its name says how many of its sessions need you.
+  With one workspace picked, a count after the **Workspaces** label says how many sessions need you in the other workspaces, and the picker shows each workspace's own count.
   A pinned session stays under **Pinned** whatever its state.
   A live session whose subagents still run while its main agent's turn has ended, or sits only in a `wait` or `task` call waiting on them, counts as waiting on subagents until its turn ends with no subagent running, its main agent runs another tool or asks a question, or its last subagent finishes while its turn still runs.
   Thinking or writing between two `wait` calls keeps it waiting.
@@ -111,7 +112,7 @@
   The session details sidebar stops where the conversation would get narrower than 480 pixels, and takes its width back once the window or the sessions sidebar leaves room.
   With the edge focused, the arrow keys move it in steps (hold Shift for bigger steps), and Home and End jump to the narrowest and widest sizes.
   Double-click the edge to reset the width.
-  Resize handles show no tooltip on hover or while dragging.
+  Hovering any resize edge shows a tooltip with these gestures; it hides while you drag.
   The button at the right end of the sidebar's top row hides it: the sidebar slides shut and the button glides to the start of the header's tabs, where a click shows it again.
   Both sidebars slide open and shut in about a quarter second, or at once when the system asks for reduced motion.
   The session details sidebar's button stays at the end of the top-right pane's header, whether the sidebar is shown or hidden, and leaves with the sidebar while panes sit side by side.

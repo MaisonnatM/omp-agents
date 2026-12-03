@@ -34,7 +34,7 @@
   Its `resume_session` tool resumes the session as **Resume** does and can hand it a message to work on; a session that runs already just gets the message.
 - An agent can link another session in its reply; a click opens that session in the dashboard instead of a new tab.
 - The draft's composer has the model menu at its bottom left, as a running session's does, without its Fast row.
-  Extra usage is there, and it changes every session's fallback list, the same as in a running session.
+  Extra usage, which changes every session's fallback list, is in **Settings → Models**.
   Until you pick one, it names the `default` role's model, such as **Opus 5.5**, which is the model omp starts on without `--model`.
   It reads **Default model** only when no `default` role names a model you are connected to.
   Context and the model search work as in a running session, and the curated models come from the draft directory's config.

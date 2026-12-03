@@ -1,6 +1,7 @@
 /** The composer's completion popup for skills, commands, files, and other mentions, and the `useCompletion` hook that drives it. */
 import { IconChevronRightSmall } from "central-icons";
-import { type HTMLAttributes, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject, useId, useRef, useState } from "react";
+import { type HTMLAttributes, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject, useEffect, useId, useRef, useState } from "react";
+import { POPUP_MOTION } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
 import { activityControl } from "../activity";
 import { completionTrigger, type Trigger } from "../completion-trigger";
@@ -10,17 +11,34 @@ import { useSearchedPullRequests } from "../reads";
 import { useDashboardStatus, useMentionLists } from "./dashboard-context";
 import type { PromptEditorHandle } from "./prompt-editor";
 
-export function CompletionPopup({ id, sections, active, onPick, error }: {
+export function CompletionPopup({ id, sections, active, onActive, onPick, error, pending }: {
 	id: string;
 	sections: MenuSection[];
 	/** Among the options of every section, in order. */
 	active: number;
+	/** The pointer moved onto option `index`, which then is the one highlight the keys move on from. */
+	onActive: (index: number) => void;
 	onPick: (option: MenuOption) => void;
 	error: string | null;
+	/** The answer for what is typed now has not landed, so an empty list is not yet "No matches". */
+	pending: boolean;
 }) {
+	// The arrows can move the highlight past the list's fold; it scrolls into view.
+	useEffect(() => {
+		document.getElementById(`${id}-${active}`)?.scrollIntoView({ block: "nearest" });
+	}, [id, active]);
 	let index = 0;
 	return (
-		<div className="absolute inset-x-6 bottom-full z-30 mb-2 overflow-hidden rounded-xl border border-border bg-popover text-popover-foreground shadow-xl" aria-label="Completions">
+		<div
+			data-side="top"
+			className={cn(
+				"absolute inset-x-6 bottom-full z-30 mb-2 overflow-hidden rounded-xl border border-border bg-popover text-popover-foreground shadow-xl",
+				// A hand-placed panel has no data-starting-style, so `starting:` plays the shared popup motion, growing up from the caret's row.
+				POPUP_MOTION,
+				"[--transform-origin:bottom_left] starting:translate-y-2 starting:scale-95 starting:opacity-0",
+			)}
+			aria-label="Completions"
+		>
 			<div id={id} role="listbox" aria-label="Suggestions" className="max-h-64 overflow-y-auto p-1">
 				{sections.map((section, at) => (
 					<div
@@ -44,8 +62,12 @@ export function CompletionPopup({ id, sections, active, onPick, error }: {
 									id={`${id}-${optionIndex}`}
 									role="option"
 									aria-selected={optionIndex === active}
-									className="flex min-h-9 cursor-pointer items-center gap-2 rounded-lg px-2 text-sm text-muted-foreground hover:bg-accent hover:text-accent-foreground aria-selected:bg-accent aria-selected:text-accent-foreground"
+									className="flex min-h-9 cursor-pointer scroll-my-1 items-center gap-2 rounded-lg px-2 text-sm text-muted-foreground aria-selected:bg-accent aria-selected:text-accent-foreground"
 									onMouseDown={event => event.preventDefault()}
+									// A move, not an enter: the list scrolling under a resting pointer leaves the keys' highlight where it is.
+									onMouseMove={() => {
+										if (optionIndex !== active) onActive(optionIndex);
+									}}
 									onClick={() => onPick(option)}
 								>
 									<Icon size={16} aria-hidden="true" />
@@ -57,7 +79,7 @@ export function CompletionPopup({ id, sections, active, onPick, error }: {
 						})}
 					</div>
 				))}
-				{!sections.length && <p className="px-3 py-2 text-xs text-muted-foreground">{error ?? "No matches"}</p>}
+				{!sections.length && <p className="px-3 py-2 text-xs text-muted-foreground">{error ?? (pending ? "Searching…" : "No matches")}</p>}
 			</div>
 			<p className="border-t border-border px-3 py-1.5 text-[11px] text-muted-foreground">↑ ↓ navigate · Tab or Enter insert · Esc close</p>
 		</div>
@@ -71,8 +93,8 @@ interface MenuSource<T> {
 	setDraft: (text: string) => void;
 	/** What the text before `cursor` opens, or `null` for no list; it may send the request whose answer `list` shows. */
 	open: (text: string, cursor: number) => T | null;
-	/** The open list's sections, and what to say when it has none. */
-	list: (menu: T) => { sections: MenuSection[]; error: string | null };
+	/** The open list's sections, what to say when it has none, and whether the answer it waits on has landed. */
+	list: (menu: T) => { sections: MenuSection[]; error: string | null; pending?: boolean };
 }
 
 interface Completion {
@@ -96,7 +118,7 @@ export function useCompletionMenu<T>({ editorRef, draft, setDraft, open, list }:
 	const [menu, setMenu] = useState<T | null>(null);
 	const [active, setActive] = useState(0);
 	const popupId = useId();
-	const { sections, error } = menu === null ? { sections: [], error: null } : list(menu);
+	const { sections, error, pending = false } = menu === null ? { sections: [], error: null } : list(menu);
 	const options = sections.flatMap(section => section.options);
 	const shown = Math.min(active, options.length - 1);
 
@@ -114,7 +136,7 @@ export function useCompletionMenu<T>({ editorRef, draft, setDraft, open, list }:
 
 	const caret = (): number => editorRef.current?.selection().start ?? draft.length;
 	return {
-		popup: menu !== null && <CompletionPopup id={popupId} sections={sections} active={shown} error={error} onPick={pick} />,
+		popup: menu !== null && <CompletionPopup id={popupId} sections={sections} active={shown} onActive={setActive} error={error} pending={pending} onPick={pick} />,
 		onValueChange: text => {
 			setDraft(text);
 			suggest(text, editorRef.current?.selection().start ?? text.length);
@@ -187,11 +209,23 @@ export function useCompletion({ editorRef, draft, setDraft, completions, onCompl
 			return { trigger, reqId };
 		},
 		list: ({ trigger, reqId }) => {
-			const answer = completions && completions.reqId === reqId ? completions : null;
-			if (trigger.kind === "mention") return { sections: mentionMenu({ text: draft, token: trigger.token, data: { ...lists, pullRequestRepos }, composer, files: answer?.items ?? null }), error: answer?.error ?? null };
+			// Until the answer for what is typed now lands, the last answer stays, narrowed to what is typed, so the list never blinks to "No matches" mid-word.
+			const pending = reqId !== null && completions?.reqId !== reqId;
+			const answer = completions && (completions.reqId === reqId || pending) ? completions : null;
+			const typed = pending ? typedWord(draft, trigger).toLowerCase() : "";
+			const items = (answer?.items ?? []).filter(item => !typed || item.label.toLowerCase().includes(typed));
+			const error = pending ? null : (answer?.error ?? null);
+			if (trigger.kind === "mention") return { sections: mentionMenu({ text: draft, token: trigger.token, data: { ...lists, pullRequestRepos }, composer, files: answer ? items : null }), error, pending };
 			// omp answers `/` with a `skill:` row besides its commands, and `/skill:` with skills only; each list keeps its own kind.
-			const items = (answer?.items ?? []).filter(item => item.kind === trigger.kind);
-			return { sections: items.length ? [{ title: null, options: items.map(completionOption) }] : [], error: answer?.error ?? null };
+			const own = items.filter(item => item.kind === trigger.kind);
+			return { sections: own.length ? [{ title: null, options: own.map(completionOption) }] : [], error, pending };
 		},
 	});
+}
+
+/** The word a trigger completes, as typed so far: after the `/`, the `$`, or the `@` and its prefix, quote dropped. */
+function typedWord(draft: string, trigger: Trigger): string {
+	if (trigger.kind === "mention") return trigger.token.body.replace(/^"/, "");
+	const from = trigger.kind === "skill" ? trigger.start + 1 : draft.indexOf("/") + 1;
+	return /^[^\s]*/.exec(draft.slice(from))?.[0] ?? "";
 }

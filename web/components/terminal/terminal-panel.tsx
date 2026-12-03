@@ -3,7 +3,7 @@ import { IconChevronDownSmall, IconCrossMedium, IconPlusSmall } from "central-ic
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { TerminalInfo } from "../../../src/shared/terminals";
 import { Button } from "@/components/ui/button";
-import { Tooltip } from "@/components/ui/tooltip";
+import { QUICK_TOOLTIP_DELAY, Tooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { getJson } from "../../api";
 import { folderName } from "../../labels";
@@ -160,10 +160,12 @@ export function TerminalPanel({ panel, cwd }: TerminalPanelProps) {
 						const closing = tab.state.phase === "closing";
 						return (
 							<div key={tab.key} className={cn("flex shrink-0 items-center rounded-md text-xs", selected ? "bg-muted text-foreground" : "text-muted-foreground hover:bg-muted/60")}>
-								<button type="button" role="tab" aria-selected={selected} title={dir} onClick={() => setActive(tab.key)} className="max-w-48 truncate rounded-md py-1 pr-1 pl-2 outline-none focus-visible:ring-2 focus-visible:ring-ring">
-									{name}
-									{tab.state.phase === "disconnected" && " (disconnected)"}
-								</button>
+								<Tooltip content={dir} delayDuration={QUICK_TOOLTIP_DELAY}>
+									<button type="button" role="tab" aria-selected={selected} onClick={() => setActive(tab.key)} className="max-w-48 truncate rounded-md py-1 pr-1 pl-2 outline-none focus-visible:ring-2 focus-visible:ring-ring">
+										{name}
+										{tab.state.phase === "disconnected" && " (disconnected)"}
+									</button>
+								</Tooltip>
 								<Tooltip content={closing ? "Ending its shell…" : "Close the terminal, ending its shell"}>
 									<button
 										type="button"
@@ -194,7 +196,7 @@ export function TerminalPanel({ panel, cwd }: TerminalPanelProps) {
 				</Tooltip>
 			</div>
 			{inventory.state === "failed" && (
-				<div role="alert" className="flex items-center gap-2 px-2 pt-1 text-xs text-red-600 dark:text-red-400">
+				<div role="alert" className="flex items-center gap-2 px-2 pt-1 text-xs text-destructive-foreground">
 					<span className="min-w-0 truncate">Cannot read the running shells: {inventory.error}</span>
 					<Button variant="secondary" size="compact" onClick={() => setInventory(LOADING_TABS)}>
 						Try again

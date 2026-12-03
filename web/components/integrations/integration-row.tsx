@@ -1,6 +1,6 @@
 /** The building blocks of an integration row: its brand tile, the list surface, the row itself, and its callouts. */
 import type { IconComponent } from "@/lib/icon-context";
-import type { ReactNode } from "react";
+import { type ReactNode, useRef } from "react";
 import { cn } from "@/lib/utils";
 import { SiteIcon } from "../site-icon";
 import { type BrandLogo, BrandMark } from "./brand-logos";
@@ -62,10 +62,10 @@ export function IntegrationRow({ name, mark, status, summary, meta, actions, chi
 				{mark}
 				<div className="min-w-0 flex-1">
 					<div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-						<h3 className="text-[13px] font-medium">{name}</h3>
+						<h3 className="text-sm font-medium">{name}</h3>
 						{status}
 					</div>
-					<p className="mt-0.5 text-[13px] text-pretty text-muted-foreground">{summary}</p>
+					<p className="mt-0.5 text-sm text-pretty text-muted-foreground">{summary}</p>
 					<div className="mt-1.5 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-muted-foreground">{meta}</div>
 				</div>
 				<div className="flex shrink-0 items-center gap-1.5">{actions}</div>
@@ -78,10 +78,22 @@ export function IntegrationRow({ name, mark, status, summary, meta, actions, chi
 /** A dot between two of a row's meta facts. */
 export const MetaDot = () => <span aria-hidden>·</span>;
 
+/**
+ * Whether each row counts as connected: as it was when the list first showed it, until `epoch` changes, so a sign-in
+ * or sign-out does not move the row to the other group under the pointer. A Refresh or a reopened page regroups.
+ */
+export function useHeldConnected<T>(items: readonly T[], keyOf: (item: T) => string, connected: (item: T) => boolean, epoch: unknown): (item: T) => boolean {
+	const held = useRef<{ epoch: unknown; byKey: Map<string, boolean> } | null>(null);
+	if (!held.current || !Object.is(held.current.epoch, epoch)) held.current = { epoch, byKey: new Map() };
+	const { byKey } = held.current;
+	for (const item of items) if (!byKey.has(keyOf(item))) byKey.set(keyOf(item), connected(item));
+	return item => byKey.get(keyOf(item)) ?? connected(item);
+}
+
 const TONE = {
-	info: "bg-blue-500/[0.06] text-blue-950 ring-blue-500/15 dark:text-blue-100 [&_svg]:text-blue-600 dark:[&_svg]:text-blue-400",
-	warning: "bg-amber-500/[0.08] text-amber-950 ring-amber-500/20 dark:text-amber-100 [&_svg]:text-amber-600 dark:[&_svg]:text-amber-400",
-	danger: "bg-red-500/[0.06] text-red-950 ring-red-500/15 dark:text-red-100 [&_svg]:text-red-600 dark:[&_svg]:text-red-400",
+	info: "bg-info-surface text-foreground ring-info/20 [&_svg]:text-info-foreground",
+	warning: "bg-warning-surface text-foreground ring-warning/20 [&_svg]:text-warning-foreground",
+	danger: "bg-destructive-light text-foreground ring-destructive/20 [&_svg]:text-destructive-foreground",
 };
 
 interface CalloutProps {
@@ -98,7 +110,7 @@ interface CalloutProps {
 /** A tinted note inside a row: a sign-in waiting on you, a question, or why the connection fails. */
 export function Callout({ tone, icon: Icon, role, label, action, children }: CalloutProps) {
 	return (
-		<div role={role} aria-label={label} className={cn("flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg px-3 py-2.5 text-[13px] ring-1 ring-inset", TONE[tone])}>
+		<div role={role} aria-label={label} className={cn("flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg px-3 py-2.5 text-sm ring-1 ring-inset", TONE[tone])}>
 			<div className="flex min-w-0 flex-1 basis-64 items-start gap-2.5">
 				<Icon className="mt-0.5 size-4 shrink-0" aria-hidden />
 				<div className="min-w-0 text-pretty">{children}</div>

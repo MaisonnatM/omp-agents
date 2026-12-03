@@ -1,3 +1,4 @@
+import { Tooltip } from "@/components/ui/tooltip";
 import { age } from "../labels";
 import { useMinute } from "../use-minute";
 
@@ -13,9 +14,6 @@ interface AgeProps {
 /** How long ago `at` was, counting up each minute on its own, so a row's age stays current between socket updates. */
 export function Age({ at, compact = false, exact = false, className }: AgeProps) {
 	useMinute();
-	return (
-		<span className={className} title={exact ? new Date(at).toLocaleString() : undefined}>
-			{age(at, { compact })}
-		</span>
-	);
+	const shown = <span className={className}>{age(at, { compact })}</span>;
+	return exact ? <Tooltip content={new Date(at).toLocaleString()}>{shown}</Tooltip> : shown;
 }

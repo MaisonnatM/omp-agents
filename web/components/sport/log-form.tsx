@@ -269,7 +269,7 @@ function Scale({ label, values, value, word, ends, tone, onPick }: ScaleProps) {
 					</Radio>
 				))}
 			</RadioGroup>
-			<p className="flex justify-between text-[11px] text-muted-foreground">
+			<p className="flex justify-between text-2xs text-muted-foreground">
 				{ends.map(end => <span key={end}>{end}</span>)}
 			</p>
 		</div>

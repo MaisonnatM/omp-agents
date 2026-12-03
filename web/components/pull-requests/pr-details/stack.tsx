@@ -75,13 +75,13 @@ function OtherRow({ pr, onPick }: { pr: LinkedPullRequest; onPick?: (pr: PullReq
 		<li className="flex items-center gap-2 py-1.5 pr-3 pl-3 text-sm">
 			{read.data ? <IconTip icon={STATE_ICON[read.data.state]} className="[&_svg]:size-3.5" /> : <IconPullRequest className="size-3.5 shrink-0 text-muted-foreground" />}
 			{onPick ? (
-				<button type="button" title={name} onClick={() => onPick(pr)} className="min-w-0 flex-1 truncate text-left underline-offset-2 hover:underline">
+				<Tooltip content={name}><button type="button" onClick={() => onPick(pr)} className="min-w-0 flex-1 truncate text-left underline-offset-2 hover:underline">
 					{label}
-				</button>
+				</button></Tooltip>
 			) : (
-				<a href={hashForPullRequests(pr)} title={name} className="min-w-0 flex-1 truncate underline-offset-2 hover:underline">
+				<Tooltip content={name}><a href={hashForPullRequests(pr)} className="min-w-0 flex-1 truncate underline-offset-2 hover:underline">
 					{label}
-				</a>
+				</a></Tooltip>
 			)}
 			<GithubLink pr={pr} />
 		</li>

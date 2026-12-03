@@ -117,6 +117,11 @@ export function usePageShortcuts(input: PageShortcutInput): ReadonlySet<Shortcut
 				if (!latest.current.page) return;
 				latest.current.showTab("sessions");
 			},
+			notifications: () => {
+				const { page, navigate } = latest.current;
+				if (page?.kind === "notifications") return;
+				navigate({ kind: "notifications" });
+			},
 			...moduleGoTo,
 			restore: () => {
 				const { page, maximized, layout, show } = latest.current;

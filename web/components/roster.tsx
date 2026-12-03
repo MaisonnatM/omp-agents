@@ -4,12 +4,12 @@ import { type ReactNode, useContext, useMemo, useState } from "react";
 import { awaitsScheduled, type EndCause, type PastSession, type RosterHost, stopOf, type View } from "../../src/shared/sessions";
 import type { Workspace } from "../../src/shared/workspaces";
 import { SidebarGroup, SidebarGroupAction, SidebarGroupActions, SidebarGroupLabel, SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "@/components/ui/sidebar";
-import { Tooltip } from "@/components/ui/tooltip";
+import { QUICK_TOOLTIP_DELAY, Tooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { needsYou } from "../attention";
 import { workspaceName } from "../../src/shared/workspaces";
 import { ALL_WORKSPACES, sessionsWaiting } from "../labels";
-import { pastRows, type ProjectGroup, type RosterFolder, rosterFolders, rowPlacement, type SidebarSessions, type WorkspaceGroup } from "../sessions";
+import { pastRows, type ProjectGroup, type RosterFolder, rosterFolders, rowPlacement, type SidebarSessions, type WorkspaceGroup, workspaceOf } from "../sessions";
 import { shortcutLabels, useShortcuts } from "../shortcuts";
 import { useStoredKeys, useStoredState } from "../stored-state";
 import { CommandPicker } from "./command-picker";
@@ -36,27 +36,61 @@ const GROUPS_SHOWN = 8;
 interface SidebarWorkspacePickerProps {
 	/** The workspaces, as {@link listWorkspaces} lists them. */
 	workspaces: Workspace[];
+	/** Every visible live session, whatever the picked workspace: the picker counts the ones waiting on you in each workspace. */
+	hosts: RosterHost[];
 	onPick: (cwd: string | null) => void;
 }
 
-/** The Workspaces section's label: scopes the roster to one directory's running and past sessions, or to all of them. */
-function SidebarWorkspacePicker({ workspaces, onPick }: SidebarWorkspacePickerProps) {
+/** How many sessions wait on you in each workspace, by its directory. */
+function waitingByWorkspace(hosts: RosterHost[]): Map<string, number> {
+	const counts = new Map<string, number>();
+	for (const host of hosts) {
+		if (!needsYou(host)) continue;
+		const { cwd } = workspaceOf(host);
+		counts.set(cwd, (counts.get(cwd) ?? 0) + 1);
+	}
+	return counts;
+}
+
+/** A count after a label, with its words for a screen reader; nothing at zero. */
+function WaitingPill({ count }: { count: number }) {
+	if (count === 0) return null;
+	return (
+		<>
+			<CountPill count={count} />
+			<span className="sr-only">{`, ${sessionsWaiting(count)}`}</span>
+		</>
+	);
+}
+
+/**
+ * The Workspaces section's label: scopes the roster to one directory's running and past sessions, or to all of them. Its
+ * trigger counts the sessions waiting on you in the other workspaces, which the scoped roster hides, and each item its own.
+ */
+function SidebarWorkspacePicker({ workspaces, hosts, onPick }: SidebarWorkspacePickerProps) {
 	const [open, setOpen] = useState(false);
 	const current = useDashboardStatus().scope.workspace;
 	useShortcuts({ workspace: () => setOpen(shown => !shown) });
 	const selected = workspaces.find(workspace => workspace.cwd === current);
 	const label = selected ? workspaceName(selected.cwdDisplay) : ALL_WORKSPACES;
+	const waiting = useMemo(() => waitingByWorkspace(hosts), [hosts]);
+	const elsewhere = current === null ? 0 : [...waiting].reduce((sum, [cwd, count]) => (cwd === current ? sum : sum + count), 0);
 	const pick = (cwd: string | null) => (): void => {
 		if (cwd !== current) onPick(cwd);
 	};
 
 	return (
 		<CommandPicker
-			trigger={selected ? label : "Workspaces"}
+			trigger={
+				<>
+					{selected ? label : "Workspaces"}
+					<WaitingPill count={elsewhere} />
+				</>
+			}
 			control="sidebar.workspace"
-			tooltip={selected?.cwdDisplay ?? ALL_WORKSPACES}
+			tooltip={elsewhere > 0 ? `${selected?.cwdDisplay ?? ALL_WORKSPACES}. ${sessionsWaiting(elsewhere)} in other workspaces` : (selected?.cwdDisplay ?? ALL_WORKSPACES)}
 			shortcut="workspace"
-			ariaLabel={`Show sessions from: ${label}`}
+			ariaLabel={`Show sessions from: ${label}${elsewhere > 0 ? `, ${sessionsWaiting(elsewhere)} in other workspaces` : ""}`}
 			className="h-6 min-w-0 gap-1 px-2 text-xs font-normal text-muted-foreground"
 			search={{ label: "Search workspaces" }}
 			width="md"
@@ -69,7 +103,15 @@ function SidebarWorkspacePicker({ workspaces, onPick }: SidebarWorkspacePickerPr
 					{
 						key: "workspaces",
 						heading: "Workspaces",
-						items: workspaceItems(workspaces, current, workspace => pick(workspace.cwd)()),
+						items: workspaceItems(workspaces, current, workspace => pick(workspace.cwd)()).map(item => ({
+							...item,
+							label: (
+								<span className="flex min-w-0 flex-1 items-center gap-2">
+									{item.label}
+									<WaitingPill count={waiting.get(item.value) ?? 0} />
+								</span>
+							),
+						})),
 					},
 				],
 			}}
@@ -94,14 +136,11 @@ function WorkspaceFolder({ folder: { group, rows }, name, open, onOpenChange, ch
 	const waiting = group.hosts.filter(needsYou).length;
 	return (
 		<SidebarGroup className="group/workspace py-0" collapsible={rows > 0} open={open} onOpenChange={onOpenChange}>
-			<SidebarGroupLabel icon={rows > 0 && open ? IconFolderOpen : IconFolder1} title={group.workspace.cwdDisplay} className="h-7 text-[13px] text-foreground/85 hover:text-foreground">
-				{name}
-				{waiting > 0 && (
-					<>
-						<CountPill count={waiting} />
-						<span className="sr-only">{`, ${sessionsWaiting(waiting)}`}</span>
-					</>
-				)}
+			<SidebarGroupLabel icon={rows > 0 && open ? IconFolderOpen : IconFolder1} className="h-7 text-[13px] text-foreground/85 hover:text-foreground">
+				<Tooltip content={group.workspace.cwdDisplay} side="right">
+					<span className="min-w-0 truncate">{name}</span>
+				</Tooltip>
+				<WaitingPill count={waiting} />
 			</SidebarGroupLabel>
 			{rows > 0 && (
 				<SidebarMenu aria-label={`omp sessions in ${name}`} className="ml-[15px] w-auto gap-px border-l border-border pl-1">
@@ -130,23 +169,19 @@ function ProjectFolder({ group: { project, hosts, past }, current, unread, child
 		<SidebarGroup className="p-0">
 			<SidebarGroupLabel
 				icon={IconFlag1}
-				title={project.goal || project.name}
 				render={<a href={hashForProject(project.id)} aria-current={current ? "page" : undefined} {...activityControl("projects.open")} />}
 				className={cn("h-7 rounded-md text-[13px] text-foreground/85 hover:bg-sidebar-accent hover:text-foreground", current && "bg-sidebar-accent font-medium text-foreground")}
 			>
-				{project.name}
+				<Tooltip content={project.goal || project.name} side="right">
+					<span className="min-w-0 truncate">{project.name}</span>
+				</Tooltip>
 				{unread && (
 					<>
 						<span className="size-1.5 shrink-0 rounded-full bg-primary" aria-hidden />
 						<span className="sr-only">, new activity</span>
 					</>
 				)}
-				{waiting > 0 && (
-					<>
-						<CountPill count={waiting} />
-						<span className="sr-only">{`, ${sessionsWaiting(waiting)}`}</span>
-					</>
-				)}
+				<WaitingPill count={waiting} />
 			</SidebarGroupLabel>
 			{rows > 0 && (
 				<SidebarMenu aria-label={`omp sessions in ${project.name}`} className="ml-[15px] w-auto gap-px border-l border-border pl-1">
@@ -202,6 +237,8 @@ interface RosterProps {
 	onPickWorkspace: (cwd: string | null) => void;
 	/** The workspaces, as {@link listWorkspaces} lists them, which the picker offers. */
 	workspaces: Workspace[];
+	/** Every visible live session, in every workspace, which the picker counts the waiting ones of. */
+	hosts: RosterHost[];
 	/** The sessions under the selected workspace that match `query`, less those in an open project. */
 	lists: SidebarSessions;
 	/** The open projects with their sessions of the sidebar; empty while Projects is off, which hides the section. */
@@ -256,10 +293,10 @@ function PinnedGroup({ pinned, open, showWorkspace, onTogglePin }: PinnedGroupPr
 }
 
 /**
- * The roster: each workspace holds its live sessions, the busy ones first, and Past lists the interrupted and ended ones,
- * even one on screen that Past does not show.
+ * The roster: each workspace holds its live sessions, newest started first so a row stays put while its status changes,
+ * and Past lists the interrupted and ended ones, even one on screen that Past does not show.
  */
-export function Roster({ workspaces, lists, projects, pinnedIds, groups, query, onQuery, onTogglePin, open, projectOpen, onPickWorkspace, routineSessionIds }: RosterProps) {
+export function Roster({ workspaces, hosts, lists, projects, pinnedIds, groups, query, onQuery, onTogglePin, open, projectOpen, onPickWorkspace, routineSessionIds }: RosterProps) {
 	const [modulesOff] = useModulesOff();
 	const { start, dismissStart } = useDashboardActions();
 	const { connected, starts: { resumeAll }, scope: { workspace } } = useDashboardStatus();
@@ -315,10 +352,10 @@ export function Roster({ workspaces, lists, projects, pinnedIds, groups, query, 
 			)}
 			<SidebarGroup className="gap-1 pt-4 pb-1">
 				<div className="flex h-6 min-w-0 items-center gap-0.5">
-					<SidebarWorkspacePicker workspaces={workspaces} onPick={onPickWorkspace} />
+					<SidebarWorkspacePicker workspaces={workspaces} hosts={hosts} onPick={onPickWorkspace} />
 					<SidebarGroupActions className="relative top-auto right-auto ml-auto h-6 shrink-0 pr-1.5">
 						{!searchShown && (
-							<Tooltip content="Search sessions" shortcut={shortcutLabels("sessionSearch")}>
+							<Tooltip content="Search sessions" shortcut={shortcutLabels("sessionSearch")} delayDuration={QUICK_TOOLTIP_DELAY}>
 								<SidebarGroupAction asChild>
 									<button type="button" aria-label="Search sessions" onClick={() => setSearching(true)}>
 										<IconMagnifyingGlass />
@@ -343,7 +380,7 @@ export function Roster({ workspaces, lists, projects, pinnedIds, groups, query, 
 					</SidebarGroupActions>
 				</div>
 				{resumeAll?.phase === "failed" && (
-					<p role="alert" className="flex items-start gap-2 rounded-md bg-red-500/10 px-2 py-1.5 text-xs text-red-600 dark:text-red-400">
+					<p role="alert" className="flex items-start gap-2 rounded-md bg-destructive/10 px-2 py-1.5 text-xs text-destructive-foreground">
 						<span className="min-w-0 flex-1">{resumeAll.error}</span>
 						<button type="button" className="shrink-0 underline-offset-2 hover:underline" onClick={() => dismissStart("resume-all")}>
 							Dismiss

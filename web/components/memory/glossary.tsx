@@ -3,6 +3,7 @@ import { IconBook, IconFolderOpen } from "central-icons";
 import { useRef, useState } from "react";
 import { everyWord } from "../../../src/shared/every-word";
 import type { GlossaryRepo, GlossaryTerm, GlossaryView } from "../../../src/shared/memory-page";
+import { Tooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { activityControl } from "../../activity";
 import { GLOSSARY_URL } from "../../api";
@@ -218,26 +219,33 @@ function TermTable({ caption, groups, entry, rowButtons, onOpen }: { caption: st
 						return (
 							<tr key={row.key} className={cn("relative h-10 border-b border-border/60 hover:bg-accent/50 has-[:focus-visible]:bg-accent/50", current && "bg-accent hover:bg-accent")}>
 								<td className="pr-2 pl-4">
-									<button
-										type="button"
-										ref={button => {
-											if (button) rowButtons.set(row.key, button);
-											else rowButtons.delete(row.key);
-										}}
-										title={row.term.term}
-										aria-current={current || undefined}
-										onClick={() => onOpen(row.key)}
-										className="block w-full min-w-0 truncate text-left font-medium outline-none after:absolute after:inset-0 focus-visible:after:ring-2 focus-visible:after:ring-ring focus-visible:after:ring-inset"
-										{...activityControl("memory.glossary.open")}
-									>
-										{row.term.term}
-									</button>
+									<Tooltip content={row.term.term}>
+										<button
+											type="button"
+											ref={button => {
+												if (button) rowButtons.set(row.key, button);
+												else rowButtons.delete(row.key);
+											}}
+											aria-current={current || undefined}
+											onClick={() => onOpen(row.key)}
+											className="block w-full min-w-0 truncate text-left font-medium outline-none after:absolute after:inset-0 focus-visible:after:ring-2 focus-visible:after:ring-ring focus-visible:after:ring-inset"
+											{...activityControl("memory.glossary.open")}
+										>
+											{row.term.term}
+										</button>
+									</Tooltip>
 								</td>
-								<td className="truncate px-2 text-muted-foreground @max-3xl:pr-4" title={preview(row.term.definition)}>
-									{preview(row.term.definition)}
+								<td className="px-2 text-muted-foreground @max-3xl:pr-4">
+									<Tooltip content={preview(row.term.definition)}>
+										<span className="block truncate">{preview(row.term.definition)}</span>
+									</Tooltip>
 								</td>
-								<td className={cn("truncate pr-4 pl-2 text-xs text-muted-foreground", NO_AVOID)} title={avoid}>
-									{avoid}
+								<td className={cn("pr-4 pl-2 text-xs text-muted-foreground", NO_AVOID)}>
+									{avoid && (
+										<Tooltip content={avoid}>
+											<span className="block truncate">{avoid}</span>
+										</Tooltip>
+									)}
 								</td>
 							</tr>
 						);

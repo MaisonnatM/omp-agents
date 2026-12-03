@@ -5,7 +5,7 @@ import type { ControlId } from "../../src/shared/activity";
 import { promptLabel } from "../../src/shared/prompt-files";
 import type { MessageQueue, WithdrawnMessage } from "../../src/shared/sessions";
 import { promptAuthor } from "../../src/shared/transcript";
-import { Tooltip } from "@/components/ui/tooltip";
+import { QUICK_TOOLTIP_DELAY, Tooltip } from "@/components/ui/tooltip";
 import { useIsTouch } from "@/hooks/use-is-touch";
 import { useRegionHeight } from "@/hooks/use-region-height";
 import { fontWeights } from "@/lib/font-weight";
@@ -86,7 +86,7 @@ interface RowAction {
 function RowActionButton({ action, text, isTouch }: { action: RowAction; text: string; isTouch: boolean }) {
 	const Icon = useIcon(action.icon);
 	return (
-		<Tooltip content={action.label} shortcut={action.shortcut} side="top">
+		<Tooltip content={action.label} shortcut={action.shortcut} side="top" delayDuration={QUICK_TOOLTIP_DELAY}>
 			<button
 				{...activityControl(action.control)}
 				type="button"
@@ -101,7 +101,7 @@ function RowActionButton({ action, text, isTouch }: { action: RowAction; text: s
 					"text-muted-foreground hover:text-foreground hover:bg-hover",
 					isTouch ? "opacity-100" : "opacity-0 group-hover/qrow:opacity-100 group-focus-within/qrow:opacity-100 focus-visible:opacity-100",
 					"transition-opacity duration-80 cursor-pointer outline-none",
-					"focus-visible:ring-1 focus-visible:ring-[color:var(--focus-ring,#6B97FF)]",
+					"focus-visible:ring-1 focus-visible:ring-[color:var(--focus-ring)]",
 				)}
 			>
 				<Icon size={13} className="icon-shapes:stroke-[2.5]" />
@@ -129,7 +129,7 @@ function QueuedRow({ item, index, total, reduceMotion, isTouch, onSendNow, onEdi
 	const actions: RowAction[] = [
 		{ icon: "arrow-up", label: "Send now", shortcut: shortcutLabels("steer"), run: onSendNow, control: "composer-queue.send-now" },
 		{ icon: "pencil", label: "Edit", shortcut: ["Enter"], run: onEdit, control: "composer-queue.edit" },
-		{ icon: "x", label: "Remove", run: onRemove, control: "composer-queue.remove" },
+		{ icon: "x", label: "Remove", shortcut: ["Delete"], run: onRemove, control: "composer-queue.remove" },
 	];
 
 	return (
@@ -161,7 +161,7 @@ function QueuedRow({ item, index, total, reduceMotion, isTouch, onSendNow, onEdi
 				"group/qrow flex items-center gap-2 rounded-lg bg-muted",
 				compactStep ? "h-7 px-2 text-[12px]" : "h-8 px-2.5 text-[13px]",
 				"text-foreground/85 select-none outline-none",
-				"focus-visible:ring-1 focus-visible:ring-[color:var(--focus-ring,#6B97FF)]",
+				"focus-visible:ring-1 focus-visible:ring-[color:var(--focus-ring)]",
 			)}
 			style={{ fontVariationSettings: fontWeights.normal }}
 		>

@@ -36,8 +36,9 @@ function useCountdown(expiresAt: number | null): number {
 	return expiresAt === null ? 0 : Math.max(0, expiresAt - now);
 }
 
-/** The QR of `url`, as SVG. */
+/** The QR of `url`, as SVG, dark on white in either theme, as a phone camera reads it best. */
 function Qr({ url }: { url: string }) {
+	// ui-slop-ignore: a phone camera reads the code best dark on white, in either theme.
 	return <span aria-label="Pairing code" role="img" className="inline-block size-48 shrink-0 rounded-md bg-white p-2 [&>svg]:size-full" dangerouslySetInnerHTML={{ __html: renderSVG(url, { ecc: "M" }) }} />;
 }
 
@@ -65,8 +66,16 @@ export function PhoneAccessTab({ active }: { active: boolean }) {
 		return () => controller.abort();
 	}, [active]);
 
+	// The switch shows the change at once; a refusal puts it back and says why.
 	const toggle = useAction(async (enabled: boolean) => {
-		setView(await putJson<PhoneAccessView>("/api/phone-access", { enabled }));
+		const before = view;
+		setView(current => current && { ...current, enabled });
+		try {
+			setView(await putJson<PhoneAccessView>("/api/phone-access", { enabled }));
+		} catch (err) {
+			setView(before);
+			throw err;
+		}
 		if (!enabled) setPairing(null);
 	}, null);
 	const pair = useAction(async () => {
@@ -76,7 +85,6 @@ export function PhoneAccessTab({ active }: { active: boolean }) {
 		setView(await putJson<PhoneAccessView>("/api/phone-access/devices", { id }));
 	}, null);
 
-	const pending = toggle.pending || pair.pending;
 	const shown = pairing && left > 0 ? pairing : null;
 	const minutes = Math.floor(left / 60_000);
 	const seconds = Math.floor((left % 60_000) / 1000);
@@ -86,7 +94,7 @@ export function PhoneAccessTab({ active }: { active: boolean }) {
 			<Section
 				title="Phone access"
 				meta="Open the dashboard on your own phone, through Tailscale, from anywhere. Off, nothing outside this Mac can reach it."
-				actions={<ToggleSwitch checked={view?.enabled ?? false} disabled={view === null || pending} onCheckedChange={checked => void toggle.run(checked)} aria-label="Phone access" />}
+				actions={<ToggleSwitch checked={view?.enabled ?? false} disabled={view === null} onCheckedChange={checked => void toggle.run(checked)} aria-label="Phone access" />}
 			>
 				{error && <ErrorText>{error}</ErrorText>}
 				{toggle.error && <ErrorText>{toggle.error}</ErrorText>}

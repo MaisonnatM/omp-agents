@@ -17,7 +17,7 @@ Each save keeps a version, so you can step back through what the agent changed.
   An SVG shows as an image, without its scripts, on a light gray ground, and Markdown reads as a document, in a centered column with larger headings and roomy lines.
   A click on an image inside an HTML page, or on an SVG, opens it over the whole window, where you can zoom and step through the page's other images with ← and →.
 - **Copy** copies the version's text, **Download** saves the file, and **Open in browser** opens it in a browser tab of its own; each names itself on hover.
-- The bar at the bottom steps through versions: the ‹ and › arrows show the older and newer one, and **Version N of M** opens a menu of every version, newest first, with its note and when it was saved.
+- The bar at the bottom steps through versions: the ‹ and › arrows, or [ and ] outside text fields while the sidebar shows, show the older and newer one, and **Version N of M** opens a menu of every version, newest first, with its note and when it was saved.
   Beside it, the shown version's note, then its kind, size, and save time, or **Go to latest** while an older version shows.
   Each new save shows the new version, even when you had picked an earlier one.
 - In a narrow sidebar, the name takes a row of its own above **Preview**, **Source**, and the actions; below 30rem **Preview** and **Source** keep only their icons and the bar drops the kind, size, and save time.

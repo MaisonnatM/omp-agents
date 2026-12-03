@@ -44,7 +44,7 @@ export function Header({ title, meta, status, alert = false, leading, trailing, 
 				</div>
 				<div className="ml-auto flex min-h-10 max-w-full shrink-0 flex-wrap items-center justify-end gap-3 gap-y-2 py-1.5">
 					{status !== undefined && (
-						<span className={cn("text-xs", alert ? "text-red-600 dark:text-red-400" : "text-muted-foreground")} data-status>
+						<span className={cn("text-xs", alert ? "text-destructive-foreground" : "text-muted-foreground")} data-status>
 							{status}
 						</span>
 					)}

@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
-import { hookPath, MAX_TRIGGER_DETAIL, newHookToken, type TriggerEvent } from "../routines";
+import { hookPath, MAX_TRIGGER_DETAIL, newHookToken, type Routine, type TriggerEvent } from "../routines";
 import { guardsFor } from "./http";
-import { MAX_HOOK_BODY, routineRoutes } from "./routine-routes";
+import { MAX_HOOK_BODY, routineHooks, routineRoutes } from "./routine-routes";
 import { webhookEvent } from "./routine-triggers";
 
 const token = newHookToken();
@@ -17,7 +17,7 @@ function hooks(refusal: string | null = null) {
 			if (refusal === null) started.push([id, event]);
 			return refusal;
 		},
-		output: (id, at) => (id === "r1" && at === 5 ? "ok\n" : null),
+		report: () => null,
 	});
 	const post = (path: string, body: string, headers: Record<string, string> = {}): Promise<Response> =>
 		Promise.resolve(routes["/api/routines/:id/hook/:token"]!.POST!(new Request(`http://127.0.0.1:4317${path}`, { method: "POST", body, headers: { host: "127.0.0.1:4317", ...headers } }), server));
@@ -53,17 +53,29 @@ describe("a routine's webhook", () => {
 	});
 });
 
-describe("a run's output", () => {
-	const routes = routineRoutes(guards, { hookToken: () => null, hook: () => null, output: (id, at) => (id === "r1" && at === 5 ? "ok\n" : null) });
+describe("a run's report", () => {
+	const routes = routineRoutes(guards, { hookToken: () => null, hook: () => null, report: (id, at) => (id === "r1" && at === 5 ? { output: "ok\n", reply: "Done." } : null) });
 	const get = (query: string, headers: Record<string, string> = { authorization: `Bearer ${"t".repeat(43)}` }): Promise<Response> =>
 		Promise.resolve(routes["/api/routines/output"]!.GET!(new Request(`http://127.0.0.1:4317/api/routines/output?${query}`, { headers: { host: "127.0.0.1:4317", ...headers } }), server));
 
-	test("answers what the run's command printed, 404 for no such run, and 401 without the dashboard's token", async () => {
+	test("answers what the run's command printed and its session's last reply, 404 for no such run, and 401 without the dashboard's token", async () => {
 		const response = await get("id=r1&at=5");
 		expect(response.status).toBe(200);
-		expect(await response.json()).toEqual({ output: "ok\n" });
+		expect(await response.json()).toEqual({ output: "ok\n", reply: "Done." });
 		expect((await get("id=r1&at=6")).status).toBe(404);
 		expect((await get("id=r1&at=5", {})).status).toBe(401);
+	});
+
+	test("a run that started a session reads that session's last reply; one that started none has no reply", () => {
+		const runs: Routine["runs"] = [
+			{ at: 2, outcome: { kind: "started", sessionId: "s1" }, errors: [], triggeredBy: [] },
+			{ at: 1, outcome: { kind: "started" }, errors: [], triggeredBy: [] },
+		];
+		const routine = { id: "r1", runs } as Routine;
+		const env = routineHooks({ value: [routine] }, () => true, { hook: async () => {} }, sessionId => (sessionId === "s1" ? "Shipped the fix." : null));
+		expect(env.report("r1", 2)).toEqual({ output: null, reply: "Shipped the fix." });
+		expect(env.report("r1", 1)).toEqual({ output: null, reply: null });
+		expect(env.report("r1", 3)).toBeNull();
 	});
 });
 

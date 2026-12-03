@@ -4,9 +4,11 @@ import type { KeyboardEvent } from "react";
 import { type Routine, runsHere } from "../../../src/routines";
 import type { Workspace } from "../../../src/shared/workspaces";
 import { Button } from "@/components/ui/button";
+import { Tooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { activityControl } from "../../activity";
 import { hashForRoutines } from "../../routing";
+import { shortcutLabels, useShortcuts } from "../../shortcuts";
 import { WorkspacePicker } from "../workspace-picker";
 import { RoutineListItem, stepIndex } from "./routine-row";
 
@@ -35,6 +37,19 @@ interface RoutinesSidebarProps {
 
 export function RoutinesSidebar({ filter, workspaces, routines, held, openId, className }: RoutinesSidebarProps) {
 	const runningHere = routines.filter(runsHere).length;
+	const openAt = routines.findIndex(routine => routine.id === openId);
+	// j and k open the next or previous routine, the first or last when none is open; Escape closes the open one.
+	const open = (by: 1 | -1): false | undefined => {
+		const target = routines[openAt < 0 ? (by === 1 ? 0 : routines.length - 1) : openAt + by];
+		if (!target) return false;
+		location.hash = hashForRoutines(filter, { kind: "open", id: target.id });
+	};
+	useShortcuts({
+		routinesNext: () => open(1),
+		routinesPrevious: () => open(-1),
+		routinesNew: () => void (location.hash = hashForRoutines(filter, { kind: "new" })),
+		routinesClose: () => (openId === null ? false : void (location.hash = hashForRoutines(filter))),
+	});
 	return (
 		<aside aria-labelledby="routines-sidebar-title" className={cn("flex min-h-0 flex-col border-r border-border", className)}>
 			<header className="space-y-2 border-b border-border px-3 py-3">
@@ -47,7 +62,9 @@ export function RoutinesSidebar({ filter, workspaces, routines, held, openId, cl
 							{runningHere} of {routines.length} on schedule
 						</p>
 					</div>
-					<Button {...activityControl("routines.new")} variant="outline" size="compact" leadingIcon={IconPlusSmall} render={<a href={hashForRoutines(filter, { kind: "new" })} />}>New</Button>
+					<Tooltip content="Make a new routine" shortcut={shortcutLabels("routinesNew")}>
+						<Button {...activityControl("routines.new")} variant="outline" size="compact" leadingIcon={IconPlusSmall} render={<a href={hashForRoutines(filter, { kind: "new" })} />}>New</Button>
+					</Tooltip>
 				</div>
 				<WorkspacePicker cwd={filter} workspaces={workspaces} onPick={next => (location.hash = hashForRoutines(next))} />
 			</header>

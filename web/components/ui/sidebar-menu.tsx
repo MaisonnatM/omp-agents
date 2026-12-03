@@ -427,7 +427,7 @@ const SidebarMenuAction = forwardRef<HTMLButtonElement, SidebarMenuActionProps>(
           "group-has-[>[data-sidebar=menu-badge]]/menu-item:right-8.5",
           sizeClasses.variant === "compact" ? "top-0.5" : "top-1",
           "hover:bg-hover hover:text-foreground transition-[color,background-color,opacity] duration-80",
-          "focus-visible:ring-1 focus-visible:ring-[color:var(--focus-ring,#6B97FF)]",
+          "focus-visible:ring-1 focus-visible:ring-[color:var(--focus-ring)]",
           // One icon size across the sidebar: row actions match the leading
           // icons and the section header's actions, all on the size ladder.
           // Thicken a bare icon's 1.5 stroke to 2 on hover, Button's

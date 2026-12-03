@@ -36,7 +36,7 @@ import { firstSessionFact } from "./get-started-model";
 import { DashboardSidebar, useSidebarPanels } from "./components/sidebar-panel";
 import { subjectOf } from "./components/subject";
 import { TerminalPanel, useTerminalPanel } from "./components/terminal/terminal-panel";
-import { ActivityVisibility, ToolsExpanded } from "./components/transcript";
+import { ActivityVisibility, ToolsExpanded } from "./components/activity-group";
 import { toasts } from "./components/toaster";
 import { routeOf } from "./dashboard-state";
 import { useOpenPullRequest } from "./open-pull-request";

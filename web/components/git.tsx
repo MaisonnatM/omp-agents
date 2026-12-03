@@ -11,19 +11,20 @@ import { useCopy } from "../use-copy";
 import { CommandPicker } from "./command-picker";
 import { toasts } from "./toaster";
 
-/** A branch label that keeps both ends visible when space runs out; `title` shows the full name where no tooltip does. */
+/** A branch label that keeps both ends visible when space runs out; `title` names the whole branch in a tooltip where none other does. */
 export function BranchLabel({ name, title = false, className }: { name: string; title?: boolean; className?: string }) {
 	let split = Math.ceil(name.length / 2);
 	const before = name.charCodeAt(split - 1);
 	if (before >= 0xd800 && before <= 0xdbff) split++;
-	return (
-		<span title={title ? name : undefined} className={cn("inline-flex min-w-0 max-w-full align-bottom", className)}>
+	const label = (
+		<span className={cn("inline-flex min-w-0 max-w-full align-bottom", className)}>
 			<span className="min-w-0 truncate">{name.slice(0, split)}</span>
 			<span className="flex min-w-0 justify-end overflow-hidden">
 				<span className="whitespace-nowrap">{name.slice(split)}</span>
 			</span>
 		</span>
 	);
+	return title ? <Tooltip content={name}>{label}</Tooltip> : label;
 }
 
 /**
@@ -142,9 +143,13 @@ export function BranchPicker({ checkout, choice, onChoose, disabled = false }: B
 							label: (
 								<>
 									<BranchLabel name={branch.name} title />
-									<span className="ml-auto shrink-0 text-xs text-muted-foreground" title={branch.worktree ?? undefined}>
-										{branch.name === checkout.branch ? "here" : branch.worktree ? folderName(branch.worktree) : "new worktree"}
-									</span>
+									{branch.worktree && branch.name !== checkout.branch ? (
+										<Tooltip content={branch.worktree}>
+											<span className="ml-auto shrink-0 text-xs text-muted-foreground">{folderName(branch.worktree)}</span>
+										</Tooltip>
+									) : (
+										<span className="ml-auto shrink-0 text-xs text-muted-foreground">{branch.name === checkout.branch ? "here" : "new worktree"}</span>
+									)}
 								</>
 							),
 							selected: branch.name === current && choice?.kind !== "new",

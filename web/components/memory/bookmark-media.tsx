@@ -13,8 +13,8 @@ export function MediaThumb({ media }: { media: XMedia }) {
 		<span className="relative size-10 shrink-0 overflow-hidden rounded-md border border-border bg-surface-5">
 			<img src={sized(media.url, "thumb")} alt="" loading="lazy" className="size-full object-cover" />
 			{media.kind !== "photo" && (
-				<span className="absolute inset-0 flex items-center justify-center bg-black/25">
-					<IconPlay aria-hidden className="size-3.5 text-white" />
+				<span className="absolute inset-0 flex items-center justify-center bg-scrim/25">
+					<IconPlay aria-hidden className="size-3.5 text-on-scrim" />
 				</span>
 			)}
 		</span>
@@ -38,7 +38,7 @@ function MediaItem({ media, fill }: { media: XMedia; fill: boolean }) {
 				muted={gif}
 				playsInline
 				preload="metadata"
-				className={cn("block bg-black", fit)}
+				className={cn("block bg-scrim", fit)}
 			/>
 		);
 	}

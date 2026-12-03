@@ -16,15 +16,17 @@ Every session in it gets that brief when it starts, so a new session knows where
 
 ## The project page
 
-- `#projects` lists every project in a table, open ones first and archived ones muted after them, with its status, a progress bar of its plan, how many of its sessions run, and its last update; click a name to open it.
+- `#projects` lists every project in a table, open ones first and archived ones muted after them, with its state, a progress bar of its plan, how many of its sessions run, and its last update; click a name to open it.
+  The state reads **Running** in blue while a session works on it, **Stalled** in amber when it has steps left and nothing runs, and **Done**, **No plan**, or **Archived** in gray.
+  Until the projects load, the table shows gray stand-ins for its rows.
   On a narrow page the status and sessions columns fold away.
 - An open project's page has an arrow back to the table, and its header says when it started, or when it was archived.
 - Edit the project's name and goal in place: Enter or leaving the field saves, Escape drops your edit.
-- Under them, a large percentage and a progress bar show how much of the plan is done, out of how many steps.
+- Under them, a large percentage and a progress bar show how much of the plan is done, out of how many steps; a step with sub-steps counts once per sub-step, not once more for itself.
 - **Up next** names the first step left to do that has no sub-step left under it and that no running session works on, with its number and its group: **Mark done** ticks it and moves the box to the step after it, opening that step's group, and **Start session** opens a new session in the project on it.
 - **Keep going**, a switch beside Up next, or by the progress once nothing is up next, hands a session its next step on its own: when a pull request a session opened, while working on a step, goes from draft to ready for review, that session takes the next step no other running session works on, a log line says so, and the session is told to start it.
   Nothing happens when no step is free; the dashboard checks your pull requests every few minutes, so a session can wait that long.
-- **Plan** is a checklist grouped by step: each step heads its group, with its sub-steps under it and a small bar of how many of them are done, such as 2/7. Groups with work left come first and finished ones go last.
+- **Plan** is a checklist grouped by step: each step heads its group, with its sub-steps under it and a small bar of how many of them are done, such as 2/7. Groups with work left come first and finished ones go last when the page opens; a group you finish meanwhile stays where it is.
 - Only the group holding the step up next starts open; its chevron opens or closes a group, and **Expand all** or **Collapse all** does every group at once.
 - Tick a step's box, click its text to edit it, remove it, or add one in the field at the plan's foot.
 - A step can hold sub-steps, one level deep: the plus button on a step's row opens its group and a field under it, where Enter adds one and Escape closes it.

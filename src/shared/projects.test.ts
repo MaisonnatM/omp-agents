@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { applyProjectChange, EMPTY_PROJECTS, keepGoingStep, MAX_PROJECT_LOG, parseProjectChange, parseProjectList, type Project, type ProjectChange, type ProjectList, type ProjectStep, stepGroups, stepNumbers, upNext } from "./projects";
+import { applyProjectChange, EMPTY_PROJECTS, keepGoingStep, MAX_PROJECT_LOG, parseProjectChange, parseProjectList, type Project, type ProjectChange, type ProjectList, type ProjectStep, planProgress, projectState, stepGroups, stepNumbers, upNext } from "./projects";
 
 function applyAll(list: ProjectList, changes: ProjectChange[]): ProjectList {
 	return changes.reduce((current, change) => {
@@ -323,5 +323,29 @@ describe("Keep going", () => {
 		expect(off.projects[0]).not.toHaveProperty("keepGoing");
 		expect(applyAll(off, [{ op: "set-keep-going", projectId: "p1", on: false }])).toBe(off);
 		expect(parseProjectList(JSON.parse(JSON.stringify(on)))).toEqual(on);
+	});
+});
+
+describe("planProgress and projectState", () => {
+	const plan: ProjectStep[] = [
+		{ id: "a", text: "A", done: false },
+		{ id: "a1", text: "A1", done: true, parentId: "a" },
+		{ id: "a2", text: "A2", done: false, parentId: "a", sessionId: "s1" },
+		{ id: "b", text: "B", done: true },
+	];
+	const project = (steps: ProjectStep[], extra: Partial<Project> = {}): Project => ({ id: "p", name: "P", goal: "", steps, decisions: [], log: [], sessionIds: [], createdAt: AT, ...extra });
+
+	test("a step with sub-steps counts once per sub-step, not once more for itself", () => {
+		expect(planProgress(plan)).toEqual({ done: 2, total: 3 });
+		expect(planProgress([])).toEqual({ done: 0, total: 0 });
+	});
+
+	test("a project runs while a session on it or on a step runs, stalls with steps left and none running, and is done once every step is", () => {
+		expect(projectState(project(plan), new Set(["s1"]))).toBe("running");
+		expect(projectState(project(plan, { sessionIds: ["s2"] }), new Set(["s2"]))).toBe("running");
+		expect(projectState(project(plan), new Set())).toBe("stalled");
+		expect(projectState(project(plan.map(step => ({ ...step, done: true }))), new Set())).toBe("done");
+		expect(projectState(project([]), new Set())).toBe("idle");
+		expect(projectState(project(plan, { archivedAt: AT }), new Set(["s1"]))).toBe("archived");
 	});
 });

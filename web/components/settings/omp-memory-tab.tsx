@@ -25,12 +25,12 @@ import { Tooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { ompMemoryUrl, putJson } from "../../api";
 import { type Editable, useEditableRead } from "../../editable-read";
-import { formatValue, ompSettingsFiles, valueOf } from "../../omp-settings";
+import { formatValue, ompSettingsFiles } from "../../omp-settings";
 import { type InlineConfirm, useInlineConfirm } from "../../use-inline-confirm";
 import { Age } from "../age";
 import { SearchField } from "../search-field";
 import { ToggleSwitch } from "../toggle-switch";
-import { type Editing, ErrorText, FileLink, LayerNotes, Section, saveAgentSetting, useSaving, writeOrReload } from "./editor";
+import { type Editing, ErrorText, FileLink, LayerNotes, LoadingRows, Section, usePendingSaves, useSaving, writeOrReload } from "./editor";
 import { FileRail, FileView } from "./files-tab";
 
 /** What the section's parts share: the page's settings to save through, the memory read, and the Files link. */
@@ -74,7 +74,7 @@ function RowNotes({ row, context }: { row: AgentSettingRow; context: MemoryConte
 }
 
 /** An on-off row of the bar: its label, its switch, and omp's description of it. */
-function SwitchRow({ row, busy, onSave, context }: { row: AgentSettingRow; busy: boolean; onSave: (value: boolean) => void; context: MemoryContext }) {
+function SwitchRow({ row, checked, onSave, context }: { row: AgentSettingRow; checked: boolean; onSave: (value: boolean) => void; context: MemoryContext }) {
 	const labelId = useId();
 	return (
 		<div className="space-y-1">
@@ -82,7 +82,7 @@ function SwitchRow({ row, busy, onSave, context }: { row: AgentSettingRow; busy:
 				<span id={labelId} className="text-sm font-medium">
 					{row.label}
 				</span>
-				<ToggleSwitch aria-labelledby={labelId} checked={valueOf(row) === true} disabled={busy || row.workspace !== undefined} onCheckedChange={onSave} />
+				<ToggleSwitch aria-labelledby={labelId} checked={checked} disabled={row.workspace !== undefined} onCheckedChange={onSave} />
 				{row.workspace !== undefined && <IconLock className="size-3.5 text-muted-foreground" />}
 			</div>
 			<p className="text-xs text-muted-foreground">{row.description}</p>
@@ -91,25 +91,23 @@ function SwitchRow({ row, busy, onSave, context }: { row: AgentSettingRow; busy:
 	);
 }
 
-/** The backend picker and Auto-learn: omp's own rows for them, saved to your `config.yml` as Settings › omp settings saves them. */
+/** The backend picker and Auto-learn: omp's own rows for them, saved to your `config.yml` as Settings › omp settings saves them, shown at once. */
 function MemoryBar({ rows, configPath, context }: { rows: BarRows; configPath: string | undefined; context: MemoryContext }) {
-	const saving = useSaving<string>();
+	const saves = usePendingSaves(context.editing);
 	const backendLabel = useId();
 	const hintId = useId();
-	const busy = saving.saving !== null;
 	const { backend, options, autolearn, autoContinue } = rows;
-	const save = (row: AgentSettingRow, value: unknown): void =>
-		saving.run(row.id, () => saveAgentSetting(context.editing, { id: row.id, value, expected: row.user ?? null }));
-	const value = valueOf(backend);
+	const value = saves.shownOf(backend);
 	const picked = options.find(option => option.value === value);
+	const learning = saves.shownOf(autolearn) === true;
 	return (
-		<div aria-busy={busy} className={cn("space-y-3 rounded-md border border-border px-4 py-3 transition-opacity motion-reduce:transition-none", busy && "opacity-60")}>
+		<div className="space-y-3 rounded-md border border-border px-4 py-3">
 			<div className="space-y-1">
 				<div className="flex flex-wrap items-center gap-2">
 					<span id={backendLabel} className="text-sm font-medium">
 						{backend.label}
 					</span>
-					<Select value={value} disabled={busy || backend.workspace !== undefined} onValueChange={next => next !== value && save(backend, next)}>
+					<Select value={value} disabled={backend.workspace !== undefined} onValueChange={next => next !== value && saves.save(backend, { value: next })}>
 						<SelectTrigger aria-labelledby={backendLabel} aria-describedby={picked?.description ? hintId : undefined} className="w-40">
 							<SelectValue>{({ value }) => formatValue(backend, value)}</SelectValue>
 						</SelectTrigger>
@@ -131,13 +129,13 @@ function MemoryBar({ rows, configPath, context }: { rows: BarRows; configPath: s
 				)}
 				<RowNotes row={backend} context={context} />
 			</div>
-			<SwitchRow row={autolearn} busy={busy} onSave={checked => save(autolearn, checked)} context={context} />
-			{valueOf(autolearn) === true && (
+			<SwitchRow row={autolearn} checked={learning} onSave={checked => saves.save(autolearn, { value: checked })} context={context} />
+			{learning && (
 				<div className="border-l border-border pl-3">
-					<SwitchRow row={autoContinue} busy={busy} onSave={checked => save(autoContinue, checked)} context={context} />
+					<SwitchRow row={autoContinue} checked={saves.shownOf(autoContinue) === true} onSave={checked => saves.save(autoContinue, { value: checked })} context={context} />
 				</div>
 			)}
-			{saving.error && <ErrorText>Not saved: {saving.error}</ErrorText>}
+			{saves.error && <ErrorText>Not saved: {saves.error}</ErrorText>}
 		</div>
 	);
 }
@@ -457,7 +455,7 @@ function Store({ store, options, cwd, context }: { store: OmpMemoryStore; option
 function ReadError({ children, configFile, onOpenFile }: { children: ReactNode; configFile: OmpFile | undefined; onOpenFile: (path: string) => void }) {
 	return (
 		<div className="space-y-2">
-			<p role="alert" className="text-sm text-red-600 dark:text-red-400">
+			<p role="alert" className="text-sm text-destructive-foreground">
 				{children}
 			</p>
 			{configFile && (
@@ -507,7 +505,7 @@ export function OmpMemoryTab({ active, settings, editing, onOpenFile }: { active
 				Cannot read omp memory: {memory.error}
 			</ReadError>
 		);
-	} else workspace = active && <p className="text-sm text-muted-foreground">Reading omp memory…</p>;
+	} else workspace = active && <LoadingRows label="Reading omp memory…" />;
 	return (
 		<div className="space-y-8">
 			<MemoryBar rows={rows} configPath={configFile?.pathDisplay} context={context} />

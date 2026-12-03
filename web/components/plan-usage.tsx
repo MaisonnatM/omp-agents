@@ -259,7 +259,12 @@ function PlanTile({ plan, gauge }: { plan: PlanUsage; gauge: PlanGauge }) {
 /** The note that stands in for the plan tiles while they are read, failed, or absent; nothing once there are tiles. */
 export function PlanNote({ usage }: { usage: DashboardState["usage"] }) {
 	if (usage === null) return <p className="text-muted-foreground">Checking plans…</p>;
-	if (usage.error !== null) return <p title={usage.error} className="line-clamp-3 min-w-0 break-words text-red-600 dark:text-red-400">Cannot read plan usage: {usage.error}</p>;
+	if (usage.error !== null)
+		return (
+			<Tooltip content={usage.error}>
+				<p className="line-clamp-3 min-w-0 break-words text-destructive-foreground">Cannot read plan usage: {usage.error}</p>
+			</Tooltip>
+		);
 	if (usage.plans.length === 0)
 		return (
 			<p className="text-muted-foreground">

@@ -11,11 +11,11 @@ import { FencedCode, fenceOf, GITHUB_PRESET, type MarkdownPreset, MessageMarkdow
 import { rehypePullRequestMarkdown, type GitHubAlert } from "./pr-markdown.logic";
 
 const ALERTS = {
-	note: { label: "Note", Icon: IconCircleInfo, border: "border-blue-500/70", title: "text-blue-600 dark:text-blue-400" },
-	tip: { label: "Tip", Icon: IconLightBulb, border: "border-emerald-500/70", title: "text-emerald-600 dark:text-emerald-400" },
-	important: { label: "Important", Icon: IconBubbleAlert, border: "border-purple-500/70", title: "text-purple-600 dark:text-purple-400" },
-	warning: { label: "Warning", Icon: IconExclamationTriangle, border: "border-amber-500/70", title: "text-amber-600 dark:text-amber-500" },
-	caution: { label: "Caution", Icon: IconExclamationTriangle, border: "border-red-500/70", title: "text-red-600 dark:text-red-400" },
+	note: { label: "Note", Icon: IconCircleInfo, border: "border-info/70", title: "text-info-foreground" },
+	tip: { label: "Tip", Icon: IconLightBulb, border: "border-success/70", title: "text-success-foreground" },
+	important: { label: "Important", Icon: IconBubbleAlert, border: "border-chart-4/70", title: "text-chart-4" },
+	warning: { label: "Warning", Icon: IconExclamationTriangle, border: "border-warning/70", title: "text-warning-foreground" },
+	caution: { label: "Caution", Icon: IconExclamationTriangle, border: "border-destructive/70", title: "text-destructive-foreground" },
 } satisfies Record<GitHubAlert, { label: string; Icon: IconComponent; border: string; title: string }>;
 
 function Attachment({ url }: { url: string }) {

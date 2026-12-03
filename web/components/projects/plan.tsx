@@ -8,15 +8,17 @@
 import { IconCheckmark1, IconChevronRightSmall, IconPlay, IconPlusSmall } from "central-icons";
 import { useMemo, useState } from "react";
 import { collapseSpaces } from "../../../src/shared/collapse-spaces";
-import { type Project, type ProjectStep, type StepGroup, stepGroups, stepNumbers, upNext } from "../../../src/shared/projects";
+import { planProgress, type Project, type ProjectStep, type StepGroup, stepGroups, stepNumbers, upNext } from "../../../src/shared/projects";
 import { Button } from "@/components/ui/button";
-import { Tooltip } from "@/components/ui/tooltip";
+import { QUICK_TOOLTIP_DELAY, Tooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { activityControl } from "../../activity";
 import { appendToComposer, NEW_DRAFT_KEY } from "../../composer-drafts";
+import { useStableOrder } from "../../hooks/use-stable-order";
 import { hashForSession, type RosterHost } from "../../../src/shared/sessions";
 import { type KnownSessions, sessionLabel } from "../../labels";
 import { hashForNewSession } from "../../routing";
+import { shortcutLabels, useShortcuts } from "../../shortcuts";
 import { offerUndo } from "../toaster";
 import { AddLine, EmptyNote, type OnProjectChange, PROJECT_UNDO, RemoveButton, RowAction } from "./parts";
 import { StepInput } from "./step-input";
@@ -28,7 +30,12 @@ type Selection = ReadonlySet<string> | null;
 
 export function Plan({ project, sessions, readOnly, onChange }: { project: Project; sessions: KnownSessions; readOnly: boolean; onChange: OnProjectChange }) {
 	const projectId = project.id;
-	const groups = useMemo(() => stepGroups(project.steps), [project.steps]);
+	// Groups keep the order the page opened with, a group finished meanwhile staying in place; the next visit moves finished ones last.
+	const groups = useStableOrder(
+		useMemo(() => stepGroups(project.steps), [project.steps]),
+		group => group.step.id,
+		projectId,
+	);
 	const running = useMemo(() => new Set(sessions.hosts.map(host => host.sessionId)), [sessions.hosts]);
 	const next = upNext(groups, running);
 	const keepGoing = !readOnly && (
@@ -39,9 +46,10 @@ export function Plan({ project, sessions, readOnly, onChange }: { project: Proje
 			</label>
 		</Tooltip>
 	);
+	// Counts the steps work happens on, so a step with sub-steps counts once per sub-step, not once more for itself.
+	const { done: doneCount, total: leafTotal } = planProgress(project.steps);
 	const total = project.steps.length;
-	const doneCount = project.steps.filter(step => step.done).length;
-	const percent = total === 0 ? 0 : Math.round((doneCount / total) * 100);
+	const percent = leafTotal === 0 ? 0 : Math.round((doneCount / leafTotal) * 100);
 	const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set(next ? [next.group.step.id] : []));
 	const [hideDone, setHideDone] = useState(false);
 	const [selection, setSelection] = useState<Selection>(null);
@@ -81,6 +89,44 @@ export function Plan({ project, sessions, readOnly, onChange }: { project: Proje
 			open ? next.add(id) : next.delete(id);
 			return next;
 		});
+	/** The step of the plan row holding the focus, if any. */
+	const focusedStep = (): ProjectStep | null => {
+		const id = document.activeElement?.closest<HTMLElement>("[data-step-id]")?.dataset.stepId;
+		return project.steps.find(step => step.id === id) ?? null;
+	};
+	const markNextDone = (): void => {
+		if (!next) return;
+		const after = upNext(stepGroups(project.steps.map(step => (step.id === next.step.id ? { ...step, done: true } : step))), running);
+		if (after) setOpen(after.group.step.id, true);
+		onChange({ op: "set-step", projectId, stepId: next.step.id, done: true });
+	};
+	// j/k and the arrows step through the plan's rows; x ticks the focused step, else Up next; ⌘↩ starts a session on it.
+	const focusRow = (by: 1 | -1): false | undefined => {
+		const rows = [...document.querySelectorAll<HTMLButtonElement>("[data-step-id] [data-step-text]")];
+		if (rows.length === 0) return false;
+		const at = rows.findIndex(row => row === document.activeElement?.closest("[data-step-id]")?.querySelector("[data-step-text]"));
+		const target = at < 0 ? rows[by === 1 ? 0 : rows.length - 1] : rows[at + by];
+		target?.focus();
+		target?.scrollIntoView({ block: "nearest" });
+	};
+	useShortcuts({
+		projectsNext: () => focusRow(1),
+		projectsPrevious: () => focusRow(-1),
+		projectsTickStep: () => {
+			if (readOnly || selecting) return false;
+			const step = focusedStep();
+			if (step) return void onChange({ op: "set-step", projectId, stepId: step.id, done: !step.done });
+			if (!next) return false;
+			markNextDone();
+		},
+		projectsStartSession: () => {
+			if (readOnly) return false;
+			if (selecting) return selection.size === 0 ? false : startSession(selection);
+			const step = focusedStep() ?? next?.step;
+			if (!step || step.done) return false;
+			startSession(new Set(withSubSteps(step)));
+		},
+	});
 	const row = (step: ProjectStep, group: StepGroup | null) => (
 		<PlanRow
 			key={step.id}
@@ -118,7 +164,7 @@ export function Plan({ project, sessions, readOnly, onChange }: { project: Proje
 							<span className="text-3xl leading-none font-medium tracking-tight tabular-nums">{percent}%</span>
 							<span className="text-sm text-muted-foreground">done</span>
 							<span className="ml-auto text-sm text-muted-foreground tabular-nums">
-								{doneCount} of {total} steps
+								{doneCount} of {leafTotal} steps
 							</span>
 							{!next && keepGoing}
 						</div>
@@ -126,9 +172,9 @@ export function Plan({ project, sessions, readOnly, onChange }: { project: Proje
 							role="progressbar"
 							aria-label="Plan progress"
 							aria-valuemin={0}
-							aria-valuemax={total}
+							aria-valuemax={leafTotal}
 							aria-valuenow={doneCount}
-							aria-valuetext={`${doneCount} of ${total} steps done`}
+							aria-valuetext={`${doneCount} of ${leafTotal} steps done`}
 							className="h-2 overflow-hidden rounded-full bg-muted"
 						>
 							<div className={cn("h-full rounded-full transition-[width] duration-300", readOnly ? "bg-muted-foreground" : "bg-success")} style={{ width: `${percent}%` }} />
@@ -145,22 +191,16 @@ export function Plan({ project, sessions, readOnly, onChange }: { project: Proje
 							{!readOnly && (
 								<div className="flex shrink-0 flex-wrap items-center gap-2">
 									{keepGoing}
-									<Button
-										{...activityControl("projects.step.toggle")}
-										variant="outline"
-										size="compact"
-										leadingIcon={IconCheckmark1}
-										onClick={() => {
-											const after = upNext(stepGroups(project.steps.map(step => (step.id === next.step.id ? { ...step, done: true } : step))), running);
-											if (after) setOpen(after.group.step.id, true);
-											onChange({ op: "set-step", projectId, stepId: next.step.id, done: true });
-										}}
-									>
-										Mark done
-									</Button>
-									<Button {...activityControl("projects.step.start")} size="compact" leadingIcon={IconPlay} onClick={() => startSession(new Set(withSubSteps(next.step)))}>
-										Start session
-									</Button>
+									<Tooltip content="Mark Up next done" shortcut={shortcutLabels("projectsTickStep")} delayDuration={QUICK_TOOLTIP_DELAY}>
+										<Button {...activityControl("projects.step.toggle")} variant="outline" size="compact" leadingIcon={IconCheckmark1} onClick={markNextDone}>
+											Mark done
+										</Button>
+									</Tooltip>
+									<Tooltip content="Start a session on Up next" shortcut={shortcutLabels("projectsStartSession")} delayDuration={QUICK_TOOLTIP_DELAY}>
+										<Button {...activityControl("projects.step.start")} size="compact" leadingIcon={IconPlay} onClick={() => startSession(new Set(withSubSteps(next.step)))}>
+											Start session
+										</Button>
+									</Tooltip>
 								</div>
 							)}
 						</section>
@@ -177,9 +217,11 @@ export function Plan({ project, sessions, readOnly, onChange }: { project: Proje
 								<Button {...activityControl("projects.step.select")} variant="ghost" size="xs" aria-pressed onClick={() => setSelection(null)}>
 									Cancel
 								</Button>
-								<Button {...activityControl("projects.step.start")} size="compact" leadingIcon={IconPlay} disabled={selection.size === 0} onClick={() => startSession(selection)}>
-									Start session
-								</Button>
+								<Tooltip content="Start a session on the selected steps" shortcut={shortcutLabels("projectsStartSession")} disabled={selection.size === 0}>
+									<Button {...activityControl("projects.step.start")} size="compact" leadingIcon={IconPlay} disabled={selection.size === 0} onClick={() => startSession(selection)}>
+										Start session
+									</Button>
+								</Tooltip>
 							</div>
 						</>
 					) : (
@@ -192,7 +234,7 @@ export function Plan({ project, sessions, readOnly, onChange }: { project: Proje
 								)}
 								<Button variant="ghost" size="xs" aria-pressed={hideDone} className="aria-pressed:bg-accent" onClick={() => setHideDone(!hideDone)}>
 									Hide done
-									<span className="ml-1.5 text-muted-foreground tabular-nums">{doneCount}</span>
+									<span className="ml-1.5 text-muted-foreground tabular-nums">{project.steps.filter(step => step.done).length}</span>
 								</Button>
 								{!readOnly && (
 									<Button {...activityControl("projects.step.select")} variant="outline" size="xs" onClick={() => setSelection(new Set())}>
@@ -277,6 +319,7 @@ function PlanRow({ projectId, step, session, number, readOnly, picked, onPick, o
 	const subStep = step.parentId !== undefined;
 	return (
 		<li
+			data-step-id={step.id}
 			className={cn(
 				"group/item flex min-h-10 items-start gap-3 py-2 pr-4 text-sm leading-snug hover:bg-accent/50",
 				subStep ? "border-t border-border/50 pl-[4.5rem]" : "min-h-11 py-2.5 pl-3",
@@ -343,6 +386,7 @@ function PlanRow({ projectId, step, session, number, readOnly, picked, onPick, o
 				/>
 			) : (
 				<button
+					data-step-text
 					{...activityControl(selecting ? "projects.step.select" : "projects.step.edit")}
 					type="button"
 					disabled={readOnly}
@@ -353,15 +397,16 @@ function PlanRow({ projectId, step, session, number, readOnly, picked, onPick, o
 				</button>
 			)}
 			{session && !editing && (
-				<a
-					href={hashForSession(session.id)}
-					title={`${session.name}, ${session.host ? "running" : "ended"}`}
-					className="inline-flex h-5 max-w-40 min-w-0 shrink-0 items-center gap-1.5 rounded-md px-1 text-xs text-muted-foreground hover:bg-accent hover:text-foreground"
-				>
-					<span className={cn("size-1.5 shrink-0 rounded-full", session.host ? "bg-success" : "bg-muted-foreground/50")} aria-hidden />
-					<span className="truncate">{session.name}</span>
-					<span className="sr-only">{session.host ? ", running" : ", ended"}</span>
-				</a>
+				<Tooltip content={`${session.name}, ${session.host ? "running" : "ended"}`}>
+					<a
+						href={hashForSession(session.id)}
+						className="inline-flex h-5 max-w-40 min-w-0 shrink-0 items-center gap-1.5 rounded-md px-1 text-xs text-muted-foreground hover:bg-accent hover:text-foreground"
+					>
+						<span className={cn("size-1.5 shrink-0 rounded-full", session.host ? "bg-success" : "bg-muted-foreground/50")} aria-hidden />
+						<span className="truncate">{session.name}</span>
+						<span className="sr-only">{session.host ? ", running" : ", ended"}</span>
+					</a>
+				</Tooltip>
 			)}
 			{!readOnly && !editing && !selecting && (
 				<>

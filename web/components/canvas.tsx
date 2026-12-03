@@ -301,9 +301,11 @@ export function BrowserCanvas({ view, sessionId, ports, address, screen, working
 				</ToolbarButton>
 				<Divider />
 				<h2 className="shrink-0 px-1.5 text-sm font-medium">Canvas</h2>
-				<span className="min-w-0 flex-1 truncate text-xs text-muted-foreground" title={host + page}>
+				<Tooltip content={host + page}>
+				<span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
 					{host + page}
 				</span>
+				</Tooltip>
 				<ToolbarButton label="Undo" control="canvas.undo" shortcut={shortcutLabels("canvasUndo")} disabled={!canvas.canUndo} onClick={canvas.undo}>
 					<IconArrowUndoUp />
 				</ToolbarButton>
@@ -513,9 +515,11 @@ function CanvasFrameView({ frame, canvas, origin, host, ports, picking, accent, 
 				style={{ width: width * zoom, height: LABEL_HEIGHT, transform: `scale(${1 / zoom})` }}
 				{...dragHandlers}
 			>
-				<span className={cn("min-w-0 truncate", selected && "text-(--canvas-accent)")} title={host + page}>
+				<Tooltip content={host + page}>
+				<span className={cn("min-w-0 truncate", selected && "text-(--canvas-accent)")}>
 					{host + page}
 				</span>
+				</Tooltip>
 				<span className="shrink-0 text-muted-foreground">
 					{SCREEN_LABELS[frameSize(frame)]} {width}×{height}
 				</span>
@@ -533,7 +537,7 @@ function CanvasFrameView({ frame, canvas, origin, host, ports, picking, accent, 
 					</Button>
 				</Tooltip>
 			</div>
-			{/* White whatever the theme, as a browser draws a page that sets no background. */}
+			{/* ui-slop-ignore: white whatever the theme, as a browser draws a page that sets no background. */}
 			<div className="relative size-full overflow-hidden bg-white ring-1 ring-border">
 				{webview.src !== null && (
 					<webview

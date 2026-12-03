@@ -4,26 +4,28 @@ import { useEffect, useRef } from "react";
 import type { ChangedEntry } from "../../../src/shared/changes";
 import type { TreeDir } from "../../changes-model";
 import { shortcutLabels } from "../../shortcuts";
+import { QUICK_TOOLTIP_DELAY, Tooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { FolderRows, useFolders } from "../folder-rows";
 import { LineCounts } from "../line-counts";
 
-export function FileStepHint() {
+export function FileStepHint({ className }: { className?: string }) {
 	return (
-		<p className="px-4 pt-3 pb-1 text-xs text-muted-foreground">
+		<p className={cn("px-4 pt-3 pb-1 text-xs text-muted-foreground", className)}>
 			<kbd>{shortcutLabels("nextChangedFile")[0]}</kbd> and <kbd>{shortcutLabels("previousChangedFile")[0]}</kbd> step through the files
 		</p>
 	);
 }
 
+/** Each status's letter and tone: what git calls added in the diff's addition color, deleted in its deletion color, and a change git does not list in the informational one. */
 const STATUS = {
-	added: { letter: "A", tone: "text-emerald-600 dark:text-emerald-400", label: "Added" },
-	untracked: { letter: "U", tone: "text-emerald-600 dark:text-emerald-400", label: "Untracked" },
-	modified: { letter: "M", tone: "text-amber-600 dark:text-amber-400", label: "Modified" },
-	deleted: { letter: "D", tone: "text-red-600 dark:text-red-400", label: "Deleted" },
-	renamed: { letter: "R", tone: "text-violet-600 dark:text-violet-400", label: "Renamed" },
+	added: { letter: "A", tone: "text-diff-addition-foreground", label: "Added" },
+	untracked: { letter: "U", tone: "text-diff-addition-foreground", label: "Untracked" },
+	modified: { letter: "M", tone: "text-warning-foreground", label: "Modified" },
+	deleted: { letter: "D", tone: "text-diff-deletion-foreground", label: "Deleted" },
+	renamed: { letter: "R", tone: "text-muted-foreground", label: "Renamed" },
 	// Outside the checkout, or changed back to the base: git lists no change.
-	unlisted: { letter: "S", tone: "text-sky-600 dark:text-sky-400", label: "Changed by this session; git shows no change against the base" },
+	unlisted: { letter: "S", tone: "text-info-foreground", label: "Changed by this session; git shows no change against the base" },
 } as const;
 
 /** What happened to `file`, and whether this session's own calls changed it. */
@@ -32,12 +34,13 @@ export function statusLabel(file: ChangedEntry): string {
 	return file.session && file.status !== null ? `${label}; this session edited it` : label;
 }
 
+/** The status's letter, its meaning in a quick tooltip. */
 export function StatusLetter({ file }: { file: ChangedEntry }) {
 	const look = STATUS[file.status ?? "unlisted"];
 	return (
-		<span title={statusLabel(file)} className={cn("w-3 shrink-0 text-center font-mono text-[11px] font-medium", look.tone)}>
-			{look.letter}
-		</span>
+		<Tooltip content={statusLabel(file)} delayDuration={QUICK_TOOLTIP_DELAY}>
+			<span className={cn("w-3 shrink-0 text-center font-mono text-[11px] font-medium", look.tone)}>{look.letter}</span>
+		</Tooltip>
 	);
 }
 
@@ -66,7 +69,6 @@ export function FileTree({ tree, open, hrefFor, onPick }: FileTreeProps) {
 		const current = file.path === open;
 		const look = {
 			ref: current ? (row: HTMLElement | null) => void (openRow.current = row) : undefined,
-			title: `${file.path}: ${statusLabel(file)}`,
 			"aria-current": current ? ("page" as const) : undefined,
 			className: cn("flex h-7 w-full items-center gap-2 rounded-md pr-1.5 text-left outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset", current && "bg-muted font-medium"),
 			style: { paddingLeft: indent },
@@ -75,12 +77,12 @@ export function FileTree({ tree, open, hrefFor, onPick }: FileTreeProps) {
 			<>
 				<IconFileText className={cn("size-4 shrink-0", current ? "text-foreground" : "text-muted-foreground")} />
 				<span className={cn("min-w-0 flex-1 truncate", file.status === "deleted" && "line-through opacity-70")}>{file.path.slice(file.path.lastIndexOf("/") + 1)}</span>
-				{file.session && <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-sky-500" />}
+				{file.session && <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-info" />}
 				<LineCounts added={file.added} removed={file.removed} />
 				<StatusLetter file={file} />
 			</>
 		);
-		return hrefFor ? (
+		const row = hrefFor ? (
 			<a
 				{...look}
 				href={hrefFor(file.path)}
@@ -99,6 +101,11 @@ export function FileTree({ tree, open, hrefFor, onPick }: FileTreeProps) {
 			<button type="button" {...look} onClick={() => onPick(file.path)}>
 				{body}
 			</button>
+		);
+		return (
+			<Tooltip content={`${file.path}: ${statusLabel(file)}`} side="right" delayDuration={QUICK_TOOLTIP_DELAY}>
+				{row}
+			</Tooltip>
 		);
 	};
 	return (

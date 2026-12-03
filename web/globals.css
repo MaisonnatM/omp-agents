@@ -84,6 +84,12 @@
   --warning: var(--aui-orange);
   --warning-foreground: var(--aui-warning);
   --warning-surface: var(--aui-warning-soft);
+  --info: var(--aui-blue);
+  --info-foreground: var(--aui-info);
+  --info-surface: var(--aui-info-soft);
+  /* The dark layer under media and behind a dialog, and what reads on it: the same in both modes, since what sits there is a picture, not the page. */
+  --scrim: oklch(0 0 0);
+  --on-scrim: oklch(1 0 0);
   --border: var(--aui-border);
   --input: var(--aui-border-strong);
   --ring: var(--aui-focus);
@@ -213,6 +219,11 @@
   --color-warning: var(--warning);
   --color-warning-foreground: var(--warning-foreground);
   --color-warning-surface: var(--warning-surface);
+  --color-info: var(--info);
+  --color-info-foreground: var(--info-foreground);
+  --color-info-surface: var(--info-surface);
+  --color-scrim: var(--scrim);
+  --color-on-scrim: var(--on-scrim);
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
@@ -324,15 +335,6 @@
     opacity: 0.45;
   }
 }
-/* A running routine's line under its row, a third of its width sweeping across; outside @theme for the same reason. */
-@keyframes routine-progress {
-  from {
-    transform: translateX(-100%);
-  }
-  to {
-    transform: translateX(300%);
-  }
-}
 /* A `Skeleton`'s sheen, sweeping across it then resting; outside @theme for the same reason. */
 @keyframes skeleton-sweep {
   60%, 100% {
@@ -435,7 +437,7 @@
     @apply bg-background text-foreground;
   }
   :focus-visible {
-    outline: 1px solid var(--focus-ring, #6B97FF);
+    outline: 1px solid var(--focus-ring);
     outline-offset: 2px;
     border-radius: var(--shape-input-radius, 8px);
   }

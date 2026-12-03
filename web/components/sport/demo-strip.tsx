@@ -34,7 +34,7 @@ export function DemoStrip({ demos, onOpen }: { demos: Exercise[]; onOpen: (at: n
 	if (demos.length === 0) return null;
 	return (
 		<div className="flex flex-col gap-2">
-			<p className="text-[11px] font-medium text-muted-foreground">Démos · {demos.length} {demos.length === 1 ? "exercice" : "exercices"}</p>
+			<p className="text-2xs font-medium text-muted-foreground">Démos · {demos.length} {demos.length === 1 ? "exercice" : "exercices"}</p>
 			<ul aria-label="Démos" className="flex gap-2 overflow-x-auto pb-1">
 				{demos.map((exercise, at) => (
 					<li key={`${exercise.key}-${at}`} className="w-28 shrink-0">

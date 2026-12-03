@@ -2,6 +2,7 @@
 import { lazy, Suspense, useEffect } from "react";
 import type { Analytics, AnalyticsSession } from "../../../src/shared/analytics";
 import { hashForSession } from "../../../src/shared/sessions";
+import { Tooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { folderName, modelLabel, modelOrg, providerLabel, readTime } from "../../labels";
 import { analyticsStore } from "../../reads";
@@ -30,7 +31,7 @@ function Stat({ label, value, hint }: { label: string; value: string; hint?: str
 	return (
 		<div className="min-w-0 rounded-md border border-border px-4 py-3">
 			<p className="text-xs text-muted-foreground">{label}</p>
-			<p className="mt-1 text-xl font-medium tabular-nums" title={value}>{value}</p>
+			<p className="mt-1 text-xl font-medium tabular-nums">{value}</p>
 			{hint && <p className="mt-1 text-xs text-muted-foreground">{hint}</p>}
 		</div>
 	);
@@ -39,8 +40,8 @@ function Stat({ label, value, hint }: { label: string; value: string; hint?: str
 function AgentSplit({ agents }: { agents: Analytics["agents"] }) {
 	const entries = [
 		{ key: "main", label: "Main agent", color: "bg-primary" },
-		{ key: "subagent", label: "Subagents", color: "bg-sky-500" },
-		{ key: "advisor", label: "Advisor", color: "bg-amber-500" },
+		{ key: "subagent", label: "Subagents", color: "bg-chart-2" },
+		{ key: "advisor", label: "Advisor", color: "bg-chart-3" },
 	] as const;
 	const total = entries.reduce((sum, { key }) => sum + agents[key], 0);
 	return (
@@ -51,7 +52,13 @@ function AgentSplit({ agents }: { agents: Analytics["agents"] }) {
 			</div>
 			<ul className="flex flex-wrap gap-x-6 gap-y-2 text-xs">
 				{entries.map(({ key, label, color }) => (
-					<li key={key} className="flex items-center gap-2"><span className={`size-2 rounded-full ${color}`} aria-hidden="true" />{label} <span className="tabular-nums text-muted-foreground" title={`${full.format(agents[key])} tokens`}>{compact.format(agents[key])} · {percent.format(total ? agents[key] / total : 0)}</span></li>
+					<li key={key} className="flex items-center gap-2">
+						<span className={`size-2 rounded-full ${color}`} aria-hidden="true" />
+						{label}{" "}
+						<Tooltip content={`${full.format(agents[key])} tokens`}>
+							<span className="tabular-nums text-muted-foreground">{compact.format(agents[key])} · {percent.format(total ? agents[key] / total : 0)}</span>
+						</Tooltip>
+					</li>
 				))}
 			</ul>
 		</section>
@@ -65,17 +72,29 @@ function SessionRow({ session }: { session: AnalyticsSession }) {
 		<tr>
 			<RowHead className="max-w-48">
 				{listed ? (
-					<a href={hashForSession(sessionId)} className="block truncate rounded-sm hover:underline focus-visible:outline-2 focus-visible:outline-ring" title={name}>{name}</a>
+					<Tooltip content={name}>
+						<a href={hashForSession(sessionId)} className="block truncate rounded-sm hover:underline focus-visible:outline-2 focus-visible:outline-ring">{name}</a>
+					</Tooltip>
 				) : (
-					<span className="block truncate font-normal text-muted-foreground" title={`${sessionId}: its transcript is no longer on disk`}>{name}</span>
+					<Tooltip content={`${sessionId}: its transcript is no longer on disk`}>
+						<span className="block truncate font-normal text-muted-foreground">{name}</span>
+					</Tooltip>
 				)}
 			</RowHead>
-			<td className="max-w-32 truncate border-t border-border py-2 ps-4 text-muted-foreground" title={workspace}>{folderName(workspace) ?? workspace}</td>
-			<Count title={`${full.format(usage.tokens.total)} tokens`}>{compact.format(usage.tokens.total)}</Count>
-			<Count title={`${full.format(subagentTokens)} subagent tokens`}>{percent.format(usage.tokens.total ? subagentTokens / usage.tokens.total : 0)}</Count>
+			<td className="max-w-32 border-t border-border py-2 ps-4 text-muted-foreground">
+				<Tooltip content={workspace}>
+					<span className="block truncate">{folderName(workspace) ?? workspace}</span>
+				</Tooltip>
+			</td>
+			<Count tooltip={`${full.format(usage.tokens.total)} tokens`}>{compact.format(usage.tokens.total)}</Count>
+			<Count tooltip={`${full.format(subagentTokens)} subagent tokens`}>{percent.format(usage.tokens.total ? subagentTokens / usage.tokens.total : 0)}</Count>
 			<Count>{dollars(usage.cost)}</Count>
-			<td className="max-w-40 truncate border-t border-border py-2 ps-4 text-end text-xs text-muted-foreground" title={models.join(", ")}>{sessionModels(models)}</td>
-			<Count title={new Date(lastAt).toLocaleString()}>{readTime(lastAt)}</Count>
+			<td className="max-w-40 border-t border-border py-2 ps-4 text-end text-xs text-muted-foreground">
+				<Tooltip content={models.join(", ")}>
+					<span className="block truncate">{sessionModels(models)}</span>
+				</Tooltip>
+			</td>
+			<Count tooltip={new Date(lastAt).toLocaleString()}>{readTime(lastAt)}</Count>
 		</tr>
 	);
 }
@@ -101,14 +120,14 @@ function UsageBody({ data }: { data: Analytics }) {
 					<h3 id="analytics-models" className="text-sm font-medium">Models</h3>
 					<Table label="Models by token usage" columns={["Model", "Tokens", "Requests", "Cost", "Tokens/s"]}>
 						{models.map(model => <tr key={model.selector}>
-							<RowHead title={model.selector}>
+							<RowHead tooltip={model.selector}>
 								<span className="inline-flex items-center gap-2">
 									<OrgIcon org={modelOrg(model.selector)} className="size-4 shrink-0" />
 									{modelLabel(model.selector)}
 									{sharedLabels.has(modelLabel(model.selector)) && <span className="text-xs font-normal text-muted-foreground">{providerLabel(model.selector.slice(0, model.selector.indexOf("/")))}</span>}
 								</span>
 							</RowHead>
-							<Count title={`${full.format(model.tokens.total)} tokens`}>{compact.format(model.tokens.total)}</Count>
+							<Count tooltip={`${full.format(model.tokens.total)} tokens`}>{compact.format(model.tokens.total)}</Count>
 							<Count>{full.format(model.requests)}</Count>
 							<Count>{dollars(model.cost)}</Count>
 							<Count>{model.tokensPerSecond === null ? "–" : compact.format(model.tokensPerSecond)}</Count>
@@ -119,8 +138,8 @@ function UsageBody({ data }: { data: Analytics }) {
 					<h3 id="analytics-workspaces" className="text-sm font-medium">Workspaces</h3>
 					<Table label="Workspaces by token usage" columns={["Workspace", "Tokens", "Requests", "Cost"]}>
 						{workspaces.map(workspace => <tr key={workspace.cwd}>
-							<RowHead className="max-w-64 truncate" title={workspace.cwd}>{folderName(workspace.cwd) ?? workspace.cwd}</RowHead>
-							<Count title={`${full.format(workspace.tokens.total)} tokens`}>{compact.format(workspace.tokens.total)}</Count>
+							<RowHead className="max-w-64 truncate" tooltip={workspace.cwd}>{folderName(workspace.cwd) ?? workspace.cwd}</RowHead>
+							<Count tooltip={`${full.format(workspace.tokens.total)} tokens`}>{compact.format(workspace.tokens.total)}</Count>
 							<Count>{full.format(workspace.requests)}</Count>
 							<Count>{dollars(workspace.cost)}</Count>
 						</tr>)}
@@ -135,7 +154,7 @@ function UsageBody({ data }: { data: Analytics }) {
 						<RowHead>{tool.name}</RowHead>
 						<Count>{full.format(tool.calls)}</Count>
 						<Count>{full.format(tool.errors)}</Count>
-						<Count title={`${full.format(Math.round(tool.tokenShare))} attributed tokens`}>{compact.format(tool.tokenShare)}</Count>
+						<Count tooltip={`${full.format(Math.round(tool.tokenShare))} attributed tokens`}>{compact.format(tool.tokenShare)}</Count>
 					</tr>)}
 				</Table>
 			</section>
@@ -161,8 +180,8 @@ export function AnalyticsTab({ active }: { active: boolean }) {
 		<div className="space-y-7">
 			<RangePicker range={range} onChange={setRange} />
 			{data?.sync.phase === "syncing" && <p role="status" className="rounded-md bg-muted px-3 py-2 text-xs text-muted-foreground">Indexing sessions… {data.sync.total > 0 && `${full.format(data.sync.current)} of ${full.format(data.sync.total)}`}</p>}
-			{data?.sync.phase === "error" && <p role="alert" className="text-sm text-red-600 dark:text-red-400">Indexing failed. omp will retry: {data.sync.error}</p>}
-			{error && data && <p role="alert" className="text-sm text-red-600 dark:text-red-400">Cannot refresh analytics: {error}</p>}
+			{data?.sync.phase === "error" && <p role="alert" className="text-sm text-destructive-foreground">Indexing failed. omp will retry: {data.sync.error}</p>}
+			{error && data && <p role="alert" className="text-sm text-destructive-foreground">Cannot refresh analytics: {error}</p>}
 			<div aria-busy={switching || undefined} className={cn("transition-opacity duration-150", switching && "opacity-50")}>
 				{!data ? <LoadNote loading="Reading omp's usage…" error={error} /> : data.totals.requests === 0 ? (
 					<div className="py-12 text-center text-sm text-muted-foreground">{data.sync.phase === "syncing" ? "Your session history is still being indexed." : "No requests in this time range."}</div>

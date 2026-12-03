@@ -70,9 +70,9 @@ export function Workflows({ workflows, files, editing }: { workflows: Workflow[]
 										<span className="truncate">{workflow.name}</span>
 										<span className="ml-auto shrink-0 text-xs font-normal text-muted-foreground">{skill.scope}</span>
 										{skill.packaged && (
-											<span className="max-w-24 shrink-0 truncate text-xs font-normal text-muted-foreground" title={skill.packaged}>
-												{skill.packaged}
-											</span>
+											<Tooltip content={skill.packaged}>
+												<span className="max-w-24 shrink-0 truncate text-xs font-normal text-muted-foreground">{skill.packaged}</span>
+											</Tooltip>
 										)}
 									</span>
 									<span className="truncate font-mono text-xs font-normal text-muted-foreground">{invocation(workflow)}</span>

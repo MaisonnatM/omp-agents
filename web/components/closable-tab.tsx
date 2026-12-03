@@ -2,6 +2,7 @@
 import { IconCrossMedium } from "central-icons";
 import { type ComponentProps, type CSSProperties, type ReactNode, type RefObject, useEffect, useState } from "react";
 import type { ControlId } from "../../src/shared/activity";
+import { QUICK_TOOLTIP_DELAY, Tooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { activityControl } from "../activity";
 
@@ -48,20 +49,22 @@ export function ClosableTab({ name, active, onClose, closeControl, activePadding
 				),
 			)}
 			{onClose !== null && (
-				<button
-					type="button"
-					{...activityControl(closeControl)}
-					aria-label={`Close ${name}`}
-					className={cn(
-						"group/close absolute right-0.5 grid size-6 place-items-center rounded-md text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
-						!active && "opacity-0 revealed:opacity-100",
-					)}
-					onClick={onClose}
-				>
-					<span className="grid size-4 place-items-center rounded-md group-hover/close:bg-active">
-						<IconCrossMedium className="size-3" />
-					</span>
-				</button>
+				<Tooltip content="Close" shortcut={["Delete"]} delayDuration={QUICK_TOOLTIP_DELAY}>
+					<button
+						type="button"
+						{...activityControl(closeControl)}
+						aria-label={`Close ${name}`}
+						className={cn(
+							"group/close absolute right-0.5 grid size-6 place-items-center rounded-md text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
+							!active && "opacity-0 revealed:opacity-100",
+						)}
+						onClick={onClose}
+					>
+						<span className="grid size-4 place-items-center rounded-md group-hover/close:bg-active">
+							<IconCrossMedium className="size-3" />
+						</span>
+					</button>
+				</Tooltip>
 			)}
 		</div>
 	);

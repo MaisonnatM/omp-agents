@@ -1,9 +1,9 @@
-/** The Summary tab: reviewers and labels, the description and its editor, the checks, and the comments. */
-import { IconGroup1, IconPencil, IconTag } from "central-icons";
-import { type CSSProperties, useState } from "react";
+/** The Summary tab: what changed, reviewers and labels, the description and its editor, the checks, and the comments. */
+import { IconGroup1, IconPencil, IconPlusSmall, IconTag } from "central-icons";
+import { type CSSProperties, type ReactNode, useState } from "react";
 import { MAX_PULL_REQUEST_BODY, type PullRequestDetail } from "../../../../src/shared/github";
 import { Button } from "@/components/ui/button";
-import { useAction } from "../../../use-action";
+import { QUICK_TOOLTIP_DELAY, Tooltip } from "@/components/ui/tooltip";
 import { LabelsField, ReviewersField, type PullRequestOptionsRead, type SavePullRequest, type SendPullRequest } from "../pr-fields";
 import { Reviewers } from "../avatars";
 import { PullRequestMarkdown } from "../pr-markdown";
@@ -12,9 +12,9 @@ import { presentChecks } from "../../../pull-request-checks";
 import { Checks } from "./checks";
 import { Comments } from "./comments";
 import { SummarySection } from "./section";
+import { WhatChanged } from "./what-changed";
 
 function LabelChips({ labels }: { labels: PullRequestDetail["labels"] }) {
-	if (labels.length === 0) return <span className="text-muted-foreground">None</span>;
 	return (
 		<span className="flex flex-wrap gap-1">
 			{labels.map(label => (
@@ -30,15 +30,16 @@ function LabelChips({ labels }: { labels: PullRequestDetail["labels"] }) {
 	);
 }
 
-function Description({ detail, send }: { detail: PullRequestDetail; send: SendPullRequest }) {
+/** The description, which a save shows at once and sends in the background; a refusal puts the old one back under the details' alert. */
+function Description({ detail, save }: { detail: PullRequestDetail; save: SavePullRequest }) {
 	// The text being typed and the description it started from, `null` while the description shows.
 	const [draft, setDraft] = useState<{ body: string; original: string } | null>(null);
-	const save = useAction(async () => {
+	const submit = (): void => {
 		if (draft === null) return;
 		const { body, original } = draft;
-		if (body !== original) await send({ field: "body", body, original, ...(!body.trim() ? { allowEmpty: true } : {}) });
+		if (body !== original) save({ field: "body", body, original, ...(!body.trim() ? { allowEmpty: true } : {}) }, { body });
 		setDraft(null);
-	}, "Could not save the description");
+	};
 	const editing = draft !== null;
 	return (
 		// Keyed on editing, so a collapsed section opens again for its editor.
@@ -47,9 +48,11 @@ function Description({ detail, send }: { detail: PullRequestDetail; send: SendPu
 			title="Description"
 			actions={
 				!editing && (
-					<Button size="icon-xs" variant="ghost-muted" aria-label="Edit description" onClick={() => setDraft({ body: detail.body, original: detail.body })}>
-						<IconPencil className="size-3" />
-					</Button>
+					<Tooltip content="Edit description" delayDuration={QUICK_TOOLTIP_DELAY}>
+						<Button size="icon-xs" variant="ghost-muted" aria-label="Edit description" onClick={() => setDraft({ body: detail.body, original: detail.body })}>
+							<IconPencil className="size-3" />
+						</Button>
+					</Tooltip>
 				)
 			}
 		>
@@ -58,10 +61,10 @@ function Description({ detail, send }: { detail: PullRequestDetail; send: SendPu
 					className="space-y-2"
 					onSubmit={event => {
 						event.preventDefault();
-						save.run();
+						submit();
 					}}
 					onKeyDown={event => {
-						if (event.key !== "Escape" || save.pending) return;
+						if (event.key !== "Escape") return;
 						event.preventDefault();
 						event.stopPropagation();
 						setDraft(null);
@@ -73,17 +76,16 @@ function Description({ detail, send }: { detail: PullRequestDetail; send: SendPu
 						placeholder="Describe this pull request"
 						value={draft.body}
 						maxLength={MAX_PULL_REQUEST_BODY}
-						disabled={save.pending}
 						rows={10}
 						onChange={event => setDraft({ ...draft, body: event.target.value })}
 						className="block max-h-[60vh] min-h-40 w-full rounded-md border border-input bg-background px-3 py-2 font-mono text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
 					/>
 					<div className="flex justify-end gap-1">
-						<Button type="button" variant="ghost" size="xs" disabled={save.pending} onClick={() => setDraft(null)}>
+						<Button type="button" variant="ghost" size="xs" onClick={() => setDraft(null)}>
 							Cancel
 						</Button>
-						<Button type="submit" variant="outline" size="xs" loading={save.pending}>
-							{save.pending ? "Saving..." : "Save"}
+						<Button type="submit" variant="outline" size="xs">
+							Save
 						</Button>
 					</div>
 				</form>
@@ -101,22 +103,52 @@ interface SummaryProps {
 	send: SendPullRequest;
 }
 
+/** The trigger of a field that holds nothing yet: a quiet add control in place of a row that would read "None". */
+function AddField({ name }: { name: string }) {
+	return <span className="inline-flex items-center gap-1 text-muted-foreground"><IconPlusSmall aria-hidden className="size-3.5" />{name}</span>;
+}
+/** An empty field's button: as tall as a property row, as wide as its words. */
+const ADD_BUTTON = "h-6 px-1.5 text-xs font-normal";
+
+/**
+ * The Summary tab: what changed, then reviewers and labels while it has any, the description, the checks, and the
+ * comments. An empty reviewers or labels field folds into an add control under the outline.
+ */
 export function Summary({ detail, options, save, send }: SummaryProps) {
+	const reviewers = (children: ReactNode, className?: string) => (
+		<ReviewersField pr={detail} options={options} onChange={(change, reviewers) => save(change, { reviewers })} className={className}>
+			{children}
+		</ReviewersField>
+	);
+	const labels = (children: ReactNode, className?: string) => (
+		<LabelsField detail={detail} options={options} save={save} className={className}>
+			{children}
+		</LabelsField>
+	);
+	const hasReviewers = detail.reviewers.length > 0;
+	const hasLabels = detail.labels.length > 0;
 	return (
 		<div>
+			<WhatChanged detail={detail} />
 			<section className="space-y-2 px-4 pt-2.5 pb-1" aria-label="Pull request metadata">
-				<MetaRow icon={IconGroup1} label="Reviewers">
-					<ReviewersField pr={detail} options={options} onChange={(change, reviewers) => save(change, { reviewers })}>
-						{detail.reviewers.length ? <Reviewers reviewers={detail.reviewers} /> : <span className="text-muted-foreground">None</span>}
-					</ReviewersField>
-				</MetaRow>
-				<MetaRow icon={IconTag} label="Labels">
-					<LabelsField detail={detail} options={options} save={save}>
-						<LabelChips labels={detail.labels} />
-					</LabelsField>
-				</MetaRow>
+				{hasReviewers && (
+					<MetaRow icon={IconGroup1} label="Reviewers">
+						{reviewers(<Reviewers reviewers={detail.reviewers} />)}
+					</MetaRow>
+				)}
+				{hasLabels && (
+					<MetaRow icon={IconTag} label="Labels">
+						{labels(<LabelChips labels={detail.labels} />)}
+					</MetaRow>
+				)}
+				{(!hasReviewers || !hasLabels) && (
+					<div className="-ml-1.5 flex flex-wrap items-center gap-1">
+						{!hasReviewers && reviewers(<AddField name="Reviewer" />, ADD_BUTTON)}
+						{!hasLabels && labels(<AddField name="Label" />, ADD_BUTTON)}
+					</div>
+				)}
 			</section>
-			<Description detail={detail} send={send} />
+			<Description detail={detail} save={save} />
 			<SummarySection title="Checks" defaultOpen={false}>
 				{detail.checkRuns.length === 0 ? <p className="text-xs text-muted-foreground">No checks reported.</p> : <Checks summary={presentChecks(detail.checkRuns)} />}
 			</SummarySection>

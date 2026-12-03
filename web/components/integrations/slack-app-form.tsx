@@ -121,7 +121,7 @@ export function SlackAppForm({ setup, connected, onDone }: SlackAppFormProps) {
 	};
 
 	return (
-		<form aria-label="Slack app settings" noValidate onSubmit={save} className="space-y-4 rounded-lg bg-muted/60 p-4 text-[13px]">
+		<form aria-label="Slack app settings" noValidate onSubmit={save} className="space-y-4 rounded-lg bg-muted/60 p-4 text-sm">
 			<ol className="space-y-2.5">
 				<Step n={1}>
 					Create a new internal app in <External href="https://api.slack.com/apps">Your Slack apps</External>. Leave any existing production app unchanged.

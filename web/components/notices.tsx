@@ -1,11 +1,13 @@
 /** The Notifications page: pull request, Slack, provider, stopped-session, and update notices, with its tabs, **Filter**, **Display**, and search, each drawn from its {@link presentNotice} projection. */
-import { IconArrowLoopDownLeft, IconArrowsRepeatRightLeft, IconBell, IconBubbleText, IconCalendarClock4, IconCircleX, IconCrossMedium, IconDoubleCheckmark1, IconExclamationCircle, IconEyeOpen, IconGauge, IconLayersTwo, IconMerged, IconSparklesTwo, IconArrowRotateClockwise, IconWallet1 } from "central-icons";
+import { IconArrowLoopDownLeft, IconArrowsRepeatRightLeft, IconBell, IconBubbleText, IconCalendarClock4, IconCircleX, IconCrossMedium, IconDoubleCheckmark1, IconExclamationCircle, IconEyeOpen, IconGauge, IconLayersTwo, IconMerged, IconSparklesTwo, IconArrowRotateClockwise, IconUser, IconWallet1 } from "central-icons";
 import type { IconComponent } from "@/lib/icon-context";
 import { type ReactNode, useRef, useState } from "react";
+import { errorText } from "../../src/json";
 import type { PullRequestSummary } from "../../src/shared/github";
 import type { YourMove } from "../../src/shared/moves";
 import type { Notice } from "../../src/shared/notices";
 import type { ClientMsg } from "../../src/shared/protocol";
+import { toasts } from "./toaster";
 import { Button } from "@/components/ui/button";
 import { PageFrame } from "./list-page";
 import { Tooltip } from "@/components/ui/tooltip";
@@ -39,20 +41,23 @@ import { OrgIcon } from "./org-icon";
 import { MergePopover, useMergeTarget } from "./pull-requests/merge-popover";
 
 type Send = (msg: ClientMsg) => void;
+type NoticeOp = Extract<ClientMsg, { t: "notice" }>["op"];
+/** Marks notices read or clears them at once, then asks the server; a refusal puts them back with a toast. */
+type ChangeNotices = (ids: string[], op: NoticeOp) => void;
 
-/** Each of your moves with the icon and colours of the Pull requests page's badge for it. */
+/** Each of your moves with its icon and the text tone of its badge. */
 const MOVE_BADGE: Record<YourMove, { icon: IconComponent; tone: string }> = {
-	review: { icon: IconEyeOpen, tone: "bg-blue-500 text-white" },
-	merge: { icon: IconMerged, tone: "bg-emerald-500 text-white" },
-	"fix-ci": { icon: IconCircleX, tone: "bg-red-500 text-white" },
-	rebase: { icon: IconArrowsRepeatRightLeft, tone: "bg-orange-500 text-white" },
-	reply: { icon: IconBubbleText, tone: "bg-amber-500 text-white" },
+	review: { icon: IconEyeOpen, tone: "text-info-foreground" },
+	merge: { icon: IconMerged, tone: "text-success-foreground" },
+	"fix-ci": { icon: IconCircleX, tone: "text-destructive-foreground" },
+	rebase: { icon: IconArrowsRepeatRightLeft, tone: "text-warning-foreground" },
+	reply: { icon: IconBubbleText, tone: "text-warning-foreground" },
 };
 
 /** Where a notice came from, as a logo and a name: GitHub, Slack, the provider, omp, or omp-agents. */
 function originOf(notice: Notice): { logo: ReactNode; label: string } {
 	const mark = "size-3.5 shrink-0";
-	const sparkles = <IconSparklesTwo className={cn(mark, "text-violet-600 dark:text-violet-400")} />;
+	const sparkles = <IconSparklesTwo className={cn(mark, "text-chart-4")} />;
 	switch (notice.kind) {
 		case "pull-request":
 			return { logo: <OrgIcon org="github" className={mark} />, label: "GitHub" };
@@ -74,7 +79,7 @@ function originOf(notice: Notice): { logo: ReactNode; label: string } {
 		case "rebase-stopped":
 		case "private-deleting":
 		case "set-aside":
-			return { logo: <IconExclamationCircle className={cn(mark, "text-amber-600 dark:text-amber-400")} />, label: "omp-agents" };
+			return { logo: <IconExclamationCircle className={cn(mark, "text-warning-foreground")} />, label: "omp-agents" };
 		default: {
 			const unhandled: never = notice;
 			return unhandled;
@@ -92,29 +97,31 @@ export function NoticeOrigin({ notice }: { notice: Notice }) {
 		</>
 	);
 }
-const BADGE = "absolute -right-1 -bottom-1 flex size-4 items-center justify-center rounded-full ring-2 ring-popover";
+const BADGE = "absolute -right-1 -bottom-1 flex size-4 items-center justify-center rounded-full bg-popover ring-2 ring-popover";
+/** The box every face fills, so the headlines line up whichever face a notice has. */
+const FACE = "relative mt-0.5 flex size-8 shrink-0";
 
-/** A notice's picture: who it comes from with a badge for its source; an update's, a warning's (a stopped session or a routine run that errored), or a move nobody made's source tile; or a provider's logo with a warning badge. */
+/** A notice's picture: who it comes from with a badge for its source; an update's, a warning's (a stopped session or a routine run that errored), or a move nobody made's bare icon; or a provider's logo with a warning badge. */
 function Face({ face }: { face: NoticeFace }) {
 	switch (face.kind) {
 		case "update":
 			return (
-				<span className="relative mt-0.5 flex size-8 shrink-0 rounded-full bg-muted">
+				<span className={FACE}>
 					<IconArrowRotateClockwise className="m-auto size-4 text-muted-foreground" />
 				</span>
 			);
 		case "warning":
 			return (
-				<span className="relative mt-0.5 flex size-8 shrink-0 rounded-full bg-muted">
-					<IconExclamationCircle className="m-auto size-4 text-amber-600 dark:text-amber-400" />
+				<span className={FACE}>
+					<IconExclamationCircle className="m-auto size-4 text-warning-foreground" />
 				</span>
 			);
 		case "provider": {
 			const Icon = face.window === "plan" ? IconGauge : IconWallet1;
 			return (
-				<span className="relative mt-0.5 flex size-8 shrink-0 rounded-lg bg-muted">
+				<span className={FACE}>
 					<OrgIcon org={providerOrg(face.provider)} className="m-auto size-4" fallback={<Icon aria-hidden className="m-auto size-4 text-muted-foreground" />} />
-					<span className={cn(BADGE, "bg-red-500 text-white")}>
+					<span className={cn(BADGE, "text-destructive-foreground")}>
 						<Icon aria-hidden className="size-2.5 icon-shapes:stroke-[2.5]" />
 					</span>
 				</span>
@@ -124,8 +131,8 @@ function Face({ face }: { face: NoticeFace }) {
 			const { icon: Icon, tone } = MOVE_BADGE[face.move];
 			if (!face.person) {
 				return (
-					<span className={cn("relative mt-0.5 flex size-8 shrink-0 rounded-full", tone)}>
-						<Icon aria-hidden className="m-auto size-4" />
+					<span className={FACE}>
+						<Icon aria-hidden className={cn("m-auto size-4", tone)} />
 					</span>
 				);
 			}
@@ -140,7 +147,7 @@ function Face({ face }: { face: NoticeFace }) {
 		case "slack":
 			return (
 				<Avatar person={face.person}>
-					<span className={cn(BADGE, "bg-popover")}>
+					<span className={BADGE}>
 						<BrandMark logo={SLACK_LOGO} className="size-3" />
 					</span>
 				</Avatar>
@@ -148,15 +155,14 @@ function Face({ face }: { face: NoticeFace }) {
 	}
 }
 
+/** A person's picture, or a neutral person icon while they have none. */
 function Avatar({ person, children }: { person: { name: string; avatarUrl: string | null }; children: ReactNode }) {
 	return (
-		<span className="relative mt-0.5 flex size-8 shrink-0 rounded-full bg-muted">
+		<span className={FACE}>
 			{person.avatarUrl ? (
 				<img src={person.avatarUrl} alt="" referrerPolicy="no-referrer" loading="lazy" className="size-full rounded-full object-cover" />
 			) : (
-				<span aria-hidden className="m-auto text-xs font-medium text-muted-foreground">
-					{person.name[0]?.toUpperCase()}
-				</span>
+				<IconUser aria-hidden className="m-auto size-4 text-muted-foreground" />
 			)}
 			{children}
 		</span>
@@ -254,11 +260,11 @@ function NoticeAction({ id, action, send, onDone }: { id: string; action: Action
 	}
 }
 
-function NoticeRow({ notice, send }: { notice: Notice; send: Send }) {
+function NoticeRow({ notice, send, onChange }: { notice: Notice; send: Send; onChange: ChangeNotices }) {
 	const { connected } = useDashboardStatus();
 	const { headline, preview, failed, busy, link, face, action } = presentNotice(notice, Date.now());
 	const read = () => {
-		if (!notice.read) send({ t: "notice", ids: [notice.id], op: "read" });
+		if (!notice.read) onChange([notice.id], "read");
 	};
 	const label = `${notice.read ? "" : "Unread: "}${headline}`;
 	// After its quick action, a pull request's notice opens the pull request, where the session it started shows.
@@ -280,14 +286,14 @@ function NoticeRow({ notice, send }: { notice: Notice; send: Send }) {
 			) : (
 				<button {...activityControl("notices.item")} type="button" aria-label={notice.read ? headline : `Mark read: ${headline}`} className="absolute inset-0 rounded-lg focus-visible:outline-none" onClick={read} />
 			)}
-			{!notice.read && <span aria-hidden className="absolute top-[22px] left-1 size-1.5 rounded-full bg-blue-500" />}
+			{!notice.read && <span aria-hidden className="absolute top-[22px] left-1 size-1.5 rounded-full bg-info" />}
 			<Face face={face} />
 			<div className="pointer-events-none flex min-w-0 flex-1 flex-col gap-0.5">
 				<div className="flex items-baseline gap-2">
 					<span className={cn("min-w-0 flex-1 truncate text-[13px]", notice.read ? "text-muted-foreground" : "font-medium text-foreground")}>{headline}</span>
 					<Age at={notice.at} compact className="shrink-0 text-[11px] tabular-nums text-muted-foreground group-hover:invisible group-focus-within:invisible" />
 				</div>
-				<p role={failed ? "alert" : undefined} className={cn("line-clamp-2 text-xs leading-relaxed", failed ? "text-red-600 dark:text-red-400" : notice.read ? "text-muted-foreground" : "text-foreground/80")}>
+				<p role={failed ? "alert" : undefined} className={cn("line-clamp-2 text-xs leading-relaxed", failed ? "text-destructive-foreground" : notice.read ? "text-muted-foreground" : "text-foreground/80")}>
 					{preview}
 				</p>
 				<div className="pointer-events-auto relative mt-1 flex empty:hidden">
@@ -301,7 +307,7 @@ function NoticeRow({ notice, send }: { notice: Notice; send: Send }) {
 					size="icon-compact"
 					aria-label={`Clear: ${headline}`}
 					disabled={!connected || busy}
-					onClick={() => send({ t: "notice", ids: [notice.id], op: "clear" })}
+					onClick={() => onChange([notice.id], "clear")}
 					className="absolute top-1.5 right-1.5 opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
 				>
 					<IconCrossMedium />
@@ -311,10 +317,29 @@ function NoticeRow({ notice, send }: { notice: Notice; send: Send }) {
 	);
 }
 
-/** The Notifications page: how many notices are unread, its bar, and the list of them grouped as **Display** says, unread first. */
-export function NotificationsPage({ notices }: { notices: Notice[] }) {
-	const { send } = useDashboardActions();
+/**
+ * The Notifications page: how many notices are unread, its bar, and the list of them grouped as **Display** says, unread
+ * first. Marking read and clearing show at once, over the server's list, until the server took them or refused.
+ */
+export function NotificationsPage({ notices: served }: { notices: Notice[] }) {
+	const { send, request } = useDashboardActions();
 	const { connected } = useDashboardStatus();
+	const [changes, setChanges] = useState<ReadonlyMap<string, NoticeOp>>(new Map());
+	const change: ChangeNotices = (ids, op) => {
+		const mine = new Map(ids.map(id => [id, op] as const));
+		const drop = (): void =>
+			setChanges(current => {
+				const next = new Map(current);
+				for (const id of ids) if (next.get(id) === op) next.delete(id);
+				return next;
+			});
+		setChanges(current => new Map([...current, ...mine]));
+		request({ t: "notice", ids, op }).then(drop, (error: unknown) => {
+			drop();
+			toasts({ title: op === "clear" ? "Could not clear notifications" : "Could not mark notifications read", description: errorText(error) });
+		});
+	};
+	const notices = changes.size === 0 ? served : served.flatMap(notice => (changes.get(notice.id) === "clear" ? [] : changes.get(notice.id) === "read" && !notice.read ? [{ ...notice, read: true }] : [notice]));
 	const [filter, setFilter] = useNoticesFilter();
 	const [display, setDisplay] = useNoticesDisplay();
 	const [query, setQuery] = useState("");
@@ -348,9 +373,7 @@ export function NotificationsPage({ notices }: { notices: Notice[] }) {
 		}
 		return (
 			<div className="flex flex-col items-center gap-2 px-6 py-16 text-center">
-				<span className="flex size-9 items-center justify-center rounded-full bg-muted">
-					<IconBell className="size-4 text-muted-foreground" />
-				</span>
+				<IconBell className="size-5 text-muted-foreground" />
 				<p className="text-sm font-medium">You're all caught up</p>
 				<p className="max-w-sm text-xs text-muted-foreground">Pull requests that wait on you, Slack messages for you, providers that stop serving, and updates land here.</p>
 			</div>
@@ -365,7 +388,7 @@ export function NotificationsPage({ notices }: { notices: Notice[] }) {
 					<span {...activityControl("notices.search")}>
 						<SearchField label="Search notifications" placeholder="Search" query={query} onQuery={setQuery} className="w-36" />
 					</span>
-					<Button {...activityControl("notices.read-all")} variant="ghost" size="compact" leadingIcon={IconDoubleCheckmark1} disabled={!connected || shownUnread.length === 0} onClick={() => send({ t: "notice", ids: shownUnread.map(({ notice }) => notice.id), op: "read" })}>
+					<Button {...activityControl("notices.read-all")} variant="ghost" size="compact" leadingIcon={IconDoubleCheckmark1} disabled={!connected || shownUnread.length === 0} onClick={() => change(shownUnread.map(({ notice }) => notice.id), "read")}>
 						Mark all as read
 					</Button>
 					<Button
@@ -374,7 +397,7 @@ export function NotificationsPage({ notices }: { notices: Notice[] }) {
 						size="compact"
 						leadingIcon={IconCrossMedium}
 						disabled={!connected || shown.length === 0}
-						{...clearAll.props("clear", () => send({ t: "notice", ids: shown.map(({ notice }) => notice.id), op: "clear" }))}
+						{...clearAll.props("clear", () => change(shown.map(({ notice }) => notice.id), "clear"))}
 					>
 						{clearAll.isArmed("clear") ? `Clear ${shown.length}?` : "Clear all"}
 					</Button>
@@ -403,7 +426,7 @@ export function NotificationsPage({ notices }: { notices: Notice[] }) {
 									{heading !== null && <h3 className="px-3 pt-3 pb-1 text-[11px] font-medium text-muted-foreground">{heading.title}</h3>}
 									<ul className="flex flex-col">
 										{items.map(({ notice }) => (
-											<NoticeRow key={notice.id} notice={notice} send={send} />
+											<NoticeRow key={notice.id} notice={notice} send={send} onChange={change} />
 										))}
 									</ul>
 								</section>

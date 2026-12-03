@@ -576,7 +576,7 @@ export class Dashboard {
 					workspaceCwds: () => this.#workspaceCwds(),
 					views: this.#views,
 					keepRebased: this.#prFollowers.keepRebased,
-					routineHooks: routineHooks(this.#routines, () => this.#ownerLock.held, this.#runner),
+					routineHooks: routineHooks(this.#routines, () => this.#ownerLock.held, this.#runner, sessionId => this.#sessions.lastReply(sessionId, this.#files.pathOf)),
 				},
 				guards,
 				build,

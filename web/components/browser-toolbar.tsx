@@ -13,7 +13,7 @@ import { activityControl } from "../activity";
 export const SCREEN_ICONS: Record<ScreenSize, IconComponent> = { fit: IconAspectRatio43, mobile: IconPhone, tablet: IconTablet, desktop: IconImac };
 
 /** The sparkles the page marks agent-made things with, as the notification bell's Updates do. */
-export const AI_SPARKLES = "text-violet-600 dark:text-violet-400";
+export const AI_SPARKLES = "text-chart-4";
 
 /** The sparkles on an icon button's top right corner, for an action on what the agent made. */
 function AiBadge() {

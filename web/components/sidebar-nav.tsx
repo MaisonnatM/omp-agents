@@ -90,7 +90,7 @@ export function SidebarNav({ tabs, current, counts, list, newSessionLabel, onNew
 export function NotificationsRow({ unread, active }: { unread: number; active: boolean }) {
 	return (
 		<SidebarMenuItem>
-			<Tooltip content="Notifications" side="right">
+			<Tooltip content="Notifications" shortcut={shortcutLabels("notifications")} side="right">
 				<SidebarMenuButton size="short" asChild icon={PAGE_ICON.notifications} isActive={active} aria-label={unread > 0 ? `Notifications, ${unread} unread` : undefined}>
 					<a href={hashForNotifications()}>Notifications</a>
 				</SidebarMenuButton>

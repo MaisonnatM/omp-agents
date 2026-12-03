@@ -3,7 +3,7 @@ import { expect, test } from "bun:test";
 import { join } from "node:path";
 import { EMPTY_DRAFT, revertPrompt, tweakPrompt } from "../before-after";
 
-// A new process mounts the real panel with React DOM over a minimal in-memory DOM; the menu and button are plain stand-ins.
+// A new process mounts the real panel with React DOM over a minimal in-memory DOM; the menu, button, and tooltip are plain stand-ins.
 const scenario = String.raw`
 import { act, createElement, Fragment } from "react";
 import { mock } from "bun:test";
@@ -47,6 +47,7 @@ Object.assign(globalThis, { window: globalThis, document, localStorage, addEvent
 
 const dir = process.env.DIR;
 mock.module(dir + "/ui/button.tsx", () => ({ Button: ({ children, variant, size, trailingIcon, ...rest }) => createElement("button", rest, children) }));
+mock.module(dir + "/ui/tooltip.tsx", () => ({ QUICK_TOOLTIP_DELAY: 0, Tooltip: ({ children }) => createElement(Fragment, null, children) }));
 let pick = noop;
 mock.module(dir + "/ui/menu.tsx", () => ({
 	DropdownMenu: ({ children }) => createElement(Fragment, null, children),

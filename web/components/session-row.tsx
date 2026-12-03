@@ -31,7 +31,8 @@ function sessionFacts(parts: (string | false)[]): { text: string } | null {
 interface SessionButtonProps {
 	view: View;
 	label: string;
-	title: string;
+	/** The tooltip's lines before the split hint: the status or last activity, then the directory. */
+	details: string[];
 	badge: ReactNode;
 	facts: { text: string } | null;
 	when: number;
@@ -44,7 +45,7 @@ interface RowLineProps {
 	dot?: ReactNode;
 	badge?: ReactNode;
 	label: string;
-	facts: { text: string; title?: string; alert?: boolean } | null;
+	facts: { text: string } | null;
 	/** Pinned to the row's right end with {@link ROW_END}, such as its age. */
 	end: ReactNode;
 }
@@ -59,11 +60,7 @@ export function RowLine({ dot, badge, label, facts, end }: RowLineProps) {
 			{/* `contents` makes the dot itself the flex item, so a running session's `sr-only` label takes no gap. */}
 			{dot && <span className="contents *:self-center">{dot}</span>}
 			<span className="truncate text-foreground">{label}</span>
-			{facts && (
-				<span className={cn("shrink-0 text-xs", facts.alert ? "text-red-600 dark:text-red-400" : "text-muted-foreground")} title={facts.title}>
-					{facts.text}
-				</span>
-			)}
+			{facts && <span className="shrink-0 text-xs text-muted-foreground">{facts.text}</span>}
 			<span className="ml-auto flex shrink-0 items-baseline gap-2">
 				{badge && <span className="flex shrink-0 self-center">{badge}</span>}
 				{end}
@@ -72,7 +69,7 @@ export function RowLine({ dot, badge, label, facts, end }: RowLineProps) {
 	);
 }
 
-function SessionButton({ view, label, title, badge, facts, when, dot, placement, onOpen }: SessionButtonProps) {
+function SessionButton({ view, label, details, badge, facts, when, dot, placement, onOpen }: SessionButtonProps) {
 	const split = placement === "split";
 	const end = (
 		<>
@@ -81,7 +78,16 @@ function SessionButton({ view, label, title, badge, facts, when, dot, placement,
 		</>
 	);
 	return (
-		<Tooltip content={`${label}. ${title}. ${split ? "In a split." : `${SPLIT_CLICK} to open in a split`}`} side="right">
+		<Tooltip
+			content={
+				<span className="flex flex-col gap-1">
+					{[...details, split ? "In a split" : `${SPLIT_CLICK} to open in a split`].map((line, index) => (
+						<span key={index}>{line}</span>
+					))}
+				</span>
+			}
+			side="right"
+		>
 			<SidebarMenuButton isActive={placement !== "hidden"} size="short" onClick={event => onOpen(view, modeOf(event))}>
 				<RowLine dot={dot} badge={badge} label={label} facts={facts} end={end} />
 			</SidebarMenuButton>
@@ -248,7 +254,7 @@ export const PastRow = memo(function PastRow({ session, pinned, placement, showW
 			<SessionButton
 				view={view}
 				label={label}
-				title={`${session.cwd}\nlast active ${new Date(session.modifiedAt).toLocaleString()}`}
+				details={[`Last active ${new Date(session.modifiedAt).toLocaleString()}`, session.cwdDisplay]}
 				badge={rowBadge(session, session.title !== null, showWorkspace)}
 				facts={sessionFacts([session.source !== "omp" && SOURCE_LABELS[session.source]])}
 				when={session.modifiedAt}
@@ -291,13 +297,13 @@ function WatchedChecksCount({ prs }: { prs: WatchedChecks[] }) {
 	return (
 		<span className="flex h-4 items-center gap-1.5 text-2xs leading-none font-medium tabular-nums">
 			{waiting > 0 && (
-				<span role="img" aria-label={`${waiting} waiting on checks`} className="flex items-center gap-0.5 text-amber-600 dark:text-amber-400">
+				<span role="img" aria-label={`${waiting} waiting on checks`} className="flex items-center gap-0.5 text-warning-foreground">
 					<IconClock aria-hidden className="size-3" />
 					{waiting}
 				</span>
 			)}
 			{failing > 0 && (
-				<span role="img" aria-label={`${failing} failing checks`} className="flex items-center gap-0.5 text-red-600 dark:text-red-400">
+				<span role="img" aria-label={`${failing} failing checks`} className="flex items-center gap-0.5 text-destructive-foreground">
 					<IconCircleX aria-hidden className="size-3" />
 					{failing}
 				</span>
@@ -313,6 +319,8 @@ export const HostRow = memo(function HostRow({ session: host, pinned, placement,
 	const label = hostLabel(host);
 	const status = rowStatusOf(host);
 	const scheduledAt = status === "awaiting-scheduled" && host.scheduledCheck?.kind === "send" ? ` until ${new Date(host.scheduledCheck.at).toLocaleString()}` : "";
+	const people = host.source === "terminal" ? ` · ${host.participants} participants` : "";
+	const statusLine = `${statusLabel(status)}${scheduledAt}${people}`;
 	const isPrivate = isPrivateHost(host);
 	const workspace = rowBadge(host, host.sessionName !== null, showWorkspace);
 	return (
@@ -321,7 +329,7 @@ export const HostRow = memo(function HostRow({ session: host, pinned, placement,
 				<SessionButton
 					view={view}
 					label={label}
-					title={`${statusLabel(status)}${scheduledAt}\n${host.cwd}\npid ${host.pid} · ${host.source === "terminal" ? `${host.participants} participants${host.relayConnected ? "" : " · relay offline"}` : "started here"}${isPrivate ? `\n${PRIVATE_NOTE}` : ""}`}
+					details={[`${statusLine[0]?.toUpperCase() ?? ""}${statusLine.slice(1)}`, host.cwdDisplay, ...(isPrivate ? [PRIVATE_NOTE] : [])]}
 					badge={
 						<span className="flex items-center gap-1.5">
 							<RunningJobs instanceId={host.instanceId} />

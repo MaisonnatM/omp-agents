@@ -55,7 +55,7 @@ function VideoFileDialog({ target, onClose }: { target: FileTarget; onClose: () 
 	return (
 		<MediaFileDialog target={target} onClose={onClose}>
 			<div className="flex min-h-full items-center justify-center p-4">
-				{failed ? LOAD_FAILED : <video controls autoPlay src={mediaSrc(mediaFileUrl(target))} onError={() => setFailed(true)} className="max-h-[75vh] max-w-full bg-black" />}
+				{failed ? LOAD_FAILED : <video controls autoPlay src={mediaSrc(mediaFileUrl(target))} onError={() => setFailed(true)} className="max-h-[75vh] max-w-full bg-scrim" />}
 			</div>
 		</MediaFileDialog>
 	);

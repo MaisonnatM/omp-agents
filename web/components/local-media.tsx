@@ -6,6 +6,7 @@ import { type FileBase, type FileTarget, fileTarget, linkedFile, mediaFileUrl } 
 import { DashboardActionsContext } from "./dashboard-context";
 import { FileBaseContext } from "./file-link";
 import { Openable } from "./markdown-images";
+import { Tooltip } from "@/components/ui/tooltip";
 
 interface Media {
 	/** As the message writes it. */
@@ -30,7 +31,7 @@ export function LocalMedia({ path, alt }: { path: string; alt: string }) {
 	const media = mediaOf(path, useContext(FileBaseContext));
 	const [failed, setFailed] = useState(false);
 	if (media === null || failed) return <>{alt || path}</>;
-	if (media.video) return <video controls preload="metadata" src={mediaSrc(media.url)} onError={() => setFailed(true)} className="max-h-[60vh] max-w-full rounded-md bg-black" />;
+	if (media.video) return <video controls preload="metadata" src={mediaSrc(media.url)} onError={() => setFailed(true)} className="max-h-[60vh] max-w-full rounded-md bg-scrim" />;
 	return (
 		<Openable src={media.url} alt={alt} detail={media.target.path}>
 			<img src={mediaSrc(media.url)} alt={alt} loading="lazy" onError={() => setFailed(true)} className="max-h-[60vh] max-w-full" />
@@ -38,22 +39,24 @@ export function LocalMedia({ path, alt }: { path: string; alt: string }) {
 	);
 }
 
-const THUMBNAIL = "relative cursor-zoom-in overflow-hidden rounded-md outline-1 -outline-offset-1 outline-black/10 dark:outline-white/10";
+const THUMBNAIL = "relative cursor-zoom-in overflow-hidden rounded-md outline-1 -outline-offset-1 outline-border";
 
 /** One file of a {@link MediaStrip}: an image's thumbnail, which opens large, or a video's first frame with a play mark, which opens in the file dialog. */
 function Thumbnail({ media, onFailed }: { media: Media; onFailed: () => void }) {
 	const openFile = useContext(DashboardActionsContext)?.openFile;
 	if (!media.video)
 		return (
-			<Openable src={media.url} alt={media.name} detail={media.target.path} title={media.target.path} className={THUMBNAIL}>
+			<Openable src={media.url} alt={media.name} detail={media.target.path} tooltip={media.target.path} className={THUMBNAIL}>
 				<img src={mediaSrc(media.url)} alt={media.name} loading="lazy" onError={onFailed} className="h-32 max-w-60 object-contain" />
 			</Openable>
 		);
 	return (
-		<button type="button" title={media.target.path} aria-label={`Open ${media.name}`} disabled={!openFile} onClick={() => openFile?.(media.target)} className={THUMBNAIL}>
-			<video muted preload="metadata" src={mediaSrc(media.url)} onError={onFailed} className="h-32 max-w-60 bg-black object-contain" />
-			<IconPlay className="absolute inset-0 m-auto size-8 rounded-full bg-black/60 p-2 text-white" />
-		</button>
+		<Tooltip content={media.target.path} disabled={!openFile}>
+			<button type="button" aria-label={`Open ${media.name}`} disabled={!openFile} onClick={() => openFile?.(media.target)} className={THUMBNAIL}>
+				<video muted preload="metadata" src={mediaSrc(media.url)} onError={onFailed} className="h-32 max-w-60 bg-scrim object-contain" />
+				<IconPlay className="absolute inset-0 m-auto size-8 rounded-full bg-scrim/60 p-2 text-on-scrim" />
+			</button>
+		</Tooltip>
 	);
 }
 

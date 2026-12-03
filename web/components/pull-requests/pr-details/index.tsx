@@ -4,7 +4,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { type PullRequestChange, type PullRequestDetail, type PullRequestSummary, type StackedPullRequest, prKey, samePullRequest } from "../../../../src/shared/github";
 import { reviewDraftOf } from "../../../../src/shared/review-drafts";
 import { SegmentedTab, SegmentedTabPanel, SegmentedTabs, SegmentedTabsList } from "../../segmented-tabs";
-import { Tooltip } from "@/components/ui/tooltip";
+import { QUICK_TOOLTIP_DELAY, Tooltip } from "@/components/ui/tooltip";
+import { shortcutLabels, useShortcuts } from "../../../shortcuts";
 import { cn } from "@/lib/utils";
 import { activityControl } from "../../../activity";
 import { commentCount } from "../../../pull-requests-model";
@@ -89,19 +90,28 @@ export function PullRequestDetailContent({ pr, listed, pending, onRun, sessions,
 	const foldRef = useRef<HTMLDivElement>(null);
 	const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
 	const condensed = useCondensedHeader(scroller, root, foldRef, tab);
+	const tabs: { value: PullRequestDetailTab; label: string; Icon: typeof IconFileText; name: string; control: `pr-details.tab.${PullRequestDetailTab}` }[] = [
+		{ value: "summary", label: "Summary", Icon: IconFileText, name: "Summary", control: "pr-details.tab.summary" },
+		{ value: "timeline", label: "Timeline", Icon: IconHistory, name: `Timeline, ${comments} comments`, control: "pr-details.tab.timeline" },
+		{ value: "code", label: "Code", Icon: IconDifferenceModified, name: "Code", control: "pr-details.tab.code" },
+		...(draft ? [{ value: "review" as const, label: "Review draft", Icon: IconClipboard, name: `Review draft, ${pendingFindings} pending findings${draft.posted ? ", posted" : ""}`, control: "pr-details.tab.review" as const }] : []),
+	];
+	const tabKeys = shortcutLabels("pullRequestTab");
+	useShortcuts({
+		pullRequestTab: key => {
+			const picked = tabs[key];
+			if (!picked) return false;
+			onTab(picked.value);
+		},
+	});
 	return (
 		<SegmentedTabs ref={keepRoot} value={tab} onValueChange={value => onTab(value as PullRequestDetailTab)} className={cn("@container/pr relative flex min-h-0 flex-1 flex-col", page && "h-full")}>
 			<div className={cn("shrink-0 bg-background", !page && "pt-2")}>
-				<DetailHeader pr={pr} detail={detail} stack={stack} others={others} sessions={sessions} onOpen={onOpen} onPick={onPick} quick={quick} rebase={rebase} ask={facts ? { pr: facts, cwd } : null} onSave={save} send={send} onMergeQueued={reload} placement={placement} headingRef={headingRef} cwd={cwd} condensed={condensed} version={version} foldRef={foldRef} />
+				<DetailHeader pr={pr} detail={detail} stack={stack} others={others} sessions={sessions} onOpen={onOpen} onPick={onPick} quick={quick} rebase={rebase} ask={facts ? { pr: facts, cwd } : null} onSave={save} send={send} onMergeQueued={reload} placement={placement} headingRef={headingRef} cwd={cwd} condensed={condensed} foldRef={foldRef} />
 				<nav aria-label="Pull request tabs" className="flex min-w-0 flex-wrap items-center gap-2 border-t border-border/60 px-4 py-2">
 					<SegmentedTabsList aria-label="Pull request details">
-						{([
-							{ value: "summary", label: "Summary", Icon: IconFileText, name: "Summary", control: "pr-details.tab.summary" as const },
-							{ value: "timeline", label: "Timeline", Icon: IconHistory, name: `Timeline, ${comments} comments`, control: "pr-details.tab.timeline" as const },
-							{ value: "code", label: "Code", Icon: IconDifferenceModified, name: "Code", control: "pr-details.tab.code" as const },
-							...(draft ? [{ value: "review", label: "Review draft", Icon: IconClipboard, name: `Review draft, ${pendingFindings} pending findings${draft.posted ? ", posted" : ""}`, control: "pr-details.tab.review" as const }] : []),
-						]).map(({ value, label, Icon, name, control }) => (
-							<Tooltip key={value} content={name} side="bottom">
+						{tabs.map(({ value, label, Icon, name, control }, index) => (
+							<Tooltip key={value} content={name} side="bottom" shortcut={index < tabKeys.length ? [tabKeys[index]!] : undefined} delayDuration={QUICK_TOOLTIP_DELAY}>
 								<SegmentedTab {...activityControl(control)} value={value} className={TAB_CLASS} aria-label={name}>
 									<Icon aria-hidden className="size-3.5" />
 									<span className={LABEL_CLASS}>{label}</span>

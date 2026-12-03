@@ -4,6 +4,7 @@ import { IconCheckmark1, IconSquareBehindSquare1 } from "central-icons";
 
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
+import { QUICK_TOOLTIP_DELAY, Tooltip } from "@/components/ui/tooltip"
 
 const codeBlockVariants = cva(
   "group/code-block relative flex w-full min-w-0 flex-col overflow-hidden rounded-lg text-sm has-[>[data-slot=code-block-content]:focus-visible]:ring-3 has-[>[data-slot=code-block-content]:focus-visible]:ring-ring/50 data-[size=sm]:text-xs",
@@ -103,6 +104,7 @@ function CodeBlockCopyButton({
 
   return (
     <>
+      <Tooltip content={copied ? "Copied" : "Copy"} delayDuration={QUICK_TOOLTIP_DELAY}>
       <Button
         data-slot="code-block-copy-button"
         data-copied={copied || undefined}
@@ -121,6 +123,7 @@ function CodeBlockCopyButton({
       >
         {copied ? <IconCheckmark1 /> : <IconSquareBehindSquare1 />}
       </Button>
+      </Tooltip>
       <span aria-live="polite" className="sr-only">
         {copied ? "Copied" : ""}
       </span>

@@ -444,12 +444,11 @@ const TabsList = forwardRef<HTMLDivElement, TabsListProps>(
           {/* Focus ring */}
           <AnimatePresence>
             {/* One ring for the whole list that springs between tabs, drawn
-                2px outside the focused tab's rect and above the tabs (z-20).
-                The #6B97FF fallback keeps it visible without the token. */}
+                2px outside the focused tab's rect and above the tabs (z-20). */}
             {focusRect && (
               <motion.div
                 className={cn(
-                  "absolute pointer-events-none z-20 border-2 border-[color:var(--focus-ring,#6B97FF)]",
+                  "absolute pointer-events-none z-20 border-2 border-[color:var(--focus-ring)]",
                   shape.focusRing
                 )}
                 initial={false}

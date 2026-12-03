@@ -11,7 +11,7 @@ import { useAction } from "../../use-action";
 import { MoreActionsMenu } from "../more-actions-menu";
 import { OrderButton } from "../order-button";
 import { LoadNote } from "../sheet-details";
-import { Callout, IntegrationList, MetaDot } from "../integrations/integration-row";
+import { Callout, IntegrationList, MetaDot, useHeldConnected } from "../integrations/integration-row";
 import { Confirm } from "../integrations/mcp-connection-controls";
 import { Spinner } from "../spinner";
 import { Section } from "./editor";
@@ -44,7 +44,7 @@ function PromptForm({ prompt, apiKey = false }: { prompt: LoginPrompt; apiKey?: 
 
 	return (
 		<form className="space-y-1.5" onSubmit={event => void submit(event)}>
-			<label className="block space-y-1 text-[13px]">
+			<label className="block space-y-1 text-sm">
 				<span>{prompt.message}</span>
 				<input
 					autoFocus
@@ -62,7 +62,7 @@ function PromptForm({ prompt, apiKey = false }: { prompt: LoginPrompt; apiKey?: 
 					{apiKey ? "Save API key" : "Continue"}
 				</Button>
 				{error && (
-					<p role="alert" className="text-xs text-red-600 dark:text-red-400">
+					<p role="alert" className="text-xs text-destructive-foreground">
 						{error}
 					</p>
 				)}
@@ -164,7 +164,7 @@ function AccountLine({ provider, account, numbered, place }: { provider: ModelPr
 		);
 	}
 	return (
-		<div className="flex items-center gap-3 text-[13px] max-phone:flex-wrap max-phone:justify-end max-phone:gap-y-1">
+		<div className="flex items-center gap-3 text-sm max-phone:flex-wrap max-phone:justify-end max-phone:gap-y-1">
 			{numbered && <span className="w-4 shrink-0 text-xs tabular-nums text-muted-foreground">{place && place.index + 1}</span>}
 			<div className="min-w-0 flex-1 max-phone:flex max-phone:min-w-3/4 max-phone:items-baseline">
 				<span className="truncate max-phone:min-w-0">{account.label}</span>
@@ -192,9 +192,26 @@ function ProviderRow({ provider, login }: { provider: ModelProvider; login: Prov
 	const starting = start.pending;
 	const startError = start.error;
 	const orderable = provider.accounts.filter(account => account.orderable);
+	// The new order shows at once; a refusal puts the saved one back and says why.
 	const reorder = useAction(async (credentialIds: number[]) => {
-		const answer = await putJson<ProvidersAnswer>("/api/providers/account-order", { provider: provider.id, credentialIds });
-		providersStore.update(() => answer);
+		const reordered = (accounts: ProviderAccount[]): ProviderAccount[] => {
+			const byId = new Map(accounts.map(account => [account.credentialId, account] as const));
+			const next = credentialIds.map(id => byId.get(id)).filter(account => account !== undefined);
+			return accounts.map(account => (account.orderable ? (next.shift() ?? account) : account));
+		};
+		const before = provider.accounts;
+		const withAccounts = (answer: ProvidersAnswer, accounts: (current: ProviderAccount[]) => ProviderAccount[]): ProvidersAnswer => ({
+			...answer,
+			providers: answer.providers.map(each => (each.id === provider.id ? { ...each, accounts: accounts(each.accounts) } : each)),
+		});
+		providersStore.update(answer => withAccounts(answer, reordered));
+		try {
+			const answer = await putJson<ProvidersAnswer>("/api/providers/account-order", { provider: provider.id, credentialIds });
+			providersStore.update(() => answer);
+		} catch (err) {
+			providersStore.update(answer => withAccounts(answer, () => before));
+			throw err;
+		}
 	}, null);
 	const moveAccount = (index: number, by: -1 | 1): void => {
 		const credentialIds = orderable.map(({ credentialId }) => credentialId);
@@ -236,7 +253,7 @@ function ProviderRow({ provider, login }: { provider: ModelProvider; login: Prov
 				<ProviderLogo id={provider.id} name={provider.name} />
 				<div className="min-w-0 flex-1">
 					<div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-						<h3 className="truncate text-[13px] font-medium">{provider.name}</h3>
+						<h3 className="truncate text-sm font-medium">{provider.name}</h3>
 						{running ? (
 							<Badge variant="dot" size="compact" color="blue">
 								{login.method === ANTHROPIC_API_KEY_METHOD ? (login.prompt ? "Enter key" : "Saving key") : "Signing in"}
@@ -297,7 +314,7 @@ function Group({ title, count, providers, login, filter }: { title: string; coun
 	return (
 		<section className="space-y-2.5">
 			<div className="flex items-center justify-between gap-3 px-1 max-phone:px-0">
-				<h4 className="flex items-baseline gap-2 text-[13px] font-medium">
+				<h4 className="flex items-baseline gap-2 text-sm font-medium">
 					{title}
 					<span className="text-muted-foreground tabular-nums">{count}</span>
 				</h4>
@@ -322,10 +339,12 @@ const matches = (provider: ModelProvider, query: string): boolean => {
 };
 
 /** Connected providers, then a searchable list of the rest, each with its sign-in. */
-export function ProviderGroups({ answer: { providers, login } }: { answer: ProvidersAnswer }) {
+export function ProviderGroups({ answer: { providers, login }, epoch = 0 }: { answer: ProvidersAnswer; epoch?: number }) {
 	const [query, setQuery] = useState("");
-	const connected = providers.filter(providerConnected);
-	const available = providers.filter(provider => !providerConnected(provider));
+	// A provider keeps the group it had when the page opened or last refreshed, so signing in does not move it.
+	const held = useHeldConnected(providers, provider => provider.id, providerConnected, epoch);
+	const connected = providers.filter(held);
+	const available = providers.filter(provider => !held(provider));
 	const shown = available.filter(provider => matches(provider, query) || login?.provider === provider.id);
 	return (
 		<div className="space-y-8">
@@ -364,21 +383,31 @@ export function useProviders(active: boolean) {
 /** The model providers omp signs in to, as `/login` and `omp login` do, with the accounts it holds for each. */
 export function ProvidersTab({ active }: { active: boolean }) {
 	const { read, error, refreshing, running } = useProviders(active);
+	const [epoch, setEpoch] = useState(0);
 
 	const meta = "The model providers omp signs in to";
 	return (
 		<Section
 			meta={read ? `${meta} · updated ${readTime(read.at)}` : meta}
 			actions={
-				<Button variant="ghost" size="compact" leadingIcon={IconArrowRotateClockwise} disabled={refreshing && !running} onClick={() => void refresh()}>
+				<Button
+					variant="ghost"
+					size="compact"
+					leadingIcon={IconArrowRotateClockwise}
+					disabled={refreshing && !running}
+					onClick={() => {
+						setEpoch(current => current + 1);
+						void refresh();
+					}}
+				>
 					{refreshing && !running ? "Refreshing…" : "Refresh"}
 				</Button>
 			}
 		>
 			{read ? (
 				<>
-					{error && <p role="alert" className="text-xs text-red-600 dark:text-red-400">Cannot refresh the providers: {error}</p>}
-					<ProviderGroups answer={read.data} />
+					{error && <p role="alert" className="text-xs text-destructive-foreground">Cannot refresh the providers: {error}</p>}
+					<ProviderGroups answer={read.data} epoch={epoch} />
 				</>
 			) : (
 				<LoadNote loading="Reading omp's providers…" error={error && `Cannot load the providers: ${error}`} />

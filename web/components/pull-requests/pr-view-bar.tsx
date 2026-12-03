@@ -92,8 +92,9 @@ function RepositoriesPanel({ pulls }: { pulls: PullRequests }) {
 	const rows = everyRepo.map(repo => {
 		const key = repoKey(repo);
 		const label = repoName(repo);
-		const keep = (checked: boolean): void =>
-			keepRebased.edit({ repos: checked ? [...on, key] : [...on].filter(other => other !== key) }, () => putJson<KeepRebasedAnswer>(KEEP_REBASED_URL, { repo: key, on: checked }));
+		const keep = (checked: boolean): void => {
+			void keepRebased.edit({ repos: checked ? [...on, key] : [...on].filter(other => other !== key) }, () => putJson<KeepRebasedAnswer>(KEEP_REBASED_URL, { repo: key, on: checked }));
+		};
 		const note = keepRebased.data && (
 			<label className="mt-0.5 flex w-fit items-center gap-1.5">
 				<ToggleSwitch {...activityControl("pull-requests.repository.keep-rebased")} checked={on.has(key)} onCheckedChange={keep} aria-label={`Keep ${label} rebased`} />

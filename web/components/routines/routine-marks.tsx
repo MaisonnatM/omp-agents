@@ -20,13 +20,13 @@ export function TaskIcon({ task, className }: { task: RoutineTask; className?: s
 }
 
 const HEALTH_DOT: Record<RunHealth, string> = {
-	ok: "bg-emerald-500",
-	failed: "bg-red-500 shadow-[0_0_0_2px] shadow-red-500/25",
-	running: "bg-blue-500 shadow-[0_0_0_2px] shadow-blue-500/25",
-	waiting: "bg-amber-500",
+	ok: "bg-muted-foreground/60",
+	failed: "bg-destructive shadow-[0_0_0_2px] shadow-destructive/25",
+	running: "bg-info shadow-[0_0_0_2px] shadow-info/25",
+	waiting: "bg-warning",
 };
 
-/** Green once a run went fine, red once it had an error, blue while its command runs, amber while it waits; hollow before the first run. Its label is the run's words. */
+/** Gray once a run went fine, which needs nothing; red once it had an error, blue while its command runs, amber while it waits; hollow before the first run. Its label is the run's words. */
 export function RunDot({ run }: { run: RoutineRun | undefined }) {
 	const label = run ? runWords(run) : "Not run yet";
 	return (
@@ -38,10 +38,10 @@ export function RunDot({ run }: { run: RoutineRun | undefined }) {
 
 /** Each health's icon, so a run's result reads by its shape as well as its colour. */
 const HEALTH_ICON: Record<RunHealth, { icon: IconComponent; tone: string }> = {
-	ok: { icon: IconCircleCheck, tone: "text-emerald-600 dark:text-emerald-400" },
-	failed: { icon: IconCircleX, tone: "text-red-600 dark:text-red-400" },
-	running: { icon: IconLoadingCircle, tone: "text-blue-600 dark:text-blue-400" },
-	waiting: { icon: IconCircleDashed, tone: "text-amber-600 dark:text-amber-400" },
+	ok: { icon: IconCircleCheck, tone: "text-muted-foreground" },
+	failed: { icon: IconCircleX, tone: "text-destructive-foreground" },
+	running: { icon: IconLoadingCircle, tone: "text-info-foreground" },
+	waiting: { icon: IconCircleDashed, tone: "text-warning-foreground" },
 };
 
 /** A result as its health's icon, labelled with its words. */
@@ -56,7 +56,7 @@ export function RunIcon({ run, className }: { run: RoutineRun; className?: strin
 }
 
 /** Each health's tick on a routine's run strip. */
-export const HEALTH_TICK: Record<RunHealth, string> = { ok: "bg-emerald-500", failed: "bg-red-500", running: "bg-blue-500", waiting: "bg-amber-500" };
+export const HEALTH_TICK: Record<RunHealth, string> = { ok: "bg-muted-foreground/40", failed: "bg-destructive", running: "bg-info", waiting: "bg-warning" };
 
 const MARK = "size-3.5 shrink-0";
 

@@ -1,7 +1,7 @@
 /** `WindowHeader`, the row across the top of the page and the details sidebar, and its Back and Forward buttons. */
 import { IconChevronLeftSmall, IconChevronRightSmall } from "central-icons";
 import { Button } from "@/components/ui/button";
-import { Tooltip } from "@/components/ui/tooltip";
+import { QUICK_TOOLTIP_DELAY, Tooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import type { DashboardState } from "../dashboard-state";
 import { UsageMenu } from "./usage-menu";
@@ -14,12 +14,12 @@ export function HistoryButtons() {
 	const { canGoBack, canGoForward } = useWindowHistory();
 	return (
 		<div className="flex shrink-0 items-center gap-0.5">
-			<Tooltip content="Back" shortcut={shortcutLabels("back")} side="bottom" disabled={!canGoBack}>
+			<Tooltip content="Back" shortcut={shortcutLabels("back")} side="bottom" delayDuration={QUICK_TOOLTIP_DELAY} disabled={!canGoBack}>
 				<Button {...activityControl("header.back")} variant="ghost" size="icon-compact" className="text-muted-foreground" aria-label="Back" disabled={!canGoBack} onClick={() => goInHistory(-1)}>
 					<IconChevronLeftSmall />
 				</Button>
 			</Tooltip>
-			<Tooltip content="Forward" shortcut={shortcutLabels("forward")} side="bottom" disabled={!canGoForward}>
+			<Tooltip content="Forward" shortcut={shortcutLabels("forward")} side="bottom" delayDuration={QUICK_TOOLTIP_DELAY} disabled={!canGoForward}>
 				<Button {...activityControl("header.forward")} variant="ghost" size="icon-compact" className="text-muted-foreground" aria-label="Forward" disabled={!canGoForward} onClick={() => goInHistory(1)}>
 					<IconChevronRightSmall />
 				</Button>

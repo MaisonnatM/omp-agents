@@ -1,5 +1,6 @@
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList, CommandSeparator } from "@ui-sdk/react/command";
 import { type KeyboardEvent as ReactKeyboardEvent, useEffect } from "react";
+import { POPUP_MOTION } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
 import { actionChord, chordAction, PANEL_CHORD, type PaletteAction, type PaletteItem } from "../../command-palette";
 import { chordLabel, pressesChord } from "../../shortcuts";
@@ -63,7 +64,13 @@ function Panel({ item, query, onToggle, onQuery, onRun, returnFocus }: ActionPan
 		<>
 			{/* Within the dialog's transform, `fixed` covers the palette alone; a click elsewhere in it closes the panel. */}
 			<div aria-hidden className="fixed inset-0 z-10" onPointerDown={onToggle} />
-			<div role="dialog" aria-label={`Actions for ${item.title}`} className="absolute right-2 bottom-full z-20 mb-1 w-80 overflow-hidden rounded-lg border border-border bg-popover shadow-lg">
+			{/* Mounted only while open, so it enters through `starting:` (CSS @starting-style) rather than base-ui's data-starting-style, growing from its corner by the Actions button. */}
+			<div
+				role="dialog"
+				aria-label={`Actions for ${item.title}`}
+				data-side="top"
+				className={cn(POPUP_MOTION, "absolute right-2 bottom-full z-20 mb-1 w-80 overflow-hidden rounded-lg border border-border bg-popover shadow-lg [--transform-origin:bottom_right] starting:translate-y-1 starting:scale-95 starting:opacity-0")}
+			>
 				<Command loop query={query} onQueryChange={onQuery}>
 					<CommandEmpty className="py-6 text-center text-sm text-muted-foreground empty:hidden">No action matches.</CommandEmpty>
 					<CommandList className="max-h-[min(18rem,45vh)] scroll-py-1 overflow-y-auto p-1">

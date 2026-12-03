@@ -61,7 +61,7 @@ export function CancelAgentButton({ view, onCancel, running }: { view: SubagentV
 			<Button
 				variant="ghost"
 				size="icon"
-				className="size-6 text-muted-foreground hover:text-red-600 dark:hover:text-red-400"
+				className="size-6 text-muted-foreground hover:text-destructive-foreground"
 				aria-label={cancel.pending ? `Cancelling subagent ${view.agentId}` : `Cancel subagent ${view.agentId}`}
 				aria-busy={cancel.pending || undefined}
 				disabled={cancel.pending}

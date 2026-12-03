@@ -33,11 +33,11 @@ function CatalogCard({ entry, added }: { entry: McpCatalogEntry; added: McpServe
 			<div className="flex items-start gap-3">
 				<MarkTile logo={mcpLogo(entry.id, null)} name={entry.label} />
 				<div className="min-w-0 flex-1">
-					<h3 className="truncate text-[13px] font-medium">{entry.label}</h3>
+					<h3 className="truncate text-sm font-medium">{entry.label}</h3>
 					<p className="text-xs text-muted-foreground">{entry.category}</p>
 				</div>
 			</div>
-			<p className="flex-1 text-[13px] text-pretty text-muted-foreground">{entry.description}</p>
+			<p className="flex-1 text-sm text-pretty text-muted-foreground">{entry.description}</p>
 			{error && (
 				<p role="alert" className="text-xs text-pretty text-destructive">
 					{error}
@@ -89,7 +89,7 @@ export function McpCatalog({ servers }: { servers: McpServerRow[] }) {
 	return (
 		<section aria-labelledby={headingId} className="space-y-3">
 			<div className="flex flex-wrap items-center justify-between gap-3 px-1">
-				<h4 id={headingId} className="flex items-baseline gap-2 text-[13px] font-medium">
+				<h4 id={headingId} className="flex items-baseline gap-2 text-sm font-medium">
 					Discover
 					<span className="text-muted-foreground tabular-nums">{MCP_CATALOG.length}</span>
 				</h4>

@@ -11,14 +11,14 @@ import { Spinner } from "../../spinner";
 
 const CHECK_RUN: Record<CheckRunState, { Icon: IconComponent; color: string; label: string }> = {
 	failing: { Icon: IconCircleX, color: "text-destructive", label: "Failed" },
-	pending: { Icon: Spinner, color: "text-amber-500", label: "Running" },
-	passing: { Icon: IconCircleCheck, color: "text-emerald-600 dark:text-emerald-300/90", label: "Passed" },
+	pending: { Icon: Spinner, color: "text-warning-foreground", label: "Running" },
+	passing: { Icon: IconCircleCheck, color: "text-success-foreground", label: "Passed" },
 	skipped: { Icon: IconCircleBanSign, color: "text-muted-foreground/70", label: "Skipped" },
 };
 
 const CHECKS_STATE = {
 	failing: CHECK_RUN.failing,
-	pending: { Icon: IconRecord, color: "text-amber-600 dark:text-amber-400/90" },
+	pending: { Icon: IconRecord, color: "text-warning-foreground" },
 	passing: CHECK_RUN.passing,
 	none: { Icon: IconRecord, color: "text-muted-foreground" },
 };

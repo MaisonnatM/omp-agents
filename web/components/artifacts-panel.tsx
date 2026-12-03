@@ -9,13 +9,14 @@ import type { ControlId } from "../../src/shared/activity";
 import type { View } from "../../src/shared/sessions";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger, MenuRadioGroup, MenuRadioItem } from "@/components/ui/menu";
-import { Tooltip } from "@/components/ui/tooltip";
+import { QUICK_TOOLTIP_DELAY, Tooltip } from "@/components/ui/tooltip";
 import { useIcon } from "@/lib/icon-context";
 import { activityControl } from "../activity";
 import { useArtifactVersion } from "../artifact-links";
 import { pickArtifact, showArtifact, useArtifactPick } from "../artifact-requests";
 import { type Artifact, type ArtifactVersion, pickedVersion, versionPick } from "../artifacts-model";
 import { formatBytes, listTime } from "../labels";
+import { shortcutLabels, useShortcuts } from "../shortcuts";
 import { useCopy } from "../use-copy";
 import { ARTIFACT_KIND, ArtifactView } from "./artifact-view";
 import { SegmentedTab, SegmentedTabPanel, SegmentedTabs, SegmentedTabsList } from "./segmented-tabs";
@@ -102,24 +103,33 @@ export function ArtifactsPanel({ view, sessionId, artifacts }: ArtifactsPanelPro
 /** The shown artifact's kind icon and title, which shows in full with its file on hover; with two artifacts or more, a menu that picks another, each at its latest version. */
 function ArtifactTitle({ artifacts, artifact, onPick }: { artifacts: Artifact[]; artifact: Artifact; onPick: (file: string) => void }) {
 	const Icon = ARTIFACT_KIND[artifact.kind].icon;
-	const full = `${artifact.title}\n${artifact.file}`;
+	const full = (
+		<>
+			{artifact.title}
+			<span className="block font-mono break-all text-muted-foreground">{artifact.file}</span>
+		</>
+	);
 	if (artifacts.length === 1) {
 		return (
-			<h3 title={full} className="flex min-w-0 items-center gap-1.5 px-1.5 text-sm font-medium">
-				<Icon className="size-3.5 shrink-0 text-muted-foreground" />
-				<span className="truncate">{artifact.title}</span>
-			</h3>
+			<Tooltip content={full}>
+				<h3 className="flex min-w-0 items-center gap-1.5 px-1.5 text-sm font-medium">
+					<Icon className="size-3.5 shrink-0 text-muted-foreground" />
+					<span className="truncate">{artifact.title}</span>
+				</h3>
+			</Tooltip>
 		);
 	}
 	return (
 		<h3 className="flex min-w-0">
 			<DropdownMenu>
-				<DropdownMenuTrigger
-					{...activityControl("artifacts.artifact")}
-					render={<Button variant="ghost" size="compact" leadingIcon={Icon} trailingIcon={IconChevronDownSmall} title={full} aria-label={`${artifact.title}, one of ${artifacts.length} artifacts`} className="min-w-0 font-medium text-foreground" />}
-				>
-					{artifact.title}
-				</DropdownMenuTrigger>
+				<Tooltip content={full}>
+					<DropdownMenuTrigger
+						{...activityControl("artifacts.artifact")}
+						render={<Button variant="ghost" size="compact" leadingIcon={Icon} trailingIcon={IconChevronDownSmall} aria-label={`${artifact.title}, one of ${artifacts.length} artifacts`} className="min-w-0 font-medium text-foreground" />}
+					>
+						{artifact.title}
+					</DropdownMenuTrigger>
+				</Tooltip>
 				<DropdownMenuContent align="start" className="max-w-96">
 					<MenuRadioGroup aria-label="Artifacts" value={artifact.file} onValueChange={(file: string) => onPick(file)}>
 						{artifacts.map(each => {
@@ -142,18 +152,22 @@ function ArtifactTitle({ artifacts, artifact, onPick }: { artifacts: Artifact[];
 	);
 }
 
-/** Older and newer arrows around a menu of every version, then the shown one's note, and its kind, size, and save time or a way back to the latest. */
+/** Older and newer arrows around a menu of every version, then the shown one's note, and its kind, size, and save time or a way back to the latest. [ and ] step through the versions while the sidebar shows. */
 export function VersionBar({ artifact, version, onPick }: { artifact: Artifact; version: ArtifactVersion; onPick: (number: number) => void }) {
 	const { save } = version;
 	const count = artifact.versions.length;
 	const latest = artifact.versions.at(-1)!;
 	const atLatest = version === latest;
+	const sidebarOpen = useContext(SidebarOpen);
+	const older = version.number > 1 ? () => onPick(version.number - 1) : null;
+	const newer = atLatest ? null : () => onPick(version.number + 1);
+	useShortcuts(sidebarOpen ? { olderArtifactVersion: () => (older ? older() : false), newerArtifactVersion: () => (newer ? newer() : false) } : {});
 	return (
 		<div className="flex min-h-9 shrink-0 flex-wrap items-center gap-1 border-t border-border px-1.5 text-xs text-muted-foreground">
 			{count > 1 ? (
 				<>
-					<Tooltip content="Older version" side="top" disabled={version.number === 1}>
-						<Button {...activityControl("artifacts.version")} variant="ghost" size="icon-compact" aria-label="Older version" disabled={version.number === 1} onClick={() => onPick(version.number - 1)}>
+					<Tooltip content="Older version" shortcut={shortcutLabels("olderArtifactVersion")} side="top" delayDuration={QUICK_TOOLTIP_DELAY} disabled={older === null}>
+						<Button {...activityControl("artifacts.version")} variant="ghost" size="icon-compact" aria-label="Older version" disabled={older === null} onClick={older ?? undefined}>
 							<IconChevronLeftSmall />
 						</Button>
 					</Tooltip>
@@ -176,8 +190,8 @@ export function VersionBar({ artifact, version, onPick }: { artifact: Artifact; 
 							</MenuRadioGroup>
 						</DropdownMenuContent>
 					</DropdownMenu>
-					<Tooltip content="Newer version" side="top" disabled={atLatest}>
-						<Button {...activityControl("artifacts.version")} variant="ghost" size="icon-compact" aria-label="Newer version" disabled={atLatest} onClick={() => onPick(version.number + 1)}>
+					<Tooltip content="Newer version" shortcut={shortcutLabels("newerArtifactVersion")} side="top" delayDuration={QUICK_TOOLTIP_DELAY} disabled={newer === null}>
+						<Button {...activityControl("artifacts.version")} variant="ghost" size="icon-compact" aria-label="Newer version" disabled={newer === null} onClick={newer ?? undefined}>
 							<IconChevronRightSmall />
 						</Button>
 					</Tooltip>
@@ -187,16 +201,16 @@ export function VersionBar({ artifact, version, onPick }: { artifact: Artifact; 
 			)}
 			{/* In a narrow panel the note takes a row of its own below the controls, so it reads in full rather than as "F…". */}
 			{save.note && (
-				<span title={save.note} className="min-w-0 flex-1 truncate px-1 @max-[30rem]/artifacts:order-last @max-[30rem]/artifacts:basis-full @max-[30rem]/artifacts:pb-1.5 @max-[30rem]/artifacts:whitespace-normal">
-					{save.note}
-				</span>
+				<Tooltip content={save.note}>
+					<span className="min-w-0 flex-1 truncate px-1 @max-[30rem]/artifacts:order-last @max-[30rem]/artifacts:basis-full @max-[30rem]/artifacts:pb-1.5 @max-[30rem]/artifacts:whitespace-normal">{save.note}</span>
+				</Tooltip>
 			)}
 			{atLatest ? (
 				<span className={`ml-auto shrink-0 pr-1.5 whitespace-nowrap ${NARROW_HIDDEN}`}>
 					{ARTIFACT_KIND[artifact.kind].label} · {formatBytes(save.bytes)} ·{" "}
-					<time dateTime={new Date(save.savedAt).toISOString()} title={new Date(save.savedAt).toLocaleString()}>
-						{listTime(save.savedAt)}
-					</time>
+					<Tooltip content={new Date(save.savedAt).toLocaleString()}>
+						<time dateTime={new Date(save.savedAt).toISOString()}>{listTime(save.savedAt)}</time>
+					</Tooltip>
 				</span>
 			) : (
 				<Button {...activityControl("artifacts.latest")} variant="ghost" size="compact" onClick={() => onPick(latest.number)} className="ml-auto shrink-0 text-xs text-foreground">

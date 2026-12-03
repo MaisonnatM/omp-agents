@@ -32,6 +32,7 @@ For which file draws each part of the screen, see the [Interface map](code-layou
 - [Routines](usage/routines.md)
 - [Settings](usage/settings.md)
   - [Extensions](usage/extensions.md)
+  - [Usage reports](usage/usage-reports.md)
 - [Settings sync](usage/settings-sync.md)
 - [Phone access](usage/phone-access.md)
 - [Storage](usage/storage.md)

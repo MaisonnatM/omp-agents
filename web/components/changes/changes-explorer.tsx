@@ -4,6 +4,7 @@ import type { ChangedEntry } from "../../../src/shared/changes";
 import { fileTree, treeOrder } from "../../changes-model";
 import { useStoredState } from "../../stored-state";
 import { TabItem, Tabs, TabsList } from "@/components/ui/tabs";
+import { Tooltip } from "@/components/ui/tooltip";
 import { SizeProvider } from "@/lib/size-context";
 import { LineCounts } from "../line-counts";
 import { Separator, useDragSeparator } from "../drag-separator";
@@ -83,14 +84,16 @@ export function ChangesExplorer({ files, path, fileUrl, version, ...opener }: Ch
 				<section aria-label={entry.path} className="flex min-w-0 flex-1 flex-col">
 					<div className="flex items-center gap-3 border-b border-border px-4 py-1.5">
 						<StatusLetter file={entry} />
-						<p className="flex min-w-0 flex-1 items-center gap-1 font-mono text-xs text-muted-foreground" title={`${entry.path}: ${statusLabel(entry)}`}>
-							{entry.path.split("/").map((part, index, parts) => (
-								<Fragment key={index}>
-									{index > 0 && <IconChevronRightSmall className="size-3 shrink-0" />}
-									<span className={index === parts.length - 1 ? "truncate text-foreground" : "shrink-0"}>{part}</span>
-								</Fragment>
-							))}
-						</p>
+						<Tooltip content={`${entry.path}: ${statusLabel(entry)}`}>
+							<p className="flex min-w-0 flex-1 items-center gap-1 font-mono text-xs text-muted-foreground">
+								{entry.path.split("/").map((part, index, parts) => (
+									<Fragment key={index}>
+										{index > 0 && <IconChevronRightSmall className="size-3 shrink-0" />}
+										<span className={index === parts.length - 1 ? "truncate text-foreground" : "shrink-0"}>{part}</span>
+									</Fragment>
+								))}
+							</p>
+						</Tooltip>
 						<LineCounts added={entry.added} removed={entry.removed} />
 						<SizeProvider size="compact">
 							<Tabs value={mode} onValueChange={value => setMode(value as Mode)}>

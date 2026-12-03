@@ -133,7 +133,7 @@ function FileThumbnail({ file, size, radius, className }: FileThumbnailProps) {
       className={cn(
         // Paint the hairline over the preview: unlike a border, it costs no
         // space, and pure neutral ink stays clean over every surface tint.
-        "relative shrink-0 overflow-hidden bg-accent outline-1 -outline-offset-1 outline-black/10 dark:outline-white/10",
+        "relative shrink-0 overflow-hidden bg-accent outline-1 -outline-offset-1 outline-border",
         shape.bg,
         className
       )}
@@ -159,7 +159,7 @@ function FileThumbnail({ file, size, radius, className }: FileThumbnailProps) {
             {snippet}
           </p>
           {extension && (
-            <span className="absolute bottom-1 left-1 rounded-sm bg-background px-1 text-[9px] font-medium leading-[14px] text-muted-foreground outline-1 -outline-offset-1 outline-black/10 dark:outline-white/10">
+            <span className="absolute bottom-1 left-1 rounded-sm bg-background px-1 text-[9px] font-medium leading-[14px] text-muted-foreground outline-1 -outline-offset-1 outline-border">
               {extension}
             </span>
           )}

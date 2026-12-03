@@ -2,6 +2,7 @@
 
 import { arrayOf, decoder, fields, isBoolean, isNumber, isString, isTexts, nullable, oneOf, optional, type Parsed, type Shape } from "../json";
 import type { ChangedEntry } from "./changes";
+import type { SourceSize } from "./file-tiers";
 import type { MergeMethod } from "./source-control";
 import type { ReviewVerdict } from "./review-verdict";
 
@@ -177,9 +178,11 @@ export interface PullRequestSummary extends PullRequest {
 	checks: CheckState;
 	/** True when GitHub reports the PR as `CONFLICTING` with its base branch; false for `MERGEABLE`, `UNKNOWN` (not computed yet), and merged PRs. */
 	conflicts: boolean;
-	/** Lines the pull request adds and removes. */
+	/** Lines the pull request adds and removes, in every file. */
 	additions: number;
 	deletions: number;
+	/** Its size over its source files, which its row shows; `null` when it changes more files than GitHub lists at once, absent from lists cached before the summary carried it. */
+	source?: SourceSize | null;
 	head: string;
 	/** The branch it merges into. */
 	base: string;
@@ -240,6 +243,7 @@ const isSummary = fields<PullRequestSummary>({
 	conflicts: isBoolean,
 	additions: isNumber,
 	deletions: isNumber,
+	source: optional(nullable(fields<SourceSize>({ added: isNumber, removed: isNumber, files: isNumber, others: isNumber }))),
 	head: isString,
 	base: isString,
 	stackedOn: nullable(isString),
@@ -408,6 +412,8 @@ export interface PullRequestDetail extends PullRequest {
 	deletions: number;
 	/** All files the PR changes; `files` lists at most the first 100. */
 	changedFiles: number;
+	/** Its size over its source files, as on {@link PullRequestSummary}; `null` when `files` lists only some of them. */
+	source: SourceSize | null;
 	files: PullRequestFile[];
 	/** GitHub's rollup of the head commit's checks, as on {@link PullRequestSummary}; `checkRuns` lists at most the first 100. */
 	checks: CheckState;

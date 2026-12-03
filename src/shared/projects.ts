@@ -243,6 +243,28 @@ export function stepGroups(steps: readonly ProjectStep[]): StepGroup[] {
 	return [...groups.filter(group => !group.complete), ...groups.filter(group => group.complete)];
 }
 
+/** How much of the plan is done, counting the steps work happens on: each sub-step, and each top-level step with none, so a step split in three counts three times, not four. */
+export function planProgress(steps: readonly ProjectStep[]): { done: number; total: number } {
+	const parents = new Set(steps.flatMap(step => (step.parentId === undefined ? [] : [step.parentId])));
+	const leaves = steps.filter(step => !parents.has(step.id));
+	return { done: leaves.filter(step => step.done).length, total: leaves.length };
+}
+
+/**
+ * Where a project stands, as its row on the Projects page says: archived; running while a session in it, or on one of
+ * its steps, runs (`running` holds the running sessions' ids); stalled while steps are left and none runs; done once
+ * every step is; idle with no plan yet.
+ */
+export type ProjectState = "archived" | "running" | "stalled" | "done" | "idle";
+
+export function projectState(project: Project, running: ReadonlySet<string>): ProjectState {
+	if (project.archivedAt !== undefined) return "archived";
+	if (project.sessionIds.some(id => running.has(id)) || project.steps.some(step => step.sessionId !== undefined && running.has(step.sessionId))) return "running";
+	const { done, total } = planProgress(project.steps);
+	if (total === 0) return "idle";
+	return done === total ? "done" : "stalled";
+}
+
 /**
  * The step Up next offers, in the first open group whose step no running session works on: its first sub-step left to
  * do that no running session works on, else the step itself once no sub-step is left; `running` holds the running sessions' ids.

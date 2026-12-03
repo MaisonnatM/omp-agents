@@ -145,7 +145,7 @@ export function workspacesLabel({ repo, cwds }: RepoPullRequests): string | null
 export function RepoReadError({ name, error, className, onRetry, retrying = false }: { name: string; error: string; className?: string; onRetry?: () => void; retrying?: boolean }) {
 	return (
 		<div className={cn("flex items-center gap-2", className)}>
-			<p role="alert" className="text-red-600 dark:text-red-400">
+			<p role="alert" className="text-destructive-foreground">
 				Cannot read {name} from GitHub: {error}
 			</p>
 			{onRetry && (

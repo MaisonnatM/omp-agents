@@ -125,7 +125,7 @@ export function ExtensionsTab({ cwd, active, onSaved }: { cwd: string | null; ac
 										aria-valuetext="Applying native change"
 										className="mt-1.5 block h-1.5 overflow-hidden rounded-full bg-muted"
 									>
-										<span className="block h-full w-full rounded-full bg-emerald-500 motion-safe:animate-pulse" />
+										<span className="block h-full w-full rounded-full bg-primary motion-safe:animate-pulse" />
 									</span>
 								)}
 							</>

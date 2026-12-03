@@ -64,3 +64,23 @@ export function sourceLines(files: readonly { path: string; added: number | null
 	}
 	return { source, all };
 }
+
+/** A pull request's size over its source tier: the lines its source files add and remove, how many source files it changes, and how many tests, lockfiles and generated files it leaves out. */
+export interface SourceSize extends Lines {
+	files: number;
+	others: number;
+}
+
+export function sourceSize(files: readonly { path: string; additions: number; deletions: number }[]): SourceSize {
+	const size = { added: 0, removed: 0, files: 0, others: 0 };
+	for (const file of files) {
+		if (fileTier(file.path) !== "source") {
+			size.others++;
+			continue;
+		}
+		size.files++;
+		size.added += file.additions;
+		size.removed += file.deletions;
+	}
+	return size;
+}

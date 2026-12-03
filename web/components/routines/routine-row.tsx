@@ -2,13 +2,15 @@
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { IconArrowRight, IconPlay } from "central-icons";
 import { type KeyboardEvent, useState } from "react";
+import { errorText } from "../../../src/json";
 import { type Routine, type RoutineRun, runsHere } from "../../../src/routines";
 import { workspaceName } from "../../../src/shared/workspaces";
 import { Button } from "@/components/ui/button";
-import { Tooltip } from "@/components/ui/tooltip";
+import { QUICK_TOOLTIP_DELAY, Tooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { activityControl } from "../../activity";
 import { hashForRoutines } from "../../routing";
+import { shortcutLabels, useShortcuts } from "../../shortcuts";
 import {
 	durationWords,
 	nextRunWords,
@@ -26,6 +28,7 @@ import {
 import { useAction } from "../../use-action";
 import { useCountdownNow } from "../../use-minute";
 import { useDashboardActions } from "../dashboard-context";
+import { toasts } from "../toaster";
 import { ToggleSwitch } from "../toggle-switch";
 import { ShimmerText } from "../shimmer-text";
 import { HEALTH_TICK, INSTANT, RunIcon, TaskIcon, TRIGGER_MARKS } from "./routine-marks";
@@ -146,7 +149,11 @@ function runState(routine: Routine, held: string | null, pending: boolean): RunS
 function RunWords({ state }: { state: Exclude<RunState, { kind: "idle" }> }) {
 	switch (state.kind) {
 		case "held":
-			return <span title={state.reason}>Waiting for memory: {state.reason}</span>;
+			return (
+				<Tooltip content={state.reason}>
+					<span>Waiting for memory: {state.reason}</span>
+				</Tooltip>
+			);
 		case "running":
 			return <ShimmerText>Running…</ShimmerText>;
 		case "queued":
@@ -210,16 +217,26 @@ interface RoutineDetailProps {
 
 /** The open routine on the right: its name, Run now, and switch, when it runs, what starts it and what it does with its run strip, then the picked run and the rest. */
 export function RoutineDetail({ routine, held, filter, connected, now }: RoutineDetailProps) {
-	const reduceMotion = useReducedMotion() ?? false;
-	const { request, send } = useDashboardActions();
+	const { request } = useDashboardActions();
 	const runNow = useAction(() => request({ t: "routine", change: { op: "run-now", id: routine.id } }), "Could not run the routine");
 	const [pickedAt, setPickedAt] = useState<number | null>(null);
+	// The switch flips at once and holds until the routines message carries the change; a refusal flips it back and toasts why.
+	const [flipped, setFlipped] = useState<{ of: Routine; on: boolean } | null>(null);
 	const { id, name, machine, runs, task, triggers } = routine;
-	const here = runsHere(routine);
+	const here = flipped?.of === routine ? flipped.on : runsHere(routine);
 	const latest = runs[0];
 	const picked = runs.find(({ at }) => at === pickedAt) ?? latest;
 	const spent = spentWords(runs);
 	const state = runState(routine, held, runNow.pending);
+	const canRun = connected && state.kind === "idle";
+	const flip = (on: boolean): void => {
+		setFlipped({ of: routine, on });
+		request({ t: "routine", change: { op: "enable", id, enabled: on } }).catch((error: unknown) => {
+			setFlipped(null);
+			toasts({ title: "Could not turn the routine on or off", description: errorText(error) });
+		});
+	};
+	useShortcuts({ routinesRunNow: () => (canRun ? runNow.run() : false) });
 	return (
 		<div className="@container/card mx-auto w-full max-w-[720px] px-6 py-6">
 			<div className="relative grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 pb-4">
@@ -227,23 +244,25 @@ export function RoutineDetail({ routine, held, filter, connected, now }: Routine
 				<div className="flex min-h-8 items-center gap-2">
 					<h2 className="truncate text-base font-medium">{name}</h2>
 					<div className="ml-auto flex shrink-0 items-center gap-3">
-						<Button
-							variant="outline"
-							size="compact"
-							leadingIcon={IconPlay}
-							aria-label={`Run ${name} now`}
-							disabled={!connected || state.kind !== "idle"}
-							loading={runNow.pending}
-							onClick={() => runNow.run()}
-							className="@max-[420px]/card:gap-0 @max-[420px]/card:px-1.5"
-						>
-							<span className="@max-[420px]/card:hidden">Run now</span>
-						</Button>
+						<Tooltip content={`Run ${name} now`} shortcut={shortcutLabels("routinesRunNow")} delayDuration={QUICK_TOOLTIP_DELAY}>
+							<Button
+								variant="outline"
+								size="compact"
+								leadingIcon={IconPlay}
+								aria-label={`Run ${name} now`}
+								disabled={!canRun}
+								loading={runNow.pending}
+								onClick={() => runNow.run()}
+								className="@max-[420px]/card:gap-0 @max-[420px]/card:px-1.5"
+							>
+								<span className="@max-[420px]/card:hidden">Run now</span>
+							</Button>
+						</Tooltip>
 						<ToggleSwitch
 							aria-label={machine ? `Run ${name} on this computer instead of ${machine.name}` : `Enable ${name}`}
 							checked={here}
 							disabled={!connected}
-							onCheckedChange={next => send({ t: "routine", change: { op: "enable", id, enabled: next } })}
+							onCheckedChange={flip}
 						/>
 					</div>
 				</div>
@@ -290,11 +309,6 @@ export function RoutineDetail({ routine, held, filter, connected, now }: Routine
 					{spent && <span className="shrink-0 tabular-nums">{spent}</span>}
 					<RunStrip runs={runs} picked={picked ?? null} now={now} onPick={run => setPickedAt(run.at)} />
 				</div>
-				{state.kind === "running" && (
-					<div aria-hidden className="absolute inset-x-0 bottom-0 h-0.5 overflow-hidden rounded-full">
-						<div className={cn("h-full bg-primary/60", reduceMotion ? "w-full opacity-50" : "w-1/3 animate-[routine-progress_1.2s_ease-in-out_infinite]")} />
-					</div>
-				)}
 			</div>
 			<div className="border-t border-border">
 				<RoutineOpen routine={routine} run={picked} filter={filter} connected={connected} now={now} />

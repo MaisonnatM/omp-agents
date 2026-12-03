@@ -109,7 +109,7 @@ export function ActivityTab({ active }: { active: boolean }) {
 	return (
 		<div className="space-y-7">
 			<RangePicker range={range} onChange={setRange} />
-			{error && data && <p role="alert" className="text-sm text-red-600 dark:text-red-400">Cannot refresh activity: {error}</p>}
+			{error && data && <p role="alert" className="text-sm text-destructive-foreground">Cannot refresh activity: {error}</p>}
 			<div aria-busy={switching || undefined} className={cn("transition-opacity duration-150", switching && "opacity-50")}>
 				{!data ? <LoadNote loading="Reading activity…" error={error} /> : <ActivityBody data={data} />}
 			</div>

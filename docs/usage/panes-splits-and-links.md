@@ -33,7 +33,7 @@
   Elsewhere on the page, right-click shows the window's own menu, as [Desktop app](desktop-app.md) describes.
 - Drag the line between the columns, or between the rows, to resize the panes; each side keeps at least 320 px of width or 160 px of height.
   The lines also take focus: the arrow keys move them, Shift with an arrow moves them further, and Home and End move them to either limit.
-  Double-click a line to return it to the middle.
+  Double-click a line to return it to the middle; hovering a line shows these gestures in a tooltip.
   Each split keeps its own sizes while the page is open, and the sizes of the split on screen are stored in the app, so they survive a reload.
 - The maximize button in a pane's header, or Ctrl+Shift+F, makes that pane fill the page, and Ctrl+Shift+F again restores the split.
   The other panes keep running behind it, with their drafts and scroll positions, and the restore button or Esc brings the split back exactly as it was.
@@ -51,7 +51,7 @@
 - When a pane's view fails to render, that pane shows **This view failed to render.** with the error under it, and the other panes and the sidebar keep working; the pane's header buttons still close or maximize it.
   A page that fails shows the same in its place, and opening another view clears it.
 - Session conversations, their composers, and the new-session composer are at most 48rem wide.
-- A session header shows its **Copy session ID** and trajectory buttons only while the pointer is over the title, while one of them has keyboard focus, or always on a touch screen.
+- A session header shows its ⋯ menu only while the pointer is over the title, while the menu has keyboard focus, or always on a touch screen.
 - Resting the pointer on a link to another site, or tabbing to it, shows a card under it with the whole address, its `http://` shown when it is not HTTPS.
   For an HTTPS link outside agent text, the server then reads the page, and the card adds the site's icon and name and the page's title and description; a page that is private or not on the public internet keeps only its address.
   A link in an agent's or a prompt's text shows only its address, with a globe, and the server reads nothing from it, as [Conversations](conversations.md) says.

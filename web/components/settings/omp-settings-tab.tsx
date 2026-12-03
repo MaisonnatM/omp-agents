@@ -6,6 +6,7 @@ import type { OmpFile } from "../../../src/shared/models";
 import { cn } from "@/lib/utils";
 import { ownerOf, type ShownGroup, type ShownTab, shownTabs } from "../../omp-settings";
 import { hashForSettings } from "../../routing";
+import { useShortcuts } from "../../shortcuts";
 import { SearchField } from "../search-field";
 import { type Editing, FileLink, LINK, RAIL_BUTTON, type RowContext, Section, SettingRow } from "./editor";
 
@@ -69,10 +70,19 @@ export function OmpSettingsTab({
 	const context: RowContext = { editing, projectFile, onOpenFile };
 	const rail = useRef<HTMLElement>(null);
 	const body = useRef<HTMLDivElement>(null);
+	const search = useRef<HTMLInputElement>(null);
+	// While this section shows, the settings search key searches its rows rather than the sections.
+	useShortcuts({
+		settingsSearch: () => {
+			search.current?.focus();
+			search.current?.select();
+			return document.activeElement === search.current;
+		},
+	});
 	return (
 		<div className="grid gap-6 md:grid-cols-[15rem_minmax(0,1fr)]">
 			<nav ref={rail} aria-label="omp settings tabs" className="space-y-4 self-start md:sticky md:top-6">
-				<SearchField label="Search omp settings" placeholder="Search" query={query} onQuery={setQuery} className="min-w-0 flex-1" />
+				<SearchField ref={search} label="Search omp settings" placeholder="Search" query={query} onQuery={setQuery} className="min-w-0 flex-1" />
 				<ul>
 					{tabs.map(shown => (
 						<li key={shown.tab.id}>
@@ -110,7 +120,6 @@ export function OmpSettingsTab({
 				{unlistedOwners.map(owner => <p key={owner.section} className="px-2 text-xs text-muted-foreground">More settings are edited in <a href={hashForSettings(owner.section)} className={LINK}>{owner.label}</a>.</p>)}
 			</nav>
 			<div ref={body} className="min-w-0 scroll-mt-6 space-y-6">
-				<p className="text-xs text-muted-foreground">Running sessions pick up most changes; some apply only to sessions started after the change.</p>
 				{searching ? (
 					matching.length === 0 ? (
 						<p className="text-sm text-muted-foreground">No setting matches.</p>
