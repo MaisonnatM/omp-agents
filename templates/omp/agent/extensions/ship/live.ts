@@ -31,10 +31,12 @@ export interface Need {
 }
 
 export const PR_QUERY = `query($owner:String!,$name:String!,$n:Int!){repository(owner:$owner,name:$name){pullRequest(number:$n){
-state isDraft mergeable mergeStateStatus reviewDecision body changedFiles additions deletions
+state isDraft mergeable mergeStateStatus reviewDecision body changedFiles additions deletions headRefOid
 files(first:100){nodes{path}}
-reviewThreads(first:100){nodes{isResolved} pageInfo{hasNextPage}}
-commits(last:1){nodes{commit{statusCheckRollup{state contexts(first:100){totalCount nodes{
+reviewThreads(first:100){nodes{isResolved comments(first:1){nodes{author{__typename login}}}} pageInfo{hasNextPage}}
+latestReviews(first:100){nodes{author{__typename login} commit{oid}}}
+commits(last:1){nodes{commit{checkSuites(first:50){nodes{app{slug} checkRuns(first:20){nodes{name status}}}}
+statusCheckRollup{state contexts(first:100){totalCount nodes{
 ... on CheckRun{name status conclusion} ... on StatusContext{context state}}}}}}}}}}`;
 
 interface CheckContext {
@@ -61,9 +63,53 @@ interface PrResponse {
 	additions: number;
 	deletions: number;
 	files: { nodes: { path: string }[] };
-	reviewThreads: { nodes: { isResolved: boolean }[]; pageInfo: { hasNextPage: boolean } };
-	commits: { nodes: { commit: { statusCheckRollup: CheckRollup | null } }[] };
+	headRefOid: string;
+	reviewThreads: { nodes: { isResolved: boolean; comments: { nodes: { author: Author | null }[] } }[]; pageInfo: { hasNextPage: boolean } };
+	latestReviews: { nodes: { author: Author | null; commit: { oid: string } | null }[] };
+	commits: { nodes: { commit: { checkSuites: { nodes: CheckSuite[] }; statusCheckRollup: CheckRollup | null } }[] };
 }
+
+/** The account GitHub names as a comment's or review's author: `__typename` is `Bot` for an app, `User` for a person. */
+interface Author {
+	__typename: string;
+	login: string;
+}
+
+/** A GitHub App's checks on a commit; `app` is `null` for a suite no app owns. */
+interface CheckSuite {
+	app: { slug: string } | null;
+	checkRuns: { nodes: { name: string; status: string }[] };
+}
+
+/** Whether GitHub reports `author` as an app rather than a person: a `Bot` account, or a login ending in `[bot]` as REST writes it. A deleted account, `null`, counts as a person. */
+export const isBot = (author: Author | null | undefined): boolean => author?.__typename === "Bot" || author?.login.endsWith("[bot]") === true;
+
+/** Cursor's GitHub App, whose check suite on a commit shows the repository runs Bugbot, and Bugbot's check run in that suite. */
+const BUGBOT_APP = "cursor";
+const BUGBOT_RUN = "Cursor Bugbot";
+
+/** Bugbot on the PR's head commit: `none` when Cursor's app runs no check suite there, `reviewed` once its Bugbot run completed or Bugbot reviewed that commit, else `pending`. */
+function bugbotOf(pr: PrResponse): PrStatus["bugbot"] {
+	if (pr.latestReviews.nodes.some(review => isBot(review.author) && review.author?.login.replace(/\[bot\]$/, "") === BUGBOT_APP && review.commit?.oid === pr.headRefOid)) return "reviewed";
+	const suites = (pr.commits.nodes[0]?.commit.checkSuites.nodes ?? []).filter(suite => suite.app?.slug === BUGBOT_APP);
+	if (suites.length === 0) return "none";
+	return suites.some(suite => suite.checkRuns.nodes.some(run => run.name === BUGBOT_RUN && run.status === "COMPLETED")) ? "reviewed" : "pending";
+}
+
+/**
+ * Why the PR may not go live yet, or `undefined` when it may: where Cursor's app runs, Bugbot must have reviewed the head commit, and no unresolved thread a bot started may remain.
+ * A push moves the head, so the PR waits for Bugbot again after every fix round.
+ */
+export function bugbotRefusal(s: PrStatus, pr: number | undefined): string | undefined {
+	if (s.bugbot === "pending") {
+		return `Bugbot has not reviewed the PR's head commit ${s.head.slice(0, 7)} yet. It does not run on a draft by itself: comment \`bugbot run\` with \`gh pr comment ${pr ?? "<N>"} --body "bugbot run"\`, wait until its \`${BUGBOT_RUN}\` check completes, fix what it finds, then retry.`;
+	}
+	if (s.botThreads > 0) return `${s.botThreads} unresolved review thread${s.botThreads === 1 ? "" : "s"} a bot started remain on the PR. Fix or answer each, resolve it, then retry.`;
+	return undefined;
+}
+
+/** Why a `git push` waits during reply_needed: a person's review thread gets a reply the user approves, never a commit the agent pushes on its own. */
+export const REPLY_PUSH_REFUSAL = "Blocked: a person started an unresolved review thread on this PR, so ship is on Reply to reviewers, where a push waits for the user. Draft a reply to each thread and show the drafts to the user with `ask`; push only a change they approved, and confirm the push when asked.";
 
 /** A check that fails until someone approves, such as a `human-review` job: it waits on review, not on a CI fix. */
 const REVIEW_GATE = /review|approv/i;
@@ -99,30 +145,35 @@ function failingOf(rollup: CheckRollup | null | undefined): string[] {
 /** The PR's status; `read` returns the text of a paths file in the checkout, `undefined` when it has none. */
 export function parsePr(pr: PrResponse, read: (pathsFile: string) => string | undefined): PrStatus {
 	const approved = pr.reviewDecision === "APPROVED";
-	const threads = pr.reviewThreads.nodes;
+	const open = pr.reviewThreads.nodes.filter(thread => !thread.isResolved);
+	const botThreads = open.filter(thread => isBot(thread.comments.nodes[0]?.author)).length;
 	return {
 		state: pr.state,
 		draft: pr.isDraft,
 		conflicts: pr.mergeable === "CONFLICTING" || pr.mergeStateStatus === "DIRTY",
 		behind: pr.mergeStateStatus === "BEHIND",
-		unresolvedThreads: threads.filter(t => !t.isResolved).length,
+		botThreads,
+		humanThreads: open.length - botThreads,
 		moreThreads: pr.reviewThreads.pageInfo.hasNextPage,
 		changesRequested: pr.reviewDecision === "CHANGES_REQUESTED",
 		approved,
 		checks: checksOf(pr.commits.nodes[0]?.commit.statusCheckRollup, approved),
 		failing: failingOf(pr.commits.nodes[0]?.commit.statusCheckRollup),
 		reviews: reviewsOf(pr.body, pr.files.nodes.map(file => file.path), pr.changedFiles, read, pr.additions + pr.deletions),
+		head: pr.headRefOid,
+		bugbot: bugbotOf(pr),
 	};
 }
 
-/** What a live PR needs, in the order to work it: conflicts, then review threads, then CI. */
+/** What a live PR needs, in the order to work it: conflicts, then threads a person started, which wait on the user, then the rest of the review, then CI. */
 export function liveNeeds(s: PrStatus): Need[] {
 	const needs: Need[] = [];
 	if (s.conflicts) needs.push({ kind: "rebase", detail: "merge conflicts" });
 	else if (s.behind) needs.push({ kind: "rebase", detail: "behind base" });
+	const reply = [s.humanThreads > 0 ? `${s.humanThreads} unresolved thread${s.humanThreads === 1 ? "" : "s"} a person started` : "", s.changesRequested ? "changes requested" : ""];
+	if (reply.some(Boolean)) needs.push({ kind: "reply_needed", detail: reply.filter(Boolean).join(", ") });
 	if (s.moreThreads) needs.push({ kind: "fix_comments", detail: "more than 100 review threads; inspect the full thread list" });
-	const review = [s.unresolvedThreads > 0 ? `${s.unresolvedThreads} unresolved threads` : "", s.changesRequested ? "changes requested" : ""];
-	if (review.some(Boolean)) needs.push({ kind: "fix_comments", detail: review.filter(Boolean).join(", ") });
+	if (s.botThreads > 0) needs.push({ kind: "fix_comments", detail: `${s.botThreads} unresolved bot thread${s.botThreads === 1 ? "" : "s"}` });
 	if (s.checks === "fail") needs.push({ kind: "fix_ci", detail: "checks failing" });
 	return needs;
 }
@@ -134,12 +185,13 @@ export function liveSummary(s: PrStatus): string {
 	const needs = liveNeeds(s);
 	if (needs.length > 0) return needs.map(n => `${LABEL[n.kind]} (${n.detail})`).join(" · ");
 	if (s.approved && s.checks !== "pending") return "approved, check forge mergeability";
-	return s.checks === "pending" ? "waiting for review · checks running" : "waiting for review";
+	const waiting = s.bugbot === "pending" ? "waiting for Bugbot and review" : "waiting for review";
+	return s.checks === "pending" ? `${waiting} · checks running` : waiting;
 }
 
-/** Whether GitHub's status shows `work` done: checks pass for fix_ci, no unresolved review thread for fix_comments. */
+/** Whether GitHub's status shows `work` done: checks pass for fix_ci; for fix_comments, no unresolved bot thread, and Bugbot reviewed the head the round pushed. */
 export function fixDone(work: FixWork, s: PrStatus): boolean {
-	return work === "fix_ci" ? s.checks === "pass" || s.checks === "none" : s.unresolvedThreads === 0 && !s.moreThreads;
+	return work === "fix_ci" ? s.checks === "pass" || s.checks === "none" : s.botThreads === 0 && !s.moreThreads && s.bugbot !== "pending";
 }
 
 /** The fix rounds once `s` is GitHub's status: a fix it shows done starts over at its next round. */

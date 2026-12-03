@@ -9,7 +9,7 @@ import { quotaExhausted } from "./github/access";
 import { GhRunner } from "./github/runner";
 import { descriptionSnapshot, editDescription } from "./github/description";
 import { baseRefs, batchRefusal, checkedCheckout, ciLocal, contractSourceRefusal, declaredChecks, isCheckCommand, parseBranchLog, planBrief, plannedTestEdits, pushRefusal, repoRelative, scopeRefusal, testFirstRefusal, toolRuns, VERIFIED_STAGES, verificationRefusal, withRejected } from "./ship/checks";
-import { appendTrace, FIX_BUDGET, isFixWork, liveSummary, PR_QUERY, parsePr, renderLines, report, settleFixes, type Spent, STALL_ROUNDS, startFix, statusText } from "./ship/live";
+import { appendTrace, bugbotRefusal, FIX_BUDGET, isFixWork, liveSummary, PR_QUERY, parsePr, REPLY_PUSH_REFUSAL, renderLines, report, settleFixes, type Spent, STALL_ROUNDS, startFix, statusText } from "./ship/live";
 import { authDiagnosis, checkoutReader, dotenvFiles, FAST_PATH, ghPr, opensLivePr, otherOwner, prSelector, publishBlocker, reviewsBefore, reviewsOf, selectorOwner } from "./ship/publish";
 import { seenOnScreen, uiFilesOf, unseenRefusal } from "./ship/screen";
 import { byReview, type Contract, isReviewStage, LABEL, LIVE_WORK, type LiveWork, missingOutput, NEEDS_CURRENT_STATUS, type Post, prOfUrl, REVIEW_STAGES, REVIEWS, type ShipState, STAGES, type Stage, type StageOutputs, withFastPath, withPost } from "./ship/stages";
@@ -29,6 +29,7 @@ const TURN_REFRESH_MS = 15_000;
 
 export default function ship(pi: ExtensionAPI) {
 	const z = pi.zod;
+	const author = z.object({ __typename: z.string(), login: z.string() });
 	const prSchema = z.object({
 		state: z.enum(["OPEN", "MERGED", "CLOSED"]),
 		isDraft: z.boolean(),
@@ -36,12 +37,17 @@ export default function ship(pi: ExtensionAPI) {
 		mergeStateStatus: z.string(),
 		reviewDecision: z.string().nullable(),
 		body: z.string(),
+		headRefOid: z.string(),
 		changedFiles: z.number().int(),
 		additions: z.number().int(),
 		deletions: z.number().int(),
 		files: z.object({ nodes: z.array(z.object({ path: z.string() })) }),
-		reviewThreads: z.object({ nodes: z.array(z.object({ isResolved: z.boolean() })), pageInfo: z.object({ hasNextPage: z.boolean() }) }),
-		commits: z.object({ nodes: z.array(z.object({ commit: z.object({ statusCheckRollup: z.object({
+		reviewThreads: z.object({ nodes: z.array(z.object({ isResolved: z.boolean(), comments: z.object({ nodes: z.array(z.object({ author: author.nullable() })) }) })), pageInfo: z.object({ hasNextPage: z.boolean() }) }),
+		latestReviews: z.object({ nodes: z.array(z.object({ author: author.nullable(), commit: z.object({ oid: z.string() }).nullable() })) }),
+		commits: z.object({ nodes: z.array(z.object({ commit: z.object({ checkSuites: z.object({ nodes: z.array(z.object({
+			app: z.object({ slug: z.string() }).nullable(),
+			checkRuns: z.object({ nodes: z.array(z.object({ name: z.string(), status: z.string() })) }),
+		})) }), statusCheckRollup: z.object({
 			state: z.string(),
 			contexts: z.object({ totalCount: z.number().int(), nodes: z.array(z.object({
 				name: z.string().optional(), status: z.string().optional(), conclusion: z.string().nullable().optional(),
@@ -51,9 +57,10 @@ export default function ship(pi: ExtensionAPI) {
 	});
 	const prStatusSchema = z.object({
 		state: z.enum(["OPEN", "MERGED", "CLOSED"]), draft: z.boolean(), conflicts: z.boolean(), behind: z.boolean(),
-		unresolvedThreads: z.number().int(), moreThreads: z.boolean(), changesRequested: z.boolean(), approved: z.boolean(),
+		botThreads: z.number().int(), humanThreads: z.number().int(), moreThreads: z.boolean(), changesRequested: z.boolean(), approved: z.boolean(),
 		checks: z.enum(["pass", "fail", "pending", "none"]), failing: z.array(z.string()).optional(),
 		reviews: z.object(byReview(() => z.object({ needed: z.boolean(), done: z.boolean(), fastPath: z.literal(true).optional() }))),
+		head: z.string(), bugbot: z.enum(["none", "pending", "reviewed"]),
 	});
 	const fixRoundsSchema = z.object({ rounds: z.number().int(), counts: z.array(z.number()) });
 	// omp's zod reports a failed check as "must be <message>" and uses a field's description as that message, so the checked fields carry no description of their own.
@@ -298,6 +305,10 @@ export default function ship(pi: ExtensionAPI) {
 				const refusal = pushRefusal(toolRuns(ctx.sessionManager.getBranch()), declared, ciLocal(checkoutReader(dir ?? ctx.cwd)(".omp/ci-local.json"), failing));
 				if (refusal) return { block: true, reason: refusal };
 			}
+			// A person's review thread waits on the user: the agent drafts replies through `ask`, and a push goes out only once the user confirms it.
+			if (state?.work === "reply_needed" && gitCommand(words, dir)?.sub === "push" && !(ctx.hasUI && (await ctx.ui.confirm("Push during Reply to reviewers?", "A person's review thread is open on this PR. Push this change, which you approved, to the PR?")))) {
+				return { block: true, reason: REPLY_PUSH_REFUSAL };
+			}
 			if (opensLivePr(words)) {
 				return { block: true, reason: "Blocked: open PRs as drafts (`gh pr create --draft`). A PR goes live only after the ready gate, and after each review its changed files call for." };
 			}
@@ -324,6 +335,13 @@ export default function ship(pi: ExtensionAPI) {
 			const verdict = await publishCheck(prSelector(ready), dir, command, ctx.cwd, ctx.sessionManager.getBranch());
 			if (verdict.kind === "theirs") continue;
 			if (verdict.kind === "block") return { block: true, reason: verdict.reason };
+			// The run's own PR goes live only once Bugbot reviewed its head and no bot thread is open, read fresh from GitHub, since a push moves the head.
+			if (state?.pr !== undefined && !otherOwner(selectorOwner(prSelector(ready)), state.repo)) {
+				await refreshNow(ctx);
+				if (refreshFailure) return { block: true, reason: `Blocked: ship could not read whether Bugbot reviewed the PR's head: ${refreshFailure}` };
+				const refusal = state.prStatus && bugbotRefusal(state.prStatus, state.pr);
+				if (refusal) return { block: true, reason: `Blocked: ${refusal}` };
+			}
 			// An autopilot run was approved as a whole when the user started it, so its own PR goes live without a second question; another owner's PR still asks.
 			const preApproved = state?.autopilot === true && !otherOwner(selectorOwner(prSelector(ready)), state.repo);
 			if (!preApproved && (!ctx.hasUI || !(await ctx.ui.confirm("Put PR live for review?", "The PR passed the ship gate. Mark this draft ready for human review?")))) {
@@ -378,7 +396,9 @@ export default function ship(pi: ExtensionAPI) {
 		description: [
 			`Read or record the /ship workflow stage of this session: ${STAGES.join(", ")}.`,
 			"Recording thermonuclear or ready_gate checks the box of each needed review before it in the PR body, so record it only after that review's fixes are pushed.",
-			"`gh pr ready` records live; while live, record the work you start: rebase, fix_comments, or fix_ci; record `live` again after you push.",
+			"`gh pr ready` records live; while live, record the work you start: rebase, fix_comments, fix_ci, or reply_needed; record `live` again after you push.",
+			"Unresolved review threads a bot started are fix_comments; those a person started, and a changes-requested review, are reply_needed, where you draft replies for the user through `ask` and git push is blocked until the user confirms it.",
+			"Where Cursor's app runs on the PR, ready_gate and `gh pr ready` are refused until Bugbot reviewed the PR's head commit and no thread a bot started is unresolved.",
 			"Call with no stage to read the current stage, the PR's live needs from GitHub, and the next action.",
 			"Call with stop: true when the user says 'no ship'; the widget, the gates, and the dashboard's Ship card then drop the run.",
 			`fix_ci and fix_comments run in rounds per PR: pass count each round; after ${FIX_BUDGET} rounds, or when count did not shrink for ${STALL_ROUNDS} rounds in a row, the round is refused until the user approves moreRounds. fix_ci records the names of the PR's failing checks; during its round, git push is blocked until every local command the repository's .omp/ci-local.json maps those checks to exits 0 after the last edit, write, or task call, or, with no mapping, until any test, typecheck, or lint bash command does.`,
@@ -472,6 +492,9 @@ export default function ship(pi: ExtensionAPI) {
 		if (missing) {
 			return { content: [{ type: "text" as const, text: `${stage} is not recorded: it starts from the ${LABEL[missing.stage]} stage's output, and ship has not recorded it. Pass it with this call: output: ${missing.argument}.` }], isError: true };
 		}
+		// GitHub's status was just read, so the head it names is the one the PR would go live with.
+		const bugbot = stage === "ready_gate" && state?.prStatus ? bugbotRefusal(state.prStatus, state.pr) : undefined;
+		if (bugbot) return { content: [{ type: "text" as const, text: `ready_gate is not recorded: ${bugbot}` }], isError: true };
 		const verified = VERIFIED_STAGES.find(claim => claim === stage);
 		// The branch gates read the checkout the passing check ran in, the PR's worktree, rather than the session's directory, which can be a main checkout or no repository at all.
 		let checkout = ctx.cwd;
@@ -517,7 +540,7 @@ export default function ship(pi: ExtensionAPI) {
 					save(ctx, { ...state, prStatus: { ...status, reviews: byReview(review => (unchecked.includes(review) ? { ...status.reviews[review], done: true } : status.reviews[review])) } });
 				}
 			}
-			const isWork = stage === "rebase" || stage === "fix_comments" || stage === "fix_ci";
+			const isWork = stage === "rebase" || stage === "fix_comments" || stage === "fix_ci" || stage === "reply_needed";
 			if (stage === "live" || isWork) {
 				if (state?.prStatus?.state === "OPEN" && state.prStatus.draft) {
 					const next = stage === "live"

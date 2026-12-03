@@ -9,6 +9,7 @@ type Reviews = Record<string, { needed: boolean; done: boolean; fastPath?: true 
 type FixWork = "fix_ci" | "fix_comments";
 type Fixes = Partial<Record<FixWork, { rounds: number; counts: number[] }>>;
 type Contract = { goal: string; constraints: string[]; files_to_change: string[]; test_first: string | null; done_when: string[] };
+type PrStatus = { botThreads: number; humanThreads: number; changesRequested: boolean; bugbot: string; head: string };
 const extension: {
 	ghPr(words: string[], sub: "create" | "ready"): string[] | undefined;
 	prSelector(args: string[]): string[];
@@ -33,7 +34,10 @@ const extension: {
 	FAST_PATH: { lines: number; files: number };
 	withFastPath(stage: string, outputs: object, reviews: Reviews | undefined): object;
 	missingOutput(stage: string, from: string, outputs: object | undefined): { stage: string; argument: string } | undefined;
-	nextAction(state: { stage: string; autopilot?: true }): string;
+	nextAction(state: { stage: string; autopilot?: true; work?: string }): string;
+	parsePr(pr: object, read: (pathsFile: string) => string | undefined): PrStatus;
+	liveNeeds(status: PrStatus): { kind: string; detail: string }[];
+	bugbotRefusal(status: PrStatus, pr: number | undefined): string | undefined;
 	NEXT: Record<string, string>;
 	seenOnScreen(entries: object[], paths: string): boolean;
 	unseenRefusal(action: string, uiFiles: string[]): string | undefined;
@@ -254,7 +258,7 @@ describe("fix rounds", () => {
 	}
 	const refused = (outcomes: ReturnType<typeof rounds>) => outcomes.map(outcome => "refusal" in outcome);
 	/** GitHub's status of an open PR under review whose checks read `checks`, with `threads` unresolved review threads. */
-	const status = (checks: string, threads = 0) => ({ state: "OPEN", draft: false, conflicts: false, behind: false, unresolvedThreads: threads, changesRequested: false, moreThreads: false, approved: false, checks, reviews: {} });
+	const status = (checks: string, threads = 0) => ({ state: "OPEN", draft: false, conflicts: false, behind: false, botThreads: threads, humanThreads: 0, changesRequested: false, moreThreads: false, approved: false, checks, reviews: {}, head: "abc1234", bugbot: "none" });
 
 	test(`the round after ${FIX_BUDGET} is refused and has the agent propose a split or a local CI run`, () => {
 		const outcomes = rounds(Array(FIX_BUDGET + 1).fill(undefined));
@@ -277,6 +281,65 @@ describe("fix rounds", () => {
 		expect(settleFixes(spent, status("pending", 1))).toEqual(spent);
 		expect(settleFixes(spent, status("pass"))).toBeUndefined();
 		expect(rounds([2], "fix_ci", settleFixes(spent, status("pass", 1)))).toEqual([{ round: 1, fixes: { ...settleFixes(spent, status("pass", 1)), fix_ci: { rounds: 1, counts: [2] } } }]);
+	});
+});
+
+describe("live review threads and Bugbot", () => {
+	const { parsePr, liveNeeds, bugbotRefusal } = extension;
+	const HEAD = "5fe16d53aaaa";
+	const person = { __typename: "User", login: "bsaintot" };
+	const bugbot = { __typename: "Bot", login: "cursor" };
+	/** A review thread, unresolved unless `isResolved`, whose first comment `author` wrote; a deleted account is `null`. */
+	const thread = (author: object | null, isResolved = false) => ({ isResolved, comments: { nodes: [{ author }] } });
+	/** GitHub's answer for an open PR at `HEAD` with these threads, Bugbot reviews, and check suites on the head commit. */
+	const pr = ({ threads = [] as object[], reviews = [] as object[], suites = [] as object[], reviewDecision = null as string | null } = {}) => ({
+		state: "OPEN", isDraft: false, mergeable: "MERGEABLE", mergeStateStatus: "CLEAN", reviewDecision, body: "", changedFiles: 1, additions: 200, deletions: 0,
+		headRefOid: HEAD, files: { nodes: [{ path: "README.md" }] },
+		reviewThreads: { nodes: threads, pageInfo: { hasNextPage: false } },
+		latestReviews: { nodes: reviews },
+		commits: { nodes: [{ commit: { checkSuites: { nodes: suites }, statusCheckRollup: { state: "SUCCESS" } } }] },
+	});
+	const parse = (input: Parameters<typeof pr>[0]) => parsePr(pr(input), () => undefined);
+	const cursorSuite = (status: string) => ({ app: { slug: "cursor" }, checkRuns: { nodes: status ? [{ name: "Cursor Bugbot", status }] : [] } });
+
+	test("a thread a person started is reply_needed, ahead of a bot's thread, which stays fix_comments", () => {
+		const status = parse({ threads: [thread(person), thread(bugbot), thread({ __typename: "User", login: "renovate[bot]" }), thread(null), thread(person, true)] });
+		expect(status).toMatchObject({ botThreads: 2, humanThreads: 2 });
+		expect(liveNeeds(status)).toEqual([
+			{ kind: "reply_needed", detail: "2 unresolved threads a person started" },
+			{ kind: "fix_comments", detail: "2 unresolved bot threads" },
+		]);
+	});
+
+	test("a review requesting changes without a thread waits on a reply, not a fix", () => {
+		expect(liveNeeds(parse({ reviewDecision: "CHANGES_REQUESTED" }))).toEqual([{ kind: "reply_needed", detail: "changes requested" }]);
+	});
+
+	test.each([
+		["no Cursor suite on the head", {}, "none"],
+		["a Cursor suite still queued", { suites: [cursorSuite("")] }, "pending"],
+		["a Bugbot run in progress", { suites: [cursorSuite("IN_PROGRESS")] }, "pending"],
+		["a Bugbot review on an older commit only", { suites: [cursorSuite("QUEUED")], reviews: [{ author: bugbot, commit: { oid: "327126df" } }] }, "pending"],
+		["a completed Bugbot run on the head", { suites: [cursorSuite("COMPLETED")] }, "reviewed"],
+		["a Bugbot review of the head", { reviews: [{ author: { __typename: "Bot", login: "cursor[bot]" }, commit: { oid: HEAD } }] }, "reviewed"],
+		["a person's review of the head", { suites: [cursorSuite("QUEUED")], reviews: [{ author: { __typename: "User", login: "cursor" }, commit: { oid: HEAD } }] }, "pending"],
+	])("%s reads Bugbot as %s", (_, input, expected) => {
+		expect(parse(input).bugbot).toBe(expected);
+	});
+
+	test("the PR goes live only once Bugbot reviewed its head and no bot thread is open", () => {
+		expect(bugbotRefusal(parse({ suites: [cursorSuite("QUEUED")] }), 7)).toContain(`head commit ${HEAD.slice(0, 7)}`);
+		expect(bugbotRefusal(parse({ suites: [cursorSuite("QUEUED")] }), 7)).toContain('gh pr comment 7 --body "bugbot run"');
+		expect(bugbotRefusal(parse({ suites: [cursorSuite("COMPLETED")], threads: [thread(bugbot)] }), 7)).toContain("1 unresolved review thread a bot started");
+		expect(bugbotRefusal(parse({ suites: [cursorSuite("COMPLETED")], threads: [thread(person)] }), 7)).toBeUndefined();
+		expect(bugbotRefusal(parse({}), 7)).toBeUndefined();
+	});
+
+	test("reply_needed tells the agent to draft replies through ask, never to commit on its own", () => {
+		const next = extension.nextAction({ stage: "live", work: "reply_needed" });
+		expect(next).toContain("`ask`");
+		expect(next).toContain("Never edit, commit, or push in response to a person's thread on your own");
+		expect(extension.nextAction({ stage: "live", work: "fix_ci" })).toBe(extension.NEXT.live);
 	});
 });
 

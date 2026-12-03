@@ -5,6 +5,9 @@ The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-12-03
 
+- A shipping agent now stops on a review thread a person started: it drafts a reply for you to approve instead of changing code, and it cannot push until you confirm.
+- Where Cursor Bugbot reviews a repository, a shipping agent can put a pull request up for review only once Bugbot has reviewed its latest commit and every thread a bot opened is resolved.
+- Behind the scenes: the ship skill now checks the latest repository patterns on every change that touches backend code, small changes included, and the decision records skill keeps only the lasting design choices you settle.
 - A pull request's Summary tab no longer opens with the Merge checklist added earlier today: open review threads are back under Comments and the Checks section is back on Summary.
 - Fixed: in a separate working copy of a repository, the screen, review and check lists the repository keeps out of git now apply too, read from the main copy unless the working copy has its own.
 - When a pull request is stacked on another branch that was rebased or merged, agents now move only that pull request's own commits onto the new base with one script, instead of a plain rebase that hit conflicts on the old base commits.
