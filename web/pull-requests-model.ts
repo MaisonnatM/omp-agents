@@ -66,7 +66,8 @@ function groupOf(pr: PullRequestSummary, move: MoveId): MoveGroup {
 	return pr.labels?.includes(ASK_HUMAN) ? "Waiting on others" : "Approved";
 }
 
-const AND = new Intl.ListFormat("en", { type: "conjunction" });
+/** Joins words as "a, b, and c". */
+export const AND = new Intl.ListFormat("en", { type: "conjunction" });
 
 const REASON: Record<MoveId, (pr: PullRequestSummary) => string> = {
 	review: pr => `@${pr.author.login}`,

@@ -1,10 +1,10 @@
 /** The Summary tab: the merge checklist, what changed, reviewers and labels, the description and its editor, and the comments. */
-import { IconGroup1, IconPencil, IconPlusSmall, IconTag } from "central-icons";
+import { IconGroup1, IconPencil, IconTag } from "central-icons";
 import { type CSSProperties, type ReactNode, useState } from "react";
 import { MAX_PULL_REQUEST_BODY, type PullRequestDetail } from "../../../../src/shared/github";
 import { Button } from "@/components/ui/button";
 import { QUICK_TOOLTIP_DELAY, Tooltip } from "@/components/ui/tooltip";
-import { LabelsField, ReviewersField, type PullRequestOptionsRead, type SavePullRequest, type SendPullRequest } from "../pr-fields";
+import { ADD_BUTTON, AddField, LabelsField, ReviewersField, type PullRequestOptionsRead, type SavePullRequest, type SendPullRequest } from "../pr-fields";
 import { Reviewers } from "../avatars";
 import { PullRequestMarkdown } from "../pr-markdown";
 import { MetaRow } from "../../sheet-details";
@@ -104,13 +104,6 @@ interface SummaryProps {
 	checklist: Omit<MergeChecklistProps, "detail" | "options" | "save" | "send">;
 }
 
-/** The trigger of a field that holds nothing yet: a quiet add control in place of a row that would read "None". */
-function AddField({ name }: { name: string }) {
-	return <span className="inline-flex items-center gap-1 text-muted-foreground"><IconPlusSmall aria-hidden className="size-3.5" />{name}</span>;
-}
-/** An empty field's button: as tall as a property row, as wide as its words. */
-const ADD_BUTTON = "h-6 px-1.5 text-xs font-normal";
-
 /**
  * The Summary tab: the merge checklist while the pull request can still merge, what changed, then labels and, once it
  * is merged or closed, reviewers while it has any, the description, and the comments the checklist does not list. An
@@ -127,16 +120,17 @@ export function Summary({ detail, options, save, send, checklist }: SummaryProps
 			{children}
 		</LabelsField>
 	);
-	const open = detail.state === "open" || detail.state === "draft";
-	// The checklist's Reviews gate lists the reviewers and requests reviews while it shows.
-	const hasReviewers = open || detail.reviewers.length > 0;
+	const mergeable = detail.state === "open" || detail.state === "draft";
+	// While the checklist shows, its Reviews gate lists the reviewers and requests reviews; after, this row does.
+	const reviewersRow = !mergeable && detail.reviewers.length > 0;
+	const addReviewer = !mergeable && detail.reviewers.length === 0;
 	const hasLabels = detail.labels.length > 0;
 	return (
 		<div>
-			{open && <MergeChecklist detail={detail} options={options} save={save} send={send} {...checklist} />}
+			{mergeable && <MergeChecklist detail={detail} options={options} save={save} send={send} {...checklist} />}
 			<WhatChanged detail={detail} />
 			<section className="space-y-2 px-4 pt-2.5 pb-1" aria-label="Pull request metadata">
-				{hasReviewers && !open && (
+				{reviewersRow && (
 					<MetaRow icon={IconGroup1} label="Reviewers">
 						{reviewers(<Reviewers reviewers={detail.reviewers} />)}
 					</MetaRow>
@@ -146,15 +140,15 @@ export function Summary({ detail, options, save, send, checklist }: SummaryProps
 						{labels(<LabelChips labels={detail.labels} />)}
 					</MetaRow>
 				)}
-				{(!hasReviewers || !hasLabels) && (
+				{(addReviewer || !hasLabels) && (
 					<div className="-ml-1.5 flex flex-wrap items-center gap-1">
-						{!hasReviewers && reviewers(<AddField name="Reviewer" />, ADD_BUTTON)}
+						{addReviewer && reviewers(<AddField name="Reviewer" />, ADD_BUTTON)}
 						{!hasLabels && labels(<AddField name="Label" />, ADD_BUTTON)}
 					</div>
 				)}
 			</section>
 			<Description detail={detail} save={save} />
-			<Comments detail={detail} save={save} send={send} withoutOpenThreads={open} />
+			<Comments detail={detail} save={save} send={send} withoutOpenThreads={mergeable} />
 		</div>
 	);
 }

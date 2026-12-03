@@ -118,11 +118,11 @@ The sessions of the selected Workspace, as the sidebar lists them: its running, 
 _Avoid_: Session list, inbox
 
 **Merge checklist**:
-The top of an open or draft pull request's Summary tab: how many gates are left before merge, one line on what clears them, a row per Gate, and **Merge**, which waits until every gate passes.
+The top of an open or draft pull request's Summary tab: how many gates are left before merge, one line on what clears them, and a row per Gate; the header keeps the one **Merge** control.
 _Avoid_: Merge box, status checks, readiness panel
 
 **Gate**:
-One requirement of the Merge checklist, which passes or fails: Draft, Reviews, Checks, Conversations, Branch, and Files once the changed files are read.
+One requirement of the Merge checklist, which passes or fails: Draft, Reviews, Checks, Conversations, Branch, and Files, which fails until the changed files are read and viewed.
 A failing gate opens on its actions; a passing one folds to a muted line.
 _Avoid_: Blocker, requirement, check (a CI run)
 
