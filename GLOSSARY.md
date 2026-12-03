@@ -153,7 +153,11 @@ _Avoid_: Pending review (GitHub's own unsubmitted review), draft review
 **Artifact**:
 A standalone HTML page, Markdown document, or SVG image an agent made in a session for the user to view and reuse apart from its replies, with every version the agent saved of it.
 It is not omp's artifacts directory, where omp keeps a session's tool output and subagent files.
-_Avoid_: Canvas, document, attachment
+_Avoid_: Canvas (the Browser's board of frames), document, attachment
+
+**Canvas**:
+The Browser's board of frames, each the session's app live at a screen size, where the user selects an element, changes its styles and text, and sends the changes to the session with **Apply**.
+_Avoid_: Playground, design mode, editor
 
 **Activity**:
 What the page records of how its user uses the dashboard, by registry id only, which Settings › Activity reports.

@@ -57,6 +57,23 @@ It is in the [desktop app](desktop-app.md) only; the dashboard in a web browser 
   The Browser keeps the size and its rotation for each session for 30 days, and its review tabs show the same size.
 - The Browser keeps its own cookies and storage across launches, apart from the dashboard's, so an app you signed in to stays signed in.
 
+## Canvas
+
+- **Canvas**, the frame button in the Browser's toolbar, opens the session's app as frames on a board that fills the window below the header's tabs, as in Figma, to change how it looks and then have the session make the change in the code.
+  The first time, it shows the Browser's page at its size, or at **Desktop** for **Fit panel**; **Add frame** adds the page at **Mobile**, **Tablet**, or **Desktop**, beside the others.
+  Each frame is the live app: drag its name to move it, and its close button removes it.
+  Drag the board or scroll to move around, Ctrl or ⌘ with the wheel, or a pinch, zooms, and **Zoom to fit** shows every frame; the **Hand** mode, H, drags over the frames too, and **Interact**, I, lets you use the app in them.
+- In **Select**, V, a click on an element in a frame selects it and outlines it without pressing it; the inspector beside the board names its React component and source file, and lists its layout, spacing, size, fill, border, and text styles.
+  Changing a value shows it at once in every frame of that page, and the element's text, when it holds text alone, changes the same way.
+  **Only at** the frame's size keeps a change to frames of that size, such as a padding for **Mobile** alone.
+  Changes appear under **Changes**, each with its old and new value; remove one, or Undo with ⌘Z and Redo with ⇧⌘Z.
+  A field set back to the value the code renders drops its change.
+- **Apply** sends the changes to the session as one message, with a picture of each frame they show in, after the turn it is running if any; it names each element's file, component, and selector, and asks the agent to use the project's tokens and components.
+  Sent changes stay on the app until the session's turn ends; then the Canvas checks each frame, and each change the code now renders leaves, while the others stay marked **Not in the source**, ready to apply again.
+  **Check source** checks again, such as after you edited the code yourself.
+- The Canvas keeps its frames and changes for each session for 30 days; Escape or its close button goes back to the Browser.
+- Only an element of the page itself, not one inside a frame of the page, can be selected.
+
 ## Review visuals
 
 - A session the dashboard started adds a list of pages to review to its reply after it changes something you should look at, above any suggested prompts; the list itself does not show in the reply.
