@@ -5,6 +5,7 @@ The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-12-03
 
+- Inbox rows now start with a session or pull request icon before the title, and show the status as a colored badge on the line below, with its own color for each status, the strongest for Asks you and Fix CI, followed by the Workspace, the reason, and the age.
 - New Inbox page in the sidebar: the sessions that ask you something, wait for you, or finished a turn, and the pull requests where it is your move, in one list. Pick an item to read it and act on it beside the list; Done or E takes it out, Snooze or S hides it for an hour, and J and K step through the list.
 - A pull request's Summary tab no longer opens with the Merge checklist added earlier today: open review threads are back under Comments and the Checks section is back on Summary.
 - Fixed: in a separate working copy of a repository, the screen, review and check lists the repository keeps out of git now apply too, read from the main copy unless the working copy has its own.
