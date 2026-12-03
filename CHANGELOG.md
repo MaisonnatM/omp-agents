@@ -25,6 +25,7 @@ The dashboard shows the same lines in Settings › What's new.
 - The Canvas looks and reads more like Figma: a blue selection, each frame named by its page then its size with its close button always shown, the inspector titled with the element's tag and showing transparent colors and plain sizes, layout rows only for flex and grid elements, and the arrow keys, Tab, and Enter to pan the board, move frames, and select elements without a mouse.
 - On a stacked pull request, `/ship` now checks scope and test-first order against the PR's base branch, so files from the parent branch no longer count as out of scope.
 - A watched pull request with many checks no longer wakes its session when the only failing check waits on a review, like `human-review`; a real CI failure still does.
+- The repository now keeps `IMPOSSIBLE.md`: tasks agents could not finish, with the check that failed and what to retry when a new model arrives.
 - Every install now gets two more skills: `ect`, which covers the whole set when you write "etc." or give a few examples, and `/skill:tldr`, a short summary in simple technical French.
 - An eval run whose hidden tests hang past the 15-minute limit now counts as a failed run, instead of stopping the whole eval set.
 - Reapplying omp's runtime patches works again: the script stopped halfway, after the bundle and before the patched sources and binary.
