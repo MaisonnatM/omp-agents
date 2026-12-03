@@ -61,7 +61,7 @@ export const FAST_PATH = { lines: 50, files: 3 } as const;
 const INTERFACE_FILE = /(^|\/)(schema|openapi|swagger)[^/]*$|\.(proto|graphql|gql|sql|d\.ts)$|(^|\/)migrations?\/|(^|\/)package\.json$/i;
 
 /** The globs of a paths file: one per line, where `#` starts a comment and blank lines are ignored. */
-function globsOf(paths: string): Bun.Glob[] {
+export function globsOf(paths: string): Bun.Glob[] {
 	return paths.split("\n").map(line => line.replace(/#.*/, "").trim()).filter(Boolean).map(glob => new Bun.Glob(glob));
 }
 
