@@ -36,7 +36,7 @@ const prFields = (merged: boolean): string => `... on PullRequest {
 	labels(first: 20) { nodes { name } }
 	${REVIEW_FIELDS}
 	repository { defaultBranchRef { name } }
-	commits(last: 1) { nodes { commit { statusCheckRollup { state ${merged ? "" : CONTEXTS(30)} } } } }
+	commits(last: 1) { nodes { commit { statusCheckRollup { state ${merged ? "" : CONTEXTS(100)} } } } }
 	comments { totalCount }
 	reviewThreads(first: ${merged ? 0 : THREADS}) { totalCount ${merged ? "" : "nodes { id isResolved }"} }
 }`;

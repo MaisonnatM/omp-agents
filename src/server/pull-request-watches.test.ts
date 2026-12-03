@@ -6,6 +6,7 @@ import { fromPartial } from "@total-typescript/shoehorn";
 import type { PullRequestList, PullRequestSummary } from "../shared/github";
 import type { RosterHost } from "../shared/sessions";
 import { CHANGE_HOLD_MS, PullRequestWatches, PullRequestWatchesFile, UNLISTED_GRACE_MS } from "./pull-request-watches";
+import { parseListAnswer } from "../pull-requests";
 
 const NOW = 1_700_000_000_000;
 const URL = "https://github.com/acme/app/pull/12";
@@ -57,6 +58,33 @@ describe("pull request watches", () => {
 		watches.learn(listOf(summary({ checks: "failing" })));
 		expect(woken).toEqual([["s1", expect.stringContaining("acme/app#12")]]);
 		expect(woken[0]![1]).toContain("checks pending → failing. Act on it now.");
+	});
+
+	test("a failing review gate like `human-review` does not wake, among more checks than a page of 30; a failing CI check does", async () => {
+		const { watches, woken, call, later } = setup();
+		const read = (failing: string[]) => {
+			const nodes = [...Array.from({ length: 40 }, (_, i) => `ci-${i}`), "human-review"].map(name => ({ name, status: "COMPLETED", conclusion: failing.includes(name) ? "FAILURE" : "SUCCESS" }));
+			const pr = {
+				number: 12,
+				title: "PR 12",
+				isDraft: false,
+				state: "OPEN",
+				reviewDecision: "REVIEW_REQUIRED",
+				headRefName: "me/branch",
+				baseRefName: "main",
+				updatedAt: "2026-10-01T10:00:00Z",
+				author: { login: "me" },
+				commits: { nodes: [{ commit: { statusCheckRollup: { state: failing.length > 0 ? "FAILURE" : "SUCCESS", contexts: { totalCount: nodes.length, nodes } } } }] },
+				reviewThreads: { totalCount: 0, nodes: [] },
+			};
+			return listOf(...parseListAnswer({ data: { authored: { nodes: [pr] } } }, { owner: "acme", repo: "app" }, new Map()));
+		};
+		watches.learn(read([]));
+		await call({ url: URL });
+		settle(watches, read(["human-review"]), later);
+		expect(woken).toEqual([]);
+		settle(watches, read(["human-review", "ci-3"]), later);
+		expect(woken).toEqual([["s1", expect.stringContaining("checks passing → failing")]]);
 	});
 
 	test("checks passing, an approval, resolved threads, and checks starting again record the state without waking", async () => {
