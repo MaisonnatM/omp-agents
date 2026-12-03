@@ -253,18 +253,19 @@ describe("fix rounds", () => {
 	/** GitHub's status of an open PR under review whose checks read `checks`, with `threads` unresolved review threads. */
 	const status = (checks: string, threads = 0) => ({ state: "OPEN", draft: false, conflicts: false, behind: false, unresolvedThreads: threads, changesRequested: false, moreThreads: false, approved: false, checks, reviews: {} });
 
-	test(`the round after ${FIX_BUDGET} is refused and sends the agent to the user`, () => {
+	test(`the round after ${FIX_BUDGET} is refused and has the agent propose a split or a local CI run`, () => {
 		const outcomes = rounds(Array(FIX_BUDGET + 1).fill(undefined));
-		expect(refused(outcomes)).toEqual([false, false, false, false, false, true]);
-		expect(outcomes.at(-1)).toMatchObject({ round: 6, refusal: expect.stringContaining("ask them with `ask`") });
+		expect(refused(outcomes)).toEqual([false, false, false, true]);
+		expect(outcomes.at(-1)).toMatchObject({ round: 4, refusal: expect.stringContaining("split the PR into smaller ones, or run the failing CI jobs' commands locally") });
+		expect(rounds(Array(FIX_BUDGET + 1).fill(undefined), "fix_comments").at(-1)).toMatchObject({ refusal: expect.stringContaining("settle the open threads") });
 	});
 
 	test("a count that did not shrink for two rounds in a row stalls the third", () => {
 		expect(refused(rounds([3, 3, 4], "fix_comments"))).toEqual([false, false, true]);
 		expect(rounds([3, 3, 3]).at(-1)).toMatchObject({ refusal: expect.stringContaining("3 → 3 → 3") });
-		expect(refused(rounds([4, 4, 3, 3, 3]))).toEqual([false, false, false, false, true]);
+		expect(refused(rounds([3, 3, 3], "fix_ci", { fix_ci: { rounds: 0, counts: [4, 4] } }))).toEqual([false, false, true]);
 		expect(refused(rounds([5, 4, 3]))).toEqual([false, false, false]);
-		expect(refused(rounds([3, undefined, 3, undefined]))).toEqual([false, false, false, false]);
+		expect(refused(rounds([3, undefined, 3]))).toEqual([false, false, false]);
 	});
 
 	test("a fix GitHub shows done starts over, and one it does not keeps its rounds", () => {

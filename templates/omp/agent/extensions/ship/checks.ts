@@ -146,6 +146,17 @@ export function verificationRefusal(stage: Stage, runs: ToolRun[], declared: str
 }
 
 /**
+ * Why a `git push` during a Fix CI round may not run, or `undefined` when it may: the push needs a bash check that exited 0
+ * after the last tool call that may have changed files, so CI failures are reproduced locally rather than on GitHub.
+ */
+export function pushRefusal(runs: ToolRun[], declared: string[][]): string | undefined {
+	const { check, lastEdit } = lastCheck(runs, declared);
+	if (check) return undefined;
+	const since = lastEdit ? ` since the last \`${lastEdit.name}\` call` : "";
+	return `Blocked: this push ends a Fix CI round, and no test, typecheck, or lint command passed in this session${since}. Run locally the commands of each failing CI job (its \`run:\` steps under .github/workflows) with bash and without async, fix what fails, then push again.`;
+}
+
+/**
  * Why `stage` may not be recorded while `batched`, the check commands called in the same batch as this `ship_stage` call, is not empty,
  * or `undefined` when it is: a check called alongside has no result yet when the stage is recorded, so it cannot show the change works.
  */

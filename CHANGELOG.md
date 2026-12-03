@@ -7,6 +7,7 @@ The dashboard shows the same lines in Settings › What's new.
 
 - Agents now say up front how they will prove a task done (a test, a screenshot or a number) and report that result at the end, and the new-session box asks for it; in a ship run, the code-quality review also reads the plan before any code is written.
 - Agents can now open and screenshot local pages, such as a smoke dashboard or a yampa dev server, with `scripts/browse.ts`; it also lists the page's console errors and failed requests. Obscura can't reach localhost and the Chrome DevTools tools are broken right now.
+- A pull request whose CI or review comments still fail after 3 fix rounds now stops the agent, which proposes splitting the pull request or running the failing CI jobs locally before it pushes again. While fixing CI, the agent can only push once a test, typecheck or lint passed after its last change.
 - The Canvas works better from the keyboard: Tab goes from frame to frame without getting stuck in a page, a frame's name shows a clear focus ring, and V, I, and H switch tools from inside a page; its outlines, and the Browser's Select outlines, now follow a light or dark theme switch.
 - Settings save as you change them and undo with a reason if a save is refused; a role's model saves as soon as you pick it, and Cmd+Enter saves the row you're editing.
 - Settings opens on Preferences with the cursor in search; / returns to it, and the arrow keys and Enter open a match. Settings that only reach new sessions say so under the setting.

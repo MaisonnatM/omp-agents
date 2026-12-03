@@ -14,8 +14,8 @@ export interface FixRounds {
 	counts: number[];
 }
 export type Fixes = Partial<Record<FixWork, FixRounds>>;
-/** Rounds a PR gets for one fix before ship_stage refuses another and the agent asks the user. */
-export const FIX_BUDGET = 5;
+/** Rounds a PR gets for one fix before ship_stage refuses another and the agent proposes a split or a local CI run to the user. */
+export const FIX_BUDGET = 3;
 /** Reported counts in a row that did not shrink before ship_stage calls the fix stalled. */
 export const STALL_ROUNDS = 2;
 
@@ -149,7 +149,10 @@ export function settleFixes(fixes: Fixes | undefined, s: PrStatus | undefined): 
 export function startFix(fixes: Fixes | undefined, work: FixWork, count: number | undefined): { fixes: Fixes; round: number } | { round: number; refusal: string } {
 	const done = fixes?.[work] ?? { rounds: 0, counts: [] };
 	const round = done.rounds + 1;
-	const ask = `Stop, tell the user what you tried, and ask them with \`ask\` how to proceed; if they approve more rounds, call ship_stage({stage: '${work}', moreRounds: true}).`;
+	const instead = work === "fix_ci"
+		? "run the failing CI jobs' commands locally until they pass before the next push"
+		: "settle the open threads with the reviewers before the next push";
+	const ask = `Stop pushing, tell the user what you tried, and propose with \`ask\`: split the PR into smaller ones, or ${instead}. If they approve more rounds, call ship_stage({stage: '${work}', moreRounds: true}).`;
 	if (done.rounds >= FIX_BUDGET) {
 		return { round, refusal: `${LABEL[work]} has run ${FIX_BUDGET} rounds on this PR without GitHub showing it fixed, so round ${round} is not recorded. ${ask}` };
 	}
