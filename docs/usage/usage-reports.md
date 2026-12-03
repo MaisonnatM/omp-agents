@@ -40,6 +40,7 @@ The **Usage** group of [Settings](settings.md), last in its sidebar, holds three
   **Navigation** lists the 15 most common moves from one view to another and the time spent on each view.
   **Active time** charts the minutes you used the dashboard each day, up to five minutes between two uses, with a table of each day's active time, visits, and changes sent.
   Only the server that runs the unattended work keeps activity, in `activity.db` in its data directory; a browser under automation records nothing.
-- **Resources** shows this Mac's memory pressure, memory in use, and swap, with a 24-hour chart that marks each Jetsam event, when macOS killed processes for memory.
+- **Resources** shows this Mac's memory pressure, load, memory in use, and swap, with a 24-hour chart that marks each Jetsam event, when macOS killed processes for memory.
+  **What waits to start** lists the routine runs and scheduled sends held back by memory pressure or load, with why and how long each has waited.
   **Who holds memory** lists sessions, jobs, services, strays, and the dashboard, largest first, with **Stop** or **End session**; **What stops next** and **Automatic stops** follow.
   The sidebar's **Memory** row opens it.

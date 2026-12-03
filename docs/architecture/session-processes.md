@@ -86,10 +86,13 @@ An `lsof` that fails or is missing leaves the strays it was for untitled and rea
 `endKept` ends a stray as **End session** does, through its keeper, which reaps what omp started; a keeper that does not greet or exit in 10 seconds is stopped with its tree, and its files go.
 A private stray's session is then deleted through `PrivateSessions.purge` of its port; an ordinary one shows under Past.
 
-## Unattended work waits on memory
+## Unattended work waits on memory and load
 
-`SessionProcessWatch.admit` lets what the user starts always go, and holds unattended work, a routine's run, under any pressure but `normal`, and before the first reading.
+`SessionProcessWatch.admit` lets what the user starts always go, and holds unattended work, a routine's run or a scheduled send, under any pressure but `normal`, before the first reading, and while the one-minute load average reaches `LOAD_HOLD_PER_CORE` (2) per core, until it falls under `LOAD_RELEASE_PER_CORE` (1.5).
+`decide` carries the load hold from one sample to the next through `heldForLoad`, so a load around the line does not flap; load never stops anything.
 `RoutineRunner` leaves due runs queued and logs why once; the next tick starts them, and **Run now** does not wait.
+`ScheduledRunner.tick` checks before each due send, the automatic continues included, and leaves the rest waiting for a later tick; **Send now** does not wait.
+`GET /api/resources` adds the load reading, why unattended work waits (`holds`), and while something holds it, the queued runs and due sends (`waiting`), oldest first, which Settings › Resources lists.
 
 ## Start dev server
 

@@ -1,13 +1,13 @@
 /**
  * The memory policy: which automatic stops a sample makes, what stops next if memory pressure rises, and whether
- * unattended work may start. Pure, and the only file that holds a threshold or the ladder's order;
+ * unattended work may start, under memory pressure or CPU load. Pure, and the only file that applies a threshold or the ladder's order;
  * `SessionProcessWatch` reads the clocks, the keepers, and the memory, and applies what {@link decide} answers.
  * `docs/architecture/session-processes.md` says why each rung sits where it does.
  */
 import type { KeptProcess } from "../keeper-link";
 import type { PrivateDeleting } from "../shared/notices";
 import type { ProcessSettings } from "../shared/processes";
-import type { AutoStop, LadderEntry, MemoryReading, Owner, Pressure, StrayReason } from "../shared/resources";
+import { type AutoStop, type LadderEntry, LOAD_HOLD_PER_CORE, LOAD_RELEASE_PER_CORE, type LoadReading, type MemoryReading, type Owner, type Pressure, type StrayReason } from "../shared/resources";
 import type { WatchedSession } from "./session-processes";
 
 /** How long an omp no server lists runs before it is ended, whatever the pressure: long enough for a server restart to attach to it. */
@@ -56,6 +56,10 @@ export interface PolicyInput {
 	sessions: readonly PolicySession[];
 	items: readonly PolicyItem[];
 	strays: readonly PolicyStray[];
+	/** The last load reading; `null` before the first, which holds nothing. */
+	load: LoadReading | null;
+	/** The last decision held unattended work for load, which holds it until the load per core falls under {@link LOAD_RELEASE_PER_CORE}. */
+	heldForLoad: boolean;
 }
 
 /** One automatic stop, with the owner and memory the stop log records. */
@@ -77,6 +81,8 @@ export interface Decision {
 	warnings: PrivateDeleting[];
 	/** Why unattended work waits; `null` when it may start. */
 	holdsUnattended: string | null;
+	/** It holds unattended work for load, whatever the pressure; the next sample's {@link PolicyInput.heldForLoad}. */
+	heldForLoad: boolean;
 }
 
 const sessionOwner = (session: PolicySession): Owner => ({ kind: "session", instanceId: session.instanceId, title: session.title, private: session.private });
@@ -98,6 +104,8 @@ const WAITS: Record<Exclude<Pressure, "normal">, string> = {
 	critical: "Memory pressure is critical, so unattended work waits until it eases.",
 	unknown: "Memory pressure could not be read, so unattended work waits until it can.",
 };
+
+const LOAD_WAIT = "The computer is busy, so unattended work waits until its load eases.";
 
 /** When the idle stop ends `item`: the setting's minutes after it started or the last session it serves went idle; `null` while one of them is busy. */
 function idleStopAt(item: PolicyItem, sessions: ReadonlyMap<string, PolicySession>, timeoutMs: number): number | null {
@@ -130,7 +138,8 @@ function ladderOf(input: PolicyInput, level: "warn" | "critical", sessions: Read
  * timers, a private session included, with a notice {@link PRIVATE_NOTICE_MS} before; and an omp no live server lists is
  * ended after {@link STRAY_GRACE_MS}. Under warn or critical, every stray and idle job or service on the ladder stops at
  * once, so they never hold unattended work; pressure never ends a session, since its user would lose track of it. Under
- * unknown, the ladder stops nothing. Only normal pressure admits unattended work.
+ * unknown, the ladder stops nothing. Only normal pressure admits unattended work, and only while the one-minute load stays
+ * under {@link LOAD_HOLD_PER_CORE} per core, or once held, until it falls under {@link LOAD_RELEASE_PER_CORE}; load stops nothing.
  */
 export function decide(input: PolicyInput): Decision {
 	const { now, settings } = input;
@@ -159,5 +168,8 @@ export function decide(input: PolicyInput): Decision {
 	const stopping = new Set(stops.map(keyOf));
 	const ladder = ladderOf(input, pressure === "critical" ? "critical" : "warn", sessions).filter(({ stop }) => !stopping.has(keyOf(stop)));
 	if (pressure === "warn" || pressure === "critical") stops.push(...ladder.map(({ stop }) => stop));
-	return { pressure, stops, ladder: ladder.map(({ entry }) => entry), stopsAt, warnings, holdsUnattended: pressure === "normal" ? null : WAITS[pressure] };
+	const perCore = input.load ? input.load.average / input.load.cores : 0;
+	const heldForLoad = perCore >= (input.heldForLoad ? LOAD_RELEASE_PER_CORE : LOAD_HOLD_PER_CORE);
+	const holdsUnattended = pressure !== "normal" ? WAITS[pressure] : heldForLoad ? LOAD_WAIT : null;
+	return { pressure, stops, ladder: ladder.map(({ entry }) => entry), stopsAt, warnings, holdsUnattended, heldForLoad };
 }

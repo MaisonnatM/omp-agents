@@ -32,7 +32,7 @@ import {
 } from "../process-census";
 import { SerialLane } from "../serial-lane";
 import type { LiveSessionProcesses, ProcessSettings, SessionProcess, SessionProcesses } from "../shared/processes";
-import type { AutoStop, Footprint, MemoryReading, Owner, ResourceSample, ResourcesView, StrayReason } from "../shared/resources";
+import type { AutoStop, Footprint, LoadReading, MemoryReading, Owner, ResourceSample, ResourcesView, StrayReason } from "../shared/resources";
 import type { HostStatus } from "../shared/sessions";
 import { errorText } from "../json";
 import { decide, type Decision, type PolicyStray, type Stop, strayOwner } from "./memory-policy";
@@ -106,6 +106,8 @@ export interface SessionProcessWatchDeps {
 	settings(): ProcessSettings;
 	/** The computer's memory, from the reading before it; pressure `unknown` when it cannot be read. */
 	readMemory(previous: MemoryReading | null): Promise<MemoryReading>;
+	/** The computer's one-minute load average and how many cores share it. */
+	readLoad(): LoadReading;
 	/** Every keeper running on this computer, whichever port's server started it. */
 	readKeepers(): KeptProcess[];
 	/** The port this server listens on, whose keepers the roster does not list are its own strays. */
@@ -170,6 +172,8 @@ export class SessionProcessWatch {
 	#reading: MemoryReading | null = null;
 	/** What the memory policy answered the last sample. */
 	#decision: Decision | null = null;
+	/** The last load reading. */
+	#load: LoadReading | null = null;
 	/** The strays the last sample found. */
 	#strays: PolicyStray[] = [];
 	/** When this server first saw each stray, by port, keeper id, and keeper pid. */
@@ -217,8 +221,8 @@ export class SessionProcessWatch {
 	}
 
 	/**
-	 * Whether work may start now: what the user starts always does, while unattended work, a routine's run, waits under
-	 * any pressure but normal, with the reason the memory policy gives.
+	 * Whether work may start now: what the user starts always does, while unattended work, a routine's run or a scheduled
+	 * send, waits under any pressure but normal or under the load the memory policy holds for, with the reason it gives.
 	 */
 	admit(kind: "interactive" | "unattended"): { go: true } | { go: false; reason: string } {
 		if (kind === "interactive") return { go: true };
@@ -226,13 +230,14 @@ export class SessionProcessWatch {
 		return holds === null ? { go: true } : { go: false, reason: holds };
 	}
 
-	/** The memory reading, who holds memory, what pressure stops next, and the automatic stops, from a sample under {@link LIST_REUSE_MS} old. */
-	view(): Promise<ResourcesView> {
+	/** The memory and load readings, who holds memory, what pressure stops next, the automatic stops, and why unattended work waits, from a sample under {@link LIST_REUSE_MS} old. */
+	view(): Promise<Omit<ResourcesView, "waiting">> {
 		const asked = this.#deps.now();
 		return this.#lane.run(async () => {
 			const last = this.#last;
 			if (!last || last.at <= asked - LIST_REUSE_MS) await this.#fresh();
-			return { reading: this.#reading, footprints: this.#footprints, ladder: this.#decision?.ladder ?? [], stops: this.#stops };
+			const admitted = this.admit("unattended");
+			return { reading: this.#reading, load: this.#load, footprints: this.#footprints, ladder: this.#decision?.ladder ?? [], stops: this.#stops, holds: admitted.go ? null : admitted.reason };
 		});
 	}
 
@@ -254,6 +259,7 @@ export class SessionProcessWatch {
 			this.#deps.readMemory(this.#reading),
 		]);
 		this.#reading = reading;
+		const load = (this.#load = this.#deps.readLoad());
 		if (!table) throw new Error("ps failed, so no session's processes are known");
 		const portsOf = (rows: ProcessRow[]): number[] => [...new Set(rows.flatMap(row => listeners?.get(row.pid) ?? []))].sort((a, b) => a - b);
 		const now = this.#deps.now();
@@ -341,9 +347,12 @@ export class SessionProcessWatch {
 		const keepers = this.#deps.readKeepers();
 		const strays = (this.#strays = this.#findStrays(keepers, table, listeners, live, now));
 		await this.#titleStrays(strays, table);
+		const heldForLoad = this.#decision?.heldForLoad ?? false;
 		const decision = (this.#decision = decide({
 			now,
 			reading,
+			load,
+			heldForLoad,
 			settings: this.#deps.settings(),
 			sessions: sessions.map(session => ({
 				...session,

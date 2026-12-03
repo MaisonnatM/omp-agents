@@ -60,6 +60,8 @@ function computer(services: UnitSnapshot[] = [BROWSER_UNIT, API_UNIT]) {
 			[500, "/"],
 		]),
 		pressure: "normal" as Pressure,
+		/** The one-minute load average on 12 cores. */
+		load: 0,
 		/** Every port's running keepers. */
 		keepers: [] as KeptProcess[],
 		/** The private sessions the last sample named as about to be deleted. */
@@ -103,6 +105,7 @@ function computer(services: UnitSnapshot[] = [BROWSER_UNIT, API_UNIT]) {
 		owner: () => state.owner,
 		settings: () => ({ stopIdleAfterMinutes: state.minutes, stopIdleSessionsAfterHours: state.hours }),
 		readMemory: async () => ({ pressure: state.pressure, totalBytes: 0, availableBytes: 0, swapUsedBytes: 0, swapOutBytesPerMin: 0, swapOutBytes: 0, calmTicks: 0, at: state.now }),
+		readLoad: () => ({ average: state.load, cores: 12, at: state.now }),
 		readKeepers: () => state.keepers,
 		port: PORT,
 		endStray: async keeper => {
@@ -324,6 +327,22 @@ describe("SessionProcessWatch", () => {
 		await tickAt(1);
 		expect(watch.admit("unattended")).toEqual({ go: false, reason: "Memory is under pressure, so unattended work waits until it eases." });
 		expect(watch.admit("interactive")).toEqual({ go: true });
+	});
+
+	test("load holds unattended work from two per core until it falls under one and a half, which Resources shows; the user's work never waits", async () => {
+		const { state, tickAt, watch } = computer([]);
+		const busy = "The computer is busy, so unattended work waits until its load eases.";
+		state.load = 24;
+		await tickAt(0);
+		expect(watch.admit("unattended")).toEqual({ go: false, reason: busy });
+		expect(watch.admit("interactive")).toEqual({ go: true });
+		state.load = 18;
+		await tickAt(1);
+		expect(await watch.view()).toMatchObject({ load: { average: 18, cores: 12 }, holds: busy });
+		state.load = 17.9;
+		await tickAt(2);
+		expect(watch.admit("unattended")).toEqual({ go: true });
+		expect((await watch.view()).holds).toBeNull();
 	});
 
 	test("warn pressure stops the processes of a session idle 5 minutes and records it", async () => {

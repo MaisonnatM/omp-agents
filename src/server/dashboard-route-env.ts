@@ -28,6 +28,7 @@ import type { RoutineRoutesEnv } from "./routine-routes";
 import type { SelfUpdate } from "./self-update";
 import type { SessionFiles } from "./session-files";
 import type { ResourceHistory } from "./resource-history";
+import type { WaitingWork } from "../shared/resources";
 import type { SessionProcessWatch } from "./session-processes";
 import type { WorkspacesFile } from "./workspaces-file";
 import type { Views } from "./views";
@@ -57,6 +58,8 @@ export interface DashboardRouteParts {
 	processWatch: SessionProcessWatch;
 	processSettings: ProcessSettingsFile;
 	resourceHistory: ResourceHistory;
+	/** The routine runs and scheduled sends that wait to start, oldest first, which Resources lists while unattended work waits. */
+	waiting(): WaitingWork[];
 	/** The workspaces sessions count in: live ones first, then saved ones newest first. */
 	knownWorkspaces(): string[];
 	/** What a routine's webhook reads and starts. */
@@ -124,7 +127,10 @@ export function dashboardRouteEnv(parts: DashboardRouteParts, guards: Guards, bu
 		processes: {
 			list: () => processWatch.list(),
 			stop: ({ instanceId, id }) => processWatch.stop(instanceId, id),
-			resources: () => processWatch.view(),
+			resources: async () => {
+				const view = await processWatch.view();
+				return { ...view, waiting: view.holds === null ? [] : parts.waiting() };
+			},
 			history: hours => resourceHistory.read(hours),
 			startServer: async instanceId => {
 				const session = sessions.get(instanceId);

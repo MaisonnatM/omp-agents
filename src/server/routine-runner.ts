@@ -10,6 +10,7 @@ import { type RunTurn } from "../routine-health";
 import { COMMAND_TIME_LIMIT, type CommandPost, exitedWith, isDue, isTriggeredBy, MAX_TRIGGER_EVENTS, triggersOn, type CommandRun, type Routine, type RoutineLaunch, type RoutineRun, type TriggerEvent } from "../routines";
 import { SerialLane } from "../serial-lane";
 import type { RoutinesFile } from "./routines-file";
+import type { WaitingWork } from "../shared/resources";
 
 export interface RoutineRunnerDeps {
 	file: RoutinesFile;
@@ -56,6 +57,11 @@ export class RoutineRunner {
 	/** Why the queued runs wait to start, such as memory pressure; `null` when none waits. Kept only in memory, never in the routines file. */
 	held(): string | null {
 		return this.#held;
+	}
+
+	/** The queued runs, which the Resources page lists while unattended work waits. */
+	waiting(): WaitingWork[] {
+		return this.#deps.file.value.flatMap(routine => routine.runs.flatMap(run => (run.outcome.kind === "queued" ? [{ kind: "routine" as const, label: routine.name, since: run.at }] : [])));
 	}
 
 	/**

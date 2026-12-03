@@ -71,7 +71,7 @@ Each tick at a full wake does three things, in order:
 1. It starts the sessions on the command reports held since a command ended outside a full wake.
 2. It claims each due slot: it saves a new queued run before it starts anything.
    Slots missed while the dashboard was closed or the Mac slept coalesce into one run at the next tick at a full wake.
-3. It starts the queued runs, oldest first, unless memory pressure holds unattended work, which leaves them queued for the next tick; see [Unattended work waits on memory](session-processes.md#unattended-work-waits-on-memory).
+3. It starts the queued runs, oldest first, unless memory pressure or load holds unattended work, which leaves them queued for the next tick; see [Unattended work waits on memory and load](session-processes.md#unattended-work-waits-on-memory-and-load).
    While it holds them, its `held()` returns the reason, kept only in memory and cleared once the runs start, and the `routines` message carries it as `held`.
    A prompt run starts a new session in its Workspace through the runner's `start`, which `src/server/unattended-work.ts` gives it: `newSessionRequest` with the routine's `launch`, its `projectId` as the request's, and the task id `routine:<id>@<run time>`, through the same starter as a page's start, so a session already started on that task id is kept rather than a second one started, and the session joins the project before its first turn; a project deleted since starts it in none.
    Its prompt, from `runText`, is the routine's prompt, then the trigger events fenced as data.

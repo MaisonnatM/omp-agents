@@ -5,6 +5,7 @@ The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-12-03
 
+- When the computer is overloaded (a load of 2 per core) or short on memory, routine runs and scheduled messages, the automatic continues after a usage limit included, wait and start once it eases, so a busy Mac no longer piles more sessions on itself. Settings › Resources shows the load and lists what waits. What you start yourself never waits.
 - The Canvas works better from the keyboard: Tab goes from frame to frame without getting stuck in a page, a frame's name shows a clear focus ring, and V, I, and H switch tools from inside a page; its outlines, and the Browser's Select outlines, now follow a light or dark theme switch.
 - Settings save as you change them and undo with a reason if a save is refused; a role's model saves as soon as you pick it, and Cmd+Enter saves the row you're editing.
 - Settings opens on Preferences with the cursor in search; / returns to it, and the arrow keys and Enter open a match. Settings that only reach new sessions say so under the setting.

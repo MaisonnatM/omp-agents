@@ -146,6 +146,9 @@
   The session then shows under Past with its worktree kept, and **Resume** picks it back up; it is not **End session**.
   It stops only sessions the dashboard started, and leaves terminal sessions running.
   A private session stops too, which deletes it, so the bell warns five minutes before.
-- Under memory pressure, the dashboard stops omps no server lists and the jobs and services of idle sessions, and holds Board tasks and routine runs until it eases; it never ends a session for memory. The Resources page shows what goes next.
+- Under memory pressure, the dashboard stops omps no server lists and the jobs and services of idle sessions; it never ends a session for memory.
+  Unattended work, routine runs and scheduled sends, including the automatic continues after a usage limit or a provider fault, waits while memory is under pressure, and once the computer's one-minute load reaches 2 per core, until it falls under 1.5 per core; nothing is ended for load.
+  What you start yourself never waits: your own sessions, **Run now**, **Send now**, and **Continue all**.
+  The Resources page shows what waits, and what stops next.
 - When a session ends or its omp exits, the server stops the services it owned and the jobs it left running.
   A session started from the dashboard also has the rest of its processes ended when it ends, as before.

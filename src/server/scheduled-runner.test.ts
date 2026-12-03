@@ -34,6 +34,7 @@ function harness(path = scheduledPath()) {
 		requests: [] as StartRequest[],
 		failWith: null as string | null,
 		changes: 0,
+		holds: null as string | null,
 	};
 	const recipient = (sessionId: string) => {
 		const received = fake.live.get(sessionId);
@@ -59,6 +60,7 @@ function harness(path = scheduledPath()) {
 		},
 		now: () => fake.now,
 		onChange: () => void fake.changes++,
+		holdsUnattended: () => fake.holds,
 	});
 	const add = (id: string, at: number, target: ScheduledTarget) => file.apply({ op: "add", send: { id, at, reset: null, target } }, T0);
 	return { file, fake, runner, add };
@@ -94,6 +96,28 @@ describe("ScheduledRunner", () => {
 		await runner.tick();
 		expect([fake.live.get("s1"), fake.live.get("s-past"), fake.requests]).toEqual([["continue"], ["continue"], [{ kind: "resume", sessionId: "s-past" }]]);
 		expect(file.value).toEqual([]);
+	});
+
+	test("due sends wait while unattended work is held, listed as waiting, and Send now still sends one", async () => {
+		const { file, fake, runner, add } = harness();
+		fake.live.set("s1", []);
+		add("m", T0, message("s1", "Run the evals\nthen report"));
+		add("c", T0 + MINUTE, { kind: "continue", sessionId: "s1", provider: "Anthropic", cause: "usage-limit" });
+		add("later", T0 + 5 * MINUTE, message("s1", "and then this"));
+		fake.now = T0 + 2 * MINUTE;
+		fake.holds = "The computer is busy, so unattended work waits until its load eases.";
+		await runner.tick();
+		expect(fake.live.get("s1")).toEqual([]);
+		expect(runner.waiting()).toEqual([
+			{ kind: "message", label: "Run the evals", since: T0 },
+			{ kind: "continue", label: "Anthropic", since: T0 + MINUTE },
+		]);
+		await runner.sendNow("m");
+		expect(fake.live.get("s1")).toEqual(["Run the evals\nthen report"]);
+		fake.holds = null;
+		await runner.tick();
+		expect(fake.live.get("s1")).toEqual(["Run the evals\nthen report", "continue"]);
+		expect(file.value.map(send => send.id)).toEqual(["later"]);
 	});
 
 	test("a start that fails stays with its error until Send now tries again", async () => {

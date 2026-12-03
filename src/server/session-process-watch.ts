@@ -1,5 +1,6 @@
 /** The dashboard's {@link SessionProcessWatch}, over the live sessions, the process settings, the computer's memory, and every port's keepers. */
 import { statSync } from "node:fs";
+import { availableParallelism, loadavg } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { endKept, listAllKeepers } from "../keeper-link";
 import { readMemory } from "../memory-reading";
@@ -75,6 +76,10 @@ export function sessionProcessWatch({ sessions, hosts, pathOf, owner, processSet
 			return processSettings.value;
 		},
 		readMemory,
+		readLoad: () => {
+			const [average = 0] = loadavg();
+			return { average, cores: availableParallelism(), at: Date.now() };
+		},
 		readKeepers: () => listAllKeepers(),
 		port,
 		endStray: async keeper => {
