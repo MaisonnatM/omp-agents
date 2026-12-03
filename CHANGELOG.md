@@ -8,6 +8,7 @@ The dashboard shows the same lines in Settings › What's new.
 - The sidebar's Routines section now lists only the routine sessions that wait on your review. A run that finds nothing ends its own session, and one you archived or merged leaves the list.
 - Every install now gets two more skills: `ect`, which covers the whole set when you write "etc." or give a few examples, and `/skill:tldr`, a short summary in simple technical French.
 - An eval run whose hidden tests hang past the 15-minute limit now counts as a failed run, instead of stopping the whole eval set.
+- Reapplying omp's runtime patches works again: the script stopped halfway, after the bundle and before the patched sources and binary.
 
 ## 2026-12-02
 
