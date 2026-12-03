@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import type { CanvasTarget } from "../src/shared/canvas";
-import { type CanvasDoc, canvasDocOf, canvasPrompt, EMPTY_CANVAS, type EditRequest, historyOf, markSent, overridesFor, pageOf, record, redo, setEdit, settle, undo, unsent } from "./canvas-model";
+import { appliesTo, type CanvasDoc, canvasDocOf, canvasPrompt, EMPTY_CANVAS, type EditRequest, historyOf, markSent, overridesFor, pageOf, record, redo, setEdit, settle, shownValue, undo, unsent } from "./canvas-model";
 
 const card: CanvasTarget = { selector: "#root > div:nth-child(2)", tag: "div", component: "Card", source: { file: "web/components/card.tsx", line: 42, column: 3 } };
 const title: CanvasTarget = { selector: "#root > h1:nth-child(1)", tag: "h1", component: null, source: null };
@@ -16,6 +16,33 @@ test("editing a field again replaces its value and keeps what the source rendere
 test("an edit set back to what the source renders leaves the changes", () => {
 	const edited = setEdit(EMPTY_CANVAS, request({}));
 	expect(setEdit(edited, request({ to: "16px" })).edits).toEqual([]);
+});
+
+test("a value typed as the inspector shows it, such as a hex for an rgb() color, is the source's and drops the edit", () => {
+	const edited = setEdit(EMPTY_CANVAS, request({ field: "background-color", from: "rgb(255, 255, 255)", to: "#000000" }));
+	expect(setEdit(edited, request({ field: "background-color", from: "rgb(255, 255, 255)", to: "#FFFFFF" })).edits).toEqual([]);
+	expect(setEdit(EMPTY_CANVAS, request({ field: "background-color", from: "rgba(0, 0, 0, 0)", to: "transparent" })).edits).toEqual([]);
+	expect(setEdit(EMPTY_CANVAS, request({ from: "16px", to: "16.0px" })).edits).toEqual([]);
+});
+
+test("the inspector shows a clear color as transparent, an opaque one as hex, and lengths without needless decimals", () => {
+	expect(shownValue("background-color", "rgba(0, 0, 0, 0)")).toBe("transparent");
+	expect(shownValue("background-color", "rgb(0 0 0 / 0%)")).toBe("transparent");
+	expect(shownValue("color", "rgb(255, 255, 255)")).toBe("#ffffff");
+	expect(shownValue("color", "rgba(0, 0, 0, 0.5)")).toBe("rgba(0, 0, 0, 0.5)");
+	expect(shownValue("width", "231.60px")).toBe("231.6px");
+	expect(shownValue("padding-top", "16.0px")).toBe("16px");
+	expect(shownValue("letter-spacing", "-0.04px")).toBe("0px");
+	expect(shownValue("line-height", "normal")).toBe("normal");
+});
+
+test("rows of flex and grid containers show only for an element whose display makes one", () => {
+	expect(appliesTo("gap", "block")).toBe(false);
+	expect(appliesTo("gap", "grid")).toBe(true);
+	expect(appliesTo("justify-content", "inline-flex")).toBe(true);
+	expect(appliesTo("flex-direction", "grid")).toBe(false);
+	expect(appliesTo("flex-direction", "flex")).toBe(true);
+	expect(appliesTo("padding-top", "inline")).toBe(true);
 });
 
 test("an edit limited to one size is its own change and shows only in frames of that size and page", () => {

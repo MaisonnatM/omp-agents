@@ -5,7 +5,7 @@
  */
 import { IconArrowRedoDown, IconArrowUndoUp, IconCrossMedium, IconCrossSmall, IconCursor1, IconCursorClick, IconFocusSquare, IconHand5Finger, IconPlusSmall, IconZoomIn, IconZoomOut } from "central-icons";
 import type { IconComponent } from "@/lib/icon-context";
-import { type PointerEvent as ReactPointerEvent, type ReactNode, useEffect, useRef, useState } from "react";
+import { type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import type { ControlId } from "../../src/shared/activity";
 import { type BrowserPorts, isTypingTarget, PREVIEW_PARTITION, SCREEN_SIZES, type ScreenChoice, screenChoice, screenOf } from "../../src/shared/desktop-bridge";
 import type { LiveView } from "../../src/shared/sessions";
@@ -55,6 +55,24 @@ const LABEL_HEIGHT = 24;
 const TOOLBAR_ROOM = 60;
 /** How far a pointer moves before a press on the background is a pan rather than a click. */
 const CLICK_SLOP = 3;
+/** How far an arrow key pans the focused board, in screen pixels, then with Shift. */
+const PAN_STEP = 40;
+const PAN_STEP_FAR = 200;
+/** How far an arrow key moves the frame whose name has the focus, in canvas pixels, then with Shift. */
+const MOVE_STEP = 10;
+const MOVE_STEP_FAR = 100;
+/** The way each arrow key points. */
+const ARROWS: Readonly<Record<string, { x: number; y: number }>> = {
+	ArrowLeft: { x: -1, y: 0 },
+	ArrowRight: { x: 1, y: 0 },
+	ArrowUp: { x: 0, y: -1 },
+	ArrowDown: { x: 0, y: 1 },
+};
+/**
+ * The Canvas's accent, Figma's blue: the selection's outline in the frames, the tool that is on, and the focus. The
+ * Canvas's root sets `--canvas-accent` to this token for its own classes; a frame's page gets its value.
+ */
+const ACCENT_TOKEN = "--aui-info";
 
 const clampZoom = (zoom: number): number => Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, zoom));
 
@@ -87,7 +105,7 @@ function fitCamera(frames: readonly CanvasFrame[], room: { width: number; height
 /** A thin rule between groups of buttons. */
 const Divider = () => <span aria-hidden className="mx-1 h-4 w-px shrink-0 bg-border" />;
 
-/** A tool of the board's floating toolbar, as Figma's: filled with the accent color while it is on. */
+/** A tool of the board's floating toolbar, as Figma's: filled with the Canvas's blue accent while it is on. */
 function ToolButton({ label, control, shortcut, pressed, onClick, children }: {
 	label: string;
 	control: ControlId;
@@ -98,7 +116,15 @@ function ToolButton({ label, control, shortcut, pressed, onClick, children }: {
 }) {
 	return (
 		<Tooltip content={label} shortcut={shortcut} side="top">
-			<Button {...activityControl(control)} variant={pressed ? "primary" : "ghost"} size="icon" aria-label={label} aria-pressed={pressed} onClick={onClick}>
+			<Button
+				{...activityControl(control)}
+				variant={pressed ? "primary" : "ghost"}
+				size="icon"
+				aria-label={label}
+				aria-pressed={pressed}
+				className={cn(pressed && "[--primary-foreground:var(--background)] [--primary:var(--canvas-accent)]")}
+				onClick={onClick}
+			>
 				{children}
 			</Button>
 		</Tooltip>
@@ -125,18 +151,18 @@ export function BrowserCanvas({ view, sessionId, ports, address, screen, working
 	const canvas = useCanvas({ view, sessionId, origin, working });
 	const [mode, setMode] = useState<CanvasMode>("select");
 	const [camera, setCamera] = useState<Camera>({ x: 0, y: 0, zoom: 1 });
-	const [accent] = useState(() => getComputedStyle(document.documentElement).getPropertyValue("--primary").trim());
+	const [accent] = useState(() => getComputedStyle(document.documentElement).getPropertyValue(ACCENT_TOKEN).trim());
 	const rootRef = useRef<HTMLDivElement>(null);
 	const surfaceRef = useRef<HTMLDivElement>(null);
 	const { frames } = canvas.doc;
 
-	// What the Canvas covers leaves the tab order and the accessibility tree; focus starts on the Canvas and goes back to the Browser's Canvas button after.
+	// What the Canvas covers leaves the tab order and the accessibility tree; focus starts on the board, where the arrow keys pan, and goes back to the Browser's Canvas button after.
 	useEffect(() => {
 		const root = rootRef.current;
 		if (!root) return;
 		const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
 		const restore = inertAround(root);
-		root.focus();
+		(surfaceRef.current ?? root).focus();
 		return () => {
 			restore();
 			opener?.focus();
@@ -220,6 +246,26 @@ export function BrowserCanvas({ view, sessionId, ports, address, screen, working
 		if (canvas.selection) canvas.clearSelection();
 		else onClose();
 	};
+
+	/**
+	 * An arrow key, with Shift for a bigger step: on a frame's label it moves the frame, on the board it pans it. It acts
+	 * only on the element that has the focus, so the inspector's fields and menus keep their own arrows.
+	 */
+	const nudge = (event: ReactKeyboardEvent): void => {
+		const arrow = ARROWS[event.key];
+		const focused = event.target;
+		if (!arrow || event.altKey || event.ctrlKey || event.metaKey || !(focused instanceof HTMLElement)) return;
+		const frame = frames.find(each => each.id === focused.dataset.canvasHandle);
+		if (frame) {
+			const step = event.shiftKey ? MOVE_STEP_FAR : MOVE_STEP;
+			canvas.moveFrame(frame.id, frame.x + arrow.x * step, frame.y + arrow.y * step);
+		} else if (focused === surfaceRef.current) {
+			const step = event.shiftKey ? PAN_STEP_FAR : PAN_STEP;
+			// The view goes the way the arrow points, so the frames go the other way.
+			setCamera(current => ({ ...current, x: current.x - arrow.x * step, y: current.y - arrow.y * step }));
+		} else return;
+		event.preventDefault();
+	};
 	useShortcuts({
 		canvasClose: () => {
 			// Esc in a field of the inspector leaves the field, keeping the Canvas and its selection.
@@ -244,27 +290,51 @@ export function BrowserCanvas({ view, sessionId, ports, address, screen, working
 			role="region"
 			aria-label="Canvas"
 			tabIndex={-1}
+			onKeyDown={nudge}
 			// It covers the window below the header (`WindowHeader`, one header height tall), whose window buttons and drag strip stay usable, as the maximized Browser does.
-			className="fixed inset-x-0 top-(--title-bar-height) bottom-0 z-30 flex flex-col bg-background outline-none"
+			className="fixed inset-x-0 top-(--title-bar-height) bottom-0 z-30 flex flex-col bg-background outline-none [--canvas-accent:var(--aui-info)]"
 		>
+			{/* Figma's top bar: what the Canvas shows on the left, the history and the zoom on the right. */}
 			<div className="flex h-9 shrink-0 items-center gap-0.5 border-b border-border px-1.5">
 				<ToolbarButton label="Close Canvas" control="canvas.close" shortcut={shortcutLabels("canvasClose")} disabled={false} onClick={onClose}>
 					<IconCrossMedium />
 				</ToolbarButton>
 				<Divider />
-				<h2 className="flex-1 truncate px-1.5 text-sm font-medium">Canvas</h2>
+				<h2 className="shrink-0 px-1.5 text-sm font-medium">Canvas</h2>
+				<span className="min-w-0 flex-1 truncate text-xs text-muted-foreground" title={host + page}>
+					{host + page}
+				</span>
 				<ToolbarButton label="Undo" control="canvas.undo" shortcut={shortcutLabels("canvasUndo")} disabled={!canvas.canUndo} onClick={canvas.undo}>
 					<IconArrowUndoUp />
 				</ToolbarButton>
 				<ToolbarButton label="Redo" control="canvas.redo" shortcut={shortcutLabels("canvasRedo")} disabled={!canvas.canRedo} onClick={canvas.redo}>
 					<IconArrowRedoDown />
 				</ToolbarButton>
+				<Divider />
+				<ToolbarButton label="Zoom out" control="canvas.zoom-out" disabled={camera.zoom <= MIN_ZOOM} onClick={() => zoomBy(1 / ZOOM_STEP)}>
+					<IconZoomOut />
+				</ToolbarButton>
+				<span className="w-9 text-center text-xs tabular-nums">{Math.round(camera.zoom * 100)}%</span>
+				<ToolbarButton label="Zoom in" control="canvas.zoom-in" disabled={camera.zoom >= MAX_ZOOM} onClick={() => zoomBy(ZOOM_STEP)}>
+					<IconZoomIn />
+				</ToolbarButton>
+				<ToolbarButton label="Zoom to fit" control="canvas.zoom-fit" disabled={frames.length === 0} onClick={zoomToFit}>
+					<IconFocusSquare />
+				</ToolbarButton>
 			</div>
 			<div className="flex min-h-0 flex-1">
 				<div className="relative min-w-0 flex-1">
+					{/* It takes the focus, where the arrow keys pan it; a frame's name is next in the tab order, then its close button. */}
 					<div
 						ref={surfaceRef}
-						className={cn("absolute inset-0 touch-none overflow-hidden bg-muted", mode === "hand" && "cursor-grab", panning && "cursor-grabbing")}
+						role="group"
+						aria-label="Board"
+						tabIndex={0}
+						className={cn(
+							"absolute inset-0 touch-none overflow-hidden bg-muted outline-none focus-visible:ring-2 focus-visible:ring-(--canvas-accent) focus-visible:ring-inset",
+							mode === "hand" && "cursor-grab",
+							panning && "cursor-grabbing",
+						)}
 						{...panHandlers}
 					>
 						<div className="absolute top-0 left-0 origin-top-left" style={{ transform: `translate(${camera.x}px, ${camera.y}px) scale(${camera.zoom})` }}>
@@ -298,24 +368,7 @@ export function BrowserCanvas({ view, sessionId, ports, address, screen, working
 						<AddFrameMenu page={page} onAdd={size => canvas.addFrame(page, screenChoice(size, false))} />
 					</div>
 				</div>
-				<CanvasInspector
-					canvas={canvas}
-					host={host}
-					zoom={
-						<>
-							<ToolbarButton label="Zoom out" control="canvas.zoom-out" disabled={camera.zoom <= MIN_ZOOM} onClick={() => zoomBy(1 / ZOOM_STEP)}>
-								<IconZoomOut />
-							</ToolbarButton>
-							<span className="w-9 text-center text-xs tabular-nums">{Math.round(camera.zoom * 100)}%</span>
-							<ToolbarButton label="Zoom in" control="canvas.zoom-in" disabled={camera.zoom >= MAX_ZOOM} onClick={() => zoomBy(ZOOM_STEP)}>
-								<IconZoomIn />
-							</ToolbarButton>
-							<ToolbarButton label="Zoom to fit" control="canvas.zoom-fit" disabled={frames.length === 0} onClick={zoomToFit}>
-								<IconFocusSquare />
-							</ToolbarButton>
-						</>
-					}
-				/>
+				<CanvasInspector canvas={canvas} host={host} />
 			</div>
 		</div>
 	);
@@ -355,6 +408,8 @@ function AddFrameMenu({ page, onAdd }: { page: string; onAdd: (size: FrameSize) 
 /**
  * One frame of the Canvas: its page of the app at `origin` in a `<webview>` at the frame's screen size, which the
  * surface's zoom scales, under a label that drags it. While `picking`, a click in it selects an element for `canvas`.
+ * The label takes the focus too: the arrow keys move the frame, and Enter gives the focus to its page, where Tab and
+ * Enter select elements.
  */
 function CanvasFrameView({ frame, canvas, origin, host, ports, picking, accent, zoom, selected, onEscape }: {
 	frame: CanvasFrame;
@@ -379,7 +434,11 @@ function CanvasFrameView({ frame, canvas, origin, host, ports, picking, accent, 
 		ports,
 		onSelection: () => {},
 		onPickKey: () => {},
-		onEscape,
+		// An Escape in the page clears the selection, then leaves the page for the frame's label, so the keyboard is never stuck in it.
+		onEscape: () => {
+			if (canvas.selection) onEscape();
+			else labelRef.current?.focus();
+		},
 		onNavigate: url => {
 			const next = pageOf(url);
 			pageRef.current = next;
@@ -407,6 +466,7 @@ function CanvasFrameView({ frame, canvas, origin, host, ports, picking, accent, 
 		if (webview.ready) webview.canvas.pick(picking, accent);
 	}, [webview.ready, picking, accent]);
 
+	const labelRef = useRef<HTMLDivElement>(null);
 	// Dragging the label moves the frame, drawn at its offset until the drag ends, when the Canvas keeps it.
 	const [drag, setDrag] = useState<{ x: number; y: number } | null>(null);
 	const dragFrom = useRef<{ x: number; y: number } | null>(null);
@@ -433,21 +493,31 @@ function CanvasFrameView({ frame, canvas, origin, host, ports, picking, accent, 
 
 	return (
 		<div data-canvas-frame className="absolute" style={{ left: frame.x + (drag?.x ?? 0), top: frame.y + (drag?.y ?? 0), width, height }}>
-			{/* The label keeps its screen size at any zoom: it spans the frame's zoomed width, then scales back. */}
+			{/* The label keeps its screen size at any zoom: it spans the frame's zoomed width, then scales back. It takes the focus as the frame's handle, where the Canvas's arrow keys move the frame; a group, as it holds the Remove button. */}
 			<div
+				ref={labelRef}
+				data-canvas-handle={frame.id}
+				role="group"
+				aria-roledescription="frame"
+				tabIndex={0}
+				aria-label={`${host + page}, ${SCREEN_LABELS[frameSize(frame)]} ${width}×${height}`}
+				onKeyDown={event => {
+					if (event.key !== "Enter" || event.target !== event.currentTarget) return;
+					event.preventDefault();
+					webview.ref.current?.focus();
+				}}
 				className={cn(
-					"group/label absolute bottom-full left-0 flex origin-bottom-left cursor-grab items-center gap-1.5 pb-1 text-xs text-muted-foreground select-none",
-					selected && "text-primary",
+					"absolute bottom-full left-0 flex origin-bottom-left cursor-grab items-center gap-1.5 rounded-sm pb-1 text-xs outline-none select-none focus-visible:ring-2 focus-visible:ring-(--canvas-accent)",
 					drag && "cursor-grabbing",
 				)}
 				style={{ width: width * zoom, height: LABEL_HEIGHT, transform: `scale(${1 / zoom})` }}
 				{...dragHandlers}
 			>
-				<span className="shrink-0">
-					{SCREEN_LABELS[frameSize(frame)]} · {width}×{height}
-				</span>
-				<span className="min-w-0 flex-1 truncate" title={host + page}>
+				<span className={cn("min-w-0 truncate", selected && "text-(--canvas-accent)")} title={host + page}>
 					{host + page}
+				</span>
+				<span className="shrink-0 text-muted-foreground">
+					{SCREEN_LABELS[frameSize(frame)]} {width}×{height}
 				</span>
 				<Tooltip content="Remove frame" side="bottom">
 					<Button
@@ -455,7 +525,7 @@ function CanvasFrameView({ frame, canvas, origin, host, ports, picking, accent, 
 						variant="ghost"
 						size="icon-xs"
 						aria-label="Remove frame"
-						className="opacity-0 group-hover/label:opacity-100 focus-visible:opacity-100"
+						className="ml-auto shrink-0 text-muted-foreground hover:text-foreground"
 						onPointerDown={event => event.stopPropagation()}
 						onClick={() => canvas.dropFrame(frame.id)}
 					>

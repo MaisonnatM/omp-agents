@@ -21,17 +21,28 @@ const length: CanvasControl = { kind: "length" };
 const color: CanvasControl = { kind: "color" };
 const choice = (...values: string[]): CanvasControl => ({ kind: "choice", values });
 
+/** A box that lays out its children as items: a flex or a grid container. */
+export type CanvasContainer = "flex" | "grid";
+const FLEX: readonly CanvasContainer[] = ["flex"];
+const FLEX_OR_GRID: readonly CanvasContainer[] = ["flex", "grid"];
+
 /**
  * The CSS properties the Canvas edits, the one list the guest reads, its override rules, the inspector's rows, and the
  * message to the session derive from. Adding a property is one line here. `name` is what a property is called outside
- * its inspector section, where `label` alone would be ambiguous.
+ * its inspector section, where `label` alone would be ambiguous; `containers` are the boxes it acts in, so the inspector
+ * shows it only for an element whose `display` makes one.
  */
 export const CANVAS_PROPERTIES = {
 	display: { group: "Layout", label: "Display", control: choice("block", "flex", "inline-flex", "grid", "inline", "inline-block", "none") },
-	"flex-direction": { group: "Layout", label: "Direction", control: choice("row", "column", "row-reverse", "column-reverse") },
-	"align-items": { group: "Layout", label: "Align", control: choice("stretch", "flex-start", "center", "flex-end", "baseline") },
-	"justify-content": { group: "Layout", label: "Justify", control: choice("normal", "flex-start", "center", "flex-end", "space-between", "space-around", "space-evenly") },
-	gap: { group: "Layout", label: "Gap", control: length },
+	"flex-direction": { group: "Layout", label: "Direction", control: choice("row", "column", "row-reverse", "column-reverse"), containers: FLEX },
+	"align-items": { group: "Layout", label: "Align", control: choice("stretch", "flex-start", "center", "flex-end", "baseline"), containers: FLEX_OR_GRID },
+	"justify-content": {
+		group: "Layout",
+		label: "Justify",
+		control: choice("normal", "flex-start", "center", "flex-end", "space-between", "space-around", "space-evenly"),
+		containers: FLEX_OR_GRID,
+	},
+	gap: { group: "Layout", label: "Gap", control: length, containers: FLEX_OR_GRID },
 	"padding-top": { group: "Spacing", label: "Padding top", control: length },
 	"padding-right": { group: "Spacing", label: "Padding right", control: length },
 	"padding-bottom": { group: "Spacing", label: "Padding bottom", control: length },
@@ -53,7 +64,7 @@ export const CANVAS_PROPERTIES = {
 	"line-height": { group: "Text", label: "Line height", control: length },
 	"letter-spacing": { group: "Text", label: "Letter spacing", control: length },
 	"text-align": { group: "Text", label: "Align", name: "Text align", control: choice("start", "center", "end", "justify") },
-} as const satisfies Record<string, { group: CanvasGroup; label: string; name?: string; control: CanvasControl }>;
+} as const satisfies Record<string, { group: CanvasGroup; label: string; name?: string; control: CanvasControl; containers?: readonly CanvasContainer[] }>;
 
 export type CanvasProperty = keyof typeof CANVAS_PROPERTIES;
 export const CANVAS_PROPERTY_NAMES = Object.keys(CANVAS_PROPERTIES) as CanvasProperty[];

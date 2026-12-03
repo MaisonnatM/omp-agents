@@ -3,7 +3,7 @@
  * the session gets from them. Pure, so `use-canvas.ts` keeps it, stores it, and talks to the frames' pages.
  */
 import { arrayOf, fields, type Guard, isBoolean, isNumber, isString, nullable, oneOf, parseJson } from "../src/json";
-import { type CanvasField, type CanvasOverride, type CanvasTarget, isCanvasField, isCanvasTarget } from "../src/shared/canvas";
+import { CANVAS_PROPERTIES, type CanvasContainer, type CanvasField, type CanvasOverride, type CanvasProperty, type CanvasTarget, isCanvasField, isCanvasTarget } from "../src/shared/canvas";
 import { isScreenSize, type ScreenChoice, type ScreenSize, screenOf } from "../src/shared/desktop-bridge";
 import { SCREEN_LABELS } from "./browser-model";
 
@@ -108,6 +108,9 @@ export interface EditRequest {
 	only: FrameSize | null;
 }
 
+/** Whether `a` and `b` say the same in `field`: the same text, or the same style as the inspector shows it, such as `#ffffff` and `rgb(255, 255, 255)`. */
+export const sameValue = (field: CanvasField, a: string, b: string): boolean => (field === "text" ? a.trim() === b.trim() : shownValue(field, a) === shownValue(field, b));
+
 /**
  * `doc` with `request` recorded: it replaces the edit of the same field, keeping that edit's `from`, as pending again, and
  * drops it when `to` is back to `from`.
@@ -117,7 +120,7 @@ export function setEdit(doc: CanvasDoc, request: EditRequest): CanvasDoc {
 	const previous = doc.edits.find(edit => edit.id === id);
 	const from = previous?.from ?? request.from;
 	const others = doc.edits.filter(edit => edit.id !== id);
-	if (request.to.trim() === from.trim()) return { ...doc, edits: others };
+	if (sameValue(request.field, request.to, from)) return { ...doc, edits: others };
 	const edit: CanvasEdit = { id, page: request.page, target: request.target, field: request.field, from, to: request.to, only: request.only, status: "pending" };
 	return { ...doc, edits: previous ? doc.edits.map(each => (each.id === id ? edit : each)) : [...doc.edits, edit] };
 }
@@ -172,6 +175,50 @@ export function overridesFor(edits: readonly CanvasEdit[], page: string, size: F
 
 /** What the changes list and the message call an edit's element: its component, else its tag. */
 export const targetName = (target: CanvasTarget): string => (target.component ? `<${target.component}>` : `<${target.tag}>`);
+
+/** `value` as `#rrggbb` when it is an opaque hex or `rgb()` color, which a color input takes, else `null`. */
+export function hexOf(value: string): string | null {
+	const color = value.trim().toLowerCase();
+	if (/^#[0-9a-f]{6}$/.test(color)) return color;
+	if (/^#[0-9a-f]{3}$/.test(color)) return `#${[...color.slice(1)].map(digit => digit + digit).join("")}`;
+	const rgb = /^rgba?\(\s*(\d+)[\s,]+(\d+)[\s,]+(\d+)\s*(?:[,/]\s*([\d.]+)(%?)\s*)?\)$/.exec(color);
+	if (!rgb) return null;
+	const [, red, green, blue, alpha, percent] = rgb;
+	if (alpha !== undefined && Number(alpha) < (percent ? 100 : 1)) return null;
+	return `#${[red, green, blue].map(channel => Math.min(255, Number(channel)).toString(16).padStart(2, "0")).join("")}`;
+}
+
+/** Whether `value` is a color nothing shows through: `transparent`, or one whose alpha is 0. */
+const isClear = (value: string): boolean => /^(?:transparent|rgba?\([^)]*[,/]\s*0(?:\.0*)?%?\s*\))$/.test(value.trim().toLowerCase());
+
+/**
+ * `value`, what the source renders or an edit set in `property`, as the inspector shows it: a color nothing shows
+ * through as `transparent`, an opaque color as `#rrggbb`, and each pixel length to a tenth at most, without trailing
+ * zeros, such as `231.6px` for `231.60px` and `16px` for `16.0px`.
+ */
+export function shownValue(property: CanvasProperty, value: string): string {
+	const trimmed = value.trim();
+	const { kind } = CANVAS_PROPERTIES[property].control;
+	if (kind === "color") return isClear(trimmed) ? "transparent" : (hexOf(trimmed) ?? trimmed);
+	if (kind === "length") return trimmed.replace(/-?(?:\d+\.?\d*|\.\d+)(?=px\b)/g, number => String(Math.round(Number(number) * 10) / 10 || 0));
+	return trimmed;
+}
+
+/** The container `display` makes its element, or `null` for a box that lays out no items. */
+export function containerOf(display: string): CanvasContainer | null {
+	const value = display.trim();
+	if (value === "flex" || value === "inline-flex") return "flex";
+	if (value === "grid" || value === "inline-grid") return "grid";
+	return null;
+}
+
+/** Whether `property` acts on an element whose `display` is that: one only flex or grid containers use needs such a container. */
+export function appliesTo(property: CanvasProperty, display: string): boolean {
+	const entry = CANVAS_PROPERTIES[property];
+	if (!("containers" in entry)) return true;
+	const container = containerOf(display);
+	return container !== null && entry.containers.includes(container);
+}
 
 /** The size label an edit limited to one names, such as `Mobile (390×844)`. */
 function sizeName(size: FrameSize): string {
