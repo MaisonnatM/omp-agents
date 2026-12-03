@@ -5,6 +5,7 @@ The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-12-03
 
+- Behind the scenes: agents and automated checks can start a test dashboard from a small anonymized copy of real pull requests, project memory and past sessions, refreshed monthly, when the real data isn't on the computer.
 - **Continue all** and **Resume all** now bring sessions back one at a time and restart their turns 20 seconds apart, so a dashboard that restarted because memory ran out no longer runs out again right away.
 - Behind the scenes: the agent preview settings test loads its settings in one helper process instead of three, so it no longer times out when the computer is busy.
 - Agents now say up front how they will prove a task done (a test, a screenshot or a number) and report that result at the end, and the new-session box asks for it; in a ship run, the code-quality review also reads the plan before any code is written.

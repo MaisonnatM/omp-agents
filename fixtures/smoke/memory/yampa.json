@@ -1,0 +1,88 @@
+{
+	"memories": {
+		"ab-worktree-symlinked-node-modules": {
+			"kind": "lesson",
+			"line": "A/B vitest in a temp main worktree via symlinked front/node_modules fails (duplicate React); npm ci there",
+			"body": "Rebasing #7841 (2026-12-01): to compare a flaky test against main, I added a detached origin/main worktree and symlinked front/node_modules from the PR worktree. Every test in the file failed with `TypeError: Cannot read properties of null (reading 'useEffect')` because React resolved through two paths. Run npm ci in the temp worktree instead, or rely on the flaky-* memory when the failure matches it.",
+			"source": "#a21ab225-7c47-7505-9667-e0aefd8fbdf4",
+			"updated": "2026-12-01"
+		},
+		"alembic-revision-max-revision-manual": {
+			"kind": "lesson",
+			"line": "`alembic revision -m` without --autogenerate does not update max_revision.txt; write the new head into it",
+			"body": "env.py's update_max_revision_file runs only when env.py runs (autogenerate/upgrade). Plain `alembic revision -m` generates the file but leaves yampa/migrations/versions/max_revision.txt at the old head; set it to the new revision by hand and check `alembic heads`.",
+			"source": "#92d1a1d6-55d1-724c-379a-b81ab68d0f26",
+			"updated": "2026-11-20"
+		},
+		"analytics-runs-output-over-cap": {
+			"kind": "fact",
+			"line": "Analytics views must not read runs.output/context/input: unpartitioned, ~44 GB scan trips the 2 GiB cap",
+			"body": "yampa_public.runs in prod BigQuery is not partitioned, so any analytics query touching the JSON columns (output) scans ~44 GB and fails with QueryTooExpensiveError under the 2 GiB bytes-billed cap, whatever the time range. events.payload/metadata are JSON too, same problem. The needed scalar must live in a cheap column. A transfer-only column (conversations.call_transferred, #7541, ENG-3105) was rejected by user-12bd39 on 2026-11-23: a transfer is like any other tool, no dedicated column. A generic design (e.g. per-tool-call rows) needs his buy-in first.",
+			"source": "#9e83543c-f45a-738d-2e82-ba15b59ad8ef",
+			"updated": "2026-11-30"
+		},
+		"anchor-list-key-seeds-stale-loader": {
+			"kind": "lesson",
+			"line": "List queries keyed by anchor=skillId reseed from stale loader data on row change; overlay pending edits on read",
+			"body": "In #7811, opening another skill changed the skills list query key (buildSkillsListQuery adds anchor=skillId), so a new query was seeded from the layout loader's data and lost an in-flight rename. Patching every cached list in onMutate cannot cover keys created later. Fix: useMutationState(pending, mutationKey) overlays the pending edit on read; onSuccess writes the saved row. Also: a vitest pass on a stale front/node_modules hid this; npm ci first.",
+			"source": "#8f3228be-a744-7039-f853-03078bc886a7",
+			"updated": "2026-12-01"
+		},
+		"cancelled-terraform-dev-blocks-rollup": {
+			"kind": "fact",
+			"line": "Superseded runs (Integration, PR proof) leave CANCELLED jobs that turn the rollup red; `gh run rerun` them on the head",
+			"body": "When a newer push supersedes a run, GitHub keeps the cancelled run's jobs (terraform_dev, run-tests, ci-pass, ci-front-pass, lint, etc.) in the PR's statusCheckRollup even though the newer run on the same SHA passed. `gh pr checks` dedupes and shows all green, but the rollup and ship_stage report failing checks. Fix: `gh pr view <pr> --json statusCheckRollup` to find CANCELLED entries, then `gh run rerun <run-id>` for each cancelled run. No code change. Seen on #7547 (Integration Front 44701724123, Integration 44701783258).",
+			"source": "#39fb7757-e24b-7681-1673-6a00ce15648d",
+			"updated": "2026-11-27"
+		},
+		"condition-task-label-is-literal": {
+			"kind": "fact",
+			"line": "ConditionTaskConfig.label is Literal['Condition'], so it never identifies the node; quote its case expression",
+			"body": "Found on #7487 (ENG-3059): a reviewer asked to name Condition tasks by task.label in write errors, but pydantic rejects any other label on a condition task, so the label adds only 'Condition'. The error quotes the failing case expression instead.",
+			"source": "#38a9f5ea-34cb-7f39-5e73-1f106777553d",
+			"updated": "2026-11-20"
+		},
+		"create-dialog-revalidate-before-navigate": {
+			"kind": "lesson",
+			"line": "Create dialog that opens the new row's Details panel: await revalidate() before navigate(), or the list shows stale",
+			"body": "createListShouldRevalidate skips the list loader on that navigation, and the anchored query is seeded from loader data that stays fresh for LOADER_DATA_STALE_TIME_MS (30s). Found on the skill page bug (ENG-3095); follow-up ENG-3096. Test it with a routes table, as __tests__/components/skills/skills-list-create.test.tsx does.",
+			"source": "#5fbfd33d-cb30-7b6b-c81f-66a0ea71123c",
+			"updated": "2026-11-23"
+		},
+		"create-virtual-desktop-no-dialog": {
+			"kind": "lesson",
+			"line": "'Create Virtual Desktop' creates an environment on click, no dialog; skip it in automated create-button sweeps",
+			"body": "components/environments/table/index.tsx: the CreateButton calls createEnvironment directly. A Playwright sweep that clicked every 'Create …' button created two virtual desktops in yampa_demo_company; delete them via row context menu → Delete, type CONFIRM.",
+			"source": "#ed8e9976-ea9b-71b7-a626-58a214f1cafc",
+			"updated": "2026-11-02"
+		},
+		"dev-migration-job-latest-race": {
+			"kind": "lesson",
+			"line": "deploy-labeled PR migrations run migration-dev on :latest, which any PR build moves; pinning needs actAs on alembic SA",
+			"body": "run_migration_dev executes Cloud Run job migration-dev whose template image is yampa:latest. Every non-draft PR's build_and_push_dev_image retags :latest, so a PR with a new Alembic revision can run another PR's image and fail. `gcloud run jobs update --image` in _run_migration.yml fails: github-actions-sa lacks iam.serviceaccounts.actAs on alembic-<env>-migration-sa (terraform/modules/cloud-run-job grants only run.invoker). Root fix: add a roles/iam.serviceAccountUser binding like modules/cloud-run/iam.tf, apply terraform manually (CI only plans), then pin the image. Workaround: rerun the build_and_push_dev_image job so :latest is this PR's right before migration.",
+			"source": "#f424bb68-5a31-7d0a-bd08-268757fffa0c",
+			"updated": "2026-11-10"
+		},
+		"docker-desktop-stuck-stopped": {
+			"kind": "lesson",
+			"line": "Docker 'Desktop is unable to start' with status stopped: `docker desktop restart`, then `task db:run` from ~/code/yampa",
+			"body": "2026-11-12: docker info returned 'Docker Desktop is unable to start' and `docker desktop status` said stopped while the app process ran; `docker desktop start` answered 'already running'. `docker desktop restart --timeout 240` brought the engine up in ~20s. Then start Postgres with `task db:run` from the main checkout (~/code/yampa), never from a worktree: from a worktree compose creates a second project (`<worktree>-db-1`) that collides on ports.",
+			"source": "#7d59a2e4-09e3-7948-27d1-3e968cf95247",
+			"updated": "2026-11-12"
+		},
+		"e2e-runner-disk-margin-100mb": {
+			"kind": "fact",
+			"line": "run-e2e-tests ENOSPC: runner has ~100 MB left after build; #7637 (free disk) is on main, so merge main into the branch",
+			"body": "#7675 failed ENOSPC at settings.spec.ts:17 on all three attempts of run 45652355786 (2026-11-25); 15/16 tests passed each time. A uv.lock dep add can tip it into ENOSPC every run. #7637 ci(front): free runner disk before e2e tests is open and awaits review; delete this memory once it merges.",
+			"source": "#39fb7757-e24b-7681-1673-6a00ce15648d",
+			"updated": "2026-11-27"
+		},
+		"eslint-fix-moved-lines-skip-commit-draft": {
+			"kind": "lesson",
+			"line": "After eslint --fix or prettier --write, commit.draft drops the rewritten lines; check git status is empty before push",
+			"body": "commit.draft only takes lines it recorded from person6201 edits. When a formatter changes them afterwards (eslint --fix reordering imports, prettier --write wrapping a long type), it leaves those lines out, and the commit can fail to compile. On 2026-11-30 this cost #7831 two broken commits and three pushes. Never chain the push with the commit. Run `git status --porcelain` first, and `take` the remaining units or commit them before pushing.",
+			"source": "#017c4f28-475f-7abe-4e4d-9dc37bb3c6bc",
+			"updated": "2026-11-30"
+		}
+	}
+}

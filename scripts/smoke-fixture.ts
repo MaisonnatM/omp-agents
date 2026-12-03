@@ -37,14 +37,14 @@ interface FixtureWorkspace {
 	error?: string;
 }
 
-interface Manifest {
+export interface Manifest {
 	createdAt: string;
 	workspaces: FixtureWorkspace[];
 	sessions: FixtureSession[];
 }
 
 /** omp's session directory for `cwd`: its path under the home directory with each `/` as `-`. */
-const sessionDirOf = (sessionsRoot: string, cwd: string): string => join(sessionsRoot, `-${relative(HOME, cwd).replaceAll("/", "-")}`);
+export const sessionDirOf = (sessionsRoot: string, cwd: string): string => join(sessionsRoot, `-${relative(HOME, cwd).replaceAll("/", "-")}`);
 
 /** The newest session file in `dir` between the size bounds that nothing wrote to for {@link QUIET_MS}; `null` when none. */
 export function pickPastSession(dir: string, now = Date.now()): string | null {
