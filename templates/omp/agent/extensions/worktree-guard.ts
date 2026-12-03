@@ -15,7 +15,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import type { BashToolResultEvent, ExtensionAPI, ExtensionContext } from "@oh-my-pi/pi-coding-agent";
-import { located, positionals, within } from "./shell/commands";
+import { expandLiterals, located, positionals, within } from "./shell/commands";
 
 /** What a command does to the checkout it runs in: `switch` moves HEAD to a named branch or commit. */
 type Effect = "read" | "switch" | "write";
@@ -278,7 +278,7 @@ interface Change {
 /** The commands of a bash line run from `cwd` that change a checkout, in the directories `located` gives, then `git -C` and the worktree `git worktree` names. */
 function changes(line: string, cwd: string | null): Change[] {
 	const out: Change[] = [];
-	for (const { words, dir } of located(line, cwd)) {
+	for (const { words, dir } of located(expandLiterals(line), cwd)) {
 		const [tool, ...rest] = words;
 		if (tool !== "git" && tool !== "gh") continue;
 		let at = dir;
@@ -365,8 +365,8 @@ export default function worktreeGuard(pi: ExtensionAPI) {
 			const reason = guard(c, kind, what, ctx);
 			if (reason) return { block: true, reason };
 		}
-		if (event.toolName === "bash") {
-			// HEAD as the call starts, for `tool_result` to tell the call's moves from earlier ones; a checkout another process already switched keeps its drift block.
+		if (event.toolName === "bash" || event.toolName === "eval") {
+			// HEAD as the call starts, for `tool_result` to tell the call's moves from earlier ones, such as an eval cell's `commit`; a checkout another process already switched keeps its drift block.
 			const heads = [...touched.values()].map(({ c }) => ({ gitDir: c.gitDir, head: c.head, switched: me.expected.get(c.gitDir) !== c.head }));
 			for (const [gitDir, expected] of me.expected) {
 				if (touched.has(gitDir)) continue;

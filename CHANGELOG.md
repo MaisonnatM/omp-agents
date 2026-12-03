@@ -8,6 +8,13 @@ The dashboard shows the same lines in Settings › What's new.
 - Behind the scenes: agents' test dashboards now run as background jobs and ignore leftover test git and GitHub settings, so they show your real pull requests and past sessions.
 - When an agent fixes failing checks on a pull request, it can now only push once the local commands for exactly those failing checks pass, as listed in the repository's own list of check commands; without that list, any passing test still lets it push, with a warning.
 - In a ship run or a landing, an agent that changed a screen now has to take a screenshot of it after its last edit before it can open, put live, or land the change; saying nothing about it no longer gets past the check. Changes with no screen are not affected.
+- Agents now read code files with the read tool instead of printing them with cat, head or sed, so their edits stop failing on made-up file tags; piping a file into another command still works.
+- A loop over worktrees, or a folder kept in a variable, now passes the checkout guard, which used to refuse it.
+- Editing a scratch file under /tmp with sed is allowed again.
+- Putting several pull requests live in a loop now tells the agent to write each number out, instead of saying the branch has no pull request.
+- Ticking the review boxes of a pull request retries once when its description changed at the same moment.
+- A commit made from an eval cell no longer makes the checkout guard think another session moved the branch.
+- Behind the scenes: a commit that makes a doc too large to read whole is refused right away, instead of at landing time.
 - The screen reviewer now also lists at most 3 small suggestions per review, the most useful ones; it still reports every real problem.
 - The code quality reviewer now lists at most 3 small suggestions per review, the most useful ones, so you have fewer trivial fixes to make; it still reports every real problem.
 - The Resources history now records, every minute, the biggest memory users and their command lines, with secrets hidden, so you can see which processes were running before macOS killed one for memory.

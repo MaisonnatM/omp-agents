@@ -5,6 +5,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { checkBash, checkEval, checkRead } from "./agent/extensions/bash-guard/rules";
+import { expandLiterals, located } from "./agent/extensions/shell/commands";
 
 const dirs: string[] = [];
 afterAll(() => {
@@ -41,7 +42,7 @@ describe("secret files", () => {
 			"set -a; . .env; set +a; bun dev --port 23456",
 			"export $(grep -v '^#' .env | xargs)",
 			'curl -sS -H "Authorization: Bearer $(cat "${XDG_CONFIG_HOME:-$HOME/.config}/omp-agents/token")" http://127.0.0.1:4317/api/dashboard/update',
-			"cat README.md .envrc-notes.md",
+			"cat README.md .envrc-notes.md | head",
 			"rg TOKEN src/env.ts",
 		]) {
 			expect(blocked(line), line).toBe(false);
@@ -237,16 +238,20 @@ describe("script edits", () => {
 		]) {
 			expect(checkBash(line, "/tmp")?.reason, line).toContain("`edit` tool");
 		}
+		expect(checkBash("sed -i '' 's/a/b/' /tmp/x.ts src/y.ts", "/tmp")?.reason).toContain("`edit` tool");
 	});
 
 	test("lets plain sed, bulk transforms, and new files through", () => {
 		for (const line of [
-			"sed -n 1,40p src/x.ts",
+			"sed -n 1,40p build.log",
 			"sed 's/a/b/' src/x.ts > /tmp/y",
 			"sed -i '' 's/a/b/' src/*.ts",
 			"find src -name '*.ts' | xargs sed -i '' 's/a/b/'",
 			"rg -l old src | xargs perl -pi -e 's/old/new/'",
 			`python3 -c "open('/tmp/out.txt','w').write('hi')"`,
+			"sed -i '' 's#https://a#https://b#' /tmp/check.sh",
+			"sed -i '' 's/a/b/' /dev/null",
+			"perl -pi -e 's/a/b/' /private/tmp/x.txt",
 		]) {
 			expect(blocked(line), line).toBe(false);
 		}
@@ -259,5 +264,45 @@ describe("script edits", () => {
 		expect(checkEval("for p in Path('src').rglob('*.ts'):\n    p.write_text(p.read_text().replace('old', 'new'))")).toBeUndefined();
 		expect(checkEval("Path('/tmp/report.md').write_text('\\n'.join(rows))")).toBeUndefined();
 		expect(checkEval("print(read('src/x.ts').replace('a', 'b'))")).toBeUndefined();
+	});
+});
+
+describe("source reads", () => {
+	test("blocks printing a source file to the agent", () => {
+		for (const line of [
+			"cat src/x.ts",
+			"cat -n web/a.tsx web/b.tsx",
+			"cd app && head -n 40 main.py",
+			"tail -20 docs/notes.md",
+			"sed -n 1,80p src/server.ts",
+			"cat package.json; echo done",
+			"cat a.ts || true",
+		]) {
+			expect(checkBash(line, "/tmp")?.reason, line).toContain("`read` tool");
+		}
+	});
+
+	test("lets pipes, redirects, logs, scratch files, and heredocs through", () => {
+		for (const line of [
+			"cat package.json | jq .scripts",
+			"cat src/a.ts src/b.ts > /tmp/all.ts",
+			"head -n 5 x.py >/dev/null",
+			"tail -f server.log",
+			"cat /tmp/probe.ts",
+			"cat <<'EOF' > src/new.ts\nexport {}\nEOF",
+			"sed 's/a/b/' src/x.ts | head",
+		]) {
+			expect(blocked(line), line).toBe(false);
+		}
+	});
+});
+
+describe("literal loops and variables", () => {
+	test("write out a loop over literal words and a variable a literal assignment sets, and leave the rest", () => {
+		const gitCommands = (line: string) => located(expandLiterals(line), null).filter(c => c.words[0] === "git").map(c => c.words.join(" "));
+		expect(gitCommands("for b in x y; do git -C /wt/$b pull; done")).toEqual(["git -C /wt/x pull", "git -C /wt/y pull"]);
+		expect(gitCommands('W=/wt/a; git -C "${W}" pull && git -C $WX pull')).toEqual(["git -C /wt/a pull", "git -C $WX pull"]);
+		expect(gitCommands("for b in $(ls); do git -C /wt/$b pull; done")).toEqual(["git -C /wt/$b pull"]);
+		expect(gitCommands("W=/wt/a; W=$(pwd); git -C $W pull")).toEqual(["git -C $W pull"]);
 	});
 });
