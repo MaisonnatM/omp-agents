@@ -73,3 +73,35 @@ export function parseArtifactImages(data: unknown): ArtifactImages | null {
 	const { index } = data;
 	return isSafeInteger(index) && index >= 0 && index < images.length ? { images, index } : null;
 }
+
+/** The `postMessage` type of the theme handshake: a framed HTML artifact sends it bare to ask, and the Artifacts tab answers with `css`. */
+export const ARTIFACT_THEME_MESSAGE = "omp-artifact-theme";
+
+/** Each UI SDK token an HTML artifact's components draw from, and the dashboard variable that fills it. */
+export const ARTIFACT_THEME_TOKENS = {
+	"--ui-background": "--background",
+	"--ui-foreground": "--foreground",
+	"--ui-muted": "--muted",
+	"--ui-muted-foreground": "--muted-foreground",
+	"--ui-border": "--border",
+	"--ui-input": "--input",
+	"--ui-primary": "--primary",
+	"--ui-primary-foreground": "--primary-foreground",
+	"--ui-destructive": "--destructive",
+	"--ui-ring": "--ring",
+	"--ui-radius": "--radius",
+	"--ui-font-sans": "--aui-font",
+	"--ui-font-mono": "--aui-font-mono",
+} as const;
+
+export const isArtifactThemeRequest = (data: unknown): boolean => isObject(data) && data.type === ARTIFACT_THEME_MESSAGE;
+
+/**
+ * The stylesheet a framed HTML artifact applies: the dashboard's colors on UI SDK's tokens, and, once a UI SDK component
+ * is on the page, the dashboard's light or dark scheme and surface. `:where` keeps it at zero specificity and the frame
+ * puts it first, so any rule the page writes wins; a page with no UI SDK component keeps its own look.
+ */
+export function artifactThemeCss(variable: (name: string) => string, dark: boolean): string {
+	const tokens = Object.entries(ARTIFACT_THEME_TOKENS).map(([token, name]) => `${token}:${variable(name)}`).join(";");
+	return `:where(:root){${tokens}}:where(:root:has([data-slot])){color-scheme:${dark ? "dark" : "light"};background:var(--ui-background);color:var(--ui-foreground)}`;
+}

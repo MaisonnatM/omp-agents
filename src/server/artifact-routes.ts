@@ -2,7 +2,7 @@
 import { isAbsolute, join } from "node:path";
 import type { BunFile } from "bun";
 import { readSessionHeader } from "../omp/sessions";
-import { ARTIFACT_IMAGES_MESSAGE, ARTIFACT_VERSIONS_DIR, type ArtifactKind, parseVersionName, type Sha256, type VersionName, versionName } from "../shared/artifacts";
+import { ARTIFACT_IMAGES_MESSAGE, ARTIFACT_THEME_MESSAGE, ARTIFACT_VERSIONS_DIR, type ArtifactKind, parseVersionName, type Sha256, type VersionName, versionName } from "../shared/artifacts";
 import { artifactsDir } from "../subagents";
 import { answer, fail } from "./http";
 import type { RouteKit, Routes } from "./route-kit";
@@ -18,16 +18,25 @@ const SERVED: Record<ArtifactKind, { type: string; policy: string }> = {
 };
 
 /**
- * Appended to an HTML version the Artifacts tab frames, never to a download or a browser open: a click on an inline image
- * that no link, button, or handler of the page claims asks the dashboard to show the page's inline images large.
+ * Appended to an HTML version the Artifacts tab frames, never to a download or a browser open. A click on an inline image
+ * that no link, button, or handler of the page claims asks the dashboard to show the page's inline images large. The frame
+ * asks for the dashboard's theme and puts the stylesheet each answer carries first in its head, so UI SDK components
+ * match the dashboard and follow its light and dark switch.
  */
-const IMAGE_BRIDGE = `<style>img[src^="data:image/"]:not(a img, button img){cursor:zoom-in}</style><script>
+const FRAME_BRIDGE = `<style>img[src^="data:image/"]:not(a img, button img){cursor:zoom-in}</style><script>
 addEventListener("click", event => {
 	const image = event.target instanceof Element ? event.target.closest("img") : null;
 	if (event.defaultPrevented || event.button !== 0 || !image || image.closest("a, button") || !image.src.startsWith("data:image/")) return;
 	const images = [...document.images].filter(each => each.src.startsWith("data:image/"));
 	parent.postMessage({ type: "${ARTIFACT_IMAGES_MESSAGE}", images: images.map(each => ({ src: each.src, alt: each.alt })), index: images.indexOf(image) }, "*");
 });
+const theme = document.createElement("style");
+addEventListener("message", event => {
+	if (event.source !== parent || event.data?.type !== "${ARTIFACT_THEME_MESSAGE}" || typeof event.data.css !== "string") return;
+	theme.textContent = event.data.css;
+	if (!theme.isConnected) document.head.prepend(theme);
+});
+parent.postMessage({ type: "${ARTIFACT_THEME_MESSAGE}" }, "*");
 </script>`;
 
 /** How many session files a version is looked for in: the linked session's, then its fork parents', which also ends a parent link that loops. */
@@ -79,7 +88,7 @@ export function artifactRoutes(kit: RouteKit, env: ArtifactRoutesEnv): Routes {
 			const file = await versionFile(env, ref.session, versionName(ref));
 			if (!file) return fail(404, notFound);
 			const served = SERVED[ref.kind];
-			const body = ref.framed && ref.kind === "html" ? (await file.text()) + IMAGE_BRIDGE : file;
+			const body = ref.framed && ref.kind === "html" ? (await file.text()) + FRAME_BRIDGE : file;
 			return new Response(body, { headers: {
 				"content-type": served.type,
 				"content-security-policy": served.policy,
