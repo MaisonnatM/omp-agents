@@ -1,18 +1,9 @@
-import { IconPlusSmall } from "central-icons";
 import { type ReactNode, useState } from "react";
 import { type PullRequest, type PullRequestChange, type PullRequestDetail, type PullRequestLabel, type PullRequestOptions, type Reviewer } from "../../../src/shared/github";
 import { withReviewer } from "../../pull-requests-model";
 import { type ReadState, useRead } from "../../reads";
 import { FieldPicker, ROW_BUTTON } from "../field-picker";
 import { PersonPicture } from "./avatars";
-
-/** An empty field's button: as tall as a property row and an `xs` button, as wide as its words. */
-export const ADD_BUTTON = "h-6 px-1.5 text-xs font-normal";
-
-/** The trigger of a field that holds nothing yet: a quiet add control in place of a row that would read "None". */
-export function AddField({ name }: { name: string }) {
-	return <span className="inline-flex items-center gap-1 text-muted-foreground"><IconPlusSmall aria-hidden className="size-3.5" />{name}</span>;
-}
 
 /** A pick's change, sent to GitHub, and what the details show until GitHub answers. */
 export type SavePullRequest = (change: PullRequestChange, shown: Partial<PullRequestDetail>) => void;

@@ -1,9 +1,10 @@
-import { IconArrowLeft, IconDifferenceModified, IconExclamationTriangle, IconLayersTwo, IconMerged, IconPencil, IconSquareArrowTopRight } from "central-icons";
+import { IconArrowLeft, IconCheckmark1, IconDifferenceModified, IconExclamationTriangle, IconLayersTwo, IconMerged, IconPencil, IconPullRequest, IconSquareArrowTopRight } from "central-icons";
 import { type RefObject, useState } from "react";
-import { type LinkedPullRequest, type PullRequest, type PullRequestDetail, pullRequestName, pullRequestUrl, prKey, MAX_PULL_REQUEST_TITLE, samePullRequest, type StackedPullRequest } from "../../../../src/shared/github";
+import { type LinkedPullRequest, type PullRequest, type PullRequestDetail, pullRequestName, pullRequestUrl, prKey, MAX_PULL_REQUEST_TITLE, samePullRequest, type StackedPullRequest, type UpdateMethod } from "../../../../src/shared/github";
 import { awaitsApproval } from "../../../../src/shared/merge-queue";
 import type { RosterHost } from "../../../../src/shared/sessions";
 import { primaryControl } from "../../../../src/shared/moves";
+import { canApprove } from "../../../../src/shared/review-drafts";
 import { MERGE_METHOD_LABELS } from "../../../../src/shared/source-control";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -11,6 +12,7 @@ import { QUICK_TOOLTIP_DELAY, Tooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { age, hostLabel, modeOf } from "../../../labels";
 import { rowStatusOf } from "../../../attention";
+import { useAction } from "../../../use-action";
 import { useInlineConfirm } from "../../../use-inline-confirm";
 import { CopyableCode } from "../../copyable-code";
 import { BranchLabel, releaseBranch } from "../../git";
@@ -24,7 +26,6 @@ import { type SavePullRequest, type SendPullRequest } from "../pr-fields";
 import { type MenuAsk, type MenuRebase, PullRequestMenu } from "../pr-menu";
 import { useMergeController } from "../use-merge-controller";
 import type { DetailContentProps, Placement } from "./detail-props";
-import { ACTION_BUTTON, ACTION_LABEL, ApproveButton, ReadyForReviewButton, ResolveConflictsButton, UpdateBranchButtons, useApprove } from "./actions";
 import { CheckoutMenu } from "./checkout-menu";
 import { StackPopover } from "./stack";
 import { SessionChip } from "../../session-chip";
@@ -45,6 +46,8 @@ function LinkedSessions({ sessions, onOpen }: { sessions: RosterHost[]; onOpen: 
 	</Popover>;
 }
 
+const ACTION_LABEL = "@max-[30rem]/pr-header:hidden";
+const ACTION_BUTTON = "shrink-0 font-medium @max-[30rem]/pr-header:gap-0 @max-[30rem]/pr-header:px-1.5";
 /** The shape the header's badges share: the queued merge's, the busy one's, and **Merged** or **Closed**. */
 const HEADER_BADGE = "inline-flex h-6 shrink-0 items-center gap-1 rounded-md border px-[7px] text-xs";
 
@@ -81,6 +84,7 @@ function TitleEditor({ detail, headingRef, placement, onSave }: { detail: PullRe
 }
 
 function BaseBranch({ detail, stacked, send }: { detail: PullRequestDetail; stacked: boolean; send: SendPullRequest }) {
+	const update = useAction(async (method: UpdateMethod) => { await send({ field: "update", method }); }, "Could not update the branch");
 	const behind = (detail.state === "open" || detail.state === "draft") && !detail.conflicts && detail.behindBy !== null && detail.behindBy > 0;
 	if (!behind) return <Tooltip content={stacked ? `Stacked on ${detail.base}` : detail.base}><span className={cn("inline-flex min-w-0 max-w-[40%]", stacked && "text-warning-foreground")}><BranchLabel name={detail.base} /></span></Tooltip>;
 	// Opens on a click: the panel holds writes, so a pointer passing over the header must not open it.
@@ -97,7 +101,7 @@ function BaseBranch({ detail, stacked, send }: { detail: PullRequestDetail; stac
 			<PopoverContent align="start" aria-label="Update base branch" className="w-80 max-w-80 space-y-3 p-3 text-xs font-sans">
 				<p>This branch is out-of-date with <code>{detail.base}</code> by {detail.behindBy} {detail.behindBy === 1 ? "commit" : "commits"}.</p>
 				<p className="text-muted-foreground">Changes can be cleanly merged.</p>
-				<UpdateBranchButtons send={send} />
+				<div className="flex flex-wrap gap-2"><Button size="xs" variant="outline" disabled={update.pending} onClick={() => update.run("merge")}>Update branch</Button><Button size="xs" variant="outline" disabled={update.pending} onClick={() => update.run("rebase")}>Update with rebase</Button></div>
 			</PopoverContent>
 		</Popover>
 	);
@@ -130,7 +134,8 @@ export function DetailHeader({ pr, detail, stack, others, sessions, onOpen, onPi
 	const control = detail ? primaryControl(detail, method, queued?.method ?? null) : { kind: "none" as const };
 	const confirm = useInlineConfirm(`${prKey(pr)}:${detail?.headOid}:${method}`);
 	const state = detail?.state ?? "open";
-	const { approvable, approve } = useApprove(detail, send);
+	const approve = useAction(() => send({ field: "review", verdict: "approve", body: "" }), "GitHub did not take the approval");
+	const approvable = !!detail && canApprove(detail) && !detail.viewerApproved;
 	const [StateIcon, tone] = STATE_ICON[state];
 	const busy = useBusy(pr, quick.pending);
 	const badgeText = queued?.state.kind === "failed" ? "Merge stopped" : queued && awaitsApproval(queued) ? "Merges when approved" : queued && `Auto-merge (${MERGE_METHOD_LABELS[queued.method].toLowerCase()})`;
@@ -184,9 +189,30 @@ export function DetailHeader({ pr, detail, stack, others, sessions, onOpen, onPi
 					</span>
 				)}
 				<CheckoutMenu pr={pr} cwd={cwd} onOpen={onOpen} />
-				{approvable && <ApproveButton approve={approve} />}
-				{control.kind === "resolve-conflicts" && <ResolveConflictsButton quick={quick} />}
-				{control.kind === "ready-for-review" && <ReadyForReviewButton save={onSave} />}
+				{approvable && (
+					<Tooltip content="Approve">
+						<Button size="xs" variant="outline" className={ACTION_BUTTON} leadingIcon={IconCheckmark1} aria-label="Approve" loading={approve.pending} onClick={() => approve.run()}>
+							<span className={ACTION_LABEL}>Approve</span>
+						</Button>
+					</Tooltip>
+				)}
+				{control.kind === "resolve-conflicts" && (
+					<Tooltip content="Resolve conflicts">
+						<span className="inline-flex">
+							<Button size="xs" variant="destructive-outline" className={ACTION_BUTTON} leadingIcon={IconExclamationTriangle} aria-label="Resolve conflicts"
+								disabled={quick.pending !== null || !quick.actions.includes("resolve-conflicts")} onClick={() => quick.onRun("resolve-conflicts")}>
+								<span className={ACTION_LABEL}>Resolve conflicts</span>
+							</Button>
+						</span>
+					</Tooltip>
+				)}
+				{control.kind === "ready-for-review" && (
+					<Tooltip content="Ready for review">
+						<Button size="xs" variant="primary" className={ACTION_BUTTON} leadingIcon={IconPullRequest} aria-label="Ready for review" onClick={() => onSave({ field: "state", state: "open" }, { state: "open" })}>
+							<span className={ACTION_LABEL}>Ready for review</span>
+						</Button>
+					</Tooltip>
+				)}
 				{(control.kind === "merge" || control.kind === "enable-auto-merge") && (
 					<Tooltip content={mergeLabel} forceOpen={confirm.isArmed("merge") ? false : undefined} contentClassName="pointer-events-none">
 						<Button size="xs" variant="primary" className={ACTION_BUTTON} leadingIcon={IconMerged} aria-label={mergeLabel}

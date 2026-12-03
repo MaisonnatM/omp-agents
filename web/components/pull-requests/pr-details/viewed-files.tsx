@@ -23,7 +23,7 @@ export const ViewedFilesContext = createContext<ViewedFiles | null>(null);
 export function useViewedFiles(
 	pr: PullRequest,
 	files: readonly PullRequestChangedEntry[] | undefined,
-	onCollapse?: (path: string, value: boolean) => void,
+	onCollapse: (path: string, value: boolean) => void,
 ): { viewedFiles: ViewedFiles; viewedCount: number; saveError: string | null } {
 	const [overlay, setOverlay] = useState<ReadonlyMap<string, boolean>>(new Map());
 	const [readFiles, setReadFiles] = useState(files);
@@ -39,7 +39,7 @@ export function useViewedFiles(
 	const mark = (path: string, on: boolean): void => {
 		setSaveError(null);
 		setOverlay(previous => new Map(previous).set(path, on));
-		onCollapse?.(path, on);
+		onCollapse(path, on);
 		const write = (writes.current.get(path) ?? Promise.resolve()).then(() => writeViewedFile(pr, path, on)).catch((error: unknown) => {
 			setOverlay(previous => new Map([...previous].filter(([marked]) => marked !== path)));
 			setSaveError(errorText(error));
