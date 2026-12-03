@@ -3,7 +3,7 @@
  * a bare-bones repository of its own, its open pull requests as the dashboard lists them, and one past session per
  * workspace, copied read-only. See docs/agent-smoke.md#smoke-fixture.
  */
-import { chmodSync, cpSync, existsSync, mkdirSync, openSync, readdirSync, readSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, join, relative, resolve } from "node:path";
 import { parseArgs } from "node:util";
@@ -149,8 +149,12 @@ async function main(): Promise<void> {
 		const dir = sessionDirOf(sessionsOut, header.cwd);
 		mkdirSync(dir, { recursive: true });
 		const fixture = join(dir, basename(source));
-		cpSync(source, fixture);
+		// A session in a fixture workspace runs in its fixture repository, so the page lists each workspace once.
+		const repo = fixtures.find(w => w.source === header.cwd)?.fixture;
+		const text = readFileSync(source, "utf8");
+		writeFileSync(fixture, repo ? text.replaceAll(`"cwd":${JSON.stringify(header.cwd)}`, `"cwd":${JSON.stringify(repo)}`) : text);
 		chmodSync(fixture, READ_ONLY);
+		if (repo) header.cwd = repo;
 		// omp keeps a session's artifacts in a directory named after its file.
 		const artifacts = source.slice(0, -".jsonl".length);
 		if (existsSync(artifacts)) cpSync(artifacts, fixture.slice(0, -".jsonl".length), { recursive: true });

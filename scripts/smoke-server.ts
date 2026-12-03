@@ -2,6 +2,7 @@
  * Starts a smoke server on real data: rebuilds the smoke fixture for `--port`, then serves this checkout on that port
  * with the fixture's config, data, and omp directory. See docs/agent-smoke.md#smoke-server.
  */
+import { rmSync, symlinkSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
@@ -17,14 +18,18 @@ if (values.help || !values.port || !/^\d+$/.test(values.port)) {
 }
 
 const root = join(import.meta.dir, "..");
-// Short, since a session's socket lives under the config directory and macOS caps its path at 103 bytes.
+// Beside the checkout: outside a temp directory such as /tmp, whose sessions the page never lists, and outside the checkout, whose workspace would claim the fixture's own omp-agents repository.
+const out = join(root, "..", `oa-smoke-${values.port}`);
+// A short link to it, since a session's socket lives under the config directory and macOS caps its path at 103 bytes.
 const fixture = `/tmp/oa-f${values.port}`;
 const pass = (flag: string, list: string[] | undefined): string[] => (list ?? []).flatMap(value => [flag, value]);
-const built = Bun.spawnSync(["bun", join(root, "scripts", "smoke-fixture.ts"), "--out", fixture, ...pass("--workspace", values.workspace), ...pass("--session", values.session)], {
+const built = Bun.spawnSync(["bun", join(root, "scripts", "smoke-fixture.ts"), "--out", out, ...pass("--workspace", values.workspace), ...pass("--session", values.session)], {
 	stdout: "inherit",
 	stderr: "inherit",
 });
 if (built.exitCode !== 0) process.exit(built.exitCode ?? 1);
+rmSync(fixture, { force: true });
+symlinkSync(out, fixture);
 
 const server = Bun.spawn(["bun", join(root, "src", "server.ts")], {
 	cwd: root,
@@ -34,6 +39,9 @@ const server = Bun.spawn(["bun", join(root, "src", "server.ts")], {
 		XDG_CONFIG_HOME: join(fixture, "config"),
 		XDG_DATA_HOME: join(fixture, "data"),
 		PI_CODING_AGENT_DIR: join(fixture, "agent"),
+		// Empty, so the page lists only the fixture's sessions, not Claude Code's or Codex's.
+		CLAUDE_CONFIG_DIR: join(fixture, "claude"),
+		CODEX_HOME: join(fixture, "codex"),
 		GH_CONFIG_DIR: process.env.GH_CONFIG_DIR || join(process.env.XDG_CONFIG_HOME || join(homedir(), ".config"), "gh"),
 	},
 	stdio: ["inherit", "inherit", "inherit"],

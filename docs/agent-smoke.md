@@ -153,9 +153,9 @@ It prints each workspace's memory and pull request counts, each session's id and
 
 ### Smoke server
 
-`scripts/smoke-server.ts` is the default way to start a smoke server: it rebuilds the fixture in `/tmp/oa-f<port>`, short enough for session sockets, then serves this checkout on that port with the fixture's `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, and `PI_CODING_AGENT_DIR`.
+`scripts/smoke-server.ts` is the default way to start a smoke server: it rebuilds the fixture in `oa-smoke-<port>` beside the checkout, since the page lists no session that ran under `/tmp` and the checkout's workspace would claim a fixture repository inside it, links it as `/tmp/oa-f<port>`, short enough for session sockets, then serves this checkout on that port with the fixture's `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, and `PI_CODING_AGENT_DIR` through that link.
 Start it as the named service of [Server lifecycle and authentication](#server-lifecycle-and-authentication), with `command: "bun scripts/smoke-server.ts --port <port>"` and `ready: {log: "The access token is in", timeout: 120}`; it takes `--workspace` and `--session` as the fixture does.
-The page then lists the fixture's workspaces, their pull requests read live from GitHub, their project memory, and its past sessions.
+The page then lists the fixture's workspaces, their pull requests read live from GitHub, their project memory, and its past sessions, each moved into its workspace's fixture repository; Claude Code's and Codex's sessions stay out, as the server gets empty `CLAUDE_CONFIG_DIR` and `CODEX_HOME`.
 Its token is in `/tmp/oa-f<port>/config/omp-agents/token`, so run [Smoke proof](#smoke-proof) and `scripts/smoke-sign-in.ts` with `XDG_CONFIG_HOME=/tmp/oa-f<port>/config`.
 Start `bun src/server.ts` yourself only for a check that needs the user's own state, such as their routines.
 
