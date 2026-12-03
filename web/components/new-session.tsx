@@ -230,7 +230,7 @@ export function NewSession({ cwd, workspaces, launch, connected, completions, on
 							if (scheduled) save.run(text.trim());
 							else void attachments.read(text, (prompt, images) => start.run({ ...opOf(prompt), images }));
 						}}
-						placeholder={scheduled ? "Message this session…" : "Describe the work; omp starts when you send it"}
+						placeholder={scheduled ? "Message this session…" : "Describe the work and how you'll know it's done: a test, a screenshot, a number"}
 						files={attachments.files}
 						onFilesChange={attachments.onFilesChange}
 						accept={ATTACH_ACCEPT}
