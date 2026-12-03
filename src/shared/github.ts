@@ -294,6 +294,8 @@ export interface PullRequestCheck {
 	url: string | null;
 	/** The first line of what the check reported (a failure annotation, its title or summary, a status's description); only a pull request's details fetch it. */
 	reason?: string;
+	/** How long a finished check run took, in milliseconds; only a pull request's details fetch it, and a commit status has none. */
+	duration?: number;
 }
 
 export interface PullRequestFile {

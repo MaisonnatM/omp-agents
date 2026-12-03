@@ -7,7 +7,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger, MenuSwitchItem 
 import { Tooltip } from "@/components/ui/tooltip";
 import { errorText } from "../../../../src/json";
 import { withThreadResolved } from "../../../pull-requests-model";
-import { conversationItems, decodeCommentFilter, filterConversations, pageConversations } from "../../../pull-request-comments";
+import { type ConversationItem, conversationItems, decodeCommentFilter, filterConversations, openFirst, pageConversations } from "../../../pull-request-comments";
 import { useStoredState } from "../../../stored-state";
 import { chordLabel } from "../../../shortcuts";
 import { ERROR_TEXT, isSubmitChord, type Submit } from "../../form-dialog";
@@ -155,6 +155,13 @@ interface CommentsProps {
 	send: SendPullRequest;
 }
 
+/** One conversation: a review thread with its replies, a dismissed review folded, or a top-level comment or review. */
+function Conversation({ item, detail, save, send }: CommentsProps & { item: ConversationItem }) {
+	if (item.kind === "thread") return <ThreadCard thread={item.thread} detail={detail} save={save} send={send} />;
+	if (item.event.review === "dismissed") return <DismissedCard event={item.event} detail={detail} />;
+	return <CommentCard comment={item.event} detail={detail} review={item.event.review} />;
+}
+
 /** Which conversations Summary's **Comments** and a row's comments card leave out, which the browser keeps. */
 export const useCommentFilter = () => useStoredState("omp-agents.pr-comment-filter", decodeCommentFilter, JSON.stringify);
 
@@ -223,15 +230,7 @@ export function Comments({ detail, save, send }: CommentsProps) {
 				) : (
 					<>
 						{order === "oldest" && older}
-						{visible.map(item =>
-							item.kind === "thread" ? (
-								<ThreadCard key={item.id} thread={item.thread} detail={detail} save={save} send={send} />
-							) : item.event.review === "dismissed" ? (
-								<DismissedCard key={item.id} event={item.event} detail={detail} />
-							) : (
-								<CommentCard key={item.id} comment={item.event} detail={detail} review={item.event.review} />
-							),
-						)}
+						{visible.map(item => <Conversation key={item.id} item={item} detail={detail} save={save} send={send} />)}
 						{order === "newest" && older}
 						{shown > 10 && (
 							<Button size="xs" variant="ghost" className="w-full" onClick={showRecent}>
@@ -242,5 +241,16 @@ export function Comments({ detail, save, send }: CommentsProps) {
 				)}
 			</div>
 		</SummarySection>
+	);
+}
+
+/** The Comments tab: every conversation, bots' and finished ones too, open review threads first, then the conversation's comments, then the resolved or dismissed, each group newest first. */
+export function CommentsTab({ detail, save, send }: CommentsProps) {
+	const items = openFirst(conversationItems(detail));
+	if (items.length === 0) return <p className="text-xs text-muted-foreground">No comments yet.</p>;
+	return (
+		<section aria-label="Comments" className="space-y-3">
+			{items.map(item => <Conversation key={item.id} item={item} detail={detail} save={save} send={send} />)}
+		</section>
 	);
 }

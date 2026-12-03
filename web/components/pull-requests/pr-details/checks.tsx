@@ -7,6 +7,8 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Tooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { type ChecksPresentation, presentChecks } from "../../../pull-request-checks";
+import { durationWords } from "../../../routines-model";
+import { type QuickActionsProps, QuickActionButtons } from "../../quick-actions";
 import { Spinner } from "../../spinner";
 
 const CHECK_RUN: Record<CheckRunState, { Icon: IconComponent; color: string; label: string }> = {
@@ -23,7 +25,8 @@ const CHECKS_STATE = {
 	none: { Icon: IconRecord, color: "text-muted-foreground" },
 };
 
-function CheckRow({ check: { name, state, url, reason } }: { check: PullRequestCheck }) {
+/** A check: its state's icon, its name, how long it took when `timed`, its state, and a link to its run; a failure says why under it. */
+function CheckRow({ check: { name, state, url, reason, duration }, timed = false }: { check: PullRequestCheck; timed?: boolean }) {
 	const { Icon, color, label } = CHECK_RUN[state];
 	const why = state === "failing" ? reason : undefined;
 	return (
@@ -32,6 +35,7 @@ function CheckRow({ check: { name, state, url, reason } }: { check: PullRequestC
 			<Tooltip content={name}>
 				<span className="min-w-0 truncate">{name}</span>
 			</Tooltip>
+			{timed && <span className="justify-self-end whitespace-nowrap tabular-nums text-muted-foreground">{duration !== undefined && durationWords(duration)}</span>}
 			<span className="justify-self-end whitespace-nowrap text-muted-foreground">{label}</span>
 			{url && <a href={url} target="_blank" rel="noreferrer" aria-label={`Details for ${name}`} className="text-primary hover:underline">Details</a>}
 			{why && (
@@ -59,6 +63,29 @@ export function Checks({ summary }: { summary: ChecksPresentation }) {
 			</div>
 			{canCollapse && <Button variant="ghost" size="xs" aria-expanded={showAll} onClick={() => setShowAll(!showAll)}>{showAll ? "Show less" : "Show all"}</Button>}
 		</>
+	);
+}
+
+/** The CI tab: every check of the head commit, failing first, then running, then finished, with the quick actions that fix the failing ones. */
+export function ChecksTab({ checks, quick }: { checks: PullRequestCheck[]; quick: QuickActionsProps }) {
+	const { heading, text, attention, running, completed } = presentChecks(checks);
+	const fixes = quick.actions.filter(action => action === "fix-ci" || action === "fix-ci-and-conflicts");
+	if (checks.length === 0) return <p className="text-xs text-muted-foreground">No checks reported.</p>;
+	return (
+		<section aria-label="Checks" className="space-y-3">
+			<div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+				<div className="min-w-0">
+					<h2 className="text-sm font-medium">{heading}</h2>
+					<p className="text-xs text-muted-foreground">{text}</p>
+				</div>
+				<div className="ml-auto">
+					<QuickActionButtons actions={fixes} pending={quick.pending} onRun={quick.onRun} />
+				</div>
+			</div>
+			<ul className="grid grid-cols-[auto_minmax(0,1fr)_auto_auto_auto] gap-x-3 gap-y-2">
+				{[...attention, ...running, ...completed].map((check, index) => <CheckRow key={`${index}:${check.name}`} check={check} timed />)}
+			</ul>
+		</section>
 	);
 }
 

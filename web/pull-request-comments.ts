@@ -6,7 +6,7 @@ interface CommentFilter {
 	resolved: boolean;
 }
 
-type ConversationItem =
+export type ConversationItem =
 	| { kind: "thread"; id: string; at: number; thread: PullRequestThread; comments: PullRequestComment[] }
 	| { kind: "event"; id: string; at: number; event: PullRequestEvent; comments: PullRequestComment[] };
 
@@ -37,6 +37,12 @@ export function pageConversations(items: ConversationItem[], count: number, orde
 	const recent = items.slice(0, count);
 	return { visible: order === "oldest" ? recent.toReversed() : recent, hidden: Math.max(0, items.length - recent.length) };
 }
+
+/** Where a conversation sorts in the Comments tab: an open review thread, then a top-level comment or review, then a resolved or dismissed one. */
+const openness = (item: ConversationItem): number => (item.kind === "thread" ? (item.thread.resolved || item.thread.dismissed ? 2 : 0) : item.event.review === "dismissed" ? 2 : 1);
+
+/** `items` with the open review threads first, then the conversation's comments, then the resolved or dismissed, each group in its given order. */
+export const openFirst = (items: ConversationItem[]): ConversationItem[] => items.toSorted((a, b) => openness(a) - openness(b));
 
 /** The `count` newest conversations `filter` keeps, newest first, with how many older ones it kept and how many it hid. */
 export function latestConversations(detail: Pick<PullRequestDetail, "threads" | "conversation">, filter: CommentFilter, count: number): { visible: ConversationItem[]; older: number; filtered: number } {

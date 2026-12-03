@@ -5,7 +5,7 @@ import type { OpenMode } from "../../../routing";
 import type { QuickActionsProps } from "../../quick-actions";
 
 export type Placement = "page" | "sidebar";
-export type PullRequestDetailTab = "summary" | "timeline" | "code" | "review";
+export type PullRequestDetailTab = "summary" | "timeline" | "code" | "ci" | "comments" | "review";
 
 export interface DetailContentProps {
 	pr: PullRequest;

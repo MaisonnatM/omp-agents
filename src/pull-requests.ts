@@ -19,9 +19,9 @@ const MERGED_DAYS = 7;
 /** The most review threads one page lists; a PR with more counts its unresolved threads as a floor. */
 const THREADS = 100;
 
-/** The head commit's first `first` checks with each one's link; `reasons` adds what each check reported, so a failure says why. */
+/** The head commit's first `first` checks with each one's link; `reasons` adds what each check reported, so a failure says why, and when a check run finished, for its duration. */
 const CONTEXTS = (first: number, reasons = false): string =>
-	checkContexts(first, `detailsUrl ${reasons ? "title summary annotations(first: 5) { nodes { annotationLevel title message } }" : ""}`, `targetUrl ${reasons ? "description" : ""}`);
+	checkContexts(first, `detailsUrl ${reasons ? "completedAt title summary annotations(first: 5) { nodes { annotationLevel title message } }" : ""}`, `targetUrl ${reasons ? "description" : ""}`);
 
 /** The pull request's author, its requested reviewers, and its latest reviews, which its row in the list and its details both show. */
 const REVIEW_FIELDS = `author { login ${AVATAR} }
@@ -316,11 +316,19 @@ function reasonOf(node: Record<string, unknown>): string | undefined {
 	return reported.map(text => text?.trim().split("\n")[0]?.trim()).find(text => text);
 }
 
+/** How long a finished check run took, from its start to its end; `undefined` while it runs or when GitHub gave no times. */
+function durationOf(node: Record<string, unknown>): number | undefined {
+	const started = lifecycleTime(node.startedAt);
+	const completed = lifecycleTime(node.completedAt);
+	return started !== null && completed !== null && completed >= started ? completed - started : undefined;
+}
+
 function parseCheck(node: unknown): PullRequestCheck | null {
 	if (!isObject(node)) return null;
 	const reason = reasonOf(node);
 	const name = str(node.name);
-	if (name !== undefined) return { name, state: contextState(node), url: str(node.detailsUrl) ?? null, ...(reason && { reason }) };
+	const duration = durationOf(node);
+	if (name !== undefined) return { name, state: contextState(node), url: str(node.detailsUrl) ?? null, ...(reason && { reason }), ...(duration !== undefined && { duration }) };
 	const context = str(node.context);
 	return context === undefined ? null : { name: context, state: contextState(node), url: str(node.targetUrl) ?? null, ...(reason && { reason }) };
 }

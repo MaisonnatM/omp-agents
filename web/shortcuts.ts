@@ -390,7 +390,7 @@ export const SHORTCUTS: readonly Shortcut[] = [
 	{ id: "giveToAgent", category: "pull-requests", label: "Pull requests: give the pull request's next move to an agent, through its quick action", keys: [{ chord: { key: "e" }, scope: "outside-fields" }] },
 	{ id: "copyPullRequestNumber", category: "pull-requests", label: "Open pull request: copy #N", keys: [{ chord: { key: "k", mod: true, shift: true }, scope: "anywhere" }] },
 	{ id: "copyPullRequestLink", category: "pull-requests", label: "Open pull request: copy its GitHub link", keys: [{ chord: { key: ",", mod: true, shift: true }, scope: "anywhere" }] },
-	{ id: "pullRequestTab", category: "pull-requests", label: "Open pull request: show its Summary, Timeline, Code, or Review draft tab", keys: digitKeys({ alt: true, shift: true }, "anywhere").slice(0, 4) },
+	{ id: "pullRequestTab", category: "pull-requests", label: "Open pull request: show its Summary, Timeline, Code, CI, Comments, or Review draft tab", keys: digitKeys({ alt: true, shift: true }, "anywhere").slice(0, 6) },
 	{ id: "commentOnPullRequest", category: "pull-requests", label: "Open pull request: open the comment and review composer", command: "Comment on pull request", keys: [{ chord: { key: "c" }, scope: "outside-fields" }] },
 	{ id: "rebaseBehindPullRequests", category: "pull-requests", label: "Pull requests: rebase every pull request behind its base, once confirmed", command: "Rebase pull requests behind", keys: [] },
 	{ id: "mergeReadyPullRequests", category: "pull-requests", label: "Pull requests: queue a merge for every pull request ready, once confirmed", command: "Merge ready pull requests", keys: [] },

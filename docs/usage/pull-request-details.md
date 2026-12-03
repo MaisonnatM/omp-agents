@@ -45,9 +45,9 @@
   **Close pull request** or **Reopen pull request** comes last and asks for a second click, with the same disarm behavior as merging.
   The header condenses after the details scroll beyond its expanded body and expands again at the top; scrolling the file list or a diff inside **Code** leaves it as it is.
   In a narrow panel, action labels hide but their tooltips and accessible names remain.
-- Under the header, a compact segmented control splits the details into **Summary**, **Timeline**, **Code**, and **Review draft** while a review draft is kept.
-  Option+Shift+1 to Option+Shift+4 pick the tabs in order, and **C** opens the comment and review composer; the tabs' and the composer's tooltips show their keys.
-  Tabs have no count badges; their accessible names still include timeline and pending-finding counts.
+- Under the header, a compact segmented control splits the details into **Summary**, **Timeline**, **Code**, **CI**, **Comments**, and **Review draft** while a review draft is kept.
+  Option+Shift+1 to Option+Shift+6 pick the tabs in order, and **C** opens the comment and review composer; the tabs' and the composer's tooltips show their keys.
+  Tabs have no count badges; their accessible names still include the timeline's comments, the failing checks, the open threads, and the pending findings.
   Left and Right arrow keys select adjacent tabs, and Home and End select the first and last.
   Where the details are narrower than 480 px, as in the sidebar at its default width, each tab shows its icon alone and names itself in a tooltip.
   The tab bar's right end sums up the head commit's checks, such as `1 of 3 running`, `2 of 5 failing`, `15 of 25 passing`, `All checks passed`, or `No checks reported`.
@@ -122,6 +122,10 @@
   Open **Review draft** to accept, edit, dismiss, or post the finding.
   A posted draft or one for an older head must be discarded before adding another comment.
   A selected commit that leaves the pull request falls back to **All commits**.
+- **CI** lists every check of the head commit, failing first, then running, then passed and skipped, each with its state, how long a finished check run took, its **Details** link to the run, and why a failed one failed.
+  Above the list, the checks' summary sits beside **Fix CI** or **Fix CI and conflicts** when those quick actions apply; the tab's tooltip counts the failing checks.
+- **Comments** lists every conversation as Summary's **Comments** cards do, bots' and finished ones included, with open review threads first, then the conversation's comments and reviews, then the resolved or dismissed ones folded, each group newest first.
+  A review thread names its file and line, and **Resolve** or **Unresolve** and the reply field work as in Summary; the tab's tooltip counts the open threads.
 - **Review draft** holds findings from a **Review** session and comments added from **Code**, for you to post as your review.
   It says which commit the session reviewed; when the pull request moved on since, a warning names both commits, and the draft cannot post until a new **Review** session saves a draft of the new head.
   **Verdict** picks **Comment**, **Approve**, or **Request changes**, and **Summary** holds the review's words, kept once the field loses focus.

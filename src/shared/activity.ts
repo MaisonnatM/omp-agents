@@ -188,6 +188,8 @@ export const CONTROLS = [
 	{ id: "pr-details.tab.summary", label: "Pull request Summary tab", area: "Pull requests" },
 	{ id: "pr-details.tab.timeline", label: "Pull request Timeline tab", area: "Pull requests" },
 	{ id: "pr-details.tab.code", label: "Pull request Code tab", area: "Pull requests" },
+	{ id: "pr-details.tab.ci", label: "Pull request CI tab", area: "Pull requests" },
+	{ id: "pr-details.tab.comments", label: "Pull request Comments tab", area: "Pull requests" },
 	{ id: "pr-details.tab.review", label: "Pull request Review draft tab", area: "Pull requests" },
 	{ id: "pr-details.checkout", label: "Check out menu", area: "Pull requests" },
 	{ id: "pull-requests.repositories", label: "Repositories menu", area: "Pull requests" },
