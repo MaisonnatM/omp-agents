@@ -113,7 +113,8 @@ function VisualFrame({ language, title, description = null, source, code, body }
 	return (
 		<CodeBlock>
 			<CodeBlockHeader>
-				<CodeBlockTitle>{title}</CodeBlockTitle>
+				{/* The title wraps rather than cuts, since a chart's title or a skill map's topic says what the visual is about. */}
+				<CodeBlockTitle className="whitespace-normal break-words">{title}</CodeBlockTitle>
 				<CodeBlockActions>
 					<div role="group" aria-label="View" className="flex items-center gap-0.5">
 						{(["preview", "source"] as const).map(option => (
