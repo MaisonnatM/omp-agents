@@ -60,9 +60,17 @@
 - Cmd+F opens a find bar over the tab bar's right end, on the Pull requests page and in the details docked beside its list, but not in a session's **PRs** sidebar, where Cmd+F finds in the conversation.
   It finds text in the header and the open tab, highlights every match, counts them, and steps through them with Enter and Shift+Enter, scrolling the tab to each; Esc closes it.
   It searches only what shows: a collapsed section, or a file diff the **Code** tab has not loaded yet, is left out until it opens.
-- **Summary** starts with **What changed**: how many source, test, and generated files the pull request changes, the source areas it changes most with their lines, and its commits grouped by kind, such as **Added** or **Fixed**, read from their conventional-commit prefixes.
-  Then come the pull request's reviewers and labels.
-  **Reviewers** shows overlapping avatars, each with the dot the pull request list marks a review's outcome with; with no reviewer, a **Reviewer** add button stands in its place, and with no label, a **Label** one.
+- On an open or draft pull request, **Summary** starts with the **Merge checklist**: how many steps are left before merge, beside its heading, then one line on what clears them, such as **Get bob's approval, fix 1 failing check, and update the branch.**, worded from the details without a model.
+  A row follows for each gate, in the order a person clears them: **Draft**, **Reviews**, **Checks**, **Conversations**, **Branch**, and **Files**.
+  A failing row opens on what clears it and a passing one folds to a muted line; click a row to open or fold it, and it keeps that until the gate passes or fails again.
+  **Draft** offers **Ready for review**, and **Reviews** lists each reviewer with what they did, **Re-request** for one who commented or requested changes, **Request review**, and **Approve** where the header offers it.
+  **Checks** lists the checks as the tab bar's popover does, with **Fix CI** while one fails; **Conversations** shows each open thread with its reply box and resolve toggle, marking the ones waiting on you on your own pull request.
+  **Branch** offers **Resolve conflicts**, or **Update branch** and **Update with rebase** while the base moved on, and fails while a stacked pull request below it has yet to merge.
+  **Files** reads **Reading files…** until the changed files are read and fails until each is viewed, with **Mark viewed** for the first eight; a failed read says why, with **Try again**.
+  The header's merge control stays the one way to merge.
+  Then comes **What changed**: how many source, test, and generated files the pull request changes, the source areas it changes most with their lines, and its commits grouped by kind, such as **Added** or **Fixed**, read from their conventional-commit prefixes.
+  Then come the pull request's labels and, once it is merged or closed, its reviewers.
+  **Reviewers** shows overlapping avatars, each with the dot the pull request list marks a review's outcome with; on a closed pull request with no reviewer, a **Reviewer** add button stands in its place, and with no label, a **Label** one.
   Click the row for the people who can review on the repository, with the author left out, each shown with their picture and GitHub profile name, then their login; someone with no profile name shows only their login.
   Type part of a name or a login to filter them.
   Picking a person requests a review, again when they reviewed already, and picking someone already requested withdraws the request.
@@ -73,8 +81,7 @@
   When another open pull request stacks with it by base branch, the header's **N/M** menu shows the stack top first on a rail and marks the current layer.
   The menu is the session header's stack popover, with **Merge stack**, the session's other pull requests, and the GitHub links.
   The server reads the repository's open pull requests for it and keeps them for 30 seconds.
-  **Description**, **Checks**, and **Comments** are collapsible sections with sticky headings.
-  **Checks** starts collapsed and says **No checks reported.** when empty; otherwise it lists them as the tab bar's checks popover does, failing and running ones first, with each check's **Details** link.
+  **Merge checklist**, **Description**, and **Comments** are collapsible sections with sticky headings.
   The pencil on **Description** opens a textarea with **Save** and **Cancel**; Escape cancels.
   **Save**, like Enter on the title, shows the change and closes the editor at once; when GitHub refuses it, the details undo it and say why above the tab.
   **Save** refuses when the description changed on GitHub since the editor opened, or when GitHub cannot be read, for example while its quota is spent; reopen the editor to start from the current description.
@@ -82,7 +89,7 @@
   Click an image to see it large, with the previous and next buttons and the arrow keys stepping through the text's other images.
   A `diff` or `patch` code block shows as a colored diff, one card per file it changes with the file's path, and line numbers when the block has `@@` hunk headers; the first card's copy button copies the whole block.
   Session transcripts keep their existing Markdown rendering.
-- **Comments** inside **Summary** mixes review threads, comments, and review verdicts in cards, newest first, showing ten conversations at a time.
+- **Comments** inside **Summary** mixes review threads, comments, and review verdicts in cards, newest first, showing ten conversations at a time; on an open or draft pull request, the open threads show in the **Merge checklist** instead.
   **Filter comments** toggles **Bot comments** and **Resolved or dismissed**, both hidden by default and remembered in the app.
   Images in the description and comments load through the app from GitHub's hosts; an image from any other host, or one that fails to load, shows as a link.
   **Newest first** flips to **Oldest first** within the recent conversations shown; **Show older conversations** adds ten more.

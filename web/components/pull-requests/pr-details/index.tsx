@@ -144,7 +144,7 @@ export function PullRequestDetailContent({ pr, listed, pending, onRun, sessions,
 									</p>
 								)}
 								{tab === "summary" ? (
-									<Summary detail={detail} options={options} save={save} send={send} />
+									<Summary detail={detail} options={options} save={save} send={send} checklist={{ pr, stack, quick, version }} />
 								) : tab === "timeline" ? (
 									<Timeline detail={detail} placement={placement} />
 								) : (
