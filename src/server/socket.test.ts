@@ -1,8 +1,8 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, test, vi } from "bun:test";
 import type { ClientMsg, ServerMsg } from "../shared/protocol";
 import type { TrustAsk } from "../shared/project-trust";
 import type { StartRequest, StartResult } from "../shared/sessions";
-import { createClientHandler, type SocketEnv } from "./socket";
+import { CONTINUE_ALL_GAP_MS, createClientHandler, type SocketEnv } from "./socket";
 import { refusedText, untrustedText } from "./project-trust-file";
 import type { Peer } from "./request-ledger";
 
@@ -42,5 +42,36 @@ describe("a start the page asked for", () => {
 	test("Resume all with no refusal asks nothing", async () => {
 		const [frame] = await send(async () => ({ ok: false, error: "no file" }), resumeAll(4, ["s1"]));
 		expect(frame).toEqual({ t: "resumed-all", reqId: 4, started: [], errors: ["no file"] });
+	});
+
+	test("Continue all resumes one session at a time and continues each cut-off turn a gap after the one before", async () => {
+		vi.useFakeTimers();
+		try {
+			const order: string[] = [];
+			const prompts: string[] = [];
+			const frames: ServerMsg[] = [];
+			const peer = { send: (frame: ServerMsg) => frames.push(frame) } as unknown as Peer;
+			const env = {
+				start: async (request: StartRequest): Promise<StartResult> => {
+					const id = request.kind === "resume" ? request.sessionId : "";
+					order.push(`start ${id}`);
+					await Promise.resolve();
+					order.push(`started ${id}`);
+					return { ok: true, instanceId: id, workspace: "/repo", prompt: null };
+				},
+				stoppedMidTurn: () => true,
+				sessions: { get: (instanceId: string) => ({ prompt: async () => void prompts.push(instanceId) }) },
+			} as unknown as SocketEnv;
+			await createClientHandler(env)(peer, resumeAll(5, ["s1", "s2", "s3"]));
+			expect(order).toEqual(["start s1", "started s1", "start s2", "started s2", "start s3", "started s3"]);
+			expect(frames).toEqual([{ t: "resumed-all", reqId: 5, started: ["s1", "s2", "s3"].map(id => ({ sessionId: id, instanceId: id })), errors: [] }]);
+			expect(prompts).toEqual(["s1"]);
+			vi.advanceTimersByTime(CONTINUE_ALL_GAP_MS);
+			expect(prompts).toEqual(["s1", "s2"]);
+			vi.advanceTimersByTime(CONTINUE_ALL_GAP_MS);
+			expect(prompts).toEqual(["s1", "s2", "s3"]);
+		} finally {
+			vi.useRealTimers();
+		}
 	});
 });

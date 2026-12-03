@@ -40,6 +40,7 @@
 - Each pull request notice offers the move's quick action, such as **Review** or **Fix CI**, which starts a session on it and opens its page, or **Merge** for one ready to merge.
   **Merge** asks before it merges, with the merge methods the repository allows, as the pull request's details do, and marks the notice read once the dashboard took the merge, which it makes at once or once GitHub allows it; when the dashboard refuses it, a toast says why.
 - The stopped sessions' notice offers **Continue all**, on the toast or on the Notifications page, which resumes every session it lists and sends each the prompt `continue`, as the sidebar's **Resume all** does, and marks the notice read.
+  It resumes them one at a time and sends each `continue` 20 seconds after the one before, so a dashboard that restarted under memory pressure is not pushed back over by every turn starting at once.
 - A notice that no page has shown yet shows as a toast at the bottom right; closing it marks it seen, so it does not show as a toast again in any tab or after a reload.
   Over its title, a toast names where it came from beside that source's logo: GitHub, Slack, the provider, omp for an update of omp or a model, or omp-agents for its own, for stopped sessions, and for routine runs that errored.
   A pull request's, Slack message's, provider's, stopped sessions', or routines' toast shows only within 15 minutes of its news, and **Open** opens what it is about.

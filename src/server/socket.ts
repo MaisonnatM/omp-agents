@@ -21,6 +21,9 @@ const pageError = (result: StartResult): string => (result.ok ? "" : result.trus
 /** `result` as the page reads it, through {@link pageError}. */
 const forPage = (result: StartResult): StartResult => (result.ok ? result : { ...result, error: pageError(result) });
 
+/** How long **Continue all** waits between the `continue` it sends each session cut off mid-turn. */
+export const CONTINUE_ALL_GAP_MS = 20_000;
+
 export interface SocketEnv {
 	sessions: LiveSessions;
 	views: Views;
@@ -119,16 +122,23 @@ const clientHandlers: { [T in ClientMsg["t"]]: (env: SocketEnv, peer: Peer, msg:
 		peer.send({ t: "started", reqId: msg.reqId, result: forPage(await start(msg)) });
 	},
 	async "resume-all"({ sessions, start, stoppedMidTurn }, peer, { reqId, sessionIds }) {
-		const results = await Promise.all(
-			sessionIds.map(async sessionId => {
-				// Read before the resume, which takes the session off the interrupted list.
-				const midTurn = stoppedMidTurn(sessionId);
-				const result = await start({ kind: "resume", sessionId });
-				// omp records the cut-off turn as aborted on resume; a plain prompt picks the work back up.
-				if (result.ok && midTurn) void sessions.get(result.instanceId)?.prompt(null, "continue", [], "steer").catch(skipRefused);
-				return { sessionId, result };
-			}),
-		);
+		// One at a time, and each cut-off turn's `continue` CONTINUE_ALL_GAP_MS after the one before, so a Continue all after a
+		// restart under memory pressure does not start every omp and every turn at once and push the computer back over.
+		const results: { sessionId: string; result: StartResult }[] = [];
+		let continued = 0;
+		for (const sessionId of sessionIds) {
+			// Read before the resume, which takes the session off the interrupted list.
+			const midTurn = stoppedMidTurn(sessionId);
+			const result = await start({ kind: "resume", sessionId });
+			// omp records the cut-off turn as aborted on resume; a plain prompt picks the work back up.
+			if (result.ok && midTurn) {
+				const send = () => void sessions.get(result.instanceId)?.prompt(null, "continue", [], "steer").catch(skipRefused);
+				if (continued === 0) send();
+				else setTimeout(send, continued * CONTINUE_ALL_GAP_MS);
+				continued++;
+			}
+			results.push({ sessionId, result });
+		}
 		// The dialog asks about one project at a time; trusting it and resuming again asks about the next.
 		const [trust] = results.flatMap(({ result }) => (!result.ok && result.trust ? [result.trust] : []));
 		peer.send({

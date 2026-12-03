@@ -32,7 +32,7 @@ The private check (`PRIVATE_KINDS`) runs each time the process watch's list of p
   A provider with a run open is a notice, headed `Out of credit:` and the provider's footer name, and the footer's row for a name-only provider turns red; see [Plan quota](plan-quota.md).
 - The stopped notice lists `InterruptedSessions.midTurn`, the interrupted dashboard sessions whose turn ran when they stopped, each with its listed session file's title and `cwdDisplay`, `null` without a listed file; none gives no notice.
   `presentNotice` names each as the sidebar names a past session: its title, else its folder's name, else **Untitled session**.
-  Its **Continue all** sends the sidebar's `resume-all` with the notice's session ids.
+  Its **Continue all** sends the sidebar's `resume-all` with the notice's session ids; the socket handler resumes them in turn and sends the first cut-off turn's `continue` at once and each next one `CONTINUE_ALL_GAP_MS` (20 s) later.
 - The heartbeat notice lists `erroredRuns` in `src/routine-health.ts`, the routine runs that errored, oldest first; none gives no notice.
   `presentNotice` heads it **N routine runs errored**, lists each routine's name, and links to the first routine's open row.
 - The **Keep rebased** notice lists `KeepRebased.stops` in `src/server/keep-rebased.ts`, each rebase it stopped, one notice each, dated when it stopped; see [Keep rebased](keep-rebased.md).
