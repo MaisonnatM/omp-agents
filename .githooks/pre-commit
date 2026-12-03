@@ -7,8 +7,9 @@ if ! git diff --cached --quiet HEAD -- CHANGELOG.md 2>/dev/null && git diff --qu
 fi
 
 # A staged Markdown file over the doc size limit fails at land time otherwise; src/docs.test.ts takes about 100 ms.
-if git diff --cached --name-only --diff-filter=ACMR | grep -q '\.md$' && command -v bun >/dev/null; then
-	bun test "$(git rev-parse --show-toplevel)/src/docs.test.ts" >/dev/null 2>&1 || {
+docs_test="$(git rev-parse --show-toplevel)/src/docs.test.ts"
+if [ -f "$docs_test" ] && git diff --cached --name-only --diff-filter=ACMR | grep -q '\.md$' && command -v bun >/dev/null; then
+	bun test "$docs_test" >/dev/null 2>&1 || {
 		echo "pre-commit: src/docs.test.ts fails on the staged docs; run \`bun test src/docs.test.ts\` to see which file is too large." >&2
 		exit 1
 	}
