@@ -1428,17 +1428,20 @@ describe("artifact", () => {
 	const local = join(dir, "local");
 	mkdirSync(local);
 	afterAll(() => rmSync(dir, { recursive: true, force: true }));
-	const save = (path: string, extra: object = {}) => exercise("artifact", { artifactsDir: dir, runs: [{ path, title: "Example" }], ...extra }).runs[0]!;
+	// Each exercise starts a Bun process, seconds apiece under land's load, so a case saves all its files in one session.
+	const saves = (runs: object[], extra: object = {}) => exercise("artifact", { artifactsDir: dir, runs, ...extra }).runs;
+	const save = (path: string, extra: object = {}) => saves([{ path, title: "Example" }], extra)[0]!;
 	test("subagents omit the artifact schema", () => {
 		expect(exercise("artifact", { subToolStart: true }).activeTools).toEqual(["read"]);
 	});
 	test("notes are optional, trimmed, short, and on one line", () => {
 		writeFileSync(join(local, "noted.html"), "<p>noted</p>");
-		const run = (note?: string) => save("local://noted.html", { runs: [{ path: "local://noted.html", title: "Noted", ...(note !== undefined && { note }) }] });
-		expect(parseArtifactSave(run().details)?.note).toBeNull();
-		expect(parseArtifactSave(run("  Changed heading  ").details)?.note).toBe("Changed heading");
-		expect(parseArtifactSave(run("x".repeat(120)).details)?.note).toBe("x".repeat(120));
-		for (const note of [" ", "x".repeat(121), "two\nlines"]) expect(run(note).isError).toBe(true);
+		const notes = [undefined, "  Changed heading  ", "x".repeat(120), " ", "x".repeat(121), "two\nlines"];
+		const [none, trimmed, longest, ...refused] = saves(notes.map(note => ({ path: "local://noted.html", title: "Noted", ...(note !== undefined && { note }) })));
+		expect(parseArtifactSave(none!.details)?.note).toBeNull();
+		expect(parseArtifactSave(trimmed!.details)?.note).toBe("Changed heading");
+		expect(parseArtifactSave(longest!.details)?.note).toBe("x".repeat(120));
+		expect(refused.map(run => run.isError)).toEqual([true, true, true]);
 	});
 	test("symlinks cannot escape the local root", () => {
 		writeFileSync(join(dir, "outside.html"), "<p>outside</p>");
@@ -1447,13 +1450,14 @@ describe("artifact", () => {
 	});
 
 	test("each kit source extension produces details accepted by the shared parser", () => {
-		for (const [extension, kind, text] of [["html", "html", "<p>page</p>"], ["htm", "html", "<p>page</p>"], ["HTML", "html", "<p>page</p>"], ["md", "markdown", "# Page"], ["markdown", "markdown", "# Page"], ["svg", "svg", "<svg/>"]]) {
-			writeFileSync(join(local, `page.${extension}`), text!);
-			const before = Date.now();
-			const result = save(`local://page.${extension}`);
-			expect(result.isError).toBe(false);
-			const parsed = parseArtifactSave(result.details);
-			expect(parsed).toMatchObject({ file: `page.${extension}`, kind, title: "Example", bytes: Buffer.byteLength(text!) });
+		const pages = [["html", "html", "<p>page</p>"], ["htm", "html", "<p>page</p>"], ["HTML", "html", "<p>page</p>"], ["md", "markdown", "# Page"], ["markdown", "markdown", "# Page"], ["svg", "svg", "<svg/>"]] as const;
+		for (const [extension, , text] of pages) writeFileSync(join(local, `page.${extension}`), text);
+		const before = Date.now();
+		const results = saves(pages.map(([extension]) => ({ path: `local://page.${extension}`, title: "Example" })));
+		for (const [i, [extension, kind, text]] of pages.entries()) {
+			expect(results[i]!.isError).toBe(false);
+			const parsed = parseArtifactSave(results[i]!.details);
+			expect(parsed).toMatchObject({ file: `page.${extension}`, kind, title: "Example", bytes: Buffer.byteLength(text) });
 			expect(parsed!.savedAt).toBeGreaterThanOrEqual(before);
 		}
 	});
@@ -1472,13 +1476,13 @@ describe("artifact", () => {
 		expect(parseArtifactSave(save("local://limit.md").details)?.bytes).toBe(2 * 1024 * 1024);
 	});
 	test("refuses unsupported, empty, oversized, invalid UTF-8, and non-SVG files", () => {
-		for (const [file, content] of [["empty.html", ""], ["large.html", "x".repeat(2 * 1024 * 1024 + 1)], ["bad.html", Buffer.from([0xff])], ["bad.svg", "<p>not svg</p>"], ["page.txt", "text"]] as const) {
-			writeFileSync(join(local, file), content);
-			expect(save(`local://${file}`).isError).toBe(true);
-		}
+		const files = [["empty.html", ""], ["large.html", "x".repeat(2 * 1024 * 1024 + 1)], ["bad.html", Buffer.from([0xff])], ["bad.svg", "<p>not svg</p>"], ["page.txt", "text"]] as const;
+		for (const [file, content] of files) writeFileSync(join(local, file), content);
+		expect(saves(files.map(([file]) => ({ path: `local://${file}`, title: "Example" }))).map(run => run.isError)).toEqual(files.map(() => true));
 	});
 	test("refuses paths outside local, missing files, and sessions without an artifacts directory", () => {
-		for (const path of ["/tmp/page.html", "local://../page.html", "local:///tmp/page.html", "local://a/../page.html", "local://missing.html"]) expect(save(path).isError).toBe(true);
+		const paths = ["/tmp/page.html", "local://../page.html", "local:///tmp/page.html", "local://a/../page.html", "local://missing.html"];
+		expect(saves(paths.map(path => ({ path, title: "Example" }))).map(run => run.isError)).toEqual(paths.map(() => true));
 		expect(save("local://page.html", { artifactsDir: null }).isError).toBe(true);
 		expect(save("local://page.html", { agent: "sub" }).isError).toBe(true);
 	});
