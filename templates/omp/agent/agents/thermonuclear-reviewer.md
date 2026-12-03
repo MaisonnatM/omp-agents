@@ -21,5 +21,6 @@ Reply in this shape and nothing else: no preamble, no headings, no summary.
    A criterion is `BLOCKING` when the diff does not meet it, or when the code that meets it fails the skill's **Approval Bar**.
 2. Then at most 5 bullets of other findings, in the skill's **Output Expectations** order, each starting with `BLOCKING` or `NIT`.
    `BLOCKING` is a failed **Approval Bar** item, a presumptive blocker the skill lists, or a `CODING_STANDARDS.md` violation; `NIT` is everything else.
-   When more findings remain than bullets, fold related ones into one bullet, and let the fifth bullet name the rest by location and tag, so no `BLOCKING` finding goes unreported.
+   At most 3 bullets are `NIT`: keep the 3 worth the most and drop the other nits without naming them.
+   When more `BLOCKING` findings remain than bullets, fold related ones into one bullet, and let the fifth bullet name the rest by location, so no `BLOCKING` finding goes unreported.
    Write `No other findings` when there are none.
