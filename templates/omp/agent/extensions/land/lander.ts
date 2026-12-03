@@ -7,6 +7,7 @@ import { spawn } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { basename, join } from "node:path";
+import { checkoutReader } from "../ship/publish";
 import { seenOnScreen, uiFilesOf, unseenRefusal } from "../ship/screen";
 import { REVIEWS } from "../ship/stages";
 
@@ -260,11 +261,10 @@ async function check(command: string, dir: string, env: NodeJS.ProcessEnv, limit
 	return { command, outcome: "failed" as const, why, failures: second.failures, tail: tail(second.out) };
 }
 
-/** Why `branch` may not land: it changes files since its merge base with `base` that the checkout's `.omp/ui-paths` matches, and `entries` show no screenshot after the last UI edit. */
+/** Why `branch` may not land: it changes files since its merge base with `base` that `.omp/ui-paths` matches, the checkout's or else its main checkout's, and `entries` show no screenshot after the last UI edit. */
 async function unseenReason(top: string, base: string, tip: string, branch: string, entries: LandOptions["entries"]): Promise<string | undefined> {
-	const pathsFile = join(top, UI_PATHS);
-	if (!existsSync(pathsFile)) return undefined;
-	const paths = readFileSync(pathsFile, "utf8");
+	const paths = checkoutReader(top)(UI_PATHS);
+	if (paths === undefined) return undefined;
 	if (seenOnScreen(entries, paths)) return undefined;
 	const diff = await git(top, ["-c", "core.quotePath=false", "diff", "--name-only", `${base}...${tip}`]);
 	if (diff.code !== 0) return `\`git diff --name-only ${base.slice(0, 12)}...${tip.slice(0, 12)}\` failed, so the branch's UI files cannot be found: ${tail(diff.out)}`;

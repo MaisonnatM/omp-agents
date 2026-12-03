@@ -5,6 +5,7 @@ The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-12-03
 
+- Fixed: in a separate working copy of a repository, the screen, review and check lists the repository keeps out of git now apply too, read from the main copy unless the working copy has its own.
 - Behind the scenes: agents' test dashboards now run as background jobs and ignore leftover test git and GitHub settings, so they show your real pull requests and past sessions.
 - When an agent fixes failing checks on a pull request, it can now only push once the local commands for exactly those failing checks pass, as listed in the repository's own list of check commands; without that list, any passing test still lets it push, with a warning.
 - In a ship run or a landing, an agent that changed a screen now has to take a screenshot of it after its last edit before it can open, put live, or land the change; saying nothing about it no longer gets past the check. Changes with no screen are not affected.
