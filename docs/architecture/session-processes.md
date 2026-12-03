@@ -58,6 +58,10 @@ Each sample also reads this Mac's memory: `readMemory` in `src/memory-reading.ts
 A rise counts at once, a fall only after two calm readings in a row, so the pressure does not flap; a read that fails reads `unknown`, which stops nothing on the ladder but holds unattended work.
 `ResourceHistory` in `src/server/resource-history.ts` keeps one `ResourceSample` a minute in `~/.config/omp-agents/resources/`, one JSON Lines file per UTC day, and deletes the files older than 14 days on the first write of a day.
 Each sample carries the Jetsam events since the one before, read from macOS's `/Library/Logs/DiagnosticReports/JetsamEvent-*.ips` reports: when, the largest process, and how many processes macOS killed for memory rather than idle exit; a report it cannot read is skipped.
+Each kept line also names who held the memory, so the processes behind a Jetsam kill have names and command lines: `owners`, the 10 owners that held the most, each with its owner, memory, process count, and 3 biggest processes, and `processes`, the 15 biggest processes of the whole computer, owned or not, each a pid, its memory in bytes (footprint where macOS gave one, resident memory elsewhere), and its command line.
+Both come from the process table the sample already read, so they add no `ps`, and add about 4 to 10 KB a line, about 6 to 15 MB a day; `GET /api/resources/history` leaves them out, and a line written before 2026-12-03 has neither and still reads.
+A command line is cut to 300 characters, and `redactCommand` replaces environment assignments' values, the values of flags that name a token, secret, password, key, or auth, URL passwords, and provider-shaped API keys with `…`.
+A Jetsam event rides on the first sample kept after it, so the sample before that one names what held memory up to a minute before the kill: `jq -c 'select(.jetsam != []) | .at' ~/.config/omp-agents/resources/<day>.jsonl` finds the minute.
 
 ## The memory policy
 
