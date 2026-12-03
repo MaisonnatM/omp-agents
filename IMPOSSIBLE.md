@@ -48,7 +48,7 @@ Each entry: **Task**, **Context**, **Failed check**, **Why**, **Retry with**.
 - **Task:** `land` a branch while several sessions run tests (2026-11-26, 2026-12-02, 2026-12-03).
 - **Failed check:** `server-supervisor` and extension tests time out.
 - **Solved:** 2026-12-03, `anthropic/claude-fable-5-2`.
-- **What changed:** code. With the deterministic slow tests of `adb0820d`, every `.omp/land.json` check passed first try at a 1-minute load of 48–66 (4272 pass, 0 fail, 86 s); the landing of this entry's own move passed first try too.
+- **What changed:** code. With the deterministic slow tests of `adb0820d`, every `.omp/land.json` check passed first try at a 1-minute load of 48–66 (4272 pass, 0 fail, 86 s).
 
 ### Find why GitHub started no CI run
 
@@ -62,4 +62,9 @@ Each entry: **Task**, **Context**, **Failed check**, **Why**, **Retry with**.
 - **Task:** show a change with real figures: the PR review column, the memory button, past yampa sessions (2026-12-02).
 - **Failed check:** empty PR list, "Memory unknown", blank "Past session" pages.
 - **Solved:** 2026-12-03, `anthropic/claude-fable-5-2`.
-- **What changed:** input and launch. Isolation was not the cause: sessions come from `~/.omp/agent/sessions` and memory from the OS. A named bash service is sandboxed out of `~/code/yampa` and inherits `GH_CONFIG_DIR` and `GIT_CONFIG_*` from omp's eval fixtures, and `XDG_CONFIG_HOME` also moves gh's config. The pass ran the server as an `async` bash job with `GH_CONFIG_DIR` and `GIT_CONFIG_COUNT` unset, with copies of `workspaces.json`, `preferences.json`, `source-control.json` and `gh/{config.yml,hosts.yml}` in the isolated config; `scripts/smoke-proof.ts` then showed real rows on `#pull-requests`, real figures on `#settings/resources`, and transcript text on a past yampa session. The header memory button shows only under memory pressure, so prove memory on `#settings/resources`.
+- **What changed:** input and launch.
+  - Isolation was not the cause: sessions come from `~/.omp/agent/sessions` and memory from the OS.
+  - A named bash service is sandboxed out of `~/code/yampa` and inherits `GH_CONFIG_DIR` and `GIT_CONFIG_*` from omp's eval fixtures, and `XDG_CONFIG_HOME` also moves gh's config.
+  - The pass ran the server as an `async` bash job with `GH_CONFIG_DIR` and `GIT_CONFIG_COUNT` unset, with copies of `workspaces.json`, `preferences.json`, `source-control.json` and `gh/{config.yml,hosts.yml}` in the isolated config.
+  - `scripts/smoke-proof.ts` then showed real rows on `#pull-requests`, real figures on `#settings/resources`, and transcript text on a past yampa session.
+  - The header memory button shows only under memory pressure, so prove memory on `#settings/resources`.
