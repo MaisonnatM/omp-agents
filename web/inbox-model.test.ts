@@ -2,7 +2,7 @@ import { fromPartial } from "@total-typescript/shoehorn";
 import { describe, expect, test } from "bun:test";
 import type { LinkedPullRequest, PullRequestSummary, RepoPullRequests } from "../src/shared/github";
 import type { HostStatus, RosterHost, UnreadTurn, UserRequest } from "../src/shared/sessions";
-import { decodeMarks, encodeMarks, type InboxItem, inboxItems, isUnread, keptMarks, NO_MARKS, nextWake, SNOOZE_MS, shownItems, withDone, withSeen, withSnoozed } from "./inbox-model";
+import { decodeMarks, encodeMarks, filteredInbox, type InboxItem, inboxItems, inboxOptions, isUnread, keptMarks, NO_INBOX_FILTER, NO_MARKS, nextWake, SNOOZE_MS, shownItems, statusKey, statusLabel, withDone, withSeen, withSnoozed } from "./inbox-model";
 
 const host = (
 	instanceId: string,
@@ -15,6 +15,28 @@ const pr = (number: number, fields: Partial<PullRequestSummary> = {}): PullReque
 const repos = (...pullRequests: PullRequestSummary[]): RepoPullRequests[] => [{ owner: "acme", repo: "webapp", cwds: ["/code/webapp"], pullRequests }];
 const seen = (at: Record<string, number>) => (key: string) => at[key] ?? 0;
 const names = (items: InboxItem[]): string[] => items.map(item => (item.kind === "session" ? item.host.instanceId : `#${item.pr.number}`));
+
+describe("Inbox filter", () => {
+	const items: InboxItem[] = [
+		{ kind: "pull-request", key: "a", pr: pr(1, { repo: "webapp" }), move: "review", since: 0 },
+		{ kind: "pull-request", key: "b", pr: pr(2, { repo: "api" }), move: "merge", since: 0 },
+		{ kind: "pull-request", key: "c", pr: pr(3, { repo: "webapp" }), move: "review", since: 0 },
+	];
+
+	test("keeps the items holding any checked value of every field, and all of them with nothing checked", () => {
+		expect(names(filteredInbox(items, NO_INBOX_FILTER))).toEqual(["#1", "#2", "#3"]);
+		expect(names(filteredInbox(items, { ...NO_INBOX_FILTER, statuses: new Set(["review", "merge"]), places: new Set(["webapp"]) }))).toEqual(["#1", "#3"]);
+		expect(names(filteredInbox(items, { ...NO_INBOX_FILTER, kinds: new Set(["session"]) }))).toEqual([]);
+	});
+
+	test("offers each value once in list order with its count, and keeps a checked value no item holds", () => {
+		expect(inboxOptions(items, new Set(["fix-ci"]), statusKey, statusLabel)).toEqual([
+			{ key: "review", label: "Review", count: 2 },
+			{ key: "merge", label: "Merge", count: 1 },
+			{ key: "fix-ci", label: "fix-ci", count: 0 },
+		]);
+	});
+});
 
 describe("inboxItems", () => {
 	test("puts questions first, then your pull requests by move, then bare waits, then finished turns, newest first within each", () => {

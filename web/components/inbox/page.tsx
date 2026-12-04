@@ -1,29 +1,29 @@
 /**
  * The Inbox page: the sessions waiting on you and the pull requests where it is your move, listed on the left, the open
- * one read and answered on the right. Done and Snooze take an item out and open the next one.
+ * one read and answered on the right. **Filter** narrows the list; Done and Snooze take an item out and open the next one.
  */
-import { IconCheckmark1, IconClockSnooze, IconInboxChecked, IconSquareArrowTopRight } from "central-icons";
+import { IconCheckmark1, IconClockSnooze, IconFolder1, IconInboxChecked, IconLayersTwo, IconSquareArrowTopRight } from "central-icons";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { hashForSession, type LiveView, type RosterHost } from "../../../src/shared/sessions";
 import type { Workspace } from "../../../src/shared/workspaces";
-import { TabItem, Tabs, TabsList } from "@/components/ui/tabs";
 import { SizeProvider } from "@/lib/size-context";
-import { type InboxItem, isUnread, withDone, withOpened, withSnoozed } from "../../inbox-model";
+import { filteredInbox, filtersInbox, type InboxFilter, type InboxItem, inboxOptions, isUnread, NO_INBOX_FILTER, placeOf, statusKey, statusLabel, withDone, withOpened, withSnoozed } from "../../inbox-model";
 import { useShowConversation } from "../../pane-store";
 import { type ModelList, UNREAD } from "../../reads";
 import { hashForPullRequests } from "../../routing";
 import { useShortcuts } from "../../shortcuts";
-import { activityControl } from "../../activity";
 import type { Inbox } from "../../use-inbox";
 import { useDashboardActions } from "../dashboard-context";
+import { ListFilterBar, NothingMatches, setField } from "../list-filter-bar";
 import { BarButton, CH_CLOSE, CH_NEXT, CH_PREVIOUS, DetailBar, ListSplit } from "../list-split";
 import { Header } from "../page-header";
 import { ViewConversation } from "../pane";
 import type { PullRequestDetailTab } from "../pull-requests/pr-details";
 import { PullRequestDetails, usePullRequestCopyShortcuts } from "../pull-requests/pr-page";
-import { InboxRow, placeOf } from "./row";
+import { InboxActions } from "./actions";
+import { InboxRow } from "./row";
 
-type Filter = "all" | InboxItem["kind"];
+const KIND_LABELS: Record<InboxItem["kind"], string> = { session: "Sessions", "pull-request": "Pull requests" };
 
 interface InboxPageProps {
 	/** The Inbox the app computes once, which the sidebar's count shares. */
@@ -37,16 +37,50 @@ interface InboxPageProps {
 }
 
 export function InboxPage({ inbox: { items, marks, loaded, setMarks }, hosts, lastHosts, models, workspaces }: InboxPageProps) {
-	const { send } = useDashboardActions();
-	const [filter, setFilter] = useState<Filter>("all");
-	const listed = useMemo(() => (filter === "all" ? items : items.filter(item => item.kind === filter)), [items, filter]);
+	const { send, end } = useDashboardActions();
+	const [filter, setFilter] = useState<InboxFilter>(NO_INBOX_FILTER);
+	const filtering = filtersInbox(filter);
+	const listed = useMemo(() => (filtering ? filteredInbox(items, filter) : items), [items, filter, filtering]);
+	const filterRef = useRef<HTMLDivElement>(null);
 	// `undefined` opens the first item, as on arrival or once the open one stopped waiting; `null` closes the reader.
 	const [openKey, setOpenKey] = useState<string | null | undefined>(undefined);
 	const found = openKey ? listed.findIndex(item => item.key === openKey) : -1;
 	const at = openKey === null ? -1 : found >= 0 ? found : listed.length > 0 ? 0 : -1;
 	const open = listed[at] ?? null;
 	const rows = useRef(new Map<string, HTMLButtonElement>()).current;
-	const sessions = items.filter(item => item.kind === "session").length;
+	const set = (change: Partial<InboxFilter>): void => setFilter({ ...filter, ...change });
+	const fields = [
+		setField({
+			id: "kind",
+			label: "Type",
+			icon: IconLayersTwo,
+			control: "inbox.filter.kind",
+			noun: "types",
+			options: inboxOptions(items, filter.kinds, item => item.kind, item => KIND_LABELS[item.kind]),
+			checked: filter.kinds,
+			onChecked: kinds => set({ kinds }),
+		}),
+		setField({
+			id: "status",
+			label: "Status",
+			icon: IconInboxChecked,
+			control: "inbox.filter.status",
+			noun: "statuses",
+			options: inboxOptions(items, filter.statuses, statusKey, statusLabel),
+			checked: filter.statuses,
+			onChecked: statuses => set({ statuses }),
+		}),
+		setField({
+			id: "place",
+			label: "Workspace or repository",
+			icon: IconFolder1,
+			control: "inbox.filter.repository",
+			noun: "places",
+			options: inboxOptions(items, filter.places, placeOf, placeOf),
+			checked: filter.places,
+			onChecked: places => set({ places }),
+		}),
+	];
 
 	useEffect(() => {
 		if (!open) return;
@@ -72,6 +106,10 @@ export function InboxPage({ inbox: { items, marks, loaded, setMarks }, hosts, la
 			setMarks(prev => withDone(prev, item.key));
 		});
 	const snooze = (item: InboxItem): void => settle(item, () => setMarks(prev => withSnoozed(prev, item.key, Date.now())));
+	/** Ends `item`'s session; once it ends, the reader moves on if it showed it. */
+	const archive = async (item: InboxItem): Promise<void> => {
+		if (item.kind === "session" && (await end(item.host.instanceId)) && item.key === open?.key) settle(item, () => {});
+	};
 	useShortcuts({
 		inboxNext: () => step(1),
 		inboxPrevious: () => step(-1),
@@ -81,24 +119,33 @@ export function InboxPage({ inbox: { items, marks, loaded, setMarks }, hosts, la
 
 	const list = (
 		<div className="flex min-h-full flex-col">
-			<div className="sticky top-0 z-10 border-b border-border bg-background/95 px-3 py-2 backdrop-blur">
+			<div ref={filterRef} className="sticky top-0 z-10 border-b border-border bg-background/95 px-3 py-2 backdrop-blur">
 				<SizeProvider size="compact">
-					<Tabs value={filter} onValueChange={value => setFilter(value as Filter)}>
-						<TabsList aria-label="Which items">
-							<TabItem {...activityControl("inbox.filter")} value="all" label="All" badge={items.length || undefined} />
-							<TabItem {...activityControl("inbox.filter")} value="session" label="Sessions" badge={sessions || undefined} />
-							<TabItem {...activityControl("inbox.filter")} value="pull-request" label="Pull requests" badge={items.length - sessions || undefined} />
-						</TabsList>
-					</Tabs>
+					<ListFilterBar
+						tabs={<span className="text-xs text-muted-foreground tabular-nums">{filtering ? `${listed.length} of ${items.length}` : items.length} items</span>}
+						fields={fields}
+						filtering={filtering}
+						controls={{ filter: "inbox.filter", clear: "inbox.filter.clear" }}
+						onClearAll={() => setFilter(NO_INBOX_FILTER)}
+					/>
 				</SizeProvider>
 			</div>
 			{listed.length === 0 ? (
-				<p className="px-4 py-4 text-sm text-muted-foreground">{loaded ? "Nothing needs you." : "Loading…"}</p>
+				items.length > 0 ? (
+					<div className="px-4 py-4">
+						<NothingMatches noneMatch="No items match" search="" filtering={filtering} control="inbox.filter.clear" onClearSearch={() => {}} onClearFilters={() => setFilter(NO_INBOX_FILTER)} focusTarget={filterRef} />
+					</div>
+				) : (
+					<p className="px-4 py-4 text-sm text-muted-foreground">{loaded ? "Nothing needs you." : "Loading…"}</p>
+				)
 			) : (
 				<ul className="flex flex-col gap-px p-2">
 					{listed.map(item => (
-						<li key={item.key}>
+						<li key={item.key} className="group relative">
 							<InboxRow item={item} open={item === open} unread={isUnread(item, marks)} rows={rows} onOpen={() => setOpenKey(item.key)} />
+							<div className="absolute top-1.5 right-2 flex items-center gap-0.5 opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 has-[[aria-expanded=true]]:opacity-100">
+								<InboxActions item={item} onArchive={() => void archive(item)} />
+							</div>
 						</li>
 					))}
 				</ul>
@@ -128,6 +175,7 @@ export function InboxPage({ inbox: { items, marks, loaded, setMarks }, hosts, la
 								>
 									<BarButton action={{ label: "Snooze for an hour", icon: <IconClockSnooze />, shortcut: "inboxSnooze", control: "inbox.snooze", onClick: () => snooze(open) }} />
 									<BarButton action={{ label: "Done", icon: <IconCheckmark1 />, shortcut: "inboxDone", control: "inbox.done", onClick: () => done(open) }} />
+									{open.kind === "session" && <InboxActions item={open} onArchive={() => void archive(open)} />}
 									<BarButton
 										action={
 											open.kind === "session"

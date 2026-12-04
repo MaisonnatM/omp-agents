@@ -3,8 +3,10 @@ import { isNumber, isObject, isTexts, parseJson } from "../src/json";
 import { prKey, type PullRequestSummary, type RepoPullRequests } from "../src/shared/github";
 import { agentOn, type MoveId, moveOf, YOUR_MOVES } from "../src/shared/moves";
 import { type RosterHost, stopOf, worksOn } from "../src/shared/sessions";
+import { workspaceName } from "../src/shared/workspaces";
 import { type Wait, waitKey, waitOf } from "./attention";
-import { groupOf } from "./pull-requests-model";
+import type { FilterOption } from "./list-filter";
+import { groupOf, MOVES } from "./pull-requests-model";
 
 /**
  * One thing waiting on you. A session carries the pull request it asks you about, whose move is **Answer**, so that
@@ -35,7 +37,18 @@ export const SNOOZE_MS = 60 * 60 * 1000;
 /** The ranks, lowest first: questions, then your pull requests by move, then bare waits, then finished turns. */
 const RANKS: readonly string[] = ["ask", ...YOUR_MOVES, "input", "turn"];
 
-const rankOf = (item: InboxItem): number => RANKS.indexOf(item.kind === "pull-request" ? item.move : item.wait.kind);
+/** What `item` waits on: its session's wait, or its pull request's move; the value **Status** filters by. */
+export const statusKey = (item: InboxItem): Wait["kind"] | MoveId => (item.kind === "pull-request" ? item.move : item.wait.kind);
+
+const WAIT_LABELS: Record<Wait["kind"], string> = { ask: "Asks you", input: "Waiting for you", turn: "Finished" };
+
+/** The status word of `item`'s badge: what its session waits on, or its pull request's move. */
+export const statusLabel = (item: InboxItem): string => (item.kind === "pull-request" ? MOVES[item.move].label : WAIT_LABELS[item.wait.kind]);
+
+/** Where `item` lives: its session's Workspace, or its pull request's repository. */
+export const placeOf = (item: InboxItem): string => (item.kind === "session" ? workspaceName((item.host.workspace ?? item.host).cwdDisplay) : item.pr.repo);
+
+const rankOf = (item: InboxItem): number => RANKS.indexOf(statusKey(item));
 
 /** What `host` waits on you for in the Inbox: its {@link Wait}, else its last ended turn, read or not, while it still sits idle on it. */
 function inboxWait(host: RosterHost): Wait | null {
@@ -131,3 +144,37 @@ export function decodeMarks(raw: string | null): InboxMarks {
 }
 
 export const encodeMarks = (marks: InboxMarks): string => JSON.stringify(marks);
+
+/** What the Inbox's **Filter** keeps, a set per field; an empty set keeps every value. */
+export interface InboxFilter {
+	kinds: ReadonlySet<InboxItem["kind"]>;
+	statuses: ReadonlySet<string>;
+	places: ReadonlySet<string>;
+}
+
+export const NO_INBOX_FILTER: InboxFilter = { kinds: new Set(), statuses: new Set(), places: new Set() };
+
+/** Whether `filter` leaves anything out. */
+export const filtersInbox = ({ kinds, statuses, places }: InboxFilter): boolean => kinds.size + statuses.size + places.size > 0;
+
+const keeps = <T>(checked: ReadonlySet<T>, value: T): boolean => checked.size === 0 || checked.has(value);
+
+/** The items of `items` that `filter` keeps, in their order. */
+export const filteredInbox = (items: readonly InboxItem[], filter: InboxFilter): InboxItem[] =>
+	items.filter(item => keeps(filter.kinds, item.kind) && keeps(filter.statuses, statusKey(item)) && keeps(filter.places, placeOf(item)));
+
+/**
+ * A **Filter** field's values among `items`, in the order they first show, so statuses keep their rank, each with how
+ * many items hold it; a value of `checked` that no item holds any more comes last with none, so you can uncheck it.
+ */
+export function inboxOptions<K extends string>(items: readonly InboxItem[], checked: ReadonlySet<K>, keyOf: (item: InboxItem) => K, labelOf: (item: InboxItem) => string): FilterOption<K>[] {
+	const options = new Map<K, FilterOption<K>>();
+	for (const item of items) {
+		const key = keyOf(item);
+		const option = options.get(key);
+		if (option) option.count = (option.count ?? 0) + 1;
+		else options.set(key, { key, label: labelOf(item), count: 1 });
+	}
+	for (const key of checked) if (!options.has(key)) options.set(key, { key, label: key, count: 0 });
+	return [...options.values()];
+}

@@ -1,13 +1,12 @@
 /** A row of the Inbox list: what waits on you, how long it has, and why. */
 import type { MoveId } from "../../../src/shared/moves";
-import { workspaceName } from "../../../src/shared/workspaces";
 import { Badge } from "@/components/ui/badge";
 import { activityControl } from "../../activity";
 import { cn } from "@/lib/utils";
-import type { InboxItem } from "../../inbox-model";
+import { type InboxItem, placeOf, statusLabel } from "../../inbox-model";
 import { hostLabel } from "../../labels";
 import { PAGE_ICON } from "../../page-icons";
-import { MOVES, reason } from "../../pull-requests-model";
+import { reason } from "../../pull-requests-model";
 import { Age } from "../age";
 
 /** A status word's badge: its hue, one per kind so the list reads at a glance, and `strong` for the urgent ones. */
@@ -30,17 +29,14 @@ const MOVE_TONE: Partial<Record<MoveId, Tone>> = {
 	answer: { hue: "var(--chart-4)" },
 };
 
-/** Where `item` lives: its session's Workspace, or its pull request's repository. */
-export const placeOf = (item: InboxItem): string => (item.kind === "session" ? workspaceName((item.host.workspace ?? item.host).cwdDisplay) : item.pr.repo);
-
-/** What `item` waits on: its status word, the badge tone it takes, and why, in a few words. */
-function statusOf(item: InboxItem): { word: string; tone?: Tone; why: string } {
-	if (item.kind === "pull-request") return { word: MOVES[item.move].label, tone: MOVE_TONE[item.move], why: reason(item.pr, item.move) };
+/** What `item` waits on: the badge tone its status word takes, and why, in a few words. */
+function statusOf(item: InboxItem): { tone?: Tone; why: string } {
+	if (item.kind === "pull-request") return { tone: MOVE_TONE[item.move], why: reason(item.pr, item.move) };
 	const { wait, pr } = item;
 	const about = pr ? `#${pr.number} · ` : "";
-	if (wait.kind === "ask") return { word: "Asks you", tone: ASKS, why: `${about}${wait.request.title}` };
-	if (wait.kind === "input") return { word: "Waiting for you", tone: WAITING, why: `${about}Waits for your next message` };
-	return { word: "Finished", tone: FINISHED, why: `${about}${wait.turn.reply?.trim().split("\n")[0]?.trim() || "Ended its turn"}` };
+	if (wait.kind === "ask") return { tone: ASKS, why: `${about}${wait.request.title}` };
+	if (wait.kind === "input") return { tone: WAITING, why: `${about}Waits for your next message` };
+	return { tone: FINISHED, why: `${about}${wait.turn.reply?.trim().split("\n")[0]?.trim() || "Ended its turn"}` };
 }
 
 interface InboxRowProps {
@@ -53,7 +49,7 @@ interface InboxRowProps {
 }
 
 export function InboxRow({ item, open, unread, rows, onOpen }: InboxRowProps) {
-	const { word, tone, why } = statusOf(item);
+	const { tone, why } = statusOf(item);
 	const KindIcon = item.kind === "session" ? PAGE_ICON.sessions : PAGE_ICON["pull-requests"];
 	return (
 		<button
@@ -68,8 +64,8 @@ export function InboxRow({ item, open, unread, rows, onOpen }: InboxRowProps) {
 			aria-current={open || undefined}
 			onClick={onOpen}
 			className={cn(
-				"flex w-full items-start gap-2 rounded-md px-2.5 py-2 text-left outline-none hover:bg-accent/50 focus-visible:ring-2 focus-visible:ring-ring",
-				open && "bg-accent hover:bg-accent",
+				"flex w-full items-start gap-2 rounded-md px-2.5 py-2 text-left outline-none group-hover:bg-accent/50 focus-visible:ring-2 focus-visible:ring-ring",
+				open && "bg-accent group-hover:bg-accent",
 			)}
 		>
 			<span className="flex min-w-0 flex-1 flex-col gap-1">
@@ -77,11 +73,11 @@ export function InboxRow({ item, open, unread, rows, onOpen }: InboxRowProps) {
 					{unread && !open && <span className="sr-only">Unread: </span>}
 					<span aria-hidden className={cn("size-2 shrink-0 rounded-full", unread && !open ? "bg-info" : "bg-transparent")} />
 					<KindIcon aria-label={item.kind === "session" ? "Session" : "Pull request"} className="size-3.5 shrink-0 text-muted-foreground" />
-					<span className="min-w-0 flex-1 truncate text-sm font-medium">{item.kind === "session" ? hostLabel(item.host) : item.pr.title}</span>
+					<span className="min-w-0 flex-1 truncate text-sm font-medium group-focus-within:pr-16 group-hover:pr-16">{item.kind === "session" ? hostLabel(item.host) : item.pr.title}</span>
 				</span>
 				<span className="flex min-w-0 items-center gap-1.5 pl-3.5 text-xs text-muted-foreground">
 					<Badge size="compact" color={tone?.hue ?? "gray"} emphasis={tone?.strong ? "strong" : "soft"} className="shrink-0">
-						{word}
+						{statusLabel(item)}
 					</Badge>
 					<span className="shrink-0">{placeOf(item)}</span>
 					<span aria-hidden>·</span>
