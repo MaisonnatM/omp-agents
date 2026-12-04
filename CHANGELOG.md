@@ -7,6 +7,7 @@ The dashboard shows the same lines in Settings › What's new.
 
 - Behind the scenes: the ship skill's template now holds the rules you had added only to your installed copy: check for an overlapping open pull request, no review while the design still changes, resolve dismissed threads, refresh the pull request's summary after each push, and compare the plan with the newest patterns.
 - In the Inbox, the item you have open stays open when a new session or pull request arrives, instead of the reader jumping to the newcomer.
+- In the Inbox and Pull requests filter menus, each option's count now sits right beside its name, and a long name is cut short with an ellipsis instead of pushing the menu wider.
 - Behind the scenes: new tests replay thousands of random action sequences on the live session lists and the Inbox (done, snooze, read, filters), checking each step against a simple model, so a duplicate row or a lost snooze fails a test before it reaches you.
 - In the Inbox list, a pull request's icon takes its state's color (green open, gray draft, purple merged), the unread dot sits between the icon and the title, and each row shows the repository's logo and the author's photo.
 - In the Inbox, a pull request's bar now holds its quick actions, such as Fix CI, Resolve conflicts, or Review, beside Approve and Merge, so you start one without scrolling its details.
