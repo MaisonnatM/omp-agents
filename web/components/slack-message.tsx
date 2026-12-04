@@ -51,12 +51,12 @@ export function SlackMessage({ source }: { source: string }) {
 				<CodeBlockTitle>Slack message</CodeBlockTitle>
 				<CodeBlockActions>
 					<Button variant="ghost" size="sm" onClick={copy} aria-label={copied ? "Copied" : "Copy for Slack"}>
-						{copied ? <IconCheckmark1 /> : <IconSquareBehindSquare1 />}
+						{copied ? <IconCheckmark1 className="size-4" /> : <IconSquareBehindSquare1 className="size-4" />}
 						{copied ? "Copied" : "Copy for Slack"}
 					</Button>
 				</CodeBlockActions>
 			</CodeBlockHeader>
-			<div className="flex flex-col gap-2 px-3 py-2.5 text-sm leading-relaxed">
+			<div className="flex flex-col gap-2 px-3 py-2.5 text-sm leading-relaxed *:my-0! [&_li]:my-0!">
 				{blocks.map((block, index) =>
 					block.kind === "paragraph" ? (
 						<p key={index}>
