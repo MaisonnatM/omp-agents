@@ -5,6 +5,7 @@ The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-12-04
 
+- A reply's suggested next prompts now show right under its text, above its Copy and Fork buttons, instead of below them.
 - On the Pull requests page, **Address comments** no longer shows on your pull request when every open thread from a person ends with your own answer.
 - Your pull request no longer shows **Reply** when every open thread from a person ends with your own answer: it waits on the reviewer, so it shows as in review. The ship workflow skips those threads too, and after answering a reviewer who requested changes, the agent asks them for a new review on GitHub.
 - The dashboard now reads your omp sessions into the Analytics stats on a separate thread, so the screen no longer freezes for a moment while it writes them.

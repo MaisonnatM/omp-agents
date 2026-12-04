@@ -301,6 +301,8 @@ interface MessageRowProps {
 	still: boolean;
 	/** It is not the transcript's last row, so it may skip layout while off screen. */
 	settled: boolean;
+	/** Where the composer's suggested prompts render, between the reply and its actions; set on the last reply only. */
+	suggestionSlot?: (element: HTMLDivElement | null) => void;
 	onFork?: (itemId: string, point: ForkPoint) => void;
 	onThread?: (itemId: string, entryId: string) => void;
 	onOpenThread?: (view: View) => void;
@@ -309,7 +311,7 @@ interface MessageRowProps {
 
 /** One message with its actions. Every prop keeps its identity while the message is unchanged, so a streamed token renders only the row it extends. */
 const MessageRow = memo(function MessageRow({
-	item, copyable, forkAt, prefill, forking, forkDisabled, failed, threadAt, threadStarting, threadDisabled, threads, editAt, editor, browser, still, settled, onFork, onThread, onOpenThread, onEditing,
+	item, copyable, forkAt, prefill, forking, forkDisabled, failed, threadAt, threadStarting, threadDisabled, threads, editAt, editor, browser, still, settled, suggestionSlot, onFork, onThread, onOpenThread, onEditing,
 }: MessageRowProps) {
 	const copied = copyText(item);
 	const openImage = useContext(OpenImage);
@@ -353,6 +355,7 @@ const MessageRow = memo(function MessageRow({
 					// A streaming reply keeps its fences as code, so a diagram or chart draws once, from its whole source.
 					<MessageMarkdown text={item.text} preset={item.kind === "assistant" && item.streaming ? AGENT_PRESET : SESSION_AGENT_PRESET} />
 				) : null)}
+				{suggestionSlot && <div ref={suggestionSlot} className="contents" />}
 			</ChatMessage>
 			{threads && onOpenThread && <ThreadChip threads={threads} onOpen={onOpenThread} />}
 			{failed && (
@@ -550,6 +553,7 @@ export const Transcript = memo(function Transcript({ view, working, fork, onFork
 				browser={BROWSER_AVAILABLE && view.kind === "live" ? view.instanceId : null}
 				still={item.id === replacing || !entering}
 				settled={settled}
+				suggestionSlot={!settled && item.kind === "assistant" ? suggestionSlot : undefined}
 				onFork={onFork}
 				onThread={threads?.onStart}
 				onOpenThread={threads?.onOpen}
@@ -558,6 +562,8 @@ export const Transcript = memo(function Transcript({ view, working, fork, onFork
 		);
 	};
 
+	const lastBlock = visibleBlocks[visibleBlocks.length - 1];
+	const lastIsReply = lastBlock?.kind === "item" && lastBlock.item.kind === "assistant";
 	return (
 		<OpenImage.Provider value={openImage}>
 		<OpenFile.Provider value={setFile}>
@@ -581,7 +587,7 @@ export const Transcript = memo(function Transcript({ view, working, fork, onFork
 								if (settled) cache.rows.set(block, row);
 								return row;
 							})}
-							{suggestionSlot && <div ref={suggestionSlot} className="contents" />}
+							{suggestionSlot && !lastIsReply && <div ref={suggestionSlot} className="contents" />}
 							{loaded && items.length === 0 && !working && !editing && empty}
 							{working && !streaming && (
 								<Row messageId="thinking" settled={false}>
