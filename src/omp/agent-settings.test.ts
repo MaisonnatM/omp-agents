@@ -18,7 +18,8 @@ describe("readAgentSettings", () => {
 		expect(settings.tabs.map(tab => tab.id)).toEqual(["appearance", "model", "interaction", "context", "memory", "files", "shell", "tools", "tasks", "providers"]);
 		expect(settings.tabs[0]?.groups.map(group => [group.label, group.rows.map(row => row.id)])).toEqual([
 			["Display", ["showHardwareCursor", "task.showResolvedModelBadge", "title.icons"]],
-			["Images", ["images.noAutoResize", "images.blockImages"]],
+			// omp 19.4.3 renamed images.autoResize to images.noAutoResize; the installed omp decides which one shows.
+			["Images", [expect.stringMatching(/^images\.(autoResize|noAutoResize)$/), "images.blockImages"]],
 		]);
 		expect(rowsOf(settings).filter(row => /^(tui|statusLine|display|theme|composer|terminal)\.|^(symbolPreset|colorBlindMode)$/.test(row.id))).toEqual([]);
 		expect(settings.unlisted).toContain("modelRoles");

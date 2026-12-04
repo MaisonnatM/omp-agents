@@ -7,7 +7,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { hashForSession, type LiveView, type RosterHost } from "../../../src/shared/sessions";
 import type { Workspace } from "../../../src/shared/workspaces";
 import { SizeProvider } from "@/lib/size-context";
-import { decodeInboxDisplay, EVERY_STATUS, filteredInbox, filtersInbox, type InboxFilter, type InboxItem, inboxOptions, isUnread, NO_INBOX_FILTER, placeOf, type ReadState, statusKey, statusName, unreadFirst, withDone, withOpened, withSnoozed } from "../../inbox-model";
+import { decodeInboxDisplay, EVERY_STATUS, filteredInbox, filtersInbox, type InboxFilter, type InboxItem, inboxOptions, isUnread, NO_INBOX_FILTER, placeOf, type ReadState, statusKey, statusName, stillOpen, unreadFirst, withDone, withOpened, withSnoozed } from "../../inbox-model";
 import { MenuSwitchItem } from "@/components/ui/menu";
 import { activityControl } from "../../activity";
 import { useStoredState } from "../../stored-state";
@@ -50,14 +50,23 @@ export function InboxPage({ inbox: { items: waiting, withSnoozed: snoozedToo, ma
 		return display.unreadFirst ? unreadFirst(kept, marks) : kept;
 	}, [items, filter, filtering, marks, display.unreadFirst]);
 	const filterRef = useRef<HTMLDivElement>(null);
-	// `undefined` opens the first item on arrival; `null` closes the reader.
+	// `undefined` opens the first item on arrival, then pins its key so a new arrival at the top never takes the reader; `null` closes the reader.
 	const [openKey, setOpenKey] = useState<string | null | undefined>(undefined);
-	// Where the open item sat, so one that leaves the list (validated, answered, stopped waiting) hands over to the item after it.
+	// Where the open item sat, so one that leaves the list (validated, stopped waiting) hands over to the item after it.
 	const lastAt = useRef(0);
-	const found = openKey ? listed.findIndex(item => item.key === openKey) : -1;
-	const at = openKey === null || listed.length === 0 ? -1 : found >= 0 ? found : openKey === undefined ? 0 : Math.min(lastAt.current, listed.length - 1);
+	// The item the reader showed last, so a session you just answered stays open after its row leaves the list.
+	const last = useRef<InboxItem | null>(null);
+	const byKey = openKey ? listed.findIndex(item => item.key === openKey) : -1;
+	const kept = byKey < 0 && openKey && openKey === last.current?.key ? stillOpen(last.current, listed, hosts) : null;
+	const found = kept ? listed.indexOf(kept) : byKey;
+	const held = kept && found < 0 ? kept : null;
+	const at = held || openKey === null || listed.length === 0 ? -1 : found >= 0 ? found : openKey === undefined ? 0 : Math.min(lastAt.current, listed.length - 1);
 	if (at >= 0) lastAt.current = at;
-	const open = listed[at] ?? null;
+	const open = held ?? listed[at] ?? null;
+	last.current = open;
+	// A held session sits between the rows around where it was.
+	const before = held ? lastAt.current - 1 : at - 1;
+	const after = held ? lastAt.current : at + 1;
 	const rows = useRef(new Map<string, HTMLButtonElement>()).current;
 	const set = (change: Partial<InboxFilter>): void => setFilter({ ...filter, ...change });
 	const fields = [
@@ -105,20 +114,20 @@ export function InboxPage({ inbox: { items: waiting, withSnoozed: snoozedToo, ma
 
 	useEffect(() => {
 		if (!open) return;
-		if (openKey && openKey !== open.key) setOpenKey(open.key);
+		if (openKey !== open.key) setOpenKey(open.key);
 		setMarks(prev => withOpened(prev, open.key));
 		rows.get(open.key)?.scrollIntoView({ block: "nearest" });
 	}, [open?.key]);
 
 	const step = (by: 1 | -1): boolean | void => {
-		const next = listed[at < 0 ? (by === 1 ? 0 : listed.length - 1) : at + by];
+		const next = listed[at < 0 && !held ? (by === 1 ? 0 : listed.length - 1) : by === 1 ? after : before];
 		if (!next) return listed.length > 0 ? undefined : false;
 		setOpenKey(next.key);
 	};
 	/** Takes `item` out of the list with `mark`, opening the item after it, or the one before at the list's end. */
 	const settle = (item: InboxItem, mark: () => void): void => {
 		const index = listed.indexOf(item);
-		setOpenKey((listed[index + 1] ?? listed[index - 1])?.key ?? null);
+		setOpenKey((index < 0 ? (listed[after] ?? listed[before]) : (listed[index + 1] ?? listed[index - 1]))?.key ?? null);
 		mark();
 	};
 	const done = (item: InboxItem): void =>
@@ -201,8 +210,8 @@ export function InboxPage({ inbox: { items: waiting, withSnoozed: snoozedToo, ma
 							<section key={open.key} aria-label={open.kind === "session" ? "Session" : `Pull request #${open.pr.number}`} className="flex h-full min-h-0 flex-col">
 								<DetailBar
 									leading={leadingOf(open)}
-									previous={{ label: "Previous item", icon: CH_PREVIOUS, shortcut: "inboxPrevious", onClick: at > 0 ? () => step(-1) : undefined }}
-									next={{ label: "Next item", icon: CH_NEXT, shortcut: "inboxNext", onClick: at < listed.length - 1 ? () => step(1) : undefined }}
+									previous={{ label: "Previous item", icon: CH_PREVIOUS, shortcut: "inboxPrevious", onClick: listed[before] ? () => step(-1) : undefined }}
+									next={{ label: "Next item", icon: CH_NEXT, shortcut: "inboxNext", onClick: listed[after] ? () => step(1) : undefined }}
 									close={{ label: "Close", icon: CH_CLOSE, onClick: () => setOpenKey(null) }}
 								>
 									<BarButton action={{ label: "Snooze for an hour", icon: <IconClockSnooze />, shortcut: "inboxSnooze", control: "inbox.snooze", onClick: () => snooze(open) }} />

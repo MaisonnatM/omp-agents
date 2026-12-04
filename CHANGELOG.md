@@ -6,6 +6,11 @@ The dashboard shows the same lines in Settings › What's new.
 ## 2026-12-04
 
 - Behind the scenes: tested with omp 19.4.3, whose new way of opening a saved session Resume and Fork now use, and the six fixes this app makes to omp now apply to 19.4.3.
+- Behind the scenes: the ship skill's template now holds the rules you had added only to your installed copy: check for an overlapping open pull request, no review while the design still changes, resolve dismissed threads, refresh the pull request's summary after each push, and compare the plan with the newest patterns.
+- In the Inbox, the item you have open stays open when a new session or pull request arrives, instead of the reader jumping to the newcomer.
+- In the Inbox and Pull requests filter menus, each option's count now sits right beside its name, and a long name is cut short with an ellipsis instead of pushing the menu wider.
+- The Inbox no longer lists a pull request that a live session works on; that session's own row speaks for it.
+- In the Inbox, a session you reply to leaves the list but stays open in the reader, so sending a message no longer jumps you to the next item; it takes its row again once it waits on you.
 - Behind the scenes: new tests replay thousands of random action sequences on the live session lists and the Inbox (done, snooze, read, filters), checking each step against a simple model, so a duplicate row or a lost snooze fails a test before it reaches you.
 - In the Inbox list, a pull request's icon takes its state's color (green open, gray draft, purple merged), the unread dot sits between the icon and the title, and each row shows the repository's logo and the author's photo.
 - In the Inbox, a pull request's bar now holds its quick actions, such as Fix CI, Resolve conflicts, or Review, beside Approve and Merge, so you start one without scrolling its details.
