@@ -6,8 +6,8 @@
 modelRoles:
   default: anthropic/claude-opus-5-5:auto
   slow: anthropic/claude-opus-5-5:high
-  plan: anthropic/claude-fable-5-1:medium
-  thermo_review: anthropic/claude-fable-5-1:medium
+  plan: anthropic/claude-fable-5-2:medium
+  thermo_review: anthropic/claude-fable-5-2:medium
   advisor: anthropic/claude-sonnet-5-5:medium
   vision: anthropic/claude-sonnet-5-5:medium
   smol: anthropic/claude-haiku-5-5
