@@ -5,6 +5,7 @@ The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-12-04
 
+- Behind the scenes: tested with omp 19.4.3, whose new way of opening a saved session Resume and Fork now use, and the six fixes this app makes to omp now apply to 19.4.3.
 - Behind the scenes: the ship skill's template now holds the rules you had added only to your installed copy: check for an overlapping open pull request, no review while the design still changes, resolve dismissed threads, refresh the pull request's summary after each push, and compare the plan with the newest patterns.
 - In the Inbox, the item you have open stays open when a new session or pull request arrives, instead of the reader jumping to the newcomer.
 - In the Inbox and Pull requests filter menus, each option's count now sits right beside its name, and a long name is cut short with an ellipsis instead of pushing the menu wider.

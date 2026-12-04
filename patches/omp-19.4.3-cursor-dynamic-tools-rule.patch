@@ -1,8 +1,8 @@
 diff --git a/packages/ai/src/providers/cursor.ts b/packages/ai/src/providers/cursor.ts
-index 73901bb0d1..02d0551839 100644
+index 10d7db6725..d96fea9772 100644
 --- a/packages/ai/src/providers/cursor.ts
 +++ b/packages/ai/src/providers/cursor.ts
-@@ -352,6 +352,8 @@ interface CursorGrpcRequest {
+@@ -354,6 +354,8 @@ interface CursorGrpcRequest {
  	requestBytes: Uint8Array;
  	blobStore: Map<string, Uint8Array>;
  	conversationState: proto.ConversationStateStructure;
@@ -11,7 +11,7 @@ index 73901bb0d1..02d0551839 100644
  }
  
  interface CursorTransportRequest extends CursorGrpcRequest {
-@@ -977,19 +979,13 @@ function streamCursorWithWireMode(
+@@ -979,19 +981,13 @@ function streamCursorWithWireMode(
  				},
  				wireMode,
  			);
@@ -32,7 +32,7 @@ index 73901bb0d1..02d0551839 100644
  
  			const baseUrl = model.baseUrl || CURSOR_API_URL;
  			const requestPath = transportMode === "http2" ? CURSOR_RUN_PATH : CURSOR_RUN_SSE_PATH;
-@@ -4435,6 +4431,19 @@ export function buildCursorRequestContextRules(systemPrompt: readonly string[] |
+@@ -4465,6 +4461,19 @@ export function buildCursorRequestContextRules(systemPrompt: readonly string[] |
  	);
  }
  
@@ -52,7 +52,7 @@ index 73901bb0d1..02d0551839 100644
  /**
   * Local tools Cursor already drives natively over the exec channel, so advertising them again as MCP tools would give
   * the model two ways to call the same thing.
-@@ -5059,7 +5068,18 @@ async function buildGrpcRequestForWireMode(
+@@ -5089,7 +5098,18 @@ async function buildGrpcRequestForWireMode(
  	wireMode: CursorWireMode,
  ): Promise<CursorTransportRequest> {
  	const blobStore = state.blobStore;
@@ -72,7 +72,7 @@ index 73901bb0d1..02d0551839 100644
  		storeCursorJson(blobStore, json),
  	);
  
-@@ -5103,7 +5123,7 @@ async function buildGrpcRequestForWireMode(
+@@ -5133,7 +5153,7 @@ async function buildGrpcRequestForWireMode(
  	});
  	const builtRoute = cursorWireRoute(requestedModel, modelDetails);
  	const buildState = (wireRoute: string) =>
@@ -81,7 +81,7 @@ index 73901bb0d1..02d0551839 100644
  
  	// A checkpoint resume sends the checkpoint verbatim: its turns hold the partial turn `context.messages` cannot rebuild.
  	const built =
-@@ -5172,6 +5192,8 @@ async function buildGrpcRequestForWireMode(
+@@ -5202,6 +5222,8 @@ async function buildGrpcRequestForWireMode(
  		requestBytes,
  		blobStore,
  		conversationState,

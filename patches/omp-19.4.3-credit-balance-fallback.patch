@@ -1,5 +1,5 @@
 diff --git a/packages/ai/src/error/rate-limit.ts b/packages/ai/src/error/rate-limit.ts
-index a5db6ff923..8764e0adab 100644
+index ac5e0e5023..3d8d6bf408 100644
 --- a/packages/ai/src/error/rate-limit.ts
 +++ b/packages/ai/src/error/rate-limit.ts
 @@ -27,9 +27,11 @@ const INSUFFICIENT_BALANCE_PATTERN = /insufficient.?balance/i;
@@ -17,10 +17,10 @@ index a5db6ff923..8764e0adab 100644
  // model" with `error_code: credits_required`. The account cannot serve the model
  // at all, so rotate to a sibling rather than backing off on this one. Bounded to
 diff --git a/packages/ai/test/anthropic-stream-envelope.test.ts b/packages/ai/test/anthropic-stream-envelope.test.ts
-index 64380db558..b51f323bdb 100644
+index 472998be37..7b38d2910e 100644
 --- a/packages/ai/test/anthropic-stream-envelope.test.ts
 +++ b/packages/ai/test/anthropic-stream-envelope.test.ts
-@@ -726,7 +726,14 @@ describe("anthropic stream envelope handling", () => {
+@@ -734,7 +734,14 @@ describe("anthropic stream envelope handling", () => {
  			expect(AIError.isStreamEnvelopeErrorText(errorMessage)).toBe(Boolean(truncationParts));
  			expect(AIError.isStreamEnvelopeTruncationText(errorMessage)).toBe(Boolean(truncationParts));
  			expect(result.errorStatus).toBe(status);
@@ -70,7 +70,7 @@ index 62be6acd7d..3ce30872b8 100644
  
  describe("calculateRateLimitBackoffMs", () => {
 diff --git a/packages/coding-agent/test/agent-session-retry-fallback.test.ts b/packages/coding-agent/test/agent-session-retry-fallback.test.ts
-index 7722456144..3b25aa9bc9 100644
+index efd7183fee..9ba6500c1b 100644
 --- a/packages/coding-agent/test/agent-session-retry-fallback.test.ts
 +++ b/packages/coding-agent/test/agent-session-retry-fallback.test.ts
 @@ -1803,6 +1803,55 @@ describe("AgentSession retry fallback", () => {

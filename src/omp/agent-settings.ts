@@ -59,7 +59,7 @@ function shown(handle: SettingHandle, layer: Record<string, unknown>): unknown {
 	return handle.isCredential && value !== undefined ? true : value;
 }
 
-/** The number a numeric choice stands for, `-1` for `default`, as omp's settings window reads it, whose own copy omp 19.4.0 keeps private; `undefined` when it is not numeric. */
+/** The number a numeric choice stands for, `-1` for `default`, as omp's settings window reads it, whose own copy omp 19.4.3 keeps private; `undefined` when it is not numeric. */
 function numericOption(value: string): number | undefined {
 	if (value === "default") return -1;
 	const n = Number(value);

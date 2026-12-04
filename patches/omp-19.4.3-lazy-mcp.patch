@@ -34,10 +34,10 @@ index b18f7539ba..e8fe9b74d4 100644
  			restore: peer && { peer, adopt: child => context.adoptChild(child) },
  		});
 diff --git a/packages/coding-agent/src/mcp/client.ts b/packages/coding-agent/src/mcp/client.ts
-index 112c08e115..11adaccb3c 100644
+index deb3dd62a6..514d181415 100644
 --- a/packages/coding-agent/src/mcp/client.ts
 +++ b/packages/coding-agent/src/mcp/client.ts
-@@ -118,6 +118,8 @@ export interface MCPConnectOptions {
+@@ -123,6 +123,8 @@ export interface MCPConnectOptions {
  	instance?: string;
  	/** Linger of an unleased modern unit, in milliseconds. */
  	idleMs?: number;
@@ -46,7 +46,7 @@ index 112c08e115..11adaccb3c 100644
  	/** Roots the server may ask for, read at each ask. */
  	roots?: () => MCPRoot[];
  	/** Where the units live; the process-wide host by default. */
-@@ -462,6 +464,7 @@ export async function connectToServer(
+@@ -467,6 +469,7 @@ export async function connectToServer(
  		instance: options?.instance ?? Bun.randomUUIDv7(),
  		roots,
  		idleMs: options?.idleMs ?? MCP_DEFAULT_IDLE_MS,
@@ -100,7 +100,7 @@ index d25519abd3..e7547d1dd3 100644
  
  /** A session's hold on a unit. */
 diff --git a/packages/coding-agent/src/mcp/host/endpoint.ts b/packages/coding-agent/src/mcp/host/endpoint.ts
-index a5b4439b03..d2268acfdb 100644
+index c2d8301171..255c78c65b 100644
 --- a/packages/coding-agent/src/mcp/host/endpoint.ts
 +++ b/packages/coding-agent/src/mcp/host/endpoint.ts
 @@ -15,7 +15,9 @@
@@ -114,7 +114,7 @@ index a5b4439b03..d2268acfdb 100644
   */
  import { isRecord, logger, stableStringifyJson } from "@oh-my-pi/pi-utils";
  import type { ChildSpawn, ManagedChild, ManagedChildState, ModuleTunnel, ModuleUnit } from "../../daemon/module";
-@@ -429,6 +431,8 @@ export interface McpEndpointOptions {
+@@ -441,6 +443,8 @@ export interface McpEndpointOptions {
  	 * (see the module comment); 0 or less never stops it.
  	 */
  	idleMs: number;
@@ -123,7 +123,7 @@ index a5b4439b03..d2268acfdb 100644
  	/** Called with `unitId` whenever the unit's processes change. */
  	changed(unitId: string): void;
  	/** Continue the upstream of a unit snapshot instead of starting idle. */
-@@ -441,6 +445,7 @@ export interface McpEndpointSnapshot {
+@@ -453,6 +457,7 @@ export interface McpEndpointSnapshot {
  	era: McpEra;
  	name: string;
  	idleMs: number;
@@ -131,7 +131,7 @@ index a5b4439b03..d2268acfdb 100644
  	/** Present only while a subprocess upstream is running. */
  	peer?: McpPeerState;
  }
-@@ -459,6 +464,7 @@ export class McpEndpoint implements ModuleUnit {
+@@ -471,6 +476,7 @@ export class McpEndpoint implements ModuleUnit {
  	readonly #upstreams: McpUpstreams;
  	readonly #deps: McpPeerDeps;
  	readonly #idleMs: number;
@@ -139,7 +139,7 @@ index a5b4439b03..d2268acfdb 100644
  	readonly #changed: (unitId: string) => void;
  	readonly #identity: string;
  	readonly #publicIdentity: string;
-@@ -505,6 +511,7 @@ export class McpEndpoint implements ModuleUnit {
+@@ -519,6 +525,7 @@ export class McpEndpoint implements ModuleUnit {
  		this.#store = options.store;
  		this.#upstreams = options.upstreams;
  		this.#idleMs = options.idleMs;
@@ -147,7 +147,7 @@ index a5b4439b03..d2268acfdb 100644
  		this.#changed = options.changed;
  		this.#identity = mcpIdentity(options.spec);
  		this.#publicIdentity = mcpPublicIdentity(options.spec);
-@@ -586,6 +593,7 @@ export class McpEndpoint implements ModuleUnit {
+@@ -600,6 +607,7 @@ export class McpEndpoint implements ModuleUnit {
  			era: this.era,
  			name: this.#name,
  			idleMs: this.#idleMs,
@@ -155,7 +155,7 @@ index a5b4439b03..d2268acfdb 100644
  		};
  		const peer = this.#spec.transport === "stdio" ? this.#current?.peer.snapshot() : undefined;
  		if (peer) snapshot.peer = peer;
-@@ -1249,7 +1257,7 @@ export class McpEndpoint implements ModuleUnit {
+@@ -1267,7 +1275,7 @@ export class McpEndpoint implements ModuleUnit {
  		this.#idleTimer = undefined;
  		const current = this.#current;
  		if (this.#idleMs <= 0 || !current || this.#inflight > 0 || this.#forwarded > 0) return;
@@ -177,7 +177,7 @@ index b3292f0d47..8a2c591249 100644
  			});
  			unit = { endpoint, leases: 0 };
 diff --git a/packages/coding-agent/src/mcp/link.ts b/packages/coding-agent/src/mcp/link.ts
-index e0aaac733b..7fccc95910 100644
+index 8b02674368..fcb0c2cf7c 100644
 --- a/packages/coding-agent/src/mcp/link.ts
 +++ b/packages/coding-agent/src/mcp/link.ts
 @@ -58,6 +58,8 @@ export interface HostLinkOptions {
@@ -222,7 +222,7 @@ index e0aaac733b..7fccc95910 100644
  		);
  		if (this.#generation !== generation) {
 diff --git a/packages/coding-agent/src/mcp/manager.ts b/packages/coding-agent/src/mcp/manager.ts
-index 71d6d677be..527c9fd9c3 100644
+index d164efb48e..a459367447 100644
 --- a/packages/coding-agent/src/mcp/manager.ts
 +++ b/packages/coding-agent/src/mcp/manager.ts
 @@ -70,6 +70,22 @@ import { MCPNotificationMethods } from "./types";
@@ -248,7 +248,7 @@ index 71d6d677be..527c9fd9c3 100644
  type ToolLoadResult = {
  	connection: HostedMCPConnection;
  	serverTools: MCPToolDefinition[];
-@@ -2223,6 +2239,7 @@ export class MCPManager implements MCPManagerApi {
+@@ -2229,6 +2245,7 @@ export class MCPManager implements MCPManagerApi {
  			cwd: this.cwd,
  			instance: this.#owner,
  			idleMs: this.idleMs,

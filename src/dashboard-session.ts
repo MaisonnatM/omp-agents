@@ -178,7 +178,7 @@ export class DashboardSession implements LiveSession {
 		if (await endsMidTurn(sourceFile)) throw new Error("this session ended mid-turn. Resume it in omp once, then fork.");
 		let prompt = "";
 		const session = await DashboardSession.#spawn(instanceId, await recordedCwd(sourceFile), withSessionVisuals(launch), emit, false, async client => {
-			if ((await client.switchSession(sourceFile)).cancelled) throw new Error("an omp extension cancelled opening the session");
+			if ((await client.switchSession({ sessionPath: sourceFile })).cancelled) throw new Error("an omp extension cancelled opening the session");
 			try {
 				const branched = await client.branch(entryId);
 				if (branched.cancelled) throw new Error("an omp extension cancelled the branch");
@@ -198,7 +198,7 @@ export class DashboardSession implements LiveSession {
 	 */
 	static async resume(instanceId: string, sessionFile: string, launch: AdmittedLaunch, emit: (update: DashboardUpdate) => void): Promise<DashboardSession> {
 		return DashboardSession.#spawn(instanceId, await recordedCwd(sessionFile), withSessionVisuals(launch), emit, false, async client => {
-			if ((await client.switchSession(sessionFile)).cancelled) throw new Error("an omp extension cancelled opening the session");
+			if ((await client.switchSession({ sessionPath: sessionFile })).cancelled) throw new Error("an omp extension cancelled opening the session");
 		});
 	}
 
