@@ -2,13 +2,13 @@ import { describe, expect, setSystemTime, spyOn, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { branchPullRequest, loadPullRequests, openThreadIds, parseDetailAnswer, parseListAnswer, parseMergedAnswer, parseStartersAnswer, readBehindBy, repoOf } from "./pull-requests";
+import { branchPullRequest, loadPullRequests, openThreadIds, parseDetailAnswer, parseListAnswer, parseMergedAnswer, parseTurnsAnswer, readBehindBy, repoOf, type ThreadTurn } from "./pull-requests";
 import { parseRemote } from "./shared/github";
 import { runChecked } from "./proc";
 import * as proc from "./proc";
 
 const repo = { owner: "acme", repo: "webapp" };
-const noStarters = new Map<string, boolean>();
+const noStarters = new Map<string, ThreadTurn>();
 const me = { login: "me", avatarUrl: "https://avatars.example/me" };
 
 
@@ -169,7 +169,7 @@ describe("parseListAnswer", () => {
 				base: "me/branch-0",
 				stackedOn: "me/branch-0",
 				behind: true,
-				unresolved: { count: 0, exact: true, bots: 0 },
+				unresolved: { count: 0, exact: true, bots: 0, answered: 0 },
 				conversations: 0,
 				viewerApproved: false,
 				approvalRequired: false,
@@ -196,7 +196,7 @@ describe("parseListAnswer", () => {
 				base: "main",
 				stackedOn: null,
 				behind: false,
-				unresolved: { count: 0, exact: true, bots: 0 },
+				unresolved: { count: 0, exact: true, bots: 0, answered: 0 },
 				conversations: 0,
 				viewerApproved: false,
 				approvalRequired: false,
@@ -223,7 +223,7 @@ describe("parseListAnswer", () => {
 				base: "main",
 				stackedOn: null,
 				behind: false,
-				unresolved: { count: 0, exact: true, bots: 0 },
+				unresolved: { count: 0, exact: true, bots: 0, answered: 0 },
 				conversations: 0,
 				viewerApproved: false,
 				approvalRequired: false,
@@ -250,7 +250,7 @@ describe("parseListAnswer", () => {
 				base: "main",
 				stackedOn: null,
 				behind: false,
-				unresolved: { count: 0, exact: true, bots: 0 },
+				unresolved: { count: 0, exact: true, bots: 0, answered: 0 },
 				conversations: 0,
 				viewerApproved: false,
 				approvalRequired: false,
@@ -353,19 +353,20 @@ describe("parseListAnswer", () => {
 			noStarters,
 		);
 		expect(prs.map(pr => [pr.number, pr.unresolved])).toEqual([
-			[1, { count: 0, exact: true, bots: 0 }],
-			[2, { count: 3, exact: true, bots: 0 }],
-			[3, { count: 100, exact: false, bots: 0 }],
-			[4, { count: 0, exact: false, bots: 0 }],
+			[1, { count: 0, exact: true, bots: 0, answered: 0 }],
+			[2, { count: 3, exact: true, bots: 0, answered: 0 }],
+			[3, { count: 100, exact: false, bots: 0, answered: 0 }],
+			[4, { count: 0, exact: false, bots: 0, answered: 0 }],
 		]);
 	});
 
-	test("counts the open threads a bot started, by each thread's id, leaving out resolved ones and threads it has no starter for", () => {
+	test("counts the open threads a bot started, and those a person started that the author answered last, by each thread's id", () => {
 		const thread = (id: string, isResolved: boolean) => ({ id, isResolved });
-		const answer = { data: { authored: { nodes: [node(1, { reviewThreads: { totalCount: 5, nodes: [thread("a", false), thread("b", false), thread("c", false), thread("d", true), thread("e", false)] } })] } } };
-		const [pr] = parseListAnswer(answer, repo, new Map([["a", true], ["b", true], ["c", false], ["d", true]]));
-		expect(pr?.unresolved).toEqual({ count: 4, exact: true, bots: 2 });
-		expect(openThreadIds(answer)).toEqual(["a", "b", "c", "e"]);
+		const answer = { data: { authored: { nodes: [node(1, { reviewThreads: { totalCount: 6, nodes: [thread("a", false), thread("b", false), thread("c", false), thread("d", true), thread("e", false), thread("f", false)] } })] } } };
+		const turn = (bot: boolean, latest: string): ThreadTurn => ({ bot, latest });
+		const [pr] = parseListAnswer(answer, repo, new Map([["a", turn(true, "cursor")], ["b", turn(true, "me")], ["c", turn(false, "amy")], ["d", turn(true, "cursor")], ["f", turn(false, "me")]]));
+		expect(pr?.unresolved).toEqual({ count: 5, exact: true, bots: 2, answered: 1 });
+		expect(openThreadIds(answer)).toEqual(["a", "b", "c", "e", "f"]);
 	});
 
 	test("leaves out a pull request that an open search still returns after it closed", () => {
@@ -378,37 +379,44 @@ describe("parseListAnswer", () => {
 	});
 });
 
-test("parseStartersAnswer tells a bot by GitHub's type or a `[bot]` login, and leaves out a thread without a first comment", () => {
-	const thread = (id: string, author?: Record<string, unknown>) => ({ id, comments: { nodes: author ? [{ author }] : [] } });
-	const answer = { data: { nodes: [thread("a", { __typename: "Bot", login: "cursor" }), thread("b", { __typename: "User", login: "github-actions[bot]" }), thread("c", { __typename: "User", login: "amy" }), thread("d"), null] } };
-	expect(parseStartersAnswer(answer)).toEqual(new Map([["a", true], ["b", true], ["c", false]]));
+test("parseTurnsAnswer tells a bot by GitHub's type or a `[bot]` login, reads the latest comment's author, and leaves out a thread without a first comment", () => {
+	const thread = (id: string, author?: Record<string, unknown>, latest = author) => ({ id, comments: { nodes: author ? [{ author }] : [] }, latest: { nodes: latest ? [{ author: latest }] : [] } });
+	const amy = { __typename: "User", login: "amy" };
+	const answer = { data: { nodes: [thread("a", { __typename: "Bot", login: "cursor" }), thread("b", { __typename: "User", login: "github-actions[bot]" }), thread("c", amy, { __typename: "User", login: "me" }), thread("d"), null] } };
+	expect(parseTurnsAnswer(answer)).toEqual(
+		new Map([
+			["a", { bot: true, latest: "cursor" }],
+			["b", { bot: true, latest: "github-actions[bot]" }],
+			["c", { bot: false, latest: "me" }],
+		]),
+	);
 });
 
-test("the list reads each open thread's starter from GitHub once, then only the threads it has not seen open", async () => {
+test("the list reads who each open thread waits on from GitHub on every list, since the latest comment changes", async () => {
 	const dir = mkdtempSync(join(tmpdir(), "omp-agents-pull-requests-"));
 	await runChecked(["git", "init", "-q", dir]);
 	await runChecked(["git", "-C", dir, "remote", "add", "origin", "git@github.com:acme/starters.git"]);
-	let open = ["a", "b"];
+	let latest = "amy";
 	const asked: string[][] = [];
 	const gh = spyOn(proc, "runJson").mockImplementation(async argv => {
 		if (argv.includes("rate_limit")) return { resources: { graphql: { remaining: 5000, reset: Math.floor(Date.now() / 1000) + 3600 } } };
 		const query = argv.find(arg => arg.startsWith("query=")) ?? "";
 		const ids = query.match(/nodes\(ids: (\[[^\]]*\])/)?.[1];
-		if (ids === undefined) return { data: { authored: { nodes: [node(1, { reviewThreads: { totalCount: open.length, nodes: open.map(id => ({ id, isResolved: false })) } })] } } };
+		if (ids === undefined) return { data: { authored: { nodes: [node(1, { reviewThreads: { totalCount: 2, nodes: ["a", "b"].map(id => ({ id, isResolved: false })) } })] } } };
 		const requested: string[] = JSON.parse(ids);
 		asked.push(requested);
-		return { data: { nodes: requested.map(id => ({ id, comments: { nodes: [{ author: { __typename: id === "a" ? "Bot" : "User", login: id } }] } })) } };
+		const author = (id: string) => ({ __typename: id === "a" ? "Bot" : "User", login: id });
+		return { data: { nodes: requested.map(id => ({ id, comments: { nodes: [{ author: author(id) }] }, latest: { nodes: [{ author: id === "b" ? { __typename: "User", login: latest } : author(id) }] } })) } };
 	});
-	const bots = async () => {
+	const unresolved = async () => {
 		const [entry] = (await loadPullRequests([dir], true)).repos;
 		return entry && "pullRequests" in entry ? entry.pullRequests[0]?.unresolved : entry;
 	};
 	try {
-		expect(await bots()).toEqual({ count: 2, exact: true, bots: 1 });
-		expect(await bots()).toEqual({ count: 2, exact: true, bots: 1 });
-		open = ["a", "c"];
-		expect(await bots()).toEqual({ count: 2, exact: true, bots: 1 });
-		expect(asked).toEqual([["a", "b"], ["c"]]);
+		expect(await unresolved()).toEqual({ count: 2, exact: true, bots: 1, answered: 0 });
+		latest = "me";
+		expect(await unresolved()).toEqual({ count: 2, exact: true, bots: 1, answered: 1 });
+		expect(asked).toEqual([["a", "b"], ["a", "b"]]);
 		expect(gh.mock.calls.find(([argv]) => argv.some(arg => arg.includes("search(")))?.[0].find(arg => arg.startsWith("query="))).not.toContain("comments(first");
 	} finally {
 		gh.mockRestore();
@@ -583,7 +591,7 @@ describe("parseDetailAnswer", () => {
 			pr,
 		);
 		expect(checks).toBe("failing");
-		expect(unresolved).toEqual({ count: 0, exact: true, bots: 0 });
+		expect(unresolved).toEqual({ count: 0, exact: true, bots: 0, answered: 0 });
 		expect(checkRuns).toEqual([
 			{ name: "deploy", state: "failing", url: "https://ci.example/deploy", reason: "Deploy failed" },
 			{ name: "test", state: "failing", url: null, reason: "error: expect(received).toBe(expected)" },
@@ -626,7 +634,7 @@ describe("parseDetailAnswer", () => {
 			pr,
 		);
 		expect(detail.state).toBe("closed");
-		expect(detail.unresolved).toEqual({ count: 1, exact: true, bots: 0 });
+		expect(detail.unresolved).toEqual({ count: 1, exact: true, bots: 0, answered: 0 });
 		expect(detail.conversation.map(event => [event.review, event.body])).toEqual([
 			["changes-requested", "Not yet"],
 			[null, "Why?"],
@@ -651,8 +659,8 @@ describe("parseDetailAnswer", () => {
 	test("counts the unresolved threads among those it lists, as a floor when GitHub lists only the first page", () => {
 		const thread = (id: string, isResolved: boolean) => ({ id, isResolved, path: "a.ts", line: 1, comments: { nodes: [] } });
 		const unresolved = (reviewThreads: unknown) => parseDetailAnswer(answer({ reviewThreads }), pr).unresolved;
-		expect(unresolved({ totalCount: 3, nodes: [thread("PRRT_a", false), thread("PRRT_b", true), thread("PRRT_c", false)] })).toEqual({ count: 2, exact: true, bots: 0 });
-		expect(unresolved({ totalCount: 150, nodes: [thread("PRRT_a", false), thread("PRRT_b", true)] })).toEqual({ count: 1, exact: false, bots: 0 });
+		expect(unresolved({ totalCount: 3, nodes: [thread("PRRT_a", false), thread("PRRT_b", true), thread("PRRT_c", false)] })).toEqual({ count: 2, exact: true, bots: 0, answered: 0 });
+		expect(unresolved({ totalCount: 150, nodes: [thread("PRRT_a", false), thread("PRRT_b", true)] })).toEqual({ count: 1, exact: false, bots: 0, answered: 0 });
 	});
 
 	test("counts the open threads whose oldest comment a bot wrote, whatever order GitHub lists the comments in", () => {
@@ -671,7 +679,7 @@ describe("parseDetailAnswer", () => {
 			}),
 			pr,
 		);
-		expect(unresolved).toEqual({ count: 2, exact: true, bots: 1 });
+		expect(unresolved).toEqual({ count: 2, exact: true, bots: 1, answered: 0 });
 	});
 
 	test("lets you comment unless the repository is archived, or the conversation is locked and you cannot write to the repository", () => {

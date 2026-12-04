@@ -195,9 +195,10 @@ export interface PullRequestSummary extends PullRequest {
 	behind: boolean;
 	/**
 	 * Review threads not yet resolved, `bots` of them started by a bot. `exact` is false when GitHub listed only some
-	 * threads, so `count` is a floor and `bots` counts only those listed.
+	 * threads, so `count` is a floor and `bots` counts only those listed. `answered` of them a person started and the
+	 * pull request's author wrote the latest comment of, so they wait on that person; absent from lists cached before the summary carried it.
 	 */
-	unresolved: { count: number; exact: boolean; bots: number };
+	unresolved: { count: number; exact: boolean; bots: number; answered?: number };
 	/** Comments and review threads, resolved ones too, as GitHub's own list counts its conversation. */
 	conversations: number;
 	/** Whether your latest review of it approves it. */
@@ -248,7 +249,7 @@ const isSummary = fields<PullRequestSummary>({
 	base: isString,
 	stackedOn: nullable(isString),
 	behind: isBoolean,
-	unresolved: fields<PullRequestSummary["unresolved"]>({ count: isNumber, exact: isBoolean, bots: isNumber }),
+	unresolved: fields<PullRequestSummary["unresolved"]>({ count: isNumber, exact: isBoolean, bots: isNumber, answered: optional(isNumber) }),
 	conversations: isNumber,
 	viewerApproved: isBoolean,
 	approvalRequired: optional(isBoolean),
@@ -365,10 +366,15 @@ export interface PullRequestThread {
 	comments: PullRequestComment[];
 }
 
-/** The unresolved count of `threads`, with `exact` as GitHub listed them; a thread's starter is its oldest comment's author. */
-export function unresolvedOf(threads: PullRequestThread[], exact: boolean): PullRequestSummary["unresolved"] {
+/**
+ * The unresolved count of `threads`, with `exact` as GitHub listed them; a thread's starter is its oldest comment's author.
+ * A thread a person started is `answered` once `author`, the pull request's, wrote its latest comment, all of them loaded.
+ */
+export function unresolvedOf(threads: PullRequestThread[], exact: boolean, author: string): PullRequestSummary["unresolved"] {
 	const open = threads.filter(thread => !thread.resolved);
-	return { count: open.length, exact, bots: open.filter(({ comments: [first] }) => first !== undefined && isBotAuthor(first.author)).length };
+	const bots = open.filter(({ comments: [first] }) => first !== undefined && isBotAuthor(first.author));
+	const answered = open.filter(({ comments, commentCount }) => comments[0] !== undefined && !isBotAuthor(comments[0].author) && commentCount === comments.length && comments.at(-1)?.author.login === author);
+	return { count: open.length, exact, bots: bots.length, answered: answered.length };
 }
 
 /** A commit on the pull request's branch. */

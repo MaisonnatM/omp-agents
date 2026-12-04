@@ -51,15 +51,15 @@ const searchQuery = (alias: string, first: number, merged = false): string =>
 	`query($q: String!) { ${alias}: search(type: ISSUE, query: $q, first: ${first}) { nodes { ${prFields(merged)} } } }`;
 
 /**
- * The author of each listed thread's first comment. GitHub bills a connection inside the search's for every node the
- * search may return: reading each thread's first comment in a search cost 125 points a call, against 5 without it, so the
- * list reads a thread's starter once, here, a point for each 100 threads.
+ * Who wrote each listed open thread's first comment and its latest one. GitHub bills a connection inside the search's for
+ * every node the search may return: reading each thread's comments in a search cost 125 points a call, against 5 without
+ * them, so the list reads them here, a point for each 100 threads.
  */
-const startersQuery = (ids: readonly string[]): string =>
-	`query { nodes(ids: ${JSON.stringify(ids)}) { ... on PullRequestReviewThread { id comments(first: 1) { nodes { author { __typename login } } } } } }`;
+const turnsQuery = (ids: readonly string[]): string =>
+	`query { nodes(ids: ${JSON.stringify(ids)}) { ... on PullRequestReviewThread { id comments(first: 1) { nodes { author { __typename login } } } latest: comments(last: 1) { nodes { author { __typename login } } } } } }`;
 
-/** The most thread ids one {@link startersQuery} asks for, GitHub's limit for `nodes`. */
-const STARTERS_PAGE = 100;
+/** The most thread ids one {@link turnsQuery} asks for, GitHub's limit for `nodes`. */
+const TURNS_PAGE = 100;
 
 /** Each search's alias in {@link searchQuery}, with the viewer's role in what it finds. */
 const SEARCHES: [alias: string, role: PullRequestRole][] = [
@@ -93,13 +93,17 @@ function reviewOf(decision: string | undefined, reviewers: Reviewer[]): ReviewDe
 	return review === "changes-requested" && reRequested ? "review-required" : review;
 }
 
-/** The unresolved threads among those GitHub listed, and how many a bot started, by each thread's id in `botStarted`. */
-function parseUnresolved(threads: unknown, botStarted: ReadonlyMap<string, boolean>): PullRequestSummary["unresolved"] {
+/** The unresolved threads among those GitHub listed: how many a bot started, and how many a person started whose latest comment `author` wrote, by each thread's id in `turns`. */
+function parseUnresolved(threads: unknown, turns: ReadonlyMap<string, ThreadTurn>, author: string): PullRequestSummary["unresolved"] {
 	const nodes = nodesOf(threads);
 	const total = isObject(threads) && typeof threads.totalCount === "number" ? threads.totalCount : nodes.length;
-	const open = nodes.filter(thread => isObject(thread) && thread.isResolved === false);
-	const bots = open.filter(thread => isObject(thread) && typeof thread.id === "string" && botStarted.get(thread.id) === true).length;
-	return { count: open.length, exact: total <= nodes.length, bots };
+	const open = nodes.flatMap(thread => (isObject(thread) && thread.isResolved === false ? [typeof thread.id === "string" ? turns.get(thread.id) : undefined] : []));
+	return {
+		count: open.length,
+		exact: total <= nodes.length,
+		bots: open.filter(turn => turn?.bot === true).length,
+		answered: open.filter(turn => turn !== undefined && !turn.bot && turn.latest === author).length,
+	};
 }
 
 /** The ids of the unresolved threads in the searches' merged answer, each once. */
@@ -111,17 +115,25 @@ export function openThreadIds(answer: unknown): string[] {
 	return [...new Set(ids)];
 }
 
-/** Whether a bot wrote the first comment of each thread in `gh api graphql`'s answer to {@link startersQuery}; a thread without one is left out. */
-export function parseStartersAnswer(answer: unknown): Map<string, boolean> {
+/** Who an open review thread waits on: whether a bot started it, and the login of its latest comment's author. */
+export interface ThreadTurn {
+	bot: boolean;
+	latest: string | null;
+}
+
+/** Each thread's {@link ThreadTurn} in `gh api graphql`'s answer to {@link turnsQuery}; a thread without a first comment is left out. */
+export function parseTurnsAnswer(answer: unknown): Map<string, ThreadTurn> {
 	const nodes = dataOf(answer).nodes;
-	const starters = new Map<string, boolean>();
+	const turns = new Map<string, ThreadTurn>();
 	for (const thread of Array.isArray(nodes) ? nodes : []) {
 		if (!isObject(thread) || typeof thread.id !== "string") continue;
 		const [first] = nodesOf(thread.comments);
-		const author = isObject(first) ? parsePerson(first.author) : null;
-		if (author) starters.set(thread.id, isBotAuthor(author));
+		const [last] = nodesOf(thread.latest);
+		const starter = isObject(first) ? parsePerson(first.author) : null;
+		const latest = isObject(last) ? parsePerson(last.author) : null;
+		if (starter) turns.set(thread.id, { bot: isBotAuthor(starter), latest: latest?.login ?? null });
 	}
-	return starters;
+	return turns;
 }
 
 /** A connection's `totalCount`, 0 when GitHub left it out. */
@@ -141,7 +153,7 @@ function sourceOf(node: Record<string, unknown>): SourceSize | null {
 }
 
 /** What a pull request's row in the list and its details share, or `null` when GitHub left out its title or branches. */
-function parsePullRequestHead(node: Record<string, unknown>, botStarted: ReadonlyMap<string, boolean> = new Map()) {
+function parsePullRequestHead(node: Record<string, unknown>, turns: ReadonlyMap<string, ThreadTurn> = new Map()) {
 	const title = str(node.title);
 	const head = str(node.headRefName);
 	const base = str(node.baseRefName);
@@ -167,15 +179,15 @@ function parsePullRequestHead(node: Record<string, unknown>, botStarted: Readonl
 		additions: num(node.additions) ?? 0,
 		deletions: num(node.deletions) ?? 0,
 		source: sourceOf(node),
-		unresolved: parseUnresolved(node.reviewThreads, botStarted),
+		unresolved: parseUnresolved(node.reviewThreads, turns, author.login),
 		viewerApproved: isObject(node.viewerLatestReview) && node.viewerLatestReview.state === "APPROVED",
 		labels: nodesOf(node.labels).flatMap(label => (isObject(label) && typeof label.name === "string" ? [label.name] : [])),
 	};
 }
 
-function parsePullRequest(node: unknown, { owner, repo }: Repo, role: PullRequestRole, botStarted: ReadonlyMap<string, boolean>): PullRequestSummary | null {
+function parsePullRequest(node: unknown, { owner, repo }: Repo, role: PullRequestRole, turns: ReadonlyMap<string, ThreadTurn>): PullRequestSummary | null {
 	if (!isObject(node) || typeof node.number !== "number") return null;
-	const parsed = parsePullRequestHead(node, botStarted);
+	const parsed = parsePullRequestHead(node, turns);
 	const updatedAt = Date.parse(str(node.mergedAt) ?? str(node.updatedAt) ?? "");
 	if (!parsed || Number.isNaN(updatedAt)) return null;
 	const { state, ...head } = parsed;
@@ -207,33 +219,26 @@ function commitsOf(node: Record<string, unknown>): { headOid: string; baseOid: s
 	return headOid && baseOid ? { headOid, baseOid } : null;
 }
 
-/** The pull requests in the searches' merged answer, each once, in search order; `botStarted` says which threads a bot started, by id. */
-export function parseListAnswer(answer: unknown, repo: Repo, botStarted: ReadonlyMap<string, boolean>): PullRequestSummary[] {
+/** The pull requests in the searches' merged answer, each once, in search order; `turns` says who each open thread waits on, by id. */
+export function parseListAnswer(answer: unknown, repo: Repo, turns: ReadonlyMap<string, ThreadTurn>): PullRequestSummary[] {
 	const data = dataOf(answer);
 	const found = new Map<number, PullRequestSummary>();
 	for (const [alias, role] of SEARCHES) {
 		for (const node of nodesOf(data[alias])) {
-			const pr = parsePullRequest(node, repo, role, botStarted);
+			const pr = parsePullRequest(node, repo, role, turns);
 			if (pr && !found.has(pr.number)) found.set(pr.number, pr);
 		}
 	}
 	return [...found.values()];
 }
 
-/** Per repository, whether a bot started each thread its last list showed unresolved: a thread's starter never changes, so each is read once. */
-const threadStarters = new Map<string, ReadonlyMap<string, boolean>>();
-
-/** Whether a bot started each of `ids`, reading from GitHub only the threads `repo`'s last list did not show open, then keeping just `ids`. */
-async function readThreadStarters(repo: Repo, ids: readonly string[]): Promise<ReadonlyMap<string, boolean>> {
-	const known = threadStarters.get(repoKey(repo)) ?? new Map<string, boolean>();
-	const missing = ids.filter(id => !known.has(id));
-	const read = new Map<string, boolean>();
-	for (let start = 0; start < missing.length; start += STARTERS_PAGE) {
-		for (const [id, bot] of parseStartersAnswer(await ghPolledGraphql(startersQuery(missing.slice(start, start + STARTERS_PAGE)), {}))) read.set(id, bot);
+/** Who each of the open threads `ids` waits on, read on every list, since a thread's latest comment changes as people answer. */
+async function readThreadTurns(ids: readonly string[]): Promise<ReadonlyMap<string, ThreadTurn>> {
+	const turns = new Map<string, ThreadTurn>();
+	for (let start = 0; start < ids.length; start += TURNS_PAGE) {
+		for (const [id, turn] of parseTurnsAnswer(await ghPolledGraphql(turnsQuery(ids.slice(start, start + TURNS_PAGE)), {}))) turns.set(id, turn);
 	}
-	const kept = new Map(ids.map(id => [id, known.get(id) ?? read.get(id) ?? false]));
-	threadStarters.set(repoKey(repo), kept);
-	return kept;
+	return turns;
 }
 
 async function queryRepo(repo: Repo): Promise<PullRequestSummary[]> {
@@ -245,7 +250,7 @@ async function queryRepo(repo: Repo): Promise<PullRequestSummary[]> {
 		ghPolledGraphql(searchQuery("merged", 20, true), { q: `${scope} is:merged author:@me merged:>=${since} sort:updated-desc` }),
 	]);
 	const answer = { data: Object.assign({}, ...answers.map(dataOf)) };
-	return parseListAnswer(answer, repo, await readThreadStarters(repo, openThreadIds(answer)));
+	return parseListAnswer(answer, repo, await readThreadTurns(openThreadIds(answer)));
 }
 
 /**
@@ -427,7 +432,7 @@ export function parseDetailAnswer(answer: unknown, pr: PullRequest): PullRequest
 		changedFiles: num(node.changedFiles) ?? 0,
 		files,
 		checkRuns,
-		unresolved: unresolvedOf(threads, head.unresolved.exact),
+		unresolved: unresolvedOf(threads, head.unresolved.exact, head.author.login),
 		threads,
 		conversation: [...comments, ...reviews].toSorted((a, b) => a.at - b.at),
 		createdAt,
