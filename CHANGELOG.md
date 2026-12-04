@@ -3,6 +3,12 @@
 Each update to omp-agents adds a few lines here, newest first, in everyday words.
 The dashboard shows the same lines in Settings › What's new.
 
+## 2026-12-04
+
+- Agents now start a dev server as a background job instead of a named service, whose sandbox could not open your other repositories, so a yampa dev server failed to start from the Browser's Start dev server and from the design steps.
+- Behind the scenes: a decision record now keeps the choice to leave yampa's `.omp/` folder out of git, its worktrees reading it from the main checkout.
+- In the Inbox, when the item you are reading leaves the list, after you validate it, answer it, or it stops waiting, the reader opens the next item instead of jumping back to the top.
+
 ## 2026-12-03
 
 - The Inbox list drops its All, Sessions and Pull requests tabs for Filter and Display, as in Linear's Inbox. Filter lists every type, status and read state with its count, plus each Workspace or repository; Display has Show snoozed and Show unread first, which this browser remembers.

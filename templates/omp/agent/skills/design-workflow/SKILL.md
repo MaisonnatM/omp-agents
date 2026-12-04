@@ -96,7 +96,7 @@ Serve a prototype through a named `bash` service, never a bare background proces
 Outside a `/ship` session, "live" means a running localhost URL the user can open, not a merge or a deploy.
 When a UI change or a prototype is ready to test, or the user asks you to start a dev server for them, hand it off running:
 
-1. Start the project's dev server yourself as a named long-lived service: `bash` with `name` and `ready`, on a free port between 20000 and 39999. Leave it running after the reply.
+1. Start the project's dev server yourself as a background job: `bash` with `async: true`, `timeout: 0`, and a `notify` matching its ready line, on a free port between 20000 and 39999. Never a named service (`name` and `ready`): it runs in a sandbox that answers "Operation not permitted" for the user's other repositories, such as `~/code/yampa`. Leave it running after the reply.
 2. Open that URL headless and screenshot the changed page in the state the user will check.
 3. `read` each screenshot before you show it. Retake one that is blank, white, cropped, still loading, or framed differently from the real page.
 4. Show the checked screenshots with the reply, and write out each running server's full URL, such as `http://localhost:24816/settings`, pointing at the changed page.
