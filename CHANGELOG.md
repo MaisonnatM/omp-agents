@@ -5,6 +5,7 @@ The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-12-04
 
+- A pull request that conflicts with its base now shows Merge conflict on its badge in the Pull requests list, instead of Rebase.
 - Agents now start a dev server as a background job instead of a named service, whose sandbox could not open your other repositories, so a yampa dev server failed to start from the Browser's Start dev server and from the design steps.
 - Behind the scenes: a decision record now keeps the choice to leave yampa's `.omp/` folder out of git, its worktrees reading it from the main checkout.
 - In the Inbox, when the item you are reading leaves the list, after you validate it, answer it, or it stops waiting, the reader opens the next item instead of jumping back to the top.
