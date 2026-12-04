@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, mock, spyOn, test } from "bun:test";
-import { existsSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { CommandError } from "../templates/omp/agent/extensions/github/command";
-import { run, runJson, runShell } from "./proc";
+import { removeTree, run, runJson, runShell } from "./proc";
 
 const limits = { timeoutMs: 10_000, maxOutput: 1024 };
 
@@ -96,4 +96,13 @@ test("runJson rejects a failed command even when stdout parses, keeping its answ
 	const failed = runJson(["/bin/sh", "-c", "printf '{\"body\":\"\"}'; printf 'API rate limit exceeded' >&2; exit 1"]);
 	await expect(failed).rejects.toBeInstanceOf(CommandError);
 	await expect(failed).rejects.toMatchObject({ message: "API rate limit exceeded", answer: { body: "" } });
+});
+
+test("removeTree deletes a nested tree, and a missing path is no error", async () => {
+	const root = mkdtempSync(join(tmpdir(), "remove-tree-"));
+	mkdirSync(join(root, "a", "b"), { recursive: true });
+	writeFileSync(join(root, "a", "b", "file"), "x");
+	await removeTree(root);
+	expect(existsSync(root)).toBe(false);
+	await removeTree(root);
 });

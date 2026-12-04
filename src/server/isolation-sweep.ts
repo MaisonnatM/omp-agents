@@ -9,12 +9,12 @@
  * Only Storage, on your confirmation, also removes one whose checkout still holds changes.
  */
 import type { Dirent } from "node:fs";
-import { lstat, readdir, readFile, rename, rm } from "node:fs/promises";
+import { lstat, readdir, readFile, rename } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { canonical, type Registration, worktreeAt, worktreesOf } from "../git";
 import { errorText, isObject } from "../json";
 import { mapLimit } from "../map-limit";
-import { run } from "../proc";
+import { removeTree, run } from "../proc";
 import { allocatedUsage, beneath } from "../worktrees";
 import { CleanupBusy, type SandboxKeepReason, type SandboxPlan, type SandboxResult } from "../shared/storage";
 
@@ -129,7 +129,7 @@ export class IsolationSweep {
 	sweep(): Promise<SandboxResult[]> {
 		return this.#exclusive(async () => {
 			const dirs = await this.#directories();
-			await Promise.all(dirs.filter(dir => dir.endsWith(REMOVING_SUFFIX)).map(dir => rm(dir, { recursive: true, force: true }).catch((error: unknown) => console.error(`omp-agents: cannot finish removing ${dir}: ${errorText(error)}`))));
+			await Promise.all(dirs.filter(dir => dir.endsWith(REMOVING_SUFFIX)).map(dir => removeTree(dir).catch((error: unknown) => console.error(`omp-agents: cannot finish removing ${dir}: ${errorText(error)}`))));
 			const inUse = await this.#deps.inUse();
 			const results = await mapLimit(dirs.filter(dir => !dir.endsWith(REMOVING_SUFFIX)), SANDBOX_READS, async path => {
 				try { return await this.#removeIfEligible(path, inUse, false); }
@@ -218,7 +218,7 @@ export class IsolationSweep {
 			if (ovnfs !== null && ovnfs.served !== null) await this.#deps.releaseOvnfs(ovnfs);
 			const removing = `${dir}${REMOVING_SUFFIX}`;
 			await rename(dir, removing);
-			await rm(removing, { recursive: true, force: true });
+			await removeTree(removing);
 			return { path: dir, kept: null, detail: null };
 		} catch (error) {
 			return keep(dir, "failed", errorText(error));
