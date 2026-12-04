@@ -96,7 +96,9 @@ export function createStarter(env: StartEnv): Starter & { ownersOf(request: Star
 		const { instanceId, emit } = allocated;
 		const join = env.joinFor(request, instanceId);
 		try {
-			return { started: await spawn(instanceId, emit, { ...join.rpc, admit: env.admit }), join };
+			// A routine's run is work no one watches, so it yields the cores to the sessions you work in.
+			const background = request.kind === "new" && request.taskId?.startsWith("routine:") === true;
+			return { started: await spawn(instanceId, emit, { ...join.rpc, admit: env.admit, background }), join };
 		} catch (err) {
 			if (err instanceof UntrustedProjectError) return { error: err.message, trust: err.ask };
 			return { error: `${failure}: ${errorText(err)}` };

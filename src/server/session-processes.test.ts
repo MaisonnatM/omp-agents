@@ -40,6 +40,9 @@ function computer(services: UnitSnapshot[] = [BROWSER_UNIT, API_UNIT]) {
 		owner: true,
 		minutes: 30 as number | null,
 		hours: 24 as number | null,
+		/** The discard's minutes, off unless a test turns it on. */
+		discard: null as number | null,
+		totalBytes: 16 * 1024 ** 3,
 		/** When omp last wrote each session's file, by instance id. */
 		written: new Map<string, number>(),
 		/** What `lsof` finds listening, by pid; `null` when it fails. Pid 400 is your own server of the same app, pid 500 an API in Docker. */
@@ -96,15 +99,15 @@ function computer(services: UnitSnapshot[] = [BROWSER_UNIT, API_UNIT]) {
 			state.ps = state.ps.filter(line => !processes.has(Number(line.trim().split(/\s+/)[0])));
 		},
 		sessions: () => state.sessions,
-		endSession: async instanceId => {
-			stopped.push(`session ${instanceId}`);
+		endSession: async (instanceId, cause) => {
+			stopped.push(`${cause === "discard" ? "discard" : "session"} ${instanceId}`);
 			state.sessions = state.sessions.filter(session => session.instanceId !== instanceId);
 		},
 		lastWrittenAt: instanceId => state.written.get(instanceId) ?? null,
 		now: () => state.now,
 		owner: () => state.owner,
-		settings: () => ({ stopIdleAfterMinutes: state.minutes, stopIdleSessionsAfterHours: state.hours }),
-		readMemory: async () => ({ pressure: state.pressure, totalBytes: 0, availableBytes: 0, swapUsedBytes: 0, swapOutBytesPerMin: 0, swapOutBytes: 0, calmTicks: 0, at: state.now }),
+		settings: () => ({ stopIdleAfterMinutes: state.minutes, stopIdleSessionsAfterHours: state.hours, discardIdleAfterMinutes: state.discard }),
+		readMemory: async () => ({ pressure: state.pressure, totalBytes: state.totalBytes, availableBytes: 0, swapUsedBytes: 0, swapOutBytesPerMin: 0, swapOutBytes: 0, calmTicks: 0, at: state.now }),
 		readLoad: () => ({ average: state.load, cores: 12, at: state.now }),
 		readKeepers: () => state.keepers,
 		port: PORT,
@@ -178,6 +181,34 @@ describe("SessionProcessWatch", () => {
 		expect(stopped).toEqual([]);
 		await tickAt(40);
 		expect(stopped).toEqual(["job 110,111"]);
+	});
+
+	test("an idle session with no job or service is discarded the setting's minutes after it settled, and a busy one never", async () => {
+		const { state, stopped, tickAt } = computer([]);
+		state.ps = [OMP_A, OMP_B];
+		state.minutes = null;
+		state.hours = null;
+		state.discard = 20;
+		await tickAt(0);
+		await tickAt(19);
+		expect(stopped).toEqual([]);
+		await tickAt(20);
+		expect(stopped).toEqual(["discard a"]);
+		await tickAt(600);
+		expect(stopped).toEqual(["discard a"]);
+	});
+
+	test("a new session over 80% of memory discards the idle session first, and waits while the busy ones alone hold too much", async () => {
+		const { state, stopped, watch, tickAt } = computer([]);
+		state.ps = [OMP_A, OMP_B];
+		// Each omp holds 50 MB, so the two hold more than 80% of 100 MB and one alone does not.
+		state.totalBytes = 100 * 1024 ** 2;
+		await tickAt(0);
+		expect(await watch.makeRoom()).toBeNull();
+		expect(stopped).toEqual(["discard a"]);
+		state.totalBytes = 50 * 1024 ** 2;
+		expect(await watch.makeRoom()).toBe("Sessions hold over 80% of memory and none is idle enough to discard, so new work waits until some ends.");
+		expect(stopped).toEqual(["discard a"]);
 	});
 
 	test("a shared service stops only once every session of its project has been idle the setting's minutes", async () => {

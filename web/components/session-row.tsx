@@ -1,5 +1,5 @@
 /** `HostRow` and `PastRow`, a running or past session's row in the sidebar, with its status, age, and actions menu. */
-import { IconCalendarClock, IconCircleX, IconClock, IconFlag1, IconFolderDelete, IconLayoutColumn, IconPause } from "central-icons";
+import { IconCalendarClock, IconCircleX, IconClock, IconFlag1, IconFolderDelete, IconLayoutColumn, IconMoon, IconPause } from "central-icons";
 import { Fragment, memo, type ReactElement, type ReactNode, useContext } from "react";
 import { awaitsCi, type PastSession, type RosterHost, type View, type WatchedChecks } from "../../src/shared/sessions";
 import { GENERAL_DISPLAY, type Workspace, workspaceName } from "../../src/shared/workspaces";
@@ -258,7 +258,13 @@ export const PastRow = memo(function PastRow({ session, pinned, placement, showW
 				badge={rowBadge(session, session.title !== null, showWorkspace)}
 				facts={sessionFacts([session.source !== "omp" && SOURCE_LABELS[session.source]])}
 				when={session.modifiedAt}
-				dot={session.interrupted ? <IconPause aria-hidden={false} aria-label="Interrupted" className="size-3 shrink-0 text-warning-foreground" /> : undefined}
+				dot={
+					session.interrupted ? (
+						<IconPause aria-hidden={false} aria-label="Interrupted" className="size-3 shrink-0 text-warning-foreground" />
+					) : session.ended === "discard" ? (
+						<IconMoon aria-hidden={false} aria-label="Discarded" className="size-3 shrink-0 text-muted-foreground" />
+					) : undefined
+				}
 				placement={placement}
 				onOpen={onOpen}
 			/>

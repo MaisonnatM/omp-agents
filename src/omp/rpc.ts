@@ -2,6 +2,7 @@
  * omp's RPC mode: a session this dashboard starts as an omp process and drives through omp's own `RpcClient`. Each
  * process runs under a keeper (`src/keeper.ts`), so it outlives the server, and the next server attaches to it.
  */
+import { existsSync } from "node:fs";
 import { errorText, isObject } from "../json";
 import { attachKeeper, type KeeperLink, listKeepers, startKeeper } from "../keeper-link";
 import type { KeeperMeta } from "../keeper-wire";
@@ -146,10 +147,12 @@ export interface RpcChild {
 	detach(): void;
 }
 
-/** What a session gets on top of a plain one: extra `omp` arguments, and the tools this process serves it. */
+/** What a session gets on top of a plain one: extra `omp` arguments, the tools this process serves it, and whether its omp runs at background priority. */
 export interface RpcLaunch {
 	args: string[];
 	tools: RpcHostTool[];
+	/** Unattended work no one watches, such as a routine's run: its omp runs at macOS's background priority so a session you work in keeps the cores. */
+	background?: boolean;
 }
 
 /** A launch that spawns a fresh omp, which `admit` keeps from spawning in `cwd` by rejecting. An attach to a running omp never asks. */
@@ -158,6 +161,9 @@ export interface AdmittedLaunch extends RpcLaunch {
 }
 
 export const PLAIN_LAUNCH: RpcLaunch = { args: [], tools: [] };
+
+/** macOS's `taskpolicy -b`, which runs a command at background CPU and disk priority; empty where it is missing. */
+const BACKGROUND_PREFIX = process.platform === "darwin" && existsSync("/usr/sbin/taskpolicy") ? ["/usr/sbin/taskpolicy", "-b"] : [];
 
 /** Frames `RpcClient` drops: dialogs, which it hands only to its own login flow, title changes, and built-in slash commands' output and model switches. */
 const UNROUTED_FRAMES: Record<string, true> = { extension_ui_request: true, session_info_update: true, command_output: true, config_update: true };
@@ -219,7 +225,7 @@ async function drive(link: (agentArgs: string[]) => Promise<KeeperLink>, onFrame
 export async function startRpc(instanceId: string, cwd: string, onFrame: (frame: Record<string, unknown>) => void, launch: AdmittedLaunch): Promise<RpcChild> {
 	await launch.admit(cwd);
 	return drive(
-		agentArgs => startKeeper(keepersDir, instanceId, { cwd, argv: [...ompCommand, ...agentArgs], env: childEnv({ OMP_MCP_LAZY: "1", PI_RPC_SLIM_STATE: "1" }), frameModule: rpcFrameFile, meta: { startedAt: Date.now(), cwd } }),
+		agentArgs => startKeeper(keepersDir, instanceId, { cwd, argv: [...(launch.background ? BACKGROUND_PREFIX : []), ...ompCommand, ...agentArgs], env: childEnv({ OMP_MCP_LAZY: "1", PI_RPC_SLIM_STATE: "1" }), frameModule: rpcFrameFile, meta: { startedAt: Date.now(), cwd } }),
 		onFrame,
 		launch,
 	);

@@ -2,11 +2,15 @@
 
 ## Create a worktree
 
-Create the branch on its parent under `~/code/<repo>-wt/<topic>`:
+Create the branch on its parent under `~/code/<repo>-wt/<topic>`, then prepare its dependencies:
 
 ```sh
-git worktree add -b <branch> ~/code/<repo>-wt/<topic> <parent>
+git -c core.hooksPath=/dev/null worktree add -b <branch> ~/code/<repo>-wt/<topic> <parent>
+python3 ~/.omp/agent/scripts/worktree-deps.py ~/code/<repo>-wt/<topic>
 ```
+
+`worktree-deps.py` clones the main checkout's `node_modules` copy-on-write, reconciles it with the package manager's install, runs `uv sync --frozen`, and in yampa does the rest of `task worktree:setup`.
+Skipping the hooks keeps yampa's post-checkout hook from running `npm ci` first, which writes a full copy of `node_modules`.
 
 ## Resolve conflicts in a rebase
 

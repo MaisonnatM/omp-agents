@@ -42,6 +42,10 @@ _Avoid_: Past session when referring to an archived file, deleted session
 A dashboard session whose omp stopped while no dashboard server watched it, without **Archive session**, waiting to be resumed.
 _Avoid_: Crashed session, orphan
 
+**Discarded session**:
+A dashboard session whose omp the dashboard ended after it sat idle, or to make room for a new session, that keeps its row in its workspace's folder and resumes from its session file when opened.
+_Avoid_: Suspended session, sleeping session, hibernated session
+
 **Private session**:
 A dashboard session deleted with everything omp wrote for it once its omp stops, whether by **Archive session**, omp's `end_session` tool, or a crash; it never becomes a past or interrupted session.
 _Avoid_: Incognito session, temporary session, ephemeral session

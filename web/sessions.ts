@@ -99,6 +99,8 @@ export interface SidebarSessions {
 	/** Live sessions that wait on work under way: subagents that still run while the main agent's turn has ended or only waits on them, or a scheduled check; those waiting on CI come last. */
 	awaitingWork: RosterHost[];
 	interrupted: PastSession[];
+	/** Discarded sessions: idle ones whose omp stopped to free memory, which stay in their workspace and resume once opened. */
+	discarded: PastSession[];
 	ended: PastSession[];
 }
 
@@ -140,7 +142,8 @@ export function sidebarSessions(hosts: RosterHost[], past: PastSession[], worksp
 		...live,
 		awaitingWork: live.awaitingWork.toSorted((a, b) => Number(awaitsCi(a)) - Number(awaitsCi(b))),
 		interrupted: shownPast.filter(session => session.interrupted && !isPinned(session)),
-		ended: shownPast.filter(session => !session.interrupted && !isPinned(session)),
+		discarded: shownPast.filter(session => session.ended === "discard" && !isPinned(session)),
+		ended: shownPast.filter(session => !session.interrupted && session.ended !== "discard" && !isPinned(session)),
 	};
 }
 
@@ -157,6 +160,7 @@ export function searchSessions(lists: SidebarSessions, query: string, said: Read
 		idle: hosts(lists.idle),
 		awaitingWork: hosts(lists.awaitingWork),
 		interrupted: past(lists.interrupted),
+		discarded: past(lists.discarded),
 		ended: past(lists.ended),
 	};
 }
@@ -166,17 +170,19 @@ export const waitingCount = (lists: SidebarSessions): number => [...lists.pinned
 
 /** The session the Sessions tab opens when no pane shows one: of the rows `lists` holds, the live one started last, else the past one saved last. */
 export function latestSession(lists: SidebarSessions): View | null {
-	const { pinned, interrupted, ended } = lists;
+	const { pinned, interrupted, discarded, ended } = lists;
 	const live = [...pinned.hosts, ...liveHosts(lists)].toSorted(newestFirst)[0];
 	if (live) return { kind: "live", instanceId: live.instanceId, agentId: null };
-	const saved = [...pinned.past, ...interrupted, ...ended].toSorted(newestPastFirst)[0];
+	const saved = [...pinned.past, ...discarded, ...interrupted, ...ended].toSorted(newestPastFirst)[0];
 	return saved ? { kind: "past", sessionId: saved.sessionId } : null;
 }
 
-/** One workspace of the roster: its unpinned live sessions, newest started first. Interrupted sessions show in no folder. */
+/** One workspace of the roster: its unpinned live sessions, newest started first, and its discarded ones. Interrupted sessions show in no folder. */
 export interface WorkspaceGroup {
 	workspace: Workspace;
 	hosts: RosterHost[];
+	/** Its discarded sessions, newest saved first, which show under its live ones. */
+	past: PastSession[];
 }
 
 /**
@@ -187,18 +193,20 @@ export interface WorkspaceGroup {
  */
 export function workspaceGroups(lists: SidebarSessions, workspaces: readonly Workspace[]): WorkspaceGroup[] {
 	const groups = new Map<string, WorkspaceGroup>();
-	for (const workspace of workspaces) groups.set(workspace.cwd, { workspace, hosts: [] });
-	for (const host of liveHosts(lists).toSorted(newestFirst)) {
-		const workspace = workspaceOf(host);
+	for (const workspace of workspaces) groups.set(workspace.cwd, { workspace, hosts: [], past: [] });
+	const groupOf = (row: RosterHost | PastSession): WorkspaceGroup => {
+		const workspace = workspaceOf(row);
 		let group = groups.get(workspace.cwd);
 		if (!group) {
-			group = { workspace, hosts: [] };
+			group = { workspace, hosts: [], past: [] };
 			groups.set(workspace.cwd, group);
 		}
-		group.hosts.push(host);
-	}
+		return group;
+	};
+	for (const host of liveHosts(lists).toSorted(newestFirst)) groupOf(host).hosts.push(host);
+	for (const session of lists.discarded.toSorted(newestPastFirst)) groupOf(session).past.push(session);
 	const all = [...groups.values()];
-	const busy = (group: WorkspaceGroup): boolean => group.hosts.length > 0;
+	const busy = (group: WorkspaceGroup): boolean => group.hosts.length + group.past.length > 0;
 	return [...all.filter(busy), ...all.filter(group => !busy(group))];
 }
 
@@ -221,7 +229,7 @@ export interface RosterFolders {
  * session, unless `all`. Ended sessions stay in Past, never in a folder. `filtering` drops the folders a search leaves empty.
  */
 export function rosterFolders(groups: readonly WorkspaceGroup[], { limit, all, filtering }: { limit: number; all: boolean; filtering: boolean }): RosterFolders {
-	const folders = groups.map((group): RosterFolder => ({ group, rows: group.hosts.length }));
+	const folders = groups.map((group): RosterFolder => ({ group, rows: group.hosts.length + group.past.length }));
 	const matching = filtering ? folders.filter(folder => folder.rows > 0) : folders;
 	const busy = matching.filter(folder => folder.rows > 0).length;
 	const shown = all ? matching : matching.slice(0, Math.max(limit, busy));
@@ -233,7 +241,7 @@ export interface ProjectGroup {
 	project: Project;
 	/** Its pinned live sessions, then its other live ones in the sidebar's order. */
 	hosts: RosterHost[];
-	/** Its pinned past sessions, then its interrupted ones. */
+	/** Its pinned past sessions, then its interrupted and discarded ones. */
 	past: PastSession[];
 }
 
@@ -260,6 +268,7 @@ export function projectGroups(lists: SidebarSessions, projects: readonly Project
 		running: take(lists.running, hosts),
 		awaitingWork: take(lists.awaitingWork, hosts),
 		interrupted: take(lists.interrupted, past),
+		discarded: take(lists.discarded, past),
 		ended: lists.ended,
 	};
 	// A project's rows go by start time, as a workspace's do, so a status change leaves them in place.
@@ -279,7 +288,7 @@ export function listedViews(lists: SidebarSessions, projects: readonly ProjectGr
 		...projects.flatMap(group => [...live(group.hosts), ...saved(group.past)]),
 		...live(pinned.hosts),
 		...saved(pinned.past),
-		...groups.flatMap(group => live(group.hosts.filter(host => !awaitsScheduled(host)))),
+		...groups.flatMap(group => [...live(group.hosts.filter(host => !awaitsScheduled(host))), ...saved(group.past)]),
 		...groups.flatMap(group => live(group.hosts.filter(awaitsScheduled))),
 		...saved(pastRows(lists)),
 	];

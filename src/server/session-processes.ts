@@ -35,7 +35,7 @@ import type { LiveSessionProcesses, ProcessSettings, SessionProcess, SessionProc
 import type { AutoStop, Footprint, LoadReading, MemoryReading, Owner, ResourcesView, StrayReason } from "../shared/resources";
 import type { HostStatus } from "../shared/sessions";
 import { errorText } from "../json";
-import { decide, type Decision, type PolicyStray, type Stop, strayOwner } from "./memory-policy";
+import { decide, type Decision, type PolicyInput, type PolicyStray, roomFor, type Stop, strayOwner } from "./memory-policy";
 import { type Held, type KeptSample, namedIn } from "./resource-history";
 
 /** How long a stopped job gets to exit on SIGTERM before SIGKILL. */
@@ -97,8 +97,11 @@ export interface SessionProcessWatchDeps {
 	/** Stops each process that still runs under the start time it is listed with. */
 	stopProcesses(processes: Processes): Promise<void>;
 	sessions(): WatchedSession[];
-	/** Ends live session `instanceId` for the idle session stop: its omp stops, its worktree stays, and it becomes a past session. */
-	endSession(instanceId: string): Promise<void>;
+	/**
+	 * Ends live session `instanceId`'s omp. The idle session stop (`idle`) makes it a past session with its worktree kept;
+	 * a discard (`discard`) keeps its row in its workspace until opening it resumes it.
+	 */
+	endSession(instanceId: string, cause: "idle" | "discard"): Promise<void>;
 	/** When omp last wrote live session `instanceId`'s file, which starts its idle clock when this server first sees it settled; `null` with no file. */
 	lastWrittenAt(instanceId: string): number | null;
 	now(): number;
@@ -177,6 +180,8 @@ export class SessionProcessWatch {
 	#reading: MemoryReading | null = null;
 	/** What the memory policy answered the last sample. */
 	#decision: Decision | null = null;
+	/** What the memory policy was asked at the last sample, which {@link makeRoom} asks again. */
+	#input: PolicyInput | null = null;
 	/** The last load reading. */
 	#load: LoadReading | null = null;
 	/** The strays the last sample found. */
@@ -227,12 +232,39 @@ export class SessionProcessWatch {
 
 	/**
 	 * Whether work may start now: what the user starts always does, while unattended work, a routine's run or a scheduled
-	 * send, waits under any pressure but normal or under the load the memory policy holds for, with the reason it gives.
+	 * send, waits under any pressure but normal, with the sessions over 80% of memory, or under the
+	 * load the memory policy holds for, with the reason it gives. {@link makeRoom} is what a new session waits on.
 	 */
 	admit(kind: "interactive" | "unattended"): { go: true } | { go: false; reason: string } {
 		if (kind === "interactive") return { go: true };
 		const holds = this.#decision ? this.#decision.holdsUnattended : "Memory has not been read yet, so unattended work waits until it is.";
 		return holds === null ? { go: true } : { go: false, reason: holds };
+	}
+
+	/**
+	 * Makes room for a new session from a sample under {@link LIST_REUSE_MS} old: discards the idle sessions {@link roomFor}
+	 * names, then answers why the start waits, `null` when it may start. Before the first sample nothing waits.
+	 */
+	makeRoom(): Promise<string | null> {
+		const asked = this.#deps.now();
+		return this.#lane.run(async () => {
+			const last = this.#last;
+			if (!last || last.at <= asked - LIST_REUSE_MS) await this.#fresh();
+			const input = this.#input;
+			if (!input) return null;
+			const { discard, waits } = roomFor(input);
+			const results = await Promise.allSettled(discard.map(stop => this.#apply(stop, new Map())));
+			const made: AutoStop[] = [];
+			results.forEach((result, index) => {
+				const stop = discard[index]!;
+				if (result.status === "rejected") console.error(`omp-agents: discarding a session failed: ${errorText(result.reason)}`);
+				else made.push({ owner: stop.owner, at: input.now, memoryBytes: stop.memoryBytes, because: stop.because });
+			});
+			this.#stops = [...made, ...this.#stops].slice(0, KEPT_STOPS);
+			// The discarded sessions' memory is free once their omp exits, which the next sample reads.
+			if (made.length > 0) this.#last = null;
+			return waits;
+		});
 	}
 
 	/** The memory and load readings, who holds memory, what pressure stops next, the automatic stops, and why unattended work waits, from a sample under {@link LIST_REUSE_MS} old. */
@@ -354,7 +386,7 @@ export class SessionProcessWatch {
 		const strays = (this.#strays = this.#findStrays(keepers, table, listeners, live, now));
 		await this.#titleStrays(strays, table);
 		const heldForLoad = this.#decision?.heldForLoad ?? false;
-		const decision = (this.#decision = decide({
+		const input: PolicyInput = (this.#input = {
 			now,
 			reading,
 			load,
@@ -368,7 +400,8 @@ export class SessionProcessWatch {
 			})),
 			items: [...items.values()].map(item => ({ id: item.id, label: item.label, instanceIds: item.serves.map(session => session.instanceId), memoryBytes: item.memoryBytes, startedAt: item.startedAt, shared: item.shared })),
 			strays,
-		}));
+		});
+		const decision = (this.#decision = decide(input));
 		for (const item of items.values()) item.stopsAt = owner ? (decision.stopsAt.get(item.id) ?? null) : null;
 		// Only the owner stops what no one asked it to; a server that never holds the lock still ends the omps it started and no longer lists.
 		const applied = decision.stops.filter(stop => owner || (stop.kind === "stray" && stop.keeper.port === this.#deps.port && stop.because === "stray"));
@@ -442,7 +475,7 @@ export class SessionProcessWatch {
 
 	#apply(stop: Stop, items: ReadonlyMap<string, Item>): Promise<void> {
 		if (stop.kind === "item") return this.#stopTarget(items.get(stop.id)!.target);
-		if (stop.kind === "session") return this.#deps.endSession(stop.instanceId);
+		if (stop.kind === "session") return this.#deps.endSession(stop.instanceId, stop.because === "discard" ? "discard" : "idle");
 		return this.#deps.endStray(stop.keeper);
 	}
 

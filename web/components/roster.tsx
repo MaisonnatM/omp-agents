@@ -261,7 +261,7 @@ interface RosterProps {
 }
 
 /** How a routine's session ends once nothing waits on your review: it found nothing and ended itself, you archived it, or its work merged. */
-const REVIEWED_ENDS: Record<EndCause, boolean> = { self: true, user: true, merge: true, idle: false, memory: false };
+const REVIEWED_ENDS: Record<EndCause, boolean> = { self: true, user: true, merge: true, idle: false, memory: false, discard: false };
 
 interface PinnedGroupProps {
 	pinned: SidebarSessions["pinned"];
@@ -407,6 +407,7 @@ export function Roster({ workspaces, hosts, lists, projects, pinnedIds, groups, 
 				return (
 					<WorkspaceFolder key={cwd} folder={folder} name={workspaceName(cwdDisplay)} open={!collapsed.has(key)} onOpenChange={() => toggleGroup(key)}>
 						{folder.group.hosts.filter(host => !awaitsScheduled(host)).map(host => hostRow(host, false, false))}
+						{folder.group.past.map(session => pastRow(session, false, false))}
 					</WorkspaceFolder>
 				);
 			})}

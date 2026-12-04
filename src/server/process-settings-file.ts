@@ -11,7 +11,9 @@ export class ProcessSettingsFile extends ReducerFile<ProcessSettings, [ProcessSe
 			holds: "process settings",
 			empty: DEFAULT_PROCESS_SETTINGS,
 			reduce: (settings, next) =>
-				settings.stopIdleAfterMinutes === next.stopIdleAfterMinutes && settings.stopIdleSessionsAfterHours === next.stopIdleSessionsAfterHours ? settings : next,
+				settings.stopIdleAfterMinutes === next.stopIdleAfterMinutes && settings.stopIdleSessionsAfterHours === next.stopIdleSessionsAfterHours && settings.discardIdleAfterMinutes === next.discardIdleAfterMinutes
+					? settings
+					: next,
 			// The server that holds the owner lock stops processes by what another server's Settings saved.
 			shared: true,
 		});

@@ -63,6 +63,8 @@ export interface ProcessSettings {
 	stopIdleAfterMinutes: number | null;
 	/** null: never stop idle sessions' omp. */
 	stopIdleSessionsAfterHours: number | null;
+	/** null: never discard idle sessions. */
+	discardIdleAfterMinutes: number | null;
 }
 
 /** The idle stops the page offers, in minutes; `null` is off. */
@@ -71,12 +73,16 @@ export const STOP_IDLE_CHOICES = [null, 15, 30, 60, 120] as const;
 /** The idle session stops the page offers, in hours; `null` is off. */
 export const STOP_IDLE_SESSION_CHOICES = [null, 4, 12, 24, 72] as const;
 
-export const DEFAULT_PROCESS_SETTINGS: ProcessSettings = { stopIdleAfterMinutes: 30, stopIdleSessionsAfterHours: 12 };
+/** How long a session idles before it is discarded, in minutes, as the page offers it; `null` is off. */
+export const DISCARD_IDLE_CHOICES = [null, 10, 20, 30, 60] as const;
 
-/** Settings that name one of {@link STOP_IDLE_CHOICES} and one of {@link STOP_IDLE_SESSION_CHOICES}, as `processes.json` and `PUT /api/process-settings` hold them. */
+export const DEFAULT_PROCESS_SETTINGS: ProcessSettings = { stopIdleAfterMinutes: 30, stopIdleSessionsAfterHours: 12, discardIdleAfterMinutes: 20 };
+
+/** Settings that name one of {@link STOP_IDLE_CHOICES}, {@link STOP_IDLE_SESSION_CHOICES}, and {@link DISCARD_IDLE_CHOICES}, as `processes.json` and `PUT /api/process-settings` hold them. */
 export function parseProcessSettings(value: unknown): Parsed<ProcessSettings> {
 	if (!isObject(value)) return null;
 	const minutes = STOP_IDLE_CHOICES.find(choice => choice === value.stopIdleAfterMinutes);
 	const hours = STOP_IDLE_SESSION_CHOICES.find(choice => choice === value.stopIdleSessionsAfterHours);
-	return minutes === undefined || hours === undefined ? null : { ok: { stopIdleAfterMinutes: minutes, stopIdleSessionsAfterHours: hours } };
+	const discard = DISCARD_IDLE_CHOICES.find(choice => choice === value.discardIdleAfterMinutes);
+	return minutes === undefined || hours === undefined || discard === undefined ? null : { ok: { stopIdleAfterMinutes: minutes, stopIdleSessionsAfterHours: hours, discardIdleAfterMinutes: discard } };
 }

@@ -18,6 +18,8 @@ export const STRAY_SETTLE_MS = 60_000;
 export const PRIVATE_NOTICE_MS = 5 * 60_000;
 /** How long every session a process serves must have been idle before pressure stops it. */
 const IDLE_PROCESS_MS = 5 * 60_000;
+/** The share of the computer's memory the live sessions and their processes may hold before a start discards idle sessions or waits. */
+export const ADMIT_MEMORY_SHARE = 0.8;
 
 /** A live session with its clocks and omp's memory. */
 export interface PolicySession extends WatchedSession {
@@ -107,6 +109,28 @@ const WAITS: Record<Exclude<Pressure, "normal">, string> = {
 
 const LOAD_WAIT = "The computer is busy, so unattended work waits until its load eases.";
 
+const FULL_WAIT = `Sessions hold over ${ADMIT_MEMORY_SHARE * 100}% of memory and none is idle enough to discard, so new work waits until some ends.`;
+
+const PRESSURE_WAIT = "Memory is under pressure and no session is idle enough to discard, so new sessions wait until it eases.";
+
+/** What the live sessions and their jobs and services hold. */
+const committedOf = (input: PolicyInput): number => input.sessions.reduce((sum, session) => sum + session.memoryBytes, 0) + input.items.reduce((sum, item) => sum + item.memoryBytes, 0);
+
+/** Whether the live sessions and their processes hold more than {@link ADMIT_MEMORY_SHARE} of the computer's memory. */
+const overCommitted = (input: PolicyInput, committed = committedOf(input)): boolean => input.reading !== null && committed > input.reading.totalBytes * ADMIT_MEMORY_SHARE;
+
+/**
+ * The sessions a discard may end, oldest settled first: one this server started, not private (its end would delete it),
+ * idle with no subagent or scheduled check it waits on, and serving no job or service. A question it waits on keeps it
+ * `needs-input`, so it is never idle.
+ */
+function discardable(input: PolicyInput): PolicySession[] {
+	const serving = new Set(input.items.flatMap(item => item.instanceIds));
+	return input.sessions
+		.filter(session => session.stopsWhenIdle && !session.private && session.status === "idle" && !session.waitsOnWork && !serving.has(session.instanceId))
+		.toSorted((a, b) => a.settledSince - b.settledSince);
+}
+
 /** When the idle stop ends `item`: the setting's minutes after it started or the last session it serves went idle; `null` while one of them is busy. */
 function idleStopAt(item: PolicyItem, sessions: ReadonlyMap<string, PolicySession>, timeoutMs: number): number | null {
 	const serves = item.instanceIds.flatMap(id => sessions.get(id) ?? []);
@@ -163,6 +187,13 @@ export function decide(input: PolicyInput): Decision {
 			else if (session.private && deletesAt - PRIVATE_NOTICE_MS <= now) warnings.push({ sessionId: session.sessionId, title: session.title, deletesAt });
 		}
 	}
+	const discardMinutes = settings.discardIdleAfterMinutes;
+	if (discardMinutes !== null) {
+		const ending = new Set(stops.map(keyOf));
+		for (const session of discardable(input)) {
+			if (now - session.settledSince >= discardMinutes * 60_000 && !ending.has(keyOf({ kind: "session", instanceId: session.instanceId }))) stops.push(sessionStop(session, "discard"));
+		}
+	}
 	for (const stray of input.strays) if (stray.reason !== "foreign-live" && now - stray.firstSeen >= STRAY_GRACE_MS) stops.push(strayStop(stray, "stray"));
 
 	const stopping = new Set(stops.map(keyOf));
@@ -170,6 +201,33 @@ export function decide(input: PolicyInput): Decision {
 	if (pressure === "warn" || pressure === "critical") stops.push(...ladder.map(({ stop }) => stop));
 	const perCore = input.load ? input.load.average / input.load.cores : 0;
 	const heldForLoad = perCore >= (input.heldForLoad ? LOAD_RELEASE_PER_CORE : LOAD_HOLD_PER_CORE);
-	const holdsUnattended = pressure !== "normal" ? WAITS[pressure] : heldForLoad ? LOAD_WAIT : null;
+	const holdsUnattended = pressure !== "normal" ? WAITS[pressure] : overCommitted(input) ? FULL_WAIT : heldForLoad ? LOAD_WAIT : null;
 	return { pressure, stops, ladder: ladder.map(({ entry }) => entry), stopsAt, warnings, holdsUnattended, heldForLoad };
+}
+
+/** What a start does first: the idle sessions it discards, and why it then waits; `null` when it may start. */
+export interface Room {
+	discard: Stop[];
+	waits: string | null;
+}
+
+/**
+ * Makes room for a new session. With the live sessions and their processes over {@link ADMIT_MEMORY_SHARE} of memory,
+ * it discards {@link discardable} sessions, oldest settled first, until they fit; under warn or critical pressure, it
+ * discards every one settled for {@link IDLE_PROCESS_MS}, and at least one. The start waits while the sessions still do
+ * not fit, or while pressure stays with nothing to discard. Pressure that cannot be read holds no start the user makes.
+ */
+export function roomFor(input: PolicyInput): Room {
+	const pressure = input.reading?.pressure ?? "unknown";
+	const pressured = pressure === "warn" || pressure === "critical";
+	let committed = committedOf(input);
+	const discard: Stop[] = [];
+	for (const session of discardable(input)) {
+		const needed = overCommitted(input, committed) || (pressured && (discard.length === 0 || input.now - session.settledSince >= IDLE_PROCESS_MS));
+		if (!needed) break;
+		discard.push(sessionStop(session, "discard"));
+		committed -= session.memoryBytes;
+	}
+	const waits = overCommitted(input, committed) ? FULL_WAIT : pressured && discard.length === 0 ? PRESSURE_WAIT : null;
+	return { discard, waits };
 }

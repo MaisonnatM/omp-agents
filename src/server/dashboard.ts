@@ -28,7 +28,7 @@ import { SourceControl } from "../source-control";
 import { SettingsSync, syncStores, thisMachine } from "../settings-sync";
 import { listedRoutines, watchedKinds } from "../routines";
 import { SESSION_FORMATS } from "../session-formats";
-import type { ScheduledCheck, StartRequest, StartResult, View } from "../shared/sessions";
+import type { EndCause, ScheduledCheck, StartRequest, StartResult, View } from "../shared/sessions";
 import { nextSendTo } from "../shared/scheduled";
 import { inAppData } from "../shared/workspaces";
 import { Terminals } from "../terminals";
@@ -57,7 +57,7 @@ import { PreferencesFile } from "./preferences-file";
 import { ProcessSettingsFile } from "./process-settings-file";
 import { ResourceHistory } from "./resource-history";
 import type { SessionProcessWatch } from "./session-processes";
-import { sessionProcessWatch } from "./session-process-watch";
+import { RoomWaits, sessionProcessWatch } from "./session-process-watch";
 import { ReviewDrafts } from "./review-drafts";
 import { ReviewDraftsFile } from "./review-drafts-file";
 import type { RoutineRunner } from "./routine-runner";
@@ -74,7 +74,6 @@ import { dashboardRouteEnv } from "./dashboard-route-env";
 import type { SelfUpdate } from "./self-update";
 import { EndedWorktrees, endSession, restoreEndedWorktree } from "./session-end";
 import { SessionEnds } from "./session-ends";
-import type { EndCause } from "../shared/sessions";
 import { ProjectTrustFile } from "./project-trust-file";
 import { SessionFollowUps } from "./session-follow-ups";
 import { SessionRoutines } from "./session-routines";
@@ -178,6 +177,7 @@ export class Dashboard {
 	readonly #processWatch: SessionProcessWatch;
 	/** The private sessions the idle session stop deletes within five minutes, as the process watch last found them. */
 	#privateDeletes: PrivateDeleting[] = [];
+	readonly #roomWaits = new RoomWaits(() => this.#processWatch.makeRoom(), this.#stopping.signal);
 	/** The agents' changes the modules' inboxes set aside since the server started, the newest {@link MAX_SET_ASIDES}, which the bell lists. */
 	#setAsides: SetAsideChange[] = [];
 	readonly #startSession: (request: StartRequest) => Promise<StartResult>;
@@ -385,13 +385,13 @@ export class Dashboard {
 						if (sessions.bySessionId(sessionId) || files.pathOf(sessionId) !== null) return { ok: false, error: errorText(error) };
 					}
 				}
-			return worktrees.start(() => starter(request), request.kind === "new" && request.branch !== null);
+			return this.#roomWaits.admit(request).then(() => worktrees.start(() => starter(request), request.kind === "new" && request.branch !== null));
 		});
 		/** The live session that continues `sessionId`, else that session resumed; rejects when it does not resume. */
 		const reach = async (sessionId: string): Promise<LiveSession> => {
 			const live = sessions.bySessionId(sessionId);
 			if (live) return live;
-			const result = await worktrees.start(() => starter({ kind: "resume", sessionId }), false);
+			const result = await this.#roomWaits.admit({ kind: "resume", sessionId }).then(() => worktrees.start(() => starter({ kind: "resume", sessionId }), false));
 			if (!result.ok) throw new Error(`Cannot resume the session: ${result.error}`);
 			const resumed = sessions.get(result.instanceId);
 			if (!resumed) throw new Error("The session exited as it resumed.");
@@ -572,7 +572,7 @@ export class Dashboard {
 					processWatch: this.#processWatch,
 					processSettings: this.#processSettings,
 					resourceHistory: this.#resourceHistory,
-					waiting: () => [...this.#runner.waiting(), ...this.#scheduledRunner.waiting()].toSorted((a, b) => a.since - b.since),
+					waiting: () => [...this.#runner.waiting(), ...this.#scheduledRunner.waiting(), ...this.#roomWaits.waiting()].toSorted((a, b) => a.since - b.since),
 					knownWorkspaces: () => this.knownWorkspaces(),
 					workspaceCwds: () => this.#workspaceCwds(),
 					views: this.#views,

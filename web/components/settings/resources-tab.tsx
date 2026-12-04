@@ -20,6 +20,7 @@ const RUNG_LABEL: Record<LadderEntry["rung"], string> = {
 
 const BECAUSE_LABEL: Record<AutoStop["because"], string> = {
 	idle: "Idle",
+	discard: "Discarded while idle",
 	stray: "Unlisted",
 	normal: "Idle",
 	warn: "High pressure",
@@ -32,6 +33,7 @@ const WAITING_LABEL: Record<WaitingWork["kind"], string> = {
 	start: "Scheduled session",
 	message: "Scheduled message",
 	continue: "Automatic continue",
+	session: "New session",
 };
 
 function Now({ reading, load }: { reading: MemoryReading | null; load: LoadReading | null }) {

@@ -12,7 +12,12 @@ The dashboard shows the same lines in Settings › What's new.
 - A pull request that conflicts with its base now shows Merge conflict on its badge in the Pull requests list, instead of Rebase.
 - Agents now start a dev server as a background job instead of a named service, whose sandbox could not open your other repositories, so a yampa dev server failed to start from the Browser's Start dev server and from the design steps.
 - Behind the scenes: a decision record now keeps the choice to leave yampa's `.omp/` folder out of git, its worktrees reading it from the main checkout.
+- Behind the scenes: a capacity check, bun run capacity, measures each session's CPU and memory and estimates how many sessions this computer runs at once without lag.
 - In the Inbox, when the item you are reading leaves the list, after you validate it, answer it, or it stops waiting, the reader opens the next item instead of jumping back to the top.
+- Builds and test runs that agents start through the heavy-command queue now run at macOS background priority, wait while the machine's load is high, and keep one slot free for a command you are waiting on, so many sessions at once no longer make the dashboard lag.
+- A new yampa worktree now gets its packages faster and with about a quarter of the disk: agents skip the post-checkout `npm ci` and run `worktree-deps.py`, which clones the main checkout's `node_modules` copy-on-write, then installs only what differs.
+- A session that waits on you for 20 minutes, with no subagent, job, or service still running, is now discarded: its omp stops to free memory, its row stays in its workspace with a moon icon, and opening it picks it back up. Settings › Preferences › Discard idle sessions sets the minutes or turns it off.
+- When sessions hold over 80% of memory or memory is under pressure, a new session first discards the oldest idle ones, and waits, listed under Waiting in Settings › Resources, while there is still no room; routine runs now run at macOS background priority.
 
 ## 2026-12-03
 

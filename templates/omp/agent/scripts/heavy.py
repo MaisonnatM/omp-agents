@@ -7,9 +7,20 @@ Usage: heavy.py COMMAND [ARG ...]
 Every omp session on this computer shares the slots, so at most OMP_HEAVY_SLOTS heavy commands run at once,
 by default a third of the CPU cores and at least 1. A slot is an flock on a file in OMP_HEAVY_DIR, by default
 /tmp/omp-heavy-<uid>; the kernel releases it when this process ends, however it ends, so no slot goes stale.
-A waiter says once on stderr that it is queued and what holds the slots, and again when it gets one.
-A heavy command run inside another, which finds OMP_HEAVY_SLOT set, runs at once in its parent's slot.
-Exits with the command's status, 128 plus the signal's number when a signal ended it.
+A waiter says once on stderr that it is queued and why, and again when it gets a slot.
+Memory narrows the slots too: under memory warn one runs at a time, under critical or with less than
+OMP_HEAVY_MIN_FREE_GB (2) available none starts, and vitest gets one worker while memory is not normal.
+Load narrows them as well: no slot is taken while the 1-minute load average is above the core count times
+OMP_HEAVY_LOAD_FACTOR (1.5). OMP_HEAVY_LOAD_FILE names a file whose number stands in for that load, for tests.
+OMP_HEAVY_PRIORITY=foreground marks a command a person waits on: it skips the load wait and may also take one
+reserved slot that other callers, such as routines and subagents, never take.
+On macOS the command runs at background priority, `taskpolicy -b`, so its CPU and disk use yield to the
+sessions and the dashboard; OMP_HEAVY_QOS=default runs it at normal priority. A git command keeps normal
+priority, since a throttled git holding index.lock, a ref lock, or packed-refs.lock stalls other sessions'
+git, and the commands that run at background priority get GIT_OPTIONAL_LOCKS=0 so a git status inside a build
+leaves index.lock alone.
+A heavy command run inside another, which finds OMP_HEAVY_SLOT set, runs at once in its parent's slot and
+priority. Exits with the command's status, 128 plus the signal's number when a signal ended it.
 """
 
 from __future__ import annotations
@@ -17,12 +28,69 @@ from __future__ import annotations
 import fcntl
 import os
 import shlex
+import shutil
 import signal
 import subprocess
 import sys
 import time
 
 POLL_SECONDS = 0.5
+TASKPOLICY = "/usr/sbin/taskpolicy"
+# Available memory, as macOS's kern.memorystatus_level percent: under WARN_PERCENT one heavy command runs at a time,
+# under CRITICAL_PERCENT or the kernel's critical level none starts, and none starts with less than OMP_HEAVY_MIN_FREE_GB free.
+WARN_PERCENT = 20
+CRITICAL_PERCENT = 8
+
+
+def memory() -> tuple[str, float] | None:
+    """The pressure ("normal", "warn", "critical") and the GB available, or None where sysctl cannot say."""
+    try:
+        out = subprocess.run(
+            ["sysctl", "-n", "kern.memorystatus_vm_pressure_level", "kern.memorystatus_level", "hw.memsize"],
+            capture_output=True, text=True, timeout=2,
+        ).stdout.split()
+        kernel, percent, total = int(out[0]), int(out[1]), int(out[2])
+    except (OSError, ValueError, IndexError, subprocess.SubprocessError):
+        return None
+    available = total * percent / 100 / 2**30
+    if kernel >= 4 or percent < CRITICAL_PERCENT:
+        return "critical", available
+    if percent < WARN_PERCENT:
+        return "warn", available
+    return "normal", available
+
+
+def memory_slots(slots: int) -> tuple[int, str]:
+    """How many of the slots memory allows now, and why fewer when it does."""
+    reading = memory()
+    if reading is None:
+        return slots, ""
+    pressure, available = reading
+    floor = float(os.environ.get("OMP_HEAVY_MIN_FREE_GB") or 2)
+    if pressure == "critical" or available < floor:
+        return 0, f"memory {pressure}, {available:.1f} GB available"
+    if pressure == "warn":
+        return min(1, slots), f"memory warn, {available:.1f} GB available"
+    return slots, ""
+
+
+def load_ceiling() -> float:
+    raw = os.environ.get("OMP_HEAVY_LOAD_FACTOR", "").strip() or "1.5"
+    try:
+        factor = float(raw)
+    except ValueError:
+        factor = -1
+    if factor <= 0:
+        sys.exit(f"heavy: OMP_HEAVY_LOAD_FACTOR must be a number above 0, not {raw!r}")
+    return (os.cpu_count() or 1) * factor
+
+
+def load(override: str | None) -> float:
+    """The 1-minute load average, or the number in OMP_HEAVY_LOAD_FILE when that is set."""
+    if override:
+        with open(override) as file:
+            return float(file.read())
+    return os.getloadavg()[0]
 
 
 def slot_count() -> int:
@@ -46,14 +114,27 @@ def holders(directory: str, slots: int) -> str:
     return "\n".join(lines)
 
 
-def acquire(directory: str, slots: int, label: str) -> tuple[int, int]:
-    """Locks the first free slot, polling until one is; returns its index and the descriptor that holds it."""
+def acquire(directory: str, slots: int, label: str, foreground: bool) -> tuple[int, int]:
+    """Locks the first free slot it may take, polling until one is; returns its index and the descriptor that holds it.
+
+    Slot index `slots` is the reserved one, which only a foreground command takes."""
     os.makedirs(directory, exist_ok=True)
     # os.open descriptors are not inherited by the command, so only this process holds the slot.
-    fds = [os.open(os.path.join(directory, f"slot-{index}"), os.O_RDWR | os.O_CREAT, 0o644) for index in range(slots)]
+    fds = [os.open(os.path.join(directory, f"slot-{index}"), os.O_RDWR | os.O_CREAT, 0o644) for index in range(slots + 1)]
+    ceiling = None if foreground else load_ceiling()
+    load_file = os.environ.get("OMP_HEAVY_LOAD_FILE")
     queued_at = None
     while True:
-        for index, fd in enumerate(fds):
+        allowed, reason = memory_slots(slots)
+        candidates = list(enumerate(fds[:allowed]))
+        if foreground and allowed:
+            candidates.append((slots, fds[slots]))
+        elif ceiling is not None and candidates:
+            current = load(load_file)
+            if current > ceiling:
+                candidates = []
+                reason = f"load {current:.1f} is above {ceiling:g}"
+        for index, fd in candidates:
             try:
                 fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
             except BlockingIOError:
@@ -69,12 +150,31 @@ def acquire(directory: str, slots: int, label: str) -> tuple[int, int]:
             return index, fd
         if queued_at is None:
             queued_at = time.monotonic()
+            why = f"{reason}: {len(candidates)} of {slots} heavy slots open" if reason else f"all {slots} heavy slots are busy"
             print(
-                f"heavy: queued, all {slots} heavy slots are busy; {label} starts when one frees:\n{holders(directory, slots)}",
+                f"heavy: queued, {why}; {label} starts when one frees:\n{holders(directory, slots)}",
                 file=sys.stderr,
                 flush=True,
             )
         time.sleep(POLL_SECONDS)
+
+
+def is_git(args: list[str]) -> bool:
+    try:
+        first = shlex.split(args[0])[0] if len(args) == 1 else args[0]
+    except (ValueError, IndexError):
+        return False
+    return os.path.basename(first) == "git"
+
+
+def background(args: list[str]) -> bool:
+    """Whether the command runs at macOS background priority."""
+    return (
+        sys.platform == "darwin"
+        and os.environ.get("OMP_HEAVY_QOS") != "default"
+        and os.access(TASKPOLICY, os.X_OK)
+        and not is_git(args)
+    )
 
 
 def run(command: list[str], env: dict[str, str]) -> int:
@@ -103,11 +203,23 @@ def main(args: list[str]) -> int:
         return run(command, dict(os.environ))
     directory = os.environ.get("OMP_HEAVY_DIR") or f"/tmp/omp-heavy-{os.getuid()}"
     label = args[0] if len(args) == 1 else shlex.join(args)
+    foreground = os.environ.get("OMP_HEAVY_PRIORITY") == "foreground"
     try:
-        index, _fd = acquire(directory, slot_count(), label)
+        index, _fd = acquire(directory, slot_count(), label, foreground)
     except KeyboardInterrupt:
         return 130
-    return run(command, {**os.environ, "OMP_HEAVY_SLOT": str(index + 1)})
+    # Parallel slots share the cores, so vitest takes a third of them instead of its local default of half.
+    workers = "1" if (memory() or ("normal",))[0] != "normal" else "33%"
+    env = {"VITEST_MAX_WORKERS": workers, **os.environ, "OMP_HEAVY_SLOT": str(index + 1)}
+    if background(args):
+        # taskpolicy execs the command, so signals and the exit status are the command's own, but it exits 66
+        # rather than 127 when the command is missing.
+        if not shutil.which(command[0]):
+            print(f"heavy: command not found: {command[0]}", file=sys.stderr)
+            return 127
+        command = [TASKPOLICY, "-b", *command]
+        env = {"GIT_OPTIONAL_LOCKS": "0", **env}
+    return run(command, env)
 
 
 if __name__ == "__main__":

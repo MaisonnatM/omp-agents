@@ -232,7 +232,7 @@ function guard(c: Checkout, kind: Kind, what: string, ctx: ExtensionContext): st
 		return [
 			`${c.top} belongs to another omp session (session ${claim.session}, pid ${claim.pid}), which has uncommitted changes or an unfinished merge or rebase on ${label(c.head)} there.`,
 			`${what} would change that checkout under it.`,
-			"Do your work in a worktree of your own: `git worktree add -b <branch> ~/code/<repo>-wt/<topic> <parent>`.",
+			"Do your work in a worktree of your own: `git -c core.hooksPath=/dev/null worktree add -b <branch> ~/code/<repo>-wt/<topic> <parent>`, then `python3 ~/.omp/agent/scripts/worktree-deps.py ~/code/<repo>-wt/<topic>`.",
 			"This stays blocked while that session runs with changes there, however often you retry.",
 			`Only if the user tells you that session is done, delete ${join(c.gitDir, CLAIM)}, then retry.`,
 		].join(" ");
@@ -254,7 +254,7 @@ function guard(c: Checkout, kind: Kind, what: string, ctx: ExtensionContext): st
 	if (branch) {
 		return [
 			`${c.top} is the repository's main checkout, on its default branch \`${branch}\`.`,
-			"Create a worktree on a new branch (`git worktree add -b <branch> ~/code/<repo>-wt/<topic> <parent>`) and make the change there.",
+			"Create a worktree on a new branch (`git -c core.hooksPath=/dev/null worktree add -b <branch> ~/code/<repo>-wt/<topic> <parent>`, then `python3 ~/.omp/agent/scripts/worktree-deps.py ~/code/<repo>-wt/<topic>`) and make the change there.",
 			"Edits on the default branch stay blocked, however often you retry. When the user asked you to work in place, switch the main checkout to a branch (`git switch -c <branch>`), then retry the call.",
 		].join(" ");
 	}
