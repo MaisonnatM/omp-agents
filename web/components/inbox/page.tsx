@@ -7,14 +7,17 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { hashForSession, type LiveView, type RosterHost } from "../../../src/shared/sessions";
 import type { Workspace } from "../../../src/shared/workspaces";
 import { SizeProvider } from "@/lib/size-context";
-import { EVERY_STATUS, filteredInbox, filtersInbox, type InboxFilter, type InboxItem, inboxOptions, isUnread, NO_INBOX_FILTER, placeOf, type ReadState, statusKey, statusName, withDone, withOpened, withSnoozed } from "../../inbox-model";
+import { decodeInboxDisplay, EVERY_STATUS, filteredInbox, filtersInbox, type InboxFilter, type InboxItem, inboxOptions, isUnread, NO_INBOX_FILTER, placeOf, type ReadState, statusKey, statusName, unreadFirst, withDone, withOpened, withSnoozed } from "../../inbox-model";
+import { MenuSwitchItem } from "@/components/ui/menu";
+import { activityControl } from "../../activity";
+import { useStoredState } from "../../stored-state";
 import { useShowConversation } from "../../pane-store";
 import { type ModelList, UNREAD } from "../../reads";
 import { hashForPullRequests } from "../../routing";
 import { useShortcuts } from "../../shortcuts";
 import type { Inbox } from "../../use-inbox";
 import { useDashboardActions } from "../dashboard-context";
-import { ListFilterBar, NothingMatches, setField } from "../list-filter-bar";
+import { DisplayButton, ListFilterBar, NothingMatches, setField } from "../list-filter-bar";
 import { BarButton, CH_CLOSE, CH_NEXT, CH_PREVIOUS, DetailBar, ListSplit } from "../list-split";
 import { Header } from "../page-header";
 import { ViewConversation } from "../pane";
@@ -36,11 +39,16 @@ interface InboxPageProps {
 	workspaces: Workspace[];
 }
 
-export function InboxPage({ inbox: { items, marks, loaded, setMarks }, hosts, lastHosts, models, workspaces }: InboxPageProps) {
+export function InboxPage({ inbox: { items: waiting, withSnoozed: snoozedToo, marks, loaded, setMarks }, hosts, lastHosts, models, workspaces }: InboxPageProps) {
 	const { send, end } = useDashboardActions();
+	const [display, setDisplay] = useStoredState("omp-agents.inbox-display", decodeInboxDisplay, JSON.stringify);
+	const items = display.snoozed ? snoozedToo : waiting;
 	const [filter, setFilter] = useState<InboxFilter>(NO_INBOX_FILTER);
 	const filtering = filtersInbox(filter);
-	const listed = useMemo(() => (filtering ? filteredInbox(items, filter, marks) : items), [items, filter, filtering, marks]);
+	const listed = useMemo(() => {
+		const kept = filtering ? filteredInbox(items, filter, marks) : items;
+		return display.unreadFirst ? unreadFirst(kept, marks) : kept;
+	}, [items, filter, filtering, marks, display.unreadFirst]);
 	const filterRef = useRef<HTMLDivElement>(null);
 	// `undefined` opens the first item, as on arrival or once the open one stopped waiting; `null` closes the reader.
 	const [openKey, setOpenKey] = useState<string | null | undefined>(undefined);
@@ -137,6 +145,16 @@ export function InboxPage({ inbox: { items, marks, loaded, setMarks }, hosts, la
 						filtering={filtering}
 						controls={{ filter: "inbox.filter", clear: "inbox.filter.clear" }}
 						onClearAll={() => setFilter(NO_INBOX_FILTER)}
+						display={
+							<DisplayButton label="Display" control="inbox.display" active={display.snoozed || display.unreadFirst}>
+								<MenuSwitchItem {...activityControl("inbox.display.snoozed")} checked={display.snoozed} closeOnSelect={false} onCheckedChange={snoozed => setDisplay({ ...display, snoozed })}>
+									Show snoozed
+								</MenuSwitchItem>
+								<MenuSwitchItem {...activityControl("inbox.display.unread-first")} checked={display.unreadFirst} closeOnSelect={false} onCheckedChange={unreadFirst => setDisplay({ ...display, unreadFirst })}>
+									Show unread first
+								</MenuSwitchItem>
+							</DisplayButton>
+						}
 					/>
 				</SizeProvider>
 			</div>

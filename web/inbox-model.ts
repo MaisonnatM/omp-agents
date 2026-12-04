@@ -91,9 +91,25 @@ export function inboxItems(hosts: RosterHost[], repos: readonly RepoPullRequests
 	return items.sort((a, b) => rankOf(a) - rankOf(b) || b.since - a.since);
 }
 
-/** `items` less the ones `marks` marks done or snoozes past `now`. */
-export const shownItems = (items: readonly InboxItem[], { done, snoozed }: InboxMarks, now: number): InboxItem[] =>
-	items.filter(({ key }) => !done.includes(key) && !((snoozed[key] ?? 0) > now));
+/** `items` less the ones `marks` marks done or, unless `withSnoozed`, snoozes past `now`. */
+export const shownItems = (items: readonly InboxItem[], { done, snoozed }: InboxMarks, now: number, withSnoozed = false): InboxItem[] =>
+	items.filter(({ key }) => !done.includes(key) && (withSnoozed || !((snoozed[key] ?? 0) > now)));
+
+/** What the Inbox's **Display** shows, as Linear's does: the snoozed items too, and the unread items first. */
+export interface InboxDisplay {
+	snoozed: boolean;
+	unreadFirst: boolean;
+}
+
+export const DEFAULT_INBOX_DISPLAY: InboxDisplay = { snoozed: false, unreadFirst: false };
+
+export function decodeInboxDisplay(raw: string | null): InboxDisplay {
+	const value = parseJson(raw ?? "");
+	return isObject(value) ? { snoozed: value.snoozed === true, unreadFirst: value.unreadFirst === true } : DEFAULT_INBOX_DISPLAY;
+}
+
+/** `items` with the unread ones first, each part in its order. */
+export const unreadFirst = (items: readonly InboxItem[], marks: InboxMarks): InboxItem[] => [...items.filter(item => isUnread(item, marks)), ...items.filter(item => !isUnread(item, marks))];
 
 /** Whether `item` shows its unread dot: you have not opened it here and, for a finished turn, no look elsewhere read it. */
 export const isUnread = (item: InboxItem, { opened }: InboxMarks): boolean =>

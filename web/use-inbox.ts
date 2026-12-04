@@ -12,6 +12,8 @@ const NO_REPOS: RepoPullRequests[] = [];
 export interface Inbox {
 	/** The items waiting on you, less the ones done or snoozed, in the order to answer them. */
 	items: InboxItem[];
+	/** The same, snoozed ones included, for **Display › Show snoozed**. */
+	withSnoozed: InboxItem[];
 	marks: InboxMarks;
 	/** Whether the roster and the pull request list are read, so an empty list means nothing waits. */
 	loaded: boolean;
@@ -45,5 +47,6 @@ export function useInbox(hosts: RosterHost[], scope: string, connected: boolean)
 		if (loaded) setMarks(prev => keptMarks(prev, all, Date.now()));
 	}, [loaded, all, setMarks]);
 	const items = useMemo(() => shownItems(all, marks, now), [all, marks, now]);
-	return useMemo(() => ({ items, marks, loaded, setMarks }), [items, marks, loaded, setMarks]);
+	const withSnoozed = useMemo(() => shownItems(all, marks, now, true), [all, marks, now]);
+	return useMemo(() => ({ items, withSnoozed, marks, loaded, setMarks }), [items, withSnoozed, marks, loaded, setMarks]);
 }
