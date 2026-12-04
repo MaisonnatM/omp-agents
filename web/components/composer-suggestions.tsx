@@ -10,6 +10,7 @@ import { cn } from "@/lib/utils";
 import { activityControl } from "../activity";
 import { modHeld } from "../shortcuts";
 import { Kbd } from "./kbd";
+import { Tooltip } from "./ui/tooltip";
 
 const NONE: ReadonlySet<string> = new Set();
 
@@ -88,16 +89,23 @@ function SuggestionRow({ label, index, active, marked, optionId, registerItem, o
 			onClick={event => onPick(modHeld(event))}
 			className={cn(
 				"relative flex h-7 cursor-pointer items-center gap-2 px-2 text-[13px] transition-colors duration-100",
-				active || marked ? "text-foreground" : "text-muted-foreground",
+				// Full strength while highlighted or marked; 70% at rest keeps the prompts readable (4.5:1) yet quieter than the reply.
+				active || marked ? "text-foreground" : "text-foreground/70",
 			)}
 			style={{ fontVariationSettings: fontWeights.normal }}
 		>
 			<CornerIcon aria-hidden="true" size={13} className="shrink-0 opacity-60" />
-			<span className="min-w-0 flex-1 truncate">{label}</span>
+			<Tooltip content={label}>
+				<span className="min-w-0 flex-1 truncate">{label}</span>
+			</Tooltip>
 			<Kbd
 				aria-hidden="true"
 				size="sm"
-				className={cn("transition-opacity duration-100", marked ? "bg-foreground text-background" : "text-current", active || marked ? "opacity-100" : "opacity-0")}
+				className={cn(
+					"transition-opacity duration-100",
+					marked ? "bg-foreground text-background shadow-none dark:bg-foreground dark:shadow-none" : "text-current",
+					active || marked ? "opacity-100" : "opacity-0",
+				)}
 			>
 				{index + 1}
 			</Kbd>
@@ -200,8 +208,8 @@ export function useSuggestions({ prompts, draft, onSend, onFill }: SuggestionOpt
 			onMouseEnter={handlers.onMouseEnter}
 			onMouseMove={handlers.onMouseMove}
 			onMouseLeave={handlers.onMouseLeave}
-			// -mx-2 lines each row's arrow up with the reply's text; -mt-6 takes back most of the transcript's gap, so the list reads as the reply's own.
-			className="relative -mx-2 -mt-6 flex flex-col"
+			// -mx-2 lines each row's arrow up with the reply's text; -mt-2 pulls the list toward the reply without reaching into its action bar.
+			className="relative -mx-2 -mt-2 flex flex-col"
 		>
 			<FluidHoverHighlight hover={hover} className={shape.bg} />
 			{prompts.map((text, index) => (
