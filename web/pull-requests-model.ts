@@ -24,8 +24,8 @@ export const MOVES: Record<MoveId, Move> = {
 	review: { label: "Review", group: "Your move", actions: ["review"] },
 	merge: { label: "Merge", group: "Your move", actions: [] },
 	"fix-ci": { label: "Fix CI", group: "Your move", actions: ["fix-ci"] },
-	// Conflicts rank before failing checks, so a pull request with both is a rebase; one session fixes both.
-	rebase: { label: "Rebase", group: "Your move", actions: ["fix-ci-and-conflicts", "resolve-conflicts"] },
+	// Conflicts rank before failing checks, so a pull request with both shows its merge conflict; one session fixes both.
+	rebase: { label: "Merge conflict", group: "Your move", actions: ["fix-ci-and-conflicts", "resolve-conflicts"] },
 	reply: { label: "Reply", group: "Your move", actions: ["address-comments"] },
 	answer: { label: "Answer", group: "Agent on it", actions: [] },
 	agent: { label: "Working", group: "Agent on it", actions: [] },
