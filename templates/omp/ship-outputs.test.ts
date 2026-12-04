@@ -77,7 +77,7 @@ const github = (open: object[], changed = ["src/a.ts"]): Exec => (command, args)
 };
 
 const CONTRACT = { goal: "Ship it.", files_to_change: ["src/a.ts"], done_when: ["bun test passes"] };
-const IMPLEMENTED = { implement: { files_changed: ["src/a.ts"], checks_run: [{ command: "bun test", result: "3 pass, 0 fail" }] } };
+const IMPLEMENTED = { implement: { files_changed: ["src/a.ts"], checks_run: [{ command: "bun test", result: "3 pass, 0 fail" }], logic_review: [{ finding: "null user crashes the header", verdict: "fixed" }] } };
 
 async function implementing(exec: Exec) {
 	const ship = session(exec);
@@ -88,7 +88,7 @@ async function implementing(exec: Exec) {
 
 describe("stage outputs", () => {
 	test("advancing needs the output of the stage before it, and names its fields", () => {
-		expect(missingOutput("draft_pr", "implement", {})?.argument).toBe("{implement: {files_changed: [repository-relative paths], checks_run: [{command, result}]}}");
+		expect(missingOutput("draft_pr", "implement", {})?.argument).toBe("{implement: {files_changed: [repository-relative paths], checks_run: [{command, result}], logic_review: [{finding, verdict: fixed | dismissed | deferred}], empty when the logic review found nothing}}");
 		expect(missingOutput("live", "ready_gate", undefined)?.stage).toBe("ready_gate");
 		expect(missingOutput("draft_pr", "implement", IMPLEMENTED)).toBeUndefined();
 	});
@@ -109,8 +109,9 @@ describe("stage outputs", () => {
 	});
 
 	test.each([
-		[{ implement: { files_changed: ["../outside.ts"], checks_run: [{ command: "bun test", result: "ok" }] } }, "output.implement.files_changed"],
-		[{ implement: { files_changed: ["src/a.ts"], checks_run: [] } }, "output.implement.checks_run"],
+		[{ implement: { files_changed: ["../outside.ts"], checks_run: [{ command: "bun test", result: "ok" }], logic_review: [] } }, "output.implement.files_changed"],
+		[{ implement: { files_changed: ["src/a.ts"], checks_run: [], logic_review: [] } }, "output.implement.checks_run"],
+		[{ implement: { files_changed: ["src/a.ts"], checks_run: [{ command: "bun test", result: "ok" }] } }, "output.implement.logic_review"],
 		[{ draft_pr: { pr: 7, url: "https://github.com/o/r/pull/8" } }, "output.draft_pr: must be the URL of PR `pr`"],
 		[{ plan: {} }, "output"],
 	])("an invalid output %j is refused naming %s", async (output, field) => {

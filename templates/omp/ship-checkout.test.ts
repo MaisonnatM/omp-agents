@@ -77,7 +77,7 @@ function session(cwd: string, input: Record<string, unknown>) {
 				{ type: "message", message: { role: "assistant", content: [{ type: "toolCall", id: "check", arguments: input }] } },
 				{ type: "message", message: { role: "toolResult", toolName: "bash", toolCallId: "check" } },
 			);
-			return call({ stage: "draft_pr", output: { implement: { files_changed: ["src/a.ts"], checks_run: [{ command: "bun test", result: "1 pass" }] } } });
+			return call({ stage: "draft_pr", output: { implement: { files_changed: ["src/a.ts"], checks_run: [{ command: "bun test", result: "1 pass" }], logic_review: [] } } });
 		},
 	};
 }

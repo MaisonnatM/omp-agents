@@ -179,7 +179,7 @@ export interface ReviewOutput {
 
 /** What each finished stage produced, recorded by the call that leaves it; the plan's output is the contract. */
 export interface StageOutputs {
-	implement?: { files_changed: string[]; checks_run: CheckRun[] };
+	implement?: { files_changed: string[]; checks_run: CheckRun[]; logic_review: ReviewVerdict[] };
 	draft_pr?: { pr: number; url: string };
 	interface_review?: ReviewOutput;
 	thermonuclear?: ReviewOutput;
@@ -189,7 +189,7 @@ export type OutputStage = keyof StageOutputs;
 
 /** The fields of each stage's output, as a refusal names them. */
 const OUTPUT_FIELDS: Record<OutputStage, string> = {
-	implement: "files_changed: [repository-relative paths], checks_run: [{command, result}]",
+	implement: "files_changed: [repository-relative paths], checks_run: [{command, result}], logic_review: [{finding, verdict: fixed | dismissed | deferred}], empty when the logic review found nothing",
 	draft_pr: "pr: <number>, url: <the PR's URL>",
 	interface_review: "verdicts: [{finding, verdict: fixed | dismissed | deferred}], empty when the review was skipped or found nothing",
 	thermonuclear: "verdicts: [{finding, verdict: fixed | dismissed | deferred}], empty when the review was skipped or found nothing",

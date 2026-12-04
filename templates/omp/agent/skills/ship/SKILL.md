@@ -19,7 +19,7 @@ If `~/.omp/agent/docs/git-workflow.md` exists, read it before opening a PR or cr
 ```mermaid
 flowchart TD
   ticket["1. Ticket"] --> plan["2. Plan<br/>grill, arena, critic"]
-  plan --> implement["3. Implement"]
+  plan --> implement["3. Implement<br/>logic review"]
   implement --> draft["4. Draft PR"]
   draft --> ui["5. Interface review<br/>if .omp/ui-paths matches"]
   ui --> tn["6. Thermonuclear<br/>unless .omp/review-paths skips it"]
@@ -84,8 +84,12 @@ flowchart TD
    Then give a fresh `poteto-agent-codex` the diff against the base and `local://recent-patterns.md`, read-only, with one job: for each layer the diff adds code to, open the newest listed commit or decision touching that layer and report each place the diff does it the older way, citing that commit and the file it changed.
    The plan names layers; only the diff shows gates, error handling and helper functions, so this pass runs on every diff that touches backend code, such as Python, API routes, services, repositories, models or migrations, fast path included, and on every other diff outside the fast path.
    Fix each finding inside `files_to_change`, and report the rest open.
+   Then run the logic review on every diff that changes code, fast path included; skip it only when the diff changes nothing but docs, copy, or styles, and say so in one line of the report.
+   Spawn one fresh `poteto-agent-codex`, read-only, so a model family other than the one that wrote the code reads it; give it only the checkout's path, the base branch, and the absolute path of `logic-review.md` beside this file, with the instruction to read and follow that file; never pass the conversation or paraphrase the brief.
+   It hunts the bugs PR bots such as Cursor Bugbot report after the push: wrong logic, unhandled edge cases, races, and callers or copies the diff left out of step, which were most of the bot threads that sent PRs back to `fix_comments`.
+   Verify each finding against the code, fix the real ones inside `files_to_change`, and keep each finding's verdict, `fixed`, `dismissed` with a one-line reason, or `deferred`, for the `logic_review` output below.
    Run smoke checks and required tests once in the parent, with bash in this session, and quote each check's result line in the report: `ship_stage` refuses `draft_pr` and `ready_gate` until a test, typecheck, or lint command exits 0 here after the last edit, write, or subagent, and refuses a call made in the same batch as a check, so wait for the check's result before recording the stage.
-   Commit, then call `ship_stage({stage:"draft_pr", output:{implement:{files_changed, checks_run}}})`, with `files_changed` the repository-relative paths the branch changes and `checks_run` one `{command, result}` per check, `result` its quoted result line; advancing to each stage from here on needs the output of the stage before it, and the refusal names the missing fields.
+   Commit, then call `ship_stage({stage:"draft_pr", output:{implement:{files_changed, checks_run, logic_review}}})`, with `files_changed` the repository-relative paths the branch changes, `checks_run` one `{command, result}` per check, `result` its quoted result line, and `logic_review` one `{finding, verdict}` per logic review finding, empty when it found none or was skipped; advancing to each stage from here on needs the output of the stage before it, and the refusal names the missing fields.
    With a `test_first`, it refuses until a branch commit changing only that test comes before the first commit changing code, and says how to reorder the commits; it also refuses while the branch changes files outside `files_to_change`, and names them.
    When an open PR already exists for the branch, `ship_stage` says so and records it as the run's PR with its output: push the branch and skip `gh pr create`.
 4. **Draft PR.** Push the branch, then open a DRAFT PR with `gh pr create --draft`.
