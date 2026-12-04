@@ -13,7 +13,9 @@ OMP_HEAVY_MIN_FREE_GB (2) available none starts, and vitest gets one worker whil
 Load narrows them as well: no slot is taken while the 1-minute load average is above the core count times
 OMP_HEAVY_LOAD_FACTOR (1.5). OMP_HEAVY_LOAD_FILE names a file whose number stands in for that load, for tests.
 OMP_HEAVY_PRIORITY=foreground marks a command a person waits on: it skips the load wait and may also take one
-reserved slot that other callers, such as routines and subagents, never take.
+reserved slot that other callers, such as routines and subagents, never take. When OMP_HEAVY_PRIORITY is unset,
+a command whose PI_SESSION_ID a dashboard lists in a focused-<port> file in OMP_HEAVY_DIR, as a session one of
+its windows shows, runs as foreground too.
 On macOS the command runs at background priority, `taskpolicy -b`, so its CPU and disk use yield to the
 sessions and the dashboard; OMP_HEAVY_QOS=default runs it at normal priority. A git command keeps normal
 priority, since a throttled git holding index.lock, a ref lock, or packed-refs.lock stalls other sessions'
@@ -159,6 +161,27 @@ def acquire(directory: str, slots: int, label: str, foreground: bool) -> tuple[i
         time.sleep(POLL_SECONDS)
 
 
+def focused(directory: str) -> bool:
+    """Whether a dashboard window shows this command's session, which that dashboard lists in a focused-<port> file."""
+    session = os.environ.get("PI_SESSION_ID", "").strip()
+    if not session:
+        return False
+    try:
+        names = os.listdir(directory)
+    except OSError:
+        return False
+    for name in names:
+        if not name.startswith("focused-"):
+            continue
+        try:
+            with open(os.path.join(directory, name), encoding="utf-8") as file:
+                if session in file.read().split():
+                    return True
+        except OSError:
+            continue
+    return False
+
+
 def is_git(args: list[str]) -> bool:
     try:
         first = shlex.split(args[0])[0] if len(args) == 1 else args[0]
@@ -203,7 +226,8 @@ def main(args: list[str]) -> int:
         return run(command, dict(os.environ))
     directory = os.environ.get("OMP_HEAVY_DIR") or f"/tmp/omp-heavy-{os.getuid()}"
     label = args[0] if len(args) == 1 else shlex.join(args)
-    foreground = os.environ.get("OMP_HEAVY_PRIORITY") == "foreground"
+    priority = os.environ.get("OMP_HEAVY_PRIORITY", "").strip()
+    foreground = priority == "foreground" if priority else focused(directory)
     try:
         index, _fd = acquire(directory, slot_count(), label, foreground)
     except KeyboardInterrupt:
