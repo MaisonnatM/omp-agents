@@ -28,12 +28,11 @@
   The transcript leaves the block out of the reply, and so does its copy button; the chat lists the prompts under the reply, numbered, while nothing else waits on you: no turn runs and no question is open.
   Their keys work from the composer while its draft is empty.
   Press a prompt's number to send it at once.
-  With two or more prompts, 0 sends them all as a single message, a Markdown list in list order, and so does a click on the **All of them** row under them.
   ↓ moves a highlight into the list and ↑ back out; Enter sends the highlighted prompt, Tab puts it in the composer to edit first, and Esc drops the highlight.
-  A click sends it too.
-  Hovering or highlighting a prompt shows its keys, ↩ to send, ⇥ to edit, and ⌘ (Ctrl off macOS) with a click to mark, and a pencil button that puts it in the composer to edit first, like Tab.
+  A click puts it in the composer to edit and send yourself.
+  Hovering or highlighting a prompt shows its keys, ↩ to send, ⇥ to edit, and ⌘ (Ctrl off macOS) with a click to mark.
   Cmd+click (Ctrl+click off macOS) marks a prompt without sending it.
-  A click or a number then sends the marked prompts plus that one as a single message, a Markdown list when it holds more than one.
+  A number then sends the marked prompts plus that one as a single message, a Markdown list when it holds more than one, and a click puts the same text in the composer.
   Enter sends them plus the highlighted prompt, if any, and Tab puts the same text in the composer instead.
   Esc clears the marks along with the highlight.
   Typing gives the keys back to the composer, and clearing the draft gives them to the list again; the next prompt you send ends it.

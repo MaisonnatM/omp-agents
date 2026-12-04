@@ -12,7 +12,6 @@ import { cn } from "@/lib/utils";
 import { activityControl } from "../activity";
 import { chordLabel, IS_MAC, modHeld } from "../shortcuts";
 import { Kbd } from "./kbd";
-import { QUICK_TOOLTIP_DELAY, Tooltip } from "@/components/ui/tooltip";
 
 const NONE: ReadonlySet<string> = new Set();
 const SEND_KEY = chordLabel({ key: "Enter" });
@@ -25,10 +24,9 @@ export function chosenText(prompts: readonly string[], marked: ReadonlySet<strin
 	return chosen.length === 1 ? chosen[0] : chosen.map(text => `- ${text}`).join("\n");
 }
 
-/** What a key does to the list: send or fill the marks plus row `index`, send every row, move the highlight to `to`, or clear both. */
+/** What a key does to the list: send or fill the marks plus row `index`, move the highlight to `to`, or clear both. */
 export type SuggestionKey =
 	| { kind: "send"; index: number | null }
-	| { kind: "send-all" }
 	| { kind: "fill"; index: number | null }
 	| { kind: "move"; to: number | null }
 	| { kind: "clear" };
@@ -44,15 +42,11 @@ interface ListState {
 	marked: boolean;
 }
 
-/**
- * The list's action for `event`, or null to leave the key to the composer. A digit takes Shift, since some layouts type
- * digits with it; 0 sends every row once there are two.
- */
+/** The list's action for `event`, or null to leave the key to the composer. A digit takes Shift, since some layouts type digits with it. */
 export function suggestionKey(event: KeyPress, { open, count, active, marked }: ListState): SuggestionKey | null {
 	if (!open || event.altKey || event.metaKey || event.ctrlKey || event.nativeEvent.isComposing) return null;
 	const numbered = /^[1-9]$/.test(event.key) ? Number(event.key) - 1 : null;
 	if (numbered !== null && numbered < count) return { kind: "send", index: numbered };
-	if (event.key === "0" && count > 1) return { kind: "send-all" };
 	if (event.shiftKey) return null;
 	if (event.key === "ArrowDown") return { kind: "move", to: active === null ? 0 : Math.min(active + 1, count - 1) };
 	if (event.key === "ArrowUp") return active === null ? null : { kind: "move", to: active === 0 ? null : active - 1 };
@@ -135,10 +129,8 @@ interface SuggestionRowProps {
 	marked: boolean;
 	optionId: string;
 	registerItem: (index: number, element: HTMLElement | null) => void;
-	/** Takes the row, or toggles its mark when `mark`. */
+	/** Puts the row, with the marked ones, in the composer, or toggles its mark when `mark`. */
 	onPick: (mark: boolean) => void;
-	/** Puts the row, with the marked ones, in the composer to edit first. */
-	onEdit: () => void;
 }
 
 /**
@@ -146,8 +138,7 @@ interface SuggestionRowProps {
  * as `MenuItem` does, since an inline ref callback would re-register every render and keep the hook's measurement pass
  * from ever settling.
  */
-function SuggestionRow({ label, index, active, marked, optionId, registerItem, onPick, onEdit }: SuggestionRowProps) {
-	const PencilIcon = useIcon("pencil");
+function SuggestionRow({ label, index, active, marked, optionId, registerItem, onPick }: SuggestionRowProps) {
 	const isTouch = useIsTouch();
 	const ref = useRef<HTMLDivElement>(null);
 
@@ -167,7 +158,7 @@ function SuggestionRow({ label, index, active, marked, optionId, registerItem, o
 			className={active || marked ? "text-foreground" : "text-muted-foreground"}
 			covered={active || isTouch}
 		>
-			{/* On the highlighted row: the keys that send, edit, or mark it, then the edit button. */}
+			{/* On the highlighted row: the keys that send, edit, or mark it. */}
 			<span
 				aria-hidden="true"
 				className={cn(
@@ -179,25 +170,6 @@ function SuggestionRow({ label, index, active, marked, optionId, registerItem, o
 				<Kbd size="sm">{EDIT_KEY}</Kbd> edit
 				<Kbd size="sm">{MARK_KEY}</Kbd>click mark
 			</span>
-			<Tooltip content="Edit before sending" shortcut={[EDIT_KEY]} delayDuration={QUICK_TOOLTIP_DELAY}>
-			<button
-				{...activityControl("composer-suggestions.edit")}
-				type="button"
-				aria-label={`Edit: ${label}`}
-				onMouseDown={event => event.preventDefault()}
-				onClick={event => {
-					event.stopPropagation();
-					onEdit();
-				}}
-				className={cn(
-					"flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-hover hover:text-foreground",
-					"cursor-pointer outline-none transition-opacity duration-80",
-					isTouch || active ? "opacity-100" : "opacity-0",
-				)}
-			>
-				<PencilIcon size={13} className="icon-shapes:stroke-[2.5]" />
-			</button>
-			</Tooltip>
 		</Row>
 	);
 }
@@ -263,10 +235,6 @@ export function useSuggestions({ prompts, draft, onSend, onFill }: SuggestionOpt
 		clear();
 		deliver(chosenText(prompts, marked, index));
 	};
-	const sendAll = (): void => {
-		clear();
-		onSend(chosenText(prompts, new Set(prompts), null));
-	};
 	const onKeyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
 		const action = suggestionKey(event, { open, count: prompts.length, active: activeIndex, marked: prompts.some(text => marked.has(text)) });
 		if (!action) return;
@@ -274,8 +242,6 @@ export function useSuggestions({ prompts, draft, onSend, onFill }: SuggestionOpt
 		switch (action.kind) {
 			case "send":
 				return take(action.index, onSend);
-			case "send-all":
-				return sendAll();
 			case "fill":
 				return take(action.index, onFill);
 			case "move":
@@ -325,24 +291,10 @@ export function useSuggestions({ prompts, draft, onSend, onFill }: SuggestionOpt
 						marked={marked.has(text)}
 						optionId={`${listId}-${index}`}
 						registerItem={registerItem}
-						onPick={mark => (mark ? toggleMark(text) : take(index, onSend))}
-						onEdit={() => take(index, onFill)}
+						onPick={mark => (mark ? toggleMark(text) : take(index, onFill))}
 					/>
 				))}
 			</div>
-			{/* 0's row, which sends every prompt. It stays out of the listbox and the fluid hover: it is a hint, not an
-			option, and the hover's gap click would send the nearest prompt instead. */}
-			{prompts.length > 1 && (
-				<Row
-					{...activityControl("composer-suggestions.send-all")}
-					aria-hidden="true"
-					onClick={sendAll}
-					sendKey={0}
-					marked={false}
-					label="All of them"
-					className="text-muted-foreground hover:text-foreground"
-				/>
-			)}
 		</motion.div>
 	);
 	return {
