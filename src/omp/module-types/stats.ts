@@ -53,9 +53,9 @@ export interface StatsSync {
 	lastSyncedAt: number | null;
 	error: string | null;
 }
-/** omp-stats' live ingest (src/live.ts): `start` syncs every session file, then watches them; both are idempotent. */
+/** omp-stats' live ingest (src/live.ts): `start` syncs every session file, then watches them; `subscribe` hears each status change. */
 export interface StatsLiveModule {
-	statsLive(): { start(): void; stop(): void; status(): { sync: StatsSync } };
+	statsLive(): { start(): void; subscribe(listener: (status: { sync: StatsSync }) => void): () => void };
 }
 /** omp-stats' database (src/db.ts): `~/.omp/stats.db`, under omp's config root, opened once. */
 export interface StatsDbModule {

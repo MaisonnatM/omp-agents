@@ -1,7 +1,7 @@
 # Analytics
 
 omp-stats owns omp's request history in `~/.omp/stats.db`, under omp's config root.
-`src/omp/stats.ts` starts `statsLive()` on its first read, which the provider check (see [Notifications](notifications.md)) makes at startup; it syncs every session transcript, watches for changes, and resyncs every five minutes until the server stops it on shutdown.
+`src/omp/stats.ts` starts `statsLive()` on its first read, which the provider check (see [Notifications](notifications.md)) makes at startup, on its own thread in `src/omp/stats-ingest-worker.ts`, so parsing transcripts and writing the database never block the server; it syncs every session transcript, watches for changes, and resyncs every five minutes until the server stops the thread on shutdown, and the thread posts each sync status back for the Analytics page.
 The dashboard calls omp-stats' rollup-aware total, model, agent-type, and tool reads from the selected range's cutoff, then groups request rows by session file for the top sessions.
 omp-stats' `getTimeRangeConfig` gives each range's cutoff and bucket, except `today`, which starts at the server's local midnight with hourly buckets.
 `Dashboard` owns a `ForeignUsage` index in `src/foreign/usage.ts`, which refreshes Claude Code's and Codex's transcripts on each Analytics read.

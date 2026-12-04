@@ -6,6 +6,7 @@ The dashboard shows the same lines in Settings › What's new.
 ## 2026-12-04
 
 - Your pull request no longer shows **Reply** when every open thread from a person ends with your own answer: it waits on the reviewer, so it shows as in review. The ship workflow skips those threads too, and after answering a reviewer who requested changes, the agent asks them for a new review on GitHub.
+- The dashboard now reads your omp sessions into the Analytics stats on a separate thread, so the screen no longer freezes for a moment while it writes them.
 - When a person reviews your pull request, the ship skill no longer drafts a reply to a thread that waits on the reviewer's answer, and after making a change they asked for it replies, then asks them on GitHub to review again.
 - The ship status no longer shows "Reply to reviewers" for a thread where you wrote the last comment, or for a reviewer who asked for changes and whom you already asked to review again.
 - Behind the scenes: the starter kit's reviews and plans now run on Claude Fable 5.2 instead of 5.1.
