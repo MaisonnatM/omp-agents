@@ -4,7 +4,7 @@ import { useCallback, useRef, useState } from "react";
 
 /**
  * Measured layout height for one of the composer's collapsible regions
- * (attachments, queue, suggestions).
+ * (attachments, queue).
  *
  * These animate to a self-measured PIXEL height rather than `height: "auto"`:
  * framer resolves an "auto" target from the element's *visual* (transformed)

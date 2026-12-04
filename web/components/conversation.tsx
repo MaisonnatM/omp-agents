@@ -1,4 +1,5 @@
 import { type KeyboardEvent, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import type { ModelOption } from "../../src/shared/models";
 import type { Delivery, LiveView, RosterHost } from "../../src/shared/sessions";
 import type { ContextAction } from "../../src/shared/session-controls";
@@ -207,8 +208,10 @@ function LiveConversation({
 	}, "Could not schedule the message");
 	// What the finished turn suggests sending next, offered once nothing else waits on the user. Filtered to none the composer would hold back.
 	const turnSuggestions = useNextSuggestions(view, working);
+	// The transcript's spot under the last reply, where the list renders through a portal, so the memoized transcript does not render again for each keystroke.
+	const [suggestionSlot, setSuggestionSlot] = useState<HTMLDivElement | null>(null);
 	const suggestions = useSuggestions({
-		prompts: writable && requests.length === 0 ? turnSuggestions.filter(text => blockedShortcut(text, shell) === null) : [],
+		prompts: writable && requests.length === 0 && !trajectory ? turnSuggestions.filter(text => blockedShortcut(text, shell) === null) : [],
 		draft,
 		onSend: sendText,
 		onFill: text => {
@@ -319,8 +322,9 @@ function LiveConversation({
 			{trajectory ? (
 				<Trajectory view={view} />
 			) : (
-				<Transcript view={view} working={working} fork={fork} onFork={isPrivate ? undefined : onFork} onEdit={switchable ? editPrompt : undefined} empty={empty} threads={isPrivate ? undefined : threads} />
+				<Transcript view={view} working={working} fork={fork} onFork={isPrivate ? undefined : onFork} onEdit={switchable ? editPrompt : undefined} empty={empty} threads={isPrivate ? undefined : threads} suggestionSlot={setSuggestionSlot} />
 			)}
+			{suggestionSlot && createPortal(suggestions.list, suggestionSlot)}
 			<div className="conversation-lane relative px-3 pb-3">
 				{requests[0] && (
 					<UserRequestCard
@@ -434,7 +438,6 @@ function LiveConversation({
 								/>
 							</>
 						}
-						afterActions={suggestions.list}
 					/>
 				</ComposerEditor>
 				{directCommand && !completion.popup && <ComposerNote text={directCommand} />}

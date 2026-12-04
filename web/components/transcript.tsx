@@ -253,6 +253,8 @@ interface TranscriptProps {
 	empty?: ReactNode;
 	/** Starting and opening threads on the replies; omitted where the session cannot have threads, which leaves out their buttons and chips. */
 	threads?: TranscriptThreads;
+	/** Takes the spot under the last reply where the conversation renders that reply's suggested prompts. */
+	suggestionSlot?: (element: HTMLDivElement | null) => void;
 }
 
 /** What a transcript's replies need for their threads. */
@@ -379,7 +381,7 @@ export function rowCacheFor(cache: RowCache | null, inputs: readonly unknown[]):
  * chat history, so a streamed token redoes the last turn alone and renders only the rows whose message
  * changed. It renders again for fork state or callbacks, not with the page around it.
  */
-export const Transcript = memo(function Transcript({ view, working, fork, onFork, onEdit, empty, threads }: TranscriptProps) {
+export const Transcript = memo(function Transcript({ view, working, fork, onFork, onEdit, empty, threads, suggestionSlot }: TranscriptProps) {
 	const items = useTranscript(view);
 	const loaded = usePaneLoaded(view);
 	const last = items.at(-1);
@@ -579,6 +581,7 @@ export const Transcript = memo(function Transcript({ view, working, fork, onFork
 								if (settled) cache.rows.set(block, row);
 								return row;
 							})}
+							{suggestionSlot && <div ref={suggestionSlot} className="contents" />}
 							{loaded && items.length === 0 && !working && !editing && empty}
 							{working && !streaming && (
 								<Row messageId="thinking" settled={false}>

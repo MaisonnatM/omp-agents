@@ -51,8 +51,8 @@ A question with no options, a text field of the `ask` tool's form, opens as a te
 Changes the dashboard makes to Fluid's components are listed in `web/components/ui/PATCHES.md`, each with its reason, so an upgrade is a merge that checks each entry.
 The dashboard keeps them mechanical where it can.
 `InputMessage`'s text field is `PromptEditor` instead of a `<textarea>`, and gets an `onKeyDown` and `onPaste` passthrough, so the completion list and the composer shortcuts see a key before the submit handling and a pasted file attaches, and a `stopShortcut`.
-It also gets two slots, `beforeEditor` and `afterActions`: `composer-queue.tsx` renders the queued rows that omp or the server holds into the first, and `composer-suggestions.tsx` into the second the prompts that the last turn's reply ends on, which `splitSuggestions` in `src/transcript.ts` splits off the reply into the assistant item's `suggestions`.
-Its own queue, history recall, and suggested prompts are removed, since those slots replace them.
+It also gets a `beforeEditor` slot, where `composer-queue.tsx` renders the queued rows that omp or the server holds.
+Its own queue, history recall, and suggested prompts are removed: the queue takes that slot, and `composer-suggestions.tsx` lists the prompts that the last turn's reply ends on, which `splitSuggestions` in `src/transcript.ts` splits off the reply into the assistant item's `suggestions`, in the transcript under that reply, through a portal into the spot `Transcript`'s `suggestionSlot` hands the conversation, so the memoized transcript does not render again for each keystroke.
 `ChatMessage` gets `files`, a slot above the bubble where `MessageRow` puts `PromptFileChips`, the files a sent prompt carried as text, and `images`, the addresses of the images it carried.
 
 Markdown uses `react-markdown` and `remark-gfm` (`web/components/message-markdown.tsx`).
