@@ -1,4 +1,6 @@
 /** One place that runs a subprocess to completion and reads its output. */
+import { existsSync } from "node:fs";
+import { rm } from "node:fs/promises";
 import { CommandError, parsedAnswer } from "../templates/omp/agent/extensions/github/command";
 
 /**
@@ -130,6 +132,18 @@ export async function runChecked(argv: string[], opts?: RunOptions): Promise<str
 	const { stdout, stderr, code } = await run(argv, opts);
 	if (code !== 0) throw new Error(stderr.split("\n").findLast(line => line.trim())?.trim() || `${argv[0]} exited ${code}`);
 	return stdout;
+}
+
+/** macOS's tool that runs a command at background CPU and disk priority. */
+const TASKPOLICY = "/usr/sbin/taskpolicy";
+
+/**
+ * Deletes the tree at `path`, as `rm -rf` does, and settles once it is gone; a missing `path` is not an error. On macOS it
+ * runs as a background-priority `rm`, so a checkout's hundred thousand files never load the server's own threads.
+ */
+export async function removeTree(path: string): Promise<void> {
+	if (process.platform !== "darwin" || !existsSync(TASKPOLICY)) return rm(path, { recursive: true, force: true });
+	await runChecked([TASKPOLICY, "-b", "/bin/rm", "-rf", "--", path]);
 }
 
 /**

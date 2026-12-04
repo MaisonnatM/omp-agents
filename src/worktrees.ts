@@ -6,7 +6,7 @@ import { canonical, commonDir, git, worktreeOnBranch, repositoryAt, worktreeAt, 
 import { errorText } from "./json";
 import { mapLimit, PROBE_PARALLEL } from "./map-limit";
 import { displayPath } from "./paths";
-import { run, runChecked } from "./proc";
+import { removeTree, run, runChecked } from "./proc";
 import type { MergedPullRequest } from "./pull-requests";
 import type { BranchRelease } from "./shared/git";
 import type { WorktreeBlocker, WorktreeConfirmation, WorktreeEntry, WorktreeInventory, WorktreeMerge, WorktreeMetrics, WorktreeRemovalPlan, WorktreeRemovalResult, WorktreeTarget } from "./worktrees-shared";
@@ -672,7 +672,7 @@ export class Worktrees {
 				const path = join(parent, name);
 				if (!REMOVING.test(name) || registered.has(path)) continue;
 				const pointer = /^gitdir: (.+)$/m.exec(await readFile(join(path, ".git"), "utf8").catch(() => ""))?.[1];
-				if (pointer && dirname(await canonical(pointer)) === admin) await rm(path, { recursive: true, force: true });
+				if (pointer && dirname(await canonical(pointer)) === admin) await removeTree(path);
 			}
 		}
 	}
@@ -701,7 +701,7 @@ async function finishMoveOut(repository: string, removing: string): Promise<void
 	const admin = await registrationOf(repository, removing);
 	// `update-ref` changes no file and runs no hook, as `git checkout --detach` would.
 	if (admin) await runChecked(["git", "--git-dir", admin, "update-ref", "--no-deref", "HEAD", "HEAD"]);
-	await rm(removing, { recursive: true, force: true });
+	await removeTree(removing);
 	if (admin) await rm(admin, { recursive: true, force: true });
 }
 
