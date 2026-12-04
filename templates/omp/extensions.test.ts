@@ -324,7 +324,7 @@ describe("ship publication gate", () => {
 	const liveRead = (pullRequest: object = {}) => {
 		const pr = {
 			state: "OPEN", isDraft: false, mergeable: "MERGEABLE", mergeStateStatus: "CLEAN", reviewDecision: null, body: "", changedFiles: 1, additions: 200, deletions: 0,
-			headRefOid: "head", files: { nodes: [{ path: "README.md" }] }, reviewThreads: { nodes: [], pageInfo: { hasNextPage: false } }, latestReviews: { nodes: [] }, author: { login: "owner" }, reviewRequests: { nodes: [] },
+			headRefOid: "head", files: { nodes: [{ path: "README.md" }] }, reviewThreads: { nodes: [], pageInfo: { hasNextPage: false } }, latestReviews: { nodes: [] }, reviewRequests: { nodes: [] },
 			commits: { nodes: [{ commit: { checkSuites: { nodes: [{ app: { slug: "cursor" }, checkRuns: { nodes: [{ name: "Cursor Bugbot", status: "COMPLETED" }] } }] }, statusCheckRollup: { state: "SUCCESS" } } }] },
 			...pullRequest,
 		};
@@ -350,7 +350,7 @@ describe("ship publication gate", () => {
 
 	test.each([
 		["Bugbot has not reviewed the head", { commits: { nodes: [{ commit: { checkSuites: { nodes: [{ app: { slug: "cursor" }, checkRuns: { nodes: [] } }] }, statusCheckRollup: null } }] } }, 'gh pr comment 7 --body "bugbot run"'],
-		["a bot's thread is unresolved", { reviewThreads: { nodes: [{ isResolved: false, comments: { nodes: [{ author: { __typename: "Bot", login: "cursor" } }] }, latest: { nodes: [] } }], pageInfo: { hasNextPage: false } } }, "1 unresolved review thread a bot started"],
+		["a bot's thread is unresolved", { reviewThreads: { nodes: [{ isResolved: false, comments: { nodes: [{ author: { __typename: "Bot", login: "cursor" } }] }, latest: { nodes: [{ viewerDidAuthor: false }] } }], pageInfo: { hasNextPage: false } } }, "1 unresolved review thread a bot started"],
 	])("autopilot cannot put its PR live while %s", (_, pullRequest, reason) => {
 		const { result, confirmations } = exercise("ship", {
 			command: "gh pr ready 7", approve: true, cwd: checkout(), entries: atReadyGate(true),
@@ -563,7 +563,7 @@ describe("ship_stage review gates", () => {
 		const pullRequest = {
 			state: "OPEN", isDraft, mergeable: "MERGEABLE", mergeStateStatus: "CLEAN", reviewDecision: null, body,
 			changedFiles: 1, additions, deletions: 0, files: { nodes: [{ path: file }] }, headRefOid: "head",
-			reviewThreads: { nodes: [], pageInfo: { hasNextPage: false } }, latestReviews: { nodes: [] }, author: { login: "owner" }, reviewRequests: { nodes: [] },
+			reviewThreads: { nodes: [], pageInfo: { hasNextPage: false } }, latestReviews: { nodes: [] }, reviewRequests: { nodes: [] },
 			commits: { nodes: [{ commit: { checkSuites: { nodes: [] }, statusCheckRollup } }] },
 			...pr,
 		};
@@ -626,7 +626,7 @@ describe("ship_stage review gates", () => {
 
 	// A Cursor check suite on the head commit, whose Bugbot run has `status`, or that has not started one.
 	const cursorOnHead = (status?: string) => ({ commits: { nodes: [{ commit: { checkSuites: { nodes: [{ app: { slug: "cursor" }, checkRuns: { nodes: status ? [{ name: "Cursor Bugbot", status }] : [] } }] }, statusCheckRollup: { state: "SUCCESS" } } }] } });
-	const botThread = { isResolved: false, comments: { nodes: [{ author: { __typename: "Bot", login: "cursor" } }] }, latest: { nodes: [] } };
+	const botThread = { isResolved: false, comments: { nodes: [{ author: { __typename: "Bot", login: "cursor" } }] }, latest: { nodes: [{ viewerDidAuthor: false }] } };
 	test.each([
 		["Bugbot has not started on the head", cursorOnHead(), "has not reviewed the PR's head commit"],
 		["Bugbot is still reviewing the head", cursorOnHead("IN_PROGRESS"), "has not reviewed the PR's head commit"],
@@ -642,7 +642,7 @@ describe("ship_stage review gates", () => {
 	});
 
 	test("a person's thread is Reply to reviewers ahead of a bot's, and its push waits for the user's approval", () => {
-		const personThread = { isResolved: false, comments: { nodes: [{ author: { __typename: "User", login: "reviewer" } }] }, latest: { nodes: [] } };
+		const personThread = { isResolved: false, comments: { nodes: [{ author: { __typename: "User", login: "reviewer" } }] }, latest: { nodes: [{ viewerDidAuthor: false }] } };
 		const response = prRead(THERMONUCLEAR_BOX, "README.md", false, { state: "SUCCESS" }, 200, { reviewThreads: { nodes: [botThread, personThread], pageInfo: { hasNextPage: false } } });
 		const { runs, entries: recorded } = exercise("ship", { runs: [{ stage: "reply_needed", pr: 7, repo: "owner/name" }, {}], cwd: checkout(), response });
 		expect(runs[1]!.text).toContain("First need: Reply to reviewers. Record it with ship_stage({stage: 'reply_needed'}).");
@@ -866,7 +866,7 @@ describe("ship_stage merged", () => {
 		const pullRequest = {
 			state, isDraft: false, mergeable: "UNKNOWN", mergeStateStatus: "UNKNOWN", reviewDecision: null, body: "", headRefOid: "head",
 			changedFiles: 1, additions: 200, deletions: 0, files: { nodes: [{ path: "README.md" }] },
-			reviewThreads: { nodes: [], pageInfo: { hasNextPage: false } }, latestReviews: { nodes: [] }, author: { login: "owner" }, reviewRequests: { nodes: [] },
+			reviewThreads: { nodes: [], pageInfo: { hasNextPage: false } }, latestReviews: { nodes: [] }, reviewRequests: { nodes: [] },
 			commits: { nodes: [{ commit: { checkSuites: { nodes: [] }, statusCheckRollup: { state: "SUCCESS" } } }] },
 		};
 		return { code: 0, stderr: "", stdout: JSON.stringify({ data: { repository: { pullRequest } } }) };

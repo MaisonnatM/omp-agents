@@ -31,11 +31,11 @@ export interface Need {
 }
 
 export const PR_QUERY = `query($owner:String!,$name:String!,$n:Int!){repository(owner:$owner,name:$name){pullRequest(number:$n){
-state isDraft mergeable mergeStateStatus reviewDecision body changedFiles additions deletions headRefOid author{login}
+state isDraft mergeable mergeStateStatus reviewDecision body changedFiles additions deletions headRefOid
 files(first:100){nodes{path}}
-reviewThreads(first:100){nodes{isResolved comments(first:1){nodes{author{__typename login}}} latest:comments(last:1){nodes{author{__typename login}}}} pageInfo{hasNextPage}}
-latestReviews(first:100){nodes{state author{__typename login} commit{oid}}}
-reviewRequests(first:20){nodes{requestedReviewer{... on User{login} ... on Bot{login} ... on Mannequin{login} ... on Team{slug}}}}
+reviewThreads(first:100){nodes{isResolved comments(first:1){nodes{author{__typename login}}} latest:comments(last:1){nodes{viewerDidAuthor}}} pageInfo{hasNextPage}}
+latestReviews(first:100){nodes{author{__typename login} state commit{oid}}}
+reviewRequests(first:100){nodes{requestedReviewer{... on User{login}}}}
 commits(last:1){nodes{commit{checkSuites(first:50){nodes{app{slug} checkRuns(first:20){nodes{name status}}}}
 statusCheckRollup{state contexts(first:100){totalCount nodes{
 ... on CheckRun{name status conclusion} ... on StatusContext{context state}}}}}}}}}}`;
@@ -65,11 +65,11 @@ interface PrResponse {
 	deletions: number;
 	files: { nodes: { path: string }[] };
 	headRefOid: string;
-	author: { login: string } | null;
-	/** `comments` holds a thread's first comment, `latest` its latest one. */
-	reviewThreads: { nodes: { isResolved: boolean; comments: { nodes: { author: Author | null }[] }; latest: { nodes: { author: Author | null }[] } }[]; pageInfo: { hasNextPage: boolean } };
-	latestReviews: { nodes: { state: string; author: Author | null; commit: { oid: string } | null }[] };
-	reviewRequests: { nodes: { requestedReviewer: { login?: string; slug?: string } | null }[] };
+	/** `latest` is the thread's newest comment: `viewerDidAuthor` when the user wrote it, so the thread waits on the reviewer. */
+	reviewThreads: { nodes: { isResolved: boolean; comments: { nodes: { author: Author | null }[] }; latest: { nodes: { viewerDidAuthor: boolean }[] } }[]; pageInfo: { hasNextPage: boolean } };
+	latestReviews: { nodes: { author: Author | null; state?: string; commit: { oid: string } | null }[] };
+	/** Reviewers asked for a review and yet to give it; a team has no `login`. */
+	reviewRequests: { nodes: { requestedReviewer: { login?: string } | null }[] };
 	commits: { nodes: { commit: { checkSuites: { nodes: CheckSuite[] }; statusCheckRollup: CheckRollup | null } }[] };
 }
 
@@ -146,25 +146,25 @@ function failingOf(rollup: CheckRollup | null | undefined): string[] {
 	return [...new Set(names.filter(name => name && !REVIEW_GATE.test(name)))];
 }
 
-/** The PR's status; `read` returns the text of a paths file in the checkout, `undefined` when it has none. */
+/**
+ * The PR's status; `read` returns the text of a paths file in the checkout, `undefined` when it has none.
+ * A person's thread whose newest comment the user wrote, and a changes-requested review whose author was asked to review again, wait on the reviewer, so neither counts as a reply to write.
+ */
 export function parsePr(pr: PrResponse, read: (pathsFile: string) => string | undefined): PrStatus {
 	const approved = pr.reviewDecision === "APPROVED";
 	const open = pr.reviewThreads.nodes.filter(thread => !thread.isResolved);
 	const botThreads = open.filter(thread => isBot(thread.comments.nodes[0]?.author)).length;
-	const author = pr.author?.login;
-	const answered = open.filter(thread => !isBot(thread.comments.nodes[0]?.author) && author !== undefined && thread.latest.nodes[0]?.author?.login === author).length;
-	const requested = new Set(pr.reviewRequests.nodes.flatMap(({ requestedReviewer: r }) => r?.login ?? r?.slug ?? []));
-	// GitHub keeps CHANGES_REQUESTED until the reviewer reviews again, so once the author re-requested every such review it waits on the reviewers.
-	const owed = pr.latestReviews.nodes.some(review => review.state === "CHANGES_REQUESTED" && review.author !== null && !requested.has(review.author.login));
+	const humanThreads = open.filter(thread => !isBot(thread.comments.nodes[0]?.author) && thread.latest.nodes[0]?.viewerDidAuthor !== true).length;
+	const reRequested = new Set(pr.reviewRequests.nodes.map(request => request.requestedReviewer?.login));
 	return {
 		state: pr.state,
 		draft: pr.isDraft,
 		conflicts: pr.mergeable === "CONFLICTING" || pr.mergeStateStatus === "DIRTY",
 		behind: pr.mergeStateStatus === "BEHIND",
 		botThreads,
-		humanThreads: open.length - botThreads - answered,
+		humanThreads,
 		moreThreads: pr.reviewThreads.pageInfo.hasNextPage,
-		changesRequested: pr.reviewDecision === "CHANGES_REQUESTED" && (requested.size === 0 || owed),
+		changesRequested: pr.latestReviews.nodes.some(review => review.state === "CHANGES_REQUESTED" && !reRequested.has(review.author?.login)),
 		approved,
 		checks: checksOf(pr.commits.nodes[0]?.commit.statusCheckRollup, approved),
 		failing: failingOf(pr.commits.nodes[0]?.commit.statusCheckRollup),

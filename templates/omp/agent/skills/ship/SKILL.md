@@ -129,9 +129,10 @@ flowchart TD
 8. **Live review.** On later `/ship` calls, read `ship_stage` again, inspect the PR and its review threads, and address the first need.
    Record `ship_stage({stage:"rebase"})` before rebasing the owned branch, `ship_stage({stage:"reply_needed"})` when a person started an unresolved thread or requested changes, `ship_stage({stage:"fix_comments", count:<open bot threads>})` before addressing the threads a bot started, and `ship_stage({stage:"fix_ci", count:<failing checks>})` before fixing a CI failure.
    Work in that order.
-   GitHub's thread data decides which work a thread is: its first comment's author is a bot account, such as Cursor Bugbot, or a person. A person's thread whose latest comment is the PR author's already waits on that person, and so does a change request whose reviewer the author re-requested, so neither is `reply_needed`.
+   GitHub's thread data decides which work a thread is: its first comment's author is a bot account, such as Cursor Bugbot, or a person.
+   A thread whose newest comment is the user's reply, and a changes-requested review whose reviewer was asked to review again, wait on the reviewer: `ship_stage` leaves them out of `reply_needed`, so draft nothing for them.
    A person's review waits on the user: draft one reply per thread, show the drafts to the user with `ask`, post only what they approve, and never commit or push in response on your own; during `reply_needed` the extension blocks `git push` until the user confirms it.
-   When a person requested changes, once the replies they approved are posted and any change they approved is pushed, re-request their review with `gh pr edit <N> --add-reviewer <login>`, so the PR waits on them again.
+   When the reviewer asked for a change, post the approved reply once the change is pushed, then ask that reviewer to review again on GitHub with `gh pr edit <number> --add-reviewer <login>`.
    Each push moves the head, so after a `fix_comments` round Bugbot reviews the PR again, and the round counts as done only once it has and no bot thread is open.
    Each `fix_comments` and `fix_ci` call starts a round, and the count is what that round starts with.
    `ship_stage` refuses the round after 3 rounds on the PR, or when the count did not shrink for 2 rounds in a row; then stop pushing, tell the user what you tried, and propose with `ask` a split of the PR into smaller ones or, for CI, a local run of the failing jobs until they pass before the next push.
