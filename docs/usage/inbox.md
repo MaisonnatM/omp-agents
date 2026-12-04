@@ -10,6 +10,7 @@
   Each status has its own color, and **Asks you** and **Fix CI**, the most urgent, are the strongest; a dot marks an item you have not opened yet, or for a finished turn, one you have not read anywhere.
 - Click an item to open it beside the list: a session's conversation, with its question and composer, or a pull request's details, with its actions such as **Merge**.
   **Open** in the bar above it goes to the session or the pull request's own page.
+  For a pull request, the bar also shows its row's actions, such as the quick action for its move, **Approve**, and **Merge**, and a **Quick actions** menu with every quick action that applies, such as **Fix CI**, **Resolve conflicts**, or **Review**.
 - **Done** takes the item out of the list until it waits on something new, such as another question; for a finished turn it also marks the session read, everywhere.
   **Snooze** hides the item for an hour.
   Either opens the next item, and both stay in this browser.

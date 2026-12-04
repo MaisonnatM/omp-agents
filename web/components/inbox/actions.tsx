@@ -1,9 +1,11 @@
 /**
  * The actions an Inbox row shows while you point at it or tab into it: **Archive session** on a session, and on a pull
  * request the quick action that hands its move to an agent, **Approve**, and **Merge**, as the Pull requests page offers them.
+ * The reader's bar adds the menu of every quick action that applies to the pull request.
  */
 import { IconArchive, IconCheckmark1, IconMerged } from "central-icons";
 import { useState } from "react";
+import { pullRequestActions } from "../../../src/pull-request-actions";
 import { type PullRequestSummary, pullRequestName } from "../../../src/shared/github";
 import type { MoveId } from "../../../src/shared/moves";
 import { canApprove } from "../../../src/shared/review-drafts";
@@ -15,14 +17,14 @@ import type { InboxItem } from "../../inbox-model";
 import { CONFIRM_PRIVATE_END } from "../../labels";
 import { readPinnedSkill } from "../../pinned-skill";
 import { listedPullRequest, moveAction } from "../../pull-requests-model";
-import { pendingOf, pullRequestStart, QUICK_ACTIONS } from "../../quick-actions";
+import { pendingOf, pullRequestStart, QUICK_ACTIONS, type QuickActionId } from "../../quick-actions";
 import { pullRequestsStore, writePullRequest } from "../../reads";
 import { isPrivateHost } from "../../sessions";
 import { useAction } from "../../use-action";
 import { useInlineConfirm } from "../../use-inline-confirm";
 import { useDashboardActions, useDashboardStatus } from "../dashboard-context";
 import { MergePopover, useMergeTarget } from "../pull-requests/merge-popover";
-import { QUICK_ACTION_ICON } from "../quick-actions";
+import { QUICK_ACTION_ICON, QuickActionsMenu } from "../quick-actions";
 
 /** **Archive session**, which ends it; a private session's, which deletes it, asks for a second click, as its header's does. */
 function ArchiveButton({ host, onArchive }: { host: RosterHost; onArchive: () => void }) {
@@ -48,8 +50,8 @@ function ArchiveButton({ host, onArchive }: { host: RosterHost; onArchive: () =>
 	);
 }
 
-/** The quick action that hands `move` to an agent, **Approve** while you may approve, and **Merge** when the move is to merge. */
-function PullRequestActions({ pr, move }: { pr: PullRequestSummary; move: MoveId }) {
+/** The quick action that hands `move` to an agent, **Approve** while you may approve, **Merge** when the move is to merge, and with `menu` the menu of every quick action that applies. */
+function PullRequestActions({ pr, move, menu }: { pr: PullRequestSummary; move: MoveId; menu: boolean }) {
 	const { start } = useDashboardActions();
 	const { starts: { quick }, pullRequestsScope } = useDashboardStatus();
 	const { read } = pullRequestsStore.use(pullRequestsScope);
@@ -61,6 +63,7 @@ function PullRequestActions({ pr, move }: { pr: PullRequestSummary; move: MoveId
 	}, "GitHub did not take the approval");
 	const [merging, setMerging] = useState(false);
 	const target = useMergeTarget(pr, merging);
+	const run = (id: QuickActionId) => cwd !== null && start(pullRequestStart(pr, id, cwd, readPinnedSkill()));
 	const ActionIcon = action && QUICK_ACTION_ICON[action];
 	const actionLabel = action && QUICK_ACTIONS[action].label;
 	return (
@@ -74,7 +77,7 @@ function PullRequestActions({ pr, move }: { pr: PullRequestSummary; move: MoveId
 						aria-label={actionLabel ?? undefined}
 						loading={pending === action}
 						disabled={cwd === null || pending !== null}
-						onClick={() => cwd !== null && start(pullRequestStart(pr, action, cwd, readPinnedSkill()))}
+						onClick={() => run(action)}
 					>
 						<ActionIcon />
 					</Button>
@@ -96,11 +99,12 @@ function PullRequestActions({ pr, move }: { pr: PullRequestSummary; move: MoveId
 					)}
 				</MergePopover>
 			)}
+			{menu && <QuickActionsMenu label="Quick actions" actions={cwd === null ? [] : pullRequestActions(pr)} pending={pending} onRun={run} />}
 		</>
 	);
 }
 
-/** `item`'s actions: **Archive session** on a session; on a pull request, its move's quick action, **Approve**, and **Merge**. `onArchive` ends its session. */
-export function InboxActions({ item, onArchive }: { item: InboxItem; onArchive: () => void }) {
-	return item.kind === "session" ? <ArchiveButton host={item.host} onArchive={onArchive} /> : <PullRequestActions pr={item.pr} move={item.move} />;
+/** `item`'s actions: **Archive session** on a session; on a pull request, its move's quick action, **Approve**, **Merge**, and with `menu` every quick action that applies. `onArchive` ends its session. */
+export function InboxActions({ item, onArchive, menu = false }: { item: InboxItem; onArchive: () => void; menu?: boolean }) {
+	return item.kind === "session" ? <ArchiveButton host={item.host} onArchive={onArchive} /> : <PullRequestActions pr={item.pr} move={item.move} menu={menu} />;
 }

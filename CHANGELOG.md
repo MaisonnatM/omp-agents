@@ -5,6 +5,7 @@ The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-12-04
 
+- In the Inbox, a pull request's bar now holds its quick actions, such as Fix CI, Resolve conflicts, or Review, beside Approve and Merge, so you start one without scrolling its details.
 - Ship now runs a logic review before it opens a draft pull request: a second model hunts the bugs that Bugbot used to find after the push, so fewer pull requests come back to fix comments.
 - A pull request that conflicts with its base now shows Merge conflict on its badge in the Pull requests list, instead of Rebase.
 - Agents now start a dev server as a background job instead of a named service, whose sandbox could not open your other repositories, so a yampa dev server failed to start from the Browser's Start dev server and from the design steps.
