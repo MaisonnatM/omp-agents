@@ -1,0 +1,131 @@
+diff --git a/packages/ai/src/error/rate-limit.ts b/packages/ai/src/error/rate-limit.ts
+index ac5e0e5023..3d8d6bf408 100644
+--- a/packages/ai/src/error/rate-limit.ts
++++ b/packages/ai/src/error/rate-limit.ts
+@@ -27,9 +27,11 @@ const INSUFFICIENT_BALANCE_PATTERN = /insufficient.?balance/i;
+ // Prepaid-credit exhaustion phrased around the credit balance rather than a
+ // quota: OpenRouter "This request would exceed your available credits given
+ // your current in-flight requests" (402) and "Insufficient credits",
+-// "credits exhausted". Account-local, so rotate to a sibling credential.
++// Anthropic "Your credit balance is too low to access the Anthropic API" (a
++// 400 invalid_request_error on a spent API key), "credits exhausted".
++// Account-local, so rotate to a sibling credential.
+ const CREDITS_EXHAUSTED_PATTERN =
+-	/\b(?:exceed\w*|insufficient|not enough)\b[^\n]{0,40}\bcredits?\b|\bcredits?\b[^\n]{0,40}\b(?:exhausted|depleted)\b/i;
++	/\b(?:exceed\w*|insufficient|not enough)\b[^\n]{0,40}\bcredits?\b|\bcredits?\b[^\n]{0,40}\b(?:exhausted|depleted)\b|\bcredit balance is too low\b/i;
+ // Anthropic subscription entitlement wall: "Usage credits are required for this
+ // model" with `error_code: credits_required`. The account cannot serve the model
+ // at all, so rotate to a sibling rather than backing off on this one. Bounded to
+diff --git a/packages/ai/test/anthropic-stream-envelope.test.ts b/packages/ai/test/anthropic-stream-envelope.test.ts
+index 472998be37..7b38d2910e 100644
+--- a/packages/ai/test/anthropic-stream-envelope.test.ts
++++ b/packages/ai/test/anthropic-stream-envelope.test.ts
+@@ -734,7 +734,14 @@ describe("anthropic stream envelope handling", () => {
+ 			expect(AIError.isStreamEnvelopeErrorText(errorMessage)).toBe(Boolean(truncationParts));
+ 			expect(AIError.isStreamEnvelopeTruncationText(errorMessage)).toBe(Boolean(truncationParts));
+ 			expect(result.errorStatus).toBe(status);
+-			expect(AIError.retriable(AIError.classifyMessage(result))).toBe(retriable);
++			const id = AIError.classifyMessage(result);
++			if (error.type === "billing_error") {
++				// A spent balance is a usage limit: the session burns the credential
++				// and walks the fallback chain instead of replaying this model.
++				expect(AIError.is(id, AIError.Flag.UsageLimit)).toBe(true);
++			} else {
++				expect(AIError.retriable(id)).toBe(retriable);
++			}
+ 			expect(contentOf(result)).toEqual(content);
+ 		},
+ 	);
+diff --git a/packages/ai/test/rate-limit-utils.test.ts b/packages/ai/test/rate-limit-utils.test.ts
+index 62be6acd7d..3ce30872b8 100644
+--- a/packages/ai/test/rate-limit-utils.test.ts
++++ b/packages/ai/test/rate-limit-utils.test.ts
+@@ -1,6 +1,6 @@
+ import { describe, expect, it } from "bun:test";
+ import { ProviderHttpError } from "@oh-my-pi/pi-ai/error";
+-import { classify, Flag, is, isUsageLimit, retriable } from "@oh-my-pi/pi-ai/error/flags";
++import { classify, classifyMessage, Flag, is, isUsageLimit, retriable } from "@oh-my-pi/pi-ai/error/flags";
+ import {
+ 	calculateRateLimitBackoffMs,
+ 	is402BillingCapBody,
+@@ -594,6 +594,20 @@ describe("is402BillingCapBody", () => {
+ 	] as const)("%p → %p", (body, expected) => {
+ 		expect(is402BillingCapBody(body)).toBe(expected);
+ 	});
++
++	// Anthropic answers a spent prepaid API balance with a 400
++	// invalid_request_error, not a 402. It is the same billing cap as a 402
++	// credits wall: waiting never clears it, so it must burn the credential and
++	// walk the fallback chain instead of ending the turn as a bad request.
++	it("treats the Anthropic credit-balance 400 as a usage limit", () => {
++		const body =
++			'400 {"type":"error","error":{"type":"invalid_request_error","message":"Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits."},"request_id":"req_011"}';
++		expect(parseRateLimitReason(body)).toBe("QUOTA_EXHAUSTED");
++		expect(matchesUsageLimitText(body)).toBe(true);
++		expect(isUsageLimitOutcome(400, body)).toBe(true);
++		const id = classifyMessage({ api: "anthropic-messages", errorStatus: 400, errorMessage: body });
++		expect(is(id, Flag.UsageLimit)).toBe(true);
++	});
+ });
+ 
+ describe("calculateRateLimitBackoffMs", () => {
+diff --git a/packages/coding-agent/test/agent-session-retry-fallback.test.ts b/packages/coding-agent/test/agent-session-retry-fallback.test.ts
+index efd7183fee..9ba6500c1b 100644
+--- a/packages/coding-agent/test/agent-session-retry-fallback.test.ts
++++ b/packages/coding-agent/test/agent-session-retry-fallback.test.ts
+@@ -1803,6 +1803,55 @@ describe("AgentSession retry fallback", () => {
+ 		expect(sel(session.model!)).toBe(fallsBack ? FLASH : GPT4O);
+ 	});
+ 
++	// Anthropic reports a spent prepaid API balance as a 400 invalid_request_error.
++	const ANTHROPIC_CREDIT_BALANCE_ERROR =
++		'400 {"type":"error","error":{"type":"invalid_request_error","message":"Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits."},"request_id":"req_011"}';
++
++	it("walks the fallback chain on an Anthropic credit-balance 400 under retry.fallbackOn usage-limit", async () => {
++		const markReached = vi
++			.spyOn(h.registry.authStorage.limits, "markReached")
++			.mockResolvedValue({ switched: false });
++		const { session, requested } = h.fallback({
++			chains: { [SONNET]: [MINI] },
++			roles: {},
++			settings: { "retry.baseDelayMs": 1, "retry.modelFallback": true, "retry.fallbackOn": "usage-limit" },
++			respond: { [SONNET]: { throw: ANTHROPIC_CREDIT_BALANCE_ERROR } },
++		});
++
++		await turn(session, "Spend the last of the API credits");
++
++		expect(requested).toEqual([SONNET, MINI]);
++		expect(sel(session.model!)).toBe(MINI);
++		// The spent key is marked used up, so usage-aware routing skips it.
++		expect(markReached).toHaveBeenCalledWith(
++			"anthropic",
++			expect.anything(),
++			expect.objectContaining({ retryAfterMs: 30 * 60 * 1000, modelId: "claude-sonnet-4-5" }),
++		);
++	});
++
++	it("does not restore a credit-exhausted primary when the generic five-minute cooldown expires", async () => {
++		vi.spyOn(h.registry.authStorage.limits, "markReached").mockResolvedValue({ switched: false });
++		const { session, requested } = h.fallback({
++			chains: [MINI],
++			settings: { ...COOLDOWN_REVERT, "retry.baseDelayMs": 1, "retry.modelFallback": true, "retry.fallbackOn": "any" },
++			respond: { [SONNET]: { throw: ANTHROPIC_CREDIT_BALANCE_ERROR } },
++		});
++		let now = Date.now();
++		vi.spyOn(Date, "now").mockImplementation(() => now);
++
++		await turn(session, "Spend the last of the API credits");
++		expect(requested).toEqual([SONNET, MINI]);
++
++		// Past the five-minute cooldown an unclassified error gets, well inside
++		// the billing cap's: the empty balance has not been topped up.
++		now += 6 * 60 * 1000;
++		await turn(session, "Keep working after the cooldown");
++
++		expect(requested).toEqual([SONNET, MINI, MINI]);
++		expect(sel(session.model!)).toBe(MINI);
++	});
++
+ 	it("consults the fallback chain on a non-retryable hard error instead of failing the turn", async () => {
+ 		const { session, requested, events } = h.fallback({
+ 			chains: { "anthropic/*": [MINI] },

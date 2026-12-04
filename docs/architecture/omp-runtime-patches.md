@@ -1,11 +1,11 @@
 # omp runtime patches
 
-The six runtime patches in `patches/`, which [omp modules](omp-modules.md) describes one by one, are written against upstream tag `v19.4.0`.
+The six runtime patches in `patches/`, which [omp modules](omp-modules.md) describes one by one, are written against upstream tag `v19.4.3`.
 Each applies on its own, and all six apply together.
 `scripts/omp-patch.ts` applies them to a clean omp checkout at the installed release, builds, and installs the result:
 
 ```sh
-git -C <omp checkout> checkout v19.4.0
+git -C <omp checkout> checkout v19.4.3
 bun scripts/omp-patch.ts <omp checkout>
 ```
 
@@ -33,13 +33,13 @@ A reinstall of the package removes `dist/omp` and the stamp with the patches, so
 ## Slim session state
 
 Each `get_state` answer carries the session's system prompt and every tool's schema, about 75 KB of a 77 KB answer, and the dashboard asks for it on every turn end and settings change without reading either.
-`omp-19.4.0-slim-get-state.patch` leaves both out when `PI_RPC_SLIM_STATE=1`, which the dashboard sets for every session it starts, in `pi-coding-agent/src/modes/rpc/rpc-mode.ts`; RPC's wire schema already marks both fields optional.
+`omp-19.4.3-slim-get-state.patch` leaves both out when `PI_RPC_SLIM_STATE=1`, which the dashboard sets for every session it starts, in `pi-coding-agent/src/modes/rpc/rpc-mode.ts`; RPC's wire schema already marks both fields optional.
 An unpatched omp ignores the variable and answers in full.
 
 ## Lazy MCP servers
 
 Stock omp runs MCP servers in its daemon: it starts a stdio server on the first request its shared discovery cache cannot answer, stops it after `mcp.idleStopMinutes` (5 by default) without a call, and starts one that exits again only on its next call.
 It keeps a server that has handled a tool call running until the session ends, though, as if every call held session state.
-`omp-19.4.0-lazy-mcp.patch` marks each stdio server that is not a browser server as having stateless calls when `OMP_MCP_LAZY=1`, which the dashboard sets for every session it starts, so it stops after the idle window even after calls, in `pi-coding-agent/src/mcp/manager.ts` and `pi-coding-agent/src/mcp/host/endpoint.ts`.
+`omp-19.4.3-lazy-mcp.patch` marks each stdio server that is not a browser server as having stateless calls when `OMP_MCP_LAZY=1`, which the dashboard sets for every session it starts, so it stops after the idle window even after calls, in `pi-coding-agent/src/mcp/manager.ts` and `pi-coding-agent/src/mcp/host/endpoint.ts`.
 A browser server, one of omp's browser names or a command naming `chrome-devtools-mcp` or `obscura`, keeps its pages until the session ends.
 [Its record](../decisions/2026-11-30-only-the-idle-stop-after-calls-stays-in-the-lazy-mcp-patch.md) says why.

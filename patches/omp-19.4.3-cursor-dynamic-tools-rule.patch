@@ -1,0 +1,187 @@
+diff --git a/packages/ai/src/providers/cursor.ts b/packages/ai/src/providers/cursor.ts
+index 10d7db6725..d96fea9772 100644
+--- a/packages/ai/src/providers/cursor.ts
++++ b/packages/ai/src/providers/cursor.ts
+@@ -354,6 +354,8 @@ interface CursorGrpcRequest {
+ 	requestBytes: Uint8Array;
+ 	blobStore: Map<string, Uint8Array>;
+ 	conversationState: proto.ConversationStateStructure;
++	requestContextTools: proto.McpToolDefinition[];
++	requestContextRules: proto.CursorRule[];
+ }
+ 
+ interface CursorTransportRequest extends CursorGrpcRequest {
+@@ -979,19 +981,13 @@ function streamCursorWithWireMode(
+ 				},
+ 				wireMode,
+ 			);
+-			const { requestBytes, conversationState } = builtRequest;
++			const { requestBytes, conversationState, requestContextTools, requestContextRules } = builtRequest;
+ 			serializedFallbackWireModelId = builtRequest.fallbackWireModelId;
+ 			// A retry resumes the checkpoint its earlier requests wrote, so every request of the turn must share the first
+ 			// one's route.
+ 			turnRecords.wireRoute ??= builtRequest.wireRoute;
+ 			if (builtRequest.wireRoute !== turnRecords.wireRoute) turnRecords.mixedRoutes = true;
+ 			conversationEntry.state = conversationState;
+-			const requestContextTools = buildMcpToolDefinitions(
+-				context.tools,
+-				model.requiresCursorToolSchemaProjection === true,
+-				options?.externalToolExecutor === true,
+-			);
+-			const requestContextRules = buildCursorRequestContextRules(context.systemPrompt);
+ 
+ 			const baseUrl = model.baseUrl || CURSOR_API_URL;
+ 			const requestPath = transportMode === "http2" ? CURSOR_RUN_PATH : CURSOR_RUN_SSE_PATH;
+@@ -4465,6 +4461,19 @@ export function buildCursorRequestContextRules(systemPrompt: readonly string[] |
+ 	);
+ }
+ 
++/**
++ * Cursor keeps MCP tools out of the model's function list; the model reaches them only through GetDynamicTools and
++ * CallDynamicTool. Without this rule it reports advertised tools as unavailable.
++ */
++export function cursorDynamicToolsRule(toolNames: readonly string[]): string | undefined {
++	if (toolNames.length === 0) return undefined;
++	return (
++		`Cursor lists these tools only as dynamic tools, not in your function list: ${toolNames.join(", ")}. ` +
++		"Call GetDynamicTools to see their schemas and CallDynamicTool to run one. " +
++		"Never conclude one of them is missing before you look it up."
++	);
++}
++
+ /**
+  * Local tools Cursor already drives natively over the exec channel, so advertising them again as MCP tools would give
+  * the model two ways to call the same thing.
+@@ -5089,7 +5098,18 @@ async function buildGrpcRequestForWireMode(
+ 	wireMode: CursorWireMode,
+ ): Promise<CursorTransportRequest> {
+ 	const blobStore = state.blobStore;
+-	const systemPromptIds = buildCursorSystemPromptJsons(context.systemPrompt).map(json =>
++	const requestContextTools = buildMcpToolDefinitions(
++		context.tools,
++		model.requiresCursorToolSchemaProjection === true,
++		options?.externalToolExecutor === true,
++	);
++	const dynamicToolsRule = cursorDynamicToolsRule(requestContextTools.map(tool => tool.name));
++	// Root system entries, the history `<rules>` entry and requestContext.rules all read this one prompt, so the rule
++	// reaches the model on first and later turns.
++	const promptContext: Context = dynamicToolsRule
++		? { ...context, systemPrompt: [...(context.systemPrompt ?? []), dynamicToolsRule] }
++		: context;
++	const systemPromptIds = buildCursorSystemPromptJsons(promptContext.systemPrompt).map(json =>
+ 		storeCursorJson(blobStore, json),
+ 	);
+ 
+@@ -5133,7 +5153,7 @@ async function buildGrpcRequestForWireMode(
+ 	});
+ 	const builtRoute = cursorWireRoute(requestedModel, modelDetails);
+ 	const buildState = (wireRoute: string) =>
+-		buildCursorConversationState(model, context, state, systemPromptIds, historyEndIndex, wireRoute);
++		buildCursorConversationState(model, promptContext, state, systemPromptIds, historyEndIndex, wireRoute);
+ 
+ 	// A checkpoint resume sends the checkpoint verbatim: its turns hold the partial turn `context.messages` cannot rebuild.
+ 	const built =
+@@ -5202,6 +5222,8 @@ async function buildGrpcRequestForWireMode(
+ 		requestBytes,
+ 		blobStore,
+ 		conversationState,
++		requestContextTools,
++		requestContextRules: buildCursorRequestContextRules(promptContext.systemPrompt),
+ 		fallbackWireModelId: normalizedEffortPayloadSerialized ? discoveredWireModelId : undefined,
+ 		wireRoute,
+ 	};
+diff --git a/packages/ai/test/cursor-system-prompt-history.test.ts b/packages/ai/test/cursor-system-prompt-history.test.ts
+index 69eb7e7f47..697a2487c1 100644
+--- a/packages/ai/test/cursor-system-prompt-history.test.ts
++++ b/packages/ai/test/cursor-system-prompt-history.test.ts
+@@ -4,7 +4,7 @@
+ // its own `<rules>` entry lost omp's system prompt from the second turn on.
+ import { describe, expect, it } from "bun:test";
+ import { buildGrpcRequest } from "@oh-my-pi/pi-ai/providers/cursor";
+-import type { AssistantMessage, Context, Message, Model } from "@oh-my-pi/pi-ai/types";
++import type { AssistantMessage, Context, Message, Model, Tool } from "@oh-my-pi/pi-ai/types";
+ import { modelFixture } from "./helpers/uai9";
+ 
+ const model: Model<"cursor-agent"> = modelFixture({
+@@ -39,22 +39,31 @@ const firstAnswer: AssistantMessage = {
+ };
+ const secondUser: Message = { role: "user", content: "What is the project codeword?", timestamp: 3 };
+ 
+-async function rootEntries(context: Context): Promise<{ role: string; content: unknown }[]> {
++async function buildRequest(
++	context: Context,
++): Promise<{ root: { role: string; content: unknown }[]; rules: string[] }> {
+ 	const blobStore = new Map<string, Uint8Array>();
+-	const { conversationState } = await buildGrpcRequest(model, context, undefined, {
++	const { conversationState, requestContextRules } = await buildGrpcRequest(model, context, undefined, {
+ 		conversationId: `history-${crypto.randomUUID()}`,
+ 		blobStore,
+ 	});
+-	return conversationState.rootPromptMessagesJson.map(id => {
++	const root = conversationState.rootPromptMessagesJson.map(id => {
+ 		const bytes = blobStore.get(Buffer.from(id).toString("hex"));
+ 		const { role, content } = JSON.parse(new TextDecoder().decode(bytes));
+ 		return { role, content };
+ 	});
++	return { root, rules: requestContextRules.map(rule => rule.content) };
+ }
+ 
++const tool = (name: string): Tool => ({
++	name,
++	description: `${name} tool`,
++	parameters: { type: "object", properties: {} },
++});
++
+ describe("cursor system prompt on history-bearing roots", () => {
+ 	it("carries the system prompt as a <rules> entry after the system entries", async () => {
+-		const root = await rootEntries({ systemPrompt, messages: [firstUser, firstAnswer, secondUser] });
++		const { root } = await buildRequest({ systemPrompt, messages: [firstUser, firstAnswer, secondUser] });
+ 
+ 		expect(root).toEqual([
+ 			{ role: "system", content: "omp base prompt" },
+@@ -66,11 +75,44 @@ describe("cursor system prompt on history-bearing roots", () => {
+ 	});
+ 
+ 	it("leaves a history-less root to the server's own <rules> entry", async () => {
+-		const root = await rootEntries({ systemPrompt, messages: [firstUser] });
++		const { root } = await buildRequest({ systemPrompt, messages: [firstUser] });
+ 
+ 		expect(root).toEqual([
+ 			{ role: "system", content: "omp base prompt" },
+ 			{ role: "system", content: "The project codeword is PERIWINKLE-4821." },
+ 		]);
+ 	});
++
++	it("names the tools only Cursor's dynamic tools reach, on the first turn and later ones", async () => {
++		const tools = [tool("bash"), tool("read"), tool("land"), tool("end_session")];
++		const first = await buildRequest({ systemPrompt, tools, messages: [firstUser] });
++		const later = await buildRequest({ systemPrompt, tools, messages: [firstUser, firstAnswer, secondUser] });
++
++		const dynamicEntries = first.rules.filter(rule => rule.includes("GetDynamicTools"));
++		expect(dynamicEntries).toHaveLength(1);
++		const [rule] = dynamicEntries;
++		expect(rule).toContain("function list: land, end_session, bash.");
++		expect(rule).not.toMatch(/\bread\b/);
++		expect(first.rules).toEqual([...systemPrompt, rule]);
++		expect(later.rules).toEqual(first.rules);
++		expect(later.root.slice(0, 4)).toEqual([
++			{ role: "system", content: "omp base prompt" },
++			{ role: "system", content: "The project codeword is PERIWINKLE-4821." },
++			{ role: "system", content: rule },
++			{ role: "user", content: `<rules>\n${[...systemPrompt, rule].join("\n\n")}\n</rules>` },
++		]);
++	});
++
++	it("adds no dynamic tools entry when every tool is native", async () => {
++		const tools = [tool("bash"), tool("read")];
++		const first = await buildRequest({ systemPrompt, tools, messages: [firstUser] });
++		const later = await buildRequest({ systemPrompt, tools, messages: [firstUser, firstAnswer, secondUser] });
++
++		expect(first.rules).toEqual(systemPrompt);
++		expect(later.root.slice(0, 3)).toEqual([
++			{ role: "system", content: "omp base prompt" },
++			{ role: "system", content: "The project codeword is PERIWINKLE-4821." },
++			{ role: "user", content: "<rules>\nomp base prompt\n\nThe project codeword is PERIWINKLE-4821.\n</rules>" },
++		]);
++	});
+ });

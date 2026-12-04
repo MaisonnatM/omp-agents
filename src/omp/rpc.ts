@@ -116,10 +116,10 @@ export interface RpcClient {
 	goal(op: "get" | "create" | "pause" | "resume" | "drop", options?: { objective?: string; tokenBudget?: number }): Promise<{ goal: RpcGoal | null; state: RpcGoalState | null }>;
 	setSubagentSubscription(level: "progress"): Promise<string>;
 	getSubagents(): Promise<RpcSubagent[]>;
-	switchSession(sessionPath: string): Promise<{ cancelled: boolean }>;
+	switchSession(target: { sessionPath: string }): Promise<{ cancelled: boolean }>;
 	/** Moves to a new session file holding the history before the user prompt `entryId`; `text` is that prompt. */
 	branch(entryId: string): Promise<{ text: string; cancelled: boolean }>;
-	newSession(parentSession?: string): Promise<{ cancelled: boolean }>;
+	newSession(options?: { parentSession?: string }): Promise<{ cancelled: boolean }>;
 	onSessionEvent(listener: (event: Frame) => void): () => void;
 	/** Payloads are the `task:subagent:lifecycle` / `task:subagent:progress` bus payloads. */
 	onSubagentLifecycle(listener: (payload: unknown) => void): () => void;
