@@ -5,6 +5,7 @@ The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-12-04
 
+- On the Pull requests page, **Address comments** no longer shows on your pull request when every open thread from a person ends with your own answer.
 - Your pull request no longer shows **Reply** when every open thread from a person ends with your own answer: it waits on the reviewer, so it shows as in review. The ship workflow skips those threads too, and after answering a reviewer who requested changes, the agent asks them for a new review on GitHub.
 - When a person reviews your pull request, the ship skill no longer drafts a reply to a thread that waits on the reviewer's answer, and after making a change they asked for it replies, then asks them on GitHub to review again.
 - The ship status no longer shows "Reply to reviewers" for a thread where you wrote the last comment, or for a reviewer who asked for changes and whom you already asked to review again.
