@@ -82,7 +82,7 @@ export function setField<K extends string>({
 		items: options.map(({ key, label, count }) => (
 			<MenuCheckItem {...activityControl(control)} key={key} checked={checked.has(key)} disabled={disabled?.(key)} closeOnSelect={false} onCheckedChange={() => onChecked(withToggled(checked, key))}>
 				<span className="flex min-w-0 items-baseline gap-2">
-					<span className="max-w-64 truncate" title={label}>{label}</span>
+					<span className="max-w-64 truncate">{label}</span>
 					{count !== undefined && <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{count}</span>}
 				</span>
 			</MenuCheckItem>
