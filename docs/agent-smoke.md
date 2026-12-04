@@ -116,6 +116,12 @@ With `--agent` it keeps the automation flags and passes with `reconcile: 0 rows 
 A smoke server records only while it holds `server.lock`, so run it against a server on isolated state.
 `scripts/activity-bench.ts --rows <n> --runs <n>` times the store's appends and the 90-day read on a throwaway database.
 
+## Capacity check
+
+`bun run capacity [--duration 30] [--every 3]` samples every omp session's processes (its keeper, omp, and their child jobs), each dashboard server, and the desktop app's window renderers, read-only.
+It prints each one's mean and p90 CPU and its memory, the totals, the busy cores, the memory in use, the load average, and the swap.
+Its last line estimates how many sessions this computer runs at once with input still answering within 100 ms, with the formula in the script's header.
+
 ## Replay bench
 
 `scripts/replay-bench.ts` replays a large live session through the server's transcript path and the page's store, headless, and times the worktrees list.

@@ -19,7 +19,7 @@ import { hashForSettings } from "../../routing";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { putJson } from "../../api";
 import { useEditableRead } from "../../editable-read";
-import { type ProcessSettings, STOP_IDLE_CHOICES, STOP_IDLE_SESSION_CHOICES } from "../../../src/shared/processes";
+import { DISCARD_IDLE_CHOICES, type ProcessSettings, STOP_IDLE_CHOICES, STOP_IDLE_SESSION_CHOICES } from "../../../src/shared/processes";
 import { NOTIFICATION_SOUNDS, type NotificationSound } from "../../../src/shared/desktop-bridge";
 import { BackdropSection } from "../new-session-backdrop";
 
@@ -142,6 +142,9 @@ const IDLE_CHOICES: Record<IdleChoice, string> = { off: "Off", "15": "After 15 m
 type SessionIdleChoice = "off" | "4" | "12" | "24" | "72";
 const SESSION_IDLE_CHOICES: Record<SessionIdleChoice, string> = { off: "Off", "4": "After 4 hours", "12": "After 12 hours", "24": "After 24 hours", "72": "After 3 days" };
 
+type DiscardChoice = "off" | "10" | "20" | "30" | "60";
+const DISCARD_CHOICES: Record<DiscardChoice, string> = { off: "Off", "10": "After 10 minutes", "20": "After 20 minutes", "30": "After 30 minutes", "60": "After 1 hour" };
+
 /** A select of `choices`, keyed by a setting's value as text, `off` for `null`. */
 function IdleSelect<Choice extends string>({ label, choices, value, onChoose }: { label: string; choices: Record<Choice, string>; value: number | null; onChoose: (choice: Choice) => void }) {
 	return (
@@ -161,8 +164,9 @@ function IdleSelect<Choice extends string>({ label, choices, value, onChoose }: 
 }
 
 /**
- * When the server stops what sessions run besides omp, once every session a process serves has been idle that long, and
- * when it stops an idle session's omp. One read holds both, so a change to one never sends the other's stale value.
+ * When the server stops what sessions run besides omp, once every session a process serves has been idle that long,
+ * when it discards an idle session, and when it stops an idle session's omp. One read holds them all, so a change to one
+ * never sends another's stale value.
  */
 function IdleStops() {
 	const read = useEditableRead<ProcessSettings>("/api/process-settings");
@@ -190,6 +194,21 @@ function IdleStops() {
 					/>
 				)}
 				{read.saveError && edited === "stopIdleAfterMinutes" && <p role="alert" className="text-xs text-destructive-foreground">{`Not saved: ${read.saveError}`}</p>}
+			</Section>
+			<Section
+				title="Discard idle sessions"
+				meta="Stops an idle session's omp to free memory once it has waited on you that long, with no subagent, job, or service still running. Its row stays in its workspace, and opening it picks it back up."
+			>
+				{read.error && <p className="text-xs text-destructive-foreground">{read.error}</p>}
+				{settings && (
+					<IdleSelect<DiscardChoice>
+						label="Discard idle sessions"
+						choices={DISCARD_CHOICES}
+						value={settings.discardIdleAfterMinutes}
+						onChoose={choice => change("discardIdleAfterMinutes", DISCARD_IDLE_CHOICES.find(each => String(each ?? "off") === choice) ?? null)}
+					/>
+				)}
+				{read.saveError && edited === "discardIdleAfterMinutes" && <p role="alert" className="text-xs text-destructive-foreground">{`Not saved: ${read.saveError}`}</p>}
 			</Section>
 			<Section
 				title="Stop idle sessions"

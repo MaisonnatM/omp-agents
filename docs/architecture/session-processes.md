@@ -75,10 +75,11 @@ The ladder goes cheapest loss first:
 - Rung 1: MCP servers of settled sessions, empty until omp starts them lazily.
 - Rung 2: jobs and services whose every session has been idle 5 minutes and waits on no subagent or scheduled check, biggest first.
 
-Pressure never ends a session: an ended session leaves the live list, and its user loses track of the work in it ([decision](../decisions/2026-12-02-memory-pressure-never-ends-a-session.md)).
+Pressure never ends a session from the ladder: an ended session leaves the live list, and its user loses track of the work in it ([decision](../decisions/2026-12-02-memory-pressure-never-ends-a-session.md)).
+A discard ends one but keeps its row, so a new session may discard idle ones to make room; see [Discarded sessions](#discarded-sessions).
 
 A job or service of a session that works, asks a question, or waits on its work is never on the ladder.
-Each automatic stop is kept, the last 100, with its owner, memory, and why: `idle`, `stray`, or the pressure.
+Each automatic stop is kept, the last 100, with its owner, memory, and why: `idle`, `stray`, `discard`, or the pressure.
 
 ## Strays
 
@@ -92,11 +93,12 @@ A private stray's session is then deleted through `PrivateSessions.purge` of its
 
 ## Unattended work waits on memory and load
 
-`SessionProcessWatch.admit` lets what the user starts always go, and holds unattended work, a routine's run or a scheduled send, under any pressure but `normal`, before the first reading, and while the one-minute load average reaches `LOAD_HOLD_PER_CORE` (2) per core, until it falls under `LOAD_RELEASE_PER_CORE` (1.5).
+`SessionProcessWatch.admit` lets what the user starts always go, and holds unattended work, a routine's run or a scheduled send, under any pressure but `normal`, before the first reading, while the live sessions and their processes hold over 80% of memory (`ADMIT_MEMORY_SHARE`), and while the one-minute load average reaches `LOAD_HOLD_PER_CORE` (2) per core, until it falls under `LOAD_RELEASE_PER_CORE` (1.5).
 `decide` carries the load hold from one sample to the next through `heldForLoad`, so a load around the line does not flap; load never stops anything.
 `RoutineRunner` leaves due runs queued and logs why once; the next tick starts them, and **Run now** does not wait.
 `ScheduledRunner.tick` checks before each due send, the automatic continues included, and leaves the rest waiting for a later tick; **Send now** does not wait.
-`GET /api/resources` adds the load reading, why unattended work waits (`holds`), and while something holds it, the queued runs and due sends (`waiting`), oldest first, which Settings › Resources lists.
+`GET /api/resources` adds the load reading, why unattended work waits (`holds`), and while something holds it, the queued runs, due sends, and new sessions waiting for memory (`waiting`), oldest first, which Settings › Resources lists.
+A routine's run starts its omp under `/usr/sbin/taskpolicy -b`, macOS's background priority, so the sessions you work in keep the cores (`RpcLaunch.background`, set in `src/server/start.ts` for a `routine:` task id).
 
 ## Start dev server
 
@@ -116,9 +118,9 @@ No `package.json`, no script, a service that ended, and an error from the daemon
 Each live session has an idle clock: the time of the last sample that saw it anything but `idle`, so a session that waits on an answer counts as busy.
 A process's idle stop time is the setting's minutes after the latest of its own start and the idle clocks of the sessions it serves, and there is none while one of them is busy.
 A job and an owned service serve their session, and a shared service every live session of its project, so the shared browser stops only once all of them have been idle that long.
-`ProcessSettingsFile` in `src/server/process-settings-file.ts` keeps the setting in `processes.json` beside the access token, as `{ stopIdleAfterMinutes, stopIdleSessionsAfterHours }`.
-The minutes are one of `null` for off, 15, 30, 60, and 120, 30 by default, and the hours one of `null` for off, 4, 12, 24, and 72, 12 by default.
-A file without the hours, saved before [the idle session stop](#the-idle-session-stop) existed, takes their default; a file that holds anything else moves to `processes.json.invalid`.
+`ProcessSettingsFile` in `src/server/process-settings-file.ts` keeps the setting in `processes.json` beside the access token, as `{ stopIdleAfterMinutes, stopIdleSessionsAfterHours, discardIdleAfterMinutes }`.
+The minutes are one of `null` for off, 15, 30, 60, and 120, 30 by default, the hours one of `null` for off, 4, 12, 24, and 72, 12 by default, and the discard's minutes one of `null` for off, 10, 20, 30, and 60, 20 by default.
+A file without the hours or the discard's minutes, saved before they existed, takes their defaults; a file that holds anything else moves to `processes.json.invalid`.
 It is a shared `ReducerFile` and each sample reads it again, so a choice saved on any server reaches the one that stops processes.
 
 ## The idle session stop
@@ -131,6 +133,19 @@ A bare signal to omp would report as an exit that was no end, and put the sessio
 Only a session this server started stops so: a terminal session runs in your terminal.
 A private session stops too, which deletes it, so the bell names it from five minutes before as a `private-deleting` notice, and any use in between resets its clock.
 See [the decision](../decisions/2026-11-16-an-idle-session-stops-its-omp-and-keeps-its-worktree.md) and [the private one](../decisions/2026-11-27-a-private-session-ends-at-the-idle-hours-after-a-notice.md).
+
+## Discarded sessions
+
+Once a session has been settled for the discard's minutes, `decide` answers a `discard` stop for it, and the watch ends it through `DashboardSession.end` as the idle session stop does, recording the `discard` end cause.
+Only a session this server started, not private (its end would delete it), idle, waiting on no subagent or scheduled check, and serving no job or service is discarded; a question it waits on keeps it `needs-input`, so it is never idle.
+A session the idle session stop ends at the same sample ends once, as idle.
+The web lists a past session whose end cause is `discard` in its workspace's folder under the live ones, with a moon icon, rather than under Past; opening it shows its transcript with **Resume**, and a message sent through `reach` resumes it.
+`SessionEnds.running` forgets the cause once the session runs again, so it leaves the folder's discarded rows.
+
+Before a new session or a resume starts, `Dashboard.#makeRoom` calls `SessionProcessWatch.makeRoom`, which asks `roomFor` in `src/server/memory-policy.ts` on a sample under 30 seconds old.
+While the live sessions and their processes hold over 80% of memory, `roomFor` discards the oldest settled discardable sessions until the rest fit; under `warn` or `critical` pressure it discards every one settled for 5 minutes, and at least the oldest.
+A new session then waits while the rest still do not fit, or while pressure stays with nothing to discard, asking again every 15 seconds (`ROOM_RETRY_MS`), and lists under Waiting in Settings › Resources as `session`; a resume never waits.
+See [the decision](../decisions/2026-12-04-discard-idle-sessions.md).
 
 ## Sessions that leave the roster
 

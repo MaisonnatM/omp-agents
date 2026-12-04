@@ -48,7 +48,7 @@ export function processRoutes({ get, write }: RouteKit, env: ProcessRoutesEnv): 
 		"/api/process-settings": {
 			GET: get(() => answer(async () => env.settings())),
 			PUT: write(
-				(body) => checked(parseProcessSettings(body), "Expected { stopIdleAfterMinutes, stopIdleSessionsAfterHours }: minutes of null, 15, 30, 60, or 120, and hours of null, 4, 12, 24, or 72"),
+				(body) => checked(parseProcessSettings(body), "Expected { stopIdleAfterMinutes, stopIdleSessionsAfterHours, discardIdleAfterMinutes }: minutes of null, 15, 30, 60, or 120, hours of null, 4, 12, 24, or 72, and discard minutes of null, 10, 20, 30, or 60"),
 				async (settings) => env.changeSettings(settings),
 			),
 		},

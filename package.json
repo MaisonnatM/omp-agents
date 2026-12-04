@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "capacity": "bun scripts/capacity.ts",
     "start": "bun src/server.ts",
     "desktop": "bun install --cwd desktop --frozen-lockfile && bun run --cwd desktop start",
     "lint": "biome lint && bun scripts/lint/run.ts",

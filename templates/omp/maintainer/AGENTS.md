@@ -13,7 +13,8 @@ Before editing, committing, or running checks there, wait until the session runs
 ## Git safety
 
 Where to edit follows the branch of the checkout the session runs in, its cwd.
-On the default branch (`main`), a session that will edit starts by creating its worktree with a literal absolute path, `git worktree add -b <branch> ~/code/<repo>-wt/<topic> <base>`, or reuses an existing worktree for the same task.
+On the default branch (`main`), a session that will edit starts by creating its worktree with a literal absolute path, `git -c core.hooksPath=/dev/null worktree add -b <branch> ~/code/<repo>-wt/<topic> <base> && python3 ~/.omp/agent/scripts/worktree-deps.py ~/code/<repo>-wt/<topic>`, or reuses an existing worktree for the same task.
+The script clones the main checkout's `node_modules` copy-on-write and installs only what differs, in place of yampa's post-checkout hook, which `core.hooksPath=/dev/null` skips because it reinstalls every package from scratch.
 Name that absolute path in every later edit, check, and commit, written out with no shell variable or `cd -`: a relative path resolves to the session's cwd on `main`, and the worktree guard reads directories only as written.
 Every subagent that edits files runs without `isolated`, and its task names that worktree's absolute path for every read, edit, and command: omp's task tool has no per-task cwd, so its cwd is still the checkout on `main`, where `isolated` would clone `main` and the worktree guard rejects relative paths.
 On any other local branch, including a linked worktree, work in place while your session is the one changing that checkout: edit, check, and commit on that branch alongside its existing local changes, and spawn editing subagents without `isolated` in the same checkout, in parallel only on disjoint files.

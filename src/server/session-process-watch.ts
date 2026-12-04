@@ -6,10 +6,11 @@ import { endKept, listAllKeepers } from "../keeper-link";
 import { readMemory } from "../memory-reading";
 import { ompDaemons } from "../omp/daemons";
 import { readSessionFile, sessionsDir } from "../omp/sessions";
-import { privateSessionsDir } from "../paths";
+import { displayPath, privateSessionsDir } from "../paths";
 import { readProcessTableWithFootprints } from "../process-census";
 import type { PrivateDeleting } from "../shared/notices";
-import { awaitsScheduled, awaitsSubagents, type EndCause, type RosterHost } from "../shared/sessions";
+import type { WaitingWork } from "../shared/resources";
+import { awaitsScheduled, awaitsSubagents, type EndCause, type RosterHost, type StartRequest } from "../shared/sessions";
 import type { LiveSessions } from "./live-sessions";
 import { PrivateSessions } from "./private-sessions";
 import type { ProcessSettingsFile } from "./process-settings-file";
@@ -30,7 +31,7 @@ export interface SessionProcessWatchParts {
 	port: number;
 	/** The private sessions the idle session stop deletes within five minutes. */
 	warn(warnings: PrivateDeleting[]): void;
-	/** The idle or memory stop ended session `sessionId`. */
+	/** The idle stop, the memory stop, or a discard ended session `sessionId`. */
 	ended(sessionId: string, cause: EndCause): void;
 }
 
@@ -59,11 +60,11 @@ export function sessionProcessWatch({ sessions, hosts, pathOf, owner, processSet
 				stopsWhenIdle: row.source === "dashboard",
 				private: row.source === "dashboard" && row.private,
 			})),
-		endSession: async instanceId => {
+		endSession: async (instanceId, cause) => {
 			const session = sessions.started(instanceId);
 			if (!session) return;
 			await session.end();
-			ended(session.sessionId, "idle");
+			ended(session.sessionId, cause);
 		},
 		lastWrittenAt: instanceId => {
 			const path = sessions.get(instanceId)?.transcriptPath(null, pathOf);
@@ -92,4 +93,38 @@ export function sessionProcessWatch({ sessions, hosts, pathOf, owner, processSet
 		record: sample => void history.record(sample),
 		warn,
 	});
+}
+
+/** How often a new session that waits for memory asks again whether it fits. */
+const ROOM_RETRY_MS = 15_000;
+
+/** The new sessions that wait for memory before they start, which Resources lists under Waiting. */
+export class RoomWaits {
+	readonly #waits = new Set<WaitingWork>();
+
+	constructor(
+		/** Discards idle sessions while sessions hold too much memory; null once the next session fits. */
+		private readonly makeRoom: () => Promise<unknown | null>,
+		private readonly stopping: AbortSignal,
+	) {}
+
+	waiting(): WaitingWork[] {
+		return [...this.#waits];
+	}
+
+	/** Makes room for `request`'s session, then holds a new one until it fits. A resume or a fork never waits, since you asked for that very session. */
+	async admit(request: StartRequest): Promise<void> {
+		let waits = await this.makeRoom();
+		if (waits === null || request.kind !== "new") return;
+		const queued: WaitingWork = { kind: "session", label: displayPath(request.cwd), since: Date.now() };
+		this.#waits.add(queued);
+		try {
+			while (waits !== null && !this.stopping.aborted) {
+				await Bun.sleep(ROOM_RETRY_MS);
+				waits = await this.makeRoom();
+			}
+		} finally {
+			this.#waits.delete(queued);
+		}
+	}
 }

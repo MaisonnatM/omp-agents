@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -13,21 +13,32 @@ afterEach(() => {
 function scratch(): string {
 	const dir = mkdtempSync(join(tmpdir(), "omp-heavy-"));
 	dirs.push(dir);
+	writeFileSync(join(dir, "load"), "0");
 	return dir;
+}
+
+/** The environment of a top-level heavy command whose slots live in `dir`, at the load `dir/load` holds. */
+function heavyEnv(dir: string, slots: number, extra: Record<string, string> = {}): Record<string, string | undefined> {
+	return {
+		...process.env,
+		OMP_HEAVY_SLOT: "",
+		OMP_HEAVY_SLOTS: String(slots),
+		OMP_HEAVY_DIR: join(dir, "slots"),
+		OMP_HEAVY_LOAD_FILE: join(dir, "load"),
+		OMP_HEAVY_PRIORITY: "",
+		OMP_HEAVY_QOS: "",
+		...extra,
+	};
 }
 
 /**
  * Runs `heavy.py` with its slots in `dir`; the command logs its start and end to `dir/log` around a real one-second
  * hold of its slot, which is what a second command must wait out, and prints `started` once it holds the slot.
  */
-function heavy(dir: string, slots: number, name: string) {
+function heavy(dir: string, slots: number, name: string, extra: Record<string, string> = {}) {
 	const log = join(dir, "log");
 	const command = `echo start ${name} >> '${log}'; echo started; sleep 1; echo end ${name} >> '${log}'`;
-	return Bun.spawn(["python3", HEAVY, command], {
-		env: { ...process.env, OMP_HEAVY_SLOT: "", OMP_HEAVY_SLOTS: String(slots), OMP_HEAVY_DIR: join(dir, "slots") },
-		stdout: "pipe",
-		stderr: "pipe",
-	});
+	return Bun.spawn(["python3", HEAVY, command], { env: heavyEnv(dir, slots, extra), stdout: "pipe", stderr: "pipe" });
 }
 
 function logLines(dir: string): string[] {
@@ -67,8 +78,76 @@ test("with two slots, two heavy commands run at once", async () => {
 
 test("a heavy command inside another runs in its parent's slot, and the command's exit status passes through", async () => {
 	const dir = scratch();
-	const env = { ...process.env, OMP_HEAVY_SLOT: "", OMP_HEAVY_SLOTS: "1", OMP_HEAVY_DIR: join(dir, "slots") };
-	const nested = Bun.spawn(["python3", HEAVY, `python3 '${HEAVY}' sh -c 'exit 3'`], { env, stderr: "pipe" });
+	const nested = Bun.spawn(["python3", HEAVY, `python3 '${HEAVY}' sh -c 'exit 3'`], { env: heavyEnv(dir, 1), stderr: "pipe" });
 	expect(await nested.exited).toBe(3);
 	expect(await new Response(nested.stderr).text()).toBe("");
+});
+
+/** Collects a stream's text as it comes; `said(text)` resolves once the text holds `text`, `all` once the stream ends. */
+function listen(stream: ReadableStream<Uint8Array>) {
+	let text = "";
+	let changed = Promise.withResolvers<void>();
+	const all = (async () => {
+		const decoder = new TextDecoder();
+		for await (const chunk of stream) {
+			text += decoder.decode(chunk, { stream: true });
+			changed.resolve();
+			changed = Promise.withResolvers<void>();
+		}
+		return text;
+	})();
+	const said = async (needle: string) => {
+		while (!text.includes(needle)) {
+			if ((await Promise.race([changed.promise, all])) !== undefined) {
+				throw new Error(`the stream ended without ${JSON.stringify(needle)}:\n${text}`);
+			}
+		}
+	};
+	return { said, all };
+}
+
+test("a foreground command takes the reserved slot at once, which a background command never takes", async () => {
+	const dir = scratch();
+	const first = heavy(dir, 1, "a");
+	await started(first.stdout);
+	const second = heavy(dir, 1, "b");
+	await listen(second.stderr).said("heavy: queued");
+	const urgent = heavy(dir, 1, "c", { OMP_HEAVY_PRIORITY: "foreground" });
+	expect(await Promise.all([first.exited, second.exited, urgent.exited])).toEqual([0, 0, 0]);
+	const log = logLines(dir);
+	expect(log.slice(0, 2)).toEqual(["start a", "start c"]);
+	expect(log.indexOf("start b")).toBeGreaterThan(log.indexOf("end a"));
+	expect(await new Response(urgent.stderr).text()).toBe("");
+});
+
+test("while the load is above the ceiling a command waits, says why, and starts once it drops", async () => {
+	const dir = scratch();
+	writeFileSync(join(dir, "load"), "1000");
+	const waiter = heavy(dir, 2, "a", { OMP_HEAVY_LOAD_FACTOR: "1.5" });
+	const stderr = listen(waiter.stderr);
+	await stderr.said("heavy: queued, load 1000.0 is above");
+	expect(logLines(dir)).toEqual([]);
+	writeFileSync(join(dir, "load"), "0");
+	expect(await waiter.exited).toBe(0);
+	expect(logLines(dir)).toEqual(["start a", "end a"]);
+	expect(await stderr.all).toContain("heavy: got slot 1 after");
+});
+
+/** Runs `args` through heavy.py and returns what the command reports as its macOS background state, 1 for background. */
+async function darwinBackground(args: string[], extra: Record<string, string> = {}): Promise<string> {
+	const child = Bun.spawn(["python3", HEAVY, ...args], { env: heavyEnv(scratch(), 1, extra), stdout: "pipe" });
+	expect(await child.exited).toBe(0);
+	return (await new Response(child.stdout).text()).trim();
+}
+
+const PROBE = `python3 -c 'import os; print(os.getpriority(os.PRIO_DARWIN_PROCESS, 0))'`;
+
+test.if(process.platform === "darwin")("on macOS a heavy command runs at background priority, and its nested commands too", async () => {
+	expect(await darwinBackground([PROBE])).toBe("1");
+	expect(await darwinBackground([`python3 '${HEAVY}' ${PROBE.replaceAll("'", "\"")}`])).toBe("1");
+});
+
+test.if(process.platform === "darwin")("OMP_HEAVY_QOS=default and a git command keep normal priority", async () => {
+	expect(await darwinBackground([PROBE], { OMP_HEAVY_QOS: "default" })).toBe("0");
+	expect(await darwinBackground([`git --version > /dev/null && ${PROBE}`])).toBe("0");
 });

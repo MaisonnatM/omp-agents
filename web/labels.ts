@@ -224,6 +224,7 @@ export const END_LABELS: Record<EndCause, string> = {
 	merge: "ended after merge",
 	idle: "ended when idle",
 	memory: "ended on low memory",
+	discard: "discarded while idle",
 };
 
 /** A past session's header status: read-only, from which tool, and why the dashboard ended it. */

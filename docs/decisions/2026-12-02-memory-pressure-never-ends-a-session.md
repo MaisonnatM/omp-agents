@@ -25,6 +25,7 @@ An ended session moves to Past, so it leaves the list the user works from, and a
 - The ladder has rungs 0 to 2, and the Resources page lists no sessions on it.
 - The `memory` end cause stays readable for sessions it ended before.
 - The last line of [A private session ends at the idle hours after a notice](2026-11-27-a-private-session-ends-at-the-idle-hours-after-a-notice.md)'s consequences no longer holds.
+- [An idle session is discarded and stays in its workspace](2026-12-04-discard-idle-sessions.md) takes up the rejected "end them and resume them on open", since a discarded session keeps its row in its workspace.
 
 ## Confirmation
 

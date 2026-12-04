@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { MemoryReading, Pressure } from "../shared/resources";
-import { decide, type PolicyInput, type PolicyItem, type PolicySession, type PolicyStray, PRIVATE_NOTICE_MS, type Stop, STRAY_GRACE_MS, STRAY_SETTLE_MS } from "./memory-policy";
+import { decide, type PolicyInput, type PolicyItem, type PolicySession, type PolicyStray, PRIVATE_NOTICE_MS, roomFor, type Stop, STRAY_GRACE_MS, STRAY_SETTLE_MS } from "./memory-policy";
 
 const NOW = Date.parse("Fri Nov 27 12:00:00 2026");
 const MIN = 60_000;
@@ -43,7 +43,7 @@ const stray = (instanceId: string, seenMin: number, reason: PolicyStray["reason"
 const input = (pressure: Pressure | null, parts: Partial<PolicyInput>): PolicyInput => ({
 	now: NOW,
 	reading: pressure === null ? null : reading(pressure),
-	settings: { stopIdleAfterMinutes: null, stopIdleSessionsAfterHours: null },
+	settings: { stopIdleAfterMinutes: null, stopIdleSessionsAfterHours: null, discardIdleAfterMinutes: null },
 	sessions: [],
 	items: [],
 	strays: [],
@@ -60,7 +60,7 @@ describe("decide", () => {
 	test("under normal pressure only the idle stops run, on the settings' timers, and unattended work may start", () => {
 		const decision = decide(
 			input("normal", {
-				settings: { stopIdleAfterMinutes: 30, stopIdleSessionsAfterHours: 24 },
+				settings: { stopIdleAfterMinutes: 30, stopIdleSessionsAfterHours: 24, discardIdleAfterMinutes: null },
 				sessions: [session("a", 31), session("b", 24 * 60), session("c", 0, { status: "working" })],
 				items: [item("dev", ["a"], 100), item("api", ["c"], 100), item("shared", ["a", "c"], 100)],
 			}),
@@ -94,7 +94,7 @@ describe("decide", () => {
 	test("a load of two per core holds unattended work under normal pressure until it falls under one and a half, and stops nothing", () => {
 		const load = (average: number) => ({ average, cores: 12, at: NOW });
 		const busy = "The computer is busy, so unattended work waits until its load eases.";
-		const idle = { settings: { stopIdleAfterMinutes: 30, stopIdleSessionsAfterHours: 24 }, sessions: [session("a", 10)], items: [item("dev", ["a"], 100)] };
+		const idle = { settings: { stopIdleAfterMinutes: 30, stopIdleSessionsAfterHours: 24, discardIdleAfterMinutes: null }, sessions: [session("a", 10)], items: [item("dev", ["a"], 100)] };
 		expect(decide(input("normal", { ...idle, load: load(23.9) })).holdsUnattended).toBeNull();
 		const held = decide(input("normal", { ...idle, load: load(24) }));
 		expect(held).toMatchObject({ holdsUnattended: busy, heldForLoad: true, stops: [] });
@@ -137,11 +137,76 @@ describe("decide", () => {
 	});
 
 	test("a private session ends at the idle session stop's hours like any other, named in the warnings the last five minutes before", () => {
-		const hours = { stopIdleAfterMinutes: null, stopIdleSessionsAfterHours: 2 };
+		const hours = { stopIdleAfterMinutes: null, stopIdleSessionsAfterHours: 2, discardIdleAfterMinutes: null };
 		const at = (idleMin: number) => decide(input("normal", { settings: hours, sessions: [session("p", idleMin, { private: true }), session("a", idleMin)] }));
 		expect(at(120 - PRIVATE_NOTICE_MS / MIN - 1).warnings).toEqual([]);
 		expect(at(120 - PRIVATE_NOTICE_MS / MIN).warnings).toEqual([{ sessionId: "sp", title: "Session p", deletesAt: NOW + PRIVATE_NOTICE_MS }]);
 		expect(named(at(120).stops)).toEqual(["session p idle", "session a idle"]);
 		expect(at(120).warnings).toEqual([]);
+	});
+
+	test("an idle session is discarded the setting's minutes after it settled, but never one busy, asking, waiting on its work, serving a job or service, private, or started in a terminal", () => {
+		const discard = { stopIdleAfterMinutes: null, stopIdleSessionsAfterHours: null, discardIdleAfterMinutes: 20 };
+		const decision = decide(
+			input("normal", {
+				settings: discard,
+				sessions: [
+					session("young", 19),
+					session("a", 20),
+					session("old", 90),
+					session("w", 90, { status: "working" }),
+					session("q", 90, { status: "needs-input" }),
+					session("s", 90, { waitsOnWork: true }),
+					session("j", 90),
+					session("v", 90),
+					session("p", 90, { private: true }),
+					session("t", 90, { stopsWhenIdle: false }),
+				],
+				items: [item("dev", ["j"], 100), item("browser", ["v", "w"], 100)],
+			}),
+		);
+		expect(named(decision.stops)).toEqual(["session old discard", "session a discard"]);
+	});
+
+	test("the idle session stop ends a session the discard would also take, once", () => {
+		const decision = decide(input("normal", { settings: { stopIdleAfterMinutes: null, stopIdleSessionsAfterHours: 1, discardIdleAfterMinutes: 20 }, sessions: [session("a", 60)] }));
+		expect(named(decision.stops)).toEqual(["session a idle"]);
+	});
+
+	test("sessions over 80% of memory hold unattended work under normal pressure", () => {
+		expect(decide(input("normal", { sessions: [session("a", 0, { memoryBytes: 13_200 * MB })] })).holdsUnattended).toBe("Sessions hold over 80% of memory and none is idle enough to discard, so new work waits until some ends.");
+		expect(decide(input("normal", { sessions: [session("a", 0, { memoryBytes: 13_000 * MB })] })).holdsUnattended).toBeNull();
+	});
+});
+
+describe("roomFor", () => {
+	const full = "Sessions hold over 80% of memory and none is idle enough to discard, so new work waits until some ends.";
+	const big = (instanceId: string, idleMin: number, extra: Partial<PolicySession> = {}) => session(instanceId, idleMin, { memoryBytes: 5_000 * MB, ...extra });
+
+	test("over 80% of memory, a new session discards the oldest idle sessions until the rest fit, and starts", () => {
+		const room = roomFor(input("normal", { sessions: [big("new", 2), big("old", 30), big("w", 60, { status: "working" })] }));
+		expect(named(room.discard)).toEqual(["session old discard"]);
+		expect(room.waits).toBeNull();
+	});
+
+	test("over 80% of memory with no session it may discard, a new session waits", () => {
+		const room = roomFor(input("normal", { sessions: [big("w", 60, { status: "working" }), big("q", 60, { status: "needs-input" }), big("j", 60)], items: [item("dev", ["j"], 100)] }));
+		expect(room).toEqual({ discard: [], waits: full });
+	});
+
+	test("under pressure, a new session discards every session idle five minutes, at least the oldest, and waits only with none to discard", () => {
+		const pressured = roomFor(input("warn", { sessions: [session("a", 30), session("b", 6), session("c", 2), session("d", 1)] }));
+		expect(named(pressured.discard)).toEqual(["session a discard", "session b discard"]);
+		expect(pressured.waits).toBeNull();
+		expect(named(roomFor(input("critical", { sessions: [session("c", 2), session("d", 1)] })).discard)).toEqual(["session c discard"]);
+		expect(roomFor(input("critical", { sessions: [session("w", 60, { status: "working" })] }))).toEqual({
+			discard: [],
+			waits: "Memory is under pressure and no session is idle enough to discard, so new sessions wait until it eases.",
+		});
+	});
+
+	test("under normal pressure and memory, or memory that cannot be read, a new session discards nothing and starts", () => {
+		expect(roomFor(input("normal", { sessions: [session("a", 600)] }))).toEqual({ discard: [], waits: null });
+		expect(roomFor(input(null, { sessions: [session("a", 600)] }))).toEqual({ discard: [], waits: null });
 	});
 });

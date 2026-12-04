@@ -258,6 +258,24 @@ describe("sidebarSessions", () => {
 		]);
 	});
 
+	test("a discarded session stays in its workspace's folder under its live ones, out of Past, and walks there", () => {
+		const workspace = (cwd: string) => ({ cwd, cwdDisplay: cwd });
+		const discarded = { sessionId: "d1", cwd: "~/a", cwdDisplay: "~/a", interrupted: false, ended: "discard" } as PastSession;
+		const lists = sidebarSessions([{ ...host("h1", "~/a"), status: "idle" as const }], [discarded, past("p1", "~/a", false)], null, none);
+		expect(ids(lists.discarded)).toEqual(["d1"]);
+		expect(ids(lists.ended)).toEqual(["p1"]);
+		const groups = workspaceGroups(lists, [workspace("~/a"), workspace("~/b")]);
+		expect(groups.map(group => [group.workspace.cwd, ids(group.hosts), ids(group.past)])).toEqual([
+			["~/a", ["h1"], ["d1"]],
+			["~/b", [], []],
+		]);
+		expect(listedViews(lists, [], groups)).toEqual([
+			{ kind: "live", instanceId: "i-h1", agentId: null },
+			{ kind: "past", sessionId: "d1" },
+			{ kind: "past", sessionId: "p1" },
+		]);
+	});
+
 	test("a session in a project leaves Pinned and its workspace's folder for its project's, across workspaces, and its rows walk first", () => {
 		const workspace = (cwd: string) => ({ cwd, cwdDisplay: cwd });
 		const live = [{ ...host("h1", "~/a"), status: "idle" as const }, { ...host("h2", "~/b"), status: "working" as const }, { ...host("h3", "~/a"), status: "idle" as const }];
