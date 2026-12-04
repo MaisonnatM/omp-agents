@@ -65,7 +65,8 @@ function inboxWait(host: RosterHost): Wait | null {
 
 /**
  * Every item waiting on you among `hosts`, the live sessions, and `repos`, the pull request list, in rank order, newest
- * first within a rank. A pull request is yours when it sits in **Your move**, as its list shows it. A finished turn stays
+ * first within a rank. A pull request is yours when it sits in **Your move**, as its list shows it, and no live session
+ * works on it: that session's own row speaks for it. A finished turn stays
  * once read, until Done or the next turn. `seenAt` says when a question or a bare wait was first seen, which the roster
  * does not carry; a finished turn knows its own time.
  */
@@ -78,7 +79,8 @@ export function inboxItems(hosts: RosterHost[], repos: readonly RepoPullRequests
 		for (const pr of repo.pullRequests) {
 			const move = moveOf(pr, agent(pr));
 			if (move === "answer") answers.push(pr);
-			else if (groupOf(pr, move) === "Your move") items.push({ kind: "pull-request", key: `${prKey(pr)}/${move}`, pr, move, since: pr.updatedAt });
+			else if (groupOf(pr, move) === "Your move" && !hosts.some(host => worksOn(host, { kind: "pull-request", pr })))
+				items.push({ kind: "pull-request", key: `${prKey(pr)}/${move}`, pr, move, since: pr.updatedAt });
 		}
 	}
 	for (const host of hosts) {

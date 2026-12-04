@@ -69,6 +69,11 @@ describe("inboxItems", () => {
 		expect(items[0]).toMatchObject({ kind: "session", pr: { number: 7 } });
 	});
 
+	test("leaves out a pull request a live session works on, whatever that session does", () => {
+		const link = fromPartial<LinkedPullRequest>({ owner: "acme", repo: "webapp", number: 7 });
+		expect(names(inboxItems([host("works", "working", { pullRequests: [link] })], repos(pr(7, { checks: "failing" }), pr(8, { checks: "failing" })), seen({})))).toEqual(["#8"]);
+	});
+
 	test("keeps a finished turn read elsewhere as Finished, without its dot, until Done, and shows the next turn's end again", () => {
 		const turn = { at: 60, reply: "Done." };
 		const read = inboxItems([host("done", "idle", { lastTurn: turn })], [], seen({}));
