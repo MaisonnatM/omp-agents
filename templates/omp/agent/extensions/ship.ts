@@ -12,7 +12,7 @@ import { baseRefs, batchRefusal, checkedCheckout, ciLocal, contractSourceRefusal
 import { appendTrace, bugbotRefusal, FIX_BUDGET, isFixWork, liveSummary, PR_QUERY, parsePr, REPLY_PUSH_REFUSAL, renderLines, report, settleFixes, type Spent, STALL_ROUNDS, startFix, statusText } from "./ship/live";
 import { authDiagnosis, checkoutReader, dotenvFiles, FAST_PATH, ghPr, opensLivePr, otherOwner, prSelector, publishBlocker, reviewsBefore, reviewsOf, selectorOwner } from "./ship/publish";
 import { seenOnScreen, uiFilesOf, unseenRefusal } from "./ship/screen";
-import { byReview, type Contract, isReviewStage, LABEL, LIVE_WORK, type LiveWork, missingOutput, NEEDS_CURRENT_STATUS, type Post, prOfUrl, REVIEW_STAGES, REVIEWS, type ShipState, STAGES, type Stage, type StageOutputs, withFastPath, withPost } from "./ship/stages";
+import { byReview, type Contract, isReviewStage, LABEL, LIVE_WORK, type LiveWork, missingOutput, NEEDS_CURRENT_STATUS, type Post, prOfUrl, REVIEW_STAGES, REVIEWS, type ShipState, STAGES, type Stage, type StageOutputs, VERDICTS, withFastPath, withPost } from "./ship/stages";
 
 export * from "./ship/checks";
 export * from "./ship/live";
@@ -76,13 +76,26 @@ export default function ship(pi: ExtensionAPI) {
 	const checkRunSchema = z.object({ command: filled, result: filled });
 	const verdictSchema = z.object({ finding: filled, verdict: z.enum(["fixed", "dismissed", "deferred"]) });
 	const verdictsSchema = z.object({ verdicts: z.array(verdictSchema), skipped: z.literal("fast-path").optional() });
-	const outputSchema = z.object({
-		implement: z.object({ files_changed: z.array(z.string().refine(repoRelative, "repository-relative, with no `..`")).min(1), checks_run: z.array(checkRunSchema).min(1), logic_review: z.array(verdictSchema) }).optional(),
+	const outputFields = {
+		implement: z.object({
+			files_changed: z.array(z.string().refine(repoRelative, "repository-relative, with no `..`")).min(1),
+			checks_run: z.array(checkRunSchema).min(1),
+			logic_review: z.object({ verdicts: z.array(verdictSchema), skipped: z.literal("no-code").optional() }),
+		}).optional(),
 		draft_pr: z.object({ pr: z.number().int(), url: z.string() }).refine(({ pr, url }) => prOfUrl(url)?.pr === pr, { message: "the URL of PR `pr`, as https://github.com/owner/name/pull/<pr>", path: ["url"] }).optional(),
 		interface_review: verdictsSchema.optional(),
 		thermonuclear: verdictsSchema.optional(),
 		ready_gate: z.object({ checks: z.array(checkRunSchema).min(1) }).optional(),
-	}).strict();
+	};
+	const outputSchema = z.object(outputFields).strict();
+	// A saved stage output that an older shape no longer parses drops alone, so a new required field never wipes the other stages' outputs.
+	const storedOutputsSchema = z.object({
+		implement: outputFields.implement.catch(undefined),
+		draft_pr: outputFields.draft_pr.catch(undefined),
+		interface_review: outputFields.interface_review.catch(undefined),
+		thermonuclear: outputFields.thermonuclear.catch(undefined),
+		ready_gate: outputFields.ready_gate.catch(undefined),
+	});
 	const postKind = z.enum(["slack", "linear"]);
 	const postSchema = z.object({ kind: postKind, pr: z.number().int(), ref: filled });
 	const stateSchema = z.object({
@@ -94,7 +107,7 @@ export default function ship(pi: ExtensionAPI) {
 		failingChecks: z.array(z.string()).optional().catch(undefined),
 		contract: contractSchema.optional().catch(undefined),
 		rejected: z.array(z.string()).optional().catch(undefined),
-		outputs: outputSchema.optional().catch(undefined),
+		outputs: storedOutputsSchema.optional().catch(undefined),
 		autopilot: z.literal(true).optional().catch(undefined),
 		posts: z.array(postSchema).optional().catch(undefined),
 		spent: z.object({ tokens: z.number(), cost: z.number() }).optional().catch(undefined),
@@ -379,7 +392,7 @@ export default function ship(pi: ExtensionAPI) {
 		moreRounds: z.boolean().optional().describe("With fix_ci or fix_comments: the user approved more rounds after ship_stage stopped the fix; starts its rounds over"),
 		contract: contractSchema.optional().describe("At the plan stage, required before implement, replacing any earlier one: goal, one sentence; constraints, rules the change keeps, naming `test-change: <reason>` to change an existing test and `scope-change: <reason>` to change files outside files_to_change; files_to_change, repository-relative paths or globs; test_first, the test path written and committed before the code, which a bug fix needs, or null; done_when, at least one check that shows the change done; source, the run's Linear issue identifier the contract was drafted from, required when the run has an issue, or null"),
 		rejected: filled.optional().describe("One approach a reviewer or the user rejected, with why; added to the run's rejected list"),
-		output: outputSchema.optional().describe("The output of each stage this call finishes, keyed by stage; advancing to a stage needs the output of the stage before it. implement: {files_changed, checks_run: [{command, result}], logic_review: [{finding, verdict: fixed, dismissed, or deferred}], empty when the logic review found nothing}; draft_pr: {pr, url}; interface_review and thermonuclear: {verdicts: [{finding, verdict: fixed, dismissed, or deferred}]}, empty when skipped, and recorded for you on the fast path; ready_gate: {checks: [{command, result}]}"),
+		output: outputSchema.optional().describe(`The output of each stage this call finishes, keyed by stage; advancing to a stage needs the output of the stage before it. implement: {files_changed, checks_run: [{command, result}], logic_review: {verdicts: ${VERDICTS}, skipped?: "no-code"}}; draft_pr: {pr, url}; interface_review and thermonuclear: {verdicts: ${VERDICTS}}, empty when skipped, and recorded for you on the fast path; ready_gate: {checks: [{command, result}]}`),
 		posted: z.object({ kind: postKind, pr: z.number().int().optional(), ref: filled }).optional().describe("A Slack post or Linear link you just made for a PR: kind, ref (its permalink or URL), and pr, which defaults to the run's PR. Recording a kind already recorded for that PR is a no-op that says not to post again"),
 		stop: z.boolean().optional().describe("End the workflow in this session, as when the user says 'no ship'"),
 		autopilot: z.boolean().optional().describe("true when the user asks ship to run the reviews, apply their recommended fixes, add browser proof, put the PR live, and merge once green without asking at each step; false turns it off"),

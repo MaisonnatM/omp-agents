@@ -8,7 +8,7 @@ You have not seen the conversation that produced the change, on purpose: judge t
 
 1. The diff against the base, with `git diff <base>...HEAD` in the checkout.
 2. Each changed file in full, then the callers and callees of every function the diff changes.
-3. The repository's `AGENTS.md`, for rules the diff must keep.
+3. The repository's `AGENTS.md` or `CLAUDE.md`, for rules the diff must keep.
 
 ## Hunt
 

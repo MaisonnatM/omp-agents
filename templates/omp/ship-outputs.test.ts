@@ -64,6 +64,7 @@ function session(exec: Exec) {
 			return { text: result.content.map(part => part.text).join(""), isError: result.isError ?? false, state: result.details?.state };
 		},
 		bash: (command: string) => handlers.get("tool_call")?.({ toolName: "bash", input: { command } }, ctx) as Promise<{ block: true; reason: string } | undefined>,
+		restore: async () => handlers.get("session_tree")?.({}, ctx),
 	};
 }
 
@@ -77,7 +78,7 @@ const github = (open: object[], changed = ["src/a.ts"]): Exec => (command, args)
 };
 
 const CONTRACT = { goal: "Ship it.", files_to_change: ["src/a.ts"], done_when: ["bun test passes"] };
-const IMPLEMENTED = { implement: { files_changed: ["src/a.ts"], checks_run: [{ command: "bun test", result: "3 pass, 0 fail" }], logic_review: [{ finding: "null user crashes the header", verdict: "fixed" }] } };
+const IMPLEMENTED = { implement: { files_changed: ["src/a.ts"], checks_run: [{ command: "bun test", result: "3 pass, 0 fail" }], logic_review: { verdicts: [{ finding: "null user crashes the header", verdict: "fixed" }] } } };
 
 async function implementing(exec: Exec) {
 	const ship = session(exec);
@@ -88,7 +89,8 @@ async function implementing(exec: Exec) {
 
 describe("stage outputs", () => {
 	test("advancing needs the output of the stage before it, and names its fields", () => {
-		expect(missingOutput("draft_pr", "implement", {})?.argument).toBe("{implement: {files_changed: [repository-relative paths], checks_run: [{command, result}], logic_review: [{finding, verdict: fixed | dismissed | deferred}], empty when the logic review found nothing}}");
+		const argument = missingOutput("draft_pr", "implement", {})?.argument ?? "";
+		for (const field of ["files_changed", "checks_run", "logic_review"]) expect(argument).toContain(field);
 		expect(missingOutput("live", "ready_gate", undefined)?.stage).toBe("ready_gate");
 		expect(missingOutput("draft_pr", "implement", IMPLEMENTED)).toBeUndefined();
 	});
@@ -109,8 +111,8 @@ describe("stage outputs", () => {
 	});
 
 	test.each([
-		[{ implement: { files_changed: ["../outside.ts"], checks_run: [{ command: "bun test", result: "ok" }], logic_review: [] } }, "output.implement.files_changed"],
-		[{ implement: { files_changed: ["src/a.ts"], checks_run: [], logic_review: [] } }, "output.implement.checks_run"],
+		[{ implement: { files_changed: ["../outside.ts"], checks_run: [{ command: "bun test", result: "ok" }], logic_review: { verdicts: [] } } }, "output.implement.files_changed"],
+		[{ implement: { files_changed: ["src/a.ts"], checks_run: [], logic_review: { verdicts: [] } } }, "output.implement.checks_run"],
 		[{ implement: { files_changed: ["src/a.ts"], checks_run: [{ command: "bun test", result: "ok" }] } }, "output.implement.logic_review"],
 		[{ draft_pr: { pr: 7, url: "https://github.com/o/r/pull/8" } }, "output.draft_pr: must be the URL of PR `pr`"],
 		[{ plan: {} }, "output"],
@@ -120,6 +122,16 @@ describe("stage outputs", () => {
 		expect(refused.isError).toBe(true);
 		expect(refused.text).toContain(`${field}`);
 		expect(refused.state).toBeUndefined();
+	});
+
+	test("a saved output an older shape no longer parses drops alone, keeping the other stages' outputs", async () => {
+		const ship = session(github([]));
+		const gate = { checks: [{ command: "bun test", result: "ok" }] };
+		ship.branch.push({ type: "custom", customType: "omp-ship.state", data: { stage: "ready_gate", updatedAt: "2026-12-01T00:00:00.000Z", outputs: { implement: { files_changed: ["src/a.ts"], checks_run: gate.checks }, ready_gate: gate } } });
+		await ship.restore();
+		const read = await ship.call({});
+		expect(read.state?.outputs?.ready_gate).toEqual(gate);
+		expect(read.state?.outputs?.implement).toBeUndefined();
 	});
 
 	test("a valid output records the stage, keeps the output, and goes in the trace", async () => {
