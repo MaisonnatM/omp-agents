@@ -2,7 +2,7 @@ import { fromPartial } from "@total-typescript/shoehorn";
 import { describe, expect, test } from "bun:test";
 import type { LinkedPullRequest, PullRequestSummary, RepoPullRequests } from "../src/shared/github";
 import type { HostStatus, RosterHost, UnreadTurn, UserRequest } from "../src/shared/sessions";
-import { decodeMarks, encodeMarks, filteredInbox, type InboxItem, inboxItems, inboxOptions, isUnread, keptMarks, NO_INBOX_FILTER, NO_MARKS, nextWake, SNOOZE_MS, shownItems, statusKey, statusName, withDone, withSeen, withSnoozed } from "./inbox-model";
+import { decodeMarks, encodeMarks, filteredInbox, type InboxItem, inboxItems, inboxOptions, isUnread, keptMarks, NO_INBOX_FILTER, NO_MARKS, nextWake, SNOOZE_MS, shownItems, statusKey, statusName, stillOpen, withDone, withSeen, withSnoozed } from "./inbox-model";
 
 const host = (
 	instanceId: string,
@@ -72,6 +72,16 @@ describe("inboxItems", () => {
 	test("leaves out a pull request a live session works on, whatever that session does", () => {
 		const link = fromPartial<LinkedPullRequest>({ owner: "acme", repo: "webapp", number: 7 });
 		expect(names(inboxItems([host("works", "working", { pullRequests: [link] })], repos(pr(7, { checks: "failing" }), pr(8, { checks: "failing" })), seen({})))).toEqual(["#8"]);
+	});
+
+	test("keeps open a session you answered, refreshed, takes its row once it waits again, and lets go once it ends or for a pull request", () => {
+		const [asked] = inboxItems([host("a", "needs-input", { requests: [ask("r1")] })], [], seen({})) as [InboxItem];
+		const working = host("a", "working");
+		expect(stillOpen(asked, [], [working])).toMatchObject({ key: asked.key, host: { status: "working" } });
+		const again = inboxItems([host("a", "needs-input", { requests: [ask("r2")] })], [], seen({}));
+		expect(stillOpen(asked, again, [working])).toBe(again[0]);
+		expect(stillOpen(asked, [], [])).toBeNull();
+		expect(stillOpen({ kind: "pull-request", key: "p", pr: pr(1), move: "review", since: 0 }, [], [working])).toBeNull();
 	});
 
 	test("keeps a finished turn read elsewhere as Finished, without its dot, until Done, and shows the next turn's end again", () => {

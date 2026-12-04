@@ -97,6 +97,19 @@ export function inboxItems(hosts: RosterHost[], repos: readonly RepoPullRequests
 export const shownItems = (items: readonly InboxItem[], { done, snoozed }: InboxMarks, now: number, withSnoozed = false): InboxItem[] =>
 	items.filter(({ key }) => !done.includes(key) && (withSnoozed || !((snoozed[key] ?? 0) > now)));
 
+/**
+ * What the reader keeps open once `last`, the item it showed, left `listed` on its own: a session you just answered stays
+ * open, refreshed from `hosts`, so replying does not move you to another item, and takes its row again once it waits once
+ * more; `null` for a pull request or a session that ended, which hand over to the next item.
+ */
+export function stillOpen(last: InboxItem | null, listed: readonly InboxItem[], hosts: readonly RosterHost[]): InboxItem | null {
+	if (last?.kind !== "session") return null;
+	const id = last.host.instanceId;
+	const host = hosts.find(live => live.instanceId === id);
+	if (!host) return null;
+	return listed.find(item => item.kind === "session" && item.host.instanceId === id) ?? { ...last, host };
+}
+
 /** What the Inbox's **Display** shows, as Linear's does: the snoozed items too, and the unread items first. */
 export interface InboxDisplay {
 	snoozed: boolean;
