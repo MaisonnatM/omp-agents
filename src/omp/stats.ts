@@ -1,6 +1,6 @@
 /**
  * omp's request stats, from the database omp-stats keeps in `~/.omp/stats.db`. The first read starts omp-stats' live
- * ingest, which syncs every session file and then watches them.
+ * ingest on its own thread (`stats-ingest-worker.ts`), which syncs every session file and then watches them.
  */
 import type { Database } from "bun:sqlite";
 import type { Pricer } from "../foreign/usage";
@@ -8,7 +8,7 @@ import type { AnalyticsRange } from "../shared/analytics";
 import type { CreditsSubject } from "../shared/notices";
 import { artifactsDir } from "../subagents";
 import type { StatsDashboard, StatsProviderPoint, StatsSync, StatsToolDashboard } from "./module-types/stats";
-import { catalog, rateLimit, statsAggregator, statsDb, statsLive, statsRollup } from "./modules";
+import { catalog, rateLimit, statsAggregator, statsDb, statsRollup } from "./modules";
 
 /** What one model used in one session file over the range. */
 export interface SessionModelRow {
@@ -86,14 +86,23 @@ interface Failure {
 
 export type CreditRun = Omit<CreditsSubject, "kind">;
 
-let started = false;
+let ingest: Worker | null = null;
+/** The ingest's latest sync status, as its thread last posted it. */
+let sync: StatsSync = { phase: "idle", current: 0, total: 0, lastSyncedAt: null, error: null };
+
+function startIngest(): Worker {
+	const worker = new Worker(new URL("./stats-ingest-worker.ts", import.meta.url).href);
+	worker.onmessage = (event: MessageEvent<StatsSync>) => { sync = event.data; };
+	worker.onerror = (event: ErrorEvent) => {
+		console.error(`omp-agents: omp-stats ingest stopped: ${event.message}`);
+		sync = { ...sync, phase: "error", error: event.message };
+	};
+	return worker;
+}
 
 async function openLiveStats(): Promise<Database> {
 	const db = await statsDb.initDb();
-	if (!started) {
-		started = true;
-		statsLive.statsLive().start();
-	}
+	ingest ??= startIngest();
 	return db;
 }
 
@@ -116,7 +125,7 @@ export async function readStats(range: AnalyticsRange): Promise<StatsRead> {
 	const tools = { byTool: statsRollup.getToolStats(cutoff) };
 	const rows = db.query<SessionModelRow, [number]>(SESSION_MODEL_ROWS).all(cutoff ?? 0);
 	const window = { cutoff, bucketMs, now };
-	return { window, dashboard, tools, sync: statsLive.statsLive().status().sync, rows, providerSeries: statsRollup.getProviderTimeSeries(window) };
+	return { window, dashboard, tools, sync, rows, providerSeries: statsRollup.getProviderTimeSeries(window) };
 }
 
 /** What one session file and its subagents' files used by model in `db`, over all time. */
@@ -174,5 +183,6 @@ export async function readCreditRuns(now: number): Promise<CreditRun[]> {
 
 /** Stops the live ingest, if a read started it. */
 export function stopStats(): void {
-	if (started) statsLive.statsLive().stop();
+	ingest?.terminate();
+	ingest = null;
 }

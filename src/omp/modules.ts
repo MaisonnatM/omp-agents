@@ -106,7 +106,6 @@ import type {
 	RateLimitModule,
 	StatsAggregatorModule,
 	StatsDbModule,
-	StatsLiveModule,
 	StatsRollupModule,
 } from "./module-types/stats";
 
@@ -412,7 +411,6 @@ export const statsRollup = await load<StatsRollupModule>(join(statsSrc, "rollup.
 	getToolStats: "function",
 	getProviderTimeSeries: "function",
 });
-export const statsLive = await load<StatsLiveModule>(join(statsSrc, "live.ts"), { statsLive: "function" });
 export const statsDb = await load<StatsDbModule>(join(statsSrc, "db.ts"), { initDb: "function" });
 export const rateLimit = await load<RateLimitModule>(join(dirname(packageDir), "pi-ai", "src", "error", "rate-limit.ts"), { isBillingCapUsageLimit: "function" });
 export const errorFlags = await load<ErrorFlagsModule>(join(dirname(packageDir), "pi-ai", "src", "error", "flags.ts"), {

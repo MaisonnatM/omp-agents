@@ -142,7 +142,7 @@ The main ones:
   `startOwnedService` in `src/omp/daemons.ts` opens a `proc` unit with the `ProcSpec` of `daemon/daemon-types.ts`, as `startService` in `pi-coding-agent/src/launch/services.ts` does for the bash tool, for the Browser's **Start dev server**, with the shell `getShellConfig` of omp's `Settings` gives, and keeps it until stopped rather than on its own connection's lease.
 - Request usage: `omp-stats/src/aggregator.ts` (`getTimeRangeConfig`), `rollup.ts` (`getOverallStats`, `getStatsByModel`, `getUsageAttribution`, `getToolStats`, `getProviderTimeSeries`), `live.ts` (`statsLive`), and `db.ts` (`initDb`).
   `getUsageAttribution` counts conversation turns by agent type apart from omp's side-channel calls, such as title generation, which the dashboard does not show.
-  `src/omp/stats.ts` reads omp-stats' database and starts its live sync on its first read, which the provider check makes at startup.
+  `src/omp/stats.ts` reads omp-stats' database and starts its live sync, on its own thread, on its first read, which the provider check makes at startup.
   `pi-catalog/src/models.ts` provides `getBundledModel` and `calculateCost`, which `listPrice` in `src/omp/stats.ts` uses to price Claude Code and Codex requests.
   `pi-catalog/src/types.ts` defines their model and usage arguments, including Anthropic's cache-write lifetimes.
 - Request context: `buildSessionContext` in `pi-coding-agent/src/session/session-context.ts`, the messages a request on a branch sends, `Tokenizer` in `pi-agent-core/src/tokenizer.ts`, and `resolveModelTokenizer` in `pi-catalog/src/model-tokenizer.ts`, which `src/omp/context-index.ts` uses to count each request's context sources; `getStatsDbPath` in `pi-utils/src/dirs.ts` places its index beside omp-stats' database.
