@@ -2,7 +2,7 @@
 
 Files in `web/components/ui/`, `web/lib/`, and `web/hooks/` come from the Fluid registry, and files in `web/components/kibo-ui/` from Kibo UI's.
 This list holds every change the dashboard makes to them, so an upgrade is a merge that checks each entry.
-Dashboard behavior that can live outside these files does: the composer's queued rows are `web/components/composer-queue.tsx`, and its suggested prompts are `web/components/composer-suggestions.tsx`.
+Dashboard behavior that can live outside these files does: the composer's queued rows are `web/components/composer-queue.tsx`, and the suggested prompts under the last reply are `web/components/composer-suggestions.tsx`.
 A session's question is `web/components/question-card.tsx`, a dashboard card in the look of Fluid's `ask-user-questions`, which the dashboard no longer vendors.
 
 ## `ui/input-message.tsx`
@@ -23,13 +23,12 @@ A session's question is `web/components/question-card.tsx`, a dashboard card in 
   The dashboard steers a running turn with it.
 - Pressing the send or Stop button keeps the focus in the text field, since the button turns disabled once the draft is gone and the focus would fall to the page.
 - The built-in queue (`queue`, `onQueueChange`, `showQueue`, `QueuedRow`, the auto-dispatch on the streaming-to-idle edge, the Queue button mode, and `onSend`'s `meta`), history recall (`history`), the Tab-filled `placeholderSuggestion`, and the built-in `suggestions` list are removed.
-  The dashboard renders its own queue and suggestions in `beforeEditor` and `afterActions`.
+  The dashboard renders its own queue in `beforeEditor`, and its suggestions in the transcript.
 - `clickToFocus`, `maxFiles`, and `filePreviewSize` are removed, since the dashboard never set them: a click on the frame always focuses the text field, any number of files attach, and previews are 80px.
 - `sending`: keeps the send button loading and disabled until the consumer's send settles.
 - `locked`: the text field turns read-only and the draft cannot send, while the slots and attachments stay usable and the turn's Stop button stays hidden.
   The dashboard locks the composer while dictation fills it.
 - `beforeEditor`: a slot above the text field and below the attached files, where the dashboard renders its queued rows.
-- `afterActions`: a slot under the action bar, inside the composer's frame, where the dashboard renders its suggested prompts.
 - `useRegionHeight` and `useIsTouch` move to `hooks/use-region-height.ts` and `hooks/use-is-touch.ts`, and `FilePreviewTile` to `ui/file-preview-tile.tsx`, so the dashboard's rows in the slots animate and reveal their × as the attachments do.
 - `InputMessage` is wrapped in `memo` around its `forwardRef`, so a parent's render that leaves its props unchanged skips the composer.
 - The default export and the `InputMessageProps`, `InputMessageSlotContext`, and `QueuedMessage` type exports are removed, since nothing imports them.

@@ -25,7 +25,8 @@
   In a terminal session, Stop moves back only the follow-ups the dashboard holds; a steer already sent waits in the host's queue.
 - When a turn ends, its reply can suggest what to send next: a `Suggestions:` line followed by numbered prompts, as its last lines.
   The starter kit's `APPEND_SYSTEM.md` asks omp to write one when the next moves are clear, up to three.
-  The transcript leaves the block out of the reply, and so does its copy button; the composer lists the prompts under its buttons, numbered, while it is empty and nothing else waits on you: no turn runs and no question is open.
+  The transcript leaves the block out of the reply, and so does its copy button; the chat lists the prompts under the reply, numbered, while nothing else waits on you: no turn runs and no question is open.
+  Their keys work from the composer while its draft is empty.
   Press a prompt's number to send it at once.
   With two or more prompts, 0 sends them all as a single message, a Markdown list in list order, and so does a click on the **All of them** row under them.
   ↓ moves a highlight into the list and ↑ back out; Enter sends the highlighted prompt, Tab puts it in the composer to edit first, and Esc drops the highlight.
@@ -35,8 +36,8 @@
   A click or a number then sends the marked prompts plus that one as a single message, a Markdown list when it holds more than one.
   Enter sends them plus the highlighted prompt, if any, and Tab puts the same text in the composer instead.
   Esc clears the marks along with the highlight.
-  Typing hides the list, and clearing the draft shows it again; the next prompt you send ends it.
-  The prompts send as you would type them, so a message of your own that starts with a digit needs another character first, such as a space, while the list shows.
+  Typing gives the keys back to the composer, and clearing the draft gives them to the list again; the next prompt you send ends it.
+  The prompts send as you would type them, so a message of your own that starts with a digit needs another character first, such as a space, while the list has the keys.
   omp's terminal shows the block as part of the reply.
 - A session that the dashboard started queues steers and follow-ups in omp itself, and the composer shows omp's own queue.
   Collab has no follow-up frame, and the host steers every guest message that arrives during a turn.

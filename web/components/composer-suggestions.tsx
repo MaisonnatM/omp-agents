@@ -1,15 +1,13 @@
-/** The suggested next prompts above the composer, which a key or click sends or fills in, alone, several marked together, or all at once. */
-import { AnimatePresence, motion } from "framer-motion";
+/** The suggested next prompts under the last reply in the chat, which a key in the composer or a click sends or fills in, alone, several marked together, or all at once. */
+import { motion } from "framer-motion";
 import { type ComponentProps, type FocusEventHandler, type KeyboardEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { FluidHoverHighlight } from "@/components/ui/fluid-hover-highlight";
 import { useFluidHover, useRegisterFluidHoverItem } from "@/hooks/use-fluid-hover";
 import { useIsTouch } from "@/hooks/use-is-touch";
-import { useRegionHeight } from "@/hooks/use-region-height";
 import { fontWeights } from "@/lib/font-weight";
 import { useIcon } from "@/lib/icon-context";
 import { useShape } from "@/lib/shape-context";
 import { useSize } from "@/lib/size-context";
-import { spring } from "@/lib/springs";
 import { cn } from "@/lib/utils";
 import { activityControl } from "../activity";
 import { chordLabel, IS_MAC, modHeld } from "../shortcuts";
@@ -225,28 +223,30 @@ interface Suggestions {
 }
 
 /**
- * Suggested prompts, listed under the composer's action bar while the draft is empty; docs/usage/composer.md describes the
- * keys and clicks. Marks join every send or fill, in list order; Esc, a send, a fill, and the list closing clear them.
- * Focus stays in the text field.
+ * Suggested prompts, listed in the chat under the reply they end; docs/usage/composer.md describes the keys and clicks.
+ * The composer's keys reach the list while its draft is empty. Marks join every send or fill, in list order; Esc, a
+ * send, a fill, and a draft clear them. Focus stays in the text field.
  */
 export function useSuggestions({ prompts, draft, onSend, onFill }: SuggestionOptions): Suggestions {
 	const open = prompts.length > 0 && draft === "";
 	const listRef = useRef<HTMLDivElement>(null);
 	const listId = useId();
-	const [regionRef, regionHeight] = useRegionHeight();
 	const hover = useFluidHover(listRef);
 	const shape = useShape();
 	const { activeIndex, setActiveIndex, handlers, registerItem, remeasure } = hover;
 	const [marked, setMarked] = useState<ReadonlySet<string>>(NONE);
 
-	// Rows stay registered while the list is closed, so their rects are from a hidden layout: measure again on open.
+	// New prompts lay out new rows, so measure again; a draft takes the keys back from the list. Keyed by their text, since
+	// the caller filters a new array on every render.
+	const promptsKey = prompts.join("\n");
 	useEffect(() => {
-		if (open) remeasure();
-		else {
-			setActiveIndex(null);
-			setMarked(NONE);
-		}
-	}, [open, remeasure, setActiveIndex]);
+		if (promptsKey !== "") remeasure();
+	}, [promptsKey, remeasure]);
+	useEffect(() => {
+		if (open) return;
+		setActiveIndex(null);
+		setMarked(NONE);
+	}, [open, setActiveIndex]);
 
 	const clear = (): void => {
 		setActiveIndex(null);
@@ -289,65 +289,56 @@ export function useSuggestions({ prompts, draft, onSend, onFill }: SuggestionOpt
 	};
 
 	const list = prompts.length > 0 && (
-		<AnimatePresence initial={false}>
-			{open && (
-				<motion.div
-					key="suggestions"
-					initial={{ height: 0, opacity: 0 }}
-					animate={{ height: regionHeight ?? 0, opacity: 1 }}
-					// Height-only exit: the region clips shut bottom-up under overflow-hidden, so the divider holds its place until the space closes.
-					exit={{ height: 0 }}
-					transition={{ ...spring.moderate, bounce: 0 }}
-					// -mx-2 cancels the composer's padding so the divider runs its full width. -mt-1 cancels the composer's gap above
-					// this region and the measured wrapper's mt-2 restores it inside the collapsible area, so the gap animates with the height.
-					className="-mx-2 -mt-1 overflow-hidden"
-				>
-					<div ref={regionRef} className="mt-2 border-t border-border/60 px-1.5 pt-1.5">
-						<div
-							ref={listRef}
-							role="listbox"
-							id={listId}
-							aria-label="Suggested prompts"
-							aria-multiselectable="true"
-							onMouseEnter={handlers.onMouseEnter}
-							onMouseMove={handlers.onMouseMove}
-							onMouseLeave={handlers.onMouseLeave}
-							onClick={handlers.onClick}
-							className="relative flex flex-col"
-						>
-							<FluidHoverHighlight hover={hover} className={shape.bg} />
-							{prompts.map((text, index) => (
-								<SuggestionRow
-									key={`${text}-${index}`}
-									label={text}
-									index={index}
-									active={index === activeIndex}
-									marked={marked.has(text)}
-									optionId={`${listId}-${index}`}
-									registerItem={registerItem}
-									// The composer's frame keeps the text field focused on a mousedown here, so marking never moves focus.
-									onPick={mark => (mark ? toggleMark(text) : take(index, onSend))}
-									onEdit={() => take(index, onFill)}
-								/>
-							))}
-						</div>
-						{/* 0's row, which sends every prompt. It stays out of the listbox and the fluid hover: it is a hint, not an
-						option, and the hover's gap click would send the nearest prompt instead. */}
-						{prompts.length > 1 && (
-							<Row
-								{...activityControl("composer-suggestions.send-all")}
-								aria-hidden="true"
-								onClick={sendAll}
-								sendKey={0}
-								marked={false}
-								label="All of them"
-								className="text-muted-foreground hover:text-foreground"
-							/>
-						)}
-					</div>
-				</motion.div>
+		<motion.div
+			initial={{ opacity: 0 }}
+			animate={{ opacity: 1 }}
+			transition={{ duration: 0.15 }}
+			// A mousedown here keeps the composer's text field focused, so its keys still reach the list and marking never moves focus.
+			onMouseDown={event => event.preventDefault()}
+			// -mx-2 lines each row's key up with the reply's text.
+			className="-mx-2"
+		>
+			<div
+				ref={listRef}
+				role="listbox"
+				id={listId}
+				aria-label="Suggested prompts"
+				aria-multiselectable="true"
+				onMouseEnter={handlers.onMouseEnter}
+				onMouseMove={handlers.onMouseMove}
+				onMouseLeave={handlers.onMouseLeave}
+				onClick={handlers.onClick}
+				className="relative flex flex-col"
+			>
+				<FluidHoverHighlight hover={hover} className={shape.bg} />
+				{prompts.map((text, index) => (
+					<SuggestionRow
+						key={`${text}-${index}`}
+						label={text}
+						index={index}
+						active={index === activeIndex}
+						marked={marked.has(text)}
+						optionId={`${listId}-${index}`}
+						registerItem={registerItem}
+						onPick={mark => (mark ? toggleMark(text) : take(index, onSend))}
+						onEdit={() => take(index, onFill)}
+					/>
+				))}
+			</div>
+			{/* 0's row, which sends every prompt. It stays out of the listbox and the fluid hover: it is a hint, not an
+			option, and the hover's gap click would send the nearest prompt instead. */}
+			{prompts.length > 1 && (
+				<Row
+					{...activityControl("composer-suggestions.send-all")}
+					aria-hidden="true"
+					onClick={sendAll}
+					sendKey={0}
+					marked={false}
+					label="All of them"
+					className="text-muted-foreground hover:text-foreground"
+				/>
 			)}
-		</AnimatePresence>
+		</motion.div>
 	);
 	return {
 		list,

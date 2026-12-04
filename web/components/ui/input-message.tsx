@@ -107,8 +107,6 @@ interface InputMessageProps
   stopShortcut?: readonly string[];
   /** Rendered above the text field, below the attached files. */
   beforeEditor?: ReactNode;
-  /** Rendered under the action bar, inside the composer's frame. */
-  afterActions?: ReactNode;
 }
 
 // ─── InputMessage ─────────────────────────────────────────────────────────
@@ -140,7 +138,6 @@ const InputMessage = memo(forwardRef<HTMLDivElement, InputMessageProps>(
       stopping = false,
       stopShortcut,
       beforeEditor,
-      afterActions,
       className,
       style,
       ...props
@@ -579,8 +576,6 @@ const InputMessage = memo(forwardRef<HTMLDivElement, InputMessageProps>(
               </Tooltip>
             </div>
           </div>
-
-          {afterActions}
         </SurfaceProvider>
       </div>
     );
