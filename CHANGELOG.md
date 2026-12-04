@@ -5,6 +5,7 @@ The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-12-04
 
+- Behind the scenes: the starter kit's reviews and plans now run on Claude Fable 5.2 instead of 5.1.
 - Behind the scenes: tested with omp 19.4.3, whose new way of opening a saved session Resume and Fork now use, and the six fixes this app makes to omp now apply to 19.4.3.
 - Behind the scenes: the starter kit's model-routing guide, design workflow and two maintainer tools now hold your installed changes: the review-model replay data, the Grok-last choice, the yampa screenshot folder, the UI references, and the branch-pruning rules for merged worktrees.
 - Behind the scenes: the ship skill's template now holds the rules you had added only to your installed copy: check for an overlapping open pull request, no review while the design still changes, resolve dismissed threads, refresh the pull request's summary after each push, and compare the plan with the newest patterns.
