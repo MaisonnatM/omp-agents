@@ -58,7 +58,8 @@ export function moveOf(pr: PullRequestSummary, agent: AgentState | null): MoveId
 	// What follows is your own open or draft pull request: a blocker you can fix comes before whether it is a draft.
 	if (pr.conflicts) return "rebase";
 	if (pr.checks === "failing") return "fix-ci";
-	if (pr.review === "changes-requested" || hasOpenThreads(pr)) return "reply";
+	// A person's thread whose latest comment is your answer waits on them, not on you.
+	if (pr.review === "changes-requested" || pr.unresolved.count > (pr.unresolved.answered ?? 0) || !pr.unresolved.exact) return "reply";
 	if (pr.state === "draft") return "draft";
 	if (pr.approvalRequired) return "approval";
 	if (readyToMerge(pr)) return "merge";

@@ -42,8 +42,10 @@ export default function ship(pi: ExtensionAPI) {
 		additions: z.number().int(),
 		deletions: z.number().int(),
 		files: z.object({ nodes: z.array(z.object({ path: z.string() })) }),
-		reviewThreads: z.object({ nodes: z.array(z.object({ isResolved: z.boolean(), comments: z.object({ nodes: z.array(z.object({ author: author.nullable() })) }) })), pageInfo: z.object({ hasNextPage: z.boolean() }) }),
-		latestReviews: z.object({ nodes: z.array(z.object({ author: author.nullable(), commit: z.object({ oid: z.string() }).nullable() })) }),
+		author: z.object({ login: z.string() }).nullable(),
+		reviewThreads: z.object({ nodes: z.array(z.object({ isResolved: z.boolean(), comments: z.object({ nodes: z.array(z.object({ author: author.nullable() })) }), latest: z.object({ nodes: z.array(z.object({ author: author.nullable() })) }) })), pageInfo: z.object({ hasNextPage: z.boolean() }) }),
+		latestReviews: z.object({ nodes: z.array(z.object({ state: z.string(), author: author.nullable(), commit: z.object({ oid: z.string() }).nullable() })) }),
+		reviewRequests: z.object({ nodes: z.array(z.object({ requestedReviewer: z.object({ login: z.string().optional(), slug: z.string().optional() }).nullable() })) }),
 		commits: z.object({ nodes: z.array(z.object({ commit: z.object({ checkSuites: z.object({ nodes: z.array(z.object({
 			app: z.object({ slug: z.string() }).nullable(),
 			checkRuns: z.object({ nodes: z.array(z.object({ name: z.string(), status: z.string() })) }),

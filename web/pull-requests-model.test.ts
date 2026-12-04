@@ -107,6 +107,8 @@ describe("next move", () => {
 			[pr(12, { review: "none", checks: "none" }), null],
 			[pr(13, { review: "approved", checks: "pending" }), null],
 			[pr(14), null],
+			[pr(15, { unresolved: { count: 2, exact: true, bots: 0, answered: 2 } }), null],
+			[pr(16, { unresolved: { count: 2, exact: true, bots: 0, answered: 1 } }), null],
 		];
 		expect(cases.map(([pullRequest, agent]) => moveOf(pullRequest, agent))).toEqual([
 			"merged",
@@ -123,6 +125,8 @@ describe("next move", () => {
 			"merge",
 			"checks-running",
 			"in-review",
+			"in-review",
+			"reply",
 		]);
 	});
 
@@ -462,8 +466,8 @@ describe("pull request details", () => {
 		const bugbot: PullRequestComment = { author: { login: "cursor", avatarUrl: null, isBot: true }, at: 0, body: "Bug", url: "", reactions: [] };
 		const before = detail({ threads: [{ ...thread("PRRT_a", false), comments: [bugbot] }, thread("PRRT_b", false)], unresolved: { count: 2, exact: false, bots: 1 } });
 		const resolved = withThreadResolved(before, "PRRT_a", true);
-		expect(resolved).toEqual({ threads: [{ ...thread("PRRT_a", true), comments: [bugbot] }, thread("PRRT_b", false)], unresolved: { count: 1, exact: false, bots: 0 } });
-		expect(withThreadResolved({ ...before, ...resolved }, "PRRT_a", false)).toEqual({ threads: before.threads, unresolved: { count: 2, exact: false, bots: 1 } });
+		expect(resolved).toEqual({ threads: [{ ...thread("PRRT_a", true), comments: [bugbot] }, thread("PRRT_b", false)], unresolved: { count: 1, exact: false, bots: 0, answered: 0 } });
+		expect(withThreadResolved({ ...before, ...resolved }, "PRRT_a", false)).toEqual({ threads: before.threads, unresolved: { count: 2, exact: false, bots: 1, answered: 0 } });
 	});
 });
 

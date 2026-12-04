@@ -429,7 +429,7 @@ export const commentCount = (detail: Pick<PullRequestDetail, "threads" | "conver
 /** What the details show once thread `id` is `resolved`: its threads and their unresolved count together, so every count agrees while GitHub answers. */
 export function withThreadResolved(detail: PullRequestDetail, id: string, resolved: boolean): Pick<PullRequestDetail, "threads" | "unresolved"> {
 	const threads = detail.threads.map(thread => (thread.id === id ? { ...thread, resolved } : thread));
-	return { threads, unresolved: unresolvedOf(threads, detail.unresolved.exact) };
+	return { threads, unresolved: unresolvedOf(threads, detail.unresolved.exact, detail.author.login) };
 }
 
 /** Why the Code tab takes no line comments: a commit is picked, or the Review draft is posted or reviews an older head; `null` when it takes them. */
