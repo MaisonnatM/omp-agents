@@ -88,8 +88,9 @@ That name is the variant's ID, and every surface quotes it unchanged: the previe
 Refer to a variant by its name alone, never by a number or letter: sharing two of five renumbers them, and the Suggestions block numbers its prompts with the same digits.
 A pick that names a variant or shows its screenshot is settled, so build it without asking again; ask only when a pick by number could mean a variant or a suggested prompt.
 Before tests or a review, screenshot what you built in the same state as the saved screenshot and compare the two; fix each difference, or name it in the report with its reason.
-Keep every prototype and variant screenshot in the session's worktree, in a directory git ignores, and name its path in the reply: the repository's own, such as `tmp/` in omp-agents; otherwise create `prototypes/` and add it to the file `git rev-parse --git-path info/exclude` prints. Never `/tmp` or elsewhere outside the worktree.
-Serve a prototype through a named `bash` service, never a bare background process.
+Keep every prototype and variant screenshot in the session's worktree, in a directory git ignores, and name its path in the reply: the repository's own, such as `tmp/` in omp-agents or `.agents/skills/verify-yampa/artifacts/` in yampa; otherwise create `prototypes/` and add it to the file `git rev-parse --git-path info/exclude` prints. Never `/tmp` or elsewhere outside the worktree.
+Serve a prototype as a background job, as step 1 of [Handing off a UI change](#handing-off-a-ui-change) says, never a bare background process.
+References beyond the app: Arc UI at `https://uiarc.dev`, whose `llms.txt` lists its components, and the user's saved UI library when it exists, such as `~/Library/Mobile Documents/com~apple~CloudDocs/Documents/memory/zen/ui-library.md`.
 
 ## Handing off a UI change
 
