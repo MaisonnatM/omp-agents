@@ -15,15 +15,18 @@ A `:level` suffix overrides the failing turn's reasoning level; a bare fallback 
 
 Keep selected providers in this order in the roles, their fallback chains, and `modelProviderOrder`; a role's chain may omit providers:
 
-1. Anthropic — every role's configured primary.
+1. Anthropic (Claude plan) — every role's configured primary.
 2. OpenAI Codex — first fallback.
 3. Cursor — Composer for cheap roles (`smol`, `commit`, `tiny`), after Codex.
+4. API-key providers, such as Anthropic API credits or OpenRouter — in no chain.
 
 Cursor subscription quota is not a reason to put it ahead of Anthropic or Codex.
-Cursor Grok is explicit-selection only, not an automatic role fallback.
-The retrospective found large uncached-input costs on that fallback; removing it trades fallback availability for controlled cost exposure.
+Cursor turns have no Task or Ask tools; when a turn lands on Cursor and needs them, stop and report instead of spawning headless `omp -p`.
+The starter chains leave Cursor Grok out: the retrospective found large uncached-input costs on Grok fallback.
+A user who adds it puts `cursor/grok-4.7` last in every chain, and `cursor/grok-4.7-fast` after Composer for the cheap roles, and watches Cursor usage; the maintainer chose this on 2026-11-06.
 When every eligible configured coding-plan route is depleted or unavailable, use the explicit terminal `retry.paidFallback: cursor/claude-opus-5-5` if enabled; otherwise report quota exhaustion.
-Do not add Grok, OpenRouter, or other metered providers.
+Without the kit's runtime patches, omp has no `retry.paidFallback` setting, and `omp config get retry.paidFallback` answers "Unknown setting".
+Do not add OpenRouter or other metered providers.
 Keep `retry.usageAwareFallback` enabled, `retry.usageReservePct: 0`, and `retry.usageReservePolicy: auto`.
 The three providers use coding-plan quota; use eligible configured plans before paid Cursor.
 Skip a provider only when it reports zero remaining quota; a plain API key or unknown usage remains eligible.
@@ -33,7 +36,7 @@ Do not select zero-quota routes as included funding.
 The separate paid Cursor selector requires inspectable credentials, explicitly enabled usable on-demand funding, and no active account block.
 Unknown quota or a positive reserve does not authorize paid fallback.
 Keep `smol`, `tiny`, and `commit` cheap.
-`judge` runs the `:auto` effort classifier that `default` and `task` use. Keep it on a chat model with quota: a failed judge does not fall back to chat models, so `:auto` silently runs every turn at `high`.
+`judge` runs the `:auto` effort classifier that `default` and `task` use. Keep it on a chat model with quota: the built-in OpenRouter TypeSafe judge has no credits, and a failed judge does not fall back to chat models, so `:auto` silently runs every turn at `high`.
 Paid fallback applies to main and task sessions, not auxiliary callers that only read fallback chains.
 Recheck included plans at each prompt and return to restored quota even when the paid fallback was pinned.
 Cursor has no per-request billing switch; this controls deliberate routing, not server-side overages from stale or unknown usage.
@@ -68,6 +71,7 @@ omp config get retry.paidFallback
 - `task`: the bundled `task` agent.
 - `plan`: plan mode, `thermonuclear-reviewer`, and `interface-reviewer`.
 - `thermo_review`: `thermo-nuclear-code-quality-review`; keep it on the `plan` model so both thermonuclear agents grade alike.
+  Keep both on Fable: blind replays of 19 past PR reviews on 2026-12-03 (Opus and Fable judges, order shuffled) picked Fable on 13 (Opus judge) and 14 (Fable judge) of 19 PRs, the judges agreeing on 17; Fable covered 55 to 56 of 75 fixed findings to Opus's 46, at $0.87 a review to Opus high's $0.36. Data: `~/.cache/omp-review-replay/results*.json`.
 - `advisor`, `vision`, `commit`, `tiny`: advisor runtime, image turns, commit messages, and titles, memory, and auto-thinking.
 - `judge`: the `:auto` effort classifier, unexpected-stop detection, and eval `judge()`.
 
