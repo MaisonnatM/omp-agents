@@ -6,6 +6,7 @@ The dashboard shows the same lines in Settings › What's new.
 ## 2026-12-04
 
 - Behind the scenes: new tests replay thousands of random action sequences on the live session lists and the Inbox (done, snooze, read, filters), checking each step against a simple model, so a duplicate row or a lost snooze fails a test before it reaches you.
+- In the Inbox list, a pull request's icon takes its state's color (green open, gray draft, purple merged), the unread dot sits between the icon and the title, and each row shows the repository's logo and the author's photo.
 - Ship now runs a logic review before it opens a draft pull request: a second model hunts the bugs that Bugbot used to find after the push, so fewer pull requests come back to fix comments.
 - A pull request that conflicts with its base now shows Merge conflict on its badge in the Pull requests list, instead of Rebase.
 - Agents now start a dev server as a background job instead of a named service, whose sandbox could not open your other repositories, so a yampa dev server failed to start from the Browser's Start dev server and from the design steps.

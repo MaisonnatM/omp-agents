@@ -8,6 +8,7 @@ import { hostLabel } from "../../labels";
 import { PAGE_ICON } from "../../page-icons";
 import { reason } from "../../pull-requests-model";
 import { Age } from "../age";
+import { PersonPicture, STATE_ICON } from "../pull-requests/avatars";
 
 /** A status word's badge: its hue, one per kind so the list reads at a glance, and `strong` for the urgent ones. */
 interface Tone {
@@ -50,7 +51,7 @@ interface InboxRowProps {
 
 export function InboxRow({ item, open, unread, rows, onOpen }: InboxRowProps) {
 	const { tone, why } = statusOf(item);
-	const KindIcon = item.kind === "session" ? PAGE_ICON.sessions : PAGE_ICON["pull-requests"];
+	const [KindIcon, kindTone, kindLabel] = item.kind === "session" ? [PAGE_ICON.sessions, "text-muted-foreground", "Session"] : STATE_ICON[item.pr.state];
 	return (
 		<button
 			{...activityControl("inbox.open")}
@@ -71,16 +72,22 @@ export function InboxRow({ item, open, unread, rows, onOpen }: InboxRowProps) {
 			<span className="flex min-w-0 flex-1 flex-col gap-1">
 				<span className="flex min-w-0 items-center gap-1.5">
 					{unread && !open && <span className="sr-only">Unread: </span>}
-					<span aria-hidden className={cn("size-2 shrink-0 rounded-full", unread && !open ? "bg-info" : "bg-transparent")} />
-					<KindIcon aria-label={item.kind === "session" ? "Session" : "Pull request"} className="size-3.5 shrink-0 text-muted-foreground" />
+					<KindIcon aria-label={kindLabel} className={cn("size-3.5 shrink-0", kindTone)} />
+					{unread && !open && <span aria-hidden className="size-2 shrink-0 rounded-full bg-info" />}
 					<span className="min-w-0 flex-1 truncate text-sm font-medium group-focus-within:pr-16 group-hover:pr-16">{item.kind === "session" ? hostLabel(item.host) : item.pr.title}</span>
 				</span>
-				<span className="flex min-w-0 items-center gap-1.5 pl-3.5 text-xs text-muted-foreground">
+				<span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
 					<Badge size="compact" color={tone?.hue ?? "gray"} emphasis={tone?.strong ? "strong" : "soft"} className="shrink-0">
 						{statusLabel(item)}
 					</Badge>
+					{item.pr && (
+						<span aria-hidden className="inline-flex size-4 shrink-0 items-center justify-center rounded-[4px] border border-border bg-background p-px">
+							<img src={`https://avatars.githubusercontent.com/${item.pr.owner}?s=32`} alt="" referrerPolicy="no-referrer" loading="lazy" className="size-full rounded-[2px] object-cover" />
+						</span>
+					)}
 					<span className="shrink-0">{placeOf(item)}</span>
 					<span aria-hidden>·</span>
+					{item.kind === "pull-request" && <PersonPicture person={item.pr.author} />}
 					<span className="min-w-0 flex-1 truncate">{why}</span>
 					<Age at={item.since} compact className="shrink-0 text-2xs tabular-nums" />
 				</span>
