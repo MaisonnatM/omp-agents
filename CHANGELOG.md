@@ -3,6 +3,11 @@
 Each update to omp-agents adds a few lines here, newest first, in everyday words.
 The dashboard shows the same lines in Settings › What's new.
 
+## 2026-12-04
+
+- Agents now start a dev server as a background job instead of a named service, whose sandbox could not open your other repositories, so a yampa dev server failed to start from the Browser's Start dev server and from the design steps.
+- Behind the scenes: a decision record now keeps the choice to leave yampa's `.omp/` folder out of git, its worktrees reading it from the main checkout.
+
 ## 2026-12-03
 
 - A session that finished its turn now stays in the Inbox as Finished until you mark it Done there, even when you already read it in its pane; it just loses its unread dot.
