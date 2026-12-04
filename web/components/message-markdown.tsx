@@ -1,3 +1,4 @@
+import { SlackMessage } from "./slack-message";
 import type { Element, ElementContent } from "hast";
 import { type ComponentProps, Fragment, memo, useEffect, useMemo, useRef, useState } from "react";
 import ReactMarkdown, { type Components, defaultUrlTransform, type ExtraProps, type Options, type UrlTransform } from "react-markdown";
@@ -272,6 +273,7 @@ const HIDDEN_LISTS = new Map<string, (source: string) => unknown[] | null>([
 const sessionCodeBlock: Components["pre"] = ({ node }) => {
 	const { language, text } = fenceOf(node);
 	if (language !== null && HIDDEN_LISTS.get(language)?.(text)) return null;
+	if (language === "slack") return <SlackMessage source={text} />;
 	if (!isVisualLanguage(language)) return <FencedCode language={language} text={text} />;
 	return <SessionVisual language={language} source={text} code={<CodeLines text={text} language={language} />} />;
 };
