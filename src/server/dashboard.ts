@@ -42,6 +42,7 @@ import { WatchedSessions } from "./watched-sessions";
 import { IsolationSweep } from "./isolation-sweep";
 import { ListRegistry } from "./list-registry";
 import { LiveSessions, type SessionUpdate } from "./live-sessions";
+import { focusFile, HeavyFocus } from "./heavy-focus";
 import { liveUpdateHandler } from "./live-update";
 import { Loops, repeat } from "./loops";
 import type { MergeCleanup } from "./merge-cleanup";
@@ -232,7 +233,6 @@ export class Dashboard {
 		const modules = this.#modules;
 		const routines = this.#routines;
 		const scheduled = this.#scheduled;
-		const pins = this.#pins;
 		const interrupted = this.#interrupted;
 		const ownerLock = (this.#ownerLock = new OwnerLock(serverLockFile, port));
 		const prFollowers = (this.#prFollowers = new PullRequestFollowers({
@@ -252,12 +252,12 @@ export class Dashboard {
 		const sessions = (this.#sessions = new LiveSessions((instanceId, update) => this.#onLiveUpdate(instanceId, update), undefined, undefined, scheduledCheck));
 		const { placement } = files.facts;
 		const { factsOf } = files;
-		const pathFor = (view: View): string | null =>
-			view.kind === "past" ? files.pathOf(view.sessionId) : sessions.transcriptPath(view.instanceId, view.agentId, files.pathOf);
+		const pathFor = (view: View): string | null => (view.kind === "past" ? files.pathOf(view.sessionId) : sessions.transcriptPath(view.instanceId, view.agentId, files.pathOf));
 		const views = (this.#views = new Views(
 			pathFor,
 			(topic, msg) => void this.#publisher?.publish(topic, JSON.stringify(msg)),
 			instanceId => sessions.started(instanceId)?.starting ?? null,
+			new HeavyFocus(focusFile(port), instanceId => sessions.get(instanceId)?.sessionId),
 		));
 		const notices = (this.#notices = new Notices(
 			noticesFile,
@@ -293,7 +293,7 @@ export class Dashboard {
 				apply: change => workspaces.apply(change),
 			},
 			"project-trust": { msg: () => ({ t: "project-trust", projects: this.#projectTrust.projects() }), apply: change => this.#projectTrust.apply(change) },
-			pins: { msg: () => ({ t: "pins", sessionIds: pins.value }), apply: change => pins.apply(change) },
+			pins: { msg: () => ({ t: "pins", sessionIds: this.#pins.value }), apply: change => this.#pins.apply(change) },
 			preferences: { msg: () => ({ t: "preferences", values: this.#preferences.value }), apply: change => this.#preferences.apply(change) },
 			notices: { msg: () => ({ t: "notices", list: notices.list }) },
 			merges: { msg: () => ({ t: "merges", list: [...this.#mergeQueue.list] }) },
@@ -327,7 +327,6 @@ export class Dashboard {
 			saveRunning: () => interrupted.setRunning(sessions.startedHere()),
 		}));
 		this.#usage = new UsagePoll({ refresh: () => broadcasts.refreshUsage(), checkNotices: () => notices.check(PROVIDER_KINDS) });
-		const workspaceOf = (cwd: string): Promise<string> => placement.workspaceOf(cwd, worktreeAt);
 		// Applies a module change and writes it now, so an inbox file is deleted, and a new session's first turn reads it, only once it is on disk; a refused change throws.
 		const applyModuleNow = <I extends StoredModuleId>(id: I, change: ModuleChanges[I]): boolean => {
 			lists.applyModule(id, change);
@@ -340,7 +339,7 @@ export class Dashboard {
 			factsFor: factsOf,
 			onStarted: () => broadcasts.syncRoster(),
 			onThread: link => this.#threads.record(link),
-			workspaceOf,
+			workspaceOf: cwd => placement.workspaceOf(cwd, worktreeAt),
 			joinProject: (projectId, sessionId) => applyModuleNow("projects", { op: "join", projectId, sessionId }),
 			claimSteps: (projectId, stepIds, sessionId) => applyModuleNow("projects", { op: "claim-steps", projectId, stepIds, sessionId }),
 			joinFor: (request, instanceId) => this.#joinFor(request, instanceId),
@@ -652,6 +651,7 @@ export class Dashboard {
 	exited(): void {
 		flushJsonFiles();
 		this.#ownerLock.release();
+		this.#views.close();
 	}
 
 	/** A dashboard socket opened. */

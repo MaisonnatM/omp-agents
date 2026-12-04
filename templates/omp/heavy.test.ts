@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -118,6 +118,22 @@ test("a foreground command takes the reserved slot at once, which a background c
 	expect(log.slice(0, 2)).toEqual(["start a", "start c"]);
 	expect(log.indexOf("start b")).toBeGreaterThan(log.indexOf("end a"));
 	expect(await new Response(urgent.stderr).text()).toBe("");
+});
+
+test("a command of a session a dashboard window shows runs as foreground, unless OMP_HEAVY_PRIORITY says otherwise", async () => {
+	const dir = scratch();
+	mkdirSync(join(dir, "slots"));
+	writeFileSync(join(dir, "slots", "focused-4000"), "other\nshown\n");
+	const first = heavy(dir, 1, "a", { PI_SESSION_ID: "unseen" });
+	await started(first.stdout);
+	const second = heavy(dir, 1, "b", { PI_SESSION_ID: "shown", OMP_HEAVY_PRIORITY: "background" });
+	await listen(second.stderr).said("heavy: queued");
+	const shown = heavy(dir, 1, "c", { PI_SESSION_ID: "shown" });
+	expect(await Promise.all([first.exited, second.exited, shown.exited])).toEqual([0, 0, 0]);
+	const log = logLines(dir);
+	expect(log.slice(0, 2)).toEqual(["start a", "start c"]);
+	expect(log.indexOf("start b")).toBeGreaterThan(log.indexOf("end a"));
+	expect(await new Response(shown.stderr).text()).toBe("");
 });
 
 test("while the load is above the ceiling a command waits, says why, and starts once it drops", async () => {

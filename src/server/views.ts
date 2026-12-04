@@ -9,6 +9,7 @@ import { dirname } from "node:path";
 import type { ServerWebSocket } from "bun";
 import { MediaTree } from "../media";
 import { FileTail } from "../tail";
+import type { HeavyFocus } from "./heavy-focus";
 import { TrajectoryTail } from "../trajectory";
 import type { StartingPrompt } from "../transcript";
 import type { ServerMsg } from "../shared/protocol";
@@ -150,15 +151,18 @@ export class Views {
 	readonly #pathFor: (view: View) => string | null;
 	readonly #publish: (topic: string, msg: ServerMsg) => void;
 	readonly #startingFor: (instanceId: string) => StartingPrompt | null;
+	readonly #focus: HeavyFocus | undefined;
 
 	/**
 	 * `pathFor` names the file a view reads, or `null` while it is not known (not listed yet, or no such session).
 	 * `startingFor` names a session's starting prompt, which its main view shows last.
+	 * `focus` learns the live sessions some socket shows, at each {@link sync}.
 	 */
-	constructor(pathFor: (view: View) => string | null, publish: (topic: string, msg: ServerMsg) => void, startingFor: (instanceId: string) => StartingPrompt | null) {
+	constructor(pathFor: (view: View) => string | null, publish: (topic: string, msg: ServerMsg) => void, startingFor: (instanceId: string) => StartingPrompt | null, focus?: HeavyFocus) {
 		this.#pathFor = pathFor;
 		this.#publish = publish;
 		this.#startingFor = startingFor;
+		this.#focus = focus;
 	}
 
 	/**
@@ -200,8 +204,10 @@ export class Views {
 	/**
 	 * Point every watched view's tail, media tree, and trajectory tail at its current file: the file shows up, the host
 	 * switches sessions, a subagent registers. A paused tail or tree of the same file resumes, and reads what it missed.
+	 * Then tell the focus which live sessions the sockets show, whose session ids may have changed with them.
 	 */
 	sync(): void {
+		this.#focus?.show(new Set([...this.#watched.values()].flatMap(({ view }) => (view.kind === "live" ? [view.instanceId] : []))));
 		for (const [key, { view }] of this.#watched) {
 			const path = this.#pathFor(view);
 			const previous = this.#tails.get(key);
@@ -258,6 +264,11 @@ export class Views {
 	/** The whole text under `key` of the trajectory of `view`, while some socket shows its Trajectory. */
 	stepText(view: View, key: string): string | null {
 		return this.#trajectories.get(viewKey(view))?.fullText(key) ?? null;
+	}
+
+	/** Let go of what would outlive the server: the focus file. */
+	close(): void {
+		this.#focus?.close();
 	}
 
 	/** Send the socket `view`'s transcript from scratch again, when it shows the view: its copy fell out of step with the server's. */
