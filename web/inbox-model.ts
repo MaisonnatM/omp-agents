@@ -37,13 +37,19 @@ export const SNOOZE_MS = 60 * 60 * 1000;
 /** The ranks, lowest first: questions, then your pull requests by move, then bare waits, then finished turns. */
 const RANKS: readonly string[] = ["ask", ...YOUR_MOVES, "input", "turn"];
 
+/** Every status **Filter** offers, in rank order, so the menu lists each one even while no item holds it. */
+export const EVERY_STATUS = RANKS as readonly (Wait["kind"] | MoveId)[];
+
 /** What `item` waits on: its session's wait, or its pull request's move; the value **Status** filters by. */
 export const statusKey = (item: InboxItem): Wait["kind"] | MoveId => (item.kind === "pull-request" ? item.move : item.wait.kind);
 
-const WAIT_LABELS: Record<Wait["kind"], string> = { ask: "Asks you", input: "Waiting for you", turn: "Finished" };
+const WAIT_LABELS: Record<string, string> = { ask: "Asks you", input: "Waiting for you", turn: "Finished" };
 
-/** The status word of `item`'s badge: what its session waits on, or its pull request's move. */
-export const statusLabel = (item: InboxItem): string => (item.kind === "pull-request" ? MOVES[item.move].label : WAIT_LABELS[item.wait.kind]);
+/** The word for status `key`: what a session waits on, or a pull request's move. */
+export const statusName = (key: string): string => WAIT_LABELS[key] ?? MOVES[key as MoveId]?.label ?? key;
+
+/** The status word of `item`'s badge. */
+export const statusLabel = (item: InboxItem): string => statusName(statusKey(item));
 
 /** Where `item` lives: its session's Workspace, or its pull request's repository. */
 export const placeOf = (item: InboxItem): string => (item.kind === "session" ? workspaceName((item.host.workspace ?? item.host).cwdDisplay) : item.pr.repo);
@@ -145,36 +151,44 @@ export function decodeMarks(raw: string | null): InboxMarks {
 
 export const encodeMarks = (marks: InboxMarks): string => JSON.stringify(marks);
 
+/** Whether an item is unread or read, the values **Read** filters by. */
+export type ReadState = "unread" | "read";
+
 /** What the Inbox's **Filter** keeps, a set per field; an empty set keeps every value. */
 export interface InboxFilter {
 	kinds: ReadonlySet<InboxItem["kind"]>;
 	statuses: ReadonlySet<string>;
 	places: ReadonlySet<string>;
+	reads: ReadonlySet<ReadState>;
 }
 
-export const NO_INBOX_FILTER: InboxFilter = { kinds: new Set(), statuses: new Set(), places: new Set() };
+export const NO_INBOX_FILTER: InboxFilter = { kinds: new Set(), statuses: new Set(), places: new Set(), reads: new Set() };
 
 /** Whether `filter` leaves anything out. */
-export const filtersInbox = ({ kinds, statuses, places }: InboxFilter): boolean => kinds.size + statuses.size + places.size > 0;
+export const filtersInbox = ({ kinds, statuses, places, reads }: InboxFilter): boolean => kinds.size + statuses.size + places.size + reads.size > 0;
 
 const keeps = <T>(checked: ReadonlySet<T>, value: T): boolean => checked.size === 0 || checked.has(value);
 
-/** The items of `items` that `filter` keeps, in their order. */
-export const filteredInbox = (items: readonly InboxItem[], filter: InboxFilter): InboxItem[] =>
-	items.filter(item => keeps(filter.kinds, item.kind) && keeps(filter.statuses, statusKey(item)) && keeps(filter.places, placeOf(item)));
+/** The items of `items` that `filter` keeps, in their order; `marks` say which are unread. */
+export const filteredInbox = (items: readonly InboxItem[], filter: InboxFilter, marks: InboxMarks): InboxItem[] =>
+	items.filter(
+		item =>
+			keeps(filter.kinds, item.kind) &&
+			keeps(filter.statuses, statusKey(item)) &&
+			keeps(filter.places, placeOf(item)) &&
+			keeps(filter.reads, isUnread(item, marks) ? "unread" : "read"),
+	);
 
 /**
- * A **Filter** field's values among `items`, in the order they first show, so statuses keep their rank, each with how
- * many items hold it; a value of `checked` that no item holds any more comes last with none, so you can uncheck it.
+ * Every value of a **Filter** field, as Linear lists them: `every` first in its order, even with no item, then any other
+ * value an item or `checked` holds, each with how many of `items` hold it.
  */
-export function inboxOptions<K extends string>(items: readonly InboxItem[], checked: ReadonlySet<K>, keyOf: (item: InboxItem) => K, labelOf: (item: InboxItem) => string): FilterOption<K>[] {
-	const options = new Map<K, FilterOption<K>>();
+export function inboxOptions<K extends string>(items: readonly InboxItem[], every: readonly K[], checked: ReadonlySet<K>, keyOf: (item: InboxItem) => K, labelOf: (key: K) => string): FilterOption<K>[] {
+	const counts = new Map<K, number>(every.map(key => [key, 0]));
 	for (const item of items) {
 		const key = keyOf(item);
-		const option = options.get(key);
-		if (option) option.count = (option.count ?? 0) + 1;
-		else options.set(key, { key, label: labelOf(item), count: 1 });
+		counts.set(key, (counts.get(key) ?? 0) + 1);
 	}
-	for (const key of checked) if (!options.has(key)) options.set(key, { key, label: key, count: 0 });
-	return [...options.values()];
+	for (const key of checked) if (!counts.has(key)) counts.set(key, 0);
+	return [...counts].map(([key, count]) => ({ key, label: labelOf(key), count }));
 }

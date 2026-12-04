@@ -2,7 +2,7 @@ import { fromPartial } from "@total-typescript/shoehorn";
 import { describe, expect, test } from "bun:test";
 import type { LinkedPullRequest, PullRequestSummary, RepoPullRequests } from "../src/shared/github";
 import type { HostStatus, RosterHost, UnreadTurn, UserRequest } from "../src/shared/sessions";
-import { decodeMarks, encodeMarks, filteredInbox, type InboxItem, inboxItems, inboxOptions, isUnread, keptMarks, NO_INBOX_FILTER, NO_MARKS, nextWake, SNOOZE_MS, shownItems, statusKey, statusLabel, withDone, withSeen, withSnoozed } from "./inbox-model";
+import { decodeMarks, encodeMarks, filteredInbox, type InboxItem, inboxItems, inboxOptions, isUnread, keptMarks, NO_INBOX_FILTER, NO_MARKS, nextWake, SNOOZE_MS, shownItems, statusKey, statusName, withDone, withSeen, withSnoozed } from "./inbox-model";
 
 const host = (
 	instanceId: string,
@@ -24,16 +24,18 @@ describe("Inbox filter", () => {
 	];
 
 	test("keeps the items holding any checked value of every field, and all of them with nothing checked", () => {
-		expect(names(filteredInbox(items, NO_INBOX_FILTER))).toEqual(["#1", "#2", "#3"]);
-		expect(names(filteredInbox(items, { ...NO_INBOX_FILTER, statuses: new Set(["review", "merge"]), places: new Set(["webapp"]) }))).toEqual(["#1", "#3"]);
-		expect(names(filteredInbox(items, { ...NO_INBOX_FILTER, kinds: new Set(["session"]) }))).toEqual([]);
+		expect(names(filteredInbox(items, NO_INBOX_FILTER, NO_MARKS))).toEqual(["#1", "#2", "#3"]);
+		expect(names(filteredInbox(items, { ...NO_INBOX_FILTER, statuses: new Set(["review", "merge"]), places: new Set(["webapp"]) }, NO_MARKS))).toEqual(["#1", "#3"]);
+		expect(names(filteredInbox(items, { ...NO_INBOX_FILTER, kinds: new Set(["session"]) }, NO_MARKS))).toEqual([]);
+		expect(names(filteredInbox(items, { ...NO_INBOX_FILTER, reads: new Set(["read"]) }, { ...NO_MARKS, opened: ["b"] }))).toEqual(["#2"]);
 	});
 
-	test("offers each value once in list order with its count, and keeps a checked value no item holds", () => {
-		expect(inboxOptions(items, new Set(["fix-ci"]), statusKey, statusLabel)).toEqual([
-			{ key: "review", label: "Review", count: 2 },
+	test("lists every value given, even with no item, then the others items or checks hold, with counts", () => {
+		expect(inboxOptions(items, ["merge", "fix-ci"], new Set(["answer"]), statusKey, statusName)).toEqual([
 			{ key: "merge", label: "Merge", count: 1 },
-			{ key: "fix-ci", label: "fix-ci", count: 0 },
+			{ key: "fix-ci", label: "Fix CI", count: 0 },
+			{ key: "review", label: "Review", count: 2 },
+			{ key: "answer", label: "Answer", count: 0 },
 		]);
 	});
 });

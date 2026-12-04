@@ -217,6 +217,7 @@ export const CONTROLS = [
 	{ id: "inbox.filter.kind", label: "Inbox filter by type", area: "Inbox" },
 	{ id: "inbox.filter.status", label: "Inbox filter by status", area: "Inbox" },
 	{ id: "inbox.filter.repository", label: "Inbox filter by repository", area: "Inbox" },
+	{ id: "inbox.filter.read", label: "Inbox filter by read state", area: "Inbox" },
 	{ id: "inbox.filter.clear", label: "Remove an Inbox filter", area: "Inbox" },
 	{ id: "inbox.open", label: "Inbox item opened", area: "Inbox" },
 	{ id: "inbox.done", label: "Inbox item done", area: "Inbox" },

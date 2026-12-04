@@ -7,7 +7,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { hashForSession, type LiveView, type RosterHost } from "../../../src/shared/sessions";
 import type { Workspace } from "../../../src/shared/workspaces";
 import { SizeProvider } from "@/lib/size-context";
-import { filteredInbox, filtersInbox, type InboxFilter, type InboxItem, inboxOptions, isUnread, NO_INBOX_FILTER, placeOf, statusKey, statusLabel, withDone, withOpened, withSnoozed } from "../../inbox-model";
+import { EVERY_STATUS, filteredInbox, filtersInbox, type InboxFilter, type InboxItem, inboxOptions, isUnread, NO_INBOX_FILTER, placeOf, type ReadState, statusKey, statusName, withDone, withOpened, withSnoozed } from "../../inbox-model";
 import { useShowConversation } from "../../pane-store";
 import { type ModelList, UNREAD } from "../../reads";
 import { hashForPullRequests } from "../../routing";
@@ -40,7 +40,7 @@ export function InboxPage({ inbox: { items, marks, loaded, setMarks }, hosts, la
 	const { send, end } = useDashboardActions();
 	const [filter, setFilter] = useState<InboxFilter>(NO_INBOX_FILTER);
 	const filtering = filtersInbox(filter);
-	const listed = useMemo(() => (filtering ? filteredInbox(items, filter) : items), [items, filter, filtering]);
+	const listed = useMemo(() => (filtering ? filteredInbox(items, filter, marks) : items), [items, filter, filtering, marks]);
 	const filterRef = useRef<HTMLDivElement>(null);
 	// `undefined` opens the first item, as on arrival or once the open one stopped waiting; `null` closes the reader.
 	const [openKey, setOpenKey] = useState<string | null | undefined>(undefined);
@@ -56,7 +56,7 @@ export function InboxPage({ inbox: { items, marks, loaded, setMarks }, hosts, la
 			icon: IconLayersTwo,
 			control: "inbox.filter.kind",
 			noun: "types",
-			options: inboxOptions(items, filter.kinds, item => item.kind, item => KIND_LABELS[item.kind]),
+			options: inboxOptions<InboxItem["kind"]>(items, ["session", "pull-request"], filter.kinds, item => item.kind, kind => KIND_LABELS[kind]),
 			checked: filter.kinds,
 			onChecked: kinds => set({ kinds }),
 		}),
@@ -66,7 +66,7 @@ export function InboxPage({ inbox: { items, marks, loaded, setMarks }, hosts, la
 			icon: IconInboxChecked,
 			control: "inbox.filter.status",
 			noun: "statuses",
-			options: inboxOptions(items, filter.statuses, statusKey, statusLabel),
+			options: inboxOptions(items, EVERY_STATUS, filter.statuses, statusKey, statusName),
 			checked: filter.statuses,
 			onChecked: statuses => set({ statuses }),
 		}),
@@ -76,9 +76,19 @@ export function InboxPage({ inbox: { items, marks, loaded, setMarks }, hosts, la
 			icon: IconFolder1,
 			control: "inbox.filter.repository",
 			noun: "places",
-			options: inboxOptions(items, filter.places, placeOf, placeOf),
+			options: inboxOptions(items, [], filter.places, placeOf, place => place),
 			checked: filter.places,
 			onChecked: places => set({ places }),
+		}),
+		setField({
+			id: "read",
+			label: "Read",
+			icon: IconCheckmark1,
+			control: "inbox.filter.read",
+			noun: "states",
+			options: inboxOptions<ReadState>(items, ["unread", "read"], filter.reads, item => (isUnread(item, marks) ? "unread" : "read"), read => (read === "unread" ? "Unread" : "Read")),
+			checked: filter.reads,
+			onChecked: reads => set({ reads }),
 		}),
 	];
 
