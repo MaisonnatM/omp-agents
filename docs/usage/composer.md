@@ -25,12 +25,12 @@
   In a terminal session, Stop moves back only the follow-ups the dashboard holds; a steer already sent waits in the host's queue.
 - When a turn ends, its reply can suggest what to send next: a `Suggestions:` line followed by numbered prompts, as its last lines.
   The starter kit's `APPEND_SYSTEM.md` asks omp to write one when the next moves are clear, up to three.
-  The transcript leaves the block out of the reply, and so does its copy button; the chat lists the prompts under the reply, numbered, while nothing else waits on you: no turn runs and no question is open.
+  The transcript leaves the block out of the reply, and so does its copy button; the chat lists the prompts as ↳ rows right under the reply while nothing else waits on you: no turn runs and no question is open.
   Their keys work from the composer while its draft is empty.
   Press a prompt's number to send it at once.
   ↓ moves a highlight into the list and ↑ back out; Enter sends the highlighted prompt, Tab puts it in the composer to edit first, and Esc drops the highlight.
   A click puts it in the composer to edit and send yourself.
-  Hovering or highlighting a prompt shows its keys, ↩ to send, ⇥ to edit, and ⌘ (Ctrl off macOS) with a click to mark.
+  Hovering or highlighting a prompt shows its number key; a marked prompt keeps its number shown, filled.
   Cmd+click (Ctrl+click off macOS) marks a prompt without sending it.
   A number then sends the marked prompts plus that one as a single message, a Markdown list when it holds more than one, and a click puts the same text in the composer.
   Enter sends them plus the highlighted prompt, if any, and Tab puts the same text in the composer instead.

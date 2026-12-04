@@ -1,22 +1,17 @@
 /** The suggested next prompts under the last reply in the chat, which a key in the composer or a click sends or fills in, alone, several marked together, or all at once. */
 import { motion } from "framer-motion";
-import { type ComponentProps, type FocusEventHandler, type KeyboardEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { type FocusEventHandler, type KeyboardEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { FluidHoverHighlight } from "@/components/ui/fluid-hover-highlight";
 import { useFluidHover, useRegisterFluidHoverItem } from "@/hooks/use-fluid-hover";
-import { useIsTouch } from "@/hooks/use-is-touch";
 import { fontWeights } from "@/lib/font-weight";
 import { useIcon } from "@/lib/icon-context";
 import { useShape } from "@/lib/shape-context";
-import { useSize } from "@/lib/size-context";
 import { cn } from "@/lib/utils";
 import { activityControl } from "../activity";
-import { chordLabel, IS_MAC, modHeld } from "../shortcuts";
+import { modHeld } from "../shortcuts";
 import { Kbd } from "./kbd";
 
 const NONE: ReadonlySet<string> = new Set();
-const SEND_KEY = chordLabel({ key: "Enter" });
-const EDIT_KEY = chordLabel({ key: "Tab" });
-const MARK_KEY = IS_MAC ? "⌘" : "Ctrl";
 
 /** The prompts a gesture on row `index` sends or fills: the marked ones plus that row, in list order. Several become a Markdown list, so they render as separate rows. */
 export function chosenText(prompts: readonly string[], marked: ReadonlySet<string>, index: number | null): string {
@@ -63,65 +58,6 @@ export function suggestionKey(event: KeyPress, { open, count, active, marked }: 
 	}
 }
 
-interface RowProps extends ComponentProps<"div"> {
-	/** The key that sends the row. */
-	sendKey: number;
-	marked: boolean;
-	label: string;
-	/** Whether `children`, laid over the row's right end, show; the label then fades out under them. */
-	covered?: boolean;
-}
-
-/**
- * A row's look, shared by the prompts and the hint under them: its key, its text, then `children` laid over the text's
- * right end, so the text runs the row's full width and only fades under them while they show.
- */
-function Row({ sendKey, marked, label, covered = false, className, children, ...props }: RowProps) {
-	const compactStep = useSize().variant === "compact";
-	const overlayRef = useRef<HTMLSpanElement>(null);
-	const [overlayWidth, setOverlayWidth] = useState(0);
-	useEffect(() => {
-		const overlay = overlayRef.current;
-		if (!overlay) return;
-		const observer = new ResizeObserver(() => setOverlayWidth(overlay.offsetWidth));
-		observer.observe(overlay);
-		return () => observer.disconnect();
-	}, []);
-	// ui-slop-ignore: a mask that fades the chips under the overlay.
-	const fade = covered && overlayWidth > 0 ? `linear-gradient(to left, transparent ${overlayWidth}px, black ${overlayWidth + 24}px)` : undefined;
-	return (
-		<div
-			{...props}
-			className={cn(
-				"relative flex cursor-pointer items-center gap-2",
-				// Text size mirrors the composer's text field: the rows read as prompt candidates, not metadata.
-				compactStep ? "h-7 px-2 text-[13px]" : "h-8 px-2.5 text-[14px]",
-				"transition-colors duration-80",
-				className,
-			)}
-			style={{ fontVariationSettings: fontWeights.normal }}
-		>
-			{/* The key that sends this row; filled while the row is marked. */}
-			<Kbd
-				aria-hidden="true"
-				size={compactStep ? "sm" : "md"}
-				className={cn("transition-colors duration-80", marked ? "bg-foreground text-background shadow-none dark:bg-foreground dark:shadow-none" : "text-current")}
-			>
-				{sendKey}
-			</Kbd>
-			{/* py-1/-my-1 keeps truncate's overflow:hidden from clipping ascenders/descenders outside the trimmed box. */}
-			<span className="min-w-0 flex-1 truncate [text-box:trim-both_cap_alphabetic] py-1 -my-1" style={{ maskImage: fade }}>
-				{label}
-			</span>
-			{children && (
-				<span ref={overlayRef} className={cn("absolute inset-y-0 right-0 flex items-center gap-2", compactStep ? "pr-2" : "pr-2.5")}>
-					{children}
-				</span>
-			)}
-		</div>
-	);
-}
-
 interface SuggestionRowProps {
 	label: string;
 	index: number;
@@ -134,43 +70,38 @@ interface SuggestionRowProps {
 }
 
 /**
- * A suggested prompt in the listbox under the action bar. It registers itself with the fluid-hover system in an effect,
- * as `MenuItem` does, since an inline ref callback would re-register every render and keep the hook's measurement pass
- * from ever settling.
+ * A suggested prompt hanging under the reply: an arrow, its text, and its number key, which shows while the row is
+ * highlighted or marked. It registers itself with the fluid-hover system in an effect, as `MenuItem` does, since an
+ * inline ref callback would re-register every render and keep the hook's measurement pass from ever settling.
  */
 function SuggestionRow({ label, index, active, marked, optionId, registerItem, onPick }: SuggestionRowProps) {
-	const isTouch = useIsTouch();
+	const CornerIcon = useIcon("corner-down-right");
 	const ref = useRef<HTMLDivElement>(null);
-
 	useRegisterFluidHoverItem(registerItem, index, ref);
-
 	return (
-		<Row
+		<div
 			{...activityControl("composer-suggestions.pick")}
 			ref={ref}
 			id={optionId}
 			role="option"
 			aria-selected={marked}
 			onClick={event => onPick(modHeld(event))}
-			sendKey={index + 1}
-			marked={marked}
-			label={label}
-			className={active || marked ? "text-foreground" : "text-muted-foreground"}
-			covered={active || isTouch}
+			className={cn(
+				"relative flex h-7 cursor-pointer items-center gap-2 px-2 text-[13px] transition-colors duration-100",
+				active || marked ? "text-foreground" : "text-muted-foreground",
+			)}
+			style={{ fontVariationSettings: fontWeights.normal }}
 		>
-			{/* On the highlighted row: the keys that send, edit, or mark it. */}
-			<span
+			<CornerIcon aria-hidden="true" size={13} className="shrink-0 opacity-60" />
+			<span className="min-w-0 flex-1 truncate">{label}</span>
+			<Kbd
 				aria-hidden="true"
-				className={cn(
-					"flex shrink-0 items-center gap-1 text-[11px] text-muted-foreground transition-opacity duration-80",
-					active ? "opacity-100" : "opacity-0",
-				)}
+				size="sm"
+				className={cn("transition-opacity duration-100", marked ? "bg-foreground text-background" : "text-current", active || marked ? "opacity-100" : "opacity-0")}
 			>
-				<Kbd size="sm">{SEND_KEY}</Kbd> send
-				<Kbd size="sm">{EDIT_KEY}</Kbd> edit
-				<Kbd size="sm">{MARK_KEY}</Kbd>click mark
-			</span>
-		</Row>
+				{index + 1}
+			</Kbd>
+		</div>
 	);
 }
 
@@ -201,7 +132,6 @@ interface Suggestions {
  */
 export function useSuggestions({ prompts, draft, onSend, onFill }: SuggestionOptions): Suggestions {
 	const open = prompts.length > 0 && draft === "";
-	const NextIcon = useIcon("corner-down-right");
 	const listRef = useRef<HTMLDivElement>(null);
 	const listId = useId();
 	const hover = useFluidHover(listRef);
@@ -262,39 +192,30 @@ export function useSuggestions({ prompts, draft, onSend, onFill }: SuggestionOpt
 			transition={{ duration: 0.15 }}
 			// A mousedown here keeps the composer's text field focused, so its keys still reach the list and marking never moves focus.
 			onMouseDown={event => event.preventDefault()}
-			// -mx-2 lines each row's key up with the reply's text; -mt-6 takes back most of the transcript's gap, so the list reads as the reply's own.
-			className="-mx-2 -mt-6 flex flex-col gap-0.5"
+			ref={listRef}
+			role="listbox"
+			id={listId}
+			aria-label="Suggested prompts"
+			aria-multiselectable="true"
+			onMouseEnter={handlers.onMouseEnter}
+			onMouseMove={handlers.onMouseMove}
+			onMouseLeave={handlers.onMouseLeave}
+			// -mx-2 lines each row's arrow up with the reply's text; -mt-6 takes back most of the transcript's gap, so the list reads as the reply's own.
+			className="relative -mx-2 -mt-6 flex flex-col"
 		>
-			<div className="flex h-6 items-center gap-1.5 px-2 text-xs text-muted-foreground select-none">
-				<NextIcon aria-hidden="true" size={13} className="shrink-0" />
-				<span style={{ fontVariationSettings: fontWeights.medium }}>Suggested next</span>
-			</div>
-			<div
-				ref={listRef}
-				role="listbox"
-				id={listId}
-				aria-label="Suggested prompts"
-				aria-multiselectable="true"
-				onMouseEnter={handlers.onMouseEnter}
-				onMouseMove={handlers.onMouseMove}
-				onMouseLeave={handlers.onMouseLeave}
-				onClick={handlers.onClick}
-				className="relative flex flex-col"
-			>
-				<FluidHoverHighlight hover={hover} className={shape.bg} />
-				{prompts.map((text, index) => (
-					<SuggestionRow
-						key={`${text}-${index}`}
-						label={text}
-						index={index}
-						active={index === activeIndex}
-						marked={marked.has(text)}
-						optionId={`${listId}-${index}`}
-						registerItem={registerItem}
-						onPick={mark => (mark ? toggleMark(text) : take(index, onFill))}
-					/>
-				))}
-			</div>
+			<FluidHoverHighlight hover={hover} className={shape.bg} />
+			{prompts.map((text, index) => (
+				<SuggestionRow
+					key={`${text}-${index}`}
+					label={text}
+					index={index}
+					active={index === activeIndex}
+					marked={marked.has(text)}
+					optionId={`${listId}-${index}`}
+					registerItem={registerItem}
+					onPick={mark => (mark ? toggleMark(text) : take(index, onFill))}
+				/>
+			))}
 		</motion.div>
 	);
 	return {
