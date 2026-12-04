@@ -8,12 +8,14 @@ You have not seen the conversation that produced the plan, on purpose: judge the
 
 1. The plan.
 2. The repository's `AGENTS.md`, then the skills and docs it names for the paths the plan touches.
-3. The code the plan changes, and its callers.
+3. The recent-patterns list: what the target branch changed lately in the paths the plan touches.
+4. The code the plan changes, and its callers.
 
 ## Check
 
 - Reuse: search the repository for code that already does part of the job before you accept new code.
 - One owner per piece of state, one way to do each task, no hand-synced lists, no special case bolted onto a shared flow, logic in the layer that owns the concept.
+- Freshness: for each layer the plan adds code to, open the newest commit or decision in the recent-patterns list that touches that layer, and compare the plan's design with it. A plan that copies older code where a listed change set another pattern is a finding; cite that commit and the file it changed. So is a layer with no named reference when the list has one.
 - Regression risk: which callers change behavior, and whether behavior stays the same where it should.
 - Dead code the change leaves behind.
 - Size: whether one PR can be reviewed in one go, or the work should be a stack.
