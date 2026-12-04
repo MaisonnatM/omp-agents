@@ -29,45 +29,36 @@ const runsOf = (line: SlackInline[]): ReactNode => line.map((run, index) => <Inl
  */
 export function SlackMessage({ source }: { source: string }) {
 	const blocks = useMemo(() => parseSlackMessage(source), [source]);
-	const [copied, setCopied] = useState(false);
+	const [copy, setCopy] = useState<"idle" | "copied" | "failed">("idle");
 	useEffect(() => {
-		if (!copied) return;
-		const timer = setTimeout(() => setCopied(false), 2000);
+		if (copy === "idle") return;
+		const timer = setTimeout(() => setCopy("idle"), 2000);
 		return () => clearTimeout(timer);
-	}, [copied]);
-	const copy = () => {
+	}, [copy]);
+	const copyForSlack = () => {
 		const item = new ClipboardItem({
 			"text/html": new Blob([slackHtml(blocks)], { type: "text/html" }),
 			"text/plain": new Blob([slackText(blocks)], { type: "text/plain" }),
 		});
-		navigator.clipboard
-			.write([item])
-			.then(() => setCopied(true))
-			.catch(() => {});
+		navigator.clipboard.write([item]).then(
+			() => setCopy("copied"),
+			() => setCopy("failed"),
+		);
 	};
 	return (
 		<CodeBlock data-slot="slack-message">
 			<CodeBlockHeader>
-				<CodeBlockTitle className="flex items-center gap-1.5">
-					<IconSlack className="size-3.5" />
+				<CodeBlockTitle>
+					<IconSlack />
 					Slack message
 				</CodeBlockTitle>
 				<CodeBlockActions>
-					<Button variant="outline" size="sm" onClick={copy} aria-label={copied ? "Copied" : "Copy for Slack"}>
-						{copied ? <IconCheckmark1 className="size-4" /> : <IconSquareBehindSquare1 className="size-4" />}
-						{copied ? "Copied" : "Copy for Slack"}
+					<Button variant="outline" size="sm" leadingIcon={copy === "copied" ? IconCheckmark1 : IconSquareBehindSquare1} onClick={copyForSlack}>
+						{copy === "copied" ? "Copied" : copy === "failed" ? "Couldn't copy" : "Copy for Slack"}
 					</Button>
 				</CodeBlockActions>
 			</CodeBlockHeader>
-			<div className="m-1.5 mt-2.5 flex gap-2.5 rounded-md bg-background px-3 py-3">
-				<div aria-hidden className="flex size-8 shrink-0 items-center justify-center rounded-md bg-muted text-xs font-medium text-muted-foreground">
-					You
-				</div>
-			<div className="flex min-w-0 flex-col gap-1.5 text-sm leading-relaxed [overflow-wrap:anywhere] *:my-0! [&_li]:my-0!">
-				<div className="flex items-baseline gap-2 leading-none">
-					<span className="font-medium">You</span>
-					<span className="text-xs text-muted-foreground">now</span>
-				</div>
+			<div className="flex min-w-0 flex-col gap-1.5 px-3 pt-2 pb-3 text-sm leading-relaxed [overflow-wrap:anywhere] *:my-0! [&_li]:my-0!">
 				{blocks.map((block, index) =>
 					block.kind === "paragraph" ? (
 						<p key={index}>
@@ -92,7 +83,6 @@ export function SlackMessage({ source }: { source: string }) {
 						</ol>
 					),
 				)}
-			</div>
 			</div>
 		</CodeBlock>
 	);
