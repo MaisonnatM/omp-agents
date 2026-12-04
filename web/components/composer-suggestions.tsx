@@ -229,6 +229,7 @@ interface Suggestions {
  */
 export function useSuggestions({ prompts, draft, onSend, onFill }: SuggestionOptions): Suggestions {
 	const open = prompts.length > 0 && draft === "";
+	const NextIcon = useIcon("corner-down-right");
 	const listRef = useRef<HTMLDivElement>(null);
 	const listId = useId();
 	const hover = useFluidHover(listRef);
@@ -295,9 +296,13 @@ export function useSuggestions({ prompts, draft, onSend, onFill }: SuggestionOpt
 			transition={{ duration: 0.15 }}
 			// A mousedown here keeps the composer's text field focused, so its keys still reach the list and marking never moves focus.
 			onMouseDown={event => event.preventDefault()}
-			// -mx-2 lines each row's key up with the reply's text.
-			className="-mx-2"
+			// -mx-2 lines each row's key up with the reply's text; -mt-6 takes back most of the transcript's gap, so the list reads as the reply's own.
+			className="-mx-2 -mt-6 flex flex-col gap-0.5"
 		>
+			<div className="flex h-6 items-center gap-1.5 px-2 text-xs text-muted-foreground select-none">
+				<NextIcon aria-hidden="true" size={13} className="shrink-0" />
+				<span style={{ fontVariationSettings: fontWeights.medium }}>Suggested next</span>
+			</div>
 			<div
 				ref={listRef}
 				role="listbox"
