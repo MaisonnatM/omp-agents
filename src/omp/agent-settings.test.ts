@@ -18,7 +18,7 @@ describe("readAgentSettings", () => {
 		expect(settings.tabs.map(tab => tab.id)).toEqual(["appearance", "model", "interaction", "context", "memory", "files", "shell", "tools", "tasks", "providers"]);
 		expect(settings.tabs[0]?.groups.map(group => [group.label, group.rows.map(row => row.id)])).toEqual([
 			["Display", ["showHardwareCursor", "task.showResolvedModelBadge", "title.icons"]],
-			["Images", ["images.autoResize", "images.blockImages"]],
+			["Images", ["images.noAutoResize", "images.blockImages"]],
 		]);
 		expect(rowsOf(settings).filter(row => /^(tui|statusLine|display|theme|composer|terminal)\.|^(symbolPreset|colorBlindMode)$/.test(row.id))).toEqual([]);
 		expect(settings.unlisted).toContain("modelRoles");
