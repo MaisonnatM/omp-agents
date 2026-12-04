@@ -411,7 +411,7 @@ export default function ship(pi: ExtensionAPI) {
 			`Read or record the /ship workflow stage of this session: ${STAGES.join(", ")}.`,
 			"Recording thermonuclear or ready_gate checks the box of each needed review before it in the PR body, so record it only after that review's fixes are pushed.",
 			"`gh pr ready` records live; while live, record the work you start: rebase, fix_comments, fix_ci, or reply_needed; record `live` again after you push.",
-			"Unresolved review threads a bot started are fix_comments; those a person started, and a changes-requested review, are reply_needed, where you draft replies for the user through `ask` and git push is blocked until the user confirms it.",
+			"Unresolved review threads a bot started are fix_comments; those a person started, and a changes-requested review, are reply_needed, where you draft replies for the user through `ask`, git push is blocked until the user confirms it, and after posting you re-request review from each reviewer who requested changes. A person's thread whose newest comment is the user's, and a changes-requested review re-requested since, wait on the reviewer and are left out.",
 			"Where Cursor's app runs on the PR, ready_gate and `gh pr ready` are refused until Bugbot reviewed the PR's head commit and no thread a bot started is unresolved.",
 			"Call with no stage to read the current stage, the PR's live needs from GitHub, and the next action.",
 			"Call with stop: true when the user says 'no ship'; the widget, the gates, and the dashboard's Ship card then drop the run.",
