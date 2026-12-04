@@ -1,0 +1,106 @@
+/**
+ * The actions an Inbox row shows while you point at it or tab into it: **Archive session** on a session, and on a pull
+ * request the quick action that hands its move to an agent, **Approve**, and **Merge**, as the Pull requests page offers them.
+ */
+import { IconArchive, IconCheckmark1, IconMerged } from "central-icons";
+import { useState } from "react";
+import { type PullRequestSummary, pullRequestName } from "../../../src/shared/github";
+import type { MoveId } from "../../../src/shared/moves";
+import { canApprove } from "../../../src/shared/review-drafts";
+import type { RosterHost } from "../../../src/shared/sessions";
+import { Button } from "@/components/ui/button";
+import { QUICK_TOOLTIP_DELAY, Tooltip } from "@/components/ui/tooltip";
+import { activityControl } from "../../activity";
+import type { InboxItem } from "../../inbox-model";
+import { CONFIRM_PRIVATE_END } from "../../labels";
+import { readPinnedSkill } from "../../pinned-skill";
+import { listedPullRequest, moveAction } from "../../pull-requests-model";
+import { pendingOf, pullRequestStart, QUICK_ACTIONS } from "../../quick-actions";
+import { pullRequestsStore, writePullRequest } from "../../reads";
+import { isPrivateHost } from "../../sessions";
+import { useAction } from "../../use-action";
+import { useInlineConfirm } from "../../use-inline-confirm";
+import { useDashboardActions, useDashboardStatus } from "../dashboard-context";
+import { MergePopover, useMergeTarget } from "../pull-requests/merge-popover";
+import { QUICK_ACTION_ICON } from "../quick-actions";
+
+/** **Archive session**, which ends it; a private session's, which deletes it, asks for a second click, as its header's does. */
+function ArchiveButton({ host, onArchive }: { host: RosterHost; onArchive: () => void }) {
+	const ending = useDashboardStatus().ending.has(host.instanceId);
+	const isPrivate = isPrivateHost(host);
+	const confirm = useInlineConfirm(`inbox-end:${host.instanceId}`);
+	const confirming = confirm.isArmed("end");
+	const label = isPrivate ? "Delete session" : "Archive session";
+	return (
+		<Tooltip content={label} disabled={confirming}>
+			<Button
+				{...activityControl("inbox.archive")}
+				variant={confirming ? "destructive-outline" : "ghost"}
+				size={confirming ? "compact" : "icon-compact"}
+				loading={ending}
+				aria-label={confirming ? CONFIRM_PRIVATE_END : label}
+				{...(isPrivate ? confirm.props("end", onArchive) : { onClick: onArchive })}
+			>
+				<IconArchive />
+				{confirming && CONFIRM_PRIVATE_END}
+			</Button>
+		</Tooltip>
+	);
+}
+
+/** The quick action that hands `move` to an agent, **Approve** while you may approve, and **Merge** when the move is to merge. */
+function PullRequestActions({ pr, move }: { pr: PullRequestSummary; move: MoveId }) {
+	const { start } = useDashboardActions();
+	const { starts: { quick }, pullRequestsScope } = useDashboardStatus();
+	const { read } = pullRequestsStore.use(pullRequestsScope);
+	const cwd = read ? (listedPullRequest(read.data, pr)?.cwd ?? null) : null;
+	const pending = pendingOf(quick, { kind: "pull-request", pr });
+	const action = move === "merge" ? null : moveAction(pr, move);
+	const approve = useAction(async () => {
+		await writePullRequest(pullRequestsScope, pr, { field: "review", verdict: "approve", body: "" });
+	}, "GitHub did not take the approval");
+	const [merging, setMerging] = useState(false);
+	const target = useMergeTarget(pr, merging);
+	const ActionIcon = action && QUICK_ACTION_ICON[action];
+	const actionLabel = action && QUICK_ACTIONS[action].label;
+	return (
+		<>
+			{action && ActionIcon && (
+				<Tooltip content={`${actionLabel}. ${QUICK_ACTIONS[action].description}`} delayDuration={QUICK_TOOLTIP_DELAY}>
+					<Button
+						{...activityControl("inbox.move")}
+						variant="ghost"
+						size="icon-compact"
+						aria-label={actionLabel ?? undefined}
+						loading={pending === action}
+						disabled={cwd === null || pending !== null}
+						onClick={() => cwd !== null && start(pullRequestStart(pr, action, cwd, readPinnedSkill()))}
+					>
+						<ActionIcon />
+					</Button>
+				</Tooltip>
+			)}
+			{canApprove({ state: pr.state, byViewer: pr.role === "author" }) && !pr.viewerApproved && (
+				<Tooltip content="Approve">
+					<Button {...activityControl("inbox.approve")} variant="ghost" size="icon-compact" aria-label="Approve" loading={approve.pending} onClick={() => approve.run()}>
+						<IconCheckmark1 />
+					</Button>
+				</Tooltip>
+			)}
+			{move === "merge" && (
+				<MergePopover pr={pr} target={target.data} error={target.error} open={merging} onOpenChange={setMerging} tooltip={`Merge ${pullRequestName(pr)} on GitHub`}>
+					{({ queued, pending: mergePending }) => (
+						<Button {...activityControl("inbox.merge")} variant="ghost" size="icon-compact" aria-label={queued ? "Merge queued" : "Merge"} loading={mergePending} disabled={mergePending}>
+							<IconMerged />
+						</Button>
+					)}
+				</MergePopover>
+			)}
+		</>
+	);
+}
+
+/** `item`'s actions: **Archive session** on a session; on a pull request, its move's quick action, **Approve**, and **Merge**. `onArchive` ends its session. */
+export function InboxActions({ item, onArchive }: { item: InboxItem; onArchive: () => void }) {
+	return item.kind === "session" ? <ArchiveButton host={item.host} onArchive={onArchive} /> : <PullRequestActions pr={item.pr} move={item.move} />;
+}

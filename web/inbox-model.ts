@@ -3,8 +3,10 @@ import { isNumber, isObject, isTexts, parseJson } from "../src/json";
 import { prKey, type PullRequestSummary, type RepoPullRequests } from "../src/shared/github";
 import { agentOn, type MoveId, moveOf, YOUR_MOVES } from "../src/shared/moves";
 import { type RosterHost, stopOf, worksOn } from "../src/shared/sessions";
+import { workspaceName } from "../src/shared/workspaces";
 import { type Wait, waitKey, waitOf } from "./attention";
-import { groupOf } from "./pull-requests-model";
+import type { FilterOption } from "./list-filter";
+import { groupOf, MOVES } from "./pull-requests-model";
 
 /**
  * One thing waiting on you. A session carries the pull request it asks you about, whose move is **Answer**, so that
@@ -35,7 +37,24 @@ export const SNOOZE_MS = 60 * 60 * 1000;
 /** The ranks, lowest first: questions, then your pull requests by move, then bare waits, then finished turns. */
 const RANKS: readonly string[] = ["ask", ...YOUR_MOVES, "input", "turn"];
 
-const rankOf = (item: InboxItem): number => RANKS.indexOf(item.kind === "pull-request" ? item.move : item.wait.kind);
+/** Every status **Filter** offers, in rank order, so the menu lists each one even while no item holds it. */
+export const EVERY_STATUS = RANKS as readonly (Wait["kind"] | MoveId)[];
+
+/** What `item` waits on: its session's wait, or its pull request's move; the value **Status** filters by. */
+export const statusKey = (item: InboxItem): Wait["kind"] | MoveId => (item.kind === "pull-request" ? item.move : item.wait.kind);
+
+const WAIT_LABELS: Record<string, string> = { ask: "Asks you", input: "Waiting for you", turn: "Finished" };
+
+/** The word for status `key`: what a session waits on, or a pull request's move. */
+export const statusName = (key: string): string => WAIT_LABELS[key] ?? MOVES[key as MoveId]?.label ?? key;
+
+/** The status word of `item`'s badge. */
+export const statusLabel = (item: InboxItem): string => statusName(statusKey(item));
+
+/** Where `item` lives: its session's Workspace, or its pull request's repository. */
+export const placeOf = (item: InboxItem): string => (item.kind === "session" ? workspaceName((item.host.workspace ?? item.host).cwdDisplay) : item.pr.repo);
+
+const rankOf = (item: InboxItem): number => RANKS.indexOf(statusKey(item));
 
 /** What `host` waits on you for in the Inbox: its {@link Wait}, else its last ended turn, read or not, while it still sits idle on it. */
 function inboxWait(host: RosterHost): Wait | null {
@@ -72,9 +91,25 @@ export function inboxItems(hosts: RosterHost[], repos: readonly RepoPullRequests
 	return items.sort((a, b) => rankOf(a) - rankOf(b) || b.since - a.since);
 }
 
-/** `items` less the ones `marks` marks done or snoozes past `now`. */
-export const shownItems = (items: readonly InboxItem[], { done, snoozed }: InboxMarks, now: number): InboxItem[] =>
-	items.filter(({ key }) => !done.includes(key) && !((snoozed[key] ?? 0) > now));
+/** `items` less the ones `marks` marks done or, unless `withSnoozed`, snoozes past `now`. */
+export const shownItems = (items: readonly InboxItem[], { done, snoozed }: InboxMarks, now: number, withSnoozed = false): InboxItem[] =>
+	items.filter(({ key }) => !done.includes(key) && (withSnoozed || !((snoozed[key] ?? 0) > now)));
+
+/** What the Inbox's **Display** shows, as Linear's does: the snoozed items too, and the unread items first. */
+export interface InboxDisplay {
+	snoozed: boolean;
+	unreadFirst: boolean;
+}
+
+export const DEFAULT_INBOX_DISPLAY: InboxDisplay = { snoozed: false, unreadFirst: false };
+
+export function decodeInboxDisplay(raw: string | null): InboxDisplay {
+	const value = parseJson(raw ?? "");
+	return isObject(value) ? { snoozed: value.snoozed === true, unreadFirst: value.unreadFirst === true } : DEFAULT_INBOX_DISPLAY;
+}
+
+/** `items` with the unread ones first, each part in its order. */
+export const unreadFirst = (items: readonly InboxItem[], marks: InboxMarks): InboxItem[] => [...items.filter(item => isUnread(item, marks)), ...items.filter(item => !isUnread(item, marks))];
 
 /** Whether `item` shows its unread dot: you have not opened it here and, for a finished turn, no look elsewhere read it. */
 export const isUnread = (item: InboxItem, { opened }: InboxMarks): boolean =>
@@ -131,3 +166,45 @@ export function decodeMarks(raw: string | null): InboxMarks {
 }
 
 export const encodeMarks = (marks: InboxMarks): string => JSON.stringify(marks);
+
+/** Whether an item is unread or read, the values **Read** filters by. */
+export type ReadState = "unread" | "read";
+
+/** What the Inbox's **Filter** keeps, a set per field; an empty set keeps every value. */
+export interface InboxFilter {
+	kinds: ReadonlySet<InboxItem["kind"]>;
+	statuses: ReadonlySet<string>;
+	places: ReadonlySet<string>;
+	reads: ReadonlySet<ReadState>;
+}
+
+export const NO_INBOX_FILTER: InboxFilter = { kinds: new Set(), statuses: new Set(), places: new Set(), reads: new Set() };
+
+/** Whether `filter` leaves anything out. */
+export const filtersInbox = ({ kinds, statuses, places, reads }: InboxFilter): boolean => kinds.size + statuses.size + places.size + reads.size > 0;
+
+const keeps = <T>(checked: ReadonlySet<T>, value: T): boolean => checked.size === 0 || checked.has(value);
+
+/** The items of `items` that `filter` keeps, in their order; `marks` say which are unread. */
+export const filteredInbox = (items: readonly InboxItem[], filter: InboxFilter, marks: InboxMarks): InboxItem[] =>
+	items.filter(
+		item =>
+			keeps(filter.kinds, item.kind) &&
+			keeps(filter.statuses, statusKey(item)) &&
+			keeps(filter.places, placeOf(item)) &&
+			keeps(filter.reads, isUnread(item, marks) ? "unread" : "read"),
+	);
+
+/**
+ * Every value of a **Filter** field, as Linear lists them: `every` first in its order, even with no item, then any other
+ * value an item or `checked` holds, each with how many of `items` hold it.
+ */
+export function inboxOptions<K extends string>(items: readonly InboxItem[], every: readonly K[], checked: ReadonlySet<K>, keyOf: (item: InboxItem) => K, labelOf: (key: K) => string): FilterOption<K>[] {
+	const counts = new Map<K, number>(every.map(key => [key, 0]));
+	for (const item of items) {
+		const key = keyOf(item);
+		counts.set(key, (counts.get(key) ?? 0) + 1);
+	}
+	for (const key of checked) if (!counts.has(key)) counts.set(key, 0);
+	return [...counts].map(([key, count]) => ({ key, label: labelOf(key), count }));
+}

@@ -120,6 +120,7 @@ _Avoid_: Session list
 **Inbox**:
 The page, at `#inbox`, that lists what waits on you: sessions that ask you something, wait for your next message, or finished a turn you have not read, and the pull requests where it is your move.
 A pull request whose session asks about it shows once, on that session's row.
+**Filter** narrows the list by type, status, and Workspace or repository; a row's actions, shown while you point at it, archive its session or act on its pull request.
 **Done** takes an item out until it waits on something new, and reads a finished turn; **Snooze** hides it for an hour; both stay in this browser.
 _Avoid_: Queue, triage, to-do list
 
