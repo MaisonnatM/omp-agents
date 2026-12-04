@@ -50,7 +50,7 @@ export function InboxPage({ inbox: { items: waiting, withSnoozed: snoozedToo, ma
 		return display.unreadFirst ? unreadFirst(kept, marks) : kept;
 	}, [items, filter, filtering, marks, display.unreadFirst]);
 	const filterRef = useRef<HTMLDivElement>(null);
-	// `undefined` opens the first item on arrival; `null` closes the reader.
+	// `undefined` opens the first item on arrival, then pins its key so a new arrival at the top never takes the reader; `null` closes the reader.
 	const [openKey, setOpenKey] = useState<string | null | undefined>(undefined);
 	// Where the open item sat, so one that leaves the list (validated, answered, stopped waiting) hands over to the item after it.
 	const lastAt = useRef(0);
@@ -105,7 +105,7 @@ export function InboxPage({ inbox: { items: waiting, withSnoozed: snoozedToo, ma
 
 	useEffect(() => {
 		if (!open) return;
-		if (openKey && openKey !== open.key) setOpenKey(open.key);
+		if (openKey !== open.key) setOpenKey(open.key);
 		setMarks(prev => withOpened(prev, open.key));
 		rows.get(open.key)?.scrollIntoView({ block: "nearest" });
 	}, [open?.key]);
