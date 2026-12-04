@@ -289,14 +289,16 @@ describe("live review threads and Bugbot", () => {
 	const HEAD = "5fe16d53aaaa";
 	const person = { __typename: "User", login: "bsaintot" };
 	const bugbot = { __typename: "Bot", login: "cursor" };
-	/** A review thread, unresolved unless `isResolved`, whose first comment `author` wrote; a deleted account is `null`. */
-	const thread = (author: object | null, isResolved = false) => ({ isResolved, comments: { nodes: [{ author }] } });
-	/** GitHub's answer for an open PR at `HEAD` with these threads, Bugbot reviews, and check suites on the head commit. */
-	const pr = ({ threads = [] as object[], reviews = [] as object[], suites = [] as object[], reviewDecision = null as string | null } = {}) => ({
+	/** A review thread, unresolved unless `isResolved`, whose first comment `author` wrote; a deleted account is `null`. `repliedLast` when the user wrote its newest comment. */
+	const thread = (author: object | null, isResolved = false, repliedLast = false) => ({ isResolved, comments: { nodes: [{ author }] }, latest: { nodes: [{ viewerDidAuthor: repliedLast }] } });
+	const changes = { author: person, state: "CHANGES_REQUESTED", commit: { oid: HEAD } };
+	/** GitHub's answer for an open PR at `HEAD` with these threads, reviews, pending review requests, and check suites on the head commit. */
+	const pr = ({ threads = [] as object[], reviews = [] as object[], requested = [] as string[], suites = [] as object[], reviewDecision = null as string | null } = {}) => ({
 		state: "OPEN", isDraft: false, mergeable: "MERGEABLE", mergeStateStatus: "CLEAN", reviewDecision, body: "", changedFiles: 1, additions: 200, deletions: 0,
 		headRefOid: HEAD, files: { nodes: [{ path: "README.md" }] },
 		reviewThreads: { nodes: threads, pageInfo: { hasNextPage: false } },
 		latestReviews: { nodes: reviews },
+		reviewRequests: { nodes: requested.map(login => ({ requestedReviewer: { login } })) },
 		commits: { nodes: [{ commit: { checkSuites: { nodes: suites }, statusCheckRollup: { state: "SUCCESS" } } }] },
 	});
 	const parse = (input: Parameters<typeof pr>[0]) => parsePr(pr(input), () => undefined);
@@ -312,7 +314,13 @@ describe("live review threads and Bugbot", () => {
 	});
 
 	test("a review requesting changes without a thread waits on a reply, not a fix", () => {
-		expect(liveNeeds(parse({ reviewDecision: "CHANGES_REQUESTED" }))).toEqual([{ kind: "reply_needed", detail: "changes requested" }]);
+		expect(liveNeeds(parse({ reviews: [changes], reviewDecision: "CHANGES_REQUESTED" }))).toEqual([{ kind: "reply_needed", detail: "changes requested" }]);
+	});
+
+	test("a person's thread the user answered last, and changes re-requested from their reviewer, wait on the reviewer", () => {
+		const status = parse({ threads: [thread(person, false, true)], reviews: [changes], requested: ["bsaintot"], reviewDecision: "CHANGES_REQUESTED" });
+		expect(status).toMatchObject({ humanThreads: 0, changesRequested: false });
+		expect(liveNeeds(status)).toEqual([]);
 	});
 
 	test.each([
