@@ -40,16 +40,20 @@ export function InboxPage({ inbox: { items, marks, loaded, setMarks }, hosts, la
 	const { send } = useDashboardActions();
 	const [filter, setFilter] = useState<Filter>("all");
 	const listed = useMemo(() => (filter === "all" ? items : items.filter(item => item.kind === filter)), [items, filter]);
-	// `undefined` opens the first item, as on arrival or once the open one stopped waiting; `null` closes the reader.
+	// `undefined` opens the first item on arrival; `null` closes the reader.
 	const [openKey, setOpenKey] = useState<string | null | undefined>(undefined);
+	// Where the open item sat, so one that leaves the list (validated, answered, stopped waiting) hands over to the item after it.
+	const lastAt = useRef(0);
 	const found = openKey ? listed.findIndex(item => item.key === openKey) : -1;
-	const at = openKey === null ? -1 : found >= 0 ? found : listed.length > 0 ? 0 : -1;
+	const at = openKey === null || listed.length === 0 ? -1 : found >= 0 ? found : openKey === undefined ? 0 : Math.min(lastAt.current, listed.length - 1);
+	if (at >= 0) lastAt.current = at;
 	const open = listed[at] ?? null;
 	const rows = useRef(new Map<string, HTMLButtonElement>()).current;
 	const sessions = items.filter(item => item.kind === "session").length;
 
 	useEffect(() => {
 		if (!open) return;
+		if (openKey && openKey !== open.key) setOpenKey(open.key);
 		setMarks(prev => withOpened(prev, open.key));
 		rows.get(open.key)?.scrollIntoView({ block: "nearest" });
 	}, [open?.key]);

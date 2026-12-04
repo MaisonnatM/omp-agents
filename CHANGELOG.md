@@ -3,6 +3,10 @@
 Each update to omp-agents adds a few lines here, newest first, in everyday words.
 The dashboard shows the same lines in Settings › What's new.
 
+## 2026-12-04
+
+- In the Inbox, when the item you are reading leaves the list, after you validate it, answer it, or it stops waiting, the reader opens the next item instead of jumping back to the top.
+
 ## 2026-12-03
 
 - A session that finished its turn now stays in the Inbox as Finished until you mark it Done there, even when you already read it in its pane; it just loses its unread dot.
