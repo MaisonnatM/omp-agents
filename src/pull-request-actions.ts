@@ -86,7 +86,7 @@ export const PULL_REQUEST_ACTIONS: Record<PullRequestActionId, QuickAction<PullR
 	"address-comments": {
 		label: "Address comments",
 		description: "Have the session that owns the pull request, else a new one, work through the review comments",
-		applies: pr => ownOpen(pr) && (pr.unresolved.count > 0 || pr.review === "changes-requested"),
+		applies: pr => ownOpen(pr) && (pr.unresolved.count > (pr.unresolved.answered ?? 0) || !pr.unresolved.exact || pr.review === "changes-requested"),
 		prompt: pr => {
 			const threads = pr.unresolved.count > 0 ? `${pr.unresolved.exact ? "" : "at least "}${pr.unresolved.count} unresolved review ${pr.unresolved.count === 1 ? "thread" : "threads"}` : null;
 			const requested = pr.review === "changes-requested" ? "a reviewer requested changes" : null;
