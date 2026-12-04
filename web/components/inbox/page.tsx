@@ -207,7 +207,7 @@ export function InboxPage({ inbox: { items: waiting, withSnoozed: snoozedToo, ma
 								>
 									<BarButton action={{ label: "Snooze for an hour", icon: <IconClockSnooze />, shortcut: "inboxSnooze", control: "inbox.snooze", onClick: () => snooze(open) }} />
 									<BarButton action={{ label: "Done", icon: <IconCheckmark1 />, shortcut: "inboxDone", control: "inbox.done", onClick: () => done(open) }} />
-									{open.kind === "session" && <InboxActions item={open} onArchive={() => void archive(open)} />}
+									<InboxActions item={open} onArchive={() => void archive(open)} menu />
 									<BarButton
 										action={
 											open.kind === "session"
