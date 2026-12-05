@@ -730,7 +730,7 @@ export class Dashboard {
 	#ended(sessionId: string, cause: EndCause): void {
 		this.#sessionEnds.record(sessionId, cause);
 		this.#broadcasts.pushPast();
-		this.#pilots.ended(sessionId);
+		this.#pilots.ended(sessionId, cause);
 	}
 
 	/**

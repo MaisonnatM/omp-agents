@@ -90,19 +90,29 @@ describe("waking a project's Pilot", () => {
 });
 
 describe("a session of a piloted project ending", () => {
-	test("leaves the project without a Pilot, with a log line, once the Pilot session ends, so nothing wakes it again", async () => {
+	test("leaves the project without a Pilot, with a log line, once you or the Pilot end its session, so nothing wakes it again", async () => {
 		const { pilots, prompts, tick, list } = setup();
-		pilots.ended("pilot");
+		pilots.ended("pilot", "user");
 		expect(list().projects[0]?.pilot).toBeUndefined();
 		expect(list().projects[0]?.log.at(-1)?.text).toBe("The Pilot, session pilot, ended.");
 		await tick(done("s1"));
 		expect(prompts).toEqual([]);
 	});
 
+	test("keeps a Pilot the dashboard put to sleep while idle, and still wakes it", async () => {
+		for (const cause of ["idle", "discard"] as const) {
+			const { pilots, prompts, tick, list } = setup();
+			pilots.ended("pilot", cause);
+			await tick(done("s1"));
+			expect(list().projects[0]?.pilot?.sessionId).toBe("pilot");
+			expect(prompts.map(([sessionId]) => sessionId)).toEqual(["pilot"]);
+		}
+	});
+
 	test("wakes the Pilot when a step session ends before its step is done, naming the step free again", async () => {
 		const { pilots, prompts, apply, list } = setup();
 		apply({ op: "claim-steps", projectId: "p1", stepIds: ["s2"], sessionId: "worker" });
-		pilots.ended("worker");
+		pilots.ended("worker", "self");
 		apply({ op: "release-steps", sessionId: "worker" });
 		await Promise.resolve();
 		expect(prompts).toHaveLength(1);
@@ -110,9 +120,21 @@ describe("a session of a piloted project ending", () => {
 		expect(list().projects[0]?.pilot?.sessionId).toBe("pilot");
 	});
 
+	test("keeps a step with the session the dashboard put to sleep, telling the Pilot to resume that session rather than start another", async () => {
+		const { pilots, prompts, tick, apply } = setup();
+		apply({ op: "claim-steps", projectId: "p1", stepIds: ["s2"], sessionId: "worker" });
+		pilots.ended("worker", "discard");
+		await Promise.resolve();
+		expect(prompts).toEqual([]);
+		await tick(done("s1"));
+		const text = prompts[0]?.[1];
+		expect(text).toContain("Held by a session that is not running: step 2 Backfill (id s2) by session worker.");
+		expect(text).toContain("Free steps: 3 Cut over (id s3).");
+	});
+
 	test("wakes no Pilot for a session that ends holding no step left to do", async () => {
 		const { pilots, prompts } = setup();
-		pilots.ended("worker");
+		pilots.ended("worker", "user");
 		await Promise.resolve();
 		expect(prompts).toEqual([]);
 	});

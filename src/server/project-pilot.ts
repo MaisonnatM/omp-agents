@@ -1,13 +1,13 @@
 /**
  * A project's **Pilot**: {@link startPilot}, behind `POST /api/projects/pilot`, starts a new Pilot session in the project,
  * and {@link ProjectPilots} wakes that session, resuming it when it ended, whenever a step of its project turns done or a
- * step session ends with its step left undone, so it starts the next free steps; once the Pilot session ends, the project
- * has no Pilot. See docs/architecture/projects.md.
+ * step session ends with its step left undone, so it starts the next free steps; once you or the Pilot end its session,
+ * the project has no Pilot, while one the dashboard only put to sleep stays its Pilot. See docs/architecture/projects.md.
  */
 import { errorText } from "../json";
 import type { ModuleCore } from "../modules";
 import { DEFAULT_PILOT_SESSIONS, freeSteps, openProjects, type PilotStart, type Project, type ProjectChange, type ProjectList, pilotRoom, planProgress, stepNumbers } from "../shared/projects";
-import { newSessionRequest } from "../shared/sessions";
+import { type EndCause, newSessionRequest } from "../shared/sessions";
 import { DASHBOARD_PROMPT_PREFIX } from "../shared/transcript";
 
 export interface ProjectPilotsDeps {
@@ -118,10 +118,13 @@ export class ProjectPilots {
 	}
 
 	/**
-	 * Session `sessionId` is ending, and the steps it leaves undone are about to be freed: a project it is the Pilot of has
-	 * no Pilot any more, and an open project whose steps it leaves undone wakes its Pilot, unless paused, as they are free again.
+	 * Session `sessionId` is ending for `cause`. An end you or the session make leaves a project it is the Pilot of without
+	 * one, and wakes the Pilot, unless paused, of an open project whose steps it leaves undone, as they are free again. A
+	 * session the dashboard stops while idle, {@link SLEEPS}, only sleeps: it stays its project's Pilot and keeps its steps,
+	 * and the next wake resumes it.
 	 */
-	ended(sessionId: string): void {
+	ended(sessionId: string, cause: EndCause): void {
+		if (SLEEPS[cause]) return;
 		const at = new Date(this.#deps.now()).toISOString();
 		for (const project of this.#deps.projects().projects) {
 			const { pilot } = project;
@@ -165,9 +168,12 @@ export class ProjectPilots {
 	}
 }
 
+/** Whether each end only puts the session to sleep: the stops the dashboard makes on its own while it idles, which a prompt resumes. */
+const SLEEPS: Record<EndCause, boolean> = { user: false, self: false, merge: false, idle: true, memory: true, discard: true };
+
 const seenOf = (project: Project): Seen => ({ done: new Set(project.steps.flatMap(step => (step.done ? [step.id] : []))), paused: project.pilot?.paused ?? null });
 
-/** The message that wakes `project`'s Pilot: the steps done, the steps freed, or the user's resume, and what is left. */
+/** The message that wakes `project`'s Pilot: the steps done, the steps freed, or the user's resume, and what is left, a step held by a sleeping session apart. */
 function wakeText(project: Project, wake: Wake, running: ReadonlySet<string>): string {
 	const numbers = stepNumbers(project.steps);
 	const named = (ids: readonly string[]) =>
@@ -186,9 +192,13 @@ function wakeText(project: Project, wake: Wake, running: ReadonlySet<string>): s
 		lines.push("Every step is done: log a summary of the project with project_update, then call end_session.");
 		return lines.join("\n");
 	}
-	const free = named(freeSteps(project, running).map(step => step.id));
+	const open = freeSteps(project, running);
+	const asleep = open.filter(step => step.sessionId !== undefined && !wake.freed.includes(step.id));
+	const free = named(open.flatMap(step => (asleep.includes(step) ? [] : [step.id])));
 	const room = pilotRoom(project, running);
-	if (free.length === 0) lines.push("No step is free: running sessions hold every step left, so wait for the next message.");
+	if (asleep.length > 0)
+		lines.push(`Held by a session that is not running: step ${asleep.map(step => `${named([step.id]).join("")} by session ${step.sessionId}`).join("; ")}. Resume that session with resume_session; never start another for its step.`);
+	if (free.length === 0) lines.push(asleep.length > 0 ? "No other step is free, so wait for the next message." : "No step is free: running sessions hold every step left, so wait for the next message.");
 	else lines.push(`Free steps: ${free.join("; ")}.`, `${room} more step session${room === 1 ? "" : "s"} may run now: start the free steps no other step waits on with start_sessions.`);
 	return lines.join("\n");
 }
