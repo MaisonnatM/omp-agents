@@ -70,4 +70,11 @@ describe("sessionActions", () => {
 	test("a session whose workspace the sidebar cannot pick offers no workspace settings", () => {
 		expect(ids(past()).flat()).not.toContain("settings");
 	});
+
+	test("a session with no pull request and no workspace settings has no empty links group", () => {
+		expect(ids(past())).toEqual([
+			["open", "split", "resume", "pin"],
+			["copy-path", "copy-id"],
+		]);
+	});
 });

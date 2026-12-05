@@ -42,8 +42,8 @@ export interface PaletteAction<Run extends ActionRun = ActionRun> {
 	run: Run;
 }
 
-/** Actions a separator sets apart from the next group, in the action panel and in a session row's menu. */
-export type ActionGroup<Run extends ActionRun = ActionRun> = readonly PaletteAction<Run>[];
+/** Actions a separator sets apart from the next group, in the action panel and in a session row's menu, which key each group on its first action. */
+export type ActionGroup<Run extends ActionRun = ActionRun> = readonly [PaletteAction<Run>, ...PaletteAction<Run>[]];
 
 /** What a row shows at its end, before its type label. */
 export type Accessory =
@@ -69,12 +69,12 @@ export interface PaletteItem {
 	accessories: readonly Accessory[];
 	/** The type label at the row's end: `Session`, `PR`, `Command`, `Workspace`, `Settings`. */
 	kind: string;
-	/** Every action, as the action panel groups them. The first group's first action runs on Enter, so it is never empty. */
+	/** Every action, as the action panel groups them. The first group's first action runs on Enter. */
 	actions: readonly [ActionGroup, ...ActionGroup[]];
 }
 
 /** The action Enter runs on `item`. */
-export const primaryAction = (item: PaletteItem): PaletteAction => item.actions[0][0]!;
+export const primaryAction = (item: PaletteItem): PaletteAction => item.actions[0][0];
 
 /** ⌘K, which opens and closes the selected item's action panel while the palette is open. */
 export const PANEL_CHORD: Chord = { key: "k", mod: true };
