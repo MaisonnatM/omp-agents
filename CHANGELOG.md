@@ -5,6 +5,7 @@ The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-12-05
 
+- While a session works, the time at the right of its sidebar row now counts how long its current turn has run, instead of how long ago the session started. Its tooltip says "working for 12m". Once the turn ends, the row shows the session's age again.
 - A working session's row in the sidebar now shows a second, muted line with what it is doing right now, such as the command it runs or the file it reads. It goes away when the turn ends.
 - A folded workspace in the sidebar now shows a dot for its most urgent session: amber when one asks you something, blue when one finished a turn you have not read, a soft pulse while one works.
 - The Workspaces menu shows the same dot on each workspace. Point at a dot to read what it means.
