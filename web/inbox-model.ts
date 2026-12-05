@@ -87,11 +87,13 @@ export const statusLabel = (item: InboxItem): string => statusName(statusKey(ite
 /** Where a program outside the dashboard lives, as **Workspace or repository** lists it. */
 export const PROGRAMS_PLACE = "Other programs";
 
-/** Where `item` lives: its session's Workspace, its pull request's repository, or {@link PROGRAMS_PLACE} for a program. */
+/** Where `item` lives: its session's Workspace, after its machine's name on a paired machine, its pull request's repository, or {@link PROGRAMS_PLACE} for a program. */
 export function placeOf(item: InboxItem): string {
 	switch (item.kind) {
-		case "session":
-			return workspaceName((item.host.workspace ?? item.host).cwdDisplay);
+		case "session": {
+			const workspace = workspaceName((item.host.workspace ?? item.host).cwdDisplay);
+			return item.host.machine ? `${item.host.machine.name} · ${workspace}` : workspace;
+		}
 		case "pull-request":
 			return item.pr.repo;
 		case "program":

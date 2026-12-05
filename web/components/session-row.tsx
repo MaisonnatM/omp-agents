@@ -406,3 +406,32 @@ export const HostRow = memo(function HostRow({ session: host, pinned, placement,
 		</RowMenu>
 	);
 });
+
+/** Why a paired machine's session opens nowhere yet, for its row's tooltip and the Inbox's reader. */
+export const REMOTE_READ_ONLY = "Sessions on another computer are read only here for now.";
+
+/** A paired machine's session: its dot, label, activity, and age, with no menu and nothing to open, since the session belongs to that machine's dashboard. */
+export const RemoteHostRow = memo(function RemoteHostRow({ host }: { host: RosterHost }) {
+	const { label, status, activity, when, details } = useHostFacts(host);
+	return (
+		<SidebarMenuItem>
+			<Tooltip
+				content={
+					<span className="flex flex-col gap-1">
+						{[...details, REMOTE_READ_ONLY].map((line, index) => (
+							<span key={index}>{line}</span>
+						))}
+					</span>
+				}
+				side="right"
+			>
+				<SidebarMenuButton aria-disabled size="short" className={cn("cursor-default", activity && "h-auto py-1")}>
+					<span className="flex min-w-0 flex-1 flex-col">
+						<RowLine dot={<StatusDot status={status} />} label={label} facts={null} end={<Age at={when} compact className={cn(ROW_END, "w-7 text-right")} />} />
+						{activity && <span className="truncate pl-3.5 text-xs text-muted-foreground">{activity}</span>}
+					</span>
+				</SidebarMenuButton>
+			</Tooltip>
+		</SidebarMenuItem>
+	);
+});

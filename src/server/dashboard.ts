@@ -28,7 +28,7 @@ import { SourceControl } from "../source-control";
 import { SettingsSync, syncStores, thisMachine } from "../settings-sync";
 import { watchedKinds } from "../routines";
 import { SESSION_FORMATS } from "../session-formats";
-import type { EndCause, ScheduledCheck, StartRequest, StartResult, View } from "../shared/sessions";
+import type { EndCause, RosterHost, ScheduledCheck, StartRequest, StartResult, View } from "../shared/sessions";
 import { nextSendTo } from "../shared/scheduled";
 import { inAppData } from "../shared/workspaces";
 import { Terminals } from "../terminals";
@@ -202,6 +202,8 @@ export class Dashboard {
 	#publisher: Publisher | null = null;
 	/** Why the last registry listing failed, shown with the roster. */
 	#rosterError: string | null = null;
+	/** The paired machines' rows the roster merges after this computer's own, none until {@link routes} gets the machines. */
+	#remoteRows: () => RosterHost[] = () => [];
 	/**
 	 * The registry listing: `unlisted` until {@link start} lists it, so a page that connects earlier neither lists nor
 	 * follows the registry before reattachAll and the restore of the unread turns finish, nor before the session files are
@@ -298,7 +300,7 @@ export class Dashboard {
 			roster: () => {
 				const hosts = sessions.rows(factsOf);
 				this.#watched.note(hosts.flatMap(host => (host.control.phase === "live" && host.control.readOnly ? [host.sessionId] : [])));
-				return { hosts, error: this.#rosterError };
+				return { hosts: [...hosts, ...this.#remoteRows()], error: this.#rosterError };
 			},
 			past,
 			lists,
@@ -534,8 +536,10 @@ export class Dashboard {
 		});
 	}
 
-	/** The HTTP API over this dashboard, admitted by `guards`; `build` is what the server serves, `programStatusToken` what a program outside its terminals reports its status with, `machines` the other computers Settings › Machines paired with. */
+	/** The HTTP API over this dashboard, admitted by `guards`; `build` is what the server serves, `programStatusToken` what a program outside its terminals reports its status with, `machines` the other computers Settings › Machines paired with, whose rosters merge into this one's. */
 	routes(guards: Guards, build: ServedBuild, phoneAccess: PhoneAccessRoutesEnv, programStatusToken: string, machines: Machines): Routes {
+		this.#remoteRows = () => machines.hosts();
+		machines.onChange(() => this.#broadcasts.rosterChanged());
 		return createRoutes(
 			dashboardRouteEnv(
 				{

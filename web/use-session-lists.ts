@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useRef, useState } from "react";
 import type { Project } from "../src/shared/projects";
 import type { ThreadLink } from "../src/shared/threads";
-import { latestSession, listedViews, type ProjectGroup, projectGroups, searchSessions, type SidebarSessions, sidebarSessions, waitingCount, type WorkspaceGroup, workspaceGroups } from "./sessions";
+import { byMachine, latestSession, listedViews, type MachineGroup, type ProjectGroup, projectGroups, searchSessions, type SidebarSessions, sidebarSessions, waitingCount, type WorkspaceGroup, workspaceGroups } from "./sessions";
 import type { PinChange } from "../src/shared/pins";
 import { useConversationHits } from "./reads";
 import type { View } from "../src/shared/sessions";
@@ -29,6 +29,8 @@ export interface SessionLists {
 	waiting: number;
 	/** The session the Sessions tab opens when no pane shows one, from the selected workspace's rows before the search; `null` for none. */
 	latest: View | null;
+	/** The paired machines' sessions, each machine's under its name, apart from this computer's workspaces. */
+	machines: MachineGroup[];
 }
 
 /**
@@ -52,7 +54,8 @@ export function useSessionLists(
 	);
 	const [query, setQuery] = useState("");
 	const rows = useMemo(() => withoutThreads(visible.hosts, visible.past, threads), [visible, threads]);
-	const workspaceLists = useMemo(() => sidebarSessions(rows.hosts, rows.past, workspace, pinned), [rows, workspace, pinned]);
+	const split = useMemo(() => byMachine(rows.hosts), [rows]);
+	const workspaceLists = useMemo(() => sidebarSessions(split.local, rows.past, workspace, pinned), [split, rows, workspace, pinned]);
 	const hits = useConversationHits(query.trim());
 	const said = useMemo<ReadonlySet<string>>(() => new Set(hits.map(hit => hit.sessionId)), [hits]);
 	const searched = useMemo(() => searchSessions(workspaceLists, query, said), [workspaceLists, query, said]);
@@ -62,5 +65,6 @@ export function useSessionLists(
 	const listed = useMemo(() => listedViews(lists, projects, groups), [lists, projects, groups]);
 	const waiting = useMemo(() => waitingCount(workspaceLists), [workspaceLists]);
 	const latest = useMemo(() => latestSession(workspaceLists), [workspaceLists]);
-	return useMemo(() => ({ pinned, togglePin, query, setQuery, lists, projects, groups, listed, waiting, latest }), [pinned, togglePin, query, lists, projects, groups, listed, waiting, latest]);
+	const machines = split.machines;
+	return useMemo(() => ({ pinned, togglePin, query, setQuery, lists, projects, groups, listed, waiting, latest, machines }), [pinned, togglePin, query, lists, projects, groups, listed, waiting, latest, machines]);
 }

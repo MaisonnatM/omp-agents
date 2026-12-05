@@ -1,6 +1,6 @@
 /** What the roster and past-session lists say about where sessions ran, and what they work on. */
 import type { Project } from "../src/shared/projects";
-import { awaitsCi, awaitsScheduled, awaitsSubagents, newestPastFirst, type PastSession, type RosterHost, type View, type WorkItem, worksOn } from "../src/shared/sessions";
+import { awaitsCi, awaitsScheduled, awaitsSubagents, newestPastFirst, type PastSession, type RosterHost, type RowMachine, type View, type WorkItem, worksOn } from "../src/shared/sessions";
 import { inAppData, inTempDir, type Workspace } from "../src/shared/workspaces";
 import { everyWord } from "../src/shared/every-word";
 import { needsYou } from "./attention";
@@ -80,12 +80,34 @@ export function defaultCwd(view: View | null, hosts: RosterHost[], past: PastSes
  */
 export function listWorkspaces(hosts: RosterHost[], past: PastSession[], added: readonly Workspace[]): Workspace[] {
 	const byCwd = new Map<string, string>();
-	const ran = [...hosts.toSorted(newestFirst), ...past].filter(row => !row.gone).map(workspaceOf).filter(({ cwd }) => !inAppData(cwd));
+	const ran = [...hosts.filter(host => !host.machine).toSorted(newestFirst), ...past].filter(row => !row.gone).map(workspaceOf).filter(({ cwd }) => !inAppData(cwd));
 	for (const row of [...ran, ...added]) {
 		// Sessions from old omp versions recorded no directory.
 		if (row.cwd && !byCwd.has(row.cwd)) byCwd.set(row.cwd, row.cwdDisplay);
 	}
 	return [...byCwd].map(([cwd, cwdDisplay]) => ({ cwd, cwdDisplay }));
+}
+
+/** A paired machine in the roster: its sessions, newest started first, with its name and, while it is offline, when they were last heard. */
+export interface MachineGroup {
+	machine: RowMachine;
+	hosts: RosterHost[];
+}
+
+/** `hosts` split into this computer's own sessions and, per paired machine in the order its rows come, that machine's. */
+export function byMachine(hosts: readonly RosterHost[]): { local: RosterHost[]; machines: MachineGroup[] } {
+	const local: RosterHost[] = [];
+	const machines = new Map<string, MachineGroup>();
+	for (const host of hosts) {
+		if (!host.machine) {
+			local.push(host);
+			continue;
+		}
+		const group = machines.get(host.machine.id);
+		if (group) group.hosts.push(host);
+		else machines.set(host.machine.id, { machine: host.machine, hosts: [host] });
+	}
+	return { local, machines: [...machines.values()].map(group => ({ ...group, hosts: group.hosts.toSorted(newestFirst) })) };
 }
 
 /** The sessions tab's lists, each only from `workspace` when one is selected. A pinned session leaves its own list for `pinned`. */

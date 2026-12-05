@@ -11,7 +11,7 @@ function host(instanceId: string, sessionId = `session-${instanceId}`, agents: A
 		control: { phase: "live", readOnly: false }, requests: [], queue: { steering: [], followUp: [] },
 		unread: null, lastTurn: null, turnWaits: false, activity: null, turnStartedAt: null, scheduledCheck: null, thinkingLevels: [], switching: false, fast: null, pullRequests: [], ship: null, issues: [], arenas: [],
 		compaction: { auto: true, running: null, thresholdTokens: null }, advisor: null, goal: { kind: "none", continues: false },
-		worktree: null, branch: null, workspace: null, gone: false, private: false,
+		worktree: null, branch: null, workspace: null, gone: false, private: false, machine: null,
 	};
 }
 

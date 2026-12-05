@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test";
 import type { CheckState } from "../src/shared/github";
 import type { AgentRow, AgentStatus, HostStatus, PastSession, RosterHost, ScheduledCheck, UnreadTurn, View } from "../src/shared/sessions";
 import type { Project } from "../src/shared/projects";
-import { defaultCwd, discoverableSessions, latestSession, listedViews, listWorkspaces, projectGroups, rosterFolders, rowPlacement, searchSessions, sidebarSessions, waitingCount, workspaceGroups, workspaceSession, workspaceSwitch } from "./sessions";
+import { byMachine, defaultCwd, discoverableSessions, latestSession, listedViews, listWorkspaces, projectGroups, rosterFolders, rowPlacement, searchSessions, sidebarSessions, waitingCount, workspaceGroups, workspaceSession, workspaceSwitch } from "./sessions";
 
 const host = (sessionId: string, cwd: string) => fromPartial<RosterHost>({ instanceId: `i-${sessionId}`, sessionId, cwd, agents: [], turnWaits: false, scheduledCheck: null });
 const subagents = (...statuses: AgentStatus[]): AgentRow[] => statuses.map(status => fromPartial<AgentRow>({ status }));
@@ -383,4 +383,15 @@ describe("rosterFolders", () => {
 		expect(rosterFolders(groups, { ...options, all: true, limit: 4 }).foldable).toBe(false);
 		expect(rosterFolders(groups, { ...options, all: true, filtering: true }).foldable).toBe(false);
 	});
+});
+
+test("the paired machines' sessions leave this computer's lists for one group per machine, newest first", () => {
+	const studio = { id: "studio", name: "Studio Mac", lastSeenAt: null };
+	const local = fromPartial<RosterHost>({ ...host("local", "/work"), machine: null });
+	const older = fromPartial<RosterHost>({ ...host("old", "/work"), instanceId: "studio~old", startedAt: 1, machine: studio });
+	const newer = fromPartial<RosterHost>({ ...host("new", "/work"), instanceId: "studio~new", startedAt: 2, machine: studio });
+	const { local: own, machines } = byMachine([older, local, newer]);
+	expect(own).toEqual([local]);
+	expect(machines).toEqual([{ machine: studio, hosts: [newer, older] }]);
+	expect(listWorkspaces([older], [], [])).toEqual([]);
 });

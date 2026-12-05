@@ -47,7 +47,7 @@ interface AppSidebarProps {
  */
 export const AppSidebar = memo(function AppSidebar({
 	scope: { workspaces, workspace, visible },
-	sessions: { lists, projects, pinned, groups, query, setQuery, togglePin },
+	sessions: { lists, projects, pinned, groups, machines, query, setQuery, togglePin },
 	page,
 	panes,
 	row,
@@ -101,6 +101,7 @@ export const AppSidebar = memo(function AppSidebar({
 					projects={projects}
 					pinnedIds={pinned}
 					groups={groups}
+					machines={machines}
 					query={query}
 					onQuery={setQuery}
 					onTogglePin={togglePin}

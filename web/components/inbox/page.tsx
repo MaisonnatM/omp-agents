@@ -28,6 +28,7 @@ import { PullRequestDetails, usePullRequestCopyShortcuts } from "../pull-request
 import { programStatusSummary } from "../terminal/program-status";
 import { InboxActions } from "./actions";
 import { InboxRow } from "./row";
+import { REMOTE_READ_ONLY } from "../session-row";
 
 const KIND_LABELS: Record<InboxItem["kind"], string> = { session: "Sessions", "pull-request": "Pull requests", program: "Programs" };
 
@@ -136,7 +137,7 @@ export function InboxPage({ inbox: { items: waiting, withSnoozed: snoozedToo, ma
 	const done = (item: InboxItem): void =>
 		settle(item, () => {
 			// A finished turn is read for good, so it leaves the panes' unread marks too; anything else is hidden until it waits on something else.
-			if (item.kind === "session" && item.wait.kind === "turn") send({ t: "read", instanceId: item.host.instanceId });
+			if (item.kind === "session" && item.wait.kind === "turn" && !item.host.machine) send({ t: "read", instanceId: item.host.instanceId });
 			setMarks(prev => withDone(prev, item.key));
 		});
 	const snooze = (item: InboxItem): void => settle(item, () => setMarks(prev => withSnoozed(prev, item.key, Date.now())));
@@ -192,7 +193,7 @@ export function InboxPage({ inbox: { items: waiting, withSnoozed: snoozedToo, ma
 						<li key={item.key} className="group relative">
 							<InboxRow item={item} open={item === open} unread={isUnread(item, marks)} rows={rows} onOpen={() => setOpenKey(item.key)} />
 							<div className="absolute top-1.5 right-2 flex items-center gap-0.5 opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 has-[[aria-expanded=true]]:opacity-100">
-								<InboxActions item={item} onArchive={() => void archive(item)} onClear={() => clear(item)} />
+								{!isRemote(item) && <InboxActions item={item} onArchive={() => void archive(item)} onClear={() => clear(item)} />}
 							</div>
 						</li>
 					))}
@@ -223,8 +224,8 @@ export function InboxPage({ inbox: { items: waiting, withSnoozed: snoozedToo, ma
 								>
 									<BarButton action={{ label: "Snooze for an hour", icon: <IconClockSnooze />, shortcut: "inboxSnooze", control: "inbox.snooze", onClick: () => snooze(open) }} />
 									<BarButton action={{ label: "Done", icon: <IconCheckmark1 />, shortcut: "inboxDone", control: "inbox.done", onClick: () => done(open) }} />
-									<InboxActions item={open} onArchive={() => void archive(open)} onClear={() => clear(open)} menu />
-									{open.kind !== "program" && (
+									{!isRemote(open) && <InboxActions item={open} onArchive={() => void archive(open)} onClear={() => clear(open)} menu />}
+									{open.kind !== "program" && !isRemote(open) && (
 										<BarButton
 											action={
 												open.kind === "session"
@@ -234,7 +235,9 @@ export function InboxPage({ inbox: { items: waiting, withSnoozed: snoozedToo, ma
 										/>
 									)}
 								</DetailBar>
-								{open.kind === "session" ? (
+								{isRemote(open) ? (
+									<p className="px-4 py-4 text-sm text-muted-foreground">{REMOTE_READ_ONLY}</p>
+								) : open.kind === "session" ? (
 									<SessionReader host={open.host} lastHost={lastHosts.get(open.host.instanceId) ?? null} models={models.get(open.host.instanceId) ?? UNREAD} workspaces={workspaces} />
 								) : open.kind === "program" ? (
 									<ProgramReader record={open.record} />
@@ -249,6 +252,9 @@ export function InboxPage({ inbox: { items: waiting, withSnoozed: snoozedToo, ma
 		</div>
 	);
 }
+
+/** Whether `item` is a paired machine's session, which the Inbox lists but can neither open nor archive yet. */
+const isRemote = (item: InboxItem): boolean => item.kind === "session" && Boolean(item.host.machine);
 
 /** The reader's bar names where the item lives: the session's Workspace and branch, the pull request's repository and branch, or a program's id. */
 function leadingOf(item: InboxItem): string {

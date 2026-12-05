@@ -15,6 +15,18 @@ export interface MachineView {
 /** What `PUT /api/machines` changes: pair with a machine from its Phone access pairing link, rename one, or forget one. */
 export type MachineChange = { op: "add"; link: string; name: string } | { op: "rename"; id: string; name: string } | { op: "remove"; id: string };
 
+/** What joins a machine's id to one of its sessions' `instanceId`s; a machine id never holds it. */
+const REMOTE_ID_JOIN = "~";
+
+/** The id a page knows a remote session by: `<machine id>~<instanceId>`. */
+export const remoteId = (machineId: string, instanceId: string): string => `${machineId}${REMOTE_ID_JOIN}${instanceId}`;
+
+/** The machine and the remote's own `instanceId` of a {@link remoteId}; `null` for this computer's own session. */
+export function splitRemoteId(id: string): { machineId: string; instanceId: string } | null {
+	const at = id.indexOf(REMOTE_ID_JOIN);
+	return at > 0 && at < id.length - 1 ? { machineId: id.slice(0, at), instanceId: id.slice(at + 1) } : null;
+}
+
 /** The address and the one-time code of a Phone access pairing link, `https://<dns>/#pair=<code>`; `null` when `text` is not one. */
 export function parsePairingLink(text: string): { url: string; code: string } | null {
 	let link: URL;

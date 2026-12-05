@@ -8,6 +8,7 @@ import { errorText, isNonEmpty, isObject } from "../json";
 import { machinesFile } from "../paths";
 import { toDeviceName } from "../shared/access";
 import type { MachineView } from "../shared/machines";
+import type { RosterHost } from "../shared/sessions";
 import { MachineLink } from "./machine-link";
 
 /** One machine as the file keeps it: `token` and `mediaKey` are what its Phone access pairing gave this computer, never its main token. */
@@ -96,6 +97,8 @@ export class Machines {
 	/** Each machine's link, by id. */
 	readonly #links = new Map<string, MachineLink>();
 	#started = false;
+	/** Runs when a machine's state or rows change, so the roster pushes them. */
+	#onChange: () => void = () => {};
 
 	/** `build` is the page build this server serves, which a machine must serve too. */
 	constructor(
@@ -105,12 +108,22 @@ export class Machines {
 	) {
 		this.#file = new JsonFile(file, { parse: parseList, toJson: machines => ({ machines }), holds: "a machines list", onInvalid: "ignore", mode: 0o600, secret: true });
 		this.#records = this.#file.load() ?? [];
-		for (const record of this.#records) this.#links.set(record.id, new MachineLink(record.url, record.token, build));
+		for (const record of this.#records) this.#links.set(record.id, this.#linkFor(record));
 	}
 
 	/** The machines as a page sees them, without their keys. */
 	list(): MachineView[] {
 		return this.#records.map(({ id, name, url }) => ({ id, name, url, state: this.#links.get(id)?.state ?? { kind: "checking" } }));
+	}
+
+	/** Every machine's sessions as the roster merges them, with namespaced ids and `machine` set. */
+	hosts(): RosterHost[] {
+		return [...this.#links.values()].flatMap(link => link.rows());
+	}
+
+	/** Calls `listener` when a machine's state or rows change. */
+	onChange(listener: () => void): void {
+		this.#onChange = listener;
 	}
 
 	/** Pairs with the machine at `url` through its one-time `code`, keeps it as `name`, and checks it once. */
@@ -121,7 +134,7 @@ export class Machines {
 		const record: MachineRecord = { id: freeId(name, new Set(this.#records.map(entry => entry.id))), name, url, token, mediaKey, addedAt: new Date().toISOString() };
 		this.#records = [...this.#records, record];
 		this.#file.save(this.#records);
-		const link = new MachineLink(url, token, this.build);
+		const link = this.#linkFor(record);
 		this.#links.set(record.id, link);
 		await link.check();
 		if (this.#started) link.start();
@@ -131,6 +144,7 @@ export class Machines {
 	rename(id: string, name: string): MachineView[] {
 		this.#find(id);
 		this.#records = this.#records.map(record => (record.id === id ? { ...record, name } : record));
+		this.#links.get(id)?.rename(name);
 		this.#file.save(this.#records);
 		return this.list();
 	}
@@ -141,14 +155,14 @@ export class Machines {
 		this.#records = this.#records.filter(record => record.id !== id);
 		this.#links.get(id)?.close();
 		this.#links.delete(id);
+		this.#onChange();
 		this.#file.save(this.#records);
 		return this.list();
 	}
 
-	/** Checks every machine now, then lets each link check its own until {@link stop}. */
+	/** Connects every machine's link, each staying connected until {@link stop}. */
 	start(): void {
 		this.#started = true;
-		void this.checkAll();
 		for (const link of this.#links.values()) link.start();
 	}
 
@@ -159,6 +173,10 @@ export class Machines {
 
 	async checkAll(): Promise<void> {
 		await Promise.all([...this.#links.values()].map(link => link.check()));
+	}
+
+	#linkFor({ id, name, url, token }: MachineRecord): MachineLink {
+		return new MachineLink({ id, name }, url, token, this.build, () => this.#onChange());
 	}
 
 	#find(id: string): MachineRecord {

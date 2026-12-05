@@ -5,6 +5,7 @@ The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-12-05
 
+- The sidebar now shows the sessions of each computer in Settings › Machines in a folder named after it, and the Inbox names that computer. They are read only for now; while a computer is offline its last sessions stay, marked with when it was last seen.
 - A new Machines tab in Settings lists your other computers that run the dashboard. Paste the link from Pair a phone on another computer to add it, then see whether it is online, offline, or needs an update, and rename or remove it.
 - The Inbox's status filter shows Finished once, for both sessions and programs.
 - A session can now offer to start other sessions that run alongside it, such as one per independent step of its plan. A card asks which to start; only the ones you tick start, each on its own branch, and the first session can wait for them to finish.

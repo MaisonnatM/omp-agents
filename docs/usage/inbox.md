@@ -11,6 +11,8 @@
   **Done** hides it until it reports another state; a new report of the same state keeps it hidden.
 - Each row shows an icon for a session or a pull request and the item's title; below them, its status as a colored badge, its Workspace or repository, why it waits, and its age at the end.
   Each status has its own color, and **Asks you** and **Fix CI**, the most urgent, are the strongest; a dot marks an item you have not opened yet, or for a finished turn, one you have not read anywhere.
+  A session on a computer added in **Settings › Machines** names that computer before its Workspace, such as `Studio Mac · webapp`.
+  Opening it shows that such sessions are read only for now, with no **Archive session** or **Open**; **Done** and **Snooze** still work.
 - Click an item to open it beside the list: a session's conversation, with its question and composer, or a pull request's details, with its actions such as **Merge**.
   **Open** in the bar above it goes to the session or the pull request's own page.
   For a pull request, the bar also shows its row's actions, such as the quick action for its move, **Approve**, and **Merge**, and a **Quick actions** menu with every quick action that applies, such as **Fix CI**, **Resolve conflicts**, or **Review**.
