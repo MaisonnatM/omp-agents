@@ -80,7 +80,7 @@ At the first listing, after the session files are indexed, `LiveSessions.restore
 A socket that opens before that listing does not list the registry itself, so nothing follows the registry before `reattachAll` and the restore finish, or before the files it reads are indexed.
 
 A row's `turnWaits` says that the main agent's running turn waits on work it started rather than working itself.
-`liveUpdateHandler` in `src/server/live-update.ts` hands each main-agent `event` to `LiveSessions.heard`, which feeds `TurnWaits` in `src/server/turn-waits.ts` and answers whether the row's `turnWaits` changed, and the dashboard pushes the roster when it did.
+`liveUpdateHandler` in `src/server/live-update.ts` hands each main-agent `event` to `LiveSessions.heard`, which feeds `TurnWaits` in `src/server/turn-waits.ts` and `TurnActivity` in `src/server/turn-activity.ts`, and answers whether the row's `turnWaits` or `activity` changed, and the dashboard pushes the roster when it did; `activity` changes at most once per tool call.
 `TurnWaits` keeps each turn's tool calls in flight from `tool_execution_start` and `tool_execution_end`: a turn waits while every call in flight is a `wait` or `task` call, keeps that answer between two calls, and stops at its next other call or at any `agent_start` or `agent_end`, since a cut-off call never reports its end.
 
 `useAttention` in `web/use-attention.ts`, over the pure rules in `web/attention.ts`, counts the live sessions that need you for the desktop's badge.

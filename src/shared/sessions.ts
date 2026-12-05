@@ -158,8 +158,8 @@ interface RosterHostBase extends SessionFacts {
 	 * or `task` calls, or, between calls, its last ones were; `false` once it starts any other tool or its turn ends.
 	 */
 	turnWaits: boolean;
-	/** What the main agent's running turn does now, as one line: its latest tool call's intent, else its most telling argument; `null` before its first tool call or once the turn ends. */
-	doing: string | null;
+	/** What the main agent's running turn is doing now, as one line: its latest tool call's intent, else its most telling argument; `null` before its first tool call or once the turn ends. */
+	activity: string | null;
 	/** The scheduled check the session waits on, such as a send it scheduled for itself or a pull request it watches; `null` while none waits. */
 	scheduledCheck: ScheduledCheck | null;
 }

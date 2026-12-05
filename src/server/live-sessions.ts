@@ -16,6 +16,7 @@ import { type AgentRow, type RosterHost, type ScheduledCheck, type SessionFacts,
 import { pullRequestTask, TaskClaims } from "../task-claims";
 import { portFromEnv } from "./address";
 import { SessionJobs } from "./session-jobs";
+import { TurnActivity } from "./turn-activity";
 import { TurnWaits } from "./turn-waits";
 
 export type SessionUpdate = LiveUpdate | DashboardUpdate;
@@ -65,6 +66,8 @@ export class LiveSessions {
 	readonly #lastTurn = new Map<string, UnreadTurn>();
 	/** Whether each session's main agent waits on work it started, which its row's `turnWaits` shows. */
 	readonly #turnWaits = new TurnWaits();
+	/** What each session's main agent is doing now, which its row's `activity` shows. */
+	readonly #turnActivity = new TurnActivity();
 	/** Each session's background jobs, which the Overview tab's Jobs section and the sidebar's rows show. */
 	readonly #jobs = new SessionJobs();
 	/**
@@ -239,9 +242,10 @@ export class LiveSessions {
 		return true;
 	}
 
-	/** Session `instanceId`'s main agent reported `event`; whether that changed its row's `turnWaits` or `doing`. */
+	/** Session `instanceId`'s main agent reported `event`; whether that changed its row's `turnWaits` or `activity`. */
 	heard(instanceId: string, event: unknown): boolean {
-		return this.#turnWaits.heard(instanceId, event);
+		const waits = this.#turnWaits.heard(instanceId, event);
+		return this.#turnActivity.heard(instanceId, event) || waits;
 	}
 
 	/** Session `instanceId`'s main agent reported `event`; whether that changed its background jobs. */
@@ -320,6 +324,7 @@ export class LiveSessions {
 		this.#subjects.delete(instanceId);
 		this.#rows.delete(instanceId);
 		this.#turnWaits.forget(instanceId);
+		this.#turnActivity.forget(instanceId);
 		this.#jobs.forget(instanceId);
 		this.#lastTurn.delete(instanceId);
 		if (this.#unread.delete(instanceId)) this.#saveUnread();
@@ -353,7 +358,7 @@ export class LiveSessions {
 				unread: this.#unread.get(session.instanceId) ?? null,
 				lastTurn: this.#lastTurn.get(session.instanceId) ?? null,
 				turnWaits: this.#turnWaits.waits(session.instanceId),
-				doing: this.#turnWaits.doing(session.instanceId),
+				activity: this.#turnActivity.activity(session.instanceId),
 				scheduledCheck: this.#scheduledCheck(session.sessionId),
 				...withSubject(factsOf(session.sessionId, session.cwd), this.#subjects.get(session.instanceId)),
 			};
