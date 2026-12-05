@@ -14,7 +14,7 @@ import { activityControl } from "../../activity";
 import { useStoredState } from "../../stored-state";
 import { useShowConversation } from "../../pane-store";
 import { type ModelList, UNREAD } from "../../reads";
-import { hashForPullRequests } from "../../routing";
+import { hashForPullRequests, hashForView } from "../../routing";
 import { useShortcuts } from "../../shortcuts";
 import type { Inbox } from "../../use-inbox";
 import { Age } from "../age";
@@ -66,7 +66,7 @@ export function InboxPage({ inbox: { items: waiting, withSnoozed: snoozedToo, ma
 	const at = held || openKey === null || listed.length === 0 ? -1 : found >= 0 ? found : openKey === undefined ? 0 : Math.min(lastAt.current, listed.length - 1);
 	if (at >= 0) lastAt.current = at;
 	const open = held ?? listed[at] ?? null;
-	// A paired machine's session is answered here like this computer's own, but opens nowhere else and archives on its machine's own page.
+	// A paired machine's session is answered here like this computer's own; **Open** opens its pane, since its past page is that machine's.
 	const remote = open?.kind === "session" && open.host.machine !== null;
 	last.current = open;
 	// A held session sits between the rows around where it was.
@@ -226,11 +226,11 @@ export function InboxPage({ inbox: { items: waiting, withSnoozed: snoozedToo, ma
 									<BarButton action={{ label: "Snooze for an hour", icon: <IconClockSnooze />, shortcut: "inboxSnooze", control: "inbox.snooze", onClick: () => snooze(open) }} />
 									<BarButton action={{ label: "Done", icon: <IconCheckmark1 />, shortcut: "inboxDone", control: "inbox.done", onClick: () => done(open) }} />
 									<InboxActions item={open} onArchive={() => void archive(open)} onClear={() => clear(open)} menu />
-									{!remote && open.kind !== "program" && (
+									{open.kind !== "program" && (
 										<BarButton
 											action={
 												open.kind === "session"
-													? { label: "Open session", icon: <IconSquareArrowTopRight />, href: hashForSession(open.host.sessionId) }
+													? { label: "Open session", icon: <IconSquareArrowTopRight />, href: remote ? hashForView({ kind: "live", instanceId: open.host.instanceId, agentId: null }) : hashForSession(open.host.sessionId) }
 													: { label: "Open in Pull requests", icon: <IconSquareArrowTopRight />, href: hashForPullRequests(open.pr) }
 											}
 										/>

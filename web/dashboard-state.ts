@@ -18,6 +18,7 @@ import type { Completions } from "./pane-store";
 import { changePanes, DEFAULT_SPLIT_RATIOS, type PaneCommand, type PaneNavigation, type SplitRatios } from "./pane-navigation";
 import type { ModelList } from "./reads";
 import { EMPTY_LAYOUT, endSession, hashForLayout, hashForRoute, type Layout, type Page, type Route, sameView } from "./routing";
+import { liveHost } from "./sessions";
 import { beginStart, dismissSettled, dismissTrust, dropHidden, failStart, pendingStart, settleResumeAll, settleStart, type StartKind, type StartOp, type Starts } from "./starts";
 
 export interface DashboardState extends PaneNavigation {
@@ -219,7 +220,7 @@ export function reduce(state: DashboardState, action: Action): DashboardState {
 		case "usage":
 			return { ...state, usage: { plans: action.plans, error: action.error } };
 		case "models":
-			if (!state.hosts.some(host => host.instanceId === action.instanceId) && !state.remoteHosts.some(host => host.instanceId === action.instanceId)) return state;
+			if (!liveHost(state.hosts, state.remoteHosts, action.instanceId)) return state;
 			return { ...state, models: new Map(state.models).set(action.instanceId, { data: { models: action.models }, error: action.error }) };
 		case "module":
 			return { ...state, modules: { ...state.modules, [action.id]: action.value } };

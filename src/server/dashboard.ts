@@ -476,7 +476,7 @@ export class Dashboard {
 				await notices.check(HEALTH_KINDS);
 			},
 		});
-		this.#requests = new RequestLedger(createClientHandler({
+		this.#requests = new RequestLedger(this.#relay.handler(createClientHandler({
 			sessions,
 			views,
 			start: startSession,
@@ -509,7 +509,7 @@ export class Dashboard {
 			owner: () => ownerLock.held,
 			activity: this.#activity,
 			relay: this.#relay,
-			}),
+			})),
 			(t, error) => console.error(`omp-agents: ${t} failed: ${errorText(error)}`),
 		);
 		this.#onLiveUpdate = liveUpdateHandler({

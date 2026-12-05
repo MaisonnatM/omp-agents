@@ -135,10 +135,10 @@ function LiveConversation({
 	const thinking = shown?.thinkingLevel ?? null;
 	const instanceId = view.instanceId;
 	// A paired machine's session takes prompts, answers, and stops through this computer; what starts or schedules here, forks, threads, moves, dictation, and scheduled sends, stays this computer's own.
-	const remote = splitRemoteId(instanceId) !== null;
+	const here = splitRemoteId(instanceId) === null;
 	const { request } = useDashboardActions();
 	const { connected } = useDashboardStatus();
-	const dictation = useDictation({ composer: writable && shown && !remote ? { draftKey: liveDraftKey(view), cwd: shown.cwd } : null, text: draft, editorRef, send, connected });
+	const dictation = useDictation({ composer: writable && shown && here ? { draftKey: liveDraftKey(view), cwd: shown.cwd } : null, text: draft, editorRef, send, connected });
 	const scheduleSend = useScheduleSend();
 	const editPrompt = useCallback((entryId: string, text: string) => request({ t: "edit-prompt", instanceId, entryId, text }), [instanceId, request]);
 	const completion = useCompletion({
@@ -203,6 +203,8 @@ function LiveConversation({
 	const steerable = writable && !dictation.locked && (draft.trim() !== "" || attachments.files.length > 0) && !directCommand;
 	const steerDraft = (): void => submit(draft.trim(), "steer");
 	const sessionId = session ? (shown?.sessionId ?? null) : null;
+	/** The session whose scheduled sends this pane shows and adds to, none on a paired machine. */
+	const scheduledId = here ? sessionId : null;
 	const schedule = useAction(async (when: ScheduleWhen) => {
 		const text = draft.trim();
 		if (sessionId === null) return;
@@ -284,7 +286,7 @@ function LiveConversation({
 						return answerKeys.current(key);
 					},
 					sendLater: () => {
-						if (remote || sessionId === null || !writable || !connected || scheduleBlocked(draft, attachments.files.length) !== null) return false;
+						if (scheduledId === null || !writable || !connected || scheduleBlocked(draft, attachments.files.length) !== null) return false;
 						setScheduleOpen(true);
 					},
 					compactContext: () => {
@@ -318,6 +320,7 @@ function LiveConversation({
 	);
 	// A private session leaves nothing behind, so nothing may fork it or start a thread on it.
 	const isPrivate = isPrivateHost(shown);
+	const branches = here && !isPrivate;
 
 	return (
 		<div className="@container/conversation flex h-full min-h-0 flex-1 flex-col">
@@ -325,7 +328,7 @@ function LiveConversation({
 			{trajectory ? (
 				<Trajectory view={view} />
 			) : (
-				<Transcript view={view} working={working} fork={fork} onFork={isPrivate || remote ? undefined : onFork} onEdit={switchable ? editPrompt : undefined} empty={empty} threads={isPrivate || remote ? undefined : threads} suggestionSlot={setSuggestionSlot} />
+				<Transcript view={view} working={working} fork={fork} onFork={branches ? onFork : undefined} onEdit={switchable ? editPrompt : undefined} empty={empty} threads={branches ? threads : undefined} suggestionSlot={setSuggestionSlot} />
 			)}
 			{suggestionSlot && createPortal(suggestions.list, suggestionSlot)}
 			<div className="conversation-lane relative px-3 pb-3">
@@ -357,7 +360,7 @@ function LiveConversation({
 						leftSlot={
 							<>
 								{shown &&
-									(switchable && !remote ? (
+									(switchable && here ? (
 										<DirectoryPicker
 											cwd={shown.cwdDisplay}
 											workspaces={workspaces}
@@ -412,7 +415,7 @@ function LiveConversation({
 										onOpenChange={setContextOpen}
 									/>
 								) : <ContextRing context={shown.context} />)}
-								{sessionId !== null && writable && !remote && (
+								{scheduledId !== null && writable && (
 									<ScheduleButton trigger="clock" draft={draft} files={attachments.files.length} disabled={!connected} pending={schedule.pending} onSchedule={schedule.run} open={scheduleOpen} onOpenChange={setScheduleOpen} />
 								)}
 								{writable && <AttachButton onClick={() => openFilePicker()} />}
@@ -430,7 +433,7 @@ function LiveConversation({
 						beforeEditor={
 							<>
 								<DictationRow dictation={dictation} />
-								<ScheduledMessages sessionId={remote ? null : sessionId} onEdit={restoreDraft} />
+								<ScheduledMessages sessionId={scheduledId} onEdit={restoreDraft} />
 								<QueuedMessages
 									entries={queued}
 									onSendNow={entry =>

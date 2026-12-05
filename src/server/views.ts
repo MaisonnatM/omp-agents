@@ -12,8 +12,7 @@ import { FileTail } from "../tail";
 import type { HeavyFocus } from "./heavy-focus";
 import { TrajectoryTail } from "../trajectory";
 import type { StartingPrompt } from "../transcript";
-import { splitRemoteId } from "../shared/machines";
-import type { ServerMsg } from "../shared/protocol";
+import type { ClientMsg, ServerMsg } from "../shared/protocol";
 import type { View } from "../shared/sessions";
 
 export interface SocketData {
@@ -27,6 +26,8 @@ export interface SocketData {
 	pageId: string;
 	/** The paired phone this socket signed in as, when it did; removing that phone closes it. */
 	phoneId?: string;
+	/** The views of paired machines' sessions this socket shows, as its last `watch` named them, which the machine relay streams; none until it shows one. */
+	machines?: Extract<ClientMsg, { t: "watch" }>;
 }
 export type Socket = ServerWebSocket<SocketData>;
 
@@ -40,8 +41,6 @@ export const viewTopic = (key: string): string => `view:${key}`;
 export const mediaTopic = (key: string): string => `media:${key}`;
 /** Where a view's `turns` go. */
 export const turnsTopic = (key: string): string => `turns:${key}`;
-/** Whether `view` shows a paired machine's session, whose frames the machine relay publishes: no file here backs it. */
-const remote = (view: View): boolean => view.kind === "live" && splitRemoteId(view.instanceId) !== null;
 
 /** How many views no socket shows keep their tails and trees, the page's own count of views it keeps. */
 const PARKED_VIEWS = 8;
@@ -114,9 +113,9 @@ function rejoin(ws: Socket, field: "views" | "media" | "trajectories", views: Vi
 	return added;
 }
 
-/** Whether the socket shows a view of live session `instanceId`, or of one of its subagents. */
+/** Whether the socket shows a view of live session `instanceId`, or of one of its subagents, this computer's own or a paired machine's. */
 export const watching = (ws: Socket, instanceId: string): boolean =>
-	[...ws.data.views.values()].some(view => view.kind === "live" && view.instanceId === instanceId);
+	[...ws.data.views.values(), ...(ws.data.machines?.views ?? [])].some(view => view.kind === "live" && view.instanceId === instanceId);
 
 /** The messages that show `view`'s transcript from scratch: `tail`'s items and work once read, empty without a file. A tail still loading gives none: its first read publishes to every subscriber. */
 function snapshot(view: View, tail: FileTail | undefined): ServerMsg[] {
@@ -180,12 +179,12 @@ export class Views {
 			this.#trajectories.delete(key);
 		});
 		this.sync();
-		for (const [key, view] of added) if (!remote(view)) for (const msg of snapshot(view, this.#tails.get(key))) send(ws, msg);
-		for (const [key, view] of addedMedia) if (!remote(view)) for (const msg of mediaSnapshot(view, this.#media.get(key))) send(ws, msg);
+		for (const [key, view] of added) for (const msg of snapshot(view, this.#tails.get(key))) send(ws, msg);
+		for (const [key, view] of addedMedia) for (const msg of mediaSnapshot(view, this.#media.get(key))) send(ws, msg);
 		for (const [key, view] of addedTrajectories) {
 			const tail = this.#trajectories.get(key);
 			// A tail still loading gives none: its first read publishes to every subscriber.
-			if (!remote(view) && (!tail || tail.loaded)) send(ws, { t: "turns", view, reset: true, turns: tail?.turns() ?? [] });
+			if (!tail || tail.loaded) send(ws, { t: "turns", view, reset: true, turns: tail?.turns() ?? [] });
 		}
 	}
 

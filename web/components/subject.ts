@@ -41,11 +41,14 @@ export type Subject =
 /** How a message to `subject` goes now: a follow-up held until the running turn ends, where one can be held, else a steer, which an idle agent takes as a new prompt. */
 export const deliveryOf = ({ working, followUps }: Pick<Facts, "working" | "followUps">): Delivery => (working && followUps ? "followUp" : "steer");
 
+/** `host`'s connection, ended while its paired machine is offline: its row is the last one heard, not what runs now. */
+const controlOf = (host: RosterHost): ControlPhase => (host.machine?.lastSeenAt ? { phase: "ended", reason: `${host.machine.name} is offline.` } : host.control);
+
 /** The one place that tells a session from a subagent: `view` against the roster row and the last one seen. */
 export function subjectOf(view: LiveView, host: RosterHost | null, lastHost: RosterHost | null): Subject {
 	const shown = host ?? lastHost;
 	if (view.agentId === null) {
-		const phase = host ? host.control : SESSION_GONE;
+		const phase = host ? controlOf(host) : SESSION_GONE;
 		const live = phase.phase === "live" && !phase.readOnly;
 		return {
 			kind: "session",
@@ -56,7 +59,7 @@ export function subjectOf(view: LiveView, host: RosterHost | null, lastHost: Ros
 			live,
 			writable: live,
 			images: live,
-			working: host?.status === "working",
+			working: host?.status === "working" && !host.machine?.lastSeenAt,
 			queue: host?.queue,
 			requests: live && host ? host.requests : [],
 			followUps: true,
@@ -65,7 +68,7 @@ export function subjectOf(view: LiveView, host: RosterHost | null, lastHost: Ros
 		};
 	}
 	const agent = shown?.agents.find(row => row.id === view.agentId) ?? null;
-	const phase = !host ? SESSION_GONE : !agent ? SUBAGENT_GONE : host.control;
+	const phase = !host ? SESSION_GONE : !agent ? SUBAGENT_GONE : controlOf(host);
 	const live = phase.phase === "live" && !phase.readOnly;
 	return {
 		kind: "subagent",
@@ -76,7 +79,7 @@ export function subjectOf(view: LiveView, host: RosterHost | null, lastHost: Ros
 		live,
 		writable: live && agent?.canMessage === true,
 		images: false,
-		working: agent?.status === "running",
+		working: agent?.status === "running" && !host?.machine?.lastSeenAt,
 		queue: agent?.queue,
 		requests: [],
 		followUps: !(agent && host?.source === "dashboard"),

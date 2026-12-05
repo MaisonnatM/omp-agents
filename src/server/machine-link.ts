@@ -10,10 +10,10 @@ import type { ClientMsg } from "../shared/protocol";
 import type { RosterHost, RowMachine } from "../shared/sessions";
 import { parseRemoteHost } from "./remote-host";
 
-/** How long a connect waits for the machine's first frame. */
+/** How long a connect waits for the machine's first frame, a relayed request for its `done`, and a fetch of its media for an answer. */
 const WAIT_MS = 10_000;
 
-/** How long the link waits before it reconnects: `firstMs` after the first failure, doubling up to `maxMs`; and how long a connect waits for the first frame. */
+/** How long the link waits before it reconnects: `firstMs` after the first failure, doubling up to `maxMs`; and how long a connect, a relayed request, or a media fetch waits for the machine. */
 export interface LinkTiming {
 	firstMs: number;
 	maxMs: number;
@@ -54,7 +54,7 @@ export class MachineLink {
 	/** The `watch` the relay last sent, which every connect sends again. */
 	#watch: Extract<ClientMsg, { t: "watch" }> | null = null;
 	/** The relayed requests the machine has not answered, by the `ack` this link gave each. */
-	readonly #pending = new Map<number, PromiseWithResolvers<void>>();
+	readonly #pending = new Map<number, { settled: PromiseWithResolvers<void>; timer: Timer }>();
 	#nextAck = 1;
 	/** Where each frame after the greeting goes that is neither the roster nor a `done`: the relay checks and routes it. */
 	onFrame: (frame: Record<string, unknown>) => void = () => {};
@@ -124,14 +124,18 @@ export class MachineLink {
 		if (this.#state.kind === "online") this.#socket?.send(JSON.stringify(msg));
 	}
 
-	/** Relays `msg`, settling once the machine handled it, with the machine's error; refused at once with {@link refusal}, never queued. */
+	/** Relays `msg`, settling once the machine handled it, with the machine's error, or failing after `timing.waitMs`; refused at once with {@link refusal}, never queued. */
 	request(msg: ClientMsg): Promise<void> {
 		const refusal = this.refusal();
 		const socket = this.#socket;
 		if (refusal !== null || !socket) return Promise.reject(new Error(refusal ?? `${this.machine.name} is offline`));
 		const ack = this.#nextAck++;
 		const settled = Promise.withResolvers<void>();
-		this.#pending.set(ack, settled);
+		const timer = setTimeout(() => {
+			this.#pending.delete(ack);
+			settled.reject(new Error(`${this.machine.name} did not answer`));
+		}, this.timing.waitMs);
+		this.#pending.set(ack, { settled, timer });
 		socket.send(JSON.stringify({ ...msg, ack, floor: Math.min(...this.#pending.keys()) }));
 		return settled.promise;
 	}
@@ -155,7 +159,10 @@ export class MachineLink {
 	/** Every relayed request still waiting fails: the socket that carried it is gone, so its answer never comes. */
 	#failPending(): void {
 		const error = new Error(`${this.machine.name} is offline`);
-		for (const { reject } of this.#pending.values()) reject(error);
+		for (const { settled, timer } of this.#pending.values()) {
+			clearTimeout(timer);
+			settled.reject(error);
+		}
 		this.#pending.clear();
 	}
 
@@ -220,8 +227,9 @@ export class MachineLink {
 			const pending = typeof frame.ack === "number" ? this.#pending.get(frame.ack) : undefined;
 			if (!pending || typeof frame.ack !== "number") return;
 			this.#pending.delete(frame.ack);
-			if (typeof frame.error === "string") pending.reject(new Error(frame.error));
-			else pending.resolve();
+			clearTimeout(pending.timer);
+			if (typeof frame.error === "string") pending.settled.reject(new Error(frame.error));
+			else pending.settled.resolve();
 			return;
 		}
 		if (frame.t !== "roster") {

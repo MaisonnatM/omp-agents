@@ -129,6 +129,10 @@ type LiveList = (typeof LIVE_LISTS)[number];
 /** Every live session `lists` holds outside pinned, in the sidebar's order. */
 const liveHosts = (lists: Pick<SidebarSessions, LiveList>): RosterHost[] => LIVE_LISTS.flatMap(list => lists[list]);
 
+/** Live session `instanceId`'s row: this computer's own, else a paired machine's, which a pane opens through this computer. */
+export const liveHost = (hosts: readonly RosterHost[], remoteHosts: readonly RosterHost[], instanceId: string): RosterHost | undefined =>
+	hosts.find(host => host.instanceId === instanceId) ?? remoteHosts.find(host => host.instanceId === instanceId);
+
 /** Where a sidebar row's session shows: in no pane, alone, or in a split with other panes. */
 export type RowPlacement = "hidden" | "alone" | "split";
 

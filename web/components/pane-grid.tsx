@@ -4,6 +4,7 @@ import type { Workspace } from "../../src/shared/workspaces";
 import { type ModelList, UNREAD } from "../reads";
 import type { SplitAxis, SplitRatios } from "../pane-navigation";
 import { hashForView, type Layout } from "../routing";
+import { liveHost } from "../sessions";
 import { Pane } from "./pane";
 import { SplitResizeHandle, splitAt } from "./split-resize-handle";
 
@@ -69,7 +70,7 @@ export const PaneGrid = memo(function PaneGrid({ layout, hosts, remoteHosts, pas
 					maximized={maximized}
 					topRight={index === topRightPane}
 					hasDetails={hasDetails}
-					host={pane.kind === "live" ? hosts.find(h => h.instanceId === pane.instanceId) ?? remoteHosts.find(h => h.instanceId === pane.instanceId) ?? null : null}
+					host={pane.kind === "live" ? liveHost(hosts, remoteHosts, pane.instanceId) ?? null : null}
 					lastHost={pane.kind === "live" ? lastHosts.get(pane.instanceId) ?? null : null}
 					session={pane.kind === "past" ? past.find(s => s.sessionId === pane.sessionId) ?? null : null}
 					models={(pane.kind === "live" && models.get(pane.instanceId)) || UNREAD}

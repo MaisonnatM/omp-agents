@@ -9,7 +9,7 @@ import { machinesFile } from "../paths";
 import { MEDIA_KEY_PARAM, toDeviceName } from "../shared/access";
 import { isMachineMediaUrl, type MachineView } from "../shared/machines";
 import type { RosterHost } from "../shared/sessions";
-import { MachineLink } from "./machine-link";
+import { type LinkTiming, MachineLink } from "./machine-link";
 
 /** One machine as the file keeps it: `token` and `mediaKey` are what its Phone access pairing gave this computer, never its main token. */
 export interface MachineRecord {
@@ -100,12 +100,13 @@ export class Machines {
 	/** Where every link hands the frames its machine sends past the roster: the relay, once it {@link listen}s. */
 	#onFrame: (machineId: string, frame: Record<string, unknown>) => void = () => {};
 
-	/** `build` is the page build this server serves, which a machine must serve too; `onChange` runs when a machine's state or rows change, so the roster pushes them. */
+	/** `build` is the page build this server serves, which a machine must serve too; `onChange` runs when a machine's state or rows change, so the roster pushes them; `timing`, each link's, the link's own by default. */
 	constructor(
 		readonly build: string,
 		readonly onChange: () => void,
 		file = machinesFile,
 		readonly deviceName = thisDeviceName(),
+		readonly timing?: LinkTiming,
 	) {
 		this.#file = new JsonFile(file, { parse: parseList, toJson: machines => ({ machines }), holds: "a machines list", onInvalid: "ignore", mode: 0o600, secret: true });
 		this.#records = this.#file.load() ?? [];
@@ -135,16 +136,25 @@ export class Machines {
 	/**
 	 * Machine `id`'s own image or video at `url`, its `/api/image?…` or `/api/media?…`, fetched with the media key its
 	 * pairing gave this computer, so the page never talks to the machine; refused while the machine is not online.
+	 * Only an image or a video answer goes on, with its body and type alone, never sniffed into anything else; a redirect,
+	 * another type, or no answer within the link's wait is a 502 that names neither the address nor the key.
 	 */
 	async media(id: string, url: string): Promise<Response> {
 		const record = this.#find(id);
 		if (!isMachineMediaUrl(url)) throw new MachineError(400, "Expected a machine's /api/image or /api/media address");
 		const link = this.#links.get(id);
 		const refusal = link ? link.refusal() : `${record.name} is offline`;
-		if (refusal !== null) throw new MachineError(503, refusal);
-		const answer = await fetch(`${record.url}${url}&${MEDIA_KEY_PARAM}=${encodeURIComponent(record.mediaKey)}`);
-		// Only the type goes on: none of the machine's other headers, such as a cookie, reaches the page.
-		return new Response(answer.body, { status: answer.status, headers: { "content-type": answer.headers.get("content-type") ?? "application/octet-stream" } });
+		if (refusal !== null || !link) throw new MachineError(503, refusal ?? `${record.name} is offline`);
+		const failed = new MachineError(502, `${record.name} did not send the image`);
+		const answer = await fetch(`${record.url}${url}&${MEDIA_KEY_PARAM}=${encodeURIComponent(record.mediaKey)}`, { redirect: "error", signal: AbortSignal.timeout(link.timing.waitMs) }).catch(() => {
+			throw failed;
+		});
+		const type = answer.headers.get("content-type") ?? "";
+		if (!answer.ok || !/^(?:image|video)\//.test(type)) {
+			await answer.body?.cancel();
+			throw failed;
+		}
+		return new Response(answer.body, { headers: { "content-type": type, "x-content-type-options": "nosniff" } });
 	}
 
 	/** Pairs with the machine at `url` through its one-time `code`, keeps it as `name`, and connects its link, answering once the link knows the machine's state. */
@@ -194,7 +204,7 @@ export class Machines {
 	}
 
 	#linkFor({ id, name, url, token }: MachineRecord): MachineLink {
-		const link = new MachineLink({ id, name }, url, token, this.build, this.onChange);
+		const link = new MachineLink({ id, name }, url, token, this.build, this.onChange, this.timing);
 		link.onFrame = frame => this.#onFrame(id, frame);
 		return link;
 	}

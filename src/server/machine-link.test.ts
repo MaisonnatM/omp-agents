@@ -165,3 +165,13 @@ test("a remote on another build needs an update and relays nothing", async () =>
 	expect(studio.state).toEqual({ kind: "needs-update" });
 	expect(studio.rows()).toEqual([]);
 });
+
+test("a request the machine never answers fails after the link's wait, and a later one still goes out", async () => {
+	const remote = fakeRemote();
+	const studio = new MachineLink({ ...MACHINE }, remote.url, TOKEN, BUILD, () => {}, { ...FAST, waitMs: 50 });
+	links.push(studio);
+	studio.start();
+	await until(() => studio.state.kind === "online");
+	await expect(studio.request({ t: "end", instanceId: "one" })).rejects.toThrow("Studio Mac did not answer");
+	await expect(studio.request({ t: "end", instanceId: "one" })).rejects.toThrow("Studio Mac did not answer");
+});

@@ -46,7 +46,7 @@ import { onReviewRequest } from "./review-pages";
 import { revealDetailsTab } from "./details-tabs";
 import { hashForLayout, hashForPage, hashForRoute, hashForView, type OpenMode, sameView } from "./routing";
 import type { SectionTarget } from "./section";
-import { defaultCwd, type WindowScope, workspaceSession, workspaceSwitch } from "./sessions";
+import { defaultCwd, liveHost, type WindowScope, workspaceSession, workspaceSwitch } from "./sessions";
 import { useSidebarTabs } from "./sidebar-tabs";
 import { refusedStart, startOf } from "./starts";
 import { type ShownThread, shownThreads } from "./threads";
@@ -94,7 +94,7 @@ export function App() {
 	const [sectionTarget, setSectionTarget] = useState<SectionTarget | null>(null);
 	const [goalEditor, setGoalEditor] = useState<{ instanceId: string; focus: "objective" | "budget" } | null>(null);
 	const editGoal = useCallback((instanceId: string, focus: "objective" | "budget") => setGoalEditor({ instanceId, focus }), []);
-	const goalHost = goalEditor ? state.hosts.find(host => host.instanceId === goalEditor.instanceId) : null;
+	const goalHost = goalEditor ? liveHost(state.hosts, state.remoteHosts, goalEditor.instanceId) : null;
 	const editedGoal = goalHost?.source === "dashboard" && goalHost.goal.kind !== "off" && goalHost.control.phase === "live" && !goalHost.control.readOnly ? goalHost : null;
 	const { absent: absentTabs, shown: tabs } = useSidebarTabs();
 	const settings = useSettingsRoute(page);

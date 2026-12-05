@@ -9,7 +9,7 @@ import { MACHINE_MEDIA_PATH, machineMediaUrl, remoteId } from "../shared/machine
 import type { ClientMsg, ServerMsg } from "../shared/protocol";
 import type { LiveView } from "../shared/sessions";
 import { guardsFor } from "./http";
-import { MachineRelay, remoteMessage } from "./machine-relay";
+import { MachineRelay, remoteMessage, splitWatch } from "./machine-relay";
 import { machineRoutes } from "./machine-routes";
 import { Machines } from "./machines";
 import { PhoneAccess } from "./phone-access";
@@ -24,6 +24,9 @@ const LOCAL = "127.0.0.1:4317";
 const IMAGE = "/api/image?hash=abc&type=image%2Fpng";
 const PIXELS = "png-bytes";
 const VIEW: LiveView = { kind: "live", instanceId: remoteId("studio", "one"), agentId: null };
+const EVIL = "https://evil.example/pixel.png";
+/** A page socket the relay subscribes to topics. */
+const pageSocket = (): Socket => ({ data: {}, subscribe: () => {}, unsubscribe: () => {} }) as unknown as Socket;
 
 /** A remote of this build: it records each frame, answers each acked one with `done`, streams the views it is told to watch, and serves its images for the media key. */
 function fakeRemote() {
@@ -33,7 +36,15 @@ function fakeRemote() {
 		port: 0,
 		fetch(req, srv) {
 			const url = new URL(req.url);
-			if (url.pathname === "/api/image") return url.searchParams.get(MEDIA_KEY_PARAM) === MEDIA_KEY ? new Response(PIXELS, { headers: { "content-type": "image/png", "set-cookie": "secret=1" } }) : new Response("no", { status: 401 });
+			if (url.pathname === "/api/image") {
+				if (url.searchParams.get(MEDIA_KEY_PARAM) !== MEDIA_KEY) return new Response("no", { status: 401 });
+				const hash = url.searchParams.get("hash");
+				if (hash === "html") return new Response("<script>alert(1)</script>", { headers: { "content-type": "text/html" } });
+				if (hash === "redirect") return Response.redirect(`${url.origin}${IMAGE}`, 302);
+				// Never answers: the fetch must give up on its own.
+				if (hash === "slow") return new Promise<Response>(() => {});
+				return new Response(PIXELS, { headers: { "content-type": "image/png", "set-cookie": "secret=1" } });
+			}
 			if (!(req.headers.get("sec-websocket-protocol") ?? "").includes(`${SOCKET_TOKEN_PREFIX}${TOKEN}`)) return new Response("no", { status: 401 });
 			return srv.upgrade(req, { headers: { "sec-websocket-protocol": "omp-agents" }, data: undefined }) ? undefined : new Response("no", { status: 400 });
 		},
@@ -51,8 +62,8 @@ function fakeRemote() {
 					ws.send(JSON.stringify({ t: "items", view: { kind: "live", instanceId: 5, agentId: null }, reset: true, items: [], removed: [] }));
 					ws.send(JSON.stringify({ t: "items", view, reset: "yes", items: [], removed: [] }));
 					ws.send(JSON.stringify({ t: "hello", token: TOKEN }));
-					ws.send(JSON.stringify({ t: "items", view, reset: true, items: [{ id: "u1", kind: "user", text: "hi", images: [IMAGE, "data:image/png;base64,AA"] }], removed: [] }));
-					ws.send(JSON.stringify({ t: "media", view, reset: true, media: [{ src: IMAGE }], sources: [] }));
+					ws.send(JSON.stringify({ t: "items", view, reset: true, items: [{ id: "u1", kind: "user", text: "hi", images: [IMAGE, "data:image/png;base64,AA", EVIL] }], removed: [] }));
+					ws.send(JSON.stringify({ t: "media", view, reset: true, media: [{ src: IMAGE }, { src: EVIL }], sources: [] }));
 				}
 				if (frame.t === "list-models") ws.send(JSON.stringify({ t: "models", instanceId: frame.instanceId, models: [], error: null }));
 				if (typeof frame.ack === "number") ws.send(JSON.stringify({ t: "done", ack: frame.ack, error: frame.t === "end" ? "Cannot end it" : undefined }));
@@ -70,17 +81,17 @@ afterEach(() => {
 	for (const server of servers.splice(0)) server.stop(true);
 });
 
-/** The relay over a list holding one machine, Studio, at `url`, with what it publishes and the pages' replies. */
-function setup(url: string) {
+/** The relay over a list holding one machine, Studio, at `url`, with what it publishes and the pages' replies; `waitMs`, how long a request or media fetch waits on the machine. */
+function setup(url: string, waitMs?: number) {
 	const dir = mkdtempSync(join(tmpdir(), "machine-relay-"));
 	const file = join(dir, "machines.json");
 	writeFileSync(file, JSON.stringify({ machines: [{ id: "studio", name: "Studio", url, token: TOKEN, mediaKey: MEDIA_KEY, addedAt: "2026-12-05T00:00:00.000Z" }] }), { mode: 0o600 });
-	const machines = new Machines(BUILD, () => {}, file, "Laptop");
+	const machines = new Machines(BUILD, () => {}, file, "Laptop", waitMs === undefined ? undefined : { firstMs: 1_000, maxMs: 60_000, waitMs });
 	machinesList.push(machines);
 	const published: { topic: string; msg: ServerMsg }[] = [];
 	const relay = new MachineRelay(machines, (topic, msg) => published.push({ topic, msg }));
 	const replies: { instanceId: string; msg: ServerMsg }[] = [];
-	const peer = { socket: {} as Socket, send: () => {}, reply: (instanceId: string, msg: ServerMsg) => replies.push({ instanceId, msg }) } as unknown as Peer;
+	const peer = { socket: pageSocket(), send: () => {}, reply: (instanceId: string, msg: ServerMsg) => replies.push({ instanceId, msg }) } as unknown as Peer;
 	const media = machineRoutes(guardsFor(4317, LOCAL_TOKEN, new PhoneAccess(join(dir, "phone-access.json"))), machines)[MACHINE_MEDIA_PATH]!.GET!;
 	const fetchMedia = (src: string) => media(new Request(`http://${LOCAL}${src}`, { headers: { host: LOCAL, authorization: `Bearer ${LOCAL_TOKEN}` } }), { timeout: () => {} } as never);
 	machines.start();
@@ -102,7 +113,7 @@ test("opening a remote view relays its subscription bare, and its frames come ba
 	const remote = fakeRemote();
 	const { machines, relay, peer, published } = setup(remote.url);
 	await until(() => machines.link("studio")?.refusal() === null);
-	relay.watch(peer.socket, { t: "watch", views: [VIEW, { kind: "live", instanceId: "local-1", agentId: null }], trajectories: [], media: [VIEW] });
+	relay.watch(peer.socket, { t: "watch", views: [VIEW], trajectories: [], media: [VIEW] });
 	await until(() => published.length >= 2);
 	expect(remote.received.find(frame => frame.t === "watch")).toMatchObject({ views: [{ kind: "live", instanceId: "one", agentId: null }], media: [{ instanceId: "one" }] });
 	expect(published.map(({ topic }) => topic)).toEqual([viewTopic(viewKey(VIEW)), mediaTopic(viewKey(VIEW))]);
@@ -113,6 +124,33 @@ test("opening a remote view relays its subscription bare, and its frames come ba
 		expect(JSON.stringify(msg)).not.toContain(TOKEN);
 		expect(JSON.stringify(msg)).not.toContain(MEDIA_KEY);
 	}
+});
+
+test("a second page opening a view the machine already streams gets it again through a resync, and the machine keeps one watch of every page's views", async () => {
+	const remote = fakeRemote();
+	const { machines, relay } = setup(remote.url);
+	await until(() => machines.link("studio")?.refusal() === null);
+	const [first, second] = [pageSocket(), pageSocket()];
+	const other: LiveView = { kind: "live", instanceId: remoteId("studio", "two"), agentId: null };
+	relay.watch(first, { t: "watch", views: [VIEW], trajectories: [], media: [] });
+	relay.watch(second, { t: "watch", views: [VIEW, other], trajectories: [], media: [] });
+	await until(() => remote.received.some(frame => frame.t === "resync"));
+	expect(remote.received.filter(frame => frame.t === "resync")).toMatchObject([{ view: { kind: "live", instanceId: "one", agentId: null } }]);
+	relay.watch(first, { t: "watch", views: [], trajectories: [], media: [] });
+	await until(() => remote.received.filter(frame => frame.t === "watch").length >= 3);
+	expect(remote.received.filter(frame => frame.t === "watch").map(frame => frame.views)).toEqual([
+		[{ kind: "live", instanceId: "one", agentId: null }],
+		[{ kind: "live", instanceId: "one", agentId: null }, { kind: "live", instanceId: "two", agentId: null }],
+		[{ kind: "live", instanceId: "one", agentId: null }, { kind: "live", instanceId: "two", agentId: null }],
+	]);
+});
+
+test("splitWatch keeps this computer's views for Views and hands the machines' to the relay", () => {
+	const local: LiveView = { kind: "live", instanceId: "local-1", agentId: null };
+	expect(splitWatch({ t: "watch", views: [VIEW, local], trajectories: [local], media: [VIEW] })).toEqual({
+		local: { t: "watch", views: [local], trajectories: [local], media: [] },
+		remote: { t: "watch", views: [VIEW], trajectories: [], media: [VIEW] },
+	});
 });
 
 test("a prompt reaches the remote with the bare id, a reply goes to the page that asked, and the remote's error is the request's", async () => {
@@ -135,7 +173,19 @@ test("the media route fetches the machine's image through its link, without the 
 	expect(answer.status).toBe(200);
 	expect(await answer.text()).toBe(PIXELS);
 	expect(answer.headers.get("set-cookie")).toBeNull();
+	expect(answer.headers.get("x-content-type-options")).toBe("nosniff");
 	expect((await fetchMedia(machineMediaUrl("studio", "/api/file?path=/etc/passwd"))).status).toBe(400);
+});
+
+test("the media route refuses a machine's answer that is not an image or a video, a redirect, and one that never comes", async () => {
+	const remote = fakeRemote();
+	const { machines, fetchMedia } = setup(remote.url, 200);
+	await until(() => machines.link("studio")?.refusal() === null);
+	for (const hash of ["html", "redirect", "slow"]) {
+		const answer = await fetchMedia(machineMediaUrl("studio", `/api/image?hash=${hash}&type=image%2Fpng`));
+		expect(answer.status).toBe(502);
+		expect(await answer.text()).not.toContain(MEDIA_KEY);
+	}
 });
 
 test("an offline machine refuses a prompt and its media at once, saying so", async () => {

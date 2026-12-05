@@ -183,13 +183,13 @@ function MachineFolder({ group: { machine, hosts }, open, layout, onOpenChange }
 	return (
 		<SidebarGroup className="py-0" collapsible open={open} onOpenChange={onOpenChange}>
 			<SidebarGroupLabel icon={IconImac} className="h-7 text-[13px] text-foreground/85 hover:text-foreground">
-				<Tooltip content={lastSeenAt === null ? machine.name : `${machine.name}, last seen ${age(lastSeenAt)} ago.`} side="right">
-					<span className="min-w-0 truncate">{machine.name}</span>
-				</Tooltip>
+				<span className="min-w-0 truncate">{machine.name}</span>
 				{lastSeenAt !== null && (
-					<Badge size="compact" color="amber" className="shrink-0" aria-label={`Offline, last seen ${age(lastSeenAt)} ago`}>
-						Offline {age(lastSeenAt, { compact: true })}
-					</Badge>
+					<Tooltip content={`Last seen ${age(lastSeenAt)} ago.`} side="right">
+						<Badge size="compact" color="amber" className="shrink-0" aria-label={`Offline, last seen ${age(lastSeenAt)} ago`}>
+							Offline {age(lastSeenAt, { compact: true })}
+						</Badge>
+					</Tooltip>
 				)}
 				{!open && rollup && <RollupDot rollup={rollup} />}
 				<WaitingPill count={waiting} />

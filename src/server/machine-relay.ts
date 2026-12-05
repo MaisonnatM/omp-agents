@@ -3,15 +3,15 @@
  * machine's {@link MachineLink} with the prefix stripped, and what the machine sends back is checked here, its ids
  * prefixed again, and handed to the pages that show the view or asked. A machine that is not online refuses at once.
  */
-import { isObject } from "../json";
+import { errorText, isObject } from "../json";
 import { isMachineMediaUrl, machineMediaUrl, remoteId, splitRemoteId } from "../shared/machines";
-import type { ClientMsg, ServerMsg, TextAppend } from "../shared/protocol";
 import type { ModelEntry } from "../shared/models";
-import type { CompletionItem, LiveView, View, WithdrawnMessage } from "../shared/sessions";
-import type { AgentMedia, AgentSource, ChangedFile, Item } from "../shared/transcript";
+import type { ClientMsg, ServerMsg, TextAppend } from "../shared/protocol";
+import type { CompletionItem, LiveView, RosterHost, View, WithdrawnMessage } from "../shared/sessions";
 import type { Turn } from "../shared/trajectory";
+import type { AgentMedia, AgentSource, ChangedFile, Item } from "../shared/transcript";
 import type { MachineLink } from "./machine-link";
-import type { Peer } from "./request-ledger";
+import type { Peer, Run } from "./request-ledger";
 import { mediaTopic, type Socket, turnsTopic, viewKey, viewTopic } from "./views";
 import { parseView } from "./wire";
 
@@ -28,6 +28,8 @@ export interface Relayed {
 export interface RelayLinks {
 	link(machineId: string): MachineLink | null;
 	listen(handle: (machineId: string, frame: Record<string, unknown>) => void): void;
+	/** Every machine's rows, prefixed, which tell the machine of a session named by its `sessionId`. */
+	hosts(): RosterHost[];
 }
 
 /** `rebuild` of the bare id when `id` is a machine's session. */
@@ -36,19 +38,18 @@ function relayed(id: string, rebuild: (instanceId: string) => ClientMsg): Relaye
 	return remote && { machineId: remote.machineId, id, msg: rebuild(remote.instanceId) };
 }
 
-/** `msg` for the machine whose session it names, with the session's bare id; `null` for this computer's own session, or a message never relayed. */
+/** `msg` with its view's session id swapped for `instanceId`. */
+const onInstance = <M extends { view: LiveView }>(msg: M, instanceId: string): M => ({ ...msg, view: { ...msg.view, instanceId } });
+
+/** `msg` for the machine whose session its id names, with the session's bare id; `null` for this computer's own session, or a message never relayed. */
 export function remoteMessage(msg: ClientMsg): Relayed | null {
 	switch (msg.t) {
 		case "prompt":
-			return relayed(msg.view.instanceId, instanceId => ({ ...msg, view: { ...msg.view, instanceId } }));
 		case "dequeue":
-			return relayed(msg.view.instanceId, instanceId => ({ ...msg, view: { ...msg.view, instanceId } }));
 		case "promote":
-			return relayed(msg.view.instanceId, instanceId => ({ ...msg, view: { ...msg.view, instanceId } }));
 		case "interrupt":
-			return relayed(msg.view.instanceId, instanceId => ({ ...msg, view: { ...msg.view, instanceId } }));
 		case "cancel-agent":
-			return relayed(msg.view.instanceId, instanceId => ({ ...msg, view: { ...msg.view, instanceId } }));
+			return relayed(msg.view.instanceId, instanceId => onInstance(msg, instanceId));
 		case "resync": {
 			const { view } = msg;
 			return view.kind === "live" ? relayed(view.instanceId, instanceId => ({ ...msg, view: { ...view, instanceId } })) : null;
@@ -71,13 +72,13 @@ export function remoteMessage(msg: ClientMsg): Relayed | null {
 		case "goal":
 		case "answer":
 			return relayed(msg.instanceId, instanceId => ({ ...msg, instanceId }));
-		// A watch is split by machine in `MachineRelay.watch`; the rest are this computer's own, or name a session by its
-		// `sessionId`, which says nothing of the machine.
+		// A watch is split by `splitWatch`; a rename or a dismissal names its session by `sessionId`, which
+		// `MachineRelay.route` looks up; the rest are this computer's own.
 		case "watch":
+		case "rename-session":
+		case "dismiss-interrupted":
 		case "start":
 		case "resume-all":
-		case "dismiss-interrupted":
-		case "rename-session":
 		case "clear-program-status":
 		case "module-change":
 		case "routine":
@@ -98,11 +99,26 @@ export function remoteMessage(msg: ClientMsg): Relayed | null {
 	}
 }
 
-/** The machine a view of a machine's session runs on, `null` for this computer's own. */
-const machineOf = (view: View): string | null => (view.kind === "live" ? (splitRemoteId(view.instanceId)?.machineId ?? null) : null);
-
 const FIELDS = ["views", "trajectories", "media"] as const;
 type Field = (typeof FIELDS)[number];
+/** Where each kind of watched view's frames go, as `Views` publishes this computer's own. */
+const TOPICS: Record<Field, (key: string) => string> = { views: viewTopic, trajectories: turnsTopic, media: mediaTopic };
+
+/** `view` as its machine knows it, with the machine's id; `null` for this computer's own. */
+function bareView(view: View): { machineId: string; view: LiveView } | null {
+	const remote = view.kind === "live" ? splitRemoteId(view.instanceId) : null;
+	return view.kind === "live" && remote ? { machineId: remote.machineId, view: { ...view, instanceId: remote.instanceId } } : null;
+}
+
+const emptyWatch = (): Watch => ({ t: "watch", views: [], trajectories: [], media: [] });
+
+/** `msg` split into this computer's own views, which `Views` streams from its files, and the paired machines', which the relay streams. */
+export function splitWatch(msg: Watch): { local: Watch; remote: Watch } {
+	const local = emptyWatch();
+	const remote = emptyWatch();
+	for (const field of FIELDS) for (const view of msg[field]) (bareView(view) ? remote : local)[field].push(view);
+	return { local, remote };
+}
 
 // The machine greeted with this server's own build, so nested values have this build's shape and are checked only for being objects, as roster rows are.
 const isString = (value: unknown): value is string => typeof value === "string";
@@ -114,13 +130,19 @@ const isItem = (item: Record<string, unknown>): boolean => isString(item.id) && 
 const isAppend = (append: Record<string, unknown>): boolean => isString(append.id) && isNumber(append.from) && isString(append.text);
 const isMedia = (media: Record<string, unknown>): boolean => isString(media.src);
 
-/** `src` through this computer when it is the machine's own media, so the page loads it from here. */
-const ownMedia = (machineId: string, src: string): string => (isMachineMediaUrl(src) ? machineMediaUrl(machineId, src) : src);
+/**
+ * The one rule for an image or video the machine names: its own media loads through this computer, an inline `data:`
+ * image or video stays, and anything else, such as another site's address, is dropped (`null`).
+ */
+function ownMedia(machineId: string, src: string): string | null {
+	if (isMachineMediaUrl(src)) return machineMediaUrl(machineId, src);
+	return /^data:(?:image|video)\//.test(src) ? src : null;
+}
 
-/** `item` with the images of a prompt or a tool result loaded through this computer. */
+/** `item` with every image it carries, whatever its kind, kept or dropped by {@link ownMedia}. */
 function withOwnImages(machineId: string, item: Item): Item {
-	if ((item.kind !== "user" && item.kind !== "tool") || !item.images) return item;
-	return { ...item, images: item.images.map(src => ownMedia(machineId, src)) };
+	if (!("images" in item) || !item.images) return item;
+	return { ...item, images: item.images.flatMap(src => ownMedia(machineId, src) ?? []) };
 }
 
 /** The machine's live view `value` with its id prefixed again; `null` for anything else, a past view included. */
@@ -131,7 +153,7 @@ function remoteView(machineId: string, value: unknown): LiveView | null {
 
 /**
  * `frame` from machine `machineId` as the page reads it: one of the frames a relayed view or request gets back, every
- * field checked, its ids prefixed with the machine's, and its images loaded through this computer; `null` for anything else.
+ * field checked, its ids prefixed with the machine's, and its images kept by {@link ownMedia}; `null` for anything else.
  */
 export function parseRelayed(machineId: string, frame: Record<string, unknown>): ServerMsg | null {
 	const reset = frame.reset;
@@ -151,7 +173,10 @@ export function parseRelayed(machineId: string, frame: Record<string, unknown>):
 			const view = remoteView(machineId, frame.view);
 			const { media, sources } = frame;
 			if (!view || typeof reset !== "boolean" || !objects<AgentMedia>(media, isMedia) || !objects<AgentSource>(sources)) return null;
-			return { t: "media", view, reset, media: media.map(entry => ({ ...entry, src: ownMedia(machineId, entry.src) })), sources };
+			return { t: "media", view, reset, media: media.flatMap(entry => {
+				const src = ownMedia(machineId, entry.src);
+				return src === null ? [] : [{ ...entry, src }];
+			}), sources };
 		}
 		case "turns": {
 			const view = remoteView(machineId, frame.view);
@@ -192,8 +217,8 @@ function answers({ id, msg }: Asked, reply: ServerMsg): boolean {
 }
 
 export class MachineRelay {
-	/** Each page socket's views of machines' sessions, as its last `watch` named them. */
-	readonly #watches = new Map<Socket, Watch>();
+	/** The page sockets that show a view of a machine's session, each with its views in its `data.machines`. */
+	readonly #sockets = new Set<Socket>();
 	readonly #asked = new Set<Asked>();
 
 	/** `publish` sends a frame to the sockets that follow a view's topic, as `Views` does for this computer's own sessions. */
@@ -202,6 +227,21 @@ export class MachineRelay {
 		readonly publish: (topic: string, msg: ServerMsg) => void,
 	) {
 		links.listen((machineId, frame) => this.#heard(machineId, frame));
+	}
+
+	/** `local`, the socket's own handlers, with every message about a paired machine's session sent to that machine instead. */
+	handler(local: Run): Run {
+		return (peer, msg) => {
+			const remote = this.route(msg);
+			return remote ? this.send(peer, remote) : local(peer, msg);
+		};
+	}
+
+	/** `msg` for the machine whose session it names, by its id or, for a rename or a dismissal, by its `sessionId`; `null` for this computer's own. */
+	route(msg: ClientMsg): Relayed | null {
+		if (msg.t !== "rename-session" && msg.t !== "dismiss-interrupted") return remoteMessage(msg);
+		const host = this.links.hosts().find(row => row.sessionId === msg.sessionId);
+		return host?.machine ? { machineId: host.machine.id, id: host.instanceId, msg } : null;
 	}
 
 	/** Relays `relayed`, settling once the machine handled it; its replies go to `peer`. Refused at once while the machine is not online. */
@@ -217,43 +257,60 @@ export class MachineRelay {
 		}
 	}
 
-	/** Socket `ws` now shows `msg`'s views; each machine they name, or named before, is sent every view of it that some page shows. */
-	watch(ws: Socket, msg: Watch): void {
-		const prev = this.#watches.get(ws);
-		const remote = (views: View[]): View[] => views.filter(view => machineOf(view) !== null);
-		const next: Watch = { t: "watch", views: remote(msg.views), trajectories: remote(msg.trajectories), media: remote(msg.media) };
-		if (FIELDS.some(field => next[field].length > 0)) this.#watches.set(ws, next);
-		else this.#watches.delete(ws);
-		const machines = new Set(FIELDS.flatMap(field => [...(prev?.[field] ?? []), ...next[field]].map(machineOf)));
-		for (const machineId of machines) if (machineId !== null) this.#watchOn(machineId, ws, prev);
-	}
-
-	/** Sends machine `machineId` the views some page shows on it; a view `ws` just began to show that another page shows already is left out first, so the machine sends it from scratch. */
-	#watchOn(machineId: string, ws: Socket, prev: Watch | undefined): void {
-		const link = this.links.link(machineId);
-		if (!link) return;
-		const mine = (watch: Watch | undefined, field: Field): View[] => (watch?.[field] ?? []).filter(view => machineOf(view) === machineId);
-		const shown = (field: Field, skip: Socket | null): Map<string, View> =>
-			new Map([...this.#watches].flatMap(([socket, watch]) => (socket === skip ? [] : mine(watch, field))).map(view => [viewKey(view), view]));
-		const bare = (view: View): View[] => {
-			const remote = view.kind === "live" ? splitRemoteId(view.instanceId) : null;
-			return view.kind === "live" && remote ? [{ ...view, instanceId: remote.instanceId }] : [];
-		};
-		const watch = (left: ReadonlySet<string>): Watch => {
-			const field = (name: Field): View[] => [...shown(name, null)].flatMap(([key, view]) => (left.has(`${name}:${key}`) ? [] : bare(view)));
-			return { t: "watch", views: field("views"), trajectories: field("trajectories"), media: field("media") };
-		};
-		const again = new Set<string>();
-		for (const field of FIELDS) {
-			const before = new Set(mine(prev, field).map(viewKey));
-			const others = shown(field, ws);
-			for (const view of mine(this.#watches.get(ws), field)) if (!before.has(viewKey(view)) && others.has(viewKey(view))) again.add(`${field}:${viewKey(view)}`);
+	/**
+	 * Socket `ws` now shows `watch`'s views, all on paired machines: it follows their topics, and each machine they name,
+	 * or named before, is sent one `watch` of every view some page shows on it. A view another page already showed
+	 * changes no machine's `watch`, so the machine is asked to `resync` it, which sends its items again from scratch.
+	 */
+	watch(ws: Socket, watch: Watch): void {
+		const prev = ws.data.machines ?? emptyWatch();
+		if (FIELDS.some(field => watch[field].length > 0)) {
+			ws.data.machines = watch;
+			this.#sockets.add(ws);
+		} else {
+			delete ws.data.machines;
+			this.#sockets.delete(ws);
 		}
-		if (again.size > 0) link.watch(watch(again));
-		link.watch(watch(new Set()));
+		const joined: View[] = [];
+		for (const field of FIELDS) {
+			const before = new Set(prev[field].map(viewKey));
+			const after = new Set(watch[field].map(viewKey));
+			for (const key of before) if (!after.has(key)) ws.unsubscribe(TOPICS[field](key));
+			for (const view of watch[field]) {
+				const key = viewKey(view);
+				if (before.has(key)) continue;
+				ws.subscribe(TOPICS[field](key));
+				if (field === "views") joined.push(view);
+			}
+		}
+		const machines = new Set(FIELDS.flatMap(field => [...prev[field], ...watch[field]]).flatMap(view => bareView(view)?.machineId ?? []));
+		for (const machineId of machines) this.links.link(machineId)?.watch(this.#union(machineId));
+		for (const view of joined) {
+			const key = viewKey(view);
+			const bare = bareView(view);
+			const link = bare && this.links.link(bare.machineId);
+			const elsewhere = [...this.#sockets].some(socket => socket !== ws && socket.data.machines?.views.some(shown => viewKey(shown) === key));
+			if (!bare || !link || !elsewhere || link.refusal() !== null) continue;
+			link.request({ t: "resync", view: bare.view }).catch((error: unknown) => console.error(`omp-agents: resync on ${link.machine.name} failed: ${errorText(error)}`));
+		}
 	}
 
-	/** A frame machine `machineId` sent past its roster: checked, then published to its view's watchers or replied to the page that asked. */
+	/** The `watch` machine `machineId` gets: every view some page shows on it, once, with its bare id. */
+	#union(machineId: string): Watch {
+		const union = emptyWatch();
+		for (const field of FIELDS) {
+			const shown = new Map<string, LiveView>();
+			for (const { data } of this.#sockets)
+				for (const view of data.machines?.[field] ?? []) {
+					const bare = bareView(view);
+					if (bare?.machineId === machineId) shown.set(viewKey(view), bare.view);
+				}
+			union[field] = [...shown.values()];
+		}
+		return union;
+	}
+
+	/** A frame machine `machineId` sent past its roster: checked, then published to its view's watchers or sent to the page that asked. */
 	#heard(machineId: string, frame: Record<string, unknown>): void {
 		const msg = parseRelayed(machineId, frame);
 		if (!msg) return;
