@@ -54,6 +54,7 @@ export type ShortcutId =
 	| "canvasRedo"
 	| "focusComposer"
 	| "inbox"
+	| "board"
 	| "pull-requests"
 	| "routines"
 	| "sessions"
@@ -163,6 +164,7 @@ export interface Shortcut {
 /** The go-to shortcuts of the core's tabs, each under its tab's id. */
 const TAB_GO_TO = {
 	inbox: { label: "Go to the Inbox", command: "Go to inbox", keys: [{ goTo: "i" }] },
+	board: { label: "Go to the Board", command: "Go to board", keys: [{ goTo: "b" }] },
 	"pull-requests": { label: "Go to Pull requests", command: "Go to pull requests", keys: [] },
 	routines: { label: "Go to Routines", command: "Go to routines", keys: [{ goTo: "t" }] },
 } satisfies { [T in Exclude<SidebarTab, WebModuleId>]: Pick<Shortcut, "label" | "command" | "keys"> };

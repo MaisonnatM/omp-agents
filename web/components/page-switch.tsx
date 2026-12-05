@@ -15,6 +15,7 @@ import { EmptyHome } from "./empty-home";
 import { ModuleOffPage } from "./module-off-page";
 import { ModulePageView } from "./module-views";
 import { InboxPage } from "./inbox/page";
+import { BoardPage } from "./board/page";
 import { PullRequestsPage } from "./pull-requests/pull-requests-page";
 import { NewSession } from "./new-session";
 import { NotificationsPage } from "./notices";
@@ -121,6 +122,8 @@ export const PageSwitch = memo(function PageSwitch({
 			return <SettingsPage section={shown.section} cwd={workspace} workspaces={workspaces} onPickWorkspace={pickWorkspace} workspaceList={workspaceList} trustedProjects={trustedProjects} />;
 		case "inbox":
 			return <InboxPage inbox={inbox} hosts={visible.hosts} lastHosts={lastHosts} models={models} workspaces={workspaces} />;
+		case "board":
+			return <BoardPage hosts={hosts} />;
 		case "pull-requests":
 			return <PullRequestsPage hosts={visible.hosts} past={visible.past} route={shown} />;
 		case "routines":
