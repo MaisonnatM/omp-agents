@@ -1,9 +1,10 @@
 /**
- * The actions an Inbox row shows while you point at it or tab into it: **Archive session** on a session, and on a pull
- * request the quick action that hands its move to an agent, **Approve**, and **Merge**, as the Pull requests page offers them.
+ * The actions an Inbox row shows while you point at it or tab into it: **Archive session** on a session, **Clear** on a
+ * program, and on a pull request the quick action that hands its move to an agent, **Approve**, and **Merge**, as the
+ * Pull requests page offers them.
  * The reader's bar adds the menu of every quick action that applies to the pull request.
  */
-import { IconArchive, IconCheckmark1, IconMerged } from "central-icons";
+import { IconArchive, IconCheckmark1, IconMerged, IconTrashCan } from "central-icons";
 import { useState } from "react";
 import { pullRequestActions } from "../../../src/pull-request-actions";
 import { type PullRequestSummary, pullRequestName } from "../../../src/shared/github";
@@ -104,7 +105,49 @@ function PullRequestActions({ pr, move, menu }: { pr: PullRequestSummary; move: 
 	);
 }
 
-/** `item`'s actions: **Archive session** on a session; on a pull request, its move's quick action, **Approve**, **Merge**, and with `menu` every quick action that applies. `onArchive` ends its session. */
-export function InboxActions({ item, onArchive, menu = false }: { item: InboxItem; onArchive: () => void; menu?: boolean }) {
-	return item.kind === "session" ? <ArchiveButton host={item.host} onArchive={onArchive} /> : <PullRequestActions pr={item.pr} move={item.move} menu={menu} />;
+/** **Clear status**, which removes a program's status from the dashboard, so it leaves the Inbox on every page; it asks for a second click, as a private session's **Delete session** does. */
+function ClearButton({ id, onClear }: { id: string; onClear: () => void }) {
+	const confirm = useInlineConfirm(`inbox-clear:${id}`);
+	const confirming = confirm.isArmed("clear");
+	return (
+		<Tooltip content="Clear status" disabled={confirming}>
+			<Button
+				{...activityControl("inbox.clear-program")}
+				variant={confirming ? "destructive-outline" : "ghost"}
+				size={confirming ? "compact" : "icon-compact"}
+				aria-label={confirming ? CONFIRM_CLEAR : "Clear status"}
+				{...confirm.props("clear", onClear)}
+			>
+				<IconTrashCan />
+				{confirming && CONFIRM_CLEAR}
+			</Button>
+		</Tooltip>
+	);
+}
+
+const CONFIRM_CLEAR = "Clear status?";
+
+interface InboxActionsProps {
+	item: InboxItem;
+	/** Ends a session's item. */
+	onArchive: () => void;
+	/** Removes a program's item. */
+	onClear: () => void;
+	menu?: boolean;
+}
+
+/** `item`'s actions: **Archive session** on a session; **Clear** on a program; on a pull request, its move's quick action, **Approve**, **Merge**, and with `menu` every quick action that applies. */
+export function InboxActions({ item, onArchive, onClear, menu = false }: InboxActionsProps) {
+	switch (item.kind) {
+		case "session":
+			return <ArchiveButton host={item.host} onArchive={onArchive} />;
+		case "program":
+			return <ClearButton id={item.record.id} onClear={onClear} />;
+		case "pull-request":
+			return <PullRequestActions pr={item.pr} move={item.move} menu={menu} />;
+		default: {
+			const unhandled: never = item;
+			return unhandled;
+		}
+	}
 }

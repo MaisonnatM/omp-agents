@@ -2,7 +2,7 @@
 import { errorText } from "../json";
 import { hookTokenOf, runOutput, runsHere, type Routine, type RunReportWire, type TriggerEvent } from "../routines";
 import { tokenMatches } from "./auth";
-import { fail, type Guards } from "./http";
+import { cappedText, fail, type Guards } from "./http";
 import type { Routes } from "./route-kit";
 import { webhookEvent } from "./routine-triggers";
 
@@ -67,10 +67,9 @@ export function routineRoutes(guards: Guards, env: RoutineRoutesEnv): Routes {
 				const [id, token] = hookParams(new URL(req.url).pathname);
 				const expected = id === undefined ? null : env.hookToken(id);
 				if (id === undefined || expected === null || !tokenMatches(expected, token)) return fail(404, NO_HOOK);
-				if (Number(req.headers.get("content-length") ?? 0) > MAX_HOOK_BODY) return tooLarge();
-				const body = await req.arrayBuffer();
-				if (body.byteLength > MAX_HOOK_BODY) return tooLarge();
-				const refused = env.hook(id, webhookEvent(new TextDecoder().decode(body)));
+				const body = await cappedText(req, MAX_HOOK_BODY);
+				if (body instanceof Response) return body;
+				const refused = env.hook(id, webhookEvent(body));
 				return refused === null ? Response.json({ started: true }, { status: 202 }) : fail(409, refused);
 			},
 		},
@@ -86,8 +85,6 @@ export function routineRoutes(guards: Guards, env: RoutineRoutesEnv): Routes {
 		},
 	};
 }
-
-const tooLarge = (): Response => fail(413, `The body is over ${MAX_HOOK_BODY / 1024} KiB`);
 
 /** The routine id and token of a webhook path, `/api/routines/<id>/hook/<token>`. */
 function hookParams(pathname: string): [id: string | undefined, token: string | undefined] {

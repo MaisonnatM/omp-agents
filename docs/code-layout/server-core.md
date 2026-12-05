@@ -18,7 +18,8 @@
   `src/server/live-update.ts` holds `liveUpdateHandler`, the live-update switch that sends each live session's update to the views, the broadcasts, and the loops, and coalesces the jobs list's pushes.
   `src/server/unattended-work.ts` builds the work that runs without a page: `RoutineRunner`, `ScheduledRunner`, the modules' runs, `AutoContinue`, `MergeCleanup`, `MergeQueue`, and the file inboxes, with `takeOver`, the steps the owner lock's takeover runs.
   `src/server/notice-sources.ts` holds `noticeSources`, what the bell's checks read; `src/server/dashboard-route-env.ts` holds `dashboardRouteEnv`, the HTTP API's `RouteEnv` over the dashboard's parts; `src/server/session-process-watch.ts` builds the dashboard's `SessionProcessWatch`.
-- `src/server/list-registry.ts`: `ListRegistry`, the authoritative builders for the whole-list socket messages, registered beside their store apply functions in `Dashboard`.
+- `src/server/list-registry.ts`: `ListRegistry`, the authoritative builders for the whole-list socket messages, registered beside their store apply functions.
+- `src/server/dashboard-lists.ts`: `dashboardLists`, each whole list's message builder and store reducer, which `Dashboard` hands `ListRegistry`.
   An edit publishes its list when it changes; a no-op or a refused edit resends the current list only to its requesting peer.
   Routines and scheduled sends register only edits: their run-now and send-now actions stay with their runners, and notices and the queued merges keep their own action handlers.
 - `src/server/broadcasts.ts`: `Broadcasts`, what every socket hears on the `roster` topic: the roster, the past list, plan usage, and the whole lists from `ListRegistry`.
@@ -34,7 +35,8 @@
   `src/server/session-routes.test.ts` checks that `GET /api/pull-requests` refuses a directory no session ran in.
 - `src/server/routes.ts` composes the `/api/` endpoints and keeps `RouteEnv`, handing each group only its part.
   `src/server/route-kit.ts` holds `RouteKit`, `Routes`, and `SessionRoutesEnv`, which the route groups import, so a group does not import `routes.ts`.
-  `src/server/session-routes.ts`, `src/server/integration-routes.ts`, `src/server/provider-routes.ts`, `src/server/pull-request-routes.ts`, `src/server/file-routes.ts`, `src/server/dashboard-routes.ts`, `src/server/sync-routes.ts`, `src/server/process-routes.ts`, `src/server/phone-access-routes.ts`, and `src/server/routine-routes.ts`, a routine's webhook and a run's report, each hold one of those groups.
+  `src/server/session-routes.ts`, `src/server/integration-routes.ts`, `src/server/provider-routes.ts`, `src/server/pull-request-routes.ts`, `src/server/file-routes.ts`, `src/server/dashboard-routes.ts`, `src/server/sync-routes.ts`, `src/server/process-routes.ts`, `src/server/phone-access-routes.ts`, `src/server/routine-routes.ts`, a routine's webhook and a run's report, and `src/server/program-status-routes.ts`, where a program outside the dashboard's terminals reports its status, each hold one of those groups.
+  `src/server/program-statuses.ts` holds `ProgramStatuses`, those reports by program record id, kept in memory for a day after each one's last report; `src/shared/program-status.ts` holds the OSC 7501 parser the terminal tabs and the route share; see [HTTP API](../architecture/http-api.md#program-status).
   `src/server/phone-access.ts` keeps the paired phones and the one-time pairing codes, and `src/server/tailscale.ts` runs Tailscale Serve through an injectable runner; see [Phone access](../architecture/phone-access.md).
   `src/server/dir-param.ts` reads the `?cwd=` directory the session and file groups both take.
   Every read goes through `get`, and every write through `write(parse, run, refuse?)`, which checks the origin and the JSON body, answers a body `parse` refuses with its response, and maps an error `run` throws through `refuse`, else to a 500.

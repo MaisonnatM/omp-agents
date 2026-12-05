@@ -9,6 +9,7 @@ import { clearDraft, liveDraftKey, NEW_DRAFT_KEY, putDraft } from "./composer-dr
 import { type DashboardState, initialState, reduce, type ServerAction } from "./dashboard-state";
 import { applyDictationMessage, dictationDisconnected } from "./dictation";
 import { setJobs } from "./jobs-store";
+import { setProgramStatuses } from "./program-statuses-store";
 import { Outbox } from "./outbox";
 import { applyPaneMessage, retainMedia, retainPanes, retainTrajectories, sendResyncThrough, useShownConversations, useShownMedia, useShownTrajectories } from "./pane-store";
 import { applyItems } from "./artifact-requests";
@@ -265,6 +266,9 @@ export function useDashboard(): Dashboard {
 						return;
 					case "jobs":
 						setJobs(msg.jobs);
+						return;
+					case "program-statuses":
+						setProgramStatuses(msg.list);
 						return;
 					case "dictation":
 						applyDictationMessage(msg);

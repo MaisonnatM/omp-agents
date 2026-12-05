@@ -5,7 +5,7 @@ import { writeSync } from "node:fs";
 import { errorText } from "./json";
 import { ompVersion } from "./omp/install";
 import { adoptLegacyApiCredits } from "./omp/providers";
-import { displayPath, tokenFile } from "./paths";
+import { displayPath, programStatusTokenFile, tokenFile } from "./paths";
 import { HOSTNAME, listeningLine, portFromEnv, restartingLine } from "./server/address";
 import { loadToken } from "./server/auth";
 import { Dashboard } from "./server/dashboard";
@@ -23,6 +23,8 @@ import { parsePageId } from "./server/wire";
 
 const PORT = portFromEnv();
 const token = loadToken(tokenFile);
+// What a program outside the dashboard's terminals sends with its status, kept beside the access token.
+const programStatusToken = loadToken(programStatusTokenFile);
 const phones = new PhoneAccess();
 const guards = guardsFor(PORT, token, phones);
 // Read before the page builds, so an edit landing during the build leaves the record older than the page, which reads as stale, never newer.
@@ -85,7 +87,7 @@ try {
 		development: false,
 		// Bun closes a request idle for 10 seconds by default, which cut off the pull request list's reads of a large repository.
 		idleTimeout: 120,
-		routes: dashboard.routes(guards, served, { phones, tailscale: tailscaleOver(), port: PORT }),
+		routes: dashboard.routes(guards, served, { phones, tailscale: tailscaleOver(), port: PORT }, programStatusToken),
 		fetch(req, srv) {
 			const { pathname } = new URL(req.url);
 			if (pathname === "/ws") return upgrade(req, srv);

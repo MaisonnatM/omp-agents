@@ -7,6 +7,8 @@ The dashboard shows the same lines in Settings › What's new.
 
 - A session can now offer to start other sessions that run alongside it, such as one per independent step of its plan. A card asks which to start; only the ones you tick start, each on its own branch, and the first session can wait for them to finish.
 - A program running in the terminal panel can now show its status on its tab. An amber dot means it waits on you or failed. A blue dot means it finished; it goes away once you open that tab. Point at the tab to read the program's message.
+- Scripts in another terminal and CI on this computer can now send their status to the dashboard, with the same fields a program in the terminal panel uses, and the dashboard keeps it for a day.
+- The Inbox now lists those scripts once they wait on you, fail, or finish, with their message. Open one to read it whole, and click Clear status to remove it.
 - Right-clicking a session that links no pull request and whose workspace has no settings page, such as one in your personal folder, no longer turns the dashboard blank; its menu opens. Its actions in the command menu open again too.
 - An earlier reply in a session keeps its suggested next prompts. Clicking one forks the session at that reply and opens the fork with the prompt in its composer, ready to edit and send.
 - A new Board tab shows every running session of every Workspace at once, as cards in columns: Asks you, To review, Working, Waiting, and Idle. Click a card to open its session.
@@ -203,10 +205,3 @@ The dashboard shows the same lines in Settings › What's new.
 - Undoing a removed step puts it back where it was.
 - When the dashboard refuses a change an agent made to a project, the bell tells you and the project's log says why.
 - Agents get the full project brief only when the goal, plan or decisions change, and a short note for ticks and new log lines, so they use less of their context. A project keeps its last 500 log lines.
-
-## 2026-12-01
-
-- omp-agents now targets omp 19.4.0: its checks run on it, and the five omp patches are ported to it.
-- The Overview's **Sources** now also lists the pull requests, issues, and commits a session opened by number (`pr://42`, `gh pr view 42`, `gh api`), the Linear, Sentry, and Slack items it read or listed by ID or search, and the pages a web search cited. The session's own pull requests stay in the **PRs** tab, and a Linear issue it creates or edits is not a source.
-- **New session** is back at the top of the left sidebar, above Notifications. It names the selected workspace, like before.
-- Workspace folders in the sidebar list only live sessions again. Ended and interrupted sessions open read-only, so they stay in **Past**.

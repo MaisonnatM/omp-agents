@@ -25,6 +25,7 @@ import { syncRoutes, type SyncRoutesEnv } from "./sync-routes";
 import { artifactRoutes, type ArtifactRoutesEnv } from "./artifact-routes";
 import { trajectoryRoutes, type TrajectoryRoutesEnv } from "./trajectory-routes";
 import { routineRoutes, type RoutineRoutesEnv } from "./routine-routes";
+import { programStatusRoutes, type ProgramStatusRoutesEnv } from "./program-status-routes";
 
 /** Everything the HTTP API reads, by concern. */
 export interface RouteEnv {
@@ -45,6 +46,8 @@ export interface RouteEnv {
 	phoneAccess: PhoneAccessRoutesEnv;
 	/** What a routine's webhook reads and starts. */
 	routines: RoutineRoutesEnv;
+	/** What a program outside the dashboard's terminals reports its status to. */
+	programStatus: ProgramStatusRoutesEnv;
 	/** What the modules' routes read of the core. */
 	modules: ModuleCore;
 }
@@ -78,6 +81,7 @@ export function createRoutes(env: RouteEnv): Routes {
 		...moduleRoutes(kit, env.modules),
 		...phoneAccessRoutes(env.guards, env.phoneAccess),
 		...routineRoutes(env.guards, env.routines),
+		...programStatusRoutes(env.guards, env.programStatus),
 	};
 	return { ...routes, ...activityRoutes(kit, env.activity, routes) };
 }

@@ -37,6 +37,8 @@ export interface SocketEnv {
 	renamePast(sessionId: string, title: string): Promise<void>;
 	/** You looked at live session `instanceId`, so the turn it ended is no longer unread. */
 	markRead(instanceId: string): void;
+	/** Remove program record `id`, as **Clear** in the Inbox does. */
+	clearProgramStatus(id: string): void;
 	/** Whether interrupted session `sessionId` stopped while its turn ran. */
 	stoppedMidTurn(sessionId: string): boolean;
 	/** Cancels the continue session `sessionId` waits on. */
@@ -159,6 +161,7 @@ const clientHandlers: { [T in ClientMsg["t"]]: (env: SocketEnv, peer: Peer, msg:
 	},
 	end: ({ end }, _peer, { instanceId }) => end(instanceId),
 	read: ({ markRead }, _peer, { instanceId }) => markRead(instanceId),
+	"clear-program-status": ({ clearProgramStatus }, _peer, { id }) => clearProgramStatus(id),
 	async "list-models"({ sessions }, peer, { instanceId }) {
 		const session = sessions.started(instanceId);
 		if (!session) {

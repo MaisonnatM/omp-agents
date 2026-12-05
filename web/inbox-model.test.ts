@@ -1,8 +1,9 @@
 import { fromPartial } from "@total-typescript/shoehorn";
 import { describe, expect, test } from "bun:test";
 import type { LinkedPullRequest, PullRequestSummary, RepoPullRequests } from "../src/shared/github";
+import type { ProgramRecord, ProgramState } from "../src/shared/program-status";
 import type { HostStatus, RosterHost, UnreadTurn, UserRequest } from "../src/shared/sessions";
-import { decodeMarks, encodeMarks, filteredInbox, type InboxItem, inboxItems, inboxOptions, isUnread, keptMarks, NO_INBOX_FILTER, NO_MARKS, nextWake, SNOOZE_MS, shownItems, statusKey, statusName, stillOpen, withDone, withSeen, withSnoozed } from "./inbox-model";
+import { decodeMarks, encodeMarks, filteredInbox, type InboxItem, inboxItems, inboxOptions, isUnread, keptMarks, NO_INBOX_FILTER, NO_MARKS, nextWake, placeOf, PROGRAMS_PLACE, SNOOZE_MS, shownItems, statusKey, statusName, stillOpen, withDone, withSeen, withSnoozed } from "./inbox-model";
 
 const host = (
 	instanceId: string,
@@ -14,7 +15,8 @@ const pr = (number: number, fields: Partial<PullRequestSummary> = {}): PullReque
 	fromPartial<PullRequestSummary>({ owner: "acme", repo: "webapp", number, title: `PR ${number}`, role: "author", state: "open", review: "review-required", checks: "passing", conflicts: false, unresolved: { count: 0, exact: true, bots: 0 }, updatedAt: number, ...fields });
 const repos = (...pullRequests: PullRequestSummary[]): RepoPullRequests[] => [{ owner: "acme", repo: "webapp", cwds: ["/code/webapp"], pullRequests }];
 const seen = (at: Record<string, number>) => (key: string) => at[key] ?? 0;
-const names = (items: InboxItem[]): string[] => items.map(item => (item.kind === "session" ? item.host.instanceId : `#${item.pr.number}`));
+const names = (items: InboxItem[]): string[] => items.map(item => (item.kind === "session" ? item.host.instanceId : item.kind === "program" ? item.record.id : `#${item.pr.number}`));
+const record = (id: string, state: ProgramState, at: number, fields: Partial<ProgramRecord> = {}): ProgramRecord => ({ id, state, app: null, at, ...fields });
 
 describe("Inbox filter", () => {
 	const items: InboxItem[] = [
@@ -57,28 +59,28 @@ describe("inboxItems", () => {
 			pr(20, { role: "reviewer" }),
 			pr(50),
 		);
-		const items = inboxItems(hosts, list, seen({ "old-ask/ask/r1": 1, "new-ask/ask/r2": 2, "input/input": 3 }));
+		const items = inboxItems(hosts, list, [], seen({ "old-ask/ask/r1": 1, "new-ask/ask/r2": 2, "input/input": 3 }));
 		expect(names(items)).toEqual(["new-ask", "old-ask", "#20", "#10", "#25", "#30", "#40", "input", "turn"]);
 		expect(items.map(item => item.kind === "pull-request" && item.move).filter(Boolean)).toEqual(["review", "review", "merge", "fix-ci", "rebase"]);
 	});
 
 	test("folds a pull request whose session asks about it into that session's row, so it shows once", () => {
 		const link = fromPartial<LinkedPullRequest>({ owner: "acme", repo: "webapp", number: 7 });
-		const items = inboxItems([host("asks", "needs-input", { requests: [ask("r1")], pullRequests: [link] })], repos(pr(7)), seen({}));
+		const items = inboxItems([host("asks", "needs-input", { requests: [ask("r1")], pullRequests: [link] })], repos(pr(7)), [], seen({}));
 		expect(items).toHaveLength(1);
 		expect(items[0]).toMatchObject({ kind: "session", pr: { number: 7 } });
 	});
 
 	test("leaves out a pull request a live session works on, whatever that session does", () => {
 		const link = fromPartial<LinkedPullRequest>({ owner: "acme", repo: "webapp", number: 7 });
-		expect(names(inboxItems([host("works", "working", { pullRequests: [link] })], repos(pr(7, { checks: "failing" }), pr(8, { checks: "failing" })), seen({})))).toEqual(["#8"]);
+		expect(names(inboxItems([host("works", "working", { pullRequests: [link] })], repos(pr(7, { checks: "failing" }), pr(8, { checks: "failing" })), [], seen({})))).toEqual(["#8"]);
 	});
 
 	test("keeps open a session you answered, refreshed, takes its row once it waits again, and lets go once it ends or for a pull request", () => {
-		const [asked] = inboxItems([host("a", "needs-input", { requests: [ask("r1")] })], [], seen({})) as [InboxItem];
+		const [asked] = inboxItems([host("a", "needs-input", { requests: [ask("r1")] })], [], [], seen({})) as [InboxItem];
 		const working = host("a", "working");
 		expect(stillOpen(asked, [], [working])).toMatchObject({ key: asked.key, host: { status: "working" } });
-		const again = inboxItems([host("a", "needs-input", { requests: [ask("r2")] })], [], seen({}));
+		const again = inboxItems([host("a", "needs-input", { requests: [ask("r2")] })], [], [], seen({}));
 		expect(stillOpen(asked, again, [working])).toBe(again[0]);
 		expect(stillOpen(asked, [], [])).toBeNull();
 		expect(stillOpen({ kind: "pull-request", key: "p", pr: pr(1), move: "review", since: 0 }, [], [working])).toBeNull();
@@ -86,21 +88,21 @@ describe("inboxItems", () => {
 
 	test("keeps a finished turn read elsewhere as Finished, without its dot, until Done, and shows the next turn's end again", () => {
 		const turn = { at: 60, reply: "Done." };
-		const read = inboxItems([host("done", "idle", { lastTurn: turn })], [], seen({}));
+		const read = inboxItems([host("done", "idle", { lastTurn: turn })], [], [], seen({}));
 		const [item] = read as [InboxItem];
 		expect(item).toMatchObject({ kind: "session", key: "done/turn/60", wait: { kind: "turn", turn }, since: 60 });
 		expect(isUnread(item, NO_MARKS)).toBe(false);
-		expect(isUnread(inboxItems([host("done", "idle", { unread: turn })], [], seen({}))[0] as InboxItem, NO_MARKS)).toBe(true);
+		expect(isUnread(inboxItems([host("done", "idle", { unread: turn })], [], [], seen({}))[0] as InboxItem, NO_MARKS)).toBe(true);
 		const marks = withDone(NO_MARKS, item.key);
 		expect(shownItems(read, keptMarks(marks, read, 0), 0)).toEqual([]);
-		expect(inboxItems([host("done", "working", { lastTurn: turn })], [], seen({}))).toEqual([]);
-		const next = inboxItems([host("done", "idle", { lastTurn: { at: 90, reply: "Again." } })], [], seen({}));
+		expect(inboxItems([host("done", "working", { lastTurn: turn })], [], [], seen({}))).toEqual([]);
+		const next = inboxItems([host("done", "idle", { lastTurn: { at: 90, reply: "Again." } })], [], [], seen({}));
 		expect(shownItems(next, marks, 0)).toEqual(next);
 	});
 });
 
 describe("marks", () => {
-	const items = inboxItems([host("asks", "needs-input", { requests: [ask("r1")] })], repos(pr(1, { role: "reviewer" })), seen({}));
+	const items = inboxItems([host("asks", "needs-input", { requests: [ask("r1")] })], repos(pr(1, { role: "reviewer" })), [], seen({}));
 	const [question, review] = items as [InboxItem, InboxItem];
 
 	test("a snooze hides its item for an hour, then it shows again", () => {
@@ -113,7 +115,7 @@ describe("marks", () => {
 	test("done hides an item until it waits on something else, as a new question", () => {
 		const marks = withDone(NO_MARKS, question.key);
 		expect(shownItems(items, marks, 0)).toEqual([review]);
-		const next = inboxItems([host("asks", "needs-input", { requests: [ask("r2")] })], [], seen({}));
+		const next = inboxItems([host("asks", "needs-input", { requests: [ask("r2")] })], [], [], seen({}));
 		expect(shownItems(next, marks, 0)).toEqual(next);
 		expect(keptMarks(marks, next, 0)).toEqual(NO_MARKS);
 		expect(keptMarks(marks, items, 0)).toBe(marks);
@@ -123,7 +125,7 @@ describe("marks", () => {
 		const marks = withSeen(NO_MARKS, items, 5);
 		expect(marks.seen).toEqual({ [question.key]: 5 });
 		expect(withSeen(marks, items, 9)).toBe(marks);
-		expect(inboxItems([host("asks", "needs-input", { requests: [ask("r1")] })], [], key => marks.seen[key] ?? 9)[0]?.since).toBe(5);
+		expect(inboxItems([host("asks", "needs-input", { requests: [ask("r1")] })], [], [], key => marks.seen[key] ?? 9)[0]?.since).toBe(5);
 		expect(keptMarks(marks, [review], 0).seen).toEqual({});
 	});
 
@@ -132,5 +134,32 @@ describe("marks", () => {
 		expect(decodeMarks(encodeMarks(marks))).toEqual(marks);
 		expect(decodeMarks("not json")).toEqual(NO_MARKS);
 		expect(decodeMarks(JSON.stringify({ done: [1], snoozed: { a: "soon" }, seen: { b: null } }))).toEqual(NO_MARKS);
+	});
+});
+
+describe("program items", () => {
+	test("lists blocked, failed, and done programs, not working or idle ones, with the questions and the finished turns, newest first within each", () => {
+		const hosts = [host("asks", "needs-input", { requests: [ask("r1")] }), host("turn", "idle", { unread: { at: 60, reply: "Done." } })];
+		const programs = [record("build", "working", 90), record("quiet", "idle", 91), record("old", "done", 40), record("ship", "done", 70), record("deploy", "blocked", 50, { kind: "question" }), record("lint", "error", 80)];
+		const items = inboxItems(hosts, [], programs, seen({ "asks/ask/r1": 1 }));
+		expect(names(items)).toEqual(["asks", "deploy", "lint", "turn", "ship", "old"]);
+		expect(items.filter(item => item.kind === "program").map(item => [statusKey(item), placeOf(item), item.since])).toEqual([
+			["blocked", PROGRAMS_PLACE, 50],
+			["error", PROGRAMS_PLACE, 80],
+			["done", PROGRAMS_PLACE, 70],
+			["done", PROGRAMS_PLACE, 40],
+		]);
+		expect(names(filteredInbox(items, { ...NO_INBOX_FILTER, kinds: new Set(["program"]) }, NO_MARKS))).toEqual(["deploy", "lint", "ship", "old"]);
+	});
+
+	test("Done hides a program through new reports of the same state, until it reports another, which shows unread", () => {
+		const [blocked] = inboxItems([], [], [record("deploy", "blocked", 5)], seen({})) as [InboxItem];
+		const marks = withDone(withSnoozed(NO_MARKS, blocked.key, 0), blocked.key);
+		expect(shownItems(inboxItems([], [], [record("deploy", "blocked", 9)], seen({})), marks, 0)).toEqual([]);
+		const done = inboxItems([], [], [record("deploy", "done", 12)], seen({}));
+		const kept = keptMarks({ ...marks, opened: [blocked.key] }, done, 0);
+		expect(kept).toEqual(NO_MARKS);
+		expect(shownItems(done, kept, 0)).toEqual(done);
+		expect(isUnread(done[0] as InboxItem, kept)).toBe(true);
 	});
 });

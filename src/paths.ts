@@ -17,6 +17,9 @@ export const dataDir = join(process.env.XDG_DATA_HOME || join(HOME, ".local", "s
 /** Where the dashboard keeps its access token: `$XDG_CONFIG_HOME/omp-agents/token`, else `~/.config/omp-agents/token`. */
 export const tokenFile = join(configDir, "token");
 
+/** The token a program outside the dashboard sends to `POST /api/program-status` to report its status, beside {@link tokenFile}; delete it and restart to rotate it. */
+export const programStatusTokenFile = join(configDir, "program-status-token");
+
 /**
  * Phone access: whether it is on, the tailnet address it serves, and the paired phones' token hashes, beside {@link tokenFile}.
  * Mode 0600, since it names every phone that can reach the dashboard.

@@ -5,7 +5,7 @@ import { type Ref, useEffect, useImperativeHandle, useRef } from "react";
 import { openSocket } from "../../api";
 import { type TerminalClientMsg, type TerminalInfo, type TerminalServerMsg, terminalSocketPath } from "../../../src/shared/terminals";
 import { IS_MAC } from "../../shortcuts";
-import { PROGRAM_STATUS_OSC, parseProgramStatus, type TabProgramStatus } from "./program-status";
+import { PROGRAM_STATUS_OSC, parseProgramStatus, type ProgramStatus } from "../../../src/shared/program-status";
 import { terminalSender } from "./terminal-socket";
 
 /** VS Code's ANSI colors, light and dark: xterm's own suit only a dark background. */
@@ -64,7 +64,7 @@ interface TerminalViewProps {
 	/** The shell exited, or the server hung up without saying. */
 	onClosed: (exited: boolean) => void;
 	/** A program in the shell reported its root status with OSC 7501, or reset it (`null`); child records stay out. */
-	onStatus: (status: TabProgramStatus | null) => void;
+	onStatus: (status: ProgramStatus | null) => void;
 	ref: Ref<TerminalHandle>;
 }
 

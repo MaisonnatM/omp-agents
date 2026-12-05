@@ -20,15 +20,15 @@ interface ListChanges {
 	preferences: PreferenceChange;
 }
 
-/** The lists only the server changes, through actions of their own: the bell's notices, the queued merges, the live sessions' background jobs, and the threads. */
-type ReadOnlyKind = "notices" | "merges" | "jobs" | "threads";
+/** The lists only the server changes, through actions of their own: the bell's notices, the queued merges, the live sessions' background jobs, the threads, and the statuses programs report from outside the dashboard. */
+type ReadOnlyKind = "notices" | "merges" | "jobs" | "threads" | "program-statuses";
 /** A core list, or a stored module's state under the module's id. */
 export type ListKind = keyof ListChanges | ReadOnlyKind | StoredModuleId;
 export type ListMessage<T extends ListKind = ListKind> = T extends StoredModuleId ? ModuleMsg<T> : Extract<ServerMsg, { t: T }>;
 type EditableEntries = {
 	[T in keyof ListChanges]: { msg(): ListMessage<T>; apply(change: ListChanges[T]): boolean };
 };
-type ListEntries = EditableEntries & { [T in ReadOnlyKind]: { msg(): ListMessage<T> } };
+export type ListEntries = EditableEntries & { [T in ReadOnlyKind]: { msg(): ListMessage<T> } };
 export class ListRegistry {
 	readonly #entries: ListEntries;
 	readonly #modules: ModuleFiles;

@@ -3,6 +3,7 @@ import type { ClientMsg, ServerMsg } from "../shared/protocol";
 import type { TrustAsk } from "../shared/project-trust";
 import type { StartRequest, StartResult } from "../shared/sessions";
 import { CONTINUE_ALL_GAP_MS, createClientHandler, type SocketEnv } from "./socket";
+import { ProgramStatuses } from "./program-statuses";
 import { refusedText, untrustedText } from "./project-trust-file";
 import type { Peer } from "./request-ledger";
 
@@ -74,4 +75,15 @@ describe("a start the page asked for", () => {
 			vi.useRealTimers();
 		}
 	});
+});
+
+test("Clear removes the program record the page names, and every page then gets the statuses without it", async () => {
+	const pushed: string[] = [];
+	const statuses = new ProgramStatuses(() => pushed.push("program-statuses"), () => 1);
+	statuses.apply({ id: "ci/web", status: { state: "blocked" }, app: null });
+	statuses.apply({ id: "deploy", status: { state: "done" }, app: null });
+	const env = { clearProgramStatus: (id: string) => statuses.apply({ id, status: null, app: null }) } as unknown as SocketEnv;
+	await createClientHandler(env)({ send: () => {} } as unknown as Peer, { t: "clear-program-status", id: "ci/web" });
+	expect(statuses.list.map(record => record.id)).toEqual(["deploy"]);
+	expect(pushed).toHaveLength(3);
 });

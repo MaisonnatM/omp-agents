@@ -17,5 +17,9 @@
   `state` is `idle`, `working`, `done`, `blocked`, or `error`; `msg` is base64 text, `progress` a percent while working or blocked, and `kind` (`permission`, `question`, or `auth`) says what a blocked program waits on.
   The tab shows an amber dot while the program is blocked or failed, a soft pulse while it works, and a blue dot once it is done, which goes away when you look at that tab; hover the tab to read the status, message, and progress.
   `state=clear` removes the status, and a shell that ends drops it; reports with an `id`, for a program's sub-tasks, leave the tab alone.
+- **Program status from outside the terminal**: a script in another terminal, or CI on this computer, reports the same fields to the dashboard, which keeps each one under its `id`, such as `deploy` or `ci/web`, for a day after its last report.
+  Send them with the token in `~/.config/omp-agents/program-status-token`, which the dashboard makes when it starts: `curl -X POST --data "state=working:id=deploy:msg=$(printf 'Syncing' | base64)" http://127.0.0.1:<port>/api/program-status -H "Authorization: Bearer $(cat ~/.config/omp-agents/program-status-token)"`.
+  The body can also be JSON with a plain message, `{"id": "deploy", "state": "blocked", "kind": "question", "msg": "Ship it?", "app": "deployer"}`; `state=clear` removes the record.
+  Only the computer's own address answers, a wrong token gets 404, and a body without an `id` or a valid `state` gets 400.
 - Drag the panel's top edge, or focus it and press ↑ or ↓, to change its height; double-click the edge to reset it.
   Its height, and whether it shows, is saved in the app.
