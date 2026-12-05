@@ -22,19 +22,20 @@ export interface Inbox {
 }
 
 /**
- * The Inbox of `hosts`, the live sessions of the sidebar's workspace, with the pull requests of `scope`, the list the
- * sidebar's workspace reads, and the statuses programs outside the dashboard report; the app calls it once and hands the result to the sidebar and the page. A question or a
- * bare wait is marked seen once it shows, to date it. A snooze that ends shows its item again on time. Once the roster
- * and the pull request list are read, the marks of items that stopped waiting are dropped.
+ * The Inbox of `hosts`, the live sessions of the sidebar's workspace, and `remoteHosts`, the paired machines', with the
+ * pull requests of `scope`, the list the sidebar's workspace reads, and the statuses programs outside the dashboard
+ * report; the app calls it once and hands the result to the sidebar and the page. A question or a bare wait is marked
+ * seen once it shows, to date it. A snooze that ends shows its item again on time. Once the roster and the pull request
+ * list are read, the marks of items that stopped waiting are dropped.
  */
-export function useInbox(hosts: RosterHost[], scope: string, connected: boolean): Inbox {
+export function useInbox(hosts: RosterHost[], remoteHosts: RosterHost[], scope: string, connected: boolean): Inbox {
 	const { read } = pullRequestsStore.use(scope);
 	const programs = useProgramStatuses();
 	const repos = read?.data.repos ?? NO_REPOS;
 	const [marks, setMarks] = useStoredState(MARKS_KEY, decodeMarks, encodeMarks);
 	const [now, setNow] = useState(Date.now);
 	const { seen } = marks;
-	const all = useMemo(() => inboxItems(hosts, repos, programs, key => seen[key] ?? now), [hosts, repos, programs, seen, now]);
+	const all = useMemo(() => inboxItems([...hosts, ...remoteHosts], repos, programs, key => seen[key] ?? now), [hosts, remoteHosts, repos, programs, seen, now]);
 	useEffect(() => {
 		setMarks(prev => withSeen(prev, all, Date.now()));
 	}, [all, setMarks]);

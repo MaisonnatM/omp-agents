@@ -44,7 +44,7 @@ function terminal(cwd: string, agents: AgentRow[] = [agent("Child")], overrides:
 	return {
 		instanceId: "room", sessionId: "parent", sessionName: "Checkout session", pid: 1, cwd, cwdDisplay: cwd,
 		model: null, thinkingLevel: null, context: null, startedAt: 0, status: "idle", control: { phase: "live", readOnly: false },
-		agents, requests: [], queue: { steering: [], followUp: [] }, unread: null, lastTurn: null, turnWaits: false, activity: null, turnStartedAt: null, scheduledCheck: null,
+		agents, requests: [], queue: { steering: [], followUp: [] }, unread: null, lastTurn: null, turnWaits: false, activity: null, turnStartedAt: null, scheduledCheck: null, machine: null,
 		pullRequests: [], ship: null, issues: [], arenas: [], worktree: null, branch: null, workspace: null, gone: false,
 		source: "terminal", participants: 0, relayConnected: true, ...overrides,
 	};

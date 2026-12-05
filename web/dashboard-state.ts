@@ -7,6 +7,7 @@ import { type ModuleChangeMsg, pastOfWire, type ServerMsg } from "../src/shared/
 import type { ReviewDraft } from "../src/shared/review-drafts";
 import { applyPins, type PinChange } from "../src/shared/pins";
 import type { ScheduledSend } from "../src/shared/scheduled";
+import { splitRemoteId } from "../src/shared/machines";
 import { newestPastFirst, type PastSession, type RosterHost, type View } from "../src/shared/sessions";
 import type { ThreadSummary } from "../src/shared/threads";
 import type { Workspace, WorkspaceList } from "../src/shared/workspaces";
@@ -21,7 +22,10 @@ import { beginStart, dismissSettled, dismissTrust, dropHidden, failStart, pendin
 
 export interface DashboardState extends PaneNavigation {
 	connected: boolean;
+	/** This computer's live sessions; a paired machine's are in {@link remoteHosts}, so nothing that opens, ends, or mentions a session sees them. */
 	hosts: RosterHost[];
+	/** The paired machines' live sessions, read only here, which only the roster's machine folders and the Inbox list. */
+	remoteHosts: RosterHost[];
 	rosterError: string | null;
 	/** Sessions without a live host, newest first. */
 	past: PastSession[];
@@ -190,8 +194,11 @@ export function reduce(state: DashboardState, action: Action): DashboardState {
 		case "new-session-completions":
 			return { ...state, newSessionCompletions: action.completions };
 		case "roster": {
-			const hosts = applyDelta(state.hosts, action.reset, action.hosts, host => host.instanceId, action.removed).filter(host => !(host.control.phase === "live" && host.control.readOnly));
-			return { ...state, hosts, rosterError: action.error, lastHosts: rememberHosts(state.lastHosts, hosts, state.layout), models: liveModels(state.models, hosts) };
+			// The roster frame holds both; a paired machine's rows, and their ids, are split off here once.
+			const isRemote = (id: string): boolean => splitRemoteId(id) !== null;
+			const hosts = applyDelta(state.hosts, action.reset, action.hosts.filter(host => !host.machine), host => host.instanceId, action.removed.filter(id => !isRemote(id))).filter(host => !(host.control.phase === "live" && host.control.readOnly));
+			const remoteHosts = applyDelta(state.remoteHosts, action.reset, action.hosts.filter(host => host.machine), host => host.instanceId, action.removed.filter(isRemote));
+			return { ...state, hosts, remoteHosts, rosterError: action.error, lastHosts: rememberHosts(state.lastHosts, hosts, state.layout), models: liveModels(state.models, hosts) };
 		}
 		case "past":
 			// A sorted copy: sorting applyDelta's list in place would move rows under the index it keeps for the next delta, which then overwrites the wrong row.
@@ -256,6 +263,7 @@ export function initialState(route: Route, ratios: SplitRatios = DEFAULT_SPLIT_R
 	return {
 		connected: false,
 		hosts: [],
+		remoteHosts: [],
 		rosterError: null,
 		past: [],
 		listed: false,

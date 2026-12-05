@@ -1,21 +1,23 @@
 /** The left sidebar's roster: the projects, then the Workspaces section, whose label picks the workspace, and its search, then the pinned sessions, each workspace's sessions, and the past ones. */
-import { IconArrowLoopDownLeft, IconArrowsRepeat, IconCalendarClock, IconDotGrid1x3Horizontal, IconFlag1, IconFolder1, IconFolderOpen, IconLoader, IconMagnifyingGlass, IconPin, IconPlusSmall } from "central-icons";
+import { IconArrowLoopDownLeft, IconArrowsRepeat, IconCalendarClock, IconDotGrid1x3Horizontal, IconFlag1, IconFolder1, IconFolderOpen, IconImac, IconLoader, IconMagnifyingGlass, IconPin, IconPlusSmall } from "central-icons";
 import { type ReactNode, useContext, useMemo, useState } from "react";
 import { awaitsScheduled, type EndCause, type PastSession, type RosterHost, stopOf, type View } from "../../src/shared/sessions";
 import type { Workspace } from "../../src/shared/workspaces";
 import { SidebarGroup, SidebarGroupAction, SidebarGroupActions, SidebarGroupLabel, SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "@/components/ui/sidebar";
+import { Badge } from "@/components/ui/badge";
 import { QUICK_TOOLTIP_DELAY, Tooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { groupAttention, type GroupAttention, needsYou, ROLLUP_LABELS, type Rollup } from "../attention";
 import { workspaceName } from "../../src/shared/workspaces";
-import { ALL_WORKSPACES, sessionsWaiting } from "../labels";
-import { pastRows, type ProjectGroup, type RosterFolder, rosterFolders, rowPlacement, type SidebarSessions, type WorkspaceGroup, workspaceOf } from "../sessions";
+import { ALL_WORKSPACES, age, REMOTE_READ_ONLY, sessionsWaiting } from "../labels";
+import { type MachineGroup, pastRows, type ProjectGroup, type RosterFolder, rosterFolders, rowPlacement, type SidebarSessions, type WorkspaceGroup, workspaceOf } from "../sessions";
 import { shortcutLabels, useShortcuts } from "../shortcuts";
 import { useStoredKeys, useStoredState } from "../stored-state";
 import { CommandPicker } from "./command-picker";
 import { CountPill } from "./count-pill";
 import { useDashboardActions, useDashboardStatus } from "./dashboard-context";
-import { HostRow, PastRow } from "./session-row";
+import { HostRow, PastRow, RemoteHostRow } from "./session-row";
+import { useMinute } from "../use-minute";
 import { StatusDot } from "./status-dot";
 import { activityControl } from "../activity";
 import { useModulesOff } from "../modules-off";
@@ -162,6 +164,43 @@ function WorkspaceFolder({ folder: { group, rows }, name, open, onOpenChange, ch
 	);
 }
 
+interface MachineFolderProps {
+	group: MachineGroup;
+	open: boolean;
+	onOpenChange: () => void;
+}
+
+/**
+ * A paired machine in the roster: its name over its sessions, which are read only here, as its name's tooltip says.
+ * Folded, its label shows the most urgent status of its sessions; offline, an amber badge and how long since they were last heard.
+ */
+function MachineFolder({ group: { machine, hosts }, open, onOpenChange }: MachineFolderProps) {
+	useMinute();
+	const { waiting, rollup } = groupAttention(hosts);
+	const lastSeenAt = machine.lastSeenAt === null ? null : Date.parse(machine.lastSeenAt);
+	return (
+		<SidebarGroup className="py-0" collapsible open={open} onOpenChange={onOpenChange}>
+			<SidebarGroupLabel icon={IconImac} className="h-7 text-[13px] text-foreground/85 hover:text-foreground">
+				<Tooltip content={lastSeenAt === null ? REMOTE_READ_ONLY : `${REMOTE_READ_ONLY} Last seen ${age(lastSeenAt)} ago.`} side="right">
+					<span className="min-w-0 truncate">{machine.name}</span>
+				</Tooltip>
+				{lastSeenAt !== null && (
+					<Badge size="compact" color="amber" className="shrink-0" aria-label={`Offline, last seen ${age(lastSeenAt)} ago`}>
+						Offline {age(lastSeenAt, { compact: true })}
+					</Badge>
+				)}
+				{!open && rollup && <RollupDot rollup={rollup} />}
+				<WaitingPill count={waiting} />
+			</SidebarGroupLabel>
+			<SidebarMenu aria-label={`omp sessions on ${machine.name}, read only`} className="ml-[15px] w-auto gap-px border-l border-border pl-1">
+				{hosts.map(host => (
+					<RemoteHostRow key={host.instanceId} host={host} />
+				))}
+			</SidebarMenu>
+		</SidebarGroup>
+	);
+}
+
 interface ProjectFolderProps {
 	group: ProjectGroup;
 	/** Its page is open, which highlights its name. */
@@ -258,6 +297,8 @@ interface RosterProps {
 	pinnedIds: ReadonlySet<string>;
 	/** The live sessions of `lists` by workspace. */
 	groups: WorkspaceGroup[];
+	/** The paired machines' sessions, each machine's in its own folder after the workspaces. */
+	machines: MachineGroup[];
 	/** What the search field holds; it narrows `lists`. */
 	query: string;
 	onQuery: (query: string) => void;
@@ -307,7 +348,7 @@ function PinnedGroup({ pinned, open, showWorkspace, onTogglePin }: PinnedGroupPr
  * The roster: each workspace holds its live sessions, newest started first so a row stays put while its status changes,
  * and Past lists the interrupted and ended ones, even one on screen that Past does not show.
  */
-export function Roster({ workspaces, hosts, lists, projects, pinnedIds, groups, query, onQuery, onTogglePin, open, projectOpen, onPickWorkspace, routineSessionIds }: RosterProps) {
+export function Roster({ workspaces, hosts, lists, projects, pinnedIds, groups, machines, query, onQuery, onTogglePin, open, projectOpen, onPickWorkspace, routineSessionIds }: RosterProps) {
 	const [modulesOff] = useModulesOff();
 	const { start, dismissStart } = useDashboardActions();
 	const { connected, starts: { resumeAll }, scope: { workspace } } = useDashboardStatus();
@@ -433,6 +474,11 @@ export function Roster({ workspaces, hosts, lists, projects, pinnedIds, groups, 
 					</SidebarMenu>
 				</SidebarGroup>
 			)}
+			{!filtering &&
+				machines.map(group => {
+					const key = `machine:${group.machine.id}`;
+					return <MachineFolder key={key} group={group} open={!collapsed.has(key)} onOpenChange={() => toggleGroup(key)} />;
+				})}
 			{routineCount > 0 && (
 				<SidebarGroup collapsible open={!collapsed.has("routines")} onOpenChange={() => toggleGroup("routines")}>
 					<SidebarGroupLabel icon={IconArrowsRepeat}>

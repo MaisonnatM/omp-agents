@@ -1,10 +1,10 @@
 import { useCallback, useMemo, useRef, useState } from "react";
 import type { Project } from "../src/shared/projects";
 import type { ThreadLink } from "../src/shared/threads";
-import { latestSession, listedViews, type ProjectGroup, projectGroups, searchSessions, type SidebarSessions, sidebarSessions, waitingCount, type WorkspaceGroup, workspaceGroups } from "./sessions";
+import { latestSession, listedViews, type MachineGroup, machineGroups, type ProjectGroup, projectGroups, searchSessions, type SidebarSessions, sidebarSessions, waitingCount, type WorkspaceGroup, workspaceGroups } from "./sessions";
 import type { PinChange } from "../src/shared/pins";
 import { useConversationHits } from "./reads";
-import type { View } from "../src/shared/sessions";
+import type { RosterHost, View } from "../src/shared/sessions";
 import type { WorkspaceScope } from "./use-workspace-scope";
 import { withoutThreads } from "./threads";
 
@@ -29,15 +29,19 @@ export interface SessionLists {
 	waiting: number;
 	/** The session the Sessions tab opens when no pane shows one, from the selected workspace's rows before the search; `null` for none. */
 	latest: View | null;
+	/** The paired machines' sessions, each machine's under its name, apart from this computer's workspaces. */
+	machines: MachineGroup[];
 }
 
 /**
  * The sidebar's session lists for the selected workspace, or every workspace, its search, and the server's pins, which
  * `changePins` changes, with the sessions of the open `projects` in their project's group. A thread lists under the
- * reply it started on rather than as a row, unless its parent session is not listed.
+ * reply it started on rather than as a row, unless its parent session is not listed. `remoteHosts`, the paired
+ * machines' sessions, list apart in one group per machine.
  */
 export function useSessionLists(
 	{ visible, workspace, workspaces }: Pick<WorkspaceScope, "visible" | "workspace" | "workspaces">,
+	remoteHosts: readonly RosterHost[],
 	pins: string[],
 	changePins: (change: PinChange) => void,
 	openProjects: readonly Project[],
@@ -62,5 +66,6 @@ export function useSessionLists(
 	const listed = useMemo(() => listedViews(lists, projects, groups), [lists, projects, groups]);
 	const waiting = useMemo(() => waitingCount(workspaceLists), [workspaceLists]);
 	const latest = useMemo(() => latestSession(workspaceLists), [workspaceLists]);
-	return useMemo(() => ({ pinned, togglePin, query, setQuery, lists, projects, groups, listed, waiting, latest }), [pinned, togglePin, query, lists, projects, groups, listed, waiting, latest]);
+	const machines = useMemo(() => machineGroups(remoteHosts), [remoteHosts]);
+	return useMemo(() => ({ pinned, togglePin, query, setQuery, lists, projects, groups, listed, waiting, latest, machines }), [pinned, togglePin, query, lists, projects, groups, listed, waiting, latest, machines]);
 }

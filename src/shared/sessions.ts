@@ -164,6 +164,15 @@ interface RosterHostBase extends SessionFacts {
 	turnStartedAt: number | null;
 	/** The scheduled check the session waits on, such as a send it scheduled for itself or a pull request it watches; `null` while none waits. */
 	scheduledCheck: ScheduledCheck | null;
+	/** The paired machine whose server runs the session, `null` for this computer's own. */
+	machine: RowMachine | null;
+}
+
+/** The machine a remote session's row came from: its id and name in Settings › Machines, and, while it is offline, when its rows were last heard; those rows are read only. */
+export interface RowMachine {
+	id: string;
+	name: string;
+	lastSeenAt: string | null;
 }
 
 /** A pull request a session watches, with its checks as the watch last saw them, `null` before the watch saw it. */

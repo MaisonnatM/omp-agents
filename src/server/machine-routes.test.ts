@@ -25,7 +25,7 @@ function setup() {
 	const phones = new PhoneAccess(join(dir, "phone-access.json"));
 	phones.setEnabled(true, DNS);
 	const phone = phones.exchange(phones.createCode().code, "Pixel", DNS)!;
-	const route = machineRoutes(guardsFor(4317, TOKEN, phones), new Machines("build-a", file, "Laptop"))["/api/machines"]!;
+	const route = machineRoutes(guardsFor(4317, TOKEN, phones), new Machines("build-a", () => {}, file, "Laptop"))["/api/machines"]!;
 	const get = (host: string, token: string, origin: string) => route.GET!(new Request(`http://${host}/api/machines`, { headers: { host, origin, authorization: `Bearer ${token}` } }), server);
 	const put = (body: unknown) =>
 		route.PUT!(new Request(`http://${LOCAL}/api/machines`, { method: "PUT", headers: { host: LOCAL, origin: `http://${LOCAL}`, authorization: `Bearer ${TOKEN}`, "content-type": "application/json" }, body: JSON.stringify(body) }), server);

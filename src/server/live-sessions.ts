@@ -361,6 +361,7 @@ export class LiveSessions {
 				activity: this.#turnActivity.activity(session.instanceId),
 				turnStartedAt: this.#turnActivity.startedAt(session.instanceId),
 				scheduledCheck: this.#scheduledCheck(session.sessionId),
+				machine: null,
 				...withSubject(factsOf(session.sessionId, session.cwd), this.#subjects.get(session.instanceId)),
 			};
 			const last = this.#rows.get(session.instanceId);

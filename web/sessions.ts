@@ -1,6 +1,6 @@
 /** What the roster and past-session lists say about where sessions ran, and what they work on. */
 import type { Project } from "../src/shared/projects";
-import { awaitsCi, awaitsScheduled, awaitsSubagents, newestPastFirst, type PastSession, type RosterHost, type View, type WorkItem, worksOn } from "../src/shared/sessions";
+import { awaitsCi, awaitsScheduled, awaitsSubagents, newestPastFirst, type PastSession, type RosterHost, type RowMachine, type View, type WorkItem, worksOn } from "../src/shared/sessions";
 import { inAppData, inTempDir, type Workspace } from "../src/shared/workspaces";
 import { everyWord } from "../src/shared/every-word";
 import { needsYou } from "./attention";
@@ -86,6 +86,24 @@ export function listWorkspaces(hosts: RosterHost[], past: PastSession[], added: 
 		if (row.cwd && !byCwd.has(row.cwd)) byCwd.set(row.cwd, row.cwdDisplay);
 	}
 	return [...byCwd].map(([cwd, cwdDisplay]) => ({ cwd, cwdDisplay }));
+}
+
+/** A paired machine in the roster: its sessions, newest started first, with its name and, while it is offline, when they were last heard. */
+export interface MachineGroup {
+	machine: RowMachine;
+	hosts: RosterHost[];
+}
+
+/** The paired machines' sessions `remote`, one group per machine in the order its rows come, each newest started first. */
+export function machineGroups(remote: readonly RosterHost[]): MachineGroup[] {
+	const machines = new Map<string, MachineGroup>();
+	for (const host of remote) {
+		if (!host.machine) continue;
+		const group = machines.get(host.machine.id);
+		if (group) group.hosts.push(host);
+		else machines.set(host.machine.id, { machine: host.machine, hosts: [host] });
+	}
+	return [...machines.values()].map(group => ({ ...group, hosts: group.hosts.toSorted(newestFirst) }));
 }
 
 /** The sessions tab's lists, each only from `workspace` when one is selected. A pinned session leaves its own list for `pinned`. */
