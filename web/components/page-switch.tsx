@@ -123,7 +123,7 @@ export const PageSwitch = memo(function PageSwitch({
 		case "inbox":
 			return <InboxPage inbox={inbox} hosts={visible.hosts} lastHosts={lastHosts} models={models} workspaces={workspaces} />;
 		case "board":
-			return <BoardPage hosts={hosts} />;
+			return <BoardPage hosts={hosts} connected={connected} rosterError={rosterError} />;
 		case "pull-requests":
 			return <PullRequestsPage hosts={visible.hosts} past={visible.past} route={shown} />;
 		case "routines":

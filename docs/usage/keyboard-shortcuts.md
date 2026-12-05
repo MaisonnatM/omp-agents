@@ -25,7 +25,6 @@ Alt is Option on macOS.
 | Ctrl+Shift+P | Anywhere | Pin or unpin the header tab on screen |
 | Ctrl+Tab / Ctrl+Shift+Tab | Anywhere | Go to the next or previous header tab |
 | Cmd+Alt+→ / Cmd+Alt+← | Anywhere | Go to the next or previous header tab |
-| Cmd+1 … Cmd+9 | A Workspace's Board | Go to its first … ninth tab: Messages, Sessions, Pull requests, and on |
 | Alt+1 … Alt+9 | Anywhere | Open the first … ninth session of the sidebar's list |
 | Cmd+Alt+↑ | Anywhere | Open the previous session in the sidebar |
 | Cmd+Alt+↓ | Anywhere | Open the next session in the sidebar |
@@ -50,6 +49,7 @@ Alt is Option on macOS.
 | Cmd+, | Anywhere | Open or close Settings |
 | G then W | Outside text fields | Choose the sidebar's workspace |
 | G then N | Outside text fields | Go to Notifications |
+| G then B | Outside text fields | Go to the Board |
 | G then P / T / M / S | Outside text fields | Go to Projects, Routines, Memory, or Sport |
 | ↓ / ↑ or J / K | Projects table, outside text fields | Focus the next or previous project |
 | / | Projects table, outside text fields | Focus the project search |
@@ -78,8 +78,7 @@ Alt is Option on macOS.
   It lists them in sections by category: General, Sessions, Pull requests, Routines, Projects, Sport, and Changes.
   Its first line states the rule for where a key works: chords with Cmd, Alt, or Ctrl work anywhere, even while you type, and single keys and G pairs work outside text fields; a **Composer only** tag marks the keys that work only in the composer.
   Hovering a button that has a shortcut shows its keys in the button's tooltip: the sidebar's top row and page list, the header's tabs' buttons, the workspace, model, directory, and thinking pickers, **New session**, **Archive session**, the composer's paperclip, Stop, and **Send now** buttons, a queued row's **Send now** and **Edit**, a maximized pane's restore button, the open Sport journal session's ↑, ↓, and **×**, and the Sport demo dialog's **Précédent** and **Suivant**.
-- Cmd+1 through Cmd+9 go to the first through ninth tab across a Workspace's Board, in the order it shows them, even while typing; a number with no tab, or a page with no Board tabs, is left to the window.
-  Alt+1 through Alt+9 (Option on macOS) open the first through ninth session of the sidebar's list, in the order it shows them, in the focused pane.
+- Alt+1 through Alt+9 (Option on macOS) open the first through ninth session of the sidebar's list, in the order it shows them, in the focused pane.
   The sidebar's page list takes no number keys: each tab keeps its command in the command menu.
   Off macOS, Ctrl+Shift+F is also the session search's key, which takes it first while the sidebar shows.
   Cmd with N, R, D, Q, P, S, Tab, or 0 is left to the window, whose menu takes Cmd+R, Cmd+Q, and Cmd+0, and Cmd+Shift+W to close it; see [Desktop app](desktop-app.md).

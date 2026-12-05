@@ -227,6 +227,7 @@ export const CONTROLS = [
 	{ id: "inbox.move", label: "Inbox pull request move started", area: "Inbox" },
 	{ id: "inbox.approve", label: "Inbox pull request approved", area: "Inbox" },
 	{ id: "inbox.merge", label: "Inbox pull request merge", area: "Inbox" },
+	{ id: "board.open", label: "Board card opened", area: "Board" },
 	{ id: "storage.stop", label: "Stop after this step", area: "Settings" },
 ] as const satisfies readonly { id: string; label: string; area: string }[];
 

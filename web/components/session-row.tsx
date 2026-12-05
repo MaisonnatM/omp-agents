@@ -72,14 +72,17 @@ export function RowLine({ dot, badge, label, facts, end }: RowLineProps) {
 	);
 }
 
-function SessionButton({ view, label, details, badge, facts, when, dot, subline, placement, onOpen }: SessionButtonProps) {
-	const split = placement === "split";
-	const end = (
-		<>
-			{split && <IconLayoutColumn aria-hidden={false} aria-label="In a split" className="size-3 shrink-0 translate-y-0.5 text-muted-foreground/50" />}
-			<Age at={when} compact className={cn(ROW_END, "w-7 text-right")} />
-		</>
-	);
+interface RowTooltipProps {
+	/** The lines before the split hint: the status or last activity, then the directory. */
+	details: string[];
+	/** The session shows in a split, which the hint says instead of how to open it in one. */
+	split: boolean;
+	side?: "right" | "bottom";
+	children: ReactElement;
+}
+
+/** A session's tooltip, wherever a row or card opens it: its `details`, then how to open it in a split. */
+export function RowTooltip({ details, split, side, children }: RowTooltipProps) {
 	return (
 		<Tooltip
 			content={
@@ -89,8 +92,23 @@ function SessionButton({ view, label, details, badge, facts, when, dot, subline,
 					))}
 				</span>
 			}
-			side="right"
+			side={side}
 		>
+			{children}
+		</Tooltip>
+	);
+}
+
+function SessionButton({ view, label, details, badge, facts, when, dot, subline, placement, onOpen }: SessionButtonProps) {
+	const split = placement === "split";
+	const end = (
+		<>
+			{split && <IconLayoutColumn aria-hidden={false} aria-label="In a split" className="size-3 shrink-0 translate-y-0.5 text-muted-foreground/50" />}
+			<Age at={when} compact className={cn(ROW_END, "w-7 text-right")} />
+		</>
+	);
+	return (
+		<RowTooltip details={details} split={split} side="right">
 			<SidebarMenuButton isActive={placement !== "hidden"} size="short" className={cn(subline && "h-auto py-1")} onClick={event => onOpen(view, modeOf(event))}>
 				{subline ? (
 					<span className="flex min-w-0 flex-1 flex-col">
@@ -101,7 +119,7 @@ function SessionButton({ view, label, details, badge, facts, when, dot, subline,
 					<RowLine dot={dot} badge={badge} label={label} facts={facts} end={end} />
 				)}
 			</SidebarMenuButton>
-		</Tooltip>
+		</RowTooltip>
 	);
 }
 
@@ -298,7 +316,8 @@ function RunningJobs({ instanceId }: { instanceId: string }) {
 	);
 }
 
-function HostStatus({ host, status }: { host: RosterHost; status: RowStatus }) {
+/** A running session's dot: a spinner while it ends, the clock of a scheduled send it waits on, else its {@link StatusDot}. */
+export function HostStatus({ host, status }: { host: RosterHost; status: RowStatus }) {
 	const ending = useDashboardStatus().ending.has(host.instanceId);
 	if (ending) return <span role="img" aria-label="Ending session" aria-busy className="flex h-4 w-1.5 shrink-0 items-center justify-center"><Spinner className="size-3" /></span>;
 	// A session waiting on a scheduled send is not done, so it shows the clock it waits on instead of the idle dot; one waiting on CI shows its pull requests under its row instead.
@@ -329,22 +348,37 @@ function WatchedChecksCount({ prs }: { prs: WatchedChecks[] }) {
 	);
 }
 
-/** A running session's row, with its status dot, and End session where the server controls it. */
-export const HostRow = memo(function HostRow({ session: host, pinned, placement, showWorkspace, onTogglePin }: RowProps<RosterHost>) {
-	const { open: onOpen } = useDashboardActions();
-	const view: View = { kind: "live", instanceId: host.instanceId, agentId: null };
-	const label = hostLabel(host);
+/**
+ * What a running session's row and Board card show of it: its view, label, status, what it does while it works, the
+ * time its row counts from, and its tooltip's lines. The tooltip's count ticks each minute with the row's own age.
+ */
+export function useHostFacts(host: RosterHost) {
 	const status = rowStatusOf(host);
 	const working = status === "working";
 	const activity = working ? host.activity : null;
 	const turnStartedAt = working ? host.turnStartedAt : null;
-	// The tooltip's count ticks with the row's own age beside it, which counts each minute.
 	useMinute();
 	const workingFor = turnStartedAt === null ? "" : ` for ${age(turnStartedAt, { compact: true })}`;
 	const scheduledAt = status === "awaiting-scheduled" && host.scheduledCheck?.kind === "send" ? ` until ${new Date(host.scheduledCheck.at).toLocaleString()}` : "";
 	const people = host.source === "terminal" ? ` · ${host.participants} participants` : "";
 	const statusLine = `${statusLabel(status)}${workingFor}${scheduledAt}${people}`;
 	const isPrivate = isPrivateHost(host);
+	const view: View = { kind: "live", instanceId: host.instanceId, agentId: null };
+	return {
+		view,
+		label: hostLabel(host),
+		status,
+		activity,
+		when: turnStartedAt ?? host.startedAt,
+		isPrivate,
+		details: [`${statusLine[0]?.toUpperCase() ?? ""}${statusLine.slice(1)}`, ...(activity ? [activity] : []), host.cwdDisplay, ...(isPrivate ? [PRIVATE_NOTE] : [])],
+	};
+}
+
+/** A running session's row, with its status dot, and End session where the server controls it. */
+export const HostRow = memo(function HostRow({ session: host, pinned, placement, showWorkspace, onTogglePin }: RowProps<RosterHost>) {
+	const { open: onOpen } = useDashboardActions();
+	const { view, label, status, activity, when, isPrivate, details } = useHostFacts(host);
 	const workspace = rowBadge(host, host.sessionName !== null, showWorkspace);
 	return (
 		<RowMenu entry={{ kind: "live", host }} onScreen={placement !== "hidden"} pinned={pinned} onTogglePin={onTogglePin}>
@@ -352,7 +386,7 @@ export const HostRow = memo(function HostRow({ session: host, pinned, placement,
 				<SessionButton
 					view={view}
 					label={label}
-					details={[`${statusLine[0]?.toUpperCase() ?? ""}${statusLine.slice(1)}`, ...(activity ? [activity] : []), host.cwdDisplay, ...(isPrivate ? [PRIVATE_NOTE] : [])]}
+					details={details}
 					subline={activity}
 					badge={
 						<span className="flex items-center gap-1.5">
@@ -363,7 +397,7 @@ export const HostRow = memo(function HostRow({ session: host, pinned, placement,
 						</span>
 					}
 					facts={sessionFacts([host.source === "terminal" && !host.relayConnected && "relay offline"])}
-					when={turnStartedAt ?? host.startedAt}
+					when={when}
 					dot={<HostStatus host={host} status={status} />}
 					placement={placement}
 					onOpen={onOpen}
