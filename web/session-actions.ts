@@ -1,7 +1,7 @@
 import { IconArchive, IconFolder1, IconLayoutColumn, IconPin, IconPlay, IconPullRequest, IconSettingsGear1, IconSquareBehindSquare1, IconUnpin, IconWindowApp } from "central-icons";
 import { pullRequestUrl } from "../src/shared/github";
 import type { PastSession, RosterHost, View } from "../src/shared/sessions";
-import type { ActionGroup, ActionRun } from "./command-palette";
+import type { ActionGroup, ActionRun, PaletteAction } from "./command-palette";
 import { CONFIRM_PRIVATE_END } from "./labels";
 import type { OpenMode } from "./routing";
 import { isPrivateHost } from "./sessions";
@@ -76,7 +76,7 @@ export function sessionActions(entry: SessionEntry, context: SessionActionContex
 			run: { kind: "do", fn: () => context.togglePin(sessionId) },
 		},
 	];
-	const links: ActionGroup<SessionRun> = [
+	const [firstLink, ...otherLinks]: PaletteAction<SessionRun>[] = [
 		...row.pullRequests.map(pr => ({
 			id: `pr:${pullRequestUrl(pr)}`,
 			title: `Open ${pr.repo}#${pr.number}`,
@@ -85,15 +85,16 @@ export function sessionActions(entry: SessionEntry, context: SessionActionContex
 		})),
 		...(context.workspaceSettings ? [{ id: "settings", title: "Workspace settings", icon: IconSettingsGear1, run: { kind: "do", fn: context.workspaceSettings } } as const] : []),
 	];
+	const links: ActionGroup<SessionRun>[] = firstLink ? [[firstLink, ...otherLinks]] : [];
 	const copies: ActionGroup<SessionRun> = [
 		{ id: "copy-path", title: "Copy path", icon: IconFolder1, chord: { key: "c", mod: true, shift: true }, run: { kind: "do", fn: () => void navigator.clipboard.writeText(row.cwd) } },
 		{ id: "copy-id", title: "Copy session ID", icon: IconSquareBehindSquare1, run: { kind: "do", fn: () => void navigator.clipboard.writeText(sessionId) } },
 	];
-	if (entry.kind === "past" || entry.host.control.phase !== "live" || entry.host.control.readOnly) return [opening, links, copies];
+	if (entry.kind === "past" || entry.host.control.phase !== "live" || entry.host.control.readOnly) return [opening, ...links, copies];
 	const { instanceId } = entry.host;
 	return [
 		opening,
-		links,
+		...links,
 		copies,
 		[
 			{
