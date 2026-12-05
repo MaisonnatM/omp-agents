@@ -35,6 +35,7 @@ const oneLine = (text: string | undefined): string => text?.replace(/\s+/g, " ")
 /** A plan step a call adds, with its sub-steps; a plan nests two levels at most. */
 interface PlanStep {
 	text: string;
+	description?: string;
 	steps?: PlanStep[];
 }
 
@@ -47,7 +48,8 @@ function planChanges(projectId: string, steps: PlanStep[], parentId?: string): P
 		const text = oneLine(step.text);
 		if (!text) return "Every step needs text.";
 		const stepId = randomUUID();
-		changes.push({ op: "add-step", projectId, stepId, text, ...(parentId ? { parentId } : {}) });
+		const description = step.description?.trim();
+		changes.push({ op: "add-step", projectId, stepId, text, ...(parentId ? { parentId } : {}), ...(description ? { description } : {}) });
 		if (!step.steps?.length) continue;
 		if (parentId) return NESTING;
 		const subSteps = planChanges(projectId, step.steps, stepId);
@@ -89,9 +91,20 @@ export default function project(pi: ExtensionAPI) {
 		workspace: z.string().max(MAX_TEXT).optional().describe("create, set_workspace: the Workspace directory the project belongs to; set_workspace with it empty makes the project belong to every Workspace"),
 		step: z.string().max(MAX_TEXT).optional().describe("edit_step, tick, untick, claim, remove_step: the step's number in the brief's plan, such as 2 or 2.1, or its exact text"),
 		parent: z.string().max(MAX_TEXT).optional().describe("add_step: the top-level step to add it under as a sub-step, by number or exact text; a plan nests two levels at most"),
-		text: z.string().max(MAX_TEXT).optional().describe("add_step, edit_step, add_decision, log: one line; remove_decision: the decision's number in the brief, or its exact text"),
+		text: z.string().max(MAX_TEXT).optional().describe("add_step, edit_step, add_decision, log: one line, a step's short title; remove_decision: the decision's number in the brief, or its exact text"),
+		description: z
+			.string()
+			.max(MAX_TEXT)
+			.optional()
+			.describe("add_step, edit_step: the step's description, several lines allowed: what it covers and when it is done, so its text stays a short title; edit_step with it empty clears it"),
 		steps: z
-			.array(z.object({ text: z.string().max(MAX_TEXT), steps: z.array(z.object({ text: z.string().max(MAX_TEXT) }).strict()).optional() }))
+			.array(
+				z.object({
+					text: z.string().max(MAX_TEXT),
+					description: z.string().max(MAX_TEXT).optional(),
+					steps: z.array(z.object({ text: z.string().max(MAX_TEXT), description: z.string().max(MAX_TEXT).optional() }).strict()).optional(),
+				}),
+			)
 			.optional()
 			.describe("create, add_step: plan steps to add in order in one call, each with optional sub-steps, which hold none of their own; add_step takes them instead of text, and under parent they hold no sub-steps"),
 		join: z.boolean().optional().describe("create: also put this session in the new project"),
@@ -176,7 +189,8 @@ export default function project(pi: ExtensionAPI) {
 						return reply(`Added ${plan.length} steps to ${target.name}${under}.`);
 					}
 					if (!line) return reply("add_step needs text.", true);
-					INBOX.leave({ op: "add-step", projectId, stepId: randomUUID(), text: line, ...(parent ? { parentId: parent.id } : {}) });
+					const description = input.description?.trim();
+					INBOX.leave({ op: "add-step", projectId, stepId: randomUUID(), text: line, ...(parent ? { parentId: parent.id } : {}), ...(description ? { description } : {}) });
 					return reply(`Added the step "${line}" to ${target.name}${under}.`);
 				}
 				case "claim": {
@@ -203,9 +217,10 @@ export default function project(pi: ExtensionAPI) {
 						return reply(`Removed the step "${step.text}" from ${target.name}.`);
 					}
 					if (action === "edit_step") {
-						if (!line) return reply("edit_step needs text.", true);
-						INBOX.leave({ op: "edit-step", projectId, stepId: step.id, text: line });
-						return reply(`Changed the step "${step.text}" to "${line}".`);
+						if (!line && input.description === undefined) return reply("edit_step needs text, a description, or both.", true);
+						if (line) INBOX.leave({ op: "edit-step", projectId, stepId: step.id, text: line });
+						if (input.description !== undefined) INBOX.leave({ op: "set-step-description", projectId, stepId: step.id, description: input.description.trim() });
+						return reply(`Changed the step "${step.text}"${line ? ` to "${line}"` : ""}${input.description === undefined ? "" : input.description.trim() ? " and its description" : " and cleared its description"}.`);
 					}
 					INBOX.leave({ op: "set-step", projectId, stepId: step.id, done: action === "tick" });
 					return reply(`${action === "tick" ? "Ticked" : "Unticked"} "${step.text}".`);

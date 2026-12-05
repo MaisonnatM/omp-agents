@@ -5,8 +5,8 @@
  * hands it alone. A step a session works on names that session, and whether it runs; Up next passes over one that runs.
  * **Keep going** beside Up next, or by the progress once nothing is up next, sets the project's `keepGoing`.
  */
-import { IconCheckmark1, IconChevronRightSmall, IconPlay, IconPlusSmall } from "central-icons";
-import { useMemo, useState } from "react";
+import { IconCheckmark1, IconChevronRightSmall, IconParagraph, IconPlay, IconPlusSmall } from "central-icons";
+import { useMemo, useRef, useState } from "react";
 import { collapseSpaces } from "../../../src/shared/collapse-spaces";
 import { planProgress, type Project, type ProjectStep, type StepGroup, stepGroups, stepNumbers, upNext } from "../../../src/shared/projects";
 import { Button } from "@/components/ui/button";
@@ -310,6 +310,7 @@ interface PlanRowProps {
  */
 function PlanRow({ projectId, step, session, number, readOnly, picked, onPick, onChange, onRemove, onAddSubStep, onStart, fold }: PlanRowProps) {
 	const [editing, setEditing] = useState(false);
+	const [describing, setDescribing] = useState(false);
 	const selecting = picked !== null;
 	const save = (text: string): void => {
 		const line = collapseSpaces(text);
@@ -372,30 +373,53 @@ function PlanRow({ projectId, step, session, number, readOnly, picked, onPick, o
 					{step.done && <IconCheckmark1 className="size-3.5" />}
 				</button>
 			)}
-			{editing && !selecting ? (
-				<StepInput
-					initial={step.text}
-					label="Step"
-					onKey={(key, text) => {
-						if (key === "enter") save(text);
-						else if (key === "escape") setEditing(false);
-						else return false;
-						return true;
-					}}
-					onLeave={save}
-				/>
-			) : (
-				<button
-					data-step-text
-					{...activityControl(selecting ? "projects.step.select" : "projects.step.edit")}
-					type="button"
-					disabled={readOnly}
-					onClick={() => (selecting ? onPick() : setEditing(true))}
-					className={cn("min-w-0 flex-1 rounded-sm text-left break-words", !subStep && "font-medium", step.done && "font-normal text-muted-foreground line-through")}
-				>
-					{step.text}
-				</button>
-			)}
+			<div className="flex min-w-0 flex-1 flex-col gap-1">
+				{editing && !selecting ? (
+					<StepInput
+						initial={step.text}
+						label="Step"
+						onKey={(key, text) => {
+							if (key === "enter") save(text);
+							else if (key === "escape") setEditing(false);
+							else return false;
+							return true;
+						}}
+						onLeave={save}
+					/>
+				) : (
+					<button
+						data-step-text
+						{...activityControl(selecting ? "projects.step.select" : "projects.step.edit")}
+						type="button"
+						disabled={readOnly}
+						onClick={() => (selecting ? onPick() : setEditing(true))}
+						className={cn("min-w-0 rounded-sm text-left break-words", !subStep && "font-medium", step.done && "font-normal text-muted-foreground line-through")}
+					>
+						{step.text}
+					</button>
+				)}
+				{describing && !selecting ? (
+					<StepDescription
+						initial={step.description ?? ""}
+						onDone={text => {
+							if (text !== undefined && text !== (step.description ?? "")) onChange({ op: "set-step-description", projectId, stepId: step.id, description: text });
+							setDescribing(false);
+						}}
+					/>
+				) : (
+					step.description && (
+						<button
+							{...activityControl("projects.step.describe")}
+							type="button"
+							disabled={readOnly || selecting}
+							onClick={() => setDescribing(true)}
+							className="min-w-0 rounded-sm text-left text-xs leading-relaxed font-normal break-words whitespace-pre-line text-muted-foreground"
+						>
+							{step.description}
+						</button>
+					)
+				)}
+			</div>
 			{session && !editing && (
 				<Tooltip content={`${session.name}, ${session.host ? "running" : "ended"}`}>
 					<a
@@ -411,6 +435,9 @@ function PlanRow({ projectId, step, session, number, readOnly, picked, onPick, o
 			{!readOnly && !editing && !selecting && (
 				<>
 					{!step.done && <RowAction control="projects.step.start" tooltip="Start a session on this step" label={`Start a session on “${step.text}”`} icon={IconPlay} onClick={onStart} />}
+					{!step.description && !describing && (
+						<RowAction control="projects.step.describe" tooltip="Add a description" label={`Add a description to “${step.text}”`} icon={IconParagraph} onClick={() => setDescribing(true)} />
+					)}
 					{onAddSubStep && <RowAction control="projects.step.add-sub" tooltip="Add a sub-step" label={`Add a sub-step under “${step.text}”`} icon={IconPlusSmall} onClick={onAddSubStep} />}
 					<RemoveButton control="projects.step.remove" label={`Remove the step “${step.text}”${onAddSubStep ? " and its sub-steps" : ""}`} onClick={onRemove} />
 				</>
@@ -426,6 +453,30 @@ function PlanRow({ projectId, step, session, number, readOnly, picked, onPick, o
 				<span className="w-24 shrink-0 pt-px text-right text-xs text-muted-foreground tabular-nums">{step.done ? "Done" : subStep ? number : `Step ${number}`}</span>
 			)}
 		</li>
+	);
+}
+
+/** The field a step's description is typed into: several lines; leaving it saves, trimmed; Escape drops the draft. */
+function StepDescription({ initial, onDone }: { initial: string; onDone: (text: string | undefined) => void }) {
+	const [text, setText] = useState(initial);
+	const dropped = useRef(false);
+	return (
+		<textarea
+			// biome-ignore lint/a11y/noAutofocus: the field opens on the click that asked for it
+			autoFocus
+			aria-label="Step description"
+			placeholder="What the step covers, and when it is done"
+			rows={2}
+			value={text}
+			onChange={event => setText(event.target.value)}
+			onKeyDown={event => {
+				if (event.key !== "Escape") return;
+				dropped.current = true;
+				event.currentTarget.blur();
+			}}
+			onBlur={() => onDone(dropped.current ? undefined : text.trim())}
+			className="-mx-1 field-sizing-content min-h-10 resize-none rounded-sm bg-transparent px-1 text-xs leading-relaxed font-normal text-foreground outline-none ring-1 ring-ring/40 placeholder:text-muted-foreground"
+		/>
 	);
 }
 

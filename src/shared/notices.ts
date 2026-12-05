@@ -1,7 +1,7 @@
 /**
  * What the bell lists: a newer omp, routed model, or omp-agents build, a pull request whose next move is yours, a Slack message that
  * waits on you, a provider that stopped serving (a used-up plan window or prepaid credits that ran out), the dashboard
- * sessions that stopped mid-turn, and the routine runs that errored.
+ * sessions that stopped mid-turn, the routine runs that errored, and the projects whose plan is done that asked for it.
  */
 import type { ErroredRun } from "../routine-health";
 import type { DashboardCommits, DashboardFailed } from "./dashboard-update";
@@ -133,6 +133,14 @@ export interface SetAsideChange {
 
 export type SetAsideSubject = { kind: "set-aside" } & SetAsideChange;
 
+/** A project whose user asked for a notice once its plan is done, and every step of that plan is. */
+export interface ProjectDone {
+	projectId: string;
+	name: string;
+}
+
+export type ProjectDoneSubject = { kind: "project-done" } & ProjectDone;
+
 export type NoticeSubject =
 	| UpdateSubject
 	| UndoneSubject
@@ -143,7 +151,8 @@ export type NoticeSubject =
 	| RoutineHealthSubject
 	| RebaseStoppedSubject
 	| PrivateDeletingSubject
-	| SetAsideSubject;
+	| SetAsideSubject
+	| ProjectDoneSubject;
 
 export type NoticeKind = NoticeSubject["kind"];
 
@@ -164,6 +173,7 @@ export type Notice = { id: string; at: number; seen: boolean; read: boolean } & 
 	| RebaseStoppedSubject
 	| PrivateDeletingSubject
 	| SetAsideSubject
+	| ProjectDoneSubject
 );
 
 /** `update` installs the release, rewrites the routing, or pulls omp-agents and restarts it; `seen` stops its toast; `read` takes it out of the unread count; `clear` hides it until its state changes. */

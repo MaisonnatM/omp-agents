@@ -8,9 +8,10 @@ import { type PullRequestList, prKey, repoKey } from "../shared/github";
 import { type AgentOn, yourMoves } from "../shared/moves";
 import type { DashboardNews, DashboardUpdateOutcome } from "../shared/dashboard-update";
 import type { PlanUsage } from "../shared/models";
-import type { CreditsSubject, ModelUpdate, Notice, NoticeKind, NoticeOp, NoticeStatus, NoticeSubject, PrivateDeleting, SetAsideChange, StoppedSession, UpdateSubject } from "../shared/notices";
+import type { CreditsSubject, ModelUpdate, Notice, NoticeKind, NoticeOp, NoticeStatus, NoticeSubject, PrivateDeleting, ProjectDone, SetAsideChange, StoppedSession, UpdateSubject } from "../shared/notices";
 import { usesClause } from "../shared/notices";
 import type { RebaseStop } from "../shared/keep-rebased";
+import { planProgress, type Project } from "../shared/projects";
 import type { ErroredRun } from "../routine-health";
 import type { SlackFound } from "../slack-messages";
 
@@ -48,6 +49,8 @@ export interface NoticeSources {
 	privateDeletes(): PrivateDeleting[];
 	/** The agents' changes to the modules that their inboxes set aside since the server started, newest last. */
 	setAsides(): SetAsideChange[];
+	/** The projects that asked for a notice once their plan is done, and whose plan is, as {@link doneProjectsOf} picks them. */
+	doneProjects(): ProjectDone[];
 	now(): number;
 }
 
@@ -73,6 +76,8 @@ export const PRIVATE_KINDS = ["private-deleting"] as const satisfies readonly No
 export const SET_ASIDE_KINDS = ["set-aside"] as const satisfies readonly NoticeKind[];
 /** How many of the changes set aside since the server started the bell lists, the newest. */
 export const MAX_SET_ASIDES = 20;
+/** The kinds the project list looks for each time it changes. */
+export const PROJECT_DONE_KINDS = ["project-done"] as const satisfies readonly NoticeKind[];
 
 const MARKS = ["seen", "read", "cleared"] as const;
 type Mark = (typeof MARKS)[number];
@@ -123,6 +128,7 @@ const LOOKED_FOR: Record<NoticeKind, string> = {
 	"rebase-stopped": "rebases Keep rebased stopped",
 	"private-deleting": "private sessions about to be deleted",
 	"set-aside": "agents' changes set aside",
+	"project-done": "projects whose plan is done",
 };
 
 /**
@@ -190,6 +196,15 @@ function stoppedNotices(sessions: StoppedSession[], at: number): Unscoped[] {
 function healthNotices(runs: ErroredRun[], at: number): Unscoped[] {
 	if (runs.length === 0) return [];
 	return [{ id: `routine-health:${runs.map(run => `${run.routineId}@${run.at}`).join(",")}`, at, kind: "routine-health", runs }];
+}
+
+/** The open projects of `projects` that asked for a notice once their plan is done, and whose plan has steps and all of them done. */
+export function doneProjectsOf(projects: readonly Project[]): ProjectDone[] {
+	return projects.flatMap(project => {
+		if (!project.notifyWhenDone || project.archivedAt !== undefined) return [];
+		const { done, total } = planProgress(project.steps);
+		return total > 0 && done === total ? [{ projectId: project.id, name: project.name }] : [];
+	});
 }
 
 export class Notices {
@@ -351,6 +366,11 @@ export class Notices {
 				return all(
 					this.#sources.setAsides().map(each => ({ id: `set-aside:${each.file}:${each.at}`, kind: "set-aside" as const, ...each })),
 					true,
+				);
+			case "project-done":
+				return all(
+					this.#sources.doneProjects().map(each => ({ id: `project-done:${each.projectId}`, at: this.#sources.now(), kind: "project-done" as const, ...each })),
+					false,
 				);
 		}
 	}

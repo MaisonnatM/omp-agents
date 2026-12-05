@@ -1,5 +1,5 @@
 /** The Notifications page: pull request, Slack, provider, stopped-session, and update notices, with its tabs, **Filter**, **Display**, and search, each drawn from its {@link presentNotice} projection. */
-import { IconArrowLoopDownLeft, IconArrowsRepeatRightLeft, IconBell, IconBubbleText, IconCalendarClock4, IconCircleX, IconCrossMedium, IconDoubleCheckmark1, IconExclamationCircle, IconEyeOpen, IconGauge, IconLayersTwo, IconMerged, IconSparklesTwo, IconArrowRotateClockwise, IconUser, IconWallet1 } from "central-icons";
+import { IconArrowLoopDownLeft, IconArrowsRepeatRightLeft, IconBell, IconBubbleText, IconCalendarClock4, IconCheckmark1, IconCircleX, IconCrossMedium, IconDoubleCheckmark1, IconExclamationCircle, IconEyeOpen, IconFlag1, IconGauge, IconLayersTwo, IconMerged, IconSparklesTwo, IconArrowRotateClockwise, IconUser, IconWallet1 } from "central-icons";
 import type { IconComponent } from "@/lib/icon-context";
 import { type ReactNode, useRef, useState } from "react";
 import { errorText } from "../../src/json";
@@ -80,6 +80,8 @@ function originOf(notice: Notice): { logo: ReactNode; label: string } {
 		case "private-deleting":
 		case "set-aside":
 			return { logo: <IconExclamationCircle className={cn(mark, "text-warning-foreground")} />, label: "omp-agents" };
+		case "project-done":
+			return { logo: <IconFlag1 className={cn(mark, "text-muted-foreground")} />, label: "omp-agents" };
 		default: {
 			const unhandled: never = notice;
 			return unhandled;
@@ -101,7 +103,7 @@ const BADGE = "absolute -right-1 -bottom-1 flex size-4 items-center justify-cent
 /** The box every face fills, so the headlines line up whichever face a notice has. */
 const FACE = "relative mt-0.5 flex size-8 shrink-0";
 
-/** A notice's picture: who it comes from with a badge for its source; an update's, a warning's (a stopped session or a routine run that errored), or a move nobody made's bare icon; or a provider's logo with a warning badge. */
+/** A notice's picture: who it comes from with a badge for its source; an update's, a warning's (a stopped session or a routine run that errored), a finished project's, or a move nobody made's bare icon; or a provider's logo with a warning badge. */
 function Face({ face }: { face: NoticeFace }) {
 	switch (face.kind) {
 		case "update":
@@ -151,6 +153,12 @@ function Face({ face }: { face: NoticeFace }) {
 						<BrandMark logo={SLACK_LOGO} className="size-3" />
 					</span>
 				</Avatar>
+			);
+		case "done":
+			return (
+				<span className={FACE}>
+					<IconCheckmark1 className="m-auto size-4 text-muted-foreground" />
+				</span>
 			);
 	}
 }

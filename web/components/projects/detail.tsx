@@ -1,5 +1,5 @@
-/** The open project's page: a header to go back, pick its Workspace, archive or delete it, or start a session in it; its name and goal to edit in place; its plan as the page's checklist; its sessions, decisions, and recent activity below. */
-import { IconArchive, IconArrowLeft, IconArrowLoopDownLeft, IconPlusSmall } from "central-icons";
+/** The open project's page: a header to go back, pick its Workspace, ask for a notice once its plan is done, archive or delete it, or start a session in it; its name and goal to edit in place; its plan as the page's checklist; its sessions, decisions, and recent activity below. */
+import { IconArchive, IconArrowLeft, IconArrowLoopDownLeft, IconBell, IconPlusSmall } from "central-icons";
 import { type ChangeEvent, type FocusEvent, type KeyboardEvent, useEffect, useMemo, useRef, useState } from "react";
 import { collapseSpaces } from "../../../src/shared/collapse-spaces";
 import type { Project } from "../../../src/shared/projects";
@@ -73,6 +73,21 @@ export function ProjectDetail({ project, sessions, workspaces, disabled, onChang
 			actions={
 				<>
 					<WorkspacePicker project={project} workspaces={workspaces} disabled={disabled} onChange={onChange} />
+					{!archived && (
+						<Tooltip content="Get a notification once every step of the plan is done">
+							<Button
+								{...activityControl("projects.notify-when-done")}
+								variant="outline"
+								size="compact"
+								leadingIcon={IconBell}
+								aria-pressed={project.notifyWhenDone === true}
+								disabled={disabled}
+								onClick={() => onChange({ op: "set-notify-when-done", projectId, on: !project.notifyWhenDone })}
+							>
+								{project.notifyWhenDone ? "Notifying when done" : "Notify when done"}
+							</Button>
+						</Tooltip>
+					)}
 					<Tooltip content={archived ? "Restore the project to the sidebar" : "Archive the project: it leaves the sidebar and its sessions get no brief"}>
 						<Button
 							{...activityControl("projects.archive")}
