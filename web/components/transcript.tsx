@@ -43,6 +43,7 @@ import { FindBar, PaneFocused } from "./find-bar";
 import { TranscriptMinimap } from "./transcript-minimap";
 import { latestReviewPages, requestReview } from "../review-pages";
 import { BROWSER_AVAILABLE } from "./browser-panel";
+import { PastSuggestions } from "./composer-suggestions";
 
 export const NOTICE_TONE: Record<Extract<Item, { kind: "notice" }>["level"], string> = {
 	info: "text-muted-foreground",
@@ -246,7 +247,7 @@ interface TranscriptProps {
 	working: boolean;
 	fork: StartOf<"fork"> | null;
 	/** Starts a fork at a message; omitted where the session cannot fork, which leaves out the fork buttons. */
-	onFork?: (itemId: string, point: ForkPoint) => void;
+	onFork?: (itemId: string, point: ForkPoint, draft?: string) => void;
 	/** Replaces the last prompt with `text` and runs it again; omitted where the session cannot rewind. */
 	onEdit?: (entryId: string, text: string) => Promise<void>;
 	/** Shown in place of the transcript, once it loaded, until its first item or turn. */
@@ -303,7 +304,7 @@ interface MessageRowProps {
 	settled: boolean;
 	/** Where the composer's suggested prompts render, between the reply and its actions; set on the last reply only. */
 	suggestionSlot?: (element: HTMLDivElement | null) => void;
-	onFork?: (itemId: string, point: ForkPoint) => void;
+	onFork?: (itemId: string, point: ForkPoint, draft?: string) => void;
 	onThread?: (itemId: string, entryId: string) => void;
 	onOpenThread?: (view: View) => void;
 	onEditing: (item: Extract<Item, { kind: "user" }>, entryId: string) => void;
@@ -356,6 +357,9 @@ const MessageRow = memo(function MessageRow({
 					<MessageMarkdown text={item.text} preset={item.kind === "assistant" && item.streaming ? AGENT_PRESET : SESSION_AGENT_PRESET} />
 				) : null)}
 				{suggestionSlot && <div ref={suggestionSlot} className="contents" />}
+				{!suggestionSlot && point && onFork && item.kind === "assistant" && item.suggestions.length > 0 && (
+					<PastSuggestions prompts={item.suggestions} disabled={forkDisabled} onPick={text => onFork(item.id, point, text)} />
+				)}
 			</ChatMessage>
 			{threads && onOpenThread && <ThreadChip threads={threads} onOpen={onOpenThread} />}
 			{failed && (

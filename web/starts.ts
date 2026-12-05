@@ -32,7 +32,8 @@ export type StartOp =
 			/** The session is deleted with everything it wrote when it ends. */
 			private: boolean;
 	  }
-	| { kind: "fork"; view: View; itemId: string; point: ForkPoint }
+	/** `draft`: the text the fork's composer opens on, such as a suggested prompt of the reply it forked at. */
+	| { kind: "fork"; view: View; itemId: string; point: ForkPoint; draft?: string }
 	| { kind: "thread"; view: View; itemId: string; entryId: string }
 	| { kind: "resume"; sessionId: string }
 	/** `skill`: the skill pinned in the settings, `null` for none. `branch`: the branch whose worktree it starts in, `null` to start in `cwd`. */

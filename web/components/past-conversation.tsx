@@ -18,7 +18,7 @@ interface PastConversationProps {
 	/** The listed row, or `null` when the session is no longer listed. */
 	session: PastSession | null;
 	fork: StartOf<"fork"> | null;
-	onFork: (itemId: string, point: ForkPoint) => void;
+	onFork: (itemId: string, point: ForkPoint, draft?: string) => void;
 	/** Its replies' threads. */
 	threads?: TranscriptThreads;
 	resume: StartOf<"resume"> | null;
