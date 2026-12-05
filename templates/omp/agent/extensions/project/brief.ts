@@ -7,6 +7,7 @@
 export interface Step {
 	id: string;
 	text: string;
+	description?: string;
 	done: boolean;
 	parentId?: string;
 	sessionId?: string;
@@ -29,6 +30,7 @@ export interface Project {
 	archivedAt?: string;
 	workspace?: string;
 	keepGoing?: boolean;
+	notifyWhenDone?: boolean;
 }
 
 /** A change a session leaves in the project inbox: any change the Projects page makes, on any project. */
@@ -38,12 +40,14 @@ export type ProjectChange =
 	| { op: "set-goal"; projectId: string; goal: string }
 	| { op: "set-workspace"; projectId: string; workspace: string | null }
 	| { op: "set-keep-going"; projectId: string; on: boolean }
+	| { op: "set-notify-when-done"; projectId: string; on: boolean }
 	| { op: "archive"; projectId: string; at: string }
 	| { op: "restore"; projectId: string }
 	| { op: "delete"; projectId: string }
-	| { op: "add-step"; projectId: string; stepId: string; text: string; parentId?: string }
+	| { op: "add-step"; projectId: string; stepId: string; text: string; parentId?: string; description?: string }
 	| { op: "set-step"; projectId: string; stepId: string; done: boolean }
 	| { op: "edit-step"; projectId: string; stepId: string; text: string }
+	| { op: "set-step-description"; projectId: string; stepId: string; description: string }
 	| { op: "remove-step"; projectId: string; stepId: string }
 	| { op: "restore-steps"; projectId: string; index: number; steps: Step[] }
 	| { op: "claim-steps"; projectId: string; stepIds: string[]; sessionId: string }
@@ -108,6 +112,10 @@ function editProject(project: Project, change: Exclude<ProjectChange, { op: "cre
 			const { keepGoing: _, ...off } = project;
 			return change.on ? { ...project, keepGoing: true } : off;
 		}
+		case "set-notify-when-done": {
+			const { notifyWhenDone: _, ...off } = project;
+			return change.on ? { ...project, notifyWhenDone: true } : off;
+		}
 		case "archive":
 			return { ...project, archivedAt: project.archivedAt ?? change.at };
 		case "restore": {
@@ -116,7 +124,13 @@ function editProject(project: Project, change: Exclude<ProjectChange, { op: "cre
 		}
 		case "add-step": {
 			if (project.steps.some(step => step.id === change.stepId)) return project;
-			const step: Step = { id: change.stepId, text: change.text, done: false, ...(change.parentId ? { parentId: change.parentId } : {}) };
+			const step: Step = {
+				id: change.stepId,
+				text: change.text,
+				...(change.description ? { description: change.description } : {}),
+				done: false,
+				...(change.parentId ? { parentId: change.parentId } : {}),
+			};
 			if (step.parentId === undefined) return { ...project, steps: [...project.steps, step] };
 			const parent = project.steps.find(each => each.id === step.parentId);
 			if (!parent || parent.parentId !== undefined) return project;
@@ -127,6 +141,15 @@ function editProject(project: Project, change: Exclude<ProjectChange, { op: "cre
 			return { ...project, steps: project.steps.map(step => (step.id === change.stepId ? { ...step, done: change.done } : step)) };
 		case "edit-step":
 			return { ...project, steps: project.steps.map(step => (step.id === change.stepId ? { ...step, text: change.text } : step)) };
+		case "set-step-description":
+			return {
+				...project,
+				steps: project.steps.map(step => {
+					if (step.id !== change.stepId) return step;
+					const { description: _, ...bare } = step;
+					return change.description ? { ...bare, description: change.description } : bare;
+				}),
+			};
 		case "remove-step":
 			return { ...project, steps: project.steps.filter(step => step.id !== change.stepId && step.parentId !== change.stepId) };
 		case "restore-steps":
@@ -267,9 +290,11 @@ export function briefText(project: Project, sessionId: string): string {
 		lines.push("", `Plan (${project.steps.filter(step => step.done).length} of ${project.steps.length} done${nested}):`);
 		const numbers = stepNumbers(project.steps);
 		lines.push(
-			...project.steps.map(step => {
+			...project.steps.flatMap(step => {
 				const taken = !step.done && step.sessionId ? ` (${author(step.sessionId, sessionId)} works on it)` : "";
-				return `${step.parentId === undefined ? "" : "   "}${numbers.get(step.id)}. [${step.done ? "x" : " "}] ${step.text}${taken}`;
+				const indent = step.parentId === undefined ? "" : "   ";
+				const line = `${indent}${numbers.get(step.id)}. [${step.done ? "x" : " "}] ${step.text}${taken}`;
+				return step.description ? [line, ...step.description.split("\n").map(each => `${indent}     ${each}`)] : [line];
 			}),
 		);
 	} else lines.push("", "Plan: no steps yet.");
@@ -288,7 +313,7 @@ export function briefText(project: Project, sessionId: string): string {
 
 /** What a brief's reader would miss if it changed: the project, its name, goal, and decisions, and its plan's steps, less whether each is done and who works on it. */
 const briefShape = (project: Project): string =>
-	JSON.stringify([project.id, project.name, project.goal, project.decisions, project.steps.map(step => [step.id, step.text, step.parentId ?? null])]);
+	JSON.stringify([project.id, project.name, project.goal, project.decisions, project.steps.map(step => [step.id, step.text, step.description ?? null, step.parentId ?? null])]);
 
 const logKey = (entry: LogEntry): string => JSON.stringify([entry.at, entry.sessionId ?? null, entry.text]);
 

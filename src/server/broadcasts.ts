@@ -29,6 +29,8 @@ export interface BroadcastDeps {
 	onRosterPush(): void;
 	/** Runs on each roster push, whether or not a socket listens: the waits on live sessions read the rows then. */
 	onRosterChange(): void;
+	/** Runs on each push of a registered list, whether or not a socket listens or the list changed: the checks that read a list run then. */
+	onListPush(kind: ListKind): void;
 	/** Saves which dashboard sessions run now, and whether each one's turn runs. */
 	saveRunning(): void;
 }
@@ -103,6 +105,7 @@ export class Broadcasts {
 
 	/** Publish a registered whole list only when its message changed; a changed scheduled list also pushes the roster, whose rows show the sends their sessions wait on. */
 	pushList(kind: ListKind): void {
+		this.#deps.onListPush(kind);
 		if (this.#publishChanged(kind, this.#deps.lists.message(kind)) && kind === "scheduled") this.pushRoster();
 	}
 

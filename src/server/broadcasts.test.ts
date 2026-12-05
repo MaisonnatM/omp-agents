@@ -79,6 +79,7 @@ function setup(initial: PastSession[]) {
 		subscriberCount: () => listeners,
 		onRosterPush: () => {},
 		onRosterChange: () => void rosterChanges++,
+		onListPush: () => {},
 		saveRunning: () => {},
 	});
 	const sent: ServerMsg[] = [];
