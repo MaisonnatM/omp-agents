@@ -3,7 +3,7 @@ import type { View } from "../src/shared/sessions";
 import type { PaletteEvent, PaletteState } from "./command-palette";
 import { followMouseHistoryButtons, goInHistory, useWindowHistory } from "./window-history";
 import { MODULE_LIST, type WebModuleId } from "./modules";
-import { adjacentSession, closePane, type Layout, type Page, type SettingsRoute, type SidebarTab } from "./routing";
+import { adjacentSession, closePane, type Layout, nextWaitingSession, type Page, type SettingsRoute, type SidebarTab } from "./routing";
 import { type ShortcutHandler, type ShortcutHandlers, type ShortcutId, useShortcuts } from "./shortcuts";
 
 const dialogOpen = (): boolean => document.querySelector('[role="dialog"], [role="alertdialog"]') !== null;
@@ -18,6 +18,8 @@ export interface PageShortcutInput {
 	/** The views of the Sessions tab, in order, and the focused one: what the session shortcuts step through, and ⌥1 to ⌥9 count. */
 	listed: View[];
 	view: View | null;
+	/** The instance ids of the live sessions that wait on you, as `needsYou` says. */
+	waiting: ReadonlySet<string>;
 	/** The sidebar tabs of the modules turned off; their shortcuts and commands do not apply. */
 	absentTabs: ReadonlySet<SidebarTab>;
 	/** The right sidebar has a session to show. */
@@ -74,6 +76,12 @@ export function usePageShortcuts(input: PageShortcutInput): ReadonlySet<Shortcut
 			getStarted: () => latest.current.navigate({ kind: "get-started" }),
 			previousSession: () => step(-1),
 			nextSession: () => step(1),
+			nextWaiting: () => {
+				const { listed, view, waiting, open } = latest.current;
+				const next = nextWaitingSession(listed, view, waiting);
+				if (!next) return false;
+				open(next, "replace");
+			},
 			jumpToSession: key => {
 				const { listed, open } = latest.current;
 				const next = listed[key];
@@ -154,6 +162,7 @@ export function usePageShortcuts(input: PageShortcutInput): ReadonlySet<Shortcut
 	useShortcuts(handlers);
 	useEffect(followMouseHistoryButtons, []);
 	const { absentTabs, hasDetails } = input;
+	const hasWaiting = input.waiting.size > 0;
 	const canOpenPullRequest = input.openPullRequest !== null;
 	const canSetGoal = input.setGoal !== null;
 	const canMaximize = input.page === null && input.layout.panes.length > 1;
@@ -165,13 +174,14 @@ export function usePageShortcuts(input: PageShortcutInput): ReadonlySet<Shortcut
 				// A sidebar tab's shortcut has the tab's id.
 				...(absentTabs satisfies ReadonlySet<ShortcutId>),
 				...(hasDetails ? [] : ["detailsSidebar" as const, "detailsBrowser" as const]),
+				...(hasWaiting ? [] : ["nextWaiting" as const]),
 				...(canMaximize ? [] : ["maximizePane" as const]),
 				...(canOpenPullRequest ? [] : ["openPullRequest" as const]),
 				...(canSetGoal ? [] : ["setGoal" as const]),
 				...(canGoBack ? [] : ["back" as const]),
 				...(canGoForward ? [] : ["forward" as const]),
 			]),
-		[absentTabs, hasDetails, canMaximize, canOpenPullRequest, canSetGoal, canGoBack, canGoForward],
+		[absentTabs, hasDetails, hasWaiting, canMaximize, canOpenPullRequest, canSetGoal, canGoBack, canGoForward],
 	);
 	return unavailable;
 }

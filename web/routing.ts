@@ -524,3 +524,19 @@ export function adjacentSession(listed: View[], current: View | null, step: 1 | 
 	if (at < 0) return (step > 0 ? listed[0] : listed.at(-1)) ?? null;
 	return listed[at + step] ?? null;
 }
+
+/**
+ * The first live session after the focused view's row in `listed` (the sidebar's sessions, in order) whose instance id
+ * is in `waiting`, wrapping past the last row, or `null` when no other row waits on you. A subagent stands for its
+ * session's row, and from a view the sidebar does not list the search starts at the first row.
+ */
+export function nextWaitingSession(listed: View[], current: View | null, waiting: ReadonlySet<string>): View | null {
+	const row = current?.kind === "live" ? { ...current, agentId: null } : current;
+	const at = listed.findIndex(view => sameView(view, row));
+	const others = at < 0 ? listed.length : listed.length - 1;
+	for (let offset = 1; offset <= others; offset++) {
+		const view = listed[(at + offset) % listed.length]!;
+		if (view.kind === "live" && waiting.has(view.instanceId)) return view;
+	}
+	return null;
+}

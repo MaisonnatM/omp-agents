@@ -50,6 +50,7 @@ import { defaultCwd, type WindowScope, workspaceSession, workspaceSwitch } from 
 import { useSidebarTabs } from "./sidebar-tabs";
 import { refusedStart, startOf } from "./starts";
 import { type ShownThread, shownThreads } from "./threads";
+import { needsYou } from "./attention";
 import { useAttention } from "./use-attention";
 import { useDashboard } from "./use-dashboard";
 import { useFocusedSession } from "./use-focused-session";
@@ -187,12 +188,14 @@ export function App() {
 	// The command menu's **Open pull request** acts on the focused pane's session while the panes show and that session's branch can take a pull request, as `offeredPrompt` says.
 	const openPullRequest = useOpenPullRequest(page ? null : focused.view, focused.host, request);
 	const focusedGoal = page === null && focused.view?.kind === "live" && focused.view.agentId === null && focused.host?.source === "dashboard" && focused.host.goal.kind !== "off" && focused.host.control.phase === "live" && !focused.host.control.readOnly ? focused.host : null;
+	const waiting = useMemo(() => new Set(state.hosts.filter(needsYou).map(host => host.instanceId)), [state.hosts]);
 	const unavailable = usePageShortcuts({
 		page,
 		layout,
 		maximized,
 		settings,
 		listed: sessions.listed,
+		waiting,
 		view: focused.view,
 		absentTabs,
 		hasDetails: detailsView !== null,
