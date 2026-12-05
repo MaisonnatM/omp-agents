@@ -6,7 +6,7 @@ import type { Workspace } from "../../src/shared/workspaces";
 import { SidebarGroup, SidebarGroupAction, SidebarGroupActions, SidebarGroupLabel, SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "@/components/ui/sidebar";
 import { QUICK_TOOLTIP_DELAY, Tooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
-import { needsYou, type RowStatus, rollupStatus } from "../attention";
+import { groupAttention, type GroupAttention, needsYou, ROLLUP_LABELS, type Rollup } from "../attention";
 import { workspaceName } from "../../src/shared/workspaces";
 import { ALL_WORKSPACES, sessionsWaiting } from "../labels";
 import { pastRows, type ProjectGroup, type RosterFolder, rosterFolders, rowPlacement, type SidebarSessions, type WorkspaceGroup, workspaceOf } from "../sessions";
@@ -42,21 +42,20 @@ interface SidebarWorkspacePickerProps {
 	onPick: (cwd: string | null) => void;
 }
 
-/** The live sessions of each workspace, by its directory. */
-function hostsByWorkspace(hosts: RosterHost[]): Map<string, RosterHost[]> {
-	const groups = new Map<string, RosterHost[]>();
-	for (const host of hosts) {
-		const { cwd } = workspaceOf(host);
-		const group = groups.get(cwd);
-		if (group) group.push(host);
-		else groups.set(cwd, [host]);
-	}
-	return groups;
+/** What each workspace's label shows of its live sessions, by its directory. */
+function workspaceAttention(hosts: RosterHost[]): Map<string, GroupAttention> {
+	return new Map([...Map.groupBy(hosts, host => workspaceOf(host).cwd)].map(([cwd, group]) => [cwd, groupAttention(group)]));
 }
 
-/** How many sessions wait on you in each workspace, and the most urgent status of its sessions, by its directory. */
-function workspaceAttention(hosts: RosterHost[]): Map<string, { waiting: number; rollup: RowStatus | null }> {
-	return new Map([...hostsByWorkspace(hosts)].map(([cwd, group]) => [cwd, { waiting: group.filter(needsYou).length, rollup: rollupStatus(group) }]));
+/** A group's most urgent status as a dot, with its words in a tooltip. */
+function RollupDot({ rollup }: { rollup: Rollup }) {
+	return (
+		<Tooltip content={ROLLUP_LABELS[rollup]} side="right">
+			<span className="flex shrink-0">
+				<StatusDot status={rollup} label={ROLLUP_LABELS[rollup]} />
+			</span>
+		</Tooltip>
+	);
 }
 
 /** A count after a label, with its words for a screen reader; nothing at zero. */
@@ -117,7 +116,7 @@ function SidebarWorkspacePicker({ workspaces, hosts, onPick }: SidebarWorkspaceP
 								label: (
 									<span className="flex min-w-0 flex-1 items-center gap-2">
 										{item.label}
-										{shown?.rollup && <StatusDot status={shown.rollup} />}
+										{shown?.rollup && <RollupDot rollup={shown.rollup} />}
 										<WaitingPill count={shown?.waiting ?? 0} />
 									</span>
 								),
@@ -144,15 +143,14 @@ interface WorkspaceFolderProps {
 
 /** A workspace in the roster: a folder of its session rows, or with none its name alone. Folded, its label shows the most urgent status of its sessions. */
 function WorkspaceFolder({ folder: { group, rows }, name, open, onOpenChange, children }: WorkspaceFolderProps) {
-	const waiting = group.hosts.filter(needsYou).length;
-	const rollup = open ? null : rollupStatus(group.hosts);
+	const { waiting, rollup } = groupAttention(group.hosts);
 	return (
 		<SidebarGroup className="group/workspace py-0" collapsible={rows > 0} open={open} onOpenChange={onOpenChange}>
 			<SidebarGroupLabel icon={rows > 0 && open ? IconFolderOpen : IconFolder1} className="h-7 text-[13px] text-foreground/85 hover:text-foreground">
 				<Tooltip content={group.workspace.cwdDisplay} side="right">
 					<span className="min-w-0 truncate">{name}</span>
 				</Tooltip>
-				{rollup && <StatusDot status={rollup} />}
+				{!open && rollup && <RollupDot rollup={rollup} />}
 				<WaitingPill count={waiting} />
 			</SidebarGroupLabel>
 			{rows > 0 && (

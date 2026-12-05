@@ -34,9 +34,10 @@ export const statusLabel = (status: Status): string => DOTS[status].label;
 /** Whether `status` draws a dot; a running agent's draws none. */
 export const drawsDot = (status: Status): boolean => DOTS[status].className !== null;
 
-/** Exactly the dot's width: its halo spills into the row's gap rather than widening it. */
-export function StatusDot({ status }: { status: Status }) {
-	const { label, className } = DOTS[status];
+/** Exactly the dot's width: its halo spills into the row's gap rather than widening it. `label` replaces the status's words, as for a group's dot. */
+export function StatusDot({ status, label: words }: { status: Status; label?: string }) {
+	const { className } = DOTS[status];
+	const label = words ?? DOTS[status].label;
 	// `sr-only` is absolutely positioned, so the row's flex gap skips it and the title sits flush.
 	if (className === null) return <span className="sr-only">{label}</span>;
 	return (

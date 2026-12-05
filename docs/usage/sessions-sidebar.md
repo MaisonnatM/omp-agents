@@ -26,6 +26,7 @@
 - The dot before each session shows when it waits on you.
   A working session shows a muted dot, which pulses unless your system reduces motion; blue means a finished turn you have not read, **ready for review**; amber means a question waits for an answer; a session you have read shows none.
   The same dots show wherever a running session is named: on a pull request's sessions, in the command menu, and in a pull request's linked sessions.
+  A folded workspace, and each workspace in the **Workspaces** menu, shows one dot for its most urgent session: amber before blue before the working dot; pointing at it says what it means.
   A session waiting on its subagents shows no dot, even when its turn has ended, and its row's tooltip says **waiting on subagents**.
   A session whose turn ended to wait on a scheduled check, a `schedule_follow_up` send, a scheduled continue, or a pull request it watches, drops the blue dot, raises no notice, and the idle stop leaves it running; its tooltip says **waiting on a scheduled check**.
   One waiting on a send shows a calendar clock, and its tooltip says when the send goes out.

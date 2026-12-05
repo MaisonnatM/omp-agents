@@ -1,7 +1,7 @@
 import { fromPartial } from "@total-typescript/shoehorn";
 import { describe, expect, test } from "bun:test";
 import type { AgentRow, HostStatus, RosterHost, UnreadTurn, UserRequest } from "../src/shared/sessions";
-import { type Attention, attend, needsYou, rollupStatus, shownViews, unreadShown, waitOf } from "./attention";
+import { type Attention, attend, groupAttention, needsYou, shownViews, unreadShown, waitOf } from "./attention";
 
 const host = (
 	instanceId: string,
@@ -31,17 +31,22 @@ describe("needsYou", () => {
 	});
 });
 
-describe("rollupStatus", () => {
-	test("shows a question over an unread turn, an unread turn over work, and nothing for sessions at rest", () => {
+describe("groupAttention", () => {
+	test("counts the sessions that wait on you and shows a question over an unread turn, an unread turn over work, nothing at rest", () => {
 		const asks = host("asks", "needs-input", { requests: [ask("r1", "Which branch?")] });
 		const done = host("done", "idle", { unread: { at: 1, reply: "Done." } });
 		const works = host("works", "working");
 		const read = host("read", "idle");
-		expect(rollupStatus([works, done, asks, read])).toBe("needs-input");
-		expect(rollupStatus([works, done, read])).toBe("unread");
-		expect(rollupStatus([read, works])).toBe("working");
-		expect(rollupStatus([read])).toBe(null);
-		expect(rollupStatus([])).toBe(null);
+		expect(groupAttention([works, done, asks, read])).toEqual({ waiting: 2, rollup: "needs-input" });
+		expect(groupAttention([works, done, read])).toEqual({ waiting: 1, rollup: "unread" });
+		expect(groupAttention([read, works])).toEqual({ waiting: 0, rollup: "working" });
+		expect(groupAttention([read])).toEqual({ waiting: 0, rollup: null });
+		expect(groupAttention([])).toEqual({ waiting: 0, rollup: null });
+	});
+
+	test("a session waiting on its subagents neither waits on you nor shows", () => {
+		const waits = host("waits", "idle", { unread: { at: 1, reply: "Spawned." }, agents: [subagent("running")] });
+		expect(groupAttention([waits])).toEqual({ waiting: 0, rollup: null });
 	});
 });
 
