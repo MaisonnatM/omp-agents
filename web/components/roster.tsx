@@ -9,7 +9,7 @@ import { QUICK_TOOLTIP_DELAY, Tooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { groupAttention, type GroupAttention, needsYou, ROLLUP_LABELS, type Rollup } from "../attention";
 import { workspaceName } from "../../src/shared/workspaces";
-import { ALL_WORKSPACES, age, REMOTE_READ_ONLY, sessionsWaiting } from "../labels";
+import { ALL_WORKSPACES, age, sessionsWaiting } from "../labels";
 import { type MachineGroup, pastRows, type ProjectGroup, type RosterFolder, rosterFolders, rowPlacement, type SidebarSessions, type WorkspaceGroup, workspaceOf } from "../sessions";
 import { shortcutLabels, useShortcuts } from "../shortcuts";
 import { useStoredKeys, useStoredState } from "../stored-state";
@@ -168,20 +168,22 @@ interface MachineFolderProps {
 	group: MachineGroup;
 	open: boolean;
 	onOpenChange: () => void;
+	/** The views the panes show, which mark the row whose session is open. */
+	layout: View[];
 }
 
 /**
- * A paired machine in the roster: its name over its sessions, which are read only here, as its name's tooltip says.
+ * A paired machine in the roster: its name over its sessions, which open here through this computer.
  * Folded, its label shows the most urgent status of its sessions; offline, an amber badge and how long since they were last heard.
  */
-function MachineFolder({ group: { machine, hosts }, open, onOpenChange }: MachineFolderProps) {
+function MachineFolder({ group: { machine, hosts }, open, layout, onOpenChange }: MachineFolderProps) {
 	useMinute();
 	const { waiting, rollup } = groupAttention(hosts);
 	const lastSeenAt = machine.lastSeenAt === null ? null : Date.parse(machine.lastSeenAt);
 	return (
 		<SidebarGroup className="py-0" collapsible open={open} onOpenChange={onOpenChange}>
 			<SidebarGroupLabel icon={IconImac} className="h-7 text-[13px] text-foreground/85 hover:text-foreground">
-				<Tooltip content={lastSeenAt === null ? REMOTE_READ_ONLY : `${REMOTE_READ_ONLY} Last seen ${age(lastSeenAt)} ago.`} side="right">
+				<Tooltip content={lastSeenAt === null ? machine.name : `${machine.name}, last seen ${age(lastSeenAt)} ago.`} side="right">
 					<span className="min-w-0 truncate">{machine.name}</span>
 				</Tooltip>
 				{lastSeenAt !== null && (
@@ -192,9 +194,9 @@ function MachineFolder({ group: { machine, hosts }, open, onOpenChange }: Machin
 				{!open && rollup && <RollupDot rollup={rollup} />}
 				<WaitingPill count={waiting} />
 			</SidebarGroupLabel>
-			<SidebarMenu aria-label={`omp sessions on ${machine.name}, read only`} className="ml-[15px] w-auto gap-px border-l border-border pl-1">
+			<SidebarMenu aria-label={`omp sessions on ${machine.name}`} className="ml-[15px] w-auto gap-px border-l border-border pl-1">
 				{hosts.map(host => (
-					<RemoteHostRow key={host.instanceId} host={host} />
+					<RemoteHostRow key={host.instanceId} host={host} placement={rowPlacement(layout, { kind: "live", instanceId: host.instanceId, agentId: null })} />
 				))}
 			</SidebarMenu>
 		</SidebarGroup>
@@ -477,7 +479,7 @@ export function Roster({ workspaces, hosts, lists, projects, pinnedIds, groups, 
 			{!filtering &&
 				machines.map(group => {
 					const key = `machine:${group.machine.id}`;
-					return <MachineFolder key={key} group={group} open={!collapsed.has(key)} onOpenChange={() => toggleGroup(key)} />;
+					return <MachineFolder key={key} group={group} open={!collapsed.has(key)} layout={open} onOpenChange={() => toggleGroup(key)} />;
 				})}
 			{routineCount > 0 && (
 				<SidebarGroup collapsible open={!collapsed.has("routines")} onOpenChange={() => toggleGroup("routines")}>

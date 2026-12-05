@@ -22,9 +22,9 @@ import { beginStart, dismissSettled, dismissTrust, dropHidden, failStart, pendin
 
 export interface DashboardState extends PaneNavigation {
 	connected: boolean;
-	/** This computer's live sessions; a paired machine's are in {@link remoteHosts}, so nothing that opens, ends, or mentions a session sees them. */
+	/** This computer's live sessions; a paired machine's are in {@link remoteHosts}, so the Board, alerts, and mentions never see them. */
 	hosts: RosterHost[];
-	/** The paired machines' live sessions, read only here, which only the roster's machine folders and the Inbox list. */
+	/** The paired machines' live sessions, which the roster's machine folders and the Inbox list and a pane opens through this computer. */
 	remoteHosts: RosterHost[];
 	rosterError: string | null;
 	/** Sessions without a live host, newest first. */
@@ -198,7 +198,9 @@ export function reduce(state: DashboardState, action: Action): DashboardState {
 			const isRemote = (id: string): boolean => splitRemoteId(id) !== null;
 			const hosts = applyDelta(state.hosts, action.reset, action.hosts.filter(host => !host.machine), host => host.instanceId, action.removed.filter(id => !isRemote(id))).filter(host => !(host.control.phase === "live" && host.control.readOnly));
 			const remoteHosts = applyDelta(state.remoteHosts, action.reset, action.hosts.filter(host => host.machine), host => host.instanceId, action.removed.filter(isRemote));
-			return { ...state, hosts, remoteHosts, rosterError: action.error, lastHosts: rememberHosts(state.lastHosts, hosts, state.layout), models: liveModels(state.models, hosts) };
+			// A paired machine's session opens in a pane too, which keeps its row and models like this computer's own.
+			const shown = remoteHosts.length > 0 ? [...hosts, ...remoteHosts] : hosts;
+			return { ...state, hosts, remoteHosts, rosterError: action.error, lastHosts: rememberHosts(state.lastHosts, shown, state.layout), models: liveModels(state.models, shown) };
 		}
 		case "past":
 			// A sorted copy: sorting applyDelta's list in place would move rows under the index it keeps for the next delta, which then overwrites the wrong row.
@@ -217,7 +219,7 @@ export function reduce(state: DashboardState, action: Action): DashboardState {
 		case "usage":
 			return { ...state, usage: { plans: action.plans, error: action.error } };
 		case "models":
-			if (!state.hosts.some(host => host.instanceId === action.instanceId)) return state;
+			if (!state.hosts.some(host => host.instanceId === action.instanceId) && !state.remoteHosts.some(host => host.instanceId === action.instanceId)) return state;
 			return { ...state, models: new Map(state.models).set(action.instanceId, { data: { models: action.models }, error: action.error }) };
 		case "module":
 			return { ...state, modules: { ...state.modules, [action.id]: action.value } };

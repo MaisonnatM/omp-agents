@@ -136,7 +136,7 @@ interface InboxActionsProps {
 	menu?: boolean;
 }
 
-/** `item`'s actions: **Archive session** on this computer's session, none on a paired machine's, which is read only here; **Clear** on a program; on a pull request, its move's quick action, **Approve**, **Merge**, and with `menu` every quick action that applies. */
+/** `item`'s actions: **Archive session** on this computer's session, none on a paired machine's, which archives on its own page; **Clear** on a program; on a pull request, its move's quick action, **Approve**, **Merge**, and with `menu` every quick action that applies. */
 export function InboxActions({ item, onArchive, onClear, menu = false }: InboxActionsProps) {
 	switch (item.kind) {
 		case "session":

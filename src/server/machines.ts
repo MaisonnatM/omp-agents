@@ -6,8 +6,8 @@ import { hostname } from "node:os";
 import { JsonFile } from "../fs";
 import { errorText, isNonEmpty, isObject } from "../json";
 import { machinesFile } from "../paths";
-import { toDeviceName } from "../shared/access";
-import type { MachineView } from "../shared/machines";
+import { MEDIA_KEY_PARAM, toDeviceName } from "../shared/access";
+import { isMachineMediaUrl, type MachineView } from "../shared/machines";
 import type { RosterHost } from "../shared/sessions";
 import { MachineLink } from "./machine-link";
 
@@ -97,6 +97,8 @@ export class Machines {
 	/** Each machine's link, by id. */
 	readonly #links = new Map<string, MachineLink>();
 	#started = false;
+	/** Where every link hands the frames its machine sends past the roster: the relay, once it {@link listen}s. */
+	#onFrame: (machineId: string, frame: Record<string, unknown>) => void = () => {};
 
 	/** `build` is the page build this server serves, which a machine must serve too; `onChange` runs when a machine's state or rows change, so the roster pushes them. */
 	constructor(
@@ -118,6 +120,31 @@ export class Machines {
 	/** Every machine's sessions as the roster merges them, with namespaced ids and `machine` set. */
 	hosts(): RosterHost[] {
 		return [...this.#links.values()].flatMap(link => link.rows());
+	}
+
+	/** Machine `id`'s link, `null` once it is not in the list. */
+	link(id: string): MachineLink | null {
+		return this.#links.get(id) ?? null;
+	}
+
+	/** Hands `handle` every frame a machine sends past its roster, with the machine's id. */
+	listen(handle: (machineId: string, frame: Record<string, unknown>) => void): void {
+		this.#onFrame = handle;
+	}
+
+	/**
+	 * Machine `id`'s own image or video at `url`, its `/api/image?…` or `/api/media?…`, fetched with the media key its
+	 * pairing gave this computer, so the page never talks to the machine; refused while the machine is not online.
+	 */
+	async media(id: string, url: string): Promise<Response> {
+		const record = this.#find(id);
+		if (!isMachineMediaUrl(url)) throw new MachineError(400, "Expected a machine's /api/image or /api/media address");
+		const link = this.#links.get(id);
+		const refusal = link ? link.refusal() : `${record.name} is offline`;
+		if (refusal !== null) throw new MachineError(503, refusal);
+		const answer = await fetch(`${record.url}${url}&${MEDIA_KEY_PARAM}=${encodeURIComponent(record.mediaKey)}`);
+		// Only the type goes on: none of the machine's other headers, such as a cookie, reaches the page.
+		return new Response(answer.body, { status: answer.status, headers: { "content-type": answer.headers.get("content-type") ?? "application/octet-stream" } });
 	}
 
 	/** Pairs with the machine at `url` through its one-time `code`, keeps it as `name`, and connects its link, answering once the link knows the machine's state. */
@@ -167,7 +194,9 @@ export class Machines {
 	}
 
 	#linkFor({ id, name, url, token }: MachineRecord): MachineLink {
-		return new MachineLink({ id, name }, url, token, this.build, this.onChange);
+		const link = new MachineLink({ id, name }, url, token, this.build, this.onChange);
+		link.onFrame = frame => this.#onFrame(id, frame);
+		return link;
 	}
 
 	#find(id: string): MachineRecord {

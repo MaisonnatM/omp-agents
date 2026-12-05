@@ -1,5 +1,6 @@
 import { type KeyboardEvent, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { splitRemoteId } from "../../src/shared/machines";
 import type { ModelOption } from "../../src/shared/models";
 import type { Delivery, LiveView, RosterHost } from "../../src/shared/sessions";
 import type { ContextAction } from "../../src/shared/session-controls";
@@ -133,9 +134,11 @@ function LiveConversation({
 	const switchable = subject.kind === "session" ? subject.switchable : null;
 	const thinking = shown?.thinkingLevel ?? null;
 	const instanceId = view.instanceId;
+	// A paired machine's session takes prompts, answers, and stops through this computer; what starts or schedules here, forks, threads, moves, dictation, and scheduled sends, stays this computer's own.
+	const remote = splitRemoteId(instanceId) !== null;
 	const { request } = useDashboardActions();
 	const { connected } = useDashboardStatus();
-	const dictation = useDictation({ composer: writable && shown ? { draftKey: liveDraftKey(view), cwd: shown.cwd } : null, text: draft, editorRef, send, connected });
+	const dictation = useDictation({ composer: writable && shown && !remote ? { draftKey: liveDraftKey(view), cwd: shown.cwd } : null, text: draft, editorRef, send, connected });
 	const scheduleSend = useScheduleSend();
 	const editPrompt = useCallback((entryId: string, text: string) => request({ t: "edit-prompt", instanceId, entryId, text }), [instanceId, request]);
 	const completion = useCompletion({
@@ -281,7 +284,7 @@ function LiveConversation({
 						return answerKeys.current(key);
 					},
 					sendLater: () => {
-						if (sessionId === null || !writable || !connected || scheduleBlocked(draft, attachments.files.length) !== null) return false;
+						if (remote || sessionId === null || !writable || !connected || scheduleBlocked(draft, attachments.files.length) !== null) return false;
 						setScheduleOpen(true);
 					},
 					compactContext: () => {
@@ -322,7 +325,7 @@ function LiveConversation({
 			{trajectory ? (
 				<Trajectory view={view} />
 			) : (
-				<Transcript view={view} working={working} fork={fork} onFork={isPrivate ? undefined : onFork} onEdit={switchable ? editPrompt : undefined} empty={empty} threads={isPrivate ? undefined : threads} suggestionSlot={setSuggestionSlot} />
+				<Transcript view={view} working={working} fork={fork} onFork={isPrivate || remote ? undefined : onFork} onEdit={switchable ? editPrompt : undefined} empty={empty} threads={isPrivate || remote ? undefined : threads} suggestionSlot={setSuggestionSlot} />
 			)}
 			{suggestionSlot && createPortal(suggestions.list, suggestionSlot)}
 			<div className="conversation-lane relative px-3 pb-3">
@@ -354,7 +357,7 @@ function LiveConversation({
 						leftSlot={
 							<>
 								{shown &&
-									(switchable ? (
+									(switchable && !remote ? (
 										<DirectoryPicker
 											cwd={shown.cwdDisplay}
 											workspaces={workspaces}
@@ -409,7 +412,7 @@ function LiveConversation({
 										onOpenChange={setContextOpen}
 									/>
 								) : <ContextRing context={shown.context} />)}
-								{sessionId !== null && writable && (
+								{sessionId !== null && writable && !remote && (
 									<ScheduleButton trigger="clock" draft={draft} files={attachments.files.length} disabled={!connected} pending={schedule.pending} onSchedule={schedule.run} open={scheduleOpen} onOpenChange={setScheduleOpen} />
 								)}
 								{writable && <AttachButton onClick={() => openFilePicker()} />}
@@ -427,7 +430,7 @@ function LiveConversation({
 						beforeEditor={
 							<>
 								<DictationRow dictation={dictation} />
-								<ScheduledMessages sessionId={sessionId} onEdit={restoreDraft} />
+								<ScheduledMessages sessionId={remote ? null : sessionId} onEdit={restoreDraft} />
 								<QueuedMessages
 									entries={queued}
 									onSendNow={entry =>

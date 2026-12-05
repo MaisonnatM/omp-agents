@@ -7,7 +7,7 @@ The dashboard shows the same lines in Settings › What's new.
 
 - The sidebar now shows the sessions of each computer in Settings › Machines in a folder named after it.
 - The Inbox lists the sessions of those computers too, naming the computer each one runs on.
-- Sessions on another computer are read only for now.
+- You can now open a session on another computer, read it, send it prompts, answer its questions, and stop it, all from this dashboard.
 - While a computer is offline, its last sessions stay, marked Offline with when it was last seen.
 - A new Machines tab in Settings lists your other computers that run the dashboard. Paste the link from Pair a phone on another computer to add it, then see whether it is online, offline, or needs an update, and rename or remove it.
 - A project's page has a new Start Pilot button, which starts one session that runs the whole project for you.

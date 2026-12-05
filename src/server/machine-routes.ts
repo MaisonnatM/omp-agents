@@ -1,7 +1,7 @@
-/** Settings › Machines' routes: the list without its keys, and the changes, which only this computer's own page makes. */
-import { isNonEmpty, isObject } from "../json";
+/** Settings › Machines' routes: the list without its keys, and the changes, which only this computer's own page makes; and a machine's transcript images, fetched through this server. */
+import { errorText, isNonEmpty, isObject } from "../json";
 import { DEVICE_NAME, DEVICE_NAME_MAX } from "../shared/access";
-import { parsePairingLink } from "../shared/machines";
+import { MACHINE_MEDIA_PATH, parsePairingLink } from "../shared/machines";
 import { answer, fail, type Guards } from "./http";
 import { MachineError, type Machines } from "./machines";
 import type { Routes } from "./route-kit";
@@ -36,9 +36,17 @@ export function parseChange(body: unknown): CheckedChange | string {
 	return SHAPE;
 }
 
-/** The routes, spread into the server's own rather than the route kit's: a paired phone's token, which the kit admits, is refused, as on Phone access's. */
+/** The routes, spread into the server's own rather than the route kit's: a paired phone's token, which the kit admits, is refused, as on Phone access's; a machine's images take the media key, as `/api/media` does. */
 export function machineRoutes(guards: Guards, machines: Machines): Routes {
 	return {
+		[MACHINE_MEDIA_PATH]: {
+			GET: async req => {
+				const refused = guards.admitMedia(req);
+				if (refused) return refused;
+				const params = new URL(req.url).searchParams;
+				return machines.media(params.get("machine") ?? "", params.get("url") ?? "").catch((err: unknown) => (err instanceof MachineError ? fail(err.status, err.message) : fail(502, errorText(err))));
+			},
+		},
 		"/api/machines": {
 			GET: async req => guards.admitMain(req, "Machines") ?? Response.json(machines.list()),
 			PUT: async req => {

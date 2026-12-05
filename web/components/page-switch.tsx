@@ -28,7 +28,7 @@ import { useScheduleSend } from "./scheduled";
 /** The page state's fields the pages read, each the same object until it changes, so a socket update to any other field skips the page. */
 type PageState = Pick<
 	DashboardState,
-	"hosts" | "past" | "lastHosts" | "layout" | "splits" | "models" | "modules" | "routines" | "held" | "workspaceList" | "trustedProjects" | "newSessionCompletions" | "connected" | "rosterError" | "notices"
+	"hosts" | "remoteHosts" | "past" | "lastHosts" | "layout" | "splits" | "models" | "modules" | "routines" | "held" | "workspaceList" | "trustedProjects" | "newSessionCompletions" | "connected" | "rosterError" | "notices"
 >;
 
 interface PageSwitchProps extends PageState {
@@ -55,6 +55,7 @@ interface PageSwitchProps extends PageState {
 export const PageSwitch = memo(function PageSwitch({
 	page,
 	hosts,
+	remoteHosts,
 	past,
 	lastHosts,
 	layout,
@@ -138,6 +139,7 @@ export const PageSwitch = memo(function PageSwitch({
 					<PaneGrid
 						layout={layout}
 						hosts={hosts}
+						remoteHosts={remoteHosts}
 						past={past}
 						lastHosts={lastHosts}
 						models={models}

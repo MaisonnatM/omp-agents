@@ -12,6 +12,7 @@ import { FileTail } from "../tail";
 import type { HeavyFocus } from "./heavy-focus";
 import { TrajectoryTail } from "../trajectory";
 import type { StartingPrompt } from "../transcript";
+import { splitRemoteId } from "../shared/machines";
 import type { ServerMsg } from "../shared/protocol";
 import type { View } from "../shared/sessions";
 
@@ -34,11 +35,13 @@ export const send = (ws: Socket, msg: ServerMsg): void => void ws.send(JSON.stri
 export const viewKey = (view: View): string =>
 	view.kind === "past" ? `past:${view.sessionId}` : `live:${view.instanceId}:${view.agentId ?? ""}`;
 /** Where a view's `items` and `work` go. */
-const viewTopic = (key: string): string => `view:${key}`;
+export const viewTopic = (key: string): string => `view:${key}`;
 /** Where a view's `media` go. */
-const mediaTopic = (key: string): string => `media:${key}`;
+export const mediaTopic = (key: string): string => `media:${key}`;
 /** Where a view's `turns` go. */
-const turnsTopic = (key: string): string => `turns:${key}`;
+export const turnsTopic = (key: string): string => `turns:${key}`;
+/** Whether `view` shows a paired machine's session, whose frames the machine relay publishes: no file here backs it. */
+const remote = (view: View): boolean => view.kind === "live" && splitRemoteId(view.instanceId) !== null;
 
 /** How many views no socket shows keep their tails and trees, the page's own count of views it keeps. */
 const PARKED_VIEWS = 8;
@@ -177,12 +180,12 @@ export class Views {
 			this.#trajectories.delete(key);
 		});
 		this.sync();
-		for (const [key, view] of added) for (const msg of snapshot(view, this.#tails.get(key))) send(ws, msg);
-		for (const [key, view] of addedMedia) for (const msg of mediaSnapshot(view, this.#media.get(key))) send(ws, msg);
+		for (const [key, view] of added) if (!remote(view)) for (const msg of snapshot(view, this.#tails.get(key))) send(ws, msg);
+		for (const [key, view] of addedMedia) if (!remote(view)) for (const msg of mediaSnapshot(view, this.#media.get(key))) send(ws, msg);
 		for (const [key, view] of addedTrajectories) {
 			const tail = this.#trajectories.get(key);
 			// A tail still loading gives none: its first read publishes to every subscriber.
-			if (!tail || tail.loaded) send(ws, { t: "turns", view, reset: true, turns: tail?.turns() ?? [] });
+			if (!remote(view) && (!tail || tail.loaded)) send(ws, { t: "turns", view, reset: true, turns: tail?.turns() ?? [] });
 		}
 	}
 

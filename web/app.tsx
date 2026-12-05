@@ -290,6 +290,7 @@ export function App() {
 																<PageSwitch
 																	page={page}
 																	hosts={state.hosts}
+																	remoteHosts={state.remoteHosts}
 																	past={state.past}
 																	lastHosts={state.lastHosts}
 																	layout={layout}
