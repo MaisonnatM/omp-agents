@@ -11,6 +11,8 @@ import { useStoredState } from "../../stored-state";
 import { onNewTerminalRequest } from "../../terminal-requests";
 import { Separator, useDragSeparator } from "../drag-separator";
 import { Spinner } from "../spinner";
+import { StatusDot } from "../status-dot";
+import { type ProgramStatus, programDotStatus, programStatusSummary } from "./program-status";
 import { LOADING_TABS, readTerminalTabs, type TerminalTabs } from "./terminal-inventory";
 import { closeEndsShell, newTab, nextTabState, type Tab, type TabEvent, tabTerminal } from "./terminal-tab";
 import type { TerminalHandle } from "./terminal-view";
@@ -60,6 +62,17 @@ export function TerminalPanel({ panel, cwd }: TerminalPanelProps) {
 	const [inventory, setInventory] = useState<TerminalTabs>(LOADING_TABS);
 	const [active, setActive] = useState<string | null>(null);
 	const views = useRef(new Map<string, TerminalHandle>());
+	/** Each tab's program status from OSC 7501, kept until it clears, its shell goes, or you look at a finished one. */
+	const [statuses, setStatuses] = useState<ReadonlyMap<string, ProgramStatus>>(new Map());
+	const setStatus = useCallback((key: string, status: ProgramStatus | null): void => {
+		setStatuses(current => {
+			if (status === null && !current.has(key)) return current;
+			const next = new Map(current);
+			if (status === null) next.delete(key);
+			else next.set(key, status);
+			return next;
+		});
+	}, []);
 	const latestCwd = useRef(cwd);
 	latestCwd.current = cwd;
 
@@ -144,10 +157,16 @@ export function TerminalPanel({ panel, cwd }: TerminalPanelProps) {
 		read: (event, start) => clamp(start.value - (event.clientY - start.coordinate)),
 	});
 
-	if (inventory.state === "loading") return null;
 	const tabs = inventory.state === "ready" ? inventory.tabs : [];
 	// A closed tab leaves `active` naming no tab, and the last tab shows instead.
 	const shown = tabs.find(tab => tab.key === active) ?? tabs.at(-1);
+	// A finished program reads unread until its tab shows in the open panel.
+	const seenKey = open && shown && statuses.get(shown.key)?.state === "done" ? shown.key : null;
+	useEffect(() => {
+		if (seenKey) setStatus(seenKey, null);
+	}, [seenKey, setStatus]);
+
+	if (inventory.state === "loading") return null;
 	return (
 		<section ref={section} aria-label="Terminal" hidden={!open} style={{ height: clamp(height) }} className="relative flex shrink-0 flex-col border-t border-border bg-background">
 			<Separator {...events} axis="horizontal" label="Resize the terminal" min={MIN_HEIGHT} max={room()} now={height} className="top-0 left-0 h-3 w-full -translate-y-1/2 cursor-row-resize flex-col select-none" />
@@ -158,12 +177,31 @@ export function TerminalPanel({ panel, cwd }: TerminalPanelProps) {
 						const name = folderName(dir) ?? dir;
 						const selected = tab === shown;
 						const closing = tab.state.phase === "closing";
+						const status = statuses.get(tab.key);
+						const dot = status && programDotStatus(status.state);
+						const summary = status && programStatusSummary(status);
 						return (
 							<div key={tab.key} className={cn("flex shrink-0 items-center rounded-md text-xs", selected ? "bg-muted text-foreground" : "text-muted-foreground hover:bg-muted/60")}>
-								<Tooltip content={dir} delayDuration={QUICK_TOOLTIP_DELAY}>
-									<button type="button" role="tab" aria-selected={selected} onClick={() => setActive(tab.key)} className="max-w-48 truncate rounded-md py-1 pr-1 pl-2 outline-none focus-visible:ring-2 focus-visible:ring-ring">
-										{name}
-										{tab.state.phase === "disconnected" && " (disconnected)"}
+								<Tooltip
+									content={
+										summary ? (
+											<>
+												{dir}
+												<br />
+												{summary}
+											</>
+										) : (
+											dir
+										)
+									}
+									delayDuration={QUICK_TOOLTIP_DELAY}
+								>
+									<button type="button" role="tab" aria-selected={selected} onClick={() => setActive(tab.key)} className="flex max-w-48 items-center gap-1.5 rounded-md py-1 pr-1 pl-2 outline-none focus-visible:ring-2 focus-visible:ring-ring">
+										{dot && <StatusDot status={dot} label={summary} />}
+										<span className="truncate">
+											{name}
+											{tab.state.phase === "disconnected" && " (disconnected)"}
+										</span>
 									</button>
 								</Tooltip>
 								<Tooltip content={closing ? "Ending its shell…" : "Close the terminal, ending its shell"}>
@@ -214,7 +252,11 @@ export function TerminalPanel({ panel, cwd }: TerminalPanelProps) {
 						target={tab.target}
 						active={open && tab === shown}
 						onOpened={terminal => dispatch(tab.key, { t: "opened", terminal })}
-						onClosed={exited => dispatch(tab.key, { t: "closed", exited })}
+						onClosed={exited => {
+							setStatus(tab.key, null);
+							dispatch(tab.key, { t: "closed", exited });
+						}}
+						onStatus={status => setStatus(tab.key, status.state === "clear" ? null : status)}
 					/>
 				))}
 			</Suspense>

@@ -5,6 +5,7 @@ import { type Ref, useEffect, useImperativeHandle, useRef } from "react";
 import { openSocket } from "../../api";
 import { type TerminalClientMsg, type TerminalInfo, type TerminalServerMsg, terminalSocketPath } from "../../../src/shared/terminals";
 import { IS_MAC } from "../../shortcuts";
+import { PROGRAM_STATUS_OSC, type ProgramStatus, parseProgramStatus } from "./program-status";
 import { terminalSender } from "./terminal-socket";
 
 /** VS Code's ANSI colors, light and dark: xterm's own suit only a dark background. */
@@ -62,6 +63,8 @@ interface TerminalViewProps {
 	onOpened: (terminal: TerminalInfo) => void;
 	/** The shell exited, or the server hung up without saying. */
 	onClosed: (exited: boolean) => void;
+	/** A program in the shell reported its root status with OSC 7501; child records stay out. */
+	onStatus: (status: ProgramStatus) => void;
 	ref: Ref<TerminalHandle>;
 }
 
@@ -71,11 +74,11 @@ export interface TerminalHandle {
 }
 
 /** One tab's xterm, joined to its shell by a `/ws/terminal` socket for as long as the tab stays mounted. */
-export function TerminalView({ target, active, onOpened, onClosed, ref }: TerminalViewProps) {
+export function TerminalView({ target, active, onOpened, onClosed, onStatus, ref }: TerminalViewProps) {
 	const box = useRef<HTMLDivElement>(null);
 	const xterm = useRef<{ terminal: Terminal; fit: FitAddon; send: (msg: TerminalClientMsg) => void } | null>(null);
-	const latest = useRef({ onOpened, onClosed });
-	latest.current = { onOpened, onClosed };
+	const latest = useRef({ onOpened, onClosed, onStatus });
+	latest.current = { onOpened, onClosed, onStatus };
 
 	useEffect(() => {
 		const element = box.current!;
@@ -108,6 +111,12 @@ export function TerminalView({ target, active, onOpened, onClosed, ref }: Termin
 		};
 		const input = terminal.onData(data => ws.readyState === WebSocket.OPEN && ws.send(encoder.encode(data)));
 		const resize = terminal.onResize(({ cols, rows }) => send({ t: "resize", cols, rows }));
+		// The handler claims every 7501 sequence, so a discarded report or a `?` query never reaches the screen.
+		const status = terminal.parser.registerOscHandler(PROGRAM_STATUS_OSC, body => {
+			const report = parseProgramStatus(body);
+			if (report && report.id === undefined) latest.current.onStatus(report);
+			return true;
+		});
 
 		const sized = new ResizeObserver(() => {
 			if (element.clientWidth > 0 && element.clientHeight > 0) fit.fit();
@@ -122,6 +131,7 @@ export function TerminalView({ target, active, onOpened, onClosed, ref }: Termin
 			sized.disconnect();
 			input.dispose();
 			resize.dispose();
+			status.dispose();
 			ws.onclose = null;
 			ws.close();
 			terminal.dispose();
