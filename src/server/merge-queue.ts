@@ -15,6 +15,8 @@ import { isQueuedMerge, type MergeQueueChange, type QueuedMerge, type QueuedPull
 import type { MergeMethod } from "../shared/source-control";
 import { SerialLane } from "../serial-lane";
 
+/** How often the merge queue looks at the pull requests it waits on: checks take minutes, and a click shows its first step at once. */
+export const MERGE_QUEUE_TICK_MS = 15_000;
 /** How long a change the queue asked GitHub for may not show in its reads, before the queue asks for it again. */
 const SETTLE_MS = 60_000;
 /** The most steps one look takes, which bounds the GitHub calls of one tick whatever its reads say. */

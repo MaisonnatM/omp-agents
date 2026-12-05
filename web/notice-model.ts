@@ -21,7 +21,8 @@ export type NoticeFace =
 	| { kind: "warning" }
 	| { kind: "provider"; provider: string; window: "plan" | "credits" }
 	| { kind: "move"; move: YourMove; person: { name: string; avatarUrl: string | null } | null }
-	| { kind: "slack"; person: { name: string; avatarUrl: string | null } };
+	| { kind: "slack"; person: { name: string; avatarUrl: string | null } }
+	| { kind: "done" };
 
 /**
  * A notice's button: **Update** (`updating` while the update runs, and `ready` when it may run: before the update, and again after it failed), **Merge**,
@@ -183,6 +184,17 @@ export function presentNotice(notice: Notice, now: number): NoticePresentation {
 				link: { href: notice.projectId === null ? `#${notice.module}` : hashForProject(notice.projectId), external: false },
 				face: { kind: "warning" },
 				// An agent sent it, often while you look elsewhere.
+				toast: { kind: "news", duration: Infinity },
+			};
+		case "project-done":
+			return {
+				...NEWS,
+				source: "sessions",
+				headline: `Project “${notice.name}” is done`,
+				preview: "Every step of its plan is done.",
+				link: { href: hashForProject(notice.projectId), external: false },
+				face: { kind: "done" },
+				// You asked for it, and the last step is often ticked by an agent while you look elsewhere.
 				toast: { kind: "news", duration: Infinity },
 			};
 		case "private-deleting":

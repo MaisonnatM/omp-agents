@@ -12,7 +12,7 @@ import type { RosterHost } from "../shared/sessions";
 import { waitingOnYou } from "../slack-messages";
 import type { PullRequestList } from "../shared/github";
 import type { InterruptedSessions } from "./interrupted";
-import type { NoticeSources } from "./notices";
+import { doneProjectsOf, type NoticeSources } from "./notices";
 import { pullRequestSightings, SLACK_SCOPE, slackSightings, type TriggerWatch } from "./routine-triggers";
 import { sessionRunTurn } from "./routine-turns";
 import type { RoutinesFile } from "./routines-file";
@@ -20,6 +20,7 @@ import type { SelfUpdate } from "./self-update";
 import type { SessionFiles } from "./session-files";
 import type { UsagePoll } from "./usage-poll";
 import type { PrivateDeleting, SetAsideChange } from "../shared/notices";
+import type { Project } from "../shared/projects";
 
 /** The dashboard's parts the bell's checks read. */
 export interface NoticeSourcesDeps {
@@ -40,6 +41,8 @@ export interface NoticeSourcesDeps {
 	privateDeletes(): PrivateDeleting[];
 	/** The agents' changes the modules' inboxes set aside since the server started. */
 	setAsides(): SetAsideChange[];
+	/** Every project, archived ones too. */
+	projects(): readonly Project[];
 }
 
 export function noticeSources(deps: NoticeSourcesDeps): NoticeSources {
@@ -91,6 +94,7 @@ export function noticeSources(deps: NoticeSourcesDeps): NoticeSources {
 		rebaseStops: () => deps.keepRebased.stops,
 		privateDeletes: deps.privateDeletes,
 		setAsides: deps.setAsides,
+		doneProjects: () => doneProjectsOf(deps.projects()),
 		now: Date.now,
 	};
 }

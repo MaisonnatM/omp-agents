@@ -46,8 +46,8 @@ import { focusFile, HeavyFocus } from "./heavy-focus";
 import { liveUpdateHandler } from "./live-update";
 import { Loops, repeat } from "./loops";
 import type { MergeCleanup } from "./merge-cleanup";
-import type { MergeQueue } from "./merge-queue";
-import { ACTIVITY_KINDS, DASHBOARD_KINDS, HEALTH_KINDS, MAX_SET_ASIDES, Notices, PRIVATE_KINDS, PROVIDER_KINDS, REBASE_KINDS, SET_ASIDE_KINDS, STOPPED_KINDS, UPDATE_KINDS } from "./notices";
+import { MERGE_QUEUE_TICK_MS, type MergeQueue } from "./merge-queue";
+import { ACTIVITY_KINDS, DASHBOARD_KINDS, HEALTH_KINDS, MAX_SET_ASIDES, Notices, PRIVATE_KINDS, PROJECT_DONE_KINDS, PROVIDER_KINDS, REBASE_KINDS, SET_ASIDE_KINDS, STOPPED_KINDS, UPDATE_KINDS } from "./notices";
 import type { PrivateDeleting, SetAsideChange } from "../shared/notices";
 import { noticeSources } from "./notice-sources";
 import { OwnerLock } from "../../templates/omp/agent/extensions/github/owner-lock";
@@ -98,9 +98,6 @@ import { adoptOldWorkspaces, WorkspacesFile } from "./workspaces-file";
 
 /** What the dashboard publishes through once the server listens. */
 type Publisher = Pick<Server<unknown>, "publish" | "subscriberCount">;
-
-/** How often the merge queue looks at the pull requests it waits on: checks take minutes, and a click shows its first step at once. */
-const MERGE_QUEUE_TICK_MS = 15_000;
 
 /** Everything the server serves, built once at startup; {@link Dashboard.start} sets it going and {@link Dashboard.stop} stops it. */
 export class Dashboard {
@@ -275,6 +272,7 @@ export class Dashboard {
 				routines,
 				privateDeletes: () => this.#privateDeletes,
 				setAsides: () => this.#setAsides,
+				projects: () => modules.projects.value.projects,
 			}),
 			() => this.#broadcasts.pushList("notices"),
 		));
@@ -324,6 +322,7 @@ export class Dashboard {
 				});
 			},
 			onRosterChange: () => this.#waits.check(),
+			onListPush: kind => void (kind === "projects" && notices.check(PROJECT_DONE_KINDS)),
 			saveRunning: () => interrupted.setRunning(sessions.startedHere()),
 		}));
 		this.#usage = new UsagePoll({ refresh: () => broadcasts.refreshUsage(), checkNotices: () => notices.check(PROVIDER_KINDS) });
@@ -623,6 +622,7 @@ export class Dashboard {
 			void this.#notices.check(HEALTH_KINDS);
 		}
 		void this.#notices.check(REBASE_KINDS);
+		void this.#notices.check(PROJECT_DONE_KINDS);
 		this.#loops.start();
 		this.#stopMergeQueue = repeat("merge queue", () => this.#mergeQueue.tick(), MERGE_QUEUE_TICK_MS, 0);
 	}

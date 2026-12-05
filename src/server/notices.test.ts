@@ -8,10 +8,11 @@ import type { PlanUsage, PlanWindow } from "../shared/models";
 import type { AgentState } from "../shared/moves";
 import type { FailedUpdate } from "../shared/dashboard-update";
 import type { CreditsSubject, ModelUpdate, Notice } from "../shared/notices";
+import type { Project } from "../shared/projects";
 import type { SlackFound } from "../slack-messages";
 import { InterruptedSessions } from "./interrupted";
 import type { ErroredRun } from "../routine-health";
-import { ACTIVITY_KINDS, DASHBOARD_KINDS, HEALTH_KINDS, Notices, type NoticeSources, PROVIDER_KINDS, STOPPED_KINDS, UPDATE_KINDS } from "./notices";
+import { ACTIVITY_KINDS, DASHBOARD_KINDS, doneProjectsOf, HEALTH_KINDS, Notices, type NoticeSources, PROJECT_DONE_KINDS, PROVIDER_KINDS, STOPPED_KINDS, UPDATE_KINDS } from "./notices";
 
 const dirs: string[] = [];
 afterEach(() => {
@@ -87,6 +88,8 @@ interface State {
 	listed?: Record<string, { title: string | null; cwdDisplay: string }>;
 	/** The routine runs the heartbeat finds errored. */
 	erroredRuns?: ErroredRun[];
+	/** Every project, whose finished plans the project check lists. */
+	projects?: Project[];
 	now?: number;
 }
 
@@ -135,6 +138,7 @@ function sources(state: State): NoticeSources {
 		rebaseStops: () => [],
 		privateDeletes: () => [],
 		setAsides: () => [],
+		doneProjects: () => doneProjectsOf(state.projects ?? []),
 		now: () => state.now ?? 0,
 	};
 }
@@ -471,5 +475,31 @@ describe("Notices", () => {
 		state.erroredRuns = [];
 		await notices.check(HEALTH_KINDS);
 		expect(notices.list).toEqual([]);
+	});
+
+	test("a project that asked for a notice once its plan is done gets one when every step is, and none while a step is left", async () => {
+		const project: Project = {
+			id: "p1",
+			name: "Launch",
+			goal: "",
+			steps: [
+				{ id: "s1", text: "Write", done: true },
+				{ id: "s2", text: "Ship", done: false },
+			],
+			decisions: [],
+			log: [],
+			sessionIds: [],
+			createdAt: "2026-12-01T00:00:00.000Z",
+			notifyWhenDone: true,
+		};
+		const state: State = { latest: null, installed: "18.8.0", models: [], projects: [project], now: MINUTE };
+		const notices = new Notices(noticesPath(), sources(state), () => {});
+
+		await notices.check(PROJECT_DONE_KINDS);
+		expect(notices.list).toEqual([]);
+
+		state.projects = [{ ...project, steps: project.steps.map(step => ({ ...step, done: true })) }];
+		await notices.check(PROJECT_DONE_KINDS);
+		expect(notices.list).toEqual([{ id: "project-done:p1", at: MINUTE, seen: false, read: false, kind: "project-done", projectId: "p1", name: "Launch" }]);
 	});
 });

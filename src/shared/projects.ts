@@ -10,6 +10,8 @@ import { arrayOf, decoder, fields, type Guard, isBoolean, isNonEmpty, isObject, 
 export interface ProjectStep {
 	id: string;
 	text: string;
+	/** More on the step than its one-line text: what it covers and when it is done; absent when it has none. */
+	description?: string;
 	done: boolean;
 	/** The top-level step it sits under; a sub-step has none of its own, so a plan nests two levels at most. */
 	parentId?: string;
@@ -41,6 +43,8 @@ export interface Project {
 	workspace?: string;
 	/** Whether **Keep going** is on: a session whose pull request turns ready for review then claims and starts the next free step. */
 	keepGoing?: boolean;
+	/** Whether the user asked for a notice once every step of the plan is done. */
+	notifyWhenDone?: boolean;
 }
 
 export interface ProjectList {
@@ -60,12 +64,14 @@ export type ProjectChange =
 	| { op: "set-goal"; projectId: string; goal: string }
 	| { op: "set-workspace"; projectId: string; workspace: string | null }
 	| { op: "set-keep-going"; projectId: string; on: boolean }
+	| { op: "set-notify-when-done"; projectId: string; on: boolean }
 	| { op: "archive"; projectId: string; at: string }
 	| { op: "restore"; projectId: string }
 	| { op: "delete"; projectId: string }
-	| { op: "add-step"; projectId: string; stepId: string; text: string; parentId?: string }
+	| { op: "add-step"; projectId: string; stepId: string; text: string; parentId?: string; description?: string }
 	| { op: "set-step"; projectId: string; stepId: string; done: boolean }
 	| { op: "edit-step"; projectId: string; stepId: string; text: string }
+	| { op: "set-step-description"; projectId: string; stepId: string; description: string }
 	| { op: "remove-step"; projectId: string; stepId: string }
 	| { op: "restore-steps"; projectId: string; index: number; steps: ProjectStep[] }
 	| { op: "claim-steps"; projectId: string; stepIds: string[]; sessionId: string }
@@ -92,7 +98,14 @@ const isName = textUpTo(MAX_PROJECT_NAME);
 const isLine = textUpTo(MAX_PROJECT_TEXT);
 const isGoal = textUpTo(MAX_PROJECT_TEXT, true);
 
-export const isProjectStep: Guard<ProjectStep> = fields<ProjectStep>({ id: isNonEmpty, text: isString, done: isBoolean, parentId: optional(isNonEmpty), sessionId: optional(isNonEmpty) });
+export const isProjectStep: Guard<ProjectStep> = fields<ProjectStep>({
+	id: isNonEmpty,
+	text: isString,
+	description: optional(isString),
+	done: isBoolean,
+	parentId: optional(isNonEmpty),
+	sessionId: optional(isNonEmpty),
+});
 const isLogEntry: Guard<ProjectLogEntry> = fields<ProjectLogEntry>({ at: isNonEmpty, sessionId: optional(isNonEmpty), text: isString });
 const isProject: Guard<Project> = fields<Project>({
 	id: isNonEmpty,
@@ -106,6 +119,7 @@ const isProject: Guard<Project> = fields<Project>({
 	archivedAt: optional(isNonEmpty),
 	workspace: optional(isNonEmpty),
 	keepGoing: optional(isBoolean),
+	notifyWhenDone: optional(isBoolean),
 });
 
 /** What `project-list.json` holds, or `null` for anything else. */
@@ -118,12 +132,14 @@ const CHANGE_SHAPES: { [Op in ProjectChange["op"]]: Shape<Omit<Extract<ProjectCh
 	"set-goal": { projectId: isNonEmpty, goal: isGoal },
 	"set-workspace": { projectId: isNonEmpty, workspace: nullable(isLine) },
 	"set-keep-going": { projectId: isNonEmpty, on: isBoolean },
+	"set-notify-when-done": { projectId: isNonEmpty, on: isBoolean },
 	archive: { projectId: isNonEmpty, at: isNonEmpty },
 	restore: { projectId: isNonEmpty },
 	delete: { projectId: isNonEmpty },
-	"add-step": { projectId: isNonEmpty, stepId: isNonEmpty, text: isLine, parentId: optional(isNonEmpty) },
+	"add-step": { projectId: isNonEmpty, stepId: isNonEmpty, text: isLine, parentId: optional(isNonEmpty), description: optional(isGoal) },
 	"set-step": { projectId: isNonEmpty, stepId: isNonEmpty, done: isBoolean },
 	"edit-step": { projectId: isNonEmpty, stepId: isNonEmpty, text: isLine },
+	"set-step-description": { projectId: isNonEmpty, stepId: isNonEmpty, description: isGoal },
 	"remove-step": { projectId: isNonEmpty, stepId: isNonEmpty },
 	"restore-steps": { projectId: isNonEmpty, index: isSafeInteger, steps: arrayOf(isProjectStep) },
 	"claim-steps": { projectId: isNonEmpty, stepIds: arrayOf(isNonEmpty), sessionId: isNonEmpty },
@@ -327,6 +343,13 @@ export function applyProjectChange(list: ProjectList, change: ProjectChange): Pa
 				const { keepGoing: _, ...off } = project;
 				return off;
 			});
+		case "set-notify-when-done":
+			return editProject(list, change.projectId, project => {
+				if (change.on) return set(project, "notifyWhenDone", true);
+				if (project.notifyWhenDone === undefined) return project;
+				const { notifyWhenDone: _, ...off } = project;
+				return off;
+			});
 		case "archive":
 			return editProject(list, change.projectId, project => set(project, "archivedAt", project.archivedAt ?? change.at));
 		case "restore":
@@ -340,13 +363,28 @@ export function applyProjectChange(list: ProjectList, change: ProjectChange): Pa
 		case "add-step":
 			return editProject(list, change.projectId, project => {
 				if (project.steps.some(step => step.id === change.stepId)) return project;
-				const steps = withStep(project.steps, { id: change.stepId, text: change.text, done: false, ...(change.parentId ? { parentId: change.parentId } : {}) });
+				const steps = withStep(project.steps, {
+					id: change.stepId,
+					text: change.text,
+					...(change.description ? { description: change.description } : {}),
+					done: false,
+					...(change.parentId ? { parentId: change.parentId } : {}),
+				});
 				return "error" in steps ? steps : { ...project, steps };
 			});
 		case "set-step":
 			return editProject(list, change.projectId, project => editStep(project, change.stepId, step => set(step, "done", change.done)));
 		case "edit-step":
 			return editProject(list, change.projectId, project => editStep(project, change.stepId, step => set(step, "text", change.text)));
+		case "set-step-description":
+			return editProject(list, change.projectId, project =>
+				editStep(project, change.stepId, step => {
+					if (change.description) return set(step, "description", change.description);
+					if (step.description === undefined) return step;
+					const { description: _, ...bare } = step;
+					return bare;
+				}),
+			);
 		case "remove-step":
 			return editProject(list, change.projectId, project =>
 				project.steps.some(step => step.id === change.stepId) ? { ...project, steps: project.steps.filter(step => step.id !== change.stepId && step.parentId !== change.stepId) } : project,
