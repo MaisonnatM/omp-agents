@@ -13,5 +13,9 @@
   It ends when you type `exit`, when the tab's × hangs up on it, or when the server stops; the last tab closing hides the panel.
   The close button spins until the tab closes, and closing a tab that still shows **Starting shell…** ends the shell the server opens for it.
   A tab whose server stopped reads **(disconnected)** until you close it.
+- **Program status**: a program in the shell can show its status on its tab by printing an OSC 7501 sequence, such as `printf '\e]7501;state=%s:msg=%s\e\\' working "$(printf 'Syncing' | base64)"`.
+  `state` is `idle`, `working`, `done`, `blocked`, or `error`; `msg` is base64 text, `progress` a percent while working or blocked, and `kind` (`permission`, `question`, or `auth`) says what a blocked program waits on.
+  The tab shows an amber dot while the program is blocked or failed, a soft pulse while it works, and a blue dot once it is done, which goes away when you look at that tab; hover the tab to read the status, message, and progress.
+  `state=clear` removes the status, and a shell that ends drops it; reports with an `id`, for a program's sub-tasks, leave the tab alone.
 - Drag the panel's top edge, or focus it and press ↑ or ↓, to change its height; double-click the edge to reset it.
   Its height, and whether it shows, is saved in the app.

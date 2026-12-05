@@ -5,7 +5,7 @@ import { readTerminalTabs } from "./terminal-inventory";
 import type { Tab } from "./terminal-tab";
 
 const running: TerminalInfo = { id: "t1", cwd: "/work", cwdDisplay: "~/work" };
-const restored: Tab = { key: "t1", target: { id: "t1" }, state: { phase: "connected", terminal: running } };
+const restored: Tab = { key: "t1", target: { id: "t1" }, state: { phase: "connected", terminal: running }, status: null };
 
 test("a failed read of the running shells reports the failure and starts no shell", async () => {
 	let asked = false;
