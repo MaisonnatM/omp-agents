@@ -11,6 +11,7 @@ import type { Dictation } from "./dictation";
 import type { ListRegistry } from "./list-registry";
 import type { Peer, Run } from "./request-ledger";
 import type { Views } from "./views";
+import { type MachineRelay, splitWatch } from "./machine-relay";
 import type { ActivityStore } from "./activity-store";
 import type { MsgOf } from "./wire";
 import { refusedText } from "./project-trust-file";
@@ -55,11 +56,17 @@ export interface SocketEnv {
 	owner(): boolean;
 	/** The activity store, written only while {@link owner}, so a smoke server drops what it gets. */
 	activity: Pick<ActivityStore, "append">;
+	/** The relay to paired machines' sessions, which streams the views a `watch` names on them. */
+	relay: MachineRelay;
 }
 
 /** Each socket message's handler, by its `t`, so a {@link ClientMsg} variant without one does not compile. A message naming a session that is gone does nothing. */
 const clientHandlers: { [T in ClientMsg["t"]]: (env: SocketEnv, peer: Peer, msg: MsgOf<T>) => Promise<void> | void } = {
-	watch: ({ views }, peer, msg) => views.watch(peer.socket, msg.views, msg.trajectories, msg.media),
+	watch({ views, relay }, peer, msg) {
+		const { local, remote } = splitWatch(msg);
+		views.watch(peer.socket, local.views, local.trajectories, local.media);
+		relay.watch(peer.socket, remote);
+	},
 	async prompt({ sessions }, peer, { view, text, images, delivery }) {
 		try {
 			await sessions.get(view.instanceId)?.prompt(view.agentId, text, images, delivery);

@@ -72,6 +72,7 @@ import type { AutoContinue } from "./auto-continue";
 import type { ScheduledRunner } from "./scheduled-runner";
 import type { Routes } from "./route-kit";
 import type { Machines } from "./machines";
+import { MachineRelay } from "./machine-relay";
 import type { PhoneAccessRoutesEnv } from "./phone-access-routes";
 import { createRoutes } from "./routes";
 import { dashboardRouteEnv } from "./dashboard-route-env";
@@ -208,6 +209,7 @@ export class Dashboard {
 	readonly #registry: RegistryFollow;
 	/** The other computers Settings › Machines paired with, whose rows the roster merges after this computer's own. */
 	readonly #machines: Machines;
+	readonly #relay: MachineRelay;
 	/** Whether the activity was checked since the last activity tick found no listener. */
 	#activityFresh = false;
 	readonly #usage: UsagePoll;
@@ -219,6 +221,7 @@ export class Dashboard {
 	constructor(port: number, selfUpdate: SelfUpdate, machines: Machines, unattended = true) {
 		this.#selfUpdate = selfUpdate;
 		this.#machines = machines;
+		this.#relay = new MachineRelay(machines, (topic, msg) => void this.#publisher?.publish(topic, JSON.stringify(msg)));
 		this.#unattended = unattended;
 		// An older version kept the workspace list in `projects.json`, so it moves first.
 		adoptOldWorkspaces(oldWorkspacesFile, workspacesFile);
@@ -473,7 +476,7 @@ export class Dashboard {
 				await notices.check(HEALTH_KINDS);
 			},
 		});
-		this.#requests = new RequestLedger(createClientHandler({
+		this.#requests = new RequestLedger(this.#relay.handler(createClientHandler({
 			sessions,
 			views,
 			start: startSession,
@@ -505,7 +508,8 @@ export class Dashboard {
 			dictation: this.#dictation,
 			owner: () => ownerLock.held,
 			activity: this.#activity,
-			}),
+			relay: this.#relay,
+			})),
 			(t, error) => console.error(`omp-agents: ${t} failed: ${errorText(error)}`),
 		);
 		this.#onLiveUpdate = liveUpdateHandler({
@@ -658,6 +662,7 @@ export class Dashboard {
 	/** A dashboard socket closed: it watches no view any more, and its page's requests wait for its next socket. */
 	close(ws: Socket): void {
 		this.#views.watch(ws, [], [], []);
+		this.#relay.watch(ws, { t: "watch", views: [], trajectories: [], media: [] });
 		this.#requests.close(ws);
 		this.#dictation.close(ws);
 	}

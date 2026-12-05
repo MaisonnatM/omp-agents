@@ -3,7 +3,7 @@ import type { PastSession, RosterHost, View } from "../src/shared/sessions";
 import type { DashboardState } from "./dashboard-state";
 import { documentTitle } from "./document-title";
 import { focusedView, type Page } from "./routing";
-import { workspaceCwd, workspaceSwitch } from "./sessions";
+import { liveHost, workspaceCwd, workspaceSwitch } from "./sessions";
 import type { WorkspaceScope } from "./use-workspace-scope";
 
 /** The session the focused pane shows, as the sidebar, the title, and the details read it. */
@@ -35,14 +35,15 @@ export interface FocusedSession {
  */
 export function useFocusedSession(state: DashboardState, page: Page | null, { workspace, hiddenCwds, pickWorkspace }: WorkspaceScope): FocusedSession {
 	const view = focusedView(state.layout);
-	const host = view?.kind === "live" ? state.hosts.find(h => h.instanceId === view.instanceId) : undefined;
+	const host = view?.kind === "live" ? liveHost(state.hosts, state.remoteHosts, view.instanceId) : undefined;
 	const past = view?.kind === "past" ? state.past.find(s => s.sessionId === view.sessionId) : undefined;
 	const lastHost = view?.kind === "live" ? state.lastHosts.get(view.instanceId) ?? null : null;
 	const title = documentTitle(page ?? null, view, host ?? lastHost, past ?? null);
 	useEffect(() => {
 		document.title = title;
 	}, [title]);
-	const live = host && { instanceId: host.instanceId, sessionWorkspace: workspaceCwd(host) };
+	// A paired machine's directories are not this computer's workspaces, so the sidebar stays where it is.
+	const live = host && !host.machine ? { instanceId: host.instanceId, sessionWorkspace: workspaceCwd(host) } : null;
 	const shown = useRef<{ instanceId: string; sessionWorkspace: string; workspace: string | null } | null>(null);
 	// The workspace is the one shown before the move: the old directory may have no session left, which already shows all workspaces.
 	useEffect(() => {

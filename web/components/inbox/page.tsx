@@ -14,7 +14,7 @@ import { activityControl } from "../../activity";
 import { useStoredState } from "../../stored-state";
 import { useShowConversation } from "../../pane-store";
 import { type ModelList, UNREAD } from "../../reads";
-import { hashForPullRequests } from "../../routing";
+import { hashForPullRequests, hashForView } from "../../routing";
 import { useShortcuts } from "../../shortcuts";
 import type { Inbox } from "../../use-inbox";
 import { Age } from "../age";
@@ -28,7 +28,6 @@ import { PullRequestDetails, usePullRequestCopyShortcuts } from "../pull-request
 import { programStatusSummary } from "../terminal/program-status";
 import { InboxActions } from "./actions";
 import { InboxRow } from "./row";
-import { REMOTE_READ_ONLY } from "../../labels";
 
 const KIND_LABELS: Record<InboxItem["kind"], string> = { session: "Sessions", "pull-request": "Pull requests", program: "Programs" };
 
@@ -67,7 +66,7 @@ export function InboxPage({ inbox: { items: waiting, withSnoozed: snoozedToo, ma
 	const at = held || openKey === null || listed.length === 0 ? -1 : found >= 0 ? found : openKey === undefined ? 0 : Math.min(lastAt.current, listed.length - 1);
 	if (at >= 0) lastAt.current = at;
 	const open = held ?? listed[at] ?? null;
-	// A paired machine's session is read only here: the reader says so, and the bar offers only Snooze and Done.
+	// A paired machine's session is answered here like this computer's own; **Open** opens its pane, since its past page is that machine's.
 	const remote = open?.kind === "session" && open.host.machine !== null;
 	last.current = open;
 	// A held session sits between the rows around where it was.
@@ -226,20 +225,18 @@ export function InboxPage({ inbox: { items: waiting, withSnoozed: snoozedToo, ma
 								>
 									<BarButton action={{ label: "Snooze for an hour", icon: <IconClockSnooze />, shortcut: "inboxSnooze", control: "inbox.snooze", onClick: () => snooze(open) }} />
 									<BarButton action={{ label: "Done", icon: <IconCheckmark1 />, shortcut: "inboxDone", control: "inbox.done", onClick: () => done(open) }} />
-									{!remote && <InboxActions item={open} onArchive={() => void archive(open)} onClear={() => clear(open)} menu />}
-									{!remote && open.kind !== "program" && (
+									<InboxActions item={open} onArchive={() => void archive(open)} onClear={() => clear(open)} menu />
+									{open.kind !== "program" && (
 										<BarButton
 											action={
 												open.kind === "session"
-													? { label: "Open session", icon: <IconSquareArrowTopRight />, href: hashForSession(open.host.sessionId) }
+													? { label: "Open session", icon: <IconSquareArrowTopRight />, href: remote ? hashForView({ kind: "live", instanceId: open.host.instanceId, agentId: null }) : hashForSession(open.host.sessionId) }
 													: { label: "Open in Pull requests", icon: <IconSquareArrowTopRight />, href: hashForPullRequests(open.pr) }
 											}
 										/>
 									)}
 								</DetailBar>
-								{remote ? (
-									<p className="px-4 py-4 text-sm text-muted-foreground">{REMOTE_READ_ONLY}</p>
-								) : open.kind === "session" ? (
+								{open.kind === "session" ? (
 									<SessionReader host={open.host} lastHost={lastHosts.get(open.host.instanceId) ?? null} models={models.get(open.host.instanceId) ?? UNREAD} workspaces={workspaces} />
 								) : open.kind === "program" ? (
 									<ProgramReader record={open.record} />

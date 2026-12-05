@@ -25,6 +25,18 @@ describe("dashboard state", () => {
 		expect(closed.lastHosts.size).toBe(0);
 	});
 
+	test("a paired machine's row keeps its pane's last row and takes its models, as this computer's own does", () => {
+		const id = "studio~one";
+		const remote = { ...host(id, "/work"), machine: { id: "studio", name: "Studio", lastSeenAt: null } } as RosterHost;
+		const open = reduce(blank(), { t: "route", route: { kind: "panes", layout: layout([live(id)]) } });
+		const listed = reduce(open, { t: "roster", reset: true, hosts: [remote], removed: [], error: null });
+		expect(listed.hosts).toEqual([]);
+		expect(listed.lastHosts.get(id)?.cwd).toBe("/work");
+		const models = reduce(listed, { t: "models", instanceId: id, models: [], error: null });
+		expect(models.models.get(id)).toEqual({ data: { models: [] }, error: null });
+		expect(reduce(listed, { t: "models", instanceId: "studio~gone", models: [], error: null }).models.has("studio~gone")).toBe(false);
+	});
+
 	test("a past delta after the list was sorted replaces the row it names, so no row shows twice or goes missing", () => {
 		const row = (sessionId: string, modifiedAt: number) => ({ sessionId, modifiedAt, cwd: "/work", workspace: null }) as unknown as PastWire;
 		const listed = reduce(blank(), { t: "past", reset: true, sessions: [row("old", 1), row("new", 2)], removed: [], home: "/home/me" });

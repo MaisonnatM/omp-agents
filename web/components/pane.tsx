@@ -153,7 +153,8 @@ export const ViewConversation = memo(function ViewConversation({ view, focused, 
 		/>
 	);
 
-	const fileBase = useFileBase(view.kind === "past" ? session : (host ?? lastHost));
+	// A paired machine's files are not on this computer, so its paths stay text.
+	const fileBase = useFileBase(view.kind === "past" ? session : (host ?? lastHost)?.machine ? null : (host ?? lastHost));
 	return (
 		<PaneFocused.Provider value={focused}>
 			<FileBaseContext.Provider value={fileBase}>

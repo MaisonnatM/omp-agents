@@ -27,6 +27,15 @@ export function splitRemoteId(id: string): { machineId: string; instanceId: stri
 	return at > 0 && at < id.length - 1 ? { machineId: id.slice(0, at), instanceId: id.slice(at + 1) } : null;
 }
 
+/** The laptop route that serves a paired machine's transcript images: it fetches `url` from that machine with this computer's media key, so the page never talks to the machine. */
+export const MACHINE_MEDIA_PATH = "/api/machine-media";
+
+/** The address on this computer of `url`, a machine's own `/api/image?…` or `/api/media?…`, through {@link MACHINE_MEDIA_PATH}. */
+export const machineMediaUrl = (machineId: string, url: string): string => `${MACHINE_MEDIA_PATH}?${new URLSearchParams({ machine: machineId, url })}`;
+
+/** Whether `url` is an address of a machine's own media that {@link MACHINE_MEDIA_PATH} fetches: `/api/image?…` or `/api/media?…`. */
+export const isMachineMediaUrl = (url: string): boolean => /^\/api\/(?:image|media)\?/.test(url);
+
 /** The address and the one-time code of a Phone access pairing link, `https://<dns>/#pair=<code>`; `null` when `text` is not one. */
 export function parsePairingLink(text: string): { url: string; code: string } | null {
 	let link: URL;

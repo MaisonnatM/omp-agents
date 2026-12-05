@@ -408,12 +408,13 @@ export const HostRow = memo(function HostRow({ session: host, pinned, placement,
 	);
 });
 
-/** A paired machine's session: its dot, label, activity, and age, with no menu and nothing to open, since the session belongs to that machine's dashboard; its folder says it is read only. */
-export const RemoteHostRow = memo(function RemoteHostRow({ host }: { host: RosterHost }) {
+/** A paired machine's session: its dot, label, activity, and age, opening its conversation, which this computer relays; no menu, since pinning and the rest are that machine's. */
+export const RemoteHostRow = memo(function RemoteHostRow({ host, placement }: { host: RosterHost; placement: RowPlacement }) {
+	const { open: onOpen } = useDashboardActions();
 	const { view, label, status, activity, when, details } = useHostFacts(host);
 	return (
 		<SidebarMenuItem>
-			<SessionButton view={view} label={label} details={details} subline={activity} badge={null} facts={null} when={when} dot={<StatusDot status={status} />} placement="hidden" onOpen={null} />
+			<SessionButton view={view} label={label} details={details} subline={activity} badge={null} facts={null} when={when} dot={<StatusDot status={status} />} placement={placement} onOpen={onOpen} />
 		</SidebarMenuItem>
 	);
 });

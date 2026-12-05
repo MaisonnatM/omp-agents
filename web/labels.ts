@@ -195,9 +195,6 @@ export const sameDir = (dir: string, workspace: Workspace | null): boolean => wo
 /** The tooltip of a private session's mark, which every place showing one repeats. */
 export const PRIVATE_NOTE = "Private: deleted with everything it wrote when it ends.";
 
-/** Why a paired machine's session opens nowhere yet, which its roster folder and the Inbox's reader say. */
-export const REMOTE_READ_ONLY = "Sessions on another computer are read only here for now.";
-
 /** What a private session's **End** reads once armed, since its second click deletes the session. */
 export const CONFIRM_PRIVATE_END = "Confirm end and delete?";
 

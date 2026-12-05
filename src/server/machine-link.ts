@@ -1,17 +1,19 @@
 /**
  * One machine's link from this computer's server, which owns whether the machine answers on this build: a persistent
- * socket to its `/ws` that keeps the roster the machine pushes, and reconnects with backoff when it drops.
+ * socket to its `/ws` that keeps the roster the machine pushes, relays what a page sends to the machine's sessions, and
+ * reconnects with backoff when it drops.
  */
 import { isObject, parseJson } from "../json";
 import { SOCKET_PROTOCOL, SOCKET_TOKEN_PREFIX } from "../shared/access";
 import { type MachineState, remoteId } from "../shared/machines";
+import type { ClientMsg } from "../shared/protocol";
 import type { RosterHost, RowMachine } from "../shared/sessions";
 import { parseRemoteHost } from "./remote-host";
 
-/** How long a connect waits for the machine's first frame. */
+/** How long a connect waits for the machine's first frame, a relayed request for its `done`, and a fetch of its media for an answer. */
 const WAIT_MS = 10_000;
 
-/** How long the link waits before it reconnects: `firstMs` after the first failure, doubling up to `maxMs`; and how long a connect waits for the first frame. */
+/** How long the link waits before it reconnects: `firstMs` after the first failure, doubling up to `maxMs`; and how long a connect, a relayed request, or a media fetch waits for the machine. */
 export interface LinkTiming {
 	firstMs: number;
 	maxMs: number;
@@ -49,6 +51,13 @@ export class MachineLink {
 	readonly #hosts = new Map<string, RosterHost>();
 	/** {@link rows} as last built, until the state, the name, or the hosts change. */
 	#rows: RosterHost[] | null = null;
+	/** The `watch` the relay last sent, which every connect sends again. */
+	#watch: Extract<ClientMsg, { t: "watch" }> | null = null;
+	/** The relayed requests the machine has not answered, by the `ack` this link gave each. */
+	readonly #pending = new Map<number, { settled: PromiseWithResolvers<void>; timer: Timer }>();
+	#nextAck = 1;
+	/** Where each frame after the greeting goes that is neither the roster nor a `done`: the relay checks and routes it. */
+	onFrame: (frame: Record<string, unknown>) => void = () => {};
 
 	/** Settles {@link firstState} with the first state the link reaches after `checking`. */
 	readonly #first = Promise.withResolvers<MachineState>();
@@ -91,6 +100,46 @@ export class MachineLink {
 		this.#changed();
 	}
 
+	/** Why a message to the machine is refused now: offline, or on another build; `null` while it is online. */
+	refusal(): string | null {
+		const { name } = this.machine;
+		switch (this.#state.kind) {
+			case "online":
+				return this.#socket ? null : `${name} is offline`;
+			case "checking":
+			case "offline":
+				return `${name} is offline`;
+			case "needs-update":
+				return `${name} runs another build of omp-agents; update it to open its sessions`;
+			default: {
+				const never: never = this.#state;
+				return never;
+			}
+		}
+	}
+
+	/** Sends the machine `msg`, the views some page shows on it, now while online and again on every connect. */
+	watch(msg: Extract<ClientMsg, { t: "watch" }>): void {
+		this.#watch = msg;
+		if (this.#state.kind === "online") this.#socket?.send(JSON.stringify(msg));
+	}
+
+	/** Relays `msg`, settling once the machine handled it, with the machine's error, or failing after `timing.waitMs`; refused at once with {@link refusal}, never queued. */
+	request(msg: ClientMsg): Promise<void> {
+		const refusal = this.refusal();
+		const socket = this.#socket;
+		if (refusal !== null || !socket) return Promise.reject(new Error(refusal ?? `${this.machine.name} is offline`));
+		const ack = this.#nextAck++;
+		const settled = Promise.withResolvers<void>();
+		const timer = setTimeout(() => {
+			this.#pending.delete(ack);
+			settled.reject(new Error(`${this.machine.name} did not answer`));
+		}, this.timing.waitMs);
+		this.#pending.set(ack, { settled, timer });
+		socket.send(JSON.stringify({ ...msg, ack, floor: Math.min(...this.#pending.keys()) }));
+		return settled.promise;
+	}
+
 	/** Connects to the machine and stays connected until {@link close}; a closed link connects again. */
 	start(): void {
 		this.#closed = false;
@@ -104,6 +153,17 @@ export class MachineLink {
 		const socket = this.#socket;
 		this.#socket = null;
 		socket?.close();
+		this.#failPending();
+	}
+
+	/** Every relayed request still waiting fails: the socket that carried it is gone, so its answer never comes. */
+	#failPending(): void {
+		const error = new Error(`${this.machine.name} is offline`);
+		for (const { settled, timer } of this.#pending.values()) {
+			clearTimeout(timer);
+			settled.reject(error);
+		}
+		this.#pending.clear();
 	}
 
 	#connect(): void {
@@ -136,6 +196,9 @@ export class MachineLink {
 			}
 			this.#delay = this.timing.firstMs;
 			this.#lastSeenAt = new Date().toISOString();
+			// The machine's ledger answers requests only from a page that resumed, and streams only the views watched.
+			socket.send(JSON.stringify({ t: "resume", frames: [] }));
+			if (this.#watch) socket.send(JSON.stringify(this.#watch));
 			this.#set({ kind: "online" });
 		};
 		socket.onclose = () => {
@@ -148,6 +211,7 @@ export class MachineLink {
 
 	/** The socket failed or closed: the machine goes offline, keeping its rows, unless it runs another build, and the link retries after the next delay. */
 	#dropped(): void {
+		this.#failPending();
 		if (this.#closed) return;
 		if (this.#state.kind === "online") this.#lastSeenAt = new Date().toISOString();
 		if (this.#state.kind !== "needs-update") this.#set({ kind: "offline", lastSeenAt: this.#lastSeenAt });
@@ -156,9 +220,23 @@ export class MachineLink {
 		this.#delay = Math.min(this.#delay * 2, this.timing.maxMs);
 	}
 
-	/** A frame after the greeting: the roster, whole or as a change, is kept; the rest waits for the relay. */
+	/** A frame after the greeting: the roster, whole or as a change, is kept; a `done` settles its request; the rest goes to the relay. */
 	#heard(frame: unknown): void {
-		if (!isObject(frame) || frame.t !== "roster" || !Array.isArray(frame.hosts) || !Array.isArray(frame.removed)) return;
+		if (!isObject(frame)) return;
+		if (frame.t === "done") {
+			const pending = typeof frame.ack === "number" ? this.#pending.get(frame.ack) : undefined;
+			if (!pending || typeof frame.ack !== "number") return;
+			this.#pending.delete(frame.ack);
+			clearTimeout(pending.timer);
+			if (typeof frame.error === "string") pending.settled.reject(new Error(frame.error));
+			else pending.settled.resolve();
+			return;
+		}
+		if (frame.t !== "roster") {
+			this.onFrame(frame);
+			return;
+		}
+		if (!Array.isArray(frame.hosts) || !Array.isArray(frame.removed)) return;
 		if (frame.reset === true) this.#hosts.clear();
 		for (const id of frame.removed) if (typeof id === "string") this.#hosts.delete(id);
 		// A row that fails to parse, or that the machine relays from a machine of its own, is left out.

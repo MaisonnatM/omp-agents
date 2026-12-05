@@ -1,7 +1,7 @@
 # Machines
 
 How this computer's server pairs with another computer's omp-agents server and checks that it answers; see [the decision](../decisions/2026-12-05-machines-are-federated-servers.md).
-This covers the machines list, each machine's link, and the roster merge; nothing a page sends to a remote session is relayed yet, so its rows are read only.
+This covers the machines list, each machine's link, the roster merge, and the relay that opens a remote session through its own server.
 
 `Machines` in `src/server/machines.ts` keeps `{ machines: [{ id, name, url, token, mediaKey, addedAt }] }` in `machines.json` beside the token file (`machinesFile` in `src/paths.ts`), written with mode 0600.
 The file is a `JsonFile` with the `secret` option, which treats one other accounts can read as missing, as a token file is, so the next save replaces it at 0600.
@@ -23,13 +23,29 @@ The link reconnects 1 s after a failure, doubling each time up to 60 s, and back
 ## Roster merge
 
 The link keeps the `roster` frames the remote pushes to every socket, whole or as changes, by the remote's `instanceId`, leaving out a row whose `machine` is set, which another machine owns. `parseRemoteHost` in `src/server/remote-host.ts` checks each row and drops a malformed one.
-`MachineLink.rows` gives them to this server's page with `instanceId` as `remoteId(<machine id>, <instanceId>)`, `<machine id>~<instanceId>`, from `src/shared/machines.ts`, whose `splitRemoteId` splits it back, and `machine` set to `{ id, name, lastSeenAt }`: `lastSeenAt` is `null` while online, and while offline when the rows were last heard, which marks them read only.
+`MachineLink.rows` gives them to this server's page with `instanceId` as `remoteId(<machine id>, <instanceId>)`, `<machine id>~<instanceId>`, from `src/shared/machines.ts`, whose `splitRemoteId` splits it back, and `machine` set to `{ id, name, lastSeenAt }`: `lastSeenAt` is `null` while online, and while offline when the rows were last heard.
 It gives none while the machine needs an update or was never reached.
 `sessionId`s are already unique and stay as they are; this computer's own rows have `machine: null`.
 `Dashboard` takes `Machines` in its constructor, and its roster source of `Broadcasts` appends `Machines.hosts` to the local rows in the same `HeardList`; `Machines`' required `onChange` calls `Dashboard.rosterChanged`, which pushes the roster debounced.
 The remote's `past` list is not merged yet.
 
-On the page, the `roster` case in `web/dashboard-state.ts` splits remote rows into `remoteHosts`, apart from `hosts`, so they stay out of the workspaces, pins, counts, Board, palette, and mentions; `machineGroups` in `web/sessions.ts` gives the roster one folder per machine, and the Inbox lists them with the machine's name in their place and offers no action that needs the remote.
+On the page, the `roster` case in `web/dashboard-state.ts` splits remote rows into `remoteHosts`, apart from `hosts`, so they stay out of the workspaces, pins, counts, Board, alerts, palette, and mentions; `machineGroups` in `web/sessions.ts` gives the roster one folder per machine, and the Inbox lists them with the machine's name in their place.
+
+## Relay
+
+`MachineRelay` in `src/server/machine-relay.ts` takes every socket message about a `<machine>~<instanceId>` session: its `handler` wraps the socket's own handlers and asks `remoteMessage` first, which strips the prefix from the view, scope, or `instanceId` of `prompt`, `dequeue`, `promote`, `interrupt`, `cancel-agent`, `resync`, `complete`, `flush`, `edit-prompt`, `end`, `read`, the model, thinking, fast, context, auto-compaction, advisor, and goal changes, and `answer`.
+`rename-session` and `dismiss-interrupted` name their session by `sessionId`, which is the same on both computers, so `route` finds the machine whose rows hold it and sends the message unchanged.
+`MachineLink.request` sends it with the link's own `ack` and settles on the remote's `done`, its error included; a machine that is not online refuses at once with `<name> is offline`, or that it runs another build, and nothing is queued. A request with no `done` within the link's wait fails with `<name> did not answer`.
+On connecting, the link sends the remote an empty `resume`, which its request ledger needs, then the last `watch`.
+
+The socket's `watch` handler splits the page's views with `splitWatch`: this computer's own go to `Views`, which streams their files, and the machines' to the relay, which keeps them in the socket's `data.machines`, so a reply finds the page, and subscribes their topics.
+The relay sends each machine one `watch` with the bare ids of every view some page shows on it. A view a second page begins to show changes no machine's `watch`, so the relay sends that machine a `resync` of it, which sends its items again from scratch.
+Every frame the remote sends past its roster and `done` goes through `parseRelayed`, which checks it as `parseRemoteHost` checks rows, drops anything malformed or of another kind, and prefixes its ids again.
+`items`, `work`, `media`, and `turns` go to the view's topic, as `Views` publishes this computer's own; `withdrawn`, `completions`, and `models` go to the page whose request is still waiting for them.
+An image the remote serves, `/api/image?…` or `/api/media?…`, becomes `/api/machine-media?machine=<id>&url=<its address>`; an inline `data:` image or video stays, and any other address, in an item's images or in the Overview's media, is dropped, so a page never loads from elsewhere.
+This server answers `/api/machine-media` through `admitMedia` by fetching the address from the remote with the machine's `mediaKey`, following no redirect and waiting no longer than the link's wait, and passes on the body and type only, with `X-Content-Type-Options: nosniff`, when the type is an image or a video; anything else is a 502. Pages never talk to the remote, and no frame or answer holds `token` or `mediaKey`.
+
+On the page, a remote row opens its conversation in a pane, whose header names the machine, and the Inbox reads it, with the composer, questions, approvals, and **Stop**; the Inbox's **Open** opens its pane. Archive stays on the machine's own dashboard, in the header as in the Inbox. While the machine is offline, the header shows an amber **Offline** badge with how long since it was last heard, and the composer takes nothing. What runs on this computer stays off: forks, threads, moving the directory, dictation, scheduled sends, and file links, which stay text.
 
 ## Routes
 

@@ -4,12 +4,15 @@ import type { Workspace } from "../../src/shared/workspaces";
 import { type ModelList, UNREAD } from "../reads";
 import type { SplitAxis, SplitRatios } from "../pane-navigation";
 import { hashForView, type Layout } from "../routing";
+import { liveHost } from "../sessions";
 import { Pane } from "./pane";
 import { SplitResizeHandle, splitAt } from "./split-resize-handle";
 
 interface PaneGridProps {
 	layout: Layout;
 	hosts: RosterHost[];
+	/** The paired machines' live sessions, whose panes this computer relays. */
+	remoteHosts: RosterHost[];
 	past: PastSession[];
 	lastHosts: ReadonlyMap<string, RosterHost>;
 	models: ReadonlyMap<string, ModelList>;
@@ -31,7 +34,7 @@ interface PaneGridProps {
  * The panes in their grid, up to four, with the handles that resize it. It takes only what the panes read, and every
  * pane's props stay equal while a token streams, so the grid renders for roster, layout, and divider changes alone.
  */
-export const PaneGrid = memo(function PaneGrid({ layout, hosts, past, lastHosts, models, workspaces, maximized, hasDetails, rightOpen, show, close, ratios: { columns, rows }, resize, toggleSidebar }: PaneGridProps) {
+export const PaneGrid = memo(function PaneGrid({ layout, hosts, remoteHosts, past, lastHosts, models, workspaces, maximized, hasDetails, rightOpen, show, close, ratios: { columns, rows }, resize, toggleSidebar }: PaneGridProps) {
 	const setColumns = useCallback((ratio: number) => resize("columns", ratio), [resize]);
 	const setRows = useCallback((ratio: number) => resize("rows", ratio), [resize]);
 	const latest = useRef(layout);
@@ -67,7 +70,7 @@ export const PaneGrid = memo(function PaneGrid({ layout, hosts, past, lastHosts,
 					maximized={maximized}
 					topRight={index === topRightPane}
 					hasDetails={hasDetails}
-					host={pane.kind === "live" ? hosts.find(h => h.instanceId === pane.instanceId) ?? null : null}
+					host={pane.kind === "live" ? liveHost(hosts, remoteHosts, pane.instanceId) ?? null : null}
 					lastHost={pane.kind === "live" ? lastHosts.get(pane.instanceId) ?? null : null}
 					session={pane.kind === "past" ? past.find(s => s.sessionId === pane.sessionId) ?? null : null}
 					models={(pane.kind === "live" && models.get(pane.instanceId)) || UNREAD}

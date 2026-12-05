@@ -1,13 +1,14 @@
 import { IconArchive } from "central-icons";
 import type { ReactNode } from "react";
-import type { ControlPhase, LiveView } from "../../src/shared/sessions";
+import type { ControlPhase, LiveView, RowMachine } from "../../src/shared/sessions";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Tooltip } from "@/components/ui/tooltip";
 import { PrivateChip } from "./private-chip";
-import { CONFIRM_PRIVATE_END, hostLabel, PRIVATE_NOTE } from "../labels";
+import { age, CONFIRM_PRIVATE_END, hostLabel, PRIVATE_NOTE } from "../labels";
 import { isPrivateHost } from "../sessions";
 import { useInlineConfirm } from "../use-inline-confirm";
+import { useMinute } from "../use-minute";
 import { useDashboardActions, useDashboardStatus } from "./dashboard-context";
 import { Header } from "./page-header";
 import { CRUMB_SEPARATOR, PARENT_CRUMB } from "./session-meta";
@@ -44,14 +45,16 @@ export function ConversationHeader({ view, subject, onEnd, actions, titleAction 
 	const { host, shown, agent, phase, live } = subject;
 	const { open, request, editGoal } = useDashboardActions();
 	const ending = useDashboardStatus().ending.has(view.instanceId);
+	const machine = shown?.machine ?? null;
 	const status = ending
 		? "Archiving…"
-		: phase.phase === "live"
+		: phase.phase === "live" || machine?.lastSeenAt
 			? undefined
 			: phase.phase === "connecting"
 				? CONTROL_LABEL.connecting
 				: `${CONTROL_LABEL[phase.phase]} · ${phase.reason}`;
-	const endable = live && host ? host : ending ? shown : null;
+	// A paired machine's session archives on that machine's own dashboard, as in the Inbox.
+	const endable = machine ? null : live && host ? host : ending ? shown : null;
 	const isPrivate = isPrivateHost(shown);
 	const confirm = useInlineConfirm(`end:${view.instanceId}`);
 	const confirming = confirm.isArmed("end");
@@ -93,8 +96,9 @@ export function ConversationHeader({ view, subject, onEnd, actions, titleAction 
 				</>
 			}
 			status={status}
-			alert={!ending && phase.phase === "ended"}
+			alert={!ending && phase.phase === "ended" && !machine?.lastSeenAt}
 		>
+			{machine && <MachineChip machine={machine} />}
 			{subject.kind === "session" && <SessionLinks view={view} facts={shown} />}
 			{isPrivate && (
 				<Tooltip content={PRIVATE_NOTE} side="bottom">
@@ -127,5 +131,25 @@ export function ConversationHeader({ view, subject, onEnd, actions, titleAction 
 			)}
 			{actions}
 		</Header>
+	);
+}
+
+/** The paired machine a session runs on, by name, and while it is offline how long since it was last heard. */
+function MachineChip({ machine }: { machine: RowMachine }) {
+	useMinute();
+	const lastSeenAt = machine.lastSeenAt === null ? null : Date.parse(machine.lastSeenAt);
+	return (
+		<>
+			<Badge size="compact" className="shrink-0">
+				{machine.name}
+			</Badge>
+			{lastSeenAt !== null && (
+				<Tooltip content={`Last seen ${age(lastSeenAt)} ago.`} side="bottom">
+					<Badge size="compact" color="amber" className="shrink-0" aria-label={`Offline, last seen ${age(lastSeenAt)} ago`}>
+						Offline {age(lastSeenAt, { compact: true })}
+					</Badge>
+				</Tooltip>
+			)}
+		</>
 	);
 }
