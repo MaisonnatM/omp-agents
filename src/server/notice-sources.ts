@@ -28,7 +28,7 @@ export interface NoticeSourcesDeps {
 	knownWorkspaces(): string[];
 	hosts(): RosterHost[];
 	triggerWatch: TriggerWatch;
-	/** Hands the pull request watches and **Keep going** the list the activity check read. */
+	/** Hands the pull request watches the list the activity check read. */
 	learnPullRequests(list: PullRequestList): void;
 	/** **Keep rebased**, which rebases after each list the activity check reads and names the rebases it stopped. */
 	keepRebased: KeepRebased;

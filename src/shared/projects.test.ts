@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { applyProjectChange, EMPTY_PROJECTS, keepGoingStep, MAX_PROJECT_LOG, parseProjectChange, parseProjectList, type Project, type ProjectChange, type ProjectList, type ProjectStep, planProgress, projectState, stepGroups, stepNumbers, upNext } from "./projects";
+import { applyProjectChange, EMPTY_PROJECTS, freeSteps, MAX_PROJECT_LOG, parseProjectChange, parseProjectList, type Project, type ProjectChange, type ProjectList, type ProjectStep, planProgress, projectState, stepGroups, stepNumbers, stepSessionsRunning, upNext } from "./projects";
 
 function applyAll(list: ProjectList, changes: ProjectChange[]): ProjectList {
 	return changes.reduce((current, change) => {
@@ -289,40 +289,47 @@ describe("Up next", () => {
 	});
 });
 
-describe("Keep going", () => {
-	const project = (steps: ProjectStep[]): Project => ({ id: "p1", name: "Migration", goal: "", steps, decisions: [], log: [], sessionIds: [], createdAt: AT, keepGoing: true });
+describe("Pilot", () => {
+	const pilot = { sessionId: "pilot", paused: false, maxSessions: 4 };
 
-	test("hands the next step no running session holds, with its sub-steps left to do, passing over the session's own step", () => {
-		const plan = project([
-			{ id: "s1", text: "Schema", done: false, sessionId: "me" },
-			{ id: "s2", text: "Backfill", done: false, sessionId: "other" },
-			{ id: "s3", text: "Cut over", done: false },
-			{ id: "s3a", text: "Flip", done: false, parentId: "s3" },
-			{ id: "s3b", text: "Watch", done: true, parentId: "s3" },
-			{ id: "s4", text: "Clean up", done: false },
-		]);
-		expect(keepGoingStep(plan, new Set(["me", "other"]), "me")).toEqual({ step: plan.steps[3], stepIds: ["s3a"] });
-		expect(keepGoingStep(plan, new Set(["me"]), "me")?.stepIds).toEqual(["s2"]);
-		const noSubSteps = project(plan.steps.filter(step => step.parentId === undefined));
-		expect(keepGoingStep(noSubSteps, new Set(["me", "other"]), "me")?.stepIds).toEqual(["s3"]);
-	});
-
-	test("hands nothing once every step left is held or done", () => {
-		const plan = project([
-			{ id: "s1", text: "Schema", done: false, sessionId: "me" },
-			{ id: "s2", text: "Backfill", done: true },
-		]);
-		expect(keepGoingStep(plan, new Set(), "me")).toBeNull();
-	});
-
-	test("set-keep-going turns the switch on and off, changing nothing when it is already so", () => {
-		const on = applyAll(twoProjects, [{ op: "set-keep-going", projectId: "p1", on: true }]);
-		expect(on.projects[0]?.keepGoing).toBe(true);
-		expect(applyAll(on, [{ op: "set-keep-going", projectId: "p1", on: true }])).toBe(on);
-		const off = applyAll(on, [{ op: "set-keep-going", projectId: "p1", on: false }]);
-		expect(off.projects[0]).not.toHaveProperty("keepGoing");
-		expect(applyAll(off, [{ op: "set-keep-going", projectId: "p1", on: false }])).toBe(off);
+	test("set-pilot sets, changes, and clears the Pilot, changing nothing when it is already so, and keeps only its fields", () => {
+		const on = applyAll(twoProjects, [{ op: "set-pilot", projectId: "p1", pilot }]);
+		expect(on.projects[0]?.pilot).toEqual(pilot);
+		expect(applyAll(on, [{ op: "set-pilot", projectId: "p1", pilot: { ...pilot } }])).toBe(on);
+		const paused = applyAll(on, [{ op: "set-pilot", projectId: "p1", pilot: { ...pilot, paused: true } }]);
+		expect(paused.projects[0]?.pilot?.paused).toBe(true);
+		const off = applyAll(paused, [{ op: "set-pilot", projectId: "p1", pilot: null }]);
+		expect(off.projects[0]).not.toHaveProperty("pilot");
+		expect(applyAll(off, [{ op: "set-pilot", projectId: "p1", pilot: null }])).toBe(off);
 		expect(parseProjectList(JSON.parse(JSON.stringify(on)))).toEqual(on);
+		const parsed = parseProjectChange({ op: "set-pilot", projectId: "p1", pilot: { ...pilot, extra: 1 } });
+		expect(applyAll(twoProjects, ["ok" in parsed ? parsed.ok : { op: "leave", sessionId: "x" }]).projects[0]?.pilot).toEqual(pilot);
+	});
+
+	test("refuses a Pilot cap outside 1 to 12", () => {
+		for (const maxSessions of [0, 13, 2.5]) expect(parseProjectChange({ op: "set-pilot", projectId: "p1", pilot: { ...pilot, maxSessions } })).toHaveProperty("error");
+	});
+
+	test("counts the running sessions in the project or on its steps left, less the Pilot, and frees the steps no running session holds", () => {
+		const project: Project = {
+			id: "p1",
+			name: "Migration",
+			goal: "",
+			steps: [
+				{ id: "s1", text: "Schema", done: true, sessionId: "a" },
+				{ id: "s2", text: "Backfill", done: false, sessionId: "b" },
+				{ id: "s3", text: "Cut over", done: false, sessionId: "gone" },
+				{ id: "s4", text: "Clean up", done: false },
+			],
+			decisions: [],
+			log: [],
+			sessionIds: ["pilot", "a", "c", "ended"],
+			createdAt: AT,
+			pilot,
+		};
+		const running = new Set(["pilot", "a", "b", "c"]);
+		expect([...stepSessionsRunning(project, running)].toSorted()).toEqual(["a", "b", "c"]);
+		expect(freeSteps(project, running).map(step => step.id)).toEqual(["s3", "s4"]);
 	});
 });
 

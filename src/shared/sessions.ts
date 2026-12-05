@@ -550,6 +550,8 @@ export interface StartFailure {
  * composer; `null` for the other kinds.
  */
 export type StartResult = { ok: true; instanceId: string; workspace: string; prompt: string | null } | ({ ok: false } & StartFailure);
+/** A new session's start as a module sees it: the session's id once it runs, or why it did not start. */
+export type SessionStart = { ok: true; sessionId: string } | { ok: false; error: string };
 /** Where `/` and `@` resolve: an open live view's session, or the directory the new-session draft will start omp in. */
 export type CompletionScope = { kind: "live"; view: LiveView } | { kind: "new"; cwd: string };
 /** One `/` or `@` suggestion, with the composer text and caret it produces when accepted (omp's own insertion). */

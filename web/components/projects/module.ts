@@ -22,7 +22,9 @@ export type ProjectsControlId =
 	| "projects.step.add-sub"
 	| "projects.step.select"
 	| "projects.step.start"
-	| "projects.keep-going"
+	| "projects.pilot.start"
+	| "projects.pilot.pause"
+	| "projects.pilot.sessions"
 	| "projects.notify-when-done"
 	| "projects.decision.add"
 	| "projects.decision.remove"
@@ -100,7 +102,9 @@ export const PROJECTS_PAGE: StoredPageModule<"projects", ProjectsRoute, ProjectL
 		{ id: "projects.step.add-sub", label: "Project step Add a sub-step button", area: "Projects" },
 		{ id: "projects.step.select", label: "Project plan Select button, or a step's box or text while selecting", area: "Projects" },
 		{ id: "projects.step.start", label: "Project plan Start session button, or a step's play button", area: "Projects" },
-		{ id: "projects.keep-going", label: "Project Keep going switch", area: "Projects" },
+		{ id: "projects.pilot.start", label: "Project Start Pilot button", area: "Projects" },
+		{ id: "projects.pilot.pause", label: "Project Stop Pilot and Resume Pilot button", area: "Projects" },
+		{ id: "projects.pilot.sessions", label: "Project Pilot Sessions at once field", area: "Projects" },
 		{ id: "projects.notify-when-done", label: "Project Notify when done button", area: "Projects" },
 		{ id: "projects.decision.add", label: "Project Add decision field", area: "Projects" },
 		{ id: "projects.decision.remove", label: "Project decision Remove button", area: "Projects" },

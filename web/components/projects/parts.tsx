@@ -1,11 +1,13 @@
-/** The pieces a project's cards share: the card, its empty note, the add field at its foot, a line's hover actions, and a status badge. */
+/** The pieces a project's cards share: the card, its empty note, the add field at its foot, a line's hover actions, a status badge, and a session's link. */
 import { IconTrashCan } from "central-icons";
 import { type ComponentType, type ReactNode, useState } from "react";
 import { collapseSpaces } from "../../../src/shared/collapse-spaces";
 import type { ProjectChange } from "../../../src/shared/projects";
+import { hashForSession, type RosterHost } from "../../../src/shared/sessions";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Tooltip } from "@/components/ui/tooltip";
+import { cn } from "@/lib/utils";
 import { activityControl } from "../../activity";
 
 /** The toast id of a project's **Undo**, so a later removal replaces the last one's offer. */
@@ -89,5 +91,28 @@ export function AddLine({ control, label, onAdd }: { control: "projects.step.add
 				className="h-7 rounded-md bg-transparent px-1 text-sm outline-none placeholder:text-muted-foreground hover:bg-accent/50 focus-visible:bg-background focus-visible:ring-2 focus-visible:ring-ring"
 			/>
 		</div>
+	);
+}
+
+/** A session a project names, with its name and its live host while it runs. */
+export interface SessionRef {
+	id: string;
+	name: string;
+	host: RosterHost | null;
+}
+
+/** A link to a session, with a dot that says whether it runs; `label` stands in for its name, which the tooltip still gives. */
+export function SessionLink({ session, label }: { session: SessionRef; label?: string }) {
+	return (
+		<Tooltip content={`${session.name}, ${session.host ? "running" : "ended"}`}>
+			<a
+				href={hashForSession(session.id)}
+				className="inline-flex h-5 max-w-40 min-w-0 shrink-0 items-center gap-1.5 rounded-md px-1 text-xs text-muted-foreground hover:bg-accent hover:text-foreground"
+			>
+				<span className={cn("size-1.5 shrink-0 rounded-full", session.host ? "bg-success" : "bg-muted-foreground/50")} aria-hidden />
+				<span className="truncate">{label ?? session.name}</span>
+				<span className="sr-only">{session.host ? ", running" : ", ended"}</span>
+			</a>
+		</Tooltip>
 	);
 }

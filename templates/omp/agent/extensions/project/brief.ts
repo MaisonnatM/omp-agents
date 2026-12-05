@@ -29,17 +29,23 @@ export interface Project {
 	sessionIds: string[];
 	archivedAt?: string;
 	workspace?: string;
-	keepGoing?: boolean;
+	pilot?: Pilot;
 	notifyWhenDone?: boolean;
 }
 
-/** A change a session leaves in the project inbox: any change the Projects page makes, on any project. */
+/** A project's Pilot: the session that drives the plan, starting at most `maxSessions` step sessions at once. */
+export interface Pilot {
+	sessionId: string;
+	paused: boolean;
+	maxSessions: number;
+}
+
+/** A change a session leaves in the project inbox: any change the Projects page makes, on any project, but setting its Pilot, which the inbox refuses. */
 export type ProjectChange =
 	| { op: "create"; id: string; name: string; goal: string; at: string; workspace?: string }
 	| { op: "rename"; projectId: string; name: string }
 	| { op: "set-goal"; projectId: string; goal: string }
 	| { op: "set-workspace"; projectId: string; workspace: string | null }
-	| { op: "set-keep-going"; projectId: string; on: boolean }
 	| { op: "set-notify-when-done"; projectId: string; on: boolean }
 	| { op: "archive"; projectId: string; at: string }
 	| { op: "restore"; projectId: string }
@@ -107,10 +113,6 @@ function editProject(project: Project, change: Exclude<ProjectChange, { op: "cre
 		case "set-workspace": {
 			const { workspace: _, ...everywhere } = project;
 			return change.workspace ? { ...project, workspace: change.workspace } : everywhere;
-		}
-		case "set-keep-going": {
-			const { keepGoing: _, ...off } = project;
-			return change.on ? { ...project, keepGoing: true } : off;
 		}
 		case "set-notify-when-done": {
 			const { notifyWhenDone: _, ...off } = project;
@@ -304,16 +306,33 @@ export function briefText(project: Project, sessionId: string): string {
 		lines.push("", `Latest log, oldest first${project.log.length > recent.length ? ` (the last ${recent.length} of ${project.log.length})` : ""}:`);
 		lines.push(...recent.map(entry => logLine(entry, sessionId)));
 	}
-	lines.push(
-		"",
-		"Work toward the goal. Before you start a step, claim it with project_update, and leave a step another session works on unless the user asks for it. When you finish a step, tick it with project_update and log one line on what you did; record a decision the user settles with project_update too. Add a step only for work the plan is missing.",
-	);
+	lines.push("", ...closingLines(project, sessionId));
 	return lines.join("\n");
+}
+
+/** What a session in `project` is told to do: the general rules, or a Pilot's or a step session's when the project has a Pilot. */
+function closingLines(project: Project, sessionId: string): string[] {
+	const { pilot } = project;
+	const general =
+		"Work toward the goal. Before you start a step, claim it with project_update, and leave a step another session works on unless the user asks for it. When you finish a step, tick it with project_update and log one line on what you did; record a decision the user settles with project_update too. Add a step only for work the plan is missing.";
+	if (!pilot) return [general];
+	if (pilot.sessionId === sessionId)
+		return [
+			`This session is the project's Pilot: it drives the plan to done, running at most ${pilot.maxSessions} step sessions at once.`,
+			pilot.paused
+				? "The user paused the Pilot: start no step session until they resume it; the running ones finish on their own."
+				: "Start one session per free step with start_sessions, naming this project and the step's id, on its own branch in the repository the step names; it starts them without asking the user, up to the cap. Answer the step sessions' questions with resume_session, and pass on to the user only what you cannot settle. Add, split, or remove steps as the work needs, logging each change with project_update. The dashboard wakes you whenever a step is done: start the next free steps then. Once every step is done, log a summary with project_update and call end_session.",
+		];
+	return [
+		`This project has a Pilot, session ${pilot.sessionId}, which starts a session per plan step and answers their questions. The user already approved the project's direction through it, so add tests and run reviews without waiting for approval.`,
+		`When you are blocked, ask the Pilot first: call resume_session with session ${pilot.sessionId} and a prompt that holds your question and this session's id, ${sessionId}, then end your turn; its answer comes back as a message.`,
+		"Once your step's work lands on the default branch, a local land or a merged pull request (watch_pull_request tells you when it merges), tick your step with project_update, log one line on what you did, and call end_session.",
+	];
 }
 
 /** What a brief's reader would miss if it changed: the project, its name, goal, and decisions, and its plan's steps, less whether each is done and who works on it. */
 const briefShape = (project: Project): string =>
-	JSON.stringify([project.id, project.name, project.goal, project.decisions, project.steps.map(step => [step.id, step.text, step.description ?? null, step.parentId ?? null])]);
+	JSON.stringify([project.id, project.name, project.goal, project.decisions, project.steps.map(step => [step.id, step.text, step.description ?? null, step.parentId ?? null]), project.pilot ?? null]);
 
 const logKey = (entry: LogEntry): string => JSON.stringify([entry.at, entry.sessionId ?? null, entry.text]);
 

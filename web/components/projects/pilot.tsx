@@ -1,0 +1,93 @@
+/**
+ * A project's Pilot, on the plan's progress line: **Start Pilot** starts a Pilot session, which runs the plan to done on its
+ * own, and shows while the project has no Pilot or its Pilot session no longer runs. While one runs, a link to that
+ * session, **Stop Pilot** or **Resume Pilot**, and, unless stopped, how many step sessions it keeps going at once. Why a
+ * start failed shows on its own line, {@link PilotStartError}, under the controls.
+ */
+import { useState } from "react";
+import { MAX_PILOT_SESSIONS, type Project, type ProjectPilot } from "../../../src/shared/projects";
+import { Button } from "@/components/ui/button";
+import { Tooltip } from "@/components/ui/tooltip";
+import { cn } from "@/lib/utils";
+import { activityControl } from "../../activity";
+import { startPilot } from "../../api";
+import { type KnownSessions, sessionLabel } from "../../labels";
+import { type Action, useAction } from "../../use-action";
+import { ERROR_TEXT } from "../form-dialog";
+import { FIELD } from "../form-field";
+import { type OnProjectChange, SessionLink } from "./parts";
+
+/** The start of a new Pilot session on project `projectId`, which {@link PilotControls} runs and {@link PilotStartError} reports. */
+export const usePilotStart = (projectId: string): Action<[]> => useAction(async () => void (await startPilot(projectId)), null);
+
+export function PilotControls({ project, sessions, start, onChange }: { project: Project; sessions: KnownSessions; start: Action<[]>; onChange: OnProjectChange }) {
+	const projectId = project.id;
+	const { pilot } = project;
+	const session = pilot && { id: pilot.sessionId, ...sessionLabel(pilot.sessionId, sessions) };
+	if (!pilot || !session?.host)
+		return (
+			<div className="flex shrink-0 flex-wrap items-center gap-2">
+				{session && <SessionLink session={session} label="Pilot session" />}
+				<Tooltip content="Start a session that runs the plan to done on its own">
+					<Button {...activityControl("projects.pilot.start")} variant="outline" size="compact" loading={start.pending} onClick={() => start.run()}>
+						Start Pilot
+					</Button>
+				</Tooltip>
+			</div>
+		);
+	const set = (change: Partial<ProjectPilot>): void => onChange({ op: "set-pilot", projectId, pilot: { ...pilot, ...change } });
+	return (
+		<div className="flex shrink-0 flex-wrap items-center gap-2">
+			<SessionLink session={session} label="Pilot session" />
+			{!pilot.paused && <SessionsAtOnce value={pilot.maxSessions} onChange={maxSessions => set({ maxSessions })} />}
+			<Tooltip content={pilot.paused ? "Let the Pilot start step sessions again" : "Start no more step sessions; running ones finish"}>
+				<Button {...activityControl("projects.pilot.pause")} variant="outline" size="compact" onClick={() => set({ paused: !pilot.paused })}>
+					{pilot.paused ? "Resume Pilot" : "Stop Pilot"}
+				</Button>
+			</Tooltip>
+		</div>
+	);
+}
+
+/** Why the last **Start Pilot** failed, on a line of its own; nothing once it did not. */
+export function PilotStartError({ error }: { error: string | null }) {
+	if (error === null) return null;
+	return (
+		<p role="alert" className={ERROR_TEXT}>
+			Cannot start the Pilot: {error}
+		</p>
+	);
+}
+
+/** How many step sessions the Pilot runs at once: a whole number from 1 to 12 saves on Enter or on leaving the field; Escape, or any other text, shows the saved one again. */
+function SessionsAtOnce({ value, onChange }: { value: number; onChange: (value: number) => void }) {
+	const [draft, setDraft] = useState<string | null>(null);
+	const commit = () => {
+		const count = Number(draft);
+		if (draft !== null && Number.isInteger(count) && count >= 1 && count <= MAX_PILOT_SESSIONS && count !== value) onChange(count);
+		setDraft(null);
+	};
+	return (
+		<Tooltip content="How many step sessions the Pilot runs at once">
+			<label className="flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground">
+				Sessions at once
+				<input
+					{...activityControl("projects.pilot.sessions")}
+					type="number"
+					inputMode="numeric"
+					min={1}
+					max={MAX_PILOT_SESSIONS}
+					step={1}
+					value={draft ?? String(value)}
+					onChange={event => setDraft(event.target.value)}
+					onBlur={commit}
+					onKeyDown={event => {
+						if (event.key === "Enter") commit();
+						else if (event.key === "Escape") setDraft(null);
+					}}
+					className={cn(FIELD, "w-14 tabular-nums")}
+				/>
+			</label>
+		</Tooltip>
+	);
+}
