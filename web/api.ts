@@ -155,6 +155,17 @@ export async function syncXBookmarks(): Promise<BookmarksView> {
 	return readJson(await apiFetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: "{}" }));
 }
 
+/** Starts a new Pilot session on the project, and answers its id; counts as the user's action, and throws why the server refused. */
+export async function startPilot(projectId: string): Promise<string> {
+	const url = `/api/projects/${encodeURIComponent(projectId)}/pilot`;
+	record("action", `post ${url}`);
+	const answer = await readJson<{ ok: true; sessionId: string } | { ok: false; error: string }>(
+		await apiFetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: "{}" }),
+	);
+	if (!answer.ok) throw new ApiError(answer.error);
+	return answer.sessionId;
+}
+
 /**
  * A `PUT` to a route that streams its steps, as the server's `answerSteps` does: calls `onStep` with each as it arrives,
  * then answers the last line's result or throws its error; a refusal before the first step throws as `putJson` would.

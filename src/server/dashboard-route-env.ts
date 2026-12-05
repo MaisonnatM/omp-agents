@@ -6,6 +6,7 @@ import { checkOutPullRequest } from "../pull-request-checkout";
 import { rebasePullRequest } from "../pull-request-rebase";
 import type { ServedBuild } from "../served-build";
 import type { SettingsSync } from "../settings-sync";
+import type { PilotStart } from "../shared/projects";
 import type { StartRequest, StartResult } from "../shared/sessions";
 import type { SourceControl } from "../source-control";
 import type { Terminals } from "../terminals";
@@ -53,6 +54,8 @@ export interface DashboardRouteParts {
 	keepRebased: KeepRebased;
 	reviewDrafts: ReviewDrafts;
 	startSession(request: StartRequest): Promise<StartResult>;
+	/** Starts a new Pilot session for a project, as `POST /api/projects/:id/pilot` asks. */
+	startPilot(projectId: string): Promise<PilotStart>;
 	selfUpdate: SelfUpdate;
 	settingsSync: SettingsSync;
 	activity: ActivityStore;
@@ -79,7 +82,7 @@ export function dashboardRouteEnv(parts: DashboardRouteParts, guards: Guards, bu
 	const { files, sessions, broadcasts, lists, sourceControl, mergeQueue, reviewDrafts, selfUpdate, processWatch, processSettings, resourceHistory } = parts;
 	return {
 		guards,
-		modules: { workspaces: () => parts.workspaceCwds() },
+		modules: { workspaces: () => parts.workspaceCwds(), startPilot: projectId => parts.startPilot(projectId) },
 		sessions: {
 			knownWorkspaces: () => parts.knownWorkspaces(),
 			addedCwds: () => parts.workspaces.value.added,

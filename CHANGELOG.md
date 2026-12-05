@@ -5,6 +5,9 @@ The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-12-05
 
+- A project's page has a new **Start Pilot** button. It starts one session that runs the whole project for you: it asks its questions once, at the start, then plans the work and starts one session per step, a few at a time, each on its own branch. Those sessions ask the Pilot instead of you and end once their work lands, and the Pilot starts the next steps until the plan is done. You choose how many sessions it runs at once, and can pause it.
+- **Keep going** is gone from the project page: the Pilot replaces it.
+- Behind the scenes: a project now records its Pilot session, and a step that turns done wakes that session, whether you tick it, an agent does, or a merged pull request does.
 - The Inbox's status filter shows Finished once, for both sessions and programs.
 - A session can now offer to start other sessions that run alongside it, such as one per independent step of its plan. A card asks which to start; only the ones you tick start, each on its own branch, and the first session can wait for them to finish.
 - A project plan's step can now have a description under its short title. Point at a step and click the paragraph button to add one; click the description to edit it. Agents can set it too, and see it in their project brief.

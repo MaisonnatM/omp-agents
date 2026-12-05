@@ -71,6 +71,14 @@ _Avoid_: Workspace (see **Workspace**), worktree
 The detached process that holds one dashboard session's omp and lends its stdio to one server at a time.
 _Avoid_: Daemon, supervisor
 
+**Pilot**:
+A Project's mode in which one Pilot session drives the plan to done on its own, asking the user only at the start and on blockers it cannot settle.
+_Avoid_: Autopilot (the ship workflow's mode), Keep going, auto mode
+
+**Pilot session**:
+The one session that runs a Project's Pilot: it plans, starts a session per step, answers their questions, and ends once every step is done.
+_Avoid_: Orchestrator, lead session, manager
+
 **Plan step**:
 One step of a Project's plan, ticked when done, with sub-steps one level deep, kept in the project's `steps` in `project-list.json`.
 _Avoid_: Todo (omp's todo tool), checklist item, task

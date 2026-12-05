@@ -8,6 +8,7 @@ import type { RouteKit, Routes } from "./server/route-kit";
 import type { SessionJoin } from "./server/start";
 import { MODULES_OFF_KEY, parseModulesOff } from "./shared/modules-off";
 import type { PagePreferences } from "./shared/preferences";
+import type { PilotStart } from "./shared/projects";
 import { PROJECTS_MODULE } from "./projects-module";
 import { SPORT_MODULE } from "./sport-module";
 
@@ -54,6 +55,8 @@ export interface ServerModule<Id extends string = string> {
 export interface ModuleCore {
 	/** The workspaces the page shows: those sessions ran in and those Settings › Workspaces added, less the hidden ones. */
 	workspaces(): string[];
+	/** Starts a new Pilot session for project `projectId` and makes it the project's Pilot. */
+	startPilot(projectId: string): Promise<PilotStart>;
 }
 
 /** A module that keeps state, with the types of its state and of a change to it. */

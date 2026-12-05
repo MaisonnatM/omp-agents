@@ -44,11 +44,16 @@ A new start's `stepIds` (empty unless it names a `projectId`) are claimed after 
 Ending a session through `Dashboard.#endLive`, from **End session** or omp's `end_session`, applies `release-steps` for it, so a step's session is one still running or resumable; a session whose omp exits any other way keeps its steps until one is handed on.
 The page's Up next, `upNext` in `src/shared/projects.ts`, passes over a step a running session holds.
 
-## Keep going
+## Pilot
 
-`set-keep-going` sets a project's `keepGoing`, which the page's **Keep going** switch sends; settings sync carries no switch, so each machine keeps its own, as it keeps its sessions.
-`KeepGoing` in `src/server/keep-going.ts` reads the pull request list the activity check reads, beside `PullRequestWatches`, and remembers each pull request's last state in memory.
-On the server that holds the owner lock, a pull request that goes from `draft` to `open` hands each live session that submitted it, which holds a step left to do in an open project with the switch on, the step `keepGoingStep` picks: Up next's pick, passing over steps that running sessions and that session hold.
-It applies `claim-steps` for that step and its sub-steps left to do, a `log` line signed with the session, and sends the session a follow-up naming the step's number and text, logging a line when that follow-up fails; with no free step it does nothing.
-`KeepGoing.wanted` makes the owner's activity check read pull requests while such a project has a held step, and a restart forgets the states, so only a transition seen after it acts.
+A project's `pilot`, `{ sessionId, paused, maxSessions }` with `maxSessions` from 1 to 12 and `DEFAULT_PILOT_SESSIONS` (4) by default, names the session that drives its plan to done; `set-pilot` sets, changes, or clears it, and settings sync carries no Pilot, so each machine keeps its own, as it keeps its sessions.
+`POST /api/projects/:id/pilot`, which `PROJECTS_MODULE` routes to `ModuleCore.startPilot`, has `ProjectPilots.start` in `src/server/project-pilot.ts` start a new session joined to the project with the kickoff `pilotKickoff` writes, then apply `set-pilot` naming it, not paused, keeping the cap the project had, and a `log` line; it answers `PilotStart`.
+The session starts in the project's Workspace, else in the Workspace of the newest of its sessions the dashboard knows, and refuses when neither exists, so a Pilot never starts somewhere the project never worked.
+A Pilot before it runs on until it ends; ending a Pilot session clears nothing, so the page shows it ended and offers a new one.
+`start_sessions` in `src/server/session-starts.ts` skips its card when the caller is a project's Pilot, not paused, and every proposal names that project: it starts as many as keep `stepSessionsRunning` (the running sessions in the project or holding its steps left, less the Pilot) at or under `maxSessions`, and answers the rest as not started at the cap.
+`ProjectPilots.changed`, which the dashboard calls on every push of the project list, so on a change from the page, from `project_update`'s inbox, or from a merged pull request's tick, reads which steps turned done since its last read; on the owner, it queues one wake per project whose Pilot is not paused, sent once the changes applied together are in, and also wakes a Pilot the user resumed.
+The wake is a `[omp-agents]` follow-up to the Pilot session, resuming it when it ended, that names the steps done and the free steps left (`freeSteps`: not done, held by no running session), or says every step is done; a step wakes the Pilot once per server run, and a wake that fails adds a log line.
+The brief ends with what the session does in the project: a Pilot session gets its duties, or that the user paused it; any other session of a project with a Pilot is a step session, told the direction is approved, to ask the Pilot with `resume_session` naming its own id, and to tick its step, log, and call `end_session` once the work lands.
+A paused Pilot starts nothing without the card and gets no wake.
+
 A change the inbox sets aside, malformed or refused, adds a log line to the project it names, if that project exists, and raises a `set-aside` notice in the bell.

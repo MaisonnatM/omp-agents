@@ -24,7 +24,7 @@
   `src/server/sport-thumbs.ts` serves `GET /api/sport/thumb`, each demo's YouTube thumbnail, fetched once and kept in `sportThumbsDir` from `src/paths.ts`.
   `src/sport-fixtures.ts` holds the sample plan and the builders the Sport tests share.
   See [Sport](../architecture/sport.md).
-- `src/shared/projects.ts` holds the Projects module's state, `ProjectList`, its changes, their parsers, and its reducer `applyProjectChange`, which the server applies to its file and the page to what it shows before the server answers, and the plan's Up next order, `stepGroups`, `upNext`, and `keepGoingStep`, which the page and `KeepGoing` share.
+- `src/shared/projects.ts` holds the Projects module's state, `ProjectList`, its changes, their parsers, and its reducer `applyProjectChange`, which the server applies to its file and the page to what it shows before the server answers, the plan's Up next order, `stepGroups` and `upNext`, and the Pilot's counts, `stepSessionsRunning` and `freeSteps`, which the page and `ProjectPilots` share.
   `src/server/projects-file.ts` keeps `project-list.json` with `ReducerFile`, and `src/server/projects-inbox.ts` drains `project-inbox/`, the changes the starter kit's `project` extension leaves, any change the page makes, and logs each change it sets aside on the project it names; `PROJECTS_MODULE` in `src/projects-module.ts` opens both.
   A `start` of kind `new` may name a `projectId` and the `stepIds` it works on; once omp starts, `src/server/start.ts` puts the new session in that project through `StartEnv.joinProject`, then claims those steps through `StartEnv.claimSteps`.
   See [Projects](../architecture/projects.md).

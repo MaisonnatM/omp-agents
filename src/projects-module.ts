@@ -1,4 +1,4 @@
-/** The Projects module's server half: the project list and the inbox the starter kit's `project_update` leaves changes in. See docs/architecture/projects.md. */
+/** The Projects module's server half: the project list, the inbox the starter kit's `project_update` leaves changes in, and the route that starts a project's Pilot. See docs/architecture/projects.md. */
 import { join } from "node:path";
 import type { StoredModule } from "./modules";
 import { configDir } from "./paths";
@@ -21,4 +21,16 @@ export const PROJECTS_MODULE: StoredModule<"projects", ProjectList, ProjectChang
 		},
 		inbox: (state, apply, options) => new ProjectsInbox(PROJECTS_INBOX, state, apply, options),
 	},
+	/** `POST /api/projects/<id>/pilot`, with any JSON body, starts a new Pilot session for project `<id>` and answers `PilotStart`. */
+	routes: ({ write }, core) => ({
+		"/api/projects/:id/pilot": {
+			POST: (req, server) => {
+				const [, , , id] = new URL(req.url).pathname.split("/");
+				return write(
+					() => null,
+					() => core.startPilot(decodeURIComponent(id ?? "")),
+				)(req, server);
+			},
+		},
+	}),
 };

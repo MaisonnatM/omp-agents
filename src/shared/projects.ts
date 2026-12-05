@@ -41,11 +41,29 @@ export interface Project {
 	archivedAt?: string;
 	/** The Workspace directory it belongs to; absent, it belongs to every Workspace. */
 	workspace?: string;
-	/** Whether **Keep going** is on: a session whose pull request turns ready for review then claims and starts the next free step. */
-	keepGoing?: boolean;
+	/** The project's **Pilot**: the session that drives its plan to done, starting a step session per free step; absent when it has none. */
+	pilot?: ProjectPilot;
 	/** Whether the user asked for a notice once every step of the plan is done. */
 	notifyWhenDone?: boolean;
 }
+
+/**
+ * A project's **Pilot**: session `sessionId` drives the plan, starting at most `maxSessions` step sessions at once without
+ * asking, and the dashboard wakes it whenever a step is done; while `paused`, it starts none and is not woken.
+ */
+export interface ProjectPilot {
+	sessionId: string;
+	paused: boolean;
+	maxSessions: number;
+}
+
+/** The step sessions a Pilot runs at once unless the user picks another number. */
+export const DEFAULT_PILOT_SESSIONS = 4;
+/** The most step sessions a Pilot may run at once. */
+export const MAX_PILOT_SESSIONS = 12;
+
+/** What `POST /api/projects/:id/pilot` answers: the new Pilot session, or why none started. */
+export type PilotStart = { ok: true; sessionId: string } | { ok: false; error: string };
 
 export interface ProjectList {
 	projects: Project[];
@@ -63,7 +81,7 @@ export type ProjectChange =
 	| { op: "rename"; projectId: string; name: string }
 	| { op: "set-goal"; projectId: string; goal: string }
 	| { op: "set-workspace"; projectId: string; workspace: string | null }
-	| { op: "set-keep-going"; projectId: string; on: boolean }
+	| { op: "set-pilot"; projectId: string; pilot: ProjectPilot | null }
 	| { op: "set-notify-when-done"; projectId: string; on: boolean }
 	| { op: "archive"; projectId: string; at: string }
 	| { op: "restore"; projectId: string }
@@ -106,6 +124,11 @@ export const isProjectStep: Guard<ProjectStep> = fields<ProjectStep>({
 	parentId: optional(isNonEmpty),
 	sessionId: optional(isNonEmpty),
 });
+const isPilot: Guard<ProjectPilot> = fields<ProjectPilot>({
+	sessionId: isNonEmpty,
+	paused: isBoolean,
+	maxSessions: (value): value is number => isSafeInteger(value) && value >= 1 && value <= MAX_PILOT_SESSIONS,
+});
 const isLogEntry: Guard<ProjectLogEntry> = fields<ProjectLogEntry>({ at: isNonEmpty, sessionId: optional(isNonEmpty), text: isString });
 const isProject: Guard<Project> = fields<Project>({
 	id: isNonEmpty,
@@ -118,7 +141,7 @@ const isProject: Guard<Project> = fields<Project>({
 	createdAt: isNonEmpty,
 	archivedAt: optional(isNonEmpty),
 	workspace: optional(isNonEmpty),
-	keepGoing: optional(isBoolean),
+	pilot: optional(isPilot),
 	notifyWhenDone: optional(isBoolean),
 });
 
@@ -131,7 +154,7 @@ const CHANGE_SHAPES: { [Op in ProjectChange["op"]]: Shape<Omit<Extract<ProjectCh
 	rename: { projectId: isNonEmpty, name: isName },
 	"set-goal": { projectId: isNonEmpty, goal: isGoal },
 	"set-workspace": { projectId: isNonEmpty, workspace: nullable(isLine) },
-	"set-keep-going": { projectId: isNonEmpty, on: isBoolean },
+	"set-pilot": { projectId: isNonEmpty, pilot: nullable(isPilot) },
 	"set-notify-when-done": { projectId: isNonEmpty, on: isBoolean },
 	archive: { projectId: isNonEmpty, at: isNonEmpty },
 	restore: { projectId: isNonEmpty },
@@ -297,15 +320,18 @@ export function upNext(groups: readonly StepGroup[], running: ReadonlySet<string
 }
 
 /**
- * The step **Keep going** hands session `sessionId` next: Up next's pick, passing over the steps running sessions and
- * `sessionId` itself hold, with the ids to claim, the step and its sub-steps left to do; `null` when none is free.
+ * The running sessions that count against project `project`'s Pilot cap: those in the project and those on one of its
+ * steps left to do, less the Pilot session itself; `running` holds the running sessions' ids.
  */
-export function keepGoingStep(project: Project, running: ReadonlySet<string>, sessionId: string): { step: ProjectStep; stepIds: string[] } | null {
-	const next = upNext(stepGroups(project.steps), new Set([...running, sessionId]));
-	if (!next) return null;
-	const subSteps = next.step === next.group.step ? next.group.subSteps.filter(step => !step.done) : [];
-	return { step: next.step, stepIds: [next.step.id, ...subSteps.map(step => step.id)] };
+export function stepSessionsRunning(project: Project, running: ReadonlySet<string>): Set<string> {
+	const ids = new Set([...project.sessionIds, ...project.steps.flatMap(step => (!step.done && step.sessionId !== undefined ? [step.sessionId] : []))].filter(id => running.has(id)));
+	if (project.pilot) ids.delete(project.pilot.sessionId);
+	return ids;
 }
+
+/** The steps left to do that no running session works on, in plan order: what a woken Pilot may start next. */
+export const freeSteps = (project: Project, running: ReadonlySet<string>): ProjectStep[] =>
+	project.steps.filter(step => !step.done && (step.sessionId === undefined || !running.has(step.sessionId)));
 
 /** `list` after `change`, the same object when the change changes nothing, or why the list refuses it. */
 export function applyProjectChange(list: ProjectList, change: ProjectChange): Parsed<ProjectList, { error: string }> {
@@ -336,11 +362,16 @@ export function applyProjectChange(list: ProjectList, change: ProjectChange): Pa
 				const { workspace: _, ...everywhere } = project;
 				return everywhere;
 			});
-		case "set-keep-going":
+		case "set-pilot":
 			return editProject(list, change.projectId, project => {
-				if (change.on) return set(project, "keepGoing", true);
-				if (project.keepGoing === undefined) return project;
-				const { keepGoing: _, ...off } = project;
+				const { pilot } = change;
+				if (pilot) {
+					const { sessionId, paused, maxSessions } = pilot;
+					const was = project.pilot;
+					return was && was.sessionId === sessionId && was.paused === paused && was.maxSessions === maxSessions ? project : { ...project, pilot: { sessionId, paused, maxSessions } };
+				}
+				if (project.pilot === undefined) return project;
+				const { pilot: _, ...off } = project;
 				return off;
 			});
 		case "set-notify-when-done":

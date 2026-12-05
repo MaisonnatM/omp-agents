@@ -22,9 +22,9 @@ describe("the kit's copy of the dashboard's project list", () => {
 			{ op: "delete", projectId: "p3" },
 			{ op: "set-workspace", projectId: "p1", workspace: "/code/api" },
 			{ op: "set-workspace", projectId: "p2", workspace: null },
-			{ op: "set-keep-going", projectId: "p1", on: true },
-			{ op: "set-keep-going", projectId: "p2", on: true },
-			{ op: "set-keep-going", projectId: "p2", on: false },
+			{ op: "set-pilot", projectId: "p1", pilot: { sessionId: "a", paused: false, maxSessions: 4 } },
+			{ op: "set-pilot", projectId: "p2", pilot: { sessionId: "b", paused: true, maxSessions: 2 } },
+			{ op: "set-pilot", projectId: "p2", pilot: null },
 			{ op: "join", projectId: "p1", sessionId: "a" },
 			{ op: "join", projectId: "p2", sessionId: "a" },
 			{ op: "join", projectId: "p1", sessionId: "b" },
@@ -101,6 +101,21 @@ describe("briefText", () => {
 		expect(brief).toContain("Plan: no steps yet.");
 		expect(brief).not.toContain("Decisions:");
 		expect(brief).not.toContain("Latest log");
+	});
+
+	test("tells the Pilot session it drives the plan, and a step session to ask the Pilot and end once its step lands", () => {
+		const piloted: Project = { ...migration, pilot: { sessionId: "pilot", paused: false, maxSessions: 3 } };
+		const pilot = briefText(piloted, "pilot");
+		expect(pilot).toContain("This session is the project's Pilot");
+		expect(pilot).toContain("at most 3 step sessions");
+		expect(pilot).toContain("start_sessions");
+		expect(pilot).not.toContain("claim it with project_update");
+		expect(briefText({ ...piloted, pilot: { sessionId: "pilot", paused: true, maxSessions: 3 } }, "pilot")).toContain("The user paused the Pilot");
+		const step = briefText(piloted, "me");
+		expect(step).toContain("call resume_session with session pilot");
+		expect(step).toContain("this session's id, me");
+		expect(step).toContain("call end_session");
+		expect(nextBrief(migration, piloted, "me")).toBe(step);
 	});
 });
 
