@@ -8,5 +8,5 @@ test("the tab's dot and words follow the state, with a long message cut short", 
 	expect(programDotStatus("working")).toBe("working");
 	expect(programDotStatus("idle")).toBeNull();
 	expect(programStatusSummary({ state: "blocked", kind: "permission", msg: "Deploy?", progress: 60 })).toBe("Blocked · asks permission · Deploy? · 60%");
-	expect(programStatusSummary({ state: "done", msg: "x".repeat(500) })).toBe(`Done · ${"x".repeat(199)}…`);
+	expect(programStatusSummary({ state: "done", msg: "x".repeat(500) })).toBe(`Finished · ${"x".repeat(199)}…`);
 });

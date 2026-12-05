@@ -105,16 +105,27 @@ function PullRequestActions({ pr, move, menu }: { pr: PullRequestSummary; move: 
 	);
 }
 
-/** **Clear**, which removes a program's status from the dashboard, so it leaves the Inbox on every page. */
-function ClearButton({ onClear }: { onClear: () => void }) {
+/** **Clear status**, which removes a program's status from the dashboard, so it leaves the Inbox on every page; it asks for a second click, as a private session's **Delete session** does. */
+function ClearButton({ id, onClear }: { id: string; onClear: () => void }) {
+	const confirm = useInlineConfirm(`inbox-clear:${id}`);
+	const confirming = confirm.isArmed("clear");
 	return (
-		<Tooltip content="Clear">
-			<Button {...activityControl("inbox.clear-program")} variant="ghost" size="icon-compact" aria-label="Clear" onClick={onClear}>
+		<Tooltip content="Clear status" disabled={confirming}>
+			<Button
+				{...activityControl("inbox.clear-program")}
+				variant={confirming ? "destructive-outline" : "ghost"}
+				size={confirming ? "compact" : "icon-compact"}
+				aria-label={confirming ? CONFIRM_CLEAR : "Clear status"}
+				{...confirm.props("clear", onClear)}
+			>
 				<IconTrashCan />
+				{confirming && CONFIRM_CLEAR}
 			</Button>
 		</Tooltip>
 	);
 }
+
+const CONFIRM_CLEAR = "Clear status?";
 
 interface InboxActionsProps {
 	item: InboxItem;
@@ -131,7 +142,7 @@ export function InboxActions({ item, onArchive, onClear, menu = false }: InboxAc
 		case "session":
 			return <ArchiveButton host={item.host} onArchive={onArchive} />;
 		case "program":
-			return <ClearButton onClear={onClear} />;
+			return <ClearButton id={item.record.id} onClear={onClear} />;
 		case "pull-request":
 			return <PullRequestActions pr={item.pr} move={item.move} menu={menu} />;
 		default: {

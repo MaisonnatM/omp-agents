@@ -70,7 +70,7 @@ export function statusKey(item: InboxItem): InboxStatus {
 	}
 }
 
-const WAIT_LABELS: Record<string, string> = { ask: "Asks you", input: "Waiting for you", turn: "Finished", blocked: "Blocked", error: "Failed", done: "Done" };
+const WAIT_LABELS: Record<string, string> = { ask: "Asks you", input: "Waiting for you", turn: "Finished", blocked: "Blocked", error: "Failed", done: "Finished" };
 
 /** The word for status `key`: what a session waits on, a pull request's move, or a program's state. */
 export const statusName = (key: string): string => WAIT_LABELS[key] ?? MOVES[key as MoveId]?.label ?? key;

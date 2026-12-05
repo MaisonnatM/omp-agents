@@ -24,7 +24,7 @@ export function programDotStatus(state: ProgramState): RowStatus | null {
 	}
 }
 
-const STATE_WORDS: Record<ProgramState, string> = { idle: "Idle", working: "Working", done: "Done", blocked: "Blocked", error: "Error" };
+const STATE_WORDS: Record<ProgramState, string> = { idle: "Idle", working: "Working", done: "Finished", blocked: "Blocked", error: "Failed" };
 const KIND_WORDS: Record<ProgramBlockedKind, string> = { permission: "asks permission", question: "asks a question", auth: "needs sign-in" };
 
 /** The status in words for the tab's tooltip and label, such as "Working · Syncing · 40%", its message cut to 200 characters. */

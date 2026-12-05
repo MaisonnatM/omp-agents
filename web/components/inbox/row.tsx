@@ -1,6 +1,6 @@
 /** A row of the Inbox list: what waits on you, how long it has, and why. */
+import { IconConsole } from "central-icons";
 import type { MoveId } from "../../../src/shared/moves";
-import type { ProgramStatus } from "../../../src/shared/program-status";
 import { Badge } from "@/components/ui/badge";
 import { activityControl } from "../../activity";
 import { cn } from "@/lib/utils";
@@ -10,8 +10,7 @@ import { PAGE_ICON } from "../../page-icons";
 import { reason } from "../../pull-requests-model";
 import { Age } from "../age";
 import { PersonPicture, STATE_ICON } from "../pull-requests/avatars";
-import { StatusDot } from "../status-dot";
-import { programDotStatus, programStatusSummary } from "../terminal/program-status";
+import { programStatusSummary } from "../terminal/program-status";
 
 /** A status word's badge: its hue, one per kind so the list reads at a glance, and `strong` for the urgent ones. */
 interface Tone {
@@ -116,15 +115,9 @@ function titleOf(item: InboxItem): string {
 	}
 }
 
-/** The mark before a row's title: a session's icon, a pull request's state, or a program's status dot, amber while blocked or failed, blue once done. */
+/** The icon before a row's title, which names what the item is; its status shows on the badge alone. */
 function KindMark({ item }: { item: InboxItem }) {
-	if (item.kind === "program") {
-		const dot = programDotStatus(item.record.state);
-		return dot && <StatusDot status={dot} label={programStatusSummary(stateOnly(item.record))} />;
-	}
-	const [KindIcon, kindTone, kindLabel] = item.kind === "session" ? [PAGE_ICON.sessions, "text-muted-foreground", "Session"] : STATE_ICON[item.pr.state];
+	const [KindIcon, kindTone, kindLabel] =
+		item.kind === "session" ? [PAGE_ICON.sessions, "text-muted-foreground", "Session"] : item.kind === "program" ? [IconConsole, "text-muted-foreground", "Program"] : STATE_ICON[item.pr.state];
 	return <KindIcon aria-label={kindLabel} className={cn("size-3.5 shrink-0", kindTone)} />;
 }
-
-/** `status` without its message, which the row's line already shows. */
-const stateOnly = ({ state, kind }: ProgramStatus): ProgramStatus => (kind ? { state, kind } : { state });

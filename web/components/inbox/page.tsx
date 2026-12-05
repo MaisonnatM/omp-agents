@@ -210,7 +210,7 @@ export function InboxPage({ inbox: { items: waiting, withSnoozed: snoozedToo, ma
 					resizeLabel="Resize the Inbox list"
 					detailLabel="Open item"
 					defaultWidth={400}
-					empty={loaded ? { icon: IconInboxChecked, title: "Nothing needs you", hint: "Sessions that ask or finish, pull requests where it is your move, and programs that stop or finish show here." } : { icon: IconInboxChecked, title: "Loading", hint: "Reading your sessions and pull requests." }}
+					empty={loaded ? { icon: IconInboxChecked, title: "Nothing needs you", hint: "Sessions that ask or finish, pull requests where it is your move, and programs that stop or finish show here." } : { icon: IconInboxChecked, title: "Loading", hint: "Reading your sessions, pull requests, and programs." }}
 					list={list}
 					detail={
 						open && (
@@ -273,21 +273,17 @@ function sectionLabel(item: InboxItem): string {
 	}
 }
 
-/** A program's status as it last reported it: its state in words, its whole message, and the record it reported under. */
+/** A program's status as it last reported it: its state in words, its whole message, the record it reported under when the heading shows its name, and when. */
 function ProgramReader({ record }: { record: ProgramRecord }) {
 	return (
 		<div className="min-h-0 flex-1 overflow-y-auto px-6 py-5">
 			<h2 className="text-base font-medium text-pretty">{record.app ?? record.id}</h2>
 			<p className="mt-1 text-sm text-muted-foreground">{programStatusSummary({ state: record.state, ...(record.kind && { kind: record.kind }), ...(record.progress !== undefined && { progress: record.progress }) })}</p>
 			{record.msg && <p className="mt-4 max-w-prose text-sm whitespace-pre-wrap break-words">{record.msg}</p>}
-			<dl className="mt-6 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-xs">
-				<dt className="text-muted-foreground">Record</dt>
-				<dd className="font-mono break-all">{record.id}</dd>
-				<dt className="text-muted-foreground">Program</dt>
-				<dd>{record.app ?? "Not named"}</dd>
+			<dl className="mt-6 grid grid-cols-[auto_minmax(0,1fr)] gap-x-5 gap-y-1.5 text-xs">
 				<dt className="text-muted-foreground">Last report</dt>
 				<dd>
-					<Age at={record.at} exact className="tabular-nums" />
+					<Age at={record.at} compact exact className="tabular-nums" />
 				</dd>
 			</dl>
 		</div>
