@@ -239,7 +239,7 @@ export class LiveSessions {
 		return true;
 	}
 
-	/** Session `instanceId`'s main agent reported `event`; whether that changed its row's `turnWaits`. */
+	/** Session `instanceId`'s main agent reported `event`; whether that changed its row's `turnWaits` or `doing`. */
 	heard(instanceId: string, event: unknown): boolean {
 		return this.#turnWaits.heard(instanceId, event);
 	}
@@ -353,6 +353,7 @@ export class LiveSessions {
 				unread: this.#unread.get(session.instanceId) ?? null,
 				lastTurn: this.#lastTurn.get(session.instanceId) ?? null,
 				turnWaits: this.#turnWaits.waits(session.instanceId),
+				doing: this.#turnWaits.doing(session.instanceId),
 				scheduledCheck: this.#scheduledCheck(session.sessionId),
 				...withSubject(factsOf(session.sessionId, session.cwd), this.#subjects.get(session.instanceId)),
 			};

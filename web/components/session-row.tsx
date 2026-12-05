@@ -29,6 +29,8 @@ function sessionFacts(parts: (string | false)[]): { text: string } | null {
 }
 
 interface SessionButtonProps {
+	/** A muted second line under the row, such as what a working session does now. */
+	subline?: string | null;
 	view: View;
 	label: string;
 	/** The tooltip's lines before the split hint: the status or last activity, then the directory. */
@@ -69,7 +71,7 @@ export function RowLine({ dot, badge, label, facts, end }: RowLineProps) {
 	);
 }
 
-function SessionButton({ view, label, details, badge, facts, when, dot, placement, onOpen }: SessionButtonProps) {
+function SessionButton({ view, label, details, badge, facts, when, dot, placement, onOpen, subline }: SessionButtonProps) {
 	const split = placement === "split";
 	const end = (
 		<>
@@ -88,8 +90,9 @@ function SessionButton({ view, label, details, badge, facts, when, dot, placemen
 			}
 			side="right"
 		>
-			<SidebarMenuButton isActive={placement !== "hidden"} size="short" onClick={event => onOpen(view, modeOf(event))}>
+			<SidebarMenuButton isActive={placement !== "hidden"} size="short" className={cn(subline && "h-auto flex-col items-stretch gap-0 py-1")} onClick={event => onOpen(view, modeOf(event))}>
 				<RowLine dot={dot} badge={badge} label={label} facts={facts} end={end} />
+				{subline && <span className="truncate pl-3.5 text-xs text-muted-foreground">{subline}</span>}
 			</SidebarMenuButton>
 		</Tooltip>
 	);
@@ -335,7 +338,8 @@ export const HostRow = memo(function HostRow({ session: host, pinned, placement,
 				<SessionButton
 					view={view}
 					label={label}
-					details={[`${statusLine[0]?.toUpperCase() ?? ""}${statusLine.slice(1)}`, host.cwdDisplay, ...(isPrivate ? [PRIVATE_NOTE] : [])]}
+					details={[`${statusLine[0]?.toUpperCase() ?? ""}${statusLine.slice(1)}`, ...(status === "working" && host.doing ? [host.doing] : []), host.cwdDisplay, ...(isPrivate ? [PRIVATE_NOTE] : [])]}
+					subline={status === "working" ? host.doing : null}
 					badge={
 						<span className="flex items-center gap-1.5">
 							<RunningJobs instanceId={host.instanceId} />
