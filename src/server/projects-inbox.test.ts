@@ -86,6 +86,17 @@ test("applies every change the page makes, on any project, in name order, and se
 	expect(setAside.sort()).toEqual(invalid);
 });
 
+test("sets aside a set-pilot, which only the page and the Pilot's start make, and logs it on the project", async () => {
+	const dir = tempDir();
+	writeFileSync(join(dir, "1.json"), JSON.stringify({ op: "set-pilot", projectId: "p1", pilot: { sessionId: "a", paused: false, maxSessions: 12 } }));
+	const { inbox, file, applied, setAside } = harness(dir);
+	await inbox.drain();
+	expect(applied.map(change => change.op)).toEqual(["log"]);
+	expect(file.value.projects[0]?.pilot).toBeUndefined();
+	expect(file.value.projects[0]?.log.at(-1)?.text).toContain("An agent's set-pilot change was set aside: only the Projects page");
+	expect(setAside).toEqual(["1.json.invalid"]);
+});
+
 test("a change whose apply has not reached the list's file stays for a later drain", async () => {
 	const dir = tempDir();
 	writeFileSync(join(dir, "1.json"), JSON.stringify({ op: "join", projectId: "p1", sessionId: "a" }));

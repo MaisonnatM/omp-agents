@@ -1,11 +1,13 @@
 import { describe, expect, test } from "bun:test";
+import type { Project, ProjectList } from "../shared/projects";
 import type { NewSessionRequest, UserAnswer, UserRequest } from "../shared/sessions";
 import { SessionStarts } from "./session-starts";
 
 /** A start tool called by session `i1`, whose user answers `reply` to the card; `asked` holds each card, `started` each start, and a prompt of "fail" does not start. */
-function setup(reply: (request: UserRequest) => UserAnswer) {
+function setup(reply: (request: UserRequest) => UserAnswer, projects: Project[] = [], running: string[] = []) {
 	const asked: UserRequest[] = [];
 	const started: NewSessionRequest[] = [];
+	const list: ProjectList = { projects };
 	const starts = new SessionStarts({
 		session: instanceId => ({ sessionId: `s-${instanceId}`, ask: async request => (asked.push(request), reply(request)) }),
 		start: async request => {
@@ -13,6 +15,8 @@ function setup(reply: (request: UserRequest) => UserAnswer) {
 			started.push(request);
 			return { ok: true, instanceId: `n${started.length}`, workspace: request.cwd, prompt: null };
 		},
+		projects: () => list,
+		running: () => new Set(running),
 	});
 	const call = (sessions: unknown) => starts.join("i1").rpc.tools[0]!.execute({ sessions }, { toolCallId: "c1", signal: new AbortController().signal });
 	return { call, asked, started };
@@ -55,5 +59,43 @@ describe("the start_sessions tool", () => {
 		expect(call(Array.from({ length: 7 }, (_, i) => proposal(`s${i}`)))).rejects.toThrow("1 to 6 sessions");
 		expect(call([{ ...proposal("api"), stepIds: ["st1"] }])).rejects.toThrow("needs its projectId");
 		expect(asked).toEqual([]);
+	});
+});
+
+describe("the start_sessions tool of a Pilot session", () => {
+	const piloted = (paused: boolean): Project => ({
+		id: "p1",
+		name: "Migration",
+		goal: "",
+		steps: [{ id: "s0", text: "Schema", done: false, sessionId: "busy" }],
+		decisions: [],
+		log: [],
+		sessionIds: ["s-i1", "busy"],
+		createdAt: "2026-12-05T10:00:00.000Z",
+		pilot: { sessionId: "s-i1", paused, maxSessions: 3 },
+	});
+	const step = (title: string) => ({ ...proposal(title), projectId: "p1", stepIds: [`step-${title}`] });
+
+	test("starts its project's sessions without asking, up to the cap counting the step sessions already running, and names the rest", async () => {
+		const { call, asked, started } = setup(() => ticks(), [piloted(false)], ["s-i1", "busy"]);
+		const answer = await call([step("api"), step("web"), step("docs")]);
+		expect(asked).toEqual([]);
+		expect(started.map(request => [request.projectId, request.stepIds])).toEqual([
+			["p1", ["step-api"]],
+			["p1", ["step-web"]],
+		]);
+		expect(answer).toContain("[api](#session/s-n1)");
+		expect(answer).toContain("- docs: not started: at the cap of 3 step sessions; start it when one finishes.");
+	});
+
+	test("asks the user as any session does while the Pilot is paused, or for a session outside its project", async () => {
+		for (const [project, sessions] of [
+			[piloted(true), [step("api")]],
+			[piloted(false), [step("api"), proposal("web")]],
+		] as const) {
+			const { call, asked } = setup(() => ticks(), [project], ["s-i1"]);
+			await call(sessions);
+			expect(asked).toHaveLength(1);
+		}
 	});
 });

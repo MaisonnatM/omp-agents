@@ -1,10 +1,12 @@
 /**
  * The `start_sessions` tool a dashboard session gets, which proposes new sessions, such as one per plan step that can
- * run alongside the others, asks the user in the caller's session which to start, and starts only those.
+ * run alongside the others, asks the user in the caller's session which to start, and starts only those. A project's
+ * Pilot session, while not paused, starts its own project's step sessions without asking, up to its cap.
  */
 import { randomUUID } from "node:crypto";
 import type { RpcHostTool } from "../omp/module-types/rpc";
 import { PLAIN_LAUNCH } from "../omp/rpc";
+import { openProjects, type ProjectList, pilotRoom } from "../shared/projects";
 import { type NewSessionRequest, newSessionRequest, type StartResult, type UserAnswer, type UserRequest } from "../shared/sessions";
 import type { SessionJoin } from "./start";
 
@@ -17,6 +19,10 @@ export interface SessionStartsDeps {
 	session(instanceId: string): { sessionId: string; ask(request: UserRequest, signal: AbortSignal): Promise<UserAnswer> } | undefined;
 	/** Starts `request`'s session, as the page's `start` does. */
 	start(request: NewSessionRequest): Promise<StartResult>;
+	/** The project list as saved now, which says which session is a project's Pilot. */
+	projects(): ProjectList;
+	/** The running sessions' ids. */
+	running(): ReadonlySet<string>;
 }
 
 /** One session a call proposes. */
@@ -78,6 +84,7 @@ export class SessionStarts {
 				"Use it when a plan has two or more independent steps, each big enough to land on its own branch; slices of one change stay subagents.",
 				`List 1 to ${MAX_STARTS} sessions, each with its own title, an absolute or ~ \`cwd\`, a \`branch\` to work on (an existing one, else created from the default branch) or null to run in \`cwd\` as it is, and a self-contained \`prompt\`, since the new session sees nothing of this one.`,
 				"`projectId` and `stepIds` make it join a project and claim those plan steps; null and [] for none.",
+				"A project's Pilot session starts its own project's sessions without the card, up to the project's cap, and is told which it left for later.",
 				"The answer links each started session; call wait_for_session on them to act once they finish. Never call it again in a turn where the user started none.",
 			].join(" "),
 			parameters: {
@@ -110,29 +117,41 @@ export class SessionStarts {
 				const proposals = proposalsOf(sessions);
 				const session = this.#deps.session(caller);
 				if (!session) throw new Error("Only a session the dashboard runs can start sessions.");
+				const piloted = openProjects(this.#deps.projects()).find(project => project.pilot?.sessionId === session.sessionId && !project.pilot.paused);
+				if (piloted?.pilot && proposals.every(proposal => proposal.projectId === piloted.id)) {
+					const { maxSessions } = piloted.pilot;
+					const room = pilotRoom(piloted, this.#deps.running());
+					const later = proposals.slice(room).map(proposal => `- ${proposal.title}: not started: at the cap of ${maxSessions} step sessions; start it when one finishes.`);
+					return [...(await this.#startAll(proposals.slice(0, room))), ...later].join("\n");
+				}
 				const question = { id: "sessions", question: "Which of these sessions should start? Each runs on its own, alongside this one.", header: null, options: proposals.map(rowOf), multi: true, recommended: null };
 				const answer = await session.ask({ id: `start-${randomUUID()}`, title: proposals.length === 1 ? "Start a session?" : `Start ${proposals.length} sessions?`, deadline: null, kind: "ask", questions: [question] }, signal);
 				const picked = answer.kind === "ask" ? new Set(answer.answers[0]?.selected ?? []) : new Set<string>();
 				const chosen = proposals.filter(proposal => picked.has(proposal.title));
 				const note = answer.kind === "ask" ? answer.answers[0]?.custom : null;
 				if (chosen.length === 0) return `The user started none of the sessions${note ? ` and wrote: ${note}` : ""}. Do the work in this session or ask what they want instead; do not propose them again this turn.`;
-				const lines = await Promise.all(
-					chosen.map(async proposal => {
-						const request = newSessionRequest(proposal.cwd, proposal.prompt, {
-							branch: proposal.branch === null ? null : { kind: "work", name: proposal.branch },
-							projectId: proposal.projectId,
-							stepIds: proposal.stepIds,
-						});
-						const result = await this.#deps.start(request);
-						if (!result.ok) return `- ${proposal.title}: did not start: ${result.error}`;
-						const sessionId = this.#deps.session(result.instanceId)?.sessionId;
-						if (!sessionId) return `- ${proposal.title}: exited as it started.`;
-						return `- ${proposal.title}: started as [${proposal.title}](#session/${sessionId}), id ${sessionId}.`;
-					}),
-				);
+				const lines = await this.#startAll(chosen);
 				const skipped = proposals.filter(proposal => !picked.has(proposal.title)).map(proposal => proposal.title);
 				return [...lines, ...(skipped.length > 0 ? [`The user left out: ${skipped.join(", ")}; do that work here or not at all.`] : []), ...(note ? [`The user also wrote: ${note}`] : [])].join("\n");
 			},
 		};
+	}
+
+	/** Starts each of `proposals` at once, with one line each on how its start went. */
+	#startAll(proposals: readonly Proposal[]): Promise<string[]> {
+		return Promise.all(
+			proposals.map(async proposal => {
+				const request = newSessionRequest(proposal.cwd, proposal.prompt, {
+					branch: proposal.branch === null ? null : { kind: "work", name: proposal.branch },
+					projectId: proposal.projectId,
+					stepIds: proposal.stepIds,
+				});
+				const result = await this.#deps.start(request);
+				if (!result.ok) return `- ${proposal.title}: did not start: ${result.error}`;
+				const sessionId = this.#deps.session(result.instanceId)?.sessionId;
+				if (!sessionId) return `- ${proposal.title}: exited as it started.`;
+				return `- ${proposal.title}: started as [${proposal.title}](#session/${sessionId}), id ${sessionId}.`;
+			}),
+		);
 	}
 }

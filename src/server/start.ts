@@ -85,8 +85,11 @@ export interface StartEnv {
 
 export type Starter = (request: StartRequest) => Promise<StartResult>;
 
+/** A {@link Starter} that also names the sessions that own a new start, and hands one the start as a follow-up. */
+export type OwnedStarter = Starter & { ownersOf(request: StartRequest): Promise<string[]>; followUp(session: LiveSession, request: NewSessionRequest): Promise<StartResult> };
+
 /** Runs `start` requests; one ready session per success, none on failure. */
-export function createStarter(env: StartEnv): Starter & { ownersOf(request: StartRequest): Promise<string[]>; followUp(session: LiveSession, request: NewSessionRequest): Promise<StartResult> } {
+export function createStarter(env: StartEnv): OwnedStarter {
 	const { sessions } = env;
 	/** Past sessions being resumed, so a second click starts no second omp on the same file. */
 	const resuming = new Set<string>();

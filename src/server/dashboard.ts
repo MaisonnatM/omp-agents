@@ -81,6 +81,8 @@ import { SessionEnds } from "./session-ends";
 import { ProjectTrustFile } from "./project-trust-file";
 import { SessionFollowUps } from "./session-follow-ups";
 import { SessionRoutines } from "./session-routines";
+import { sessionReach } from "./session-reach";
+import { ProjectPilots } from "./project-pilot";
 import { PullRequestFollowers } from "./pull-request-followers";
 import { SessionMoves } from "./session-moves";
 import { SessionResumes } from "./session-resumes";
@@ -133,7 +135,7 @@ export class Dashboard {
 	readonly #onLiveUpdate: (instanceId: string, update: SessionUpdate) => void;
 	readonly #takeOver: () => void;
 	readonly #moves = new SessionMoves({ session: instanceId => this.#sessions.started(instanceId), admit: this.#admit });
-	readonly #starts = new SessionStarts({ session: instanceId => this.#sessions.started(instanceId), start: request => this.#startSession(request) });
+	readonly #starts = new SessionStarts({ session: instanceId => this.#sessions.started(instanceId), start: request => this.#startSession(request), projects: () => this.#modules.projects.value, running: () => this.#sessions.sessionIds() });
 	readonly #waits = new SessionWaits({
 		hosts: () => this.#sessions.rows(this.#files.factsOf),
 		reply: sessionId => this.#sessions.lastReply(sessionId, this.#files.pathOf),
@@ -149,8 +151,10 @@ export class Dashboard {
 		routines: () => this.#routines.value,
 		apply: change => this.#lists.apply("routines", change),
 	});
-	/** The sessions' pull request watches, **Keep going**, and **Keep rebased**, which act on the activity check's pull request list. */
+	/** The sessions' pull request watches and **Keep rebased**, which act on the activity check's pull request list. */
 	readonly #prFollowers: PullRequestFollowers;
+	/** The projects' **Pilot**: wakes it whenever a step of its project is done or a step session ends undone, and clears it once its session ends. */
+	readonly #pilots: ProjectPilots;
 	/** The resume tool's reach to past sessions; the constructor builds it once it can reach a session. */
 	readonly #resumes: SessionResumes;
 	readonly #sourceControl = new SourceControl(sourceControlFile);
@@ -235,11 +239,10 @@ export class Dashboard {
 		const scheduled = this.#scheduled;
 		const interrupted = this.#interrupted;
 		const ownerLock = (this.#ownerLock = new OwnerLock(serverLockFile, port));
+		const promptSession = async (sessionId: string, text: string) => (await reach(sessionId)).prompt(null, text, [], "followUp");
 		const prFollowers = (this.#prFollowers = new PullRequestFollowers({
 			hosts: () => sessions.rows(factsOf),
-			projects: () => modules.projects.value,
-			applyProject: change => void applyModuleNow("projects", change),
-			prompt: async (sessionId, text) => (await reach(sessionId)).prompt(null, text, [], "followUp"),
+			prompt: promptSession,
 			active: () => ownerLock.held,
 			onRebaseChange: () => void this.#notices.check(REBASE_KINDS),
 		}));
@@ -311,7 +314,7 @@ export class Dashboard {
 				});
 			},
 			onRosterChange: () => this.#waits.check(),
-			onListPush: kind => void (kind === "projects" && notices.check(PROJECT_DONE_KINDS)),
+			onListPush: kind => void (kind === "projects" && (this.#pilots.changed(), notices.check(PROJECT_DONE_KINDS))),
 			saveRunning: () => interrupted.setRunning(sessions.startedHere()),
 		}));
 		this.#usage = new UsagePoll({ refresh: () => broadcasts.refreshUsage(), checkNotices: () => notices.check(PROVIDER_KINDS) });
@@ -361,29 +364,16 @@ export class Dashboard {
 			},
 			ended: (sessionId, cause) => this.#ended(sessionId, cause),
 		});
-		const startSession = (this.#startSession = async request => {
-			// Outside the checkout chain: resuming an owner restores its worktree through that chain.
-			if (request.kind === "new")
-				for (const sessionId of await starter.ownersOf(request)) {
-					try {
-						return await starter.followUp(await reach(sessionId), request);
-					} catch (error) {
-						// A watcher whose file is gone owns nothing; any other owner's failure is the answer, not a second session.
-						if (sessions.bySessionId(sessionId) || files.pathOf(sessionId) !== null) return { ok: false, error: errorText(error) };
-					}
-				}
-			return this.#roomWaits.admit(request).then(() => worktrees.start(() => starter(request), request.kind === "new" && request.branch !== null));
+		const { start: startSession, reach } = sessionReach({ starter, sessions, files, roomWaits: this.#roomWaits, worktrees });
+		this.#startSession = startSession;
+		this.#pilots = new ProjectPilots({
+			projects: () => modules.projects.value,
+			running: () => sessions.sessionIds(),
+			apply: change => this.#saveModule("projects", change),
+			prompt: promptSession,
+			active: () => ownerLock.held,
+			now: Date.now,
 		});
-		/** The live session that continues `sessionId`, else that session resumed; rejects when it does not resume. */
-		const reach = async (sessionId: string): Promise<LiveSession> => {
-			const live = sessions.bySessionId(sessionId);
-			if (live) return live;
-			const result = await this.#roomWaits.admit({ kind: "resume", sessionId }).then(() => worktrees.start(() => starter({ kind: "resume", sessionId }), false));
-			if (!result.ok) throw new Error(`Cannot resume the session: ${result.error}`);
-			const resumed = sessions.get(result.instanceId);
-			if (!resumed) throw new Error("The session exited as it resumed.");
-			return resumed;
-		};
 		this.#endInbox = new EndInbox(sessionEndInboxDir, {
 			end: async sessionId => {
 				const session = sessions.bySessionId(sessionId);
@@ -463,7 +453,7 @@ export class Dashboard {
 			onActivityTick: async () => {
 				// A switch or a stop another server saved; a change checks the Keep rebased notices.
 				prFollowers.keepRebased.reload();
-				// The routines' triggers, the pull request watches, Keep rebased, and Keep going read these checks, so the server that runs them checks without a page too, but only what they watch.
+				// The routines' triggers, the pull request watches, and Keep rebased read these checks, so the server that runs them checks without a page too, but only what they watch.
 				const reads = prFollowers.wanted();
 				const watched = ownerLock.held ? [...watchedKinds(routines.value), ...(reads ? ["pull-request" as const] : [])] : [];
 				const kinds = broadcasts.listening() ? ACTIVITY_KINDS : ACTIVITY_KINDS.filter(kind => watched.includes(kind));
@@ -543,6 +533,8 @@ export class Dashboard {
 					sessions: this.#sessions,
 					broadcasts: this.#broadcasts,
 					lists: this.#lists,
+					modules: this.#modules,
+					saveModule: (id, change) => this.#saveModule(id, change),
 					workspaces: this.#workspaces,
 					foreignUsage: this.#foreignUsage,
 					sourceControl: this.#sourceControl,
@@ -704,7 +696,7 @@ export class Dashboard {
 
 	/**
 	 * Ends `session` as **End session** does, then removes the linked worktree it worked in: the one its bash calls last ran in, else its own directory's.
-	 * The continue it waits on goes with it, the plan steps it left undone are free again, and Past says `cause` ended it.
+	 * The continue it waits on goes with it, a project it is the Pilot of has none any more, the plan steps it left undone are free again, waking their project's Pilot, and Past says `cause` ended it.
 	 */
 	async #endLive(session: LiveSession, cause: EndCause): Promise<void> {
 		const { sessionId } = session;
@@ -718,10 +710,22 @@ export class Dashboard {
 		this.#lists.applyModule("projects", { op: "release-steps", sessionId });
 	}
 
-	/** Remembers that `cause` ended session `sessionId`, which may already list under Past, so Past shows it now. */
+	/** Applies a module change and writes it now; `false`, logged, when the state refuses it or it does not reach the disk. */
+	#saveModule<I extends StoredModuleId>(id: I, change: ModuleChanges[I]): boolean {
+		try {
+			this.#lists.applyModule(id, change);
+			return this.#modules[id].flush();
+		} catch (err) {
+			console.error(`omp-agents: the ${id} module refused a change: ${errorText(err)}`);
+			return false;
+		}
+	}
+
+	/** Remembers that `cause` ended session `sessionId`, so Past shows it now, and tells the projects' Pilots, as {@link ProjectPilots.ended} says. */
 	#ended(sessionId: string, cause: EndCause): void {
 		this.#sessionEnds.record(sessionId, cause);
 		this.#broadcasts.pushPast();
+		this.#pilots.ended(sessionId);
 	}
 
 	/**
