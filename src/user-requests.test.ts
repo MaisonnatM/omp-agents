@@ -286,3 +286,26 @@ describe("PendingRequests", () => {
 		expect(changes).toBe(2);
 	});
 });
+
+describe("the dashboard's own questions", () => {
+	const request: UserRequest = { id: "own1", title: "Start 2 sessions?", deadline: null, kind: "confirm", message: "" };
+
+	test("resolve with the user's answer, which the caller never sends to omp", async () => {
+		const pending = new PendingRequests(() => {});
+		const answer = pending.ask(request, new AbortController().signal);
+		expect(pending.take("own1", { kind: "confirm", confirmed: true })).toBe(false);
+		expect(await answer).toEqual({ kind: "confirm", confirmed: true });
+		expect(pending.list()).toEqual([]);
+	});
+
+	test("cancel when the call aborts or the session's questions clear", async () => {
+		const pending = new PendingRequests(() => {});
+		const abort = new AbortController();
+		const aborted = pending.ask(request, abort.signal);
+		abort.abort();
+		expect(await aborted).toEqual({ kind: "cancel" });
+		const cleared = pending.ask(request, new AbortController().signal);
+		pending.clear();
+		expect(await cleared).toEqual({ kind: "cancel" });
+	});
+});
