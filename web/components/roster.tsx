@@ -382,12 +382,20 @@ export function Roster({ workspaces, hosts, lists, projects, pinnedIds, groups, 
 			return home !== null && shownCwds.has(home) ? home : null;
 		},
 	);
-	const projectFolder = (group: ProjectGroup) => (
-		<ProjectFolder key={group.project.id} group={group} current={group.project.id === projectOpen} unread={group.project.id !== projectOpen && isUnread(group.project, seen)}>
-			{group.hosts.map(projectRow)}
-			{group.past.map(projectRow)}
-		</ProjectFolder>
-	);
+	/** A project's folder; inside workspace `home`, its rows name their workspace only when it differs. */
+	const projectFolder = (group: ProjectGroup, home: string | null) => {
+		const row = (session: RosterHost | PastSession) => {
+			const isPinned = pinnedIds.has(session.sessionId);
+			const badged = home === null ? showWorkspace : workspaceOf(session).cwd !== home;
+			return "instanceId" in session ? hostRow(session, isPinned, badged) : pastRow(session, isPinned, badged);
+		};
+		return (
+			<ProjectFolder key={group.project.id} group={group} current={group.project.id === projectOpen} unread={group.project.id !== projectOpen && isUnread(group.project, seen)}>
+				{group.hosts.map(row)}
+				{group.past.map(row)}
+			</ProjectFolder>
+		);
+	};
 	const looseProjects = projectsByCwd.get(null) ?? [];
 	const hostRow = (host: SidebarSessions["running"][number], isPinned: boolean, badged: boolean) => (
 		<HostRow key={host.instanceId} session={host} pinned={isPinned} placement={rowPlacement(open, { kind: "live", instanceId: host.instanceId, agentId: null })} showWorkspace={badged} onTogglePin={onTogglePin} />
@@ -398,10 +406,6 @@ export function Roster({ workspaces, hosts, lists, projects, pinnedIds, groups, 
 	const hiddenPast = pastSessions.length - pastShown;
 	const nothing = pinned.hosts.length + pinned.past.length === 0 && projects.every(group => group.hosts.length + group.past.length === 0) && folders.shown.every(folder => folder.rows === 0) && allPast.length === 0;
 	const routineCount = routineHosts.length + routinePast.length;
-	function projectRow(session: RosterHost | PastSession) {
-		const isPinned = pinnedIds.has(session.sessionId);
-		return "instanceId" in session ? hostRow(session, isPinned, showWorkspace) : pastRow(session, isPinned, showWorkspace);
-	}
 	return (
 		<>
 			<SidebarGroup className="gap-1 pt-4 pb-1">
@@ -455,13 +459,13 @@ export function Roster({ workspaces, hosts, lists, projects, pinnedIds, groups, 
 			</SidebarGroup>
 			{filtering && nothing && <p className="px-4 py-2 text-xs text-muted-foreground">{`No sessions match “${query.trim()}”`}</p>}
 			<PinnedGroup pinned={pinned} open={open} showWorkspace={showWorkspace} onTogglePin={onTogglePin} />
-			{looseProjects.length > 0 && <SidebarGroup className="gap-1 py-0">{looseProjects.map(projectFolder)}</SidebarGroup>}
+			{looseProjects.length > 0 && <SidebarGroup className="gap-1 py-0">{looseProjects.map(group => projectFolder(group, null))}</SidebarGroup>}
 			{folders.shown.map(folder => {
 				const { cwd, cwdDisplay } = folder.group.workspace;
 				const key = `workspace:${cwd}`;
 				const own = projectsByCwd.get(cwd) ?? [];
 				return (
-					<WorkspaceFolder key={cwd} folder={folder} name={workspaceName(cwdDisplay)} open={!collapsed.has(key)} onOpenChange={() => toggleGroup(key)} projects={own.map(projectFolder)} projectCount={own.length}>
+					<WorkspaceFolder key={cwd} folder={folder} name={workspaceName(cwdDisplay)} open={!collapsed.has(key)} onOpenChange={() => toggleGroup(key)} projects={own.map(group => projectFolder(group, cwd))} projectCount={own.length}>
 						{folder.group.hosts.filter(host => !awaitsScheduled(host)).map(host => hostRow(host, false, false))}
 						{folder.group.past.map(session => pastRow(session, false, false))}
 					</WorkspaceFolder>
