@@ -32,6 +32,8 @@
   A session cannot wait on itself.
 - A session the dashboard started can re-open a past session: name it with an `@session:` mention and ask, such as "re-open that session and rebase it on main".
   Its `resume_session` tool resumes the session as **Resume** does and can hand it a message to work on; a session that runs already just gets the message.
+- A session the dashboard started can propose new sessions that run alongside it, such as one per plan step no other step waits on.
+  Its `start_sessions` tool shows a **Start N sessions?** card listing each one's title, folder, branch, and first prompt line; only the ones you tick start, and the session gets their links so it can wait on them.
 - An agent can link another session in its reply; a click opens that session in the dashboard instead of a new tab.
 - The draft's composer has the model menu at its bottom left, as a running session's does, without its Fast row.
   Extra usage, which changes every session's fallback list, is in **Settings → Models**.

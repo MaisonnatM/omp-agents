@@ -362,6 +362,11 @@ export class DashboardSession implements LiveSession {
 		}
 	}
 
+	/** Shows `request` in this session as omp's own questions show, and resolves with the user's answer, or a cancel once `signal` aborts. */
+	ask(request: UserRequest, signal: AbortSignal): Promise<UserAnswer> {
+		return this.#requests.ask(request, signal);
+	}
+
 	agents(): AgentRow[] {
 		return [...this.#agents.values()].map(rpcAgentRow);
 	}

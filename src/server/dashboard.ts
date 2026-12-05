@@ -81,6 +81,7 @@ import { SessionRoutines } from "./session-routines";
 import { PullRequestFollowers } from "./pull-request-followers";
 import { SessionMoves } from "./session-moves";
 import { SessionResumes } from "./session-resumes";
+import { SessionStarts } from "./session-starts";
 import { SessionWaits } from "./session-waits";
 import { SessionFiles } from "./session-files";
 import { RequestLedger } from "./request-ledger";
@@ -130,10 +131,8 @@ export class Dashboard {
 	readonly #admit = (dir: string): Promise<void> => this.#projectTrust.admit(dir);
 	readonly #onLiveUpdate: (instanceId: string, update: SessionUpdate) => void;
 	readonly #takeOver: () => void;
-	readonly #moves = new SessionMoves({
-		session: instanceId => this.#sessions.started(instanceId),
-		admit: this.#admit,
-	});
+	readonly #moves = new SessionMoves({ session: instanceId => this.#sessions.started(instanceId), admit: this.#admit });
+	readonly #starts = new SessionStarts({ session: instanceId => this.#sessions.started(instanceId), start: request => this.#startSession(request) });
 	readonly #waits = new SessionWaits({
 		hosts: () => this.#sessions.rows(this.#files.factsOf),
 		reply: sessionId => this.#sessions.lastReply(sessionId, this.#files.pathOf),
@@ -701,6 +700,7 @@ export class Dashboard {
 			this.#moves.join(instanceId),
 			this.#waits.join(instanceId),
 			this.#resumes.join(instanceId),
+			this.#starts.join(instanceId),
 			this.#followUps.join(instanceId),
 			this.#routineTools.join(instanceId),
 			this.#prFollowers.watches.join(instanceId),

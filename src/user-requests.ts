@@ -207,6 +207,8 @@ function fits(request: UserRequest, answer: UserAnswer): boolean {
 /** One session's pending questions in arrival order. A question with a deadline leaves on its own when omp stops waiting. */
 export class PendingRequests {
 	#pending = new Map<string, { request: UserRequest; form: HtmlForm | undefined; timer: NodeJS.Timeout | undefined }>();
+	/** The questions the dashboard itself asks, by id: each resolves with its answer, which never reaches omp. */
+	#own = new Map<string, (answer: UserAnswer) => void>();
 	readonly #onChange: () => void;
 
 	constructor(onChange: () => void) {
@@ -230,12 +232,33 @@ export class PendingRequests {
 		return this.#pending.get(id)?.form;
 	}
 
-	/** Removes request `id` when it is pending and can take `answer`; the caller then sends the answer. */
+	/** Removes request `id` when it is pending and can take `answer`; true when the caller then sends the answer to omp, false when it was the dashboard's own question, now answered. */
 	take(id: string, answer: UserAnswer): boolean {
 		const entry = this.#pending.get(id);
 		if (!entry || !fits(entry.request, answer)) return false;
 		this.remove(id);
-		return true;
+		const own = this.#own.get(id);
+		own?.(answer);
+		return own === undefined;
+	}
+
+	/** Adds the dashboard's own `request`, and resolves with its answer, or a cancel once `signal` aborts. */
+	ask(request: UserRequest, signal: AbortSignal): Promise<UserAnswer> {
+		if (signal.aborted) return Promise.resolve({ kind: "cancel" });
+		const { promise, resolve } = Promise.withResolvers<UserAnswer>();
+		const aborted = () => {
+			this.remove(request.id);
+			done({ kind: "cancel" });
+		};
+		const done = (answer: UserAnswer) => {
+			this.#own.delete(request.id);
+			signal.removeEventListener("abort", aborted);
+			resolve(answer);
+		};
+		signal.addEventListener("abort", aborted, { once: true });
+		this.#own.set(request.id, done);
+		this.add(request);
+		return promise;
 	}
 
 	remove(id: string): void {
@@ -246,7 +269,9 @@ export class PendingRequests {
 		this.#onChange();
 	}
 
+	/** Drops every question, as when omp exits; the dashboard's own questions resolve with a cancel. */
 	clear(): void {
+		for (const done of [...this.#own.values()]) done({ kind: "cancel" });
 		if (this.#pending.size === 0) return;
 		for (const entry of this.#pending.values()) clearTimeout(entry.timer);
 		this.#pending.clear();
