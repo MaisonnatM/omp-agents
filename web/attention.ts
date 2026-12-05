@@ -39,6 +39,30 @@ export function rowStatusOf(host: RosterHost): RowStatus {
 	return host.status === "idle" ? "read" : host.status;
 }
 
+/** The statuses a group of sessions shows on its label, most urgent first: a question, then a turn you have not read, then a turn in progress. */
+export type Rollup = Extract<RowStatus, "needs-input" | "unread" | "working">;
+const ROLLUP: readonly Rollup[] = ["needs-input", "unread", "working"];
+
+/** What a {@link Rollup} dot says of its group, in its tooltip and to a screen reader. */
+export const ROLLUP_LABELS: Record<Rollup, string> = {
+	"needs-input": "A session asks you something",
+	unread: "A session finished a turn you have not read",
+	working: "A session is working",
+};
+
+/** What a group of live sessions shows on its label: how many wait on you, and its most urgent {@link Rollup}, `null` when none asks, waits unread, or works. */
+export interface GroupAttention {
+	waiting: number;
+	rollup: Rollup | null;
+}
+
+export function groupAttention(hosts: readonly RosterHost[]): GroupAttention {
+	const statuses = hosts.map(rowStatusOf);
+	// `needsYou` holds exactly when the row's status is a question or an unread turn.
+	const waiting = statuses.filter(status => status === "needs-input" || status === "unread").length;
+	return { waiting, rollup: ROLLUP.find(status => statuses.includes(status)) ?? null };
+}
+
 /** A session's {@link Wait} as an alert tells it. A question and a turn carry a key that names them across roster pushes; the bare wait has none. */
 type Moment = { kind: "ask" | "turn"; key: string; body: string } | { kind: "input"; body: string };
 
