@@ -1,10 +1,10 @@
 import { useCallback, useMemo, useRef, useState } from "react";
 import type { Project } from "../src/shared/projects";
 import type { ThreadLink } from "../src/shared/threads";
-import { byMachine, latestSession, listedViews, type MachineGroup, type ProjectGroup, projectGroups, searchSessions, type SidebarSessions, sidebarSessions, waitingCount, type WorkspaceGroup, workspaceGroups } from "./sessions";
+import { latestSession, listedViews, type MachineGroup, machineGroups, type ProjectGroup, projectGroups, searchSessions, type SidebarSessions, sidebarSessions, waitingCount, type WorkspaceGroup, workspaceGroups } from "./sessions";
 import type { PinChange } from "../src/shared/pins";
 import { useConversationHits } from "./reads";
-import type { View } from "../src/shared/sessions";
+import type { RosterHost, View } from "../src/shared/sessions";
 import type { WorkspaceScope } from "./use-workspace-scope";
 import { withoutThreads } from "./threads";
 
@@ -36,10 +36,12 @@ export interface SessionLists {
 /**
  * The sidebar's session lists for the selected workspace, or every workspace, its search, and the server's pins, which
  * `changePins` changes, with the sessions of the open `projects` in their project's group. A thread lists under the
- * reply it started on rather than as a row, unless its parent session is not listed.
+ * reply it started on rather than as a row, unless its parent session is not listed. `remoteHosts`, the paired
+ * machines' sessions, list apart in one group per machine.
  */
 export function useSessionLists(
 	{ visible, workspace, workspaces }: Pick<WorkspaceScope, "visible" | "workspace" | "workspaces">,
+	remoteHosts: readonly RosterHost[],
 	pins: string[],
 	changePins: (change: PinChange) => void,
 	openProjects: readonly Project[],
@@ -54,8 +56,7 @@ export function useSessionLists(
 	);
 	const [query, setQuery] = useState("");
 	const rows = useMemo(() => withoutThreads(visible.hosts, visible.past, threads), [visible, threads]);
-	const split = useMemo(() => byMachine(rows.hosts), [rows]);
-	const workspaceLists = useMemo(() => sidebarSessions(split.local, rows.past, workspace, pinned), [split, rows, workspace, pinned]);
+	const workspaceLists = useMemo(() => sidebarSessions(rows.hosts, rows.past, workspace, pinned), [rows, workspace, pinned]);
 	const hits = useConversationHits(query.trim());
 	const said = useMemo<ReadonlySet<string>>(() => new Set(hits.map(hit => hit.sessionId)), [hits]);
 	const searched = useMemo(() => searchSessions(workspaceLists, query, said), [workspaceLists, query, said]);
@@ -65,6 +66,6 @@ export function useSessionLists(
 	const listed = useMemo(() => listedViews(lists, projects, groups), [lists, projects, groups]);
 	const waiting = useMemo(() => waitingCount(workspaceLists), [workspaceLists]);
 	const latest = useMemo(() => latestSession(workspaceLists), [workspaceLists]);
-	const machines = split.machines;
+	const machines = useMemo(() => machineGroups(remoteHosts), [remoteHosts]);
 	return useMemo(() => ({ pinned, togglePin, query, setQuery, lists, projects, groups, listed, waiting, latest, machines }), [pinned, togglePin, query, lists, projects, groups, listed, waiting, latest, machines]);
 }

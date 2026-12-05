@@ -28,7 +28,7 @@ import { SourceControl } from "../source-control";
 import { SettingsSync, syncStores, thisMachine } from "../settings-sync";
 import { watchedKinds } from "../routines";
 import { SESSION_FORMATS } from "../session-formats";
-import type { EndCause, RosterHost, ScheduledCheck, StartRequest, StartResult, View } from "../shared/sessions";
+import type { EndCause, ScheduledCheck, StartRequest, StartResult, View } from "../shared/sessions";
 import { nextSendTo } from "../shared/scheduled";
 import { inAppData } from "../shared/workspaces";
 import { Terminals } from "../terminals";
@@ -202,8 +202,8 @@ export class Dashboard {
 	#publisher: Publisher | null = null;
 	/** Why the last registry listing failed, shown with the roster. */
 	#rosterError: string | null = null;
-	/** The paired machines' rows the roster merges after this computer's own, none until {@link routes} gets the machines. */
-	#remoteRows: () => RosterHost[] = () => [];
+	/** The other computers Settings › Machines paired with, whose rows the roster merges after this computer's own. */
+	readonly #machines: Machines;
 	/**
 	 * The registry listing: `unlisted` until {@link start} lists it, so a page that connects earlier neither lists nor
 	 * follows the registry before reattachAll and the restore of the unread turns finish, nor before the session files are
@@ -216,10 +216,11 @@ export class Dashboard {
 
 	/**
 	 * `selfUpdate` is **Update dashboard**, which pulls the checkout the server runs from and restarts the server.
-	 * `unattended` is false for a server an omp session started, which then never runs routines or the file inboxes.
+	 * `unattended` is false for a server an omp session started, which then never runs routines or the file inboxes; `machines` must call {@link rosterChanged} when a machine changes.
 	 */
-	constructor(port: number, selfUpdate: SelfUpdate, unattended = true) {
+	constructor(port: number, selfUpdate: SelfUpdate, machines: Machines, unattended = true) {
 		this.#selfUpdate = selfUpdate;
+		this.#machines = machines;
 		this.#unattended = unattended;
 		// An older version kept the workspace list in `projects.json`, so it moves first.
 		adoptOldWorkspaces(oldWorkspacesFile, workspacesFile);
@@ -300,7 +301,7 @@ export class Dashboard {
 			roster: () => {
 				const hosts = sessions.rows(factsOf);
 				this.#watched.note(hosts.flatMap(host => (host.control.phase === "live" && host.control.readOnly ? [host.sessionId] : [])));
-				return { hosts: [...hosts, ...this.#remoteRows()], error: this.#rosterError };
+				return { hosts: [...hosts, ...this.#machines.hosts()], error: this.#rosterError };
 			},
 			past,
 			lists,
@@ -536,10 +537,11 @@ export class Dashboard {
 		});
 	}
 
-	/** The HTTP API over this dashboard, admitted by `guards`; `build` is what the server serves, `programStatusToken` what a program outside its terminals reports its status with, `machines` the other computers Settings › Machines paired with, whose rosters merge into this one's. */
-	routes(guards: Guards, build: ServedBuild, phoneAccess: PhoneAccessRoutesEnv, programStatusToken: string, machines: Machines): Routes {
-		this.#remoteRows = () => machines.hosts();
-		machines.onChange(() => this.#broadcasts.rosterChanged());
+	/** Pushes the roster to every page, debounced, such as when a paired machine's rows change. */
+	readonly rosterChanged = (): void => this.#broadcasts.rosterChanged();
+
+	/** The HTTP API over this dashboard, admitted by `guards`; `build` is what the server serves, `programStatusToken` what a program outside its terminals reports its status with. */
+	routes(guards: Guards, build: ServedBuild, phoneAccess: PhoneAccessRoutesEnv, programStatusToken: string): Routes {
 		return createRoutes(
 			dashboardRouteEnv(
 				{
@@ -576,7 +578,7 @@ export class Dashboard {
 				guards,
 				build,
 				phoneAccess,
-				machines,
+				this.#machines,
 			),
 		);
 	}

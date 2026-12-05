@@ -7,8 +7,16 @@ import type { Server } from "bun";
 import { flushJsonFiles } from "../fs";
 import { DEVICE_NAME, DEVICE_NAME_MAX, SOCKET_TOKEN_PREFIX, toDeviceName } from "../shared/access";
 import { parsePairingLink } from "../shared/machines";
-import { probeMachine } from "./machine-link";
 import { freeId, MachineError, Machines, thisDeviceName } from "./machines";
+
+/** Polls `ready` until it holds: a link connects and drops on its own timers, so the test waits on the state they reach. */
+async function until(ready: () => boolean): Promise<void> {
+	for (let tries = 0; !ready(); tries++) {
+		if (tries > 200) throw new Error("timed out");
+		// A short sleep between polls; the link's own timers decide when the state changes.
+		await Bun.sleep(10);
+	}
+}
 
 const BUILD = "build-a";
 const CODE = "c".repeat(43);
@@ -83,7 +91,7 @@ test("a pairing link gives the https address and the code, and anything else is 
 test("pairing posts the code as the remote's own origin under this computer's name, keeps the device key at 0600, and the page never sees it", async () => {
 	const remote = fakeRemote();
 	const file = tempFile();
-	const machines = new Machines(BUILD, file, "Laptop");
+	const machines = new Machines(BUILD, () => {}, file, "Laptop");
 	const list = await machines.add(remote.url, CODE, "Studio Mac");
 	expect(remote.pairs).toEqual([{ origin: remote.url, body: { code: CODE, name: "Laptop" } }]);
 	expect(list).toEqual([{ id: "studio-mac", name: "Studio Mac", url: remote.url, state: { kind: "online" } }]);
@@ -92,24 +100,25 @@ test("pairing posts the code as the remote's own origin under this computer's na
 
 	flushJsonFiles();
 	expect(statSync(file).mode & 0o777).toBe(0o600);
-	const again = new Machines(BUILD, file, "Laptop");
+	const again = new Machines(BUILD, () => {}, file, "Laptop");
 	expect(again.list()).toEqual([{ id: "studio-mac", name: "Studio Mac", url: remote.url, state: { kind: "checking" } }]);
-	await again.checkAll();
-	expect(again.list()[0]?.state).toEqual({ kind: "online" });
+	again.start();
+	await until(() => again.list()[0]?.state.kind === "online");
+	again.stop();
 });
 
 test("rename and remove change the file, and an unknown id is refused", async () => {
 	const remote = fakeRemote();
 	const file = tempFile();
-	const machines = new Machines(BUILD, file, "Laptop");
+	const machines = new Machines(BUILD, () => {}, file, "Laptop");
 	await machines.add(remote.url, CODE, "Studio");
 	expect(machines.rename("studio", "Desk").map(({ name }) => name)).toEqual(["Desk"]);
 	flushJsonFiles();
-	expect(new Machines(BUILD, file).list().map(({ id, name }) => ({ id, name }))).toEqual([{ id: "studio", name: "Desk" }]);
+	expect(new Machines(BUILD, () => {}, file).list().map(({ id, name }) => ({ id, name }))).toEqual([{ id: "studio", name: "Desk" }]);
 	expect(() => machines.rename("nope", "X")).toThrow(MachineError);
 	expect(machines.remove("studio")).toEqual([]);
 	flushJsonFiles();
-	expect(new Machines(BUILD, file).list()).toEqual([]);
+	expect(new Machines(BUILD, () => {}, file).list()).toEqual([]);
 	expect(() => machines.remove("studio")).toThrow(MachineError);
 });
 
@@ -117,14 +126,14 @@ test("a file other accounts can read is not trusted", async () => {
 	const file = tempFile();
 	writeFileSync(file, JSON.stringify({ machines: [{ id: "a", name: "A", url: "https://a.ts.net", token: "x", mediaKey: "y", addedAt: "2026-12-05T00:00:00.000Z" }] }));
 	chmodSync(file, 0o644);
-	expect(new Machines(BUILD, file).list()).toEqual([]);
+	expect(new Machines(BUILD, () => {}, file).list()).toEqual([]);
 	chmodSync(file, 0o600);
-	expect(new Machines(BUILD, file).list().map(({ id }) => id)).toEqual(["a"]);
+	expect(new Machines(BUILD, () => {}, file).list().map(({ id }) => id)).toEqual(["a"]);
 });
 
 test("a used or wrong code is refused and nothing is kept", async () => {
 	const remote = fakeRemote();
-	const machines = new Machines(BUILD, tempFile(), "Laptop");
+	const machines = new Machines(BUILD, () => {}, tempFile(), "Laptop");
 	const refused = await machines.add(remote.url, "w".repeat(43), "Studio").catch((err: unknown) => err);
 	expect(refused).toBeInstanceOf(MachineError);
 	expect((refused as MachineError).status).toBe(400);
@@ -133,7 +142,7 @@ test("a used or wrong code is refused and nothing is kept", async () => {
 });
 
 test("an unreachable machine fails to pair with why", async () => {
-	const machines = new Machines(BUILD, tempFile(), "Laptop");
+	const machines = new Machines(BUILD, () => {}, tempFile(), "Laptop");
 	const refused = await machines.add(deadUrl(), CODE, "Gone").catch((err: unknown) => err);
 	expect(refused).toBeInstanceOf(MachineError);
 	expect((refused as MachineError).status).toBe(502);
@@ -143,25 +152,23 @@ test("an unreachable machine fails to pair with why", async () => {
 
 test("a machine on another build pairs but shows Needs update", async () => {
 	const remote = fakeRemote("build-b");
-	const machines = new Machines(BUILD, tempFile(), "Laptop");
+	const machines = new Machines(BUILD, () => {}, tempFile(), "Laptop");
 	expect((await machines.add(remote.url, CODE, "Old"))[0]?.state).toEqual({ kind: "needs-update" });
 });
 
-test("a check finds a machine online, then offline with when it was last seen, and a refused key offline", async () => {
+test("a started machine goes offline with when it was last seen once it stops answering, and the roster hears of it", async () => {
 	const remote = fakeRemote();
-	const machines = new Machines(BUILD, tempFile(), "Laptop");
+	let changes = 0;
+	const machines = new Machines(BUILD, () => changes++, tempFile(), "Laptop");
+	machines.start();
 	await machines.add(remote.url, CODE, "Studio");
 	expect(machines.list()[0]?.state).toEqual({ kind: "online" });
 	remote.server.stop(true);
-	await machines.checkAll();
+	await until(() => machines.list()[0]?.state.kind === "offline");
 	const state = machines.list()[0]?.state;
-	expect(state?.kind).toBe("offline");
 	expect(state?.kind === "offline" && state.lastSeenAt !== null && Date.now() - Date.parse(state.lastSeenAt) < 60_000).toBe(true);
-
-	const other = fakeRemote();
-	expect(await probeMachine(other.url, "wrong", BUILD)).toBe("offline");
-	expect(await probeMachine(other.url, DEVICE_TOKEN, BUILD)).toBe("online");
-	expect(await probeMachine(other.url, DEVICE_TOKEN, "build-z")).toBe("needs-update");
+	expect(changes).toBeGreaterThan(0);
+	machines.stop();
 });
 
 test("an id is a slug of the name, numbered past one taken, and a name of no letters gets a stand-in", () => {

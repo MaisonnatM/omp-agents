@@ -28,7 +28,42 @@ afterEach(() => {
 	for (const server of servers.splice(0)) server.stop(true);
 });
 
-const row = (instanceId: string) => ({ instanceId, sessionId: `session-${instanceId}`, cwd: "/work", machine: null });
+/** A terminal session's row as a remote of this build sends it. */
+const row = (instanceId: string) => ({
+	instanceId,
+	pid: 1,
+	sessionId: `session-${instanceId}`,
+	sessionName: null,
+	cwd: "/work",
+	cwdDisplay: "/work",
+	model: null,
+	thinkingLevel: null,
+	context: null,
+	startedAt: 1,
+	status: "idle",
+	control: { phase: "live", readOnly: false },
+	agents: [],
+	requests: [],
+	queue: { steering: [], followUp: [] },
+	unread: null,
+	lastTurn: null,
+	turnWaits: false,
+	activity: null,
+	turnStartedAt: null,
+	scheduledCheck: null,
+	machine: null,
+	pullRequests: [],
+	ship: null,
+	issues: [],
+	arenas: [],
+	worktree: null,
+	branch: null,
+	workspace: null,
+	gone: false,
+	source: "terminal",
+	participants: 1,
+	relayConnected: true,
+});
 
 function fakeRemote(build = BUILD, hosts = [row("one")]): FakeRemote {
 	const remote: FakeRemote = { url: "", server: undefined as unknown as Server<unknown>, attempts: [], sockets: [], refuse: false };
@@ -77,7 +112,7 @@ test("a remote id joins the machine and the remote's instance id, and splits bac
 	expect(splitRemoteId("studio~")).toBeNull();
 });
 
-test("a connected link keeps the remote's roster with namespaced ids and the machine set, and applies its changes", async () => {
+test("a connected link keeps the remote's roster with namespaced ids and the machine set, applies its changes, and drops a malformed row", async () => {
 	const remote = fakeRemote();
 	let changes = 0;
 	const studio = link(remote.url, () => changes++);
@@ -86,7 +121,7 @@ test("a connected link keeps the remote's roster with namespaced ids and the mac
 	expect(studio.state).toEqual({ kind: "online" });
 	expect(studio.rows()[0]).toMatchObject({ instanceId: "studio~one", sessionId: "session-one", machine: { ...MACHINE, lastSeenAt: null } });
 	expect(studio.rows()).toBe(studio.rows());
-	remote.sockets[0]?.send(JSON.stringify({ t: "roster", reset: false, hosts: [row("two"), { ...row("three"), machine: { id: "far" } }], removed: ["one"], error: null }));
+	remote.sockets[0]?.send(JSON.stringify({ t: "roster", reset: false, hosts: [row("two"), { ...row("three"), machine: { id: "far" } }, { ...row("four"), status: "asleep" }, { ...row("five"), pid: "1" }], removed: ["one"], error: null }));
 	await until(() => studio.rows().some(host => host.instanceId === "studio~two"));
 	expect(studio.rows().map(host => host.instanceId)).toEqual(["studio~two"]);
 	expect(changes).toBeGreaterThan(0);

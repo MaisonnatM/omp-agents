@@ -6,11 +6,9 @@ import { isObject, parseJson } from "../json";
 import { SOCKET_PROTOCOL, SOCKET_TOKEN_PREFIX } from "../shared/access";
 import { type MachineState, remoteId } from "../shared/machines";
 import type { RosterHost, RowMachine } from "../shared/sessions";
+import { parseRemoteHost } from "./remote-host";
 
-/** What one probe of a machine found. */
-export type ProbeResult = "online" | "offline" | "needs-update";
-
-/** How long a probe, or a connect, waits for the machine's first frame. */
+/** How long a connect waits for the machine's first frame. */
 const WAIT_MS = 10_000;
 
 /** How long the link waits before it reconnects: `firstMs` after the first failure, doubling up to `maxMs`; and how long a connect waits for the first frame. */
@@ -35,31 +33,6 @@ function openSocket(url: string, token: string): WebSocket {
 const greetsWith = (frame: unknown, build: string): boolean => isObject(frame) && frame.t === "build" && frame.id === build;
 
 /**
- * One look at the socket of the machine at `url`, signed in with its device key `token`: `online` when it greets with
- * `build`, `needs-update` when it greets with another, `offline` when it refuses, fails, or says nothing within `waitMs`.
- */
-export function probeMachine(url: string, token: string, build: string, waitMs = WAIT_MS): Promise<ProbeResult> {
-	const { promise, resolve } = Promise.withResolvers<ProbeResult>();
-	let socket: WebSocket | null = null;
-	const settle = (state: ProbeResult): void => {
-		clearTimeout(timer);
-		resolve(state);
-		socket?.close();
-	};
-	const timer = setTimeout(() => settle("offline"), waitMs);
-	try {
-		socket = openSocket(url, token);
-	} catch {
-		settle("offline");
-		return promise;
-	}
-	socket.onmessage = event => settle(greetsWith(parseJson(String(event.data)), build) ? "online" : "needs-update");
-	socket.onerror = () => settle("offline");
-	socket.onclose = () => settle("offline");
-	return promise;
-}
-
-/**
  * The link to `machine` at `url`, signed in with its device key `token`, which must serve the page build `build`. Once
  * {@link start}ed it keeps a socket open, keeps the roster the machine pushes, and calls `onChange` when its state or
  * its rows change.
@@ -77,15 +50,23 @@ export class MachineLink {
 	/** {@link rows} as last built, until the state, the name, or the hosts change. */
 	#rows: RosterHost[] | null = null;
 
+	/** Settles {@link firstState} with the first state the link reaches after `checking`. */
+	readonly #first = Promise.withResolvers<MachineState>();
+
 	constructor(
 		readonly machine: { id: string; name: string },
 		readonly url: string,
 		readonly token: string,
 		readonly build: string,
-		readonly onChange: () => void = () => {},
+		readonly onChange: () => void,
 		readonly timing: LinkTiming = TIMING,
 	) {
 		this.#delay = timing.firstMs;
+	}
+
+	/** The state of the link's first connect: online, offline, or needs update. */
+	firstState(): Promise<MachineState> {
+		return this.#first.promise;
 	}
 
 	get state(): MachineState {
@@ -110,18 +91,10 @@ export class MachineLink {
 		this.#changed();
 	}
 
-	/** Probes the machine once, for a link not {@link start}ed; a started one already knows. */
-	async check(): Promise<void> {
-		if (this.#socket || this.#retry) return;
-		const found = await probeMachine(this.url, this.token, this.build, this.timing.waitMs);
-		if (this.#closed || this.#socket || this.#retry) return;
-		if (found === "online") this.#lastSeenAt = new Date().toISOString();
-		this.#set(found === "offline" ? { kind: "offline", lastSeenAt: this.#lastSeenAt } : { kind: found });
-	}
-
-	/** Connects to the machine and stays connected until {@link close}. */
+	/** Connects to the machine and stays connected until {@link close}; a closed link connects again. */
 	start(): void {
-		if (!this.#closed && !this.#socket && !this.#retry) this.#connect();
+		this.#closed = false;
+		if (!this.#socket && !this.#retry) this.#connect();
 	}
 
 	close(): void {
@@ -188,8 +161,11 @@ export class MachineLink {
 		if (!isObject(frame) || frame.t !== "roster" || !Array.isArray(frame.hosts) || !Array.isArray(frame.removed)) return;
 		if (frame.reset === true) this.#hosts.clear();
 		for (const id of frame.removed) if (typeof id === "string") this.#hosts.delete(id);
-		// A row the machine relays from a machine of its own stays there.
-		for (const host of frame.hosts) if (isObject(host) && typeof host.instanceId === "string" && typeof host.sessionId === "string" && host.machine == null) this.#hosts.set(host.instanceId, host as unknown as RosterHost);
+		// A row that fails to parse, or that the machine relays from a machine of its own, is left out.
+		for (const value of frame.hosts) {
+			const host = parseRemoteHost(value);
+			if (host) this.#hosts.set(host.instanceId, host);
+		}
 		this.#changed();
 	}
 
@@ -197,6 +173,7 @@ export class MachineLink {
 		const same = next.kind === this.#state.kind && (next.kind !== "offline" || this.#state.kind !== "offline" || next.lastSeenAt === this.#state.lastSeenAt);
 		if (next.kind !== this.#state.kind) console.log(`omp-agents: machine ${new URL(this.url).host} is ${next.kind === "needs-update" ? "on another build" : next.kind}`);
 		this.#state = next;
+		if (next.kind !== "checking") this.#first.resolve(next);
 		if (!same) this.#changed();
 	}
 

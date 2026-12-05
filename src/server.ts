@@ -39,11 +39,12 @@ const source = prebuiltPageDir
 const page = await loadPage();
 const served: ServedBuild = { source, page: await pageBuild(page), pid: process.pid, startedAt };
 const buildMsg = JSON.stringify({ t: "build", id: served.page } satisfies ServerMsg);
-// The other computers Settings › Machines paired with, each checked against the build this server serves.
-const machines = new Machines(served.page);
+// The other computers Settings › Machines paired with, each checked against the build this server serves; a change in
+// one's state or rows pushes the roster, which merges their rows.
+const machines = new Machines(served.page, () => dashboard.rosterChanged());
 const selfUpdate = await SelfUpdate.forServer(PORT, restart);
 // A server an omp session started, such as an agent's smoke run, shares the real config, so it leaves the routines to the user's dashboard.
-const dashboard = new Dashboard(PORT, selfUpdate, !process.env.PI_SESSION_ID);
+const dashboard = new Dashboard(PORT, selfUpdate, machines, !process.env.PI_SESSION_ID);
 // The port is bound before the sessions are attached, so a taken port fails before any keeper is joined, but no page
 // may start or resume a session until the server knows which ones survived.
 const notReattached = refuseUntil(dashboard.reattached, "The dashboard is still attaching to the sessions that kept running.");
@@ -90,7 +91,7 @@ try {
 		development: false,
 		// Bun closes a request idle for 10 seconds by default, which cut off the pull request list's reads of a large repository.
 		idleTimeout: 120,
-		routes: dashboard.routes(guards, served, { phones, tailscale: tailscaleOver(), port: PORT }, programStatusToken, machines),
+		routes: dashboard.routes(guards, served, { phones, tailscale: tailscaleOver(), port: PORT }, programStatusToken),
 		fetch(req, srv) {
 			const { pathname } = new URL(req.url);
 			if (pathname === "/ws") return upgrade(req, srv);

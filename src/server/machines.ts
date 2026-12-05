@@ -97,12 +97,11 @@ export class Machines {
 	/** Each machine's link, by id. */
 	readonly #links = new Map<string, MachineLink>();
 	#started = false;
-	/** Runs when a machine's state or rows change, so the roster pushes them. */
-	#onChange: () => void = () => {};
 
-	/** `build` is the page build this server serves, which a machine must serve too. */
+	/** `build` is the page build this server serves, which a machine must serve too; `onChange` runs when a machine's state or rows change, so the roster pushes them. */
 	constructor(
 		readonly build: string,
+		readonly onChange: () => void,
 		file = machinesFile,
 		readonly deviceName = thisDeviceName(),
 	) {
@@ -121,12 +120,7 @@ export class Machines {
 		return [...this.#links.values()].flatMap(link => link.rows());
 	}
 
-	/** Calls `listener` when a machine's state or rows change. */
-	onChange(listener: () => void): void {
-		this.#onChange = listener;
-	}
-
-	/** Pairs with the machine at `url` through its one-time `code`, keeps it as `name`, and checks it once. */
+	/** Pairs with the machine at `url` through its one-time `code`, keeps it as `name`, and connects its link, answering once the link knows the machine's state. */
 	async add(url: string, code: string, name: string): Promise<MachineView[]> {
 		const { host } = new URL(url);
 		if (this.#records.some(record => record.url === url)) throw new MachineError(409, `${host} is already in the list.`);
@@ -136,8 +130,9 @@ export class Machines {
 		this.#file.save(this.#records);
 		const link = this.#linkFor(record);
 		this.#links.set(record.id, link);
-		await link.check();
-		if (this.#started) link.start();
+		link.start();
+		await link.firstState();
+		if (!this.#started) link.close();
 		return this.list();
 	}
 
@@ -155,7 +150,7 @@ export class Machines {
 		this.#records = this.#records.filter(record => record.id !== id);
 		this.#links.get(id)?.close();
 		this.#links.delete(id);
-		this.#onChange();
+		this.onChange();
 		this.#file.save(this.#records);
 		return this.list();
 	}
@@ -171,12 +166,8 @@ export class Machines {
 		for (const link of this.#links.values()) link.close();
 	}
 
-	async checkAll(): Promise<void> {
-		await Promise.all([...this.#links.values()].map(link => link.check()));
-	}
-
 	#linkFor({ id, name, url, token }: MachineRecord): MachineLink {
-		return new MachineLink({ id, name }, url, token, this.build, () => this.#onChange());
+		return new MachineLink({ id, name }, url, token, this.build, this.onChange);
 	}
 
 	#find(id: string): MachineRecord {

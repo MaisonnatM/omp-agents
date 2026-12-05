@@ -18,18 +18,18 @@ Once `Machines.start` runs, the link keeps a socket open to the remote's `wss://
 A first frame that is the `build` frame of the page build this server serves makes the machine `online`; any other first frame makes it `needs-update`, clears its rows, and closes the socket, so nothing from another build reaches a page.
 A refusal, an error, a dropped socket, or 10 s without a first frame makes it `offline`, with the time the machine last answered since the server started, and keeps its rows.
 The link reconnects 1 s after a failure, doubling each time up to 60 s, and back to 1 s once the machine answers; it logs one line when the state changes and raises no notice.
-`probeMachine` still checks a machine once after **Add**, before its link connects, so the answer shows its state.
+**Add** starts the machine's link and waits for its first state, so the answer shows it.
 
 ## Roster merge
 
-The link keeps the `roster` frames the remote pushes to every socket, whole or as changes, by the remote's `instanceId`, leaving out a row whose `machine` is set, which another machine owns.
+The link keeps the `roster` frames the remote pushes to every socket, whole or as changes, by the remote's `instanceId`, leaving out a row whose `machine` is set, which another machine owns. `parseRemoteHost` in `src/server/remote-host.ts` checks each row and drops a malformed one.
 `MachineLink.rows` gives them to this server's page with `instanceId` as `remoteId(<machine id>, <instanceId>)`, `<machine id>~<instanceId>`, from `src/shared/machines.ts`, whose `splitRemoteId` splits it back, and `machine` set to `{ id, name, lastSeenAt }`: `lastSeenAt` is `null` while online, and while offline when the rows were last heard, which marks them read only.
 It gives none while the machine needs an update or was never reached.
 `sessionId`s are already unique and stay as they are; this computer's own rows have `machine: null`.
-`Dashboard.routes` hands `Machines.hosts` to the roster source of `Broadcasts`, which appends every machine's rows to the local ones in the same `HeardList`, and a link's change pushes the roster debounced.
+`Dashboard` takes `Machines` in its constructor, and its roster source of `Broadcasts` appends `Machines.hosts` to the local rows in the same `HeardList`; `Machines`' required `onChange` calls `Dashboard.rosterChanged`, which pushes the roster debounced.
 The remote's `past` list is not merged yet.
 
-On the page, `byMachine` in `web/sessions.ts` keeps remote rows out of the workspaces, pins, and counts, and the roster draws one folder per machine; the Inbox lists them with the machine's name in their place and offers no action that needs the remote.
+On the page, the `roster` case in `web/dashboard-state.ts` splits remote rows into `remoteHosts`, apart from `hosts`, so they stay out of the workspaces, pins, counts, Board, palette, and mentions; `machineGroups` in `web/sessions.ts` gives the roster one folder per machine, and the Inbox lists them with the machine's name in their place and offers no action that needs the remote.
 
 ## Routes
 

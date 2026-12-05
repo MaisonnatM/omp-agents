@@ -4,11 +4,12 @@ import { type ReactNode, useContext, useMemo, useState } from "react";
 import { awaitsScheduled, type EndCause, type PastSession, type RosterHost, stopOf, type View } from "../../src/shared/sessions";
 import type { Workspace } from "../../src/shared/workspaces";
 import { SidebarGroup, SidebarGroupAction, SidebarGroupActions, SidebarGroupLabel, SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "@/components/ui/sidebar";
+import { Badge } from "@/components/ui/badge";
 import { QUICK_TOOLTIP_DELAY, Tooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { groupAttention, type GroupAttention, needsYou, ROLLUP_LABELS, type Rollup } from "../attention";
 import { workspaceName } from "../../src/shared/workspaces";
-import { ALL_WORKSPACES, age, sessionsWaiting } from "../labels";
+import { ALL_WORKSPACES, age, REMOTE_READ_ONLY, sessionsWaiting } from "../labels";
 import { type MachineGroup, pastRows, type ProjectGroup, type RosterFolder, rosterFolders, rowPlacement, type SidebarSessions, type WorkspaceGroup, workspaceOf } from "../sessions";
 import { shortcutLabels, useShortcuts } from "../shortcuts";
 import { useStoredKeys, useStoredState } from "../stored-state";
@@ -169,17 +170,29 @@ interface MachineFolderProps {
 	onOpenChange: () => void;
 }
 
-/** A paired machine in the roster: its name over its sessions, read only; offline, its label says when they were last heard. */
+/**
+ * A paired machine in the roster: its name over its sessions, which are read only here, as its name's tooltip says.
+ * Folded, its label shows the most urgent status of its sessions; offline, an amber badge and how long since they were last heard.
+ */
 function MachineFolder({ group: { machine, hosts }, open, onOpenChange }: MachineFolderProps) {
 	useMinute();
-	const lastSeen = machine.lastSeenAt === null ? null : `Last seen ${age(Date.parse(machine.lastSeenAt))} ago`;
+	const { waiting, rollup } = groupAttention(hosts);
+	const lastSeenAt = machine.lastSeenAt === null ? null : Date.parse(machine.lastSeenAt);
 	return (
 		<SidebarGroup className="py-0" collapsible open={open} onOpenChange={onOpenChange}>
 			<SidebarGroupLabel icon={IconImac} className="h-7 text-[13px] text-foreground/85 hover:text-foreground">
-				<span className="min-w-0 truncate">{machine.name}</span>
-				{lastSeen && <span className="shrink-0 text-xs text-muted-foreground">{lastSeen}</span>}
+				<Tooltip content={lastSeenAt === null ? REMOTE_READ_ONLY : `${REMOTE_READ_ONLY} Last seen ${age(lastSeenAt)} ago.`} side="right">
+					<span className="min-w-0 truncate">{machine.name}</span>
+				</Tooltip>
+				{lastSeenAt !== null && (
+					<Badge size="compact" color="amber" className="shrink-0" aria-label={`Offline, last seen ${age(lastSeenAt)} ago`}>
+						Offline {age(lastSeenAt, { compact: true })}
+					</Badge>
+				)}
+				{!open && rollup && <RollupDot rollup={rollup} />}
+				<WaitingPill count={waiting} />
 			</SidebarGroupLabel>
-			<SidebarMenu aria-label={`omp sessions on ${machine.name}`} className={cn("ml-[15px] w-auto gap-px border-l border-border pl-1", lastSeen && "opacity-60")}>
+			<SidebarMenu aria-label={`omp sessions on ${machine.name}, read only`} className="ml-[15px] w-auto gap-px border-l border-border pl-1">
 				{hosts.map(host => (
 					<RemoteHostRow key={host.instanceId} host={host} />
 				))}

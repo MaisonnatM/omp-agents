@@ -5,7 +5,7 @@ import { Badge } from "@/components/ui/badge";
 import { activityControl } from "../../activity";
 import { cn } from "@/lib/utils";
 import { type InboxItem, placeOf, statusLabel } from "../../inbox-model";
-import { hostLabel } from "../../labels";
+import { age, hostLabel } from "../../labels";
 import { PAGE_ICON } from "../../page-icons";
 import { reason } from "../../pull-requests-model";
 import { Age } from "../age";
@@ -88,7 +88,12 @@ export function InboxRow({ item, open, unread, rows, onOpen }: InboxRowProps) {
 							<img src={`https://avatars.githubusercontent.com/${item.pr.owner}?s=32`} alt="" referrerPolicy="no-referrer" loading="lazy" className="size-full rounded-[2px] object-cover" />
 						</span>
 					)}
-					<span className="shrink-0">{placeOf(item)}</span>
+					<span className="min-w-0 shrink truncate">{placeOf(item)}</span>
+					{item.kind === "session" && item.host.machine?.lastSeenAt && (
+						<Badge size="compact" color="amber" className="shrink-0" aria-label={`offline, last seen ${age(Date.parse(item.host.machine.lastSeenAt))} ago`}>
+							Offline {age(Date.parse(item.host.machine.lastSeenAt), { compact: true })}
+						</Badge>
+					)}
 					<span aria-hidden>·</span>
 					{item.kind === "pull-request" && <PersonPicture person={item.pr.author} />}
 					<span className="min-w-0 flex-1 truncate">{why}</span>

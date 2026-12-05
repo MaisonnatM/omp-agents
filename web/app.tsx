@@ -83,7 +83,7 @@ export function App() {
 	const projects = useMemo((): readonly Project[] => (projectList === null || modulesOff.has("projects") ? NO_PROJECTS : openProjects(projectList)), [projectList, modulesOff]);
 	// The sidebar's Projects group shows the selected Workspace's projects and those of every Workspace; a session row's menu still offers each open project.
 	const rosterProjects = useMemo(() => projects.filter(project => inWorkspace(project, workspace)), [projects, workspace]);
-	const sessions = useSessionLists(scope, state.pins, changePins, rosterProjects, state.threads);
+	const sessions = useSessionLists(scope, state.remoteHosts, state.pins, changePins, rosterProjects, state.threads);
 	const routineSessionIdsRef = useRef<ReadonlySet<string>>(new Set());
 	const routineSessionIds = useMemo(() => (routineSessionIdsRef.current = routineSessionIdsOf(state.routines, routineSessionIdsRef.current)), [state.routines]);
 	const overlays = useOverlays();
@@ -242,7 +242,7 @@ export function App() {
 	const pageList = useMemo(() => listPage && <PageList page={listPage} sectionTarget={sectionTarget} onSectionTarget={setSectionTarget} />, [listPage, sectionTarget]);
 	const showSearch = useCallback(() => dispatchPalette({ type: "open" }), [dispatchPalette]);
 	const unreadNotices = useMemo(() => state.notices.filter(notice => !notice.read).length, [state.notices]);
-	const inbox = useInbox(visible.hosts, pullRequestsScope, state.connected);
+	const inbox = useInbox(visible.hosts, state.remoteHosts, pullRequestsScope, state.connected);
 
 	return (
 		<DashboardActionsContext.Provider value={actions}>

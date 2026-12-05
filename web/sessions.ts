@@ -80,7 +80,7 @@ export function defaultCwd(view: View | null, hosts: RosterHost[], past: PastSes
  */
 export function listWorkspaces(hosts: RosterHost[], past: PastSession[], added: readonly Workspace[]): Workspace[] {
 	const byCwd = new Map<string, string>();
-	const ran = [...hosts.filter(host => !host.machine).toSorted(newestFirst), ...past].filter(row => !row.gone).map(workspaceOf).filter(({ cwd }) => !inAppData(cwd));
+	const ran = [...hosts.toSorted(newestFirst), ...past].filter(row => !row.gone).map(workspaceOf).filter(({ cwd }) => !inAppData(cwd));
 	for (const row of [...ran, ...added]) {
 		// Sessions from old omp versions recorded no directory.
 		if (row.cwd && !byCwd.has(row.cwd)) byCwd.set(row.cwd, row.cwdDisplay);
@@ -94,20 +94,16 @@ export interface MachineGroup {
 	hosts: RosterHost[];
 }
 
-/** `hosts` split into this computer's own sessions and, per paired machine in the order its rows come, that machine's. */
-export function byMachine(hosts: readonly RosterHost[]): { local: RosterHost[]; machines: MachineGroup[] } {
-	const local: RosterHost[] = [];
+/** The paired machines' sessions `remote`, one group per machine in the order its rows come, each newest started first. */
+export function machineGroups(remote: readonly RosterHost[]): MachineGroup[] {
 	const machines = new Map<string, MachineGroup>();
-	for (const host of hosts) {
-		if (!host.machine) {
-			local.push(host);
-			continue;
-		}
+	for (const host of remote) {
+		if (!host.machine) continue;
 		const group = machines.get(host.machine.id);
 		if (group) group.hosts.push(host);
 		else machines.set(host.machine.id, { machine: host.machine, hosts: [host] });
 	}
-	return { local, machines: [...machines.values()].map(group => ({ ...group, hosts: group.hosts.toSorted(newestFirst) })) };
+	return [...machines.values()].map(group => ({ ...group, hosts: group.hosts.toSorted(newestFirst) }));
 }
 
 /** The sessions tab's lists, each only from `workspace` when one is selected. A pinned session leaves its own list for `pinned`. */

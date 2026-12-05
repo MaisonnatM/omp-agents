@@ -41,7 +41,8 @@ interface SessionButtonProps {
 	/** A muted second line under the row, such as what a working session is doing now. */
 	subline: string | null;
 	placement: RowPlacement;
-	onOpen: (view: View, mode: OpenMode) => void;
+	/** Opens the row's session; `null` for a row that opens nothing here, such as a paired machine's session, which then shows no split hint. */
+	onOpen: ((view: View, mode: OpenMode) => void) | null;
 }
 
 interface RowLineProps {
@@ -75,8 +76,8 @@ export function RowLine({ dot, badge, label, facts, end }: RowLineProps) {
 interface RowTooltipProps {
 	/** The lines before the split hint: the status or last activity, then the directory. */
 	details: string[];
-	/** The session shows in a split, which the hint says instead of how to open it in one. */
-	split: boolean;
+	/** The session shows in a split, which the hint says instead of how to open it in one; `null` for a row that opens nothing, which gets no hint. */
+	split: boolean | null;
 	side?: "right" | "bottom";
 	children: ReactElement;
 }
@@ -87,7 +88,7 @@ export function RowTooltip({ details, split, side, children }: RowTooltipProps) 
 		<Tooltip
 			content={
 				<span className="flex flex-col gap-1">
-					{[...details, split ? "In a split" : `${SPLIT_CLICK} to open in a split`].map((line, index) => (
+					{[...details, ...(split === null ? [] : [split ? "In a split" : `${SPLIT_CLICK} to open in a split`])].map((line, index) => (
 						<span key={index}>{line}</span>
 					))}
 				</span>
@@ -108,8 +109,8 @@ function SessionButton({ view, label, details, badge, facts, when, dot, subline,
 		</>
 	);
 	return (
-		<RowTooltip details={details} split={split} side="right">
-			<SidebarMenuButton isActive={placement !== "hidden"} size="short" className={cn(subline && "h-auto py-1")} onClick={event => onOpen(view, modeOf(event))}>
+		<RowTooltip details={details} split={onOpen && split} side="right">
+			<SidebarMenuButton isActive={placement !== "hidden"} size="short" className={cn(subline && "h-auto py-1", !onOpen && "cursor-default")} onClick={onOpen ? event => onOpen(view, modeOf(event)) : undefined}>
 				{subline ? (
 					<span className="flex min-w-0 flex-1 flex-col">
 						<RowLine dot={dot} badge={badge} label={label} facts={facts} end={end} />
@@ -407,31 +408,12 @@ export const HostRow = memo(function HostRow({ session: host, pinned, placement,
 	);
 });
 
-/** Why a paired machine's session opens nowhere yet, for its row's tooltip and the Inbox's reader. */
-export const REMOTE_READ_ONLY = "Sessions on another computer are read only here for now.";
-
-/** A paired machine's session: its dot, label, activity, and age, with no menu and nothing to open, since the session belongs to that machine's dashboard. */
+/** A paired machine's session: its dot, label, activity, and age, with no menu and nothing to open, since the session belongs to that machine's dashboard; its folder says it is read only. */
 export const RemoteHostRow = memo(function RemoteHostRow({ host }: { host: RosterHost }) {
-	const { label, status, activity, when, details } = useHostFacts(host);
+	const { view, label, status, activity, when, details } = useHostFacts(host);
 	return (
 		<SidebarMenuItem>
-			<Tooltip
-				content={
-					<span className="flex flex-col gap-1">
-						{[...details, REMOTE_READ_ONLY].map((line, index) => (
-							<span key={index}>{line}</span>
-						))}
-					</span>
-				}
-				side="right"
-			>
-				<SidebarMenuButton aria-disabled size="short" className={cn("cursor-default", activity && "h-auto py-1")}>
-					<span className="flex min-w-0 flex-1 flex-col">
-						<RowLine dot={<StatusDot status={status} />} label={label} facts={null} end={<Age at={when} compact className={cn(ROW_END, "w-7 text-right")} />} />
-						{activity && <span className="truncate pl-3.5 text-xs text-muted-foreground">{activity}</span>}
-					</span>
-				</SidebarMenuButton>
-			</Tooltip>
+			<SessionButton view={view} label={label} details={details} subline={activity} badge={null} facts={null} when={when} dot={<StatusDot status={status} />} placement="hidden" onOpen={null} />
 		</SidebarMenuItem>
 	);
 });
