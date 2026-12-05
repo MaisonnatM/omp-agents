@@ -1,4 +1,4 @@
-/** The suggested next prompts under the last reply in the chat, which a key in the composer or a click sends or fills in, alone, several marked together, or all at once. */
+/** The suggested next prompts under a reply in the chat. Under the last one, a key in the composer or a click sends or fills them in, alone, several marked together, or all at once; under an earlier one, a click forks the session there. */
 import { motion } from "framer-motion";
 import { type FocusEventHandler, type KeyboardEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { FluidHoverHighlight } from "@/components/ui/fluid-hover-highlight";
@@ -64,6 +64,8 @@ interface SuggestionRowProps {
 	index: number;
 	active: boolean;
 	marked: boolean;
+	/** Its number key shows while it is highlighted or marked; off where no key picks it. */
+	numbered: boolean;
 	optionId: string;
 	registerItem: (index: number, element: HTMLElement | null) => void;
 	/** Puts the row, with the marked ones, in the composer, or toggles its mark when `mark`. */
@@ -75,7 +77,7 @@ interface SuggestionRowProps {
  * highlighted or marked. It registers itself with the fluid-hover system in an effect, as `MenuItem` does, since an
  * inline ref callback would re-register every render and keep the hook's measurement pass from ever settling.
  */
-function SuggestionRow({ label, index, active, marked, optionId, registerItem, onPick }: SuggestionRowProps) {
+function SuggestionRow({ label, index, active, marked, numbered, optionId, registerItem, onPick }: SuggestionRowProps) {
 	const CornerIcon = useIcon("corner-down-right");
 	const ref = useRef<HTMLDivElement>(null);
 	useRegisterFluidHoverItem(registerItem, index, ref);
@@ -98,17 +100,19 @@ function SuggestionRow({ label, index, active, marked, optionId, registerItem, o
 			<Tooltip content={label}>
 				<span className="min-w-0 flex-1 truncate">{label}</span>
 			</Tooltip>
-			<Kbd
-				aria-hidden="true"
-				size="sm"
-				className={cn(
-					"transition-opacity duration-100",
-					marked ? "bg-foreground text-background shadow-none dark:bg-foreground dark:shadow-none" : "text-current",
-					active || marked ? "opacity-100" : "opacity-0",
-				)}
-			>
-				{index + 1}
-			</Kbd>
+			{numbered && (
+				<Kbd
+					aria-hidden="true"
+					size="sm"
+					className={cn(
+						"transition-opacity duration-100",
+						marked ? "bg-foreground text-background shadow-none dark:bg-foreground dark:shadow-none" : "text-current",
+						active || marked ? "opacity-100" : "opacity-0",
+					)}
+				>
+					{index + 1}
+				</Kbd>
+			)}
 		</div>
 	);
 }
@@ -219,6 +223,7 @@ export function useSuggestions({ prompts, draft, onSend, onFill }: SuggestionOpt
 					index={index}
 					active={index === activeIndex}
 					marked={marked.has(text)}
+					numbered
 					optionId={`${listId}-${index}`}
 					registerItem={registerItem}
 					onPick={mark => (mark ? toggleMark(text) : take(index, onFill))}
@@ -232,4 +237,42 @@ export function useSuggestions({ prompts, draft, onSend, onFill }: SuggestionOpt
 		onBlur: () => setActiveIndex(null),
 		onKeyDown,
 	};
+}
+
+/**
+ * The suggested prompts of a reply a later prompt already answered. A click forks the session at that reply, with the
+ * prompt in the fork's composer to edit and send; no key reaches them, since the composer's keys belong to the last reply.
+ */
+export function PastSuggestions({ prompts, disabled, onPick }: { prompts: readonly string[]; disabled: boolean; onPick: (text: string) => void }) {
+	const listRef = useRef<HTMLDivElement>(null);
+	const listId = useId();
+	const hover = useFluidHover(listRef);
+	const shape = useShape();
+	return (
+		<div
+			ref={listRef}
+			role="listbox"
+			aria-label="Suggested prompts, each forks from this reply"
+			aria-disabled={disabled || undefined}
+			onMouseEnter={hover.handlers.onMouseEnter}
+			onMouseMove={hover.handlers.onMouseMove}
+			onMouseLeave={hover.handlers.onMouseLeave}
+			className={cn("relative -mx-2 -mt-2 flex flex-col", disabled && "pointer-events-none opacity-60")}
+		>
+			<FluidHoverHighlight hover={hover} className={shape.bg} />
+			{prompts.map((text, index) => (
+				<SuggestionRow
+					key={`${text}-${index}`}
+					label={text}
+					index={index}
+					active={index === hover.activeIndex}
+					marked={false}
+					numbered={false}
+					optionId={`${listId}-${index}`}
+					registerItem={hover.registerItem}
+					onPick={() => onPick(text)}
+				/>
+			))}
+		</div>
+	);
 }

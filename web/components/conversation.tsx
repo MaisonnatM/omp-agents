@@ -51,7 +51,7 @@ interface ConversationProps {
 	/** Last known row, for the header after the session ended. */
 	lastHost: RosterHost | null;
 	fork: StartOf<"fork"> | null;
-	onFork: (itemId: string, point: ForkPoint) => void;
+	onFork: (itemId: string, point: ForkPoint, draft?: string) => void;
 	/** Its replies' threads; omitted where the view cannot have threads, as for a subagent. */
 	threads?: TranscriptThreads;
 	/** The last model list the server sent for this session; nothing while none has arrived. */

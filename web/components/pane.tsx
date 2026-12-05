@@ -73,7 +73,7 @@ interface ViewConversationProps {
 export const ViewConversation = memo(function ViewConversation({ view, focused, host, lastHost, session, models, workspaces, actions, header, placeholder }: ViewConversationProps) {
 	const { send, start, end, open } = useDashboardActions();
 	const { starts: { fork, resume, thread }, threads: allThreads } = useDashboardStatus();
-	const onFork = useCallback((itemId: string, point: ForkPoint) => start({ kind: "fork", view, itemId, point }), [start, view]);
+	const onFork = useCallback((itemId: string, point: ForkPoint, draft?: string) => start({ kind: "fork", view, itemId, point, draft }), [start, view]);
 	// A subagent's transcript is not a session of its own, so no thread starts on its replies.
 	const sessionId = view.kind === "past" ? view.sessionId : view.agentId === null ? (host ?? lastHost)?.sessionId ?? null : null;
 	const byReplyRef = useRef<ReadonlyMap<string, ReplyThreads>>(new Map());

@@ -233,9 +233,10 @@ export function useDashboard(): Dashboard {
 						const start = pendingStart(startsRef.current, msg.reqId);
 						if (start && msg.result.ok) {
 							const { op } = start;
-							// A fork's composer opens on the prompt it branched at, to edit, and a sent first message leaves the new-session draft.
+							// A fork's composer opens on the prompt it branched at, or the suggested prompt that forked it, to edit, and a sent first message leaves the new-session draft.
 							// Both are written before `answer` shows the layout, which mounts the fork's composer.
-							if (op.kind === "fork" && op.point.prefill && msg.result.prompt) putDraft(liveDraftKey({ kind: "live", instanceId: msg.result.instanceId, agentId: null }), msg.result.prompt);
+							const forkDraft = op.kind === "fork" ? (op.draft ?? (op.point.prefill ? msg.result.prompt : undefined)) : undefined;
+							if (forkDraft) putDraft(liveDraftKey({ kind: "live", instanceId: msg.result.instanceId, agentId: null }), forkDraft);
 							if (op.kind === "new") clearDraft(NEW_DRAFT_KEY);
 						}
 						answer(msg, start && msg.result.ok ? layoutAfterStart(layoutRef.current, start.op, msg.result.instanceId) : null);
