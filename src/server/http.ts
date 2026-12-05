@@ -86,6 +86,8 @@ export interface Guards {
 	 * the `Authorization: Bearer` header (401). A token in the query is no credential.
 	 */
 	admit(req: Request): Response | null;
+	/** `admit` for what only the desktop window reads, such as Phone access or Machines, named by `what`: a paired phone's token gets 403. */
+	admitMain(req: Request, what: string): Response | null;
 	/** `admit` that also takes the media key as `?key=`, for the routes that an image or a video loads. */
 	admitMedia(req: Request): Response | null;
 	/**
@@ -177,6 +179,7 @@ export function guardsFor(port: number, token: string, phones?: PhoneAccess): Gu
 		allowedHost,
 		loopback: req => loopback.has(hostOf(req)),
 		admit,
+		admitMain: (req, what) => admit(req) ?? (presented(req)?.kind === "main" ? null : fail(403, `Only the desktop app can read ${what}.`)),
 		capability(purpose) {
 			const key = capabilityKey(token, purpose);
 			return {

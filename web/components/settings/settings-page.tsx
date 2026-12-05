@@ -5,7 +5,7 @@ import type { Workspace, WorkspaceList } from "../../../src/shared/workspaces";
 import { isPhonePage } from "../../api";
 import type { ReadState } from "../../reads";
 import { ompSettingsFiles } from "../../omp-settings";
-import { hashForSettings, SETTINGS_SECTIONS, type SettingsSection } from "../../routing";
+import { desktopOnlySection, hashForSettings, SETTINGS_SECTIONS, type SettingsSection } from "../../routing";
 import { Header } from "../page-header";
 import { AnalyticsTab } from "./analytics-tab";
 import { ActivityTab } from "./activity-tab";
@@ -20,6 +20,7 @@ import { ModulesTab } from "./modules-tab";
 import { OmpMemoryTab } from "./omp-memory-tab";
 import { OmpSettingsTab } from "./omp-settings-tab";
 import { ExtensionsTab } from "./extensions/extensions-tab";
+import { MachinesTab } from "./machines-tab";
 import { PhoneAccessTab } from "./phone-access-tab";
 import { PreferencesTab } from "./preferences-tab";
 import { ProvidersTab } from "./providers-tab";
@@ -138,6 +139,7 @@ export function SettingsPage({
 		workspaces: <WorkspacesTab workspaces={workspaces} list={workspaceList} trustedProjects={trustedProjects} />,
 		sync: <SyncTab active={section === "sync"} />,
 		phone: <PhoneAccessTab active={section === "phone"} />,
+		machines: <MachinesTab active={section === "machines"} />,
 		storage: <StorageTab cwd={cwd} active={section === "storage"} onSaved={settings.reload} />,
 		worktrees: <WorktreesTab cwd={cwd} active={section === "worktrees"} />,
 		"whats-new": <WhatsNewTab />,
@@ -146,7 +148,7 @@ export function SettingsPage({
 		modules: <ModulesTab />,
 	};
 	// Hidden panels stay mounted so an unsaved draft survives switching sections.
-	const body = SETTINGS_SECTIONS.filter(({ value }) => value !== "extensions" && !(isPhonePage() && value === "phone")).map(({ value, label }) => (
+	const body = SETTINGS_SECTIONS.filter(({ value }) => value !== "extensions" && !(isPhonePage() && desktopOnlySection(value))).map(({ value, label }) => (
 		<section key={value} aria-label={label} hidden={section !== value} tabIndex={0} className={PANEL}>
 			{panels[value]}
 		</section>

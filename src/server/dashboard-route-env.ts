@@ -20,6 +20,7 @@ import type { ListRegistry } from "./list-registry";
 import type { LiveSessions } from "./live-sessions";
 import type { MergeQueue } from "./merge-queue";
 import type { KeepRebased } from "./keep-rebased";
+import type { Machines } from "./machines";
 import type { PhoneAccessRoutesEnv } from "./phone-access-routes";
 import type { ProcessSettingsFile } from "./process-settings-file";
 import type { ReviewDrafts } from "./review-drafts";
@@ -75,7 +76,7 @@ export interface DashboardRouteParts {
 }
 
 /** The HTTP API's env over `parts`, admitted by `guards`; `build` is what the server serves. */
-export function dashboardRouteEnv(parts: DashboardRouteParts, guards: Guards, build: ServedBuild, phoneAccess: PhoneAccessRoutesEnv): RouteEnv {
+export function dashboardRouteEnv(parts: DashboardRouteParts, guards: Guards, build: ServedBuild, phoneAccess: PhoneAccessRoutesEnv, machines: Machines): RouteEnv {
 	const { files, sessions, broadcasts, lists, sourceControl, mergeQueue, reviewDrafts, selfUpdate, processWatch, processSettings, resourceHistory } = parts;
 	return {
 		guards,
@@ -151,6 +152,7 @@ export function dashboardRouteEnv(parts: DashboardRouteParts, guards: Guards, bu
 			},
 		},
 		phoneAccess,
+		machines,
 		routines: parts.routineHooks,
 		programStatus: { token: parts.programStatusToken, report: update => parts.programStatuses.apply(update) },
 	};

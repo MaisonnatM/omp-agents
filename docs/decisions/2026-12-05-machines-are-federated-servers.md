@@ -72,8 +72,8 @@ In the context of showing every machine's sessions in one sidebar, facing sessio
 
 ### 7. Order of work
 
-- 3.2 Machines list: `machinesFile`, Settings → Machines with Add (pairing link) and Remove, and the server's per-machine socket with backoff and the online state.
-- 3.3 Roster merge: the id helper, `RosterHost.machine`, the merge in `broadcasts.ts`, the machine name and offline marker in sidebar and Inbox.
+- 3.2 Machines list: `machinesFile`, Settings → Machines with Add (pairing link), Rename, and Remove, and a per-machine link that probes the machine's socket once a minute for the online, offline, and **Needs update** states.
+- 3.3 Roster merge: the per-machine link becomes a persistent socket with the backoff in decision 3, behind the same state, then the id helper, `RosterHost.machine`, the merge in `broadcasts.ts`, the machine name and offline marker in sidebar and Inbox.
 - 3.4 Open and prompt: relay the messages in decision 4 and the media route.
 - 3.5 Start remotely: `start.machine`, the remote workspace picker.
 - 3.2 must land first; its Settings tab and its server client can be built in parallel.

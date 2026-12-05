@@ -1,7 +1,8 @@
 /** The dashboard's access token: where it lives, how a request proves it holds it, and which cross-site requests are refused. */
 import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
-import { mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
+import { sharedWithOthers } from "../fs";
 import { MEDIA_KEY_STORAGE_KEY, TOKEN_STORAGE_KEY } from "../shared/access";
 
 /** 32 random bytes as base64url. */
@@ -12,7 +13,7 @@ function readToken(file: string): string | null {
 		const token = readFileSync(file, "utf8").trim();
 		if (!TOKEN_SHAPE.test(token)) return null;
 		// A token another account could read may already be known: replace it rather than tighten the file and trust it.
-		if (statSync(file).mode & 0o077) return null;
+		if (sharedWithOthers(file)) return null;
 		return token;
 	} catch (err) {
 		if ((err as NodeJS.ErrnoException).code === "ENOENT") return null;

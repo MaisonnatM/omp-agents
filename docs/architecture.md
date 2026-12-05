@@ -52,6 +52,7 @@ For installation, see the [README](../README.md); for the interface, see [Using 
 - [Updating the dashboard](architecture/updating-the-dashboard.md)
 - [Settings sync](architecture/settings-sync.md)
 - [Phone access](architecture/phone-access.md)
+- [Machines](architecture/machines.md)
 - [HTTP API](architecture/http-api.md)
   - [Files, git, and conversations](architecture/http-api-files-and-git.md)
   - [Pull requests](architecture/http-api-pull-requests.md)
