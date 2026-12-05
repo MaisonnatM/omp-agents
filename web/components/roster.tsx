@@ -6,7 +6,7 @@ import type { Workspace } from "../../src/shared/workspaces";
 import { SidebarGroup, SidebarGroupAction, SidebarGroupActions, SidebarGroupLabel, SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "@/components/ui/sidebar";
 import { QUICK_TOOLTIP_DELAY, Tooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
-import { needsYou } from "../attention";
+import { needsYou, type RowStatus, rollupStatus } from "../attention";
 import { workspaceName } from "../../src/shared/workspaces";
 import { ALL_WORKSPACES, sessionsWaiting } from "../labels";
 import { pastRows, type ProjectGroup, type RosterFolder, rosterFolders, rowPlacement, type SidebarSessions, type WorkspaceGroup, workspaceOf } from "../sessions";
@@ -16,6 +16,7 @@ import { CommandPicker } from "./command-picker";
 import { CountPill } from "./count-pill";
 import { useDashboardActions, useDashboardStatus } from "./dashboard-context";
 import { HostRow, PastRow } from "./session-row";
+import { StatusDot } from "./status-dot";
 import { activityControl } from "../activity";
 import { useModulesOff } from "../modules-off";
 import { hashForProject } from "../routing";
@@ -41,15 +42,21 @@ interface SidebarWorkspacePickerProps {
 	onPick: (cwd: string | null) => void;
 }
 
-/** How many sessions wait on you in each workspace, by its directory. */
-function waitingByWorkspace(hosts: RosterHost[]): Map<string, number> {
-	const counts = new Map<string, number>();
+/** The live sessions of each workspace, by its directory. */
+function hostsByWorkspace(hosts: RosterHost[]): Map<string, RosterHost[]> {
+	const groups = new Map<string, RosterHost[]>();
 	for (const host of hosts) {
-		if (!needsYou(host)) continue;
 		const { cwd } = workspaceOf(host);
-		counts.set(cwd, (counts.get(cwd) ?? 0) + 1);
+		const group = groups.get(cwd);
+		if (group) group.push(host);
+		else groups.set(cwd, [host]);
 	}
-	return counts;
+	return groups;
+}
+
+/** How many sessions wait on you in each workspace, and the most urgent status of its sessions, by its directory. */
+function workspaceAttention(hosts: RosterHost[]): Map<string, { waiting: number; rollup: RowStatus | null }> {
+	return new Map([...hostsByWorkspace(hosts)].map(([cwd, group]) => [cwd, { waiting: group.filter(needsYou).length, rollup: rollupStatus(group) }]));
 }
 
 /** A count after a label, with its words for a screen reader; nothing at zero. */
@@ -73,8 +80,8 @@ function SidebarWorkspacePicker({ workspaces, hosts, onPick }: SidebarWorkspaceP
 	useShortcuts({ workspace: () => setOpen(shown => !shown) });
 	const selected = workspaces.find(workspace => workspace.cwd === current);
 	const label = selected ? workspaceName(selected.cwdDisplay) : ALL_WORKSPACES;
-	const waiting = useMemo(() => waitingByWorkspace(hosts), [hosts]);
-	const elsewhere = current === null ? 0 : [...waiting].reduce((sum, [cwd, count]) => (cwd === current ? sum : sum + count), 0);
+	const attention = useMemo(() => workspaceAttention(hosts), [hosts]);
+	const elsewhere = current === null ? 0 : [...attention].reduce((sum, [cwd, { waiting }]) => (cwd === current ? sum : sum + waiting), 0);
 	const pick = (cwd: string | null) => (): void => {
 		if (cwd !== current) onPick(cwd);
 	};
@@ -103,15 +110,19 @@ function SidebarWorkspacePicker({ workspaces, hosts, onPick }: SidebarWorkspaceP
 					{
 						key: "workspaces",
 						heading: "Workspaces",
-						items: workspaceItems(workspaces, current, workspace => pick(workspace.cwd)()).map(item => ({
-							...item,
-							label: (
-								<span className="flex min-w-0 flex-1 items-center gap-2">
-									{item.label}
-									<WaitingPill count={waiting.get(item.value) ?? 0} />
-								</span>
-							),
-						})),
+						items: workspaceItems(workspaces, current, workspace => pick(workspace.cwd)()).map(item => {
+							const shown = attention.get(item.value);
+							return {
+								...item,
+								label: (
+									<span className="flex min-w-0 flex-1 items-center gap-2">
+										{item.label}
+										{shown?.rollup && <StatusDot status={shown.rollup} />}
+										<WaitingPill count={shown?.waiting ?? 0} />
+									</span>
+								),
+							};
+						}),
 					},
 				],
 			}}
@@ -131,15 +142,17 @@ interface WorkspaceFolderProps {
 	children: ReactNode;
 }
 
-/** A workspace in the roster: a folder of its session rows, or with none its name alone. */
+/** A workspace in the roster: a folder of its session rows, or with none its name alone. Folded, its label shows the most urgent status of its sessions. */
 function WorkspaceFolder({ folder: { group, rows }, name, open, onOpenChange, children }: WorkspaceFolderProps) {
 	const waiting = group.hosts.filter(needsYou).length;
+	const rollup = open ? null : rollupStatus(group.hosts);
 	return (
 		<SidebarGroup className="group/workspace py-0" collapsible={rows > 0} open={open} onOpenChange={onOpenChange}>
 			<SidebarGroupLabel icon={rows > 0 && open ? IconFolderOpen : IconFolder1} className="h-7 text-[13px] text-foreground/85 hover:text-foreground">
 				<Tooltip content={group.workspace.cwdDisplay} side="right">
 					<span className="min-w-0 truncate">{name}</span>
 				</Tooltip>
+				{rollup && <StatusDot status={rollup} />}
 				<WaitingPill count={waiting} />
 			</SidebarGroupLabel>
 			{rows > 0 && (

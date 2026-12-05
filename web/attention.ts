@@ -39,6 +39,15 @@ export function rowStatusOf(host: RosterHost): RowStatus {
 	return host.status === "idle" ? "read" : host.status;
 }
 
+/** The statuses a group of sessions shows on its label, most urgent first: a question, then a turn you have not read, then a turn in progress. */
+const ROLLUP: readonly RowStatus[] = ["needs-input", "unread", "working"];
+
+/** The most urgent {@link RowStatus} among `hosts`, as a folded workspace or a workspace picker item shows it, or `null` when none of them asks, waits unread, or works. */
+export function rollupStatus(hosts: readonly RosterHost[]): RowStatus | null {
+	const statuses = new Set(hosts.map(rowStatusOf));
+	return ROLLUP.find(status => statuses.has(status)) ?? null;
+}
+
 /** A session's {@link Wait} as an alert tells it. A question and a turn carry a key that names them across roster pushes; the bare wait has none. */
 type Moment = { kind: "ask" | "turn"; key: string; body: string } | { kind: "input"; body: string };
 

@@ -1,7 +1,7 @@
 import { fromPartial } from "@total-typescript/shoehorn";
 import { describe, expect, test } from "bun:test";
 import type { AgentRow, HostStatus, RosterHost, UnreadTurn, UserRequest } from "../src/shared/sessions";
-import { type Attention, attend, needsYou, shownViews, unreadShown, waitOf } from "./attention";
+import { type Attention, attend, needsYou, rollupStatus, shownViews, unreadShown, waitOf } from "./attention";
 
 const host = (
 	instanceId: string,
@@ -28,6 +28,20 @@ describe("needsYou", () => {
 		expect(needsYou(host("waits", "idle", { unread, agents: [subagent("running")] }))).toBe(false);
 		expect(needsYou(host("waits", "idle", { unread, agents: [subagent("idle")] }))).toBe(true);
 		expect(needsYou(host("asks", "needs-input", { requests: [ask("r1", "Which branch?")], agents: [subagent("running")] }))).toBe(true);
+	});
+});
+
+describe("rollupStatus", () => {
+	test("shows a question over an unread turn, an unread turn over work, and nothing for sessions at rest", () => {
+		const asks = host("asks", "needs-input", { requests: [ask("r1", "Which branch?")] });
+		const done = host("done", "idle", { unread: { at: 1, reply: "Done." } });
+		const works = host("works", "working");
+		const read = host("read", "idle");
+		expect(rollupStatus([works, done, asks, read])).toBe("needs-input");
+		expect(rollupStatus([works, done, read])).toBe("unread");
+		expect(rollupStatus([read, works])).toBe("working");
+		expect(rollupStatus([read])).toBe(null);
+		expect(rollupStatus([])).toBe(null);
 	});
 });
 
