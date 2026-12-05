@@ -3,6 +3,10 @@
 Each update to omp-agents adds a few lines here, newest first, in everyday words.
 The dashboard shows the same lines in Settings › What's new.
 
+## 2026-12-05
+
+- New shortcut ⌘J (Ctrl+J elsewhere): jump to the next session in the sidebar that waits on you, a question or a turn you have not read, skipping the ones still working. The command menu lists it as **Open next session waiting on you**.
+
 ## 2026-12-04
 
 - A reply's suggested next prompts now show right under its text, above its Copy and Fork buttons, instead of below them.

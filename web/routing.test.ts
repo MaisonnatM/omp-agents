@@ -3,6 +3,7 @@ import { hashForSession, type RosterHost, type View } from "../src/shared/sessio
 import type { StartOp } from "./starts";
 import {
 	adjacentSession,
+	nextWaitingSession,
 	closePane,
 	endSession,
 	hashForPullRequests,
@@ -297,6 +298,29 @@ describe("stepping through the sidebar's sessions", () => {
 		expect(adjacentSession(listed, elsewhere, 1)).toEqual(a);
 		expect(adjacentSession(listed, null, -1)).toEqual(old);
 		expect(adjacentSession([], null, 1)).toBe(null);
+	});
+});
+
+describe("jumping to the next session that waits on you", () => {
+	const a: View = { kind: "live", instanceId: "a", agentId: null };
+	const b: View = { kind: "live", instanceId: "b", agentId: null };
+	const c: View = { kind: "live", instanceId: "c", agentId: null };
+	const old: View = { kind: "past", sessionId: "old" };
+	const listed = [a, b, old, c];
+
+	test("skips rows that do not wait and wraps past the last row", () => {
+		expect(nextWaitingSession(listed, a, new Set(["c"]))).toEqual(c);
+		expect(nextWaitingSession(listed, c, new Set(["a", "c"]))).toEqual(a);
+	});
+
+	test("the focused session alone waiting, or none waiting, goes nowhere", () => {
+		expect(nextWaitingSession(listed, b, new Set(["b"]))).toBe(null);
+		expect(nextWaitingSession(listed, b, new Set())).toBe(null);
+	});
+
+	test("a subagent searches from its session's row, and an unlisted view from the first row", () => {
+		expect(nextWaitingSession(listed, { kind: "live", instanceId: "a", agentId: "x" }, new Set(["a", "b"]))).toEqual(b);
+		expect(nextWaitingSession(listed, { kind: "live", instanceId: "elsewhere", agentId: null }, new Set(["a"]))).toEqual(a);
 	});
 });
 

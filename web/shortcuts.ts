@@ -18,6 +18,7 @@ export type ShortcutId =
 	| "setGoal"
 	| "previousSession"
 	| "nextSession"
+	| "nextWaiting"
 	| "jumpToSession"
 	| "sessionsNext"
 	| "sessionsPrevious"
@@ -222,6 +223,13 @@ export const SHORTCUTS: readonly Shortcut[] = [
 		label: "Open the next session in the sidebar",
 		command: "Open next session",
 		keys: [{ chord: { key: "ArrowDown", mod: true, alt: true }, scope: "anywhere" }],
+	},
+	{
+		id: "nextWaiting",
+		category: "sessions",
+		label: "Open the next session in the sidebar that waits on you",
+		command: "Open next session waiting on you",
+		keys: [{ chord: { key: "j", mod: true }, scope: "anywhere" }],
 	},
 	{ id: "jumpToSession", category: "sessions", label: "Open the sidebar's session 1–9", keys: digitKeys({ alt: true }, "anywhere") },
 	{
