@@ -1,4 +1,4 @@
-/** The left sidebar's roster: the projects, then the Workspaces section, whose label picks the workspace, and its search, then the pinned sessions, each workspace's sessions, and the past ones. */
+/** The left sidebar's roster: the Workspaces section, whose label picks the workspace, and its search, then the pinned sessions, each workspace's projects and sessions, and the past ones. */
 import { IconArrowLoopDownLeft, IconArrowsRepeat, IconCalendarClock, IconDotGrid1x3Horizontal, IconFlag1, IconFolder1, IconFolderOpen, IconImac, IconLoader, IconMagnifyingGlass, IconPin, IconPlusSmall } from "central-icons";
 import { type ReactNode, useContext, useMemo, useState } from "react";
 import { awaitsScheduled, type EndCause, type PastSession, type RosterHost, stopOf, type View } from "../../src/shared/sessions";
@@ -139,26 +139,47 @@ interface WorkspaceFolderProps {
 	/** The folder shows its rows; you fold it with its label. */
 	open: boolean;
 	onOpenChange: () => void;
+	/** Its projects' folders, above its session rows. */
+	projects: ReactNode;
+	/** How many projects it holds. */
+	projectCount: number;
 	/** The folder's session rows, in order. */
 	children: ReactNode;
 }
 
-/** A workspace in the roster: a folder of its session rows, or with none its name alone. Folded, its label shows the most urgent status of its sessions. */
-function WorkspaceFolder({ folder: { group, rows }, name, open, onOpenChange, children }: WorkspaceFolderProps) {
+/** A workspace in the roster: a folder of its projects and session rows, or with none its name alone. Folded, its label shows the most urgent status of its sessions. */
+function WorkspaceFolder({ folder: { group, rows }, name, open, onOpenChange, projects, projectCount, children }: WorkspaceFolderProps) {
+	const { changeModule } = useDashboardActions();
+	const [modulesOff] = useModulesOff();
 	const { waiting, rollup } = groupAttention(group.hosts);
+	const filled = rows + projectCount > 0;
+	const newProject = modulesOff.has("projects") ? undefined : (
+		<SidebarGroupActions className="top-0.5 opacity-0 group-hover/workspace:opacity-100 focus-within:opacity-100">
+			<Tooltip content={`New project in ${name}`} side="right">
+				<SidebarGroupAction aria-label={`New project in ${name}`} {...activityControl("projects.new")} onClick={() => createProject(changeModule, group.workspace.cwd)}>
+					<IconPlusSmall />
+				</SidebarGroupAction>
+			</Tooltip>
+		</SidebarGroupActions>
+	);
 	return (
-		<SidebarGroup className="group/workspace py-0" collapsible={rows > 0} open={open} onOpenChange={onOpenChange}>
-			<SidebarGroupLabel icon={rows > 0 && open ? IconFolderOpen : IconFolder1} className="h-7 text-[13px] text-foreground/85 hover:text-foreground">
+		<SidebarGroup className="group/workspace py-0" collapsible={filled} open={open} onOpenChange={onOpenChange} headerActions={newProject}>
+			<SidebarGroupLabel icon={filled && open ? IconFolderOpen : IconFolder1} className="h-7 text-[13px] text-foreground/85 hover:text-foreground">
 				<Tooltip content={group.workspace.cwdDisplay} side="right">
 					<span className="min-w-0 truncate">{name}</span>
 				</Tooltip>
 				{!open && rollup && <RollupDot rollup={rollup} />}
 				<WaitingPill count={waiting} />
 			</SidebarGroupLabel>
-			{rows > 0 && (
-				<SidebarMenu aria-label={`omp sessions in ${name}`} className="ml-[15px] w-auto gap-px border-l border-border pl-1">
-					{children}
-				</SidebarMenu>
+			{filled && (
+				<div className="ml-[15px] flex flex-col gap-px border-l border-border pl-1">
+					{projects}
+					{rows > 0 && (
+						<SidebarMenu aria-label={`omp sessions in ${name}`} className="gap-px">
+							{children}
+						</SidebarMenu>
+					)}
+				</div>
 			)}
 		</SidebarGroup>
 	);
@@ -213,7 +234,7 @@ interface ProjectFolderProps {
 	children: ReactNode;
 }
 
-/** A project in the roster: its name, which opens its page, with a dot for new log lines, over its session rows from every workspace; it sits level with a workspace's folder. */
+/** A project in the roster: its name, which opens its page, with a dot for new log lines, over its session rows; it sits in its workspace's folder. */
 function ProjectFolder({ group: { project, hosts, past }, current, unread, children }: ProjectFolderProps) {
 	const waiting = hosts.filter(needsYou).length;
 	const rows = hosts.length + past.length;
@@ -244,44 +265,11 @@ function ProjectFolder({ group: { project, hosts, past }, current, unread, child
 	);
 }
 
-interface ProjectsGroupProps {
-	projects: ProjectGroup[];
-	/** The project whose page is open; `null` for none. */
-	current: string | null;
-	open: boolean;
-	onOpenChange: () => void;
-	row: (session: RosterHost | PastSession) => ReactNode;
-}
-
-/** The Projects section, its own group above the Workspaces section: one folder per open project, and a button that starts a new one. */
-function ProjectsGroup({ projects, current, open, onOpenChange, row }: ProjectsGroupProps) {
-	const { changeModule } = useDashboardActions();
-	const { workspace } = useDashboardStatus().scope;
-	const [seen] = useSeenProjects();
-	const newProject = (
-		<SidebarGroupActions className="top-4 h-8">
-			<Tooltip content="New project" side="right">
-				<SidebarGroupAction aria-label="New project" {...activityControl("projects.new")} onClick={() => createProject(changeModule, workspace)}>
-					<IconPlusSmall />
-				</SidebarGroupAction>
-			</Tooltip>
-		</SidebarGroupActions>
-	);
-	return (
-		<SidebarGroup className="pt-4" collapsible={projects.length > 0} open={open} onOpenChange={onOpenChange} headerActions={newProject}>
-			<SidebarGroupLabel>{projects.length === 0 ? "No projects" : "Projects"}</SidebarGroupLabel>
-			{projects.length > 0 && (
-				<div className="flex flex-col gap-1">
-					{projects.map(group => (
-						<ProjectFolder key={group.project.id} group={group} current={group.project.id === current} unread={group.project.id !== current && isUnread(group.project, seen)}>
-							{group.hosts.map(row)}
-							{group.past.map(row)}
-						</ProjectFolder>
-					))}
-				</div>
-			)}
-		</SidebarGroup>
-	);
+/** The workspace a project's folder sits in: the one it belongs to, else the one its first session runs in; `null` with neither. */
+function projectHome({ project, hosts, past }: ProjectGroup): string | null {
+	if (project.workspace) return project.workspace;
+	const first = hosts[0] ?? past[0];
+	return first ? workspaceOf(first).cwd : null;
 }
 
 interface RosterProps {
@@ -293,7 +281,7 @@ interface RosterProps {
 	hosts: RosterHost[];
 	/** The sessions under the selected workspace that match `query`, less those in an open project. */
 	lists: SidebarSessions;
-	/** The open projects with their sessions of the sidebar; empty while Projects is off, which hides the section. */
+	/** The open projects with their sessions of the sidebar, each in its workspace's folder; empty while Projects is off. */
 	projects: ProjectGroup[];
 	/** The pinned sessions' ids, which a project folder's rows mark as pinned. */
 	pinnedIds: ReadonlySet<string>;
@@ -308,7 +296,7 @@ interface RosterProps {
 	onTogglePin: (sessionId: string) => void;
 	/** Views on screen; their sessions' rows are highlighted, and marked while they share the screen with another pane. */
 	open: View[];
-	/** The project whose page is open, highlighted in Projects; `null` for none. */
+	/** The project whose page is open, highlighted in its workspace's folder; `null` for none. */
 	projectOpen: string | null;
 	/** The sessions routine runs started: the Routines section lists those that wait on your review, and neither their workspace nor Past lists any. */
 	routineSessionIds: ReadonlySet<string>;
@@ -351,7 +339,7 @@ function PinnedGroup({ pinned, open, showWorkspace, onTogglePin }: PinnedGroupPr
  * and Past lists the interrupted and ended ones, even one on screen that Past does not show.
  */
 export function Roster({ workspaces, hosts, lists, projects, pinnedIds, groups, machines, query, onQuery, onTogglePin, open, projectOpen, onPickWorkspace, routineSessionIds }: RosterProps) {
-	const [modulesOff] = useModulesOff();
+	const [seen] = useSeenProjects();
 	const { start, dismissStart } = useDashboardActions();
 	const { connected, starts: { resumeAll }, scope: { workspace } } = useDashboardStatus();
 	const [collapsed, toggleGroup] = useStoredKeys(COLLAPSED_GROUPS_KEY);
@@ -386,6 +374,29 @@ export function Roster({ workspaces, hosts, lists, projects, pinnedIds, groups, 
 	const filtering = query.trim() !== "";
 	const showWorkspace = workspace === null;
 	const folders = rosterFolders(workspaceGroups, { limit: GROUPS_SHOWN, all: allGroups, filtering });
+	const shownCwds = new Set(folders.shown.map(folder => folder.group.workspace.cwd));
+	const projectsByCwd = Map.groupBy(
+		projects.filter(group => !filtering || group.hosts.length + group.past.length > 0),
+		group => {
+			const home = projectHome(group);
+			return home !== null && shownCwds.has(home) ? home : null;
+		},
+	);
+	/** A project's folder; inside workspace `home`, its rows name their workspace only when it differs. */
+	const projectFolder = (group: ProjectGroup, home: string | null) => {
+		const row = (session: RosterHost | PastSession) => {
+			const isPinned = pinnedIds.has(session.sessionId);
+			const badged = home === null ? showWorkspace : workspaceOf(session).cwd !== home;
+			return "instanceId" in session ? hostRow(session, isPinned, badged) : pastRow(session, isPinned, badged);
+		};
+		return (
+			<ProjectFolder key={group.project.id} group={group} current={group.project.id === projectOpen} unread={group.project.id !== projectOpen && isUnread(group.project, seen)}>
+				{group.hosts.map(row)}
+				{group.past.map(row)}
+			</ProjectFolder>
+		);
+	};
+	const looseProjects = projectsByCwd.get(null) ?? [];
 	const hostRow = (host: SidebarSessions["running"][number], isPinned: boolean, badged: boolean) => (
 		<HostRow key={host.instanceId} session={host} pinned={isPinned} placement={rowPlacement(open, { kind: "live", instanceId: host.instanceId, agentId: null })} showWorkspace={badged} onTogglePin={onTogglePin} />
 	);
@@ -395,15 +406,8 @@ export function Roster({ workspaces, hosts, lists, projects, pinnedIds, groups, 
 	const hiddenPast = pastSessions.length - pastShown;
 	const nothing = pinned.hosts.length + pinned.past.length === 0 && projects.every(group => group.hosts.length + group.past.length === 0) && folders.shown.every(folder => folder.rows === 0) && allPast.length === 0;
 	const routineCount = routineHosts.length + routinePast.length;
-	const projectRow = (session: RosterHost | PastSession) => {
-		const isPinned = pinnedIds.has(session.sessionId);
-		return "instanceId" in session ? hostRow(session, isPinned, showWorkspace) : pastRow(session, isPinned, showWorkspace);
-	};
 	return (
 		<>
-			{!modulesOff.has("projects") && (!filtering || projects.length > 0) && (
-				<ProjectsGroup projects={projects} current={projectOpen} open={!collapsed.has("projects")} onOpenChange={() => toggleGroup("projects")} row={projectRow} />
-			)}
 			<SidebarGroup className="gap-1 pt-4 pb-1">
 				<div className="flex h-6 min-w-0 items-center gap-0.5">
 					<SidebarWorkspacePicker workspaces={workspaces} hosts={hosts} onPick={onPickWorkspace} />
@@ -455,11 +459,13 @@ export function Roster({ workspaces, hosts, lists, projects, pinnedIds, groups, 
 			</SidebarGroup>
 			{filtering && nothing && <p className="px-4 py-2 text-xs text-muted-foreground">{`No sessions match “${query.trim()}”`}</p>}
 			<PinnedGroup pinned={pinned} open={open} showWorkspace={showWorkspace} onTogglePin={onTogglePin} />
+			{looseProjects.length > 0 && <SidebarGroup className="gap-1 py-0">{looseProjects.map(group => projectFolder(group, null))}</SidebarGroup>}
 			{folders.shown.map(folder => {
 				const { cwd, cwdDisplay } = folder.group.workspace;
 				const key = `workspace:${cwd}`;
+				const own = projectsByCwd.get(cwd) ?? [];
 				return (
-					<WorkspaceFolder key={cwd} folder={folder} name={workspaceName(cwdDisplay)} open={!collapsed.has(key)} onOpenChange={() => toggleGroup(key)}>
+					<WorkspaceFolder key={cwd} folder={folder} name={workspaceName(cwdDisplay)} open={!collapsed.has(key)} onOpenChange={() => toggleGroup(key)} projects={own.map(group => projectFolder(group, cwd))} projectCount={own.length}>
 						{folder.group.hosts.filter(host => !awaitsScheduled(host)).map(host => hostRow(host, false, false))}
 						{folder.group.past.map(session => pastRow(session, false, false))}
 					</WorkspaceFolder>

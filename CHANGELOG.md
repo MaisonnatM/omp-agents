@@ -5,6 +5,7 @@ The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-12-05
 
+- The sidebar no longer has a separate Projects section: each project now sits in its workspace's folder, above that workspace's sessions. Hover a workspace and click + to start a project in it.
 - The sidebar now shows the sessions of each computer in Settings › Machines in a folder named after it.
 - The Inbox lists the sessions of those computers too, naming the computer each one runs on.
 - You can now open a session on another computer, read it, send it prompts, answer its questions, rename it, and stop it, all from this dashboard. Its header names the computer, and the Inbox's Open opens it in a pane.
