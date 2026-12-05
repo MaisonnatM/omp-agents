@@ -1,6 +1,7 @@
 /** Phone access: the paired phones, their token hashes, and the one-time pairing codes. */
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { isObject } from "../json";
+import { DEVICE_NAME_MAX } from "../shared/access";
 import { phoneAccessFile } from "../paths";
 import { JsonFile } from "../fs";
 import { mediaKey } from "./auth";
@@ -134,7 +135,7 @@ export class PhoneAccess {
 		found.used = true;
 		const token = randomBytes(32).toString("base64url");
 		const key = mediaKey(token);
-		const phone: PairedPhone = { id: randomBytes(9).toString("base64url"), name: name.slice(0, 60) || "Phone", tokenHash: sha256(token), mediaKeyHash: sha256(key), pairedAt: new Date(now).toISOString(), lastSeenAt: null };
+		const phone: PairedPhone = { id: randomBytes(9).toString("base64url"), name: name.slice(0, DEVICE_NAME_MAX) || "Phone", tokenHash: sha256(token), mediaKeyHash: sha256(key), pairedAt: new Date(now).toISOString(), lastSeenAt: null };
 		this.#state = { ...this.#state, phones: [...this.#state.phones, phone] };
 		this.#file.save(this.#state);
 		return { token, mediaKey: key, phone };

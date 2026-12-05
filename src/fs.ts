@@ -1,6 +1,6 @@
 /** File writes that never leave a half-written file behind, and the JSON files the server keeps this way. */
 import { randomBytes } from "node:crypto";
-import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { open, rename, rm } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import { errorText, isObject } from "./json";
@@ -8,6 +8,9 @@ import { OwnerLock } from "../templates/omp/agent/extensions/github/owner-lock";
 
 /** Where a replacement of `path` is staged: beside it, so the rename that publishes it stays on one file system. */
 const stagingFor = (path: string): string => join(dirname(path), `.${basename(path)}.${randomBytes(8).toString("hex")}.tmp`);
+
+/** Whether an account other than its owner may read or write `path`, which must exist; a secret in it may then be known. */
+export const sharedWithOthers = (path: string): boolean => (statSync(path).mode & 0o077) !== 0;
 
 /**
  * Replaces `path` with `data`, text or bytes, through a temporary file beside it, so a reader sees the old file or the
@@ -54,6 +57,8 @@ interface JsonFileOptions<T> {
 	indent?: string;
 	/** The file's permissions, `0o600` for one that holds a secret; a directory it creates is then `0o700`. */
 	mode?: number;
+	/** The file holds a secret: {@link JsonFile.load} treats one other accounts can read as missing, so the next save replaces it at `mode`. */
+	secret?: boolean;
 	/** Releases ownership only after the saved value reaches disk. */
 	written?: () => void;
 }
@@ -97,6 +102,11 @@ export class JsonFile<T> {
 			text = readFileSync(path, "utf8");
 		} catch (err) {
 			if (!(isObject(err) && err.code === "ENOENT")) console.error(`omp-agents: cannot read ${path}: ${errorText(err)}`);
+			return null;
+		}
+		if (this.#options.secret && sharedWithOthers(path)) {
+			// Another account may already have read the secret: start without it rather than tighten the file and trust it.
+			console.error(`omp-agents: ignoring ${path}, which other accounts can read`);
 			return null;
 		}
 		try {

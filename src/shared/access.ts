@@ -18,3 +18,12 @@ export const SOCKET_PROTOCOL = "omp-agents";
 
 /** A socket offers the token as the subprotocol `bearer.<token>`, since a browser's socket can send no header. */
 export const SOCKET_TOKEN_PREFIX = "bearer.";
+
+/** The longest name a paired phone or a machine may have. */
+export const DEVICE_NAME_MAX = 60;
+
+/** A name a paired phone or a machine may have: up to {@link DEVICE_NAME_MAX} letters, digits, spaces, and `.'_-`. */
+export const DEVICE_NAME = /^[\p{L}\p{N} .'_-]{0,60}$/u;
+
+/** `text` cut down to a name {@link DEVICE_NAME} accepts, as when a host name becomes one. */
+export const toDeviceName = (text: string): string => text.replace(/[^\p{L}\p{N} .'_-]/gu, "").slice(0, DEVICE_NAME_MAX);

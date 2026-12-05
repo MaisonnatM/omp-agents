@@ -5,6 +5,7 @@ import { type Analytics, type AnalyticsSession, type ContextReport, decodeAnalyt
 import { type ActivityRead, decodeActivity } from "../src/shared/activity";
 import { decodePullRequestList, type PullRequest, type PullRequestChange, type PullRequestDetail, type PullRequestEdit, type PullRequestList, type PullRequestViewedEdit, type RepoPullRequests } from "../src/shared/github";
 import type { MergeQueueAnswer, MergeQueueChange } from "../src/shared/merge-queue";
+import type { MachineChange, MachineView } from "../src/shared/machines";
 import type { ModelEntry } from "../src/shared/models";
 import type { ConversationHit, ConversationSearchAnswer } from "../src/shared/sessions";
 import type { ProvidersAnswer } from "../src/shared/providers";
@@ -304,3 +305,12 @@ export const mcpServersStore = createPolledStore<McpServersAnswer>({ url: (_scop
 
 /** The model providers omp signs in to and the sign-in Settings › Providers runs; kept in memory only, as it names your accounts. */
 export const providersStore = createPolledStore<ProvidersAnswer>({ url: () => "/api/providers" });
+
+/** Settings › Machines' list, read every 15 seconds while the tab is open, since the server checks each machine once a minute. */
+export const machinesStore = createPolledStore<MachineView[]>({ url: () => "/api/machines", pollMs: 15_000 });
+
+/** Adds, renames, or removes the machine `change` names, and shows the list the server answers. */
+export async function writeMachines(change: MachineChange): Promise<void> {
+	const answer = await putJson<MachineView[]>("/api/machines", change);
+	machinesStore.update(() => answer);
+}

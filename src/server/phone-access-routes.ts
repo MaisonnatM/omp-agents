@@ -1,5 +1,6 @@
 /** Phone access's HTTP routes: the desktop window turns it on, pairs a phone, and removes one; the phone exchanges its code. */
 import { isObject } from "../json";
+import { DEVICE_NAME } from "../shared/access";
 import { fail, type Guards } from "./http";
 import type { PhoneAccess } from "./phone-access";
 import type { Tailscale } from "./tailscale";
@@ -11,8 +12,6 @@ export interface PhoneAccessRoutesEnv {
 	port: number;
 }
 
-const NAME = /^[\p{L}\p{N} .'_-]{0,60}$/u;
-
 /** The routes, spread into the server's own rather than the route kit's: the desktop window's writes refuse a phone's token. */
 export function phoneAccessRoutes(guards: Guards, { phones, tailscale, port }: PhoneAccessRoutesEnv): Record<string, Partial<Record<"GET" | "POST" | "PUT" | "DELETE", (req: Request) => Promise<Response>>>> {
 	const desktop = async (req: Request, run: (body: unknown) => Promise<Response>): Promise<Response> => {
@@ -22,9 +21,8 @@ export function phoneAccessRoutes(guards: Guards, { phones, tailscale, port }: P
 	return {
 		"/api/phone-access": {
 			GET: async req => {
-				const refused = guards.admit(req);
+				const refused = guards.admitMain(req, "Phone access");
 				if (refused) return refused;
-				if (!guards.signer(req) || guards.signer(req)?.kind === "phone") return fail(403, "Only the desktop app can read Phone access.");
 				const status = await tailscale.status();
 				if (status.dnsName) phones.refreshDns(status.dnsName);
 				return Response.json({ ...phones.view(), tailscale: status.reason });
@@ -73,7 +71,7 @@ export function phoneAccessRoutes(guards: Guards, { phones, tailscale, port }: P
 				} catch {
 					return fail(400, "The body is not valid JSON");
 				}
-				if (!isObject(body) || typeof body.code !== "string" || typeof body.name !== "string" || !NAME.test(body.name)) {
+				if (!isObject(body) || typeof body.code !== "string" || typeof body.name !== "string" || !DEVICE_NAME.test(body.name)) {
 					return fail(400, "Expected { code, name }");
 				}
 				const exchanged = phones.exchange(body.code, body.name, host);

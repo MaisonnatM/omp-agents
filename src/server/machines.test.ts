@@ -5,9 +5,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Server } from "bun";
 import { flushJsonFiles } from "../fs";
-import { SOCKET_TOKEN_PREFIX } from "../shared/access";
+import { DEVICE_NAME, DEVICE_NAME_MAX, SOCKET_TOKEN_PREFIX, toDeviceName } from "../shared/access";
 import { parsePairingLink } from "../shared/machines";
-import { checkMachine, MachineError, Machines } from "./machines";
+import { probeMachine } from "./machine-link";
+import { freeId, MachineError, Machines, thisDeviceName } from "./machines";
 
 const BUILD = "build-a";
 const CODE = "c".repeat(43);
@@ -158,7 +159,19 @@ test("a check finds a machine online, then offline with when it was last seen, a
 	expect(state?.kind === "offline" && state.lastSeenAt !== null && Date.now() - Date.parse(state.lastSeenAt) < 60_000).toBe(true);
 
 	const other = fakeRemote();
-	expect(await checkMachine({ url: other.url, token: "wrong" }, BUILD)).toBe("offline");
-	expect(await checkMachine({ url: other.url, token: DEVICE_TOKEN }, BUILD)).toBe("online");
-	expect(await checkMachine({ url: other.url, token: DEVICE_TOKEN }, "build-z")).toBe("needs-update");
+	expect(await probeMachine(other.url, "wrong", BUILD)).toBe("offline");
+	expect(await probeMachine(other.url, DEVICE_TOKEN, BUILD)).toBe("online");
+	expect(await probeMachine(other.url, DEVICE_TOKEN, "build-z")).toBe("needs-update");
+});
+
+test("an id is a slug of the name, numbered past one taken, and a name of no letters gets a stand-in", () => {
+	expect(freeId("Studio Mac", new Set())).toBe("studio-mac");
+	expect(freeId("Studio Mac", new Set(["studio-mac", "studio-mac-2"]))).toBe("studio-mac-3");
+	expect(freeId("~~~", new Set())).toBe("machine");
+});
+
+test("this computer's name is its host name in the characters a pairing accepts", () => {
+	expect(toDeviceName("Max's MacBook (2)/x")).toBe("Max's MacBook 2x");
+	expect(toDeviceName("a".repeat(80))).toHaveLength(DEVICE_NAME_MAX);
+	expect(DEVICE_NAME.test(thisDeviceName())).toBe(true);
 });

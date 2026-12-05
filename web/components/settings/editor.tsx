@@ -1,6 +1,6 @@
 /** Shared Settings editors, native setting rows and controls, queued writes, save errors, and sections. */
 import { IconCrossMedium, IconLock, IconPencil } from "central-icons";
-import { type ComponentProps, type ReactNode, useId, useMemo, useReducer, useRef, useState } from "react";
+import { type ComponentProps, type ReactNode, useEffect, useId, useMemo, useReducer, useRef, useState } from "react";
 import type { AgentSettingChange, AgentSettingEdit, AgentSettingOption, AgentSettingRow } from "../../../src/shared/agent-settings";
 import type { CatalogModel, OmpFile, OmpSettings } from "../../../src/shared/models";
 import { Button } from "@/components/ui/button";
@@ -223,7 +223,19 @@ export function useEditor<T, R = OmpSettings>(original: T, save: (draft: T) => P
 /** Edit while viewing; Cancel and Save while editing, Save only once something changed. ⌘↵ saves from inside the row or section being edited. */
 export function EditBar<T>({ editor, label, start = "Edit" }: { editor: Editor<T>; label: string; start?: string }) {
 	const bar = useRef<HTMLDivElement>(null);
+	const trigger = useRef<HTMLButtonElement>(null);
+	const wasEditing = useRef(false);
 	const editingNow = editor.state.phase === "editing";
+	useEffect(() => {
+		if (editor.state.phase !== "viewing") {
+			wasEditing.current = true;
+			return;
+		}
+		if (!wasEditing.current) return;
+		wasEditing.current = false;
+		// Cancel, Save, or the field that had focus is gone: hand it back to the button that started the edit.
+		if (document.activeElement === null || document.activeElement === document.body) trigger.current?.focus();
+	}, [editor.state.phase]);
 	useShortcuts(
 		editingNow && editor.dirty
 			? {
@@ -238,7 +250,7 @@ export function EditBar<T>({ editor, label, start = "Edit" }: { editor: Editor<T
 	);
 	if (editor.state.phase === "viewing") {
 		return (
-			<Button variant="ghost" size="compact" leadingIcon={IconPencil} aria-label={`${start} ${label}`} onClick={editor.start}>
+			<Button ref={trigger} variant="ghost" size="compact" leadingIcon={IconPencil} aria-label={`${start} ${label}`} onClick={editor.start}>
 				{start}
 			</Button>
 		);

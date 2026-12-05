@@ -1,50 +1,57 @@
 /** Settings › Machines' routes: the list without its keys, and the changes, which only this computer's own page makes. */
 import { isNonEmpty, isObject } from "../json";
-import { MACHINE_NAME_MAX, type MachineChange, parsePairingLink } from "../shared/machines";
+import { DEVICE_NAME, DEVICE_NAME_MAX } from "../shared/access";
+import { parsePairingLink } from "../shared/machines";
 import { answer, fail, type Guards } from "./http";
 import { MachineError, type Machines } from "./machines";
 import type { Routes } from "./route-kit";
 
-/** `name` trimmed, when it is one a machine may have. */
-const machineName = (name: unknown): string | null => (isNonEmpty(name) && name.trim().length <= MACHINE_NAME_MAX ? name.trim() : null);
+/** A change `PUT /api/machines` accepts once checked: the pairing link split into address and code, and every name valid. */
+export type CheckedChange = { op: "add"; url: string; code: string; name: string } | { op: "rename"; id: string; name: string } | { op: "remove"; id: string };
 
-function parseChange(body: unknown): MachineChange | null {
-	if (!isObject(body)) return null;
-	if (body.op === "add" && typeof body.link === "string" && typeof body.name === "string") return { op: "add", link: body.link, name: body.name };
-	if (body.op === "rename" && isNonEmpty(body.id) && typeof body.name === "string") return { op: "rename", id: body.id, name: body.name };
+const SHAPE = "Expected { op: add, link, name }, { op: rename, id, name }, or { op: remove, id }";
+const BAD_LINK = "Paste the whole link that Pair a phone shows on that machine, such as https://mac.tailnet.ts.net/#pair=…";
+const BAD_NAME = `A name has 1 to ${DEVICE_NAME_MAX} letters, digits, spaces, or . ' _ -`;
+
+/** `name` trimmed, when it is one a machine may have. */
+function machineName(name: string): string | null {
+	const trimmed = name.trim();
+	return trimmed !== "" && DEVICE_NAME.test(trimmed) ? trimmed : null;
+}
+
+/** The change `body` asks for, an empty name on add taking the first label of the machine's DNS name; or why it is refused. */
+export function parseChange(body: unknown): CheckedChange | string {
+	if (!isObject(body)) return SHAPE;
+	if (body.op === "add" && typeof body.link === "string" && typeof body.name === "string") {
+		const pairing = parsePairingLink(body.link);
+		if (!pairing) return BAD_LINK;
+		const name = machineName(body.name.trim() === "" ? (new URL(pairing.url).hostname.split(".")[0] ?? "") : body.name);
+		return name ? { op: "add", ...pairing, name } : BAD_NAME;
+	}
+	if (body.op === "rename" && isNonEmpty(body.id) && typeof body.name === "string") {
+		const name = machineName(body.name);
+		return name ? { op: "rename", id: body.id, name } : BAD_NAME;
+	}
 	if (body.op === "remove" && isNonEmpty(body.id)) return { op: "remove", id: body.id };
-	return null;
+	return SHAPE;
 }
 
 /** The routes, spread into the server's own rather than the route kit's: a paired phone's token, which the kit admits, is refused, as on Phone access's. */
 export function machineRoutes(guards: Guards, machines: Machines): Routes {
 	return {
 		"/api/machines": {
-			GET: async req => {
-				const refused = guards.admit(req);
-				if (refused) return refused;
-				if (guards.signer(req)?.kind !== "main") return fail(403, "Only this computer's own page can read Machines.");
-				return Response.json(machines.list());
-			},
+			GET: async req => guards.admitMain(req, "Machines") ?? Response.json(machines.list()),
 			PUT: async req => {
 				const guarded = await guards.writeBodyLocal(req);
 				if (guarded instanceof Response) return guarded;
 				const change = parseChange(guarded.body);
-				if (!change) return fail(400, "Expected { op: add, link, name }, { op: rename, id, name }, or { op: remove, id }");
+				if (typeof change === "string") return fail(400, change);
 				const refuse = (err: unknown): Response | null => (err instanceof MachineError ? fail(err.status, err.message) : null);
 				switch (change.op) {
-					case "add": {
-						const pairing = parsePairingLink(change.link);
-						if (!pairing) return fail(400, "Paste the whole link that Pair a phone shows on that machine, such as https://mac.tailnet.ts.net/#pair=…");
-						const name = change.name.trim() === "" ? new URL(pairing.url).hostname.split(".")[0]! : machineName(change.name);
-						if (!name) return fail(400, `A machine's name has 1 to ${MACHINE_NAME_MAX} characters.`);
-						return answer(() => machines.add(pairing.url, pairing.code, name), refuse);
-					}
-					case "rename": {
-						const name = machineName(change.name);
-						if (!name) return fail(400, `A machine's name has 1 to ${MACHINE_NAME_MAX} characters.`);
-						return answer(async () => machines.rename(change.id, name), refuse);
-					}
+					case "add":
+						return answer(() => machines.add(change.url, change.code, change.name), refuse);
+					case "rename":
+						return answer(async () => machines.rename(change.id, change.name), refuse);
 					case "remove":
 						return answer(async () => machines.remove(change.id), refuse);
 					default: {

@@ -15,9 +15,6 @@ export interface MachineView {
 /** What `PUT /api/machines` changes: pair with a machine from its Phone access pairing link, rename one, or forget one. */
 export type MachineChange = { op: "add"; link: string; name: string } | { op: "rename"; id: string; name: string } | { op: "remove"; id: string };
 
-/** The longest machine name. */
-export const MACHINE_NAME_MAX = 60;
-
 /** The address and the one-time code of a Phone access pairing link, `https://<dns>/#pair=<code>`; `null` when `text` is not one. */
 export function parsePairingLink(text: string): { url: string; code: string } | null {
 	let link: URL;
