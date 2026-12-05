@@ -146,10 +146,18 @@ describe("program items", () => {
 		expect(items.filter(item => item.kind === "program").map(item => [statusKey(item), placeOf(item), item.since])).toEqual([
 			["blocked", PROGRAMS_PLACE, 50],
 			["error", PROGRAMS_PLACE, 80],
-			["done", PROGRAMS_PLACE, 70],
-			["done", PROGRAMS_PLACE, 40],
+			["turn", PROGRAMS_PLACE, 70],
+			["turn", PROGRAMS_PLACE, 40],
 		]);
 		expect(names(filteredInbox(items, { ...NO_INBOX_FILTER, kinds: new Set(["program"]) }, NO_MARKS))).toEqual(["deploy", "lint", "ship", "old"]);
+	});
+
+	test("Status lists Finished once, and picking it keeps a finished turn and a finished program; Type still tells them apart", () => {
+		const items = inboxItems([host("turn", "idle", { unread: { at: 60, reply: "Done." } })], [], [record("ship", "done", 70)], seen({}));
+		const finished = inboxOptions(items, [], new Set(), statusKey, statusName).filter(option => option.label === "Finished");
+		expect(finished.map(option => [option.key, option.count])).toEqual([["turn", 2]]);
+		expect(names(filteredInbox(items, { ...NO_INBOX_FILTER, statuses: new Set(["turn"]) }, NO_MARKS))).toEqual(["turn", "ship"]);
+		expect(names(filteredInbox(items, { ...NO_INBOX_FILTER, kinds: new Set(["program"]) }, NO_MARKS))).toEqual(["ship"]);
 	});
 
 	test("Done hides a program through new reports of the same state, until it reports another, which shows unread", () => {

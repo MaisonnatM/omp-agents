@@ -51,11 +51,11 @@ export type InboxStatus = Wait["kind"] | MoveId | ProgramWait;
 /** The ranks, lowest first: questions and blocked or failed programs, then your pull requests by move, then bare waits, then finished turns and programs. */
 const RANKS: readonly InboxStatus[] = ["ask", "blocked", "error", ...YOUR_MOVES, "input", "turn", "done"];
 
-/** Every status **Filter** offers, in rank order, so the menu lists each one even while no item holds it. */
-export const EVERY_STATUS = RANKS;
+/** Every status **Filter** offers, in rank order, so the menu lists each one even while no item holds it; a finished program shares the finished turn's `turn`. */
+export const EVERY_STATUS: readonly InboxStatus[] = RANKS.filter((key) => key !== "done");
 
-/** What `item` waits on: its session's wait, its pull request's move, or its program's state; the value **Status** filters by. */
-export function statusKey(item: InboxItem): InboxStatus {
+/** What `item` waits on before finished programs fold into `turn`: the key it ranks by. */
+function rankKey(item: InboxItem): InboxStatus {
 	switch (item.kind) {
 		case "session":
 			return item.wait.kind;
@@ -68,6 +68,12 @@ export function statusKey(item: InboxItem): InboxStatus {
 			return unhandled;
 		}
 	}
+}
+
+/** What `item` waits on, the value **Status** filters by: a finished program reads as a finished turn, so Finished is one option. */
+export function statusKey(item: InboxItem): InboxStatus {
+	const key = rankKey(item);
+	return key === "done" ? "turn" : key;
 }
 
 const WAIT_LABELS: Record<string, string> = { ask: "Asks you", input: "Waiting for you", turn: "Finished", blocked: "Blocked", error: "Failed", done: "Finished" };
@@ -97,7 +103,7 @@ export function placeOf(item: InboxItem): string {
 	}
 }
 
-const rankOf = (item: InboxItem): number => RANKS.indexOf(statusKey(item));
+const rankOf = (item: InboxItem): number => RANKS.indexOf(rankKey(item));
 
 /** What `host` waits on you for in the Inbox: its {@link Wait}, else its last ended turn, read or not, while it still sits idle on it. */
 function inboxWait(host: RosterHost): Wait | null {
