@@ -1,6 +1,7 @@
 /**
  * The Board page: every running session of every Workspace at a glance, as a card in the column of its status, from
- * what asks you on the left to what rests on the right. A card opens its session as a sidebar row does.
+ * what asks you on the left to what rests on the right. The columns share the page's width, and scroll sideways once
+ * too narrow to read. A card opens its session as a sidebar row does.
  */
 import { useMemo } from "react";
 import type { RosterHost, View } from "../../../src/shared/sessions";
@@ -30,7 +31,7 @@ export function BoardPage({ hosts }: { hosts: RosterHost[] }) {
 
 function Column({ column: { label, cards } }: { column: BoardColumn }) {
 	return (
-		<section aria-label={`${label}, ${cards.length}`} className="flex w-64 shrink-0 flex-col gap-2">
+		<section aria-label={`${label}, ${cards.length}`} className="flex min-w-44 flex-1 basis-0 flex-col gap-2">
 			<h3 className="flex items-center gap-2 px-1 text-sm font-medium">
 				{label}
 				<CountPill count={cards.length} />
