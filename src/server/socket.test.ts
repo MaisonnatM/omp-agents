@@ -22,13 +22,13 @@ const resumeAll = (reqId: number, sessionIds: string[]): ClientMsg => ({ t: "res
 
 describe("a start the page asked for", () => {
 	test("reads its untrusted project refusal as a thing to trust here, not as advice to find a dashboard", async () => {
-		const [frame] = await send(async () => ({ ok: false, error: untrustedText(ask), trust: ask }), { t: "start", reqId: 1, kind: "resume", sessionId: "s1" });
+		const [frame] = await send(async () => ({ ok: false, error: untrustedText(ask), trust: ask }), { t: "start", reqId: 1, machine: null, kind: "resume", sessionId: "s1" });
 		expect(frame).toEqual({ t: "started", reqId: 1, result: { ok: false, error: refusedText(ask), trust: ask } });
 		expect(refusedText(ask)).not.toBe(untrustedText(ask));
 	});
 
 	test("keeps any other failure as the server wrote it", async () => {
-		const [frame] = await send(async () => ({ ok: false, error: "Cannot resume: no file" }), { t: "start", reqId: 2, kind: "resume", sessionId: "s1" });
+		const [frame] = await send(async () => ({ ok: false, error: "Cannot resume: no file" }), { t: "start", reqId: 2, machine: null, kind: "resume", sessionId: "s1" });
 		expect(frame).toEqual({ t: "started", reqId: 2, result: { ok: false, error: "Cannot resume: no file" } });
 	});
 

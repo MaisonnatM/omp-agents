@@ -209,7 +209,8 @@ export function reduce(state: DashboardState, action: Action): DashboardState {
 		case "started": {
 			if (!pendingStart(state.starts, action.reqId)) return state;
 			const starts = settleStart(state.starts, action.reqId, action.result);
-			if (!action.result.ok) return { ...state, starts };
+			// A session on a paired machine counts in none of this computer's workspaces, so the sidebar stays where it is.
+			if (!action.result.ok || splitRemoteId(action.result.instanceId)) return { ...state, starts };
 			const { instanceId, workspace } = action.result;
 			return { ...state, starts, started: { instanceId, workspace } };
 		}

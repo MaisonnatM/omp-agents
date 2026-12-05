@@ -316,9 +316,9 @@ const clientParsers: { [T in ClientMsg["t"]]: (value: Record<string, unknown>) =
 		return view && { ok: { t: "resync", view: view.ok } };
 	},
 	start(value) {
-		const { reqId } = value;
+		const { reqId, machine = null } = value;
 		const request = parseStartRequest(value);
-		return isCounter(reqId) && request ? { ok: { t: "start", reqId, ...request.ok } } : null;
+		return isCounter(reqId) && (machine === null || isNonEmpty(machine)) && request ? { ok: { t: "start", reqId, machine, ...request.ok } } : null;
 	},
 	"resume-all"({ reqId, sessionIds }) {
 		if (!isCounter(reqId) || !Array.isArray(sessionIds) || sessionIds.length === 0) return null;

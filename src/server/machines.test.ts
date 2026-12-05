@@ -94,14 +94,14 @@ test("pairing posts the code as the remote's own origin under this computer's na
 	const machines = new Machines(BUILD, () => {}, file, "Laptop");
 	const list = await machines.add(remote.url, CODE, "Studio Mac");
 	expect(remote.pairs).toEqual([{ origin: remote.url, body: { code: CODE, name: "Laptop" } }]);
-	expect(list).toEqual([{ id: "studio-mac", name: "Studio Mac", url: remote.url, state: { kind: "online" } }]);
+	expect(list).toEqual([{ id: "studio-mac", name: "Studio Mac", url: remote.url, state: { kind: "online" }, workspaces: [] }]);
 	expect(JSON.stringify(list)).not.toContain(DEVICE_TOKEN);
 	expect(JSON.stringify(list)).not.toContain("media-key");
 
 	flushJsonFiles();
 	expect(statSync(file).mode & 0o777).toBe(0o600);
 	const again = new Machines(BUILD, () => {}, file, "Laptop");
-	expect(again.list()).toEqual([{ id: "studio-mac", name: "Studio Mac", url: remote.url, state: { kind: "checking" } }]);
+	expect(again.list()).toEqual([{ id: "studio-mac", name: "Studio Mac", url: remote.url, state: { kind: "checking" }, workspaces: [] }]);
 	again.start();
 	await until(() => again.list()[0]?.state.kind === "online");
 	again.stop();

@@ -115,7 +115,10 @@ export class Machines {
 
 	/** The machines as a page sees them, without their keys. */
 	list(): MachineView[] {
-		return this.#records.map(({ id, name, url }) => ({ id, name, url, state: this.#links.get(id)?.state ?? { kind: "checking" } }));
+		return this.#records.map(({ id, name, url }) => {
+			const link = this.#links.get(id);
+			return { id, name, url, state: link?.state ?? { kind: "checking" }, workspaces: link?.workspaces() ?? [] };
+		});
 	}
 
 	/** Every machine's sessions as the roster merges them, with namespaced ids and `machine` set. */
@@ -142,9 +145,7 @@ export class Machines {
 	async media(id: string, url: string): Promise<Response> {
 		const record = this.#find(id);
 		if (!isMachineMediaUrl(url)) throw new MachineError(400, "Expected a machine's /api/image or /api/media address");
-		const link = this.#links.get(id);
-		const refusal = link ? link.refusal() : `${record.name} is offline`;
-		if (refusal !== null || !link) throw new MachineError(503, refusal ?? `${record.name} is offline`);
+		const link = this.#online(record);
 		const failed = new MachineError(502, `${record.name} did not send the image`);
 		const answer = await fetch(`${record.url}${url}&${MEDIA_KEY_PARAM}=${encodeURIComponent(record.mediaKey)}`, { redirect: "error", signal: AbortSignal.timeout(link.timing.waitMs) }).catch(() => {
 			throw failed;
@@ -155,6 +156,27 @@ export class Machines {
 			throw failed;
 		}
 		return new Response(answer.body, { headers: { "content-type": type, "x-content-type-options": "nosniff" } });
+	}
+
+	/**
+	 * Machine `id`'s answer to `path` on its own API, a `GET`, or a `PUT` of `body`, signed in with the token its pairing
+	 * gave this computer and sent with the machine's own origin, as its page's would be; the status and the JSON go on as
+	 * the machine sent them. Refused while the machine is not online; a redirect or no answer within the link's wait is a 502.
+	 */
+	async api(id: string, path: string, body?: unknown): Promise<Response> {
+		const record = this.#find(id);
+		const link = this.#online(record);
+		const { origin } = new URL(record.url);
+		const answer = await fetch(`${origin}${path}`, {
+			method: body === undefined ? "GET" : "PUT",
+			redirect: "error",
+			signal: AbortSignal.timeout(link.timing.waitMs),
+			headers: { authorization: `Bearer ${record.token}`, origin, "content-type": "application/json" },
+			body: body === undefined ? undefined : JSON.stringify(body),
+		}).catch(() => {
+			throw new MachineError(502, `${record.name} did not answer`);
+		});
+		return new Response(answer.body, { status: answer.status, headers: { "content-type": "application/json", "x-content-type-options": "nosniff" } });
 	}
 
 	/** Pairs with the machine at `url` through its one-time `code`, keeps it as `name`, and connects its link, answering once the link knows the machine's state. */
@@ -213,5 +235,13 @@ export class Machines {
 		const record = this.#records.find(entry => entry.id === id);
 		if (!record) throw new MachineError(404, "That machine is not in the list.");
 		return record;
+	}
+
+	/** `record`'s link while the machine is online; a 503 with why not otherwise. */
+	#online(record: MachineRecord): MachineLink {
+		const link = this.#links.get(record.id);
+		const refusal = link ? link.refusal() : `${record.name} is offline`;
+		if (refusal !== null || !link) throw new MachineError(503, refusal ?? `${record.name} is offline`);
+		return link;
 	}
 }

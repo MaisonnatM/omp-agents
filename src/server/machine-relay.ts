@@ -1,13 +1,15 @@
 /**
  * The relay to paired machines' sessions: what a page sends about a `<machine>~<instanceId>` session goes over that
  * machine's {@link MachineLink} with the prefix stripped, and what the machine sends back is checked here, its ids
- * prefixed again, and handed to the pages that show the view or asked. A machine that is not online refuses at once.
+ * prefixed again, and handed to the pages that show the view or asked. A start that names a machine goes to it the same
+ * way, and its answer opens the new session by its prefixed id. A machine that is not online refuses at once.
  */
 import { errorText, isObject } from "../json";
 import { isMachineMediaUrl, machineMediaUrl, remoteId, splitRemoteId } from "../shared/machines";
 import type { ModelEntry } from "../shared/models";
+import type { TrustAsk } from "../shared/project-trust";
 import type { ClientMsg, ServerMsg, TextAppend } from "../shared/protocol";
-import type { CompletionItem, LiveView, RosterHost, View, WithdrawnMessage } from "../shared/sessions";
+import type { CompletionItem, LiveView, RosterHost, StartResult, View, WithdrawnMessage } from "../shared/sessions";
 import type { Turn } from "../shared/trajectory";
 import type { AgentMedia, AgentSource, ChangedFile, Item } from "../shared/transcript";
 import type { MachineLink } from "./machine-link";
@@ -16,6 +18,9 @@ import { mediaTopic, type Socket, turnsTopic, viewKey, viewTopic } from "./views
 import { parseView } from "./wire";
 
 type Watch = Extract<ClientMsg, { t: "watch" }>;
+type StartMsg = Extract<ClientMsg, { t: "start" }>;
+
+const GONE = "That machine is not in Settings › Machines any more.";
 
 /** A page's message for a machine's session: the machine, the session's id as the page knows it, and the message as the machine reads it. */
 export interface Relayed {
@@ -77,6 +82,7 @@ export function remoteMessage(msg: ClientMsg): Relayed | null {
 		case "watch":
 		case "rename-session":
 		case "dismiss-interrupted":
+		// A start names its machine by `machine`, which `MachineRelay.handler` reads.
 		case "start":
 		case "resume-all":
 		case "clear-program-status":
@@ -151,6 +157,19 @@ function remoteView(machineId: string, value: unknown): LiveView | null {
 	return view?.kind === "live" ? { ...view, instanceId: remoteId(machineId, view.instanceId) } : null;
 }
 
+const isTrust = (value: unknown): value is TrustAsk => isObject(value) && isString(value.root) && isString(value.rootDisplay) && objects(value.code);
+
+/** The machine's answer to a start, the new session's id prefixed; a refusal keeps its reason and the trust it asks for, never a task's owner, since a start on a machine claims no task. */
+function startResult(machineId: string, value: unknown): StartResult | null {
+	if (!isObject(value)) return null;
+	if (value.ok === true) {
+		const { instanceId, workspace, prompt } = value;
+		return isString(instanceId) && isString(workspace) && isError(prompt) ? { ok: true, instanceId: remoteId(machineId, instanceId), workspace, prompt } : null;
+	}
+	if (value.ok !== false || !isString(value.error)) return null;
+	return { ok: false, error: value.error, ...(isTrust(value.trust) ? { trust: value.trust } : {}) };
+}
+
 /**
  * `frame` from machine `machineId` as the page reads it: one of the frames a relayed view or request gets back, every
  * field checked, its ids prefixed with the machine's, and its images kept by {@link ownMedia}; `null` for anything else.
@@ -192,6 +211,10 @@ export function parseRelayed(machineId: string, frame: Record<string, unknown>):
 		}
 		case "models":
 			return isString(frame.instanceId) && objects<ModelEntry>(frame.models) && isError(frame.error) ? { t: "models", instanceId: remoteId(machineId, frame.instanceId), models: frame.models, error: frame.error } : null;
+		case "started": {
+			const result = startResult(machineId, frame.result);
+			return isNumber(frame.reqId) && result ? { t: "started", reqId: frame.reqId, result } : null;
+		}
 		default:
 			return null;
 	}
@@ -200,6 +223,13 @@ export function parseRelayed(machineId: string, frame: Record<string, unknown>):
 /** A relayed request the machine has not answered yet, whose replies go back to the page that sent it. */
 interface Asked extends Relayed {
 	peer: Peer;
+}
+
+/** A start relayed to machine `machineId` under the relay's own `reqId`, whose `started` goes to `answer`. */
+interface RelayedStart {
+	machineId: string;
+	reqId: number;
+	answer: (result: StartResult) => void;
 }
 
 /** Whether `reply` answers `asked`: a `withdrawn` its `dequeue` or `interrupt`, `completions` its `complete`, `models` its `list-models`. */
@@ -220,6 +250,9 @@ export class MachineRelay {
 	/** The page sockets that show a view of a machine's session, each with its views in its `data.machines`. */
 	readonly #sockets = new Set<Socket>();
 	readonly #asked = new Set<Asked>();
+	readonly #starts = new Set<RelayedStart>();
+	/** Each page counts its own starts' `reqId`s, so a machine is asked under this one count instead. */
+	#nextReqId = 0;
 
 	/** `publish` sends a frame to the sockets that follow a view's topic, as `Views` does for this computer's own sessions. */
 	constructor(
@@ -229,9 +262,10 @@ export class MachineRelay {
 		links.listen((machineId, frame) => this.#heard(machineId, frame));
 	}
 
-	/** `local`, the socket's own handlers, with every message about a paired machine's session sent to that machine instead. */
+	/** `local`, the socket's own handlers, with every message about a paired machine's session, and every start on one, sent to that machine instead. */
 	handler(local: Run): Run {
 		return (peer, msg) => {
+			if (msg.t === "start" && msg.machine !== null) return this.start(peer, msg, msg.machine);
 			const remote = this.route(msg);
 			return remote ? this.send(peer, remote) : local(peer, msg);
 		};
@@ -247,13 +281,30 @@ export class MachineRelay {
 	/** Relays `relayed`, settling once the machine handled it; its replies go to `peer`. Refused at once while the machine is not online. */
 	async send(peer: Peer, relayed: Relayed): Promise<void> {
 		const link = this.links.link(relayed.machineId);
-		if (!link) throw new Error("That machine is not in Settings › Machines any more.");
+		if (!link) throw new Error(GONE);
 		const asked = { ...relayed, peer };
 		this.#asked.add(asked);
 		try {
 			await link.request(relayed.msg);
 		} finally {
 			this.#asked.delete(asked);
+		}
+	}
+
+	/**
+	 * Relays start `msg` to machine `machineId` as a start of its own, with the paths the page picked from the machine's
+	 * workspaces as they are; the machine's `started` goes to `peer` under the page's `reqId`, the new session's id
+	 * prefixed. Refused at once while the machine is not online.
+	 */
+	async start(peer: Peer, msg: StartMsg, machineId: string): Promise<void> {
+		const link = this.links.link(machineId);
+		if (!link) throw new Error(GONE);
+		const start: RelayedStart = { machineId, reqId: this.#nextReqId++, answer: result => peer.send({ t: "started", reqId: msg.reqId, result }) };
+		this.#starts.add(start);
+		try {
+			await link.request({ ...msg, reqId: start.reqId, machine: null });
+		} finally {
+			this.#starts.delete(start);
 		}
 	}
 
@@ -324,6 +375,9 @@ export class MachineRelay {
 				return;
 			case "turns":
 				this.publish(turnsTopic(viewKey(msg.view)), msg);
+				return;
+			case "started":
+				for (const start of this.#starts) if (start.machineId === machineId && start.reqId === msg.reqId) start.answer(msg.result);
 				return;
 			default:
 				for (const asked of this.#asked) if (asked.machineId === machineId && answers(asked, msg)) asked.peer.reply(asked.id, msg);

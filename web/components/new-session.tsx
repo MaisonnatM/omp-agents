@@ -1,7 +1,9 @@
 import { IconCrossMedium, IconFlag1, IconLock, IconSparklesTwo, IconUnlocked } from "central-icons";
 import { type KeyboardEvent, useContext, useEffect, useRef, useState } from "react";
 import { NewSessionBackdrop } from "@/components/new-session-backdrop";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import type { BranchChoice } from "../../src/shared/git";
+import type { MachineView } from "../../src/shared/machines";
 import type { NewSessionRequest } from "../../src/shared/sessions";
 import type { Workspace } from "../../src/shared/workspaces";
 import { Button } from "@/components/ui/button";
@@ -12,6 +14,7 @@ import { useComposerDraft } from "../composer-drafts";
 import { folderName, PRIVATE_NOTE } from "../labels";
 import type { Completions } from "../pane-store";
 import { usePinnedSkill } from "../pinned-skill";
+import { machinesStore } from "../reads";
 import { useDraftModelSelection } from "../use-draft-model";
 import { useShortcuts } from "../shortcuts";
 import type { ScheduleWhen } from "../scheduled-model";
@@ -48,9 +51,10 @@ interface NewSessionProps {
 	onPickCwd: (cwd: string) => void;
 	/**
 	 * Start omp with the first message: in `cwd`, or on `branch` when it names one; on `model`, else on omp's default; at
-	 * `thinking` when it names a level; through `skill` when it names one.
+	 * `thinking` when it names a level; through `skill` when it names one. `on` is the paired machine picked and the
+	 * directory there, one of its own paths; `null` starts on this computer.
 	 */
-	onStart: (op: Omit<NewOp, "kind" | "cwd" | "projectId" | "stepIds">) => void | Promise<void>;
+	onStart: (op: StartFields, on: { machine: string; cwd: string } | null) => void | Promise<void>;
 	/** Start the same session at `when` instead, with no page open; resolves once the server saved it. */
 	onSchedule?: (op: ScheduledOp, when: ScheduleWhen) => Promise<void>;
 	/** The project the session joins once it starts; `null` for none. */
@@ -63,8 +67,11 @@ interface NewSessionProps {
 	draftKey: string | null;
 }
 
+/** What a start takes from the draft: everything but where it runs and the project it joins. */
+type StartFields = Omit<NewOp, "kind" | "cwd" | "projectId" | "stepIds" | "machine">;
+
 /** What a scheduled start keeps of the draft: text only, in the draft's directory. */
-export type ScheduledOp = Omit<NewOp, "kind" | "cwd" | "projectId" | "stepIds" | "images">;
+export type ScheduledOp = Omit<StartFields, "images">;
 
 export interface ScheduledDraft {
 	request: NewSessionRequest;
@@ -93,7 +100,17 @@ export function NewSession({ cwd, workspaces, launch, connected, completions, on
 	const [draft, setDraft] = useComposerDraft(draftKey, initial?.prompt ?? "");
 	const attachments = usePromptAttachments(true);
 	const [picked, setPicked] = useState<{ cwd: string; choice: BranchChoice | null } | null>(initial && { cwd: initial.cwd, choice: initial.branch });
-	const models = useDraftModelSelection(cwd, initial ?? undefined);
+	// Only the new-session page's own draft outside a project starts on a paired machine: a scheduled start runs here, and a project's steps are this computer's.
+	const choosesMachine = !scheduled && projectId === null;
+	const machines = machinesStore.usePolling(null, choosesMachine).read?.data ?? [];
+	const [remote, setRemote] = useState<{ machine: string; cwd: string | null } | null>(null);
+	const onMachine = choosesMachine ? remote : null;
+	const machine = onMachine && (machines.find(each => each.id === onMachine.machine) ?? null);
+	// The machine's own directory: its first workspace until one is picked.
+	const remoteCwd = onMachine && (onMachine.cwd ?? machine?.workspaces[0]?.cwdDisplay ?? null);
+	const draftCwd = onMachine ? (remoteCwd ?? "") : cwd;
+	const machineNote = onMachine === null ? null : !machine ? "That machine is not in Settings › Machines any more." : (unavailable(machine)?.note ?? (remoteCwd === null ? `Pick a directory on ${machine.name}.` : null));
+	const models = useDraftModelSelection(draftCwd, initial ?? undefined, onMachine?.machine ?? null);
 	const [pinnedSkill] = usePinnedSkill();
 	// A scheduled start keeps the skill it was saved with; with its skill turned off, the toggle offers the pinned one.
 	const draftSkill = initial?.skill ?? pinnedSkill;
@@ -114,7 +131,7 @@ export function NewSession({ cwd, workspaces, launch, connected, completions, on
 	const [directoriesOpen, setDirectoriesOpen] = useState(false);
 	const [scheduleOpen, setScheduleOpen] = useState(false);
 	// A failed start can still have added the branch and its worktree, so the picker reads the checkout again.
-	const checkout = useGitCheckout(cwd, launch?.phase === "failed" ? launch : null);
+	const checkout = useGitCheckout(onMachine ? null : cwd, launch?.phase === "failed" ? launch : null);
 	const pickedChoice = picked?.cwd === cwd ? picked.choice : null;
 	// A new branch that a failed start created is an existing one now, so the next start uses it as such.
 	const choice: BranchChoice | null =
@@ -156,7 +173,7 @@ export function NewSession({ cwd, workspaces, launch, connected, completions, on
 			models.pickThinking(models.levels[(models.levels.indexOf(models.thinking ?? "") + 1) % models.levels.length]);
 		},
 		sendLater: () => {
-			if (starting || !connected || !onSchedule || scheduleBlocked(draft, attachments.files.length) !== null) return false;
+			if (starting || !connected || !onSchedule || onMachine || scheduleBlocked(draft, attachments.files.length) !== null) return false;
 			setScheduleOpen(true);
 		},
 		// Only the new-session page's own draft: a scheduled start or a project's draft keeps its privacy.
@@ -180,15 +197,15 @@ export function NewSession({ cwd, workspaces, launch, connected, completions, on
 		}
 	};
 	const directCommand = blockedShortcut(draft, "new");
-	const opOf = (prompt: string): ScheduledOp => ({ prompt, branch: choice, model: models.model, thinking: models.thinking, skill: skipSkill ? null : draftSkill, private: isPrivate });
-	const start = useAction(async (op: Omit<NewOp, "kind" | "cwd" | "projectId" | "stepIds">) => onStart(op), "Could not start the session");
+	const opOf = (prompt: string): ScheduledOp => ({ prompt, branch: choice, model: models.model, thinking: models.thinking, skill: skipSkill || onMachine ? null : draftSkill, private: isPrivate });
+	const start = useAction(async (op: StartFields) => onStart(op, onMachine && remoteCwd !== null ? { machine: onMachine.machine, cwd: remoteCwd } : null), "Could not start the session");
 	const schedule = useAction(async (when: ScheduleWhen) => {
 		const prompt = draft.trim();
 		await onSchedule?.(opOf(prompt), when);
 		if (!scheduled) setDraft(current => (current.trim() === prompt ? "" : current));
 	}, "Could not schedule the session");
 	const save = useAction(async (prompt: string) => scheduled?.onSave(opOf(prompt)), "Could not save the scheduled session");
-	const target = checkout ? targetOf(checkout, cwd, choice) : { dir: cwd, creates: false };
+	const target = checkout ? targetOf(checkout, cwd, choice) : { dir: draftCwd, creates: false };
 	const name = folderName(target.dir) ?? target.dir;
 	const error = scheduled ? scheduled.error : launch?.phase === "failed" ? launch.error : null;
 	// A private draft lists what ending it deletes and what stays under the composer.
@@ -196,13 +213,14 @@ export function NewSession({ cwd, workspaces, launch, connected, completions, on
 	const pickers = (
 		<>
 			<DirectoryPicker
-				cwd={cwd}
-				workspaces={workspaces}
+				cwd={draftCwd}
+				workspaces={onMachine ? (machine?.workspaces ?? []) : workspaces}
+				creates={!onMachine}
 				disabled={starting}
 				shortcut="directory"
 				open={directoriesOpen}
 				onOpenChange={setDirectoriesOpen}
-				onPick={onPickCwd}
+				onPick={next => (onMachine ? setRemote({ machine: onMachine.machine, cwd: next }) : onPickCwd(next))}
 				control="composer.directory"
 			/>
 			{scheduled && checkout && <BranchPicker checkout={checkout} choice={choice} onChoose={next => setPicked({ cwd, choice: next })} disabled={starting} />}
@@ -225,7 +243,7 @@ export function NewSession({ cwd, workspaces, launch, connected, completions, on
 						value={draft}
 						onValueChange={completion.onValueChange}
 						onSend={text => {
-							if (directCommand) return;
+							if (directCommand || machineNote) return;
 							completion.close();
 							if (scheduled) save.run(text.trim());
 							else void attachments.read(text, (prompt, images) => start.run({ ...opOf(prompt), images }));
@@ -238,7 +256,7 @@ export function NewSession({ cwd, workspaces, launch, connected, completions, on
 							<>
 								{pickers}
 								<ModelPicker {...models.picker} disabled={starting || !connected} control="composer.model" />
-								{draftSkill !== null && !ownCommand && <SkillToggle name={draftSkill} state={skillState} onToggle={() => setSkipSkill(skip => !skip)} disabled={starting} />}
+								{draftSkill !== null && !ownCommand && !onMachine && <SkillToggle name={draftSkill} state={skillState} onToggle={() => setSkipSkill(skip => !skip)} disabled={starting} />}
 							</>
 						}
 						rightSlot={({ openFilePicker }) => (
@@ -247,8 +265,8 @@ export function NewSession({ cwd, workspaces, launch, connected, completions, on
 								{scheduled && sendLater("clock")}
 								{!scheduled && <AttachButton onClick={() => openFilePicker()} disabled={starting} />}
 								<DictationButton dictation={dictation} />
-								{/* Scheduling is a second way to send, so it sits beside Send as its menu rather than among the tools. */}
-								{plain && sendLater("chevron")}
+								{/* Scheduling is a second way to send, so it sits beside Send as its menu rather than among the tools; a scheduled start runs on this computer. */}
+								{plain && !onMachine && sendLater("chevron")}
 							</>
 						)}
 						disabled={starting || !connected}
@@ -264,6 +282,7 @@ export function NewSession({ cwd, workspaces, launch, connected, completions, on
 					/>
 				</div>
 				{directCommand && !completion.popup && <ComposerNote text={directCommand} />}
+				{machineNote && <ComposerNote text={machineNote} />}
 				{attachments.note && <ComposerNote text={attachments.note} />}
 				{panel}
 			</div>
@@ -284,6 +303,14 @@ export function NewSession({ cwd, workspaces, launch, connected, completions, on
 				</Header>
 			) : (
 				<Header title="New session" status={starting ? "Starting omp…" : undefined}>
+					{choosesMachine && machines.length > 0 && (
+						<MachinePicker
+							machines={machines}
+							value={onMachine?.machine ?? null}
+							disabled={starting}
+							onChange={next => setRemote(next === null ? null : { machine: next, cwd: null })}
+						/>
+					)}
 					{projectPill}
 					{privacy}
 				</Header>
@@ -307,6 +334,51 @@ export function NewSession({ cwd, workspaces, launch, connected, completions, on
 			{/* The pickers sit inside the composer, so a pick hands the focus back to its text box. */}
 			{composer}
 		</div>
+	);
+}
+
+/** The value {@link MachinePicker} gives this computer; a machine's id is never empty. */
+const HERE = "";
+
+/** Why a new session cannot start on `machine` now, as its menu item and the composer's note say it; `null` while it is online. */
+function unavailable({ name, state }: MachineView): { label: string; note: string } | null {
+	switch (state.kind) {
+		case "online":
+			return null;
+		case "checking":
+			return { label: "Checking", note: `Checking whether ${name} answers.` };
+		case "offline":
+			return { label: "Offline", note: `${name} is offline.` };
+		case "needs-update":
+			return { label: "Needs update", note: `${name} runs another build of omp-agents; update it to start sessions there.` };
+		default: {
+			const never: never = state;
+			return never;
+		}
+	}
+}
+
+/** Where the draft starts: this computer, or a paired machine that is online; the others show why not, disabled. */
+function MachinePicker({ machines, value, disabled, onChange }: { machines: MachineView[]; value: string | null; disabled: boolean; onChange: (machine: string | null) => void }) {
+	const items = [{ value: HERE, label: "This computer" }, ...machines.map(({ id, name }) => ({ value: id, label: name }))];
+	return (
+		<Select<string> items={items} value={value ?? HERE} onValueChange={next => onChange(next ? next : null)} disabled={disabled}>
+			<SelectTrigger aria-label="Machine" className="w-fit">
+				<SelectValue />
+			</SelectTrigger>
+			<SelectContent>
+				<SelectItem value={HERE}>This computer</SelectItem>
+				{machines.map(machine => {
+					const away = unavailable(machine);
+					return (
+						<SelectItem key={machine.id} value={machine.id} disabled={away !== null}>
+							{machine.name}
+							{away && <span className="text-muted-foreground"> · {away.label}</span>}
+						</SelectItem>
+					);
+				})}
+			</SelectContent>
+		</Select>
 	);
 }
 

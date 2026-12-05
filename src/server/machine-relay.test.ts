@@ -7,7 +7,7 @@ import type { Server } from "bun";
 import { MEDIA_KEY_PARAM, SOCKET_TOKEN_PREFIX } from "../shared/access";
 import { MACHINE_MEDIA_PATH, machineMediaUrl, remoteId } from "../shared/machines";
 import type { ClientMsg, ServerMsg } from "../shared/protocol";
-import type { LiveView } from "../shared/sessions";
+import { type LiveView, newSessionRequest } from "../shared/sessions";
 import { guardsFor } from "./http";
 import { MachineRelay, remoteMessage, splitWatch } from "./machine-relay";
 import { machineRoutes } from "./machine-routes";
@@ -52,6 +52,7 @@ function fakeRemote() {
 			open(ws) {
 				ws.send(JSON.stringify({ t: "build", id: BUILD }));
 				ws.send(JSON.stringify({ t: "roster", reset: true, hosts: [], removed: [], error: null }));
+				ws.send(JSON.stringify({ t: "workspaces", list: { added: [{ cwd: "/Users/studio/code/app", cwdDisplay: "~/code/app" }, { cwd: "/Users/studio/old", cwdDisplay: "~/old" }], hidden: [{ cwd: "/Users/studio/old", cwdDisplay: "~/old" }] } }));
 			},
 			message(ws, data) {
 				const frame = JSON.parse(String(data)) as Record<string, unknown>;
@@ -66,6 +67,7 @@ function fakeRemote() {
 					ws.send(JSON.stringify({ t: "media", view, reset: true, media: [{ src: IMAGE }, { src: EVIL }], sources: [] }));
 				}
 				if (frame.t === "list-models") ws.send(JSON.stringify({ t: "models", instanceId: frame.instanceId, models: [], error: null }));
+				if (frame.t === "start") ws.send(JSON.stringify({ t: "started", reqId: frame.reqId, result: { ok: true, instanceId: "new-1", workspace: frame.cwd, prompt: null } }));
 				if (typeof frame.ack === "number") ws.send(JSON.stringify({ t: "done", ack: frame.ack, error: frame.t === "end" ? "Cannot end it" : undefined }));
 			},
 		},
@@ -91,11 +93,12 @@ function setup(url: string, waitMs?: number) {
 	const published: { topic: string; msg: ServerMsg }[] = [];
 	const relay = new MachineRelay(machines, (topic, msg) => published.push({ topic, msg }));
 	const replies: { instanceId: string; msg: ServerMsg }[] = [];
-	const peer = { socket: pageSocket(), send: () => {}, reply: (instanceId: string, msg: ServerMsg) => replies.push({ instanceId, msg }) } as unknown as Peer;
+	const sent: ServerMsg[] = [];
+	const peer = { socket: pageSocket(), send: (msg: ServerMsg) => sent.push(msg), reply: (instanceId: string, msg: ServerMsg) => replies.push({ instanceId, msg }) } as unknown as Peer;
 	const media = machineRoutes(guardsFor(4317, LOCAL_TOKEN, new PhoneAccess(join(dir, "phone-access.json"))), machines)[MACHINE_MEDIA_PATH]!.GET!;
 	const fetchMedia = (src: string) => media(new Request(`http://${LOCAL}${src}`, { headers: { host: LOCAL, authorization: `Bearer ${LOCAL_TOKEN}` } }), { timeout: () => {} } as never);
 	machines.start();
-	return { machines, relay, peer, published, replies, fetchMedia };
+	return { machines, relay, peer, published, replies, sent, fetchMedia };
 }
 
 /** Polls `holds`: the link's socket work runs on the real network stack, which fake timers do not drive. */
@@ -165,6 +168,18 @@ test("a prompt reaches the remote with the bare id, a reply goes to the page tha
 	expect(remoteMessage({ t: "list-models", instanceId: "local-1" })).toBeNull();
 });
 
+test("a start on a machine reaches it with the machine's own directory, and the page opens the new session under its prefixed id", async () => {
+	const remote = fakeRemote();
+	const { machines, relay, peer, sent } = setup(remote.url);
+	await until(() => machines.link("studio")?.refusal() === null && machines.list()[0]!.workspaces.length > 0);
+	expect(machines.list()[0]!.workspaces).toEqual([{ cwd: "/Users/studio/code/app", cwdDisplay: "~/code/app" }]);
+	await relay.start(peer, { t: "start", reqId: 42, machine: "studio", ...newSessionRequest("~/code/app", "hi") }, "studio");
+	const start = remote.received.find(frame => frame.t === "start");
+	expect(start).toMatchObject({ kind: "new", cwd: "~/code/app", prompt: "hi", machine: null });
+	expect(start?.reqId).not.toBe(42);
+	expect(sent).toEqual([{ t: "started", reqId: 42, result: { ok: true, instanceId: remoteId("studio", "new-1"), workspace: "~/code/app", prompt: null } }]);
+});
+
 test("the media route fetches the machine's image through its link, without the key or the machine's headers", async () => {
 	const remote = fakeRemote();
 	const { machines, fetchMedia } = setup(remote.url);
@@ -188,10 +203,11 @@ test("the media route refuses a machine's answer that is not an image or a video
 	}
 });
 
-test("an offline machine refuses a prompt and its media at once, saying so", async () => {
+test("an offline machine refuses a prompt, a start, and its media at once, saying so", async () => {
 	// Nothing listens on port 9: the link never greets.
 	const { relay, peer, fetchMedia } = setup("http://127.0.0.1:9");
 	await expect(relay.send(peer, relayed({ t: "prompt", view: VIEW, text: "go", images: [], delivery: "steer" }))).rejects.toThrow("Studio is offline");
+	await expect(relay.start(peer, { t: "start", reqId: 1, machine: "studio", ...newSessionRequest("~/code/app", "hi") }, "studio")).rejects.toThrow("Studio is offline");
 	const answer = await fetchMedia(machineMediaUrl("studio", IMAGE));
 	expect(answer.status).toBe(503);
 	const text = await answer.text();

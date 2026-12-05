@@ -43,10 +43,12 @@ interface DirectoryPickerProps {
 	onPick: (cwd: string) => void;
 	/** The Activity control a click on the trigger records; none when omitted. */
 	control?: ControlId;
+	/** Whether a typed directory may be created as a new workspace; a paired machine's directories are only used, since the folder would be made on this computer. */
+	creates?: boolean;
 }
 
 /** A working directory: a workspace, or any directory typed into the search field, used as is or created as a new workspace. */
-export function DirectoryPicker({ cwd, workspaces, disabled, tooltip = cwd, shortcut, side = "top", open, onOpenChange, onPick, control }: DirectoryPickerProps) {
+export function DirectoryPicker({ cwd, workspaces, disabled, tooltip = cwd, shortcut, side = "top", open, onOpenChange, onPick, control, creates = true }: DirectoryPickerProps) {
 	const [query, setQuery] = useState("");
 	// A folder being created shows as the trigger's directory at once, with a spinner, until it exists or the create fails.
 	const [creating, setCreating] = useState<string | null>(null);
@@ -116,16 +118,20 @@ export function DirectoryPicker({ cwd, workspaces, disabled, tooltip = cwd, shor
 											),
 											onSelect: () => pick(typed),
 										},
-										{
-											value: `create ${typed}`,
-											icon: IconFolderAddRight,
-											label: (
-												<span className="truncate">
-													Create folder <span className="font-mono">{typed}</span>
-												</span>
-											),
-											onSelect: () => void create(typed),
-										},
+										...(creates
+											? [
+													{
+														value: `create ${typed}`,
+														icon: IconFolderAddRight,
+														label: (
+															<span className="truncate">
+																Create folder <span className="font-mono">{typed}</span>
+															</span>
+														),
+														onSelect: () => void create(typed),
+													},
+												]
+											: []),
 									],
 								},
 							]

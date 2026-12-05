@@ -361,7 +361,7 @@ export function useDashboard(): Dashboard {
 	const dismissTrust = useCallback((reqId: number) => dispatch({ t: "trust-dismiss", reqId }), []);
 	const trustAndStart = useCallback(
 		async ({ op, trust }: RefusedStart) => {
-			await trustProject(trust);
+			await trustProject(trust, op.kind === "new" ? op.machine : null);
 			start(op);
 		},
 		[start],

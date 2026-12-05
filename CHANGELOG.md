@@ -8,6 +8,7 @@ The dashboard shows the same lines in Settings › What's new.
 - The sidebar now shows the sessions of each computer in Settings › Machines in a folder named after it.
 - The Inbox lists the sessions of those computers too, naming the computer each one runs on.
 - You can now open a session on another computer, read it, send it prompts, answer its questions, rename it, and stop it, all from this dashboard. Its header names the computer, and the Inbox's Open opens it in a pane.
+- The new-session page can now start a session on one of your other computers: pick it in the header, then one of its workspaces and models.
 - While a computer is offline, its last sessions stay, marked Offline with when it was last seen, and their composer takes nothing until it is back.
 - A new Machines tab in Settings lists your other computers that run the dashboard. Paste the link from Pair a phone on another computer to add it, then see whether it is online, offline, or needs an update, and rename or remove it.
 - A project's page has a new Start Pilot button, which starts one session that runs the whole project for you.

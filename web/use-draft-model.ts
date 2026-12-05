@@ -1,4 +1,5 @@
 import { type ComponentProps, useState } from "react";
+import { machineModelsUrl } from "../src/shared/machines";
 import { type ConnectedModels, type ModelOption, type ModelRole, selectorOf } from "../src/shared/models";
 import type { ModelMenuOpen, ModelPicker } from "./components/model-picker";
 import { useRead } from "./reads";
@@ -26,21 +27,29 @@ export interface DraftModelSelection {
 }
 
 /**
- * The model and effort of the new-session draft, which starts omp in `cwd`.
+ * The model and effort of the new-session draft, which starts omp in `cwd`: on this computer, or on paired machine
+ * `machine`, whose own models and roles the picker then lists.
  * Until a pick, omp starts on the model its `default` role names, so the picker shows that one, and an effort holds only for
  * the model it was picked on, the default one included. `initial` is a failed start's model and level, so a retry keeps them.
  */
-export function useDraftModelSelection(cwd: string, initial: { model: ModelOption | null; thinking: string | null } = { model: null, thinking: null }): DraftModelSelection {
+export function useDraftModelSelection(cwd: string, initial: { model: ModelOption | null; thinking: string | null } = { model: null, thinking: null }, machine: string | null = null): DraftModelSelection {
 	const [model, setModel] = useState(initial.model);
 	const [effort, setEffort] = useState<Effort>(initial.thinking === null ? null : initial.model ? { kind: "picked", model: selectorOf(initial.model), level: initial.thinking } : { kind: "for-default", cwd, level: initial.thinking });
-	const roles = useRead<{ roles: ModelRole[] }>(`/api/models/roles?cwd=${encodeURIComponent(cwd)}`);
+	// A model picked on one computer may not exist on another, so moving the draft to another machine drops the pick.
+	const [pickedOn, setPickedOn] = useState(machine);
+	if (pickedOn !== machine) {
+		setPickedOn(machine);
+		setModel(null);
+		setEffort(null);
+	}
+	const roles = useRead<{ roles: ModelRole[] }>(machine === null ? `/api/models/roles?cwd=${encodeURIComponent(cwd)}` : machineModelsUrl(machine, "roles", cwd));
 	const shown = model ?? roles.data?.roles.find(role => role.role === "default")?.model ?? null;
 	const selector = shown && selectorOf(shown);
 	if (effort?.kind === "for-default" && (effort.cwd !== cwd || selector !== null)) setEffort(effort.cwd === cwd && selector !== null ? { kind: "picked", model: selector, level: effort.level } : null);
 	const [open, setOpen] = useState<ModelMenuOpen | null>(null);
 	// Reopening reads credentials and model capabilities again after a provider login.
 	const [opens, setOpens] = useState(0);
-	const list = useRead<ConnectedModels>(`/api/models/connected?cwd=${encodeURIComponent(cwd)}`, opens);
+	const list = useRead<ConnectedModels>(machine === null ? `/api/models/connected?cwd=${encodeURIComponent(cwd)}` : machineModelsUrl(machine, "connected", cwd), opens);
 	const known = list.data?.models.find(entry => selectorOf(entry) === selector)?.thinkingLevels ?? null;
 	const levels = list.error === null ? known : [];
 	const thinking = effort?.kind === "picked" && effort.model === selector && known?.includes(effort.level) ? effort.level : null;

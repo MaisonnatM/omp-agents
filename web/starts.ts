@@ -31,6 +31,8 @@ export type StartOp =
 			stepIds: string[];
 			/** The session is deleted with everything it wrote when it ends. */
 			private: boolean;
+			/** The paired machine it starts on, `cwd` being one of that machine's own paths; `null` for this computer. */
+			machine: string | null;
 	  }
 	/** `draft`: the text the fork's composer opens on, such as a suggested prompt of the reply it forked at. */
 	| { kind: "fork"; view: View; itemId: string; point: ForkPoint; draft?: string }
@@ -67,13 +69,14 @@ export type StartOf<K extends StartKind> = Start<Extract<StartOp, { kind: K }>>;
 export const messageOf = (op: StartOp, reqId: number): ClientMsg => {
 	switch (op.kind) {
 		case "new":
-			return { t: "start", reqId, kind: "new", cwd: op.cwd, prompt: op.prompt, images: op.images, branch: op.branch, model: op.model, thinking: op.thinking, skill: op.skill, subject: null, projectId: op.projectId, stepIds: op.stepIds, taskId: null, reviewDraft: false, private: op.private, reachOwner: false };
+			return { t: "start", reqId, machine: op.machine, kind: "new", cwd: op.cwd, prompt: op.prompt, images: op.images, branch: op.branch, model: op.model, thinking: op.thinking, skill: op.skill, subject: null, projectId: op.projectId, stepIds: op.stepIds, taskId: null, reviewDraft: false, private: op.private, reachOwner: false };
 		case "quick":
-			return { t: "start", reqId, kind: "new", cwd: op.cwd, prompt: op.prompt, images: [], branch: op.branch, model: null, thinking: null, skill: op.skill, projectId: null, stepIds: [], taskId: null, private: false, ...startTarget(op.subject) };
+			return { t: "start", reqId, machine: null, kind: "new", cwd: op.cwd, prompt: op.prompt, images: [], branch: op.branch, model: null, thinking: null, skill: op.skill, projectId: null, stepIds: [], taskId: null, private: false, ...startTarget(op.subject) };
 		case "pull-request-new":
 			return {
 				t: "start",
 				reqId,
+				machine: null,
 				kind: "new",
 				cwd: op.cwd,
 				prompt: `Make this change in ${op.repo} on a new branch, then open a pull request for it.\n\n${op.change}`,
@@ -91,11 +94,11 @@ export const messageOf = (op: StartOp, reqId: number): ClientMsg => {
 				reachOwner: false,
 			};
 		case "fork":
-			return { t: "start", reqId, kind: "fork", view: op.view, entryId: op.point.entryId };
+			return { t: "start", reqId, machine: null, kind: "fork", view: op.view, entryId: op.point.entryId };
 		case "thread":
-			return { t: "start", reqId, kind: "thread", view: op.view, entryId: op.entryId };
+			return { t: "start", reqId, machine: null, kind: "thread", view: op.view, entryId: op.entryId };
 		case "resume":
-			return { t: "start", reqId, kind: "resume", sessionId: op.sessionId };
+			return { t: "start", reqId, machine: null, kind: "resume", sessionId: op.sessionId };
 		case "resume-all":
 			return { t: "resume-all", reqId, sessionIds: op.sessionIds };
 		default: {

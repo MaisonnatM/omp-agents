@@ -7,6 +7,7 @@ import type { BookmarksView, ProjectMemoryEdit, ProjectMemoryView } from "../src
 import type { BranchRelease } from "../src/shared/git";
 import { isObject } from "../src/json";
 import type { TrustAsk, TrustChange } from "../src/shared/project-trust";
+import { MACHINE_TRUST_PATH } from "../src/shared/machines";
 import type { PilotStart } from "../src/shared/projects";
 import type { WorktreeConfirmation, WorktreeInventory, WorktreeMetrics, WorktreeRemovalPlan, WorktreeRemovalRequest, WorktreeRemovalResult, WorktreeTarget } from "../src/worktrees-shared";
 import { record } from "./activity";
@@ -213,7 +214,8 @@ export async function changeWorktrees(request: WorktreeRemovalRequest, signal?: 
 /** Removes the linked worktree of `cwd`'s repository that has `branch` checked out, unless something keeps it. */
 export const releaseWorktree = (cwd: string, branch: string): Promise<BranchRelease> => putJson("/api/worktree/release", { cwd, branch });
 
-/** Trusts every piece of agent code `ask` lists, as the trust dialog's **Trust and start** does. */
-export async function trustProject(ask: TrustAsk): Promise<void> {
-	await putJson("/api/project-trust", { op: "trust", root: ask.root, code: ask.code.map(({ id, hash }) => ({ id, hash })) } satisfies TrustChange);
+/** Trusts every piece of agent code `ask` lists, as the trust dialog's **Trust and start** does: on this computer, or on paired machine `machine`, which asked. */
+export async function trustProject(ask: TrustAsk, machine: string | null): Promise<void> {
+	const change = { op: "trust", root: ask.root, code: ask.code.map(({ id, hash }) => ({ id, hash })) } satisfies TrustChange;
+	await (machine === null ? putJson("/api/project-trust", change) : putJson(MACHINE_TRUST_PATH, { machine, change }));
 }
