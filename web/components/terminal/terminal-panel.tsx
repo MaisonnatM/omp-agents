@@ -12,9 +12,9 @@ import { onNewTerminalRequest } from "../../terminal-requests";
 import { Separator, useDragSeparator } from "../drag-separator";
 import { Spinner } from "../spinner";
 import { StatusDot } from "../status-dot";
-import { type ProgramStatus, programDotStatus, programStatusSummary } from "./program-status";
+import { programDotStatus, programStatusSummary } from "./program-status";
 import { LOADING_TABS, readTerminalTabs, type TerminalTabs } from "./terminal-inventory";
-import { closeEndsShell, newTab, nextTabState, type Tab, type TabEvent, tabTerminal } from "./terminal-tab";
+import { closeEndsShell, newTab, nextTab, type Tab, type TabEvent, tabTerminal } from "./terminal-tab";
 import type { TerminalHandle } from "./terminal-view";
 
 // xterm is a chunk of its own, loaded when the panel first opens.
@@ -62,22 +62,15 @@ export function TerminalPanel({ panel, cwd }: TerminalPanelProps) {
 	const [inventory, setInventory] = useState<TerminalTabs>(LOADING_TABS);
 	const [active, setActive] = useState<string | null>(null);
 	const views = useRef(new Map<string, TerminalHandle>());
-	/** Each tab's program status from OSC 7501, kept until it clears, its shell goes, or you look at a finished one. */
-	const [statuses, setStatuses] = useState<ReadonlyMap<string, ProgramStatus>>(new Map());
-	const setStatus = useCallback((key: string, status: ProgramStatus | null): void => {
-		setStatuses(current => {
-			if (status === null && !current.has(key)) return current;
-			const next = new Map(current);
-			if (status === null) next.delete(key);
-			else next.set(key, status);
-			return next;
-		});
-	}, []);
 	const latestCwd = useRef(cwd);
 	latestCwd.current = cwd;
 
 	const setTabs = useCallback((change: (tabs: Tab[]) => Tab[]): void => {
-		setInventory(current => (current.state === "ready" ? { state: "ready", tabs: change(current.tabs) } : current));
+		setInventory(current => {
+			if (current.state !== "ready") return current;
+			const tabs = change(current.tabs);
+			return tabs === current.tabs ? current : { state: "ready", tabs };
+		});
 	}, []);
 
 	const add = useCallback(() => {
@@ -126,15 +119,18 @@ export function TerminalPanel({ panel, cwd }: TerminalPanelProps) {
 		setInventory(LOADING_TABS);
 	}, [inventory, setOpen]);
 
-	/** Moves the tab `key` through `event`, dropping it once it is gone. */
-	const dispatch = (key: string, event: TabEvent): void =>
-		setTabs(current =>
-			current.flatMap(tab => {
-				if (tab.key !== key) return [tab];
-				const state = nextTabState(tab.state, event);
-				return state ? [{ ...tab, state }] : [];
+	/** Moves the tab `key` through `event`, dropping it once it is gone, and keeps the tabs as they were when nothing changed. */
+	const dispatch = useCallback(
+		(key: string, event: TabEvent): void =>
+			setTabs(current => {
+				const index = current.findIndex(tab => tab.key === key);
+				if (index === -1) return current;
+				const next = nextTab(current[index]!, event);
+				if (next === current[index]) return current;
+				return next ? current.with(index, next) : current.toSpliced(index, 1);
 			}),
-		);
+		[setTabs],
+	);
 	const close = (tab: Tab): void => {
 		if (closeEndsShell(tab.state)) views.current.get(tab.key)?.kill();
 		dispatch(tab.key, { t: "close" });
@@ -161,10 +157,10 @@ export function TerminalPanel({ panel, cwd }: TerminalPanelProps) {
 	// A closed tab leaves `active` naming no tab, and the last tab shows instead.
 	const shown = tabs.find(tab => tab.key === active) ?? tabs.at(-1);
 	// A finished program reads unread until its tab shows in the open panel.
-	const seenKey = open && shown && statuses.get(shown.key)?.state === "done" ? shown.key : null;
+	const seenKey = open ? shown?.key : undefined;
 	useEffect(() => {
-		if (seenKey) setStatus(seenKey, null);
-	}, [seenKey, setStatus]);
+		if (seenKey) dispatch(seenKey, { t: "seen" });
+	}, [seenKey, dispatch]);
 
 	if (inventory.state === "loading") return null;
 	return (
@@ -177,22 +173,16 @@ export function TerminalPanel({ panel, cwd }: TerminalPanelProps) {
 						const name = folderName(dir) ?? dir;
 						const selected = tab === shown;
 						const closing = tab.state.phase === "closing";
-						const status = statuses.get(tab.key);
-						const dot = status && programDotStatus(status.state);
-						const summary = status && programStatusSummary(status);
+						const dot = tab.status && programDotStatus(tab.status.state);
+						const summary = tab.status ? programStatusSummary(tab.status) : undefined;
 						return (
 							<div key={tab.key} className={cn("flex shrink-0 items-center rounded-md text-xs", selected ? "bg-muted text-foreground" : "text-muted-foreground hover:bg-muted/60")}>
 								<Tooltip
 									content={
-										summary ? (
-											<>
-												{dir}
-												<br />
-												{summary}
-											</>
-										) : (
-											dir
-										)
+										<>
+											{dir}
+											{summary && <span className="block break-words">{summary}</span>}
+										</>
 									}
 									delayDuration={QUICK_TOOLTIP_DELAY}
 								>
@@ -252,11 +242,8 @@ export function TerminalPanel({ panel, cwd }: TerminalPanelProps) {
 						target={tab.target}
 						active={open && tab === shown}
 						onOpened={terminal => dispatch(tab.key, { t: "opened", terminal })}
-						onClosed={exited => {
-							setStatus(tab.key, null);
-							dispatch(tab.key, { t: "closed", exited });
-						}}
-						onStatus={status => setStatus(tab.key, status.state === "clear" ? null : status)}
+						onClosed={exited => dispatch(tab.key, { t: "closed", exited })}
+						onStatus={status => dispatch(tab.key, { t: "status", status, seen: open && tab === shown })}
 					/>
 				))}
 			</Suspense>

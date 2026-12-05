@@ -5,7 +5,7 @@ import { type Ref, useEffect, useImperativeHandle, useRef } from "react";
 import { openSocket } from "../../api";
 import { type TerminalClientMsg, type TerminalInfo, type TerminalServerMsg, terminalSocketPath } from "../../../src/shared/terminals";
 import { IS_MAC } from "../../shortcuts";
-import { PROGRAM_STATUS_OSC, type ProgramStatus, parseProgramStatus } from "./program-status";
+import { PROGRAM_STATUS_OSC, parseProgramStatus, type TabProgramStatus } from "./program-status";
 import { terminalSender } from "./terminal-socket";
 
 /** VS Code's ANSI colors, light and dark: xterm's own suit only a dark background. */
@@ -63,8 +63,8 @@ interface TerminalViewProps {
 	onOpened: (terminal: TerminalInfo) => void;
 	/** The shell exited, or the server hung up without saying. */
 	onClosed: (exited: boolean) => void;
-	/** A program in the shell reported its root status with OSC 7501; child records stay out. */
-	onStatus: (status: ProgramStatus) => void;
+	/** A program in the shell reported its root status with OSC 7501, or reset it (`null`); child records stay out. */
+	onStatus: (status: TabProgramStatus | null) => void;
 	ref: Ref<TerminalHandle>;
 }
 
@@ -114,7 +114,8 @@ export function TerminalView({ target, active, onOpened, onClosed, onStatus, ref
 		// The handler claims every 7501 sequence, so a discarded report or a `?` query never reaches the screen.
 		const status = terminal.parser.registerOscHandler(PROGRAM_STATUS_OSC, body => {
 			const report = parseProgramStatus(body);
-			if (report && report.id === undefined) latest.current.onStatus(report);
+			if (report.t === "status") latest.current.onStatus(report.status);
+			else if (report.t === "clear") latest.current.onStatus(null);
 			return true;
 		});
 
