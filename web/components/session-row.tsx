@@ -12,6 +12,7 @@ import { cn } from "@/lib/utils";
 import { type RowStatus, rowStatusOf } from "../attention";
 import type { PaletteAction } from "../command-palette";
 import { age, hostLabel, modeOf, pastLabel, PRIVATE_NOTE, SOURCE_LABELS, SPLIT_CLICK } from "../labels";
+import { useMinute } from "../use-minute";
 import type { OpenMode } from "../routing";
 import { sessionActions, type SessionEntry, type SessionRun } from "../session-actions";
 import { isPrivateHost, type RowPlacement, workspaceCwd, workspaceOf } from "../sessions";
@@ -334,12 +335,15 @@ export const HostRow = memo(function HostRow({ session: host, pinned, placement,
 	const view: View = { kind: "live", instanceId: host.instanceId, agentId: null };
 	const label = hostLabel(host);
 	const status = rowStatusOf(host);
-	const activity = status === "working" ? host.activity : null;
-	const turnStartedAt = status === "working" ? host.turnStartedAt : null;
-	const working = turnStartedAt === null ? "" : ` for ${age(turnStartedAt)}`;
+	const working = status === "working";
+	const activity = working ? host.activity : null;
+	const turnStartedAt = working ? host.turnStartedAt : null;
+	// The tooltip's count ticks with the row's own age beside it, which counts each minute.
+	useMinute();
+	const workingFor = turnStartedAt === null ? "" : ` for ${age(turnStartedAt, { compact: true })}`;
 	const scheduledAt = status === "awaiting-scheduled" && host.scheduledCheck?.kind === "send" ? ` until ${new Date(host.scheduledCheck.at).toLocaleString()}` : "";
 	const people = host.source === "terminal" ? ` · ${host.participants} participants` : "";
-	const statusLine = `${statusLabel(status)}${working}${scheduledAt}${people}`;
+	const statusLine = `${statusLabel(status)}${workingFor}${scheduledAt}${people}`;
 	const isPrivate = isPrivateHost(host);
 	const workspace = rowBadge(host, host.sessionName !== null, showWorkspace);
 	return (
