@@ -22,6 +22,7 @@ For which file draws each part of the screen, see the [Interface map](code-layou
 - [Starting, ending, resuming, and forking](usage/starting-ending-resuming-and-forking.md)
 - [Per-project agent setup](usage/per-project-agent-setup.md)
 - [Inbox](usage/inbox.md)
+- [Board](usage/board.md)
 - [Pull requests](usage/pull-requests.md)
 - [Pull request details](usage/pull-request-details.md)
 - [Providers](usage/providers.md)

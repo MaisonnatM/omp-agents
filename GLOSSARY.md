@@ -128,6 +128,11 @@ A pull request whose session asks about it shows once, on that session's row.
 **Done** takes an item out until it waits on something new, and reads a finished turn; **Snooze** hides it for an hour; both stay in this browser.
 _Avoid_: Queue, triage, to-do list
 
+**Board**:
+The page, at `#board`, that shows every running session of every Workspace at a glance, each as a card in the column of its status: **Asks you**, **To review**, **Working**, **Waiting**, and **Idle**.
+It only shows and opens sessions; the Inbox is where you answer and clear what waits on you.
+_Avoid_: Kanban, overview, herd view
+
 
 **Workspace**:
 A repository's main checkout, or a directory outside git, that sessions run in, which the sidebar's **Workspaces** label filters by; a session in a linked git worktree counts in its repository's workspace.

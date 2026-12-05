@@ -54,6 +54,7 @@ export type ShortcutId =
 	| "canvasRedo"
 	| "focusComposer"
 	| "inbox"
+	| "board"
 	| "pull-requests"
 	| "routines"
 	| "sessions"
@@ -138,18 +139,6 @@ const digitKeys = (modifiers: Omit<Chord, "key">, scope: Scope): Binding[] =>
 /** A category of Settings › Keyboard: the core's, a tab's, or Changes. */
 export type ShortcutCategory = "general" | "sessions" | SidebarTab | "changes";
 
-/** The categories Settings › Keyboard lists the shortcuts under, in order: the core's, then each tab's in the sidebar's order but a module's with no rows, then Changes. */
-export const SHORTCUT_CATEGORIES: readonly { id: ShortcutCategory; label: string }[] = [
-	{ id: "general", label: "General" },
-	{ id: "sessions", label: "Sessions" },
-	...SIDEBAR_TABS.flatMap(({ value, label }): { id: ShortcutCategory; label: string }[] => {
-		if (!isWebModuleId(value)) return [{ id: value, label }];
-		const { shortcuts } = moduleOf({ kind: value });
-		return shortcuts.rows.length > 0 ? [{ id: value, label: shortcuts.category }] : [];
-	}),
-	{ id: "changes", label: "Changes" },
-];
-
 export interface Shortcut {
 	id: ShortcutId;
 	/** The category Settings › Keyboard lists it under. */
@@ -163,6 +152,7 @@ export interface Shortcut {
 /** The go-to shortcuts of the core's tabs, each under its tab's id. */
 const TAB_GO_TO = {
 	inbox: { label: "Go to the Inbox", command: "Go to inbox", keys: [{ goTo: "i" }] },
+	board: { label: "Go to the Board", command: "Go to board", keys: [{ goTo: "b" }] },
 	"pull-requests": { label: "Go to Pull requests", command: "Go to pull requests", keys: [] },
 	routines: { label: "Go to Routines", command: "Go to routines", keys: [{ goTo: "t" }] },
 } satisfies { [T in Exclude<SidebarTab, WebModuleId>]: Pick<Shortcut, "label" | "command" | "keys"> };
@@ -429,6 +419,18 @@ export const SHORTCUTS: readonly Shortcut[] = [
 	},
 	{ id: "moveUp", category: "general", label: "Move the focused repository, section, or pull request of the pull request list up", keys: [{ chord: { key: "ArrowUp", alt: true, shift: true }, scope: "anywhere" }] },
 	{ id: "moveDown", category: "general", label: "Move the focused repository, section, or pull request of the pull request list down", keys: [{ chord: { key: "ArrowDown", alt: true, shift: true }, scope: "anywhere" }] },
+];
+
+/** The categories Settings › Keyboard lists the shortcuts under, in order: the core's, then each tab's in the sidebar's order but one with no shortcut of its own, then Changes. */
+export const SHORTCUT_CATEGORIES: readonly { id: ShortcutCategory; label: string }[] = [
+	{ id: "general", label: "General" },
+	{ id: "sessions", label: "Sessions" },
+	...SIDEBAR_TABS.flatMap(({ value, label }): { id: ShortcutCategory; label: string }[] => {
+		if (!isWebModuleId(value)) return SHORTCUTS.some(({ category }) => category === value) ? [{ id: value, label }] : [];
+		const { shortcuts } = moduleOf({ kind: value });
+		return shortcuts.rows.length > 0 ? [{ id: value, label: shortcuts.category }] : [];
+	}),
+	{ id: "changes", label: "Changes" },
 ];
 
 const GO = "g";

@@ -172,6 +172,7 @@ export function listenForControls(doc: Pick<Document, "addEventListener" | "remo
 /** The views of the core's tabs. */
 const TAB_VIEWS = {
 	inbox: [{ key: "inbox", label: "Inbox" }],
+	board: [{ key: "board", label: "Board" }],
 	"pull-requests": [
 		{ key: "pull-requests", label: "Pull requests" },
 		{ key: "pull-requests/item", label: "A pull request" },
@@ -229,6 +230,7 @@ function pageView(page: Page): ViewKey {
 		case "scheduled":
 			return page.id === null ? "scheduled" : "scheduled/item";
 		case "inbox":
+		case "board":
 		case "notifications":
 		case "get-started":
 		case "new":
