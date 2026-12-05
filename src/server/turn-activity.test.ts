@@ -17,4 +17,15 @@ describe("TurnActivity", () => {
 		expect(turns.heard("i1", { type: "agent_end" })).toBe(true);
 		expect(turns.activity("i1")).toBe(null);
 	});
+
+	test("times the running turn from its start until it ends, and a new turn restarts the clock", () => {
+		const turns = new TurnActivity();
+		expect(turns.heard("i1", { type: "agent_start" }, 1000)).toBe(true);
+		turns.heard("i1", start("c1", { command: "bun test" }), 5000);
+		expect(turns.startedAt("i1")).toBe(1000);
+		expect(turns.heard("i1", { type: "agent_end" }, 9000)).toBe(true);
+		expect(turns.startedAt("i1")).toBe(null);
+		turns.heard("i1", { type: "agent_start" }, 20_000);
+		expect(turns.startedAt("i1")).toBe(20_000);
+	});
 });

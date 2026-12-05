@@ -11,7 +11,7 @@ import { PrivateChip } from "./private-chip";
 import { cn } from "@/lib/utils";
 import { type RowStatus, rowStatusOf } from "../attention";
 import type { PaletteAction } from "../command-palette";
-import { hostLabel, modeOf, pastLabel, PRIVATE_NOTE, SOURCE_LABELS, SPLIT_CLICK } from "../labels";
+import { age, hostLabel, modeOf, pastLabel, PRIVATE_NOTE, SOURCE_LABELS, SPLIT_CLICK } from "../labels";
 import type { OpenMode } from "../routing";
 import { sessionActions, type SessionEntry, type SessionRun } from "../session-actions";
 import { isPrivateHost, type RowPlacement, workspaceCwd, workspaceOf } from "../sessions";
@@ -335,9 +335,11 @@ export const HostRow = memo(function HostRow({ session: host, pinned, placement,
 	const label = hostLabel(host);
 	const status = rowStatusOf(host);
 	const activity = status === "working" ? host.activity : null;
+	const turnStartedAt = status === "working" ? host.turnStartedAt : null;
+	const working = turnStartedAt === null ? "" : ` for ${age(turnStartedAt)}`;
 	const scheduledAt = status === "awaiting-scheduled" && host.scheduledCheck?.kind === "send" ? ` until ${new Date(host.scheduledCheck.at).toLocaleString()}` : "";
 	const people = host.source === "terminal" ? ` · ${host.participants} participants` : "";
-	const statusLine = `${statusLabel(status)}${scheduledAt}${people}`;
+	const statusLine = `${statusLabel(status)}${working}${scheduledAt}${people}`;
 	const isPrivate = isPrivateHost(host);
 	const workspace = rowBadge(host, host.sessionName !== null, showWorkspace);
 	return (
@@ -357,7 +359,7 @@ export const HostRow = memo(function HostRow({ session: host, pinned, placement,
 						</span>
 					}
 					facts={sessionFacts([host.source === "terminal" && !host.relayConnected && "relay offline"])}
-					when={host.startedAt}
+					when={turnStartedAt ?? host.startedAt}
 					dot={<HostStatus host={host} status={status} />}
 					placement={placement}
 					onOpen={onOpen}

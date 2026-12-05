@@ -359,6 +359,7 @@ export class LiveSessions {
 				lastTurn: this.#lastTurn.get(session.instanceId) ?? null,
 				turnWaits: this.#turnWaits.waits(session.instanceId),
 				activity: this.#turnActivity.activity(session.instanceId),
+				turnStartedAt: this.#turnActivity.startedAt(session.instanceId),
 				scheduledCheck: this.#scheduledCheck(session.sessionId),
 				...withSubject(factsOf(session.sessionId, session.cwd), this.#subjects.get(session.instanceId)),
 			};
