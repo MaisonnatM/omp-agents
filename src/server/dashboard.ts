@@ -14,7 +14,6 @@ import { errorText, isNonEmpty, isObject } from "../json";
 import type { LiveSession } from "../live-session";
 import { startDictation } from "../omp/dictation";
 import { agentDir } from "../omp/config";
-import { type HostSnapshot, listHosts } from "../omp/collab";
 import { ompSandboxes } from "../omp/isolation";
 import { keptSessions } from "../omp/rpc";
 import { renameSessionFile } from "../omp/sessions";
@@ -43,6 +42,7 @@ import { IsolationSweep } from "./isolation-sweep";
 import { dashboardLists } from "./dashboard-lists";
 import { ListRegistry } from "./list-registry";
 import { LiveSessions, type SessionUpdate } from "./live-sessions";
+import { RegistryFollow } from "./registry-follow";
 import { focusFile, HeavyFocus } from "./heavy-focus";
 import { liveUpdateHandler } from "./live-update";
 import { Loops, repeat } from "./loops";
@@ -204,16 +204,10 @@ export class Dashboard {
 	readonly #selfUpdate: SelfUpdate;
 	/** The server, from {@link start} on; until then there is no socket to publish to. */
 	#publisher: Publisher | null = null;
-	/** Why the last registry listing failed, shown with the roster. */
-	#rosterError: string | null = null;
+	/** The registry listing the live sessions follow, and why it last failed. */
+	readonly #registry: RegistryFollow;
 	/** The other computers Settings › Machines paired with, whose rows the roster merges after this computer's own. */
 	readonly #machines: Machines;
-	/**
-	 * The registry listing: `unlisted` until {@link start} lists it, so a page that connects earlier neither lists nor
-	 * follows the registry before reattachAll and the restore of the unread turns finish, nor before the session files are
-	 * indexed, which the first listing reads; then `stale` once a poll tick found no listener, and `fresh` once listed again.
-	 */
-	#registry: "unlisted" | "fresh" | "stale" = "unlisted";
 	/** Whether the activity was checked since the last activity tick found no listener. */
 	#activityFresh = false;
 	readonly #usage: UsagePoll;
@@ -304,7 +298,7 @@ export class Dashboard {
 			roster: () => {
 				const hosts = sessions.rows(factsOf);
 				this.#watched.note(hosts.flatMap(host => (host.control.phase === "live" && host.control.readOnly ? [host.sessionId] : [])));
-				return { hosts: [...hosts, ...this.#machines.hosts()], error: this.#rosterError };
+				return { hosts: [...hosts, ...this.#machines.hosts()], error: this.#registry.error };
 			},
 			past,
 			lists,
@@ -386,6 +380,7 @@ export class Dashboard {
 				return true;
 			},
 		});
+		this.#registry = new RegistryFollow({ sessions, pathOf: files.pathOf, endInbox: this.#endInbox, broadcasts });
 		const work = unattendedWork({
 			sessions,
 			hosts: () => sessions.rows(factsOf),
@@ -427,8 +422,8 @@ export class Dashboard {
 		// Private sessions' files poke the views that follow them, but no format lists them, so they never show as past sessions.
 		this.#loops = new Loops([...SESSION_FORMATS, { root: privateSessionsDir, createRoot: true }], {
 			onRegistryTick: async () => {
-				if (broadcasts.listening()) await this.#listRegistry();
-				else this.#registry = "stale";
+				if (broadcasts.listening()) await this.#registry.list();
+				else this.#registry.missed();
 			},
 			onFileChange(path) {
 				views.poke(path);
@@ -606,7 +601,7 @@ export class Dashboard {
 		this.#endInbox.watch();
 		// Once the files are listed, so the notice names the sessions that stopped mid-turn with the last server.
 		await this.#notices.check(STOPPED_KINDS);
-		await this.#listRegistry();
+		await this.#registry.list();
 		if (this.#ownerLock.held) {
 			this.#pruneActivity();
 			// A restart starts the daily loop over, so the heartbeat runs now too; the runs it finds name its one notice, which a second look at them keeps.
@@ -649,8 +644,7 @@ export class Dashboard {
 	open(ws: Socket): void {
 		this.#requests.open(ws);
 		this.#broadcasts.open(ws);
-		// The registry was not polled while nobody listened; list it now rather than at the next tick.
-		if (this.#registry === "stale") void this.#listRegistry();
+		this.#registry.opened();
 		if (!this.#activityFresh) void this.#checkActivity();
 		void this.#usage.opened();
 	}
@@ -777,28 +771,5 @@ export class Dashboard {
 	/** List every session file again, for the changes the watcher did not report. */
 	async #rescanFiles(): Promise<void> {
 		if (await this.#files.scan()) this.#onFilesChanged();
-	}
-
-	/** Lists the registry and follows it; its changes reach every socket. */
-	async #listRegistry(): Promise<void> {
-		let hosts: HostSnapshot[];
-		try {
-			hosts = await listHosts();
-			this.#rosterError = null;
-		} catch (err) {
-			hosts = [];
-			this.#rosterError = errorText(err);
-		}
-		this.#registry = "fresh";
-		const joinedOrLeft = this.#sessions.follow(hosts);
-		// Only a listing that worked knows which terminal sessions still run.
-		if (this.#rosterError === null) this.#sessions.restoreListedUnread(hosts, this.#files.pathOf);
-		// Every listing reads the eval runs again, so their rows follow the harness that records them.
-		await this.#sessions.refreshEvalRuns(this.#files.pathOf);
-		// A terminal session that asked to end before the registry listed it.
-		void this.#endInbox.drain();
-		// Every listing can change a host's row or the registry error; only a session that joins or leaves changes the past list.
-		this.#broadcasts.pushRoster();
-		if (joinedOrLeft) this.#broadcasts.pushPast();
 	}
 }
