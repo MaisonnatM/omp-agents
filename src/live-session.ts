@@ -10,7 +10,7 @@ import { isUserPrompt } from "./transcript";
 type WithoutKeys<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
 
 /** A roster row before the server adds the session's `cwdDisplay`, its unread and last ended turns, whether its turn waits, the scheduled check it waits on, and its {@link SessionFacts}. */
-export type LiveRow = WithoutKeys<RosterHost, "cwdDisplay" | "unread" | "lastTurn" | "turnWaits" | "scheduledCheck" | keyof SessionFacts>;
+export type LiveRow = WithoutKeys<RosterHost, "cwdDisplay" | "unread" | "lastTurn" | "turnWaits" | "activity" | "scheduledCheck" | keyof SessionFacts>;
 
 /** What a live session reports as it runs. */
 export type LiveUpdate =

@@ -37,6 +37,8 @@ interface SessionButtonProps {
 	facts: { text: string } | null;
 	when: number;
 	dot?: ReactNode;
+	/** A muted second line under the row, such as what a working session is doing now. */
+	subline: string | null;
 	placement: RowPlacement;
 	onOpen: (view: View, mode: OpenMode) => void;
 }
@@ -69,7 +71,7 @@ export function RowLine({ dot, badge, label, facts, end }: RowLineProps) {
 	);
 }
 
-function SessionButton({ view, label, details, badge, facts, when, dot, placement, onOpen }: SessionButtonProps) {
+function SessionButton({ view, label, details, badge, facts, when, dot, subline, placement, onOpen }: SessionButtonProps) {
 	const split = placement === "split";
 	const end = (
 		<>
@@ -88,8 +90,15 @@ function SessionButton({ view, label, details, badge, facts, when, dot, placemen
 			}
 			side="right"
 		>
-			<SidebarMenuButton isActive={placement !== "hidden"} size="short" onClick={event => onOpen(view, modeOf(event))}>
-				<RowLine dot={dot} badge={badge} label={label} facts={facts} end={end} />
+			<SidebarMenuButton isActive={placement !== "hidden"} size="short" className={cn(subline && "h-auto py-1")} onClick={event => onOpen(view, modeOf(event))}>
+				{subline ? (
+					<span className="flex min-w-0 flex-1 flex-col">
+						<RowLine dot={dot} badge={badge} label={label} facts={facts} end={end} />
+						<span className="truncate pl-3.5 text-xs text-muted-foreground">{subline}</span>
+					</span>
+				) : (
+					<RowLine dot={dot} badge={badge} label={label} facts={facts} end={end} />
+				)}
 			</SidebarMenuButton>
 		</Tooltip>
 	);
@@ -258,6 +267,7 @@ export const PastRow = memo(function PastRow({ session, pinned, placement, showW
 				badge={rowBadge(session, session.title !== null, showWorkspace)}
 				facts={sessionFacts([session.source !== "omp" && SOURCE_LABELS[session.source]])}
 				when={session.modifiedAt}
+				subline={null}
 				dot={
 					session.interrupted ? (
 						<IconPause aria-hidden={false} aria-label="Interrupted" className="size-3 shrink-0 text-warning-foreground" />
@@ -324,6 +334,7 @@ export const HostRow = memo(function HostRow({ session: host, pinned, placement,
 	const view: View = { kind: "live", instanceId: host.instanceId, agentId: null };
 	const label = hostLabel(host);
 	const status = rowStatusOf(host);
+	const activity = status === "working" ? host.activity : null;
 	const scheduledAt = status === "awaiting-scheduled" && host.scheduledCheck?.kind === "send" ? ` until ${new Date(host.scheduledCheck.at).toLocaleString()}` : "";
 	const people = host.source === "terminal" ? ` · ${host.participants} participants` : "";
 	const statusLine = `${statusLabel(status)}${scheduledAt}${people}`;
@@ -335,7 +346,8 @@ export const HostRow = memo(function HostRow({ session: host, pinned, placement,
 				<SessionButton
 					view={view}
 					label={label}
-					details={[`${statusLine[0]?.toUpperCase() ?? ""}${statusLine.slice(1)}`, host.cwdDisplay, ...(isPrivate ? [PRIVATE_NOTE] : [])]}
+					details={[`${statusLine[0]?.toUpperCase() ?? ""}${statusLine.slice(1)}`, ...(activity ? [activity] : []), host.cwdDisplay, ...(isPrivate ? [PRIVATE_NOTE] : [])]}
+					subline={activity}
 					badge={
 						<span className="flex items-center gap-1.5">
 							<RunningJobs instanceId={host.instanceId} />
