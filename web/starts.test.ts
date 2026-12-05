@@ -32,6 +32,8 @@ describe("starts", () => {
 		const failed = settleStart(starts, 1, { ok: false, error: "no file" });
 		expect(startOf(failed, "resume")).toMatchObject({ phase: "failed", error: "no file" });
 		expect(settleStart(failed, 1, ok)).toBe(failed);
+		// A start on a paired machine that failed waiting may answer late, and its session opens then.
+		expect(settleStart(failed, 1, { ...ok, instanceId: "studio~new-1" }).size).toBe(0);
 		expect(settleStart(starts, 1, ok).size).toBe(0);
 		expect(settleStart(starts, 9, ok)).toBe(starts);
 	});
@@ -49,7 +51,7 @@ describe("starts", () => {
 	test("a failure's reason leaves with its view, a start under way stays, and a draft's failure outlives any view", () => {
 		let starts = settleStart(beginStart(new Map(), 1, resume), 1, { ok: false, error: "no file" });
 		starts = settleStart(
-			beginStart(starts, 2, { kind: "new", cwd: "~", prompt: "hi", images: [], branch: null, model: null, thinking: null, skill: null, projectId: null, stepIds: [], private: false }),
+			beginStart(starts, 2, { kind: "new", cwd: "~", prompt: "hi", images: [], branch: null, model: null, thinking: null, skill: null, projectId: null, stepIds: [], private: false, machine: null }),
 			2,
 			{ ok: false, error: "not a directory" },
 		);

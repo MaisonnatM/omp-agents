@@ -26,6 +26,8 @@ export interface PickerItem {
 	ariaLabel?: string;
 	/** Draws the check mark, shown when `true`; omit it for an action, like creating a branch, that has nothing to check. */
 	selected?: boolean;
+	/** Shown but not pickable, as a machine that is offline. */
+	disabled?: boolean;
 	/** Runs after selection, and after closing unless `closeOnSelect` is false. */
 	onSelect: () => void;
 }
@@ -102,7 +104,7 @@ export function CommandResults({ search, list, empty, disabled, selectionDisable
 											label={item.value}
 											keywords={item.keywords}
 											aria-label={item.ariaLabel}
-											disabled={disabled || selectionDisabled}
+											disabled={disabled || selectionDisabled || item.disabled}
 											onSelect={() => {
 												if (closeOnSelect) onClose?.();
 												item.onSelect();

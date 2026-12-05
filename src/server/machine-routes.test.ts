@@ -38,7 +38,7 @@ test("a paired phone cannot read the list, and the desktop window reads it witho
 	const read = await get(LOCAL, TOKEN, `http://${LOCAL}`);
 	expect(read.status).toBe(200);
 	const text = await read.text();
-	expect(JSON.parse(text)).toEqual([{ id: "studio", name: "Studio", url: "https://studio.tailnet.ts.net", state: { kind: "checking" } }]);
+	expect(JSON.parse(text)).toEqual([{ id: "studio", name: "Studio", url: "https://studio.tailnet.ts.net", state: { kind: "checking" }, workspaces: [] }]);
 	expect(text).not.toContain(DEVICE_TOKEN);
 	expect(text).not.toContain(MEDIA_KEY);
 });

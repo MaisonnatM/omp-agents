@@ -28,7 +28,8 @@ export function workspaceItems(workspaces: Workspace[], current: string | null, 
 }
 
 interface DirectoryPickerProps {
-	cwd: string;
+	/** `null` while there is none yet, as on a paired machine that lists no workspace; the trigger then asks for one. */
+	cwd: string | null;
 	workspaces: Workspace[];
 	disabled: boolean;
 	/** What hovering the trigger says; `cwd` when omitted. */
@@ -43,10 +44,12 @@ interface DirectoryPickerProps {
 	onPick: (cwd: string) => void;
 	/** The Activity control a click on the trigger records; none when omitted. */
 	control?: ControlId;
+	/** Whether a typed directory may be created as a new workspace; a paired machine's directories are only used, since the folder would be made on this computer. */
+	creates?: boolean;
 }
 
 /** A working directory: a workspace, or any directory typed into the search field, used as is or created as a new workspace. */
-export function DirectoryPicker({ cwd, workspaces, disabled, tooltip = cwd, shortcut, side = "top", open, onOpenChange, onPick, control }: DirectoryPickerProps) {
+export function DirectoryPicker({ cwd, workspaces, disabled, tooltip = cwd ?? PICK_DIRECTORY, shortcut, side = "top", open, onOpenChange, onPick, control, creates = true }: DirectoryPickerProps) {
 	const [query, setQuery] = useState("");
 	// A folder being created shows as the trigger's directory at once, with a spinner, until it exists or the create fails.
 	const [creating, setCreating] = useState<string | null>(null);
@@ -70,7 +73,7 @@ export function DirectoryPicker({ cwd, workspaces, disabled, tooltip = cwd, shor
 		<CommandPicker
 			trigger={
 				creating === null ? (
-					workspaceName(workspaceLabel(cwd, workspaces))
+					cwd === null ? PICK_DIRECTORY : workspaceName(workspaceLabel(cwd, workspaces))
 				) : (
 					<span className="inline-flex min-w-0 items-center gap-1">
 						<span className="truncate">{workspaceName(creating)}</span>
@@ -80,7 +83,7 @@ export function DirectoryPicker({ cwd, workspaces, disabled, tooltip = cwd, shor
 			}
 			icon={IconFolder1}
 			control={control}
-			ariaLabel={`Working directory: ${cwd}`}
+			ariaLabel={cwd === null ? PICK_DIRECTORY : `Working directory: ${cwd}`}
 			tooltip={tooltip}
 			shortcut={shortcut}
 			disabled={disabled || creating !== null}
@@ -116,16 +119,20 @@ export function DirectoryPicker({ cwd, workspaces, disabled, tooltip = cwd, shor
 											),
 											onSelect: () => pick(typed),
 										},
-										{
-											value: `create ${typed}`,
-											icon: IconFolderAddRight,
-											label: (
-												<span className="truncate">
-													Create folder <span className="font-mono">{typed}</span>
-												</span>
-											),
-											onSelect: () => void create(typed),
-										},
+										...(creates
+											? [
+													{
+														value: `create ${typed}`,
+														icon: IconFolderAddRight,
+														label: (
+															<span className="truncate">
+																Create folder <span className="font-mono">{typed}</span>
+															</span>
+														),
+														onSelect: () => void create(typed),
+													},
+												]
+											: []),
 									],
 								},
 							]
@@ -137,6 +144,8 @@ export function DirectoryPicker({ cwd, workspaces, disabled, tooltip = cwd, shor
 }
 
 export const workspaceLabel = (cwd: string, workspaces: Workspace[]): string => workspaces.find(workspace => workspace.cwd === cwd)?.cwdDisplay ?? cwd;
+
+const PICK_DIRECTORY = "Pick a directory";
 
 /** The sidebar's workspace picker again, for Settings' workspace sections and the Memory page's omp memory: all workspaces read your user files only. */
 export function WorkspacePicker({ cwd, workspaces, onPick }: { cwd: string | null; workspaces: Workspace[]; onPick: (cwd: string | null) => void }) {

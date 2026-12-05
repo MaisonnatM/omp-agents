@@ -5,9 +5,10 @@
  */
 import { isObject, parseJson } from "../json";
 import { SOCKET_PROTOCOL, SOCKET_TOKEN_PREFIX } from "../shared/access";
-import { type MachineState, remoteId } from "../shared/machines";
+import { type MachineState, machineRefusal, remoteId } from "../shared/machines";
 import type { ClientMsg } from "../shared/protocol";
 import type { RosterHost, RowMachine } from "../shared/sessions";
+import type { Workspace, WorkspaceList } from "../shared/workspaces";
 import { parseRemoteHost } from "./remote-host";
 
 /** How long a connect waits for the machine's first frame, a relayed request for its `done`, and a fetch of its media for an answer. */
@@ -34,6 +35,8 @@ function openSocket(url: string, token: string): WebSocket {
 /** Whether `frame`, a machine's first, is the `build` frame of `build`; any other first frame is a build from before it, which also differs. */
 const greetsWith = (frame: unknown, build: string): boolean => isObject(frame) && frame.t === "build" && frame.id === build;
 
+const isWorkspaces = (value: unknown): value is Workspace[] => Array.isArray(value) && value.every(entry => isObject(entry) && typeof entry.cwd === "string" && typeof entry.cwdDisplay === "string");
+
 /**
  * The link to `machine` at `url`, signed in with its device key `token`, which must serve the page build `build`. Once
  * {@link start}ed it keeps a socket open, keeps the roster the machine pushes, and calls `onChange` when its state or
@@ -53,6 +56,8 @@ export class MachineLink {
 	#rows: RosterHost[] | null = null;
 	/** The `watch` the relay last sent, which every connect sends again. */
 	#watch: Extract<ClientMsg, { t: "watch" }> | null = null;
+	/** The workspaces the machine last listed, added and hidden, in its own paths. */
+	#workspaces: WorkspaceList<Workspace> = { added: [], hidden: [] };
 	/** The relayed requests the machine has not answered, by the `ack` this link gave each. */
 	readonly #pending = new Map<number, { settled: PromiseWithResolvers<void>; timer: Timer }>();
 	#nextAck = 1;
@@ -95,6 +100,14 @@ export class MachineLink {
 		return this.#rows;
 	}
 
+	/** The directories a new session on the machine may start in: those its sessions run in, then the workspaces it lists, less the hidden ones. */
+	workspaces(): Workspace[] {
+		const hidden = new Set(this.#workspaces.hidden.map(entry => entry.cwd));
+		const listed = new Map<string, Workspace>();
+		for (const { cwd, cwdDisplay } of [...this.#hosts.values(), ...this.#workspaces.added]) if (!hidden.has(cwd) && !listed.has(cwd)) listed.set(cwd, { cwd, cwdDisplay });
+		return [...listed.values()];
+	}
+
 	rename(name: string): void {
 		this.machine.name = name;
 		this.#changed();
@@ -102,20 +115,7 @@ export class MachineLink {
 
 	/** Why a message to the machine is refused now: offline, or on another build; `null` while it is online. */
 	refusal(): string | null {
-		const { name } = this.machine;
-		switch (this.#state.kind) {
-			case "online":
-				return this.#socket ? null : `${name} is offline`;
-			case "checking":
-			case "offline":
-				return `${name} is offline`;
-			case "needs-update":
-				return `${name} runs another build of omp-agents; update it to open its sessions`;
-			default: {
-				const never: never = this.#state;
-				return never;
-			}
-		}
+		return this.#state.kind === "online" && !this.#socket ? `${this.machine.name} is offline` : machineRefusal(this.machine.name, this.#state);
 	}
 
 	/** Sends the machine `msg`, the views some page shows on it, now while online and again on every connect. */
@@ -124,8 +124,8 @@ export class MachineLink {
 		if (this.#state.kind === "online") this.#socket?.send(JSON.stringify(msg));
 	}
 
-	/** Relays `msg`, settling once the machine handled it, with the machine's error, or failing after `timing.waitMs`; refused at once with {@link refusal}, never queued. */
-	request(msg: ClientMsg): Promise<void> {
+	/** Relays `msg`, settling once the machine handled it, with the machine's error, or failing after `waitMs`, the link's wait unless given; refused at once with {@link refusal}, never queued. */
+	request(msg: ClientMsg, waitMs = this.timing.waitMs): Promise<void> {
 		const refusal = this.refusal();
 		const socket = this.#socket;
 		if (refusal !== null || !socket) return Promise.reject(new Error(refusal ?? `${this.machine.name} is offline`));
@@ -134,7 +134,7 @@ export class MachineLink {
 		const timer = setTimeout(() => {
 			this.#pending.delete(ack);
 			settled.reject(new Error(`${this.machine.name} did not answer`));
-		}, this.timing.waitMs);
+		}, waitMs);
 		this.#pending.set(ack, { settled, timer });
 		socket.send(JSON.stringify({ ...msg, ack, floor: Math.min(...this.#pending.keys()) }));
 		return settled.promise;
@@ -220,7 +220,7 @@ export class MachineLink {
 		this.#delay = Math.min(this.#delay * 2, this.timing.maxMs);
 	}
 
-	/** A frame after the greeting: the roster, whole or as a change, is kept; a `done` settles its request; the rest goes to the relay. */
+	/** A frame after the greeting: the roster, whole or as a change, and the workspaces list are kept; a `done` settles its request; the rest goes to the relay. */
 	#heard(frame: unknown): void {
 		if (!isObject(frame)) return;
 		if (frame.t === "done") {
@@ -230,6 +230,11 @@ export class MachineLink {
 			clearTimeout(pending.timer);
 			if (typeof frame.error === "string") pending.settled.reject(new Error(frame.error));
 			else pending.settled.resolve();
+			return;
+		}
+		if (frame.t === "workspaces") {
+			const { list } = frame;
+			if (isObject(list) && isWorkspaces(list.added) && isWorkspaces(list.hidden)) this.#workspaces = { added: list.added, hidden: list.hidden };
 			return;
 		}
 		if (frame.t !== "roster") {

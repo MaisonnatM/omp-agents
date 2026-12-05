@@ -107,7 +107,7 @@ export const PageSwitch = memo(function PageSwitch({
 						dismissStart("new");
 						location.hash = hashForNewSession({ cwd: next, projectId: shown.projectId, stepIds: shown.stepIds });
 					}}
-					onStart={op => start({ kind: "new", cwd, ...op, projectId: shown.projectId, stepIds: shown.stepIds })}
+					onStart={(op, on) => start({ kind: "new", cwd: on?.cwd ?? cwd, machine: on?.machine ?? null, ...op, projectId: shown.projectId, stepIds: shown.stepIds })}
 					onSchedule={(op, when) => scheduleSend({ kind: "start", request: newSessionRequest(cwd, op.prompt, { ...op, projectId: shown.projectId, stepIds: shown.stepIds }) }, when)}
 					projectId={shown.projectId}
 					onDropProject={() => {

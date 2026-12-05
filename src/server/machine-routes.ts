@@ -1,10 +1,16 @@
-/** Settings › Machines' routes: the list without its keys, and the changes, which only this computer's own page makes; and a machine's transcript images, fetched through this server. */
-import { errorText, isNonEmpty, isObject } from "../json";
+/**
+ * Settings › Machines' routes: the list without its keys, and the changes, which only this computer's own page makes; a
+ * machine's transcript images, fetched through this server; and what a new session's draft on a machine reads from it and
+ * the project trust it writes there.
+ */
+import { errorText, isBoolean, isNonEmpty, isNumber, isObject, isString, isTexts } from "../json";
 import { DEVICE_NAME, DEVICE_NAME_MAX } from "../shared/access";
-import { MACHINE_MEDIA_PATH, parsePairingLink } from "../shared/machines";
+import { MACHINE_MEDIA_PATH, MACHINE_MODELS_PATH, MACHINE_TRUST_PATH, parsePairingLink } from "../shared/machines";
+import type { DraftModel, ModelOption, ModelRole } from "../shared/models";
 import { answer, fail, type Guards } from "./http";
 import { MachineError, type Machines } from "./machines";
 import type { Routes } from "./route-kit";
+import { parseTrustChange } from "./wire";
 
 /** A change `PUT /api/machines` accepts once checked: the pairing link split into address and code, and every name valid. */
 export type CheckedChange = { op: "add"; url: string; code: string; name: string } | { op: "rename"; id: string; name: string } | { op: "remove"; id: string };
@@ -36,7 +42,37 @@ export function parseChange(body: unknown): CheckedChange | string {
 	return SHAPE;
 }
 
-/** The routes, spread into the server's own rather than the route kit's: a paired phone's token, which the kit admits, is refused, as on Phone access's; a machine's images take the media key, as `/api/media` does. */
+/** The machine's answer to `asked`, or the refusal or failure it ended in as an error answer. */
+const fromMachine = (asked: Promise<Response>): Promise<Response> => asked.catch((err: unknown) => (err instanceof MachineError ? fail(err.status, err.message) : fail(502, errorText(err))));
+
+/** `value` as a model's provider and id alone; `null` when it is not one. */
+const modelOf = (value: unknown): ModelOption | null => (isObject(value) && isString(value.provider) && isString(value.id) ? { provider: value.provider, id: value.id } : null);
+
+/** A machine's draft model `value`, its fields checked and nothing else kept; `null` when it is not one. */
+function draftModelOf(value: unknown): DraftModel | null {
+	const model = modelOf(value);
+	if (!model || !isObject(value)) return null;
+	const { name, contextWindow, curated, thinkingLevels } = value;
+	return isString(name) && (contextWindow === null || isNumber(contextWindow)) && isBoolean(curated) && isTexts(thinkingLevels) ? { ...model, name, contextWindow, curated, thinkingLevels } : null;
+}
+
+/** A machine's model role `value`, its fields checked and nothing else kept; `null` when it is not one. */
+function roleOf(value: unknown): ModelRole | null {
+	const model = isObject(value) ? modelOf(value.model) : null;
+	if (!model || !isObject(value) || !isString(value.role) || !(value.thinking === null || isString(value.thinking))) return null;
+	return { role: value.role, model, thinking: value.thinking };
+}
+
+/** Every entry of the machine's list `key` in `json` through `parse`, as the page reads `{ [key]: [...] }`; a 502 when any is malformed. */
+function listOf<T>(machine: string, json: unknown, key: "models" | "roles", parse: (value: unknown) => T | null): Response {
+	const entries = isObject(json) && Array.isArray(json[key]) ? json[key].map(parse) : null;
+	return entries?.every(entry => entry !== null) ? Response.json({ [key]: entries }) : fail(502, `${machine} sent a list this dashboard cannot read`);
+}
+
+/**
+ * The routes, spread into the server's own rather than the route kit's: a paired phone's token, which the kit admits, is
+ * refused, as on Phone access's; a machine's images take the media key, as `/api/media` does.
+ */
 export function machineRoutes(guards: Guards, machines: Machines): Routes {
 	return {
 		[MACHINE_MEDIA_PATH]: {
@@ -44,7 +80,31 @@ export function machineRoutes(guards: Guards, machines: Machines): Routes {
 				const refused = guards.admitMedia(req);
 				if (refused) return refused;
 				const params = new URL(req.url).searchParams;
-				return machines.media(params.get("machine") ?? "", params.get("url") ?? "").catch((err: unknown) => (err instanceof MachineError ? fail(err.status, err.message) : fail(502, errorText(err))));
+				return fromMachine(machines.media(params.get("machine") ?? "", params.get("url") ?? ""));
+			},
+		},
+		/** `?machine=&which=connected|roles&cwd=`: the machine's own `/api/models/<which>?cwd=`, checked, for a new session's draft on it. */
+		[MACHINE_MODELS_PATH]: {
+			GET: async req => {
+				const refused = guards.admitMain(req, "Machines");
+				if (refused) return refused;
+				const params = new URL(req.url).searchParams;
+				const which = params.get("which");
+				if (which !== "connected" && which !== "roles") return fail(400, "Expected ?which=connected or ?which=roles");
+				const machine = params.get("machine") ?? "";
+				const read = machines.api(machine, `/api/models/${which}?${new URLSearchParams({ cwd: params.get("cwd") ?? "" })}`);
+				return fromMachine(read.then(json => (which === "connected" ? listOf(machine, json, "models", draftModelOf) : listOf(machine, json, "roles", roleOf))));
+			},
+		},
+		/** `{ machine, change }`: the trust dialog's **Trust and start** for a start the machine refused, written there through its own `PUT /api/project-trust`; answers `{}` once it did. */
+		[MACHINE_TRUST_PATH]: {
+			PUT: async req => {
+				const guarded = await guards.writeBodyLocal(req);
+				if (guarded instanceof Response) return guarded;
+				const { body } = guarded;
+				const change = isObject(body) ? parseTrustChange(body.change) : null;
+				if (!isObject(body) || !isNonEmpty(body.machine) || !change) return fail(400, 'Expected { machine, change: { op: "trust", root, code } }');
+				return fromMachine(machines.api(body.machine, "/api/project-trust", change.ok).then(() => Response.json({})));
 			},
 		},
 		"/api/machines": {

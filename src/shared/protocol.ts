@@ -148,8 +148,8 @@ export type ClientMsg =
 	| { t: "read"; instanceId: string }
 	/** Remove the status a program outside the dashboard's terminals reported under `id`; every socket then gets the statuses as they are after. */
 	| { t: "clear-program-status"; id: string }
-	/** Start a dashboard session. `reqId` counts per page and comes back with the answer. */
-	| ({ t: "start"; reqId: number } & StartRequest)
+	/** Start a dashboard session: on this computer, or with `machine` on that paired machine, which answers it. `reqId` counts per page and comes back with the answer. */
+	| ({ t: "start"; reqId: number; machine: string | null } & StartRequest)
 	/** Resume each of these past sessions, as `start` with `resume` does. `reqId` counts per page and comes back with the answer. */
 	| { t: "resume-all"; reqId: number; sessionIds: string[] }
 	/** Move an interrupted session to the past sessions. */

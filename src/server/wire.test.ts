@@ -261,7 +261,7 @@ describe("parseClientMsg", () => {
 	});
 
 	test("start parses each kind and drops what the kind does not name", () => {
-		expect(msg({ t: "start", reqId: 4, kind: "new", cwd: "~/code", prompt: "hi", extra: 1 })).toEqual({ t: "start", reqId: 4, ...newSessionRequest("~/code", "hi") });
+		expect(msg({ t: "start", reqId: 4, kind: "new", cwd: "~/code", prompt: "hi", extra: 1 })).toEqual({ t: "start", reqId: 4, machine: null, ...newSessionRequest("~/code", "hi") });
 		expect(msg({ t: "start", reqId: 4, kind: "new", cwd: "~/code", prompt: "hi", thinking: "high" })).toMatchObject({ thinking: "high" });
 		expect(msg({ t: "start", reqId: 4, kind: "new", cwd: "~/code", prompt: "hi", skill: "poteto-mode" })).toMatchObject({ skill: "poteto-mode" });
 		expect(msg({ t: "start", reqId: 4, kind: "new", cwd: "~/code", prompt: "hi", model: { provider: "anthropic", id: "claude-opus-5-5", name: "Opus" } })).toMatchObject({
@@ -283,15 +283,18 @@ describe("parseClientMsg", () => {
 		expect(msg({ t: "start", reqId: 5, kind: "fork", view: { kind: "past", sessionId: "s1" }, entryId: "e1" })).toEqual({
 			t: "start",
 			reqId: 5,
+			machine: null,
 			kind: "fork",
 			view: { kind: "past", sessionId: "s1" },
 			entryId: "e1",
 		});
-		expect(msg({ t: "start", reqId: 6, kind: "resume", sessionId: "s1" })).toEqual({ t: "start", reqId: 6, kind: "resume", sessionId: "s1" });
+		expect(msg({ t: "start", reqId: 6, kind: "resume", sessionId: "s1" })).toEqual({ t: "start", reqId: 6, machine: null, kind: "resume", sessionId: "s1" });
+		expect(msg({ t: "start", reqId: 7, machine: "studio", kind: "new", cwd: "~/code", prompt: "hi" })).toMatchObject({ machine: "studio", cwd: "~/code" });
 	});
 
 	test("start rejects a missing request id, an unknown kind, and blank fields", () => {
 		expect(msg({ t: "start", kind: "resume", sessionId: "s1" })).toBeNull();
+		expect(msg({ t: "start", reqId: 7, machine: "", kind: "resume", sessionId: "s1" })).toBeNull();
 		expect(msg({ t: "start", reqId: "6", kind: "resume", sessionId: "s1" })).toBeNull();
 		expect(msg({ t: "start", reqId: 1, kind: "clone", sessionId: "s1" })).toBeNull();
 		expect(msg({ t: "start", reqId: 1, kind: "new", cwd: "~/code", prompt: " " })).toBeNull();

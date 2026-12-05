@@ -1,4 +1,5 @@
 /** Settings › Machines as the page sees it: each machine's name, address, and whether the server reaches it, never its key. */
+import type { Workspace } from "./workspaces";
 
 /** Whether this computer's server reaches a machine: not checked yet, reached and on the same build, unreachable since `lastSeenAt`, or reached on another build. */
 export type MachineState = { kind: "checking" } | { kind: "online" } | { kind: "offline"; lastSeenAt: string | null } | { kind: "needs-update" };
@@ -10,10 +11,32 @@ export interface MachineView {
 	/** `https://<tailnet dns name>`. */
 	url: string;
 	state: MachineState;
+	/** The directories a new session on it may start in, its own paths: the workspaces it lists, then those its sessions run in. */
+	workspaces: Workspace[];
 }
 
 /** What `PUT /api/machines` changes: pair with a machine from its Phone access pairing link, rename one, or forget one. */
 export type MachineChange = { op: "add"; link: string; name: string } | { op: "rename"; id: string; name: string } | { op: "remove"; id: string };
+
+/** What a page and the relay say of a machine that left the list. */
+export const MACHINE_GONE = "That machine is not in Settings › Machines any more.";
+
+/** Why nothing goes to machine `name` in `state` now: offline, not reached yet, or on another build; `null` while it is online. */
+export function machineRefusal(name: string, state: MachineState): string | null {
+	switch (state.kind) {
+		case "online":
+			return null;
+		case "checking":
+		case "offline":
+			return `${name} is offline`;
+		case "needs-update":
+			return `${name} runs another build of omp-agents; update it to open its sessions`;
+		default: {
+			const never: never = state;
+			return never;
+		}
+	}
+}
 
 /** What joins a machine's id to one of its sessions' `instanceId`s; a machine id never holds it. */
 const REMOTE_ID_JOIN = "~";
@@ -35,6 +58,15 @@ export const machineMediaUrl = (machineId: string, url: string): string => `${MA
 
 /** Whether `url` is an address of a machine's own media that {@link MACHINE_MEDIA_PATH} fetches: `/api/image?…` or `/api/media?…`. */
 export const isMachineMediaUrl = (url: string): boolean => /^\/api\/(?:image|media)\?/.test(url);
+
+/** The laptop route that reads a paired machine's model list or model roles for a new session's draft in its directory `cwd`. */
+export const MACHINE_MODELS_PATH = "/api/machine-models";
+
+/** The address on this computer of machine `machineId`'s `/api/models/<which>?cwd=`, through {@link MACHINE_MODELS_PATH}. */
+export const machineModelsUrl = (machineId: string, which: "connected" | "roles", cwd: string): string => `${MACHINE_MODELS_PATH}?${new URLSearchParams({ machine: machineId, which, cwd })}`;
+
+/** The laptop route that trusts a paired machine's project code, as its own `PUT /api/project-trust` would: `{ machine, change }`. */
+export const MACHINE_TRUST_PATH = "/api/machine-trust";
 
 /** The address and the one-time code of a Phone access pairing link, `https://<dns>/#pair=<code>`; `null` when `text` is not one. */
 export function parsePairingLink(text: string): { url: string; code: string } | null {
