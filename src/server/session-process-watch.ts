@@ -31,7 +31,7 @@ export interface SessionProcessWatchParts {
 	port: number;
 	/** The private sessions the idle session stop deletes within five minutes. */
 	warn(warnings: PrivateDeleting[]): void;
-	/** The idle stop, the memory stop, or a discard ended session `sessionId`. */
+	/** The idle stop, the memory stop, or a discard ended session `sessionId`: always one of `SLEEP_CAUSES`, so it keeps its project's Pilot role and steps. */
 	ended(sessionId: string, cause: EndCause): void;
 }
 

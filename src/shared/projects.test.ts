@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { applyProjectChange, EMPTY_PROJECTS, freeSteps, MAX_PROJECT_LOG, parseProjectChange, parseProjectList, type Project, type ProjectChange, type ProjectList, type ProjectStep, planProgress, projectState, stepGroups, stepNumbers, stepSessionsRunning, upNext } from "./projects";
+import { applyProjectChange, EMPTY_PROJECTS, freeSteps, heldSteps, MAX_PROJECT_LOG, parseProjectChange, parseProjectList, type Project, type ProjectChange, type ProjectList, type ProjectStep, planProgress, projectState, stepGroups, stepNumbers, stepSessionsRunning, upNext } from "./projects";
 
 function applyAll(list: ProjectList, changes: ProjectChange[]): ProjectList {
 	return changes.reduce((current, change) => {
@@ -329,7 +329,8 @@ describe("Pilot", () => {
 		};
 		const running = new Set(["pilot", "a", "b", "c"]);
 		expect([...stepSessionsRunning(project, running)].toSorted()).toEqual(["a", "b", "c"]);
-		expect(freeSteps(project, running).map(step => step.id)).toEqual(["s3", "s4"]);
+		expect(freeSteps(project).map(step => step.id)).toEqual(["s4"]);
+		expect(heldSteps(project, running).map(step => step.id)).toEqual(["s3"]);
 	});
 });
 

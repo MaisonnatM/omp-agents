@@ -333,9 +333,12 @@ export function stepSessionsRunning(project: Project, running: ReadonlySet<strin
 export const pilotRoom = (project: Project, running: ReadonlySet<string>): number =>
 	project.pilot ? Math.max(0, project.pilot.maxSessions - stepSessionsRunning(project, running).size) : 0;
 
-/** The steps left to do that no running session works on, in plan order: what a woken Pilot may start next. */
-export const freeSteps = (project: Project, running: ReadonlySet<string>): ProjectStep[] =>
-	project.steps.filter(step => !step.done && (step.sessionId === undefined || !running.has(step.sessionId)));
+/** The steps left to do that no session holds, in plan order: what a woken Pilot may start next. */
+export const freeSteps = (project: Project): ProjectStep[] => project.steps.filter(step => !step.done && step.sessionId === undefined);
+
+/** The steps left to do held by a session that is not running, such as one the dashboard stopped while idle, in plan order: the Pilot resumes that session rather than start another. */
+export const heldSteps = (project: Project, running: ReadonlySet<string>): ProjectStep[] =>
+	project.steps.filter(step => !step.done && step.sessionId !== undefined && !running.has(step.sessionId));
 
 /** `list` after `change`, the same object when the change changes nothing, or why the list refuses it. */
 export function applyProjectChange(list: ProjectList, change: ProjectChange): Parsed<ProjectList, { error: string }> {

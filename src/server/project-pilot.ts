@@ -1,13 +1,13 @@
 /**
  * A project's **Pilot**: {@link startPilot}, behind `POST /api/projects/pilot`, starts a new Pilot session in the project,
  * and {@link ProjectPilots} wakes that session, resuming it when it ended, whenever a step of its project turns done or a
- * step session ends with its step left undone, so it starts the next free steps; once the Pilot session ends, the project
- * has no Pilot. See docs/architecture/projects.md.
+ * step session ends with its step left undone, so it starts the next free steps; once you or the Pilot end its session,
+ * the project has no Pilot, while one the dashboard only put to sleep stays its Pilot. See docs/architecture/projects.md.
  */
 import { errorText } from "../json";
 import type { ModuleCore } from "../modules";
-import { DEFAULT_PILOT_SESSIONS, freeSteps, openProjects, type PilotStart, type Project, type ProjectChange, type ProjectList, pilotRoom, planProgress, stepNumbers } from "../shared/projects";
-import { newSessionRequest } from "../shared/sessions";
+import { DEFAULT_PILOT_SESSIONS, freeSteps, heldSteps, openProjects, type PilotStart, type Project, type ProjectChange, type ProjectList, type ProjectStep, pilotRoom, planProgress, stepNumbers } from "../shared/projects";
+import { type EndCause, endSleeps, newSessionRequest } from "../shared/sessions";
 import { DASHBOARD_PROMPT_PREFIX } from "../shared/transcript";
 
 export interface ProjectPilotsDeps {
@@ -30,10 +30,11 @@ interface Seen {
 	paused: boolean | null;
 }
 
-/** A wake queued for a project's Pilot: the steps that turned done, the steps an ended session left undone, and whether the user resumed it. */
+/** A wake queued for a project's Pilot: the steps that turned done, the steps an ended session left undone, the steps of a session the dashboard stopped while idle, and whether the user resumed it. */
 interface Wake {
 	done: string[];
 	freed: string[];
+	held: string[];
 	resumed: boolean;
 }
 
@@ -113,25 +114,29 @@ export class ProjectPilots {
 			const resumed = was.paused === true;
 			if (done.length === 0 && !resumed) continue;
 			for (const id of done) this.#woken.add(`${project.id}/${id}`);
-			this.#queue(project.id, { done, freed: [], resumed });
+			this.#queue(project.id, { done, freed: [], held: [], resumed });
 		}
 	}
 
 	/**
-	 * Session `sessionId` is ending, and the steps it leaves undone are about to be freed: a project it is the Pilot of has
-	 * no Pilot any more, and an open project whose steps it leaves undone wakes its Pilot, unless paused, as they are free again.
+	 * Session `sessionId` is ending for `cause`, and wakes the Pilot, unless paused, of an open project whose steps it
+	 * leaves undone. An end you or the session make leaves a project it is the Pilot of without one, and the dashboard then
+	 * frees its steps; an end that only stops it while idle ({@link endSleeps}) keeps it its project's Pilot and keeps its
+	 * steps, and the next wake resumes it.
 	 */
-	ended(sessionId: string): void {
+	ended(sessionId: string, cause: EndCause): void {
+		const sleeps = endSleeps(cause);
 		const at = new Date(this.#deps.now()).toISOString();
 		for (const project of this.#deps.projects().projects) {
 			const { pilot } = project;
 			if (!pilot) continue;
 			if (pilot.sessionId === sessionId) {
-				if (this.#deps.apply({ op: "set-pilot", projectId: project.id, pilot: null })) this.#deps.apply({ op: "log", projectId: project.id, at, text: `The Pilot, session ${sessionId}, ended.` });
+				if (!sleeps && this.#deps.apply({ op: "set-pilot", projectId: project.id, pilot: null })) this.#deps.apply({ op: "log", projectId: project.id, at, text: `The Pilot, session ${sessionId}, ended.` });
 				continue;
 			}
-			const freed = project.steps.flatMap(step => (!step.done && step.sessionId === sessionId ? [step.id] : []));
-			if (freed.length > 0 && !pilot.paused && project.archivedAt === undefined && this.#deps.active()) this.#queue(project.id, { done: [], freed, resumed: false });
+			const left = project.steps.flatMap(step => (!step.done && step.sessionId === sessionId ? [step.id] : []));
+			if (left.length === 0 || pilot.paused || project.archivedAt !== undefined || !this.#deps.active()) continue;
+			this.#queue(project.id, { done: [], freed: sleeps ? [] : left, held: sleeps ? left : [], resumed: false });
 		}
 	}
 
@@ -141,6 +146,7 @@ export class ProjectPilots {
 		if (pending) {
 			pending.done.push(...wake.done);
 			pending.freed.push(...wake.freed);
+			pending.held.push(...wake.held);
 			pending.resumed ||= wake.resumed;
 			return;
 		}
@@ -167,28 +173,27 @@ export class ProjectPilots {
 
 const seenOf = (project: Project): Seen => ({ done: new Set(project.steps.flatMap(step => (step.done ? [step.id] : []))), paused: project.pilot?.paused ?? null });
 
-/** The message that wakes `project`'s Pilot: the steps done, the steps freed, or the user's resume, and what is left. */
+/** The message that wakes `project`'s Pilot: what woke it, then the steps held by a session that is not running and the free steps left. */
 function wakeText(project: Project, wake: Wake, running: ReadonlySet<string>): string {
 	const numbers = stepNumbers(project.steps);
-	const named = (ids: readonly string[]) =>
-		ids.flatMap(id => {
-			const step = project.steps.find(each => each.id === id);
-			return step ? [`${numbers.get(id)} ${step.text} (id ${id})`] : [];
-		});
+	const name = (step: ProjectStep): string => `${numbers.get(step.id)} ${step.text} (id ${step.id})`;
+	const named = (ids: readonly string[]): string => project.steps.flatMap(step => (ids.includes(step.id) ? [name(step)] : [])).join("; ");
 	const lines = [`${DASHBOARD_PROMPT_PREFIX} Pilot of project "${project.name}" (id ${project.id}):`];
 	if (wake.resumed) lines.push("The user resumed the Pilot.");
-	const done = named(wake.done);
-	if (done.length > 0) lines.push(`Done: step ${done.join("; ")}.`);
-	const freed = named(wake.freed);
-	if (freed.length > 0) lines.push(`Free again, as its session ended before it was done: step ${freed.join("; ")}.`);
+	if (wake.done.length > 0) lines.push(`Done: step ${named(wake.done)}.`);
+	if (wake.freed.length > 0) lines.push(`Free again, as its session ended before it was done: step ${named(wake.freed)}.`);
+	if (wake.held.length > 0) lines.push(`Its session stopped while idle, before it was done: step ${named(wake.held)}.`);
 	const progress = planProgress(project.steps);
 	if (progress.total > 0 && progress.done === progress.total) {
 		lines.push("Every step is done: log a summary of the project with project_update, then call end_session.");
 		return lines.join("\n");
 	}
-	const free = named(freeSteps(project, running).map(step => step.id));
+	const held = heldSteps(project, running);
+	if (held.length > 0)
+		lines.push(`Held by a session that is not running: ${held.map(step => `step ${name(step)} by session ${step.sessionId}`).join("; ")}. Resume each such session with resume_session when its step should go on; never start another session for its step.`);
+	const free = freeSteps(project);
 	const room = pilotRoom(project, running);
-	if (free.length === 0) lines.push("No step is free: running sessions hold every step left, so wait for the next message.");
-	else lines.push(`Free steps: ${free.join("; ")}.`, `${room} more step session${room === 1 ? "" : "s"} may run now: start the free steps no other step waits on with start_sessions.`);
+	if (free.length === 0) lines.push("No step is free, so wait for the next message.");
+	else lines.push(`Free steps: ${free.map(name).join("; ")}.`, `${room} more step session${room === 1 ? "" : "s"} may run now: start the free steps no other step waits on with start_sessions.`);
 	return lines.join("\n");
 }

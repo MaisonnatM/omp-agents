@@ -27,7 +27,7 @@ import { SourceControl } from "../source-control";
 import { SettingsSync, syncStores, thisMachine } from "../settings-sync";
 import { watchedKinds } from "../routines";
 import { SESSION_FORMATS } from "../session-formats";
-import type { EndCause, ScheduledCheck, StartRequest, StartResult, View } from "../shared/sessions";
+import { type EndCause, endSleeps, type ScheduledCheck, type StartRequest, type StartResult, type View } from "../shared/sessions";
 import { nextSendTo } from "../shared/scheduled";
 import { inAppData } from "../shared/workspaces";
 import { Terminals } from "../terminals";
@@ -154,7 +154,7 @@ export class Dashboard {
 	});
 	/** The sessions' pull request watches and **Keep rebased**, which act on the activity check's pull request list. */
 	readonly #prFollowers: PullRequestFollowers;
-	/** The projects' **Pilot**: wakes it whenever a step of its project is done or a step session ends undone, and clears it once its session ends. */
+	/** The projects' **Pilot**: wakes it whenever a step of its project is done or a step session ends undone, and clears it once you or it end its session. */
 	readonly #pilots: ProjectPilots;
 	/** The resume tool's reach to past sessions; the constructor builds it once it can reach a session. */
 	readonly #resumes: SessionResumes;
@@ -701,7 +701,7 @@ export class Dashboard {
 
 	/**
 	 * Ends `session` as **End session** does, then removes the linked worktree it worked in: the one its bash calls last ran in, else its own directory's.
-	 * The continue it waits on goes with it, a project it is the Pilot of has none any more, the plan steps it left undone are free again, waking their project's Pilot, and Past says `cause` ended it.
+	 * The continue it waits on goes with it, and Past says `cause` ended it, which {@link #ended} acts on.
 	 */
 	async #endLive(session: LiveSession, cause: EndCause): Promise<void> {
 		const { sessionId } = session;
@@ -712,7 +712,6 @@ export class Dashboard {
 			worktree => this.#endedWorktrees.record(sessionId, worktree),
 		);
 		this.#autoContinue.cancel(sessionId);
-		this.#lists.applyModule("projects", { op: "release-steps", sessionId });
 	}
 
 	/** Applies a module change and writes it now; `false`, logged, when the state refuses it or it does not reach the disk. */
@@ -726,11 +725,15 @@ export class Dashboard {
 		}
 	}
 
-	/** Remembers that `cause` ended session `sessionId`, so Past shows it now, and tells the projects' Pilots, as {@link ProjectPilots.ended} says. */
+	/**
+	 * Remembers that `cause` ended session `sessionId`, so Past shows it now, and tells the projects' Pilots, as
+	 * {@link ProjectPilots.ended} says; unless the end only stopped it while idle, the plan steps it left undone are free again.
+	 */
 	#ended(sessionId: string, cause: EndCause): void {
 		this.#sessionEnds.record(sessionId, cause);
 		this.#broadcasts.pushPast();
-		this.#pilots.ended(sessionId);
+		this.#pilots.ended(sessionId, cause);
+		if (!endSleeps(cause)) this.#lists.applyModule("projects", { op: "release-steps", sessionId });
 	}
 
 	/**

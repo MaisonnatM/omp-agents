@@ -29,7 +29,8 @@ Every session in it gets that brief when it starts, so a new session knows where
   Starting a Pilot turns on **Notify when done**, so you get a notification once the Pilot finishes the plan.
   Those step sessions bring their questions to the Pilot instead of you, tick their step once their work lands, and end; each step done wakes the Pilot, which starts the next ones, and so does a step session that ends before its step is done; once every step is done the Pilot writes a summary in the log and ends.
   While the Pilot runs, the progress line links to its session, shows **Sessions at once**, which saves on Enter or when you leave the field, and **Stop Pilot**, which stops it from starting sessions and from being woken while running ones finish; **Resume Pilot** wakes it again.
-  Once the Pilot session ends, finished or not, **Start Pilot** shows again.
+  Once you or the Pilot end its session, finished or not, or its session is gone, **Start Pilot** shows again.
+  When the dashboard discards an idle Pilot or step session to save memory, the Pilot stays in charge and the step stays with its session: the next step done wakes the Pilot, which resumes a discarded step session rather than starting another for its step.
 - **Plan** is a checklist grouped by step: each step heads its group, with its sub-steps under it and a small bar of how many of them are done, such as 2/7. Groups with work left come first and finished ones go last when the page opens; a group you finish meanwhile stays where it is.
 - Only the group holding the step up next starts open; its chevron opens or closes a group, and **Expand all** or **Collapse all** does every group at once.
 - Tick a step's box, click its text to edit it, remove it, or add one in the field at the plan's foot.

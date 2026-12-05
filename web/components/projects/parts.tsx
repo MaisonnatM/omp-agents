@@ -101,17 +101,17 @@ export interface SessionRef {
 	host: RosterHost | null;
 }
 
-/** A link to a session, with a dot that says whether it runs; `label` stands in for its name, which the tooltip still gives. */
-export function SessionLink({ session, label }: { session: SessionRef; label?: string }) {
+/** A link to a session, with a dot that says whether it runs; `label` stands in for its name, which the tooltip still gives, and `idle` for "ended" while it does not run. */
+export function SessionLink({ session, label, idle = "ended" }: { session: SessionRef; label?: string; idle?: string }) {
 	return (
-		<Tooltip content={`${session.name}, ${session.host ? "running" : "ended"}`}>
+		<Tooltip content={`${session.name}, ${session.host ? "running" : idle}`}>
 			<a
 				href={hashForSession(session.id)}
 				className="inline-flex h-5 max-w-40 min-w-0 shrink-0 items-center gap-1.5 rounded-md px-1 text-xs text-muted-foreground hover:bg-accent hover:text-foreground"
 			>
 				<span className={cn("size-1.5 shrink-0 rounded-full", session.host ? "bg-success" : "bg-muted-foreground/50")} aria-hidden />
 				<span className="truncate">{label ?? session.name}</span>
-				<span className="sr-only">{session.host ? ", running" : ", ended"}</span>
+				<span className="sr-only">{session.host ? ", running" : `, ${idle}`}</span>
 			</a>
 		</Tooltip>
 	);

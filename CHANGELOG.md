@@ -3,6 +3,11 @@
 Each update to omp-agents adds a few lines here, newest first, in everyday words.
 The dashboard shows the same lines in Settings › What's new.
 
+## 2026-12-06
+
+- Fixed: a project's Pilot no longer stops when the dashboard discards its idle session to save memory. It stays in charge, and the next finished step wakes it.
+- Fixed: while a step's session is discarded, the Pilot no longer sees that step as free, so it resumes that session instead of starting a second one for the same step.
+
 ## 2026-12-05
 
 - The sidebar no longer has a separate Projects section: each project now sits in its workspace's folder, above that workspace's sessions. Hover a workspace and click + to start a project in it.

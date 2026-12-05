@@ -262,9 +262,15 @@ export interface PastSession extends SessionFacts {
 	ended: EndCause | null;
 }
 
-/** Who ended a session: you with **Archive session**, the session itself, the cleanup after its merge, the idle or memory stop, or a discard. */
-export const END_CAUSES = ["user", "self", "merge", "idle", "memory", "discard"] as const;
+/** The ends the dashboard makes on its own while a session idles, the idle or memory stop or a discard: the session only waits, and a prompt resumes it. */
+export const SLEEP_CAUSES = ["idle", "memory", "discard"] as const;
+
+/** Who ended a session: you with **Archive session**, the session itself, the cleanup after its merge, or one of {@link SLEEP_CAUSES}. */
+export const END_CAUSES = ["user", "self", "merge", ...SLEEP_CAUSES] as const;
 export type EndCause = (typeof END_CAUSES)[number];
+
+/** Whether `cause` only stopped an idle session, which keeps its work and resumes on the next prompt. */
+export const endSleeps = (cause: EndCause): boolean => (SLEEP_CAUSES as readonly EndCause[]).includes(cause);
 
 /** A saved conversation whose prompts or replies hold every word of a search: `GET /api/conversations?q=`. */
 export interface ConversationHit {
