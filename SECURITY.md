@@ -29,7 +29,8 @@ The dashboard treats it that way:
   A token file that other accounts could read may already be known, so the server replaces it with a new token rather than trust it.
   The token survives restarts.
   To rotate the token, delete the file and restart the server.
-  A routine's webhook, `POST /api/routines/<id>/hook/<token>`, is the one exception: it needs that routine's own webhook token, 32 random bytes in its address, compared in constant time, and answers only at the loopback address, not Phone access's.
+  A routine's webhook, `POST /api/routines/<id>/hook/<token>`, is one exception: it needs that routine's own webhook token, 32 random bytes in its address, compared in constant time, and answers only at the loopback address, not Phone access's.
+  `POST /api/program-status` is the other: it needs the program status token, 32 random bytes in `program-status-token` beside the access token file, mode 0600, sent as `Authorization: Bearer`, compared in constant time, and answers only at the loopback address; it only records a status, which the pages show.
 - Only the desktop app's window receives the token, and no address carries it: the server prints none, and `/?token=` signs nothing in.
   The window's preload asks the main process for it over a synchronous IPC message, and the main process answers only the window's own dashboard frame, with the token and the media key, which the preload writes into the dashboard origin's `localStorage` before the page's scripts run.
   `localStorage` belongs to one origin, scheme, host, and port, so no page on another port can read it.

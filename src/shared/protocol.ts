@@ -5,6 +5,7 @@ import type { DictationEvent } from "./dictation";
 import type { BackgroundJob } from "./jobs";
 import type { ModelEntry, ModelOption, PlanUsage } from "./models";
 import type { QueuedMerge } from "./merge-queue";
+import type { ProgramRecord } from "./program-status";
 import type { Notice, NoticeOp } from "./notices";
 import type { PinChange } from "./pins";
 import type { PagePreferences, PreferenceChange } from "./preferences";
@@ -105,6 +106,8 @@ export type ServerMsg =
 	| { t: "review-drafts"; list: ReviewDraft[] }
 	/** Every thread started on a reply, with what it holds, in the order they started, whole, sent when a socket opens and after every change. */
 	| { t: "threads"; list: ThreadSummary[] }
+	/** Every status a program outside the dashboard's terminals reported through `POST /api/program-status`, the latest first, whole, sent when a socket opens and after every change. */
+	| { t: "program-statuses"; list: ProgramRecord[] }
 	/** One step of this page's `dictation-start` with `captureId`, until its `end`. */
 	| { t: "dictation"; captureId: string; event: DictationEvent }
 	/** Answers the page's message tagged `ack` once its handler settled: `error` is why it threw, `null` when it did not. */

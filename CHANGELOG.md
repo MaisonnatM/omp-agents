@@ -6,6 +6,7 @@ The dashboard shows the same lines in Settings › What's new.
 ## 2026-12-05
 
 - A program running in the terminal panel can now show its status on its tab. An amber dot means it waits on you or failed. A blue dot means it finished; it goes away once you open that tab. Point at the tab to read the program's message.
+- Scripts in another terminal and CI on this computer can now send their status to the dashboard, with the same fields a program in the terminal panel uses, and the dashboard keeps it for a day.
 - Right-clicking a session that links no pull request and whose workspace has no settings page, such as one in your personal folder, no longer turns the dashboard blank; its menu opens. Its actions in the command menu open again too.
 - An earlier reply in a session keeps its suggested next prompts. Clicking one forks the session at that reply and opens the fork with the prompt in its composer, ready to edit and send.
 - A new Board tab shows every running session of every Workspace at once, as cards in columns: Asks you, To review, Working, Waiting, and Idle. Click a card to open its session.

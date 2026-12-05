@@ -5,7 +5,7 @@ import { type Ref, useEffect, useImperativeHandle, useRef } from "react";
 import { openSocket } from "../../api";
 import { type TerminalClientMsg, type TerminalInfo, type TerminalServerMsg, terminalSocketPath } from "../../../src/shared/terminals";
 import { IS_MAC } from "../../shortcuts";
-import { PROGRAM_STATUS_OSC, parseProgramStatus, type TabProgramStatus } from "./program-status";
+import { PROGRAM_STATUS_OSC, parseProgramStatus, type TabProgramStatus } from "../../../src/shared/program-status";
 import { terminalSender } from "./terminal-socket";
 
 /** VS Code's ANSI colors, light and dark: xterm's own suit only a dark background. */

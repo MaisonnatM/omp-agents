@@ -10,8 +10,10 @@ import type { StartRequest, StartResult } from "../shared/sessions";
 import type { SourceControl } from "../source-control";
 import type { Terminals } from "../terminals";
 import type { Worktrees } from "../worktrees";
+import { programStatusTokenFile } from "../paths";
 import type { OwnerLock } from "../../templates/omp/agent/extensions/github/owner-lock";
 import type { ActivityStore } from "./activity-store";
+import { loadToken } from "./auth";
 import type { Broadcasts } from "./broadcasts";
 import { startDevServer } from "./dev-server";
 import type { Guards } from "./http";
@@ -25,6 +27,7 @@ import type { ProcessSettingsFile } from "./process-settings-file";
 import type { ReviewDrafts } from "./review-drafts";
 import type { RouteEnv } from "./routes";
 import type { RoutineRoutesEnv } from "./routine-routes";
+import type { ProgramStatuses } from "./program-statuses";
 import type { SelfUpdate } from "./self-update";
 import type { SessionFiles } from "./session-files";
 import type { ResourceHistory } from "./resource-history";
@@ -64,6 +67,8 @@ export interface DashboardRouteParts {
 	knownWorkspaces(): string[];
 	/** What a routine's webhook reads and starts. */
 	routineHooks: RoutineRoutesEnv;
+	/** The statuses programs outside the dashboard's terminals report. */
+	programStatuses: ProgramStatuses;
 	/** The known workspaces and the ones Settings added, without the hidden ones. */
 	workspaceCwds(): string[];
 	/** The views the sockets watch, whose trajectories hold the whole text of the steps they cut. */
@@ -148,5 +153,6 @@ export function dashboardRouteEnv(parts: DashboardRouteParts, guards: Guards, bu
 		},
 		phoneAccess,
 		routines: parts.routineHooks,
+		programStatus: { token: loadToken(programStatusTokenFile), report: update => parts.programStatuses.apply(update) },
 	};
 }

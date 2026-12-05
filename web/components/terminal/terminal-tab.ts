@@ -1,6 +1,6 @@
 /** One terminal tab and its lifecycle: how its shell moves from starting through closing to gone. */
 import type { TerminalInfo } from "../../../src/shared/terminals";
-import type { TabProgramStatus } from "./program-status";
+import type { TabProgramStatus } from "../../../src/shared/program-status";
 
 /**
  * Where a tab's shell is. `starting`: the server has yet to open the new shell. `connected`: the server opened or

@@ -51,6 +51,7 @@ import { ACTIVITY_KINDS, DASHBOARD_KINDS, HEALTH_KINDS, MAX_SET_ASIDES, Notices,
 import type { PrivateDeleting, SetAsideChange } from "../shared/notices";
 import { noticeSources } from "./notice-sources";
 import { OwnerLock } from "../../templates/omp/agent/extensions/github/owner-lock";
+import { ProgramStatuses } from "./program-statuses";
 import { PinsFile } from "./pins-file";
 import { Threads } from "./threads";
 import { PrivateSessions } from "./private-sessions";
@@ -116,6 +117,7 @@ export class Dashboard {
 	readonly #workspaces: WorkspacesFile;
 	readonly #pins = new PinsFile(pinsFile);
 	readonly #threads = new Threads(threadsFile, sessionId => this.#files.savedOf(sessionId), () => this.#broadcasts.pushList("threads"));
+	readonly #programStatuses = new ProgramStatuses(() => this.#broadcasts.pushList("program-statuses"));
 	readonly #privateSessions = new PrivateSessions({ root: privateSessionsDir, unpin: sessionIds => void this.#lists.apply("pins", { op: "unpin", sessionIds }) });
 	readonly #processSettings = new ProcessSettingsFile(processesFile);
 	readonly #resourceHistory = new ResourceHistory(resourcesDir);
@@ -130,14 +132,8 @@ export class Dashboard {
 	readonly #admit = (dir: string): Promise<void> => this.#projectTrust.admit(dir);
 	readonly #onLiveUpdate: (instanceId: string, update: SessionUpdate) => void;
 	readonly #takeOver: () => void;
-	readonly #moves = new SessionMoves({
-		session: instanceId => this.#sessions.started(instanceId),
-		admit: this.#admit,
-	});
-	readonly #waits = new SessionWaits({
-		hosts: () => this.#sessions.rows(this.#files.factsOf),
-		reply: sessionId => this.#sessions.lastReply(sessionId, this.#files.pathOf),
-	});
+	readonly #moves = new SessionMoves({ session: instanceId => this.#sessions.started(instanceId), admit: this.#admit });
+	readonly #waits = new SessionWaits({ hosts: () => this.#sessions.rows(this.#files.factsOf), reply: sessionId => this.#sessions.lastReply(sessionId, this.#files.pathOf) });
 	readonly #followUps = new SessionFollowUps({
 		hosts: () => this.#sessions.rows(this.#files.factsOf),
 		schedule: change => this.#lists.apply("scheduled", change),
@@ -300,6 +296,7 @@ export class Dashboard {
 			jobs: { msg: () => ({ t: "jobs", jobs: this.#sessions.jobs() }) },
 			"review-drafts": { msg: () => ({ t: "review-drafts", list: this.#reviewDrafts.list }), apply: edit => this.#reviewDrafts.edit(edit) },
 			threads: { msg: () => ({ t: "threads", list: [...this.#threads.list] }) },
+			"program-statuses": { msg: () => ({ t: "program-statuses", list: this.#programStatuses.list }) },
 		}, modules, kind => this.#broadcasts.pushList(kind)));
 		const past = () => {
 			const live = sessions.sessionIds();
@@ -577,6 +574,7 @@ export class Dashboard {
 					views: this.#views,
 					keepRebased: this.#prFollowers.keepRebased,
 					routineHooks: routineHooks(this.#routines, () => this.#ownerLock.held, this.#runner, sessionId => this.#sessions.lastReply(sessionId, this.#files.pathOf)),
+					programStatuses: this.#programStatuses,
 				},
 				guards,
 				build,

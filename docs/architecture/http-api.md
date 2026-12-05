@@ -121,4 +121,13 @@ An error is `{ error, conflict? }` with the HTTP status.
 Any other `/api/` path answers a JSON 404.
 The page reports a response that is not JSON with its status and text.
 Every endpoint needs the access token as `Authorization: Bearer <token>`, and the routes that an image, a video, or a frame loads also take the media key as `?key=`; see [SECURITY.md](../../SECURITY.md).
-A routine's webhook, `POST /api/routines/<id>/hook/<token>`, is the one exception: it takes the routine's webhook token in its path instead, and answers only at the loopback address; see [Routines](routines.md#webhooks).
+A routine's webhook, `POST /api/routines/<id>/hook/<token>`, and `POST /api/program-status` are the exceptions: the webhook takes the routine's webhook token in its path instead, and answers only at the loopback address; see [Routines](routines.md#webhooks).
+
+## Program status
+
+`POST /api/program-status`, in `src/server/program-status-routes.ts`, is where a program outside the dashboard's terminals, such as a script in another terminal or CI on this computer, reports its status with the fields of the OSC 7501 Program Status Protocol a terminal tab reads.
+It needs no access token but its own, `Authorization: Bearer <token>` with the token in `program-status-token` beside the access token file, which `loadToken` makes on the server's start, mode 0600; delete it and restart to rotate it.
+It answers 403 unless the `Host` is the loopback address, 404 for a wrong token, compared in constant time by `tokenMatches`, 413 for a body over 8 KiB, 400 for a body without a valid report with an `id`, and else 204.
+The body is either OSC 7501 pairs, such as `state=blocked:kind=question:id=deploy:msg=<base64>`, which `parseProgramStatus` in `src/shared/program-status.ts` reads as the terminal does, or JSON `{ id, state, kind?, msg?, progress?, app? }` with `msg` as plain text, which `programUpdateFromJson` reads under the same rules; `state=clear` removes the record.
+`ProgramStatuses` in `src/server/program-statuses.ts` keeps each record by `id` in memory, with its `app` and the time it last reported, and drops one no report renewed for a day.
+Every socket hears the records whole as `{ t: "program-statuses", list }`, the latest first, a read-only list of `ListRegistry` on the `roster` topic, so a page gets it on connect; `useProgramStatuses` in `web/program-statuses-store.ts` reads it.
