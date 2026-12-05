@@ -313,11 +313,7 @@ export class Dashboard {
 				});
 			},
 			onRosterChange: () => this.#waits.check(),
-			onListPush: kind => {
-				if (kind !== "projects") return;
-				this.#pilots.changed();
-				void notices.check(PROJECT_DONE_KINDS);
-			},
+			onListPush: kind => void (kind === "projects" && (this.#pilots.changed(), notices.check(PROJECT_DONE_KINDS))),
 			saveRunning: () => interrupted.setRunning(sessions.startedHere()),
 		}));
 		this.#usage = new UsagePoll({ refresh: () => broadcasts.refreshUsage(), checkNotices: () => notices.check(PROVIDER_KINDS) });
