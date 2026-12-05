@@ -5,8 +5,8 @@ The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-12-06
 
-- Fixed: a project's Pilot no longer stops when the dashboard puts its idle session to sleep to save memory. It stays in charge, and the next finished step wakes it.
-- Fixed: while a step's session sleeps, the Pilot no longer sees that step as free, so it wakes that session instead of starting a second one for the same step.
+- Fixed: a project's Pilot no longer stops when the dashboard discards its idle session to save memory. It stays in charge, and the next finished step wakes it.
+- Fixed: while a step's session is discarded, the Pilot no longer sees that step as free, so it resumes that session instead of starting a second one for the same step.
 
 ## 2026-12-05
 

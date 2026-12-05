@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { applyProjectChange, EMPTY_PROJECTS, type ProjectChange, type ProjectList } from "../shared/projects";
-import type { NewSessionRequest } from "../shared/sessions";
+import { type NewSessionRequest, SLEEP_CAUSES } from "../shared/sessions";
 import { ProjectPilots, startPilot } from "./project-pilot";
 
 const AT = "2026-12-05T10:00:00.000Z";
@@ -99,8 +99,8 @@ describe("a session of a piloted project ending", () => {
 		expect(prompts).toEqual([]);
 	});
 
-	test("keeps a Pilot the dashboard put to sleep while idle, and still wakes it", async () => {
-		for (const cause of ["idle", "discard"] as const) {
+	test("keeps a Pilot the dashboard stopped while idle, and still wakes it", async () => {
+		for (const cause of SLEEP_CAUSES) {
 			const { pilots, prompts, tick, list } = setup();
 			pilots.ended("pilot", cause);
 			await tick(done("s1"));
@@ -120,16 +120,32 @@ describe("a session of a piloted project ending", () => {
 		expect(list().projects[0]?.pilot?.sessionId).toBe("pilot");
 	});
 
-	test("keeps a step with the session the dashboard put to sleep, telling the Pilot to resume that session rather than start another", async () => {
-		const { pilots, prompts, tick, apply } = setup();
+	test("keeps a step with the session the dashboard stopped while idle, waking the Pilot to resume that session rather than start another", async () => {
+		for (const cause of SLEEP_CAUSES) {
+			const { pilots, prompts, apply } = setup();
+			apply({ op: "claim-steps", projectId: "p1", stepIds: ["s2"], sessionId: "worker" });
+			pilots.ended("worker", cause);
+			await Promise.resolve();
+			const text = prompts[0]?.[1];
+			expect(text).toContain("Its session stopped while idle, before it was done: step 2 Backfill (id s2).");
+			expect(text).toContain("Held by a session that is not running: step 2 Backfill (id s2) by session worker.");
+			expect(text).toContain("Free steps: 1 Schema (id s1); 3 Cut over (id s3).");
+		}
+	});
+
+	test("names a step freed and a step held apart when both land in one wake", async () => {
+		const { pilots, prompts, apply } = setup();
 		apply({ op: "claim-steps", projectId: "p1", stepIds: ["s2"], sessionId: "worker" });
-		pilots.ended("worker", "discard");
+		apply({ op: "claim-steps", projectId: "p1", stepIds: ["s3"], sessionId: "sleeper" });
+		pilots.ended("sleeper", "discard");
+		pilots.ended("worker", "self");
+		apply({ op: "release-steps", sessionId: "worker" });
 		await Promise.resolve();
-		expect(prompts).toEqual([]);
-		await tick(done("s1"));
+		expect(prompts).toHaveLength(1);
 		const text = prompts[0]?.[1];
-		expect(text).toContain("Held by a session that is not running: step 2 Backfill (id s2) by session worker.");
-		expect(text).toContain("Free steps: 3 Cut over (id s3).");
+		expect(text).toContain("Free again, as its session ended before it was done: step 2 Backfill (id s2).");
+		expect(text).toContain("Held by a session that is not running: step 3 Cut over (id s3) by session sleeper.");
+		expect(text).toContain("Free steps: 1 Schema (id s1); 2 Backfill (id s2).");
 	});
 
 	test("wakes no Pilot for a session that ends holding no step left to do", async () => {
