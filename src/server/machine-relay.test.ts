@@ -67,7 +67,16 @@ function fakeRemote() {
 					ws.send(JSON.stringify({ t: "media", view, reset: true, media: [{ src: IMAGE }, { src: EVIL }], sources: [] }));
 				}
 				if (frame.t === "list-models") ws.send(JSON.stringify({ t: "models", instanceId: frame.instanceId, models: [], error: null }));
-				if (frame.t === "start") ws.send(JSON.stringify({ t: "started", reqId: frame.reqId, result: { ok: true, instanceId: "new-1", workspace: frame.cwd, prompt: null } }));
+				if (frame.t === "start") {
+					const answer = () => {
+						ws.send(JSON.stringify({ t: "started", reqId: frame.reqId, result: { ok: true, instanceId: "new-1", workspace: frame.cwd, prompt: null } }));
+						ws.send(JSON.stringify({ t: "done", ack: frame.ack }));
+					};
+					// A start in `~/slow` answers after the relay stopped waiting for it.
+					if (frame.cwd === "~/slow") setTimeout(answer, 200);
+					else answer();
+					return;
+				}
 				if (typeof frame.ack === "number") ws.send(JSON.stringify({ t: "done", ack: frame.ack, error: frame.t === "end" ? "Cannot end it" : undefined }));
 			},
 		},
@@ -178,6 +187,15 @@ test("a start on a machine reaches it with the machine's own directory, and the 
 	expect(start).toMatchObject({ kind: "new", cwd: "~/code/app", prompt: "hi", machine: null });
 	expect(start?.reqId).not.toBe(42);
 	expect(sent).toEqual([{ t: "started", reqId: 42, result: { ok: true, instanceId: remoteId("studio", "new-1"), workspace: "~/code/app", prompt: null } }]);
+});
+
+test("a start the machine answers after the wait fails with a warning, and its late session still reaches the page", async () => {
+	const remote = fakeRemote();
+	const { machines, relay, peer, sent } = setup(remote.url);
+	await until(() => machines.link("studio")?.refusal() === null);
+	await expect(relay.start(peer, { t: "start", reqId: 7, machine: "studio", ...newSessionRequest("~/slow", "hi") }, "studio", 150)).rejects.toThrow("before you try again");
+	await until(() => sent.length > 0);
+	expect(sent).toEqual([{ t: "started", reqId: 7, result: { ok: true, instanceId: remoteId("studio", "new-1"), workspace: "~/slow", prompt: null } }]);
 });
 
 test("the media route fetches the machine's image through its link, without the key or the machine's headers", async () => {

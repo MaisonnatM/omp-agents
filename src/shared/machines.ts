@@ -18,6 +18,26 @@ export interface MachineView {
 /** What `PUT /api/machines` changes: pair with a machine from its Phone access pairing link, rename one, or forget one. */
 export type MachineChange = { op: "add"; link: string; name: string } | { op: "rename"; id: string; name: string } | { op: "remove"; id: string };
 
+/** What a page and the relay say of a machine that left the list. */
+export const MACHINE_GONE = "That machine is not in Settings › Machines any more.";
+
+/** Why nothing goes to machine `name` in `state` now: offline, not reached yet, or on another build; `null` while it is online. */
+export function machineRefusal(name: string, state: MachineState): string | null {
+	switch (state.kind) {
+		case "online":
+			return null;
+		case "checking":
+		case "offline":
+			return `${name} is offline`;
+		case "needs-update":
+			return `${name} runs another build of omp-agents; update it to open its sessions`;
+		default: {
+			const never: never = state;
+			return never;
+		}
+	}
+}
+
 /** What joins a machine's id to one of its sessions' `instanceId`s; a machine id never holds it. */
 const REMOTE_ID_JOIN = "~";
 

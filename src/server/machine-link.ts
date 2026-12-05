@@ -5,7 +5,7 @@
  */
 import { isObject, parseJson } from "../json";
 import { SOCKET_PROTOCOL, SOCKET_TOKEN_PREFIX } from "../shared/access";
-import { type MachineState, remoteId } from "../shared/machines";
+import { type MachineState, machineRefusal, remoteId } from "../shared/machines";
 import type { ClientMsg } from "../shared/protocol";
 import type { RosterHost, RowMachine } from "../shared/sessions";
 import type { Workspace, WorkspaceList } from "../shared/workspaces";
@@ -115,20 +115,7 @@ export class MachineLink {
 
 	/** Why a message to the machine is refused now: offline, or on another build; `null` while it is online. */
 	refusal(): string | null {
-		const { name } = this.machine;
-		switch (this.#state.kind) {
-			case "online":
-				return this.#socket ? null : `${name} is offline`;
-			case "checking":
-			case "offline":
-				return `${name} is offline`;
-			case "needs-update":
-				return `${name} runs another build of omp-agents; update it to open its sessions`;
-			default: {
-				const never: never = this.#state;
-				return never;
-			}
-		}
+		return this.#state.kind === "online" && !this.#socket ? `${this.machine.name} is offline` : machineRefusal(this.machine.name, this.#state);
 	}
 
 	/** Sends the machine `msg`, the views some page shows on it, now while online and again on every connect. */
@@ -137,8 +124,8 @@ export class MachineLink {
 		if (this.#state.kind === "online") this.#socket?.send(JSON.stringify(msg));
 	}
 
-	/** Relays `msg`, settling once the machine handled it, with the machine's error, or failing after `timing.waitMs`; refused at once with {@link refusal}, never queued. */
-	request(msg: ClientMsg): Promise<void> {
+	/** Relays `msg`, settling once the machine handled it, with the machine's error, or failing after `waitMs`, the link's wait unless given; refused at once with {@link refusal}, never queued. */
+	request(msg: ClientMsg, waitMs = this.timing.waitMs): Promise<void> {
 		const refusal = this.refusal();
 		const socket = this.#socket;
 		if (refusal !== null || !socket) return Promise.reject(new Error(refusal ?? `${this.machine.name} is offline`));
@@ -147,7 +134,7 @@ export class MachineLink {
 		const timer = setTimeout(() => {
 			this.#pending.delete(ack);
 			settled.reject(new Error(`${this.machine.name} did not answer`));
-		}, this.timing.waitMs);
+		}, waitMs);
 		this.#pending.set(ack, { settled, timer });
 		socket.send(JSON.stringify({ ...msg, ack, floor: Math.min(...this.#pending.keys()) }));
 		return settled.promise;

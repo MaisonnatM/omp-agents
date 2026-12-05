@@ -11,9 +11,10 @@
   The message you typed stays in the composer.
   Sending the first message starts omp there and sends it the message.
   The message stays in the composer while omp starts, and also if the start fails, with the error above it.
-  With a computer in Settings › Machines, the header's machine menu, **This computer** at first, starts the session on that computer instead.
-  It lists every paired computer; one that is offline or needs an update shows why and cannot be picked.
-  On another computer the directory picker lists that computer's own workspaces, with no **Create folder**, and the model menu its own models, while dictation, scheduled sends, and the pinned skill stay off; the session opens in a pane once it starts.
+  With a computer in Settings › Machines, the machine chip left of the directory picker, **This computer** at first, starts the session on that computer instead.
+  It lists every paired computer; one that is offline or needs an update shows why and cannot be picked, and one removed from Settings puts the draft back on this computer.
+  On another computer the directory picker lists that computer's own workspaces, with no **Create folder**, and asks you to pick one when it lists none; the model menu lists that computer's models, while the branch, dictation, scheduled sends, and the pinned skill stay off; the session opens in a pane once it starts.
+  A start that computer takes longer than 2 minutes to answer fails with a warning that it may still start there; if it does, its pane opens in place of the error.
   A start that computer refuses for untrusted project code asks as here, and **Trust and start** trusts it on that computer.
   A start or resume of a task another session already works on in the same repository is refused before anything is checked out: the error names that task, links the session that has it, and gives its dashboard port and directory.
   A task is a pull request that the start names: through a quick action, a pull request URL that leads the message, or the argument of `/ship`, `/review`, or `/fix-pr`; a pull request mentioned anywhere else in the message is not one.

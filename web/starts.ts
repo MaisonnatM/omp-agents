@@ -1,4 +1,5 @@
 import type { BranchChoice } from "../src/shared/git";
+import { splitRemoteId } from "../src/shared/machines";
 import type { ModelOption } from "../src/shared/models";
 import type { TrustAsk } from "../src/shared/project-trust";
 import type { ClientMsg } from "../src/shared/protocol";
@@ -127,9 +128,12 @@ export function pendingStart(starts: Starts, reqId: number): Start | null {
 	return start?.phase === "starting" ? start : null;
 }
 
-/** The server's answer to start `reqId`: a failure stays with its reason, and a started session leaves the map. */
+/**
+ * The server's answer to start `reqId`: a failure stays with its reason, and a started session leaves the map. A start on
+ * a paired machine that failed waiting can still start late, and its session then opens in place of the failure.
+ */
 export function settleStart(starts: Starts, reqId: number, result: StartResult): Starts {
-	const start = pendingStart(starts, reqId);
+	const start = result.ok && splitRemoteId(result.instanceId) ? (starts.get(reqId) ?? null) : pendingStart(starts, reqId);
 	if (!start) return starts;
 	const next = new Map(starts);
 	if (result.ok) next.delete(reqId);

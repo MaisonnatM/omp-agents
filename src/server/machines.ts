@@ -7,7 +7,7 @@ import { JsonFile } from "../fs";
 import { errorText, isNonEmpty, isObject } from "../json";
 import { machinesFile } from "../paths";
 import { MEDIA_KEY_PARAM, toDeviceName } from "../shared/access";
-import { isMachineMediaUrl, type MachineView } from "../shared/machines";
+import { isMachineMediaUrl, MACHINE_GONE, type MachineView } from "../shared/machines";
 import type { RosterHost } from "../shared/sessions";
 import { type LinkTiming, MachineLink } from "./machine-link";
 
@@ -159,14 +159,16 @@ export class Machines {
 	}
 
 	/**
-	 * Machine `id`'s answer to `path` on its own API, a `GET`, or a `PUT` of `body`, signed in with the token its pairing
-	 * gave this computer and sent with the machine's own origin, as its page's would be; the status and the JSON go on as
-	 * the machine sent them. Refused while the machine is not online; a redirect or no answer within the link's wait is a 502.
+	 * Machine `id`'s JSON answer to `path` on its own API, a `GET`, or a `PUT` of `body`, signed in with the token its
+	 * pairing gave this computer and sent with the machine's own origin, as its page's would be; its caller checks the
+	 * answer. Refused while the machine is not online; a refusal it answers is a 502 with its error, as is a redirect or
+	 * no answer within the link's wait.
 	 */
-	async api(id: string, path: string, body?: unknown): Promise<Response> {
+	async api(id: string, path: string, body?: unknown): Promise<unknown> {
 		const record = this.#find(id);
 		const link = this.#online(record);
 		const { origin } = new URL(record.url);
+		const silent = new MachineError(502, `${record.name} did not answer`);
 		const answer = await fetch(`${origin}${path}`, {
 			method: body === undefined ? "GET" : "PUT",
 			redirect: "error",
@@ -174,9 +176,13 @@ export class Machines {
 			headers: { authorization: `Bearer ${record.token}`, origin, "content-type": "application/json" },
 			body: body === undefined ? undefined : JSON.stringify(body),
 		}).catch(() => {
-			throw new MachineError(502, `${record.name} did not answer`);
+			throw silent;
 		});
-		return new Response(answer.body, { status: answer.status, headers: { "content-type": "application/json", "x-content-type-options": "nosniff" } });
+		const json: unknown = await answer.json().catch(() => {
+			throw silent;
+		});
+		if (!answer.ok) throw new MachineError(502, isObject(json) && typeof json.error === "string" ? `${record.name}: ${json.error}` : `${record.name} refused it`);
+		return json;
 	}
 
 	/** Pairs with the machine at `url` through its one-time `code`, keeps it as `name`, and connects its link, answering once the link knows the machine's state. */
@@ -233,7 +239,7 @@ export class Machines {
 
 	#find(id: string): MachineRecord {
 		const record = this.#records.find(entry => entry.id === id);
-		if (!record) throw new MachineError(404, "That machine is not in the list.");
+		if (!record) throw new MachineError(404, MACHINE_GONE);
 		return record;
 	}
 

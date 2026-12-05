@@ -318,7 +318,9 @@ const clientParsers: { [T in ClientMsg["t"]]: (value: Record<string, unknown>) =
 	start(value) {
 		const { reqId, machine = null } = value;
 		const request = parseStartRequest(value);
-		return isCounter(reqId) && (machine === null || isNonEmpty(machine)) && request ? { ok: { t: "start", reqId, machine, ...request.ok } } : null;
+		// Only a new session starts on a paired machine; a fork, a thread, or a resume runs where its session is.
+		const onMachine = machine === null || (request?.ok.kind === "new" && isNonEmpty(machine));
+		return isCounter(reqId) && onMachine && request ? { ok: { t: "start", reqId, machine, ...request.ok } } : null;
 	},
 	"resume-all"({ reqId, sessionIds }) {
 		if (!isCounter(reqId) || !Array.isArray(sessionIds) || sessionIds.length === 0) return null;

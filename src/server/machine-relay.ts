@@ -5,7 +5,7 @@
  * way, and its answer opens the new session by its prefixed id. A machine that is not online refuses at once.
  */
 import { errorText, isObject } from "../json";
-import { isMachineMediaUrl, machineMediaUrl, remoteId, splitRemoteId } from "../shared/machines";
+import { isMachineMediaUrl, MACHINE_GONE, machineMediaUrl, remoteId, splitRemoteId } from "../shared/machines";
 import type { ModelEntry } from "../shared/models";
 import type { TrustAsk } from "../shared/project-trust";
 import type { ClientMsg, ServerMsg, TextAppend } from "../shared/protocol";
@@ -19,8 +19,6 @@ import { parseView } from "./wire";
 
 type Watch = Extract<ClientMsg, { t: "watch" }>;
 type StartMsg = Extract<ClientMsg, { t: "start" }>;
-
-const GONE = "That machine is not in Settings › Machines any more.";
 
 /** A page's message for a machine's session: the machine, the session's id as the page knows it, and the message as the machine reads it. */
 export interface Relayed {
@@ -228,9 +226,11 @@ interface Asked extends Relayed {
 /** A start relayed to machine `machineId` under the relay's own `reqId`, whose `started` goes to `answer`. */
 interface RelayedStart {
 	machineId: string;
-	reqId: number;
 	answer: (result: StartResult) => void;
 }
+
+/** How long a start on a machine may take, as omp starts and checks out there before it answers: far past a request's wait. */
+export const START_WAIT_MS = 120_000;
 
 /** Whether `reply` answers `asked`: a `withdrawn` its `dequeue` or `interrupt`, `completions` its `complete`, `models` its `list-models`. */
 function answers({ id, msg }: Asked, reply: ServerMsg): boolean {
@@ -250,8 +250,8 @@ export class MachineRelay {
 	/** The page sockets that show a view of a machine's session, each with its views in its `data.machines`. */
 	readonly #sockets = new Set<Socket>();
 	readonly #asked = new Set<Asked>();
-	readonly #starts = new Set<RelayedStart>();
-	/** Each page counts its own starts' `reqId`s, so a machine is asked under this one count instead. */
+	/** The starts sent to a machine, by the relay's own `reqId`: each page counts its own, so a machine is asked under this one count instead. */
+	readonly #starts = new Map<number, RelayedStart>();
 	#nextReqId = 0;
 
 	/** `publish` sends a frame to the sockets that follow a view's topic, as `Views` does for this computer's own sessions. */
@@ -281,7 +281,7 @@ export class MachineRelay {
 	/** Relays `relayed`, settling once the machine handled it; its replies go to `peer`. Refused at once while the machine is not online. */
 	async send(peer: Peer, relayed: Relayed): Promise<void> {
 		const link = this.links.link(relayed.machineId);
-		if (!link) throw new Error(GONE);
+		if (!link) throw new Error(MACHINE_GONE);
 		const asked = { ...relayed, peer };
 		this.#asked.add(asked);
 		try {
@@ -294,17 +294,23 @@ export class MachineRelay {
 	/**
 	 * Relays start `msg` to machine `machineId` as a start of its own, with the paths the page picked from the machine's
 	 * workspaces as they are; the machine's `started` goes to `peer` under the page's `reqId`, the new session's id
-	 * prefixed. Refused at once while the machine is not online.
+	 * prefixed. Refused at once while the machine is not online; it settles once the machine has answered within `waitMs`.
+	 * A start that fails waiting still hears the machine for another `waitMs`, so a session that starts late reaches the
+	 * page, which opens it in place of the failure rather than leaving a retry to start a second one.
 	 */
-	async start(peer: Peer, msg: StartMsg, machineId: string): Promise<void> {
+	async start(peer: Peer, msg: StartMsg, machineId: string, waitMs = START_WAIT_MS): Promise<void> {
 		const link = this.links.link(machineId);
-		if (!link) throw new Error(GONE);
-		const start: RelayedStart = { machineId, reqId: this.#nextReqId++, answer: result => peer.send({ t: "started", reqId: msg.reqId, result }) };
-		this.#starts.add(start);
+		if (!link) throw new Error(MACHINE_GONE);
+		const refusal = link.refusal();
+		if (refusal !== null) throw new Error(refusal);
+		const reqId = this.#nextReqId++;
+		this.#starts.set(reqId, { machineId, answer: result => peer.send({ t: "started", reqId: msg.reqId, result }) });
 		try {
-			await link.request({ ...msg, reqId: start.reqId, machine: null });
-		} finally {
-			this.#starts.delete(start);
+			await link.request({ ...msg, reqId, machine: null }, waitMs);
+			this.#starts.delete(reqId);
+		} catch (err) {
+			setTimeout(() => this.#starts.delete(reqId), waitMs).unref();
+			throw new Error(`${errorText(err)}; the session may still start there, so look for it under ${link.machine.name} before you try again`);
 		}
 	}
 
@@ -376,9 +382,13 @@ export class MachineRelay {
 			case "turns":
 				this.publish(turnsTopic(viewKey(msg.view)), msg);
 				return;
-			case "started":
-				for (const start of this.#starts) if (start.machineId === machineId && start.reqId === msg.reqId) start.answer(msg.result);
+			case "started": {
+				const start = this.#starts.get(msg.reqId);
+				if (start?.machineId !== machineId) return;
+				this.#starts.delete(msg.reqId);
+				start.answer(msg.result);
 				return;
+			}
 			default:
 				for (const asked of this.#asked) if (asked.machineId === machineId && answers(asked, msg)) asked.peer.reply(asked.id, msg);
 		}
