@@ -7,6 +7,7 @@ import type { BookmarksView, ProjectMemoryEdit, ProjectMemoryView } from "../src
 import type { BranchRelease } from "../src/shared/git";
 import { isObject } from "../src/json";
 import type { TrustAsk, TrustChange } from "../src/shared/project-trust";
+import type { PilotStart } from "../src/shared/projects";
 import type { WorktreeConfirmation, WorktreeInventory, WorktreeMetrics, WorktreeRemovalPlan, WorktreeRemovalRequest, WorktreeRemovalResult, WorktreeTarget } from "../src/worktrees-shared";
 import { record } from "./activity";
 
@@ -157,11 +158,9 @@ export async function syncXBookmarks(): Promise<BookmarksView> {
 
 /** Starts a new Pilot session on the project, and answers its id; counts as the user's action, and throws why the server refused. */
 export async function startPilot(projectId: string): Promise<string> {
-	const url = `/api/projects/${encodeURIComponent(projectId)}/pilot`;
+	const url = "/api/projects/pilot";
 	record("action", `post ${url}`);
-	const answer = await readJson<{ ok: true; sessionId: string } | { ok: false; error: string }>(
-		await apiFetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: "{}" }),
-	);
+	const answer = await readJson<PilotStart>(await apiFetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ projectId }) }));
 	if (!answer.ok) throw new ApiError(answer.error);
 	return answer.sessionId;
 }

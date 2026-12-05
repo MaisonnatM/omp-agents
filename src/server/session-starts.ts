@@ -6,7 +6,7 @@
 import { randomUUID } from "node:crypto";
 import type { RpcHostTool } from "../omp/module-types/rpc";
 import { PLAIN_LAUNCH } from "../omp/rpc";
-import { openProjects, type ProjectList, stepSessionsRunning } from "../shared/projects";
+import { openProjects, type ProjectList, pilotRoom } from "../shared/projects";
 import { type NewSessionRequest, newSessionRequest, type StartResult, type UserAnswer, type UserRequest } from "../shared/sessions";
 import type { SessionJoin } from "./start";
 
@@ -120,7 +120,7 @@ export class SessionStarts {
 				const piloted = openProjects(this.#deps.projects()).find(project => project.pilot?.sessionId === session.sessionId && !project.pilot.paused);
 				if (piloted?.pilot && proposals.every(proposal => proposal.projectId === piloted.id)) {
 					const { maxSessions } = piloted.pilot;
-					const room = Math.max(0, maxSessions - stepSessionsRunning(piloted, this.#deps.running()).size);
+					const room = pilotRoom(piloted, this.#deps.running());
 					const later = proposals.slice(room).map(proposal => `- ${proposal.title}: not started: at the cap of ${maxSessions} step sessions; start it when one finishes.`);
 					return [...(await this.#startAll(proposals.slice(0, room))), ...later].join("\n");
 				}

@@ -40,13 +40,12 @@ export interface Pilot {
 	maxSessions: number;
 }
 
-/** A change a session leaves in the project inbox: any change the Projects page makes, on any project. */
+/** A change a session leaves in the project inbox: any change the Projects page makes, on any project, but setting its Pilot, which the inbox refuses. */
 export type ProjectChange =
 	| { op: "create"; id: string; name: string; goal: string; at: string; workspace?: string }
 	| { op: "rename"; projectId: string; name: string }
 	| { op: "set-goal"; projectId: string; goal: string }
 	| { op: "set-workspace"; projectId: string; workspace: string | null }
-	| { op: "set-pilot"; projectId: string; pilot: Pilot | null }
 	| { op: "set-notify-when-done"; projectId: string; on: boolean }
 	| { op: "archive"; projectId: string; at: string }
 	| { op: "restore"; projectId: string }
@@ -114,10 +113,6 @@ function editProject(project: Project, change: Exclude<ProjectChange, { op: "cre
 		case "set-workspace": {
 			const { workspace: _, ...everywhere } = project;
 			return change.workspace ? { ...project, workspace: change.workspace } : everywhere;
-		}
-		case "set-pilot": {
-			const { pilot: _, ...off } = project;
-			return change.pilot ? { ...project, pilot: { sessionId: change.pilot.sessionId, paused: change.pilot.paused, maxSessions: change.pilot.maxSessions } } : off;
 		}
 		case "set-notify-when-done": {
 			const { notifyWhenDone: _, ...off } = project;

@@ -1,17 +1,18 @@
 import { describe, expect, test } from "bun:test";
 import { applyProjectChange, EMPTY_PROJECTS, type ProjectChange, type ProjectList } from "../shared/projects";
 import type { NewSessionRequest } from "../shared/sessions";
-import { ProjectPilots } from "./project-pilot";
+import { ProjectPilots, startPilot } from "./project-pilot";
 
 const AT = "2026-12-05T10:00:00.000Z";
 
-/** Pilots over a project list `changes` build, with session `pilot` its Pilot unless `paused` or `none`; `prompts` holds each wake sent. */
-function setup(pilot: "running" | "paused" | "none" = "running") {
+/** A project list `changes` build, with session `pilot` its Pilot unless `paused` or `none`, and `apply` as the server's, refusing what the list refuses. */
+function projects(pilot: "running" | "paused" | "none" = "running") {
 	let list: ProjectList = EMPTY_PROJECTS;
-	const apply = (change: ProjectChange) => {
+	const apply = (change: ProjectChange): boolean => {
 		const next = applyProjectChange(list, change);
-		if ("error" in next) throw new Error(next.error);
+		if ("error" in next) return false;
 		list = next.ok;
+		return true;
 	};
 	const changes: ProjectChange[] = [
 		{ op: "create", id: "p1", name: "Migration", goal: "", at: AT },
@@ -22,15 +23,17 @@ function setup(pilot: "running" | "paused" | "none" = "running") {
 	];
 	if (pilot !== "none") changes.push({ op: "set-pilot", projectId: "p1", pilot: { sessionId: "pilot", paused: pilot === "paused", maxSessions: 2 } });
 	for (const change of changes) apply(change);
+	return { apply, list: () => list };
+}
+
+/** Pilots over {@link projects}; `prompts` holds each wake sent. */
+function setup(pilot: "running" | "paused" | "none" = "running") {
+	const { apply, list } = projects(pilot);
 	const prompts: [string, string][] = [];
-	const started: NewSessionRequest[] = [];
 	const pilots = new ProjectPilots({
-		projects: () => list,
+		projects: list,
 		running: () => new Set(["pilot"]),
 		apply,
-		start: async request => (started.push(request as NewSessionRequest), { ok: true, instanceId: "n1", workspace: request.cwd, prompt: null }),
-		sessionOf: instanceId => `s-${instanceId}`,
-		workspaceOf: () => null,
 		prompt: async (sessionId, text) => void prompts.push([sessionId, text]),
 		active: () => true,
 		now: () => Date.parse(AT),
@@ -43,7 +46,7 @@ function setup(pilot: "running" | "paused" | "none" = "running") {
 		}
 		await Promise.resolve();
 	};
-	return { pilots, prompts, started, tick, list: () => list };
+	return { pilots, prompts, tick, apply, list };
 }
 
 const done = (stepId: string): ProjectChange => ({ op: "set-step", projectId: "p1", stepId, done: true });
@@ -86,19 +89,74 @@ describe("waking a project's Pilot", () => {
 	});
 });
 
+describe("a session of a piloted project ending", () => {
+	test("leaves the project without a Pilot, with a log line, once the Pilot session ends, so nothing wakes it again", async () => {
+		const { pilots, prompts, tick, list } = setup();
+		pilots.ended("pilot");
+		expect(list().projects[0]?.pilot).toBeUndefined();
+		expect(list().projects[0]?.log.at(-1)?.text).toBe("The Pilot, session pilot, ended.");
+		await tick(done("s1"));
+		expect(prompts).toEqual([]);
+	});
+
+	test("wakes the Pilot when a step session ends before its step is done, naming the step free again", async () => {
+		const { pilots, prompts, apply, list } = setup();
+		apply({ op: "claim-steps", projectId: "p1", stepIds: ["s2"], sessionId: "worker" });
+		pilots.ended("worker");
+		apply({ op: "release-steps", sessionId: "worker" });
+		await Promise.resolve();
+		expect(prompts).toHaveLength(1);
+		expect(prompts[0]?.[1]).toContain("Free again, as its session ended before it was done: step 2 Backfill (id s2).");
+		expect(list().projects[0]?.pilot?.sessionId).toBe("pilot");
+	});
+
+	test("wakes no Pilot for a session that ends holding no step left to do", async () => {
+		const { pilots, prompts } = setup();
+		pilots.ended("worker");
+		await Promise.resolve();
+		expect(prompts).toEqual([]);
+	});
+});
+
 describe("starting a project's Pilot", () => {
-	test("starts a session in the Workspace with the kickoff, then makes it the Pilot keeping the cap", async () => {
-		const { pilots, started, list } = setup();
-		expect(await pilots.start("p1")).toEqual({ ok: true, sessionId: "s-n1" });
+	/** A core over {@link projects} whose `startSession` records each request and answers `answer`; `refuse` makes it refuse `set-pilot`. */
+	function core(answer: "started" | "failed" = "started", refuse = false) {
+		const { apply, list } = projects();
+		const started: NewSessionRequest[] = [];
+		return {
+			started,
+			list,
+			core: {
+				startSession: async (request: NewSessionRequest) => (started.push(request), answer === "started" ? { ok: true as const, sessionId: "s-new" } : { ok: false as const, error: "No room." }),
+				workspaceOf: () => null,
+				value: () => list(),
+				apply: (_id: "projects", change: ProjectChange) => !(refuse && change.op === "set-pilot") && apply(change),
+			},
+		};
+	}
+
+	test("starts a session in the Workspace with the kickoff, then makes it the Pilot keeping the cap, with its done notice on", async () => {
+		const { core: pilotCore, started, list } = core();
+		expect(await startPilot(pilotCore, "p1", Date.parse(AT))).toEqual({ ok: true, sessionId: "s-new" });
 		expect(started[0]?.cwd).toBe("/code/api");
 		expect(started[0]?.projectId).toBe("p1");
 		expect(started[0]?.prompt).toContain("at most 2 step sessions");
-		expect(list().projects[0]?.pilot).toEqual({ sessionId: "s-n1", paused: false, maxSessions: 2 });
+		const project = list().projects[0];
+		expect(project?.pilot).toEqual({ sessionId: "s-new", paused: false, maxSessions: 2 });
+		expect(project?.notifyWhenDone).toBe(true);
+		expect(project?.log.at(-1)).toEqual({ at: AT, text: "Started the Pilot, session s-new." });
 	});
 
 	test("refuses a project no open project has, starting nothing", async () => {
-		const { pilots, started } = setup();
-		expect(await pilots.start("missing")).toEqual({ ok: false, error: "No open project has that id." });
+		const { core: pilotCore, started } = core();
+		expect(await startPilot(pilotCore, "missing", Date.parse(AT))).toEqual({ ok: false, error: "No open project has that id." });
 		expect(started).toEqual([]);
+	});
+
+	test("answers why the session did not start, or why it could not become the Pilot", async () => {
+		expect(await startPilot(core("failed").core, "p1", Date.parse(AT))).toEqual({ ok: false, error: "No room." });
+		const refused = core("started", true);
+		expect(await startPilot(refused.core, "p1", Date.parse(AT))).toEqual({ ok: false, error: "The Pilot session s-new started but could not become the project's Pilot." });
+		expect(refused.list().projects[0]?.pilot?.sessionId).toBe("pilot");
 	});
 });

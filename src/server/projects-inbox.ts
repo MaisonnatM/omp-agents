@@ -1,8 +1,9 @@
 /**
  * The changes omp's `project_update` leaves for the projects, one JSON file per call in a directory, so the server stays
  * the only writer of the project list and a session can change any project while the dashboard is down. An agent may
- * make every change the Projects page makes; a malformed change, or one the list refuses, is set aside whole with the
- * reason, which the project it names logs, and a file is deleted only once `apply` says its change reached the list's file.
+ * make every change the Projects page makes but `set-pilot`, which only the page and the Pilot's start make; a malformed
+ * change, `set-pilot`, or one the list refuses, is set aside whole with the reason, which the project it names logs, and
+ * a file is deleted only once `apply` says its change reached the list's file.
  */
 import { errorText, isNonEmpty, isObject } from "../json";
 import { MAX_PROJECT_TEXT, type ProjectChange, type ProjectList, parseProjectChange } from "../shared/projects";
@@ -29,9 +30,10 @@ export class ProjectsInbox extends JsonInboxDir<ProjectChange> {
 			{
 				parse(_name, value) {
 					const change = parseProjectChange(value);
-					if ("ok" in change) return { item: change.ok };
-					logSetAside(state, apply, value, change.error);
-					return { invalid: change.error };
+					if ("ok" in change && change.ok.op !== "set-pilot") return { item: change.ok };
+					const why = "ok" in change ? "only the Projects page starts, stops, or changes a project's Pilot" : change.error;
+					logSetAside(state, apply, value, why);
+					return { invalid: why };
 				},
 				apply(change) {
 					try {

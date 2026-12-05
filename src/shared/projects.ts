@@ -62,7 +62,7 @@ export const DEFAULT_PILOT_SESSIONS = 4;
 /** The most step sessions a Pilot may run at once. */
 export const MAX_PILOT_SESSIONS = 12;
 
-/** What `POST /api/projects/:id/pilot` answers: the new Pilot session, or why none started. */
+/** What `POST /api/projects/pilot` answers: the new Pilot session, or why none started. */
 export type PilotStart = { ok: true; sessionId: string } | { ok: false; error: string };
 
 export interface ProjectList {
@@ -328,6 +328,10 @@ export function stepSessionsRunning(project: Project, running: ReadonlySet<strin
 	if (project.pilot) ids.delete(project.pilot.sessionId);
 	return ids;
 }
+
+/** How many more step sessions project `project`'s Pilot may start now, under its cap; 0 when it has no Pilot. */
+export const pilotRoom = (project: Project, running: ReadonlySet<string>): number =>
+	project.pilot ? Math.max(0, project.pilot.maxSessions - stepSessionsRunning(project, running).size) : 0;
 
 /** The steps left to do that no running session works on, in plan order: what a woken Pilot may start next. */
 export const freeSteps = (project: Project, running: ReadonlySet<string>): ProjectStep[] =>

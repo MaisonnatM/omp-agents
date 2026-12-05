@@ -152,7 +152,7 @@ export class Dashboard {
 	});
 	/** The sessions' pull request watches and **Keep rebased**, which act on the activity check's pull request list. */
 	readonly #prFollowers: PullRequestFollowers;
-	/** The projects' **Pilot**: starts a Pilot session, and wakes it whenever a step of its project is done. */
+	/** The projects' **Pilot**: wakes it whenever a step of its project is done or a step session ends undone, and clears it once its session ends. */
 	readonly #pilots: ProjectPilots;
 	/** The resume tool's reach to past sessions; the constructor builds it once it can reach a session. */
 	readonly #resumes: SessionResumes;
@@ -372,13 +372,7 @@ export class Dashboard {
 		this.#pilots = new ProjectPilots({
 			projects: () => modules.projects.value,
 			running: () => sessions.sessionIds(),
-			apply: change => void applyModuleNow("projects", change),
-			start: startSession,
-			sessionOf: instanceId => sessions.started(instanceId)?.sessionId,
-			workspaceOf: sessionId => {
-				const saved = files.savedOf(sessionId);
-				return saved ? placement.cwdOf(saved.cwd) : (sessions.bySessionId(sessionId)?.cwd ?? null);
-			},
+			apply: change => this.#saveModule("projects", change),
 			prompt: promptSession,
 			active: () => ownerLock.held,
 			now: Date.now,
@@ -542,6 +536,8 @@ export class Dashboard {
 					sessions: this.#sessions,
 					broadcasts: this.#broadcasts,
 					lists: this.#lists,
+					modules: this.#modules,
+					saveModule: (id, change) => this.#saveModule(id, change),
 					workspaces: this.#workspaces,
 					foreignUsage: this.#foreignUsage,
 					sourceControl: this.#sourceControl,
@@ -553,7 +549,6 @@ export class Dashboard {
 					mergeQueue: this.#mergeQueue,
 					reviewDrafts: this.#reviewDrafts,
 					startSession: this.#startSession,
-					startPilot: projectId => this.#pilots.start(projectId),
 					selfUpdate: this.#selfUpdate,
 					settingsSync: this.#settingsSync,
 					activity: this.#activity,
@@ -703,7 +698,7 @@ export class Dashboard {
 
 	/**
 	 * Ends `session` as **End session** does, then removes the linked worktree it worked in: the one its bash calls last ran in, else its own directory's.
-	 * The continue it waits on goes with it, the plan steps it left undone are free again, and Past says `cause` ended it.
+	 * The continue it waits on goes with it, a project it is the Pilot of has none any more, the plan steps it left undone are free again, waking their project's Pilot, and Past says `cause` ended it.
 	 */
 	async #endLive(session: LiveSession, cause: EndCause): Promise<void> {
 		const { sessionId } = session;
@@ -717,10 +712,22 @@ export class Dashboard {
 		this.#lists.applyModule("projects", { op: "release-steps", sessionId });
 	}
 
-	/** Remembers that `cause` ended session `sessionId`, which may already list under Past, so Past shows it now. */
+	/** Applies a module change and writes it now; `false`, logged, when the state refuses it or it does not reach the disk. */
+	#saveModule<I extends StoredModuleId>(id: I, change: ModuleChanges[I]): boolean {
+		try {
+			this.#lists.applyModule(id, change);
+			return this.#modules[id].flush();
+		} catch (err) {
+			console.error(`omp-agents: the ${id} module refused a change: ${errorText(err)}`);
+			return false;
+		}
+	}
+
+	/** Remembers that `cause` ended session `sessionId`, so Past shows it now, and tells the projects' Pilots, as {@link ProjectPilots.ended} says. */
 	#ended(sessionId: string, cause: EndCause): void {
 		this.#sessionEnds.record(sessionId, cause);
 		this.#broadcasts.pushPast();
+		this.#pilots.ended(sessionId);
 	}
 
 	/**

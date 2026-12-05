@@ -3,7 +3,7 @@
  * with its sub-steps and their count, open groups first. A toolbar that stays on screen hides done steps, folds every
  * group, and picks several steps with **Select** to hand to a new session with **Start session**; a step's play button
  * hands it alone. A step a session works on names that session, and whether it runs; Up next passes over one that runs.
- * Pilot controls beside Up next, or by the progress once nothing is up next, start, stop, and tune the project's Pilot.
+ * The Pilot's controls sit on the progress line, or under the empty plan's note, and start, stop, and tune the project's Pilot.
  */
 import { IconCheckmark1, IconChevronRightSmall, IconParagraph, IconPlay, IconPlusSmall } from "central-icons";
 import { useMemo, useRef, useState } from "react";
@@ -20,7 +20,7 @@ import { hashForNewSession } from "../../routing";
 import { shortcutLabels, useShortcuts } from "../../shortcuts";
 import { offerUndo } from "../toaster";
 import { AddLine, EmptyNote, type OnProjectChange, PROJECT_UNDO, RemoveButton, RowAction, type SessionRef, SessionLink } from "./parts";
-import { PilotControls } from "./pilot";
+import { PilotControls, PilotStartError, usePilotStart } from "./pilot";
 import { StepInput } from "./step-input";
 import { stepsPrompt } from "./steps-prompt";
 
@@ -37,7 +37,9 @@ export function Plan({ project, sessions, readOnly, onChange }: { project: Proje
 	);
 	const running = useMemo(() => new Set(sessions.hosts.map(host => host.sessionId)), [sessions.hosts]);
 	const next = upNext(groups, running);
-	const pilot = !readOnly && <PilotControls project={project} sessions={sessions} onChange={onChange} />;
+	const pilotStart = usePilotStart(projectId);
+	const pilot = !readOnly && <PilotControls project={project} sessions={sessions} start={pilotStart} onChange={onChange} />;
+	const pilotError = !readOnly && <PilotStartError error={pilotStart.error} />;
 	// Counts the steps work happens on, so a step with sub-steps counts once per sub-step, not once more for itself.
 	const { done: doneCount, total: leafTotal } = planProgress(project.steps);
 	const total = project.steps.length;
@@ -152,14 +154,15 @@ export function Plan({ project, sessions, readOnly, onChange }: { project: Proje
 			{total > 0 && (
 				<div className="flex flex-col gap-4">
 					<div className="flex flex-col gap-2">
-						<div className="flex items-baseline gap-2">
+						<div className="flex flex-wrap items-baseline gap-2">
 							<span className="text-3xl leading-none font-medium tracking-tight tabular-nums">{percent}%</span>
 							<span className="text-sm text-muted-foreground">done</span>
 							<span className="ml-auto text-sm text-muted-foreground tabular-nums">
 								{doneCount} of {leafTotal} steps
 							</span>
-							{!next && pilot}
+							{pilot}
 						</div>
+						{pilotError}
 						<div
 							role="progressbar"
 							aria-label="Plan progress"
@@ -182,7 +185,6 @@ export function Plan({ project, sessions, readOnly, onChange }: { project: Proje
 							</div>
 							{!readOnly && (
 								<div className="flex shrink-0 flex-wrap items-center gap-2">
-									{pilot}
 									<Tooltip content="Mark Up next done" shortcut={shortcutLabels("projectsTickStep")} delayDuration={QUICK_TOOLTIP_DELAY}>
 										<Button {...activityControl("projects.step.toggle")} variant="outline" size="compact" leadingIcon={IconCheckmark1} onClick={markNextDone}>
 											Mark done
@@ -239,16 +241,15 @@ export function Plan({ project, sessions, readOnly, onChange }: { project: Proje
 				</div>
 				<div className="mt-1 flex flex-col overflow-hidden rounded-xl border border-border bg-background">
 					{shown.length === 0 ? (
-						<EmptyNote>
-							{total === 0 ? (
-								<span className="flex flex-col items-start gap-3">
-									Break the goal into steps, or start a Pilot to plan and run them. Every session in the project reads the plan at its start and ticks what it finishes.
+						<>
+							<EmptyNote>{total === 0 ? "Break the goal into steps, or start a Pilot to plan and run them. Every session in the project reads the plan at its start and ticks what it finishes." : "Every step is done."}</EmptyNote>
+							{total === 0 && pilot && (
+								<div className="flex flex-col items-start gap-2 px-4 pb-3">
 									{pilot}
-								</span>
-							) : (
-								"Every step is done."
+									{pilotError}
+								</div>
 							)}
-						</EmptyNote>
+						</>
 					) : (
 						<ul className="flex flex-col">
 							{shown.map(group => {

@@ -1,11 +1,13 @@
 /**
- * A project's **Pilot**: `POST /api/projects/:id/pilot` starts a new Pilot session in the project, and every step that
- * turns done in a project whose Pilot is not paused wakes that session, resuming it when it ended, so it starts the next
- * free steps. See docs/architecture/projects.md.
+ * A project's **Pilot**: {@link startPilot}, behind `POST /api/projects/pilot`, starts a new Pilot session in the project,
+ * and {@link ProjectPilots} wakes that session, resuming it when it ended, whenever a step of its project turns done or a
+ * step session ends with its step left undone, so it starts the next free steps; once the Pilot session ends, the project
+ * has no Pilot. See docs/architecture/projects.md.
  */
 import { errorText } from "../json";
-import { DEFAULT_PILOT_SESSIONS, freeSteps, openProjects, type PilotStart, type Project, type ProjectChange, type ProjectList, planProgress, stepNumbers, stepSessionsRunning } from "../shared/projects";
-import { newSessionRequest, type NewSessionRequest, type StartResult } from "../shared/sessions";
+import type { ModuleCore } from "../modules";
+import { DEFAULT_PILOT_SESSIONS, freeSteps, openProjects, type PilotStart, type Project, type ProjectChange, type ProjectList, pilotRoom, planProgress, stepNumbers } from "../shared/projects";
+import { newSessionRequest } from "../shared/sessions";
 import { DASHBOARD_PROMPT_PREFIX } from "../shared/transcript";
 
 export interface ProjectPilotsDeps {
@@ -13,14 +15,8 @@ export interface ProjectPilotsDeps {
 	projects(): ProjectList;
 	/** The running sessions' ids. */
 	running(): ReadonlySet<string>;
-	/** Applies a project change and saves it; a refused change throws. */
-	apply(change: ProjectChange): void;
-	/** Starts `request`'s session, as the page's `start` does. */
-	start(request: NewSessionRequest): Promise<StartResult>;
-	/** The session id of live session `instanceId`, once it started. */
-	sessionOf(instanceId: string): string | undefined;
-	/** The Workspace session `sessionId` ran in, `null` when unknown. */
-	workspaceOf(sessionId: string): string | null;
+	/** Applies a project change and writes it now; `false` when the list refuses it or it does not reach the disk. */
+	apply(change: ProjectChange): boolean;
 	/** Sends `text` to session `sessionId` as a follow-up, resuming it when it ended. */
 	prompt(sessionId: string, text: string): Promise<void>;
 	/** Whether this server acts: only the one that owns the unattended work wakes Pilots. */
@@ -34,6 +30,13 @@ interface Seen {
 	paused: boolean | null;
 }
 
+/** A wake queued for a project's Pilot: the steps that turned done, the steps an ended session left undone, and whether the user resumed it. */
+interface Wake {
+	done: string[];
+	freed: string[];
+	resumed: boolean;
+}
+
 /** The first message of a new Pilot session for `project`, which runs at most `maxSessions` step sessions at once. */
 export function pilotKickoff(project: Project, maxSessions: number): string {
 	return [
@@ -43,9 +46,36 @@ export function pilotKickoff(project: Project, maxSessions: number): string {
 		`3. Start one session per step no other step waits on with start_sessions, each with projectId ${project.id}, the step's id in stepIds, its own branch, and the repository the step names as cwd. It starts them without asking the user; keep at most ${maxSessions} step sessions running, and start the rest as running ones finish.`,
 		"4. Step sessions ask you when they are blocked, through a message naming their session id: answer each with resume_session, and ask the user, with ask, only what you cannot settle.",
 		"5. You may add, split, or remove steps as the work shows the need; log every such change with project_update.",
-		"6. The dashboard wakes you with a message whenever a step is done: check the plan's progress then, and start the next free steps.",
+		"6. The dashboard wakes you with a message whenever a step is done, or a step session ends before its step is: check the plan's progress then, and start the next free steps.",
 		"7. Once every step is done, log a summary of the project with project_update, then call end_session.",
 	].join("\n");
+}
+
+/** What starting a Pilot reads of the core: {@link ModuleCore} with its module state narrowed to the projects. */
+export interface PilotCore extends Pick<ModuleCore, "startSession" | "workspaceOf"> {
+	value(id: "projects"): ProjectList;
+	apply(id: "projects", change: ProjectChange): boolean;
+}
+
+/**
+ * Starts a new Pilot session for project `projectId`, joined to it, makes it the project's Pilot keeping the cap the
+ * project had, and turns on the project's done notice, so the bell says when the Pilot finished the plan; a Pilot before
+ * it runs on until it ends.
+ */
+export async function startPilot(core: PilotCore, projectId: string, now: number): Promise<PilotStart> {
+	const project = openProjects(core.value("projects")).find(each => each.id === projectId);
+	if (!project) return { ok: false, error: "No open project has that id." };
+	const cwd = project.workspace ?? project.sessionIds.toReversed().map(id => core.workspaceOf(id)).find(each => each !== null);
+	if (!cwd) return { ok: false, error: "Set the project's Workspace first, so the Pilot knows where to start." };
+	const maxSessions = project.pilot?.maxSessions ?? DEFAULT_PILOT_SESSIONS;
+	const started = await core.startSession(newSessionRequest(cwd, pilotKickoff(project, maxSessions), { projectId }));
+	if (!started.ok) return started;
+	const { sessionId } = started;
+	if (!core.apply("projects", { op: "set-pilot", projectId, pilot: { sessionId, paused: false, maxSessions } }))
+		return { ok: false, error: `The Pilot session ${sessionId} started but could not become the project's Pilot.` };
+	core.apply("projects", { op: "set-notify-when-done", projectId, on: true });
+	core.apply("projects", { op: "log", projectId, at: new Date(now).toISOString(), text: `Started the Pilot, session ${sessionId}.` });
+	return { ok: true, sessionId };
 }
 
 export class ProjectPilots {
@@ -56,33 +86,13 @@ export class ProjectPilots {
 	#seen = new Map<string, Seen>();
 	/** The steps, as `projectId/stepId`, whose turning done woke a Pilot already, so each wakes it once. */
 	#woken = new Set<string>();
-	/** The wakes {@link changed} queued and the next microtask sends, by project id: the steps turned done, and whether the user resumed the Pilot. */
-	#pending = new Map<string, { stepIds: string[]; resumed: boolean }>();
+	/** The wakes the next microtask sends, by project id. */
+	#pending = new Map<string, Wake>();
 
 	constructor(deps: ProjectPilotsDeps) {
 		this.#deps = deps;
 		this.#list = deps.projects();
 		for (const project of this.#list.projects) this.#seen.set(project.id, seenOf(project));
-	}
-
-	/** Starts a new Pilot session for project `projectId`, joined to it, and makes it the project's Pilot; a Pilot before it runs on until it ends. */
-	async start(projectId: string): Promise<PilotStart> {
-		const project = openProjects(this.#deps.projects()).find(each => each.id === projectId);
-		if (!project) return { ok: false, error: "No open project has that id." };
-		const cwd = project.workspace ?? project.sessionIds.toReversed().map(id => this.#deps.workspaceOf(id)).find(each => each !== null);
-		if (!cwd) return { ok: false, error: "Set the project's Workspace first, so the Pilot knows where to start." };
-		const maxSessions = project.pilot?.maxSessions ?? DEFAULT_PILOT_SESSIONS;
-		const result = await this.#deps.start(newSessionRequest(cwd, pilotKickoff(project, maxSessions), { projectId }));
-		if (!result.ok) return { ok: false, error: result.error };
-		const sessionId = this.#deps.sessionOf(result.instanceId);
-		if (!sessionId) return { ok: false, error: "The Pilot session exited as it started." };
-		try {
-			this.#deps.apply({ op: "set-pilot", projectId, pilot: { sessionId, paused: false, maxSessions } });
-			this.#deps.apply({ op: "log", projectId, at: new Date(this.#deps.now()).toISOString(), text: `Started the Pilot, session ${sessionId}.` });
-		} catch (err) {
-			return { ok: false, error: `The Pilot session started but could not become the project's Pilot: ${errorText(err)}` };
-		}
-		return { ok: true, sessionId };
 	}
 
 	/**
@@ -99,19 +109,43 @@ export class ProjectPilots {
 			const now = seenOf(project);
 			this.#seen.set(project.id, now);
 			if (!was || !act || !project.pilot || project.pilot.paused || project.archivedAt !== undefined) continue;
-			const stepIds = [...now.done].filter(id => !was.done.has(id) && !this.#woken.has(`${project.id}/${id}`));
+			const done = [...now.done].filter(id => !was.done.has(id) && !this.#woken.has(`${project.id}/${id}`));
 			const resumed = was.paused === true;
-			if (stepIds.length === 0 && !resumed) continue;
-			for (const id of stepIds) this.#woken.add(`${project.id}/${id}`);
-			const pending = this.#pending.get(project.id);
-			if (pending) {
-				pending.stepIds.push(...stepIds);
-				pending.resumed ||= resumed;
+			if (done.length === 0 && !resumed) continue;
+			for (const id of done) this.#woken.add(`${project.id}/${id}`);
+			this.#queue(project.id, { done, freed: [], resumed });
+		}
+	}
+
+	/**
+	 * Session `sessionId` is ending, and the steps it leaves undone are about to be freed: a project it is the Pilot of has
+	 * no Pilot any more, and an open project whose steps it leaves undone wakes its Pilot, unless paused, as they are free again.
+	 */
+	ended(sessionId: string): void {
+		const at = new Date(this.#deps.now()).toISOString();
+		for (const project of this.#deps.projects().projects) {
+			const { pilot } = project;
+			if (!pilot) continue;
+			if (pilot.sessionId === sessionId) {
+				if (this.#deps.apply({ op: "set-pilot", projectId: project.id, pilot: null })) this.#deps.apply({ op: "log", projectId: project.id, at, text: `The Pilot, session ${sessionId}, ended.` });
 				continue;
 			}
-			if (this.#pending.size === 0) queueMicrotask(() => this.#flush());
-			this.#pending.set(project.id, { stepIds, resumed });
+			const freed = project.steps.flatMap(step => (!step.done && step.sessionId === sessionId ? [step.id] : []));
+			if (freed.length > 0 && !pilot.paused && project.archivedAt === undefined && this.#deps.active()) this.#queue(project.id, { done: [], freed, resumed: false });
 		}
+	}
+
+	/** Adds `wake` to project `projectId`'s queued one, and has the next microtask send every queued wake. */
+	#queue(projectId: string, wake: Wake): void {
+		const pending = this.#pending.get(projectId);
+		if (pending) {
+			pending.done.push(...wake.done);
+			pending.freed.push(...wake.freed);
+			pending.resumed ||= wake.resumed;
+			return;
+		}
+		if (this.#pending.size === 0) queueMicrotask(() => this.#flush());
+		this.#pending.set(projectId, wake);
 	}
 
 	/** Sends each queued wake to its project's Pilot, logging on the project when the Pilot cannot be told. */
@@ -123,13 +157,9 @@ export class ProjectPilots {
 			const project = openProjects(this.#deps.projects()).find(each => each.id === projectId);
 			const pilot = project?.pilot;
 			if (!project || !pilot || pilot.paused) continue;
-			this.#deps.prompt(pilot.sessionId, wakeText(project, wake.stepIds, wake.resumed, running)).catch((err: unknown) => {
+			this.#deps.prompt(pilot.sessionId, wakeText(project, wake, running)).catch((err: unknown) => {
 				console.error(`omp-agents: cannot wake the Pilot of ${project.name}: ${errorText(err)}`);
-				try {
-					this.#deps.apply({ op: "log", projectId, at: new Date(this.#deps.now()).toISOString(), text: `Could not wake the Pilot, session ${pilot.sessionId}: ${errorText(err)}` });
-				} catch (logErr) {
-					console.error(`omp-agents: cannot log on ${project.name}: ${errorText(logErr)}`);
-				}
+				this.#deps.apply({ op: "log", projectId, at: new Date(this.#deps.now()).toISOString(), text: `Could not wake the Pilot, session ${pilot.sessionId}: ${errorText(err)}` });
 			});
 		}
 	}
@@ -137,8 +167,8 @@ export class ProjectPilots {
 
 const seenOf = (project: Project): Seen => ({ done: new Set(project.steps.flatMap(step => (step.done ? [step.id] : []))), paused: project.pilot?.paused ?? null });
 
-/** The message that wakes `project`'s Pilot: the steps `stepIds` done, or the user's resume, and what is left. */
-function wakeText(project: Project, stepIds: readonly string[], resumed: boolean, running: ReadonlySet<string>): string {
+/** The message that wakes `project`'s Pilot: the steps done, the steps freed, or the user's resume, and what is left. */
+function wakeText(project: Project, wake: Wake, running: ReadonlySet<string>): string {
 	const numbers = stepNumbers(project.steps);
 	const named = (ids: readonly string[]) =>
 		ids.flatMap(id => {
@@ -146,16 +176,18 @@ function wakeText(project: Project, stepIds: readonly string[], resumed: boolean
 			return step ? [`${numbers.get(id)} ${step.text} (id ${id})`] : [];
 		});
 	const lines = [`${DASHBOARD_PROMPT_PREFIX} Pilot of project "${project.name}" (id ${project.id}):`];
-	if (resumed) lines.push("The user resumed the Pilot.");
-	const done = named(stepIds);
+	if (wake.resumed) lines.push("The user resumed the Pilot.");
+	const done = named(wake.done);
 	if (done.length > 0) lines.push(`Done: step ${done.join("; ")}.`);
+	const freed = named(wake.freed);
+	if (freed.length > 0) lines.push(`Free again, as its session ended before it was done: step ${freed.join("; ")}.`);
 	const progress = planProgress(project.steps);
 	if (progress.total > 0 && progress.done === progress.total) {
 		lines.push("Every step is done: log a summary of the project with project_update, then call end_session.");
 		return lines.join("\n");
 	}
 	const free = named(freeSteps(project, running).map(step => step.id));
-	const room = Math.max(0, (project.pilot?.maxSessions ?? DEFAULT_PILOT_SESSIONS) - stepSessionsRunning(project, running).size);
+	const room = pilotRoom(project, running);
 	if (free.length === 0) lines.push("No step is free: running sessions hold every step left, so wait for the next message.");
 	else lines.push(`Free steps: ${free.join("; ")}.`, `${room} more step session${room === 1 ? "" : "s"} may run now: start the free steps no other step waits on with start_sessions.`);
 	return lines.join("\n");

@@ -6,7 +6,7 @@ import { checkOutPullRequest } from "../pull-request-checkout";
 import { rebasePullRequest } from "../pull-request-rebase";
 import type { ServedBuild } from "../served-build";
 import type { SettingsSync } from "../settings-sync";
-import type { PilotStart } from "../shared/projects";
+import type { ModuleChanges, ModuleFiles, StoredModuleId } from "../modules";
 import type { StartRequest, StartResult } from "../shared/sessions";
 import type { SourceControl } from "../source-control";
 import type { Terminals } from "../terminals";
@@ -41,6 +41,10 @@ export interface DashboardRouteParts {
 	sessions: LiveSessions;
 	broadcasts: Broadcasts;
 	lists: ListRegistry;
+	/** Every stored module's state, which module routes read. */
+	modules: ModuleFiles;
+	/** Applies a module change and writes it now; `false`, logged, when the state refuses it or it does not reach the disk. */
+	saveModule<I extends StoredModuleId>(id: I, change: ModuleChanges[I]): boolean;
 	workspaces: WorkspacesFile;
 	foreignUsage: ForeignUsage;
 	sourceControl: SourceControl;
@@ -54,8 +58,6 @@ export interface DashboardRouteParts {
 	keepRebased: KeepRebased;
 	reviewDrafts: ReviewDrafts;
 	startSession(request: StartRequest): Promise<StartResult>;
-	/** Starts a new Pilot session for a project, as `POST /api/projects/:id/pilot` asks. */
-	startPilot(projectId: string): Promise<PilotStart>;
 	selfUpdate: SelfUpdate;
 	settingsSync: SettingsSync;
 	activity: ActivityStore;
@@ -82,7 +84,21 @@ export function dashboardRouteEnv(parts: DashboardRouteParts, guards: Guards, bu
 	const { files, sessions, broadcasts, lists, sourceControl, mergeQueue, reviewDrafts, selfUpdate, processWatch, processSettings, resourceHistory } = parts;
 	return {
 		guards,
-		modules: { workspaces: () => parts.workspaceCwds(), startPilot: projectId => parts.startPilot(projectId) },
+		modules: {
+			workspaces: () => parts.workspaceCwds(),
+			async startSession(request) {
+				const result = await parts.startSession(request);
+				if (!result.ok) return { ok: false, error: result.error };
+				const sessionId = sessions.started(result.instanceId)?.sessionId;
+				return sessionId ? { ok: true, sessionId } : { ok: false, error: "The session exited as it started." };
+			},
+			workspaceOf(sessionId) {
+				const saved = files.savedOf(sessionId);
+				return saved ? files.facts.placement.cwdOf(saved.cwd) : (sessions.bySessionId(sessionId)?.cwd ?? null);
+			},
+			value: id => parts.modules[id].value,
+			apply: (id, change) => parts.saveModule(id, change),
+		},
 		sessions: {
 			knownWorkspaces: () => parts.knownWorkspaces(),
 			addedCwds: () => parts.workspaces.value.added,

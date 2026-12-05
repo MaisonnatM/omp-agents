@@ -1,7 +1,10 @@
 /** The Projects module's server half: the project list, the inbox the starter kit's `project_update` leaves changes in, and the route that starts a project's Pilot. See docs/architecture/projects.md. */
 import { join } from "node:path";
+import { isNonEmpty, isObject } from "./json";
 import type { StoredModule } from "./modules";
 import { configDir } from "./paths";
+import { fail } from "./server/http";
+import { startPilot } from "./server/project-pilot";
 import { ProjectsFile } from "./server/projects-file";
 import { ProjectsInbox } from "./server/projects-inbox";
 import { parseProjectChange, type ProjectChange, type ProjectList } from "./shared/projects";
@@ -21,16 +24,13 @@ export const PROJECTS_MODULE: StoredModule<"projects", ProjectList, ProjectChang
 		},
 		inbox: (state, apply, options) => new ProjectsInbox(PROJECTS_INBOX, state, apply, options),
 	},
-	/** `POST /api/projects/<id>/pilot`, with any JSON body, starts a new Pilot session for project `<id>` and answers `PilotStart`. */
+	/** `POST /api/projects/pilot`, with `{ projectId }`, starts a new Pilot session for that project and answers `PilotStart`. */
 	routes: ({ write }, core) => ({
-		"/api/projects/:id/pilot": {
-			POST: (req, server) => {
-				const [, , , id] = new URL(req.url).pathname.split("/");
-				return write(
-					() => null,
-					() => core.startPilot(decodeURIComponent(id ?? "")),
-				)(req, server);
-			},
+		"/api/projects/pilot": {
+			POST: write(
+				body => (isObject(body) && isNonEmpty(body.projectId) ? body.projectId : fail(400, "Name the project as projectId.")),
+				projectId => startPilot(core, projectId, Date.now()),
+			),
 		},
 	}),
 };

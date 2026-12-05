@@ -31,7 +31,7 @@ A `ServerModule` has an `id` and four optional parts.
 - `store`: a `ModuleStore`, the state kept in one file.
   `open()` reads the file into a `ModuleFile`, `parse` checks a change a page sent, and `inbox` drains the changes an agent's tool leaves in a directory.
 - `join`: what every session the dashboard starts joins with, such as the omp extension that gives it the module's tool.
-- `routes`: the module's own `/api/*` routes, built from the core's `RouteKit` and a `ModuleCore`, what they read of the core: the workspaces the page shows.
+- `routes`: the module's own `/api/*` routes, built from the core's `RouteKit` and a `ModuleCore`, what they read of the core and act through: the workspaces the page shows, a new session's start as the page's `start` does it, the Workspace a session ran in, and the stored modules' state, read and changed.
 - `shipped`: the files `scripts/build-desktop-artifact.ts` bundles into a packaged app.
 
 The core reads these through `openModules`, `parseModuleChange`, `moduleInboxes`, `moduleJoins`, `moduleRoutes`, and `SHIPPED_FILES`.

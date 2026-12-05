@@ -5,9 +5,9 @@ import { briefText, findDecision, findProject, findStep, listText, MAX_LOG, MAX_
 type Same<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;
 
 describe("the kit's copy of the dashboard's project list", () => {
-	test("keeps the dashboard's project shape, its changes, and its length limits", () => {
+	test("keeps the dashboard's project shape, its changes less set-pilot, which the inbox refuses, and its length limits", () => {
 		const sameProject: Same<Project, Omit<DashboardProject, "createdAt">> = true;
-		const sameChange: Same<ProjectChange, DashboardChange> = true;
+		const sameChange: Same<ProjectChange, Exclude<DashboardChange, { op: "set-pilot" }>> = true;
 		expect([sameProject, sameChange]).toEqual([true, true]);
 		expect([MAX_NAME, MAX_TEXT, MAX_LOG]).toEqual([MAX_PROJECT_NAME, MAX_PROJECT_TEXT, MAX_PROJECT_LOG]);
 	});
@@ -22,9 +22,6 @@ describe("the kit's copy of the dashboard's project list", () => {
 			{ op: "delete", projectId: "p3" },
 			{ op: "set-workspace", projectId: "p1", workspace: "/code/api" },
 			{ op: "set-workspace", projectId: "p2", workspace: null },
-			{ op: "set-pilot", projectId: "p1", pilot: { sessionId: "a", paused: false, maxSessions: 4 } },
-			{ op: "set-pilot", projectId: "p2", pilot: { sessionId: "b", paused: true, maxSessions: 2 } },
-			{ op: "set-pilot", projectId: "p2", pilot: null },
 			{ op: "join", projectId: "p1", sessionId: "a" },
 			{ op: "join", projectId: "p2", sessionId: "a" },
 			{ op: "join", projectId: "p1", sessionId: "b" },
