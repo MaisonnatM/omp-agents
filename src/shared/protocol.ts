@@ -146,6 +146,8 @@ export type ClientMsg =
 	| { t: "end"; instanceId: string }
 	/** The page shows live session `instanceId` in a focused window, so its roster row's `unread` turn is read. */
 	| { t: "read"; instanceId: string }
+	/** Remove the status a program outside the dashboard's terminals reported under `id`; every socket then gets the statuses as they are after. */
+	| { t: "clear-program-status"; id: string }
 	/** Start a dashboard session. `reqId` counts per page and comes back with the answer. */
 	| ({ t: "start"; reqId: number } & StartRequest)
 	/** Resume each of these past sessions, as `start` with `resume` does. `reqId` counts per page and comes back with the answer. */

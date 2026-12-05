@@ -1,6 +1,6 @@
 /** One terminal tab and its lifecycle: how its shell moves from starting through closing to gone. */
 import type { TerminalInfo } from "../../../src/shared/terminals";
-import type { TabProgramStatus } from "../../../src/shared/program-status";
+import type { ProgramStatus } from "../../../src/shared/program-status";
 
 /**
  * Where a tab's shell is. `starting`: the server has yet to open the new shell. `connected`: the server opened or
@@ -18,7 +18,7 @@ export interface Tab {
 	target: { id: string } | { cwd: string };
 	state: TerminalTabState;
 	/** The root status a program in the shell reported, until it clears, its shell goes, or you look at a finished one. */
-	status: TabProgramStatus | null;
+	status: ProgramStatus | null;
 }
 
 /** What happens to a tab's shell: its socket reports the shell, the user closes the tab, or its socket closes, after the shell exited or not. */
@@ -28,7 +28,7 @@ export type ShellEvent = { t: "opened"; terminal: TerminalInfo } | { t: "close" 
  * What happens to a tab: a shell event, a program's root status or its reset (`null`), arriving while the tab shows in
  * the open panel (`seen`) or not, or the tab coming to show there.
  */
-export type TabEvent = ShellEvent | { t: "status"; status: TabProgramStatus | null; seen: boolean } | { t: "seen" };
+export type TabEvent = ShellEvent | { t: "status"; status: ProgramStatus | null; seen: boolean } | { t: "seen" };
 
 export const newTab = (cwd: string): Tab => ({ key: crypto.randomUUID(), target: { cwd }, state: { phase: "starting" }, status: null });
 

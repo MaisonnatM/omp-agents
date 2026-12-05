@@ -19,6 +19,14 @@ export async function answer(run: () => Promise<unknown>, refuse?: (err: unknown
 	}
 }
 
+/** `req`'s body as UTF-8 text, or a 413 when it is over `max` bytes, by its `Content-Length` or as read. */
+export async function cappedText(req: Request, max: number): Promise<string | Response> {
+	const tooLarge = (): Response => fail(413, `The body is over ${max / 1024} KiB`);
+	if (Number(req.headers.get("content-length") ?? 0) > max) return tooLarge();
+	const body = await req.arrayBuffer();
+	return body.byteLength > max ? tooLarge() : new TextDecoder().decode(body);
+}
+
 /**
  * Runs `run`, which calls `step` as each of its steps starts. Until the first, it answers as {@link answer} does, so a
  * refusal keeps its status; from then on the answer is NDJSON: a `{ step }` line for each, then one `{ done }` line with

@@ -1,9 +1,10 @@
 /**
- * The Inbox page: the sessions waiting on you and the pull requests where it is your move, listed on the left, the open
- * one read and answered on the right. **Filter** narrows the list; Done and Snooze take an item out and open the next one.
+ * The Inbox page: the sessions waiting on you, the pull requests where it is your move, and the programs outside the
+ * dashboard that are blocked, failed, or done, listed on the left, the open one read and answered on the right. **Filter** narrows the list; Done and Snooze take an item out and open the next one.
  */
 import { IconCheckmark1, IconClockSnooze, IconFolder1, IconInboxChecked, IconLayersTwo, IconSquareArrowTopRight } from "central-icons";
 import { useEffect, useMemo, useRef, useState } from "react";
+import type { ProgramRecord } from "../../../src/shared/program-status";
 import { hashForSession, type LiveView, type RosterHost } from "../../../src/shared/sessions";
 import type { Workspace } from "../../../src/shared/workspaces";
 import { SizeProvider } from "@/lib/size-context";
@@ -16,6 +17,7 @@ import { type ModelList, UNREAD } from "../../reads";
 import { hashForPullRequests } from "../../routing";
 import { useShortcuts } from "../../shortcuts";
 import type { Inbox } from "../../use-inbox";
+import { Age } from "../age";
 import { useDashboardActions } from "../dashboard-context";
 import { DisplayButton, ListFilterBar, NothingMatches, setField } from "../list-filter-bar";
 import { BarButton, CH_CLOSE, CH_NEXT, CH_PREVIOUS, DetailBar, ListSplit } from "../list-split";
@@ -23,10 +25,11 @@ import { Header } from "../page-header";
 import { ViewConversation } from "../pane";
 import type { PullRequestDetailTab } from "../pull-requests/pr-details";
 import { PullRequestDetails, usePullRequestCopyShortcuts } from "../pull-requests/pr-page";
+import { programStatusSummary } from "../terminal/program-status";
 import { InboxActions } from "./actions";
 import { InboxRow } from "./row";
 
-const KIND_LABELS: Record<InboxItem["kind"], string> = { session: "Sessions", "pull-request": "Pull requests" };
+const KIND_LABELS: Record<InboxItem["kind"], string> = { session: "Sessions", "pull-request": "Pull requests", program: "Programs" };
 
 interface InboxPageProps {
 	/** The Inbox the app computes once, which the sidebar's count shares. */
@@ -76,7 +79,7 @@ export function InboxPage({ inbox: { items: waiting, withSnoozed: snoozedToo, ma
 			icon: IconLayersTwo,
 			control: "inbox.filter.kind",
 			noun: "types",
-			options: inboxOptions<InboxItem["kind"]>(items, ["session", "pull-request"], filter.kinds, item => item.kind, kind => KIND_LABELS[kind]),
+			options: inboxOptions<InboxItem["kind"]>(items, ["session", "pull-request", "program"], filter.kinds, item => item.kind, kind => KIND_LABELS[kind]),
 			checked: filter.kinds,
 			onChecked: kinds => set({ kinds }),
 		}),
@@ -141,6 +144,10 @@ export function InboxPage({ inbox: { items: waiting, withSnoozed: snoozedToo, ma
 	const archive = async (item: InboxItem): Promise<void> => {
 		if (item.kind === "session" && (await end(item.host.instanceId)) && item.key === open?.key) settle(item, () => {});
 	};
+	/** Removes `item`'s program status from the dashboard, opening the item after it. */
+	const clear = (item: InboxItem): void => {
+		if (item.kind === "program") settle(item, () => send({ t: "clear-program-status", id: item.record.id }));
+	};
 	useShortcuts({
 		inboxNext: () => step(1),
 		inboxPrevious: () => step(-1),
@@ -185,7 +192,7 @@ export function InboxPage({ inbox: { items: waiting, withSnoozed: snoozedToo, ma
 						<li key={item.key} className="group relative">
 							<InboxRow item={item} open={item === open} unread={isUnread(item, marks)} rows={rows} onOpen={() => setOpenKey(item.key)} />
 							<div className="absolute top-1.5 right-2 flex items-center gap-0.5 opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 has-[[aria-expanded=true]]:opacity-100">
-								<InboxActions item={item} onArchive={() => void archive(item)} />
+								<InboxActions item={item} onArchive={() => void archive(item)} onClear={() => clear(item)} />
 							</div>
 						</li>
 					))}
@@ -196,18 +203,18 @@ export function InboxPage({ inbox: { items: waiting, withSnoozed: snoozedToo, ma
 
 	return (
 		<div className="flex h-full min-h-0 flex-1 flex-col">
-			<Header title="Inbox" meta="The sessions waiting on you and the pull requests where it is your move" />
+			<Header title="Inbox" meta="The sessions waiting on you, the pull requests where it is your move, and the programs that stopped or finished" />
 			<div className="min-h-0 flex-1">
 				<ListSplit
 					widthKey="omp-agents.inbox-list-width"
 					resizeLabel="Resize the Inbox list"
 					detailLabel="Open item"
 					defaultWidth={400}
-					empty={loaded ? { icon: IconInboxChecked, title: "Nothing needs you", hint: "Sessions that ask or finish, and pull requests where it is your move, show here." } : { icon: IconInboxChecked, title: "Loading", hint: "Reading your sessions and pull requests." }}
+					empty={loaded ? { icon: IconInboxChecked, title: "Nothing needs you", hint: "Sessions that ask or finish, pull requests where it is your move, and programs that stop or finish show here." } : { icon: IconInboxChecked, title: "Loading", hint: "Reading your sessions and pull requests." }}
 					list={list}
 					detail={
 						open && (
-							<section key={open.key} aria-label={open.kind === "session" ? "Session" : `Pull request #${open.pr.number}`} className="flex h-full min-h-0 flex-col">
+							<section key={open.key} aria-label={sectionLabel(open)} className="flex h-full min-h-0 flex-col">
 								<DetailBar
 									leading={leadingOf(open)}
 									previous={{ label: "Previous item", icon: CH_PREVIOUS, shortcut: "inboxPrevious", onClick: listed[before] ? () => step(-1) : undefined }}
@@ -216,17 +223,21 @@ export function InboxPage({ inbox: { items: waiting, withSnoozed: snoozedToo, ma
 								>
 									<BarButton action={{ label: "Snooze for an hour", icon: <IconClockSnooze />, shortcut: "inboxSnooze", control: "inbox.snooze", onClick: () => snooze(open) }} />
 									<BarButton action={{ label: "Done", icon: <IconCheckmark1 />, shortcut: "inboxDone", control: "inbox.done", onClick: () => done(open) }} />
-									<InboxActions item={open} onArchive={() => void archive(open)} menu />
-									<BarButton
-										action={
-											open.kind === "session"
-												? { label: "Open session", icon: <IconSquareArrowTopRight />, href: hashForSession(open.host.sessionId) }
-												: { label: "Open in Pull requests", icon: <IconSquareArrowTopRight />, href: hashForPullRequests(open.pr) }
-										}
-									/>
+									<InboxActions item={open} onArchive={() => void archive(open)} onClear={() => clear(open)} menu />
+									{open.kind !== "program" && (
+										<BarButton
+											action={
+												open.kind === "session"
+													? { label: "Open session", icon: <IconSquareArrowTopRight />, href: hashForSession(open.host.sessionId) }
+													: { label: "Open in Pull requests", icon: <IconSquareArrowTopRight />, href: hashForPullRequests(open.pr) }
+											}
+										/>
+									)}
 								</DetailBar>
 								{open.kind === "session" ? (
 									<SessionReader host={open.host} lastHost={lastHosts.get(open.host.instanceId) ?? null} models={models.get(open.host.instanceId) ?? UNREAD} workspaces={workspaces} />
+								) : open.kind === "program" ? (
+									<ProgramReader record={open.record} />
 								) : (
 									<PullRequestReader hosts={hosts} item={open} />
 								)}
@@ -239,10 +250,48 @@ export function InboxPage({ inbox: { items: waiting, withSnoozed: snoozedToo, ma
 	);
 }
 
-/** The reader's bar names where the item lives: the session's Workspace and branch, or the pull request's repository and branch. */
+/** The reader's bar names where the item lives: the session's Workspace and branch, the pull request's repository and branch, or a program's id. */
 function leadingOf(item: InboxItem): string {
+	if (item.kind === "program") return item.record.id;
 	const branch = item.kind === "session" ? item.host.branch?.name : item.pr.head;
 	return branch ? `${placeOf(item)} · ${branch}` : placeOf(item);
+}
+
+/** What the reader's region is called for a screen reader. */
+function sectionLabel(item: InboxItem): string {
+	switch (item.kind) {
+		case "session":
+			return "Session";
+		case "pull-request":
+			return `Pull request #${item.pr.number}`;
+		case "program":
+			return "Program";
+		default: {
+			const unhandled: never = item;
+			return unhandled;
+		}
+	}
+}
+
+/** A program's status as it last reported it: its state in words, its whole message, and the record it reported under. */
+function ProgramReader({ record }: { record: ProgramRecord }) {
+	return (
+		<div className="min-h-0 flex-1 overflow-y-auto px-6 py-5">
+			<h2 className="text-base font-medium text-pretty">{record.app ?? record.id}</h2>
+			<p className="mt-1 text-sm text-muted-foreground">{programStatusSummary({ state: record.state, ...(record.kind && { kind: record.kind }), ...(record.progress !== undefined && { progress: record.progress }) })}</p>
+			{record.msg && <p className="mt-4 max-w-prose text-sm whitespace-pre-wrap break-words">{record.msg}</p>}
+			<dl className="mt-6 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-xs">
+				<dt className="text-muted-foreground">Record</dt>
+				<dd className="font-mono break-all">{record.id}</dd>
+				<dt className="text-muted-foreground">Program</dt>
+				<dd>{record.app ?? "Not named"}</dd>
+				<dt className="text-muted-foreground">Last report</dt>
+				<dd>
+					<Age at={record.at} exact className="tabular-nums" />
+				</dd>
+			</dl>
+		</div>
+	);
 }
 
 interface SessionReaderProps {

@@ -194,6 +194,12 @@ describe("parseClientMsg", () => {
 		expect(change({ op: "drop-continue", sessionId: "s1" })).toBeNull();
 	});
 
+	test("clear-program-status takes a record id and refuses a blank or missing one", () => {
+		expect(msg({ t: "clear-program-status", id: "ci/web", extra: 1 })).toEqual({ t: "clear-program-status", id: "ci/web" });
+		expect(msg({ t: "clear-program-status", id: "" })).toBeNull();
+		expect(msg({ t: "clear-program-status" })).toBeNull();
+	});
+
 	test("pin takes one or more session ids to pin or unpin, and refuses an empty list, an unknown op, or a blank id", () => {
 		const change = (value: unknown) => msg({ t: "pin", change: value });
 		expect(change({ op: "pin", sessionIds: ["s1", "s2"], extra: 1 })).toEqual({ t: "pin", change: { op: "pin", sessionIds: ["s1", "s2"] } });

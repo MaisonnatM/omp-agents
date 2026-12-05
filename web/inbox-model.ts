@@ -1,6 +1,10 @@
-/** The Inbox: the live sessions that wait on you and the pull requests whose move is yours, in the order you answer them, less the ones you marked done or snoozed. */
+/**
+ * The Inbox: the live sessions that wait on you, the pull requests whose move is yours, and the programs outside the
+ * dashboard that are blocked, failed, or done, in the order you answer them, less the ones you marked done or snoozed.
+ */
 import { isNumber, isObject, isTexts, parseJson } from "../src/json";
 import { prKey, type PullRequestSummary, type RepoPullRequests } from "../src/shared/github";
+import type { ProgramRecord, ProgramState } from "../src/shared/program-status";
 import { agentOn, type MoveId, moveOf, YOUR_MOVES } from "../src/shared/moves";
 import { type RosterHost, stopOf, worksOn } from "../src/shared/sessions";
 import { workspaceName } from "../src/shared/workspaces";
@@ -11,11 +15,18 @@ import { groupOf, MOVES } from "./pull-requests-model";
 /**
  * One thing waiting on you. A session carries the pull request it asks you about, whose move is **Answer**, so that
  * pull request shows once, in the session's row. `key` names the item and what it waits on, so a new question or
- * another move on the same pull request is a new item. `since` is when it started waiting, in ms since the epoch.
+ * another move on the same pull request is a new item. A program names its record and its state, so it shows again
+ * once it moves to another one. `since` is when it started waiting, in ms since the epoch.
  */
 export type InboxItem =
 	| { kind: "session"; key: string; host: RosterHost; wait: Wait; pr: PullRequestSummary | null; since: number }
-	| { kind: "pull-request"; key: string; pr: PullRequestSummary; move: MoveId; since: number };
+	| { kind: "pull-request"; key: string; pr: PullRequestSummary; move: MoveId; since: number }
+	| { kind: "program"; key: string; record: ProgramRecord & { state: ProgramWait }; since: number };
+
+/** The states a program reports that the Inbox lists: it waits on you, it failed, or it finished. */
+export type ProgramWait = Extract<ProgramState, "blocked" | "error" | "done">;
+
+const isProgramWait = (record: ProgramRecord): record is ProgramRecord & { state: ProgramWait } => record.state === "blocked" || record.state === "error" || record.state === "done";
 
 /**
  * What this browser keeps of the Inbox, each by item key: the items you opened, which lose their unread dot, the ones
@@ -34,25 +45,57 @@ export const NO_MARKS: InboxMarks = { opened: [], done: [], snoozed: {}, seen: {
 /** How long Snooze hides an item. */
 export const SNOOZE_MS = 60 * 60 * 1000;
 
-/** The ranks, lowest first: questions, then your pull requests by move, then bare waits, then finished turns. */
-const RANKS: readonly string[] = ["ask", ...YOUR_MOVES, "input", "turn"];
+/** What an item waits on: its session's wait, its pull request's move, or its program's state. */
+export type InboxStatus = Wait["kind"] | MoveId | ProgramWait;
+
+/** The ranks, lowest first: questions and blocked or failed programs, then your pull requests by move, then bare waits, then finished turns and programs. */
+const RANKS: readonly InboxStatus[] = ["ask", "blocked", "error", ...YOUR_MOVES, "input", "turn", "done"];
 
 /** Every status **Filter** offers, in rank order, so the menu lists each one even while no item holds it. */
-export const EVERY_STATUS = RANKS as readonly (Wait["kind"] | MoveId)[];
+export const EVERY_STATUS = RANKS;
 
-/** What `item` waits on: its session's wait, or its pull request's move; the value **Status** filters by. */
-export const statusKey = (item: InboxItem): Wait["kind"] | MoveId => (item.kind === "pull-request" ? item.move : item.wait.kind);
+/** What `item` waits on: its session's wait, its pull request's move, or its program's state; the value **Status** filters by. */
+export function statusKey(item: InboxItem): InboxStatus {
+	switch (item.kind) {
+		case "session":
+			return item.wait.kind;
+		case "pull-request":
+			return item.move;
+		case "program":
+			return item.record.state;
+		default: {
+			const unhandled: never = item;
+			return unhandled;
+		}
+	}
+}
 
-const WAIT_LABELS: Record<string, string> = { ask: "Asks you", input: "Waiting for you", turn: "Finished" };
+const WAIT_LABELS: Record<string, string> = { ask: "Asks you", input: "Waiting for you", turn: "Finished", blocked: "Blocked", error: "Failed", done: "Done" };
 
-/** The word for status `key`: what a session waits on, or a pull request's move. */
+/** The word for status `key`: what a session waits on, a pull request's move, or a program's state. */
 export const statusName = (key: string): string => WAIT_LABELS[key] ?? MOVES[key as MoveId]?.label ?? key;
 
 /** The status word of `item`'s badge. */
 export const statusLabel = (item: InboxItem): string => statusName(statusKey(item));
 
-/** Where `item` lives: its session's Workspace, or its pull request's repository. */
-export const placeOf = (item: InboxItem): string => (item.kind === "session" ? workspaceName((item.host.workspace ?? item.host).cwdDisplay) : item.pr.repo);
+/** Where a program outside the dashboard lives, as **Workspace or repository** lists it. */
+export const PROGRAMS_PLACE = "Other programs";
+
+/** Where `item` lives: its session's Workspace, its pull request's repository, or {@link PROGRAMS_PLACE} for a program. */
+export function placeOf(item: InboxItem): string {
+	switch (item.kind) {
+		case "session":
+			return workspaceName((item.host.workspace ?? item.host).cwdDisplay);
+		case "pull-request":
+			return item.pr.repo;
+		case "program":
+			return PROGRAMS_PLACE;
+		default: {
+			const unhandled: never = item;
+			return unhandled;
+		}
+	}
+}
 
 const rankOf = (item: InboxItem): number => RANKS.indexOf(statusKey(item));
 
@@ -64,13 +107,14 @@ function inboxWait(host: RosterHost): Wait | null {
 }
 
 /**
- * Every item waiting on you among `hosts`, the live sessions, and `repos`, the pull request list, in rank order, newest
- * first within a rank. A pull request is yours when it sits in **Your move**, as its list shows it, and no live session
- * works on it: that session's own row speaks for it. A finished turn stays
- * once read, until Done or the next turn. `seenAt` says when a question or a bare wait was first seen, which the roster
- * does not carry; a finished turn knows its own time.
+ * Every item waiting on you among `hosts`, the live sessions, `repos`, the pull request list, and `programs`, the
+ * records programs outside the dashboard report, in rank order, newest first within a rank. A pull request is yours
+ * when it sits in **Your move**, as its list shows it, and no live session works on it: that session's own row speaks
+ * for it. A finished turn stays once read, until Done or the next turn. A program shows while it is blocked, failed, or
+ * done, dated by its last report. `seenAt` says when a question or a bare wait was first seen, which the roster does
+ * not carry; a finished turn knows its own time.
  */
-export function inboxItems(hosts: RosterHost[], repos: readonly RepoPullRequests[], seenAt: (key: string) => number): InboxItem[] {
+export function inboxItems(hosts: RosterHost[], repos: readonly RepoPullRequests[], programs: readonly ProgramRecord[], seenAt: (key: string) => number): InboxItem[] {
 	const agent = agentOn(hosts);
 	const items: InboxItem[] = [];
 	const answers: PullRequestSummary[] = [];
@@ -90,6 +134,7 @@ export function inboxItems(hosts: RosterHost[], repos: readonly RepoPullRequests
 		const pr = answers.find(answer => worksOn(host, { kind: "pull-request", pr: answer })) ?? null;
 		items.push({ kind: "session", key, host, wait, pr, since: wait.kind === "turn" ? wait.turn.at : seenAt(key) });
 	}
+	for (const record of programs) if (isProgramWait(record)) items.push({ kind: "program", key: `program:${record.id}/${record.state}`, record, since: record.at });
 	return items.sort((a, b) => rankOf(a) - rankOf(b) || b.since - a.since);
 }
 

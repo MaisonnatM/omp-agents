@@ -19,14 +19,14 @@ import { ompSandboxes } from "../omp/isolation";
 import { keptSessions } from "../omp/rpc";
 import { renameSessionFile } from "../omp/sessions";
 import { listPrice, stopStats } from "../omp/stats";
-import { activityDb, displayPath, endedWorktreesFile, foldCheckpointsDb, HOME, interruptedFile, machineFile, noticesFile, oldWorkspacesFile, pinsFile, preferencesFile, privateSessionsDir, processesFile, projectTrustFile, resourcesDir, reviewDraftsFile, routinesFile, scheduledFile, sessionEndInboxDir, sessionEndsFile, serverLockFile, settingsSyncFile, settingsSyncRepo, sourceControlFile, threadsFile, watchedSessionsFile, workspaceFor, workspacesFile } from "../paths";
+import { activityDb, displayPath, endedWorktreesFile, foldCheckpointsDb, HOME, interruptedFile, machineFile, noticesFile, oldWorkspacesFile, pinsFile, preferencesFile, privateSessionsDir, processesFile, projectTrustFile, resourcesDir, reviewDraftsFile, routinesFile, scheduledFile, sessionEndInboxDir, sessionEndsFile, serverLockFile, settingsSyncFile, settingsSyncRepo, sourceControlFile, threadsFile, watchedSessionsFile, workspacesFile } from "../paths";
 import { type ModuleChanges, moduleJoins, openModules, type StoredModuleId } from "../modules";
 import { listReviewComments, listReviews, postReview, readReviewTarget, viewerLogin } from "../pull-request-review";
 import { worktreeAt } from "../git";
 import type { ServedBuild } from "../served-build";
 import { SourceControl } from "../source-control";
 import { SettingsSync, syncStores, thisMachine } from "../settings-sync";
-import { listedRoutines, watchedKinds } from "../routines";
+import { watchedKinds } from "../routines";
 import { SESSION_FORMATS } from "../session-formats";
 import type { EndCause, ScheduledCheck, StartRequest, StartResult, View } from "../shared/sessions";
 import { nextSendTo } from "../shared/scheduled";
@@ -40,6 +40,7 @@ import type { Guards } from "./http";
 import { InterruptedSessions } from "./interrupted";
 import { WatchedSessions } from "./watched-sessions";
 import { IsolationSweep } from "./isolation-sweep";
+import { dashboardLists } from "./dashboard-lists";
 import { ListRegistry } from "./list-registry";
 import { LiveSessions, type SessionUpdate } from "./live-sessions";
 import { focusFile, HeavyFocus } from "./heavy-focus";
@@ -132,8 +133,14 @@ export class Dashboard {
 	readonly #admit = (dir: string): Promise<void> => this.#projectTrust.admit(dir);
 	readonly #onLiveUpdate: (instanceId: string, update: SessionUpdate) => void;
 	readonly #takeOver: () => void;
-	readonly #moves = new SessionMoves({ session: instanceId => this.#sessions.started(instanceId), admit: this.#admit });
-	readonly #waits = new SessionWaits({ hosts: () => this.#sessions.rows(this.#files.factsOf), reply: sessionId => this.#sessions.lastReply(sessionId, this.#files.pathOf) });
+	readonly #moves = new SessionMoves({
+		session: instanceId => this.#sessions.started(instanceId),
+		admit: this.#admit,
+	});
+	readonly #waits = new SessionWaits({
+		hosts: () => this.#sessions.rows(this.#files.factsOf),
+		reply: sessionId => this.#sessions.lastReply(sessionId, this.#files.pathOf),
+	});
 	readonly #followUps = new SessionFollowUps({
 		hosts: () => this.#sessions.rows(this.#files.factsOf),
 		schedule: change => this.#lists.apply("scheduled", change),
@@ -274,30 +281,15 @@ export class Dashboard {
 			}),
 			() => this.#broadcasts.pushList("notices"),
 		));
-		const lists = (this.#lists = new ListRegistry({
-			routines: {
-				// Only the server that runs routines holds their queued runs, so only its pages hear why. A run's output stays out: the Routines page reads it over HTTP.
-				msg: () => ({ t: "routines", routines: listedRoutines(routines.value), held: ownerLock.held ? this.#runner.held() : null }),
-				apply: change => routines.apply(change, Date.now()),
-			},
-			scheduled: { msg: () => ({ t: "scheduled", sends: scheduled.value }), apply: change => scheduled.apply(change, Date.now()) },
-			workspaces: {
-				msg: () => {
-					const [added, hidden] = [workspaces.value.added, workspaces.value.hidden].map(cwds => cwds.map(workspaceFor));
-					return { t: "workspaces", list: { added, hidden } };
-				},
-				apply: change => workspaces.apply(change),
-			},
-			"project-trust": { msg: () => ({ t: "project-trust", projects: this.#projectTrust.projects() }), apply: change => this.#projectTrust.apply(change) },
-			pins: { msg: () => ({ t: "pins", sessionIds: this.#pins.value }), apply: change => this.#pins.apply(change) },
-			preferences: { msg: () => ({ t: "preferences", values: this.#preferences.value }), apply: change => this.#preferences.apply(change) },
-			notices: { msg: () => ({ t: "notices", list: notices.list }) },
-			merges: { msg: () => ({ t: "merges", list: [...this.#mergeQueue.list] }) },
-			jobs: { msg: () => ({ t: "jobs", jobs: this.#sessions.jobs() }) },
-			"review-drafts": { msg: () => ({ t: "review-drafts", list: this.#reviewDrafts.list }), apply: edit => this.#reviewDrafts.edit(edit) },
-			threads: { msg: () => ({ t: "threads", list: [...this.#threads.list] }) },
-			"program-statuses": { msg: () => ({ t: "program-statuses", list: this.#programStatuses.list }) },
-		}, modules, kind => this.#broadcasts.pushList(kind)));
+		const lists = (this.#lists = new ListRegistry(
+			dashboardLists({
+				routines, scheduled, workspaces, notices, sessions, projectTrust: this.#projectTrust, pins: this.#pins, preferences: this.#preferences,
+				reviewDrafts: this.#reviewDrafts, threads: this.#threads, programStatuses: this.#programStatuses, merges: () => this.#mergeQueue.list,
+				held: () => (ownerLock.held ? this.#runner.held() : null),
+			}),
+			modules,
+			kind => this.#broadcasts.pushList(kind),
+		));
 		const past = () => {
 			const live = sessions.sessionIds();
 			// Telling the ends which sessions run first forgets the cause of one that runs again.
@@ -517,6 +509,7 @@ export class Dashboard {
 			markRead(instanceId) {
 				if (sessions.markRead(instanceId)) broadcasts.rosterChanged();
 			},
+			clearProgramStatus: id => this.#programStatuses.apply({ id, status: null, app: null }),
 			stoppedMidTurn: sessionId => interrupted.stoppedMidTurn(sessionId),
 			cancelContinue: sessionId => autoContinue.cancel(sessionId),
 			sendScheduledNow: id => scheduledRunner.sendNow(id),
@@ -542,8 +535,8 @@ export class Dashboard {
 		});
 	}
 
-	/** The HTTP API over this dashboard, admitted by `guards`; `build` is what the server serves. */
-	routes(guards: Guards, build: ServedBuild, phoneAccess: PhoneAccessRoutesEnv): Routes {
+	/** The HTTP API over this dashboard, admitted by `guards`; `build` is what the server serves, `programStatusToken` what a program outside its terminals reports its status with. */
+	routes(guards: Guards, build: ServedBuild, phoneAccess: PhoneAccessRoutesEnv, programStatusToken: string): Routes {
 		return createRoutes(
 			dashboardRouteEnv(
 				{
@@ -575,6 +568,7 @@ export class Dashboard {
 					keepRebased: this.#prFollowers.keepRebased,
 					routineHooks: routineHooks(this.#routines, () => this.#ownerLock.held, this.#runner, sessionId => this.#sessions.lastReply(sessionId, this.#files.pathOf)),
 					programStatuses: this.#programStatuses,
+					programStatusToken,
 				},
 				guards,
 				build,

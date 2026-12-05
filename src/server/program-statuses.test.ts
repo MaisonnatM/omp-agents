@@ -26,7 +26,6 @@ test("a report keeps its status by id, the latest first, and a reset removes it"
 	expect(changes()).toBe(4);
 	statuses.apply({ id: "missing", status: null, app: null });
 	expect(changes()).toBe(4);
-	statuses.apply({ id: "ci/web", status: null, app: null });
 });
 
 test("a record no report renewed for a day expires", () => {
@@ -45,5 +44,4 @@ test("a record no report renewed for a day expires", () => {
 	at(PROGRAM_STATUS_KEPT_MS + 1000);
 	statuses.apply({ id: "next", status: { state: "idle" }, app: null });
 	expect(statuses.list.map(record => record.id)).toEqual(["next"]);
-	statuses.apply({ id: "next", status: null, app: null });
 });

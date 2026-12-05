@@ -1,5 +1,6 @@
 /** A row of the Inbox list: what waits on you, how long it has, and why. */
 import type { MoveId } from "../../../src/shared/moves";
+import type { ProgramStatus } from "../../../src/shared/program-status";
 import { Badge } from "@/components/ui/badge";
 import { activityControl } from "../../activity";
 import { cn } from "@/lib/utils";
@@ -9,6 +10,8 @@ import { PAGE_ICON } from "../../page-icons";
 import { reason } from "../../pull-requests-model";
 import { Age } from "../age";
 import { PersonPicture, STATE_ICON } from "../pull-requests/avatars";
+import { StatusDot } from "../status-dot";
+import { programDotStatus, programStatusSummary } from "../terminal/program-status";
 
 /** A status word's badge: its hue, one per kind so the list reads at a glance, and `strong` for the urgent ones. */
 interface Tone {
@@ -19,6 +22,7 @@ interface Tone {
 const ASKS: Tone = { hue: "var(--warning)", strong: true };
 const WAITING: Tone = { hue: "var(--aui-cyan)" };
 const FINISHED: Tone = { hue: "var(--aui-teal)" };
+const PROGRAM_TONE: Record<"blocked" | "error" | "done", Tone> = { blocked: ASKS, error: { hue: "var(--destructive)", strong: true }, done: FINISHED };
 
 /** The moves an Inbox row can show, each with its own hue. */
 const MOVE_TONE: Partial<Record<MoveId, Tone>> = {
@@ -33,6 +37,7 @@ const MOVE_TONE: Partial<Record<MoveId, Tone>> = {
 /** What `item` waits on: the badge tone its status word takes, and why, in a few words. */
 function statusOf(item: InboxItem): { tone?: Tone; why: string } {
 	if (item.kind === "pull-request") return { tone: MOVE_TONE[item.move], why: reason(item.pr, item.move) };
+	if (item.kind === "program") return { tone: PROGRAM_TONE[item.record.state], why: item.record.msg?.split("\n")[0]?.trim() || programStatusSummary(item.record) };
 	const { wait, pr } = item;
 	const about = pr ? `#${pr.number} · ` : "";
 	if (wait.kind === "ask") return { tone: ASKS, why: `${about}${wait.request.title}` };
@@ -51,7 +56,6 @@ interface InboxRowProps {
 
 export function InboxRow({ item, open, unread, rows, onOpen }: InboxRowProps) {
 	const { tone, why } = statusOf(item);
-	const [KindIcon, kindTone, kindLabel] = item.kind === "session" ? [PAGE_ICON.sessions, "text-muted-foreground", "Session"] : STATE_ICON[item.pr.state];
 	return (
 		<button
 			{...activityControl("inbox.open")}
@@ -72,15 +76,15 @@ export function InboxRow({ item, open, unread, rows, onOpen }: InboxRowProps) {
 			<span className="flex min-w-0 flex-1 flex-col gap-1">
 				<span className="flex min-w-0 items-center gap-1.5">
 					{unread && !open && <span className="sr-only">Unread: </span>}
-					<KindIcon aria-label={kindLabel} className={cn("size-3.5 shrink-0", kindTone)} />
+					<KindMark item={item} />
 					{unread && !open && <span aria-hidden className="size-2 shrink-0 rounded-full bg-info" />}
-					<span className="min-w-0 flex-1 truncate text-sm font-medium group-focus-within:pr-16 group-hover:pr-16">{item.kind === "session" ? hostLabel(item.host) : item.pr.title}</span>
+					<span className="min-w-0 flex-1 truncate text-sm font-medium group-focus-within:pr-16 group-hover:pr-16">{titleOf(item)}</span>
 				</span>
 				<span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
 					<Badge size="compact" color={tone?.hue ?? "gray"} emphasis={tone?.strong ? "strong" : "soft"} className="shrink-0">
 						{statusLabel(item)}
 					</Badge>
-					{item.pr && (
+					{"pr" in item && item.pr && (
 						<span aria-hidden className="inline-flex size-4 shrink-0 items-center justify-center rounded-[4px] border border-border bg-background p-px">
 							<img src={`https://avatars.githubusercontent.com/${item.pr.owner}?s=32`} alt="" referrerPolicy="no-referrer" loading="lazy" className="size-full rounded-[2px] object-cover" />
 						</span>
@@ -95,3 +99,32 @@ export function InboxRow({ item, open, unread, rows, onOpen }: InboxRowProps) {
 		</button>
 	);
 }
+
+/** What `item` is about: its session's name, its pull request's title, or its program's name, else its record's id. */
+function titleOf(item: InboxItem): string {
+	switch (item.kind) {
+		case "session":
+			return hostLabel(item.host);
+		case "pull-request":
+			return item.pr.title;
+		case "program":
+			return item.record.app ?? item.record.id;
+		default: {
+			const unhandled: never = item;
+			return unhandled;
+		}
+	}
+}
+
+/** The mark before a row's title: a session's icon, a pull request's state, or a program's status dot, amber while blocked or failed, blue once done. */
+function KindMark({ item }: { item: InboxItem }) {
+	if (item.kind === "program") {
+		const dot = programDotStatus(item.record.state);
+		return dot && <StatusDot status={dot} label={programStatusSummary(stateOnly(item.record))} />;
+	}
+	const [KindIcon, kindTone, kindLabel] = item.kind === "session" ? [PAGE_ICON.sessions, "text-muted-foreground", "Session"] : STATE_ICON[item.pr.state];
+	return <KindIcon aria-label={kindLabel} className={cn("size-3.5 shrink-0", kindTone)} />;
+}
+
+/** `status` without its message, which the row's line already shows. */
+const stateOnly = ({ state, kind }: ProgramStatus): ProgramStatus => (kind ? { state, kind } : { state });

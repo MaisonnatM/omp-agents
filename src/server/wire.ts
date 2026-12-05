@@ -329,6 +329,7 @@ const clientParsers: { [T in ClientMsg["t"]]: (value: Record<string, unknown>) =
 		isNonEmpty(sessionId) && typeof title === "string" && title.trim() ? { ok: { t: "rename-session", sessionId, title: title.trim() } } : null,
 	end: ({ instanceId }) => (typeof instanceId === "string" ? { ok: { t: "end", instanceId } } : null),
 	read: ({ instanceId }) => (typeof instanceId === "string" ? { ok: { t: "read", instanceId } } : null),
+	"clear-program-status": ({ id }) => (isNonEmpty(id) ? { ok: { t: "clear-program-status", id } } : null),
 	"list-models": ({ instanceId }) => (typeof instanceId === "string" ? { ok: { t: "list-models", instanceId } } : null),
 	"set-model"(value) {
 		const { instanceId } = value;

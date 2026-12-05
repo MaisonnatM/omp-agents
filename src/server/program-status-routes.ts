@@ -1,7 +1,7 @@
 /** `POST /api/program-status`, where a program outside the dashboard's terminals, such as a script in another terminal or CI on this computer, reports its status. */
 import { parseProgramStatus, programUpdateFromJson, type ProgramUpdate } from "../shared/program-status";
 import { bearerToken, tokenMatches } from "./auth";
-import { fail, type Guards } from "./http";
+import { cappedText, fail, type Guards } from "./http";
 import type { Routes } from "./route-kit";
 
 /** The largest body a report may carry: its message keeps at most 2,048 bytes. */
@@ -41,10 +41,9 @@ export function programStatusRoutes(guards: Guards, env: ProgramStatusRoutesEnv)
 			POST: async req => {
 				if (!guards.loopback(req)) return fail(403, "forbidden host");
 				if (!tokenMatches(env.token, bearerToken(req.headers.get("authorization")))) return fail(404, "Not found");
-				if (Number(req.headers.get("content-length") ?? 0) > MAX_PROGRAM_STATUS_BODY) return tooLarge();
-				const body = await req.arrayBuffer();
-				if (body.byteLength > MAX_PROGRAM_STATUS_BODY) return tooLarge();
-				const update = updateOf(new TextDecoder().decode(body));
+				const body = await cappedText(req, MAX_PROGRAM_STATUS_BODY);
+				if (body instanceof Response) return body;
+				const update = updateOf(body);
 				if (update === null) return fail(400, BAD_BODY);
 				env.report(update);
 				return new Response(null, { status: 204 });
@@ -52,5 +51,3 @@ export function programStatusRoutes(guards: Guards, env: ProgramStatusRoutesEnv)
 		},
 	};
 }
-
-const tooLarge = (): Response => fail(413, `The body is over ${MAX_PROGRAM_STATUS_BODY / 1024} KiB`);

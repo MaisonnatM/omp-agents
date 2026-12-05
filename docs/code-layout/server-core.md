@@ -18,7 +18,8 @@
   `src/server/live-update.ts` holds `liveUpdateHandler`, the live-update switch that sends each live session's update to the views, the broadcasts, and the loops, and coalesces the jobs list's pushes.
   `src/server/unattended-work.ts` builds the work that runs without a page: `RoutineRunner`, `ScheduledRunner`, the modules' runs, `AutoContinue`, `MergeCleanup`, `MergeQueue`, and the file inboxes, with `takeOver`, the steps the owner lock's takeover runs.
   `src/server/notice-sources.ts` holds `noticeSources`, what the bell's checks read; `src/server/dashboard-route-env.ts` holds `dashboardRouteEnv`, the HTTP API's `RouteEnv` over the dashboard's parts; `src/server/session-process-watch.ts` builds the dashboard's `SessionProcessWatch`.
-- `src/server/list-registry.ts`: `ListRegistry`, the authoritative builders for the whole-list socket messages, registered beside their store apply functions in `Dashboard`.
+- `src/server/list-registry.ts`: `ListRegistry`, the authoritative builders for the whole-list socket messages, registered beside their store apply functions.
+- `src/server/dashboard-lists.ts`: `dashboardLists`, each whole list's message builder and store reducer, which `Dashboard` hands `ListRegistry`.
   An edit publishes its list when it changes; a no-op or a refused edit resends the current list only to its requesting peer.
   Routines and scheduled sends register only edits: their run-now and send-now actions stay with their runners, and notices and the queued merges keep their own action handlers.
 - `src/server/broadcasts.ts`: `Broadcasts`, what every socket hears on the `roster` topic: the roster, the past list, plan usage, and the whole lists from `ListRegistry`.

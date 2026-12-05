@@ -28,7 +28,7 @@ export type ListMessage<T extends ListKind = ListKind> = T extends StoredModuleI
 type EditableEntries = {
 	[T in keyof ListChanges]: { msg(): ListMessage<T>; apply(change: ListChanges[T]): boolean };
 };
-type ListEntries = EditableEntries & { [T in ReadOnlyKind]: { msg(): ListMessage<T> } };
+export type ListEntries = EditableEntries & { [T in ReadOnlyKind]: { msg(): ListMessage<T> } };
 export class ListRegistry {
 	readonly #entries: ListEntries;
 	readonly #modules: ModuleFiles;
