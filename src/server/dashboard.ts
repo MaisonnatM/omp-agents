@@ -71,6 +71,7 @@ import { ScheduledFile } from "./scheduled-file";
 import type { AutoContinue } from "./auto-continue";
 import type { ScheduledRunner } from "./scheduled-runner";
 import type { Routes } from "./route-kit";
+import type { Machines } from "./machines";
 import type { PhoneAccessRoutesEnv } from "./phone-access-routes";
 import { createRoutes } from "./routes";
 import { dashboardRouteEnv } from "./dashboard-route-env";
@@ -533,8 +534,8 @@ export class Dashboard {
 		});
 	}
 
-	/** The HTTP API over this dashboard, admitted by `guards`; `build` is what the server serves, `programStatusToken` what a program outside its terminals reports its status with. */
-	routes(guards: Guards, build: ServedBuild, phoneAccess: PhoneAccessRoutesEnv, programStatusToken: string): Routes {
+	/** The HTTP API over this dashboard, admitted by `guards`; `build` is what the server serves, `programStatusToken` what a program outside its terminals reports its status with, `machines` the other computers Settings › Machines paired with. */
+	routes(guards: Guards, build: ServedBuild, phoneAccess: PhoneAccessRoutesEnv, programStatusToken: string, machines: Machines): Routes {
 		return createRoutes(
 			dashboardRouteEnv(
 				{
@@ -571,6 +572,7 @@ export class Dashboard {
 				guards,
 				build,
 				phoneAccess,
+				machines,
 			),
 		);
 	}

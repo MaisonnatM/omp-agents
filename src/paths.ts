@@ -25,6 +25,11 @@ export const programStatusTokenFile = join(configDir, "program-status-token");
  * Mode 0600, since it names every phone that can reach the dashboard.
  */
 export const phoneAccessFile = join(configDir, "phone-access.json");
+/**
+ * Settings › Machines: the other computers this one paired with through their Phone access, each with the device key it got, beside {@link tokenFile}.
+ * Mode 0600, since its keys drive every session on those machines; a machine file settings sync never carries.
+ */
+export const machinesFile = join(configDir, "machines.json");
 
 /** The sessions this dashboard started that stopped without End session, beside {@link tokenFile}. */
 export const interruptedFile = join(configDir, "interrupted.json");

@@ -3,8 +3,8 @@
 - The sidebar's **Settings** row opens **Settings**; Cmd+, does the same, and pressing it again returns to the panes.
   While Settings is open the sidebar lists its sections under its **Settings** row; select another row, such as **Sessions**, to leave.
   The cursor starts in **Search settings**, and `/` puts it back there; it filters the sections by name or keyword, the arrow keys move the highlighted match, and Enter opens it.
-  It lists twenty-three sections in four groups.
-  **General** holds **Preferences**, **Keyboard**, **Modules**, **Workspaces**, **Sync**, **Phone access**, **Storage**, and **What's new**; **This workspace** holds **Models**, **Agents**, **omp settings**, **omp memory**, **Files**, **Extensions**, **Workflows**, **Decisions**, and **Worktrees**; **Connections** holds **Providers**, **Integrations**, **MCP servers**, and **Source control**; and **Usage**, last, holds **Analytics**, **Activity**, and **Resources**.
+  It lists twenty-four sections in four groups.
+  **General** holds **Preferences**, **Keyboard**, **Modules**, **Workspaces**, **Sync**, **Phone access**, **Machines**, **Storage**, and **What's new**; **This workspace** holds **Models**, **Agents**, **omp settings**, **omp memory**, **Files**, **Extensions**, **Workflows**, **Decisions**, and **Worktrees**; **Connections** holds **Providers**, **Integrations**, **MCP servers**, and **Source control**; and **Usage**, last, holds **Analytics**, **Activity**, and **Resources**.
   **This workspace**'s sections show omp's config and files, package discovery, and the repository's records and worktrees, as a session in the sidebar's workspace sees them, and only they show the workspace picker; the others are the same whatever the workspace.
   The command menu finds a section by its name or by what it holds, such as "theme" or "github", under **Settings**.
   The gear button and Cmd+, reopen the section you last had open in this app, **Preferences** the first time, and the header names the open section.
@@ -176,6 +176,10 @@
   **Trusted projects** lists the projects whose own agent code you trusted, with **Stop trusting** to ask again; see [Per-project agent setup](per-project-agent-setup.md#stop-trusting).
 - **Sync** carries your omp settings and files to your other machines through a Git repository of yours; see [Settings sync](settings-sync.md).
 - **Phone access** serves the dashboard to your phone through Tailscale and pairs phones with a one-time code; see [Phone access](phone-access.md).
+  A paired phone does not list the section.
+- **Machines** lists your other computers that run omp-agents, each with its address and **Online**, **Offline** with when it was last seen, **Needs update** when it runs another version of the dashboard, or **Checking**.
+  To add one, turn on **Phone access** on that computer, click **Pair a phone** there, paste the link it shows into **Pairing link**, give it a **Name** if you like, and click **Add machine**.
+  **Rename** edits the name in place; **Remove** asks for a second click and forgets the machine here, and removing this computer under **Paired phones** on that one signs it out there too.
   A paired phone does not list the section.
 - Settings follows the workspace picked in the sidebar header, so it includes that workspace's project files and its `.omp/config.yml` overrides.
   With no workspace picked, which the header's picker reads as **All workspaces**, **Models**, **Agents**, **omp settings**, **Files**, **Extensions**, **Workflows**, and the **New sessions** skill picker show user files and packages only, **omp memory** shows only its settings, and **Worktrees** lists every repository.

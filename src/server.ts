@@ -9,6 +9,7 @@ import { displayPath, programStatusTokenFile, tokenFile } from "./paths";
 import { HOSTNAME, listeningLine, portFromEnv, restartingLine } from "./server/address";
 import { loadToken } from "./server/auth";
 import { Dashboard } from "./server/dashboard";
+import { Machines } from "./server/machines";
 import { PhoneAccess } from "./server/phone-access";
 import { tailscaleOver } from "./server/tailscale";
 import { fail, guardsFor, refuseUntil } from "./server/http";
@@ -38,6 +39,8 @@ const source = prebuiltPageDir
 const page = await loadPage();
 const served: ServedBuild = { source, page: await pageBuild(page), pid: process.pid, startedAt };
 const buildMsg = JSON.stringify({ t: "build", id: served.page } satisfies ServerMsg);
+// The other computers Settings › Machines paired with, each checked against the build this server serves.
+const machines = new Machines(served.page);
 const selfUpdate = await SelfUpdate.forServer(PORT, restart);
 // A server an omp session started, such as an agent's smoke run, shares the real config, so it leaves the routines to the user's dashboard.
 const dashboard = new Dashboard(PORT, selfUpdate, !process.env.PI_SESSION_ID);
@@ -87,7 +90,7 @@ try {
 		development: false,
 		// Bun closes a request idle for 10 seconds by default, which cut off the pull request list's reads of a large repository.
 		idleTimeout: 120,
-		routes: dashboard.routes(guards, served, { phones, tailscale: tailscaleOver(), port: PORT }, programStatusToken),
+		routes: dashboard.routes(guards, served, { phones, tailscale: tailscaleOver(), port: PORT }, programStatusToken, machines),
 		fetch(req, srv) {
 			const { pathname } = new URL(req.url);
 			if (pathname === "/ws") return upgrade(req, srv);
@@ -128,6 +131,7 @@ try {
 process.on("exit", () => dashboard.exited());
 await dashboard.start(server);
 selfUpdate.started();
+machines.start();
 console.log(listeningLine(PORT, ompVersion));
 console.log(`Serving ${describeServed(served)}`);
 console.log(`The access token is in ${displayPath(tokenFile)}; delete the file and restart to rotate it.`);

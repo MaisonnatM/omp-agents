@@ -32,7 +32,7 @@ import { conversationItems, recordItems } from "../../palette-records";
 import { useConversationHits, useRead, useSearchedPullRequests } from "../../reads";
 import { isPhonePage } from "../../api";
 import { DASHBOARD_UPDATE_URL, updateDashboard } from "../../dashboard-update";
-import { hashForSettings, type OpenMode, SETTINGS_GROUP_LABEL, SETTINGS_SECTIONS } from "../../routing";
+import { desktopOnlySection, hashForSettings, type OpenMode, SETTINGS_GROUP_LABEL, SETTINGS_SECTIONS } from "../../routing";
 import { revealMessage } from "../../message-reveal";
 import { sessionActions, type SessionEntry } from "../../session-actions";
 import { workspaceCwd } from "../../sessions";
@@ -98,7 +98,7 @@ export const CommandPalette = memo(function CommandPalette({ state, ...props }: 
 });
 
 /** One item per settings section, opening it; the subtitle names the sidebar group that lists it. */
-const SETTINGS_ITEMS: readonly PaletteItem[] = SETTINGS_SECTIONS.filter(({ value }) => !(isPhonePage() && value === "phone")).map(({ value, label, icon, group, keywords }): PaletteItem => ({
+const SETTINGS_ITEMS: readonly PaletteItem[] = SETTINGS_SECTIONS.filter(({ value }) => !(isPhonePage() && desktopOnlySection(value))).map(({ value, label, icon, group, keywords }): PaletteItem => ({
 	id: `settings:${value}`,
 	section: "settings",
 	title: label,

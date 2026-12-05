@@ -21,6 +21,8 @@ import { providerRoutes } from "./provider-routes";
 import { pullRequestRoutes, type PullRequestRoutesEnv } from "./pull-request-routes";
 import { sessionRoutes } from "./session-routes";
 import { phoneAccessRoutes, type PhoneAccessRoutesEnv } from "./phone-access-routes";
+import { machineRoutes } from "./machine-routes";
+import type { Machines } from "./machines";
 import { syncRoutes, type SyncRoutesEnv } from "./sync-routes";
 import { artifactRoutes, type ArtifactRoutesEnv } from "./artifact-routes";
 import { trajectoryRoutes, type TrajectoryRoutesEnv } from "./trajectory-routes";
@@ -44,6 +46,8 @@ export interface RouteEnv {
 	processes: ProcessRoutesEnv;
 	storage: StorageRoutesEnv;
 	phoneAccess: PhoneAccessRoutesEnv;
+	/** Settings › Machines: the other computers this one paired with. */
+	machines: Machines;
 	/** What a routine's webhook reads and starts. */
 	routines: RoutineRoutesEnv;
 	/** What a program outside the dashboard's terminals reports its status to. */
@@ -80,6 +84,7 @@ export function createRoutes(env: RouteEnv): Routes {
 		...storageRoutes(kit, env.storage, env.sessions),
 		...moduleRoutes(kit, env.modules),
 		...phoneAccessRoutes(env.guards, env.phoneAccess),
+		...machineRoutes(env.guards, env.machines),
 		...routineRoutes(env.guards, env.routines),
 		...programStatusRoutes(env.guards, env.programStatus),
 	};
