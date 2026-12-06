@@ -54,6 +54,7 @@ const row = (instanceId: string) => ({
 	machine: null,
 	pullRequests: [],
 	ship: null,
+	land: null,
 	issues: [],
 	arenas: [],
 	worktree: null,

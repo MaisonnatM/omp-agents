@@ -35,6 +35,7 @@ const newestFirst = (a: SavedSession, b: SavedSession): number => b.modifiedAt -
 const sameFacts = (a: SessionFacts, b: SessionFacts): boolean =>
 	a.pullRequests === b.pullRequests &&
 	a.ship === b.ship &&
+	a.land === b.land &&
 	a.issues === b.issues &&
 	a.arenas === b.arenas &&
 	a.worktree === b.worktree &&

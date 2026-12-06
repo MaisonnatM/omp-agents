@@ -24,7 +24,7 @@ import { exists, type GitBranch, gitBranch, linkingBranch, once, workingWorktree
 import { type FoundRef, NO_ARENAS, NO_ISSUES, type PullRequestRef, SessionFactsScan, type SessionFactsScanState } from "./session-facts-scan";
 import { subagentFiles } from "./subagents";
 import { headKey, type LinkedPullRequest, type PullRequest, prKey, type Repo, repoKey } from "./shared/github";
-import { type ArenaRecord, type SessionBranch, type SessionFacts, type ShipEntry } from "./shared/sessions";
+import { type ArenaRecord, type LandProgress, type SessionBranch, type SessionFacts, type ShipEntry } from "./shared/sessions";
 import { WorkspacePlacement } from "./workspace-placement";
 
 /**
@@ -131,6 +131,7 @@ interface SessionScan {
 	branch: SessionBranch | null;
 	/** The /ship stage, arenas, and headless mark of its own file as the last refresh reported them, which `#scan` compares with. */
 	ship: ShipEntry | null;
+	land: LandProgress | null;
 	issues: readonly string[];
 	arenas: readonly ArenaRecord[];
 	headless: boolean;
@@ -161,7 +162,7 @@ const SAVE_DELAY_MS = 15_000;
 const READ_CHUNK_BYTES = 1024 * 1024;
 
 /** The facts of a session before its first scan: one value, so that a caller can tell by identity that they did not change. */
-const NO_FACTS: SessionFacts = { pullRequests: [], ship: null, issues: NO_ISSUES, arenas: NO_ARENAS, worktree: null, branch: null, workspace: null, gone: false };
+const NO_FACTS: SessionFacts = { pullRequests: [], ship: null, land: null, issues: NO_ISSUES, arenas: NO_ARENAS, worktree: null, branch: null, workspace: null, gone: false };
 
 export class SessionFactsIndex {
 	readonly #sessions = new Map<string, SessionScan>();
@@ -228,7 +229,7 @@ export class SessionFactsIndex {
 		if (!session || sessionPath === null) return workspace || gone ? { ...NO_FACTS, workspace, gone } : NO_FACTS;
 		const own = this.#ownFile(sessionPath)?.fold;
 		const ship = own?.scan.ship ? { ...own.scan.ship, returns: own.scan.shipReturns } : null;
-		return { pullRequests: session.pullRequests, ship, issues: own?.scan.issues ?? NO_ISSUES, arenas: session.arenas, worktree: session.worktree, branch: session.branch, workspace, gone };
+		return { pullRequests: session.pullRequests, ship, land: own?.scan.land ?? null, issues: own?.scan.issues ?? NO_ISSUES, arenas: session.arenas, worktree: session.worktree, branch: session.branch, workspace, gone };
 	}
 
 	/**
@@ -485,7 +486,7 @@ export class SessionFactsIndex {
 		session ??= {
 			modifiedAt: Number.NaN, cwd, own: this.#transcript(path, true), subagents: new Map(),
 			refs: [], repo: null, named: new Set(), pullRequests: NO_FACTS.pullRequests, workDirs: [], worktree: null, branch: null,
-			ship: null, issues: NO_ISSUES, arenas: NO_ARENAS, headless: false,
+			ship: null, land: null, issues: NO_ISSUES, arenas: NO_ARENAS, headless: false,
 		};
 		this.#sessions.set(path, session);
 		for (const file of await subagentFiles(path)) {
@@ -496,8 +497,9 @@ export class SessionFactsIndex {
 		const own = session.own.fold.scan;
 		const ship = own.ship ?? null;
 		// The scan builds a new arenas list only when an arena entry arrives, so identity tells a change.
-		const changed = JSON.stringify(session.ship) !== JSON.stringify(ship) || own.arenas !== session.arenas || own.headless !== session.headless || own.issues !== session.issues;
+		const changed = JSON.stringify(session.ship) !== JSON.stringify(ship) || own.land !== session.land || own.arenas !== session.arenas || own.headless !== session.headless || own.issues !== session.issues;
 		session.ship = ship;
+		session.land = own.land;
 		session.issues = own.issues;
 		session.arenas = own.arenas;
 		session.headless = own.headless;

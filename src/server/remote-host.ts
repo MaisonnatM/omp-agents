@@ -70,6 +70,8 @@ function parseRow(row: Row): RosterHost {
 		machine: null,
 		pullRequests: need(row.pullRequests, heldList<RosterHost["pullRequests"][number]>),
 		ship: needOrNull(row.ship, held<NonNullable<RosterHost["ship"]>>),
+		// A machine on a dashboard from before land runs sends no land field.
+		land: needOrNull(row.land ?? null, held<NonNullable<RosterHost["land"]>>),
 		issues: need(row.issues, stringList),
 		arenas: need(row.arenas, heldList<RosterHost["arenas"][number]>),
 		worktree: needOrNull(row.worktree, isString),

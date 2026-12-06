@@ -109,6 +109,37 @@ export interface ShipProgress extends ShipEntry {
 	returns: readonly ShipReturn[];
 }
 
+/** A land run's stages: work on its branch, the `land` tool running the checks on the merged result, and landed. */
+export const LAND_STAGES = ["build", "checks", "landed"] as const;
+/** Why a `land` call did not land, as its result names it. */
+export const LAND_SETBACKS = ["refused", "conflict", "failed", "rejected"] as const;
+
+export type LandStage = (typeof LAND_STAGES)[number];
+export type LandSetback = (typeof LAND_SETBACKS)[number];
+
+/** Each land stage's and setback's name on the dashboard. */
+export const LAND_LABEL: Record<LandStage | LandSetback, string> = {
+	build: "Build",
+	checks: "Checks",
+	landed: "Landed",
+	refused: "Refused",
+	conflict: "Conflict",
+	failed: "Check failed",
+	rejected: "Push refused",
+};
+
+/** A land call sent back to the build `count` times for `why`. */
+export interface LandReturn {
+	why: LandSetback;
+	count: number;
+}
+
+/** A session's land run, from its first `land` call: the stage it is at, and each setback that sent it back to the build, in first-return order. */
+export interface LandProgress {
+	stage: LandStage;
+	returns: readonly LandReturn[];
+}
+
 /** An arena a session ran, as its `arena` tool recorded it: subagents given the same task, its judge, and the runner it kept. */
 export interface ArenaRecord {
 	/** What every runner was asked to produce. */
@@ -141,6 +172,8 @@ export interface SessionFacts {
 	/** What the session and its subagents submitted or worked on; the session's own first. */
 	pullRequests: LinkedPullRequest[];
 	ship: ShipProgress | null;
+	/** The session's land run, `null` before its first `land` call. */
+	land: LandProgress | null;
 	/** The Linear issues the session's own Linear `save_issue` calls created or updated, by id such as `ENG-123`, in first-saved order. */
 	issues: readonly string[];
 	/** The arenas the session recorded, in the order it started them. */

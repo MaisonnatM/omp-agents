@@ -10,7 +10,7 @@ import { textOf, toolCallsOf, toolResultOf } from "./session-entries";
 import { headKey, parseRemote, type PullRequest, type PullRequestLink, prKey, pullRequestOfUrl, type Repo, repoKey } from "./shared/github";
 import { linearIssueIdsIn } from "./shared/linear";
 import { located, within } from "../templates/omp/agent/extensions/shell/commands";
-import { type ArenaRecord, SHIP_STAGES, SHIP_WORK, type ShipEntry, type ShipReturn, stageIndex } from "./shared/sessions";
+import { type ArenaRecord, LAND_SETBACKS, LAND_STAGES, type LandProgress, type LandReturn, SHIP_STAGES, SHIP_WORK, type ShipEntry, type ShipReturn, stageIndex } from "./shared/sessions";
 import { messageItemsOf } from "./transcript";
 import { changedPaths } from "./work";
 
@@ -34,7 +34,7 @@ const PUSH_REMOTE = /^To (\S+)\s*$/;
 /** `   1a2b..3c4d  HEAD -> me/b`, ` * [new branch]  me/b -> me/b`, or ` + 1a2b...3c4d … (forced update)`; rejected and deleted refs do not match. */
 const PUSHED_REF = /^\s*[+*]?\s*(?:\[new branch\]|[0-9a-f]{4,}\.\.\.?[0-9a-f]{4,})\s+\S+\s+->\s+(\S+)/;
 /** Lines that can matter hold one of these; skipping the rest before `JSON.parse` is most of the startup scan. */
-const MARKERS = ["github", "gh pr", "push", "pr://", "omp-ship.state", "omp-arena.state", "omp-agents.headless", '"cwd"', '"toolName":"edit"', '"toolName":"write"', '"name":"read"', "cd ", "-C ", "linear_save_issue"];
+const MARKERS = ["github", "gh pr", "push", "pr://", "omp-ship.state", "omp-arena.state", "omp-agents.headless", '"cwd"', '"toolName":"edit"', '"toolName":"write"', '"name":"read"', '"name":"land"', "cd ", "-C ", "linear_save_issue"];
 /** How omp's line of a tool result starts, within its first {@link HEAD_CHARS} characters. */
 const TOOL_RESULT = '"role":"toolResult"';
 const HEAD_CHARS = 512;
@@ -43,7 +43,7 @@ const HEAD_CHARS = 512;
  * files its `edit` or `write` changed, or when a call waits for its answer, which the caller checks first.
  */
 function mayMatter(line: string): boolean {
-	if (line.lastIndexOf(TOOL_RESULT, HEAD_CHARS) !== -1) return line.includes('"toolName":"edit"') || line.includes('"toolName":"write"');
+	if (line.lastIndexOf(TOOL_RESULT, HEAD_CHARS) !== -1) return line.includes('"toolName":"edit"') || line.includes('"toolName":"write"') || line.includes('"toolName":"land"');
 	return MARKERS.some(marker => line.includes(marker)) || line.includes('"role":"user"') || line.includes("skill-prompt");
 }
 /** omp's Linear MCP tool that creates or updates an issue, called directly or through a write to its `xd://` device. */
@@ -55,6 +55,13 @@ const SAVE_ISSUE = /(?:^|\/\/)mcp__linear_save_issue$/;
 const SESSION_DIR = "/\0";
 const isShipStage = oneOf(SHIP_STAGES);
 const isShipWork = oneOf(SHIP_WORK);
+const isLandSetback = oneOf(LAND_SETBACKS);
+const isLandProgress = fields<LandProgress>({
+	stage: oneOf(LAND_STAGES),
+	returns: arrayOf(fields<LandReturn>({ why: isLandSetback, count: (value): value is number => isNumber(value) && Number.isInteger(value) && value > 0 })),
+});
+/** No land returns: one value, so that a run that never went back keeps the same facts from one refresh to the next. */
+const NO_LAND_RETURNS: readonly LandReturn[] = [];
 
 /**
  * One pull request a transcript links to. `number` is a PR in the session's own repository, the one `origin`
@@ -181,6 +188,7 @@ export interface SessionFactsScanState {
 	named: number[];
 	ship: unknown;
 	shipReturns: ShipReturn[];
+	land: unknown;
 	issues: string[];
 	arenas: unknown[];
 	headless: boolean;
@@ -203,6 +211,7 @@ const isFoundRef: Guard<FoundRef> = tagged<FoundRef, "kind">("kind", {
 });
 const isExpected = (value: unknown): value is Expected => isObject(value) && isBoolean(value.created) && isBoolean(value.pushed);
 const isShipReturn = fields<ShipReturn>({ from: isShipStage, to: isShipStage, count: (value): value is number => isNumber(value) && Number.isInteger(value) && value > 0, work: nullable(isShipWork) });
+const isSavedLand = (value: unknown): value is LandProgress | null => value === null || isLandProgress(value);
 const isScanState = (value: unknown): value is SessionFactsScanState =>
 	isObject(value) &&
 	isBoolean(value.prompts) &&
@@ -212,6 +221,7 @@ const isScanState = (value: unknown): value is SessionFactsScanState =>
 	arrayOf(entryOf(isFoundRef))(value.found) &&
 	arrayOf(isNumber)(value.named) &&
 	arrayOf(isShipReturn)(value.shipReturns) &&
+	isSavedLand(value.land) &&
 	isTexts(value.issues) &&
 	Array.isArray(value.arenas) &&
 	isBoolean(value.headless) &&
@@ -233,6 +243,8 @@ export class SessionFactsScan implements SavedFold<SessionFactsScanState> {
 	ship: ShipEntry | null = null;
 	/** Each time the run went back to an earlier stage; a new array whenever one is added, emptied when the run stops. */
 	shipReturns: readonly ShipReturn[] = NO_RETURNS;
+	/** The land run from the first `land` call; a new object whenever it changes. */
+	land: LandProgress | null = null;
 	/** The ids of the issues its Linear `save_issue` calls saved; a new array whenever one is added. */
 	issues: readonly string[] = NO_ISSUES;
 	/** `save_issue` calls whose result has not been read yet. */
@@ -272,6 +284,7 @@ export class SessionFactsScan implements SavedFold<SessionFactsScanState> {
 			named: [...this.named],
 			ship: this.ship,
 			shipReturns: [...this.shipReturns],
+			land: this.land,
 			issues: [...this.issues],
 			arenas: [...this.arenas],
 			headless: this.headless,
@@ -296,6 +309,7 @@ export class SessionFactsScan implements SavedFold<SessionFactsScanState> {
 		for (const number of state.named) scan.named.add(number);
 		scan.ship = ship;
 		if (state.shipReturns.length > 0) scan.shipReturns = state.shipReturns;
+		scan.land = state.land as LandProgress | null;
 		if (state.issues.length > 0) scan.issues = state.issues;
 		if (arenas.length > 0) scan.arenas = arenas;
 		scan.headless = state.headless;
@@ -366,6 +380,7 @@ export class SessionFactsScan implements SavedFold<SessionFactsScanState> {
 			if (cwd) this.#workedIn(cwd);
 			if (call.name === "read" && typeof call.args.path === "string") this.#read(call.args.path);
 			if (SAVE_ISSUE.test(call.name) || (call.name === "write" && typeof call.args.path === "string" && SAVE_ISSUE.test(call.args.path))) this.#savingIssues.add(call.id);
+			if (call.name === "land") this.land = { stage: "checks", returns: this.land?.returns ?? NO_LAND_RETURNS };
 		}
 		this.#toolResult(entry.message);
 	}
@@ -396,6 +411,17 @@ export class SessionFactsScan implements SavedFold<SessionFactsScanState> {
 				if (!isObject(job) || job.type !== "bash" || typeof job.resultText !== "string") continue;
 				this.#output(job.resultText, this.#take(String(job.id)));
 			}
+		} else if (result.toolName === "land") this.#landed(details);
+	}
+
+	/** A `land` result: landed, or nothing left to land, ends the run landed; a setback sends it back to the build. */
+	#landed(details: Record<string, unknown>): void {
+		const kind = isObject(details.result) ? details.result.kind : undefined;
+		const returns = this.land?.returns ?? NO_LAND_RETURNS;
+		if (kind === "landed" || kind === "nothing") this.land = { stage: "landed", returns };
+		else if (isLandSetback(kind)) {
+			const at = returns.findIndex(back => back.why === kind);
+			this.land = { stage: "build", returns: at < 0 ? [...returns, { why: kind, count: 1 }] : returns.with(at, { ...returns[at]!, count: returns[at]!.count + 1 }) };
 		}
 	}
 
