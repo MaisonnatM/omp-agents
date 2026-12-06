@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { cpSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
-import { RULES } from "./rules";
+import { CHANGE_RULES, RULES } from "./rules";
 
 /**
  * A rule that stops firing fails nothing on its own: a config edit, a Biome upgrade, or a broken pattern silently drops it.
@@ -56,12 +56,20 @@ describe("repository rule canaries", () => {
 	const idOf = (file: string) => file.slice(0, file.indexOf("."));
 
 	test("each rule has one canary, and each canary a rule", () => {
-		expect(files.map(idOf).sort()).toEqual(RULES.map(rule => rule.id).sort());
+		expect(files.map(idOf).sort()).toEqual([...RULES, ...CHANGE_RULES].map(rule => rule.id).sort());
 	});
 
 	test.each(RULES.map(rule => [rule.id, rule] as const))("%s flags its canary", (_id, rule) => {
 		const file = files.find(name => idOf(name) === rule.id);
 		expect(file).toBeDefined();
 		expect(rule.check(readFileSync(join(canaries, file!), "utf8"), `scripts/lint/canaries/${file}`).length).toBeGreaterThan(0);
+	});
+
+	/** A change rule's canary lists the paths of a change that breaks it; adding the files it asks for must quiet it. */
+	test.each(CHANGE_RULES.map(rule => [rule.id, rule] as const))("%s flags its canary's change and passes it once completed", (_id, rule) => {
+		const changed = new Set(readFileSync(join(canaries, `${rule.id}.txt`), "utf8").split("\n").filter(line => line !== ""));
+		const missed = rule.check(changed);
+		expect(missed.length).toBeGreaterThan(0);
+		expect(rule.check(new Set([...changed, ...missed.map(found => found.file)]))).toEqual([]);
 	});
 });

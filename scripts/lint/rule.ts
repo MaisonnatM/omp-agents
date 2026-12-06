@@ -18,6 +18,23 @@ export interface Rule {
 	check(source: string, path: string): Finding[];
 }
 
+/** A file a change left out: the repository-relative path to update and why. */
+export interface ChangeFinding {
+	file: string;
+	message: string;
+}
+
+/**
+ * A lint rule over a change, the paths that differ from `--base`, rather than over one file's text.
+ * It runs only when a base is given, and its findings fail at once: a change, not a file, holds them, so the baseline has none.
+ * Its canary, `scripts/lint/canaries/<id>.txt`, lists one changed path per line that it must flag.
+ */
+export interface ChangeRule {
+	id: string;
+	why: string;
+	check(changed: ReadonlySet<string>): ChangeFinding[];
+}
+
 /** The 1-based line of the character at `index` in `source`. */
 export function lineAt(source: string, index: number): number {
 	let line = 1;

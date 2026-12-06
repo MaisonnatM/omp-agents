@@ -106,4 +106,5 @@ When the code a record covers is deleted with no replacement, set the record's `
 ## Check the records
 
 After you add or change a record, run `bun check.ts <directory>`, with `check.ts` from this skill's directory and the records directory, which defaults to `docs/decisions`.
-It lists each file name, frontmatter field, and `supersedes` link that breaks these rules, and exits with code 1 when it finds any.
+It lists each file name, frontmatter field, and `supersedes` link that breaks these rules, and each repository path, or "`Name` in `path`", that a `proposed` or `accepted` record cites and the code no longer holds; it exits with code 1 when it finds any.
+When a current record names something gone, fix only that name if the record or its change says what replaced it; otherwise supersede or deprecate the record.

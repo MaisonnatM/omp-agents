@@ -45,7 +45,7 @@ Remove the clone afterwards.
 ## 4. Sort every finding
 
 Go through every changelog section and every changed file in the report.
-For each, find what in this repository it touches: the bullet of [omp modules](../../../docs/architecture/omp-modules.md) that names the file, the `src/omp/` file that loads it, and the callers of the export, found with grep.
+For each, find what in this repository it touches: the `scripts/omp-files.ts` entry that lists the file and what the app uses from it, the [omp modules](../../../docs/architecture/omp-modules.md) rule it may break, the `src/omp/` file that loads it, and the callers of the export, found with grep.
 Each finding goes in one bucket:
 
 - **MUST change**: a failing test or module check, an export or behavior this repository relies on that the release changed (RPC frames and commands, the session file format, settings keys, paths), a patch whose source hunks no longer apply, and the version pins, which every newer release needs.

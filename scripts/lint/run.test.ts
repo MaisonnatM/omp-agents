@@ -1,8 +1,8 @@
 import { afterEach, expect, test } from "bun:test";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { Rule } from "./rule";
+import type { ChangeRule, Rule } from "./rule";
 import { run } from "./run";
 
 /** Flags each line of a `.ts` file that says `BAD`. */
@@ -68,4 +68,26 @@ test("raising the baseline above the base fails unless a commit says why", () =>
 	expect(check("HEAD~1").lines.at(-1)).toBe("RESULT: FAIL (raised baseline)");
 	git("commit", "-q", "--allow-empty", "-m", "why\n\nlint-baseline: the rule is new and these predate it");
 	expect(check("HEAD~2").ok).toBe(true);
+});
+
+/** Asks for `notes.md` whenever `src/` changes. */
+const notes: ChangeRule = {
+	id: "src-notes",
+	why: "Note each src change.",
+	check: changed => ([...changed].some(file => file.startsWith("src/")) && !changed.has("notes.md") ? [{ file: "notes.md", message: "update it too" }] : []),
+};
+
+test("change rules see committed, working tree, and new files since the base, and run only when a base is given", () => {
+	scratch("ok\n");
+	mkdirSync(join(repo, "src"));
+	writeFileSync(join(repo, "src/x.ts"), "ok\n");
+	const withNotes = (base?: string) => run(repo, { write: false, base }, [bad], [notes]);
+	expect(withNotes("HEAD").lines).toContain("notes.md: src-notes: update it too. Note each src change.");
+	expect(withNotes(undefined).ok).toBe(true);
+	git("add", ".");
+	git("commit", "-qm", "src");
+	expect(withNotes("HEAD~1").lines.at(-1)).toBe("RESULT: FAIL (files that change together)");
+	expect(withNotes("HEAD").ok).toBe(true);
+	writeFileSync(join(repo, "notes.md"), "x\n");
+	expect(withNotes("HEAD~1").ok).toBe(true);
 });
