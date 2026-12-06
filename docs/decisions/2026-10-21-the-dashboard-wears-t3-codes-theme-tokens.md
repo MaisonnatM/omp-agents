@@ -13,4 +13,4 @@ The tokens change the whole app at once, so every page keeps one palette rather 
 Fluid's tokens that T3 lacks stay, and the button keeps Fluid's two-step size ladder and press effect, which a surrounding size switches between.
 T3's 24px `xs` and `icon-xs` join it only as sizes a caller names, since the pull request header's actions are 24px in T3 and a 28px compact button would not match them.
 Primary buttons use `--primary` and `--primary-foreground` for their surface, press effect, and label, so the shared theme tokens apply throughout the app rather than leaving the primary action black.
-See [Interface map](../code-layout.md#interface-map) and the [parity harness](../agent-smoke.md#parity-harness), which measures the panel against T3's.
+See Interface map and the parity harness, which measures the panel against T3's.

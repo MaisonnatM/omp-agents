@@ -1,4 +1,4 @@
-/** A bookmarked post's video, relayed from X, which refuses `video.twimg.com` to a player whose page sends another site as `Referer`. See docs/architecture/memory-page.md. */
+/** A bookmarked post's video, relayed from X, which refuses `video.twimg.com` to a player whose page sends another site as `Referer`.. */
 import type { Fetch } from "./x-sync";
 
 const VIDEO_HOST = "https://video.twimg.com/";

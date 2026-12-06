@@ -1,6 +1,6 @@
 /**
  * **Start dev server**: the command a project's `package.json` runs its dev server with, on a port picked here, and its
- * start as a service of omp's daemon that the session owns. `docs/architecture/session-processes.md` says how.
+ * start as a service of omp's daemon that the session owns.
  */
 import { createServer } from "node:net";
 import { join } from "node:path";

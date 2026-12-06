@@ -10,4 +10,4 @@ The pull request Code tab uses T3's toolbar and reading order around omp's lazy 
 Viewed checkboxes belong to GitHub and follow the viewer across clients.
 Line comments instead append pending findings to the dashboard's Review draft, preserving its accept, edit, preview, and explicit-post workflow.
 Commit-scoped diffs disable new comments because a review is pinned to the whole pull request's head.
-See [Pull request details](../usage/pull-request-details.md) and [Review drafts](../architecture/review-drafts.md).
+See [Pull request details](../usage/pull-request-details.md) and Review drafts.

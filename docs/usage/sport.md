@@ -7,7 +7,7 @@
 - The header names the open day's phase and week, such as « transition · semaine 1 sur 3 ».
   **Séance libre** logs a session the plan did not schedule, and **Pesée** adds a bodyweight once a load rule subtracts one.
 - With no plan yet, the page says what to ask a session, such as « Crée-moi un plan d'escalade de 4 semaines : poutre, bloc et routine hanche, avec mes charges de départ. »
-  Every session the dashboard starts has the `sport` tool, which reads the plan and writes it; see [Sport](../architecture/sport.md).
+  Every session the dashboard starts has the `sport` tool, which reads the plan and writes it.
 
 ## Semaine
 

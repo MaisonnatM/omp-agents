@@ -59,5 +59,5 @@ Every session in it gets that brief when it starts, so a new session knows where
   It can add a whole plan, with its sub-steps, in one call.
 - A project keeps its 500 newest log lines.
 - Projects you had on the Board, in an older version, move to the Projects page once when the dashboard starts, with their plan, decisions, and messages as log lines.
-- These tools come with the starter kit; see [Projects](../architecture/projects.md).
+- These tools come with the starter kit.
   Subagents, `omp -p`, and `--mode json` get no brief.

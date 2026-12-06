@@ -149,6 +149,37 @@ describe("API and socket guards", () => {
 	});
 });
 
+describe("the token never travels as a cookie", () => {
+	// Browsers send a cookie for 127.0.0.1 to every port of the host, so a program on another port could log it.
+	const cookie = { cookie: `omp-agents-token=${TOKEN}` };
+
+	test("a request carrying the token only in a Cookie header is refused by every guard", async () => {
+		expect(guards.admit(request("/api/settings", cookie))?.status).toBe(401);
+		expect(guards.admitMedia(request("/api/media?path=a.png", cookie))?.status).toBe(401);
+		expect(guards.admitSocket(request("/ws", { ...sameOrigin, ...cookie }))?.status).toBe(401);
+		const write = request("/api/settings/routing", { ...sameOrigin, ...cookie, "content-type": "application/json" });
+		expect(((await guards.writeBody(new Request(write, { method: "PUT", body: "{}" }))) as Response).status).toBe(401);
+	});
+
+	test("no response the auth layer builds sets a cookie carrying the token or the media key", async () => {
+		const nonce = "n".repeat(32);
+		const responses = [
+			guards.admit(request("/api/settings")),
+			guards.admit(request("/api/settings", { ...signedIn, host: "evil.test:4317" })),
+			guards.admitSocket(request("/ws", sameOrigin)),
+			guards.hello(request(`/api/hello?nonce=${nonce}`, signedIn)),
+			guards.hello(request("/api/hello?nonce=short")),
+			servePage(request("/", { ...signedIn, "sec-fetch-site": "none" }), guards, page),
+			servePage(request("/chunk-abc123.js", signedIn), guards, page),
+		];
+		for (const response of responses) {
+			const set = response?.headers.get("set-cookie") ?? "";
+			expect(set).not.toContain(TOKEN);
+			expect(set).not.toContain(mediaKey(TOKEN));
+		}
+	});
+});
+
 describe("pageAccess", () => {
 	test("names the entries the page reads, and they sign in to the API and the media routes", () => {
 		const access = pageAccess(TOKEN);

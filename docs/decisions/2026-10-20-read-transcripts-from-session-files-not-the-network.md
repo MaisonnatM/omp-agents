@@ -8,4 +8,4 @@ decision-makers: Maxence Maisonnat
 
 Every transcript comes from the session files on this machine, through one file watcher per session format.
 The files exist for live and past sessions alike, for omp, Claude Code, and Codex, and never depend on a relay.
-See [Transcripts](../architecture/transcripts.md).
+See Transcripts.

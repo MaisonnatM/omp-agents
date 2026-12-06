@@ -27,4 +27,4 @@ The user asked for it, and an allowlist only pushed those changes back to the pa
 The starter kit's `project` extension sends the brief at a session's first prompt and again when the project changed, and its guidance asks agents to tick a step and log a line once they finish one.
 "Project" no longer means a workspace in this codebase's words; see the glossary.
 The Projects page has no list column, as [the Todo page](2026-11-17-the-todo-page-has-no-list-column-and-filters-by-category.md) has none: `#projects` is a table of every project, and an open project takes the page's width with its plan and sessions beside its decisions and recent activity.
-See [Projects](../architecture/projects.md).
+See Projects.

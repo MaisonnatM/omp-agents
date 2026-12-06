@@ -1,4 +1,4 @@
-/** The `bookmarks` tool's search and its one line per bookmark. See docs/architecture/memory-page.md. */
+/** The `bookmarks` tool's search and its one line per bookmark.. */
 import { type Bookmark, type BookmarkSource, bookmarkMatcher } from "../shared/memory-page";
 
 /** What the `bookmarks` tool searches: a query whose every word must appear, one source, and how many to return. */

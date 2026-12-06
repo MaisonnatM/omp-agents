@@ -1,9 +1,9 @@
 import { type Finding, lineAt, type Rule } from "../rule";
 
 /** Files whose job is raw color, art, or its own motion: the theme's token sheets, the animated backgrounds, the terminal palette, and brand logos. */
-const ART = /^web\/(globals\.css|affectui-tokens\.css|shadcn\.css|components\/dithercn\/|lib\/dither\/|components\/terminal\/|components\/settings\/provider-logos\.tsx|components\/app-mark\.tsx|components\/org-icon\.tsx)/;
+const ART = /^web\/(globals\.css|affectui-tokens\.css|shadcn\.css|components\/dithercn\/|lib\/dither\/|components\/terminal\/|components\/settings\/provider-logos\.tsx|components\/integrations\/brand-logos\.tsx|components\/app-mark\.tsx|components\/org-icon\.tsx)/;
 
-/** Interface motion stays at or under this many milliseconds; see docs/design-rules.md. */
+/** Interface motion stays at or under this many milliseconds. */
 const MAX_MOTION_MS = 300;
 
 /** A line under a comment holding this, with its reason, may break the bans, for a pattern that only looks like one, such as a gradient that cuts a shape. */
@@ -22,6 +22,9 @@ const GRADIENT: Ban = { pattern: /\b(?:bg-(?:linear|radial|conic|gradient)-|(?:l
 const COLOR_UTILITY = String.raw`(?:bg|text|border(?:-[xytrblse])?|ring(?:-offset)?|outline|fill|stroke|from|via|to|decoration|divide|accent|caret|shadow|placeholder)`;
 const HUE = "red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose|slate|gray|zinc|neutral|stone";
 const PALETTE = new RegExp(String.raw`(?<![\w-])${COLOR_UTILITY}-(?:(?:${HUE})-\d{2,3}|white|black)(?![\w-])`, "g");
+
+/** A raw hex color literal: `#fff`, `#7c3aed`, `#7c3aed80`. */
+const HEX = /(?<![\w&#-])#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{3})(?![\w-])/g;
 
 /** The name of the JSX tag whose attributes hold `index`: the nearest `<name` before it outside any `{…}` expression. */
 function tagAt(source: string, index: number): string | null {
@@ -44,6 +47,7 @@ const BANS: Ban[] = [
 	{ pattern: /\bduration-(?:\[)?(\d+)(?:ms\])?/g, message: m => (Number(m[1]) > MAX_MOTION_MS ? `duration ${m[1]}ms: keep interface motion at or under ${MAX_MOTION_MS}ms` : null), art: true },
 	GRADIENT,
 	{ pattern: PALETTE, message: m => `${m[0]}: a raw palette hue skips the theme; use a token such as text-destructive-foreground, bg-warning-surface, bg-info, or text-muted-foreground`, art: true },
+	{ pattern: HEX, message: m => `${m[0]}: a raw hex color skips the theme; use a token from web/globals.css such as bg-muted, text-muted-foreground, or border-border`, art: true },
 	{
 		pattern: /(?<![\w.-])title=[{"']/g,
 		message: (m, source) => {
@@ -54,10 +58,10 @@ const BANS: Ban[] = [
 	},
 ];
 
-/** The look a model falls back to when nobody decides; each ban and its reason is in docs/design-rules.md. */
+/** The look a model falls back to when nobody decides. */
 export const uiSlop: Rule = {
 	id: "ui-slop",
-	why: "Follow docs/design-rules.md: two font weights, sentence case, theme tokens instead of hex, palette hues, or gradients, the app's Tooltip instead of title=, no bounce, motion at or under 300ms.",
+	why: "Two font weights, sentence case, theme tokens instead of hex, palette hues, or gradients, the app's Tooltip instead of title=, no bounce, motion at or under 300ms.",
 	appliesTo: path => /^web\/.*\.(tsx|css)$/.test(path) && !/\.test\.tsx$/.test(path),
 	check(source, path) {
 		const art = ART.test(path);

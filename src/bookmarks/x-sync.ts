@@ -1,6 +1,6 @@
 /**
  * The X sync: the x.com posts you bookmarked, read through X's own `Bookmarks` query with the cookies of your
- * signed-in Zen session. See docs/architecture/memory-page.md.
+ * signed-in Zen session..
  */
 import { decodeEntities } from "../html-text";
 import { isObject, parseJson } from "../json";

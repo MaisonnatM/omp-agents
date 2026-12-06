@@ -1,7 +1,7 @@
 /**
  * Starts a smoke server on real data: rebuilds the smoke fixture for `--port`, from the live setup or, with `--snapshot`
  * or without a live omp-agents config as in CI, from the committed smoke snapshot, then serves this checkout on that port
- * with the fixture's config, data, and omp directory. See docs/agent-smoke.md#smoke-server.
+ * with the fixture's config, data, and omp directory..
  */
 import { existsSync, rmSync, symlinkSync } from "node:fs";
 import { homedir } from "node:os";

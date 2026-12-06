@@ -1,4 +1,4 @@
-/** The Projects module's page half, which `WEB_MODULES` in `web/modules.ts` lists; its components are in this folder. See docs/architecture/projects.md. */
+/** The Projects module's page half, which `WEB_MODULES` in `web/modules.ts` lists; its components are in this folder.. */
 import { IconFlag1 } from "central-icons";
 import { applyProjectChange, type ProjectChange, type ProjectList } from "../../../src/shared/projects";
 import { decodeSegment } from "../../hash-segment";

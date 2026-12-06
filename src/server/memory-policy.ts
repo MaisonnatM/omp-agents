@@ -2,7 +2,6 @@
  * The memory policy: which automatic stops a sample makes, what stops next if memory pressure rises, and whether
  * unattended work may start, under memory pressure or CPU load. Pure, and the only file that applies a threshold or the ladder's order;
  * `SessionProcessWatch` reads the clocks, the keepers, and the memory, and applies what {@link decide} answers.
- * `docs/architecture/session-processes.md` says why each rung sits where it does.
  */
 import type { KeptProcess } from "../keeper-link";
 import type { PrivateDeleting } from "../shared/notices";

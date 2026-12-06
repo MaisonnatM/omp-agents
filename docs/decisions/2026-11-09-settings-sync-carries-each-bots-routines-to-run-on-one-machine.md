@@ -11,7 +11,7 @@ supersedes:
 
 In the context of Settings sync, facing a user who wants each Bot's routines on every machine but run on only one, we chose to carry the routines inside their Bot with the machine that runs each one, over keeping routines out of sync or running every routine everywhere, so a routine set up once shows on every machine and runs once, accepting that moving it waits on the old machine's next sync to stop it there.
 This reverses the routines part of 2026-10-21-settings-sync-syncs-a-registry-of-portable-items-through-a-git-remote, which kept routines out since one on two machines would run twice.
-See [Settings sync](../architecture/settings-sync.md) and [Routines](../architecture/routines.md).
+See Settings sync and Routines.
 
 ## Context
 

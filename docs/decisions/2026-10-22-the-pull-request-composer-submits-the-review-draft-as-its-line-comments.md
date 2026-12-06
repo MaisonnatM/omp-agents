@@ -11,4 +11,4 @@ Submitting sends the verdict and summary with the post, and the server accepts t
 Without an open draft the composer posts a plain review through a `review` change.
 **Request changes** keeps the Review draft's rule that it needs a summary, and an approval needs nothing, as GitHub allows.
 The forms' text lives in the composer rather than in a force-mounted popover, so closing it keeps a draft without patching the shared popover.
-See [Pull request details](../usage/pull-request-details.md) and [HTTP API: pull requests](../architecture/http-api-pull-requests.md).
+See [Pull request details](../usage/pull-request-details.md) and HTTP API: pull requests.

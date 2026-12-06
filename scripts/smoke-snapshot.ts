@@ -1,7 +1,7 @@
 /**
  * Keeps the smoke snapshot, `fixtures/smoke/`: a small anonymized copy of the smoke fixture, committed so CI and a
  * machine without the live setup can serve real-looking data. `--write` refreshes it from the live setup, `--check`
- * fails on anything secret-like in it, and `--restore` builds a fixture from it. See docs/agent-smoke.md#smoke-snapshot.
+ * fails on anything secret-like in it, and `--restore` builds a fixture from it..
  */
 import { createHmac, randomBytes } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";

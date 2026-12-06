@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { checkDecisions } from "../templates/omp/agent/skills/decision-records/check";
 
@@ -11,7 +11,7 @@ const repoDocs = scan(["*.md", "docs/**/*.md"]);
 
 /**
  * Agents read a whole doc or grep across one, so a large file costs every reader that opens it.
- * Split a doc that grows past this into one file per feature, as `docs/usage/`, `docs/architecture/`, and `docs/code-layout/` are.
+ * Split a doc that grows past this into one file per feature, as `docs/usage/` is.
  */
 const MAX_BYTES = 32 * 1024;
 
@@ -83,6 +83,43 @@ describe("docs name files and headings that exist", () => {
 				const linked = target ? join(dirname(file), target) : file;
 				if (!existsSync(join(root, linked))) found.push(`line ${i + 1}: link to ${linked}, which does not exist`);
 				else if (anchor && linked.endsWith(".md") && !anchorsIn(linked).has(anchor)) found.push(`line ${i + 1}: link to ${linked}#${anchor}, which has no such heading`);
+			}
+			return found;
+		});
+		expect(problems).toEqual([]);
+	});
+});
+
+/** The index page that links each file of a docs folder; every page in the folder must appear there. */
+const INDEXES: Record<string, string> = {
+	"docs/usage": "docs/usage.md",
+};
+
+describe("every doc page is linked from its folder's index", () => {
+	test.each(Object.entries(INDEXES))("%s", (folder, index) => {
+		const linked = new Set<string>();
+		for (const [, target] of readFileSync(join(root, index), "utf8").matchAll(LINK)) {
+			if (target) linked.add(join(dirname(index), target));
+		}
+		const unlinked = scan([`${folder}/*.md`]).filter(file => !linked.has(file));
+		expect(unlinked.map(file => `${file} is not linked; add a bullet for it to ${index}`)).toEqual([]);
+	});
+});
+
+/** "`Name` in `path/to/file.ext`": the name must still occur in that file; for `A.b`, its last segment. */
+const NAMED_IN = /`([A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*)` in `((?:src|web|desktop|scripts|templates|docs)\/[^`\s*<>{}]*)`/g;
+
+describe("docs name identifiers that still exist in the file they cite", () => {
+	test.each(repoDocs)("%s", file => {
+		const lines = prose(readFileSync(join(root, file), "utf8").split("\n"));
+		const problems = lines.flatMap((line, i) => {
+			const found: string[] = [];
+			for (const [, name, path] of line.matchAll(NAMED_IN)) {
+				const bare = path.replace(/:\d+(?:-\d+)?$/, "");
+				const full = join(root, bare);
+				if (!existsSync(full) || statSync(full).isDirectory()) continue;
+				const word = name.split(".").pop() as string;
+				if (!new RegExp(`(?<![\\w$])${word.replaceAll("$", "\\$")}(?![\\w$])`).test(readFileSync(full, "utf8"))) found.push(`line ${i + 1}: \`${name}\` is not in ${bare}`);
 			}
 			return found;
 		});

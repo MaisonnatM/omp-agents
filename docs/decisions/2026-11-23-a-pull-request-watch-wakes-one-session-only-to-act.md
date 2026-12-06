@@ -14,4 +14,4 @@ In the context of `watch_pull_request`, facing 43 "Pull request … changed: …
 - One session watches a pull request, the latest to call the tool, since a later session on the same pull request, such as a resumed or forked one, is the one doing the work; the tool says when it took the watch over.
 - The rest of the superseded record holds: the watch reads the activity check's list, it is a host tool, checks starting again after a push wake nothing, and an unlisted pull request ends its watch after ten minutes.
 
-See [Scheduled sends](../architecture/scheduled-sends.md).
+See Scheduled sends.

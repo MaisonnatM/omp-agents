@@ -1,6 +1,6 @@
 /**
  * Zen's side of the Memory module's bookmarks: its profile, its bookmarks from `places.sqlite`, and its x.com sign-in from
- * `cookies.sqlite`. See docs/architecture/memory-page.md.
+ * `cookies.sqlite`..
  */
 import { Database } from "bun:sqlite";
 import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";

@@ -16,4 +16,4 @@ Once a day, and as it starts, the server that runs the routines now raises one `
 - Built-in routines are seeded once into `routines.json` through the lists, with their Bot, and `built-in-routines.json` records which were added, so a routine you delete stays deleted rather than coming back at the next start.
 - The harness review is a prompt routine that reads and reports and never edits, so turning it on costs one Bot turn a week and changes nothing without the user.
 
-See [Routines](../architecture/routines.md#routine-heartbeat).
+See Routines.

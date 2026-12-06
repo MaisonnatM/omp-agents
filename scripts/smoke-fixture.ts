@@ -1,7 +1,7 @@
 /**
  * Builds a smoke fixture from the live setup without writing to it: each workspace's project memory and GitHub remote in
  * a bare-bones repository of its own, its open pull requests as the dashboard lists them, and one past session per
- * workspace, copied read-only. See docs/agent-smoke.md#smoke-fixture.
+ * workspace, copied read-only..
  */
 import { chmodSync, cpSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";

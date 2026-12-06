@@ -17,4 +17,4 @@ It now saves them as `model-replay.ts` tasks under `~/.cache/omp-harness-review/
   Comparing against past texts needs no new field on a routine, unlike a stored prompt version, and a hash of the shipped prompt would be the same check with less to read.
 - A replay loads no extension but `cache-tail.ts`, so it tests a skill, a rule, or a repository check, not an extension such as `ship.ts`; the prompt says so.
 
-See [Built-in routines](../architecture/routines.md#built-in-routines) and [Worker model replay](../architecture/token-cost.md#worker-model-replay).
+See Built-in routines and Worker model replay.

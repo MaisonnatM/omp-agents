@@ -1,7 +1,6 @@
 /**
  * The Memory page's project memory: each workspace repository's `refs/omp/memory`, read and changed with the
- * `project_memory` tool's own code, so an edit from the page is checked and recorded as the tool's are. See
- * docs/architecture/memory-page.md.
+ * `project_memory` tool's own code, so an edit from the page is checked and recorded as the tool's are.
  */
 import { MEMORY_KINDS, type MemoryKind, type RawOp } from "../templates/omp/agent/extensions/project-memory/contract";
 import { applyMemoryOps, type Memory, memoryTip, parseOps, readMemory } from "../templates/omp/agent/extensions/project-memory/memory";

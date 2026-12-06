@@ -1,4 +1,4 @@
-/** The Projects module's server half: the project list, the inbox the starter kit's `project_update` leaves changes in, and the route that starts a project's Pilot. See docs/architecture/projects.md. */
+/** The Projects module's server half: the project list, the inbox the starter kit's `project_update` leaves changes in, and the route that starts a project's Pilot.. */
 import { join } from "node:path";
 import { isNonEmpty, isObject } from "./json";
 import type { StoredModule } from "./modules";

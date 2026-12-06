@@ -10,4 +10,4 @@ The desktop window's preload writes the token into the dashboard origin's `local
 Browsers send a cookie for `127.0.0.1` to every port of that host, so any program listening on another port could log it; `localStorage` belongs to one port.
 An image, a video, or the mail frame cannot send a header, so their addresses carry a media key, an HMAC of the token that opens only those routes.
 The desktop shell checks a nonce's HMAC from `/api/hello` before it sends the token to whatever answers on the port.
-See [SECURITY.md](../../SECURITY.md) and [Desktop shell](../architecture/desktop-shell.md).
+See [SECURITY.md](../../SECURITY.md) and Desktop shell.

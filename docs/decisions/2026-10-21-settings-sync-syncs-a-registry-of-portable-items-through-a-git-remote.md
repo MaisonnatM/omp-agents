@@ -11,4 +11,4 @@ Credentials, databases, sessions, and the dashboard's machine files never sync, 
 Todos sync although their session links open only on the machine that ran the session, since the list is the user's own and a link to a session elsewhere only fails to open.
 A list both machines changed merges entry by entry by id, so two machines that each add a note or a todo keep both, rather than one whole file conflicting with the other.
 A Git remote of the user's own carries them because it needs no service of ours, keeps every version, and signs in with the machine's existing git credentials.
-See [Settings sync](../architecture/settings-sync.md).
+See Settings sync.

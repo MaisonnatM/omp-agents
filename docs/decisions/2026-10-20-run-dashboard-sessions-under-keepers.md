@@ -8,4 +8,4 @@ decision-makers: Maxence Maisonnat
 
 Each dashboard session's omp runs under a keeper, a detached process that lends omp's stdio to one server at a time over a Unix socket.
 A session the dashboard starts must outlive a restart, an update, or a crash of the server.
-See [Session keepers](../architecture/dashboard-sessions.md#session-keepers).
+See Session keepers.
