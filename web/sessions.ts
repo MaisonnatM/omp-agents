@@ -276,6 +276,7 @@ export function projectGroups(lists: SidebarSessions, projects: readonly Project
 	const groups = projects.map((project): ProjectGroup => ({ project, hosts: [], past: [] }));
 	const bySession = new Map(groups.flatMap(group => group.project.sessionIds.map(id => [id, group] as const)));
 	if (bySession.size === 0) return { groups, rest: lists };
+	const byPilot = new Map(groups.flatMap(group => (group.project.pilot ? [[group.project.pilot.sessionId, group] as const] : [])));
 	const take = <Row extends RosterHost | PastSession>(rows: Row[], into: (group: ProjectGroup) => Row[]): Row[] =>
 		rows.filter(row => {
 			const group = bySession.get(row.sessionId);
@@ -291,7 +292,12 @@ export function projectGroups(lists: SidebarSessions, projects: readonly Project
 		awaitingWork: take(lists.awaitingWork, hosts),
 		interrupted: take(lists.interrupted, past),
 		discarded: take(lists.discarded, past),
-		ended: lists.ended,
+		// A Pilot the dashboard stopped while it idled stays in charge, so its row stays in its project.
+		ended: lists.ended.filter(row => {
+			const group = byPilot.get(row.sessionId);
+			group?.past.push(row);
+			return !group;
+		}),
 	};
 	// A project's rows go by start time, as a workspace's do, so a status change leaves them in place.
 	for (const group of groups) group.hosts.sort(newestFirst);

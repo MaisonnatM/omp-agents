@@ -92,6 +92,7 @@ describe("waking a project's Pilot", () => {
 		const { apply, list } = projects();
 		const prompts: string[] = [];
 		const pilots = new ProjectPilots({ projects: list, running: () => new Set(["pilot", "finished", "busy"]), apply, prompt: async (_, text) => void prompts.push(text), active: () => true, now: () => Date.parse(AT) });
+		apply({ op: "join", projectId: "p1", sessionId: "finished" });
 		apply({ op: "claim-steps", projectId: "p1", stepIds: ["s1"], sessionId: "finished" });
 		apply({ op: "claim-steps", projectId: "p1", stepIds: ["s2"], sessionId: "busy" });
 		apply(done("s1"));

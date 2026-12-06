@@ -25,7 +25,7 @@
   In the desktop app on macOS the row is the window's title bar: it starts after the window's buttons and drags the window.
 - The dot before each session shows when it waits on you.
   A working session shows a muted dot, which pulses unless your system reduces motion; blue means a finished turn you have not read, **ready for review**; amber means a question waits for an answer; a session you have read shows none.
-  While a session works, a muted second line under its name says what it is doing now: its latest step's stated intent, else the command, file, or search it runs; the line goes away when the turn ends.
+  Each row is one line; while a session works, its tooltip and its Board card say what it is doing now: its latest step's stated intent, else the command, file, or search it runs.
   While a session works, the time at its row's right end counts how long its current turn has run, and its tooltip says **working for** that time; between turns, or for a turn that started before the dashboard last restarted, it shows how long ago the session started.
   The same dots show wherever a running session is named: on a pull request's sessions, in the command menu, and in a pull request's linked sessions.
   A folded workspace, and each workspace in the **Workspaces** menu, shows one dot for its most urgent session: amber before blue before the working dot; pointing at it says what it means.

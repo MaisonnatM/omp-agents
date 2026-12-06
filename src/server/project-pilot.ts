@@ -6,7 +6,7 @@
  */
 import { errorText } from "../json";
 import type { ModuleCore } from "../modules";
-import { DEFAULT_PILOT_SESSIONS, freeSteps, heldSteps, openProjects, type PilotStart, type Project, type ProjectChange, type ProjectList, type ProjectStep, pilotRoom, planProgress, stepNumbers } from "../shared/projects";
+import { DEFAULT_PILOT_SESSIONS, freeSteps, heldSteps, openProjects, type PilotStart, type Project, type ProjectChange, type ProjectList, type ProjectStep, pilotRoom, planProgress, stepNumbers, stepSessionsRunning } from "../shared/projects";
 import { type EndCause, endSleeps, newSessionRequest } from "../shared/sessions";
 import { DASHBOARD_PROMPT_PREFIX } from "../shared/transcript";
 
@@ -204,11 +204,10 @@ function wakeText(project: Project, wake: Wake, running: ReadonlySet<string>): s
 	return lines.join("\n");
 }
 
-/** The running step sessions of `project` whose steps are all done, which the Pilot ends once they sit idle. */
+/** The step sessions `end_sessions` may end in `project` whose steps are all done, which the Pilot ends once they sit idle. */
 function finishedSessions(project: Project, running: ReadonlySet<string>): string[] {
-	const held = Map.groupBy(
-		project.steps.filter(step => step.sessionId !== undefined && running.has(step.sessionId) && step.sessionId !== project.pilot?.sessionId),
-		step => step.sessionId as string,
-	);
-	return [...held].flatMap(([sessionId, steps]) => (steps.every(step => step.done) ? [sessionId] : []));
+	return [...stepSessionsRunning(project, running)].filter(sessionId => {
+		const steps = project.steps.filter(step => step.sessionId === sessionId);
+		return steps.length > 0 && steps.every(step => step.done);
+	});
 }

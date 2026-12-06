@@ -1,6 +1,7 @@
 /** `HostRow` and `PastRow`, a running or past session's row in the sidebar, with its status, age, and actions menu. */
 import { IconCalendarClock, IconCircleX, IconClock, IconFlag1, IconFolderDelete, IconLayoutColumn, IconMoon, IconPause } from "central-icons";
 import { Fragment, memo, type ReactElement, type ReactNode, useContext } from "react";
+import type { ProjectPilot } from "../../src/shared/projects";
 import { awaitsCi, type PastSession, type RosterHost, type View, type WatchedChecks } from "../../src/shared/sessions";
 import { GENERAL_DISPLAY, type Workspace, workspaceName } from "../../src/shared/workspaces";
 import { Badge } from "@/components/ui/badge";
@@ -115,12 +116,15 @@ function SessionButton({ view, label, details, badge, facts, when, dot, placemen
 	);
 }
 
-/** The Pilot mark of session `sessionId`'s row while it drives an open project's plan, saying when the user paused it; nothing otherwise. */
-function PilotChip({ sessionId }: { sessionId: string }) {
-	const pilot = useContext(OpenProjectsContext).find(project => project.pilot?.sessionId === sessionId)?.pilot;
-	if (!pilot) return null;
+/** The Pilot of the open project session `sessionId` drives, or `undefined` when it drives none. */
+function usePilotOf(sessionId: string): ProjectPilot | undefined {
+	return useContext(OpenProjectsContext).find(project => project.pilot?.sessionId === sessionId)?.pilot;
+}
+
+/** The Pilot mark of a row, saying when the user paused it; a dot badge, so it reads apart from the workspace badge beside it. */
+function PilotChip({ pilot }: { pilot: ProjectPilot }) {
 	return (
-		<Badge size="compact" className="shrink-0 self-center">
+		<Badge size="compact" variant="dot" color={pilot.paused ? "amber" : "violet"} className="shrink-0 self-center">
 			{pilot.paused ? "Pilot paused" : "Pilot"}
 		</Badge>
 	);
@@ -280,6 +284,8 @@ export const PastRow = memo(function PastRow({ session, pinned, placement, showW
 	const { open: onOpen } = useDashboardActions();
 	const view: View = { kind: "past", sessionId: session.sessionId };
 	const label = pastLabel(session);
+	const pilot = usePilotOf(session.sessionId);
+	const workspace = rowBadge(session, session.title !== null, showWorkspace);
 	return (
 		<RowMenu entry={{ kind: "past", session }} onScreen={placement !== "hidden"} pinned={pinned} onTogglePin={onTogglePin}>
 			<SessionButton
@@ -287,10 +293,12 @@ export const PastRow = memo(function PastRow({ session, pinned, placement, showW
 				label={label}
 				details={[`Last active ${new Date(session.modifiedAt).toLocaleString()}`, session.cwdDisplay]}
 				badge={
-					<span className="flex items-center gap-1.5">
-						<PilotChip sessionId={session.sessionId} />
-						{rowBadge(session, session.title !== null, showWorkspace)}
-					</span>
+					(pilot || workspace) && (
+						<span className="flex items-center gap-1.5">
+							{pilot && <PilotChip pilot={pilot} />}
+							{workspace}
+						</span>
+					)
 				}
 				facts={sessionFacts([session.source !== "omp" && SOURCE_LABELS[session.source]])}
 				when={session.modifiedAt}
@@ -386,6 +394,7 @@ export function useHostFacts(host: RosterHost) {
 export const HostRow = memo(function HostRow({ session: host, pinned, placement, showWorkspace, onTogglePin }: RowProps<RosterHost>) {
 	const { open: onOpen } = useDashboardActions();
 	const { view, label, status, when, isPrivate, details } = useHostFacts(host);
+	const pilot = usePilotOf(host.sessionId);
 	const workspace = rowBadge(host, host.sessionName !== null, showWorkspace);
 	return (
 		<RowMenu entry={{ kind: "live", host }} onScreen={placement !== "hidden"} pinned={pinned} onTogglePin={onTogglePin}>
@@ -397,7 +406,7 @@ export const HostRow = memo(function HostRow({ session: host, pinned, placement,
 					badge={
 						<span className="flex items-center gap-1.5">
 							<RunningJobs instanceId={host.instanceId} />
-							<PilotChip sessionId={host.sessionId} />
+							{pilot && <PilotChip pilot={pilot} />}
 							{awaitsCi(host) && host.scheduledCheck?.kind === "pull-request" && <WatchedChecksCount prs={host.scheduledCheck.prs} />}
 							{isPrivate && <PrivateChip />}
 							{workspace}
@@ -414,7 +423,7 @@ export const HostRow = memo(function HostRow({ session: host, pinned, placement,
 	);
 });
 
-/** A paired machine's session: its dot, label, activity, and age, opening its conversation, which this computer relays; no menu, since pinning and the rest are that machine's. */
+/** A paired machine's session: its dot, label, and age, opening its conversation, which this computer relays; no menu, since pinning and the rest are that machine's. */
 export const RemoteHostRow = memo(function RemoteHostRow({ host, placement }: { host: RosterHost; placement: RowPlacement }) {
 	const { open: onOpen } = useDashboardActions();
 	const { view, label, status, when, details } = useHostFacts(host);
