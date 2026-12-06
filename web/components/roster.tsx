@@ -10,7 +10,7 @@ import { cn } from "@/lib/utils";
 import { groupAttention, type GroupAttention, needsYou, ROLLUP_LABELS, type Rollup } from "../attention";
 import { workspaceName } from "../../src/shared/workspaces";
 import { ALL_WORKSPACES, age, sessionsWaiting } from "../labels";
-import { type MachineGroup, pastRows, type ProjectGroup, type RosterFolder, rosterFolders, rowPlacement, type SidebarSessions, type WorkspaceGroup, workspaceOf } from "../sessions";
+import { type MachineGroup, pastRows, type ProjectGroup, projectRows, type RosterFolder, rosterFolders, rowPlacement, type SidebarSessions, type WorkspaceGroup, workspaceOf } from "../sessions";
 import { shortcutLabels, useShortcuts } from "../shortcuts";
 import { useStoredKeys, useStoredState } from "../stored-state";
 import { CommandPicker } from "./command-picker";
@@ -391,8 +391,7 @@ export function Roster({ workspaces, hosts, lists, projects, pinnedIds, groups, 
 		};
 		return (
 			<ProjectFolder key={group.project.id} group={group} current={group.project.id === projectOpen} unread={group.project.id !== projectOpen && isUnread(group.project, seen)}>
-				{group.hosts.map(row)}
-				{group.past.map(row)}
+				{projectRows(group).map(row)}
 			</ProjectFolder>
 		);
 	};

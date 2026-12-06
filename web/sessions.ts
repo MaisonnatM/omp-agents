@@ -298,16 +298,24 @@ export function projectGroups(lists: SidebarSessions, projects: readonly Project
 	return { groups, rest };
 }
 
+/** A project's rows in the sidebar's order: its Pilot's first, live or past, then its live rows, then its past ones. */
+export function projectRows({ project, hosts, past }: ProjectGroup): (RosterHost | PastSession)[] {
+	const rows = [...hosts, ...past];
+	const pilot = rows.findIndex(row => row.sessionId === project.pilot?.sessionId);
+	return pilot <= 0 ? rows : [rows[pilot]!, ...rows.slice(0, pilot), ...rows.slice(pilot + 1)];
+}
+
 /** The rows Past lists: the unpinned interrupted and ended sessions of `lists`, newest first. */
 export const pastRows = (lists: SidebarSessions): PastSession[] => [...lists.interrupted, ...lists.ended].toSorted(newestPastFirst);
 
 /** Every row of the sessions tab in its order, which the previous and next session keys walk: each project's, pinned, then each workspace's, then the root Waiting section's, then Past's. */
 export function listedViews(lists: SidebarSessions, projects: readonly ProjectGroup[], groups: readonly WorkspaceGroup[]): View[] {
 	const { pinned } = lists;
-	const live = (hosts: RosterHost[]): View[] => hosts.map(({ instanceId }) => ({ kind: "live", instanceId, agentId: null }));
-	const saved = (sessions: PastSession[]): View[] => sessions.map(({ sessionId }) => ({ kind: "past", sessionId }));
+	const view = (row: RosterHost | PastSession): View => ("instanceId" in row ? { kind: "live", instanceId: row.instanceId, agentId: null } : { kind: "past", sessionId: row.sessionId });
+	const live = (hosts: RosterHost[]): View[] => hosts.map(view);
+	const saved = (sessions: PastSession[]): View[] => sessions.map(view);
 	return [
-		...projects.flatMap(group => [...live(group.hosts), ...saved(group.past)]),
+		...projects.flatMap(group => projectRows(group).map(view)),
 		...live(pinned.hosts),
 		...saved(pinned.past),
 		...groups.flatMap(group => [...live(group.hosts.filter(host => !awaitsScheduled(host))), ...saved(group.past)]),
