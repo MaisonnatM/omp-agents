@@ -1,10 +1,10 @@
 /**
- * The Pipeline page: every running session with a /ship run, as a card holding the row of its stages, the furthest
- * first. A bracket under the row joins each stage the run went back from to the stage it went back to. A card opens its
- * session as a sidebar row does.
+ * The Pipeline page: every running session with a /ship run or a land run, as a card holding the row of its stages, the
+ * furthest first. A bracket under the row joins each stage the run went back from to the stage it went back to. A card
+ * opens its session as a sidebar row does.
  */
 import { type CSSProperties, useMemo } from "react";
-import { SHIP_LABEL, SHIP_STAGES, type ShipWork } from "../../../src/shared/sessions";
+import { SHIP_LABEL, type ShipWork } from "../../../src/shared/sessions";
 import { workspaceName } from "../../../src/shared/workspaces";
 import { Badge, type BadgeColor } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
@@ -17,20 +17,20 @@ import { RunningSessionsPage, type RunningSessionsProps, SessionCardButton } fro
 import { ROW_END } from "../session-row";
 
 export function PipelinePage({ hosts, connected, rosterError }: RunningSessionsProps) {
-	const { cards, notShipping } = useMemo(() => pipelineOf(hosts), [hosts]);
+	const { cards, idle } = useMemo(() => pipelineOf(hosts), [hosts]);
 	return (
 		<RunningSessionsPage
 			title="Pipeline"
-			meta={`${plural(hosts.length, "running session", "running sessions")} · ${cards.length} shipping`}
+			meta={`${plural(hosts.length, "running session", "running sessions")} · ${cards.length} shipping or landing`}
 			connected={connected}
 			rosterError={rosterError}
 			icon={PAGE_ICON.pipeline}
-			empty={cards.length === 0 ? { title: "No session is shipping", description: "Every running session with a /ship run shows here, with the stage it is at and each time it went back." } : null}
+			empty={cards.length === 0 ? { title: "No session is shipping or landing", description: "Every running session with a /ship run or a land run shows here, with the stage it is at and each time it went back." } : null}
 		>
 			{cards.map(card => (
 				<Card key={card.host.instanceId} card={card} />
 			))}
-			{notShipping > 0 && <p className="px-1 text-xs text-muted-foreground">{plural(notShipping, "running session is", "running sessions are")} not shipping.</p>}
+			{idle > 0 && <p className="px-1 text-xs text-muted-foreground">{plural(idle, "running session is", "running sessions are")} not shipping or landing.</p>}
 		</RunningSessionsPage>
 	);
 }
@@ -53,7 +53,7 @@ const GUTTER_PX = 3;
  * The stages and the brackets share a grid of two columns per stage, so a stage's middle is a grid line a bracket can
  * end on; the row's negative margin takes back the gutter at its edges.
  */
-const HALF_COLUMNS: CSSProperties = { display: "grid", gridTemplateColumns: `repeat(${SHIP_STAGES.length * 2}, minmax(0, 1fr))`, marginInline: -GUTTER_PX };
+const halfColumns = (stages: number): CSSProperties => ({ display: "grid", gridTemplateColumns: `repeat(${stages * 2}, minmax(0, 1fr))`, marginInline: -GUTTER_PX });
 const STAGE_GUTTER: CSSProperties = { marginInline: GUTTER_PX };
 /** A bracket label's line height; each lane drops that and a gap further, so labels in neighbouring lanes never touch. */
 const LABEL_PX = 12;
@@ -66,8 +66,9 @@ const ON_LINE: CSSProperties = { lineHeight: `${LABEL_PX}px`, bottom: 0, transfo
 const UNDER_LINE: CSSProperties = { lineHeight: `${LABEL_PX}px`, top: "100%", marginTop: LINE_PX + 1, transform: "translateX(-50%)" };
 
 /** A session's card: its line with its live work, pull request, issue, and returns, then the row of its stages and the brackets of its returns under it. */
-function Card({ card: { host, ship, stage, tone, returns, wentBack, lanes } }: { card: PipelineCard }) {
-	const { work, pr, issue } = ship;
+function Card({ card: { host, run, stages, stage, tone, returns, wentBack, lanes } }: { card: PipelineCard }) {
+	const { work, pr, issue } = run.kind === "ship" ? run.ship : {};
+	const columns = halfColumns(stages.length);
 	return (
 		<SessionCardButton
 			host={host}
@@ -98,21 +99,21 @@ function Card({ card: { host, ship, stage, tone, returns, wentBack, lanes } }: {
 		>
 			{/* The stages keep a readable width; a narrow window scrolls the row, and the brackets with it. */}
 			<span className="-mx-1 block overflow-x-auto px-1">
-				<span className="flex min-w-[720px] flex-col gap-2.5">
-					<span style={HALF_COLUMNS}>
-						{SHIP_STAGES.map((key, index) =>
+				<span className={cn("flex flex-col gap-2.5", run.kind === "ship" && "min-w-[720px]")}>
+					<span style={columns}>
+						{stages.map((label, index) =>
 							index < stage ? (
-								<Stage key={key} label={SHIP_LABEL[key]} note="done" look={DONE} />
+								<Stage key={label} label={label} note="done" look={DONE} />
 							) : index === stage ? (
-								<Stage key={key} label={SHIP_LABEL[key]} note={work ? SHIP_LABEL[work] : null} look={CURRENT[tone]} />
+								<Stage key={label} label={label} note={work ? SHIP_LABEL[work] : null} look={CURRENT[tone]} />
 							) : (
-								<Stage key={key} label={SHIP_LABEL[key]} note={null} look={FUTURE} />
+								<Stage key={label} label={label} note={null} look={FUTURE} />
 							),
 						)}
 					</span>
 					{lanes > 0 && (
-						<span style={{ ...HALF_COLUMNS, height: lanes * LANE_PX + LABEL_PX / 2 }}>
-							<span className="sr-only">{returns.map(back => `Went back ${back.count}× from ${SHIP_LABEL[SHIP_STAGES[back.from]!]} to ${SHIP_LABEL[SHIP_STAGES[back.to]!]}, ${back.reason}.`).join(" ")}</span>
+						<span style={{ ...columns, height: lanes * LANE_PX + LABEL_PX / 2 }}>
+							<span className="sr-only">{returns.map(back => `Went back ${back.count}× from ${stages[back.from]} to ${stages[back.to]}, ${back.reason}.`).join(" ")}</span>
 							{returns.map(back => (
 								<Bracket key={`${back.from}-${back.to}-${back.reason}`} back={back} />
 							))}

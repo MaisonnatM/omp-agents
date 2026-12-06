@@ -299,6 +299,25 @@ describe("SessionFactsIndex", () => {
 		expect(index.factsOf(session).ship).toEqual({ stage: "plan", returns: [] });
 	});
 
+	test("follows a land run from its land calls: checks while one runs, back to the build on each setback, landed at the end", async () => {
+		const dir = sessionDir();
+		const session = join(dir, "2026-10-01T00-00-00-000Z_land.jsonl");
+		const call = (id: string) => JSON.stringify({ type: "message", message: { role: "assistant", content: [{ type: "toolCall", id, name: "land", arguments: { divergence: "None" } }] } });
+		const result = (id: string, kind: string) => JSON.stringify({ type: "message", message: { role: "toolResult", toolCallId: id, toolName: "land", isError: kind !== "landed", content: [{ type: "text", text: kind }], details: { result: { kind } } } });
+		writeFileSync(session, `${call("a")}\n`);
+		const index = new SessionFactsIndex(async () => null, NO_GIT);
+		const listed = (modifiedAt: number) => [{ path: session, cwd: dir, modifiedAt }];
+		expect(index.factsOf(session).land).toBeNull();
+		expect(await index.refresh(listed(1))).toBe(true);
+		expect(index.factsOf(session).land).toEqual({ stage: "checks", returns: [] });
+		appendFileSync(session, `${result("a", "failed")}\n${call("b")}\n${result("b", "conflict")}\n${call("c")}\n${result("c", "failed")}\n`);
+		await index.refresh(listed(2));
+		expect(index.factsOf(session).land).toEqual({ stage: "build", returns: [{ why: "failed", count: 2 }, { why: "conflict", count: 1 }] });
+		appendFileSync(session, `${call("d")}\n${result("d", "landed")}\n`);
+		await index.refresh(listed(3));
+		expect(index.factsOf(session).land?.stage).toBe("landed");
+	});
+
 	test("keeps each arena the session recorded, a later call naming the same runners replacing it, and reports the change", async () => {
 		const dir = sessionDir();
 		const session = join(dir, "2026-10-01T00-00-00-000Z_arena.jsonl");
