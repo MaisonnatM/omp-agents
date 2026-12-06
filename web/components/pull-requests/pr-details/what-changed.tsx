@@ -2,14 +2,11 @@
 import type { PullRequestDetail } from "../../../../src/shared/github";
 import { pullRequestOutline } from "../../../pull-request-outline";
 import { LineCounts } from "../../line-counts";
+import { plural } from "../../../labels";
 import { SummarySection } from "./section";
 
 /** The most headlines a theme lists before it counts the rest. */
 const MAX_HEADLINES = 5;
-
-function plural(count: number, one: string, many: string): string {
-	return `${count} ${count === 1 ? one : many}`;
-}
 
 /** The tier line: how many source files the pull request changes, and how many tests and generated files besides. */
 function tierLine({ source, test, generated }: Record<"source" | "test" | "generated", number>, listed: number, changed: number): string {

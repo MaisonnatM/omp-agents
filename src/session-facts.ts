@@ -24,7 +24,7 @@ import { exists, type GitBranch, gitBranch, linkingBranch, once, workingWorktree
 import { type FoundRef, NO_ARENAS, NO_ISSUES, type PullRequestRef, SessionFactsScan, type SessionFactsScanState } from "./session-facts-scan";
 import { subagentFiles } from "./subagents";
 import { headKey, type LinkedPullRequest, type PullRequest, prKey, type Repo, repoKey } from "./shared/github";
-import { type ArenaRecord, type SessionBranch, type SessionFacts, type ShipProgress } from "./shared/sessions";
+import { type ArenaRecord, type SessionBranch, type SessionFacts, type ShipEntry } from "./shared/sessions";
 import { WorkspacePlacement } from "./workspace-placement";
 
 /**
@@ -130,7 +130,7 @@ interface SessionScan {
 	/** The branch it works on in `worktree`, else in `cwd`, as `SessionFacts.branch` describes it; only `#resolve` writes it, whole, from git's answer, the default branch, and the pull request it heads. */
 	branch: SessionBranch | null;
 	/** The /ship stage, arenas, and headless mark of its own file as the last refresh reported them, which `#scan` compares with. */
-	ship: ShipProgress | null;
+	ship: ShipEntry | null;
 	issues: readonly string[];
 	arenas: readonly ArenaRecord[];
 	headless: boolean;
@@ -227,7 +227,8 @@ export class SessionFactsIndex {
 		const gone = dir !== undefined && this.placement.gone(dir);
 		if (!session || sessionPath === null) return workspace || gone ? { ...NO_FACTS, workspace, gone } : NO_FACTS;
 		const own = this.#ownFile(sessionPath)?.fold;
-		return { pullRequests: session.pullRequests, ship: own?.scan.ship ?? null, issues: own?.scan.issues ?? NO_ISSUES, arenas: session.arenas, worktree: session.worktree, branch: session.branch, workspace, gone };
+		const ship = own?.scan.ship ? { ...own.scan.ship, returns: own.scan.shipReturns } : null;
+		return { pullRequests: session.pullRequests, ship, issues: own?.scan.issues ?? NO_ISSUES, arenas: session.arenas, worktree: session.worktree, branch: session.branch, workspace, gone };
 	}
 
 	/**

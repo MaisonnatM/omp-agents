@@ -10,7 +10,7 @@ import { textOf, toolCallsOf, toolResultOf } from "./session-entries";
 import { headKey, parseRemote, type PullRequest, type PullRequestLink, prKey, pullRequestOfUrl, type Repo, repoKey } from "./shared/github";
 import { linearIssueIdsIn } from "./shared/linear";
 import { located, within } from "../templates/omp/agent/extensions/shell/commands";
-import { type ArenaRecord, SHIP_STAGES, SHIP_WORK, type ShipProgress } from "./shared/sessions";
+import { type ArenaRecord, SHIP_STAGES, SHIP_WORK, type ShipEntry, type ShipReturn, stageIndex } from "./shared/sessions";
 import { messageItemsOf } from "./transcript";
 import { changedPaths } from "./work";
 
@@ -118,8 +118,8 @@ function* pushedBranches(text: string): Generator<PullRequestRef> {
 	}
 }
 
-/** A /ship run's progress as its `omp-ship.state` entry records it, or `null` when the entry names no known stage. */
-export function parseShipProgress(data: unknown): ShipProgress | null {
+/** A /ship run's progress as its `omp-ship.state` entry records it, or `null` when it names no known stage. */
+export function parseShipEntry(data: unknown): ShipEntry | null {
 	if (!isObject(data)) return null;
 	const { stage, work, issue, pr } = data;
 	if (!isShipStage(stage)) return null;
@@ -129,6 +129,20 @@ export function parseShipProgress(data: unknown): ShipProgress | null {
 		...(typeof issue === "string" ? { issue } : {}),
 		...(typeof pr === "number" && Number.isInteger(pr) && pr > 0 ? { pr } : {}),
 	};
+}
+
+/** No returns: one value, so that a run that never went back keeps the same facts from one refresh to the next. */
+export const NO_RETURNS: readonly ShipReturn[] = [];
+
+/**
+ * `returns` with one more when `next`, the entry after `previous`, goes back to an earlier stage: for the live work
+ * `previous` did, else the one `next` names, counted with the earlier returns between the same stages for the same work.
+ */
+function withReturn(returns: readonly ShipReturn[], previous: ShipEntry | null, next: ShipEntry): readonly ShipReturn[] {
+	if (!previous || stageIndex(next.stage) >= stageIndex(previous.stage)) return returns;
+	const back = { from: previous.stage, to: next.stage, work: previous.work ?? next.work ?? null };
+	const at = returns.findIndex(other => other.from === back.from && other.to === back.to && other.work === back.work);
+	return at < 0 ? [...returns, { ...back, count: 1 }] : returns.with(at, { ...returns[at]!, count: returns[at]!.count + 1 });
 }
 
 /** No arenas: one value, so that a session without any keeps the same facts from one refresh to the next. */
@@ -166,6 +180,7 @@ export interface SessionFactsScanState {
 	found: [string, FoundRef][];
 	named: number[];
 	ship: unknown;
+	shipReturns: ShipReturn[];
 	issues: string[];
 	arenas: unknown[];
 	headless: boolean;
@@ -187,6 +202,7 @@ const isFoundRef: Guard<FoundRef> = tagged<FoundRef, "kind">("kind", {
 	read: { repository: nullable(fields<Repo>({ owner: isString, repo: isString })), number: isNumber },
 });
 const isExpected = (value: unknown): value is Expected => isObject(value) && isBoolean(value.created) && isBoolean(value.pushed);
+const isShipReturn = fields<ShipReturn>({ from: isShipStage, to: isShipStage, count: (value): value is number => isNumber(value) && Number.isInteger(value) && value > 0, work: nullable(isShipWork) });
 const isScanState = (value: unknown): value is SessionFactsScanState =>
 	isObject(value) &&
 	isBoolean(value.prompts) &&
@@ -195,6 +211,7 @@ const isScanState = (value: unknown): value is SessionFactsScanState =>
 	isTexts(value.savingIssues) &&
 	arrayOf(entryOf(isFoundRef))(value.found) &&
 	arrayOf(isNumber)(value.named) &&
+	arrayOf(isShipReturn)(value.shipReturns) &&
 	isTexts(value.issues) &&
 	Array.isArray(value.arenas) &&
 	isBoolean(value.headless) &&
@@ -212,7 +229,10 @@ export class SessionFactsScan implements SavedFold<SessionFactsScanState> {
 	readonly found = new Map<string, FoundRef>();
 	/** The PR numbers the session's own prompts name, `#7049` or `PR 7049`. */
 	readonly named = new Set<number>();
-	ship: ShipProgress | null = null;
+	/** The run's progress as its latest `omp-ship.state` entry records it, `null` before one or after it stopped. */
+	ship: ShipEntry | null = null;
+	/** Each time the run went back to an earlier stage; a new array whenever one is added, emptied when the run stops. */
+	shipReturns: readonly ShipReturn[] = NO_RETURNS;
 	/** The ids of the issues its Linear `save_issue` calls saved; a new array whenever one is added. */
 	issues: readonly string[] = NO_ISSUES;
 	/** `save_issue` calls whose result has not been read yet. */
@@ -251,6 +271,7 @@ export class SessionFactsScan implements SavedFold<SessionFactsScanState> {
 			found: [...this.found],
 			named: [...this.named],
 			ship: this.ship,
+			shipReturns: [...this.shipReturns],
 			issues: [...this.issues],
 			arenas: [...this.arenas],
 			headless: this.headless,
@@ -264,7 +285,7 @@ export class SessionFactsScan implements SavedFold<SessionFactsScanState> {
 	/** The scan `save` wrote down; `null` when `state` is not one. */
 	static restore(state: unknown): SessionFactsScan | null {
 		if (!isScanState(state)) return null;
-		const ship = state.ship === null ? null : parseShipProgress(state.ship);
+		const ship = state.ship === null ? null : parseShipEntry(state.ship);
 		const arenas = parseAll(state.arenas, parseArenaRecord);
 		if ((state.ship !== null && !ship) || !arenas) return null;
 		const scan = new SessionFactsScan(state.prompts);
@@ -274,6 +295,7 @@ export class SessionFactsScan implements SavedFold<SessionFactsScanState> {
 		for (const [key, ref] of state.found) scan.found.set(key, ref);
 		for (const number of state.named) scan.named.add(number);
 		scan.ship = ship;
+		if (state.shipReturns.length > 0) scan.shipReturns = state.shipReturns;
 		if (state.issues.length > 0) scan.issues = state.issues;
 		if (arenas.length > 0) scan.arenas = arenas;
 		scan.headless = state.headless;
@@ -304,9 +326,15 @@ export class SessionFactsScan implements SavedFold<SessionFactsScanState> {
 			if (entry.customType === "omp-agents.headless") this.headless = isObject(entry.data) && entry.data.headless === true;
 			else if (entry.customType === "omp-ship.state") {
 				// `ship_stage({stop: true})` writes `{stopped: true}` when the user says "no ship", which ends the run.
-				if (isObject(entry.data) && entry.data.stopped === true) this.ship = null;
-				const ship = parseShipProgress(entry.data);
-				if (ship) this.ship = ship;
+				if (isObject(entry.data) && entry.data.stopped === true) {
+					this.ship = null;
+					this.shipReturns = NO_RETURNS;
+				}
+				const ship = parseShipEntry(entry.data);
+				if (ship) {
+					this.shipReturns = withReturn(this.shipReturns, this.ship, ship);
+					this.ship = ship;
+				}
 			} else if (entry.customType === "omp-arena.state") {
 				const arena = parseArenaRecord(entry.data);
 				if (arena) this.arenas = withArena(this.arenas, arena);

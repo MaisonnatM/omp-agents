@@ -141,6 +141,17 @@ The page, at `#board`, that shows every running session of every Workspace at a 
 It only shows and opens sessions; the Inbox is where you answer and clear what waits on you.
 _Avoid_: Kanban, overview, herd view
 
+**Pipeline**:
+The page, at `#pipeline`, that shows every running session with a /ship run as a card holding the row of its stages (see **Ship stage**), the furthest first.
+An orange bracket under the row marks each time the run went back to an earlier stage, with how many times and the live work it went back for.
+_Avoid_: Funnel, tracker, kanban
+
+**Ship stage**:
+Where a /ship run is, in order: **Ticket**, **Plan**, **Build**, **Draft PR**, **Interface review**, **Code review**, **Ready check**, **Live**, and **Merged**.
+At **Live** the run can do live work on its pull request: **Rebasing**, **Fixing comments**, **Fixing CI**, or **Reply needed**.
+The `ship` extension names them `implement`, `thermonuclear`, `ready_gate`, and so on; the dashboard always uses these names.
+_Avoid_: Step, phase
+
 
 **Workspace**:
 A repository's main checkout, or a directory outside git, that sessions run in, which the sidebar's **Workspaces** label filters by; a session in a linked git worktree counts in its repository's workspace.
@@ -297,7 +308,7 @@ _Avoid_: Template, preset, config pack
 **Workflow**:
 An omp skill whose `SKILL.md` frontmatter names `workflow` in `metadata.tags`, such as the starter kit's `ship`, which Settings › Workflows lists; authored workflows are editable and packaged workflows are read-only.
 It is not a GitHub Actions workflow under `.github/workflows/`.
-_Avoid_: Playbook, procedure, pipeline
+_Avoid_: Playbook, procedure
 
 **Extension package**:
 An installed marketplace plugin, npm/git/linked plugin, or registry skill, identified separately for its user or project scope.

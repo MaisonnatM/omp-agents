@@ -6,7 +6,7 @@ import { Conversations } from "./conversation-search";
 import { FoldCheckpoints } from "./fold-checkpoints";
 import type { CheckoutReads } from "./git";
 import { type ListedSession, SessionFactsIndex } from "./session-facts";
-import { parseArenaRecord, parseShipProgress } from "./session-facts-scan";
+import { parseArenaRecord, parseShipEntry } from "./session-facts-scan";
 
 /** No checkout anywhere, for tests that need no git. */
 const NO_GIT: CheckoutReads = { worktreeAt: async () => null, headHistory: async () => null, defaultBranchOf: async () => null };
@@ -34,23 +34,27 @@ const sessionDir = () => {
 	return dir;
 };
 
-describe("parseShipProgress", () => {
+describe("parseShipEntry", () => {
 	test("keeps a known stage with the work, issue, and PR it names", () => {
-		expect(parseShipProgress({ stage: "live", work: "fix_ci", issue: "ENG-1", pr: 7 })).toEqual({ stage: "live", work: "fix_ci", issue: "ENG-1", pr: 7 });
-		expect(parseShipProgress({ stage: "ticket" })).toEqual({ stage: "ticket" });
+		expect(parseShipEntry({ stage: "live", work: "fix_ci", issue: "ENG-1", pr: 7 })).toEqual({ stage: "live", work: "fix_ci", issue: "ENG-1", pr: 7 });
+		expect(parseShipEntry({ stage: "ticket" })).toEqual({ stage: "ticket" });
+	});
+
+	test("takes no returns from an entry, which only the scan records", () => {
+		expect(parseShipEntry({ stage: "live", returns: [{ from: "live", to: "implement", count: 2, work: "fix_ci" }] })).toEqual({ stage: "live" });
 	});
 
 	test("drops a work, issue, or PR of the wrong kind but keeps the stage", () => {
-		expect(parseShipProgress({ stage: "implement", work: "bogus", issue: 4, pr: 0 })).toEqual({ stage: "implement" });
-		expect(parseShipProgress({ stage: "implement", pr: 1.5 })).toEqual({ stage: "implement" });
-		expect(parseShipProgress({ stage: "implement", pr: -3 })).toEqual({ stage: "implement" });
+		expect(parseShipEntry({ stage: "implement", work: "bogus", issue: 4, pr: 0 })).toEqual({ stage: "implement" });
+		expect(parseShipEntry({ stage: "implement", pr: 1.5 })).toEqual({ stage: "implement" });
+		expect(parseShipEntry({ stage: "implement", pr: -3 })).toEqual({ stage: "implement" });
 	});
 
 	test("is null without a known stage", () => {
-		expect(parseShipProgress({ stage: "unknown" })).toBeNull();
-		expect(parseShipProgress({ work: "rebase" })).toBeNull();
-		expect(parseShipProgress("live")).toBeNull();
-		expect(parseShipProgress(null)).toBeNull();
+		expect(parseShipEntry({ stage: "unknown" })).toBeNull();
+		expect(parseShipEntry({ work: "rebase" })).toBeNull();
+		expect(parseShipEntry("live")).toBeNull();
+		expect(parseShipEntry(null)).toBeNull();
 	});
 });
 
@@ -132,7 +136,7 @@ describe("SessionFactsIndex resumed from saved checkpoints", () => {
 		const resumed = await started(listed, db);
 		expect(await shown(resumed, listed)).toEqual(full);
 		expect(full[0]!.facts.pullRequests.map(pr => pr.number)).toEqual([12, 5, 6]);
-		expect(full[0]!.facts.ship).toEqual({ stage: "draft_pr" });
+		expect(full[0]!.facts.ship).toEqual({ stage: "draft_pr", returns: [] });
 
 		await resumed.index.saveCheckpoints();
 		writeFileSync(db, "not a database ".repeat(500));

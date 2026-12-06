@@ -1,6 +1,7 @@
 /** What a session's Browser can load: the addresses its jobs and services listen on, and the one it opens on. */
 import type { LiveSessionProcesses } from "../src/shared/processes";
 import { isLoopbackUrl, isScreenSize, type ScreenChoice, screenChoice, type ScreenSize, screenOf } from "../src/shared/desktop-bridge";
+import { plural } from "./labels";
 
 /** A dev server of a session: one of its own jobs or services that listens on a port, which **Stop dev server** stops by `id`. */
 export interface DevServer {
@@ -165,7 +166,6 @@ export interface Annotation {
 	shownAt: string | null;
 }
 
-const plural = (count: number, one: string, many: string): string => `${count} ${count === 1 ? one : many}`;
 
 /** The chip's label of an annotation: its comment on one line, else its first element's name with how many more, else the page's title, then the screen size it showed at. */
 function chipLabel({ comment, page, elements, shownAt }: Annotation): string {
