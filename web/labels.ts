@@ -222,6 +222,7 @@ export const END_LABELS: Record<EndCause, string> = {
 	user: "ended by you",
 	self: "ended itself",
 	merge: "ended after merge",
+	pilot: "ended by its project's Pilot",
 	idle: "ended when idle",
 	memory: "ended on low memory",
 	discard: "discarded while idle",

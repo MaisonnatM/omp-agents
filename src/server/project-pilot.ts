@@ -47,7 +47,7 @@ export function pilotKickoff(project: Project, maxSessions: number): string {
 		`3. Start one session per step no other step waits on with start_sessions, each with projectId ${project.id}, the step's id in stepIds, its own branch, and the repository the step names as cwd. It starts them without asking the user; keep at most ${maxSessions} step sessions running, and start the rest as running ones finish.`,
 		"4. Step sessions ask you when they are blocked, through a message naming their session id: answer each with resume_session, and ask the user, with ask, only what you cannot settle.",
 		"5. You may add, split, or remove steps as the work shows the need; log every such change with project_update.",
-		"6. The dashboard wakes you with a message whenever a step is done, or a step session ends before its step is: check the plan's progress then, and start the next free steps.",
+		"6. The dashboard wakes you with a message whenever a step is done, or a step session ends before its step is: check the plan's progress then, end with end_sessions each step session whose work landed but that still sits idle, or that is stuck, and start the next free steps right away.",
 		"7. Once every step is done, log a summary of the project with project_update, then call end_session.",
 	].join("\n");
 }
@@ -122,7 +122,7 @@ export class ProjectPilots {
 	 * Session `sessionId` is ending for `cause`, and wakes the Pilot, unless paused, of an open project whose steps it
 	 * leaves undone. An end you or the session make leaves a project it is the Pilot of without one, and the dashboard then
 	 * frees its steps; an end that only stops it while idle ({@link endSleeps}) keeps it its project's Pilot and keeps its
-	 * steps, and the next wake resumes it.
+	 * steps, and the next wake resumes it. An end the Pilot made wakes no one: its `end_sessions` answer already says so.
 	 */
 	ended(sessionId: string, cause: EndCause): void {
 		const sleeps = endSleeps(cause);
@@ -135,7 +135,7 @@ export class ProjectPilots {
 				continue;
 			}
 			const left = project.steps.flatMap(step => (!step.done && step.sessionId === sessionId ? [step.id] : []));
-			if (left.length === 0 || pilot.paused || project.archivedAt !== undefined || !this.#deps.active()) continue;
+			if (cause === "pilot" || left.length === 0 || pilot.paused || project.archivedAt !== undefined || !this.#deps.active()) continue;
 			this.#queue(project.id, { done: [], freed: sleeps ? [] : left, held: sleeps ? left : [], resumed: false });
 		}
 	}
@@ -173,7 +173,10 @@ export class ProjectPilots {
 
 const seenOf = (project: Project): Seen => ({ done: new Set(project.steps.flatMap(step => (step.done ? [step.id] : []))), paused: project.pilot?.paused ?? null });
 
-/** The message that wakes `project`'s Pilot: what woke it, then the steps held by a session that is not running and the free steps left. */
+/**
+ * The message that wakes `project`'s Pilot: what woke it, the step sessions still running though every step they took
+ * is done, then the steps held by a session that is not running and the free steps left.
+ */
 function wakeText(project: Project, wake: Wake, running: ReadonlySet<string>): string {
 	const numbers = stepNumbers(project.steps);
 	const name = (step: ProjectStep): string => `${numbers.get(step.id)} ${step.text} (id ${step.id})`;
@@ -188,6 +191,9 @@ function wakeText(project: Project, wake: Wake, running: ReadonlySet<string>): s
 		lines.push("Every step is done: log a summary of the project with project_update, then call end_session.");
 		return lines.join("\n");
 	}
+	const finished = finishedSessions(project, running);
+	if (finished.length > 0)
+		lines.push(`Still running though every step it took is done: session ${finished.join(", ")}. Each ends itself once its work lands; end with end_sessions any that sits idle without ending, so it stops counting against the cap.`);
 	const held = heldSteps(project, running);
 	if (held.length > 0)
 		lines.push(`Held by a session that is not running: ${held.map(step => `step ${name(step)} by session ${step.sessionId}`).join("; ")}. Resume each such session with resume_session when its step should go on; never start another session for its step.`);
@@ -196,4 +202,13 @@ function wakeText(project: Project, wake: Wake, running: ReadonlySet<string>): s
 	if (free.length === 0) lines.push("No step is free, so wait for the next message.");
 	else lines.push(`Free steps: ${free.map(name).join("; ")}.`, `${room} more step session${room === 1 ? "" : "s"} may run now: start the free steps no other step waits on with start_sessions.`);
 	return lines.join("\n");
+}
+
+/** The running step sessions of `project` whose steps are all done, which the Pilot ends once they sit idle. */
+function finishedSessions(project: Project, running: ReadonlySet<string>): string[] {
+	const held = Map.groupBy(
+		project.steps.filter(step => step.sessionId !== undefined && running.has(step.sessionId) && step.sessionId !== project.pilot?.sessionId),
+		step => step.sessionId as string,
+	);
+	return [...held].flatMap(([sessionId, steps]) => (steps.every(step => step.done) ? [sessionId] : []));
 }

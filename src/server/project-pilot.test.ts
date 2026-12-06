@@ -87,6 +87,19 @@ describe("waking a project's Pilot", () => {
 		await tick({ op: "set-pilot", projectId: "p1", pilot: { sessionId: "pilot", paused: false, maxSessions: 2 } });
 		expect(prompts[0]?.[1]).toContain("The user resumed the Pilot.");
 	});
+
+	test("names the step sessions still running though every step they took is done, so the Pilot can end them", async () => {
+		const { apply, list } = projects();
+		const prompts: string[] = [];
+		const pilots = new ProjectPilots({ projects: list, running: () => new Set(["pilot", "finished", "busy"]), apply, prompt: async (_, text) => void prompts.push(text), active: () => true, now: () => Date.parse(AT) });
+		apply({ op: "claim-steps", projectId: "p1", stepIds: ["s1"], sessionId: "finished" });
+		apply({ op: "claim-steps", projectId: "p1", stepIds: ["s2"], sessionId: "busy" });
+		apply(done("s1"));
+		pilots.changed();
+		await Promise.resolve();
+		expect(prompts[0]).toContain("Still running though every step it took is done: session finished.");
+		expect(prompts[0]).not.toContain("busy.");
+	});
 });
 
 describe("a session of a piloted project ending", () => {
@@ -151,6 +164,14 @@ describe("a session of a piloted project ending", () => {
 	test("wakes no Pilot for a session that ends holding no step left to do", async () => {
 		const { pilots, prompts } = setup();
 		pilots.ended("worker", "user");
+		await Promise.resolve();
+		expect(prompts).toEqual([]);
+	});
+
+	test("wakes no one when the Pilot itself ended the step session", async () => {
+		const { pilots, prompts, apply } = setup();
+		apply({ op: "claim-steps", projectId: "p1", stepIds: ["s2"], sessionId: "worker" });
+		pilots.ended("worker", "pilot");
 		await Promise.resolve();
 		expect(prompts).toEqual([]);
 	});

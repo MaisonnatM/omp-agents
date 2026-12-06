@@ -302,8 +302,8 @@ interface RosterProps {
 	routineSessionIds: ReadonlySet<string>;
 }
 
-/** How a routine's session ends once nothing waits on your review: it found nothing and ended itself, you archived it, or its work merged. */
-const REVIEWED_ENDS: Record<EndCause, boolean> = { self: true, user: true, merge: true, idle: false, memory: false, discard: false };
+/** How a routine's session ends once nothing waits on your review: it found nothing and ended itself, you archived it, its work merged, or its project's Pilot ended it. */
+const REVIEWED_ENDS: Record<EndCause, boolean> = { self: true, user: true, merge: true, pilot: true, idle: false, memory: false, discard: false };
 
 interface PinnedGroupProps {
 	pinned: SidebarSessions["pinned"];

@@ -28,6 +28,8 @@ Every session in it gets that brief when it starts, so a new session knows where
   On an empty plan, **Start Pilot** sits under the note instead; if the Pilot cannot start, why shows on its own line under it.
   Starting a Pilot turns on **Notify when done**, so you get a notification once the Pilot finishes the plan.
   Those step sessions bring their questions to the Pilot instead of you, tick their step once their work lands, and end; each step done wakes the Pilot, which starts the next ones, and so does a step session that ends before its step is done; once every step is done the Pilot writes a summary in the log and ends.
+  The Pilot also ends a step session itself when its work landed but it sits idle without ending, or when it is stuck, and starts a fresh one for any step it left undone; such a session shows "ended by its project's Pilot".
+  In the sidebar, the Pilot's session carries a **Pilot** badge, **Pilot paused** while you stopped it.
   While the Pilot runs, the progress line links to its session, shows **Sessions at once**, which saves on Enter or when you leave the field, and **Stop Pilot**, which stops it from starting sessions and from being woken while running ones finish; **Resume Pilot** wakes it again.
   Once you or the Pilot end its session, finished or not, or its session is gone, **Start Pilot** shows again.
   When the dashboard discards an idle Pilot or step session to save memory, the Pilot stays in charge and the step stays with its session: the next step done wakes the Pilot, which resumes a discarded step session rather than starting another for its step.

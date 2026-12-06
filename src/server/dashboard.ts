@@ -84,6 +84,7 @@ import { SessionFollowUps } from "./session-follow-ups";
 import { SessionRoutines } from "./session-routines";
 import { sessionReach } from "./session-reach";
 import { ProjectPilots } from "./project-pilot";
+import { PilotEnds } from "./pilot-ends";
 import { PullRequestFollowers } from "./pull-request-followers";
 import { SessionMoves } from "./session-moves";
 import { SessionResumes } from "./session-resumes";
@@ -137,6 +138,19 @@ export class Dashboard {
 	readonly #takeOver: () => void;
 	readonly #moves = new SessionMoves({ session: instanceId => this.#sessions.started(instanceId), admit: this.#admit });
 	readonly #starts = new SessionStarts({ session: instanceId => this.#sessions.started(instanceId), start: request => this.#startSession(request), projects: () => this.#modules.projects.value, running: () => this.#sessions.sessionIds() });
+	readonly #pilotEnds = new PilotEnds({
+		sessionIdOf: instanceId => this.#sessions.started(instanceId)?.sessionId,
+		projects: () => this.#modules.projects.value,
+		running: () => this.#sessions.sessionIds(),
+		end: async sessionId => {
+			const session = this.#sessions.bySessionId(sessionId);
+			if (!session || !this.#sessions.started(session.instanceId)) return false;
+			await this.#endLive(session, "pilot");
+			return true;
+		},
+		apply: change => this.#saveModule("projects", change),
+		now: Date.now,
+	});
 	readonly #waits = new SessionWaits({
 		hosts: () => this.#sessions.rows(this.#files.factsOf),
 		reply: sessionId => this.#sessions.lastReply(sessionId, this.#files.pathOf),
@@ -692,6 +706,7 @@ export class Dashboard {
 			this.#waits.join(instanceId),
 			this.#resumes.join(instanceId),
 			this.#starts.join(instanceId),
+			this.#pilotEnds.join(instanceId),
 			this.#followUps.join(instanceId),
 			this.#routineTools.join(instanceId),
 			this.#prFollowers.watches.join(instanceId),

@@ -38,8 +38,6 @@ interface SessionButtonProps {
 	facts: { text: string } | null;
 	when: number;
 	dot?: ReactNode;
-	/** A muted second line under the row, such as what a working session is doing now. */
-	subline: string | null;
 	placement: RowPlacement;
 	/** Opens the row's session; `null` for a row that opens nothing here, such as a paired machine's session, which then shows no split hint. */
 	onOpen: ((view: View, mode: OpenMode) => void) | null;
@@ -100,7 +98,7 @@ export function RowTooltip({ details, split, side, children }: RowTooltipProps) 
 	);
 }
 
-function SessionButton({ view, label, details, badge, facts, when, dot, subline, placement, onOpen }: SessionButtonProps) {
+function SessionButton({ view, label, details, badge, facts, when, dot, placement, onOpen }: SessionButtonProps) {
 	const split = placement === "split";
 	const end = (
 		<>
@@ -110,17 +108,21 @@ function SessionButton({ view, label, details, badge, facts, when, dot, subline,
 	);
 	return (
 		<RowTooltip details={details} split={onOpen && split} side="right">
-			<SidebarMenuButton isActive={placement !== "hidden"} size="short" className={cn(subline && "h-auto py-1", !onOpen && "cursor-default")} onClick={onOpen ? event => onOpen(view, modeOf(event)) : undefined}>
-				{subline ? (
-					<span className="flex min-w-0 flex-1 flex-col">
-						<RowLine dot={dot} badge={badge} label={label} facts={facts} end={end} />
-						<span className="truncate pl-3.5 text-xs text-muted-foreground">{subline}</span>
-					</span>
-				) : (
-					<RowLine dot={dot} badge={badge} label={label} facts={facts} end={end} />
-				)}
+			<SidebarMenuButton isActive={placement !== "hidden"} size="short" className={cn(!onOpen && "cursor-default")} onClick={onOpen ? event => onOpen(view, modeOf(event)) : undefined}>
+				<RowLine dot={dot} badge={badge} label={label} facts={facts} end={end} />
 			</SidebarMenuButton>
 		</RowTooltip>
+	);
+}
+
+/** The Pilot mark of session `sessionId`'s row while it drives an open project's plan, saying when the user paused it; nothing otherwise. */
+function PilotChip({ sessionId }: { sessionId: string }) {
+	const pilot = useContext(OpenProjectsContext).find(project => project.pilot?.sessionId === sessionId)?.pilot;
+	if (!pilot) return null;
+	return (
+		<Badge size="compact" className="shrink-0 self-center">
+			{pilot.paused ? "Pilot paused" : "Pilot"}
+		</Badge>
 	);
 }
 
@@ -284,10 +286,14 @@ export const PastRow = memo(function PastRow({ session, pinned, placement, showW
 				view={view}
 				label={label}
 				details={[`Last active ${new Date(session.modifiedAt).toLocaleString()}`, session.cwdDisplay]}
-				badge={rowBadge(session, session.title !== null, showWorkspace)}
+				badge={
+					<span className="flex items-center gap-1.5">
+						<PilotChip sessionId={session.sessionId} />
+						{rowBadge(session, session.title !== null, showWorkspace)}
+					</span>
+				}
 				facts={sessionFacts([session.source !== "omp" && SOURCE_LABELS[session.source]])}
 				when={session.modifiedAt}
-				subline={null}
 				dot={
 					session.interrupted ? (
 						<IconPause aria-hidden={false} aria-label="Interrupted" className="size-3 shrink-0 text-warning-foreground" />
@@ -379,7 +385,7 @@ export function useHostFacts(host: RosterHost) {
 /** A running session's row, with its status dot, and End session where the server controls it. */
 export const HostRow = memo(function HostRow({ session: host, pinned, placement, showWorkspace, onTogglePin }: RowProps<RosterHost>) {
 	const { open: onOpen } = useDashboardActions();
-	const { view, label, status, activity, when, isPrivate, details } = useHostFacts(host);
+	const { view, label, status, when, isPrivate, details } = useHostFacts(host);
 	const workspace = rowBadge(host, host.sessionName !== null, showWorkspace);
 	return (
 		<RowMenu entry={{ kind: "live", host }} onScreen={placement !== "hidden"} pinned={pinned} onTogglePin={onTogglePin}>
@@ -388,10 +394,10 @@ export const HostRow = memo(function HostRow({ session: host, pinned, placement,
 					view={view}
 					label={label}
 					details={details}
-					subline={activity}
 					badge={
 						<span className="flex items-center gap-1.5">
 							<RunningJobs instanceId={host.instanceId} />
+							<PilotChip sessionId={host.sessionId} />
 							{awaitsCi(host) && host.scheduledCheck?.kind === "pull-request" && <WatchedChecksCount prs={host.scheduledCheck.prs} />}
 							{isPrivate && <PrivateChip />}
 							{workspace}
@@ -411,10 +417,10 @@ export const HostRow = memo(function HostRow({ session: host, pinned, placement,
 /** A paired machine's session: its dot, label, activity, and age, opening its conversation, which this computer relays; no menu, since pinning and the rest are that machine's. */
 export const RemoteHostRow = memo(function RemoteHostRow({ host, placement }: { host: RosterHost; placement: RowPlacement }) {
 	const { open: onOpen } = useDashboardActions();
-	const { view, label, status, activity, when, details } = useHostFacts(host);
+	const { view, label, status, when, details } = useHostFacts(host);
 	return (
 		<SidebarMenuItem>
-			<SessionButton view={view} label={label} details={details} subline={activity} badge={null} facts={null} when={when} dot={<StatusDot status={status} />} placement={placement} onOpen={onOpen} />
+			<SessionButton view={view} label={label} details={details} badge={null} facts={null} when={when} dot={<StatusDot status={status} />} placement={placement} onOpen={onOpen} />
 		</SidebarMenuItem>
 	);
 });
