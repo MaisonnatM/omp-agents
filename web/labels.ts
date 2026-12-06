@@ -10,6 +10,9 @@ import type { OpenMode } from "./routing";
 /** A count of sessions that need you, as a badge's accessible name and tooltip say it: "1 session waiting on you". */
 export const sessionsWaiting = (count: number): string => `${count} ${count === 1 ? "session" : "sessions"} waiting on you`;
 
+/** `count` with the word for one or for many: "1 running session", "3 running sessions". */
+export const plural = (count: number, one: string, many: string): string => `${count} ${count === 1 ? one : many}`;
+
 /** What a workspace picker calls choosing no workspace. */
 export const ALL_WORKSPACES = "All workspaces";
 

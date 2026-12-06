@@ -265,16 +265,38 @@ describe("SessionFactsIndex", () => {
 		const listed = (modifiedAt: number) => [{ path: session, cwd: dir, modifiedAt }];
 
 		expect(await index.refresh(listed(1))).toBe(true);
-		expect(index.factsOf(session).ship).toEqual({ stage: "thermonuclear", issue: "ENG-123", pr: 42 });
+		expect(index.factsOf(session).ship).toEqual({ stage: "thermonuclear", issue: "ENG-123", pr: 42, returns: [] });
 		appendFileSync(session, `${state("live", "rebase")}\n`);
 		expect(await index.refresh(listed(2))).toBe(true);
-		expect(index.factsOf(session).ship).toEqual({ stage: "live", work: "rebase", issue: "ENG-123", pr: 42 });
+		expect(index.factsOf(session).ship).toEqual({ stage: "live", work: "rebase", issue: "ENG-123", pr: 42, returns: [] });
 		appendFileSync(session, `${state("unknown")}\n`);
 		expect(await index.refresh(listed(3))).toBe(false);
 		expect(index.factsOf(session).ship?.work).toBe("rebase");
 		appendFileSync(session, `${JSON.stringify({ type: "custom", customType: "omp-ship.state", data: { stopped: true } })}\n`);
 		expect(await index.refresh(listed(4))).toBe(true);
 		expect(index.factsOf(session).ship).toBeNull();
+	});
+
+	test("records each return to an earlier stage, once per pair of stages and live work it went back for, and forgets them when the run stops", async () => {
+		const dir = sessionDir();
+		const session = join(dir, "2026-10-01T00-00-00-000Z_returns.jsonl");
+		const state = (stage: string, work?: string) => JSON.stringify({ type: "custom", customType: "omp-ship.state", data: { stage, work } });
+		const stages = ["plan", "implement", "thermonuclear", "implement", "ready_gate", "live", ["live", "fix_ci"], "implement", "live", ["live", "fix_ci"], "implement", ["live", "fix_comments"], "implement", "live"];
+		writeFileSync(session, `${stages.map(stage => (Array.isArray(stage) ? state(stage[0]!, stage[1]) : state(stage))).join("\n")}\n`);
+		const index = new SessionFactsIndex(async () => null, NO_GIT);
+		const listed = (modifiedAt: number) => [{ path: session, cwd: dir, modifiedAt }];
+		await index.refresh(listed(1));
+		expect(index.factsOf(session).ship).toEqual({
+			stage: "live",
+			returns: [
+				{ from: "thermonuclear", to: "implement", count: 1, work: null },
+				{ from: "live", to: "implement", count: 2, work: "fix_ci" },
+				{ from: "live", to: "implement", count: 1, work: "fix_comments" },
+			],
+		});
+		appendFileSync(session, `${JSON.stringify({ type: "custom", customType: "omp-ship.state", data: { stopped: true } })}\n${state("plan")}\n`);
+		await index.refresh(listed(2));
+		expect(index.factsOf(session).ship).toEqual({ stage: "plan", returns: [] });
 	});
 
 	test("keeps each arena the session recorded, a later call naming the same runners replacing it, and reports the change", async () => {
@@ -309,7 +331,7 @@ describe("SessionFactsIndex", () => {
 		appendFileSync(session, `${edited("b.ts")}\n${state}\n${edited("/repo/a.ts")}\n`);
 		expect(await index.changedPathsOf(session)).toEqual(["/repo/a.ts", "/repo/b.ts"]);
 		expect(await index.refresh(listed(2))).toBe(true);
-		expect(index.factsOf(session).ship).toEqual({ stage: "implement" });
+		expect(index.factsOf(session).ship).toEqual({ stage: "implement", returns: [] });
 	});
 
 	test("links a pr:// read only of a PR the session's own prompt names in its repository, and the PR its prompt links", async () => {

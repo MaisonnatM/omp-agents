@@ -5,6 +5,8 @@ The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-12-06
 
+- You can open the new Pipeline page to see every session running /ship as a row of its stages, from ticket to merged.
+- The Pipeline shows when a session went back to an earlier stage, how many times, and why, such as to fix CI.
 - Behind the scenes: most of the notes written for coding agents are gone, replaced by checks that fail when a rule is broken, so agents read less and miss fewer rules.
 - Behind the scenes: new checks catch mismatched tool versions, raw colors in the interface, badly formatted What's new lines, and code that crosses between the desktop app, the server, and the shared parts.
 - Behind the scenes: a repeatable experiment now measures whether the notes for coding agents help them finish real tasks.

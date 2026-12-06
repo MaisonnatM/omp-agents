@@ -65,11 +65,48 @@ export interface AgentRow {
 export const SHIP_STAGES = ["ticket", "plan", "implement", "draft_pr", "interface_review", "thermonuclear", "ready_gate", "live", "merged"] as const;
 export const SHIP_WORK = ["rebase", "fix_comments", "fix_ci", "reply_needed"] as const;
 
-export interface ShipProgress {
-	stage: (typeof SHIP_STAGES)[number];
-	work?: (typeof SHIP_WORK)[number];
+export type ShipStage = (typeof SHIP_STAGES)[number];
+export type ShipWork = (typeof SHIP_WORK)[number];
+
+/** Each /ship stage's and live work's name on the dashboard. */
+export const SHIP_LABEL: Record<ShipStage | ShipWork, string> = {
+	ticket: "Ticket",
+	plan: "Plan",
+	implement: "Build",
+	draft_pr: "Draft PR",
+	interface_review: "Interface review",
+	thermonuclear: "Code review",
+	ready_gate: "Ready check",
+	live: "Live",
+	merged: "Merged",
+	rebase: "Rebasing",
+	fix_comments: "Fixing comments",
+	fix_ci: "Fixing CI",
+	reply_needed: "Reply needed",
+};
+
+/** Where `stage` falls in {@link SHIP_STAGES}, `0` for the ticket. */
+export const stageIndex = (stage: ShipStage): number => SHIP_STAGES.indexOf(stage);
+
+/** A /ship run going back from stage `from` to the earlier stage `to`, `count` times, for live work `work`, `null` when it did none then. */
+export interface ShipReturn {
+	from: ShipStage;
+	to: ShipStage;
+	count: number;
+	work: ShipWork | null;
+}
+
+/** A /ship run's progress as its latest `omp-ship.state` entry records it. */
+export interface ShipEntry {
+	stage: ShipStage;
+	work?: ShipWork;
 	issue?: string;
 	pr?: number;
+}
+
+/** A /ship run's progress: its latest entry, and each time it went back to an earlier stage, one per `from`, `to`, and `work`, in first-return order. */
+export interface ShipProgress extends ShipEntry {
+	returns: readonly ShipReturn[];
 }
 
 /** An arena a session ran, as its `arena` tool recorded it: subagents given the same task, its judge, and the runner it kept. */
