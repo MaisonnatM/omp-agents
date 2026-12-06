@@ -89,6 +89,8 @@ export class ProjectPilots {
 	#woken = new Set<string>();
 	/** The wakes the next microtask sends, by project id. */
 	#pending = new Map<string, Wake>();
+	/** Each session a Pilot is ending, to the project of that Pilot. */
+	#endedByPilot = new Map<string, string>();
 
 	constructor(deps: ProjectPilotsDeps) {
 		this.#deps = deps;
@@ -118,15 +120,22 @@ export class ProjectPilots {
 		}
 	}
 
+	/** Session `sessionId` is about to end by the Pilot of project `projectId`, whose `end_sessions` answer already tells it, so that project gets no wake for it. */
+	endingFor(sessionId: string, projectId: string): void {
+		this.#endedByPilot.set(sessionId, projectId);
+	}
+
 	/**
 	 * Session `sessionId` is ending for `cause`, and wakes the Pilot, unless paused, of an open project whose steps it
 	 * leaves undone. An end you or the session make leaves a project it is the Pilot of without one, and the dashboard then
 	 * frees its steps; an end that only stops it while idle ({@link endSleeps}) keeps it its project's Pilot and keeps its
-	 * steps, and the next wake resumes it. An end the Pilot made wakes no one: its `end_sessions` answer already says so.
+	 * steps, and the next wake resumes it. An end a Pilot made wakes no one in its own project ({@link endingFor}).
 	 */
 	ended(sessionId: string, cause: EndCause): void {
 		const sleeps = endSleeps(cause);
 		const at = new Date(this.#deps.now()).toISOString();
+		const byPilotOf = this.#endedByPilot.get(sessionId);
+		this.#endedByPilot.delete(sessionId);
 		for (const project of this.#deps.projects().projects) {
 			const { pilot } = project;
 			if (!pilot) continue;
@@ -135,7 +144,7 @@ export class ProjectPilots {
 				continue;
 			}
 			const left = project.steps.flatMap(step => (!step.done && step.sessionId === sessionId ? [step.id] : []));
-			if (cause === "pilot" || left.length === 0 || pilot.paused || project.archivedAt !== undefined || !this.#deps.active()) continue;
+			if (project.id === byPilotOf || left.length === 0 || pilot.paused || project.archivedAt !== undefined || !this.#deps.active()) continue;
 			this.#queue(project.id, { done: [], freed: sleeps ? [] : left, held: sleeps ? left : [], resumed: false });
 		}
 	}

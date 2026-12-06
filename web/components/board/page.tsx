@@ -76,10 +76,10 @@ function Column({ column: { label, cards } }: { column: BoardColumn }) {
 	);
 }
 
-/** A session's card: its row's line, with the time its column sorts by, then its Workspace and what it does while it works. */
+/** A session's card: its row's line, with the time its column sorts by, then its Workspace; what it does while it works shows in its tooltip, as on its sidebar row. */
 function Card({ host, since }: BoardColumn["cards"][number]) {
 	const { open } = useDashboardActions();
-	const { view, label, status, activity, details } = useHostFacts(host);
+	const { view, label, status, details } = useHostFacts(host);
 	return (
 		<RowTooltip details={details} split={false} side="bottom">
 			<button
@@ -90,7 +90,6 @@ function Card({ host, since }: BoardColumn["cards"][number]) {
 			>
 				<RowLine dot={<HostStatus host={host} status={status} />} label={label} facts={null} end={<Age at={since} compact className={ROW_END} />} />
 				<span className="truncate text-xs text-muted-foreground">{workspaceName(workspaceOf(host).cwdDisplay)}</span>
-				{activity && <span className="truncate text-xs text-muted-foreground">{activity}</span>}
 			</button>
 		</RowTooltip>
 	);

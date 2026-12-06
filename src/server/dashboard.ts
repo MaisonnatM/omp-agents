@@ -142,11 +142,9 @@ export class Dashboard {
 		sessionIdOf: instanceId => this.#sessions.started(instanceId)?.sessionId,
 		projects: () => this.#modules.projects.value,
 		running: () => this.#sessions.sessionIds(),
-		end: async sessionId => {
-			const session = this.#sessions.bySessionId(sessionId);
-			if (!session || !this.#sessions.started(session.instanceId)) return false;
-			await this.#endLive(session, "pilot");
-			return true;
+		end: (sessionId, projectId) => {
+			this.#pilots.endingFor(sessionId, projectId);
+			return this.#endById(sessionId, "pilot", false);
 		},
 		apply: change => this.#saveModule("projects", change),
 		now: Date.now,
@@ -389,13 +387,8 @@ export class Dashboard {
 			now: Date.now,
 		});
 		this.#endInbox = new EndInbox(sessionEndInboxDir, {
-			end: async sessionId => {
-				const session = sessions.bySessionId(sessionId);
-				// Every server follows a terminal session, so only the owner acts on its request; a session started here is this server's alone.
-				if (!session || (!sessions.started(session.instanceId) && !ownerLock.held)) return false;
-				await this.#endLive(session, "self");
-				return true;
-			},
+			// Every server follows a terminal session, so only the owner acts on its request; a session started here is this server's alone.
+			end: sessionId => this.#endById(sessionId, "self", ownerLock.held),
 		});
 		this.#registry = new RegistryFollow({ sessions, pathOf: files.pathOf, endInbox: this.#endInbox, broadcasts });
 		const work = unattendedWork({
@@ -727,6 +720,14 @@ export class Dashboard {
 			worktree => this.#endedWorktrees.record(sessionId, worktree),
 		);
 		this.#autoContinue.cancel(sessionId);
+	}
+
+	/** Ends running session `sessionId` for `cause` as {@link #endLive} does; `false` when it does not run, or only another server started it and `followed` is false. */
+	async #endById(sessionId: string, cause: EndCause, followed: boolean): Promise<boolean> {
+		const session = this.#sessions.bySessionId(sessionId);
+		if (!session || (!this.#sessions.started(session.instanceId) && !followed)) return false;
+		await this.#endLive(session, cause);
+		return true;
 	}
 
 	/** Applies a module change and writes it now; `false`, logged, when the state refuses it or it does not reach the disk. */

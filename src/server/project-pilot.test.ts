@@ -172,6 +172,7 @@ describe("a session of a piloted project ending", () => {
 	test("wakes no one when the Pilot itself ended the step session", async () => {
 		const { pilots, prompts, apply } = setup();
 		apply({ op: "claim-steps", projectId: "p1", stepIds: ["s2"], sessionId: "worker" });
+		pilots.endingFor("worker", "p1");
 		pilots.ended("worker", "pilot");
 		await Promise.resolve();
 		expect(prompts).toEqual([]);

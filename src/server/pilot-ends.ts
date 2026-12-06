@@ -5,7 +5,7 @@
  */
 import type { RpcHostTool } from "../omp/module-types/rpc";
 import { PLAIN_LAUNCH } from "../omp/rpc";
-import { openProjects, type ProjectChange, type ProjectList, stepSessionsRunning } from "../shared/projects";
+import { type ProjectChange, type ProjectList, pilotedBy, stepSessionsRunning } from "../shared/projects";
 import type { SessionJoin } from "./start";
 
 export const END_SESSIONS_TOOL = "end_sessions";
@@ -17,8 +17,8 @@ export interface PilotEndsDeps {
 	projects(): ProjectList;
 	/** The running sessions' ids. */
 	running(): ReadonlySet<string>;
-	/** Ends running session `sessionId` as **End session** does, its Pilot the cause; `false` when this server does not run it. */
-	end(sessionId: string): Promise<boolean>;
+	/** Ends running session `sessionId` of project `projectId` as **End session** does, its Pilot the cause; `false` when this server does not run it. */
+	end(sessionId: string, projectId: string): Promise<boolean>;
 	/** Applies a project change and writes it now. */
 	apply(change: ProjectChange): boolean;
 	now(): number;
@@ -56,18 +56,19 @@ export class PilotEnds {
 			},
 			loadMode: "essential",
 			execute: async ({ sessions }) => {
-				if (!Array.isArray(sessions) || sessions.length === 0 || !sessions.every(id => typeof id === "string" && id.trim())) throw new Error("sessions must list one or more session ids.");
+				const ids = Array.isArray(sessions) ? sessions.map(id => (typeof id === "string" ? id.trim() : "")) : [];
+				if (ids.length === 0 || ids.includes("")) throw new Error("sessions must list one or more session ids.");
 				const self = this.#deps.sessionIdOf(caller);
-				const project = self === undefined ? undefined : openProjects(this.#deps.projects()).find(each => each.pilot?.sessionId === self);
+				const project = self === undefined ? undefined : pilotedBy(this.#deps.projects(), self);
 				if (!project?.pilot) throw new Error("Only a project's Pilot session can end other sessions; end your own with end_session.");
 				if (project.pilot.paused) throw new Error("The user paused this Pilot: end no session until they resume it.");
 				const steps = stepSessionsRunning(project, this.#deps.running());
 				const lines = await Promise.all(
-					[...new Set(sessions.map(id => id.trim()))].map(async id => {
+					[...new Set(ids)].map(async id => {
 						if (!steps.has(id)) return `- ${id}: not ended: it is not a running step session of project "${project.name}".`;
-						if (!(await this.#deps.end(id))) return `- ${id}: not ended: this dashboard does not run it.`;
-						this.#deps.apply({ op: "log", projectId: project.id, at: new Date(this.#deps.now()).toISOString(), sessionId: self, text: `The Pilot ended session ${id}.` });
-						return `- ${id}: ended; any step it left undone is free again.`;
+						if (!(await this.#deps.end(id, project.id))) return `- ${id}: not ended: this dashboard does not run it.`;
+						const logged = this.#deps.apply({ op: "log", projectId: project.id, at: new Date(this.#deps.now()).toISOString(), sessionId: self, text: `The Pilot ended session ${id}.` });
+						return `- ${id}: ended; any step it left undone is free again.${logged ? "" : " The project log refused the line about it."}`;
 					}),
 				);
 				return lines.join("\n");

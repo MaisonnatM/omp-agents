@@ -116,9 +116,9 @@ function SessionButton({ view, label, details, badge, facts, when, dot, placemen
 	);
 }
 
-/** The Pilot of the open project session `sessionId` drives, or `undefined` when it drives none. */
-function usePilotOf(sessionId: string): ProjectPilot | undefined {
-	return useContext(OpenProjectsContext).find(project => project.pilot?.sessionId === sessionId)?.pilot;
+/** The marks before a row's age, side by side. */
+function RowBadges({ children }: { children: ReactNode }) {
+	return <span className="flex items-center gap-1.5">{children}</span>;
 }
 
 /** The Pilot mark of a row, saying when the user paused it; a dot badge, so it reads apart from the workspace badge beside it. */
@@ -278,13 +278,14 @@ interface RowProps<T> {
 	showWorkspace: boolean;
 	/** Pin the session, or unpin it when it is pinned. */
 	onTogglePin: (sessionId: string) => void;
+	/** The Pilot the row's session is, of the project folder it sits in; omitted for any other row. */
+	pilot?: ProjectPilot;
 }
 
-export const PastRow = memo(function PastRow({ session, pinned, placement, showWorkspace, onTogglePin }: RowProps<PastSession>) {
+export const PastRow = memo(function PastRow({ session, pinned, placement, showWorkspace, onTogglePin, pilot }: RowProps<PastSession>) {
 	const { open: onOpen } = useDashboardActions();
 	const view: View = { kind: "past", sessionId: session.sessionId };
 	const label = pastLabel(session);
-	const pilot = usePilotOf(session.sessionId);
 	const workspace = rowBadge(session, session.title !== null, showWorkspace);
 	return (
 		<RowMenu entry={{ kind: "past", session }} onScreen={placement !== "hidden"} pinned={pinned} onTogglePin={onTogglePin}>
@@ -294,10 +295,10 @@ export const PastRow = memo(function PastRow({ session, pinned, placement, showW
 				details={[`Last active ${new Date(session.modifiedAt).toLocaleString()}`, session.cwdDisplay]}
 				badge={
 					(pilot || workspace) && (
-						<span className="flex items-center gap-1.5">
+						<RowBadges>
 							{pilot && <PilotChip pilot={pilot} />}
 							{workspace}
-						</span>
+						</RowBadges>
 					)
 				}
 				facts={sessionFacts([session.source !== "omp" && SOURCE_LABELS[session.source]])}
@@ -391,10 +392,9 @@ export function useHostFacts(host: RosterHost) {
 }
 
 /** A running session's row, with its status dot, and End session where the server controls it. */
-export const HostRow = memo(function HostRow({ session: host, pinned, placement, showWorkspace, onTogglePin }: RowProps<RosterHost>) {
+export const HostRow = memo(function HostRow({ session: host, pinned, placement, showWorkspace, onTogglePin, pilot }: RowProps<RosterHost>) {
 	const { open: onOpen } = useDashboardActions();
 	const { view, label, status, when, isPrivate, details } = useHostFacts(host);
-	const pilot = usePilotOf(host.sessionId);
 	const workspace = rowBadge(host, host.sessionName !== null, showWorkspace);
 	return (
 		<RowMenu entry={{ kind: "live", host }} onScreen={placement !== "hidden"} pinned={pinned} onTogglePin={onTogglePin}>
@@ -404,13 +404,13 @@ export const HostRow = memo(function HostRow({ session: host, pinned, placement,
 					label={label}
 					details={details}
 					badge={
-						<span className="flex items-center gap-1.5">
+						<RowBadges>
 							<RunningJobs instanceId={host.instanceId} />
 							{pilot && <PilotChip pilot={pilot} />}
 							{awaitsCi(host) && host.scheduledCheck?.kind === "pull-request" && <WatchedChecksCount prs={host.scheduledCheck.prs} />}
 							{isPrivate && <PrivateChip />}
 							{workspace}
-						</span>
+						</RowBadges>
 					}
 					facts={sessionFacts([host.source === "terminal" && !host.relayConnected && "relay offline"])}
 					when={when}
