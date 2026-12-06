@@ -6,7 +6,7 @@
 import { randomUUID } from "node:crypto";
 import type { RpcHostTool } from "../omp/module-types/rpc";
 import { PLAIN_LAUNCH } from "../omp/rpc";
-import { openProjects, type ProjectList, pilotRoom } from "../shared/projects";
+import { type ProjectList, pilotedBy, pilotRoom } from "../shared/projects";
 import { type NewSessionRequest, newSessionRequest, type StartResult, type UserAnswer, type UserRequest } from "../shared/sessions";
 import type { SessionJoin } from "./start";
 
@@ -117,8 +117,8 @@ export class SessionStarts {
 				const proposals = proposalsOf(sessions);
 				const session = this.#deps.session(caller);
 				if (!session) throw new Error("Only a session the dashboard runs can start sessions.");
-				const piloted = openProjects(this.#deps.projects()).find(project => project.pilot?.sessionId === session.sessionId && !project.pilot.paused);
-				if (piloted?.pilot && proposals.every(proposal => proposal.projectId === piloted.id)) {
+				const piloted = pilotedBy(this.#deps.projects(), session.sessionId);
+				if (piloted?.pilot && !piloted.pilot.paused && proposals.every(proposal => proposal.projectId === piloted.id)) {
 					const { maxSessions } = piloted.pilot;
 					const room = pilotRoom(piloted, this.#deps.running());
 					const later = proposals.slice(room).map(proposal => `- ${proposal.title}: not started: at the cap of ${maxSessions} step sessions; start it when one finishes.`);
@@ -141,7 +141,8 @@ export class SessionStarts {
 	#startAll(proposals: readonly Proposal[]): Promise<string[]> {
 		return Promise.all(
 			proposals.map(async proposal => {
-				const request = newSessionRequest(proposal.cwd, proposal.prompt, {
+				const prompt = proposal.projectId === null ? proposal.prompt : `${proposal.prompt}\n\n${STEP_DUTIES}`;
+				const request = newSessionRequest(proposal.cwd, prompt, {
 					branch: proposal.branch === null ? null : { kind: "work", name: proposal.branch },
 					projectId: proposal.projectId,
 					stepIds: proposal.stepIds,
@@ -155,3 +156,6 @@ export class SessionStarts {
 		);
 	}
 }
+
+/** What the dashboard adds to every step session's first message, whatever its Pilot wrote. */
+export const STEP_DUTIES = "Once your step's work lands, in that same turn tick your step with project_update, log one line, and call end_session, without asking. When you are blocked or need an approval, ask the project's Pilot with resume_session, naming this session's id, then end your turn.";

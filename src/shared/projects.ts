@@ -191,6 +191,9 @@ export function parseProjectChange(value: unknown): Parsed<ProjectChange, { erro
 /** The projects the roster and the briefs show: those not archived, oldest first. */
 export const openProjects = (list: ProjectList): Project[] => list.projects.filter(project => project.archivedAt === undefined);
 
+/** The open project session `sessionId` is the Pilot of, paused or not. */
+export const pilotedBy = (list: ProjectList, sessionId: string): Project | undefined => openProjects(list).find(project => project.pilot?.sessionId === sessionId);
+
 /** `item` with `key` set to `value`, the same object when it holds that value already. */
 const set = <T, K extends keyof T>(item: T, key: K, value: T[K]): T => (item[key] === value ? item : { ...item, [key]: value });
 

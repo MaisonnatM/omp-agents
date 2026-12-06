@@ -8,9 +8,10 @@ import { Badge } from "@/components/ui/badge";
 import { QUICK_TOOLTIP_DELAY, Tooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { groupAttention, type GroupAttention, needsYou, ROLLUP_LABELS, type Rollup } from "../attention";
+import type { ProjectPilot } from "../../src/shared/projects";
 import { workspaceName } from "../../src/shared/workspaces";
 import { ALL_WORKSPACES, age, sessionsWaiting } from "../labels";
-import { type MachineGroup, pastRows, type ProjectGroup, type RosterFolder, rosterFolders, rowPlacement, type SidebarSessions, type WorkspaceGroup, workspaceOf } from "../sessions";
+import { type MachineGroup, pastRows, type ProjectGroup, projectRows, type RosterFolder, rosterFolders, rowPlacement, type SidebarSessions, type WorkspaceGroup, workspaceOf } from "../sessions";
 import { shortcutLabels, useShortcuts } from "../shortcuts";
 import { useStoredKeys, useStoredState } from "../stored-state";
 import { CommandPicker } from "./command-picker";
@@ -302,8 +303,8 @@ interface RosterProps {
 	routineSessionIds: ReadonlySet<string>;
 }
 
-/** How a routine's session ends once nothing waits on your review: it found nothing and ended itself, you archived it, or its work merged. */
-const REVIEWED_ENDS: Record<EndCause, boolean> = { self: true, user: true, merge: true, idle: false, memory: false, discard: false };
+/** How a routine's session ends once nothing waits on your review: it found nothing and ended itself, you archived it, its work merged, or its project's Pilot ended it. */
+const REVIEWED_ENDS: Record<EndCause, boolean> = { self: true, user: true, merge: true, pilot: true, idle: false, memory: false, discard: false };
 
 interface PinnedGroupProps {
 	pinned: SidebarSessions["pinned"];
@@ -387,21 +388,21 @@ export function Roster({ workspaces, hosts, lists, projects, pinnedIds, groups, 
 		const row = (session: RosterHost | PastSession) => {
 			const isPinned = pinnedIds.has(session.sessionId);
 			const badged = home === null ? showWorkspace : workspaceOf(session).cwd !== home;
-			return "instanceId" in session ? hostRow(session, isPinned, badged) : pastRow(session, isPinned, badged);
+			const pilot = group.project.pilot?.sessionId === session.sessionId ? group.project.pilot : undefined;
+			return "instanceId" in session ? hostRow(session, isPinned, badged, pilot) : pastRow(session, isPinned, badged, pilot);
 		};
 		return (
 			<ProjectFolder key={group.project.id} group={group} current={group.project.id === projectOpen} unread={group.project.id !== projectOpen && isUnread(group.project, seen)}>
-				{group.hosts.map(row)}
-				{group.past.map(row)}
+				{projectRows(group).map(row)}
 			</ProjectFolder>
 		);
 	};
 	const looseProjects = projectsByCwd.get(null) ?? [];
-	const hostRow = (host: SidebarSessions["running"][number], isPinned: boolean, badged: boolean) => (
-		<HostRow key={host.instanceId} session={host} pinned={isPinned} placement={rowPlacement(open, { kind: "live", instanceId: host.instanceId, agentId: null })} showWorkspace={badged} onTogglePin={onTogglePin} />
+	const hostRow = (host: SidebarSessions["running"][number], isPinned: boolean, badged: boolean, pilot?: ProjectPilot) => (
+		<HostRow key={host.instanceId} session={host} pinned={isPinned} placement={rowPlacement(open, { kind: "live", instanceId: host.instanceId, agentId: null })} showWorkspace={badged} onTogglePin={onTogglePin} pilot={pilot} />
 	);
-	const pastRow = (session: PastSession, isPinned: boolean, badged: boolean) => (
-		<PastRow key={session.sessionId} session={session} pinned={isPinned} placement={rowPlacement(open, { kind: "past", sessionId: session.sessionId })} showWorkspace={badged} onTogglePin={onTogglePin} />
+	const pastRow = (session: PastSession, isPinned: boolean, badged: boolean, pilot?: ProjectPilot) => (
+		<PastRow key={session.sessionId} session={session} pinned={isPinned} placement={rowPlacement(open, { kind: "past", sessionId: session.sessionId })} showWorkspace={badged} onTogglePin={onTogglePin} pilot={pilot} />
 	);
 	const hiddenPast = pastSessions.length - pastShown;
 	const nothing = pinned.hosts.length + pinned.past.length === 0 && projects.every(group => group.hosts.length + group.past.length === 0) && folders.shown.every(folder => folder.rows === 0) && allPast.length === 0;

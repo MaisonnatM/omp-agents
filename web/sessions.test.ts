@@ -295,6 +295,17 @@ describe("sidebarSessions", () => {
 		expect(projectGroups(lists, []).rest).toBe(lists);
 	});
 
+	test("a project's Pilot walks first among its rows, even once the dashboard stopped its idle session", () => {
+		const live = [{ ...host("h1", "~/a"), status: "idle" as const }];
+		const lists = sidebarSessions(live, [{ ...past("p1", "~/a", false), ended: "idle" as const }], null, none);
+		const project = fromPartial<Project>({ id: "x", name: "Launch", sessionIds: ["h1", "p1"], pilot: { sessionId: "p1", paused: false, maxSessions: 4 } });
+		const { groups: projects, rest } = projectGroups(lists, [project]);
+		expect(listedViews(rest, projects, []).slice(0, 2)).toEqual([
+			{ kind: "past", sessionId: "p1" },
+			{ kind: "live", instanceId: "i-h1", agentId: null },
+		]);
+	});
+
 	test("the roster's workspace order stays put while a session's turn ends, though the idle sessions list first", () => {
 		const workspaces = [{ cwd: "~/a", cwdDisplay: "~/a" }, { cwd: "~/b", cwdDisplay: "~/b" }];
 		const order = (live: RosterHost[]) => workspaceGroups(sidebarSessions(live, [], null, none), workspaces).map(group => group.workspace.cwd);

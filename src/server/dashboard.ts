@@ -84,6 +84,7 @@ import { SessionFollowUps } from "./session-follow-ups";
 import { SessionRoutines } from "./session-routines";
 import { sessionReach } from "./session-reach";
 import { ProjectPilots } from "./project-pilot";
+import { PilotEnds } from "./pilot-ends";
 import { PullRequestFollowers } from "./pull-request-followers";
 import { SessionMoves } from "./session-moves";
 import { SessionResumes } from "./session-resumes";
@@ -137,6 +138,17 @@ export class Dashboard {
 	readonly #takeOver: () => void;
 	readonly #moves = new SessionMoves({ session: instanceId => this.#sessions.started(instanceId), admit: this.#admit });
 	readonly #starts = new SessionStarts({ session: instanceId => this.#sessions.started(instanceId), start: request => this.#startSession(request), projects: () => this.#modules.projects.value, running: () => this.#sessions.sessionIds() });
+	readonly #pilotEnds = new PilotEnds({
+		sessionIdOf: instanceId => this.#sessions.started(instanceId)?.sessionId,
+		projects: () => this.#modules.projects.value,
+		running: () => this.#sessions.sessionIds(),
+		end: (sessionId, projectId) => {
+			this.#pilots.endingFor(sessionId, projectId);
+			return this.#endById(sessionId, "pilot", false);
+		},
+		apply: change => this.#saveModule("projects", change),
+		now: Date.now,
+	});
 	readonly #waits = new SessionWaits({
 		hosts: () => this.#sessions.rows(this.#files.factsOf),
 		reply: sessionId => this.#sessions.lastReply(sessionId, this.#files.pathOf),
@@ -375,13 +387,8 @@ export class Dashboard {
 			now: Date.now,
 		});
 		this.#endInbox = new EndInbox(sessionEndInboxDir, {
-			end: async sessionId => {
-				const session = sessions.bySessionId(sessionId);
-				// Every server follows a terminal session, so only the owner acts on its request; a session started here is this server's alone.
-				if (!session || (!sessions.started(session.instanceId) && !ownerLock.held)) return false;
-				await this.#endLive(session, "self");
-				return true;
-			},
+			// Every server follows a terminal session, so only the owner acts on its request; a session started here is this server's alone.
+			end: sessionId => this.#endById(sessionId, "self", ownerLock.held),
 		});
 		this.#registry = new RegistryFollow({ sessions, pathOf: files.pathOf, endInbox: this.#endInbox, broadcasts });
 		const work = unattendedWork({
@@ -692,6 +699,7 @@ export class Dashboard {
 			this.#waits.join(instanceId),
 			this.#resumes.join(instanceId),
 			this.#starts.join(instanceId),
+			this.#pilotEnds.join(instanceId),
 			this.#followUps.join(instanceId),
 			this.#routineTools.join(instanceId),
 			this.#prFollowers.watches.join(instanceId),
@@ -712,6 +720,14 @@ export class Dashboard {
 			worktree => this.#endedWorktrees.record(sessionId, worktree),
 		);
 		this.#autoContinue.cancel(sessionId);
+	}
+
+	/** Ends running session `sessionId` for `cause` as {@link #endLive} does; `false` when it does not run, or only another server started it and `followed` is false. */
+	async #endById(sessionId: string, cause: EndCause, followed: boolean): Promise<boolean> {
+		const session = this.#sessions.bySessionId(sessionId);
+		if (!session || (!this.#sessions.started(session.instanceId) && !followed)) return false;
+		await this.#endLive(session, cause);
+		return true;
 	}
 
 	/** Applies a module change and writes it now; `false`, logged, when the state refuses it or it does not reach the disk. */

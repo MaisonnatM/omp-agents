@@ -276,6 +276,7 @@ export function projectGroups(lists: SidebarSessions, projects: readonly Project
 	const groups = projects.map((project): ProjectGroup => ({ project, hosts: [], past: [] }));
 	const bySession = new Map(groups.flatMap(group => group.project.sessionIds.map(id => [id, group] as const)));
 	if (bySession.size === 0) return { groups, rest: lists };
+	const byPilot = new Map(groups.flatMap(group => (group.project.pilot ? [[group.project.pilot.sessionId, group] as const] : [])));
 	const take = <Row extends RosterHost | PastSession>(rows: Row[], into: (group: ProjectGroup) => Row[]): Row[] =>
 		rows.filter(row => {
 			const group = bySession.get(row.sessionId);
@@ -291,11 +292,23 @@ export function projectGroups(lists: SidebarSessions, projects: readonly Project
 		awaitingWork: take(lists.awaitingWork, hosts),
 		interrupted: take(lists.interrupted, past),
 		discarded: take(lists.discarded, past),
-		ended: lists.ended,
+		// A Pilot the dashboard stopped while it idled stays in charge, so its row stays in its project.
+		ended: lists.ended.filter(row => {
+			const group = byPilot.get(row.sessionId);
+			group?.past.push(row);
+			return !group;
+		}),
 	};
 	// A project's rows go by start time, as a workspace's do, so a status change leaves them in place.
 	for (const group of groups) group.hosts.sort(newestFirst);
 	return { groups, rest };
+}
+
+/** A project's rows in the sidebar's order: its Pilot's first, live or past, then its live rows, then its past ones. */
+export function projectRows({ project, hosts, past }: ProjectGroup): (RosterHost | PastSession)[] {
+	const rows = [...hosts, ...past];
+	const pilot = rows.findIndex(row => row.sessionId === project.pilot?.sessionId);
+	return pilot <= 0 ? rows : [rows[pilot]!, ...rows.slice(0, pilot), ...rows.slice(pilot + 1)];
 }
 
 /** The rows Past lists: the unpinned interrupted and ended sessions of `lists`, newest first. */
@@ -304,10 +317,11 @@ export const pastRows = (lists: SidebarSessions): PastSession[] => [...lists.int
 /** Every row of the sessions tab in its order, which the previous and next session keys walk: each project's, pinned, then each workspace's, then the root Waiting section's, then Past's. */
 export function listedViews(lists: SidebarSessions, projects: readonly ProjectGroup[], groups: readonly WorkspaceGroup[]): View[] {
 	const { pinned } = lists;
-	const live = (hosts: RosterHost[]): View[] => hosts.map(({ instanceId }) => ({ kind: "live", instanceId, agentId: null }));
-	const saved = (sessions: PastSession[]): View[] => sessions.map(({ sessionId }) => ({ kind: "past", sessionId }));
+	const view = (row: RosterHost | PastSession): View => ("instanceId" in row ? { kind: "live", instanceId: row.instanceId, agentId: null } : { kind: "past", sessionId: row.sessionId });
+	const live = (hosts: RosterHost[]): View[] => hosts.map(view);
+	const saved = (sessions: PastSession[]): View[] => sessions.map(view);
 	return [
-		...projects.flatMap(group => [...live(group.hosts), ...saved(group.past)]),
+		...projects.flatMap(group => projectRows(group).map(view)),
 		...live(pinned.hosts),
 		...saved(pinned.past),
 		...groups.flatMap(group => [...live(group.hosts.filter(host => !awaitsScheduled(host))), ...saved(group.past)]),
