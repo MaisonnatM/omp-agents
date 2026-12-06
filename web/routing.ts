@@ -193,7 +193,7 @@ const encodeCwd = (cwd: string | null): string | null => (cwd === null ? null : 
  * - `#scheduled/<id>` opens scheduled send `id`, a new session's start, as an editable draft.
  * - `#inbox` opens the Inbox, the sessions waiting on you and the pull requests whose move is yours.
  * - `#board` opens the Board, every running session of every Workspace as a card in the column of its status.
- * - `#pipeline` opens the Pipeline, every running session's /ship run as a row of its stages, the furthest first.
+ * - `#pipeline` opens the Pipeline, every running session's /ship or land run as a row of its stages, the furthest first.
  * - `#pull-requests` shows the sidebar's Pull requests tab, which lists the pull requests of the sidebar's workspace, beside the panes,
  *   and `#pull-requests/<owner>/<repo>/<number>` shows that pull request's details in the main content.
  *   `#pull-requests/<owner>/<repo>/<number>/files` opens its changes page on the first file, and `…/files/<path>` on the file
