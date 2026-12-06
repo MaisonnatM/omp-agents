@@ -5,6 +5,9 @@ The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-12-06
 
+- Behind the scenes: most of the notes written for coding agents are gone, replaced by checks that fail when a rule is broken, so agents read less and miss fewer rules.
+- Behind the scenes: new checks catch mismatched tool versions, raw colors in the interface, badly formatted What's new lines, and code that crosses between the desktop app, the server, and the shared parts.
+- Behind the scenes: a repeatable experiment now measures whether the notes for coding agents help them finish real tasks.
 - The sidebar's session rows are one line again: the command a working session runs no longer shows under its title. Hover the row to see it.
 - The session running a project's Pilot now has a Pilot badge in the sidebar, Pilot paused while you stopped it, and always comes first in its project.
 - A project's Pilot can now end its project's step sessions on its own: one whose work landed but that sits idle, or one that is stuck. It then starts a fresh session for any step left undone, so a project runs to done without you closing sessions.

@@ -2,8 +2,6 @@
 
 Files in `web/components/ui/`, `web/lib/`, and `web/hooks/` come from the Fluid registry, and files in `web/components/kibo-ui/` from Kibo UI's.
 This list holds every change the dashboard makes to them, so an upgrade is a merge that checks each entry.
-Dashboard behavior that can live outside these files does: the composer's queued rows are `web/components/composer-queue.tsx`, and the suggested prompts under the last reply are `web/components/composer-suggestions.tsx`.
-A session's question is `web/components/question-card.tsx`, a dashboard card in the look of Fluid's `ask-user-questions`, which the dashboard no longer vendors.
 
 ## `ui/input-message.tsx`
 
@@ -49,11 +47,7 @@ A session's question is `web/components/question-card.tsx`, a dashboard card in 
 - `ui/button.tsx`: an `xs` size (24px tall, 12px text, 14px icons, 8px sides) and an `icon-xs` size (24px square), T3 Code's header sizes; the SizeProvider never resolves to them, so a caller asks for them by name.
 - `ui/button.tsx`: the primary surface and label use `--primary` and `--primary-foreground`, including hover and pressed fills, so the shared token controls the primary action throughout the app.
 - `ui/button.tsx`: `loading` draws the dashboard's `Spinner` (`web/components/spinner.tsx`) in place of the registry's inline infinity `<svg>` and its inline-style animation, so the page has one spinner.
-  `Spinner` crops the glyph to 16 of the registry's 24 units, so its box is two thirds of the registry's, 16px, 18.67px, and 24px, and the glyph keeps its size and its 1.125 stroke.
-  It also lays a faint copy of the glyph under the running stroke, and with reduced motion it pulses instead of running.
 - `ui/thinking-indicator.tsx`: the infinity path is `GLYPH` from `web/components/spinner.tsx`, in place of its own copy.
-  Its animations are CSS transforms and opacity, which the compositor runs, in place of framer-motion's: the glyph is a circle and an infinity stacked, the circle stretching into the infinity as they cross-fade, in place of a `d` morph redrawn every frame; the words rise in and out by CSS keyframes, in place of `AnimatePresence`; and the label is `ShimmerText` (`web/components/shimmer-text.tsx`).
-  Off screen it marks itself `data-offscreen`, which pauses its animations, and stops cycling the words.
 - `ui/tooltip.tsx`: `shortcut`, the keys that run the trigger's action, drawn as chips after `content`.
   Long labels wrap at 16rem.
 - `ui/tabs.tsx`: `tooltip` names compact tabs without needing a shortcut; `shortcut` adds keys to that tooltip.
@@ -71,22 +65,11 @@ A session's question is `web/components/question-card.tsx`, a dashboard card in 
   `sidebarMenuButtonVariants` and the `SidebarMenu*Props` types are no longer exported.
   `useMenuRow`'s `isSubRow`, `MenuActionsClusterContext`, the submenu selectors and styles, and the scope's per-submenu active overlay groups are removed with them.
   The scope keeps one active background per active row, keyed by its occurrence among the active rows.
-- `ui/sidebar-menu.tsx` is split: the scope, its overlays and the row helpers are `ui/sidebar-menu-scope.tsx`, and `useMenuRow`, the row contexts and the gutter math are `ui/sidebar-menu-row.ts`.
-  The scope batches row registration: rows only mark it dirty, and one flush per commit sorts the rows and registers with the fluid hover hook just the indexes whose element changed.
-  Each commit of the scope also checks that its rows are still in DOM order, since a keyed re-order moves rows without registering any, and re-sorts them when not.
-  The scope's context is two: a stable registration context, and the rows' active state, which changes only when a row registers or turns active; `refreshVisibility`, which only `SidebarMenuSub` called, is removed.
-  Hover no longer re-renders the rows: a row's icon, dot and label light from the `data-fluid-hover-active` mark on its button through a `group/menu-button` variant, and `MenuRowLabel` takes `active` instead of `lit` and `emphasized`.
 - `ui/menu.tsx`, `ui/popover.tsx`, `ui/hover-card.tsx`, and `ui/select.tsx`: the popups grow from their trigger and fade, and skip it under reduced motion, through one `POPUP_MOTION` recipe that `ui/popover.tsx` exports.
   The menu's recipe is on `popupClassName`, so a context menu, a dropdown, and a submenu all take it.
 - `ui/tooltip.tsx`: `delayDuration` defaults to 700ms, where the registry's is 200ms, so a pointer crossing a toolbar opens no tooltip; once one shows, UI SDK opens the next at once.
   The controls used all day, such as the sidebar toggles and the model menu's trigger, pass `QUICK_TOOLTIP_DELAY`, 200ms.
 - `ui/sidebar-core.tsx` keeps only `SidebarProvider`, `SidebarInset`, `SidebarInput`, and `SidebarHeader`.
-  `SidebarTrigger`, `SidebarFooter`, `SidebarSeparator`, `SidebarGroupContent`, the rail, the shell, the mobile drawer, the cookie, the peek, the `[`/`]` shortcut, drag resizing, `useSidebar`, and the `SIDEBAR_*` constants are removed, since the dashboard turns them off and sizes its sidebars in `web/components/sidebar-panel.tsx`.
-  `SidebarProvider` is a plain wrapper with no context and no props of its own, and `SidebarInset` drops its `inset`-variant classes.
-  The slot helpers are `ui/sidebar-slot.tsx`, and the `SidebarGroup` family is `ui/sidebar-group.tsx`.
-- `ui/sidebar.tsx`: re-exports only the parts the dashboard imports, and `SidebarProps` and `SidebarContentProps` are no longer exported.
-  `Sidebar` is always the bordered, non-collapsible panel, sized by its `style`; `variant`, `collapsible`, `bordered`, `rail`, and `railTooltipOpen` are removed.
-  `SidebarContent` always scrolls in a `ScrollArea`, since the native-scroll branch served only the mobile drawer.
 - `ui/file-thumbnail.tsx`: the PDF worker comes from the page bundle, not a CDN, which the page's Content-Security-Policy blocks.
   The generic glyph shows the file's extension under it, so attached `.md` and `.txt` files tell apart.
 - `lib/icon-context.tsx`: the `git-branch` and `file-text` icons, and every default icon is Central Icons' instead of lucide's.

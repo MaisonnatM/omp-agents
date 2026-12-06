@@ -106,5 +106,5 @@ flowchart TD
   agent <-->|"Settings sync"| sync["~/.local/share/omp-agents/settings-sync.git"]
 ```
 
-[Starter kit and docs](../code-layout/starter-kit-and-docs.md) covers the installer, [Updating the dashboard](updating-the-dashboard.md) the update, and [Settings sync](settings-sync.md) the sync repository.
+[Starter kit and docs](../code-layout.md#starter-kit-and-docs) covers the installer, [Updating the dashboard](updating-the-dashboard.md) the update, and [Settings sync](settings-sync.md) the sync repository.
 A file the kit stops shipping leaves `~/.omp/agent` at the next install or update when the user never edited it, and stays when they did.

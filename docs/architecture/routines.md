@@ -3,60 +3,21 @@
 Every routine belongs to one Workspace, its `workspace`, and acts on its schedules, its triggers, or both, with at least one of either.
 A schedule is every so many minutes, counted from the last scheduled run, or a local time on chosen weekdays, so 9:00 stays 9:00 across DST.
 The routine is due at the earliest of them.
-Two intervals share that last scheduled run, so the shorter one decides.
-The routine keeps that run's time in `scheduledAt`, which a slot's or **Run now**'s claim sets and a trigger's leaves alone, so a busy Slack moves no schedule; a file from before triggers reads it as its newest run's time.
-Its task is a `prompt`, on which each run starts a new session in its Workspace, or a `command`, a shell command that runs in its Workspace, on whose report a run starts a session the same way, under the command's own `prompt` when it has one.
-Its optional `launch`, a `RoutineLaunch` in `src/routines.ts`, picks the model, thinking, and skill of the sessions its runs start, and, with `projectId`, the project each of those sessions joins.
 A routine runs only where `runsHere` in `src/routines.ts` holds: it is `enabled` and its `machine` is `null`, as it is for every routine made, edited on, or turned on here.
 Settings sync carries the routines and sets `machine` to the other machine that runs one, `{ id, name }`; see [Settings sync](settings-sync.md).
 `applyRoutine` keeps `machine` through an edit, clears it when a routine is paused, and clears it when **enable** turns on a routine another machine runs, setting `scheduledAt` to now so a slot that machine ran does not run again here at once.
 `isDue` and `isTriggeredBy` check `runsHere`, so the runner, the triggers, and `watchedKinds` skip a routine another machine runs, and the page shows **Runs on** and that machine's name with its switch off.
 
-`src/server/routines-file.ts` keeps the routines in `routines.json` beside the access token, and saves every change at once.
-A file from before `schedules` reads its `schedule` as a one-element list, and drops, with a log line, a routine whose task was pull requests or a project, kinds an older version ran.
-The rest of the file stays.
-A file that is not a list of routines still moves aside.
-`parseRoutineSpec` in `src/routines.ts` checks each routine's fields both for the file and for the socket's `routine` save, so the two hold the same limits.
-The `Dashboard` sends the routines back to the page that asked.
-Every dashboard-started main session also gets the strict host tools `save_routine` and `delete_routine`, from `SessionRoutines` in `src/server/session-routines.ts`, the way `schedule_follow_up` reaches it.
-They reach only the routines of the session's Workspace, its directory or, in a linked worktree, that repository's main checkout: a new routine gets that Workspace, a save keeps it, and an id that names no routine of that Workspace is refused.
-Each result and each refusal lists the Workspace's routines by id and name, so `delete_routine` with an empty id lists them and changes nothing.
-They apply through the list registry, so every page hears the change.
-Each routine holds its last 10 runs, newest first.
-A run holds its slot time, its errors, `triggeredBy`, the events that started it, empty for a slot's or **Run now**'s run, and one `outcome`: `queued` from its claim, `sending` while its session starts, `started` with the `sessionId` of the session it started, a `command` with the command's result once it ran and the `sessionId` of the session its report started, if any, or `failed`.
-A run from before `outcome` migrates as the file loads, in `parseRun`, and nothing else sees the old fields: its `command` becomes a `command` outcome, and otherwise `queued`.
-A `sent` or `session` run, from before routines posted to the Board, is dropped; a `posted` run, from while they did, reads as `started` with no session, since the file never kept the session of its Board task.
-
 ## Routine heartbeat
 
-`erroredRuns` in `src/routine-health.ts` lists the runs that errored, as `ErroredRun`s: the routine's Workspace, id, and name, and the run's key.
-It judges the runs claimed in the day before the last half hour (`HEALTH_WINDOW_MS`, `SETTLE_MS`), so a run still under way waits for the next look.
-A run errored when it has errors, its outcome is `failed`, its command stopped, failed, or did not exit 0, or its session's turn failed.
-A command whose routine has `post: "failures"` hands its output to a session by exiting non-zero, so that exit, and the `exitedWith` error it records, is no error.
 A run that took far less than usual, was claimed late, or whose session ended with no reply is not listed: those flagged too many healthy runs.
-
-`sessionRunTurn` in `src/server/routine-turns.ts` reads a started run's turn, a `RunTurn`, from its session's file: its first turn, from the run's prompt to the next prompt or the file's end, whether it failed, how long it took, and its `usage`, every assistant message's input, output, and cache tokens, and its `usage.cost.total`.
-A run whose session is still working, or whose session file is not found or holds no reply, has no turn, so it is judged on its outcome and errors alone.
-The runner records that `usage` on each started run that has none yet once its session's turn ended, in `routines.json`, so the page shows each run's tokens and cost and a routine's total over its kept runs.
-The `Dashboard` checks `HEALTH_KINDS` on the owner at startup and on the daily tick, and the bell shows one `routine-health` notice for what it found; see [Notifications](notifications.md).
 
 ## Built-in routines
 
-`BUILT_IN_ROUTINES` in `src/server/built-in-routines.ts` holds the routines the dashboard adds by itself, each with the omp-agents checkout (`sourceDir`) as its Workspace.
-As the owner takes ownership, `addBuiltInRoutines` saves each one that `built-in-routines.json` beside the access token does not list yet, through the lists so pages hear of them, then lists its id there.
-A routine you delete is not added again, and one listed is left as it is.
-The second built-in routine is **Friday routine receipt**, disabled, on Fridays at 17:00.
-Its prompt, `ROUTINE_RECEIPT_PROMPT`, reads the last 7 days of runs in `routines.json`, with each run's `usage` and the session in its outcome's `sessionId`, and asks for one table of runs, useful runs, tokens, cost, and a keep, slow down, or retire verdict per routine; it changes nothing.
-The first is **Weekly harness review**, disabled, on Mondays at 9:00.
-Its prompt, `HARNESS_REVIEW_PROMPT`, first judges last week's change: it finds the newest `~/.cache/omp-harness-review/<date>-review.md` before today and, when its folder `<date>/` holds replay results, runs `model-replay.ts summary --by-task` there and says per replayed failure whether the replay kept its base's checks and now passes the ones that failed; with no results it says in one line that the replay was never run.
-It then reads the last week of `ship-trace.jsonl` for every repository, with the fixes refused at their round budget or stall limit, which need `moreRounds`, `LEARNINGS.md`, the failed merges in `merges.json`, and the failed runs in `routines.json`, and asks for the failures grouped by cause, exactly one harness change as a decision for the user, and five past failures to replay against it.
-It saves those five with `model-replay.ts candidates --sessions` as `<today>-tasks.json` and its reply as `<today>-review.md` in that folder, and ends with the `model-replay.ts run` command, on the `task` role's model and out to `<today>/`, to run once the change lands; see [Worker model replay](token-cost.md#worker-model-replay).
-It forbids editing, committing, or pushing in any repository and running `run` or `judge`, and writes only under `~/.cache/omp-harness-review/`.
-Since a replay loads no extension but `cache-tail.ts`, a proposed extension change names instead the [Evals](evals.md) run that would measure it with the full harness, such as its `--disable-extensions` arm, which the review does not run.
-The third is **Nightly memory dreaming**, disabled, every day at 3:00.
-Its prompt, `MEMORY_DREAMING_PROMPT`, reads the Workspace repository's project memory through the `project_memory` tool and the last 24 hours of that repository's sessions through eval's `archive`, those of its main checkout and its worktrees, removed ones included.
-It forbids writing memory, editing, committing, or pushing until the user answers, and replies with one numbered proposal of merges, deletions and rewrites with their evidence, and new decisions, facts, and lessons, ending in a Suggestions block such as `Go all` and `Do 1 and 3`, or with one line when it has nothing to propose.
-On the user's reply, the session applies the picked items in one `project_memory` `ops` batch, all or nothing, after reading the index again and leaving out an item whose memory changed since.
+`BUILT_IN_ROUTINES` in `src/server/built-in-routines.ts` holds the routines the dashboard adds by itself, each disabled until the user turns it on.
+`addBuiltInRoutines` saves each one that `built-in-routines.json` beside the access token does not list yet, so a routine you delete is not added again and one listed is left as it is.
+The weekly harness review judges last week's change from the replay results of the newest `~/.cache/omp-harness-review/<date>-review.md`, proposes exactly one harness change as a decision for the user, and forbids editing, committing, or pushing in any repository and running `model-replay.ts run` or `judge`; see [Worker model replay](token-cost.md#worker-model-replay).
+The nightly memory dreaming only proposes merges, deletions, and rewrites of project memory, and applies the picked items in one all-or-nothing `project_memory` batch after reading the index again.
 
 ## The runner
 
@@ -70,30 +31,17 @@ Each tick at a full wake does three things, in order:
 
 1. It starts the sessions on the command reports held since a command ended outside a full wake.
 2. It claims each due slot: it saves a new queued run before it starts anything.
-   Slots missed while the dashboard was closed or the Mac slept coalesce into one run at the next tick at a full wake.
-3. It starts the queued runs, oldest first, unless memory pressure or load holds unattended work, which leaves them queued for the next tick; see [Unattended work waits on memory and load](session-processes.md#unattended-work-waits-on-memory-and-load).
-   While it holds them, its `held()` returns the reason, kept only in memory and cleared once the runs start, and the `routines` message carries it as `held`.
-   A prompt run starts a new session in its Workspace through the runner's `start`, which `src/server/unattended-work.ts` gives it: `newSessionRequest` with the routine's `launch`, its `projectId` as the request's, and the task id `routine:<id>@<run time>`, through the same starter as a page's start, so a session already started on that task id is kept rather than a second one started, and the session joins the project before its first turn; a project deleted since starts it in none.
    Its prompt, from `runText`, is the routine's prompt, then the trigger events fenced as data.
    The run records `started` with the session's id; a start that fails, such as one refused for untrusted project code, goes to the run's errors, and the next run tries again.
    The routine runner neither tracks nor ends the session, so routines hold no slot cap of their own.
    A command starts through the runner's `exec`, `runShell` in `src/proc.ts`, in the routine's Workspace, and the drain does not wait for it, so a tick never blocks for minutes.
    `runShell` runs `/bin/sh -c` with stderr merged into stdout, keeps the last 64 KB of output, and stops the command after 10 minutes of awake time.
-   Timers and `Date.now()` count the time the Mac sleeps, so its timer re-arms for the awake time left by `performance.now()`, which stops while the Mac sleeps.
-   It returns `slept`, the wall time less the awake time, to the second, when a second or more.
-   It spawns the shell in its own process group and stops the whole group with SIGTERM, since a command's own children would otherwise keep running and hold the output pipe open.
    The `routines` message leaves that output out, as `listedRoutines` in `src/routines.ts` empties it, since only the Routines page reads it; the page reads the output of the run it shows from `GET /api/routines/output?id=<id>&at=<at>` in `src/server/routine-routes.ts`, as `{ output, reply }`: `reply` is the closing reply of the session the run started, read with `LiveSessions.lastReply`, so the run report can show how the session ended.
    When the command ends, the runner writes its exit code, output, times, and `slept` to the run; a non-zero exit, a stop, or a failed spawn also goes to the run's errors.
    It then starts a session on the command's report, `commandReport`: the command, its result, how long the Mac slept, and its output fenced as data, under the command task's `prompt` when it has one.
    A command task with `post: "failures"` skips that session, and holds nothing for a full wake, when it exited with code 0; see [Command routines can post only their failures](../decisions/2026-11-04-command-routines-can-post-only-failures.md).
    With `post: "changes"` it skips it only when it exited 0 with the same output as the routine's newest earlier run that exited, so a command acts as a cheap gate before a session's model turn.
    That start waits for a full wake, since the session would stall in a dark wake; it waits in memory, so a server that stops first never starts it, though the run keeps the output.
-   The run keeps the output whether or not the session starts, records the session in its `command` outcome's `sessionId`, and a start that failed adds why to the run's errors.
-   The runner keeps the routines whose command runs in memory, since a run holds one outcome and later `run-now` claims can push a running command's run out of the saved 10; a command routine whose last command still runs records an error instead of running a second one.
-
-Running a tick twice starts nothing new, since the slot is claimed, and a tick that comes while one runs is skipped.
-A crash after a claim loses no queued run, since it is on disk.
-A run left `sending` when the server stopped fails at the next start with `STOPPED_WHILE_SENDING`, and waits for the routine's next slot.
 Stopping the server stops every running command, right before it exits, so the result of a command it stopped is never saved as a time-limit stop.
 A run saves its command as `running` before the command starts, then as `exited`, `stopped`, or `failed` when it ends.
 No command resumes after a restart: the server that owns routines turns each run still saved as `running` into `stopped` by the dashboard, with that error, when it starts or takes over (`RoutineRunner.recover`).
@@ -103,12 +51,6 @@ Every socket hears the routines after each change and each step of a run as a `r
 Its `held` is why the queued runs wait to start, sent only by the owner, else `null`; a routine whose runs include a queued one shows it in place of **Running…**.
 
 ## Triggers
-
-A trigger is a kind of thing that happened, `slack`, `pull-request`, or `webhook`, that also starts a run of each enabled routine that lists it.
-Slack and pull requests are below; a webhook is under [Webhooks](#webhooks).
-Triggers add no integration of their own: they read what the bell's checks already fetch, in `src/server/notices.ts`.
-The `Dashboard` wraps two of the `NoticeSources`, `pullRequests` and `slack`, so each answer also goes, unchanged, through the helpers in `src/server/routine-triggers.ts`, which turn it into sightings.
-A sighting has an id that names what it saw in the state it saw it, and a scope, which one answer covers:
 
 - **Pull requests**: each pull request of a repository GitHub answered for whose move is yours, by that move as `moveOf` reads it with the sessions on it, as the bell reads it; scope `pull-request:<owner/repo>`.
   A pull request is new when its move becomes yours or changes to another of yours, so a draft, checks still running, or a session at work on it, such as a routine session pushing a fix, fires nothing until it ends in a move of yours.
@@ -122,21 +64,13 @@ Every server learns its sightings, but only the server that owns routines fires 
 `RoutineRunner.fire` claims one run of each routine that watches a kind of the news, holding the first 10 of those events the check listed, then drains when the Mac is fully awake, in the same `SerialLane` as ticks and **Run now**.
 Otherwise the runs stay queued for the next tick at a full wake, and news for a routine whose triggered run is still queued joins that run, up to 10 events, through `RoutinesFile.addTriggerEvents`, so a night of dark wakes starts one run.
 A run is keyed by its time, so a claim lands at least a millisecond after the routine's newest run.
-A routine whose schedules are all weekly hears its triggers only on the weekdays they name, by `triggersOn`, so a weekdays-only routine ignores weekend news; one with no schedule or an interval hears them every day.
-A prompt run lists the events under its instructions in the session's first prompt, as one JSON list fenced as data.
-A command gets the events as a JSON list in the `ROUTINE_TRIGGERS` environment variable, `[]` for a scheduled run or **Run now**, which `runShell` sets beside the server's environment.
-Each event carries its kind, a title, a detail of at most 2,000 characters, and a link when it has one.
-The pull request and Slack checks run on the 2-minute activity tick, which checks both while a page listens; while none does, the owner checks only the kinds an enabled routine has a trigger for, by `watchedKinds`, and another server checks nothing.
-A page that opens after a tick checked only some kinds checks both again.
 
 ## Webhooks
 
-A `webhook` trigger keeps a token, 32 random bytes as base64url, in `routines.json` beside its kind: `{ "kind": "webhook", "token": "<token>" }`.
-The editor makes one with `newHookToken` in `src/routines.ts` when the trigger is first checked, and **Regenerate** makes another; the `save_routine` tool keeps the stored token or makes one, so an agent never picks it.
-`POST /api/routines/<id>/hook/<token>`, in `src/server/routine-routes.ts`, needs no access token: the webhook's token is its only credential, compared in constant time by `tokenMatches`.
-It answers 403 unless the `Host` is the loopback address, so Phone access's tailnet address cannot reach it; 404 for an unknown routine, one without a webhook, or a wrong token; 413 for a body over 64 KiB; 409 when the routine is off, runs on another computer, or another server owns routines; else 202.
-`webhookEvent` in `src/server/routine-triggers.ts` turns the body into one event: JSON pretty-printed under the title `Webhook`, else the text under its first line, cut to the 2,000 characters an event keeps, with no link.
-`RoutineRunner.hook` claims a run of that routine only, any day of the week, as `fire` claims one, so a call while its triggered run is still queued joins that run.
+A `webhook` trigger's token is its only credential: `POST /api/routines/<id>/hook/<token>` needs no access token, and `tokenMatches` compares it in constant time.
+The route answers only at the loopback address, so Phone access's tailnet address cannot reach it.
+The `save_routine` tool keeps the stored token or makes one, so an agent never picks it.
+`RoutineRunner.hook` claims a run of that routine only, as `fire` claims one, so a call while its triggered run is still queued joins that run.
 
 ## One server runs the unattended work
 

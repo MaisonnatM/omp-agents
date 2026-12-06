@@ -9,14 +9,6 @@ git -C <omp checkout> checkout v19.4.3
 bun scripts/omp-patch.ts <omp checkout>
 ```
 
-It refuses a checkout that is not clean at `v<version>`, the installed package's version, and a version `patches/` has no patch for.
-It fetches the release's pi-natives addon into `packages/natives/native/` with `npm pack` when the checkout has none, runs `bun install --frozen-lockfile`, then each test file the patches add or change, and stops on the first failure, before installing anything.
-It builds the bundle (`gen:bundle`) and the compiled binary (`build`) once with every patch applied, since a CLI built without one of them drops it.
-It installs the bundle's files over the installed `pi-coding-agent/dist/`, keeping the old hashed data files beside the new ones, since a running session loads them by its own names, and copies each source file the patches change or add over or beside the installed one in `pi-ai/src/` or `pi-coding-agent/src/`, where the dashboard imports omp's modules from.
-It installs the compiled binary as `pi-coding-agent/dist/omp`, and over a compiled `omp` on PATH at the same version, so the terminal runs the same patched omp.
-Each file is written beside its target and renamed over it, so a running omp keeps its old file.
-Every file replaced is copied first under `<data dir>/omp-rollback/<version>-<time>/`, whose `rollback.json` lists it and each file added.
-Last, it writes `pi-coding-agent/omp-agents-patches.json`: the version, the patches applied, and the size and modification time of `dist/omp`.
 Restart omp's daemon, since MCP servers run there, and the dashboard; already-running sessions keep their loaded code until restarted.
 A reinstall of the package removes `dist/omp` and the stamp with the patches, so rerun the script after it.
 

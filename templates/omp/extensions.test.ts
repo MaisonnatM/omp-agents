@@ -21,7 +21,7 @@ let tool;
 const tools = {};
 let confirmations = 0;
 const executed = [];
-let activeTools = ["artifact", "read"];
+let activeTools = input.activeTools ?? ["artifact", "read"];
 // input.entries seeds the session branch, such as the tool calls a stage gate reads.
 const entries = [...(input.entries ?? [])];
 // Each message the extension sent, with its delivery options.
@@ -68,7 +68,7 @@ function load(extension) {
 // The same harness loads whichever installed extension the caller selects.
 const hooks = load((await import(process.argv[3])).default);
 if (input.subToolStart) {
-	await hooks.session_start({ type: "session_start" }, { agent: { kind: "sub" } });
+	await hooks.session_start({ type: "session_start" }, { cwd: process.cwd(), hasUI: false, sessionManager, agent: { kind: "sub" }, setInterval() {} });
 	console.log(JSON.stringify({ activeTools }));
 } else if (input.command) {
 	if (!hooks.tool_call) throw new Error("No command gate registered");
@@ -161,7 +161,7 @@ if (input.subToolStart) {
 }
 `;
 
-function exercise(name: "artifact" | "ship" | "project" | "worktree-guard" | "pr-description" | "headless-mark" | "arena" | "chrome-devtools-page" | "end-session", input: object, env: Record<string, string> = {}): {
+function exercise(name: "artifact" | "ship" | "project" | "worktree-guard" | "pr-description" | "headless-mark" | "arena" | "chrome-devtools-page" | "end-session" | "land", input: object, env: Record<string, string> = {}): {
 	result: { block?: boolean; reason?: string; input?: Record<string, unknown> } | null;
 	confirmations: number;
 	valid: boolean;
@@ -1591,4 +1591,9 @@ describe("end_session", () => {
 	test("ends the session on its first call", () => {
 		expect(exercise("end-session", { runs: [{}] }).runs[0]).toMatchObject({ isError: false, text: "When this turn ends, the dashboard ends this session and removes its worktree. Give your final reply now." });
 	});
+});
+
+test.each([["end-session", "end_session"], ["land", "land"], ["ship", "ship_stage"]] as const)("a subagent's start: %s drops %s and keeps the other active tools", (extension, own) => {
+	const userSessionTools = ["end_session", "land", "ship_stage"];
+	expect(exercise(extension, { subToolStart: true, activeTools: [...userSessionTools, "read"] }).activeTools).toEqual([...userSessionTools.filter(name => name !== own), "read"]);
 });

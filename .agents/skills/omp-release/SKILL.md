@@ -49,9 +49,9 @@ For each, find what in this repository it touches: the bullet of [omp modules](.
 Each finding goes in one bucket:
 
 - **MUST change**: a failing test or module check, an export or behavior this repository relies on that the release changed (RPC frames and commands, the session file format, settings keys, paths), a patch whose source hunks no longer apply, and the version pins, which every newer release needs.
-  The pins are `.github/workflows/checks.yml`, `.github/workflows/release.yml`, the README's omp badge and its `Tested with omp` line, the `placeholder` in `.github/ISSUE_TEMPLATE/bug_report.yml`, and the omp version `templates/omp/README.md` names.
+  `src/pins.test.ts` lists the pins and fails when they disagree.
 - **SHOULD adopt**: a new capability the dashboard should handle as an RPC host or a session viewer, such as a new RPC command, frame, or field, a new session entry type, or a new extension UI request.
-- **Docs drift**: a statement under `docs/architecture/`, `docs/usage/`, or `docs/code-layout/` that the release makes false, such as a moved file, a renamed export, or changed behavior that a doc describes.
+- **Docs drift**: a statement under `docs/architecture/`, `docs/usage/`, or in `docs/code-layout.md` that the release makes false, such as a moved file, a renamed export, or changed behavior that a doc describes.
 
 Every finding carries four pieces of evidence: the changelog version, the quoted changelog entry (or `no changelog entry` for one found only in a diff), the repository `file:line` it affects, and the omp `file:line` that shows it.
 A changed file with no finding goes on a No impact line with a one-sentence reason.

@@ -10,8 +10,9 @@
  *   `--decay` fills a list left out with `DECAY_COMPONENTS`, the components to recheck on a model upgrade.
  * - `--text-arms <file>` replaces those arms with text arms (`text-arms.ts`): each cuts the repository's agent-facing
  *   text at the base, and every one starts from a squashed commit; `--arm <name>` runs one of them.
- * - `--probe "<command>"`, repeatable, runs after the hidden check in the clone with `START` set to the run's base, and
- *   records whether each passed, such as `bun run typecheck`.
+ * - `--probe "<command>"`, repeatable, runs before the hidden check in the clone with `START` set to the run's base, and
+ *   records whether each passed, such as `bun run typecheck`; before, so a hidden test written against the landed change's
+ *   names cannot fail a probe that grades the run's own code.
  * - `--plan` prints the arms, the runs still to record, and their cost from past runs of the model, and runs nothing.
  * - A run already in the results file is skipped, so a stopped run resumes; a run whose model could not answer is
  *   recorded with its error, left out of the summary, and retried next time.
@@ -62,7 +63,7 @@ export interface EvalRow extends Usage {
 	/** How many of the task's `testIds` passed, of how many; null for a task without them or an unchecked run. */
 	testsPassed: number | null;
 	testsTotal: number | null;
-	/** Each `--probe` command and whether it passed after the hidden check; empty without probes. */
+	/** Each `--probe` command and whether it passed before the hidden check; empty without probes. */
 	probes?: { command: string; ok: boolean }[];
 }
 
@@ -343,12 +344,12 @@ function runOnce(task: EvalTask, arm: Arm, run: number, options: Options, dryRun
 		writeFileSync(join(dir, "change.diff"), change.diff);
 		({ filesChanged, linesChanged } = change);
 		if (!error) {
-			check = hiddenCheck(repo, task, clone, dir);
 			for (const command of options.probes) {
 				const probe = sh(command, clone, { START: start }, CHECK_TIMEOUT_MS);
 				appendFileSync(join(dir, "probes.log"), `$ ${command}\n${probe.output}\n${probe.ok ? "passed" : "FAILED"}\n\n`);
 				probes.push({ command, ok: probe.ok });
 			}
+			check = hiddenCheck(repo, task, clone, dir);
 		}
 	} finally {
 		rmSync(clone, { recursive: true, force: true });

@@ -1,8 +1,9 @@
 import { afterEach, describe, expect, mock, spyOn, test } from "bun:test";
 import { rmSync } from "node:fs";
 import { join } from "node:path";
-import { cloneUrl, dataOf, ghGraphql, ghMutation, ghRest, ghRestWrite, parsePerson } from "./github";
+import { cloneUrl, dataOf, ensurePrivateRepo, ghGraphql, ghMutation, ghRest, ghRestWrite, parsePerson } from "./github";
 import * as proc from "./proc";
+import * as sourceControl from "./source-control";
 
 afterEach(() => {
 	mock.restore();
@@ -21,6 +22,40 @@ test("a repository clones over SSH when gh's git_protocol says ssh, and over HTT
 	expect(cloneUrl("ann/omp-settings", "ssh\n")).toBe("git@github.com:ann/omp-settings.git");
 	expect(cloneUrl("ann/omp-settings", "https\n")).toBe("https://github.com/ann/omp-settings.git");
 	expect(cloneUrl("ann/omp-settings", "")).toBe("https://github.com/ann/omp-settings.git");
+});
+
+describe("ensurePrivateRepo", () => {
+	/** gh signed in as ann, with `repo` as what `gh repo view` describes, or `null` for no repository by that name. */
+	const gh = (repo: { nameWithOwner: string; owner: string; isPrivate: boolean } | null) => {
+		spyOn(sourceControl, "githubStatus").mockResolvedValue({ state: "signed-in", account: "ann" });
+		spyOn(proc, "run").mockResolvedValue({ code: 0, stdout: "https\n", stderr: "" });
+		spyOn(proc, "runJson").mockImplementation(async () => {
+			if (!repo) throw new Error("GraphQL: Could not resolve to a Repository with the name 'ann/omp-settings'.");
+			return { nameWithOwner: repo.nameWithOwner, owner: { login: repo.owner }, isPrivate: repo.isPrivate };
+		});
+		return spyOn(proc, "runChecked").mockResolvedValue("");
+	};
+
+	test("refuses an existing public repository of the account, and creates nothing", async () => {
+		const create = gh({ nameWithOwner: "ann/omp-settings", owner: "ann", isPrivate: false });
+		await expect(ensurePrivateRepo("omp-settings")).rejects.toThrow("ann/omp-settings already exists and is public");
+		expect(create).not.toHaveBeenCalled();
+	});
+
+	test("refuses another account's repository, even a private one, and creates nothing", async () => {
+		const create = gh({ nameWithOwner: "bob/omp-settings", owner: "bob", isPrivate: true });
+		await expect(ensurePrivateRepo("bob/omp-settings")).rejects.toThrow("bob/omp-settings already exists and belongs to bob");
+		expect(create).not.toHaveBeenCalled();
+	});
+
+	test("takes the account's own private repository, and creates a missing one private", async () => {
+		gh({ nameWithOwner: "ann/omp-settings", owner: "ann", isPrivate: true });
+		expect(await ensurePrivateRepo("omp-settings")).toBe("https://github.com/ann/omp-settings.git");
+		mock.restore();
+		const create = gh(null);
+		expect(await ensurePrivateRepo("omp-settings")).toBe("https://github.com/ann/omp-settings.git");
+		expect(create.mock.calls[0]?.[0]).toEqual(["gh", "repo", "create", "ann/omp-settings", "--private"]);
+	});
 });
 
 describe("ghMutation", () => {

@@ -20,8 +20,8 @@ At 700 pixels wide the list split shows only the open item, and the bar had no c
 
 ## Options considered
 
-- `useOpenLatest` for the bare route and the closed list, and `openFor` in `web/inbox-model.ts` for the item that takes a shown item's place: the route then holds the item, as a click on a row does, and the Inbox behaves as the other list pages.
-  `openFor` hands the route on only from an item the list showed, so a link to an item it never showed opens a stand-in without writing it.
+- `useOpenLatest` for the bare route and the closed list, and `stillOpen` in `web/inbox-model.ts` for the item that takes a shown item's place: the route then holds the item, as a click on a row does, and the Inbox behaves as the other list pages.
+  `stillOpen` hands the route on only from an item the list showed, so a link to an item it never showed opens a stand-in without writing it.
   Notices arrive after the session lists, and on a test server a link to a Slack notice showed the first turn for about 70 milliseconds before its notice listed and opened.
   Handing on from any missing item would have written that turn into the address and lost the notice.
 - Open nothing on a bare `#inbox`: stable and simple, but it changes what users see, and the user has not approved that.

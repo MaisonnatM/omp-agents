@@ -3,7 +3,7 @@
  * measures what the text earns. Every text arm, the full one included, starts from one squashed commit with no history,
  * so no arm can read text another arm removed from `git log -p` or a dangling object.
  */
-import { readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, normalize } from "node:path";
 import { git, jsonLines } from "./replay";
 
@@ -29,11 +29,13 @@ const LINK = /\[([^\]]*)\]\((?![a-z][a-z0-9+.-]*:)([^)#\s]*)(?:#[^)\s]+)?\)/g;
 const CODE_PATH = /`([^`\s*<>{}]+)`/g;
 
 /**
- * Turns every link to a removed file into its label and every backticked removed path into plain text, so the docs that
- * stay pass `src/docs.test.ts` and an arm differs from the full one only by the removed text and the pointers to it.
+ * Turns every link to a removed file into its label and every backticked path that no longer exists under `root`
+ * because of the removal into plain text, so the docs that stay pass `src/docs.test.ts` and an arm differs from the full
+ * one only by the removed text and the pointers to it.
  */
-export function unlinkRemoved(text: string, file: string, removed: Set<string>): string {
-	const gone = (path: string) => removed.has(path) || [...removed].some(entry => entry.startsWith(`${path.replace(/\/$/, "")}/`) && !path.includes("."));
+export function unlinkRemoved(text: string, file: string, removed: Set<string>, root: string): string {
+	const gone = (path: string) =>
+		(removed.has(path) || [...removed].some(entry => entry.startsWith(`${path.replace(/\/$/, "")}/`))) && !existsSync(join(root, path));
 	return text
 		.replace(LINK, (link, label: string, target: string) => (target && removed.has(normalize(join(dirname(file), target))) ? label : link))
 		.replace(CODE_PATH, (span, path: string) => (gone(path.replace(/[:#].*$/, "")) ? path : span));
@@ -49,7 +51,7 @@ export function applyText(clone: string, profile: TextProfile): string {
 		for (const file of CHECKED_DOCS.flatMap(glob => [...new Bun.Glob(glob).scanSync({ cwd: clone })])) {
 			const path = join(clone, file);
 			const before = readFileSync(path, "utf8");
-			const after = unlinkRemoved(before, file, removed);
+			const after = unlinkRemoved(before, file, removed, clone);
 			if (after !== before) writeFileSync(path, after);
 		}
 	}

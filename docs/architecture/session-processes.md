@@ -39,18 +39,6 @@ The same sample runs one `lsof` over every TCP listener of the user's processes 
 `lsof` exits with 1 when none listens, which reads as no ports; an `lsof` that fails or is missing leaves every port list empty and the rest of the sample stands.
 On Linux, a missing `lsof` is read from `/proc` instead, for the ports, the working directories, and the files a uv prune must keep.
 
-## HTTP
-
-`GET /api/session-processes` answers a `LiveSessionProcesses` from `src/shared/processes.ts` for every live session, in roster order: its instance id, omp's own memory, CPU, and process count, the jobs and services, biggest memory first, each with its id, kind, label, memory, CPU, process count, start, whether it is shared, and its `stopsAt`, and its `otherPorts`, the ports the Browser leaves a sign-in on.
-`otherPorts` lists every listening port but those of the session's unshared jobs and services and those another checkout of the same app listens on: the same `git` common directory and path in it as one of the session's servers, read from each listener's working directory with `lsof` and kept per directory.
-The memory and CPU of omp, a job, or a service are sums over its processes, and memory is each process's macOS footprint from libproc's `proc_pid_rusage`, the number Activity Monitor shows: it counts the compressed and swapped pages an idle omp mostly holds, and leaves out pages a Bun process freed after a burst but the system has not taken back, which resident memory and `top`'s memory column still count. Off macOS it falls back to `ps`'s resident memory; and a shared service shows under every session it serves.
-`PUT /api/session-processes/stop` takes `{ instanceId, id }`, checked by `parseProcessStop` in `src/server/wire.ts`, and answers the same list after the stop; a stop for a session that no longer runs stops nothing.
-With `id` `"stray"` (`STRAY_STOP_ID`), it ends the [stray](#strays) whose keeper id is `instanceId`, unless another live server holds it.
-`PUT /api/session-processes/start-server` takes `{ instanceId }`, checked by `parseDevServerRequest`, starts that live session's dev server as [Start dev server](#start-dev-server) says, and answers a `DevServerStart`: `{ started: { port, command } }`, or `{ fallback }` with why it could not; a session that no longer runs answers an error.
-`GET /api/process-settings` answers the `ProcessSettings`, and `PUT /api/process-settings` takes them, checked by `parseProcessSettings`, and answers them as saved.
-`GET /api/resources` answers a `ResourcesView` from `src/shared/resources.ts`: the latest `MemoryReading`, a `Footprint` per owner with its memory, process count, and whether **Stop** applies, the ladder of what stops next under pressure, and the automatic stops since the server started.
-`GET /api/resources/history?hours=` answers the `ResourceSample`s of the last `hours`, 24 when absent, at most the 14 days the history keeps, oldest first.
-
 ## Memory reading and history
 
 Each sample also reads this Mac's memory: `readMemory` in `src/memory-reading.ts` runs one `sysctl -n kern.memorystatus_vm_pressure_level kern.memorystatus_level vm.swapusage hw.memsize` and one `vm_stat`, and takes the swap-out rate from the change in `vm_stat`'s Swapouts since the last reading.
@@ -58,9 +46,6 @@ Each sample also reads this Mac's memory: `readMemory` in `src/memory-reading.ts
 A rise counts at once, a fall only after two calm readings in a row, so the pressure does not flap; a read that fails reads `unknown`, which stops nothing on the ladder but holds unattended work.
 `ResourceHistory` in `src/server/resource-history.ts` keeps one `ResourceSample` a minute in `~/.config/omp-agents/resources/`, one JSON Lines file per UTC day, and deletes the files older than 14 days on the first write of a day.
 Each sample carries the Jetsam events since the one before, read from macOS's `/Library/Logs/DiagnosticReports/JetsamEvent-*.ips` reports: when, the largest process, and how many processes macOS killed for memory rather than idle exit; a report it cannot read is skipped.
-Each kept line also names who held the memory, so the processes behind a Jetsam kill have names and command lines: `owners`, the 10 owners that held the most, each with its owner, memory, process count, and 3 biggest processes, and `processes`, the 15 biggest processes of the whole computer, owned or not, each a pid, its memory in bytes (footprint where macOS gave one, resident memory elsewhere), and its command line.
-Both come from the process table the sample already read, so they add no `ps`, and add about 4 to 10 KB a line, about 6 to 15 MB a day; `GET /api/resources/history` leaves them out, and a line written before 2026-12-03 has neither and still reads.
-A command line is cut to 300 characters, and `redactCommand` replaces environment assignments' values, the values of flags that name a token, secret, password, key, or auth, URL passwords, and provider-shaped API keys with `…`.
 A Jetsam event rides on the first sample kept after it, so the sample before that one names what held memory up to a minute before the kill: `jq -c 'select(.jetsam != []) | .at' ~/.config/omp-agents/resources/<day>.jsonl` finds the minute.
 
 ## The memory policy
@@ -103,15 +88,6 @@ A routine's run starts its omp under `/usr/sbin/taskpolicy -b`, macOS's backgrou
 ## Start dev server
 
 The Browser's **Start dev server** starts a session's dev server without a model turn, as a service the session owns, so it lists, stops, and idles out as a service the session's bash tool started does.
-`startDevServer` in `src/server/dev-server.ts` works in the session's `worktree`, else its `cwd`, and reads the files of `ROOT_FILES` there: `package.json`, the lockfiles of `LOCKFILES`, and the env files of `ENV_FILES`.
-`planDevServer` answers a reason instead of a command when the script runs several servers (`SEVERAL_SERVERS`), sets its own port (`PINNED_PORT`), or an env file points a variable at a server on this computer (`LOCAL_SERVER_ENV`), such as an API, which the start would not run and which may be another checkout's.
-Otherwise it turns them and a port into the command: the `dev` script, else `start`, run by the package manager the first lockfile of `LOCKFILES` names, else npm, with `PORT` set and, when the script's last command is a server in `PORT_FLAG_COMMANDS`, `--port`, after `--` for npm.
-The port is a random one from 20000 to 39999 that binds on 127.0.0.1 a moment before.
-`startOwnedService` in `src/omp/daemons.ts` then opens, through omp's `daemonClient`, which starts omp's per-user daemon when none runs, a `proc` unit `dev-<port>` in the project's scope: the command in the shell omp's settings for the directory give its bash tool, from `getShellConfig`, as omp's `startService` builds it, with `PORT` in its environment, in a pseudo-terminal, owned by the session's omp session id, replacing one of the same name, kept until stopped rather than on the dashboard's connection, and ready once the port accepts a connection on 127.0.0.1, within 30 seconds.
-The daemon answers once the service is ready, its readiness timed out, or it ended; one that ended answers with its last 40 lines of output from a `logs` request.
-A daemon that fails answers its error as the reason, as a server that ended does; a failure to read the project or find a free port is the dashboard's own, and shows as an error instead of going to the session.
-A service that runs counts as started, ready or not, and the page loads `http://localhost:<port>`.
-No `package.json`, no script, a service that ended, and an error from the daemon answer `fallback`, and the page then sends the session its old prompt with that reason appended, so the model starts the server instead.
 
 ## The idle stop
 

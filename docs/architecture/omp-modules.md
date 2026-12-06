@@ -2,7 +2,7 @@
 
 The server imports omp's own modules from the installed package, so it does not reimplement a protocol, the encryption, or the session-file format, and it always speaks the same version as the sessions it shows.
 `src/omp/modules.ts` loads every module once and checks at startup that each export this app uses exists, naming the omp version and the missing export when one does not.
-It casts each module to an interface in `src/omp/module-types/`, the subset of omp this app reads, one file per area: Collab, session files, RPC, the RPC host tool, config, models, discovery, extensions, MCP, memory, speech, stats, and processes.
+It casts each module to an interface in `src/omp/module-types/`, the subset of omp this app reads.
 Those files hold only types, so the app imports a type from them directly and every value from `modules.ts`, whose import runs every check.
 It finds the package through `omp` on `PATH`, or `OMP_PACKAGE_DIR` when set; with a Bun global install that is `~/.bun/install/global/node_modules/@oh-my-pi/pi-coding-agent`.
 `bun run omp-release` checks a new omp release against these modules and the files listed below; the [omp release skill](../../.agents/skills/omp-release/SKILL.md) says how to read its report.
@@ -19,7 +19,7 @@ The dashboard applies none of them, so installing or upgrading stock omp removes
 - `omp-19.4.3-lazy-mcp.patch`: see [lazy MCP servers](omp-runtime-patches.md#lazy-mcp-servers).
 - `omp-19.4.3-slim-get-state.patch`: see [slim session state](omp-runtime-patches.md#slim-session-state).
 
-The `ask` form patch is gone: since omp 19.1, RPC mode sends an `ask` call's whole form as one `extension_ui_request` with `method: "form"` and its `html`, and expects `data` keyed by field name; `parseRpcRequest` in `src/user-requests.ts` does not read it yet.
+The `ask` form patch is gone: since omp 19.1, RPC mode sends an `ask` call's whole form as one `extension_ui_request` with `method: "form"` and its `html`, and expects `data` keyed by field name; `parseRpcRequest` in `src/user-requests.ts` reads it.
 
 Paths in this document that start with `pi-coding-agent/`, `pi-ai/`, `pi-catalog/`, `pi-tui/`, `pi-utils/`, or `omp-stats/` are inside that install, in `@oh-my-pi/`.
 They are not in this repository.
@@ -34,7 +34,6 @@ The main ones:
   The lease lives in `~/.omp/run/session-owners`, except that omp gives a `bun test` process a directory of its own and names it in the environment.
   `listSessionsReadOnly` caches each file's header by modification time and size, so a renamed file reads with its new title.
   `findSessionContinuation` there returns the copy `omp --resume` opens when a session went on in a sibling file whose header names it in `continuationOf`, which `continuationOf` in `src/omp/sessions.ts` reads for a resume, since RPC `switch_session` opens only the file it is given, and for the past list, which leaves out a session it names a copy for.
-  `SessionInfo.continuationOf` carries that header field into the listing.
   Worktree protection and private purges use `visitEntriesFromFileStream` through `readSessionHeader` instead: it reads only the first native record, capped at 1 MiB as omp's header reader is, without trusting a listing cache after a replacement that preserved size and modification time.
 - Interrupted turns: `pi-coding-agent/src/session/exit-diagnostics.ts` (`createInterruptedTurnAbortMessage`), which `endsMidTurn` in `src/omp/sessions.ts` uses to refuse forking a session that ended mid-turn.
   It checks the branch from the leaf that `resolveSessionLeafId` in `pi-coding-agent/src/session/session-entries.ts` returns, as omp's load does, since a late `model_usage` entry is written last but points back at the leaf with `activeLeafId`.
@@ -51,11 +50,8 @@ The main ones:
   `src/omp/module-types/rpc-host-tool.ts` holds the host tool a session serves over RPC, which `src/omp/rpc.ts` registers, so that module does not import the client declaration that names its `RpcClient`.
   `RpcClient`'s `spawn` option may return any process with `pid`, `exited`, `stdin`, `stdout`, `peekStderr`, and `kill` (`RpcAgentProcess`); `start()` waits for omp's `ready` line, sends `negotiate_protocol` when it offers protocol 2, then `set_host_tools`, and a stdout that ends makes it call `kill`; see [Session keepers](dashboard-sessions.md#session-keepers).
   omp answers `negotiate_protocol` again whenever it is sent (`rpc-mode.ts`), and `RpcFrameDecoder` throws on a chunk sequence that does not start at index 0 or that another frame interrupts; omp writes a frame over 1 MB as such a sequence.
-  `get_state` reports `isStreaming` and `isCompacting`, and `get_subagents` returns `RpcSubagentSnapshot`s with the fields of a subagent lifecycle frame.
   `agent_end` carries `isTerminal: false` when more of the run follows, such as a queued follow-up, a retry, or a background job's result, and adds `awaitingAsyncWork: true` when only a background job's result can resume it (`AgentSession` `#settleAgentEnd` in `session/agent-session.ts`); `yielded: true` does not single that case out, since omp keeps it on a terminal end it re-tags non-terminal for a queued follow-up (`#flushPendingAgentEnd`).
   omp's eval kernels and subagents spawn with Bun's `detached`, as session leaders of their own (`pi-coding-agent/src/eval/kernel-base.ts`, `task/executor.ts`), and its background jobs lead process groups of their own, so only a walk of the process tree finds them, and only while omp runs.
-  `get_available_models` returns omp's whole `Model` objects, with `name`, `contextWindow`, `api`, `identity`, and `serviceTiers`; `get_state` adds `fastModeEnabled` and `fastModeActive`, and `setFastMode` sends `set_fast_mode`.
-  `get_state` also exposes `autoCompactionEnabled` and `goal`; `RpcClient.setAutoCompaction` and `RpcClient.goal` drive their short controls.
   Goal events carry `goal_updated`; completion clears native mode state, so the dashboard retains the completed event until cleared.
   `goals/state.ts` defines `GoalModeState` and `GoalRuntimeEvent` around `tools/details/goal.ts`'s `Goal`; `parseRpcGoal` validates the subset the dashboard reads before retaining a completion event.
   `goal.continuationModes` in `goals/settings.ts` defaults to interactive continuation only.
@@ -109,7 +105,6 @@ The main ones:
   `oauth.login` stores a string result under the method id, not under `storeCredentialsAs`, so this entry does not register a second OAuth provider.
   The account order uses `matchesAuthAccountSelector` from `pi-ai/src/auth/policy.ts` (`accountPolicy`), so a policy matches the same sign-in as in omp.
 - Plan billing: `AuthStorage.usage.reports` in `pi-ai/src/auth-storage.ts`, opened through `discoverAuthStorage` and called by `src/omp/usage.ts`.
-  Its options are `{ provider?: string, signal?: AbortSignal }`, and its result is `Promise<UsageReport[] | null>`.
   The narrow contract lives in `src/omp/module-types/models.ts`; every native value still comes through `modules.ts`.
   Native reports retain Claude's raw billing, including non-USD money that normalized limits can omit; the dashboard supplements only the CLI report for the same account.
   This uses omp's credential owner, not direct token or billing requests; see [Plan quota](plan-quota.md).
