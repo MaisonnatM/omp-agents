@@ -1,4 +1,4 @@
-/** The Memory page's bookmarks: what `GET /api/bookmarks` answers, and the X sync, one at a time. See docs/architecture/memory-page.md. */
+/** The Memory page's bookmarks: what `GET /api/bookmarks` answers, and the X sync, one at a time.. */
 import { mkdirSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { atomicWriteText } from "../fs";

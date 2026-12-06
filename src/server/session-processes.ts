@@ -3,8 +3,7 @@
  * omp's daemon runs in its project; and the strays, the omps a keeper runs that no server lists. The watch lists them,
  * stops one on request, reads the computer's memory each sample, and applies what the memory policy (`memory-policy.ts`)
  * decides: the idle stops, the end of a stray past its grace, and the pressure ladder. It also stops what a session that
- * left the roster leaves behind. Every automatic stop goes through it; `docs/architecture/session-processes.md` says
- * what counts and why.
+ * left the roster leaves behind. Every automatic stop goes through it.
  */
 import type { KeptProcess } from "../keeper-link";
 import type { UnitSnapshot } from "../omp/module-types/processes";

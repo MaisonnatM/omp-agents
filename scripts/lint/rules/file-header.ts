@@ -5,7 +5,7 @@ const HEADER = /^\/\*\*([\s\S]*?)\*\//;
 
 export const fileHeader: Rule = {
 	id: "file-header",
-	why: "A file's top /** */ comment, before its imports, says what the file does; it replaces the per-file code-layout docs.",
+	why: "A file's top /** */ comment, before its imports, says what the file does.",
 	appliesTo: path => /^(src|web|desktop|scripts)\/.*\.tsx?$/.test(path) && !/\.(test|d)\.tsx?$/.test(path) && !path.includes("node_modules/") && !path.startsWith("web/components/ui/"),
 	check(source) {
 		const body = source.startsWith("#!") ? source.slice(source.indexOf("\n") + 1) : source;

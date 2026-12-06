@@ -120,7 +120,7 @@ This list holds every change the dashboard makes to them, so an upgrade is a mer
   It keeps the tray, its label row, the card's icon tile, title, and description, and the foot of buttons with their key hints, which the caller passes; it drops the risk badge, the details list, the countdown, the always-allow checkbox, Edit, and the resolve animation, since a confirm carries none of them. The hints are the number keys that answer anywhere in the pane, in place of Esc and ⌘↵, which the composer holds.
 - `ui/permission-request.tsx` comes from affectUI's Permission Request (Clean), restyled the same way, on the app's `Button`; the answer card draws omp's tool approval with it, which reaches the dashboard as a select whose title starts `Allow tool:`.
   It is drawn on `ui/approval-card.tsx`'s tray: the title asks "Allow <tool>?", the reason or origin sits under it, the command fills the card, and the foot has Deny then one button per allow choice, Allow once primary, each with its number key; it drops the avatar, the segmented scopes, the risk tag, the per-item preview rows, and the resolved state.
-- `ui/command.tsx`: `CommandShortcut` drops the registry's `tracking-widest`, which `docs/design-rules.md` bans.
+- `ui/command.tsx`: `CommandShortcut` drops the registry's `tracking-widest`.
 - `ui/file-thumbnail.tsx`: the extension badge shows the extension as written, not in capitals.
 - `ui/message-scroller.tsx`: the scroll button leaves in 150ms instead of the registry's 400ms, faster than it enters.
 - `ui/code-block.tsx`: the copy button has a tooltip, **Copy** then **Copied**, at the quick tooltip delay.

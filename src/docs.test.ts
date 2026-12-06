@@ -1,7 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { CONTROLS } from "./shared/activity";
 import { checkDecisions } from "../templates/omp/agent/skills/decision-records/check";
 
 const root = join(import.meta.dir, "..");
@@ -12,7 +11,7 @@ const repoDocs = scan(["*.md", "docs/**/*.md"]);
 
 /**
  * Agents read a whole doc or grep across one, so a large file costs every reader that opens it.
- * Split a doc that grows past this into one file per feature, as `docs/usage/` and `docs/architecture/` are.
+ * Split a doc that grows past this into one file per feature, as `docs/usage/` is.
  */
 const MAX_BYTES = 32 * 1024;
 
@@ -94,7 +93,6 @@ describe("docs name files and headings that exist", () => {
 /** The index page that links each file of a docs folder; every page in the folder must appear there. */
 const INDEXES: Record<string, string> = {
 	"docs/usage": "docs/usage.md",
-	"docs/architecture": "docs/architecture.md",
 };
 
 describe("every doc page is linked from its folder's index", () => {
@@ -106,12 +104,6 @@ describe("every doc page is linked from its folder's index", () => {
 		const unlinked = scan([`${folder}/*.md`]).filter(file => !linked.has(file));
 		expect(unlinked.map(file => `${file} is not linked; add a bullet for it to ${index}`)).toEqual([]);
 	});
-});
-
-test("every control id has a row in docs/architecture/activity.md", () => {
-	const text = readFileSync(join(root, "docs/architecture/activity.md"), "utf8");
-	const missing = CONTROLS.map(control => control.id).filter(id => !text.includes(`\`${id}\``));
-	expect(missing.map(id => `control \`${id}\` is not in docs/architecture/activity.md; add it to the row of the part it belongs to`)).toEqual([]);
 });
 
 /** "`Name` in `path/to/file.ext`": the name must still occur in that file; for `A.b`, its last segment. */

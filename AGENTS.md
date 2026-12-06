@@ -1,7 +1,5 @@
 # Agent guide
 
-- Before you retry a failed check, read `LEARNINGS.md`.
-- Before you finish, run the checks `CODING_STANDARDS.md` lists; landing on `main` also needs new `CHANGELOG.md` lines, whatever the global "no changelog by default" rule says.
-- To find the component that draws a part of the screen, start from the Interface map in `docs/code-layout.md`.
-- Before you change what a screen shows, read `docs/design-rules.md`.
+- Before you finish, run `bun run test:agent` with the test files of what you changed, `bun run typecheck`, and `bun run lint`; `land` runs the whole suite, which takes minutes.
+- Landing on `main` needs new `CHANGELOG.md` lines, written as `CODING_STANDARDS.md` says, whatever the global "no changelog by default" rule says.
 - Name things with the words in `GLOSSARY.md`.

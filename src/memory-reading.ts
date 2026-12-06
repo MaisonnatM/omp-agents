@@ -1,6 +1,6 @@
 /**
  * This Mac's memory pressure, read from one `sysctl` and `vm_stat`, with no dashboard state, so the process watch and
- * `heavy.py` read the same signals. `docs/architecture/session-processes.md` says what each signal means.
+ * `heavy.py` read the same signals.
  */
 import { run } from "./proc";
 import type { MemoryReading, Pressure } from "./shared/resources";

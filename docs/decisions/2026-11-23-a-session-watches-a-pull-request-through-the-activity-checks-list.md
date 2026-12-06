@@ -15,4 +15,4 @@ A dashboard session now calls the host tool `watch_pull_request`, as it calls `s
 - Checks that start running again after a push wake nothing, so a push wakes the agent once, when they finish.
 - Only the user's open pull requests and those asking for their review, in a workspace's repository, are in that list, so a watch on another pull request ends with a message after ten minutes instead of waiting forever.
 
-See [Scheduled sends](../architecture/scheduled-sends.md).
+See Scheduled sends.

@@ -11,4 +11,4 @@ So the reads the dashboard makes on its own, the polled pull request list, the s
 A fifth of the hour carries a busy hour of agents' commands, which cost a point or a few each, while the list, polled every minute for each repository, is what spends the budget unattended.
 What the user clicks, opening a pull request, a change, or a merge, still runs, since its one call is the work the user asked for, and a stale list says why it stopped rather than refreshing silently less often.
 The gate reads `gh api rate_limit`, which costs no points, rather than a `rateLimit` field in each query, so it can decide before spending any.
-See [HTTP API: pull requests](../architecture/http-api-pull-requests.md).
+See HTTP API: pull requests.

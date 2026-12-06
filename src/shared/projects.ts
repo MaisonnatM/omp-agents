@@ -2,7 +2,7 @@
  * Projects: named efforts that span sessions and workspaces, each with a goal, a checklist plan, decisions, and a dated
  * log, which the server keeps in `project-list.json` and every session in a project reads at its start. The starter kit's
  * `templates/omp/agent/extensions/project.ts` reads the same file but cannot import `src/`, so it keeps its own copy of
- * the file's shape in `project/brief.ts`: change it with this one. See docs/architecture/projects.md.
+ * the file's shape in `project/brief.ts`: change it with this one..
  */
 import { arrayOf, decoder, fields, type Guard, isBoolean, isNonEmpty, isObject, isSafeInteger, isString, nullable, optional, type Parsed, type Shape, tagged } from "../json";
 

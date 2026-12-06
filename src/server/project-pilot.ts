@@ -2,7 +2,7 @@
  * A project's **Pilot**: {@link startPilot}, behind `POST /api/projects/pilot`, starts a new Pilot session in the project,
  * and {@link ProjectPilots} wakes that session, resuming it when it ended, whenever a step of its project turns done or a
  * step session ends with its step left undone, so it starts the next free steps; the project has no Pilot once its
- * Pilot ends itself, while one you end or the dashboard puts to sleep stays its Pilot. See docs/architecture/projects.md.
+ * Pilot ends itself, while one you end or the dashboard puts to sleep stays its Pilot..
  */
 import { errorText } from "../json";
 import type { ModuleCore } from "../modules";

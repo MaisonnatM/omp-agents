@@ -1,4 +1,4 @@
-/** The Sport module's page half, which `WEB_MODULES` in `web/modules.ts` lists; its components are in this folder. See docs/architecture/sport.md. */
+/** The Sport module's page half, which `WEB_MODULES` in `web/modules.ts` lists; its components are in this folder.. */
 import { IconDumbbell } from "central-icons";
 import { isDay } from "../../../src/json";
 import type { SportChange, SportState } from "../../../src/shared/sport";

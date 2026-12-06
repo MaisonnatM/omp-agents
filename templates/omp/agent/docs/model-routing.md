@@ -83,4 +83,4 @@ The session and `poteto-agent` plan, make design calls, debug, and review on the
 `poteto-worker` sets `model: anthropic/claude-sonnet-5-5:medium` in its frontmatter and reads no role: use it for editing tasks the planner fully specified, naming every file, the change in each, and the check that proves it done.
 Keep work with an open design choice, an unknown bug cause, or a judgment call on `poteto-agent`; a worker that hits one stops and reports the question to the planner.
 Its model has no fallback chain, so when Anthropic reports no quota left, run that task on `poteto-agent`.
-Change its model with `task.agentModelOverrides` for `poteto-worker`, using a selector that `omp models --json` lists, and read the setting back; `docs/architecture/token-cost.md` in the omp-agents repository describes the replay that compares worker models.
+Change its model with `task.agentModelOverrides` for `poteto-worker`, using a selector that `omp models --json` lists, and read the setting back.

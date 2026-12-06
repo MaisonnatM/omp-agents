@@ -11,7 +11,7 @@ export function newModulePrompt(name: string, does: string): string {
 			`Follow ${GUIDE}, § Adding a module.`,
 			"Give it a page half: a page definition with an `about` line, added to `WEB_MODULES`, and its `Page` and `Nav` in `MODULE_VIEWS`.",
 			"Give it a server half in `SERVER_MODULES` only if it needs stored state or an agent tool.",
-			`Add tests, a row in the module table of ${GUIDE}, the docs in docs/usage and docs/code-layout, and a CHANGELOG.md line.`,
+			`Add tests, a row in the module table of ${GUIDE}, the docs in docs/usage, and a CHANGELOG.md line.`,
 		].join("\n"),
 	].join("\n\n");
 }
@@ -35,7 +35,7 @@ export function deleteModulePrompt({ id, label }: { id: string; label: string })
 		`Remove the omp-agents module ${label} (id \`${id}\`).`,
 		[
 			`Follow ${GUIDE}, § Adding a module, in reverse: take its entries out of \`SERVER_MODULES\`, \`WEB_MODULES\`, and \`MODULE_VIEWS\`, delete its files and tests, and remove its row from the module table.`,
-			"Update the docs in docs/usage and docs/code-layout.",
+			"Update the docs in docs/usage.",
 			"Leave its saved data on disk untouched.",
 			"Add a CHANGELOG.md line.",
 		].join("\n"),

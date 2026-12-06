@@ -1,4 +1,4 @@
-/** The Sport module's server half: `sport.json`, the `sport` tool's inbox and extension, and the demo thumbnails. See docs/architecture/sport.md. */
+/** The Sport module's server half: `sport.json`, the `sport` tool's inbox and extension, and the demo thumbnails.. */
 import { join } from "node:path";
 import type { StoredModule } from "./modules";
 import { SPORT_FLAGS } from "./omp/sport-extension";

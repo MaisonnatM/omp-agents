@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { buildPrompt, type EvalTask, exportsName, namedImports, passedTests, TASK_NOTES, testTerms } from "./candidates";
 import { confined } from "./replay";
 import { arms, DECAY_COMPONENTS, decayPlan, decayRows, deltaBand, type EvalRow, pastCost, summarize, verdict } from "./run";
-import { unlinkRemoved } from "./text-arms";
+import { applyText, unlinkRemoved } from "./text-arms";
 
 describe("hidden test imports", () => {
 	test("reads named imports from relative modules, resolved against the test's folder", () => {
@@ -222,6 +222,24 @@ test("a text arm unlinks only the paths its removal made vanish, so the docs lef
 		expect(unlinkRemoved(text, "docs/index.md", removed, root)).toBe(
 			"See notes and [kept](kept/a.md); docs/gone/ and docs/gone/b.md:12 went, `docs/` and `docs/kept/` stay.",
 		);
+	} finally {
+		rmSync(root, { recursive: true, force: true });
+	}
+});
+
+test("a text arm's clone sits on a detached HEAD, as a plain run's does, so no rule about working on main moves the run out", () => {
+	const root = mkdtempSync(join(tmpdir(), "text-arm-"));
+	const git = (...args: string[]) => spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@localhost", ...args], { cwd: root, encoding: "utf8" });
+	try {
+		git("init", "-q", "-b", "main");
+		writeFileSync(join(root, "NOTES.md"), "notes\n");
+		writeFileSync(join(root, "a.ts"), "export {};\n");
+		git("add", "-A");
+		git("commit", "-q", "-m", "base");
+		const start = applyText(root, { remove: ["NOTES.md"], agents: null, skills: true });
+		expect(git("symbolic-ref", "-q", "HEAD").status).not.toBe(0);
+		expect(git("rev-parse", "HEAD").stdout.trim()).toBe(start);
+		expect(git("ls-files").stdout).toBe("a.ts\n");
 	} finally {
 		rmSync(root, { recursive: true, force: true });
 	}

@@ -1,4 +1,4 @@
-/** The Memory page's glossary: each workspace repository's `GLOSSARY.md`, split into its terms. See docs/architecture/memory-page.md. */
+/** The Memory page's glossary: each workspace repository's `GLOSSARY.md`, split into its terms.. */
 import { readFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { displayPath } from "./paths";

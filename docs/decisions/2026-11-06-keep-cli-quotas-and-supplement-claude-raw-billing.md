@@ -43,4 +43,4 @@ The ingestion tests must cover non-USD spend, a null cap, identity mismatches ac
 ## Revisit when
 
 The CLI retains all billing currencies in normalized extra usage, or native reports provide the CLI's complete extension setup.
-See [Plan quota](../architecture/plan-quota.md) for the data flow.
+See Plan quota for the data flow.

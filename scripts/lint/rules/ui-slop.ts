@@ -3,7 +3,7 @@ import { type Finding, lineAt, type Rule } from "../rule";
 /** Files whose job is raw color, art, or its own motion: the theme's token sheets, the animated backgrounds, the terminal palette, and brand logos. */
 const ART = /^web\/(globals\.css|affectui-tokens\.css|shadcn\.css|components\/dithercn\/|lib\/dither\/|components\/terminal\/|components\/settings\/provider-logos\.tsx|components\/integrations\/brand-logos\.tsx|components\/app-mark\.tsx|components\/org-icon\.tsx)/;
 
-/** Interface motion stays at or under this many milliseconds; see docs/design-rules.md. */
+/** Interface motion stays at or under this many milliseconds. */
 const MAX_MOTION_MS = 300;
 
 /** A line under a comment holding this, with its reason, may break the bans, for a pattern that only looks like one, such as a gradient that cuts a shape. */
@@ -58,10 +58,10 @@ const BANS: Ban[] = [
 	},
 ];
 
-/** The look a model falls back to when nobody decides; each ban and its reason is in docs/design-rules.md. */
+/** The look a model falls back to when nobody decides. */
 export const uiSlop: Rule = {
 	id: "ui-slop",
-	why: "Follow docs/design-rules.md: two font weights, sentence case, theme tokens instead of hex, palette hues, or gradients, the app's Tooltip instead of title=, no bounce, motion at or under 300ms.",
+	why: "Two font weights, sentence case, theme tokens instead of hex, palette hues, or gradients, the app's Tooltip instead of title=, no bounce, motion at or under 300ms.",
 	appliesTo: path => /^web\/.*\.(tsx|css)$/.test(path) && !/\.test\.tsx$/.test(path),
 	check(source, path) {
 		const art = ART.test(path);

@@ -2,7 +2,7 @@
 
 Pitfalls agents have hit in this repository, with the fix.
 Add one when a mistake cost a retry and the docs did not prevent it.
-The second time a lesson recurs, it becomes a check: a test, a lint rule as [Tests and lint](CODING_STANDARDS.md#tests-and-lint) says, a hook, or a `land` check; its line here then goes or points at the check.
+The second time a lesson recurs, it becomes a check: a test, a Biome rule or one under `scripts/lint/rules/`, a hook, or a `land` check; its line here then goes or points at the check.
 
 ## GitHub rate limit
 

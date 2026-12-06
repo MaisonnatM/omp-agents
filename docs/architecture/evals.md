@@ -13,7 +13,7 @@ Each task is a prompt, the base commit it started from, and a hidden check: the 
 4. The prompt is the branch's commit messages, without their `Omp-Session`, `test-change`, and other trailers.
    When a hidden test imports a name the base does not export, the prompt lists that import, so a run is not failed for naming a new function differently.
    It also lists, word for word, every other name and quoted text a hidden test uses that the landing adds outside tests and docs and the base never has, such as a setting's key, a tool parameter, or an error message.
-   Without that list, 2 of the pilot's first 5 runs failed on a setting key or a tool parameter the commit messages never named, as [the pilot](evals-pilot-2026-11-23.md) records.
+   Without that list, 2 of the pilot's first 5 runs failed on a setting key or a tool parameter the commit messages never named, as the pilot records.
    Last come the task's hand-written notes from `scripts/evals/task-notes.json`, keyed by task id: what its tests pin that no name list catches, such as a dependency's method, a fixture's fields, an exact error message, or an output's order.
    The 2026-11-24 run failed 11 of 20 tasks on the same tests in all 3 runs, each time on such a detail; the notes state the interface, never the implementation, the hidden tests' names, or their paths.
 
@@ -40,7 +40,7 @@ The set holds yampa's ticket text, security findings included, so it stays out o
 
 ## A run
 
-Each run replays the task the way [Worker model replay](token-cost.md#worker-model-replay) does, through the helpers in `scripts/evals/replay.ts` that both scripts share:
+Each run replays the task the way Worker model replay does, through the helpers in `scripts/evals/replay.ts` that both scripts share:
 
 - A new repository holds the base's history and nothing after it, after the repository's `.omp/land.json` setup.
 - `omp -p` runs the prompt in it under macOS's `sandbox-exec`, which hides the real repository, its worktrees, and their session folders, with no way to a remote, so a run cannot copy the landed change.

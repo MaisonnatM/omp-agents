@@ -1,4 +1,4 @@
-/** Every bookmark together: Zen's, read from its profile, and the posts the last X sync kept in its file. See docs/architecture/memory-page.md. */
+/** Every bookmark together: Zen's, read from its profile, and the posts the last X sync kept in its file.. */
 import { readFileSync } from "node:fs";
 import { isObject, parseJson } from "../json";
 import type { Bookmark, XBookmark, XMedia, ZenBookmark } from "../shared/memory-page";

@@ -1,4 +1,4 @@
-/** The Memory module's server half: every workspace repository's project memory, the bookmarks, and the `bookmarks` tool's extension. See docs/architecture/memory-page.md. */
+/** The Memory module's server half: every workspace repository's project memory, the bookmarks, and the `bookmarks` tool's extension.. */
 import { join } from "node:path";
 import { Bookmarks } from "./bookmarks/service";
 import { readXVideo } from "./bookmarks/x-video";

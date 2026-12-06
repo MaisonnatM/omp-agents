@@ -1,6 +1,6 @@
 /**
  * The English of the x.com posts in another language, from Google Translate's keyless web endpoint, so the post's text
- * leaves the machine for Google. See docs/architecture/memory-page.md.
+ * leaves the machine for Google..
  */
 import { parseJson } from "../json";
 import type { XBookmark } from "../shared/memory-page";

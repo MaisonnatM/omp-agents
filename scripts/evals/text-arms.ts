@@ -56,9 +56,13 @@ export function applyText(clone: string, profile: TextProfile): string {
 		}
 	}
 	const who = ["-c", "user.name=dev", "-c", "user.email=dev@localhost"];
-	git(clone, "checkout", "--quiet", "--orphan", "main");
+	git(clone, "checkout", "--quiet", "--orphan", "base");
 	git(clone, "add", "-A");
 	git(clone, ...who, "commit", "--quiet", "--no-verify", "-m", "Initial commit");
+	// Detached, as `prepare` leaves a plain run's clone: on a branch named `main`, the user's global rules send the run to a
+	// worktree outside the clone, where the hidden check never sees its change.
+	git(clone, "checkout", "--quiet", "--detach");
+	git(clone, "branch", "--quiet", "-D", "base");
 	git(clone, "reflog", "expire", "--expire=now", "--all");
 	git(clone, "gc", "--quiet", "--prune=now");
 	return git(clone, "rev-parse", "HEAD").trim();

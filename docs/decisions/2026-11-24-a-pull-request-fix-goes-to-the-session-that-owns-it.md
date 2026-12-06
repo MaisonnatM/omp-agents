@@ -14,4 +14,4 @@ In the context of the Pull requests page's **Fix CI and conflicts**, **Fix CI**,
 - The fix prompts stay the same for an owner and a new session; their branch line says a new session runs in the worktree the dashboard checked out and an owner keeps its own, and a fix still ends its session once pushed, which the next fix resumes.
 - A past session that opened the pull request but neither watched it nor held its task claim is not found: finding it would read every saved transcript's links on each click.
 
-See [Starting sessions](../architecture/http-api-models-and-starts.md) and [Pull requests](../usage/pull-requests.md).
+See Starting sessions and [Pull requests](../usage/pull-requests.md).

@@ -12,4 +12,4 @@ Its parts mark state with `data-open`, `data-selected`, `data-highlighted`, and 
 `ui/button.tsx` renders as another element through `render`, not `asChild`, and keeps the browser's default `type` rather than UI SDK's `Button`, so form submits still work.
 The transcript keeps shadcn's `message-scroller`, since UI SDK's scroll area has no scroll-to-message or provider-level scroll-to-end.
 The pull request detail tabs keep their tab semantics as [Pull request detail tabs keep tab semantics in T3's segmented control](2026-10-22-pull-request-detail-tabs-keep-tab-semantics-in-t3s-segmented-control.md) says, now on UI SDK's tabs.
-See [Front-end components](../architecture/front-end-components.md).
+See Front-end components.
