@@ -141,7 +141,8 @@ export class SessionStarts {
 	#startAll(proposals: readonly Proposal[]): Promise<string[]> {
 		return Promise.all(
 			proposals.map(async proposal => {
-				const request = newSessionRequest(proposal.cwd, proposal.prompt, {
+				const prompt = proposal.projectId === null ? proposal.prompt : `${proposal.prompt}\n\n${STEP_DUTIES}`;
+				const request = newSessionRequest(proposal.cwd, prompt, {
 					branch: proposal.branch === null ? null : { kind: "work", name: proposal.branch },
 					projectId: proposal.projectId,
 					stepIds: proposal.stepIds,
@@ -155,3 +156,6 @@ export class SessionStarts {
 		);
 	}
 }
+
+/** What the dashboard adds to every step session's first message, whatever its Pilot wrote. */
+export const STEP_DUTIES = "Once your step's work lands, in that same turn tick your step with project_update, log one line, and call end_session, without asking. When you are blocked or need an approval, ask the project's Pilot with resume_session, naming this session's id, then end your turn.";

@@ -31,7 +31,7 @@ Every session in it gets that brief when it starts, so a new session knows where
   The Pilot also ends a step session itself when its work landed but it sits idle without ending, or when it is stuck, and starts a fresh one for any step it left undone; such a session shows "ended by its project's Pilot".
   In the sidebar, the Pilot's session carries a **Pilot** badge, **Pilot paused** while you stopped it.
   While the Pilot runs, the progress line links to its session, shows **Sessions at once**, which saves on Enter or when you leave the field, and **Stop Pilot**, which stops it from starting sessions and from being woken while running ones finish; **Resume Pilot** wakes it again.
-  Once you or the Pilot end its session, finished or not, or its session is gone, **Start Pilot** shows again.
+  Once the Pilot ends itself, finished, or its session is gone, **Start Pilot** shows again; archiving its session only stops it, and the next finished step, or your next prompt, has it drive on, so use **Stop Pilot** to stop it.
   When the dashboard discards an idle Pilot or step session to save memory, the Pilot stays in charge and the step stays with its session: the next step done wakes the Pilot, which resumes a discarded step session rather than starting another for its step.
 - **Plan** is a checklist grouped by step: each step heads its group, with its sub-steps under it and a small bar of how many of them are done, such as 2/7. Groups with work left come first and finished ones go last when the page opens; a group you finish meanwhile stays where it is.
 - Only the group holding the step up next starts open; its chevron opens or closes a group, and **Expand all** or **Collapse all** does every group at once.

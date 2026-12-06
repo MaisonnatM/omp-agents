@@ -1,8 +1,8 @@
 /**
  * A project's **Pilot**: {@link startPilot}, behind `POST /api/projects/pilot`, starts a new Pilot session in the project,
  * and {@link ProjectPilots} wakes that session, resuming it when it ended, whenever a step of its project turns done or a
- * step session ends with its step left undone, so it starts the next free steps; once you or the Pilot end its session,
- * the project has no Pilot, while one the dashboard only put to sleep stays its Pilot. See docs/architecture/projects.md.
+ * step session ends with its step left undone, so it starts the next free steps; the project has no Pilot once its
+ * Pilot ends itself, while one you end or the dashboard puts to sleep stays its Pilot. See docs/architecture/projects.md.
  */
 import { errorText } from "../json";
 import type { ModuleCore } from "../modules";
@@ -47,7 +47,7 @@ export function pilotKickoff(project: Project, maxSessions: number): string {
 		`3. Start one session per step no other step waits on with start_sessions, each with projectId ${project.id}, the step's id in stepIds, its own branch, and the repository the step names as cwd. It starts them without asking the user; keep at most ${maxSessions} step sessions running, and start the rest as running ones finish.`,
 		"4. Step sessions ask you when they are blocked, through a message naming their session id: answer each with resume_session, and ask the user, with ask, only what you cannot settle.",
 		"5. You may add, split, or remove steps as the work shows the need; log every such change with project_update.",
-		"6. The dashboard wakes you with a message whenever a step is done, or a step session ends before its step is: check the plan's progress then, end with end_sessions each step session whose work landed but that still sits idle, or that is stuck, and start the next free steps right away.",
+		"6. The dashboard wakes you with a message whenever a step is done, or a step session ends before its step is: check the plan's progress then, end with end_sessions each step session whose work landed but that still sits idle, or that is stuck, and start the next free steps right away. When you answer a step session, never tell it to stop or wait: once its work can land, tell it to land, tick its step, log, and call end_session.",
 		"7. Once every step is done, log a summary of the project with project_update, then call end_session.",
 	].join("\n");
 }
@@ -140,7 +140,8 @@ export class ProjectPilots {
 			const { pilot } = project;
 			if (!pilot) continue;
 			if (pilot.sessionId === sessionId) {
-				if (!sleeps && this.#deps.apply({ op: "set-pilot", projectId: project.id, pilot: null })) this.#deps.apply({ op: "log", projectId: project.id, at, text: `The Pilot, session ${sessionId}, ended.` });
+				// Only the Pilot ending itself leaves the project without one: you archiving it, or the dashboard putting it to sleep, only stops it, and the next wake resumes it; the Projects page stops a Pilot for good.
+				if (cause === "self" && this.#deps.apply({ op: "set-pilot", projectId: project.id, pilot: null })) this.#deps.apply({ op: "log", projectId: project.id, at, text: `The Pilot, session ${sessionId}, ended.` });
 				continue;
 			}
 			const left = project.steps.flatMap(step => (!step.done && step.sessionId === sessionId ? [step.id] : []));
@@ -172,13 +173,19 @@ export class ProjectPilots {
 			const project = openProjects(this.#deps.projects()).find(each => each.id === projectId);
 			const pilot = project?.pilot;
 			if (!project || !pilot || pilot.paused) continue;
-			this.#deps.prompt(pilot.sessionId, wakeText(project, wake, running)).catch((err: unknown) => {
+			const text = wakeText(project, wake, running);
+			const failed = (err: unknown) => {
 				console.error(`omp-agents: cannot wake the Pilot of ${project.name}: ${errorText(err)}`);
 				this.#deps.apply({ op: "log", projectId, at: new Date(this.#deps.now()).toISOString(), text: `Could not wake the Pilot, session ${pilot.sessionId}: ${errorText(err)}` });
-			});
+			};
+			// A Pilot still resuming refuses the message; it goes again once, after the resume settles.
+			this.#deps.prompt(pilot.sessionId, text).catch(() => setTimeout(() => this.#deps.prompt(pilot.sessionId, text).catch(failed), WAKE_RETRY_MS));
 		}
 	}
 }
+
+/** How long a wake the Pilot refused waits before it goes again. */
+export const WAKE_RETRY_MS = 5_000;
 
 const seenOf = (project: Project): Seen => ({ done: new Set(project.steps.flatMap(step => (step.done ? [step.id] : []))), paused: project.pilot?.paused ?? null });
 

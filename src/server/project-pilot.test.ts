@@ -104,17 +104,17 @@ describe("waking a project's Pilot", () => {
 });
 
 describe("a session of a piloted project ending", () => {
-	test("leaves the project without a Pilot, with a log line, once you or the Pilot end its session, so nothing wakes it again", async () => {
+	test("leaves the project without a Pilot, with a log line, once the Pilot ends itself, so nothing wakes it again", async () => {
 		const { pilots, prompts, tick, list } = setup();
-		pilots.ended("pilot", "user");
+		pilots.ended("pilot", "self");
 		expect(list().projects[0]?.pilot).toBeUndefined();
 		expect(list().projects[0]?.log.at(-1)?.text).toBe("The Pilot, session pilot, ended.");
 		await tick(done("s1"));
 		expect(prompts).toEqual([]);
 	});
 
-	test("keeps a Pilot the dashboard stopped while idle, and still wakes it", async () => {
-		for (const cause of SLEEP_CAUSES) {
+	test("keeps a Pilot you archived or the dashboard stopped, and still wakes it, so prompting it again keeps it driving", async () => {
+		for (const cause of ["user", ...SLEEP_CAUSES] as const) {
 			const { pilots, prompts, tick, list } = setup();
 			pilots.ended("pilot", cause);
 			await tick(done("s1"));
