@@ -35,9 +35,9 @@ function heavyEnv(dir: string, slots: number, extra: Record<string, string> = {}
  * Runs `heavy.py` with its slots in `dir`; the command logs its start and end to `dir/log` around a real one-second
  * hold of its slot, which is what a second command must wait out, and prints `started` once it holds the slot.
  */
-function heavy(dir: string, slots: number, name: string, extra: Record<string, string> = {}) {
+function heavy(dir: string, slots: number, name: string, extra: Record<string, string> = {}, holdSeconds = 1) {
 	const log = join(dir, "log");
-	const command = `echo start ${name} >> '${log}'; echo started; sleep 1; echo end ${name} >> '${log}'`;
+	const command = `echo start ${name} >> '${log}'; echo started; sleep ${holdSeconds}; echo end ${name} >> '${log}'`;
 	return Bun.spawn(["python3", HEAVY, command], { env: heavyEnv(dir, slots, extra), stdout: "pipe", stderr: "pipe" });
 }
 
@@ -108,7 +108,8 @@ function listen(stream: ReadableStream<Uint8Array>) {
 
 test("a foreground command takes the reserved slot at once, which a background command never takes", async () => {
 	const dir = scratch();
-	const first = heavy(dir, 1, "a");
+	// Held long enough for the third command's start to beat its end on a busy computer.
+	const first = heavy(dir, 1, "a", {}, 5);
 	await started(first.stdout);
 	const second = heavy(dir, 1, "b");
 	await listen(second.stderr).said("heavy: queued");
@@ -124,7 +125,7 @@ test("a command of a session a dashboard window shows runs as foreground, unless
 	const dir = scratch();
 	mkdirSync(join(dir, "slots"));
 	writeFileSync(join(dir, "slots", "focused-4000"), "other\nshown\n");
-	const first = heavy(dir, 1, "a", { PI_SESSION_ID: "unseen" });
+	const first = heavy(dir, 1, "a", { PI_SESSION_ID: "unseen" }, 5);
 	await started(first.stdout);
 	const second = heavy(dir, 1, "b", { PI_SESSION_ID: "shown", OMP_HEAVY_PRIORITY: "background" });
 	await listen(second.stderr).said("heavy: queued");
