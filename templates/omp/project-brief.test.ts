@@ -100,7 +100,7 @@ describe("briefText", () => {
 		expect(brief).not.toContain("Latest log");
 	});
 
-	test("tells the Pilot session it drives the plan, and a step session to ask the Pilot and end once its step lands", () => {
+	test("tells the Pilot session it drives the plan, and a session holding a step to report to the Pilot and end once its step lands", () => {
 		const piloted: Project = { ...migration, pilot: { sessionId: "pilot", paused: false, maxSessions: 3 } };
 		const pilot = briefText(piloted, "pilot");
 		expect(pilot).toContain("This session is the project's Pilot");
@@ -108,11 +108,15 @@ describe("briefText", () => {
 		expect(pilot).toContain("start_sessions");
 		expect(pilot).not.toContain("claim it with project_update");
 		expect(briefText({ ...piloted, pilot: { sessionId: "pilot", paused: true, maxSessions: 3 } }, "pilot")).toContain("The user paused the Pilot");
-		const step = briefText(piloted, "me");
-		expect(step).toContain("call resume_session with session pilot");
+		const undone = piloted.steps.find(each => !each.done)?.id;
+		const holding = (project: Project): Project => ({ ...project, steps: project.steps.map(each => (each.id === undone ? { ...each, sessionId: "me" } : each)) });
+		const step = briefText(holding(piloted), "me");
+		expect(step).toContain("resume_session, session pilot");
 		expect(step).toContain("this session's id, me");
 		expect(step).toContain("call end_session");
-		expect(nextBrief(migration, piloted, "me")).toBe(step);
+		expect(nextBrief(holding(migration), holding(piloted), "me")).toBe(step);
+		expect(briefText(holding(migration), "me")).toContain("call end_session");
+		expect(briefText(piloted, "me")).not.toContain("call end_session");
 	});
 });
 
