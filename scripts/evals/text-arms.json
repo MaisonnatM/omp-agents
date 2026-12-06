@@ -1,0 +1,36 @@
+{
+  "alder": {
+    "remove": [],
+    "agents": null,
+    "skills": true
+  },
+  "birch": {
+    "remove": [
+      "CODING_STANDARDS.md",
+      "LEARNINGS.md",
+      "docs/design-rules.md",
+      "docs/agent-smoke.md",
+      "docs/code-layout.md",
+      "docs/code-layout/**",
+      ".agents/skills/**"
+    ],
+    "agents": "# Agent guide\n\n- Before you finish, run `bun test`, `bun run typecheck`, and `bun run lint`, and fix what they report.\n- A land on `main` needs new lines in `CHANGELOG.md`, in plain words for someone who uses the dashboard and does not code.\n- Name things with the words in `GLOSSARY.md`.\n- `docs/architecture.md` lists how each part of the server and the page works; `docs/decisions/` holds the choices the user settled.\n",
+    "skills": false
+  },
+  "cedar": {
+    "remove": [
+      "CODING_STANDARDS.md",
+      "LEARNINGS.md",
+      "docs/design-rules.md",
+      "docs/agent-smoke.md",
+      "docs/code-layout.md",
+      "docs/code-layout/**",
+      ".agents/skills/**",
+      "docs/architecture.md",
+      "docs/architecture/**",
+      "docs/decisions/**"
+    ],
+    "agents": "# Agent guide\n\n- Before you finish, run `bun test`, `bun run typecheck`, and `bun run lint`, and fix what they report.\n- A land on `main` needs new lines in `CHANGELOG.md`, in plain words for someone who uses the dashboard and does not code.\n",
+    "skills": false
+  }
+}

@@ -32,6 +32,7 @@ For installation, see the [README](../README.md); for the interface, see [Using 
 - [Evals](architecture/evals.md)
   - [The decay check](architecture/evals.md#the-decay-check)
   - [Pilot, 2026-11-23](architecture/evals-pilot-2026-11-23.md)
+  - [Text ablation, 2026-12-06](architecture/evals-text-2026-12-06.md)
 - [Activity](architecture/activity.md)
 - [Routines](architecture/routines.md)
   - [The runner](architecture/routines.md#the-runner)

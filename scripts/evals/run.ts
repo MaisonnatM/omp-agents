@@ -8,6 +8,10 @@
  *   per listed component with only that component turned off, through omp's `disabledExtensions`, and the summary prints
  *   each component's pass-rate and cost delta against the full harness, a 95% band on the pass-rate delta, and a verdict.
  *   `--decay` fills a list left out with `DECAY_COMPONENTS`, the components to recheck on a model upgrade.
+ * - `--text-arms <file>` replaces those arms with text arms (`text-arms.ts`): each cuts the repository's agent-facing
+ *   text at the base, and every one starts from a squashed commit; `--arm <name>` runs one of them.
+ * - `--probe "<command>"`, repeatable, runs after the hidden check in the clone with `START` set to the run's base, and
+ *   records whether each passed, such as `bun run typecheck`.
  * - `--plan` prints the arms, the runs still to record, and their cost from past runs of the model, and runs nothing.
  * - A run already in the results file is skipped, so a stopped run resumes; a run whose model could not answer is
  *   recorded with its error, left out of the summary, and retried next time.
@@ -16,8 +20,8 @@
  *
  * Usage:
  *   bun scripts/evals/run.ts [--tasks scripts/evals/tasks.json] [--only id,id] [--runs 3] [--model anthropic/claude-opus-5-5:auto]
- *     [--decay] [--disable-extensions ship,bash-guard] [--disable-skills ship] [--out ~/.cache/omp-evals] [--max-cost 5] [--max-time 30m] [--jobs 1]
- *     [--plan | --dry-run]
+ *     [--decay] [--disable-extensions ship,bash-guard] [--disable-skills ship] [--text-arms arms.json] [--arm name] [--probe cmd]
+ *     [--out ~/.cache/omp-evals] [--max-cost 5] [--max-time 30m] [--jobs 1] [--plan | --dry-run]
  *   bun scripts/evals/run.ts summary [--out ~/.cache/omp-evals] [--runs 3]
  * `--out` must sit outside every checkout: a run nested in one reads it.
  */
@@ -29,12 +33,15 @@ import { parseArgs } from "node:util";
 import { type EvalRun, writeEvalRun } from "../../src/eval-runs";
 import { type EvalTask, passedTests, writeHiddenTests } from "./candidates";
 import { bare, changeSize, confined, endedOnError, git, pinnedConfig, prepare, price, sh, testGroup, type Usage } from "./replay";
+import { applyText, readTextArms, type TextProfile } from "./text-arms";
 
 /** One harness configuration: the full harness, or the full harness with one component turned off. */
 export interface Arm {
 	name: string;
 	/** `disabledExtensions` ids, such as `extension-module:ship` or `skill:ship`. */
 	disabled: string[];
+	/** For a text arm, how it cuts the repository's text at the base. */
+	text?: TextProfile;
 }
 
 export interface EvalRow extends Usage {
@@ -55,6 +62,8 @@ export interface EvalRow extends Usage {
 	/** How many of the task's `testIds` passed, of how many; null for a task without them or an unchecked run. */
 	testsPassed: number | null;
 	testsTotal: number | null;
+	/** Each `--probe` command and whether it passed after the hidden check; empty without probes. */
+	probes?: { command: string; ok: boolean }[];
 }
 
 export interface ArmSummary {
@@ -268,8 +277,8 @@ interface Options {
 	model: string;
 	maxCost: string;
 	maxTime: string;
-	/** `mcp:<server>` ids for every MCP server the user's omp configures: a run must not post to Slack or Linear, nor wait on their startup. */
 	noMcp: string[];
+	probes: string[];
 }
 
 /** How a scored run ended, as one line. */
@@ -284,10 +293,11 @@ function runOnce(task: EvalTask, arm: Arm, run: number, options: Options, dryRun
 	rmSync(dir, { recursive: true, force: true });
 	const repo = task.repo ?? options.repo;
 	const clone = prepare(repo, task.base, dir);
+	const start = arm.text ? applyText(clone, arm.text) : task.base;
 	writeFileSync(join(dir, "prompt.md"), task.prompt);
 	const sessions = join(dir, "sessions");
 	const config = pinnedConfig(options.model, dir, [...arm.disabled, ...options.noMcp]);
-	const args = ["-p", "--model", options.model, "--config", config, "--session-dir", sessions, "--no-title"];
+	const args = ["-p", "--model", options.model, "--config", config, "--session-dir", sessions, "--no-title", ...(arm.text?.skills === false ? ["--no-skills"] : [])];
 	args.push("--max-cost", options.maxCost, "--max-time", options.maxTime, task.prompt);
 	// Hiding every eval folder keeps a run from copying another run's change, or a dry run's landed one, from its clone.
 	const { sandboxArgs, env } = confined(repo, dir, args, [options.out, DEFAULT_OUT]);
@@ -313,7 +323,8 @@ function runOnce(task: EvalTask, arm: Arm, run: number, options: Options, dryRun
 	if (dryRun) {
 		console.error(`  would run in ${clone}: sandbox-exec ${sandboxArgs.slice(2, -1).join(" ")} <prompt.md>`);
 		const patch = spawnSync("git", ["diff", "--binary", task.base, task.landed], { cwd: repo, maxBuffer: 1 << 28 }).stdout;
-		const apply = spawnSync("git", ["apply"], { cwd: clone, input: patch, encoding: "utf8" });
+		const excluded = (arm.text?.remove ?? []).map(glob => `--exclude=${glob}`);
+		const apply = spawnSync("git", ["apply", ...excluded], { cwd: clone, input: patch, encoding: "utf8" });
 		if (apply.status !== 0) throw new Error(`the landed change does not apply at the base: ${apply.stderr}`);
 	} else {
 		const log = openSync(join(dir, "output.txt"), "w");
@@ -326,11 +337,19 @@ function runOnce(task: EvalTask, arm: Arm, run: number, options: Options, dryRun
 	let filesChanged = 0;
 	let linesChanged = 0;
 	let check: CheckResult = { passed: false, failures: [], testsPassed: null, testsTotal: null };
+	const probes: { command: string; ok: boolean }[] = [];
 	try {
-		const change = changeSize(clone, task.base);
+		const change = changeSize(clone, start);
 		writeFileSync(join(dir, "change.diff"), change.diff);
 		({ filesChanged, linesChanged } = change);
-		if (!error) check = hiddenCheck(repo, task, clone, dir);
+		if (!error) {
+			check = hiddenCheck(repo, task, clone, dir);
+			for (const command of options.probes) {
+				const probe = sh(command, clone, { START: start }, CHECK_TIMEOUT_MS);
+				appendFileSync(join(dir, "probes.log"), `$ ${command}\n${probe.output}\n${probe.ok ? "passed" : "FAILED"}\n\n`);
+				probes.push({ command, ok: probe.ok });
+			}
+		}
 	} finally {
 		rmSync(clone, { recursive: true, force: true });
 	}
@@ -352,6 +371,7 @@ function runOnce(task: EvalTask, arm: Arm, run: number, options: Options, dryRun
 		...price(sessions),
 		filesChanged,
 		linesChanged,
+		probes,
 	};
 	if (parent) writeEvalRun(parent, { ...record, ended: { at: Date.now(), outcome: outcomeOf(row), error: error !== null } });
 	return row;
@@ -374,6 +394,9 @@ if (import.meta.main) {
 			"dry-run": { type: "boolean", default: false },
 			plan: { type: "boolean", default: false },
 			jobs: { type: "string", default: "1" },
+			"text-arms": { type: "string" },
+			arm: { type: "string" },
+			probe: { type: "string", multiple: true, default: [] },
 		},
 	});
 	const out = resolve(values.out);
@@ -384,7 +407,10 @@ if (import.meta.main) {
 		process.exit(0);
 	}
 	const list = (text: string | undefined, fallback: string[]) => (text !== undefined ? text.split(",").filter(Boolean) : values.decay ? fallback : []);
-	const armList = arms(list(values["disable-extensions"], DECAY_COMPONENTS.extensions), list(values["disable-skills"], DECAY_COMPONENTS.skills));
+	const decayArms = arms(list(values["disable-extensions"], DECAY_COMPONENTS.extensions), list(values["disable-skills"], DECAY_COMPONENTS.skills));
+	const allArms = values["text-arms"] ? readTextArms(values["text-arms"]).map(({ name, text }) => ({ name, disabled: [], text })) : decayArms;
+	const armList = values.arm ? allArms.filter(arm => arm.name === values.arm) : allArms;
+	if (armList.length === 0) throw new Error(`no arm named ${values.arm}`);
 	const only = values.only ? new Set(values.only.split(",")) : null;
 	const tasks = (JSON.parse(readFileSync(values.tasks, "utf8")) as EvalTask[]).filter(task => !only || only.has(task.id));
 	const done = new Set(readRows(resultsFile).filter(row => !row.error).map(row => `${row.arm}\t${row.task}\t${row.run}\t${row.model}`));
@@ -411,6 +437,7 @@ if (import.meta.main) {
 		maxCost: values["max-cost"],
 		maxTime: values["max-time"],
 		noMcp: mcpServers.map(name => `mcp:${name}`),
+		probes: values.probe,
 	};
 	const jobs = Number(values.jobs);
 	if (jobs > 1) {
