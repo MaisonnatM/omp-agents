@@ -1,7 +1,7 @@
 /**
  * Checks an omp release against this codebase before the version pins move to it: installs the release and the tested
  * one side by side, runs `src/omp/modules.ts` and `bun test` against the release, and writes a report with the result,
- * every omp file this app loads or `docs/architecture/omp-modules.md` names that changed between the two, and the changelogs between them.
+ * every omp file this app loads or `scripts/omp-files.ts` lists that changed between the two, and the changelogs between them.
  *
  *   bun run omp-release [version]
  *
@@ -13,14 +13,13 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, 
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { $ } from "bun";
+import { OMP_FILES } from "./omp-files";
 
 const ROOT = join(import.meta.dir, "..");
 const PACKAGE = "@oh-my-pi/pi-coding-agent";
 const VERSION = /^\d+\.\d+\.\d+(?:-[\w.]+)?$/;
-/** A path inside an omp install, such as `pi-coding-agent/src/collab/registry.ts`, as `docs/architecture/omp-modules.md` writes it. */
-const OMP_PATH = /^(?:pi|omp)-[a-z-]+\/src\//;
 
-type Source = "modules.ts" | "omp-modules.md";
+type Source = "modules.ts" | "omp-files.ts";
 type FileState = "changed" | "unchanged" | `missing in ${string}`;
 interface Run {
 	exitCode: number;
@@ -63,34 +62,6 @@ function loadedFiles(): string[] {
 	return files;
 }
 
-/**
- * The omp files `docs/architecture/omp-modules.md` names.
- * A name without a package, such as `protocol.ts` or `task/executor.ts`, is a file already named, else one beside an
- * earlier full path in the same bullet or under that path's `src/`; a name that resolves to none of them is returned as unresolved.
- */
-function documentedFiles(scopes: string[]): { files: string[]; unresolved: string[] } {
-	const section = readFileSync(join(ROOT, "docs", "architecture", "omp-modules.md"), "utf8");
-	const files: string[] = [];
-	const unresolved: string[] = [];
-	for (const bullet of section.split(/\n(?=\S)/)) {
-		const named: string[] = [];
-		for (const [, name] of bullet.matchAll(/`([^`\s]+\.tsx?)`/g)) {
-			if (OMP_PATH.test(name!)) {
-				named.unshift(name!);
-				files.push(name!);
-				continue;
-			}
-			if (existsSync(join(ROOT, name!))) continue;
-			const found =
-				files.find(file => file.endsWith(`/${name}`)) ??
-				named.flatMap(path => [join(dirname(path), name!), `${path.slice(0, path.indexOf("/src/"))}/src/${name}`]).find(path => scopes.some(scope => existsSync(join(scope, path))));
-			if (found) files.push(found);
-			else unresolved.push(name!);
-		}
-	}
-	return { files: [...new Set(files)], unresolved: [...new Set(unresolved)] };
-}
-
 /** The `## [x.y.z]` sections of a changelog with `tested < x.y.z <= target`, headings moved down two levels to nest under the package's. */
 function releaseNotes(changelog: string): string[] {
 	return changelog
@@ -115,9 +86,8 @@ try {
 	const tests = await run($`bun test 2>&1`.cwd(ROOT).env(env));
 	const testCounts = tests.output.split("\n").filter(line => /^\s*\d+ (?:pass|fail|skip|todo)$|^Ran \d+ tests?/.test(line)).map(line => line.trim());
 
-	const documented = documentedFiles([testedScope, targetScope]);
 	const sources = new Map<string, Set<Source>>();
-	for (const [source, files] of [["modules.ts", loaded], ["omp-modules.md", documented.files]] as const) {
+	for (const [source, files] of [["modules.ts", loaded], ["omp-files.ts", OMP_FILES.map(({ path }) => path)]] as const) {
 		for (const file of files) sources.set(file, (sources.get(file) ?? new Set<Source>()).add(source));
 	}
 	const states = [...sources.keys()].sort().map(file => {
@@ -160,10 +130,9 @@ try {
 		"",
 		"## omp files",
 		"",
-		`Each omp file \`src/omp/modules.ts\` loads or \`docs/architecture/omp-modules.md\` names, compared between ${tested} and ${target}.`,
+		`Each omp file \`src/omp/modules.ts\` loads or \`scripts/omp-files.ts\` lists, compared between ${tested} and ${target}.`,
 		"",
 		...states.map(({ file, state, from }) => `- ${state}: \`${file}\` (${from})`),
-		...(documented.unresolved.length ? ["", `Names in \`docs/architecture/omp-modules.md\` that resolved to no omp file: ${documented.unresolved.map(name => `\`${name}\``).join(", ")}.`] : []),
 		"",
 		"## Changelogs",
 		"",

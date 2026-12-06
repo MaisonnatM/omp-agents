@@ -1,12 +1,18 @@
 /**
  * Checks a directory of decision records against the rules in this skill's `SKILL.md`.
  *
- *   bun check.ts [directory]   (default: docs/decisions)
+ *   bun check.ts [directory]   (default: docs/decisions; run from the repository root)
  */
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 
 const STATUSES = ["proposed", "accepted", "rejected", "deprecated", "superseded"];
+/** Records that still guide the code, so every path and name they cite must still exist. */
+const CURRENT = ["proposed", "accepted"];
+/** A backticked path from the repository root, such as `web/app.tsx`; spaces, globs, and `<placeholders>` never match. */
+const REPO_PATH = /`((?:src|web|desktop|scripts|templates|docs)\/[^`\s*<>{}]*)`/g;
+/** "`Name` in `path/to/file.ext`": the name must still occur in that file; for `A.b`, its last segment. */
+const NAMED_IN = /`([A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*)` in `((?:src|web|desktop|scripts|templates|docs)\/[^`\s*<>{}]*)`/g;
 const SLUG = "[a-z0-9]+(?:-[a-z0-9]+)*";
 const DATED = new RegExp(`^(\\d{4}-\\d{2}-\\d{2})-${SLUG}\\.md$`);
 /** Records a repository numbered before it adopted dated names keep their names. */
@@ -23,8 +29,29 @@ interface Fields {
 
 const names = (value: unknown): string[] => (value == null ? [] : Array.isArray(value) ? value.map(String) : [String(value)]);
 
-/** Every rule a record in `dir` breaks, one line each, naming the file. */
-export function checkDecisions(dir: string): string[] {
+/** Each repository path, or name in a repository file, that `text` cites outside code fences and `root` no longer holds. */
+function deadNames(text: string, root: string): string[] {
+	let fenced = false;
+	return text.split("\n").flatMap((line, i) => {
+		const fence = line.trimStart().startsWith("```");
+		if (fence) fenced = !fenced;
+		if (fence || fenced) return [];
+		const found: string[] = [];
+		for (const [, path] of line.matchAll(REPO_PATH)) {
+			if (!existsSync(join(root, path.replace(/:\d+(?:-\d+)?$/, "")))) found.push(`line ${i + 1}: \`${path}\` does not exist`);
+		}
+		for (const [, name, path] of line.matchAll(NAMED_IN)) {
+			const file = join(root, path.replace(/:\d+(?:-\d+)?$/, ""));
+			if (!existsSync(file) || statSync(file).isDirectory()) continue;
+			const word = (name.split(".").pop() as string).replaceAll("$", "\\$");
+			if (!new RegExp(`(?<![\\w$])${word}(?![\\w$])`).test(readFileSync(file, "utf8"))) found.push(`line ${i + 1}: \`${name}\` is not in ${path}`);
+		}
+		return found;
+	});
+}
+
+/** Every rule a record in `dir` breaks, one line each, naming the file; `root` is the repository root its paths start from. */
+export function checkDecisions(dir: string, root = process.cwd()): string[] {
 	const files = readdirSync(dir).filter(file => file.endsWith(".md")).sort();
 	const records = new Map<string, Fields>();
 	const problems: string[] = [];
@@ -47,6 +74,7 @@ export function checkDecisions(dir: string): string[] {
 		if (names(fields["decision-makers"]).join("").trim() === "") say("decision-makers names no one");
 		if (!text.slice(front[0].length).startsWith("# ")) say("has no # title right after the frontmatter");
 		if ((fields.status === "superseded") !== (names(fields["superseded-by"]).length > 0)) say("status superseded and superseded-by go together");
+		if (CURRENT.includes(String(fields.status))) for (const dead of deadNames(text, root)) say(`${dead}; name what replaced it, or supersede or deprecate the record`);
 	}
 	for (const [name, fields] of records) {
 		for (const newer of names(fields["superseded-by"])) {

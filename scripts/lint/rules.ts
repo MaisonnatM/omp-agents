@@ -1,4 +1,5 @@
-import type { Rule } from "./rule";
+import type { ChangeRule, Rule } from "./rule";
+import { desktopIconPair, vendoredUiPatches } from "./rules/changed-together";
 import { changelogFormat } from "./rules/changelog-format";
 import { desktopSeam } from "./rules/desktop-seam";
 import { docLines } from "./rules/doc-lines";
@@ -13,3 +14,6 @@ import { uiSlop } from "./rules/ui-slop";
 
 /** Every rule `scripts/lint/run.ts` runs; add a rule's module here with its canary. */
 export const RULES: Rule[] = [changelogFormat, desktopSeam, docLines, fileHeader, fileSize, glossaryTerms, keymapOwner, ompSeam, sharedSeam, uiSdkOnly, uiSlop];
+
+/** Every change rule `scripts/lint/run.ts` runs when given `--base`; add a rule's module here with its canary. */
+export const CHANGE_RULES: ChangeRule[] = [desktopIconPair, vendoredUiPatches];
