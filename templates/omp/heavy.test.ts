@@ -18,6 +18,7 @@ function scratch(): string {
 	const dir = mkdtempSync(join(tmpdir(), "omp-heavy-"));
 	dirs.push(dir);
 	writeFileSync(join(dir, "load"), "0");
+	writeFileSync(join(dir, "swapins"), "0");
 	return dir;
 }
 
@@ -29,6 +30,7 @@ function heavyEnv(dir: string, slots: number, extra: Record<string, string> = {}
 		OMP_HEAVY_SLOTS: String(slots),
 		OMP_HEAVY_DIR: join(dir, "slots"),
 		OMP_HEAVY_LOAD_FILE: join(dir, "load"),
+		OMP_HEAVY_SWAPIN_FILE: join(dir, "swapins"),
 		OMP_HEAVY_PRIORITY: "",
 		OMP_HEAVY_QOS: "",
 		...extra,
@@ -152,6 +154,17 @@ test("while the load is above the ceiling a command waits, says why, and starts 
 	expect(await waiter.exited).toBe(0);
 	expect(logLines(dir)).toEqual(["start a", "end a"]);
 	expect(await stderr.all).toContain("heavy: got slot 1 after");
+});
+
+test("while macOS reads pages back from swap, two slots run one command at a time and say why", async () => {
+	const dir = scratch();
+	writeFileSync(join(dir, "swapins"), "1600");
+	const first = heavy(dir, 2, "a");
+	await started(first.stdout);
+	const second = heavy(dir, 2, "b");
+	await listen(second.stderr).said("heavy: queued, swapping, 1600 pages a second read back from swap: 1 of 2 heavy slots open");
+	expect(await Promise.all([first.exited, second.exited])).toEqual([0, 0]);
+	expect(logLines(dir)).toEqual(["start a", "end a", "start b", "end b"]);
 });
 
 /** Runs `args` through heavy.py and returns what the command reports as its macOS background state, 1 for background. */
