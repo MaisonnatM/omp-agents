@@ -6,6 +6,8 @@ The dashboard shows the same lines in Settings › What's new.
 ## 2026-12-07
 
 - On a project's page, Make Pilot on a session in the Sessions card makes that session the project's Pilot and keeps the project's Sessions at once; it shows on every session but the current Pilot.
+- In the sidebar, a project now folds: hover its flag and click the chevron; the dashboard remembers it. Its name still opens the project.
+- The + beside a workspace in the sidebar now starts a new session in that workspace, in place of a new project; New project stays on the Projects page.
 - Fix CI, Rebase, Resolve conflicts, and Reply on a draft pull request no longer ask the session to record its work with /ship, which refused it on a draft; last week that wasted about 100 steps.
 - A vitest or git command run through the heavy command wrapper, or one with OMP_HEAVY_QOS=default, now leaves background priority even when its caller already ran at it, as the land check's test run does.
 - Cmd+N starts a new session from anywhere in the desktop app.
@@ -13,6 +15,8 @@ The dashboard shows the same lines in Settings › What's new.
 - The sidebar no longer has a New session row; press Cmd+N, Cmd+Shift+O, or S, or use New session on the empty home or in the command menu.
 - A new session you start while memory is short now shows up at once, asleep, in place of waiting on "Starting omp…"; it sends its first message once memory frees up, or right away when you click Wake now.
 - The Pull requests page's Open tab now lists every live pull request you wrote in one table, whatever it waits on; drafts stay under Drafts and pull requests waiting for your review stay under All.
+- A new session you start while memory is short now starts and works on your first message at once, in place of waiting on "Starting omp…"; the dashboard still puts idle sessions to sleep to free memory.
+- The Pull requests page's Open tab now lists every open or draft pull request you wrote in one table, whatever it waits on; pull requests waiting for your review stay under All.
 - A project's Pilot session now shows a small ship before its title in the sidebar, in place of the Pilot tag on the right; the ship turns amber while you pause the Pilot.
 - A working session no longer shows a dot beside its title in the sidebar; a finished session waiting on your next message shows a still grey dot instead.
 - Behind the scenes: front-end test runs no longer get pushed onto the slow cores when the computer is busy, and a test file that fails only because of load reruns alone and stops counting as a failure, so sessions stop chasing tests that aren't broken.

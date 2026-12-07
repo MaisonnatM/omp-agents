@@ -26,14 +26,12 @@ export function waitKey(wait: Wait): string {
 /**
  * What a live session's dot says of it wherever it shows: whether it needs you, from `waitOf`, before its raw status.
  * `unread` is a finished turn you have not looked at, `read` one you have, and `working` a turn in progress; a session
- * waiting on its subagents or on a scheduled check, from `awaitsSubagents` and `awaitsScheduled`, needs nothing from you,
- * and neither does an `asleep` one, which holds its first prompt until memory frees up.
+ * waiting on its subagents or on a scheduled check, from `awaitsSubagents` and `awaitsScheduled`, needs nothing from you.
  */
-export type RowStatus = "needs-input" | "unread" | "read" | "working" | "awaiting-subagents" | "awaiting-scheduled" | "asleep" | "unknown";
+export type RowStatus = "needs-input" | "unread" | "read" | "working" | "awaiting-subagents" | "awaiting-scheduled" | "unknown";
 
-/** `host`'s {@link RowStatus}: asleep before anything, since it has not started its first turn, then a question, then a turn you have not read, then what it waits on, then whether it still works. */
+/** `host`'s {@link RowStatus}: a question first, then a turn you have not read, then what it waits on, then whether it still works. */
 export function rowStatusOf(host: RosterHost): RowStatus {
-	if (host.asleep) return "asleep";
 	const wait = waitOf(host);
 	if (wait) return wait.kind === "turn" ? "unread" : "needs-input";
 	if (awaitsSubagents(host)) return "awaiting-subagents";

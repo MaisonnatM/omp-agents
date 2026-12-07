@@ -60,7 +60,7 @@ import { PreferencesFile } from "./preferences-file";
 import { ProcessSettingsFile } from "./process-settings-file";
 import { ResourceHistory } from "./resource-history";
 import type { SessionProcessWatch } from "./session-processes";
-import { RoomWaits, sessionProcessWatch } from "./session-process-watch";
+import { sessionProcessWatch } from "./session-process-watch";
 import { ReviewDrafts } from "./review-drafts";
 import { ReviewDraftsFile } from "./review-drafts-file";
 import type { RoutineRunner } from "./routine-runner";
@@ -195,7 +195,6 @@ export class Dashboard {
 	readonly #processWatch: SessionProcessWatch;
 	/** The private sessions the idle session stop deletes within five minutes, as the process watch last found them. */
 	#privateDeletes: PrivateDeleting[] = [];
-	readonly #roomWaits = new RoomWaits(() => this.#processWatch.makeRoom(), this.#stopping.signal, () => this.#broadcasts.rosterChanged());
 	/** The agents' changes the modules' inboxes set aside since the server started, the newest {@link MAX_SET_ASIDES}, which the bell lists. */
 	#setAsides: SetAsideChange[] = [];
 	readonly #reach: RouteReach;
@@ -264,7 +263,7 @@ export class Dashboard {
 			const prs = prFollowers.watchedBy(sessionId);
 			return prs.length > 0 ? { kind: "pull-request", prs } : null;
 		};
-		const sessions = (this.#sessions = new LiveSessions((instanceId, update) => this.#onLiveUpdate(instanceId, update), undefined, undefined, scheduledCheck, instanceId => this.#roomWaits.asleep(instanceId)));
+		const sessions = (this.#sessions = new LiveSessions((instanceId, update) => this.#onLiveUpdate(instanceId, update), undefined, undefined, scheduledCheck));
 		const { placement } = files.facts;
 		const { factsOf } = files;
 		const pathFor = (view: View): string | null => (view.kind === "past" ? files.pathOf(view.sessionId) : sessions.transcriptPath(view.instanceId, view.agentId, files.pathOf));
@@ -376,7 +375,7 @@ export class Dashboard {
 			},
 			ended: (sessionId, cause) => this.#ended(sessionId, cause),
 		});
-		const { start: startSession, reach } = sessionReach({ starter, sessions, files, roomWaits: this.#roomWaits, worktrees });
+		const { start: startSession, reach } = sessionReach({ starter, sessions, files, makeRoom: () => this.#processWatch.makeRoom(), worktrees });
 		this.#reach = { start: startSession, prompt: promptSession };
 		this.#pilots = new ProjectPilots({
 			projects: () => modules.projects.value,
@@ -508,7 +507,6 @@ export class Dashboard {
 			},
 			clearProgramStatus: id => this.#programStatuses.apply({ id, status: null, app: null }),
 			stoppedMidTurn: sessionId => interrupted.stoppedMidTurn(sessionId),
-			wake: instanceId => this.#roomWaits.wake(instanceId),
 			cancelContinue: sessionId => autoContinue.cancel(sessionId),
 			sendScheduledNow: id => scheduledRunner.sendNow(id),
 			runRoutine: id => runner.runNow(id),
@@ -565,7 +563,7 @@ export class Dashboard {
 					processWatch: this.#processWatch,
 					processSettings: this.#processSettings,
 					resourceHistory: this.#resourceHistory,
-					waiting: () => [...this.#runner.waiting(), ...this.#scheduledRunner.waiting(), ...this.#roomWaits.waiting()].toSorted((a, b) => a.since - b.since),
+					waiting: () => [...this.#runner.waiting(), ...this.#scheduledRunner.waiting()].toSorted((a, b) => a.since - b.since),
 					knownWorkspaces: () => this.knownWorkspaces(),
 					workspaceCwds: () => this.#workspaceCwds(),
 					views: this.#views,
