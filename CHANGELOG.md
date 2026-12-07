@@ -5,6 +5,7 @@ The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-12-07
 
+- A session discarded while idle now has Move to past, in its sidebar row's right-click menu and in its page's header, so it leaves its workspace folder for Past; interrupted sessions get the same header button.
 - In the sidebar, a project now folds: hover its flag and click the chevron; the dashboard remembers it. Its name still opens the project.
 - The + beside a workspace in the sidebar now starts a new session in that workspace, in place of a new project; New project stays on the Projects page.
 - Fix CI, Rebase, Resolve conflicts, and Reply on a draft pull request no longer ask the session to record its work with /ship, which refused it on a draft; last week that wasted about 100 steps.

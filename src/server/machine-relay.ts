@@ -79,7 +79,7 @@ export function remoteMessage(msg: ClientMsg): Relayed | null {
 		// `MachineRelay.route` looks up; the rest are this computer's own.
 		case "watch":
 		case "rename-session":
-		case "dismiss-interrupted":
+		case "move-to-past":
 		// A start names its machine by `machine`, which `MachineRelay.handler` reads.
 		case "start":
 		case "resume-all":
@@ -273,7 +273,7 @@ export class MachineRelay {
 
 	/** `msg` for the machine whose session it names, by its id or, for a rename or a dismissal, by its `sessionId`; `null` for this computer's own. */
 	route(msg: ClientMsg): Relayed | null {
-		if (msg.t !== "rename-session" && msg.t !== "dismiss-interrupted") return remoteMessage(msg);
+		if (msg.t !== "rename-session" && msg.t !== "move-to-past") return remoteMessage(msg);
 		const host = this.links.hosts().find(row => row.sessionId === msg.sessionId);
 		return host?.machine ? { machineId: host.machine.id, id: host.instanceId, msg } : null;
 	}

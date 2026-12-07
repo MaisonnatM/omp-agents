@@ -326,7 +326,7 @@ const clientParsers: { [T in ClientMsg["t"]]: (value: Record<string, unknown>) =
 		if (!isCounter(reqId) || !Array.isArray(sessionIds) || sessionIds.length === 0) return null;
 		return sessionIds.every(isNonEmpty) ? { ok: { t: "resume-all", reqId, sessionIds: [...new Set(sessionIds)] } } : null;
 	},
-	"dismiss-interrupted": ({ sessionId }) => (isNonEmpty(sessionId) ? { ok: { t: "dismiss-interrupted", sessionId } } : null),
+	"move-to-past": ({ sessionId }) => (isNonEmpty(sessionId) ? { ok: { t: "move-to-past", sessionId } } : null),
 	"rename-session": ({ sessionId, title }) =>
 		isNonEmpty(sessionId) && typeof title === "string" && title.trim() ? { ok: { t: "rename-session", sessionId, title: title.trim() } } : null,
 	end: ({ instanceId }) => (typeof instanceId === "string" ? { ok: { t: "end", instanceId } } : null),

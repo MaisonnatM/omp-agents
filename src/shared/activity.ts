@@ -325,7 +325,7 @@ export const ACTION_MESSAGES: Record<ClientMsg["t"], boolean> = {
 	"clear-program-status": true,
 	start: true,
 	"resume-all": true,
-	"dismiss-interrupted": true,
+	"move-to-past": true,
 	"rename-session": true,
 	"list-models": false,
 	"set-model": true,

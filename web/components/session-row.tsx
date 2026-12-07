@@ -168,7 +168,7 @@ function RowMenuItems({ entry, onScreen, pinned, onTogglePin }: Omit<RowMenuProp
 		open,
 		togglePin: onTogglePin,
 		resume: sessionId => start({ kind: "resume", sessionId }),
-		dismissInterrupted: sessionId => send({ t: "dismiss-interrupted", sessionId }),
+		moveToPast: sessionId => send({ t: "move-to-past", sessionId }),
 		end,
 		workspaceSettings: workspaceSettings(workspaceCwd(entry.kind === "live" ? entry.host : entry.session)),
 	});

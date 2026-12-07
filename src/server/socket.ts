@@ -32,8 +32,8 @@ export interface SocketEnv {
 	lists: ListRegistry;
 	/** End live session `instanceId` as **End session** does, then remove the git worktree it worked in. */
 	end(instanceId: string): Promise<void>;
-	/** Move interrupted session `sessionId` to the past sessions. */
-	dismissInterrupted(sessionId: string): void;
+	/** Move interrupted or discarded session `sessionId` to the past sessions. */
+	moveToPast(sessionId: string): void;
 	/** Retitle saved session `sessionId`, which no omp runs, as the user's own title. */
 	renamePast(sessionId: string, title: string): Promise<void>;
 	/** You looked at live session `instanceId`, so the turn it ended is no longer unread. */
@@ -158,7 +158,7 @@ const clientHandlers: { [T in ClientMsg["t"]]: (env: SocketEnv, peer: Peer, msg:
 			...(trust ? { trust } : {}),
 		});
 	},
-	"dismiss-interrupted": ({ dismissInterrupted }, _peer, { sessionId }) => dismissInterrupted(sessionId),
+	"move-to-past": ({ moveToPast }, _peer, { sessionId }) => moveToPast(sessionId),
 	async "rename-session"({ sessions, renamePast }, _peer, { sessionId, title }) {
 		const live = sessions.bySessionId(sessionId);
 		if (!live) return renamePast(sessionId, title);

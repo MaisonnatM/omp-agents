@@ -4,7 +4,7 @@ import type { PastSession, RosterHost, View } from "../src/shared/sessions";
 import type { ActionGroup, ActionRun, PaletteAction } from "./command-palette";
 import { CONFIRM_PRIVATE_END } from "./labels";
 import type { OpenMode } from "./routing";
-import { isPrivateHost } from "./sessions";
+import { isPrivateHost, movableToPast } from "./sessions";
 
 /** A session as a row lists it: running, or past. */
 export type SessionEntry = { kind: "live"; host: RosterHost } | { kind: "past"; session: PastSession };
@@ -24,8 +24,8 @@ export interface SessionActionContext {
 	togglePin: (sessionId: string) => void;
 	/** Start resuming past session `sessionId`. */
 	resume: (sessionId: string) => void;
-	/** Move interrupted session `sessionId` to the past sessions. */
-	dismissInterrupted: (sessionId: string) => void;
+	/** Move interrupted or discarded session `sessionId` to the past sessions. */
+	moveToPast: (sessionId: string) => void;
 	end: (instanceId: string) => void;
 	/** Open the session's workspace in Settings, or `null` when the sidebar cannot pick that workspace. */
 	workspaceSettings: (() => void) | null;
@@ -65,8 +65,8 @@ export function sessionActions(entry: SessionEntry, context: SessionActionContex
 					} as const,
 				]
 			: []),
-		...(entry.kind === "past" && entry.session.interrupted
-			? [{ id: "dismiss", title: "Move to past", icon: IconArchive, run: { kind: "do", fn: () => context.dismissInterrupted(sessionId) } } as const]
+		...(entry.kind === "past" && movableToPast(entry.session)
+			? [{ id: "dismiss", title: "Move to past", icon: IconArchive, run: { kind: "do", fn: () => context.moveToPast(sessionId) } } as const]
 			: []),
 		{
 			id: "pin",
