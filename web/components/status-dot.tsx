@@ -8,10 +8,10 @@ type Dot = { label: string; className: string | null };
 
 const BLUE = "bg-info shadow-[0_0_0_2px] shadow-info/25";
 
-/** A live session's dot, from `rowStatusOf`: only a question and a turn you have not read light up; a working one pulses muted. */
+/** A live session's dot, from `rowStatusOf`: a question and an unread turn light up, a read turn waiting on you draws grey; a working one draws none. */
 const ROW_DOTS: Record<RowStatus, Dot> = {
-	working: { label: "working", className: "bg-muted-foreground/40 motion-safe:animate-pulse" },
-	read: { label: "done", className: null },
+	working: { label: "working", className: null },
+	read: { label: "done", className: "bg-muted-foreground/40" },
 	"awaiting-subagents": { label: "waiting on subagents", className: null },
 	"awaiting-scheduled": { label: "waiting on a scheduled check", className: null },
 	"needs-input": { label: "needs input", className: "bg-warning shadow-[0_0_0_2px] shadow-warning/30" },
