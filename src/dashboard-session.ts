@@ -15,7 +15,7 @@ import { type ModelEntry, type ModelOption, selectorOf } from "./shared/models";
 import { type AgentRow, type ContextUsage, type Delivery, type FastMode, type HostStatus, type MessageQueue, type PromptImage, type UserAnswer, type UserRequest, type WithdrawnMessage } from "./shared/sessions";
 import { advisorCommand, contextCommand, goalCommand, type AdvisorState, type CompactionState, type ContextAction, type GoalChange, type GoalSlot, type SessionGoal } from "./shared/session-controls";
 import { promptAuthor } from "./shared/transcript";
-import { PromptTurn } from "./prompt-turn";
+import { failedUnseen, PromptTurn } from "./prompt-turn";
 import { textOf } from "./session-entries";
 import { contextOf, mergedAgent, parseSubagentFrame, type RpcAgent, rpcAgentRow, SUBAGENT_LIFECYCLE, SUBAGENT_PROGRESS } from "./subagents";
 import { isUserPrompt, SKILL_PROMPT, skillArgs, type StartingPrompt } from "./transcript";
@@ -130,9 +130,9 @@ export class DashboardSession implements LiveSession {
 		client.onSessionEvent(event => this.#onEvent(event));
 		// omp keeps the filter across servers, so a reattached omp may stream deltas already; one it cannot rebuild asks for a whole frame once.
 		child.write(DELTA_FILTER);
-		client.onPromptResult(({ id }) => {
-			if (id === undefined) return;
-			this.#change(() => this.#prompt.result(id));
+		client.onPromptResult(({ id, ...outcome }) => {
+			if (failedUnseen(outcome)) this.#emit({ kind: "note", agentId: null, level: "error", text: `Prompt failed: ${outcome.error.message}` });
+			if (id !== undefined) this.#change(() => this.#prompt.result(id));
 		});
 		client.onSubagentLifecycle(payload => this.#onSubagent(SUBAGENT_LIFECYCLE, payload));
 		client.onSubagentProgress(payload => this.#onSubagent(SUBAGENT_PROGRESS, payload));
@@ -395,6 +395,7 @@ export class DashboardSession implements LiveSession {
 		const sent =
 			agentId !== null
 				? this.#noting("Message failed", () => this.#child.client.steerSubagent(agentId, text), agentId)
+				: this.#prompt.resumes(text, images) ? this.#noting("Resume failed", () => this.#turn.run(() => { this.#refuseUnlessRunning(); return this.#child.client.resume(); }))
 				: this.#noting("Prompt failed", () => this.#send(text, images, delivery));
 		await sent.catch((err: unknown) => {
 			throw new PromptRefused(errorText(err));
@@ -720,6 +721,7 @@ export class DashboardSession implements LiveSession {
 		this.fast = state.model && fastAvailable(state.model) ? { enabled: state.fastModeEnabled, active: state.fastModeActive } : null;
 		this.compaction = { auto: state.autoCompactionEnabled, running: state.isCompacting ? this.compaction.running ?? "auto" : null, thresholdTokens: this.context ? this.#config.compactionThreshold(state.model, this.context.window) : null };
 		this.#applyGoal(state.goal?.goal ?? null, state.sessionId);
+		this.#prompt.continueShortcuts = state.continueShortcuts;
 	}
 
 	/** A completed goal stays visible until explicitly cleared, replaced, or the session changes. */

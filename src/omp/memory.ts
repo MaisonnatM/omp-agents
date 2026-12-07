@@ -172,7 +172,7 @@ export async function mnemopiRows(config: MnemopiConfig, banks: readonly Mnemopi
 export type EntryEditResult = "done" | "missing" | "changed" | "refused";
 
 /**
- * Applies `edit` to its row through omp's Mnemopi, with the rules `MnemopiSessionState.editScopedMemory` applies: new
+ * Applies `edit` to its row through omp's Mnemopi, with the rules omp's async `MnemopiSessionState.editScopedMemory` applies: new
  * content redacted, facts read-only, working rows updated or forgotten, episodic rows only retired. An update re-embeds
  * the row as omp's does.
  */

@@ -46,6 +46,18 @@ describe("PromptTurn", () => {
 		expect(turn.starting).toBeNull();
 	});
 
+	test("a queued prompt reported aborted while an idle prompt waits for its ack does not let go of the idle one", () => {
+		const turn = new PromptTurn();
+		const pending = turn.send();
+		// A queue edit took back an earlier queued message; omp reports its prompt aborted with its own id.
+		turn.result("req_0");
+		pending.close();
+		pending.acked(prompt);
+		expect(turn.starting).toBe(prompt);
+		turn.result("req_1");
+		expect(turn.busy).toBe(false);
+	});
+
 	test("a prompt sent while busy, whose turn started before its ack, or that omp ran itself is not held", () => {
 		const running = new PromptTurn();
 		running.turnStarted();

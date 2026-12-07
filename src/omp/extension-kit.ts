@@ -14,13 +14,26 @@ export interface ExtensionTool<Params> {
 	loadMode: "essential";
 	/** omp's approval tier, `read` for a call with no side effect and `write` for one that changes something, or the one a call's arguments ask for. */
 	approval: "read" | "write" | ((args: unknown) => "read" | "write");
-	/** omp passes every tool the session's context; this reads only its `cwd`, the session's workspace, and its session id. */
+	/** omp passes every tool the session's context; this reads only its `cwd`, the session's workspace, its session id, and the context window's use. */
 	execute(toolCallId: string, params: Params, signal: AbortSignal | undefined, onUpdate: unknown, ctx: ToolContext): Promise<ToolResult>;
 }
 
+/** Subset of omp's `ContextBreakdown` (src/session/context-usage.ts): the context window's use, in tokens. */
+export interface ContextBreakdown {
+	contextWindow: number;
+	usedTokens: number;
+	autoCompactBufferTokens: number;
+	freeTokens: number;
+	/** Where auto-compaction fires; missing when compaction is off. */
+	thresholdTokens?: number;
+}
+
+/** The part of omp's `ExtensionContext` a tool reads. */
 export interface ToolContext {
 	cwd: string;
 	sessionManager: { getSessionId(): string };
+	/** How the session's context window is used; `undefined` when the session cannot measure it. */
+	getContextBreakdown(): Promise<ContextBreakdown | undefined>;
 }
 
 interface SchemaOptions {

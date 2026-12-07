@@ -68,6 +68,8 @@ export interface RpcState {
 	isCompacting: boolean;
 	/** omp's displayable steering and follow-up queues, as its `queue_update` event reports them. */
 	queuedMessages: { steering: string[]; followUp: string[] };
+	/** Texts that, sent alone, resume the agent (omp's `resume`, its terminal's `.`) rather than prompt it. */
+	continueShortcuts: string[];
 }
 /** Subset of omp's `RpcSubagentSnapshot` this app reads. */
 export interface RpcSubagent {
@@ -89,6 +91,15 @@ export interface RpcRestoredMessage {
 	text: string;
 	images?: RpcImage[];
 }
+/** Subset of omp's `RpcPromptResultFrame` (src/modes/rpc/rpc-types.ts) this app reads. */
+export interface RpcPromptResult {
+	id?: string;
+	/** False when omp completed the prompt itself or it failed before it reached the agent. */
+	agentInvoked: boolean;
+	status: "completed" | "aborted" | "error";
+	/** `cost_cap`: the session reached its cost cap (`--max-cost`), which omp also reports in a `notice`. */
+	error?: { message: string; code?: "cost_cap" };
+}
 /** Subset of omp's `RpcClient` (src/modes/rpc/rpc-client.ts). */
 export interface RpcClient {
 	start(): Promise<void>;
@@ -96,8 +107,13 @@ export interface RpcClient {
 	getState(): Promise<RpcState>;
 	/** Resolves with the request id once omp admits the prompt; a builtin slash command, which omp completes itself, gets no {@link onPromptResult}. */
 	prompt(message: string, images?: RpcImage[], streamingBehavior?: "steer" | "followUp"): Promise<string>;
-	/** Once all the work of an admitted prompt settled: at once when it failed or was cancelled before a turn, else after its turn's terminal `agent_end`. */
-	onPromptResult(listener: (result: { id?: string }) => void): () => void;
+	/**
+	 * Once all the work of an admitted prompt settled: at once when it failed, was aborted, or the cost cap refused it before
+	 * a turn, `aborted` once a queue edit took its queued message back, else at the yield of the turn that carried it.
+	 */
+	onPromptResult(listener: (result: RpcPromptResult) => void): () => void;
+	/** omp's continue shortcut: resumes the agent without a user message, interrupting a running turn. */
+	resume(): Promise<void>;
 	/** Takes the first queued message with this text out of `queue`; `removed` is false once omp has delivered it. */
 	removeQueuedMessage(message: string, queue: "steering" | "followUp"): Promise<{ removed: boolean; images?: RpcImage[] }>;
 	/** Moves the first queued follow-up with this text to the end of the steering queue; `promoted` is false once it has gone. */

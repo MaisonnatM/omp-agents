@@ -1,4 +1,15 @@
+import type { RpcPromptResult } from "./omp/rpc";
 import type { StartingPrompt } from "./transcript";
+
+type PromptOutcome = Omit<RpcPromptResult, "id">;
+
+/**
+ * Whether a `prompt_result` failed where the session shows it nowhere else: after its ack, before the agent saw it. omp
+ * reports a cost-cap refusal in its own notice too, and a turn's failure in that turn's reply.
+ */
+export function failedUnseen(outcome: PromptOutcome): outcome is PromptOutcome & { error: { message: string } } {
+	return outcome.status === "error" && !outcome.agentInvoked && outcome.error !== undefined && outcome.error.code !== "cost_cap";
+}
 
 /** A main-agent prompt sent but not acked yet; {@link PromptTurn.send} opens it. */
 export interface PendingPrompt {
@@ -27,6 +38,8 @@ export class PromptTurn {
 	#promptsShown = 0;
 	/** For each prompt waiting for its ack, the ids of the `prompt_result`s that came meanwhile: its own may come first. */
 	readonly #awaitingAck = new Set<Set<string>>();
+	/** Texts omp takes as its continue shortcut when sent alone, from `get_state`. */
+	continueShortcuts: readonly string[] = [];
 
 	get running(): boolean {
 		return this.#running;
@@ -38,6 +51,11 @@ export class PromptTurn {
 
 	get busy(): boolean {
 		return this.#running || this.#starting !== null;
+	}
+
+	/** Whether a message resumes the agent, as omp's terminal sends its continue shortcut, rather than prompting it: no user message shows and none is held as starting. */
+	resumes(text: string, images: readonly unknown[]): boolean {
+		return images.length === 0 && this.continueShortcuts.includes(text);
 	}
 
 	send(): PendingPrompt {

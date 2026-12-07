@@ -31,7 +31,7 @@ The app copies these omp rules instead of calling them, or depends on behavior n
 - `src/omp/isolation.ts` repeats omp's private `stopRetainedMount`: `isoStop` on the first of the `m` and `merged` folders a sandbox holds.
 - For an ovnfs-backed sandbox, `src/omp/isolation.ts` runs the recorded command's `--json status`, which never starts a daemon, checks its `version` against `PROTOCOL_VERSION`, and tears down the `start` checkout and then the judged one over `callSocket`, in the order `omp worktree clear` does; an `OvnfsError` with code `not_found` reads as already removed.
 - `startOwnedService` in `src/omp/daemons.ts` mirrors omp's `startService` and keeps the service until stopped rather than on its own connection's lease.
-- The Settings › omp memory page mirrors `MnemopiSessionState.editScopedMemory`, `mnemopiBackend.clear`, and the row visibility rules of omp's `get`, since those need a running session, and reads facts from the `facts` table, since omp lists none.
+- The Settings › omp memory page mirrors the async `MnemopiSessionState.editScopedMemory`, `mnemopiBackend.clear`, and the row visibility rules of omp's `get`, since those need a running session, and reads facts from the `facts` table, since omp lists none.
 - `src/omp/extension-kit.ts` copies `ExtensionAPI` and the tool context by hand; extension tools use omptype's TypeBox shim (`@oh-my-pi/omptype/typebox`), not `@sinclair/typebox`.
 - An extension reads its flags when a turn starts, because omp applies command-line flags only after every extension has loaded.
 - omp awaits `session_start`, `before_agent_start`, and a tool's `execute` under a 30-second timeout, so those hooks and tools may wait on git or a file.
