@@ -2,6 +2,9 @@
 status: accepted
 date: 2026-11-26
 decision-makers: Maxence Maisonnat
+governs:
+  - templates/omp/agent/AGENTS.md
+  - templates/omp/agent/APPEND_SYSTEM.md
 ---
 
 # Context files keep only undiscoverable, global lines

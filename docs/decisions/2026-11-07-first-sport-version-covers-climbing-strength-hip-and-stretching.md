@@ -2,6 +2,8 @@
 status: accepted
 date: 2026-11-07
 decision-makers: Maxence Maisonnat
+governs:
+  - src/shared/sport.ts
 ---
 
 # First Sport version covers climbing, strength, hip, and stretching

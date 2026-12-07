@@ -2,6 +2,9 @@
 status: accepted
 date: 2026-11-16
 decision-makers: Maxence Maisonnat
+governs:
+  - web/components/subagent-links.tsx
+  - web/components/session-details.tsx
 ---
 
 # Subagents show and open in the right sidebar

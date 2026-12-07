@@ -2,6 +2,8 @@
 status: accepted
 date: 2026-12-07
 decision-makers: Maxence Maisonnat
+governs:
+  - templates/omp/agent/extensions/*.ts
 supersedes:
   - 2026-11-08-subagents-drop-the-user-session-tools
 ---

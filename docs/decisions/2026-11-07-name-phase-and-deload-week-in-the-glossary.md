@@ -2,6 +2,8 @@
 status: accepted
 date: 2026-11-07
 decision-makers: Maxence Maisonnat
+governs:
+  - GLOSSARY.md
 ---
 
 # Name Phase and Deload week in the glossary

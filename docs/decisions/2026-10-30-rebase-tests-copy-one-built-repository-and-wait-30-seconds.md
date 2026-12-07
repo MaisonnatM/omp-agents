@@ -2,6 +2,8 @@
 status: accepted
 date: 2026-10-30
 decision-makers: agent
+governs:
+  - src/pull-request-rebase.test.ts
 ---
 
 # Rebase tests copy one built repository and wait 30 seconds

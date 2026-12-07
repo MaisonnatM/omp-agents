@@ -2,6 +2,9 @@
 status: accepted
 date: 2026-11-23
 decision-makers: Maxence Maisonnat
+governs:
+  - templates/omp/agent/extensions/ship/**
+  - templates/omp/ship-verify.test.ts
 ---
 
 # /ship refuses unverified stages and a bug fix without its test first

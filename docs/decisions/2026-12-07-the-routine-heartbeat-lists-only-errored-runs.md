@@ -2,6 +2,8 @@
 status: accepted
 date: 2026-12-07
 decision-makers: Maxence Maisonnat
+governs:
+  - src/routine-health.ts
 supersedes:
   - 2026-11-23-routines-get-a-daily-heartbeat-and-built-in-routines-added-once
 ---

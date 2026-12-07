@@ -2,6 +2,8 @@
 status: accepted
 date: 2026-11-13
 decision-makers: agent
+governs:
+  - src/server/self-update.ts
 supersedes: 2026-11-03-starter-kit-updates-files-you-never-edited
 ---
 

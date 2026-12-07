@@ -2,6 +2,8 @@
 status: accepted
 date: 2026-10-28
 decision-makers: Maxence Maisonnat
+governs:
+  - web/prompt-tokens.ts
 ---
 
 # A Browser annotation chip is a code span in the prompt

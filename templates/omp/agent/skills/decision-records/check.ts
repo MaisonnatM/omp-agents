@@ -25,9 +25,17 @@ interface Fields {
 	"decision-makers"?: unknown;
 	supersedes?: unknown;
 	"superseded-by"?: unknown;
+	governs?: unknown;
+	coexists?: unknown;
 }
 
 const names = (value: unknown): string[] => (value == null ? [] : Array.isArray(value) ? value.map(String) : [String(value)]);
+
+/** Whether `glob`, a path or `Bun.Glob` pattern from `root`, matches at least one file. */
+function matchesAFile(glob: string, root: string): boolean {
+	for (const _ of new Bun.Glob(glob).scanSync({ cwd: root, onlyFiles: true })) return true;
+	return false;
+}
 
 /** Each repository path, or name in a repository file, that `text` cites outside code fences and `root` no longer holds. */
 function deadNames(text: string, root: string): string[] {
@@ -74,7 +82,12 @@ export function checkDecisions(dir: string, root = process.cwd()): string[] {
 		if (names(fields["decision-makers"]).join("").trim() === "") say("decision-makers names no one");
 		if (!text.slice(front[0].length).startsWith("# ")) say("has no # title right after the frontmatter");
 		if ((fields.status === "superseded") !== (names(fields["superseded-by"]).length > 0)) say("status superseded and superseded-by go together");
-		if (CURRENT.includes(String(fields.status))) for (const dead of deadNames(text, root)) say(`${dead}; name what replaced it, or supersede or deprecate the record`);
+		if (CURRENT.includes(String(fields.status))) {
+			for (const dead of deadNames(text, root)) say(`${dead}; name what replaced it, or supersede or deprecate the record`);
+			const governs = names(fields.governs);
+			if (governs.length === 0) say("governs names no file; list the paths or globs of the files this decision covers");
+			for (const glob of governs) if (!matchesAFile(glob, root)) say(`governs \`${glob}\` matches no file; fix governs, or deprecate the record`);
+		}
 	}
 	for (const [name, fields] of records) {
 		for (const newer of names(fields["superseded-by"])) {
@@ -87,6 +100,7 @@ export function checkDecisions(dir: string, root = process.cwd()): string[] {
 			if (!target) problems.push(`${name}.md: supersedes ${older}, which does not exist`);
 			else if (!names(target["superseded-by"]).includes(name)) problems.push(`${older}.md: superseded-by does not name ${name}, which replaced it`);
 		}
+		for (const other of names(fields.coexists)) if (!records.has(other)) problems.push(`${name}.md: coexists ${other}, which does not exist`);
 	}
 	return problems;
 }

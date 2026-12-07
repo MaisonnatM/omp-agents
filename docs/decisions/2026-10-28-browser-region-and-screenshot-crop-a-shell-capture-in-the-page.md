@@ -2,6 +2,9 @@
 status: accepted
 date: 2026-10-28
 decision-makers: Maxence Maisonnat
+governs:
+  - web/components/browser-capture.tsx
+  - desktop/browser-guests.ts
 ---
 
 # Browser's Region and Screenshot crop a shell capture in the page

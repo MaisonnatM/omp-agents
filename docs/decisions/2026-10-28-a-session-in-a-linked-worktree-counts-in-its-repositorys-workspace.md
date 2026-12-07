@@ -2,6 +2,9 @@
 status: accepted
 date: 2026-10-28
 decision-makers: agent
+governs:
+  - src/workspace-placement.ts
+  - src/session-facts.ts
 ---
 
 # A session in a linked worktree counts in its repository's workspace

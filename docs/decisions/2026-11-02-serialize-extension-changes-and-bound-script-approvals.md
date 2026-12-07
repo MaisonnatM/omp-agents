@@ -2,6 +2,8 @@
 status: accepted
 date: 2026-11-02
 decision-makers: agent
+governs:
+  - src/extensions.ts
 ---
 
 # Serialize extension changes and bind script approvals

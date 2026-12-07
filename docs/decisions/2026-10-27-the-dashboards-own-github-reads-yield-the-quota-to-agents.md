@@ -2,6 +2,8 @@
 status: accepted
 date: 2026-10-27
 decision-makers: Maxence Maisonnat
+governs:
+  - src/github-quota.ts
 ---
 
 # The dashboard's own GitHub reads yield the quota to agents

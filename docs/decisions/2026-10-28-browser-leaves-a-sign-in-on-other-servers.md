@@ -2,6 +2,8 @@
 status: accepted
 date: 2026-10-28
 decision-makers: Maxence
+governs:
+  - src/shared/desktop-bridge.ts
 supersedes: 2026-10-28-browser-sends-a-sign-in-back-to-the-session-port
 ---
 

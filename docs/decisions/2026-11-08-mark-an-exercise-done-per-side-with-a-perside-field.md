@@ -2,6 +2,9 @@
 status: accepted
 date: 2026-11-08
 decision-makers: Maxence Maisonnat
+governs:
+  - src/shared/sport.ts
+  - web/sport-timer.ts
 ---
 
 # Mark an exercise done per side with a perSide field

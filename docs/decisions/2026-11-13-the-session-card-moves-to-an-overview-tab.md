@@ -2,6 +2,9 @@
 status: accepted
 date: 2026-11-13
 decision-makers: Maxence Maisonnat
+governs:
+  - web/components/session-overview.tsx
+  - web/components/session-details.tsx
 supersedes: [2026-10-28-files-images-and-sources-live-in-the-todos-card, 2026-11-03-subagents-live-in-the-todos-card, 2026-11-10-the-todos-card-floats-beside-the-messages-again]
 ---
 

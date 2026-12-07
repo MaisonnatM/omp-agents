@@ -2,6 +2,8 @@
 status: accepted
 date: 2026-11-11
 decision-makers: Maxence Maisonnat
+governs:
+  - GLOSSARY.md
 ---
 
 # Call an agent's standalone output an artifact

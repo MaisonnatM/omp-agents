@@ -2,6 +2,9 @@
 status: accepted
 date: 2026-11-02
 decision-makers: Maxence Maisonnat
+governs:
+  - src/omp/config.ts
+  - src/dashboard-session.ts
 ---
 
 # Respect the RPC continuation opt-in for goals

@@ -2,6 +2,9 @@
 status: accepted
 date: 2026-12-07
 decision-makers: Maxence Maisonnat
+governs:
+  - src/shared/session-controls.ts
+  - web/components/context-ring.tsx
 supersedes:
   - 2026-11-02-context-actions-run-as-slash-prompts-so-stop-stays-responsive
   - 2026-11-02-context-ring-opens-session-maintenance

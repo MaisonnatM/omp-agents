@@ -2,6 +2,9 @@
 status: accepted
 date: 2026-10-28
 decision-makers: Maxence Maisonnat
+governs:
+  - templates/omp/agent/extensions/headless-mark.ts
+  - src/session-facts-scan.ts
 ---
 
 # Past sessions leave out runs an extension marks headless

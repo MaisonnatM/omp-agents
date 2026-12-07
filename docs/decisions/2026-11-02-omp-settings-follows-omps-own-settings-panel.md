@@ -2,6 +2,9 @@
 status: accepted
 date: 2026-11-02
 decision-makers: Maxence Maisonnat, agent
+governs:
+  - src/omp/agent-settings.ts
+  - web/components/settings/omp-settings-tab.tsx
 ---
 
 # omp settings follows omp's own settings panel

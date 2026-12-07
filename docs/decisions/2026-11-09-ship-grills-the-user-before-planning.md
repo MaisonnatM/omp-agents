@@ -2,6 +2,8 @@
 status: accepted
 date: 2026-11-09
 decision-makers: Maxence Maisonnat
+governs:
+  - templates/omp/agent/skills/ship/SKILL.md
 ---
 
 # /ship grills the user with grill-with-docs before it plans

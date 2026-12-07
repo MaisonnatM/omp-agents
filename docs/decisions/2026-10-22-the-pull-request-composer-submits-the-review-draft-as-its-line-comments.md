@@ -2,6 +2,10 @@
 status: accepted
 date: 2026-10-22
 decision-makers: Maxence Maisonnat
+governs:
+  - web/components/pull-requests/pr-details/composer.tsx
+  - web/components/pull-requests/pr-details/composer.logic.ts
+  - src/pull-request-review.ts
 ---
 
 # The pull request composer submits the Review draft as its line comments

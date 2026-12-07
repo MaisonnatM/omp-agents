@@ -2,6 +2,9 @@
 status: accepted
 date: 2026-11-23
 decision-makers: user, agent
+governs:
+  - .omp/land.json
+  - templates/omp/agent/docs/review-workflow.md
 ---
 
 # Independent checks and reviews run at the same time

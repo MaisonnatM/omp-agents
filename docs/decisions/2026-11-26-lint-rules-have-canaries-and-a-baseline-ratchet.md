@@ -2,6 +2,9 @@
 status: accepted
 date: 2026-11-26
 decision-makers: agent
+governs:
+  - scripts/lint/**
+  - .omp/land.json
 ---
 
 # Lint rules have canaries and a baseline ratchet

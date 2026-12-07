@@ -2,6 +2,8 @@
 status: accepted
 date: 2026-10-26
 decision-makers: Maxence Maisonnat
+governs:
+  - templates/omp/agent/extensions/worktree-guard.ts
 ---
 
 # A checkout with uncommitted work belongs to one omp process

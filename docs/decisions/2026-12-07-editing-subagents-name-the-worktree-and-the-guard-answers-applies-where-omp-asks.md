@@ -2,6 +2,8 @@
 status: accepted
 date: 2026-12-07
 decision-makers: Maxence Maisonnat
+governs:
+  - templates/omp/agent/extensions/worktree-guard.ts
 supersedes:
   - 2026-10-30-the-worktree-guard-decides-where-isolated-subagent-changes-may-apply
   - 2026-11-06-editing-subagents-name-the-worktree-by-absolute-path

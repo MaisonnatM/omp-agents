@@ -2,6 +2,9 @@
 status: accepted
 date: 2026-11-13
 decision-makers: Maxence Maisonnat
+governs:
+  - web/components/details-sidebar-frame.tsx
+  - web/details-tabs.ts
 ---
 
 # The details sidebar opens tabs from a + menu

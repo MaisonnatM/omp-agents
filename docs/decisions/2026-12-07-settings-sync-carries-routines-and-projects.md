@@ -2,6 +2,9 @@
 status: accepted
 date: 2026-12-07
 decision-makers: Maxence Maisonnat
+governs:
+  - src/shared/settings-sync.ts
+  - src/settings-sync.ts
 supersedes:
   - 2026-10-21-settings-sync-syncs-a-registry-of-portable-items-through-a-git-remote
 ---

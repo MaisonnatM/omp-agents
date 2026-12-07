@@ -2,6 +2,8 @@
 status: accepted
 date: 2026-11-07
 decision-makers: Maxence, agent
+governs:
+  - src/omp/session-visuals-extension.ts
 ---
 
 # Tell Cursor models where the dashboard's tools are

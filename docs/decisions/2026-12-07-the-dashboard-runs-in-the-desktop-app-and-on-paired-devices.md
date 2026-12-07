@@ -2,6 +2,11 @@
 status: accepted
 date: 2026-12-07
 decision-makers: Maxence Maisonnat
+governs:
+  - web/api.ts
+  - web/components/signed-in.tsx
+  - src/server/phone-access.ts
+  - src/server/auth.ts
 supersedes: 2026-10-26-the-dashboard-runs-only-in-the-desktop-app
 ---
 

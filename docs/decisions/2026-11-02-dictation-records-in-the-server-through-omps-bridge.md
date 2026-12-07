@@ -2,6 +2,9 @@
 status: accepted
 date: 2026-11-02
 decision-makers: user, agent
+governs:
+  - src/omp/dictation.ts
+  - src/server/dictation.ts
 ---
 
 # Dictation records in the server through omp's bridge

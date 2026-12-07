@@ -2,6 +2,8 @@
 status: accepted
 date: 2026-11-10
 decision-makers: agent
+governs:
+  - desktop/main.ts
 ---
 
 # Another server's page opens in an app of its own

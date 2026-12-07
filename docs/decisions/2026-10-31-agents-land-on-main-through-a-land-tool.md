@@ -2,6 +2,9 @@
 status: accepted
 date: 2026-10-31
 decision-makers: user, agent
+governs:
+  - templates/omp/agent/extensions/land/**
+  - .omp/land.json
 ---
 
 # Agents land on main through a land tool

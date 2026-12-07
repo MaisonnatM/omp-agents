@@ -2,6 +2,10 @@
 status: accepted
 date: 2026-11-13
 decision-makers: user
+governs:
+  - web/components/notices.tsx
+  - web/components/sidebar-nav.tsx
+  - web/page-list.ts
 ---
 
 # Notifications is a sidebar page and What's new a Settings section

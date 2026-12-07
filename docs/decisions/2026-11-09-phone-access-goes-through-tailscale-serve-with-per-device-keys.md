@@ -2,6 +2,11 @@
 status: accepted
 date: 2026-11-09
 decision-makers: Maxence Maisonnat
+governs:
+  - src/server/phone-access.ts
+  - src/server/phone-access-routes.ts
+  - src/server/tailscale.ts
+  - web/components/settings/phone-access-tab.tsx
 ---
 
 # Phone access goes through Tailscale Serve, with a key per phone

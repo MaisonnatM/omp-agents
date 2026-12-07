@@ -2,6 +2,8 @@
 status: accepted
 date: 2026-11-30
 decision-makers: agent
+governs:
+  - patches/omp-*-lazy-mcp.patch
 supersedes: 2026-11-27-mcp-servers-start-on-their-first-call-through-a-runtime-patch
 ---
 

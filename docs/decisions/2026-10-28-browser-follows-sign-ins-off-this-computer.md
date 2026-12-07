@@ -2,6 +2,9 @@
 status: accepted
 date: 2026-10-28
 decision-makers: agent
+governs:
+  - desktop/browser-guests.ts
+  - web/use-webview.ts
 ---
 
 # Browser follows sign-ins off this computer

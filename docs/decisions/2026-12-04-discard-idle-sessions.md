@@ -2,6 +2,9 @@
 status: accepted
 date: 2026-12-04
 decision-makers: Maxence Maisonnat, agent
+governs:
+  - src/server/memory-policy.ts
+  - src/server/session-processes.ts
 ---
 
 # An idle session is discarded and stays in its workspace

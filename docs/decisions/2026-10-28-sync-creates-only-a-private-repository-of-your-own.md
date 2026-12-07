@@ -2,6 +2,8 @@
 status: accepted
 date: 2026-10-28
 decision-makers: agent
+governs:
+  - src/settings-sync.ts
 ---
 
 # Sync creates only a private repository of your own

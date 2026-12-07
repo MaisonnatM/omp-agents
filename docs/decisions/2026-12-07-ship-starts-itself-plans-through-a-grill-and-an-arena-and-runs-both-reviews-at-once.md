@@ -2,6 +2,10 @@
 status: accepted
 date: 2026-12-07
 decision-makers: Maxence Maisonnat
+governs:
+  - templates/omp/agent/skills/ship/**
+  - templates/omp/agent/extensions/ship/**
+  - templates/omp/agent/APPEND_SYSTEM.md
 supersedes:
   - 2026-10-28-ship-gates-ui-changes-on-an-interface-review-before-thermonuclear
   - 2026-11-02-agents-start-ship-themselves-and-ship-without-a-ticket

@@ -2,6 +2,9 @@
 status: accepted
 date: 2026-10-22
 decision-makers: Maxence Maisonnat
+governs:
+  - src/pull-request-checkout.ts
+  - web/components/pull-requests/pr-details/checkout-menu.tsx
 ---
 
 # Pull request checkout starts its worktree session on the server

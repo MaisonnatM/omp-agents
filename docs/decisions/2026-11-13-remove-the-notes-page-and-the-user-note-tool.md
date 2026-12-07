@@ -2,6 +2,8 @@
 status: accepted
 date: 2026-11-13
 decision-makers: Maxence Maisonnat
+governs:
+  - web/page-list.ts
 supersedes: 2026-10-23-keep-notes-page-entries-in-one-server-owned-json-file
 ---
 

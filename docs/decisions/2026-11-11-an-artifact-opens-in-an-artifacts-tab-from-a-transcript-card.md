@@ -2,6 +2,9 @@
 status: accepted
 date: 2026-11-11
 decision-makers: Maxence Maisonnat
+governs:
+  - web/components/artifact-card.tsx
+  - web/components/artifacts-panel.tsx
 ---
 
 # An artifact opens in an Artifacts tab from a card in the transcript

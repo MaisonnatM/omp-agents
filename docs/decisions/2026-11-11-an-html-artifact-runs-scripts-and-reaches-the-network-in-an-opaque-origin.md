@@ -2,6 +2,8 @@
 status: accepted
 date: 2026-11-11
 decision-makers: Maxence Maisonnat
+governs:
+  - web/components/artifact-view.tsx
 ---
 
 # An HTML artifact runs scripts and reaches the network in an opaque origin

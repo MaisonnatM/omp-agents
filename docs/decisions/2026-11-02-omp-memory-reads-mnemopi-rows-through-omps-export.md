@@ -2,6 +2,9 @@
 status: accepted
 date: 2026-11-02
 decision-makers: agent
+governs:
+  - src/omp/memory.ts
+  - src/memory.ts
 ---
 
 # omp memory reads Mnemopi rows through omp's export and edits them through omp

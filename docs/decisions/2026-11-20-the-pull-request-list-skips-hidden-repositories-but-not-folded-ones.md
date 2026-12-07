@@ -2,6 +2,9 @@
 status: accepted
 date: 2026-11-20
 decision-makers: user, agent
+governs:
+  - src/server/session-routes.ts
+  - web/reads.ts
 ---
 
 # The pull request list skips hidden repositories but not folded ones

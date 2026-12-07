@@ -2,6 +2,9 @@
 status: accepted
 date: 2026-11-07
 decision-makers: agent
+governs:
+  - src/shared/sport.ts
+  - src/sport-parse.ts
 ---
 
 # Make a target either a metric value or a grade

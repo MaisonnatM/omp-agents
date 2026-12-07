@@ -2,6 +2,8 @@
 status: accepted
 date: 2026-11-08
 decision-makers: agent
+governs:
+  - src/omp/agent-settings.ts
 ---
 
 # omp settings adds a row for the dictation language

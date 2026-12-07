@@ -10,6 +10,8 @@ const record = (name: string, status: string | null): DecisionRecord => ({
 	decisionMakers: [],
 	supersedes: [],
 	supersededBy: [],
+	governs: [],
+	coexists: [],
 	body: "",
 });
 

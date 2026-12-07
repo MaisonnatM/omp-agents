@@ -2,6 +2,9 @@
 status: accepted
 date: 2026-11-13
 decision-makers: Maxence Maisonnat
+governs:
+  - web/components/sidebar-panel.tsx
+  - web/components/pane.tsx
 ---
 
 # The closed Sessions sidebar leaves no rail

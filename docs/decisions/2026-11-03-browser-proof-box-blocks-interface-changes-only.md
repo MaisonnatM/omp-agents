@@ -2,6 +2,10 @@
 status: accepted
 date: 2026-11-03
 decision-makers: Maxence Maisonnat
+governs:
+  - templates/omp/agent/extensions/ship.ts
+  - templates/omp/agent/extensions/ship/stages.ts
+  - templates/omp/agent/skills/ship/SKILL.md
 ---
 
 # The Browser proof box blocks publishing only when the interface review applies

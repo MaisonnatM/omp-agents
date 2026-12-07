@@ -2,6 +2,9 @@
 status: accepted
 date: 2026-11-11
 decision-makers: Maxence
+governs:
+  - web/components/settings/workflows-tab.tsx
+  - templates/omp/agent/skills/ship/SKILL.md
 ---
 
 # A workflow skill draws its own diagram

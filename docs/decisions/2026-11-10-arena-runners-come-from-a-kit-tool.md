@@ -2,6 +2,9 @@
 status: accepted
 date: 2026-11-10
 decision-makers: Maxence Maisonnat, agent
+governs:
+  - templates/omp/agent/extensions/arena.ts
+  - src/session-facts.ts
 ---
 
 # Arena runners come from a kit tool

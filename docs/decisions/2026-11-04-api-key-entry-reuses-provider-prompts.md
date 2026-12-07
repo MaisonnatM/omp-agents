@@ -2,6 +2,9 @@
 status: accepted
 date: 2026-11-04
 decision-makers: agent
+governs:
+  - web/components/settings/providers-tab.tsx
+  - src/omp/providers.ts
 ---
 
 # API-key entry reuses provider prompts

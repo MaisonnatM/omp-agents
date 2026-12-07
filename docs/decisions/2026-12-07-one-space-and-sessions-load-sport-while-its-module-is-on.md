@@ -2,6 +2,9 @@
 status: accepted
 date: 2026-12-07
 decision-makers: Maxence Maisonnat
+governs:
+  - src/omp/sport-extension.ts
+  - src/modules.ts
 supersedes: 2026-11-13-remove-the-personal-and-work-spaces
 ---
 

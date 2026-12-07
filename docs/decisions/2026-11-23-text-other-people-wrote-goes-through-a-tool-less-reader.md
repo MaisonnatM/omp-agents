@@ -2,6 +2,10 @@
 status: accepted
 date: 2026-11-23
 decision-makers: Maxence Maisonnat
+governs:
+  - templates/omp/agent/agents/untrusted-reader.md
+  - templates/omp/agent/extensions/untrusted-reader.ts
+  - templates/omp/agent/extensions/untrusted-reader/**
 ---
 
 # Text other people wrote goes through a tool-less reader

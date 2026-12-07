@@ -8,7 +8,7 @@ describe("decision records", () => {
 	test("a record reads its frontmatter, its title, and the body after the title", () => {
 		const record = parseRecord(
 			"2026-10-27-use-sqlite.md",
-			"---\nstatus: superseded\ndate: 2026-10-27\ndecision-makers: [Ada, agent]\nsuperseded-by: 2026-11-02-use-postgres\n---\n\n# Use SQLite\n\nIn the context of…\n",
+			"---\nstatus: superseded\ndate: 2026-10-27\ndecision-makers: [Ada, agent]\nsuperseded-by: 2026-11-02-use-postgres\ngoverns:\n  - src/db.ts\n  - src/store/**\ncoexists: 2026-10-20-keep-files\n---\n\n# Use SQLite\n\nIn the context of…\n",
 		);
 		expect(record).toEqual({
 			name: "2026-10-27-use-sqlite",
@@ -18,6 +18,8 @@ describe("decision records", () => {
 			decisionMakers: ["Ada", "agent"],
 			supersedes: [],
 			supersededBy: ["2026-11-02-use-postgres"],
+			governs: ["src/db.ts", "src/store/**"],
+			coexists: ["2026-10-20-keep-files"],
 			body: "In the context of…",
 		});
 	});

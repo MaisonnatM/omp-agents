@@ -2,6 +2,8 @@
 status: accepted
 date: 2026-10-28
 decision-makers: agent
+governs:
+  - src/server/dev-server.ts
 ---
 
 # Start dev server runs the package script through omp's broker

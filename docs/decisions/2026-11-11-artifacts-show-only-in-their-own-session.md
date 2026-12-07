@@ -2,6 +2,9 @@
 status: accepted
 date: 2026-11-11
 decision-makers: Maxence Maisonnat
+governs:
+  - src/server/artifact-routes.ts
+  - web/artifacts-model.ts
 ---
 
 # Artifacts show only in their own session

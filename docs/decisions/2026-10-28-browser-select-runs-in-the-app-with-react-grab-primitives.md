@@ -2,6 +2,9 @@
 status: accepted
 date: 2026-10-28
 decision-makers: Maxence Maisonnat
+governs:
+  - desktop/preview-pick.ts
+  - desktop/preview-preload.ts
 ---
 
 # Browser's Select runs in the app with react-grab's primitives

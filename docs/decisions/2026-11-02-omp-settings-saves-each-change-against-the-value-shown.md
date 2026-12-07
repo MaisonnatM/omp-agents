@@ -2,6 +2,9 @@
 status: accepted
 date: 2026-11-02
 decision-makers: agent
+governs:
+  - src/settings.ts
+  - web/components/settings/omp-settings-tab.tsx
 ---
 
 # omp settings saves each change against the value shown

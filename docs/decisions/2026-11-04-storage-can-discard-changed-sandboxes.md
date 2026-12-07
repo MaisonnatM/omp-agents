@@ -2,6 +2,9 @@
 status: accepted
 date: 2026-11-04
 decision-makers: Maxence
+governs:
+  - src/server/storage-routes.ts
+  - web/storage.ts
 ---
 
 # Storage can discard sandboxes with leftover changes

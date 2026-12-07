@@ -2,6 +2,9 @@
 status: accepted
 date: 2026-11-18
 decision-makers: Maxence Maisonnat
+governs:
+  - web/components/artifacts-panel.tsx
+  - web/components/artifact-card.tsx
 supersedes: 2026-11-12-the-artifacts-tab-uses-the-document-header-look
 ---
 

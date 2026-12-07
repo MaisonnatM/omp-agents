@@ -2,6 +2,8 @@
 status: accepted
 date: 2026-12-07
 decision-makers: Maxence Maisonnat
+governs:
+  - src/console-credits.ts
 supersedes:
   - 2026-11-05-api-credits-balance-comes-from-the-console-session
   - 2026-11-07-api-credits-row-shows-prepaid-balance-without-a-grant

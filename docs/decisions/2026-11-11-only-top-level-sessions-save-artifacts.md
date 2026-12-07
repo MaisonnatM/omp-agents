@@ -2,6 +2,8 @@
 status: accepted
 date: 2026-11-11
 decision-makers: Maxence Maisonnat
+governs:
+  - templates/omp/agent/extensions/artifact.ts
 ---
 
 # Only top-level sessions save artifacts

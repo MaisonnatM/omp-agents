@@ -2,6 +2,9 @@
 status: accepted
 date: 2026-12-07
 decision-makers: Maxence Maisonnat
+governs:
+  - web/components/usage-menu.tsx
+  - web/components/header-controls.tsx
 supersedes:
   - 2026-11-13-plan-quota-and-machine-load-move-to-the-sidebars-foot
   - 2026-11-02-put-storage-cleanup-in-settings

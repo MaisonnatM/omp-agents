@@ -2,6 +2,9 @@
 status: accepted
 date: 2026-12-07
 decision-makers: Maxence Maisonnat
+governs:
+  - src/server/memory-policy.ts
+  - src/server/session-processes.ts
 supersedes:
   - 2026-11-16-an-idle-session-stops-its-omp-and-keeps-its-worktree
   - 2026-11-27-a-private-session-ends-at-the-idle-hours-after-a-notice

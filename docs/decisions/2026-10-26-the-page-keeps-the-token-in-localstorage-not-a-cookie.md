@@ -2,6 +2,11 @@
 status: accepted
 date: 2026-10-26
 decision-makers: Maxence Maisonnat
+governs:
+  - desktop/preload.ts
+  - src/server/auth.ts
+  - src/shared/access.ts
+  - web/api.ts
 ---
 
 # The page keeps the token in localStorage, not a cookie

@@ -2,6 +2,9 @@
 status: accepted
 date: 2026-10-30
 decision-makers: agent
+governs:
+  - web/browser-model.ts
+  - web/components/browser-panel.tsx
 ---
 
 # Browser stops a dev server from its server menu

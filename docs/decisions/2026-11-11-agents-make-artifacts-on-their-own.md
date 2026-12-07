@@ -2,6 +2,8 @@
 status: accepted
 date: 2026-11-11
 decision-makers: Maxence Maisonnat
+governs:
+  - templates/omp/agent/APPEND_SYSTEM.md
 ---
 
 # Agents make artifacts on their own

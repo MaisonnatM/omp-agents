@@ -2,6 +2,8 @@
 status: accepted
 date: 2026-10-31
 decision-makers: agent
+governs:
+  - templates/omp/agent/extensions/project-memory.ts
 ---
 
 # Project memory keeps its baseline in the message it delivers

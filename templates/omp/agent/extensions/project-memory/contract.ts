@@ -3,7 +3,7 @@
  * kinds, limits, the tool's op, and the source an op records. It imports nothing, so the page's bundle can take it.
  */
 
-export const MEMORY_KINDS = ["decision", "fact", "lesson"] as const;
+export const MEMORY_KINDS = ["fact", "lesson"] as const;
 export type MemoryKind = (typeof MEMORY_KINDS)[number];
 
 /** A slug's most characters; a slug is lowercase letters, digits, and hyphens, starting with a letter or digit. */

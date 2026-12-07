@@ -2,6 +2,8 @@
 status: accepted
 date: 2026-11-11
 decision-makers: Maxence Maisonnat
+governs:
+  - desktop/browser-guests.ts
 ---
 
 # Browser screen size emulates the whole device

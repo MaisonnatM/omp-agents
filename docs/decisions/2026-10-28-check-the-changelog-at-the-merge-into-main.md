@@ -2,6 +2,9 @@
 status: accepted
 date: 2026-10-28
 decision-makers: agent
+governs:
+  - .githooks/pre-merge-commit
+  - .githooks/post-merge
 ---
 
 # Check the changelog at the merge into main

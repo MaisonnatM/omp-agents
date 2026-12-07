@@ -2,6 +2,8 @@
 status: accepted
 date: 2026-12-07
 decision-makers: Maxence Maisonnat
+governs:
+  - scripts/evals/pull-candidates.ts
 supersedes:
   - 2026-11-23-yampa-eval-tasks-are-linear-tickets-checked-by-their-pull-requests-tests
 ---

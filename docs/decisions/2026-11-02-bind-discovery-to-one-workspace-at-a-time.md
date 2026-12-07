@@ -2,6 +2,8 @@
 status: accepted
 date: 2026-11-02
 decision-makers: agent
+governs:
+  - src/omp/scoped-discovery.ts
 ---
 
 # Bind discovery to one workspace at a time

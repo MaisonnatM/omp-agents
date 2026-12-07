@@ -2,6 +2,8 @@
 status: accepted
 date: 2026-11-08
 decision-makers: agent
+governs:
+  - templates/omp/agent/extensions/cache-tail.ts
 ---
 
 # Keep the five-minute conversation cache

@@ -2,6 +2,8 @@
 status: accepted
 date: 2026-11-02
 decision-makers: agent
+governs:
+  - web/omp-settings.ts
 ---
 
 # One table names the settings another section edits

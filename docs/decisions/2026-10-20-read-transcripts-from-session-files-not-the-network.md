@@ -2,6 +2,11 @@
 status: accepted
 date: 2026-10-20
 decision-makers: Maxence Maisonnat
+governs:
+  - src/server/session-files.ts
+  - src/session-formats.ts
+  - src/foreign/claude-code.ts
+  - src/foreign/codex.ts
 ---
 
 # Read transcripts from session files, not the network

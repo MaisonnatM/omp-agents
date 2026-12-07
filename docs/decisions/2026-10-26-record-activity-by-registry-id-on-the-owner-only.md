@@ -2,6 +2,12 @@
 status: accepted
 date: 2026-10-26
 decision-makers: Maxence Maisonnat
+governs:
+  - src/activity.ts
+  - src/server/activity-store.ts
+  - src/server/activity-routes.ts
+  - web/activity.ts
+  - src/shared/activity.ts
 ---
 
 # Record activity by registry id, on the owner only

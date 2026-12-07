@@ -2,6 +2,8 @@
 status: accepted
 date: 2026-11-06
 decision-makers: agent
+governs:
+  - scripts/lint/rules/shared-seam.ts
 ---
 
 # Shared contracts do not import either side

@@ -2,6 +2,9 @@
 status: accepted
 date: 2026-12-07
 decision-makers: Maxence Maisonnat
+governs:
+  - docs/decisions/**
+  - src/docs.test.ts
 supersedes: 2026-10-27-keep-one-dated-file-per-decision
 ---
 

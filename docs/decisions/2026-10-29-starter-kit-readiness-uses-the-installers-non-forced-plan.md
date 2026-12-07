@@ -2,6 +2,10 @@
 status: accepted
 date: 2026-10-29
 decision-makers: Maxence Maisonnat
+governs:
+  - src/readiness.ts
+  - src/shared/readiness.ts
+  - templates/omp/install.ts
 ---
 
 # Starter kit readiness uses the installer's non-forced plan

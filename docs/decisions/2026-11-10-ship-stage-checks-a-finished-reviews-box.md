@@ -2,6 +2,8 @@
 status: accepted
 date: 2026-11-10
 decision-makers: Maxence Maisonnat
+governs:
+  - templates/omp/agent/extensions/ship/stages.ts
 ---
 
 # ship_stage checks a finished review's box instead of refusing the next stage

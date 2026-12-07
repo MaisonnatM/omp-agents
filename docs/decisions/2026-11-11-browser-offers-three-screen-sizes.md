@@ -2,6 +2,9 @@
 status: accepted
 date: 2026-11-11
 decision-makers: Maxence Maisonnat
+governs:
+  - web/browser-model.ts
+  - desktop/browser-guests.ts
 ---
 
 # Browser offers three screen sizes

@@ -2,6 +2,9 @@
 status: accepted
 date: 2026-11-23
 decision-makers: agent
+governs:
+  - src/server/built-in-routines.ts
+  - scripts/token-audit/model-replay.ts
 ---
 
 # The harness review replays its failures and upgrades unedited prompts

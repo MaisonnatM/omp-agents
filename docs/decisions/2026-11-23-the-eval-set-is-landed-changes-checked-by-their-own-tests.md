@@ -2,6 +2,9 @@
 status: accepted
 date: 2026-11-23
 decision-makers: Maxence Maisonnat
+governs:
+  - scripts/evals/**
+  - scripts/token-audit/model-replay.ts
 ---
 
 # The eval set is landed changes checked by their own tests

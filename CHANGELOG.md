@@ -6,6 +6,8 @@ The dashboard shows the same lines in Settings › What's new.
 ## 2026-12-07
 
 - Behind the scenes: while the computer is short of memory and keeps reading data back from its swap, builds and test runs from all sessions now go one at a time instead of four, so they stop slowing each other down.
+- Agents now treat the decision records as the one source of product decisions: each record names the files it covers, an agent that first edits one of those files is told which records to read, and landing refuses a new record that clashes with another or a record whose files are gone.
+- Project memory now keeps facts and lessons only; product decisions go to the decision records.
 - On a project's page, Make Pilot on a session in the Sessions card makes that session the project's Pilot and keeps the project's Sessions at once; it shows on every session but the current Pilot.
 - A session discarded while idle now has Move to past, in its sidebar row's right-click menu and in its page's header, so it leaves its workspace folder for Past; interrupted sessions get the same header button.
 - The decision records no longer contradict each other or the app: 44 out-of-date records are now marked replaced or retired, with new records for how things work today, and the glossary and keyboard shortcuts page drop the removed header tabs.

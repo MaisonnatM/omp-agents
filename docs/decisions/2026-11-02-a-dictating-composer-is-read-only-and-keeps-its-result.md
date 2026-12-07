@@ -2,6 +2,9 @@
 status: accepted
 date: 2026-11-02
 decision-makers: agent
+governs:
+  - web/components/composer-dictation.tsx
+  - web/dictation.ts
 ---
 
 # A dictating composer is read-only and keeps its result

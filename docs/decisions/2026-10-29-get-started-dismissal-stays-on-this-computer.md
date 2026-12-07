@@ -2,6 +2,8 @@
 status: accepted
 date: 2026-10-29
 decision-makers: Maxence Maisonnat
+governs:
+  - web/components/get-started.tsx
 ---
 
 # Get started dismissal stays on this computer

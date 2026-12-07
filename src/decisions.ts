@@ -28,6 +28,8 @@ export function parseRecord(file: string, text: string): DecisionRecord {
 		decisionMakers: names(fields["decision-makers"]),
 		supersedes: names(fields.supersedes),
 		supersededBy: names(fields["superseded-by"]),
+		governs: names(fields.governs),
+		coexists: names(fields.coexists),
 		body: (heading ? rest.slice(heading.index + heading[0].length) : rest).trim(),
 	};
 }

@@ -2,6 +2,8 @@
 status: accepted
 date: 2026-12-07
 decision-makers: Maxence Maisonnat
+governs:
+  - desktop/*.ts
 supersedes:
   - 2026-10-20-the-desktop-shell-never-imports-the-server
 ---

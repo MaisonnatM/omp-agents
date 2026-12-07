@@ -2,6 +2,8 @@
 status: accepted
 date: 2026-10-28
 decision-makers: agent
+governs:
+  - web/prompt-attachments-model.ts
 ---
 
 # A long paste attaches as a text file

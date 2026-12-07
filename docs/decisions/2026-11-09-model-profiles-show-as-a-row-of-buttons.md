@@ -2,6 +2,8 @@
 status: accepted
 date: 2026-11-09
 decision-makers: agent
+governs:
+  - web/components/settings/routing-tab.tsx
 ---
 
 # Model profiles show as a row of buttons

@@ -2,6 +2,8 @@
 status: accepted
 date: 2026-11-04
 decision-makers: agent
+governs:
+  - web/worktree-removals.ts
 ---
 
 # Remove worktrees through a background queue like Rebase behind

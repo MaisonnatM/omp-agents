@@ -2,6 +2,12 @@
 status: accepted
 date: 2026-10-22
 decision-makers: Maxence Maisonnat
+governs:
+  - web/components/pull-requests/pr-details/summary.tsx
+  - web/components/pull-requests/pr-details/stack.tsx
+  - web/components/pull-requests/pr-markdown.tsx
+  - web/components/pull-requests/pr-markdown.logic.ts
+  - src/github-media.ts
 ---
 
 # Pull request Summary uses T3's sections without changing transcript Markdown

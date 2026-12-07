@@ -2,6 +2,8 @@
 status: accepted
 date: 2026-11-25
 decision-makers: Maxence Maisonnat, agent
+governs:
+  - src/process-census.ts
 ---
 
 # A session owns the servers it detached

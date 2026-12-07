@@ -2,6 +2,8 @@
 status: accepted
 date: 2026-11-08
 decision-makers: agent
+governs:
+  - scripts/token-audit/model-replay.ts
 ---
 
 # Sandbox model replays and cut their GitHub access

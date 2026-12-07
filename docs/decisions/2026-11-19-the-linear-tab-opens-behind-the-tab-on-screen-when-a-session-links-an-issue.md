@@ -2,6 +2,9 @@
 status: accepted
 date: 2026-11-19
 decision-makers: Maxence, agent
+governs:
+  - web/details-tabs.ts
+  - web/components/session-details.tsx
 ---
 
 # The Linear tab opens behind the tab on screen when a session links an issue

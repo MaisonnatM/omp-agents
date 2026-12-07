@@ -2,6 +2,8 @@
 status: accepted
 date: 2026-11-19
 decision-makers: user, agent
+governs:
+  - web/components/memory/**
 ---
 
 # The Memory page has no omp memory tab and opens on all projects

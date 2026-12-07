@@ -2,6 +2,9 @@
 status: accepted
 date: 2026-11-02
 decision-makers: agent
+governs:
+  - web/storage.ts
+  - src/shared/storage.ts
 ---
 
 # Keep native archive selection in Storage

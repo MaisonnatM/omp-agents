@@ -2,6 +2,9 @@
 status: accepted
 date: 2026-11-23
 decision-makers: Maxence Maisonnat
+governs:
+  - templates/omp/agent/extensions/ship/**
+  - templates/omp/ship-outputs.test.ts
 ---
 
 # /ship stages hand typed outputs forward and check before creating

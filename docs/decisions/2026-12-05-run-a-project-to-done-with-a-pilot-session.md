@@ -2,6 +2,9 @@
 status: accepted
 date: 2026-12-05
 decision-makers: Maxence
+governs:
+  - src/server/project-pilot.ts
+  - src/server/pilot-ends.ts
 ---
 
 # Run a project to done with a Pilot session

@@ -131,7 +131,9 @@ export function parseDoc(text: string): MemoryDoc {
 	if (typeof entries !== "object" || entries === null) throw new Error("memory.json has no memories object");
 	const memories: Record<Slug, Memory> = {};
 	for (const [slug, value] of Object.entries(entries)) {
-		const { kind, line, body, source, updated }: Partial<Record<keyof Memory, unknown>> = value ?? {};
+		const { line, body, source, updated }: Partial<Record<keyof Memory, unknown>> = value ?? {};
+		// Memory once held a `decision` kind; product decisions now live in docs/decisions, and an old one reads as a fact.
+		const kind = value?.kind === "decision" ? "fact" : value?.kind;
 		if (!isSlug(slug) || !isKind(kind) || typeof line !== "string" || typeof body !== "string" || typeof source !== "string" || typeof updated !== "string") {
 			throw new Error(`memory.json holds a malformed memory ${JSON.stringify(slug)}`);
 		}

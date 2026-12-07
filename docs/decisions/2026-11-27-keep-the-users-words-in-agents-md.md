@@ -2,6 +2,9 @@
 status: accepted
 date: 2026-11-27
 decision-makers: Maxence Maisonnat
+governs:
+  - templates/omp/agent/AGENTS.md
+  - templates/omp/agent/scripts/user-prompts.py
 ---
 
 # Keep the user's words in AGENTS.md

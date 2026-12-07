@@ -2,6 +2,8 @@
 status: accepted
 date: 2026-11-03
 decision-makers: agent
+governs:
+  - src/server/private-sessions.ts
 ---
 
 # A private session lives in its own directory until its omp stops

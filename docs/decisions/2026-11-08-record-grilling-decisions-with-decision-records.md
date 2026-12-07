@@ -2,6 +2,8 @@
 status: accepted
 date: 2026-11-08
 decision-makers: Maxence Maisonnat, agent
+governs:
+  - templates/omp/agent/skills/domain-modeling/**
 ---
 
 # Record grilling decisions with decision-records

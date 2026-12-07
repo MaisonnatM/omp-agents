@@ -2,6 +2,9 @@
 status: accepted
 date: 2026-12-07
 decision-makers: Maxence Maisonnat
+governs:
+  - web/routing.ts
+  - web/use-sidebar-tab.ts
 supersedes:
   - 2026-10-28-settings-reopens-the-last-section-this-browser-remembers
 ---

@@ -2,6 +2,8 @@
 status: accepted
 date: 2026-11-05
 decision-makers: Maxence Maisonnat
+governs:
+  - web/model-menu.ts
 ---
 
 # API credits models show beside Anthropic

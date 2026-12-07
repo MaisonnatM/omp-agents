@@ -2,6 +2,9 @@
 status: accepted
 date: 2026-11-30
 decision-makers: Maxence Maisonnat
+governs:
+  - src/routines.ts
+  - web/components/routines/**
 supersedes: 2026-11-27-a-copied-routine-follows-its-template-until-detached
 ---
 

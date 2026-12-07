@@ -2,6 +2,9 @@
 status: accepted
 date: 2026-11-06
 decision-makers: agent
+governs:
+  - src/omp/usage.ts
+  - src/usage.ts
 ---
 
 # Keep CLI quotas and supplement Claude raw billing

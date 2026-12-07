@@ -2,6 +2,8 @@
 status: accepted
 date: 2026-12-07
 decision-makers: Maxence Maisonnat
+governs:
+  - web/components/roster.tsx
 supersedes:
   - 2026-11-24-sessions-waiting-on-ci-get-a-group-in-their-workspace
 ---
