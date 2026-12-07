@@ -10,7 +10,7 @@ import { GhRunner } from "./github/runner";
 import { descriptionSnapshot, editDescription } from "./github/description";
 import { baseRefs, batchRefusal, checkedCheckout, ciLocal, contractSourceRefusal, declaredChecks, isCheckCommand, parseBranchLog, planBrief, plannedTestEdits, pushRefusal, repoRelative, scopeRefusal, testFirstRefusal, toolRuns, VERIFIED_STAGES, verificationRefusal, withRejected } from "./ship/checks";
 import { appendTrace, bugbotRefusal, FIX_BUDGET, isFixWork, liveSummary, PR_QUERY, parsePr, REPLY_PUSH_REFUSAL, renderLines, report, settleFixes, type Spent, STALL_ROUNDS, startFix, statusText } from "./ship/live";
-import { authDiagnosis, checkoutReader, dotenvFiles, FAST_PATH, ghPr, opensLivePr, otherOwner, prSelector, publishBlocker, reviewsBefore, reviewsOf, selectorOwner } from "./ship/publish";
+import { authDiagnosis, checkoutReader, dotenvFiles, FAST_PATH, gateBypass, ghPr, opensLivePr, otherOwner, prSelector, publishBlocker, reviewsBefore, reviewsOf, selectorOwner } from "./ship/publish";
 import { seenOnScreen, uiFilesOf, unseenRefusal } from "./ship/screen";
 import { byReview, type Contract, isReviewStage, LABEL, LIVE_WORK, type LiveWork, missingOutput, NEEDS_CURRENT_STATUS, type Post, prOfUrl, REVIEW_STAGES, REVIEWS, type ShipState, STAGES, type Stage, type StageOutputs, VERDICTS, withFastPath, withPost } from "./ship/stages";
 
@@ -327,6 +327,8 @@ export default function ship(pi: ExtensionAPI) {
 			if (opensLivePr(words)) {
 				return { block: true, reason: "Blocked: open PRs as drafts (`gh pr create --draft`). A PR goes live only after the ready gate, and after each review its changed files call for." };
 			}
+			const bypass = gateBypass(words);
+			if (bypass) return { block: true, reason: bypass };
 			const review = ghPr(words, "review");
 			if (review && !(ctx.hasUI && (await ctx.ui.confirm("Send GitHub review?", `Post \`${words.join(" ")}\` to GitHub, where the PR's author and reviewers see it?`)))) {
 				return { block: true, reason: "Blocked: the operator did not approve sending this GitHub review." };

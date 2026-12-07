@@ -479,3 +479,15 @@ describe("the not-seen-on-screen gate", () => {
 		expect(extension.unseenRefusal("draft_pr is not recorded", extension.uiFilesOf(undefined, ["web/a.tsx"]))).toBeUndefined();
 	});
 });
+
+describe("ship gate bypasses", async () => {
+	const { gateBypass }: { gateBypass(words: string[]): string | undefined } = await import(join(import.meta.dir, "agent/extensions/ship/publish.ts"));
+	const bypass = (line: string): (string | undefined)[] => commands(line).map(gateBypass);
+
+	test("an admin merge and the GraphQL ready mutation are refused, a plain or auto merge is not", () => {
+		expect(bypass("cd x && gh pr merge 7 -R me/app --squash --admin")[1]).toContain("--admin");
+		expect(bypass(`gh api graphql -f query='mutation{markPullRequestReadyForReview(input:{pullRequestId:"X"}){clientMutationId}}'`)[0]).toContain("ship gate");
+		expect(bypass("gh pr merge 7 -R me/app --squash --auto")).toEqual([undefined]);
+		expect(bypass("rg markPullRequestReadyForReview src")).toEqual([undefined]);
+	});
+});
