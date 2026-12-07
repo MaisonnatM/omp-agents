@@ -116,7 +116,8 @@ function inboxWait(host: RosterHost): Wait | null {
 
 /**
  * Every item waiting on you among `hosts`, the live sessions, `repos`, the pull request list, and `programs`, the
- * records programs outside the dashboard report, in rank order, newest first within a rank. A pull request is yours
+ * records programs outside the dashboard report: sessions and programs before pull requests, each in rank order, newest
+ * first within a rank. A pull request is yours
  * when it sits in **Your move**, as its list shows it, and no live session works on it: that session's own row speaks
  * for it. A finished turn stays once read, until Done or the next turn. A program shows while it is blocked, failed, or
  * done, dated by its last report. `seenAt` says when a question or a bare wait was first seen, which the roster does
@@ -143,7 +144,7 @@ export function inboxItems(hosts: RosterHost[], repos: readonly RepoPullRequests
 		items.push({ kind: "session", key, host, wait, pr, since: wait.kind === "turn" ? wait.turn.at : seenAt(key) });
 	}
 	for (const record of programs) if (isProgramWait(record)) items.push({ kind: "program", key: `program:${record.id}/${record.state}`, record, since: record.at });
-	return items.sort((a, b) => rankOf(a) - rankOf(b) || b.since - a.since);
+	return items.sort((a, b) => Number(a.kind === "pull-request") - Number(b.kind === "pull-request") || rankOf(a) - rankOf(b) || b.since - a.since);
 }
 
 /** `items` less the ones `marks` marks done or, unless `withSnoozed`, snoozes past `now`. */
