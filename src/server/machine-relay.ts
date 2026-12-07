@@ -62,6 +62,7 @@ export function remoteMessage(msg: ClientMsg): Relayed | null {
 			return scope.kind === "live" ? relayed(scope.view.instanceId, instanceId => ({ ...msg, scope: { kind: "live", view: { ...scope.view, instanceId } } })) : null;
 		}
 		case "flush":
+		case "wake":
 		case "edit-prompt":
 		case "end":
 		case "read":

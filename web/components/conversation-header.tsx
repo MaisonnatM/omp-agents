@@ -5,7 +5,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Tooltip } from "@/components/ui/tooltip";
 import { PrivateChip } from "./private-chip";
-import { age, CONFIRM_PRIVATE_END, hostLabel, PRIVATE_NOTE } from "../labels";
+import { age, ASLEEP_STATUS, CONFIRM_PRIVATE_END, hostLabel, PRIVATE_NOTE } from "../labels";
 import { isPrivateHost } from "../sessions";
 import { useInlineConfirm } from "../use-inline-confirm";
 import { useMinute } from "../use-minute";
@@ -37,7 +37,7 @@ interface ConversationHeaderProps {
 
 /**
  * A live session's title, which a session this dashboard runs renames when clicked, or a subagent's trail, `title / subagent` with its agent type as a badge, whose title opens its session;
- * the connection status; its directory in Cursor;
+ * the connection status, or that the session is asleep with **Wake now**; its directory in Cursor;
  * and End session, which shows it is ending until the server answers, though the session may leave the roster before then.
  * A private session shows a lock, and its End, which deletes it, asks for a second click.
  */
@@ -46,13 +46,16 @@ export function ConversationHeader({ view, subject, onEnd, actions, titleAction 
 	const { open, request, editGoal } = useDashboardActions();
 	const ending = useDashboardStatus().ending.has(view.instanceId);
 	const machine = shown?.machine ?? null;
+	const asleep = subject.kind === "session" && live && !!host?.asleep;
 	const status = ending
 		? "Archiving…"
-		: phase.phase === "live" || machine?.lastSeenAt
-			? undefined
-			: phase.phase === "connecting"
-				? CONTROL_LABEL.connecting
-				: `${CONTROL_LABEL[phase.phase]} · ${phase.reason}`;
+		: asleep
+			? ASLEEP_STATUS
+			: phase.phase === "live" || machine?.lastSeenAt
+				? undefined
+				: phase.phase === "connecting"
+					? CONTROL_LABEL.connecting
+					: `${CONTROL_LABEL[phase.phase]} · ${phase.reason}`;
 	// A paired machine's session archives on that machine's own dashboard, as in the Inbox.
 	const endable = machine ? null : live && host ? host : ending ? shown : null;
 	const isPrivate = isPrivateHost(shown);
@@ -108,6 +111,13 @@ export function ConversationHeader({ view, subject, onEnd, actions, titleAction 
 				</Tooltip>
 			)}
 			{goalSet && goal}
+			{asleep && (
+				<Tooltip content="Sends its first message now, though memory is still short." side="bottom">
+					<Button variant="ghost" size="compact" onClick={() => void request({ t: "wake", instanceId: view.instanceId })}>
+						Wake now
+					</Button>
+				</Tooltip>
+			)}
 			{subject.kind === "session" && endable && (
 				<Tooltip
 					content={
