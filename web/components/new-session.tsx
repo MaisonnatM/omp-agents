@@ -366,11 +366,18 @@ export function NewSession({ cwd, workspaces, launch, connected, completions, on
 						{error}
 					</p>
 				)}
+				{/* The welcome and the composer sit together in the middle. When a long draft leaves no room, the welcome hides whole rather than cut mid-line, then the body scrolls, so the header and the composer's buttons stay in view. */}
 				<div className="relative isolate flex min-h-0 flex-1 flex-col">
 					<NewSessionBackdrop />
-					<NewSessionWelcome folder={name} machine={place.machine?.name ?? null} isPrivate={isPrivate} />
-					{/* The pickers sit inside the composer, so a pick hands the focus back to its text box. */}
-					{composer}
+					<div className="flex min-h-0 flex-1 flex-col overflow-y-auto py-6">
+						{/* A column that wraps: the empty first item holds the first column, so a welcome taller than the room left wraps into a second column, which the clip hides. */}
+						<div className="mt-auto flex min-h-0 flex-col flex-wrap overflow-hidden">
+							<div className="w-full" />
+							<NewSessionWelcome folder={name} machine={place.machine?.name ?? null} isPrivate={isPrivate} />
+						</div>
+						{/* The pickers sit inside the composer, so a pick hands the focus back to its text box. */}
+						<div className="mb-auto shrink-0">{composer}</div>
+					</div>
 				</div>
 			</FormDialog>
 		);
@@ -514,10 +521,10 @@ function ProjectPill({ name, onDrop, disabled }: { name: string; onDrop: () => v
 	);
 }
 
-/** What the New session dialog says above its composer: the omp mark, then a serif question naming where the work happens, the paired machine included; before a machine's draft has a directory, it asks for one. */
+/** What the New session dialog says above its composer: the omp mark, or a lock for a private draft, then a serif question naming where the work happens, the paired machine included; before a machine's draft has a directory, it asks for one. */
 function NewSessionWelcome({ folder, machine, isPrivate }: { folder: string | null; machine: string | null; isPrivate: boolean }) {
 	return (
-		<div className="m-auto flex w-full max-w-conversation flex-col items-center px-6 py-10 text-center">
+		<div className="mx-auto flex w-full max-w-conversation flex-col items-center px-6 pb-6 text-center">
 			{isPrivate ? <IconLock aria-hidden="true" className="size-7" /> : <AppMark className="size-8" />}
 			<h2 className="mt-5 max-w-lg font-serif text-[2rem] leading-tight font-normal tracking-tight text-balance">
 				{folder === null ? (
@@ -529,7 +536,6 @@ function NewSessionWelcome({ folder, machine, isPrivate }: { folder: string | nu
 					</>
 				)}
 			</h2>
-			{isPrivate && <p className="mt-3 max-w-sm text-sm text-pretty text-muted-foreground">{PRIVATE_NOTE}</p>}
 		</div>
 	);
 }
