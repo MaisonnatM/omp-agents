@@ -15,8 +15,7 @@ Ship reads the server at the port its server lock publishes, with the dashboard'
 
 ## Confirmation
 
-`src/server/ship-status-routes.test.ts` checks the route and ship's client together: polls of one PR share one GitHub read, a fresh read asks again, and a GitHub refusal reaches ship as a failure.
-`templates/omp/extensions.test.ts` checks that ship with a dashboard running sends no `gh api graphql` and asks for a fresh read only to put the PR live.
+`src/server/ship-status-routes.test.ts` checks the route and ship's client together: polls of one PR share one GitHub read, a fresh read asks again, a GitHub refusal reaches ship as a failure, and a dashboard that no longer listens sends ship back to GitHub itself.
 
 ## Revisit when
 

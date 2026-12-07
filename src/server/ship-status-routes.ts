@@ -1,3 +1,5 @@
+/** The route ship sessions read their PR's status from, so the dashboard reads each PR from GitHub once for all of them. */
+
 import { SHIP_STATUS_PATH } from "../../templates/omp/agent/extensions/ship/status-source";
 import type { ShipStatusRead } from "../ship-status";
 import { answer, checked } from "./http";
