@@ -18,6 +18,7 @@ import {
 	type PullRequestDisplay,
 	type PullRequestFilter,
 	repoOptions,
+	showsEverySection,
 	VIEW_PRESETS,
 	viewOf,
 } from "../../pull-requests-filter";
@@ -50,7 +51,7 @@ function useFilterFields(pulls: PullRequests, filter: PullRequestFilter, onFilte
 			options: sectionTitles(order).map(title => ({ key: title, label: title })),
 			checked: filter.sections,
 			onChecked: sections => set({ sections: atLeastOneSection(sections, filter.sections) }),
-			active: filter.sections.size < EVERY_SECTION.size,
+			active: !showsEverySection(filter.sections),
 			clear: () => set({ sections: EVERY_SECTION }),
 			// The last shown section stays on, since the list always shows a section.
 			disabled: title => filter.sections.size === 1 && filter.sections.has(title),

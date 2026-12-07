@@ -341,7 +341,7 @@ describe("pull request order", () => {
 		const prs = [pr(1, { review: "approved" }), pr(2), pr(3, { state: "merged" })];
 		const sections = pullRequestSections(prs, order({ sections: ["Recently merged", "Gone section", "Waiting on others"] }), noAgent);
 		expect(sections.map(section => section.title)).toEqual(["Recently merged", "Waiting on others", "Approved"]);
-		expect(sectionTitles(order({ sections: ["Recently merged"] }))).toEqual(["Recently merged", "Your move", "Agent on it", "Approved", "Waiting on others", "Drafts"]);
+		expect(sectionTitles(order({ sections: ["Recently merged"] }))).toEqual(["Recently merged", "Open", "Your move", "Agent on it", "Approved", "Waiting on others", "Drafts"]);
 		const repos = ["a", "b", "c"].map(repo => ({ owner: "acme", repo }));
 		expect(orderedRepos(repos, order({ repos: ["acme/c", "acme/gone", "acme/a"] })).map(({ repo }) => repo)).toEqual(["c", "a", "b"]);
 	});
