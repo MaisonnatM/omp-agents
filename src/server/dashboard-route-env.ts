@@ -17,6 +17,8 @@ import type { Broadcasts } from "./broadcasts";
 import { startDevServer } from "./dev-server";
 import type { Guards } from "./http";
 import type { IsolationSweep } from "./isolation-sweep";
+import { heavyDir } from "./heavy-focus";
+import { readHeavyQueue } from "./heavy-queue";
 import type { ListRegistry } from "./list-registry";
 import type { LiveSessions } from "./live-sessions";
 import type { MergeQueue } from "./merge-queue";
@@ -160,7 +162,7 @@ export function dashboardRouteEnv(parts: DashboardRouteParts, guards: Guards, bu
 			stop: ({ instanceId, id }) => processWatch.stop(instanceId, id),
 			resources: async () => {
 				const view = await processWatch.view();
-				return { ...view, waiting: view.holds === null ? [] : parts.waiting() };
+				return { ...view, waiting: view.holds === null ? [] : parts.waiting(), heavy: readHeavyQueue(heavyDir()) };
 			},
 			history: hours => resourceHistory.read(hours),
 			startServer: async instanceId => {

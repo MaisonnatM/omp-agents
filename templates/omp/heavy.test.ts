@@ -58,12 +58,17 @@ async function started(stdout: ReadableStream<Uint8Array>): Promise<void> {
 	expect(new TextDecoder().decode(value)).toBe("started\n");
 }
 
-test("with one slot, a second heavy command waits for the first and says it is queued", async () => {
+test("with one slot, a second heavy command waits for the first, says it is queued, and keeps a wait file meanwhile", async () => {
 	const dir = scratch();
 	const first = heavy(dir, 1, "a");
 	await started(first.stdout);
 	const second = heavy(dir, 1, "b");
+	const waitFile = join(dir, "slots", `wait-${second.pid}`);
+	// heavy.py is a separate process that signals nothing when it writes the file, so the test polls the disk.
+	for (let tries = 0; !existsSync(waitFile) && tries < 40; tries++) await Bun.sleep(20);
+	expect(JSON.parse(readFileSync(waitFile, "utf8"))).toEqual({ label: expect.stringContaining("echo start b"), since: expect.any(Number), why: "all 1 heavy slots are busy", foreground: false });
 	expect(await Promise.all([first.exited, second.exited])).toEqual([0, 0]);
+	expect(existsSync(waitFile)).toBe(false);
 	expect(logLines(dir)).toEqual(["start a", "end a", "start b", "end b"]);
 	const waited = await new Response(second.stderr).text();
 	expect(waited).toContain("heavy: queued, all 1 heavy slots are busy");
