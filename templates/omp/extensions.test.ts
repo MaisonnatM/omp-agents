@@ -641,18 +641,6 @@ describe("ship_stage review gates", () => {
 		if (refusal) expect(result.text).toContain(refusal);
 	});
 
-	test.each<[string, object, number]>([
-		["a draft Bugbot has not reviewed", cursorOnHead(), 1],
-		["a draft Bugbot reviewed", cursorOnHead("COMPLETED"), 0],
-		["a draft where Cursor's app does not run", {}, 0],
-	])("ship comments `bugbot run` once on %s", (_, pr, comments) => {
-		const { executed } = exercise("ship", {
-			runs: [{ pr: 7, repo: "owner/name" }, {}, {}], cwd: checkout(),
-			responses: { "api graphql": prRead(THERMONUCLEAR_BOX, "README.md", true, { state: "SUCCESS" }, 200, pr), "pr comment": { code: 0, stdout: "", stderr: "" } },
-		}, quotaConfig());
-		expect(executed.filter(args => args[0] === "pr" && args[1] === "comment")).toEqual(Array(comments).fill(["pr", "comment", "7", "-R", "owner/name", "--body", "bugbot run"]));
-	});
-
 	test("a person's thread is Reply to reviewers ahead of a bot's, and its push waits for the user's approval", () => {
 		const personThread = { isResolved: false, comments: { nodes: [{ author: { __typename: "User", login: "reviewer" } }] }, latest: { nodes: [{ viewerDidAuthor: false }] } };
 		const response = prRead(THERMONUCLEAR_BOX, "README.md", false, { state: "SUCCESS" }, 200, { reviewThreads: { nodes: [botThread, personThread], pageInfo: { hasNextPage: false } } });

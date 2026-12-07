@@ -5,7 +5,7 @@ The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-12-07
 
-- The ship workflow now asks Bugbot to review a draft pull request itself, once when the draft opens and again after a push only when Bugbot has not reviewed the new commit, so sessions no longer post `bugbot run` comments on their own.
+- The ship workflow now asks Bugbot to review a draft pull request itself, once when the draft opens and again after a push only when Bugbot has not reviewed the new commit, so sessions no longer comment to start Bugbot on their own.
 - The ship skill is now a short overview; each stage's full instructions come from the ship status, so a session reads them once per stage instead of rereading the whole skill.
 - Settings › Workspaces now lets you change the order of your workspaces: drag one, or use its up and down arrows. The workspace picker and the directory pickers list them in that order, and so does the sidebar, which still shows workspaces with sessions first.
 - Every session is now stopped from merging a pull request with the admin override or marking one ready through GitHub's API, the two ways agents got around the ship workflow's reviews and ready gate.
