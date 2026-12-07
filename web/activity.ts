@@ -173,7 +173,6 @@ export function listenForControls(doc: Pick<Document, "addEventListener" | "remo
 const TAB_VIEWS = {
 	inbox: [{ key: "inbox", label: "Inbox" }],
 	board: [{ key: "board", label: "Board" }],
-	pipeline: [{ key: "pipeline", label: "Pipeline" }],
 	"pull-requests": [
 		{ key: "pull-requests", label: "Pull requests" },
 		{ key: "pull-requests/item", label: "A pull request" },
@@ -230,7 +229,6 @@ function pageView(page: Page): ViewKey {
 			return page.id === null ? "scheduled" : "scheduled/item";
 		case "inbox":
 		case "board":
-		case "pipeline":
 		case "notifications":
 		case "get-started":
 			return page.kind;

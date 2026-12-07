@@ -55,7 +55,6 @@ export type ShortcutId =
 	| "focusComposer"
 	| "inbox"
 	| "board"
-	| "pipeline"
 	| "pull-requests"
 	| "routines"
 	| "sessions"
@@ -154,7 +153,6 @@ export interface Shortcut {
 const TAB_GO_TO = {
 	inbox: { label: "Go to the Inbox", command: "Go to inbox", keys: [{ goTo: "i" }] },
 	board: { label: "Go to the Board", command: "Go to board", keys: [{ goTo: "b" }] },
-	pipeline: { label: "Go to the Pipeline", command: "Go to pipeline", keys: [] },
 	"pull-requests": { label: "Go to Pull requests", command: "Go to pull requests", keys: [] },
 	routines: { label: "Go to Routines", command: "Go to routines", keys: [{ goTo: "t" }] },
 } satisfies { [T in Exclude<SidebarTab, WebModuleId>]: Pick<Shortcut, "label" | "command" | "keys"> };

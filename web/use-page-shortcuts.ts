@@ -112,7 +112,6 @@ export function usePageShortcuts(input: PageShortcutInput): ReadonlySet<Shortcut
 			forward: () => goInHistory(1),
 			inbox: goToTab("inbox"),
 			board: goToTab("board"),
-			pipeline: goToTab("pipeline"),
 			"pull-requests": () => {
 				const { page } = latest.current;
 				// The Pull requests page lists the pull requests itself; its shortcut then has nothing to open.

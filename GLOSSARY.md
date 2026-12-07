@@ -141,11 +141,6 @@ The page, at `#board`, that shows every running session of every Workspace at a 
 It only shows and opens sessions; the Inbox is where you answer and clear what waits on you.
 _Avoid_: Kanban, overview, herd view
 
-**Pipeline**:
-The page, at `#pipeline`, that shows every running session with a /ship run as a card holding the row of its stages (see **Ship stage**), the furthest first.
-An orange bracket under the row marks each time the run went back to an earlier stage, with how many times and the live work it went back for.
-_Avoid_: Funnel, tracker, kanban
-
 **Ship stage**:
 Where a /ship run is, in order: **Ticket**, **Plan**, **Build**, **Draft PR**, **Interface review**, **Code review**, **Ready check**, **Live**, and **Merged**.
 At **Live** the run can do live work on its pull request: **Rebasing**, **Fixing comments**, **Fixing CI**, or **Reply needed**.

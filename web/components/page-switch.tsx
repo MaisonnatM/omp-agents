@@ -11,7 +11,6 @@ import { ModuleOffPage } from "./module-off-page";
 import { ModulePageView } from "./module-views";
 import { InboxPage } from "./inbox/page";
 import { BoardPage } from "./board/page";
-import { PipelinePage } from "./pipeline/page";
 import { PullRequestsPage } from "./pull-requests/pull-requests-page";
 import { NotificationsPage } from "./notices";
 import { RoutinesPage } from "./routines/routines-page";
@@ -89,8 +88,6 @@ export const PageSwitch = memo(function PageSwitch({
 			return <InboxPage inbox={inbox} hosts={visible.hosts} lastHosts={lastHosts} models={models} workspaces={workspaces} />;
 		case "board":
 			return <BoardPage hosts={hosts} connected={connected} rosterError={rosterError} />;
-		case "pipeline":
-			return <PipelinePage hosts={hosts} connected={connected} rosterError={rosterError} />;
 		case "pull-requests":
 			return <PullRequestsPage hosts={visible.hosts} past={visible.past} route={shown} />;
 		case "routines":
