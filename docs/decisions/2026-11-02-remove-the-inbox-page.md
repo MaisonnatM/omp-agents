@@ -1,5 +1,6 @@
 ---
-status: accepted
+status: superseded
+superseded-by: 2026-12-07-the-inbox-page-lists-what-waits-on-you
 date: 2026-11-02
 decision-makers: user
 ---

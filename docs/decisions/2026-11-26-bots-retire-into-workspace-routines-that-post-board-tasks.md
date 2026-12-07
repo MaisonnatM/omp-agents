@@ -1,5 +1,6 @@
 ---
-status: accepted
+status: superseded
+superseded-by: 2026-12-07-routines-start-a-session-per-run-in-their-workspace
 date: 2026-11-26
 decision-makers: Maxence Maisonnat
 supersedes:

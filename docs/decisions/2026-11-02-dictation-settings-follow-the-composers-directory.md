@@ -1,5 +1,6 @@
 ---
-status: accepted
+status: superseded
+superseded-by: 2026-12-07-dictation-follows-the-composers-directory
 date: 2026-11-02
 decision-makers: agent
 ---

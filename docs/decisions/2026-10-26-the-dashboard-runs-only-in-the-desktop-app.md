@@ -1,5 +1,6 @@
 ---
-status: accepted
+status: superseded
+superseded-by: 2026-12-07-the-dashboard-runs-in-the-desktop-app-and-on-paired-devices
 date: 2026-10-26
 decision-makers: Maxence Maisonnat
 ---

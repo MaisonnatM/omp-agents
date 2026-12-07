@@ -1,5 +1,6 @@
 ---
-status: accepted
+status: superseded
+superseded-by: 2026-12-07-one-server-owns-the-unattended-work-and-the-file-inboxes
 date: 2026-10-20
 decision-makers: Maxence Maisonnat
 ---

@@ -120,19 +120,18 @@ _Avoid_: Onboarding, tour, checklist
 The column down the window's left side: the omp mark and the command menu at its top, the page list, the roster, and at its foot the plan quota and the machine's CPU, memory, and disk.
 _Avoid_: Nav, navigation rail, left panel
 
-**Header tabs**:
-The row across the top of the window, right of the sidebar, that holds Back and Forward, your tabs, and a + that opens a new one.
-Opening a page or session shows it in the tab on screen, and a session another tab shows switches to that tab; × closes a tab, and a drag reorders it; this browser keeps them.
-_Avoid_: Title bar, tab strip, browser tabs
+**Window header**:
+The row across the top of the window, right of the sidebar, that drags the desktop window and holds Back and Forward while the sidebar does not; the window shows one page at a time, and Back and Forward walk its own history.
+_Avoid_: Title bar, header tabs (removed), tab strip
 
 **Roster**:
 The sessions of the selected Workspace, as the sidebar lists them: its running, interrupted, and pinned sessions, and the ended ones under **Past**.
 _Avoid_: Session list
 
 **Inbox**:
-The page, at `#inbox`, that lists what waits on you: sessions that ask you something, wait for your next message, or finished a turn you have not read, and the pull requests where it is your move.
-A pull request whose session asks about it shows once, on that session's row.
-**Filter** narrows the list by type, status, and Workspace or repository; a row's actions, shown while you point at it, archive its session or act on its pull request.
+The page, at `#inbox`, that lists what waits on you, ranked by what it waits on: sessions that ask you something, wait for your next message, or finished a turn you have not read, the pull requests in **Your move**, and the programs outside the dashboard that are blocked, failed, or done.
+The list sits on the left and a reader on the right, which shows the open item's conversation or pull request; a pull request a session works on folds into that session's row.
+**Filter** narrows the list by type, status, Workspace or repository, and read state; **Display** adds the snoozed items or puts the unread first; a row's actions, shown while you point at it, archive its session, clear a program, or act on its pull request.
 **Done** takes an item out until it waits on something new, and reads a finished turn; **Snooze** hides it for an hour; both stay in this browser.
 _Avoid_: Queue, triage, to-do list
 
@@ -158,7 +157,7 @@ A repository's main checkout, or a directory outside git, that sessions run in, 
 _Avoid_: repo, folder
 
 **General workspace**:
-The Workspace named `general`, backed by `~/code`, where every session that ran in a home folder directory outside every repository, such as `~`, `~/code`, or `~/tmp`, counts; routines marked "Add to every new Workspace" are not copied into it.
+The Workspace named `general`, backed by `~/code`, where every session that ran in a home folder directory outside every repository, such as `~`, `~/code`, or `~/tmp`, counts.
 _Avoid_: misc workspace
 
 **Project code**:
@@ -207,8 +206,7 @@ _Avoid_: Device (see **Paired phone**), device preset, viewport, breakpoint
 **Routine**:
 A task a Workspace does on its schedules, its triggers, or both: each run starts a new session there with the routine's message.
 Its task is a message, or a shell command whose report the session gets with the message.
-Every routine belongs to one Workspace.
-A routine marked "Add to every new Workspace" is copied into each Workspace you start working in, and each copy is its own routine.
+Every routine belongs to the one Workspace whose **Routines** tab, or whose session, made it, and stays there.
 _Avoid_: Cron job, automation
 
 **Trigger**:

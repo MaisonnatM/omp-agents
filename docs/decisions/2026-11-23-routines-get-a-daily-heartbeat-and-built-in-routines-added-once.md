@@ -1,5 +1,6 @@
 ---
-status: accepted
+status: superseded
+superseded-by: 2026-12-07-the-routine-heartbeat-lists-only-errored-runs
 date: 2026-11-23
 decision-makers: agent
 ---

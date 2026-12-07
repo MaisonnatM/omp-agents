@@ -1,5 +1,6 @@
 ---
-status: accepted
+status: superseded
+superseded-by: 2026-12-07-the-modules-are-sport-memory-and-projects
 date: 2026-11-13
 decision-makers: Maxence
 ---

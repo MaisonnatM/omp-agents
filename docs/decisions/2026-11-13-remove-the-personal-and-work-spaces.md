@@ -1,5 +1,6 @@
 ---
-status: accepted
+status: superseded
+superseded-by: 2026-12-07-one-space-and-sessions-load-sport-while-its-module-is-on
 date: 2026-11-13
 decision-makers: Maxence
 supersedes:

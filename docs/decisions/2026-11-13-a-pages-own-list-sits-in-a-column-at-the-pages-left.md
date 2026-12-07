@@ -1,5 +1,6 @@
 ---
-status: accepted
+status: superseded
+superseded-by: 2026-12-07-the-list-column-holds-settings-and-the-module-pages-lists
 date: 2026-11-13
 decision-makers: Maxence
 supersedes:

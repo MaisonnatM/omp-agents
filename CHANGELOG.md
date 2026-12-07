@@ -5,6 +5,7 @@ The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-12-07
 
+- The decision records no longer contradict each other or the app: 44 out-of-date records are now marked replaced or retired, with new records for how things work today, and the glossary and keyboard shortcuts page drop the removed header tabs.
 - In the sidebar, a project now folds: hover its flag and click the chevron; the dashboard remembers it. Its name still opens the project.
 - The + beside a workspace in the sidebar now starts a new session in that workspace, in place of a new project; New project stays on the Projects page.
 - The Inbox now lists sessions before pull requests.

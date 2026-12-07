@@ -1,5 +1,6 @@
 ---
-status: accepted
+status: superseded
+superseded-by: 2026-12-07-the-browser-embeds-the-sessions-app-in-a-webview
 date: 2026-10-28
 decision-makers: agent
 ---

@@ -1,5 +1,6 @@
 ---
-status: accepted
+status: superseded
+superseded-by: 2026-12-07-bare-settings-opens-preferences
 date: 2026-10-28
 decision-makers: agent
 ---

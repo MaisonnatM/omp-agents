@@ -1,5 +1,6 @@
 ---
-status: accepted
+status: superseded
+superseded-by: 2026-12-07-a-session-ends-on-its-own-only-at-the-idle-hours-or-a-discard
 date: 2026-11-16
 decision-makers: Maxence Maisonnat, agent
 ---

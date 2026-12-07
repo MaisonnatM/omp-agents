@@ -1,5 +1,6 @@
 ---
-status: accepted
+status: superseded
+superseded-by: 2026-12-07-command-routines-start-a-session-on-failures-or-changed-output
 date: 2026-11-04
 decision-makers: agent
 ---

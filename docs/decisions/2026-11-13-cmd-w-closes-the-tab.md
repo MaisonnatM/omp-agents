@@ -1,5 +1,6 @@
 ---
-status: accepted
+status: superseded
+superseded-by: 2026-12-07-shortcuts-follow-capys-keys-without-header-tabs
 date: 2026-11-13
 decision-makers: Maxence Maisonnat
 supersedes: 2026-10-30-end-a-session-with-cmd-w

@@ -1,5 +1,6 @@
 ---
-status: accepted
+status: superseded
+superseded-by: 2026-12-07-plan-quota-sits-in-the-headers-usage-menu-and-the-window-shows-no-machine-load
 date: 2026-11-02
 decision-makers: Maxence
 ---

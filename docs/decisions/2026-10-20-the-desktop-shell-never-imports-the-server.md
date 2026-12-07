@@ -1,5 +1,6 @@
 ---
-status: accepted
+status: superseded
+superseded-by: 2026-12-07-the-desktop-shell-imports-only-server-modules-node-can-run
 date: 2026-10-20
 decision-makers: Maxence Maisonnat
 ---

@@ -1,5 +1,6 @@
 ---
-status: accepted
+status: superseded
+superseded-by: 2026-12-07-editing-subagents-name-the-worktree-and-the-guard-answers-applies-where-omp-asks
 date: 2026-11-06
 decision-makers: Maxence Maisonnat
 ---

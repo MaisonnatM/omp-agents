@@ -1,5 +1,6 @@
 ---
-status: accepted
+status: superseded
+superseded-by: 2026-12-07-yampa-eval-prompts-add-the-pull-requests-scrubbed-description
 date: 2026-11-23
 decision-makers: Maxence Maisonnat
 ---

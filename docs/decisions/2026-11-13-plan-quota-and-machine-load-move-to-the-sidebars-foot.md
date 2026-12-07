@@ -1,5 +1,6 @@
 ---
-status: accepted
+status: superseded
+superseded-by: 2026-12-07-plan-quota-sits-in-the-headers-usage-menu-and-the-window-shows-no-machine-load
 date: 2026-11-13
 decision-makers: Maxence Maisonnat
 supersedes: 2026-11-09-on-a-phone-the-sidebars-float-closed-and-leave-no-rail
