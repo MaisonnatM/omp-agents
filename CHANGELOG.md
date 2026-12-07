@@ -3,6 +3,10 @@
 Each update to omp-agents adds a few lines here, newest first, in everyday words.
 The dashboard shows the same lines in Settings › What's new.
 
+## 2026-12-07
+
+- A working session no longer shows a grey pulsing dot beside its title in the sidebar, so a row with no dot is a running session.
+
 ## 2026-12-06
 
 - You can open the new Pipeline page to see every session running /ship as a row of its stages, from ticket to merged.
