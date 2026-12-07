@@ -5,7 +5,7 @@ The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-12-07
 
-- A working session no longer shows a grey pulsing dot beside its title in the sidebar, so a row with no dot is a running session.
+- A working session no longer shows a dot beside its title in the sidebar; a finished session waiting on your next message shows a still grey dot instead.
 
 ## 2026-12-06
 
