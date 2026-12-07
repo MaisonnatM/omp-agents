@@ -43,7 +43,7 @@ describe("Inbox filter", () => {
 });
 
 describe("inboxItems", () => {
-	test("puts questions first, then your pull requests by move, then bare waits, then finished turns, newest first within each", () => {
+	test("puts sessions before pull requests: questions, bare waits, then finished turns, then your pull requests by move, newest first within each", () => {
 		const hosts = [
 			host("turn", "idle", { unread: { at: 60, reply: "Done." } }),
 			host("input", "needs-input"),
@@ -60,7 +60,7 @@ describe("inboxItems", () => {
 			pr(50),
 		);
 		const items = inboxItems(hosts, list, [], seen({ "old-ask/ask/r1": 1, "new-ask/ask/r2": 2, "input/input": 3 }));
-		expect(names(items)).toEqual(["new-ask", "old-ask", "#20", "#10", "#25", "#30", "#40", "input", "turn"]);
+		expect(names(items)).toEqual(["new-ask", "old-ask", "input", "turn", "#20", "#10", "#25", "#30", "#40"]);
 		expect(items.map(item => item.kind === "pull-request" && item.move).filter(Boolean)).toEqual(["review", "review", "merge", "fix-ci", "rebase"]);
 	});
 
