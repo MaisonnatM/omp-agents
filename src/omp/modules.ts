@@ -60,6 +60,7 @@ import type {
 	MemoryBackendModule,
 	MemoryRedactModule,
 	MnemopiConfigModule,
+	MnemopiModule,
 	MnemopiStateModule,
 	SharpshooterPathsModule,
 	SharpshooterQueueModule,
@@ -444,6 +445,8 @@ export const mnemopiConfig = await load<MnemopiConfigModule>(join(srcDir, "mnemo
 export const mnemopiState = await load<MnemopiStateModule>(join(srcDir, "mnemopi", "state.ts"), {
 	getMnemopiScopedBanks: "function",
 	getMnemopiScopedDbPaths: "function",
+});
+export const mnemopiModule = await load<MnemopiModule>(join(srcDir, "mnemopi", "module.ts"), {
 	loadMnemopiCore: "function",
 	loadMnemopi: "function",
 });

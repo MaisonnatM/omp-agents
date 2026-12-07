@@ -5,6 +5,7 @@ The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-12-07
 
+- Behind the scenes: tested with omp 19.4.8.
 - Behind the scenes: while the computer is short of memory and keeps reading data back from its swap, builds and test runs from all sessions now go one at a time instead of four, so they stop slowing each other down.
 - Agents now treat the decision records as the one source of product decisions: each record names the files it covers, an agent that first edits one of those files is told which records to read, and landing refuses a new record that clashes with another or a record whose files are gone.
 - Project memory now keeps facts and lessons only; product decisions go to the decision records.

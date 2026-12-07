@@ -1,5 +1,5 @@
 diff --git a/docs/environment-variables.md b/docs/environment-variables.md
-index 4d35bf5119..de878fde01 100644
+index 4d35bf5..de878fd 100644
 --- a/docs/environment-variables.md
 +++ b/docs/environment-variables.md
 @@ -530,6 +530,7 @@ Shell subprocess filtering is separate (`packages/utils/src/env.ts`): it strips
@@ -11,10 +11,10 @@ index 4d35bf5119..de878fde01 100644
  | `LITELLM_BASE_URL`           | LiteLLM proxy base URL fallback (`http://localhost:4000/v1` if unset); explicit `providers.litellm.baseUrl` / `models.yml` config wins                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
  | `BIFROST_BASE_URL`           | Bifrost gateway base URL fallback (`http://localhost:8080/v1` if unset); explicit `providers.bifrost.baseUrl` / `models.yml` config wins                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 diff --git a/packages/coding-agent/src/modes/rpc/rpc-mode.ts b/packages/coding-agent/src/modes/rpc/rpc-mode.ts
-index 3742dbb4bb..6cc9bb89ea 100644
+index 85614a4..898fd97 100644
 --- a/packages/coding-agent/src/modes/rpc/rpc-mode.ts
 +++ b/packages/coding-agent/src/modes/rpc/rpc-mode.ts
-@@ -1141,8 +1141,8 @@ function parseValueDialogResponse(
+@@ -1163,8 +1163,8 @@ function parseValueDialogResponse(
  	return undefined;
  }
  
@@ -25,7 +25,7 @@ index 3742dbb4bb..6cc9bb89ea 100644
  	if (!raw) return false;
  	const normalized = raw.trim().toLowerCase();
  	return normalized === "1" || normalized === "true" || normalized === "yes" || normalized === "on";
-@@ -1724,7 +1724,9 @@ export async function runRpcMode(session: AgentSession, options: RpcModeOptions
+@@ -1746,7 +1746,9 @@ export async function runRpcMode(session: AgentSession, options: RpcModeOptions
  		if (isRecord(obj) && obj.type === "response" && obj.command === "negotiate_protocol" && obj.success === true)
  			frameEncoder.setProtocolVersion(2);
  	};
@@ -36,7 +36,7 @@ index 3742dbb4bb..6cc9bb89ea 100644
  
  	const success = <T extends RpcCommand["type"]>(
  		id: string | undefined,
-@@ -2651,13 +2653,17 @@ export async function runRpcMode(session: AgentSession, options: RpcModeOptions
+@@ -2711,13 +2713,17 @@ export async function runRpcMode(session: AgentSession, options: RpcModeOptions
  					slowModeScope: session.getSlowModeScope(),
  					usageLimit: session.getUsageLimitState(),
  					messageCount: session.messages.length,
@@ -63,7 +63,7 @@ index 3742dbb4bb..6cc9bb89ea 100644
  				};
 diff --git a/packages/coding-agent/test/rpc-slim-state.test.ts b/packages/coding-agent/test/rpc-slim-state.test.ts
 new file mode 100644
-index 0000000000..0caab20e52
+index 0000000..0caab20
 --- /dev/null
 +++ b/packages/coding-agent/test/rpc-slim-state.test.ts
 @@ -0,0 +1,65 @@

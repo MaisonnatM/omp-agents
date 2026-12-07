@@ -98,6 +98,7 @@ export const OMP_FILES: readonly OmpFile[] = [
 	{ path: "pi-coding-agent/src/memory-backend/index.ts", uses: "`resolveMemoryBackend`, a session's memory backend" },
 	{ path: "pi-coding-agent/src/memory-backend/redact.ts", uses: "`redactMemorySecrets` for new memory text" },
 	{ path: "pi-coding-agent/src/mnemopi/config.ts", uses: "`loadMnemopiConfig`, Mnemopi's banks" },
+	{ path: "pi-coding-agent/src/mnemopi/module.ts", uses: "`loadMnemopiCore` and `loadMnemopi`" },
 	{ path: "pi-coding-agent/src/mnemopi/state.ts", uses: "`getMnemopiScopedBanks` and `getMnemopiScopedDbPaths`" },
 	{ path: "pi-coding-agent/src/modes/rpc/host-tools.ts", uses: "runs a session's host tools as strict tools" },
 	{ path: "pi-coding-agent/src/modes/rpc/rpc-client.ts", uses: "`RpcClient`, the connection to each session" },

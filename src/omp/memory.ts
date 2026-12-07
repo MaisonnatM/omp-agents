@@ -18,6 +18,7 @@ import {
 	memoryBackend,
 	memoryRedact,
 	mnemopiConfig,
+	mnemopiModule,
 	mnemopiState,
 	sharpshooterPaths,
 	sharpshooterQueue,
@@ -88,7 +89,7 @@ export interface MnemopiBank {
  */
 export async function mnemopiBanks(settings: OmpSettingsInstance): Promise<{ config: MnemopiConfig; banks: MnemopiBank[]; sharedBank: string | null }> {
 	const config = mnemopiConfig.loadMnemopiConfig(settings, agentDir);
-	await mnemopiState.loadMnemopiCore();
+	await mnemopiModule.loadMnemopiCore();
 	const paths = mnemopiState.getMnemopiScopedDbPaths(config);
 	const read = new Set([config.retainBank, ...config.recallBanks, ...(config.scoping === "per-project-tagged" ? [config.globalBank] : [])]);
 	const banks = mnemopiState.getMnemopiScopedBanks(config).flatMap((bank, index) => (read.has(bank) && paths[index] ? [{ bank, dbPath: paths[index] }] : []));
@@ -102,7 +103,7 @@ export function mnemopiOps(kind: OmpMemoryEntry["kind"]): OmpMemoryEntryOp[] {
 
 /** Opens `bank` through omp's Mnemopi as omp's session does (`createMemory`, omp mnemopi/state.ts). */
 async function openBank(config: MnemopiConfig, { dbPath, bank }: MnemopiBank): Promise<MnemopiMemory> {
-	const { Mnemopi } = await mnemopiState.loadMnemopi();
+	const { Mnemopi } = await mnemopiModule.loadMnemopi();
 	return new Mnemopi({
 		dbPath,
 		bank,
