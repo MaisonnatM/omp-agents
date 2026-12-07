@@ -9,7 +9,8 @@ by default a third of the CPU cores and at least 1. A slot is an flock on a file
 /tmp/omp-heavy-<uid>; the kernel releases it when this process ends, however it ends, so no slot goes stale.
 A waiter says once on stderr that it is queued and why, and again when it gets a slot.
 Memory narrows the slots too: under memory warn one runs at a time, under critical or with less than
-OMP_HEAVY_MIN_FREE_GB (2) available none starts, and vitest gets one worker while memory is not normal.
+OMP_HEAVY_MIN_FREE_GB (2) available none starts. Vitest gets the cores divided by the slots plus the reserved one,
+so all slots together never run more workers than there are cores, and one worker while memory is not normal.
 Load narrows them as well: no slot is taken while the 1-minute load average is above the core count times
 OMP_HEAVY_LOAD_FACTOR (1.5). OMP_HEAVY_LOAD_FILE names a file whose number stands in for that load, for tests.
 OMP_HEAVY_PRIORITY=foreground marks a command a person waits on: it skips the load wait and may also take one
@@ -232,8 +233,8 @@ def main(args: list[str]) -> int:
         index, _fd = acquire(directory, slot_count(), label, foreground)
     except KeyboardInterrupt:
         return 130
-    # Parallel slots share the cores, so vitest takes a third of them instead of its local default of half.
-    workers = "1" if (memory() or ("normal",))[0] != "normal" else "33%"
+    # Every slot, the reserved one included, may run vitest at once: splitting the cores keeps the total at or under them.
+    workers = "1" if (memory() or ("normal",))[0] != "normal" else str(max(1, (os.cpu_count() or 1) // (slot_count() + 1)))
     env = {"VITEST_MAX_WORKERS": workers, **os.environ, "OMP_HEAVY_SLOT": str(index + 1)}
     if background(args):
         # taskpolicy execs the command, so signals and the exit status are the command's own, but it exits 66
