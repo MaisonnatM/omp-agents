@@ -72,7 +72,7 @@ export function SidebarNav({ tabs, current, counts, list, newSessionLabel, onNew
 					{tabs.includes("inbox") && tabRow("inbox")}
 					<SidebarMenuItem>
 						<Tooltip content={newSessionLabel} shortcut={shortcutLabels("newSession")} side="right">
-							<SidebarMenuButton size="short" icon={IconEditBig} isActive={current === "new"} aria-label={newSessionLabel} onClick={onNewSession}>
+							<SidebarMenuButton size="short" icon={IconEditBig} aria-label={newSessionLabel} onClick={onNewSession}>
 								{newSessionLabel}
 							</SidebarMenuButton>
 						</Tooltip>

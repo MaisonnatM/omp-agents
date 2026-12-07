@@ -8,7 +8,6 @@ import {
 	endSession,
 	hashForPullRequests,
 	hashForLayout,
-	hashForNewSession,
 	hashForPullRequestFiles,
 	hashForRoutines,
 	hashForSettings,
@@ -87,15 +86,6 @@ describe("layout hash", () => {
 		expect([settingsSection("files"), settingsSection(null), settingsSection("gone")]).toEqual(["files", "preferences", "preferences"]);
 	});
 
-	test("the new-session draft is not read as a layout, and its directory keeps its slashes and tilde", () => {
-		const hash = hashForNewSession({ cwd: "~/code/my app" });
-		expect(hash).toBe("#new/~%2Fcode%2Fmy%20app");
-		expect(routeFromHash(hash)).toEqual({ kind: "page", page: { kind: "new", cwd: "~/code/my app", projectId: null, stepIds: [] } });
-		expect(routeFromHash("#new")).toEqual({ kind: "page", page: { kind: "new", cwd: null, projectId: null, stepIds: [] } });
-		expect(routeFromHash("#newer").kind).toBe("panes");
-		expect(routeFromHash("#7c51f77b2a1bf7ba").kind).toBe("panes");
-	});
-
 	test("the pull requests hash opens the page alone or at one pull request's row, and no pull requests hash is read as a layout", () => {
 		const target = { owner: "acme", repo: "web.app", number: 6596 };
 		expect(hashForPullRequests(null)).toBe("#pull-requests");
@@ -138,7 +128,6 @@ describe("layout hash", () => {
 	test("every page hash names its page and route, and a session or layout hash names none", () => {
 		expect(routeFromHash(hashForSettings("files"))).toEqual({ kind: "page", page: { kind: "settings", section: "files" } });
 		expect(routeFromHash(hashForPullRequests(null))).toEqual({ kind: "page", page: { kind: "pull-requests", target: null } });
-		expect(routeFromHash(hashForNewSession())).toEqual({ kind: "page", page: { kind: "new", cwd: null, projectId: null, stepIds: [] } });
 		expect(routeFromHash("#session/01a0f6a5-181e")).toEqual({ kind: "session", sessionId: "01a0f6a5-181e" });
 		expect(routeFromHash("#7c51f77b2a1bf7ba,past/9d2e0000").kind).toBe("panes");
 	});
@@ -153,7 +142,7 @@ describe("layout hash", () => {
 
 	test("a malformed percent-escape names nothing instead of throwing: the page opens without its target, and its pane drops", () => {
 		const page = (page: Page): Route => ({ kind: "page", page });
-		expect(routeFromHash("#new/%E0?project=p1")).toEqual(page({ kind: "new", cwd: null, projectId: "p1", stepIds: [] }));
+		expect(routeFromHash("#scheduled/%E0")).toEqual(page({ kind: "scheduled", id: null }));
 		expect(routeFromHash("#pull-requests/acme/web/1/files/%E0")).toEqual(page({ kind: "pull-requests", target: { owner: "acme", repo: "web", number: 1 }, files: { path: null } }));
 		expect(routeFromHash("#session/%E0")).toEqual({ kind: "panes", layout: { panes: [], focus: 0, maximized: false } });
 		expect(routeFromHash("#a,past/%zz,b/%E0,c@1")).toEqual({ kind: "panes", layout: { panes: [live("a"), live("c")], focus: 1, maximized: false } });

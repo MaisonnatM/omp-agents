@@ -91,7 +91,7 @@ export function PullRequestMenuItems({ pr, state, quick, onState, onApprove, mer
 	const { openNewSession } = useDashboardActions();
 	const draft = (on: MenuAsk, prompt: string): void => {
 		appendToComposer(NEW_DRAFT_KEY, prompt);
-		openNewSession(on.cwd ?? undefined);
+		openNewSession({ cwd: on.cwd });
 	};
 	const confirm = useInlineConfirm(prKey(pr));
 	const rebasing = useRebaseState(pr);

@@ -1,7 +1,7 @@
 import { type Finding, lineAt, type Rule } from "../rule";
 
-/** Files whose job is raw color, art, or its own motion: the theme's token sheets, the animated backgrounds, the terminal palette, and brand logos. */
-const ART = /^web\/(globals\.css|affectui-tokens\.css|shadcn\.css|components\/dithercn\/|lib\/dither\/|components\/terminal\/|components\/settings\/provider-logos\.tsx|components\/integrations\/brand-logos\.tsx|components\/app-mark\.tsx|components\/org-icon\.tsx)/;
+/** Files whose job is raw color, art, or its own motion: the theme's token sheets, the dither engine, the terminal palette, and brand logos. */
+const ART = /^web\/(globals\.css|affectui-tokens\.css|shadcn\.css|lib\/dither\/|components\/terminal\/|components\/settings\/provider-logos\.tsx|components\/integrations\/brand-logos\.tsx|components\/app-mark\.tsx|components\/org-icon\.tsx)/;
 
 /** Interface motion stays at or under this many milliseconds. */
 const MAX_MOTION_MS = 300;

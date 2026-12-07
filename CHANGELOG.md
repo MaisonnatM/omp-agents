@@ -5,6 +5,9 @@ The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-12-07
 
+- Cmd+N starts a new session from anywhere in the desktop app.
+- New session now opens as a dialog over the page you are on, with everything the old page had; Esc or a click outside closes it and keeps what you typed.
+- The Background choice in Settings › Preferences is gone, since New session no longer has a page to draw it behind.
 - A project's Pilot session now shows a small ship before its title in the sidebar, in place of the Pilot tag on the right; the ship turns amber while you pause the Pilot.
 - A working session no longer shows a dot beside its title in the sidebar; a finished session waiting on your next message shows a still grey dot instead.
 

@@ -133,14 +133,13 @@
   A module turned off loses its page, its sidebar tab, its shortcuts, and its commands, and its address shows that it is turned off, with a link back to **Modules**.
   Turning **Sport** off also stops new sessions from getting the sport tool; sessions already running keep it.
   The choice is saved like **Preferences**, so every window and, through **Sync**, your other machines follow it.
-  Modules are code, so an agent writes them: **New module** asks for a **Name** and **What should it do?**, **Edit** asks **What should change?**, and each opens the New session page in the omp agents checkout with a request in the message box for you to review and send.
+  Modules are code, so an agent writes them: **New module** asks for a **Name** and **What should it do?**, **Edit** asks **What should change?**, and each opens the **New session** dialog in the omp agents checkout with a request in the message box for you to review and send.
   **Delete** asks first under the row; **Turn off and open session** turns the module off at once and opens a draft asking to remove its code, leaving its saved data on disk.
   The packaged app has no checkout, so it hides **New module**, **Edit**, and **Delete** and says why.
 - **Preferences** holds the dashboard's own choices, saved in the app, not in omp's files.
   The server keeps them too, so every window you open shows the same, and **Sync** carries them to your other machines.
   The width of a sidebar or a split, a folded section, and what you last picked in a menu stay with the browser that set them.
   **Theme**: **System** follows the computer's light or dark setting, and **Light** and **Dark** pin one; it applies at once and does not change omp's terminal theme.
-  **Background**: the animated scene behind the new session page, such as **Retro grid** or **Aurora**; saved in this browser.
   **Transcript**: **Show tool calls** and **Show thinking** are the same choices as their shortcuts.
   **Sidebar tabs** lists the sidebar tabs in the order they show, each with a switch that shows or hides it, and buttons that move it up or down.
   A hidden tab only leaves the sidebar's page list: its page, its command in the command menu, its G pair, and links to it still work.

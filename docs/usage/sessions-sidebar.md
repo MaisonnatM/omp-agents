@@ -42,13 +42,13 @@
   A session whose worktree was removed counts in the repository whose main checkout's path, followed by `-`, starts its directory, such as `~/code/yampa-wt/fix` in `~/code/yampa`, else in the only repository whose main checkout has its directory's name, such as Codex's `~/.codex/worktrees/f5e7/yampa`.
   The picker lists the workspaces that a live or saved session ran in, live sessions' first, then the ones added in **Settings › Workspaces**, except temporary directories and hidden workspaces.
   The session counts then count that workspace's sessions only, such as `2 running` and `9 past`.
-  Picking a workspace also opens its most recently started running session in the focused pane, unless that pane already shows a session from the workspace or a page such as a pull request, Settings, or the new-session draft covers the panes.
+  Picking a workspace also opens its most recently started running session in the focused pane, unless that pane already shows a session from the workspace or a page such as a pull request or Settings covers the panes.
   Choose **All workspaces**, the first entry, to list every session again.
   The app keeps the choice.
   If no session from the saved workspace is left, the sidebar lists every session.
-- **New session** at the top of the page list opens the new-session draft, in the selected workspace when there is one, and stays highlighted while the draft is open.
+- **New session** at the top of the page list opens the **New session** dialog, in the selected workspace when there is one.
   With a workspace picked, it reads **New session in** and the workspace's name.
-  Hovering it shows its keys, Cmd+Shift+O and S.
+  Hovering it shows its keys, Cmd+N, Cmd+Shift+O, and S.
   Alt+1 through Alt+9 (Option on macOS) open the first through ninth session of the list, in the order the sidebar shows them.
 - The **Search sessions** button at the right of the **Workspaces** label opens a search field under it, and so does Cmd+Shift+F while the sidebar shows.
   The field narrows every folder to the sessions whose title or working directory holds every word typed, in any order and any case, within the selected workspace.

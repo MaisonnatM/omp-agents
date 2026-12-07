@@ -113,15 +113,6 @@ export interface SettingsRoute {
 	section: SettingsSection;
 }
 
-/** The directory a new session starts in, as typed or displayed (`~/code/webapp`); `null` for {@link defaultCwd}. */
-export interface NewSessionRoute {
-	cwd: string | null;
-	/** The project the session joins as it starts; `null` for none. */
-	projectId: string | null;
-	/** The steps of that project the session works on, which it claims as it starts; none without a project. */
-	stepIds: string[];
-}
-
 /** What the Routines page shows of a Workspace's routines: the list alone, one routine open, a new routine's editor, or a routine's editor. */
 export type RoutineRoute = { kind: "list" } | { kind: "new" } | { kind: "open"; id: string } | { kind: "edit"; id: string };
 
@@ -168,7 +159,6 @@ export type CorePage =
 	| { kind: "board" }
 	| { kind: "pipeline" }
 	| { kind: "notifications" }
-	| ({ kind: "new" } & NewSessionRoute)
 	| ({ kind: "scheduled" } & ScheduledRoute);
 
 /** A page that covers the panes: the core's, or a module's. */
@@ -179,17 +169,11 @@ export type Route = { kind: "page"; page: Page } | { kind: "session"; sessionId:
 
 type PageOf<K extends CorePage["kind"]> = Extract<CorePage, { kind: K }>;
 
-/** The settings page and the new-session draft both name an optional directory, encoded so it keeps its slashes and tilde. */
-const decodeCwd = (rest: string | null): string | null => (rest === null ? null : decodeSegment(rest));
-const encodeCwd = (cwd: string | null): string | null => (cwd === null ? null : encodeURIComponent(cwd));
-
 /**
  * Each page by its kind, which is its hash's first segment, reading what follows the next `/` (`null` without one) and
  * what follows a `?` after it.
  * - `#settings/<section>` opens that section of the settings page, whose workspace sections follow the sidebar's workspace.
  *   `#settings` and an unknown section open Analytics; a segment after the section is ignored.
- * - `#new` opens the new-session draft, `#new/<cwd>` with that directory chosen, and `?project=<id>` joining the session to
- *   that project as it starts. No omp runs until its first message.
  * - `#scheduled/<id>` opens scheduled send `id`, a new session's start, as an editable draft.
  * - `#inbox` opens the Inbox, the sessions waiting on you and the pull requests whose move is yours.
  * - `#board` opens the Board, every running session of every Workspace as a card in the column of its status.
@@ -207,10 +191,6 @@ const encodeCwd = (cwd: string | null): string | null => (cwd === null ? null : 
 const PAGES: { [K in CorePage["kind"]]: (rest: string | null, query: URLSearchParams) => PageOf<K> } = {
 	"get-started": () => ({ kind: "get-started" }),
 	settings: rest => ({ kind: "settings", section: settingsSection(rest?.split("/")[0] ?? null) }),
-	new: (rest, query) => {
-		const projectId = query.get("project") || null;
-		return { kind: "new", cwd: decodeCwd(rest), projectId, stepIds: projectId === null ? [] : (query.get("steps") ?? "").split(",").filter(Boolean) };
-	},
 	scheduled: rest => ({ kind: "scheduled", id: rest ? decodeSegment(rest) : null }),
 	inbox: () => ({ kind: "inbox" }),
 	board: () => ({ kind: "board" }),
@@ -232,8 +212,6 @@ function restOfPage(page: CorePage): string | null {
 	switch (page.kind) {
 		case "settings":
 			return page.section;
-		case "new":
-			return encodeCwd(page.cwd);
 		case "pull-requests": {
 			if (page.target === null) return null;
 			const pr = `${page.target.owner}/${page.target.repo}/${page.target.number}`;
@@ -257,15 +235,9 @@ function restOfPage(page: CorePage): string | null {
 	}
 }
 
-/** The `?name=value` that follows `page`'s path: the project a new session starts with, and its steps; `null` for none. */
+/** The `?name=value` that follows `page`'s path; `null` for none. */
 function queryOfPage(page: CorePage): string | null {
 	switch (page.kind) {
-		case "new": {
-			const query = new URLSearchParams();
-			if (page.projectId !== null) query.set("project", page.projectId);
-			if (page.projectId !== null && page.stepIds.length > 0) query.set("steps", page.stepIds.join(","));
-			return query.size === 0 ? null : query.toString();
-		}
 		case "routines":
 			return page.workspace === null ? null : new URLSearchParams({ workspace: page.workspace }).toString();
 		case "settings":
@@ -305,7 +277,6 @@ export const hashForPullRequestFiles = (pr: PullRequest, path: string | null = n
 export const hashForRoutines = (workspace: string | null, routine: RoutineRoute = { kind: "list" }): string => hashForPage({ kind: "routines", workspace, routine });
 export const hashForNotifications = (): string => hashForPage({ kind: "notifications" });
 export const hashForSettings = (section: SettingsSection): string => hashForPage({ kind: "settings", section });
-export const hashForNewSession = ({ cwd = null, projectId = null, stepIds = [] }: Partial<NewSessionRoute> = {}): string => hashForPage({ kind: "new", cwd, projectId, stepIds });
 export const hashForScheduled = (id: string): string => hashForPage({ kind: "scheduled", id });
 export const hashForProject = (open: string | null): string => hashForPage({ kind: "projects", open });
 

@@ -3,8 +3,8 @@ import { isModulePage, moduleOf } from "./modules";
 import type { Page } from "./routing";
 import type { NavRow } from "./sidebar-tabs";
 
-/** The rows with no list of their own: the Inbox and the Pull requests page draw their lists themselves, the Board its columns, the Pipeline its cards, the Routines page lists its routines beside the open one, and New session and Notifications have none. */
-const NO_LIST = ["new", "notifications", "inbox", "board", "pipeline", "pull-requests", "routines"] as const satisfies readonly NavRow[];
+/** The rows with no list of their own: the Inbox and the Pull requests page draw their lists themselves, the Board its columns, the Pipeline its cards, the Routines page lists its routines beside the open one, and Notifications has none. */
+const NO_LIST = ["notifications", "inbox", "board", "pipeline", "pull-requests", "routines"] as const satisfies readonly NavRow[];
 
 /** A page whose sidebar row holds a list of its own: every other tab's page and Settings; the Sessions panes have the roster instead. */
 export type ListPage = Extract<Page, { kind: Exclude<NavRow, (typeof NO_LIST)[number]> }>;

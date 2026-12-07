@@ -196,8 +196,7 @@ type PageViewKey =
 	| ModuleView
 	| "notifications"
 	| "scheduled"
-	| "scheduled/item"
-	| "new";
+	| "scheduled/item";
 
 /**
  * Every view but the settings sections, which {@link ViewKey} adds: the panes by how many there are and of what kind, and
@@ -213,7 +212,6 @@ export const VIEWS: readonly { key: PageViewKey; label: string }[] = [
 	{ key: "notifications", label: "Notifications" },
 	{ key: "scheduled", label: "Scheduled sends" },
 	{ key: "scheduled/item", label: "A scheduled send" },
-	{ key: "new", label: "New session" },
 ];
 
 /** A view's key: one of {@link VIEWS}, or a settings section. */
@@ -235,7 +233,6 @@ function pageView(page: Page): ViewKey {
 		case "pipeline":
 		case "notifications":
 		case "get-started":
-		case "new":
 			return page.kind;
 	}
 }

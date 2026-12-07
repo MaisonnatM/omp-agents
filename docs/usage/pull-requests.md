@@ -165,7 +165,7 @@
   It does not try that pull request again, or the ones stacked on it, until its branch or its base gets a new commit.
   Turning the switch off stops any further rebase there and forgets the stopped ones.
 - **+** in the page header opens **New pull request**: pick a workspace, named by its repository and by its folder when the repository has several, say what should change, and **Start** opens a new session there that makes the change on a new branch and opens a pull request for it.
-  The session opens in the focused pane, and the New session page keeps its own draft.
+  The session opens in the focused pane, and the **New session** dialog keeps its own draft.
 
 - The Pull requests page works from the keyboard, outside text fields, while its tab shows.
   ↓ and ↑ move to the next and previous row, and Enter shows the focused row's details.

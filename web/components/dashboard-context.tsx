@@ -23,6 +23,7 @@ export interface DashboardActions {
 	start: Dashboard["start"];
 	dismissStart: Dashboard["dismissStart"];
 	openNewSession: Dashboard["openNewSession"];
+	closeNewSession: Dashboard["closeNewSession"];
 	changeModule: Dashboard["changeModule"];
 	/**
 	 * End running session `instanceId`, then move its panes along once the server ended it; a failure shows as a toast.
