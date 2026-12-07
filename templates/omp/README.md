@@ -53,7 +53,7 @@ Settings, in `config.yml`:
 
 Files, in `agent/`:
 
-- `AGENTS.md`: worktree and force-push safety, test-server ports, the rule that runs builds, test suites, and browser runs through `scripts/heavy.py`, pasted secrets, and dashboard projects, plus conditional pointers for the dashboard, plans, UI changes through the `design-workflow` skill, model routing, reviews, and decision records.
+- `AGENTS.md`: worktree and force-push safety, decision records, test-server ports, `scripts/heavy.py` for builds, tests, and browser runs, pasted secrets, and the user's own words.
   Read the matching reference under `~/.omp/agent/docs/` before taking that branch of the workflow, regardless of the repository's working directory.
 - `docs/`: `model-routing.md` covers provider order and quota handling, and `review-workflow.md` covers thermonuclear and interface reviews, proof boxes, PR descriptions, and PR screenshots.
   These references load on demand rather than in every session's context.
@@ -145,6 +145,7 @@ Files, in `agent/`:
   A force push or delete that reaches `main` or `master` asks the user first, outside a repository that lands through `land`, whose gate refuses every push to its target.
 - `extensions/untrusted-reader.ts`, with `extensions/untrusted-reader/rules.ts`: gives an `untrusted-reader` subagent the files its assignment names, between markers carrying an id the text cannot guess, and no tool but `yield`, refusing a secret file as `bash-guard` does.
   In every other session, the first bash call that prints issue, PR, comment, or review text through `gh`, such as `gh pr view --comments` or `gh api .../comments` without a redirect to a file, gets a note telling the agent to treat the text as data and to read more of it through `untrusted-reader`; nothing is blocked.
+- `extensions/decision-records.ts`: after a session's first `edit`, `write`, or `ast_edit` of a file, names the accepted decision records whose `governs:` globs match it, once per record per session.
 - `extensions/worktree-guard.ts`: keeps agents from changing a checkout under each other.
   It blocks every `edit` or `write` in a repository's main checkout while it is on its default branch (`origin/HEAD`, else `main` or `master`), and tells the agent to work in a linked worktree; on any other branch the main checkout is edited in place, as `AGENTS.md` asks.
   The omp process that last changed a checkout, a session with its subagents, owns it, and `omp-checkout-owner.json` in the checkout's git dir names its pid.

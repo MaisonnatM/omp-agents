@@ -2,6 +2,9 @@
 status: accepted
 date: 2026-10-23
 decision-makers: Maxence Maisonnat
+governs:
+  - src/server/session-processes.ts
+  - src/omp/daemons.ts
 ---
 
 # A session's processes are its process groups and the broker daemons it owns

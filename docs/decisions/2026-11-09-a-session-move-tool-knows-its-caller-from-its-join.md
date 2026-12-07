@@ -2,6 +2,8 @@
 status: accepted
 date: 2026-11-09
 decision-makers: Maxence
+governs:
+  - src/server/session-moves.ts
 supersedes: 2026-10-30-a-session-moves-itself-through-a-host-tool-at-turn-end
 ---
 

@@ -2,6 +2,10 @@
 status: accepted
 date: 2026-11-06
 decision-makers: agent
+governs:
+  - templates/omp/agent/agents/council.md
+  - templates/omp/agent/skills/council/SKILL.md
+  - templates/omp/config.yml
 ---
 
 # Pin council members with per-call models

@@ -2,6 +2,9 @@
 status: accepted
 date: 2026-11-17
 decision-makers: Maxence Maisonnat
+governs:
+  - web/components/artifact-view.tsx
+  - web/components/media-viewer.tsx
 ---
 
 # An HTML artifact's inline images open in the dashboard's image viewer

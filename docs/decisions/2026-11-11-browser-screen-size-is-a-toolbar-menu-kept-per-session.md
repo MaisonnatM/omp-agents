@@ -2,6 +2,9 @@
 status: accepted
 date: 2026-11-11
 decision-makers: Maxence Maisonnat
+governs:
+  - web/components/browser-toolbar.tsx
+  - web/browser-model.ts
 ---
 
 # Browser screen size is a toolbar menu kept per session

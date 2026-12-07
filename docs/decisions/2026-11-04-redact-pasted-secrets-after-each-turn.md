@@ -2,6 +2,8 @@
 status: accepted
 date: 2026-11-04
 decision-makers: agent
+governs:
+  - templates/omp/agent/extensions/redact-secrets.ts
 ---
 
 # Redact pasted secrets on disk after each turn through omp's own rewrite

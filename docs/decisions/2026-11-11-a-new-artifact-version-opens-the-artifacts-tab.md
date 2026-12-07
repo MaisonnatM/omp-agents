@@ -2,6 +2,9 @@
 status: accepted
 date: 2026-11-11
 decision-makers: Maxence Maisonnat
+governs:
+  - web/details-tabs.ts
+  - web/components/session-details.tsx
 ---
 
 # A new artifact version opens the Artifacts tab

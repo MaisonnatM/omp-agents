@@ -2,6 +2,8 @@
 status: accepted
 date: 2026-11-30
 decision-makers: agent
+governs:
+  - src/user-requests.ts
 supersedes: 2026-11-10-one-ask-card-per-form-through-a-runtime-patch
 ---
 

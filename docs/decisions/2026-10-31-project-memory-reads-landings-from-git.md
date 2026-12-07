@@ -2,6 +2,9 @@
 status: accepted
 date: 2026-10-31
 decision-makers: agent
+governs:
+  - templates/omp/agent/extensions/project-memory/news.ts
+  - templates/omp/agent/extensions/session-trailer.ts
 ---
 
 # Project memory reads landings from git

@@ -2,6 +2,8 @@
 status: accepted
 date: 2026-11-23
 decision-makers: Maxence Maisonnat
+governs:
+  - scripts/gate-eval/**
 ---
 
 # Gate eval scores the gates on labeled past calls

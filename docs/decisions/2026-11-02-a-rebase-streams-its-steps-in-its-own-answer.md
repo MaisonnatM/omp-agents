@@ -2,6 +2,10 @@
 status: accepted
 date: 2026-11-02
 decision-makers: agent
+governs:
+  - src/pull-request-rebase.ts
+  - web/pull-request-rebases.ts
+  - web/api.ts
 ---
 
 # A rebase streams its steps in its own answer

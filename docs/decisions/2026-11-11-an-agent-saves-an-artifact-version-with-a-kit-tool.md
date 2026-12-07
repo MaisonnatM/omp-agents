@@ -2,6 +2,8 @@
 status: accepted
 date: 2026-11-11
 decision-makers: Maxence Maisonnat
+governs:
+  - templates/omp/agent/extensions/artifact.ts
 ---
 
 # An agent saves an artifact version with a kit tool

@@ -2,6 +2,8 @@
 status: accepted
 date: 2026-11-25
 decision-makers: Maxence Maisonnat
+governs:
+  - web/components/ui/**
 ---
 
 # The page builds its primitives on UI SDK

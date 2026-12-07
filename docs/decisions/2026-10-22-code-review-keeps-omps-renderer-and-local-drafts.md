@@ -2,6 +2,11 @@
 status: accepted
 date: 2026-10-22
 decision-makers: Maxence Maisonnat
+governs:
+  - web/components/pull-requests/pr-details/code.tsx
+  - web/components/pull-requests/pr-details/code-toolbar.tsx
+  - web/components/pull-requests/pr-details/viewed-files.tsx
+  - src/pull-request-edit.ts
 ---
 
 # Code review keeps omp's renderer and local drafts

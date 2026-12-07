@@ -2,6 +2,9 @@
 status: accepted
 date: 2026-11-08
 decision-makers: agent
+governs:
+  - web/components/sport/routine-timer.tsx
+  - web/sport-timer.ts
 ---
 
 # Routine timer ticks each item as its last hold ends

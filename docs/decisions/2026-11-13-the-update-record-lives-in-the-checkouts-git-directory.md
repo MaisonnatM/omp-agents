@@ -2,6 +2,8 @@
 status: accepted
 date: 2026-11-13
 decision-makers: agent
+governs:
+  - src/server/update-journal.ts
 ---
 
 # The update record lives in the checkout's git directory

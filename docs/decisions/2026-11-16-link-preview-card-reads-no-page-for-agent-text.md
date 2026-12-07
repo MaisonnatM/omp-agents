@@ -2,6 +2,8 @@
 status: accepted
 date: 2026-11-16
 decision-makers: Maxence
+governs:
+  - web/components/message-markdown.tsx
 ---
 
 # The link preview card reads no page for a link in agent text

@@ -2,6 +2,10 @@
 status: accepted
 date: 2026-11-07
 decision-makers: agent
+governs:
+  - src/server/sport-thumbs.ts
+  - web/components/sport/demo-dialog.tsx
+  - web/index.html
 ---
 
 # Play exercise demos from youtube-nocookie on click

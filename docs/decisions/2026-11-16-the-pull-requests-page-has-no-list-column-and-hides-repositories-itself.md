@@ -2,6 +2,9 @@
 status: accepted
 date: 2026-11-16
 decision-makers: Maxence
+governs:
+  - web/components/pull-requests/pull-requests-page.tsx
+  - web/pull-requests-state.ts
 ---
 
 # The Pull requests page has no list column and hides repositories itself

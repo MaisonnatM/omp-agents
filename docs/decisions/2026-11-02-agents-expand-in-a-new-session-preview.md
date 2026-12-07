@@ -2,6 +2,9 @@
 status: accepted
 date: 2026-11-02
 decision-makers: Maxence Maisonnat, agent
+governs:
+  - src/omp/agents.ts
+  - web/components/settings/agents-tab.tsx
 ---
 
 # Agents expand in a new-session preview

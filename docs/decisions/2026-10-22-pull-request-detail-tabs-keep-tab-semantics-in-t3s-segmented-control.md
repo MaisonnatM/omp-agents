@@ -2,6 +2,10 @@
 status: accepted
 date: 2026-10-22
 decision-makers: Maxence Maisonnat
+governs:
+  - web/components/segmented-tabs.tsx
+  - web/components/pull-requests/pr-details/checks.tsx
+  - web/pull-request-checks.ts
 ---
 
 # Pull request detail tabs keep tab semantics in T3's segmented control

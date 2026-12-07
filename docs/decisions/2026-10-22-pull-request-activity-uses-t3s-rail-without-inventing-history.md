@@ -2,6 +2,9 @@
 status: accepted
 date: 2026-10-22
 decision-makers: Maxence Maisonnat
+governs:
+  - web/pull-request-timeline.ts
+  - web/components/pull-requests/pr-timeline.tsx
 ---
 
 # Pull request activity uses T3's rail without inventing history

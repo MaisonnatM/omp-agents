@@ -2,6 +2,9 @@
 status: accepted
 date: 2026-11-02
 decision-makers: agent
+governs:
+  - src/omp/gc.ts
+  - src/server/isolation-sweep.ts
 ---
 
 # Keep native cleanup manual in the dashboard

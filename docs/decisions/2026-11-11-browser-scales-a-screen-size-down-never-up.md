@@ -2,6 +2,9 @@
 status: accepted
 date: 2026-11-11
 decision-makers: Maxence Maisonnat
+governs:
+  - web/components/browser-panel.tsx
+  - web/browser-model.ts
 ---
 
 # Browser scales a screen size down, never up

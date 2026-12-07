@@ -2,6 +2,8 @@
 status: accepted
 date: 2026-11-03
 decision-makers: Maxence Maisonnat
+governs:
+  - templates/omp/agent/skills/ship/SKILL.md
 ---
 
 # /ship checks for reuse in the plan and for duplication before the draft PR

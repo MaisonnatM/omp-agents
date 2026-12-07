@@ -2,6 +2,8 @@
 status: accepted
 date: 2026-11-08
 decision-makers: agent
+governs:
+  - templates/omp/agent/extensions/ship.ts
 ---
 
 # ship_stage reads each named PR's state from GitHub and trusts its merged state

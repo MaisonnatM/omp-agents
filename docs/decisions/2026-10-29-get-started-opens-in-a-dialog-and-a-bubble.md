@@ -2,6 +2,8 @@
 status: accepted
 date: 2026-10-29
 decision-makers: Maxence Maisonnat
+governs:
+  - web/components/get-started.tsx
 supersedes: 2026-10-29-get-started-is-a-step-by-step-wizard
 ---
 

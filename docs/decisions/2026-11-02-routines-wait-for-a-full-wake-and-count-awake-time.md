@@ -2,6 +2,9 @@
 status: accepted
 date: 2026-11-02
 decision-makers: agent
+governs:
+  - src/full-wake.ts
+  - src/server/routine-runner.ts
 ---
 
 # Routines wait for a full wake and count a command's limit in awake time

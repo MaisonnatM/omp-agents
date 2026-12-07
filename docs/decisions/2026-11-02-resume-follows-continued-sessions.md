@@ -2,6 +2,9 @@
 status: accepted
 date: 2026-11-02
 decision-makers: agent
+governs:
+  - src/omp/sessions.ts
+  - src/server/start.ts
 ---
 
 # Resume follows continued sessions, fork and replay read the exact file

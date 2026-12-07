@@ -2,6 +2,8 @@
 status: accepted
 date: 2026-11-07
 decision-makers: agent
+governs:
+  - patches/omp-19.4.3-credit-balance-fallback.patch
 ---
 
 # A spent API key is a usage limit, in a runtime patch

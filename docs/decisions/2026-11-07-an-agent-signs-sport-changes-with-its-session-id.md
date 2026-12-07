@@ -2,6 +2,9 @@
 status: accepted
 date: 2026-11-07
 decision-makers: Maxence Maisonnat
+governs:
+  - src/sport-agent.ts
+  - src/server/sport-inbox.ts
 ---
 
 # An agent signs Sport changes with its session id

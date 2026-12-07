@@ -2,6 +2,10 @@
 status: accepted
 date: 2026-11-27
 decision-makers: Maxence
+governs:
+  - web/components/header-controls.tsx
+  - web/window-history.ts
+  - web/shortcuts.ts
 supersedes:
   - 2026-11-16-each-header-tab-keeps-its-own-back-and-forward
   - 2026-11-16-header-tabs-pin-and-reopen-as-capys-do

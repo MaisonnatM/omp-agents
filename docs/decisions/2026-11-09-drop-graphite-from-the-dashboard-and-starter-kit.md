@@ -2,6 +2,8 @@
 status: accepted
 date: 2026-11-09
 decision-makers: Maxence Maisonnat
+governs:
+  - templates/omp/agent/skills/ship/SKILL.md
 supersedes: 2026-10-20-plain-git-not-graphite-for-this-repository
 ---
 

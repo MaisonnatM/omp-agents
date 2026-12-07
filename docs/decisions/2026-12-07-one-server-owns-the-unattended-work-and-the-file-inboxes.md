@@ -2,6 +2,9 @@
 status: accepted
 date: 2026-12-07
 decision-makers: Maxence Maisonnat
+governs:
+  - templates/omp/agent/extensions/github/owner-lock.ts
+  - src/server/dashboard.ts
 supersedes:
   - 2026-10-20-one-server-owns-the-unattended-work
 ---

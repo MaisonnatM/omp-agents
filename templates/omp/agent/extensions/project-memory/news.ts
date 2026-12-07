@@ -81,9 +81,9 @@ function credit(sessions: readonly string[], intents: ReadonlyMap<string, Intent
 function briefText(place: Place, target: Target, index: string, landed: readonly Landing[], intents: ReadonlyMap<string, Intent>): string {
 	return [
 		`<project_memory repository="${place.root.name}" target="${target.name}">`,
-		"Memory that this repository's omp sessions keep: decisions, facts, and lessons, one per slug.",
+		"Memory that this repository's omp sessions keep: facts and lessons, one per slug.",
 		'Read a memory\'s body with project_memory({ read: "<slug>" }), and change memory with one project_memory({ ops: [...] }) batch.',
-		"Write a memory when the user states a decision, when you learn a fact the code does not show, or when a mistake teaches a lesson; update an existing memory rather than add a near-duplicate.",
+		"Write a memory when you learn a fact the code does not show, or when a mistake teaches a lesson; update an existing memory rather than add a near-duplicate. A product or architecture decision goes to docs/decisions through the decision-records skill, not to memory.",
 		"A memory can be stale: when the code or the user contradicts one, follow them and fix the memory.",
 		index || "This repository has no memories yet.",
 		`Last ${landed.length} landings on ${target.name}, newest first (git log --first-parent ${target.name} for older):`,

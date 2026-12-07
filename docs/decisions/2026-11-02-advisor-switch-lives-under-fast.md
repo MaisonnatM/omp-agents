@@ -2,6 +2,9 @@
 status: accepted
 date: 2026-11-02
 decision-makers: Maxence Maisonnat
+governs:
+  - web/components/model-picker.tsx
+  - src/shared/session-controls.ts
 ---
 
 # Put the advisor switch under Fast

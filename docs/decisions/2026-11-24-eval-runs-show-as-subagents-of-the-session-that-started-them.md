@@ -2,6 +2,9 @@
 status: accepted
 date: 2026-11-24
 decision-makers: user, agent
+governs:
+  - src/eval-runs.ts
+  - scripts/evals/run.ts
 ---
 
 # Eval runs show as subagents of the session that started them

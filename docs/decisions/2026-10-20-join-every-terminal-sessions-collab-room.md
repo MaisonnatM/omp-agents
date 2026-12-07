@@ -2,6 +2,9 @@
 status: accepted
 date: 2026-10-20
 decision-makers: Maxence Maisonnat
+governs:
+  - src/guest.ts
+  - src/omp/collab.ts
 ---
 
 # Join every terminal session's Collab room

@@ -2,6 +2,9 @@
 status: accepted
 date: 2026-12-03
 decision-makers: Maxence Maisonnat, agent
+governs:
+  - templates/omp/agent/extensions/ship/publish.ts
+  - templates/omp/agent/extensions/land.ts
 ---
 
 # yampa keeps its `.omp/` folder out of git

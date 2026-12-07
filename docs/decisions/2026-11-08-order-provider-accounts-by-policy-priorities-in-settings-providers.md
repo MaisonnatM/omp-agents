@@ -2,6 +2,9 @@
 status: accepted
 date: 2026-11-08
 decision-makers: agent
+governs:
+  - src/omp/account-order.ts
+  - web/components/settings/providers-tab.tsx
 ---
 
 # Order provider accounts by policy priorities in Settings › Providers

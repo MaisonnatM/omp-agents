@@ -2,6 +2,9 @@
 status: accepted
 date: 2026-11-07
 decision-makers: agent
+governs:
+  - src/omp/isolation.ts
+  - src/server/isolation-sweep.ts
 ---
 
 # The sandbox sweep asks only a running ovnfs daemon

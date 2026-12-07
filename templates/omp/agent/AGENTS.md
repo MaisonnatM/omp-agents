@@ -9,6 +9,10 @@ When an instruction file and the code disagree, follow the code and name each mi
 - In a repository without `.omp/land.json`, after committing to local `main`, run `git push origin main` at once.
 - Force-pushes and rewriting `main` need explicit approval.
 
+## Decisions
+
+- Before changing code, read the records the decision-records extension lists as covering the file. Record product decisions only in `docs/decisions`, through the `decision-records` skill.
+
 ## This machine
 
 - A server you start never takes a default port: pick one between 20000 and 39999, check it with `lsof -nP -iTCP:<port> -sTCP:LISTEN || echo free`, and give the user the full `http://localhost:<port>/path` URL.

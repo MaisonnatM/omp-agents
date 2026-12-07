@@ -2,6 +2,13 @@
 status: accepted
 date: 2026-12-05
 decision-makers: Maxence Maisonnat
+governs:
+  - src/server/machines.ts
+  - src/shared/machines.ts
+  - src/paths.ts
+  - src/server/phone-access-routes.ts
+  - src/server/socket.ts
+  - web/components/settings/machines-tab.tsx
 ---
 
 # Machines are federated servers the laptop's server reaches over Tailscale

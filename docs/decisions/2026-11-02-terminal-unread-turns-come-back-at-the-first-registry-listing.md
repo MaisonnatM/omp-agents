@@ -2,6 +2,8 @@
 status: accepted
 date: 2026-11-02
 decision-makers: agent
+governs:
+  - src/server/live-sessions.ts
 supersedes: 2026-11-02-unread-turns-survive-a-restart-in-a-per-port-file
 ---
 

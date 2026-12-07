@@ -2,6 +2,10 @@
 status: accepted
 date: 2026-10-27
 decision-makers: Maxence Maisonnat
+governs:
+  - src/decisions.ts
+  - web/components/settings/decisions-tab.tsx
+  - web/components/settings/decision-groups.ts
 ---
 
 # Show decision records read-only in Settings › Decisions

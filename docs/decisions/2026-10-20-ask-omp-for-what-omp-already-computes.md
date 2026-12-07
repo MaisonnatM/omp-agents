@@ -2,6 +2,8 @@
 status: accepted
 date: 2026-10-20
 decision-makers: Maxence Maisonnat
+governs:
+  - src/usage.ts
 ---
 
 # Ask omp for what omp already computes

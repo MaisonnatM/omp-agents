@@ -2,6 +2,8 @@
 status: accepted
 date: 2026-11-24
 decision-makers: user, agent
+governs:
+  - src/pull-request-actions.ts
 ---
 
 # A pull request fix goes to the session that owns it

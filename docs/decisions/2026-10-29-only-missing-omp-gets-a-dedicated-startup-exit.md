@@ -2,6 +2,10 @@
 status: accepted
 date: 2026-10-29
 decision-makers: Maxence Maisonnat
+governs:
+  - src/preflight.ts
+  - src/shared/startup.ts
+  - desktop/server-supervisor.ts
 ---
 
 # Only missing omp gets a dedicated startup exit

@@ -117,7 +117,7 @@ export default function project(pi: ExtensionAPI) {
 		description: [
 			"Change any omp-agents dashboard project, as its page does; a session is in one project at most, so join leaves any other.",
 			"Before you start a step of your project's plan, claim it, so the other sessions leave it to you; when you finish it, tick it and log one line on what you did.",
-			"Record a decision the user settles with add_decision, and add a step only for work the plan is missing.",
+			"Record a decision the user settles for this project's plan with add_decision; a hard-to-reverse product decision also gets a record in docs/decisions through the decision-records skill. Add a step only for work the plan is missing.",
 		].join(" "),
 		parameters: update,
 		async execute(_id, raw, _signal, _onUpdate, ctx) {

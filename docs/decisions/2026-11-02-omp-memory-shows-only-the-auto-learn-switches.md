@@ -2,6 +2,8 @@
 status: accepted
 date: 2026-11-02
 decision-makers: agent
+governs:
+  - web/components/settings/omp-memory-tab.tsx
 ---
 
 # omp memory shows only the Auto-learn switches

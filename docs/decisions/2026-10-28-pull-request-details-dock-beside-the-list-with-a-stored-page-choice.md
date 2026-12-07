@@ -2,6 +2,8 @@
 status: accepted
 date: 2026-10-28
 decision-makers: agent
+governs:
+  - web/components/pull-requests/pull-requests-page.tsx
 ---
 
 # Pull request details dock beside the list, with a stored choice to show them as a page

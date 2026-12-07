@@ -2,6 +2,9 @@
 status: accepted
 date: 2026-12-07
 decision-makers: Maxence Maisonnat
+governs:
+  - src/modules.ts
+  - web/modules.ts
 supersedes:
   - 2026-11-13-optional-pages-are-modules-in-a-build-time-list
 ---

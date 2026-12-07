@@ -2,6 +2,10 @@
 status: accepted
 date: 2026-11-16
 decision-makers: Maxence
+governs:
+  - web/modules-off.ts
+  - web/components/module-off-page.tsx
+  - src/modules.ts
 ---
 
 # Settings › Modules lists every module, and an agent session adds, changes, or removes one

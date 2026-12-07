@@ -2,6 +2,9 @@
 status: accepted
 date: 2026-11-16
 decision-makers: Maxence
+governs:
+  - web/pull-requests-filter.ts
+  - web/components/pull-requests/pr-view-bar.tsx
 ---
 
 # The Pull requests page filters its sections with tabs

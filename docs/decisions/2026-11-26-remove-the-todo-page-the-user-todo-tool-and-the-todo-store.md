@@ -2,6 +2,8 @@
 status: accepted
 date: 2026-11-26
 decision-makers: Maxence Maisonnat
+governs:
+  - web/page-list.ts
 supersedes: [2026-10-30-a-todo-names-one-workspace-and-the-sidebar-scopes-the-lists, 2026-11-09-todo-sits-between-calendar-and-sport, 2026-11-17-the-todo-page-has-no-list-column-and-filters-by-category, 2026-11-20-agents-may-add-a-todo-section-but-not-rename-or-remove-one]
 ---
 

@@ -2,6 +2,8 @@
 status: accepted
 date: 2026-11-11
 decision-makers: Maxence Maisonnat
+governs:
+  - web/components/artifacts-panel.tsx
 ---
 
 # The Artifacts tab shows source, copies, downloads, and opens outside

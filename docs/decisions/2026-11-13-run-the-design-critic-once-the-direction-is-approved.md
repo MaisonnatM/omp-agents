@@ -2,6 +2,9 @@
 status: accepted
 date: 2026-11-13
 decision-makers: Maxence
+governs:
+  - templates/omp/agent/skills/design-workflow/SKILL.md
+  - templates/omp/agent/agents/design-critic.md
 supersedes: 2026-11-04-send-every-ui-change-through-a-workflow-with-a-separate-critic
 ---
 

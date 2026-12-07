@@ -2,6 +2,9 @@
 status: accepted
 date: 2026-12-07
 decision-makers: Maxence Maisonnat
+governs:
+  - web/components/inbox/**
+  - web/inbox-model.ts
 supersedes: 2026-11-02-remove-the-inbox-page
 ---
 

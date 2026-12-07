@@ -2,6 +2,9 @@
 status: accepted
 date: 2026-12-07
 decision-makers: Maxence Maisonnat
+governs:
+  - web/components/page-list.tsx
+  - web/page-list.ts
 supersedes:
   - 2026-11-13-a-pages-own-list-sits-in-a-column-at-the-pages-left
 ---

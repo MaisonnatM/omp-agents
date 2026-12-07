@@ -2,6 +2,8 @@
 status: accepted
 date: 2026-11-08
 decision-makers: agent
+governs:
+  - templates/omp/install.ts
 ---
 
 # The starter kit installer removes the files it no longer ships when you never edited them

@@ -2,6 +2,8 @@
 status: accepted
 date: 2026-11-13
 decision-makers: agent
+governs:
+  - desktop/server-supervisor.ts
 ---
 
 # The desktop shell rolls back an update whose build does not start

@@ -2,6 +2,9 @@
 status: accepted
 date: 2026-11-02
 decision-makers: agent
+governs:
+  - src/omp/memory.ts
+  - web/components/settings/omp-memory-tab.tsx
 ---
 
 # omp memory shows Hindsight read-only

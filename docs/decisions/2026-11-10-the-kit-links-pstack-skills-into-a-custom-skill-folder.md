@@ -2,6 +2,9 @@
 status: accepted
 date: 2026-11-10
 decision-makers: Maxence Maisonnat
+governs:
+  - templates/omp/agent/extensions/pstack-skills.ts
+  - templates/omp/agent/extensions/pstack-skills/**
 ---
 
 # The kit links pstack's skills into a custom skill folder

@@ -31,9 +31,10 @@ export default function projectMemory(pi: ExtensionAPI) {
 		name: "project_memory",
 		label: "Project memory",
 		description: [
-			"Reads and changes the memory this git repository's omp sessions share: decisions, facts, and lessons, one per slug.",
+			"Reads and changes the memory this git repository's omp sessions share: facts and lessons, one per slug.",
 			"With no arguments it lists the index; `read` returns one memory's body; `ops` applies one batch of add, update, and delete.",
-			"Write a memory when the user states a decision, when you learn a fact the code does not show, or when a mistake teaches a lesson.",
+			"Write a memory when you learn a fact the code does not show, or when a mistake teaches a lesson.",
+			"A product or architecture decision is not a memory: record it in docs/decisions through the decision-records skill.",
 			"Update an existing memory rather than add a near-duplicate, and keep each `line` self-contained.",
 		].join(" "),
 		parameters: params,

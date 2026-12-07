@@ -2,6 +2,10 @@
 status: accepted
 date: 2026-11-11
 decision-makers: Maxence Maisonnat
+governs:
+  - web/components/session-overview.tsx
+  - src/transcript.ts
+  - web/transcript-view.ts
 ---
 
 # The Todos card drops the todo list and the Ship steps and becomes the Session card

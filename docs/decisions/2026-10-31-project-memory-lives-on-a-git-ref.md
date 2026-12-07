@@ -2,6 +2,10 @@
 status: accepted
 date: 2026-10-31
 decision-makers: agent
+governs:
+  - templates/omp/agent/extensions/project-memory/memory.ts
+  - templates/omp/agent/extensions/project-memory/repo.ts
+  - src/project-memory.ts
 ---
 
 # Project memory lives on a git ref

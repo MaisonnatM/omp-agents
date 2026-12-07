@@ -2,6 +2,10 @@
 status: accepted
 date: 2026-11-07
 decision-makers: agent
+governs:
+  - src/sport-agent.ts
+  - src/server/sport-inbox.ts
+  - src/omp/sport-extension.ts
 ---
 
 # A sport tool call leaves one request the server resolves

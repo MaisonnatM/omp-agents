@@ -2,6 +2,10 @@
 status: accepted
 date: 2026-10-31
 decision-makers: agent
+governs:
+  - src/server/project-code.ts
+  - src/server/project-trust-file.ts
+  - web/components/project-trust-dialog.tsx
 ---
 
 # The dashboard asks before omp runs a project's own code

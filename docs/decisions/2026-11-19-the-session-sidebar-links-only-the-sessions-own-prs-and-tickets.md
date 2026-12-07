@@ -2,6 +2,9 @@
 status: accepted
 date: 2026-11-19
 decision-makers: user, agent
+governs:
+  - src/session-facts-scan.ts
+  - web/components/session-links.tsx
 ---
 
 # The session sidebar links only the session's own PRs and tickets

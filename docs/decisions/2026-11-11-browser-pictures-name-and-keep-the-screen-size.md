@@ -2,6 +2,8 @@
 status: accepted
 date: 2026-11-11
 decision-makers: Maxence Maisonnat
+governs:
+  - web/components/browser-capture.tsx
 ---
 
 # Browser pictures name and keep the screen size

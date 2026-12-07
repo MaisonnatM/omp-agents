@@ -2,6 +2,9 @@
 status: accepted
 date: 2026-11-16
 decision-makers: Maxence Maisonnat
+governs:
+  - web/affectui-tokens.css
+  - web/globals.css
 ---
 
 # The dashboard wears affectUI's Clean tokens

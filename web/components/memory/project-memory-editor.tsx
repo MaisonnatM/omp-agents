@@ -12,8 +12,8 @@ import { useInlineConfirm } from "../../use-inline-confirm";
 import { Field, TEXT_AREA } from "../form-field";
 import { ErrorText, FIELD, useSaving } from "../settings/editor";
 
-export const KIND_LABELS: Record<MemoryKind, string> = { decision: "Decision", fact: "Fact", lesson: "Lesson" };
-const KIND_COLORS: Record<MemoryKind, BadgeColor> = { decision: "blue", fact: "gray", lesson: "amber" };
+export const KIND_LABELS: Record<MemoryKind, string> = { fact: "Fact", lesson: "Lesson" };
+const KIND_COLORS: Record<MemoryKind, BadgeColor> = { fact: "gray", lesson: "amber" };
 const DASHBOARD_SOURCE = sourceTag(DASHBOARD_SESSION);
 
 /** The start of the id of the session that last changed a memory, `null` when this page did. */

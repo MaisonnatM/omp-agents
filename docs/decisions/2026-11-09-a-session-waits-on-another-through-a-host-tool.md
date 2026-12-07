@@ -2,6 +2,8 @@
 status: accepted
 date: 2026-11-09
 decision-makers: agent
+governs:
+  - src/server/session-waits.ts
 ---
 
 # A session waits on another through a host tool

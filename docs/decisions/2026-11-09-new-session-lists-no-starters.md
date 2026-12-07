@@ -2,6 +2,8 @@
 status: accepted
 date: 2026-11-09
 decision-makers: Maxence
+governs:
+  - web/components/new-session.tsx
 supersedes: 2026-11-04-list-new-session-starters-in-the-composer-suggestion-list
 ---
 

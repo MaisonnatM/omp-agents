@@ -2,6 +2,9 @@
 status: accepted
 date: 2026-11-03
 decision-makers: agent
+governs:
+  - src/live-session.ts
+  - src/dashboard-session.ts
 ---
 
 # A session waiting only on a background job reads idle

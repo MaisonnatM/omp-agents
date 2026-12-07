@@ -2,6 +2,9 @@
 status: accepted
 date: 2026-11-19
 decision-makers: agent
+governs:
+  - src/linear.ts
+  - web/components/session-linear-tab.tsx
 ---
 
 # The sidebar's Linear tab reads issues through omp's Linear MCP server

@@ -2,6 +2,8 @@
 status: accepted
 date: 2026-12-07
 decision-makers: Maxence Maisonnat
+governs:
+  - web/shortcuts.ts
 supersedes:
   - 2026-11-13-shortcuts-follow-capys-keys
   - 2026-11-13-cmd-w-closes-the-tab

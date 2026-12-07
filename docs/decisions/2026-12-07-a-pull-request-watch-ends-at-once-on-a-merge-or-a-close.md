@@ -2,6 +2,8 @@
 status: accepted
 date: 2026-12-07
 decision-makers: Maxence Maisonnat
+governs:
+  - src/server/pull-request-watches.ts
 supersedes:
   - 2026-11-23-a-pull-request-watch-wakes-one-session-only-to-act
 ---

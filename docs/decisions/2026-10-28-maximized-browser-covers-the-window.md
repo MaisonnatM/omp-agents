@@ -2,6 +2,9 @@
 status: accepted
 date: 2026-10-28
 decision-makers: agent
+governs:
+  - web/components/browser-toolbar.tsx
+  - web/components/browser-panel.tsx
 ---
 
 # Maximized Browser covers the window

@@ -2,6 +2,8 @@
 status: accepted
 date: 2026-11-24
 decision-makers: Maxence Maisonnat
+governs:
+  - src/server/projects-file.ts
 supersedes:
   - 2026-11-23-a-project-is-a-board-channel
   - 2026-11-23-board-messages-wake-the-sessions-they-are-for

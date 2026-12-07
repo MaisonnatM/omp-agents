@@ -2,6 +2,8 @@
 status: accepted
 date: 2026-11-07
 decision-makers: Maxence Maisonnat
+governs:
+  - src/sport-week.ts
 ---
 
 # A logged load holds until the next measurement or phase

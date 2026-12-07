@@ -2,6 +2,10 @@
 status: accepted
 date: 2026-11-08
 decision-makers: Maxence Maisonnat
+governs:
+  - src/sport.ts
+  - src/shared/sport.ts
+  - web/components/sport/page.tsx
 ---
 
 # Store routine ticks in sport.json through a page-only change

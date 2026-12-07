@@ -2,6 +2,9 @@
 status: accepted
 date: 2026-11-13
 decision-makers: agent
+governs:
+  - src/server/session-end.ts
+  - src/server/start.ts
 ---
 
 # Ending a session remembers its removed worktree for resume

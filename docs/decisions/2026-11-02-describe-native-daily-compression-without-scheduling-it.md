@@ -2,6 +2,9 @@
 status: accepted
 date: 2026-11-02
 decision-makers: agent
+governs:
+  - src/omp/gc.ts
+  - web/components/settings/storage-tab.tsx
 ---
 
 # Describe native daily compression without scheduling it

@@ -32,7 +32,7 @@ export function projectMemoryView(roots: readonly string[]): ProjectMemoryView {
 }
 
 /** What `parseEdit` answers for a body that is not a {@link ProjectMemoryEdit}. */
-export const EDIT_SHAPE = "Expected { root, ops }, each op { op: add | update | delete, slug, kind?: decision | fact | lesson, line?, body? }.";
+export const EDIT_SHAPE = "Expected { root, ops }, each op { op: add | update | delete, slug, kind?: fact | lesson, line?, body? }.";
 
 const isText = (value: unknown): value is string | undefined => value === undefined || typeof value === "string";
 

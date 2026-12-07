@@ -7,6 +7,7 @@ description: Keep a project's decision records, one file per architecturally sig
 
 A decision record is one Markdown file that keeps one architecturally significant choice made in a project, with what was chosen, over which options, and why.
 Records live in the repository beside the code they govern, so whoever changes that code next learns why it is the way it is.
+Records are the one place for a project's product and architecture decisions; never keep a decision in project memory, a rules file, or a comment instead.
 
 ## Find the records
 
@@ -15,7 +16,7 @@ If the repository already keeps them elsewhere, such as `docs/adr/` or `doc/adr/
 
 - List every title with `grep -m1 -H '^# ' docs/decisions/*.md`.
 - List the choices each person settled with `grep -H '^decision-makers:' docs/decisions/*.md`.
-- Find the records that cover an area by grepping the directory for its file names, symbols, and domain words.
+- Find the records that cover a file by matching it against each record's `governs` globs, or by grepping the directory for its file names, symbols, and domain words.
 
 ## Read before you change
 
@@ -55,6 +56,9 @@ Every record starts with this short form:
 status: accepted
 date: 2026-10-27
 decision-makers: Ada
+governs:
+  - src/sessions/store.ts
+  - src/sessions/migrations/**
 ---
 
 # Store sessions in SQLite
@@ -71,6 +75,13 @@ The frontmatter holds these fields:
   Write the name of the user who settled the choice.
 - `supersedes`: the file names of the records this one replaces, when it replaces any.
 - `superseded-by`: the file name of the record that replaced this one, set only when `status` is `superseded`.
+- `governs`: the files the decision covers, as a list of paths or globs from the repository root, such as `web/components/inbox/**`.
+  Every `proposed` or `accepted` record needs it.
+  List the narrowest set that is true; each entry must match at least one file.
+- `coexists`: the file names of `accepted` records that deliberately govern some of the same files as this one, when any do.
+
+Two `accepted` records overlap when one file matches a `governs` entry of each.
+A new `accepted` record may overlap another only when its `supersedes` or `coexists` names that record, or that record's `coexists` names it; otherwise narrow `governs` or supersede the other record.
 
 The title states the choice, not the topic: "Store sessions in SQLite", not "Session storage".
 The paragraph under the title is a Y-statement with six parts: the context, the concern it faces, the option chosen, the options rejected, the benefit, and the cost accepted.
@@ -83,6 +94,8 @@ Add these sections after the paragraph when the choice is hard to reverse, chang
   Name at least two real options, and never invent one to fill the section.
 - `## Consequences`: what gets better, what gets worse, and who notices, such as users, maintainers, or operators.
 - `## Confirmation`: the test, lint, or review that shows the code follows the choice.
+  Every new `accepted` record needs this section.
+  Name each test file by its path from the repository root in backticks, such as `src/sessions/store.test.ts`; landing runs those tests whenever a change touches the files the record governs.
 - `## Revisit when`: how confident the choice is, and the change in context that should reopen it.
 
 Write to a developer who joins the project a year from now, in full sentences.
@@ -102,9 +115,12 @@ To change a decision:
 3. Commit both records with the code change.
 
 When the code a record covers is deleted with no replacement, set the record's `status` to `deprecated`.
+When a record's `governs` entry matches no file anymore, point it at the files that replaced that code, or deprecate the record.
 
 ## Check the records
 
 After you add or change a record, run `bun check.ts <directory>`, with `check.ts` from this skill's directory and the records directory, which defaults to `docs/decisions`.
-It lists each file name, frontmatter field, and `supersedes` link that breaks these rules, and each repository path, or "`Name` in `path`", that a `proposed` or `accepted` record cites and the code no longer holds; it exits with code 1 when it finds any.
+It lists each file name, frontmatter field, `supersedes` and `coexists` link, and `governs` entry that breaks these rules, and each repository path, or "`Name` in `path`", that a `proposed` or `accepted` record cites and the code no longer holds; it exits with code 1 when it finds any.
 When a current record names something gone, fix only that name if the record or its change says what replaced it; otherwise supersede or deprecate the record.
+
+In a repository that lands through `scripts/check-decision-records.ts`, landing also checks each new `accepted` record for a `## Confirmation` section and for overlaps, lists the `accepted` records whose governed files the change touches, and runs their Confirmation tests.

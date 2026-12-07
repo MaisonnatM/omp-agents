@@ -2,6 +2,9 @@
 status: accepted
 date: 2026-11-11
 decision-makers: Maxence Maisonnat
+governs:
+  - src/shared/artifacts.ts
+  - templates/omp/agent/extensions/artifact.ts
 ---
 
 # Artifacts are HTML pages, Markdown documents, or SVG images

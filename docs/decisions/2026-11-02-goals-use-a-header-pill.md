@@ -2,6 +2,8 @@
 status: accepted
 date: 2026-11-02
 decision-makers: Maxence Maisonnat
+governs:
+  - web/components/session-goal.tsx
 ---
 
 # Keep the session goal in a header pill

@@ -2,6 +2,9 @@
 status: accepted
 date: 2026-10-30
 decision-makers: agent
+governs:
+  - templates/omp/agent/extensions/ship/publish.ts
+  - templates/omp/agent/extensions/shell/commands.ts
 ---
 
 # The ship gate checks a publish in the checkout it runs in

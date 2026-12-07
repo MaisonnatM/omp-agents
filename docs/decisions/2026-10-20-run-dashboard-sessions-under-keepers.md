@@ -2,6 +2,10 @@
 status: accepted
 date: 2026-10-20
 decision-makers: Maxence Maisonnat
+governs:
+  - src/keeper.ts
+  - src/keeper-link.ts
+  - src/keeper-wire.ts
 ---
 
 # Run dashboard sessions under keepers

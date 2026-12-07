@@ -2,6 +2,9 @@
 status: accepted
 date: 2026-10-20
 decision-makers: Maxence Maisonnat
+governs:
+  - src/omp/modules.ts
+  - src/omp/module-types/**
 ---
 
 # Import omp's modules instead of reimplementing them

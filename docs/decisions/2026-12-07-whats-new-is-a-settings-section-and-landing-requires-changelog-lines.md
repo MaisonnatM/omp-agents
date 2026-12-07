@@ -2,6 +2,9 @@
 status: accepted
 date: 2026-12-07
 decision-makers: Maxence Maisonnat
+governs:
+  - .omp/land.json
+  - web/components/whats-new.tsx
 supersedes:
   - 2026-10-28-whats-new-reads-a-hand-written-changelog
 ---

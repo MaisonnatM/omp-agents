@@ -2,6 +2,8 @@
 status: accepted
 date: 2026-12-07
 decision-makers: Maxence Maisonnat
+governs:
+  - desktop/browser-guests.ts
 supersedes: 2026-10-28-preview-embeds-the-session-app-in-a-webview
 ---
 

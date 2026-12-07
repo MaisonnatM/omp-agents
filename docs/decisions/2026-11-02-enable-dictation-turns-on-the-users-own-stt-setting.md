@@ -2,6 +2,9 @@
 status: accepted
 date: 2026-11-02
 decision-makers: agent
+governs:
+  - src/server/dictation.ts
+  - web/components/composer-dictation.tsx
 ---
 
 # Enable dictation turns on the user's own stt setting

@@ -2,6 +2,10 @@
 status: accepted
 date: 2026-11-07
 decision-makers: Maxence Maisonnat
+governs:
+  - src/server/sport-file.ts
+  - src/sport-parse.ts
+  - src/sport.ts
 ---
 
 # Keep training data in one server-owned JSON file

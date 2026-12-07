@@ -314,6 +314,10 @@ export interface DecisionRecord {
 	decisionMakers: string[];
 	supersedes: string[];
 	supersededBy: string[];
+	/** The repository paths and globs, from its root, of the files the decision covers. */
+	governs: string[];
+	/** The records this one deliberately shares governed files with. */
+	coexists: string[];
 	/** The Markdown after the title. */
 	body: string;
 }

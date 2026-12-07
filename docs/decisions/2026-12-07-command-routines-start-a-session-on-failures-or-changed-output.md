@@ -2,6 +2,9 @@
 status: accepted
 date: 2026-12-07
 decision-makers: Maxence Maisonnat
+governs:
+  - src/routines.ts
+  - src/server/routine-runner.ts
 supersedes:
   - 2026-11-04-command-routines-can-post-only-failures
 ---

@@ -101,7 +101,7 @@ function session(id: string, cwd: string, options: { kind?: "main" | "sub"; mode
 	};
 }
 
-const add = (slug: string, kind: "decision" | "fact" | "lesson", line: string, body = `Why ${slug}.`): RawOp => ({ op: "add", slug, kind, line, body });
+const add = (slug: string, kind: "fact" | "lesson", line: string, body = `Why ${slug}.`): RawOp => ({ op: "add", slug, kind, line, body });
 const ops = (raw: RawOp[]): MemoryOp[] => {
 	const parsed = parseOps(raw);
 	if (!parsed.ok) throw new Error(parsed.reasons.join(" "));
@@ -121,7 +121,7 @@ describe("planOps", () => {
 				{ op: "update", slug: "a" },
 				add("long", "fact", "x".repeat(121)),
 				add("two-lines", "lesson", "One\nTwo"),
-				add("big", "decision", "Big.", "y".repeat(2001)),
+				add("big", "fact", "Big.", "y".repeat(2001)),
 				{ op: "delete", slug: "gone" },
 			]),
 			"#me",
@@ -143,11 +143,11 @@ describe("planOps", () => {
 	});
 
 	test("checks each op against the doc as the ops before it leave it", () => {
-		const plan = planOps(doc, ops([add("x", "decision", "X."), { op: "update", slug: "x", line: "X, revised." }, { op: "delete", slug: "a" }]), "#me", "2026-10-31");
+		const plan = planOps(doc, ops([add("x", "fact", "X."), { op: "update", slug: "x", line: "X, revised." }, { op: "delete", slug: "a" }]), "#me", "2026-10-31");
 		expect(plan).toEqual({
 			ok: true,
 			summary: "Added x, updated x, deleted a",
-			doc: parseDoc(JSON.stringify({ memories: { x: { kind: "decision", line: "X, revised.", body: "Why x.", source: "#me", updated: "2026-10-31" } } })),
+			doc: parseDoc(JSON.stringify({ memories: { x: { kind: "fact", line: "X, revised.", body: "Why x.", source: "#me", updated: "2026-10-31" } } })),
 		});
 	});
 
@@ -256,8 +256,8 @@ for (let i = 0; i < 15; i++) {
 
 	test("a linked worktree reads the memory the main checkout wrote", async () => {
 		const { dir, wt } = world();
-		await session("aaaaaaaa-main", dir).call({ ops: [add("shared", "decision", "One memory per repository.")] });
-		expect(await session("bbbbbbbb-mine", wt).call({})).toEqual({ text: `shared [decision] — One memory per repository. (updated ${today})`, isError: false });
+		await session("aaaaaaaa-main", dir).call({ ops: [add("shared", "fact", "One memory per repository.")] });
+		expect(await session("bbbbbbbb-mine", wt).call({})).toEqual({ text: `shared [fact] — One memory per repository. (updated ${today})`, isError: false });
 	});
 });
 

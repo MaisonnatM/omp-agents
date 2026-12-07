@@ -2,6 +2,8 @@
 status: accepted
 date: 2026-11-20
 decision-makers: user, agent
+governs:
+  - templates/omp/agent/extensions/project.ts
 ---
 
 # Agents may create and change every project

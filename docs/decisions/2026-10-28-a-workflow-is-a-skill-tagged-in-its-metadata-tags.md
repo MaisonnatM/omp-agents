@@ -2,6 +2,8 @@
 status: accepted
 date: 2026-10-28
 decision-makers: agent
+governs:
+  - src/omp/workflows.ts
 ---
 
 # A workflow is a skill tagged in its metadata tags

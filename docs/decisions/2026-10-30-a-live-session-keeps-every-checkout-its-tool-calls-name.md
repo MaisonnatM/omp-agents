@@ -2,6 +2,8 @@
 status: accepted
 date: 2026-10-30
 decision-makers: agent
+governs:
+  - src/server/worktree-occupants.ts
 ---
 
 # A live session keeps every checkout its tool calls name

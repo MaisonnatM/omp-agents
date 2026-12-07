@@ -2,6 +2,8 @@
 status: accepted
 date: 2026-10-28
 decision-makers: agent
+governs:
+  - src/shared/settings-sync.ts
 ---
 
 # Sync reads a missing repository from Git's words

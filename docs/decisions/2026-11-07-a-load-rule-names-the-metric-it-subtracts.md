@@ -2,6 +2,9 @@
 status: accepted
 date: 2026-11-07
 decision-makers: Maxence Maisonnat
+governs:
+  - src/shared/sport.ts
+  - src/sport-week.ts
 ---
 
 # A load rule names the metric it subtracts
