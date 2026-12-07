@@ -1,6 +1,6 @@
 # Starting, ending, resuming, and forking
 
-- To start a session, click **New session** at the top of the sidebar, or press Cmd+N.
+- To start a session, press Cmd+N, or click **New session** on the empty home or in the command menu.
   The **New session** dialog opens over the page; the directory picker in the composer's bottom row, left of the model menu, shows the directory that omp will run in.
   No omp process starts and no row appears in the sidebar until you send the first message, so leaving an empty draft leaves nothing running.
   Esc, a click outside the dialog, or its close button closes it and keeps what you typed for the next time it opens.

@@ -1,5 +1,4 @@
-/** The left sidebar's page list: the Inbox with its count first, New session, Notifications with its unread count, each other shown tab's page with its count, and Settings; while the sidebar floats, the page on screen holds its own list beneath its row. */
-import { IconEditBig } from "central-icons";
+/** The left sidebar's page list: the Inbox with its count first, Notifications with its unread count, each other shown tab's page with its count, and Settings; while the sidebar floats, the page on screen holds its own list beneath its row. */
 import { Fragment, type ReactNode } from "react";
 import { SidebarGroup, SidebarMenu, SidebarMenuBadge, SidebarMenuButton, SidebarMenuItem, SidebarMenuNested } from "@/components/ui/sidebar";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -25,9 +24,6 @@ interface SidebarNavProps {
 	counts: Partial<Record<SidebarTab, NavCount>>;
 	/** The current row's own list, shown beneath it, or after the last row for a tab the user hid; `null` for none, as when the page holds its list itself. */
 	list: ReactNode;
-	/** The New session row's label, naming the selected workspace. */
-	newSessionLabel: string;
-	onNewSession: () => void;
 	onTab: (tab: SidebarTab) => void;
 	/** The settings section and workspace the Settings row opens. */
 	settingsRoute: SettingsRoute;
@@ -35,7 +31,7 @@ interface SidebarNavProps {
 	unreadNotices: number;
 }
 
-export function SidebarNav({ tabs, current, counts, list, newSessionLabel, onNewSession, onTab, settingsRoute, unreadNotices }: SidebarNavProps) {
+export function SidebarNav({ tabs, current, counts, list, onTab, settingsRoute, unreadNotices }: SidebarNavProps) {
 	const sub = list !== null && (
 		<SidebarMenuNested>
 			<ScrollArea className="ml-[15px] border-l border-border" viewportClassName="scroll-fade max-h-[30svh] pl-1">
@@ -70,13 +66,6 @@ export function SidebarNav({ tabs, current, counts, list, newSessionLabel, onNew
 			<nav aria-label="Pages">
 				<SidebarMenu className="gap-px">
 					{tabs.includes("inbox") && tabRow("inbox")}
-					<SidebarMenuItem>
-						<Tooltip content={newSessionLabel} shortcut={shortcutLabels("newSession")} side="right">
-							<SidebarMenuButton size="short" icon={IconEditBig} aria-label={newSessionLabel} onClick={onNewSession}>
-								{newSessionLabel}
-							</SidebarMenuButton>
-						</Tooltip>
-					</SidebarMenuItem>
 					<NotificationsRow unread={unreadNotices} active={current === "notifications"} />
 					{tabs.filter(tab => tab !== "inbox").map(tabRow)}
 					<SettingsRow route={settingsRoute} active={current === "settings"} />

@@ -1,4 +1,5 @@
 import { IconCrossMedium, IconFlag1, IconImac, IconLock, IconSparklesTwo, IconUnlocked } from "central-icons";
+import { NewSessionBackdrop } from "@/components/new-session-backdrop";
 import { type KeyboardEvent, useContext, useEffect, useRef, useState } from "react";
 import type { BranchChoice } from "../../src/shared/git";
 import type { MachineView } from "../../src/shared/machines";
@@ -22,6 +23,7 @@ import type { NewSessionTarget } from "../use-dashboard";
 import { useGitCheckout } from "../use-git-checkout";
 import { useAction } from "../use-action";
 import { useSkills } from "../use-skills";
+import { AppMark } from "./app-mark";
 import { CommandPicker } from "./command-picker";
 import { useCompletion } from "./completion-popup";
 import { blockedShortcut, ComposerEditor, ComposerNote, EmptyConversation } from "./composer";
@@ -340,8 +342,8 @@ export function NewSession({ cwd, workspaces, launch, connected, completions, on
 			<FormDialog
 				busy={starting}
 				onClose={() => onClose?.()}
-				// The completion popup rises above the composer, so the dialog lets it overflow.
-				className="top-[12vh] w-[min(46rem,calc(100vw-2rem))] overflow-visible"
+				// Tall enough that the scene shows under the welcome; the composer keeps the conversation's width.
+				className="top-[10vh] h-[min(80vh,calc(100vh-2rem))] w-[min(64rem,calc(100vw-2rem))] overflow-hidden"
 				initialFocus={() => composerBox.current?.querySelector<HTMLElement>("[contenteditable='true']") ?? null}
 			>
 				<FormDialogHeader
@@ -364,8 +366,12 @@ export function NewSession({ cwd, workspaces, launch, connected, completions, on
 						{error}
 					</p>
 				)}
-				{/* The pickers sit inside the composer, so a pick hands the focus back to its text box. */}
-				{composer}
+				<div className="relative isolate flex min-h-0 flex-1 flex-col">
+					<NewSessionBackdrop />
+					<NewSessionWelcome folder={name} machine={place.machine?.name ?? null} isPrivate={isPrivate} />
+					{/* The pickers sit inside the composer, so a pick hands the focus back to its text box. */}
+					{composer}
+				</div>
 			</FormDialog>
 		);
 	}
@@ -505,5 +511,25 @@ function ProjectPill({ name, onDrop, disabled }: { name: string; onDrop: () => v
 				<IconCrossMedium className="size-3 shrink-0 text-muted-foreground" />
 			</button>
 		</Tooltip>
+	);
+}
+
+/** What the New session dialog says above its composer: the omp mark, then a serif question naming where the work happens, the paired machine included; before a machine's draft has a directory, it asks for one. */
+function NewSessionWelcome({ folder, machine, isPrivate }: { folder: string | null; machine: string | null; isPrivate: boolean }) {
+	return (
+		<div className="m-auto flex w-full max-w-conversation flex-col items-center px-6 py-10 text-center">
+			{isPrivate ? <IconLock aria-hidden="true" className="size-7" /> : <AppMark className="size-8" />}
+			<h2 className="mt-5 max-w-lg font-serif text-[2rem] leading-tight font-normal tracking-tight text-balance">
+				{folder === null ? (
+					`Pick a directory on ${machine ?? "this computer"}`
+				) : (
+					<>
+						What should we work on in <span className="underline decoration-primary/40 decoration-2 underline-offset-[6px]">{folder}</span>
+						{machine !== null && ` on ${machine}`}?
+					</>
+				)}
+			</h2>
+			{isPrivate && <p className="mt-3 max-w-sm text-sm text-pretty text-muted-foreground">{PRIVATE_NOTE}</p>}
+		</div>
 	);
 }

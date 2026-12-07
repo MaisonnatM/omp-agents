@@ -21,6 +21,7 @@ import { putJson } from "../../api";
 import { useEditableRead } from "../../editable-read";
 import { DISCARD_IDLE_CHOICES, type ProcessSettings, STOP_IDLE_CHOICES, STOP_IDLE_SESSION_CHOICES } from "../../../src/shared/processes";
 import { NOTIFICATION_SOUNDS, type NotificationSound } from "../../../src/shared/desktop-bridge";
+import { BackdropSection } from "../new-session-backdrop";
 
 const THEME_OPTIONS: Record<Theme, [string, IconComponent]> = {
 	system: ["System", IconImac],
@@ -256,6 +257,7 @@ export function PreferencesTab({ cwd, workspace }: { cwd: string | null; workspa
 					})}
 				</RadioGroup>
 			</Section>
+			<BackdropSection />
 			<Section title="Transcript" meta="What each activity group shows under its heading, in every pane.">
 				<div className="space-y-2">
 					<ActivitySwitch label="Show tool calls" shortcut="hideTools" checked={!hideTools} onToggle={toggleTools} />
