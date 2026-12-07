@@ -9,7 +9,8 @@ import { GROUP_TITLES, listedPullRequests, type MoveGroup, type PullRequestOrder
 /** The sections the list shows, which a tab or **Filter** picks; never empty. */
 export type ShownSections = ReadonlySet<MoveGroup>;
 
-export const EVERY_SECTION: ShownSections = new Set(GROUP_TITLES);
+/** Every section by move, which the **All** tab shows: **Open** repeats their rows, so it shows only on its own. */
+export const EVERY_SECTION: ShownSections = new Set(GROUP_TITLES.filter(title => title !== "Open"));
 
 const isSectionTitle = oneOf(GROUP_TITLES);
 
@@ -19,7 +20,7 @@ export const PULL_REQUEST_VIEWS = ["open", "your-move", "approved", "merged", "a
 export type PullRequestView = (typeof PULL_REQUEST_VIEWS)[number];
 
 export const VIEW_PRESETS: Record<PullRequestView, { label: string; sections: ShownSections }> = {
-	open: { label: "Open", sections: new Set(GROUP_TITLES.filter(title => title !== "Recently merged")) },
+	open: { label: "Open", sections: new Set(["Open"]) },
 	"your-move": { label: "Your move", sections: new Set(["Your move"]) },
 	approved: { label: "Approved", sections: new Set(["Approved"]) },
 	merged: { label: "Merged", sections: new Set(["Recently merged"]) },
@@ -27,6 +28,9 @@ export const VIEW_PRESETS: Record<PullRequestView, { label: string; sections: Sh
 };
 
 const sameSections = (a: ShownSections, b: ShownSections): boolean => a.size === b.size && [...a].every(title => b.has(title));
+
+/** Whether `shown` is {@link EVERY_SECTION}, which **Filter** leaves out nothing of. */
+export const showsEverySection = (shown: ShownSections): boolean => sameSections(shown, EVERY_SECTION);
 
 /** The tab whose preset `shown` is, `null` for sections you picked one by one. */
 export const viewOf = (shown: ShownSections): PullRequestView | null => PULL_REQUEST_VIEWS.find(view => sameSections(VIEW_PRESETS[view].sections, shown)) ?? null;
@@ -49,7 +53,7 @@ export const NO_FILTER: PullRequestFilter = { sections: EVERY_SECTION, repos: ne
 
 /** Whether `filter` leaves anything out. */
 export const filters = ({ sections, repos, authors, created, updated }: PullRequestFilter): boolean =>
-	sections.size < EVERY_SECTION.size || repos.size > 0 || authors.size > 0 || created !== null || updated !== null;
+	!showsEverySection(sections) || repos.size > 0 || authors.size > 0 || created !== null || updated !== null;
 
 /** The stored filter, with {@link NO_FILTER}'s value for each part that is missing or unreadable; sections that name none show every section. */
 export function decodeFilter(raw: string | null): PullRequestFilter {
@@ -123,7 +127,7 @@ export function filteredList(
 	return repos.flatMap((repo): ListedRepo[] => {
 		if (filter.repos.size > 0 && !filter.repos.has(repoKey(repo))) return [];
 		const kept = "error" in repo ? repo : { ...repo, pullRequests: repo.pullRequests.filter(pr => keepsPullRequest(pr, filter, query, now)) };
-		const sections = shownSectionsOf("error" in kept ? [] : pullRequestSections(kept.pullRequests, order, agent), filter.sections, order, empty);
+		const sections = shownSectionsOf("error" in kept ? [] : pullRequestSections(kept.pullRequests, order, agent, filter.sections.has("Open")), filter.sections, order, empty);
 		return !filtering || empty || "error" in kept || sections.some(({ rows }) => rows.length > 0) ? [{ repo: kept, sections }] : [];
 	});
 }
