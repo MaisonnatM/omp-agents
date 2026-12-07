@@ -491,8 +491,9 @@ export class Dashboard {
 				const session = sessions.get(instanceId);
 				if (session) await this.#endLive(session, "user");
 			},
-			dismissInterrupted(sessionId) {
+			moveToPast: sessionId => {
 				if (interrupted.dismiss(sessionId)) broadcasts.pushPast();
+				else if (this.#sessionEnds.of(sessionId) === "discard") this.#ended(sessionId, "user");
 			},
 			renamePast: async (sessionId, title) => {
 				const saved = files.savedOf(sessionId);

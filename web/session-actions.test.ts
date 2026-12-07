@@ -12,7 +12,7 @@ const context = (change: Partial<SessionActionContext> = {}): SessionActionConte
 	open: noop,
 	togglePin: noop,
 	resume: noop,
-	dismissInterrupted: noop,
+	moveToPast: noop,
 	end: noop,
 	workspaceSettings: null,
 	...change,
@@ -35,9 +35,11 @@ describe("sessionActions", () => {
 		expect(ids(past()).flat()).not.toContain("end");
 	});
 
-	test("a past omp session resumes and an interrupted one also moves to past, while a running one or a read-only one does neither", () => {
+	test("a past omp session resumes and an interrupted or discarded one also moves to past, while a running one or a read-only one does neither", () => {
 		expect(ids(past())[0]).toEqual(["open", "split", "resume", "pin"]);
 		expect(ids(past({ interrupted: true }))[0]).toEqual(["open", "split", "resume", "dismiss", "pin"]);
+		expect(ids(past({ ended: "discard" }))[0]).toEqual(["open", "split", "resume", "dismiss", "pin"]);
+		expect(ids(past({ ended: "idle" }))[0]).toEqual(["open", "split", "resume", "pin"]);
 		expect(ids(live({ phase: "live", readOnly: false }))[0]).toEqual(["open", "split", "pin"]);
 		expect(ids(past({ source: "claude-code" }))[0]).toEqual(["open", "split", "pin"]);
 		expect(ids(past({ source: "codex" }))[0]).toEqual(["open", "split", "pin"]);

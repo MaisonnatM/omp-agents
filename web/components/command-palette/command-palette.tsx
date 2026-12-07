@@ -142,7 +142,7 @@ function OpenCommandPalette({ state, dispatch, hosts, past, workspaces, workspac
 				open: (picked, mode) => onOpenSession(picked, cwd, mode),
 				togglePin: onTogglePin,
 				resume: sessionId => start({ kind: "resume", sessionId }),
-				dismissInterrupted: sessionId => send({ t: "dismiss-interrupted", sessionId }),
+				moveToPast: sessionId => send({ t: "move-to-past", sessionId }),
 				end,
 				workspaceSettings: workspaceSettings(cwd),
 			});

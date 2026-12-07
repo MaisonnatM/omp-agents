@@ -7,6 +7,8 @@ import { cn } from "@/lib/utils";
 import type { StartOf } from "../starts";
 import type { ForkPoint } from "../transcript-view";
 import { pastLabel, pastStatus } from "../labels";
+import { movableToPast } from "../sessions";
+import { useDashboardActions } from "./dashboard-context";
 import { Header } from "./page-header";
 import { SessionLinks } from "./session-links";
 import { SessionTitle } from "./session-title";
@@ -39,6 +41,7 @@ export function PastConversation({ sessionId, session, fork, onFork, threads, re
 	const resuming = resume?.phase === "starting" && resume.op.sessionId === sessionId;
 	const failed = resume?.phase === "failed" && resume.op.sessionId === sessionId ? resume.error : null;
 	const foreign = session !== null && session.source !== "omp";
+	const { send } = useDashboardActions();
 	return (
 		<MessageScrollerProvider autoScroll>
 			<div className="flex h-full min-h-0 flex-1 flex-col">
@@ -61,6 +64,11 @@ export function PastConversation({ sessionId, session, fork, onFork, threads, re
 											{resuming ? "Resuming…" : "Resume"}
 										</Button>
 									</Tooltip>
+						)}
+						{session && movableToPast(session) && (
+							<Button size="compact" variant="outline" onClick={() => send({ t: "move-to-past", sessionId })}>
+								Move to past
+							</Button>
 						)}
 						{actions}
 					</Header>

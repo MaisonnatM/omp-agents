@@ -152,8 +152,8 @@ export type ClientMsg =
 	| ({ t: "start"; reqId: number; machine: string | null } & StartRequest)
 	/** Resume each of these past sessions, as `start` with `resume` does. `reqId` counts per page and comes back with the answer. */
 	| { t: "resume-all"; reqId: number; sessionIds: string[] }
-	/** Move an interrupted session to the past sessions. */
-	| { t: "dismiss-interrupted"; sessionId: string }
+	/** Move an interrupted or discarded session to the past sessions. */
+	| { t: "move-to-past"; sessionId: string }
 	/** Retitle session `sessionId` as the user's own title: through its omp while this dashboard runs it, else in its saved omp file. */
 	| { t: "rename-session"; sessionId: string; title: string }
 	/** Models a session this dashboard started can switch to. */
