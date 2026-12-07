@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, mock, spyOn, test } from "bun:
 import type { ReactNode } from "react";
 import type { PullRequestRebase, PullRequestSummary, RebasedPullRequest, RebaseStep } from "../src/shared/github";
 import { toasts } from "./components/toaster";
-import { type RebaseHooks, type RebaseJob, rebasePullRequest, rebasePullRequests } from "./pull-request-rebases";
+import { type RebaseHooks, type RebaseJob, rebasePullRequest, rebasePullRequests, rebaseStack } from "./pull-request-rebases";
 
 const pr = (number: number, stackedOn: number | null = null): PullRequestSummary => ({
 	owner: "acme",
@@ -227,5 +227,15 @@ describe("rebasePullRequests", () => {
 		await settled(hooks => rebasePullRequest(job(2), hooks));
 		expect(requested.map(({ number }) => number)).toEqual([1, 2]);
 		expect(logged).toHaveBeenCalledTimes(1);
+	});
+});
+
+describe("rebaseStack", () => {
+	test("rebases a pull request, then the ones stacked above it, bottom first, leaving the rest of the list", async () => {
+		answers = Object.fromEntries([1, 2, 3].map(number => [number, streamed(["fetching", "rebasing", "pushing"], { done: rebased(`me/branch-${number}`) })]));
+		const repos = [{ owner: "acme", repo: "webapp", cwds: ["/work/webapp"], pullRequests: [pr(3, 2), pr(4), pr(1), pr(2, 1)] }];
+		await settled(hooks => rebaseStack(job(1), repos, hooks));
+		expect(requested.map(({ number }) => number)).toEqual([1, 2, 3]);
+		expect([...said.values()].map(words => words.at(-1))).toEqual(["Rebased 3 of 3 pull requests"]);
 	});
 });
