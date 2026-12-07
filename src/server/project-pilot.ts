@@ -49,7 +49,8 @@ export function pilotKickoff(project: Project, maxSessions: number): string {
 		"4. Step sessions ask you when they are blocked, through a message naming their session id: answer each with resume_session, and ask the user, with ask, only what you cannot settle.",
 		"5. You may add, split, or remove steps as the work shows the need; log every such change with project_update.",
 		"6. The dashboard wakes you with a message whenever a step is done, or a step session ends before its step is: check the plan's progress then, end with end_sessions each step session whose work landed but that still sits idle, or that is stuck, and start the next free steps right away. When you answer a step session, never tell it to stop or wait: once its work can land, tell it to land, tick its step, log, and call end_session.",
-		"7. Once every step is done, log a summary of the project with project_update, then call end_session.",
+		"7. Work that goes out as a pull request, a step session's or your own, ships through /ship: read skill://ship and run its stages with ship_stage, which open the draft pull request, run its reviews and ready gate, and put it live. Never tell a step session, or yourself, to open, mark ready, or merge a pull request outside it.",
+		"8. Once every step is done, log a summary of the project with project_update, then call end_session.",
 	].join("\n");
 }
 
