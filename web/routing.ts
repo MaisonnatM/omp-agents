@@ -173,7 +173,7 @@ type PageOf<K extends CorePage["kind"]> = Extract<CorePage, { kind: K }>;
  * Each page by its kind, which is its hash's first segment, reading what follows the next `/` (`null` without one) and
  * what follows a `?` after it.
  * - `#settings/<section>` opens that section of the settings page, whose workspace sections follow the sidebar's workspace.
- *   `#settings` and an unknown section open Analytics; a segment after the section is ignored.
+ *   `#settings` and an unknown section open Preferences; a segment after the section is ignored.
  * - `#scheduled/<id>` opens scheduled send `id`, a new session's start, as an editable draft.
  * - `#inbox` opens the Inbox, the sessions waiting on you and the pull requests whose move is yours.
  * - `#board` opens the Board, every running session of every Workspace as a card in the column of its status.

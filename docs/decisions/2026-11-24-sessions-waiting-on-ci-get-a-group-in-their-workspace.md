@@ -1,5 +1,6 @@
 ---
-status: accepted
+status: superseded
+superseded-by: 2026-12-07-sessions-waiting-on-ci-or-a-scheduled-send-share-one-waiting-section
 date: 2026-11-24
 decision-makers: user, agent
 ---

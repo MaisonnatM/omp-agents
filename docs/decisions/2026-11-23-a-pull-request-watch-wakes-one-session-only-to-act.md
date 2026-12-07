@@ -1,5 +1,6 @@
 ---
-status: accepted
+status: superseded
+superseded-by: 2026-12-07-a-pull-request-watch-ends-at-once-on-a-merge-or-a-close
 date: 2026-11-23
 decision-makers: agent
 supersedes: 2026-11-23-a-session-watches-a-pull-request-through-the-activity-checks-list

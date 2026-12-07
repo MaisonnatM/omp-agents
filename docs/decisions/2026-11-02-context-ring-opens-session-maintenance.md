@@ -1,5 +1,6 @@
 ---
-status: accepted
+status: superseded
+superseded-by: 2026-12-07-the-context-ring-runs-maintenance-as-slash-prompts
 date: 2026-11-02
 decision-makers: Maxence Maisonnat
 ---

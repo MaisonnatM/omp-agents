@@ -1,5 +1,6 @@
 ---
-status: accepted
+status: superseded
+superseded-by: 2026-12-07-settings-sync-carries-routines-and-projects
 date: 2026-10-21
 decision-makers: Maxence Maisonnat
 ---

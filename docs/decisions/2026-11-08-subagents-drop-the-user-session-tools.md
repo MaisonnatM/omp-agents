@@ -1,5 +1,6 @@
 ---
-status: accepted
+status: superseded
+superseded-by: 2026-12-07-subagents-drop-the-main-sessions-tools-when-they-start
 date: 2026-11-08
 decision-makers: agent
 ---

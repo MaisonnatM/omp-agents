@@ -1,5 +1,6 @@
 ---
-status: accepted
+status: superseded
+superseded-by: 2026-12-07-whats-new-is-a-settings-section-and-landing-requires-changelog-lines
 date: 2026-10-28
 decision-makers: Maxence Maisonnat
 ---

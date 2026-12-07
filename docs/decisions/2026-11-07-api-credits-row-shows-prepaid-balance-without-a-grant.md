@@ -1,5 +1,6 @@
 ---
-status: accepted
+status: superseded
+superseded-by: 2026-12-07-the-api-credits-row-reads-the-console-session
 date: 2026-11-07
 decision-makers: Maxence Maisonnat
 ---

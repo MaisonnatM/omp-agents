@@ -1,5 +1,6 @@
 ---
-status: accepted
+status: superseded
+superseded-by: 2026-12-07-record-only-architectural-choices-the-user-settles
 date: 2026-10-27
 decision-makers: Maxence Maisonnat
 ---
