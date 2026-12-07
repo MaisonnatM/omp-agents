@@ -13,6 +13,7 @@ import { appendTrace, bugbotRefusal, FIX_BUDGET, isFixWork, liveSummary, PR_QUER
 import { authDiagnosis, checkoutReader, dotenvFiles, FAST_PATH, gateBypass, ghPr, opensLivePr, otherOwner, prSelector, publishBlocker, reviewsBefore, reviewsOf, selectorOwner } from "./ship/publish";
 import { seenOnScreen, uiFilesOf, unseenRefusal } from "./ship/screen";
 import { byReview, type Contract, isReviewStage, LABEL, LIVE_WORK, type LiveWork, missingOutput, NEEDS_CURRENT_STATUS, type Post, prOfUrl, REVIEW_STAGES, REVIEWS, type ShipState, STAGES, type Stage, type StageOutputs, VERDICTS, withFastPath, withPost } from "./ship/stages";
+import { pullRequestOf, readFromDashboard, runningDashboard } from "./ship/status-source";
 
 export * from "./ship/checks";
 export * from "./ship/live";
@@ -182,45 +183,37 @@ export default function ship(pi: ExtensionAPI) {
 		return r.code === 0 ? r.stdout.trim() || undefined : undefined;
 	}
 
-	/** One poll at a time: the interval, a turn's end, and a command can all ask while `gh` still answers an earlier one. */
+	/** One poll at a time: the interval, a turn's end, and a command can all ask while the dashboard or `gh` still answers an earlier one. */
 	let polling: Promise<void> | undefined;
-	function refresh(ctx: ExtensionContext): Promise<void> {
-		polling ??= pollPr(ctx).finally(() => {
+	function refresh(ctx: ExtensionContext, fresh = false): Promise<void> {
+		polling ??= pollPr(ctx, fresh).finally(() => {
 			polling = undefined;
 		});
 		return polling;
 	}
 
-	/** A poll that starts after this call, so it reads a PR body edited just before; `refresh` can hand back a poll already under way. */
-	async function refreshNow(ctx: ExtensionContext): Promise<void> {
-		await polling?.catch(() => undefined);
-		return refresh(ctx);
+	/**
+	 * A poll that starts after this call, so it reads a PR body edited just before; `refresh` can hand back a poll already under way.
+	 * `fresh` makes the dashboard read GitHub again rather than the status it keeps, for a stage that needs the current status.
+	 */
+	async function refreshNow(ctx: ExtensionContext, fresh: boolean): Promise<void> {
+		while (polling) await polling.catch(() => undefined);
+		return refresh(ctx, fresh);
 	}
 
-	async function pollPr(ctx: ExtensionContext) {
+	async function pollPr(ctx: ExtensionContext, fresh: boolean) {
 		lastRefresh = Date.now();
 		// Only a merged status is final: the stage can say merged for the PR before, while the PR named since has no status yet.
 		if (!state?.pr || !state.repo || state.prStatus?.state === "MERGED") return render(ctx);
 		const { pr, repo } = state;
-		const [owner, name] = repo.split("/");
-		const r = await gh(["api", "graphql", "-f", `query=${PR_QUERY}`, "-F", `owner=${owner}`, "-F", `name=${name}`, "-F", `n=${pr}`], ctx.cwd);
+		const read = await readStatus(ctx.cwd, repo, pr, fresh);
 		// The session named another PR while GitHub answered, so this answer is not the status of the PR it now follows.
 		if (state?.pr !== pr || state.repo !== repo) return render(ctx);
-		if (r.code !== 0) {
-			refreshFailure = r.stderr.trim() || "GitHub status read failed.";
+		if ("failure" in read) {
+			refreshFailure = read.failure;
 			return render(ctx);
 		}
-		let response: unknown;
-		try {
-			response = JSON.parse(r.stdout);
-		} catch {
-			refreshFailure = "GitHub returned invalid JSON; previous status is stale.";
-			return render(ctx);
-		}
-		const raw = response && typeof response === "object" && "data" in response ? response.data : undefined;
-		const repository = raw && typeof raw === "object" && "repository" in raw ? raw.repository : undefined;
-		const payload = repository && typeof repository === "object" && "pullRequest" in repository ? repository.pullRequest : undefined;
-		const parsed = prSchema.safeParse(payload);
+		const parsed = prSchema.safeParse(read.pullRequest);
 		if (!parsed.success) {
 			refreshFailure = "GitHub did not return a complete PR status; previous status is stale.";
 			return render(ctx);
@@ -236,6 +229,21 @@ export default function ship(pi: ExtensionAPI) {
 			if (summary !== lastSummary && ctx.hasUI && ctx.agent?.kind !== "sub") ctx.ui.notify(`PR #${state.pr}: ${summary}`, "info");
 		}
 		lastSummary = summary;
+	}
+
+	/** PR `pr`'s `pullRequest` as `PR_QUERY` reads it: from the dashboard, which reads each PR once for every session, or from GitHub itself when no dashboard runs. */
+	async function readStatus(cwd: string, repo: string, pr: number, fresh: boolean): Promise<{ pullRequest: unknown } | { failure: string }> {
+		const dashboard = runningDashboard();
+		const answered = dashboard && (await readFromDashboard(dashboard, repo, pr, fresh));
+		if (answered && !("unreachable" in answered)) return answered;
+		const [owner, name] = repo.split("/");
+		const r = await gh(["api", "graphql", "-f", `query=${PR_QUERY}`, "-F", `owner=${owner}`, "-F", `name=${name}`, "-F", `n=${pr}`], cwd);
+		if (r.code !== 0) return { failure: r.stderr.trim() || "GitHub status read failed." };
+		try {
+			return { pullRequest: pullRequestOf(JSON.parse(r.stdout)) };
+		} catch {
+			return { failure: "GitHub returned invalid JSON; previous status is stale." };
+		}
 	}
 
 	/** What the publish gate does with a PR: `theirs` is a PR of a repository the user cannot push to, such as an awesome list, which follows that project's process, not /ship. */
@@ -354,7 +362,7 @@ export default function ship(pi: ExtensionAPI) {
 			if (verdict.kind === "block") return { block: true, reason: verdict.reason };
 			// The run's own PR goes live only once Bugbot reviewed its head and no bot thread is open, read fresh from GitHub, since a push moves the head.
 			if (state?.pr !== undefined && !otherOwner(selectorOwner(prSelector(ready)), state.repo)) {
-				await refreshNow(ctx);
+				await refreshNow(ctx, true);
 				if (refreshFailure) return { block: true, reason: `Blocked: ship could not read whether Bugbot reviewed the PR's head: ${refreshFailure}` };
 				const refusal = state.prStatus && bugbotRefusal(state.prStatus, state.pr);
 				if (refusal) return { block: true, reason: `Blocked: ${refusal}` };
@@ -381,7 +389,8 @@ export default function ship(pi: ExtensionAPI) {
 			return ready !== undefined && !ready.includes("--undo") && !otherOwner(selectorOwner(prSelector(ready)), state?.repo);
 		})) {
 			save(ctx, { ...state, stage: "live", work: undefined });
-			await refresh(ctx);
+			// The session just put the PR live, so the status the dashboard keeps still says draft.
+			await refreshNow(ctx, true);
 		}
 	});
 
@@ -500,7 +509,8 @@ export default function ship(pi: ExtensionAPI) {
 			const prRepo = repo ?? base.repo ?? (pr ? await resolveRepo(ctx.cwd) : undefined);
 			save(ctx, { ...base, pr: pr ?? base.pr, repo: prRepo, prStatus: undefined, fixes: undefined });
 		}
-		await refreshNow(ctx);
+		// Only a stage that needs the current status makes the dashboard read GitHub again; a read, or an earlier stage, takes the status it keeps.
+		await refreshNow(ctx, stage !== undefined && NEEDS_CURRENT_STATUS.includes(stage));
 		if (refreshFailure && stage && NEEDS_CURRENT_STATUS.includes(stage)) {
 			return { content: [{ type: "text" as const, text: `Cannot advance using stale GitHub status: ${refreshFailure}` }], isError: true };
 		}
@@ -605,7 +615,7 @@ export default function ship(pi: ExtensionAPI) {
 				if (found && at) {
 					save(ctx, { ...state, pr: at.pr, repo: at.repo, prStatus: undefined, fixes: undefined, outputs: { ...state.outputs, draft_pr: { pr: at.pr, url: found.url } } });
 					reused = `PR #${at.pr} (${found.url}) is already open for branch \`${found.branch}\`, so ship reuses it: do not run \`gh pr create\`. Push the branch${found.draft ? "" : `, run \`gh pr ready ${at.pr} --undo\` to make it a draft again`}, then record ship_stage({stage: 'interface_review'}).\n`;
-					await refreshNow(ctx);
+					await refreshNow(ctx, false);
 				}
 			}
 		}

@@ -19,6 +19,8 @@ import { integrationRoutes } from "./integration-routes";
 import { processRoutes, type ProcessRoutesEnv } from "./process-routes";
 import { providerRoutes } from "./provider-routes";
 import { pullRequestRoutes, type PullRequestRoutesEnv } from "./pull-request-routes";
+import { shipStatusRoutes } from "./ship-status-routes";
+import { loadShipStatus } from "../ship-status";
 import { sessionRoutes } from "./session-routes";
 import { phoneAccessRoutes, type PhoneAccessRoutesEnv } from "./phone-access-routes";
 import { machineRoutes } from "./machine-routes";
@@ -75,6 +77,7 @@ export function createRoutes(env: RouteEnv): Routes {
 		...integrationRoutes(kit, env.integrations),
 		...providerRoutes(kit),
 		...pullRequestRoutes(kit, env.pullRequests),
+		...shipStatusRoutes(kit, loadShipStatus),
 		...fileRoutes(kit, env.files),
 		...artifactRoutes(kit, env.artifacts),
 		...trajectoryRoutes(kit, env.trajectories),

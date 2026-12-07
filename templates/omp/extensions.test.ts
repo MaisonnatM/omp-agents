@@ -361,6 +361,42 @@ describe("ship publication gate", () => {
 		expect(confirmations).toBe(0);
 	});
 
+	test("with a dashboard running, ship reads the PR's status from it, fresh only where a stage needs the current status", async () => {
+		const config = quotaConfig().XDG_CONFIG_HOME!;
+		const requests = join(config, "requests.log");
+		const pullRequest = JSON.parse(liveRead().stdout).data.repository.pullRequest;
+		// The dashboard as its own process, since the extension runs in a child this test waits on; it logs each request it answers.
+		const dashboard = Bun.spawn([process.execPath, "-e", `
+			const { appendFileSync } = require("node:fs");
+			const server = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch(req) {
+				appendFileSync(${JSON.stringify(requests)}, JSON.stringify({ url: req.url, authorization: req.headers.get("authorization") }) + "\\n");
+				return Response.json(${JSON.stringify(pullRequest)});
+			} });
+			console.log(server.port);
+		`], { stdout: "pipe" });
+		try {
+			const port = Number(new TextDecoder().decode((await dashboard.stdout.getReader().read()).value).trim());
+			mkdirSync(join(config, "omp-agents"), { recursive: true });
+			writeFileSync(join(config, "omp-agents/server.lock"), JSON.stringify({ pid: dashboard.pid, port }));
+			writeFileSync(join(config, "omp-agents/token"), "dashboard-token\n");
+			const env = { XDG_CONFIG_HOME: config };
+			const read = exercise("ship", { runs: [{ pr: 7, repo: "me/app" }] }, env);
+			const live = exercise("ship", {
+				command: "gh pr ready 7", approve: true, cwd: checkout(), entries: atReadyGate(true),
+				responses: answers(prView("- [x] Thermo-nuclear code quality review")),
+			}, env);
+			expect(live.result).toBeNull();
+			expect([...read.executed, ...live.executed].filter(args => args[1] === "graphql")).toEqual([]);
+			const urls = readFileSync(requests, "utf8").trim().split("\n").map(line => JSON.parse(line)).map(({ url, authorization }) => {
+				expect(authorization).toBe("Bearer dashboard-token");
+				return new URL(url).search;
+			});
+			expect(urls).toEqual(["?owner=me&repo=app&number=7", "?owner=me&repo=app&number=7&fresh=1"]);
+		} finally {
+			dashboard.kill();
+		}
+	});
+
 	test("a linked worktree without ui paths reads its main checkout's, so an unchecked proof box there blocks", () => {
 		const worktree = checkout(undefined, undefined, checkout(undefined, "web/**/*.tsx\n"));
 		const { result } = exercise("ship", {

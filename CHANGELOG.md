@@ -5,6 +5,8 @@ The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-12-07
 
+- Sessions running the ship workflow now get their pull request's status from the dashboard, which asks GitHub once for every session following that pull request, so many ship sessions at once no longer use up GitHub's limit and stop with a stale status.
+- A ship session asks GitHub again right away only when a step needs the current status, such as the ready gate or marking the pull request ready.
 - Settings › Workspaces now lets you change the order of your workspaces: drag one, or use its up and down arrows. The workspace picker and the directory pickers list them in that order, and so does the sidebar, which still shows workspaces with sessions first.
 - Every session is now stopped from merging a pull request with the admin override or marking one ready through GitHub's API, the two ways agents got around the ship workflow's reviews and ready gate.
 - Behind the scenes: tested with omp 19.4.8.
