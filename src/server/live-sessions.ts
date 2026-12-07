@@ -12,7 +12,7 @@ import type { HostSnapshot } from "../omp/collab";
 import { displayPath, unreadFile } from "../paths";
 import { oneLine } from "../session-entries";
 import type { BackgroundJob } from "../shared/jobs";
-import { type AgentRow, type RosterHost, type ScheduledCheck, type SessionFacts, type UnreadTurn, type WorkItem, worksOn } from "../shared/sessions";
+import { type AgentRow, type RosterHost, type ScheduledCheck, type SessionAsleep, type SessionFacts, type UnreadTurn, type WorkItem, worksOn } from "../shared/sessions";
 import { pullRequestTask, TaskClaims } from "../task-claims";
 import { portFromEnv } from "./address";
 import { SessionJobs } from "./session-jobs";
@@ -94,15 +94,19 @@ export class LiveSessions {
 
 	/** The scheduled check session `sessionId` waits on, which its row's `scheduledCheck` shows. */
 	readonly #scheduledCheck: (sessionId: string) => ScheduledCheck | null;
+	/** The first prompt session `instanceId` holds while memory is short, which its row's `asleep` shows. */
+	readonly #asleep: (instanceId: string) => SessionAsleep | null;
 
 	constructor(
 		onUpdate: (instanceId: string, update: SessionUpdate) => void,
 		taskClaims = new TaskClaims(),
 		unreadPath = unreadFile,
 		scheduledCheck: (sessionId: string) => ScheduledCheck | null = () => null,
+		asleep: (instanceId: string) => SessionAsleep | null = () => null,
 	) {
 		this.#onUpdate = onUpdate;
 		this.#scheduledCheck = scheduledCheck;
+		this.#asleep = asleep;
 		this.#taskClaims = taskClaims;
 		this.#unreadFile = new JsonFile(unreadPath, { parse: decoder(isSavedUnread), holds: "a list of unread turns", onInvalid: "ignore" });
 		const saved = this.#unreadFile.load();
@@ -361,6 +365,7 @@ export class LiveSessions {
 				activity: this.#turnActivity.activity(session.instanceId),
 				turnStartedAt: this.#turnActivity.startedAt(session.instanceId),
 				scheduledCheck: this.#scheduledCheck(session.sessionId),
+				asleep: this.#asleep(session.instanceId),
 				machine: null,
 				...withSubject(factsOf(session.sessionId, session.cwd), this.#subjects.get(session.instanceId)),
 			};

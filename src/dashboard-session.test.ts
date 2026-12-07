@@ -619,7 +619,7 @@ describe("DashboardSession action failures", () => {
 			send: (raw: string) => { sent.push(JSON.parse(raw)); return 1; },
 		});
 		const failures: string[] = [];
-		const ledger = new RequestLedger(createClientHandler(fromPartial<SocketEnv>({ sessions })), (_t, error) => failures.push(errorText(error)));
+		const ledger = new RequestLedger(createClientHandler(fromPartial<SocketEnv>({ sessions, wake: () => {} })), (_t, error) => failures.push(errorText(error)));
 		ledger.open(ws);
 		await ledger.handle(ws, { t: "resume", frames: [] });
 		const images = [{ mimeType: "image/png", data: "aGk=" }];

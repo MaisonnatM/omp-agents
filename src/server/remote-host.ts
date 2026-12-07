@@ -67,6 +67,8 @@ function parseRow(row: Row): RosterHost {
 		activity: needOrNull(row.activity, isString),
 		turnStartedAt: needOrNull(row.turnStartedAt, isNumber),
 		scheduledCheck: needOrNull(row.scheduledCheck, held<NonNullable<RosterHost["scheduledCheck"]>>),
+		// A machine on a dashboard from before asleep sessions sends no asleep field.
+		asleep: needOrNull(row.asleep ?? null, held<NonNullable<RosterHost["asleep"]>>),
 		machine: null,
 		pullRequests: need(row.pullRequests, heldList<RosterHost["pullRequests"][number]>),
 		ship: needOrNull(row.ship, held<NonNullable<RosterHost["ship"]>>),

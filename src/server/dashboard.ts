@@ -195,7 +195,7 @@ export class Dashboard {
 	readonly #processWatch: SessionProcessWatch;
 	/** The private sessions the idle session stop deletes within five minutes, as the process watch last found them. */
 	#privateDeletes: PrivateDeleting[] = [];
-	readonly #roomWaits = new RoomWaits(() => this.#processWatch.makeRoom(), this.#stopping.signal);
+	readonly #roomWaits = new RoomWaits(() => this.#processWatch.makeRoom(), this.#stopping.signal, () => this.#broadcasts.rosterChanged());
 	/** The agents' changes the modules' inboxes set aside since the server started, the newest {@link MAX_SET_ASIDES}, which the bell lists. */
 	#setAsides: SetAsideChange[] = [];
 	readonly #startSession: (request: StartRequest) => Promise<StartResult>;
@@ -264,7 +264,7 @@ export class Dashboard {
 			const prs = prFollowers.watchedBy(sessionId);
 			return prs.length > 0 ? { kind: "pull-request", prs } : null;
 		};
-		const sessions = (this.#sessions = new LiveSessions((instanceId, update) => this.#onLiveUpdate(instanceId, update), undefined, undefined, scheduledCheck));
+		const sessions = (this.#sessions = new LiveSessions((instanceId, update) => this.#onLiveUpdate(instanceId, update), undefined, undefined, scheduledCheck, instanceId => this.#roomWaits.asleep(instanceId)));
 		const { placement } = files.facts;
 		const { factsOf } = files;
 		const pathFor = (view: View): string | null => (view.kind === "past" ? files.pathOf(view.sessionId) : sessions.transcriptPath(view.instanceId, view.agentId, files.pathOf));
@@ -508,6 +508,7 @@ export class Dashboard {
 			},
 			clearProgramStatus: id => this.#programStatuses.apply({ id, status: null, app: null }),
 			stoppedMidTurn: sessionId => interrupted.stoppedMidTurn(sessionId),
+			wake: instanceId => this.#roomWaits.wake(instanceId),
 			cancelContinue: sessionId => autoContinue.cancel(sessionId),
 			sendScheduledNow: id => scheduledRunner.sendNow(id),
 			runRoutine: id => runner.runNow(id),
