@@ -65,4 +65,12 @@ describe("pullRequestActions", () => {
 			expect(prompt).toContain("GIT_EDITOR=true git rebase --continue");
 		}
 	});
+
+	test("a draft's repair prompts ask for no ship_stage call, an open PR's record each kind of work", () => {
+		const broken = { checks: "failing", conflicts: true, unresolved: { count: 2, exact: true, bots: 0 } } as const;
+		for (const id of ["fix-ci-and-conflicts", "fix-ci", "resolve-conflicts", "address-comments"] as const) {
+			expect(PULL_REQUEST_ACTIONS[id].prompt(pr({ ...broken, state: "draft" }))).not.toContain("ship_stage(");
+			expect(PULL_REQUEST_ACTIONS[id].prompt(pr(broken))).toContain('ship_stage({repo:"acme/webapp", pr:1, stage:');
+		}
+	});
 });
