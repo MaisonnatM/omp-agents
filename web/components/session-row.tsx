@@ -12,7 +12,7 @@ import { PrivateChip } from "./private-chip";
 import { cn } from "@/lib/utils";
 import { type RowStatus, rowStatusOf } from "../attention";
 import type { PaletteAction } from "../command-palette";
-import { age, ASLEEP_STATUS, hostLabel, modeOf, pastLabel, PRIVATE_NOTE, SOURCE_LABELS, SPLIT_CLICK } from "../labels";
+import { age, hostLabel, modeOf, pastLabel, PRIVATE_NOTE, SOURCE_LABELS, SPLIT_CLICK } from "../labels";
 import { useMinute } from "../use-minute";
 import type { OpenMode } from "../routing";
 import { sessionActions, type SessionEntry, type SessionRun } from "../session-actions";
