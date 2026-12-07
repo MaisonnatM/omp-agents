@@ -5,6 +5,7 @@ The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-12-07
 
+- Every session is now stopped from merging a pull request with the admin override or marking one ready through GitHub's API, the two ways agents got around the ship workflow's reviews and ready gate.
 - Behind the scenes: tested with omp 19.4.8.
 - A project's Pilot and its step sessions now ship every pull request through the ship workflow, with its reviews and ready gate, instead of opening, marking ready, or merging it on their own.
 - Behind the scenes: while the computer is short of memory and keeps reading data back from its swap, builds and test runs from all sessions now go one at a time instead of four, so they stop slowing each other down.

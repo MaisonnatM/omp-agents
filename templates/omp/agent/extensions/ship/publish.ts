@@ -11,8 +11,17 @@ export function opensLivePr(words: string[]): boolean {
 	return create !== undefined && !create.some(a => a === "--draft" || a === "-d" || a.startsWith("--draft="));
 }
 
+/** Why a command's words get around the ship gate, which the tool_call gate blocks in every session: an admin merge past required reviews, or marking a PR ready through GitHub's API instead of `gh pr ready`. */
+export function gateBypass(words: string[]): string | undefined {
+	if (ghPr(words, "merge")?.includes("--admin"))
+		return "Blocked: `gh pr merge --admin` merges past the required reviews. Ship the PR through /ship (skill://ship and ship_stage), and merge it once it is approved and green, without --admin.";
+	if ((words[0] === "gh" || words[0] === "curl") && words.some(word => word.includes("markPullRequestReadyForReview")))
+		return "Blocked: marking a PR ready through GitHub's API skips the ship gate. Record the ready gate with ship_stage, then run `gh pr ready <N> -R owner/name`.";
+	return undefined;
+}
+
 /** The arguments of `gh pr <sub>` when the command's words run it, including any `-R` given before `<sub>`, else `undefined`. */
-export function ghPr(words: string[], sub: "create" | "ready"): string[] | undefined {
+export function ghPr(words: string[], sub: "create" | "ready" | "merge"): string[] | undefined {
 	if (words[0] !== "gh" || words[1] !== "pr") return undefined;
 	let i = 2;
 	while (/^(?:-R|--repo(?:=|$))/.test(words[i] ?? "")) i += words[i] === "-R" || words[i] === "--repo" ? 2 : 1;
