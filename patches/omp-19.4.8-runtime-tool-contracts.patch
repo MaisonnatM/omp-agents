@@ -1,5 +1,5 @@
 diff --git a/packages/coding-agent/src/prompts/system/tool-command-mount-notice.md b/packages/coding-agent/src/prompts/system/tool-command-mount-notice.md
-index 65b1ceb401..29a5912002 100644
+index 65b1ceb..29a5912 100644
 --- a/packages/coding-agent/src/prompts/system/tool-command-mount-notice.md
 +++ b/packages/coding-agent/src/prompts/system/tool-command-mount-notice.md
 @@ -2,8 +2,8 @@
@@ -14,10 +14,10 @@ index 65b1ceb401..29a5912002 100644
  Run `<tool-name> --help` before first use.
  {% endif %}
 diff --git a/packages/coding-agent/src/session/session-tools.ts b/packages/coding-agent/src/session/session-tools.ts
-index 71a39c46a5..5f0133c51e 100644
+index 9164216..cbeaf52 100644
 --- a/packages/coding-agent/src/session/session-tools.ts
 +++ b/packages/coding-agent/src/session/session-tools.ts
-@@ -68,6 +68,7 @@ import {
+@@ -69,6 +69,7 @@ import {
  	listToolCommands,
  	planToolCommandPromptDocs,
  	type ToolCommandState,
@@ -25,7 +25,7 @@ index 71a39c46a5..5f0133c51e 100644
  	toolCommandDocsFor,
  	toolCommandEntries,
  	toolCommandHostAvailable,
-@@ -2688,10 +2689,10 @@ export class SessionTools {
+@@ -2755,10 +2756,10 @@ export class SessionTools {
  		if (addedNames.length === 0 && removedNames.length === 0) {
  			return { notice: undefined, announcedMounts };
  		}
@@ -40,7 +40,7 @@ index 71a39c46a5..5f0133c51e 100644
  		const docs = this.#toolCommands
  			? toolCommandDocsFor(
 diff --git a/packages/coding-agent/src/tools/tool-commands.ts b/packages/coding-agent/src/tools/tool-commands.ts
-index b1ab8b60cf..c4ed9687fa 100644
+index b1ab8b6..c4ed968 100644
 --- a/packages/coding-agent/src/tools/tool-commands.ts
 +++ b/packages/coding-agent/src/tools/tool-commands.ts
 @@ -261,10 +261,10 @@ export function listToolCommands(state: ToolCommandState): Tool[] {
@@ -96,7 +96,7 @@ index b1ab8b60cf..c4ed9687fa 100644
  	}
  	return inst;
 diff --git a/packages/coding-agent/test/agent-session-tool-rebuild-skip.test.ts b/packages/coding-agent/test/agent-session-tool-rebuild-skip.test.ts
-index 2c5b4bb2dc..20a9426fb4 100644
+index 0f1cd10..98530b3 100644
 --- a/packages/coding-agent/test/agent-session-tool-rebuild-skip.test.ts
 +++ b/packages/coding-agent/test/agent-session-tool-rebuild-skip.test.ts
 @@ -515,7 +515,7 @@ describe("AgentSession refreshMCPTools rebuild skipping", () => {
@@ -125,7 +125,7 @@ index 2c5b4bb2dc..20a9426fb4 100644
  	});
  
 diff --git a/packages/coding-agent/test/tools/tool-commands.test.ts b/packages/coding-agent/test/tools/tool-commands.test.ts
-index 3178c76527..5775b26936 100644
+index 3178c76..5775b26 100644
 --- a/packages/coding-agent/test/tools/tool-commands.test.ts
 +++ b/packages/coding-agent/test/tools/tool-commands.test.ts
 @@ -6,7 +6,7 @@ import { Settings } from "@oh-my-pi/pi-coding-agent/config/settings";

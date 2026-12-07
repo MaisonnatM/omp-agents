@@ -7,7 +7,7 @@ import { clearMemory, loadOmpMemory, parseEntryEdit, saveMemoryFile } from "./me
 import { agentDir, loadSessionSettings } from "./omp/config";
 import { editMnemopiEntry, hindsightEntries, limitEntries, mnemopiBanks, mnemopiRows } from "./omp/memory";
 import type { MnemopiConfig } from "./omp/module-types/memory";
-import { localMemory, mnemopiState } from "./omp/modules";
+import { localMemory, mnemopiModule } from "./omp/modules";
 import { Rejected } from "./settings";
 import type { OmpMemoryEntry } from "./shared/omp-memory";
 
@@ -144,7 +144,7 @@ describe("Mnemopi rows", () => {
 	const config: MnemopiConfig = { scoping: "per-project", globalBank: "default", retainBank: "project", recallBanks: ["project"], providerOptions: { noEmbeddings: true } };
 	/** A bank database with `remember`'s rows, each written as `session`'s. */
 	const seed = async (dbPath: string, rows: { session: string; content: string }[]): Promise<string[]> => {
-		const { Mnemopi } = await mnemopiState.loadMnemopi();
+		const { Mnemopi } = await mnemopiModule.loadMnemopi();
 		return rows.map(({ session, content }) => {
 			const memory = new Mnemopi({ dbPath, bank: session, sessionId: session, noEmbeddings: true });
 			try {

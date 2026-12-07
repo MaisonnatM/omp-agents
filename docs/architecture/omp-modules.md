@@ -10,16 +10,16 @@ It finds the package through `omp` on `PATH`, or `OMP_PACKAGE_DIR` when set; wit
 
 ## Runtime patches
 
-Six runtime patches change omp itself, each kept in `patches/` with its regression tests against upstream tag `v19.4.3`, commit `95ebe3e61da6`; port and verify them before applying them to another release.
+Six runtime patches change omp itself, each kept in `patches/` with its regression tests against upstream tag `v19.4.8`, commit `72d16a4da381`; port and verify them before applying them to another release.
 The dashboard applies none of them, so installing or upgrading stock omp removes them all.
 `scripts/omp-patch.ts` applies, tests, builds, and installs all six.
 
-- `omp-19.4.3-paid-cursor-fallback.patch` adds the opt-in `retry.paidFallback` setting, which the [routing policy](../../templates/omp/agent/docs/model-routing.md) describes with its billing limits.
-- `omp-19.4.3-runtime-tool-contracts.patch` lists MCP tools by name per server in tool-command mount notices; an unknown tool command gives a short discovery hint rather than dumping the mounted inventory.
-- `omp-19.4.3-cursor-dynamic-tools-rule.patch` adds a system-prompt entry naming the tools Cursor hides behind `GetDynamicTools`, all but its native ones, plus `bash`, which omp forwards as a dynamic tool; the dashboard's own Cursor paragraph still reaches its sessions without it.
-- `omp-19.4.3-credit-balance-fallback.patch` makes Anthropic's 400 `credit balance is too low` a usage limit that moves the session to the next fallback entry and keeps the key skipped until its backoff ends; [its record](../decisions/2026-11-07-a-spent-api-key-is-a-usage-limit-in-a-runtime-patch.md) says why.
-- `omp-19.4.3-lazy-mcp.patch`: lazy MCP servers.
-- `omp-19.4.3-slim-get-state.patch`: slim session state.
+- `omp-19.4.8-paid-cursor-fallback.patch` adds the opt-in `retry.paidFallback` setting, which the [routing policy](../../templates/omp/agent/docs/model-routing.md) describes with its billing limits.
+- `omp-19.4.8-runtime-tool-contracts.patch` lists MCP tools by name per server in tool-command mount notices; an unknown tool command gives a short discovery hint rather than dumping the mounted inventory.
+- `omp-19.4.8-cursor-dynamic-tools-rule.patch` adds a system-prompt entry naming the tools Cursor hides behind `GetDynamicTools`, all but its native ones, plus `bash`, which omp forwards as a dynamic tool; the dashboard's own Cursor paragraph still reaches its sessions without it.
+- `omp-19.4.8-credit-balance-fallback.patch` makes Anthropic's 400 `credit balance is too low` a usage limit that moves the session to the next fallback entry and keeps the key skipped until its backoff ends; [its record](../decisions/2026-11-07-a-spent-api-key-is-a-usage-limit-in-a-runtime-patch.md) says why.
+- `omp-19.4.8-lazy-mcp.patch`: lazy MCP servers.
+- `omp-19.4.8-slim-get-state.patch`: slim session state.
 
 The `ask` form patch is gone: since omp 19.1, RPC mode sends an `ask` call's whole form as one `extension_ui_request` with `method: "form"` and its `html`, and expects `data` keyed by field name; `parseRpcRequest` in `src/user-requests.ts` reads it.
 

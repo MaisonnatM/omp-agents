@@ -1,5 +1,5 @@
 diff --git a/docs/non-compaction-retry-policy.md b/docs/non-compaction-retry-policy.md
-index ca14bea900..4256714bdb 100644
+index ca14bea..4256714 100644
 --- a/docs/non-compaction-retry-policy.md
 +++ b/docs/non-compaction-retry-policy.md
 @@ -204,6 +204,7 @@ Defined in `packages/coding-agent/src/session/settings.ts`:
@@ -47,10 +47,10 @@ index ca14bea900..4256714bdb 100644
 +
 +Cursor uses the same completion transport for included and on-demand requests. This policy controls deliberate local routing using reported quota. It does not disable Cursor's server-side automatic billing or guarantee zero incidental overage when reports are stale or unknown.
 diff --git a/docs/settings.md b/docs/settings.md
-index c53178364c..b0f5e5e35d 100644
+index 3a5f25a..0c1d252 100644
 --- a/docs/settings.md
 +++ b/docs/settings.md
-@@ -712,6 +712,7 @@ providers:
+@@ -713,6 +713,7 @@ providers:
  | `retry.fallbackRevertPolicy`             | enum    | `cooldown-expiry` | `cooldown-expiry` returns to the primary model once its suppression window ends; `never` stays on the fallback until switched manually.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
  | `retry.waitForUsageReset`                | boolean | `false`           | Allow provider-stated usage-limit waits past `retry.maxDelayMs` when a reset hint or complete usage report supplies authoritative timing. Waits are abortable but can also hold subagents.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
  | `retry.usageAwareFallback`               | boolean | `false`           | Before a turn, use reliable coding-plan quota reports to prefer healthy same-provider accounts and then configured fallback models. Unknown usage keeps the current model; ordinary API keys are excluded.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
@@ -59,7 +59,7 @@ index c53178364c..b0f5e5e35d 100644
  | `retry.usageReservePolicy`               | enum    | `confirm`         | `confirm`, `auto`, `fail-closed`. At reserve, `confirm` asks when an interactive confirmer is available and otherwise auto-falls back; exhausted quota can fall back without confirmation. `fail-closed` blocks known reserve/depleted quota rather than spending it.                                                                                                                                                                                                                                                                                                                                                                                                                                               |
  | `providers.anthropic.serverSideFallback` | boolean | `false`           | Opt in to Anthropic's `server-side-fallback-2026-06-01` beta for eligible direct Claude Fable/Mythos requests. The catalog-owned server-side chain currently targets `claude-opus-5`, not `claude-opus-5-5`; unsupported models and hosts have no chain.                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 diff --git a/packages/ai/src/auth/cascade.ts b/packages/ai/src/auth/cascade.ts
-index ecd8890840..12c7023b2a 100644
+index ecd8890..12c7023 100644
 --- a/packages/ai/src/auth/cascade.ts
 +++ b/packages/ai/src/auth/cascade.ts
 @@ -540,6 +540,10 @@ export class KeyCascade implements KeysApi {
@@ -91,7 +91,7 @@ index ecd8890840..12c7023b2a 100644
  		// Past OAuth: the session sticky (if any) is stale — the request authenticates via
  		// env/api_key, not OAuth, so clear it now so getOAuthAccountId() correctly
 diff --git a/packages/ai/src/auth/health.ts b/packages/ai/src/auth/health.ts
-index 86249bd6af..d4f54cae0e 100644
+index 86249bd..d4f54ca 100644
 --- a/packages/ai/src/auth/health.ts
 +++ b/packages/ai/src/auth/health.ts
 @@ -1,7 +1,7 @@
@@ -183,7 +183,7 @@ index 86249bd6af..d4f54cae0e 100644
  					const futureResets = activeExhausted
  						.map(limit => limit.window?.resetsAt)
 diff --git a/packages/ai/src/auth/rank.ts b/packages/ai/src/auth/rank.ts
-index 095d0ed3f9..caf5dba673 100644
+index 095d0ed..caf5dba 100644
 --- a/packages/ai/src/auth/rank.ts
 +++ b/packages/ai/src/auth/rank.ts
 @@ -16,6 +16,8 @@ export type UsageCandidate<T extends AuthCredential> = {
@@ -204,7 +204,7 @@ index 095d0ed3f9..caf5dba673 100644
  		reserveMeasured: candidate.reserveMeasured,
  		allowanceSpent: candidate.allowanceSpent,
 diff --git a/packages/ai/src/auth/rotation.ts b/packages/ai/src/auth/rotation.ts
-index 6959a611b1..dcf4ed589f 100644
+index 6959a61..dcf4ed5 100644
 --- a/packages/ai/src/auth/rotation.ts
 +++ b/packages/ai/src/auth/rotation.ts
 @@ -199,10 +199,11 @@ export class RateLimits implements LimitsApi {
@@ -252,7 +252,7 @@ index 6959a611b1..dcf4ed589f 100644
  			if (!sessionCredential) {
  				// A request-layer recovery may have already recorded the refusal and dropped the pin.
 diff --git a/packages/ai/src/auth/select.ts b/packages/ai/src/auth/select.ts
-index f54c6fa0c6..141a826bc3 100644
+index f54c6fa..141a826 100644
 --- a/packages/ai/src/auth/select.ts
 +++ b/packages/ai/src/auth/select.ts
 @@ -3,7 +3,7 @@ import * as AIError from "../error";
@@ -517,7 +517,7 @@ index f54c6fa0c6..141a826bc3 100644
  			if (options?.recordAffinity !== false) {
  				this.#deps.affinity.recordSelection(
 diff --git a/packages/ai/src/auth/types.ts b/packages/ai/src/auth/types.ts
-index 8d97d5aa2e..a9273c3dd0 100644
+index 8a1df81..d8cff5a 100644
 --- a/packages/ai/src/auth/types.ts
 +++ b/packages/ai/src/auth/types.ts
 @@ -13,6 +13,7 @@ import type {
@@ -562,7 +562,7 @@ index 8d97d5aa2e..a9273c3dd0 100644
  	baseUrl?: string;
  	apiKey?: string;
 diff --git a/packages/ai/src/usage.ts b/packages/ai/src/usage.ts
-index b5cad0baca..9b2043474f 100644
+index e054ab7..92be4cd 100644
 --- a/packages/ai/src/usage.ts
 +++ b/packages/ai/src/usage.ts
 @@ -142,11 +142,26 @@ export interface UsageResetCredits {
@@ -592,7 +592,7 @@ index b5cad0baca..9b2043474f 100644
  	/** Saved rate-limit resets the account can redeem, when the provider reports them. */
  	resetCredits?: UsageResetCredits;
  	/**
-@@ -469,6 +484,7 @@ export interface CredentialRankingContext {
+@@ -474,6 +489,7 @@ export interface CredentialRankingContext {
  	modelId?: string;
  	/** Service tier the request will ask for, when selection should prefer accounts that offer it. */
  	serviceTier?: ServiceTier;
@@ -601,7 +601,7 @@ index b5cad0baca..9b2043474f 100644
  
  /** Classify an account report as eligible, ineligible, or unknown for a model's plan gate. */
 diff --git a/packages/ai/src/usage/cursor.ts b/packages/ai/src/usage/cursor.ts
-index 486b30b914..61beb3afd1 100644
+index 486b30b..61beb3a 100644
 --- a/packages/ai/src/usage/cursor.ts
 +++ b/packages/ai/src/usage/cursor.ts
 @@ -19,6 +19,7 @@ import type {
@@ -700,7 +700,7 @@ index 486b30b914..61beb3afd1 100644
  					authUsage: legacyReport.raw,
  					usageSummary: summaryReport.raw,
 diff --git a/packages/ai/test/auth-storage-model-usage-health.test.ts b/packages/ai/test/auth-storage-model-usage-health.test.ts
-index ca1eac03e9..69607929d4 100644
+index ca1eac0..6960792 100644
 --- a/packages/ai/test/auth-storage-model-usage-health.test.ts
 +++ b/packages/ai/test/auth-storage-model-usage-health.test.ts
 @@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "bun:test";
@@ -917,7 +917,7 @@ index ca1eac03e9..69607929d4 100644
  		{ first: 1, second: 0.4, pool: "healthy", accounts: ["depleted", "healthy"] },
  		{ first: 1, second: null, pool: "unknown", accounts: ["depleted", "unknown"] },
 diff --git a/packages/ai/test/cursor-usage.test.ts b/packages/ai/test/cursor-usage.test.ts
-index fdd5422414..14ee618927 100644
+index fdd5422..14ee618 100644
 --- a/packages/ai/test/cursor-usage.test.ts
 +++ b/packages/ai/test/cursor-usage.test.ts
 @@ -19,6 +19,7 @@ import {
@@ -978,7 +978,7 @@ index fdd5422414..14ee618927 100644
  
  describe("Cursor credential ranking", () => {
 diff --git a/packages/coding-agent/src/config/account-pools.ts b/packages/coding-agent/src/config/account-pools.ts
-index ed6d34b462..cb64845f9f 100644
+index ed6d34b..cb64845 100644
 --- a/packages/coding-agent/src/config/account-pools.ts
 +++ b/packages/coding-agent/src/config/account-pools.ts
 @@ -127,8 +127,11 @@ export class SessionAccountPoolScope {
@@ -996,7 +996,7 @@ index ed6d34b462..cb64845f9f 100644
  			target.getApiKeyWithCredentialForProvider(provider, this.#sessionIdFor(provider, sessionId), options);
  		const scoped: Partial<ModelRegistry> = {
 diff --git a/packages/coding-agent/src/config/api-key-resolver.ts b/packages/coding-agent/src/config/api-key-resolver.ts
-index ead642c0c7..87b7e43ebc 100644
+index ead642c..87b7e43 100644
 --- a/packages/coding-agent/src/config/api-key-resolver.ts
 +++ b/packages/coding-agent/src/config/api-key-resolver.ts
 @@ -18,6 +18,7 @@ export interface ApiKeyResolverOptions {
@@ -1024,10 +1024,10 @@ index ead642c0c7..87b7e43ebc 100644
  				signal,
  				apiKey: previousKey,
 diff --git a/packages/coding-agent/src/config/model-registry.ts b/packages/coding-agent/src/config/model-registry.ts
-index 5d1bcb004b..4f7da80ad7 100644
+index 8eba9c3..2b796c1 100644
 --- a/packages/coding-agent/src/config/model-registry.ts
 +++ b/packages/coding-agent/src/config/model-registry.ts
-@@ -5415,19 +5415,20 @@ export class ModelRegistry {
+@@ -5446,19 +5446,20 @@ export class ModelRegistry {
  	async getApiKey(
  		model: Model<Api>,
  		sessionId?: string,
@@ -1050,7 +1050,7 @@ index 5d1bcb004b..4f7da80ad7 100644
  		});
  	}
  
-@@ -5483,7 +5484,7 @@ export class ModelRegistry {
+@@ -5514,7 +5515,7 @@ export class ModelRegistry {
  		if (this.#isProviderDisabled(provider)) return undefined;
  		if (options?.forceRefresh) this.#invalidateProviderCommandConfigs(provider);
  		if (this.#isKeylessProvider(provider)) {
@@ -1059,7 +1059,7 @@ index 5d1bcb004b..4f7da80ad7 100644
  		}
  		const model = options?.modelId ? this.find(provider, options.modelId) : undefined;
  		const accountAccess = model?.accountAccess;
-@@ -5497,6 +5498,7 @@ export class ModelRegistry {
+@@ -5528,6 +5529,7 @@ export class ModelRegistry {
  			refreshReason: options?.refreshReason,
  			rejectedAccessToken: options?.rejectedAccessToken,
  			signal: options?.signal,
@@ -1068,10 +1068,10 @@ index 5d1bcb004b..4f7da80ad7 100644
  	}
  
 diff --git a/packages/coding-agent/src/sdk.ts b/packages/coding-agent/src/sdk.ts
-index 065e8e454c..3f09adea8a 100644
+index 14b6436..487d489 100644
 --- a/packages/coding-agent/src/sdk.ts
 +++ b/packages/coding-agent/src/sdk.ts
-@@ -273,6 +273,14 @@ import {
+@@ -275,6 +275,14 @@ import {
  	type RetryFallbackResolutionContext,
  	resolveRetryFallbackChainKey,
  } from "./session/retry-fallback-chains";
@@ -1086,7 +1086,7 @@ index 065e8e454c..3f09adea8a 100644
  import { describeUsageFallback } from "./session/retry-fallback-reason";
  import { kUsageLimitRequestProvider } from "./session/turn-recovery";
  import { getReadableCompactionEntry, getRestorableSessionModels } from "./session/session-context";
-@@ -332,11 +340,15 @@ import { isMainThread } from "./thread/identity";
+@@ -335,11 +343,15 @@ import { isMainThread } from "./thread/identity";
  import type { StructuredSubagentSchemaMode } from "./task/task-details";
  import {
  	AUTO_THINKING,
@@ -1102,7 +1102,7 @@ index 065e8e454c..3f09adea8a 100644
  	shouldDisableReasoning,
  	type ThinkingLevelCeiling,
  	toReasoningEffort,
-@@ -450,6 +462,7 @@ import {
+@@ -453,6 +465,7 @@ import {
  	cfgProvidersKimiApiFormat,
  	cfgRetryFallbackChains,
  	cfgRetryModelFallback,
@@ -1110,7 +1110,7 @@ index 065e8e454c..3f09adea8a 100644
  	cfgRetryUsageAwareFallback,
  	cfgRetryUsageReservePct,
  	cfgRetryUsageReservePolicy,
-@@ -2650,9 +2663,16 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
+@@ -2703,9 +2716,16 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
  	let contextFiles = initialContextFiles;
  
  	let agent: Agent;
@@ -1129,7 +1129,7 @@ index 065e8e454c..3f09adea8a 100644
  	let hasSession = false;
  	let hasRegistered = false;
  	const restrictToolNames = options.restrictToolNames === true;
-@@ -3675,7 +3695,8 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
+@@ -3728,7 +3748,8 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
  				if (
  					((modelFallbackEnabled && (hasUsageFallbackCandidate || usageFallbackTriggered)) ||
  						usageReservePolicy === "fail-closed") &&
@@ -1139,7 +1139,7 @@ index 065e8e454c..3f09adea8a 100644
  				) {
  					let usageHealth: ModelUsageHealth | undefined;
  					try {
-@@ -4047,6 +4068,70 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
+@@ -4100,6 +4121,70 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
  				adoptThinkingForModel(refreshedModel);
  			}
  		}
@@ -1210,7 +1210,7 @@ index 065e8e454c..3f09adea8a 100644
  
  		// A first-turn user tail has no assistant metadata to copy. Once startup
  		// has selected its final model, use that model to terminate the
-@@ -5778,6 +5863,7 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
+@@ -5854,6 +5939,7 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
  			assertDispatchModel: options.assertDispatchModel,
  			disableModelFallback: options.disableModelFallback,
  			initialRetryFallback,
@@ -1219,7 +1219,7 @@ index 065e8e454c..3f09adea8a 100644
  			prewalk,
  			suppressAutoPrewalk: options.suppressAutoPrewalk,
 diff --git a/packages/coding-agent/src/session/agent-session-types.ts b/packages/coding-agent/src/session/agent-session-types.ts
-index d236f14331..57bc781fc7 100644
+index 7ded60d..282d95b 100644
 --- a/packages/coding-agent/src/session/agent-session-types.ts
 +++ b/packages/coding-agent/src/session/agent-session-types.ts
 @@ -15,6 +15,7 @@ import type {
@@ -1230,7 +1230,7 @@ index d236f14331..57bc781fc7 100644
  	ServiceTierByFamily,
  	SimpleStreamOptions,
  	ToolChoice,
-@@ -185,6 +186,7 @@ export interface InitialRetryFallbackState {
+@@ -190,6 +191,7 @@ export interface InitialRetryFallbackState {
  	originalThinkingLevel: ConfiguredThinkingLevel | undefined;
  	/** Prevent cooldown restoration when startup selected this fallback from live usage health. */
  	pinned?: boolean;
@@ -1238,7 +1238,7 @@ index d236f14331..57bc781fc7 100644
  }
  
  /** Dependencies and initial state used to construct an AgentSession. */
-@@ -242,6 +244,8 @@ export interface AgentSessionConfig {
+@@ -247,6 +249,8 @@ export interface AgentSessionConfig {
  	disableModelFallback?: boolean;
  	/** Retry chain ownership when startup selected one of its fallback entries. */
  	initialRetryFallback?: InitialRetryFallbackState;
@@ -1248,10 +1248,10 @@ index d236f14331..57bc781fc7 100644
  	deferRetryFallbackValidation?: boolean;
  	/**
 diff --git a/packages/coding-agent/src/session/agent-session.ts b/packages/coding-agent/src/session/agent-session.ts
-index 7cefe194f6..962df6ee61 100644
+index 03b4a0e..b916fa3 100644
 --- a/packages/coding-agent/src/session/agent-session.ts
 +++ b/packages/coding-agent/src/session/agent-session.ts
-@@ -2816,6 +2816,7 @@ export class AgentSession implements SettingsScope, AgentViewSession {
+@@ -2867,6 +2867,7 @@ export class AgentSession implements SettingsScope, AgentViewSession {
  		this.#fallbackChainValidationDeferred = config.deferRetryFallbackValidation === true;
  		this.#recovery = new TurnRecovery(recoveryHost, {
  			initialRetryFallback: config.initialRetryFallback,
@@ -1259,7 +1259,7 @@ index 7cefe194f6..962df6ee61 100644
  			deferFallbackChainValidation: this.#fallbackChainValidationDeferred,
  			unexpectedStopJudgeTimeoutMs: config.unexpectedStopJudgeTimeoutMs,
  		});
-@@ -8206,6 +8207,10 @@ export class AgentSession implements SettingsScope, AgentViewSession {
+@@ -8303,6 +8304,10 @@ export class AgentSession implements SettingsScope, AgentViewSession {
  		return allowed;
  	}
  
@@ -1270,7 +1270,7 @@ index 7cefe194f6..962df6ee61 100644
  	async #runUsageAwarePreflight(signal?: AbortSignal): Promise<boolean> {
  		if (signal?.aborted) return false;
  		const generation = this.#promptGeneration;
-@@ -10757,7 +10762,9 @@ export class AgentSession implements SettingsScope, AgentViewSession {
+@@ -10880,7 +10885,9 @@ export class AgentSession implements SettingsScope, AgentViewSession {
  			}
  
  			// Validate API key; a provider without one walks the retry fallback chain first.
@@ -1282,7 +1282,7 @@ index 7cefe194f6..962df6ee61 100644
  				if (setupAbort.signal.aborted) return false;
  				throw new PromptPreflightError(
 diff --git a/packages/coding-agent/src/session/retry-fallback-chains.ts b/packages/coding-agent/src/session/retry-fallback-chains.ts
-index 5b76dbd6e1..65915a6c21 100644
+index 5b76dbd..65915a6 100644
 --- a/packages/coding-agent/src/session/retry-fallback-chains.ts
 +++ b/packages/coding-agent/src/session/retry-fallback-chains.ts
 @@ -1,5 +1,5 @@
@@ -1321,7 +1321,7 @@ index 5b76dbd6e1..65915a6c21 100644
  	entry: string,
  	current: RetryFallbackSelector | undefined,
 diff --git a/packages/coding-agent/src/session/settings.ts b/packages/coding-agent/src/session/settings.ts
-index 6017a181ea..c2b817e5b4 100644
+index 6017a18..c2b817e 100644
 --- a/packages/coding-agent/src/session/settings.ts
 +++ b/packages/coding-agent/src/session/settings.ts
 @@ -1024,6 +1024,12 @@ export const cfgRetryUsageReservePolicy = register({
@@ -1338,7 +1338,7 @@ index 6017a181ea..c2b817e5b4 100644
  	id: "retry.fallbackChains",
  	type: "record",
 diff --git a/packages/coding-agent/src/session/turn-recovery.ts b/packages/coding-agent/src/session/turn-recovery.ts
-index dcbbcc726d..44b4967f10 100644
+index ffaf5f2..765cb80 100644
 --- a/packages/coding-agent/src/session/turn-recovery.ts
 +++ b/packages/coding-agent/src/session/turn-recovery.ts
 @@ -15,6 +15,7 @@ import type {
@@ -1377,7 +1377,7 @@ index dcbbcc726d..44b4967f10 100644
  	/** Skip construction-time fallback-chain validation; the owner runs {@link TurnRecovery.validateRetryFallbackChains}. */
  	deferFallbackChainValidation?: boolean;
  	/**
-@@ -448,6 +457,7 @@ export class TurnRecovery {
+@@ -450,6 +459,7 @@ export class TurnRecovery {
  	#retryPromise: Promise<void> | undefined;
  	#retryResolve: (() => void) | undefined;
  	#activeRetryFallback: ActiveRetryFallbackState | undefined;
@@ -1385,7 +1385,7 @@ index dcbbcc726d..44b4967f10 100644
  	#activeFallbackCreditRedemption?: {
  		targetSelector: string;
  		handle: AnthropicFallbackCreditHandle;
-@@ -527,6 +537,7 @@ export class TurnRecovery {
+@@ -529,6 +539,7 @@ export class TurnRecovery {
  	constructor(host: TurnRecoveryHost, options: TurnRecoveryOptions = {}) {
  		this.#host = host;
  		this.#unexpectedStopJudgeTimeoutMs = options.unexpectedStopJudgeTimeoutMs ?? UNEXPECTED_STOP_TIMEOUT_MS;
@@ -1393,7 +1393,7 @@ index dcbbcc726d..44b4967f10 100644
  		if (options.initialRetryFallback) {
  			this.#activeRetryFallback = {
  				...options.initialRetryFallback,
-@@ -911,6 +922,11 @@ export class TurnRecovery {
+@@ -913,6 +924,11 @@ export class TurnRecovery {
  		return this.#maybeRestoreRetryFallbackPrimary();
  	}
  
@@ -1405,7 +1405,7 @@ index dcbbcc726d..44b4967f10 100644
  	/**
  	 * When the provider said its usage limit lifts, from the newest usage-limit failure on
  	 * `provider`: the error's retry-after hint (merged with the stored credential block) or the
-@@ -977,6 +993,7 @@ export class TurnRecovery {
+@@ -979,6 +995,7 @@ export class TurnRecovery {
  							modelScoped: AIError.isModelScopedLimit(message),
  							baseUrl: activeModel.baseUrl,
  							modelId: activeModel.id,
@@ -1413,7 +1413,7 @@ index dcbbcc726d..44b4967f10 100644
  							signal: bookkeepingTimeout,
  						},
  					);
-@@ -2183,12 +2200,229 @@ export class TurnRecovery {
+@@ -2185,12 +2202,229 @@ export class TurnRecovery {
  		return candidates.filter(candidate => provider !== undefined && candidate.provider === provider);
  	}
  
@@ -1644,7 +1644,7 @@ index dcbbcc726d..44b4967f10 100644
  		let health: ModelUsageHealth;
  		try {
  			health = await this.#host.modelRegistry.authStorage.health.model(currentModel.provider, {
-@@ -2295,7 +2529,14 @@ export class TurnRecovery {
+@@ -2297,7 +2531,14 @@ export class TurnRecovery {
  		if (!cfgRetryModelFallback.get(this.#host.settings) || this.#host.modelFallbackDisabled?.()) return false;
  		const currentModel = this.#host.model();
  		if (!currentModel) return false;
@@ -1660,7 +1660,7 @@ index dcbbcc726d..44b4967f10 100644
  		const fallback = await this.#findKeyedRetryFallback(currentSelector, currentModel, signal);
  		if (!fallback) return false;
  		return this.applyRetryFallbackCandidate(fallback.role, fallback.selector, currentSelector, {
-@@ -2412,7 +2653,13 @@ export class TurnRecovery {
+@@ -2414,7 +2655,13 @@ export class TurnRecovery {
  		role: string,
  		selector: RetryFallbackSelector,
  		currentSelector: string,
@@ -1675,7 +1675,7 @@ index dcbbcc726d..44b4967f10 100644
  	): Promise<boolean> {
  		const resolved = resolveModelOverride([selector.raw], this.#host.modelRegistry, this.#host.settings);
  		const candidate = resolved.model ?? this.#host.modelRegistry.find(selector.provider, selector.id);
-@@ -2422,11 +2669,28 @@ export class TurnRecovery {
+@@ -2424,11 +2671,28 @@ export class TurnRecovery {
  		if (cfgOffline.get(this.#host.settings) && candidate.provider !== this.#host.model()?.provider) return false;
  		const apiKey =
  			options.apiKey ??
@@ -1705,7 +1705,7 @@ index dcbbcc726d..44b4967f10 100644
  
  		// Capture the configured selector (auto-aware) so a fallback chain preserves
  		// `auto` instead of collapsing it to the level it resolved to this turn.
-@@ -2490,6 +2754,7 @@ export class TurnRecovery {
+@@ -2492,6 +2756,7 @@ export class TurnRecovery {
  			this.#activeRetryFallback.lastAppliedFallbackThinkingLevel = nextThinkingLevel;
  			this.#activeRetryFallback.pinned = this.#activeRetryFallback.pinned || options.pinFallback === true;
  		}
@@ -1713,7 +1713,7 @@ index dcbbcc726d..44b4967f10 100644
  		await this.#host.syncAfterModelChange(previousEditMode, { retryFallback: true });
  		await this.#host.emitSessionEvent({
  			type: "retry_fallback_applied",
-@@ -2515,6 +2780,9 @@ export class TurnRecovery {
+@@ -2517,6 +2782,9 @@ export class TurnRecovery {
  			sameModelRetryAvailable?: boolean;
  		},
  	): Promise<boolean> {
@@ -1723,7 +1723,7 @@ index dcbbcc726d..44b4967f10 100644
  		const latestAssistant = options?.preserveFailedTurn
  			? failedMessage
  			: this.#host.agent.state.messages.findLast(
-@@ -2738,7 +3006,9 @@ export class TurnRecovery {
+@@ -2741,7 +3009,9 @@ export class TurnRecovery {
  			return false;
  		}
  		if (this.#hasReplayUnsafeOutput(message)) return false;
@@ -1734,7 +1734,7 @@ index dcbbcc726d..44b4967f10 100644
  		return this.retryFallbackChainKeys(currentSelector).some(
  			role => this.findRetryFallbackCandidates(role, currentSelector).length > 0,
  		);
-@@ -2804,6 +3074,7 @@ export class TurnRecovery {
+@@ -2807,6 +3077,7 @@ export class TurnRecovery {
  
  	async #maybeRestoreRetryFallbackPrimary(): Promise<boolean> {
  		if (!this.#activeRetryFallback) return false;
@@ -1742,7 +1742,7 @@ index dcbbcc726d..44b4967f10 100644
  		if (this.#activeRetryFallback.pinned) return false;
  		if (this.#getRetryFallbackRevertPolicy() !== "cooldown-expiry") return false;
  
-@@ -2825,7 +3096,7 @@ export class TurnRecovery {
+@@ -2828,7 +3099,7 @@ export class TurnRecovery {
  
  		const currentModel = this.#host.model();
  		if (!currentModel) return false;
@@ -1751,7 +1751,7 @@ index dcbbcc726d..44b4967f10 100644
  		if (currentSelector === originalSelector.raw) {
  			if (!this.isRetryFallbackSelectorSuppressed(originalSelector)) {
  				this.clearActiveRetryFallback();
-@@ -3134,7 +3405,7 @@ export class TurnRecovery {
+@@ -3138,7 +3409,7 @@ export class TurnRecovery {
  		}
  		const allowModelFallback = options?.allowModelFallback !== false && !this.#host.modelFallbackDisabled?.();
  		const currentSelector = currentModel
@@ -1760,7 +1760,7 @@ index dcbbcc726d..44b4967f10 100644
  			: undefined;
  		if (accountPolicyDenial && currentModel) {
  			const accountPolicyKey = `${currentModel.provider}/${currentModel.id}`;
-@@ -3156,6 +3427,7 @@ export class TurnRecovery {
+@@ -3160,6 +3431,7 @@ export class TurnRecovery {
  						error: message.errorClassificationMessage ?? errorMessage,
  						modelId: currentModel.id,
  						baseUrl: currentModel.baseUrl,
@@ -1770,7 +1770,7 @@ index dcbbcc726d..44b4967f10 100644
  					},
 diff --git a/packages/coding-agent/src/session/usage-aware-routing.ts b/packages/coding-agent/src/session/usage-aware-routing.ts
 new file mode 100644
-index 0000000000..f28f06915f
+index 0000000..f28f069
 --- /dev/null
 +++ b/packages/coding-agent/src/session/usage-aware-routing.ts
 @@ -0,0 +1,227 @@
@@ -2003,7 +2003,7 @@ index 0000000000..f28f06915f
 +}
 diff --git a/packages/coding-agent/test/paid-cursor-routing.test.ts b/packages/coding-agent/test/paid-cursor-routing.test.ts
 new file mode 100644
-index 0000000000..bd179b5d3c
+index 0000000..bd179b5
 --- /dev/null
 +++ b/packages/coding-agent/test/paid-cursor-routing.test.ts
 @@ -0,0 +1,472 @@

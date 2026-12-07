@@ -57,9 +57,11 @@ export interface MnemopiConfigModule {
 	loadMnemopiConfig(settings: OmpSettingsInstance, agentDir: string): MnemopiConfig;
 }
 export interface MnemopiStateModule {
-	/** Every bank a session's Mnemopi opens, and each one's database in the same order, which needs {@link loadMnemopiCore} first. */
+	/** Every bank a session's Mnemopi opens, and each one's database in the same order, which needs {@link MnemopiModule.loadMnemopiCore} first. */
 	getMnemopiScopedBanks(config: MnemopiConfig): readonly string[];
 	getMnemopiScopedDbPaths(config: MnemopiConfig): readonly string[];
+}
+export interface MnemopiModule {
 	loadMnemopiCore(): Promise<unknown>;
 	loadMnemopi(): Promise<{ Mnemopi: new (options: Record<string, unknown>) => MnemopiMemory }>;
 }

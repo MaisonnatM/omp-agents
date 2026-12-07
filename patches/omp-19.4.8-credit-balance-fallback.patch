@@ -1,5 +1,5 @@
 diff --git a/packages/ai/src/error/rate-limit.ts b/packages/ai/src/error/rate-limit.ts
-index ac5e0e5023..3d8d6bf408 100644
+index ac5e0e5..3d8d6bf 100644
 --- a/packages/ai/src/error/rate-limit.ts
 +++ b/packages/ai/src/error/rate-limit.ts
 @@ -27,9 +27,11 @@ const INSUFFICIENT_BALANCE_PATTERN = /insufficient.?balance/i;
@@ -17,7 +17,7 @@ index ac5e0e5023..3d8d6bf408 100644
  // model" with `error_code: credits_required`. The account cannot serve the model
  // at all, so rotate to a sibling rather than backing off on this one. Bounded to
 diff --git a/packages/ai/test/anthropic-stream-envelope.test.ts b/packages/ai/test/anthropic-stream-envelope.test.ts
-index 472998be37..7b38d2910e 100644
+index 472998b..7b38d29 100644
 --- a/packages/ai/test/anthropic-stream-envelope.test.ts
 +++ b/packages/ai/test/anthropic-stream-envelope.test.ts
 @@ -734,7 +734,14 @@ describe("anthropic stream envelope handling", () => {
@@ -37,7 +37,7 @@ index 472998be37..7b38d2910e 100644
  		},
  	);
 diff --git a/packages/ai/test/rate-limit-utils.test.ts b/packages/ai/test/rate-limit-utils.test.ts
-index 62be6acd7d..3ce30872b8 100644
+index 62be6ac..3ce3087 100644
 --- a/packages/ai/test/rate-limit-utils.test.ts
 +++ b/packages/ai/test/rate-limit-utils.test.ts
 @@ -1,6 +1,6 @@
@@ -70,10 +70,10 @@ index 62be6acd7d..3ce30872b8 100644
  
  describe("calculateRateLimitBackoffMs", () => {
 diff --git a/packages/coding-agent/test/agent-session-retry-fallback.test.ts b/packages/coding-agent/test/agent-session-retry-fallback.test.ts
-index efd7183fee..9ba6500c1b 100644
+index a512294..047ce38 100644
 --- a/packages/coding-agent/test/agent-session-retry-fallback.test.ts
 +++ b/packages/coding-agent/test/agent-session-retry-fallback.test.ts
-@@ -1803,6 +1803,55 @@ describe("AgentSession retry fallback", () => {
+@@ -1853,6 +1853,55 @@ describe("AgentSession retry fallback", () => {
  		expect(sel(session.model!)).toBe(fallsBack ? FLASH : GPT4O);
  	});
  
