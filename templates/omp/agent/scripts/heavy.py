@@ -22,7 +22,8 @@ sessions and the dashboard; OMP_HEAVY_QOS=default runs it at normal priority. A 
 priority, `taskpolicy -c utility`, instead: background priority keeps it on the efficiency cores under load, where
 its findBy and waitFor waits time out and passing tests fail. A git command keeps normal priority, since a throttled
 git holding index.lock, a ref lock, or packed-refs.lock stalls other sessions' git, and the commands that run at
-a lowered priority get GIT_OPTIONAL_LOCKS=0 so a git status inside a build leaves index.lock alone.
+a lowered priority get GIT_OPTIONAL_LOCKS=0 so a git status inside a build leaves index.lock alone. A command that
+must not run at background priority leaves it even when heavy itself inherited it, as under a background `land`.
 When a vitest command fails in at most RERUN_MAX_FILES files, each failed file reruns alone at normal priority,
 read from the results cache vitest writes; when every one then passes, the failures came from load and heavy
 exits 0, naming them.
@@ -277,6 +278,8 @@ def main(args: list[str]) -> int:
     env = {"VITEST_MAX_WORKERS": workers, **os.environ, "OMP_HEAVY_SLOT": str(index + 1)}
     rerun_env = dict(env)
     flags = lowered_priority(args, label)
+    if sys.platform == "darwin" and flags != ["-b"]:
+        os.setpriority(os.PRIO_DARWIN_PROCESS, 0, 0)
     if flags:
         # taskpolicy execs the command, so signals and the exit status are the command's own, but it exits 66
         # rather than 127 when the command is missing.

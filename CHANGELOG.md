@@ -6,6 +6,7 @@ The dashboard shows the same lines in Settings › What's new.
 ## 2026-12-07
 
 - Fix CI, Rebase, Resolve conflicts, and Reply on a draft pull request no longer ask the session to record its work with /ship, which refused it on a draft; last week that wasted about 100 steps.
+- A vitest or git command run through the heavy command wrapper, or one with OMP_HEAVY_QOS=default, now leaves background priority even when its caller already ran at it, as the land check's test run does.
 - Cmd+N starts a new session from anywhere in the desktop app.
 - New session now opens as a large dialog over the page you are on, with everything the old page had, its animated background included; Esc or a click outside closes it and keeps what you typed, and its title and Start session button stay in view however long the draft grows.
 - The sidebar no longer has a New session row; press Cmd+N, Cmd+Shift+O, or S, or use New session on the empty home or in the command menu.
