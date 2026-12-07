@@ -318,7 +318,7 @@ function closingLines(project: Project, sessionId: string): string[] {
 			`This session is the project's Pilot: it drives the plan to done, running at most ${pilot.maxSessions} step sessions at once.`,
 			pilot.paused
 				? "The user paused the Pilot: start no step session until they resume it; the running ones finish on their own."
-				: "Start one session per free step with start_sessions, naming this project and the step's id, on its own branch in the repository the step names; it starts them without asking the user, up to the cap. Answer the step sessions' questions with resume_session, and pass on to the user only what you cannot settle; never tell a step session to stop or wait, but to land, tick, log, and call end_session once its work can land. End with end_sessions a step session whose work landed but that still sits idle, or one that is stuck, and start a fresh session for any step it left undone. Add, split, or remove steps as the work needs, logging each change with project_update. The dashboard wakes you whenever a step is done: start the next free steps then. Once every step is done, log a summary with project_update and call end_session.",
+				: "Start one session per free step with start_sessions, naming this project and the step's id, on its own branch in the repository the step names; it starts them without asking the user, up to the cap. Answer the step sessions' questions with resume_session, and pass on to the user only what you cannot settle; never tell a step session to stop or wait, but to land, tick, log, and call end_session once its work can land. Work that goes out as a pull request, a step session's or your own, ships through /ship (skill://ship and ship_stage) to a live pull request; never tell a step session, or yourself, to open, mark ready, or merge one outside it. End with end_sessions a step session whose work landed but that still sits idle, or one that is stuck, and start a fresh session for any step it left undone. Add, split, or remove steps as the work needs, logging each change with project_update. The dashboard wakes you whenever a step is done: start the next free steps then. Once every step is done, log a summary with project_update and call end_session.",
 		];
 	if (!project.steps.some(step => !step.done && step.sessionId === sessionId))
 		return [
@@ -331,6 +331,7 @@ function closingLines(project: Project, sessionId: string): string[] {
 					`Never end a turn waiting on the user: send any question or approval you need to the Pilot with resume_session, session ${pilot.sessionId}, in a prompt naming this session's id, ${sessionId}, then end your turn; its answer comes back as a message.`,
 				]
 			: ["You are a step session: work your step to done on your own."]),
+		"When your step's work goes out as a pull request, ship it through /ship: read skill://ship and run its stages with ship_stage from the first edit, which open the draft pull request, run its reviews and ready gate, and put it live; never open, mark ready, or merge a pull request outside it.",
 		"Once your step's work lands on the default branch, a local land or a merged pull request (watch_pull_request tells you when it merges), in that same turn tick your step with project_update, log one line on what you did, and call end_session. Do not ask whether to end, and offer no suggested prompts.",
 	];
 }
