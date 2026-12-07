@@ -5,6 +5,7 @@ The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-12-07
 
+- A new session you start while memory is short now shows up at once, asleep, in place of waiting on "Starting omp…"; it sends its first message once memory frees up, or right away when you click Wake now.
 - A project's Pilot session now shows a small ship before its title in the sidebar, in place of the Pilot tag on the right; the ship turns amber while you pause the Pilot.
 
 ## 2026-12-06

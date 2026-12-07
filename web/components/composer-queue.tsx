@@ -1,4 +1,4 @@
-/** The messages queued above the composer while a turn runs, steering and follow-up, which ↑ takes back to edit. */
+/** The messages queued above the composer while a turn runs, steering and follow-up, which ↑ takes back to edit, and the first message an asleep session holds. */
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { useEffect, useRef } from "react";
 import type { ControlId } from "../../src/shared/activity";
@@ -116,20 +116,23 @@ interface QueuedRowProps {
 	total: number;
 	reduceMotion: boolean;
 	isTouch: boolean;
+	/** The row's first action, **Send now**, else as `send` names it, such as **Wake now** for a held first message. */
 	onSendNow: () => void;
-	onEdit: () => void;
-	onRemove: () => void;
+	send?: { label: string; control: ControlId };
+	/** Absent for a row that cannot be taken back, such as a held first message. */
+	onEdit?: () => void;
+	onRemove?: () => void;
 }
 
 /** A message waiting on the running turn: a recessed row that reads as "staged, not live", led by its tag. */
-function QueuedRow({ item, index, total, reduceMotion, isTouch, onSendNow, onEdit, onRemove }: QueuedRowProps) {
+function QueuedRow({ item, index, total, reduceMotion, isTouch, onSendNow, send = { label: "Send now", control: "composer-queue.send-now" }, onEdit, onRemove }: QueuedRowProps) {
 	const compactStep = useSize().variant === "compact";
 	const kind = `${item.tag.toLowerCase()} `;
 	const label = promptLabel(item.text);
 	const actions: RowAction[] = [
-		{ icon: "arrow-up", label: "Send now", shortcut: shortcutLabels("steer"), run: onSendNow, control: "composer-queue.send-now" },
-		{ icon: "pencil", label: "Edit", shortcut: ["Enter"], run: onEdit, control: "composer-queue.edit" },
-		{ icon: "x", label: "Remove", shortcut: ["Delete"], run: onRemove, control: "composer-queue.remove" },
+		{ icon: "arrow-up", label: send.label, shortcut: shortcutLabels("steer"), run: onSendNow, control: send.control },
+		...(onEdit ? [{ icon: "pencil", label: "Edit", shortcut: ["Enter"], run: onEdit, control: "composer-queue.edit" } satisfies RowAction] : []),
+		...(onRemove ? [{ icon: "x", label: "Remove", shortcut: ["Delete"], run: onRemove, control: "composer-queue.remove" } satisfies RowAction] : []),
 	];
 
 	return (
@@ -148,10 +151,10 @@ function QueuedRow({ item, index, total, reduceMotion, isTouch, onSendNow, onEdi
 				if (shortcutsFor(event).some(({ id }) => id === "steer")) {
 					event.preventDefault();
 					onSendNow();
-				} else if (event.key === "Enter" || event.key === "F2") {
+				} else if (onEdit && (event.key === "Enter" || event.key === "F2")) {
 					event.preventDefault();
 					onEdit();
-				} else if (event.key === "Delete" || event.key === "Backspace") {
+				} else if (onRemove && (event.key === "Delete" || event.key === "Backspace")) {
 					event.preventDefault();
 					onRemove();
 				}
@@ -184,16 +187,19 @@ interface QueuedMessagesProps {
 	onSendNow: (entry: QueueEntry) => void;
 	onEdit: (entry: QueueEntry) => void;
 	onRemove: (entry: QueueEntry) => void;
+	/** The first message an asleep session holds until memory frees up, which **Wake now** sends; `null` while it holds none. */
+	held: { text: string; onWake: () => void } | null;
 }
 
-/** The queued rows above the composer's text field; the region's height collapses when the queue empties, and each row enters and exits on its own. */
-export function QueuedMessages({ entries, onSendNow, onEdit, onRemove }: QueuedMessagesProps) {
+/** The queued rows above the composer's text field, a held first message first; the region's height collapses when the queue empties, and each row enters and exits on its own. */
+export function QueuedMessages({ entries, onSendNow, onEdit, onRemove, held }: QueuedMessagesProps) {
 	const reduceMotion = useReducedMotion() ?? false;
 	const isTouch = useIsTouch();
 	const [regionRef, regionHeight] = useRegionHeight();
+	const total = entries.length + (held ? 1 : 0);
 	return (
 		<AnimatePresence initial={false}>
-			{entries.length > 0 && (
+			{total > 0 && (
 				<motion.div
 					key="queue-row"
 					initial={{ height: 0, opacity: 0 }}
@@ -205,12 +211,24 @@ export function QueuedMessages({ entries, onSendNow, onEdit, onRemove }: QueuedM
 					{/* `data-im-queue` keeps a click on a row from refocusing the text field. */}
 					<ul ref={regionRef} aria-label="Queued messages" data-im-queue className="flex flex-col gap-1 pb-1">
 						<AnimatePresence initial={false}>
+							{held && (
+								<QueuedRow
+									key="held"
+									item={{ id: "held", text: held.text, tag: "Held" }}
+									index={0}
+									total={total}
+									reduceMotion={reduceMotion}
+									isTouch={isTouch}
+									onSendNow={held.onWake}
+									send={{ label: "Wake now", control: "composer-queue.wake-now" }}
+								/>
+							)}
 							{entries.map((entry, index) => (
 								<QueuedRow
 									key={entry.item.id}
 									item={entry.item}
-									index={index}
-									total={entries.length}
+									index={index + (held ? 1 : 0)}
+									total={total}
 									reduceMotion={reduceMotion}
 									isTouch={isTouch}
 									onSendNow={() => onSendNow(entry)}

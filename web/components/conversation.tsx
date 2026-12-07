@@ -308,15 +308,22 @@ function LiveConversation({
 		}
 	};
 	const cwdDisplay = shown?.cwdDisplay;
+	const asleep = shown?.asleep != null;
 	// Kept across renders, so the memoized transcript does not render again for each keystroke in the composer.
 	const empty = useMemo(
 		() =>
 			session && writable && cwdDisplay !== undefined ? (
-				<EmptyConversation title="No messages yet">
-					omp is running in {folderName(cwdDisplay) ?? cwdDisplay}. Send a message to start its first turn.
-				</EmptyConversation>
+				asleep ? (
+					<EmptyConversation title="Asleep">
+						Memory is short, so your first message waits. It sends once memory frees up, or now with Wake now.
+					</EmptyConversation>
+				) : (
+					<EmptyConversation title="No messages yet">
+						omp is running in {folderName(cwdDisplay) ?? cwdDisplay}. Send a message to start its first turn.
+					</EmptyConversation>
+				)
 			) : undefined,
-		[session, writable, cwdDisplay],
+		[session, writable, cwdDisplay, asleep],
 	);
 	// A private session leaves nothing behind, so nothing may fork it or start a thread on it.
 	const isPrivate = isPrivateHost(shown);
@@ -441,6 +448,7 @@ function LiveConversation({
 									}
 									onEdit={entry => take(entry, true)}
 									onRemove={entry => take(entry, false)}
+									held={session && !agent && subject.host?.asleep ? { text: subject.host.asleep.prompt, onWake: () => send({ t: "wake", instanceId: view.instanceId }) } : null}
 								/>
 							</>
 						}

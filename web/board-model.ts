@@ -27,6 +27,7 @@ const COLUMN_OF: Record<RowStatus, ColumnKey> = {
 	working: "working",
 	"awaiting-subagents": "waiting",
 	"awaiting-scheduled": "waiting",
+	asleep: "waiting",
 	read: "idle",
 	unknown: "idle",
 };

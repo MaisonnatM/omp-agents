@@ -12,7 +12,7 @@ import { PrivateChip } from "./private-chip";
 import { cn } from "@/lib/utils";
 import { type RowStatus, rowStatusOf } from "../attention";
 import type { PaletteAction } from "../command-palette";
-import { age, hostLabel, modeOf, pastLabel, PRIVATE_NOTE, SOURCE_LABELS, SPLIT_CLICK } from "../labels";
+import { age, ASLEEP_STATUS, hostLabel, modeOf, pastLabel, PRIVATE_NOTE, SOURCE_LABELS, SPLIT_CLICK } from "../labels";
 import { useMinute } from "../use-minute";
 import type { OpenMode } from "../routing";
 import { sessionActions, type SessionEntry, type SessionRun } from "../session-actions";
@@ -327,10 +327,12 @@ function RunningJobs({ instanceId }: { instanceId: string }) {
 	);
 }
 
-/** A running session's dot: a spinner while it ends, the clock of a scheduled send it waits on, else its {@link StatusDot}. */
+/** A running session's dot: a spinner while it ends, the moon of one asleep, the clock of a scheduled send it waits on, else its {@link StatusDot}. */
 export function HostStatus({ host, status }: { host: RosterHost; status: RowStatus }) {
 	const ending = useDashboardStatus().ending.has(host.instanceId);
 	if (ending) return <span role="img" aria-label="Ending session" aria-busy className="flex h-4 w-1.5 shrink-0 items-center justify-center"><Spinner className="size-3" /></span>;
+	// Asleep, it holds its first prompt, as a discarded past session shows the same moon.
+	if (status === "asleep") return <IconMoon aria-hidden={false} aria-label={statusLabel(status)} className="size-3 shrink-0 text-muted-foreground" />;
 	// A session waiting on a scheduled send is not done, so it shows the clock it waits on instead of the idle dot; one waiting on CI shows its pull requests under its row instead.
 	if (status === "awaiting-scheduled" && host.scheduledCheck?.kind === "send") return <IconCalendarClock aria-hidden={false} aria-label={statusLabel(status)} className="size-3 shrink-0 text-muted-foreground" />;
 	return <StatusDot status={status} />;
@@ -407,7 +409,7 @@ export const HostRow = memo(function HostRow({ session: host, pinned, placement,
 							{workspace}
 						</RowBadges>
 					}
-					facts={sessionFacts([host.source === "terminal" && !host.relayConnected && "relay offline"])}
+					facts={sessionFacts([status === "asleep" && "asleep", host.source === "terminal" && !host.relayConnected && "relay offline"])}
 					when={when}
 					dot={<HostStatus host={host} status={status} />}
 					placement={placement}

@@ -14,6 +14,7 @@ const ROW_DOTS: Record<RowStatus, Dot> = {
 	read: { label: "done", className: null },
 	"awaiting-subagents": { label: "waiting on subagents", className: null },
 	"awaiting-scheduled": { label: "waiting on a scheduled check", className: null },
+	asleep: { label: "asleep · waiting for memory", className: null },
 	"needs-input": { label: "needs input", className: "bg-warning shadow-[0_0_0_2px] shadow-warning/30" },
 	unread: { label: "ready for review", className: BLUE },
 	unknown: { label: "status unknown", className: "border border-dashed border-muted-foreground/60" },
