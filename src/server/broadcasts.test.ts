@@ -57,6 +57,7 @@ function setup(initial: PastSession[]) {
 				list: {
 					added: workspaces.value.added.map(cwd => ({ cwd, cwdDisplay: cwd })),
 					hidden: workspaces.value.hidden.map(cwd => ({ cwd, cwdDisplay: cwd })),
+					order: workspaces.value.order.map(cwd => ({ cwd, cwdDisplay: cwd })),
 				},
 			}),
 			apply: change => workspaces.apply(change),

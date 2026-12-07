@@ -45,8 +45,8 @@ export function dashboardLists(stores: DashboardListStores): ListEntries {
 		scheduled: { msg: () => ({ t: "scheduled", sends: scheduled.value }), apply: change => scheduled.apply(change, Date.now()) },
 		workspaces: {
 			msg: () => {
-				const [added, hidden] = [workspaces.value.added, workspaces.value.hidden].map(cwds => cwds.map(workspaceFor));
-				return { t: "workspaces", list: { added, hidden } };
+				const [added, hidden, order] = [workspaces.value.added, workspaces.value.hidden, workspaces.value.order].map(cwds => cwds.map(workspaceFor));
+				return { t: "workspaces", list: { added, hidden, order } };
 			},
 			apply: change => workspaces.apply(change),
 		},
