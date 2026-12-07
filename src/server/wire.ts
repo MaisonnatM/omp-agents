@@ -302,7 +302,6 @@ const clientParsers: { [T in ClientMsg["t"]]: (value: Record<string, unknown>) =
 			: null;
 	},
 	flush: ({ instanceId }) => (typeof instanceId === "string" ? { ok: { t: "flush", instanceId } } : null),
-	wake: ({ instanceId }) => (typeof instanceId === "string" ? { ok: { t: "wake", instanceId } } : null),
 	"edit-prompt": ({ instanceId, entryId, text }) =>
 		typeof instanceId === "string" && isNonEmpty(entryId) && typeof text === "string" && text.trim()
 			? { ok: { t: "edit-prompt", instanceId, entryId, text } }

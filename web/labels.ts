@@ -198,9 +198,6 @@ export const sameDir = (dir: string, workspace: Workspace | null): boolean => wo
 /** The tooltip of a private session's mark, which every place showing one repeats. */
 export const PRIVATE_NOTE = "Private: deleted with everything it wrote when it ends.";
 
-/** What a new session holding its first prompt while memory is short shows, in its row and its header. */
-export const ASLEEP_STATUS = "Asleep · waiting for memory";
-
 /** What a private session's **End** reads once armed, since its second click deletes the session. */
 export const CONFIRM_PRIVATE_END = "Confirm end and delete?";
 

@@ -83,11 +83,7 @@ export interface StartEnv {
 	watcherOf(pr: PullRequest): string | null;
 }
 
-/** How a new session's first prompt goes out: `send` sends it now, and a hold may call it later instead, or never once the server stops. */
-export type FirstPrompt = (session: LiveSession, text: string, send: () => void) => void;
-
-/** Starts `request`'s session, handing a new one's first prompt to `deliverFirst`, else sending it at once. */
-export type Starter = (request: StartRequest, deliverFirst?: FirstPrompt) => Promise<StartResult>;
+export type Starter = (request: StartRequest) => Promise<StartResult>;
 
 /** A {@link Starter} that also names the sessions that own a new start, and hands one the start as a follow-up. */
 export type OwnedStarter = Starter & { ownersOf(request: StartRequest): Promise<string[]>; followUp(session: LiveSession, request: NewSessionRequest): Promise<StartResult> };
@@ -296,7 +292,7 @@ export function createStarter(env: StartEnv): OwnedStarter {
 		return [...new Set(watcher === null ? kept : [watcher, ...kept])];
 	}
 
-	const start: Starter = async (request, deliverFirst) => {
+	const start: Starter = async request => {
 		const outcome = await spawnFor(request);
 		if ("error" in outcome) return { ok: false, ...outcome };
 		const { session, prompt, first } = outcome.started;
@@ -323,11 +319,7 @@ export function createStarter(env: StartEnv): OwnedStarter {
 		outcome.join.attach(session);
 		if (outcome.started.thread) env.onThread({ sessionId: session.sessionId, ...outcome.started.thread });
 		// The new session's first message goes in once it is in the registry, where its events find their view.
-		if (first) {
-			const send = (): void => void session.prompt(null, first.text, first.images, "steer").catch(skipRefused);
-			if (deliverFirst) deliverFirst(session, first.text, send);
-			else send();
-		}
+		if (first) void session.prompt(null, first.text, first.images, "steer").catch(skipRefused);
 		// Asked before the roster lists the session, so that its first row already counts in its workspace.
 		const workspace = await env.workspaceOf(session.cwd);
 		env.onStarted();

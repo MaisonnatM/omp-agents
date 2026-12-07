@@ -44,8 +44,6 @@ export interface SocketEnv {
 	stoppedMidTurn(sessionId: string): boolean;
 	/** Cancels the continue session `sessionId` waits on. */
 	cancelContinue(sessionId: string): void;
-	/** Send the first prompt live session `instanceId` holds while memory is short now; nothing when it holds none. */
-	wake(instanceId: string): void;
 	/** Run routine `id` now, whatever its schedule. */
 	runRoutine(id: string): Promise<void>;
 	/** Send scheduled send `id` now, whatever its time, or try a failed one again. */
@@ -69,9 +67,7 @@ const clientHandlers: { [T in ClientMsg["t"]]: (env: SocketEnv, peer: Peer, msg:
 		views.watch(peer.socket, local.views, local.trajectories, local.media);
 		relay.watch(peer.socket, remote);
 	},
-	async prompt({ sessions, wake }, peer, { view, text, images, delivery }) {
-		// A message to a session that holds its first prompt wakes it, so that prompt goes first.
-		if (view.agentId === null) wake(view.instanceId);
+	async prompt({ sessions }, peer, { view, text, images, delivery }) {
 		try {
 			await sessions.get(view.instanceId)?.prompt(view.agentId, text, images, delivery);
 		} catch (error) {
@@ -121,7 +117,6 @@ const clientHandlers: { [T in ClientMsg["t"]]: (env: SocketEnv, peer: Peer, msg:
 		}
 	},
 	flush: ({ sessions }, _peer, { instanceId }) => sessions.get(instanceId)?.flush(),
-	wake: ({ wake }, _peer, { instanceId }) => wake(instanceId),
 	async "edit-prompt"({ sessions, cancelContinue }, _peer, { instanceId, entryId, text }) {
 		const session = sessions.started(instanceId);
 		if (!session) return;

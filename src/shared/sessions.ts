@@ -236,8 +236,6 @@ interface RosterHostBase extends SessionFacts {
 	scheduledCheck: ScheduledCheck | null;
 	/** The paired machine whose server runs the session, `null` for this computer's own. */
 	machine: RowMachine | null;
-	/** The first prompt a new session holds while memory is short, sent once the next session fits or you wake it; `null` or absent once sent. */
-	asleep?: SessionAsleep | null;
 }
 
 /** The machine a remote session's row came from: its id and name in Settings › Machines, and, while it is offline, when its rows were last heard; those rows are read only. */
@@ -245,13 +243,6 @@ export interface RowMachine {
 	id: string;
 	name: string;
 	lastSeenAt: string | null;
-}
-
-/** A new session that started while sessions held too much memory: why it waits, since when, and the first prompt it holds. */
-export interface SessionAsleep {
-	reason: string;
-	since: number;
-	prompt: string;
 }
 
 /** A pull request a session watches, with its checks as the watch last saw them, `null` before the watch saw it. */
