@@ -30,7 +30,7 @@ export interface PageShortcutInput {
 	setGoal: (() => void) | null;
 	palette: PaletteState | null;
 	dispatchPalette: Dispatch<PaletteEvent>;
-	openNewSession: (cwd?: string) => void;
+	openNewSession: () => void;
 	open: (view: View, mode: "replace") => void;
 	show: (layout: Layout) => void;
 	navigate: (page: Page) => void;

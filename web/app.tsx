@@ -19,6 +19,7 @@ import {
 import { LinkPreviewCard } from "./components/link-preview-card";
 import { FileDialog } from "./components/file-dialog";
 import { textFileUrl } from "./file-paths";
+import { NewSessionDialog } from "./components/new-session";
 import { PageSwitch } from "./components/page-switch";
 import { useModulesOff } from "./modules-off";
 import { openProjects, type Project } from "../src/shared/projects";
@@ -70,7 +71,7 @@ const NO_PROJECTS: readonly Project[] = [];
  * slice, and the two dashboard contexts split what is stable, the actions, from what changes, the connection and the starts.
  */
 export function App() {
-	const { state, page, send, request, end, open, focus, show, close, resize, navigate, openNewSession, dismissStart, start, changeModule, changePins, trustAndStart, dismissTrust } = useDashboard();
+	const { state, page, send, request, end, open, focus, show, close, resize, navigate, newSession, openNewSession, closeNewSession, dismissStart, start, changeModule, changePins, trustAndStart, dismissTrust } = useDashboard();
 
 	const { layout } = state;
 	const sidebars = useSidebarPanels();
@@ -216,8 +217,8 @@ export function App() {
 	});
 
 	const actions = useMemo(
-		(): DashboardActions => ({ send, request, open, focus, start, dismissStart, openNewSession, changeModule, end: endHost, openFile: setOpenedFile, editGoal, workspaceSettings }),
-		[send, request, open, focus, start, dismissStart, openNewSession, changeModule, endHost, setOpenedFile, editGoal, workspaceSettings],
+		(): DashboardActions => ({ send, request, open, focus, start, dismissStart, openNewSession, closeNewSession, changeModule, end: endHost, openFile: setOpenedFile, editGoal, workspaceSettings }),
+		[send, request, open, focus, start, dismissStart, openNewSession, closeNewSession, changeModule, endHost, setOpenedFile, editGoal, workspaceSettings],
 	);
 	const fork = startOf(state.starts, "fork");
 	const thread = startOf(state.starts, "thread");
@@ -305,7 +306,6 @@ export function App() {
 																	connected={state.connected}
 																	rosterError={state.rosterError}
 																	notices={state.notices}
-																	newStart={startOf(state.starts, "new")}
 																	scope={scope}
 																	inbox={inbox}
 																	defaultWorkspace={defaultWorkspace}
@@ -318,6 +318,16 @@ export function App() {
 																	toggleSidebar={toggleSidebar}
 																/>
 															</RenderBoundary>
+															{newSession && (
+																<NewSessionDialog
+																	target={newSession}
+																	defaultWorkspace={defaultWorkspace}
+																	workspaces={scope.workspaces}
+																	launch={startOf(state.starts, "new")}
+																	connected={state.connected}
+																	completions={state.newSessionCompletions}
+																/>
+															)}
 														</MentionListsContext.Provider>
 													</ToolsExpanded>
 												</ActivityVisibility.Provider>
@@ -353,8 +363,8 @@ export function App() {
 								)}
 								{refused && <ProjectTrustDialog key={refused.reqId} ask={refused.trust} connected={state.connected} onTrust={() => trustAndStart(refused)} onCancel={() => dismissTrust(refused.reqId)} />}
 								<GetStarted
-									route={page?.kind === "get-started"}
-									vacantHome={!page && layout.panes.length === 0}
+									route={page?.kind === "get-started" && !newSession}
+									vacantHome={!page && layout.panes.length === 0 && !newSession}
 									firstSession={firstSessionFact({ hosts: state.hosts.length, past: state.past.length, listed: state.listed, connected: state.connected, rosterError: state.rosterError })}
 									rosterError={state.rosterError}
 									onClose={() => show(layout)}

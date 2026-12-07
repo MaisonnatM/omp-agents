@@ -47,10 +47,10 @@
   With one pane the hash is the single-view form above, so older links still open.
   **Settings** takes over the page and leaves the panes behind it.
   Select **Sessions** to return to them.
-- A part of the hash that does not decode, such as `#new/%E0`, names nothing: the page opens without it, and a pane it names drops.
+- A part of the hash that does not decode, such as `#scheduled/%E0`, names nothing: the page opens without it, and a pane it names drops.
 - When a pane's view fails to render, that pane shows **This view failed to render.** with the error under it, and the other panes and the sidebar keep working; the pane's header buttons still close or maximize it.
   A page that fails shows the same in its place, and opening another view clears it.
-- Session conversations, their composers, and the new-session composer are at most 48rem wide.
+- Session conversations, their composers, and the **New session** dialog's composer are at most 48rem wide.
 - A session header shows its ⋯ menu only while the pointer is over the title, while the menu has keyboard focus, or always on a touch screen.
 - Resting the pointer on a link to another site, or tabbing to it, shows a card under it with the whole address, its `http://` shown when it is not HTTPS.
   For an HTTPS link outside agent text, the server then reads the page, and the card adds the site's icon and name and the page's title and description; a page that is private or not on the public internet keeps only its address.

@@ -2,7 +2,7 @@
 
 - The right sidebar shows the focused view's subagents and what its agents changed, its session's pull requests and artifacts, including the pull requests of its subagents, a Linear issue, and in the desktop app the app a live session runs.
   It follows a live session, one of its subagents, or a past session.
-  It hides for a pull request's details, **Settings**, and the new-session page, and while two or more panes sit side by side; a maximized pane brings it back.
+  It hides for a pull request's details and **Settings**, and while two or more panes sit side by side; a maximized pane brings it back.
 - It works as Capy's side panel: its header shows the tabs you opened, and **+** after them lists every tab the view can show, the one on screen checked, with its item count.
   The tabs are **Overview**, the subagent you opened from it, **Diffs**, which a subagent's view leaves out, **PRs**, **Browser**, which shows only in the [desktop app](desktop-app.md) for a live session or subagent, **Artifacts**, which shows only once the agent saved an artifact, **Review**, which shows only once a reply listed screen changes to compare, and **Linear**.
   Pick one in the **+** menu to open it as a tab, or to show it when it is already open; **Overview** is always open.

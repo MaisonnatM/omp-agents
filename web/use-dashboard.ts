@@ -77,8 +77,12 @@ export interface Dashboard {
 	resize: (axis: SplitAxis, ratio: number) => void;
 	/** Show `page` over the panes, as a new history entry. */
 	navigate: (page: Page) => void;
-	/** Open the new-session draft in `cwd`, else the default directory, clearing a failed start's error. */
-	openNewSession: (cwd?: string) => void;
+	/** What the New session dialog shows, `null` while it is closed. */
+	newSession: NewSessionTarget | null;
+	/** Open the New session dialog on `at`, else in the default directory and no project, clearing a failed start's error; its text stays as it was. */
+	openNewSession: (at?: Partial<NewSessionTarget>) => void;
+	/** Close the New session dialog, keeping its text. */
+	closeNewSession: () => void;
 	/** Forget the error of a failed start of `kind`. */
 	dismissStart: (kind: StartKind) => void;
 	/**
@@ -95,6 +99,13 @@ export interface Dashboard {
 	trustAndStart: (refused: RefusedStart) => Promise<void>;
 	/** Close the trust dialog of start `reqId`, leaving its error showing. */
 	dismissTrust: (reqId: number) => void;
+}
+
+/** Where the New session dialog's draft starts: its directory, `null` for the default, and the project and the steps of it the session joins. */
+export interface NewSessionTarget {
+	cwd: string | null;
+	projectId: string | null;
+	stepIds: string[];
 }
 
 /** Live dashboard state over the server's WebSocket; the panes live in the URL hash. */
@@ -238,7 +249,10 @@ export function useDashboard(): Dashboard {
 							// Both are written before `answer` shows the layout, which mounts the fork's composer.
 							const forkDraft = op.kind === "fork" ? (op.draft ?? (op.point.prefill ? msg.result.prompt : undefined)) : undefined;
 							if (forkDraft) putDraft(liveDraftKey({ kind: "live", instanceId: msg.result.instanceId, agentId: null }), forkDraft);
-							if (op.kind === "new") clearDraft(NEW_DRAFT_KEY);
+							if (op.kind === "new") {
+								clearDraft(NEW_DRAFT_KEY);
+								setNewSession(null);
+							}
 						}
 						answer(msg, start && msg.result.ok ? layoutAfterStart(layoutRef.current, start.op, msg.result.instanceId) : null);
 						return;
@@ -328,10 +342,12 @@ export function useDashboard(): Dashboard {
 
 	const dismissStart = useCallback((kind: StartKind) => dispatch({ t: "dismiss-start", kind }), []);
 
-	const openNewSession = useCallback((cwd?: string) => {
+	const [newSession, setNewSession] = useState<NewSessionTarget | null>(null);
+	const openNewSession = useCallback((at?: Partial<NewSessionTarget>) => {
 		dispatch({ t: "dismiss-start", kind: "new" });
-		navigate({ kind: "new", cwd: cwd ?? null, projectId: null, stepIds: [] });
-	}, [navigate]);
+		setNewSession({ cwd: at?.cwd ?? null, projectId: at?.projectId ?? null, stepIds: at?.stepIds ?? [] });
+	}, []);
+	const closeNewSession = useCallback(() => setNewSession(null), []);
 
 	const nextReqId = useRef(0);
 	const start = useCallback(
@@ -367,5 +383,5 @@ export function useDashboard(): Dashboard {
 		[start],
 	);
 
-	return { state, page, send, request, end, open, focus, show, close, resize, navigate, openNewSession, dismissStart, start, changeModule, changePins, trustAndStart, dismissTrust };
+	return { state, page, send, request, end, open, focus, show, close, resize, navigate, newSession, openNewSession, closeNewSession, dismissStart, start, changeModule, changePins, trustAndStart, dismissTrust };
 }

@@ -1,9 +1,9 @@
 # Starting, ending, resuming, and forking
 
-- To start a session, click **New session** at the top of the sidebar.
-  The page shows a new-session draft, its header reading `New session`; the directory picker in the composer's bottom row, left of the model menu, shows the directory that omp will run in.
+- To start a session, press Cmd+N, or click **New session** on the empty home or in the command menu.
+  The **New session** dialog opens over the page; the directory picker in the composer's bottom row, left of the model menu, shows the directory that omp will run in.
   No omp process starts and no row appears in the sidebar until you send the first message, so leaving an empty draft leaves nothing running.
-  The page shows the omp logo over the question "What should we work on in" and the folder's name, over a dithered retro grid with a rising sun, and keeps the composer at its bottom.
+  Esc, a click outside the dialog, or its close button closes it and keeps what you typed for the next time it opens.
   A private draft shows what ending it deletes under the composer, as **Private** below says.
   The directory is the selected workspace, else the open session's workspace, else the newest live session's, else the newest past session's, so a session in a linked worktree hands its repository's main checkout to the draft, which runs on its checked-out branch.
   To start in another directory, under **All workspaces** or a workspace, pick it in the directory picker, or press Cmd+Alt+P.
@@ -20,8 +20,7 @@
   A task is a pull request that the start names: through a quick action, a pull request URL that leads the message, or the argument of `/ship`, `/review`, or `/fix-pr`; a pull request mentioned anywhere else in the message is not one.
   Reviewing a pull request is a different task from working on it, so a **Review** session can run beside the one that implements it.
   Focus or end that session first; once it ends, the task is free again.
-  When omp is ready, the dashboard opens the session in the focused pane.
-  The draft is in the URL hash, `#new` or `#new/<encoded directory>`, and leaves the panes behind it, as **Settings** does.
+  When omp is ready, the dialog closes and the dashboard opens the session in the focused pane.
   A session that you start or fork in another workspace than the selected one switches the workspace picker to that workspace, so the sidebar lists it.
 - A session that the dashboard started has the directory picker in its composer too; other sessions show their directory's name there.
   Picking a directory moves the session there, as omp's `/move` does: the transcript stays, and the header and the session's tools follow the new directory.

@@ -83,7 +83,7 @@ export function ModulesTab() {
 	const draft = (cwd: string, prompt: string): void => {
 		setAsking(null);
 		appendToComposer(NEW_DRAFT_KEY, prompt);
-		openNewSession(cwd);
+		openNewSession({ cwd });
 	};
 	return (
 		<Section

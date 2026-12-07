@@ -3,7 +3,7 @@
 - The sidebar's foot shows how much quota is left on each plan account, one full-width row with a bar per account.
 - The sidebar runs the window's height on the window's background, and the page and the session details sidebar sit beside it as rounded panels.
   Its top row, 48 px tall at the default font size as the header's tabs beside it are, holds the button that hides the sidebar; under it a row holds the omp mark and the command menu button.
-- Under it the page list shows **New session**, then **Notifications** with its unread count, then **Pull requests**, **Sessions**, and **Sport** in the order Settings › Preferences gives them, and **Settings**.
+- Under it the page list shows **Notifications** with its unread count, then **Pull requests**, **Sessions**, and **Sport** in the order Settings › Preferences gives them, and **Settings**.
   A row opens its page, and the open page's row stays highlighted while that page's own list, such as the Sport days or the Settings sections, shows in a column at the page's left.
   Drag the column's right edge to widen or narrow it, or double-click the edge to reset it; every page's list keeps that width in this browser.
   On a phone, where the sidebar floats over the page, that list shows under the page's row instead, and a page whose row you hid in Preferences shows its list after the last row.
@@ -42,14 +42,11 @@
   A session whose worktree was removed counts in the repository whose main checkout's path, followed by `-`, starts its directory, such as `~/code/yampa-wt/fix` in `~/code/yampa`, else in the only repository whose main checkout has its directory's name, such as Codex's `~/.codex/worktrees/f5e7/yampa`.
   The picker lists the workspaces that a live or saved session ran in, live sessions' first, then the ones added in **Settings › Workspaces**, except temporary directories and hidden workspaces.
   The session counts then count that workspace's sessions only, such as `2 running` and `9 past`.
-  Picking a workspace also opens its most recently started running session in the focused pane, unless that pane already shows a session from the workspace or a page such as a pull request, Settings, or the new-session draft covers the panes.
+  Picking a workspace also opens its most recently started running session in the focused pane, unless that pane already shows a session from the workspace or a page such as a pull request or Settings covers the panes.
   Choose **All workspaces**, the first entry, to list every session again.
   The app keeps the choice.
   If no session from the saved workspace is left, the sidebar lists every session.
-- **New session** at the top of the page list opens the new-session draft, in the selected workspace when there is one, and stays highlighted while the draft is open.
-  With a workspace picked, it reads **New session in** and the workspace's name.
-  Hovering it shows its keys, Cmd+Shift+O and S.
-  Alt+1 through Alt+9 (Option on macOS) open the first through ninth session of the list, in the order the sidebar shows them.
+- Alt+1 through Alt+9 (Option on macOS) open the first through ninth session of the list, in the order the sidebar shows them.
 - The **Search sessions** button at the right of the **Workspaces** label opens a search field under it, and so does Cmd+Shift+F while the sidebar shows.
   The field narrows every folder to the sessions whose title or working directory holds every word typed, in any order and any case, within the selected workspace.
   A folder left without a match hides, and `No sessions match` shows when none is left; Esc clears the field, and the field closes once it is empty and loses the cursor.

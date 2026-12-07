@@ -5,14 +5,13 @@ import { Button } from "@/components/ui/button";
 import { SidebarContent } from "@/components/ui/sidebar";
 import { QUICK_TOOLTIP_DELAY, Tooltip } from "@/components/ui/tooltip";
 import { activityControl } from "../activity";
-import { workspaceName } from "../../src/shared/workspaces";
 import type { Page, SettingsRoute, SidebarTab } from "../routing";
 import { shortcutLabels } from "../shortcuts";
 import type { NavRow } from "../sidebar-tabs";
 import type { SessionLists } from "../use-session-lists";
 import type { WorkspaceScope } from "../use-workspace-scope";
 import { AppMark } from "./app-mark";
-import { useDashboardActions, useDashboardStatus } from "./dashboard-context";
+import { useDashboardStatus } from "./dashboard-context";
 import { Roster } from "./roster";
 import { SidebarNav } from "./sidebar-nav";
 
@@ -46,7 +45,7 @@ interface AppSidebarProps {
  * The nodes it hands down are memoized, so a roster message that changes nothing the sidebar shows leaves it alone.
  */
 export const AppSidebar = memo(function AppSidebar({
-	scope: { workspaces, workspace, visible },
+	scope: { workspaces, visible },
 	sessions: { lists, projects, pinned, groups, machines, query, setQuery, togglePin },
 	page,
 	panes,
@@ -62,9 +61,6 @@ export const AppSidebar = memo(function AppSidebar({
 	onSearch,
 }: AppSidebarProps) {
 	const { connected } = useDashboardStatus();
-	const { openNewSession } = useDashboardActions();
-	const selectedWorkspace = workspaces.find(({ cwd }) => cwd === workspace);
-	const newSessionLabel = selectedWorkspace ? `New session in ${workspaceName(selectedWorkspace.cwdDisplay)}` : "New session";
 	return (
 		<div className="flex min-h-0 flex-1 flex-col">
 			<div className="flex h-(--window-header-height) shrink-0 items-center justify-end pr-2 select-none [-webkit-app-region:drag] *:[-webkit-app-region:no-drag]">
@@ -87,8 +83,6 @@ export const AppSidebar = memo(function AppSidebar({
 				current={row}
 				counts={{ inbox: { count: inboxCount, says: count => (count === 1 ? "1 needs you" : `${count} need you`) } }}
 				list={list}
-				newSessionLabel={newSessionLabel}
-				onNewSession={() => openNewSession()}
 				onTab={onTab}
 				settingsRoute={settings}
 				unreadNotices={unreadNotices}

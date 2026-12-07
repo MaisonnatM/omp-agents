@@ -1,15 +1,15 @@
 import { IconCrossMedium, IconFlag1, IconImac, IconLock, IconSparklesTwo, IconUnlocked } from "central-icons";
-import { type KeyboardEvent, useContext, useEffect, useRef, useState } from "react";
 import { NewSessionBackdrop } from "@/components/new-session-backdrop";
+import { type KeyboardEvent, useContext, useEffect, useRef, useState } from "react";
 import type { BranchChoice } from "../../src/shared/git";
 import type { MachineView } from "../../src/shared/machines";
-import type { NewSessionRequest } from "../../src/shared/sessions";
+import { type NewSessionRequest, newSessionRequest } from "../../src/shared/sessions";
 import type { Workspace } from "../../src/shared/workspaces";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { InputMessage } from "@/components/ui/input-message";
 import { QUICK_TOOLTIP_DELAY, Tooltip } from "@/components/ui/tooltip";
-import { useComposerDraft } from "../composer-drafts";
+import { clearDraft, NEW_DRAFT_KEY, useComposerDraft } from "../composer-drafts";
 import { folderName, PRIVATE_NOTE } from "../labels";
 import type { Completions } from "../pane-store";
 import { usePinnedSkill } from "../pinned-skill";
@@ -19,6 +19,7 @@ import { useDraftModelSelection } from "../use-draft-model";
 import { useShortcuts } from "../shortcuts";
 import type { ScheduleWhen } from "../scheduled-model";
 import type { NewOp, StartOf } from "../starts";
+import type { NewSessionTarget } from "../use-dashboard";
 import { useGitCheckout } from "../use-git-checkout";
 import { useAction } from "../use-action";
 import { useSkills } from "../use-skills";
@@ -30,11 +31,12 @@ import { BranchPicker, targetOf } from "./git";
 import { ATTACH_ACCEPT, AttachButton, usePromptAttachments } from "./prompt-attachments";
 import { DictationButton, DictationRow, useDictation } from "./composer-dictation";
 import { OpenProjectsContext, useDashboardActions } from "./dashboard-context";
+import { ERROR_TEXT, FormDialog, FormDialogHeader } from "./form-dialog";
 import { PrivateFacts } from "./new-session-modes";
 import type { PromptEditorHandle } from "./prompt-editor";
 import { ModelPicker } from "./model-picker";
 import { Header } from "./page-header";
-import { ScheduleButton, scheduleBlocked, type ScheduleTrigger } from "./scheduled";
+import { ScheduleButton, scheduleBlocked, type ScheduleTrigger, useScheduleSend } from "./scheduled";
 import { DirectoryPicker } from "./workspace-picker";
 
 interface NewSessionProps {
@@ -66,6 +68,8 @@ interface NewSessionProps {
 	scheduled?: ScheduledDraft;
 	/** Where this browser keeps the unsent text; `null` keeps none. */
 	draftKey: string | null;
+	/** Close the New session dialog the draft shows in, which keeps its text; a scheduled start shows on its own page instead. */
+	onClose?: () => void;
 }
 
 /** What a start takes from the draft: everything but where it runs and the project it joins. */
@@ -89,19 +93,61 @@ export interface ScheduledDraft {
 }
 
 /**
+ * The New session dialog's draft for `target`: Esc, a click outside, or its close button closes it and keeps the text,
+ * and a start or a send later closes it too.
+ */
+export function NewSessionDialog({ target, defaultWorkspace, workspaces, launch, connected, completions }: {
+	target: NewSessionTarget;
+	/** Where the session starts while `target` names no directory. */
+	defaultWorkspace: string;
+	workspaces: Workspace[];
+	launch: StartOf<"new"> | null;
+	connected: boolean;
+	completions: Completions | null;
+}) {
+	const { send, start, openNewSession, closeNewSession } = useDashboardActions();
+	const scheduleSend = useScheduleSend();
+	const cwd = target.cwd ?? defaultWorkspace;
+	const { projectId, stepIds } = target;
+	return (
+		<NewSession
+			cwd={cwd}
+			workspaces={workspaces}
+			launch={launch}
+			connected={connected}
+			completions={completions}
+			onComplete={(reqId, text, cursor) => send({ t: "complete", reqId, scope: { kind: "new", cwd }, text, cursor })}
+			// A failed start's error is about the directory left behind, which opening the draft again forgets.
+			onPickCwd={next => openNewSession({ ...target, cwd: next })}
+			onStart={(op, on) => start({ kind: "new", cwd: on?.cwd ?? cwd, machine: on?.machine ?? null, ...op, projectId, stepIds })}
+			onSchedule={async (op, when) => {
+				await scheduleSend({ kind: "start", request: newSessionRequest(cwd, op.prompt, { ...op, projectId, stepIds }) }, when);
+				clearDraft(NEW_DRAFT_KEY);
+				closeNewSession();
+			}}
+			projectId={projectId}
+			onDropProject={() => openNewSession({ cwd: target.cwd })}
+			draftKey={NEW_DRAFT_KEY}
+			onClose={closeNewSession}
+		/>
+	);
+}
+
+/**
  * A session not started yet, with the same composer a live session has. omp starts in `cwd` only when the first message
  * is sent, so leaving the draft leaves nothing running. The message and its images stay in the composer until the session opens.
  * The composer picks the directory, the model, and in a git checkout the branch; another branch than `cwd`'s runs in its own worktree.
  * A skill pinned in the settings shows as a toggle, on until you turn it off for this session.
+ * The plain draft shows in the New session dialog; a scheduled start's shows as its page.
  */
-export function NewSession({ cwd, workspaces, launch, connected, completions, onComplete, onPickCwd, onStart, onSchedule, projectId, onDropProject, scheduled, draftKey }: NewSessionProps) {
+export function NewSession({ cwd, workspaces, launch, connected, completions, onComplete, onPickCwd, onStart, onSchedule, projectId, onDropProject, scheduled, draftKey, onClose }: NewSessionProps) {
 	const initial = scheduled?.request ?? null;
 	const editorRef = useRef<PromptEditorHandle>(null);
 	const pickFiles = useRef<(accept?: string) => void>(null);
 	const [draft, setDraft] = useComposerDraft(draftKey, initial?.prompt ?? "");
 	const attachments = usePromptAttachments(true);
 	const [picked, setPicked] = useState<{ cwd: string; choice: BranchChoice | null } | null>(initial && { cwd: initial.cwd, choice: initial.branch });
-	// Only the new-session page's own draft outside a project starts on a paired machine: a scheduled start runs here, and a project's steps are this computer's.
+	// Only the New session dialog's own draft outside a project starts on a paired machine: a scheduled start runs here, and a project's steps are this computer's.
 	const choosesMachine = !scheduled && projectId === null;
 	const machines = machinesStore.usePolling(null, choosesMachine).read?.data ?? null;
 	const [there, setThere] = useState<{ machine: string; cwd: string | null } | null>(null);
@@ -176,7 +222,7 @@ export function NewSession({ cwd, workspaces, launch, connected, completions, on
 			if (starting || !connected || !onSchedule || !place.schedulable || scheduleBlocked(draft, attachments.files.length) !== null) return false;
 			setScheduleOpen(true);
 		},
-		// Only the new-session page's own draft: a scheduled start or a project's draft keeps its privacy.
+		// Only the New session dialog's own draft: a scheduled start or a project's draft keeps its privacy.
 		privateSession: () => {
 			if (scheduled || linked || starting) return false;
 			setPrivate(true);
@@ -191,7 +237,8 @@ export function NewSession({ cwd, workspaces, launch, connected, completions, on
 		if (completion.onMenuKeyDown(event)) return;
 		dictation.onKeyDown(event);
 		onComposerKey(event);
-		if (!event.defaultPrevented && event.key === "Escape") {
+		// On the scheduled page Esc leaves the text box; in the dialog it closes the dialog.
+		if (scheduled && !event.defaultPrevented && event.key === "Escape") {
 			event.currentTarget.blur();
 			event.preventDefault();
 		}
@@ -227,12 +274,13 @@ export function NewSession({ cwd, workspaces, launch, connected, completions, on
 			{scheduled && checkout && <BranchPicker checkout={checkout} choice={choice} onChoose={next => setPicked({ cwd, choice: next })} disabled={starting} />}
 		</>
 	);
-	// The new-session page itself, which a scheduled start's draft is not.
+	// The New session dialog's draft, which a scheduled start's is not.
 	const plain = !scheduled;
 	const sendLater = (trigger: ScheduleTrigger) => <ScheduleButton trigger={trigger} draft={draft} files={attachments.files.length} disabled={starting || !connected} pending={schedule.pending} onSchedule={schedule.run} open={scheduleOpen} onOpenChange={setScheduleOpen} />;
+	const composerBox = useRef<HTMLDivElement>(null);
 	const composer = (
 		<ComposerEditor value={editorRef}>
-			<div className="mx-auto w-full max-w-conversation px-3 pb-3">
+			<div ref={composerBox} className={cn("mx-auto w-full max-w-conversation px-3 pb-3", plain && "pt-3")}>
 				<div className="relative">
 					{completion.popup}
 					<InputMessage
@@ -289,42 +337,72 @@ export function NewSession({ cwd, workspaces, launch, connected, completions, on
 			</div>
 		</ComposerEditor>
 	);
+	if (!scheduled) {
+		return (
+			<FormDialog
+				busy={starting}
+				onClose={() => onClose?.()}
+				// Tall enough that the scene shows under the welcome; the composer keeps the conversation's width.
+				className="top-[10vh] h-[min(80vh,calc(100vh-2rem))] w-[min(64rem,calc(100vw-2rem))] overflow-hidden"
+				initialFocus={() => composerBox.current?.querySelector<HTMLElement>("[contenteditable='true']") ?? null}
+			>
+				<FormDialogHeader
+					title="New session"
+					busy={starting}
+					actions={
+						<div className="mr-1 flex items-center gap-1.5">
+							{starting && (
+								<span role="status" className="text-xs text-muted-foreground">
+									Starting omp…
+								</span>
+							)}
+							{projectPill}
+							{privacy}
+						</div>
+					}
+				/>
+				{error !== null && (
+					<p role="alert" className={cn(ERROR_TEXT, "px-4 pt-2")}>
+						{error}
+					</p>
+				)}
+				{/* The welcome and the composer sit together in the middle. When a long draft leaves no room, the welcome hides whole rather than cut mid-line, then the body scrolls, so the header and the composer's buttons stay in view. */}
+				<div className="relative isolate flex min-h-0 flex-1 flex-col">
+					<NewSessionBackdrop />
+					<div className="flex min-h-0 flex-1 flex-col overflow-y-auto py-6">
+						{/* A column that wraps: the empty first item holds the first column, so a welcome taller than the room left wraps into a second column, which the clip hides. */}
+						<div className="mt-auto flex min-h-0 flex-col flex-wrap overflow-hidden">
+							<div className="w-full" />
+							<NewSessionWelcome folder={name} machine={place.machine?.name ?? null} isPrivate={isPrivate} />
+						</div>
+						{/* The pickers sit inside the composer, so a pick hands the focus back to its text box. */}
+						<div className="mb-auto shrink-0">{composer}</div>
+					</div>
+				</div>
+			</FormDialog>
+		);
+	}
 	return (
 		<div className="relative isolate flex h-full min-h-0 flex-1 flex-col">
-			{scheduled ? (
-				<Header title="Scheduled session" meta={scheduled.when}>
-					{projectPill}
-					{privacy}
-					<Button variant="ghost" size="compact" disabled={starting || !connected || !draft.trim() || directCommand !== null} onClick={() => start.run({ ...opOf(draft.trim()), images: [] })}>
-						{scheduled.error ? "Try again now" : "Start now"}
-					</Button>
-					<Button variant="ghost" size="compact" disabled={starting || !connected} onClick={scheduled.onCancel}>
-						{scheduled.error ? "Dismiss" : "Cancel"}
-					</Button>
-				</Header>
-			) : (
-				<Header title="New session" status={starting ? "Starting omp…" : undefined}>
-					{projectPill}
-					{privacy}
-				</Header>
-			)}
+			<Header title="Scheduled session" meta={scheduled.when}>
+				{projectPill}
+				{privacy}
+				<Button variant="ghost" size="compact" disabled={starting || !connected || !draft.trim() || directCommand !== null} onClick={() => start.run({ ...opOf(draft.trim()), images: [] })}>
+					{scheduled.error ? "Try again now" : "Start now"}
+				</Button>
+				<Button variant="ghost" size="compact" disabled={starting || !connected} onClick={scheduled.onCancel}>
+					{scheduled.error ? "Dismiss" : "Cancel"}
+				</Button>
+			</Header>
 			{error !== null && (
 				<p role="alert" className="border-b border-border px-6 py-2 text-xs text-destructive">
-					{scheduled ? `Not sent: ${error}` : error}
+					Not sent: {error}
 				</p>
 			)}
-			{scheduled ? (
-				<EmptyConversation title={`Scheduled in ${name ?? cwd}`}>
-					It starts at its time as Start session would start it. Edit the message, model, skill, directory, or branch, then save; the clock moves its time.
-				</EmptyConversation>
-			) : (
-				<>
-					<NewSessionBackdrop />
-					<NewSessionWelcome folder={name} machine={place.machine?.name ?? null} isPrivate={isPrivate} project={project} />
-				</>
-			)}
-			{/* The composer docks at the page's bottom, with the project picker left of the model; only a scheduled start shows the branch. */}
-			{/* The pickers sit inside the composer, so a pick hands the focus back to its text box. */}
+			<EmptyConversation title={`Scheduled in ${name ?? cwd}`}>
+				It starts at its time as Start session would start it. Edit the message, model, skill, directory, or branch, then save; the clock moves its time.
+			</EmptyConversation>
+			{/* The composer docks at the page's bottom; only a scheduled start shows the branch. The pickers sit inside the composer, so a pick hands the focus back to its text box. */}
 			{composer}
 		</div>
 	);
@@ -443,20 +521,12 @@ function ProjectPill({ name, onDrop, disabled }: { name: string; onDrop: () => v
 	);
 }
 
-/** What a new session's empty page says above the docked composer: the omp mark, the project it joins, then a serif question naming where the work happens, the paired machine included; before a machine's draft has a directory, it asks for one. */
-function NewSessionWelcome({ folder, machine, isPrivate, project }: { folder: string | null; machine: string | null; isPrivate: boolean; project: string | null }) {
+/** What the New session dialog says above its composer: the omp mark, or a lock for a private draft, then a serif question naming where the work happens, the paired machine included; before a machine's draft has a directory, it asks for one. */
+function NewSessionWelcome({ folder, machine, isPrivate }: { folder: string | null; machine: string | null; isPrivate: boolean }) {
 	return (
-		<div className="m-auto flex w-full max-w-conversation flex-col items-center px-6 py-10 text-center" data-empty-conversation>
+		<div className="mx-auto flex w-full max-w-conversation flex-col items-center px-6 pb-6 text-center">
 			{isPrivate ? <IconLock aria-hidden="true" className="size-7" /> : <AppMark className="size-8" />}
-			{project !== null && (
-				<Tooltip content={project}>
-					<p className="mt-5 inline-flex max-w-full items-center gap-1.5 rounded-full bg-muted px-3 py-1 text-sm font-medium">
-						<IconFlag1 aria-hidden="true" className="size-4 shrink-0" />
-						<span className="truncate">{project}</span>
-					</p>
-				</Tooltip>
-			)}
-			<h2 className={cn("max-w-lg font-serif text-[2rem] leading-tight font-normal tracking-tight text-balance", project === null ? "mt-5" : "mt-3")}>
+			<h2 className="mt-5 max-w-lg font-serif text-[2rem] leading-tight font-normal tracking-tight text-balance">
 				{folder === null ? (
 					`Pick a directory on ${machine ?? "this computer"}`
 				) : (
@@ -466,7 +536,6 @@ function NewSessionWelcome({ folder, machine, isPrivate, project }: { folder: st
 					</>
 				)}
 			</h2>
-			{isPrivate && <p className="mt-3 max-w-sm text-sm text-pretty text-muted-foreground">{PRIVATE_NOTE}</p>}
 		</div>
 	);
 }

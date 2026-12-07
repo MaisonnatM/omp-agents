@@ -108,7 +108,6 @@ test("the page list's current row is the page's tab, and none for the panes or a
 	expect(navRowOf(null, none)).toBeNull();
 	expect(navRowOf(pageAt("#sport"), none)).toBe("sport");
 	expect(navRowOf(pageAt("#settings"), none)).toBe("settings");
-	expect(navRowOf(pageAt("#new"), none)).toBe("new");
 	expect(navRowOf(pageAt("#sport"), new Set(["sport"] as const))).toBeNull();
 	expect(navRowOf(pageAt("#get-started"), none)).toBeNull();
 });

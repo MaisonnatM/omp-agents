@@ -2,7 +2,7 @@
 
 **Get started** walks you through setup one step per screen, in a dialog over the dashboard.
 It opens by itself on an empty home when you have not connected a model provider and started a session yet.
-It never opens by itself over an open conversation, a new-session draft, or a page you chose.
+It never opens by itself over an open conversation, the **New session** dialog, or a page you chose.
 A computer with a connected provider and any live or past session goes straight to the ordinary home.
 Open it any time with Cmd+K (Ctrl+K), **Get started**, or the `#get-started` link.
 
