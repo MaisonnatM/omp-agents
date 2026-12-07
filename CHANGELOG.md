@@ -11,7 +11,7 @@ The dashboard shows the same lines in Settings › What's new.
 - New session now opens as a large dialog over the page you are on, with everything the old page had, its animated background included; Esc or a click outside closes it and keeps what you typed, and its title and Start session button stay in view however long the draft grows.
 - The sidebar no longer has a New session row; press Cmd+N, Cmd+Shift+O, or S, or use New session on the empty home or in the command menu.
 - A new session you start while memory is short now shows up at once, asleep, in place of waiting on "Starting omp…"; it sends its first message once memory frees up, or right away when you click Wake now.
-- The Pull requests page's Open tab now lists every open or draft pull request you wrote in one table, whatever it waits on; pull requests waiting for your review stay under All.
+- The Pull requests page's Open tab now lists every live pull request you wrote in one table, whatever it waits on; drafts stay under Drafts and pull requests waiting for your review stay under All.
 - A project's Pilot session now shows a small ship before its title in the sidebar, in place of the Pilot tag on the right; the ship turns amber while you pause the Pilot.
 - A working session no longer shows a dot beside its title in the sidebar; a finished session waiting on your next message shows a still grey dot instead.
 - Behind the scenes: front-end test runs no longer get pushed onto the slow cores when the computer is busy, and a test file that fails only because of load reruns alone and stops counting as a failure, so sessions stop chasing tests that aren't broken.

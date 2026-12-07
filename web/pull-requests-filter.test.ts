@@ -125,11 +125,11 @@ describe("filtering and searching pull requests", () => {
 		expect(kept[0]!.sections.map(({ title, rows }) => [title, rows.length])).toEqual(sectionTitles(DEFAULT_ORDER).flatMap(title => (title === "Open" ? [] : [[title, 0]])));
 	});
 
-	test("the Open tab lists every open or draft pull request you wrote, whatever it waits on, and no other", () => {
+	test("the Open tab lists every live pull request you wrote, whatever it waits on, and no draft or other", () => {
 		const mine = [repo("webapp", [pr(1), pr(2, { state: "draft" }), pr(3, { state: "merged" }), pr(4, { role: "reviewer", author: teammate }), pr(5, { review: "approved" })])];
 		const open = { ...NO_FILTER, sections: VIEW_PRESETS.open.sections };
 		const [listed] = filteredList(mine, open, "", DEFAULT_ORDER, noAgent, false, 0);
-		expect(listed!.sections.map(({ title, rows }) => [title, rows.map(({ pr }) => pr.number).toSorted()])).toEqual([["Open", [1, 2, 5]]]);
+		expect(listed!.sections.map(({ title, rows }) => [title, rows.map(({ pr }) => pr.number).toSorted()])).toEqual([["Open", [1, 5]]]);
 		expect(filteredList(mine, NO_FILTER, "", DEFAULT_ORDER, noAgent, false, 0)[0]!.sections.some(({ title }) => title === "Open")).toBe(false);
 	});
 

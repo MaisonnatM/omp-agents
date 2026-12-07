@@ -9,7 +9,7 @@ import { chainBelow } from "../src/shared/rebase-order";
 import { moveKey, stepTarget, type Where } from "./order";
 
 /**
- * The list's sections, in page order: **Open**, every open or draft pull request you wrote, whatever it waits on; then
+ * The list's sections, in page order: **Open**, every live pull request you wrote, ready for review and not a draft, whatever it waits on; then
  * whose move it is, or for your approved pull requests that need no fix, that they are approved.
  */
 export type MoveGroup = "Open" | "Your move" | "Agent on it" | "Approved" | "Waiting on others" | "Drafts" | "Recently merged";
@@ -313,7 +313,7 @@ export function pullRequestSections(pullRequests: PullRequestSummary[], order: P
 	const moved = pullRequests.map((pr): Moved => ({ pr, move: moveOf(pr, agentOn(pr)) }));
 	const inSort = sorted(moved, order);
 	const taken = Map.groupBy(inSort, ({ pr, move }) => groupOf(pr, move));
-	const yours = open ? inSort.filter(({ pr }) => pr.role === "author" && pr.state !== "merged") : [];
+	const yours = open ? inSort.filter(({ pr }) => pr.role === "author" && pr.state === "open") : [];
 	if (yours.length > 0) taken.set("Open", yours);
 	return sectionTitles(order).flatMap((title): PullRequestSection[] => {
 		const prs = taken.get(title);
