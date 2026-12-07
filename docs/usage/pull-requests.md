@@ -85,6 +85,7 @@
   Right-click a row or a card, or focus its title and press the context-menu key or Shift+F10, for the same menu.
   On your own open pull request without merge conflicts whose base has commits its branch lacks, **Rebase on main**, named after its base, follows the quick actions.
   It rebases the branch on its base from the repository's most recently used workspace, runs the repository's pre-push checks, and pushes the branch with `--force-with-lease`.
+  A branch stacked on one rebased or squash-merged since replays only its own commits, those after the old base head GitHub recorded, and your pull requests stacked above it rebase right after it, bottom first.
   One rebase runs at a time, so the item reads **Queued to rebase** behind another one, then **Rebasing** beside a spinner until the push ends, which can take minutes.
   A toast with a spinner and a running clock follows it at once: `Rebasing me/fix on main`, with how many rebases it waits behind, then the step the server is on: `Reading the pull request`, `Waiting for another rebase in this repository` while another rebase of the same repository runs, `Fetching main and me/fix`, `Rebasing onto main`, and `Pushing through the pre-push checks`, the long one.
   When it ends, the same toast says what came of it: the rebase, a branch that already had its base, or the server's reason for refusing, such as local commits the pull request lacks, or failed checks.

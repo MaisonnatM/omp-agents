@@ -23,13 +23,13 @@ const rebasable = (pr: PullRequestSummary): boolean => pr.role === "author" && p
 export const rebaseApplies = (pr: PullRequestSummary): boolean => rebasable(pr) && pr.behind;
 
 /**
- * What **Rebase behind** rebases in one repository's `pullRequests`, in order: those {@link rebaseApplies} to, and every
- * rebasable one stacked on one of them, which falls behind only once the one below it is pushed. The bottom of a stack
- * comes first; otherwise they keep the order of `pullRequests`.
+ * What **Rebase behind** rebases in one repository's `pullRequests`, in order: those `from` picks, by default those
+ * {@link rebaseApplies} to, and every rebasable one stacked on one of them, which falls behind only once the one below
+ * it is pushed. The bottom of a stack comes first; otherwise they keep the order of `pullRequests`.
  */
-export function rebaseOrder(pullRequests: readonly PullRequestSummary[]): PullRequestSummary[] {
+export function rebaseOrder(pullRequests: readonly PullRequestSummary[], from: (pr: PullRequestSummary) => boolean = rebaseApplies): PullRequestSummary[] {
 	const above = Map.groupBy(pullRequests.filter(pr => rebasable(pr) && pr.stackedOn !== null), pr => pr.stackedOn);
-	const chosen = new Set(pullRequests.filter(rebaseApplies));
+	const chosen = new Set(pullRequests.filter(from));
 	// A set's loop also visits what it adds, and adds nothing twice, so a cycle of bases ends.
 	for (const pr of chosen) for (const child of above.get(pr.head) ?? []) chosen.add(child);
 	const byHead = new Map([...chosen].map(pr => [pr.head, pr]));

@@ -2,7 +2,8 @@
  * **Rebase on** a pull request's base: a queue the page keeps while you move around it, which runs one rebase at a time.
  * The server rebases the branch, runs the repository's checks, and pushes it; a conflict hands it to **Resolve conflicts**.
  */
-import { type PullRequest, type PullRequestRebase, type PullRequestSummary, prKey, type RebasedPullRequest, type RebaseStep, repoKey } from "../src/shared/github";
+import { type PullRequest, type PullRequestRebase, type PullRequestSummary, prKey, type RebasedPullRequest, type RebaseStep, type RepoPullRequests, repoKey } from "../src/shared/github";
+import { rebaseOrder } from "../src/shared/rebase-order";
 import { errorText } from "../src/json";
 import { queueStates } from "./queue-states";
 import { putSteps } from "./api";
@@ -205,3 +206,16 @@ export const rebasePullRequest = (job: RebaseJob, hooks: RebaseHooks): void => e
  * again; a conflict or a failure also toasts on its own. A pull request already queued keeps its place.
  */
 export const rebasePullRequests = (jobs: readonly RebaseJob[], hooks: RebaseHooks): void => enqueue(jobs, hooks, true);
+
+/**
+ * **Rebase on** one pull request from `repos`, the list the page shows: queues `job`, then each of its rebasable pull
+ * requests stacked above it, bottom first, since each falls behind once the one below it is pushed; alone, it is
+ * {@link rebasePullRequest}.
+ */
+export function rebaseStack(job: RebaseJob, repos: readonly RepoPullRequests[], hooks: RebaseHooks): void {
+	const repo = repos.find(listed => repoKey(listed) === repoKey(job.pr));
+	const listed = repo && "pullRequests" in repo ? repo.pullRequests : [];
+	const above = rebaseOrder(listed, pr => pr.number === job.pr.number).filter(pr => pr.number !== job.pr.number);
+	if (above.length === 0) rebasePullRequest(job, hooks);
+	else rebasePullRequests([job, ...above.map(pr => ({ pr, cwd: job.cwd }))], hooks);
+}

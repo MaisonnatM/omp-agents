@@ -33,7 +33,7 @@ import { moveKey, stepTarget, type Where } from "../../order";
 import { folderName } from "../../labels";
 import { readPinnedSkill } from "../../pinned-skill";
 import { pendingOf, pullRequestStart } from "../../quick-actions";
-import { type RebaseHooks, type RebaseJob, rebasePullRequest, rebasePullRequests } from "../../pull-request-rebases";
+import { type RebaseHooks, type RebaseJob, rebasePullRequests, rebaseStack } from "../../pull-request-rebases";
 import type { PolledEntry } from "../../polled-store";
 import { pullRequestsStore, writePullRequest } from "../../reads";
 import { hashForPullRequests, type PullRequestsRoute } from "../../routing";
@@ -321,7 +321,9 @@ export function usePullRequests({ hosts, past, route, query = "" }: PullRequests
 	const onQuickAction = useCallback((pr: PullRequestSummary, cwd: string, action: PullRequestActionId) => start(pullRequestStart(pr, action, cwd, readPinnedSkill())), [start]);
 	const refresh = useCallback(() => void pullRequestsStore.refresh(scope, { fresh: true }), [scope]);
 	const rebaseHooks = useMemo((): RebaseHooks => ({ resolve: ({ pr, cwd }) => onQuickAction(pr, cwd, "resolve-conflicts"), refresh }), [onQuickAction, refresh]);
-	const onRebase = useCallback((pr: PullRequestSummary, cwd: string) => rebasePullRequest({ pr, cwd }, rebaseHooks), [rebaseHooks]);
+	/** The list a row's **Rebase on** finds the stack above it in, read when clicked, so rows do not change with every read. */
+	const listedRepos = useRef<readonly RepoPullRequests[]>([]);
+	const onRebase = useCallback((pr: PullRequestSummary, cwd: string) => rebaseStack({ pr, cwd }, listedRepos.current, rebaseHooks), [rebaseHooks]);
 	const onActionsOpenChange = useCallback((pr: PullRequest, next: boolean) => setActionsOpen(next ? rowId(pr) : null), []);
 	const onChange = useCallback(
 		async (pr: PullRequestSummary, change: ListChange) => {
@@ -349,6 +351,7 @@ export function usePullRequests({ hosts, past, route, query = "" }: PullRequests
 		[sessions, targetKey, open, quick, actionsOpen, onQuickAction, onRebase, onActionsOpenChange, onChange],
 	);
 	const everyRepo = useMemo(() => (read ? orderedRepos(read.repos, order) : []), [read, order]);
+	listedRepos.current = everyRepo;
 	const repos = useMemo(() => (hidden.size === 0 ? everyRepo : everyRepo.filter(repo => !hidden.has(repoKey(repo)))), [everyRepo, hidden]);
 	// Dates count back from when GitHub was read, so the list changes only with what it shows.
 	const now = poll.read?.at ?? 0;

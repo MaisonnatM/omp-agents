@@ -5,6 +5,8 @@ The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-12-07
 
+- Rebase on main now moves only a stacked pull request's own commits when the one below it was rebased, force-pushed, or squash-merged, so the old copies of its commits no longer conflict.
+- Rebase on main on one pull request now also rebases yours stacked above it, bottom first, in the same run.
 - In the sidebar, a project now folds: hover its flag and click the chevron; the dashboard remembers it. Its name still opens the project.
 - The + beside a workspace in the sidebar now starts a new session in that workspace, in place of a new project; New project stays on the Projects page.
 - Fix CI, Rebase, Resolve conflicts, and Reply on a draft pull request no longer ask the session to record its work with /ship, which refused it on a draft; last week that wasted about 100 steps.

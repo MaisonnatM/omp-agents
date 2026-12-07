@@ -13,7 +13,7 @@ import { presentChecks } from "../../../pull-request-checks";
 import { type PullRequestActionId, pullRequestActions } from "../../../../src/pull-request-actions";
 import { actionFacts } from "../../../../src/shared/moves";
 import { useEditableRead } from "../../../editable-read";
-import { type RebaseHooks, rebasePullRequest } from "../../../pull-request-rebases";
+import { type RebaseHooks, rebaseStack } from "../../../pull-request-rebases";
 import { pullRequestsStore, useRead, writePullRequest } from "../../../reads";
 import type { MenuRebase } from "../pr-menu";
 import { Avatar, IconTip, STATE_ICON } from "../avatars";
@@ -52,6 +52,7 @@ const LABEL_CLASS = "@max-[30rem]/pr:sr-only";
  */
 export function PullRequestDetailContent({ pr, listed, pending, onRun, sessions, onOpen, session = [], placement, version, tab: picked, onTab, path = null, onPick, cwd, findable = false }: DetailContentProps) {
 	const { pullRequestsScope: scope, reviewDrafts } = useDashboardStatus();
+	const listedRepos = pullRequestsStore.use(scope).read?.data.repos ?? [];
 	const query = new URLSearchParams({ owner: pr.owner, repo: pr.repo, number: String(pr.number) });
 	// The list's state of it joins `version`, so a change made from its row, or one the list reads from GitHub, reads the details again.
 	const { data: detail, error, saveError, edit, write, reload } = useEditableRead<PullRequestDetail>(`/api/pull-request?${query}`, `${String(version)}:${listed?.state ?? "unlisted"}`);
@@ -77,7 +78,7 @@ export function PullRequestDetailContent({ pr, listed, pending, onRun, sessions,
 	const facts = listed && actionFacts(listed, detail);
 	const quick: QuickActionsProps = { actions: facts ? pullRequestActions(facts) : [], pending, onRun: (action: PullRequestActionId) => facts && onRun(facts, action) };
 	const rebaseHooks: RebaseHooks = { resolve: ({ pr: rebased }) => onRun(rebased, "resolve-conflicts"), refresh: () => { void pullRequestsStore.refresh(scope, { fresh: true }); reload(); } };
-	const rebase: MenuRebase | null = facts && cwd !== null ? { facts, run: () => rebasePullRequest({ pr: facts, cwd }, rebaseHooks) } : null;
+	const rebase: MenuRebase | null = facts && cwd !== null ? { facts, run: () => rebaseStack({ pr: facts, cwd }, listedRepos, rebaseHooks) } : null;
 	const page = placement === "page";
 	const options = usePullRequestOptions(pr);
 	const comments = detail ? commentCount(detail) : 0;

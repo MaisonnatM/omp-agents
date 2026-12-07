@@ -1,7 +1,8 @@
 /**
  * **Rebase on main** on the Pull requests page: a pull request's branch rebased onto its base and force-pushed with a
  * lease on the commit it fetched, through the repository's pre-push hook, its checks. The rebase runs in a detached
- * worktree of its own, so a conflict or a refused push leaves every branch and worktree as it was.
+ * worktree of its own, so a conflict or a refused push leaves every branch and worktree as it was. A branch stacked on
+ * one that was since rebased or squash-merged moves only its own commits, the ones after the old base tip it holds.
  */
 import { existsSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
@@ -9,7 +10,7 @@ import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { canonical, commonDir, git, worktreeOnBranch, worktreesOf } from "./git";
 import { run, type RunResult } from "./proc";
-import { assertWorkspaceOf, headOf, type PullRequestHead } from "./pull-request-head";
+import { assertWorkspaceOf, formerBaseTips, headOf, type PullRequestHead } from "./pull-request-head";
 import { SerialLane } from "./serial-lane";
 import type { OnRebaseStep, PullRequestRebase, RebasedPullRequest } from "./shared/github";
 
@@ -37,10 +38,28 @@ function lastLines({ stderr, code }: RunResult): string {
 	return stderr.split("\n").map(line => line.trimEnd()).filter(line => line.trim()).slice(-12).join("\n") || `git exited ${code}`;
 }
 
-/** Rebases the commit checked out in `dir` onto `origin/<base>` and pushes it to `head`, unless `origin`'s `head` moved past `old`. */
-async function rebaseAndPush(dir: string, { ref: head, base }: PullRequestHead, old: string, onStep: OnRebaseStep): Promise<RebasedPullRequest> {
-	// `--fork-point` reads `origin/<base>`'s reflog, so a branch stacked on one that was just rebased replays only its own commits.
-	const rebase = await gitRun(dir, GIT_TIMEOUT_MS, "rebase", "--fork-point", "--no-update-refs", "--no-autostash", `refs/remotes/origin/${base}`);
+/**
+ * The newest of `tips` that `head` holds and the new base `onto` does not: where the branch's own commits start once
+ * the base it was built on was rewritten or squash-merged. `null` when none qualifies, or one is missing here.
+ */
+async function oldBaseOf(dir: string, tips: readonly string[], head: string, onto: string): Promise<string | null> {
+	let newest: { tip: string; own: number } | null = null;
+	for (const tip of tips) {
+		if (!(await isAncestor(dir, tip, head)) || (await isAncestor(dir, tip, onto))) continue;
+		const own = Number(await git(dir, "rev-list", "--count", `${tip}..${head}`));
+		if (!newest || own < newest.own) newest = { tip, own };
+	}
+	return newest?.tip ?? null;
+}
+
+/**
+ * Rebases the commit checked out in `dir` onto `origin/<base>` and pushes it to `head`, unless `origin`'s `head` moved
+ * past `old`. With `from`, only the commits after it move, as `rebase --onto` does.
+ */
+async function rebaseAndPush(dir: string, { ref: head, base }: PullRequestHead, old: string, from: string | null, onStep: OnRebaseStep): Promise<RebasedPullRequest> {
+	const onto = `refs/remotes/origin/${base}`;
+	// Without a known old base tip, `--fork-point` reads `origin/<base>`'s reflog, so a branch stacked on one rebased here still replays only its own commits.
+	const rebase = await gitRun(dir, GIT_TIMEOUT_MS, "rebase", "--no-update-refs", "--no-autostash", ...(from ? ["--onto", onto, from] : ["--fork-point", onto]));
 	if (rebase.code !== 0) {
 		const files = (await git(dir, "diff", "--name-only", "--diff-filter=U")).split("\n").filter(Boolean);
 		await run(["git", "-C", dir, "rebase", "--abort"]);
@@ -78,7 +97,8 @@ async function moveHolder(path: string, branch: string, from: string, to: string
  * removes after. A local branch moves only when the push succeeds; one checked out in a worktree moves with it only
  * when that worktree is clean, so an edit made there is never discarded.
  */
-async function rebaseBranch(cwd: string, branches: PullRequestHead, number: number, onStep: OnRebaseStep): Promise<RebasedPullRequest> {
+async function rebaseBranch(request: PullRequestRebase, branches: PullRequestHead, onStep: OnRebaseStep): Promise<RebasedPullRequest> {
+	const { cwd, number } = request;
 	const { ref: head, base } = branches;
 	const origin = (branch: string) => `refs/remotes/origin/${branch}`;
 	onStep("fetching");
@@ -92,6 +112,7 @@ async function rebaseBranch(cwd: string, branches: PullRequestHead, number: numb
 	const holder = await worktreeOnBranch(cwd, head);
 	const local = holder?.head ?? (await commitOf(cwd, `refs/heads/${head}`));
 	if (local && !(await isAncestor(cwd, local, old))) throw new Error(`Local branch \`${head}\` has commits pull request #${number} does not. Push or drop them before rebasing it.`);
+	const from = await oldBaseOf(cwd, await formerBaseTips(request), old, origin(base));
 
 	await removeLeakedRebases(cwd);
 	const dir = await mkdtemp(join(tmpdir(), REBASE_PREFIX));
@@ -101,7 +122,7 @@ async function rebaseBranch(cwd: string, branches: PullRequestHead, number: numb
 		const added = await gitRun(cwd, GIT_TIMEOUT_MS, "-c", "core.hooksPath=/dev/null", "worktree", "add", "--detach", "--quiet", dir, old);
 		if (added.code !== 0) throw new Error(lastLines(added));
 		registration = (await git(dir, "rev-parse", "--absolute-git-dir")).trim();
-		const outcome = await rebaseAndPush(dir, branches, old, onStep);
+		const outcome = await rebaseAndPush(dir, branches, old, from, onStep);
 		if (outcome.kind === "rebased" && local) {
 			const rebased = (await git(dir, "rev-parse", "HEAD")).trim();
 			if (holder) await moveHolder(holder.path, head, local, rebased);
@@ -148,7 +169,7 @@ export async function rebasePullRequest(request: PullRequestRebase, onStep: OnRe
 	lanes.set(key, lane);
 	if (lane.busy) onStep("waiting");
 	try {
-		return await lane.run(() => rebaseBranch(request.cwd, branches, request.number, onStep));
+		return await lane.run(() => rebaseBranch(request, branches, onStep));
 	} finally {
 		if (!lane.busy && lanes.get(key) === lane) lanes.delete(key);
 	}

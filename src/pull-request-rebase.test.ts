@@ -67,8 +67,30 @@ function setup() {
 
 	/** Each pull request's head and base branch, by number. */
 	const prs = new Map<number, [head: string, base: string]>([[7, ["feature", "main"]]]);
+	/** The bases each pull request had before its current one, by number, as GitHub's timeline lists them. */
+	const previousBases = new Map<number, string[]>();
+	/** What GitHub knows a branch pointed at, by name: the head of the pull request it heads, then its heads before each force-push. */
+	const tips = new Map<string, string[]>();
 	spyOn(github, "repoOf").mockResolvedValue({ owner: "acme", repo: "app" });
 	spyOn(proc, "runJson").mockImplementation(async argv => {
+		if (argv[2] === "graphql") {
+			const vars = Object.fromEntries(argv.flatMap((arg, i) => (argv[i - 1] === "-f" || argv[i - 1] === "-F" ? [[arg.slice(0, arg.indexOf("=")), arg.slice(arg.indexOf("=") + 1)]] : [])));
+			if (vars.number) {
+				const number = Number(vars.number);
+				return { data: { repository: { pullRequest: { baseRefName: prs.get(number)![1], timelineItems: { nodes: (previousBases.get(number) ?? []).map(previousRefName => ({ previousRefName })) } } } } };
+			}
+			const heads = Object.entries(vars).filter(([name]) => /^h\d+$/.test(name));
+			return {
+				data: {
+					repository: Object.fromEntries(
+						heads.map(([name, branch]) => {
+							const [head, ...pushed] = tips.get(branch) ?? [];
+							return [`b${name.slice(1)}`, { nodes: head ? [{ headRefOid: head, timelineItems: { nodes: pushed.map(oid => ({ beforeCommit: { oid } })) } }] : [] }];
+						}),
+					),
+				},
+			};
+		}
 		const [head, base] = prs.get(Number(argv.at(-1)!.split("/").at(-1)))!;
 		return { title: "Add the change", head: { ref: head, sha: "unused", repo: { full_name: "acme/app" } }, base: { ref: base, repo: { full_name: "acme/app" } } };
 	});
@@ -82,7 +104,7 @@ function setup() {
 		await git(main, "worktree", "add", "-q", path, "feature");
 		return path;
 	};
-	return { parent, origin, main, hooks, before: template.before, prs, steps, rebase, subjects, review };
+	return { parent, origin, main, hooks, before: template.before, prs, previousBases, tips, steps, rebase, subjects, review };
 }
 
 test("answers current when the branch already has its base, and pushes nothing", async () => {
@@ -294,6 +316,49 @@ test("replays only a stacked branch's own commits onto a parent rewritten since 
 	await git(main, "push", "-q", "-f", "origin", "parent");
 	await git(main, "switch", "-q", "main");
 	prs.set(8, ["child", "parent"]);
+	expect(await rebase(8)).toEqual({ kind: "rebased", branch: "child", onto: "parent" });
+	expect(await subjects(origin, "child")).toBe("c1\np1 v2\none");
+});
+
+test("moves only a stacked branch's own commits onto main once its parent was squash-merged and deleted", async () => {
+	const { origin, main, prs, previousBases, tips, rebase, subjects } = setup();
+	await git(main, "switch", "-q", "-c", "parent");
+	await commit(main, "parent.txt", "p1\n", "p1");
+	await commit(main, "parent.txt", "p2\n", "p2");
+	const parentHead = await git(main, "rev-parse", "HEAD");
+	await git(main, "switch", "-q", "-c", "child");
+	await commit(main, "child.txt", "c1\n", "c1");
+	await git(main, "push", "-q", "origin", "parent", "child");
+	await git(main, "switch", "-q", "main");
+	await git(main, "merge", "-q", "--squash", "parent");
+	await git(main, "commit", "-q", "-m", "parent (#9)");
+	await git(main, "push", "-q", "origin", "main", ":parent");
+	await git(main, "branch", "-q", "-D", "parent");
+	// GitHub moved the child onto main when the parent's branch was deleted.
+	prs.set(8, ["child", "main"]);
+	previousBases.set(8, ["parent"]);
+	tips.set("parent", [parentHead]);
+	expect(await rebase(8)).toEqual({ kind: "rebased", branch: "child", onto: "main" });
+	expect(await subjects(origin, "child")).toBe("c1\nparent (#9)\ntwo\none");
+});
+
+test("replays only a stacked branch's own commits when only GitHub remembers its parent's head before a force-push", async () => {
+	const { origin, main, prs, tips, rebase, subjects } = setup();
+	await git(main, "switch", "-q", "-c", "parent", "main~1");
+	await commit(main, "parent.txt", "p1\n", "p1");
+	const pushedBefore = await git(main, "rev-parse", "HEAD");
+	await git(main, "switch", "-q", "-c", "child");
+	await commit(main, "child.txt", "c1\n", "c1");
+	await git(main, "push", "-q", "origin", "parent", "child");
+	await git(main, "switch", "-q", "parent");
+	writeFileSync(join(main, "parent.txt"), "p1 v2\n");
+	await git(main, "commit", "-q", "-a", "--amend", "-m", "p1 v2");
+	await git(main, "push", "-q", "-f", "origin", "parent");
+	await git(main, "switch", "-q", "main");
+	// As in a checkout that never fetched the parent's old head: no reflog leads `--fork-point` to it.
+	await git(main, "reflog", "expire", "--expire=now", "--all");
+	prs.set(8, ["child", "parent"]);
+	tips.set("parent", [await git(main, "rev-parse", "parent"), pushedBefore]);
 	expect(await rebase(8)).toEqual({ kind: "rebased", branch: "child", onto: "parent" });
 	expect(await subjects(origin, "child")).toBe("c1\np1 v2\none");
 });
