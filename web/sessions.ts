@@ -1,7 +1,7 @@
 /** What the roster and past-session lists say about where sessions ran, and what they work on. */
 import type { Project } from "../src/shared/projects";
 import { awaitsCi, awaitsScheduled, awaitsSubagents, newestPastFirst, type PastSession, type RosterHost, type RowMachine, type View, type WorkItem, worksOn } from "../src/shared/sessions";
-import { inAppData, inTempDir, type Workspace } from "../src/shared/workspaces";
+import { inAppData, inOrder, inTempDir, type Workspace } from "../src/shared/workspaces";
 import { everyWord } from "../src/shared/every-word";
 import { needsYou } from "./attention";
 
@@ -75,17 +75,21 @@ export function defaultCwd(view: View | null, hosts: RosterHost[], past: PastSes
 }
 
 /**
- * The workspaces sessions count in, live ones first, then past ones newest first, then the ones Settings → Workspaces added. A
- * session in a gone directory, or in an app's own data, adds none. The settings page reads a workspace from one.
+ * The workspaces sessions count in, live ones first, then past ones newest first, then the ones Settings → Workspaces added,
+ * with the ones it put in `order` before all of them. A session in a gone directory, or in an app's own data, adds none. The
+ * settings page reads a workspace from one.
  */
-export function listWorkspaces(hosts: RosterHost[], past: PastSession[], added: readonly Workspace[]): Workspace[] {
+export function listWorkspaces(hosts: RosterHost[], past: PastSession[], added: readonly Workspace[], order: readonly string[]): Workspace[] {
 	const byCwd = new Map<string, string>();
 	const ran = [...hosts.toSorted(newestFirst), ...past].filter(row => !row.gone).map(workspaceOf).filter(({ cwd }) => !inAppData(cwd));
 	for (const row of [...ran, ...added]) {
 		// Sessions from old omp versions recorded no directory.
 		if (row.cwd && !byCwd.has(row.cwd)) byCwd.set(row.cwd, row.cwdDisplay);
 	}
-	return [...byCwd].map(([cwd, cwdDisplay]) => ({ cwd, cwdDisplay }));
+	return inOrder(
+		[...byCwd].map(([cwd, cwdDisplay]) => ({ cwd, cwdDisplay })),
+		order,
+	);
 }
 
 /** A paired machine in the roster: its sessions, newest started first, with its name and, while it is offline, when they were last heard. */

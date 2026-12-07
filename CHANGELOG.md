@@ -5,6 +5,8 @@ The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-12-07
 
+- Settings › Workspaces now lets you change the order of your workspaces: drag one, or use its up and down arrows. The workspace picker and the directory pickers list them in that order, and so does the sidebar, which still shows workspaces with sessions first.
+- Every session is now stopped from merging a pull request with the admin override or marking one ready through GitHub's API, the two ways agents got around the ship workflow's reviews and ready gate.
 - Behind the scenes: tested with omp 19.4.8.
 - Sending just a period or the letter c in a session, or another continue shortcut set in omp's settings, now resumes the agent as omp's terminal does, in place of sending it as a message.
 - A message omp takes and then fails before the agent sees it now shows why in the session, in place of disappearing without a word.

@@ -34,16 +34,25 @@ describe("WorkspacesFile", () => {
 		expect(first.apply({ op: "add", cwd: "/b" })).toBe(true);
 		expect(first.apply({ op: "hide", cwd: "/a" })).toBe(true);
 		expect(first.apply({ op: "show", cwd: "/c" })).toBe(false);
-		expect(workspacesFile(path).value).toEqual({ added: ["/a", "/b"], hidden: ["/a"] });
+		expect(workspacesFile(path).value).toEqual({ added: ["/a", "/b"], hidden: ["/a"], order: [] });
 		expect(first.apply({ op: "show", cwd: "/a" })).toBe(true);
-		expect(workspacesFile(path).value).toEqual({ added: ["/a", "/b"], hidden: [] });
+		expect(workspacesFile(path).value).toEqual({ added: ["/a", "/b"], hidden: [], order: [] });
+	});
+
+	test("keeps the order the page sends, once per directory, and the next server reads it", () => {
+		const path = workspacesPath();
+		const first = workspacesFile(path);
+		expect(first.apply({ op: "order", cwds: ["/b", "/a", "/b"] })).toBe(true);
+		expect(first.apply({ op: "order", cwds: ["/b", "/a"] })).toBe(false);
+		expect(first.apply({ op: "add", cwd: "/c" })).toBe(true);
+		expect(workspacesFile(path).value).toEqual({ added: ["/c"], hidden: [], order: ["/b", "/a"] });
 	});
 
 	test("a file an older version wrote with a personal list reads without it", () => {
 		const path = workspacesPath();
 		mkdirSync(dirname(path), { recursive: true });
 		writeFileSync(path, JSON.stringify({ added: ["/a"], hidden: [], personal: ["/a"] }));
-		expect(workspacesFile(path).value).toEqual({ added: ["/a"], hidden: [] });
+		expect(workspacesFile(path).value).toEqual({ added: ["/a"], hidden: [], order: [] });
 		expect(existsSync(`${path}.invalid`)).toBe(false);
 	});
 
@@ -51,7 +60,7 @@ describe("WorkspacesFile", () => {
 		const path = workspacesPath();
 		mkdirSync(dirname(path), { recursive: true });
 		writeFileSync(path, JSON.stringify({ added: ["code/app"], hidden: [] }));
-		expect(workspacesFile(path).value).toEqual({ added: [], hidden: [] });
+		expect(workspacesFile(path).value).toEqual({ added: [], hidden: [], order: [] });
 		expect(existsSync(`${path}.invalid`)).toBe(true);
 	});
 
@@ -60,7 +69,7 @@ describe("WorkspacesFile", () => {
 		const oldPath = oldPathOf(path);
 		mkdirSync(dirname(path), { recursive: true });
 		writeFileSync(oldPath, JSON.stringify({ added: ["/a"], hidden: ["/b"] }));
-		expect(workspacesFile(path).value).toEqual({ added: ["/a"], hidden: ["/b"] });
+		expect(workspacesFile(path).value).toEqual({ added: ["/a"], hidden: ["/b"], order: [] });
 		expect(existsSync(oldPath)).toBe(false);
 		expect(existsSync(path)).toBe(true);
 	});
@@ -72,7 +81,7 @@ describe("WorkspacesFile", () => {
 		const saved = JSON.stringify({ added: ["/a"], hidden: [] });
 		writeFileSync(path, saved);
 		writeFileSync(oldPath, JSON.stringify({ added: ["/c"], hidden: [] }));
-		expect(workspacesFile(path).value).toEqual({ added: ["/a"], hidden: [] });
+		expect(workspacesFile(path).value).toEqual({ added: ["/a"], hidden: [], order: [] });
 		expect(readFileSync(path, "utf8")).toBe(saved);
 		expect(existsSync(oldPath)).toBe(true);
 	});
@@ -83,7 +92,7 @@ describe("WorkspacesFile", () => {
 		mkdirSync(dirname(path), { recursive: true });
 		const other = JSON.stringify({ projects: [{ name: "Launch", cwds: ["/a"] }] });
 		writeFileSync(oldPath, other);
-		expect(workspacesFile(path).value).toEqual({ added: [], hidden: [] });
+		expect(workspacesFile(path).value).toEqual({ added: [], hidden: [], order: [] });
 		expect(readFileSync(oldPath, "utf8")).toBe(other);
 		expect(existsSync(path)).toBe(false);
 	});
@@ -91,6 +100,6 @@ describe("WorkspacesFile", () => {
 	test("starts empty when neither file exists", () => {
 		const path = workspacesPath();
 		mkdirSync(dirname(path), { recursive: true });
-		expect(workspacesFile(path).value).toEqual({ added: [], hidden: [] });
+		expect(workspacesFile(path).value).toEqual({ added: [], hidden: [], order: [] });
 	});
 });

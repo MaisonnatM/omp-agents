@@ -285,7 +285,7 @@ export function initialState(route: Route, ratios: SplitRatios = DEFAULT_SPLIT_R
 		routines: [],
 		held: null,
 		scheduled: [],
-		workspaceList: { added: [], hidden: [] },
+		workspaceList: { added: [], hidden: [], order: [] },
 		trustedProjects: [],
 		pins: [],
 		notices: [],

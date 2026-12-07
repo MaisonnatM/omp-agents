@@ -1,4 +1,4 @@
-/** The directories Settings → Workspaces adds to the ones sessions ran in, and the ones it hides. */
+/** The directories Settings → Workspaces adds to the ones sessions ran in, the ones it hides, and the order it puts them in. */
 
 /** Absolute directories, or the page's rows for them; one in both lists is hidden, and showing it offers it again as added. */
 export interface WorkspaceList<Entry = string> {
@@ -6,9 +6,11 @@ export interface WorkspaceList<Entry = string> {
 	added: Entry[];
 	/** Left out of the pickers and the sidebar, with their sessions. */
 	hidden: Entry[];
+	/** The workspaces the user put in order, first to last; every other one follows them, in the order sessions give. */
+	order: Entry[];
 }
 
-export type WorkspaceChange = { op: "add" | "hide" | "show"; cwd: string };
+export type WorkspaceChange = { op: "add" | "hide" | "show"; cwd: string } | { op: "order"; cwds: string[] };
 
 /** A directory as the page shows it, `~` for the home directory. */
 export interface Workspace {
@@ -19,7 +21,13 @@ export interface Workspace {
 /** `path` with home directory `home` shortened to `~`, as a `cwdDisplay` shows it. */
 export const displayPathIn = (path: string, home: string): string => (path === home || path.startsWith(`${home}/`) ? `~${path.slice(home.length)}` : path);
 
-export const NO_WORKSPACES: WorkspaceList = { added: [], hidden: [] };
+export const NO_WORKSPACES: WorkspaceList = { added: [], hidden: [], order: [] };
+
+/** `workspaces` with the ones `order` names first, in its order, then the rest as they came. */
+export function inOrder<W extends { cwd: string }>(workspaces: readonly W[], order: readonly string[]): W[] {
+	const rank = new Map(order.map((cwd, index) => [cwd, index]));
+	return workspaces.toSorted((a, b) => (rank.get(a.cwd) ?? order.length) - (rank.get(b.cwd) ?? order.length));
+}
 
 /** The General workspace as the page shows its directory: the sessions run outside every repository of the home folder count in it. */
 export const GENERAL_DISPLAY = "~/code";
@@ -42,11 +50,15 @@ const withoutEntry = (entries: string[], entry: string): string[] => entries.fil
 
 /** `list` after `change`, or `list` itself when it changes nothing. Adding also shows a hidden directory. */
 export function applyWorkspace(list: WorkspaceList, change: WorkspaceChange): WorkspaceList {
+	if (change.op === "order") {
+		const order = [...new Set(change.cwds)];
+		return order.length === list.order.length && order.every((cwd, index) => list.order[index] === cwd) ? list : { ...list, order };
+	}
 	const { cwd } = change;
 	let next: WorkspaceList;
 	switch (change.op) {
 		case "add":
-			next = { added: withEntry(list.added, cwd), hidden: withoutEntry(list.hidden, cwd) };
+			next = { ...list, added: withEntry(list.added, cwd), hidden: withoutEntry(list.hidden, cwd) };
 			break;
 		case "hide":
 			next = { ...list, hidden: withEntry(list.hidden, cwd) };
@@ -55,7 +67,7 @@ export function applyWorkspace(list: WorkspaceList, change: WorkspaceChange): Wo
 			next = { ...list, hidden: withoutEntry(list.hidden, cwd) };
 			break;
 		default: {
-			const unhandled: never = change.op;
+			const unhandled: never = change;
 			return unhandled;
 		}
 	}

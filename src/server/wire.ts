@@ -755,9 +755,14 @@ export const parseBranchRelease = (body: unknown): Parsed<{ cwd: string; branch:
 
 const isWorkspaceOp = oneOf(["add", "hide", "show"] as const);
 
-/** The body of `PUT /api/workspaces`: `{ op, cwd }`. Adding takes any path a new session takes; hiding and showing name an absolute directory. */
+/**
+ * The body of `PUT /api/workspaces`: `{ op, cwd }`, or `{ op: "order", cwds }` with the workspaces in their new order. Adding takes
+ * any path a new session takes; hiding, showing, and ordering name absolute directories.
+ */
 export function parseWorkspaceChange(body: unknown): Parsed<WorkspaceChange> {
-	if (!isObject(body) || !isWorkspaceOp(body.op) || !isNonEmpty(body.cwd)) return null;
+	if (!isObject(body)) return null;
+	if (body.op === "order") return Array.isArray(body.cwds) && body.cwds.every(cwd => isNonEmpty(cwd) && cwd.startsWith("/")) ? { ok: { op: "order", cwds: body.cwds } } : null;
+	if (!isWorkspaceOp(body.op) || !isNonEmpty(body.cwd)) return null;
 	if (body.op !== "add" && !body.cwd.startsWith("/")) return null;
 	return { ok: { op: body.op, cwd: body.cwd } };
 }

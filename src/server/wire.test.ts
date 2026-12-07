@@ -381,6 +381,12 @@ describe("parseWorkspaceChange", () => {
 		expect(parseWorkspaceChange({ op: "show", cwd: "/home/user/app" })?.ok).toEqual({ op: "show", cwd: "/home/user/app" });
 	});
 
+	test("orders workspaces by their absolute paths only", () => {
+		expect(parseWorkspaceChange({ op: "order", cwds: ["/b", "/a"] })?.ok).toEqual({ op: "order", cwds: ["/b", "/a"] });
+		expect(parseWorkspaceChange({ op: "order", cwds: ["/b", "a"] })).toBeNull();
+		expect(parseWorkspaceChange({ op: "order", cwd: "/a" })).toBeNull();
+	});
+
 	test("rejects hiding or showing a relative path, an unknown op, and an empty directory", () => {
 		expect(parseWorkspaceChange({ op: "hide", cwd: "~/code/app" })).toBeNull();
 		expect(parseWorkspaceChange({ op: "show", cwd: "app" })).toBeNull();
