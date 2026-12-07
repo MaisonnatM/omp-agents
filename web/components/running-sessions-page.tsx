@@ -1,4 +1,4 @@
-/** What the Board and the Pipeline share: the page of running sessions, with its empty state, and the card that opens one. */
+/** The Board's page of running sessions, with its empty state, and the card that opens one. */
 import { IconExclamationCircle } from "central-icons";
 import type { ComponentType, ReactNode } from "react";
 import type { ControlId } from "../../src/shared/activity";

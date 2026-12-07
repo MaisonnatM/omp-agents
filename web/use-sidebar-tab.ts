@@ -9,7 +9,6 @@ import { useStoredState } from "./stored-state";
 const TAB_PAGE: Record<Exclude<SidebarTab, WebModuleId>, CorePage> = {
 	inbox: { kind: "inbox" },
 	board: { kind: "board" },
-	pipeline: { kind: "pipeline" },
 	"pull-requests": { kind: "pull-requests", target: null },
 	routines: { kind: "routines", workspace: null, routine: { kind: "list" } },
 };
