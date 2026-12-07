@@ -8,9 +8,11 @@ Every omp session on this computer shares the slots, so at most OMP_HEAVY_SLOTS 
 by default a third of the CPU cores and at least 1. A slot is an flock on a file in OMP_HEAVY_DIR, by default
 /tmp/omp-heavy-<uid>; the kernel releases it when this process ends, however it ends, so no slot goes stale.
 A waiter says once on stderr that it is queued and why, and again when it gets a slot.
-Memory narrows the slots too: under memory warn one runs at a time, under critical or with less than
-OMP_HEAVY_MIN_FREE_GB (2) available none starts. Vitest gets the cores divided by the slots plus the reserved one,
-so all slots together never run more workers than there are cores, and one worker while memory is not normal.
+Memory narrows the slots too: under memory warn, or while macOS reads back SWAPIN_WARN_RATE pages a second or more
+from swap, one runs at a time; under critical or with less than OMP_HEAVY_MIN_FREE_GB (2) available none starts.
+OMP_HEAVY_SWAPIN_FILE names a file whose number stands in for that rate, for tests. Vitest gets the cores divided
+by the slots plus the reserved one, so all slots together never run more workers than there are cores, and one
+worker while memory is not normal.
 Load narrows them as well: no slot is taken while the 1-minute load average is above the core count times
 OMP_HEAVY_LOAD_FACTOR (1.5). OMP_HEAVY_LOAD_FILE names a file whose number stands in for that load, for tests.
 OMP_HEAVY_PRIORITY=foreground marks a command a person waits on: it skips the load wait and may also take one
@@ -53,10 +55,44 @@ TASKPOLICY = "/usr/sbin/taskpolicy"
 # under CRITICAL_PERCENT or the kernel's critical level none starts, and none starts with less than OMP_HEAVY_MIN_FREE_GB free.
 WARN_PERCENT = 20
 CRITICAL_PERCENT = 8
+# Pages read back from swap a second, at or above which one heavy command runs at a time: the machine is short of
+# memory now. Neither the free percent nor the swap in use shows it: on 2026-12-07 memory read 35% free while the
+# machine read back about 1,600 pages a second, and macOS adds swap files as it needs them, so the swap in use stays
+# near its total long after the shortage ends.
+SWAPIN_WARN_RATE = 200
+_swapins_seen: tuple[float, int] | None = None
 
 
-def memory() -> tuple[str, float] | None:
-    """The pressure ("normal", "warn", "critical") and the GB available, or None where sysctl cannot say."""
+def swapins() -> tuple[float, int] | None:
+    """When, and how many pages macOS has read back from swap since it started, from `vm_stat`; None elsewhere."""
+    try:
+        out = subprocess.run(["vm_stat"], capture_output=True, text=True, timeout=2).stdout
+    except (OSError, subprocess.SubprocessError):
+        return None
+    found = re.search(r"Swapins:\s+(\d+)", out)
+    return (time.monotonic(), int(found[1])) if found else None
+
+
+def swapin_rate() -> float | None:
+    """Pages read back from swap a second over at least the last second, or the number in OMP_HEAVY_SWAPIN_FILE."""
+    global _swapins_seen
+    override = os.environ.get("OMP_HEAVY_SWAPIN_FILE")
+    if override:
+        with open(override) as file:
+            return float(file.read())
+    first = _swapins_seen or swapins()
+    if first is None:
+        return None
+    time.sleep(max(0.0, first[0] + 1 - time.monotonic()))
+    now = swapins()
+    if now is None:
+        return None
+    _swapins_seen = now
+    return (now[1] - first[1]) / (now[0] - first[0])
+
+
+def memory() -> tuple[str, str] | None:
+    """The pressure ("normal", "warn", "critical") and why, or None where sysctl cannot say."""
     try:
         out = subprocess.run(
             ["sysctl", "-n", "kern.memorystatus_vm_pressure_level", "kern.memorystatus_level", "hw.memsize"],
@@ -66,25 +102,25 @@ def memory() -> tuple[str, float] | None:
     except (OSError, ValueError, IndexError, subprocess.SubprocessError):
         return None
     available = total * percent / 100 / 2**30
-    if kernel >= 4 or percent < CRITICAL_PERCENT:
-        return "critical", available
-    if percent < WARN_PERCENT:
-        return "warn", available
-    return "normal", available
-
-
-def memory_slots(slots: int) -> tuple[int, str]:
-    """How many of the slots memory allows now, and why fewer when it does."""
-    reading = memory()
-    if reading is None:
-        return slots, ""
-    pressure, available = reading
     floor = float(os.environ.get("OMP_HEAVY_MIN_FREE_GB") or 2)
-    if pressure == "critical" or available < floor:
-        return 0, f"memory {pressure}, {available:.1f} GB available"
+    if kernel >= 4 or percent < CRITICAL_PERCENT or available < floor:
+        return "critical", f"memory critical, {available:.1f} GB available"
+    if percent < WARN_PERCENT:
+        return "warn", f"memory warn, {available:.1f} GB available"
+    rate = swapin_rate()
+    if rate is not None and rate >= SWAPIN_WARN_RATE:
+        return "warn", f"swapping, {rate:.0f} pages a second read back from swap"
+    return "normal", ""
+
+
+def memory_slots(slots: int) -> tuple[int, str, str]:
+    """How many of the slots memory allows now, why fewer when it does, and the memory pressure."""
+    pressure, why = memory() or ("normal", "")
+    if pressure == "critical":
+        return 0, why, pressure
     if pressure == "warn":
-        return min(1, slots), f"memory warn, {available:.1f} GB available"
-    return slots, ""
+        return min(1, slots), why, pressure
+    return slots, "", pressure
 
 
 def load_ceiling() -> float:
@@ -127,8 +163,9 @@ def holders(directory: str, slots: int) -> str:
     return "\n".join(lines)
 
 
-def acquire(directory: str, slots: int, label: str, foreground: bool) -> tuple[int, int]:
-    """Locks the first free slot it may take, polling until one is; returns its index and the descriptor that holds it.
+def acquire(directory: str, slots: int, label: str, foreground: bool) -> tuple[int, int, str]:
+    """Locks the first free slot it may take, polling until one is; returns its index, the descriptor that holds it,
+    and the memory pressure it read last.
 
     Slot index `slots` is the reserved one, which only a foreground command takes."""
     os.makedirs(directory, exist_ok=True)
@@ -138,7 +175,7 @@ def acquire(directory: str, slots: int, label: str, foreground: bool) -> tuple[i
     load_file = os.environ.get("OMP_HEAVY_LOAD_FILE")
     queued_at = None
     while True:
-        allowed, reason = memory_slots(slots)
+        allowed, reason, pressure = memory_slots(slots)
         candidates = list(enumerate(fds[:allowed]))
         if foreground and allowed:
             candidates.append((slots, fds[slots]))
@@ -160,7 +197,7 @@ def acquire(directory: str, slots: int, label: str, foreground: bool) -> tuple[i
             if queued_at is not None:
                 waited = round(time.monotonic() - queued_at)
                 print(f"heavy: got slot {index + 1} after {waited}s, running {label}", file=sys.stderr, flush=True)
-            return index, fd
+            return index, fd, pressure
         if queued_at is None:
             queued_at = time.monotonic()
             why = f"{reason}: {len(candidates)} of {slots} heavy slots open" if reason else f"all {slots} heavy slots are busy"
@@ -270,11 +307,11 @@ def main(args: list[str]) -> int:
     priority = os.environ.get("OMP_HEAVY_PRIORITY", "").strip()
     foreground = priority == "foreground" if priority else focused(directory)
     try:
-        index, _fd = acquire(directory, slot_count(), label, foreground)
+        index, _fd, pressure = acquire(directory, slot_count(), label, foreground)
     except KeyboardInterrupt:
         return 130
     # Every slot, the reserved one included, may run vitest at once: splitting the cores keeps the total at or under them.
-    workers = "1" if (memory() or ("normal",))[0] != "normal" else str(max(1, (os.cpu_count() or 1) // (slot_count() + 1)))
+    workers = "1" if pressure != "normal" else str(max(1, (os.cpu_count() or 1) // (slot_count() + 1)))
     env = {"VITEST_MAX_WORKERS": workers, **os.environ, "OMP_HEAVY_SLOT": str(index + 1)}
     rerun_env = dict(env)
     flags = lowered_priority(args, label)
