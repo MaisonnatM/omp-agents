@@ -5,6 +5,7 @@ The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-12-07
 
+- Behind the scenes: the tests of the heavy command wrapper's slots and of the desktop app's server restarts no longer wait on real seconds, so they stop timing out on a busy computer, and a desktop app test that times out now stops the server it started.
 - Settings › Workspaces now lets you change the order of your workspaces: drag one, or use its up and down arrows. The workspace picker and the directory pickers list them in that order, and so does the sidebar, which still shows workspaces with sessions first.
 - Every session is now stopped from merging a pull request with the admin override or marking one ready through GitHub's API, the two ways agents got around the ship workflow's reviews and ready gate.
 - Behind the scenes: tested with omp 19.4.8.

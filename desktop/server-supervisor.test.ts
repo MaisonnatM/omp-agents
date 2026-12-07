@@ -7,11 +7,14 @@ import { listeningLine } from "../src/server/address";
 import { type Move, UpdateJournal } from "../src/server/update-journal";
 import { OMP_MISSING_EXIT } from "../src/shared/startup";
 import { afterLoss, RESTART_POLICY } from "./restart-policy";
-import { ServerSupervisor, type SupervisorEvent } from "./server-supervisor";
+import { ServerSupervisor, type SupervisorEvent, type SupervisorOptions } from "./server-supervisor";
 
 const PORT = 47_317;
 const dirs: string[] = [];
-afterEach(() => {
+const supervisors: ServerSupervisor[] = [];
+// A test that timed out stops its supervisor here, so no server it started outlives it and keeps the run going.
+afterEach(async () => {
+	await Promise.all(supervisors.splice(0).map((supervisor) => supervisor.stop()));
 	for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
 
@@ -21,10 +24,18 @@ function scratch(): string {
 	return dir;
 }
 
+function supervisorOf(options: SupervisorOptions): ServerSupervisor {
+	const supervisor = new ServerSupervisor(options);
+	supervisors.push(supervisor);
+	return supervisor;
+}
+
 /** A server that runs `script` under this Bun from `cwd`. */
 const serverOf = (script: string, cwd = tmpdir()) => ({ bun: process.execPath, args: ["-e", script], cwd, env: {}, port: PORT });
 /** A server that listens, then exits with code 1 after 40 ms. */
 const crashing = `console.log(${JSON.stringify(listeningLine(PORT, "1.0.0"))}); setTimeout(() => process.exit(1), 40);`;
+/** A server that listens, then exits with code 1 at once: a shell, which starts far faster than Bun on a busy computer. */
+const crashingShell = { bun: "/bin/sh", args: ["-c", `echo '${listeningLine(PORT, "1.0.0")}'; exit 1`], cwd: tmpdir(), env: {}, port: PORT };
 
 const headOf = async (dir: string): Promise<string> => (await git(dir, "rev-parse", "HEAD")).trim();
 
@@ -48,12 +59,12 @@ async function handedOver(next: string): Promise<{ dir: string; move: Move; jour
 	return { dir, move, journal };
 }
 
-/** Starts `supervisor` and resolves with every event, with when it came, up to the first that is not `listening`. */
-function eventsUntilDone(supervisor: ServerSupervisor): Promise<{ event: SupervisorEvent; at: number }[]> {
-	const events: { event: SupervisorEvent; at: number }[] = [];
+/** Starts `supervisor` and resolves with every event up to the first that is not `listening`. */
+function eventsUntilDone(supervisor: ServerSupervisor): Promise<SupervisorEvent[]> {
+	const events: SupervisorEvent[] = [];
 	const { promise, resolve } = Promise.withResolvers<typeof events>();
-	supervisor.start(event => {
-		events.push({ event, at: performance.now() });
+	supervisor.start((event) => {
+		events.push(event);
 		if (event.kind !== "listening") resolve(events);
 	});
 	return promise;
@@ -78,28 +89,35 @@ describe("afterLoss", () => {
 });
 
 describe("ServerSupervisor", () => {
-	test("restarts a server that stops after it listened, after the first wait, and gives up at the 5th stop within the window", async () => {
-		const supervisor = new ServerSupervisor({ command: serverOf(crashing), checkout: null, policy: { delaysMs: [400, 10, 10, 10], windowMs: 60_000 } });
+	test("restarts a server that stops after it listened, after each of the policy's waits, and gives up at the 5th stop within the window", async () => {
+		// The test ends each wait at once and keeps how long it was, so nothing here waits on the clock.
+		const waits: number[] = [];
+		const pause = (ms: number, done: () => void): (() => void) => {
+			waits.push(ms);
+			done();
+			return () => {};
+		};
+		const supervisor = supervisorOf({ command: crashingShell, checkout: null, policy: { delaysMs: [400, 10, 10, 10], windowMs: 60_000 }, pause });
 		const events = await eventsUntilDone(supervisor);
-		expect(events.map(({ event }) => event.kind)).toEqual(["listening", "listening", "listening", "listening", "listening", "failed"]);
-		expect(events.at(-1)?.event).toMatchObject({ title: "The server stopped" });
-		expect(events[1]!.at - events[0]!.at).toBeGreaterThanOrEqual(400);
+		expect(events.map((event) => event.kind)).toEqual(["listening", "listening", "listening", "listening", "listening", "failed"]);
+		expect(events.at(-1)).toMatchObject({ title: "The server stopped" });
+		expect(waits).toEqual([400, 10, 10, 10]);
 		await supervisor.stop();
 		expect(supervisor.running).toBe(false);
 	});
 
 	test("says at once why a server that never listened did not start, or that omp is missing", async () => {
-		const broken = new ServerSupervisor({ command: serverOf(`console.error("SyntaxError: Unexpected token"); process.exit(1);`), checkout: null });
-		expect((await eventsUntilDone(broken)).map(({ event }) => event)).toEqual([{ kind: "failed", title: "The server did not start", detail: "The server exited with code 1." }]);
+		const broken = supervisorOf({ command: serverOf(`console.error("SyntaxError: Unexpected token"); process.exit(1);`), checkout: null });
+		expect(await eventsUntilDone(broken)).toEqual([{ kind: "failed", title: "The server did not start", detail: "The server exited with code 1." }]);
 		expect(broken.log).toEqual(["SyntaxError: Unexpected token"]);
 
-		const noOmp = new ServerSupervisor({ command: serverOf(`process.exit(${OMP_MISSING_EXIT});`), checkout: null });
-		expect((await eventsUntilDone(noOmp)).map(({ event }) => event)).toEqual([{ kind: "omp-missing" }]);
+		const noOmp = supervisorOf({ command: serverOf(`process.exit(${OMP_MISSING_EXIT});`), checkout: null });
+		expect(await eventsUntilDone(noOmp)).toEqual([{ kind: "omp-missing" }]);
 	});
 
 	test("stops a server that prints no listening line in time", async () => {
-		const supervisor = new ServerSupervisor({ command: serverOf("setInterval(() => {}, 1000);"), checkout: null, readyTimeoutMs: 200 });
-		expect((await eventsUntilDone(supervisor)).map(({ event }) => event)).toEqual([{ kind: "failed", title: "The server did not start", detail: "The server did not answer within 0.2 s." }]);
+		const supervisor = supervisorOf({ command: serverOf("setInterval(() => {}, 1000);"), checkout: null, readyTimeoutMs: 200 });
+		expect(await eventsUntilDone(supervisor)).toEqual([{ kind: "failed", title: "The server did not start", detail: "The server did not answer within 0.2 s." }]);
 	});
 
 	test("a start while a restart waits starts the server now", async () => {
@@ -109,7 +127,7 @@ describe("ServerSupervisor", () => {
 			stopped.resolve();
 			return Date.now();
 		};
-		const supervisor = new ServerSupervisor({ command: serverOf(crashing), checkout: null, policy: { delaysMs: [60_000], windowMs: 60_000 }, now });
+		const supervisor = supervisorOf({ command: serverOf(crashing), checkout: null, policy: { delaysMs: [60_000], windowMs: 60_000 }, now });
 		const listened = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
 		let count = 0;
 		const onEvent = (event: SupervisorEvent): void => {
@@ -126,7 +144,7 @@ describe("ServerSupervisor", () => {
 
 	test("takes the checkout back to the commit that ran before when the update's build did not start, then starts that", async () => {
 		const { dir, move, journal } = await handedOver(`throw new TypeError("boom");`);
-		const supervisor = new ServerSupervisor({ command: { bun: process.execPath, args: ["server.ts"], cwd: dir, env: {}, port: PORT }, checkout: dir });
+		const supervisor = supervisorOf({ command: { bun: process.execPath, args: ["server.ts"], cwd: dir, env: {}, port: PORT }, checkout: dir });
 		const { promise: listening, resolve } = Promise.withResolvers<void>();
 		supervisor.start(event => event.kind === "listening" && resolve());
 		await listening;
@@ -143,11 +161,11 @@ describe("ServerSupervisor", () => {
 			deadlines.push(late);
 			return () => {};
 		};
-		const supervisor = new ServerSupervisor({ command: { bun: process.execPath, args: ["server.ts"], cwd: dir, env: {}, port: PORT }, checkout: dir, readyTimeoutMs: 3_000, deadline });
+		const supervisor = supervisorOf({ command: { bun: process.execPath, args: ["server.ts"], cwd: dir, env: {}, port: PORT }, checkout: dir, readyTimeoutMs: 3_000, deadline });
 		const { promise: listening, resolve } = Promise.withResolvers<void>();
 		supervisor.start(event => event.kind === "listening" && resolve());
-		// The supervisor tells no event for a line it read, so the test polls its log until the build's line is in it.
-		while (!supervisor.log.includes("attaching sessions")) await Bun.sleep(10);
+		// The supervisor tells no event for a line it read, so the test polls its log until the build's line is in it, or a stop ended the run.
+		while (supervisor.running && !supervisor.log.includes("attaching sessions")) await Bun.sleep(10);
 		deadlines[0]!();
 		await listening;
 		await supervisor.stop();
@@ -157,8 +175,8 @@ describe("ServerSupervisor", () => {
 
 	test("leaves the update alone when a server stops after it listened, before it announced a restart into the new build", async () => {
 		const { dir, move, journal } = await handedOver(`throw new TypeError("boom");`);
-		const supervisor = new ServerSupervisor({ command: serverOf(crashing, dir), checkout: dir, policy: { delaysMs: [10], windowMs: 60_000 } });
-		expect((await eventsUntilDone(supervisor)).map(({ event }) => event.kind)).toEqual(["listening", "listening", "failed"]);
+		const supervisor = supervisorOf({ command: serverOf(crashing, dir), checkout: dir, policy: { delaysMs: [10], windowMs: 60_000 } });
+		expect((await eventsUntilDone(supervisor)).map((event) => event.kind)).toEqual(["listening", "listening", "failed"]);
 		expect(await headOf(dir)).toBe(move.to);
 		expect(journal.read()).toEqual({ state: "starting", move });
 	});
