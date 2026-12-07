@@ -8,7 +8,8 @@ import { Button } from "@/components/ui/button";
 import { Tooltip } from "@/components/ui/tooltip";
 import { activityControl } from "../../activity";
 import { listTime } from "../../labels";
-import { hashForNewSession, hashForProject } from "../../routing";
+import { hashForProject } from "../../routing";
+import { useDashboardActions } from "../dashboard-context";
 import { PageFrame } from "../list-page";
 import type { KnownSessions } from "../../labels";
 import { DeleteProject, WorkspacePicker } from "./header-actions";
@@ -31,6 +32,7 @@ interface ProjectDetailProps {
 
 export function ProjectDetail({ project, sessions, workspaces, disabled, onChange }: ProjectDetailProps) {
 	const projectId = project.id;
+	const { openNewSession } = useDashboardActions();
 	const rows = useMemo(() => projectSessions(project.sessionIds, sessions), [project.sessionIds, sessions]);
 	const archived = project.archivedAt !== undefined;
 	const readOnly = disabled || archived;
@@ -108,7 +110,7 @@ export function ProjectDetail({ project, sessions, workspaces, disabled, onChang
 							size="compact"
 							leadingIcon={IconPlusSmall}
 							disabled={disabled}
-							render={disabled ? undefined : <a href={hashForNewSession({ projectId })} />}
+							onClick={() => openNewSession({ projectId })}
 						>
 							New session
 						</Button>

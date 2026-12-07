@@ -138,6 +138,8 @@ export type ClientMsg =
 	| { t: "interrupt"; reqId: number; view: LiveView }
 	/** Stop the running turn while the session still holds a steer, so omp runs that steer now, as an empty Enter does in its terminal. */
 	| { t: "flush"; instanceId: string }
+	/** Send the first prompt new session `instanceId` holds while memory is short now, as **Wake now** does. */
+	| { t: "wake"; instanceId: string }
 	/** Replace user prompt `entryId` of a session this dashboard started with `text`, stopping a running turn first; the session moves to a new file. */
 	| { t: "edit-prompt"; instanceId: string; entryId: string; text: string }
 	/** Suggestions for the composer text with the caret at `cursor`, resolved against the scope's cwd and its skills and commands. */

@@ -8,8 +8,11 @@ import type { ReviewDraft } from "../src/shared/review-drafts";
 import { chainBelow } from "../src/shared/rebase-order";
 import { moveKey, stepTarget, type Where } from "./order";
 
-/** Whose move it is, or for your approved pull requests that need no fix, that they are approved; the list's sections, in page order. */
-export type MoveGroup = "Your move" | "Agent on it" | "Approved" | "Waiting on others" | "Drafts" | "Recently merged";
+/**
+ * The list's sections, in page order: **Open**, every open or draft pull request you wrote, whatever it waits on; then
+ * whose move it is, or for your approved pull requests that need no fix, that they are approved.
+ */
+export type MoveGroup = "Open" | "Your move" | "Agent on it" | "Approved" | "Waiting on others" | "Drafts" | "Recently merged";
 
 interface Move {
 	/** The verb on the row's badge. */
@@ -43,6 +46,7 @@ const MOVE_IDS = Object.keys(MOVES) as MoveId[];
  * an agent to do now; Drafts stay open, since they are your work in progress.
  */
 const GROUPS: Record<MoveGroup, { folded: boolean }> = {
+	Open: { folded: false },
 	"Your move": { folded: false },
 	"Agent on it": { folded: false },
 	Approved: { folded: false },
@@ -300,11 +304,17 @@ export function withRepoStepped(order: PullRequestOrder, every: readonly string[
 	return step && withRepoMoved(order, every, key, step.target, step.where);
 }
 
-/** A repository's pull requests by whose move it is, leaving out the empty sections, each row with its move and its place in a stack. */
-export function pullRequestSections(pullRequests: PullRequestSummary[], order: PullRequestOrder, agentOn: AgentOn): PullRequestSection[] {
+/**
+ * A repository's pull requests by whose move it is, leaving out the empty sections, each row with its move and its place
+ * in a stack; with `open`, also **Open**, whose rows the other sections hold too.
+ */
+export function pullRequestSections(pullRequests: PullRequestSummary[], order: PullRequestOrder, agentOn: AgentOn, open = false): PullRequestSection[] {
 	const members = stackMembers(pullRequests);
 	const moved = pullRequests.map((pr): Moved => ({ pr, move: moveOf(pr, agentOn(pr)) }));
-	const taken = Map.groupBy(sorted(moved, order), ({ pr, move }) => groupOf(pr, move));
+	const inSort = sorted(moved, order);
+	const taken = Map.groupBy(inSort, ({ pr, move }) => groupOf(pr, move));
+	const yours = open ? inSort.filter(({ pr }) => pr.role === "author" && pr.state !== "merged") : [];
+	if (yours.length > 0) taken.set("Open", yours);
 	return sectionTitles(order).flatMap((title): PullRequestSection[] => {
 		const prs = taken.get(title);
 		if (!prs) return [];

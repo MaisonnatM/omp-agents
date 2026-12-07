@@ -36,17 +36,17 @@ const STRIP_BOX = "pointer-events-none absolute inset-x-0 bottom-0 -z-10 h-[40%]
 // An object such as the globe sits whole behind the page, faded so the title stays readable.
 const CENTRED_BOX = "pointer-events-none absolute inset-0 -z-10 opacity-40";
 
-/** The new session page's dither backdrop, which Settings › Preferences picks; the pick persists in this browser. */
+/** The New session dialog's dither backdrop, which Settings › Preferences picks; the pick persists in this browser. */
 export function NewSessionBackdrop() {
 	const [name] = useStoredState(STORAGE_KEY, decodeBackdrop);
 	return <div aria-hidden>{BACKDROPS[name].draw("centred" in BACKDROPS[name] ? CENTRED_BOX : STRIP_BOX)}</div>;
 }
 
-/** Settings › Preferences' Background: which backdrop the new session page draws. */
+/** Settings › Preferences' Background: which backdrop the New session dialog draws. */
 export function BackdropSection() {
 	const [name, setName] = useStoredState(STORAGE_KEY, decodeBackdrop);
 	return (
-		<Section title="Background" meta="The animated scene behind the new session page. Saved in this browser.">
+		<Section title="Background" meta="The animated scene behind the New session dialog. Saved in this browser.">
 			<Select<BackdropName> items={BACKDROP_ITEMS} value={name} onValueChange={next => next && setName(next)}>
 				<SelectTrigger aria-label="Background" className="w-fit">
 					<SelectValue />

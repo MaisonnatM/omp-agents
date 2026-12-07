@@ -15,7 +15,7 @@ Alt is Option on macOS.
 | Cmd+K | Anywhere | Open the command menu |
 | Cmd+[ / Cmd+] | Anywhere | Go back or forward in the header tab on screen, as its Back and Forward buttons and the mouse's back and forward buttons do |
 | Alt+Shift+← / Alt+Shift+→ | A focused header tab | Move the tab left or right |
-| Cmd+Shift+O / S | Anywhere / outside text fields | Start a new session |
+| Cmd+N / Cmd+Shift+O / S | Anywhere / anywhere / outside text fields | Start a new session |
 | Cmd+F | Anywhere | Find text in the focused session's conversation, or in the pull request the Pull requests page shows |
 | Cmd+Shift+F | Anywhere | Put the cursor in the sidebar's session search |
 | Cmd+T | Anywhere | Open a new header tab on the new-session draft |
@@ -108,8 +108,8 @@ Alt is Option on macOS.
   Cmd+Alt+↑ and Cmd+Alt+↓ walk the sidebar's list, pinned sessions, then idle ones, then running ones, then the ones waiting on subagents, then interrupted ones, then past ones, in the focused pane, skipping the rows that the sidebar's search hides.
   ↓ and ↑, or J and K, do the same while the panes show and no text field has focus, instead of scrolling the conversation; a page, the changed files, or a focused sidebar row keeps them.
   From a subagent they step from its session's row.
-- Cmd+Shift+O opens the new-session draft, as **New session** at the top of the roster does.
-  S outside a text field does it too.
+- Cmd+N opens the **New session** dialog, as **New session** on the empty home and in the command menu does.
+  Cmd+Shift+O does it too, as does S outside a text field; a browser keeps Cmd+N for a new window, so use one of those there.
   Cmd+T opens a new header tab on the new-session draft, as the + after the tabs does.
   Cmd+W closes the header tab on screen and leaves its session running; it does nothing when the page has no header tab, or when the tab on screen is pinned.
   Cmd+Alt+W closes every header tab but the pinned ones and the one on screen, and Ctrl+Tab and Ctrl+Shift+Tab, or Cmd+Alt+→ and Cmd+Alt+←, go to the next or previous one, wrapping around.
@@ -118,14 +118,14 @@ Alt is Option on macOS.
   **Archive session** in a session's header ends it; **Resume** continues it from the past sessions.
   `/` or Cmd+I puts the cursor in the focused pane's composer.
 - Inside the command menu, Cmd+Shift+P pins or unpins the highlighted session.
-- Cmd+Alt+/ opens the model picker, and Shift+Tab in a composer moves to the next thinking level, in sessions that the dashboard started and in the new-session draft.
-  Cmd+Alt+P (Option+Cmd+P on macOS) opens the directory picker in the new-session draft and, between turns, in sessions that the dashboard started.
+- Cmd+Alt+/ opens the model picker, and Shift+Tab in a composer moves to the next thinking level, in sessions that the dashboard started and in the **New session** dialog.
+  Cmd+Alt+P (Option+Cmd+P on macOS) opens the directory picker in the **New session** dialog and, between turns, in sessions that the dashboard started.
   Choosing a model, an effort, a directory, or a branch in a composer's picker puts the cursor back in that composer, and so does a click on its send or Stop button; Esc leaves the focus on the picker's button.
   Cmd+E expands or collapses every tool group.
   Cmd+Shift+E shows or hides the tool rows in those groups, and Alt+T (Option+T on macOS) shows or hides the thinking text.
   Both stay as you set them in the app.
 - **Go to pull requests** in the command menu opens the Pull requests page.
-  **Go to sessions** goes back from the Pull requests page, Settings, or the new-session draft to the panes.
+  **Go to sessions** goes back from the Pull requests page or Settings to the panes.
   The **Sport** button in the header opens that page.
   Cmd+, opens Settings, as the header's gear button does, where the model roles and the integrations live, and closes it again.
   G then W opens the workspace picker with its search field focused.

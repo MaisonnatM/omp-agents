@@ -11,8 +11,6 @@ export function pageTitle(page: Page): string {
 	switch (page.kind) {
 		case "get-started":
 			return "Get started";
-		case "new":
-			return "New session";
 		case "scheduled":
 			return "Scheduled session";
 		case "settings":

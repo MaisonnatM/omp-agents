@@ -28,8 +28,8 @@ interface FormDialogProps {
 	children: ReactNode;
 	/** Keys pressed anywhere in the dialog. */
 	onKeyDown?: (event: KeyboardEvent) => void;
-	/** What takes the focus as the dialog opens, in place of its first button. */
-	initialFocus?: RefObject<HTMLElement | null>;
+	/** What takes the focus as the dialog opens, in place of its first button: an element, or what returns one as it opens. */
+	initialFocus?: RefObject<HTMLElement | null> | (() => HTMLElement | null);
 	/** Called on Esc or a click outside before the dialog closes; returns whether it closes. The close button always closes. */
 	onDismiss?: (how: Dismissal) => boolean;
 }
@@ -52,7 +52,7 @@ export function FormDialog({ busy, onClose, className, children, onKeyDown, init
 			<DialogBackdrop />
 			<DialogContent
 				onKeyDown={onKeyDown}
-				initialFocus={initialFocus && (() => initialFocus.current)}
+				initialFocus={initialFocus && (typeof initialFocus === "function" ? initialFocus : () => initialFocus.current)}
 				className={cn("fixed left-1/2 z-50 flex max-h-[calc(100vh-2rem)] -translate-x-1/2 flex-col overflow-y-auto rounded-2xl border bg-popover text-popover-foreground shadow-2xl outline-hidden", className)}
 			>
 				{children}

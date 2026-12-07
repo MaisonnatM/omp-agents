@@ -16,9 +16,9 @@ import { activityControl } from "../../activity";
 import { appendToComposer, NEW_DRAFT_KEY } from "../../composer-drafts";
 import { useStableOrder } from "../../hooks/use-stable-order";
 import { type KnownSessions, sessionLabel } from "../../labels";
-import { hashForNewSession } from "../../routing";
 import { shortcutLabels, useShortcuts } from "../../shortcuts";
 import { offerUndo } from "../toaster";
+import { useDashboardActions } from "../dashboard-context";
 import { AddLine, EmptyNote, type OnProjectChange, PROJECT_UNDO, RemoveButton, RowAction, type SessionRef, SessionLink } from "./parts";
 import { PilotControls, PilotStartError, usePilotStart } from "./pilot";
 import { StepInput } from "./step-input";
@@ -29,6 +29,7 @@ type Selection = ReadonlySet<string> | null;
 
 export function Plan({ project, sessions, readOnly, onChange }: { project: Project; sessions: KnownSessions; readOnly: boolean; onChange: OnProjectChange }) {
 	const projectId = project.id;
+	const { openNewSession } = useDashboardActions();
 	// Groups keep the order the page opened with, a group finished meanwhile staying in place; the next visit moves finished ones last.
 	const groups = useStableOrder(
 		useMemo(() => stepGroups(project.steps), [project.steps]),
@@ -75,7 +76,7 @@ export function Plan({ project, sessions, readOnly, onChange }: { project: Proje
 		if (prompt === null) return;
 		appendToComposer(NEW_DRAFT_KEY, prompt);
 		setSelection(null);
-		location.hash = hashForNewSession({ projectId, stepIds: [...stepIds] });
+		openNewSession({ projectId, stepIds: [...stepIds] });
 	};
 	const setOpen = (id: string, open: boolean): void =>
 		setExpanded(current => {

@@ -188,6 +188,7 @@ export const SHORTCUTS: readonly Shortcut[] = [
 		label: "Start a new session",
 		command: "New session",
 		keys: [
+			{ chord: { key: "n", mod: true }, scope: "anywhere" },
 			{ chord: { key: "o", mod: true, shift: true }, scope: "anywhere" },
 			{ chord: { key: "s" }, scope: "outside-fields" },
 		],

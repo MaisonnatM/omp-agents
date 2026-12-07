@@ -23,7 +23,9 @@ test("mod is ⌘ on macOS and Ctrl elsewhere, and a chord needs exactly its modi
 	expect(press("b", "KeyB", { ctrl: true, alt: true })).toEqual([]);
 	expect(press("B", "KeyB", { ctrl: true, shift: true })).toEqual(["detailsSidebar"]);
 	expect(pressOn(true, "B", "KeyB", { meta: true, shift: true })).toEqual(["detailsSidebar"]);
-	expect(press("n", "KeyN", { ctrl: true })).toEqual([]);
+	expect(press("n", "KeyN", { ctrl: true })).toEqual(["newSession"]);
+	expect(pressOn(true, "n", "KeyN", { meta: true })).toEqual(["newSession"]);
+	expect(pressOn(true, "n", "KeyN", { ctrl: true })).toEqual([]);
 	expect(press("O", "KeyO", { ctrl: true, shift: true })).toEqual(["newSession"]);
 	expect(pressOn(true, "O", "KeyO", { meta: true, shift: true })).toEqual(["newSession"]);
 	expect(pressOn(true, "O", "KeyO", { ctrl: true, shift: true })).toEqual([]);
@@ -52,14 +54,14 @@ test("mod is ⌘ on macOS and Ctrl elsewhere, and a chord needs exactly its modi
 	expect(press("b", "KeyB")).toEqual([]);
 });
 
-test("browser-reserved chords stay the browser's, apart from the app's settings and pull request copy bindings", () => {
+test("browser-reserved chords stay the browser's, apart from the app's settings, new session, and pull request copy bindings", () => {
 	for (const mac of [false, true]) {
 		const mod = mac ? { meta: true } : { ctrl: true };
 		expect(pressOn(mac, ",", "Comma", mod)).toEqual(["settings"]);
 		expect(pressOn(mac, "W", "KeyW", { ...mod, shift: true })).toEqual([]);
 		expect(pressOn(mac, "T", "KeyT", { ...mod, shift: true })).toEqual([]);
 		expect(pressOn(mac, "X", "KeyX", { ...mod, shift: true })).toEqual([]);
-		for (const [key, code] of [["w", "KeyW"], ["t", "KeyT"], ["n", "KeyN"], ["l", "KeyL"], ["r", "KeyR"], ["d", "KeyD"], ["o", "KeyO"], ["p", "KeyP"], ["s", "KeyS"], ["0", "Digit0"]]) {
+		for (const [key, code] of [["w", "KeyW"], ["t", "KeyT"], ["l", "KeyL"], ["r", "KeyR"], ["d", "KeyD"], ["o", "KeyO"], ["p", "KeyP"], ["s", "KeyS"], ["0", "Digit0"]]) {
 			expect(pressOn(mac, key, code, mod)).toEqual([]);
 		}
 		expect(pressOn(mac, "K", "KeyK", { ...mod, shift: true })).toEqual(["copyPullRequestNumber"]);
@@ -147,7 +149,7 @@ test("a key matches only its intended scope, with no Esc interrupt, and Cmd+/ at
 	expect(shortcutsFor(keyEvent("i", "KeyI", { ctrl: true }), null, false)).toEqual([{ id: "focusComposer", scope: "anywhere", key: 1 }]);
 	expect(press("i", "KeyI", { ctrl: true })).toEqual(["focusComposer"]);
 	expect(shortcutsFor(keyEvent("s", "KeyS"), null, false)).toEqual([
-		{ id: "newSession", scope: "outside-fields", key: 1 },
+		{ id: "newSession", scope: "outside-fields", key: 2 },
 		{ id: "inboxSnooze", scope: "outside-fields", key: 0 },
 	]);
 });

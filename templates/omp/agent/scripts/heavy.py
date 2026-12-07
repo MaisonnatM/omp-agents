@@ -9,7 +9,8 @@ by default a third of the CPU cores and at least 1. A slot is an flock on a file
 /tmp/omp-heavy-<uid>; the kernel releases it when this process ends, however it ends, so no slot goes stale.
 A waiter says once on stderr that it is queued and why, and again when it gets a slot.
 Memory narrows the slots too: under memory warn one runs at a time, under critical or with less than
-OMP_HEAVY_MIN_FREE_GB (2) available none starts, and vitest gets one worker while memory is not normal.
+OMP_HEAVY_MIN_FREE_GB (2) available none starts. Vitest gets the cores divided by the slots plus the reserved one,
+so all slots together never run more workers than there are cores, and one worker while memory is not normal.
 Load narrows them as well: no slot is taken while the 1-minute load average is above the core count times
 OMP_HEAVY_LOAD_FACTOR (1.5). OMP_HEAVY_LOAD_FILE names a file whose number stands in for that load, for tests.
 OMP_HEAVY_PRIORITY=foreground marks a command a person waits on: it skips the load wait and may also take one
@@ -17,10 +18,14 @@ reserved slot that other callers, such as routines and subagents, never take. Wh
 a command whose PI_SESSION_ID a dashboard lists in a focused-<port> file in OMP_HEAVY_DIR, as a session one of
 its windows shows, runs as foreground too.
 On macOS the command runs at background priority, `taskpolicy -b`, so its CPU and disk use yield to the
-sessions and the dashboard; OMP_HEAVY_QOS=default runs it at normal priority. A git command keeps normal
-priority, since a throttled git holding index.lock, a ref lock, or packed-refs.lock stalls other sessions'
-git, and the commands that run at background priority get GIT_OPTIONAL_LOCKS=0 so a git status inside a build
-leaves index.lock alone.
+sessions and the dashboard; OMP_HEAVY_QOS=default runs it at normal priority. A vitest command runs at utility
+priority, `taskpolicy -c utility`, instead: background priority keeps it on the efficiency cores under load, where
+its findBy and waitFor waits time out and passing tests fail. A git command keeps normal priority, since a throttled
+git holding index.lock, a ref lock, or packed-refs.lock stalls other sessions' git, and the commands that run at
+a lowered priority get GIT_OPTIONAL_LOCKS=0 so a git status inside a build leaves index.lock alone.
+When a vitest command fails in at most RERUN_MAX_FILES files, each failed file reruns alone at normal priority,
+read from the results cache vitest writes; when every one then passes, the failures came from load and heavy
+exits 0, naming them.
 A heavy command run inside another, which finds OMP_HEAVY_SLOT set, runs at once in its parent's slot and
 priority. Exits with the command's status, 128 plus the signal's number when a signal ended it.
 """
@@ -28,7 +33,10 @@ priority. Exits with the command's status, 128 plus the signal's number when a s
 from __future__ import annotations
 
 import fcntl
+import glob
+import json
 import os
+import re
 import shlex
 import shutil
 import signal
@@ -37,6 +45,8 @@ import sys
 import time
 
 POLL_SECONDS = 0.5
+# A vitest run failing in more files than this is broken, not loaded, so its files do not rerun alone.
+RERUN_MAX_FILES = 5
 TASKPOLICY = "/usr/sbin/taskpolicy"
 # Available memory, as macOS's kern.memorystatus_level percent: under WARN_PERCENT one heavy command runs at a time,
 # under CRITICAL_PERCENT or the kernel's critical level none starts, and none starts with less than OMP_HEAVY_MIN_FREE_GB free.
@@ -190,14 +200,44 @@ def is_git(args: list[str]) -> bool:
     return os.path.basename(first) == "git"
 
 
-def background(args: list[str]) -> bool:
-    """Whether the command runs at macOS background priority."""
-    return (
-        sys.platform == "darwin"
-        and os.environ.get("OMP_HEAVY_QOS") != "default"
-        and os.access(TASKPOLICY, os.X_OK)
-        and not is_git(args)
-    )
+def is_vitest(label: str) -> bool:
+    """Whether the command runs vitest: a word `vitest`, or a path ending in it, not a path that merely contains it."""
+    return re.search(r"(^|[\s/])vitest(\s|$)", label) is not None
+
+
+def lowered_priority(args: list[str], label: str) -> list[str]:
+    """The taskpolicy flags that lower the command's macOS priority, none when it keeps normal priority."""
+    if sys.platform != "darwin" or os.environ.get("OMP_HEAVY_QOS") == "default" or not os.access(TASKPOLICY, os.X_OK) or is_git(args):
+        return []
+    return ["-c", "utility"] if is_vitest(label) else ["-b"]
+
+
+def failed_vitest_files(since: float) -> list[tuple[str, str]]:
+    """(project root, file) for each test file that a vitest run started after `since` failed, read from the results
+    cache vitest writes under node_modules/.vite/vitest, in the working directory or one directory down."""
+    failed = []
+    for path in glob.glob("node_modules/.vite/vitest/*/results.json") + glob.glob("*/node_modules/.vite/vitest/*/results.json"):
+        if os.path.getmtime(path) < since:
+            continue
+        root = os.path.abspath(os.path.join(os.path.dirname(path), "..", "..", "..", ".."))
+        with open(path) as file:
+            projects = json.load(file).get("projects", {})
+        for project in projects.values():
+            for name, result in project.get("files", {}).items():
+                if result.get("failed") and result.get("lastRun", 0) >= since * 1000 and (root, name) not in failed:
+                    failed.append((root, name))
+    return failed
+
+
+def rerun_alone(failed: list[tuple[str, str]], env: dict[str, str]) -> bool:
+    """Reruns each failed file alone at normal priority; whether every one passed."""
+    print(f"heavy: vitest failed in {len(failed)} file(s); rerunning each alone at normal priority", file=sys.stderr, flush=True)
+    passed = True
+    for root, name in failed:
+        status = subprocess.run(["npx", "vitest", "run", name], cwd=root, env={**env, "VITEST_MAX_WORKERS": "1"}).returncode
+        print(f"heavy: {name} alone: {'passed' if status == 0 else 'failed'}", file=sys.stderr, flush=True)
+        passed = passed and status == 0
+    return passed
 
 
 def run(command: list[str], env: dict[str, str]) -> int:
@@ -232,18 +272,28 @@ def main(args: list[str]) -> int:
         index, _fd = acquire(directory, slot_count(), label, foreground)
     except KeyboardInterrupt:
         return 130
-    # Parallel slots share the cores, so vitest takes a third of them instead of its local default of half.
-    workers = "1" if (memory() or ("normal",))[0] != "normal" else "33%"
+    # Every slot, the reserved one included, may run vitest at once: splitting the cores keeps the total at or under them.
+    workers = "1" if (memory() or ("normal",))[0] != "normal" else str(max(1, (os.cpu_count() or 1) // (slot_count() + 1)))
     env = {"VITEST_MAX_WORKERS": workers, **os.environ, "OMP_HEAVY_SLOT": str(index + 1)}
-    if background(args):
+    rerun_env = dict(env)
+    flags = lowered_priority(args, label)
+    if flags:
         # taskpolicy execs the command, so signals and the exit status are the command's own, but it exits 66
         # rather than 127 when the command is missing.
         if not shutil.which(command[0]):
             print(f"heavy: command not found: {command[0]}", file=sys.stderr)
             return 127
-        command = [TASKPOLICY, "-b", *command]
+        command = [TASKPOLICY, *flags, *command]
         env = {"GIT_OPTIONAL_LOCKS": "0", **env}
-    return run(command, env)
+    started_at = time.time()
+    status = run(command, env)
+    if status == 0 or not is_vitest(label):
+        return status
+    failed = failed_vitest_files(started_at)
+    if not failed or len(failed) > RERUN_MAX_FILES or not rerun_alone(failed, rerun_env):
+        return status
+    print(f"heavy: every failed file passed alone, so the failures came from load: {', '.join(n for _, n in failed)}", file=sys.stderr)
+    return 0
 
 
 if __name__ == "__main__":
