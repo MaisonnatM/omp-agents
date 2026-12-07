@@ -349,7 +349,7 @@ describe("ship publication gate", () => {
 	});
 
 	test.each([
-		["Bugbot has not reviewed the head", { commits: { nodes: [{ commit: { checkSuites: { nodes: [{ app: { slug: "cursor" }, checkRuns: { nodes: [] } }] }, statusCheckRollup: null } }] } }, 'gh pr comment 7 --body "bugbot run"'],
+		["Bugbot has not reviewed the head", { commits: { nodes: [{ commit: { checkSuites: { nodes: [{ app: { slug: "cursor" }, checkRuns: { nodes: [] } }] }, statusCheckRollup: null } }] } }, "Wait until its `Cursor Bugbot` check completes"],
 		["a bot's thread is unresolved", { reviewThreads: { nodes: [{ isResolved: false, comments: { nodes: [{ author: { __typename: "Bot", login: "cursor" } }] }, latest: { nodes: [{ viewerDidAuthor: false }] } }], pageInfo: { hasNextPage: false } } }, "1 unresolved review thread a bot started"],
 	])("autopilot cannot put its PR live while %s", (_, pullRequest, reason) => {
 		const { result, confirmations } = exercise("ship", {
@@ -639,6 +639,18 @@ describe("ship_stage review gates", () => {
 		}, quotaConfig());
 		expect(result.run.isError).toBe(refusal !== null);
 		if (refusal) expect(result.text).toContain(refusal);
+	});
+
+	test.each<[string, object, number]>([
+		["a draft Bugbot has not reviewed", cursorOnHead(), 1],
+		["a draft Bugbot reviewed", cursorOnHead("COMPLETED"), 0],
+		["a draft where Cursor's app does not run", {}, 0],
+	])("ship comments `bugbot run` once on %s", (_, pr, comments) => {
+		const { executed } = exercise("ship", {
+			runs: [{ pr: 7, repo: "owner/name" }, {}, {}], cwd: checkout(),
+			responses: { "api graphql": prRead(THERMONUCLEAR_BOX, "README.md", true, { state: "SUCCESS" }, 200, pr), "pr comment": { code: 0, stdout: "", stderr: "" } },
+		}, quotaConfig());
+		expect(executed.filter(args => args[0] === "pr" && args[1] === "comment")).toEqual(Array(comments).fill(["pr", "comment", "7", "-R", "owner/name", "--body", "bugbot run"]));
 	});
 
 	test("a person's thread is Reply to reviewers ahead of a bot's, and its push waits for the user's approval", () => {
