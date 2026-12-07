@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { DashboardSession, type DashboardUpdate } from "./dashboard-session";
 import type { Frame } from "./omp/collab";
 import * as rpc from "./omp/rpc";
-import { type AdmittedLaunch, PLAIN_LAUNCH, type RpcChild, type RpcClient, type RpcState } from "./omp/rpc";
+import { type AdmittedLaunch, PLAIN_LAUNCH, type RpcChild, type RpcClient, type RpcPromptResult, type RpcState } from "./omp/rpc";
 import { errorText } from "./json";
 import { PromptRefused } from "./live-session";
 import { LiveSessions } from "./server/live-sessions";
@@ -18,7 +18,7 @@ import type { ServerMsg } from "./shared/protocol";
 import * as ompConfig from "./omp/config";
 import type { SessionControlsConfig } from "./omp/config";
 
-const STATE: RpcState = { sessionId: "session-1", fastModeEnabled: false, fastModeActive: false, autoCompactionEnabled: true, goal: null, isStreaming: false, isCompacting: false, queuedMessages: { steering: [], followUp: [] } };
+const STATE: RpcState = { sessionId: "session-1", fastModeEnabled: false, fastModeActive: false, autoCompactionEnabled: true, goal: null, isStreaming: false, isCompacting: false, queuedMessages: { steering: [], followUp: [] }, continueShortcuts: [".", "c"] };
 
 /** Admits every directory: project trust has its own tests, and a spawn here only needs one. */
 const ADMIT_ALL = async (): Promise<void> => {};
@@ -30,7 +30,7 @@ class FakeClient implements RpcClient {
 	/** Frames the session wrote to omp's stdin past the client. */
 	writes: object[] = [];
 	#listeners: ((event: Frame) => void)[] = [];
-	#resultListeners: ((result: { id?: string }) => void)[] = [];
+	#resultListeners: ((result: RpcPromptResult) => void)[] = [];
 	#requests = 0;
 
 	start = async (): Promise<void> => {};
@@ -43,6 +43,9 @@ class FakeClient implements RpcClient {
 	onPromptResult: RpcClient["onPromptResult"] = listener => {
 		this.#resultListeners.push(listener);
 		return () => {};
+	};
+	resume: RpcClient["resume"] = async () => {
+		this.calls.push("resume");
 	};
 	removeQueuedMessage: RpcClient["removeQueuedMessage"] = async () => ({ removed: true });
 	promoteQueuedMessage = async () => ({ promoted: true });
@@ -84,8 +87,8 @@ class FakeClient implements RpcClient {
 		for (const listener of this.#listeners) listener({ t: "event", ...event });
 	}
 
-	settlePrompt(id: string): void {
-		for (const listener of this.#resultListeners) listener({ id });
+	settlePrompt(id: string, result: Omit<RpcPromptResult, "id"> = { agentInvoked: true, status: "completed" }): void {
+		for (const listener of this.#resultListeners) listener({ id, ...result });
 	}
 }
 
@@ -1137,5 +1140,26 @@ describe("DashboardSession streaming", () => {
 		]);
 		const events = updates.flatMap(update => (update.kind === "event" ? [update.event as Record<string, unknown>] : []));
 		expect(events.at(-1)?.message).toEqual({ role: "assistant", content: [{ type: "text", text: "abc" }] });
+	});
+});
+
+describe("DashboardSession prompt results and the continue shortcut", () => {
+	test("a prompt that fails after its ack shows why, and one the cost cap refused leaves the reason to omp's own notice", async () => {
+		const { session, client, updates } = await startSession();
+		await session.prompt(null, "hello", [], "steer");
+		client.settlePrompt("req_1", { agentInvoked: false, status: "error", error: { message: "skill not found" } });
+		await session.prompt(null, "again", [], "steer");
+		client.settlePrompt("req_2", { agentInvoked: true, status: "error", error: { message: "Cost cap reached", code: "cost_cap" } });
+		expect(updates.filter(update => update.kind === "note").map(update => update.text)).toEqual(["Prompt failed: skill not found"]);
+		expect(session.starting).toBeNull();
+		expect(session.status).toBe("idle");
+	});
+
+	test("a message that is exactly a continue shortcut resumes the agent instead of prompting it", async () => {
+		const { session, client } = await startSession();
+		await session.prompt(null, ".", [], "steer");
+		await session.prompt(null, "c", [], "followUp");
+		await session.prompt(null, ". go on", [], "steer");
+		expect(client.calls.filter(call => call === "resume" || call.startsWith("prompt"))).toEqual(["resume", "resume", "prompt . go on"]);
 	});
 });

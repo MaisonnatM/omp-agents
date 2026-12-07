@@ -245,6 +245,7 @@ export const rpc = await load<RpcClientModule>(join(srcDir, "modes", "rpc", "rpc
 	"RpcClient.prototype.goal": "function",
 	"RpcClient.prototype.setAutoCompaction": "function",
 	"RpcClient.prototype.onPromptResult": "function",
+	"RpcClient.prototype.resume": "function",
 	// Sends the constructor's `customTools`, and a reattached session's; the option itself cannot be checked.
 	"RpcClient.prototype.setCustomTools": "function",
 });
