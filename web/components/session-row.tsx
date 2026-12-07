@@ -128,7 +128,7 @@ function RowBadges({ children }: { children: ReactNode }) {
 /** The Pilot mark before a row's title: a ship, amber while the user paused it. */
 function PilotMark({ pilot }: { pilot: ProjectPilot }) {
 	const label = pilot.paused ? "Pilot paused" : "Pilot";
-	return <IconShip aria-hidden={false} aria-label={label} className={cn("size-3.5 shrink-0", pilot.paused ? "text-amber-500" : "text-muted-foreground")} />;
+	return <IconShip aria-hidden={false} aria-label={label} className={cn("size-3.5 shrink-0", pilot.paused ? "text-warning-foreground" : "text-muted-foreground")} />;
 }
 
 /**
