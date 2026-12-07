@@ -36,6 +36,12 @@ import type { SessionProcessWatch } from "./session-processes";
 import type { WorkspacesFile } from "./workspaces-file";
 import type { Views } from "./views";
 
+/** How the routes reach sessions: start one, or send one a follow-up, resuming it when it ended. */
+export interface RouteReach {
+	start(request: StartRequest): Promise<StartResult>;
+	prompt(sessionId: string, text: string): Promise<void>;
+}
+
 /** The dashboard's parts the HTTP API reads and acts through. */
 export interface DashboardRouteParts {
 	files: SessionFiles;
@@ -58,7 +64,7 @@ export interface DashboardRouteParts {
 	/** **Keep rebased**, whose switch `/api/keep-rebased` reads and changes. */
 	keepRebased: KeepRebased;
 	reviewDrafts: ReviewDrafts;
-	startSession(request: StartRequest): Promise<StartResult>;
+	reach: RouteReach;
 	selfUpdate: SelfUpdate;
 	settingsSync: SettingsSync;
 	activity: ActivityStore;
@@ -88,7 +94,7 @@ export function dashboardRouteEnv(parts: DashboardRouteParts, guards: Guards, bu
 		modules: {
 			workspaces: () => parts.workspaceCwds(),
 			async startSession(request) {
-				const result = await parts.startSession(request);
+				const result = await parts.reach.start(request);
 				if (!result.ok) return { ok: false, error: result.error };
 				const sessionId = sessions.started(result.instanceId)?.sessionId;
 				return sessionId ? { ok: true, sessionId } : { ok: false, error: "The session exited as it started." };
@@ -97,6 +103,7 @@ export function dashboardRouteEnv(parts: DashboardRouteParts, guards: Guards, bu
 				const saved = files.savedOf(sessionId);
 				return saved ? files.facts.placement.cwdOf(saved.cwd) : (sessions.bySessionId(sessionId)?.cwd ?? null);
 			},
+			promptSession: (sessionId, text) => parts.reach.prompt(sessionId, text),
 			value: id => parts.modules[id].value,
 			apply: (id, change) => parts.saveModule(id, change),
 		},
@@ -137,7 +144,7 @@ export function dashboardRouteEnv(parts: DashboardRouteParts, guards: Guards, bu
 			},
 			previewReviewDraft: pr => reviewDrafts.preview(pr),
 			postReviewDraft: (pr, submit) => reviewDrafts.post(pr, submit),
-			checkOutPullRequest: checkout => checkOutPullRequest(checkout, parts.startSession),
+			checkOutPullRequest: checkout => checkOutPullRequest(checkout, parts.reach.start),
 			rebasePullRequest,
 			keepRebased: () => ({ repos: [...parts.keepRebased.repos] }),
 			changeKeepRebased: change => {

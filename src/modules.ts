@@ -59,6 +59,8 @@ export interface ModuleCore {
 	startSession(request: NewSessionRequest): Promise<SessionStart>;
 	/** The Workspace session `sessionId` ran in, `null` when unknown. */
 	workspaceOf(sessionId: string): string | null;
+	/** Sends `text` to session `sessionId` as a follow-up, resuming it when it ended. */
+	promptSession(sessionId: string, text: string): Promise<void>;
 	/** Stored module `id`'s state as saved now. */
 	value<I extends StoredModuleId>(id: I): ModuleValues[I];
 	/** Applies `change` to stored module `id` and writes it now; `false`, logged, when the state refuses it or it does not reach the disk. */

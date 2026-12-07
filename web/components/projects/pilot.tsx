@@ -2,7 +2,8 @@
  * A project's Pilot, on the plan's progress line: **Start Pilot** starts a Pilot session, which runs the plan to done on its
  * own, and shows while the project has no Pilot or its session is gone. While it has one, even one the dashboard stopped while idle, a
  * link to that session, **Stop Pilot** or **Resume Pilot**, and, unless stopped, how many step sessions it keeps going at
- * once. Why a start failed shows on its own line, {@link PilotStartError}, under the controls.
+ * once. Why a start failed shows on its own line, {@link PilotStartError}, under the controls. A session already in the
+ * project becomes its Pilot with **Make Pilot** on its row of the Sessions card, {@link useMakePilot}.
  */
 import { useState } from "react";
 import { MAX_PILOT_SESSIONS, type Project, type ProjectPilot } from "../../../src/shared/projects";
@@ -20,6 +21,9 @@ import { type OnProjectChange, SessionLink } from "./parts";
 
 /** The start of a new Pilot session on project `projectId`, which {@link PilotControls} runs and {@link PilotStartError} reports. */
 export const usePilotStart = (projectId: string): Action<[]> => useAction(async () => void (await startPilot(projectId)), null);
+
+/** Making a session already in project `projectId` its Pilot, which tells that session, resuming it when it ended; a failure toasts. */
+export const useMakePilot = (projectId: string): Action<[sessionId: string]> => useAction(async (sessionId: string) => void (await startPilot(projectId, sessionId)), "Cannot make the session the Pilot");
 
 export function PilotControls({ project, sessions, start, onChange }: { project: Project; sessions: KnownSessions; start: Action<[]>; onChange: OnProjectChange }) {
 	const projectId = project.id;

@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { applyProjectChange, EMPTY_PROJECTS, type ProjectChange, type ProjectList } from "../shared/projects";
 import { type NewSessionRequest, SLEEP_CAUSES } from "../shared/sessions";
-import { ProjectPilots, startPilot } from "./project-pilot";
+import { makePilot, ProjectPilots, startPilot } from "./project-pilot";
 
 const AT = "2026-12-05T10:00:00.000Z";
 
@@ -180,16 +180,19 @@ describe("a session of a piloted project ending", () => {
 });
 
 describe("starting a project's Pilot", () => {
-	/** A core over {@link projects} whose `startSession` records each request and answers `answer`; `refuse` makes it refuse `set-pilot`. */
+	/** A core over {@link projects} whose `startSession` records each request and answers `answer`, and whose `promptSession` records each message; `refuse` makes it refuse `set-pilot`. */
 	function core(answer: "started" | "failed" = "started", refuse = false) {
 		const { apply, list } = projects();
 		const started: NewSessionRequest[] = [];
+		const prompts: [string, string][] = [];
 		return {
 			started,
+			prompts,
 			list,
 			core: {
 				startSession: async (request: NewSessionRequest) => (started.push(request), answer === "started" ? { ok: true as const, sessionId: "s-new" } : { ok: false as const, error: "No room." }),
 				workspaceOf: () => null,
+				promptSession: async (sessionId: string, text: string) => void prompts.push([sessionId, text]),
 				value: () => list(),
 				apply: (_id: "projects", change: ProjectChange) => !(refuse && change.op === "set-pilot") && apply(change),
 			},
@@ -219,5 +222,32 @@ describe("starting a project's Pilot", () => {
 		const refused = core("started", true);
 		expect(await startPilot(refused.core, "p1", Date.parse(AT))).toEqual({ ok: false, error: "The Pilot session s-new started but could not become the project's Pilot." });
 		expect(refused.list().projects[0]?.pilot?.sessionId).toBe("pilot");
+	});
+
+	test("makes a session already in the project the Pilot, keeping the cap, and wakes it with the kickoff", async () => {
+		const { core: pilotCore, started, prompts, list } = core();
+		pilotCore.apply("projects", { op: "join", projectId: "p1", sessionId: "s-old" });
+		expect(await makePilot(pilotCore, "p1", "s-old", Date.parse(AT))).toEqual({ ok: true, sessionId: "s-old" });
+		expect(started).toEqual([]);
+		expect(prompts).toHaveLength(1);
+		expect(prompts[0]?.[0]).toBe("s-old");
+		expect(prompts[0]?.[1]).toContain("at most 2 step sessions");
+		const project = list().projects[0];
+		expect(project?.pilot).toEqual({ sessionId: "s-old", paused: false, maxSessions: 2 });
+		expect(project?.notifyWhenDone).toBe(true);
+		expect(project?.log.at(-1)).toEqual({ at: AT, text: "Made session s-old the Pilot." });
+	});
+
+	test("makes no session the Pilot that is not in the project, and keeps the Pilot before when its kickoff cannot be sent", async () => {
+		const outside = core();
+		expect(await makePilot(outside.core, "p1", "s-elsewhere", Date.parse(AT))).toEqual({ ok: false, error: "That session is not in the project." });
+		expect(outside.prompts).toEqual([]);
+		const unreachable = core();
+		unreachable.core.apply("projects", { op: "join", projectId: "p1", sessionId: "s-old" });
+		unreachable.core.promptSession = async () => {
+			throw new Error("Session gone.");
+		};
+		expect(await makePilot(unreachable.core, "p1", "s-old", Date.parse(AT))).toEqual({ ok: false, error: "Session s-old could not be woken as the Pilot: Session gone." });
+		expect(unreachable.list().projects[0]?.pilot?.sessionId).toBe("pilot");
 	});
 });
