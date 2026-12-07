@@ -1,8 +1,9 @@
 /**
  * A project's **Pilot**: {@link startPilot}, behind `POST /api/projects/pilot`, starts a new Pilot session in the project,
- * and {@link ProjectPilots} wakes that session, resuming it when it ended, whenever a step of its project turns done or a
- * step session ends with its step left undone, so it starts the next free steps; the project has no Pilot once its
- * Pilot ends itself, while one you end or the dashboard puts to sleep stays its Pilot..
+ * or {@link makePilot} makes a session already in it the Pilot, and {@link ProjectPilots} wakes that session, resuming it
+ * when it ended, whenever a step of its project turns done or a step session ends with its step left undone, so it starts
+ * the next free steps; the project has no Pilot once its Pilot ends itself, while one you end or the dashboard puts to
+ * sleep stays its Pilot..
  */
 import { errorText } from "../json";
 import type { ModuleCore } from "../modules";
@@ -38,7 +39,7 @@ interface Wake {
 	resumed: boolean;
 }
 
-/** The first message of a new Pilot session for `project`, which runs at most `maxSessions` step sessions at once. */
+/** The first message a Pilot session of `project` gets, new or made Pilot, which runs at most `maxSessions` step sessions at once. */
 export function pilotKickoff(project: Project, maxSessions: number): string {
 	return [
 		`You are the Pilot session of project "${project.name}" (id ${project.id}): drive its plan to done on your own.`,
@@ -53,29 +54,62 @@ export function pilotKickoff(project: Project, maxSessions: number): string {
 }
 
 /** What starting a Pilot reads of the core: {@link ModuleCore} with its module state narrowed to the projects. */
-export interface PilotCore extends Pick<ModuleCore, "startSession" | "workspaceOf"> {
+export interface PilotCore extends Pick<ModuleCore, "startSession" | "workspaceOf" | "promptSession"> {
 	value(id: "projects"): ProjectList;
 	apply(id: "projects", change: ProjectChange): boolean;
 }
 
+const NO_PROJECT: PilotStart = { ok: false, error: "No open project has that id." };
+
 /**
- * Starts a new Pilot session for project `projectId`, joined to it, makes it the project's Pilot keeping the cap the
- * project had, and turns on the project's done notice, so the bell says when the Pilot finished the plan; a Pilot before
- * it runs on until it ends.
+ * Makes session `sessionId` project `projectId`'s Pilot with cap `maxSessions`, turns on the project's done notice, so the
+ * bell says when the Pilot finished the plan, and logs `text`; `false`, changing nothing, when the list refuses the Pilot.
+ */
+function setPilot(core: PilotCore, projectId: string, sessionId: string, maxSessions: number, now: number, text: string): boolean {
+	if (!core.apply("projects", { op: "set-pilot", projectId, pilot: { sessionId, paused: false, maxSessions } })) return false;
+	core.apply("projects", { op: "set-notify-when-done", projectId, on: true });
+	core.apply("projects", { op: "log", projectId, at: new Date(now).toISOString(), text });
+	return true;
+}
+
+/**
+ * Starts a new Pilot session for project `projectId`, joined to it, and makes it the project's Pilot keeping the cap the
+ * project had ({@link setPilot}); a Pilot before it runs on until it ends.
  */
 export async function startPilot(core: PilotCore, projectId: string, now: number): Promise<PilotStart> {
 	const project = openProjects(core.value("projects")).find(each => each.id === projectId);
-	if (!project) return { ok: false, error: "No open project has that id." };
+	if (!project) return NO_PROJECT;
 	const cwd = project.workspace ?? project.sessionIds.toReversed().map(id => core.workspaceOf(id)).find(each => each !== null);
 	if (!cwd) return { ok: false, error: "Set the project's Workspace first, so the Pilot knows where to start." };
 	const maxSessions = project.pilot?.maxSessions ?? DEFAULT_PILOT_SESSIONS;
 	const started = await core.startSession(newSessionRequest(cwd, pilotKickoff(project, maxSessions), { projectId }));
 	if (!started.ok) return started;
 	const { sessionId } = started;
-	if (!core.apply("projects", { op: "set-pilot", projectId, pilot: { sessionId, paused: false, maxSessions } }))
+	if (!setPilot(core, projectId, sessionId, maxSessions, now, `Started the Pilot, session ${sessionId}.`))
 		return { ok: false, error: `The Pilot session ${sessionId} started but could not become the project's Pilot.` };
-	core.apply("projects", { op: "set-notify-when-done", projectId, on: true });
-	core.apply("projects", { op: "log", projectId, at: new Date(now).toISOString(), text: `Started the Pilot, session ${sessionId}.` });
+	return { ok: true, sessionId };
+}
+
+/**
+ * Makes session `sessionId`, already in project `projectId`, the project's Pilot as {@link startPilot} makes a new one,
+ * then sends it the Pilot's kickoff, resuming it when it ended; when it cannot be told, the project's Pilot goes back to
+ * the one before, and the project logs why. A Pilot before it runs on until it ends.
+ */
+export async function makePilot(core: PilotCore, projectId: string, sessionId: string, now: number): Promise<PilotStart> {
+	const project = openProjects(core.value("projects")).find(each => each.id === projectId);
+	if (!project) return NO_PROJECT;
+	if (!project.sessionIds.includes(sessionId)) return { ok: false, error: "That session is not in the project." };
+	if (project.pilot?.sessionId === sessionId) return { ok: false, error: "That session is the project's Pilot already." };
+	const maxSessions = project.pilot?.maxSessions ?? DEFAULT_PILOT_SESSIONS;
+	if (!setPilot(core, projectId, sessionId, maxSessions, now, `Made session ${sessionId} the Pilot.`))
+		return { ok: false, error: `Session ${sessionId} could not become the project's Pilot.` };
+	try {
+		await core.promptSession(sessionId, pilotKickoff(project, maxSessions));
+	} catch (err) {
+		core.apply("projects", { op: "set-pilot", projectId, pilot: project.pilot ?? null });
+		core.apply("projects", { op: "log", projectId, at: new Date(now).toISOString(), text: `Could not wake the Pilot, session ${sessionId}: ${errorText(err)}` });
+		return { ok: false, error: `Session ${sessionId} could not be woken as the Pilot: ${errorText(err)}` };
+	}
 	return { ok: true, sessionId };
 }
 

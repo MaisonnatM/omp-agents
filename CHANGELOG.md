@@ -5,6 +5,7 @@ The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-12-07
 
+- On a project's page, Make Pilot on a session in the Sessions card makes that session the project's Pilot and keeps the project's Sessions at once; it shows on every session but the current Pilot.
 - Fix CI, Rebase, Resolve conflicts, and Reply on a draft pull request no longer ask the session to record its work with /ship, which refused it on a draft; last week that wasted about 100 steps.
 - A vitest or git command run through the heavy command wrapper, or one with OMP_HEAVY_QOS=default, now leaves background priority even when its caller already ran at it, as the land check's test run does.
 - Cmd+N starts a new session from anywhere in the desktop app.

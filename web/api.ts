@@ -157,11 +157,11 @@ export async function syncXBookmarks(): Promise<BookmarksView> {
 	return readJson(await apiFetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: "{}" }));
 }
 
-/** Starts a new Pilot session on the project, and answers its id; counts as the user's action, and throws why the server refused. */
-export async function startPilot(projectId: string): Promise<string> {
+/** Starts a new Pilot session on the project, or makes its session `sessionId` the Pilot, and answers the Pilot's id; counts as the user's action, and throws why the server refused. */
+export async function startPilot(projectId: string, sessionId?: string): Promise<string> {
 	const url = "/api/projects/pilot";
 	record("action", `post ${url}`);
-	const answer = await readJson<PilotStart>(await apiFetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ projectId }) }));
+	const answer = await readJson<PilotStart>(await apiFetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ projectId, sessionId }) }));
 	if (!answer.ok) throw new ApiError(answer.error);
 	return answer.sessionId;
 }

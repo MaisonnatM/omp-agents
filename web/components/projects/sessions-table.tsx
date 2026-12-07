@@ -1,5 +1,5 @@
-/** A project's sessions in a table, running first, each with its status, its branch, the Linear issues and pull requests it links, and its last log line's time. */
-import { IconBranch, IconLinear } from "central-icons";
+/** A project's sessions in a table, running first, each with its status, its branch, the Linear issues and pull requests it links, its last log line's time, and, but on the Pilot, **Make Pilot**. */
+import { IconBranch, IconLinear, IconShip } from "central-icons";
 import { type ReactNode, useMemo } from "react";
 import type { PullRequest } from "../../../src/shared/github";
 import type { Project } from "../../../src/shared/projects";
@@ -10,12 +10,15 @@ import { activityControl } from "../../activity";
 import { PAGE_ICON } from "../../page-icons";
 import { hashForPullRequests } from "../../routing";
 import { Age } from "../age";
-import { Card, EmptyNote, StatusBadge } from "./parts";
+import type { Action } from "../../use-action";
+import { Card, EmptyNote, RowAction, StatusBadge } from "./parts";
+import { useMakePilot } from "./pilot";
 import type { ProjectSession } from "./project-work";
 
 const HEAD = "h-9 font-medium whitespace-nowrap";
 
-export function SessionsTable({ project, rows, archived }: { project: Project; rows: ProjectSession[]; archived: boolean }) {
+export function SessionsTable({ project, rows, archived, readOnly }: { project: Project; rows: ProjectSession[]; archived: boolean; readOnly: boolean }) {
+	const makePilot = useMakePilot(project.id);
 	const lastLogs = useMemo(() => {
 		const last = new Map<string, string>();
 		for (const entry of project.log) if (entry.sessionId) last.set(entry.sessionId, entry.at);
@@ -47,7 +50,7 @@ export function SessionsTable({ project, rows, archived }: { project: Project; r
 						</thead>
 						<tbody>
 							{rows.map(row => (
-								<SessionRow key={row.id} row={row} lastLog={lastLogs.get(row.id)} />
+								<SessionRow key={row.id} row={row} lastLog={lastLogs.get(row.id)} makePilot={readOnly || project.pilot?.sessionId === row.id ? null : makePilot} />
 							))}
 						</tbody>
 					</table>
@@ -88,15 +91,30 @@ function PullRequestChip({ pr }: { pr: PullRequest }) {
 	);
 }
 
-function SessionRow({ row: { id, name, host, branch, issues, pullRequests }, lastLog }: { row: ProjectSession; lastLog: string | undefined }) {
+/** A session of the project; `makePilot`, `null` on the Pilot or a project you cannot change, makes it the Pilot. */
+function SessionRow({ row: { id, name, host, branch, issues, pullRequests }, lastLog, makePilot }: { row: ProjectSession; lastLog: string | undefined; makePilot: Action<[sessionId: string]> | null }) {
 	return (
-		<tr className="relative h-10 border-b border-border/60 last:border-b-0 hover:bg-accent/50 has-[:focus-visible]:bg-accent/50">
+		<tr className="group/item relative h-10 border-b border-border/60 last:border-b-0 hover:bg-accent/50 has-[:focus-visible]:bg-accent/50">
 			<td className="px-4">
-				<Tooltip content={name}>
-					<a {...activityControl("projects.session.open")} href={hashForSession(id)} className="block truncate after:absolute after:inset-0 hover:underline">
-						{name}
-					</a>
-				</Tooltip>
+				<div className="flex min-w-0 items-center gap-1">
+					<Tooltip content={name}>
+						<a {...activityControl("projects.session.open")} href={hashForSession(id)} className="min-w-0 flex-1 truncate after:absolute after:inset-0 hover:underline">
+							{name}
+						</a>
+					</Tooltip>
+					{makePilot && (
+						<span className="relative z-1 flex">
+							<RowAction
+								control="projects.pilot.make"
+								tooltip="Make this session the Pilot, which drives the plan to done on its own"
+								label="Make Pilot"
+								icon={IconShip}
+								pending={makePilot.state.kind === "pending" && makePilot.state.args[0] === id}
+								onClick={() => makePilot.run(id)}
+							/>
+						</span>
+					)}
+				</div>
 			</td>
 			<td className="px-3">
 				<StatusBadge tone={host ? "info" : null}>{host ? "Running" : "Ended"}</StatusBadge>

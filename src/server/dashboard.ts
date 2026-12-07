@@ -27,7 +27,7 @@ import { SourceControl } from "../source-control";
 import { SettingsSync, syncStores, thisMachine } from "../settings-sync";
 import { watchedKinds } from "../routines";
 import { SESSION_FORMATS } from "../session-formats";
-import { type EndCause, endSleeps, type ScheduledCheck, type StartRequest, type StartResult, type View } from "../shared/sessions";
+import { type EndCause, endSleeps, type ScheduledCheck, type StartRequest, type View } from "../shared/sessions";
 import { nextSendTo } from "../shared/scheduled";
 import { inAppData } from "../shared/workspaces";
 import { Terminals } from "../terminals";
@@ -75,7 +75,7 @@ import type { Machines } from "./machines";
 import { MachineRelay } from "./machine-relay";
 import type { PhoneAccessRoutesEnv } from "./phone-access-routes";
 import { createRoutes } from "./routes";
-import { dashboardRouteEnv } from "./dashboard-route-env";
+import { dashboardRouteEnv, type RouteReach } from "./dashboard-route-env";
 import type { SelfUpdate } from "./self-update";
 import { EndedWorktrees, endSession, restoreEndedWorktree } from "./session-end";
 import { SessionEnds } from "./session-ends";
@@ -137,7 +137,7 @@ export class Dashboard {
 	readonly #onLiveUpdate: (instanceId: string, update: SessionUpdate) => void;
 	readonly #takeOver: () => void;
 	readonly #moves = new SessionMoves({ session: instanceId => this.#sessions.started(instanceId), admit: this.#admit });
-	readonly #starts = new SessionStarts({ session: instanceId => this.#sessions.started(instanceId), start: request => this.#startSession(request), projects: () => this.#modules.projects.value, running: () => this.#sessions.sessionIds() });
+	readonly #starts = new SessionStarts({ session: instanceId => this.#sessions.started(instanceId), start: request => this.#reach.start(request), projects: () => this.#modules.projects.value, running: () => this.#sessions.sessionIds() });
 	readonly #pilotEnds = new PilotEnds({
 		sessionIdOf: instanceId => this.#sessions.started(instanceId)?.sessionId,
 		projects: () => this.#modules.projects.value,
@@ -198,7 +198,7 @@ export class Dashboard {
 	readonly #roomWaits = new RoomWaits(() => this.#processWatch.makeRoom(), this.#stopping.signal, () => this.#broadcasts.rosterChanged());
 	/** The agents' changes the modules' inboxes set aside since the server started, the newest {@link MAX_SET_ASIDES}, which the bell lists. */
 	#setAsides: SetAsideChange[] = [];
-	readonly #startSession: (request: StartRequest) => Promise<StartResult>;
+	readonly #reach: RouteReach;
 	readonly #reattached = Promise.withResolvers<void>();
 	readonly #endInbox: EndInbox;
 	readonly #runner: RoutineRunner;
@@ -377,7 +377,7 @@ export class Dashboard {
 			ended: (sessionId, cause) => this.#ended(sessionId, cause),
 		});
 		const { start: startSession, reach } = sessionReach({ starter, sessions, files, roomWaits: this.#roomWaits, worktrees });
-		this.#startSession = startSession;
+		this.#reach = { start: startSession, prompt: promptSession };
 		this.#pilots = new ProjectPilots({
 			projects: () => modules.projects.value,
 			running: () => sessions.sessionIds(),
@@ -558,7 +558,7 @@ export class Dashboard {
 					isolationSweep: this.#isolationSweep,
 					mergeQueue: this.#mergeQueue,
 					reviewDrafts: this.#reviewDrafts,
-					startSession: this.#startSession,
+					reach: this.#reach,
 					selfUpdate: this.#selfUpdate,
 					settingsSync: this.#settingsSync,
 					activity: this.#activity,

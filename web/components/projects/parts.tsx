@@ -48,8 +48,8 @@ export function StatusBadge({ tone, children }: { tone: StatusTone; children: Re
 	);
 }
 
-/** A line's icon button that shows while the line is hovered or focused, and always on touch. */
-export function RowAction({ control, tooltip, label, icon: Icon, onClick }: { control: Parameters<typeof activityControl>[0]; tooltip: string; label: string; icon: ComponentType; onClick: () => void }) {
+/** A line's icon button that shows while the line is hovered or focused, and always on touch or while its work runs. */
+export function RowAction({ control, tooltip, label, icon: Icon, pending, onClick }: { control: Parameters<typeof activityControl>[0]; tooltip: string; label: string; icon: ComponentType; pending?: boolean; onClick: () => void }) {
 	return (
 		<Tooltip content={tooltip}>
 			<Button
@@ -57,7 +57,8 @@ export function RowAction({ control, tooltip, label, icon: Icon, onClick }: { co
 				variant="ghost"
 				size="icon-xs"
 				aria-label={label}
-				className="size-6 shrink-0 text-muted-foreground opacity-0 group-hover/item:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100"
+				loading={pending}
+				className={cn("size-6 shrink-0 text-muted-foreground opacity-0 group-hover/item:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100", pending && "opacity-100")}
 				onClick={onClick}
 			>
 				<Icon />
