@@ -3,6 +3,10 @@
 Each update to omp-agents adds a few lines here, newest first, in everyday words.
 The dashboard shows the same lines in Settings › What's new.
 
+## 2026-12-07
+
+- A project's Pilot session now shows a small ship before its title in the sidebar, in place of the Pilot tag on the right; the ship turns amber while you pause the Pilot.
+
 ## 2026-12-06
 
 - You can open the new Pipeline page to see every session running /ship as a row of its stages, from ticket to merged.

@@ -1,5 +1,5 @@
 /** `HostRow` and `PastRow`, a running or past session's row in the sidebar, with its status, age, and actions menu. */
-import { IconCalendarClock, IconCircleX, IconClock, IconFlag1, IconFolderDelete, IconLayoutColumn, IconMoon, IconPause } from "central-icons";
+import { IconCalendarClock, IconCircleX, IconClock, IconFlag1, IconFolderDelete, IconLayoutColumn, IconMoon, IconPause, IconShip } from "central-icons";
 import { Fragment, memo, type ReactElement, type ReactNode, useContext } from "react";
 import type { ProjectPilot } from "../../src/shared/projects";
 import { awaitsCi, type PastSession, type RosterHost, type View, type WatchedChecks } from "../../src/shared/sessions";
@@ -39,6 +39,8 @@ interface SessionButtonProps {
 	facts: { text: string } | null;
 	when: number;
 	dot?: ReactNode;
+	/** Shown right before the label, such as a Pilot's ship. */
+	lead?: ReactNode;
 	placement: RowPlacement;
 	/** Opens the row's session; `null` for a row that opens nothing here, such as a paired machine's session, which then shows no split hint. */
 	onOpen: ((view: View, mode: OpenMode) => void) | null;
@@ -46,6 +48,7 @@ interface SessionButtonProps {
 
 interface RowLineProps {
 	dot?: ReactNode;
+	lead?: ReactNode;
 	badge?: ReactNode;
 	label: string;
 	facts: { text: string } | null;
@@ -57,11 +60,12 @@ interface RowLineProps {
 export const ROW_END = "ml-auto shrink-0 text-xs tabular-nums text-muted-foreground";
 
 /** A sidebar session row's one line: its dot, label, and muted facts, then its badge and what ends it at the right. Scheduled sends share it. */
-export function RowLine({ dot, badge, label, facts, end }: RowLineProps) {
+export function RowLine({ dot, lead, badge, label, facts, end }: RowLineProps) {
 	return (
 		<span className="flex min-w-0 flex-1 items-baseline gap-2">
 			{/* `contents` makes the dot itself the flex item, so a running session's `sr-only` label takes no gap. */}
 			{dot && <span className="contents *:self-center">{dot}</span>}
+			{lead && <span className="contents *:self-center">{lead}</span>}
 			<span className="truncate text-foreground">{label}</span>
 			{facts && <span className="shrink-0 text-xs text-muted-foreground">{facts.text}</span>}
 			<span className="ml-auto flex shrink-0 items-baseline gap-2">
@@ -99,7 +103,7 @@ export function RowTooltip({ details, split, side, children }: RowTooltipProps) 
 	);
 }
 
-function SessionButton({ view, label, details, badge, facts, when, dot, placement, onOpen }: SessionButtonProps) {
+function SessionButton({ view, label, details, badge, facts, when, dot, lead, placement, onOpen }: SessionButtonProps) {
 	const split = placement === "split";
 	const end = (
 		<>
@@ -110,7 +114,7 @@ function SessionButton({ view, label, details, badge, facts, when, dot, placemen
 	return (
 		<RowTooltip details={details} split={onOpen && split} side="right">
 			<SidebarMenuButton isActive={placement !== "hidden"} size="short" className={cn(!onOpen && "cursor-default")} onClick={onOpen ? event => onOpen(view, modeOf(event)) : undefined}>
-				<RowLine dot={dot} badge={badge} label={label} facts={facts} end={end} />
+				<RowLine dot={dot} lead={lead} badge={badge} label={label} facts={facts} end={end} />
 			</SidebarMenuButton>
 		</RowTooltip>
 	);
@@ -121,13 +125,10 @@ function RowBadges({ children }: { children: ReactNode }) {
 	return <span className="flex items-center gap-1.5">{children}</span>;
 }
 
-/** The Pilot mark of a row, saying when the user paused it; a dot badge, so it reads apart from the workspace badge beside it. */
-function PilotChip({ pilot }: { pilot: ProjectPilot }) {
-	return (
-		<Badge size="compact" variant="dot" color={pilot.paused ? "amber" : "violet"} className="shrink-0 self-center">
-			{pilot.paused ? "Pilot paused" : "Pilot"}
-		</Badge>
-	);
+/** The Pilot mark before a row's title: a ship, amber while the user paused it. */
+function PilotMark({ pilot }: { pilot: ProjectPilot }) {
+	const label = pilot.paused ? "Pilot paused" : "Pilot";
+	return <IconShip aria-hidden={false} aria-label={label} className={cn("size-3.5 shrink-0", pilot.paused ? "text-warning-foreground" : "text-muted-foreground")} />;
 }
 
 /**
@@ -293,14 +294,8 @@ export const PastRow = memo(function PastRow({ session, pinned, placement, showW
 				view={view}
 				label={label}
 				details={[`Last active ${new Date(session.modifiedAt).toLocaleString()}`, session.cwdDisplay]}
-				badge={
-					(pilot || workspace) && (
-						<RowBadges>
-							{pilot && <PilotChip pilot={pilot} />}
-							{workspace}
-						</RowBadges>
-					)
-				}
+				lead={pilot && <PilotMark pilot={pilot} />}
+				badge={workspace}
 				facts={sessionFacts([session.source !== "omp" && SOURCE_LABELS[session.source]])}
 				when={session.modifiedAt}
 				dot={
@@ -403,10 +398,10 @@ export const HostRow = memo(function HostRow({ session: host, pinned, placement,
 					view={view}
 					label={label}
 					details={details}
+					lead={pilot && <PilotMark pilot={pilot} />}
 					badge={
 						<RowBadges>
 							<RunningJobs instanceId={host.instanceId} />
-							{pilot && <PilotChip pilot={pilot} />}
 							{awaitsCi(host) && host.scheduledCheck?.kind === "pull-request" && <WatchedChecksCount prs={host.scheduledCheck.prs} />}
 							{isPrivate && <PrivateChip />}
 							{workspace}
