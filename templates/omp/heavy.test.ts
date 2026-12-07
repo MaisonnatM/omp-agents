@@ -1,5 +1,5 @@
 import { afterEach, expect, setDefaultTimeout, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
@@ -152,7 +152,7 @@ function listen(stream: ReadableStream<Uint8Array>) {
 	return { said, all };
 }
 
-test("a heavy command waits while another holds the only slot and names it, then runs a nested one in its slot, whose exit status passes through", async () => {
+test("a heavy command waits while another holds the only slot, names it, and keeps a wait file meanwhile, then runs a nested one in its slot, whose exit status passes through", async () => {
 	const dir = scratch();
 	// The holder keeps its slot until the test closes its input, so no timing decides who runs first.
 	const holder = Bun.spawn(["python3", HEAVY, "echo started; read hold; exit 0"], { env: heavyEnv(dir, 1), stdin: "pipe", stdout: "pipe", stderr: "pipe" });
@@ -160,8 +160,13 @@ test("a heavy command waits while another holds the only slot and names it, then
 	const waiter = Bun.spawn(["python3", HEAVY, `python3 '${HEAVY}' sh -c 'exit 3'`], { env: heavyEnv(dir, 1), stderr: "pipe" });
 	const stderr = listen(waiter.stderr);
 	await stderr.said("heavy: queued, all 1 heavy slots are busy");
+	const waitFile = join(dir, "slots", `wait-${waiter.pid}`);
+	// heavy.py is a separate process that signals nothing when it writes the file, so the test polls the disk while the holder keeps the slot.
+	while (!existsSync(waitFile)) await Bun.sleep(20);
+	expect(JSON.parse(readFileSync(waitFile, "utf8"))).toEqual({ label: expect.stringContaining("sh -c 'exit 3'"), since: expect.any(Number), why: "all 1 heavy slots are busy", foreground: false });
 	holder.stdin.end();
 	expect(await Promise.all([holder.exited, waiter.exited])).toEqual([0, 3]);
+	expect(existsSync(waitFile)).toBe(false);
 	const waited = await stderr.all;
 	expect(waited).toMatch(/slot 1: pid \d+: echo started; read hold/);
 	expect(waited).toContain("heavy: got slot 1 after");

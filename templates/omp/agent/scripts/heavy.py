@@ -7,7 +7,10 @@ Usage: heavy.py COMMAND [ARG ...]
 Every omp session on this computer shares the slots, so at most OMP_HEAVY_SLOTS heavy commands run at once,
 by default a third of the CPU cores and at least 1. A slot is an flock on a file in OMP_HEAVY_DIR, by default
 /tmp/omp-heavy-<uid>; the kernel releases it when this process ends, however it ends, so no slot goes stale.
-A waiter says once on stderr that it is queued and why, and again when it gets a slot.
+A waiter says once on stderr that it is queued and why, and again when it gets a slot. While it waits it also keeps
+a wait-<pid> file in OMP_HEAVY_DIR, one JSON object with its command, since when it waits in epoch milliseconds,
+why, and whether it runs as foreground, which the dashboard's Resources page lists; it removes the file once it holds
+a slot or stops waiting.
 Memory narrows the slots too: under memory warn, or while macOS reads back SWAPIN_WARN_RATE pages a second or more
 from swap, one runs at a time; under critical or with less than OMP_HEAVY_MIN_FREE_GB (2) available none starts.
 OMP_HEAVY_SWAPIN_FILE names a file whose number stands in for that rate, for tests. Vitest gets the cores divided
@@ -193,37 +196,53 @@ def acquire(directory: str, slots: int, label: str, foreground: bool) -> tuple[i
     ceiling = None if foreground else load_ceiling()
     load_file = os.environ.get("OMP_HEAVY_LOAD_FILE")
     queued_at = None
-    while True:
-        allowed, reason, pressure = memory_slots(slots)
-        load_now = load(load_file) if ceiling is not None and allowed else None
-        busy: set[int] = set()
+    since = 0
+    wait_file = os.path.join(directory, f"wait-{os.getpid()}")
+    written = None
+    try:
         while True:
-            index, why = decide(slots, busy, allowed, reason, foreground, load_now, ceiling)
-            if index is None:
-                break
-            fd = fds[index]
+            allowed, reason, pressure = memory_slots(slots)
+            load_now = load(load_file) if ceiling is not None and allowed else None
+            busy: set[int] = set()
+            while True:
+                index, why = decide(slots, busy, allowed, reason, foreground, load_now, ceiling)
+                if index is None:
+                    break
+                fd = fds[index]
+                try:
+                    fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                except BlockingIOError:
+                    busy.add(index)
+                    continue
+                for other in fds:
+                    if other != fd:
+                        os.close(other)
+                os.ftruncate(fd, 0)
+                os.pwrite(fd, f"pid {os.getpid()}: {label}\n".encode(), 0)
+                if queued_at is not None:
+                    waited = round(time.monotonic() - queued_at)
+                    print(f"heavy: got slot {index + 1} after {waited}s, running {label}", file=sys.stderr, flush=True)
+                return index, fd, pressure
+            if queued_at is None:
+                queued_at = time.monotonic()
+                since = round(time.time() * 1000)
+                print(
+                    f"heavy: queued, {why}; {label} starts when one frees:\n{holders(directory, slots)}",
+                    file=sys.stderr,
+                    flush=True,
+                )
+            if why != written:
+                with open(f"{wait_file}.tmp", "w", encoding="utf-8") as file:
+                    json.dump({"label": label, "since": since, "why": why, "foreground": foreground}, file)
+                os.replace(f"{wait_file}.tmp", wait_file)
+                written = why
+            time.sleep(POLL_SECONDS)
+    finally:
+        if written is not None:
             try:
-                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            except BlockingIOError:
-                busy.add(index)
-                continue
-            for other in fds:
-                if other != fd:
-                    os.close(other)
-            os.ftruncate(fd, 0)
-            os.pwrite(fd, f"pid {os.getpid()}: {label}\n".encode(), 0)
-            if queued_at is not None:
-                waited = round(time.monotonic() - queued_at)
-                print(f"heavy: got slot {index + 1} after {waited}s, running {label}", file=sys.stderr, flush=True)
-            return index, fd, pressure
-        if queued_at is None:
-            queued_at = time.monotonic()
-            print(
-                f"heavy: queued, {why}; {label} starts when one frees:\n{holders(directory, slots)}",
-                file=sys.stderr,
-                flush=True,
-            )
-        time.sleep(POLL_SECONDS)
+                os.unlink(wait_file)
+            except OSError:
+                pass
 
 
 def is_foreground(directory: str) -> bool:

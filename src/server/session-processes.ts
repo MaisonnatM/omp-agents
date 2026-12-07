@@ -267,7 +267,7 @@ export class SessionProcessWatch {
 	}
 
 	/** The memory and load readings, who holds memory, what pressure stops next, the automatic stops, and why unattended work waits, from a sample under {@link LIST_REUSE_MS} old. */
-	view(): Promise<Omit<ResourcesView, "waiting">> {
+	view(): Promise<Omit<ResourcesView, "waiting" | "heavy">> {
 		const asked = this.#deps.now();
 		return this.#lane.run(async () => {
 			const last = this.#last;
