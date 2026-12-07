@@ -90,7 +90,7 @@ export const PROJECTS_PAGE: StoredPageModule<"projects", ProjectsRoute, ProjectL
 		],
 	},
 	controls: [
-		{ id: "projects.new", label: "Projects New project button, on the page or the sidebar", area: "Projects" },
+		{ id: "projects.new", label: "Projects New project button", area: "Projects" },
 		{ id: "projects.open", label: "Projects project row or sidebar folder", area: "Projects" },
 		{ id: "projects.name", label: "Project name field", area: "Projects" },
 		{ id: "projects.goal", label: "Project goal field", area: "Projects" },

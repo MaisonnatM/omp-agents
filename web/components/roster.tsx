@@ -1,5 +1,5 @@
 /** The left sidebar's roster: the Workspaces section, whose label picks the workspace, and its search, then the pinned sessions, each workspace's projects and sessions, and the past ones. */
-import { IconArrowLoopDownLeft, IconArrowsRepeat, IconCalendarClock, IconDotGrid1x3Horizontal, IconFlag1, IconFolder1, IconFolderOpen, IconImac, IconLoader, IconMagnifyingGlass, IconPin, IconPlusSmall } from "central-icons";
+import { IconArrowLoopDownLeft, IconArrowsRepeat, IconCalendarClock, IconChevronDownSmall, IconDotGrid1x3Horizontal, IconFlag1, IconFolder1, IconFolderOpen, IconImac, IconLoader, IconMagnifyingGlass, IconPin, IconPlusSmall } from "central-icons";
 import { type ReactNode, useContext, useMemo, useState } from "react";
 import { awaitsScheduled, type EndCause, type PastSession, type RosterHost, stopOf, type View } from "../../src/shared/sessions";
 import type { Workspace } from "../../src/shared/workspaces";
@@ -21,9 +21,7 @@ import { HostRow, PastRow, RemoteHostRow } from "./session-row";
 import { useMinute } from "../use-minute";
 import { StatusDot } from "./status-dot";
 import { activityControl } from "../activity";
-import { useModulesOff } from "../modules-off";
 import { hashForProject } from "../routing";
-import { createProject } from "./projects/new-project";
 import { isUnread, useSeenProjects } from "./projects/seen";
 import { SidebarOpen } from "./sidebar-panel";
 import { SidebarSearch } from "./sidebar-search";
@@ -150,21 +148,20 @@ interface WorkspaceFolderProps {
 
 /** A workspace in the roster: a folder of its projects and session rows, or with none its name alone. Folded, its label shows the most urgent status of its sessions. */
 function WorkspaceFolder({ folder: { group, rows }, name, open, onOpenChange, projects, projectCount, children }: WorkspaceFolderProps) {
-	const { changeModule } = useDashboardActions();
-	const [modulesOff] = useModulesOff();
+	const { openNewSession } = useDashboardActions();
 	const { waiting, rollup } = groupAttention(group.hosts);
 	const filled = rows + projectCount > 0;
-	const newProject = modulesOff.has("projects") ? undefined : (
+	const newSession = (
 		<SidebarGroupActions className="top-0.5 opacity-0 group-hover/workspace:opacity-100 focus-within:opacity-100">
-			<Tooltip content={`New project in ${name}`} side="right">
-				<SidebarGroupAction aria-label={`New project in ${name}`} {...activityControl("projects.new")} onClick={() => createProject(changeModule, group.workspace.cwd)}>
+			<Tooltip content={`New session in ${name}`} side="right">
+				<SidebarGroupAction aria-label={`New session in ${name}`} onClick={() => openNewSession({ cwd: group.workspace.cwd })}>
 					<IconPlusSmall />
 				</SidebarGroupAction>
 			</Tooltip>
 		</SidebarGroupActions>
 	);
 	return (
-		<SidebarGroup className="group/workspace py-0" collapsible={filled} open={open} onOpenChange={onOpenChange} headerActions={newProject}>
+		<SidebarGroup className="group/workspace py-0" collapsible={filled} open={open} onOpenChange={onOpenChange} headerActions={newSession}>
 			<SidebarGroupLabel icon={filled && open ? IconFolderOpen : IconFolder1} className="h-7 text-[13px] text-foreground/85 hover:text-foreground">
 				<Tooltip content={group.workspace.cwdDisplay} side="right">
 					<span className="min-w-0 truncate">{name}</span>
@@ -231,33 +228,54 @@ interface ProjectFolderProps {
 	current: boolean;
 	/** Its log has lines you have not seen on its page. */
 	unread: boolean;
+	/** The folder shows its rows; you fold it with the button before its name. */
+	open: boolean;
+	onOpenChange: () => void;
 	/** The project's session rows, in order. */
 	children: ReactNode;
 }
 
-/** A project in the roster: its name, which opens its page, with a dot for new log lines, over its session rows; it sits in its workspace's folder. */
-function ProjectFolder({ group: { project, hosts, past }, current, unread, children }: ProjectFolderProps) {
+/**
+ * A project in the roster: its name, which opens its page, with a dot for new log lines, over its session rows; it sits in its workspace's folder.
+ * Its flag turns into a chevron on hover and folds the rows, so the name keeps opening the page.
+ */
+function ProjectFolder({ group: { project, hosts, past }, current, unread, open, onOpenChange, children }: ProjectFolderProps) {
 	const waiting = hosts.filter(needsYou).length;
 	const rows = hosts.length + past.length;
 	return (
 		<SidebarGroup className="p-0">
-			<SidebarGroupLabel
-				icon={IconFlag1}
-				render={<a href={hashForProject(project.id)} aria-current={current ? "page" : undefined} {...activityControl("projects.open")} />}
-				className={cn("h-7 rounded-md text-[13px] text-foreground/85 hover:bg-sidebar-accent hover:text-foreground", current && "bg-sidebar-accent font-medium text-foreground")}
-			>
-				<Tooltip content={project.goal || project.name} side="right">
-					<span className="min-w-0 truncate">{project.name}</span>
-				</Tooltip>
-				{unread && (
-					<>
-						<span className="size-1.5 shrink-0 rounded-full bg-primary" aria-hidden />
-						<span className="sr-only">, new activity</span>
-					</>
+			<div className="group/project relative">
+				<SidebarGroupLabel
+					render={<a href={hashForProject(project.id)} aria-current={current ? "page" : undefined} {...activityControl("projects.open")} />}
+					className={cn("h-7 rounded-md pl-8 text-[13px] text-foreground/85 hover:bg-sidebar-accent hover:text-foreground", current && "bg-sidebar-accent font-medium text-foreground")}
+				>
+					<Tooltip content={project.goal || project.name} side="right">
+						<span className="min-w-0 truncate">{project.name}</span>
+					</Tooltip>
+					{unread && (
+						<>
+							<span className="size-1.5 shrink-0 rounded-full bg-primary" aria-hidden />
+							<span className="sr-only">, new activity</span>
+						</>
+					)}
+					<WaitingPill count={waiting} />
+				</SidebarGroupLabel>
+				{rows > 0 ? (
+					<button
+						type="button"
+						aria-label={`${open ? "Fold" : "Unfold"} ${project.name}`}
+						aria-expanded={open}
+						onClick={onOpenChange}
+						className="absolute top-0.5 left-1 flex size-6 items-center justify-center rounded-md text-muted-foreground/70 outline-none hover:text-foreground focus-visible:ring-1 focus-visible:ring-[color:var(--focus-ring)]"
+					>
+						{open && <IconFlag1 aria-hidden className="size-3.5 group-hover/project:hidden group-has-[button:focus-visible]/project:hidden" />}
+						<IconChevronDownSmall aria-hidden className={cn("size-3.5", open ? "hidden group-hover/project:block group-has-[button:focus-visible]/project:block" : "-rotate-90")} />
+					</button>
+				) : (
+					<IconFlag1 aria-hidden className="pointer-events-none absolute top-[7px] left-[9px] size-3.5 text-muted-foreground/70" />
 				)}
-				<WaitingPill count={waiting} />
-			</SidebarGroupLabel>
-			{rows > 0 && (
+			</div>
+			{rows > 0 && open && (
 				<SidebarMenu aria-label={`omp sessions in ${project.name}`} className="ml-[15px] w-auto gap-px border-l border-border pl-1">
 					{children}
 				</SidebarMenu>
@@ -392,7 +410,14 @@ export function Roster({ workspaces, hosts, lists, projects, pinnedIds, groups, 
 			return "instanceId" in session ? hostRow(session, isPinned, badged, pilot) : pastRow(session, isPinned, badged, pilot);
 		};
 		return (
-			<ProjectFolder key={group.project.id} group={group} current={group.project.id === projectOpen} unread={group.project.id !== projectOpen && isUnread(group.project, seen)}>
+			<ProjectFolder
+				key={group.project.id}
+				group={group}
+				current={group.project.id === projectOpen}
+				unread={group.project.id !== projectOpen && isUnread(group.project, seen)}
+				open={!collapsed.has(`project:${group.project.id}`)}
+				onOpenChange={() => toggleGroup(`project:${group.project.id}`)}
+			>
 				{projectRows(group).map(row)}
 			</ProjectFolder>
 		);
