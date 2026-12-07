@@ -339,9 +339,14 @@ describe("a session in a linked worktree", () => {
 	const inMain = fromPartial<RosterHost>({ instanceId: "i-m", sessionId: "m", cwd: "/code/app", cwdDisplay: "~/code/app", workspace: null, startedAt: 1, agents: [] });
 
 	test("counts in its repository's workspace, which lists it, while its directory is no workspace", () => {
-		expect(listWorkspaces([inWorktree], [], [])).toEqual([app]);
+		expect(listWorkspaces([inWorktree], [], [], [])).toEqual([app]);
 		expect(ids(sidebarSessions([inWorktree, inMain], [], "/code/app", new Set()).running)).toEqual(["w", "m"]);
 		expect(defaultCwd({ kind: "live", instanceId: "i-w", agentId: null }, [inWorktree], [], { workspace: "/code/app" })).toBe("~/code/app");
+	});
+
+	test("lists the workspaces put in order first, in that order, and the others after as sessions give them", () => {
+		const [a, b, c] = ["a", "b", "c"].map(name => ({ cwd: `/code/${name}`, cwdDisplay: `~/code/${name}` }));
+		expect(listWorkspaces([], [], [a!, b!, c!], ["/code/c", "/code/gone", "/code/a"])).toEqual([c, a, b]);
 	});
 
 	test("leaves the lists with its hidden workspace", () => {

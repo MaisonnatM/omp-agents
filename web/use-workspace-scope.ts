@@ -45,9 +45,10 @@ export interface WorkspaceScope extends WindowScope {
 export function useWorkspaceScope(state: DashboardState): WorkspaceScope {
 	const hiddenCwds = useMemo(() => new Set(state.workspaceList.hidden.map(hidden => hidden.cwd)), [state.workspaceList.hidden]);
 	const visible = useMemo(() => discoverableSessions(state.hosts, state.past, hiddenCwds), [state.hosts, state.past, hiddenCwds]);
+	const order = useMemo(() => state.workspaceList.order.map(({ cwd }) => cwd), [state.workspaceList.order]);
 	const workspaces = useMemo(
-		() => listWorkspaces(visible.hosts, visible.past, state.workspaceList.added.filter(added => !hiddenCwds.has(added.cwd))),
-		[visible, state.workspaceList.added, hiddenCwds],
+		() => listWorkspaces(visible.hosts, visible.past, state.workspaceList.added.filter(added => !hiddenCwds.has(added.cwd)), order),
+		[visible, state.workspaceList.added, hiddenCwds, order],
 	);
 	const [workspace, pickWorkspace] = useSelectedWorkspace(workspaces);
 	// Until the sessions are listed, the saved workspace reads as all workspaces.

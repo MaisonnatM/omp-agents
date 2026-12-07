@@ -8,7 +8,7 @@ import { SOCKET_PROTOCOL, SOCKET_TOKEN_PREFIX } from "../shared/access";
 import { type MachineState, machineRefusal, remoteId } from "../shared/machines";
 import type { ClientMsg } from "../shared/protocol";
 import type { RosterHost, RowMachine } from "../shared/sessions";
-import type { Workspace, WorkspaceList } from "../shared/workspaces";
+import { inOrder, type Workspace, type WorkspaceList } from "../shared/workspaces";
 import { parseRemoteHost } from "./remote-host";
 
 /** How long a connect waits for the machine's first frame, a relayed request for its `done`, and a fetch of its media for an answer. */
@@ -57,7 +57,7 @@ export class MachineLink {
 	/** The `watch` the relay last sent, which every connect sends again. */
 	#watch: Extract<ClientMsg, { t: "watch" }> | null = null;
 	/** The workspaces the machine last listed, added and hidden, in its own paths. */
-	#workspaces: WorkspaceList<Workspace> = { added: [], hidden: [] };
+	#workspaces: WorkspaceList<Workspace> = { added: [], hidden: [], order: [] };
 	/** The relayed requests the machine has not answered, by the `ack` this link gave each. */
 	readonly #pending = new Map<number, { settled: PromiseWithResolvers<void>; timer: Timer }>();
 	#nextAck = 1;
@@ -100,12 +100,15 @@ export class MachineLink {
 		return this.#rows;
 	}
 
-	/** The directories a new session on the machine may start in: those its sessions run in, then the workspaces it lists, less the hidden ones. */
+	/** The directories a new session on the machine may start in: those its sessions run in, then the workspaces it lists, less the hidden ones, in the order it puts them. */
 	workspaces(): Workspace[] {
 		const hidden = new Set(this.#workspaces.hidden.map(entry => entry.cwd));
 		const listed = new Map<string, Workspace>();
 		for (const { cwd, cwdDisplay } of [...this.#hosts.values(), ...this.#workspaces.added]) if (!hidden.has(cwd) && !listed.has(cwd)) listed.set(cwd, { cwd, cwdDisplay });
-		return [...listed.values()];
+		return inOrder(
+			[...listed.values()],
+			this.#workspaces.order.map(entry => entry.cwd),
+		);
 	}
 
 	rename(name: string): void {
@@ -234,7 +237,7 @@ export class MachineLink {
 		}
 		if (frame.t === "workspaces") {
 			const { list } = frame;
-			if (isObject(list) && isWorkspaces(list.added) && isWorkspaces(list.hidden)) this.#workspaces = { added: list.added, hidden: list.hidden };
+			if (isObject(list) && isWorkspaces(list.added) && isWorkspaces(list.hidden)) this.#workspaces = { added: list.added, hidden: list.hidden, order: isWorkspaces(list.order) ? list.order : [] };
 			return;
 		}
 		if (frame.t !== "roster") {

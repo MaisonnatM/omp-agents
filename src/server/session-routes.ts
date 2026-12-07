@@ -163,10 +163,10 @@ export function sessionRoutes({ get, write }: RouteKit, env: SessionRoutesEnv): 
 		});
 	});
 
-	/** `PUT /api/workspaces` `{ op, cwd }`: add a directory as a workspace, creating it first with `{ op: "add", cwd, create: true }`, or hide or show one. */
+	/** `PUT /api/workspaces` `{ op, cwd }`: add a directory as a workspace, creating it first with `{ op: "add", cwd, create: true }`, or hide or show one; `{ op: "order", cwds }` puts them in order. */
 	const workspaceChange = write(
 		async (body): Promise<WorkspaceChange | Response> => {
-			const change = checked(parseWorkspaceChange(body), "Expected { op, cwd } with op add, hide, or show");
+			const change = checked(parseWorkspaceChange(body), "Expected { op, cwd } with op add, hide, or show, or { op: order, cwds }");
 			if (change instanceof Response) return change;
 			if (change.op !== "add") return change;
 			const cwd = isObject(body) && body.create === true ? await createdDirectoryOf(change.cwd) : await directoryOf(change.cwd);

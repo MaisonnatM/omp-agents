@@ -5,6 +5,7 @@ The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-12-07
 
+- Settings › Workspaces now lets you change the order of your workspaces: drag one, or use its up and down arrows. The workspace picker and the directory pickers list them in that order, and so does the sidebar, which still shows workspaces with sessions first.
 - Behind the scenes: tested with omp 19.4.8.
 - A project's Pilot and its step sessions now ship every pull request through the ship workflow, with its reviews and ready gate, instead of opening, marking ready, or merging it on their own.
 - Behind the scenes: while the computer is short of memory and keeps reading data back from its swap, builds and test runs from all sessions now go one at a time instead of four, so they stop slowing each other down.

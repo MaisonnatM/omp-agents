@@ -6,9 +6,11 @@ import { applyWorkspace, NO_WORKSPACES, type WorkspaceChange, type WorkspaceList
 
 const isPaths = (value: unknown): value is string[] => Array.isArray(value) && value.every(entry => typeof entry === "string" && entry.startsWith("/"));
 
-/** The list `value` holds; a `personal` list an older version wrote is dropped. */
+/** The list `value` holds; a `personal` list an older version wrote is dropped, and a list from before the order gets none. */
 function parseWorkspaces(value: unknown): WorkspaceList | null {
-	return isObject(value) && isPaths(value.added) && isPaths(value.hidden) ? { added: value.added, hidden: value.hidden } : null;
+	if (!isObject(value) || !isPaths(value.added) || !isPaths(value.hidden)) return null;
+	if (value.order === undefined) return { added: value.added, hidden: value.hidden, order: [] };
+	return isPaths(value.order) ? { added: value.added, hidden: value.hidden, order: value.order } : null;
 }
 
 /** Whether the file at `path` holds a workspace list. */
