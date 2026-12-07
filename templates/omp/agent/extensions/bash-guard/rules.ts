@@ -2,7 +2,7 @@
 // A push to the target of a repository that lands through `land` is `land/gate.ts`'s; these fill the gaps around it.
 import { execFileSync } from "node:child_process";
 import { configAt } from "../land/gate";
-import { located, parse, positionals, program, split, within } from "../shell/commands";
+import { located, positionals, program, split, within } from "../shell/commands";
 
 /** Why a call may not run; `ask` holds the question when the user may still allow it. */
 export interface Verdict {
@@ -20,7 +20,7 @@ function output(command: string, args: string[]): string {
 
 /** The verdict on a bash line run from `cwd`, or `undefined` when it may run. */
 export function checkBash(line: string, cwd: string | null): Verdict | undefined {
-	return secretRead(line) ?? skippedHooks(line, cwd) ?? defaultPort(line) ?? dashboardKill(line) ?? forcePushMain(line, cwd) ?? scriptEdit(line) ?? sourceRead(line);
+	return secretRead(line) ?? skippedHooks(line, cwd) ?? defaultPort(line) ?? dashboardKill(line) ?? forcePushMain(line, cwd) ?? scriptEdit(line);
 }
 
 /** The verdict on an `eval` cell's `code`, or `undefined` when it may run. */
@@ -372,27 +372,4 @@ function scriptEdit(line: string): Verdict | undefined {
 		return { reason: SCRIPT_EDIT_REASON };
 	}
 	if (/\bpython3?\b/.test(line)) return scriptRewrite(line);
-}
-
-// --- Source reads -------------------------------------------------------------------------------------------------
-
-const SOURCE_READ_REASON =
-	"Read a source file with the `read` tool, not `cat`, `head`, `tail`, or `sed -n`: `read` returns the `[path#tag]` header `edit` needs, so no tag gets guessed, takes a range such as `file.ts:50-120`, and folds a large file to its declarations. For several files, send one `read` per file in the same response. Piping a file into another command, or redirecting it to a file, stays allowed.";
-
-/** Commands that print a file to the agent. */
-const PRINTERS: Record<string, true> = { cat: true, bat: true, head: true, tail: true, nl: true, less: true, more: true };
-/** Files `read` shows better than a shell print: code, docs, and config. */
-const SOURCE = /\.(?:[cm]?[jt]sx?|pyi?|mdx?|astro|svelte|vue|s?css|html|go|rs|rb|java|kt|swift|sql|sh|ya?ml|toml|json)$/i;
-/** A redirection of standard output to a file. */
-const STDOUT_REDIRECT = /^(?:1?>|&>)/;
-
-/** A print of a source file outside the scratch directories whose output reaches the agent, neither piped nor redirected. */
-function sourceRead(line: string): Verdict | undefined {
-	for (const { words, piped } of parse(line)) {
-		if (piped) continue;
-		const [name, ...args] = program(words).words;
-		if (name === undefined || args.some(a => STDOUT_REDIRECT.test(a))) continue;
-		const prints = Object.hasOwn(PRINTERS, name) || (name === "sed" && args.includes("-n") && !args.some(a => a === "--in-place" || /^-[a-zA-Z]*i/.test(a)));
-		if (prints && positionals(args).some(a => SOURCE.test(a) && !SCRATCH.test(a))) return { reason: SOURCE_READ_REASON };
-	}
 }
