@@ -8,8 +8,11 @@ import { dirname, join } from "node:path";
 import { atomicWriteTextSync } from "../fs";
 import { errorText } from "../json";
 
-/** The focus file of the server on `port`, in `heavy.py`'s directory: `OMP_HEAVY_DIR`, by default `/tmp/omp-heavy-<uid>`. */
-export const focusFile = (port: number): string => join(process.env.OMP_HEAVY_DIR || `/tmp/omp-heavy-${process.getuid?.()}`, `focused-${port}`);
+/** `heavy.py`'s directory: `OMP_HEAVY_DIR`, by default `/tmp/omp-heavy-<uid>`. */
+export const heavyDir = (): string => process.env.OMP_HEAVY_DIR || `/tmp/omp-heavy-${process.getuid?.()}`;
+
+/** The focus file of the server on `port`, in {@link heavyDir}. */
+export const focusFile = (port: number): string => join(heavyDir(), `focused-${port}`);
 
 export class HeavyFocus {
 	readonly #path: string;

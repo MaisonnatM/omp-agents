@@ -1,6 +1,6 @@
-/** Settings › Resources: this Mac's memory and load now and over the last day, the unattended work that waits for them, who holds memory with a stop for each, what stops next under pressure, and the automatic stops. */
+/** Settings › Resources: this Mac's memory and load now and over the last day, the unattended work and heavy commands that wait for them, who holds memory with a stop for each, what stops next under pressure, and the automatic stops. */
 import { lazy, Suspense } from "react";
-import { type AutoStop, type Footprint, LOAD_HOLD_PER_CORE, type LadderEntry, type LoadReading, type MemoryReading, type WaitingWork } from "../../../src/shared/resources";
+import { type AutoStop, type Footprint, type HeavyQueue, LOAD_HOLD_PER_CORE, type LadderEntry, type LoadReading, type MemoryReading, type WaitingWork } from "../../../src/shared/resources";
 import { Button } from "@/components/ui/button";
 import { age, formatBytes } from "../../labels";
 import { ownerKey, ownerKind, ownerName, PRESSURE_LABEL, PRESSURE_TONE, resourceHistoryStore, resourcesStore, stopOwner } from "../../resources";
@@ -75,6 +75,30 @@ function Waiting({ holds, waiting }: { holds: string | null; waiting: WaitingWor
 							<RowHead className="max-w-80 truncate" tooltip={work.label}>{work.label}</RowHead>
 							<Text muted>{WAITING_LABEL[work.kind]}</Text>
 							<Count tooltip={`Due ${new Date(work.since).toLocaleString()}`}>{age(work.since)}</Count>
+						</tr>
+					))}
+				</Table>
+			)}
+		</Section>
+	);
+}
+
+function HeavyCommands({ heavy }: { heavy: HeavyQueue }) {
+	const rows = [
+		...heavy.running.map(run => ({ key: `run:${run.pid}`, label: run.label, status: `Runs in slot ${run.slot}`, since: run.since, muted: false })),
+		...heavy.waiting.map(wait => ({ key: `wait:${wait.pid}`, label: wait.label, status: `Waits: ${wait.why}${wait.foreground ? ", a person waits on it" : ""}`, since: wait.since, muted: true })),
+	];
+	return (
+		<Section title="Heavy commands" meta="Builds, test suites, and browser runs that sessions start through heavy.py share a few slots; the rest wait for one.">
+			{rows.length === 0 ? (
+				<p className="text-sm text-muted-foreground">No heavy command runs or waits.</p>
+			) : (
+				<Table label="Heavy commands that run or wait" columns={["Command", "Status", "For"]} textColumns={2}>
+					{rows.map(row => (
+						<tr key={row.key}>
+							<RowHead className="max-w-96 truncate font-mono text-xs" tooltip={row.label}>{row.label}</RowHead>
+							<Text muted={row.muted}>{row.status}</Text>
+							<Count tooltip={`Since ${new Date(row.since).toLocaleString()}`}>{age(row.since)}</Count>
 						</tr>
 					))}
 				</Table>
@@ -191,6 +215,7 @@ export function ResourcesTab({ active }: { active: boolean }) {
 			<Now reading={view?.reading ?? null} load={view?.load ?? null} />
 			{error && <ErrorText>Cannot read memory. {error}</ErrorText>}
 			<Waiting holds={view?.holds ?? null} waiting={view?.waiting ?? []} />
+			<HeavyCommands heavy={view?.heavy ?? { running: [], waiting: [] }} />
 			<History active={active} />
 			<Footprints footprints={view?.footprints ?? []} />
 			<Ladder ladder={view?.ladder ?? []} />

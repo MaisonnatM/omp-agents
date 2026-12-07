@@ -87,6 +87,35 @@ export interface ResourcesView {
 	holds: string | null;
 	/** The unattended work that waits, oldest first; empty while nothing holds it. */
 	waiting: WaitingWork[];
+	/** The heavy commands `heavy.py` runs or queues on this computer, whoever started them. */
+	heavy: HeavyQueue;
+}
+
+/** A heavy command that holds one of `heavy.py`'s slots. */
+export interface HeavyRun {
+	pid: number;
+	/** The slot it holds, counted from 1. */
+	slot: number;
+	label: string;
+	/** When it took the slot. */
+	since: number;
+}
+
+/** A heavy command that waits for a slot. */
+export interface HeavyWait {
+	pid: number;
+	label: string;
+	since: number;
+	/** Why it waits, as `heavy.py` says it on stderr. */
+	why: string;
+	/** Whether a person waits on it, so it skips the load wait and may take the reserved slot. */
+	foreground: boolean;
+}
+
+/** `heavy.py`'s slots now: the commands that hold one, by slot, and those that wait, oldest first. */
+export interface HeavyQueue {
+	running: HeavyRun[];
+	waiting: HeavyWait[];
 }
 
 /** One minute of history: the reading, the memory each owner class held, and the Jetsam events since the last sample. */
