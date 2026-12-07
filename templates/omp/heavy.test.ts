@@ -168,3 +168,55 @@ test.if(process.platform === "darwin")("OMP_HEAVY_QOS=default and a git command 
 	expect(await darwinBackground([PROBE], { OMP_HEAVY_QOS: "default" })).toBe("0");
 	expect(await darwinBackground([`git --version > /dev/null && ${PROBE}`])).toBe("0");
 });
+
+test.if(process.platform === "darwin")("a vitest command runs at utility priority, not background", async () => {
+	expect(await darwinBackground([`true vitest && ${PROBE}`])).toBe("0");
+});
+
+/**
+ * A project whose fake `vitest` fails `files` when run on all of them, writing vitest's results cache as it goes,
+ * and run on one file exits with the status `alone` holds for it.
+ */
+function vitestProject(files: string[], alone: Record<string, number>): string {
+	const dir = scratch();
+	const bin = join(dir, "node_modules", ".bin");
+	mkdirSync(bin, { recursive: true });
+	const fake = `#!/usr/bin/env python3
+import json, os, sys, time
+files, alone = ${JSON.stringify(files)}, ${JSON.stringify(alone)}
+name = sys.argv[-1]
+if name in alone:
+    sys.exit(alone[name])
+os.makedirs("node_modules/.vite/vitest/hash", exist_ok=True)
+results = {f: {"failed": True, "duration": 1, "lastRun": time.time() * 1000} for f in files}
+json.dump({"version": 1, "projects": {"dom": {"files": results}}}, open("node_modules/.vite/vitest/hash/results.json", "w"))
+sys.exit(1)
+`;
+	writeFileSync(join(bin, "vitest"), fake, { mode: 0o755 });
+	return dir;
+}
+
+async function heavyVitest(dir: string): Promise<{ status: number; stderr: string }> {
+	const child = Bun.spawn(["python3", HEAVY, "npx vitest run all"], { cwd: dir, env: heavyEnv(dir, 1), stderr: "pipe" });
+	const status = await child.exited;
+	return { status, stderr: await new Response(child.stderr).text() };
+}
+
+test("a vitest run whose failed files all pass alone exits 0 and names them", async () => {
+	const { status, stderr } = await heavyVitest(vitestProject(["a.test.tsx", "b.test.tsx"], { "a.test.tsx": 0, "b.test.tsx": 0 }));
+	expect(status).toBe(0);
+	expect(stderr).toContain("failures came from load: a.test.tsx, b.test.tsx");
+});
+
+test("a vitest run keeps its failure when a failed file also fails alone", async () => {
+	const { status, stderr } = await heavyVitest(vitestProject(["a.test.tsx", "b.test.tsx"], { "a.test.tsx": 0, "b.test.tsx": 1 }));
+	expect(status).toBe(1);
+	expect(stderr).toContain("b.test.tsx alone: failed");
+});
+
+test("a vitest run failing in more than five files reruns none of them", async () => {
+	const files = ["1", "2", "3", "4", "5", "6"].map((n) => `${n}.test.tsx`);
+	const { status, stderr } = await heavyVitest(vitestProject(files, Object.fromEntries(files.map((f) => [f, 0]))));
+	expect(status).toBe(1);
+	expect(stderr).not.toContain("rerunning");
+});
