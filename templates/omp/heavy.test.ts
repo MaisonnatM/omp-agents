@@ -1,10 +1,14 @@
-import { afterEach, expect, test } from "bun:test";
+import { afterEach, expect, setDefaultTimeout, test } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 const HEAVY = join(import.meta.dir, "agent", "scripts", "heavy.py");
 const dirs: string[] = [];
+
+// Each test spawns several python3 and npx processes, and two hold a slot 5 s then queue 1 s more: bun's default
+// 5 s per test fails them on a busy computer. The land check runs with the same 20 s.
+setDefaultTimeout(20_000);
 
 afterEach(() => {
 	for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
