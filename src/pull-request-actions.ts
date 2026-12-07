@@ -46,9 +46,14 @@ const CONFLICT_STEPS =
 /** How a session that repairs the PR's branch ends: by itself once the repair is pushed, open while something waits on the user. */
 const END_WHEN_DONE = "Once that is done, end this session with the `end_session` tool, then give your final reply. If anything is left for the user, such as a failure you could not fix or a push that failed, leave the session open and say what.";
 
-/** How a session that repairs the PR's branch records each kind of work with the ship workflow, in the order it does them. */
+/**
+ * How a session that repairs the PR's branch records each kind of work with the ship workflow, in the order it does them.
+ * `ship_stage` refuses live work on a draft, so a draft's prompt asks for no call: it cost 100 refusals in one week.
+ */
 const shipWork = (pr: PullRequestSummary, ...work: ("rebase" | "fix_comments" | "fix_ci" | "reply_needed")[]): string =>
-	`Record the work with the ship workflow: call \`ship_stage({repo:"${pr.owner}/${pr.repo}", pr:${pr.number}, stage:"${work[0]}"})\` before you start${work.slice(1).map(stage => `, \`ship_stage({stage:"${stage}"})\` before that next step`).join("")}, and \`ship_stage({stage:"live"})\` after you push. While the PR is a draft it records nothing and says so; skip those calls then.`;
+	pr.state === "draft"
+		? "The PR is a draft, so do not call `ship_stage`: it records no live work on a draft."
+		: `Record the work with the ship workflow: call \`ship_stage({repo:"${pr.owner}/${pr.repo}", pr:${pr.number}, stage:"${work[0]}"})\` before you start${work.slice(1).map(stage => `, \`ship_stage({stage:"${stage}"})\` before that next step`).join("")}, and \`ship_stage({stage:"live"})\` after you push.`;
 
 /** How a session runs the thermo-nuclear review of `pr`: on the `plan` role, through the kit's reviewer agent. */
 const thermonuclear = (pr: PullRequestSummary): string =>
