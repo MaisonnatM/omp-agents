@@ -31,6 +31,8 @@ export interface SupervisorOptions {
 	readyTimeoutMs?: number;
 	/** Starts a server's deadline to listen: calls `late` once `ms` passed, unless the returned function cancels it first. */
 	deadline?: (ms: number, late: () => void) => () => void;
+	/** Starts a restart's wait: calls `done` once `ms` passed, unless the returned function cancels it first. */
+	pause?: (ms: number, done: () => void) => () => void;
 }
 
 /** What the window shows: the dashboard once a server listens, why the supervisor stopped trying, or how to install omp. */
@@ -56,9 +58,9 @@ const DRAIN_MS = 200;
 /** A line that names the error a server died of, as Bun prints `SyntaxError: …` or `error: Cannot find module …`. */
 const ERROR_LINE = /(^|\s)(\w*Error|error):\s/;
 
-/** A deadline on the real clock. */
-function timer(ms: number, late: () => void): () => void {
-	const id = setTimeout(late, ms);
+/** A timer on the real clock: calls `done` once `ms` passed, unless the returned function cancels it first. */
+function timer(ms: number, done: () => void): () => void {
+	const id = setTimeout(done, ms);
 	return () => clearTimeout(id);
 }
 
@@ -77,6 +79,7 @@ export class ServerSupervisor {
 	readonly #now: () => number;
 	readonly #readyTimeoutMs: number;
 	readonly #deadline: (ms: number, late: () => void) => () => void;
+	readonly #pause: (ms: number, done: () => void) => () => void;
 	readonly #log: string[] = [];
 	readonly #journal: Promise<UpdateJournal | null>;
 	#onEvent: (event: SupervisorEvent) => void = () => {};
@@ -88,13 +91,14 @@ export class ServerSupervisor {
 	/** When the server stopped once this run had seen it listen, which the restart policy counts. */
 	#losses: Losses = [];
 
-	constructor({ command, checkout, policy = RESTART_POLICY, now = Date.now, readyTimeoutMs = READY_TIMEOUT_MS, deadline = timer }: SupervisorOptions) {
+	constructor({ command, checkout, policy = RESTART_POLICY, now = Date.now, readyTimeoutMs = READY_TIMEOUT_MS, deadline = timer, pause = timer }: SupervisorOptions) {
 		this.#command = command;
 		this.#journal = checkout === null ? Promise.resolve(null) : UpdateJournal.at(checkout, command.port, command.bun);
 		this.#policy = policy;
 		this.#now = now;
 		this.#readyTimeoutMs = readyTimeoutMs;
 		this.#deadline = deadline;
+		this.#pause = pause;
 	}
 
 	/** The last lines the server printed since its last start. */
@@ -269,12 +273,12 @@ export class ServerSupervisor {
 	/** Waits `ms`, or less when a start wants the server now ("retry") or a stop ends the run. */
 	#wait(ms: number, signal: AbortSignal): Promise<"elapsed" | "retry"> {
 		const { promise, resolve } = Promise.withResolvers<"elapsed" | "retry">();
-		const timer = setTimeout(() => resolve("elapsed"), ms);
+		const cancel = this.#pause(ms, () => resolve("elapsed"));
 		const onAbort = (): void => resolve("elapsed");
 		signal.addEventListener("abort", onAbort, { once: true });
 		this.#wake = () => resolve("retry");
 		return promise.finally(() => {
-			clearTimeout(timer);
+			cancel();
 			signal.removeEventListener("abort", onAbort);
 			this.#wake = null;
 		});

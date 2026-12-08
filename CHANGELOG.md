@@ -5,6 +5,7 @@ The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-12-07
 
+- Behind the scenes: the tests of the heavy command wrapper's slots and of the desktop app's server restarts no longer wait on real seconds, so they stop timing out on a busy computer, and a desktop app test that times out now stops the server it started.
 - The PRs tab in a session's right sidebar no longer shows a state icon between its name and its count.
 - Settings › Resources now has a Heavy commands section: the builds, test suites, and browser runs from every session that hold one of the shared slots, which slot each holds, and the ones waiting for a slot, with why they wait and for how long.
 - Settings › Workspaces now lets you change the order of your workspaces: drag one, or use its up and down arrows. The workspace picker and the directory pickers list them in that order, and so does the sidebar, which still shows workspaces with sessions first.

@@ -1,13 +1,13 @@
 import { afterEach, expect, setDefaultTimeout, test } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 
 const HEAVY = join(import.meta.dir, "agent", "scripts", "heavy.py");
 const dirs: string[] = [];
 
-// Each test spawns several python3 and npx processes, and two hold a slot 5 s then queue 1 s more: bun's default
-// 5 s per test fails them on a busy computer. The land check runs with the same 20 s.
+// The tests that run heavy.py spawn several python3 and npx processes: bun's default 5 s per test fails them on a
+// busy computer. The land check runs with the same 20 s.
 setDefaultTimeout(20_000);
 
 afterEach(() => {
@@ -37,62 +37,97 @@ function heavyEnv(dir: string, slots: number, extra: Record<string, string> = {}
 	};
 }
 
-/**
- * Runs `heavy.py` with its slots in `dir`; the command logs its start and end to `dir/log` around a real one-second
- * hold of its slot, which is what a second command must wait out, and prints `started` once it holds the slot.
- */
-function heavy(dir: string, slots: number, name: string, extra: Record<string, string> = {}, holdSeconds = 1) {
-	const log = join(dir, "log");
-	const command = `echo start ${name} >> '${log}'; echo started; sleep ${holdSeconds}; echo end ${name} >> '${log}'`;
-	return Bun.spawn(["python3", HEAVY, command], { env: heavyEnv(dir, slots, extra), stdout: "pipe", stderr: "pipe" });
+/** What `expression` evaluates to, as JSON, in a python3 that imported heavy.py's functions, with `data` the input. */
+function python(expression: string, input: unknown = null, env: Record<string, string> = {}): unknown {
+	const code = `import json, sys; sys.path.insert(0, sys.argv[1]); from heavy import *; data = json.load(sys.stdin); print(json.dumps(${expression}))`;
+	const child = Bun.spawnSync(["python3", "-c", code, dirname(HEAVY)], {
+		stdin: Buffer.from(JSON.stringify(input)),
+		env: { ...process.env, PYTHONDONTWRITEBYTECODE: "1", ...env },
+	});
+	if (child.exitCode !== 0) throw new Error(child.stderr.toString());
+	return JSON.parse(child.stdout.toString());
 }
 
-function logLines(dir: string): string[] {
-	const log = join(dir, "log");
-	return existsSync(log) ? readFileSync(log, "utf8").trim().split("\n") : [];
+/** The slot state and limits `decide` takes; by default no slot is busy, memory allows them all, and the load is low. */
+interface SlotCase {
+	slots: number;
+	busy?: number[];
+	allowed?: number;
+	reason?: string;
+	foreground?: boolean;
+	load_now?: number | null;
+	ceiling?: number | null;
 }
+
+/** What heavy.py's `decide` returns for each case: the slot the command takes, or null and why it waits. */
+function decide(...cases: SlotCase[]): [number | null, string][] {
+	const inputs = cases.map((slotCase) => ({
+		busy: [],
+		allowed: slotCase.slots,
+		reason: "",
+		foreground: false,
+		// A foreground command has no load ceiling, so heavy.py reads no load for it.
+		load_now: slotCase.foreground ? null : 0,
+		ceiling: slotCase.foreground ? null : 12,
+		...slotCase,
+	}));
+	return python("[decide(**case) for case in data]", inputs) as [number | null, string][];
+}
+
+test("with two slots and one busy a heavy command takes the other, and with the only slot busy it waits and says so", () => {
+	expect(decide({ slots: 2, busy: [0] }, { slots: 2 }, { slots: 1, busy: [0] })).toEqual([
+		[1, ""],
+		[0, ""],
+		[null, "all 1 heavy slots are busy"],
+	]);
+});
+
+test("a foreground command takes the reserved slot once the others are busy, which a background command never takes", () => {
+	expect(decide({ slots: 1, busy: [0], foreground: true }, { slots: 1, busy: [0] }, { slots: 1, busy: [0, 1], foreground: true })).toEqual([
+		[1, ""],
+		[null, "all 1 heavy slots are busy"],
+		[null, "all 1 heavy slots are busy"],
+	]);
+});
+
+test("while the load is above the ceiling a background command waits and says why, and a foreground command does not", () => {
+	expect(decide({ slots: 2, load_now: 1000 }, { slots: 2, load_now: 12 }, { slots: 2, foreground: true, load_now: 1000 })).toEqual([
+		[null, "load 1000.0 is above 12: 0 of 2 heavy slots open"],
+		[0, ""],
+		[0, ""],
+	]);
+});
+
+test("while memory allows fewer slots a command waits for those and says why, and with none a foreground command waits too", () => {
+	const swapping = "swapping, 1600 pages a second read back from swap";
+	const critical = "memory critical, 1.0 GB available";
+	expect(decide({ slots: 2, allowed: 1, reason: swapping, busy: [0] }, { slots: 2, allowed: 0, reason: critical, foreground: true })).toEqual([
+		[null, `${swapping}: 1 of 2 heavy slots open`],
+		[null, `${critical}: 0 of 2 heavy slots open`],
+	]);
+});
+
+test("while macOS reads pages back from swap, memory allows one of two slots and says why", () => {
+	const dir = scratch();
+	writeFileSync(join(dir, "swapins"), "1600");
+	expect(python("memory_slots(2)", null, { OMP_HEAVY_SWAPIN_FILE: join(dir, "swapins") })).toEqual([1, "swapping, 1600 pages a second read back from swap", "warn"]);
+});
+
+test("a command of a session a dashboard window shows runs as foreground, unless OMP_HEAVY_PRIORITY says otherwise", () => {
+	const dir = scratch();
+	writeFileSync(join(dir, "focused-4000"), "other\nshown\n");
+	const foreground = (env: Record<string, string>) => python("is_foreground(data)", dir, { OMP_HEAVY_PRIORITY: "", ...env });
+	expect(foreground({ PI_SESSION_ID: "shown" })).toBe(true);
+	expect(foreground({ PI_SESSION_ID: "unseen" })).toBe(false);
+	expect(foreground({ PI_SESSION_ID: "shown", OMP_HEAVY_PRIORITY: "background" })).toBe(false);
+	expect(foreground({ PI_SESSION_ID: "unseen", OMP_HEAVY_PRIORITY: "foreground" })).toBe(true);
+});
 
 /** Resolves once the command prints `started`, so the next one is spawned while it holds its slot. */
 async function started(stdout: ReadableStream<Uint8Array>): Promise<void> {
 	const { value } = await stdout.getReader().read();
 	expect(new TextDecoder().decode(value)).toBe("started\n");
 }
-
-test("with one slot, a second heavy command waits for the first, says it is queued, and keeps a wait file meanwhile", async () => {
-	const dir = scratch();
-	const first = heavy(dir, 1, "a");
-	await started(first.stdout);
-	const second = heavy(dir, 1, "b");
-	const waitFile = join(dir, "slots", `wait-${second.pid}`);
-	// heavy.py is a separate process that signals nothing when it writes the file, so the test polls the disk.
-	for (let tries = 0; !existsSync(waitFile) && tries < 40; tries++) await Bun.sleep(20);
-	expect(JSON.parse(readFileSync(waitFile, "utf8"))).toEqual({ label: expect.stringContaining("echo start b"), since: expect.any(Number), why: "all 1 heavy slots are busy", foreground: false });
-	expect(await Promise.all([first.exited, second.exited])).toEqual([0, 0]);
-	expect(existsSync(waitFile)).toBe(false);
-	expect(logLines(dir)).toEqual(["start a", "end a", "start b", "end b"]);
-	const waited = await new Response(second.stderr).text();
-	expect(waited).toContain("heavy: queued, all 1 heavy slots are busy");
-	expect(waited).toMatch(/slot 1: pid \d+: echo start a/);
-	expect(waited).toContain("heavy: got slot 1 after");
-	expect(await new Response(first.stderr).text()).toBe("");
-});
-
-test("with two slots, two heavy commands run at once", async () => {
-	const dir = scratch();
-	const first = heavy(dir, 2, "a");
-	await started(first.stdout);
-	const second = heavy(dir, 2, "b");
-	expect(await Promise.all([first.exited, second.exited])).toEqual([0, 0]);
-	expect(logLines(dir).slice(0, 2)).toEqual(["start a", "start b"]);
-	expect(await new Response(second.stderr).text()).toBe("");
-});
-
-test("a heavy command inside another runs in its parent's slot, and the command's exit status passes through", async () => {
-	const dir = scratch();
-	const nested = Bun.spawn(["python3", HEAVY, `python3 '${HEAVY}' sh -c 'exit 3'`], { env: heavyEnv(dir, 1), stderr: "pipe" });
-	expect(await nested.exited).toBe(3);
-	expect(await new Response(nested.stderr).text()).toBe("");
-});
 
 /** Collects a stream's text as it comes; `said(text)` resolves once the text holds `text`, `all` once the stream ends. */
 function listen(stream: ReadableStream<Uint8Array>) {
@@ -117,59 +152,27 @@ function listen(stream: ReadableStream<Uint8Array>) {
 	return { said, all };
 }
 
-test("a foreground command takes the reserved slot at once, which a background command never takes", async () => {
+test("a heavy command waits while another holds the only slot, names it, and keeps a wait file meanwhile, then runs a nested one in its slot, whose exit status passes through", async () => {
 	const dir = scratch();
-	// Held long enough for the third command's start to beat its end on a busy computer.
-	const first = heavy(dir, 1, "a", {}, 5);
-	await started(first.stdout);
-	const second = heavy(dir, 1, "b");
-	await listen(second.stderr).said("heavy: queued");
-	const urgent = heavy(dir, 1, "c", { OMP_HEAVY_PRIORITY: "foreground" });
-	expect(await Promise.all([first.exited, second.exited, urgent.exited])).toEqual([0, 0, 0]);
-	const log = logLines(dir);
-	expect(log.slice(0, 2)).toEqual(["start a", "start c"]);
-	expect(log.indexOf("start b")).toBeGreaterThan(log.indexOf("end a"));
-	expect(await new Response(urgent.stderr).text()).toBe("");
-});
-
-test("a command of a session a dashboard window shows runs as foreground, unless OMP_HEAVY_PRIORITY says otherwise", async () => {
-	const dir = scratch();
-	mkdirSync(join(dir, "slots"));
-	writeFileSync(join(dir, "slots", "focused-4000"), "other\nshown\n");
-	const first = heavy(dir, 1, "a", { PI_SESSION_ID: "unseen" }, 5);
-	await started(first.stdout);
-	const second = heavy(dir, 1, "b", { PI_SESSION_ID: "shown", OMP_HEAVY_PRIORITY: "background" });
-	await listen(second.stderr).said("heavy: queued");
-	const shown = heavy(dir, 1, "c", { PI_SESSION_ID: "shown" });
-	expect(await Promise.all([first.exited, second.exited, shown.exited])).toEqual([0, 0, 0]);
-	const log = logLines(dir);
-	expect(log.slice(0, 2)).toEqual(["start a", "start c"]);
-	expect(log.indexOf("start b")).toBeGreaterThan(log.indexOf("end a"));
-	expect(await new Response(shown.stderr).text()).toBe("");
-});
-
-test("while the load is above the ceiling a command waits, says why, and starts once it drops", async () => {
-	const dir = scratch();
-	writeFileSync(join(dir, "load"), "1000");
-	const waiter = heavy(dir, 2, "a", { OMP_HEAVY_LOAD_FACTOR: "1.5" });
+	// The holder keeps its slot until the test closes its input, so no timing decides who runs first.
+	const holder = Bun.spawn(["python3", HEAVY, "echo started; read hold; exit 0"], { env: heavyEnv(dir, 1), stdin: "pipe", stdout: "pipe", stderr: "pipe" });
+	await started(holder.stdout);
+	const waiter = Bun.spawn(["python3", HEAVY, `python3 '${HEAVY}' sh -c 'exit 3'`], { env: heavyEnv(dir, 1), stderr: "pipe" });
 	const stderr = listen(waiter.stderr);
-	await stderr.said("heavy: queued, load 1000.0 is above");
-	expect(logLines(dir)).toEqual([]);
-	writeFileSync(join(dir, "load"), "0");
-	expect(await waiter.exited).toBe(0);
-	expect(logLines(dir)).toEqual(["start a", "end a"]);
-	expect(await stderr.all).toContain("heavy: got slot 1 after");
-});
-
-test("while macOS reads pages back from swap, two slots run one command at a time and say why", async () => {
-	const dir = scratch();
-	writeFileSync(join(dir, "swapins"), "1600");
-	const first = heavy(dir, 2, "a");
-	await started(first.stdout);
-	const second = heavy(dir, 2, "b");
-	await listen(second.stderr).said("heavy: queued, swapping, 1600 pages a second read back from swap: 1 of 2 heavy slots open");
-	expect(await Promise.all([first.exited, second.exited])).toEqual([0, 0]);
-	expect(logLines(dir)).toEqual(["start a", "end a", "start b", "end b"]);
+	await stderr.said("heavy: queued, all 1 heavy slots are busy");
+	const waitFile = join(dir, "slots", `wait-${waiter.pid}`);
+	// heavy.py is a separate process that signals nothing when it writes the file, so the test polls the disk while the holder keeps the slot.
+	while (!existsSync(waitFile)) await Bun.sleep(20);
+	expect(JSON.parse(readFileSync(waitFile, "utf8"))).toEqual({ label: expect.stringContaining("sh -c 'exit 3'"), since: expect.any(Number), why: "all 1 heavy slots are busy", foreground: false });
+	holder.stdin.end();
+	expect(await Promise.all([holder.exited, waiter.exited])).toEqual([0, 3]);
+	expect(existsSync(waitFile)).toBe(false);
+	const waited = await stderr.all;
+	expect(waited).toMatch(/slot 1: pid \d+: echo started; read hold/);
+	expect(waited).toContain("heavy: got slot 1 after");
+	// The nested command says nothing: it runs at once in its parent's slot.
+	expect(waited.match(/^heavy: /gm)).toHaveLength(2);
+	expect(await new Response(holder.stderr).text()).toBe("");
 });
 
 /** Runs `args` through heavy.py and returns what the command reports as its macOS background state, 1 for background. */

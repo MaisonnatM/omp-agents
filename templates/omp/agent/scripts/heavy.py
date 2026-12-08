@@ -49,6 +49,7 @@ import signal
 import subprocess
 import sys
 import time
+from collections.abc import Collection
 
 POLL_SECONDS = 0.5
 # A vitest run failing in more files than this is broken, not loaded, so its files do not rerun alone.
@@ -166,11 +167,29 @@ def holders(directory: str, slots: int) -> str:
     return "\n".join(lines)
 
 
-def acquire(directory: str, slots: int, label: str, foreground: bool) -> tuple[int, int, str]:
-    """Locks the first free slot it may take, polling until one is; returns its index, the descriptor that holds it,
-    and the memory pressure it read last.
+def decide(
+    slots: int, busy: Collection[int], allowed: int, reason: str, foreground: bool, load_now: float | None, ceiling: float | None,
+) -> tuple[int | None, str]:
+    """The slot a heavy command takes now, else why it waits: (index, "") or (None, why).
 
-    Slot index `slots` is the reserved one, which only a foreground command takes."""
+    `busy` holds the slots found locked, `allowed` how many of the `slots` memory allows and `reason` why fewer.
+    A background command waits while `load_now` is above `ceiling`; a foreground one, whose ceiling is None, skips
+    that wait and may also take the reserved slot, index `slots`, but only while memory allows a slot."""
+    candidates = list(range(allowed))
+    if foreground and allowed:
+        candidates.append(slots)
+    elif candidates and ceiling is not None and load_now is not None and load_now > ceiling:
+        candidates = []
+        reason = f"load {load_now:.1f} is above {ceiling:g}"
+    for index in candidates:
+        if index not in busy:
+            return index, ""
+    return None, f"{reason}: {len(candidates)} of {slots} heavy slots open" if reason else f"all {slots} heavy slots are busy"
+
+
+def acquire(directory: str, slots: int, label: str, foreground: bool) -> tuple[int, int, str]:
+    """Locks the first free slot `decide` lets it take, polling until there is one; returns its index, the descriptor
+    that holds it, and the memory pressure it read last."""
     os.makedirs(directory, exist_ok=True)
     # os.open descriptors are not inherited by the command, so only this process holds the slot.
     fds = [os.open(os.path.join(directory, f"slot-{index}"), os.O_RDWR | os.O_CREAT, 0o644) for index in range(slots + 1)]
@@ -183,18 +202,17 @@ def acquire(directory: str, slots: int, label: str, foreground: bool) -> tuple[i
     try:
         while True:
             allowed, reason, pressure = memory_slots(slots)
-            candidates = list(enumerate(fds[:allowed]))
-            if foreground and allowed:
-                candidates.append((slots, fds[slots]))
-            elif ceiling is not None and candidates:
-                current = load(load_file)
-                if current > ceiling:
-                    candidates = []
-                    reason = f"load {current:.1f} is above {ceiling:g}"
-            for index, fd in candidates:
+            load_now = load(load_file) if ceiling is not None and allowed else None
+            busy: set[int] = set()
+            while True:
+                index, why = decide(slots, busy, allowed, reason, foreground, load_now, ceiling)
+                if index is None:
+                    break
+                fd = fds[index]
                 try:
                     fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
                 except BlockingIOError:
+                    busy.add(index)
                     continue
                 for other in fds:
                     if other != fd:
@@ -205,7 +223,6 @@ def acquire(directory: str, slots: int, label: str, foreground: bool) -> tuple[i
                     waited = round(time.monotonic() - queued_at)
                     print(f"heavy: got slot {index + 1} after {waited}s, running {label}", file=sys.stderr, flush=True)
                 return index, fd, pressure
-            why = f"{reason}: {len(candidates)} of {slots} heavy slots open" if reason else f"all {slots} heavy slots are busy"
             if queued_at is None:
                 queued_at = time.monotonic()
                 since = round(time.time() * 1000)
@@ -226,6 +243,12 @@ def acquire(directory: str, slots: int, label: str, foreground: bool) -> tuple[i
                 os.unlink(wait_file)
             except OSError:
                 pass
+
+
+def is_foreground(directory: str) -> bool:
+    """Whether a person waits on the command: OMP_HEAVY_PRIORITY says so, else a dashboard window shows its session."""
+    priority = os.environ.get("OMP_HEAVY_PRIORITY", "").strip()
+    return priority == "foreground" if priority else focused(directory)
 
 
 def focused(directory: str) -> bool:
@@ -323,8 +346,7 @@ def main(args: list[str]) -> int:
         return run(command, dict(os.environ))
     directory = os.environ.get("OMP_HEAVY_DIR") or f"/tmp/omp-heavy-{os.getuid()}"
     label = args[0] if len(args) == 1 else shlex.join(args)
-    priority = os.environ.get("OMP_HEAVY_PRIORITY", "").strip()
-    foreground = priority == "foreground" if priority else focused(directory)
+    foreground = is_foreground(directory)
     try:
         index, _fd, pressure = acquire(directory, slot_count(), label, foreground)
     except KeyboardInterrupt:

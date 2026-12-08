@@ -562,8 +562,13 @@ describe("SessionGuest lifetime", () => {
 	test("a guest that ended while its host stays listed is replaced only after the rejoin wait", async () => {
 		const { guest } = await joinRoom({ host: { instanceId: "inst-5" } });
 		expect(guest.finished(Date.now() + 60_000)).toBe(false);
-		guest.disconnect("The relay gave up.");
-		const now = Date.now();
+		const now = 1_000_000;
+		setSystemTime(new Date(now));
+		try {
+			guest.disconnect("The relay gave up.");
+		} finally {
+			setSystemTime();
+		}
 		expect(guest.finished(now + 5000)).toBe(false);
 		expect(guest.finished(now + 5001)).toBe(true);
 	});
