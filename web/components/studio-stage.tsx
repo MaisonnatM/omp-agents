@@ -12,6 +12,7 @@ import { fitZoom } from "../browser-model";
 import { itemName, ORIGINAL, shownTakes } from "../studio-model";
 import { studioMediaUrl } from "../use-studio";
 import { Age } from "./age";
+import { type TakePoint, useTakePoint } from "./studio-point";
 import { Skeleton } from "./ui/skeleton";
 
 /** The room the stage leaves around the item, in pixels. */
@@ -24,7 +25,7 @@ const WIPE_STEP = 5;
 const clampPercent = (value: number): number => Math.min(100, Math.max(0, value));
 
 /** A take of `frame` drawn at the frame's size, as the sandboxed page the server serves, from `src` when given. */
-function TakeFrame({ sessionId, frame, take, src, title, className, style, thumbnail = false }: {
+function TakeFrame({ sessionId, frame, take, src, title, className, style, thumbnail = false, ref }: {
 	sessionId: string;
 	frame: StudioFrame;
 	take: string;
@@ -33,9 +34,11 @@ function TakeFrame({ sessionId, frame, take, src, title, className, style, thumb
 	className?: string;
 	style?: React.CSSProperties;
 	thumbnail?: boolean;
+	ref?: React.Ref<HTMLIFrameElement>;
 }) {
 	return (
 		<iframe
+			ref={ref}
 			src={mediaSrc(src ?? studioMediaUrl(sessionId, frame.id, take))}
 			title={title}
 			sandbox="allow-scripts allow-forms allow-modals allow-popups"
@@ -68,14 +71,25 @@ function useFit(frame: StudioFrame): { ref: (box: HTMLDivElement | null) => void
 
 /**
  * Item `item` of `frame`, scaled to fit; with `original`, the capture covers the take up to the wipe line. `src` shows
- * another page in the take's place, such as a nitpick's preview, named by `label`. Labels sit above the item, never
- * over the page's own nav.
+ * another page in the take's place, such as a nitpick's preview, named by `label`; `point` picks in the take. Labels
+ * sit above the item, never over the page's own nav.
  */
-export function StudioStage({ sessionId, frame, item, original, src, label }: { sessionId: string; frame: StudioFrame; item: string; original: boolean; src?: string; label?: string }) {
+export function StudioStage({ sessionId, frame, item, original, src, label, point }: {
+	sessionId: string;
+	frame: StudioFrame;
+	item: string;
+	original: boolean;
+	src?: string;
+	label?: string;
+	point: TakePoint;
+}) {
 	const fit = useFit(frame);
 	const [split, setSplit] = useState(50);
 	const layer = useRef<HTMLDivElement>(null);
 	const wiping = original && item !== ORIGINAL;
+	const [take, setTake] = useState<HTMLIFrameElement | null>(null);
+	// The wipe covers the take, so a press there moves the line rather than picking.
+	useTakePoint(take, { ...point, on: point.on && !wiping });
 	const { width, height } = frame.size;
 	const capture = mediaSrc(studioMediaUrl(sessionId, frame.id));
 	const splitAt = (event: PointerEvent): void => {
@@ -90,7 +104,7 @@ export function StudioStage({ sessionId, frame, item, original, src, label }: { 
 						{item === ORIGINAL ? (
 							<img src={capture} alt={`Original: ${frame.title}`} draggable={false} className="block size-full object-cover object-top-left" />
 						) : (
-							<TakeFrame key={src ?? item} sessionId={sessionId} frame={frame} take={item} src={src} title={label ?? itemName(frame, item)} />
+							<TakeFrame key={src ?? item} ref={setTake} sessionId={sessionId} frame={frame} take={item} src={src} title={label ?? itemName(frame, item)} />
 						)}
 					</div>
 					{wiping && (
