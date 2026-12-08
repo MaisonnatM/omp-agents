@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { bypass } from "./agent/extensions/land/gate";
-import { describe as report, land } from "./agent/extensions/land/lander";
+import { holdLandingQueue, land, describe as report } from "./agent/extensions/land/lander";
 
 const dirs: string[] = [];
 afterAll(() => {
@@ -131,6 +131,31 @@ describe("land", () => {
 		expect(readFileSync(order, "utf8")).toBe("start\nend\nstart\nend\n");
 		const shas = results.map(result => (result.kind === "landed" ? result.sha : ""));
 		expect(results.map(result => (result.kind === "landed" ? result.base : "")).filter(base => shas.includes(base))).toHaveLength(1);
+	});
+
+	test("with queue on the target, a branch that conflicts with the target says so without waiting in line", async () => {
+		const r = repo({ checks: ["true"], queue: true });
+		writeFileSync(join(r.clone, "b.txt"), "main\n");
+		git(r.clone, "add", "-A");
+		git(r.clone, "commit", "-qm", "main side");
+		git(r.clone, "push", "-q", "origin", "main");
+		const queue = await holdLandingQueue(r.clone);
+		try {
+			expect(await land({ cwd: r.feature, divergence: "None", entries: [] })).toEqual({ kind: "conflict", paths: ["b.txt"] });
+		} finally {
+			queue.release();
+		}
+	});
+
+	test("with queue on the target, a branch already on the target says so without waiting in line", async () => {
+		const r = repo({ checks: ["true"], queue: true });
+		git(r.feature, "push", "-q", "origin", "HEAD:main");
+		const queue = await holdLandingQueue(r.clone);
+		try {
+			expect((await land({ cwd: r.feature, divergence: "None", entries: [] })).kind).toBe("nothing");
+		} finally {
+			queue.release();
+		}
 	});
 
 	test("refuses a repository without a config and a checkout with uncommitted changes", async () => {

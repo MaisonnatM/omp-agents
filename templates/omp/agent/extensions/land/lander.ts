@@ -75,16 +75,20 @@ type Limits = { silenceMs: number; totalMs: number };
 /** The script that hands out the machine's shared slots for builds and test suites, which omp's installer puts here. */
 const HEAVY_SCRIPT = join(homedir(), ".omp", "agent", "scripts", "heavy.py");
 
-/** Python that waits for an flock on the file `argv[1]`, prints a line once it holds it, and holds it until its stdin closes. */
-const QUEUE_LOCK = "import fcntl, sys\nlock = open(sys.argv[1], 'a')\nfcntl.flock(lock, fcntl.LOCK_EX)\nprint('held', flush=True)\nsys.stdin.read()";
+/**
+ * Python that waits for an flock on the file `argv[1]`, prints `held` once it holds it, or `waited` when another holder
+ * made it wait first, and holds it until its stdin closes.
+ */
+const QUEUE_LOCK =
+	"import fcntl, sys\nlock = open(sys.argv[1], 'a')\ntry:\n    fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)\n    print('held', flush=True)\nexcept BlockingIOError:\n    fcntl.flock(lock, fcntl.LOCK_EX)\n    print('waited', flush=True)\nsys.stdin.read()";
 
 /**
  * Runs `python3 args`, a holder that prints a line once it holds its flock and keeps it until its stdin closes, and
- * resolves with its release once it holds it, or at once, holding nothing, when it cannot run. The kernel frees the
- * flock however the holder ends.
+ * resolves with its release and that line once it holds it, or at once, holding nothing and saying nothing, when it
+ * cannot run. The kernel frees the flock however the holder ends.
  */
-function hold(args: string[], env: NodeJS.ProcessEnv, signal?: AbortSignal): Promise<() => void> {
-	const { promise, resolve } = Promise.withResolvers<() => void>();
+function hold(args: string[], env: NodeJS.ProcessEnv, signal?: AbortSignal): Promise<{ release: () => void; said: string }> {
+	const { promise, resolve } = Promise.withResolvers<{ release: () => void; said: string }>();
 	const holder = spawn("python3", args, { env, stdio: ["pipe", "pipe", "ignore"] });
 	const release = () => {
 		signal?.removeEventListener("abort", release);
@@ -92,9 +96,9 @@ function hold(args: string[], env: NodeJS.ProcessEnv, signal?: AbortSignal): Pro
 		holder.kill();
 	};
 	signal?.addEventListener("abort", release, { once: true });
-	holder.stdout.once("data", () => resolve(release));
-	holder.on("error", () => resolve(release));
-	holder.on("close", () => resolve(release));
+	holder.stdout.once("data", (chunk: Buffer) => resolve({ release, said: chunk.toString().trim() }));
+	holder.on("error", () => resolve({ release, said: "" }));
+	holder.on("close", () => resolve({ release, said: "" }));
 	return promise;
 }
 
@@ -103,15 +107,19 @@ function hold(args: string[], env: NodeJS.ProcessEnv, signal?: AbortSignal): Pro
  * checks do not stack on other builds and test suites. Without heavy.py, or inside a command that already holds a
  * slot, it holds nothing.
  */
-function holdHeavySlot(env: NodeJS.ProcessEnv, signal?: AbortSignal): Promise<() => void> {
-	if (env.OMP_HEAVY_SLOT || !existsSync(HEAVY_SCRIPT)) return Promise.resolve(() => {});
-	return hold([HEAVY_SCRIPT, "sh", "-c", "echo slot; exec cat >/dev/null"], env, signal);
+async function holdHeavySlot(env: NodeJS.ProcessEnv, signal?: AbortSignal): Promise<() => void> {
+	if (env.OMP_HEAVY_SLOT || !existsSync(HEAVY_SCRIPT)) return () => {};
+	return (await hold([HEAVY_SCRIPT, "sh", "-c", "echo slot; exec cat >/dev/null"], env, signal)).release;
 }
 
-/** Waits until no other landing of the repository at `top` runs on this computer, then holds its landing lock until the returned release runs. */
-async function holdLandingQueue(top: string, signal?: AbortSignal): Promise<() => void> {
+/**
+ * Waits until no other landing of the repository at `top` runs on this computer, then holds its landing lock until
+ * `release` runs; `waited` says whether another landing held it first, and so may have moved the target.
+ */
+export async function holdLandingQueue(top: string, signal?: AbortSignal): Promise<{ release: () => void; waited: boolean }> {
 	const common = (await gitOut(top, ["rev-parse", "--path-format=absolute", "--git-common-dir"]))!;
-	return hold(["-c", QUEUE_LOCK, join(common, "omp-land.lock")], process.env, signal);
+	const { release, said } = await hold(["-c", QUEUE_LOCK, join(common, "omp-land.lock")], process.env, signal);
+	return { release, waited: said === "waited" };
 }
 
 /** Runs `file args` in its own process group, keeping the output's tail; `limits` stops it, and the whole group, when it falls silent or runs too long. */
@@ -209,6 +217,60 @@ async function queues(top: string, remoteRef: string): Promise<boolean> {
 	return text !== null && parseConfig(text).queue === true;
 }
 
+/** Runs `git args` in `dir` and keeps its whole stdout apart from its stderr, for output read as data rather than shown. */
+function gitStdout(dir: string, args: string[]): Promise<{ code: number | null; stdout: string; stderr: string }> {
+	const { promise, resolve } = Promise.withResolvers<{ code: number | null; stdout: string; stderr: string }>();
+	const child = spawn("git", args, { cwd: dir, stdio: ["ignore", "pipe", "pipe"] });
+	let stdout = "";
+	let stderr = "";
+	child.stdout.setEncoding("utf8").on("data", (text: string) => {
+		stdout += text;
+	});
+	child.stderr.setEncoding("utf8").on("data", (text: string) => {
+		stderr += text;
+	});
+	child.on("error", error => {
+		stderr += String(error);
+	});
+	child.on("close", code => resolve({ code, stdout, stderr }));
+	return promise;
+}
+
+/** The branch a landing lands and the target it lands on. */
+interface Landing {
+	top: string;
+	remote: string;
+	target: string;
+	remoteRef: string;
+	tip: string;
+	branch: string;
+	entries: LandOptions["entries"];
+	progress?: (step: string) => void;
+}
+
+/**
+ * Fetches the target and returns its tip as `base` when the branch can land on it, or else the result that ends the
+ * landing: the tip is already on the target, the branch changes UI files no screenshot saw, or a trial merge, which
+ * needs no worktree, conflicts. It runs before a queued landing waits in line, so a branch that cannot land says so at
+ * once, and at the start of each attempt that follows a wait or a lost push race.
+ */
+async function preflight(at: Landing): Promise<LandResult | { base: string }> {
+	const { top, remote, target, remoteRef, tip, branch } = at;
+	at.progress?.(`Fetching ${remote}/${target}`);
+	const fetched = await git(top, ["fetch", "--quiet", remote, `+refs/heads/${target}:${remoteRef}`]);
+	if (fetched.code !== 0) return { kind: "refused", reason: `Could not fetch ${remote}/${target}: ${tail(fetched.out)}` };
+	const base = (await gitOut(top, ["rev-parse", remoteRef]))!;
+	if ((await git(top, ["merge-base", "--is-ancestor", tip, base])).code === 0) return { kind: "nothing", target: `${remote}/${target}`, branch, top };
+	const reason = await unseenReason(top, base, tip, branch, at.entries);
+	if (reason) return { kind: "refused", reason };
+	const trial = await gitStdout(top, ["merge-tree", "--write-tree", "--name-only", "--no-messages", "-z", base, tip]);
+	if (trial.code === 0) return { base };
+	// With -z, stdout is the merged tree's id, then each conflicted path, every one ended by a NUL.
+	const [_tree, ...paths] = trial.stdout.split("\0").filter(Boolean);
+	if (trial.code === 1 && paths.length > 0) return { kind: "conflict", paths };
+	return { kind: "refused", reason: `The trial merge of ${branch} into ${remote}/${target} failed: ${tail(trial.stderr)}` };
+}
+
 /** Whether a process with this pid still runs. */
 function alive(pid: number): boolean {
 	try {
@@ -292,20 +354,23 @@ export async function land(options: LandOptions): Promise<LandResult> {
 	const env = { ...process.env, ...(options.sessionId ? { PI_SESSION_ID: options.sessionId } : {}) };
 	const limits = { silenceMs: options.silenceMs ?? SILENCE_MS, totalMs: options.totalMs ?? (config.checkMinutes ? config.checkMinutes * 60_000 : TOTAL_MS) };
 	await sweep(top);
+	const at: Landing = { top, remote, target, remoteRef, tip, branch, entries: options.entries, progress: options.progress };
+	const first = await preflight(at);
+	if ("kind" in first) return first;
 	const queued = await queues(top, remoteRef);
 	if (queued) options.progress?.("Waiting for this repository's other landings on this computer to finish");
-	const releaseQueue = queued ? await holdLandingQueue(top, options.signal) : () => {};
+	const { release: releaseQueue, waited } = queued ? await holdLandingQueue(top, options.signal) : { release: () => {}, waited: false };
 	try {
 		if (options.signal?.aborted) return { kind: "refused", reason: "The landing was cancelled." };
 		let lost = "";
+		// The first attempt starts from the fetch above, unless other landings ran while this one waited in line.
+		let ready: { base: string } | null = waited ? null : first;
 		for (let attempt = 1; attempt <= ATTEMPTS; attempt++) {
-			options.progress?.(attempt === 1 ? `Fetching ${remote}/${target}` : `${remote}/${target} moved during the landing; starting again (attempt ${attempt} of ${ATTEMPTS})`);
-			const fetched = await git(top, ["fetch", "--quiet", remote, `+refs/heads/${target}:${remoteRef}`]);
-			if (fetched.code !== 0) return { kind: "refused", reason: `Could not fetch ${remote}/${target}: ${tail(fetched.out)}` };
-			const base = (await gitOut(top, ["rev-parse", remoteRef]))!;
-			if ((await git(top, ["merge-base", "--is-ancestor", tip, base])).code === 0) return { kind: "nothing", target: `${remote}/${target}`, branch, top };
-			const reason = await unseenReason(top, base, tip, branch, options.entries);
-			if (reason) return { kind: "refused", reason };
+			if (attempt > 1) options.progress?.(`${remote}/${target} moved during the landing; starting again (attempt ${attempt} of ${ATTEMPTS})`);
+			const checked = ready ?? (await preflight(at));
+			ready = null;
+			if ("kind" in checked) return checked;
+			const { base } = checked;
 
 			const dir = mkdtempSync(join(tmpdir(), `${WORKTREE_PREFIX}${process.pid}-`));
 			rmSync(dir, { recursive: true });
