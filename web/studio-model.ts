@@ -47,6 +47,21 @@ export const nextTakeNumber = (frame: StudioFrame): number => Math.max(0, ...fra
 /** The name an item shows: "Original", else its take's. */
 export const itemName = (frame: StudioFrame, item: string): string => (item === ORIGINAL ? "Original" : (frame.takes.find(take => take.file === item)?.name ?? item));
 
+/** The name a frame shows: the one the user gave it, else its page's title. */
+export const frameName = (frame: StudioFrame): string => frame.name ?? frame.title;
+
+/** The name a rename to `draft` saves: `draft` trimmed, or `null` when that is blank or the name the frame already shows. */
+export function renamedTo(frame: StudioFrame, draft: string): string | null {
+	const name = draft.trim();
+	return name && name !== frameName(frame) ? name : null;
+}
+
+/** The frame the Studio shows once frame `id` leaves `ids`: the next one, else the one before, else none. */
+export function frameAfterDelete(ids: readonly string[], id: string): string | null {
+	const at = ids.indexOf(id);
+	return at === -1 ? null : (ids[at + 1] ?? ids[at - 1] ?? null);
+}
+
 /** Takes a frame waits for: until it holds `target` take files, or `expires`, in ms since the epoch. */
 export interface Pending {
 	frameId: string;

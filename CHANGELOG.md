@@ -5,6 +5,9 @@ The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-12-08
 
+- In the Browser's Studio, each frame now has a menu with Rename and Delete; double-click a frame to rename it too. A deleted frame can be brought back with Undo for a few seconds.
+- Notices in the Studio now show over the page being compared, so they no longer cover Capture or Send to session.
+- Fixed: while comparing a take with the original in the Studio, the Original label and the take's name now sit above the page, so they no longer hide its menu or logo.
 - Fixed: takes in the Browser's Studio no longer all show the page's own title under the filmstrip; a take that only repeats it is named after its direction, such as Calm table or Order cards.
 - The Studio has a new Nitpick button on a take: the session reviews the take and lists small fixes in a new Nitpicks tab, where you preview each one before and after, accept it into the take, dismiss it, or undo it, with Accept all and Undo all. A fix the take no longer fits shows as Outdated.
 - The Browser has a new Studio button: capture a page of your app, ask for five takes or one improved take on it, flip through them under the page with the arrow keys, hold O to see the original, keep one with Enter, and send it to the session to build.

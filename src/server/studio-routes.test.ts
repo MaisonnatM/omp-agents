@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { StudioFrame, StudioList } from "../shared/studio";
@@ -17,7 +17,7 @@ const server = { timeout() {} };
 const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
 const headers = { host: "127.0.0.1:4317", origin: "http://127.0.0.1:4317", authorization: `Bearer ${token}` };
 
-async function call(method: "GET" | "POST" | "PUT", path: string, body?: unknown): Promise<Response> {
+async function call(method: "GET" | "POST" | "PUT" | "DELETE", path: string, body?: unknown): Promise<Response> {
 	const init: RequestInit = body === undefined ? { method, headers } : { method, headers: { ...headers, "content-type": "application/json" }, body: JSON.stringify(body) };
 	const req = new Request(`http://127.0.0.1:4317${path}`, init);
 	return routes[new URL(req.url).pathname]![method]!(req, server);
@@ -116,5 +116,41 @@ describe("studio routes", () => {
 			expect((await call("PUT", `/api/studio/state?session=main&frame=${encodeURIComponent(id)}`, { kept: null, dropped: [] })).status).toBe(400);
 		}
 		expect((await call("GET", "/api/studio?session=other")).status).toBe(404);
+	});
+
+	test("a rename shows the frame's new name, keeps its page title for the prompts and take names, and refuses a blank one", async () => {
+		const frame = await capture("Orders · Acme Shop");
+		writeTake(frame, "1-calm-table.html", "<title>Orders · Acme Shop</title>");
+		const path = `/api/studio/frame?session=main&frame=${frame.id}`;
+		expect((await call("PUT", path, { name: "  Orders, wide  " })).status).toBe(200);
+		const listed = (await list()).frames.find(each => each.id === frame.id)!;
+		expect([listed.name, listed.title, listed.takes[0]!.name]).toEqual(["Orders, wide", "Orders · Acme Shop", "Calm table"]);
+		for (const body of [{ name: "  " }, { name: "x".repeat(201) }, { title: "x" }]) expect((await call("PUT", path, body)).status).toBe(400);
+		expect((await list()).frames.find(each => each.id === frame.id)!.name).toBe("Orders, wide");
+		expect((await call("PUT", "/api/studio/frame?session=main&frame=no-such-frame", { name: "x" })).status).toBe(404);
+		expect(existsSync(join(studioDir(sessionFile), "no-such-frame"))).toBe(false);
+	});
+
+	test("a delete removes the frame's folder and nothing outside it", async () => {
+		const frame = await capture("Doomed");
+		writeTake(frame, "1-a.html", "<title>A</title>");
+		const path = `/api/studio/frame?session=main&frame=${frame.id}`;
+		expect(await (await call("DELETE", path, {})).json()).toEqual({ deleted: true });
+		expect(existsSync(join(studioDir(sessionFile), frame.id))).toBe(false);
+		expect((await list()).frames.map(each => each.id)).not.toContain(frame.id);
+		expect((await call("DELETE", path, {})).status).toBe(404);
+	});
+
+	test("a delete refuses what is no frame: a path out, a folder without frame.json, a link to a frame elsewhere", async () => {
+		const outside = join(root, "outside-frame");
+		mkdirSync(outside, { recursive: true });
+		writeFileSync(join(outside, "frame.json"), JSON.stringify({ title: "x", url: "x", capturedAt: 1, size: { width: 10, height: 10 } }));
+		symlinkSync(outside, join(studioDir(sessionFile), "linked"));
+		mkdirSync(join(studioDir(sessionFile), "bare"), { recursive: true });
+		for (const id of ["linked", "bare"]) expect((await call("DELETE", `/api/studio/frame?session=main&frame=${id}`, {})).status).toBe(404);
+		for (const id of ["..", "../main", "."]) expect((await call("DELETE", `/api/studio/frame?session=main&frame=${encodeURIComponent(id)}`, {})).status).toBe(400);
+		expect(existsSync(join(outside, "frame.json"))).toBe(true);
+		expect(existsSync(join(studioDir(sessionFile), "bare"))).toBe(true);
+		expect(existsSync(studioDir(sessionFile))).toBe(true);
 	});
 });

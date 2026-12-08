@@ -1,10 +1,11 @@
 /**
  * A session's **Studio** on disk, under `studio/` in its artifacts directory: one folder per frame, holding its
- * `capture.png`, `frame.json`, `state.json`, and the `takes/<n>-<slug>.html` files the session's agent writes.
+ * `capture.png`, `frame.json`, `state.json`, and the `takes/<n>-<slug>.html` files the session's agent writes. A frame
+ * can be renamed, which `frame.json` keeps, and deleted, which removes its folder and nothing outside it.
  */
-import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
+import { lstat, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import { byTakeNumber, EMPTY_STUDIO_STATE, isStudioCapture, isStudioFrameFacts, isStudioState, STUDIO_FRAME_ID, STUDIO_TAKE_FILE, type StudioFrame, type StudioFrameFacts, type StudioState, type StudioTake, takeNumber } from "../shared/studio";
+import { byTakeNumber, EMPTY_STUDIO_STATE, isStudioCapture, isStudioFrameFacts, isStudioRename, isStudioState, STUDIO_FRAME_ID, STUDIO_TAKE_FILE, type StudioFrame, type StudioFrameFacts, type StudioState, type StudioTake, takeNumber } from "../shared/studio";
 import { takeStyleSample } from "../shared/studio-style";
 import { artifactsDir } from "../subagents";
 import { type ArtifactRoutesEnv, SERVED } from "./artifact-routes";
@@ -170,6 +171,35 @@ export function studioRoutes(kit: RouteKit, env: ArtifactRoutesEnv): Routes {
 						}
 					}
 					return saved;
+				},
+			),
+		},
+		"/api/studio/frame": {
+			PUT: kit.write(
+				(body, params) => {
+					const folder = frameOf(params);
+					if (folder instanceof Response) return folder;
+					return isStudioRename(body) ? { folder, name: body.name.trim() } : fail(400, "Expected { name }, not blank");
+				},
+				async ({ folder, name }): Promise<StudioFrameFacts | Response> => {
+					const facts = await readJsonFile(join(folder, "frame.json"));
+					if (!isStudioFrameFacts(facts)) return fail(404, "Not in the Studio");
+					const renamed = { ...facts, name };
+					await writeFile(join(folder, "frame.json"), JSON.stringify(renamed));
+					return renamed;
+				},
+			),
+			// Only a real folder holding a frame goes: a link named like a frame is never followed out of the Studio's folder.
+			DELETE: kit.write(
+				(_body, params) => {
+					const folder = frameOf(params);
+					return folder instanceof Response ? folder : { folder };
+				},
+				async ({ folder }): Promise<{ deleted: true } | Response> => {
+					const entry = await lstat(folder).catch(err => (isMissing(err) ? null : Promise.reject(err)));
+					if (!entry?.isDirectory() || !isStudioFrameFacts(await readJsonFile(join(folder, "frame.json")))) return fail(404, "Not in the Studio");
+					await rm(folder, { recursive: true, force: true });
+					return { deleted: true };
 				},
 			),
 		},
