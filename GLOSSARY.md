@@ -188,6 +188,14 @@ _Avoid_: Canvas (the Browser's board of frames), document, attachment
 The Browser's board of frames, each the session's app live at a screen size, where the user selects an element, changes its styles and text, and sends the changes to the session with **Apply**.
 _Avoid_: Playground, design mode, editor
 
+**Studio**:
+The Browser's design board, where the user captures a page of the session's app as a frame, asks the session for **Takes** on it, compares each take with the original, keeps one, and sends it to the session to build.
+_Avoid_: Board (the page of running sessions), Canvas, Paraframe
+
+**Take**:
+One redesign of a **Studio** frame, a standalone HTML page a subagent of the session writes; **Five takes** asks for five different ones, **Duplicate and improve** for one.
+_Avoid_: Variant, generation, version
+
 **Activity**:
 What the page records of how its user uses the dashboard, by registry id only, which Settings › Activity reports.
 _Avoid_: Usage (omp's requests, in Analytics), analytics, telemetry

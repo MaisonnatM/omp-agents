@@ -52,6 +52,12 @@ export type ShortcutId =
 	| "canvasHand"
 	| "canvasUndo"
 	| "canvasRedo"
+	| "studioClose"
+	| "studioPrevious"
+	| "studioNext"
+	| "studioKeep"
+	| "studioDrop"
+	| "studioOriginal"
 	| "focusComposer"
 	| "inbox"
 	| "board"
@@ -336,6 +342,12 @@ export const SHORTCUTS: readonly Shortcut[] = [
 	{ id: "canvasHand", category: "sessions", label: "Canvas: drag anywhere to pan", keys: [{ chord: { key: "h" }, scope: "outside-fields" }] },
 	{ id: "canvasUndo", category: "sessions", label: "Canvas: undo the last change", keys: [{ chord: { key: "z", mod: true }, scope: "anywhere" }] },
 	{ id: "canvasRedo", category: "sessions", label: "Canvas: redo the change undone", keys: [{ chord: { key: "z", mod: true, shift: true }, scope: "anywhere" }] },
+	{ id: "studioClose", category: "sessions", label: "Studio: leave the prompt box, or close the Studio", keys: [{ chord: { key: "Escape" }, scope: "anywhere" }] },
+	{ id: "studioPrevious", category: "sessions", label: "Studio: show the take before", keys: [{ chord: { key: "ArrowLeft" }, scope: "outside-fields" }] },
+	{ id: "studioNext", category: "sessions", label: "Studio: show the next take", keys: [{ chord: { key: "ArrowRight" }, scope: "outside-fields" }] },
+	{ id: "studioKeep", category: "sessions", label: "Studio: keep the take shown", keys: [{ chord: { key: "Enter" }, scope: "outside-fields" }] },
+	{ id: "studioDrop", category: "sessions", label: "Studio: drop the take shown", keys: [{ chord: { key: "Backspace" }, scope: "outside-fields" }] },
+	{ id: "studioOriginal", category: "sessions", label: "Studio: hold to see the original under the take", keys: [{ chord: { key: "o" }, scope: "outside-fields" }] },
 	{
 		id: "focusComposer",
 		category: "sessions",

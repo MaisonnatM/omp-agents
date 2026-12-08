@@ -3,7 +3,7 @@
  * tab, where the elements selected and the marks drawn on the page land in the session's composer as one chip and its
  * picture, and a whole page as an image.
  */
-import { IconArrowLeft, IconArrowRight, IconArrowRotateClockwise, IconCamera1, IconCanvasGrid, IconCrossMedium, IconCursorClick, IconExpand, IconEyeOpen, IconMinimize, IconPlay, IconRotate, IconServer, IconSparklesTwo, IconSquareArrowTopRight, IconStopCircle, IconWindowApp } from "central-icons";
+import { IconArrowLeft, IconArrowRight, IconArrowRotateClockwise, IconCamera1, IconCanvasGrid, IconColorPalette, IconCrossMedium, IconCursorClick, IconExpand, IconEyeOpen, IconMinimize, IconPlay, IconRotate, IconServer, IconSparklesTwo, IconSquareArrowTopRight, IconStopCircle, IconWindowApp } from "central-icons";
 import * as TabsPrimitive from "@ui-sdk/react/tabs";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
@@ -27,6 +27,7 @@ import { useWebview } from "../use-webview";
 import { PickModes, Picking, usePicking } from "./browser-capture";
 import { AI_SPARKLES, inertAround, SCREEN_ICONS, ToolbarButton } from "./browser-toolbar";
 import { BrowserCanvas } from "./canvas";
+import { BrowserStudio } from "./studio";
 import { MoreActionsMenu } from "./more-actions-menu";
 import { useDashboardActions } from "./dashboard-context";
 import { toasts } from "./toaster";
@@ -300,6 +301,7 @@ function BrowserPage({ view, sessionId, page, active, pages, onReview, screen, o
 	const [saved] = useState(() => addresses.get(sessionId));
 	const [maximized, setMaximized] = useState(false);
 	const [canvasOpen, setCanvasOpen] = useState(false);
+	const [studioOpen, setStudioOpen] = useState(false);
 	const shown = screenOf(screen);
 	const fit = useFitZoom(shown);
 	const webview = useWebview({
@@ -448,6 +450,11 @@ function BrowserPage({ view, sessionId, page, active, pages, onReview, screen, o
 							<IconCanvasGrid />
 						</ToolbarButton>
 					)}
+					{CAPTURE_AVAILABLE && (
+						<ToolbarButton label="Studio" control="browser.studio" disabled={!webview.ready} onClick={() => setStudioOpen(true)}>
+							<IconColorPalette />
+						</ToolbarButton>
+					)}
 					{pages.length > 0 && (
 						<ToolbarButton
 							label={`Review visuals: ${pages.map(each => each.label).join(" · ")}`}
@@ -536,6 +543,9 @@ function BrowserPage({ view, sessionId, page, active, pages, onReview, screen, o
 			</section>
 			{canvasOpen && (
 				<BrowserCanvas view={view} sessionId={sessionId} ports={ports} address={webview.address} screen={screen} working={working} onClose={() => setCanvasOpen(false)} />
+			)}
+			{studioOpen && (
+				<BrowserStudio view={view} sessionId={sessionId} browser={{ capture: webview.capture, page: webview.page, emulated: shown !== null }} onClose={() => setStudioOpen(false)} />
 			)}
 		</>
 	);

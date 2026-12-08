@@ -11,7 +11,8 @@ export interface ArtifactRoutesEnv {
 	sessionFileOf(sessionId: string): string | null;
 }
 
-const SERVED: Record<ArtifactKind, { type: string; policy: string }> = {
+/** How each kind is served: its content type and the sandbox it runs in, which the Studio's takes share with HTML. */
+export const SERVED: Record<ArtifactKind, { type: string; policy: string }> = {
 	html: { type: "text/html; charset=utf-8", policy: "sandbox allow-scripts allow-forms allow-modals allow-popups allow-popups-to-escape-sandbox allow-downloads; default-src * data: blob: 'unsafe-inline' 'unsafe-eval'; frame-ancestors 'self'" },
 	svg: { type: "image/svg+xml", policy: "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:" },
 	markdown: { type: "text/plain; charset=utf-8", policy: "sandbox; default-src 'none'" },
