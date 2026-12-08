@@ -2,11 +2,15 @@
 // End session does, which also removes the git worktree it ran in. The request waits for the turn to finish, so the
 // agent's last reply is saved, then goes to the dashboard's end inbox as `<session id>.json`; the dashboard server ends
 // the session and removes the worktree through the same checks as its Worktrees tab. A new turn or an exit withdraws it.
-// The request's `v` is the version of its shape, which the server checks.
+// The request's `v` is the version of its shape, which the server checks. A session that holds a step of a project's
+// plan it claimed and has not ticked is refused, so it ticks or releases that step before it ends; the dashboard's own
+// End session is not.
 import { mkdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import type { ExtensionAPI } from "@oh-my-pi/pi-coding-agent";
+import { claimsText, untickedClaims } from "./project/brief";
+import { allProjects } from "./project/list";
 
 const INBOX_DIR = join(process.env.XDG_CONFIG_HOME || join(homedir(), ".config"), "omp-agents", "end-inbox");
 
@@ -39,6 +43,11 @@ export default function endSession(pi: ExtensionAPI) {
 		async execute(_id, raw, _signal, _onUpdate, ctx) {
 			if (!params.safeParse(raw).success) return { content: [{ type: "text", text: "Invalid end_session input." }], isError: true };
 			if (ctx.agent.kind === "sub") return { content: [{ type: "text", text: "A subagent's session ends with its task." }], isError: true };
+			const held = untickedClaims(allProjects(), ctx.sessionManager.getSessionId());
+			if (held.length > 0) {
+				const text = `This session still holds ${claimsText(held)}, not ticked, so it does not end. Once the work has landed, tick each with project_update and log one line on what you did; if the work is abandoned, release it with project_update's release and log why. Then call end_session again.`;
+				return { content: [{ type: "text", text }], isError: true };
+			}
 			asked = true;
 			return { content: [{ type: "text", text: "When this turn ends, the dashboard ends this session and removes its worktree. Give your final reply now." }] };
 		},
