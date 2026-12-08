@@ -13,7 +13,7 @@ afterEach(() => {
 
 const git = async (cwd: string, ...args: string[]): Promise<string> => (await runChecked(["git", ...args], { cwd })).trim();
 
-/** A repository on `main` that runs this repository's hooks, with a `feature` branch; unless `fastForward`, a commit on `main` since makes merging `feature` a merge commit. */
+/** A repository on `main` with a `feature` branch whose merges run this repository's hooks (its setup commits skip them, as each spawns bun); unless `fastForward`, a commit on `main` since makes merging `feature` a merge commit. */
 async function setup(featureFiles: Record<string, string>, fastForward = false) {
 	const dir = realpathSync(mkdtempSync(join(tmpdir(), "omp-agents-githooks-")));
 	dirs.push(dir);
@@ -23,12 +23,12 @@ async function setup(featureFiles: Record<string, string>, fastForward = false) 
 		await git(dir, "commit", "-q", "-m", subject);
 	};
 	await git(dir, "init", "-q", "-b", "main");
-	await git(dir, "config", "core.hooksPath", HOOKS);
 	await commit({ "CHANGELOG.md": "# Changelog\n\n## 2026-10-27\n\n- An older change\n" }, "one");
 	await git(dir, "switch", "-q", "-c", "feature");
 	await commit(featureFiles, "the change");
 	await git(dir, "switch", "-q", "main");
 	if (!fastForward) await commit({ "main.txt": "main\n" }, "two");
+	await git(dir, "config", "core.hooksPath", HOOKS);
 	return { dir, head: () => git(dir, "rev-parse", "HEAD") };
 }
 
