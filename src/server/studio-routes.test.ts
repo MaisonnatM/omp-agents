@@ -47,11 +47,20 @@ describe("studio routes", () => {
 		expect(dir).toBe(studioDir(sessionFile));
 		const listed = frames.find(each => each.id === frame.id)!;
 		expect(listed.takes.map(take => [take.file, take.name])).toEqual([
-			["1-clean-table.html", "clean table"],
+			["1-clean-table.html", "Clean table"],
 			["2-cards.html", "Cards"],
 			["10-split-view.html", "Split & view"],
 		]);
 		expect(listed.state).toEqual({ kept: null, dropped: [] });
+	});
+
+	test("a take titled like the captured page is named by its slug", async () => {
+		const frame = await capture("Orders · Acme Shop");
+		writeTake(frame, "1-calm-table.html", "<title>Orders  ·  Acme Shop</title>");
+		writeTake(frame, "2-order-cards.html", "<title>orders · acme shop</title>");
+		writeTake(frame, "3-dense-ops.html", "<title>Dense ops</title>");
+		const listed = (await list()).frames.find(each => each.id === frame.id)!;
+		expect(listed.takes.map(take => take.name)).toEqual(["Calm table", "Order cards", "Dense ops"]);
 	});
 
 	test("frames list newest first, and a folder without its frame.json is none", async () => {

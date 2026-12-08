@@ -82,7 +82,7 @@ export function framePaths(dir: string, frame: StudioFrame): { capture: string; 
 function takeRules(frame: StudioFrame): string[] {
 	return [
 		`- One self-contained HTML file that renders the whole page at ${frame.size.width}×${frame.size.height} CSS pixels.`,
-		"- Its first `<title>` names the take in two or three words, such as `Clean table` or `Dense ops`.",
+		"- Its first `<title>` names the take's direction in two or three words, such as `Clean table` or `Dense ops`, never the page's own title.",
 		"- Keep the page's content: the same data, text, and actions. Change the design, not what the page says.",
 		"- Inline CSS and JS; the UI SDK from jsdelivr (`@ui-sdk/web`) is the only external code allowed. No external images: draw with CSS, inline SVG, or data: URLs.",
 		"- Write the file once, complete; the Studio shows it as soon as it exists.",
