@@ -28,6 +28,7 @@ import type { Machines } from "./machines";
 import { syncRoutes, type SyncRoutesEnv } from "./sync-routes";
 import { artifactRoutes, type ArtifactRoutesEnv } from "./artifact-routes";
 import { studioRoutes } from "./studio-routes";
+import { studioNitpickRoutes } from "./studio-nitpick-routes";
 import { trajectoryRoutes, type TrajectoryRoutesEnv } from "./trajectory-routes";
 import { routineRoutes, type RoutineRoutesEnv } from "./routine-routes";
 import { programStatusRoutes, type ProgramStatusRoutesEnv } from "./program-status-routes";
@@ -82,6 +83,7 @@ export function createRoutes(env: RouteEnv): Routes {
 		...fileRoutes(kit, env.files),
 		...artifactRoutes(kit, env.artifacts),
 		...studioRoutes(kit, env.artifacts),
+		...studioNitpickRoutes(kit, env.artifacts),
 		...trajectoryRoutes(kit, env.trajectories),
 		...dashboardRoutes(kit, env.dashboard),
 		...syncRoutes(kit, env.sync),

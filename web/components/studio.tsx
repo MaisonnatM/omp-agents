@@ -2,27 +2,32 @@
  * `BrowserStudio`: the Browser's **Studio**, a design board over a session's app. **Capture** takes the page the
  * Browser shows as a frame; **Five takes** and **Duplicate and improve** ask the session for **Takes** of it, which
  * the filmstrip shows as they arrive; the arrows compare them, Enter keeps one, Backspace drops one, O held shows the
- * original under the take, and **Send to session** asks the session to build the take kept.
+ * original under the take, **Nitpick** asks the session to review a take into fixes the Nitpicks tab accepts, and
+ * **Send to session** asks the session to build the take kept.
  */
-import { IconCamera1, IconCrossMedium, IconEyeOpen, IconLayersTwo, IconMagicWand, IconSend } from "central-icons";
+import { IconBubbleText, IconCamera1, IconCrossMedium, IconEyeOpen, IconLayersTwo, IconMagicWand, IconSend } from "central-icons";
 import { useEffect, useRef, useState } from "react";
 import { isTypingTarget } from "../../src/shared/desktop-bridge";
 import type { LiveView } from "../../src/shared/sessions";
 import type { StudioFrame } from "../../src/shared/studio";
 import { Button } from "@/components/ui/button";
+import { TabItem, Tabs, TabsList } from "@/components/ui/tabs";
 import { Tooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { activityControl } from "../activity";
 import { mediaSrc } from "../api";
 import { shortcutLabels, useShortcuts } from "../shortcuts";
 import { changePrompt, drop, filmstrip, FIVE_TAKES, fiveTakesPrompt, implementPrompt, improvePrompt, itemName, keep, ORIGINAL, selectionAfterDrop, step } from "../studio-model";
+import { nitpickPrompt, nitpickStatus } from "../studio-nitpicks-model";
 import { useAction } from "../use-action";
 import { studioMediaUrl, useStudio } from "../use-studio";
+import { useNitpicks } from "../use-nitpicks";
 import { Age } from "./age";
 import { inertAround, ToolbarButton } from "./browser-toolbar";
 import { Kbd } from "./kbd";
 import { fileBase64 } from "./prompt-attachments";
 import { Filmstrip, StudioStage } from "./studio-stage";
+import { type NitpickPreview, NitpicksPanel } from "./studio-nitpicks";
 import { offerUndo, toasts } from "./toaster";
 
 /** A thin rule between groups of buttons. */
@@ -69,6 +74,12 @@ export function BrowserStudio({ view, sessionId, browser, onClose }: { view: Liv
 	const [ask, setAsk] = useState("");
 	const rootRef = useRef<HTMLDivElement>(null);
 	const kept = frame?.takes.find(take => take.file === frame.state.kept) ?? null;
+	const [panel, setPanel] = useState<"ask" | "nitpicks">("ask");
+	const nitpicks = useNitpicks({ sessionId, frameId: frame?.id ?? null, take: item === ORIGINAL ? null : item });
+	const [preview, setPreview] = useState<NitpickPreview | null>(null);
+	useEffect(() => setPreview(null), [frame?.id, item]);
+	const previewed = panel === "nitpicks" && preview ? nitpicks.review?.nitpicks.find(nitpick => nitpick.id === preview.id) : undefined;
+	const openNitpicks = nitpicks.review?.nitpicks.filter(nitpick => nitpickStatus(nitpick) === "open").length ?? 0;
 
 	// What the Studio covers leaves the tab order and the accessibility tree; the focus goes back to the Browser's Studio button after.
 	useEffect(() => {
@@ -166,6 +177,14 @@ export function BrowserStudio({ view, sessionId, browser, onClose }: { view: Liv
 		setAsks(current => [...current, { id: nextAskId++, on: `${frame.title} · ${itemName(frame, item)}`, text }]);
 		setAsk("");
 	};
+	const nitpick = (): void => {
+		const take = frame?.takes.find(each => each.file === item);
+		if (!frame || !take) return;
+		studio.prompt(nitpickPrompt(dir, frame, take));
+		nitpicks.requested();
+		setPanel("nitpicks");
+		toasts({ title: `Asked the session to review ${take.name}` });
+	};
 	const send = (): void => {
 		if (!frame || !kept) return;
 		studio.prompt(implementPrompt(dir, frame, kept));
@@ -253,6 +272,11 @@ export function BrowserStudio({ view, sessionId, browser, onClose }: { view: Liv
 								<Button {...activityControl("studio.improve")} variant="outline" size="compact" leadingIcon={IconMagicWand} onClick={improve}>
 									Duplicate and improve
 								</Button>
+								<Tooltip content="Ask the session to review this take and list fixes to accept" side="bottom" disabled={item === ORIGINAL}>
+									<Button {...activityControl("studio.nitpick")} variant="outline" size="compact" leadingIcon={IconBubbleText} disabled={item === ORIGINAL} onClick={nitpick}>
+										Nitpick
+									</Button>
+								</Tooltip>
 								<Tooltip content="Hold O to see the original under the take" side="bottom" disabled={item === ORIGINAL}>
 									<Button
 										{...activityControl("studio.original")}
@@ -271,7 +295,15 @@ export function BrowserStudio({ view, sessionId, browser, onClose }: { view: Liv
 									</Button>
 								</Tooltip>
 							</div>
-							<StudioStage sessionId={sessionId} frame={frame} item={item} original={original} />
+							<StudioStage
+								key={nitpicks.review?.takeChangedAt}
+								sessionId={sessionId}
+								frame={frame}
+								item={item}
+								original={original && !previewed}
+								src={previewed && preview ? nitpicks.previewUrl(previewed.id, preview.side) : undefined}
+								label={previewed && preview ? `${preview.side === "before" ? "Before" : "After"}: ${previewed.title}` : undefined}
+							/>
 							<div className="shrink-0 border-t border-border">
 								<div className="flex h-9 items-center gap-3 px-4 text-xs text-muted-foreground">
 									<span className="font-medium text-foreground">Takes</span>
@@ -293,44 +325,58 @@ export function BrowserStudio({ view, sessionId, browser, onClose }: { view: Liv
 								<Filmstrip sessionId={sessionId} frame={frame} selected={item} generating={studio.waiting.get(frame.id) ?? 0} onSelect={select} />
 							</div>
 						</section>
-						<aside aria-label="Ask for a change" className="flex w-80 shrink-0 flex-col border-l border-border">
-							<div className="min-h-0 flex-1 overflow-y-auto p-3">
-								{asks.length === 0 ? (
-									<p className="text-xs text-muted-foreground">Ask for a change to the take shown. The session writes it as a new take.</p>
-								) : (
-									<ol className="flex flex-col gap-3">
-										{asks.map(each => (
-											<li key={each.id} className="flex flex-col gap-1">
-												<span className="text-xs text-muted-foreground">You · on {each.on}</span>
-												<p className="rounded-lg bg-muted px-3 py-2 text-sm whitespace-pre-wrap">{each.text}</p>
-											</li>
-										))}
-									</ol>
-								)}
+						<aside aria-label={panel === "nitpicks" ? "Nitpicks" : "Ask for a change"} className="flex w-80 shrink-0 flex-col border-l border-border">
+							<div className="shrink-0 border-b border-border p-2">
+								<Tabs size="compact" value={panel} onValueChange={value => setPanel(value as typeof panel)}>
+									<TabsList aria-label="Side panel">
+										<TabItem {...activityControl("studio.panel")} value="ask" label="Ask" />
+										<TabItem {...activityControl("studio.panel")} value="nitpicks" label="Nitpicks" badge={openNitpicks || undefined} aria-label={openNitpicks ? `Nitpicks, ${openNitpicks} open` : undefined} />
+									</TabsList>
+								</Tabs>
 							</div>
-							<form
-								className="flex shrink-0 flex-col gap-2 border-t border-border p-3"
-								onSubmit={event => {
-									event.preventDefault();
-									sendAsk();
-								}}
-							>
-								<label htmlFor="studio-ask" className="truncate text-xs text-muted-foreground">
-									To {frame.title} · {itemName(frame, item)}
-								</label>
-								<textarea
-									{...activityControl("studio.ask")}
-									id="studio-ask"
-									value={ask}
-									rows={3}
-									placeholder="Make the header sticky"
-									onChange={event => setAsk(event.target.value)}
-									className="w-full resize-none rounded-md border border-border bg-background px-2.5 py-2 text-sm outline-none placeholder:text-muted-foreground/70 focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"
-								/>
-								<Button type="submit" size="compact" leadingIcon={IconSend} disabled={!ask.trim()} className="self-end">
-									Send
-								</Button>
-							</form>
+							{panel === "nitpicks" ? (
+								<NitpicksPanel frame={frame} item={item} nitpicks={nitpicks} preview={preview} onPreview={setPreview} onNitpick={nitpick} />
+							) : (
+								<>
+									<div className="min-h-0 flex-1 overflow-y-auto p-3">
+										{asks.length === 0 ? (
+											<p className="text-xs text-muted-foreground">Ask for a change to the take shown. The session writes it as a new take.</p>
+										) : (
+											<ol className="flex flex-col gap-3">
+												{asks.map(each => (
+													<li key={each.id} className="flex flex-col gap-1">
+														<span className="text-xs text-muted-foreground">You · on {each.on}</span>
+														<p className="rounded-lg bg-muted px-3 py-2 text-sm whitespace-pre-wrap">{each.text}</p>
+													</li>
+												))}
+											</ol>
+										)}
+									</div>
+									<form
+										className="flex shrink-0 flex-col gap-2 border-t border-border p-3"
+										onSubmit={event => {
+											event.preventDefault();
+											sendAsk();
+										}}
+									>
+										<label htmlFor="studio-ask" className="truncate text-xs text-muted-foreground">
+											To {frame.title} · {itemName(frame, item)}
+										</label>
+										<textarea
+											{...activityControl("studio.ask")}
+											id="studio-ask"
+											value={ask}
+											rows={3}
+											placeholder="Make the header sticky"
+											onChange={event => setAsk(event.target.value)}
+											className="w-full resize-none rounded-md border border-border bg-background px-2.5 py-2 text-sm outline-none placeholder:text-muted-foreground/70 focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"
+										/>
+										<Button type="submit" size="compact" leadingIcon={IconSend} disabled={!ask.trim()} className="self-end">
+											Send
+										</Button>
+									</form>
+								</>
+							)}
 						</aside>
 					</>
 				)}
