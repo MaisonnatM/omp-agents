@@ -151,7 +151,10 @@ export function studioRoutes(kit: RouteKit, env: ArtifactRoutesEnv): Routes {
 					// Keeping a take teaches the Studio's style guide the take's choices.
 					if (saved.kept !== null && saved.kept !== (isStudioState(before) ? before.kept : null)) {
 						const html = await readFile(join(folder, "takes", saved.kept), "utf8").catch((err: unknown) => (isMissing(err) ? null : Promise.reject(err)));
-						if (html !== null) await learnStyle(dirname(folder), takeStyleSample(html, takeName(html, saved.kept)));
+						if (html !== null) {
+							const facts = await readJsonFile(join(folder, "frame.json"));
+							await learnStyle(dirname(folder), takeStyleSample(html, takeName(html, saved.kept, isStudioFrameFacts(facts) ? facts.title : "")));
+						}
 					}
 					return saved;
 				},
