@@ -23,11 +23,12 @@ const WIPE_STEP = 5;
 
 const clampPercent = (value: number): number => Math.min(100, Math.max(0, value));
 
-/** A take of `frame` drawn at the frame's size, as the sandboxed page the server serves. */
-function TakeFrame({ sessionId, frame, take, title, className, style, thumbnail = false }: {
+/** A take of `frame` drawn at the frame's size, as the sandboxed page the server serves, from `src` when given. */
+function TakeFrame({ sessionId, frame, take, src, title, className, style, thumbnail = false }: {
 	sessionId: string;
 	frame: StudioFrame;
 	take: string;
+	src?: string;
 	title: string;
 	className?: string;
 	style?: React.CSSProperties;
@@ -35,7 +36,7 @@ function TakeFrame({ sessionId, frame, take, title, className, style, thumbnail 
 }) {
 	return (
 		<iframe
-			src={mediaSrc(studioMediaUrl(sessionId, frame.id, take))}
+			src={mediaSrc(src ?? studioMediaUrl(sessionId, frame.id, take))}
 			title={title}
 			sandbox="allow-scripts allow-forms allow-modals allow-popups"
 			loading={thumbnail ? "lazy" : undefined}
@@ -65,8 +66,11 @@ function useFit(frame: StudioFrame): { ref: (box: HTMLDivElement | null) => void
 	return { ref: setBox, zoom };
 }
 
-/** Item `item` of `frame`, scaled to fit; with `original`, the capture covers the take up to the wipe line. */
-export function StudioStage({ sessionId, frame, item, original }: { sessionId: string; frame: StudioFrame; item: string; original: boolean }) {
+/**
+ * Item `item` of `frame`, scaled to fit; with `original`, the capture covers the take up to the wipe line. `src` shows
+ * another page in the take's place, such as a nitpick's preview, named by `label`.
+ */
+export function StudioStage({ sessionId, frame, item, original, src, label }: { sessionId: string; frame: StudioFrame; item: string; original: boolean; src?: string; label?: string }) {
 	const fit = useFit(frame);
 	const [split, setSplit] = useState(50);
 	const layer = useRef<HTMLDivElement>(null);
@@ -84,7 +88,7 @@ export function StudioStage({ sessionId, frame, item, original }: { sessionId: s
 					{item === ORIGINAL ? (
 						<img src={capture} alt={`Original: ${frame.title}`} draggable={false} className="block size-full object-cover object-top-left" />
 					) : (
-						<TakeFrame key={item} sessionId={sessionId} frame={frame} take={item} title={itemName(frame, item)} />
+						<TakeFrame key={src ?? item} sessionId={sessionId} frame={frame} take={item} src={src} title={label ?? itemName(frame, item)} />
 					)}
 				</div>
 				{wiping && (
@@ -127,6 +131,7 @@ export function StudioStage({ sessionId, frame, item, original }: { sessionId: s
 						<span className="pointer-events-none absolute top-2 right-2 rounded-full bg-foreground/75 px-2 py-0.5 text-xs text-background">{itemName(frame, item)}</span>
 					</div>
 				)}
+				{label && <span className="pointer-events-none absolute top-2 left-2 rounded-full bg-foreground/75 px-2 py-0.5 text-xs text-background">{label}</span>}
 			</div>
 		</div>
 	);

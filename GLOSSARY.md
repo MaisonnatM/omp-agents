@@ -196,6 +196,10 @@ _Avoid_: Board (the page of running sessions), Canvas, Paraframe
 One redesign of a **Studio** frame, a standalone HTML page a subagent of the session writes; **Five takes** asks for five different ones, **Duplicate and improve** for one.
 _Avoid_: Variant, generation, version
 
+**Nitpick**:
+One small fix to a **Take** that the session's review lists, with a title, a why, and the exact HTML it replaces; the Studio's **Nitpicks** tab previews it on the take, accepts it into the take, dismisses it, or undoes it, and marks it **Outdated** once the take changed so it no longer applies.
+_Avoid_: Suggestion, comment, lint
+
 **Activity**:
 What the page records of how its user uses the dashboard, by registry id only, which Settings › Activity reports.
 _Avoid_: Usage (omp's requests, in Analytics), analytics, telemetry
