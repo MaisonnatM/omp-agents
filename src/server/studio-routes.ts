@@ -28,13 +28,15 @@ async function readJsonFile(path: string): Promise<unknown> {
 
 const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', "#39": "'", apos: "'", nbsp: " " };
 
-/** A take's name: its first `<title>`, else its file name's slug in words. */
-export function takeName(html: string, file: string): string {
+/** A take's name: its first `<title>`, unless that is only `page`, the captured page's own title; else its file name's slug in words. */
+export function takeName(html: string, file: string, page: string): string {
 	const title = /<title[^>]*>([\s\S]*?)<\/title>/i.exec(html)?.[1]?.replace(/&(amp|lt|gt|quot|#39|apos|nbsp);/g, (_, name: string) => ENTITIES[name]!).replace(/\s+/g, " ").trim();
-	return title || file.replace(/^\d+-/, "").replace(/\.html$/, "").replaceAll("-", " ").trim() || file;
+	if (title && title.toLowerCase() !== page.replace(/\s+/g, " ").trim().toLowerCase()) return title;
+	const words = file.replace(/^\d+-/, "").replace(/\.html$/, "").replaceAll("-", " ").trim();
+	return words ? words[0]!.toUpperCase() + words.slice(1) : file;
 }
 
-async function readTakes(folder: string): Promise<StudioTake[]> {
+async function readTakes(folder: string, page: string): Promise<StudioTake[]> {
 	let files: string[];
 	try {
 		files = await readdir(join(folder, "takes"));
@@ -45,7 +47,7 @@ async function readTakes(folder: string): Promise<StudioTake[]> {
 	const takes = await Promise.all(
 		files.map(async (file): Promise<StudioTake | null> => {
 			const number = takeNumber(file);
-			return number === null ? null : { file, number, name: takeName(await readFile(join(folder, "takes", file), "utf8"), file) };
+			return number === null ? null : { file, number, name: takeName(await readFile(join(folder, "takes", file), "utf8"), file, page) };
 		}),
 	);
 	return takes.filter(take => take !== null).sort(byTakeNumber);
@@ -56,7 +58,7 @@ async function readFrame(dir: string, id: string): Promise<StudioFrame | null> {
 	const facts = await readJsonFile(join(folder, "frame.json"));
 	if (!isStudioFrameFacts(facts)) return null;
 	const state = await readJsonFile(join(folder, "state.json"));
-	return { id, ...facts, state: isStudioState(state) ? state : EMPTY_STUDIO_STATE, takes: await readTakes(folder) };
+	return { id, ...facts, state: isStudioState(state) ? state : EMPTY_STUDIO_STATE, takes: await readTakes(folder, facts.title) };
 }
 
 /** The frames of the Studio in `dir`, newest first; a folder without a readable `frame.json` is no frame. */
