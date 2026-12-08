@@ -5,6 +5,7 @@ The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-12-08
 
+- Fixed: a session now notices an account you connect while it runs, so it no longer fails with "Usage preflight blocked" when your other accounts are used up.
 - When you ask a session to put a landing first, it now jumps ahead of the other landings waiting in line in that repository on this computer; the landing already running still finishes first.
 - In the Browser's Studio, each frame now has a menu with Rename and Delete; double-click a frame to rename it too. A deleted frame can be brought back with Undo for a few seconds.
 - Notices in the Studio now show over the page being compared, so they no longer cover Capture or Send to session.

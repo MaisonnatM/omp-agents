@@ -1,0 +1,49 @@
+diff --git a/packages/ai/src/auth/health.ts b/packages/ai/src/auth/health.ts
+index d4f54cae0e..da86a84a78 100644
+--- a/packages/ai/src/auth/health.ts
++++ b/packages/ai/src/auth/health.ts
+@@ -102,6 +102,9 @@ export class CredentialHealth implements HealthApi {
+ 	 */
+ 	async model(provider: Provider, options: ModelUsageHealthOptions): Promise<ModelUsageHealth> {
+ 		options.signal?.throwIfAborted();
++		// A login committed by another process (dashboard, `omp auth`) must count
++		// here, or a session started before it reports the pool as depleted.
++		await this.#deps.pool.adoptExternalChanges();
+ 		const origin = this.#deps.keys.source(provider);
+ 		const strategy = this.#deps.strategies(provider);
+ 		const usageProvider = this.#deps.usage.providerFor(provider);
+diff --git a/packages/ai/test/credential-external-reload.test.ts b/packages/ai/test/credential-external-reload.test.ts
+index 7e67100bba..78e7e97c31 100644
+--- a/packages/ai/test/credential-external-reload.test.ts
++++ b/packages/ai/test/credential-external-reload.test.ts
+@@ -106,6 +106,16 @@ describe("credential pool visibility across processes", () => {
+ 		expect(await get(storage)).toBe("access-1");
+ 	});
+ 
++	it("counts an externally added account in model usage health", async () => {
++		const { storage, commitExternally } = await setup([1], {
++			usageProviderResolver: () => ({ id: "anthropic", fetchUsage: async () => null }),
++		});
++		const health = () => storage.health.model(provider, { sessionId: session, reserveFraction: 0 });
++		expect((await health()).accounts.map(account => account.credentialId)).toEqual([1]);
++		commitExternally(oauthRow(2));
++		expect((await health()).accounts.map(account => account.credentialId)).toEqual([1, 2]);
++	});
++
+ 	it("does not reload when no other process committed", async () => {
+ 		const { list, rotate } = await setup([1, 2]);
+ 		const afterInitialLoad = list.mock.calls.length;
+diff --git a/packages/coding-agent/src/session/usage-aware-routing.ts b/packages/coding-agent/src/session/usage-aware-routing.ts
+index f28f06915f..5d4a24f182 100644
+--- a/packages/coding-agent/src/session/usage-aware-routing.ts
++++ b/packages/coding-agent/src/session/usage-aware-routing.ts
+@@ -95,6 +95,9 @@ export async function resolveUsageRouting(options: {
+ 	signal?: AbortSignal;
+ }): Promise<UsageRoutingDecision> {
+ 	const { registry, settings, signal } = options;
++	// Adopt logins other processes committed since this session started, so a
++	// provider connected mid-session passes the configured-auth check below.
++	await registry.authStorage.credentials.poll();
+ 	const disabled = disabledProviderIds(settings);
+ 	const seen = new Set<string>();
+ 	let reserve: { candidate: UsageRoutingCandidate; apiKey: string; health: ModelUsageHealth } | undefined;
