@@ -116,7 +116,8 @@ test("Cmd+Enter steers now, Enter queues when running, Cmd+. stops the turn, Opt
 	expect(pressOn(true, "Enter", "Enter", { ctrl: true })).toEqual([]);
 	for (const mac of [false, true]) {
 		const mod = mac ? { meta: true } : { ctrl: true };
-		expect(pressOn(mac, "Enter", "Enter")).toEqual([]);
+		// Outside a field, only the open Studio takes a bare Enter, to keep the take it shows.
+		expect(pressOn(mac, "Enter", "Enter")).toEqual(["studioKeep"]);
 		expect(pressOn(mac, "Tab", "Tab", { shift: true })).toEqual(["thinking"]);
 		expect(pressOn(mac, ".", "Period", mod)).toEqual(["interrupt"]);
 		expect(pressOn(mac, "Backspace", "Backspace", { shift: true, ...mod })).toEqual([]);
@@ -132,6 +133,7 @@ test("a key matches only its intended scope, with no Esc interrupt, and Cmd+/ at
 		{ id: "restore", scope: "anywhere", key: 0 },
 		{ id: "browserRestore", scope: "anywhere", key: 0 },
 		{ id: "canvasClose", scope: "anywhere", key: 0 },
+		{ id: "studioClose", scope: "anywhere", key: 0 },
 		{ id: "routinesClose", scope: "outside-fields", key: 0 },
 		{ id: "sportJournalClose", scope: "outside-fields", key: 0 },
 		{ id: "memoryProjectClose", scope: "outside-fields", key: 0 },

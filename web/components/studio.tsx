@@ -1,0 +1,340 @@
+/**
+ * `BrowserStudio`: the Browser's **Studio**, a design board over a session's app. **Capture** takes the page the
+ * Browser shows as a frame; **Five takes** and **Duplicate and improve** ask the session for **Takes** of it, which
+ * the filmstrip shows as they arrive; the arrows compare them, Enter keeps one, Backspace drops one, O held shows the
+ * original under the take, and **Send to session** asks the session to build the take kept.
+ */
+import { IconCamera1, IconCrossMedium, IconEyeOpen, IconLayersTwo, IconMagicWand, IconSend } from "central-icons";
+import { useEffect, useRef, useState } from "react";
+import { isTypingTarget } from "../../src/shared/desktop-bridge";
+import type { LiveView } from "../../src/shared/sessions";
+import type { StudioFrame } from "../../src/shared/studio";
+import { Button } from "@/components/ui/button";
+import { Tooltip } from "@/components/ui/tooltip";
+import { cn } from "@/lib/utils";
+import { activityControl } from "../activity";
+import { mediaSrc } from "../api";
+import { shortcutLabels, useShortcuts } from "../shortcuts";
+import { changePrompt, drop, filmstrip, FIVE_TAKES, fiveTakesPrompt, implementPrompt, improvePrompt, itemName, keep, ORIGINAL, selectionAfterDrop, step } from "../studio-model";
+import { useAction } from "../use-action";
+import { studioMediaUrl, useStudio } from "../use-studio";
+import { Age } from "./age";
+import { inertAround, ToolbarButton } from "./browser-toolbar";
+import { Kbd } from "./kbd";
+import { fileBase64 } from "./prompt-attachments";
+import { Filmstrip, StudioStage } from "./studio-stage";
+import { offerUndo, toasts } from "./toaster";
+
+/** A thin rule between groups of buttons. */
+const Divider = () => <span aria-hidden className="mx-1 h-4 w-px shrink-0 bg-border" />;
+
+/** What the Studio reads of the Browser: a PNG of its page, the page's address and title, and whether it emulates a **Screen size**, whose capture is at 1×. */
+export interface StudioBrowser {
+	capture: () => Promise<Uint8Array | null>;
+	page: () => { url: string; title: string };
+	emulated: boolean;
+}
+
+/** A change asked for in the prompt box, as the box lists it. */
+interface Ask {
+	id: number;
+	on: string;
+	text: string;
+}
+
+let nextAskId = 0;
+
+/**
+ * Live session `view`'s Studio over the page `browser` shows, covering the window below its header until `onClose`, as
+ * the Canvas does.
+ */
+export function BrowserStudio({ view, sessionId, browser, onClose }: { view: LiveView; sessionId: string; browser: StudioBrowser; onClose: () => void }) {
+	const studio = useStudio({ view, sessionId });
+	const frames = studio.list?.frames ?? [];
+	const dir = studio.list?.dir ?? "";
+	const [frameId, setFrameId] = useState<string | null>(null);
+	const frame = frames.find(each => each.id === frameId) ?? frames[0] ?? null;
+	/** The filmstrip item each frame shows, by frame id; a frame not in it, or whose item left, shows the original. */
+	const [selections, setSelections] = useState<Record<string, string>>({});
+	const items = frame ? filmstrip(frame) : [];
+	const chosen = frame ? selections[frame.id] : undefined;
+	const item = chosen !== undefined && items.includes(chosen) ? chosen : ORIGINAL;
+	const select = (next: string): void => {
+		if (frame) setSelections(current => ({ ...current, [frame.id]: next }));
+	};
+	const [held, setHeld] = useState(false);
+	const [pinned, setPinned] = useState(false);
+	const original = held || pinned;
+	const [asks, setAsks] = useState<Ask[]>([]);
+	const [ask, setAsk] = useState("");
+	const rootRef = useRef<HTMLDivElement>(null);
+	const kept = frame?.takes.find(take => take.file === frame.state.kept) ?? null;
+
+	// What the Studio covers leaves the tab order and the accessibility tree; the focus goes back to the Browser's Studio button after.
+	useEffect(() => {
+		const root = rootRef.current;
+		if (!root) return;
+		const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+		const restore = inertAround(root);
+		root.focus();
+		return () => {
+			restore();
+			opener?.focus();
+		};
+	}, []);
+	// O shows the original only while it is held: its release comes up through the Studio, and the window's blur covers a release elsewhere.
+	useEffect(() => {
+		if (!held) return;
+		const release = (): void => setHeld(false);
+		window.addEventListener("blur", release);
+		return () => window.removeEventListener("blur", release);
+	}, [held]);
+
+	// Once a frame waited for has every take, a toast says so.
+	const waitedFor = useRef(new Set<string>());
+	useEffect(() => {
+		for (const id of waitedFor.current) {
+			if (studio.waiting.has(id) || !frames.some(each => each.id === id)) continue;
+			waitedFor.current.delete(id);
+			toasts({ title: "Takes ready", description: "Arrow keys compare them, Enter keeps one." });
+		}
+		for (const id of studio.waiting.keys()) waitedFor.current.add(id);
+	});
+
+	const capture = useAction(async () => {
+		const png = await browser.capture();
+		if (!png) throw new Error("The Browser shows no page to capture.");
+		const blob = new Blob([new Uint8Array(png)], { type: "image/png" });
+		const bitmap = await createImageBitmap(blob);
+		const density = browser.emulated ? 1 : window.devicePixelRatio || 1;
+		const size = { width: Math.round(bitmap.width / density), height: Math.round(bitmap.height / density) };
+		bitmap.close();
+		const { url, title } = browser.page();
+		const made = await studio.capture({ png: await fileBase64(blob), url, title, size });
+		setFrameId(made.id);
+	}, "Could not capture the page");
+
+	const save = useAction(async (target: StudioFrame, state: StudioFrame["state"]) => studio.saveState(target.id, state), "Could not save the Studio");
+
+	const keepItem = (): void => {
+		if (!frame) return;
+		save.run(frame, keep(frame.state, item));
+		toasts({ title: item === ORIGINAL ? "Kept the original" : `Kept ${itemName(frame, item)}` });
+	};
+	const dropItem = (): void => {
+		if (!frame || item === ORIGINAL) return;
+		const before = frame.state;
+		const dropped = item;
+		save.run(frame, drop(before, dropped));
+		select(selectionAfterDrop(items, dropped));
+		offerUndo("studio-drop", `Dropped ${itemName(frame, dropped)}`, () => {
+			save.run(frame, before);
+			setSelections(current => ({ ...current, [frame.id]: dropped }));
+		});
+	};
+
+	/** Whether the focus is on a control whose own Enter or Space should act, rather than the Studio's keys. */
+	const onControl = (): boolean => document.activeElement instanceof Element && document.activeElement.closest("button, a, [role=slider]") !== null;
+
+	useShortcuts({
+		studioClose: () => {
+			const focused = document.activeElement;
+			if (focused instanceof HTMLElement && isTypingTarget(focused)) return void focused.blur();
+			onClose();
+		},
+		studioPrevious: () => (frame ? select(step(items, item, -1)) : false),
+		studioNext: () => (frame ? select(step(items, item, 1)) : false),
+		studioKeep: () => (frame && !onControl() ? keepItem() : false),
+		studioDrop: () => (frame && item !== ORIGINAL ? dropItem() : false),
+		studioOriginal: () => (frame && item !== ORIGINAL ? setHeld(true) : false),
+	});
+
+	const fiveTakes = (): void => {
+		if (!frame) return;
+		studio.prompt(fiveTakesPrompt(dir, frame), { frame, count: FIVE_TAKES });
+		toasts({ title: "Asked the session for five takes" });
+	};
+	const improve = (): void => {
+		if (!frame) return;
+		studio.prompt(improvePrompt(dir, frame, item), { frame, count: 1 });
+		toasts({ title: `Asked the session to improve ${itemName(frame, item)}` });
+	};
+	const sendAsk = (): void => {
+		const text = ask.trim();
+		if (!frame || !text) return;
+		studio.prompt(changePrompt(dir, frame, item, text), { frame, count: 1 });
+		setAsks(current => [...current, { id: nextAskId++, on: `${frame.title} · ${itemName(frame, item)}`, text }]);
+		setAsk("");
+	};
+	const send = (): void => {
+		if (!frame || !kept) return;
+		studio.prompt(implementPrompt(dir, frame, kept));
+		toasts({ title: `Sent ${kept.name} to the session` });
+	};
+
+	return (
+		<div
+			ref={rootRef}
+			role="region"
+			aria-label="Studio"
+			onKeyUp={event => event.key.toLowerCase() === "o" && setHeld(false)}
+			tabIndex={-1}
+			// It covers the window below the header (`WindowHeader`, one header height tall), whose window buttons and drag strip stay usable, as the Canvas does.
+			className="fixed inset-x-0 top-(--title-bar-height) bottom-0 z-30 flex flex-col bg-background outline-none"
+		>
+			<div className="flex h-9 shrink-0 items-center gap-0.5 border-b border-border px-1.5">
+				<ToolbarButton label="Close Studio" control="studio.close" shortcut={shortcutLabels("studioClose")} disabled={false} onClick={onClose}>
+					<IconCrossMedium />
+				</ToolbarButton>
+				<Divider />
+				<h2 className="shrink-0 px-1.5 text-sm font-medium">Studio</h2>
+				<span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">{frame ? frame.url : ""}</span>
+				<Button {...activityControl("studio.capture")} variant="outline" size="compact" leadingIcon={IconCamera1} loading={capture.pending} onClick={() => capture.run()}>
+					Capture
+				</Button>
+				<Tooltip content={kept ? `Ask the session to build ${kept.name} in the app` : "Keep a take first"} side="bottom">
+					<Button {...activityControl("studio.send")} size="compact" leadingIcon={IconSend} disabled={!kept} className="ml-1" onClick={send}>
+						Send to session
+					</Button>
+				</Tooltip>
+			</div>
+			<div className="flex min-h-0 flex-1">
+				<nav aria-label="Frames" className="flex w-56 shrink-0 flex-col gap-1 overflow-y-auto border-r border-border p-2">
+					{frames.map(each => (
+						<button
+							{...activityControl("studio.frame")}
+							key={each.id}
+							type="button"
+							aria-current={each.id === frame?.id ? "true" : undefined}
+							onClick={() => setFrameId(each.id)}
+							className={cn("flex flex-col gap-1.5 rounded-lg p-1.5 text-left outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring", each.id === frame?.id && "bg-muted")}
+						>
+							<img
+								src={mediaSrc(studioMediaUrl(sessionId, each.id))}
+								alt=""
+								draggable={false}
+								className={cn("h-28 w-full rounded-md object-cover object-top-left ring-1 ring-border", each.id === frame?.id && "ring-2 ring-foreground")}
+							/>
+							<span className="flex items-baseline gap-2 px-0.5">
+								<span className="min-w-0 flex-1 truncate text-sm font-medium">{each.title}</span>
+								<span className="shrink-0 text-xs text-muted-foreground tabular-nums">{each.takes.length - each.state.dropped.length} takes</span>
+							</span>
+							<span className="truncate px-0.5 text-xs text-muted-foreground">
+								{each.size.width}×{each.size.height} · <Age at={each.capturedAt} className="" />
+							</span>
+						</button>
+					))}
+				</nav>
+				{frame === null ? (
+					<div className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center text-sm text-muted-foreground">
+						{studio.list !== null && (
+							<>
+								<p>Capture the page the Browser shows, then ask the session for takes of it.</p>
+								<Button {...activityControl("studio.capture")} variant="outline" size="sm" leadingIcon={IconCamera1} loading={capture.pending} onClick={() => capture.run()}>
+									Capture this page
+								</Button>
+							</>
+						)}
+					</div>
+				) : (
+					<>
+						<section aria-label="Stage" className="flex min-w-0 flex-1 flex-col">
+							<div className="flex h-11 shrink-0 items-center gap-1.5 border-b border-border px-3">
+								<h3 className="min-w-0 truncate text-sm font-medium">
+									{frame.title} <span className="text-muted-foreground">/ {itemName(frame, item)}</span>
+								</h3>
+								<span className="shrink-0 text-xs text-muted-foreground tabular-nums">
+									{frame.size.width}×{frame.size.height}
+								</span>
+								<span className="flex-1" />
+								<Button {...activityControl("studio.five-takes")} variant="outline" size="compact" leadingIcon={IconLayersTwo} onClick={fiveTakes}>
+									Five takes
+								</Button>
+								<Button {...activityControl("studio.improve")} variant="outline" size="compact" leadingIcon={IconMagicWand} onClick={improve}>
+									Duplicate and improve
+								</Button>
+								<Tooltip content="Hold O to see the original under the take" side="bottom" disabled={item === ORIGINAL}>
+									<Button
+										{...activityControl("studio.original")}
+										variant="outline"
+										size="compact"
+										leadingIcon={IconEyeOpen}
+										aria-pressed={original}
+										active={original}
+										disabled={item === ORIGINAL}
+										onClick={() => setPinned(!pinned)}
+									>
+										Original
+										<Kbd size="sm" aria-hidden>
+											O
+										</Kbd>
+									</Button>
+								</Tooltip>
+							</div>
+							<StudioStage sessionId={sessionId} frame={frame} item={item} original={original} />
+							<div className="shrink-0 border-t border-border">
+								<div className="flex h-9 items-center gap-3 px-4 text-xs text-muted-foreground">
+									<span className="font-medium text-foreground">Takes</span>
+									<span className="flex-1" />
+									<span className="flex items-center gap-1">
+										<Kbd size="sm">←</Kbd>
+										<Kbd size="sm">→</Kbd> move
+									</span>
+									<span className="flex items-center gap-1">
+										<Kbd size="sm">↵</Kbd> keep
+									</span>
+									<span className="flex items-center gap-1">
+										<Kbd size="sm">⌫</Kbd> drop
+									</span>
+									<span className="flex items-center gap-1">
+										hold <Kbd size="sm">O</Kbd> compare
+									</span>
+								</div>
+								<Filmstrip sessionId={sessionId} frame={frame} selected={item} generating={studio.waiting.get(frame.id) ?? 0} onSelect={select} />
+							</div>
+						</section>
+						<aside aria-label="Ask for a change" className="flex w-80 shrink-0 flex-col border-l border-border">
+							<div className="min-h-0 flex-1 overflow-y-auto p-3">
+								{asks.length === 0 ? (
+									<p className="text-xs text-muted-foreground">Ask for a change to the take shown. The session writes it as a new take.</p>
+								) : (
+									<ol className="flex flex-col gap-3">
+										{asks.map(each => (
+											<li key={each.id} className="flex flex-col gap-1">
+												<span className="text-xs text-muted-foreground">You · on {each.on}</span>
+												<p className="rounded-lg bg-muted px-3 py-2 text-sm whitespace-pre-wrap">{each.text}</p>
+											</li>
+										))}
+									</ol>
+								)}
+							</div>
+							<form
+								className="flex shrink-0 flex-col gap-2 border-t border-border p-3"
+								onSubmit={event => {
+									event.preventDefault();
+									sendAsk();
+								}}
+							>
+								<label htmlFor="studio-ask" className="truncate text-xs text-muted-foreground">
+									To {frame.title} · {itemName(frame, item)}
+								</label>
+								<textarea
+									{...activityControl("studio.ask")}
+									id="studio-ask"
+									value={ask}
+									rows={3}
+									placeholder="Make the header sticky"
+									onChange={event => setAsk(event.target.value)}
+									className="w-full resize-none rounded-md border border-border bg-background px-2.5 py-2 text-sm outline-none placeholder:text-muted-foreground/70 focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"
+								/>
+								<Button type="submit" size="compact" leadingIcon={IconSend} disabled={!ask.trim()} className="self-end">
+									Send
+								</Button>
+							</form>
+						</aside>
+					</>
+				)}
+			</div>
+		</div>
+	);
+}

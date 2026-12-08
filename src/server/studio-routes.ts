@@ -1,0 +1,171 @@
+/**
+ * A session's **Studio** on disk, under `studio/` in its artifacts directory: one folder per frame, holding its
+ * `capture.png`, `frame.json`, `state.json`, and the `takes/<n>-<slug>.html` files the session's agent writes.
+ */
+import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { byTakeNumber, EMPTY_STUDIO_STATE, isStudioCapture, isStudioFrameFacts, isStudioState, STUDIO_FRAME_ID, STUDIO_TAKE_FILE, type StudioFrame, type StudioFrameFacts, type StudioState, type StudioTake, takeNumber } from "../shared/studio";
+import { artifactsDir } from "../subagents";
+import { type ArtifactRoutesEnv, SERVED } from "./artifact-routes";
+import { answer, fail } from "./http";
+import type { RouteKit, Routes } from "./route-kit";
+
+/** The Studio's folder of the session whose transcript is `sessionFile`. */
+export const studioDir = (sessionFile: string): string => join(artifactsDir(sessionFile), "studio");
+
+const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+
+const isMissing = (err: unknown): boolean => (err as NodeJS.ErrnoException).code === "ENOENT";
+
+async function readJsonFile(path: string): Promise<unknown> {
+	try {
+		return JSON.parse(await readFile(path, "utf8"));
+	} catch (err) {
+		if (isMissing(err) || err instanceof SyntaxError) return null;
+		throw err;
+	}
+}
+
+const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', "#39": "'", apos: "'", nbsp: " " };
+
+/** A take's name: its first `<title>`, else its file name's slug in words. */
+export function takeName(html: string, file: string): string {
+	const title = /<title[^>]*>([\s\S]*?)<\/title>/i.exec(html)?.[1]?.replace(/&(amp|lt|gt|quot|#39|apos|nbsp);/g, (_, name: string) => ENTITIES[name]!).replace(/\s+/g, " ").trim();
+	return title || file.replace(/^\d+-/, "").replace(/\.html$/, "").replaceAll("-", " ").trim() || file;
+}
+
+async function readTakes(folder: string): Promise<StudioTake[]> {
+	let files: string[];
+	try {
+		files = await readdir(join(folder, "takes"));
+	} catch (err) {
+		if (isMissing(err)) return [];
+		throw err;
+	}
+	const takes = await Promise.all(
+		files.map(async (file): Promise<StudioTake | null> => {
+			const number = takeNumber(file);
+			return number === null ? null : { file, number, name: takeName(await readFile(join(folder, "takes", file), "utf8"), file) };
+		}),
+	);
+	return takes.filter(take => take !== null).sort(byTakeNumber);
+}
+
+async function readFrame(dir: string, id: string): Promise<StudioFrame | null> {
+	const folder = join(dir, id);
+	const facts = await readJsonFile(join(folder, "frame.json"));
+	if (!isStudioFrameFacts(facts)) return null;
+	const state = await readJsonFile(join(folder, "state.json"));
+	return { id, ...facts, state: isStudioState(state) ? state : EMPTY_STUDIO_STATE, takes: await readTakes(folder) };
+}
+
+/** The frames of the Studio in `dir`, newest first; a folder without a readable `frame.json` is no frame. */
+export async function readFrames(dir: string): Promise<StudioFrame[]> {
+	let ids: string[];
+	try {
+		ids = (await readdir(dir, { withFileTypes: true })).filter(entry => entry.isDirectory() && STUDIO_FRAME_ID.test(entry.name)).map(entry => entry.name);
+	} catch (err) {
+		if (isMissing(err)) return [];
+		throw err;
+	}
+	const frames = await Promise.all(ids.map(id => readFrame(dir, id)));
+	return frames.filter(frame => frame !== null).sort((a, b) => b.capturedAt - a.capturedAt);
+}
+
+/** A new frame's folder name: its capture time first, so names sort by age, then a random part. */
+const newFrameId = (now: number): string => `${now.toString(36)}-${crypto.randomUUID().slice(0, 8)}`;
+
+export function studioRoutes(kit: RouteKit, env: ArtifactRoutesEnv): Routes {
+	/** The Studio folder of `?session=`, or the response refusing it. */
+	const dirOf = (params: URLSearchParams): string | Response => {
+		const session = params.get("session");
+		if (!session) return fail(400, "Expected ?session=");
+		const file = env.sessionFileOf(session);
+		return file ? studioDir(file) : fail(404, "Session not found");
+	};
+	/** The folder of `?frame=` in the Studio of `?session=`, or the response refusing it; the name's pattern keeps it inside. */
+	const frameOf = (params: URLSearchParams): string | Response => {
+		const dir = dirOf(params);
+		if (dir instanceof Response) return dir;
+		const frame = params.get("frame") ?? "";
+		return STUDIO_FRAME_ID.test(frame) ? join(dir, frame) : fail(400, "Expected ?frame= naming a Studio frame");
+	};
+	const notFound = (err: unknown): Response | null => (isMissing(err) ? fail(404, "Not in the Studio") : null);
+	return {
+		"/api/studio": {
+			GET: kit.get(params => {
+				const dir = dirOf(params);
+				return dir instanceof Response ? dir : answer(async () => ({ dir, frames: await readFrames(dir) }));
+			}),
+		},
+		"/api/studio/capture": {
+			GET: kit.media(params => {
+				const folder = frameOf(params);
+				if (folder instanceof Response) return folder;
+				return answer(async () => {
+					const file = Bun.file(join(folder, "capture.png"));
+					if (!(await file.exists())) return fail(404, "Not in the Studio");
+					return new Response(file, { headers: { "content-type": "image/png", "x-content-type-options": "nosniff", "cache-control": "private, max-age=31536000, immutable" } });
+				});
+			}),
+			POST: kit.write(
+				(body, params) => {
+					const dir = dirOf(params);
+					if (dir instanceof Response) return dir;
+					if (!isStudioCapture(body)) return fail(400, "Expected { png, url, title, size: { width, height } }");
+					const png = Buffer.from(body.png, "base64");
+					if (!PNG_SIGNATURE.every((byte, at) => png[at] === byte)) return fail(400, "The capture is not a PNG");
+					return { dir, png, facts: { title: body.title.trim() || body.url, url: body.url, capturedAt: Date.now(), size: body.size } satisfies StudioFrameFacts };
+				},
+				async ({ dir, png, facts }): Promise<StudioFrame> => {
+					const id = newFrameId(facts.capturedAt);
+					const folder = join(dir, id);
+					await mkdir(join(folder, "takes"), { recursive: true });
+					await Promise.all([
+						writeFile(join(folder, "capture.png"), png),
+						writeFile(join(folder, "frame.json"), JSON.stringify(facts)),
+						writeFile(join(folder, "state.json"), JSON.stringify(EMPTY_STUDIO_STATE)),
+					]);
+					return { id, ...facts, state: EMPTY_STUDIO_STATE, takes: [] };
+				},
+			),
+		},
+		"/api/studio/state": {
+			PUT: kit.write(
+				(body, params) => {
+					const folder = frameOf(params);
+					if (folder instanceof Response) return folder;
+					return isStudioState(body) ? { folder, state: body } : fail(400, "Expected { kept, dropped } naming take files");
+				},
+				async ({ folder, state }): Promise<StudioState | Response> => {
+					if (!isStudioFrameFacts(await readJsonFile(join(folder, "frame.json")))) return fail(404, "Not in the Studio");
+					const saved = { kept: state.kept, dropped: [...new Set(state.dropped)] };
+					await writeFile(join(folder, "state.json"), JSON.stringify(saved));
+					return saved;
+				},
+			),
+		},
+		"/api/studio/take": {
+			GET: kit.media(params => {
+				const folder = frameOf(params);
+				if (folder instanceof Response) return folder;
+				const take = params.get("take") ?? "";
+				if (!STUDIO_TAKE_FILE.test(take)) return fail(400, "Expected ?take= naming a take file");
+				// The agent may write the file again, so it is never cached; it runs in the sandbox an HTML artifact does.
+				return answer(
+					async () =>
+						new Response(await readFile(join(folder, "takes", take)), {
+							headers: {
+								"content-type": SERVED.html.type,
+								"content-security-policy": SERVED.html.policy,
+								"x-content-type-options": "nosniff",
+								"referrer-policy": "no-referrer",
+								"cache-control": "no-store",
+							},
+						}),
+					notFound,
+				);
+			}),
+		},
+	};
+}
