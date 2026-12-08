@@ -9,7 +9,7 @@ import { quotaExhausted } from "./github/access";
 import { GhRunner } from "./github/runner";
 import { descriptionSnapshot, editDescription } from "./github/description";
 import { baseRefs, batchRefusal, checkedCheckout, ciLocal, contractSourceRefusal, declaredChecks, isCheckCommand, parseBranchLog, planBrief, plannedTestEdits, pushRefusal, repoRelative, scopeRefusal, testFirstRefusal, toolRuns, VERIFIED_STAGES, verificationRefusal, withRejected } from "./ship/checks";
-import { appendTrace, bugbotRefusal, FIX_BUDGET, isFixWork, liveSummary, PR_QUERY, parsePr, REPLY_PUSH_REFUSAL, renderLines, report, settleFixes, type Spent, STALL_ROUNDS, startFix, statusText } from "./ship/live";
+import { appendTrace, BUGBOT_ASK, bugbotAskDue, bugbotRefusal, FIX_BUDGET, isFixWork, liveSummary, PR_QUERY, parsePr, REPLY_PUSH_REFUSAL, renderLines, report, settleFixes, type Spent, STALL_ROUNDS, startFix, statusText } from "./ship/live";
 import { authDiagnosis, checkoutReader, dotenvFiles, FAST_PATH, gateBypass, ghPr, opensLivePr, otherOwner, prSelector, publishBlocker, reviewsBefore, reviewsOf, selectorOwner } from "./ship/publish";
 import { seenOnScreen, uiFilesOf, unseenRefusal } from "./ship/screen";
 import { byReview, type Contract, isReviewStage, LABEL, LIVE_WORK, type LiveWork, missingOutput, NEEDS_CURRENT_STATUS, type Post, prOfUrl, REVIEW_STAGES, REVIEWS, type ShipState, STAGES, type Stage, type StageOutputs, VERDICTS, withFastPath, withPost } from "./ship/stages";
@@ -112,6 +112,7 @@ export default function ship(pi: ExtensionAPI) {
 		outputs: storedOutputsSchema.optional().catch(undefined),
 		autopilot: z.literal(true).optional().catch(undefined),
 		posts: z.array(postSchema).optional().catch(undefined),
+		bugbotAsked: z.string().optional().catch(undefined),
 		spent: z.object({ tokens: z.number(), cost: z.number() }).optional().catch(undefined),
 		updatedAt: z.string(),
 	});
@@ -220,10 +221,13 @@ export default function ship(pi: ExtensionAPI) {
 		}
 		refreshFailure = undefined;
 		const prStatus = parsePr(parsed.data, checkoutReader(ctx.cwd));
+		const asked = bugbotAskDue(prStatus, state.bugbotAsked) && (await gh(["pr", "comment", String(pr), "-R", repo, "--body", BUGBOT_ASK], ctx.cwd)).code === 0;
+		if (state?.pr !== pr || state.repo !== repo) return render(ctx);
+		const bugbotAsked = asked ? prStatus.head : state.bugbotAsked;
 		const merged = prStatus.state === "MERGED";
 		const stage: Stage = merged ? "merged" : state.stage;
-		if (JSON.stringify(prStatus) === JSON.stringify(state.prStatus) && stage === state.stage) return render(ctx);
-		save(ctx, { ...state, prStatus, stage, work: merged ? undefined : state.work });
+		if (JSON.stringify(prStatus) === JSON.stringify(state.prStatus) && stage === state.stage && bugbotAsked === state.bugbotAsked) return render(ctx);
+		save(ctx, { ...state, prStatus, stage, work: merged ? undefined : state.work, bugbotAsked });
 		const summary = liveSummary(prStatus);
 		if (state.stage === "live" || merged) {
 			if (summary !== lastSummary && ctx.hasUI && ctx.agent?.kind !== "sub") ctx.ui.notify(`PR #${state.pr}: ${summary}`, "info");
@@ -364,7 +368,7 @@ export default function ship(pi: ExtensionAPI) {
 			if (state?.pr !== undefined && !otherOwner(selectorOwner(prSelector(ready)), state.repo)) {
 				await refreshNow(ctx, true);
 				if (refreshFailure) return { block: true, reason: `Blocked: ship could not read whether Bugbot reviewed the PR's head: ${refreshFailure}` };
-				const refusal = state.prStatus && bugbotRefusal(state.prStatus, state.pr);
+				const refusal = state.prStatus && bugbotRefusal(state.prStatus);
 				if (refusal) return { block: true, reason: `Blocked: ${refusal}` };
 			}
 			// An autopilot run was approved as a whole when the user started it, so its own PR goes live without a second question; another owner's PR still asks.
@@ -424,9 +428,8 @@ export default function ship(pi: ExtensionAPI) {
 			"Recording thermonuclear or ready_gate checks the box of each needed review before it in the PR body, so record it only after that review's fixes are pushed.",
 			"`gh pr ready` records live; while live, record the work you start: rebase, fix_comments, fix_ci, or reply_needed; record `live` again after you push.",
 			"Unresolved review threads a bot started are fix_comments; those a person started, and a changes-requested review, are reply_needed, where you draft replies for the user through `ask`, git push is blocked until the user confirms it, and after posting you re-request review from each reviewer who requested changes. A person's thread whose newest comment is the user's, and a changes-requested review re-requested since, wait on the reviewer and are left out.",
-			"Where Cursor's app runs on the PR, ready_gate and `gh pr ready` are refused until Bugbot reviewed the PR's head commit and no thread a bot started is unresolved.",
 			"Call with no stage to read the current stage, the PR's live needs from GitHub, and the next action.",
-			"Call with stop: true when the user says 'no ship'; the widget, the gates, and the dashboard's Ship card then drop the run.",
+			"Where Cursor's app runs on the PR, ship comments `bugbot run` on a draft whose head commit Bugbot has not reviewed, once per head, and ready_gate and `gh pr ready` are refused until Bugbot reviewed the PR's head commit and no thread a bot started is unresolved.",
 			`fix_ci and fix_comments run in rounds per PR: pass count each round; after ${FIX_BUDGET} rounds, or when count did not shrink for ${STALL_ROUNDS} rounds in a row, the round is refused until the user approves moreRounds. fix_ci records the names of the PR's failing checks; during its round, git push is blocked until every local command the repository's .omp/ci-local.json maps those checks to exits 0 after the last edit, write, or task call, or, with no mapping, until any test, typecheck, or lint bash command does.`,
 			"Pass contract at the plan stage: implement is refused without one. Pass rejected for each approach a reviewer or the user rejects. Both show on every read and come back after a compaction or a resume.",
 			"draft_pr and ready_gate are refused until a test, typecheck, or lint bash command exits 0 in this session after the last edit, write, or task call, and while the branch changes a file outside the contract's files_to_change other than a lockfile or generated file, unless a constraint names scope-change; with a contract's test_first, draft_pr is also refused until a branch commit changing only that test comes before the first commit changing code. These branch checks read the checkout that passing command ran in, from its cd or bash cwd. A call in the same batch as a check is refused too: wait for the check's result, then record the stage.",
@@ -520,7 +523,7 @@ export default function ship(pi: ExtensionAPI) {
 			return { content: [{ type: "text" as const, text: `${stage} is not recorded: it starts from the ${LABEL[missing.stage]} stage's output, and ship has not recorded it. Pass it with this call: output: ${missing.argument}.` }], isError: true };
 		}
 		// GitHub's status was just read, so the head it names is the one the PR would go live with.
-		const bugbot = stage === "ready_gate" && state?.prStatus ? bugbotRefusal(state.prStatus, state.pr) : undefined;
+		const bugbot = stage === "ready_gate" && state?.prStatus ? bugbotRefusal(state.prStatus) : undefined;
 		if (bugbot) return { content: [{ type: "text" as const, text: `ready_gate is not recorded: ${bugbot}` }], isError: true };
 		const verified = VERIFIED_STAGES.find(claim => claim === stage);
 		// The branch gates read the checkout the passing check ran in, the PR's worktree, rather than the session's directory, which can be a main checkout or no repository at all.

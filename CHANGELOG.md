@@ -10,6 +10,8 @@ The dashboard shows the same lines in Settings › What's new.
 - Behind the scenes: the tests of the heavy command wrapper's slots and of the desktop app's server restarts no longer wait on real seconds, so they stop timing out on a busy computer, and a desktop app test that times out now stops the server it started.
 - The PRs tab in a session's right sidebar no longer shows a state icon between its name and its count.
 - Settings › Resources now has a Heavy commands section: the builds, test suites, and browser runs from every session that hold one of the shared slots, which slot each holds, and the ones waiting for a slot, with why they wait and for how long.
+- The ship workflow now asks Bugbot to review a draft pull request itself, once when the draft opens and again after a push only when Bugbot has not reviewed the new commit, so sessions no longer comment to start Bugbot on their own.
+- The ship skill is now a short overview; each stage's full instructions come from the ship status, so a session reads them once per stage instead of rereading the whole skill.
 - Settings › Workspaces now lets you change the order of your workspaces: drag one, or use its up and down arrows. The workspace picker and the directory pickers list them in that order, and so does the sidebar, which still shows workspaces with sessions first.
 - Every session is now stopped from merging a pull request with the admin override or marking one ready through GitHub's API, the two ways agents got around the ship workflow's reviews and ready gate.
 - Behind the scenes: tested with omp 19.4.8.

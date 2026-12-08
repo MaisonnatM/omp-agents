@@ -37,7 +37,8 @@ const extension: {
 	nextAction(state: { stage: string; autopilot?: true; work?: string }): string;
 	parsePr(pr: object, read: (pathsFile: string) => string | undefined): PrStatus;
 	liveNeeds(status: PrStatus): { kind: string; detail: string }[];
-	bugbotRefusal(status: PrStatus, pr: number | undefined): string | undefined;
+	bugbotRefusal(status: PrStatus): string | undefined;
+	bugbotAskDue(status: PrStatus & { draft: boolean; state: string }, asked: string | undefined): boolean;
 	NEXT: Record<string, string>;
 	seenOnScreen(entries: object[], paths: string): boolean;
 	unseenRefusal(action: string, uiFiles: string[]): string | undefined;
@@ -336,11 +337,24 @@ describe("live review threads and Bugbot", () => {
 	});
 
 	test("the PR goes live only once Bugbot reviewed its head and no bot thread is open", () => {
-		expect(bugbotRefusal(parse({ suites: [cursorSuite("QUEUED")] }), 7)).toContain(`head commit ${HEAD.slice(0, 7)}`);
-		expect(bugbotRefusal(parse({ suites: [cursorSuite("QUEUED")] }), 7)).toContain('gh pr comment 7 --body "bugbot run"');
-		expect(bugbotRefusal(parse({ suites: [cursorSuite("COMPLETED")], threads: [thread(bugbot)] }), 7)).toContain("1 unresolved review thread a bot started");
-		expect(bugbotRefusal(parse({ suites: [cursorSuite("COMPLETED")], threads: [thread(person)] }), 7)).toBeUndefined();
-		expect(bugbotRefusal(parse({}), 7)).toBeUndefined();
+		const pending = bugbotRefusal(parse({ suites: [cursorSuite("QUEUED")] }));
+		expect(pending).toContain(`head commit ${HEAD.slice(0, 7)}`);
+		expect(pending).toContain("Wait until its `Cursor Bugbot` check completes");
+		expect(pending).not.toContain("bugbot run");
+		expect(bugbotRefusal(parse({ suites: [cursorSuite("COMPLETED")], threads: [thread(bugbot)] }))).toContain("1 unresolved review thread a bot started");
+		expect(bugbotRefusal(parse({ suites: [cursorSuite("COMPLETED")], threads: [thread(person)] }))).toBeUndefined();
+		expect(bugbotRefusal(parse({}))).toBeUndefined();
+	});
+
+	test.each<[string, Parameters<typeof pr>[0], boolean, string | undefined, boolean]>([
+		["a draft Bugbot has not reviewed", { suites: [cursorSuite("QUEUED")] }, true, undefined, true],
+		["a draft already asked about at this head", { suites: [cursorSuite("QUEUED")] }, true, HEAD, false],
+		["a draft pushed since the last ask", { suites: [cursorSuite("QUEUED")] }, true, "327126df", true],
+		["a draft Bugbot reviewed after a push", { suites: [cursorSuite("COMPLETED")] }, true, "327126df", false],
+		["a draft where Cursor's app does not run", {}, true, undefined, false],
+		["a PR under review, which Bugbot runs on by itself", { suites: [cursorSuite("QUEUED")] }, false, undefined, false],
+	])("ship comments `bugbot run` on %s: %s", (_, input, draft, asked, due) => {
+		expect(extension.bugbotAskDue({ ...parse(input), draft, state: "OPEN" }, asked)).toBe(due);
 	});
 
 	test("reply_needed tells the agent to draft replies through ask, never to commit on its own", () => {
