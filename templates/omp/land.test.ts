@@ -1,6 +1,6 @@
 import { afterAll, describe, expect, test } from "bun:test";
-import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { execFileSync, spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { bypass } from "./agent/extensions/land/gate";
@@ -156,6 +156,37 @@ describe("land", () => {
 		} finally {
 			queue.release();
 		}
+	});
+
+	test("with the queue held, a priority landing gets it before a landing that waited longer", async () => {
+		const r = repo(null);
+		const marks = join(r.clone, ".git", "omp-land-priority");
+		const first = await holdLandingQueue(r.clone);
+		const order: string[] = [];
+		const normal = holdLandingQueue(r.clone).then(held => (order.push("normal"), held));
+		const priority = holdLandingQueue(r.clone, undefined, true).then(held => (order.push("priority"), held));
+		// The mark is written by a separate python process, which signals nothing this side can await, so poll for it.
+		while (!existsSync(marks) || readdirSync(marks).length === 0) await Bun.sleep(20);
+		first.release();
+		const ahead = await priority;
+		expect(order).toEqual(["priority"]);
+		expect(readdirSync(marks)).toEqual([]);
+		ahead.release();
+		const behind = await normal;
+		expect(behind.waited).toBe(true);
+		expect(order).toEqual(["priority", "normal"]);
+		behind.release();
+	});
+
+	test("a priority mark left by a process that is gone does not hold up a landing", async () => {
+		const r = repo(null);
+		const marks = join(r.clone, ".git", "omp-land-priority");
+		mkdirSync(marks);
+		writeFileSync(join(marks, String(spawnSync("true").pid)), "");
+		const queue = await holdLandingQueue(r.clone);
+		expect(queue.waited).toBe(false);
+		expect(readdirSync(marks)).toEqual([]);
+		queue.release();
 	});
 
 	test("refuses a repository without a config and a checkout with uncommitted changes", async () => {

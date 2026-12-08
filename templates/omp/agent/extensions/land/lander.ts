@@ -50,6 +50,8 @@ export interface LandOptions {
 	totalMs?: number;
 	/** The session's branch: a branch changing files `.omp/ui-paths` matches is refused unless a screenshot in it looked at the change after the last UI edit, as `seenOnScreen` decides. */
 	entries: Parameters<typeof seenOnScreen>[0];
+	/** Puts this landing ahead of the queue's other waiters, as {@link holdLandingQueue} says. */
+	priority?: boolean;
 }
 
 const SILENCE_MS = 2 * 60_000;
@@ -77,10 +79,58 @@ const HEAVY_SCRIPT = join(homedir(), ".omp", "agent", "scripts", "heavy.py");
 
 /**
  * Python that waits for an flock on the file `argv[1]`, prints `held` once it holds it, or `waited` when another holder
- * made it wait first, and holds it until its stdin closes.
+ * made it wait first, and holds it until its stdin closes. With `argv[3]` set to `1` it is a priority waiter: it keeps a
+ * file named by its pid in the folder `argv[2]` while it waits. Any other waiter that takes the lock while a live
+ * waiter's file is there gives it back and waits again; a file whose pid is gone is ignored and removed.
  */
-const QUEUE_LOCK =
-	"import fcntl, sys\nlock = open(sys.argv[1], 'a')\ntry:\n    fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)\n    print('held', flush=True)\nexcept BlockingIOError:\n    fcntl.flock(lock, fcntl.LOCK_EX)\n    print('waited', flush=True)\nsys.stdin.read()";
+const QUEUE_LOCK = [
+	"import contextlib, fcntl, os, signal, sys, time",
+	"path, marks, priority = sys.argv[1], sys.argv[2], sys.argv[3] == '1'",
+	"mine = os.path.join(marks, str(os.getpid()))",
+	"signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))",
+	"def alive(pid):",
+	"    try:",
+	"        os.kill(pid, 0)",
+	"    except ProcessLookupError:",
+	"        return False",
+	"    except PermissionError:",
+	"        pass",
+	"    return True",
+	"def ahead():",
+	"    found = False",
+	"    for name in os.listdir(marks):",
+	"        if not name.isdigit():",
+	"            continue",
+	"        if alive(int(name)):",
+	"            found = True",
+	"        else:",
+	"            with contextlib.suppress(FileNotFoundError):",
+	"                os.remove(os.path.join(marks, name))",
+	"    return found",
+	"os.makedirs(marks, exist_ok=True)",
+	"lock = open(path, 'a')",
+	"waited = False",
+	"try:",
+	"    if priority:",
+	"        open(mine, 'w').close()",
+	"    while True:",
+	"        try:",
+	"            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)",
+	"        except BlockingIOError:",
+	"            waited = True",
+	"            fcntl.flock(lock, fcntl.LOCK_EX)",
+	"        if priority or not ahead():",
+	"            break",
+	"        fcntl.flock(lock, fcntl.LOCK_UN)",
+	"        waited = True",
+	"        time.sleep(0.2)",
+	"finally:",
+	"    if priority:",
+	"        with contextlib.suppress(FileNotFoundError):",
+	"            os.remove(mine)",
+	"print('waited' if waited else 'held', flush=True)",
+	"sys.stdin.read()",
+].join("\n");
 
 /**
  * Runs `python3 args`, a holder that prints a line once it holds its flock and keeps it until its stdin closes, and
@@ -114,11 +164,13 @@ async function holdHeavySlot(env: NodeJS.ProcessEnv, signal?: AbortSignal): Prom
 
 /**
  * Waits until no other landing of the repository at `top` runs on this computer, then holds its landing lock until
- * `release` runs; `waited` says whether another landing held it first, and so may have moved the target.
+ * `release` runs; `waited` says whether another landing held it first, and so may have moved the target. A `priority`
+ * landing goes ahead of the other waiters, though never of the landing already holding the lock; priority landings
+ * among themselves are in no set order.
  */
-export async function holdLandingQueue(top: string, signal?: AbortSignal): Promise<{ release: () => void; waited: boolean }> {
+export async function holdLandingQueue(top: string, signal?: AbortSignal, priority = false): Promise<{ release: () => void; waited: boolean }> {
 	const common = (await gitOut(top, ["rev-parse", "--path-format=absolute", "--git-common-dir"]))!;
-	const { release, said } = await hold(["-c", QUEUE_LOCK, join(common, "omp-land.lock")], process.env, signal);
+	const { release, said } = await hold(["-c", QUEUE_LOCK, join(common, "omp-land.lock"), join(common, "omp-land-priority"), priority ? "1" : "0"], process.env, signal);
 	return { release, waited: said === "waited" };
 }
 
@@ -359,7 +411,7 @@ export async function land(options: LandOptions): Promise<LandResult> {
 	if ("kind" in first) return first;
 	const queued = await queues(top, remoteRef);
 	if (queued) options.progress?.("Waiting for this repository's other landings on this computer to finish");
-	const { release: releaseQueue, waited } = queued ? await holdLandingQueue(top, options.signal) : { release: () => {}, waited: false };
+	const { release: releaseQueue, waited } = queued ? await holdLandingQueue(top, options.signal, options.priority) : { release: () => {}, waited: false };
 	try {
 		if (options.signal?.aborted) return { kind: "refused", reason: "The landing was cancelled." };
 		let lost = "";
