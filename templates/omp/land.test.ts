@@ -1,11 +1,10 @@
 import { afterAll, describe, expect, test } from "bun:test";
-import { execFileSync, spawn } from "node:child_process";
-import { once } from "node:events";
+import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { bypass } from "./agent/extensions/land/gate";
-import { describe as report, land } from "./agent/extensions/land/lander";
+import { holdLandingQueue, land, describe as report } from "./agent/extensions/land/lander";
 
 const dirs: string[] = [];
 afterAll(() => {
@@ -140,13 +139,22 @@ describe("land", () => {
 		git(r.clone, "add", "-A");
 		git(r.clone, "commit", "-qm", "main side");
 		git(r.clone, "push", "-q", "origin", "main");
-		const lock = join(git(r.clone, "rev-parse", "--path-format=absolute", "--git-common-dir"), "omp-land.lock");
-		const holder = spawn("python3", ["-c", "import fcntl, sys\nlock = open(sys.argv[1], 'a')\nfcntl.flock(lock, fcntl.LOCK_EX)\nprint('held', flush=True)\nsys.stdin.read()", lock], { stdio: ["pipe", "pipe", "ignore"] });
+		const queue = await holdLandingQueue(r.clone);
 		try {
-			await once(holder.stdout, "data");
 			expect(await land({ cwd: r.feature, divergence: "None", entries: [] })).toEqual({ kind: "conflict", paths: ["b.txt"] });
 		} finally {
-			holder.kill();
+			queue.release();
+		}
+	});
+
+	test("with queue on the target, a branch already on the target says so without waiting in line", async () => {
+		const r = repo({ checks: ["true"], queue: true });
+		git(r.feature, "push", "-q", "origin", "HEAD:main");
+		const queue = await holdLandingQueue(r.clone);
+		try {
+			expect((await land({ cwd: r.feature, divergence: "None", entries: [] })).kind).toBe("nothing");
+		} finally {
+			queue.release();
 		}
 	});
 
