@@ -209,6 +209,17 @@ async function queues(top: string, remoteRef: string): Promise<boolean> {
 	return text !== null && parseConfig(text).queue === true;
 }
 
+/**
+ * The files where `tip` conflicts with the freshly fetched target, from a trial merge that needs no worktree, so a
+ * queued landing that cannot merge says so before it waits in line. Empty when it merges cleanly or the trial cannot
+ * run; the landing's own merge, once in the queue, decides then, as the target may have moved.
+ */
+async function trialConflicts(top: string, remote: string, target: string, remoteRef: string, tip: string): Promise<string[]> {
+	if ((await git(top, ["fetch", "--quiet", remote, `+refs/heads/${target}:${remoteRef}`])).code !== 0) return [];
+	const trial = await git(top, ["merge-tree", "--write-tree", "--name-only", "--no-messages", remoteRef, tip]);
+	return trial.code === 1 ? trial.out.trim().split("\n").slice(1).filter(Boolean) : [];
+}
+
 /** Whether a process with this pid still runs. */
 function alive(pid: number): boolean {
 	try {
@@ -293,7 +304,12 @@ export async function land(options: LandOptions): Promise<LandResult> {
 	const limits = { silenceMs: options.silenceMs ?? SILENCE_MS, totalMs: options.totalMs ?? (config.checkMinutes ? config.checkMinutes * 60_000 : TOTAL_MS) };
 	await sweep(top);
 	const queued = await queues(top, remoteRef);
-	if (queued) options.progress?.("Waiting for this repository's other landings on this computer to finish");
+	if (queued) {
+		options.progress?.(`Trying the merge with ${remote}/${target} before waiting in line`);
+		const paths = await trialConflicts(top, remote, target, remoteRef, tip);
+		if (paths.length > 0) return { kind: "conflict", paths };
+		options.progress?.("Waiting for this repository's other landings on this computer to finish");
+	}
 	const releaseQueue = queued ? await holdLandingQueue(top, options.signal) : () => {};
 	try {
 		if (options.signal?.aborted) return { kind: "refused", reason: "The landing was cancelled." };

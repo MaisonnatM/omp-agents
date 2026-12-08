@@ -1,5 +1,6 @@
 import { afterAll, describe, expect, test } from "bun:test";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
+import { once } from "node:events";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -131,6 +132,22 @@ describe("land", () => {
 		expect(readFileSync(order, "utf8")).toBe("start\nend\nstart\nend\n");
 		const shas = results.map(result => (result.kind === "landed" ? result.sha : ""));
 		expect(results.map(result => (result.kind === "landed" ? result.base : "")).filter(base => shas.includes(base))).toHaveLength(1);
+	});
+
+	test("with queue on the target, a branch that conflicts with the target says so without waiting in line", async () => {
+		const r = repo({ checks: ["true"], queue: true });
+		writeFileSync(join(r.clone, "b.txt"), "main\n");
+		git(r.clone, "add", "-A");
+		git(r.clone, "commit", "-qm", "main side");
+		git(r.clone, "push", "-q", "origin", "main");
+		const lock = join(git(r.clone, "rev-parse", "--path-format=absolute", "--git-common-dir"), "omp-land.lock");
+		const holder = spawn("python3", ["-c", "import fcntl, sys\nlock = open(sys.argv[1], 'a')\nfcntl.flock(lock, fcntl.LOCK_EX)\nprint('held', flush=True)\nsys.stdin.read()", lock], { stdio: ["pipe", "pipe", "ignore"] });
+		try {
+			await once(holder.stdout, "data");
+			expect(await land({ cwd: r.feature, divergence: "None", entries: [] })).toEqual({ kind: "conflict", paths: ["b.txt"] });
+		} finally {
+			holder.kill();
+		}
 	});
 
 	test("refuses a repository without a config and a checkout with uncommitted changes", async () => {
