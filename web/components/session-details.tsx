@@ -21,7 +21,7 @@ import { type DetailsTab, DetailsSidebarFrame, menuMatches } from "./details-sid
 import type { ChangesSession } from "./overview-changes";
 import { ViewConversation } from "./pane";
 import { SessionOverview } from "./session-overview";
-import { PullRequestStateMark, SessionPullRequestsTab } from "./session-pull-requests-tab";
+import { SessionPullRequestsTab } from "./session-pull-requests-tab";
 import { StatusDot } from "./status-dot";
 import { agentLink, type SubagentLinksValue, useSubagentLinks } from "./subagent-links";
 import { SessionDiffsTab } from "./session-diffs-tab";
@@ -78,7 +78,6 @@ export function sessionWorkTabs({ scope, working, pullRequests, hosts, live, vie
 			control: "session-details.tab.pull-requests",
 			shortcut: "detailsPullRequests",
 			count: pullRequests.length,
-			mark: pullRequests[0] && <PullRequestStateMark pr={pullRequests[0]} />,
 			scrollsItself: true,
 			content: <SessionPullRequestsTab key={scope} pullRequests={pullRequests} hosts={hosts} version={working} current={live?.instanceId ?? null} />,
 		},
