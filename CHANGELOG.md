@@ -8,6 +8,8 @@ The dashboard shows the same lines in Settings › What's new.
 - Fixed: takes in the Browser's Studio no longer all show the page's own title under the filmstrip; a take that only repeats it is named after its direction, such as Calm table or Order cards.
 - The Studio has a new Nitpick button on a take: the session reviews the take and lists small fixes in a new Nitpicks tab, where you preview each one before and after, accept it into the take, dismiss it, or undo it, with Accept all and Undo all. A fix the take no longer fits shows as Outdated.
 - The Browser has a new Studio button: capture a page of your app, ask for five takes or one improved take on it, flip through them under the page with the arrow keys, hold O to see the original, keep one with Enter, and send it to the session to build.
+- The Studio now learns your app's style: each page you capture and each take you keep add their colors, corner radius, fonts and icons to a Style tab beside Ask, and every take request follows it. Edit the guide there; your edits stay, and a value you delete does not come back.
+- Behind the scenes: tests check that the style guide keeps your edits, reads a page's styles and a kept take's styles, and is added to every take request.
 - A session that claimed a step of a project's plan can no longer end itself before it ticks that step: it is told to tick the step once its work has landed, or to release it if the work is abandoned, so the Pilot no longer hears that a step is free again from a session that only forgot to tick it. Ending a session from the dashboard is unchanged.
 
 ## 2026-12-07

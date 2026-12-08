@@ -10,6 +10,8 @@ import { apiFetch, getJson, putJson, readJson } from "./api";
 import { record } from "./activity";
 import { useDashboardActions } from "./components/dashboard-context";
 import { addPending, type Pending, waiting } from "./studio-model";
+import { withStyleGuide } from "./studio-style";
+import { type StudioStyle, useStudioStyle } from "./use-studio-style";
 
 /** How often the Studio reads its frames again while it waits for takes. */
 const POLL_MS = 2000;
@@ -32,14 +34,17 @@ export interface Studio {
 	capture(capture: StudioCapture): Promise<StudioFrame>;
 	/** Shows `state` for frame `frameId` at once, and saves it. */
 	saveState(frameId: string, state: StudioState): Promise<void>;
-	/** Sends `text` to the session; with `takes`, the frame waits for that many more. */
+	/** Sends `text` to the session; with `takes`, a take prompt, it adds the style guide and the frame waits for that many more. */
 	prompt(text: string, takes?: { frame: StudioFrame; count: number }): void;
+	/** The Studio's style guide. */
+	style: StudioStyle;
 }
 
 export function useStudio({ view, sessionId }: { view: LiveView; sessionId: string }): Studio {
 	const [list, setList] = useState<StudioList | null>(null);
 	const [pending, setPendingState] = useState<Pending[]>(() => pendingBySession.get(sessionId) ?? []);
 	const { request } = useDashboardActions();
+	const style = useStudioStyle(sessionId);
 	const setPending = (next: Pending[]): void => {
 		pendingBySession.set(sessionId, next);
 		setPendingState(next);
@@ -69,12 +74,16 @@ export function useStudio({ view, sessionId }: { view: LiveView; sessionId: stri
 			return frame;
 		},
 		saveState: async (frameId, state) => {
+			const keptBefore = list?.frames.find(frame => frame.id === frameId)?.state.kept ?? null;
 			setList(current => current && { ...current, frames: current.frames.map(frame => (frame.id === frameId ? { ...frame, state } : frame)) });
 			await putJson(`/api/studio/state?${query(sessionId, frameId)}`, state);
+			// The server learns the style of a take as it is kept.
+			if (state.kept !== null && state.kept !== keptBefore) await style.reload();
 		},
 		prompt: (text, takes) => {
-			request({ t: "prompt", view, text, images: [], delivery: "followUp" });
+			request({ t: "prompt", view, text: takes ? withStyleGuide(text, list?.dir ?? "", style.markdown ?? null) : text, images: [], delivery: "followUp" });
 			if (takes) setPending(addPending(pending, takes.frame, takes.count, Date.now()));
 		},
+		style,
 	};
 }

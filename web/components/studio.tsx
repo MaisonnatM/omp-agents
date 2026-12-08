@@ -18,6 +18,7 @@ import { activityControl } from "../activity";
 import { mediaSrc } from "../api";
 import { shortcutLabels, useShortcuts } from "../shortcuts";
 import { changePrompt, drop, filmstrip, FIVE_TAKES, fiveTakesPrompt, implementPrompt, improvePrompt, itemName, keep, ORIGINAL, selectionAfterDrop, step } from "../studio-model";
+import { pageStyleSample } from "../studio-style";
 import { nitpickPrompt, nitpickStatus } from "../studio-nitpicks-model";
 import { useAction } from "../use-action";
 import { studioMediaUrl, useStudio } from "../use-studio";
@@ -27,16 +28,18 @@ import { inertAround, ToolbarButton } from "./browser-toolbar";
 import { Kbd } from "./kbd";
 import { fileBase64 } from "./prompt-attachments";
 import { Filmstrip, StudioStage } from "./studio-stage";
+import { StudioStyleTab } from "./studio-style";
 import { type NitpickPreview, NitpicksPanel } from "./studio-nitpicks";
 import { offerUndo, toasts } from "./toaster";
 
 /** A thin rule between groups of buttons. */
 const Divider = () => <span aria-hidden className="mx-1 h-4 w-px shrink-0 bg-border" />;
 
-/** What the Studio reads of the Browser: a PNG of its page, the page's address and title, and whether it emulates a **Screen size**, whose capture is at 1×. */
+/** What the Studio reads of the Browser: a PNG of its page, the page's address and title, its style probe's counts, and whether it emulates a **Screen size**, whose capture is at 1×. */
 export interface StudioBrowser {
 	capture: () => Promise<Uint8Array | null>;
 	page: () => { url: string; title: string };
+	pageStyle: () => Promise<unknown>;
 	emulated: boolean;
 }
 
@@ -74,7 +77,7 @@ export function BrowserStudio({ view, sessionId, browser, onClose }: { view: Liv
 	const [ask, setAsk] = useState("");
 	const rootRef = useRef<HTMLDivElement>(null);
 	const kept = frame?.takes.find(take => take.file === frame.state.kept) ?? null;
-	const [panel, setPanel] = useState<"ask" | "nitpicks">("ask");
+	const [panel, setPanel] = useState<"ask" | "nitpicks" | "style">("ask");
 	const nitpicks = useNitpicks({ sessionId, frameId: frame?.id ?? null, take: item === ORIGINAL ? null : item });
 	const [preview, setPreview] = useState<NitpickPreview | null>(null);
 	useEffect(() => setPreview(null), [frame?.id, item]);
@@ -115,6 +118,7 @@ export function BrowserStudio({ view, sessionId, browser, onClose }: { view: Liv
 	const capture = useAction(async () => {
 		const png = await browser.capture();
 		if (!png) throw new Error("The Browser shows no page to capture.");
+		const counts = browser.pageStyle();
 		const blob = new Blob([new Uint8Array(png)], { type: "image/png" });
 		const bitmap = await createImageBitmap(blob);
 		const density = browser.emulated ? 1 : window.devicePixelRatio || 1;
@@ -123,6 +127,8 @@ export function BrowserStudio({ view, sessionId, browser, onClose }: { view: Liv
 		const { url, title } = browser.page();
 		const made = await studio.capture({ png: await fileBase64(blob), url, title, size });
 		setFrameId(made.id);
+		// The style guide learns what the page shows.
+		await studio.style.learn(pageStyleSample(await counts));
 	}, "Could not capture the page");
 
 	const save = useAction(async (target: StudioFrame, state: StudioFrame["state"]) => studio.saveState(target.id, state), "Could not save the Studio");
@@ -325,16 +331,19 @@ export function BrowserStudio({ view, sessionId, browser, onClose }: { view: Liv
 								<Filmstrip sessionId={sessionId} frame={frame} selected={item} generating={studio.waiting.get(frame.id) ?? 0} onSelect={select} />
 							</div>
 						</section>
-						<aside aria-label={panel === "nitpicks" ? "Nitpicks" : "Ask for a change"} className="flex w-80 shrink-0 flex-col border-l border-border">
+						<aside aria-label={panel === "nitpicks" ? "Nitpicks" : panel === "style" ? "Style guide" : "Ask for a change"} className="flex w-80 shrink-0 flex-col border-l border-border">
 							<div className="shrink-0 border-b border-border p-2">
 								<Tabs size="compact" value={panel} onValueChange={value => setPanel(value as typeof panel)}>
 									<TabsList aria-label="Side panel">
 										<TabItem {...activityControl("studio.panel")} value="ask" label="Ask" />
 										<TabItem {...activityControl("studio.panel")} value="nitpicks" label="Nitpicks" badge={openNitpicks || undefined} aria-label={openNitpicks ? `Nitpicks, ${openNitpicks} open` : undefined} />
+										<TabItem {...activityControl("studio.panel")} value="style" label="Style" tooltip="The style guide every take prompt includes" />
 									</TabsList>
 								</Tabs>
 							</div>
-							{panel === "nitpicks" ? (
+							{panel === "style" ? (
+								<StudioStyleTab style={studio.style} />
+							) : panel === "nitpicks" ? (
 								<NitpicksPanel frame={frame} item={item} nitpicks={nitpicks} preview={preview} onPreview={setPreview} onNitpick={nitpick} />
 							) : (
 								<>

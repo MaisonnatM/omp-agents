@@ -196,6 +196,8 @@ export const CONTROLS = [
 	{ id: "studio.keep", label: "Studio Keep", area: "Studio" },
 	{ id: "studio.drop", label: "Studio Drop", area: "Studio" },
 	{ id: "studio.ask", label: "Studio Ask for a change", area: "Studio" },
+	{ id: "studio.style", label: "Studio style guide", area: "Studio" },
+	{ id: "studio.style.save", label: "Studio style guide Save", area: "Studio" },
 	{ id: "studio.panel", label: "Studio side panel tab", area: "Studio" },
 	{ id: "studio.nitpick", label: "Studio Nitpick", area: "Studio" },
 	{ id: "studio.nitpick.preview", label: "Studio nitpick Preview", area: "Studio" },
