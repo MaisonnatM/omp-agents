@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, test } from "bun:test";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -12,6 +12,17 @@ afterAll(() => {
 });
 
 const git = (dir: string, ...args: string[]) => execFileSync("git", ["-C", dir, ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+
+/** `promise`, or a failure saying `message` once `ms` pass without it settling. */
+async function within<T>(promise: Promise<T>, ms: number, message: string): Promise<T> {
+	const { promise: deadline, reject } = Promise.withResolvers<never>();
+	const timer = setTimeout(() => reject(new Error(message)), ms);
+	try {
+		return await Promise.race([promise, deadline]);
+	} finally {
+		clearTimeout(timer);
+	}
+}
 
 /** A bare remote, a clone of it on `main`, and a linked worktree on `feature` with one commit. */
 function repo(config: object | null) {
@@ -157,6 +168,29 @@ describe("land", () => {
 			queue.release();
 		}
 	});
+
+	test("with the queue held, a priority landing gets it before the landings that waited longer", async () => {
+		const r = repo(null);
+		const gate = join(r.clone, ".git", "omp-land-priority.lock");
+		const first = await holdLandingQueue(r.clone);
+		const order: string[] = [];
+		const normals = [1, 2, 3, 4].map(n => holdLandingQueue(r.clone).then(held => (order.push(`normal ${n}`), held)));
+		const priority = holdLandingQueue(r.clone, { priority: true }).then(held => (order.push("priority"), held));
+		// The gate is taken by a separate python process, which signals nothing this side can await, so poll until an
+		// exclusive flock on it fails.
+		const probe = "import fcntl, sys\ntry:\n    fcntl.flock(open(sys.argv[1], 'a'), fcntl.LOCK_EX | fcntl.LOCK_NB)\nexcept BlockingIOError:\n    sys.exit(1)";
+		const until = Date.now() + 10_000;
+		while (spawnSync("python3", ["-c", probe, gate]).status !== 1) {
+			if (Date.now() > until) throw new Error("the priority landing never took the queue's gate");
+			await Bun.sleep(20);
+		}
+		first.release();
+		const ahead = await within(priority, 10_000, "the priority landing did not get the queue within 10 s of its release");
+		expect(order).toEqual(["priority"]);
+		ahead.release();
+		await within(Promise.all(normals.map(normal => normal.then(held => held.release()))), 10_000, "the normal landings did not each get the queue after the priority one");
+		expect(order).toHaveLength(5);
+	}, 30_000);
 
 	test("refuses a repository without a config and a checkout with uncommitted changes", async () => {
 		const bare = repo(null);
