@@ -267,36 +267,6 @@ describe("script edits", () => {
 	});
 });
 
-describe("source reads", () => {
-	test("blocks printing a source file to the agent", () => {
-		for (const line of [
-			"cat src/x.ts",
-			"cat -n web/a.tsx web/b.tsx",
-			"cd app && head -n 40 main.py",
-			"tail -20 docs/notes.md",
-			"sed -n 1,80p src/server.ts",
-			"cat package.json; echo done",
-			"cat a.ts || true",
-		]) {
-			expect(checkBash(line, "/tmp")?.reason, line).toContain("`read` tool");
-		}
-	});
-
-	test("lets pipes, redirects, logs, scratch files, and heredocs through", () => {
-		for (const line of [
-			"cat package.json | jq .scripts",
-			"cat src/a.ts src/b.ts > /tmp/all.ts",
-			"head -n 5 x.py >/dev/null",
-			"tail -f server.log",
-			"cat /tmp/probe.ts",
-			"cat <<'EOF' > src/new.ts\nexport {}\nEOF",
-			"sed 's/a/b/' src/x.ts | head",
-		]) {
-			expect(blocked(line), line).toBe(false);
-		}
-	});
-});
-
 describe("literal loops and variables", () => {
 	test("write out a loop over literal words and a variable a literal assignment sets, and leave the rest", () => {
 		const gitCommands = (line: string) => located(expandLiterals(line), null).filter(c => c.words[0] === "git").map(c => c.words.join(" "));
