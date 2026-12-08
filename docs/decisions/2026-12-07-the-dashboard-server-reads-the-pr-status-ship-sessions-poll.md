@@ -6,6 +6,10 @@ governs:
   - src/ship-status.ts
   - src/server/ship-status-routes.ts
   - templates/omp/agent/extensions/ship/status-source.ts
+coexists:
+  - 2026-11-23-ship-refuses-unverified-stages-and-a-bug-fix-without-its-test-first
+  - 2026-11-23-ship-stages-hand-typed-outputs-forward-and-check-before-creating
+  - 2026-12-07-ship-starts-itself-plans-through-a-grill-and-an-arena-and-runs-both-reviews-at-once
 ---
 
 # The dashboard server reads the PR status ship sessions poll
