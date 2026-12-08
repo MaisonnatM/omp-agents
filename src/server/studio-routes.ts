@@ -25,7 +25,7 @@ export function studioDirOf(env: ArtifactRoutesEnv, params: URLSearchParams): st
 
 const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 
-const isMissing = (err: unknown): boolean => (err as NodeJS.ErrnoException).code === "ENOENT";
+export const isMissing = (err: unknown): boolean => (err as NodeJS.ErrnoException).code === "ENOENT";
 
 async function readJsonFile(path: string): Promise<unknown> {
 	try {
@@ -87,20 +87,33 @@ export async function readFrames(dir: string): Promise<StudioFrame[]> {
 /** A new frame's folder name: its capture time first, so names sort by age, then a random part. */
 const newFrameId = (now: number): string => `${now.toString(36)}-${crypto.randomUUID().slice(0, 8)}`;
 
+/** The folder of `?frame=` in the Studio of `?session=`, or the response refusing it; the name's pattern keeps it inside. */
+export function frameFolderOf(env: ArtifactRoutesEnv, params: URLSearchParams): string | Response {
+	const dir = studioDirOf(env, params);
+	if (dir instanceof Response) return dir;
+	const frame = params.get("frame") ?? "";
+	return STUDIO_FRAME_ID.test(frame) ? join(dir, frame) : fail(400, "Expected ?frame= naming a Studio frame");
+}
+
+/** A take's HTML as a frame loads it: in the sandbox an HTML artifact runs in, and never cached, since the agent may write it again. */
+export const takeResponse = (html: string): Response =>
+	new Response(html, {
+		headers: {
+			"content-type": SERVED.html.type,
+			"content-security-policy": SERVED.html.policy,
+			"x-content-type-options": "nosniff",
+			"referrer-policy": "no-referrer",
+			"cache-control": "no-store",
+		},
+	});
+
 export function studioRoutes(kit: RouteKit, env: ArtifactRoutesEnv): Routes {
-	const dirOf = (params: URLSearchParams): string | Response => studioDirOf(env, params);
-	/** The folder of `?frame=` in the Studio of `?session=`, or the response refusing it; the name's pattern keeps it inside. */
-	const frameOf = (params: URLSearchParams): string | Response => {
-		const dir = dirOf(params);
-		if (dir instanceof Response) return dir;
-		const frame = params.get("frame") ?? "";
-		return STUDIO_FRAME_ID.test(frame) ? join(dir, frame) : fail(400, "Expected ?frame= naming a Studio frame");
-	};
+	const frameOf = (params: URLSearchParams): string | Response => frameFolderOf(env, params);
 	const notFound = (err: unknown): Response | null => (isMissing(err) ? fail(404, "Not in the Studio") : null);
 	return {
 		"/api/studio": {
 			GET: kit.get(params => {
-				const dir = dirOf(params);
+				const dir = studioDirOf(env, params);
 				return dir instanceof Response ? dir : answer(async () => ({ dir, frames: await readFrames(dir) }));
 			}),
 		},
@@ -116,7 +129,7 @@ export function studioRoutes(kit: RouteKit, env: ArtifactRoutesEnv): Routes {
 			}),
 			POST: kit.write(
 				(body, params) => {
-					const dir = dirOf(params);
+					const dir = studioDirOf(env, params);
 					if (dir instanceof Response) return dir;
 					if (!isStudioCapture(body)) return fail(400, "Expected { png, url, title, size: { width, height } }");
 					const png = Buffer.from(body.png, "base64");
@@ -166,20 +179,7 @@ export function studioRoutes(kit: RouteKit, env: ArtifactRoutesEnv): Routes {
 				if (folder instanceof Response) return folder;
 				const take = params.get("take") ?? "";
 				if (!STUDIO_TAKE_FILE.test(take)) return fail(400, "Expected ?take= naming a take file");
-				// The agent may write the file again, so it is never cached; it runs in the sandbox an HTML artifact does.
-				return answer(
-					async () =>
-						new Response(await readFile(join(folder, "takes", take)), {
-							headers: {
-								"content-type": SERVED.html.type,
-								"content-security-policy": SERVED.html.policy,
-								"x-content-type-options": "nosniff",
-								"referrer-policy": "no-referrer",
-								"cache-control": "no-store",
-							},
-						}),
-					notFound,
-				);
+				return answer(async () => takeResponse(await readFile(join(folder, "takes", take), "utf8")), notFound);
 			}),
 		},
 	};

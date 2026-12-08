@@ -200,6 +200,10 @@ _Avoid_: Variant, generation, version
 The **Studio**'s record of the app's look (colors, corner radius, type, icons) in `style.md`, learned from each captured page and each kept **Take**, and edited by the user in the Style tab; every take prompt includes it.
 _Avoid_: Style sheet, brand kit
 
+**Nitpick**:
+One small fix to a **Take** that the session's review lists, with a title, a why, and the exact HTML it replaces; the Studio's **Nitpicks** tab previews it on the take, accepts it into the take, dismisses it, or undoes it, and marks it **Outdated** once the take changed so it no longer applies.
+_Avoid_: Suggestion, comment, lint
+
 **Activity**:
 What the page records of how its user uses the dashboard, by registry id only, which Settings › Activity reports.
 _Avoid_: Usage (omp's requests, in Analytics), analytics, telemetry
