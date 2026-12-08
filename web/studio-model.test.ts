@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import type { StudioFrame, StudioTake } from "../src/shared/studio";
 import { addPending, changePrompt, drop, filmstrip, fiveTakesPrompt, implementPrompt, improvePrompt, keep, nextTakeNumber, ORIGINAL, PENDING_MS, selectionAfterDrop, step, waiting } from "./studio-model";
+import { elementName, pointedElement } from "./studio-point";
 
 const DIR = "/sessions/main/studio";
 const take = (number: number, slug: string, name = slug): StudioTake => ({ file: `${number}-${slug}.html`, number, name });
@@ -96,10 +97,39 @@ describe("prompts", () => {
 		expect(prompt).toContain(`\`${DIR}/f1/takes/3-<slug>.html\``);
 	});
 
+	test("a change to a pointed element names it by selector, tag and text in the take's file, and keeps the rest", () => {
+		const element = { selector: 'main > button[data-id="save"]', tag: "button", text: "Save" };
+		const prompt = changePrompt(DIR, frame, "2-cards.html", "Make it the primary action", element);
+		expect(prompt).toStartWith(`Studio: change one element of the take "Cards" in \`${DIR}/f1/takes/2-cards.html\``);
+		expect(prompt).toContain('the `<button>` with the text "Save", which `document.querySelector("main > button[data-id=\\"save\\"]")` finds in that file');
+		expect(prompt).toContain("leaves every other element as it is");
+		expect(prompt).toContain(`\`${DIR}/f1/takes/3-<slug>.html\``);
+		expect(changePrompt(DIR, frame, "2-cards.html", "Hide it", { ...element, text: "" })).toContain("the `<button>` with no text");
+	});
+
 	test("Send to session names the kept take's file, the page's address, and the capture", () => {
 		const prompt = implementPrompt(DIR, frame, frame.takes[1]!);
 		expect(prompt).toContain(`"Cards" in \`${DIR}/f1/takes/2-cards.html\``);
 		expect(prompt).toContain("http://localhost:5173/users");
 		expect(prompt).toContain(`${DIR}/f1/capture.png`);
+	});
+});
+
+describe("Point", () => {
+	const frame = frameOf([take(1, "clean"), take(2, "cards")]);
+	const element = { selector: "h1", tag: "h1", text: "A heading far longer than the forty characters a name shows" };
+	const point = { frameId: "f1", take: "2-cards.html", element };
+
+	test("an element pointed at belongs to its take only, so another take, the original or another frame shows none", () => {
+		expect(pointedElement(point, frame, "2-cards.html")).toBe(element);
+		expect(pointedElement(point, frame, "1-clean.html")).toBeNull();
+		expect(pointedElement(point, frame, ORIGINAL)).toBeNull();
+		expect(pointedElement(point, { ...frame, id: "f2" }, "2-cards.html")).toBeNull();
+		expect(pointedElement(null, frame, "2-cards.html")).toBeNull();
+	});
+
+	test("an element's name is its tag and its text cut short, or its tag alone", () => {
+		expect(elementName(element)).toBe("<h1> “A heading far longer than the forty cha…”");
+		expect(elementName({ ...element, text: "" })).toBe("<h1>");
 	});
 });

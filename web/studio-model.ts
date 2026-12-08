@@ -2,7 +2,7 @@
  * The **Studio**'s rules, apart from React: the filmstrip of a frame, keep and drop, the takes a request still waits
  * for, and the prompts that ask the session for **Takes** and to build the one kept.
  */
-import type { StudioFrame, StudioState, StudioTake } from "../src/shared/studio";
+import type { StudioFrame, StudioState, StudioTake, TakeElement } from "../src/shared/studio";
 
 /** The filmstrip's first item, the capture itself; every other item is a take's file name. */
 export const ORIGINAL = "original";
@@ -135,15 +135,22 @@ export function improvePrompt(dir: string, frame: StudioFrame, item: string): st
 	].join("\n");
 }
 
-/** The prompt box: one subagent that makes the change `ask` to `item`, as a new take. */
-export function changePrompt(dir: string, frame: StudioFrame, item: string, ask: string): string {
+/** How a prompt names an element pointed at in a take: its tag, its text, and the selector that finds it in the take's file. */
+function elementLine(element: TakeElement): string {
+	const text = element.text ? `with the text "${element.text}"` : "with no text";
+	return `the \`<${element.tag}>\` ${text}, which \`document.querySelector(${JSON.stringify(element.selector)})\` finds in that file`;
+}
+
+/** The prompt box: one subagent that makes the change `ask` to `item`, or with `element` only to that element of it, as a new take. */
+export function changePrompt(dir: string, frame: StudioFrame, item: string, ask: string, element: TakeElement | null = null): string {
 	return [
-		`Studio: change ${baseOf(dir, frame, item)}, a take of ${pageLine(dir, frame)}.`,
+		`Studio: change ${element ? "one element of " : ""}${baseOf(dir, frame, item)}, a take of ${pageLine(dir, frame)}.`,
+		...(element ? ["", `The element: ${elementLine(element)}.`] : []),
 		"",
 		"The change:",
 		ask.trim(),
 		"",
-		`Spawn one subagent for it. It starts from a copy of that file, makes the change and nothing else, and writes the result as a new take ${takeFiles(dir, frame, 1)[0]}, with a slug of lowercase words and hyphens naming it, leaving the file it starts from as it is.`,
+		`Spawn one subagent for it. It starts from a copy of that file, ${element ? "changes that element as asked and leaves every other element as it is" : "makes the change and nothing else"}, and writes the result as a new take ${takeFiles(dir, frame, 1)[0]}, with a slug of lowercase words and hyphens naming it, leaving the file it starts from as it is.`,
 		"",
 		"The file:",
 		...takeRules(frame),

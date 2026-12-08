@@ -9,6 +9,7 @@ import { takeStyleSample } from "../shared/studio-style";
 import { artifactsDir } from "../subagents";
 import { type ArtifactRoutesEnv, SERVED } from "./artifact-routes";
 import { answer, fail } from "./http";
+import { packagedResources, shippedFile, sourceDir } from "./resources";
 import type { RouteKit, Routes } from "./route-kit";
 import { learnStyle } from "./studio-style-store";
 
@@ -106,6 +107,21 @@ export const takeResponse = (html: string): Response =>
 			"cache-control": "no-store",
 		},
 	});
+/** The script each take's page gets, `web/take-guest.ts`: bundled once from the checkout, or the packaged app's bundle. */
+const TAKE_GUEST = { source: join(sourceDir, "web", "take-guest.ts"), bundle: "take-guest.js" };
+
+let takeGuest: Promise<string> | undefined;
+
+async function bundleTakeGuest(): Promise<string> {
+	const build = await Bun.build({ entrypoints: [TAKE_GUEST.source], target: "browser", format: "iife", minify: true });
+	if (!build.success) throw new AggregateError(build.logs, "cannot bundle the take guest");
+	return build.outputs[0]!.text();
+}
+
+const takeGuestScript = (): Promise<string> => (takeGuest ??= packagedResources ? Bun.file(shippedFile(TAKE_GUEST)).text() : bundleTakeGuest());
+
+/** `html` with the take guest after it, so **Point** picks in it; a `</script` in the bundle cannot end its tag early. */
+const withTakeGuest = (html: string, guest: string): string => `${html}\n<script>${guest.replaceAll("</script", "<\\/script")}</script>\n`;
 
 export function studioRoutes(kit: RouteKit, env: ArtifactRoutesEnv): Routes {
 	const frameOf = (params: URLSearchParams): string | Response => frameFolderOf(env, params);
@@ -179,7 +195,7 @@ export function studioRoutes(kit: RouteKit, env: ArtifactRoutesEnv): Routes {
 				if (folder instanceof Response) return folder;
 				const take = params.get("take") ?? "";
 				if (!STUDIO_TAKE_FILE.test(take)) return fail(400, "Expected ?take= naming a take file");
-				return answer(async () => takeResponse(await readFile(join(folder, "takes", take), "utf8")), notFound);
+				return answer(async () => takeResponse(withTakeGuest(await readFile(join(folder, "takes", take), "utf8"), await takeGuestScript())), notFound);
 			}),
 		},
 	};
