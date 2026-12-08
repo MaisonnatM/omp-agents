@@ -45,7 +45,7 @@ export function settleToast(id: string, text: ToastText): void {
 }
 
 /** How long **Undo** stays after a delete or a move. */
-const UNDO_MS = 8000;
+export const UNDO_MS = 8000;
 
 /**
  * Shows `title` as toast `id` with **Undo**, which closes it and runs `undo`, for {@link UNDO_MS}. A later one with the same
@@ -95,7 +95,8 @@ const stackRoom = (height: number | null): string => (height ? `${height + 8}px`
  * second toast would bury the page, only the newest, clear of the header, and the next one waits under it. Every toast
  * gets a round close button on its corner, shown on hover or focus, and always on a touch screen. What
  * {@link UnderToasts} draws sits in the bottom-right corner; on a phone it sits below the toast, measuring it. While a
- * modal dialog is open the toasts hide, since UI SDK keeps them above every popup and they would cover its top.
+ * modal dialog is open the toasts hide, since UI SDK keeps them above every popup and they would cover its top. While
+ * the Browser's Studio is open they sit over its stage, below its header and the stage's own bar of buttons.
  */
 export function Toaster() {
 	const phone = usePhoneWidth();
@@ -109,7 +110,7 @@ export function Toaster() {
 				side="top"
 				align="center"
 				maxVisible={phone ? 1 : undefined}
-				className="top-[max(calc(var(--page-header-height)+0.5rem),calc(env(safe-area-inset-top)+0.75rem))] left-1/2 w-96 max-w-[calc(100vw-2rem)] -translate-x-1/2 *:flex *:flex-col *:gap-2 max-phone:top-[max(calc(var(--page-header-height)+0.5rem),calc(env(safe-area-inset-top)+2.75rem))] max-phone:max-w-[calc(100vw-1rem)] [body:has([role=dialog][aria-modal=true])_&]:invisible"
+				className="top-[max(calc(var(--page-header-height)+0.5rem),calc(env(safe-area-inset-top)+0.75rem))] left-1/2 w-96 max-w-[calc(100vw-2rem)] -translate-x-1/2 *:flex *:flex-col *:gap-2 max-phone:top-[max(calc(var(--page-header-height)+0.5rem),calc(env(safe-area-inset-top)+2.75rem))] max-phone:max-w-[calc(100vw-1rem)] [body:has([data-studio])_&]:top-[calc(var(--title-bar-height)+5.75rem)] [body:has([role=dialog][aria-modal=true])_&]:invisible"
 			>
 				{toast => <ToastCard toast={toast} />}
 			</ToastRegion>

@@ -23,7 +23,10 @@ export interface StudioTake {
 /** One frame: a capture of a page of the session's app, with its takes in order. */
 export interface StudioFrame {
 	id: string;
+	/** The captured page's title, which the prompts name. */
 	title: string;
+	/** The name the user gave the frame, which the Studio shows in place of its title; absent until renamed. */
+	name?: string;
 	url: string;
 	/** When it was captured, in ms since the epoch. */
 	capturedAt: number;
@@ -76,10 +79,22 @@ export const isStudioCapture = (value: unknown): value is StudioCapture =>
 	isObject(value) && typeof value.png === "string" && typeof value.url === "string" && typeof value.title === "string" && isSize(value.size);
 
 /** The frame's saved facts, `frame.json`, without what its folder holds. */
-export type StudioFrameFacts = Pick<StudioFrame, "title" | "url" | "capturedAt" | "size">;
+export type StudioFrameFacts = Pick<StudioFrame, "title" | "name" | "url" | "capturedAt" | "size">;
 
 export const isStudioFrameFacts = (value: unknown): value is StudioFrameFacts =>
-	isObject(value) && typeof value.title === "string" && typeof value.url === "string" && typeof value.capturedAt === "number" && isSize(value.size);
+	isObject(value) &&
+	typeof value.title === "string" &&
+	(value.name === undefined || typeof value.name === "string") &&
+	typeof value.url === "string" &&
+	typeof value.capturedAt === "number" &&
+	isSize(value.size);
+
+/** The longest name a frame takes. */
+export const STUDIO_FRAME_NAME_MAX = 200;
+
+/** A rename's body: the frame's new name, not blank and at most {@link STUDIO_FRAME_NAME_MAX} characters once trimmed. */
+export const isStudioRename = (value: unknown): value is { name: string } =>
+	isObject(value) && typeof value.name === "string" && value.name.trim().length > 0 && value.name.trim().length <= STUDIO_FRAME_NAME_MAX;
 
 /** The key the Studio and the script the server adds to a take's page post their messages under, through `postMessage`. */
 export const STUDIO_POINT_CHANNEL = "omp-agents:studio-point";

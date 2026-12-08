@@ -71,7 +71,8 @@ function useFit(frame: StudioFrame): { ref: (box: HTMLDivElement | null) => void
 
 /**
  * Item `item` of `frame`, scaled to fit; with `original`, the capture covers the take up to the wipe line. `src` shows
- * another page in the take's place, such as a nitpick's preview, named by `label`; `point` picks in the take.
+ * another page in the take's place, such as a nitpick's preview, named by `label`; `point` picks in the take. Labels
+ * sit above the item, never over the page's own nav.
  */
 export function StudioStage({ sessionId, frame, item, original, src, label, point }: {
 	sessionId: string;
@@ -97,55 +98,61 @@ export function StudioStage({ sessionId, frame, item, original, src, label, poin
 	};
 	return (
 		<div ref={fit.ref} className="flex min-h-0 min-w-0 flex-1 items-center justify-center overflow-hidden bg-muted">
-			<div className="relative shrink-0 overflow-hidden rounded-md bg-background shadow-sm ring-1 ring-border" style={{ width: width * fit.zoom, height: height * fit.zoom }}>
-				<div className="absolute top-0 left-0 origin-top-left" style={{ width, height, transform: `scale(${fit.zoom})` }}>
-					{item === ORIGINAL ? (
-						<img src={capture} alt={`Original: ${frame.title}`} draggable={false} className="block size-full object-cover object-top-left" />
-					) : (
-						<TakeFrame key={src ?? item} ref={setTake} sessionId={sessionId} frame={frame} take={item} src={src} title={label ?? itemName(frame, item)} />
+			<div className="relative shrink-0" style={{ width: width * fit.zoom, height: height * fit.zoom }}>
+				<div className="absolute inset-0 overflow-hidden rounded-md bg-background shadow-sm ring-1 ring-border">
+					<div className="absolute top-0 left-0 origin-top-left" style={{ width, height, transform: `scale(${fit.zoom})` }}>
+						{item === ORIGINAL ? (
+							<img src={capture} alt={`Original: ${frame.title}`} draggable={false} className="block size-full object-cover object-top-left" />
+						) : (
+							<TakeFrame key={src ?? item} ref={setTake} sessionId={sessionId} frame={frame} take={item} src={src} title={label ?? itemName(frame, item)} />
+						)}
+					</div>
+					{wiping && (
+						<div
+							ref={layer}
+							className="absolute inset-0 cursor-ew-resize touch-none select-none"
+							onPointerDown={event => {
+								event.currentTarget.setPointerCapture(event.pointerId);
+								splitAt(event);
+							}}
+							onPointerMove={event => event.currentTarget.hasPointerCapture(event.pointerId) && splitAt(event)}
+						>
+							<img
+								src={capture}
+								alt=""
+								draggable={false}
+								className="absolute top-0 left-0 size-full object-cover object-top-left"
+								style={{ clipPath: `inset(0 ${100 - split}% 0 0)` }}
+							/>
+							<div
+								{...activityControl("studio.wipe")}
+								role="slider"
+								tabIndex={0}
+								aria-label="Original and take"
+								aria-valuemin={0}
+								aria-valuemax={100}
+								aria-valuenow={Math.round(split)}
+								aria-valuetext={`${Math.round(split)}% original`}
+								onKeyDown={event => {
+									const next = { ArrowLeft: split - WIPE_STEP, ArrowRight: split + WIPE_STEP, Home: 0, End: 100 }[event.key];
+									if (next === undefined) return;
+									event.preventDefault();
+									event.stopPropagation();
+									setSplit(clampPercent(next));
+								}}
+								className="absolute inset-y-0 w-0.5 -translate-x-1/2 bg-background shadow-[0_0_0_1px_var(--color-border)] outline-none focus-visible:ring-2 focus-visible:ring-ring"
+								style={{ left: `${split}%` }}
+							/>
+						</div>
 					)}
 				</div>
-				{wiping && (
-					<div
-						ref={layer}
-						className="absolute inset-0 cursor-ew-resize touch-none select-none"
-						onPointerDown={event => {
-							event.currentTarget.setPointerCapture(event.pointerId);
-							splitAt(event);
-						}}
-						onPointerMove={event => event.currentTarget.hasPointerCapture(event.pointerId) && splitAt(event)}
-					>
-						<img
-							src={capture}
-							alt=""
-							draggable={false}
-							className="absolute top-0 left-0 size-full object-cover object-top-left"
-							style={{ clipPath: `inset(0 ${100 - split}% 0 0)` }}
-						/>
-						<div
-							{...activityControl("studio.wipe")}
-							role="slider"
-							tabIndex={0}
-							aria-label="Original and take"
-							aria-valuemin={0}
-							aria-valuemax={100}
-							aria-valuenow={Math.round(split)}
-							aria-valuetext={`${Math.round(split)}% original`}
-							onKeyDown={event => {
-								const next = { ArrowLeft: split - WIPE_STEP, ArrowRight: split + WIPE_STEP, Home: 0, End: 100 }[event.key];
-								if (next === undefined) return;
-								event.preventDefault();
-								event.stopPropagation();
-								setSplit(clampPercent(next));
-							}}
-							className="absolute inset-y-0 w-0.5 -translate-x-1/2 bg-background shadow-[0_0_0_1px_var(--color-border)] outline-none focus-visible:ring-2 focus-visible:ring-ring"
-							style={{ left: `${split}%` }}
-						/>
-						<span className="pointer-events-none absolute top-2 left-2 rounded-full bg-foreground/75 px-2 py-0.5 text-xs text-background">Original</span>
-						<span className="pointer-events-none absolute top-2 right-2 rounded-full bg-foreground/75 px-2 py-0.5 text-xs text-background">{itemName(frame, item)}</span>
+				{(wiping || label) && (
+					// In the stage's padding above the item, so they never cover the page's own nav.
+					<div aria-hidden className="pointer-events-none absolute inset-x-0 bottom-full mb-1.5 flex justify-between gap-2 text-xs">
+						{wiping && <span className="truncate rounded-full bg-foreground/75 px-2 py-0.5 text-background">Original</span>}
+						<span className="ml-auto truncate rounded-full bg-foreground/75 px-2 py-0.5 text-background">{label ?? itemName(frame, item)}</span>
 					</div>
 				)}
-				{label && <span className="pointer-events-none absolute top-2 left-2 rounded-full bg-foreground/75 px-2 py-0.5 text-xs text-background">{label}</span>}
 			</div>
 		</div>
 	);

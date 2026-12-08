@@ -13,21 +13,19 @@ import type { StudioFrame } from "../../src/shared/studio";
 import { Button } from "@/components/ui/button";
 import { TabItem, Tabs, TabsList } from "@/components/ui/tabs";
 import { Tooltip } from "@/components/ui/tooltip";
-import { cn } from "@/lib/utils";
 import { activityControl } from "../activity";
-import { mediaSrc } from "../api";
 import { shortcutLabels, useShortcuts } from "../shortcuts";
-import { changePrompt, drop, filmstrip, FIVE_TAKES, fiveTakesPrompt, implementPrompt, improvePrompt, itemName, keep, ORIGINAL, selectionAfterDrop, step } from "../studio-model";
+import { changePrompt, drop, filmstrip, FIVE_TAKES, fiveTakesPrompt, frameAfterDelete, frameName, implementPrompt, improvePrompt, itemName, keep, ORIGINAL, selectionAfterDrop, step } from "../studio-model";
 import { pageStyleSample } from "../studio-style";
 import { nitpickPrompt, nitpickStatus } from "../studio-nitpicks-model";
 import { elementName, type Point, pointedElement } from "../studio-point";
 import { useAction } from "../use-action";
-import { studioMediaUrl, useStudio } from "../use-studio";
+import { useStudio } from "../use-studio";
 import { useNitpicks } from "../use-nitpicks";
-import { Age } from "./age";
 import { inertAround, ToolbarButton } from "./browser-toolbar";
 import { Kbd } from "./kbd";
 import { fileBase64 } from "./prompt-attachments";
+import { StudioFrames } from "./studio-frames";
 import { PointedElement } from "./studio-point";
 import { Filmstrip, StudioStage } from "./studio-stage";
 import { StudioStyleTab } from "./studio-style";
@@ -139,6 +137,15 @@ export function BrowserStudio({ view, sessionId, browser, onClose }: { view: Liv
 	}, "Could not capture the page");
 
 	const save = useAction(async (target: StudioFrame, state: StudioFrame["state"]) => studio.saveState(target.id, state), "Could not save the Studio");
+	const rename = useAction(async (target: StudioFrame, name: string) => studio.rename(target.id, name), "Could not rename the frame");
+	const deleteFrame = (target: StudioFrame): void => {
+		if (target.id === frame?.id) setFrameId(frameAfterDelete(frames.map(each => each.id), target.id));
+		const undo = studio.remove(target.id);
+		offerUndo("studio-delete-frame", `Deleted ${frameName(target)}`, () => {
+			undo();
+			setFrameId(target.id);
+		});
+	};
 
 	const keepItem = (): void => {
 		if (!frame) return;
@@ -188,7 +195,7 @@ export function BrowserStudio({ view, sessionId, browser, onClose }: { view: Liv
 		const text = ask.trim();
 		if (!frame || !text) return;
 		studio.prompt(changePrompt(dir, frame, item, text, element), { frame, count: 1 });
-		setAsks(current => [...current, { id: nextAskId++, on: [frame.title, itemName(frame, item), ...(element ? [elementName(element)] : [])].join(" · "), text }]);
+		setAsks(current => [...current, { id: nextAskId++, on: [frameName(frame), itemName(frame, item), ...(element ? [elementName(element)] : [])].join(" · "), text }]);
 		setAsk("");
 		setPoint(null);
 	};
@@ -211,6 +218,8 @@ export function BrowserStudio({ view, sessionId, browser, onClose }: { view: Liv
 			ref={rootRef}
 			role="region"
 			aria-label="Studio"
+			// The toasts read it to sit over the stage, clear of the Studio's buttons.
+			data-studio=""
 			onKeyUp={event => event.key.toLowerCase() === "o" && setHeld(false)}
 			tabIndex={-1}
 			// It covers the window below the header (`WindowHeader`, one header height tall), whose window buttons and drag strip stay usable, as the Canvas does.
@@ -233,32 +242,7 @@ export function BrowserStudio({ view, sessionId, browser, onClose }: { view: Liv
 				</Tooltip>
 			</div>
 			<div className="flex min-h-0 flex-1">
-				<nav aria-label="Frames" className="flex w-56 shrink-0 flex-col gap-1 overflow-y-auto border-r border-border p-2">
-					{frames.map(each => (
-						<button
-							{...activityControl("studio.frame")}
-							key={each.id}
-							type="button"
-							aria-current={each.id === frame?.id ? "true" : undefined}
-							onClick={() => setFrameId(each.id)}
-							className={cn("flex flex-col gap-1.5 rounded-lg p-1.5 text-left outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring", each.id === frame?.id && "bg-muted")}
-						>
-							<img
-								src={mediaSrc(studioMediaUrl(sessionId, each.id))}
-								alt=""
-								draggable={false}
-								className={cn("h-28 w-full rounded-md object-cover object-top-left ring-1 ring-border", each.id === frame?.id && "ring-2 ring-foreground")}
-							/>
-							<span className="flex items-baseline gap-2 px-0.5">
-								<span className="min-w-0 flex-1 truncate text-sm font-medium">{each.title}</span>
-								<span className="shrink-0 text-xs text-muted-foreground tabular-nums">{each.takes.length - each.state.dropped.length} takes</span>
-							</span>
-							<span className="truncate px-0.5 text-xs text-muted-foreground">
-								{each.size.width}×{each.size.height} · <Age at={each.capturedAt} className="" />
-							</span>
-						</button>
-					))}
-				</nav>
+				<StudioFrames sessionId={sessionId} frames={frames} selected={frame?.id ?? null} onSelect={setFrameId} onRename={(target, name) => rename.run(target, name)} onDelete={deleteFrame} />
 				{frame === null ? (
 					<div className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center text-sm text-muted-foreground">
 						{studio.list !== null && (
@@ -275,7 +259,7 @@ export function BrowserStudio({ view, sessionId, browser, onClose }: { view: Liv
 						<section aria-label="Stage" className="flex min-w-0 flex-1 flex-col">
 							<div className="flex h-11 shrink-0 items-center gap-1.5 border-b border-border px-3">
 								<h3 className="min-w-0 truncate text-sm font-medium">
-									{frame.title} <span className="text-muted-foreground">/ {itemName(frame, item)}</span>
+									{frameName(frame)} <span className="text-muted-foreground">/ {itemName(frame, item)}</span>
 								</h3>
 								<span className="shrink-0 text-xs text-muted-foreground tabular-nums">
 									{frame.size.width}×{frame.size.height}
@@ -402,7 +386,7 @@ export function BrowserStudio({ view, sessionId, browser, onClose }: { view: Liv
 										}}
 									>
 										<label htmlFor="studio-ask" className="truncate text-xs text-muted-foreground">
-											To {frame.title} · {itemName(frame, item)}
+											To {frameName(frame)} · {itemName(frame, item)}
 										</label>
 										{element && <PointedElement element={element} onClear={() => setPoint(null)} />}
 										<textarea

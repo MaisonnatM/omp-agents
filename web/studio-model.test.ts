@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { StudioFrame, StudioTake } from "../src/shared/studio";
-import { addPending, changePrompt, drop, filmstrip, fiveTakesPrompt, implementPrompt, improvePrompt, keep, nextTakeNumber, ORIGINAL, PENDING_MS, selectionAfterDrop, step, waiting } from "./studio-model";
+import { addPending, changePrompt, drop, filmstrip, fiveTakesPrompt, frameAfterDelete, frameName, implementPrompt, improvePrompt, keep, nextTakeNumber, ORIGINAL, PENDING_MS, renamedTo, selectionAfterDrop, step, waiting } from "./studio-model";
 import { elementName, pointedElement } from "./studio-point";
 
 const DIR = "/sessions/main/studio";
@@ -112,6 +112,31 @@ describe("prompts", () => {
 		expect(prompt).toContain(`"Cards" in \`${DIR}/f1/takes/2-cards.html\``);
 		expect(prompt).toContain("http://localhost:5173/users");
 		expect(prompt).toContain(`${DIR}/f1/capture.png`);
+	});
+});
+
+describe("rename and delete a frame", () => {
+	test("a renamed frame shows its name, while the prompts still name the captured page", () => {
+		const renamed = { ...frameOf([take(1, "clean")]), name: "Users, wide" };
+		expect(frameName(frameOf([]))).toBe("Users");
+		expect(frameName(renamed)).toBe("Users, wide");
+		expect(fiveTakesPrompt(DIR, renamed)).toContain('"Users"');
+		expect(fiveTakesPrompt(DIR, renamed)).not.toContain("Users, wide");
+	});
+
+	test("a rename saves the trimmed name, and nothing when it is blank or the name shown", () => {
+		const frame = frameOf([]);
+		expect(renamedTo(frame, "  Users, wide ")).toBe("Users, wide");
+		expect(renamedTo(frame, "   ")).toBeNull();
+		expect(renamedTo(frame, " Users ")).toBeNull();
+		expect(renamedTo({ ...frame, name: "Wide" }, "Users")).toBe("Users");
+	});
+
+	test("deleting the frame shown shows the next one, else the one before, else none", () => {
+		expect(frameAfterDelete(["a", "b", "c"], "b")).toBe("c");
+		expect(frameAfterDelete(["a", "b", "c"], "c")).toBe("b");
+		expect(frameAfterDelete(["a"], "a")).toBeNull();
+		expect(frameAfterDelete(["a"], "gone")).toBeNull();
 	});
 });
 
