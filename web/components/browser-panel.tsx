@@ -545,7 +545,7 @@ function BrowserPage({ view, sessionId, page, active, pages, onReview, screen, o
 				<BrowserCanvas view={view} sessionId={sessionId} ports={ports} address={webview.address} screen={screen} working={working} onClose={() => setCanvasOpen(false)} />
 			)}
 			{studioOpen && (
-				<BrowserStudio view={view} sessionId={sessionId} browser={{ capture: webview.capture, page: webview.page, emulated: shown !== null }} onClose={() => setStudioOpen(false)} />
+				<BrowserStudio view={view} sessionId={sessionId} browser={{ capture: webview.capture, page: webview.page, pageStyle: webview.pageStyle, emulated: shown !== null }} onClose={() => setStudioOpen(false)} />
 			)}
 		</>
 	);

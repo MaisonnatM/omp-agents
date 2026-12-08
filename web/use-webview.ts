@@ -15,6 +15,7 @@ import {
 	type PreviewElementBox,
 	type PreviewPicker,
 } from "../src/shared/desktop-bridge";
+import { PAGE_STYLE_PROBE } from "./studio-style";
 
 /** Calls the picker in the app, which is absent until its page parsed and after a sign-in took it off this computer. */
 const call = <K extends keyof PreviewPicker>(method: K, ...args: Parameters<PreviewPicker[K]>): string =>
@@ -114,6 +115,8 @@ export interface Webview {
 	page: () => { url: string; title: string };
 	/** A PNG of what the page shows, or `null` before it loaded or in an app whose shell takes no capture request. */
 	capture: () => Promise<Uint8Array | null>;
+	/** The probe's counts of the computed styles the page uses, which the **Studio** learns its style guide from; `null` off this computer. */
+	pageStyle: () => Promise<unknown>;
 	canvas: CanvasGuest;
 }
 
@@ -251,6 +254,7 @@ export function useWebview({ initial, onSelection, onNavigate, onEscape, onPickK
 		},
 		page: () => ({ url: ref.current?.getURL() ?? "", title: ref.current?.getTitle() ?? "" }),
 		capture: async () => (ready && ref.current ? ((await window.ompDesktop?.captureBrowser?.(ref.current.getWebContentsId())) ?? null) : null),
+		pageStyle: () => guestAnswer(PAGE_STYLE_PROBE),
 		canvas: {
 			pick: (on, color) => run(canvasCall("pick", on, color)),
 			select: selector => run(canvasCall("select", selector)),

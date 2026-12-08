@@ -10,12 +10,15 @@ import { isTypingTarget } from "../../src/shared/desktop-bridge";
 import type { LiveView } from "../../src/shared/sessions";
 import type { StudioFrame } from "../../src/shared/studio";
 import { Button } from "@/components/ui/button";
+import { TabItem, Tabs, TabsList } from "@/components/ui/tabs";
 import { Tooltip } from "@/components/ui/tooltip";
+import { SizeProvider } from "@/lib/size-context";
 import { cn } from "@/lib/utils";
 import { activityControl } from "../activity";
 import { mediaSrc } from "../api";
 import { shortcutLabels, useShortcuts } from "../shortcuts";
 import { changePrompt, drop, filmstrip, FIVE_TAKES, fiveTakesPrompt, implementPrompt, improvePrompt, itemName, keep, ORIGINAL, selectionAfterDrop, step } from "../studio-model";
+import { pageStyleSample } from "../studio-style";
 import { useAction } from "../use-action";
 import { studioMediaUrl, useStudio } from "../use-studio";
 import { Age } from "./age";
@@ -23,15 +26,17 @@ import { inertAround, ToolbarButton } from "./browser-toolbar";
 import { Kbd } from "./kbd";
 import { fileBase64 } from "./prompt-attachments";
 import { Filmstrip, StudioStage } from "./studio-stage";
+import { StudioStyleTab } from "./studio-style";
 import { offerUndo, toasts } from "./toaster";
 
 /** A thin rule between groups of buttons. */
 const Divider = () => <span aria-hidden className="mx-1 h-4 w-px shrink-0 bg-border" />;
 
-/** What the Studio reads of the Browser: a PNG of its page, the page's address and title, and whether it emulates a **Screen size**, whose capture is at 1×. */
+/** What the Studio reads of the Browser: a PNG of its page, the page's address and title, its style probe's counts, and whether it emulates a **Screen size**, whose capture is at 1×. */
 export interface StudioBrowser {
 	capture: () => Promise<Uint8Array | null>;
 	page: () => { url: string; title: string };
+	pageStyle: () => Promise<unknown>;
 	emulated: boolean;
 }
 
@@ -67,6 +72,7 @@ export function BrowserStudio({ view, sessionId, browser, onClose }: { view: Liv
 	const original = held || pinned;
 	const [asks, setAsks] = useState<Ask[]>([]);
 	const [ask, setAsk] = useState("");
+	const [side, setSide] = useState<"ask" | "style">("ask");
 	const rootRef = useRef<HTMLDivElement>(null);
 	const kept = frame?.takes.find(take => take.file === frame.state.kept) ?? null;
 
@@ -104,6 +110,7 @@ export function BrowserStudio({ view, sessionId, browser, onClose }: { view: Liv
 	const capture = useAction(async () => {
 		const png = await browser.capture();
 		if (!png) throw new Error("The Browser shows no page to capture.");
+		const counts = browser.pageStyle();
 		const blob = new Blob([new Uint8Array(png)], { type: "image/png" });
 		const bitmap = await createImageBitmap(blob);
 		const density = browser.emulated ? 1 : window.devicePixelRatio || 1;
@@ -112,6 +119,8 @@ export function BrowserStudio({ view, sessionId, browser, onClose }: { view: Liv
 		const { url, title } = browser.page();
 		const made = await studio.capture({ png: await fileBase64(blob), url, title, size });
 		setFrameId(made.id);
+		// The style guide learns what the page shows.
+		await studio.style.learn(pageStyleSample(await counts));
 	}, "Could not capture the page");
 
 	const save = useAction(async (target: StudioFrame, state: StudioFrame["state"]) => studio.saveState(target.id, state), "Could not save the Studio");
@@ -293,44 +302,60 @@ export function BrowserStudio({ view, sessionId, browser, onClose }: { view: Liv
 								<Filmstrip sessionId={sessionId} frame={frame} selected={item} generating={studio.waiting.get(frame.id) ?? 0} onSelect={select} />
 							</div>
 						</section>
-						<aside aria-label="Ask for a change" className="flex w-80 shrink-0 flex-col border-l border-border">
-							<div className="min-h-0 flex-1 overflow-y-auto p-3">
-								{asks.length === 0 ? (
-									<p className="text-xs text-muted-foreground">Ask for a change to the take shown. The session writes it as a new take.</p>
-								) : (
-									<ol className="flex flex-col gap-3">
-										{asks.map(each => (
-											<li key={each.id} className="flex flex-col gap-1">
-												<span className="text-xs text-muted-foreground">You · on {each.on}</span>
-												<p className="rounded-lg bg-muted px-3 py-2 text-sm whitespace-pre-wrap">{each.text}</p>
-											</li>
-										))}
-									</ol>
-								)}
+						<aside aria-label={side === "ask" ? "Ask for a change" : "Style guide"} className="flex w-80 shrink-0 flex-col border-l border-border">
+							<div className="flex h-11 shrink-0 items-center border-b border-border px-3">
+								<SizeProvider size="compact">
+									<Tabs value={side} onValueChange={value => setSide(value === "style" ? "style" : "ask")}>
+										<TabsList aria-label="Side panel">
+											<TabItem {...activityControl("studio.tab")} value="ask" label="Ask" tooltip="Ask for a change to the take shown" />
+											<TabItem {...activityControl("studio.tab")} value="style" label="Style" tooltip="The style guide every take prompt includes" />
+										</TabsList>
+									</Tabs>
+								</SizeProvider>
 							</div>
-							<form
-								className="flex shrink-0 flex-col gap-2 border-t border-border p-3"
-								onSubmit={event => {
-									event.preventDefault();
-									sendAsk();
-								}}
-							>
-								<label htmlFor="studio-ask" className="truncate text-xs text-muted-foreground">
-									To {frame.title} · {itemName(frame, item)}
-								</label>
-								<textarea
-									{...activityControl("studio.ask")}
-									id="studio-ask"
-									value={ask}
-									rows={3}
-									placeholder="Make the header sticky"
-									onChange={event => setAsk(event.target.value)}
-									className="w-full resize-none rounded-md border border-border bg-background px-2.5 py-2 text-sm outline-none placeholder:text-muted-foreground/70 focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"
-								/>
-								<Button type="submit" size="compact" leadingIcon={IconSend} disabled={!ask.trim()} className="self-end">
-									Send
-								</Button>
-							</form>
+							{side === "style" ? (
+								<StudioStyleTab style={studio.style} />
+							) : (
+								<>
+									<div className="min-h-0 flex-1 overflow-y-auto p-3">
+										{asks.length === 0 ? (
+											<p className="text-xs text-muted-foreground">Ask for a change to the take shown. The session writes it as a new take.</p>
+										) : (
+											<ol className="flex flex-col gap-3">
+												{asks.map(each => (
+													<li key={each.id} className="flex flex-col gap-1">
+														<span className="text-xs text-muted-foreground">You · on {each.on}</span>
+														<p className="rounded-lg bg-muted px-3 py-2 text-sm whitespace-pre-wrap">{each.text}</p>
+													</li>
+												))}
+											</ol>
+										)}
+									</div>
+									<form
+										className="flex shrink-0 flex-col gap-2 border-t border-border p-3"
+										onSubmit={event => {
+											event.preventDefault();
+											sendAsk();
+										}}
+									>
+										<label htmlFor="studio-ask" className="truncate text-xs text-muted-foreground">
+											To {frame.title} · {itemName(frame, item)}
+										</label>
+										<textarea
+											{...activityControl("studio.ask")}
+											id="studio-ask"
+											value={ask}
+											rows={3}
+											placeholder="Make the header sticky"
+											onChange={event => setAsk(event.target.value)}
+											className="w-full resize-none rounded-md border border-border bg-background px-2.5 py-2 text-sm outline-none placeholder:text-muted-foreground/70 focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"
+										/>
+										<Button type="submit" size="compact" leadingIcon={IconSend} disabled={!ask.trim()} className="self-end">
+											Send
+										</Button>
+									</form>
+								</>
+							)}
 						</aside>
 					</>
 				)}

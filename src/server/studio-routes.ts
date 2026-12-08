@@ -3,15 +3,25 @@
  * `capture.png`, `frame.json`, `state.json`, and the `takes/<n>-<slug>.html` files the session's agent writes.
  */
 import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { byTakeNumber, EMPTY_STUDIO_STATE, isStudioCapture, isStudioFrameFacts, isStudioState, STUDIO_FRAME_ID, STUDIO_TAKE_FILE, type StudioFrame, type StudioFrameFacts, type StudioState, type StudioTake, takeNumber } from "../shared/studio";
+import { takeStyleSample } from "../shared/studio-style";
 import { artifactsDir } from "../subagents";
 import { type ArtifactRoutesEnv, SERVED } from "./artifact-routes";
 import { answer, fail } from "./http";
 import type { RouteKit, Routes } from "./route-kit";
+import { learnStyle } from "./studio-style-store";
 
 /** The Studio's folder of the session whose transcript is `sessionFile`. */
 export const studioDir = (sessionFile: string): string => join(artifactsDir(sessionFile), "studio");
+
+/** The Studio folder of `?session=`, or the response refusing it. */
+export function studioDirOf(env: ArtifactRoutesEnv, params: URLSearchParams): string | Response {
+	const session = params.get("session");
+	if (!session) return fail(400, "Expected ?session=");
+	const file = env.sessionFileOf(session);
+	return file ? studioDir(file) : fail(404, "Session not found");
+}
 
 const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 
@@ -78,13 +88,7 @@ export async function readFrames(dir: string): Promise<StudioFrame[]> {
 const newFrameId = (now: number): string => `${now.toString(36)}-${crypto.randomUUID().slice(0, 8)}`;
 
 export function studioRoutes(kit: RouteKit, env: ArtifactRoutesEnv): Routes {
-	/** The Studio folder of `?session=`, or the response refusing it. */
-	const dirOf = (params: URLSearchParams): string | Response => {
-		const session = params.get("session");
-		if (!session) return fail(400, "Expected ?session=");
-		const file = env.sessionFileOf(session);
-		return file ? studioDir(file) : fail(404, "Session not found");
-	};
+	const dirOf = (params: URLSearchParams): string | Response => studioDirOf(env, params);
 	/** The folder of `?frame=` in the Studio of `?session=`, or the response refusing it; the name's pattern keeps it inside. */
 	const frameOf = (params: URLSearchParams): string | Response => {
 		const dir = dirOf(params);
@@ -141,8 +145,14 @@ export function studioRoutes(kit: RouteKit, env: ArtifactRoutesEnv): Routes {
 				},
 				async ({ folder, state }): Promise<StudioState | Response> => {
 					if (!isStudioFrameFacts(await readJsonFile(join(folder, "frame.json")))) return fail(404, "Not in the Studio");
+					const before = await readJsonFile(join(folder, "state.json"));
 					const saved = { kept: state.kept, dropped: [...new Set(state.dropped)] };
 					await writeFile(join(folder, "state.json"), JSON.stringify(saved));
+					// Keeping a take teaches the Studio's style guide the take's choices.
+					if (saved.kept !== null && saved.kept !== (isStudioState(before) ? before.kept : null)) {
+						const html = await readFile(join(folder, "takes", saved.kept), "utf8").catch((err: unknown) => (isMissing(err) ? null : Promise.reject(err)));
+						if (html !== null) await learnStyle(dirname(folder), takeStyleSample(html, takeName(html, saved.kept)));
+					}
 					return saved;
 				},
 			),

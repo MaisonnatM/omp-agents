@@ -196,6 +196,10 @@ _Avoid_: Board (the page of running sessions), Canvas, Paraframe
 One redesign of a **Studio** frame, a standalone HTML page a subagent of the session writes; **Five takes** asks for five different ones, **Duplicate and improve** for one.
 _Avoid_: Variant, generation, version
 
+**Style guide**:
+The **Studio**'s record of the app's look (colors, corner radius, type, icons) in `style.md`, learned from each captured page and each kept **Take**, and edited by the user in the Style tab; every take prompt includes it.
+_Avoid_: Style sheet, brand kit
+
 **Activity**:
 What the page records of how its user uses the dashboard, by registry id only, which Settings › Activity reports.
 _Avoid_: Usage (omp's requests, in Analytics), analytics, telemetry
