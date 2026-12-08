@@ -261,6 +261,25 @@ export function findStep(project: Project, named: string): Step | null {
 	return project.steps.find(step => numbers.get(step.id) === wanted) ?? project.steps.find(step => step.text === named.trim()) ?? null;
 }
 
+/** A step a session claimed and has not ticked, with its project and its number in that project's plan. */
+export interface Claim {
+	project: Project;
+	step: Step;
+	number: string;
+}
+
+/** The steps session `sessionId` claimed and has not ticked, in the open projects, in plan order. */
+export function untickedClaims(projects: readonly Project[], sessionId: string): Claim[] {
+	return projects.flatMap(project => {
+		if (project.archivedAt !== undefined) return [];
+		const numbers = stepNumbers(project.steps);
+		return project.steps.flatMap(step => (!step.done && step.sessionId === sessionId ? [{ project, step, number: numbers.get(step.id) ?? "?" }] : []));
+	});
+}
+
+/** `claims` named for an agent, such as `step 2 "Backfill" of Migration`. */
+export const claimsText = (claims: readonly Claim[]): string => claims.map(({ project, step, number }) => `step ${number} "${step.text}" of ${project.name}`).join("; ");
+
 /** Decision `named` of `project`: its 1-based number in the brief's decisions, or its exact text. */
 export const findDecision = (project: Project, named: string): string | null => findItem(project.decisions, named, decision => decision);
 

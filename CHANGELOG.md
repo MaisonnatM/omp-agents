@@ -3,6 +3,10 @@
 Each update to omp-agents adds a few lines here, newest first, in everyday words.
 The dashboard shows the same lines in Settings › What's new.
 
+## 2026-12-08
+
+- A session that claimed a step of a project's plan can no longer end itself before it ticks that step: it is told to tick the step once its work has landed, or to release it if the work is abandoned, so the Pilot no longer hears that a step is free again from a session that only forgot to tick it. Ending a session from the dashboard is unchanged.
+
 ## 2026-12-07
 
 - Settings › Resources now has a Heavy commands section: the builds, test suites, and browser runs from every session that hold one of the shared slots, which slot each holds, and the ones waiting for a slot, with why they wait and for how long.

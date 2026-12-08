@@ -3,31 +3,19 @@
 // ticked, taken up, or freed and the new log lines when only those changed; and two tools.
 // `project_list` lists every project; `project_update` makes any change the Projects page makes, on any project:
 // create, rename, set the goal or the Workspace, archive, restore, delete, edit the plan and the decisions, log, and
-// join or leave; and it claims a step for the session, so the other sessions in the project leave it.
+// join or leave; and it claims a step for the session, so the other sessions in the project leave it, or releases the
+// steps it holds and has not ticked when their work is abandoned.
 // Changes go to the dashboard's project inbox, one file each, which the dashboard server applies and deletes, so it
 // stays the only writer of project-list.json and a change left while it is down waits for it.
 import { randomUUID } from "node:crypto";
-import { statSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { resolve } from "node:path";
 import type { ExtensionAPI } from "@oh-my-pi/pi-coding-agent";
-import { CONFIG_DIR, inbox, readJson, reply } from "./inbox/client";
-import { briefText, findDecision, findProject, findStep, listText, MAX_NAME, MAX_TEXT, nextBrief, noProjectError, type Project, type ProjectChange, projectOfSession, projectsIn, withWaiting } from "./project/brief";
+import { reply } from "./inbox/client";
+import { briefText, claimsText, findDecision, findProject, findStep, listText, MAX_NAME, MAX_TEXT, nextBrief, noProjectError, type Project, type ProjectChange, projectOfSession, untickedClaims } from "./project/brief";
+import { allProjects, PROJECT_INBOX as INBOX } from "./project/list";
 
-const LIST_FILE = join(CONFIG_DIR, "project-list.json");
-const INBOX = inbox<ProjectChange>(join(CONFIG_DIR, "project-inbox"));
 const BRIEF_TYPE = "omp-agents.project";
 const TOOLS = ["project_list", "project_update"];
-
-// The list as last parsed, with the file's modification time and size then, so a prompt parses it again only once it changed.
-let listed: { mtimeMs: number; size: number; projects: Project[] } | null = null;
-
-/** Every project, counting the changes the dashboard has not applied yet. */
-function allProjects(): Project[] {
-	const stat = statSync(LIST_FILE, { throwIfNoEntry: false });
-	if (!stat) listed = null;
-	else if (listed?.mtimeMs !== stat.mtimeMs || listed.size !== stat.size) listed = { mtimeMs: stat.mtimeMs, size: stat.size, projects: projectsIn(readJson(LIST_FILE)) };
-	return withWaiting(listed?.projects ?? [], INBOX.waiting());
-}
 
 /** `text` on one line. */
 const oneLine = (text: string | undefined): string => text?.replace(/\s+/g, " ").trim() ?? "";
@@ -83,7 +71,7 @@ export default function project(pi: ExtensionAPI) {
 	});
 	const update = z.object({
 		action: z
-			.enum(["create", "rename", "set_goal", "set_workspace", "archive", "restore", "delete", "add_step", "edit_step", "tick", "untick", "claim", "remove_step", "add_decision", "remove_decision", "log", "join", "leave"])
+			.enum(["create", "rename", "set_goal", "set_workspace", "archive", "restore", "delete", "add_step", "edit_step", "tick", "untick", "claim", "release", "remove_step", "add_decision", "remove_decision", "log", "join", "leave"])
 			.describe("the change to make"),
 		projectId: z.string().max(MAX_NAME).optional().describe("the project's id or name, from project_list; defaults to this session's project"),
 		name: z.string().max(MAX_NAME).optional().describe("create, rename: the project's name"),
@@ -116,7 +104,7 @@ export default function project(pi: ExtensionAPI) {
 		label: "Project update",
 		description: [
 			"Change any omp-agents dashboard project, as its page does; a session is in one project at most, so join leaves any other.",
-			"Before you start a step of your project's plan, claim it, so the other sessions leave it to you; when you finish it, tick it and log one line on what you did.",
+			"Before you start a step of your project's plan, claim it, so the other sessions leave it to you; when you finish it, tick it and log one line on what you did. If you abandon a step you claimed, release it, which frees every step this session holds and has not ticked, and log why.",
 			"Record a decision the user settles for this project's plan with add_decision; a hard-to-reverse product decision also gets a record in docs/decisions through the decision-records skill. Add a step only for work the plan is missing.",
 		].join(" "),
 		parameters: update,
@@ -142,6 +130,12 @@ export default function project(pi: ExtensionAPI) {
 			if (action === "leave") {
 				INBOX.leave({ op: "leave", sessionId: input.sessionId ?? sessionId });
 				return reply(`${input.sessionId ? `Session ${input.sessionId}` : "This session"} left its project.`);
+			}
+			if (action === "release") {
+				const held = untickedClaims(allProjects(), sessionId);
+				if (held.length === 0) return reply("This session holds no step it has not ticked.", true);
+				INBOX.leave({ op: "release-steps", sessionId });
+				return reply(`Released ${claimsText(held)}; other sessions may take ${held.length > 1 ? "them" : "it"} now.`);
 			}
 			const projects = allProjects();
 			const current = input.projectId ? null : projectOfSession(projects, sessionId);
