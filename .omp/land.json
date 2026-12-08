@@ -1,7 +1,7 @@
 {
 	"target": "main",
 	"remote": "origin",
-	"setup": ["bun install --frozen-lockfile", "bun install --cwd desktop --frozen-lockfile"],
+	"setup": ["bun install --frozen-lockfile", "bun install --cwd desktop --frozen-lockfile", "bun scripts/trim-changelog.ts"],
 	"checks": [
 		"git diff --quiet \"$LAND_BASE\" HEAD -- CHANGELOG.md && { echo 'Landing on main needs new lines in CHANGELOG.md that say, in everyday words, what changed. See CODING_STANDARDS.md#changelog.'; exit 1; } || true",
 		"bun scripts/check-test-edits.ts",
