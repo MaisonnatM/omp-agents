@@ -16,6 +16,7 @@ import {
 	PREVIEW_CANVAS_PICKING,
 	type PreviewCanvas,
 } from "../src/shared/canvas";
+import { selectorOf } from "./element-picking";
 import { componentName, elementContext, outline, picking, place, showOverlay } from "./preview-overlay";
 
 const chosen = outline();
@@ -34,24 +35,6 @@ function find(selector: string): Element | null {
 	} catch {
 		return null;
 	}
-}
-
-/**
- * A selector that finds `element` again after React renders it anew: `:nth-child` steps from the nearest ancestor with
- * an id no other element has, else from `<html>`.
- */
-function selectorOf(element: Element): string {
-	const steps: string[] = [];
-	for (let node: Element | null = element; node; node = node.parentElement) {
-		if (node.id && document.querySelectorAll(`#${CSS.escape(node.id)}`).length === 1) {
-			steps.unshift(`#${CSS.escape(node.id)}`);
-			break;
-		}
-		const parent = node.parentElement;
-		const tag = node.tagName.toLowerCase();
-		steps.unshift(parent ? `${tag}:nth-child(${Array.prototype.indexOf.call(parent.children, node) + 1})` : tag);
-	}
-	return steps.join(" > ");
 }
 
 /** The text node `element` holds alone, the only text the Canvas edits. */

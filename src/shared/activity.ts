@@ -205,6 +205,8 @@ export const CONTROLS = [
 	{ id: "studio.nitpick.restore", label: "Studio nitpick Restore", area: "Studio" },
 	{ id: "studio.nitpick.accept-all", label: "Studio nitpicks Accept all", area: "Studio" },
 	{ id: "studio.nitpick.undo-all", label: "Studio nitpicks Undo all", area: "Studio" },
+	{ id: "studio.point", label: "Studio Point", area: "Studio" },
+	{ id: "studio.point-clear", label: "Studio Point clear", area: "Studio" },
 	{ id: "pr-details.tab.summary", label: "Pull request Summary tab", area: "Pull requests" },
 	{ id: "pr-details.tab.timeline", label: "Pull request Timeline tab", area: "Pull requests" },
 	{ id: "pr-details.tab.code", label: "Pull request Code tab", area: "Pull requests" },

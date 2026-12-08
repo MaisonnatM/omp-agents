@@ -99,7 +99,11 @@ describe("studio routes", () => {
 		expect((await routes["/api/studio/take"]!.GET!(plain, server)).status).toBe(401);
 		const response = await call("GET", path);
 		expect(response.status).toBe(200);
-		expect(await response.text()).toBe("<title>Cards</title>");
+		const html = await response.text();
+		// The take guest follows the take's own page, so Point can pick in it.
+		expect(html).toStartWith("<title>Cards</title>\n<script>");
+		expect(html).toContain("omp-agents:studio-point");
+		expect(html.match(/<\/script>/g)).toHaveLength(1);
 		expect(response.headers.get("content-security-policy")).toStartWith("sandbox allow-scripts");
 		expect(response.headers.get("cache-control")).toBe("no-store");
 		expect((await call("GET", `/api/studio/take?session=main&frame=${frame.id}&take=9-missing.html`)).status).toBe(404);

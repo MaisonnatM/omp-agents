@@ -200,6 +200,10 @@ _Avoid_: Variant, generation, version
 One small fix to a **Take** that the session's review lists, with a title, a why, and the exact HTML it replaces; the Studio's **Nitpicks** tab previews it on the take, accepts it into the take, dismisses it, or undoes it, and marks it **Outdated** once the take changed so it no longer applies.
 _Avoid_: Suggestion, comment, lint
 
+**Point**:
+The **Studio**'s way to aim a change at one element of a **Take**: the user clicks the element in the take, and the session's new take changes only that element. It reuses the **Canvas**'s element picking inside the take's page.
+_Avoid_: Select (the Browser's own picking), inspect
+
 **Activity**:
 What the page records of how its user uses the dashboard, by registry id only, which Settings › Activity reports.
 _Avoid_: Usage (omp's requests, in Analytics), analytics, telemetry
