@@ -349,7 +349,7 @@ describe("ship publication gate", () => {
 	});
 
 	test.each([
-		["Bugbot has not reviewed the head", { commits: { nodes: [{ commit: { checkSuites: { nodes: [{ app: { slug: "cursor" }, checkRuns: { nodes: [] } }] }, statusCheckRollup: null } }] } }, 'gh pr comment 7 --body "bugbot run"'],
+		["Bugbot has not reviewed the head", { commits: { nodes: [{ commit: { checkSuites: { nodes: [{ app: { slug: "cursor" }, checkRuns: { nodes: [] } }] }, statusCheckRollup: null } }] } }, "Wait until its `Cursor Bugbot` check completes"],
 		["a bot's thread is unresolved", { reviewThreads: { nodes: [{ isResolved: false, comments: { nodes: [{ author: { __typename: "Bot", login: "cursor" } }] }, latest: { nodes: [{ viewerDidAuthor: false }] } }], pageInfo: { hasNextPage: false } } }, "1 unresolved review thread a bot started"],
 	])("autopilot cannot put its PR live while %s", (_, pullRequest, reason) => {
 		const { result, confirmations } = exercise("ship", {

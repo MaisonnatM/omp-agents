@@ -3,6 +3,7 @@ import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { portFromEnv } from "./server/address";
 import { displayPathIn, GENERAL_DISPLAY, type Workspace } from "./shared/workspaces";
+import { SERVER_LOCK } from "../templates/omp/agent/extensions/ship/status-source";
 
 export const HOME = homedir();
 
@@ -104,8 +105,8 @@ export const settingsSyncRepo = join(dataDir, "settings-sync.git");
 export const activityDb = join(dataDir, "activity.db");
 /** Where each saved session's transcript was read to, and what that read found, so a server that starts reads only what the transcripts gained since; in the dashboard's data directory, and safe to delete. */
 export const foldCheckpointsDb = join(dataDir, "fold-checkpoints.db");
-/** Names the server that runs routines and applies the file inboxes, which servers side by side share, beside {@link tokenFile}. */
-export const serverLockFile = join(configDir, "server.lock");
+/** Names the server that runs routines and applies the file inboxes, which servers side by side share, beside {@link tokenFile}; ship sessions find the dashboard's port in it. */
+export const serverLockFile = join(configDir, SERVER_LOCK);
 
 /** `path` with a leading `~` or `~/` read as the home directory; any other path unchanged. */
 export const expandHome = (path: string): string => (path === "~" || path.startsWith("~/") ? join(HOME, path.slice(1)) : path);

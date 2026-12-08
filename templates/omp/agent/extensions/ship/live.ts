@@ -101,13 +101,22 @@ function bugbotOf(pr: PrResponse): PrStatus["bugbot"] {
 }
 
 /**
+ * Whether ship comments `bugbot run` on the PR now: Bugbot skips a draft by itself, so ship asks it once per head commit of a draft it has not reviewed.
+ * `asked` is the head ship last asked about, so a push to the draft asks again only when Bugbot has not reviewed the new head.
+ */
+export function bugbotAskDue(s: PrStatus, asked: string | undefined): boolean {
+	return s.state === "OPEN" && s.draft && s.bugbot === "pending" && s.head !== asked;
+}
+
+/** The comment that starts Bugbot on a draft PR. */
+export const BUGBOT_ASK = "bugbot run";
+
+/**
  * Why the PR may not go live yet, or `undefined` when it may: where Cursor's app runs, Bugbot must have reviewed the head commit, and no unresolved thread a bot started may remain.
  * A push moves the head, so the PR waits for Bugbot again after every fix round.
  */
-export function bugbotRefusal(s: PrStatus, pr: number | undefined): string | undefined {
-	if (s.bugbot === "pending") {
-		return `Bugbot has not reviewed the PR's head commit ${s.head.slice(0, 7)} yet. It does not run on a draft by itself: comment \`bugbot run\` with \`gh pr comment ${pr ?? "<N>"} --body "bugbot run"\`, wait until its \`${BUGBOT_RUN}\` check completes, fix what it finds, then retry.`;
-	}
+export function bugbotRefusal(s: PrStatus): string | undefined {
+	if (s.bugbot === "pending") return `Bugbot has not reviewed the PR's head commit ${s.head.slice(0, 7)} yet. Wait until its \`${BUGBOT_RUN}\` check completes, fix what it finds, then retry.`;
 	if (s.botThreads > 0) return `${s.botThreads} unresolved review thread${s.botThreads === 1 ? "" : "s"} a bot started remain on the PR. Fix or answer each, resolve it, then retry.`;
 	return undefined;
 }
