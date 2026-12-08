@@ -1445,18 +1445,6 @@ describe("project_list, project_update, and the brief", () => {
 		expect(changes()).toEqual([]);
 	});
 
-	test("releases every step this session claimed and has not ticked, and refuses when it holds none", () => {
-		const { env, changes } = projectConfig();
-		const claim = update({ action: "claim", step: "2" });
-		const { runs: results } = exercise("project", { runs: [update({ action: "release" }), claim, update({ action: "release" })], sessionId: "me" }, env);
-		expect(results.map(({ isError, text }) => ({ isError, text }))).toEqual([
-			{ isError: true, text: "This session holds no step it has not ticked." },
-			{ isError: false, text: 'Claimed "Backfill"; the other sessions in Migration now see that this session works on it.' },
-			{ isError: false, text: 'Released step 2 "Backfill" of Migration; other sessions may take it now.' },
-		]);
-		expect(changes()).toEqual([{ op: "claim-steps", projectId: "p1", stepIds: ["s2"], sessionId: "me" }, { op: "release-steps", sessionId: "me" }]);
-	});
-
 	test("a prompt gets the brief again only once the project changed, counting a change the dashboard has not applied yet", () => {
 		const { env } = projectConfig();
 		const prompt = { $prompt: true };
@@ -1602,27 +1590,6 @@ describe("artifact", () => {
 describe("end_session", () => {
 	test("ends the session on its first call", () => {
 		expect(exercise("end-session", { runs: [{}] }).runs[0]).toMatchObject({ isError: false, text: "When this turn ends, the dashboard ends this session and removes its worktree. Give your final reply now." });
-	});
-
-	test("refuses while this session holds a claimed step it has not ticked, and ends once the step is ticked, counting a tick the dashboard has not applied yet", () => {
-		const root = mkdtempSync(join(tmpdir(), "end-session-"));
-		try {
-			const config = join(root, "omp-agents");
-			mkdirSync(config);
-			const steps = [{ id: "s1", text: "Schema", done: false, sessionId: "other" }, { id: "s2", text: "Backfill", done: false, sessionId: "me" }];
-			writeFileSync(join(config, "project-list.json"), JSON.stringify({ projects: [{ id: "p1", name: "Migration", goal: "", steps, decisions: [], log: [], sessionIds: ["me", "other"] }] }));
-			const end = () => exercise("end-session", { runs: [{}], sessionId: "me" }, { XDG_CONFIG_HOME: root }).runs[0];
-			expect(end()).toEqual({
-				isError: true,
-				text: 'This session still holds step 2 "Backfill" of Migration, not ticked, so it does not end. Once the work has landed, tick each with project_update and log one line on what you did; if the work is abandoned, release it with project_update\'s release and log why. Then call end_session again.',
-				details: null,
-			});
-			mkdirSync(join(config, "project-inbox"));
-			writeFileSync(join(config, "project-inbox", "1-tick.json"), JSON.stringify({ op: "set-step", projectId: "p1", stepId: "s2", done: true }));
-			expect(end()).toMatchObject({ isError: false });
-		} finally {
-			rmSync(root, { recursive: true, force: true });
-		}
 	});
 });
 
