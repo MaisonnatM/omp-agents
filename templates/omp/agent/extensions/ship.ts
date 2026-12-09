@@ -1,6 +1,7 @@
 // Tracks the /ship workflow (optional Linear ticket -> plan -> draft PR -> reviews -> live for review) per session.
 // The agent declares the stage it works on through the `ship_stage` tool. GitHub decides what a live PR
 // needs next (rebase, review comments, CI), so that part is polled, never declared.
+import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import type { ExtensionAPI, ExtensionContext } from "@oh-my-pi/pi-coding-agent";
@@ -11,7 +12,7 @@ import { GhRunner } from "./github/runner";
 import { descriptionSnapshot, editDescription } from "./github/description";
 import { baseRefs, batchRefusal, checkedCheckout, ciLocal, contractSourceRefusal, declaredChecks, isCheckCommand, parseBranchLog, planBrief, plannedTestEdits, pushRefusal, repoRelative, scopeRefusal, testFirstRefusal, toolRuns, VERIFIED_STAGES, verificationRefusal, withRejected } from "./ship/checks";
 import { appendTrace, BUGBOT_ASK, bugbotAskDue, bugbotRefusal, FIX_BUDGET, isFixWork, liveSummary, PR_QUERY, parsePr, REPLY_PUSH_REFUSAL, renderLines, report, settleFixes, type Spent, STALL_ROUNDS, startFix, statusText } from "./ship/live";
-import { authDiagnosis, checkoutReader, dotenvFiles, FAST_PATH, gateBypass, ghPr, opensLivePr, otherOwner, prSelector, publishBlocker, reviewsBefore, reviewsOf, selectorOwner } from "./ship/publish";
+import { authDiagnosis, checkoutReader, dotenvFiles, FAST_PATH, gateBypass, ghPr, opensLivePr, otherOwner, prSelector, publishBlocker, remoteRepositories, reviewsBefore, reviewsOf, selectorOwner } from "./ship/publish";
 import { seenOnScreen, uiFilesOf, unseenRefusal } from "./ship/screen";
 import { byReview, type Contract, isReviewStage, LABEL, LIVE_WORK, type LiveWork, missingOutput, NEEDS_CURRENT_STATUS, type Post, prOfUrl, REVIEW_STAGES, REVIEWS, type ShipState, STAGES, type Stage, type StageOutputs, VERDICTS, withFastPath, withPost } from "./ship/stages";
 import { pullRequestOf, readFromDashboard, runningDashboard } from "./ship/status-source";
@@ -263,6 +264,10 @@ export default function ship(pi: ExtensionAPI) {
 	 * `entries`, the session's branch, block a PR changing UI files when no screenshot looked at it after the last UI edit.
 	 */
 	async function publishCheck(selector: string[], dir: string, command: string, sessionDir: string, entries: Parameters<typeof seenOnScreen>[0]): Promise<Verdict> {
+		// A command that clones the checkout and puts the PR live in one call runs gh here before the clone exists, which gh reports as its own binary missing.
+		if (!existsSync(dir)) {
+			return { kind: "block", reason: `Blocked: ${command} runs in ${dir}, which does not exist yet when this gate reads the PR, as when the same command creates it. Create the checkout in an earlier bash call, then retry.` };
+		}
 		const r = await gh(["pr", "view", ...selector, "--json", "body,changedFiles,additions,deletions,files,url"], dir);
 		if (r.code !== 0) {
 			const error = r.stderr.trim() || r.stdout.trim();
@@ -286,7 +291,8 @@ export default function ship(pi: ExtensionAPI) {
 		const [, repository, host, name, number] = pr;
 		if ((await gh(["api", `repos/${name}`, "--hostname", host, "--jq", ".permissions.push"], dir)).stdout.trim() === "false") return { kind: "theirs" };
 		const local = (await gh(["repo", "view", "--json", "url", "-q", ".url"], dir)).stdout.trim().replace(/^https?:\/\//, "");
-		if (local.toLowerCase() !== repository.toLowerCase()) {
+		const remotes = await pi.exec("git", ["remote", "-v"], { cwd: dir });
+		if (local.toLowerCase() !== repository.toLowerCase() && !remoteRepositories(remotes.code === 0 ? remotes.stdout : "").includes(repository.toLowerCase())) {
 			return {
 				kind: "block",
 				reason: `Blocked: ${repository}#${number} is checked against the review paths in a checkout of ${repository}, but ${command} runs in ${dir}, ${local ? `a checkout of ${local}` : "which gh resolves to no repository"}. Run it from a checkout of ${repository}: set the bash call's cwd to one, or cd there in the same command.`,
@@ -557,6 +563,8 @@ export default function ship(pi: ExtensionAPI) {
 			const runs = toolRuns(branch);
 			const declared = declaredChecks(checkoutReader(ctx.cwd)(".omp/land.json"));
 			checkout = checkedCheckout(runs, declared, ctx.cwd) ?? ctx.cwd;
+			// A check run in a scratch folder, such as a consumer project for an end-to-end test, holds no branch to diff; the session's checkout does.
+			if (checkout !== ctx.cwd && !(await branchBase(checkout))) checkout = ctx.cwd;
 			const refusal = batchRefusal(verified, [...batchChecks.values()])
 				?? verificationRefusal(verified, runs, declared)
 				?? (state?.contract ? await scopeCheck(verified, state.contract, checkout) : undefined)

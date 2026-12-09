@@ -183,3 +183,13 @@ export function dotenvFiles(dir: string): Record<string, string> {
 	}
 	return files;
 }
+
+/** The `host/owner/name` of each repository `git remote -v` prints, lowercased, so a checkout of a fork counts as one of every repository it has a remote for. */
+export function remoteRepositories(stdout: string): string[] {
+	const repositories = stdout.split("\n").flatMap(line => {
+		const url = line.split(/\s+/)[1] ?? "";
+		const match = url.match(/^(?:[a-z+]+:\/\/)?(?:[^@/]+@)?([^/:]+)(?::\d+)?[:/](.+?)(?:\.git)?\/?$/i);
+		return match ? [`${match[1]}/${match[2]}`.toLowerCase()] : [];
+	});
+	return [...new Set(repositories)];
+}

@@ -5,6 +5,9 @@ The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-12-09
 
+- Fixed: in a fork checkout, `gh pr ready` for the fork's PR no longer stops at the ship gate because gh points at the upstream repository; a git remote for the PR's repository is enough.
+- Fixed: a command that clones a folder and puts a PR live in the same call now gets a clear message, instead of "gh not found".
+- Fixed: a check run in a scratch folder no longer stops `ship_stage` with "has no main or master branch"; the session's checkout is read instead.
 - Fixed: a session waiting on its own background job no longer counts as idle, so the automatic stops on the Resources page, after the idle time or under memory pressure, no longer end the job it waits for; the idle time starts once the job finishes.
 - Each provider's usage button at the top right now shows the account omp is using, the first one with quota left, instead of the most used-up one, and its list shows the accounts in omp's priority order.
 - The Pull requests page's Filter menu now has a Label submenu: it lists the labels on your pull requests, with how many carry each, and keeps only the pull requests with a label you check.
