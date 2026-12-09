@@ -291,8 +291,11 @@ export default function ship(pi: ExtensionAPI) {
 		const [, repository, host, name, number] = pr;
 		if ((await gh(["api", `repos/${name}`, "--hostname", host, "--jq", ".permissions.push"], dir)).stdout.trim() === "false") return { kind: "theirs" };
 		const local = (await gh(["repo", "view", "--json", "url", "-q", ".url"], dir)).stdout.trim().replace(/^https?:\/\//, "");
-		const remotes = await pi.exec("git", ["remote", "-v"], { cwd: dir });
-		if (local.toLowerCase() !== repository.toLowerCase() && !remoteRepositories(remotes.code === 0 ? remotes.stdout : "").includes(repository.toLowerCase())) {
+		const remoteOf = async () => {
+			const remotes = await pi.exec("git", ["remote", "-v"], { cwd: dir });
+			return remoteRepositories(remotes?.code === 0 ? remotes.stdout : "").includes(repository.toLowerCase());
+		};
+		if (local.toLowerCase() !== repository.toLowerCase() && !(await remoteOf())) {
 			return {
 				kind: "block",
 				reason: `Blocked: ${repository}#${number} is checked against the review paths in a checkout of ${repository}, but ${command} runs in ${dir}, ${local ? `a checkout of ${local}` : "which gh resolves to no repository"}. Run it from a checkout of ${repository}: set the bash call's cwd to one, or cd there in the same command.`,
