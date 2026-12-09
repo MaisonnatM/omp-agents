@@ -45,33 +45,36 @@ export interface PullRequestFilter {
 	repos: ReadonlySet<string>;
 	/** By login. */
 	authors: ReadonlySet<string>;
+	/** By name; keeps a pull request with any of them. */
+	labels: ReadonlySet<string>;
 	created: DayRange | null;
 	updated: DayRange | null;
 }
 
-export const NO_FILTER: PullRequestFilter = { sections: EVERY_SECTION, repos: new Set(), authors: new Set(), created: null, updated: null };
+export const NO_FILTER: PullRequestFilter = { sections: EVERY_SECTION, repos: new Set(), authors: new Set(), labels: new Set(), created: null, updated: null };
 
 /** Whether `filter` leaves anything out. */
-export const filters = ({ sections, repos, authors, created, updated }: PullRequestFilter): boolean =>
-	!showsEverySection(sections) || repos.size > 0 || authors.size > 0 || created !== null || updated !== null;
+export const filters = ({ sections, repos, authors, labels, created, updated }: PullRequestFilter): boolean =>
+	!showsEverySection(sections) || repos.size > 0 || authors.size > 0 || labels.size > 0 || created !== null || updated !== null;
 
 /** The stored filter, with {@link NO_FILTER}'s value for each part that is missing or unreadable; sections that name none show every section. */
 export function decodeFilter(raw: string | null): PullRequestFilter {
 	const stored = parseJson(raw ?? "null");
 	if (!isObject(stored)) return NO_FILTER;
-	const { sections, repos, authors, created, updated } = stored;
+	const { sections, repos, authors, labels, created, updated } = stored;
 	const titles = isTexts(sections) ? sections.filter(isSectionTitle) : [];
 	return {
 		sections: titles.length === 0 ? EVERY_SECTION : new Set(titles),
 		repos: new Set(isTexts(repos) ? repos : []),
 		authors: new Set(isTexts(authors) ? authors : []),
+		labels: new Set(isTexts(labels) ? labels : []),
 		created: isDayRange(created) ? created : null,
 		updated: isDayRange(updated) ? updated : null,
 	};
 }
 
-export const encodeFilter = ({ sections, repos, authors, created, updated }: PullRequestFilter): string =>
-	JSON.stringify({ sections: GROUP_TITLES.filter(title => sections.has(title)), repos: [...repos], authors: [...authors], created, updated });
+export const encodeFilter = ({ sections, repos, authors, labels, created, updated }: PullRequestFilter): string =>
+	JSON.stringify({ sections: GROUP_TITLES.filter(title => sections.has(title)), repos: [...repos], authors: [...authors], labels: [...labels], created, updated });
 
 /**
  * The repositories **Filter** offers, those of `repos` in their order, each with how many pull requests it lists, then
@@ -86,12 +89,15 @@ export function repoOptions(repos: readonly RepoPullRequests[], checked: Readonl
 /** The authors **Filter** offers, of the pull requests of `repos`, most first, then by login, and each login of `checked` with none, so you can uncheck it. */
 export const authorOptions = (repos: readonly RepoPullRequests[], checked: ReadonlySet<string>): FilterOption[] => countedOptions(countBy(listedPullRequests(repos), pr => [pr.author.login]), checked);
 
+/** The labels **Filter** offers, of the pull requests of `repos`, most first, then by name, and each name of `checked` with none, so you can uncheck it. */
+export const labelOptions = (repos: readonly RepoPullRequests[], checked: ReadonlySet<string>): FilterOption[] => countedOptions(countBy(listedPullRequests(repos), pr => pr.labels ?? []), checked);
+
 /** Whether every word of `query` is in `pr`'s title, `#number`, branch, author, or repository; an empty query matches all. */
 export const matchesQuery = (pr: PullRequestSummary, query: string): boolean => everyWord(query)(`${pr.title} #${pr.number} ${pr.head} ${pr.author.login} ${pr.owner}/${pr.repo}`);
 
 /** Whether `pr` passes `filter`'s author and dates and matches `query`, at `now` in ms; sections and repositories filter whole groups instead. */
-export const keepsPullRequest = (pr: PullRequestSummary, { authors, created, updated }: PullRequestFilter, query: string, now: number): boolean =>
-	(authors.size === 0 || authors.has(pr.author.login)) && withinLast(pr.createdAt, created, now) && withinLast(pr.updatedAt, updated, now) && matchesQuery(pr, query);
+export const keepsPullRequest = (pr: PullRequestSummary, { authors, labels, created, updated }: PullRequestFilter, query: string, now: number): boolean =>
+	(authors.size === 0 || authors.has(pr.author.login)) && (labels.size === 0 || !!pr.labels?.some(label => labels.has(label))) && withinLast(pr.createdAt, created, now) && withinLast(pr.updatedAt, updated, now) && matchesQuery(pr, query);
 
 /** `sections` less those `shown` leaves out; with `empty`, each shown section in page order, those with no pull request too. */
 export function shownSectionsOf(sections: readonly PullRequestSection[], shown: ShownSections, order: PullRequestOrder, empty: boolean): PullRequestSection[] {

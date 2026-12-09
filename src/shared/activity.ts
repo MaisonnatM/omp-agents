@@ -230,6 +230,7 @@ export const CONTROLS = [
 	{ id: "pull-requests.filter.section", label: "Filter by section", area: "Pull requests" },
 	{ id: "pull-requests.filter.repository", label: "Filter by repository", area: "Pull requests" },
 	{ id: "pull-requests.filter.author", label: "Filter by author", area: "Pull requests" },
+	{ id: "pull-requests.filter.label", label: "Filter by label", area: "Pull requests" },
 	{ id: "pull-requests.filter.created", label: "Filter by creation date", area: "Pull requests" },
 	{ id: "pull-requests.filter.updated", label: "Filter by last update", area: "Pull requests" },
 	{ id: "pull-requests.filter.clear", label: "Remove a filter", area: "Pull requests" },
