@@ -2,6 +2,7 @@
 // The agent declares the stage it works on through the `ship_stage` tool. GitHub decides what a live PR
 // needs next (rebase, review comments, CI), so that part is polled, never declared.
 import { resolve } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 import type { ExtensionAPI, ExtensionContext } from "@oh-my-pi/pi-coding-agent";
 import { gitCommand } from "./bash-guard/rules";
 import { commands, located } from "./shell/commands";
@@ -17,6 +18,10 @@ import { pullRequestOf, readFromDashboard, runningDashboard } from "./ship/statu
 
 export * from "./ship/checks";
 export * from "./ship/live";
+
+/** How often ready_gate reads GitHub again while Bugbot reviews the PR's head, and how long it waits in all; `OMP_SHIP_BUGBOT_WAIT_MS` changes the wait. */
+const BUGBOT_POLL_MS = 30_000;
+const bugbotWaitMs = (): number => Number(process.env.OMP_SHIP_BUGBOT_WAIT_MS ?? 15 * 60_000);
 export * from "./ship/publish";
 export * from "./ship/screen";
 export * from "./ship/stages";
@@ -430,7 +435,7 @@ export default function ship(pi: ExtensionAPI) {
 			"Unresolved review threads a bot started are fix_comments; those a person started, and a changes-requested review, are reply_needed, where you draft replies for the user through `ask`, git push is blocked until the user confirms it, and after posting you re-request review from each reviewer who requested changes. A person's thread whose newest comment is the user's, and a changes-requested review re-requested since, wait on the reviewer and are left out.",
 			"Call with no stage to read the current stage, the PR's live needs from GitHub, and the next action.",
 			"Call with stop: true when the user says 'no ship'; the widget, the gates, and the dashboard's Ship card then drop the run.",
-			"Where Cursor's app runs on the PR, ship comments `bugbot run` on a draft whose head commit Bugbot has not reviewed, once per head, and ready_gate and `gh pr ready` are refused until Bugbot reviewed the PR's head commit and no thread a bot started is unresolved.",
+			"Where Cursor's app runs on the PR, ship comments `bugbot run` on a draft whose head commit Bugbot has not reviewed, once per head, ready_gate waits up to 15 minutes for Bugbot to review the PR's head commit, and ready_gate and `gh pr ready` are refused while Bugbot has not reviewed it or a thread a bot started is unresolved.",
 			`fix_ci and fix_comments run in rounds per PR: pass count each round; after ${FIX_BUDGET} rounds, or when count did not shrink for ${STALL_ROUNDS} rounds in a row, the round is refused until the user approves moreRounds. fix_ci records the names of the PR's failing checks; during its round, git push is blocked until every local command the repository's .omp/ci-local.json maps those checks to exits 0 after the last edit, write, or task call, or, with no mapping, until any test, typecheck, or lint bash command does.`,
 			"Pass contract at the plan stage: implement is refused without one. Pass rejected for each approach a reviewer or the user rejects. Both show on every read and come back after a compaction or a resume.",
 			"draft_pr and ready_gate are refused until a test, typecheck, or lint bash command exits 0 in this session after the last edit, write, or task call, and while the branch changes a file outside the contract's files_to_change other than a lockfile or generated file, unless a constraint names scope-change; with a contract's test_first, draft_pr is also refused until a branch commit changing only that test comes before the first commit changing code. These branch checks read the checkout that passing command ran in, from its cd or bash cwd. A call in the same batch as a check is refused too: wait for the check's result, then record the stage.",
@@ -442,18 +447,18 @@ export default function ship(pi: ExtensionAPI) {
 			"Every call naming a stage appends a line to the ship trace, with the outputs it carried and whether the PR took the fast path.",
 		].join(" "),
 		parameters: toolParamsSchema,
-		execute(_id, params, _signal, _onUpdate, ctx) {
+		execute(_id, params, signal, _onUpdate, ctx) {
 			// One call at a time: the session follows one PR, so parallel calls naming different PRs would each check whichever PR the last one named.
 			const call = calls.then(async () => {
 				const parsed = toolParamsSchema.safeParse(params);
 				if (!parsed.success) return { content: [{ type: "text" as const, text: `Invalid ship stage input: ${parsed.error.issues.map(issue => `${issue.path.join(".")}: ${issue.message}`).join("; ")}` }], isError: true };
 				const { stage } = parsed.data;
-				if (!stage) return stageCall(parsed.data, ctx, { recorded: false });
+				if (!stage) return stageCall(parsed.data, ctx, { recorded: false }, signal);
 				const usage = ctx.sessionManager.getUsageStatistics();
 				const since = usageMark ?? { tokens: 0, cost: 0 };
 				usageMark = { tokens: usage.totalTokens, cost: usage.cost };
 				const outcome: Outcome = { recorded: false };
-				const result = await stageCall(parsed.data, ctx, outcome);
+				const result = await stageCall(parsed.data, ctx, outcome, signal);
 				const reviews = state?.prStatus?.reviews;
 				appendTrace({
 					ts: new Date().toISOString(),
@@ -478,8 +483,23 @@ export default function ship(pi: ExtensionAPI) {
 		},
 	});
 
+	/**
+	 * Reads GitHub again every `BUGBOT_POLL_MS` while Bugbot reviews the PR's head, until it is done, a read fails, the call is cancelled,
+	 * or `bugbotWaitMs()` passes. Whether it waited at all.
+	 */
+	async function waitForBugbot(ctx: ExtensionContext, signal: AbortSignal | undefined): Promise<boolean> {
+		const deadline = Date.now() + bugbotWaitMs();
+		let waited = false;
+		while (state?.prStatus?.bugbot === "pending" && !refreshFailure && !signal?.aborted && Date.now() < deadline) {
+			waited = true;
+			await sleep(Math.min(BUGBOT_POLL_MS, deadline - Date.now()), undefined, { signal }).catch(() => undefined);
+			if (!signal?.aborted) await refreshNow(ctx, true);
+		}
+		return waited;
+	}
+
 	/** One `ship_stage` call, recording into `outcome` whether it recorded the stage it named and which fix round it started. */
-	async function stageCall(params: ToolParams, ctx: ExtensionContext, outcome: Outcome): Promise<ToolResult> {
+	async function stageCall(params: ToolParams, ctx: ExtensionContext, outcome: Outcome, signal?: AbortSignal): Promise<ToolResult> {
 		const { stage, issue, note, count, moreRounds, contract, rejected, output, posted, stop, autopilot } = params;
 		const opened = output?.draft_pr && prOfUrl(output.draft_pr.url);
 		// A draft PR's output names the PR, so the call need not name it again.
@@ -523,9 +543,12 @@ export default function ship(pi: ExtensionAPI) {
 		if (missing) {
 			return { content: [{ type: "text" as const, text: `${stage} is not recorded: it starts from the ${LABEL[missing.stage]} stage's output, and ship has not recorded it. Pass it with this call: output: ${missing.argument}.` }], isError: true };
 		}
-		// GitHub's status was just read, so the head it names is the one the PR would go live with.
+		// GitHub's status was just read, so the head it names is the one the PR would go live with. Bugbot still reviewing it is waited for here,
+		// since a refusal would only send the agent back to wait and call again.
+		const waited = stage === "ready_gate" && (await waitForBugbot(ctx, signal));
+		if (waited && refreshFailure) return { content: [{ type: "text" as const, text: `Cannot advance using stale GitHub status: ${refreshFailure}` }], isError: true };
 		const bugbot = stage === "ready_gate" && state?.prStatus ? bugbotRefusal(state.prStatus) : undefined;
-		if (bugbot) return { content: [{ type: "text" as const, text: `ready_gate is not recorded: ${bugbot}` }], isError: true };
+		if (bugbot) return { content: [{ type: "text" as const, text: `ready_gate is not recorded${waited && state?.prStatus?.bugbot === "pending" ? ` after waiting ${Math.round(bugbotWaitMs() / 60_000)} min for Bugbot` : ""}: ${bugbot}` }], isError: true };
 		const verified = VERIFIED_STAGES.find(claim => claim === stage);
 		// The branch gates read the checkout the passing check ran in, the PR's worktree, rather than the session's directory, which can be a main checkout or no repository at all.
 		let checkout = ctx.cwd;
