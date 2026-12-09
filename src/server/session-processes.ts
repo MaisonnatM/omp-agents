@@ -64,7 +64,7 @@ export interface WatchedSession {
 	pid: number;
 	cwd: string;
 	status: HostStatus;
-	/** Its main agent only waits on a subagent that still runs or on a scheduled check, which the idle session stop counts as busy. */
+	/** Its main agent only waits on a subagent that still runs, a scheduled check, or one of its own background jobs that still runs, which the idle stops and memory pressure count as busy. */
 	waitsOnWork: boolean;
 	/** The idle session stop may end it: a session this server started, private or not. */
 	stopsWhenIdle: boolean;

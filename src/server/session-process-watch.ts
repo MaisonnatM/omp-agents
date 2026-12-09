@@ -45,8 +45,9 @@ export function sessionProcessWatch({ sessions, hosts, pathOf, owner, processSet
 		titleOf: async file => (await readSessionFile(file))?.title ?? null,
 		appOf: readAppOf,
 		stopProcesses,
-		sessions: () =>
-			hosts().map(row => ({
+		sessions: () => {
+			const jobs = sessions.jobs();
+			return hosts().map(row => ({
 				instanceId: row.instanceId,
 				// Named as the sidebar names a live session.
 				title: row.sessionName ?? basename(row.cwd),
@@ -55,10 +56,11 @@ export function sessionProcessWatch({ sessions, hosts, pathOf, owner, processSet
 				pid: row.pid,
 				cwd: row.cwd,
 				status: row.status,
-				waitsOnWork: awaitsSubagents(row) || awaitsScheduled(row),
+				waitsOnWork: awaitsSubagents(row) || awaitsScheduled(row) || (jobs[row.instanceId] ?? []).some(job => job.state === "running"),
 				stopsWhenIdle: row.source === "dashboard",
 				private: row.source === "dashboard" && row.private,
-			})),
+			}));
+		},
 		endSession: async (instanceId, cause) => {
 			const session = sessions.started(instanceId);
 			if (!session) return;
