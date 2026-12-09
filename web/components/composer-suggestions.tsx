@@ -73,13 +73,17 @@ interface SuggestionRowProps {
 }
 
 /**
- * A suggested prompt hanging under the reply: an arrow, its text, and its number key, which shows while the row is
- * highlighted or marked. It registers itself with the fluid-hover system in an effect, as `MenuItem` does, since an
- * inline ref callback would re-register every render and keep the hook's measurement pass from ever settling.
+ * A suggested prompt hanging under the reply, in its own bordered box: an arrow, its text, and its number key, which
+ * shows while the row is highlighted or marked. Its tooltip opens only when the text is cut, so it never covers the
+ * reply to repeat a prompt that already shows whole. It registers itself with the fluid-hover system in an effect, as
+ * `MenuItem` does, since an inline ref callback would re-register every render and keep the hook's measurement pass from
+ * ever settling.
  */
 function SuggestionRow({ label, index, active, marked, numbered, optionId, registerItem, onPick }: SuggestionRowProps) {
 	const CornerIcon = useIcon("corner-down-right");
 	const ref = useRef<HTMLDivElement>(null);
+	const shape = useShape();
+	const [cut, setCut] = useState(false);
 	useRegisterFluidHoverItem(registerItem, index, ref);
 	return (
 		<div
@@ -90,15 +94,18 @@ function SuggestionRow({ label, index, active, marked, numbered, optionId, regis
 			aria-selected={marked}
 			onClick={event => onPick(modHeld(event))}
 			className={cn(
-				"relative flex h-7 cursor-pointer items-center gap-2 px-2 text-[13px] transition-colors duration-100",
+				"relative flex min-h-9 cursor-pointer items-center gap-2 border px-3 py-1.5 text-sm transition-colors duration-100",
+				shape.bg,
 				// Full strength while highlighted or marked; 70% at rest keeps the prompts readable (4.5:1) yet quieter than the reply.
-				active || marked ? "text-foreground" : "text-foreground/70",
+				active || marked ? "border-foreground/20 text-foreground" : "border-border text-foreground/70",
 			)}
 			style={{ fontVariationSettings: fontWeights.normal }}
 		>
-			<CornerIcon aria-hidden="true" size={13} className="shrink-0 opacity-60" />
-			<Tooltip content={label}>
-				<span className="min-w-0 flex-1 truncate">{label}</span>
+			<CornerIcon aria-hidden="true" size={14} className="shrink-0 opacity-60" />
+			<Tooltip content={label} forceOpen={cut ? undefined : false}>
+				<span onPointerEnter={event => setCut(event.currentTarget.scrollWidth > event.currentTarget.clientWidth)} className="min-w-0 flex-1 truncate">
+					{label}
+				</span>
 			</Tooltip>
 			{numbered && (
 				<Kbd
@@ -212,8 +219,8 @@ export function useSuggestions({ prompts, draft, onSend, onFill }: SuggestionOpt
 			onMouseEnter={handlers.onMouseEnter}
 			onMouseMove={handlers.onMouseMove}
 			onMouseLeave={handlers.onMouseLeave}
-			// -mx-2 lines each row's arrow up with the reply's text; -mt-2 pulls the list toward the reply without reaching into its action bar.
-			className="relative -mx-2 -mt-2 flex flex-col"
+			// The rows start below the reply's text, never over its last block, and keep a gap between their borders.
+			className="relative mt-1 flex flex-col gap-1.5"
 		>
 			<FluidHoverHighlight hover={hover} className={shape.bg} />
 			{prompts.map((text, index) => (
@@ -257,7 +264,7 @@ export function PastSuggestions({ prompts, disabled, onPick }: { prompts: readon
 			onMouseEnter={hover.handlers.onMouseEnter}
 			onMouseMove={hover.handlers.onMouseMove}
 			onMouseLeave={hover.handlers.onMouseLeave}
-			className={cn("relative -mx-2 -mt-2 flex flex-col", disabled && "pointer-events-none opacity-60")}
+			className={cn("relative mt-1 flex flex-col gap-1.5", disabled && "pointer-events-none opacity-60")}
 		>
 			<FluidHoverHighlight hover={hover} className={shape.bg} />
 			{prompts.map((text, index) => (
