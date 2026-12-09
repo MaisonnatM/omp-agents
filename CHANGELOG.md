@@ -3,6 +3,10 @@
 Each update to omp-agents adds a few lines here, newest first, in everyday words.
 The dashboard shows the same lines in Settings › What's new.
 
+## 2026-12-09
+
+- Suggested prompts under a reply now sit in their own bordered boxes, in larger text, with a gap between them, and no longer reach up over the end of the reply. Hovering one shows its full text in a tooltip only when the prompt is cut off.
+
 ## 2026-12-08
 
 - Fixed: a session now notices an account you connect while it runs, so it no longer fails with "Usage preflight blocked" when your other accounts are used up.
