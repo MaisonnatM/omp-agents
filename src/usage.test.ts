@@ -332,3 +332,21 @@ describe("withCreditRuns", () => {
 		expect(withCreditRuns(plans, [])).toEqual(plans);
 	});
 });
+
+describe("parsePlanUsage routing", () => {
+	test("orders each provider's accounts by omp's priority and keeps the providers in omp's order", () => {
+		const account = (provider: string, email: string, policy?: unknown) => ({ provider, limits: [limit("5 hours", "5h", { remainingFraction: 0.5 })], metadata: { email }, policy });
+		const stdout = JSON.stringify({
+			reports: [
+				account("anthropic", "second@example.com", { priority: 2, state: "eligible" }),
+				account("openai-codex", "codex@example.com"),
+				account("anthropic", "first@example.com", { priority: 1, state: "exhausted" }),
+			],
+		});
+		expect(parsePlanUsage(stdout).map(plan => [plan.account, plan.routing])).toEqual([
+			["first@example.com", { priority: 1, state: "exhausted" }],
+			["second@example.com", { priority: 2, state: "eligible" }],
+			["codex@example.com", undefined],
+		]);
+	});
+});

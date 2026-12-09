@@ -75,7 +75,7 @@ function MemoryButton() {
 	);
 }
 
-/** The window header's usage buttons: one per plan provider, with its tightest account's share left, then this Mac's memory while it is under pressure. */
+/** The window header's usage buttons: one per plan provider, with the share left of the account omp routes to (its first by priority that is not used up, else its tightest), then this Mac's memory while it is under pressure. */
 export function UsageMenu({ usage }: { usage: DashboardState["usage"] }) {
 	const plans = usage?.error === null ? usage.plans : NO_PLANS;
 	const tags = accountTags(plans);
@@ -89,9 +89,11 @@ export function UsageMenu({ usage }: { usage: DashboardState["usage"] }) {
 			)}
 			{[...byProvider].map(([provider, group]) => {
 				const gauges = group.map(plan => planGauge(plan, tags.get(plan)));
+				const routed = group.findIndex((plan, index) => (plan.routing ? plan.routing.state !== "exhausted" : gauges[index].tone !== "out"));
 				const tightest = gauges.filter(gauge => gauge.left !== null).sort((a, b) => (a.left ?? 1) - (b.left ?? 1))[0] ?? gauges[0];
+				const shown = routed === -1 ? tightest : gauges[routed];
 				return (
-					<UsageButton key={provider} icon={orgIcon(providerOrg(provider))} value={tightest.value === null ? null : `${tightest.value} left`} tone={tightest.tone} label={`${provider} usage: ${tightest.label}`}>
+					<UsageButton key={provider} icon={orgIcon(providerOrg(provider))} value={shown.value === null ? null : `${shown.value} left`} tone={shown.tone} label={`${provider} usage: ${shown.label}`}>
 						<UsageList usage={usage} plans={group} />
 					</UsageButton>
 				);

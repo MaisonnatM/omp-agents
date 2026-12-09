@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { PlanUsage } from "../../src/shared/models";
-import { UsageList } from "./usage-menu";
+import { UsageList, UsageMenu } from "./usage-menu";
 
 const apiCredits: PlanUsage = { provider: "anthropic-api", name: "API credits", account: null, windows: [], extra: null, resetCredits: null };
 const markupOf = (node: Parameters<typeof renderToStaticMarkup>[0]) => renderToStaticMarkup(node).replaceAll("<!-- -->", "");
@@ -17,4 +17,19 @@ test("with plan usage not read yet, the usage list shows its note and no empty l
 	const markup = markupOf(<UsageList usage={null} />);
 	expect(markup).toContain("Checking plans…");
 	expect(markup).not.toContain(`aria-label="Plan usage"`);
+});
+
+test("a provider's header button shows the account omp routes to, its first by priority that is not used up", () => {
+	const account = (email: string, remaining: number, routing: PlanUsage["routing"]): PlanUsage => ({
+		provider: "anthropic",
+		name: "Anthropic",
+		account: email,
+		windows: [{ id: "7d", label: "7d", title: "7 Day", remaining, resetsAt: null, exhausted: remaining === 0 }],
+		extra: null,
+		resetCredits: null,
+		routing,
+	});
+	const plans = [account("first@example.com", 0, { priority: 1, state: "exhausted" }), account("second@example.com", 0.48, { priority: 2, state: "eligible" }), account("third@example.com", 0.2, { priority: 3, state: "eligible" })];
+	const markup = markupOf(<UsageMenu usage={{ plans, error: null }} />);
+	expect(markup).toContain("anthropic usage: Anthropic, second@example.com, 48% left");
 });
