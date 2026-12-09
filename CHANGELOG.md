@@ -6,6 +6,7 @@ The dashboard shows the same lines in Settings › What's new.
 ## 2026-12-09
 
 - The Pull requests page's Filter menu now has a Label submenu: it lists the labels on your pull requests, with how many carry each, and keeps only the pull requests with a label you check.
+- Behind the scenes: two choices kept only in agent memory, keeping the code-quality reviewer on Fable and running chained tool calls in one script, are now written down as decision records.
 - Shipping a pull request no longer stalls on Cursor Bugbot: the ready step now waits up to fifteen minutes for Bugbot to finish reviewing instead of turning the session back to retry.
 - Suggested prompts under a reply now sit in their own bordered boxes, in larger text, with a gap between them, and no longer reach up over the end of the reply. Hovering one shows its full text in a tooltip only when the prompt is cut off.
 
