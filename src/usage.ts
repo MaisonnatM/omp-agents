@@ -7,7 +7,7 @@ import type { UsageReport } from "./omp/module-types/models";
 import { type CreditRun, readCreditRuns } from "./omp/stats";
 import { readRawUsageReports } from "./omp/usage";
 import { run } from "./proc";
-import { API_CREDITS_PROVIDER, type CreditBalance, type ExtraUsage, isNameOnlyPlan, PROVIDER_NAMES, type PlanUsage, type PlanWindow, type ResetCredits, type UsdAmount } from "./shared/models";
+import { API_CREDITS_PROVIDER, type CreditBalance, type ExtraUsage, isNameOnlyPlan, PROVIDER_NAMES, type PlanRouting, type PlanUsage, type PlanWindow, type ResetCredits, type UsdAmount } from "./shared/models";
 
 const TIMEOUT_MS = 30_000;
 
@@ -187,10 +187,20 @@ function withRawBilling(report: Record<string, unknown>, reports: readonly Usage
 	return targets.length === 1 ? { ...report, raw: match.raw } : report;
 }
 
+const ROUTING_STATES: readonly PlanRouting["state"][] = ["eligible", "inside-reserve", "exhausted", "unknown"];
+
+function parseRouting(raw: unknown): PlanRouting | undefined {
+	if (!isObject(raw)) return undefined;
+	const priority = num(raw.priority);
+	const state = ROUTING_STATES.find(known => known === raw.state);
+	return priority === undefined || state === undefined ? undefined : { priority, state };
+}
+
 /**
- * Plans with at least one quota window or extra usage, in omp's order. A window is named by its id (`5h`, `7d`),
- * plus its model tier when it meters one model. Limits that would share a name keep omp's label.
- * Accounts of one provider that share an email, such as a team and a personal organization, add the organization's name.
+ * Plans with at least one quota window or extra usage, providers in omp's order and each provider's accounts in omp's
+ * routing priority. A window is named by its id (`5h`, `7d`), plus its model tier when it meters one model. Limits that
+ * would share a name keep omp's label. Accounts of one provider that share an email, such as a team and a personal
+ * organization, add the organization's name.
  */
 export function parsePlanUsage(stdout: string, rawReports: readonly UsageReport[] = []): PlanUsage[] {
 	const data: unknown = JSON.parse(stdout);
@@ -216,8 +226,12 @@ export function parsePlanUsage(stdout: string, rawReports: readonly UsageReport[
 			),
 			extra,
 			resetCredits: parseResetCredits(report.resetCredits),
+			routing: parseRouting(report.policy),
 		});
 	}
+	const providerRank = new Map<string, number>();
+	for (const plan of plans) if (!providerRank.has(plan.provider)) providerRank.set(plan.provider, providerRank.size);
+	plans.sort((a, b) => providerRank.get(a.provider)! - providerRank.get(b.provider)! || (a.routing?.priority ?? Infinity) - (b.routing?.priority ?? Infinity));
 	return plans.map(({ orgName, ...plan }) => {
 		const shared = plan.account !== null && plans.some(other => other.provider === plan.provider && other.account === plan.account && other.orgName !== orgName);
 		return shared && orgName ? { ...plan, account: `${plan.account} · ${orgName}` } : plan;

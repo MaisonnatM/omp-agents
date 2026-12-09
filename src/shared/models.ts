@@ -79,6 +79,14 @@ export interface PlanUsage {
 	 * Set on a name-only row only; absent when no request was refused.
 	 */
 	outOfCreditSince?: number;
+	/** omp's routing of this account: lower `priority` is tried first, and omp skips an `exhausted` one. Absent when omp reports none. */
+	routing?: PlanRouting;
+}
+
+/** `omp usage --json`'s policy of one account. */
+export interface PlanRouting {
+	priority: number;
+	state: "eligible" | "inside-reserve" | "exhausted" | "unknown";
 }
 
 /** The footer row for Anthropic API credits, from a model-config provider of this id or an API key saved in Settings. */
