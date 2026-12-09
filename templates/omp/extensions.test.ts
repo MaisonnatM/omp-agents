@@ -44,7 +44,7 @@ function load(extension) {
 			sent.push({ message, options });
 			if (options?.deliverAs === "nextTurn") entries.push({ type: "custom_message", customType: message.customType, content: message.content });
 		},
-		// input.byArg answers by an argument anywhere in the call, such as "n=53" for one PR's read; input.responses answers by subcommand, such as "pr view" or "repo view", or "env -u GITHUB_TOKEN pr view" for gh run without that variable; input.at answers by directory first; input.response answers the rest.
+		// input.byArg answers by an argument anywhere in the call, such as "n=53" for one PR's read; input.responses answers by subcommand, such as "pr view" or "repo view", or "env -u GITHUB_TOKEN pr view" for gh run without that variable, and a list there answers each call in turn, then repeats its last entry; input.at answers by directory first; input.response answers the rest.
 		async exec(command, args, options) {
 			// gh run as "env -u NAME… gh args" is recorded as "env -u NAME… args".
 			const unset = [];
@@ -60,7 +60,7 @@ function load(extension) {
 			executed.push([...prefix, ...rest]);
 			const key = [...prefix, ...rest.slice(0, 2)].join(" ");
 			const byArg = Object.entries(input.byArg ?? {}).find(([arg]) => rest.includes(arg))?.[1];
-			return byArg ?? input.sequence?.shift() ?? input.at?.[options.cwd]?.[key] ?? input.responses?.[key] ?? input.response;
+			return byArg ?? input.sequence?.shift() ?? input.at?.[options.cwd]?.[key] ?? (input.responses?.[key]?.length > 1 ? input.responses[key].shift() : [input.responses?.[key]].flat()[0]) ?? input.response;
 		},
 	});
 	return hooks;
@@ -632,11 +632,12 @@ describe("ship_stage review gates", () => {
 		["Bugbot is still reviewing the head", cursorOnHead("IN_PROGRESS"), "has not reviewed the PR's head commit"],
 		["a bot's thread is unresolved", { ...cursorOnHead("COMPLETED"), reviewThreads: { nodes: [botThread], pageInfo: { hasNextPage: false } } }, "1 unresolved review thread a bot started"],
 		["Bugbot reviewed the head", cursorOnHead("COMPLETED"), null],
+		["Bugbot finishes reviewing the head while ready_gate waits", [cursorOnHead("IN_PROGRESS"), cursorOnHead("COMPLETED")], null],
 	])("ready_gate where Cursor runs and %s", (_, pr, refusal) => {
 		const result = exercise("ship", {
 			run: true, cwd: checkout(), params: { stage: "ready_gate", pr: 7, repo: "owner/name", output: before.ready_gate }, entries,
-			responses: { "api graphql": prRead(THERMONUCLEAR_BOX, "README.md", true, { state: "SUCCESS" }, 200, pr), "api repos/owner/name/pulls/7": restRead(THERMONUCLEAR_BOX), "api -X": patched },
-		}, quotaConfig());
+			responses: { "api graphql": [pr].flat().map(read => prRead(THERMONUCLEAR_BOX, "README.md", true, { state: "SUCCESS" }, 200, read)), "api repos/owner/name/pulls/7": restRead(THERMONUCLEAR_BOX), "api -X": patched },
+		}, { ...quotaConfig(), OMP_SHIP_BUGBOT_WAIT_MS: "200" });
 		expect(result.run.isError).toBe(refusal !== null);
 		if (refusal) expect(result.text).toContain(refusal);
 	});

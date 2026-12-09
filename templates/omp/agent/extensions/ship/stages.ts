@@ -137,7 +137,7 @@ export const NEXT: Record<Stage, string> = {
 		`When the ${REVIEWS.interface_review.label} was needed, make sure the PR body has no unchecked \`${PROOF_BOX}\` box.`,
 		`When a changed file matches \`${REVIEWS.interface_review.pathsFile}\`, look at the change on screen first: open each changed page headless with \`bun scripts/browse.ts <url>\`, \`read\` the screenshot, and attach before and after screenshots to your reply.`,
 		"Then run `gh pr ready <N>` without asking first: the command itself asks the user to approve, and is blocked if they decline or no UI is available.",
-		"Where Cursor's app runs, the ready gate and `gh pr ready` wait until Bugbot reviewed the PR's head commit and no thread a bot started is unresolved: wait for its check, and fix what it finds.",
+		"Where Cursor's app runs, the ready gate waits up to 15 minutes for Bugbot to review the PR's head commit, so record it right after the thermonuclear stage; it and `gh pr ready` are refused while Bugbot has not reviewed the head or a thread a bot started is unresolved: fix what it finds.",
 		"A successful `gh pr ready` records `live`; never record live while the PR is still a draft.",
 		"Request the named reviewer, if any, only after promotion succeeds.",
 		"Post the PR to Slack only when the user or the repository asks for it and a ship_stage read lists no `slack` post for the PR; after posting, record ship_stage({posted: {kind: 'slack', ref: '<permalink>'}}).",
