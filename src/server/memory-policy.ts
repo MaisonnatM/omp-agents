@@ -130,11 +130,14 @@ function discardable(input: PolicyInput): PolicySession[] {
 		.toSorted((a, b) => a.settledSince - b.settledSince);
 }
 
-/** When the idle stop ends `item`: the setting's minutes after it started or the last session it serves went idle; `null` while one of them is busy. */
+/** Since when `session` has been idle and waiting on nothing: a wait on its work, such as its own background job, restarts the clock. */
+const quietSince = (session: PolicySession): number => Math.max(session.idleSince, session.settledSince);
+
+/** When the idle stop ends `item`: the setting's minutes after it started or the last session it serves went quiet; `null` while one of them is busy or waits on its work. */
 function idleStopAt(item: PolicyItem, sessions: ReadonlyMap<string, PolicySession>, timeoutMs: number): number | null {
 	const serves = item.instanceIds.flatMap(id => sessions.get(id) ?? []);
-	if (serves.some(session => session.status !== "idle")) return null;
-	return Math.max(item.startedAt, ...serves.map(session => session.idleSince)) + timeoutMs;
+	if (serves.some(session => session.status !== "idle" || session.waitsOnWork)) return null;
+	return Math.max(item.startedAt, ...serves.map(quietSince)) + timeoutMs;
 }
 
 /** What pressure at `level` may stop, cheapest loss first, as stops that pressure names. */
@@ -149,7 +152,7 @@ function ladderOf(input: PolicyInput, level: "warn" | "critical", sessions: Read
 	const items = input.items
 		.filter(item => {
 			const serves = item.instanceIds.flatMap(id => sessions.get(id) ?? []);
-			return serves.length > 0 && serves.every(session => session.status === "idle" && !session.waitsOnWork && now - session.idleSince >= IDLE_PROCESS_MS);
+			return serves.length > 0 && serves.every(session => session.status === "idle" && !session.waitsOnWork && now - quietSince(session) >= IDLE_PROCESS_MS);
 		})
 		.toSorted((a, b) => b.memoryBytes - a.memoryBytes)
 		.map(item => ({ entry: { owner: itemOwner(item), rung: 2 as const, memoryBytes: item.memoryBytes }, stop: itemStop(item, because) }));

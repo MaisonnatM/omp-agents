@@ -123,6 +123,21 @@ describe("decide", () => {
 		expect(decision.stops).toEqual([]);
 	});
 
+	test("a session waiting on its own background job keeps its processes through the idle stop and pressure, and their clock starts when the wait ends", () => {
+		const parts: Partial<PolicyInput> = {
+			settings: { stopIdleAfterMinutes: 30, stopIdleSessionsAfterHours: null, discardIdleAfterMinutes: null },
+			// "e" went idle an hour ago, and its job ended two minutes ago.
+			sessions: [session("a", 60), session("s", 60, { waitsOnWork: true }), session("e", 60, { settledSince: NOW - 2 * MIN })],
+			items: [item("dev", ["a"], 100), item("waiter", ["s"], 4), item("probe", ["e"], 4)],
+		};
+		const normal = decide(input("normal", parts));
+		expect(named(normal.stops)).toEqual(["item dev idle"]);
+		expect(normal.stopsAt.get("waiter")).toBeNull();
+		expect(normal.stopsAt.get("probe")).toBe(NOW + 28 * MIN);
+		const pressureOnly = { ...parts, settings: { stopIdleAfterMinutes: null, stopIdleSessionsAfterHours: null, discardIdleAfterMinutes: null } };
+		for (const pressure of ["warn", "critical"] as const) expect(named(decide(input(pressure, pressureOnly)).stops)).toEqual([`item dev ${pressure}`]);
+	});
+
 	test("a stray ends after the grace whatever the pressure, another live server's never, and unknown pressure stops nothing else and holds unattended work", () => {
 		const decision = decide(
 			input(null, {
