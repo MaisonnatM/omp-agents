@@ -3,7 +3,7 @@
  * field it filters by; **Display**, its grouping, order, empty sections, and repositories; and under them a chip per
  * filter that leaves something out.
  */
-import { IconCalendar4, IconCalendarClock4, IconFolder1, IconLayersTwo, IconUser } from "central-icons";
+import { IconCalendar4, IconCalendarClock4, IconFolder1, IconLayersTwo, IconTag, IconUser } from "central-icons";
 import { repoKey, repoName } from "../../../src/shared/github";
 import { MenuItem, MenuRadioGroup, MenuRadioItem, MenuSeparator, MenuSubmenu, MenuSubmenuContent, MenuSubmenuTrigger, MenuSwitchItem } from "@/components/ui/menu";
 import {
@@ -13,6 +13,7 @@ import {
 	filters,
 	GROUPING_LABELS,
 	GROUPINGS,
+	labelOptions,
 	NO_FILTER,
 	PULL_REQUEST_VIEWS,
 	type PullRequestDisplay,
@@ -75,6 +76,16 @@ function useFilterFields(pulls: PullRequests, filter: PullRequestFilter, onFilte
 			options: authorOptions(shownRepos, filter.authors),
 			checked: filter.authors,
 			onChecked: authors => set({ authors }),
+		}),
+		setField({
+			id: "label",
+			label: "Label",
+			icon: IconTag,
+			control: "pull-requests.filter.label",
+			noun: "labels",
+			options: labelOptions(shownRepos, filter.labels),
+			checked: filter.labels,
+			onChecked: labels => set({ labels }),
 		}),
 		dayField({ id: "created", label: "Created", icon: IconCalendar4, control: "pull-requests.filter.created", value: filter.created, onValue: created => set({ created }) }),
 		dayField({ id: "updated", label: "Updated", icon: IconCalendarClock4, control: "pull-requests.filter.updated", value: filter.updated, onValue: updated => set({ updated }) }),
