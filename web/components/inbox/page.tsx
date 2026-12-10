@@ -45,9 +45,11 @@ interface InboxPageProps {
 	/** Tells the app which session the reader has open, so the right sidebar shows its details. */
 	onSession: (host: RosterHost | null) => void;
 	toggleRight: () => void;
+	/** Receives the element under the header where the app places the right sidebar. */
+	detailsSlot: (element: HTMLElement | null) => void;
 }
 
-export function InboxPage({ inbox: { items: waiting, withSnoozed: snoozedToo, marks, loaded, setMarks }, hosts, lastHosts, models, workspaces, rightOpen, onSession, toggleRight }: InboxPageProps) {
+export function InboxPage({ inbox: { items: waiting, withSnoozed: snoozedToo, marks, loaded, setMarks }, hosts, lastHosts, models, workspaces, rightOpen, onSession, toggleRight, detailsSlot }: InboxPageProps) {
 	const { send, end } = useDashboardActions();
 	const [display, setDisplay] = useStoredState("omp-agents.inbox-display", decodeInboxDisplay, JSON.stringify);
 	const items = display.snoozed ? snoozedToo : waiting;
@@ -214,7 +216,8 @@ export function InboxPage({ inbox: { items: waiting, withSnoozed: snoozedToo, ma
 	return (
 		<div className="flex h-full min-h-0 flex-1 flex-col">
 			<Header title="Inbox" meta="The sessions waiting on you, the pull requests where it is your move, and the programs that stopped or finished" />
-			<div className="min-h-0 flex-1">
+			<div className="flex min-h-0 flex-1">
+			<div className="min-h-0 min-w-0 flex-1">
 				<ListSplit
 					widthKey="omp-agents.inbox-list-width"
 					resizeLabel="Resize the Inbox list"
@@ -256,6 +259,8 @@ export function InboxPage({ inbox: { items: waiting, withSnoozed: snoozedToo, ma
 						)
 					}
 				/>
+			</div>
+			<div ref={detailsSlot} className="flex h-full shrink-0" />
 			</div>
 		</div>
 	);
