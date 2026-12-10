@@ -440,6 +440,19 @@ function StackInfo({ stack, base }: { stack: StackPlace | null; base: string | n
 	);
 }
 
+/** The pull request's first label as a muted tag, then a `+N` for the rest; the tooltip names every one. */
+function LabelTags({ labels }: { labels: string[] | undefined }) {
+	if (!labels?.length) return null;
+	return (
+		<Tooltip content={labels.join("\n")}>
+			<span className="flex min-w-0 items-center gap-1 text-[10px] leading-4 font-medium text-muted-foreground">
+				<span className="min-w-0 truncate rounded-full bg-muted px-1.5">{labels[0]}</span>
+				{labels.length > 1 && <span className="shrink-0 tabular-nums">+{labels.length - 1}</span>}
+			</span>
+		</Tooltip>
+	);
+}
+
 /** The DOM id of a pull request's row, which a link to that PR on the Pull requests page scrolls to. */
 export const rowId = (pr: PullRequest): string => `pull-request-${repoKey(pr)}/${pr.number}`;
 
@@ -571,11 +584,11 @@ function TitleLink({ pr, targeted, className }: { pr: PullRequestSummary; target
 }
 
 /**
- * The page's columns: move, title, sessions, stack, checks, review, size, age, and the `⋯` menu. The sessions, stack,
- * and size columns drop out when the page is too narrow for them; on a phone the title takes a line of its own above the rest.
+ * The page's columns: move, title, sessions, labels, stack, checks, review, size, age, and the `⋯` menu. The sessions,
+ * labels, stack, and size columns drop out when the page is too narrow for them; on a phone the title takes a line of its own above the rest.
  */
 const TABLE_COLUMNS =
-	"grid grid-cols-[4rem_minmax(0,1fr)_1.25rem_4.5rem_2rem_1.75rem] items-center gap-x-3 @3xl/pull-requests:grid-cols-[4rem_minmax(0,1fr)_10rem_3.5rem_1.25rem_4.5rem_6rem_2rem_1.75rem] max-phone:grid-cols-[4rem_1.25rem_4.5rem_minmax(0,1fr)_1.75rem] max-phone:gap-y-1.5";
+	"grid grid-cols-[4rem_minmax(0,1fr)_1.25rem_4.5rem_2rem_1.75rem] items-center gap-x-3 @3xl/pull-requests:grid-cols-[4rem_minmax(0,1fr)_10rem_7rem_3.5rem_1.25rem_4.5rem_6rem_2rem_1.75rem] max-phone:grid-cols-[4rem_1.25rem_4.5rem_minmax(0,1fr)_1.75rem] max-phone:gap-y-1.5";
 
 const WIDE = "hidden @3xl/pull-requests:flex";
 
@@ -626,6 +639,9 @@ export const PullRequestTableRow = memo(function PullRequestTableRow({ row: { pr
 			</div>
 			<span className={cn(WIDE, "min-w-0 text-xs")}>
 				{sessions.length === 0 && fixes(pr, move) ? <NoSession /> : <SessionChips sessions={sessions} onOpen={onOpen} />}
+			</span>
+			<span className={cn(WIDE, "min-w-0")}>
+				<LabelTags labels={pr.labels} />
 			</span>
 			<span className={cn(WIDE, "min-w-0 text-xs text-muted-foreground")}>
 				<StackInfo stack={stack} base={pr.stackedOn} />
