@@ -240,7 +240,7 @@ export function BrowserStudio({ view, sessionId, browser, working, onClose }: { 
 				{working && (
 					<Tooltip content="Close the Studio to follow the session's work" side="bottom">
 						<Button {...activityControl("studio.session")} variant="ghost" size="compact" className="mr-1 text-muted-foreground" onClick={onClose}>
-							<Spinner size={14} />
+							<Spinner size={14} className="mr-1.5" />
 							Session working
 						</Button>
 					</Tooltip>
