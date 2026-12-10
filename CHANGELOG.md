@@ -3,6 +3,10 @@
 Each update to omp-agents adds a few lines here, newest first, in everyday words.
 The dashboard shows the same lines in Settings › What's new.
 
+## 2026-12-10
+
+- Fixed: a Pilot no longer hears that a step is free again when the session that worked on it ticked it just before it ended; the dashboard now takes in the session's last project changes before it looks at what the session left undone.
+
 ## 2026-12-09
 
 - Fixed: a session waiting on its own background job no longer counts as idle, so the automatic stops on the Resources page, after the idle time or under memory pressure, no longer end the job it waits for; the idle time starts once the job finishes.

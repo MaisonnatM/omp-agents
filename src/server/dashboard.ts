@@ -27,7 +27,7 @@ import { SourceControl } from "../source-control";
 import { SettingsSync, syncStores, thisMachine } from "../settings-sync";
 import { watchedKinds } from "../routines";
 import { SESSION_FORMATS } from "../session-formats";
-import { type EndCause, endSleeps, type ScheduledCheck, type StartRequest, type View } from "../shared/sessions";
+import { type EndCause, type ScheduledCheck, type StartRequest, type View } from "../shared/sessions";
 import { nextSendTo } from "../shared/scheduled";
 import { inAppData } from "../shared/workspaces";
 import { Terminals } from "../terminals";
@@ -381,6 +381,7 @@ export class Dashboard {
 			projects: () => modules.projects.value,
 			running: () => sessions.sessionIds(),
 			apply: change => this.#saveModule("projects", change),
+			settle: async () => void (await Promise.all(this.#inboxes.map(inbox => inbox.drain()))),
 			prompt: promptSession,
 			active: () => ownerLock.held,
 			now: Date.now,
@@ -743,13 +744,13 @@ export class Dashboard {
 
 	/**
 	 * Remembers that `cause` ended session `sessionId`, so Past shows it now, and tells the projects' Pilots, as
-	 * {@link ProjectPilots.ended} says; unless the end only stopped it while idle, the plan steps it left undone are free again.
+	 * {@link ProjectPilots.ended} says: once the changes it left in the inboxes are in, unless the end only stopped it while
+	 * idle, the plan steps it left undone are free again.
 	 */
 	#ended(sessionId: string, cause: EndCause): void {
 		this.#sessionEnds.record(sessionId, cause);
 		this.#broadcasts.pushPast();
-		this.#pilots.ended(sessionId, cause);
-		if (!endSleeps(cause)) this.#lists.applyModule("projects", { op: "release-steps", sessionId });
+		void this.#pilots.ended(sessionId, cause);
 	}
 
 	/**
