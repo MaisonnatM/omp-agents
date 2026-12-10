@@ -5,6 +5,7 @@ import { useModulesOff } from "../modules-off";
 import type { SplitAxis } from "../pane-navigation";
 import type { Layout, Page } from "../routing";
 import type { WorkspaceScope } from "../use-workspace-scope";
+import type { RosterHost } from "../../src/shared/sessions";
 import type { Inbox } from "../use-inbox";
 import { EmptyHome } from "./empty-home";
 import { ModuleOffPage } from "./module-off-page";
@@ -36,6 +37,8 @@ interface PageSwitchProps extends PageState {
 	/** The right sidebar shows the focused session's details. */
 	hasDetails: boolean;
 	rightOpen: boolean;
+	/** Tells the app which session the Inbox reader has open, so the right sidebar shows its details. */
+	onInboxSession: (host: RosterHost | null) => void;
 	show: (layout: Layout) => void;
 	close: (index: number) => void;
 	resize: (axis: SplitAxis, ratio: number) => void;
@@ -67,6 +70,7 @@ export const PageSwitch = memo(function PageSwitch({
 	maximized,
 	hasDetails,
 	rightOpen,
+	onInboxSession,
 	show,
 	close,
 	resize,
@@ -85,7 +89,7 @@ export const PageSwitch = memo(function PageSwitch({
 		case "settings":
 			return <SettingsPage section={shown.section} cwd={workspace} workspaces={workspaces} onPickWorkspace={pickWorkspace} workspaceList={workspaceList} trustedProjects={trustedProjects} />;
 		case "inbox":
-			return <InboxPage inbox={inbox} hosts={visible.hosts} lastHosts={lastHosts} models={models} workspaces={workspaces} />;
+			return <InboxPage inbox={inbox} hosts={visible.hosts} lastHosts={lastHosts} models={models} workspaces={workspaces} rightOpen={rightOpen} onSession={onInboxSession} toggleRight={() => toggleSidebar("right")} />;
 		case "board":
 			return <BoardPage hosts={hosts} connected={connected} rosterError={rosterError} />;
 		case "pull-requests":

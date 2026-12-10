@@ -28,6 +28,7 @@ import { PullRequestDetails, usePullRequestCopyShortcuts } from "../pull-request
 import { programStatusSummary } from "../terminal/program-status";
 import { InboxActions } from "./actions";
 import { InboxRow } from "./row";
+import { SidebarToggle } from "../sidebar-panel";
 
 const KIND_LABELS: Record<InboxItem["kind"], string> = { session: "Sessions", "pull-request": "Pull requests", program: "Programs" };
 
@@ -40,9 +41,13 @@ interface InboxPageProps {
 	/** Each live session's models, by instance id. */
 	models: ReadonlyMap<string, ModelList>;
 	workspaces: Workspace[];
+	rightOpen: boolean;
+	/** Tells the app which session the reader has open, so the right sidebar shows its details. */
+	onSession: (host: RosterHost | null) => void;
+	toggleRight: () => void;
 }
 
-export function InboxPage({ inbox: { items: waiting, withSnoozed: snoozedToo, marks, loaded, setMarks }, hosts, lastHosts, models, workspaces }: InboxPageProps) {
+export function InboxPage({ inbox: { items: waiting, withSnoozed: snoozedToo, marks, loaded, setMarks }, hosts, lastHosts, models, workspaces, rightOpen, onSession, toggleRight }: InboxPageProps) {
 	const { send, end } = useDashboardActions();
 	const [display, setDisplay] = useStoredState("omp-agents.inbox-display", decodeInboxDisplay, JSON.stringify);
 	const items = display.snoozed ? snoozedToo : waiting;
@@ -69,6 +74,9 @@ export function InboxPage({ inbox: { items: waiting, withSnoozed: snoozedToo, ma
 	// A paired machine's session is answered here like this computer's own; **Open** opens its pane, since its past page is that machine's.
 	const remote = open?.kind === "session" && open.host.machine !== null;
 	last.current = open;
+	const openHost = open?.kind === "session" ? open.host : null;
+	useEffect(() => onSession(openHost), [openHost, onSession]);
+	useEffect(() => () => onSession(null), [onSession]);
 	// A held session sits between the rows around where it was.
 	const before = held ? lastAt.current - 1 : at - 1;
 	const after = held ? lastAt.current : at + 1;
@@ -235,6 +243,7 @@ export function InboxPage({ inbox: { items: waiting, withSnoozed: snoozedToo, ma
 											}
 										/>
 									)}
+									{openHost && <SidebarToggle side="right" open={rightOpen} onToggle={toggleRight} />}
 								</DetailBar>
 								{open.kind === "session" ? (
 									<SessionReader host={open.host} lastHost={lastHosts.get(open.host.instanceId) ?? null} models={models.get(open.host.instanceId) ?? UNREAD} workspaces={workspaces} />
