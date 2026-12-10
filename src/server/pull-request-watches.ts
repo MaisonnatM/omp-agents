@@ -162,16 +162,16 @@ export function watchStep(watch: PullRequestWatch, found: PullRequestSummary | u
 	const was = watch.seen;
 	if (!was || !needsAction(was, current, watch.ready === true)) return { seen: current, wake: null, ends: false, held: null };
 	if (held === null || now - held < CHANGE_HOLD_MS) return { seen: was, wake: null, ends: false, held: held ?? now };
+	return { seen: current, ends: false, held: null, wake: changeWake(name, was, current) };
+}
+
+/** The message that wakes a session about pull request `name` going from `was` to `current`, naming every net change. */
+function changeWake(name: string, was: WatchedState, current: WatchedState): string {
 	const changes: string[] = [];
 	if (current.checks !== was.checks) changes.push(`checks ${words(was.checks)} → ${words(current.checks)}`);
 	if (current.review !== was.review) changes.push(`review decision ${words(was.review)} → ${words(current.review)}`);
 	if (current.unresolved !== was.unresolved) changes.push(`unresolved review threads ${was.unresolved} → ${current.unresolved}`);
-	return {
-		seen: current,
-		ends: false,
-		held: null,
-		wake: `Pull request ${name} changed: ${changes.join("; ")}. Act on it now. The dashboard keeps watching it until it merges or closes; call ${WATCH_PULL_REQUEST_TOOL} with stop to end the watch sooner.`,
-	};
+	return `Pull request ${name} changed: ${changes.join("; ")}. Act on it now. The dashboard keeps watching it until it merges or closes; call ${WATCH_PULL_REQUEST_TOOL} with stop to end the watch sooner.`;
 }
 
 const sameState = (a: WatchedState | null, b: WatchedState | null): boolean =>
@@ -186,6 +186,8 @@ export interface PullRequestWatchesDeps {
 	/** Whether this server wakes sessions: only the one that owns the unattended work does. */
 	active(): boolean;
 	now(): number;
+	/** The checks of `pr`'s head read live from GitHub, past the list, which can lag them by minutes. */
+	readChecks(pr: PullRequest): Promise<CheckState>;
 }
 
 export class PullRequestWatches {
@@ -219,14 +221,14 @@ export class PullRequestWatches {
 	/**
 	 * Steps the newest watch of each pull request whose repository `list` answered for, drops the older ones, saves what
 	 * changed, and then wakes each session its step names, once: a save that fails wakes nothing, since the next list
-	 * would wake for the same change again.
+	 * would wake for the same change again. Resolves once every wake is sent or dropped.
 	 */
-	learn(list: PullRequestList): void {
+	async learn(list: PullRequestList): Promise<void> {
 		this.#latest = list;
 		if (!this.#deps.active()) return;
 		const answered = new Map(list.repos.flatMap(repo => ("pullRequests" in repo ? [[repoKey(repo), repo.pullRequests] as const] : [])));
 		const now = this.#deps.now();
-		let wakes: [sessionId: string, text: string][] = [];
+		let wakes: [watch: PullRequestWatch, step: WatchStep][] = [];
 		let held = new Map<string, number>();
 		try {
 			this.#deps.file.update(watches => {
@@ -249,7 +251,7 @@ export class PullRequestWatches {
 					const since = step ? step.held : this.#held.get(key);
 					if (since != null) held.set(key, since);
 					if (!step) return [watch];
-					if (step.wake) wakes.push([watch.sessionId, step.wake]);
+					if (step.wake) wakes.push([watch, step]);
 					if (step.ends) {
 						changed = true;
 						return [];
@@ -265,9 +267,30 @@ export class PullRequestWatches {
 			return;
 		}
 		this.#held = held;
-		for (const [sessionId, text] of wakes) {
-			this.#deps.wake(sessionId, `${DASHBOARD_PROMPT_PREFIX} ${text}`).catch((err: unknown) => console.error(`omp-agents: a pull request watch could not wake session ${sessionId}: ${errorText(err)}`));
+		await Promise.all(wakes.map(([watch, step]) => this.#wake(watch, step)));
+	}
+
+	/**
+	 * Wakes `watch`'s session with `step`'s message. A wake for checks turning failing first reads the checks live, one
+	 * GitHub call per wake rather than per list, since the list can still show checks a new push replaced: it drops the
+	 * wake when they no longer fail and nothing else needs the session, and names the live checks otherwise.
+	 */
+	async #wake(watch: PullRequestWatch, step: WatchStep): Promise<void> {
+		const was = watch.seen;
+		const listed = step.seen;
+		let text = step.wake!;
+		if (was && listed && listed.checks === "failing" && was.checks !== "failing") {
+			const checks = await this.#deps.readChecks(watch.pr).catch((err: unknown) => {
+				console.error(`omp-agents: reading the checks of ${prKey(watch.pr)} failed, so its watch trusts the list: ${errorText(err)}`);
+				return listed.checks;
+			});
+			if (checks !== "failing") {
+				const live = { ...listed, checks };
+				if (!needsAction(was, live, watch.ready === true)) return;
+				text = changeWake(describe(watch.pr), was, live);
+			}
 		}
+		await this.#deps.wake(watch.sessionId, `${DASHBOARD_PROMPT_PREFIX} ${text}`).catch((err: unknown) => console.error(`omp-agents: a pull request watch could not wake session ${watch.sessionId}: ${errorText(err)}`));
 	}
 
 	/** `pr` in the last list, when that list answered for its repository; `undefined` when it did not, `null` when it lacks it. */

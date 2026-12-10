@@ -142,17 +142,17 @@ export class Dashboard {
 		sessionIdOf: instanceId => this.#sessions.started(instanceId)?.sessionId,
 		projects: () => this.#modules.projects.value,
 		running: () => this.#sessions.sessionIds(),
+		titleOf: sessionId => this.#sessions.bySessionId(sessionId)?.row().sessionName ?? null,
+		forkOf: this.#files.forkOf,
+		prompts: sessionId => this.#sessions.prompts(sessionId, this.#files.pathOf),
 		end: (sessionId, projectId) => {
-			this.#pilots.endingFor(sessionId, projectId);
-			return this.#endById(sessionId, "pilot", false);
+			if (projectId !== null) this.#pilots.endingFor(sessionId, projectId);
+			return this.#endById(sessionId, projectId === null ? "user" : "pilot", false);
 		},
 		apply: change => this.#saveModule("projects", change),
 		now: Date.now,
 	});
-	readonly #waits = new SessionWaits({
-		hosts: () => this.#sessions.rows(this.#files.factsOf),
-		reply: sessionId => this.#sessions.lastReply(sessionId, this.#files.pathOf),
-	});
+	readonly #waits = new SessionWaits({ hosts: () => this.#sessions.rows(this.#files.factsOf), reply: sessionId => this.#sessions.lastReply(sessionId, this.#files.pathOf), forkOf: this.#files.forkOf });
 	readonly #followUps = new SessionFollowUps({
 		hosts: () => this.#sessions.rows(this.#files.factsOf),
 		schedule: change => this.#lists.apply("scheduled", change),

@@ -71,6 +71,9 @@ test("an accepted record whose glob no longer matches a file fails", () => {
 	unlinkSync(join(repo, "src/a.ts"));
 	commit(repo);
 	expect(reviewDecisions(repo, base).problems).toEqual(["2026-01-01-old.md: governs `src/a.ts` matches no file; fix governs, or deprecate the record"]);
+	const skipping = Bun.spawnSync([process.execPath, join(import.meta.dir, "check-decision-records.ts"), "--no-tests", base], { cwd: repo, env: { ...process.env, LAND_BASE: "" } });
+	expect(skipping.stderr.toString()).toContain("ERROR: 2026-01-01-old.md: governs");
+	expect(skipping.exitCode).toBe(1);
 });
 
 test("a change to governed files lists the record and runs its Confirmation tests, failing when they fail", () => {
@@ -84,11 +87,12 @@ test("a change to governed files lists the record and runs its Confirmation test
 	expect(review.touched.map(({ record, files }) => [record.name, files])).toEqual([["2026-01-01-old", ["src/a.ts"]]]);
 	expect(review.tests).toEqual(["src/a.test.ts"]);
 
-	const land = () => Bun.spawnSync([process.execPath, join(import.meta.dir, "check-decision-records.ts"), base], { cwd: repo, env: { ...process.env, LAND_BASE: "" } });
+	const land = (...flags: string[]) => Bun.spawnSync([process.execPath, join(import.meta.dir, "check-decision-records.ts"), ...flags, base], { cwd: repo, env: { ...process.env, LAND_BASE: "" } });
 	const failing = land();
 	expect(failing.stderr.toString()).toContain("ERROR: a Confirmation test of a decision record this change touches fails");
 	expect(failing.exitCode).toBe(1);
+	expect(land("--no-tests").exitCode).toBe(0);
 	write(repo, "src/a.test.ts", 'import { expect, test } from "bun:test";\ntest("a", () => expect(1).toBe(1));\n');
 	commit(repo);
 	expect(land().exitCode).toBe(0);
-});
+}, 20_000);

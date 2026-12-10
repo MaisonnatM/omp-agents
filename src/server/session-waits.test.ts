@@ -19,7 +19,7 @@ const state = (promise: Promise<string>) =>
 function setup() {
 	let hosts = [host("i1", "working"), host("i2", "working", { sessionName: "Build the importer" })];
 	const replies: Record<string, string> = { "s-i2": "Pushed feat/importer; tests pass." };
-	const waits = new SessionWaits({ hosts: () => hosts, reply: sessionId => replies[sessionId] ?? null });
+	const waits = new SessionWaits({ hosts: () => hosts, reply: sessionId => replies[sessionId] ?? null, forkOf: sessionId => (sessionId === "s-i3" ? "s-i2" : null) });
 	/** Session `caller`'s turn calls the tool as call `toolCallId`. */
 	const call = (toolCallId: string, session: string, { caller = "i1", minutes = null, signal = new AbortController().signal }: { caller?: string; minutes?: number | null; signal?: AbortSignal } = {}) =>
 		waits.join(caller).rpc.tools[0]!.execute({ session, timeout_minutes: minutes }, { toolCallId, signal });
@@ -82,12 +82,23 @@ describe("the wait_for_session tool", () => {
 		expect(await wait).toBe('Stopped waiting after 1 minutes: "Build the importer" (id s-i2) has not stopped for the user yet. Call wait_for_session again to keep waiting.');
 	});
 
-	test("refuses a session that is not running, a title two sessions share, and a time limit out of range", async () => {
-		const { call, rows } = setup();
+	test("refuses a session that is not running and a time limit out of range", async () => {
+		const { call } = setup();
 		await expect(call("c1", "s-gone")).rejects.toThrow('No running session has the id or title "s-gone"');
 		await expect(call("c2", "s-i2", { minutes: 241 })).rejects.toThrow("timeout_minutes must be above 0 and at most 240");
-		rows(host("i1", "working"), host("i2", "working", { sessionName: "Fix" }), host("i3", "working", { sessionName: "Fix" }));
-		await expect(call("c3", "Fix")).rejects.toThrow('2 running sessions are titled "Fix"; pass the session\'s id instead.');
+	});
+
+	test("lists each running session a shared title names, with the session it forks, where it works, and its last activity", async () => {
+		const { call, rows } = setup();
+		const idle = fromPartial<RosterHost>({ ...host("i3", "idle", { sessionName: "Fix" }), cwdDisplay: "~/code/app", branch: fromPartial({ name: "fix-login" }), lastTurn: { at: Date.parse("2026-12-10T08:37:00Z"), reply: null } });
+		rows(host("i1", "working", { sessionName: "Fix" }), fromPartial<RosterHost>({ ...host("i2", "working", { sessionName: "Fix" }), cwdDisplay: "~/code/app" }), idle);
+		await expect(call("c1", "fix")).rejects.toThrow('2 running sessions are titled "fix"; pass one\'s id instead:\n- s-i2: ~/code/app, working now\n- s-i3: fork of s-i2, ~/code/app on fix-login, idle since 2026-12-10T08:37:00.000Z');
+	});
+
+	test("finds the one other session of a title it shares with the caller", async () => {
+		const { call, rows } = setup();
+		rows(host("i1", "working", { sessionName: "Fix" }), host("i2", "idle", { sessionName: "Fix" }));
+		expect(await call("c1", "Fix")).toStartWith('"Fix" (id s-i2) ended its turn and waits for the user.');
 	});
 
 	test("refuses to wait on its own session", async () => {

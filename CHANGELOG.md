@@ -5,6 +5,11 @@ The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-12-10
 
+- When the shell guard blocks an in-place sed or perl edit, it now names the file, shows the lines the edit would change, and says to read them and make one edit. When it blocks a commit that skips hooks, it points to gh pr edit --attach for pull request screenshots.
+- Fixed: a watched pull request no longer wakes its session about failing checks that already pass again; the dashboard checks GitHub first.
+- Fixed: landing no longer runs decision-record tests a second time on top of the full test run, and a slow package download during setup no longer stops a landing.
+- For alignment and spacing requests, agents now measure the elements you named and fix any gap of a few pixels before showing a screenshot. They can also generate images, such as mascots, with OpenAI or fal.ai using keys from your keychain.
+- A session can now end sessions you named in your messages to it, or other copies of its own conversation. When several running sessions share a title, waiting on that title lists each one's id with where it works and when it was last active.
 - The Inbox shows the right sidebar for the session you have open: its overview, changes, pull requests and the rest, as on the session page. It sits under the Inbox header, beside the list and the reader.
 - The Pull requests page has a Labels column: each pull request's first label, then how many more, all of them on hover.
 - Fixed: reviewer pictures on the Pull requests page are no longer cut off on the right.

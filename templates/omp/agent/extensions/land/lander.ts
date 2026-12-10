@@ -46,6 +46,8 @@ export interface LandOptions {
 	progress?: (step: string) => void;
 	/** Stops a check after this long without output; defaults to {@link SILENCE_MS}. */
 	silenceMs?: number;
+	/** Stops a setup command after this long without output; defaults to {@link SETUP_SILENCE_MS}. */
+	setupSilenceMs?: number;
 	/** Stops a check after this long in all; defaults to {@link TOTAL_MS}. */
 	totalMs?: number;
 	/** The session's branch: a branch changing files `.omp/ui-paths` matches is refused unless a screenshot in it looked at the change after the last UI edit, as `seenOnScreen` decides. */
@@ -55,6 +57,8 @@ export interface LandOptions {
 }
 
 const SILENCE_MS = 2 * 60_000;
+/** Longer than {@link SILENCE_MS}: an install prints nothing while a slow registry sends one large package. */
+const SETUP_SILENCE_MS = 5 * 60_000;
 const TOTAL_MS = 10 * 60_000;
 const ATTEMPTS = 3;
 const TAIL_CHARS = 4000;
@@ -451,6 +455,7 @@ export async function land(options: LandOptions): Promise<LandResult> {
 	const remoteRef = `refs/remotes/${remote}/${target}`;
 	const env = { ...process.env, ...(options.sessionId ? { PI_SESSION_ID: options.sessionId } : {}) };
 	const limits = { silenceMs: options.silenceMs ?? SILENCE_MS, totalMs: options.totalMs ?? (config.checkMinutes ? config.checkMinutes * 60_000 : TOTAL_MS) };
+	const setupLimits = { ...limits, silenceMs: options.setupSilenceMs ?? SETUP_SILENCE_MS };
 	await sweep(top);
 	const at: Landing = { top, remote, target, remoteRef, tip, branch, entries: options.entries, progress: options.progress };
 	const first = await preflight(at);
@@ -493,7 +498,7 @@ export async function land(options: LandOptions): Promise<LandResult> {
 					for (const entry of config.setup) {
 						const group = Array.isArray(entry) ? entry : [entry];
 						options.progress?.(`Setting up: ${group.join(", ")}`);
-						const results = await Promise.all(group.map(async command => ({ command, done: await run("sh", ["-c", command], dir, slotEnv, limits, options.signal) })));
+						const results = await Promise.all(group.map(async command => ({ command, done: await run("sh", ["-c", command], dir, slotEnv, setupLimits, options.signal) })));
 						const failed = results.find(({ done }) => done.code !== 0 || done.stopped);
 						if (failed) return { kind: "failed", command: failed.command, why: failed.done.stopped ? `setup was stopped: ${failed.done.stopped}` : `setup exited with code ${failed.done.code}`, failures: failed.done.failures, tail: tail(failed.done.out) };
 					}

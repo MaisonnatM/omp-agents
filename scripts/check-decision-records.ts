@@ -2,9 +2,10 @@
  * Holds a landing to the decision records in `docs/decisions/`. An accepted record the range adds needs a
  * `## Confirmation` section, and may govern a file another accepted record governs only when it supersedes that record
  * or one of the two lists the other in `coexists`. Every accepted record's `governs` must still match a file. The
- * `.test.ts(x)` files named in the Confirmation section of each accepted record whose files the range touches must pass.
+ * `.test.ts(x)` files named in the Confirmation section of each accepted record whose files the range touches must pass;
+ * `--no-tests` leaves them to a full test run in the same landing, as `.omp/land.json` does.
  *
- *   bun scripts/check-decision-records.ts [base]   (default: $LAND_BASE, else origin/main)
+ *   bun scripts/check-decision-records.ts [--no-tests] [base]   (default: $LAND_BASE, else origin/main)
  */
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -79,14 +80,17 @@ export function reviewDecisions(repo: string, base: string, head = "HEAD"): Deci
 }
 
 if (import.meta.main) {
-	const base = process.argv[2] || process.env.LAND_BASE || "origin/main";
+	const args = process.argv.slice(2);
+	const runTests = !args.includes("--no-tests");
+	const base = args.find(arg => arg !== "--no-tests") || process.env.LAND_BASE || "origin/main";
 	const repo = process.cwd();
 	const { problems, touched, tests } = reviewDecisions(repo, base);
 	if (touched.length > 0) console.log("This change touches files these accepted decision records govern; follow them, or supersede them in the same change:");
 	for (const { record, files } of touched) console.log(`- ${record.title} (${DIR}/${record.name}.md): ${files.join(", ")}`);
 	for (const problem of problems) console.error(`ERROR: ${problem}`);
 	let failed = problems.length > 0;
-	if (tests.length > 0) {
+	if (tests.length > 0 && !runTests) console.log(`Their Confirmation tests run in this landing's full test run: ${tests.join(" ")}`);
+	if (tests.length > 0 && runTests) {
 		console.log(`Running their Confirmation tests: ${tests.join(" ")}`);
 		const run = Bun.spawnSync([process.execPath, "test", "--timeout=20000", ...tests.map(path => `./${path}`)], { cwd: repo, stdio: ["inherit", "inherit", "inherit"] });
 		if (run.exitCode !== 0) {

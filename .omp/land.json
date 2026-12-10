@@ -5,7 +5,7 @@
 	"checks": [
 		"git diff --quiet \"$LAND_BASE\" HEAD -- CHANGELOG.md && { echo 'Landing on main needs new lines in CHANGELOG.md that say, in everyday words, what changed. See CODING_STANDARDS.md#changelog.'; exit 1; } || true",
 		"bun scripts/check-test-edits.ts",
-		"bun scripts/check-decision-records.ts",
+		"bun scripts/check-decision-records.ts --no-tests",
 		["bun test --parallel=6 --timeout=20000", "bun run typecheck", "bun run lint --base=\"$LAND_BASE\"", "bun run --cwd desktop typecheck"]
 	]
 }
