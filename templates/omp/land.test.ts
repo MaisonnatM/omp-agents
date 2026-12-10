@@ -86,6 +86,48 @@ describe("land", () => {
 		expect(result).toMatchObject({ kind: "landed", flaky: ["[ -f ran ] || { touch ran; exit 1; }"] });
 	});
 
+	/** A check that prints `output` like a whole bun test run and fails, and exits `alone` when run with one file; `log` lists each run's file, or `whole`. */
+	function fakeBun(root: string, output: string, alone: number) {
+		const log = join(root, "runs.log");
+		writeFileSync(join(root, "output.txt"), output);
+		writeFileSync(join(root, "bun.sh"), `if [ $# -eq 0 ]; then echo whole >> ${log}; cat ${join(root, "output.txt")}; exit 1; fi\necho "$1" >> ${log}; exit ${alone}\n`);
+		return { command: `sh ${join(root, "bun.sh")}`, runs: () => readFileSync(log, "utf8").trim().split("\n") };
+	}
+	const timedOut = "slow.test.ts:\n(fail) waits [20001.00ms]\n  ^ this test timed out after 20000ms.\n\n";
+	const summary = (fails: number) => ` 10 pass\n ${fails} fail\nRan ${10 + fails} tests across 3 files. [21.00s]\n`;
+
+	test("a check whose failed tests only ran out of time runs their file alone once, and lands when it passes", async () => {
+		const r = repo({ checks: ["true"] });
+		const bun = fakeBun(r.root, `bun test v1.4.4 6x PARALLEL\n\n${timedOut}${summary(1)}`, 0);
+		writeFileSync(join(r.feature, ".omp/land.json"), JSON.stringify({ checks: [bun.command] }));
+		git(r.feature, "commit", "-qam", "fake bun");
+		const result = await land({ cwd: r.feature, divergence: "None", entries: [] });
+		expect(result).toMatchObject({ kind: "landed", flaky: [`${bun.command} (slow.test.ts ran out of time, then passed alone)`] });
+		expect(bun.runs()).toEqual(["whole", "./slow.test.ts"]);
+	});
+
+	test("a file that ran out of time fails the landing when it fails alone too", async () => {
+		const r = repo({ checks: ["true"] });
+		const bun = fakeBun(r.root, `${timedOut}${summary(1)}`, 1);
+		writeFileSync(join(r.feature, ".omp/land.json"), JSON.stringify({ checks: [bun.command] }));
+		git(r.feature, "commit", "-qam", "fake bun");
+		const before = git(r.remote, "rev-parse", "main");
+		const result = await land({ cwd: r.feature, divergence: "None", entries: [] });
+		expect(result).toMatchObject({ kind: "failed", command: `${bun.command} './slow.test.ts'`, why: "its tests ran out of time in the whole run, and it exited with code 1 when run alone" });
+		expect(bun.runs()).toEqual(["whole", "./slow.test.ts"]);
+		expect(git(r.remote, "rev-parse", "main")).toBe(before);
+	});
+
+	test("a timeout next to a real failure runs the whole check again, never a file alone", async () => {
+		const r = repo({ checks: ["true"] });
+		const bun = fakeBun(r.root, `${timedOut}broken.test.ts:\n(fail) breaks [1.00ms]\n\n${summary(2)}`, 0);
+		writeFileSync(join(r.feature, ".omp/land.json"), JSON.stringify({ checks: [bun.command] }));
+		git(r.feature, "commit", "-qam", "fake bun");
+		const result = await land({ cwd: r.feature, divergence: "None", entries: [] });
+		expect(result).toMatchObject({ kind: "failed", command: bun.command, why: "it exited with code 1 twice" });
+		expect(bun.runs()).toEqual(["whole", "whole"]);
+	});
+
 	test("a check that falls silent is stopped and fails", async () => {
 		const r = repo({ checks: ["sleep 30"] });
 		const started = Date.now();

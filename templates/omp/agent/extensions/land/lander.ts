@@ -63,13 +63,58 @@ const WORKTREE_PREFIX = "omp-land-";
 const FAILURE_LINE = /^\s*(\(fail\) |FAIL |--- FAIL: |not ok \d|✗ |× )|error TS\d+:/;
 const MAX_FAILURES = 20;
 const ANSI = /\u001b\[[0-9;?]*[A-Za-z]/g;
+/** The line bun test prints before the results of each test file that has some to show. */
+const TEST_FILE_HEADER = /^(\S.*\.(?:test|spec)\.[cm]?[jt]sx?):$/;
+/** The line bun test prints under a `(fail)` line when that test ran out of time. */
+const TIMED_OUT = /^\s*\^ this test timed out after \d+ms/;
+/** bun test's summary lines: how many tests failed, and how many errors happened outside tests. */
+const FAIL_COUNT = /^\s*(\d+) fail$/;
+const ERROR_COUNT = /^\s*\d+ errors?$/;
 
 interface Run {
 	code: number | null;
 	out: string;
 	/** The output's {@link FAILURE_LINE} lines, from all of it, since a long run's failures scroll out of the tail. */
 	failures: string[];
+	/** The test files to run again alone: every failure of the run was a bun test in them running out of time. */
+	timedOut: string[];
 	stopped?: string;
+}
+
+/**
+ * Reads bun test output line by line and keeps the files whose tests ran out of time. Under load a file's tests can
+ * time out next to the rest of the suite and pass alone, so such a run proves nothing about the branch.
+ */
+class Timeouts {
+	private file = "";
+	private failed = 0;
+	private timedOut = 0;
+	private afterFail = false;
+	private counted: number | undefined;
+	private errors = false;
+	private readonly files = new Set<string>();
+
+	read(line: string) {
+		const header = TEST_FILE_HEADER.exec(line);
+		const fail = line.startsWith("(fail) ");
+		if (header) this.file = header[1]!;
+		else if (fail) this.failed++;
+		else if (this.afterFail && TIMED_OUT.test(line)) {
+			this.timedOut++;
+			this.files.add(this.file);
+		} else if (ERROR_COUNT.test(line)) this.errors = true;
+		else {
+			const count = FAIL_COUNT.exec(line);
+			if (count) this.counted = Number(count[1]);
+		}
+		this.afterFail = fail;
+	}
+
+	/** The files whose tests timed out, when those timeouts are every failure the run had, as bun's own count says; otherwise none. */
+	only(): string[] {
+		const alone = this.failed > 0 && this.timedOut === this.failed && this.counted === this.failed && !this.errors && !this.files.has("");
+		return alone ? [...this.files] : [];
+	}
 }
 
 type Limits = { silenceMs: number; totalMs: number };
@@ -159,9 +204,11 @@ function run(file: string, args: string[], cwd: string, env: NodeJS.ProcessEnv, 
 		let out = "";
 		let line = "";
 		const failures: string[] = [];
+		const timeouts = new Timeouts();
 		const scan = (text: string) => {
 			const clean = text.replace(ANSI, "").trimEnd();
 			if (failures.length < MAX_FAILURES && FAILURE_LINE.test(clean)) failures.push(clean.trim());
+			timeouts.read(clean);
 		};
 		let stopped: string | undefined;
 		const stop = (why: string) => {
@@ -200,7 +247,7 @@ function run(file: string, args: string[], cwd: string, env: NodeJS.ProcessEnv, 
 			clearTimeout(total);
 			signal?.removeEventListener("abort", onAbort);
 			scan(line);
-			done({ code, out, failures, stopped });
+			done({ code, out, failures, timedOut: timeouts.only(), stopped });
 		});
 	});
 }
@@ -340,17 +387,38 @@ async function syncLocal(top: string, target: string, sha: string): Promise<stri
 	return merged.code === 0 ? `Local ${target} in ${checkout} fast-forwarded to the landed commit.` : `Local ${target} in ${checkout} stays behind: ${tail(merged.out)}`;
 }
 
-/** Runs one check, and once more when it fails; a pass on the second run is flaky. */
-async function check(command: string, dir: string, env: NodeJS.ProcessEnv, limits: Limits, options: LandOptions) {
+/**
+ * Runs one check, and once more when it fails; a pass on the second run is flaky. When the tests that failed only ran
+ * out of time, their files run again alone instead, and the check fails only if one of them fails alone.
+ */
+async function check(command: string, dir: string, env: NodeJS.ProcessEnv, limits: Limits, options: LandOptions): Promise<Checked> {
 	options.progress?.(`Running ${command}`);
 	const first = await run("sh", ["-c", command], dir, env, limits, options.signal);
-	if (first.code === 0 && !first.stopped) return { command, outcome: "passed" as const };
-	if (options.signal?.aborted) return { command, outcome: "failed" as const, why: "the landing was cancelled", failures: first.failures, tail: tail(first.out) };
+	if (first.code === 0 && !first.stopped) return { command, outcome: "passed" };
+	if (options.signal?.aborted) return { command, outcome: "failed", why: "the landing was cancelled", failures: first.failures, tail: tail(first.out) };
+	if (!first.stopped && first.timedOut.length > 0) return alone(command, first.timedOut, dir, env, limits, options);
 	options.progress?.(`Running ${command} again after it failed`);
 	const second = await run("sh", ["-c", command], dir, env, limits, options.signal);
-	if (second.code === 0 && !second.stopped) return { command, outcome: "flaky" as const };
+	if (second.code === 0 && !second.stopped) return { command, outcome: "flaky" };
+	if (!second.stopped && !options.signal?.aborted && second.timedOut.length > 0) return alone(command, second.timedOut, dir, env, limits, options);
 	const why = second.stopped ? `it was stopped: ${second.stopped}` : `it exited with code ${second.code} twice`;
-	return { command, outcome: "failed" as const, why, failures: second.failures, tail: tail(second.out) };
+	return { command, outcome: "failed", why, failures: second.failures, tail: tail(second.out) };
+}
+
+type Checked = { command: string; outcome: "passed" | "flaky" } | { command: string; outcome: "failed"; why: string; failures: string[]; tail: string };
+
+/** Runs `command` once on each of `files` alone, one after the other, after their tests ran out of time in it. */
+async function alone(command: string, files: string[], dir: string, env: NodeJS.ProcessEnv, limits: Limits, options: LandOptions): Promise<Checked> {
+	for (const file of files) {
+		options.progress?.(`Running ${file} alone after its tests ran out of time`);
+		// The ./ makes bun test take the argument as that file's path rather than a filter on every path.
+		const one = `${command} '${`./${file}`.replaceAll("'", `'\\''`)}'`;
+		const done = await run("sh", ["-c", one], dir, env, limits, options.signal);
+		if (done.code === 0 && !done.stopped) continue;
+		const why = done.stopped ? `it was stopped: ${done.stopped}` : `its tests ran out of time in the whole run, and it exited with code ${done.code} when run alone`;
+		return { command: one, outcome: "failed", why, failures: done.failures, tail: tail(done.out) };
+	}
+	return { command: `${command} (${files.join(", ")} ran out of time, then passed alone)`, outcome: "flaky" };
 }
 
 /** Why `branch` may not land: it changes files since its merge base with `base` that `.omp/ui-paths` matches, the checkout's or else its main checkout's, and `entries` show no screenshot after the last UI edit. */
