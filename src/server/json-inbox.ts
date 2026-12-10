@@ -35,8 +35,8 @@ export class JsonInboxDir<T> {
 	readonly #handler: InboxHandler<T>;
 	readonly #active: () => boolean;
 	readonly #onSetAside: NonNullable<InboxOptions["onSetAside"]>;
-	/** Files a drain listed and has not finished with, so a drain that starts meanwhile does not apply one twice. */
-	readonly #busy = new Set<string>();
+	/** Each file a drain listed and has not finished with, to when it is handled, so a drain that starts meanwhile neither applies it twice nor settles before it. */
+	readonly #busy = new Map<string, Promise<void>>();
 	/** Handles one file at a time, so an async `apply` too acts in name order, and after the files of a drain already under way. */
 	readonly #lane = new SerialLane();
 	#watcher: FSWatcher | undefined;
@@ -48,7 +48,7 @@ export class JsonInboxDir<T> {
 		this.#onSetAside = options.onSetAside ?? (() => {});
 	}
 
-	/** Applies every request waiting, oldest name first, after those a drain under way still applies, and settles once each is handled. Never rejects. */
+	/** Applies every request waiting, oldest name first, after those a drain under way still applies, and settles once each, its own or a drain's under way, is handled. Never rejects. */
 	async drain(): Promise<void> {
 		if (!this.#active()) return;
 		let names: string[];
@@ -57,10 +57,15 @@ export class JsonInboxDir<T> {
 		} catch {
 			return;
 		}
+		const under = names.flatMap(name => this.#busy.get(name) ?? []);
 		const claimed = names.filter(name => !this.#busy.has(name));
-		for (const name of claimed) this.#busy.add(name);
-		const values = await Promise.all(claimed.map(name => this.#read(join(this.#dir, name))));
-		await Promise.all(claimed.map((name, i) => this.#lane.run(() => this.#handle(name, values[i]!)).finally(() => this.#busy.delete(name))));
+		const values = Promise.all(claimed.map(name => this.#read(join(this.#dir, name))));
+		const handled = claimed.map((name, i) => {
+			const done = values.then(read => this.#lane.run(() => this.#handle(name, read[i]!))).finally(() => this.#busy.delete(name));
+			this.#busy.set(name, done);
+			return done;
+		});
+		await Promise.all([...under, ...handled]);
 	}
 
 	/** Drains now and on every change to the directory, which it creates. */

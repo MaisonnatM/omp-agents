@@ -83,7 +83,7 @@ describe("JsonInboxDir", () => {
 		logged.mockRestore();
 	});
 
-	test("a request being applied is not applied again by a drain that starts meanwhile", async () => {
+	test("a request being applied is applied once, and a drain that starts meanwhile settles only once it is handled", async () => {
 		const dir = inboxDir();
 		writeFileSync(join(dir, "a.json"), "1");
 		const release = Promise.withResolvers<void>();
@@ -100,9 +100,15 @@ describe("JsonInboxDir", () => {
 		});
 		const first = inbox.drain();
 		await entered.promise;
-		await inbox.drain();
+		let settled = false;
+		const second = inbox.drain().then(() => {
+			settled = true;
+		});
+		// The second drain lists the directory with real file I/O, which gives no signal to await; this lets it get past the listing.
+		await Bun.sleep(20);
+		expect(settled).toBe(false);
 		release.resolve();
-		await first;
+		await Promise.all([first, second]);
 		expect(applied).toBe(1);
 		expect(readdirSync(dir)).toEqual([]);
 	});

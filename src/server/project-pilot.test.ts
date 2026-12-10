@@ -26,14 +26,21 @@ function projects(pilot: "running" | "paused" | "none" = "running") {
 	return { apply, list: () => list };
 }
 
-/** Pilots over {@link projects}; `prompts` holds each wake sent. */
+/** Pilots over {@link projects}; `prompts` holds each wake sent, and `inbox` the changes sessions left that the server has not applied yet. */
 function setup(pilot: "running" | "paused" | "none" = "running") {
 	const { apply, list } = projects(pilot);
 	const prompts: [string, string][] = [];
-	const pilots = new ProjectPilots({
+	const inbox: ProjectChange[] = [];
+	const pilots: ProjectPilots = new ProjectPilots({
 		projects: list,
 		running: () => new Set(["pilot"]),
 		apply,
+		settle: async () => {
+			for (const change of inbox.splice(0)) {
+				apply(change);
+				pilots.changed();
+			}
+		},
 		prompt: async (sessionId, text) => void prompts.push([sessionId, text]),
 		active: () => true,
 		now: () => Date.parse(AT),
@@ -46,7 +53,7 @@ function setup(pilot: "running" | "paused" | "none" = "running") {
 		}
 		await Promise.resolve();
 	};
-	return { pilots, prompts, tick, apply, list };
+	return { pilots, prompts, tick, apply, list, inbox };
 }
 
 const done = (stepId: string): ProjectChange => ({ op: "set-step", projectId: "p1", stepId, done: true });
@@ -91,7 +98,7 @@ describe("waking a project's Pilot", () => {
 	test("names the step sessions still running though every step they took is done, so the Pilot can end them", async () => {
 		const { apply, list } = projects();
 		const prompts: string[] = [];
-		const pilots = new ProjectPilots({ projects: list, running: () => new Set(["pilot", "finished", "busy"]), apply, prompt: async (_, text) => void prompts.push(text), active: () => true, now: () => Date.parse(AT) });
+		const pilots = new ProjectPilots({ projects: list, running: () => new Set(["pilot", "finished", "busy"]), apply, settle: async () => {}, prompt: async (_, text) => void prompts.push(text), active: () => true, now: () => Date.parse(AT) });
 		apply({ op: "join", projectId: "p1", sessionId: "finished" });
 		apply({ op: "claim-steps", projectId: "p1", stepIds: ["s1"], sessionId: "finished" });
 		apply({ op: "claim-steps", projectId: "p1", stepIds: ["s2"], sessionId: "busy" });
@@ -106,7 +113,7 @@ describe("waking a project's Pilot", () => {
 describe("a session of a piloted project ending", () => {
 	test("leaves the project without a Pilot, with a log line, once the Pilot ends itself, so nothing wakes it again", async () => {
 		const { pilots, prompts, tick, list } = setup();
-		pilots.ended("pilot", "self");
+		await pilots.ended("pilot", "self");
 		expect(list().projects[0]?.pilot).toBeUndefined();
 		expect(list().projects[0]?.log.at(-1)?.text).toBe("The Pilot, session pilot, ended.");
 		await tick(done("s1"));
@@ -116,7 +123,7 @@ describe("a session of a piloted project ending", () => {
 	test("keeps a Pilot you archived or the dashboard stopped, and still wakes it, so prompting it again keeps it driving", async () => {
 		for (const cause of ["user", ...SLEEP_CAUSES] as const) {
 			const { pilots, prompts, tick, list } = setup();
-			pilots.ended("pilot", cause);
+			await pilots.ended("pilot", cause);
 			await tick(done("s1"));
 			expect(list().projects[0]?.pilot?.sessionId).toBe("pilot");
 			expect(prompts.map(([sessionId]) => sessionId)).toEqual(["pilot"]);
@@ -126,19 +133,31 @@ describe("a session of a piloted project ending", () => {
 	test("wakes the Pilot when a step session ends before its step is done, naming the step free again", async () => {
 		const { pilots, prompts, apply, list } = setup();
 		apply({ op: "claim-steps", projectId: "p1", stepIds: ["s2"], sessionId: "worker" });
-		pilots.ended("worker", "self");
-		apply({ op: "release-steps", sessionId: "worker" });
+		await pilots.ended("worker", "self");
 		await Promise.resolve();
 		expect(prompts).toHaveLength(1);
 		expect(prompts[0]?.[1]).toContain("Free again, as its session ended before it was done: step 2 Backfill (id s2).");
+		expect(list().projects[0]?.steps[1]?.sessionId).toBeUndefined();
 		expect(list().projects[0]?.pilot?.sessionId).toBe("pilot");
+	});
+
+	test("applies the changes a step session left before it ended, so a step it ticked is done, not free again", async () => {
+		const { pilots, prompts, apply, list, inbox } = setup();
+		apply({ op: "claim-steps", projectId: "p1", stepIds: ["s2"], sessionId: "worker" });
+		inbox.push(done("s2"));
+		await pilots.ended("worker", "self");
+		await Promise.resolve();
+		expect(prompts).toHaveLength(1);
+		expect(prompts[0]?.[1]).toContain("Done: step 2 Backfill (id s2).");
+		expect(prompts[0]?.[1]).not.toContain("Free again");
+		expect(list().projects[0]?.steps[1]).toMatchObject({ done: true, sessionId: "worker" });
 	});
 
 	test("keeps a step with the session the dashboard stopped while idle, waking the Pilot to resume that session rather than start another", async () => {
 		for (const cause of SLEEP_CAUSES) {
 			const { pilots, prompts, apply } = setup();
 			apply({ op: "claim-steps", projectId: "p1", stepIds: ["s2"], sessionId: "worker" });
-			pilots.ended("worker", cause);
+			await pilots.ended("worker", cause);
 			await Promise.resolve();
 			const text = prompts[0]?.[1];
 			expect(text).toContain("Its session stopped while idle, before it was done: step 2 Backfill (id s2).");
@@ -151,9 +170,7 @@ describe("a session of a piloted project ending", () => {
 		const { pilots, prompts, apply } = setup();
 		apply({ op: "claim-steps", projectId: "p1", stepIds: ["s2"], sessionId: "worker" });
 		apply({ op: "claim-steps", projectId: "p1", stepIds: ["s3"], sessionId: "sleeper" });
-		pilots.ended("sleeper", "discard");
-		pilots.ended("worker", "self");
-		apply({ op: "release-steps", sessionId: "worker" });
+		await Promise.all([pilots.ended("sleeper", "discard"), pilots.ended("worker", "self")]);
 		await Promise.resolve();
 		expect(prompts).toHaveLength(1);
 		const text = prompts[0]?.[1];
@@ -164,7 +181,7 @@ describe("a session of a piloted project ending", () => {
 
 	test("wakes no Pilot for a session that ends holding no step left to do", async () => {
 		const { pilots, prompts } = setup();
-		pilots.ended("worker", "user");
+		await pilots.ended("worker", "user");
 		await Promise.resolve();
 		expect(prompts).toEqual([]);
 	});
@@ -173,7 +190,7 @@ describe("a session of a piloted project ending", () => {
 		const { pilots, prompts, apply } = setup();
 		apply({ op: "claim-steps", projectId: "p1", stepIds: ["s2"], sessionId: "worker" });
 		pilots.endingFor("worker", "p1");
-		pilots.ended("worker", "pilot");
+		await pilots.ended("worker", "pilot");
 		await Promise.resolve();
 		expect(prompts).toEqual([]);
 	});

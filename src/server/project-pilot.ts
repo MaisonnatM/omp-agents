@@ -18,6 +18,8 @@ export interface ProjectPilotsDeps {
 	running(): ReadonlySet<string>;
 	/** Applies a project change and writes it now; `false` when the list refuses it or it does not reach the disk. */
 	apply(change: ProjectChange): boolean;
+	/** Applies the changes sessions left in the inboxes that the server has not applied yet, so a session's tick before it ended counts. Never rejects. */
+	settle(): Promise<void>;
 	/** Sends `text` to session `sessionId` as a follow-up, resuming it when it ended. */
 	prompt(sessionId: string, text: string): Promise<void>;
 	/** Whether this server acts: only the one that owns the unattended work wakes Pilots. */
@@ -161,16 +163,18 @@ export class ProjectPilots {
 	}
 
 	/**
-	 * Session `sessionId` is ending for `cause`, and wakes the Pilot, unless paused, of an open project whose steps it
-	 * leaves undone. An end you or the session make leaves a project it is the Pilot of without one, and the dashboard then
-	 * frees its steps; an end that only stops it while idle ({@link endSleeps}) keeps it its project's Pilot and keeps its
-	 * steps, and the next wake resumes it. An end a Pilot made wakes no one in its own project ({@link endingFor}).
+	 * Session `sessionId` is ending for `cause`: applies the changes it left in the inboxes first, as `end_session` counts
+	 * them, then wakes the Pilot, unless paused, of an open project whose steps it leaves undone. An end you or the session
+	 * make leaves a project it is the Pilot of without one, and frees its steps; an end that only stops it while idle
+	 * ({@link endSleeps}) keeps it its project's Pilot and keeps its steps, and the next wake resumes it. An end a Pilot made
+	 * wakes no one in its own project ({@link endingFor}).
 	 */
-	ended(sessionId: string, cause: EndCause): void {
+	async ended(sessionId: string, cause: EndCause): Promise<void> {
 		const sleeps = endSleeps(cause);
-		const at = new Date(this.#deps.now()).toISOString();
 		const byPilotOf = this.#endedByPilot.get(sessionId);
 		this.#endedByPilot.delete(sessionId);
+		await this.#deps.settle();
+		const at = new Date(this.#deps.now()).toISOString();
 		for (const project of this.#deps.projects().projects) {
 			const { pilot } = project;
 			if (!pilot) continue;
@@ -183,6 +187,7 @@ export class ProjectPilots {
 			if (project.id === byPilotOf || left.length === 0 || pilot.paused || project.archivedAt !== undefined || !this.#deps.active()) continue;
 			this.#queue(project.id, { done: [], freed: sleeps ? [] : left, held: sleeps ? left : [], resumed: false });
 		}
+		if (!sleeps) this.#deps.apply({ op: "release-steps", sessionId });
 	}
 
 	/** Adds `wake` to project `projectId`'s queued one, and has the next microtask send every queued wake. */

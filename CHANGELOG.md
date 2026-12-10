@@ -6,6 +6,7 @@ The dashboard shows the same lines in Settings › What's new.
 ## 2026-12-10
 
 - Landing no longer fails when a test file only ran out of time because the computer was busy: that file runs again on its own, and the landing fails only if it fails again.
+- Fixed: a Pilot no longer hears that a step is free again when the session that worked on it ticked it just before it ended; the dashboard now takes in the session's last project changes before it looks at what the session left undone.
 
 ## 2026-12-09
 
