@@ -27,6 +27,7 @@ import { Kbd } from "./kbd";
 import { fileBase64 } from "./prompt-attachments";
 import { StudioFrames } from "./studio-frames";
 import { PointedElement } from "./studio-point";
+import { Spinner } from "./spinner";
 import { Filmstrip, StudioStage } from "./studio-stage";
 import { StudioStyleTab } from "./studio-style";
 import { type NitpickPreview, NitpicksPanel } from "./studio-nitpicks";
@@ -54,9 +55,9 @@ let nextAskId = 0;
 
 /**
  * Live session `view`'s Studio over the page `browser` shows, covering the window below its header until `onClose`, as
- * the Canvas does.
+ * the Canvas does. While the session is `working`, a prompt waits for its turn to end, and closing the Studio shows it.
  */
-export function BrowserStudio({ view, sessionId, browser, onClose }: { view: LiveView; sessionId: string; browser: StudioBrowser; onClose: () => void }) {
+export function BrowserStudio({ view, sessionId, browser, working, onClose }: { view: LiveView; sessionId: string; browser: StudioBrowser; working: boolean; onClose: () => void }) {
 	const studio = useStudio({ view, sessionId });
 	const frames = studio.list?.frames ?? [];
 	const dir = studio.list?.dir ?? "";
@@ -181,15 +182,19 @@ export function BrowserStudio({ view, sessionId, browser, onClose }: { view: Liv
 		studioOriginal: () => (frame && item !== ORIGINAL ? setHeld(true) : false),
 	});
 
+	/** Says what the Studio asked; while the session works on another turn, that the ask waits for it. */
+	const asked = (title: string): void => {
+		toasts({ title, ...(working && { description: "The session is busy. It starts once its current turn ends." }) });
+	};
 	const fiveTakes = (): void => {
 		if (!frame) return;
 		studio.prompt(fiveTakesPrompt(dir, frame), { frame, count: FIVE_TAKES });
-		toasts({ title: "Asked the session for five takes" });
+		asked("Asked the session for five takes");
 	};
 	const improve = (): void => {
 		if (!frame) return;
 		studio.prompt(improvePrompt(dir, frame, item), { frame, count: 1 });
-		toasts({ title: `Asked the session to improve ${itemName(frame, item)}` });
+		asked(`Asked the session to improve ${itemName(frame, item)}`);
 	};
 	const sendAsk = (): void => {
 		const text = ask.trim();
@@ -205,12 +210,12 @@ export function BrowserStudio({ view, sessionId, browser, onClose }: { view: Liv
 		studio.prompt(nitpickPrompt(dir, frame, take));
 		nitpicks.requested();
 		setPanel("nitpicks");
-		toasts({ title: `Asked the session to review ${take.name}` });
+		asked(`Asked the session to review ${take.name}`);
 	};
 	const send = (): void => {
 		if (!frame || !kept) return;
 		studio.prompt(implementPrompt(dir, frame, kept));
-		toasts({ title: `Sent ${kept.name} to the session` });
+		asked(`Sent ${kept.name} to the session`);
 	};
 
 	return (
@@ -232,6 +237,14 @@ export function BrowserStudio({ view, sessionId, browser, onClose }: { view: Liv
 				<Divider />
 				<h2 className="shrink-0 px-1.5 text-sm font-medium">Studio</h2>
 				<span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">{frame ? frame.url : ""}</span>
+				{working && (
+					<Tooltip content="Close the Studio to follow the session's work" side="bottom">
+						<Button {...activityControl("studio.session")} variant="ghost" size="compact" className="mr-1 text-muted-foreground" onClick={onClose}>
+							<Spinner size={14} className="mr-1.5" />
+							Session working
+						</Button>
+					</Tooltip>
+				)}
 				<Button {...activityControl("studio.capture")} variant="outline" size="compact" leadingIcon={IconCamera1} loading={capture.pending} onClick={() => capture.run()}>
 					Capture
 				</Button>
@@ -345,7 +358,7 @@ export function BrowserStudio({ view, sessionId, browser, onClose }: { view: Liv
 										hold <Kbd size="sm">O</Kbd> compare
 									</span>
 								</div>
-								<Filmstrip sessionId={sessionId} frame={frame} selected={item} generating={studio.waiting.get(frame.id) ?? 0} onSelect={select} />
+								<Filmstrip sessionId={sessionId} frame={frame} selected={item} generating={studio.waiting.get(frame.id) ?? 0} onSelect={select} onShowSession={onClose} />
 							</div>
 						</section>
 						<aside aria-label={panel === "nitpicks" ? "Nitpicks" : panel === "style" ? "Style guide" : "Ask for a change"} className="flex w-80 shrink-0 flex-col border-l border-border">

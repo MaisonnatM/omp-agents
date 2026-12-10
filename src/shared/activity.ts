@@ -197,6 +197,7 @@ export const CONTROLS = [
 	{ id: "studio.original", label: "Studio Original", area: "Studio" },
 	{ id: "studio.wipe", label: "Studio original wipe", area: "Studio" },
 	{ id: "studio.take", label: "Studio filmstrip item", area: "Studio" },
+	{ id: "studio.session", label: "Studio See the session", area: "Studio" },
 	{ id: "studio.keep", label: "Studio Keep", area: "Studio" },
 	{ id: "studio.drop", label: "Studio Drop", area: "Studio" },
 	{ id: "studio.ask", label: "Studio Ask for a change", area: "Studio" },
