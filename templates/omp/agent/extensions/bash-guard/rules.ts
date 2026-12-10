@@ -1,6 +1,7 @@
 // The rules `bash-guard.ts` applies before a bash or read call runs, each naming what the agent should do instead.
 // A push to the target of a repository that lands through `land` is `land/gate.ts`'s; these fill the gaps around it.
 import { execFileSync } from "node:child_process";
+import { readFileSync, statSync } from "node:fs";
 import { configAt } from "../land/gate";
 import { located, positionals, program, split, within } from "../shell/commands";
 
@@ -20,7 +21,7 @@ function output(command: string, args: string[]): string {
 
 /** The verdict on a bash line run from `cwd`, or `undefined` when it may run. */
 export function checkBash(line: string, cwd: string | null): Verdict | undefined {
-	return secretRead(line) ?? skippedHooks(line, cwd) ?? defaultPort(line) ?? dashboardKill(line) ?? forcePushMain(line, cwd) ?? scriptEdit(line);
+	return secretRead(line) ?? skippedHooks(line, cwd) ?? defaultPort(line) ?? dashboardKill(line) ?? forcePushMain(line, cwd) ?? scriptEdit(line, cwd);
 }
 
 /** The verdict on an `eval` cell's `code`, or `undefined` when it may run. */
@@ -154,7 +155,7 @@ function skippedHooks(line: string, cwd: string | null): Verdict | undefined {
 		if (!git || (git.sub !== "commit" && git.sub !== "push")) continue;
 		if (!git.hooksMoved && !skipsHooks(git.sub, git.args)) continue;
 		return {
-			reason: `\`${words.join(" ")}\` skips the repository's hooks, which run its checks. Run it without \`--no-verify\`, \`-n\`, or \`-c core.hooksPath\`, and fix what the hook reports; when the hook itself is broken, tell the user rather than skip it.`,
+			reason: `\`${words.join(" ")}\` skips the repository's hooks, which run its checks. Run it without \`--no-verify\`, \`-n\`, or \`-c core.hooksPath\`, and fix what the hook reports; when the hook itself is broken, tell the user rather than skip it. To put screenshots in a pull request, skip the throwaway repository: \`gh pr edit <number> -R <owner>/<repo> --attach <file>#<alt text>\` uploads each image and appends it to the description.`,
 		};
 	}
 	return undefined;
@@ -326,7 +327,7 @@ function defaultPort(line: string): Verdict | undefined {
 // --- Script edits -------------------------------------------------------------------------------------------------
 
 const SCRIPT_EDIT_REASON =
-	"Edit an existing file with the `edit` tool, not a script: `edit` checks the change against the file's current lines and keeps its tag current. When `edit` refuses an anchor, re-read those lines and resend. A script stays for one transform across many files, which a loop, `find`, `xargs`, or a glob shows.";
+	"Edit an existing file with the `edit` tool, not a script: `edit` checks the change against the file's current lines and keeps its tag current. Read the lines to change first, with `read <file>:N-M` or the grep tool on the text, whose output carries the `[FILE#TAG]` snapshot, then send one `edit` with that tag. When `edit` refuses an anchor, re-read those lines and resend. A script stays for one transform across many files, which a loop, `find`, `xargs`, or a glob shows.";
 
 /** Signs that a line applies one transform to many files, which AGENTS.md lets a script do. */
 const BULK = /\b(?:for|while|xargs|find|fd|glob|rglob|os\.walk|forEach|map)\b|\$\(|`|\*/;
@@ -345,31 +346,122 @@ function scriptRewrite(code: string): Verdict | undefined {
 /** Scratch files no review reads, which a script may rewrite in place and the shell may print. */
 const SCRATCH = /^(?:\/tmp\/|\/private\/tmp\/|\/var\/folders\/|\/dev\/null$)/;
 
-/** The files an in-place `sed` or `perl` edit rewrites: its positionals past the script, which `-e` or `-f` names, else, for `sed`, the first positional. */
-function editedFiles(name: string, args: string[]): string[] {
+/** The script and the files of an in-place `sed` or `perl` edit: the `-e` value or, for `sed`, the first positional, and the positionals past it. */
+function editedFiles(name: string, args: string[]): { script: string | undefined; files: string[] } {
 	const rest: string[] = [];
-	let script = false;
+	let script: string | undefined;
+	let named = false;
 	for (let i = 0; i < args.length; i++) {
-		if (/^-(?:[a-zA-Z]*[ef]|-expression|-file)$/.test(args[i]!)) {
-			script = true;
+		const arg = args[i]!;
+		if (/^-(?:[a-zA-Z]*[ef]|-expression|-file)$/.test(arg)) {
+			named = true;
+			if (!/f$|^--file$/.test(arg)) script ??= args[i + 1];
 			i++;
-		} else if (/^--(?:expression|file)=/.test(args[i]!)) script = true;
-		else rest.push(args[i]!);
+		} else if (/^--(?:expression|file)=/.test(arg)) {
+			named = true;
+			if (arg.startsWith("--expression=")) script ??= arg.slice("--expression=".length);
+		} else rest.push(arg);
 	}
 	const files = positionals(rest).filter(file => file !== "");
-	return name === "sed" && !script ? files.slice(1) : files;
+	if (name === "sed" && !named) return { script: files[0], files: files.slice(1) };
+	return { script, files };
+}
+
+/** The most lines of a file the block quotes. */
+const QUOTED = 10;
+/** Files above this size are not read for the lines a pattern matches. */
+const QUOTE_LIMIT = 2_000_000;
+
+/** A `sed` basic regular expression as a JavaScript one: `\(`, `\{`, `\+`, `\?`, `\|` are its operators, and the bare characters literal. */
+function fromBasic(pattern: string): string {
+	let out = "";
+	for (let i = 0; i < pattern.length; i++) {
+		const c = pattern[i]!;
+		if (c === "\\" && i + 1 < pattern.length) {
+			const next = pattern[++i]!;
+			out += "(){}+?|".includes(next) ? next : `\\${next}`;
+		} else out += "(){}+?|".includes(c) ? `\\${c}` : c;
+	}
+	return out;
+}
+
+/** The text up to the next unescaped `delim` from `from`, and the index past that delimiter; `undefined` when none closes it. */
+function delimited(text: string, from: number, delim: string): [string, number] | undefined {
+	for (let i = from; i < text.length; i++) {
+		if (text[i] === "\\") i++;
+		else if (text[i] === delim) return [text.slice(from, i), i + 1];
+	}
+}
+
+/** Which lines of a file the script's first command selects: a line range, or the lines a regex matches. */
+type Selection = { from: number; to: number } | RegExp;
+
+/** What the first command of a `sed` or `perl` script selects, or `undefined` when it is none this reads. */
+function selection(name: string, args: string[], script: string): Selection | undefined {
+	const text = script.trim();
+	const range = text.match(/^(\d+)(?:,(\d+))?/);
+	if (name === "sed" && range) return { from: Number(range[1]), to: Number(range[2] ?? range[1]) };
+	const extended = name === "perl" || args.some(a => a === "-E" || a === "-r" || a === "--regexp-extended" || /^-[a-zA-Z]*[Er][a-zA-Z]*$/.test(a));
+	let pattern: string | undefined;
+	let flags = "";
+	if (text.startsWith("/")) pattern = delimited(text, 1, "/")?.[0];
+	else if (text.startsWith("s") && text.length > 1 && !/[\w\s\\]/.test(text[1]!)) {
+		const delim = text[1]!;
+		const search = delimited(text, 2, delim);
+		const replace = search && delimited(text, search[1], delim);
+		if (!replace) return undefined;
+		pattern = search[0];
+		flags = text.slice(replace[1]).match(/^[a-zA-Z0-9]*/)![0];
+	}
+	if (!pattern) return undefined;
+	try {
+		return new RegExp(extended ? pattern : fromBasic(pattern), /[iI]/.test(flags) ? "i" : "");
+	} catch {
+		return undefined;
+	}
+}
+
+/** Up to `QUOTED` `N: text` lines of `file` the selection picks, with a line saying how many more there are. */
+function quoted(file: string, chosen: Selection): string[] {
+	try {
+		if (statSync(file).size > QUOTE_LIMIT) return [];
+		const lines = readFileSync(file, "utf8").split("\n");
+		const picked: number[] = [];
+		lines.forEach((text, i) => {
+			if (chosen instanceof RegExp ? chosen.test(text) : i + 1 >= chosen.from && i + 1 <= chosen.to) picked.push(i);
+		});
+		const shown = picked.slice(0, QUOTED).map(i => `${i + 1}: ${lines[i]}`);
+		if (picked.length > QUOTED) shown.push(`… and ${picked.length - QUOTED} more`);
+		return shown;
+	} catch {
+		return [];
+	}
+}
+
+/** The block of an in-place `sed` or `perl` edit: the files it rewrites, then the lines its first command selects in each. */
+function inPlaceReason(name: string, args: string[], script: string | undefined, files: string[], dir: string | null): string {
+	const paths = files.map(file => within(dir, file) ?? file);
+	const chosen = script === undefined ? undefined : selection(name, args, script);
+	const parts = [`This \`${name}\` rewrites ${paths.map(path => `\`${path}\``).join(", ") || "a file"}. ${SCRIPT_EDIT_REASON}`];
+	if (chosen) {
+		for (const path of paths) {
+			const lines = quoted(path, chosen);
+			if (lines.length > 0) parts.push(`Lines of ${path} its \`${script!.trim()}\` selects; read them to get the tag:\n${lines.join("\n")}`);
+		}
+	}
+	return parts.join("\n\n");
 }
 
 /** An in-place `sed` or `perl` edit of a file outside the scratch directories, or a Python one-off rewrite, of one file. */
-function scriptEdit(line: string): Verdict | undefined {
+function scriptEdit(line: string, cwd: string | null): Verdict | undefined {
 	if (BULK.test(line)) return;
-	for (const words of split(line).map(w => program(w).words)) {
+	for (const { words, dir } of located(line, cwd)) {
 		const [name, ...args] = words;
 		const inPlace = name === "sed" ? args.some(a => a === "--in-place" || /^-[a-zA-Z]*i/.test(a)) : name === "perl" ? args.some(a => /^-[lnpaw0-9]*i/.test(a)) : false;
 		if (!inPlace) continue;
-		const files = editedFiles(name!, args);
+		const { script, files } = editedFiles(name!, args);
 		if (files.length > 0 && files.every(file => SCRATCH.test(file))) continue;
-		return { reason: SCRIPT_EDIT_REASON };
+		return { reason: inPlaceReason(name!, args, script, files, dir) };
 	}
 	if (/\bpython3?\b/.test(line)) return scriptRewrite(line);
 }

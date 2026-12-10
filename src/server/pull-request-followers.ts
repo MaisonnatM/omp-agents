@@ -3,6 +3,7 @@
  * **Keep rebased**, built together so the dashboard wires them as one.
  */
 import { keepRebasedFile, pullRequestWatchesFile } from "../paths";
+import { loadPullRequestDetail } from "../pull-requests";
 import { rebasePullRequest } from "../pull-request-rebase";
 import type { PullRequestList } from "../shared/github";
 import type { RosterHost } from "../shared/sessions";
@@ -29,13 +30,20 @@ export class PullRequestFollowers {
 
 	constructor(deps: PullRequestFollowersDeps) {
 		const { hosts, active } = deps;
-		this.watches = new PullRequestWatches({ file: this.#file, hosts, wake: deps.prompt, active, now: Date.now });
+		this.watches = new PullRequestWatches({
+			file: this.#file,
+			hosts,
+			wake: deps.prompt,
+			active,
+			now: Date.now,
+			readChecks: async pr => (await loadPullRequestDetail(pr, true)).checks,
+		});
 		this.keepRebased = new KeepRebased({ path: keepRebasedFile, rebase: request => rebasePullRequest(request, () => {}), active, now: Date.now, onChange: deps.onRebaseChange });
 	}
 
 	/** Hands the activity check's `list` to the watches. */
 	learn(list: PullRequestList): void {
-		this.watches.learn(list);
+		void this.watches.learn(list);
 	}
 
 	/** Whether any of them needs the pull request list, so the owner's activity check reads it without a page. */

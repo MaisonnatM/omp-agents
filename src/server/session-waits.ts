@@ -4,6 +4,7 @@
  */
 import type { RpcHostTool } from "../omp/module-types/rpc";
 import { PLAIN_LAUNCH } from "../omp/rpc";
+import { displayPath } from "../paths";
 import { type RosterHost, type Stop, stopOf, type UserRequest } from "../shared/sessions";
 import type { SessionJoin } from "./start";
 
@@ -18,6 +19,8 @@ export interface SessionWaitsDeps {
 	hosts(): RosterHost[];
 	/** The last reply in session `sessionId`'s file, of its running or last turn, `null` when it has none. */
 	reply(sessionId: string): string | null;
+	/** The id of the session whose file session `sessionId`'s file forks, `null` when it forks none that is listed. */
+	forkOf(sessionId: string): string | null;
 }
 
 export class SessionWaits {
@@ -65,7 +68,7 @@ export class SessionWaits {
 				"Wait until another running session stops for the user: its turn ends with no subagent it waits on still running, it asks the user a question, or it no longer runs.",
 				"Answers which of these stopped it, with its last reply.",
 				"Use it when the user asks you to wait for a session, such as reviewing a branch once the session building it finishes.",
-				'`session` is the id an `omp session "Title" (id …)` mention gives, or the session\'s exact title.',
+				'`session` is the id an `omp session "Title" (id …)` mention gives, or the session\'s exact title; when several other running sessions share that title, the error lists each one\'s id.',
 				`\`timeout_minutes\` is at most ${MAX_MINUTES}; null waits ${DEFAULT_MINUTES}.`,
 			].join(" "),
 			parameters: {
@@ -82,8 +85,7 @@ export class SessionWaits {
 				if (typeof session !== "string" || !session.trim()) throw new Error("session must be a session's id or its exact title.");
 				const minutes = timeout_minutes ?? DEFAULT_MINUTES;
 				if (typeof minutes !== "number" || !(minutes > 0 && minutes <= MAX_MINUTES)) throw new Error(`timeout_minutes must be above 0 and at most ${MAX_MINUTES}, or null for ${DEFAULT_MINUTES}.`);
-				const target = this.#find(session.trim());
-				if (target.instanceId === caller) throw new Error("A session cannot wait on itself.");
+				const target = this.#find(session.trim(), caller);
 				const { promise, resolve, reject } = Promise.withResolvers<string>();
 				const onAbort = () => wait.end(new Error("The wait was stopped."));
 				const timer = setTimeout(() => wait.end(`Stopped waiting after ${minutes} minutes: ${nameOf(wait.last)} has not stopped for the user yet. Call wait_for_session again to keep waiting.`), minutes * 60_000);
@@ -109,15 +111,27 @@ export class SessionWaits {
 		};
 	}
 
-	/** The live session `text` names, by session id or by exact title, or the error the model reads. */
-	#find(text: string): RosterHost {
+	/**
+	 * The live session `text` names, by session id or by exact title, or the error the model reads, which lists each
+	 * session a title names when several do. A title never names session `caller` itself, which cannot be waited on.
+	 */
+	#find(text: string, caller: string): RosterHost {
 		const hosts = this.#deps.hosts();
 		const byId = hosts.find(host => host.sessionId === text);
+		if (byId?.instanceId === caller) throw new Error("A session cannot wait on itself.");
 		if (byId) return byId;
-		const titled = hosts.filter(host => host.sessionName?.toLowerCase() === text.toLowerCase());
+		const titled = hosts.filter(host => host.instanceId !== caller && host.sessionName?.toLowerCase() === text.toLowerCase());
 		if (titled.length === 1) return titled[0]!;
-		if (titled.length > 1) throw new Error(`${titled.length} running sessions are titled "${text}"; pass the session's id instead.`);
+		if (titled.length > 1) throw new Error(`${titled.length} running sessions are titled "${text}"; pass one's id instead:\n${titled.map(host => `- ${host.sessionId}: ${this.#hint(host)}`).join("\n")}`);
 		throw new Error(`No running session has the id or title "${text}"; pass the id an omp session mention gives, of a session that runs now.`);
+	}
+
+	/** What tells running session `host` apart from others of its title: the session it forks, where it works, and its last activity. */
+	#hint(host: RosterHost): string {
+		const fork = this.#deps.forkOf(host.sessionId);
+		const place = `${host.worktree ? displayPath(host.worktree) : host.cwdDisplay}${host.branch ? ` on ${host.branch.name}` : ""}`;
+		const activity = host.status === "working" ? "working now" : host.lastTurn ? `${host.status} since ${new Date(host.lastTurn.at).toISOString()}` : host.status;
+		return [fork ? `fork of ${fork}` : null, place, activity].filter(part => part !== null).join(", ");
 	}
 
 	#reply(sessionId: string): string {

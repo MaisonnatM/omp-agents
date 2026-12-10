@@ -22,12 +22,13 @@ test("a pull request watch's wake reads as the dashboard's prompt, which the tra
 		wake: async (_sessionId, text) => void woken.push(text),
 		active: () => true,
 		now: () => now,
+		readChecks: async () => "failing",
 	});
-	watches.learn(listOf(summary({})));
+	await watches.learn(listOf(summary({})));
 	await watches.join("i1").rpc.tools[0]!.execute({ url: "https://github.com/acme/app/pull/12" }, { toolCallId: "c1", signal: new AbortController().signal });
-	watches.learn(listOf(summary({ checks: "failing" })));
+	await watches.learn(listOf(summary({ checks: "failing" })));
 	now += CHANGE_HOLD_MS;
-	watches.learn(listOf(summary({ checks: "failing" })));
+	await watches.learn(listOf(summary({ checks: "failing" })));
 	expect(woken).toHaveLength(1);
 	expect(promptAuthor(woken[0]!)).toEqual({ kind: "dashboard" });
 });

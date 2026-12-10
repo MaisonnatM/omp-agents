@@ -136,6 +136,17 @@ describe("land", () => {
 		expect(Date.now() - started).toBeLessThan(10_000);
 	});
 
+	test("setup may fall silent for longer than a check", async () => {
+		const r = repo({ setup: ["sleep 0.5"], checks: ["true"] });
+		expect(await land({ cwd: r.feature, divergence: "None", entries: [], silenceMs: 200 })).toMatchObject({ kind: "landed" });
+	});
+
+	test("setup that falls silent past its own limit is stopped and fails", async () => {
+		const r = repo({ setup: ["sleep 30"], checks: ["true"] });
+		const result = await land({ cwd: r.feature, divergence: "None", entries: [], silenceMs: 30_000, setupSilenceMs: 200 });
+		expect(result).toMatchObject({ kind: "failed", command: "sleep 30", why: "setup was stopped: no output for 0.2 s" });
+	});
+
 	test("a check running past the repository's checkMinutes is stopped and fails", async () => {
 		const r = repo({ checks: ["while true; do echo tick; sleep 0.05; done"], checkMinutes: 0.005 });
 		const result = await land({ cwd: r.feature, divergence: "None", entries: [] });

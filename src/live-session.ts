@@ -2,10 +2,10 @@
 import { isObject } from "./json";
 import type { HostSnapshot } from "./omp/collab";
 import { type TurnFailure, turnFailureOf } from "./omp/turn-failure";
-import { entryTime, tailEntries } from "./session-entries";
+import { entryTime, tailEntries, textOf } from "./session-entries";
 import type { Delivery, MessageQueue, PromptImage, RosterHost, SessionFacts, UserAnswer, WithdrawnMessage } from "./shared/sessions";
-import { splitSuggestions } from "./shared/transcript";
-import { isUserPrompt } from "./transcript";
+import { promptAuthor, splitSuggestions } from "./shared/transcript";
+import { isUserPrompt, SKILL_PROMPT, skillArgs } from "./transcript";
 
 type WithoutKeys<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
 
@@ -86,6 +86,25 @@ export function endedTurn(sessionFile: string, since = Number.NEGATIVE_INFINITY)
 	}
 	const at = lastAt ?? promptedAt;
 	return at === null || at <= since ? null : { at, reply: lastReply(newestFirst.toReversed()) };
+}
+
+/**
+ * The prompts the user typed in the end of session file `sessionFile` that {@link tailEntries} reads, newest first: not
+ * the ones the dashboard sent in the user's place; none when the file is gone or unreadable.
+ */
+export function userPrompts(sessionFile: string): string[] {
+	const prompts: string[] = [];
+	try {
+		for (const entry of tailEntries(sessionFile)) {
+			const message = entry.type === "custom_message" ? entry : entry.type === "message" && isObject(entry.message) ? entry.message : null;
+			if (!message || !isUserPrompt(message)) continue;
+			const text = message.customType === SKILL_PROMPT ? skillArgs(message) : textOf(message.content);
+			if (promptAuthor(text).kind === "user") prompts.push(text);
+		}
+	} catch {
+		return prompts;
+	}
+	return prompts;
 }
 
 /** A message the session did not take; the session itself reports it, so a caller with someone to tell need not. */

@@ -89,6 +89,12 @@ export class SessionFiles {
 	/** Session `sessionId`'s listed file, or `null` while it is not listed. */
 	readonly savedOf = (sessionId: string): SavedSession | null => this.#byId.get(sessionId) ?? null;
 
+	/** The id of the listed session whose file session `sessionId`'s file forks, `null` when it forks none that is listed. */
+	readonly forkOf = (sessionId: string): string | null => {
+		const parent = this.#byId.get(sessionId)?.forkOf;
+		return parent === undefined ? null : (this.#byPath.get(parent)?.id ?? null);
+	};
+
 	/**
 	 * What the index knows of session `sessionId`: its pull requests, /ship stage, worktree, branch, and workspace.
 	 * `cwd` is the directory a live session runs in now, which names its workspace; its file's directory when omitted.

@@ -7,7 +7,7 @@ import { JsonFile } from "../fs";
 import { SessionGuest } from "../guest";
 import { repositoryAt } from "../git";
 import { arrayOf, decoder, fields, isNumber, isString, nullable, optional } from "../json";
-import { type EndedTurn, endedTurn, type LiveSession, type LiveUpdate } from "../live-session";
+import { type EndedTurn, endedTurn, type LiveSession, type LiveUpdate, userPrompts } from "../live-session";
 import type { HostSnapshot } from "../omp/collab";
 import { displayPath, unreadFile } from "../paths";
 import { oneLine } from "../session-entries";
@@ -154,6 +154,12 @@ export class LiveSessions {
 	lastReply(sessionId: string, savedFile: (sessionId: string) => string | null): string | null {
 		const file = this.fileOf(sessionId, savedFile);
 		return file ? (endedTurn(file)?.reply ?? null) : null;
+	}
+
+	/** The prompts the user typed in the recent turns of session `sessionId`'s file, newest first; `savedFile` finds the file of one that no longer runs. */
+	prompts(sessionId: string, savedFile: (sessionId: string) => string | null): string[] {
+		const file = this.fileOf(sessionId, savedFile);
+		return file ? userPrompts(file) : [];
 	}
 
 	/** Session `instanceId` when this dashboard started it: only those switch models and thinking levels. */

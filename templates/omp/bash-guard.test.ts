@@ -72,6 +72,7 @@ describe("skipped hooks", () => {
 		]) {
 			expect(blocked(line), line).toBe(true);
 		}
+		expect(checkBash("git -c core.hooksPath=/dev/null commit -m shots", "/tmp")?.reason).toContain("gh pr edit <number> -R <owner>/<repo> --attach <file>#<alt text>");
 	});
 
 	test("lets ordinary commits and pushes through, a message that mentions the flag included", () => {
@@ -239,6 +240,26 @@ describe("script edits", () => {
 			expect(checkBash(line, "/tmp")?.reason, line).toContain("`edit` tool");
 		}
 		expect(checkBash("sed -i '' 's/a/b/' /tmp/x.ts src/y.ts", "/tmp")?.reason).toContain("`edit` tool");
+	});
+
+	test("names the file and quotes the lines the script selects", () => {
+		const repo = mkdtempSync(join(tmpdir(), "guard-sed-"));
+		try {
+			mkdirSync(join(repo, "src"));
+			writeFileSync(join(repo, "src/x.ts"), ["const a = 1;", "const old = foo(a);", "return old;", "OLD();"].join("\n"));
+			const reason = (line: string) => checkBash(line, repo)?.reason ?? "";
+			const sed = reason("sed -i '' 's/\\(old\\) =/new =/' src/x.ts");
+			expect(sed).toContain(`\`${join(repo, "src/x.ts")}\``);
+			expect(sed).toContain("read <file>:N-M");
+			expect(sed).toContain("[FILE#TAG]");
+			expect(sed).toContain("2: const old = foo(a);");
+			expect(sed).not.toContain("3: return old;");
+			expect(reason("cd src && perl -pi -e 's/old/new/gi' x.ts")).toContain("2: const old = foo(a);\n3: return old;\n4: OLD();");
+			expect(reason("sed -i '' '3,4d' src/x.ts")).toContain("3: return old;\n4: OLD();");
+			expect(reason("sed -i '' 's/absent/x/' src/x.ts")).not.toContain("selects");
+		} finally {
+			rmSync(repo, { recursive: true, force: true });
+		}
 	});
 
 	test("lets plain sed, bulk transforms, and new files through", () => {

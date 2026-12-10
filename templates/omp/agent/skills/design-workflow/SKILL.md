@@ -37,6 +37,7 @@ Output: the note, listing only sources you opened this session.
   Build each inside the real page with the app's shared components and data shaped like production.
   Follow [Variant rules](#variant-rules) for names, screenshots, and the switcher.
 - A cosmetic ask, or a variant the user already picked: change the page in place.
+- An image the change needs, such as a mascot, an illustration, or a hero picture: generate it with `python3 ~/.omp/agent/scripts/gen-image.py` (OpenAI or fal.ai, keys from the keychain; `--help` lists its options), writing into the git-ignored directory [Variant rules](#variant-rules) names.
 
 Output: every changed page or variant running on a dev server.
 
@@ -51,8 +52,10 @@ Output: the `state-machine` and `break` page URLs, with every break fixed or lis
 
 ## 5. Check, then critique once
 
+When the request or a finding is about alignment, spacing, or padding, measure before you screenshot: run `bun ~/.omp/agent/scripts/measure-layout.ts <url> <selector>...` on the elements the user named, with the element that is right first.
+Fix every delta it flags `MISS` and run it again until it flags none, then report its numbers beside the screenshot.
 Every round, screenshot each changed page, variant, and step 4 page in the state the user will check, beside one sibling screen from step 2.
-`read` each screenshot and fix what is visibly broken: misalignment, overflow, clipped or wrapped text, a blank or loading state, a component that departs from its sibling.
+`read` each screenshot and fix what is visibly broken: overflow, clipped or wrapped text, a blank or loading state, a component that departs from its sibling, and misalignment the measurement did not cover.
 
 The critique runs once the user approves the direction: by saying so, or by asking to merge, to mark the PR ready, or to ship.
 In `/ship` it runs before the Interface review stage.
@@ -68,7 +71,7 @@ The assignment holds:
 Fix every finding and criterion marked `BLOCKING`, then spawn a fresh critic with the same assignment.
 Stop after the second critique.
 
-Output: each round, the checked screenshots; once approved, a critic report with no `BLOCKING` line, or the second report's open findings.
+Output: each round, the checked screenshots, with the measurement for an alignment or spacing ask; once approved, a critic report with no `BLOCKING` line, or the second report's open findings.
 
 ## 6. Hand off
 
