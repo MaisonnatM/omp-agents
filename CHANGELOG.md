@@ -3,6 +3,10 @@
 Each update to omp-agents adds a few lines here, newest first, in everyday words.
 The dashboard shows the same lines in Settings › What's new.
 
+## 2026-12-10
+
+- Landing no longer fails when a test file only ran out of time because the computer was busy: that file runs again on its own, and the landing fails only if it fails again.
+
 ## 2026-12-09
 
 - Fixed: a session waiting on its own background job no longer counts as idle, so the automatic stops on the Resources page, after the idle time or under memory pressure, no longer end the job it waits for; the idle time starts once the job finishes.
