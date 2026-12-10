@@ -186,13 +186,14 @@ function FilmstripItem({ selected, onSelect, name, detail, children }: { selecte
 	);
 }
 
-/** `frame`'s filmstrip: the original, its takes not dropped, then `generating` slots. */
-export function Filmstrip({ sessionId, frame, selected, generating, onSelect }: {
+/** `frame`'s filmstrip: the original, its takes not dropped, then `generating` slots, which show the session at work when pressed. */
+export function Filmstrip({ sessionId, frame, selected, generating, onSelect, onShowSession }: {
 	sessionId: string;
 	frame: StudioFrame;
 	selected: string;
 	generating: number;
 	onSelect: (item: string) => void;
+	onShowSession: () => void;
 }) {
 	const takes = shownTakes(frame);
 	const scale = THUMB.width / frame.size.width;
@@ -213,12 +214,22 @@ export function Filmstrip({ sessionId, frame, selected, generating, onSelect }: 
 				</FilmstripItem>
 			))}
 			{Array.from({ length: generating }, (_, index) => (
-				<div key={index} className="flex shrink-0 flex-col gap-1.5 p-1" style={{ width: THUMB.width + 8 }}>
-					<span className="flex items-center justify-center rounded-md bg-background ring-1 ring-border" style={THUMB}>
+				<button
+					key={index}
+					{...activityControl("studio.session")}
+					type="button"
+					onClick={onShowSession}
+					className="group flex shrink-0 flex-col gap-1.5 rounded-lg p-1 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
+					style={{ width: THUMB.width + 8 }}
+				>
+					<span className="flex items-center justify-center rounded-md bg-background ring-1 ring-border transition-shadow group-hover:ring-foreground/30" style={THUMB}>
 						<Skeleton width="60%" />
 					</span>
-					<span className="px-0.5 text-xs text-muted-foreground">Generating…</span>
-				</div>
+					<span className="min-w-0 px-0.5">
+						<span className="block truncate text-xs font-medium text-muted-foreground">Generating…</span>
+						<span className="block truncate text-xs text-muted-foreground group-hover:text-foreground">See the session</span>
+					</span>
+				</button>
 			))}
 		</div>
 	);
