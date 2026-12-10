@@ -43,10 +43,23 @@ const extension: {
 	seenOnScreen(entries: object[], paths: string): boolean;
 	unseenRefusal(action: string, uiFiles: string[]): string | undefined;
 	uiFilesOf(paths: string | undefined, files: string[]): string[];
+	remoteRepositories(stdout: string): string[];
 } = await import(join(import.meta.dir, "agent/extensions/ship.ts"));
 const { ghPr, prSelector, selectorOwner, otherOwner, publishBlocker, reviewsOf, reviewNeeded, authDiagnosis, REVIEWS, PROOF_BOX, renderLines } = extension;
 const THERMONUCLEAR = REVIEWS.thermonuclear.box;
 const INTERFACE = REVIEWS.interface_review.box;
+
+describe("remote repositories", () => {
+	test("a fork checkout counts as a checkout of the fork and of upstream, over SSH and HTTPS", () => {
+		const remotes = [
+			"fork\tgit@github.com:MaisonnatM/hey-api.git (fetch)",
+			"fork\tgit@github.com:MaisonnatM/hey-api.git (push)",
+			"origin\thttps://github.com/hey-api/hey-api.git (fetch)",
+			"mirror\tssh://git@gitlab.example.com:2222/team/app (fetch)",
+		].join("\n");
+		expect(extension.remoteRepositories(remotes)).toEqual(["github.com/maisonnatm/hey-api", "github.com/hey-api/hey-api", "gitlab.example.com/team/app"]);
+	});
+});
 
 describe("the ship widget", () => {
 	test("the dashboard reads the same stages and live work the extension records", () => {
