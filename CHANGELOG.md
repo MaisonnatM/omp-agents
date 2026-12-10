@@ -5,7 +5,7 @@ The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-12-10
 
-- The Inbox shows the right sidebar for the session you have open: its overview, changes, pull requests and the rest, as on the session page.
+- The Inbox shows the right sidebar for the session you have open: its overview, changes, pull requests and the rest, as on the session page. It sits under the Inbox header, beside the list and the reader.
 - The Pull requests page has a Labels column: each pull request's first label, then how many more, all of them on hover.
 - Fixed: reviewer pictures on the Pull requests page are no longer cut off on the right.
 - In the Browser's Studio, a take still generating is now a button: press it, or Session working at the top, to close the Studio and follow the session's work.

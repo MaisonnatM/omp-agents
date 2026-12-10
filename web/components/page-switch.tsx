@@ -39,6 +39,8 @@ interface PageSwitchProps extends PageState {
 	rightOpen: boolean;
 	/** Tells the app which session the Inbox reader has open, so the right sidebar shows its details. */
 	onInboxSession: (host: RosterHost | null) => void;
+	/** Receives the element under the Inbox header where the right sidebar goes. */
+	inboxDetailsSlot: (element: HTMLElement | null) => void;
 	show: (layout: Layout) => void;
 	close: (index: number) => void;
 	resize: (axis: SplitAxis, ratio: number) => void;
@@ -71,6 +73,7 @@ export const PageSwitch = memo(function PageSwitch({
 	hasDetails,
 	rightOpen,
 	onInboxSession,
+	inboxDetailsSlot,
 	show,
 	close,
 	resize,
@@ -89,7 +92,7 @@ export const PageSwitch = memo(function PageSwitch({
 		case "settings":
 			return <SettingsPage section={shown.section} cwd={workspace} workspaces={workspaces} onPickWorkspace={pickWorkspace} workspaceList={workspaceList} trustedProjects={trustedProjects} />;
 		case "inbox":
-			return <InboxPage inbox={inbox} hosts={visible.hosts} lastHosts={lastHosts} models={models} workspaces={workspaces} rightOpen={rightOpen} onSession={onInboxSession} toggleRight={() => toggleSidebar("right")} />;
+			return <InboxPage inbox={inbox} hosts={visible.hosts} lastHosts={lastHosts} models={models} workspaces={workspaces} rightOpen={rightOpen} onSession={onInboxSession} toggleRight={() => toggleSidebar("right")} detailsSlot={inboxDetailsSlot} />;
 		case "board":
 			return <BoardPage hosts={hosts} connected={connected} rosterError={rosterError} />;
 		case "pull-requests":

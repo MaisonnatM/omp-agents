@@ -1,5 +1,6 @@
 import { cn } from "@/lib/utils";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import type { LiveView, RosterHost, View } from "../src/shared/sessions";
 import { SidebarInset, SidebarProvider, type SidebarSide } from "@/components/ui/sidebar";
 import { errorText } from "../src/json";
@@ -104,6 +105,8 @@ export function App() {
 	const address = page ? hashForPage(page) : hashForLayout(layout);
 	// The session the Inbox reader has open, whose details the right sidebar shows while the Inbox is the page.
 	const [inboxSession, setInboxSession] = useState<RosterHost | null>(null);
+	// Where the Inbox page holds the right sidebar, under its header, so the sidebar sits in the page's content rather than beside it.
+	const [inboxDetailsSlot, setInboxDetailsSlot] = useState<HTMLElement | null>(null);
 	const inboxHost = page?.kind === "inbox" ? inboxSession : null;
 	const inboxView = useMemo((): LiveView | null => (inboxHost ? { kind: "live", instanceId: inboxHost.instanceId, agentId: null } : null), [inboxHost?.instanceId]);
 	/** The view whose details the right sidebar shows: the Inbox's open session, else the focused pane's; other pages have none, and neither do side-by-side panes, which leave no single view to follow. */
@@ -280,7 +283,7 @@ export function App() {
 									/>
 								</DashboardSidebar>
 								<WindowHeader className="[grid-area:header]" usage={state.usage} />
-								<SidebarInset className={cn("inset-panel [grid-area:page] group-has-[#sessions-sidebar[inert]]/window:ml-1.5", detailsView && sidebars.panels.right.open && !sidebars.panels.right.floating && "rounded-r-none border-r-0")}>
+								<SidebarInset className={cn("inset-panel [grid-area:page] group-has-[#sessions-sidebar[inert]]/window:ml-1.5", detailsView && !inboxHost && sidebars.panels.right.open && !sidebars.panels.right.floating && "rounded-r-none border-r-0")}>
 									<div ref={pageArea} className="flex min-h-0 flex-1">
 										{listPage && placement?.at === "column" && (
 											<PageListColumn label={pageListLabel(listPage)} max={placement.max}>
@@ -318,6 +321,7 @@ export function App() {
 																	hasDetails={detailsView !== null}
 																	rightOpen={sidebars.panels.right.open}
 																	onInboxSession={setInboxSession}
+																	inboxDetailsSlot={setInboxDetailsSlot}
 																	show={show}
 																	close={close}
 																	resize={resize}
@@ -342,8 +346,8 @@ export function App() {
 									</div>
 									<TerminalPanel panel={terminal} cwd={focused.workDir ?? workspace ?? "~"} />
 								</SidebarInset>
-								{detailsView && (
-									<DashboardSidebar side="right" className="[grid-area:details]" panel={sidebars.panels.right} onResize={width => sidebars.resize("right", width)} onToggle={() => toggleSidebar("right")} address={address}>
+								{detailsView && ((node: ReactNode) => (inboxHost && inboxDetailsSlot ? createPortal(node, inboxDetailsSlot) : node))(
+									<DashboardSidebar side="right" className={inboxHost ? undefined : "[grid-area:details]"} panel={sidebars.panels.right} onResize={width => sidebars.resize("right", width)} onToggle={() => toggleSidebar("right")} address={address}>
 										<Plans value={state.usage?.plans ?? NO_PLANS}>
 											<ActivityVisibility.Provider value={display.activityVisibility}>
 												<ToolsExpanded value={display.toolsExpanded}>
