@@ -72,12 +72,16 @@ const REVIEWER_STATE: Record<ReviewerState, [string, (login: string) => string]>
 	requested: ["bg-warning", login => `Waiting on a review from ${login}`],
 };
 
-/** The reviewers' pictures, each marked with where they stand; past `max`, a `+N` names the rest in its tooltip. */
+/**
+ * The reviewers' pictures, each marked with where they stand; past `max`, a `+N` names the rest in its tooltip. Each
+ * picture overlaps the one before it from its left edge, and the right padding holds the last one's corner dot, so a
+ * button that clips its content keeps every picture whole.
+ */
 export function Reviewers({ reviewers, max = Infinity }: { reviewers: Reviewer[]; max?: number }) {
 	if (reviewers.length === 0) return null;
 	const rest = reviewers.slice(max);
 	return (
-		<span className="flex items-center -space-x-1">
+		<span className="flex items-center pr-0.5 *:not-first:-ml-1">
 			{reviewers.slice(0, max).map(reviewer => {
 				const [dot, says] = REVIEWER_STATE[reviewer.state];
 				return <Avatar key={reviewer.login} person={reviewer} label={says(reviewer.login)} dot={dot} />;
