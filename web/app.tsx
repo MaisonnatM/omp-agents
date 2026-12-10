@@ -1,6 +1,6 @@
 import { cn } from "@/lib/utils";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { View } from "../src/shared/sessions";
+import type { LiveView, RosterHost, View } from "../src/shared/sessions";
 import { SidebarInset, SidebarProvider, type SidebarSide } from "@/components/ui/sidebar";
 import { errorText } from "../src/json";
 import { AppSidebar } from "./components/app-sidebar";
@@ -102,8 +102,13 @@ export function App() {
 	const { row, showTab } = useSidebarTab({ page, absentTabs, layout, latestSession: sessions.latest, navigate, show });
 	const maximized = layout.maximized && !page;
 	const address = page ? hashForPage(page) : hashForLayout(layout);
-	/** The view whose details the right sidebar shows; a page has none, and neither do side-by-side panes, which leave no single view to follow. */
-	const detailsView = page || (layout.panes.length > 1 && !maximized) ? null : focused.view;
+	// The session the Inbox reader has open, whose details the right sidebar shows while the Inbox is the page.
+	const [inboxSession, setInboxSession] = useState<RosterHost | null>(null);
+	const inboxHost = page?.kind === "inbox" ? inboxSession : null;
+	const inboxView = useMemo((): LiveView | null => (inboxHost ? { kind: "live", instanceId: inboxHost.instanceId, agentId: null } : null), [inboxHost?.instanceId]);
+	/** The view whose details the right sidebar shows: the Inbox's open session, else the focused pane's; other pages have none, and neither do side-by-side panes, which leave no single view to follow. */
+	const detailsView = inboxView ?? (page || (layout.panes.length > 1 && !maximized) ? null : focused.view);
+	const details = inboxHost ? { host: inboxHost, lastHost: state.lastHosts.get(inboxHost.instanceId) ?? null, cwd: inboxHost.cwd, sessionId: inboxHost.sessionId, row: inboxHost } : focused;
 	const defaultWorkspace = defaultCwd(focused.view, visible.hosts, visible.past, windowScope);
 	// The live rows of the sessions list, whose order ending a session moves its panes along.
 	const listedHosts = sessions.listed.flatMap(view => (view.kind === "live" ? view.instanceId : []));
@@ -312,6 +317,7 @@ export function App() {
 																	maximized={maximized}
 																	hasDetails={detailsView !== null}
 																	rightOpen={sidebars.panels.right.open}
+																	onInboxSession={setInboxSession}
 																	show={show}
 																	close={close}
 																	resize={resize}
@@ -345,13 +351,13 @@ export function App() {
 														<SessionDetails
 															key={hashForView(detailsView)}
 															view={detailsView}
-															working={detailsView.kind === "live" && subjectOf(detailsView, focused.host ?? null, focused.lastHost).working}
-															cwd={focused.cwd ?? null}
+															working={detailsView.kind === "live" && subjectOf(detailsView, details.host ?? null, details.lastHost).working}
+															cwd={details.cwd ?? null}
 															hosts={visible.hosts}
-															sessionId={focused.sessionId}
-															host={focused.host ?? null}
-															lastHost={focused.lastHost}
-															row={focused.row ?? null}
+															sessionId={details.sessionId}
+															host={details.host ?? null}
+															lastHost={details.lastHost}
+															row={details.row ?? null}
 															models={(detailsView.kind === "live" && state.models.get(detailsView.instanceId)) || UNREAD}
 															workspaces={workspaces}
 														/>
