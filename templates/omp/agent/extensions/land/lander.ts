@@ -186,7 +186,8 @@ function hold(args: string[], env: NodeJS.ProcessEnv, signal?: AbortSignal): Pro
  */
 async function holdHeavySlot(env: NodeJS.ProcessEnv, signal?: AbortSignal): Promise<() => void> {
 	if (env.OMP_HEAVY_SLOT || !existsSync(HEAVY_SCRIPT)) return () => {};
-	return (await hold([HEAVY_SCRIPT, "sh", "-c", "echo slot; exec cat >/dev/null"], env, signal)).release;
+	// A person waits on a landing, so it takes the reserved slot and skips the load wait that holds back background work.
+	return (await hold([HEAVY_SCRIPT, "sh", "-c", "echo slot; exec cat >/dev/null"], { ...env, OMP_HEAVY_PRIORITY: "foreground" }, signal)).release;
 }
 
 /**

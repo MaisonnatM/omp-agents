@@ -37,6 +37,7 @@ export default function landTool(pi: ExtensionAPI) {
 			if (!parsed.success) return { content: [{ type: "text", text: "Invalid land input: give a divergence string, and optionally a path string and a priority boolean." }], isError: true };
 			if (ctx.agent.kind === "sub") return { content: [{ type: "text", text: "A subagent commits and reports; the session that started it lands." }], isError: true };
 			const steps: string[] = [];
+			const started = Date.now();
 			const result = await land({
 				cwd: resolve(ctx.cwd, parsed.data.path ?? "."),
 				divergence: parsed.data.divergence,
@@ -45,7 +46,8 @@ export default function landTool(pi: ExtensionAPI) {
 				signal,
 				priority: parsed.data.priority,
 				progress: step => {
-					steps.push(step);
+					const seconds = Math.round((Date.now() - started) / 1000);
+					steps.push(`[${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}] ${step}`);
 					onUpdate?.({ content: [{ type: "text", text: steps.join("\n") }] });
 				},
 			});

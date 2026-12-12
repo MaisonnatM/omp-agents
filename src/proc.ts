@@ -139,11 +139,14 @@ const TASKPOLICY = "/usr/sbin/taskpolicy";
 
 /**
  * Deletes the tree at `path`, as `rm -rf` does, and settles once it is gone; a missing `path` is not an error. On macOS it
- * runs as a background-priority `rm`, so a checkout's hundred thousand files never load the server's own threads.
+ * runs as a background-priority `rm`, so a checkout's hundred thousand files never load the server's own threads;
+ * OMP_HEAVY_QOS=default runs that `rm` at normal priority, as it does heavy.py's commands, since a background one can
+ * wait for minutes while the CPUs are busy.
  */
 export async function removeTree(path: string): Promise<void> {
 	if (process.platform !== "darwin" || !existsSync(TASKPOLICY)) return rm(path, { recursive: true, force: true });
-	await runChecked([TASKPOLICY, "-b", "/bin/rm", "-rf", "--", path]);
+	const rmArgv = ["/bin/rm", "-rf", "--", path];
+	await runChecked(process.env.OMP_HEAVY_QOS === "default" ? rmArgv : [TASKPOLICY, "-b", ...rmArgv]);
 }
 
 /**

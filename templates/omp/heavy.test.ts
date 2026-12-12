@@ -6,8 +6,8 @@ import { dirname, join } from "node:path";
 const HEAVY = join(import.meta.dir, "agent", "scripts", "heavy.py");
 const dirs: string[] = [];
 
-// The tests that run heavy.py spawn several python3 and npx processes: bun's default 5 s per test fails them on a
-// busy computer. The land check runs with the same 20 s.
+// The tests that run heavy.py spawn several python3 processes: bun's default 5 s per test fails them on a busy
+// computer. The land check runs with the same 20 s.
 setDefaultTimeout(20_000);
 
 afterEach(() => {
@@ -22,7 +22,10 @@ function scratch(): string {
 	return dir;
 }
 
-/** The environment of a top-level heavy command whose slots live in `dir`, at the load `dir/load` holds. */
+/**
+ * The environment of a top-level heavy command whose slots live in `dir`, at the load `dir/load` holds. Its command
+ * runs at normal priority: one at background priority waits for minutes while the CPUs are busy, as under a land check.
+ */
 function heavyEnv(dir: string, slots: number, extra: Record<string, string> = {}): Record<string, string | undefined> {
 	return {
 		...process.env,
@@ -32,7 +35,7 @@ function heavyEnv(dir: string, slots: number, extra: Record<string, string> = {}
 		OMP_HEAVY_LOAD_FILE: join(dir, "load"),
 		OMP_HEAVY_SWAPIN_FILE: join(dir, "swapins"),
 		OMP_HEAVY_PRIORITY: "",
-		OMP_HEAVY_QOS: "",
+		OMP_HEAVY_QOS: "default",
 		...extra,
 	};
 }
@@ -116,11 +119,14 @@ test("while macOS reads pages back from swap, memory allows one of two slots and
 test("a command of a session a dashboard window shows runs as foreground, unless OMP_HEAVY_PRIORITY says otherwise", () => {
 	const dir = scratch();
 	writeFileSync(join(dir, "focused-4000"), "other\nshown\n");
-	const foreground = (env: Record<string, string>) => python("is_foreground(data)", dir, { OMP_HEAVY_PRIORITY: "", ...env });
-	expect(foreground({ PI_SESSION_ID: "shown" })).toBe(true);
-	expect(foreground({ PI_SESSION_ID: "unseen" })).toBe(false);
-	expect(foreground({ PI_SESSION_ID: "shown", OMP_HEAVY_PRIORITY: "background" })).toBe(false);
-	expect(foreground({ PI_SESSION_ID: "unseen", OMP_HEAVY_PRIORITY: "foreground" })).toBe(true);
+	// One python3 reads every case, setting each one's environment in turn.
+	const cases = [
+		{ PI_SESSION_ID: "shown", OMP_HEAVY_PRIORITY: "" },
+		{ PI_SESSION_ID: "unseen", OMP_HEAVY_PRIORITY: "" },
+		{ PI_SESSION_ID: "shown", OMP_HEAVY_PRIORITY: "background" },
+		{ PI_SESSION_ID: "unseen", OMP_HEAVY_PRIORITY: "foreground" },
+	];
+	expect(python("[os.environ.update(env) or is_foreground(data['dir']) for env in data['cases']]", { dir, cases })).toEqual([true, false, false, true]);
 });
 
 /** Resolves once the command prints `started`, so the next one is spawned while it holds its slot. */
@@ -175,19 +181,20 @@ test("a heavy command waits while another holds the only slot, names it, and kee
 	expect(await new Response(holder.stderr).text()).toBe("");
 });
 
-/** Runs `args` through heavy.py and returns what the command reports as its macOS background state, 1 for background. */
+/** Runs `args` through heavy.py at the priority it picks and returns what the command reports as its macOS background state, 1 for background. */
 async function darwinBackground(args: string[], extra: Record<string, string> = {}): Promise<string> {
-	const child = Bun.spawn(["python3", HEAVY, ...args], { env: heavyEnv(scratch(), 1, extra), stdout: "pipe" });
+	const child = Bun.spawn(["python3", HEAVY, ...args], { env: heavyEnv(scratch(), 1, { OMP_HEAVY_QOS: "", ...extra }), stdout: "pipe" });
 	expect(await child.exited).toBe(0);
 	return (await new Response(child.stdout).text()).trim();
 }
 
-const PROBE = `python3 -c 'import os; print(os.getpriority(os.PRIO_DARWIN_PROCESS, 0))'`;
+const PROBE = `python3 -S -c 'import os; print(os.getpriority(os.PRIO_DARWIN_PROCESS, 0))'`;
 
 test.if(process.platform === "darwin")("on macOS a heavy command runs at background priority, and its nested commands too", async () => {
 	expect(await darwinBackground([PROBE])).toBe("1");
 	expect(await darwinBackground([`python3 '${HEAVY}' ${PROBE.replaceAll("'", "\"")}`])).toBe("1");
-});
+	// Background priority is the behavior under test, so a busy computer starves these commands for as long as it stays busy.
+}, 120_000);
 
 test.if(process.platform === "darwin")("OMP_HEAVY_QOS=default and a git command keep normal priority", async () => {
 	expect(await darwinBackground([PROBE], { OMP_HEAVY_QOS: "default" })).toBe("0");
@@ -200,7 +207,8 @@ test.if(process.platform === "darwin")("a vitest command runs at utility priorit
 
 /**
  * A project whose fake `vitest` fails `files` when run on all of them, writing vitest's results cache as it goes,
- * and run on one file exits with the status `alone` holds for it.
+ * and run on one file exits with the status `alone` holds for it. Its fake `npx` runs the project's own bin, as npx
+ * does, without npm's startup, which takes seconds on a busy computer.
  */
 function vitestProject(files: string[], alone: Record<string, number>): string {
 	const dir = scratch();
@@ -218,11 +226,13 @@ json.dump({"version": 1, "projects": {"dom": {"files": results}}}, open("node_mo
 sys.exit(1)
 `;
 	writeFileSync(join(bin, "vitest"), fake, { mode: 0o755 });
+	writeFileSync(join(bin, "npx"), `#!/bin/sh\nname=$1\nshift\nexec "node_modules/.bin/$name" "$@"\n`, { mode: 0o755 });
 	return dir;
 }
 
 async function heavyVitest(dir: string): Promise<{ status: number; stderr: string }> {
-	const child = Bun.spawn(["python3", HEAVY, "npx vitest run all"], { cwd: dir, env: heavyEnv(dir, 1), stderr: "pipe" });
+	const env = heavyEnv(dir, 1, { PATH: `${join(dir, "node_modules", ".bin")}:${process.env.PATH}` });
+	const child = Bun.spawn(["python3", HEAVY, "npx vitest run all"], { cwd: dir, env, stderr: "pipe" });
 	const status = await child.exited;
 	return { status, stderr: await new Response(child.stderr).text() };
 }
