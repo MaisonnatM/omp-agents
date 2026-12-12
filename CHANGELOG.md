@@ -5,6 +5,8 @@ The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-12-12
 
+- Landings no longer wait behind background work when the computer is busy: a landing now takes the slot kept for work someone waits on, and each step it shows says how long into the landing it started. The Resources page also stops listing waits whose command ended long ago.
+- Fixed: the full test run of a landing no longer fails on worktree, sandbox, and heavy-slot tests that only ran out of time because the computer was busy.
 - Fixed: a session whose summary of earlier work mentioned a database password no longer fails on every message after you reopen it, with "compaction block content does not match its signature". Removing the password now makes the reopened session read that summary as plain text.
 - Fixed: a session no longer stays stuck when its agent asks with swipe cards, or with a form that has nothing to fill. Each card is now a question with its two answers, and a form with nothing to fill asks you to continue.
 - The question card now shows the text an agent writes around a form's questions, such as its explanation or a list of options, under each question, and the pictures on your computer that the form shows, as thumbnails that open large.

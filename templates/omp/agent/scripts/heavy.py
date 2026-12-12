@@ -193,6 +193,7 @@ def acquire(directory: str, slots: int, label: str, foreground: bool) -> tuple[i
     os.makedirs(directory, exist_ok=True)
     # os.open descriptors are not inherited by the command, so only this process holds the slot.
     fds = [os.open(os.path.join(directory, f"slot-{index}"), os.O_RDWR | os.O_CREAT, 0o644) for index in range(slots + 1)]
+    sweep_waits(directory)
     ceiling = None if foreground else load_ceiling()
     load_file = os.environ.get("OMP_HEAVY_LOAD_FILE")
     queued_at = None
@@ -243,6 +244,23 @@ def acquire(directory: str, slots: int, label: str, foreground: bool) -> tuple[i
                 os.unlink(wait_file)
             except OSError:
                 pass
+
+
+def sweep_waits(directory: str) -> None:
+    """Removes the wait files of waiters that ended without removing theirs, as a kill leaves them."""
+    for path in glob.glob(os.path.join(directory, "wait-*")):
+        pid = os.path.basename(path)[len("wait-"):].removesuffix(".tmp")
+        if not pid.isdigit():
+            continue
+        try:
+            os.kill(int(pid), 0)
+        except ProcessLookupError:
+            try:
+                os.unlink(path)
+            except OSError:
+                pass
+        except PermissionError:
+            pass
 
 
 def is_foreground(directory: str) -> bool:
