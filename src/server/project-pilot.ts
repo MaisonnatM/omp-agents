@@ -68,7 +68,7 @@ const NO_PROJECT: PilotStart = { ok: false, error: "No open project has that id.
  * Makes session `sessionId` project `projectId`'s Pilot with cap `maxSessions`, turns on the project's done notice, so the
  * bell says when the Pilot finished the plan, and logs `text`; `false`, changing nothing, when the list refuses the Pilot.
  */
-function setPilot(core: PilotCore, projectId: string, sessionId: string, maxSessions: number, now: number, text: string): boolean {
+function setPilot(core: Pick<PilotCore, "apply">, projectId: string, sessionId: string, maxSessions: number, now: number, text: string): boolean {
 	if (!core.apply("projects", { op: "set-pilot", projectId, pilot: { sessionId, paused: false, maxSessions } })) return false;
 	core.apply("projects", { op: "set-notify-when-done", projectId, on: true });
 	core.apply("projects", { op: "log", projectId, at: new Date(now).toISOString(), text });
@@ -98,7 +98,7 @@ export async function startPilot(core: PilotCore, projectId: string, now: number
  * then sends it the Pilot's kickoff, resuming it when it ended; when it cannot be told, the project's Pilot goes back to
  * the one before, and the project logs why. A Pilot before it runs on until it ends.
  */
-export async function makePilot(core: PilotCore, projectId: string, sessionId: string, now: number): Promise<PilotStart> {
+export async function makePilot(core: Pick<PilotCore, "value" | "apply" | "promptSession">, projectId: string, sessionId: string, now: number): Promise<PilotStart> {
 	const project = openProjects(core.value("projects")).find(each => each.id === projectId);
 	if (!project) return NO_PROJECT;
 	if (!project.sessionIds.includes(sessionId)) return { ok: false, error: "That session is not in the project." };
