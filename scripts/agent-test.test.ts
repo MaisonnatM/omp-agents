@@ -14,8 +14,8 @@ function project(files: Record<string, string>): string {
 	return dir;
 }
 
-function run(dir: string, ...args: string[]): { lines: string[]; exitCode: number } {
-	const done = Bun.spawnSync([process.execPath, SCRIPT, ...args], { cwd: dir, stdout: "pipe", stderr: "pipe" });
+function run(dir: string, args: string[] = [], env: Record<string, string> = {}): { lines: string[]; exitCode: number } {
+	const done = Bun.spawnSync([process.execPath, SCRIPT, ...args], { cwd: dir, env: { ...process.env, ...env }, stdout: "pipe", stderr: "pipe" });
 	return { lines: done.stdout.toString().trimEnd().split("\n"), exitCode: done.exitCode };
 }
 
@@ -45,14 +45,15 @@ describe("bun run test:agent", () => {
 	});
 
 	test("passes its arguments to bun test and exits 0 when every test passes", () => {
-		const { lines, exitCode } = run(project({ "pass.test.ts": PASSING, "fail.test.ts": FAILING }), "pass.test.ts");
+		const { lines, exitCode } = run(project({ "pass.test.ts": PASSING, "fail.test.ts": FAILING }), ["pass.test.ts"]);
 		expect(exitCode).toBe(0);
 		expect(lines).toHaveLength(1);
 		expect(lines[0]).toMatch(/^PASS 1 FAIL 0 SKIP 1 \(\d+\.\ds\)$/);
 	});
 
-	test("reports a test file that throws while loading", () => {
-		const { lines, exitCode } = run(project({ "load.test.ts": 'throw new Error("load boom");\n' }));
+	// Run by an agent, Bun prints no GitHub Actions command, so the agents' variables are emptied.
+	test.each(["", "true"])("reports a test file that throws while loading, with GITHUB_ACTIONS=%p", (actions) => {
+		const { lines, exitCode } = run(project({ "load.test.ts": 'throw new Error("load boom");\n' }), [], { GITHUB_ACTIONS: actions, CLAUDECODE: "", AGENT: "", REPL_ID: "" });
 		expect(exitCode).toBe(1);
 		expect(lines.slice(1)).toEqual(["ERROR load.test.ts > (unhandled error between tests) > load boom"]);
 	});

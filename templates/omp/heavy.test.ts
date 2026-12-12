@@ -110,7 +110,8 @@ test("while memory allows fewer slots a command waits for those and says why, an
 	]);
 });
 
-test("while macOS reads pages back from swap, memory allows one of two slots and says why", () => {
+// Elsewhere heavy.py cannot read the memory pressure, so it opens every slot.
+test.if(process.platform === "darwin")("while macOS reads pages back from swap, memory allows one of two slots and says why", () => {
 	const dir = scratch();
 	writeFileSync(join(dir, "swapins"), "1600");
 	expect(python("memory_slots(2)", null, { OMP_HEAVY_SWAPIN_FILE: join(dir, "swapins") })).toEqual([1, "swapping, 1600 pages a second read back from swap", "warn"]);
