@@ -9,12 +9,12 @@ function setup() {
 		reach: async sessionId => {
 			if (sessionId !== "s-old" && !live[sessionId]) throw new Error("Cannot resume the session: this session's file is not known.");
 			live[sessionId] ??= "i2";
-			return { instanceId: live[sessionId]!, sessionId, prompt: async (_agent, text) => void sent.push(`${sessionId}: ${text}`) };
+			return { instanceId: live[sessionId]!, sessionId, prompt: async (_agent, text, _images, delivery) => void sent.push(`${sessionId} (${delivery}): ${text}`) };
 		},
 		past: () => [{ sessionId: "s-old", title: "Old importer" }, { sessionId: "s-a", title: "Twin" }, { sessionId: "s-b", title: "Twin" }, { sessionId: "s-c", title: null }],
 	});
-	const call = (session: string, prompt: string | null) =>
-		resumes.join("i1").rpc.tools[0]!.execute({ session, prompt }, { toolCallId: "c1", signal: new AbortController().signal });
+	const call = (session: string, prompt: string | null, interrupt?: boolean) =>
+		resumes.join("i1").rpc.tools[0]!.execute({ session, prompt, ...(interrupt === undefined ? {} : { interrupt }) }, { toolCallId: "c1", signal: new AbortController().signal });
 	return { call, sent, live };
 }
 
@@ -23,7 +23,14 @@ describe("the resume_session tool", () => {
 		const { call, sent, live } = setup();
 		expect(await call(" s-old ", "Rebase on main")).toBe("Session s-old runs in the dashboard and got your message; link it as [the session](#session/s-old).");
 		expect(live["s-old"]).toBe("i2");
-		expect(sent).toEqual(["s-old: Rebase on main"]);
+		expect(sent).toEqual(["s-old (followUp): Rebase on main"]);
+	});
+
+	test("delivers an interrupting message into the session's running turn instead of queueing it", async () => {
+		const { call, sent } = setup();
+		await call("s-old", "Stop, the API changed", true);
+		await call("s-old", "Then rebase", false);
+		expect(sent).toEqual(["s-old (steer): Stop, the API changed", "s-old (followUp): Then rebase"]);
 	});
 
 	test("finds a past session by its exact title, in any case, and refuses a title two sessions share", async () => {

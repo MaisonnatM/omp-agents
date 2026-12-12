@@ -85,6 +85,7 @@ import { SessionRoutines } from "./session-routines";
 import { sessionReach } from "./session-reach";
 import { ProjectPilots } from "./project-pilot";
 import { PilotEnds } from "./pilot-ends";
+import { PilotClaims } from "./pilot-claims";
 import { PullRequestFollowers } from "./pull-request-followers";
 import { SessionMoves } from "./session-moves";
 import { SessionResumes } from "./session-resumes";
@@ -153,11 +154,8 @@ export class Dashboard {
 		now: Date.now,
 	});
 	readonly #waits = new SessionWaits({ hosts: () => this.#sessions.rows(this.#files.factsOf), reply: sessionId => this.#sessions.lastReply(sessionId, this.#files.pathOf), forkOf: this.#files.forkOf });
-	readonly #followUps = new SessionFollowUps({
-		hosts: () => this.#sessions.rows(this.#files.factsOf),
-		schedule: change => this.#lists.apply("scheduled", change),
-		now: Date.now,
-	});
+	readonly #followUps = new SessionFollowUps({ hosts: () => this.#sessions.rows(this.#files.factsOf), schedule: change => this.#lists.apply("scheduled", change), now: Date.now });
+	readonly #pilotClaims = new PilotClaims({ sessionIdOf: instanceId => this.#sessions.started(instanceId)?.sessionId, running: () => this.#sessions.sessionIds(), core: { value: () => this.#modules.projects.value, apply: (_id, change) => this.#saveModule("projects", change), promptSession: (sessionId, text) => this.#reach.prompt(sessionId, text) } });
 	readonly #routineTools = new SessionRoutines({
 		hosts: () => this.#sessions.rows(this.#files.factsOf),
 		workspaceOf: cwd => this.#files.facts.placement.workspaceOf(cwd, worktreeAt),
@@ -692,7 +690,7 @@ export class Dashboard {
 		this.#activity.prune(Date.now() - ACTIVITY_KEPT_DAYS * DAY_MS);
 	}
 
-	/** How `request` joins the server as session `instanceId`: as a Review session or plain; any loads what the modules the user left on join with, and can wait on another session, resume a past one, move itself, schedule follow-ups to itself, and keep its Workspace's routines. */
+	/** How `request` joins the server as session `instanceId`: as a Review session or plain; any loads what the modules the user left on join with, and can wait on another session, resume a past one, move itself, become its project's Pilot, schedule follow-ups to itself, and keep its Workspace's routines. */
 	#joinFor(request: StartRequest, instanceId: string): SessionJoin {
 		return joinAll([
 			this.#reviewDrafts.join(request),
@@ -701,6 +699,7 @@ export class Dashboard {
 			this.#resumes.join(instanceId),
 			this.#starts.join(instanceId),
 			this.#pilotEnds.join(instanceId),
+			this.#pilotClaims.join(instanceId),
 			this.#followUps.join(instanceId),
 			this.#routineTools.join(instanceId),
 			this.#prFollowers.watches.join(instanceId),

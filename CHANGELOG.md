@@ -5,6 +5,8 @@ The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-12-12
 
+- A session in a project can now make itself the project's Pilot when you ask it to, or when no Pilot session runs, and then drives the plan as a Pilot you start from the project page does.
+- A session can now interrupt another one with a message: instead of waiting for the other session's turn to end, the message reaches it right after its current step, as one you type while it works.
 - Landings no longer wait behind background work when the computer is busy: a landing now takes the slot kept for work someone waits on, and each step it shows says how long into the landing it started. The Resources page also stops listing waits whose command ended long ago.
 - Fixed: the full test run of a landing no longer fails on worktree, sandbox, and heavy-slot tests that only ran out of time because the computer was busy.
 - Fixed: a session whose summary of earlier work mentioned a database password no longer fails on every message after you reopen it, with "compaction block content does not match its signature". Removing the password now makes the reopened session read that summary as plain text.
