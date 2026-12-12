@@ -188,12 +188,13 @@ async function darwinBackground(args: string[], extra: Record<string, string> = 
 	return (await new Response(child.stdout).text()).trim();
 }
 
-const PROBE = `python3 -c 'import os; print(os.getpriority(os.PRIO_DARWIN_PROCESS, 0))'`;
+const PROBE = `python3 -S -c 'import os; print(os.getpriority(os.PRIO_DARWIN_PROCESS, 0))'`;
 
 test.if(process.platform === "darwin")("on macOS a heavy command runs at background priority, and its nested commands too", async () => {
 	expect(await darwinBackground([PROBE])).toBe("1");
 	expect(await darwinBackground([`python3 '${HEAVY}' ${PROBE.replaceAll("'", "\"")}`])).toBe("1");
-});
+	// Background priority is the behavior under test, so a busy computer starves these commands for as long as it stays busy.
+}, 120_000);
 
 test.if(process.platform === "darwin")("OMP_HEAVY_QOS=default and a git command keep normal priority", async () => {
 	expect(await darwinBackground([PROBE], { OMP_HEAVY_QOS: "default" })).toBe("0");
