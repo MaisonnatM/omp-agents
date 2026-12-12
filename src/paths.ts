@@ -4,6 +4,7 @@ import { join, resolve } from "node:path";
 import { portFromEnv } from "./server/address";
 import { displayPathIn, GENERAL_DISPLAY, type Workspace } from "./shared/workspaces";
 import { SERVER_LOCK } from "../templates/omp/agent/extensions/ship/status-source";
+import { nativePath } from "./shared/any-path";
 
 export const HOME = homedir();
 
@@ -109,7 +110,7 @@ export const foldCheckpointsDb = join(dataDir, "fold-checkpoints.db");
 export const serverLockFile = join(configDir, SERVER_LOCK);
 
 /** `path` with a leading `~` or `~/` read as the home directory; any other path unchanged. */
-export const expandHome = (path: string): string => (path === "~" || path.startsWith("~/") ? join(HOME, path.slice(1)) : path);
+export const expandHome = (path: string): string => (path === "~" || path.startsWith("~/") || (process.platform === "win32" && path.startsWith("~\\")) ? join(HOME, path.slice(1)) : path);
 
 /** `path` with the home directory shortened to `~`. */
 export const displayPath = (path: string): string => displayPathIn(path, HOME);
@@ -118,7 +119,7 @@ export const displayPath = (path: string): string => displayPathIn(path, HOME);
 export const workspaceFor = (cwd: string): Workspace => ({ cwd, cwdDisplay: displayPath(cwd) });
 
 /** The absolute path `input` names (absolute, `~`-relative, or relative to the home directory), without checking that it exists. */
-export const absoluteDir = (input: string): string => resolve(HOME, expandHome(input.trim()));
+export const absoluteDir = (input: string): string => nativePath(resolve(HOME, expandHome(input.trim())));
 
 /** {@link directoryOf} after creating the directory `input` names, with any parent it lacks; `null` when it cannot be one. */
 export async function createdDirectoryOf(input: string): Promise<string | null> {

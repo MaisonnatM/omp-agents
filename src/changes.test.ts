@@ -2,6 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { appendFileSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { displayPath } from "./paths";
 import { listChanges, readChangedFile, type SessionPlace } from "./changes";
 import type { CheckoutReads } from "./git";
 import { runChecked } from "./proc";
@@ -62,7 +63,7 @@ describe("listChanges", () => {
 			{ path: "new.ts", status: "untracked", added: 2, removed: 0, session: false },
 			// A relative path resolves against the session's cwd: an edit git sees no change in still lists.
 			{ path: "notes.md", status: null, added: null, removed: null, session: true },
-			{ path: outside, status: null, added: null, removed: null, session: true },
+			{ path: displayPath(outside), status: null, added: null, removed: null, session: true },
 		]);
 	});
 
@@ -74,7 +75,7 @@ describe("listChanges", () => {
 		writeFileSync(at.file, `${JSON.stringify({ type: "session", cwd: root })}\n`);
 		const paths = (await listChanges(at)).files.map(file => file.path);
 		expect(paths).not.toContain("later.ts");
-		expect(paths).not.toContain(outside);
+		expect(paths).not.toContain(displayPath(outside));
 	});
 
 	test("a repository with no commit yet lists its files against the empty tree", async () => {
@@ -134,7 +135,7 @@ describe("readChangedFile", () => {
 
 	test("shows a file git does not compare whole, as unchanged lines", async () => {
 		const { place: at, outside } = await place();
-		expect(await readChangedFile(at, outside)).toEqual({ path: outside, rows: [{ sign: " ", old: 1, new: 1, text: "note" }], note: null });
+		expect(await readChangedFile(at, displayPath(outside))).toEqual({ path: displayPath(outside), rows: [{ sign: " ", old: 1, new: 1, text: "note" }], note: null });
 	});
 });
 

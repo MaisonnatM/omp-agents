@@ -3,6 +3,8 @@ import type { Subprocess } from "bun";
 import { displayPath } from "./paths";
 import { childEnv } from "./proc";
 import type { TerminalInfo } from "./shared/terminals";
+import { WinJob } from "./winproc";
+import { terminalCommand } from "./shell";
 
 /** How much of a shell's output a page that attaches later, such as after a reload, gets replayed. */
 export const SCROLLBACK_BYTES = 1024 * 1024;
@@ -37,6 +39,9 @@ export class Terminal {
 	#state: { kind: "running"; listeners: Set<TerminalListener> } | { kind: "exited"; code: number | null } = { kind: "running", listeners: new Set() };
 	readonly #scrollback = new Scrollback(SCROLLBACK_BYTES);
 	readonly #proc: Subprocess;
+	/** The shell and what it started, which Windows hangs up on no other way. */
+	readonly #job: WinJob | null;
+	#hungUp = false;
 
 	constructor(
 		readonly cwd: string,
@@ -44,7 +49,7 @@ export class Terminal {
 		onExit: (terminal: Terminal) => void,
 	) {
 		const env = childEnv({ TERM: "xterm-256color", COLORTERM: "truecolor", TERM_PROGRAM: "omp-agents" });
-		this.#proc = Bun.spawn([process.env.SHELL || "/bin/sh", "-l"], {
+		this.#proc = Bun.spawn(terminalCommand(), {
 			cwd,
 			env,
 			terminal: {
@@ -57,9 +62,12 @@ export class Terminal {
 				exit: terminal => terminal.close(),
 			},
 		});
+		this.#job = process.platform === "win32" ? new WinJob(this.#proc.pid) : null;
 		void this.#proc.exited.then(() => {
+			this.#job?.close();
 			const running = this.#state;
-			const code = this.#proc.exitCode;
+			// A job's end gives an exit code, where a hang-up elsewhere is a signal.
+			const code = this.#hungUp ? null : this.#proc.exitCode;
 			this.#state = { kind: "exited", code };
 			if (running.kind === "running") for (const listener of running.listeners) listener.exit(code);
 			onExit(this);
@@ -92,7 +100,9 @@ export class Terminal {
 
 	/** Hangs up on the shell, as closing a terminal window does. */
 	kill(): void {
-		this.#proc.kill("SIGHUP");
+		this.#hungUp = this.#job !== null;
+		if (this.#job) this.#job.stop();
+		else this.#proc.kill("SIGHUP");
 	}
 }
 

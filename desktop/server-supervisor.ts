@@ -64,10 +64,11 @@ function timer(ms: number, done: () => void): () => void {
 	return () => clearTimeout(id);
 }
 
-/** SIGTERM, then SIGKILL once {@link STOP_TIMEOUT_MS} passed without an exit. */
+/** SIGTERM, or on Windows, where that kills at once, the end of its stdin, which stops it the same way; then SIGKILL once {@link STOP_TIMEOUT_MS} passed without an exit. */
 function stopChild(child: ChildProcess): void {
 	if (child.exitCode !== null || child.signalCode !== null) return;
-	child.kill("SIGTERM");
+	if (process.platform === "win32") child.stdin?.end();
+	else child.kill("SIGTERM");
 	const kill = setTimeout(() => child.kill("SIGKILL"), STOP_TIMEOUT_MS);
 	kill.unref();
 	child.once("exit", () => clearTimeout(kill));

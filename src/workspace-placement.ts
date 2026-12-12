@@ -5,6 +5,7 @@
  * so it never lists as a workspace of its own; one still gone after that never lists at all. A directory of the home folder outside
  * every repository, such as `~` or `~/tmp`, counts in the General workspace until a main checkout claims it.
  */
+import { isInside } from "./shared/any-path";
 import { existsSync } from "node:fs";
 import { access } from "node:fs/promises";
 import { basename, dirname } from "node:path";
@@ -159,7 +160,7 @@ export class WorkspacePlacement {
 	/** The General workspace for `cwd`, a directory still there outside every repository: one of the home folder's, not in an app's data. */
 	#generalFor(cwd: string): Workspace | null {
 		const { home, general } = this.#general;
-		const inHome = cwd === home || cwd.startsWith(`${home}/`);
+		const inHome = cwd === home || isInside(cwd, home);
 		return general !== null && cwd !== general.cwd && inHome && !inAppData(cwd) ? general : null;
 	}
 

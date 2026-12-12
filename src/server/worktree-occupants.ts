@@ -16,8 +16,8 @@ import { located, within } from "../../templates/omp/agent/extensions/shell/comm
 
 /** The `[path#tag]` line that heads each file's section of an `edit` patch. */
 const EDIT_TARGET = /^\[([^\]\n#]+)#/gm;
-/** A shell word, or the value of its `--flag=`, that names a path from the root or the home directory. */
-const ROOTED = /^(?:-[\w-]*=)?((?:\/|~\/|\$HOME\/|\$\{HOME\}\/).*)$/s;
+/** A shell word, or the value of its `--flag=`, that names a path from the root, a Windows drive, or the home directory. */
+const ROOTED = /^(?:-[\w-]*=)?((?:\/|~\/|\$HOME\/|\$\{HOME\}\/|[A-Za-z]:[\\/]).*)$/s;
 
 /**
  * The paths a tool call names, as written: its `cwd` and `path` arguments, the files an `edit` patch heads, and, through the

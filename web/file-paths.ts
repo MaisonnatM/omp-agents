@@ -3,17 +3,21 @@
  * extension `TEXT_FILE_EXTENSIONS` lists, and `GET /api/media` serves the images and videos `MEDIA_FILE_TYPES` lists.
  */
 import { isVideoExtension, MEDIA_FILE_EXTENSIONS, TEXT_FILE_EXTENSIONS } from "../src/shared/transcript";
+import { isAbsoluteDir, isWindowsPath } from "../src/shared/any-path";
 
 const EXTENSIONS = [...TEXT_FILE_EXTENSIONS, ...MEDIA_FILE_EXTENSIONS].join("|");
 const SEGMENTS = String.raw`[\w.@+~-]+(?:\/[\w.@+~-]+)*\.(?:${EXTENSIONS})`;
+/** A Windows path from its drive on; its folders may be parted either way. */
+const DRIVE_PATH = String.raw`[a-z]:[\\/]${SEGMENTS.replaceAll(String.raw`\/`, String.raw`[\\/]`)}`;
 const LINE = String.raw`(?::\d+(?:-\d+)?)?`;
 /** A path in prose: absolute or `~/` only, since a relative one would match words such as `and/or.txt`. */
-const PROSE_PATH = new RegExp(String.raw`(?<![\w~./:-])(?:~\/|\/)${SEGMENTS}${LINE}(?![\w/])`, "gi");
+const PROSE_PATH = new RegExp(String.raw`(?<![\w~./:-])(?:(?:~\/|\/)${SEGMENTS}|${DRIVE_PATH})${LINE}(?![\w/])`, "gi");
 /** An inline code span that is a path, relative ones included: `` `docs/usage.md:12` ``. */
-const CODE_PATH = new RegExp(String.raw`^(?:~\/|\.{0,2}\/)?${SEGMENTS}${LINE}$`, "i");
+const CODE_PATH = new RegExp(String.raw`^(?:(?:~\/|\.{0,2}\/)?${SEGMENTS}|${DRIVE_PATH})${LINE}$`, "i");
 const LINKED_FILE = new RegExp(String.raw`\.(${EXTENSIONS})$`, "i");
 const LINE_SUFFIX = /:\d+(?:-\d+)?$/;
-const SCHEME = /^[a-z][a-z\d+.-]*:/i;
+/** Two letters at least: one is a Windows drive. */
+const SCHEME = /^[a-z][a-z\d+.-]+:/i;
 
 /** What a file in agent text is: a text file the dialog reads, or an image or video it shows. */
 export type FileKind = "text" | "image" | "video";
@@ -29,7 +33,7 @@ export function linkedFile(href: string): { path: string; kind: FileKind } | nul
 
 /** Whether `path` is absolute or `~/`, as the transcript writes a path outside the session's directory. */
 export function isAbsolutePath(path: string): boolean {
-	return path.startsWith("/") || path.startsWith("~/");
+	return isAbsoluteDir(path) || path.startsWith("~/");
 }
 
 /**
@@ -40,10 +44,12 @@ export function absoluteFilePath(path: string, base: string | null): string | nu
 	if (isAbsolutePath(path)) return path;
 	if (base === null) return null;
 	const segments: string[] = [];
-	for (const segment of `${base}/${path}`.split("/")) {
+	const windows = isWindowsPath(base);
+	for (const segment of `${base}/${path}`.split(windows ? /[\\/]/ : "/")) {
 		if (segment === "..") segments.pop();
 		else if (segment !== "" && segment !== ".") segments.push(segment);
 	}
+	if (windows) return `${base.startsWith("\\\\") ? "\\\\" : ""}${segments.join("\\")}`;
 	return base.startsWith("~/") ? segments.join("/") : `/${segments.join("/")}`;
 }
 

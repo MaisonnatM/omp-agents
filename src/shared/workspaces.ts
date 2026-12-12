@@ -1,4 +1,5 @@
 /** The directories Settings → Workspaces adds to the ones sessions ran in, the ones it hides, and the order it puts them in. */
+import { isInside, isWindowsPath, segmentsOf } from "./any-path";
 
 /** Absolute directories, or the page's rows for them; one in both lists is hidden, and showing it offers it again as added. */
 export interface WorkspaceList<Entry = string> {
@@ -19,7 +20,7 @@ export interface Workspace {
 }
 
 /** `path` with home directory `home` shortened to `~`, as a `cwdDisplay` shows it. */
-export const displayPathIn = (path: string, home: string): string => (path === home || path.startsWith(`${home}/`) ? `~${path.slice(home.length)}` : path);
+export const displayPathIn = (path: string, home: string): string => (path === home || isInside(path, home) ? `~${isWindowsPath(home) ? path.slice(home.length).replaceAll("\\", "/") : path.slice(home.length)}` : path);
 
 export const NO_WORKSPACES: WorkspaceList = { added: [], hidden: [], order: [] };
 
@@ -33,16 +34,17 @@ export function inOrder<W extends { cwd: string }>(workspaces: readonly W[], ord
 export const GENERAL_DISPLAY = "~/code";
 
 /** A workspace's name on the page: `general` for the General workspace, else its folder's name. */
-export const workspaceName = (cwdDisplay: string): string => (cwdDisplay === GENERAL_DISPLAY ? "general" : (cwdDisplay.split("/").filter(Boolean).pop() ?? cwdDisplay));
+export const workspaceName = (cwdDisplay: string): string => (cwdDisplay === GENERAL_DISPLAY ? "general" : (segmentsOf(cwdDisplay).pop() ?? cwdDisplay));
 
 // `/var/folders` holds macOS's per-user `$TMPDIR`, where `mktemp -d` puts its directories.
 const TEMP_ROOTS = ["/tmp", "/private/tmp", "/var/folders", "/private/var/folders"];
+const WINDOWS_TEMP = /^[a-z]:\\(?:Windows|Users\\[^\\]+\\AppData\\Local)\\Temp(?:\\|$)/i;
 
 /** Whether `dir` is a temp root or under one: no picker, list, or project list offers it. */
-export const inTempDir = (dir: string): boolean => TEMP_ROOTS.some(root => dir === root || dir.startsWith(`${root}/`));
+export const inTempDir = (dir: string): boolean => WINDOWS_TEMP.test(dir) || TEMP_ROOTS.some(root => dir === root || isInside(dir, root));
 
 /** Whether `dir` is in an app's own data, a dot folder or a `Library` folder such as `~/.cache` or `~/Library`: no session there lists it as a workspace. */
-export const inAppData = (dir: string): boolean => dir.split("/").some(part => part.startsWith(".") || part === "Library");
+export const inAppData = (dir: string): boolean => segmentsOf(dir).some(part => part.startsWith(".") || part === "Library" || (part === "AppData" && isWindowsPath(dir)));
 
 /** `entries` with `entry` once, the same array when it already holds it. */
 const withEntry = (entries: string[], entry: string): string[] => (entries.includes(entry) ? entries : [...entries, entry]);

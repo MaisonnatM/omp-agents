@@ -1,3 +1,4 @@
+import { join } from "node:path";
 import { afterEach, describe, expect, mock, spyOn, test } from "bun:test";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname } from "node:path";
@@ -158,7 +159,7 @@ describe("attachToPullRequest", () => {
 
 		const argv = gh.mock.calls[0]![0];
 		const dir = dirname(argv[7]!);
-		expect(argv).toEqual(["gh", "pr", "edit", "7", "-R", "acme/app", "--attach", `${dir}/1-page.png#The sidebar #2`, "--attach", `${dir}/2-shot_1.jpg#`, "--attach", `${dir}/3-.._diagram.png.svg#Flow`]);
+		expect(argv).toEqual(["gh", "pr", "edit", "7", "-R", "acme/app", "--attach", `${join(dir!, "1-page.png")}#The sidebar #2`, "--attach", `${join(dir!, "2-shot_1.jpg")}#`, "--attach", `${join(dir!, "3-.._diagram.png.svg")}#Flow`]);
 		expect(written).toEqual(["png", "jpg", "<svg/>"]);
 		expect(existsSync(dir)).toBe(false);
 	});

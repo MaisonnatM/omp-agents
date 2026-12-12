@@ -1,2 +1,4 @@
+# Windows checkouts keep LF too: the tests, the docs checks, and shell scripts read the files as committed.
+* text=auto eol=lf
 # Branches each add lines at the top of the changelog; keep both sides instead of conflicting.
 CHANGELOG.md merge=union

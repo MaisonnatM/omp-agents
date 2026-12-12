@@ -9,8 +9,11 @@ import { OwnerLock } from "../templates/omp/agent/extensions/github/owner-lock";
 /** Where a replacement of `path` is staged: beside it, so the rename that publishes it stays on one file system. */
 const stagingFor = (path: string): string => join(dirname(path), `.${basename(path)}.${randomBytes(8).toString("hex")}.tmp`);
 
-/** Whether an account other than its owner may read or write `path`, which must exist; a secret in it may then be known. */
-export const sharedWithOthers = (path: string): boolean => (statSync(path).mode & 0o077) !== 0;
+/**
+ * Whether an account other than its owner may read or write `path`, which must exist; a secret in it may then be known.
+ * Windows has no such mode bits and reports every file as open to all; there the user's profile directory keeps others out.
+ */
+export const sharedWithOthers = (path: string): boolean => process.platform !== "win32" && (statSync(path).mode & 0o077) !== 0;
 
 /**
  * Replaces `path` with `data`, text or bytes, through a temporary file beside it, so a reader sees the old file or the

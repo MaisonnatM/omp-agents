@@ -5,6 +5,7 @@
  * decides: the idle stops, the end of a stray past its grace, and the pressure ladder. It also stops what a session that
  * left the roster leaves behind. Every automatic stop goes through it.
  */
+import { isInside } from "../shared/any-path";
 import type { KeptProcess } from "../keeper-link";
 import type { UnitSnapshot } from "../omp/module-types/processes";
 import { loadLibproc } from "../libproc";
@@ -548,7 +549,7 @@ export class SessionProcessWatch {
 }
 
 /** Whether a command that names session file `file` ran in session `own` or in one of its subagents, whose files omp keeps in a directory named after `own`. */
-const startedIn = (file: string, own: string): boolean => file === own || file.startsWith(`${own.replace(/\.jsonl$/, "")}/`);
+const startedIn = (file: string, own: string): boolean => file === own || isInside(file, own.replace(/\.jsonl$/, ""));
 
 /** What a stray's first sighting and its title are kept by: its port, keeper id, and keeper pid. */
 const strayKey = (keeper: KeptProcess): string => `${keeper.port} ${keeper.instanceId} ${keeper.keeperPid}`;

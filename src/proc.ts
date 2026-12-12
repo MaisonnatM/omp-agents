@@ -2,6 +2,8 @@
 import { existsSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { CommandError, parsedAnswer } from "../templates/omp/agent/extensions/github/command";
+import { WinJob } from "./winproc";
+import { commandShell } from "./shell";
 
 /**
  * What the server sets for itself: a dev server an agent or a terminal starts would take the dashboard's `PORT`, and
@@ -85,9 +87,13 @@ export interface ShellResult {
  */
 export async function runShell(command: string, cwd: string, opts: ShellOptions): Promise<ShellResult> {
 	opts.signal?.throwIfAborted();
-	const child = Bun.spawn(["/bin/sh", "-c", `exec 2>&1\n${command}`], { cwd, env: childEnv(opts.env), stdin: "ignore", stdout: "pipe", stderr: "ignore", detached: true });
+	const child = Bun.spawn([commandShell(), "-c", `exec 2>&1\n${command}`], { cwd, env: childEnv(opts.env), stdin: "ignore", stdout: "pipe", stderr: "ignore", detached: !WINDOWS, windowsHide: true });
+	const job = WINDOWS ? new WinJob(child.pid) : null;
+	let stopped = false;
 	// The command's own children keep the pipe open after `sh` dies, so stopping it signals its whole process group.
 	const stop = (): void => {
+		stopped = true;
+		if (job) return job.stop();
 		try {
 			process.kill(-child.pid, "SIGTERM");
 		} catch {
@@ -120,8 +126,9 @@ export async function runShell(command: string, cwd: string, opts: ShellOptions)
 		keep(decoder.decode());
 		await child.exited;
 		const slept = Math.floor((Date.now() - wallAt - (performance.now() - awakeAt)) / 1000) * 1000;
-		return { exitCode: child.signalCode ? null : child.exitCode, output: cut ? `…${output}` : output, ...(slept > 0 ? { slept } : {}) };
+		return { exitCode: child.signalCode || (job && stopped) ? null : child.exitCode, output: cut ? `…${output}` : output, ...(slept > 0 ? { slept } : {}) };
 	} finally {
+		job?.close();
 		clearTimeout(timer);
 		opts.signal?.removeEventListener("abort", stop);
 	}
@@ -133,6 +140,8 @@ export async function runChecked(argv: string[], opts?: RunOptions): Promise<str
 	if (code !== 0) throw new Error(stderr.split("\n").findLast(line => line.trim())?.trim() || `${argv[0]} exited ${code}`);
 	return stdout;
 }
+
+const WINDOWS = process.platform === "win32";
 
 /** macOS's tool that runs a command at background CPU and disk priority. */
 const TASKPOLICY = "/usr/sbin/taskpolicy";

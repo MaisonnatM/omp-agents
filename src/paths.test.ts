@@ -5,7 +5,7 @@ import { directoryOf, expandHome, HOME } from "./paths";
 
 test("expandHome reads a leading ~ or ~/ as the home directory and leaves every other path alone", () => {
 	expect(expandHome("~")).toBe(HOME);
-	expect(expandHome("~/")).toBe(`${HOME}/`);
+	expect(expandHome("~/")).toBe(join(HOME, "/"));
 	expect(expandHome("~/code/app")).toBe(join(HOME, "code", "app"));
 	expect(expandHome("~/a/../b")).toBe(join(HOME, "b"));
 	expect(expandHome("~other/x")).toBe("~other/x");

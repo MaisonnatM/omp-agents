@@ -4,6 +4,8 @@ import { access, realpath, stat } from "node:fs/promises";
 import { basename, dirname, join, resolve } from "node:path";
 import { run, type RunResult, runChecked } from "./proc";
 import { type BranchChoice, type GitCheckout, worktreeDir } from "./shared/git";
+import { nativePath } from "./shared/any-path";
+import { commandShell } from "./shell";
 
 const HEADS = "refs/heads/";
 
@@ -49,7 +51,7 @@ export function parseWorktrees(porcelain: string): Registration[] {
 		const path = value("worktree");
 		if (!path) throw new Error("Git returned an unreadable worktree registration.");
 		return {
-			path, head: value("HEAD") ?? "", branch: value("branch")?.replace(/^refs\/heads\//, "") ?? null,
+			path: nativePath(path), head: value("HEAD") ?? "", branch: value("branch")?.replace(/^refs\/heads\//, "") ?? null,
 			locked: value("locked"), prunable: value("prunable"), main: index === 0, bare: fields.includes("bare"),
 		};
 	});
@@ -89,7 +91,7 @@ export async function worktreeAt(dir: string): Promise<WorktreeAt | null> {
 		run(["git", "-C", dir, "rev-parse", "--path-format=absolute", "--show-toplevel", "--git-common-dir", "--git-dir"]),
 		run(["git", "-C", dir, "symbolic-ref", "--quiet", "HEAD"]),
 	]);
-	const [top, common, gitDir] = stdout.trim().split("\n");
+	const [top, common, gitDir] = stdout.trim().split("\n").map(line => nativePath(line.trim()));
 	if (code !== 0 || !top || !common || !gitDir) return null;
 	const ref = head.stdout.trim();
 	return { top, common, gitDir, linked: gitDir !== common, branch: head.code === 0 && ref.startsWith(HEADS) ? ref.slice(HEADS.length) : null };
@@ -277,7 +279,7 @@ export async function checkoutDir(cwd: string, choice: BranchChoice, onAdded?: (
 	if (choice.kind === "existing" && !names.includes(choice.name)) throw new Error(`No local branch is named ${choice.name}.`);
 	if (existing) {
 		const path = worktrees.find(worktree => worktree.branch === choice.name)?.path;
-		if (path) return path === own.trim() ? cwd : path;
+		if (path) return path === nativePath(own.trim()) ? cwd : path;
 	} else {
 		if (names.includes(choice.name)) throw new Error(`A branch named ${choice.name} already exists.`);
 		await runChecked(["git", "-C", cwd, "check-ref-format", "--branch", choice.name]);
@@ -313,7 +315,9 @@ export async function runCheckoutHook(dir: string, onStart?: () => void): Promis
 	}
 	const head = (await runChecked(["git", "-C", dir, "rev-parse", "HEAD"])).trim();
 	onStart?.();
-	return run([hook, "0".repeat(head.length), head, "1"], { cwd: dir, timeoutMs: CHECKOUT_HOOK_TIMEOUT_MS, child: true });
+	// Windows cannot start a script by its `#!` line; Git runs hooks through its own shell there too.
+	const command = process.platform === "win32" ? [commandShell(), hook] : [hook];
+	return run([...command, "0".repeat(head.length), head, "1"], { cwd: dir, timeoutMs: CHECKOUT_HOOK_TIMEOUT_MS, child: true });
 }
 
 /**

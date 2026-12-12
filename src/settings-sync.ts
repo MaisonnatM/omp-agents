@@ -21,15 +21,16 @@ import type { PagePreferences } from "./shared/preferences";
 import type { ProcessSettings } from "./shared/processes";
 import { DEFAULT_SYNC_SETTINGS, isSyncItemId, isSyncOutcome, neverSynced, parseSyncSettings, SYNC_ITEMS, type SyncAnswer, type SyncConflict, type SyncItem, type SyncOutcome, type SyncSettings, type SyncSide, type SyncSkip, type SyncStoreId } from "./shared/settings-sync";
 import type { SourceControlSettings } from "./shared/source-control";
-import type { WorkspaceList } from "./shared/workspaces";
+import { displayPathIn, type WorkspaceList } from "./shared/workspaces";
 import { parseSourceControlSettings, type SourceControl } from "./source-control";
 import { plainPath, type RepoFile, SyncRepo } from "./sync-repo";
+import { isInside, isWindowsPath } from "./shared/any-path";
 
 /** `path` with `home` shortened to `~`, as every machine names it. */
-export const portablePath = (path: string, home: string): string => (path === home || path.startsWith(`${home}/`) ? `~${path.slice(home.length)}` : path);
+export const portablePath = (path: string, home: string): string => displayPathIn(path, home);
 
 /** A `~` path from another machine, under this machine's `home`. */
-export const localPath = (path: string, home: string): string => (path === "~" || path.startsWith("~/") ? `${home}${path.slice(1)}` : path);
+export const localPath = (path: string, home: string): string => (path === "~" || path.startsWith("~/") ? `${home}${isWindowsPath(home) ? path.slice(1).replaceAll("/", "\\") : path.slice(1)}` : path);
 
 /** `text` with each mention of the directory `home`, or of a path under it, shortened to `~`; `/Users/ab` is not under `/Users/a`. */
 export function portableText(text: string, home: string): string {
@@ -465,7 +466,7 @@ export async function readLocal(items: readonly SyncItem[], places: SyncPlaces):
 			const entries = await readdir(dir, { withFileTypes: true }).catch(() => []);
 			for (const entry of entries) {
 				const full = join(dir, entry.name);
-				const path = `${item.path}/${relative(top, full)}`;
+				const path = `${item.path}/${relative(top, full).replaceAll(sep, "/")}`;
 				if (neverSynced(path)) continue;
 				if (entry.isSymbolicLink()) skipped.push({ path, reason: "link" });
 				else if (entry.isDirectory()) await walk(full);
@@ -504,7 +505,7 @@ export async function applyLocal(items: readonly SyncItem[], changes: ReadonlyMa
 		}
 		await rm(target, { force: true });
 		if (item.source.kind !== "omp-tree") continue;
-		for (let dir = dirname(target); dir.startsWith(`${top}/`); dir = dirname(dir)) {
+		for (let dir = dirname(target); isInside(dir, top); dir = dirname(dir)) {
 			if ((await readdir(dir).catch(() => [dir])).length > 0) break;
 			await rmdir(dir);
 		}

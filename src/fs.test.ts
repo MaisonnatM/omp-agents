@@ -146,7 +146,7 @@ test.each([false, true])("independent processes preserve both shared reducer edi
 	const { path, open } = countsIn(true);
 	if (stale) writeFileSync(`${path}.lock`, JSON.stringify({ pid: 2 ** 22 + 12345, port: 0 }));
 	const script = `
-		import { ReducerFile } from ${JSON.stringify(new URL("./fs.ts", import.meta.url).pathname)};
+		import { ReducerFile } from ${JSON.stringify(import.meta.resolve("./fs.ts"))};
 		const file = new ReducerFile(process.env.SHARED_PATH, {
 			parse: json => json.counts, toJson: counts => ({ counts }),
 			holds: "counts", empty: [], shared: true,
@@ -170,7 +170,7 @@ test.each([false, true])("independent processes grant only one scheduled-send cl
 	file.apply({ op: "add", send: { id: "send", at: 1, reset: null, target: { kind: "message", sessionId: "session", text: "once" } } }, 0);
 	if (stale) writeFileSync(`${path}.lock`, JSON.stringify({ pid: 2 ** 22 + 12345, port: 0 }));
 	const script = `
-		import { ScheduledFile } from ${JSON.stringify(new URL("./server/scheduled-file.ts", import.meta.url).pathname)};
+		import { ScheduledFile } from ${JSON.stringify(import.meta.resolve("./server/scheduled-file.ts"))};
 		class SlowFile extends ScheduledFile {
 			update(next) {
 				return super.update(value => {

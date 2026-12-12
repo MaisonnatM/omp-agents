@@ -34,7 +34,7 @@ test("a Bun.serve call without idleTimeout is caught", () => {
 });
 
 test("every Bun.serve in src sets idleTimeout", () => {
-	const files = [...new Bun.Glob("src/**/*.ts").scanSync({ cwd: root })].filter(file => !file.endsWith(".test.ts")).sort();
+	const files = [...new Bun.Glob("src/**/*.ts").scanSync({ cwd: root })].map(file => file.replaceAll("\\", "/")).filter(file => !file.endsWith(".test.ts")).sort();
 	const serving = files.filter(file => readFileSync(join(root, file), "utf8").includes("Bun.serve"));
 	expect(serving).toContain("src/server.ts");
 	const problems = serving.flatMap(file => servesWithoutIdleTimeout(readFileSync(join(root, file), "utf8")).map(line => `${file}:${line}`));

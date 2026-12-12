@@ -1,3 +1,4 @@
+import { isInside } from "./shared/any-path";
 import { claudeCodeFormat } from "./foreign/claude-code";
 import { codexFormat } from "./foreign/codex";
 import { parseJson } from "./json";
@@ -25,4 +26,4 @@ export const SESSION_FORMATS: readonly SessionFormat[] = [OMP_FORMAT, claudeCode
 
 /** The format of the session file at `path`: the one whose root holds it, else omp's, as a subagent's file outside every root reads. */
 export const formatOf = (path: string, formats: readonly SessionFormat[] = SESSION_FORMATS): SessionFormat =>
-	formats.find(format => path.startsWith(`${format.root}/`)) ?? OMP_FORMAT;
+	formats.find(format => isInside(path, format.root)) ?? OMP_FORMAT;

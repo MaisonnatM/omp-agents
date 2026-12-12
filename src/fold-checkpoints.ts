@@ -6,7 +6,7 @@
  */
 import { Database } from "bun:sqlite";
 import { mkdirSync, readFileSync, rmSync } from "node:fs";
-import { dirname } from "node:path";
+import { basename, dirname } from "node:path";
 import { errorText } from "./json";
 import type { FoldCheckpoint } from "./line-reader";
 
@@ -47,7 +47,7 @@ export function foldCode(modules: readonly string[]): string | null {
 	const transpiler = new Bun.Transpiler({ loader: "ts", minifyWhitespace: true });
 	const hash = new Bun.CryptoHasher("sha256");
 	try {
-		for (const file of modules) hash.update(file.slice(file.lastIndexOf("/") + 1)).update(transpiler.transformSync(readFileSync(file, "utf8")));
+		for (const file of modules) hash.update(basename(file)).update(transpiler.transformSync(readFileSync(file, "utf8")));
 	} catch {
 		return null;
 	}
@@ -196,8 +196,9 @@ export class FoldCheckpoints {
 		this.#db?.close();
 		this.#db = null;
 		this.#saved.clear();
-		for (const suffix of ["", "-wal", "-shm"]) rmSync(`${this.#file}${suffix}`, { force: true });
 		try {
+			// Windows refuses to delete a file another program, or a handle not yet released, has open.
+			for (const suffix of ["", "-wal", "-shm"]) rmSync(`${this.#file}${suffix}`, { force: true });
 			this.#db = this.#connect();
 		} catch (again) {
 			console.warn(`omp-agents: could not start ${this.#file} over, so the transcripts' read positions are not kept: ${errorText(again)}`);

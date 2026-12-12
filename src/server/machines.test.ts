@@ -99,7 +99,7 @@ test("pairing posts the code as the remote's own origin under this computer's na
 	expect(JSON.stringify(list)).not.toContain("media-key");
 
 	flushJsonFiles();
-	expect(statSync(file).mode & 0o777).toBe(0o600);
+	if (process.platform !== "win32") expect(statSync(file).mode & 0o777).toBe(0o600);
 	const again = new Machines(BUILD, () => {}, file, "Laptop");
 	expect(again.list()).toEqual([{ id: "studio-mac", name: "Studio Mac", url: remote.url, state: { kind: "checking" }, workspaces: [] }]);
 	again.start();
@@ -122,7 +122,8 @@ test("rename and remove change the file, and an unknown id is refused", async ()
 	expect(() => machines.remove("studio")).toThrow(MachineError);
 });
 
-test("a file other accounts can read is not trusted", async () => {
+// Windows has no mode bits to read it from.
+test.skipIf(process.platform === "win32")("a file other accounts can read is not trusted", async () => {
 	const file = tempFile();
 	writeFileSync(file, JSON.stringify({ machines: [{ id: "a", name: "A", url: "https://a.ts.net", token: "x", mediaKey: "y", addedAt: "2026-12-05T00:00:00.000Z" }] }));
 	chmodSync(file, 0o644);

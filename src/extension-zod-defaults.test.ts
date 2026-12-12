@@ -20,7 +20,7 @@ test("a .default() given an object or array literal is caught", () => {
 });
 
 test("no kit extension passes an object or array literal to .default()", () => {
-	const files = [...new Bun.Glob("templates/omp/**/extensions/**/*.ts").scanSync({ cwd: root })].filter(file => !file.endsWith(".test.ts")).sort();
+	const files = [...new Bun.Glob("templates/omp/**/extensions/**/*.ts").scanSync({ cwd: root })].map(file => file.replaceAll("\\", "/")).filter(file => !file.endsWith(".test.ts")).sort();
 	expect(files).toContain("templates/omp/agent/extensions/arena.ts");
 	const problems = files.flatMap(file => literalDefaults(readFileSync(join(root, file), "utf8")).map(line => `${file}:${line}`));
 	expect(problems).toEqual([]);

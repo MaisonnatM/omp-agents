@@ -6,11 +6,11 @@ import { closeSync, existsSync, fstatSync, mkdirSync, openSync, readdirSync, rea
 import { createConnection } from "node:net";
 import { dirname, join } from "node:path";
 import { isObject } from "./json";
-import { HELLO, type KeeperMeta, pidFileOf, STOP } from "./keeper-wire";
+import { addressOf, HELLO, type KeeperMeta, pidFileOf, STOP } from "./keeper-wire";
 import type { RpcProcess } from "./omp/module-types/rpc";
 import { keepersDir, privateSessionsDir } from "./paths";
 import { stopTree } from "./process-census";
-import { keeperScript } from "./server/resources";
+import { keeperLaunchScript, keeperScript } from "./server/resources";
 
 /** One connection to a keeper. */
 export interface KeeperLink {
@@ -72,7 +72,7 @@ const notListening = (error: unknown): boolean => isObject(error) && typeof erro
 function connect(dir: string, instanceId: string, greetMs: number | null): Promise<KeeperLink> {
 	const log = logOf(dir, instanceId);
 	const { promise, resolve, reject } = Promise.withResolvers<KeeperLink>();
-	const socket = createConnection(socketOf(dir, instanceId));
+	const socket = createConnection(addressOf(socketOf(dir, instanceId)));
 	let output!: ReadableStreamDefaultController<Uint8Array>;
 	const stdout = new ReadableStream<Uint8Array>({ start: controller => void (output = controller) });
 	const ended = Promise.withResolvers<"detach" | "exit">();
@@ -169,7 +169,8 @@ export interface KeeperLaunch {
  */
 export async function startKeeper(dir: string, instanceId: string, { cwd, argv, env, frameModule, meta }: KeeperLaunch): Promise<KeeperLink> {
 	const socket = socketOf(dir, instanceId);
-	if (Buffer.byteLength(socket) > MAX_SOCKET_PATH_BYTES) throw new Error(`The session socket path is too long for macOS: ${socket}. Set a shorter XDG_CONFIG_HOME.`);
+	const windows = process.platform === "win32";
+	if (!windows && Buffer.byteLength(socket) > MAX_SOCKET_PATH_BYTES) throw new Error(`The session socket path is too long for macOS: ${socket}. Set a shorter XDG_CONFIG_HOME.`);
 	mkdirSync(dir, { recursive: true, mode: 0o700 });
 	const log = logOf(dir, instanceId);
 	const fd = openSync(log, "a", 0o600);
@@ -177,7 +178,9 @@ export async function startKeeper(dir: string, instanceId: string, { cwd, argv, 
 	try {
 		// The shell starts the keeper in the background and exits, so the keeper is no child of the server's: whatever
 		// stops the server's process tree, not only its process group, misses it.
-		shell = Bun.spawn(["/bin/sh", "-c", '"$@" >&2 </dev/null & echo $!', "keeper", process.execPath, keeperScript, socket, JSON.stringify(meta), frameModule, ...argv], { cwd, env, stdin: "ignore", stdout: "pipe", stderr: fd, detached: true });
+		const keeper = [process.execPath, keeperScript, socket, JSON.stringify(meta), frameModule, ...argv];
+		const starter = windows ? [process.execPath, keeperLaunchScript, log] : ["/bin/sh", "-c", '"$@" >&2 </dev/null & echo $!', "keeper"];
+		shell = Bun.spawn([...starter, ...keeper], { cwd, env, stdin: "ignore", stdout: "pipe", stderr: fd, detached: true, windowsHide: true });
 	} finally {
 		closeSync(fd);
 	}

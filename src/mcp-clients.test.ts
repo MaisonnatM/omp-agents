@@ -79,7 +79,7 @@ test("a saved Slack app keeps unrelated MCP config, hides the secret, and preser
 		oauth: { clientId: "111.222", clientSecret: "replacement-secret", scope: "users:read", redirectUri: "https://omp.example/slack", callbackPort: 8787, callbackPath: "/slack/callback", prompt: "consent" },
 		auth: { type: "oauth", credentialId: "kept-id", clientId: "111.222", clientSecret: "replacement-secret" },
 	});
-	expect(statSync(path).mode & 0o777).toBe(0o600);
+	if (process.platform !== "win32") expect(statSync(path).mode & 0o777).toBe(0o600);
 });
 
 test("changing the Slack client ID without a new secret does not write, and a different server named slack is left alone", async () => {

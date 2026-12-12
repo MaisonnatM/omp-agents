@@ -23,6 +23,7 @@ import { PrivateSessions } from "./private-sessions";
 import { UntrustedProjectError, untrustedText } from "./project-trust-file";
 import { EndedWorktrees, endSession, restoreEndedWorktree } from "./session-end";
 import { createStarter, reattachAll, type SessionJoin } from "./start";
+import { displayPath } from "../paths";
 
 afterEach(() => mock.restore());
 
@@ -91,7 +92,7 @@ test("the server learns which sessions survived before it lists or hears any, an
 		const fields = { instanceId: { value: instanceId }, sessionId: { value: `s-${instanceId}` }, finished: { value: () => instanceId === "i-gone" } };
 		return fromPartial(Object.create(DashboardSession.prototype, fields));
 	});
-	const dir = mkdtempSync(join("/tmp", "ost-"));
+	const dir = mkdtempSync(join(TMP, "ost-"));
 	try {
 		const heard: string[] = [];
 		const sessions: LiveSessions = new LiveSessions((instanceId, update) => heard.push(`${update.kind} ${instanceId}, listed: ${sessions.get(instanceId) !== undefined}`), undefined, join(dir, "unread.json"));
@@ -110,7 +111,7 @@ test("the server learns which sessions survived before it lists or hears any, an
 });
 
 test("a reattached session whose turn ended while no server listened is listed with that turn unread, even one stopped before any reply, and a turn left unread before the restart comes back", async () => {
-	const dir = mkdtempSync(join("/tmp", "ost-"));
+	const dir = mkdtempSync(join(TMP, "ost-"));
 	try {
 		const file = join(dir, "session.jsonl");
 		const line = (timestamp: string, role: string, text: string) => `${JSON.stringify({ type: "message", timestamp, message: { role, content: [{ type: "text", text }] } })}\n`;
@@ -154,13 +155,18 @@ test("a reattached session whose turn ended while no server listened is listed w
  * A keeper that took the connection and is stuck: it records its pid as a keeper does, runs a job in a session of its
  * own as omp's background jobs do, prints that job's pid, listens, and never greets.
  */
+// A keeper's Unix socket path must stay short, which tmpdir() on macOS is not.
+const TMP = process.platform === "win32" ? tmpdir() : "/tmp";
+
 const STUCK_KEEPER = `
 import { writeFileSync } from "node:fs";
 import { createServer } from "node:net";
+import { addressOf } from ${JSON.stringify(import.meta.resolve("../keeper-wire.ts"))};
 const [socket, pidFile] = process.argv.slice(2);
 writeFileSync(pidFile, String(process.pid));
-const job = Bun.spawn(["sleep", "61"], { detached: true, stdout: "ignore" });
-createServer(() => {}).listen(socket, () => console.log(job.pid));
+if (process.platform === "win32") writeFileSync(socket, "");
+const job = Bun.spawn([process.execPath, "-e", "await Bun.sleep(61_000)"], { detached: true, stdout: "ignore" });
+createServer(() => {}).listen(addressOf(socket), () => console.log(job.pid));
 `;
 
 const alive = (pid: number): boolean => {
@@ -173,7 +179,7 @@ const alive = (pid: number): boolean => {
 };
 
 test("a keeper that never greets is stopped with its job within the bound, then the socket opens and its session is interrupted", async () => {
-	const dir = mkdtempSync(join("/tmp", "ost-"));
+	const dir = mkdtempSync(join(TMP, "ost-"));
 	try {
 		const socket = join(dir, "stuck.sock");
 		writeFileSync(join(dir, "keeper.ts"), STUCK_KEEPER);
@@ -253,7 +259,7 @@ function hearingSession(instanceId: string, cwd: string, heard: string[]): Dashb
 const pr7 = { kind: "pull-request", pr: { owner: "acme", repo: "app", number: 7 } } as const;
 
 test("a pull request fix finds the session running on it first, else the watcher and the ended sessions that kept it, newest first, and sends it as a follow-up", async () => {
-	const dir = mkdtempSync("/tmp/omp-start-owner-");
+	const dir = mkdtempSync(join(TMP, "omp-start-owner-"));
 	try {
 		const claimsFile = join(dir, "claims.json");
 		const claims = new TaskClaims(claimsFile);
@@ -303,7 +309,7 @@ test("a pull request fix finds the session running on it first, else the watcher
 });
 
 test("simultaneous task launches across registries allow one writer before checkout, and ending releases the task", async () => {
-	const dir = mkdtempSync("/tmp/omp-start-claim-");
+	const dir = mkdtempSync(join(TMP, "omp-start-claim-"));
 	try {
 		const claims = join(dir, "claims.json");
 		const firstSessions = new LiveSessions(() => {}, new TaskClaims(claims));
@@ -332,7 +338,7 @@ test("simultaneous task launches across registries allow one writer before check
 });
 
 test("a failed spawn releases its claim, while distinct explicit tasks may intentionally share a checkout", async () => {
-	const dir = mkdtempSync("/tmp/omp-start-claim-");
+	const dir = mkdtempSync(join(TMP, "omp-start-claim-"));
 	try {
 		const start = claimedStarter(new LiveSessions(() => {}, new TaskClaims(join(dir, "claims.json"))));
 		spyOn(git, "repositoryAt").mockResolvedValue("/repo/.git");
@@ -351,7 +357,7 @@ test("a failed spawn releases its claim, while distinct explicit tasks may inten
 });
 
 test("a new session for a project joins it before its first message, and starts in no project when the project refuses the join", async () => {
-	const dir = mkdtempSync("/tmp/omp-start-project-");
+	const dir = mkdtempSync(join(TMP, "omp-start-project-"));
 	try {
 		const heard: string[] = [];
 		let refuse = false;
@@ -393,7 +399,7 @@ test("a new session for a project joins it before its first message, and starts 
 });
 
 test("a start in a project with untrusted code spawns no omp, asks with the pieces, and releases its claim", async () => {
-	const dir = mkdtempSync("/tmp/omp-start-trust-");
+	const dir = mkdtempSync(join(TMP, "omp-start-trust-"));
 	try {
 		const ask: TrustAsk = { root: dir, rootDisplay: dir, code: [{ kind: "extension", id: ".omp/extensions/a.ts", name: ".omp/extensions/a.ts", hash: "h1", change: "new" }] };
 		let trusted = false;
@@ -417,7 +423,7 @@ test("a start in a project with untrusted code spawns no omp, asks with the piec
 });
 
 test("a start whose admission fails spawns no omp and says why", async () => {
-	const dir = mkdtempSync("/tmp/omp-start-trust-");
+	const dir = mkdtempSync(join(TMP, "omp-start-trust-"));
 	try {
 		const start = claimedStarter(new LiveSessions(() => {}, new TaskClaims(join(dir, "claims.json"))), null, undefined, async cwd => { throw new Error(`Cannot check the agent code in ${cwd}: unreadable`); });
 		spyOn(git, "repositoryAt").mockResolvedValue("/repo/.git");
@@ -431,7 +437,7 @@ test("a start whose admission fails spawns no omp and says why", async () => {
 });
 
 test("resuming a saved session on a pull request claims the same task and refuses another session's claim before spawning", async () => {
-	const dir = mkdtempSync("/tmp/omp-start-resume-");
+	const dir = mkdtempSync(join(TMP, "omp-start-resume-"));
 	try {
 		const file = join(dir, "saved.jsonl");
 		writeFileSync(file, `${JSON.stringify({ type: "session", cwd: dir })}\n`);
@@ -443,7 +449,7 @@ test("resuming a saved session on a pull request claims the same task and refuse
 		expect(await start({ kind: "resume", sessionId: "saved" })).toMatchObject({
 			ok: false,
 			error: expect.stringContaining("pr:acme/app#7 is already claimed by"),
-			owner: { here: true, instanceId: "already-working", sessionName: null, cwdDisplay: dir },
+			owner: { here: true, instanceId: "already-working", sessionName: null, cwdDisplay: displayPath(dir) },
 		});
 		expect(resume).not.toHaveBeenCalled();
 		sessions.releaseTask("already-working");
@@ -455,7 +461,7 @@ test("resuming a saved session on a pull request claims the same task and refuse
 });
 
 test("a resume whose task lookup fails never starts an unclaimed writer", async () => {
-	const dir = mkdtempSync("/tmp/omp-start-resume-");
+	const dir = mkdtempSync(join(TMP, "omp-start-resume-"));
 	try {
 		const start = claimedStarter(new LiveSessions(() => {}, new TaskClaims(join(dir, "claims.json"))), join(dir, "saved.jsonl"), () => { throw new Error("facts unavailable"); });
 		const resume = spyOn(DashboardSession, "resume");
@@ -495,7 +501,7 @@ test("resuming a session whose worktree ending it removed adds that worktree bac
 
 		await endSession({ sessionId: "saved", workDir: worktree, end: async () => {} }, removeCheckout, removed => ended.record("saved", removed));
 		rmSync(main, { recursive: true, force: true });
-		expect(await start({ kind: "resume", sessionId: "saved" })).toEqual({ ok: false, error: `Cannot resume: the repository ${main} of this session's worktree ${worktree} no longer exists` });
+		expect(await start({ kind: "resume", sessionId: "saved" })).toEqual({ ok: false, error: `Cannot resume: the repository ${displayPath(main)} of this session's worktree ${displayPath(worktree)} no longer exists` });
 		expect(resume).toHaveBeenCalledTimes(1);
 		expect(existsSync(worktree)).toBe(false);
 	} finally {
@@ -508,7 +514,7 @@ const messageLine = (id: string, parentId: string | null, time: string, role: "u
 	JSON.stringify({ type: "message", id, parentId, timestamp: time, message: { role, content: [{ type: "text", text }], timestamp: Date.parse(time) } });
 
 test("resuming a session that omp went on with in another file opens that copy, and refuses while the copy runs", async () => {
-	const dir = mkdtempSync("/tmp/omp-start-continued-");
+	const dir = mkdtempSync(join(TMP, "omp-start-continued-"));
 	try {
 		// As omp's `#moveOffSessionFile` writes them: the copy has a new id, names the original, holds its turns, and goes on.
 		const original = join(dir, "2026-11-01T10-00-00-000Z_orig.jsonl");
@@ -536,7 +542,7 @@ test("resuming a session that omp went on with in another file opens that copy, 
 });
 
 test("a terminal or pre-claim session already in the registry owns its explicit subject too", async () => {
-	const dir = mkdtempSync("/tmp/omp-start-existing-");
+	const dir = mkdtempSync(join(TMP, "omp-start-existing-"));
 	try {
 		const sessions = new LiveSessions(() => {}, new TaskClaims(join(dir, "claims.json")));
 		sessions.add(fromPartial({ instanceId: "terminal-owner", sessionId: "s-terminal", cwd: dir, finished: () => false }), { kind: "pull-request", pr: { owner: "acme", repo: "app", number: 7 } });
@@ -551,7 +557,7 @@ test("a terminal or pre-claim session already in the registry owns its explicit 
 });
 
 test("an explicit read-only PR review coexists with implementation, but duplicate launches of either role do not", async () => {
-	const dir = mkdtempSync("/tmp/omp-start-review-role-");
+	const dir = mkdtempSync(join(TMP, "omp-start-review-role-"));
 	try {
 		const start = claimedStarter(new LiveSessions(() => {}, new TaskClaims(join(dir, "claims.json"))));
 		spyOn(git, "repositoryAt").mockResolvedValue("/repo/.git");
@@ -571,7 +577,7 @@ test("an explicit read-only PR review coexists with implementation, but duplicat
 });
 
 test("an explicit independent task survives reattachment and ended-session resume ahead of inferred pull request subjects", async () => {
-	const dir = mkdtempSync("/tmp/omp-start-independent-resume-");
+	const dir = mkdtempSync(join(TMP, "omp-start-independent-resume-"));
 	try {
 		const path = join(dir, "claims.json");
 		const file = join(dir, "saved.jsonl");

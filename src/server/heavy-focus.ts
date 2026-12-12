@@ -7,9 +7,10 @@ import { mkdirSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { atomicWriteTextSync } from "../fs";
 import { errorText } from "../json";
+import { tmpdir } from "node:os";
 
 /** `heavy.py`'s directory: `OMP_HEAVY_DIR`, by default `/tmp/omp-heavy-<uid>`. */
-export const heavyDir = (): string => process.env.OMP_HEAVY_DIR || `/tmp/omp-heavy-${process.getuid?.()}`;
+export const heavyDir = (): string => process.env.OMP_HEAVY_DIR || (process.platform === "win32" ? join(tmpdir(), "omp-heavy") : `/tmp/omp-heavy-${process.getuid?.()}`);
 
 /** The focus file of the server on `port`, in {@link heavyDir}. */
 export const focusFile = (port: number): string => join(heavyDir(), `focused-${port}`);

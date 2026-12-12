@@ -8,6 +8,7 @@ import { MAX_WORKTREE_BATCH, type WorktreeRemovalPlan, type WorktreeTarget, work
 import { changeWorktrees } from "./api";
 import { loadingToast, settleToast, type ToastText, toasts } from "./components/toaster";
 import { queueStates } from "./queue-states";
+import { lastName } from "../src/shared/any-path";
 
 /** A worktree to remove, with its branch to name it by. */
 export interface RemovalTarget extends WorktreeTarget {
@@ -31,7 +32,7 @@ interface Run {
 /** What a removal keeps, as each button's tooltip and the last toast say. */
 export const REMOVAL_KEEPS = "Branches and session transcripts stay.";
 
-const nameOf = (target: RemovalTarget): string => target.branch ?? target.path.slice(target.path.lastIndexOf("/") + 1);
+const nameOf = (target: RemovalTarget): string => target.branch ?? lastName(target.path);
 
 const worktrees = (count: number): string => `${count} ${count === 1 ? "worktree" : "worktrees"}`;
 

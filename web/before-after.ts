@@ -1,6 +1,7 @@
 /** The screen changes a session asks you to compare: the latest `before-after` fence in its agent's replies, and the prompts the **Review** tab writes about them. */
 import { MAX_BEFORE_AFTER } from "../src/shared/session-visuals";
 import { fencedList } from "./fenced-list";
+import { isAbsoluteDir } from "../src/shared/any-path";
 
 /** One change to compare: what to call it, its two screenshots on this computer, and what the agent says it changed. */
 export interface BeforeAfter {
@@ -30,7 +31,7 @@ export const EMPTY_DRAFT: Draft = { description: null, pins: [], ask: "" };
 /** What identifies a change: its title and both screenshots, so a list that reuses a title for new screenshots names a new change. */
 export const changeKey = (change: BeforeAfter): string => `${change.title}\n${change.before}\n${change.after}`;
 
-const isAbsolute = (path: unknown): path is string => typeof path === "string" && path.startsWith("/");
+const isAbsolute = (path: unknown): path is string => typeof path === "string" && isAbsoluteDir(path);
 
 function changeOf(raw: unknown): BeforeAfter | null {
 	if (typeof raw !== "object" || raw === null) return null;

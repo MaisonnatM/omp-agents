@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { worktreeAt } from "./git";
 import { runChecked } from "./proc";
 import { WorkspacePlacement } from "./workspace-placement";
+import { displayPath } from "./paths";
 
 const dirs: string[] = [];
 afterEach(() => {
@@ -40,7 +41,7 @@ describe("WorkspacePlacement", () => {
 		expect(await placement.place([gone, stray], worktreeAt)).toBe(false);
 		expect([gone, stray].map(cwd => placement.at(cwd))).toEqual([null, null]);
 		expect(await placement.place([gone, stray, wip, main], worktreeAt)).toBe(true);
-		const app = { cwd: main, cwdDisplay: main };
+		const app = { cwd: main, cwdDisplay: displayPath(main) };
 		expect([wip, main, gone, stray].map(cwd => placement.at(cwd))).toEqual([app, null, app, null]);
 		expect([wip, main, gone, stray].map(placement.cwdOf)).toEqual([main, main, main, stray]);
 	});
@@ -82,7 +83,7 @@ describe("WorkspacePlacement", () => {
 		expect(placement.at(wip)).toBeNull();
 		expect(await placement.place([wip, main, wip], counted)).toBe(true);
 		const app = placement.at(wip);
-		expect(app).toEqual({ cwd: main, cwdDisplay: main });
+		expect(app).toEqual({ cwd: main, cwdDisplay: displayPath(main) });
 		expect(await placement.place([wip, main], counted)).toBe(false);
 		expect(placement.at(wip)).toBe(app);
 		expect(asked.toSorted()).toEqual([parent, main, wip]);
@@ -95,7 +96,7 @@ describe("WorkspacePlacement", () => {
 		const placement = new WorkspacePlacement();
 
 		expect(await placement.place([codex, main], worktreeAt)).toBe(true);
-		expect(placement.at(codex)).toEqual({ cwd: main, cwdDisplay: main });
+		expect(placement.at(codex)).toEqual({ cwd: main, cwdDisplay: displayPath(main) });
 
 		const other = join(parent, "other", "app");
 		mkdirSync(other, { recursive: true });
@@ -127,7 +128,8 @@ describe("WorkspacePlacement", () => {
 		expect(await placement.workspaceOf(wip, worktreeAt)).toBe(main);
 	});
 
-	test("counts a home folder's directory outside every repository in the General workspace, unless it is General's own or app data", async () => {
+	// The fake home sits in the temp directory, which on Windows is app data itself.
+	test.skipIf(process.platform === "win32")("counts a home folder's directory outside every repository in the General workspace, unless it is General's own or app data", async () => {
 		const home = tempDir();
 		const general = join(home, "code");
 		const loose = join(home, "tmp");
@@ -162,7 +164,7 @@ describe("WorkspacePlacement", () => {
 		expect(await next.place([wip, main, removed], counted, true)).toBe(false);
 		expect(asked).toEqual([]);
 		const app = next.at(wip);
-		expect(app).toEqual({ cwd: main, cwdDisplay: main });
+		expect(app).toEqual({ cwd: main, cwdDisplay: displayPath(main) });
 		expect(next.cwdOf(main)).toBe(join(parent, "stale"));
 
 		mkdirSync(moved);

@@ -6,10 +6,11 @@ import type { Frontmatter } from "../../src/shared/models";
 import type { FileBase } from "../file-paths";
 import { FileBaseContext } from "./file-link";
 import { CodeLines, MessageMarkdown } from "./message-markdown";
+import { lastName, lastNameAt } from "../../src/shared/any-path";
 
 /** The extension of `path`'s name, lowercased; `""` when it has none. */
 export const extensionOf = (path: string): string => {
-	const name = path.slice(path.lastIndexOf("/") + 1);
+	const name = lastName(path);
 	return name.includes(".") ? name.slice(name.lastIndexOf(".") + 1).toLowerCase() : "";
 };
 
@@ -18,7 +19,7 @@ export const isMarkdownPath = (path: string): boolean => ["md", "markdown"].incl
 
 /** The Markdown file at `path` with its frontmatter, as the server read it, as a list of properties above the rest; a relative path in it opens against the file's directory. */
 export function MarkdownDocument({ text, frontmatter, path, className }: { text: string; frontmatter?: Frontmatter; path: string; className?: string }) {
-	const dir = path.slice(0, path.lastIndexOf("/"));
+	const dir = path.slice(0, lastNameAt(path) - 1);
 	const base = useMemo((): FileBase => ({ dir, session: null }), [dir]);
 	const fields = frontmatter?.fields ?? [];
 	return (

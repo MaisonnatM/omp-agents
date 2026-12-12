@@ -4,6 +4,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { CommandError } from "../templates/omp/agent/extensions/github/command";
 import { removeTree, run, runJson, runShell } from "./proc";
+import { commandShell } from "./shell";
+
+const WINDOWS = process.platform === "win32";
 
 const limits = { timeoutMs: 10_000, maxOutput: 1024 };
 
@@ -16,7 +19,7 @@ describe("runShell", () => {
 
 	test("runs in its directory", async () => {
 		const dir = realpathSync(mkdtempSync(join(tmpdir(), "omp-agents-proc-")));
-		expect(await runShell("pwd -P", dir, limits)).toEqual({ exitCode: 0, output: `${dir}\n` });
+		expect(await runShell(WINDOWS ? "pwd -W" : "pwd -P", dir, limits)).toEqual({ exitCode: 0, output: `${WINDOWS ? dir.replaceAll("\\", "/") : dir}\n` });
 	});
 
 	test("keeps the end of output longer than the cap, after a mark", async () => {
@@ -62,10 +65,10 @@ describe("runShell", () => {
 	});
 
 	test("hides the server's own PORT and OMP_AGENTS_PARENT, so a server the command starts neither takes the dashboard's port nor exits when its stdin ends", async () => {
-		const saved = { PORT: process.env.PORT, OMP_AGENTS_PARENT: process.env.OMP_AGENTS_PARENT };
-		Object.assign(process.env, { PORT: "4317", OMP_AGENTS_PARENT: "stdin" });
+		const saved = { PORT: process.env.PORT, OMP_AGENTS_PARENT: process.env.OMP_AGENTS_PARENT, KEPT: process.env.KEPT };
+		Object.assign(process.env, { PORT: "4317", OMP_AGENTS_PARENT: "stdin", KEPT: "yes" });
 		try {
-			expect(await runShell('echo "[$PORT][$OMP_AGENTS_PARENT][$HOME]"', tmpdir(), limits)).toEqual({ exitCode: 0, output: `[][][${process.env.HOME}]\n` });
+			expect(await runShell('echo "[$PORT][$OMP_AGENTS_PARENT][$KEPT]"', tmpdir(), limits)).toEqual({ exitCode: 0, output: `[][][yes]\n` });
 		} finally {
 			for (const [name, value] of Object.entries(saved)) {
 				if (value === undefined) delete process.env[name];
@@ -76,16 +79,16 @@ describe("runShell", () => {
 });
 
 test("run hands the child this process's environment as it is now, such as the test environment's scratch omp directory", async () => {
-	expect((await run(["/bin/sh", "-c", 'echo "$PI_CODING_AGENT_DIR"'])).stdout).toBe(`${process.env.PI_CODING_AGENT_DIR}\n`);
-	expect((await run(["/bin/sh", "-c", 'echo "$PI_CODING_AGENT_DIR"'], { env: { PI_CODING_AGENT_DIR: "/elsewhere" } })).stdout).toBe("/elsewhere\n");
+	expect((await run([commandShell(), "-c", 'echo "$PI_CODING_AGENT_DIR"'])).stdout).toBe(`${process.env.PI_CODING_AGENT_DIR}\n`);
+	expect((await run([commandShell(), "-c", 'echo "$PI_CODING_AGENT_DIR"'], { env: { PI_CODING_AGENT_DIR: "/elsewhere" } })).stdout).toBe("/elsewhere\n");
 });
 
 test("run with `child` hides the server's own PORT and keeps what `env` adds", async () => {
 	const saved = process.env.PORT;
 	process.env.PORT = "4317";
 	try {
-		expect((await run(["/bin/sh", "-c", 'echo "[$PORT][$EXTRA]"'], { child: true, env: { EXTRA: "kept" } })).stdout).toBe("[][kept]\n");
-		expect((await run(["/bin/sh", "-c", 'echo "[$PORT]"'])).stdout).toBe("[4317]\n");
+		expect((await run([commandShell(), "-c", 'echo "[$PORT][$EXTRA]"'], { child: true, env: { EXTRA: "kept" } })).stdout).toBe("[][kept]\n");
+		expect((await run([commandShell(), "-c", 'echo "[$PORT]"'])).stdout).toBe("[4317]\n");
 	} finally {
 		if (saved === undefined) delete process.env.PORT;
 		else process.env.PORT = saved;
@@ -93,7 +96,7 @@ test("run with `child` hides the server's own PORT and keeps what `env` adds", a
 });
 
 test("runJson rejects a failed command even when stdout parses, keeping its answer for the caller to classify", async () => {
-	const failed = runJson(["/bin/sh", "-c", "printf '{\"body\":\"\"}'; printf 'API rate limit exceeded' >&2; exit 1"]);
+	const failed = runJson([commandShell(), "-c", "printf '{\"body\":\"\"}'; printf 'API rate limit exceeded' >&2; exit 1"]);
 	await expect(failed).rejects.toBeInstanceOf(CommandError);
 	await expect(failed).rejects.toMatchObject({ message: "API rate limit exceeded", answer: { body: "" } });
 });

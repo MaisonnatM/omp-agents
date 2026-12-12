@@ -19,10 +19,11 @@ import { useDashboardActions } from "./dashboard-context";
 import { ImageViewer } from "./media-viewer";
 import { fileBase64 } from "./prompt-attachments";
 import { toasts } from "./toaster";
+import { lastName } from "../../src/shared/any-path";
 
 const agentName = (media: AgentMedia): string => media.agentId ?? "Main agent";
 
-const fileName = (path: string): string => path.slice(path.lastIndexOf("/") + 1);
+const fileName = (path: string): string => lastName(path);
 
 /** Who took the image, with which tool, its file's name, and what the call said it did. */
 const captionOf = (media: AgentMedia): string =>

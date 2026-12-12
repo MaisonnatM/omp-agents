@@ -1,7 +1,7 @@
 /** A project's agent code as trust keeps it: each piece omp would load, named and hashed so every checkout of a repository agrees. */
 import { existsSync } from "node:fs";
 import { readdir, readFile, realpath } from "node:fs/promises";
-import { basename, dirname, join, relative, sep } from "node:path";
+import { basename, dirname, isAbsolute, join, relative, sep } from "node:path";
 import { canonicalJson } from "../json";
 import { discoverProjectCode, forgetReadFiles } from "../omp/discovery";
 import { PROJECT_CODE_KINDS, type ProjectCode, type ProjectCodeKind } from "../shared/project-trust";
@@ -59,7 +59,7 @@ export async function projectCensus(cwd: string, top: string): Promise<ProjectCo
 			files.map(async ({ kind, path }): Promise<ProjectCode> => {
 				const real = await realpath(path).catch(() => path);
 				const rel = relative(top, real);
-				const inside = rel !== "" && !rel.startsWith("..");
+				const inside = rel !== "" && !rel.startsWith("..") && !isAbsolute(rel);
 				const id = inside ? rel.split(sep).join("/") : real;
 				// A package's entry runs the files beside it, so its whole package directory is what is hashed.
 				const parent = PACKAGE_DIRS[kind];

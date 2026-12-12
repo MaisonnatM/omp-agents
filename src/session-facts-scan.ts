@@ -3,7 +3,7 @@
  * or worked on, its /ship stage, arenas, saved Linear issues, headless mark, working directories, and changed files.
  * It saves and restores itself, so a server that starts resumes each transcript where the last one stopped.
  */
-import { dirname, resolve } from "node:path";
+import { dirname, resolve, sep } from "node:path";
 import { arrayOf, fields, type Guard, isBoolean, isNonEmpty, isNumber, isObject, isString, isTexts, nullable, oneOf, optional, parseAll, str, tagged } from "./json";
 import type { SavedFold } from "./line-reader";
 import { textOf, toolCallsOf, toolResultOf } from "./session-entries";
@@ -52,7 +52,7 @@ const SAVE_ISSUE = /(?:^|\/\/)mcp__linear_save_issue$/;
  * Where `located` starts a bash call that names no absolute `cwd`, so a relative `cd` keeps its path relative to the
  * session's directory, which the scan does not know: no real directory starts with a NUL.
  */
-const SESSION_DIR = "/\0";
+const SESSION_DIR = resolve("/\0");
 const isShipStage = oneOf(SHIP_STAGES);
 const isShipWork = oneOf(SHIP_WORK);
 const isLandSetback = oneOf(LAND_SETBACKS);
@@ -374,7 +374,7 @@ export class SessionFactsScan implements SavedFold<SessionFactsScanState> {
 				this.#command(call.id, call.args.command);
 				const from = cwd === null ? null : within(SESSION_DIR, cwd);
 				for (const { dir } of located(call.args.command, from ?? SESSION_DIR)) {
-					if (dir !== null && dir !== SESSION_DIR) this.#movedTo(dir.startsWith(`${SESSION_DIR}/`) ? dir.slice(SESSION_DIR.length + 1) : dir);
+					if (dir !== null && dir !== SESSION_DIR) this.#movedTo(dir.startsWith(`${SESSION_DIR}${sep}`) ? dir.slice(SESSION_DIR.length + 1) : dir);
 				}
 			}
 			if (cwd) this.#workedIn(cwd);

@@ -94,7 +94,8 @@ export function unhandledErrors(stderr: string): Failure[] {
 	let inUnhandled = false;
 	const lines = stderr.split("\n");
 	for (const [index, line] of lines.entries()) {
-		const header = /^(\S.*):$/.exec(line);
+		// On GitHub Actions, Bun opens each file's output with a `::group::` command.
+		const header = /^(?:::group::)?(\S.*):$/.exec(line);
 		if (header && !line.includes(" | ") && (index === 0 || lines[index - 1].trim() === "")) file = header[1];
 		else if (line.startsWith("# Unhandled error between tests")) inUnhandled = true;
 		else if (inUnhandled && line.startsWith("error: ")) {

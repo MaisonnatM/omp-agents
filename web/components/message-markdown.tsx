@@ -287,14 +287,19 @@ const GITHUB_COMPONENTS: Components = { a: link, img: githubImg, video, pre: cod
 /** react-markdown drops `data:` URLs; the images the page allows inline are the exception. */
 const urlTransform = (url: string, key: string): string => (key === "src" && inlineImage(url) ? url : defaultUrlTransform(url));
 
+/** A Windows path as Markdown escapes it, `C:%5Ccode%5Capp`, which is no web address whose scheme is a letter. */
+const DRIVE_URL = /^[a-z]:(?:[\\/]|%5C)/i;
+
 /**
  * In agent text a `file://` link also keeps its path, which the file dialog opens. One whose escapes do not decode drops
  * as any other unsafe scheme does, since agent text must not throw while the page renders.
  */
 const agentUrlTransform = (url: string, key: string): string => {
-	if (key !== "href" || !url.startsWith("file:///")) return urlTransform(url, key);
+	const drive = DRIVE_URL.test(url);
+	if (!drive && (key !== "href" || !url.startsWith("file:///"))) return urlTransform(url, key);
 	try {
-		return decodeURI(url.slice("file://".length));
+		if (drive) return decodeURI(url);
+		return decodeURI(url.slice("file://".length)).replace(/^\/(?=[a-z]:\/)/i, "");
 	} catch {
 		return defaultUrlTransform(url);
 	}
