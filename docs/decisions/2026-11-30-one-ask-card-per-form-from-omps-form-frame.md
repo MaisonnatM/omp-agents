@@ -26,6 +26,8 @@ The 19.0.0 patch, which turned the form into an `ask` frame inside omp, no longe
 
 `parseRpcRequest` in `src/user-requests.ts` reads a `form` frame as an `ask` request and keeps the parsed form with it, so `rpcResponse` answers with `data`.
 A text field is a question with no options; a blank answer keeps its default, which the question shows.
+Each question carries the form text around it under its first line, from omp's `fieldContexts`, so text the page cannot draw is still read.
+Each named `<booldeck>` card is a question with its two sides after the fields, answered `true` or `false`, and a form with nothing to answer asks one Continue question, so omp's answer never waits on a request the card cannot show.
 Two options with the same label are told apart by their value.
 omp does not enforce `required` or `pattern` on RPC answers, and neither does the card.
 

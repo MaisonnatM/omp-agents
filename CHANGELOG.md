@@ -3,6 +3,11 @@
 Each update to omp-agents adds a few lines here, newest first, in everyday words.
 The dashboard shows the same lines in Settings › What's new.
 
+## 2026-12-12
+
+- Fixed: a session no longer stays stuck when its agent asks with swipe cards, or with a form that has nothing to fill. Each card is now a question with its two answers, and a form with nothing to fill asks you to continue.
+- The question card now shows the text an agent writes around a form's questions, such as its explanation or a list of options, under each question.
+
 ## 2026-12-10
 
 - When the shell guard blocks an in-place sed or perl edit, it now names the file, shows the lines the edit would change, and says to read them and make one edit. When it blocks a commit that skips hooks, it points to gh pr edit --attach for pull request screenshots.

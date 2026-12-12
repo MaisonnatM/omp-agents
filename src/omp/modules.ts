@@ -261,6 +261,10 @@ export const htmlFormData = await load<HtmlFormDataModule>(join(srcDir, "tools",
 	fieldError: "function",
 	defaultFormData: "function",
 	fieldQuestions: "function",
+	fieldContexts: "function",
+	formContext: "function",
+	cardQuestion: "function",
+	cardContext: "function",
 });
 
 export const autocomplete = await load<AutocompleteModule>(join(srcDir, "autocomplete", "autocomplete.ts"), {

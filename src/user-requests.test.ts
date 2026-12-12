@@ -123,7 +123,41 @@ describe("parseRpcRequest", () => {
 		});
 		expect(rpcResponse("f1", reply(["Redis"], null, null), form)).toEqual({ type: "extension_ui_response", id: "f1", data: { token: "t1", store: "redis", extras: ["b"], days: 30 } });
 		expect(rpcResponse("f1", reply([], "MySQL", "7"), form)).toEqual({ type: "extension_ui_response", id: "f1", data: { token: "t1", store: "MySQL", extras: ["b"], days: 7 } });
-		expect(parseRpcRequest({ type: "extension_ui_request", id: "f2", method: "form", html: "<form><p>Nothing to fill</p></form>" }, NOW)).toBeNull();
+	});
+
+	test("shows a form's text with its questions and asks each named swipe card, answering with true, false, or nothing when skipped", () => {
+		const html = `<form>
+			<p>Cleanup: swipe right to remove.</p>
+			<booldeck yes="Remove" no="Keep">
+				<card name="rejoin"><p>Rejoin a game</p><p>Unused since V0.</p></card>
+				<card name="wifi"><p>Wi-Fi simulator</p></card>
+				<card><p>No name</p></card>
+			</booldeck>
+		</form>`;
+		const change = parseRpcRequest({ type: "extension_ui_request", id: "d1", method: "form", html }, NOW);
+		if (change?.kind !== "add" || change.request.kind !== "ask") throw new Error("expected an ask request");
+		const { request, form } = change;
+		expect(request.title).toBe("Rejoin a game");
+		expect(request.questions.map(({ id, question, options }) => ({ id, question, labels: options.map(option => option.label) }))).toEqual([
+			{ id: "rejoin", question: "Rejoin a game\n\nCleanup: swipe right to remove.\n\nUnused since V0.", labels: ["Remove", "Keep"] },
+			{ id: "wifi", question: "Wi-Fi simulator", labels: ["Remove", "Keep"] },
+		]);
+		const answers = [
+			{ id: "rejoin", selected: ["Remove"], custom: null },
+			{ id: "wifi", selected: [], custom: "later" },
+		];
+		expect(rpcResponse("d1", { kind: "ask", answers }, form)).toEqual({ type: "extension_ui_response", id: "d1", data: { rejoin: true } });
+		answers[1] = { id: "wifi", selected: ["Keep"], custom: null };
+		expect(rpcResponse("d1", { kind: "ask", answers }, form)).toEqual({ type: "extension_ui_response", id: "d1", data: { rejoin: true, wifi: false } });
+
+		const fields = parseRpcRequest({ type: "extension_ui_request", id: "c1", method: "form", html: `<form><p>The plan.</p><label>Name <input name="n"></label><p>Then we ship.</p></form>` }, NOW);
+		if (fields?.kind !== "add" || fields.request.kind !== "ask") throw new Error("expected an ask request");
+		expect(fields.request.questions[0]!.question).toBe("Name\n\nThe plan.\n\nThen we ship.");
+
+		const read = parseRpcRequest({ type: "extension_ui_request", id: "f2", method: "form", html: "<form><p>Nothing to fill</p></form>" }, NOW);
+		if (read?.kind !== "add" || read.request.kind !== "ask") throw new Error("a form with nothing to fill still asks, so omp gets its answer");
+		expect(read.request.questions[0]!.question).toContain("Nothing to fill");
+		expect(rpcResponse("f2", { kind: "ask", answers: [{ id: "continue", selected: ["Continue"], custom: null }] }, read.form)).toEqual({ type: "extension_ui_response", id: "f2", data: {} });
 	});
 });
 
