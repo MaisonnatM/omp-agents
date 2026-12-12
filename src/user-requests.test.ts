@@ -159,6 +159,29 @@ describe("parseRpcRequest", () => {
 		expect(read.request.questions[0]!.question).toContain("Nothing to fill");
 		expect(rpcResponse("f2", { kind: "ask", answers: [{ id: "continue", selected: ["Continue"], custom: null }] }, read.form)).toEqual({ type: "extension_ui_response", id: "f2", data: {} });
 	});
+
+	test("gives each question the pictures on this computer the form shows with it, and leaves out web pictures", () => {
+		const html = `<form>
+			<img src="shots/before.png" alt="Before"><img src="https://example.com/x.png" alt="Web">
+			<p>Keep the grid?</p>
+			<label><input type="radio" name="grid" value="yes"> Yes</label>
+			<label><input type="radio" name="grid" value="no"> No</label>
+			<label>Notes <input name="notes"></label>
+			<img src="file:///Users/me/after.png" alt="After">
+			<booldeck><card name="lamp"><img src="/abs/lamp.png" alt="Lamp"><p>Keep the lamp?</p></card></booldeck>
+		</form>`;
+		const change = parseRpcRequest({ type: "extension_ui_request", id: "p1", method: "form", html }, NOW);
+		if (change?.kind !== "add" || change.request.kind !== "ask") throw new Error("expected an ask request");
+		expect(change.request.questions.map(({ id, images }) => ({ id, images }))).toEqual([
+			{ id: "grid", images: ["shots/before.png"] },
+			{ id: "notes", images: ["/Users/me/after.png"] },
+			{ id: "lamp", images: ["/abs/lamp.png"] },
+		]);
+
+		const only = parseRpcRequest({ type: "extension_ui_request", id: "p2", method: "form", html: `<form><p>Look.</p><img src="a.png" alt="A"></form>` }, NOW);
+		if (only?.kind !== "add" || only.request.kind !== "ask") throw new Error("expected an ask request");
+		expect(only.request.questions[0]!.images).toEqual(["a.png"]);
+	});
 });
 
 test("rpcResponse writes omp's extension_ui_response for each answer", () => {

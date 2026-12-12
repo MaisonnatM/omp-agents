@@ -49,13 +49,21 @@ export interface TextField {
 	value: string;
 }
 export type FormField = ChoiceField | TextField;
+/** A unit of a form section or card in document order; `src` of an `<img>` is an http(s), `data:`, or `file:` URL, or a local path. */
+export type FormBlock =
+	| { kind: "image"; src: string; alt: string }
+	| { kind: "field"; field: FormField }
+	| { kind: "text" | "list" | "pre" | "table" | "svg" | "mermaid" };
 /** One yes/no card of a `<booldeck>` deck: answered `true` (`yes`) or `false` (`no`), left out when skipped; unnamed cards submit nothing. */
 export interface SwipeCard {
 	name: string;
+	blocks: FormBlock[];
 	yes: string;
 	no: string;
 }
 export interface HtmlForm {
+	/** What the form draws outside its cards, fieldset by fieldset. */
+	sections: { blocks: FormBlock[] }[];
 	fields: FormField[];
 	cards: SwipeCard[];
 }

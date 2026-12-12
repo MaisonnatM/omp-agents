@@ -6,7 +6,7 @@ The dashboard shows the same lines in Settings › What's new.
 ## 2026-12-12
 
 - Fixed: a session no longer stays stuck when its agent asks with swipe cards, or with a form that has nothing to fill. Each card is now a question with its two answers, and a form with nothing to fill asks you to continue.
-- The question card now shows the text an agent writes around a form's questions, such as its explanation or a list of options, under each question.
+- The question card now shows the text an agent writes around a form's questions, such as its explanation or a list of options, under each question, and the pictures on your computer that the form shows, as thumbnails that open large.
 
 ## 2026-12-10
 
