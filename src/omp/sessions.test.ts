@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { packageDir } from "./install";
 import { endsMidTurn, readSessionFile, readSessionHeader, renameSessionFile, sessionFileOf, threadReplies, writeThreadFile } from "./sessions";
 
@@ -133,19 +133,20 @@ describe("endsMidTurn", () => {
 });
 
 describe("sessionFileOf", () => {
-	const root = "/sessions";
+	const root = resolve("/sessions");
+	const at = (path: string): string => resolve(path);
 
 	test("a session file, and the lock sidecars omp writes beside it, name the session file", () => {
-		expect(sessionFileOf("/sessions/p/a.jsonl", root)).toBe("/sessions/p/a.jsonl");
-		expect(sessionFileOf("/sessions/p/.a.jsonl.lock", root)).toBe("/sessions/p/a.jsonl");
-		expect(sessionFileOf("/sessions/p/.a.jsonl.lock.os", root)).toBe("/sessions/p/a.jsonl");
+		expect(sessionFileOf(at("/sessions/p/a.jsonl"), root)).toBe(at("/sessions/p/a.jsonl"));
+		expect(sessionFileOf(at("/sessions/p/.a.jsonl.lock"), root)).toBe(at("/sessions/p/a.jsonl"));
+		expect(sessionFileOf(at("/sessions/p/.a.jsonl.lock.os"), root)).toBe(at("/sessions/p/a.jsonl"));
 	});
 
 	test("subagent files, other files, and files elsewhere name no session file", () => {
-		expect(sessionFileOf("/sessions/p/a/sub.jsonl", root)).toBeNull();
-		expect(sessionFileOf("/sessions/p/a.jsonl.1.bak", root)).toBeNull();
-		expect(sessionFileOf("/sessions/p", root)).toBeNull();
-		expect(sessionFileOf("/elsewhere/p/a.jsonl", root)).toBeNull();
+		expect(sessionFileOf(at("/sessions/p/a/sub.jsonl"), root)).toBeNull();
+		expect(sessionFileOf(at("/sessions/p/a.jsonl.1.bak"), root)).toBeNull();
+		expect(sessionFileOf(at("/sessions/p"), root)).toBeNull();
+		expect(sessionFileOf(at("/elsewhere/p/a.jsonl"), root)).toBeNull();
 	});
 });
 

@@ -755,3 +755,9 @@ describe("parseProcessStop", () => {
 		expect(parseProcessStop(null)).toBeNull();
 	});
 });
+
+test("hiding and ordering take a Windows directory", () => {
+	expect(parseWorkspaceChange({ op: "hide", cwd: "C:\\code\\app" })).toEqual({ ok: { op: "hide", cwd: "C:\\code\\app" } });
+	expect(parseWorkspaceChange({ op: "order", cwds: ["C:\\code\\app"] })).toEqual({ ok: { op: "order", cwds: ["C:\\code\\app"] } });
+	expect(parseWorkspaceChange({ op: "hide", cwd: "code\\app" })).toBeNull();
+});

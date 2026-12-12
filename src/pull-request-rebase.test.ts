@@ -54,13 +54,16 @@ beforeAll(async () => {
 });
 afterAll(() => rmSync(template.dir, { recursive: true, force: true }));
 
+/** `path` as git writes it in a config file, where a backslash is escaped. */
+const inConfig = (path: string): string => path.replaceAll("\\", "\\\\");
+
 /** A copy of the template repositories, with pull request lookups answered from `prs`. */
 function setup() {
 	const parent = realpathSync(mkdtempSync(join(tmpdir(), "omp-agents-pr-rebase-")));
 	dirs.push(parent);
 	cpSync(template.dir, parent, { recursive: true });
 	const config = join(parent, "app", ".git", "config");
-	writeFileSync(config, readFileSync(config, "utf8").replaceAll(template.dir, parent));
+	writeFileSync(config, readFileSync(config, "utf8").replaceAll(inConfig(template.dir), inConfig(parent)));
 	const origin = join(parent, "origin.git");
 	const main = join(parent, "app");
 	const hooks = join(parent, "hooks");
@@ -127,7 +130,7 @@ describe("a branch behind its base", () => {
 		const pushed = await git(origin, "rev-parse", "feature");
 		expect(pushed).not.toBe(before);
 		expect(await git(main, "rev-parse", "feature")).toBe(pushed);
-		expect(await git(main, "worktree", "list", "--porcelain")).toBe(`worktree ${main}\nHEAD ${await git(main, "rev-parse", "HEAD")}\nbranch refs/heads/main`);
+		expect(await git(main, "worktree", "list", "--porcelain")).toBe(`worktree ${main.replaceAll("\\", "/")}\nHEAD ${await git(main, "rev-parse", "HEAD")}\nbranch refs/heads/main`);
 	});
 
 	test("runs no checkout hook in its own worktree, and removes a rebase worktree a stop left behind", async () => {

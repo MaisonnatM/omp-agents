@@ -7,6 +7,7 @@ import { DashboardActionsContext } from "./dashboard-context";
 import { FileBaseContext } from "./file-link";
 import { Openable } from "./markdown-images";
 import { Tooltip } from "@/components/ui/tooltip";
+import { lastName } from "../../src/shared/any-path";
 
 interface Media {
 	/** As the message writes it. */
@@ -23,7 +24,7 @@ function mediaOf(path: string, base: FileBase | null): Media | null {
 	const file = linkedFile(path);
 	const target = fileTarget(path, base);
 	if (!file || file.kind === "text" || target === null) return null;
-	return { path, target, url: mediaFileUrl(target), name: target.path.slice(target.path.lastIndexOf("/") + 1), video: file.kind === "video" };
+	return { path, target, url: mediaFileUrl(target), name: lastName(target.path), video: file.kind === "video" };
 }
 
 /** An image of agent text, `![alt](path)`, in place: an image that opens large, or a video that plays there. A path that loads nothing shows its `alt`. */

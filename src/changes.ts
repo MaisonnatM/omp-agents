@@ -3,12 +3,13 @@
  * session's own `edit` and `write` calls changed, and each such file in full with its diff. The page names a file by the
  * path the list gave it, and the server reads only a path the list holds.
  */
-import { join, relative } from "node:path";
+import { join, relative, sep } from "node:path";
 import { createCache } from "./cache";
 import { git } from "./git";
 import { displayPath } from "./paths";
 import { run } from "./proc";
 import { type ChangedEntry, type ChangedFileText, type ChangeStatus, contextRows, fileText, MAX_CHANGED_FILE_BYTES, parseFullDiff, type SessionChanges } from "./shared/changes";
+import { isInside, nativePath } from "./shared/any-path";
 
 /** Where a session works: its transcript, and the directory its checkout is read from (its worktree, else its cwd). */
 export interface SessionPlace {
@@ -30,7 +31,7 @@ const STATUS: Record<string, ChangeStatus> = { A: "added", M: "modified", D: "de
 async function checkoutOf(dir: string): Promise<{ root: string; branch: string | null; base: { ref: string; sha: string } } | null> {
 	const top = await run(["git", "-C", dir, "rev-parse", "--show-toplevel"]).catch(() => null);
 	if (!top || top.code !== 0) return null;
-	const root = top.stdout.trim();
+	const root = nativePath(top.stdout.trim());
 	const [branch, remoteHead, head] = await Promise.all([
 		run(["git", "-C", root, "symbolic-ref", "--quiet", "--short", "HEAD"]),
 		run(["git", "-C", root, "symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD"]),
@@ -89,8 +90,8 @@ async function scan(place: SessionPlace): Promise<LocatedList> {
 			listed.session = true;
 			continue;
 		}
-		const inside = checkout && absolute.startsWith(`${checkout.root}/`);
-		const entry: Located = { path: inside ? relative(checkout.root, absolute) : displayPath(absolute), status: null, added: null, removed: null, session: true, absolute };
+		const inside = checkout && isInside(absolute, checkout.root);
+		const entry: Located = { path: inside ? relative(checkout.root, absolute).replaceAll(sep, "/") : displayPath(absolute), status: null, added: null, removed: null, session: true, absolute };
 		byPath.set(absolute, entry);
 		files.push(entry);
 	}

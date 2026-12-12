@@ -3,6 +3,9 @@ import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node
 import { join } from "node:path";
 import { cwdsIn, descendants, listeningPortsIn, openPathsIn, ProcessCensus, parseListeners, parseOpenSessionFiles, parsePs, parseSessionFiles, sessionFilesIn, sessionGroups, stopTree } from "./process-census";
 
+/** These start POSIX process groups or read a Linux `/proc`, which Windows has neither of. */
+const posixTest = test.skipIf(process.platform === "win32");
+
 /** omp (100) with an MCP server in its process group, two jobs, and a shared worker it spawned, which has a child of its own. */
 const PS = `
   100     1   100  51200   3.5 Fri Oct  3 09:00:00 2026     omp
@@ -76,7 +79,7 @@ afterEach(() => {
 	for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
 
-test("a tree's root that exits on SIGTERM gets no SIGKILL, and the child that ignores SIGTERM does", async () => {
+posixTest("a tree's root that exits on SIGTERM gets no SIGKILL, and the child that ignores SIGTERM does", async () => {
 	const dir = mkdtempSync(join("/tmp", "opc-"));
 	dirs.push(dir);
 	writeFileSync(join(dir, "root.ts"), ROOT);
@@ -95,7 +98,7 @@ test("a tree's root that exits on SIGTERM gets no SIGKILL, and the child that ig
 	expect(Bun.spawnSync(["ps", "-o", "pid=", "-p", String(child)]).stdout.toString().trim()).toBe("");
 });
 
-test("a note once the reap started adds nothing to what the reap stops", async () => {
+posixTest("a note once the reap started adds nothing to what the reap stops", async () => {
 	const dir = mkdtempSync(join("/tmp", "opc-"));
 	dirs.push(dir);
 	writeFileSync(join(dir, "root.ts"), ROOT);
@@ -119,7 +122,7 @@ test("a note once the reap started adds nothing to what the reap stops", async (
 	await root.exited;
 });
 
-test("a Linux proc tree names the listening port, the working directory, and an open file", () => {
+posixTest("a Linux proc tree names the listening port, the working directory, and an open file", () => {
 	const dir = mkdtempSync(join(process.env.TMPDIR ?? "/tmp", "proc-census-"));
 	dirs.push(dir);
 	mkdirSync(join(dir, "net"), { recursive: true });
@@ -133,7 +136,7 @@ test("a Linux proc tree names the listening port, the working directory, and an 
 	expect(openPathsIn(dir)).toEqual(["/cache/archive-v0/abc/tool"]);
 });
 
-test("a process's environment names the session file of an omp command, but not of an app launchd started for open", () => {
+posixTest("a process's environment names the session file of an omp command, but not of an app launchd started for open", () => {
 	const ps = [
 		"  120 node server.js PATH=/bin PI_SESSION_FILE=/s/a.jsonl XPC_SERVICE_NAME=0",
 		"  130 /Applications/Docker.app/Contents/MacOS/com.docker.backend PI_SESSION_FILE=/s/a.jsonl XPC_SERVICE_NAME=application.com.docker.docker.1.2",

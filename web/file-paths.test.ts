@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { absoluteFilePath, fileTarget, linkedFile, textFileUrl } from "./file-paths";
+import { absoluteFilePath, fileTarget, linkedFile, remarkFilePaths, textFileUrl } from "./file-paths";
 
 test("a relative path in a session's text keeps its session for the server's lookup; an absolute one, or a file's text, does not", () => {
 	const session = { dir: "/code/app", session: "s1" };
@@ -29,4 +29,12 @@ test("an image or video path is named by its kind, whatever its case", () => {
 	expect(linkedFile("tmp/shot.PNG")).toEqual({ path: "tmp/shot.PNG", kind: "image" });
 	expect(linkedFile("~/demo.mov")).toEqual({ path: "~/demo.mov", kind: "video" });
 	expect(linkedFile("https://example.com/shot.png")).toBeNull();
+});
+
+test("a Windows path in prose or code links, a relative one resolves in its directory, and a web address stays one", () => {
+	const root = { type: "root", children: [{ type: "paragraph", children: [{ type: "text", value: "See C:\\code\\my-app\\notes.md:12, not http://x.y/a.md." }, { type: "inlineCode", value: "C:/code/b.md" }] }] };
+	remarkFilePaths()(root);
+	expect(root.children[0]!.children.flatMap(node => ("url" in node ? [node.url] : []))).toEqual(["C:\\code\\my-app\\notes.md:12", "C:/code/b.md"]);
+	expect(linkedFile("C:\\code\\notes.md:3")).toEqual({ path: "C:\\code\\notes.md", kind: "text" });
+	expect(absoluteFilePath("../docs/x.md", "C:\\code\\app")).toBe("C:\\code\\docs\\x.md");
 });

@@ -4,7 +4,7 @@
  */
 import { existsSync } from "node:fs";
 import { rm } from "node:fs/promises";
-import { join } from "node:path";
+import { join, sep } from "node:path";
 import { errorText, isObject } from "../json";
 import type { OmpMemoryEntry, OmpMemoryEntryEdit, OmpMemoryEntryOp, OmpMemoryFileGroup, OmpMemoryRows } from "../shared/omp-memory";
 import { agentDir } from "./config";
@@ -43,7 +43,7 @@ export async function sessionPreview(cwd: string, settings: OmpSettingsInstance,
 /** Every file below `dir`, by its path within it, sorted; none when `dir` is not there. */
 async function filesBelow(dir: string): Promise<string[]> {
 	if (!existsSync(dir)) return [];
-	return (await Array.fromAsync(new Bun.Glob("**/*").scan({ cwd: dir, onlyFiles: true }))).sort();
+	return (await Array.fromAsync(new Bun.Glob("**/*").scan({ cwd: dir, onlyFiles: true }), file => file.replaceAll(sep, "/"))).sort();
 }
 
 /** A file of a file backend's store; `name` is its path within the store. */

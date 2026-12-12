@@ -12,6 +12,7 @@ import { type ChangelogEntry, type DashboardChangelog, type DashboardNews, type 
 import { gitCause } from "../shared/git";
 import { packagedResources, sourceDir } from "./resources";
 import { GIT_TIMEOUT_MS, INSTALL_TIMEOUT_MS, type Move, UpdateJournal } from "./update-journal";
+import { nativePath } from "../shared/any-path";
 
 /** The checkout the server started from: its top directory, the branch it had checked out, and that branch's commit. */
 export interface RunningBuild {
@@ -64,7 +65,7 @@ export async function readBuild(dir: string): Promise<RunningBuild | Unavailable
 	try {
 		const top = await gitIn(dir, ["rev-parse", "--show-toplevel"], [0, 128]);
 		if (top.code !== 0) return unavailable("omp-agents does not run from a git checkout.");
-		const checkout = top.stdout.trim();
+		const checkout = nativePath(top.stdout.trim());
 		const branch = await branchOf(checkout);
 		if (branch === null) return unavailable(`${checkout} has a detached HEAD, so it follows no branch.`);
 		const commit = await commitOf(checkout, "HEAD");

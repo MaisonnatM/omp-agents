@@ -6,6 +6,7 @@ import type { EndCause, PastSession, RosterHost, SessionSource } from "../src/sh
 import type { Workspace } from "../src/shared/workspaces";
 import { IS_MAC, modHeld } from "./shortcuts";
 import type { OpenMode } from "./routing";
+import { segmentsOf } from "../src/shared/any-path";
 
 /** A count of sessions that need you, as a badge's accessible name and tooltip say it: "1 session waiting on you". */
 export const sessionsWaiting = (count: number): string => `${count} ${count === 1 ? "session" : "sessions"} waiting on you`;
@@ -190,7 +191,7 @@ export function formatBytes(bytes: number): string {
 export const commandLabel = (command: string): string => command.replace(/(^|\s)\/(?:[^\s/]+\/)+(?=[^\s/])/g, "$1");
 
 /** A directory's last segment: `~/code/webapp` reads `webapp`. */
-export const folderName = (dir: string): string | undefined => dir.split("/").filter(Boolean).pop();
+export const folderName = (dir: string): string | undefined => segmentsOf(dir).pop();
 
 /** Directory `dir`, as typed or displayed, is `workspace`; never when there is none. */
 export const sameDir = (dir: string, workspace: Workspace | null): boolean => workspace !== null && (dir === workspace.cwd || dir === workspace.cwdDisplay);

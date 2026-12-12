@@ -15,6 +15,7 @@ import { CodeText, extensionOf, isMarkdownPath, MarkdownDocument } from "./file-
 import { LoadNote } from "./sheet-details";
 import { ViewerDialog } from "./viewer-dialog";
 import { useZoom, type Zoom } from "./zoom-pane";
+import { lastName } from "../../src/shared/any-path";
 
 /** The rows a table shows; a longer file shows the rest as its source. */
 const MAX_TABLE_ROWS = 1000;
@@ -37,7 +38,7 @@ const LOAD_FAILED = <p className="text-sm text-muted-foreground">This file could
 function ImageFileDialog({ target, onClose }: { target: FileTarget; onClose: () => void }) {
 	const [failed, setFailed] = useState(false);
 	const zoom = useZoom(target.path);
-	const name = target.path.slice(target.path.lastIndexOf("/") + 1);
+	const name = lastName(target.path);
 	return (
 		<MediaFileDialog target={target} zoom={failed ? undefined : zoom} onClose={onClose}>
 			{failed ? (
@@ -64,7 +65,7 @@ function VideoFileDialog({ target, onClose }: { target: FileTarget; onClose: () 
 /** The dialog an image or video file shows in: its name, its path, and a button that copies the path. */
 function MediaFileDialog({ target, zoom, onClose, children }: { target: FileTarget; zoom?: Zoom; onClose: () => void; children: ReactNode }) {
 	const { path } = target;
-	const name = path.slice(path.lastIndexOf("/") + 1);
+	const name = lastName(path);
 	return (
 		<ViewerDialog
 			title={name}
@@ -88,7 +89,7 @@ function TextFileDialog({ target, onClose }: { target: FileTarget; onClose: () =
 	const look = isMarkdownPath(path) ? "markdown" : (TABLES[extensionOf(path)] ?? "text");
 	const [source, setSource] = useState(false);
 	const file = read.data;
-	const name = path.slice(path.lastIndexOf("/") + 1);
+	const name = lastName(path);
 	return (
 		<ViewerDialog
 			title={name}

@@ -1,12 +1,13 @@
 import { afterEach, describe, expect, setSystemTime, test } from "bun:test";
 import { appendFileSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { FoldCheckpoints } from "./fold-checkpoints";
 import { CachedCheckouts, type CheckoutReads } from "./git";
 import { runChecked } from "./proc";
 import { resolveLinks, SessionFactsIndex } from "./session-facts";
 import { type PullRequestRef, SessionFactsScan } from "./session-facts-scan";
+import { displayPath } from "./paths";
 
 /** No checkout anywhere, for tests that need no git. */
 const NO_GIT: CheckoutReads = { worktreeAt: async () => null, headHistory: async () => null, defaultBranchOf: async () => null };
@@ -346,9 +347,9 @@ describe("SessionFactsIndex", () => {
 		const listed = (modifiedAt: number) => [{ path: session, cwd: dir, modifiedAt }];
 
 		await index.refresh(listed(1));
-		expect(await index.changedPathsOf(session)).toEqual(["/repo/a.ts"]);
+		expect(await index.changedPathsOf(session)).toEqual([resolve("/repo/a.ts")]);
 		appendFileSync(session, `${edited("b.ts")}\n${state}\n${edited("/repo/a.ts")}\n`);
-		expect(await index.changedPathsOf(session)).toEqual(["/repo/a.ts", "/repo/b.ts"]);
+		expect(await index.changedPathsOf(session)).toEqual([resolve("/repo/a.ts"), resolve("/repo/b.ts")]);
 		expect(await index.refresh(listed(2))).toBe(true);
 		expect(index.factsOf(session).ship).toEqual({ stage: "implement", returns: [] });
 	});
@@ -473,7 +474,7 @@ describe("SessionFactsIndex", () => {
 		);
 		const index = new SessionFactsIndex(async () => null, new CachedCheckouts());
 		await index.refresh([{ path: session, cwd: "/code/app", modifiedAt: 1 }]);
-		expect(index.fileDirsOf(session)).toEqual(["/code/app/packages/x", "/code/app/rel", "/code/app/rel/elsewhere", "/data", "/data/sub", join(homedir(), "notes/memory")]);
+		expect(index.fileDirsOf(session)).toEqual([...["/code/app/packages/x", "/code/app/rel", "/code/app/rel/elsewhere", "/data", "/data/sub"].map(dir => resolve(dir)), join(homedir(), "notes/memory")]);
 		expect(index.factsOf(session).worktree).toBeNull();
 	});
 
@@ -491,7 +492,7 @@ describe("SessionFactsIndex", () => {
 		);
 		const index = new SessionFactsIndex(async () => null, new CachedCheckouts());
 		await index.refresh([{ path: session, cwd: "/code/app", modifiedAt: 1 }]);
-		expect(index.fileDirsOf(session)).toEqual(["/code/app/docs", "/wt/app/tmp"]);
+		expect(index.fileDirsOf(session)).toEqual(["/code/app/docs", "/wt/app/tmp"].map(dir => resolve(dir)));
 	});
 
 	test("names the branch of the linked worktree a session works in, follows a branch switch, and links the PR that heads it, not the main checkout's", async () => {
@@ -807,7 +808,7 @@ describe("SessionFactsIndex", () => {
 
 		expect(await index.placement.place([join(parent, "app-wip")], checkouts.worktreeAt)).toBe(true);
 		const app = index.factsOf(null, join(parent, "app-wip")).workspace;
-		expect(app).toEqual({ cwd: main, cwdDisplay: main });
+		expect(app).toEqual({ cwd: main, cwdDisplay: displayPath(main) });
 		expect(await index.refresh([{ path: wip, cwd: join(parent, "app-wip"), modifiedAt: 1 }, { path: done, cwd: join(parent, "app-done"), modifiedAt: 1 }])).toBe(true);
 		expect(index.factsOf(wip).workspace).toBe(app);
 		expect(index.factsOf(done).workspace).toEqual(app);
@@ -829,7 +830,7 @@ describe("SessionFactsIndex", () => {
 		const edited = JSON.stringify({ type: "message", message: { role: "toolResult", toolCallId: "e", toolName: "edit", details: { path: "/repo/a.ts" }, isError: false } });
 		const scan = scanOf([result("x", "https://github.com/o/r/pull/9 pushed via gh pr"), edited]);
 		expect([...scan.found.values()]).toEqual([]);
-		expect(scan.changedPaths()).toEqual(["/repo/a.ts"]);
+		expect(scan.changedPaths()).toEqual([resolve("/repo/a.ts")]);
 	});
 
 	test("a restarted server counts each session in the workspace the last one saved before git answers, then asks git again", async () => {
@@ -847,11 +848,11 @@ describe("SessionFactsIndex", () => {
 		const next = new SessionFactsIndex(async () => null, counting, [], async () => null, new FoldCheckpoints(db, () => "v1"));
 		expect(await next.placeDirs([wip])).toBe(false);
 		expect(asked).toEqual([]);
-		expect(next.factsOf(null, wip).workspace).toEqual({ cwd: main, cwdDisplay: main });
+		expect(next.factsOf(null, wip).workspace).toEqual({ cwd: main, cwdDisplay: displayPath(main) });
 		const session = join(parent, "2026-10-01T00-00-00-000Z_wip.jsonl");
 		writeFileSync(session, `${prompt("hi")}\n`);
 		await next.refresh([{ path: session, cwd: wip, modifiedAt: 1 }]);
 		expect(asked).toContain(wip);
-		expect(next.factsOf(session).workspace).toEqual({ cwd: main, cwdDisplay: main });
+		expect(next.factsOf(session).workspace).toEqual({ cwd: main, cwdDisplay: displayPath(main) });
 	});
 });

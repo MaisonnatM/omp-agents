@@ -7,6 +7,7 @@
  * The same read collects the tree's sources: the web pages and remote items its tools opened, each URL once, its oldest entry,
  * with GitHub items a call named only by number placed in the repository `origin` names in the call's directory.
  */
+import { isInside } from "./shared/any-path";
 import { stat } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { repoOf as githubRepoOf } from "./github";
@@ -23,7 +24,7 @@ const IMAGE_EXTENSIONS = MEDIA_FILE_EXTENSIONS.filter(extension => !isVideoExten
 const MARKERS = ['"type":"toolCall"', '"type":"image"', '"type":"session"'];
 const IMAGE_NAME = new RegExp(String.raw`\.(?:${IMAGE_EXTENSIONS})\b`, "i");
 /** An absolute, `~/`, or relative path to an image file in text, not part of a web address or of a longer name such as `shot.png.bak`. */
-const IMAGE_PATH = new RegExp(String.raw`(?<![\w~./:-])(?:~\/|\.{0,2}\/)?[\w.@+~-]+(?:\/[\w.@+~-]+)*\.(?:${IMAGE_EXTENSIONS})(?!\.?[\w/])`, "gi");
+const IMAGE_PATH = new RegExp(String.raw`(?<![\w~./:-])(?:[a-z]:[\\/][\w.@+~-]+(?:[\\/][\w.@+~-]+)*|(?:~\/|\.{0,2}\/)?[\w.@+~-]+(?:\/[\w.@+~-]+)*)\.(?:${IMAGE_EXTENSIONS})(?!\.?[\w/])`, "gi");
 const IMAGE_FILE = new RegExp(String.raw`\.(?:${IMAGE_EXTENSIONS})$`, "i");
 /** A tool result's call id, read without parsing the result, which can be large; omp writes `role` then `toolCallId` first. */
 const RESULT_CALL_ID = /"role":"toolResult","toolCallId":"([^"\\]+)"/;
@@ -349,7 +350,7 @@ export class MediaTree {
 
 	/** Whether a change at `changedPath` can add to this tree: its file, that file's lock sidecar, or anything under its artifacts directory. */
 	covers(changedPath: string): boolean {
-		return changedPath === this.path || changedPath === this.#lock || changedPath.startsWith(`${this.#dir}/`);
+		return changedPath === this.path || changedPath === this.#lock || isInside(changedPath, this.#dir);
 	}
 
 	/** Read what the change at `changedPath` appended: the tree's own file, and the subagent files when it is under the artifacts directory. */

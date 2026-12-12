@@ -1,10 +1,11 @@
 /** The directories Settings → Workspaces added and hid, saved in `workspaces.json`. */
+import { isAbsoluteDir } from "../shared/any-path";
 import { linkSync, readFileSync, unlinkSync } from "node:fs";
 import { ReducerFile } from "../fs";
 import { errorText, isObject } from "../json";
 import { applyWorkspace, NO_WORKSPACES, type WorkspaceChange, type WorkspaceList } from "../shared/workspaces";
 
-const isPaths = (value: unknown): value is string[] => Array.isArray(value) && value.every(entry => typeof entry === "string" && entry.startsWith("/"));
+const isPaths = (value: unknown): value is string[] => Array.isArray(value) && value.every(entry => typeof entry === "string" && isAbsoluteDir(entry));
 
 /** The list `value` holds; a `personal` list an older version wrote is dropped, and a list from before the order gets none. */
 function parseWorkspaces(value: unknown): WorkspaceList | null {

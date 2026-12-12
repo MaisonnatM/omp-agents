@@ -1,4 +1,4 @@
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { isAbsolute, join, resolve } from "node:path";
 
 /**
@@ -53,6 +53,8 @@ export interface Located {
 	words: string[];
 	dir: string | null;
 }
+
+const WINDOWS = process.platform === "win32";
 
 /** Where a variable that `NAME=$(mktemp ...)` alone assigns points: a fresh directory outside every checkout. */
 const SCRATCH = join(tmpdir(), "mktemp");
@@ -116,9 +118,11 @@ export function positionals(args: string[]): string[] {
 
 /** `path`, which defaults to home, resolved from `dir` with `~` and `$HOME` expanded; `null` when another variable, a command substitution, or an unknown `dir` decides it. */
 export function within(dir: string | null, path: string | undefined): string | null {
-	const home = process.env.HOME ?? "";
+	const home = process.env.HOME ?? (WINDOWS ? homedir() : "");
 	const expanded = (path ?? home).replace(/^(?:~|\$HOME|\$\{HOME\})(?=\/|$)/, home);
 	if (/[$`]/.test(expanded)) return null;
+	// Git Bash writes drive C as `/c` as well as `C:/`; the checkouts it is compared with are `C:\\` paths.
+	if (WINDOWS && isAbsolute(expanded)) return resolve(expanded.replace(/^\/([a-z])(?=\/|$)/i, "$1:/")).replace(/^[a-z]:/, drive => drive.toUpperCase());
 	if (isAbsolute(expanded)) return expanded;
 	return dir === null ? null : resolve(dir, expanded);
 }

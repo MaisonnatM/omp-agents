@@ -25,18 +25,19 @@ describe("the token file", () => {
 	test("is created readable by the user alone and survives a restart", () => {
 		const token = loadToken(file);
 		expect(token).toMatch(/^[A-Za-z0-9_-]{43}$/);
-		expect(statSync(file).mode & 0o777).toBe(0o600);
-		expect(statSync(join(dir, "config")).mode & 0o777).toBe(0o700);
+		if (process.platform !== "win32") expect(statSync(file).mode & 0o777).toBe(0o600);
+		if (process.platform !== "win32") expect(statSync(join(dir, "config")).mode & 0o777).toBe(0o700);
 		expect(loadToken(file)).toBe(token);
 	});
 
-	test("a file others could read is replaced, as is one that is not a token", () => {
+	// Windows has no mode bits to read it from.
+	test.skipIf(process.platform === "win32")("a file others could read is replaced, as is one that is not a token", () => {
 		const token = loadToken(file);
 		chmodSync(file, 0o644);
 		const replaced = loadToken(file);
 		expect(replaced).not.toBe(token);
 		expect(replaced).toMatch(/^[A-Za-z0-9_-]{43}$/);
-		expect(statSync(file).mode & 0o777).toBe(0o600);
+		if (process.platform !== "win32") expect(statSync(file).mode & 0o777).toBe(0o600);
 		writeFileSync(file, "short\n", { mode: 0o600 });
 		expect(loadToken(file)).not.toBe(replaced);
 	});

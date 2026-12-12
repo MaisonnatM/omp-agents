@@ -11,6 +11,7 @@ import { age, readTime } from "../labels";
 import { FileDiff } from "./file-diff";
 import { LineCounts } from "./line-counts";
 import { ViewerDialog } from "./viewer-dialog";
+import { lastName } from "../../src/shared/any-path";
 
 const CHANGE_LABEL: Record<FileChangeKind, string> = { created: "Created", edited: "Edited", rewritten: "Rewritten", deleted: "Deleted" };
 
@@ -106,7 +107,7 @@ export function FileChangesDialog({ file, onClose }: { file: ChangedFile; onClos
 	return (
 		<ViewerDialog
 			icon={look.icon}
-			title={file.path.slice(file.path.lastIndexOf("/") + 1)}
+			title={lastName(file.path)}
 			description={`${file.path} · ${summary}`}
 			actions={<LineCounts {...lineTotals(changes)} />}
 			bodyLabel={`Changes to ${file.path}, newest first`}

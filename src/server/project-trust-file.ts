@@ -1,4 +1,5 @@
 /** The project code the user trusted, saved in `project-trust.json`, and the check every dashboard start makes against it. */
+import { isAbsoluteDir } from "../shared/any-path";
 import { ReducerFile } from "../fs";
 import { canonical, mainCheckoutOf, worktreeAt } from "../git";
 import { errorText, isObject } from "../json";
@@ -11,7 +12,7 @@ const isHashes = (value: unknown): value is Record<string, string> => isObject(v
 export function parseProjectTrust(value: unknown): ProjectTrust | null {
 	if (!isObject(value)) return null;
 	const entries = Object.entries(value);
-	return entries.every(([root, hashes]) => root.startsWith("/") && isHashes(hashes)) ? Object.fromEntries(entries) as ProjectTrust : null;
+	return entries.every(([root, hashes]) => isAbsoluteDir(root) && isHashes(hashes)) ? Object.fromEntries(entries) as ProjectTrust : null;
 }
 
 /** The error a start or a move refused for untrusted code fails with: all a routine run, a schedule, or a move gets, and what the page shows under the start. */

@@ -1,6 +1,7 @@
 /** The changes explorer's pure layout: the tree, the diff's folds, the file view's gutter marks, and the Overview tab's file paths. */
 import type { ChangedEntry, DiffRow } from "../src/shared/changes";
 import { absoluteFilePath } from "./file-paths";
+import { isInside, segmentsOf } from "../src/shared/any-path";
 
 /** A folder of files, each keyed by its `path` from the root with `/`; a changed file unless `T` says otherwise. */
 export interface TreeDir<T extends { path: string } = ChangedEntry> {
@@ -203,7 +204,10 @@ export function fileLines(rows: readonly DiffRow[]): { lines: FileLine[]; remove
 export function changesPathOf(path: string, cwd: string | null, root: string | null, files: readonly ChangedEntry[]): string | null {
 	const has = (candidate: string): boolean => files.some(file => file.path === candidate);
 	const absolute = absoluteFilePath(path, cwd);
-	if (root !== null && absolute?.startsWith(`${root}/`) && has(absolute.slice(root.length + 1))) return absolute.slice(root.length + 1);
+	if (root !== null && absolute && isInside(absolute, root)) {
+		const inside = segmentsOf(absolute).slice(segmentsOf(root).length).join("/");
+		if (has(inside)) return inside;
+	}
 	if (has(path)) return path;
 	const tails = files.filter(file => path.endsWith(`/${file.path}`));
 	return tails.reduce<string | null>((best, file) => (best === null || file.path.length > best.length ? file.path : best), null);

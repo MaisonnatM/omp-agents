@@ -12,8 +12,9 @@
  */
 import { rmSync, writeFileSync } from "node:fs";
 import { createServer, type Socket } from "node:net";
+import { homedir } from "node:os";
 import { isObject } from "./json";
-import { HELLO, type KeeperHello, pidFileOf, STOP } from "./keeper-wire";
+import { addressOf, HELLO, type KeeperHello, pidFileOf, STOP } from "./keeper-wire";
 import type { RpcFrameModule } from "./omp/module-types/rpc";
 import { ProcessCensus } from "./process-census";
 
@@ -129,7 +130,9 @@ async function main(): Promise<void> {
 	process.on("SIGINT", () => {});
 	process.on("SIGHUP", () => {});
 
-	const omp = Bun.spawn(command, { stdin: "pipe", stdout: "pipe", stderr: "inherit" });
+	const omp = Bun.spawn(command, { stdin: "pipe", stdout: "pipe", stderr: "inherit", windowsHide: true });
+	// Windows deletes no directory a process works in, and the keeper outlives omp a little, so it leaves the session's to omp.
+	if (process.platform === "win32") process.chdir(homedir());
 	const census = new ProcessCensus(omp.pid, { everyMs: WATCH_MS, soonMs: AFTER_TOOL_MS, graceMs: STOP_GRACE_MS });
 	const write = (line: string): void => {
 		omp.stdin.write(`${line}\n`);
@@ -275,7 +278,10 @@ async function main(): Promise<void> {
 		rmSync(pidFile, { force: true });
 	};
 	process.on("exit", dropSocket);
-	server.listen(socketPath);
+	const address = addressOf(socketPath);
+	server.listen(address, () => {
+		if (address !== socketPath) writeFileSync(socketPath, "", { mode: 0o600 });
+	});
 
 	const output = (async () => {
 		const lines = new LineSplitter();

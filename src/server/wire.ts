@@ -5,6 +5,7 @@
  * casts what it received; a parser whose refusal the page shows returns `{ error }` in place of `null`.
  * A shape the server also keeps in a file, such as a routine, a scheduled send, or an event's time, is parsed by its domain module.
  */
+import { isAbsoluteDir } from "../shared/any-path";
 import { BASE64, isNonEmpty, isObject, isSafeInteger, oneOf, parseAll, type Parsed, str } from "../json";
 import { parseRoutineSpec, type RoutineChange } from "../routines";
 import {
@@ -529,7 +530,7 @@ const isCheckoutPlace = oneOf<CheckoutPlace>(["worktree", "here"]);
 
 /** The body of `PUT /api/pull-request/checkout`, with `cwd` an absolute directory. */
 export function parsePullRequestCheckout(body: unknown): Parsed<PullRequestCheckout> {
-	if (!isObject(body) || !isNonEmpty(body.cwd) || !body.cwd.startsWith("/") || !isCheckoutPlace(body.place)) return null;
+	if (!isObject(body) || !isNonEmpty(body.cwd) || !isAbsoluteDir(body.cwd) || !isCheckoutPlace(body.place)) return null;
 	const pr = parsePullRequest(body.owner, body.repo, body.number);
 	const skill = parseSkill(body.skill);
 	return pr && skill && { ok: { ...pr.ok, cwd: body.cwd, place: body.place, skill: skill.ok } };
@@ -537,7 +538,7 @@ export function parsePullRequestCheckout(body: unknown): Parsed<PullRequestCheck
 
 /** The body of `PUT /api/pull-request/rebase`, with `cwd` an absolute directory. */
 export function parsePullRequestRebase(body: unknown): Parsed<PullRequestRebase> {
-	if (!isObject(body) || !isNonEmpty(body.cwd) || !body.cwd.startsWith("/")) return null;
+	if (!isObject(body) || !isNonEmpty(body.cwd) || !isAbsoluteDir(body.cwd)) return null;
 	const pr = parsePullRequest(body.owner, body.repo, body.number);
 	return pr && { ok: { ...pr.ok, cwd: body.cwd } };
 }
@@ -546,7 +547,7 @@ export function parsePullRequestRebase(body: unknown): Parsed<PullRequestRebase>
 export function parseSourceControlChange(body: unknown): Parsed<SourceControlChange> {
 	if (!isObject(body)) return null;
 	if ((body.op === "default" || body.op === "clean-up") && typeof body.on === "boolean") return { ok: { op: body.op, on: body.on } };
-	if (body.op === "repo" && typeof body.repo === "string" && body.repo.startsWith("/") && (typeof body.on === "boolean" || body.on === null)) return { ok: { op: "repo", repo: body.repo, on: body.on } };
+	if (body.op === "repo" && typeof body.repo === "string" && isAbsoluteDir(body.repo) && (typeof body.on === "boolean" || body.on === null)) return { ok: { op: "repo", repo: body.repo, on: body.on } };
 	return null;
 }
 
@@ -751,7 +752,7 @@ export function parseWorktreeRemoval(body: unknown): Parsed<WorktreeRemovalReque
 
 /** The body of `PUT /api/worktree/release`: `{ cwd, branch }`, an absolute directory in the repository and the branch whose linked worktree goes. */
 export const parseBranchRelease = (body: unknown): Parsed<{ cwd: string; branch: string }> =>
-	isObject(body) && isNonEmpty(body.cwd) && body.cwd.startsWith("/") && isNonEmpty(body.branch) ? { ok: { cwd: body.cwd, branch: body.branch } } : null;
+	isObject(body) && isNonEmpty(body.cwd) && isAbsoluteDir(body.cwd) && isNonEmpty(body.branch) ? { ok: { cwd: body.cwd, branch: body.branch } } : null;
 
 const isWorkspaceOp = oneOf(["add", "hide", "show"] as const);
 
@@ -761,15 +762,15 @@ const isWorkspaceOp = oneOf(["add", "hide", "show"] as const);
  */
 export function parseWorkspaceChange(body: unknown): Parsed<WorkspaceChange> {
 	if (!isObject(body)) return null;
-	if (body.op === "order") return Array.isArray(body.cwds) && body.cwds.every(cwd => isNonEmpty(cwd) && cwd.startsWith("/")) ? { ok: { op: "order", cwds: body.cwds } } : null;
+	if (body.op === "order") return Array.isArray(body.cwds) && body.cwds.every(cwd => isNonEmpty(cwd) && isAbsoluteDir(cwd)) ? { ok: { op: "order", cwds: body.cwds } } : null;
 	if (!isWorkspaceOp(body.op) || !isNonEmpty(body.cwd)) return null;
-	if (body.op !== "add" && !body.cwd.startsWith("/")) return null;
+	if (body.op !== "add" && !isAbsoluteDir(body.cwd)) return null;
 	return { ok: { op: body.op, cwd: body.cwd } };
 }
 
 /** The body of `PUT /api/project-trust`: `{ op: "trust", root, code: [{ id, hash }] }` or `{ op: "forget", root }`, `root` absolute. */
 export function parseTrustChange(body: unknown): Parsed<TrustChange> {
-	if (!isObject(body) || !isNonEmpty(body.root) || !body.root.startsWith("/")) return null;
+	if (!isObject(body) || !isNonEmpty(body.root) || !isAbsoluteDir(body.root)) return null;
 	if (body.op === "forget") return { ok: { op: "forget", root: body.root } };
 	if (body.op !== "trust" || !Array.isArray(body.code) || body.code.length === 0) return null;
 	const code = body.code.map(piece => (isObject(piece) && isNonEmpty(piece.id) && isNonEmpty(piece.hash) ? { id: piece.id, hash: piece.hash } : null));

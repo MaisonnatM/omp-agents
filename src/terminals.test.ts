@@ -2,7 +2,11 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { displayPath } from "./paths";
 import { MAX_TERMINALS, Scrollback, type Terminal, type TerminalListener, Terminals } from "./terminals";
+
+const WINDOWS = process.platform === "win32";
+const WHERE = WINDOWS ? "pwd -W" : "pwd";
 
 describe("Scrollback", () => {
 	test("drops the oldest output once it holds over its limit, and keeps a chunk larger than the limit whole", () => {
@@ -27,7 +31,7 @@ describe("Terminals", () => {
 			if (value === undefined) delete process.env[name];
 			else process.env[name] = value;
 		}
-		rmSync(dir, { recursive: true, force: true });
+		rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 50 });
 	});
 
 	/** A shell in the test directory, which the cap must not refuse. */
@@ -67,13 +71,13 @@ describe("Terminals", () => {
 		const terminals = new Terminals();
 		const terminal = opened(terminals);
 		const first = watch(terminal);
-		terminal.write('echo "at $(pwd) port=${PORT:-unset}"\r');
-		await first.shows(`at ${dir} port=unset`);
+		terminal.write(`echo "at $(${WHERE}) port=\${PORT:-unset}"\r`);
+		await first.shows(`at ${WINDOWS ? dir.replaceAll("\\", "/") : dir} port=unset`);
 		first.detach();
 
 		const later = watch(terminal);
 		expect(later.text()).toBe(first.text());
-		expect(terminals.list()).toEqual([{ id: terminal.id, cwd: dir, cwdDisplay: dir }]);
+		expect(terminals.list()).toEqual([{ id: terminal.id, cwd: dir, cwdDisplay: displayPath(dir) }]);
 		later.detach();
 		terminals.dispose();
 	});

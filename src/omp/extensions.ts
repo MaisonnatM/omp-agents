@@ -29,10 +29,11 @@ import {
 import { configWrites, loadGlobalForWrite, loadSessionSettings, setting } from "./config";
 import type { NativePlugin, SkillHooks } from "./module-types/extensions";
 import { withDiscovery } from "./scoped-discovery";
+import { isAbsoluteDir } from "../shared/any-path";
 
 function within(root: string, path: string): boolean {
 	const rel = relative(root, path);
-	return rel === "" || (!rel.startsWith("..") && !rel.startsWith("/"));
+	return rel === "" || (!rel.startsWith("..") && !isAbsoluteDir(rel));
 }
 
 async function registryFiles(cwd: string | null) {

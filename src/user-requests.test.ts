@@ -1,12 +1,17 @@
 import { afterEach, describe, expect, test, vi } from "bun:test";
 import type { UserRequest } from "./shared/sessions";
 import { PendingRequests, parseCollabRequest, parseRpcRequest, rpcResponse } from "./user-requests";
+import { resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 
 const NOW = 1_790_000_000_000;
 
 afterEach(() => {
 	vi.useRealTimers();
 });
+
+const AFTER = resolve("/Users/me/after.png");
+const AFTER_URL = pathToFileURL(AFTER).href;
 
 describe("parseRpcRequest", () => {
 	test("maps each dialog method and its cancel, and ignores fire-and-forget frames", () => {
@@ -167,14 +172,14 @@ describe("parseRpcRequest", () => {
 			<label><input type="radio" name="grid" value="yes"> Yes</label>
 			<label><input type="radio" name="grid" value="no"> No</label>
 			<label>Notes <input name="notes"></label>
-			<img src="file:///Users/me/after.png" alt="After">
+			<img src="${AFTER_URL}" alt="After">
 			<booldeck><card name="lamp"><img src="/abs/lamp.png" alt="Lamp"><p>Keep the lamp?</p></card></booldeck>
 		</form>`;
 		const change = parseRpcRequest({ type: "extension_ui_request", id: "p1", method: "form", html }, NOW);
 		if (change?.kind !== "add" || change.request.kind !== "ask") throw new Error("expected an ask request");
 		expect(change.request.questions.map(({ id, images }) => ({ id, images }))).toEqual([
 			{ id: "grid", images: ["shots/before.png"] },
-			{ id: "notes", images: ["/Users/me/after.png"] },
+			{ id: "notes", images: [AFTER] },
 			{ id: "lamp", images: ["/abs/lamp.png"] },
 		]);
 

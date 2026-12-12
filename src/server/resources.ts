@@ -20,6 +20,9 @@ export const ompTemplateDir: string = join(packagedResources ?? sourceDir, "temp
 /** The script each session's keeper runs (`src/keeper.ts`): its bundle in a packaged app. */
 export const keeperScript: string = packagedResources ? join(packagedResources, "keeper.js") : join(import.meta.dir, "..", "keeper.ts");
 
+/** The script that starts a keeper on Windows (`src/keeper-launch.ts`): its bundle in a packaged app. */
+export const keeperLaunchScript: string = packagedResources ? join(packagedResources, "keeper-launch.js") : join(import.meta.dir, "..", "keeper-launch.ts");
+
 /** The omp extension every session the dashboard starts loads (`src/omp/session-visuals-extension.ts`): its bundle in a packaged app. */
 export const sessionVisualsExtension: string = packagedResources
 	? join(packagedResources, "session-visuals-extension.js")

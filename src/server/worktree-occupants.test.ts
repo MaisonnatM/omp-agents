@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { appendFileSync, chmodSync, mkdirSync, mkdtempSync, realpathSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, relative } from "node:path";
+import { join, relative, resolve, sep } from "node:path";
 import { HOME } from "../paths";
 import { readSessionFile } from "../omp/sessions";
 import { runChecked } from "../proc";
@@ -102,7 +102,7 @@ describe("resident checkout protection", () => {
 		for (const target of [defaulted, first, second, assigned, foreign]) expect(await codes(occupants, target)).toEqual(["occupied"]);
 		expect(await codes(occupants, unused)).toEqual([]);
 		expect(await codes(occupants, foreignUnused)).toEqual([]);
-		expect((await worktrees(occupants).inUse()).sort()).toEqual([main, assigned.path, defaulted.path, first.path, join(second.path, "src"), join(foreign.path, "front"), "/no/such/occupancy-dashboard"].sort());
+		expect((await worktrees(occupants).inUse()).sort()).toEqual([main, assigned.path, defaulted.path, first.path, join(second.path, "src"), join(foreign.path, "front"), resolve("/no/such/occupancy-dashboard")].sort());
 		const plan = await worktrees(occupants).preview(foreign);
 		expect(plan.blockers[0]?.message).toContain("parent");
 		expect(plan.blockers[0]?.message).toContain("Child");
@@ -114,7 +114,7 @@ describe("resident checkout protection", () => {
 		if (!ranIn || !changedInto || !read || !edited || !unused) throw new Error("Missing fixture worktree");
 		const own = native(join(root, "own.jsonl"), main, [ranIn.path]);
 		appendFileSync(own, [
-			call("bash", { command: `cd ${changedInto.path} && git status` }, "cd"),
+			call("bash", { command: `cd ${changedInto.path.replaceAll(sep, "/")} && git status` }, "cd"),
 			call("read", { path: `${join(read.path, "README.md")}:1-20` }, "read"),
 			call("edit", { input: `[${join(edited.path, "src", "a.ts")}#1A2B]\nPUT 1.=1:\n+x\n` }, "edit"),
 		].map(entry => `${JSON.stringify(entry)}\n`).join(""));
@@ -124,6 +124,18 @@ describe("resident checkout protection", () => {
 		expect((await worktrees(occupants).preview(changedInto)).blockers[0]?.message).toContain("Checkout session");
 		const unwritten = await new WorktreeOccupants().snapshot([terminal(main, [])], (_host, id) => (id === null ? join(root, "unwritten.jsonl") : null));
 		expect(await codes(unwritten, unused)).toEqual([]);
+	});
+
+	test.skipIf(process.platform !== "win32")("protects a checkout a command names in any of Git Bash's spellings of a Windows path", async () => {
+		const { root, main } = await repository([]);
+		const { targets: [drive, quoted, named, unused] } = await repository(["drive", "quoted", "named", "unused"]);
+		if (!drive || !quoted || !named || !unused) throw new Error("Missing fixture worktree");
+		const mount = (path: string): string => path.replaceAll(sep, "/").replace(/^([A-Z]):/, (_, letter: string) => `/${letter.toLowerCase()}`);
+		const own = native(join(root, "own.jsonl"), main, []);
+		appendFileSync(own, [`cd ${mount(drive.path)} && git status`, `cd "${quoted.path}" && ls`, `cat "${join(named.path, "README.md")}"`].map((command, i) => `${JSON.stringify(call("bash", { command }, `c${i}`))}\n`).join(""));
+		const occupants = await new WorktreeOccupants().snapshot([terminal(main, [])], (_host, id) => (id === null ? own : null));
+		for (const target of [drive, quoted, named]) expect(await codes(occupants, target)).toEqual(["occupied"]);
+		expect(await codes(occupants, unused)).toEqual([]);
 	});
 
 	test("keeps previews readable when a session named a path under a folder the server cannot read", async () => {

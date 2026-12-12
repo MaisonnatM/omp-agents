@@ -2,12 +2,14 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { once } from "node:events";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createConnection } from "node:net";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { attachKeeper, type KeeperLink, listAllKeepers, listKeepers, startKeeper } from "./keeper-link";
-import { STOP } from "./keeper-wire";
+import { addressOf, STOP } from "./keeper-wire";
 import { rpc, rpcFrameFile, utils } from "./omp/modules";
 import type { RpcHostTool } from "./omp/module-types/rpc";
 import type { RpcClient } from "./omp/rpc";
+import { readProcessTable } from "./process-census";
 
 /**
  * A stand-in for `omp --mode rpc-ui`: omp's `ready` line, then a response to each command. `ask` raises `frame.question` as request `q1`,
@@ -45,7 +47,7 @@ for await (const chunk of Bun.stdin.stream()) {
 			reply({});
 		} else if (frame.type === "job") {
 			// A background job in a session of its own, as omp's bash tool starts one.
-			heard.job = Bun.spawn(["sleep", "60"], { detached: true, stdout: "ignore" }).pid;
+			heard.job = Bun.spawn([process.execPath, "-e", "await Bun.sleep(60000)"], { detached: true, stdout: "ignore" }).pid;
 			out({ type: "tool_execution_end", toolCallId: "c0", toolName: "bash", isError: false });
 			reply({});
 		} else if (frame.type === "exit") {
@@ -84,11 +86,14 @@ afterEach(async () => {
 
 /** A short directory, since a Unix socket's path holds at most 103 bytes. */
 function scratch(): string {
-	const dir = mkdtempSync(join("/tmp", "okt-"));
+	const dir = mkdtempSync(join(process.platform === "win32" ? tmpdir() : "/tmp", "okt-"));
 	dirs.push(dir);
 	writeFileSync(join(dir, "omp.ts"), FAKE_OMP);
 	return dir;
 }
+
+/** Whether a process names `text` in its command line, as `pgrep -f` finds one. */
+const named = async (text: string): Promise<boolean> => [...((await readProcessTable())?.values() ?? [])].some(row => row.command.includes(text));
 
 const META = { startedAt: 1_700_000_000_000, cwd: "/tmp/project" };
 
@@ -214,7 +219,7 @@ describe("session keeper", () => {
 		const link = await start(dir);
 		links.push(link);
 		const { client } = await drive(link);
-		const stranger = createConnection(join(dir, "s1.sock")).resume();
+		const stranger = createConnection(addressOf(join(dir, "s1.sock"))).resume();
 		await once(stranger, "connect");
 		stranger.end(`${JSON.stringify(STOP)}\n`);
 		await once(stranger, "close");
@@ -234,7 +239,7 @@ describe("session keeper", () => {
 		expect(alive(job ?? 0)).toBe(false);
 		expect(readFileSync(join(dir, "ended"), "utf8")).toBe("input closed");
 		await eventually(() => readdirSync(dir).filter(name => name !== "omp.ts" && name !== "ended").length === 0);
-		expect(Bun.spawnSync(["pgrep", "-f", join(dir, "s1.sock")]).stdout.toString()).toBe("");
+		await eventually(async () => !(await named(join(dir, "s1.sock"))));
 	});
 
 	test("omp exiting on its own takes the background jobs it started, and its keeper, with it", async () => {
@@ -249,7 +254,7 @@ describe("session keeper", () => {
 		link.process.stdin.write(`${JSON.stringify({ type: "exit", id: "y" })}\n`);
 		expect(await link.ended).toBe("exit");
 		expect(alive(job ?? 0)).toBe(false);
-		await eventually(() => Bun.spawnSync(["pgrep", "-f", join(dir, "s1.sock")]).stdout.toString() === "");
+		await eventually(async () => !(await named(join(dir, "s1.sock"))));
 	});
 
 	test("a client of an omp without protocol 2 joins on the greeting, and the next one takes over from it", async () => {
@@ -283,7 +288,7 @@ describe("session keeper", () => {
 import { createServer } from "node:net";
 writeFileSync(${JSON.stringify(join(dir, "s1.log"))}, "no model is signed in\\n");
 const server = createServer(() => {});
-server.listen(${JSON.stringify(join(dir, "s1.sock"))}, () => {
+server.listen(${JSON.stringify(addressOf(join(dir, "s1.sock")))}, () => {
 	console.log("listening");
 	Bun.sleepSync(300);
 	server.close();

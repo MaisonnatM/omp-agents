@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { ProjectTrustFile, projectOf, UntrustedProjectError, untrustedText } from "./project-trust-file";
+import { displayPath } from "../paths";
 
 const dirs: string[] = [];
 afterEach(() => {
@@ -103,7 +104,7 @@ describe("the trust gate", () => {
 		const ask = await page.untrustedCode(dir);
 		other.apply({ op: "trust", root: dir, code: ask?.code ?? [] });
 		expect(await page.untrustedCode(dir)).toBeNull();
-		expect(page.projects()).toEqual([{ root: dir, rootDisplay: dir, pieces: 1 }]);
+		expect(page.projects()).toEqual([{ root: dir, rootDisplay: displayPath(dir), pieces: 1 }]);
 	});
 
 	test("a file that holds something else moves aside, and every piece asks again", async () => {

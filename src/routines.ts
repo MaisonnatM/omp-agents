@@ -1,4 +1,5 @@
 /** The rules of routines: when one is due, how a change edits the list, and which routine the page and `routines.json` may hold. */
+import { isAbsoluteDir } from "./shared/any-path";
 import { fields, isNonEmpty, isNumber, isObject, isSafeInteger, isString, nullable, oneOf, parseAll, type Parsed } from "./json";
 import type { ModelOption } from "./shared/models";
 
@@ -416,7 +417,7 @@ export function parseRoutineSpec(value: unknown): Parsed<RoutineSpec> {
 	const schedules = parseSchedules(value.schedules);
 	const triggers = parseTriggers(value.triggers);
 	const task = parseRoutineTask(value.task);
-	if (!isNonEmpty(id) || !isNonEmpty(workspace) || !workspace.startsWith("/") || !isNonEmpty(name) || typeof enabled !== "boolean" || launch === null || !schedules || !triggers || !task) return null;
+	if (!isNonEmpty(id) || !isNonEmpty(workspace) || !isAbsoluteDir(workspace) || !isNonEmpty(name) || typeof enabled !== "boolean" || launch === null || !schedules || !triggers || !task) return null;
 	if (schedules.ok.length === 0 && triggers.ok.length === 0) return null;
 	const spec: RoutineSpec = { id, workspace, name, schedules: schedules.ok, triggers: triggers.ok, task: task.ok, enabled };
 	if (launch) spec.launch = launch;

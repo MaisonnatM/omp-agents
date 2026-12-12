@@ -1,7 +1,7 @@
 import { afterAll, describe, expect, test } from "bun:test";
 import { appendFileSync, mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, dirname, join } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { MediaTree } from "./media";
 import type { AgentMedia, AgentSource } from "./shared/transcript";
 
@@ -72,7 +72,7 @@ describe("MediaTree", () => {
 		expect(media).toEqual([
 			{ src: src(HASH_B), path: null, agentId: "Smoke", tool: "eval", summary: "Screenshotting the sidebar", at: Date.parse("2026-10-05T10:05:00Z") },
 			{ src: src(HASH_C), path: null, agentId: "Nested", tool: "eval", summary: "", at: Date.parse("2026-10-05T10:02:00Z") },
-			{ src: src(HASH_A), path: "/tmp/shot.png", agentId: null, tool: "read", summary: "/tmp/shot.png", at: Date.parse("2026-10-05T10:00:00Z") },
+			{ src: src(HASH_A), path: resolve("/tmp/shot.png"), agentId: null, tool: "read", summary: "/tmp/shot.png", at: Date.parse("2026-10-05T10:00:00Z") },
 		]);
 	});
 

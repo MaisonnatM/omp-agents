@@ -8,6 +8,7 @@ import type { RpcHostTool } from "../omp/module-types/rpc";
 import { PLAIN_LAUNCH } from "../omp/rpc";
 import { directoryOf } from "../paths";
 import type { SessionJoin } from "./start";
+import { isAbsoluteDir } from "../shared/any-path";
 
 export const MOVE_SESSION_TOOL = "move_session";
 
@@ -67,7 +68,7 @@ export class SessionMoves {
 			},
 			loadMode: "essential",
 			execute: async ({ path }, { toolCallId, signal }) => {
-				if (typeof path !== "string" || !/^\s*[/~]/.test(path)) throw new Error("path must be absolute or start with ~.");
+				if (typeof path !== "string" || !(isAbsoluteDir(path.trim()) || path.trim().startsWith("~"))) throw new Error("path must be absolute or start with ~.");
 				const dir = await directoryOf(path);
 				if (!dir) throw new Error(`Not a directory: ${path.trim()}`);
 				// A move reloads omp in the new directory, which runs that project's code as a start would.

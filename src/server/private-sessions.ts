@@ -3,6 +3,7 @@
  * also marks it private. Its end deletes the directory with every file omp wrote there, and what omp keeps of it
  * elsewhere; omp's memory and autolearn stay off for it, so nothing it says outlives it.
  */
+import { isInside } from "../shared/any-path";
 import { existsSync } from "node:fs";
 import { mkdir, readdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -36,7 +37,7 @@ export class PrivateSessions {
 
 	/** `sessionFile` belongs to a private session. */
 	holds(sessionFile: string): boolean {
-		return sessionFile.startsWith(`${this.#deps.root}/`);
+		return isInside(sessionFile, this.#deps.root);
 	}
 
 	/**

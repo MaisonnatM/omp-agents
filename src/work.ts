@@ -2,6 +2,7 @@
  * Folds a transcript file's entries into the files its agent's `edit` and `write` calls changed. Only the file feeds
  * it; omp writes each tool result as soon as it exists.
  */
+import { isInside } from "./shared/any-path";
 import { isObject, str } from "./json";
 import { displayPath } from "./paths";
 import { entryTime, toolCallsOf, toolResultOf } from "./session-entries";
@@ -154,6 +155,6 @@ export class Work {
 
 	#file(path: string, changes: FileChange[]): ChangedFile {
 		const cwd = this.#cwd;
-		return { path: cwd && path.startsWith(`${cwd}/`) ? path.slice(cwd.length + 1) : displayPath(path), changes };
+		return { path: cwd && isInside(path, cwd) ? path.slice(cwd.length + 1) : displayPath(path), changes };
 	}
 }

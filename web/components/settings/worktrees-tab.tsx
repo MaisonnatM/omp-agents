@@ -13,6 +13,7 @@ import { useInlineConfirm } from "../../use-inline-confirm";
 import { REMOVAL_KEEPS, removeWorktrees, useRemovalState, useRemovalStates, useRemovedAt, useRemoving } from "../../worktree-removals";
 import { Spinner } from "../spinner";
 import { LoadingRows } from "./editor";
+import { lastName, lastNameAt } from "../../../src/shared/any-path";
 
 type SortKey = "name" | "activity" | "size";
 
@@ -67,9 +68,9 @@ function activityText(entry: WorktreeEntry): string {
 
 /** `path` split into its folder, shortened beside the repository's main checkout, and its last segment, which always shows. */
 function pathParts(path: string, repositoryPath: string): { folder: string; name: string } {
-	const beside = repositoryPath.slice(0, repositoryPath.lastIndexOf("/") + 1);
+	const beside = repositoryPath.slice(0, lastNameAt(repositoryPath));
 	const shown = beside && path.startsWith(beside) ? path.slice(beside.length) : path;
-	const cut = shown.lastIndexOf("/") + 1;
+	const cut = lastNameAt(path) - (path.length - shown.length);
 	return { folder: shown.slice(0, cut), name: shown.slice(cut) };
 }
 
@@ -289,7 +290,7 @@ export function WorktreesTab({ cwd, active }: { cwd: string | null; active: bool
 			) : null}
 			{[...notices].map(([message, items]) => (
 				<p key={message} role="alert" className="rounded-md bg-warning-surface px-3 py-2 text-sm text-warning-foreground">
-					<span className="font-medium">{items.map(item => item.path.slice(item.path.lastIndexOf("/") + 1)).join(", ")}</span>: {message}
+					<span className="font-medium">{items.map(item => lastName(item.path)).join(", ")}</span>: {message}
 				</p>
 			))}
 			{inventory === null && error === null && active ? <LoadingRows label="Reading worktrees…" /> : null}

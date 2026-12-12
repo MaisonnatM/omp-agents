@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { flushJsonFiles } from "../fs";
 import { runChecked } from "../proc";
 import { type EndedWorktree, EndedWorktrees, endSession, type RemoveCheckout, restoreEndedWorktree } from "./session-end";
+import { displayPath } from "../paths";
 
 const dirs: string[] = [];
 afterEach(() => {
@@ -133,7 +134,7 @@ describe("restoreEndedWorktree", () => {
 	test("refuses, adding nothing, once the repository is gone", async () => {
 		const { main, path, ended } = await endedInWorktree();
 		rmSync(main, { recursive: true, force: true });
-		await expect(restoreEndedWorktree(ended)).rejects.toThrow(`the repository ${main} of this session's worktree ${path} no longer exists`);
+		await expect(restoreEndedWorktree(ended)).rejects.toThrow(`the repository ${displayPath(main)} of this session's worktree ${displayPath(path)} no longer exists`);
 		expect(existsSync(path)).toBe(false);
 	});
 

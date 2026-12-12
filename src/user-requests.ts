@@ -67,11 +67,18 @@ function withContext(title: string, context: readonly string[]): string {
 /** The question that lets the user read a form with nothing to answer and send it as it is. */
 const READ_QUESTION = "Read this, then continue";
 
-/** The path of the picture `block` shows on this computer: a local path as written, or a `file:` URL's; `null` for a web or inline picture, which the page never fetches. */
+/** The path of the picture `block` shows on this computer: a local path as written, or a `file:` URL's; `null` for a web or inline picture, which the page never fetches. A scheme has two letters at least: one is a Windows drive. */
 function picturePath(block: FormBlock): string | null {
 	if (block.kind !== "image") return null;
-	if (block.src.startsWith("file:")) return fileURLToPath(block.src);
-	return /^[a-z][a-z\d+.-]*:/i.test(block.src) ? null : block.src;
+	if (block.src.startsWith("file:")) {
+		try {
+			return fileURLToPath(block.src);
+		} catch {
+			// No path here: another host's share, or on Windows one without a drive.
+			return null;
+		}
+	}
+	return /^[a-z][a-z\d+.-]+:/i.test(block.src) ? null : block.src;
 }
 
 /**

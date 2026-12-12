@@ -8,6 +8,7 @@ import { dlopen, FFIType, type Pointer, ptr } from "bun:ffi";
 import { readdirSync, readFileSync, readlinkSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { type Libproc, loadLibproc } from "./libproc";
+import { winProcesses } from "./winproc";
 
 /** One process as `ps` lists it. */
 export interface ProcessRow {
@@ -264,8 +265,15 @@ const psEnv = (): Record<string, string | undefined> => ({ ...process.env, ...PS
 
 /** Every process now; `null` when `ps` failed. Only the keeper's {@link ProcessCensus.note} reads it this way, as it must note before omp exits. */
 function processTable(): ProcessTable | null {
+	if (process.platform === "win32") return windowsTable();
 	const ps = Bun.spawnSync(PS_ARGV, { env: psEnv() });
 	return ps.success ? parsePs(ps.stdout.toString()) : null;
+}
+
+/** Every process now on Windows, which has no process groups, so each row is a group of its own; CPU share is not read yet. */
+function windowsTable(): ProcessTable | null {
+	const rows = winProcesses();
+	return rows && new Map(rows.map(row => [row.pid, { ...row, pgid: row.pid, cpuPercent: 0 }]));
 }
 
 /** How long a `ps` read without blocking may run before it counts as failed. */
@@ -273,6 +281,7 @@ const PS_TIMEOUT_MS = 10_000;
 
 /** Every process now, read without blocking the event loop; `null` when `ps` failed or ran past {@link PS_TIMEOUT_MS}. */
 export async function readProcessTable(): Promise<ProcessTable | null> {
+	if (process.platform === "win32") return windowsTable();
 	try {
 		const ps = Bun.spawn(PS_ARGV, { env: psEnv(), stdout: "pipe", stderr: "ignore", timeout: PS_TIMEOUT_MS });
 		const [text, code] = await Promise.all([new Response(ps.stdout).text(), ps.exited]);

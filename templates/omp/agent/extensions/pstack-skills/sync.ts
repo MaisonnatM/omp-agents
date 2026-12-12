@@ -6,7 +6,7 @@
 // pstack's copies replace stale ones you keep; `poteto-mode` stays the kit's alias, which maps pstack's routes to omp.
 import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, symlinkSync, unlinkSync } from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 
 const PSTACK = "pstack@cursor-plugins";
 const KIT_ALIASES = new Set(["poteto-mode"]);
@@ -40,12 +40,13 @@ export function syncPstackSkills(pluginsDir = PLUGINS_DIR): string | undefined {
 	for (const name of readdirSync(dir)) {
 		const link = join(dir, name);
 		if (!lstatSync(link).isSymbolicLink()) continue;
-		if (readlinkSync(link) === wanted.get(name)) wanted.delete(name);
+		if (wanted.has(name) && resolve(readlinkSync(link)) === wanted.get(name)) wanted.delete(name);
 		else unlinkSync(link);
 	}
 	for (const [name, target] of wanted) {
 		try {
-			symlinkSync(target, join(dir, name));
+			// A junction, which Windows lets any account make; other systems ignore the type.
+			symlinkSync(target, join(dir, name), "junction");
 		} catch (err) {
 			if ((err as NodeJS.ErrnoException).code !== "EEXIST") throw err;
 		}
