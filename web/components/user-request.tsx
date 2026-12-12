@@ -304,6 +304,7 @@ function AskCard({ request, queued, onAnswer, shortcuts, answerKeys }: UserReque
 		? {
 				kind: "text",
 				title: question.question,
+				images: question.images,
 				description: freeText ? "Leave this blank to keep the value the agent filled in." : undefined,
 				field: "line",
 				placeholder: "Type your answer…",
@@ -313,6 +314,7 @@ function AskCard({ request, queued, onAnswer, shortcuts, answerKeys }: UserReque
 		: {
 				kind: "options",
 				title: question.question,
+				images: question.images,
 				options: [...rows, OTHER_ROW],
 				layout: question.options.some(option => (option.description?.length ?? 0) > 48) ? "stacked" : "inline",
 				multi: question.multi,

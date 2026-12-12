@@ -9,10 +9,12 @@ import { spring } from "@/lib/springs";
 import { cn } from "@/lib/utils";
 import { IS_MAC, modHeld } from "../shortcuts";
 import type { TextField } from "../../src/shared/sessions";
+import { MediaStrip } from "./local-media";
+import { OpenMarkdownImage, useMarkdownImages } from "./markdown-images";
 import { type OptionLayout, type QuestionOption, QuestionOptions } from "./question-options";
 
-/** What a card asks: rows to pick one or several of, or a free-text answer. */
-export type Question = { title: string; description?: string } & (
+/** What a card asks: rows to pick one or several of, or a free-text answer; `images` are paths of pictures on this computer it shows, as thumbnails that open large. */
+export type Question = { title: string; description?: string; images?: string[] } & (
 	| { kind: "options"; options: QuestionOption[]; layout: OptionLayout; multi?: boolean }
 	| { kind: "text"; field: TextField; placeholder?: string; submitLabel: string; allowEmpty?: boolean }
 );
@@ -61,6 +63,7 @@ export function QuestionCard({ question, checked, defaultText = "", header, foot
 	// The card's height springs to its content's, so the border follows a text field that grows a line.
 	const contentRef = useRef<HTMLDivElement>(null);
 	const [contentHeight, setContentHeight] = useState<number | "auto">("auto");
+	const pictures = useMarkdownImages(contentRef);
 	useEffect(() => {
 		const content = contentRef.current;
 		if (!content) return;
@@ -107,6 +110,11 @@ export function QuestionCard({ question, checked, defaultText = "", header, foot
 						)}
 						{question.description && (
 							<p className="text-[13px] text-muted-foreground leading-snug whitespace-pre-wrap">{question.description}</p>
+						)}
+						{question.images && question.images.length > 0 && (
+							<OpenMarkdownImage.Provider value={pictures.open}>
+								<MediaStrip paths={question.images} />
+							</OpenMarkdownImage.Provider>
 						)}
 						{question.kind === "options" ? (
 							<QuestionOptions
@@ -155,6 +163,7 @@ export function QuestionCard({ question, checked, defaultText = "", header, foot
 					</div>
 				</div>
 			)}
+			{pictures.viewer}
 		</div>
 	);
 }

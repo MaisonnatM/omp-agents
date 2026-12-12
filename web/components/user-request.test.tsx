@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { UserRequest } from "../../src/shared/sessions";
+import { FileBaseContext } from "./file-link";
 import { UserRequestCard } from "./user-request";
 
 type AskQuestion = Extract<UserRequest, { kind: "ask" }>["questions"][number];
@@ -40,6 +41,18 @@ test("a free-text question of the form shows a text field it can send blank, wit
 	const only = render([name]);
 	expect(only).toContain("Send");
 	expect(only).not.toContain("Question 1 of");
+});
+
+test("a question's pictures show as thumbnails from this computer, a relative path read from the session's folder", () => {
+	const shot: AskQuestion = { ...db, images: ["shots/grid.png", "/abs/lamp.png"] };
+	const html = renderToStaticMarkup(
+		<FileBaseContext.Provider value={{ dir: "/repo", session: null }}>
+			<UserRequestCard request={{ id: "r1", title: "Database?", deadline: null, kind: "ask", questions: [shot] }} queued={0} onAnswer={async () => {}} shortcuts={false} />
+		</FileBaseContext.Provider>,
+	);
+	expect(html).toContain(`src="/api/media?path=%2Frepo%2Fshots%2Fgrid.png"`);
+	expect(html).toContain(`src="/api/media?path=%2Fabs%2Flamp.png"`);
+	expect(render([db])).not.toContain("<img");
 });
 
 const renderStep = (request: UserRequest) => renderToStaticMarkup(<UserRequestCard request={request} queued={0} onAnswer={async () => {}} shortcuts={false} />);

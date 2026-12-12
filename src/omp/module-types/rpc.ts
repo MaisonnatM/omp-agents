@@ -49,8 +49,23 @@ export interface TextField {
 	value: string;
 }
 export type FormField = ChoiceField | TextField;
+/** A unit of a form section or card in document order; `src` of an `<img>` is an http(s), `data:`, or `file:` URL, or a local path. */
+export type FormBlock =
+	| { kind: "image"; src: string; alt: string }
+	| { kind: "field"; field: FormField }
+	| { kind: "text" | "list" | "pre" | "table" | "svg" | "mermaid" };
+/** One yes/no card of a `<booldeck>` deck: answered `true` (`yes`) or `false` (`no`), left out when skipped; unnamed cards submit nothing. */
+export interface SwipeCard {
+	name: string;
+	blocks: FormBlock[];
+	yes: string;
+	no: string;
+}
 export interface HtmlForm {
+	/** What the form draws outside its cards, fieldset by fieldset. */
+	sections: { blocks: FormBlock[] }[];
 	fields: FormField[];
+	cards: SwipeCard[];
 }
 /** One control's submitted value: text, a number for numeric inputs, or a group's checked values. */
 export type HtmlFormValue = string | number | string[];
@@ -68,4 +83,12 @@ export interface HtmlFormDataModule {
 	defaultFormData(form: HtmlForm): Record<string, HtmlFormValue>;
 	/** The question each field answers: its label, else the text right before it, else its section's title. */
 	fieldQuestions(form: HtmlForm): Map<FormField, string>;
+	/** The form text each named field carries when a host asks one field at a time: the text since the field before, and the trailing text for the last. */
+	fieldContexts(form: HtmlForm): Map<FormField, string>;
+	/** The form's titles and text blocks as plain text, leaving out text that already is a field's question. */
+	formContext(form: HtmlForm): string[];
+	/** The question a card asks: its first text block, else its first picture's alt text, else its name. */
+	cardQuestion(card: SwipeCard): string;
+	/** A card's text besides its question, for hosts that cannot draw it. */
+	cardContext(card: SwipeCard): string;
 }

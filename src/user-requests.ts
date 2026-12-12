@@ -2,8 +2,9 @@
  * Questions a live session waits on, from either transport: omp's RPC `extension_ui_request`
  * frames for dashboard sessions and Collab `ui-request` frames for terminal sessions.
  */
+import { fileURLToPath } from "node:url";
 import { isObject, str } from "./json";
-import type { ChoiceField, HtmlForm, HtmlFormValue } from "./omp/module-types/rpc";
+import type { ChoiceField, FormBlock, FormField, HtmlForm, HtmlFormValue } from "./omp/module-types/rpc";
 import { htmlForm, htmlFormData } from "./omp/modules";
 import type { AskQuestion, AskReply, RequestOption, UserAnswer, UserRequest } from "./shared/sessions";
 
@@ -57,30 +58,106 @@ function formOptionLabels(field: ChoiceField): string[] {
 	return labels.map((label, index) => (labels.indexOf(label) === index ? label : `${label} (${field.options[index]!.value})`));
 }
 
-/** One `ask` question per named field of omp's `ask` tool form: a choice field's enabled options, or none for a text field, answered by typing. */
+/** A question's text: its title line, then the form text a host that draws the form shows around it, which the card shows under the title. */
+function withContext(title: string, context: readonly string[]): string {
+	const body = context.map(part => part.trim()).filter(Boolean);
+	return body.length === 0 ? title : `${title}\n\n${body.join("\n\n")}`;
+}
+
+/** The question that lets the user read a form with nothing to answer and send it as it is. */
+const READ_QUESTION = "Read this, then continue";
+
+/** The path of the picture `block` shows on this computer: a local path as written, or a `file:` URL's; `null` for a web or inline picture, which the page never fetches. */
+function picturePath(block: FormBlock): string | null {
+	if (block.kind !== "image") return null;
+	if (block.src.startsWith("file:")) return fileURLToPath(block.src);
+	return /^[a-z][a-z\d+.-]*:/i.test(block.src) ? null : block.src;
+}
+
+/**
+ * The pictures each named field shows, by the rule omp's `fieldContexts` gives a field its text: those since the named
+ * field before it, and for the last field those after it too. `loose` holds every picture when no field is named.
+ */
+function fieldPictures(form: HtmlForm): { byField: Map<FormField, string[]>; loose: string[] } {
+	const byField = new Map<FormField, string[]>();
+	let pending: string[] = [];
+	let last: string[] | undefined;
+	for (const block of form.sections.flatMap(section => section.blocks)) {
+		if (block.kind === "field") {
+			if (!block.field.name) continue;
+			byField.set(block.field, pending);
+			last = pending;
+			pending = [];
+			continue;
+		}
+		const path = picturePath(block);
+		if (path !== null) pending.push(path);
+	}
+	last?.push(...pending);
+	return { byField, loose: last ? [] : pending };
+}
+
+/** `question` with `images`, left without the key when there are none. */
+const withImages = (question: AskQuestion, images: string[]): AskQuestion => (images.length === 0 ? question : { ...question, images });
+
+/**
+ * One `ask` question per named field of omp's `ask` tool form, then one per named `<booldeck>` card: a choice field's
+ * enabled options, none for a text field, answered by typing, and a card's two sides. Each question carries the form
+ * text around it; with no named field, the text outside the cards leads the first card's, and a form with nothing to
+ * answer asks one question to continue, so omp always gets its answer.
+ */
 function formQuestions(form: HtmlForm): AskQuestion[] {
-	const questions = htmlFormData.fieldQuestions(form);
-	return form.fields.flatMap(field => {
+	const titles = htmlFormData.fieldQuestions(form);
+	const contexts = htmlFormData.fieldContexts(form);
+	const pictures = fieldPictures(form);
+	const fields = form.fields.flatMap((field): AskQuestion[] => {
 		if (!field.name) return [];
-		const question = questions.get(field) ?? field.name;
+		const title = titles.get(field) ?? field.name;
+		const context = [contexts.get(field) ?? ""];
+		const images = pictures.byField.get(field) ?? [];
 		if (field.kind === "text") {
 			const prefill = field.value === "" ? "" : ` (default: ${field.value})`;
-			return [{ id: field.name, question: `${question}${prefill}`, header: null, options: [], multi: false, recommended: null }];
+			return [withImages({ id: field.name, question: withContext(`${title}${prefill}`, context), header: null, options: [], multi: false, recommended: null }, images)];
 		}
 		const labels = formOptionLabels(field);
 		const enabled = field.options.flatMap((option, index) => (option.disabled ? [] : [index]));
 		const checked = enabled.findIndex(index => field.options[index]!.checked);
 		const options = enabled.map(index => ({ label: labels[index]!, description: null }));
-		return [{ id: field.name, question, header: null, options, multi: field.multi, recommended: checked < 0 ? null : checked }];
+		return [withImages({ id: field.name, question: withContext(title, context), header: null, options, multi: field.multi, recommended: checked < 0 ? null : checked }, images)];
 	});
+	const loose = fields.length === 0 ? htmlFormData.formContext(form) : [];
+	const cards = form.cards
+		.filter(card => card.name)
+		.map((card, index): AskQuestion => {
+			const first = index === 0;
+			const context = [...(first ? loose : []), htmlFormData.cardContext(card)];
+			const images = [...(first ? pictures.loose : []), ...card.blocks.flatMap(block => picturePath(block) ?? [])];
+			const options = [card.yes, card.no].map(label => ({ label, description: null }));
+			return withImages({ id: card.name, question: withContext(htmlFormData.cardQuestion(card), context), header: null, options, multi: false, recommended: null }, images);
+		});
+	const questions = [...fields, ...cards];
+	if (questions.length > 0) return questions;
+	return [
+		withImages({ id: "continue", question: withContext(READ_QUESTION, loose), header: null, options: [{ label: "Continue", description: null }], multi: false, recommended: null }, pictures.loose),
+	];
 }
 
-/** omp's form `data` for `answers` to `form`'s questions: the form's defaults, then each field's answer; a blank text answer keeps its default. */
-function formData(form: HtmlForm, answers: AskReply[]): Record<string, HtmlFormValue> {
-	const data = htmlFormData.defaultFormData(form);
+/**
+ * omp's form `data` for `answers` to `form`'s questions: the form's defaults, then each field's answer, where a blank text
+ * answer keeps its default, then each card's side, `true` for its yes and `false` for its no; a card left without a side is skipped.
+ */
+function formData(form: HtmlForm, answers: AskReply[]): Record<string, HtmlFormValue | boolean> {
+	const data: Record<string, HtmlFormValue | boolean> = htmlFormData.defaultFormData(form);
 	const named = form.fields.filter(field => field.name);
+	const cards = form.cards.filter(card => card.name);
 	answers.forEach((reply, index) => {
-		const field = named[index]!;
+		const field = named[index];
+		if (!field) {
+			const card = cards[index - named.length];
+			const side = reply.selected[0];
+			if (card && side !== undefined) data[card.name] = side === card.yes;
+			return;
+		}
 		const value =
 			field.kind === "text"
 				? htmlFormData.textValue(field, reply.custom ?? field.value)
@@ -112,8 +189,7 @@ export function parseRpcRequest(frame: Record<string, unknown>, now: number): Rp
 		if (html === undefined) return null;
 		const form = htmlForm.parseHtmlForm(html);
 		const questions = formQuestions(form);
-		if (questions.length === 0) return null;
-		return { kind: "add", request: { id, title: questions[0]!.question, deadline, kind: "ask", questions }, form };
+		return { kind: "add", request: { id, title: questions[0]!.question.split("\n", 1)[0]!, deadline, kind: "ask", questions }, form };
 	}
 	const title = str(frame.title);
 	if (title === undefined) return null;

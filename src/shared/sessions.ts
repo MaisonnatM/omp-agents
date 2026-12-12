@@ -408,6 +408,8 @@ export interface AskQuestion {
 	multi: boolean;
 	/** The row omp suggests, by index. */
 	recommended: number | null;
+	/** The pictures on this computer the question shows, as the `ask` tool's form wrote their paths; absent when it shows none. */
+	images?: string[];
 }
 
 /** The answer to one {@link AskQuestion}: the picked rows' labels, and the typed text when the user wrote their own. */
