@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { sessionContext, sessionManager } from "../../src/omp/modules";
-import { placeholder, Redactor } from "./agent/extensions/redact-secrets/redact";
+import { placeholder, Redactor, redactValue } from "./agent/extensions/redact-secrets/redact";
 
 // The extension imports omp's types, which the type check cannot resolve, so it is loaded by path.
 const { default: extension, dataDir } = await import(join(import.meta.dir, "agent/extensions/redact-secrets.ts"));
@@ -249,6 +249,27 @@ describe("Redactor", () => {
 		const once = redactor.redact(PROMPT, true);
 		expect(redactor.redact(once, true)).toBe(once);
 		expect(redactor.redact(`echo ${PASSWORD}`, false)).toBe(`echo ${placeholder("password")}`);
+	});
+});
+
+describe("redactValue", () => {
+	test("drops a native compaction whose summary held a secret, so a resumed session replays the plain-text summary", () => {
+		const redactor = new Redactor();
+		const redact = (text: string) => redactor.redact(text, false);
+		const compaction = (content: string) => ({
+			type: "compaction",
+			summary: content,
+			preserveData: { anthropicCompaction: { provider: "anthropic", content, signature: "signature-of-the-summary", model: "claude-test" }, other: "kept" },
+		});
+
+		const secret = compaction(`Run the tests against ${DB_URL}.`);
+		const redacted = redactValue(secret, redact);
+		expect(redacted.summary).toContain(placeholder("database password"));
+		expect(redacted.preserveData as Record<string, unknown>).toEqual({ other: "kept" });
+		expect(secret.preserveData.anthropicCompaction.content).toContain(DB_PASSWORD);
+
+		const clean = compaction("Run the tests against the local database.");
+		expect(redactValue(clean, redact)).toBe(clean);
 	});
 });
 

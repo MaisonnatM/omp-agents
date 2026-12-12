@@ -163,10 +163,14 @@ function apply(text: string, rule: Rule): string {
 /** Fields that hold provider signatures or encrypted state, which must stay byte-for-byte as the provider sent them. */
 const OPAQUE_KEYS: Record<string, true> = { thinkingSignature: true, textSignature: true, signature: true, encrypted_content: true, encryptedContent: true };
 
+/** The compaction entry's `preserveData` slot holding Anthropic's signed compaction block; the API rejects it once its text changes. */
+const NATIVE_COMPACTION_KEY = "anthropicCompaction";
+
 /**
  * `value` with every string redacted, sharing every part that did not change; the same reference when nothing did.
  * A thinking block whose text changed loses its signature, so a resumed session replays it as plain text instead of
- * sending the provider a signature that no longer matches.
+ * sending the provider a signature that no longer matches. A native compaction whose summary changed is dropped whole
+ * for the same reason, so a resumed session replays the compaction entry's plain-text summary.
  */
 export function redactValue<T>(value: T, redact: (text: string) => string): T {
 	if (typeof value === "string") return redact(value) as T;
@@ -188,7 +192,8 @@ export function redactValue<T>(value: T, redact: (text: string) => string): T {
 		const next = redactValue(field, redact);
 		if (next === field) continue;
 		out ??= { ...object };
-		out[key] = next;
+		if (key === NATIVE_COMPACTION_KEY) delete out[key];
+		else out[key] = next;
 	}
 	if (!out) return value;
 	if (object.type === "thinking" && out.thinking !== object.thinking) delete out.thinkingSignature;

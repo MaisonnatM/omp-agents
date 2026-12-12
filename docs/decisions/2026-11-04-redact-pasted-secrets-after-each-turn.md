@@ -33,6 +33,7 @@ A key or password the user pastes is on disk only until the turn ends, or until 
 The agent still has the value for the rest of the session, and the agent instructions tell it to save a pasted secret in the same turn, since a resumed session reads only the placeholder.
 The provider has already received the secret, and the session's header title, built from the name omp holds in memory, keeps whatever it held.
 A thinking block whose text changed loses its signature, so a resumed session sends it as plain text.
+A native compaction whose summary changed loses its signed block, so a resumed session sends the compaction entry's plain-text summary.
 Text that looks like a key but is not, such as a 40-character string next to an AWS key id, may be replaced in the saved copy.
 
 ## Confirmation
