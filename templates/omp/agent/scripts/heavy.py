@@ -2,11 +2,12 @@
 """Run a heavy command, such as a build, a test suite, or a browser run, once one of the machine's heavy slots is free.
 
 Usage: heavy.py COMMAND [ARG ...]
-       heavy.py 'SHELL COMMAND'    one argument runs through /bin/sh -c, for && and pipes
+       heavy.py 'SHELL COMMAND'    one argument runs through /bin/sh -c, for && and pipes; `sh` on PATH on Windows
 
 Every omp session on this computer shares the slots, so at most OMP_HEAVY_SLOTS heavy commands run at once,
-by default a third of the CPU cores and at least 1. A slot is an flock on a file in OMP_HEAVY_DIR, by default
-/tmp/omp-heavy-<uid>; the kernel releases it when this process ends, however it ends, so no slot goes stale.
+by default a third of the CPU cores and at least 1. A slot is a lock on a file in OMP_HEAVY_DIR, by default
+/tmp/omp-heavy-<uid>, or omp-heavy in the temp directory on Windows; the system releases it when this process
+ends, however it ends, so no slot goes stale.
 A waiter says once on stderr that it is queued and why, and again when it gets a slot. While it waits it also keeps
 a wait-<pid> file in OMP_HEAVY_DIR, one JSON object with its command, since when it waits in epoch milliseconds,
 why, and whether it runs as foreground, which the dashboard's Resources page lists; it removes the file once it holds
@@ -16,6 +17,7 @@ from swap, one runs at a time; under critical or with less than OMP_HEAVY_MIN_FR
 OMP_HEAVY_SWAPIN_FILE names a file whose number stands in for that rate, for tests. Vitest gets the cores divided
 by the slots plus the reserved one, so all slots together never run more workers than there are cores, and one
 worker while memory is not normal.
+Memory and load read macOS and Unix figures; Windows has neither, so there only the slots hold a command back.
 Load narrows them as well: no slot is taken while the 1-minute load average is above the core count times
 OMP_HEAVY_LOAD_FACTOR (1.5). OMP_HEAVY_LOAD_FILE names a file whose number stands in for that load, for tests.
 OMP_HEAVY_PRIORITY=foreground marks a command a person waits on: it skips the load wait and may also take one
@@ -38,7 +40,7 @@ priority. Exits with the command's status, 128 plus the signal's number when a s
 
 from __future__ import annotations
 
-import fcntl
+import ctypes
 import glob
 import json
 import os
@@ -48,10 +50,20 @@ import shutil
 import signal
 import subprocess
 import sys
+import tempfile
 import time
 from collections.abc import Collection
 
+WINDOWS = sys.platform == "win32"
+if WINDOWS:
+    import msvcrt
+else:
+    import fcntl
+
 POLL_SECONDS = 0.5
+# Windows locks a byte range, which other processes then cannot read, so a slot's lock sits past the holder line
+# that `holders` reads.
+LOCK_OFFSET = 1 << 20
 # A vitest run failing in more files than this is broken, not loaded, so its files do not rerun alone.
 RERUN_MAX_FILES = 5
 TASKPOLICY = "/usr/sbin/taskpolicy"
@@ -138,12 +150,12 @@ def load_ceiling() -> float:
     return (os.cpu_count() or 1) * factor
 
 
-def load(override: str | None) -> float:
-    """The 1-minute load average, or the number in OMP_HEAVY_LOAD_FILE when that is set."""
+def load(override: str | None) -> float | None:
+    """The 1-minute load average, or the number in OMP_HEAVY_LOAD_FILE when that is set; None on Windows, which has none."""
     if override:
         with open(override) as file:
             return float(file.read())
-    return os.getloadavg()[0]
+    return os.getloadavg()[0] if hasattr(os, "getloadavg") else None
 
 
 def slot_count() -> int:
@@ -187,12 +199,26 @@ def decide(
     return None, f"{reason}: {len(candidates)} of {slots} heavy slots open" if reason else f"all {slots} heavy slots are busy"
 
 
+def try_lock(fd: int) -> bool:
+    """Takes the slot `fd` holds without waiting; whether it got it."""
+    try:
+        if WINDOWS:
+            os.lseek(fd, LOCK_OFFSET, os.SEEK_SET)
+            msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
+        else:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        return False
+    return True
+
+
 def acquire(directory: str, slots: int, label: str, foreground: bool) -> tuple[int, int, str]:
     """Locks the first free slot `decide` lets it take, polling until there is one; returns its index, the descriptor
     that holds it, and the memory pressure it read last."""
     os.makedirs(directory, exist_ok=True)
     # os.open descriptors are not inherited by the command, so only this process holds the slot.
-    fds = [os.open(os.path.join(directory, f"slot-{index}"), os.O_RDWR | os.O_CREAT, 0o644) for index in range(slots + 1)]
+    flags = os.O_RDWR | os.O_CREAT | getattr(os, "O_BINARY", 0)
+    fds = [os.open(os.path.join(directory, f"slot-{index}"), flags, 0o644) for index in range(slots + 1)]
     sweep_waits(directory)
     ceiling = None if foreground else load_ceiling()
     load_file = os.environ.get("OMP_HEAVY_LOAD_FILE")
@@ -210,16 +236,15 @@ def acquire(directory: str, slots: int, label: str, foreground: bool) -> tuple[i
                 if index is None:
                     break
                 fd = fds[index]
-                try:
-                    fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-                except BlockingIOError:
+                if not try_lock(fd):
                     busy.add(index)
                     continue
                 for other in fds:
                     if other != fd:
                         os.close(other)
                 os.ftruncate(fd, 0)
-                os.pwrite(fd, f"pid {os.getpid()}: {label}\n".encode(), 0)
+                os.lseek(fd, 0, os.SEEK_SET)
+                os.write(fd, f"pid {os.getpid()}: {label}\n".encode())
                 if queued_at is not None:
                     waited = round(time.monotonic() - queued_at)
                     print(f"heavy: got slot {index + 1} after {waited}s, running {label}", file=sys.stderr, flush=True)
@@ -246,20 +271,39 @@ def acquire(directory: str, slots: int, label: str, foreground: bool) -> tuple[i
                 pass
 
 
+def alive(pid: int) -> bool:
+    """Whether process `pid` runs. On Windows `os.kill(pid, 0)` would send it Ctrl-C, so this asks the kernel instead."""
+    if WINDOWS:
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        # A handle is pointer-sized; ctypes' default int would cut it on 64-bit Windows.
+        kernel32.OpenProcess.restype = ctypes.c_void_p
+        kernel32.WaitForSingleObject.argtypes = [ctypes.c_void_p, ctypes.c_uint32]
+        kernel32.CloseHandle.argtypes = [ctypes.c_void_p]
+        handle = kernel32.OpenProcess(0x00100000, False, pid)  # SYNCHRONIZE
+        if not handle:
+            return ctypes.get_last_error() == 5  # ERROR_ACCESS_DENIED: it runs under another account
+        try:
+            return kernel32.WaitForSingleObject(handle, 0) == 0x102  # WAIT_TIMEOUT: not ended yet
+        finally:
+            kernel32.CloseHandle(handle)
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        pass
+    return True
+
+
 def sweep_waits(directory: str) -> None:
     """Removes the wait files of waiters that ended without removing theirs, as a kill leaves them."""
     for path in glob.glob(os.path.join(directory, "wait-*")):
         pid = os.path.basename(path)[len("wait-"):].removesuffix(".tmp")
-        if not pid.isdigit():
+        if not pid.isdigit() or alive(int(pid)):
             continue
         try:
-            os.kill(int(pid), 0)
-        except ProcessLookupError:
-            try:
-                os.unlink(path)
-            except OSError:
-                pass
-        except PermissionError:
+            os.unlink(path)
+        except OSError:
             pass
 
 
@@ -349,7 +393,8 @@ def run(command: list[str], env: dict[str, str]) -> int:
         return 126
     # Ctrl-C already reaches the command through the terminal's process group; a kill aimed at this process alone is passed on.
     signal.signal(signal.SIGINT, signal.SIG_IGN)
-    for forwarded in (signal.SIGTERM, signal.SIGHUP):
+    # Windows has no SIGHUP.
+    for forwarded in (getattr(signal, name) for name in ("SIGTERM", "SIGHUP") if hasattr(signal, name)):
         signal.signal(forwarded, lambda number, _frame: child.send_signal(number))
     status = child.wait()
     return 128 - status if status < 0 else status
@@ -359,10 +404,12 @@ def main(args: list[str]) -> int:
     if not args or args[0] in ("-h", "--help"):
         print(__doc__.strip(), file=sys.stderr)
         return 0 if args else 2
-    command = ["/bin/sh", "-c", args[0]] if len(args) == 1 else args
+    command = ["sh" if WINDOWS else "/bin/sh", "-c", args[0]] if len(args) == 1 else args
     if os.environ.get("OMP_HEAVY_SLOT"):
         return run(command, dict(os.environ))
-    directory = os.environ.get("OMP_HEAVY_DIR") or f"/tmp/omp-heavy-{os.getuid()}"
+    # The dashboard's Resources page reads the same directory: src/server/heavy-focus.ts.
+    default_directory = os.path.join(tempfile.gettempdir(), "omp-heavy") if WINDOWS else f"/tmp/omp-heavy-{os.getuid()}"
+    directory = os.environ.get("OMP_HEAVY_DIR") or default_directory
     label = args[0] if len(args) == 1 else shlex.join(args)
     foreground = is_foreground(directory)
     try:

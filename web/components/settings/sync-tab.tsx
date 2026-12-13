@@ -1,4 +1,4 @@
-import { IconArrowRotateCounterClockwise } from "central-icons";
+import { IconArrowRight, IconArrowRotateCounterClockwise, IconExclamationTriangle } from "central-icons";
 import { type FormEvent, useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
@@ -14,11 +14,15 @@ import {
 	type SyncSide,
 	type SyncSkip,
 } from "../../../src/shared/settings-sync";
+import type { StarterKitStatus } from "../../../src/shared/readiness";
 import { putJson } from "../../api";
 import { useEditableRead } from "../../editable-read";
+import { starterKitStore } from "../../reads";
+import { hashForPage } from "../../routing";
 import { useAction } from "../../use-action";
 import { age } from "../../labels";
-import { IntegrationList } from "../integrations/integration-row";
+import { showKitStep } from "../get-started";
+import { Callout, IntegrationList } from "../integrations/integration-row";
 import { ErrorText, FIELD, Section } from "./editor";
 import { ToggleSwitch } from "../toggle-switch";
 
@@ -96,6 +100,34 @@ function ConflictRow({ conflict, choice, onChoose }: { conflict: SyncConflict; c
 	);
 }
 
+/** What this computer lacks of the starter kit, which Sync never carries, or null when it has all of it. */
+function kitGap({ pending, total, pstack }: StarterKitStatus): string | null {
+	if (pending > 0) return `This computer is missing ${pending} of the starter kit's ${total} parts.`;
+	if (!pstack.installed || pstack.skills === 0) return "This computer does not load pstack, which the starter kit installs.";
+	return null;
+}
+
+/** Warns when the starter kit is missing here: Sync carries your files, never the extensions and plugins /ship and poteto mode run on. */
+function KitWarning({ active }: { active: boolean }) {
+	const kit = starterKitStore.usePolling(null, active).read?.data;
+	const gap = kit && kitGap(kit);
+	if (!gap) return null;
+	return (
+		<Callout
+			tone="warning"
+			icon={IconExclamationTriangle}
+			role="status"
+			action={
+				<Button variant="secondary" size="compact" trailingIcon={IconArrowRight} render={<a href={hashForPage({ kind: "get-started" })} />} onClick={showKitStep}>
+					Install the starter kit
+				</Button>
+			}
+		>
+			{gap} Sync never carries extensions or plugins, so /ship and poteto mode stay broken until you install the kit here.
+		</Callout>
+	);
+}
+
 function LastSync({ last }: { last: SyncOutcome | null }) {
 	if (!last) return <p className="text-xs text-muted-foreground">Not synced yet.</p>;
 	switch (last.kind) {
@@ -159,6 +191,7 @@ export function SyncTab({ active }: { active: boolean }) {
 	const errorOf = (of: Pending) => write.state.kind === "failed" && write.state.args[0].of === of && <ErrorText>{write.state.error}</ErrorText>;
 	return (
 		<>
+			<KitWarning active={active} />
 			<Section title="Remote" meta="A Git repository only you can read, such as a private GitHub repository. Sync uses this machine's git credentials and never asks for a password.">
 				<form className="flex flex-wrap items-end gap-2" onSubmit={submit}>
 					<label className="space-y-1 text-sm">
@@ -257,6 +290,7 @@ export function SyncTab({ active }: { active: boolean }) {
 						<li key={rule.what}>{rule.what}</li>
 					))}
 					<li>Links, binary files, files over 1 MB, and files or lists with text shaped like a token or a private key</li>
+					<li>Extensions and plugins, such as pstack, which the starter kit installs on each computer</li>
 					<li>Routines, scheduled sends, pinned sessions, and notices kept on this computer, which belong to this machine and its sessions</li>
 				</ul>
 			</Section>
