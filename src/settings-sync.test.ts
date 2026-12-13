@@ -318,6 +318,16 @@ describe("SettingsSync", () => {
 		expect(await runChecked(["git", "--git-dir", remote, "show", "main:omp/AGENTS.md"])).toBe("From A.\n");
 	});
 
+	test("carries omp's extensions, with their subdirectories, to the other machine", async () => {
+		const { a, b } = await pair();
+		put(join(a.omp, "extensions", "land.ts"), "export default function land() {}\n");
+		put(join(a.omp, "extensions", "land", "lander.ts"), "export const lander = 1;\n");
+		expect((await a.sync.sync()).last).toMatchObject({ kind: "synced", sent: expect.arrayContaining(["omp/extensions/land.ts", "omp/extensions/land/lander.ts"]) });
+		expect((await b.sync.sync()).last).toMatchObject({ kind: "synced", received: ["omp/extensions/land.ts", "omp/extensions/land/lander.ts"] });
+		expect(readFileSync(join(b.omp, "extensions", "land.ts"), "utf8")).toBe("export default function land() {}\n");
+		expect(readFileSync(join(b.omp, "extensions", "land", "lander.ts"), "utf8")).toBe("export const lander = 1;\n");
+	});
+
 	test("carries each project's goal, decisions, archive, and plan, without its sessions or log, and merges both machines' changes", async () => {
 		const { a, b } = await pair();
 		const at = "2026-01-01T00:00:00.000Z";

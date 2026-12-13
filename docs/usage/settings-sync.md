@@ -17,12 +17,13 @@
   The first sync of a machine that already has a file the remote has too, with different text, is a conflict as well.
   **Compare** shows both versions; pick **This machine** or **Remote** for each file, then **Sync with these choices**.
 - **What syncs** has a switch for each item, all on by default.
-  The items are omp's `config.yml`, your `AGENTS.md` and `APPEND_SYSTEM.md`, and the `skills`, `rules`, `agents`, and `commands` directories in `~/.omp/agent`, and the dashboard's own:
+  The items are omp's `config.yml`, your `AGENTS.md` and `APPEND_SYSTEM.md`, and the `skills`, `rules`, `agents`, `commands`, and `extensions` directories in `~/.omp/agent`, with their subdirectories, such as `extensions/land/`, and the dashboard's own:
   - the source control settings: automatic pulls, each repository's choice, and the cleanup after a merge;
   - your preferences: the theme, what transcripts hide, the sidebar tabs, the pinned skill, notifications, the merge method, the diff view, and the idle stop;
   - the workspaces Settings › Workspaces added and hid;
   - your routines, each with its name, Workspace, model, task, schedules, triggers, and the machine that runs it;
   - your projects, each with its name, goal, decisions, archive, and plan steps with their state, without its sessions or log.
+  omp loads extensions, such as the starter kit's `land` and `ship` tools, only when a session starts, so restart an omp session that was already open on the machine that received them.
   A routine one machine deleted goes on the other.
   Each routine runs on one machine only: one made or turned on here runs here, and on the other machines its row reads **Runs on** and this machine's name, with its switch off.
   Turning that switch on moves the routine there, its schedule counting from then, and it stops here at this machine's next sync; until then, both may run it.
@@ -34,6 +35,6 @@
 - **Never synced** lists what stays on each machine whatever the remote holds.
   That covers omp's `agent.db` and other databases, `mcp.json`, which can hold OAuth client secrets, `secrets.yml`, key files such as `.env` or `*.pem`, session files, lock files, and the dashboard's access token, interrupted sessions, and merges.
   Inside a synced directory, links, binary files, files over 1 MB, and files with text shaped like a token or a private key stay too, and so do the dashboard's lists while one of them holds such text; the sync names each one it left.
-  Scheduled sends, pinned sessions, notices, and routines' runs do not sync, since they belong to this machine's sessions and runs.
+  Scheduled sends, pinned sessions, notices, and routines' runs do not sync, since they belong to this machine's sessions and runs, and neither do omp plugins, such as pstack, which the starter kit installs on each computer.
 - A path under your home directory is written as `~` on the remote: `/Users/ann/notes` in `AGENTS.md` arrives as `~/notes`, and a repository's pull choice or a workspace moves to the same path under the other machine's home.
 - A change you make here while a sync runs is kept, and the next sync sends it.
