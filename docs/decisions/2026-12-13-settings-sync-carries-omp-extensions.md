@@ -7,6 +7,9 @@ governs:
   - src/settings-sync.ts
 supersedes:
   - 2026-12-07-settings-sync-carries-routines-and-projects
+coexists:
+  - 2026-10-28-sync-creates-only-a-private-repository-of-your-own
+  - 2026-10-28-sync-reads-a-missing-repository-from-gits-words
 ---
 
 # Settings sync carries omp's extensions directory
