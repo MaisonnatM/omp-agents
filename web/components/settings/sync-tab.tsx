@@ -107,7 +107,7 @@ function kitGap({ pending, total, pstack }: StarterKitStatus): string | null {
 	return null;
 }
 
-/** Warns when the starter kit is missing here: Sync carries your files, never the extensions and plugins /ship and poteto mode run on. */
+/** Warns when the starter kit is missing here: Sync carries your files and extensions, never the plugins poteto mode runs on. */
 function KitWarning({ active }: { active: boolean }) {
 	const kit = starterKitStore.usePolling(null, active).read?.data;
 	const gap = kit && kitGap(kit);
@@ -123,7 +123,7 @@ function KitWarning({ active }: { active: boolean }) {
 				</Button>
 			}
 		>
-			{gap} Sync never carries extensions or plugins, so /ship and poteto mode stay broken until you install the kit here.
+			{gap} Sync carries your extensions but never plugins, such as pstack, so poteto mode stays broken until you install the kit here.
 		</Callout>
 	);
 }
@@ -290,7 +290,7 @@ export function SyncTab({ active }: { active: boolean }) {
 						<li key={rule.what}>{rule.what}</li>
 					))}
 					<li>Links, binary files, files over 1 MB, and files or lists with text shaped like a token or a private key</li>
-					<li>Extensions and plugins, such as pstack, which the starter kit installs on each computer</li>
+					<li>Plugins, such as pstack, which the starter kit installs on each computer</li>
 					<li>Routines, scheduled sends, pinned sessions, and notices kept on this computer, which belong to this machine and its sessions</li>
 				</ul>
 			</Section>

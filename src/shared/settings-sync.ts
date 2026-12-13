@@ -5,7 +5,7 @@
 import { arrayOf, fields, type Guard, isNumber, isObject, isString, nullable, oneOf, type Parsed, tagged } from "../json";
 import { parseRemote } from "./github";
 
-export const SYNC_ITEM_IDS = ["omp-config", "omp-agents-md", "omp-append-system", "omp-skills", "omp-rules", "omp-agents", "omp-commands", "source-control", "preferences", "workspaces", "routines", "projects"] as const;
+export const SYNC_ITEM_IDS = ["omp-config", "omp-agents-md", "omp-append-system", "omp-skills", "omp-rules", "omp-agents", "omp-commands", "omp-extensions", "source-control", "preferences", "workspaces", "routines", "projects"] as const;
 export type SyncItemId = (typeof SYNC_ITEM_IDS)[number];
 export const isSyncItemId = oneOf(SYNC_ITEM_IDS);
 
@@ -35,6 +35,7 @@ export const SYNC_ITEMS: readonly SyncItem[] = [
 	{ id: "omp-rules", label: "Rules", detail: "~/.omp/agent/rules", path: "omp/rules", source: { kind: "omp-tree", path: "rules" }, json: false },
 	{ id: "omp-agents", label: "Custom agents", detail: "~/.omp/agent/agents", path: "omp/agents", source: { kind: "omp-tree", path: "agents" }, json: false },
 	{ id: "omp-commands", label: "Commands", detail: "~/.omp/agent/commands", path: "omp/commands", source: { kind: "omp-tree", path: "commands" }, json: false },
+	{ id: "omp-extensions", label: "Extensions", detail: "~/.omp/agent/extensions", path: "omp/extensions", source: { kind: "omp-tree", path: "extensions" }, json: false },
 	{
 		id: "source-control",
 		label: "Source control settings",
