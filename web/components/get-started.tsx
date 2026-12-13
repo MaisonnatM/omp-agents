@@ -9,7 +9,7 @@ import { providerConnected } from "../../src/shared/providers";
 import { activityControl } from "../activity";
 import { getStartedSurface, known, mapKnown, type Observation, observation } from "../get-started-model";
 import { integrationsStore, providersStore, sourceControlStore, starterKitStore, terminalSessionsStore } from "../reads";
-import { useStoredState } from "../stored-state";
+import { updateStored, useStoredState } from "../stored-state";
 import { useAction } from "../use-action";
 import { AppMark } from "./app-mark";
 import { useDashboardActions } from "./dashboard-context";
@@ -37,6 +37,10 @@ type StepId = (typeof STEPS)[number]["id"];
 type Place = "welcome" | StepId;
 
 const isPlace = (raw: string | null): raw is Place => raw === "welcome" || STEPS.some(step => step.id === raw);
+const decodePlace = (raw: string | null): Place => (isPlace(raw) ? raw : "welcome");
+
+/** Puts setup on its Starter kit step, for a link to `#get-started` from another page. */
+export const showKitStep = (): void => updateStored<Place>(GET_STARTED_STEP, decodePlace, String, () => "kit");
 const REQUIRED_COUNT = STEPS.filter(item => item.need === "required").length;
 
 /** A step's number in its circle, or a check once it is done. */
@@ -165,7 +169,7 @@ export function GetStarted({ route, vacantHome, firstSession, rosterError, onClo
 	const titleId = useId();
 	const [dismissed, setDismissed] = useStoredState(GET_STARTED_DISMISSED, value => value === "true");
 	const [minimized, setMinimized] = useStoredState(GET_STARTED_MINIMIZED, value => value === "true");
-	const [place, setPlace] = useStoredState<Place>(GET_STARTED_STEP, raw => (isPlace(raw) ? raw : "welcome"));
+	const [place, setPlace] = useStoredState<Place>(GET_STARTED_STEP, decodePlace);
 	const providerEntry = providersStore.use();
 	const providers = mapKnown(observation(providerEntry), answer => answer.providers.filter(providerConnected).length);
 	const requiredDone = known(providers, count => count > 0) && known(firstSession, Boolean);

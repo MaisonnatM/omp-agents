@@ -3,6 +3,11 @@
 Each update to omp-agents adds a few lines here, newest first, in everyday words.
 The dashboard shows the same lines in Settings › What's new.
 
+## 2026-12-13
+
+- Settings › Sync now warns when this computer is missing the starter kit, with a button to install it. Sync carries your skills and settings but never extensions or plugins, so without the kit /ship and poteto mode do not work on a new computer.
+- The heavy-command queue that keeps parallel builds and test runs from piling up now works on Windows too. There, only the number of slots holds a command back, since Windows reports no load or memory pressure the way macOS does.
+
 ## 2026-12-12
 
 - Behind the scenes: the dashboard's server now runs on Windows itself, with projects on a Windows drive, sessions that keep running while it restarts, and a terminal in Git Bash. The desktop app for Windows is still to come.
