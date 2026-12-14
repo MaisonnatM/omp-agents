@@ -7,6 +7,9 @@ governs:
   - web/modules.ts
 supersedes:
   - 2026-12-07-the-modules-are-sport-memory-and-projects
+coexists:
+  - 2026-12-07-one-space-and-sessions-load-sport-while-its-module-is-on
+  - 2026-11-16-a-module-turns-off-in-settings-modules
 ---
 
 # The modules are Sport, Learning, Memory, and Projects, in a build-time list
