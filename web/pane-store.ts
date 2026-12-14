@@ -8,7 +8,7 @@ import { type Artifact, type ArtifactToolItem, artifactsOf, savedArtifact } from
 import { applyDelta } from "./keyed-list";
 import { keyedStore } from "./keyed-store";
 import { hashForView } from "./routing";
-import { nextSuggestions } from "./transcript-view";
+import { nextSuggestions, nextUnverified } from "./transcript-view";
 
 export interface Completions {
 	reqId: number;
@@ -301,4 +301,10 @@ export const useComposerData = (view: View): ComposerData => usePaneSelect(view,
 export function useNextSuggestions(view: View | null, working: boolean): string[] {
 	const select = useMemo(() => (pane: PaneData) => nextSuggestions(pane.items, working), [working]);
 	return usePaneSelect(view, select, sameElements);
+}
+
+/** What the reply offering {@link useNextSuggestions} says it did not verify, as {@link nextUnverified} reads it. */
+export function useNextUnverified(view: View | null, working: boolean): string | null {
+	const select = useMemo(() => (pane: PaneData) => nextUnverified(pane.items, working), [working]);
+	return usePaneSelect(view, select, Object.is);
 }

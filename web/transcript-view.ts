@@ -3,7 +3,7 @@
  * facts its rows, its minimap, and its chat history read, as one {@link TranscriptModel}.
  */
 import { promptTitle } from "../src/shared/prompt-files";
-import { isPrompt, type Item, type PromptItem } from "../src/shared/transcript";
+import { isPrompt, type Item, type PromptItem, unverifiedNote } from "../src/shared/transcript";
 import type { ActionState } from "./use-action";
 
 export type ToolItem = Extract<Item, { kind: "tool" }>;
@@ -133,13 +133,23 @@ const HAS_TEXT = /\S/;
  * none while it runs or once a prompt follows it.
  */
 export function nextSuggestions(items: readonly Item[], working: boolean): string[] {
-	if (working) return [];
+	return lastReply(items, working)?.suggestions ?? [];
+}
+
+/** What the reply holding {@link nextSuggestions} says it did not verify, from its `**Not verified:**` line. */
+export function nextUnverified(items: readonly Item[], working: boolean): string | null {
+	const reply = lastReply(items, working);
+	return reply && reply.suggestions.length > 0 ? unverifiedNote(reply.text) : null;
+}
+
+function lastReply(items: readonly Item[], working: boolean): Extract<Item, { kind: "assistant" }> | null {
+	if (working) return null;
 	for (let at = items.length - 1; at >= 0; at--) {
 		const item = items[at]!;
-		if (opensTurn(item)) return [];
-		if (item.kind === "assistant" && HAS_TEXT.test(item.text)) return item.suggestions;
+		if (opensTurn(item)) return null;
+		if (item.kind === "assistant" && HAS_TEXT.test(item.text)) return item;
 	}
-	return [];
+	return null;
 }
 
 /** Where a message forks. omp branches only at a user prompt, keeping the history before it. */

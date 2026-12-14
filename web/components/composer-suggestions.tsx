@@ -7,6 +7,7 @@ import { fontWeights } from "@/lib/font-weight";
 import { useIcon } from "@/lib/icon-context";
 import { useShape } from "@/lib/shape-context";
 import { cn } from "@/lib/utils";
+import { shipsWork } from "../../src/shared/transcript";
 import { activityControl } from "../activity";
 import { modHeld } from "../shortcuts";
 import { Kbd } from "./kbd";
@@ -18,6 +19,11 @@ const NONE: ReadonlySet<string> = new Set();
 export function chosenText(prompts: readonly string[], marked: ReadonlySet<string>, index: number | null): string {
 	const chosen = prompts.filter((text, i) => i === index || marked.has(text));
 	return chosen.length === 1 ? chosen[0] : chosen.map(text => `- ${text}`).join("\n");
+}
+
+/** Whether sending `chosen` must wait for a second press: it ships the work while the reply says something is not verified. */
+export function confirmFirst(chosen: string, unverified: string | null): boolean {
+	return unverified !== null && chosen.split("\n").some(shipsWork);
 }
 
 /** What a key does to the list: send or fill the marks plus row `index`, move the highlight to `to`, or clear both. */
@@ -127,6 +133,8 @@ function SuggestionRow({ label, index, active, marked, numbered, optionId, regis
 interface SuggestionOptions {
 	prompts: string[];
 	draft: string;
+	/** What the reply says it did not verify; a prompt that ships the work then sends only on a second press. */
+	unverified: string | null;
 	/** Sends `text` as the composer's draft would go. */
 	onSend: (text: string) => void;
 	/** Puts `text` in the composer to edit first. */
@@ -149,7 +157,7 @@ interface Suggestions {
  * The composer's keys reach the list while its draft is empty. Marks join every send or fill, in list order; Esc, a
  * send, a fill, and a draft clear them. Focus stays in the text field.
  */
-export function useSuggestions({ prompts, draft, onSend, onFill }: SuggestionOptions): Suggestions {
+export function useSuggestions({ prompts, draft, unverified, onSend, onFill }: SuggestionOptions): Suggestions {
 	const open = prompts.length > 0 && draft === "";
 	const listRef = useRef<HTMLDivElement>(null);
 	const listId = useId();
@@ -157,6 +165,8 @@ export function useSuggestions({ prompts, draft, onSend, onFill }: SuggestionOpt
 	const shape = useShape();
 	const { activeIndex, setActiveIndex, handlers, registerItem, remeasure } = hover;
 	const [marked, setMarked] = useState<ReadonlySet<string>>(NONE);
+	// The text a first press would have sent unverified work with; the same press again sends it.
+	const [armed, setArmed] = useState<string | null>(null);
 
 	// New prompts lay out new rows, so measure again; a draft takes the keys back from the list. Keyed by their text, since
 	// the caller filters a new array on every render.
@@ -168,11 +178,13 @@ export function useSuggestions({ prompts, draft, onSend, onFill }: SuggestionOpt
 		if (open) return;
 		setActiveIndex(null);
 		setMarked(NONE);
+		setArmed(null);
 	}, [open, setActiveIndex]);
 
 	const clear = (): void => {
 		setActiveIndex(null);
 		setMarked(NONE);
+		setArmed(null);
 	};
 	const toggleMark = (text: string): void =>
 		setMarked(current => {
@@ -189,8 +201,14 @@ export function useSuggestions({ prompts, draft, onSend, onFill }: SuggestionOpt
 		if (!action) return;
 		event.preventDefault();
 		switch (action.kind) {
-			case "send":
+			case "send": {
+				const chosen = chosenText(prompts, marked, action.index);
+				if (chosen !== armed && confirmFirst(chosen, unverified)) {
+					setArmed(chosen);
+					return setActiveIndex(action.index);
+				}
 				return take(action.index, onSend);
+			}
 			case "fill":
 				return take(action.index, onFill);
 			case "move":
@@ -236,6 +254,11 @@ export function useSuggestions({ prompts, draft, onSend, onFill }: SuggestionOpt
 					onPick={mark => (mark ? toggleMark(text) : take(index, onFill))}
 				/>
 			))}
+			{armed !== null && (
+				<p role="status" className="px-3 py-1.5 text-sm text-foreground/70">
+					Not verified: {unverified} Press again to send anyway.
+				</p>
+			)}
 		</motion.div>
 	);
 	return {
