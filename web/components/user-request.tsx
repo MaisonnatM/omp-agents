@@ -295,7 +295,7 @@ function AskCard({ request, queued, onAnswer, shortcuts, answerKeys }: UserReque
 	const update = (changed: AskReply): AskReply[] => replies.map((existing, index) => (index === step ? changed : existing));
 
 	const rows = question.options.map((option, index) => ({
-		title: index === question.recommended ? `${shownLabel(option.label)} (Recommended)` : shownLabel(option.label),
+		title: index === question.recommended && !/\(recommended\)/i.test(option.label) ? `${shownLabel(option.label)} (Recommended)` : shownLabel(option.label),
 		description: option.description ?? undefined,
 	}));
 	// A question with no options, a text field of the `ask` tool's form, only takes typed text; left blank, it keeps the field's value.
