@@ -9,6 +9,8 @@ import { folderName, plural, sessionLabel, type KnownSessions } from "../../labe
 import { hashForPage, hashForRoutines, hashForScheduled } from "../../routing";
 import { runSession, runWords, schedulesWords } from "../../routines-model";
 import { useMinute } from "../../use-minute";
+import { Button } from "@/components/ui/button";
+import { Popover, PopoverContent, PopoverDescription, PopoverHeader, PopoverTitle } from "@/components/ui/popover";
 import { PageFrame } from "../list-page";
 import type { CoreData } from "../module-views";
 import { type CalendarView, type Meeting, MeetingCalendar, type MeetingTone } from "./meeting-calendar/meeting-calendar";
@@ -23,9 +25,15 @@ const ITEM_LENGTH = 15 * MINUTE;
 
 const firstLine = (text: string): string => text.split("\n").find(line => line.trim())?.trim() ?? "";
 
+/** A page an event's popover opens. */
+interface EventLink {
+	label: string;
+	href: string;
+}
+
 interface CalendarEvent extends Meeting {
-	/** Null on merged routines: a click shows their day in the side panel instead. */
-	href: string | null;
+	/** One link for a run, slot, or send; one per routine on merged routines. */
+	links: EventLink[];
 }
 
 function sendEvent(send: ScheduledSend, at: number, sessions: KnownSessions): CalendarEvent {
@@ -34,20 +42,20 @@ function sendEvent(send: ScheduledSend, at: number, sessions: KnownSessions): Ca
 	const base = { id: `send:${send.id}`, start: new Date(at), end: new Date(at + ITEM_LENGTH), tone: (state.phase === "failed" ? "orange" : "purple") as MeetingTone };
 	switch (target.kind) {
 		case "message":
-			return { ...base, title: `Message to ${sessionLabel(target.sessionId, sessions).name}`, location: status ?? firstLine(target.text), href: hashForSession(target.sessionId) };
+			return { ...base, title: `Message to ${sessionLabel(target.sessionId, sessions).name}`, location: status ?? firstLine(target.text), links: [{ label: "Open session", href: hashForSession(target.sessionId) }] };
 		case "start":
-			return { ...base, title: `New session in ${folderName(target.request.cwd) ?? target.request.cwd}`, location: status ?? firstLine(target.request.prompt), href: hashForScheduled(send.id) };
+			return { ...base, title: `New session in ${folderName(target.request.cwd) ?? target.request.cwd}`, location: status ?? firstLine(target.request.prompt), links: [{ label: "Open scheduled send", href: hashForScheduled(send.id) }] };
 		case "continue":
 			return {
 				...base,
 				title: `Continue ${sessionLabel(target.sessionId, sessions).name}`,
 				location: status ?? (send.reset ? `After the ${send.reset} reset` : target.cause === "usage-limit" ? `After the ${target.provider} limit` : `After a ${target.provider} fault`),
-				href: hashForSession(target.sessionId),
+				links: [{ label: "Open session", href: hashForSession(target.sessionId) }],
 			};
 	}
 }
 
-const routineHref = (routine: Routine): string => hashForRoutines(routine.workspace, { kind: "open", id: routine.id });
+const routineLink = (routine: Routine, label = "Open routine"): EventLink => ({ label, href: hashForRoutines(routine.workspace, { kind: "open", id: routine.id }) });
 
 function toEvent(item: CalendarItem, sessions: KnownSessions): CalendarEvent {
 	switch (item.kind) {
@@ -60,7 +68,7 @@ function toEvent(item: CalendarItem, sessions: KnownSessions): CalendarEvent {
 				end: new Date(item.at + ITEM_LENGTH),
 				tone: "green",
 				location: runWords(item.run),
-				href: session ? hashForSession(session) : routineHref(item.routine),
+				links: session ? [{ label: "Open session", href: hashForSession(session) }, routineLink(item.routine)] : [routineLink(item.routine)],
 			};
 		}
 		case "slot":
@@ -71,7 +79,7 @@ function toEvent(item: CalendarItem, sessions: KnownSessions): CalendarEvent {
 				end: new Date(Math.max(item.last, item.at) + ITEM_LENGTH),
 				tone: "blue",
 				location: schedulesWords(item.routine),
-				href: routineHref(item.routine),
+				links: [routineLink(item.routine)],
 			};
 		case "send":
 			return sendEvent(item.send, item.at, sessions);
@@ -92,8 +100,14 @@ function sameMinuteEvents(items: readonly CalendarItem[], sessions: KnownSession
 	return [...groups.values()].map(group => {
 		const first = toEvent(group[0]!, sessions);
 		if (group.length === 1) return first;
-		const names = (group as RoutineItem[]).map(item => item.routine.name);
-		return { ...first, id: `${first.id}+${group.length}`, title: plural(group.length, "routine", "routines"), location: names.join(", "), href: null };
+		const routines = (group as RoutineItem[]).map(item => item.routine);
+		return {
+			...first,
+			id: `${first.id}+${group.length}`,
+			title: plural(group.length, "routine", "routines"),
+			location: routines.map(routine => routine.name).join(", "),
+			links: routines.map(routine => routineLink(routine, routine.name)),
+		};
 	});
 }
 
@@ -119,12 +133,12 @@ export function CalendarPage({ route, core }: { route: CalendarRoute; core: Core
 		const week = weekOf(date.getTime());
 		history.replaceState(null, "", calendarHash({ week: week === weekOf(now) ? null : week }));
 	};
-	const open = (meeting: Meeting) => {
+	const [picked, setPicked] = useState<{ event: CalendarEvent; anchor: HTMLElement } | null>(null);
+	const pick = (meeting: Meeting, anchor: HTMLElement) => {
 		const event = events.find(candidate => candidate.id === meeting.id);
-		if (!event) return;
-		if (event.href) location.hash = event.href;
-		else changeDate(event.start);
+		setPicked(event ? { event, anchor } : null);
 	};
+	const time = new Intl.DateTimeFormat(navigator.language, { weekday: "long", day: "numeric", month: "long", hour: "numeric", minute: "2-digit" });
 	return (
 		<PageFrame title="Calendar" meta="Routine runs and scheduled sends">
 			<div className="flex flex-col gap-4 p-4">
@@ -144,7 +158,25 @@ export function CalendarPage({ route, core }: { route: CalendarRoute; core: Core
 						</ul>
 					</section>
 				)}
-				<MeetingCalendar meetings={events} view={view} onViewChange={setView} date={focus} onDateChange={changeDate} now={new Date(now)} weekStartsOn={1} locale={navigator.language} height={640} onSelect={open} />
+				<MeetingCalendar meetings={events} view={view} onViewChange={setView} date={focus} onDateChange={changeDate} now={new Date(now)} weekStartsOn={1} locale={navigator.language} height={640} onSelect={pick} />
+				<Popover open={picked !== null} onOpenChange={next => !next && setPicked(null)}>
+					{picked && (
+						<PopoverContent anchor={picked.anchor} side="right" align="start" sideOffset={8} className="flex flex-col gap-3">
+							<PopoverHeader>
+								<PopoverTitle>{picked.event.title}</PopoverTitle>
+								<p className="text-xs text-muted-foreground tabular-nums">{time.format(picked.event.start)}</p>
+								{picked.event.location && <PopoverDescription>{picked.event.location}</PopoverDescription>}
+							</PopoverHeader>
+							<div className="flex flex-wrap gap-1.5">
+								{picked.event.links.map((link, index) => (
+									<Button key={link.href} {...activityControl("calendar.item.open")} variant={index === 0 ? "primary" : "secondary"} size="compact" render={<a href={link.href} onClick={() => setPicked(null)} />}>
+										{link.label}
+									</Button>
+								))}
+							</div>
+						</PopoverContent>
+					)}
+				</Popover>
 			</div>
 		</PageFrame>
 	);

@@ -4,6 +4,7 @@ Each update to omp-agents adds a few lines here, newest first, in everyday words
 The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-12-14
+- Clicking a Calendar event now opens a card with its time and details, and a button to open its session, routine, or scheduled send.
 - Clicking a "2 routines" event on the Calendar shows that day's routines in the side panel.
 - A bash call's hover card now shows its command as colored shell code, and an eval call's its code colored as Python or JavaScript, instead of JSON.
 - On the Calendar, routines that run at the same minute show as one event, such as "2 routines", with their names in the day's panel.
