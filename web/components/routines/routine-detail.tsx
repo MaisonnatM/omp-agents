@@ -37,7 +37,7 @@ const TABS: readonly Tab[] = ["runs", "instructions"];
 /** One stat: its label, its value, and a line under it. */
 function Stat({ label, value, detail }: { label: string; value: ReactNode; detail: ReactNode }) {
 	return (
-		<div className="min-w-0 rounded-lg border border-border px-3 py-2.5">
+		<div className="min-w-0 rounded-lg border border-border px-3 py-2.5 @max-[520px]/card:px-2 @max-[520px]/card:py-2">
 			<p className={HEADING}>{label}</p>
 			<p className="mt-1 flex min-w-0 items-center gap-1.5 truncate text-sm font-medium tabular-nums">{value}</p>
 			<p className="mt-0.5 truncate text-xs text-muted-foreground tabular-nums">{detail}</p>
@@ -104,7 +104,7 @@ function RunsTab({ routine, selected, now, onSelect }: { routine: Routine; selec
 			{runs.length > 1 && (
 				<section aria-label="All runs" className="space-y-1.5">
 					<h4 className={HEADING}>All runs</h4>
-					<ul aria-label={runCountWords(runs)} className="-mx-2">
+					<ul aria-label={runCountWords(runs)}>
 						{runs.map(run => {
 							const current = run.at === selected.at;
 							return (
@@ -166,7 +166,9 @@ export function RoutineDetail({ routine, held, filter, connected, now }: Routine
 			<div className="flex shrink-0 items-center gap-3 border-b border-border px-6 py-3">
 				<RoutineFace id={id} className={cn("size-8 shrink-0", !here && "opacity-40 grayscale")} />
 				<div className="min-w-0 flex-1">
-					<h2 className="truncate text-sm font-medium">{name}</h2>
+					<Tooltip content={name} delayDuration={QUICK_TOOLTIP_DELAY}>
+						<h2 className="truncate text-sm font-medium">{name}</h2>
+					</Tooltip>
 					<p className={cn("flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground", !here && "opacity-60")}>
 					{triggers.length > 0 && (
 						<span aria-hidden className="flex shrink-0 items-center gap-1">
@@ -199,8 +201,8 @@ export function RoutineDetail({ routine, held, filter, connected, now }: Routine
 				<div className="flex shrink-0 items-center gap-2">
 					<label
 						className={cn(
-							"flex h-7 cursor-pointer items-center gap-2 rounded-md border px-2.5 text-xs font-medium transition-colors select-none motion-reduce:transition-none",
-							here ? "border-border text-foreground" : "border-transparent bg-muted text-muted-foreground",
+							"flex h-7 min-w-[6.5rem] cursor-pointer items-center gap-2 rounded-md border px-2.5 @max-[560px]/card:min-w-0 text-xs font-medium transition-colors select-none motion-reduce:transition-none",
+							here ? "border-border text-foreground" : "border-border bg-muted text-muted-foreground",
 							!connected && "cursor-not-allowed opacity-60",
 						)}
 					>
@@ -210,7 +212,7 @@ export function RoutineDetail({ routine, held, filter, connected, now }: Routine
 							disabled={!connected}
 							onCheckedChange={flip}
 						/>
-						<span className="max-w-40 truncate">{here ? "Active" : machine ? `On ${machine.name}` : "Paused"}</span>
+						<span className="max-w-40 truncate @max-[560px]/card:sr-only">{here ? "Active" : machine ? `On ${machine.name}` : "Paused"}</span>
 					</label>
 					<Tooltip content={`Run ${name} now`} shortcut={shortcutLabels("routinesRunNow")} delayDuration={QUICK_TOOLTIP_DELAY}>
 						<Button
@@ -231,7 +233,7 @@ export function RoutineDetail({ routine, held, filter, connected, now }: Routine
 			</div>
 			<div className="shrink-0 space-y-4 px-6 pt-4">
 			{confirming && <ConfirmDelete routine={routine} filter={filter} disabled={!connected} onCancel={() => setConfirming(false)} />}
-			<div className={cn("grid grid-cols-3 gap-2 @max-[520px]/card:grid-cols-1", !here && "opacity-80")}>
+			<div className={cn("grid grid-cols-3 gap-2", !here && "opacity-80")}>
 				<NextRunStat routine={routine} state={state} />
 				<Stat
 					label="Last run"
@@ -252,7 +254,7 @@ export function RoutineDetail({ routine, held, filter, connected, now }: Routine
 			<ScheduleEditor routine={routine} disabled={!connected} />
 			</div>
 			<Tabs size="compact" value={tab} onValueChange={value => setTab(TABS.find(option => option === value) ?? "runs")} className="mt-5 flex min-h-0 flex-1 flex-col">
-				<TabsList aria-label={`${name}'s details`} className="mx-6 shrink-0">
+				<TabsList aria-label={`${name}'s details`} className="mx-6 w-fit shrink-0">
 					<TabItem value="runs" label="Runs" badge={runs.length > 0 ? runs.length : undefined} aria-label={`Runs, ${runs.length}`} />
 					<TabItem value="instructions" label="Instructions" />
 				</TabsList>

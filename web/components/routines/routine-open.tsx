@@ -146,7 +146,7 @@ export function Instructions({ task }: { task: RoutineTask }) {
 		<div className="space-y-3">
 			{task.kind === "command" && <code className="block rounded-md bg-muted px-2 py-1.5 font-mono text-xs leading-relaxed whitespace-pre-wrap break-words">{task.command}</code>}
 			{task.prompt && (
-				<div className="text-sm break-words">
+				<div className="max-w-[72ch] text-sm break-words [&_h1]:text-sm [&_h1]:font-medium [&_h2]:text-sm [&_h2]:font-medium [&_h3]:text-sm [&_h3]:font-medium">
 					<MessageMarkdown text={task.prompt} />
 				</div>
 			)}
