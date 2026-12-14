@@ -1,8 +1,11 @@
-/** The left sidebar's page list: the Inbox with its count first, Notifications with its unread count, each other shown tab's page with its count, and Settings; while the sidebar floats, the page on screen holds its own list beneath its row. */
-import { Fragment, type ReactNode } from "react";
+/** The left sidebar's page list: the Inbox with its count first, Notifications with its unread count, each other shown core tab's page with its count, the Modules row whose popover lists the modules' tabs, and Settings; while the sidebar floats, the page on screen holds its own list beneath its row. */
+import { IconBlocks } from "central-icons";
+import { Fragment, type ReactNode, useState } from "react";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { SidebarGroup, SidebarMenu, SidebarMenuBadge, SidebarMenuButton, SidebarMenuItem, SidebarMenuNested } from "@/components/ui/sidebar";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Tooltip } from "@/components/ui/tooltip";
+import { isWebModuleId } from "../modules";
 import { PAGE_ICON } from "../page-icons";
 import { hashForNotifications, hashForPage, type SettingsRoute, type SidebarTab } from "../routing";
 import { shortcutLabels } from "../shortcuts";
@@ -61,19 +64,57 @@ export function SidebarNav({ tabs, current, counts, list, onTab, settingsRoute, 
 			</Fragment>
 		);
 	};
+	const moduleTabs = tabs.filter(isWebModuleId);
+	const moduleOpen = current !== null && moduleTabs.some(tab => tab === current);
 	return (
 		<SidebarGroup className="shrink-0 py-1">
 			<nav aria-label="Pages">
 				<SidebarMenu className="gap-px">
 					{tabs.includes("inbox") && tabRow("inbox")}
 					<NotificationsRow unread={unreadNotices} active={current === "notifications"} />
-					{tabs.filter(tab => tab !== "inbox").map(tabRow)}
+					{tabs.filter(tab => tab !== "inbox" && !isWebModuleId(tab)).map(tabRow)}
+					{moduleTabs.length > 0 && <ModulesRow tabs={moduleTabs} current={current} onTab={onTab} />}
+					{moduleOpen && sub}
 					<SettingsRow route={settingsRoute} active={current === "settings"} />
 					{/* Settings' list, and the list of a page whose tab the user hid in Preferences, which has no row of its own. */}
 					{current !== null && !tabs.some(tab => tab === current) && sub}
 				</SidebarMenu>
 			</nav>
 		</SidebarGroup>
+	);
+}
+
+/** The Modules row: hovering or clicking it opens a popover listing the modules' tabs, and it shows as current while a module's page is open. */
+function ModulesRow({ tabs, current, onTab }: { tabs: readonly SidebarTab[]; current: NavRow | null; onTab: (tab: SidebarTab) => void }) {
+	const [open, setOpen] = useState(false);
+	const active = tabs.find(tab => tab === current);
+	return (
+		<SidebarMenuItem>
+			<Popover open={open} onOpenChange={setOpen} openOnHover delay={0} closeDelay={120}>
+				<PopoverTrigger render={<SidebarMenuButton size="short" icon={IconBlocks} isActive={active !== undefined} aria-label={active ? `Modules, ${TAB_ROWS[active].label} open` : undefined} />}>
+					Modules
+				</PopoverTrigger>
+				<PopoverContent side="right" align="start" aria-label="Modules" className="w-48 p-1">
+					<SidebarMenu className="gap-px">
+						{tabs.map(tab => (
+							<SidebarMenuItem key={tab}>
+								<SidebarMenuButton
+									size="short"
+									icon={TAB_ROWS[tab].icon}
+									isActive={current === tab}
+									onClick={() => {
+										setOpen(false);
+										onTab(tab);
+									}}
+								>
+									{TAB_ROWS[tab].label}
+								</SidebarMenuButton>
+							</SidebarMenuItem>
+						))}
+					</SidebarMenu>
+				</PopoverContent>
+			</Popover>
+		</SidebarMenuItem>
 	);
 }
 
