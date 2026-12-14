@@ -9,21 +9,22 @@ import { FIELD, TEXT_AREA } from "../form-field";
 
 type OnChange = (changes: LearningChange[]) => Promise<void>;
 
-/** A dialog with a French close button and Annuler and Enregistrer; `save` gives the changes to send, or why it cannot, and `onSaved` runs once they are saved. */
-function LearningDialog({ title, disabled, onClose, onChange, save, onSaved = onClose, children }: { title: string; disabled: boolean; onClose: () => void; onChange: OnChange; save: () => LearningChange[] | string; onSaved?: () => void; children: ReactNode }) {
+/** A dialog with a French close button and Annuler and Enregistrer; `save` gives the changes to send, or why it cannot, and `onSaved` runs once they are saved. `remove`, when given, adds a delete button that asks once more before it sends those changes and closes. */
+function LearningDialog({ title, disabled, onClose, onChange, save, remove, onSaved = onClose, children }: { title: string; disabled: boolean; onClose: () => void; onChange: OnChange; save: () => LearningChange[] | string; remove?: { label: string; confirm: string; changes: LearningChange[] }; onSaved?: () => void; children: ReactNode }) {
 	const [saving, setSaving] = useState(false);
+	const [confirming, setConfirming] = useState(false);
 	const [error, setError] = useState<string | null>(null);
-	const submit = () => {
-		const changes = save();
-		if (typeof changes === "string") {
-			setError(changes);
-			return;
-		}
+	const send = (changes: LearningChange[], done: () => void) => {
 		setSaving(true);
-		onChange(changes).then(onSaved, (err: unknown) => {
+		onChange(changes).then(done, (err: unknown) => {
 			setSaving(false);
 			setError(errorText(err));
 		});
+	};
+	const submit = () => {
+		const changes = save();
+		if (typeof changes === "string") setError(changes);
+		else send(changes, onSaved);
 	};
 	const onKeyDown = (event: KeyboardEvent) => {
 		if (!isSubmitChord(event) || disabled || saving) return;
@@ -44,6 +45,11 @@ function LearningDialog({ title, disabled, onClose, onChange, save, onSaved = on
 					)}
 				</div>
 				<div className="flex items-center justify-end gap-3 border-t border-border px-4 py-3">
+					{remove && (
+						<Button className="mr-auto" variant="destructive-outline" size="compact" disabled={disabled || saving} onClick={() => (confirming ? send(remove.changes, onClose) : setConfirming(true))}>
+							{confirming ? remove.confirm : remove.label}
+						</Button>
+					)}
 					<Button variant="tertiary" size="compact" disabled={saving} onClick={onClose}>
 						Annuler
 					</Button>
@@ -97,7 +103,7 @@ function GoalFields({ goal, onChange }: { goal: LearningGoal; onChange: (goal: L
 /** `goal` with each answer trimmed. */
 const trimmedGoal = (goal: LearningGoal): LearningGoal => ({ situation: goal.situation.trim(), time: goal.time.trim(), tools: goal.tools.trim(), success: goal.success.trim() });
 
-/** Makes a new track with its goal, or edits `track`'s title, start, target, and whether it is archived; `onCreated` gets a new track's id. */
+/** Makes a new track with its goal, or edits `track`'s title, start, target, and whether it is archived, or deletes it; `onCreated` gets a new track's id. */
 export function TrackDialog({ track, disabled, onChange, onClose, onCreated }: { track: Track | null; disabled: boolean; onChange: OnChange; onClose: () => void; onCreated: (id: string) => void }) {
 	const [title, setTitle] = useState(track?.title ?? "");
 	const [start, setStart] = useState(track?.start ?? "");
@@ -116,7 +122,7 @@ export function TrackDialog({ track, disabled, onChange, onClose, onCreated }: {
 		return Object.values(answered).some(text => text !== "") ? [add, { op: "set-goal", trackId: id, goal: answered }] : [add];
 	};
 	return (
-		<LearningDialog title={track ? "Modifier le parcours" : "Nouveau parcours"} disabled={disabled} onClose={onClose} onChange={onChange} save={save} onSaved={() => {
+		<LearningDialog title={track ? "Modifier le parcours" : "Nouveau parcours"} disabled={disabled} onClose={onClose} onChange={onChange} save={save} remove={track ? { label: "Supprimer", confirm: "Supprimer définitivement ?", changes: [{ op: "remove-track", trackId: track.id }] } : undefined} onSaved={() => {
 				if (created.current !== null) onCreated(created.current);
 				onClose();
 			}}>
