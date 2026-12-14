@@ -17,6 +17,7 @@ import { parseArgs } from "node:util";
 import { $ } from "bun";
 import { SHIPPED_FILES } from "../src/modules";
 import { buildPage } from "../src/server/page";
+import { APP_SCHEME } from "../src/shared/startup";
 
 const ROOT = join(import.meta.dir, "..");
 const DESKTOP = join(ROOT, "desktop");
@@ -102,6 +103,8 @@ function builderConfig(): Record<string, unknown> {
 			{ from: join(DIST, "bun-${arch}"), to: "server/bin" },
 		],
 		electronLanguages: ["en"],
+		// The scheme a browser tab's signed-out page opens the app with.
+		protocols: [{ name: "omp agents", schemes: [APP_SCHEME] }],
 		linux: targetOs === "linux" ? { target: [{ target: "AppImage", arch: arches }], icon: join(DESKTOP, "icon.png"), category: "Development" } : undefined,
 		mac: targetOs === "darwin" ? {
 			target: [

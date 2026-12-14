@@ -1,10 +1,11 @@
 /** The left sidebar's roster: the Workspaces section, whose label picks the workspace, and its search, then the pinned sessions, each workspace's projects and sessions, and the past ones. */
-import { IconArrowLoopDownLeft, IconArrowsRepeat, IconCalendarClock, IconChevronDownSmall, IconDotGrid1x3Horizontal, IconFlag1, IconFolder1, IconFolderOpen, IconImac, IconLoader, IconMagnifyingGlass, IconPin, IconPlusSmall } from "central-icons";
+import { IconArchive, IconArrowLoopDownLeft, IconPencil, IconArrowsRepeat, IconCalendarClock, IconChevronDownSmall, IconDotGrid1x3Horizontal, IconFilter1, IconFlag1, IconFolder1, IconFolderOpen, IconImac, IconLoader, IconMagnifyingGlass, IconPin, IconPlusSmall, IconSettingsGear1 } from "central-icons";
 import { type ReactNode, useContext, useMemo, useState } from "react";
 import { awaitsScheduled, type EndCause, type PastSession, type RosterHost, stopOf, type View } from "../../src/shared/sessions";
 import type { Workspace } from "../../src/shared/workspaces";
 import { SidebarGroup, SidebarGroupAction, SidebarGroupActions, SidebarGroupLabel, SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "@/components/ui/sidebar";
 import { Badge } from "@/components/ui/badge";
+import { ContextMenu, ContextMenuContent, ContextMenuTrigger, MenuItem, MenuLinkItem, MenuSeparator } from "@/components/ui/menu";
 import { QUICK_TOOLTIP_DELAY, Tooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { groupAttention, type GroupAttention, needsYou, ROLLUP_LABELS, type Rollup } from "../attention";
@@ -22,9 +23,12 @@ import { useMinute } from "../use-minute";
 import { StatusDot } from "./status-dot";
 import { activityControl } from "../activity";
 import { hashForProject } from "../routing";
+import { useInlineDraft } from "./projects/detail";
 import { isUnread, useSeenProjects } from "./projects/seen";
+import { collapseSpaces } from "../../src/shared/collapse-spaces";
 import { SidebarOpen } from "./sidebar-panel";
 import { SidebarSearch } from "./sidebar-search";
+import { toasts } from "./toaster";
 import { workspaceItems } from "./workspace-picker";
 
 const COLLAPSED_GROUPS_KEY = "omp-agents.sidebar-collapsed-groups";
@@ -142,12 +146,46 @@ interface WorkspaceFolderProps {
 	projects: ReactNode;
 	/** How many projects it holds. */
 	projectCount: number;
+	/** Scopes the roster to a workspace, which the label's right-click menu calls. */
+	onPickWorkspace: (cwd: string | null) => void;
 	/** The folder's session rows, in order. */
 	children: ReactNode;
 }
 
+/** A workspace label's right-click menu: a new session there, scoping the roster to it, its settings, and copying its path. */
+function WorkspaceMenuItems({ cwd, onPickWorkspace }: { cwd: string; onPickWorkspace: (cwd: string | null) => void }) {
+	const { openNewSession, workspaceSettings } = useDashboardActions();
+	const { scope } = useDashboardStatus();
+	const settings = workspaceSettings(cwd);
+	return (
+		<>
+			<MenuItem onClick={() => openNewSession({ cwd })}>
+				<IconPlusSmall />
+				New session
+			</MenuItem>
+			{scope.workspace !== cwd && (
+				<MenuItem onClick={() => onPickWorkspace(cwd)}>
+					<IconFilter1 />
+					Show only this workspace
+				</MenuItem>
+			)}
+			{settings && (
+				<MenuItem onClick={settings}>
+					<IconSettingsGear1 />
+					Workspace settings
+				</MenuItem>
+			)}
+			<MenuSeparator />
+			<MenuItem onClick={() => void navigator.clipboard.writeText(cwd).then(() => toasts({ title: "Copied the path", description: cwd }))}>
+				<IconFolder1 />
+				Copy path
+			</MenuItem>
+		</>
+	);
+}
+
 /** A workspace in the roster: a folder of its projects and session rows, or with none its name alone. Folded, its label shows the most urgent status of its sessions. */
-function WorkspaceFolder({ folder: { group, rows }, name, open, onOpenChange, projects, projectCount, children }: WorkspaceFolderProps) {
+function WorkspaceFolder({ folder: { group, rows }, name, open, onOpenChange, projects, projectCount, onPickWorkspace, children }: WorkspaceFolderProps) {
 	const { openNewSession } = useDashboardActions();
 	const { waiting, rollup } = groupAttention(group.hosts);
 	const filled = rows + projectCount > 0;
@@ -160,13 +198,18 @@ function WorkspaceFolder({ folder: { group, rows }, name, open, onOpenChange, pr
 	);
 	return (
 		<SidebarGroup className="group/workspace py-0" collapsible={filled} open={open} onOpenChange={onOpenChange} headerActions={newSession}>
-			<SidebarGroupLabel icon={filled && open ? IconFolderOpen : IconFolder1} className="h-7 text-[13px] text-foreground/85 hover:text-foreground">
-				<Tooltip content={group.workspace.cwdDisplay} side="right">
-					<span className="min-w-0 truncate">{name}</span>
-				</Tooltip>
-				{!open && rollup && <RollupDot rollup={rollup} />}
-				<WaitingPill count={waiting} />
-			</SidebarGroupLabel>
+			<ContextMenu>
+				<ContextMenuTrigger render={<SidebarGroupLabel icon={filled && open ? IconFolderOpen : IconFolder1} className="h-7 text-[13px] text-foreground/85 hover:text-foreground" />}>
+					<Tooltip content={group.workspace.cwdDisplay} side="right">
+						<span className="min-w-0 truncate">{name}</span>
+					</Tooltip>
+					{!open && rollup && <RollupDot rollup={rollup} />}
+					<WaitingPill count={waiting} />
+				</ContextMenuTrigger>
+				<ContextMenuContent>
+					<WorkspaceMenuItems cwd={group.workspace.cwd} onPickWorkspace={onPickWorkspace} />
+				</ContextMenuContent>
+			</ContextMenu>
 			{filled && (
 				<div className="ml-[15px] flex flex-col gap-px border-l border-border pl-1">
 					{projects}
@@ -233,6 +276,29 @@ interface ProjectFolderProps {
 	children: ReactNode;
 }
 
+/** A project name's right-click menu: open its page, rename it in place, or archive it, which its page can restore. */
+function ProjectMenuItems({ projectId, onRename }: { projectId: string; onRename: () => void }) {
+	const { changeModule } = useDashboardActions();
+	const { connected } = useDashboardStatus();
+	return (
+		<>
+			<MenuLinkItem href={hashForProject(projectId)}>
+				<IconFlag1 />
+				Open project
+			</MenuLinkItem>
+			<MenuItem disabled={!connected} onClick={onRename}>
+				<IconPencil />
+				Rename
+			</MenuItem>
+			<MenuSeparator />
+			<MenuItem disabled={!connected} onClick={() => changeModule("projects", { op: "archive", projectId, at: new Date().toISOString() })}>
+				<IconArchive />
+				Archive project
+			</MenuItem>
+		</>
+	);
+}
+
 /**
  * A project in the roster: its name, which opens its page, with a dot for new log lines, over its session rows; it sits in its workspace's folder.
  * Its flag turns into a chevron on hover and folds the rows, so the name keeps opening the page.
@@ -240,24 +306,51 @@ interface ProjectFolderProps {
 function ProjectFolder({ group: { project, hosts, past }, current, unread, open, onOpenChange, children }: ProjectFolderProps) {
 	const waiting = hosts.filter(needsYou).length;
 	const rows = hosts.length + past.length;
+	const { changeModule } = useDashboardActions();
+	const [renaming, setRenaming] = useState(false);
+	const draft = useInlineDraft(project.name, collapseSpaces, name => {
+		if (name) changeModule("projects", { op: "rename", projectId: project.id, name });
+	});
 	return (
 		<SidebarGroup className="p-0">
 			<div className="group/project relative">
-				<SidebarGroupLabel
-					render={<a href={hashForProject(project.id)} aria-current={current ? "page" : undefined} {...activityControl("projects.open")} />}
-					className={cn("h-7 rounded-md pl-8 text-[13px] text-foreground/85 hover:bg-sidebar-accent hover:text-foreground", current && "bg-sidebar-accent font-medium text-foreground")}
-				>
-					<Tooltip content={project.goal || project.name} side="right">
-						<span className="min-w-0 truncate">{project.name}</span>
-					</Tooltip>
-					{unread && (
-						<>
-							<span className="size-1.5 shrink-0 rounded-full bg-primary" aria-hidden />
-							<span className="sr-only">, new activity</span>
-						</>
-					)}
-					<WaitingPill count={waiting} />
-				</SidebarGroupLabel>
+				{renaming ? (
+					<input
+						{...draft}
+						onBlur={event => {
+							draft.onBlur(event);
+							setRenaming(false);
+						}}
+						ref={field => field?.focus()}
+						aria-label={`Rename ${project.name}`}
+						className="h-7 w-full rounded-md bg-background pr-2 pl-8 text-[13px] outline-none ring-1 ring-[color:var(--focus-ring)]"
+					/>
+				) : (
+				<ContextMenu>
+					<ContextMenuTrigger
+						render={
+							<SidebarGroupLabel
+								render={<a href={hashForProject(project.id)} aria-current={current ? "page" : undefined} {...activityControl("projects.open")} />}
+								className={cn("h-7 rounded-md pl-8 text-[13px] text-foreground/85 hover:bg-sidebar-accent hover:text-foreground", current && "bg-sidebar-accent font-medium text-foreground")}
+							/>
+						}
+					>
+						<Tooltip content={project.goal || project.name} side="right">
+							<span className="min-w-0 truncate">{project.name}</span>
+						</Tooltip>
+						{unread && (
+							<>
+								<span className="size-1.5 shrink-0 rounded-full bg-primary" aria-hidden />
+								<span className="sr-only">, new activity</span>
+							</>
+						)}
+						<WaitingPill count={waiting} />
+					</ContextMenuTrigger>
+					<ContextMenuContent>
+						<ProjectMenuItems projectId={project.id} onRename={() => setRenaming(true)} />
+					</ContextMenuContent>
+				</ContextMenu>
+				)}
 				{rows > 0 ? (
 					<button
 						type="button"
@@ -489,7 +582,7 @@ export function Roster({ workspaces, hosts, lists, projects, pinnedIds, groups, 
 				const key = `workspace:${cwd}`;
 				const own = projectsByCwd.get(cwd) ?? [];
 				return (
-					<WorkspaceFolder key={cwd} folder={folder} name={workspaceName(cwdDisplay)} open={!collapsed.has(key)} onOpenChange={() => toggleGroup(key)} projects={own.map(group => projectFolder(group, cwd))} projectCount={own.length}>
+					<WorkspaceFolder key={cwd} folder={folder} name={workspaceName(cwdDisplay)} open={!collapsed.has(key)} onOpenChange={() => toggleGroup(key)} projects={own.map(group => projectFolder(group, cwd))} projectCount={own.length} onPickWorkspace={onPickWorkspace}>
 						{folder.group.hosts.filter(host => !awaitsScheduled(host)).map(host => hostRow(host, false, false))}
 						{folder.group.past.map(session => pastRow(session, false, false))}
 					</WorkspaceFolder>

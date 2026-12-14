@@ -203,7 +203,7 @@ export function QueuedMessages({ entries, onSendNow, onEdit, onRemove }: QueuedM
 					className="overflow-hidden"
 				>
 					{/* `data-im-queue` keeps a click on a row from refocusing the text field. */}
-					<ul ref={regionRef} aria-label="Queued messages" data-im-queue className="flex flex-col gap-1 pb-1">
+					<ul ref={regionRef} aria-label="Queued messages" data-im-queue className="flex max-h-[30vh] flex-col gap-1 overflow-y-auto overscroll-contain pb-1">
 						<AnimatePresence initial={false}>
 							{entries.map((entry, index) => (
 								<QueuedRow

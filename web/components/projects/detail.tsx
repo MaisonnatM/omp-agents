@@ -158,7 +158,7 @@ type Field = HTMLInputElement | HTMLTextAreaElement;
  * A field that edits `value` in place: it holds your draft while it has focus, so a change from elsewhere neither resets
  * nor remounts it, and on leaving saves the draft, cleaned by `clean`, when it differs. Enter leaves; Escape drops the draft.
  */
-function useInlineDraft(value: string, clean: (text: string) => string, save: (text: string) => void) {
+export function useInlineDraft(value: string, clean: (text: string) => string, save: (text: string) => void) {
 	const [draft, setDraft] = useState<string | null>(null);
 	const dropped = useRef(false);
 	return {

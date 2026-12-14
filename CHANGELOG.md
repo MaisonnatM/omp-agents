@@ -13,6 +13,14 @@ The dashboard shows the same lines in Settings › What's new.
 - worktree-deps.py add <repo> <branch> <path> <base> creates a worktree and prepares its dependencies in one step; the worktree guard suggests it.
 - On Apprentissage, a confidence like 3.5 is rounded to the nearest whole number from 1 to 5 instead of refused.
 - delete_routine with an empty id lists the Workspace's routines without an error, and wait_for_session takes the start of a session id (8 characters or more).
+- A long list of queued messages above the message box now scrolls on its own instead of pushing the page down.
+- When the omp agents app is already open, a dashboard address opened in your browser now opens in a new app window.
+- Right-click a workspace in the sidebar to start a session there, show only that workspace, open its settings, or copy its path; right-click a project to open, rename, or archive it.
+- Fixed: the omp agents app started from a checkout no longer quits at launch with "Bun is not defined".
+- Opening a dashboard address in your browser now opens that page in the omp agents app, and the browser tab shows an Open in the app button in case it did not.
+- On the Routines page, drag the line beside the routines list to resize it; a Filter button picks the Workspace in place of the Workspace picker.
+- In the sidebar, a session's workspace pill now sits on the same line as its title and age.
+- Hovering the Modules menu in the sidebar no longer lights up Settings or another row behind it.
 - The sidebar now groups Calendar, Sport, Learning, and Memory under one Modules row; hover it to pick one from a small menu.
 - Clicking a Calendar event now opens a card with its time and details, and a button to open its session, routine, or scheduled send.
 - Clicking a "2 routines" event on the Calendar shows that day's routines in the side panel.

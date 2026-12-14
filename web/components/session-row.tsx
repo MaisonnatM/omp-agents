@@ -69,7 +69,7 @@ export function RowLine({ dot, lead, badge, label, facts, end }: RowLineProps) {
 			<span className="truncate text-foreground">{label}</span>
 			{facts && <span className="shrink-0 text-xs text-muted-foreground">{facts.text}</span>}
 			<span className="ml-auto flex shrink-0 items-baseline gap-2">
-				{badge && <span className="flex shrink-0 self-center">{badge}</span>}
+				{badge && <span className="flex shrink-0 items-baseline">{badge}</span>}
 				{end}
 			</span>
 		</span>
@@ -122,7 +122,7 @@ function SessionButton({ view, label, details, badge, facts, when, dot, lead, pl
 
 /** The marks before a row's age, side by side. */
 function RowBadges({ children }: { children: ReactNode }) {
-	return <span className="flex items-center gap-1.5">{children}</span>;
+	return <span className="flex items-baseline gap-1.5">{children}</span>;
 }
 
 /** The Pilot mark before a row's title: a ship, amber while the user paused it. */
