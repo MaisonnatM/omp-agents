@@ -1,15 +1,17 @@
 /** The Routines page, every Workspace's routines or one's: a sidebar of them on the left, and on the right the open routine, a routine's editor, new or saved, or a missing-routine notice. */
 import { IconChevronLeftSmall } from "central-icons";
-import { type ReactNode, useEffect, useState } from "react";
+import { type CSSProperties, type ReactNode, useEffect, useState } from "react";
 import type { Routine, RoutineSpec } from "../../../src/routines";
 import type { Workspace } from "../../../src/shared/workspaces";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { draftOf, newDraft, type RoutineDraft } from "../../routines-model";
 import { hashForRoutines, type RoutineRoute } from "../../routing";
+import { useStoredState } from "../../stored-state";
 import { useAction } from "../../use-action";
 import { useMinute } from "../../use-minute";
 import { useDashboardActions } from "../dashboard-context";
+import { Separator, useDragSeparator } from "../drag-separator";
 import { PageFrame } from "../list-page";
 import { RoutineEditor } from "./routine-editor";
 import { RoutineDetail } from "./routine-row";
@@ -109,8 +111,32 @@ function OpenPane({ filter, newIn, workspaces, route, here, held, connected }: R
 	}
 }
 
+const DEFAULT_WIDTH = 288;
+const MIN_LIST = 240;
+const MAX_LIST = 560;
+/** Narrowest the open routine gets beside the sidebar: a narrower page takes the width from the sidebar. */
+const MIN_DETAIL = 400;
+const clampWidth = (width: number, size: number): number => Math.round(Math.max(MIN_LIST, Math.min(MAX_LIST, size - MIN_DETAIL, width)));
+
 export function RoutinesPage(props: RoutinesPageProps) {
 	const { filter, route, routines, held } = props;
+	const [width, setWidth] = useStoredState("omp-agents.routines-list-width", raw => {
+		const stored = Number(raw);
+		return stored >= MIN_LIST && stored <= MAX_LIST ? stored : DEFAULT_WIDTH;
+	});
+	const events = useDragSeparator({
+		value: width,
+		onValue: setWidth,
+		axis: "vertical",
+		keyStep: 16,
+		shiftSteps: 4,
+		min: MIN_LIST,
+		max: MAX_LIST,
+		reset: DEFAULT_WIDTH,
+		size: element => (element.parentElement as HTMLElement).clientWidth,
+		clamp: (next, element) => clampWidth(next, (element.parentElement as HTMLElement).clientWidth),
+		read: (event, start) => clampWidth(start.value + event.clientX - start.coordinate, start.size),
+	});
 	// The listed Workspaces, and those a routine runs in once no longer listed, so the filter and the editor offer them too.
 	const workspaces = [
 		...props.workspaces,
@@ -125,10 +151,22 @@ export function RoutinesPage(props: RoutinesPageProps) {
 	}, [target]);
 	if (target) return null;
 	const listing = route.kind === "list";
+	// `100%` resolves against the page's width where the variable is used, so a stored width never squeezes the open routine.
+	const style = { "--routines-list": `min(${width}px, calc(100% - ${MIN_DETAIL}px))` } as CSSProperties;
 	return (
-		<div className="flex h-full min-h-0 flex-1">
+		<div style={style} className="relative flex h-full min-h-0 flex-1">
 			{/* On a narrow screen the sidebar fills the page until a routine opens, which then fills it with a way back. */}
-			<RoutinesSidebar filter={filter} workspaces={workspaces} routines={here} held={held} openId={named} className={cn("w-full shrink-0 md:w-72", !listing && "max-md:hidden")} />
+			<RoutinesSidebar filter={filter} workspaces={workspaces} routines={here} held={held} openId={named} className={cn("w-full shrink-0 md:w-(--routines-list)", !listing && "max-md:hidden")} />
+			<Separator
+				{...events}
+				axis="vertical"
+				label="Resize the routines list"
+				min={MIN_LIST}
+				max={MAX_LIST}
+				now={width}
+				style={{ left: "var(--routines-list)" }}
+				className="inset-y-0 hidden w-3 -translate-x-1/2 cursor-col-resize select-none md:flex"
+			/>
 			<div className={cn("flex min-h-0 min-w-0 flex-1 flex-col", listing && "max-md:hidden")}>
 				{!listing && (
 					<a href={hashForRoutines(filter)} className="flex items-center gap-1 border-b border-border px-3 py-2 text-sm text-muted-foreground hover:text-foreground md:hidden">

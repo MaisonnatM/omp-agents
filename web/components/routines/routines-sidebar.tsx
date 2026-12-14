@@ -1,15 +1,17 @@
-/** The routines down the left of the Routines page, every Workspace's or one's: a header with the Workspace filter and New routine, then a line per routine, the open one marked. */
-import { IconPlusSmall } from "central-icons";
+/** The routines down the left of the Routines page, every Workspace's or one's: a header with **Filter** by Workspace and New routine, then a line per routine, the open one marked. */
+import { IconFolder1, IconPlusSmall } from "central-icons";
 import type { KeyboardEvent } from "react";
 import { type Routine, runsHere } from "../../../src/routines";
-import type { Workspace } from "../../../src/shared/workspaces";
+import { type Workspace, workspaceName } from "../../../src/shared/workspaces";
 import { Button } from "@/components/ui/button";
+import { MenuRadioGroup, MenuRadioItem } from "@/components/ui/menu";
 import { Tooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { activityControl } from "../../activity";
 import { hashForRoutines } from "../../routing";
 import { shortcutLabels, useShortcuts } from "../../shortcuts";
-import { WorkspacePicker } from "../workspace-picker";
+import { type FilterField, ListFilterBar } from "../list-filter-bar";
+import { workspaceLabel } from "../workspace-picker";
 import { RoutineListItem, stepIndex } from "./routine-row";
 
 /** Arrow Up and Down, Home and End move between the routines' names. */
@@ -35,6 +37,31 @@ interface RoutinesSidebarProps {
 	className?: string;
 }
 
+/** **Filter**'s one field: the Workspace whose routines show, one picked or none for every Workspace's. */
+function workspaceField(filter: string | null, workspaces: Workspace[]): FilterField {
+	const pick = (cwd: string | null): void => void (location.hash = hashForRoutines(cwd));
+	return {
+		id: "workspace",
+		label: "Workspace",
+		icon: IconFolder1,
+		active: filter !== null,
+		offered: workspaces.length > 0,
+		verb: "is",
+		value: filter === null ? "" : workspaceName(workspaceLabel(filter, workspaces)),
+		full: filter,
+		clear: () => pick(null),
+		items: (
+			<MenuRadioGroup value={filter ?? ""} onValueChange={(cwd: string) => pick(cwd)}>
+				{workspaces.map(({ cwd, cwdDisplay }) => (
+					<MenuRadioItem {...activityControl("routines.filter.workspace")} key={cwd} value={cwd} closeOnSelect>
+						{workspaceName(cwdDisplay)}
+					</MenuRadioItem>
+				))}
+			</MenuRadioGroup>
+		),
+	};
+}
+
 export function RoutinesSidebar({ filter, workspaces, routines, held, openId, className }: RoutinesSidebarProps) {
 	const runningHere = routines.filter(runsHere).length;
 	const openAt = routines.findIndex(routine => routine.id === openId);
@@ -52,8 +79,9 @@ export function RoutinesSidebar({ filter, workspaces, routines, held, openId, cl
 	});
 	return (
 		<aside aria-labelledby="routines-sidebar-title" className={cn("flex min-h-0 flex-col border-r border-border", className)}>
-			<header className="space-y-2 border-b border-border px-3 py-3">
-				<div className="flex items-center gap-3">
+			<ListFilterBar
+				className="border-b border-border px-3 py-3"
+				tabs={
 					<div className="min-w-0 flex-1">
 						<h2 id="routines-sidebar-title" className="text-sm font-medium">
 							Routines
@@ -62,12 +90,17 @@ export function RoutinesSidebar({ filter, workspaces, routines, held, openId, cl
 							{runningHere} of {routines.length} on schedule
 						</p>
 					</div>
+				}
+				fields={[workspaceField(filter, workspaces)]}
+				filtering={filter !== null}
+				controls={{ filter: "routines.filter", clear: "routines.filter.clear" }}
+				onClearAll={() => (location.hash = hashForRoutines(null))}
+				display={
 					<Tooltip content="Make a new routine" shortcut={shortcutLabels("routinesNew")}>
 						<Button {...activityControl("routines.new")} variant="outline" size="compact" leadingIcon={IconPlusSmall} render={<a href={hashForRoutines(filter, { kind: "new" })} />}>New</Button>
 					</Tooltip>
-				</div>
-				<WorkspacePicker cwd={filter} workspaces={workspaces} onPick={next => (location.hash = hashForRoutines(next))} />
-			</header>
+				}
+			/>
 			{routines.length === 0 ? (
 				<p className="px-3 py-6 text-sm text-pretty text-muted-foreground">
 					{filter === null ? "No routines yet." : "No routines in this Workspace."} A routine starts a session in its Workspace on its schedules or its triggers. New makes one.
