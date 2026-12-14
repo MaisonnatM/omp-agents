@@ -259,20 +259,28 @@ export function useMenuScope(
     [containerRef]
   );
 
+  // A row's popover renders in a portal, yet React bubbles its events up to
+  // this menu: the scope ignores them, so the hover stays on the row that
+  // opened the popover instead of jumping to the row at the pointer's height.
+  const inPortal = useCallback(
+    (node: EventTarget | null) => node instanceof Node && !containerRef.current?.contains(node),
+    [containerRef]
+  );
+
   const onMouseMove = useCallback(
     (e: React.MouseEvent) => {
-      if (popupOpen()) return;
+      if (popupOpen() || inPortal(e.target)) return;
       if (inNested(e.target)) return handlers.onMouseLeave();
       handlers.onMouseMove(e);
     },
-    [popupOpen, inNested, handlers]
+    [popupOpen, inPortal, inNested, handlers]
   );
 
   const onClick = useCallback(
     (e: React.MouseEvent) => {
-      if (!inNested(e.target)) handlers.onClick(e);
+      if (!inNested(e.target) && !inPortal(e.target)) handlers.onClick(e);
     },
-    [inNested, handlers]
+    [inNested, inPortal, handlers]
   );
 
   const onFocus = useCallback(
