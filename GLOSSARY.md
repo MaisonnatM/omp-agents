@@ -252,6 +252,15 @@ _Avoid_: Memory cleanup, consolidation, memory review
 The one server that holds `server.lock` and runs the unattended work.
 _Avoid_: Leader, primary
 
+**Calendar**:
+The module page that lays out one week of unattended work, Monday to Sunday: each routine's runs and coming slots, and each scheduled send, plus the sessions waiting on CI, which have no set time.
+It stores nothing; it reads the routines and scheduled sends the core keeps.
+_Avoid_: Schedule, agenda, timeline
+
+**Slot**:
+A time a routine's schedules will start a run, shown dashed on the Calendar until it runs; a day with more than three of one routine's slots shows them as one.
+_Avoid_: Occurrence, upcoming run, event
+
 ## Sport
 
 **Workout**:

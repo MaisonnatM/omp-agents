@@ -37,7 +37,7 @@ export function navRowOf(page: Page | null, absentTabs: ReadonlySet<SidebarTab>)
 }
 
 /**
- * The layout stored as `raw`. It keeps each known tab once, so a stored tab of a page that left, such as Settings, Notes, Calendar, or Email, drops out.
+ * The layout stored as `raw`. It keeps each known tab once, so a stored tab of a page that left, such as Settings, Notes, or Email, drops out.
  * A tab missing from what is stored, such as one added since, takes its default place; anything unreadable gives the default.
  */
 export function decodeTabLayout(raw: string | null): TabLayout {

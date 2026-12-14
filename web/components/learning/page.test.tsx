@@ -11,7 +11,7 @@ const SURF = newTrack("surf", "Surf : passer du niveau 2 au niveau 4", "niveau 2
 const render = (state: LearningState | null, open: string | null = null): string =>
 	renderToStaticMarkup(
 		<DashboardActionsContext.Provider value={{ openNewSession: () => {} } as unknown as DashboardActions}>
-			<LearningPage state={state} route={{ open }} core={{ sessions: { hosts: [], past: [] }, workspaces: [] }} disabled={false} onChange={async () => {}} />
+			<LearningPage state={state} route={{ open }} core={{ sessions: { hosts: [], past: [] }, workspaces: [], routines: [], scheduled: [] }} disabled={false} onChange={async () => {}} />
 		</DashboardActionsContext.Provider>,
 	);
 
