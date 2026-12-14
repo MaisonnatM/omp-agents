@@ -8,6 +8,7 @@ import { createHash } from "node:crypto";
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { $ } from "bun";
+import { APP_SCHEME } from "../src/shared/startup";
 
 const DESKTOP_DIR = import.meta.dir;
 /** The packaged app's `appId` in package.json, so both share their macOS preferences. */
@@ -37,7 +38,7 @@ async function writeIcns(target: string): Promise<void> {
 /** Copies Electron's app bundle and renames it. The copy is rebuilt when Electron or the icon changes. */
 async function brandedElectron(): Promise<string> {
 	const version = readFileSync(join(ELECTRON_DIST, "version"), "utf8").trim();
-	const stamp = `${version}\n${createHash("sha256").update(readFileSync(ICON)).digest("hex")}`;
+	const stamp = `${version}\n${createHash("sha256").update(readFileSync(ICON)).digest("hex")}\n${APP_SCHEME}`;
 	const stampFile = join(BRANDED_APP, "..", "omp-agents.stamp");
 	const binary = join(BRANDED_APP, "Contents", "MacOS", "Electron");
 	if (existsSync(binary) && existsSync(stampFile) && readFileSync(stampFile, "utf8") === stamp) return binary;
@@ -59,6 +60,16 @@ async function brandedElectron(): Promise<string> {
 		["CFBundleIconFile", "icon.icns"],
 	]) {
 		await $`/usr/libexec/PlistBuddy -c ${`Set :${key} ${value}`} ${plist}`.quiet();
+	}
+	// The scheme the browser's signed-out page opens the app with; macOS routes only schemes the bundle declares.
+	for (const command of [
+		"Add :CFBundleURLTypes array",
+		"Add :CFBundleURLTypes:0 dict",
+		"Add :CFBundleURLTypes:0:CFBundleURLName string omp agents",
+		"Add :CFBundleURLTypes:0:CFBundleURLSchemes array",
+		`Add :CFBundleURLTypes:0:CFBundleURLSchemes:0 string ${APP_SCHEME}`,
+	]) {
+		await $`/usr/libexec/PlistBuddy -c ${command} ${plist}`.quiet();
 	}
 	// Editing the plist breaks the bundle's seal, which Apple silicon refuses to run without.
 	await $`codesign --force --deep --sign - ${BRANDED_APP}`.quiet();
