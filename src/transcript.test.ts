@@ -65,7 +65,7 @@ describe("Transcript", () => {
 		expect(update("po", call)).toEqual([]);
 		expect(update("pong", call)).toEqual([{ id: "m200:0", kind: "assistant", text: "pong", streaming: true, entryId: null, suggestions: [], at: 200 }]);
 		expect(t.applyEvent({ type: "tool_execution_end", toolCallId: "c1", toolName: "bash", isError: true })).toEqual([
-			{ id: "tool:c1", kind: "tool", name: "bash", summary: "ls", status: "error", input: "ls", inputLanguage: "bash", at: 200 },
+			{ id: "tool:c1", kind: "tool", name: "bash", summary: "ls", status: "error", at: 200 },
 		]);
 	});
 
@@ -242,13 +242,12 @@ describe("Transcript", () => {
 		const call = { type: "toolCall", id: "c1", name: "bash", arguments: { command: "sleep 30 && echo done" } };
 		t.applyEntry({ type: "message", id: "e1", message: assistant(400, [call], { stopReason: "toolUse" }) });
 		t.applyEvent({ type: "tool_execution_start", toolCallId: "c1", toolName: "bash", args: call.arguments });
-		const input = "sleep 30 && echo done";
-		expect(t.items()).toEqual([{ id: "tool:c1", kind: "tool", name: "bash", summary: "sleep 30 && echo done", status: "running", input, inputLanguage: "bash", at: 400 }]);
+		expect(t.items()).toEqual([{ id: "tool:c1", kind: "tool", name: "bash", summary: "sleep 30 && echo done", status: "running", at: 400 }]);
 
 		t.applyEntry({ type: "message", id: "e2", message: { role: "toolResult", timestamp: 401, toolCallId: "c1", toolName: "bash", isError: true } });
 		t.applyEvent({ type: "tool_execution_start", toolCallId: "c1", toolName: "bash", args: call.arguments });
 
-		expect(t.items()).toEqual([{ id: "tool:c1", kind: "tool", name: "bash", summary: "sleep 30 && echo done", status: "error", input, inputLanguage: "bash", at: 400 }]);
+		expect(t.items()).toEqual([{ id: "tool:c1", kind: "tool", name: "bash", summary: "sleep 30 && echo done", status: "error", at: 400 }]);
 	});
 
 	test("a tool result's images show on its call, and a replayed call keeps them", () => {
@@ -266,7 +265,7 @@ describe("Transcript", () => {
 		t.applyEntry({ type: "message", id: "e1", message: assistant(600, [call], { stopReason: "toolUse" }) });
 
 		expect(t.items()).toEqual([
-			{ id: "tool:s1", kind: "tool", name: "browser", summary: "screenshot", status: "ok", input: '{\n  "action": "screenshot"\n}', inputLanguage: "json", output: "Screenshot captured", images: [`/api/image?hash=${hash}&type=image%2Fwebp`, "data:image/png;base64,aGk="], at: 600 },
+			{ id: "tool:s1", kind: "tool", name: "browser", summary: "screenshot", status: "ok", images: [`/api/image?hash=${hash}&type=image%2Fwebp`, "data:image/png;base64,aGk="], at: 600 },
 		]);
 	});
 
@@ -274,14 +273,14 @@ describe("Transcript", () => {
 		const t = new Transcript();
 		const call = { type: "toolCall", id: "y1", name: "yield", arguments: { type: "result", data: "done banana" } };
 		t.applyEntry({ type: "message", id: "e1", message: assistant(500, [call], { stopReason: "toolUse" }) });
-		expect(t.items()).toEqual([{ id: "tool:y1", kind: "tool", name: "yield", summary: "done banana", status: "running", input: '{\n  "type": "result",\n  "data": "done banana"\n}', inputLanguage: "json", at: 500 }]);
+		expect(t.items()).toEqual([{ id: "tool:y1", kind: "tool", name: "yield", summary: "done banana", status: "running", at: 500 }]);
 	});
 
 	test("a tool cut off by an interrupt stops showing as running when the turn ends", () => {
 		const t = new Transcript();
 		t.applyEvent({ type: "tool_execution_start", toolCallId: "c2", toolName: "bash", args: { command: "sleep 40" } });
 		t.applyEvent({ type: "agent_end" });
-		expect(t.items()).toEqual([{ id: "tool:c2", kind: "tool", name: "bash", summary: "sleep 40", status: "error", input: "sleep 40", inputLanguage: "bash", at: expect.any(Number) }]);
+		expect(t.items()).toEqual([{ id: "tool:c2", kind: "tool", name: "bash", summary: "sleep 40", status: "error", at: expect.any(Number) }]);
 	});
 
 	test("thinking streams in place, a redacted block is left out, and an interrupt stops it streaming", () => {
@@ -351,7 +350,7 @@ describe("Transcript", () => {
 
 		expect(t.items()).toEqual([
 			{ id: "m1", kind: "user", text: "list files", skill: null, from: null, entryId: "e1", at: 1 },
-			{ id: "tool:c9", kind: "tool", name: "read", summary: "Listing files", status: "ok", input: '{\n  "path": "."\n}', inputLanguage: "json", at: 2 },
+			{ id: "tool:c9", kind: "tool", name: "read", summary: "Listing files", status: "ok", at: 2 },
 			{ id: "m4:0", kind: "assistant", text: "README.md", streaming: false, entryId: "e5", suggestions: [], at: 4 },
 			{ id: "m4:stop", kind: "notice", level: "warning", text: "Interrupted.", at: 4 },
 		]);
