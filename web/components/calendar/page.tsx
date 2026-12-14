@@ -34,6 +34,8 @@ interface EventLink {
 interface CalendarEvent extends Meeting {
 	/** One link for a run, slot, or send; one per routine on merged routines. */
 	links: EventLink[];
+	/** Routines that share a minute: their links weigh the same, none comes first. */
+	merged?: true;
 }
 
 function sendEvent(send: ScheduledSend, at: number, sessions: KnownSessions): CalendarEvent {
@@ -107,6 +109,7 @@ function sameMinuteEvents(items: readonly CalendarItem[], sessions: KnownSession
 			title: plural(group.length, "routine", "routines"),
 			location: routines.map(routine => routine.name).join(", "),
 			links: routines.map(routine => routineLink(routine, routine.name)),
+			merged: true,
 		};
 	});
 }
@@ -169,7 +172,7 @@ export function CalendarPage({ route, core }: { route: CalendarRoute; core: Core
 							</PopoverHeader>
 							<div className="flex flex-wrap gap-1.5">
 								{picked.event.links.map((link, index) => (
-									<Button key={link.href} {...activityControl("calendar.item.open")} variant={index === 0 ? "primary" : "secondary"} size="compact" render={<a href={link.href} onClick={() => setPicked(null)} />}>
+									<Button key={link.href} {...activityControl("calendar.item.open")} variant={index === 0 && !picked.event.merged ? "primary" : "secondary"} size="compact" render={<a href={link.href} onClick={() => setPicked(null)} />}>
 										{link.label}
 									</Button>
 								))}
