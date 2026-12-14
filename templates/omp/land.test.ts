@@ -1,4 +1,4 @@
-import { afterAll, describe, expect, test } from "bun:test";
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { execFileSync, spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -7,7 +7,16 @@ import { bypass } from "./agent/extensions/land/gate";
 import { holdLandingQueue, land, describe as report } from "./agent/extensions/land/lander";
 
 const dirs: string[] = [];
+// Landings wait for the machine's load to fall; this file's number stands in for it, so a busy machine does not hold the tests up.
+const loadFile = join(mkdtempSync(join(tmpdir(), "land-load-")), "load");
+dirs.push(join(loadFile, ".."));
+const setLoad = (load: number) => writeFileSync(loadFile, `${load}\n`);
+beforeAll(() => {
+	setLoad(0);
+	process.env.OMP_HEAVY_LOAD_FILE = loadFile;
+});
 afterAll(() => {
+	delete process.env.OMP_HEAVY_LOAD_FILE;
 	for (const dir of dirs) rmSync(dir, { recursive: true, force: true });
 });
 
@@ -151,6 +160,51 @@ describe("land", () => {
 		const r = repo({ checks: ["while true; do echo tick; sleep 0.05; done"], checkMinutes: 0.005 });
 		const result = await land({ cwd: r.feature, divergence: "None", entries: [] });
 		expect(result).toMatchObject({ kind: "failed", why: "it was stopped: still running after 0.3 s" });
+	});
+
+	describe("on a loaded machine", () => {
+		const loaded = 1_000_000;
+		afterAll(() => setLoad(0));
+
+		test("the checks wait for the load to fall before they run", async () => {
+			const r = repo({ checks: ["true"] });
+			setLoad(loaded);
+			const steps: string[] = [];
+			const progress = (step: string) => {
+				steps.push(step);
+				if (step.startsWith("Waiting for the machine's load")) setLoad(0);
+			};
+			expect(await land({ cwd: r.feature, divergence: "None", entries: [], progress })).toMatchObject({ kind: "landed", flaky: [] });
+			const waiting = steps.findIndex(step => step.startsWith(`Waiting for the machine's load (${loaded}.0)`) && step.includes("before the checks"));
+			expect(waiting).toBeGreaterThan(-1);
+			expect(steps.indexOf("The load fell to 0.0")).toBeGreaterThan(waiting);
+			expect(steps.indexOf("Running true")).toBeGreaterThan(steps.indexOf("The load fell to 0.0"));
+		});
+
+		test("the checks run anyway once the longest wait for the load has passed", async () => {
+			const r = repo({ checks: ["true"] });
+			setLoad(loaded);
+			const steps: string[] = [];
+			const result = await land({ cwd: r.feature, divergence: "None", entries: [], idleMs: 300, progress: step => steps.push(step) });
+			setLoad(0);
+			expect(result).toMatchObject({ kind: "landed" });
+			expect(steps).toContain(`The load is still ${loaded}.0 after 0.3 s; going on anyway`);
+		});
+
+		test("a check stopped for running too long runs again once the load falls, and lands as flaky when it passes", async () => {
+			const command = `[ -f ran ] || { touch ran; echo ${loaded} > ${loadFile}; while true; do echo tick; sleep 0.05; done; }`;
+			const r = repo({ checks: [command], checkMinutes: 0.005 });
+			const steps: string[] = [];
+			const progress = (step: string) => {
+				steps.push(step);
+				if (step.startsWith("Waiting for the machine's load")) setLoad(0);
+			};
+			const result = await land({ cwd: r.feature, divergence: "None", entries: [], progress });
+			expect(result).toMatchObject({ kind: "landed", flaky: [command] });
+			const waiting = steps.findIndex(step => step.startsWith(`Waiting for the machine's load (${loaded}.0)`) && step.includes(`before running ${command} again`));
+			expect(waiting).toBeGreaterThan(steps.indexOf(`Running ${command}`));
+			expect(steps.indexOf(`Running ${command} again after it failed`)).toBeGreaterThan(steps.indexOf("The load fell to 0.0"));
+		});
 	});
 
 	test("a conflict with the target names the conflicting files and pushes nothing", async () => {

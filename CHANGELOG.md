@@ -4,6 +4,15 @@ Each update to omp-agents adds a few lines here, newest first, in everyday words
 The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-12-14
+- Landing now waits, up to 10 minutes, for a busy computer to calm down before running its checks, and a check that ran out of time runs again only once the load has fallen.
+- omp-agents landings on one computer now wait in line instead of racing each other to push.
+- New pr-thread-reply.py replies to and resolves PR review threads, one at a time or in batches, without shell quoting; ship's live stage uses it.
+- Ship now splits a change spanning unrelated areas into one draft PR per slice.
+- Editing a PR description no longer fails when only its review boxes changed in between; the edit applies to the fresh description while its anchor still matches.
+- The bash guard's dashboard-token block now points to browse.ts --dashboard and dashboard-api.sh, and an in-place sed or perl loop over two or more listed files is allowed.
+- worktree-deps.py add <repo> <branch> <path> <base> creates a worktree and prepares its dependencies in one step; the worktree guard suggests it.
+- On Apprentissage, a confidence like 3.5 is rounded to the nearest whole number from 1 to 5 instead of refused.
+- delete_routine with an empty id lists the Workspace's routines without an error, and wait_for_session takes the start of a session id (8 characters or more).
 - The sidebar now groups Calendar, Sport, Learning, and Memory under one Modules row; hover it to pick one from a small menu.
 - Clicking a Calendar event now opens a card with its time and details, and a button to open its session, routine, or scheduled send.
 - Clicking a "2 routines" event on the Calendar shows that day's routines in the side panel.

@@ -49,7 +49,7 @@ function secretFile(path: string): ((what: string) => string) | undefined {
 	const base = name.slice(name.lastIndexOf("/") + 1);
 	if (/(?:^|\/)omp-agents\/token$/.test(name)) {
 		return what =>
-			`${what} would print the omp-agents dashboard's access token into this session. Use it only inside the request's header, as AGENTS.md shows: \`curl -sS -H "Authorization: Bearer $(cat "\${XDG_CONFIG_HOME:-$HOME/.config}/omp-agents/token")" http://127.0.0.1:4317/api/...\`.`;
+			`${what} would print the omp-agents dashboard's access token into this session. To open a dashboard page, run \`bun scripts/browse.ts <url> --dashboard\`, which signs in itself; to call its API, run \`~/.omp/agent/scripts/dashboard-api.sh <path> [curl args…]\`, which sends the token in the request's header without printing it.`;
 	}
 	if (/^\.env(?:\..+|\*)?$/.test(base) && !TEMPLATE.test(base)) {
 		return what =>
@@ -454,12 +454,23 @@ function inPlaceReason(name: string, args: string[], script: string | undefined,
 
 /** An in-place `sed` or `perl` edit of a file outside the scratch directories, or a Python one-off rewrite, of one file. */
 function scriptEdit(line: string, cwd: string | null): Verdict | undefined {
-	if (BULK.test(line)) return;
-	for (const { words, dir } of located(line, cwd)) {
+	const commands = located(line, cwd);
+	// A `for` loop over literal paths edits those paths, as if the command named them; any other loop is bulk work.
+	const loops = new Map<string, string[]>();
+	let otherLoop = false;
+	for (const { words } of commands) {
+		if (words[0] !== "for") continue;
+		if (words[2] === "in" && words.length > 3 && words.slice(3).every(word => !/[$`*?[]/.test(word))) loops.set(words[1]!, words.slice(3));
+		else otherLoop = true;
+	}
+	if (otherLoop || BULK.test(loops.size > 0 ? line.replace(/\bfor\b/g, "") : line)) return;
+	for (const { words, dir } of commands) {
 		const [name, ...args] = words;
 		const inPlace = name === "sed" ? args.some(a => a === "--in-place" || /^-[a-zA-Z]*i/.test(a)) : name === "perl" ? args.some(a => /^-[lnpaw0-9]*i/.test(a)) : false;
 		if (!inPlace) continue;
-		const { script, files } = editedFiles(name!, args);
+		const edited = editedFiles(name!, args);
+		const script = edited.script;
+		const files = edited.files.flatMap(file => loops.get(file.match(/^\$\{?(\w+)\}?$/)?.[1] ?? "") ?? [file]);
 		// One transform across two or more named files, such as a version bump, is the bulk work a script may do.
 		if (files.length > 0 && files.filter(file => !SCRATCH.test(file)).length !== 1) continue;
 		return { reason: inPlaceReason(name!, args, script, files, dir) };
