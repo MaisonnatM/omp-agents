@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { bypass } from "./agent/extensions/land/gate";
-import { holdLandingQueue, land, describe as report } from "./agent/extensions/land/lander";
+import { holdLandingQueue, land, program, describe as report } from "./agent/extensions/land/lander";
 
 const dirs: string[] = [];
 afterAll(() => {
@@ -336,5 +336,21 @@ describe("land gate", () => {
 		expect(blocked(["git", "merge", "main"], r.feature)).toBe(false);
 		expect(blocked(["git", "push", "origin", "main"], plain.clone)).toBe(false);
 		expect(blocked(["gh", "pr", "merge", "7"], plain.clone)).toBe(false);
+	});
+});
+
+describe("program", () => {
+	test("leaves the name alone outside Windows", () => {
+		expect(program("sh", { PATH: "" }, "linux")).toBe("sh");
+	});
+
+	test.if(process.platform === "win32")("on Windows finds a program on Path even when PATH also exists, and sh beside Git's cmd folder", () => {
+		const root = mkdtempSync(join(tmpdir(), "land-program-"));
+		dirs.push(root);
+		for (const dir of ["tools", "empty", "Git/cmd", "Git/bin"]) mkdirSync(join(root, dir), { recursive: true });
+		for (const file of ["tools/tool.exe", "Git/cmd/git.exe", "Git/bin/sh.exe"]) writeFileSync(join(root, file), "");
+		expect(program("tool", { Path: join(root, "tools"), PATH: join(root, "empty") }).toLowerCase()).toBe(join(root, "tools", "tool.exe").toLowerCase());
+		expect(program("sh", { PATH: join(root, "Git", "cmd") })).toBe(join(root, "Git", "bin", "sh.exe"));
+		expect(program("missing", { PATH: join(root, "empty") })).toBe("missing");
 	});
 });

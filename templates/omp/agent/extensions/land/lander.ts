@@ -6,7 +6,7 @@
 import { spawn } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
-import { basename, join } from "node:path";
+import { basename, delimiter, dirname, join } from "node:path";
 import { checkoutReader } from "../ship/publish";
 import { seenOnScreen, uiFilesOf, unseenRefusal } from "../ship/screen";
 import { REVIEWS } from "../ship/stages";
@@ -166,7 +166,7 @@ const QUEUE_LOCK = [
  */
 function hold(args: string[], env: NodeJS.ProcessEnv, signal?: AbortSignal): Promise<{ release: () => void; said: string }> {
 	const { promise, resolve } = Promise.withResolvers<{ release: () => void; said: string }>();
-	const holder = spawn("python3", args, { env, stdio: ["pipe", "pipe", "ignore"] });
+	const holder = spawn(program("python3", env), args, { env, stdio: ["pipe", "pipe", "ignore"] });
 	const release = () => {
 		signal?.removeEventListener("abort", release);
 		holder.stdin.end();
@@ -202,10 +202,29 @@ export async function holdLandingQueue(top: string, { signal, priority = false }
 	return { release, waited: said === "waited" };
 }
 
+/**
+ * The program `file` names, as spawning it with `env` should find it. Elsewhere than Windows that is `file` itself.
+ * On Windows a copy of the environment can hold both `Path` and `PATH`, and Bun's spawn searches only `PATH`, so
+ * this searches every spelling's directories; and Git for Windows often puts only its `cmd` folder on the path, so
+ * `sh` falls back to the `sh.exe` in the `bin` folder beside it.
+ */
+export function program(file: string, env: NodeJS.ProcessEnv, platform: NodeJS.Platform = process.platform): string {
+	if (platform !== "win32") return file;
+	const PATH = Object.entries(env)
+		.filter(([key, value]) => key.toUpperCase() === "PATH" && value)
+		.map(([, value]) => value)
+		.join(delimiter);
+	const found = Bun.which(file, { PATH });
+	if (found) return found;
+	const git = file === "sh" && Bun.which("git", { PATH });
+	const sh = git && join(dirname(dirname(git)), "bin", "sh.exe");
+	return sh && existsSync(sh) ? sh : file;
+}
+
 /** Runs `file args` in its own process group, keeping the output's tail; `limits` stops it, and the whole group, when it falls silent or runs too long. */
 function run(file: string, args: string[], cwd: string, env: NodeJS.ProcessEnv, limits?: Limits, signal?: AbortSignal): Promise<Run> {
 	return new Promise(done => {
-		const child = spawn(file, args, { cwd, env, detached: true, stdio: ["ignore", "pipe", "pipe"] });
+		const child = spawn(program(file, env), args, { cwd, env, detached: true, stdio: ["ignore", "pipe", "pipe"] });
 		let out = "";
 		let line = "";
 		const failures: string[] = [];
@@ -302,7 +321,7 @@ async function queues(top: string, remoteRef: string): Promise<boolean> {
 /** Runs `git args` in `dir` and keeps its whole stdout apart from its stderr, for output read as data rather than shown. */
 function gitStdout(dir: string, args: string[]): Promise<{ code: number | null; stdout: string; stderr: string }> {
 	const { promise, resolve } = Promise.withResolvers<{ code: number | null; stdout: string; stderr: string }>();
-	const child = spawn("git", args, { cwd: dir, stdio: ["ignore", "pipe", "pipe"] });
+	const child = spawn(program("git", process.env), args, { cwd: dir, stdio: ["ignore", "pipe", "pipe"] });
 	let stdout = "";
 	let stderr = "";
 	child.stdout.setEncoding("utf8").on("data", (text: string) => {
