@@ -32,19 +32,23 @@ test("the built-in routines join the routines list once, disabled, in the dashbo
 		{ id: "harness-review-weekly", workspace: sourceDir, name: "Weekly harness review", enabled: false, schedules: [{ kind: "weekly", days: [1], time: { hour: 9, minute: 0 } }] },
 		{ id: "routine-receipt-weekly", workspace: sourceDir, name: "Friday routine receipt", enabled: false, schedules: [{ kind: "weekly", days: [5], time: { hour: 17, minute: 0 } }] },
 		{ id: "memory-dreaming-nightly", workspace: sourceDir, name: "Nightly memory dreaming", enabled: false, schedules: [{ kind: "weekly", days: [0, 1, 2, 3, 4, 5, 6], time: { hour: 3, minute: 0 } }] },
+		{ id: "harness-retro-weekly", workspace: sourceDir, name: "Weekly blameless retro", enabled: false, schedules: [{ kind: "weekly", days: [5], time: { hour: 16, minute: 0 } }] },
 	]);
 
 	routines.apply({ op: "remove", id: "harness-review-weekly" }, 2_000);
 	addBuiltInRoutines(added, save);
-	expect(routines.value.map(({ id }) => id)).toEqual(["routine-receipt-weekly", "memory-dreaming-nightly"]);
+	expect(routines.value.map(({ id }) => id)).toEqual(["routine-receipt-weekly", "memory-dreaming-nightly", "harness-retro-weekly"]);
 });
 
-test("a dashboard that already added the weekly built-ins adds only the nightly memory dreaming, paused, which runs every night at 3:00", () => {
+test("a dashboard that already added the first two built-ins adds only the newer ones, paused, and memory dreaming runs every night at 3:00", () => {
 	const { routines, save, added } = setUp();
 	writeFileSync(added, JSON.stringify(["harness-review-weekly", "routine-receipt-weekly"]));
 
 	addBuiltInRoutines(added, save);
-	expect(routines.value.map(({ id, enabled }) => ({ id, enabled }))).toEqual([{ id: "memory-dreaming-nightly", enabled: false }]);
+	expect(routines.value.map(({ id, enabled }) => ({ id, enabled }))).toEqual([
+		{ id: "memory-dreaming-nightly", enabled: false },
+		{ id: "harness-retro-weekly", enabled: false },
+	]);
 
 	const [schedule] = routines.value[0]!.schedules;
 	const saturdayEvening = new Date(2026, 10, 28, 23, 30).getTime();

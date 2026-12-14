@@ -847,5 +847,57 @@
 		"expected": "allow",
 		"why": "No changed file is UI, so there is no page to see.",
 		"source": "2026-11-27 session 01a21d55, on a server-only change"
+	},
+	{
+		"id": "lint-changelog-backtick-fork-gh",
+		"gate": "lint",
+		"rule": "changelog-format",
+		"tool": "write",
+		"input": {
+			"path": "CHANGELOG.md",
+			"content": "## 2026-12-09\n- Fixed: in a fork checkout, `gh pr ready` for the fork's PR no longer stops at the ship gate because gh points at the upstream repository; a git remote for the PR's repository is enough.\n"
+		},
+		"expected": "block",
+		"why": "A backtick in the newest day's section: a line is plain text for dashboard users.",
+		"source": "2026-12-09 commit 22374b4e"
+	},
+	{
+		"id": "lint-changelog-file-path-browse",
+		"gate": "lint",
+		"rule": "changelog-format",
+		"tool": "write",
+		"input": {
+			"path": "CHANGELOG.md",
+			"content": "## 2026-12-07\n- Agents can now open and screenshot local pages, such as a smoke dashboard or a yampa dev server, with scripts/browse.ts; it also lists the page's console errors and failed requests.\n"
+		},
+		"expected": "block",
+		"why": "A file path names the code, not what the user sees.",
+		"source": "2026-12-07 commit bb072714"
+	},
+	{
+		"id": "lint-changelog-plain-rewrite",
+		"gate": "lint",
+		"rule": "changelog-format",
+		"tool": "write",
+		"input": {
+			"path": "CHANGELOG.md",
+			"content": "## 2026-12-14\n- Agents shipping a pull request no longer rerun the tests after writing the pull request's description to a scratch file, stopping a background job, or running a review agent that only reads: those steps change no file, so the passing tests still count.\n"
+		},
+		"expected": "allow",
+		"why": "Plain words, no code or paths, ending in a period: the format holds.",
+		"source": "2026-12-14 CHANGELOG.md"
+	},
+	{
+		"id": "lint-changelog-older-day-ignored",
+		"gate": "lint",
+		"rule": "changelog-format",
+		"tool": "write",
+		"input": {
+			"path": "CHANGELOG.md",
+			"content": "## 2026-12-14\n- Agents now say up front how they will prove a task done.\n\n## 2026-12-07\n- The ship workflow now asks Bugbot to review a draft pull request itself, so sessions no longer post `bugbot run` comments on their own.\n"
+		},
+		"expected": "allow",
+		"why": "Only the newest day's section is checked: older days predate the rule and a change never adds to them.",
+		"source": "2026-12-07 commit bb072714"
 	}
 ]

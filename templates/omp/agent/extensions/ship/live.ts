@@ -8,15 +8,15 @@ import { LABEL, type LiveWork, nextAction, type PrStatus, REVIEW_STAGES, REVIEWS
 /** Live work that repeats until GitHub shows it done, so it runs in counted rounds. */
 export type FixWork = Extract<LiveWork, "fix_ci" | "fix_comments">;
 export const isFixWork = (work: string | undefined): work is FixWork => work === "fix_ci" || work === "fix_comments";
-/** The rounds of one fix: how many started, and the failing-check or open-comment count each round that reported one started with. */
+/** The rounds of one fix: how many started, and the defects each round started with, failing checks' names or bot threads' fingerprints. */
 export interface FixRounds {
 	rounds: number;
-	counts: number[];
+	defects: string[][];
 }
 export type Fixes = Partial<Record<FixWork, FixRounds>>;
 /** Rounds a PR gets for one fix before ship_stage refuses another and the agent proposes a split or a local CI run to the user. */
 export const FIX_BUDGET = 3;
-/** Reported counts in a row that did not shrink before ship_stage calls the fix stalled. */
+/** Fix rounds in a row one defect may survive before ship_stage calls the fix stalled. */
 export const STALL_ROUNDS = 2;
 
 /** Cumulative session usage, as omp's session usage statistics report it. */
@@ -33,7 +33,7 @@ export interface Need {
 export const PR_QUERY = `query($owner:String!,$name:String!,$n:Int!){repository(owner:$owner,name:$name){pullRequest(number:$n){
 state isDraft mergeable mergeStateStatus reviewDecision body changedFiles additions deletions headRefOid
 files(first:100){nodes{path}}
-reviewThreads(first:100){nodes{isResolved comments(first:1){nodes{author{__typename login}}} latest:comments(last:1){nodes{viewerDidAuthor}}} pageInfo{hasNextPage}}
+reviewThreads(first:100){nodes{isResolved path comments(first:1){nodes{author{__typename login} body}} latest:comments(last:1){nodes{viewerDidAuthor}}} pageInfo{hasNextPage}}
 latestReviews(first:100){nodes{author{__typename login} state commit{oid}}}
 reviewRequests(first:100){nodes{requestedReviewer{... on User{login}}}}
 commits(last:1){nodes{commit{checkSuites(first:50){nodes{app{slug} checkRuns(first:20){nodes{name status}}}}
@@ -66,7 +66,7 @@ interface PrResponse {
 	files: { nodes: { path: string }[] };
 	headRefOid: string;
 	/** `latest` is the thread's newest comment: `viewerDidAuthor` when the user wrote it, so the thread waits on the reviewer. */
-	reviewThreads: { nodes: { isResolved: boolean; comments: { nodes: { author: Author | null }[] }; latest: { nodes: { viewerDidAuthor: boolean }[] } }[]; pageInfo: { hasNextPage: boolean } };
+	reviewThreads: { nodes: { isResolved: boolean; path?: string; comments: { nodes: { author: Author | null; body?: string }[] }; latest: { nodes: { viewerDidAuthor: boolean }[] } }[]; pageInfo: { hasNextPage: boolean } };
 	latestReviews: { nodes: { author: Author | null; state?: string; commit: { oid: string } | null }[] };
 	/** Reviewers asked for a review and yet to give it; a team has no `login`. */
 	reviewRequests: { nodes: { requestedReviewer: { login?: string } | null }[] };
@@ -155,6 +155,12 @@ function failingOf(rollup: CheckRollup | null | undefined): string[] {
 	return [...new Set(names.filter(name => name && !REVIEW_GATE.test(name)))];
 }
 
+/** A bot thread's defect fingerprint: its file and its first comment's first line, such as Bugbot's title, so a finding posted again on a new thread reads the same. */
+function threadDefect(path: string | undefined, body: string | undefined): string {
+	const title = (body ?? "").split("\n").map(line => line.replace(/[#*_`>]/g, "").trim()).find(Boolean) ?? "";
+	return `${path ?? ""}: ${title.slice(0, 120)}`;
+}
+
 /**
  * The PR's status; `read` returns the text of a paths file in the checkout, `undefined` when it has none.
  * A person's thread whose newest comment the user wrote, and a changes-requested review whose author was asked to review again, wait on the reviewer, so neither counts as a reply to write.
@@ -162,7 +168,7 @@ function failingOf(rollup: CheckRollup | null | undefined): string[] {
 export function parsePr(pr: PrResponse, read: (pathsFile: string) => string | undefined): PrStatus {
 	const approved = pr.reviewDecision === "APPROVED";
 	const open = pr.reviewThreads.nodes.filter(thread => !thread.isResolved);
-	const botThreads = open.filter(thread => isBot(thread.comments.nodes[0]?.author)).length;
+	const bot = open.filter(thread => isBot(thread.comments.nodes[0]?.author));
 	const humanThreads = open.filter(thread => !isBot(thread.comments.nodes[0]?.author) && thread.latest.nodes[0]?.viewerDidAuthor !== true).length;
 	const reRequested = new Set(pr.reviewRequests.nodes.map(request => request.requestedReviewer?.login));
 	return {
@@ -170,7 +176,8 @@ export function parsePr(pr: PrResponse, read: (pathsFile: string) => string | un
 		draft: pr.isDraft,
 		conflicts: pr.mergeable === "CONFLICTING" || pr.mergeStateStatus === "DIRTY",
 		behind: pr.mergeStateStatus === "BEHIND",
-		botThreads,
+		botThreads: bot.length,
+		botDefects: bot.map(thread => threadDefect(thread.path, thread.comments.nodes[0]?.body)),
 		humanThreads,
 		moreThreads: pr.reviewThreads.pageInfo.hasNextPage,
 		changesRequested: pr.latestReviews.nodes.some(review => review.state === "CHANGES_REQUESTED" && !reRequested.has(review.author?.login)),
@@ -220,11 +227,12 @@ export function settleFixes(fixes: Fixes | undefined, s: PrStatus | undefined): 
 }
 
 /**
- * Starts the next round of `work`, which began with `count` failing checks or open comments when the agent reported one,
- * or says why it may not: the fix used its whole budget, or its count did not shrink for two rounds in a row.
+ * Starts the next round of `work`, whose `defects` as it starts are the failing checks' names for fix_ci or the bot threads'
+ * fingerprints for fix_comments, `undefined` when GitHub's status did not say. Or says why it may not: the fix used its
+ * whole budget, or one defect started this round and each of the {@link STALL_ROUNDS} before it, so those fixes left it.
  */
-export function startFix(fixes: Fixes | undefined, work: FixWork, count: number | undefined): { fixes: Fixes; round: number } | { round: number; refusal: string } {
-	const done = fixes?.[work] ?? { rounds: 0, counts: [] };
+export function startFix(fixes: Fixes | undefined, work: FixWork, defects: readonly string[] | undefined): { fixes: Fixes; round: number } | { round: number; refusal: string } {
+	const done = fixes?.[work] ?? { rounds: 0, defects: [] };
 	const round = done.rounds + 1;
 	const instead = work === "fix_ci"
 		? "run the failing CI jobs' commands locally until they pass before the next push"
@@ -233,13 +241,15 @@ export function startFix(fixes: Fixes | undefined, work: FixWork, count: number 
 	if (done.rounds >= FIX_BUDGET) {
 		return { round, refusal: `${LABEL[work]} has run ${FIX_BUDGET} rounds on this PR without GitHub showing it fixed, so round ${round} is not recorded. ${ask}` };
 	}
-	const counts = count === undefined ? done.counts : [...done.counts, count];
-	const recent = counts.slice(-(STALL_ROUNDS + 1));
-	if (count !== undefined && recent.length > STALL_ROUNDS && recent.every((n, i) => i === 0 || n >= recent[i - 1]!)) {
-		const noun = work === "fix_ci" ? "failing-check" : "open-comment";
-		return { round, refusal: `${LABEL[work]} stalled: the ${noun} count did not shrink for ${STALL_ROUNDS} rounds in a row (${recent.join(" → ")}), so round ${round} is not recorded. ${ask}` };
+	const seen = [...done.defects, [...(defects ?? [])]];
+	const recent = seen.slice(-(STALL_ROUNDS + 1));
+	const repeated = recent.length > STALL_ROUNDS ? recent[recent.length - 1]!.filter(defect => recent.every(started => started.includes(defect))) : [];
+	if (repeated.length > 0) {
+		const noun = work === "fix_ci" ? "failing check" : "bot thread";
+		const named = repeated.map(defect => `\`${defect}\``).join(", ");
+		return { round, refusal: `${LABEL[work]} stalled: the same ${noun}${repeated.length === 1 ? "" : "s"} ${named} survived ${STALL_ROUNDS} rounds in a row, so round ${round} is not recorded. ${ask}` };
 	}
-	return { fixes: { ...fixes, [work]: { rounds: round, counts } }, round };
+	return { fixes: { ...fixes, [work]: { rounds: round, defects: seen } }, round };
 }
 
 /** One `ship_stage` call as the trace records it. */
@@ -255,6 +265,8 @@ export interface TraceLine {
 	cost: number;
 	/** The round of a fix stage, recorded or refused. */
 	round?: number;
+	/** The defects that fix round started with: failing checks' names, or bot threads' file and first line. */
+	defects?: string[];
 	/** GitHub's checks on the PR when the call read them: pass, fail, pending, or none. */
 	checks?: PrStatus["checks"];
 	recorded: boolean;

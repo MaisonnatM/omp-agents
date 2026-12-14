@@ -3,7 +3,7 @@ import { afterAll, describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { type CheckRun, firstPass, formatTable, type MergedPr, parseGitLog, parseMergedPrs, readSpend, report, type TraceLine } from "./harness-metrics";
+import { type CheckRun, firstPass, formatGates, formatTable, type MergedPr, parseGitLog, parseMergedPrs, readSpend, report, type TraceLine } from "./harness-metrics";
 
 const NOW = Date.parse("2026-11-23T00:00:00Z");
 const A = "01a20000-0000-7000-8000-00000000000a";
@@ -120,8 +120,8 @@ describe("harness metrics", () => {
 	test("prints one row per metric and one column per period", () => {
 		expect(formatTable(periods).split("\n")).toEqual([
 			"Metric                              2026-11-09..2026-11-16  2026-11-16..2026-11-23",
-			"Landed changes                      2                       5",
-			"Cost per landed change              $8.00 (2 priced)        $2.33 (3 priced)",
+			"Accepted changes                    2                       5",
+			"Cost per accepted change            $8.00 (2 priced)        $2.33 (3 priced)",
 			"Stage pass rate                     67% (4/6)               50% (3/6)",
 			"Escalation accuracy                 0% (0/1, 0 open)        100% (1/1, 1 open)",
 			"Person commits                      1                       2",
@@ -133,6 +133,16 @@ describe("harness metrics", () => {
 describe("readSpend", () => {
 	const root = mkdtempSync(join(tmpdir(), "harness-metrics-"));
 	afterAll(() => rmSync(root, { recursive: true, force: true }));
+
+	test("prints each gate's false-rejection rate over the calls it should pass, n/a for a gate with none", () => {
+		const score = (gate: string, cases: number, truePositives: number, falsePositives: number, falseNegatives: number) =>
+			({ gate, cases, truePositives, falsePositives, falseNegatives, precision: 0, recall: 0, accuracy: 0, falseRejection: falsePositives / (cases - truePositives - falseNegatives) });
+		expect(formatGates([score("bash-guard", 10, 4, 1, 1), score("lint", 2, 2, 0, 0)]).split("\n")).toEqual([
+			"Gate false-rejection rate on labeled past calls (refused/should pass):",
+			"  bash-guard         20% (1/5)",
+			"  lint               n/a (0/0)",
+		]);
+	});
 
 	test("adds a session's subagents to its spend", () => {
 		const file = join(root, "stats.db");

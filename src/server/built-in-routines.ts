@@ -32,7 +32,7 @@ export const HARNESS_REVIEW_PROMPT = [
 	"",
 	"Then read this past week:",
 	`- The last 7 days of \`${join(configDir, "ship-trace.jsonl")}\`, one JSON line per ship stage of every repository, yampa-ai/yampa included: its refusals (\`refusal\`), fix rounds (\`round\`), checks, and cost.`,
-	"  Count as escalated a pull request whose fix hit its round budget (a refusal saying the fix has run its rounds) or stalled (a refusal saying the count did not shrink), since both need me to approve more rounds with `moreRounds`, and say when a fix round was recorded after one, which means I did.",
+	"  Count as escalated a pull request whose fix hit its round budget (a refusal saying the fix has run its rounds) or stalled (a refusal saying the same failing check or bot thread survived two rounds in a row), since both need me to approve more rounds with `moreRounds`, and say when a fix round was recorded after one, which means I did.",
 	"- `LEARNINGS.md` in this workspace, the omp-agents checkout: the lessons already written down.",
 	`- The failed lands: the merges whose \`state.kind\` is \`failed\` in \`${mergesFile}\`.`,
 	`- The failed sessions: the routine runs with \`errors\` or a \`failed\` outcome in \`${routinesFile}\`, and the dashboard's "routine runs errored" and "stopped mid-turn" notifications.`,
@@ -102,6 +102,62 @@ export const MEMORY_DREAMING_PROMPT = [
 	"Then reply with what was applied and what was not.",
 ].join("\n");
 
+/** Where the weekly retro keeps its reports, so the next one can check whether the fixes it proposed held. */
+export const RETRO_DIR = "~/.cache/omp-harness-retro";
+
+/**
+ * What the weekly blameless retro reads, the week's sessions and ship trace, how it assigns each failure to a harness
+ * layer, and the numbered fixes it proposes, each a memory, a lint rule, or a gate with its gate-eval regression case.
+ * It changes nothing until the user picks fixes; it writes only under {@link RETRO_DIR} before that.
+ */
+export const HARNESS_RETRO_PROMPT = [
+	"Run this week's blameless retro of the agent harness: find each failure of the past 7 days, assign it to the layer of the harness that caused it, and propose one fix per cause, each with its regression case. Change nothing until I pick what to apply.",
+	"Blameless means a failure is evidence about the harness, never about a model, an agent, or me: name the layer that let it happen, and blame the model only when every other layer held.",
+	`Until I answer, do not edit, commit, or push anything in any repository, and do not call \`project_memory\` with \`ops\`: the only files you may write are under \`${RETRO_DIR}/\`.`,
+	"Below, `<today>` is today's date as YYYY-MM-DD.",
+	"",
+	"First, last week's fixes:",
+	`- Read the newest \`${RETRO_DIR}/<date>-retro.md\` dated before today, if any, and for each fix it says I applied, say whether its failure came back this week: the same defect, refusal, or mistake in a session of this week.`,
+	"",
+	"Then collect this week's failures, in every repository:",
+	`- The last 7 days of \`${join(configDir, "ship-trace.jsonl")}\`, one JSON line per \`ship_stage\` call: each refused call (\`recorded: false\` and its \`refusal\`), each fix round (\`round\`) with the \`defects\` it started with, each stall or budget refusal, and each fix round recorded after one, which means I approved \`moreRounds\`.`,
+	"- The sessions, through eval's `archive`: `archive.sessions(project=\"*\", since=\"7d\", limit=500)` and each one's `recap`, then `archive.transcript(id)` for a session that failed, retried, or that I corrected (\"no\", \"wrong\", \"I said\", \"again\"); `archive.grep` for refusals, blocked commands, failed checks, and stalls finds the rest.",
+	`- The failed lands, the merges whose \`state.kind\` is \`failed\` in \`${mergesFile}\`, and the routine runs with \`errors\` or a \`failed\` outcome in \`${routinesFile}\`.`,
+	"- What already exists, so no fix repeats one: `scripts/gate-eval/cases.json`, the rules `scripts/lint/rules.ts` lists, and `project_memory` with no arguments.",
+	"",
+	"Then, for each failure:",
+	"- Assign it exactly one layer: contract (the request, skill, or system prompt the agent worked from was wrong, vague, or missing), context (a fact or lesson it needed was not in memory, the docs, or the glossary), tool (a tool or command misbehaved or misled it), gate (a gate let a defect through, or refused a right call), loop (the stages, fix rounds, or retries wasted work or hid a stall), orchestration (subagents, sessions, worktrees, or landings got in each other's way), or model (only when every other layer held).",
+	"- Give its evidence: the session id, the trace line or command, and what should have happened instead.",
+	"- Group the failures with the same cause, one layer and one mechanism.",
+	"- Label each refusal of the week, from the trace and from bash-guard's blocks in the sessions, as a true rejection (the call was wrong) or a false rejection (a right call the gate stopped), and give each gate's false-rejection rate this week: its false rejections over its refusals, with both counts.",
+	"",
+	"Then propose one fix per cause, of exactly one kind:",
+	`- memory: a Reflexion lesson, what went wrong and what to do next time, in the words the next agent needs: its kind (lesson or fact), slug, a self-contained line of at most ${LINE_MAX} characters, and a body of at most ${BODY_MAX}, for the repository it belongs to. Use it for a judgment call no check can test.`,
+	"- lint rule: a rule in `scripts/lint/rules/<id>.ts` of the repository the mistake was made in, with its canary, as the mistakes-to-lint-rules skill says, for a mistake a file shows.",
+	"- gate: a new or changed rule of an extension under `templates/omp/agent/extensions/`, such as bash-guard, ship, or untrusted-reader, for a mistake a tool call shows.",
+	"- Prefer the kind that stops the failure without the agent remembering it, a gate or a lint rule, unless it would refuse right calls; a false rejection's fix narrows the gate that made it.",
+	"- Each fix comes with its regression case: entries for `scripts/gate-eval/cases.json` in its format (`id`, `gate`, `rule`, `tool`, `input`, `expected`, `why`, and `source` with the date and session), taken from the real call with secrets and personal paths redacted.",
+	"  A lint rule gets a `lint` case with the file's `path` and `content`; a gate gets a case for that gate; a false rejection gets the refused call labeled `allow`; a memory gets the call the lesson should change, labeled with the gate that sees that call, which stays a known miss under that gate's floor in `scripts/gate-eval/run.test.ts` until a gate catches it.",
+	"  Add the `allow` twin, a right call the fix must not refuse, whenever the fix could over-reach.",
+	"",
+	"Then reply with:",
+	"1. Last week's fixes, as above.",
+	"2. One table of the week's failures by cause: layer, cause, count, sessions or pull requests, and one example.",
+	"3. Each gate's false-rejection rate this week.",
+	"4. One numbered proposal, one item per fix: its kind, the change, the cause it fixes, and its regression cases in full.",
+	"End the reply with a Suggestions block that uses the items' real numbers, such as:",
+	"",
+	"Suggestions:",
+	"1. Go all",
+	"2. Do 1 and 3",
+	"",
+	"If the week holds no failures, say so in one line, after last week's fixes.",
+	`Run \`mkdir -p ${RETRO_DIR}\` and write your whole reply to \`${RETRO_DIR}/<today>-retro.md\`, so next week's retro can check it.`,
+	"",
+	"When I answer with the items to apply, apply them following this Workspace's rules for editing and landing: the memories in one `project_memory` call with every picked memory in one `ops` batch (with `repo` for another repository's), each lint rule or gate with its code and tests, and every picked item's cases added to `scripts/gate-eval/cases.json`, with the case count in `scripts/gate-eval/run.test.ts` raised and each floor raised by the new cases its gate gets right.",
+	"Then run `bun test scripts/gate-eval/run.test.ts` and the changed rules' tests, land the change, and add to the retro file which items were applied.",
+].join("\n");
+
 /** The built-in routines, in the order they are added. */
 export const BUILT_IN_ROUTINES: readonly RoutineSpec[] = [
 	{
@@ -129,6 +185,15 @@ export const BUILT_IN_ROUTINES: readonly RoutineSpec[] = [
 		schedules: [{ kind: "weekly", days: [0, 1, 2, 3, 4, 5, 6], time: { hour: 3, minute: 0 } }],
 		triggers: [],
 		task: { kind: "prompt", prompt: MEMORY_DREAMING_PROMPT },
+		enabled: false,
+	},
+	{
+		id: "harness-retro-weekly",
+		workspace: sourceDir,
+		name: "Weekly blameless retro",
+		schedules: [{ kind: "weekly", days: [5], time: { hour: 16, minute: 0 } }],
+		triggers: [],
+		task: { kind: "prompt", prompt: HARNESS_RETRO_PROMPT },
 		enabled: false,
 	},
 ];

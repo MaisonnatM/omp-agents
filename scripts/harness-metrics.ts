@@ -2,7 +2,7 @@
  * Measures the agent harness per period from records that already exist: the ship trace, the target branch's git history, omp-stats' spend, and, with `--github`, a repository's merged pull requests.
  * Usage: `bun run metrics [--json] [--period-days 7] [--periods 4] [--repo <path>]... [--branch main] [--trace <file>] [--stats <db>] [--github <owner/repo>]`.
  *
- * - Cost per landed change: landed changes are the branch's first-parent commits carrying an `Omp-Session` trailer or the `land` tool's `Land <branch>` subject, plus ship traces' first recorded `merged` stage per PR.
+ * - Cost per accepted change: an accepted change is one that landed, a first-parent commit of the branch carrying an `Omp-Session` trailer or the `land` tool's `Land <branch>` subject, or a ship trace's first recorded `merged` stage per PR.
  *   A landing without a trailer, from before the trailer hook or a session outside omp, has no session to price.
  *   Each landing session's whole spend, subagents included, comes from omp-stats, or from its trace lines when omp-stats has none; a session that landed twice in a period counts its spend once.
  * - Stage pass rate: the share of `ship_stage` calls naming a stage that the stage's gate recorded, overall and per stage.
@@ -11,6 +11,8 @@
  *   With no later recorded stage it stays open.
  * - Human edits, a proxy: agents' branch commits carry no `Omp-Session` trailer either, so only the branch's first-parent commits that are not landings count as a person's.
  *   A landing counts as edited when such a commit touches one of its files within `--edit-days` after it.
+ * - Gate false-rejection rate, below the table: for each gate gate-eval scores, the share of its labeled past calls that should pass and that it refuses today.
+ *   The weekly retro labels each week's refusals and adds the false ones as gate-eval cases, so the rate covers every false rejection found so far.
  *
  * With `--github <owner/repo>`, for the pull requests GitHub merged in each period, fetched with `gh` and cached under `~/.cache/omp-agents/harness-metrics/`:
  * - Cost per merged PR: the PR's sessions are those of the ship trace lines naming the repository and its number; each session's spend counts once per period, as above.
@@ -26,6 +28,7 @@ import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "no
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
+import { evaluate, type GateScore, loadCases } from "./gate-eval/run";
 
 /** The fields this script reads from a ship trace line (`TraceLine` in templates/omp/agent/extensions/ship/live.ts, which root typecheck cannot import). */
 export interface TraceLine {
@@ -427,8 +430,8 @@ const pct = (rate: number | null) => (rate === null ? "n/a" : `${Math.round(rate
 
 export function formatTable(periods: PeriodReport[]): string {
 	const rows: [string, (p: PeriodReport) => string][] = [
-		["Landed changes", p => String(p.cost.landings)],
-		["Cost per landed change", p => (p.cost.perLanding === null ? "n/a" : `$${p.cost.perLanding.toFixed(2)} (${p.cost.priced} priced)`)],
+		["Accepted changes", p => String(p.cost.landings)],
+		["Cost per accepted change", p => (p.cost.perLanding === null ? "n/a" : `$${p.cost.perLanding.toFixed(2)} (${p.cost.priced} priced)`)],
 		["Stage pass rate", p => `${pct(p.stagePass.rate)} (${p.stagePass.recorded}/${p.stagePass.calls})`],
 		["Escalation accuracy", p => `${pct(p.escalations.accuracy)} (${p.escalations.actedOn}/${p.escalations.actedOn + p.escalations.dismissed}, ${p.escalations.open} open)`],
 		["Person commits", p => String(p.humanEdits.personCommits)],
@@ -451,6 +454,15 @@ export function formatTable(periods: PeriodReport[]): string {
 	const table = [["Metric", ...periods.map(p => `${p.start.slice(0, 10)}..${p.end.slice(0, 10)}`)], ...rows.map(([label, cell]) => [label, ...periods.map(cell)])];
 	const widths = table[0]!.map((_, i) => Math.max(...table.map(r => r[i]!.length)));
 	return table.map(r => r.map((c, i) => c.padEnd(widths[i]!)).join("  ").trimEnd()).join("\n");
+}
+
+/** Each gate's false-rejection rate on gate-eval's labeled past calls, one line per gate, with the calls it refused over the calls it should pass. */
+export function formatGates(scores: GateScore[]): string {
+	const rows = scores.map(s => {
+		const allowed = s.cases - s.truePositives - s.falseNegatives;
+		return `  ${s.gate.padEnd(17)} ${pct(allowed === 0 ? null : s.falseRejection).padStart(4)} (${s.falsePositives}/${allowed})`;
+	});
+	return ["Gate false-rejection rate on labeled past calls (refused/should pass):", ...rows].join("\n");
 }
 
 if (import.meta.main) {
@@ -478,5 +490,6 @@ if (import.meta.main) {
 	};
 	const github = values.github ? { repo: values.github, prs: await fetchMergedPrs(values.github, since) } : undefined;
 	const result = report(sources, now, periodDays, periods, Number(values["edit-days"]), github);
-	console.log(values.json ? JSON.stringify(result, null, 2) : formatTable(result));
+	const gates = evaluate(await loadCases()).scores;
+	console.log(values.json ? JSON.stringify({ periods: result, gates }, null, 2) : `${formatTable(result)}\n\n${formatGates(gates)}`);
 }

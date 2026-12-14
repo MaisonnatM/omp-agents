@@ -7,9 +7,9 @@ type Review = { label: string; box: string; pathsFile: string; withoutPaths: boo
 type Reviews = Record<string, { needed: boolean; done: boolean; fastPath?: true }>;
 // Imported by path, not statically: a static import pulls the extension into `tsc`, where its `@oh-my-pi/pi-coding-agent` import does not resolve.
 type FixWork = "fix_ci" | "fix_comments";
-type Fixes = Partial<Record<FixWork, { rounds: number; counts: number[] }>>;
+type Fixes = Partial<Record<FixWork, { rounds: number; defects: string[][] }>>;
 type Contract = { goal: string; constraints: string[]; files_to_change: string[]; test_first: string | null; done_when: string[] };
-type PrStatus = { botThreads: number; humanThreads: number; changesRequested: boolean; bugbot: string; head: string };
+type PrStatus = { botThreads: number; botDefects?: string[]; humanThreads: number; changesRequested: boolean; bugbot: string; head: string };
 const extension: {
 	ghPr(words: string[], sub: "create" | "ready"): string[] | undefined;
 	prSelector(args: string[]): string[];
@@ -25,7 +25,7 @@ const extension: {
 	STAGES: readonly string[];
 	LIVE_WORK: readonly string[];
 	FIX_BUDGET: number;
-	startFix(fixes: Fixes | undefined, work: FixWork, count: number | undefined): { fixes: Fixes; round: number } | { round: number; refusal: string };
+	startFix(fixes: Fixes | undefined, work: FixWork, defects: string[] | undefined): { fixes: Fixes; round: number } | { round: number; refusal: string };
 	settleFixes(fixes: Fixes | undefined, status: object | undefined): Fixes | undefined;
 	repoRelative(path: string): boolean;
 	plannedTestEdits(contract: Contract): string[];
@@ -262,10 +262,10 @@ describe("GitHub auth diagnosis", () => {
 
 describe("fix rounds", () => {
 	const { startFix, settleFixes, FIX_BUDGET } = extension;
-	/** Starts a round of `work` for each count, carrying the rounds a started one returns; the outcome of each. */
-	function rounds(counts: (number | undefined)[], work: FixWork = "fix_ci", fixes?: Fixes) {
-		return counts.map(count => {
-			const next = startFix(fixes, work, count);
+	/** Starts a round of `work` for each list of defects it starts with, carrying the rounds a started one returns; the outcome of each. */
+	function rounds(defects: (string[] | undefined)[], work: FixWork = "fix_ci", fixes?: Fixes) {
+		return defects.map(started => {
+			const next = startFix(fixes, work, started);
 			if ("fixes" in next) fixes = next.fixes;
 			return next;
 		});
@@ -281,20 +281,22 @@ describe("fix rounds", () => {
 		expect(rounds(Array(FIX_BUDGET + 1).fill(undefined), "fix_comments").at(-1)).toMatchObject({ refusal: expect.stringContaining("settle the open threads") });
 	});
 
-	test("a count that did not shrink for two rounds in a row stalls the third", () => {
-		expect(refused(rounds([3, 3, 4], "fix_comments"))).toEqual([false, false, true]);
-		expect(rounds([3, 3, 3]).at(-1)).toMatchObject({ refusal: expect.stringContaining("3 → 3 → 3") });
-		expect(refused(rounds([3, 3, 3], "fix_ci", { fix_ci: { rounds: 0, counts: [4, 4] } }))).toEqual([false, false, true]);
-		expect(refused(rounds([5, 4, 3]))).toEqual([false, false, false]);
-		expect(refused(rounds([3, undefined, 3]))).toEqual([false, false, false]);
+	test("a defect that survived two rounds in a row stalls the third, however many others came and went", () => {
+		expect(refused(rounds([["lint", "test"], ["lint"], ["lint", "e2e"]]))).toEqual([false, false, true]);
+		const thread = "src/a.ts: Bug: Missing null check";
+		expect(rounds([[thread, "src/b.ts: Bug: Leak"], [thread], [thread]], "fix_comments").at(-1)).toMatchObject({ refusal: expect.stringContaining(`the same bot thread \`${thread}\` survived 2 rounds in a row`) });
+		// The count stays at one, but each round fixed its defect and the reviewer found a new one: progress, not a stall.
+		expect(refused(rounds([["a.ts: X"], ["a.ts: Y"], ["b.ts: Z"]], "fix_comments"))).toEqual([false, false, false]);
+		expect(refused(rounds([["lint"], ["lint", "test"], ["test"]]))).toEqual([false, false, false]);
+		expect(refused(rounds([["lint"], undefined, ["lint"]]))).toEqual([false, false, false]);
 	});
 
 	test("a fix GitHub shows done starts over, and one it does not keeps its rounds", () => {
-		const spent: Fixes = { fix_ci: { rounds: FIX_BUDGET, counts: [2, 2] }, fix_comments: { rounds: 2, counts: [1] } };
+		const spent: Fixes = { fix_ci: { rounds: FIX_BUDGET, defects: [["lint"], ["lint"]] }, fix_comments: { rounds: 2, defects: [["a.ts: X"]] } };
 		expect(settleFixes(spent, status("pass", 1))).toEqual({ fix_comments: spent.fix_comments });
 		expect(settleFixes(spent, status("pending", 1))).toEqual(spent);
 		expect(settleFixes(spent, status("pass"))).toBeUndefined();
-		expect(rounds([2], "fix_ci", settleFixes(spent, status("pass", 1)))).toEqual([{ round: 1, fixes: { ...settleFixes(spent, status("pass", 1)), fix_ci: { rounds: 1, counts: [2] } } }]);
+		expect(rounds([["lint"]], "fix_ci", settleFixes(spent, status("pass", 1)))).toEqual([{ round: 1, fixes: { ...settleFixes(spent, status("pass", 1)), fix_ci: { rounds: 1, defects: [["lint"]] } } }]);
 	});
 });
 
@@ -325,6 +327,12 @@ describe("live review threads and Bugbot", () => {
 			{ kind: "reply_needed", detail: "2 unresolved threads a person started" },
 			{ kind: "fix_comments", detail: "2 unresolved bot threads" },
 		]);
+	});
+
+	test("a bot thread's fingerprint is its file and its first comment's first line, so a fix round tells a repeated finding from a new one", () => {
+		const finding = (path: string, body: string, isResolved = false) => ({ isResolved, path, comments: { nodes: [{ author: bugbot, body }] }, latest: { nodes: [{ viewerDidAuthor: false }] } });
+		const status = parse({ threads: [finding("src/a.ts", "### **Bug: Missing null check**\n\nThe value can be null."), finding("src/b.ts", "Bug: Leak", true), thread(person)] });
+		expect(status.botDefects).toEqual(["src/a.ts: Bug: Missing null check"]);
 	});
 
 	test("a review requesting changes without a thread waits on a reply, not a fix", () => {

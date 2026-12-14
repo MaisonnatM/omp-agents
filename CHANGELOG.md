@@ -4,6 +4,9 @@ Each update to omp-agents adds a few lines here, newest first, in everyday words
 The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-12-14
+- A new paused routine, Weekly blameless retro, reads the week's sessions and ship runs on Fridays, names the part of the harness behind each failure, and proposes fixes, each a memory, a lint rule, or a gate with a regression case, applying only the ones you pick.
+- Shipping a pull request now calls a fix stalled when the same failing check or the same bot comment survives two fix rounds in a row, instead of when their count did not shrink, so a reviewer finding new issues each round no longer stops the run.
+- Behind the scenes: the harness metrics now report cost per accepted change and each gate's false-rejection rate, and the gate scoring covers lint rules too.
 - The usage menu lists each provider's accounts in the order Settings › Providers sets, the one omp tries first at the top.
 - A question card now frames its answers in a bordered box set a little further from the question, and no longer shows "(Recommended)" twice when the agent already wrote it.
 - Behind the scenes: a helper agent that builds a screen now hands its screenshots back, so the main session runs the design critic, which helpers cannot start.
@@ -172,37 +175,3 @@ The dashboard shows the same lines in Settings › What's new.
 - A folded workspace in the sidebar now shows a dot for its most urgent session: amber when one asks you something, blue when one finished a turn you have not read, a soft pulse while one works.
 - The Workspaces menu shows the same dot on each workspace. Point at a dot to read what it means.
 - New shortcut ⌘J (Ctrl+J elsewhere): jump to the next session in the sidebar that waits on you, a question or a turn you have not read, skipping the ones still working. The command menu lists it as **Open next session waiting on you**.
-
-## 2026-12-04
-
-- A reply's suggested next prompts now show right under its text, above its Copy and Fork buttons, instead of below them.
-- On the Pull requests page, **Address comments** no longer shows on your pull request when every open thread from a person ends with your own answer.
-- Your pull request no longer shows **Reply** when every open thread from a person ends with your own answer: it waits on the reviewer, so it shows as in review. The ship workflow skips those threads too, and after answering a reviewer who requested changes, the agent asks them for a new review on GitHub.
-- The dashboard now reads your omp sessions into the Analytics stats on a separate thread, so the screen no longer freezes for a moment while it writes them.
-- When a person reviews your pull request, the ship skill no longer drafts a reply to a thread that waits on the reviewer's answer, and after making a change they asked for it replies, then asks them on GitHub to review again.
-- The ship status no longer shows "Reply to reviewers" for a thread where you wrote the last comment, or for a reviewer who asked for changes and whom you already asked to review again.
-- A finished reply's suggested next prompts now show in the chat, as quiet ↳ rows right under that reply, instead of inside the composer; a row's number key shows while it is highlighted. A click now puts a prompt in the composer instead of sending it, and the All of them row and its 0 key are gone; number keys, Enter, Tab and marks still work from the empty composer.
-- Behind the scenes: the starter kit's reviews and plans now run on Claude Fable 5.2 instead of 5.1.
-- A Slack message an agent drafts now shows in a Slack message box, as Slack would show it, with a Copy for Slack button: the bullets, numbers, and links paste into Slack as real ones.
-- Behind the scenes: tested with omp 19.4.3, whose new way of opening a saved session Resume and Fork now use, and the six fixes this app makes to omp now apply to 19.4.3.
-- Behind the scenes: the starter kit's model-routing guide, design workflow and two maintainer tools now hold your installed changes: the review-model replay data, the Grok-last choice, the yampa screenshot folder, the UI references, and the branch-pruning rules for merged worktrees.
-- Behind the scenes: the ship skill's template now holds the rules you had added only to your installed copy: check for an overlapping open pull request, no review while the design still changes, resolve dismissed threads, refresh the pull request's summary after each push, and compare the plan with the newest patterns.
-- In the Inbox, the item you have open stays open when a new session or pull request arrives, instead of the reader jumping to the newcomer.
-- In the Inbox and Pull requests filter menus, each option's count now sits right beside its name, and a long name is cut short with an ellipsis instead of pushing the menu wider.
-- The Inbox no longer lists a pull request that a live session works on; that session's own row speaks for it.
-- In the Inbox, a session you reply to leaves the list but stays open in the reader, so sending a message no longer jumps you to the next item; it takes its row again once it waits on you.
-- The dashboard now deletes an ended session's worktree at background priority, so removing a large checkout no longer makes the dashboard spike to several cores and lag.
-- Builds and test runs that a session you have open in a window starts now count as ones you are waiting on: they skip the wait for a busy machine and may take the slot kept free for you.
-- Behind the scenes: new tests replay thousands of random action sequences on the live session lists and the Inbox (done, snooze, read, filters), checking each step against a simple model, so a duplicate row or a lost snooze fails a test before it reaches you.
-- In the Inbox list, a pull request's icon takes its state's color (green open, gray draft, purple merged), the unread dot sits between the icon and the title, and each row shows the repository's logo and the author's photo.
-- In the Inbox, a pull request's bar now holds its quick actions, such as Fix CI, Resolve conflicts, or Review, beside Approve and Merge, so you start one without scrolling its details.
-- Ship now runs a logic review before it opens a draft pull request: a second model hunts the bugs that Bugbot used to find after the push, so fewer pull requests come back to fix comments.
-- A pull request that conflicts with its base now shows Merge conflict on its badge in the Pull requests list, instead of Rebase.
-- Agents now start a dev server as a background job instead of a named service, whose sandbox could not open your other repositories, so a yampa dev server failed to start from the Browser's Start dev server and from the design steps.
-- Behind the scenes: a decision record now keeps the choice to leave yampa's `.omp/` folder out of git, its worktrees reading it from the main checkout.
-- Behind the scenes: a capacity check, bun run capacity, measures each session's CPU and memory and estimates how many sessions this computer runs at once without lag.
-- In the Inbox, when the item you are reading leaves the list, after you validate it, answer it, or it stops waiting, the reader opens the next item instead of jumping back to the top.
-- Builds and test runs that agents start through the heavy-command queue now run at macOS background priority, wait while the machine's load is high, and keep one slot free for a command you are waiting on, so many sessions at once no longer make the dashboard lag.
-- A new yampa worktree now gets its packages faster and with about a quarter of the disk: agents skip the post-checkout `npm ci` and run `worktree-deps.py`, which clones the main checkout's `node_modules` copy-on-write, then installs only what differs.
-- A session that waits on you for 20 minutes, with no subagent, job, or service still running, is now discarded: its omp stops to free memory, its row stays in its workspace with a moon icon, and opening it picks it back up. Settings › Preferences › Discard idle sessions sets the minutes or turns it off.
-- When sessions hold over 80% of memory or memory is under pressure, a new session first discards the oldest idle ones, and waits, listed under Waiting in Settings › Resources, while there is still no room; routine runs now run at macOS background priority.
