@@ -4,6 +4,8 @@ Each update to omp-agents adds a few lines here, newest first, in everyday words
 The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-12-14
+- Shipping a pull request no longer stops at "stale GitHub status" when GitHub's quota is spent and ship read the PR in the last 10 minutes.
+- Putting a pull request live from a scratch folder such as /tmp now checks it against the session's checkout of that repository instead of refusing.
 - A new paused routine, Weekly blameless retro, reads the week's sessions and ship runs on Fridays, names the part of the harness behind each failure, and proposes fixes, each a memory, a lint rule, or a gate with a regression case, applying only the ones you pick.
 - Shipping a pull request now calls a fix stalled when the same failing check or the same bot comment survives two fix rounds in a row, instead of when their count did not shrink, so a reviewer finding new issues each round no longer stops the run.
 - Behind the scenes: the harness metrics now report cost per accepted change and each gate's false-rejection rate, and the gate scoring covers lint rules too.
