@@ -1,3 +1,4 @@
+import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 import { commands, located, positionals } from "../shell/commands";
 import type { Contract, ShipState, Stage } from "./stages";
@@ -23,7 +24,11 @@ export function contractSourceRefusal(contract: Contract, issue: string | undefi
 /** The stages that claim the change works, so each needs a passing check after the last file change. */
 export const VERIFIED_STAGES: readonly Stage[] = ["draft_pr", "ready_gate"];
 /** Tools whose call may change files in the checkout; a `task` subagent may edit, so it counts too. */
-export const EDIT_TOOLS: Record<string, true> = { edit: true, write: true, ast_edit: true, notebook: true, task: true };
+const EDIT_TOOLS: Record<string, true> = { edit: true, write: true, ast_edit: true, notebook: true, task: true };
+/** Subagents that review or read and never change the checkout, so a `task` running only them leaves a passing check standing. */
+const READ_ONLY_AGENTS: Record<string, true> = { "thermonuclear-reviewer": true, "thermo-nuclear-code-quality-review": true, "interface-reviewer": true, "untrusted-reader": true, scout: true, reviewer: true, "security-reviewer": true };
+/** The temporary directories, which hold no checkout, so a file written there, such as a PR body, changes none. */
+const TEMP_DIRS = [...new Set(["/tmp/", "/private/tmp/", `${tmpdir().replace(/\/+$/, "")}/`])];
 /** A package script that checks the change, such as `test`, `test:agent`, `typecheck`, or `lint`. */
 const CHECK_SCRIPT = /^(?:test|typecheck|lint|check|tsc|verify)(?:[:._-]|$)/;
 /** A program that is itself a check. */
@@ -118,8 +123,35 @@ export function isCheckCommand(words: string[], declared: string[][]): boolean {
 	return false;
 }
 
-/** Whether `run` is a tool call that may have changed files: a successful edit, or any `task` call. */
-const isEdit = (run: ToolRun) => EDIT_TOOLS[run.name] === true && (run.ok || run.name === "task");
+/** The files an edit-tool call names: its `path`, or the file headers of an `edit` patch (`@@:open <path>` or `[<path>#<hash>]`). */
+function editedPaths(input: Record<string, unknown>): string[] {
+	if (typeof input.path === "string") return [input.path];
+	if (typeof input.input !== "string") return [];
+	return [...input.input.matchAll(/^(?:@@:open (.+?)|\[([^\]#\n]+)#\w+\])\s*$/gm)].map(match => (match[1] ?? match[2]).trim());
+}
+
+/** The agents a `task` call spawns: one per entry of `tasks`, `undefined` for an entry that names none and so runs the default editing agent. */
+function spawnedAgents(input: Record<string, unknown>): (string | undefined)[] {
+	const tasks = Array.isArray(input.tasks) ? input.tasks : [input];
+	return tasks.map(task => (task && typeof task === "object" && "agent" in task && typeof task.agent === "string" ? task.agent : undefined));
+}
+
+/**
+ * Whether `run` is a tool call that may have changed files in a checkout: a successful edit or write, unless every file it names is an
+ * internal URL or in the temporary directory, such as a PR body in `/tmp` or a `proc://<job>/kill`; or any `task` call, even a failed one,
+ * unless every agent it spawns only reads, such as a thermonuclear or interface review.
+ */
+export function mayChangeFiles(run: ToolRun): boolean {
+	if (EDIT_TOOLS[run.name] !== true) return false;
+	if (run.name === "task") {
+		const agents = spawnedAgents(run.input);
+		return agents.length === 0 || !agents.every(agent => agent !== undefined && READ_ONLY_AGENTS[agent]);
+	}
+	if (!run.ok) return false;
+	const paths = editedPaths(run.input);
+	// An internal URL, such as `local://` or `proc://<job>/kill`, or a temporary file lies outside any checkout.
+	return paths.length === 0 || !paths.every(path => /^[a-z][\w+.-]*:\/\//i.test(path) || TEMP_DIRS.some(dir => path.startsWith(dir)));
+}
 
 /** The command line of `run` when it is a bash call that exited 0 and ran in the foreground. */
 const passedCommand = (run: ToolRun) => (run.name === "bash" && run.ok && run.input.async !== true && typeof run.input.command === "string" ? run.input.command : undefined);
@@ -130,7 +162,7 @@ function lastCheck(runs: ToolRun[], declared: string[][]): { check?: ToolRun; la
 	let check: ToolRun | undefined;
 	for (const run of runs) {
 		const command = passedCommand(run);
-		if (isEdit(run)) {
+		if (mayChangeFiles(run)) {
 			lastEdit = run;
 			check = undefined;
 		} else if (command !== undefined && commands(command).some(words => isCheckCommand(words, declared))) {
@@ -195,7 +227,7 @@ export function ciLocal(ciLocalJson: string | undefined, failing: string[]): CiL
  * in a bash command line, so a `cd`, a wrapper such as `timeout`, or extra arguments may surround it; with none mapped, any bash check must.
  */
 export function pushRefusal(runs: ToolRun[], declared: string[][], ci: CiLocal): string | undefined {
-	const lastEdit = runs.findLastIndex(isEdit);
+	const lastEdit = runs.findLastIndex(mayChangeFiles);
 	const since = lastEdit === -1 ? "" : ` since the last \`${runs[lastEdit].name}\` call`;
 	const list = (items: string[]) => items.map(item => `\`${item}\``).join(", ");
 	if (ci.commands.length > 0) {

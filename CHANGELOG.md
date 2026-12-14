@@ -5,6 +5,7 @@ The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-12-14
 
+- Agents shipping a pull request no longer rerun the tests after writing the pull request's description to a scratch file, stopping a background job, or running a review agent that only reads: those steps change no file, so the passing tests still count.
 - Start session now closes the New session dialog at once, even when omp is slow to start on a busy computer: a notice shows while the session starts, and if it fails the dialog opens again with your message and the reason.
 - A suggested prompt that merges or puts a pull request live now asks for a second press when the reply says something was not verified, and shows what first.
 - Agents now suggest the step they advise rather than the one you most likely pick, and check what they left unverified before suggesting a merge.
