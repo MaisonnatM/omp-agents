@@ -1,6 +1,6 @@
 /** `ActivityGroup`, a turn's tool calls, thinking, and narration in the transcript, with the contexts that show or fold them. */
 import { IconAiBotHead, IconArrowCornerDownLeft, IconArrowRotateCounterClockwise, IconArrowsRepeat, IconBrain, IconBubbleAlert, IconBubbleQuestion, IconBug, IconChainLink1, IconChip, IconCircleCheck, IconCircleX, IconCode, IconCodeBrackets, IconConsole, IconFileEdit, IconFileText, IconFlag1, IconFolderOpen, IconGlobe, IconGraduateCap, IconHistory, IconHourglass, IconImac, IconImages1, IconLightBulb, IconNote1, IconPageAdd, IconPageTextSearch, IconPlugin1, IconPullRequest, IconPageSearch, IconShieldCheck, IconShip, IconSparklesTwo, IconTarget, IconTodos, IconToolbox, IconWindowApp } from "central-icons";
-import { createContext, memo, useContext, useState } from "react";
+import { createContext, memo, type ReactElement, useContext, useState } from "react";
 import { Trace, TraceCollapsible, TraceCollapsibleContent, TraceCollapsibleTrigger, TraceIcon, TraceLine, TraceTitle } from "@/components/ui/trace";
 import { type IconComponent, useIcon } from "@/lib/icon-context";
 import { activityControl } from "../activity";
@@ -8,6 +8,7 @@ import { mediaSrc } from "../api";
 import { durationWords } from "../labels";
 import type { Block, GroupItem, ToolItem } from "../transcript-view";
 import { useSecond } from "../use-minute";
+import { HoverCard, HoverCardContent, HoverCardTrigger } from "./ui/hover-card";
 import { MessageMarkdown } from "./message-markdown";
 
 /** omp's tool names (`pi-coding-agent/src/tools/builtin-names.ts`, plus its optional and extension tools). */
@@ -141,21 +142,46 @@ const ActivityEntry = memo(function ActivityEntry({ entry }: { entry: GroupItem 
 		);
 	}
 	const Icon = Object.hasOwn(TOOL_ICON, entry.name) ? TOOL_ICON[entry.name]! : entry.name.startsWith("mcp__") ? IconPlugin1 : IconToolbox;
+	const line = (
+		<TraceLine status={entry.status === "ok" ? undefined : entry.status}>
+			<TraceIcon>
+				<Icon />
+			</TraceIcon>
+			<TraceTitle>
+				{entry.name}
+				{entry.summary && <span className="text-muted-foreground/70"> {entry.summary}</span>}
+			</TraceTitle>
+		</TraceLine>
+	);
 	return (
 		<>
-			<TraceLine status={entry.status === "ok" ? undefined : entry.status}>
-				<TraceIcon>
-					<Icon />
-				</TraceIcon>
-				<TraceTitle>
-					{entry.name}
-					{entry.summary && <span className="text-muted-foreground/70"> {entry.summary}</span>}
-				</TraceTitle>
-			</TraceLine>
+			{entry.input || entry.output ? <ToolDetails entry={entry}>{line}</ToolDetails> : line}
 			{entry.images && <ToolImages id={entry.id} srcs={entry.images} tool={entry.name} />}
 		</>
 	);
 });
+
+/** A tool line that shows the call's arguments and the start of its result in a card on hover. */
+function ToolDetails({ entry, children }: { entry: ToolItem; children: ReactElement }) {
+	return (
+		<HoverCard delay={300} closeDelay={100}>
+			<HoverCardTrigger render={<div data-slot="tool-line">{children}</div>} />
+			<HoverCardContent side="bottom" align="start" className="w-[32rem] max-w-[90vw] space-y-2 p-3 text-xs" data-tool-details>
+				{entry.input && <ToolDetailsBlock label="Input" text={entry.input} />}
+				{entry.output && <ToolDetailsBlock label={entry.status === "error" ? "Error" : "Output"} text={entry.output} />}
+			</HoverCardContent>
+		</HoverCard>
+	);
+}
+
+function ToolDetailsBlock({ label, text }: { label: string; text: string }) {
+	return (
+		<div>
+			<p className="mb-1 font-medium text-muted-foreground">{label}</p>
+			<pre className="max-h-48 overflow-auto rounded bg-muted/50 p-2 font-mono text-[11px] leading-relaxed whitespace-pre-wrap break-words">{text}</pre>
+		</div>
+	);
+}
 
 /** The verbs a finished group's title names its tool calls by, in order: what the work did, not how many tools it took. */
 const WORK_KINDS: readonly { tools: readonly string[]; one: string; many: (count: number) => string }[] = [
