@@ -1,10 +1,11 @@
 import { describe, expect, test } from "bun:test";
 import { existsSync, readFileSync, statSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname, join, posix } from "node:path";
 import { checkDecisions } from "../templates/omp/agent/skills/decision-records/check";
 
 const root = join(import.meta.dir, "..");
-const scan = (patterns: string[]) => patterns.flatMap(pattern => [...new Bun.Glob(pattern).scanSync({ cwd: root })]).sort();
+// Bun's glob yields backslashes on Windows; the checks below match `/` paths.
+const scan = (patterns: string[]) => patterns.flatMap(pattern => [...new Bun.Glob(pattern).scanSync({ cwd: root })].map(file => file.replaceAll("\\", "/"))).sort();
 const docs = scan(["*.md", "docs/**/*.md", "templates/omp/**/*.md", ".agents/**/*.md"]);
 /** The repository's own docs; the starter kit's name paths on the user's machine. */
 const repoDocs = scan(["*.md", "docs/**/*.md"]);
@@ -99,7 +100,7 @@ describe("every doc page is linked from its folder's index", () => {
 	test.each(Object.entries(INDEXES))("%s", (folder, index) => {
 		const linked = new Set<string>();
 		for (const [, target] of readFileSync(join(root, index), "utf8").matchAll(LINK)) {
-			if (target) linked.add(join(dirname(index), target));
+			if (target) linked.add(posix.join(posix.dirname(index), target));
 		}
 		const unlinked = scan([`${folder}/*.md`]).filter(file => !linked.has(file));
 		expect(unlinked.map(file => `${file} is not linked; add a bullet for it to ${index}`)).toEqual([]);
