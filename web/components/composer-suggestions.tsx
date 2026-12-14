@@ -247,7 +247,7 @@ export function useSuggestions({ prompts, draft, unverified, onSend, onFill }: S
 					className="flex items-center gap-2 rounded-lg border border-border bg-muted px-3 py-2 text-sm text-muted-foreground"
 				>
 					<IconExclamationCircle className="size-4 shrink-0" aria-hidden />
-					This reply left something not verified. Press again to send anyway.
+					Press again to send anyway.
 				</p>
 			)}
 			<FluidHoverHighlight hover={hover} className={shape.bg} />
