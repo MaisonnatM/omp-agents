@@ -40,7 +40,7 @@ export function imagesOf(content: unknown): { images?: string[] } {
 	return images.length > 0 ? { images } : {};
 }
 
-const PREVIEW_MAX = 300;
+const PREVIEW_MAX = 600;
 
 /** `text` cut to a hover preview's length, its lines kept; `undefined` when blank. */
 export function preview(text: string): string | undefined {

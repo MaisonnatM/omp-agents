@@ -9,7 +9,6 @@ The dashboard shows the same lines in Settings › What's new.
 - A bash call's hover card now shows its command as colored shell code, and an eval call's its code colored as Python or JavaScript, instead of JSON.
 - On the Calendar, routines that run at the same minute show as one event, such as "2 routines", with their names in the day's panel.
 - Prices such as "$5 and $10" in a session's messages stay plain text instead of turning into a math formula.
-- A tool line's hover card now shows its arguments and result as colored code blocks with a copy button, cut at 300 characters.
 - Hovering a tool line in a session now shows a card with the call's arguments and the start of its result.
 - You can delete a track on Apprentissage: open Modifier, press Supprimer, then confirm.
 - Math formulas in a session's messages, written between single or double dollar signs, now show as typeset formulas instead of raw LaTeX.
