@@ -21,6 +21,17 @@ test("messages render GFM and refuse executable markup", () => {
 	expect(html).not.toContain('node="[object Object]"');
 });
 
+test("inline and display math render as KaTeX, and a broken formula shows instead of throwing", () => {
+	const html = renderToStaticMarkup(<MessageMarkdown text={"L'asymétrie : $1/\\sqrt{\\lambda}$.\n\n$$\nP(X = k) = \\frac{e^{-\\lambda}\\lambda^{k}}{k!}\n$$\n\nBroken: $\\frac{$"} />);
+	expect(html).toContain('class="katex"');
+	expect(html).toContain("katex-display");
+	expect(html).not.toContain("$$");
+	expect(html).toContain("katex-error");
+	const oneLine = renderToStaticMarkup(<MessageMarkdown text={"La formule :\n\n$$P(X = k) = \\frac{e^{-\\lambda}}{k!}$$"} />);
+	expect(oneLine).toContain("katex-display");
+	expect(renderToStaticMarkup(<MessageMarkdown text={"Inline $$x$$ stays inline."} />)).not.toContain("katex-display");
+});
+
 test("service links keep their titles and icons without displaying bare URLs", () => {
 	const destinations = [
 		["https://github.com/org/repo/pull/42", "org/repo #42"],

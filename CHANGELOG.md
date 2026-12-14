@@ -5,6 +5,7 @@ The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-12-14
 - You can delete a track on Apprentissage: open Modifier, press Supprimer, then confirm.
+- Math formulas in a session's messages, written between single or double dollar signs, now show as typeset formulas instead of raw LaTeX.
 - In the sidebar, a workspace's + button now lines up with its name and no longer shows a tooltip on hover.
 - Shipping a pull request no longer stops at "stale GitHub status" when GitHub's quota is spent and ship read the PR in the last 10 minutes.
 - Putting a pull request live from a scratch folder such as /tmp now checks it against the session's checkout of that repository instead of refusing.

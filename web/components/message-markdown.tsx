@@ -3,6 +3,8 @@ import type { Element, ElementContent } from "hast";
 import { type ComponentProps, Fragment, memo, useEffect, useMemo, useRef, useState } from "react";
 import ReactMarkdown, { type Components, defaultUrlTransform, type ExtraProps, type Options, type UrlTransform } from "react-markdown";
 import remarkGfm from "remark-gfm";
+import remarkMath from "remark-math";
+import rehypeKatex from "rehype-katex";
 import { cn } from "@/lib/utils";
 import { CodeBlock, CodeBlockActions, CodeBlockContent, CodeBlockCopyButton, CodeBlockHeader, CodeBlockLine, CodeBlockTitle } from "@/components/ui/code-block";
 import { mediaSrc } from "../api";
@@ -305,6 +307,26 @@ const agentUrlTransform = (url: string, key: string): string => {
 	}
 };
 
+interface MathNode {
+	type: string;
+	value?: string;
+	position?: { start: { offset?: number } };
+	children?: MathNode[];
+	data?: unknown;
+}
+
+/** A paragraph that is only `$$…$$` on one line, which remark-math reads as inline math, shows as a display formula, as it would on its own lines. */
+const remarkDisplayMath = () => (root: MathNode, file: { value: unknown }) => {
+	const source = String(file.value);
+	root.children = root.children?.map(node => {
+		const only = node.type === "paragraph" && node.children?.length === 1 ? node.children[0]! : null;
+		const at = only?.position?.start.offset;
+		if (only?.type !== "inlineMath" || at === undefined || !source.startsWith("$$", at)) return node;
+		const code = { type: "element", tagName: "code", properties: { className: ["language-math", "math-display"] }, children: [{ type: "text", value: only.value ?? "" }] };
+		return { type: "math", value: only.value, position: node.position, data: { hName: "pre", hChildren: [code] } };
+	});
+};
+
 type Plugins = NonNullable<Options["rehypePlugins"]>;
 
 /** The plugins, components, and URL filter that one kind of text renders with. */
@@ -335,10 +357,10 @@ export const loadRawHtml = (): Promise<unknown> => rawHtmlPlugins.load();
  * Agent text: the path of a file opens it in the file dialog, a relative one against `FileBaseContext`; an image or
  * video on this computer shows in place when the text writes it as an image, and under the text when it only names it.
  */
-export const AGENT_PRESET: MarkdownPreset = { remark: [remarkGfm, remarkFilePaths], rawHtml: false, rehype: [], components: AGENT_COMPONENTS, urlTransform: agentUrlTransform, openImages: true, linkPages: false, blocks: true };
+export const AGENT_PRESET: MarkdownPreset = { remark: [remarkGfm, remarkMath, remarkDisplayMath, remarkFilePaths], rawHtml: false, rehype: [[rehypeKatex, { throwOnError: false }]], components: AGENT_COMPONENTS, urlTransform: agentUrlTransform, openImages: true, linkPages: false, blocks: true };
 
 /** A user's prompt, read as agent text with its skill, command, file, pull request, and session references as chips; a reference at the very start reads apart from one later, so it renders whole. */
-export const PROMPT_PRESET: MarkdownPreset = { ...AGENT_PRESET, remark: [remarkGfm, remarkPromptChips, remarkFilePaths], components: PROMPT_COMPONENTS, blocks: false };
+export const PROMPT_PRESET: MarkdownPreset = { ...AGENT_PRESET, remark: [remarkGfm, remarkMath, remarkDisplayMath, remarkPromptChips, remarkFilePaths], components: PROMPT_COMPONENTS, blocks: false };
 
 /** A settled message in a session's conversation: agent text whose `mermaid`, `chart`, and `skill-map` fences draw as visuals. */
 export const SESSION_AGENT_PRESET: MarkdownPreset = { ...AGENT_PRESET, components: SESSION_AGENT_COMPONENTS };

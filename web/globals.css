@@ -3,6 +3,7 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "@xterm/xterm/css/xterm.css";
+@import "katex/dist/katex.min.css";
 @import "./shadcn.css";
 @import "./affectui-tokens.css";
 
