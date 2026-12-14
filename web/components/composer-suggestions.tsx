@@ -1,4 +1,5 @@
 /** The suggested next prompts under a reply in the chat. Under the last one, a key in the composer or a click sends or fills them in, alone, several marked together, or all at once; under an earlier one, a click forks the session there. */
+import { IconExclamationCircle } from "central-icons";
 import { motion } from "framer-motion";
 import { type FocusEventHandler, type KeyboardEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { FluidHoverHighlight } from "@/components/ui/fluid-hover-highlight";
@@ -10,6 +11,7 @@ import { cn } from "@/lib/utils";
 import { shipsWork } from "../../src/shared/transcript";
 import { activityControl } from "../activity";
 import { modHeld } from "../shortcuts";
+import { Callout } from "./integrations/integration-row";
 import { Kbd } from "./kbd";
 import { Tooltip } from "./ui/tooltip";
 
@@ -240,6 +242,11 @@ export function useSuggestions({ prompts, draft, unverified, onSend, onFill }: S
 			// The rows start below the reply's text, never over its last block, and keep a gap between their borders.
 			className="relative mt-1 flex flex-col gap-1.5"
 		>
+			{armed !== null && (
+				<Callout tone="warning" icon={IconExclamationCircle} role="status">
+					Not verified: {unverified} Press again to send anyway.
+				</Callout>
+			)}
 			<FluidHoverHighlight hover={hover} className={shape.bg} />
 			{prompts.map((text, index) => (
 				<SuggestionRow
@@ -254,11 +261,6 @@ export function useSuggestions({ prompts, draft, unverified, onSend, onFill }: S
 					onPick={mark => (mark ? toggleMark(text) : take(index, onFill))}
 				/>
 			))}
-			{armed !== null && (
-				<p role="status" className="px-3 py-1.5 text-sm text-foreground/70">
-					Not verified: {unverified} Press again to send anyway.
-				</p>
-			)}
 		</motion.div>
 	);
 	return {

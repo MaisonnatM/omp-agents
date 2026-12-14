@@ -6,7 +6,7 @@ The dashboard shows the same lines in Settings › What's new.
 ## 2026-12-14
 
 - Start session now closes the New session dialog at once, even when omp is slow to start on a busy computer: a notice shows while the session starts, and if it fails the dialog opens again with your message and the reason.
-- A suggested prompt that merges or puts a pull request live now asks for a second press when the reply says something was not verified, and shows what first.
+- A suggested prompt that merges or puts a pull request live now asks for a second press when the reply says something was not verified, and shows what in a note above the prompts first.
 - Agents now suggest the step they advise rather than the one you most likely pick, and check what they left unverified before suggesting a merge.
 - Agents may now run one sed or perl in-place change across two or more files named in the command, such as a version bump in two package.json files; a change to a single file still goes through the edit tool.
 
