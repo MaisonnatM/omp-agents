@@ -244,7 +244,7 @@ export function useSuggestions({ prompts, draft, unverified, onSend, onFill }: S
 			{armed !== null && (
 				<p
 					role="status"
-					className="flex items-center gap-2 rounded-lg border border-border bg-muted px-3 py-2 text-sm text-muted-foreground"
+					className="mb-2 flex items-center gap-2 rounded-lg border border-border bg-muted/40 px-3 py-2 text-sm text-muted-foreground"
 				>
 					<IconExclamationCircle className="size-4 shrink-0" aria-hidden />
 					Press again to send anyway.
