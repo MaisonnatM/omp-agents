@@ -310,14 +310,31 @@ const agentUrlTransform = (url: string, key: string): string => {
 interface MathNode {
 	type: string;
 	value?: string;
-	position?: { start: { offset?: number } };
+	position?: { start: { offset?: number }; end: { offset?: number } };
 	children?: MathNode[];
 	data?: unknown;
 }
 
-/** A paragraph that is only `$$…$$` on one line, which remark-math reads as inline math, shows as a display formula, as it would on its own lines. */
+/**
+ * Pandoc's rule for `$…$`: a formula's text neither starts nor ends with a space, and its closing `$` is not followed by
+ * a digit, so prices such as "$5 and $10" stay text. Anything else remark-math read as `$…$` goes back to its source text.
+ */
+const keepPrices = (node: MathNode, source: string): MathNode => {
+	if (node.type === "inlineMath") {
+		const start = node.position?.start.offset;
+		const end = node.position?.end.offset;
+		if (start === undefined || end === undefined || source.startsWith("$$", start)) return node;
+		const value = node.value ?? "";
+		return /^\s|\s$/.test(value) || /\d/.test(source[end] ?? "") ? { type: "text", value: source.slice(start, end), position: node.position } : node;
+	}
+	if (node.children) node.children = node.children.map(child => keepPrices(child, source));
+	return node;
+};
+
+/** Prices stay text, and a paragraph that is only `$$…$$` on one line, which remark-math reads as inline math, shows as a display formula, as it would on its own lines. */
 const remarkDisplayMath = () => (root: MathNode, file: { value: unknown }) => {
 	const source = String(file.value);
+	keepPrices(root, source);
 	root.children = root.children?.map(node => {
 		const only = node.type === "paragraph" && node.children?.length === 1 ? node.children[0]! : null;
 		const at = only?.position?.start.offset;
