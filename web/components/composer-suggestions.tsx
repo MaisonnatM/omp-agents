@@ -11,7 +11,6 @@ import { cn } from "@/lib/utils";
 import { shipsWork } from "../../src/shared/transcript";
 import { activityControl } from "../activity";
 import { modHeld } from "../shortcuts";
-import { Callout } from "./integrations/integration-row";
 import { Kbd } from "./kbd";
 import { Tooltip } from "./ui/tooltip";
 
@@ -243,9 +242,13 @@ export function useSuggestions({ prompts, draft, unverified, onSend, onFill }: S
 			className="relative mt-1 flex flex-col gap-1.5"
 		>
 			{armed !== null && (
-				<Callout tone="warning" icon={IconExclamationCircle} role="status">
-					Not verified: {unverified} Press again to send anyway.
-				</Callout>
+				<p
+					role="status"
+					className="flex items-center gap-2 rounded-lg border border-warning/30 bg-warning/10 px-3 py-2 text-sm text-warning"
+				>
+					<IconExclamationCircle className="size-4 shrink-0" aria-hidden />
+					This reply left something not verified. Press again to send anyway.
+				</p>
 			)}
 			<FluidHoverHighlight hover={hover} className={shape.bg} />
 			{prompts.map((text, index) => (
