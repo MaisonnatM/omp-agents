@@ -5,6 +5,16 @@ The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-12-14
 - Decision records kept in a repository's top-level decisions folder, as yampa does, now show in Settings and are listed to agents before they change the files those records cover.
+- In the sidebar, a session's workspace pill now sits on the same line as its title and age.
+- The sidebar now groups Calendar, Sport, Learning, and Memory under one Modules row; hover it to pick one from a small menu.
+- Clicking a Calendar event now opens a card with its time and details, and a button to open its session, routine, or scheduled send.
+- Clicking a "2 routines" event on the Calendar shows that day's routines in the side panel.
+- Tool calls in a session no longer show a card with their arguments and result on hover.
+- On the Calendar, routines that run at the same minute show as one event, such as "2 routines", with their names in the day's panel.
+- Prices such as "$5 and $10" in a session's messages stay plain text instead of turning into a math formula.
+- You can delete a track on Apprentissage: open Modifier, press Supprimer, then confirm.
+- Math formulas in a session's messages, written between single or double dollar signs, now show as typeset formulas instead of raw LaTeX.
+- A new Calendar page shows your week of unattended work: what each routine ran, when it runs next, the messages and sessions waiting for their time, and the sessions waiting on CI. Turn it off in Settings › Modules.
 - In the sidebar, a workspace's + button now lines up with its name and no longer shows a tooltip on hover.
 - Shipping a pull request no longer stops at "stale GitHub status" when GitHub's quota is spent and ship read the PR in the last 10 minutes.
 - Putting a pull request live from a scratch folder such as /tmp now checks it against the session's checkout of that repository instead of refusing.
@@ -12,6 +22,11 @@ The dashboard shows the same lines in Settings › What's new.
 - A new paused routine, Weekly blameless retro, reads the week's sessions and ship runs on Fridays, names the part of the harness behind each failure, and proposes fixes, each a memory, a lint rule, or a gate with a regression case, applying only the ones you pick.
 - Shipping a pull request now calls a fix stalled when the same failing check or the same bot comment survives two fix rounds in a row, instead of when their count did not shrink, so a reviewer finding new issues each round no longer stops the run.
 - Behind the scenes: the harness metrics now report cost per accepted change and each gate's false-rejection rate, and the gate scoring covers lint rules too.
+- You can follow what you are learning on the new Apprentissage page: each track keeps its goal, your skill map, your first try, the mistakes you made with the hint that helped, the next exercise, and your end-of-week tests.
+- You can start the day's learning session from a track with one click, and the agent picks the exercise of the day, quotes your answers, and fills the track for you.
+- Each skill on Apprentissage shows how you did on it on day one, alone, with a hint, or stuck; sources are grouped by skill with the practitioners' word, an explanation, an example and a counter-example; mistakes you were sure of are marked « Sûr mais faux » and come back first.
+- You can turn Apprentissage off in Settings, like Sport.
+- Behind the scenes: agents get a learning tool and a learning-coach skill that teach with the final exam on day one, practice on real decisions, simulators, a mistakes file, and tests without AI.
 - The usage menu lists each provider's accounts in the order Settings › Providers sets, the one omp tries first at the top.
 - A question card now frames its answers in a bordered box set a little further from the question, and no longer shows "(Recommended)" twice when the agent already wrote it.
 - Behind the scenes: a helper agent that builds a screen now hands its screenshots back, so the main session runs the design critic, which helpers cannot start.

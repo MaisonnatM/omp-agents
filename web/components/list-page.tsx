@@ -9,7 +9,7 @@ import { Header } from "./page-header";
 import { LoadNote } from "./sheet-details";
 
 interface PageFrameProps {
-	title: string;
+	title: ReactNode;
 	meta: string;
 	/** The header's buttons. */
 	actions?: ReactNode;

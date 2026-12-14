@@ -16,7 +16,9 @@ const DEFAULT: TabLayout = [
 	{ tab: "board", hidden: false },
 	{ tab: "pull-requests", hidden: false },
 	{ tab: "routines", hidden: false },
+	{ tab: "calendar", hidden: false },
 	{ tab: "sport", hidden: false },
+	{ tab: "learning", hidden: false },
 	{ tab: "memory", hidden: false },
 	{ tab: "projects", hidden: false },
 ];
@@ -49,6 +51,8 @@ test("decoding keeps each known tab once, drops a stored tab of a page that left
 		{ tab: "pull-requests", hidden: false },
 		{ tab: "routines", hidden: false },
 		{ tab: "sport", hidden: true },
+		{ tab: "calendar", hidden: false },
+		{ tab: "learning", hidden: false },
 		{ tab: "memory", hidden: false },
 		{ tab: "projects", hidden: false },
 	]);
@@ -69,7 +73,7 @@ test("a layout stored with the Notes tab drops it and keeps every other tab wher
 	const saved = ["pull-requests", "sessions", "notes", "sport"].map(tab => ({ tab, hidden: tab === "notes" }));
 	expect(decodeTabLayout(JSON.stringify(saved))).toEqual(DEFAULT);
 	const sportFirst = ["sport", "pull-requests", "notes", "sessions"].map(tab => ({ tab, hidden: false }));
-	expect(decodeTabLayout(JSON.stringify(sportFirst)).map(({ tab }) => tab)).toEqual(["inbox", "board", "sport", "routines", "pull-requests", "memory", "projects"]);
+	expect(decodeTabLayout(JSON.stringify(sportFirst)).map(({ tab }) => tab)).toEqual(["inbox", "board", "sport", "routines", "calendar", "pull-requests", "learning", "memory", "projects"]);
 });
 
 test("a stored layout decodes back to itself", () => {
@@ -80,19 +84,19 @@ test("a stored layout decodes back to itself", () => {
 test("moveTab swaps a tab with its neighbor and leaves a tab at either end where it is", () => {
 	expect(moveTab(DEFAULT_TAB_LAYOUT, "inbox", -1)).toBe(DEFAULT_TAB_LAYOUT);
 	expect(moveTab(DEFAULT_TAB_LAYOUT, "projects", 1)).toBe(DEFAULT_TAB_LAYOUT);
-	expect(moveTab(DEFAULT_TAB_LAYOUT, "sport", -1).map(({ tab }) => tab)).toEqual(["inbox", "board", "pull-requests", "sport", "routines", "memory", "projects"]);
-	expect(moveTab(DEFAULT_TAB_LAYOUT, "memory", 1).map(({ tab }) => tab)).toEqual(["inbox", "board", "pull-requests", "routines", "sport", "projects", "memory"]);
+	expect(moveTab(DEFAULT_TAB_LAYOUT, "sport", -1).map(({ tab }) => tab)).toEqual(["inbox", "board", "pull-requests", "routines", "sport", "calendar", "learning", "memory", "projects"]);
+	expect(moveTab(DEFAULT_TAB_LAYOUT, "memory", 1).map(({ tab }) => tab)).toEqual(["inbox", "board", "pull-requests", "routines", "calendar", "sport", "learning", "projects", "memory"]);
 });
 
 test("hideTab hides and shows any tab", () => {
-	expect(hideTab(DEFAULT_TAB_LAYOUT, "sport", true)[4]).toEqual({ tab: "sport", hidden: true });
-	expect(hideTab(DEFAULT_TAB_LAYOUT, "memory", true)[5]).toEqual({ tab: "memory", hidden: true });
+	expect(hideTab(DEFAULT_TAB_LAYOUT, "sport", true)[5]).toEqual({ tab: "sport", hidden: true });
+	expect(hideTab(DEFAULT_TAB_LAYOUT, "memory", true)[7]).toEqual({ tab: "memory", hidden: true });
 	expect(hideTab(hideTab(DEFAULT_TAB_LAYOUT, "sport", true), "sport", false)).toEqual(DEFAULT);
 });
 
 test("shownTabs drops hidden and absent tabs and Projects, and keeps the order", () => {
 	const layout = moveTab(hideTab(DEFAULT_TAB_LAYOUT, "memory", true), "sport", -1);
-	expect(shownTabs(layout, new Set(["routines"]))).toEqual(["inbox", "board", "pull-requests", "sport"]);
+	expect(shownTabs(layout, new Set(["routines"]))).toEqual(["inbox", "board", "pull-requests", "sport", "calendar", "learning"]);
 });
 
 const pageAt = (hash: string): Page => {

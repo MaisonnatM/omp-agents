@@ -6,6 +6,8 @@
  */
 import type { IconComponent } from "@/lib/icon-context";
 import type { ModuleChanges, ModuleValues, StoredModuleId } from "../src/modules";
+import { CALENDAR_PAGE } from "./components/calendar/module";
+import { LEARNING_PAGE } from "./components/learning/module";
 import { MEMORY_PAGE } from "./components/memory/module";
 import { SPORT_PAGE } from "./components/sport/module";
 import { PROJECTS_PAGE } from "./components/projects/module";
@@ -76,7 +78,7 @@ export type StoredPageModule<Id extends string, Route, Value, Change, Shortcut e
 };
 
 /** Every module: adding one is adding its definition here and its server half to `SERVER_MODULES` in `src/modules.ts`. */
-export const WEB_MODULES = { memory: MEMORY_PAGE, sport: SPORT_PAGE, projects: PROJECTS_PAGE };
+export const WEB_MODULES = { memory: MEMORY_PAGE, sport: SPORT_PAGE, learning: LEARNING_PAGE, projects: PROJECTS_PAGE, calendar: CALENDAR_PAGE };
 
 type WebModules = typeof WEB_MODULES;
 export type WebModuleId = keyof WebModules;

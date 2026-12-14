@@ -10,6 +10,8 @@ test("only a tab's or Settings' own page has a list; the panes, Notifications, t
 	expect(listPageOf({ kind: "notifications" }, "notifications")).toBeNull();
 	expect(listPageOf({ kind: "pull-requests", target: null }, "pull-requests")).toBeNull();
 	expect(listPageOf(SPORT, null)).toBeNull();
+	expect(listPageOf({ kind: "learning", open: null }, "learning")).not.toBeNull();
+	expect(listPageOf({ kind: "projects", open: null } as Page, "projects")).toBeNull();
 });
 
 test("a floating sidebar keeps the list under its row however wide the page area is", () => {

@@ -10,11 +10,12 @@ test("the modules-off preference keeps the known ids once, and reads anything un
 });
 
 const sport = SERVER_MODULES.sport.join!;
+const learning = SERVER_MODULES.learning.join!;
 const memory = SERVER_MODULES.memory.join!;
 
 test("a new session joins with every module's join, less those the preferences turn off", () => {
-	expect(moduleJoins(null)).toEqual([sport, memory]);
-	expect(moduleJoins({ [MODULES_OFF_KEY]: JSON.stringify(["weather", "bogus"]) })).toEqual([sport, memory]);
-	expect(moduleJoins({ [MODULES_OFF_KEY]: JSON.stringify(["sport"]) })).toEqual([memory]);
-	expect(moduleJoins({ [MODULES_OFF_KEY]: JSON.stringify(["sport", "memory"]) })).toEqual([]);
+	expect(moduleJoins(null)).toEqual([sport, learning, memory]);
+	expect(moduleJoins({ [MODULES_OFF_KEY]: JSON.stringify(["weather", "bogus"]) })).toEqual([sport, learning, memory]);
+	expect(moduleJoins({ [MODULES_OFF_KEY]: JSON.stringify(["sport"]) })).toEqual([learning, memory]);
+	expect(moduleJoins({ [MODULES_OFF_KEY]: JSON.stringify(["sport", "learning", "memory"]) })).toEqual([]);
 });

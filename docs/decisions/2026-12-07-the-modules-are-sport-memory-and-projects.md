@@ -1,5 +1,6 @@
 ---
-status: accepted
+status: superseded
+superseded-by: 2026-12-14-the-modules-are-sport-learning-memory-and-projects
 date: 2026-12-07
 decision-makers: Maxence Maisonnat
 governs:

@@ -22,7 +22,7 @@ import { ScheduledSession } from "./scheduled-session";
 /** The page state's fields the pages read, each the same object until it changes, so a socket update to any other field skips the page. */
 type PageState = Pick<
 	DashboardState,
-	"hosts" | "remoteHosts" | "past" | "lastHosts" | "layout" | "splits" | "models" | "modules" | "routines" | "held" | "workspaceList" | "trustedProjects" | "newSessionCompletions" | "connected" | "rosterError" | "notices"
+	"hosts" | "remoteHosts" | "past" | "lastHosts" | "layout" | "splits" | "models" | "modules" | "routines" | "scheduled" | "held" | "workspaceList" | "trustedProjects" | "newSessionCompletions" | "connected" | "rosterError" | "notices"
 >;
 
 interface PageSwitchProps extends PageState {
@@ -59,6 +59,7 @@ export const PageSwitch = memo(function PageSwitch({
 	models,
 	modules,
 	routines,
+	scheduled,
 	held,
 	workspaceList,
 	trustedProjects,
@@ -84,7 +85,7 @@ export const PageSwitch = memo(function PageSwitch({
 	const shown = page;
 	if (shown && isModulePage(shown)) {
 		if (modulesOff.has(shown.kind)) return <ModuleOffPage page={shown} />;
-		return <ModulePageView page={shown} states={modules} disabled={!connected} core={{ sessions: { hosts, past }, workspaces }} />;
+		return <ModulePageView page={shown} states={modules} disabled={!connected} core={{ sessions: { hosts, past }, workspaces, routines, scheduled }} />;
 	}
 	switch (shown?.kind) {
 		case "scheduled":
