@@ -24,7 +24,8 @@ const ITEM_LENGTH = 15 * MINUTE;
 const firstLine = (text: string): string => text.split("\n").find(line => line.trim())?.trim() ?? "";
 
 interface CalendarEvent extends Meeting {
-	href: string;
+	/** Null on merged routines: a click shows their day in the side panel instead. */
+	href: string | null;
 }
 
 function sendEvent(send: ScheduledSend, at: number, sessions: KnownSessions): CalendarEvent {
@@ -92,7 +93,7 @@ function sameMinuteEvents(items: readonly CalendarItem[], sessions: KnownSession
 		const first = toEvent(group[0]!, sessions);
 		if (group.length === 1) return first;
 		const names = (group as RoutineItem[]).map(item => item.routine.name);
-		return { ...first, id: `${first.id}+${group.length}`, title: plural(group.length, "routine", "routines"), location: names.join(", "), href: hashForRoutines(null) };
+		return { ...first, id: `${first.id}+${group.length}`, title: plural(group.length, "routine", "routines"), location: names.join(", "), href: null };
 	});
 }
 
@@ -120,7 +121,9 @@ export function CalendarPage({ route, core }: { route: CalendarRoute; core: Core
 	};
 	const open = (meeting: Meeting) => {
 		const event = events.find(candidate => candidate.id === meeting.id);
-		if (event) location.hash = event.href;
+		if (!event) return;
+		if (event.href) location.hash = event.href;
+		else changeDate(event.start);
 	};
 	return (
 		<PageFrame title="Calendar" meta="Routine runs and scheduled sends">
