@@ -53,7 +53,7 @@ function ScheduledDraftPage({ send, request, workspaces, connected, completions 
 		<NewSession
 			cwd={cwd}
 			workspaces={workspaces}
-			launch={null}
+			failed={null}
 			connected={connected}
 			completions={completions}
 			onComplete={(reqId, text, cursor) => post({ t: "complete", reqId, scope: { kind: "new", cwd }, text, cursor })}

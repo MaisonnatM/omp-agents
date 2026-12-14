@@ -20,6 +20,9 @@ export const putDraft = (key: string, text: string): void => drafts.set(key, tex
 
 export const clearDraft = (key: string): void => drafts.set(key, null);
 
+/** The text kept for the composer of `key`, `null` when it keeps none. */
+export const draftOf = (key: string): string | null => drafts.get(key);
+
 /** `text` added to `draft`, a blank line after what was typed; the mounted composer and the kept draft must append alike. */
 const withAppended = (draft: string, text: string): string => (draft.trim() ? `${draft}\n\n${text}` : text);
 
