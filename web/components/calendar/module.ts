@@ -8,7 +8,7 @@ export interface CalendarRoute {
 	week: string | null;
 }
 
-export type CalendarControlId = "calendar.week.previous" | "calendar.week.today" | "calendar.week.next" | "calendar.item.open";
+export type CalendarControlId = "calendar.item.open";
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -36,9 +36,6 @@ export const CALENDAR_PAGE: PageModule<"calendar", CalendarRoute, never, Calenda
 		rows: [],
 	},
 	controls: [
-		{ id: "calendar.week.previous", label: "Calendar previous week button", area: "Calendar" },
-		{ id: "calendar.week.today", label: "Calendar This week button", area: "Calendar" },
-		{ id: "calendar.week.next", label: "Calendar next week button", area: "Calendar" },
 		{ id: "calendar.item.open", label: "Calendar run, slot, or send", area: "Calendar" },
 	],
 };
