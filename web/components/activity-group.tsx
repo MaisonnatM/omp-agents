@@ -8,8 +8,9 @@ import { mediaSrc } from "../api";
 import { durationWords } from "../labels";
 import type { Block, GroupItem, ToolItem } from "../transcript-view";
 import { useSecond } from "../use-minute";
+import { CodeBlock, CodeBlockActions, CodeBlockContent, CodeBlockCopyButton, CodeBlockHeader, CodeBlockTitle } from "./ui/code-block";
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "./ui/hover-card";
-import { MessageMarkdown } from "./message-markdown";
+import { CodeLines, MessageMarkdown } from "./message-markdown";
 
 /** omp's tool names (`pi-coding-agent/src/tools/builtin-names.ts`, plus its optional and extension tools). */
 const TOOL_ICON: Record<string, IconComponent> = {
@@ -166,20 +167,27 @@ function ToolDetails({ entry, children }: { entry: ToolItem; children: ReactElem
 	return (
 		<HoverCard delay={300} closeDelay={100}>
 			<HoverCardTrigger render={<div data-slot="tool-line">{children}</div>} />
-			<HoverCardContent side="bottom" align="start" className="w-[32rem] max-w-[90vw] space-y-2 p-3 text-xs" data-tool-details>
-				{entry.input && <ToolDetailsBlock label="Input" text={entry.input} />}
-				{entry.output && <ToolDetailsBlock label={entry.status === "error" ? "Error" : "Output"} text={entry.output} />}
+			<HoverCardContent side="bottom" align="start" className="code-lines w-[32rem] max-w-[90vw] space-y-2 p-3 text-xs" data-tool-details>
+				{entry.input && <ToolDetailsBlock label="Input" text={entry.input} language="json" />}
+				{entry.output && <ToolDetailsBlock label={entry.status === "error" ? "Error" : "Output"} text={entry.output} language={null} />}
 			</HoverCardContent>
 		</HoverCard>
 	);
 }
 
-function ToolDetailsBlock({ label, text }: { label: string; text: string }) {
+function ToolDetailsBlock({ label, text, language }: { label: string; text: string; language: string | null }) {
 	return (
-		<div>
-			<p className="mb-1 font-medium text-muted-foreground">{label}</p>
-			<pre className="max-h-48 overflow-auto rounded bg-muted/50 p-2 font-mono text-[11px] leading-relaxed whitespace-pre-wrap break-words">{text}</pre>
-		</div>
+		<CodeBlock size="sm">
+			<CodeBlockHeader>
+				<CodeBlockTitle>{label}</CodeBlockTitle>
+				<CodeBlockActions>
+					<CodeBlockCopyButton value={text} />
+				</CodeBlockActions>
+			</CodeBlockHeader>
+			<CodeBlockContent wrap className="max-h-48">
+				<CodeLines text={text} language={language} />
+			</CodeBlockContent>
+		</CodeBlock>
 	);
 }
 
