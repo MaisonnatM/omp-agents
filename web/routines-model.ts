@@ -2,7 +2,6 @@
 import {
 	MAX_COMMAND_LENGTH,
 	MAX_PROMPT_LENGTH,
-	MAX_ROUTINE_RUNS,
 	nextDueAt,
 	runsHere,
 	TRIGGER_KINDS,
@@ -215,12 +214,6 @@ export function runCountWords(runs: readonly RoutineRun[]): string {
 	return words.join(", ") || "No runs yet";
 }
 
-/** The run strip's {@link MAX_ROUTINE_RUNS} slots, oldest first, so the latest sits last; `null` for a slot no run has filled yet. */
-export function runSlots(runs: readonly RoutineRun[]): (RoutineRun | null)[] {
-	const kept = runs.slice(0, MAX_ROUTINE_RUNS).reverse();
-	return [...Array<null>(MAX_ROUTINE_RUNS - kept.length).fill(null), ...kept];
-}
-
 /** How long a run's command took, `null` for a prompt or a command still running. */
 export function runDuration({ outcome }: RoutineRun): number | null {
 	if (outcome.kind !== "command" || outcome.run.phase === "running") return null;
@@ -228,7 +221,7 @@ export function runDuration({ outcome }: RoutineRun): number | null {
 }
 
 /** Dollars as the page shows a cost: cents under $10, whole dollars above, and `<$0.01` for a cost under a cent. */
-const dollars = (cost: number): string => (cost > 0 && cost < 0.005 ? "<$0.01" : `$${cost.toFixed(cost < 10 ? 2 : 0)}`);
+export const dollars = (cost: number): string => (cost > 0 && cost < 0.005 ? "<$0.01" : `$${cost.toFixed(cost < 10 ? 2 : 0)}`);
 
 /** What a run's session spent, such as `12.3k tokens · $0.04`. */
 export const usageWords = ({ tokens, cost }: RunUsage): string =>
