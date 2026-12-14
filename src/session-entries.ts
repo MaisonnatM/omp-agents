@@ -49,9 +49,10 @@ export function preview(text: string): string | undefined {
 	return trimmed.length > PREVIEW_MAX ? `${trimmed.slice(0, PREVIEW_MAX - 1)}…` : trimmed;
 }
 
-/** A tool call's arguments as indented JSON, cut to a preview, without the intent the line already shows. */
-export function argsPreview(args: unknown): string | undefined {
+/** A tool call's arguments, cut to a preview: a `bash` call's command as is, any other call's arguments as indented JSON without the intent the line already shows. */
+export function argsPreview(tool: string | undefined, args: unknown): string | undefined {
 	if (!isObject(args)) return undefined;
+	if (tool === "bash" && typeof args.command === "string") return preview(args.command);
 	const { i: _intent, ...rest } = args;
 	return Object.keys(rest).length > 0 ? preview(JSON.stringify(rest, null, 2)) : undefined;
 }

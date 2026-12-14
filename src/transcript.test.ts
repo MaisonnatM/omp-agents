@@ -65,7 +65,7 @@ describe("Transcript", () => {
 		expect(update("po", call)).toEqual([]);
 		expect(update("pong", call)).toEqual([{ id: "m200:0", kind: "assistant", text: "pong", streaming: true, entryId: null, suggestions: [], at: 200 }]);
 		expect(t.applyEvent({ type: "tool_execution_end", toolCallId: "c1", toolName: "bash", isError: true })).toEqual([
-			{ id: "tool:c1", kind: "tool", name: "bash", summary: "ls", status: "error", input: '{\n  "command": "ls"\n}', at: 200 },
+			{ id: "tool:c1", kind: "tool", name: "bash", summary: "ls", status: "error", input: "ls", at: 200 },
 		]);
 	});
 
@@ -242,7 +242,7 @@ describe("Transcript", () => {
 		const call = { type: "toolCall", id: "c1", name: "bash", arguments: { command: "sleep 30 && echo done" } };
 		t.applyEntry({ type: "message", id: "e1", message: assistant(400, [call], { stopReason: "toolUse" }) });
 		t.applyEvent({ type: "tool_execution_start", toolCallId: "c1", toolName: "bash", args: call.arguments });
-		const input = '{\n  "command": "sleep 30 && echo done"\n}';
+		const input = "sleep 30 && echo done";
 		expect(t.items()).toEqual([{ id: "tool:c1", kind: "tool", name: "bash", summary: "sleep 30 && echo done", status: "running", input, at: 400 }]);
 
 		t.applyEntry({ type: "message", id: "e2", message: { role: "toolResult", timestamp: 401, toolCallId: "c1", toolName: "bash", isError: true } });
@@ -281,7 +281,7 @@ describe("Transcript", () => {
 		const t = new Transcript();
 		t.applyEvent({ type: "tool_execution_start", toolCallId: "c2", toolName: "bash", args: { command: "sleep 40" } });
 		t.applyEvent({ type: "agent_end" });
-		expect(t.items()).toEqual([{ id: "tool:c2", kind: "tool", name: "bash", summary: "sleep 40", status: "error", input: '{\n  "command": "sleep 40"\n}', at: expect.any(Number) }]);
+		expect(t.items()).toEqual([{ id: "tool:c2", kind: "tool", name: "bash", summary: "sleep 40", status: "error", input: "sleep 40", at: expect.any(Number) }]);
 	});
 
 	test("thinking streams in place, a redacted block is left out, and an interrupt stops it streaming", () => {
