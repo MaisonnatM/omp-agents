@@ -18,6 +18,8 @@ import {
 	dialog,
 	globalShortcut,
 	ipcMain,
+	type IpcMainEvent,
+	type IpcMainInvokeEvent,
 	Menu,
 	type MenuItem,
 	type MenuItemConstructorOptions,
@@ -271,13 +273,28 @@ function hideInsteadOfClose(win: BrowserWindow, event: Electron.Event): void {
 	win.setFullScreen(false);
 }
 
-function createWindow(): BrowserWindow {
+/** How far a link's window sits from the window in front, so it does not hide it exactly. */
+const CASCADE_PX = 28;
+
+/** The bounds of a link's window: the front window's, moved down and right, else the saved ones. */
+function linkWindowBounds(): Partial<Rectangle> {
+	const front = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows().find(each => each.isVisible());
+	if (!front) return savedBounds();
+	const { x, y, width, height } = front.getNormalBounds();
+	return { x: x + CASCADE_PX, y: y + CASCADE_PX, width, height };
+}
+
+/**
+ * The app's main window, or with `page` a window of its own on that dashboard page, as an `omp-agents://` link opens
+ * once the dashboard runs. Closing a link's window closes it; closing the main window hides it on macOS.
+ */
+function createWindow(page: string | null = null): BrowserWindow {
 	const win = new BrowserWindow({
 		width: 1440,
 		height: 900,
 		minWidth: 640,
 		minHeight: 480,
-		...savedBounds(),
+		...(page ? linkWindowBounds() : savedBounds()),
 		show: false,
 		title: "omp agents",
 		// On macOS the page draws the title bar: these buttons sit over the sidebar's top row, which leaves room after them, and the header's tabs drag the window.
@@ -307,7 +324,8 @@ function createWindow(): BrowserWindow {
 		if (event.url === RETRY_URL && isNotice(contents.getURL())) {
 			event.preventDefault();
 			refreshExecutableEnv();
-			void connect(win);
+			if (page) win.loadURL(page).catch(() => {});
+			else void connect(win);
 			return;
 		}
 		if (isDashboard(event.url)) return;
@@ -322,40 +340,57 @@ function createWindow(): BrowserWindow {
 		const items = contextMenuItems(params, contents);
 		if (items.length) Menu.buildFromTemplate(items).popup({ window: win });
 	});
-	const trusted = fromDashboard(contents, PORT);
-	trackBrowserGuests(win, { preload: PREVIEW_PRELOAD, isDashboardPage: url => isDashboardPage(url, PORT), trusted, openOutside });
-	/** The token the preload last wrote into the page, so a sign-in reloads the page only for a token it has not tried. */
-	let handedOut: string | null = null;
+	trackBrowserGuests(win, { preload: PREVIEW_PRELOAD, isDashboardPage: url => isDashboardPage(url, PORT), trusted: fromDashboard(contents, PORT), openOutside });
+
+	win.on("close", event => {
+		writeFileSync(BOUNDS_FILE, JSON.stringify(win.getNormalBounds()));
+		if (IS_MAC && !quitting && !page) hideInsteadOfClose(win, event);
+	});
+	if (page) {
+		win.loadURL(page).catch(() => {});
+		if (!HEADLESS) win.once("ready-to-show", () => win.show());
+	}
+	return win;
+}
+
+/** The window whose dashboard page sent `event`, from its main frame; `null` for anything else, such as a webview guest. */
+function dashboardWindowOf(event: IpcMainEvent | IpcMainInvokeEvent): BrowserWindow | null {
+	const win = BrowserWindow.fromWebContents(event.sender);
+	return win && fromDashboard(win.webContents, PORT)(event) ? win : null;
+}
+
+/** The token the preload last wrote into each page, so a sign-in reloads a page only for a token it has not tried. */
+const handedOut = new WeakMap<WebContents, string>();
+
+/** Answers the dashboard pages of every window; registered once, since `ipcMain.handle` takes one handler per channel. */
+function answerDashboards(): void {
 	ipcMain.on(ACCESS_CHANNEL, event => {
 		let access: Record<string, string> | null = null;
-		if (trusted(event)) {
-			handedOut = loadToken(tokenFile);
-			access = pageAccess(handedOut);
+		if (dashboardWindowOf(event)) {
+			const token = loadToken(tokenFile);
+			handedOut.set(event.sender, token);
+			access = pageAccess(token);
 		}
 		event.returnValue = access;
 	});
 	// The server took no token the page holds: the token file changed since the page loaded, or the server holds another
 	// token, as one started before the file changed does. Reloading with the same token again would loop.
 	ipcMain.on(SIGN_IN_CHANNEL, event => {
-		if (!trusted(event) || loadToken(tokenFile) === handedOut) return;
+		const win = dashboardWindowOf(event);
+		if (!win || loadToken(tokenFile) === handedOut.get(event.sender)) return;
 		win.loadURL(`${ORIGIN}/${URL.parse(event.senderFrame?.url ?? "")?.hash ?? ""}`).catch(() => {});
 	});
 	ipcMain.handle(PICK_DIRECTORY_CHANNEL, async event => {
-		if (!trusted(event)) return null;
+		const win = dashboardWindowOf(event);
+		if (!win) return null;
 		const { canceled, filePaths } = await dialog.showOpenDialog(win, { properties: ["openDirectory", "createDirectory"] });
 		return canceled ? null : (filePaths[0] ?? null);
 	});
 	ipcMain.handle(INSTALL_STARTER_KIT_CHANNEL, (event, ...args: unknown[]) => {
-		if (!trusted(event) || args.length !== 0) throw new Error("Starter kit installation is available only in the dashboard");
+		if (!dashboardWindowOf(event) || args.length !== 0) throw new Error("Starter kit installation is available only in the dashboard");
 		return installStarterKit();
 	});
-	ipcMain.handle(OPEN_DASHBOARD_CHANNEL, (event, url: unknown) => (trusted(event) && typeof url === "string" ? openOwnApp(url) : false));
-
-	win.on("close", event => {
-		writeFileSync(BOUNDS_FILE, JSON.stringify(win.getNormalBounds()));
-		if (IS_MAC && !quitting) hideInsteadOfClose(win, event);
-	});
-	return win;
+	ipcMain.handle(OPEN_DASHBOARD_CHANNEL, (event, url: unknown) => (dashboardWindowOf(event) && typeof url === "string" ? openOwnApp(url) : false));
 }
 
 /** Turns the app's login item on or off, then shows what macOS holds, so a failure leaves no wrong check mark. */
@@ -456,13 +491,16 @@ if (!app.requestSingleInstanceLock()) {
 		win.show();
 		win.focus();
 	};
-	/** Shows the page an `omp-agents://` link names: this port's in the window, another omp-agents server's in an app of its own. */
+	/** Shows the page an `omp-agents://` link names: this port's in a new window, another omp-agents server's in an app of its own. */
 	const openAppLink = (url: string): void => {
 		const page = appLinkPage(url);
 		if (page === null) return;
 		if (page.port !== PORT) return void openOwnApp(`${originOf(page.port)}/${page.hash}`);
-		if (win && isDashboard(win.webContents.getURL())) win.loadURL(`${ORIGIN}/${page.hash}`).catch(() => {});
-		else launchHash = page.hash;
+		if (win && isDashboard(win.webContents.getURL())) {
+			createWindow(`${ORIGIN}/${page.hash}`);
+			return;
+		}
+		launchHash = page.hash;
 		reveal();
 	};
 	// macOS hands a link to the running app, or to the one it launches, before `ready`; Linux and Windows pass it as an argument.
@@ -507,6 +545,7 @@ if (!app.requestSingleInstanceLock()) {
 		// A checkout's Electron off macOS would register the bare Electron binary, which opens no app.
 		if (!HEADLESS && (app.isPackaged || IS_MAC)) app.setAsDefaultProtocolClient(APP_SCHEME);
 		if (app.isPackaged) updates = startUpdates(() => Menu.setApplicationMenu(applicationMenu()));
+		answerDashboards();
 		const shown = createWindow();
 		win = shown;
 		void connect(shown);
