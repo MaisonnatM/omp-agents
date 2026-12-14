@@ -3,6 +3,10 @@
 Each update to omp-agents adds a few lines here, newest first, in everyday words.
 The dashboard shows the same lines in Settings › What's new.
 
+## 2026-12-14
+
+- Agents may now run one sed or perl in-place change across two or more files named in the command, such as a version bump in two package.json files; a change to a single file still goes through the edit tool.
+
 ## 2026-12-13
 
 - Settings › Sync now carries your omp extensions, such as the tools agents land and ship with, to your other computers. Restart any omp session already open there to load them.

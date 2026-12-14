@@ -267,6 +267,8 @@ describe("script edits", () => {
 			"sed -n 1,40p build.log",
 			"sed 's/a/b/' src/x.ts > /tmp/y",
 			"sed -i '' 's/a/b/' src/*.ts",
+			"sed -i '' 's/\"nuxt\": \"3\"/\"nuxt\": \"4\"/' dev/package.json packages/tests/package.json",
+			"perl -pi -e 's/a/b/' src/x.ts src/y.ts",
 			"find src -name '*.ts' | xargs sed -i '' 's/a/b/'",
 			"rg -l old src | xargs perl -pi -e 's/old/new/'",
 			`python3 -c "open('/tmp/out.txt','w').write('hi')"`,

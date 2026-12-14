@@ -327,7 +327,7 @@ function defaultPort(line: string): Verdict | undefined {
 // --- Script edits -------------------------------------------------------------------------------------------------
 
 const SCRIPT_EDIT_REASON =
-	"Edit an existing file with the `edit` tool, not a script: `edit` checks the change against the file's current lines and keeps its tag current. Read the lines to change first, with `read <file>:N-M` or the grep tool on the text, whose output carries the `[FILE#TAG]` snapshot, then send one `edit` with that tag. When `edit` refuses an anchor, re-read those lines and resend. A script stays for one transform across many files, which a loop, `find`, `xargs`, or a glob shows.";
+	"Edit an existing file with the `edit` tool, not a script: `edit` checks the change against the file's current lines and keeps its tag current. Read the lines to change first, with `read <file>:N-M` or the grep tool on the text, whose output carries the `[FILE#TAG]` snapshot, then send one `edit` with that tag. When `edit` refuses an anchor, re-read those lines and resend. A script stays for one transform across many files, which two or more named files, a loop, `find`, `xargs`, or a glob shows.";
 
 /** Signs that a line applies one transform to many files, which AGENTS.md lets a script do. */
 const BULK = /\b(?:for|while|xargs|find|fd|glob|rglob|os\.walk|forEach|map)\b|\$\(|`|\*/;
@@ -460,7 +460,8 @@ function scriptEdit(line: string, cwd: string | null): Verdict | undefined {
 		const inPlace = name === "sed" ? args.some(a => a === "--in-place" || /^-[a-zA-Z]*i/.test(a)) : name === "perl" ? args.some(a => /^-[lnpaw0-9]*i/.test(a)) : false;
 		if (!inPlace) continue;
 		const { script, files } = editedFiles(name!, args);
-		if (files.length > 0 && files.every(file => SCRATCH.test(file))) continue;
+		// One transform across two or more named files, such as a version bump, is the bulk work a script may do.
+		if (files.length > 0 && files.filter(file => !SCRATCH.test(file)).length !== 1) continue;
 		return { reason: inPlaceReason(name!, args, script, files, dir) };
 	}
 	if (/\bpython3?\b/.test(line)) return scriptRewrite(line);
