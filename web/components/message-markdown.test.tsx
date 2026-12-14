@@ -27,6 +27,9 @@ test("inline and display math render as KaTeX, and a broken formula shows instea
 	expect(html).toContain("katex-display");
 	expect(html).not.toContain("$$");
 	expect(html).toContain("katex-error");
+	const oneLine = renderToStaticMarkup(<MessageMarkdown text={"La formule :\n\n$$P(X = k) = \\frac{e^{-\\lambda}}{k!}$$"} />);
+	expect(oneLine).toContain("katex-display");
+	expect(renderToStaticMarkup(<MessageMarkdown text={"Inline $$x$$ stays inline."} />)).not.toContain("katex-display");
 });
 
 test("service links keep their titles and icons without displaying bare URLs", () => {
