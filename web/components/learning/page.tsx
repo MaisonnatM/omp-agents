@@ -1,5 +1,5 @@
 /** The Learning page: the open track's day, goal, skills, mistakes to review, progress since the first try, and sources; the tracks are its list in the page column. */
-import { IconGraduateCap, IconPlay, IconPlusSmall } from "central-icons";
+import { IconGraduateCap, IconPlay } from "central-icons";
 import { type ReactNode, useState } from "react";
 import { Badge, type BadgeColor } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -13,7 +13,7 @@ import { useDashboardActions } from "../dashboard-context";
 import { PageFrame } from "../list-page";
 import type { CoreData } from "../module-views";
 import { LEARNING_PAGE, type LearningRoute } from "./module";
-import { learningHash, masteryPercent, shownTrack, trackSpan } from "./nav";
+import { masteryPercent, shownTrack, trackSpan } from "./nav";
 import { dailySessionPrompt, WEEK_STEPS } from "./session-prompt";
 import { GoalDialog, TrackDialog } from "./track-dialog";
 
@@ -42,13 +42,12 @@ const FIRST_STEPS = ["D'où tu pars, et où tu veux arriver", "La situation rée
 /** `day`, `YYYY-MM-DD`, as « 14 déc. 2026 ». */
 const frenchDay = (day: string): string => new Date(`${day}T12:00:00`).toLocaleDateString("fr-FR", { day: "numeric", month: "short", year: "numeric" });
 
-type Dialog = { kind: "new" } | { kind: "edit"; track: Track } | { kind: "goal"; track: Track } | null;
+type Dialog = { kind: "edit"; track: Track } | { kind: "goal"; track: Track } | null;
 
 export function LearningPage({ route, core, state, disabled, onChange }: LearningPageProps) {
 	const [dialog, setDialog] = useState<Dialog>(null);
 	const dialogs = (
 		<>
-			{dialog?.kind === "new" && <TrackDialog track={null} disabled={disabled} onChange={onChange} onClose={() => setDialog(null)} onCreated={id => (location.hash = learningHash({ open: id }))} />}
 			{dialog?.kind === "edit" && <TrackDialog track={dialog.track} disabled={disabled} onChange={onChange} onClose={() => setDialog(null)} onCreated={() => {}} />}
 			{dialog?.kind === "goal" && <GoalDialog track={dialog.track} disabled={disabled} onChange={onChange} onClose={() => setDialog(null)} />}
 		</>
@@ -72,19 +71,16 @@ export function LearningPage({ route, core, state, disabled, onChange }: Learnin
 								<IconGraduateCap />
 							</EmptyMedia>
 							<EmptyTitle>Pas encore de parcours</EmptyTitle>
-							<EmptyDescription>Un parcours part d'où tu en es pour aller où tu veux, comme « Surf : passer du niveau 2 au niveau 4 ».</EmptyDescription>
 						</EmptyHeader>
+						<EmptyDescription className="w-full text-left text-pretty">Un parcours part d'où tu en es pour aller où tu veux, comme « Surf : passer du niveau 2 au niveau 4 ».</EmptyDescription>
 						<ol className="flex w-full flex-col gap-2 text-left text-sm">
 							{FIRST_STEPS.map((step, index) => (
 								<li key={step} className="flex items-baseline gap-3">
 									<span className="w-4 shrink-0 text-xs text-muted-foreground tabular-nums">{index + 1}</span>
-									{step}
+									<span className="text-pretty">{step}</span>
 								</li>
 							))}
 						</ol>
-						<Button {...activityControl("learning.track.new")} size="compact" leadingIcon={IconPlusSmall} disabled={disabled} onClick={() => setDialog({ kind: "new" })}>
-							Nouveau parcours
-						</Button>
 					</Empty>
 					{dialogs}
 				</PageFrame>
@@ -97,7 +93,7 @@ export function LearningPage({ route, core, state, disabled, onChange }: Learnin
 				meta={trackSpan(track) || "Apprentissage"}
 				actions={
 					<Button {...activityControl("learning.track.edit")} variant="ghost" size="compact" disabled={disabled} onClick={() => setDialog({ kind: "edit", track })}>
-						Modifier
+						Modifier le parcours
 					</Button>
 				}
 			>
@@ -125,7 +121,7 @@ function Today({ track, core }: { track: Track; core: CoreData }) {
 			<div className="flex items-start justify-between gap-4 @max-xl/learning:flex-col">
 				<div className="flex min-w-0 flex-col gap-1">
 					<p className="text-xs text-muted-foreground">Aujourd'hui · {step ? step.name : "Week-end, libre"}</p>
-					<p className="text-sm font-medium whitespace-pre-wrap">
+					<p className="text-sm font-medium text-pretty whitespace-pre-wrap">
 						{track.next ? track.next.assignment : firstSteps ? "La séance commence par la situation réelle et le premier essai." : "Aucun exercice en attente. La séance en choisit un sur ta dernière erreur."}
 					</p>
 					{track.next && <p className="text-xs text-muted-foreground">Prochain exercice, donné le {frenchDay(track.next.at)}</p>}
@@ -138,7 +134,7 @@ function Today({ track, core }: { track: Track; core: CoreData }) {
 				{WEEK_STEPS.map((each, index) => {
 					const today = index === weekday - 1;
 					return (
-						<li key={each.day} aria-current={today ? "date" : undefined} className={cn("flex min-w-0 flex-col gap-0.5 rounded-md px-2 py-1.5", today ? "bg-background ring-1 ring-border" : "bg-muted/50")}>
+						<li key={each.day} aria-current={today ? "date" : undefined} className={cn("flex min-w-0 flex-col gap-0.5 rounded-md px-2 py-1.5", today && "bg-accent")}>
 							<span className={cn("text-2xs text-muted-foreground", today && "font-medium text-foreground")}>{each.day}</span>
 							<span className={cn("truncate text-xs", !today && "text-muted-foreground")}>{each.name}</span>
 						</li>
@@ -166,14 +162,14 @@ function Section({ title, count, action, children }: { title: string; count?: st
 }
 
 /** What a section says while it holds nothing yet. */
-const Blank = ({ children }: { children: ReactNode }) => <p className="text-sm text-muted-foreground">{children}</p>;
+const Blank = ({ children }: { children: ReactNode }) => <p className="text-sm text-pretty text-muted-foreground">{children}</p>;
 
 /** A label and its text, in a section's list of facts. */
 function Fact({ label, children }: { label: string; children: ReactNode }) {
 	return (
 		<div className="flex flex-col gap-0.5">
 			<dt className="text-xs text-muted-foreground">{label}</dt>
-			<dd className="text-sm whitespace-pre-wrap">{children}</dd>
+			<dd className="text-sm text-pretty whitespace-pre-wrap">{children}</dd>
 		</div>
 	);
 }
@@ -187,7 +183,7 @@ function MistakeRow({ mistake }: { mistake: Mistake }) {
 	return (
 		<li className="flex flex-col gap-2 px-3 py-2.5">
 			<div className="flex items-start justify-between gap-3">
-				<p className="text-sm">« {mistake.said} »</p>
+				<p className="text-sm text-pretty">« {mistake.said} »</p>
 				<Badge size="sm" variant="dot" color={badge.color} className="shrink-0">
 					{badge.label}
 				</Badge>
@@ -196,7 +192,7 @@ function MistakeRow({ mistake }: { mistake: Mistake }) {
 				{mistake.trying && <Fact label="En essayant">{mistake.trying}</Fact>}
 				{mistake.missed && <Fact label="Ce qui manquait">{mistake.missed}</Fact>}
 				{mistake.hint && <Fact label="Plus petit indice">{mistake.hint}</Fact>}
-				{mistake.recheck && <Fact label="À revoir">{mistake.recheck}</Fact>}
+				{mistake.recheck && <Fact label="Exercice de rappel">{mistake.recheck}</Fact>}
 			</dl>
 			<p className="text-xs text-muted-foreground">
 				{frenchDay(mistake.at)} · confiance {mistake.confidence}/5
@@ -212,7 +208,6 @@ function TrackView({ track, core, disabled, onEditGoal }: { track: Track; core: 
 	const queue = mistakes.toReversed().toSorted((a, b) => REVIEW_RANK[a.outcome ?? "none"] - REVIEW_RANK[b.outcome ?? "none"]);
 	const caught = queue.filter(({ outcome }) => outcome === "caught");
 	const toReview = queue.filter(({ outcome }) => outcome !== "caught");
-	const due = toReview.filter(({ outcome }) => outcome !== "hint").length;
 	const percent = masteryPercent(track);
 	const [latest, ...earlier] = tests.toReversed();
 	return (
@@ -241,7 +236,7 @@ function TrackView({ track, core, disabled, onEditGoal }: { track: Track; core: 
 				{skills.length === 0 ? (
 					<Blank>La séance du jour dresse la carte des compétences après le premier essai.</Blank>
 				) : (
-					<ul className="grid grid-cols-2 gap-x-8 gap-y-2.5 @max-2xl/learning:grid-cols-1">
+					<ul className="grid grid-cols-2 gap-x-6 gap-y-2.5 @max-2xl/learning:grid-cols-1">
 						{skills.map(skill => (
 							<li key={skill.name} className="flex min-w-0 flex-col gap-1 text-sm">
 								<span className="flex items-baseline justify-between gap-3">
@@ -260,7 +255,7 @@ function TrackView({ track, core, disabled, onEditGoal }: { track: Track; core: 
 					</ul>
 				)}
 			</Section>
-			<Section title="Erreurs" count={mistakes.length === 0 ? undefined : `${due} à revoir · ${mistakes.length} en tout`}>
+			<Section title="Erreurs" count={mistakes.length === 0 ? undefined : `${toReview.length} à revoir · ${mistakes.length} en tout`}>
 				{mistakes.length === 0 ? (
 					<Blank>Chaque erreur s'écrit ici, avec tes mots, puis revient plus tard sous une autre forme.</Blank>
 				) : (
@@ -276,12 +271,12 @@ function TrackView({ track, core, disabled, onEditGoal }: { track: Track; core: 
 				)}
 			</Section>
 			<Section title="Progrès">
-				<div className="grid grid-cols-2 gap-3 @max-2xl/learning:grid-cols-1">
-					<figure className="flex flex-col gap-1.5 rounded-lg bg-muted/50 p-3">
+				<div className="grid grid-cols-2 gap-x-6 gap-y-3 @max-2xl/learning:grid-cols-1">
+					<figure className="flex flex-col gap-1.5 rounded-lg border border-border p-3">
 						<figcaption className="text-xs text-muted-foreground">Premier essai{firstTry && ` · ${frenchDay(firstTry.at)} · confiance ${firstTry.confidence}/5`}</figcaption>
-						{firstTry ? <blockquote className="text-sm whitespace-pre-wrap">{firstTry.answer}</blockquote> : <Blank>L'examen final se passe le premier jour, avant toute leçon.</Blank>}
+						{firstTry ? <blockquote className="text-sm text-pretty whitespace-pre-wrap">{firstTry.answer}</blockquote> : <Blank>L'examen final se passe le premier jour, avant toute leçon.</Blank>}
 					</figure>
-					<figure className="flex flex-col gap-1.5 rounded-lg bg-muted/50 p-3">
+					<figure className="flex flex-col gap-1.5 rounded-lg border border-border p-3">
 						<figcaption className="text-xs text-muted-foreground">Dernier test sans IA{latest && ` · ${frenchDay(latest.at)}`}</figcaption>
 						{latest ? (
 							<>

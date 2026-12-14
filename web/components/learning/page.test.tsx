@@ -15,10 +15,10 @@ const render = (state: LearningState | null, open: string | null = null): string
 		</DashboardActionsContext.Provider>,
 	);
 
-test("with no track, the page offers to make one", () => {
+test("with no track, the page explains a track's first steps", () => {
 	const html = render({ tracks: [] });
 	expect(html).toContain("Pas encore de parcours");
-	expect(html).toContain("Nouveau parcours");
+	expect(html).toContain("L&#x27;examen final, le premier jour, avant toute leçon");
 });
 
 test("the open track shows its sections and its mistakes with their outcome, and not the other tracks", () => {
@@ -41,7 +41,7 @@ test("mistakes queue those to review first, then those caught with a hint, and f
 	expect(at("neuve")).toBeLessThan(at("indice"));
 	expect(at("indice")).toBeLessThan(html.indexOf("<details"));
 	expect(html.indexOf("<details")).toBeLessThan(at("seul"));
-	expect(html).toContain("2 à revoir · 4 en tout");
+	expect(html).toContain("3 à revoir · 4 en tout");
 });
 
 test("an unknown track opens the first one not archived, its whole title in the header", () => {
