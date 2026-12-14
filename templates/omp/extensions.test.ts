@@ -746,14 +746,14 @@ describe("ship_stage review gates", () => {
 	test("each call naming a stage appends a trace line with what the session spent since the previous one", () => {
 		const env = quotaConfig();
 		exercise("ship", {
-			runs: [{ stage: "live", pr: 7, repo: "owner/name", output: before.live }, { ...fixCi, count: 2 }, {}],
+			runs: [{ stage: "live", pr: 7, repo: "owner/name", output: before.live }, fixCi, {}],
 			usage: [{ totalTokens: 100, cost: 0.5 }, { totalTokens: 250, cost: 1.25 }],
 			cwd: checkout(), response: failing,
 		}, env);
 		const lines = readFileSync(join(env.XDG_CONFIG_HOME!, "omp-agents/ship-trace.jsonl"), "utf8").trim().split("\n").map(line => JSON.parse(line));
 		expect(lines.map(({ ts, ...line }) => (expect(Date.parse(ts)).not.toBeNaN(), line))).toEqual([
 			{ session: "session", repo: "owner/name", pr: 7, stage: "live", tokens: 100, cost: 0.5, checks: "fail", recorded: true, output: before.live, fastPath: false },
-			{ session: "session", repo: "owner/name", pr: 7, stage: "fix_ci", tokens: 150, cost: 0.75, round: 1, checks: "fail", recorded: true, fastPath: false },
+			{ session: "session", repo: "owner/name", pr: 7, stage: "fix_ci", tokens: 150, cost: 0.75, round: 1, defects: [], checks: "fail", recorded: true, fastPath: false },
 		]);
 	});
 
@@ -781,7 +781,7 @@ describe("ship_stage review gates", () => {
 		const dir = checkout();
 		writeFileSync(join(dir, ".omp/ci-local.json"), JSON.stringify({ "^lint$": ["bun run lint", "bun run typecheck"], review: "never" }));
 		const nodes = [{ name: "lint", status: "COMPLETED", conclusion: "FAILURE" }, { name: "human-review", status: "COMPLETED", conclusion: "FAILURE" }];
-		const recorded = exercise("ship", { runs: [{ ...fixCi, count: 1 }], cwd: dir, response: prRead(THERMONUCLEAR_BOX, "README.md", false, { state: "FAILURE", contexts: { totalCount: 2, nodes } }) }).entries.findLast(entry => entry.customType === "omp-ship.state")!.data as object;
+		const recorded = exercise("ship", { runs: [fixCi], cwd: dir, response: prRead(THERMONUCLEAR_BOX, "README.md", false, { state: "FAILURE", contexts: { totalCount: 2, nodes } }) }).entries.findLast(entry => entry.customType === "omp-ship.state")!.data as object;
 		expect(recorded).toMatchObject({ work: "fix_ci", failingChecks: ["lint"] });
 		const push = (runs: string[]) => exercise("ship", { command: "git push origin feature", cwd: dir, entries: session("fix_ci", runs, recorded) }).result;
 		expect(push(["edit", "bash"])?.reason).toContain("`bun run lint`, `bun run typecheck` did not pass");

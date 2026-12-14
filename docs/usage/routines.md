@@ -67,7 +67,7 @@
 - Once a day, and as it starts, the dashboard that runs the routines checks the runs of the last day and raises one notification, under **Routines** in [Notifications](notifications.md), for the runs that errored.
   A run errored when it hit an error, its command failed, its session could not start, or its session ended on a provider's error.
   A run that was short, late, or ended with no reply raises no notification.
-- The dashboard adds three routines of its own, each once, each paused until you turn it on, and each in the omp-agents checkout's Workspace.
+- The dashboard adds four routines of its own, each once, each paused until you turn it on, and each in the omp-agents checkout's Workspace.
 - **Friday routine receipt** runs on Fridays at 17:00 once on.
   It reads the week's runs and their cost from `routines.json` and replies with one table: each routine's runs, useful runs (not skipped or failed), tokens, cost, and a verdict to keep it, slow it down, or retire it. It changes no routine.
 - **Weekly harness review** is paused; turn it on to run it on Mondays at 9:00.
@@ -77,6 +77,11 @@
   It saves those five as replay tasks, and its reply, in `~/.cache/omp-harness-review/`, and ends with the command that replays them on the worker model once the change lands.
   It edits no repository and writes nothing outside that folder.
   If you delete it, it does not come back.
+- **Weekly blameless retro** is paused; turn it on to run it on Fridays at 16:00.
+  It reads the last week of sessions in every repository, `ship-trace.jsonl`, the failed merges, and the failed routine runs, and assigns each failure to the layer of the harness that caused it: the request or skill, the context, a tool, a gate, the stage loop, the orchestration of sessions, or, only when all of those held, the model.
+  It labels each refusal of the week as a true or a false rejection and gives each gate's false-rejection rate.
+  It then replies with one numbered proposal, one fix per cause, each a memory, a lint rule, or a gate, and each with its regression cases for gate-eval, the labeled past calls `bun scripts/gate-eval/run.ts` scores.
+  It changes nothing by itself and writes only its report, in `~/.cache/omp-harness-retro/`, which the next week's retro reads to say whether the applied fixes held; pick a suggestion such as **Go all** or **Do 1 and 3**, and the session applies and lands those items.
 - **Nightly memory dreaming** is paused; turn it on to run it every night at 3:00.
   It reads the Workspace repository's project memory, the one the Memory page shows, and that repository's sessions of the last day.
   It then replies with one numbered proposal: memories to merge, memories to delete or rewrite because they are stale or contradicted, with the evidence, and new decisions, facts, and lessons from the day.

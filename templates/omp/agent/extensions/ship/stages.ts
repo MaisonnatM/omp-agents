@@ -146,7 +146,7 @@ export const NEXT: Record<Stage, string> = {
 	].join(" "),
 	live: [
 		"Work the first need below, in this order: rebase, reply_needed, fix_comments, fix_ci. Stop when the forge reports merge-ready or while waiting for review. Never merge without an explicit request.",
-		"Record ship_stage({stage: 'rebase'}) before rebasing the owned branch, ship_stage({stage: 'reply_needed'}) when a person started an unresolved thread or requested changes, ship_stage({stage: 'fix_comments', count: <open bot threads>}) before addressing the threads a bot started, and ship_stage({stage: 'fix_ci', count: <failing checks>}) before fixing a CI failure; each count is what that round starts with.",
+		"Record ship_stage({stage: 'rebase'}) before rebasing the owned branch, ship_stage({stage: 'reply_needed'}) when a person started an unresolved thread or requested changes, ship_stage({stage: 'fix_comments'}) before addressing the threads a bot started, and ship_stage({stage: 'fix_ci'}) before fixing a CI failure; ship reads from GitHub the defects each round starts with, and calls the fix stalled when one survives two rounds in a row.",
 		"GitHub's thread data decides which work a thread is: its first comment's author is a bot account, such as Cursor Bugbot, or a person.",
 		"When the reviewer asked for a change, post the approved reply once the change is pushed, then ask that reviewer to review again with `gh pr edit <N> --add-reviewer <login>`.",
 		"Each push moves the head, so after a fix_comments round Bugbot reviews the PR again, and the round counts as done only once it has and no bot thread is open.",
@@ -210,6 +210,8 @@ export interface PrStatus {
 	checks: "pass" | "fail" | "pending" | "none";
 	/** The names of the failing checks, apart from review gates; a status recorded before it was read has none. */
 	failing?: string[];
+	/** Each unresolved bot thread's file and first comment's first line, the fingerprint a stalled fix_comments repeats; a status recorded before it was read has none. */
+	botDefects?: string[];
 	reviews: Reviews;
 	/** The PR's head commit. */
 	head: string;

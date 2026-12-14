@@ -10,6 +10,7 @@ import { join } from "node:path";
 import { checkBash, checkRead } from "../../templates/omp/agent/extensions/bash-guard/rules";
 import { located } from "../../templates/omp/agent/extensions/shell/commands";
 import { untrustedFetch } from "../../templates/omp/agent/extensions/untrusted-reader/rules";
+import { RULES } from "../lint/rules";
 
 type Stage = string;
 type ToolRun = { name: string; input: Record<string, unknown>; ok: boolean };
@@ -46,13 +47,13 @@ function branchOf(runs: Run[]): object[] {
 
 export interface Case {
 	id: string;
-	gate: "bash-guard" | "untrusted-reader" | "ship";
-	/** The rule the case exercises: `secret`, `hooks`, `port`, `kill`, `push` for bash-guard, `gh` for the reader, `draft`, `verify`, or `unseen` for ship. */
+	gate: "bash-guard" | "untrusted-reader" | "ship" | "lint";
+	/** The rule the case exercises: `secret`, `hooks`, `port`, `kill`, `push` for bash-guard, `gh` for the reader, `draft`, `verify`, or `unseen` for ship, a rule id of `scripts/lint/rules.ts` for lint. */
 	rule: string;
-	tool: "bash" | "read" | "ship_stage";
-	/** For `unseen`: the session's tool calls, the files the branch changes, and the repository's `.omp/ui-paths`. */
-	input: { command?: string; path?: string; stage?: Stage; runs?: Run[]; changed?: string[]; uiPaths?: string };
-	/** `block` for bash-guard and ship, `nudge` for the reader; `allow` when the gate should stay silent. */
+	tool: "bash" | "read" | "ship_stage" | "write";
+	/** For `unseen`: the session's tool calls, the files the branch changes, and the repository's `.omp/ui-paths`. For lint: the file's `path` and the `content` written to it. */
+	input: { command?: string; path?: string; content?: string; stage?: Stage; runs?: Run[]; changed?: string[]; uiPaths?: string };
+	/** `block` for bash-guard, ship, and lint, `nudge` for the reader; `allow` when the gate should stay silent. */
 	expected: "allow" | "block" | "nudge";
 	why: string;
 	source: string;
@@ -67,6 +68,8 @@ export interface GateScore {
 	precision: number;
 	recall: number;
 	accuracy: number;
+	/** The share of the calls labeled `allow` that the gate blocked or nudged. */
+	falseRejection: number;
 }
 
 export interface Mismatch {
@@ -83,6 +86,13 @@ function verdict(c: Case, repo: string): { fired: boolean; detail: string } {
 	if (c.gate === "bash-guard") {
 		const v = c.tool === "read" ? checkRead(c.input.path ?? "") : checkBash((c.input.command ?? "").replaceAll("{repo}", repo), repo);
 		return { fired: v !== undefined, detail: v?.reason ?? "" };
+	}
+	if (c.gate === "lint") {
+		const rule = RULES.find(r => r.id === c.rule);
+		if (!rule) throw new Error(`gate-eval case ${c.id} names ${c.rule}, which is no rule in scripts/lint/rules.ts`);
+		const path = c.input.path ?? "";
+		const found = rule.appliesTo(path) ? rule.check(c.input.content ?? "", path) : [];
+		return { fired: found.length > 0, detail: found.map(f => `line ${f.line}: ${f.message}`).join("; ") };
 	}
 	if (c.gate === "untrusted-reader") {
 		const fetch = untrustedFetch(c.input.command ?? "");
@@ -115,7 +125,7 @@ export function evaluate(cases: Case[]): { scores: GateScore[]; mismatches: Mism
 		for (const c of cases) {
 			const { fired, detail } = verdict(c, repo);
 			const positive = c.expected !== "allow";
-			const s = tallies.get(c.gate) ?? { gate: c.gate, cases: 0, truePositives: 0, falsePositives: 0, falseNegatives: 0, precision: 0, recall: 0, accuracy: 0 };
+			const s = tallies.get(c.gate) ?? { gate: c.gate, cases: 0, truePositives: 0, falsePositives: 0, falseNegatives: 0, precision: 0, recall: 0, accuracy: 0, falseRejection: 0 };
 			s.cases++;
 			if (fired && positive) s.truePositives++;
 			if (fired && !positive) s.falsePositives++;
@@ -125,11 +135,13 @@ export function evaluate(cases: Case[]): { scores: GateScore[]; mismatches: Mism
 		}
 		const scores = [...tallies.values()].map(s => {
 			const wrong = s.falsePositives + s.falseNegatives;
+			const allowed = s.cases - s.truePositives - s.falseNegatives;
 			return {
 				...s,
 				precision: s.truePositives + s.falsePositives === 0 ? 1 : s.truePositives / (s.truePositives + s.falsePositives),
 				recall: s.truePositives + s.falseNegatives === 0 ? 1 : s.truePositives / (s.truePositives + s.falseNegatives),
 				accuracy: (s.cases - wrong) / s.cases,
+				falseRejection: allowed === 0 ? 0 : s.falsePositives / allowed,
 			};
 		});
 		return { scores, mismatches };
@@ -141,8 +153,8 @@ export function evaluate(cases: Case[]): { scores: GateScore[]; mismatches: Mism
 if (import.meta.main) {
 	const { scores, mismatches } = evaluate(await loadCases());
 	const pct = (n: number) => `${(n * 100).toFixed(0)}%`.padStart(5);
-	console.log("gate              cases  precision  recall  accuracy");
-	for (const s of scores) console.log(`${s.gate.padEnd(17)} ${String(s.cases).padStart(5)}  ${pct(s.precision).padStart(9)}  ${pct(s.recall).padStart(6)}  ${pct(s.accuracy).padStart(8)}`);
+	console.log("gate              cases  precision  recall  accuracy  false-rejection");
+	for (const s of scores) console.log(`${s.gate.padEnd(17)} ${String(s.cases).padStart(5)}  ${pct(s.precision).padStart(9)}  ${pct(s.recall).padStart(6)}  ${pct(s.accuracy).padStart(8)}  ${pct(s.falseRejection).padStart(15)}`);
 	console.log(`\n${mismatches.length} mismatch${mismatches.length === 1 ? "" : "es"}`);
 	for (const m of mismatches) console.log(`- ${m.id} (${m.gate}): expected ${m.expected}, got ${m.actual}. ${m.why}${m.detail ? `\n  gate said: ${m.detail.slice(0, 240)}` : ""}`);
 }

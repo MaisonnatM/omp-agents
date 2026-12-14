@@ -238,6 +238,12 @@ _Avoid_: Hook URL, callback
 One message to a session, or one new session's start, that waits for a time.
 _Avoid_: Delayed message, routine
 
+**Retro**:
+The weekly built-in routine that reads the week's sessions and ship trace, assigns each failure to the layer of the harness that caused it, and proposes one fix per cause: a memory, a lint rule, or a gate, each with its regression case in gate-eval.
+It is blameless: it names a layer, never a model, an agent, or a person, and changes nothing until the user picks fixes.
+The weekly harness review is a different routine: it proposes one change and replays past failures against it.
+_Avoid_: postmortem, incident review
+
 **Memory dreaming**:
 The built-in routine **Nightly memory dreaming**: each night it reads a repository's project memory and its last day of sessions, and proposes numbered merges, deletions, rewrites, and new memories, which it applies only once you pick them.
 _Avoid_: Memory cleanup, consolidation, memory review

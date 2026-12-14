@@ -66,11 +66,11 @@ export default function ship(pi: ExtensionAPI) {
 	const prStatusSchema = z.object({
 		state: z.enum(["OPEN", "MERGED", "CLOSED"]), draft: z.boolean(), conflicts: z.boolean(), behind: z.boolean(),
 		botThreads: z.number().int(), humanThreads: z.number().int(), moreThreads: z.boolean(), changesRequested: z.boolean(), approved: z.boolean(),
-		checks: z.enum(["pass", "fail", "pending", "none"]), failing: z.array(z.string()).optional(),
+		checks: z.enum(["pass", "fail", "pending", "none"]), failing: z.array(z.string()).optional(), botDefects: z.array(z.string()).optional(),
 		reviews: z.object(byReview(() => z.object({ needed: z.boolean(), done: z.boolean(), fastPath: z.literal(true).optional() }))),
 		head: z.string(), bugbot: z.enum(["none", "pending", "reviewed"]),
 	});
-	const fixRoundsSchema = z.object({ rounds: z.number().int(), counts: z.array(z.number()) });
+	const fixRoundsSchema = z.object({ rounds: z.number().int(), defects: z.array(z.array(z.string())) });
 	// omp's zod reports a failed check as "must be <message>" and uses a field's description as that message, so the checked fields carry no description of their own.
 	const filled = z.string().regex(/\S/, "non-empty");
 	const contractSchema = z.object({
@@ -418,7 +418,6 @@ export default function ship(pi: ExtensionAPI) {
 		pr: z.number().int().optional().describe("Pull request number"),
 		repo: z.string().optional().describe("owner/name; resolved from the cwd when omitted"),
 		note: z.string().optional().describe("One-line status note; empty string clears it"),
-		count: z.number().int().min(0).optional().describe("With fix_ci or fix_comments: how many checks fail, or review comments are open, as this round starts"),
 		moreRounds: z.boolean().optional().describe("With fix_ci or fix_comments: the user approved more rounds after ship_stage stopped the fix; starts its rounds over"),
 		contract: contractSchema.optional().describe("At the plan stage, required before implement, replacing any earlier one: goal, one sentence; constraints, rules the change keeps, naming `test-change: <reason>` to change an existing test and `scope-change: <reason>` to change files outside files_to_change; files_to_change, repository-relative paths or globs; test_first, the test path written and committed before the code, which a bug fix needs, or null; done_when, at least one check that shows the change done; source, the run's Linear issue identifier the contract was drafted from, required when the run has an issue, or null"),
 		rejected: filled.optional().describe("One approach a reviewer or the user rejected, with why; added to the run's rejected list"),
@@ -427,10 +426,10 @@ export default function ship(pi: ExtensionAPI) {
 		stop: z.boolean().optional().describe("End the workflow in this session, as when the user says 'no ship'"),
 		autopilot: z.boolean().optional().describe("true when the user asks ship to run the reviews, apply their recommended fixes, add browser proof, put the PR live, and merge once green without asking at each step; false turns it off"),
 	});
-	type ToolParams = { stage?: Stage | LiveWork; issue?: string; pr?: number; repo?: string; note?: string; count?: number; moreRounds?: boolean; contract?: Contract; rejected?: string; output?: StageOutputs; posted?: { kind: Post["kind"]; pr?: number; ref: string }; stop?: boolean; autopilot?: boolean };
+	type ToolParams = { stage?: Stage | LiveWork; issue?: string; pr?: number; repo?: string; note?: string; moreRounds?: boolean; contract?: Contract; rejected?: string; output?: StageOutputs; posted?: { kind: Post["kind"]; pr?: number; ref: string }; stop?: boolean; autopilot?: boolean };
 	type ToolResult = { content: { type: "text"; text: string }[]; isError?: boolean; details?: unknown };
 	/** What a call did with the stage it named, for its trace line. */
-	type Outcome = { recorded: boolean; round?: number };
+	type Outcome = { recorded: boolean; round?: number; defects?: string[] };
 	/** The `ship_stage` call under way, which the next one waits for. */
 	let calls: Promise<unknown> = Promise.resolve();
 	pi.registerTool({
@@ -445,7 +444,7 @@ export default function ship(pi: ExtensionAPI) {
 			"Call with no stage to read the current stage, the PR's live needs from GitHub, and the next action.",
 			"Call with stop: true when the user says 'no ship'; the widget, the gates, and the dashboard's Ship card then drop the run.",
 			"Where Cursor's app runs on the PR, ship comments `bugbot run` on a draft whose head commit Bugbot has not reviewed, once per head, ready_gate waits up to 15 minutes for Bugbot to review the PR's head commit, and ready_gate and `gh pr ready` are refused while Bugbot has not reviewed it or a thread a bot started is unresolved.",
-			`fix_ci and fix_comments run in rounds per PR: pass count each round; after ${FIX_BUDGET} rounds, or when count did not shrink for ${STALL_ROUNDS} rounds in a row, the round is refused until the user approves moreRounds. fix_ci records the names of the PR's failing checks; during its round, git push is blocked until every local command the repository's .omp/ci-local.json maps those checks to exits 0 after the last edit, write, or task call, or, with no mapping, until any test, typecheck, or lint bash command does.`,
+			`fix_ci and fix_comments run in rounds per PR, and ship reads the defects each round starts with from GitHub: the failing checks' names, or each unresolved bot thread's file and first line; after ${FIX_BUDGET} rounds, or when one defect survived ${STALL_ROUNDS} rounds in a row, the round is refused until the user approves moreRounds. fix_ci records the names of the PR's failing checks; during its round, git push is blocked until every local command the repository's .omp/ci-local.json maps those checks to exits 0 after the last edit, write, or task call, or, with no mapping, until any test, typecheck, or lint bash command does.`,
 			"Pass contract at the plan stage: implement is refused without one. Pass rejected for each approach a reviewer or the user rejects. Both show on every read and come back after a compaction or a resume.",
 			"draft_pr and ready_gate are refused until a test, typecheck, or lint bash command exits 0 in this session after the last edit, write, or task call, and while the branch changes a file outside the contract's files_to_change other than a lockfile or generated file, unless a constraint names scope-change; with a contract's test_first, draft_pr is also refused until a branch commit changing only that test comes before the first commit changing code. These branch checks read the checkout that passing command ran in, from its cd or bash cwd. A call in the same batch as a check is refused too: wait for the check's result, then record the stage.",
 			"draft_pr, ready_gate, and `gh pr ready` are also refused while the branch changes a file `.omp/ui-paths` matches and no screenshot tool call, `read` of a png, jpg, webp, or gif image, or bash run of `browse.ts` succeeded in this session after the last edit, write, or task call that named such a file; `bun scripts/browse.ts <url>` and a `read` of its screenshot lift it.",
@@ -479,6 +478,7 @@ export default function ship(pi: ExtensionAPI) {
 					tokens: usageMark.tokens - since.tokens,
 					cost: usageMark.cost - since.cost,
 					round: outcome.round,
+					defects: outcome.defects,
 					checks: state?.prStatus?.checks,
 					recorded: outcome.recorded,
 					refusal: outcome.recorded ? undefined : result.content[0]?.text,
@@ -509,7 +509,7 @@ export default function ship(pi: ExtensionAPI) {
 
 	/** One `ship_stage` call, recording into `outcome` whether it recorded the stage it named and which fix round it started. */
 	async function stageCall(params: ToolParams, ctx: ExtensionContext, outcome: Outcome, signal?: AbortSignal): Promise<ToolResult> {
-		const { stage, issue, note, count, moreRounds, contract, rejected, output, posted, stop, autopilot } = params;
+		const { stage, issue, note, moreRounds, contract, rejected, output, posted, stop, autopilot } = params;
 		const opened = output?.draft_pr && prOfUrl(output.draft_pr.url);
 		// A draft PR's output names the PR, so the call need not name it again.
 		const pr = params.pr ?? opened?.pr;
@@ -626,8 +626,10 @@ export default function ship(pi: ExtensionAPI) {
 					const { [stage]: _restarted, ...others } = fixes;
 					fixes = others;
 				}
-				const next = startFix(fixes, stage, count);
+				const defects = stage === "fix_ci" ? state?.prStatus?.failing : state?.prStatus?.botDefects;
+				const next = startFix(fixes, stage, defects);
 				outcome.round = next.round;
+				outcome.defects = defects;
 				if ("refusal" in next) return { content: [{ type: "text" as const, text: next.refusal }], isError: true };
 				fixes = next.fixes;
 			}
