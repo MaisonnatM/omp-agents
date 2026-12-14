@@ -4,6 +4,7 @@ Each update to omp-agents adds a few lines here, newest first, in everyday words
 The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-12-14
+- The usage menu lists each provider's accounts in the order Settings › Providers sets, the one omp tries first at the top.
 - A question card now frames its answers in a bordered box set a little further from the question, and no longer shows "(Recommended)" twice when the agent already wrote it.
 
 - Agents shipping a pull request no longer rerun the tests after writing the pull request's description to a scratch file, stopping a background job, or running a review agent that only reads: those steps change no file, so the passing tests still count.

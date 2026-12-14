@@ -338,14 +338,14 @@ describe("parsePlanUsage routing", () => {
 		const account = (provider: string, email: string, policy?: unknown) => ({ provider, limits: [limit("5 hours", "5h", { remainingFraction: 0.5 })], metadata: { email }, policy });
 		const stdout = JSON.stringify({
 			reports: [
-				account("anthropic", "second@example.com", { priority: 2, state: "eligible" }),
+				account("anthropic", "second@example.com", { priority: 1, state: "eligible" }),
 				account("openai-codex", "codex@example.com"),
-				account("anthropic", "first@example.com", { priority: 1, state: "exhausted" }),
+				account("anthropic", "first@example.com", { priority: 2, state: "exhausted" }),
 			],
 		});
 		expect(parsePlanUsage(stdout).map(plan => [plan.account, plan.routing])).toEqual([
-			["first@example.com", { priority: 1, state: "exhausted" }],
-			["second@example.com", { priority: 2, state: "eligible" }],
+			["first@example.com", { priority: 2, state: "exhausted" }],
+			["second@example.com", { priority: 1, state: "eligible" }],
 			["codex@example.com", undefined],
 		]);
 	});
