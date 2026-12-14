@@ -28,7 +28,7 @@
   The transcript leaves the block out of the reply, and so does its copy button; the chat lists the prompts as ↳ rows right under the reply while nothing else waits on you: no turn runs and no question is open.
   Their keys work from the composer while its draft is empty.
   Press a prompt's number to send it at once.
-  A prompt that merges, lands, or puts a pull request live waits for a second press when the reply has a **Not verified:** line, and shows that line under the list first.
+  A prompt that merges, lands, or puts a pull request live waits for a second press when the reply has a **Not verified:** line.
   ↓ moves a highlight into the list and ↑ back out; Enter sends the highlighted prompt, Tab puts it in the composer to edit first, and Esc drops the highlight.
   A click puts it in the composer to edit and send yourself.
   Hovering or highlighting a prompt shows its number key; a marked prompt keeps its number shown, filled.

@@ -254,11 +254,6 @@ export function useSuggestions({ prompts, draft, unverified, onSend, onFill }: S
 					onPick={mark => (mark ? toggleMark(text) : take(index, onFill))}
 				/>
 			))}
-			{armed !== null && (
-				<p role="status" className="px-3 py-1.5 text-sm text-foreground/70">
-					Not verified: {unverified} Press again to send anyway.
-				</p>
-			)}
 		</motion.div>
 	);
 	return {
