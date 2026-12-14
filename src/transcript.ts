@@ -16,7 +16,7 @@ import { isPrompt, type Item, type PromptItem, promptAuthor, splitSuggestions } 
 
 type Json = Record<string, unknown>;
 type ToolItem = Extract<Item, { kind: "tool" }>;
-type ToolResult = Partial<Pick<ToolItem, "input" | "output" | "images" | "artifact">>;
+type ToolResult = Partial<Pick<ToolItem, "input" | "inputLanguage" | "output" | "images" | "artifact">>;
 
 /** `{ [key]: value }`, or nothing when `value` is absent, so a merge keeps what an earlier event set. */
 const field = <K extends string, V>(key: K, value: V | undefined): { [P in K]?: V } => (value === undefined ? {} : ({ [key]: value } as { [P in K]: V }));
@@ -235,7 +235,7 @@ export class Transcript {
 			case "message_end":
 				return this.#applyLive(message, false);
 			case "tool_execution_start":
-				return this.#upsertLiveTool(str(event.toolCallId), str(event.toolName), toolSummary(event.args, event.intent), "running", field("input", argsPreview(event.args)));
+				return this.#upsertLiveTool(str(event.toolCallId), str(event.toolName), toolSummary(event.args, event.intent), "running", argsPreview(str(event.toolName), event.args));
 			case "tool_execution_end":
 				return this.#upsertLiveTool(str(event.toolCallId), str(event.toolName), undefined, event.isError ? "error" : "ok", {
 					...field("output", isObject(event.result) ? preview(textOf(event.result.content)) : undefined),
@@ -345,7 +345,7 @@ export class Transcript {
 			} else if (block.type === "thinking" && typeof block.thinking === "string" && block.thinking) {
 				changed.push(...this.#upsert({ id: `${key}:${index}`, kind: "thinking", text: block.thinking, streaming }));
 			} else if (block.type === "toolCall") {
-				changed.push(...this.#upsertTool(str(block.id), str(block.name), toolSummary(block.arguments, block.intent), undefined, field("input", argsPreview(block.arguments))));
+				changed.push(...this.#upsertTool(str(block.id), str(block.name), toolSummary(block.arguments, block.intent), undefined, argsPreview(str(block.name), block.arguments)));
 			}
 		});
 		if (!streaming && (message.stopReason === "error" || message.stopReason === "aborted")) {
