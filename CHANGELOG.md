@@ -6,7 +6,7 @@ The dashboard shows the same lines in Settings › What's new.
 ## 2026-12-14
 - Clicking a Calendar event now opens a card with its time and details, and a button to open its session, routine, or scheduled send.
 - Clicking a "2 routines" event on the Calendar shows that day's routines in the side panel.
-- A bash call's hover card now shows its command as colored shell code, and an eval call's its code colored as Python or JavaScript, instead of JSON.
+- Tool calls in a session no longer show a card with their arguments and result on hover.
 - On the Calendar, routines that run at the same minute show as one event, such as "2 routines", with their names in the day's panel.
 - Prices such as "$5 and $10" in a session's messages stay plain text instead of turning into a math formula.
 - You can delete a track on Apprentissage: open Modifier, press Supprimer, then confirm.
