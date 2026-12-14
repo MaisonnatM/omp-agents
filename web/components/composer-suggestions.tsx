@@ -1,5 +1,4 @@
 /** The suggested next prompts under a reply in the chat. Under the last one, a key in the composer or a click sends or fills them in, alone, several marked together, or all at once; under an earlier one, a click forks the session there. */
-import { IconExclamationCircle } from "central-icons";
 import { motion } from "framer-motion";
 import { type FocusEventHandler, type KeyboardEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { FluidHoverHighlight } from "@/components/ui/fluid-hover-highlight";
@@ -241,15 +240,6 @@ export function useSuggestions({ prompts, draft, unverified, onSend, onFill }: S
 			// The rows start below the reply's text, never over its last block, and keep a gap between their borders.
 			className="relative mt-1 flex flex-col gap-1.5"
 		>
-			{armed !== null && (
-				<p
-					role="status"
-					className="mb-2 flex items-center gap-2 rounded-lg border border-border bg-muted/40 px-3 py-2 text-sm text-muted-foreground"
-				>
-					<IconExclamationCircle className="size-4 shrink-0" aria-hidden />
-					Press again to send anyway.
-				</p>
-			)}
 			<FluidHoverHighlight hover={hover} className={shape.bg} />
 			{prompts.map((text, index) => (
 				<SuggestionRow
