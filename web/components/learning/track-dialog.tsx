@@ -1,0 +1,130 @@
+/** The Learning page's dialogs: a track's title, start, and target, and its goal; both read as French. */
+import { type KeyboardEvent, type ReactNode, useId, useRef, useState } from "react";
+import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
+import { errorText } from "../../../src/json";
+import { type LearningChange, type LearningGoal, newTrack, type Track } from "../../../src/shared/learning";
+import { ERROR_TEXT, FormDialog, FormDialogHeader, isSubmitChord } from "../form-dialog";
+import { FIELD, TEXT_AREA } from "../form-field";
+
+type OnChange = (changes: LearningChange[]) => Promise<void>;
+
+/** A dialog with a French close button and Annuler and Enregistrer; `save` gives the changes to send, or why it cannot, and `onSaved` runs once they are saved. */
+function LearningDialog({ title, disabled, onClose, onChange, save, onSaved = onClose, children }: { title: string; disabled: boolean; onClose: () => void; onChange: OnChange; save: () => LearningChange[] | string; onSaved?: () => void; children: ReactNode }) {
+	const [saving, setSaving] = useState(false);
+	const [error, setError] = useState<string | null>(null);
+	const submit = () => {
+		const changes = save();
+		if (typeof changes === "string") {
+			setError(changes);
+			return;
+		}
+		setSaving(true);
+		onChange(changes).then(onSaved, (err: unknown) => {
+			setSaving(false);
+			setError(errorText(err));
+		});
+	};
+	const onKeyDown = (event: KeyboardEvent) => {
+		if (!isSubmitChord(event) || disabled || saving) return;
+		event.preventDefault();
+		submit();
+	};
+	return (
+		<FormDialog busy={saving} onClose={onClose} className="top-[10%] w-[min(34rem,calc(100vw-2rem))]" onKeyDown={onKeyDown}>
+			{/* The dialog renders in a portal, outside the page's `lang`. */}
+			<div lang="fr" className="flex flex-1 flex-col">
+				<FormDialogHeader title={title} busy={saving} closeLabel="Fermer" />
+				<div className="flex flex-col gap-4 px-5 pt-1 pb-4">
+					{children}
+					{error !== null && (
+						<p role="alert" className={ERROR_TEXT}>
+							{error}
+						</p>
+					)}
+				</div>
+				<div className="flex items-center justify-end gap-3 border-t border-border px-4 py-3">
+					<Button variant="tertiary" size="compact" disabled={saving} onClick={onClose}>
+						Annuler
+					</Button>
+					<Button size="compact" loading={saving} disabled={disabled || saving} onClick={submit}>
+						Enregistrer
+					</Button>
+				</div>
+			</div>
+		</FormDialog>
+	);
+}
+
+/** A labeled one-line field. */
+function Line({ label, value, onChange, placeholder, autoFocus = false }: { label: string; value: string; onChange: (value: string) => void; placeholder?: string; autoFocus?: boolean }) {
+	return (
+		<label className="flex flex-col gap-1.5 text-sm font-medium">
+			{label}
+			<input className={cn(FIELD, "font-normal")} autoFocus={autoFocus} value={value} placeholder={placeholder} onChange={event => onChange(event.target.value)} />
+		</label>
+	);
+}
+
+/** A labeled text area. */
+function Area({ label, value, onChange, placeholder }: { label: string; value: string; onChange: (value: string) => void; placeholder?: string }) {
+	const id = useId();
+	return (
+		<div className="flex flex-col gap-1.5">
+			<label htmlFor={id} className="text-sm font-medium">
+				{label}
+			</label>
+			<textarea id={id} className={cn(TEXT_AREA, "min-h-16")} value={value} placeholder={placeholder} onChange={event => onChange(event.target.value)} />
+		</div>
+	);
+}
+
+/** Makes a new track, or edits `track`'s title, start, target, and whether it is archived; `onCreated` gets a new track's id. */
+export function TrackDialog({ track, disabled, onChange, onClose, onCreated }: { track: Track | null; disabled: boolean; onChange: OnChange; onClose: () => void; onCreated: (id: string) => void }) {
+	const [title, setTitle] = useState(track?.title ?? "");
+	const [start, setStart] = useState(track?.start ?? "");
+	const [target, setTarget] = useState(track?.target ?? "");
+	const [archived, setArchived] = useState(track?.archived ?? false);
+	const created = useRef<string | null>(null);
+	const save = (): LearningChange[] | string => {
+		if (title.trim() === "") return "Donne un titre au parcours.";
+		const fields = { title: title.trim(), start: start.trim(), target: target.trim() };
+		if (track) return [{ op: "edit-track", trackId: track.id, ...fields, archived }];
+		const id = crypto.randomUUID();
+		created.current = id;
+		return [{ op: "add-track", track: newTrack(id, fields.title, fields.start, fields.target, new Date().toISOString()) }];
+	};
+	return (
+		<LearningDialog title={track ? "Modifier le parcours" : "Nouveau parcours"} disabled={disabled} onClose={onClose} onChange={onChange} save={save} onSaved={() => {
+				if (created.current !== null) onCreated(created.current);
+				onClose();
+			}}>
+			<Line label="Titre" value={title} onChange={setTitle} placeholder="Surf : passer du niveau 2 au niveau 4" autoFocus />
+			<div className="grid grid-cols-2 gap-3">
+				<Line label="Départ" value={start} onChange={setStart} placeholder="niveau 2" />
+				<Line label="Cible" value={target} onChange={setTarget} placeholder="niveau 4" />
+			</div>
+			{track && (
+				<label className="flex items-center gap-2 text-sm">
+					<input type="checkbox" checked={archived} onChange={event => setArchived(event.target.checked)} />
+					Archivé
+				</label>
+			)}
+		</LearningDialog>
+	);
+}
+
+/** Edits `track`'s goal: the real situation, the time and tools at hand, and what success looks like. */
+export function GoalDialog({ track, disabled, onChange, onClose }: { track: Track; disabled: boolean; onChange: OnChange; onClose: () => void }) {
+	const [goal, setGoal] = useState<LearningGoal>(track.goal);
+	const set = (key: keyof LearningGoal) => (value: string) => setGoal(current => ({ ...current, [key]: value }));
+	const save = (): LearningChange[] => [{ op: "set-goal", trackId: track.id, goal: { situation: goal.situation.trim(), time: goal.time.trim(), tools: goal.tools.trim(), success: goal.success.trim() } }];
+	return (
+		<LearningDialog title="Objectif" disabled={disabled} onClose={onClose} onChange={onChange} save={save}>
+			<Area label="Situation réelle" value={goal.situation} onChange={set("situation")} placeholder="Où et quand cette compétence va servir, concrètement" />
+			<Line label="Temps disponible" value={goal.time} onChange={set("time")} placeholder="30 min par jour, 5 jours par semaine" />
+			<Area label="Outils" value={goal.tools} onChange={set("tools")} placeholder="Ce que j'ai sous la main" />
+			<Area label="Réussite" value={goal.success} onChange={set("success")} placeholder="Ce que je saurai faire, et comment le vérifier" />
+		</LearningDialog>
+	);
+}

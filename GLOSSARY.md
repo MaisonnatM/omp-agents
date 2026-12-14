@@ -298,6 +298,33 @@ _Avoid_: Rep, round, interval
 An exercise's YouTube video with three cues and an optional caution, which the Sport page shows as a thumbnail and loads only when the user clicks play.
 _Avoid_: Tutorial, clip, embed
 
+## Learning
+
+**Track**:
+One thing the user is learning, from where they stand to where they want to be, such as « Surf : passer du niveau 2 au niveau 4 »; it holds a learning goal, a skill map, the first try, sources, mistakes, the next exercise, and the weekly tests. The Learning page shows it as « Parcours ».
+_Avoid_: Course, class, subject, path
+
+**Learning goal**:
+The real situation a track prepares for, with the time it takes, the tools the user may use, and what success looks like; the Learning page shows it as « Objectif ».
+It is not a Sport target (see **Target**).
+_Avoid_: Goal (see **Goal**), objective, target
+
+**First try**:
+The user's answer to the final exam on the track's first day, kept verbatim with how sure they felt; it is saved once and never overwritten, so later progress has a fixed point to compare with. The Learning page shows it as « Premier essai ».
+_Avoid_: Baseline, pretest, diagnostic
+
+**Mistake**:
+One thing the user got wrong, with what they were trying, what they said, what they missed, how sure they felt, the smallest hint that would have helped, a new setting to check it again in, and whether they later caught it alone, with the hint, or missed it again; the Learning page shows them as « Erreurs ».
+_Avoid_: Error, wrong answer, miss
+
+**Next exercise**:
+The one assignment the next learning session opens with; the Learning page shows it as « Prochain exercice ».
+_Avoid_: Homework, task, todo
+
+**Weekly test**:
+A problem the user has not seen, done without AI at the end of the week, with its result; the Learning page shows them as « Tests de fin de semaine ».
+_Avoid_: Exam, quiz, check
+
 ## Phone access
 
 **Phone access**:

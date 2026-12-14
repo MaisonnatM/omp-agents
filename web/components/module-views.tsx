@@ -7,6 +7,7 @@ import type { ModuleChanges, ModuleValues, StoredModuleId } from "../../src/modu
 import type { ModulePage, ModuleRoutes, ModuleStates, WebModuleId } from "../modules";
 import type { SectionTarget } from "../section";
 import { useDashboardActions } from "./dashboard-context";
+import { LearningPage } from "./learning/page";
 import { MemoryPage } from "./memory/page";
 import { ProjectsPage } from "./projects/page";
 import { SportNav } from "./sport/nav";
@@ -47,6 +48,7 @@ interface ModuleViews<I extends WebModuleId> {
 const MODULE_VIEWS: { readonly [I in WebModuleId]: ModuleViews<I> } = {
 	memory: { Page: MemoryPage },
 	sport: { Page: SportPage, Nav: SportNav },
+	learning: { Page: LearningPage },
 	projects: { Page: ProjectsPage },
 };
 
