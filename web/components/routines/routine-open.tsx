@@ -1,17 +1,17 @@
-/** The open routine's body: its runs as rows that unfold, its instructions folded when long, the schedule to change in place, and Delete's question. */
+/** The pieces of the open routine: a run's report, its instructions as markdown, the schedule to change in place, and Delete's question. */
 import { Radio, RadioGroup } from "@ui-sdk/react/radio";
-import { IconArrowUpRight, IconChevronDownSmall } from "central-icons";
+import { IconArrowUpRight } from "central-icons";
 import { useEffect, useId, useState } from "react";
 import { errorText } from "../../../src/json";
 import { routineOutputPath, type Routine, type RoutineRun, type RoutineTask, type RunReportWire, type TriggerEvent, type Weekday } from "../../../src/routines";
 import { getJson } from "../../api";
+import { MessageMarkdown } from "../message-markdown";
 import { toasts } from "../toaster";
 import { hashForSession } from "../../../src/shared/sessions";
 import { minutesOfTimeInput, timeInputValue } from "../../../src/shared/days";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
-import { activityControl } from "../../activity";
 import { hashForRoutines } from "../../routing";
 import {
 	CADENCES,
@@ -19,25 +19,18 @@ import {
 	type CompactSchedule,
 	cadenceOf,
 	dayName,
-	dollars,
-	pastRunWords,
-	runCountWords,
-	runDuration,
 	runSession,
-	runWords,
 	scheduleOfCadence,
 	schedulesWords,
-	spentWords,
 	specWithSchedule,
 	TRIGGER_WORDS,
 	WEEK,
 	withCadence,
 	usageWords,
 } from "../../routines-model";
-import { durationWords } from "../../labels";
 import { useDashboardActions } from "../dashboard-context";
 import { FIELD } from "../form-field";
-import { RunIcon, TRIGGER_MARKS } from "./routine-marks";
+import { TRIGGER_MARKS } from "./routine-marks";
 
 /** A section's heading inside an opened routine or run card. */
 export const HEADING = "text-xs font-medium text-muted-foreground";
@@ -110,7 +103,7 @@ function useRunReport(id: string, run: RoutineRun | undefined): RunReportWire {
 const NO_REPORT: RunReportWire = { output: null, reply: null };
 
 /** What a run left beyond its row: its session, what started it, how its session closed, what it printed, and its errors. */
-function RunReport({ run, routine }: { run: RoutineRun; routine: Routine }) {
+export function RunReport({ run, routine }: { run: RoutineRun; routine: Routine }) {
 	const { output, reply } = useRunReport(routine.id, run);
 	const session = runSession(run);
 	if (session === null && !run.usage && run.triggeredBy.length === 0 && run.errors.length === 0 && !reply?.trim() && !output?.trim()) return null;
@@ -147,92 +140,17 @@ function RunReport({ run, routine }: { run: RoutineRun; routine: Routine }) {
 	);
 }
 
-/** The kept runs, latest first, each a row that unfolds its report; the latest starts unfolded. */
-function Runs({ routine, now }: { routine: Routine; now: number }) {
-	const headingId = useId();
-	const { runs } = routine;
-	// `undefined` follows the latest run as new ones arrive; `null` folds every row.
-	const [openAt, setOpenAt] = useState<number | null | undefined>(undefined);
-	const open = openAt === undefined ? (runs[0]?.at ?? null) : openAt;
-	const spent = spentWords(runs);
+/** The command, then the instructions its session starts with, as markdown; a prompt routine's instructions alone. */
+export function Instructions({ task }: { task: RoutineTask }) {
 	return (
-		<section aria-labelledby={headingId} className="space-y-1.5">
-			<div className="flex items-baseline justify-between gap-3">
-				<h4 id={headingId} className={HEADING}>
-					Runs
-				</h4>
-				{spent && <span className="text-xs text-muted-foreground tabular-nums">{spent}</span>}
-			</div>
-			{runs.length === 0 ? (
-				<p className="text-sm text-muted-foreground">No runs yet. Run now starts one.</p>
-			) : (
-				<ul aria-label={runCountWords(runs)} className="-mx-2">
-					{runs.map(run => {
-						const expanded = run.at === open;
-						const duration = runDuration(run);
-						return (
-							<li key={run.at} className={cn("rounded-md", expanded && "bg-muted/50")}>
-								<button
-									{...activityControl("routines.run")}
-									type="button"
-									aria-expanded={expanded}
-									onClick={() => setOpenAt(expanded ? null : run.at)}
-									className="flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-left text-sm outline-none hover:bg-hover/50 focus-visible:ring-2 focus-visible:ring-ring"
-								>
-									<RunIcon run={run} />
-									<span className={cn("min-w-0 flex-1 truncate", expanded && "font-medium")}>{runWords(run)}</span>
-									{duration !== null && <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{durationWords(duration)}</span>}
-									{run.usage && <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{dollars(run.usage.cost)}</span>}
-									<span className="shrink-0 text-right text-xs text-muted-foreground tabular-nums">{pastRunWords(run.at, now)}</span>
-									<IconChevronDownSmall aria-hidden className={cn("size-4 shrink-0 text-muted-foreground transition-transform motion-reduce:transition-none", expanded && "rotate-180")} />
-								</button>
-								{expanded && <RunReport run={run} routine={routine} />}
-							</li>
-						);
-					})}
-				</ul>
-			)}
-		</section>
-	);
-}
-
-/** Instructions longer than this many characters or lines fold to a few lines until shown whole. */
-const FOLDED_INSTRUCTIONS_CHARS = 480;
-const FOLDED_INSTRUCTIONS_LINES = 8;
-
-/** The instructions or the command, with the instructions a command's session starts with below it; long instructions fold. */
-function Instructions({ task }: { task: RoutineTask }) {
-	const headingId = useId();
-	const bodyId = useId();
-	const [whole, setWhole] = useState(false);
-	const { prompt } = task;
-	const long = prompt !== undefined && (prompt.length > FOLDED_INSTRUCTIONS_CHARS || prompt.split("\n").length > FOLDED_INSTRUCTIONS_LINES);
-	const folded = long && !whole;
-	return (
-		<section aria-labelledby={headingId} className="space-y-1.5">
-			<div className="flex items-baseline justify-between gap-3">
-				<h4 id={headingId} className={HEADING}>
-					Instructions
-				</h4>
-				{long && (
-					<Button variant="ghost" size="xs" aria-expanded={whole} aria-controls={bodyId} onClick={() => setWhole(!whole)} className="-my-1">
-						{whole ? "Show less" : "Show all"}
-					</Button>
-				)}
-			</div>
+		<div className="space-y-3">
 			{task.kind === "command" && <code className="block rounded-md bg-muted px-2 py-1.5 font-mono text-xs leading-relaxed whitespace-pre-wrap break-words">{task.command}</code>}
-			{prompt && (
-				<p
-					id={bodyId}
-					className={cn(
-						"text-sm leading-relaxed whitespace-pre-wrap break-words",
-						folded && "line-clamp-6 mask-b-from-40% mask-b-to-100%",
-					)}
-				>
-					{prompt}
-				</p>
+			{task.prompt && (
+				<div className="text-sm break-words">
+					<MessageMarkdown text={task.prompt} />
+				</div>
 			)}
-		</section>
+		</div>
 	);
 }
 
@@ -244,7 +162,7 @@ const CADENCE_LIST = Object.keys(CADENCES) as Cadence[];
  * when it leaves the field or on Enter, not at each digit.
  * A custom routine names its schedules with no cadence picked, and picking one replaces them.
  */
-function ScheduleEditor({ routine, disabled }: { routine: Routine; disabled: boolean }) {
+export function ScheduleEditor({ routine, disabled }: { routine: Routine; disabled: boolean }) {
 	const headingId = useId();
 	const { request } = useDashboardActions();
 	const [picked, setPicked] = useState<{ of: Routine; schedule: CompactSchedule } | null>(null);
@@ -341,7 +259,7 @@ export function ConfirmDelete({ routine, filter, disabled, onCancel }: { routine
 	const { send } = useDashboardActions();
 	const { id, name } = routine;
 	return (
-		<div role="group" aria-label={`Delete ${name}?`} className="mb-4 flex flex-wrap items-center gap-2 rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm">
+		<div role="group" aria-label={`Delete ${name}?`} className="flex flex-wrap items-center gap-2 rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm">
 			<span className="min-w-0 flex-1">Delete this routine and its runs?</span>
 			<Button variant="ghost" size="compact" autoFocus onClick={onCancel}>
 				Cancel
@@ -357,17 +275,6 @@ export function ConfirmDelete({ routine, filter, disabled, onCancel }: { routine
 			>
 				Delete routine
 			</Button>
-		</div>
-	);
-}
-
-/** The open routine's body under its header: its runs, its instructions, and its schedule. */
-export function RoutineOpen({ routine, connected, now }: { routine: Routine; connected: boolean; now: number }) {
-	return (
-		<div className="space-y-6 pt-4">
-			<Runs routine={routine} now={now} />
-			<Instructions task={routine.task} />
-			<ScheduleEditor routine={routine} disabled={!connected} />
 		</div>
 	);
 }

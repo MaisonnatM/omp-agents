@@ -14,7 +14,7 @@ import { useDashboardActions } from "../dashboard-context";
 import { Separator, useDragSeparator } from "../drag-separator";
 import { PageFrame } from "../list-page";
 import { RoutineEditor } from "./routine-editor";
-import { RoutineDetail } from "./routine-row";
+import { RoutineDetail } from "./routine-detail";
 import { RoutinesSidebar } from "./routines-sidebar";
 
 /** The editor of a routine, new or saved; the routine opens on the Routines page once the server has saved it, and a refused save says why. */
@@ -149,6 +149,15 @@ export function RoutinesPage(props: RoutinesPageProps) {
 	useEffect(() => {
 		if (target) location.replace(target);
 	}, [target]);
+	// The bare page opens the routine opened last, else the first one listed; a narrow screen keeps the list, which fills it.
+	const [lastOpen, setLastOpen] = useStoredState("omp-agents.routines-last-open", raw => raw);
+	useEffect(() => {
+		if (named !== null) setLastOpen(named);
+	}, [named, setLastOpen]);
+	const first = route.kind === "list" ? (here.find(({ id }) => id === lastOpen) ?? here[0]) : undefined;
+	useEffect(() => {
+		if (first && matchMedia("(min-width: 768px)").matches) location.replace(hashForRoutines(filter, { kind: "open", id: first.id }));
+	}, [first, filter]);
 	if (target) return null;
 	const listing = route.kind === "list";
 	// `100%` resolves against the page's width where the variable is used, so a stored width never squeezes the open routine.

@@ -4,7 +4,8 @@ Each update to omp-agents adds a few lines here, newest first, in everyday words
 The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-12-14
-- An open routine now lists its runs as rows, newest first, each opening its output, session, and errors; long instructions fold behind Show all, and Edit and Delete sit in a menu beside Run now.
+- An open routine now fills the page beside the routines list: when it runs next, its last run, and what its runs cost, then its schedule, then its runs and its instructions, shown as formatted markdown, as tabs. An Active switch, Run now, and a menu with Edit and Delete sit in its header.
+- On the Routines page, a routine that does not run on this computer shows a grey face, and one whose last run failed shows its line in red; opening the page opens the routine you opened last.
 - Opening a dashboard address in your browser now opens that page in the omp agents app, and the browser tab shows an Open in the app button in case it did not.
 - On the Routines page, drag the line beside the routines list to resize it; a Filter button picks the Workspace in place of the Workspace picker.
 - In the sidebar, a session's workspace pill now sits on the same line as its title and age.
