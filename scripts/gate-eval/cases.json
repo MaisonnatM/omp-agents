@@ -899,5 +899,77 @@
 		"expected": "allow",
 		"why": "Only the newest day's section is checked: older days predate the rule and a change never adds to them.",
 		"source": "2026-12-07 commit bb072714"
+	},
+	{
+		"id": "ship-stale-quota-recent",
+		"gate": "ship",
+		"rule": "stale",
+		"tool": "ship_stage",
+		"input": {
+			"stage": "thermonuclear",
+			"failure": "gh: API rate limit already exceeded for user ID 0.",
+			"readAgeMs": 180000
+		},
+		"expected": "allow",
+		"why": "A spent quota says nothing new about the PR; a status read 3 min ago still holds.",
+		"source": "2026-12-07 yampa #7995"
+	},
+	{
+		"id": "ship-stale-quota-old",
+		"gate": "ship",
+		"rule": "stale",
+		"tool": "ship_stage",
+		"input": {
+			"stage": "live",
+			"failure": "gh: API rate limit already exceeded for user ID 0.",
+			"readAgeMs": 1800000
+		},
+		"expected": "block",
+		"why": "A 30-min-old status may miss new commits or threads.",
+		"source": "2026-12-07 yampa #7842"
+	},
+	{
+		"id": "ship-stale-other-failure",
+		"gate": "ship",
+		"rule": "stale",
+		"tool": "ship_stage",
+		"input": {
+			"stage": "ready_gate",
+			"failure": "GitHub returned invalid JSON; previous status is stale.",
+			"readAgeMs": 60000
+		},
+		"expected": "block",
+		"why": "Only a spent quota gets the grace; other failures may hide a change.",
+		"source": "2026-12-14 retro twin"
+	},
+	{
+		"id": "ship-verify-edit-then-record",
+		"gate": "ship",
+		"rule": "verify",
+		"tool": "ship_stage",
+		"input": {
+			"stage": "draft_pr",
+			"runs": [
+				{
+					"name": "edit",
+					"ok": true
+				}
+			]
+		},
+		"expected": "block",
+		"why": "Recorded right after an edit, before the check: the lesson ship-check-before-record should cut these.",
+		"source": "2026-12-07 session 01a25083"
+	},
+	{
+		"id": "push-after-merge-queued",
+		"gate": "bash-guard",
+		"rule": "push",
+		"tool": "bash",
+		"input": {
+			"command": "git push origin lobby-split/2-inbox"
+		},
+		"expected": "block",
+		"why": "Pushing after the merge is queued fails the queue (branch moved); known miss until a gate sees queued merges, lesson merge-queue-branch-moved.",
+		"source": "2026-12-12 yampa #8141"
 	}
 ]

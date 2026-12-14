@@ -15,7 +15,7 @@ import { appendTrace, BUGBOT_ASK, bugbotAskDue, bugbotRefusal, FIX_BUDGET, isFix
 import { authDiagnosis, checkoutReader, dotenvFiles, FAST_PATH, gateBypass, ghPr, opensLivePr, otherOwner, prSelector, publishBlocker, remoteRepositories, reviewsBefore, reviewsOf, selectorOwner } from "./ship/publish";
 import { seenOnScreen, uiFilesOf, unseenRefusal } from "./ship/screen";
 import { byReview, type Contract, isReviewStage, LABEL, LIVE_WORK, type LiveWork, missingOutput, NEEDS_CURRENT_STATUS, type Post, prOfUrl, REVIEW_STAGES, REVIEWS, type ShipState, STAGES, type Stage, type StageOutputs, VERDICTS, withFastPath, withPost } from "./ship/stages";
-import { pullRequestOf, readFromDashboard, runningDashboard } from "./ship/status-source";
+import { pullRequestOf, readFromDashboard, runningDashboard, staleStatusRefusal } from "./ship/status-source";
 
 export * from "./ship/checks";
 export * from "./ship/live";
@@ -127,6 +127,8 @@ export default function ship(pi: ExtensionAPI) {
 	let lastRefresh = 0;
 	let lastSummary = "";
 	let refreshFailure: string | undefined;
+	/** When ship last read a complete PR status, for {@link staleStatusRefusal}. */
+	let lastGoodRead: number | undefined;
 	/** The session's usage at the last traced stage; `save` persists it so a resumed session's next trace line starts from it. */
 	let usageMark: Spent | undefined;
 	const runner = new GhRunner((command, args, options) => pi.exec(command, args, options));
@@ -226,6 +228,7 @@ export default function ship(pi: ExtensionAPI) {
 			return render(ctx);
 		}
 		refreshFailure = undefined;
+		lastGoodRead = Date.now();
 		const prStatus = parsePr(parsed.data, checkoutReader(ctx.cwd));
 		const asked = bugbotAskDue(prStatus, state.bugbotAsked) && (await gh(["pr", "comment", String(pr), "-R", repo, "--body", BUGBOT_ASK], ctx.cwd)).code === 0;
 		if (state?.pr !== pr || state.repo !== repo) return render(ctx);
@@ -290,12 +293,17 @@ export default function ship(pi: ExtensionAPI) {
 		if (!parsed.success || !pr) return { kind: "block", reason: "Could not read the PR body and changed files to check its review and proof boxes: gh returned an unexpected answer." };
 		const [, repository, host, name, number] = pr;
 		if ((await gh(["api", `repos/${name}`, "--hostname", host, "--jq", ".permissions.push"], dir)).stdout.trim() === "false") return { kind: "theirs" };
-		const local = (await gh(["repo", "view", "--json", "url", "-q", ".url"], dir)).stdout.trim().replace(/^https?:\/\//, "");
-		const remoteOf = async () => {
-			const remotes = await pi.exec("git", ["remote", "-v"], { cwd: dir });
-			return remoteRepositories(remotes?.code === 0 ? remotes.stdout : "").includes(repository.toLowerCase());
+		const checkoutOf = async (candidate: string) => {
+			const url = (await gh(["repo", "view", "--json", "url", "-q", ".url"], candidate)).stdout.trim().replace(/^https?:\/\//, "");
+			if (url.toLowerCase() === repository.toLowerCase()) return { holds: true, url };
+			const remotes = await pi.exec("git", ["remote", "-v"], { cwd: candidate });
+			return { holds: remoteRepositories(remotes?.code === 0 ? remotes.stdout : "").includes(repository.toLowerCase()), url };
 		};
-		if (local.toLowerCase() !== repository.toLowerCase() && !(await remoteOf())) {
+		const here = await checkoutOf(dir);
+		const local = here.url;
+		// A command run from a scratch folder such as /tmp still reads the review paths of the session's checkout when that checkout holds the PR's repository.
+		if (!here.holds && sessionDir !== dir && existsSync(sessionDir) && (await checkoutOf(sessionDir)).holds) dir = sessionDir;
+		else if (!here.holds) {
 			return {
 				kind: "block",
 				reason: `Blocked: ${repository}#${number} is checked against the review paths in a checkout of ${repository}, but ${command} runs in ${dir}, ${local ? `a checkout of ${local}` : "which gh resolves to no repository"}. Run it from a checkout of ${repository}: set the bash call's cwd to one, or cd there in the same command.`,
@@ -544,9 +552,8 @@ export default function ship(pi: ExtensionAPI) {
 		}
 		// Only a stage that needs the current status makes the dashboard read GitHub again; a read, or an earlier stage, takes the status it keeps.
 		await refreshNow(ctx, stage !== undefined && NEEDS_CURRENT_STATUS.includes(stage));
-		if (refreshFailure && stage && NEEDS_CURRENT_STATUS.includes(stage)) {
-			return { content: [{ type: "text" as const, text: `Cannot advance using stale GitHub status: ${refreshFailure}` }], isError: true };
-		}
+		const stale = stage && NEEDS_CURRENT_STATUS.includes(stage) ? staleStatusRefusal(refreshFailure, lastGoodRead && Date.now() - lastGoodRead) : undefined;
+		if (stale) return { content: [{ type: "text" as const, text: stale }], isError: true };
 		// After the refresh, so the fast path fills in the skipped reviews' outputs from GitHub's current status.
 		const missing = stage && missingOutput(stage, state?.stage ?? "ticket", withFastPath(stage, { ...state?.outputs, ...output }, state?.prStatus?.reviews));
 		if (missing) {
@@ -555,7 +562,8 @@ export default function ship(pi: ExtensionAPI) {
 		// GitHub's status was just read, so the head it names is the one the PR would go live with. Bugbot still reviewing it is waited for here,
 		// since a refusal would only send the agent back to wait and call again.
 		const waited = stage === "ready_gate" && (await waitForBugbot(ctx, signal));
-		if (waited && refreshFailure) return { content: [{ type: "text" as const, text: `Cannot advance using stale GitHub status: ${refreshFailure}` }], isError: true };
+		const staleAfterWait = waited ? staleStatusRefusal(refreshFailure, lastGoodRead && Date.now() - lastGoodRead) : undefined;
+		if (staleAfterWait) return { content: [{ type: "text" as const, text: staleAfterWait }], isError: true };
 		const bugbot = stage === "ready_gate" && state?.prStatus ? bugbotRefusal(state.prStatus) : undefined;
 		if (bugbot) return { content: [{ type: "text" as const, text: `ready_gate is not recorded${waited && state?.prStatus?.bugbot === "pending" ? ` after waiting ${Math.round(bugbotWaitMs() / 60_000)} min for Bugbot` : ""}: ${bugbot}` }], isError: true };
 		const verified = VERIFIED_STAGES.find(claim => claim === stage);

@@ -2,7 +2,21 @@
 // so twenty ship sessions spend GitHub's quota as one. The server imports this module too, so one copy names the route.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { quotaExhausted } from "../github/access";
 import { CONFIG_DIR, readJson } from "../inbox/client";
+
+/** How old a status ship read may be and still advance a stage while GitHub's quota is spent. */
+export const QUOTA_GRACE_MS = 10 * 60_000;
+
+/**
+ * Why a stage that needs the current status may not advance, given the last read's `failure` and the age of the last good read, or `undefined`.
+ * A spent quota is no news about the PR, so a status read in the last {@link QUOTA_GRACE_MS} still holds; any other failure, or an older status, refuses.
+ */
+export function staleStatusRefusal(failure: string | undefined, readAgeMs: number | undefined): string | undefined {
+	if (!failure) return undefined;
+	if (quotaExhausted(failure) && readAgeMs !== undefined && readAgeMs <= QUOTA_GRACE_MS) return undefined;
+	return `Cannot advance using stale GitHub status: ${failure}`;
+}
 
 /** The dashboard route answering a PR's `pullRequest` as `PR_QUERY` reads it; `fresh=1` reads GitHub again rather than the answer the server keeps. */
 export const SHIP_STATUS_PATH = "/api/pull-request/ship-status";

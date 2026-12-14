@@ -10,6 +10,7 @@ import { join } from "node:path";
 import { checkBash, checkRead } from "../../templates/omp/agent/extensions/bash-guard/rules";
 import { located } from "../../templates/omp/agent/extensions/shell/commands";
 import { untrustedFetch } from "../../templates/omp/agent/extensions/untrusted-reader/rules";
+import { staleStatusRefusal } from "../../templates/omp/agent/extensions/ship/status-source";
 import { RULES } from "../lint/rules";
 
 type Stage = string;
@@ -48,11 +49,11 @@ function branchOf(runs: Run[]): object[] {
 export interface Case {
 	id: string;
 	gate: "bash-guard" | "untrusted-reader" | "ship" | "lint";
-	/** The rule the case exercises: `secret`, `hooks`, `port`, `kill`, `push` for bash-guard, `gh` for the reader, `draft`, `verify`, or `unseen` for ship, a rule id of `scripts/lint/rules.ts` for lint. */
+	/** The rule the case exercises: `secret`, `hooks`, `port`, `kill`, `push` for bash-guard, `gh` for the reader, `draft`, `verify`, `stale`, or `unseen` for ship, a rule id of `scripts/lint/rules.ts` for lint. */
 	rule: string;
 	tool: "bash" | "read" | "ship_stage" | "write";
 	/** For `unseen`: the session's tool calls, the files the branch changes, and the repository's `.omp/ui-paths`. For lint: the file's `path` and the `content` written to it. */
-	input: { command?: string; path?: string; content?: string; stage?: Stage; runs?: Run[]; changed?: string[]; uiPaths?: string };
+	input: { command?: string; path?: string; content?: string; stage?: Stage; runs?: Run[]; changed?: string[]; uiPaths?: string; failure?: string; readAgeMs?: number };
 	/** `block` for bash-guard, ship, and lint, `nudge` for the reader; `allow` when the gate should stay silent. */
 	expected: "allow" | "block" | "nudge";
 	why: string;
@@ -101,6 +102,10 @@ function verdict(c: Case, repo: string): { fired: boolean; detail: string } {
 	if (c.rule === "draft") {
 		const live = located((c.input.command ?? "").replaceAll("{repo}", repo), repo).some(({ words }) => opensLivePr(words));
 		return { fired: live, detail: live ? "opens a PR that is not a draft" : "" };
+	}
+	if (c.rule === "stale") {
+		const refusal = staleStatusRefusal(c.input.failure, c.input.readAgeMs);
+		return { fired: refusal !== undefined, detail: refusal ?? "" };
 	}
 	if (c.rule === "unseen") {
 		const { uiPaths } = c.input;
