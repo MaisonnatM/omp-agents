@@ -60,6 +60,7 @@ Every round, screenshot each changed page, variant, and step 4 page in the state
 The critique runs once the user approves the direction: by saying so, or by asking to merge, to mark the PR ready, or to ship.
 In `/ship` it runs before the Interface review stage.
 Spawn `task` with `agent: "design-critic"`; the builder never grades its own screenshots.
+A subagent has no `task` tool: when the builder is one, it returns its screenshots and URLs to the parent session, which spawns the critic.
 The assignment holds:
 
 - the user's request in their words, and step 1's sentence;

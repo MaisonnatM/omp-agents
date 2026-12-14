@@ -8,6 +8,7 @@ When an instruction file and the code disagree, follow the code and name each mi
 - On any other branch, work in place.
 - In a repository without `.omp/land.json`, after committing to local `main`, run `git push origin main` at once.
 - Force-pushes and rewriting `main` need explicit approval.
+- Never `git stash` in a worktree: every worktree of a repository shares one stash list. To test old code, revert by edit and re-apply.
 
 ## Decisions
 
@@ -17,6 +18,7 @@ When an instruction file and the code disagree, follow the code and name each mi
 
 - A server you start never takes a default port: pick one between 20000 and 39999, check it with `lsof -nP -iTCP:<port> -sTCP:LISTEN || echo free`, and give the user the full `http://localhost:<port>/path` URL.
 - Tests and checks run headless and never open a window on the user's screen.
+- Never edit a shell script while it runs: bash reads it as it goes and fails with `unexpected EOF`. Wait for it to exit.
 - Run every build, test suite and browser run as `python3 ~/.omp/agent/scripts/heavy.py <command>` (shared slots, so use a longer timeout).
 - Never raise vitest's `--testTimeout` or `--hookTimeout`: a broken test then holds CPU for the whole timeout. Rerun a test that timed out under load alone.
 - Locally run only the tests your change affects (`vitest --changed origin/main` or the named files); full suites run in CI.
