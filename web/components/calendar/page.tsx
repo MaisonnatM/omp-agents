@@ -12,7 +12,7 @@ import { useMinute } from "../../use-minute";
 import { PageFrame } from "../list-page";
 import type { CoreData } from "../module-views";
 import { type CalendarView, type Meeting, MeetingCalendar, type MeetingTone } from "./meeting-calendar/meeting-calendar";
-import { rangeOf, startOfWeek } from "./meeting-calendar/meeting-calendar-math";
+import { addDays as addDate, monthGrid, rangeOf, startOfWeek } from "./meeting-calendar/meeting-calendar-math";
 import type { CalendarRoute } from "./module";
 import { type CalendarItem, calendarWeek, weekOf } from "./week";
 
@@ -79,7 +79,8 @@ function toEvent(item: CalendarItem, sessions: KnownSessions): CalendarEvent {
 
 /** Every event in the weeks the view shows, for month and year too. */
 function eventsIn(view: CalendarView, focus: Date, core: CoreData, now: number): CalendarEvent[] {
-	const range = rangeOf(view, focus);
+	const grid = monthGrid(focus);
+	const range = view === "month" ? { start: grid[0]!, end: addDate(grid.at(-1)!, 1) } : rangeOf(view, focus);
 	const events: CalendarEvent[] = [];
 	for (let monday = localDay(startOfWeek(range.start).getTime()); new Date(`${monday}T00:00`) < range.end; monday = addDays(monday, 7)) {
 		for (const { items } of calendarWeek(monday, core.routines, core.scheduled, now)) for (const item of items) events.push(toEvent(item, core.sessions));
