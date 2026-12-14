@@ -198,7 +198,7 @@ function parseRouting(raw: unknown): PlanRouting | undefined {
 
 /**
  * Plans with at least one quota window or extra usage, providers in omp's order and each provider's accounts in omp's
- * routing priority. A window is named by its id (`5h`, `7d`), plus its model tier when it meters one model. Limits that
+ * routing order, highest priority (the account omp tries first) first, as Settings lists them. A window is named by its id (`5h`, `7d`), plus its model tier when it meters one model. Limits that
  * would share a name keep omp's label. Accounts of one provider that share an email, such as a team and a personal
  * organization, add the organization's name.
  */
@@ -231,7 +231,7 @@ export function parsePlanUsage(stdout: string, rawReports: readonly UsageReport[
 	}
 	const providerRank = new Map<string, number>();
 	for (const plan of plans) if (!providerRank.has(plan.provider)) providerRank.set(plan.provider, providerRank.size);
-	plans.sort((a, b) => providerRank.get(a.provider)! - providerRank.get(b.provider)! || (a.routing?.priority ?? Infinity) - (b.routing?.priority ?? Infinity));
+	plans.sort((a, b) => providerRank.get(a.provider)! - providerRank.get(b.provider)! || (b.routing?.priority ?? -Number.MAX_VALUE) - (a.routing?.priority ?? -Number.MAX_VALUE));
 	return plans.map(({ orgName, ...plan }) => {
 		const shared = plan.account !== null && plans.some(other => other.provider === plan.provider && other.account === plan.account && other.orgName !== orgName);
 		return shared && orgName ? { ...plan, account: `${plan.account} · ${orgName}` } : plan;
