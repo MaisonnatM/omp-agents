@@ -7,6 +7,7 @@ import { HOME } from "../paths";
 import { pastWire, type ServerMsg } from "../shared/protocol";
 import type { PastSession, RosterHost } from "../shared/sessions";
 import { Broadcasts } from "./broadcasts";
+import { LearningFile } from "./learning-file";
 import { ListRegistry } from "./list-registry";
 import { PinsFile } from "./pins-file";
 import { PreferencesFile } from "./preferences-file";
@@ -71,7 +72,7 @@ function setup(initial: PastSession[]) {
 		jobs: { msg: () => ({ t: "jobs", jobs: {} }) },
 		threads: { msg: () => ({ t: "threads", list: [] }) },
 		"program-statuses": { msg: () => ({ t: "program-statuses", list: [] }) },
-	}, { sport, projects: new ProjectsFile(join(dir, "project-list.json")) }, kind => broadcasts.pushList(kind));
+	}, { sport, learning: new LearningFile(join(dir, "learning.json")), projects: new ProjectsFile(join(dir, "project-list.json")) }, kind => broadcasts.pushList(kind));
 	const broadcasts = new Broadcasts({
 		roster: () => roster,
 		past: () => sessions,
@@ -205,6 +206,7 @@ describe("registered whole-list broadcasts", () => {
 		expect(lists.apply("preferences", { op: "set", key: "omp-agents.split-columns", value: "0.4" }, peer)).toBe(false);
 		expect(lists.apply("review-drafts", { op: "discard", pr: { owner: "o", repo: "r", number: 1 } }, peer)).toBe(false);
 		expect(lists.applyModule("sport", [{ op: "remove-log", id: "missing" }], peer)).toBe(false);
+		expect(lists.applyModule("learning", [], peer)).toBe(false);
 		expect(lists.applyModule("projects", { op: "leave", sessionId: "missing" }, peer)).toBe(false);
 		const readOnly = new Set(["notices", "merges", "jobs", "threads", "program-statuses"]);
 		expect(replies).toEqual([...lists.messages()].filter(msg => !readOnly.has(msg.t)));

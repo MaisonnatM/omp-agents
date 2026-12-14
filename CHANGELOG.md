@@ -11,6 +11,11 @@ The dashboard shows the same lines in Settings › What's new.
 - A new paused routine, Weekly blameless retro, reads the week's sessions and ship runs on Fridays, names the part of the harness behind each failure, and proposes fixes, each a memory, a lint rule, or a gate with a regression case, applying only the ones you pick.
 - Shipping a pull request now calls a fix stalled when the same failing check or the same bot comment survives two fix rounds in a row, instead of when their count did not shrink, so a reviewer finding new issues each round no longer stops the run.
 - Behind the scenes: the harness metrics now report cost per accepted change and each gate's false-rejection rate, and the gate scoring covers lint rules too.
+- You can follow what you are learning on the new Apprentissage page: each track keeps its goal, your skill map, your first try, the mistakes you made with the hint that helped, the next exercise, and your end-of-week tests.
+- You can start the day's learning session from a track with one click, and the agent picks the exercise of the day, quotes your answers, and fills the track for you.
+- Each skill on Apprentissage shows how you did on it on day one, alone, with a hint, or stuck; sources are grouped by skill with the practitioners' word, an explanation, an example and a counter-example; mistakes you were sure of are marked « Sûr mais faux » and come back first.
+- You can turn Apprentissage off in Settings, like Sport.
+- Behind the scenes: agents get a learning tool and a learning-coach skill that teach with the final exam on day one, practice on real decisions, simulators, a mistakes file, and tests without AI.
 - The usage menu lists each provider's accounts in the order Settings › Providers sets, the one omp tries first at the top.
 - A question card now frames its answers in a bordered box set a little further from the question, and no longer shows "(Recommended)" twice when the agent already wrote it.
 - Behind the scenes: a helper agent that builds a screen now hands its screenshots back, so the main session runs the design critic, which helpers cannot start.
