@@ -7,6 +7,7 @@ import type { ModuleChanges, ModuleValues, StoredModuleId } from "../../src/modu
 import type { ModulePage, ModuleRoutes, ModuleStates, WebModuleId } from "../modules";
 import type { SectionTarget } from "../section";
 import { useDashboardActions } from "./dashboard-context";
+import { CalendarPage } from "./calendar/page";
 import { LearningNav } from "./learning/nav";
 import { LearningPage } from "./learning/page";
 import { MemoryPage } from "./memory/page";
@@ -15,6 +16,8 @@ import { SportNav } from "./sport/nav";
 import { SportPage } from "./sport/page";
 import type { KnownSessions } from "../labels";
 import type { Workspace } from "../../src/shared/workspaces";
+import type { Routine } from "../../src/routines";
+import type { ScheduledSend } from "../../src/shared/scheduled";
 
 /** The core's data a module's page reads but does not own. */
 export interface CoreData {
@@ -22,6 +25,10 @@ export interface CoreData {
 	sessions: KnownSessions;
 	/** The Workspaces, as the sidebar's picker lists them, which a project's Workspace picker offers. */
 	workspaces: readonly Workspace[];
+	/** Every routine, with its runs, which the calendar lays out by day. */
+	routines: readonly Routine[];
+	/** The messages, starts, and continues that wait for their time, which the calendar lays out by day. */
+	scheduled: readonly ScheduledSend[];
 }
 
 /** A module's list in the page column: the route its page shows, and the page section a link there last chose, which `onSection` sets. */
@@ -54,6 +61,7 @@ const MODULE_VIEWS: { readonly [I in WebModuleId]: ModuleViews<I> } = {
 	sport: { Page: SportPage, Nav: SportNav },
 	learning: { Page: LearningPage, Nav: LearningNav },
 	projects: { Page: ProjectsPage },
+	calendar: { Page: CalendarPage },
 };
 
 /** Any module's page as {@link ModulePageView} draws it: a stored module's gets its state, any other's none. */

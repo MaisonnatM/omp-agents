@@ -1,0 +1,129 @@
+/** The Calendar page: the routines' runs and coming slots and the scheduled sends on affectui's MeetingCalendar, and the sessions waiting on CI. */
+import { useMemo, useState } from "react";
+import { addDays, localDay } from "../../../src/shared/days";
+import type { Routine } from "../../../src/routines";
+import type { ScheduledSend } from "../../../src/shared/scheduled";
+import { awaitsCi, hashForSession } from "../../../src/shared/sessions";
+import { activityControl } from "../../activity";
+import { folderName, plural, sessionLabel, type KnownSessions } from "../../labels";
+import { hashForPage, hashForRoutines, hashForScheduled } from "../../routing";
+import { runSession, runWords, schedulesWords } from "../../routines-model";
+import { useMinute } from "../../use-minute";
+import { PageFrame } from "../list-page";
+import type { CoreData } from "../module-views";
+import { type CalendarView, type Meeting, MeetingCalendar, type MeetingTone } from "./meeting-calendar/meeting-calendar";
+import { addDays as addDate, monthGrid, rangeOf, startOfWeek } from "./meeting-calendar/meeting-calendar-math";
+import type { CalendarRoute } from "./module";
+import { type CalendarItem, calendarWeek, weekOf } from "./week";
+
+export const calendarHash = (route: CalendarRoute): string => hashForPage({ kind: "calendar", ...route });
+
+const MINUTE = 60_000;
+const ITEM_LENGTH = 15 * MINUTE;
+
+const firstLine = (text: string): string => text.split("\n").find(line => line.trim())?.trim() ?? "";
+
+interface CalendarEvent extends Meeting {
+	href: string;
+}
+
+function sendEvent(send: ScheduledSend, at: number, sessions: KnownSessions): CalendarEvent {
+	const { target, state } = send;
+	const status = state.phase === "failed" ? `Failed: ${state.error}` : state.phase === "sending" ? "Sending…" : null;
+	const base = { id: `send:${send.id}`, start: new Date(at), end: new Date(at + ITEM_LENGTH), tone: (state.phase === "failed" ? "orange" : "purple") as MeetingTone };
+	switch (target.kind) {
+		case "message":
+			return { ...base, title: `Message to ${sessionLabel(target.sessionId, sessions).name}`, location: status ?? firstLine(target.text), href: hashForSession(target.sessionId) };
+		case "start":
+			return { ...base, title: `New session in ${folderName(target.request.cwd) ?? target.request.cwd}`, location: status ?? firstLine(target.request.prompt), href: hashForScheduled(send.id) };
+		case "continue":
+			return {
+				...base,
+				title: `Continue ${sessionLabel(target.sessionId, sessions).name}`,
+				location: status ?? (send.reset ? `After the ${send.reset} reset` : target.cause === "usage-limit" ? `After the ${target.provider} limit` : `After a ${target.provider} fault`),
+				href: hashForSession(target.sessionId),
+			};
+	}
+}
+
+const routineHref = (routine: Routine): string => hashForRoutines(routine.workspace, { kind: "open", id: routine.id });
+
+function toEvent(item: CalendarItem, sessions: KnownSessions): CalendarEvent {
+	switch (item.kind) {
+		case "run": {
+			const session = runSession(item.run);
+			return {
+				id: `run:${item.routine.id}:${item.at}`,
+				title: item.routine.name,
+				start: new Date(item.at),
+				end: new Date(item.at + ITEM_LENGTH),
+				tone: "green",
+				location: runWords(item.run),
+				href: session ? hashForSession(session) : routineHref(item.routine),
+			};
+		}
+		case "slot":
+			return {
+				id: `slot:${item.routine.id}:${item.at}`,
+				title: item.count > 1 ? `${item.routine.name} (${plural(item.count, "run", "runs")})` : item.routine.name,
+				start: new Date(item.at),
+				end: new Date(Math.max(item.last, item.at) + ITEM_LENGTH),
+				tone: "blue",
+				location: schedulesWords(item.routine),
+				href: routineHref(item.routine),
+			};
+		case "send":
+			return sendEvent(item.send, item.at, sessions);
+	}
+}
+
+/** Every event in the weeks the view shows, for month and year too. */
+function eventsIn(view: CalendarView, focus: Date, core: CoreData, now: number): CalendarEvent[] {
+	const grid = monthGrid(focus);
+	const range = view === "month" ? { start: grid[0]!, end: addDate(grid.at(-1)!, 1) } : rangeOf(view, focus);
+	const events: CalendarEvent[] = [];
+	for (let monday = localDay(startOfWeek(range.start).getTime()); new Date(`${monday}T00:00`) < range.end; monday = addDays(monday, 7)) {
+		for (const { items } of calendarWeek(monday, core.routines, core.scheduled, now)) for (const item of items) events.push(toEvent(item, core.sessions));
+	}
+	return events;
+}
+
+export function CalendarPage({ route, core }: { route: CalendarRoute; core: CoreData }) {
+	const now = useMinute();
+	const [view, setView] = useState<CalendarView>("week");
+	const [focus, setFocus] = useState(() => (route.week ? new Date(`${route.week}T12:00`) : new Date(now)));
+	const events = useMemo(() => eventsIn(view, focus, core, now), [view, focus, core, now]);
+	const waitingOnCi = core.sessions.hosts.filter(awaitsCi);
+	const changeDate = (date: Date) => {
+		setFocus(date);
+		const week = weekOf(date.getTime());
+		history.replaceState(null, "", calendarHash({ week: week === weekOf(now) ? null : week }));
+	};
+	const open = (meeting: Meeting) => {
+		const event = events.find(candidate => candidate.id === meeting.id);
+		if (event) location.hash = event.href;
+	};
+	return (
+		<PageFrame title="Calendar" meta="Routine runs and scheduled sends">
+			<div className="flex flex-col gap-4 p-4">
+				{waitingOnCi.length > 0 && (
+					<section aria-label="Waiting on CI" className="flex flex-col gap-1.5">
+						<h3 className="text-xs font-medium text-muted-foreground">Waiting on CI, no set time</h3>
+						<ul className="flex flex-wrap gap-1.5">
+							{waitingOnCi.map(host => (
+								<li key={host.sessionId}>
+									<a {...activityControl("calendar.item.open")} href={hashForSession(host.sessionId)} className="flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring">
+										<span className="size-1.5 rounded-full bg-warning" />
+										<span className="max-w-64 truncate">{sessionLabel(host.sessionId, core.sessions).name}</span>
+										{host.scheduledCheck?.kind === "pull-request" && <span className="text-muted-foreground">{plural(host.scheduledCheck.prs.length, "pull request", "pull requests")}</span>}
+									</a>
+								</li>
+							))}
+						</ul>
+					</section>
+				)}
+				<MeetingCalendar meetings={events} view={view} onViewChange={setView} date={focus} onDateChange={changeDate} now={new Date(now)} weekStartsOn={1} locale={navigator.language} height={640} onSelect={open} />
+			</div>
+		</PageFrame>
+	);
+}

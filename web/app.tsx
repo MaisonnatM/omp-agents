@@ -307,6 +307,7 @@ export function App() {
 																	models={state.models}
 																	modules={state.modules}
 																	routines={state.routines}
+																	scheduled={state.scheduled}
 																	held={state.held}
 																	workspaceList={state.workspaceList}
 																	trustedProjects={state.trustedProjects}
