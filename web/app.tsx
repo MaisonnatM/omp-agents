@@ -248,7 +248,7 @@ export function App() {
 	const pageArea = useRef<HTMLDivElement>(null);
 	const pageAreaWidth = useWidth(pageArea);
 	const placement = listPage && listPlacement(listSplits(listPage), sidebars.panels.left.floating, pageAreaWidth);
-	const pageList = useMemo(() => listPage && <PageList page={listPage} sectionTarget={sectionTarget} onSectionTarget={setSectionTarget} />, [listPage, sectionTarget]);
+	const pageList = useMemo(() => listPage && <PageList page={listPage} states={state.modules} sectionTarget={sectionTarget} onSectionTarget={setSectionTarget} />, [listPage, state.modules, sectionTarget]);
 	const showSearch = useCallback(() => dispatchPalette({ type: "open" }), [dispatchPalette]);
 	const unreadNotices = useMemo(() => state.notices.filter(notice => !notice.read).length, [state.notices]);
 	const inbox = useInbox(visible.hosts, state.remoteHosts, pullRequestsScope, state.connected);

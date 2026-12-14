@@ -3,7 +3,7 @@ import { type KeyboardEvent, type ReactNode, useId, useRef, useState } from "rea
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { errorText } from "../../../src/json";
-import { type LearningChange, type LearningGoal, newTrack, type Track } from "../../../src/shared/learning";
+import { EMPTY_GOAL, type LearningChange, type LearningGoal, newTrack, type Track } from "../../../src/shared/learning";
 import { ERROR_TEXT, FormDialog, FormDialogHeader, isSubmitChord } from "../form-dialog";
 import { FIELD, TEXT_AREA } from "../form-field";
 
@@ -79,12 +79,31 @@ function Area({ label, value, onChange, placeholder }: { label: string; value: s
 	);
 }
 
-/** Makes a new track, or edits `track`'s title, start, target, and whether it is archived; `onCreated` gets a new track's id. */
+/** The goal's four questions: the real situation, the time and tools at hand, and what success looks like. */
+function GoalFields({ goal, onChange }: { goal: LearningGoal; onChange: (goal: LearningGoal) => void }) {
+	const set = (key: keyof LearningGoal) => (value: string) => onChange({ ...goal, [key]: value });
+	return (
+		<>
+			<Area label="Situation réelle" value={goal.situation} onChange={set("situation")} placeholder="Où et quand cette compétence va servir, concrètement" />
+			<div className="grid grid-cols-2 gap-3">
+				<Line label="Temps disponible" value={goal.time} onChange={set("time")} placeholder="30 min par jour, 5 jours sur 7" />
+				<Line label="Outils" value={goal.tools} onChange={set("tools")} placeholder="Ce que j'ai sous la main" />
+			</div>
+			<Area label="Réussite" value={goal.success} onChange={set("success")} placeholder="Ce que je saurai faire, et comment le vérifier" />
+		</>
+	);
+}
+
+/** `goal` with each answer trimmed. */
+const trimmedGoal = (goal: LearningGoal): LearningGoal => ({ situation: goal.situation.trim(), time: goal.time.trim(), tools: goal.tools.trim(), success: goal.success.trim() });
+
+/** Makes a new track with its goal, or edits `track`'s title, start, target, and whether it is archived; `onCreated` gets a new track's id. */
 export function TrackDialog({ track, disabled, onChange, onClose, onCreated }: { track: Track | null; disabled: boolean; onChange: OnChange; onClose: () => void; onCreated: (id: string) => void }) {
 	const [title, setTitle] = useState(track?.title ?? "");
 	const [start, setStart] = useState(track?.start ?? "");
 	const [target, setTarget] = useState(track?.target ?? "");
 	const [archived, setArchived] = useState(track?.archived ?? false);
+	const [goal, setGoal] = useState<LearningGoal>(EMPTY_GOAL);
 	const created = useRef<string | null>(null);
 	const save = (): LearningChange[] | string => {
 		if (title.trim() === "") return "Donne un titre au parcours.";
@@ -92,7 +111,9 @@ export function TrackDialog({ track, disabled, onChange, onClose, onCreated }: {
 		if (track) return [{ op: "edit-track", trackId: track.id, ...fields, archived }];
 		const id = crypto.randomUUID();
 		created.current = id;
-		return [{ op: "add-track", track: newTrack(id, fields.title, fields.start, fields.target, new Date().toISOString()) }];
+		const answered = trimmedGoal(goal);
+		const add: LearningChange = { op: "add-track", track: newTrack(id, fields.title, fields.start, fields.target, new Date().toISOString()) };
+		return Object.values(answered).some(text => text !== "") ? [add, { op: "set-goal", trackId: id, goal: answered }] : [add];
 	};
 	return (
 		<LearningDialog title={track ? "Modifier le parcours" : "Nouveau parcours"} disabled={disabled} onClose={onClose} onChange={onChange} save={save} onSaved={() => {
@@ -104,11 +125,16 @@ export function TrackDialog({ track, disabled, onChange, onClose, onCreated }: {
 				<Line label="Départ" value={start} onChange={setStart} placeholder="niveau 2" />
 				<Line label="Cible" value={target} onChange={setTarget} placeholder="niveau 4" />
 			</div>
-			{track && (
+			{track ? (
 				<label className="flex items-center gap-2 text-sm">
 					<input type="checkbox" checked={archived} onChange={event => setArchived(event.target.checked)} />
 					Archivé
 				</label>
+			) : (
+				<fieldset className="flex flex-col gap-4 border-t border-border pt-4">
+					<legend className="float-left mb-1 text-xs text-muted-foreground">L'objectif réel, si tu le sais déjà. Sinon, la première séance le pose avec toi.</legend>
+					<GoalFields goal={goal} onChange={setGoal} />
+				</fieldset>
 			)}
 		</LearningDialog>
 	);
@@ -117,14 +143,10 @@ export function TrackDialog({ track, disabled, onChange, onClose, onCreated }: {
 /** Edits `track`'s goal: the real situation, the time and tools at hand, and what success looks like. */
 export function GoalDialog({ track, disabled, onChange, onClose }: { track: Track; disabled: boolean; onChange: OnChange; onClose: () => void }) {
 	const [goal, setGoal] = useState<LearningGoal>(track.goal);
-	const set = (key: keyof LearningGoal) => (value: string) => setGoal(current => ({ ...current, [key]: value }));
-	const save = (): LearningChange[] => [{ op: "set-goal", trackId: track.id, goal: { situation: goal.situation.trim(), time: goal.time.trim(), tools: goal.tools.trim(), success: goal.success.trim() } }];
+	const save = (): LearningChange[] => [{ op: "set-goal", trackId: track.id, goal: trimmedGoal(goal) }];
 	return (
 		<LearningDialog title="Objectif" disabled={disabled} onClose={onClose} onChange={onChange} save={save}>
-			<Area label="Situation réelle" value={goal.situation} onChange={set("situation")} placeholder="Où et quand cette compétence va servir, concrètement" />
-			<Line label="Temps disponible" value={goal.time} onChange={set("time")} placeholder="30 min par jour, 5 jours par semaine" />
-			<Area label="Outils" value={goal.tools} onChange={set("tools")} placeholder="Ce que j'ai sous la main" />
-			<Area label="Réussite" value={goal.success} onChange={set("success")} placeholder="Ce que je saurai faire, et comment le vérifier" />
+			<GoalFields goal={goal} onChange={setGoal} />
 		</LearningDialog>
 	);
 }

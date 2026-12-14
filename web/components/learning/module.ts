@@ -17,7 +17,6 @@ export const LEARNING_PAGE: StoredPageModule<"learning", LearningRoute, Learning
 	tab: { label: "Apprentissage", icon: IconGraduateCap, place: 65 },
 	about: "What you are learning, one track each, with its real goal, first try, mistakes, next exercise, and weekly tests, which a session's learning tool reads and fills in.",
 	offNote: "While Learning is off, new sessions don't get the learning tool; running sessions keep it.",
-	listsItself: true,
 	home: { open: null },
 	/** `#learning` opens the first open track, and `#learning/<id>` opens that track. */
 	address: {
