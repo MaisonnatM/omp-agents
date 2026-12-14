@@ -1,5 +1,5 @@
 /** The left sidebar's roster: the Workspaces section, whose label picks the workspace, and its search, then the pinned sessions, each workspace's projects and sessions, and the past ones. */
-import { IconArchive, IconArrowLoopDownLeft, IconArrowsRepeat, IconCalendarClock, IconChevronDownSmall, IconDotGrid1x3Horizontal, IconFilter1, IconFlag1, IconFolder1, IconFolderOpen, IconImac, IconLoader, IconMagnifyingGlass, IconPin, IconPlusSmall, IconSettingsGear1 } from "central-icons";
+import { IconArchive, IconArrowLoopDownLeft, IconPencil, IconArrowsRepeat, IconCalendarClock, IconChevronDownSmall, IconDotGrid1x3Horizontal, IconFilter1, IconFlag1, IconFolder1, IconFolderOpen, IconImac, IconLoader, IconMagnifyingGlass, IconPin, IconPlusSmall, IconSettingsGear1 } from "central-icons";
 import { type ReactNode, useContext, useMemo, useState } from "react";
 import { awaitsScheduled, type EndCause, type PastSession, type RosterHost, stopOf, type View } from "../../src/shared/sessions";
 import type { Workspace } from "../../src/shared/workspaces";
@@ -23,7 +23,9 @@ import { useMinute } from "../use-minute";
 import { StatusDot } from "./status-dot";
 import { activityControl } from "../activity";
 import { hashForProject } from "../routing";
+import { useInlineDraft } from "./projects/detail";
 import { isUnread, useSeenProjects } from "./projects/seen";
+import { collapseSpaces } from "../../src/shared/collapse-spaces";
 import { SidebarOpen } from "./sidebar-panel";
 import { SidebarSearch } from "./sidebar-search";
 import { toasts } from "./toaster";
@@ -274,8 +276,8 @@ interface ProjectFolderProps {
 	children: ReactNode;
 }
 
-/** A project name's right-click menu: open its page, or archive it, which its page can restore. */
-function ProjectMenuItems({ projectId }: { projectId: string }) {
+/** A project name's right-click menu: open its page, rename it in place, or archive it, which its page can restore. */
+function ProjectMenuItems({ projectId, onRename }: { projectId: string; onRename: () => void }) {
 	const { changeModule } = useDashboardActions();
 	const { connected } = useDashboardStatus();
 	return (
@@ -284,6 +286,10 @@ function ProjectMenuItems({ projectId }: { projectId: string }) {
 				<IconFlag1 />
 				Open project
 			</MenuLinkItem>
+			<MenuItem disabled={!connected} onClick={onRename}>
+				<IconPencil />
+				Rename
+			</MenuItem>
 			<MenuSeparator />
 			<MenuItem disabled={!connected} onClick={() => changeModule("projects", { op: "archive", projectId, at: new Date().toISOString() })}>
 				<IconArchive />
@@ -300,9 +306,26 @@ function ProjectMenuItems({ projectId }: { projectId: string }) {
 function ProjectFolder({ group: { project, hosts, past }, current, unread, open, onOpenChange, children }: ProjectFolderProps) {
 	const waiting = hosts.filter(needsYou).length;
 	const rows = hosts.length + past.length;
+	const { changeModule } = useDashboardActions();
+	const [renaming, setRenaming] = useState(false);
+	const draft = useInlineDraft(project.name, collapseSpaces, name => {
+		if (name) changeModule("projects", { op: "rename", projectId: project.id, name });
+	});
 	return (
 		<SidebarGroup className="p-0">
 			<div className="group/project relative">
+				{renaming ? (
+					<input
+						{...draft}
+						onBlur={event => {
+							draft.onBlur(event);
+							setRenaming(false);
+						}}
+						ref={field => field?.focus()}
+						aria-label={`Rename ${project.name}`}
+						className="h-7 w-full rounded-md bg-background pr-2 pl-8 text-[13px] outline-none ring-1 ring-[color:var(--focus-ring)]"
+					/>
+				) : (
 				<ContextMenu>
 					<ContextMenuTrigger
 						render={
@@ -324,9 +347,10 @@ function ProjectFolder({ group: { project, hosts, past }, current, unread, open,
 						<WaitingPill count={waiting} />
 					</ContextMenuTrigger>
 					<ContextMenuContent>
-						<ProjectMenuItems projectId={project.id} />
+						<ProjectMenuItems projectId={project.id} onRename={() => setRenaming(true)} />
 					</ContextMenuContent>
 				</ContextMenu>
+				)}
 				{rows > 0 ? (
 					<button
 						type="button"
