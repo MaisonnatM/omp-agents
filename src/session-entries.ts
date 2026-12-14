@@ -40,6 +40,22 @@ export function imagesOf(content: unknown): { images?: string[] } {
 	return images.length > 0 ? { images } : {};
 }
 
+const PREVIEW_MAX = 600;
+
+/** `text` cut to a hover preview's length, its lines kept; `undefined` when blank. */
+export function preview(text: string): string | undefined {
+	const trimmed = text.trim();
+	if (!trimmed) return undefined;
+	return trimmed.length > PREVIEW_MAX ? `${trimmed.slice(0, PREVIEW_MAX - 1)}…` : trimmed;
+}
+
+/** A tool call's arguments as indented JSON, cut to a preview, without the intent the line already shows. */
+export function argsPreview(args: unknown): string | undefined {
+	if (!isObject(args)) return undefined;
+	const { i: _intent, ...rest } = args;
+	return Object.keys(rest).length > 0 ? preview(JSON.stringify(rest, null, 2)) : undefined;
+}
+
 /** Best one-line description of a tool call: its stated intent, else its most telling argument. */
 export function toolSummary(args: unknown, intent: unknown): string {
 	if (typeof intent === "string" && intent) return oneLine(intent);

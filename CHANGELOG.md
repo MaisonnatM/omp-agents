@@ -5,6 +5,7 @@ The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-12-14
 - Prices such as "$5 and $10" in a session's messages stay plain text instead of turning into a math formula.
+- Hovering a tool line in a session now shows a card with the call's arguments and the start of its result.
 - You can delete a track on Apprentissage: open Modifier, press Supprimer, then confirm.
 - Math formulas in a session's messages, written between single or double dollar signs, now show as typeset formulas instead of raw LaTeX.
 - In the sidebar, a workspace's + button now lines up with its name and no longer shows a tooltip on hover.

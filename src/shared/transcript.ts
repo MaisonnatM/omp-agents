@@ -110,8 +110,9 @@ export type Item = { at?: number } & (
 	/**
 	 * `images`: the addresses of the images its result returned, such as a screenshot, as a prompt's; absent when none.
 	 * `artifact`: the checked record of a successful artifact save, absent on other tools or failed saves.
+	 * `input` and `output`: the call's arguments and its result text, cut short for the line's hover card; absent when empty.
 	 */
-	| { id: string; kind: "tool"; name: string; summary: string; status: "running" | "ok" | "error"; images?: string[]; artifact?: ArtifactSave }
+	| { id: string; kind: "tool"; name: string; summary: string; status: "running" | "ok" | "error"; input?: string; output?: string; images?: string[]; artifact?: ArtifactSave }
 	| { id: string; kind: "notice"; level: "info" | "warning" | "error"; text: string }
 );
 
