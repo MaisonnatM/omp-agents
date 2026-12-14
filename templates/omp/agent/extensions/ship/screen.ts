@@ -1,4 +1,4 @@
-import { EDIT_TOOLS, type ToolRun, toolRuns } from "./checks";
+import { mayChangeFiles, type ToolRun, toolRuns } from "./checks";
 import { globsOf } from "./publish";
 
 /** Whether a tool call looked at a page on screen: a screenshot tool, a `read` of an image, or a bash or eval run of `browse.ts` or a screenshot. */
@@ -17,9 +17,9 @@ function strings(value: unknown): string[] {
 	return [];
 }
 
-/** Whether `run` may have changed a UI file: an edit, write, or other file-changing call that succeeded, or any `task`, whose arguments name a path one of `globs` matches, absolute or relative. */
+/** Whether `run` may have changed a UI file: a call `mayChangeFiles` accepts whose arguments name a path one of `globs` matches, absolute or relative. */
 function touchesUi(run: ToolRun, globs: Bun.Glob[]): boolean {
-	if (!EDIT_TOOLS[run.name] || (!run.ok && run.name !== "task")) return false;
+	if (!mayChangeFiles(run)) return false;
 	return strings(run.input).some(text => (text.match(/[\w@~./-]*[\w@~-]/g) ?? []).some(token => {
 		const parts = token.split("/");
 		return parts.some((_, i) => {

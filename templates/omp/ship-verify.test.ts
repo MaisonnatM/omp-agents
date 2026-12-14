@@ -46,6 +46,21 @@ describe("verified stages", () => {
 		expect(verificationRefusal("draft_pr", [bash("bun test"), { name: "task", input: {}, ok: false }], [])).toContain("`task`");
 	});
 
+	const run = (name: string, input: Record<string, unknown>): ToolRun => ({ name, input, ok: true });
+	const reviewers = { tasks: [{ agent: "thermonuclear-reviewer", task: "review" }, { agent: "interface-reviewer", task: "review" }] };
+
+	test("a call that cannot change the checkout keeps the passing check: a temp or internal-URL write, a job kill, a read-only review", () => {
+		for (const call of [run("write", { path: "/tmp/pr-body.md", content: "x" }), run("write", { path: "local://pr-body.md", content: "x" }), run("write", { path: "proc://sh-3/kill", content: "" }), run("edit", { input: "@@:open /tmp/notes.md\n@@:find\na\n@@:rep\nb" }), run("task", reviewers), { name: "task", input: reviewers, ok: false }]) {
+			expect(verificationRefusal("ready_gate", [edit, bash("bun test"), call], [])).toBeUndefined();
+		}
+	});
+
+	test("a write in the checkout, a patch naming a checkout file, or a task with an editing agent voids the check", () => {
+		for (const call of [run("write", { path: ".changeset/fix.md", content: "x" }), run("edit", { input: "@@:open /tmp/a.md\n@@:find\na\n@@:rep\nb\n@@:open src/a.ts\n@@:find\na\n@@:rep\nb" }), run("edit", { input: "[~/code/yampa-wt/x/GLOSSARY.md#932F]\nPUT >36:\n+x" }), run("task", { tasks: [{ agent: "thermonuclear-reviewer" }, { agent: "poteto-agent-codex" }] }), run("task", { tasks: [{ task: "fix it" }] })]) {
+			expect(verificationRefusal("ready_gate", [bash("bun test"), call], [])).toContain(`since the last \`${call.name}\` call`);
+		}
+	});
+
 	test("the refusal names the repository's declared checks", () => {
 		expect(verificationRefusal("draft_pr", [edit], declaredChecks(LAND))).toContain("`bun test`, `bun run typecheck`");
 	});
