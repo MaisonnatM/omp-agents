@@ -152,12 +152,10 @@ function WorkspaceFolder({ folder: { group, rows }, name, open, onOpenChange, pr
 	const { waiting, rollup } = groupAttention(group.hosts);
 	const filled = rows + projectCount > 0;
 	const newSession = (
-		<SidebarGroupActions className="top-0.5 opacity-0 group-hover/workspace:opacity-100 focus-within:opacity-100">
-			<Tooltip content={`New session in ${name}`} side="right">
-				<SidebarGroupAction aria-label={`New session in ${name}`} onClick={() => openNewSession({ cwd: group.workspace.cwd })}>
-					<IconPlusSmall />
-				</SidebarGroupAction>
-			</Tooltip>
+		<SidebarGroupActions className="top-0 flex h-7 items-center opacity-0 group-hover/workspace:opacity-100 focus-within:opacity-100">
+			<SidebarGroupAction aria-label={`New session in ${name}`} onClick={() => openNewSession({ cwd: group.workspace.cwd })}>
+				<IconPlusSmall />
+			</SidebarGroupAction>
 		</SidebarGroupActions>
 	);
 	return (
