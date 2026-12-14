@@ -1,5 +1,5 @@
 import { cooldownDirectory, GitHubAccess, quotaReset } from "./access";
-import { CommandError, type CommandOutput, GH, type Gh, ghJson, ghText, parsedAnswer } from "./command";
+import { CommandError, type CommandOutput, type Gh, ghJson, ghPath, ghText, parsedAnswer } from "./command";
 
 /** A credential gh holds for a host, as `gh auth status --json hosts` reports it; the report carries no token. */
 export interface GhCredential {
@@ -103,7 +103,7 @@ export class GhRunner {
 
 	/** @throws CommandError naming the gh subcommand when gh outlives the timeout; it returns by `KILL_GRACE` after it even when `exec` has not reaped gh. */
 	async #run(args: string[], cwd: string): Promise<CommandOutput> {
-		const [command, prefix] = this.#unset.length ? ["env", [...this.#unset.flatMap(name => ["-u", name]), GH]] : [GH, []];
+		const [command, prefix] = this.#unset.length ? ["env", [...this.#unset.flatMap(name => ["-u", name]), ghPath()]] : [ghPath(), []];
 		const timedOut = () => new CommandError(`gh ${args.slice(0, 2).filter(arg => !arg.startsWith("-")).join(" ")} timed out after ${Math.round(this.#timeout / 1000)}s`, undefined);
 		// Aborting makes exec kill gh even when its own timer is late; the deadline keeps the call prompt when exec still waits on gh's tree.
 		const abort = new AbortController();
