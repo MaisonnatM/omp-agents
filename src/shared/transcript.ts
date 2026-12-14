@@ -30,6 +30,17 @@ export function splitSuggestions(text: string): { body: string; suggestions: str
 	return { body: text, suggestions: [] };
 }
 
+/** What a reply's `**Not verified:**` line says the session did not check, or null when it has none. */
+export function unverifiedNote(text: string): string | null {
+	const match = /^\s*\*\*Not verified:\*\*\s*(.+?)\s*$/m.exec(text);
+	return match ? match[1] : null;
+}
+
+/** Whether a suggested prompt ships the work: merges, lands, or puts a pull request live. */
+export function shipsWork(prompt: string): boolean {
+	return /\b(merge|land|put\b.*\blive|mark\b.*\bready)\b/i.test(prompt);
+}
+
 /** A text file that `GET /api/file` read: at most its first `MAX_TEXT_FILE_BYTES`, then `truncated`. */
 export interface TextFile {
 	/** Absolute, with `~` and a relative path resolved. */

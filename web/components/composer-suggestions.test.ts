@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { chosenText, suggestionKey } from "./composer-suggestions";
+import { chosenText, confirmFirst, suggestionKey } from "./composer-suggestions";
 
 const prompts = ["Run the tests", "Open a PR", "Update the docs"];
 
@@ -9,6 +9,13 @@ const list = { open: true, count: prompts.length, active: null, marked: false };
 test("marks plus the clicked row come back in list order, whatever the click order", () => {
 	expect(chosenText(prompts, new Set(["Update the docs"]), 0)).toBe("- Run the tests\n- Update the docs");
 	expect(chosenText(prompts, new Set(["Update the docs", "Run the tests"]), 1)).toBe("- Run the tests\n- Open a PR\n- Update the docs");
+});
+
+test("a prompt that ships the work waits for a second press only while the reply names something not verified", () => {
+	expect(confirmFirst("Merge on main, then end the session", "I took no screenshots.")).toBe(true);
+	expect(confirmFirst("- Fix the copy\n- Put #12 live", "CI still runs.")).toBe(true);
+	expect(confirmFirst("Fix the empty-state copy", "I took no screenshots.")).toBe(false);
+	expect(confirmFirst("Merge on main", null)).toBe(false);
 });
 
 test("a row both marked and clicked appears once", () => {

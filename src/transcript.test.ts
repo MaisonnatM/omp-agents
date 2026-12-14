@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { buildSkillPromptMessage } from "./omp/prompts";
 import { withFiles } from "./shared/prompt-files";
 import { messageItemsOf, Transcript } from "./transcript";
-import { splitSuggestions } from "./shared/transcript";
+import { splitSuggestions, unverifiedNote } from "./shared/transcript";
 
 const assistant = (timestamp: number, content: unknown[], extra: Record<string, unknown> = {}) => ({
 	role: "assistant",
@@ -398,6 +398,11 @@ describe("Transcript", () => {
 			"```sh\n$ ls\n```\n\nCancelled.",
 		]);
 	});
+});
+
+test("unverifiedNote reads only a bold Not verified line", () => {
+	expect(unverifiedNote("**Done.**\n\n**Not verified:** dark mode was not checked.\n\nSuggestions:\n1. Merge on main")).toBe("dark mode was not checked.");
+	expect(unverifiedNote("**Done.**\n\nThe not verified part is fine.")).toBeNull();
 });
 
 describe("splitSuggestions", () => {

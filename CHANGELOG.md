@@ -5,6 +5,8 @@ The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-12-14
 
+- A suggested prompt that merges or puts a pull request live now asks for a second press when the reply says something was not verified, and shows what first.
+- Agents now suggest the step they advise rather than the one you most likely pick, and check what they left unverified before suggesting a merge.
 - Agents may now run one sed or perl in-place change across two or more files named in the command, such as a version bump in two package.json files; a change to a single file still goes through the edit tool.
 
 ## 2026-12-13
