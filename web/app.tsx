@@ -50,7 +50,7 @@ import { hashForLayout, hashForPage, hashForRoute, hashForView, type OpenMode, s
 import type { SectionTarget } from "./section";
 import { defaultCwd, liveHost, type WindowScope, workspaceSession, workspaceSwitch } from "./sessions";
 import { useSidebarTabs } from "./sidebar-tabs";
-import { refusedStart, startOf } from "./starts";
+import { failedNewStart, refusedStart, startOf } from "./starts";
 import { type ShownThread, shownThreads } from "./threads";
 import { needsYou } from "./attention";
 import { useAttention } from "./use-attention";
@@ -333,7 +333,7 @@ export function App() {
 																	target={newSession}
 																	defaultWorkspace={defaultWorkspace}
 																	workspaces={scope.workspaces}
-																	launch={startOf(state.starts, "new")}
+																	failed={failedNewStart(state.starts, newSession.failed)}
 																	connected={state.connected}
 																	completions={state.newSessionCompletions}
 																/>

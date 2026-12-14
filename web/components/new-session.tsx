@@ -18,7 +18,7 @@ import { machinesStore } from "../reads";
 import { useDraftModelSelection } from "../use-draft-model";
 import { useShortcuts } from "../shortcuts";
 import type { ScheduleWhen } from "../scheduled-model";
-import type { NewOp, StartOf } from "../starts";
+import type { FailedStart, NewOp } from "../starts";
 import type { NewSessionTarget } from "../use-dashboard";
 import { useGitCheckout } from "../use-git-checkout";
 import { useAction } from "../use-action";
@@ -44,7 +44,8 @@ interface NewSessionProps {
 	cwd: string;
 	/** The workspaces, as {@link listWorkspaces} lists them, which the directory picker offers. */
 	workspaces: Workspace[];
-	launch: StartOf<"new"> | null;
+	/** The start of this draft that failed: its reason shows, and the draft opens on its images, machine, branch, model, skill and privacy. */
+	failed: FailedStart<"new"> | null;
 	connected: boolean;
 	/** The server's last answer to this draft's `complete`. */
 	completions: Completions | null;
@@ -94,14 +95,14 @@ export interface ScheduledDraft {
 
 /**
  * The New session dialog's draft for `target`: Esc, a click outside, or its close button closes it and keeps the text,
- * and a start or a send later closes it too.
+ * and a start or a send later closes it too. A start closes it as it is sent, never waiting for omp to start.
  */
-export function NewSessionDialog({ target, defaultWorkspace, workspaces, launch, connected, completions }: {
+export function NewSessionDialog({ target, defaultWorkspace, workspaces, failed, connected, completions }: {
 	target: NewSessionTarget;
 	/** Where the session starts while `target` names no directory. */
 	defaultWorkspace: string;
 	workspaces: Workspace[];
-	launch: StartOf<"new"> | null;
+	failed: FailedStart<"new"> | null;
 	connected: boolean;
 	completions: Completions | null;
 }) {
@@ -113,13 +114,18 @@ export function NewSessionDialog({ target, defaultWorkspace, workspaces, launch,
 		<NewSession
 			cwd={cwd}
 			workspaces={workspaces}
-			launch={launch}
+			failed={failed}
 			connected={connected}
 			completions={completions}
 			onComplete={(reqId, text, cursor) => send({ t: "complete", reqId, scope: { kind: "new", cwd }, text, cursor })}
 			// A failed start's error is about the directory left behind, which opening the draft again forgets.
 			onPickCwd={next => openNewSession({ ...target, cwd: next })}
-			onStart={(op, on) => start({ kind: "new", cwd: on?.cwd ?? cwd, machine: on?.machine ?? null, ...op, projectId, stepIds })}
+			// The start carries the text, which a failure puts back in the draft as the dialog opens again.
+			onStart={(op, on) => {
+				start({ kind: "new", cwd: on?.cwd ?? cwd, machine: on?.machine ?? null, ...op, projectId, stepIds });
+				clearDraft(NEW_DRAFT_KEY);
+				closeNewSession();
+			}}
 			onSchedule={async (op, when) => {
 				await scheduleSend({ kind: "start", request: newSessionRequest(cwd, op.prompt, { ...op, projectId, stepIds }) }, when);
 				clearDraft(NEW_DRAFT_KEY);
@@ -135,22 +141,25 @@ export function NewSessionDialog({ target, defaultWorkspace, workspaces, launch,
 
 /**
  * A session not started yet, with the same composer a live session has. omp starts in `cwd` only when the first message
- * is sent, so leaving the draft leaves nothing running. The message and its images stay in the composer until the session opens.
+ * is sent, so leaving the draft leaves nothing running. The New session dialog closes as it sends; a start that fails opens
+ * it again on the message, its images, and its picks.
  * The composer picks the directory, the model, and in a git checkout the branch; another branch than `cwd`'s runs in its own worktree.
  * A skill pinned in the settings shows as a toggle, on until you turn it off for this session.
  * The plain draft shows in the New session dialog; a scheduled start's shows as its page.
  */
-export function NewSession({ cwd, workspaces, launch, connected, completions, onComplete, onPickCwd, onStart, onSchedule, projectId, onDropProject, scheduled, draftKey, onClose }: NewSessionProps) {
-	const initial = scheduled?.request ?? null;
+export function NewSession({ cwd, workspaces, failed, connected, completions, onComplete, onPickCwd, onStart, onSchedule, projectId, onDropProject, scheduled, draftKey, onClose }: NewSessionProps) {
+	const initial = scheduled?.request ?? failed?.op ?? null;
 	const editorRef = useRef<PromptEditorHandle>(null);
 	const pickFiles = useRef<(accept?: string) => void>(null);
-	const [draft, setDraft] = useComposerDraft(draftKey, initial?.prompt ?? "");
+	// A failed start's text is back in the kept draft already, so closing the dialog again keeps it.
+	const [draft, setDraft] = useComposerDraft(draftKey, scheduled?.request.prompt ?? "");
 	const attachments = usePromptAttachments(true);
+	useEffect(() => attachments.restore(failed?.op.images ?? []), []);
 	const [picked, setPicked] = useState<{ cwd: string; choice: BranchChoice | null } | null>(initial && { cwd: initial.cwd, choice: initial.branch });
 	// Only the New session dialog's own draft outside a project starts on a paired machine: a scheduled start runs here, and a project's steps are this computer's.
 	const choosesMachine = !scheduled && projectId === null;
 	const machines = machinesStore.usePolling(null, choosesMachine).read?.data ?? null;
-	const [there, setThere] = useState<{ machine: string; cwd: string | null } | null>(null);
+	const [there, setThere] = useState<{ machine: string; cwd: string | null } | null>(failed?.op.machine ? { machine: failed.op.machine, cwd: failed.op.cwd } : null);
 	const thereMachine = there !== null && choosesMachine ? machines?.find(each => each.id === there.machine) : undefined;
 	// A machine removed from Settings, or a list that empties, puts the draft back on this computer.
 	if (there !== null && machines !== null && !thereMachine) setThere(null);
@@ -177,14 +186,14 @@ export function NewSession({ cwd, workspaces, launch, connected, completions, on
 	const [directoriesOpen, setDirectoriesOpen] = useState(false);
 	const [scheduleOpen, setScheduleOpen] = useState(false);
 	// A failed start can still have added the branch and its worktree, so the picker reads the checkout again.
-	const checkout = useGitCheckout(place.branches ? cwd : null, launch?.phase === "failed" ? launch : null);
+	const checkout = useGitCheckout(place.branches ? cwd : null, failed);
 	const pickedChoice = place.branches && picked?.cwd === cwd ? picked.choice : null;
 	// A new branch that a failed start created is an existing one now, so the next start uses it as such.
 	const choice: BranchChoice | null =
 		pickedChoice?.kind === "new" && checkout?.branches.some(branch => branch.name === pickedChoice.name)
 			? { kind: "existing", name: pickedChoice.name }
 			: pickedChoice;
-	const starting = launch?.phase === "starting" || (scheduled?.busy ?? false);
+	const starting = scheduled?.busy ?? false;
 	const typeable = connected && !starting;
 	// Choosing the draft's directory, from the composer's picker or a sidebar's new session, hands it the keyboard.
 	useEffect(() => {
@@ -254,7 +263,7 @@ export function NewSession({ cwd, workspaces, launch, connected, completions, on
 	const save = useAction(async (prompt: string) => scheduled?.onSave(opOf(prompt)), "Could not save the scheduled session");
 	const target = checkout ? targetOf(checkout, cwd, choice) : { dir: place.cwd ?? "", creates: false };
 	const name = place.cwd === null ? null : (folderName(target.dir) ?? target.dir);
-	const error = scheduled ? scheduled.error : launch?.phase === "failed" ? launch.error : null;
+	const error = scheduled ? scheduled.error : (failed?.error ?? null);
 	// A private draft lists what ending it deletes and what stays under the composer.
 	const panel = scheduled || !isPrivate ? null : <PrivateFacts />;
 	const pickers = (
@@ -321,7 +330,7 @@ export function NewSession({ cwd, workspaces, launch, connected, completions, on
 						disabled={starting || !connected}
 						locked={dictation.locked}
 						beforeEditor={<DictationRow dictation={dictation} />}
-						sendLabel={scheduled ? "Save" : starting ? "Starting session" : "Start session"}
+						sendLabel={scheduled ? "Save" : "Start session"}
 						sending={starting || save.pending}
 						editorProps={{
 							...completion.editorProps,
@@ -340,7 +349,7 @@ export function NewSession({ cwd, workspaces, launch, connected, completions, on
 	if (!scheduled) {
 		return (
 			<FormDialog
-				busy={starting}
+				busy={false}
 				onClose={() => onClose?.()}
 				// Tall enough that the scene shows under the welcome; the composer keeps the conversation's width.
 				className="top-[10vh] h-[min(80vh,calc(100vh-2rem))] w-[min(64rem,calc(100vw-2rem))] overflow-hidden"
@@ -348,14 +357,9 @@ export function NewSession({ cwd, workspaces, launch, connected, completions, on
 			>
 				<FormDialogHeader
 					title="New session"
-					busy={starting}
+					busy={false}
 					actions={
 						<div className="mr-1 flex items-center gap-1.5">
-							{starting && (
-								<span role="status" className="text-xs text-muted-foreground">
-									Starting omp…
-								</span>
-							)}
 							{projectPill}
 							{privacy}
 						</div>
