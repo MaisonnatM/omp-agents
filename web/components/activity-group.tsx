@@ -168,7 +168,7 @@ function ToolDetails({ entry, children }: { entry: ToolItem; children: ReactElem
 		<HoverCard delay={300} closeDelay={100}>
 			<HoverCardTrigger render={<div data-slot="tool-line">{children}</div>} />
 			<HoverCardContent side="bottom" align="start" className="code-lines w-[32rem] max-w-[90vw] space-y-2 p-3 text-xs" data-tool-details>
-				{entry.input && <ToolDetailsBlock label="Input" text={entry.input} language={entry.inputLanguage ?? null} />}
+				{entry.input && <ToolDetailsBlock label="Input" text={entry.input} language="json" />}
 				{entry.output && <ToolDetailsBlock label={entry.status === "error" ? "Error" : "Output"} text={entry.output} language={null} />}
 			</HoverCardContent>
 		</HoverCard>

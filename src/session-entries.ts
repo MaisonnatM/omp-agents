@@ -49,23 +49,11 @@ export function preview(text: string): string | undefined {
 	return trimmed.length > PREVIEW_MAX ? `${trimmed.slice(0, PREVIEW_MAX - 1)}…` : trimmed;
 }
 
-/** The grammar an `eval` call's `language` names its code in. */
-const EVAL_LANGUAGE: Record<string, string> = { py: "python", js: "javascript" };
-
-/**
- * A tool call's arguments, cut to a preview, with the grammar that colors them: a `bash` call's command as shell, an
- * `eval` call's code in its language, any other call's arguments as indented JSON without the intent the line already shows.
- */
-export function argsPreview(tool: string | undefined, args: unknown): { input?: string; inputLanguage?: string } {
-	if (!isObject(args)) return {};
-	const code = (text: string | undefined, inputLanguage: string) => (text ? { input: text, inputLanguage } : {});
-	if (tool === "bash" && typeof args.command === "string") return code(preview(args.command), "bash");
-	if (tool === "eval" && typeof args.code === "string") {
-		const language = str(args.language);
-		return code(preview(args.code), language && Object.hasOwn(EVAL_LANGUAGE, language) ? EVAL_LANGUAGE[language]! : "plaintext");
-	}
+/** A tool call's arguments as indented JSON, cut to a preview, without the intent the line already shows. */
+export function argsPreview(args: unknown): string | undefined {
+	if (!isObject(args)) return undefined;
 	const { i: _intent, ...rest } = args;
-	return Object.keys(rest).length > 0 ? code(preview(JSON.stringify(rest, null, 2)), "json") : {};
+	return Object.keys(rest).length > 0 ? preview(JSON.stringify(rest, null, 2)) : undefined;
 }
 
 /** Best one-line description of a tool call: its stated intent, else its most telling argument. */
