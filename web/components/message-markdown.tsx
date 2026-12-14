@@ -3,6 +3,8 @@ import type { Element, ElementContent } from "hast";
 import { type ComponentProps, Fragment, memo, useEffect, useMemo, useRef, useState } from "react";
 import ReactMarkdown, { type Components, defaultUrlTransform, type ExtraProps, type Options, type UrlTransform } from "react-markdown";
 import remarkGfm from "remark-gfm";
+import remarkMath from "remark-math";
+import rehypeKatex from "rehype-katex";
 import { cn } from "@/lib/utils";
 import { CodeBlock, CodeBlockActions, CodeBlockContent, CodeBlockCopyButton, CodeBlockHeader, CodeBlockLine, CodeBlockTitle } from "@/components/ui/code-block";
 import { mediaSrc } from "../api";
@@ -335,10 +337,10 @@ export const loadRawHtml = (): Promise<unknown> => rawHtmlPlugins.load();
  * Agent text: the path of a file opens it in the file dialog, a relative one against `FileBaseContext`; an image or
  * video on this computer shows in place when the text writes it as an image, and under the text when it only names it.
  */
-export const AGENT_PRESET: MarkdownPreset = { remark: [remarkGfm, remarkFilePaths], rawHtml: false, rehype: [], components: AGENT_COMPONENTS, urlTransform: agentUrlTransform, openImages: true, linkPages: false, blocks: true };
+export const AGENT_PRESET: MarkdownPreset = { remark: [remarkGfm, remarkMath, remarkFilePaths], rawHtml: false, rehype: [[rehypeKatex, { throwOnError: false }]], components: AGENT_COMPONENTS, urlTransform: agentUrlTransform, openImages: true, linkPages: false, blocks: true };
 
 /** A user's prompt, read as agent text with its skill, command, file, pull request, and session references as chips; a reference at the very start reads apart from one later, so it renders whole. */
-export const PROMPT_PRESET: MarkdownPreset = { ...AGENT_PRESET, remark: [remarkGfm, remarkPromptChips, remarkFilePaths], components: PROMPT_COMPONENTS, blocks: false };
+export const PROMPT_PRESET: MarkdownPreset = { ...AGENT_PRESET, remark: [remarkGfm, remarkMath, remarkPromptChips, remarkFilePaths], components: PROMPT_COMPONENTS, blocks: false };
 
 /** A settled message in a session's conversation: agent text whose `mermaid`, `chart`, and `skill-map` fences draw as visuals. */
 export const SESSION_AGENT_PRESET: MarkdownPreset = { ...AGENT_PRESET, components: SESSION_AGENT_COMPONENTS };
