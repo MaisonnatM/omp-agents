@@ -232,7 +232,7 @@ export function QuestionOptions({ options, layout, selected, multi = false, labe
 				setActiveIndex(null);
 			}}
 			onKeyDown={onKeyDown}
-			className="relative flex flex-col -mx-3"
+			className="relative mt-2 flex flex-col overflow-hidden rounded-xl border border-border p-1"
 		>
 			{/* Under the checked backgrounds, so a hovered checked row still reads as checked. */}
 			<FluidHoverHighlight hover={hover} className={shape.bg} />
