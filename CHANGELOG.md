@@ -4,6 +4,7 @@ Each update to omp-agents adds a few lines here, newest first, in everyday words
 The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-12-14
+- Fixed: Update dashboard in the omp agents app on Windows now starts the new version instead of undoing the update.
 - A long list of queued messages above the message box now scrolls on its own instead of pushing the page down.
 - When the omp agents app is already open, a dashboard address opened in your browser now opens in a new app window.
 - Right-click a workspace in the sidebar to start a session there, show only that workspace, open its settings, or copy its path; right-click a project to open, rename, or archive it.
