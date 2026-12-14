@@ -4,7 +4,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
 
 /** Where records live in a repository, in the `decision-records` skill's order: its own directory, then the usual ADR ones. */
-export const RECORD_DIRS = ["docs/decisions", "docs/adr", "doc/adr"];
+export const RECORD_DIRS = ["docs/decisions", "decisions", "docs/adr", "doc/adr"];
 
 const FRONTMATTER = /^---\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/;
 const GLOB_CHARS = /[*?[{]/;
