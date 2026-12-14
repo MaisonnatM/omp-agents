@@ -4,6 +4,7 @@ Each update to omp-agents adds a few lines here, newest first, in everyday words
 The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-12-14
+- Behind the scenes: the token cost notes that the weekly cost check reads are back, with the rule for when helpers can move to a cheaper model.
 - Prices such as "$5 and $10" in a session's messages stay plain text instead of turning into a math formula.
 - Hovering a tool line in a session now shows a card with the call's arguments and the start of its result.
 - You can delete a track on Apprentissage: open Modifier, press Supprimer, then confirm.
