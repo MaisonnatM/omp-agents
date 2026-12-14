@@ -50,7 +50,7 @@ type TimeGridProps = {
   scrollTo: number;
   reduced: boolean;
   onDay?: (day: Date) => void;
-  onMeeting: (m: Meeting) => void;
+  onMeeting: (m: Meeting, anchor: HTMLElement) => void;
   onJoin?: (m: Meeting) => void;
 };
 
@@ -104,7 +104,7 @@ export function TimeGrid({ days, meetings, now, date, picked, fmt, height, scrol
           {allDay.map((list, i) => (
             <div key={i} className="ui-mcal__allday-col">
               {list.map((m) => (
-                <button key={m.id} type="button" className="ui-mcal__chip" data-solid style={toneVar(m)} data-picked={picked === m.id || undefined} onClick={() => onMeeting(m)}>
+                <button key={m.id} type="button" className="ui-mcal__chip" data-solid style={toneVar(m)} data-picked={picked === m.id || undefined} onClick={(e) => onMeeting(m, e.currentTarget)}>
                   {m.title}
                 </button>
               ))}
@@ -152,7 +152,7 @@ export function TimeGrid({ days, meetings, now, date, picked, fmt, height, scrol
                         width: `calc(${100 / p.cols}% - ${p.col === p.cols - 1 ? 6 : 3}px)`,
                       } as CSSProperties}
                     >
-                      <button type="button" className="ui-mcal__hit" aria-label={`${m.title}, ${fmt.weekdayLong.format(d)} ${timeRange(m, fmt)}`} onClick={() => onMeeting(m)}>
+                      <button type="button" className="ui-mcal__hit" aria-label={`${m.title}, ${fmt.weekdayLong.format(d)} ${timeRange(m, fmt)}`} onClick={(e) => onMeeting(m, e.currentTarget)}>
                         <span className="ui-mcal__event-title">{m.title}</span>
                         <span className="ui-mcal__event-time">{size === "s" ? fmt.time.format(m.start) : timeRange(m, fmt)}</span>
                       </button>
@@ -196,7 +196,7 @@ type MonthGridProps = {
   height: number;
   onDay: (day: Date) => void;
   onOpenDay: (day: Date) => void;
-  onMeeting: (m: Meeting) => void;
+  onMeeting: (m: Meeting, anchor: HTMLElement) => void;
 };
 
 /** Chips a day cell shows before it folds the rest into "+N more" */
@@ -250,7 +250,7 @@ export function MonthGrid({ days, month, meetings, now, date, picked, fmt, heigh
                   style={toneVar(m)}
                   onClick={(e) => {
                     e.stopPropagation();
-                    onMeeting(m);
+                    onMeeting(m, e.currentTarget);
                   }}
                 >
                   {!m.allDay && <i className="ui-mcal__chip-dot" aria-hidden="true" />}
@@ -335,7 +335,7 @@ type DayPanelProps = {
   now: Date | null;
   picked: string | null;
   fmt: Formats;
-  onMeeting: (m: Meeting) => void;
+  onMeeting: (m: Meeting, anchor: HTMLElement) => void;
   onJoin?: (m: Meeting) => void;
 };
 
@@ -408,7 +408,7 @@ export function DayPanel({ day, meetings, now, picked, fmt, onMeeting, onJoin }:
                 </span>
                 {badge}
               </div>
-              <button type="button" className="ui-mcal__item-hit" onClick={() => onMeeting(m)}>
+              <button type="button" className="ui-mcal__item-hit" onClick={(e) => onMeeting(m, e.currentTarget)}>
                 {m.title}
               </button>
               {m.location && (

@@ -67,8 +67,8 @@ export type MeetingCalendarProps = {
   height?: number;
   /** Shows the side panel for the day in focus */
   panel?: boolean;
-  /** A meeting was picked */
-  onSelect?: (meeting: Meeting) => void;
+  /** A meeting was picked, from the element that was pressed */
+  onSelect?: (meeting: Meeting, anchor: HTMLElement) => void;
   /** Join was pressed – the link still opens */
   onJoin?: (meeting: Meeting) => void;
   className?: string;
@@ -168,10 +168,10 @@ export function MeetingCalendar({
     setPicked(null);
     setDate(day);
   };
-  const pickMeeting = (m: Meeting) => {
+  const pickMeeting = (m: Meeting, anchor: HTMLElement) => {
     setPicked(m.id);
     if (!sameDay(m.start, date)) setDate(m.start);
-    onSelect?.(m);
+    onSelect?.(m, anchor);
   };
   const openDay = (day: Date) => {
     pickDay(day);
