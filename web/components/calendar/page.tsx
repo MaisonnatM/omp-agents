@@ -19,7 +19,7 @@ import { type CalendarItem, calendarWeek, weekOf } from "./week";
 export const calendarHash = (route: CalendarRoute): string => hashForPage({ kind: "calendar", ...route });
 
 const MINUTE = 60_000;
-const ITEM_LENGTH = 30 * MINUTE;
+const ITEM_LENGTH = 15 * MINUTE;
 
 const firstLine = (text: string): string => text.split("\n").find(line => line.trim())?.trim() ?? "";
 
