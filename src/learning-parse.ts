@@ -5,7 +5,7 @@
  * the whole state or change, and a change's refusal names the field and the rule it broke.
  */
 import { isBoolean, isDay, isNonEmpty, isNumber, isObject, isSafeInteger, isString, oneOf, type Parsed } from "./json";
-import { type FirstTry, type LearningChange, type LearningGoal, type LearningState, MAX_SKILLS, type Mistake, MISTAKE_OUTCOMES, type NextExercise, type Skill, type Source, type Track, type WeeklyTest } from "./shared/learning";
+import { FIRST_BUCKETS, type FirstTry, type LearningChange, type LearningGoal, type LearningState, MAX_SKILLS, type Mistake, MISTAKE_OUTCOMES, type NextExercise, type Skill, type Source, type Track, type WeeklyTest } from "./shared/learning";
 
 /** The longest id and short text, the longest note, and the most entries a list may hold, in a change. */
 export const MAX_LEARNING_ID = 200;
@@ -83,7 +83,7 @@ const SENT: Rules = {
 	note: textUpTo(MAX_LEARNING_NOTE),
 	said: textUpTo(MAX_LEARNING_NOTE, true),
 	day: guard(isDay, "must be a YYYY-MM-DD day"),
-	url: guard((value): value is string => isString(value) && value.length <= MAX_URL && /^https?:\/\/\S+$/.test(value), `must be an http or https address of at most ${MAX_URL} characters`),
+	url: guard((value): value is string => value === "" || (isString(value) && value.length <= MAX_URL && /^https?:\/\/\S+$/.test(value)), `must be empty or an http or https address of at most ${MAX_URL} characters`),
 	level: whole(0, 5),
 	confidence: whole(1, 5),
 	items: MAX_LEARNING_ITEMS,
@@ -92,9 +92,9 @@ const SENT: Rules = {
 /** The readers of every entry, held to `rules`. */
 function readers(rules: Rules) {
 	const goal = object<LearningGoal>({ situation: rules.note, time: rules.text, tools: rules.note, success: rules.note });
-	const skill = object<Skill>({ name: rules.name, level: rules.level });
+	const skill = object<Skill>({ name: rules.name, level: rules.level, firstBucket: orNull(guard(oneOf(FIRST_BUCKETS), `must be one of ${FIRST_BUCKETS.join(", ")}`)) });
 	const firstTry = object<FirstTry>({ at: rules.day, answer: rules.said, confidence: rules.confidence });
-	const source = object<Source>({ id: rules.id, url: rules.url, title: rules.name, learn: rules.note });
+	const source = object<Source>({ id: rules.id, url: rules.url, title: rules.name, gap: rules.text, term: rules.name, explanation: rules.note, example: rules.note, counterExample: rules.note });
 	const mistake = object<Mistake>({
 		id: rules.id,
 		at: rules.day,

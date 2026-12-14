@@ -54,6 +54,16 @@ test("an unknown track names the ones there are, and the reads need no approval 
 });
 
 test("skill_map answers a skill-map block's JSON from the track's skills", async () => {
-	const tool = learning({ tracks: [{ ...TRACK, skills: [{ name: "Fractions", level: 2 }] }] });
+	const tool = learning({ tracks: [{ ...TRACK, skills: [{ name: "Fractions", level: 2, firstBucket: "hint" }] }] });
 	expect(await tool.call({ action: "skill_map", track: "maths" })).toBe('Draw it with this in a ```skill-map block:\n{"topic":"Maths : de la 5e à la 2nde","subskills":[{"name":"Fractions","level":2}]}');
+});
+
+test("set_skills keeps the day-one bucket of a skill that leaves it out, and sets a new skill's from what it gives", async () => {
+	const tool = learning({ tracks: [{ ...TRACK, skills: [{ name: "Fractions", level: 1, firstBucket: "stuck" }] }] });
+	await tool.call({ action: "set_skills", track: "maths", skills: [{ name: "Fractions", level: 3 }, { name: "Proportionnalité", level: 2, firstBucket: "hint" }, { name: "Équations", level: 0 }] });
+	expect(tool.track().skills).toEqual([
+		{ name: "Fractions", level: 3, firstBucket: "stuck" },
+		{ name: "Proportionnalité", level: 2, firstBucket: "hint" },
+		{ name: "Équations", level: 0, firstBucket: null },
+	]);
 });

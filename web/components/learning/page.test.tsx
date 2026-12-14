@@ -24,24 +24,26 @@ test("with no track, the page explains a track's first steps", () => {
 test("the open track shows its sections and its mistakes with their outcome, and not the other tracks", () => {
 	const maths = {
 		...MATHS,
-		skills: [{ name: "Fractions", level: 2 }],
+		skills: [{ name: "Fractions", level: 2, firstBucket: "hint" as const }],
 		firstTry: { at: "2026-12-14", answer: "4/10", confidence: 2 },
 		mistakes: [{ id: "a", at: "2026-12-14", trying: "", said: "3/4 + 1/6 = 4/10", missed: "", confidence: 4, hint: "", recheck: "", outcome: "hint" as const }],
 	};
 	const html = render({ tracks: [maths, SURF] }, "maths");
-	for (const text of ["Aujourd&#x27;hui", "Objectif", "Compétences", "Premier essai", "Dernier test sans IA", "Erreurs", "Sources", "Séance du jour", "Avec indice", "2/5 · Je suis", "5e → 2nde"]) expect(html).toContain(text);
+	for (const text of ["Aujourd&#x27;hui", "Objectif", "Compétences", "1er jour : avec indice", "Premier essai", "Dernier test sans IA", "Erreurs", "Sources", "Séance du jour", "Avec indice", "2/5 · Je suis", "5e → 2nde"]) expect(html).toContain(text);
 	expect(html).not.toContain("niveau 2 → niveau 4");
 });
 
-test("mistakes queue those to review first, then those caught with a hint, and fold those caught alone", () => {
-	const mistake = (id: string, outcome: "caught" | "hint" | "missed" | null) => ({ id, at: "2026-12-14", trying: "", said: `dit ${id}`, missed: "", confidence: 3, hint: "", recheck: "", outcome });
-	const html = render({ tracks: [{ ...MATHS, mistakes: [mistake("seul", "caught"), mistake("indice", "hint"), mistake("neuve", null), mistake("ratée", "missed")] }] });
+test("mistakes queue the confident ones first, then those to review, then those caught with a hint, and fold those caught alone", () => {
+	const mistake = (id: string, outcome: "caught" | "hint" | "missed" | null, confidence = 3) => ({ id, at: "2026-12-14", trying: "", said: `dit ${id}`, missed: "", confidence, hint: "", recheck: "", outcome });
+	const html = render({ tracks: [{ ...MATHS, mistakes: [mistake("seul", "caught", 5), mistake("sûre", "hint", 4), mistake("indice", "hint"), mistake("neuve", null), mistake("ratée", "missed")] }] });
 	const at = (text: string) => html.indexOf(`« dit ${text} »`);
+	expect(at("sûre")).toBeLessThan(at("ratée"));
 	expect(at("ratée")).toBeLessThan(at("indice"));
 	expect(at("neuve")).toBeLessThan(at("indice"));
 	expect(at("indice")).toBeLessThan(html.indexOf("<details"));
 	expect(html.indexOf("<details")).toBeLessThan(at("seul"));
-	expect(html).toContain("3 à revoir · 4 en tout");
+	expect(html.match(/Sûr mais faux/g)).toHaveLength(2);
+	expect(html).toContain("4 à revoir · 5 en tout");
 });
 
 test("an unknown track opens the first one not archived, its whole title in the header", () => {

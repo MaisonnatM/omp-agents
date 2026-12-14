@@ -5,7 +5,7 @@ import { Badge, type BadgeColor } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { cn } from "@/lib/utils";
-import type { LearningChange, LearningState, Mistake, MistakeOutcome, Track } from "../../../src/shared/learning";
+import { type FirstBucket, isConfidentMistake, type LearningChange, type LearningState, type Mistake, type MistakeOutcome, type Source, type Track } from "../../../src/shared/learning";
 import { GENERAL_DISPLAY } from "../../../src/shared/workspaces";
 import { activityControl } from "../../activity";
 import { appendToComposer, NEW_DRAFT_KEY } from "../../composer-drafts";
@@ -31,6 +31,13 @@ const OUTCOME_BADGE: Record<MistakeOutcome | "none", { label: string; color: Bad
 	hint: { label: "Avec indice", color: "amber" },
 	missed: { label: "Ratée", color: "red" },
 	none: { label: "À revoir", color: "gray" },
+};
+
+/** Where the final exam on day one left each subskill, in words and color. */
+const BUCKET_BADGE: Record<FirstBucket, { label: string; color: BadgeColor }> = {
+	alone: { label: "1er jour : seul", color: "green" },
+	hint: { label: "1er jour : avec indice", color: "amber" },
+	stuck: { label: "1er jour : bloqué", color: "red" },
 };
 
 /** Each skill level's words, 0 to 5, as the skill-map block names them. */
@@ -177,16 +184,23 @@ function Fact({ label, children }: { label: string; children: ReactNode }) {
 /** Where a mistake stands in the review queue: not rechecked or missed again first, then caught with a hint, then caught alone. */
 const REVIEW_RANK: Record<MistakeOutcome | "none", number> = { none: 0, missed: 0, hint: 1, caught: 2 };
 
-/** One mistake: the learner's words, how its recheck went, and what it missed. */
+/** One mistake: the learner's words, how its recheck went, whether they were sure of it, and what it missed. */
 function MistakeRow({ mistake }: { mistake: Mistake }) {
 	const badge = OUTCOME_BADGE[mistake.outcome ?? "none"];
 	return (
 		<li className="flex flex-col gap-2 px-3 py-2.5">
 			<div className="flex items-start justify-between gap-3">
 				<p className="text-sm text-pretty">« {mistake.said} »</p>
-				<Badge size="sm" variant="dot" color={badge.color} className="shrink-0">
-					{badge.label}
-				</Badge>
+				<span className="flex shrink-0 items-center gap-1.5">
+					{isConfidentMistake(mistake) && (
+						<Badge size="sm" color="red">
+							Sûr mais faux
+						</Badge>
+					)}
+					<Badge size="sm" variant="dot" color={badge.color}>
+						{badge.label}
+					</Badge>
+				</span>
 			</div>
 			<dl className="grid grid-cols-2 gap-x-6 gap-y-1.5 @max-2xl/learning:grid-cols-1">
 				{mistake.trying && <Fact label="En essayant">{mistake.trying}</Fact>}
@@ -201,13 +215,39 @@ function MistakeRow({ mistake }: { mistake: Mistake }) {
 	);
 }
 
+/** One source for a gap: the practitioners' word, the work it comes from, its explanation, and an example beside a counter-example. */
+function SourceRow({ source }: { source: Source }) {
+	return (
+		<li className="flex flex-col gap-2 px-3 py-2.5">
+			<div className="flex flex-col gap-0.5">
+				<p className="text-sm font-medium text-pretty">{source.term}</p>
+				{source.url ? (
+					<a href={source.url} target="_blank" rel="noreferrer" className="text-xs text-muted-foreground underline-offset-4 hover:text-foreground hover:underline">
+						{source.title}
+					</a>
+				) : (
+					<p className="text-xs text-muted-foreground">{source.title}</p>
+				)}
+			</div>
+			{source.explanation && <p className="text-sm text-pretty whitespace-pre-wrap">{source.explanation}</p>}
+			{(source.example || source.counterExample) && (
+				<dl className="grid grid-cols-2 gap-x-6 gap-y-1.5 @max-2xl/learning:grid-cols-1">
+					{source.example && <Fact label="Exemple">{source.example}</Fact>}
+					{source.counterExample && <Fact label="Contre-exemple">{source.counterExample}</Fact>}
+				</dl>
+			)}
+		</li>
+	);
+}
+
 /** The track's sections, in the order a day uses them. */
 function TrackView({ track, core, disabled, onEditGoal }: { track: Track; core: CoreData; disabled: boolean; onEditGoal: () => void }) {
 	const { goal, skills, firstTry, mistakes, sources, tests } = track;
 	const hasGoal = Object.values(goal).some(text => text !== "");
 	const queue = mistakes.toReversed().toSorted((a, b) => REVIEW_RANK[a.outcome ?? "none"] - REVIEW_RANK[b.outcome ?? "none"]);
 	const caught = queue.filter(({ outcome }) => outcome === "caught");
-	const toReview = queue.filter(({ outcome }) => outcome !== "caught");
+	const toReview = queue.filter(({ outcome }) => outcome !== "caught").toSorted((a, b) => Number(isConfidentMistake(b)) - Number(isConfidentMistake(a)));
+	const gaps = [...new Set([...skills.map(({ name }) => name), ...sources.map(({ gap }) => gap)])].filter(gap => sources.some(source => source.gap === gap));
 	const percent = masteryPercent(track);
 	const [latest, ...earlier] = tests.toReversed();
 	return (
@@ -250,6 +290,11 @@ function TrackView({ track, core, disabled, onEditGoal }: { track: Track; core: 
 										<span key={step} className={cn("h-1.5 flex-1 rounded-full", step <= skill.level ? "bg-foreground" : "bg-muted")} />
 									))}
 								</span>
+								{skill.firstBucket && (
+									<Badge size="sm" variant="dot" color={BUCKET_BADGE[skill.firstBucket].color} className="self-start">
+										{BUCKET_BADGE[skill.firstBucket].label}
+									</Badge>
+								)}
 							</li>
 						))}
 					</ul>
@@ -305,18 +350,22 @@ function TrackView({ track, core, disabled, onEditGoal }: { track: Track; core: 
 			</Section>
 			<Section title="Sources">
 				{sources.length === 0 ? (
-					<Blank>Pas encore de source. Chacune vient d'un praticien, avec la section ou le minutage exact.</Blank>
+					<Blank>Pas encore de source. Pour chaque point faible, le mot des praticiens, une bonne explication, un exemple et un contre-exemple, à la section ou au minutage exact.</Blank>
 				) : (
-					<ul className="flex flex-col gap-2">
-						{sources.map(source => (
-							<li key={source.id} className="flex flex-col gap-0.5 text-sm">
-								<a href={source.url} target="_blank" rel="noreferrer" className="font-medium underline-offset-4 hover:underline">
-									{source.title}
-								</a>
-								{source.learn && <span className="text-muted-foreground">{source.learn}</span>}
-							</li>
+					<div className="flex flex-col gap-4">
+						{gaps.map(gap => (
+							<div key={gap} className="flex flex-col gap-1.5">
+								<h4 className="text-xs text-muted-foreground">{gap || "Hors compétence"}</h4>
+								<ul className="flex flex-col divide-y divide-border/60 rounded-lg border border-border">
+									{sources
+										.filter(source => source.gap === gap)
+										.map(source => (
+											<SourceRow key={source.id} source={source} />
+										))}
+								</ul>
+							</div>
 						))}
-					</ul>
+					</div>
 				)}
 			</Section>
 		</div>

@@ -313,9 +313,21 @@ _Avoid_: Goal (see **Goal**), objective, target
 The user's answer to the final exam on the track's first day, kept verbatim with how sure they felt; it is saved once and never overwritten, so later progress has a fixed point to compare with. The Learning page shows it as « Premier essai ».
 _Avoid_: Baseline, pretest, diagnostic
 
+**Bucket**:
+Where the first try left one subskill: done alone, done with a hint, or not done even with a hint; it is set from the first try and kept as the skill's level moves, and the class is built around the last two. The Learning page shows it beside the skill as « 1er jour ».
+_Avoid_: Category, group, tier
+
+**Source**:
+A practitioner's primary text or recording for one gap in the skill map, cited down to the section or timestamp, with the practitioners' term for it, one good explanation, a real example, and a counter-example; the Learning page groups them by subskill under « Sources ».
+_Avoid_: Reference, link, resource
+
 **Mistake**:
 One thing the user got wrong, with what they were trying, what they said, what they missed, how sure they felt, the smallest hint that would have helped, a new setting to check it again in, and whether they later caught it alone, with the hint, or missed it again; the Learning page shows them as « Erreurs ».
 _Avoid_: Error, wrong answer, miss
+
+**Confident mistake**:
+A mistake the user made at confidence 4 or 5; it is rechecked before the others, and the Learning page marks it « Sûr mais faux ».
+_Avoid_: Overconfidence
 
 **Next exercise**:
 The one assignment the next learning session opens with; the Learning page shows it as « Prochain exercice ».

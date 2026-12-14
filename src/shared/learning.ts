@@ -4,6 +4,10 @@
 export const MISTAKE_OUTCOMES = ["caught", "hint", "missed"] as const;
 export type MistakeOutcome = (typeof MISTAKE_OUTCOMES)[number];
 
+/** Where the final exam on day one left a subskill: done alone, done with a hint, or not done even with a hint. */
+export const FIRST_BUCKETS = ["alone", "hint", "stuck"] as const;
+export type FirstBucket = (typeof FIRST_BUCKETS)[number];
+
 /** The most skills a track's skill map holds, as the dashboard's skill-map block draws them. */
 export const MAX_SKILLS = 12;
 
@@ -19,6 +23,8 @@ export interface LearningGoal {
 export interface Skill {
 	name: string;
 	level: number;
+	/** `null` until the first try is sorted. */
+	firstBucket: FirstBucket | null;
 }
 
 /** The learner's answer to the final exam on day one, before any lesson, set once and never overwritten. */
@@ -31,12 +37,20 @@ export interface FirstTry {
 	confidence: number;
 }
 
-/** A practitioner's source, with what to learn from it, down to the section or timestamp. */
+/** A practitioner's source for one gap: their word for it, one good explanation, a real example and a counter-example. */
 export interface Source {
 	id: string;
+	/** Empty when `title` cites a primary text by its section or timestamp alone. */
 	url: string;
+	/** The work, down to the exact section, page, or timestamp. */
 	title: string;
-	learn: string;
+	/** The name of the subskill it fixes. */
+	gap: string;
+	/** The practitioners' word for it. */
+	term: string;
+	explanation: string;
+	example: string;
+	counterExample: string;
 }
 
 /** One mistake, quoted as the learner made it, with what a later recheck should give and how it went. */
@@ -59,6 +73,12 @@ export interface Mistake {
 	/** `null` until the recheck happens. */
 	outcome: MistakeOutcome | null;
 }
+
+/** The lowest confidence at which a mistake counts as confident but wrong, which the coach rechecks first. */
+export const CONFIDENT = 4;
+
+/** Whether the learner was sure of `mistake`: it is shown « Sûr mais faux » and rechecked first. */
+export const isConfidentMistake = ({ confidence }: Pick<Mistake, "confidence">): boolean => confidence >= CONFIDENT;
 
 /** The one exercise the learner does next; a track holds no backlog. */
 export interface NextExercise {

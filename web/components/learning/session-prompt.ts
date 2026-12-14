@@ -5,7 +5,7 @@ import type { Track } from "../../../src/shared/learning";
 export const WEEK_STEPS = [
 	{ day: "Lun", name: "Essai à froid", what: "lundi : un essai à froid, sans leçon, sur un problème réel" },
 	{ day: "Mar", name: "Explication", what: "mardi : l'explication de l'essai de lundi, puis un nouvel essai avec le plus petit indice" },
-	{ day: "Mer", name: "Simulateur", what: "mercredi : un outil d'entraînement ou un simulateur sur le point faible" },
+	{ day: "Mer", name: "Simulateur", what: "mercredi : un simulateur sur le point faible, une petite app HTML en un seul fichier ou un jeu de rôle à voix haute, où deux options plausibles ne se départagent qu'en comprenant vraiment" },
 	{ day: "Jeu", name: "Erreur revue", what: "jeudi : une ancienne erreur, revue dans un autre contexte" },
 	{ day: "Ven", name: "Test sans IA", what: "vendredi : un test inédit sans IA, comparé au premier essai" },
 ] as const;
@@ -19,5 +19,5 @@ export const dailySessionPrompt = (track: Pick<Track, "id" | "title">, day: numb
 		`Séance du jour sur mon parcours « ${track.title} » (id ${track.id}).`,
 		`Lis-le d'abord avec l'outil learning (action read, track ${track.id}) et suis le skill learning-coach.`,
 		`Aujourd'hui, c'est ${stepOf(day)}.`,
-		"Si l'objectif réel ou le premier essai manque, commence par là. Enregistre chaque erreur, cite mes mots, et ne laisse qu'un seul prochain exercice.",
+		"La séance dure 30 minutes. Si l'objectif réel ou le premier essai manque, commence par là. Enregistre chaque erreur, cite mes mots, et ne laisse qu'un seul prochain exercice.",
 	].join("\n");

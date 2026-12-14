@@ -10,7 +10,7 @@ import { isObject, parseJson } from "../json";
 import { type AgentLearningRequest, agentLearningChanges, withAgentChanges } from "../learning-agent";
 import { parseLearningState } from "../learning-parse";
 import { localDay } from "../shared/days";
-import { EMPTY_LEARNING, type LearningState, MAX_SKILLS, MISTAKE_OUTCOMES, newTrack, type Track } from "../shared/learning";
+import { CONFIDENT, EMPTY_LEARNING, FIRST_BUCKETS, type LearningState, MAX_SKILLS, MISTAKE_OUTCOMES, newTrack, type Track } from "../shared/learning";
 import { type ExtensionApi, type ExtensionTool, flagValue, readText, reply } from "./extension-kit";
 
 const LEARNING_TOOL = "learning";
@@ -71,14 +71,14 @@ const DESCRIPTION = [
 	`- skill_map: the track's skills as a \`\`\`skill-map block's JSON, ready to draw.`,
 	"- add_track: a new track from `title`, `start`, and `target`.",
 	"- set_goal: replaces the goal with `goal`, {situation: the real situation the skill is for, time: how much time it gets, tools: what is at hand, success: what success looks like}.",
-	`- set_skills: replaces the skill map with \`skills\`, at most ${MAX_SKILLS} [{name, level: 0 unaware, 1 heard of it, 2 can follow along, 3 can do with help, 4 independent, 5 can teach it}].`,
+	`- set_skills: replaces the skill map with \`skills\`, at most ${MAX_SKILLS} [{name, level: 0 unaware, 1 heard of it, 2 can follow along, 3 can do with help, 4 independent, 5 can teach it, firstBucket: where the day-one exam left it, ${FIRST_BUCKETS.join(" | ")} (done alone, with a hint, not even with a hint)}]. A skill that leaves firstBucket out keeps the one it has.`,
 	"- first_try: saves the final exam's first try, taken on day one before any lesson, from `answer`, the learner's words verbatim, and `confidence`, 1 a guess to 5 sure. It is saved once and never overwritten.",
-	"- add_source: adds `source`, {url, title, learn: the exact section, page, or timestamp and what to learn there}.",
+	"- add_source: adds `source` for one gap, {gap: the subskill's name, term: the practitioners' word for it, title: the primary source down to the exact section, page, or timestamp, url: its address, or empty, explanation: one good explanation, example: a real example, counterExample: a real counter-example}.",
 	`- add_mistake: adds \`mistake\`, {trying: what the learner was doing, said: their words quoted, missed, confidence: 1-5, hint: the smallest hint that unblocked it, recheck: what to give later in a different setting, at: YYYY-MM-DD, default today}.`,
 	`- edit_mistake: changes the fields \`mistake\` gives of the mistake its id names, such as outcome: ${MISTAKE_OUTCOMES.join(" | ")} once rechecked.`,
 	"- set_next: replaces the one next exercise with `next`, {assignment, at: YYYY-MM-DD, default today}, or clears it with null. A track keeps one next exercise, never a backlog.",
 	"- add_test: adds the end of week's unseen test `test`, {assignment, result, at: YYYY-MM-DD, default today}, taken without AI.",
-	"Teach the method. Before any lesson, ask about the real situation the skill is for and save it with set_goal. Take the first try before teaching anything. Give the smallest hint first, and let the learner retry. Cite practitioners' sources down to the section or the timestamp; never invent a source, a quote, or a result. Practice in the form problems really arrive in that situation. Quote each mistake as the learner made it. Revisit an old mistake later in a different setting, and save its outcome.",
+	`Teach the method, in 30 minutes a day. Before any lesson, ask about the real situation the skill is for and save it with set_goal. Take the first try before teaching anything, and sort each subskill it needed into its firstBucket. Give the smallest hint first, and let the learner retry. Cite practitioners' primary sources down to the section or the timestamp; never invent a source, a quote, or a result. Practice in the form problems really arrive in that situation, without naming the problem type, and stop before the outcome so the learner decides. Quote each mistake as the learner made it; one made with confidence ${CONFIDENT} or more is confident but wrong, and is rechecked first. Revisit an old mistake later in a different setting, and save its outcome.`,
 	"An agent never renames, archives, or removes a track, a source, or a mistake; the user does that on the Learning page.",
 ].join("\n");
 
@@ -126,10 +126,10 @@ function learningTool(pi: ExtensionApi): ExtensionTool<LearningParams> {
 			start: Type.Optional(Type.String({ description: "add_track: where the learner is, such as « niveau 2 »." })),
 			target: Type.Optional(Type.String({ description: "add_track: where the learner wants to be, such as « niveau 4 »." })),
 			goal: object("set_goal: {situation, time, tools, success}."),
-			skills: object("set_skills: the whole skill map, [{name, level 0-5}]."),
+			skills: object(`set_skills: the whole skill map, [{name, level 0-5, firstBucket: ${FIRST_BUCKETS.join(" | ")} | null}].`),
 			answer: Type.Optional(Type.String({ description: "first_try: the learner's answer, verbatim." })),
 			confidence: Type.Optional(Type.Integer({ description: "first_try: 1 a guess to 5 sure.", minimum: 1, maximum: 5 })),
-			source: object("add_source: {url, title, learn}."),
+			source: object("add_source: {gap, term, title, url, explanation, example, counterExample}."),
 			mistake: object("add_mistake: the mistake; edit_mistake: its id and the fields to change."),
 			next: object("set_next: {assignment, at}, or null to clear it."),
 			test: object("add_test: {assignment, result, at}."),
@@ -161,7 +161,7 @@ function learningTool(pi: ExtensionApi): ExtensionTool<LearningParams> {
 				case "skill_map": {
 					const track = trackOf();
 					if (track.skills.length === 0) return reply(`${track.title} has no skill map yet; set one with set_skills.`);
-					return reply(`Draw it with this in a \`\`\`skill-map block:\n${JSON.stringify({ topic: track.title, subskills: track.skills })}`);
+					return reply(`Draw it with this in a \`\`\`skill-map block:\n${JSON.stringify({ topic: track.title, subskills: track.skills.map(({ name, level }) => ({ name, level })) })}`);
 				}
 				case "add_track": {
 					const id = randomUUID();
@@ -171,9 +171,15 @@ function learningTool(pi: ExtensionApi): ExtensionTool<LearningParams> {
 				case "set_goal":
 					leave({ op: "set-goal", trackId: trackOf().id, goal: jsonParam("goal", params.goal) });
 					return reply(`Saved the goal. ${APPLIES}`);
-				case "set_skills":
-					leave({ op: "set-skills", trackId: trackOf().id, skills: jsonParam("skills", params.skills) });
+				case "set_skills": {
+					const track = trackOf();
+					const skills = jsonParam("skills", params.skills);
+					const kept = Array.isArray(skills)
+						? skills.map(skill => (isObject(skill) && !Object.hasOwn(skill, "firstBucket") ? { ...skill, firstBucket: track.skills.find(({ name }) => name === skill.name)?.firstBucket ?? null } : skill))
+						: skills;
+					leave({ op: "set-skills", trackId: track.id, skills: kept });
 					return reply(`Saved the skill map. ${APPLIES}`);
+				}
 				case "first_try":
 					leave({ op: "set-first-try", trackId: trackOf().id, firstTry: { at: localDay(), answer: params.answer, confidence: params.confidence } });
 					return reply(`Saved the first try. ${APPLIES}`);

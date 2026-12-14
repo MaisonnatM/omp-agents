@@ -52,11 +52,15 @@ test("a mistake's edit replaces it in place, and a change that changes nothing k
 
 test("a change is held to its limits with the field and its rule, and the file only to its shape", () => {
 	expect(parseLearningChange({ op: "set-skills", trackId: "maths", skills: [{ name: "Fractions", level: 6 }] })).toEqual({ error: "change.skills[0].level must be a whole number from 0 to 5" });
-	expect(parseLearningChange({ op: "add-source", trackId: "maths", source: { id: "s", url: "javascript:alert(1)", title: "x", learn: "" } })).toEqual({ error: "change.source.url must be an http or https address of at most 2000 characters" });
+	const source = { id: "s", url: "", title: "Manuel Sésamath 2nde, chapitre 3, § 2", gap: "Fonctions affines", term: "coefficient directeur", explanation: "De combien f monte quand x avance de 1", example: "f(x) = 2x + 3 monte de 2", counterExample: "f(x) = x² ne monte pas d'autant à chaque pas" };
+	expect(parseLearningChange({ op: "add-source", trackId: "maths", source })).toEqual({ ok: { op: "add-source", trackId: "maths", source } });
+	expect(parseLearningChange({ op: "add-source", trackId: "maths", source: { ...source, url: "javascript:alert(1)" } })).toEqual({ error: "change.source.url must be empty or an http or https address of at most 2000 characters" });
+	expect(parseLearningChange({ op: "add-source", trackId: "maths", source: { ...source, term: " " } })).toEqual({ error: "change.source.term must be 1 to 200 characters, not only blanks" });
+	expect(parseLearningChange({ op: "set-skills", trackId: "maths", skills: [{ name: "Fractions", level: 2, firstBucket: "maybe" }] })).toEqual({ error: "change.skills[0].firstBucket must be one of alone, hint, stuck" });
 	expect(parseLearningChange({ op: "fly" })).toEqual({ error: expect.stringContaining("change.op must be one of add-track") });
 	const kept = parseLearningChange({ op: "remove-track", trackId: "maths", extra: true });
 	expect(kept).toEqual({ ok: { op: "remove-track", trackId: "maths" } });
-	const stored = { tracks: [{ ...TRACK, skills: [{ name: "Fractions", level: 9 }] }] };
+	const stored = { tracks: [{ ...TRACK, skills: [{ name: "Fractions", level: 9, firstBucket: null }] }] };
 	expect(parseLearningState(stored)).toEqual(stored);
 	expect(parseLearningState({ tracks: [{ ...TRACK, firstTry: "oui" }] })).toBeNull();
 });

@@ -6,6 +6,7 @@ The dashboard shows the same lines in Settings › What's new.
 ## 2026-12-14
 - You can follow what you are learning on the new Apprentissage page: each track keeps its goal, your skill map, your first try, the mistakes you made with the hint that helped, the next exercise, and your end-of-week tests.
 - You can start the day's learning session from a track with one click, and the agent picks the exercise of the day, quotes your answers, and fills the track for you.
+- Each skill on Apprentissage shows how you did on it on day one, alone, with a hint, or stuck; sources are grouped by skill with the practitioners' word, an explanation, an example and a counter-example; mistakes you were sure of are marked « Sûr mais faux » and come back first.
 - You can turn Apprentissage off in Settings, like Sport.
 - Behind the scenes: agents get a learning tool and a learning-coach skill that teach with the final exam on day one, practice on real decisions, simulators, a mistakes file, and tests without AI.
 - The usage menu lists each provider's accounts in the order Settings › Providers sets, the one omp tries first at the top.
