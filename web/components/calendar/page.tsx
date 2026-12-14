@@ -77,13 +77,32 @@ function toEvent(item: CalendarItem, sessions: KnownSessions): CalendarEvent {
 	}
 }
 
+type RoutineItem = Exclude<CalendarItem, { kind: "send" }>;
+
+/** One day's events, with the runs or slots of routines that share a minute merged into one event so they don't split the column. */
+function sameMinuteEvents(items: readonly CalendarItem[], sessions: KnownSessions): CalendarEvent[] {
+	const groups = new Map<string, CalendarItem[]>();
+	for (const item of items) {
+		const key = item.kind === "send" ? `send:${item.send.id}` : `${item.kind}:${item.at}`;
+		const group = groups.get(key);
+		if (group) group.push(item);
+		else groups.set(key, [item]);
+	}
+	return [...groups.values()].map(group => {
+		const first = toEvent(group[0]!, sessions);
+		if (group.length === 1) return first;
+		const names = (group as RoutineItem[]).map(item => item.routine.name);
+		return { ...first, id: `${first.id}+${group.length}`, title: plural(group.length, "routine", "routines"), location: names.join(", "), href: hashForRoutines(null) };
+	});
+}
+
 /** Every event in the weeks the view shows, for month and year too. */
 function eventsIn(view: CalendarView, focus: Date, core: CoreData, now: number): CalendarEvent[] {
 	const grid = monthGrid(focus);
 	const range = view === "month" ? { start: grid[0]!, end: addDate(grid.at(-1)!, 1) } : rangeOf(view, focus);
 	const events: CalendarEvent[] = [];
 	for (let monday = localDay(startOfWeek(range.start).getTime()); new Date(`${monday}T00:00`) < range.end; monday = addDays(monday, 7)) {
-		for (const { items } of calendarWeek(monday, core.routines, core.scheduled, now)) for (const item of items) events.push(toEvent(item, core.sessions));
+		for (const { items } of calendarWeek(monday, core.routines, core.scheduled, now)) events.push(...sameMinuteEvents(items, core.sessions));
 	}
 	return events;
 }

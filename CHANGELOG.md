@@ -4,6 +4,7 @@ Each update to omp-agents adds a few lines here, newest first, in everyday words
 The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-12-14
+- On the Calendar, routines that run at the same minute show as one event, such as "2 routines", with their names in the day's panel.
 - Prices such as "$5 and $10" in a session's messages stay plain text instead of turning into a math formula.
 - A tool line's hover card now shows its arguments and result as colored code blocks with a copy button, cut at 300 characters.
 - Hovering a tool line in a session now shows a card with the call's arguments and the start of its result.
