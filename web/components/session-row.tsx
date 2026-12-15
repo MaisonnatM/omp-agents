@@ -182,8 +182,12 @@ function RowMenuItems({ entry, onScreen, pinned, onTogglePin, onRename }: Pick<R
 				</MenuSubmenuTrigger>
 				<MenuSubmenuContent>{items(actions.more)}</MenuSubmenuContent>
 			</MenuSubmenu>
-			<MenuSeparator />
-			{items(actions.ending)}
+			{actions.ending.length > 0 && (
+				<>
+					<MenuSeparator />
+					{items(actions.ending)}
+				</>
+			)}
 		</>
 	);
 }
