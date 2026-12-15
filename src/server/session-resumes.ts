@@ -3,7 +3,7 @@
  * can hand it a message to work on once it runs, queued behind the turn it runs or delivered into it.
  */
 import type { LiveSession } from "../live-session";
-import type { PastSession } from "../shared/sessions";
+import type { Delivery, PastSession } from "../shared/sessions";
 import type { RpcHostTool } from "../omp/module-types/rpc";
 import { PLAIN_LAUNCH } from "../omp/rpc";
 import type { SessionJoin } from "./start";
@@ -15,6 +15,11 @@ export interface SessionResumesDeps {
 	reach(sessionId: string): Promise<Pick<LiveSession, "instanceId" | "sessionId" | "prompt">>;
 	/** The past sessions the sidebar lists. */
 	past(): Pick<PastSession, "sessionId" | "title">[];
+	/**
+	 * Hands `text`, unless null, to session `session` on the machine that runs it or ran it, resuming it there first when it no
+	 * longer runs: its id and the machine's name, `null` when it is no machine's session; rejects with why the machine cannot take it.
+	 */
+	remote(session: string, text: string | null, delivery: Delivery): Promise<{ sessionId: string; machine: string } | null>;
 }
 
 export class SessionResumes {
@@ -40,6 +45,7 @@ export class SessionResumes {
 				'`session` is the session\'s id, from an `omp session "Title" (id …)` mention or a `#session/<id>` link, or a past session\'s exact title.',
 				"`prompt` is a message the session gets once it runs, as if the user sent it; null sends none.",
 				"A session that is working queues the message until its turn ends; `interrupt: true` delivers it into that turn right after its current tool call, as a message the user types while it works, for a correction or an answer it must not wait for.",
+				"A session on another computer in Settings › Machines, named by its id, such as the one start_sessions gave, resumes and gets the message there; the call says so when that computer is offline or runs another build.",
 			].join(" "),
 			parameters: {
 				type: "object",
@@ -56,9 +62,16 @@ export class SessionResumes {
 				if (typeof session !== "string" || !session.trim()) throw new Error("session must be a session's id or a past session's exact title.");
 				if (prompt !== null && (typeof prompt !== "string" || !prompt.trim())) throw new Error("prompt must be a message, or null to send none.");
 				if (typeof interrupt !== "boolean") throw new Error("interrupt must be true or false.");
-				const live = await this.#deps.reach(this.#idOf(session.trim()));
+				const id = this.#idOf(session.trim());
+				const delivery = interrupt ? "steer" : "followUp";
+				const remote = await this.#deps.remote(id, prompt, delivery);
+				if (remote) {
+					const link = `[the session](#session/${remote.sessionId})`;
+					return prompt === null ? `Session ${remote.sessionId} runs on ${remote.machine}; link it as ${link}.` : `Session ${remote.sessionId} runs on ${remote.machine} and got your message; link it as ${link}.`;
+				}
+				const live = await this.#deps.reach(id);
 				if (live.instanceId === caller) throw new Error("A session cannot resume itself.");
-				if (prompt !== null) await live.prompt(null, prompt, [], interrupt ? "steer" : "followUp");
+				if (prompt !== null) await live.prompt(null, prompt, [], delivery);
 				const link = `[the session](#session/${live.sessionId})`;
 				return prompt === null ? `Session ${live.sessionId} runs in the dashboard; link it as ${link}.` : `Session ${live.sessionId} runs in the dashboard and got your message; link it as ${link}.`;
 			},

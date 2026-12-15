@@ -60,6 +60,10 @@ export class MachineLink {
 	#workspaces: WorkspaceList<Workspace> = { added: [], hidden: [], order: [] };
 	/** The relayed requests the machine has not answered, by the `ack` this link gave each. */
 	readonly #pending = new Map<number, { settled: PromiseWithResolvers<void>; timer: Timer }>();
+	/** The ids of every session the machine listed since this server started, which a tool can still resume there once it stops running. */
+	readonly #ran = new Set<string>();
+	/** The calls of {@link rowOf} still waiting, each told whenever the rows change. */
+	readonly #rowWaits = new Set<() => void>();
 	#nextAck = 1;
 	/** Where each frame after the greeting goes that is neither the roster nor a `done`: the relay checks and routes it. */
 	onFrame: (frame: Record<string, unknown>) => void = () => {};
@@ -114,6 +118,31 @@ export class MachineLink {
 	rename(name: string): void {
 		this.machine.name = name;
 		this.#changed();
+	}
+
+	/** Whether the machine listed session `sessionId` since this server started. */
+	ran(sessionId: string): boolean {
+		return this.#ran.has(sessionId);
+	}
+
+	/** The row of the machine's session `id`, prefixed as {@link rows} has it, once the machine lists it; `null` when it does not within `waitMs`. */
+	rowOf(id: string, waitMs = this.timing.waitMs): Promise<RosterHost | null> {
+		const find = () => this.rows().find(row => row.instanceId === id) ?? null;
+		const found = find();
+		if (found) return Promise.resolve(found);
+		const { promise, resolve } = Promise.withResolvers<RosterHost | null>();
+		const settle = (row: RosterHost | null) => {
+			clearTimeout(timer);
+			this.#rowWaits.delete(check);
+			resolve(row);
+		};
+		const check = () => {
+			const row = find();
+			if (row) settle(row);
+		};
+		const timer = setTimeout(() => settle(null), waitMs);
+		this.#rowWaits.add(check);
+		return promise;
 	}
 
 	/** Why a message to the machine is refused now: offline, or on another build; `null` while it is online. */
@@ -250,7 +279,9 @@ export class MachineLink {
 		// A row that fails to parse, or that the machine relays from a machine of its own, is left out.
 		for (const value of frame.hosts) {
 			const host = parseRemoteHost(value);
-			if (host) this.#hosts.set(host.instanceId, host);
+			if (!host) continue;
+			this.#hosts.set(host.instanceId, host);
+			this.#ran.add(host.sessionId);
 		}
 		this.#changed();
 	}
@@ -266,5 +297,6 @@ export class MachineLink {
 	#changed(): void {
 		this.#rows = null;
 		this.onChange();
+		for (const check of [...this.#rowWaits]) check();
 	}
 }

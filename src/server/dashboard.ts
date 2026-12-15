@@ -138,7 +138,7 @@ export class Dashboard {
 	readonly #onLiveUpdate: (instanceId: string, update: SessionUpdate) => void;
 	readonly #takeOver: () => void;
 	readonly #moves = new SessionMoves({ session: instanceId => this.#sessions.started(instanceId), admit: this.#admit });
-	readonly #starts = new SessionStarts({ session: instanceId => this.#sessions.started(instanceId), start: request => this.#reach.start(request), projects: () => this.#modules.projects.value, running: () => this.#sessions.sessionIds() });
+	readonly #starts = new SessionStarts({ session: instanceId => this.#sessions.started(instanceId), start: request => this.#reach.start(request), projects: () => this.#modules.projects.value, running: () => new Set([...this.#sessions.sessionIds(), ...this.#machines.hosts().map(host => host.sessionId)]), machines: () => this.#machines.list(), startOn: (machineId, request) => this.#relay.startOn(machineId, request), sessionIdOn: instanceId => this.#relay.sessionIdOf(instanceId), apply: change => this.#saveModule("projects", change) });
 	readonly #pilotEnds = new PilotEnds({
 		sessionIdOf: instanceId => this.#sessions.started(instanceId)?.sessionId,
 		projects: () => this.#modules.projects.value,
@@ -153,7 +153,7 @@ export class Dashboard {
 		apply: change => this.#saveModule("projects", change),
 		now: Date.now,
 	});
-	readonly #waits = new SessionWaits({ hosts: () => this.#sessions.rows(this.#files.factsOf), reply: sessionId => this.#sessions.lastReply(sessionId, this.#files.pathOf), forkOf: this.#files.forkOf });
+	readonly #waits = new SessionWaits({ hosts: () => [...this.#sessions.rows(this.#files.factsOf), ...this.#machines.hosts()], reply: sessionId => this.#sessions.lastReply(sessionId, this.#files.pathOf), forkOf: this.#files.forkOf });
 	readonly #followUps = new SessionFollowUps({ hosts: () => this.#sessions.rows(this.#files.factsOf), schedule: change => this.#lists.apply("scheduled", change), now: Date.now });
 	readonly #pilotClaims = new PilotClaims({ sessionIdOf: instanceId => this.#sessions.started(instanceId)?.sessionId, running: () => this.#sessions.sessionIds(), core: { value: () => this.#modules.projects.value, apply: (_id, change) => this.#saveModule("projects", change), promptSession: (sessionId, text) => this.#reach.prompt(sessionId, text) } });
 	readonly #routineTools = new SessionRoutines({
@@ -377,7 +377,7 @@ export class Dashboard {
 		this.#reach = { start: startSession, prompt: promptSession };
 		this.#pilots = new ProjectPilots({
 			projects: () => modules.projects.value,
-			running: () => sessions.sessionIds(),
+			running: () => new Set([...sessions.sessionIds(), ...machines.hosts().map(host => host.sessionId)]),
 			apply: change => this.#saveModule("projects", change),
 			settle: async () => void (await Promise.all(this.#inboxes.map(inbox => inbox.drain()))),
 			prompt: promptSession,
@@ -426,7 +426,7 @@ export class Dashboard {
 		this.#mergeCleanup = work.mergeCleanup;
 		this.#mergeQueue = work.mergeQueue;
 		this.#inboxes = work.inboxes;
-		this.#resumes = new SessionResumes({ reach, past });
+		this.#resumes = new SessionResumes({ reach, past, remote: (session, text, delivery) => this.#relay.promptOn(session, text, delivery) });
 		// Private sessions' files poke the views that follow them, but no format lists them, so they never show as past sessions.
 		this.#loops = new Loops([...SESSION_FORMATS, { root: privateSessionsDir, createRoot: true }], {
 			onRegistryTick: async () => {
