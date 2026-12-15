@@ -5,6 +5,7 @@ The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-12-15
 - Fixed: on Windows, updating the starter kit no longer deletes its own extensions and agents, such as the land and end-session tools.
+- Fixed: on Windows, saving the same artifact twice at once no longer fails one of the two saves.
 - The decision-records check now finds a repository's records in docs/decisions, decisions, docs/adr or doc/adr on its own, so yampa's decisions folder works without naming it.
 - Fixed: when landing stops a check that ran too long, the test workers it started now stop too, instead of running on in the background and slowing the Mac for hours.
 - Fixed: on Windows, landing a branch no longer stops at its first step saying it cannot find sh, and a check that falls silent or runs too long is now stopped there too.
@@ -185,37 +186,3 @@ The dashboard shows the same lines in Settings › What's new.
 - Fixed: step sessions now end themselves once their work lands, and send their questions and approvals to the Pilot instead of waiting on you, even when the Pilot forgot to say so.
 - Fixed: archiving a Pilot session no longer leaves its project without a Pilot. Prompt it again and it keeps driving; use Stop Pilot to stop it.
 - Fixed: a finished step no longer gets lost when the Pilot is busy waking up; the dashboard tries again a few seconds later.
-
-## 2026-12-05
-
-- The sidebar no longer has a separate Projects section: each project now sits in its workspace's folder, above that workspace's sessions. Hover a workspace and click + to start a project in it.
-- The sidebar now shows the sessions of each computer in Settings › Machines in a folder named after it.
-- The Inbox lists the sessions of those computers too, naming the computer each one runs on.
-- You can now open a session on another computer, read it, send it prompts, answer its questions, rename it, and stop it, all from this dashboard. Its header names the computer, and the Inbox's Open opens it in a pane.
-- The new-session page can now start a session on one of your other computers: pick it in the header, then one of its workspaces and models.
-- While a computer is offline, its last sessions stay, marked Offline with when it was last seen, and their composer takes nothing until it is back.
-- A new Machines tab in Settings lists your other computers that run the dashboard. Paste the link from Pair a phone on another computer to add it, then see whether it is online, offline, or needs an update, and rename or remove it.
-- A project's page has a new Start Pilot button, which starts one session that runs the whole project for you.
-- The Pilot asks its questions once, at the start, then plans the work and starts one session per step, each on its own branch.
-- You choose how many step sessions the Pilot runs at once, beside the plan's progress.
-- Step sessions ask the Pilot instead of you, and end once their work lands.
-- The Pilot starts the next steps whenever a step is done, or a step session ends before its step is.
-- Stop Pilot keeps the Pilot from starting new sessions, and Resume Pilot lets it start them again.
-- Once every step is done, the Pilot writes a summary in the log and ends, and you get the project's done notification.
-- Start Pilot shows again once the Pilot session ends.
-- Keep going is gone from the project page, as the Pilot replaces it.
-- The Inbox's status filter shows Finished once, for both sessions and programs.
-- A session can now offer to start other sessions that run alongside it, such as one per independent step of its plan. A card asks which to start; only the ones you tick start, each on its own branch, and the first session can wait for them to finish.
-- A project plan's step can now have a description under its short title. Point at a step and click the paragraph button to add one; click the description to edit it. Agents can set it too, and see it in their project brief.
-- A project's page has a new **Notify when done** button. Turn it on and you get a single notification once every step of the plan is done, instead of following each step.
-- A program running in the terminal panel can now show its status on its tab. An amber dot means it waits on you or failed. A blue dot means it finished; it goes away once you open that tab. Point at the tab to read the program's message.
-- Scripts in another terminal and CI on this computer can now send their status to the dashboard, with the same fields a program in the terminal panel uses, and the dashboard keeps it for a day.
-- The Inbox now lists those scripts once they wait on you, fail, or finish, with their message. Open one to read it whole, and click Clear status to remove it.
-- Right-clicking a session that links no pull request and whose workspace has no settings page, such as one in your personal folder, no longer turns the dashboard blank; its menu opens. Its actions in the command menu open again too.
-- An earlier reply in a session keeps its suggested next prompts. Clicking one forks the session at that reply and opens the fork with the prompt in its composer, ready to edit and send.
-- A new Board tab shows every running session of every Workspace at once, as cards in columns: Asks you, To review, Working, Waiting, and Idle. Click a card to open its session.
-- While a session works, the time at the right of its sidebar row now counts how long its current turn has run, instead of how long ago the session started. Its tooltip says "working for 12m". Once the turn ends, the row shows the session's age again.
-- A working session's row in the sidebar now shows a second, muted line with what it is doing right now, such as the command it runs or the file it reads. It goes away when the turn ends.
-- A folded workspace in the sidebar now shows a dot for its most urgent session: amber when one asks you something, blue when one finished a turn you have not read, a soft pulse while one works.
-- The Workspaces menu shows the same dot on each workspace. Point at a dot to read what it means.
-- New shortcut ⌘J (Ctrl+J elsewhere): jump to the next session in the sidebar that waits on you, a question or a turn you have not read, skipping the ones still working. The command menu lists it as **Open next session waiting on you**.
