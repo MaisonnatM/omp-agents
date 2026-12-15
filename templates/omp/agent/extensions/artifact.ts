@@ -70,7 +70,10 @@ async function keepVersion(dir: string, sha256: string, kind: string, bytes: Uin
 	const temporary = `${destination}.${randomUUID()}.tmp`;
 	try {
 		await writeFile(temporary, bytes, { flag: "wx" });
-		await rename(temporary, destination);
+		await rename(temporary, destination).catch(async (err: unknown) => {
+			// Windows refuses a rename onto a file another save is placing; the name is the content's hash, so that copy is this one.
+			if (await access(destination).then(() => false, () => true)) throw err;
+		});
 	} finally {
 		await rm(temporary, { force: true });
 	}
