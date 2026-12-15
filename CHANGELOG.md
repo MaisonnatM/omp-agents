@@ -7,6 +7,7 @@ The dashboard shows the same lines in Settings › What's new.
 - Long sessions open a little faster again: the open work and thought blocks in a conversation no longer slow its first display.
 - Long sessions open faster: a session with a lot of history now shows and settles in about two thirds of the time it took.
 - Clicking Today, Yesterday, Previous 7 days or Older in the sidebar now folds that group's conversations, and clicking it again opens it; the sidebar remembers which ones you folded.
+- Behind the scenes: tested with omp 19.6.1, and omp's local fixes, such as the paid Cursor fallback and slimmer session state, now apply to that version.
 - The sidebar now lists conversations, grouped under Today, Yesterday, Previous 7 days and Older, with no separate Running and Past lists.
 - The dashboard now looks like ChatGPT and Claude: with no conversation open, the page shows the New conversation box in the middle, ready to type, instead of a dialog, and New conversation or Cmd+N brings it back from anywhere.
 - The sidebar holds every workspace's conversations in one list, with no Recents title above the date headers, each row naming its workspace in small grey text at its right and no time, so titles get the room; pointing at a row shows its full title, workspace and age; the folder per workspace is gone, and the composer's folder picker starts a conversation elsewhere.

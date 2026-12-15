@@ -13,11 +13,11 @@ index d4f54cae0e..da86a84a78 100644
  		const strategy = this.#deps.strategies(provider);
  		const usageProvider = this.#deps.usage.providerFor(provider);
 diff --git a/packages/ai/test/credential-external-reload.test.ts b/packages/ai/test/credential-external-reload.test.ts
-index 7e67100bba..78e7e97c31 100644
+index d5693ccd19..0727825475 100644
 --- a/packages/ai/test/credential-external-reload.test.ts
 +++ b/packages/ai/test/credential-external-reload.test.ts
-@@ -106,6 +106,16 @@ describe("credential pool visibility across processes", () => {
- 		expect(await get(storage)).toBe("access-1");
+@@ -129,6 +129,16 @@ describe("credential pool visibility across processes", () => {
+ 		expect(await second).toBe(2);
  	});
  
 +	it("counts an externally added account in model usage health", async () => {
