@@ -54,7 +54,7 @@ def main() -> int:
             with open(args.body_file, encoding="utf-8") as handle:
                 body = handle.read()
         else:
-            body = sys.stdin.read()
+            body = sys.stdin.buffer.read().decode("utf-8")
         replies = {args.thread: body}
 
     for thread, body in replies.items():

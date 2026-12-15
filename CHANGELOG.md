@@ -8,10 +8,14 @@ The dashboard shows the same lines in Settings › What's new.
 - Fixed: on Windows, saving the same artifact twice at once no longer fails one of the two saves.
 - Fixed: on Windows, a landing check stopped for running too long or falling silent now really stops, instead of sometimes leaving the landing waiting forever.
 - Fixed: on Windows, replying to a pull request's review threads keeps accented letters and dashes intact.
+- Fixed: on macOS 27, cleaning up old sessions with compression now shrinks them on disk again, using afsctool when it is installed.
 - The decision-records check now finds a repository's records in docs/decisions, decisions, docs/adr or doc/adr on its own, so yampa's decisions folder works without naming it.
 - Fixed: when landing stops a check that ran too long, the test workers it started now stop too, instead of running on in the background and slowing the Mac for hours.
+- Fixed: on Windows, Phone access now finds Tailscale where its installer puts it instead of saying it is not installed.
 - Fixed: on Windows, landing a branch no longer stops at its first step saying it cannot find sh, and a check that falls silent or runs too long is now stopped there too.
 - Behind the scenes: every automated check of omp-agents now passes on Windows too.
+- Fixed: settings sync on Windows no longer strips the "executable" mark from your skills' scripts on the other computers.
+- The Anthropic credit balance now finds your Console sign-in in Zen, Firefox, or LibreWolf on Windows.
 - In a session's Overview tab, a section's "2 failed" or "1 running" now matches the small type of the Files line counts, and hovering anywhere on a section's header lights the whole row.
 
 ## 2026-12-14

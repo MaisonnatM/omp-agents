@@ -70,12 +70,11 @@ async function keepVersion(dir: string, sha256: string, kind: string, bytes: Uin
 	const temporary = `${destination}.${randomUUID()}.tmp`;
 	try {
 		await writeFile(temporary, bytes, { flag: "wx" });
-		try { await rename(temporary, destination); }
-		catch (err) {
-			// Windows refuses to rename onto a file another save of the same bytes is putting in place; that copy is this one.
-			try { await access(destination); }
-			catch { throw err; }
-		}
+		await rename(temporary, destination);
+	} catch (err) {
+		// Windows refuses a rename over a file another save is writing; that file holds the same bytes.
+		if ((err as NodeJS.ErrnoException).code !== "EPERM") throw err;
+		await access(destination);
 	} finally {
 		await rm(temporary, { force: true });
 	}
