@@ -6,6 +6,8 @@ The dashboard shows the same lines in Settings › What's new.
 ## 2026-12-15
 - Fixed: on Windows, updating the starter kit no longer deletes its own extensions and agents, such as the land and end-session tools.
 - Fixed: on Windows, saving the same artifact twice at once no longer fails one of the two saves.
+- Fixed: on Windows, a landing check stopped for running too long or falling silent now really stops, instead of sometimes leaving the landing waiting forever.
+- Fixed: on Windows, replying to a pull request's review threads keeps accented letters and dashes intact.
 - The decision-records check now finds a repository's records in docs/decisions, decisions, docs/adr or doc/adr on its own, so yampa's decisions folder works without naming it.
 - Fixed: when landing stops a check that ran too long, the test workers it started now stop too, instead of running on in the background and slowing the Mac for hours.
 - Fixed: on Windows, landing a branch no longer stops at its first step saying it cannot find sh, and a check that falls silent or runs too long is now stopped there too.
