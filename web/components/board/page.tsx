@@ -19,11 +19,11 @@ export function BoardPage({ hosts, connected, rosterError }: RunningSessionsProp
 	return (
 		<RunningSessionsPage
 			title="Board"
-			meta={plural(hosts.length, "running session", "running sessions")}
+			meta={plural(hosts.length, "running conversation", "running conversations")}
 			connected={connected}
 			rosterError={rosterError}
 			icon={PAGE_ICON.board}
-			empty={hosts.length === 0 ? { title: "No sessions are running", description: "Every running session of every Workspace shows here, in the column of its status." } : null}
+			empty={hosts.length === 0 ? { title: "No conversations are running", description: "Every running conversation of every Workspace shows here, in the column of its status." } : null}
 			className="h-full"
 		>
 			<div className="flex min-h-0 flex-1 gap-3 overflow-x-auto">

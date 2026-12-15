@@ -6,7 +6,7 @@ The dashboard shows the same lines in Settings › What's new.
 ## 2026-12-15
 - The sidebar now lists conversations, grouped under Today, Yesterday, Previous 7 days and Older, with no separate Running and Past lists.
 - The dashboard now looks like ChatGPT and Claude: with no conversation open, the page shows the New conversation box in the middle, ready to type, instead of a dialog, and New conversation or Cmd+N brings it back from anywhere.
-- The sidebar holds every workspace's conversations in one list, with no Recents title above the date headers, each row naming its workspace in small grey text; the workspace picker and the folder per workspace are gone, and the composer's folder picker starts a conversation elsewhere.
+- The sidebar holds every workspace's conversations in one list, with no Recents title above the date headers, each row naming its workspace in small grey text at its right, and pointing at a row shows its full title; the workspace picker and the folder per workspace are gone, and the composer's folder picker starts a conversation elsewhere.
 - The sidebar's top now holds New conversation, Search, Board and Routines; Inbox, Pull requests and Modules moved into a More group at the bottom, above Settings, which shows the Inbox count while folded.
 - Notifications is now a bell next to the omp name at the top of the sidebar, with the unread count on it; hover or click it to read your notifications without leaving the page. The Notifications page is gone.
 - Every conversation keeps its message box: sending a message to one whose omp stopped wakes it, and a turn cut off by a restart shows Continue right where it stopped.

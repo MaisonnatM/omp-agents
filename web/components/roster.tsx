@@ -341,7 +341,7 @@ export function Roster({ lists, projects, pinnedIds, live, machines, query, onQu
 					<SidebarMenu aria-label="Recent conversations" className="gap-px">
 						{dateSections(recents.slice(0, shown), now).map(({ section, rows }) => (
 							<Fragment key={section}>
-								<li role="presentation" className="px-2 pt-4 pb-1 text-xs font-medium text-muted-foreground first:pt-1">
+								<li role="presentation" className="px-2 pt-4 pb-1 text-xs font-medium text-muted-foreground first-of-type:pt-1">
 									{section}
 								</li>
 								{rows.map(row => ("instanceId" in row ? hostRow(row, false) : pastRow(row, false)))}

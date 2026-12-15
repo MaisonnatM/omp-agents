@@ -1,10 +1,10 @@
 /** The left sidebar's page lists: New conversation, Search, the Board, and Routines at its top, the notification bell beside the app's name, and at its foot the More group, which holds the Inbox, each other shown core tab, and the Modules row, with Settings under it; while the sidebar floats, the page on screen holds its own list above them. */
-import { IconBell, IconBlocks, IconDotGrid1x3Horizontal, IconEditBig, IconMagnifyingGlass } from "central-icons";
+import { IconBell, IconBlocks, IconChevronRightSmall, IconDotGrid1x3Horizontal, IconEditBig, IconMagnifyingGlass } from "central-icons";
 import { type ReactNode, useState } from "react";
 import type { Notice } from "../../src/shared/notices";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { SidebarGroup, SidebarGroupLabel, SidebarMenu, SidebarMenuBadge, SidebarMenuButton, SidebarMenuItem, SidebarMenuNested } from "@/components/ui/sidebar";
+import { SidebarGroup, SidebarMenu, SidebarMenuBadge, SidebarMenuButton, SidebarMenuItem, SidebarMenuNested } from "@/components/ui/sidebar";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Tooltip } from "@/components/ui/tooltip";
 import { activityControl } from "../activity";
@@ -14,6 +14,7 @@ import { hashForPage, type SettingsRoute, type SidebarTab } from "../routing";
 import { shortcutLabels } from "../shortcuts";
 import { useStoredState } from "../stored-state";
 import { type NavRow, TAB_ROWS } from "../sidebar-tabs";
+import { cn } from "@/lib/utils";
 import { CountPill } from "./count-pill";
 import { NotificationsPanel } from "./notices";
 
@@ -118,20 +119,33 @@ export function SidebarNav({ tabs, current, counts, list, onTab, settingsRoute }
 					</ScrollArea>
 				</SidebarMenuNested>
 			)}
-			<SidebarGroup collapsible open={moreOpen} onOpenChange={setMoreOpen} className="py-1">
-				<SidebarGroupLabel icon={IconDotGrid1x3Horizontal} className={inMore && !moreOpen ? "text-foreground" : undefined}>
-					More
-					{!moreOpen && waiting > 0 && (
+			<SidebarGroup className="py-1">
+				<SidebarMenu className="gap-px">
+					<SidebarMenuItem>
+						<SidebarMenuButton
+							size="short"
+							icon={IconDotGrid1x3Horizontal}
+							isActive={inMore && !moreOpen}
+							aria-expanded={moreOpen}
+							aria-label={!moreOpen && waiting > 0 ? `More, ${waiting} waiting` : undefined}
+							onClick={() => setMoreOpen(!moreOpen)}
+						>
+							More
+							{(moreOpen || waiting === 0) && <IconChevronRightSmall aria-hidden className={cn("ml-auto size-4 text-muted-foreground transition-transform", moreOpen && "rotate-90")} />}
+						</SidebarMenuButton>
+						{!moreOpen && waiting > 0 && (
+							<SidebarMenuBadge aria-hidden>
+								<CountPill count={waiting} />
+							</SidebarMenuBadge>
+						)}
+					</SidebarMenuItem>
+					{moreOpen && (
 						<>
-							<CountPill count={waiting} />
-							<span className="sr-only">{`, ${waiting} waiting`}</span>
+							{tabs.includes("inbox") && tabRow("inbox")}
+							{coreTabs.map(tabRow)}
+							{moduleTabs.length > 0 && <ModulesRow tabs={moduleTabs} current={current} onTab={onTab} />}
 						</>
 					)}
-				</SidebarGroupLabel>
-				<SidebarMenu className="gap-px">
-					{tabs.includes("inbox") && tabRow("inbox")}
-					{coreTabs.map(tabRow)}
-					{moduleTabs.length > 0 && <ModulesRow tabs={moduleTabs} current={current} onTab={onTab} />}
 				</SidebarMenu>
 			</SidebarGroup>
 			<SidebarGroup className="pt-0 pb-2">
@@ -200,9 +214,10 @@ export function NotificationsBell({ notices, unread, open, onOpenChange }: Notif
 				}
 			>
 				<IconBell />
-				{unread > 0 && <CountPill count={unread} className="absolute -top-1 -right-1.5 min-w-3.5 bg-foreground px-1 text-[9px] leading-3.5 text-background ring-2 ring-sidebar" />}
+				{/* The badge's bottom-left corner sits just inside the icon's top-right corner, so it covers a corner of the bell and a longer count grows outward. */}
+				{unread > 0 && <CountPill count={unread} className="absolute top-[-1px] left-[17px] min-w-3.5 bg-foreground px-[3px] text-[9px] leading-3.5 text-background ring-2 ring-sidebar" />}
 			</PopoverTrigger>
-			<PopoverContent side="right" align="start" sideOffset={8} aria-label="Notifications" className="w-auto p-0">
+			<PopoverContent side="right" align="start" sideOffset={20} aria-label="Notifications" className="w-auto p-0">
 				<NotificationsPanel notices={notices} />
 			</PopoverContent>
 		</Popover>

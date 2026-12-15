@@ -111,7 +111,7 @@ function SessionButton({ view, label, details, badge, facts, when, dot, lead, pl
 		</>
 	);
 	return (
-		<RowTooltip details={details} split={onOpen && split} side="right">
+		<RowTooltip details={[label, ...details]} split={onOpen && split} side="right">
 			<SidebarMenuButton isActive={placement !== "hidden"} size="short" className={cn(!onOpen && "cursor-default")} onClick={onOpen ? event => onOpen(view, modeOf(event)) : undefined}>
 				<RowLine dot={dot} lead={lead} badge={badge} label={label} facts={facts} end={end} />
 			</SidebarMenuButton>
@@ -138,6 +138,8 @@ function PilotMark({ pilot }: { pilot: ProjectPilot }) {
 function rowBadge(row: { cwd: string; cwdDisplay: string; workspace: Workspace | null }, titled: boolean, showWorkspace: boolean): ReactNode {
 	const workspace = workspaceOf(row);
 	const text = showWorkspace ? (titled || workspace.cwd !== row.cwd ? workspaceName(workspace.cwdDisplay) : null) : workspace.cwdDisplay === GENERAL_DISPLAY ? row.cwdDisplay : null;
+	// Under all workspaces the name takes one fixed column, empty when the row names none, so every title gets the same width.
+	if (showWorkspace) return <span className="w-16 shrink-0 self-center truncate text-right text-[11px] text-muted-foreground">{text}</span>;
 	return text === null ? null : <span className="shrink-0 self-center whitespace-nowrap text-[11px] text-muted-foreground">{text}</span>;
 }
 
