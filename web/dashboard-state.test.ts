@@ -27,7 +27,7 @@ describe("dashboard state", () => {
 
 	test("a paired machine's row keeps its pane's last row and takes its models, as this computer's own does", () => {
 		const id = "studio~one";
-		const remote = { ...host(id, "/work"), machine: { id: "studio", name: "Studio", lastSeenAt: null } } as RosterHost;
+		const remote = { ...host(id, "/work"), machine: { id: "studio", name: "Studio", lastSeenAt: null, os: null } } as RosterHost;
 		const open = reduce(blank(), { t: "route", route: { kind: "panes", layout: layout([live(id)]) } });
 		const listed = reduce(open, { t: "roster", reset: true, hosts: [remote], removed: [], error: null });
 		expect(listed.hosts).toEqual([]);

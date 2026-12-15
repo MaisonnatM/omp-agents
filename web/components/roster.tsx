@@ -1,5 +1,5 @@
 /** The left sidebar's roster: the Workspaces section, whose label picks the workspace, and its search, then the pinned sessions, each workspace's projects and sessions, and the past ones. */
-import { IconArchive, IconArrowLoopDownLeft, IconPencil, IconArrowsRepeat, IconCalendarClock, IconChevronDownSmall, IconDotGrid1x3Horizontal, IconFilter1, IconFlag1, IconFolder1, IconFolderOpen, IconImac, IconLoader, IconMagnifyingGlass, IconPin, IconPlusSmall, IconSettingsGear1 } from "central-icons";
+import { IconArchive, IconArrowLoopDownLeft, IconPencil, IconArrowsRepeat, IconCalendarClock, IconChevronDownSmall, IconDotGrid1x3Horizontal, IconFilter1, IconFlag1, IconFolder1, IconFolderOpen, IconLoader, IconMagnifyingGlass, IconPin, IconPlusSmall, IconSettingsGear1 } from "central-icons";
 import { type ReactNode, useContext, useMemo, useState } from "react";
 import { awaitsScheduled, type EndCause, type PastSession, type RosterHost, stopOf, type View } from "../../src/shared/sessions";
 import type { Workspace } from "../../src/shared/workspaces";
@@ -17,6 +17,7 @@ import { shortcutLabels, useShortcuts } from "../shortcuts";
 import { useStoredKeys, useStoredState } from "../stored-state";
 import { CommandPicker } from "./command-picker";
 import { CountPill } from "./count-pill";
+import { machineIcon } from "./machine-icon";
 import { useDashboardActions, useDashboardStatus } from "./dashboard-context";
 import { HostRow, PastRow, RemoteHostRow } from "./session-row";
 import { useMinute } from "../use-minute";
@@ -242,7 +243,7 @@ function MachineFolder({ group: { machine, hosts }, open, layout, onOpenChange }
 	const lastSeenAt = machine.lastSeenAt === null ? null : Date.parse(machine.lastSeenAt);
 	return (
 		<SidebarGroup className="py-0" collapsible open={open} onOpenChange={onOpenChange}>
-			<SidebarGroupLabel icon={IconImac} className="h-7 text-[13px] text-foreground/85 hover:text-foreground">
+			<SidebarGroupLabel icon={machineIcon(machine.os)} className="h-7 text-[13px] text-foreground/85 hover:text-foreground">
 				<span className="min-w-0 truncate">{machine.name}</span>
 				{lastSeenAt !== null && (
 					<Tooltip content={`Last seen ${age(lastSeenAt)} ago.`} side="right">

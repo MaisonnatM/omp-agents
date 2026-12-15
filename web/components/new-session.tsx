@@ -2,7 +2,7 @@ import { IconCrossMedium, IconFlag1, IconImac, IconLock, IconSparklesTwo, IconUn
 import { NewSessionBackdrop } from "@/components/new-session-backdrop";
 import { type KeyboardEvent, useContext, useEffect, useRef, useState } from "react";
 import type { BranchChoice } from "../../src/shared/git";
-import type { MachineView } from "../../src/shared/machines";
+import type { MachineOs, MachineView } from "../../src/shared/machines";
 import { type NewSessionRequest, newSessionRequest } from "../../src/shared/sessions";
 import type { Workspace } from "../../src/shared/workspaces";
 import { Button } from "@/components/ui/button";
@@ -14,7 +14,7 @@ import { folderName, PRIVATE_NOTE } from "../labels";
 import type { Completions } from "../pane-store";
 import { usePinnedSkill } from "../pinned-skill";
 import { draftPlace, machineChoices } from "../new-session-place";
-import { machinesStore } from "../reads";
+import { createMachineWorkspace, createWorkspace, listDirectories, listMachineDirectories, machinesStore } from "../reads";
 import { useDraftModelSelection } from "../use-draft-model";
 import { useShortcuts } from "../shortcuts";
 import type { ScheduleWhen } from "../scheduled-model";
@@ -25,6 +25,7 @@ import { useAction } from "../use-action";
 import { useSkills } from "../use-skills";
 import { AppMark } from "./app-mark";
 import { CommandPicker } from "./command-picker";
+import { machineIcon } from "./machine-icon";
 import { useCompletion } from "./completion-popup";
 import { blockedShortcut, ComposerEditor, ComposerNote, EmptyConversation } from "./composer";
 import { BranchPicker, targetOf } from "./git";
@@ -272,7 +273,8 @@ export function NewSession({ cwd, workspaces, failed, connected, completions, on
 			<DirectoryPicker
 				cwd={place.cwd}
 				workspaces={place.workspaces}
-				creates={place.creates}
+				create={machineId === null ? createWorkspace : path => createMachineWorkspace(machineId, path)}
+				browse={machineId === null ? listDirectories : dir => listMachineDirectories(machineId, dir)}
 				disabled={starting}
 				shortcut="directory"
 				open={directoriesOpen}
@@ -415,10 +417,11 @@ export function NewSession({ cwd, workspaces, failed, connected, completions, on
 /** The composer's machine chip, left of the directory: **This computer**, then every paired machine, those not online shown with why and not pickable. */
 function MachinePicker({ machines, current, disabled, onPick }: { machines: MachineView[]; current: { id: string; name: string } | null; disabled: boolean; onPick: (machine: string | null) => void }) {
 	const label = current?.name ?? "This computer";
+	const osOf = (id: string): MachineOs | null => machines.find(machine => machine.id === id)?.facts?.os ?? null;
 	return (
 		<CommandPicker
 			trigger={label}
-			icon={IconImac}
+			icon={machineIcon(current === null ? null : osOf(current.id))}
 			ariaLabel={`Machine: ${label}`}
 			tooltip="The computer the session runs on"
 			disabled={disabled}
@@ -431,9 +434,10 @@ function MachinePicker({ machines, current, disabled, onPick }: { machines: Mach
 					{
 						key: "machines",
 						items: [
-							{ value: "This computer", label: "This computer", selected: current === null, onSelect: () => onPick(null) },
+							{ value: "This computer", icon: IconImac, label: "This computer", selected: current === null, onSelect: () => onPick(null) },
 							...machineChoices(machines).map(({ id, name, reason }) => ({
 								value: `machine ${id}`,
+								icon: machineIcon(osOf(id)),
 								keywords: [name],
 								label: <span className="truncate">{reason ?? name}</span>,
 								ariaLabel: reason ?? name,

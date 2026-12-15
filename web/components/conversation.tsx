@@ -14,7 +14,7 @@ import { Tooltip } from "@/components/ui/tooltip";
 import { liveDraftKey, useComposerDraft, useComposerFiles } from "../composer-drafts";
 import { folderName } from "../labels";
 import { useChangedFiles, useComposerData, useNextSuggestions, useNextUnverified } from "../pane-store";
-import type { ModelList } from "../reads";
+import { createWorkspace, listDirectories, type ModelList } from "../reads";
 import { isPrivateHost } from "../sessions";
 import { type ShortcutHandler, shortcutKeys, shortcutLabels, useShortcuts } from "../shortcuts";
 import type { StartOf } from "../starts";
@@ -376,6 +376,8 @@ function LiveConversation({
 											onOpenChange={setDirectoriesOpen}
 											onPick={path => start({ kind: "move", view, path })}
 											control="composer.directory"
+											create={createWorkspace}
+											browse={listDirectories}
 										/>
 									) : (
 										<DirectoryLabel cwd={shown.cwdDisplay} />

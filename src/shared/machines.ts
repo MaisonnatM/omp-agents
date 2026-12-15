@@ -1,8 +1,79 @@
-/** Settings › Machines as the page sees it: each machine's name, address, and whether the server reaches it, never its key. */
+/** Settings › Machines as the page sees it: each machine's name, address, whether the server reaches it, and what it says of itself, never its key. */
+import { isObject } from "../json";
 import type { Workspace } from "./workspaces";
 
 /** Whether this computer's server reaches a machine: not checked yet, reached and on the same build, unreachable since `lastSeenAt`, or reached on another build. */
 export type MachineState = { kind: "checking" } | { kind: "online" } | { kind: "offline"; lastSeenAt: string | null } | { kind: "needs-update" };
+
+/** The operating system a machine's server runs on, which picks its icon and its install commands. */
+export type MachineOs = "mac" | "windows" | "linux";
+
+/** The command-line tools a machine's facts check, in the order Settings › Machines lists them. */
+export const MACHINE_TOOLS = ["git", "gh", "bun", "node", "python", "tailscale"] as const;
+export type MachineTool = (typeof MACHINE_TOOLS)[number];
+
+/** One tool on a machine: the version its `--version` printed, `""` when it printed none, `null` when it is not installed. */
+export interface ToolFact {
+	tool: MachineTool;
+	version: string | null;
+}
+
+/** What a server says of the computer it runs on, at {@link SYSTEM_FACTS_PATH}: its system, its omp version, and each of {@link MACHINE_TOOLS}. */
+export interface MachineFacts {
+	os: MachineOs;
+	ompVersion: string;
+	tools: ToolFact[];
+}
+
+/** The route each server answers with its own {@link MachineFacts}; the laptop's link reads a machine's there each time it connects. */
+export const SYSTEM_FACTS_PATH = "/api/system/facts";
+
+/** The command that installs each tool on each system, which Settings › Machines shows beside a tool a machine lacks. */
+const INSTALL_COMMANDS: Record<MachineOs, Record<MachineTool, string>> = {
+	mac: {
+		git: "xcode-select --install",
+		gh: "brew install gh",
+		bun: "curl -fsSL https://bun.sh/install | bash",
+		node: "brew install node",
+		python: "brew install python",
+		tailscale: "brew install --cask tailscale",
+	},
+	windows: {
+		git: "winget install --id Git.Git -e",
+		gh: "winget install --id GitHub.cli -e",
+		bun: 'powershell -c "irm bun.sh/install.ps1 | iex"',
+		node: "winget install --id OpenJS.NodeJS.LTS -e",
+		python: "winget install --id Python.Python.3.13 -e",
+		tailscale: "winget install --id Tailscale.Tailscale -e",
+	},
+	linux: {
+		git: "sudo apt install git",
+		gh: "sudo apt install gh",
+		bun: "curl -fsSL https://bun.sh/install | bash",
+		node: "sudo apt install nodejs",
+		python: "sudo apt install python3",
+		tailscale: "curl -fsSL https://tailscale.com/install.sh | sh",
+	},
+};
+
+export const installCommand = (os: MachineOs, tool: MachineTool): string => INSTALL_COMMANDS[os][tool];
+
+const isMachineOs = (value: unknown): value is MachineOs => value === "mac" || value === "windows" || value === "linux";
+
+/** `value` as a machine's facts, every field checked and nothing else kept, each of {@link MACHINE_TOOLS} once in order; `null` when it is not. */
+export function parseMachineFacts(value: unknown): MachineFacts | null {
+	if (!isObject(value)) return null;
+	const { os, ompVersion, tools } = value;
+	if (!isMachineOs(os) || typeof ompVersion !== "string" || !Array.isArray(tools)) return null;
+	const versions = new Map<unknown, unknown>(tools.map((entry: unknown) => (isObject(entry) ? [entry.tool, entry.version] : [null, null])));
+	const parsed: ToolFact[] = [];
+	for (const tool of MACHINE_TOOLS) {
+		const version = versions.get(tool);
+		if (version !== null && typeof version !== "string") return null;
+		parsed.push({ tool, version });
+	}
+	return { os, ompVersion, tools: parsed };
+}
 
 /** One machine as `GET /api/machines` answers it. */
 export interface MachineView {
@@ -11,6 +82,8 @@ export interface MachineView {
 	/** `https://<tailnet dns name>`. */
 	url: string;
 	state: MachineState;
+	/** What the machine said of itself the last time it connected on this build; `null` before it did. */
+	facts: MachineFacts | null;
 	/** The directories a new session on it may start in, its own paths: the workspaces it lists, then those its sessions run in. */
 	workspaces: Workspace[];
 }
@@ -67,6 +140,15 @@ export const machineModelsUrl = (machineId: string, which: "connected" | "roles"
 
 /** The laptop route that trusts a paired machine's project code, as its own `PUT /api/project-trust` would: `{ machine, change }`. */
 export const MACHINE_TRUST_PATH = "/api/machine-trust";
+
+/** The laptop route that reads a paired machine's own {@link DIRECTORIES_PATH} listing, for a new session's directory picker on it. */
+export const MACHINE_DIRECTORIES_PATH = "/api/machine-directories";
+
+/** The address on this computer of machine `machineId`'s directory listing of `path`, its own path, `~` for its home. */
+export const machineDirectoriesUrl = (machineId: string, path: string): string => `${MACHINE_DIRECTORIES_PATH}?${new URLSearchParams({ machine: machineId, path })}`;
+
+/** The laptop route that adds or creates a workspace on a paired machine, as its own `PUT /api/workspaces` would: `{ machine, change: { op: "add", cwd, create? } }`. */
+export const MACHINE_WORKSPACES_PATH = "/api/machine-workspaces";
 
 /** The address and the one-time code of a Phone access pairing link, `https://<dns>/#pair=<code>`; `null` when `text` is not one. */
 export function parsePairingLink(text: string): { url: string; code: string } | null {

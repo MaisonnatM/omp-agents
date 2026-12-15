@@ -3,6 +3,7 @@ import { BASE64, isNonEmpty, isObject, type Parsed } from "../json";
 import type { BranchChoice } from "./git";
 import { type CheckState, type LinkedPullRequest, parsePullRequest, type PullRequest, samePullRequest } from "./github";
 import type { ModelOption } from "./models";
+import type { MachineOs } from "./machines";
 import type { TrustAsk } from "./project-trust";
 import type { AdvisorState, CompactionState, GoalSlot } from "./session-controls";
 import type { Workspace } from "./workspaces";
@@ -243,6 +244,8 @@ export interface RowMachine {
 	id: string;
 	name: string;
 	lastSeenAt: string | null;
+	/** Its system, which picks its icon; `null` until it said. */
+	os: MachineOs | null;
 }
 
 /** A pull request a session watches, with its checks as the watch last saw them, `null` before the watch saw it. */

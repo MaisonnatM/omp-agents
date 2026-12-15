@@ -1,11 +1,11 @@
 /** The workspace pickers: the searchable directory list for the roster and the new session's directory, and the sidebar's workspace again in a page section it scopes. */
 import { IconFolder1, IconFolderAddRight, IconFolderOpen } from "central-icons";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { errorText } from "../../src/json";
 import type { ControlId } from "../../src/shared/activity";
-import { type Workspace, workspaceName } from "../../src/shared/workspaces";
+import { browseTarget, type DirectoryListing, type Workspace, workspaceName } from "../../src/shared/workspaces";
+import { drillText, matchingFolders, typedDir } from "../directory-browse";
 import { sameDir } from "../labels";
-import { createWorkspace } from "../reads";
 import type { ShortcutId } from "../shortcuts";
 import { CommandPicker, type PickerItem } from "./command-picker";
 import { Spinner } from "./spinner";
@@ -44,23 +44,52 @@ interface DirectoryPickerProps {
 	onPick: (cwd: string) => void;
 	/** The Activity control a click on the trigger records; none when omitted. */
 	control?: ControlId;
-	/** Whether a typed directory may be created as a new workspace; a paired machine's directories are only used, since the folder would be made on this computer. */
-	creates?: boolean;
+	/** Makes a typed directory as a new workspace on the computer the list names; `null` where none may be made. */
+	create: ((path: string) => Promise<void>) | null;
+	/** Lists the folders inside a typed directory on that computer, so the search browses them; `null` where it cannot. */
+	browse: ((dir: string) => Promise<DirectoryListing>) | null;
 }
 
-/** A working directory: a workspace, or any directory typed into the search field, used as is or created as a new workspace. */
-export function DirectoryPicker({ cwd, workspaces, disabled, tooltip = cwd ?? PICK_DIRECTORY, shortcut, side = "top", open, onOpenChange, onPick, control, creates = true }: DirectoryPickerProps) {
+/** A folder the open list browsed, as its listing answered or not yet. */
+type Browsed = { kind: "loading" } | { kind: "failed"; error: string } | { kind: "ready"; listing: DirectoryListing };
+
+const LOADING: Browsed = { kind: "loading" };
+
+/** A working directory: a workspace, any directory typed into the search field, or a folder browsed to by typing its path, used as is or created as a new workspace. */
+export function DirectoryPicker({ cwd, workspaces, disabled, tooltip = cwd ?? PICK_DIRECTORY, shortcut, side = "top", open, onOpenChange, onPick, control, create, browse }: DirectoryPickerProps) {
 	const [query, setQuery] = useState("");
+	const [opened, setOpened] = useState(false);
 	// A folder being created shows as the trigger's directory at once, with a spinner, until it exists or the create fails.
 	const [creating, setCreating] = useState<string | null>(null);
+	// Each folder the open list browsed, by the typed directory that names it; closing forgets them all.
+	const [browsed, setBrowsed] = useState<ReadonlyMap<string, Browsed>>(new Map());
+	// Counts closings, so a listing answered after its list closed is dropped.
+	const closings = useRef(0);
+	const shown = open ?? opened;
 	const typed = query.trim();
+	const dir = typedDir(typed);
+	// A machine with no workspace shows its home folders at once.
+	const target = browse === null ? null : (browseTarget(typed) ?? (typed === "" && workspaces.length === 0 ? { dir: "~", filter: "" } : null));
+	const browsing = shown ? (target?.dir ?? null) : null;
+	useEffect(() => {
+		if (browsing === null || browse === null || browsed.has(browsing)) return;
+		const closing = closings.current;
+		const settle = (next: Browsed): void => {
+			if (closings.current === closing) setBrowsed(known => new Map(known).set(browsing, next));
+		};
+		settle(LOADING);
+		browse(browsing).then(
+			listing => settle({ kind: "ready", listing }),
+			(error: unknown) => settle({ kind: "failed", error: errorText(error) }),
+		);
+	}, [browsing, browse, browsed]);
 	const pick = (next: string): void => {
 		if (next !== cwd) onPick(next);
 	};
-	const create = async (path: string): Promise<void> => {
+	const createAt = async (makeFolder: (path: string) => Promise<void>, path: string): Promise<void> => {
 		setCreating(path);
 		try {
-			await createWorkspace(path);
+			await makeFolder(path);
 		} catch (error) {
 			toasts({ title: `Could not create ${path}`, description: errorText(error) });
 			return;
@@ -69,6 +98,7 @@ export function DirectoryPicker({ cwd, workspaces, disabled, tooltip = cwd ?? PI
 		}
 		pick(path);
 	};
+	const folders = target === null ? null : (browsed.get(target.dir) ?? LOADING);
 	return (
 		<CommandPicker
 			trigger={
@@ -88,12 +118,17 @@ export function DirectoryPicker({ cwd, workspaces, disabled, tooltip = cwd ?? PI
 			shortcut={shortcut}
 			disabled={disabled || creating !== null}
 			className="min-w-0"
-			search={{ label: "Search or type a directory", query: { value: query, onChange: setQuery } }}
+			search={{ label: browse === null ? "Search or type a directory" : "Search, or type a path like ~/ to browse", query: { value: query, onChange: setQuery } }}
 			width="lg"
 			side={side}
 			open={open}
 			onOpenChange={next => {
-				if (!next) setQuery("");
+				setOpened(next);
+				if (!next) {
+					setQuery("");
+					setBrowsed(new Map());
+					closings.current += 1;
+				}
 				onOpenChange?.(next);
 			}}
 			list={{
@@ -104,32 +139,32 @@ export function DirectoryPicker({ cwd, workspaces, disabled, tooltip = cwd ?? PI
 						heading: "Workspaces",
 						items: workspaceItems(workspaces, cwd, workspace => pick(workspace.cwdDisplay)),
 					},
-					...(typed && !workspaces.some(w => sameDir(typed, w))
+					...(typed && !workspaces.some(w => sameDir(dir, w))
 						? [
 								{
 									key: "typed",
 									forceMount: true,
 									items: [
 										{
-											value: `use ${typed}`,
+											value: `use ${dir}`,
 											label: (
-											<span className="truncate">
-												Use <span className="font-mono">{typed}</span>
-											</span>
+												<span className="truncate">
+													Use <span className="font-mono">{dir}</span>
+												</span>
 											),
-											onSelect: () => pick(typed),
+											onSelect: () => pick(dir),
 										},
-										...(creates
+										...(create !== null
 											? [
 													{
-														value: `create ${typed}`,
+														value: `create ${dir}`,
 														icon: IconFolderAddRight,
 														label: (
 															<span className="truncate">
-																Create folder <span className="font-mono">{typed}</span>
+																Create folder <span className="font-mono">{dir}</span>
 															</span>
 														),
-														onSelect: () => void create(typed),
+														onSelect: () => void createAt(create, dir),
 													},
 												]
 											: []),
@@ -137,10 +172,53 @@ export function DirectoryPicker({ cwd, workspaces, disabled, tooltip = cwd ?? PI
 								},
 							]
 						: []),
+					...(target !== null && folders !== null
+						? [
+								{
+									key: "folders",
+									forceMount: true,
+									heading: (
+										<>
+											Folders in <span className="font-mono">{folders.kind === "ready" ? folders.listing.path : target.dir}</span>
+										</>
+									),
+									items: folders.kind === "ready" ? folderItems(folders.listing, target.filter, setQuery) : [statusItem(folders)],
+								},
+							]
+						: []),
 				],
 			}}
 		/>
 	);
+}
+
+/** The folders of `listing` the typed `filter` starts, each browsing inside itself when picked, the list kept open. */
+const folderItems = (listing: DirectoryListing, filter: string, onDrill: (text: string) => void): PickerItem[] =>
+	matchingFolders(listing, filter).map(folder => ({
+		value: `folder ${folder.path}`,
+		icon: IconFolder1,
+		label: <span className="truncate">{folder.name}</span>,
+		keepsOpen: true,
+		onSelect: () => onDrill(drillText(listing, folder)),
+	}));
+
+/** The line a browsed folder shows while its listing loads, or why it failed, in the place of its folders. */
+function statusItem(folders: Exclude<Browsed, { kind: "ready" }>): PickerItem {
+	return {
+		value: "folders status",
+		label:
+			folders.kind === "loading" ? (
+				<span role="status" className="text-muted-foreground">
+					Reading folders…
+				</span>
+			) : (
+				<span role="alert" className="truncate text-destructive">
+					{folders.error}
+				</span>
+			),
+		disabled: true,
+		onSelect: () => {},
+	};
 }
 
 export const workspaceLabel = (cwd: string, workspaces: Workspace[]): string => workspaces.find(workspace => workspace.cwd === cwd)?.cwdDisplay ?? cwd;
