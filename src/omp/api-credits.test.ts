@@ -98,12 +98,12 @@ describe("API credits models.yml entry", () => {
 		await addApiCreditsProvider(["claude-sonnet"], root);
 		expect((await lstat(link)).isSymbolicLink()).toBe(true);
 		expect(await readFile(real, "utf8")).toContain("claude-sonnet");
-		expect((await stat(real)).mode & 0o777).toBe(0o600);
+		if (process.platform !== "win32") expect((await stat(real)).mode & 0o777).toBe(0o600);
 
 		await removeApiCreditsProvider(root);
 		expect((await lstat(link)).isSymbolicLink()).toBe(true);
 		expect(await readFile(real, "utf8")).not.toContain("anthropic-api");
-		expect((await stat(real)).mode & 0o777).toBe(0o600);
+		if (process.platform !== "win32") expect((await stat(real)).mode & 0o777).toBe(0o600);
 	});
 
 	test("moves a key saved beside the Anthropic sign-in and writes the provider", async () => {

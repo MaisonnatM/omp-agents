@@ -374,6 +374,12 @@ function run(file: string, args: string[], cwd: string, env: NodeJS.ProcessEnv, 
 		child.on("error", error => {
 			out += String(error);
 		});
+		// taskkill /T misses a process its tree forks while it runs, and that orphan keeps the pipes open, so `close` would wait on it.
+		child.on("exit", () => {
+			if (stopped === undefined || process.platform !== "win32") return;
+			child.stdout.destroy();
+			child.stderr.destroy();
+		});
 		child.on("close", code => {
 			clearTimeout(silence);
 			clearTimeout(total);

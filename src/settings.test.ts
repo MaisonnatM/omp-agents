@@ -146,7 +146,7 @@ describe("saveOmpFile", () => {
 		await saveOmpFile(null, { path, text: "after\n", baseHash });
 		expect(readlinkSync(path)).toBe(target);
 		expect(await Bun.file(target).text()).toBe("after\n");
-		expect(statSync(target).mode & 0o777).toBe(0o600);
+		if (process.platform !== "win32") expect(statSync(target).mode & 0o777).toBe(0o600);
 	});
 
 	test("only a path omp's discovery lists for the workspace can be written", async () => {
