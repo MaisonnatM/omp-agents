@@ -267,18 +267,12 @@ export class Dashboard {
 		const { placement } = files.facts;
 		const { factsOf } = files;
 		// A running conversation reads the files its omp writes, a sleeping one its saved file, whose subagents no omp names.
-		const pathFor = ({ sessionId, agentId }: View): string | null => {
-			const live = sessions.bySessionId(sessionId);
-			if (live) return sessions.transcriptPath(live.instanceId, agentId, files.pathOf);
-			return agentId === null ? files.pathOf(sessionId) : null;
-		};
+		const pathFor = ({ sessionId, agentId }: View, live = sessions.bySessionId(sessionId)): string | null =>
+			live ? sessions.transcriptPath(live.instanceId, agentId, files.pathOf) : agentId === null ? files.pathOf(sessionId) : null;
 		const views = (this.#views = new Views(
 			pathFor,
 			(topic, msg) => void this.#publisher?.publish(topic, JSON.stringify(msg)),
-			sessionId => {
-				const live = sessions.bySessionId(sessionId);
-				return (live && sessions.started(live.instanceId)?.starting) ?? null;
-			},
+			(sessionId, live = sessions.bySessionId(sessionId)) => (live && sessions.started(live.instanceId)?.starting) ?? null,
 			new HeavyFocus(focusFile(port), sessionId => sessions.bySessionId(sessionId) !== undefined),
 		));
 		const notices = (this.#notices = new Notices(

@@ -72,7 +72,7 @@ interface ConversationProps {
 	workspaces: Workspace[];
 	/** Draw the session's header, with End session and its shortcut; the details sidebar draws none. */
 	header: boolean;
-	/** The composer's placeholder while the session waits on a message, in place of "Message this session…". */
+	/** The composer's placeholder while the session waits on a message, in place of "Message…". */
 	placeholder?: string;
 }
 
@@ -88,7 +88,7 @@ export function Conversation(props: ConversationProps) {
 	);
 }
 
-function placeholderOf({ writable, working, followUps, agent, phase, asleep }: Subject, idle = "Message this session…"): string {
+function placeholderOf({ writable, working, followUps, agent, phase, asleep }: Subject, idle = "Message…"): string {
 	if (!writable) return asleep ? "omp cannot continue a conversation another tool wrote." : phase.phase === "live" && agent && !agent.canMessage ? "This subagent cannot be messaged." : "Messaging is unavailable for this view.";
 	if (working) {
 		const target = agent ? "this subagent" : "the running turn";
