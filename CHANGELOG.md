@@ -4,6 +4,12 @@ Each update to omp-agents adds a few lines here, newest first, in everyday words
 The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-12-15
+- Forking a session that is still running now makes one new session. Before, it also made a second copy of the original.
+- When an update changes the desktop app itself, the app now asks you to restart it so it loads the new version. Before, it kept running its old code without saying so.
+- Ship no longer stops with "The dashboard did not answer within 45s" when GitHub is slow: the dashboard answers within 30 seconds and says GitHub is busy and how old its last status for the pull request is.
+- Starting sessions for an archived project is now refused, with a request to restore the project first. Before, such sessions started but couldn't tick their steps.
+- bun run lint now runs the same change rules and decision-record check as landing, so their failures show up before you land.
+- Starter kit: new worktrees link the main checkout's private .omp/rules folder, design-workflow points to Inspicado instead of Mobbin, which needs a paid plan, and commit cells keep their output short.
 - Sidebar rows now show only their title, with a ⋯ button on hover for the menu; the one-second tooltip and the workspace name are gone, and more conversations load as you scroll.
 - Archived conversations moved to Settings › Archived conversations, with Unarchive, Delete, Archive all and Delete all archived.
 - Branch in new chat replaces Reply in thread: a branch is now a normal conversation in the sidebar, titled Branch · and its parent's title.
@@ -167,47 +173,3 @@ The dashboard shows the same lines in Settings › What's new.
 - The Studio now learns your app's style: each page you capture and each take you keep add their colors, corner radius, fonts and icons to a Style tab beside Ask, and every take request follows it. Edit the guide there; your edits stay, and a value you delete does not come back.
 - Behind the scenes: tests check that the style guide keeps your edits, reads a page's styles and a kept take's styles, and is added to every take request.
 - A session that claimed a step of a project's plan can no longer end itself before it ticks that step: it is told to tick the step once its work has landed, or to release it if the work is abandoned, so the Pilot no longer hears that a step is free again from a session that only forgot to tick it. Ending a session from the dashboard is unchanged.
-
-## 2026-12-07
-
-- Sessions running the ship workflow now get their pull request's status from the dashboard, which asks GitHub once for every session following that pull request, so many ship sessions at once no longer use up GitHub's limit and stop with a stale status.
-- A ship session asks GitHub again right away only when a step needs the current status, such as the ready gate or marking the pull request ready.
-- Behind the scenes: the tests of the heavy command wrapper's slots and of the desktop app's server restarts no longer wait on real seconds, so they stop timing out on a busy computer, and a desktop app test that times out now stops the server it started.
-- The PRs tab in a session's right sidebar no longer shows a state icon between its name and its count.
-- Settings › Resources now has a Heavy commands section: the builds, test suites, and browser runs from every session that hold one of the shared slots, which slot each holds, and the ones waiting for a slot, with why they wait and for how long.
-- The ship workflow now asks Bugbot to review a draft pull request itself, once when the draft opens and again after a push only when Bugbot has not reviewed the new commit, so sessions no longer comment to start Bugbot on their own.
-- The ship skill is now a short overview; each stage's full instructions come from the ship status, so a session reads them once per stage instead of rereading the whole skill.
-- Agents can print source files with cat, head, tail or sed again; the guard that sent them to the read tool blocked too many ordinary reads.
-- Landing now trims a CHANGELOG.md that has grown past 32 KiB before its checks run, so a long changelog no longer fails the landing.
-- Settings › Workspaces now lets you change the order of your workspaces: drag one, or use its up and down arrows. The workspace picker and the directory pickers list them in that order, and so does the sidebar, which still shows workspaces with sessions first.
-- Every session is now stopped from merging a pull request with the admin override or marking one ready through GitHub's API, the two ways agents got around the ship workflow's reviews and ready gate.
-- Behind the scenes: tested with omp 19.4.8.
-- Sending just a period or the letter c in a session, or another continue shortcut set in omp's settings, now resumes the agent as omp's terminal does, in place of sending it as a message.
-- A message omp takes and then fails before the agent sees it now shows why in the session, in place of disappearing without a word.
-- A project's Pilot and its step sessions now ship every pull request through the ship workflow, with its reviews and ready gate, instead of opening, marking ready, or merging it on their own.
-- Behind the scenes: while the computer is short of memory and keeps reading data back from its swap, builds and test runs from all sessions now go one at a time instead of four, so they stop slowing each other down.
-- Agents now treat the decision records as the one source of product decisions: each record names the files it covers, an agent that first edits one of those files is told which records to read, and landing refuses a new record that clashes with another or a record whose files are gone.
-- Project memory now keeps facts and lessons only; product decisions go to the decision records.
-- On a project's page, Make Pilot on a session in the Sessions card makes that session the project's Pilot and keeps the project's Sessions at once; it shows on every session but the current Pilot.
-- A session discarded while idle now has Move to past, in its sidebar row's right-click menu and in its page's header, so it leaves its workspace folder for Past; interrupted sessions get the same header button.
-- The decision records no longer contradict each other or the app: 44 out-of-date records are now marked replaced or retired, with new records for how things work today, and the glossary and keyboard shortcuts page drop the removed header tabs.
-- The Pipeline page is gone from the sidebar; the Board still shows every running session.
-- Rebase on main now moves only a stacked pull request's own commits when the one below it was rebased, force-pushed, or squash-merged, so the old copies of its commits no longer conflict.
-- Rebase on main on one pull request now also rebases yours stacked above it, bottom first, in the same run.
-- In the sidebar, a project now folds: hover its flag and click the chevron; the dashboard remembers it. Its name still opens the project.
-- The + beside a workspace in the sidebar now starts a new session in that workspace, in place of a new project; New project stays on the Projects page.
-- The Inbox now lists sessions before pull requests.
-- Fix CI, Rebase, Resolve conflicts, and Reply on a draft pull request no longer ask the session to record its work with /ship, which refused it on a draft; last week that wasted about 100 steps.
-- A vitest or git command run through the heavy command wrapper, or one with OMP_HEAVY_QOS=default, now leaves background priority even when its caller already ran at it, as the land check's test run does.
-- Behind the scenes: the heavy command wrapper's tests no longer fail when run with a plain bun test on a busy computer, which gave each 5 seconds for scenarios that take 6 or more.
-- Cmd+N starts a new session from anywhere in the desktop app.
-- New session now opens as a large dialog over the page you are on, with everything the old page had, its animated background included; Esc or a click outside closes it and keeps what you typed, and its title and Start session button stay in view however long the draft grows.
-- The sidebar no longer has a New session row; press Cmd+N, Cmd+Shift+O, or S, or use New session on the empty home or in the command menu.
-- A new session you start while memory is short now shows up at once, asleep, in place of waiting on "Starting omp…"; it sends its first message once memory frees up, or right away when you click Wake now.
-- The Pull requests page's Open tab now lists every live pull request you wrote in one table, whatever it waits on; drafts stay under Drafts and pull requests waiting for your review stay under All.
-- A new session you start while memory is short now starts and works on your first message at once, in place of waiting on "Starting omp…"; the dashboard still puts idle sessions to sleep to free memory.
-- The Pull requests page's Open tab now lists every open or draft pull request you wrote in one table, whatever it waits on; pull requests waiting for your review stay under All.
-- A project's Pilot session now shows a small ship before its title in the sidebar, in place of the Pilot tag on the right; the ship turns amber while you pause the Pilot.
-- A working session no longer shows a dot beside its title in the sidebar; a finished session waiting on your next message shows a still grey dot instead.
-- Behind the scenes: front-end test runs no longer get pushed onto the slow cores when the computer is busy, and a test file that fails only because of load reruns alone and stops counting as a failure, so sessions stop chasing tests that aren't broken.
-- Behind the scenes: test runs from several sessions at once now share the computer's cores instead of asking for more than it has, so more sessions can test at the same time without slowing each other down.

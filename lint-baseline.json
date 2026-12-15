@@ -213,7 +213,7 @@
 		"web/use-workspace-scope.ts": 1
 	},
 	"file-size": {
-		"src/dashboard-session.test.ts": 4,
+		"src/dashboard-session.test.ts": 3,
 		"src/session-facts.test.ts": 1,
 		"templates/omp/extensions.test.ts": 8,
 		"web/components/dithercn/black-hole.tsx": 4,

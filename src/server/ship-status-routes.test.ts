@@ -39,12 +39,19 @@ afterEach(() => {
 	github = async () => STATUS;
 });
 
-/** A server whose GitHub reads go through `github`, kept as the dashboard keeps them. */
-function serve(): void {
-	const read = shipStatusReader(async pr => {
-		asked.push(pr);
-		return github();
-	});
+/** How long the server under test waits on GitHub before answering that gh is busy. */
+const WAIT_MS = 50;
+
+/** A server whose GitHub reads go through `github`, kept as the dashboard keeps them for `ttlMs`. */
+function serve(ttlMs?: number): void {
+	const read = shipStatusReader(
+		async pr => {
+			asked.push(pr);
+			return github();
+		},
+		ttlMs,
+		WAIT_MS,
+	);
 	handler = shipStatusRoutes(routeKit(guardsFor(server.port!, TOKEN)), read)[SHIP_STATUS_PATH]!.GET!;
 }
 
@@ -74,6 +81,34 @@ test("a GitHub refusal reaches ship as a failure naming it, so ship does not rea
 	};
 	const read = await readFromDashboard(runningDashboard(dir)!, "me/app", 7, false);
 	expect(read).toEqual({ failure: `The dashboard could not read the PR's status: ${new GitHubQuotaError("graphql", resetAt).message}` });
+});
+
+test("a gh too slow to answer yields a bounded failure naming the last status's age, and a poll within the kept time still reads it", async () => {
+	serve();
+	const dashboard = runningDashboard(dir)!;
+	expect(await readFromDashboard(dashboard, "me/app", 7, false)).toEqual({ pullRequest: STATUS });
+	// gh queued behind other reads: this read never answers within the server's wait.
+	github = () => new Promise(() => {});
+	const started = performance.now();
+	const fresh = await readFromDashboard(dashboard, "me/app", 7, true);
+	expect(performance.now() - started).toBeLessThan(1_000);
+	expect(fresh).toEqual({ failure: expect.stringMatching(/^The dashboard could not read the PR's status: gh is busy: GitHub did not answer within 0\.05s, and the last status the dashboard read for this PR is \d+s old\.$/) });
+	// A stage needing the current status is refused, while a poll takes the status read within the minute the server keeps it.
+	expect(await readFromDashboard(dashboard, "me/app", 7, false)).toEqual({ pullRequest: STATUS });
+});
+
+test("a gh too slow to answer a PR never read, or read longer ago than the kept time, yields a bounded failure", async () => {
+	// Kept for no time, so every status read is older than the kept time.
+	serve(0);
+	const dashboard = runningDashboard(dir)!;
+	github = () => new Promise(() => {});
+	expect(await readFromDashboard(dashboard, "me/app", 8, false)).toEqual({
+		failure: "The dashboard could not read the PR's status: gh is busy: GitHub did not answer within 0.05s, and the dashboard has not read this PR yet.",
+	});
+	github = async () => STATUS;
+	expect(await readFromDashboard(dashboard, "me/app", 9, false)).toEqual({ pullRequest: STATUS });
+	github = () => new Promise(() => {});
+	expect(await readFromDashboard(dashboard, "me/app", 9, false)).toEqual({ failure: expect.stringMatching(/gh is busy: .* the last status the dashboard read for this PR is \d+s old\.$/) });
 });
 
 test("the route refuses a request without the dashboard's token", async () => {

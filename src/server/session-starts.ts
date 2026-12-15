@@ -152,6 +152,11 @@ export class SessionStarts {
 				const session = this.#deps.session(caller);
 				if (!session) throw new Error("Only a session the dashboard runs can start sessions.");
 				const machines = machinesOf(proposals, this.#deps.machines());
+				const { projects } = this.#deps.projects();
+				for (const proposal of proposals) {
+					const project = proposal.projectId === null ? undefined : projects.find(each => each.id === proposal.projectId);
+					if (project?.archivedAt) throw new Error(`Project "${project.name}" (${project.id}) is archived, so its sessions could not tick steps or log: restore it first with project_update restore, then start them.`);
+				}
 				const piloted = pilotedBy(this.#deps.projects(), session.sessionId);
 				if (piloted?.pilot && !piloted.pilot.paused && proposals.every(proposal => proposal.projectId === piloted.id)) {
 					const { maxSessions } = piloted.pilot;

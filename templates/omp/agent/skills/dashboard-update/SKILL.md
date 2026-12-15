@@ -11,4 +11,5 @@ Its `behind` counts the new commits on its branch as of the last fetch.
 Its `failed`, when set, names the commit the desktop app went back from because it did not start, and why; updating refuses that commit with a 409 until origin moves past it, so report it rather than retry.
 Then update with the same command plus `-X PUT -H "Origin: http://127.0.0.1:4317" -H "Content-Type: application/json" -d '{}'`.
 A `current` answer means origin had nothing new and the dashboard did not restart; when it still needs a restart, ask the user rather than kill its processes.
+The update restarts the server, not the desktop app: when the new commits changed the app's own code, the app asks the user to restart it, so tell them to accept, or to quit and reopen it, since closing its window only hides it.
 A 409 answer says why the checkout stayed as it was, such as uncommitted changes or local commits; report it rather than stash, reset, or retry.

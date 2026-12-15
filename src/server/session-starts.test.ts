@@ -74,6 +74,14 @@ describe("the start_sessions tool", () => {
 		expect(started).toHaveLength(1);
 	});
 
+	test("refuses an archived project's sessions before asking or starting any", async () => {
+		const archived = { id: "p1", name: "Fork", goal: "", steps: [], decisions: [], log: [], sessionIds: [], createdAt: 1, archivedAt: 2 } as unknown as Project;
+		const { call, asked, started } = setup(() => ticks("api"), [archived]);
+		await expect(call([{ ...proposal("api"), projectId: "p1" }])).rejects.toThrow("project_update restore");
+		expect(asked).toEqual([]);
+		expect(started).toEqual([]);
+	});
+
 	test("refuses shared titles, too many sessions, and steps without a project before asking", async () => {
 		const { call, asked } = setup(() => ticks());
 		expect(call([proposal("api"), proposal("API")])).rejects.toThrow("Each session needs its own title.");
