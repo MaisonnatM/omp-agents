@@ -28,9 +28,54 @@ const EVIL = "https://evil.example/pixel.png";
 /** A page socket the relay subscribes to topics. */
 const pageSocket = (): Socket => ({ data: {}, subscribe: () => {}, unsubscribe: () => {} }) as unknown as Socket;
 
-/** A remote of this build: it records each frame, answers each acked one with `done`, streams the views it is told to watch, and serves its images for the media key. */
-function fakeRemote() {
+/** A terminal session's row as a remote of this build sends it, whose omp session id is `session-<instanceId>`. */
+const row = (instanceId: string) => ({
+	instanceId,
+	pid: 1,
+	sessionId: `session-${instanceId}`,
+	sessionName: null,
+	cwd: "/work",
+	cwdDisplay: "/work",
+	model: null,
+	thinkingLevel: null,
+	context: null,
+	startedAt: 1,
+	status: "idle",
+	control: { phase: "live", readOnly: false },
+	agents: [],
+	requests: [],
+	queue: { steering: [], followUp: [] },
+	unread: null,
+	lastTurn: null,
+	turnWaits: false,
+	activity: null,
+	turnStartedAt: null,
+	scheduledCheck: null,
+	machine: null,
+	pullRequests: [],
+	ship: null,
+	land: null,
+	issues: [],
+	arenas: [],
+	worktree: null,
+	branch: null,
+	workspace: null,
+	gone: false,
+	source: "terminal",
+	participants: 1,
+	relayConnected: true,
+});
+
+/**
+ * A remote of build `build`: it records each frame, answers each acked one with `done`, lists each session it starts,
+ * streams the views it is told to watch, and serves its images for the media key; `roster` makes it list `rows` alone.
+ */
+function fakeRemote(build = BUILD) {
 	const received: Record<string, unknown>[] = [];
+	const sockets: { send(data: string): void }[] = [];
+	const roster = (...rows: object[]) => {
+		for (const socket of sockets) socket.send(JSON.stringify({ t: "roster", reset: true, hosts: rows, removed: [], error: null }));
+	};
 	const server: Server<unknown> = Bun.serve({
 		hostname: "127.0.0.1",
 		port: 0,
@@ -50,7 +95,8 @@ function fakeRemote() {
 		},
 		websocket: {
 			open(ws) {
-				ws.send(JSON.stringify({ t: "build", id: BUILD }));
+				sockets.push(ws);
+				ws.send(JSON.stringify({ t: "build", id: build }));
 				ws.send(JSON.stringify({ t: "roster", reset: true, hosts: [], removed: [], error: null }));
 				ws.send(JSON.stringify({ t: "workspaces", list: { added: [{ cwd: "/Users/studio/code/app", cwdDisplay: "~/code/app" }, { cwd: "/Users/studio/old", cwdDisplay: "~/old" }], hidden: [{ cwd: "/Users/studio/old", cwdDisplay: "~/old" }] } }));
 			},
@@ -69,8 +115,9 @@ function fakeRemote() {
 				if (frame.t === "list-models") ws.send(JSON.stringify({ t: "models", instanceId: frame.instanceId, models: [], error: null }));
 				if (frame.t === "start") {
 					const answer = () => {
-						ws.send(JSON.stringify({ t: "started", reqId: frame.reqId, result: { ok: true, instanceId: "new-1", workspace: frame.cwd, prompt: null } }));
+						ws.send(JSON.stringify({ t: "started", reqId: frame.reqId, result: { ok: true, instanceId: "new-1", workspace: frame.cwd ?? "/work", prompt: null } }));
 						ws.send(JSON.stringify({ t: "done", ack: frame.ack }));
+						roster(row("new-1"));
 					};
 					// A start in `~/slow` answers after the relay stopped waiting for it.
 					if (frame.cwd === "~/slow") setTimeout(answer, 200);
@@ -82,7 +129,7 @@ function fakeRemote() {
 		},
 	});
 	servers.push(server);
-	return { url: `http://127.0.0.1:${server.port}`, received };
+	return { url: `http://127.0.0.1:${server.port}`, received, roster, server };
 }
 
 const servers: Server<unknown>[] = [];
@@ -196,6 +243,54 @@ test("a start the machine answers after the wait fails with a warning, and its l
 	await expect(relay.start(peer, { t: "start", reqId: 7, machine: "studio", ...newSessionRequest("~/slow", "hi") }, "studio", 150)).rejects.toThrow("before you try again");
 	await until(() => sent.length > 0);
 	expect(sent).toEqual([{ t: "started", reqId: 7, result: { ok: true, instanceId: remoteId("studio", "new-1"), workspace: "~/slow", prompt: null } }]);
+});
+
+test("a tool's start on a machine answers with the new session's prefixed id, and its omp session id once the machine lists it", async () => {
+	const remote = fakeRemote();
+	const { machines, relay } = setup(remote.url);
+	await until(() => machines.link("studio")?.refusal() === null);
+	const result = await relay.startOn("studio", newSessionRequest("C:\\code\\app", "Reply ok"));
+	expect(result).toEqual({ ok: true, instanceId: remoteId("studio", "new-1"), workspace: "C:\\code\\app", prompt: null });
+	expect(JSON.stringify(result)).not.toContain(TOKEN);
+	expect(JSON.stringify(result)).not.toContain(MEDIA_KEY);
+	expect(remote.received.find(frame => frame.t === "start")).toMatchObject({ kind: "new", cwd: "C:\\code\\app", machine: null });
+	expect(await relay.sessionIdOf(remoteId("studio", "new-1"))).toBe("session-new-1");
+});
+
+test("a tool's message reaches a machine's running session bare, resumes there one the machine no longer runs, and leaves this computer's sessions alone", async () => {
+	const remote = fakeRemote();
+	const { machines, relay } = setup(remote.url);
+	await until(() => machines.link("studio")?.refusal() === null);
+	remote.roster(row("one"));
+	await until(() => machines.hosts().length === 1);
+	expect(await relay.promptOn("session-one", "go", "followUp")).toEqual({ sessionId: "session-one", machine: "Studio" });
+	expect(remote.received.find(frame => frame.t === "prompt")).toMatchObject({ view: { kind: "live", instanceId: "one", agentId: null }, text: "go", delivery: "followUp" });
+	remote.roster();
+	await until(() => machines.hosts().length === 0);
+	expect(await relay.promptOn("session-one", "again", "steer")).toEqual({ sessionId: "session-one", machine: "Studio" });
+	expect(remote.received.find(frame => frame.t === "start")).toMatchObject({ kind: "resume", sessionId: "session-one", machine: null });
+	expect(remote.received.filter(frame => frame.t === "prompt").at(-1)).toMatchObject({ view: { instanceId: "new-1" }, text: "again", delivery: "steer" });
+	expect(await relay.promptOn("local-session", "hi", "followUp")).toBeNull();
+});
+
+test("a machine that went offline or runs another build refuses a tool's start and message, saying so", async () => {
+	const remote = fakeRemote();
+	const { machines, relay } = setup(remote.url);
+	await until(() => machines.link("studio")?.refusal() === null);
+	remote.roster(row("one"));
+	await until(() => machines.hosts().length === 1);
+	remote.server.stop(true);
+	await until(() => machines.link("studio")?.refusal() !== null);
+	const refused = await relay.promptOn("session-one", "go", "followUp").catch((error: Error) => error.message);
+	expect(refused).toBe("Studio is offline, so session session-one there cannot get the message");
+	expect(refused).not.toContain(TOKEN);
+	expect(refused).not.toContain(MEDIA_KEY);
+	await expect(relay.startOn("studio", newSessionRequest("C:\\code\\app", "hi"))).rejects.toThrow("Studio is offline");
+	const other = fakeRemote("build-b");
+	const updated = setup(other.url);
+	await until(() => updated.machines.link("studio")?.state.kind === "needs-update");
+	await expect(updated.relay.startOn("studio", newSessionRequest("C:\\code\\app", "hi"))).rejects.toThrow("Studio runs another build of omp-agents");
+	expect(other.received.some(frame => frame.t === "start")).toBe(false);
 });
 
 test("the media route fetches the machine's image through its link, without the key or the machine's headers", async () => {

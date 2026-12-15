@@ -12,6 +12,13 @@ function setup() {
 			return { instanceId: live[sessionId]!, sessionId, prompt: async (_agent, text, _images, delivery) => void sent.push(`${sessionId} (${delivery}): ${text}`) };
 		},
 		past: () => [{ sessionId: "s-old", title: "Old importer" }, { sessionId: "s-a", title: "Twin" }, { sessionId: "s-b", title: "Twin" }, { sessionId: "s-c", title: null }],
+		// `s-win` runs on Windows, and `s-off` on a computer that is offline.
+		remote: async (session, text, delivery) => {
+			if (session === "s-off") throw new Error("Windows is offline, so session s-off there cannot get the message");
+			if (session !== "s-win") return null;
+			if (text !== null) sent.push(`s-win on Windows (${delivery}): ${text}`);
+			return { sessionId: "s-win", machine: "Windows" };
+		},
 	});
 	const call = (session: string, prompt: string | null, interrupt?: boolean) =>
 		resumes.join("i1").rpc.tools[0]!.execute({ session, prompt, ...(interrupt === undefined ? {} : { interrupt }) }, { toolCallId: "c1", signal: new AbortController().signal });
@@ -19,6 +26,13 @@ function setup() {
 }
 
 describe("the resume_session tool", () => {
+	test("hands a session on another computer the message there, and says why when that computer cannot take it", async () => {
+		const { call, sent } = setup();
+		expect(await call("s-win", "Tick your step.", true)).toBe("Session s-win runs on Windows and got your message; link it as [the session](#session/s-win).");
+		expect(sent).toEqual(["s-win on Windows (steer): Tick your step."]);
+		await expect(call("s-off", "hi")).rejects.toThrow("Windows is offline, so session s-off there cannot get the message");
+	});
+
 	test("re-opens a past session and hands it the message", async () => {
 		const { call, sent, live } = setup();
 		expect(await call(" s-old ", "Rebase on main")).toBe("Session s-old runs in the dashboard and got your message; link it as [the session](#session/s-old).");

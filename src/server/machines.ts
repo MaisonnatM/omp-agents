@@ -131,6 +131,10 @@ export class Machines {
 		return this.#links.get(id) ?? null;
 	}
 
+	links(): MachineLink[] {
+		return [...this.#links.values()];
+	}
+
 	/** Hands `handle` every frame a machine sends past its roster, with the machine's id. */
 	listen(handle: (machineId: string, frame: Record<string, unknown>) => void): void {
 		this.#onFrame = handle;
