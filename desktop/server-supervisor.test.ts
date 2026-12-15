@@ -179,6 +179,24 @@ describe("ServerSupervisor", () => {
 		expect(journal.read()).toEqual({ state: "starting", move });
 	});
 
+	test("names what a failed restart printed, not an error line the server logged before it", async () => {
+		const { dir, move, journal } = await handedOver(`
+			console.error("omp-agents: could not check for omp-agents updates: error: cannot lock ref");
+			console.log(${JSON.stringify(listeningLine(PORT, "1.0.0"))});
+			console.log(${JSON.stringify(restartingLine(PORT))});
+			console.error("omp-agents: cannot restart: unavailable on this platform");
+			process.exit(1);
+		`);
+		const supervisor = supervisorOf({ command: { bun: process.execPath, args: ["server.ts"], cwd: dir, env: {}, port: PORT }, checkout: dir });
+		const { promise: rolledBack, resolve } = Promise.withResolvers<void>();
+		let listened = 0;
+		supervisor.start(event => event.kind === "listening" && ++listened === 2 && resolve());
+		await rolledBack;
+		await supervisor.stop();
+		expect(await headOf(dir)).toBe(move.from);
+		expect(journal.read()).toMatchObject({ state: "rolled-back", move, failed: { failure: "exited with code 1", error: "omp-agents: cannot restart: unavailable on this platform" } });
+	});
+
 	test("keeps the last line an update's build printed when it went silent without an error", async () => {
 		const { dir, move, journal } = await handedOver(`console.log("attaching sessions"); setInterval(() => {}, 1000);`);
 		// The test passes each deadline itself: the build's once it printed its line, however slowly Bun started, and the rolled-back server's never.

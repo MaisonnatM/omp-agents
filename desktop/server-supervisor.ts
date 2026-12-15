@@ -55,8 +55,8 @@ const STOP_TIMEOUT_MS = 10_000;
 const LOG_LINES = 40;
 /** How long an exit waits for the server's last output, so the failure can name its error. */
 const DRAIN_MS = 200;
-/** A line that names the error a server died of, as Bun prints `SyntaxError: …` or `error: Cannot find module …`. */
-const ERROR_LINE = /(^|\s)(\w*Error|error):\s/;
+/** A line that names the error a server died of, as Bun prints `SyntaxError: …` or `error: Cannot find module …`, or the server's own `omp-agents: cannot restart: …`. */
+const ERROR_LINE = /(^|\s)(\w*Error|error):\s|^omp-agents: cannot /;
 
 /** A timer on the real clock: calls `done` once `ms` passed, unless the returned function cancels it first. */
 function timer(ms: number, done: () => void): () => void {
