@@ -5,7 +5,7 @@
  */
 import { errorText, isBoolean, isNonEmpty, isNumber, isObject, isString, isTexts } from "../json";
 import { DEVICE_NAME, DEVICE_NAME_MAX } from "../shared/access";
-import { MACHINE_DIRECTORIES_PATH, MACHINE_MEDIA_PATH, MACHINE_MODELS_PATH, MACHINE_TRUST_PATH, MACHINE_WORKSPACES_PATH, parsePairingLink } from "../shared/machines";
+import { MACHINE_DIRECTORIES_PATH, MACHINE_MEDIA_PATH, MACHINE_MODELS_PATH, MACHINE_TRUST_PATH, MACHINE_UPDATE_PATH, MACHINE_WORKSPACES_PATH, parsePairingLink } from "../shared/machines";
 import type { DraftModel, ModelOption, ModelRole } from "../shared/models";
 import { DIRECTORIES_PATH, parseDirectoryListing } from "../shared/workspaces";
 import { answer, fail, type Guards } from "./http";
@@ -134,6 +134,16 @@ export function machineRoutes(guards: Guards, machines: Machines): Routes {
 				const create = isObject(body) && isObject(body.change) ? (body.change.create ?? false) : false;
 				if (!isObject(body) || !isNonEmpty(body.machine) || change?.ok.op !== "add" || !isBoolean(create)) return fail(400, 'Expected { machine, change: { op: "add", cwd, create? } }');
 				return fromMachine(machines.api(body.machine, "/api/workspaces", { op: "add", cwd: change.ok.cwd, create }).then(() => Response.json({})));
+			},
+		},
+		/** `{ machine }`: **Update dashboard** on the machine, through its own `PUT /api/dashboard/update`; answers what it did. */
+		[MACHINE_UPDATE_PATH]: {
+			PUT: async req => {
+				const guarded = await guards.writeBodyLocal(req);
+				if (guarded instanceof Response) return guarded;
+				const { body } = guarded;
+				if (!isObject(body) || !isNonEmpty(body.machine)) return fail(400, "Expected { machine }");
+				return fromMachine(machines.update(body.machine).then(outcome => Response.json(outcome)));
 			},
 		},
 		"/api/machines": {

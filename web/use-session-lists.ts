@@ -3,7 +3,9 @@ import type { Project } from "../src/shared/projects";
 import type { ThreadLink } from "../src/shared/threads";
 import { latestSession, listedViews, liveRows, type MachineGroup, machineGroups, type ProjectGroup, projectGroups, recentRows, searchSessions, type SidebarSessions, sidebarSessions, waitingCount } from "./sessions";
 import type { PinChange } from "../src/shared/pins";
-import { useConversationHits } from "./reads";
+import { machinesStore, useConversationHits } from "./reads";
+import { isPhonePage } from "./api";
+import type { MachineView } from "../src/shared/machines";
 import { conversationView, type PastSession, type RosterHost, type View } from "../src/shared/sessions";
 import type { WorkspaceScope } from "./use-workspace-scope";
 import { withoutThreads } from "./threads";
@@ -36,6 +38,7 @@ export interface SessionLists {
 }
 
 const NONE: ReadonlySet<string> = new Set();
+const NO_MACHINES: readonly MachineView[] = [];
 
 /**
  * The sidebar's session lists, the selected workspace's or every workspace's in one, its search, and the server's pins, which
@@ -88,7 +91,9 @@ export function useSessionLists(
 	const listed = useMemo(() => [...listedViews(lists, projects, live), ...archivedRows.map(row => conversationView(row.sessionId))], [lists, projects, live, archivedRows]);
 	const waiting = useMemo(() => waitingCount(allLists), [allLists]);
 	const latest = useMemo(() => latestSession(allLists), [allLists]);
-	const machines = useMemo(() => machineGroups(remoteHosts), [remoteHosts]);
+	// Settings › Machines' list, which only the main token reads, adds each machine on another build that lists no sessions.
+	const machineViews = machinesStore.usePolling(null, !isPhonePage()).read?.data ?? NO_MACHINES;
+	const machines = useMemo(() => machineGroups(remoteHosts, machineViews), [remoteHosts, machineViews]);
 	return useMemo(
 		() => ({ pinned, togglePin, query, setQuery, lists, projects, live, listed, waiting, latest, machines, archived: archivedRows }),
 		[pinned, togglePin, query, lists, projects, live, listed, waiting, latest, machines, archivedRows],

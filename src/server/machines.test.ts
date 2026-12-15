@@ -29,6 +29,8 @@ interface FakeRemote {
 	url: string;
 	/** The pairing requests it took, as sent. */
 	pairs: { origin: string | null; body: unknown }[];
+	/** The Update dashboard requests it took, with the origin and key each came with. */
+	updates: { origin: string | null; authorization: string | null }[];
 	server: Server<unknown>;
 }
 
@@ -39,6 +41,7 @@ afterEach(() => {
 
 function fakeRemote(build = BUILD): FakeRemote {
 	const pairs: FakeRemote["pairs"] = [];
+	const updates: FakeRemote["updates"] = [];
 	let used = false;
 	const server = Bun.serve({
 		hostname: "127.0.0.1",
@@ -54,6 +57,10 @@ function fakeRemote(build = BUILD): FakeRemote {
 				used = true;
 				return Response.json({ token: DEVICE_TOKEN, mediaKey: "media-key" });
 			}
+			if (pathname === "/api/dashboard/update" && req.method === "PUT") {
+				updates.push({ origin, authorization: req.headers.get("authorization") });
+				return Response.json({ kind: "restarting", from: "a".repeat(40), to: "b".repeat(40), installed: false });
+			}
 			if (pathname === "/ws") {
 				const offered = req.headers.get("sec-websocket-protocol") ?? "";
 				if (!offered.includes(`${SOCKET_TOKEN_PREFIX}${DEVICE_TOKEN}`) || origin !== `http://${req.headers.get("host")}`) return new Response("no", { status: 401 });
@@ -68,7 +75,7 @@ function fakeRemote(build = BUILD): FakeRemote {
 			message() {},
 		},
 	});
-	const remote = { url: `http://127.0.0.1:${server.port}`, pairs, server };
+	const remote = { url: `http://127.0.0.1:${server.port}`, pairs, updates, server };
 	remotes.push(remote);
 	return remote;
 }
@@ -155,6 +162,25 @@ test("a machine on another build pairs but shows Needs update", async () => {
 	const remote = fakeRemote("build-b");
 	const machines = new Machines(BUILD, () => {}, tempFile(), "Laptop");
 	expect((await machines.add(remote.url, CODE, "Old"))[0]?.state).toEqual({ kind: "needs-update" });
+});
+
+test("a machine on another build updates from here with its device key and its own origin, and an offline one is refused", async () => {
+	const remote = fakeRemote("build-b");
+	const machines = new Machines(BUILD, () => {}, tempFile(), "Laptop");
+	const [old] = await machines.add(remote.url, CODE, "Old");
+	expect(await machines.update(old?.id ?? "")).toEqual({ kind: "restarting", from: "a".repeat(40), to: "b".repeat(40), installed: false });
+	expect(remote.updates).toEqual([{ origin: remote.url, authorization: `Bearer ${DEVICE_TOKEN}` }]);
+	remote.server.stop(true);
+	machines.stop();
+
+	const gone = fakeRemote();
+	const offline = new Machines(BUILD, () => {}, tempFile(), "Laptop");
+	offline.start();
+	const [studio] = await offline.add(gone.url, CODE, "Studio");
+	gone.server.stop(true);
+	await until(() => offline.list()[0]?.state.kind === "offline");
+	await expect(offline.update(studio?.id ?? "")).rejects.toThrow(new MachineError(503, "Studio is offline"));
+	offline.stop();
 });
 
 test("a started machine goes offline with when it was last seen once it stops answering, and the roster hears of it", async () => {

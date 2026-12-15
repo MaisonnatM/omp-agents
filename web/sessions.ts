@@ -2,6 +2,7 @@
 import type { Project } from "../src/shared/projects";
 import { awaitsCi, awaitsScheduled, awaitsSubagents, conversationView, newestPastFirst, type PastSession, type RosterHost, type RowMachine, type View, type WorkItem, worksOn } from "../src/shared/sessions";
 import { inAppData, inOrder, inTempDir, type Workspace } from "../src/shared/workspaces";
+import type { MachineView } from "../src/shared/machines";
 import { everyWord } from "../src/shared/every-word";
 import { needsYou } from "./attention";
 
@@ -93,16 +94,25 @@ export function listWorkspaces(hosts: RosterHost[], past: PastSession[], added: 
 export interface MachineGroup {
 	machine: RowMachine;
 	hosts: RosterHost[];
+	/** It runs another build of the dashboard, so it lists no sessions here until it is updated. */
+	needsUpdate: boolean;
 }
 
-/** The paired machines' sessions `remote`, one group per machine in the order its rows come, each newest started first. */
-export function machineGroups(remote: readonly RosterHost[]): MachineGroup[] {
+/**
+ * The paired machines' sessions `remote`, one group per machine in the order its rows come, each newest started first,
+ * then, from Settings › Machines' list `views`, each machine on another build that lists none, as an empty group.
+ */
+export function machineGroups(remote: readonly RosterHost[], views: readonly MachineView[]): MachineGroup[] {
+	const outdated = new Set(views.filter(view => view.state.kind === "needs-update").map(view => view.id));
 	const machines = new Map<string, MachineGroup>();
 	for (const host of remote) {
 		if (!host.machine) continue;
 		const group = machines.get(host.machine.id);
 		if (group) group.hosts.push(host);
-		else machines.set(host.machine.id, { machine: host.machine, hosts: [host] });
+		else machines.set(host.machine.id, { machine: host.machine, hosts: [host], needsUpdate: outdated.has(host.machine.id) });
+	}
+	for (const view of views) {
+		if (outdated.has(view.id) && !machines.has(view.id)) machines.set(view.id, { machine: { id: view.id, name: view.name, lastSeenAt: null, os: view.facts?.os ?? null }, hosts: [], needsUpdate: true });
 	}
 	return [...machines.values()].map(group => ({ ...group, hosts: group.hosts.toSorted(newestFirst) }));
 }

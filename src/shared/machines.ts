@@ -150,6 +150,9 @@ export const machineDirectoriesUrl = (machineId: string, path: string): string =
 /** The laptop route that adds or creates a workspace on a paired machine, as its own `PUT /api/workspaces` would: `{ machine, change: { op: "add", cwd, create? } }`. */
 export const MACHINE_WORKSPACES_PATH = "/api/machine-workspaces";
 
+/** The laptop route that runs **Update dashboard** on a paired machine, as its own `PUT /api/dashboard/update` would: `{ machine }`, answering its `DashboardUpdateOutcome`. */
+export const MACHINE_UPDATE_PATH = "/api/machine-update";
+
 /** The address and the one-time code of a Phone access pairing link, `https://<dns>/#pair=<code>`; `null` when `text` is not one. */
 export function parsePairingLink(text: string): { url: string; code: string } | null {
 	let link: URL;

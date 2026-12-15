@@ -71,7 +71,8 @@
   A session whose server started watching it in the middle of a `wait` call counts as running until its main agent's next tool call.
 - Each computer added in **Settings › Machines** gets its own folder after **Recents**, named after it, with its live sessions newest started first.
   Its rows show their dot, title, what they are doing, and their age; click one to open its conversation, where you can send prompts, answer questions, and stop it. They have no menu, and forks, threads, dictation, scheduled sends, and file links stay on their own computer.
-  While the computer is offline its folder keeps the sessions last heard, dimmed, and its label says **Last seen** and how long ago; while it needs an update it shows no session.
+  While the computer is offline its folder keeps the sessions last heard, dimmed, and its label says **Last seen** and how long ago.
+  While it runs another version of the dashboard its folder still shows, with a **Needs update** badge and an **Update** button that loads that computer's new commits and restarts its dashboard; its sessions show once both run the same version.
   The search field hides these folders.
 - Click a folder, or the **Pinned** or **Past** label, to fold or unfold its rows.
   The app keeps each one's choice across workspaces, navigation, and reloads, even while it has no rows.
