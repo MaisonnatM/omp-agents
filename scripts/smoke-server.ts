@@ -44,7 +44,8 @@ async function main(): Promise<void> {
 	// Beside the checkout: outside a temp directory such as /tmp, whose sessions the page never lists, and outside the checkout, whose workspace would claim the fixture's own omp-agents repository.
 	const out = join(root, "..", `oa-smoke-${values.port}`);
 	// A short link to it, since a session's socket lives under the config directory and macOS caps its path at 103 bytes.
-	const fixture = `/tmp/oa-f${values.port}`;
+	// Windows has no such cap, and creates no link without Developer Mode, so it uses the directory itself.
+	const fixture = process.platform === "win32" ? out : `/tmp/oa-f${values.port}`;
 	const pass = (flag: string, list: string[] | undefined): string[] => (list ?? []).flatMap(value => [flag, value]);
 	const env = smokeEnv(process.env, homedir());
 	const liveConfig = join(process.env.XDG_CONFIG_HOME || join(homedir(), ".config"), "omp-agents");
@@ -54,8 +55,10 @@ async function main(): Promise<void> {
 			: [join(root, "scripts", "smoke-fixture.ts"), "--out", out, ...pass("--workspace", values.workspace), ...pass("--session", values.session)];
 	const built = Bun.spawnSync(["bun", ...build], { env, stdout: "inherit", stderr: "inherit" });
 	if (built.exitCode !== 0) process.exit(built.exitCode ?? 1);
-	rmSync(fixture, { force: true });
-	symlinkSync(out, fixture);
+	if (fixture !== out) {
+		rmSync(fixture, { force: true });
+		symlinkSync(out, fixture);
+	}
 
 	const server = Bun.spawn(["bun", join(root, "src", "server.ts")], {
 		cwd: root,
@@ -68,8 +71,10 @@ async function main(): Promise<void> {
 			// Empty, so the page lists only the fixture's sessions, not Claude Code's or Codex's.
 			CLAUDE_CONFIG_DIR: join(fixture, "claude"),
 			CODEX_HOME: join(fixture, "codex"),
+			// Windows ends this script without the signal below, so there the server stops when the pipe this script holds ends.
+			...(process.platform === "win32" && { OMP_AGENTS_PARENT: "stdin" }),
 		},
-		stdio: ["inherit", "inherit", "inherit"],
+		stdio: [process.platform === "win32" ? "pipe" : "inherit", "inherit", "inherit"],
 	});
 	for (const signal of ["SIGINT", "SIGTERM"] as const) process.on(signal, () => server.kill(signal));
 	process.exit(await server.exited);

@@ -11,6 +11,20 @@ afterEach(() => {
 	for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
 
+// Windows lets an account make symlinks only with Developer Mode or admin rights; without them no sandbox path can be one.
+const symlinks = (() => {
+	const probe = mkdtempSync(join(tmpdir(), "omp-symlink-probe-"));
+	try {
+		symlinkSync(join(probe, "target"), join(probe, "link"));
+		return true;
+	} catch (error) {
+		if ((error as NodeJS.ErrnoException).code === "EPERM") return false;
+		throw error;
+	} finally {
+		rmSync(probe, { recursive: true, force: true });
+	}
+})();
+
 const IDENTITY = { GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t" };
 const git = (cwd: string, ...args: string[]): Promise<string> => runChecked(["git", ...args], { cwd, env: IDENTITY });
 const OWNER_FILE = ".omp-isolation-owner.json";
@@ -266,7 +280,7 @@ describe("isolation sweep", () => {
 		expect(existsSync(done) && existsSync(live) && existsSync(pending)).toBe(true);
 	});
 
-	test("manual removal rechecks changes and rejects outside paths and directory symlinks", async () => {
+	test.if(symlinks)("manual removal rechecks changes and rejects outside paths and directory symlinks", async () => {
 		const root = scratch();
 		const changed = await sandbox(root, "tchanged");
 		const clean = await sandbox(root, "tclean");

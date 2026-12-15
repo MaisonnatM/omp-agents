@@ -17,7 +17,7 @@
 import { createHash } from "node:crypto";
 import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, join, relative, resolve } from "node:path";
+import { dirname, join, relative, resolve, sep } from "node:path";
 import { deepEquals, Glob } from "bun";
 import { errorText, isObject } from "../../src/json";
 import { resolveOmp } from "../../src/omp/resolve";
@@ -253,10 +253,10 @@ function print(label: string, what: string): void {
 	console.log(`  ${label.padEnd(10)} ${what}`);
 }
 
-/** Each file under `root`, by its path with `/` as git names it, since Bun's glob gives `\` on Windows. */
 function layerFiles(root: string): KitFile[] {
 	if (!existsSync(root)) return [];
-	return [...new Glob("**/*").scanSync({ cwd: root, dot: true })].map(rel => rel.replaceAll("\\", "/")).sort().map(rel => ({ rel, text: readFileSync(join(root, rel), "utf8") }));
+	// The install record and the kit's git history name files with `/`, where Bun's glob gives Windows' `\`.
+	return [...new Glob("**/*").scanSync({ cwd: root, dot: true })].map(rel => rel.replaceAll(sep, "/")).sort().map(rel => ({ rel, text: readFileSync(join(root, rel), "utf8") }));
 }
 
 export type FileStep = KitFile & { dest: string; action: Action };

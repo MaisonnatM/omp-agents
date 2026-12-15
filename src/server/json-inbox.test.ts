@@ -36,8 +36,9 @@ describe("JsonInboxDir", () => {
 
 	test("a file that vanishes between the listing and the read is skipped, never thrown", async () => {
 		const dir = inboxDir();
-		// A dangling link is listed like a file whose writer deleted it, and reading it fails with ENOENT.
-		symlinkSync(join(dir, "nowhere"), join(dir, "gone.json"));
+		// A dangling link is listed like a file whose writer deleted it, and reading it fails with ENOENT. A junction, since
+		// Windows refuses a symlink without Developer Mode; elsewhere the type is ignored.
+		symlinkSync(join(dir, "nowhere"), join(dir, "gone.json"), "junction");
 		writeFileSync(join(dir, "here.json"), "1");
 		const logged = spyOn(console, "error").mockImplementation(() => {});
 		const applied: number[] = [];

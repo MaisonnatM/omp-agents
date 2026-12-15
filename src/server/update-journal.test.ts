@@ -1,5 +1,5 @@
-import { afterEach, describe, expect, test } from "bun:test";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { afterAll, afterEach, describe, expect, test } from "bun:test";
+import { existsSync, linkSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { git } from "../git";
@@ -25,12 +25,44 @@ async function commit(dir: string, file: string, text = file): Promise<string> {
 
 const head = async (dir: string): Promise<string> => (await git(dir, "rev-parse", "HEAD")).trim();
 
+/**
+ * Windows runs no `#!/bin/sh` script, and the execFile the journal runs bun with refuses a `.cmd`, so there the stand-in
+ * for bun is this program compiled once, linked into each directory, which notes its runs and reads its exit code beside itself.
+ */
+const compiledBun = ((): string | null => {
+	if (process.platform !== "win32") return null;
+	const dir = mkdtempSync(join(tmpdir(), "omp-update-journal-bun-"));
+	afterAll(() => rmSync(dir, { recursive: true, force: true }));
+	const source = join(dir, "bun.ts");
+	writeFileSync(
+		source,
+		[
+			'import { appendFileSync, readFileSync } from "node:fs";',
+			'import { dirname, join } from "node:path";',
+			"const dir = dirname(process.execPath);",
+			'appendFileSync(join(dir, "runs"), process.argv.slice(2).join(" ") + "\\n");',
+			'process.exit(Number(readFileSync(join(dir, "code"), "utf8")));',
+		].join("\n"),
+	);
+	const program = join(dir, "bun.exe");
+	const built = Bun.spawnSync([process.execPath, "build", "--compile", source, "--outfile", program], { stdout: "ignore", stderr: "pipe" });
+	if (built.exitCode !== 0) throw new Error(`could not compile the stand-in for bun: ${built.stderr.toString()}`);
+	return program;
+})();
+
 /** A stand-in for bun that notes each run in `log` and exits `code`. */
 function fakeBun(code: number): { bun: string; runs: () => string[] } {
 	const dir = scratch();
 	const log = join(dir, "runs");
-	const bun = join(dir, "bun");
-	writeFileSync(bun, `#!/bin/sh\necho "$@" >> '${log}'\nexit ${code}\n`, { mode: 0o755 });
+	let bun: string;
+	if (compiledBun === null) {
+		bun = join(dir, "bun");
+		writeFileSync(bun, `#!/bin/sh\necho "$@" >> '${log}'\nexit ${code}\n`, { mode: 0o755 });
+	} else {
+		bun = join(dir, "bun.exe");
+		linkSync(compiledBun, bun);
+		writeFileSync(join(dir, "code"), String(code));
+	}
 	return { bun, runs: () => (existsSync(log) ? readFileSync(log, "utf8").trim().split("\n") : []) };
 }
 

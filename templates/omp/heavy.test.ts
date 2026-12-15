@@ -1,9 +1,12 @@
 import { afterEach, expect, setDefaultTimeout, test } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { delimiter, dirname, join } from "node:path";
 
 const HEAVY = join(import.meta.dir, "agent", "scripts", "heavy.py");
+// Windows' python.org installers ship no `python3`, and the `python3.exe` Windows puts on the path only offers the
+// Microsoft Store, as lander.ts's PYTHON says.
+const PYTHON = process.platform === "win32" ? "python" : "python3";
 const dirs: string[] = [];
 
 // The tests that run heavy.py spawn several python3 processes: bun's default 5 s per test fails them on a busy
@@ -43,7 +46,7 @@ function heavyEnv(dir: string, slots: number, extra: Record<string, string> = {}
 /** What `expression` evaluates to, as JSON, in a python3 that imported heavy.py's functions, with `data` the input. */
 function python(expression: string, input: unknown = null, env: Record<string, string> = {}): unknown {
 	const code = `import json, sys; sys.path.insert(0, sys.argv[1]); from heavy import *; data = json.load(sys.stdin); print(json.dumps(${expression}))`;
-	const child = Bun.spawnSync(["python3", "-c", code, dirname(HEAVY)], {
+	const child = Bun.spawnSync([PYTHON, "-c", code, dirname(HEAVY)], {
 		stdin: Buffer.from(JSON.stringify(input)),
 		env: { ...process.env, PYTHONDONTWRITEBYTECODE: "1", ...env },
 	});
@@ -162,9 +165,9 @@ function listen(stream: ReadableStream<Uint8Array>) {
 test("a heavy command waits while another holds the only slot, names it, and keeps a wait file meanwhile, then runs a nested one in its slot, whose exit status passes through", async () => {
 	const dir = scratch();
 	// The holder keeps its slot until the test closes its input, so no timing decides who runs first.
-	const holder = Bun.spawn(["python3", HEAVY, "echo started; read hold; exit 0"], { env: heavyEnv(dir, 1), stdin: "pipe", stdout: "pipe", stderr: "pipe" });
+	const holder = Bun.spawn([PYTHON, HEAVY, "echo started; read hold; exit 0"], { env: heavyEnv(dir, 1), stdin: "pipe", stdout: "pipe", stderr: "pipe" });
 	await started(holder.stdout);
-	const waiter = Bun.spawn(["python3", HEAVY, `python3 '${HEAVY}' sh -c 'exit 3'`], { env: heavyEnv(dir, 1), stderr: "pipe" });
+	const waiter = Bun.spawn([PYTHON, HEAVY, `${PYTHON} '${HEAVY}' sh -c 'exit 3'`], { env: heavyEnv(dir, 1), stderr: "pipe" });
 	const stderr = listen(waiter.stderr);
 	await stderr.said("heavy: queued, all 1 heavy slots are busy");
 	const waitFile = join(dir, "slots", `wait-${waiter.pid}`);
@@ -184,7 +187,7 @@ test("a heavy command waits while another holds the only slot, names it, and kee
 
 /** Runs `args` through heavy.py at the priority it picks and returns what the command reports as its macOS background state, 1 for background. */
 async function darwinBackground(args: string[], extra: Record<string, string> = {}): Promise<string> {
-	const child = Bun.spawn(["python3", HEAVY, ...args], { env: heavyEnv(scratch(), 1, { OMP_HEAVY_QOS: "", ...extra }), stdout: "pipe" });
+	const child = Bun.spawn([PYTHON, HEAVY, ...args], { env: heavyEnv(scratch(), 1, { OMP_HEAVY_QOS: "", ...extra }), stdout: "pipe" });
 	expect(await child.exited).toBe(0);
 	return (await new Response(child.stdout).text()).trim();
 }
@@ -215,7 +218,7 @@ function vitestProject(files: string[], alone: Record<string, number>): string {
 	const dir = scratch();
 	const bin = join(dir, "node_modules", ".bin");
 	mkdirSync(bin, { recursive: true });
-	const fake = `#!/usr/bin/env python3
+	const fake = `#!/usr/bin/env ${PYTHON}
 import json, os, sys, time
 files, alone = ${JSON.stringify(files)}, ${JSON.stringify(alone)}
 name = sys.argv[-1]
@@ -232,8 +235,8 @@ sys.exit(1)
 }
 
 async function heavyVitest(dir: string): Promise<{ status: number; stderr: string }> {
-	const env = heavyEnv(dir, 1, { PATH: `${join(dir, "node_modules", ".bin")}:${process.env.PATH}` });
-	const child = Bun.spawn(["python3", HEAVY, "npx vitest run all"], { cwd: dir, env, stderr: "pipe" });
+	const env = heavyEnv(dir, 1, { PATH: `${join(dir, "node_modules", ".bin")}${delimiter}${process.env.PATH}` });
+	const child = Bun.spawn([PYTHON, HEAVY, "npx vitest run all"], { cwd: dir, env, stderr: "pipe" });
 	const status = await child.exited;
 	return { status, stderr: await new Response(child.stderr).text() };
 }

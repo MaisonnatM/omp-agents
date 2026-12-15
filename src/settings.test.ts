@@ -7,6 +7,20 @@ import { editModelProfile, loadOmpSettings, parseAgentSettingEdit, parseRoutingE
 import type { AgentSettingRow } from "./shared/agent-settings";
 import type { CatalogModel, OmpSettings, RoutingEdit } from "./shared/models";
 
+/** Whether this computer lets a test make a symlink: Windows refuses one without Developer Mode. */
+const canSymlink = (() => {
+	const probe = mkdtempSync(join(tmpdir(), "omp-agents-symlink-"));
+	try {
+		symlinkSync(join(probe, "target"), join(probe, "link"));
+		return true;
+	} catch (err) {
+		if ((err as NodeJS.ErrnoException).code === "EPERM") return false;
+		throw err;
+	} finally {
+		rmSync(probe, { recursive: true, force: true });
+	}
+})();
+
 describe("routeRoles", () => {
 	test("a chat role without its own chain walks the default chain; a model-kind role does not", () => {
 		const routing = routeRoles(
@@ -121,7 +135,7 @@ describe("saveOmpFile", () => {
 		expect(await Bun.file(path).text()).toBe("from the page\n");
 	});
 
-	test("a symlinked file keeps its link and target permissions after a save", async () => {
+	test.skipIf(!canSymlink)("a symlinked file keeps its link and target permissions after a save", async () => {
 		const path = join(agentDir, "AGENTS.md");
 		const target = join(agentDir, "target.md");
 		mkdirSync(agentDir, { recursive: true });

@@ -46,7 +46,13 @@ test("a transcript no longer listed loses its checkpoint, and a later one replac
 test("a corrupt file, or one of an older layout, reads as empty and is started over", () => {
 	const warn = spyOn(console, "warn").mockImplementation(() => {});
 	try {
-		for (const spoil of [(file: string) => writeFileSync(file, "not a database ".repeat(500)), (file: string) => new Database(file).run("CREATE TABLE folds (path TEXT)")]) {
+		// The older layout is written through a handle closed after, since Windows cannot delete the directory while one is open.
+		const olderLayout = (file: string) => {
+			const db = new Database(file);
+			db.run("CREATE TABLE folds (path TEXT)");
+			db.close();
+		};
+		for (const spoil of [(file: string) => writeFileSync(file, "not a database ".repeat(500)), olderLayout]) {
 			const file = dbFile();
 			new FoldCheckpoints(file, () => "v1").write([["/s/a.jsonl", checkpoint(10)]], new Set(["/s/a.jsonl"]));
 			rmSync(file);

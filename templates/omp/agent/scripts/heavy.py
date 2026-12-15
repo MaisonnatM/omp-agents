@@ -376,7 +376,10 @@ def rerun_alone(failed: list[tuple[str, str]], env: dict[str, str]) -> bool:
     print(f"heavy: vitest failed in {len(failed)} file(s); rerunning each alone at normal priority", file=sys.stderr, flush=True)
     passed = True
     for root, name in failed:
-        status = subprocess.run(["npx", "vitest", "run", name], cwd=root, env={**env, "VITEST_MAX_WORKERS": "1"}).returncode
+        # Windows starts neither npm's `npx` script nor its `npx.cmd` from a bare name, so there the rerun finds npx
+        # through `sh`, as the run itself did.
+        command = ["sh", "-c", f"npx vitest run {shlex.quote(name)}"] if WINDOWS else ["npx", "vitest", "run", name]
+        status = subprocess.run(command, cwd=root, env={**env, "VITEST_MAX_WORKERS": "1"}).returncode
         print(f"heavy: {name} alone: {'passed' if status == 0 else 'failed'}", file=sys.stderr, flush=True)
         passed = passed and status == 0
     return passed
