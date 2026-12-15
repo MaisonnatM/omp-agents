@@ -9,6 +9,10 @@ These are the words the interface, the docs, and the code use for its concepts.
 One omp conversation, identified by its session id and kept in its session file.
 _Avoid_: Chat, agent run
 
+**Conversation**:
+A session as the interface shows it: one row in the sidebar and one pane, the same whether or not an omp process runs it. Sending a message wakes it; archiving hides it from the sidebar, though search and the palette still find it. The interface never shows whether its omp is live, past, interrupted, or discarded.
+_Avoid_: Live session or past session in interface copy
+
 **Terminal session**:
 A session whose omp runs in a terminal, which the dashboard reaches through its Collab room.
 _Avoid_: CLI session, external session
@@ -27,7 +31,7 @@ The passive reviewer or reviewers configured by omp's advisor model role or WATC
 _Avoid_: Subagent, critic
 
 **Past session**:
-A session no omp process runs, read from its session file.
+A session no omp process runs, read from its session file. A server-side term: the interface shows it as a conversation.
 _Avoid_: Closed session, archived session
 
 **Thread**:
@@ -35,19 +39,19 @@ A side session started on one agent reply, holding the conversation through that
 _Avoid_: Branch, sub-session
 
 **Cold session**:
-A past session that omp's cleanup gzipped into its archive; the roster, History, and Resume no longer list it.
+A past session that omp's cleanup gzipped into its archive; the sidebar, search, and History no longer list it.
 _Avoid_: Past session when referring to an archived file, deleted session
 
 **Interrupted session**:
-A dashboard session whose omp stopped while no dashboard server watched it, without **Archive session**, waiting to be resumed.
+A dashboard session whose omp stopped while no dashboard server watched it, without **Archive**, which the next message resumes. A server-side term: the interface shows it as a conversation, with **Continue** inline when its turn was cut off.
 _Avoid_: Crashed session, orphan
 
 **Discarded session**:
-A dashboard session whose omp the dashboard ended after it sat idle, or to make room for a new session, that keeps its row in its workspace's folder and resumes from its session file when opened.
+A dashboard session whose omp the dashboard ended after it sat idle, or to make room for a new session, that keeps its row in its workspace's folder and resumes from its session file at the next message. A server-side term the interface no longer shows.
 _Avoid_: Suspended session, sleeping session, hibernated session
 
 **Private session**:
-A dashboard session deleted with everything omp wrote for it once its omp stops, whether by **Archive session**, omp's `end_session` tool, or a crash; it never becomes a past or interrupted session.
+A dashboard session deleted with everything omp wrote for it once its omp stops, whether by **Archive**, omp's `end_session` tool, or a crash; it never becomes a past or interrupted session.
 _Avoid_: Incognito session, temporary session, ephemeral session
 
 **Subagent**:
