@@ -15,6 +15,7 @@ The dashboard shows the same lines in Settings › What's new.
 - Fixed: the omp agents app started from a checkout no longer quits at launch with "Bun is not defined".
 - Opening a dashboard address in your browser now opens that page in the omp agents app, and the browser tab shows an Open in the app button in case it did not.
 - On the Routines page, drag the line beside the routines list to resize it; a Filter button picks the Workspace in place of the Workspace picker.
+- Decision records kept in a repository's top-level decisions folder, as yampa does, now show in Settings and are listed to agents before they change the files those records cover.
 - In the sidebar, a session's workspace pill now sits on the same line as its title and age.
 - Hovering the Modules menu in the sidebar no longer lights up Settings or another row behind it.
 - The sidebar now groups Calendar, Sport, Learning, and Memory under one Modules row; hover it to pick one from a small menu.
