@@ -3,6 +3,9 @@
 Each update to omp-agents adds a few lines here, newest first, in everyday words.
 The dashboard shows the same lines in Settings › What's new.
 
+## 2026-12-15
+- In a session's Overview tab, a section's "2 failed" or "1 running" now matches the small type of the Files line counts, and hovering anywhere on a section's header lights the whole row.
+
 ## 2026-12-14
 - A long list of queued messages above the message box now scrolls on its own instead of pushing the page down.
 - When the omp agents app is already open, a dashboard address opened in your browser now opens in a new app window.
