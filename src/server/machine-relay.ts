@@ -80,8 +80,9 @@ export function remoteMessage(msg: ClientMsg): Relayed | null {
 		case "watch":
 		case "rename-session":
 		case "move-to-past":
-		// A start names its machine by `machine`, which `MachineRelay.handler` reads.
+		// A start names its machine by `machine`, which `MachineRelay.handler` reads; the page offers a move only on this computer's sessions.
 		case "start":
+		case "move":
 		case "resume-all":
 		case "clear-program-status":
 		case "module-change":

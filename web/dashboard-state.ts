@@ -19,7 +19,7 @@ import { changePanes, DEFAULT_SPLIT_RATIOS, type PaneCommand, type PaneNavigatio
 import type { ModelList } from "./reads";
 import { EMPTY_LAYOUT, endSession, hashForLayout, hashForRoute, type Layout, type Page, type Route, sameView } from "./routing";
 import { liveHost } from "./sessions";
-import { beginStart, dismissSettled, dismissTrust, dropHidden, failStart, settleResumeAll, settleStart, type StartKind, type StartOp, type Starts } from "./starts";
+import { beginStart, dismissSettled, dismissTrust, dropHidden, failStart, settleMove, settleResumeAll, settleStart, type StartKind, type StartOp, type Starts } from "./starts";
 
 export interface DashboardState extends PaneNavigation {
 	connected: boolean;
@@ -75,7 +75,7 @@ export interface DashboardState extends PaneNavigation {
 }
 
 /** The server messages the reducer takes as they come; the socket router sends the rest to the pane store. */
-export type ServerAction = Extract<ServerMsg, { t: "roster" | "past" | "started" | "resumed-all" | "usage" | "models" | "module" | "routines" | "scheduled" | "workspaces" | "project-trust" | "pins" | "notices" | "merges" | "review-drafts" | "threads" }>;
+export type ServerAction = Extract<ServerMsg, { t: "roster" | "past" | "started" | "moved" | "resumed-all" | "usage" | "models" | "module" | "routines" | "scheduled" | "workspaces" | "project-trust" | "pins" | "notices" | "merges" | "review-drafts" | "threads" }>;
 
 export type Action =
 	| { t: "connected"; connected: boolean }
@@ -216,6 +216,10 @@ export function reduce(state: DashboardState, action: Action): DashboardState {
 		}
 		case "resumed-all": {
 			const starts = settleResumeAll(state.starts, action.reqId, action.errors, action.trust);
+			return starts === state.starts ? state : { ...state, starts };
+		}
+		case "moved": {
+			const starts = settleMove(state.starts, action.reqId, action.result);
 			return starts === state.starts ? state : { ...state, starts };
 		}
 		case "usage":

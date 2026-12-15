@@ -4,6 +4,7 @@ Each update to omp-agents adds a few lines here, newest first, in everyday words
 The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-12-15
+- Fixed: moving a session to another folder, from the folder picker under the message box or by typing /move, now asks you to trust that project's agent code first, as starting a session there does.
 - Fixed: on Windows, updating the starter kit no longer deletes its own extensions and agents, such as the land and end-session tools.
 - Fixed: on Windows, saving the same artifact twice at once no longer fails one of the two saves.
 - Fixed: on Windows, a landing check stopped for running too long or falling silent now really stops, instead of sometimes leaving the landing waiting forever.

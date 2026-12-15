@@ -628,6 +628,8 @@ export interface StartFailure {
  * composer; `null` for the other kinds.
  */
 export type StartResult = { ok: true; instanceId: string; workspace: string; prompt: string | null } | ({ ok: false } & StartFailure);
+/** How a `/move` the page asked for went: sent to the session, or refused, with `trust` while the directory's agent code is not trusted yet. */
+export type MoveResult = { ok: true } | ({ ok: false } & StartFailure);
 /** A new session's start as a module sees it: the session's id once it runs, or why it did not start. */
 export type SessionStart = { ok: true; sessionId: string } | { ok: false; error: string };
 /** Where `/` and `@` resolve: an open live view's session, or the directory the new-session draft will start omp in. */

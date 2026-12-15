@@ -261,6 +261,9 @@ export function useDashboard(): Dashboard {
 					case "resumed-all":
 						answer(msg, pendingStart(startsRef.current, msg.reqId) && layoutAfterResumeAll(layoutRef.current, msg.started));
 						return;
+					case "moved":
+						answer(msg, null);
+						return;
 					case "roster":
 					case "past":
 					case "usage":

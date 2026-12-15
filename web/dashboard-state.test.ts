@@ -117,6 +117,15 @@ describe("dashboard state", () => {
 		expect(refusedStart(reduce(refused, { t: "start", reqId: 2, op: resume }).starts)).toBeNull();
 	});
 
+	test("a move refused for untrusted project code asks with its op, and a move the session took leaves no failure", () => {
+		const move = { kind: "move", view: live("a"), path: "/other" } as const;
+		const trust: TrustAsk = { root: "/other", rootDisplay: "/other", code: [{ kind: "land-config", id: ".omp/land.json", name: ".omp/land.json", hash: "h", change: "new" }] };
+		const refused = reduce(reduce(blank(), { t: "start", reqId: 1, op: move }), { t: "moved", reqId: 1, result: { ok: false, error: "not trusted", trust } });
+		expect(refusedStart(refused.starts)).toEqual({ reqId: 1, op: move, trust });
+		const moved = reduce(reduce(refused, { t: "start", reqId: 2, op: move }), { t: "moved", reqId: 2, result: { ok: true } });
+		expect(moved.starts.size).toBe(0);
+	});
+
 	test("a pin shows before the server answers, one that changes nothing keeps the state, and the server's pins replace them", () => {
 		const listed = reduce(blank(), { t: "pins", sessionIds: ["s1"] });
 		const pinned = reduce(listed, { t: "pin", change: { op: "pin", sessionIds: ["s2"] } });

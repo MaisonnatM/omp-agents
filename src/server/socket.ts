@@ -1,11 +1,13 @@
 /** What the server does with each message a page sends over its socket. */
+import { resolve } from "node:path";
 import { complete } from "../commands";
 import { errorText } from "../json";
 import { PromptRefused, skipRefused } from "../live-session";
-import { directoryOf } from "../paths";
+import { directoryOf, expandHome } from "../paths";
+import { movePath } from "../shared/move-command";
 import type { NoticeOp } from "../shared/notices";
 import type { ClientMsg, ServerMsg } from "../shared/protocol";
-import type { StartRequest, StartResult } from "../shared/sessions";
+import type { LiveView, StartRequest, StartResult } from "../shared/sessions";
 import type { LiveSessions } from "./live-sessions";
 import type { Dictation } from "./dictation";
 import type { ListRegistry } from "./list-registry";
@@ -14,13 +16,43 @@ import type { Views } from "./views";
 import { type MachineRelay, splitWatch } from "./machine-relay";
 import type { ActivityStore } from "./activity-store";
 import type { MsgOf } from "./wire";
-import { refusedText } from "./project-trust-file";
+import { refusedText, UntrustedProjectError } from "./project-trust-file";
 
 /** Why `result` failed, as the page reads it: a refusal for untrusted project code tells whoever sits at the page to trust it, where an unattended start is told to ask them. */
 const pageError = (result: StartResult): string => (result.ok ? "" : result.trust ? refusedText(result.trust) : result.error);
 
 /** `result` as the page reads it, through {@link pageError}. */
 const forPage = (result: StartResult): StartResult => (result.ok ? result : { ...result, error: pageError(result) });
+
+/**
+ * `text` as a session in `cwd` gets it: a `/move` names the directory it resolved to, once `admit` let it in, since omp
+ * then runs that project's code as a start would. A move to no directory goes on as typed, for omp to refuse.
+ */
+async function admittedText(admit: SocketEnv["admit"], cwd: string, text: string): Promise<string> {
+	const path = movePath(text);
+	if (path === null) return text;
+	const dir = await directoryOf(resolve(cwd, expandHome(path)));
+	if (dir === null) return text;
+	await admit(dir);
+	return `/move ${dir}`;
+}
+
+/** Runs `send`, a prompt to `view`; a failure other than omp's refusal shows in the view's transcript before it rethrows. */
+async function promptView(peer: Peer, view: LiveView, send: () => Promise<void>): Promise<void> {
+	try {
+		await send();
+	} catch (error) {
+		if (error instanceof PromptRefused) throw error;
+		peer.reply(view.instanceId, {
+			t: "items",
+			view,
+			reset: false,
+			items: [{ id: `error:${Date.now()}`, kind: "notice", level: "error", text: `Could not prepare prompt: ${errorText(error)}` }],
+			removed: [],
+		});
+		throw error;
+	}
+}
 
 /** How long **Continue all** waits between the `continue` it sends each session cut off mid-turn. */
 export const CONTINUE_ALL_GAP_MS = 20_000;
@@ -29,6 +61,8 @@ export interface SocketEnv {
 	sessions: LiveSessions;
 	views: Views;
 	start(request: StartRequest): Promise<StartResult>;
+	/** Lets a session run in `dir`, or throws {@link UntrustedProjectError} while its project code is not trusted as it is now. */
+	admit(dir: string): Promise<void>;
 	lists: ListRegistry;
 	/** End live session `instanceId` as **End session** does, then remove the git worktree it worked in. */
 	end(instanceId: string): Promise<void>;
@@ -67,20 +101,28 @@ const clientHandlers: { [T in ClientMsg["t"]]: (env: SocketEnv, peer: Peer, msg:
 		views.watch(peer.socket, local.views, local.trajectories, local.media);
 		relay.watch(peer.socket, remote);
 	},
-	async prompt({ sessions }, peer, { view, text, images, delivery }) {
-		try {
-			await sessions.get(view.instanceId)?.prompt(view.agentId, text, images, delivery);
-		} catch (error) {
-			if (error instanceof PromptRefused) throw error;
-			peer.reply(view.instanceId, {
-				t: "items",
-				view,
-				reset: false,
-				items: [{ id: `error:${Date.now()}`, kind: "notice", level: "error", text: `Could not prepare prompt: ${errorText(error)}` }],
-				removed: [],
-			});
-			throw error;
+	async prompt({ sessions, admit }, peer, { view, text, images, delivery }) {
+		const session = sessions.get(view.instanceId);
+		if (!session) return;
+		// A subagent takes a `/move` as chat; only the session's own agent runs it.
+		await promptView(peer, view, async () => session.prompt(view.agentId, view.agentId === null ? await admittedText(admit, session.cwd, text) : text, images, delivery));
+	},
+	async move({ sessions, admit }, peer, { reqId, view, path }) {
+		const session = sessions.get(view.instanceId);
+		if (!session) {
+			peer.send({ t: "moved", reqId, result: { ok: false, error: "This session is no longer running." } });
+			return;
 		}
+		let text: string;
+		try {
+			text = await admittedText(admit, session.cwd, `/move ${path}`);
+		} catch (error) {
+			if (!(error instanceof UntrustedProjectError)) throw error;
+			peer.send({ t: "moved", reqId, result: { ok: false, error: refusedText(error.ask), trust: error.ask } });
+			return;
+		}
+		await promptView(peer, view, () => session.prompt(view.agentId, text, [], "steer"));
+		peer.send({ t: "moved", reqId, result: { ok: true } });
 	},
 	async dequeue({ sessions }, peer, { view, reqId, queue, text }) {
 		const message = await sessions.get(view.instanceId)?.dequeue(view.agentId, queue, text);

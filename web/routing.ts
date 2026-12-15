@@ -432,7 +432,8 @@ export function swapView(layout: Layout, from: View, to: View): Layout {
 /**
  * The layout once start `op` answers with live session `instanceId`, `null` to leave it: a resumed session takes the
  * pane of the past session it continues, a new session opens alone, a fork and a new pull request open in the focused
- * pane, a thread opens beside the pane it started from, and a quick action's session runs in the background.
+ * pane, a thread opens beside the pane it started from, and a quick action's session runs in the background. A move
+ * answers with `moved`, never here.
  */
 export function layoutAfterStart(layout: Layout, op: StartOp, instanceId: string): Layout | null {
 	const live: LiveView = { kind: "live", instanceId, agentId: null };
@@ -448,6 +449,7 @@ export function layoutAfterStart(layout: Layout, op: StartOp, instanceId: string
 			return openView(layout, live, "beside");
 		case "quick":
 		case "resume-all":
+		case "move":
 			return null;
 		default: {
 			const never: never = op;
