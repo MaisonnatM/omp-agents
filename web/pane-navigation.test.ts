@@ -9,7 +9,7 @@ function host(instanceId: string, sessionId = instanceId, agents: AgentRow[] = [
 		instanceId, sessionId, agents, source: "dashboard", cwd: "/work", cwdDisplay: "/work", pid: 1,
 		sessionName: null, model: null, thinkingLevel: null, context: null, startedAt: 0, status: "idle",
 		control: { phase: "live", readOnly: false }, requests: [], queue: { steering: [], followUp: [] },
-		unread: null, lastTurn: null, turnWaits: false, activity: null, turnStartedAt: null, lastActivityAt: 0, scheduledCheck: null, thinkingLevels: [], switching: false, fast: null, pullRequests: [], ship: null, land: null, issues: [], arenas: [],
+		unread: null, lastTurn: null, turnWaits: false, activity: null, turnStartedAt: null, scheduledCheck: null, thinkingLevels: [], switching: false, fast: null, pullRequests: [], ship: null, land: null, issues: [], arenas: [],
 		compaction: { auto: true, running: null, thresholdTokens: null }, advisor: null, goal: { kind: "none", continues: false },
 		worktree: null, branch: null, workspace: null, gone: false, private: false, machine: null,
 	};

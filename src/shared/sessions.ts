@@ -233,8 +233,6 @@ interface RosterHostBase extends SessionFacts {
 	activity: string | null;
 	/** When the main agent's running turn started, in ms since the epoch; `null` between turns, or when this server did not hear the turn start. */
 	turnStartedAt: number | null;
-	/** When the conversation last had a prompt or a reply, in ms since the epoch: its file's last message or the latest turn this server heard start or end, else when omp started it. */
-	lastActivityAt: number;
 	/** The scheduled check the session waits on, such as a send it scheduled for itself or a pull request it watches; `null` while none waits. */
 	scheduledCheck: ScheduledCheck | null;
 	/** The paired machine whose server runs the session, `null` for this computer's own. */

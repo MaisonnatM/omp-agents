@@ -1,5 +1,4 @@
-import { type Ref, useContext, useEffect, useRef, useState } from "react";
-import { cn } from "@/lib/utils";
+import { useContext, useEffect, useRef, useState } from "react";
 import { Tooltip } from "@/components/ui/tooltip";
 import { errorText } from "../../src/json";
 import type { SessionLists } from "../use-session-lists";
@@ -28,20 +27,25 @@ interface Rename {
 }
 
 /**
- * Renames of session `sessionId`, whose title is `title`: `shown` is the title to show, the new one at once, until the
- * server's word comes back; a refused rename puts the old one back and says why. `pending` while one waits.
+ * A session's title in its pane header, which a click turns into a field that renames the session: Enter or leaving the
+ * field saves, Escape cancels. A title left empty or unchanged saves nothing. The new title shows at once; a refused
+ * rename puts the old one back and says why.
  */
-export function usePendingRename(sessionId: string, title: string): { shown: string; pending: boolean; rename: (to: string) => void } {
+export function SessionTitle({ sessionId, title }: SessionTitleProps) {
 	const { request } = useDashboardActions();
 	const roster = useContext(SessionListsContext);
+	const [phase, setPhase] = useState<Phase>({ kind: "shown", refocus: false });
 	const [renamed, setRenamed] = useState<Rename | null>(null);
+	const button = useRef<HTMLButtonElement>(null);
+	useEffect(() => {
+		if (phase.kind === "shown" && phase.refocus) button.current?.focus();
+	}, [phase]);
 	// The title is the server's word once it changes, or once a roster push after the server took the rename still shows the old one, as when the server kept it.
 	if (renamed !== null) {
 		if (renamed.sessionId !== sessionId || renamed.from !== title || (renamed.seen !== null && renamed.seen !== roster)) setRenamed(null);
 		else if (renamed.taken && renamed.seen === null && roster !== null) setRenamed({ ...renamed, seen: roster });
 	}
-	const pending = renamed?.sessionId === sessionId && renamed.from === title;
-	const shown = pending ? renamed.to : title;
+	const shown = renamed?.sessionId === sessionId && renamed.from === title ? renamed.to : title;
 	const rename = (to: string): void => {
 		const mine: Rename = { sessionId, from: title, to, taken: false, seen: null };
 		setRenamed(mine);
@@ -53,20 +57,6 @@ export function usePendingRename(sessionId: string, title: string): { shown: str
 			},
 		);
 	};
-	return { shown, pending, rename };
-}
-
-/**
- * A session's title in its pane header, which a click turns into a field that renames the session: Enter or leaving the
- * field saves, Escape cancels. A title left empty or unchanged saves nothing.
- */
-export function SessionTitle({ sessionId, title }: SessionTitleProps) {
-	const { shown, rename } = usePendingRename(sessionId, title);
-	const [phase, setPhase] = useState<Phase>({ kind: "shown", refocus: false });
-	const button = useRef<HTMLButtonElement>(null);
-	useEffect(() => {
-		if (phase.kind === "shown" && phase.refocus) button.current?.focus();
-	}, [phase]);
 	if (phase.kind === "editing") return <TitleField title={shown} onRename={rename} onClose={refocus => setPhase({ kind: "shown", refocus })} />;
 	return (
 		<Tooltip content="Rename" side="bottom">
@@ -82,17 +72,8 @@ export function SessionTitle({ sessionId, title }: SessionTitleProps) {
 	);
 }
 
-interface TitleFieldProps {
-	title: string;
-	onRename: (title: string) => void;
-	onClose: (refocus: boolean) => void;
-	inputRef?: Ref<HTMLInputElement>;
-	/** Sizes the field, the header's by default. */
-	className?: string;
-}
-
 /** The field one rename is typed into, mounted for that rename alone, so what it settled never carries into the next. */
-export function TitleField({ title, onRename, onClose, inputRef, className = "h-7 w-80 text-sm font-medium" }: TitleFieldProps) {
+function TitleField({ title, onRename, onClose }: { title: string; onRename: (title: string) => void; onClose: (refocus: boolean) => void }) {
 	const [draft, setDraft] = useState(title);
 	// Set as the field closes, before React removes it, so the blur its removal may fire saves nothing.
 	const closing = useRef(false);
@@ -114,7 +95,6 @@ export function TitleField({ title, onRename, onClose, inputRef, className = "h-
 			}}
 		>
 			<input
-				ref={inputRef}
 				autoFocus
 				aria-label="Session title"
 				value={draft}
@@ -129,7 +109,7 @@ export function TitleField({ title, onRename, onClose, inputRef, className = "h-
 					event.stopPropagation();
 					close(true);
 				}}
-				className={cn("min-w-0 max-w-full rounded-md border border-input bg-background px-2 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring", className)}
+				className="h-7 w-80 min-w-0 max-w-full rounded-md border border-input bg-background px-2 text-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
 			/>
 		</form>
 	);

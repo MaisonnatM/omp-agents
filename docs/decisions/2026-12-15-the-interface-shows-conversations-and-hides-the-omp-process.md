@@ -9,6 +9,7 @@ governs:
   - web/components/session-row.tsx
 supersedes:
   - 2026-12-04-discard-idle-sessions
+coexists:
   - 2026-12-07-sessions-waiting-on-ci-or-a-scheduled-send-share-one-waiting-section
 ---
 
@@ -28,13 +29,13 @@ A view was a live view keyed by an omp instance or a past view keyed by a sessio
 
 ## Consequences
 
-- The sidebar lists the conversations in one flat list sorted by last activity, the latest prompt or reply, whether omp runs them or not, so the one you just messaged goes to the top: no date headers, no Waiting section, no Past section, no Resume buttons, and no interrupted or discarded icons.
+- The sidebar lists each workspace's conversations by date, with no Past section, no Resume buttons, and no interrupted or discarded icons.
 - Archive hides a conversation from the list and stops its omp; a private session's archive still deletes it.
 - The discard after `discardIdleAfterMinutes` stays, but its row no longer shows a moon: discarded, interrupted, and past are server states only.
 
 ## Confirmation
 
-`web/sessions.test.ts` checks that Recents is one flat list sorted by last activity, with a live conversation below a past one active since and those waiting on a scheduled check among the others, and that no row exposes the process state; the server tests check that a prompt to a sleeping session resumes it and delivers the text.
+`web/sessions.test.ts` checks the date groups and that no row exposes the process state; the server tests check that a prompt to a sleeping session resumes it and delivers the text.
 
 ## Revisit when
 

@@ -163,19 +163,6 @@ describe("LiveSessions", () => {
 		expect(unread()).toBeNull();
 	});
 
-	test("Mark as unread makes the turn a session last ended unread again, once, and nothing while it never ended one", () => {
-		const sessions = registry(unreadIn(), "i1", "i2");
-		sessions.markUnread("i1", { at: 1_000, reply: "Fixed it." });
-		sessions.markRead("i1");
-		expect(sessions.markLastTurnUnread("i1")).toBe(true);
-		expect(sessions.markLastTurnUnread("i1")).toBe(false);
-		expect(sessions.markLastTurnUnread("i2")).toBe(false);
-		expect(unreadOf(sessions)).toEqual([
-			["i1", { at: 1_000, reply: "Fixed it." }],
-			["i2", null],
-		]);
-	});
-
 	test("a row keeps the turn its session last ended after a look reads it, until its next turn starts", () => {
 		const sessions = registry(unreadIn(), "i1");
 		const last = () => sessions.rows(() => facts)[0]?.lastTurn;

@@ -53,7 +53,6 @@ const row = (instanceId: string) => ({
 	turnWaits: false,
 	activity: null,
 	turnStartedAt: null,
-	lastActivityAt: 0,
 	scheduledCheck: null,
 	machine: null,
 	pullRequests: [],

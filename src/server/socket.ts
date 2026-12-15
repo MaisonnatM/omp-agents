@@ -70,10 +70,6 @@ export interface SocketEnv {
 	renamePast(sessionId: string, title: string): Promise<void>;
 	/** You looked at live session `instanceId`, so the turn it ended is no longer unread. */
 	markRead(instanceId: string): void;
-	/** You marked live session `instanceId` unread, so the turn it last ended is unread again. */
-	markUnread(instanceId: string): void;
-	/** Delete omp conversation `sessionId` for good: end its omp, remove its files, and drop it from every list. */
-	deleteSession(sessionId: string): Promise<void>;
 	/** Remove program record `id`, as **Clear** in the Inbox does. */
 	clearProgramStatus(id: string): void;
 	/** Cancels the continue session `sessionId` waits on. */
@@ -184,8 +180,6 @@ const clientHandlers: { [T in ClientMsg["t"]]: (env: SocketEnv, peer: Peer, msg:
 	},
 	end: ({ end }, _peer, { instanceId }) => end(instanceId),
 	read: ({ markRead }, _peer, { instanceId }) => markRead(instanceId),
-	"mark-unread": ({ markUnread }, _peer, { instanceId }) => markUnread(instanceId),
-	"delete-session": ({ deleteSession }, _peer, { sessionId }) => deleteSession(sessionId),
 	"clear-program-status": ({ clearProgramStatus }, _peer, { id }) => clearProgramStatus(id),
 	async "list-models"({ sessions }, peer, { instanceId }) {
 		const session = sessions.started(instanceId);
