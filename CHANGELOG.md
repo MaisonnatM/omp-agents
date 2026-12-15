@@ -5,6 +5,7 @@ The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-12-15
 - Landings in a repository that queues them now run their checks at the same time, and only wait in line to push, so several landings no longer wait minutes for each other.
+- Landing reuses the packages the last landing installed, and skips running its checks again when main moved only in files the branch does not touch.
 - Fixed: on Windows, updating the starter kit no longer deletes its own extensions and agents, such as the land and end-session tools.
 - Fixed: on Windows, saving the same artifact twice at once no longer fails one of the two saves.
 - Fixed: on Windows, a landing check stopped for running too long or falling silent now really stops, instead of sometimes leaving the landing waiting forever.

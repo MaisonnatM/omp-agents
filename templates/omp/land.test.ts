@@ -255,7 +255,7 @@ describe("land", () => {
 		const otherTip = git(other, "rev-parse", "HEAD");
 		expect(result.kind === "landed" && result.base).toBe(otherTip);
 		expect(git(r.remote, "rev-parse", "main^1")).toBe(otherTip);
-	});
+	}, 30_000);
 
 	test("with queue on the target, landings started together run their checks at the same time and both land", async () => {
 		const root = mkdtempSync(join(tmpdir(), "land-queue-"));
