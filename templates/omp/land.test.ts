@@ -195,7 +195,7 @@ describe("land", () => {
 		});
 
 		test("a check stopped for running too long runs again once the load falls, and lands as flaky when it passes", async () => {
-			const command = `[ -f ran ] || { touch ran; echo ${loaded} > ${loadFile}; while true; do echo tick; sleep 0.05; done; }`;
+			const command = `[ -f ran ] || { touch ran; echo ${loaded} > '${loadFile.replaceAll("\\", "/")}'; while true; do echo tick; sleep 0.05; done; }`;
 			const r = repo({ checks: [command], checkMinutes: 0.005 });
 			const steps: string[] = [];
 			const progress = (step: string) => {
