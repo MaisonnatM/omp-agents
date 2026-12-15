@@ -21,6 +21,7 @@ The dashboard shows the same lines in Settings › What's new.
 - On Apprentissage, a confidence like 3.5 is rounded to the nearest whole number from 1 to 5 instead of refused.
 - delete_routine with an empty id lists the Workspace's routines without an error, and wait_for_session takes the start of a session id (8 characters or more).
 - A long list of queued messages above the message box now scrolls on its own instead of pushing the page down.
+- Right-click one of your draft pull requests and pick Ship to have a session run the /ship workflow on it; on a live one, Babysit until merged has a session fix failing checks, conflicts, and review comments until it merges.
 - When the omp agents app is already open, a dashboard address opened in your browser now opens in a new app window.
 - Right-click a workspace in the sidebar to start a session there, show only that workspace, open its settings, or copy its path; right-click a project to open, rename, or archive it.
 - Fixed: the omp agents app started from a checkout no longer quits at launch with "Bun is not defined".
