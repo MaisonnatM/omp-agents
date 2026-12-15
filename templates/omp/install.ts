@@ -96,7 +96,7 @@ export function readInstalledRecord(agentDir: string): InstalledRecord | null {
 		return null;
 	}
 	const files: Record<string, string> = {};
-	for (const [rel, id] of Object.entries(parsed.files)) if (typeof id === "string") files[rel] = id;
+	for (const [rel, id] of Object.entries(parsed.files)) if (typeof id === "string") files[rel.replaceAll("\\", "/")] = id;
 	return { maintainer: parsed.maintainer, files };
 }
 

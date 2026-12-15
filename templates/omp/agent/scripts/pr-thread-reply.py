@@ -24,6 +24,9 @@ def graphql(query: str, variables: dict, dry_run: bool) -> None:
 
 
 def main() -> int:
+    # Windows' Python reads and writes the console's code page, not UTF-8, unless PYTHONUTF8 says otherwise.
+    sys.stdin.reconfigure(encoding="utf-8")
+    sys.stdout.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("repo", help="owner/repo, for the reader; thread ids are global")
     parser.add_argument("thread", nargs="?", help="review thread node id (PRRT_...)")

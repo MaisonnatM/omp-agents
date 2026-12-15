@@ -312,9 +312,23 @@ function descendants(root: number): number[] {
 }
 
 /**
+ * Stops the process `$args[0]` names and every process under it, by parent id, until none is left. `taskkill /T` alone
+ * misses a child Git's sh forks while the kill runs, which then waits forever on its dead parent, holding the output
+ * pipes open. Windows never reparents a process, so the walk still finds that child once its parent is gone.
+ */
+const WINDOWS_STOP_TREE = `$tree = @([int]$args[0]); for ($round = 0; $round -lt 10; $round++) {
+	$all = @(Get-CimInstance Win32_Process | Select-Object ProcessId, ParentProcessId)
+	for ($i = 0; $i -lt $tree.Count; $i++) { foreach ($p in $all) { if ($p.ParentProcessId -eq $tree[$i] -and $tree -notcontains $p.ProcessId) { $tree += $p.ProcessId } } }
+	$alive = @($all | Where-Object { $tree -contains $_.ProcessId })
+	if ($alive.Count -eq 0) { break }
+	foreach ($p in $alive) { Stop-Process -Id $p.ProcessId -Force -ErrorAction SilentlyContinue }
+	Start-Sleep -Milliseconds 200
+}`;
+
+/**
  * Runs `file args` in its own process group, keeping the output's tail; `limits` stops it, its group, and every process
  * under it in groups of their own, when it falls silent or runs too long. Windows has no process groups, so there
- * `taskkill /T` stops the process's whole tree.
+ * {@link WINDOWS_STOP_TREE} stops the process's whole tree.
  */
 function run(file: string, args: string[], cwd: string, env: NodeJS.ProcessEnv, limits?: Limits, signal?: AbortSignal): Promise<Run> {
 	return new Promise(done => {
@@ -332,7 +346,7 @@ function run(file: string, args: string[], cwd: string, env: NodeJS.ProcessEnv, 
 		const stop = (why: string) => {
 			stopped ??= why;
 			if (process.platform === "win32") {
-				spawn("taskkill", ["/T", "/F", "/PID", String(child.pid)], { stdio: "ignore", windowsHide: true }).on("error", () => {});
+				spawn("powershell", ["-NoProfile", "-NonInteractive", "-Command", `& { ${WINDOWS_STOP_TREE} } ${child.pid}`], { stdio: "ignore", windowsHide: true }).on("error", () => {});
 				return;
 			}
 			const under = descendants(child.pid!);
