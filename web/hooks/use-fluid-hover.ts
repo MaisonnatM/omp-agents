@@ -309,6 +309,33 @@ export function useFluidHover<T extends HTMLElement>(
   // rows mounting) drops readiness and queues the pass once, instead of a
   // state write and a frame request per item.
   const queuedRef = useRef<{ frame: number; coalescing: boolean } | null>(null);
+  // Where the pointer last moved inside the container, in client coordinates;
+  // null while it is outside.
+  const pointRef = useRef<{ x: number; y: number } | null>(null);
+
+  /** The item nearest a client point, by the last published rects. */
+  const pickAt = useCallback(
+    (point: { x: number; y: number }) => {
+      const container = containerRef.current;
+      if (!container) return null;
+      return pickNearest({
+        axis,
+        point,
+        rects: itemRectsRef.current,
+        containerRect: container.getBoundingClientRect(),
+        scroll: { x: container.scrollLeft, y: container.scrollTop },
+        border: { x: container.clientLeft, y: container.clientTop },
+        layoutSize: { width: container.offsetWidth, height: container.offsetHeight },
+        isDisabled: isItemDisabled
+          ? (index) => {
+              const el = itemsRef.current.get(index);
+              return !!el && isItemDisabled(el);
+            }
+          : undefined,
+      });
+    },
+    [axis, containerRef, isItemDisabled]
+  );
 
   /**
    * Publishes a rect for every registered item. Returns false when the
@@ -341,8 +368,13 @@ export function useFluidHover<T extends HTMLElement>(
       itemRectsRef.current = rects;
       setItemRects(rects);
     }
+    // The highlight is an index, so rows mounting above a resting pointer (a
+    // group unfolding over its toggle) shift another row under that index:
+    // pick again from where the pointer rests, so the highlight stays on the
+    // row under it rather than on whichever row took its index.
+    if (pointRef.current) setActiveIndex(pickAt(pointRef.current));
     return true;
-  }, [containerRef]);
+  }, [containerRef, pickAt]);
 
   const measureItems = useCallback(() => {
     runMeasurement(false);
@@ -430,8 +462,8 @@ export function useFluidHover<T extends HTMLElement>(
 
   const handleMouseMove = useCallback(
     (e: React.MouseEvent) => {
-      const mouseX = e.clientX;
-      const mouseY = e.clientY;
+      const point = { x: e.clientX, y: e.clientY };
+      pointRef.current = point;
 
       if (rafIdRef.current !== null) {
         cancelAnimationFrame(rafIdRef.current);
@@ -439,28 +471,11 @@ export function useFluidHover<T extends HTMLElement>(
 
       rafIdRef.current = requestAnimationFrame(() => {
         rafIdRef.current = null;
-        const container = containerRef.current;
-        if (!container) return;
-        setActiveIndex(
-          pickNearest({
-            axis,
-            point: { x: mouseX, y: mouseY },
-            rects: itemRectsRef.current,
-            containerRect: container.getBoundingClientRect(),
-            scroll: { x: container.scrollLeft, y: container.scrollTop },
-            border: { x: container.clientLeft, y: container.clientTop },
-            layoutSize: { width: container.offsetWidth, height: container.offsetHeight },
-            isDisabled: isItemDisabled
-              ? (index) => {
-                  const el = itemsRef.current.get(index);
-                  return !!el && isItemDisabled(el);
-                }
-              : undefined,
-          })
-        );
+        if (!containerRef.current) return;
+        setActiveIndex(pickAt(point));
       });
     },
-    [axis, containerRef, isItemDisabled]
+    [containerRef, pickAt]
   );
 
   const handleMouseEnter = useCallback(() => {
@@ -468,6 +483,7 @@ export function useFluidHover<T extends HTMLElement>(
   }, []);
 
   const handleMouseLeave = useCallback(() => {
+    pointRef.current = null;
     if (rafIdRef.current !== null) {
       cancelAnimationFrame(rafIdRef.current);
       rafIdRef.current = null;

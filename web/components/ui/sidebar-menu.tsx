@@ -127,6 +127,9 @@ SidebarMenuNested.displayName = "SidebarMenuNested";
 /** A resting row's text: muted, lit while the fluid hover marks its button. */
 const LIT_ON_HOVER =
   "text-muted-foreground group-data-[fluid-hover-active]/menu-button:text-foreground";
+/** A `short` row's resting text and icon: a page list's rows, which read at
+ *  the conversation titles' color rather than as muted, as ChatGPT's do. */
+const SHORT_REST = "text-foreground";
 
 /** Splits leading string children out as the label so it can get the
  *  ghost-span weight treatment; remaining element children (dots, trailing
@@ -137,12 +140,15 @@ function MenuRowLabel({
   content,
   active,
   textClass,
+  rest: restColor,
 }: {
   content: ReactNode;
   /** Lit and emphasized for good; otherwise the label lights while its
    *  button is hovered. */
   active: boolean;
   textClass: string;
+  /** The resting color. */
+  rest: string;
 }) {
   const nodes = Children.toArray(content);
   const textParts: string[] = [];
@@ -159,7 +165,7 @@ function MenuRowLabel({
       <span
         className={cn(
           "flex min-w-0 flex-1 items-center gap-2 transition-colors duration-80",
-          active ? "text-foreground" : LIT_ON_HOVER,
+          active ? "text-foreground" : restColor,
           textClass
         )}
       >
@@ -188,7 +194,7 @@ function MenuRowLabel({
         <span
           className={cn(
             "col-start-1 row-start-1 truncate pt-[0.25em] -mt-[0.25em] pb-[0.25em] -mb-[0.25em] transition-[color,font-variation-settings] duration-80 [text-box:trim-both_cap_alphabetic]",
-            active ? "text-foreground" : LIT_ON_HOVER
+            active ? "text-foreground" : restColor
           )}
           style={{
             fontVariationSettings: active ? fontWeights.semibold : fontWeights.normal,
@@ -295,6 +301,7 @@ const SidebarMenuButton = forwardRef<HTMLButtonElement, SidebarMenuButtonProps>(
             ? "h-7"
             : "h-8";
     const textClass = size === "sm" ? "text-[12px]" : sizeClasses.text;
+    const rest = size === "short" ? SHORT_REST : LIT_ON_HOVER;
 
     // Roving tabindex: the active rows' buttons are the menu's tab stops; with
     // no active row, the menu's first row keeps it keyboard-reachable.
@@ -330,7 +337,9 @@ const SidebarMenuButton = forwardRef<HTMLButtonElement, SidebarMenuButtonProps>(
               "shrink-0 transition-colors duration-80 ",
               effectiveActive
                 ? "text-foreground icon-shapes:stroke-2"
-                : "text-muted-foreground group-data-[fluid-hover-active]/menu-button:text-foreground group-data-[fluid-hover-active]/menu-button:icon-shapes:stroke-2"
+                : size === "short"
+                  ? "text-foreground/70 group-data-[fluid-hover-active]/menu-button:text-foreground group-data-[fluid-hover-active]/menu-button:icon-shapes:stroke-2"
+                  : "text-muted-foreground group-data-[fluid-hover-active]/menu-button:text-foreground group-data-[fluid-hover-active]/menu-button:icon-shapes:stroke-2"
             )}
           />
         )}
@@ -353,7 +362,7 @@ const SidebarMenuButton = forwardRef<HTMLButtonElement, SidebarMenuButtonProps>(
             />
           </span>
         )}
-        <MenuRowLabel content={content} active={effectiveActive} textClass={textClass} />
+        <MenuRowLabel content={content} active={effectiveActive} textClass={textClass} rest={rest} />
         {status === "unread" && <span className="sr-only">, unread</span>}
       </>
     );

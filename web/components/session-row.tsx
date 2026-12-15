@@ -148,7 +148,7 @@ function rowBadge(row: { cwd: string; cwdDisplay: string; workspace: Workspace |
 	const workspace = workspaceOf(row);
 	const text = showWorkspace ? (titled || workspace.cwd !== row.cwd ? workspaceName(workspace.cwdDisplay) : null) : workspace.cwdDisplay === GENERAL_DISPLAY ? row.cwdDisplay : null;
 	// Under all workspaces the name takes one fixed column, empty when the row names none, so every title gets the same width.
-	if (showWorkspace) return <span className="w-16 shrink-0 self-center truncate text-right text-[11px] text-muted-foreground">{text}</span>;
+	if (showWorkspace) return <span className="w-20 shrink-0 self-center truncate text-right text-[11px] text-muted-foreground">{text}</span>;
 	return text === null ? null : <span className="shrink-0 self-center whitespace-nowrap text-[11px] text-muted-foreground">{text}</span>;
 }
 

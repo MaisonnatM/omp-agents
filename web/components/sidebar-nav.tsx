@@ -42,7 +42,8 @@ function TabRow({ tab, current, counted, onTab }: { tab: SidebarTab; current: Na
 				</SidebarMenuButton>
 			</Tooltip>
 			{badge && (
-				<SidebarMenuBadge aria-hidden>
+				// right-1 puts the pill's edge, not the badge box's padding, at the rows' 8px inset, where the bell and the Workspace names end.
+				<SidebarMenuBadge aria-hidden className="right-1">
 					<CountPill count={badge.count} />
 				</SidebarMenuBadge>
 			)}
@@ -109,8 +110,9 @@ export function SidebarNav({ tabs, current, list, onTab, settingsRoute }: Sideba
 	const [moreOpen, setMoreOpen] = useStoredState(MORE_OPEN_KEY, raw => raw === "true");
 	const moreTabs = tabs.filter(tab => !isTopTab(tab));
 	const inMore = current !== null && current !== "settings" && !isTopTab(current) && tabs.some(tab => tab === current);
+	// The border token, not --sidebar-border, which the theme keeps transparent: the line parts the list from More's rows.
 	return (
-		<nav aria-label="Pages" className="shrink-0 border-t border-sidebar-border/60">
+		<nav aria-label="Pages" className="shrink-0 border-t border-border">
 			{list !== null && (
 				<SidebarMenuNested>
 					<ScrollArea className="mx-2 mt-1" viewportClassName="scroll-fade max-h-[30svh]">
