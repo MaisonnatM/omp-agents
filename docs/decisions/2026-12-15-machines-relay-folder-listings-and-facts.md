@@ -4,6 +4,9 @@ date: 2026-12-15
 decision-makers: Maxence Maisonnat
 supersedes:
   - 2026-12-05-machines-are-federated-servers
+coexists:
+  - 2026-12-15-agents-start-and-drive-sessions-on-other-machines
+  - 2026-11-09-phone-access-goes-through-tailscale-serve-with-per-device-keys
 governs:
   - src/server/machines.ts
   - src/server/machine-link.ts
