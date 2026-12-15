@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { Routine, RoutineOutcome } from "../../../src/routines";
 import { type DashboardActions, DashboardActionsContext } from "../dashboard-context";
-import { RoutineDetail } from "./routine-row";
+import { RoutineDetail } from "./routine-detail";
 
 const NOW = Date.parse("2026-10-05T09:00:00Z");
 

@@ -48,5 +48,5 @@ export function useCountdownNow(at: number | null): number {
 	const minuteNow = useMinute();
 	const near = at !== null && at > minuteNow && at - minuteNow < SECONDS_SHOWN_MS;
 	const store = near ? second : minute;
-	return useSyncExternalStore(store.subscribe, store.now);
+	return useSyncExternalStore(store.subscribe, store.now, store.now);
 }
