@@ -17,7 +17,7 @@
 import { createHash } from "node:crypto";
 import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, join, relative, resolve } from "node:path";
+import { dirname, join, relative, resolve, sep } from "node:path";
 import { deepEquals, Glob } from "bun";
 import { errorText, isObject } from "../../src/json";
 import { resolveOmp } from "../../src/omp/resolve";
@@ -96,7 +96,7 @@ export function readInstalledRecord(agentDir: string): InstalledRecord | null {
 		return null;
 	}
 	const files: Record<string, string> = {};
-	for (const [rel, id] of Object.entries(parsed.files)) if (typeof id === "string") files[rel] = id;
+	for (const [rel, id] of Object.entries(parsed.files)) if (typeof id === "string") files[rel.replaceAll("\\", "/")] = id;
 	return { maintainer: parsed.maintainer, files };
 }
 
@@ -255,7 +255,8 @@ function print(label: string, what: string): void {
 
 function layerFiles(root: string): KitFile[] {
 	if (!existsSync(root)) return [];
-	return [...new Glob("**/*").scanSync({ cwd: root, dot: true })].sort().map(rel => ({ rel, text: readFileSync(join(root, rel), "utf8") }));
+	// The install record and the kit's git history name files with `/`, where Bun's glob gives Windows' `\`.
+	return [...new Glob("**/*").scanSync({ cwd: root, dot: true })].map(rel => rel.replaceAll(sep, "/")).sort().map(rel => ({ rel, text: readFileSync(join(root, rel), "utf8") }));
 }
 
 export type FileStep = KitFile & { dest: string; action: Action };

@@ -63,10 +63,12 @@ test("a stamp that is not one throws naming it", () => {
 });
 
 test("a compiled omp's version comes from its --version line", () => {
-	const fake = join(root, "fake-omp");
-	writeFileSync(fake, "#!/bin/sh\necho omp/2.3.4\n", { mode: 0o755 });
-	expect(compiledVersion(fake)).toBe("2.3.4");
-	const silent = join(root, "silent-omp");
-	writeFileSync(silent, "#!/bin/sh\necho hello\n", { mode: 0o755 });
-	expect(() => compiledVersion(silent)).toThrow("answered no omp version: hello");
+	// Windows runs no `#!/bin/sh` script; there the stand-in is a batch file, which Bun starts as it starts an executable.
+	const program = (name: string, line: string): string => {
+		const path = join(root, process.platform === "win32" ? `${name}.cmd` : name);
+		writeFileSync(path, process.platform === "win32" ? `@echo ${line}\r\n` : `#!/bin/sh\necho ${line}\n`, { mode: 0o755 });
+		return path;
+	};
+	expect(compiledVersion(program("fake-omp", "omp/2.3.4"))).toBe("2.3.4");
+	expect(() => compiledVersion(program("silent-omp", "hello"))).toThrow("answered no omp version: hello");
 });

@@ -8,6 +8,22 @@ declare const WebSocket: { new(url: string, options: Bun.WebSocketOptions): glob
 
 const ROOT = join(import.meta.dir, "..");
 
+/**
+ * Removes `dir`, waiting while Windows still holds files a killed server had open, which it lets go of a few seconds
+ * after the exit; no event tells when, and Bun's rmSync does not retry.
+ */
+async function removeOnceFreed(dir: string): Promise<void> {
+	for (let tries = 1; ; tries++) {
+		try {
+			rmSync(dir, { recursive: true, force: true });
+			return;
+		} catch (err) {
+			if ((err as NodeJS.ErrnoException).code !== "EBUSY" || tries === 50) throw err;
+			await Bun.sleep(200);
+		}
+	}
+}
+
 test("the committed smoke snapshot holds nothing secret-like", () => {
 	expect(snapshotFindings()).toEqual([]);
 });
@@ -63,8 +79,9 @@ test("a smoke server boots from the snapshot and lists its past sessions in thei
 			}),
 		]);
 		startup.onabort = null;
-		const token = readFileSync(`/tmp/oa-f${port}/config/omp-agents/token`, "utf8").trim();
 		const fixture = join(ROOT, "..", `oa-smoke-${port}`);
+		// The fixture itself, which the server reaches through a short link on macOS and directly on Windows.
+		const token = readFileSync(join(fixture, "config", "omp-agents", "token"), "utf8").trim();
 		const expected = Object.fromEntries(manifest.sessions.map(session => [session.id, join(fixture, "repos", session.workspace)]));
 		// The workspace each past session counts in, as the reset and the updates after it bring them: a session in a main checkout counts in its own directory.
 		const listed: Record<string, string> = {};
@@ -85,10 +102,12 @@ test("a smoke server boots from the snapshot and lists its past sessions in thei
 	} finally {
 		startup.onabort = null;
 		socket?.close();
-		server.kill();
+		// Windows passes no signal on to the server the script started, so the test ends the whole tree there.
+		if (process.platform === "win32") Bun.spawnSync(["taskkill", "/T", "/F", "/PID", String(server.pid)]);
+		else server.kill();
 		await server.exited;
 		await Promise.all([stdout, stderr]);
-		rmSync(join(ROOT, "..", `oa-smoke-${port}`), { recursive: true, force: true });
+		await removeOnceFreed(join(ROOT, "..", `oa-smoke-${port}`));
 		rmSync(`/tmp/oa-f${port}`, { force: true });
 	}
 }, 90_000);

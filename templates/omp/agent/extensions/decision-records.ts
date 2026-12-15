@@ -1,5 +1,5 @@
 // Points an agent at the decisions that cover a file it changes. The first time a session's `edit`, `write`, or `ast_edit`
-// changes a file, the accepted records in that repository's `docs/decisions/` (or `docs/adr/`, `doc/adr/`) whose
+// changes a file, the accepted records in that repository's `docs/decisions/` (or `decisions/`, `docs/adr/`, `doc/adr/`) whose
 // `governs:` globs match it are named after the call's result, each record once per session. `decision-records/records.ts`
 // holds the matching and the note.
 import type { ExtensionAPI } from "@oh-my-pi/pi-coding-agent";

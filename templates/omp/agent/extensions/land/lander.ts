@@ -3,10 +3,11 @@
 // the merged result, and push that merge commit, never forced. A push that loses a race to another landing starts
 // again from the new tip. Each landing owns its worktree, so concurrent landings share nothing but the remote, unless
 // the target's land.json sets `queue`: then the landings of that repository on this computer run one at a time.
-import { spawn } from "node:child_process";
+// The checks wait for the machine to calm down first, and so does a check run again after it ran out of time.
+import { execFileSync, spawn } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
-import { homedir, tmpdir } from "node:os";
-import { basename, join } from "node:path";
+import { availableParallelism, homedir, loadavg, tmpdir } from "node:os";
+import { basename, delimiter, dirname, join } from "node:path";
 import { checkoutReader } from "../ship/publish";
 import { seenOnScreen, uiFilesOf, unseenRefusal } from "../ship/screen";
 import { REVIEWS } from "../ship/stages";
@@ -50,6 +51,8 @@ export interface LandOptions {
 	setupSilenceMs?: number;
 	/** Stops a check after this long in all; defaults to {@link TOTAL_MS}. */
 	totalMs?: number;
+	/** Waits at most this long for the machine's load to fall before the checks and before a check runs again; defaults to {@link IDLE_MS}. */
+	idleMs?: number;
 	/** The session's branch: a branch changing files `.omp/ui-paths` matches is refused unless a screenshot in it looked at the change after the last UI edit, as `seenOnScreen` decides. */
 	entries: Parameters<typeof seenOnScreen>[0];
 	/** Puts this landing ahead of the queue's other waiters, as {@link holdLandingQueue} says. */
@@ -60,6 +63,8 @@ const SILENCE_MS = 2 * 60_000;
 /** Longer than {@link SILENCE_MS}: an install prints nothing while a slow registry sends one large package. */
 const SETUP_SILENCE_MS = 5 * 60_000;
 const TOTAL_MS = 10 * 60_000;
+const IDLE_MS = 10 * 60_000;
+const IDLE_POLL_MS = 500;
 const ATTEMPTS = 3;
 const TAIL_CHARS = 4000;
 const WORKTREE_PREFIX = "omp-land-";
@@ -127,29 +132,63 @@ type Limits = { silenceMs: number; totalMs: number };
 const HEAVY_SCRIPT = join(homedir(), ".omp", "agent", "scripts", "heavy.py");
 
 /**
+ * The Python interpreter's command. Windows' python.org installers ship no `python3`, and the `python3.exe` Windows puts
+ * on the path without them only offers the Microsoft Store and exits, so there it is `python`.
+ */
+export const PYTHON = process.platform === "win32" ? "python" : "python3";
+
+/**
+ * Python that defines `flock(file, op)` and its `LOCK_SH`, `LOCK_EX`, `LOCK_NB`, and `LOCK_UN`: fcntl's, or on Windows,
+ * which has no fcntl, the same shared and exclusive locks through LockFileEx on the file's first byte, which Windows
+ * also frees however the process ends. A lock that `LOCK_NB` cannot take raises BlockingIOError on both.
+ */
+export const FLOCK_PY = [
+	"import os, sys",
+	"if os.name == 'nt':",
+	"    import ctypes, msvcrt",
+	"    from ctypes import wintypes",
+	"    LOCK_SH, LOCK_NB, LOCK_EX, LOCK_UN = 0, 1, 2, 8",
+	"    kernel32 = ctypes.WinDLL('kernel32', use_last_error=True)",
+	"    class OVERLAPPED(ctypes.Structure):",
+	"        _fields_ = [('Internal', ctypes.c_void_p), ('InternalHigh', ctypes.c_void_p), ('Offset', wintypes.DWORD), ('OffsetHigh', wintypes.DWORD), ('hEvent', wintypes.HANDLE)]",
+	"    def flock(file, op):",
+	"        handle, overlapped = wintypes.HANDLE(msvcrt.get_osfhandle(file.fileno())), OVERLAPPED()",
+	"        if op == LOCK_UN:",
+	"            done = kernel32.UnlockFileEx(handle, 0, 1, 0, ctypes.byref(overlapped))",
+	"        else:",
+	"            done = kernel32.LockFileEx(handle, op, 0, 1, 0, ctypes.byref(overlapped))",
+	"        if not done:",
+	"            error = ctypes.get_last_error()",
+	"            raise BlockingIOError() if error == 33 else ctypes.WinError(error)",
+	"else:",
+	"    from fcntl import LOCK_EX, LOCK_NB, LOCK_SH, LOCK_UN, flock",
+].join("\n");
+
+/**
  * Python that waits for an flock on the file `argv[1]`, prints `held` once it holds it, or `waited` when another holder
  * made it wait first, and holds it until its stdin closes. With `argv[3]` set to `1` it is a priority waiter: it holds
  * a shared flock on the gate file `argv[2]` while it waits. Any other waiter that takes the lock while the gate is held
  * gives the lock back and waits again. The kernel frees both flocks however a holder ends.
  */
 const QUEUE_LOCK = [
-	"import fcntl, sys, time",
+	FLOCK_PY,
+	"import time",
 	"lock, gate, priority = open(sys.argv[1], 'a'), open(sys.argv[2], 'a'), sys.argv[3] == '1'",
 	"if priority:",
-	"    fcntl.flock(gate, fcntl.LOCK_SH)",
+	"    flock(gate, LOCK_SH)",
 	"waited = False",
 	"while True:",
 	"    try:",
-	"        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)",
+	"        flock(lock, LOCK_EX | LOCK_NB)",
 	"    except BlockingIOError:",
 	"        waited = True",
-	"        fcntl.flock(lock, fcntl.LOCK_EX)",
+	"        flock(lock, LOCK_EX)",
 	"    if priority:",
 	"        break",
 	"    try:",
-	"        fcntl.flock(gate, fcntl.LOCK_EX | fcntl.LOCK_NB)",
+	"        flock(gate, LOCK_EX | LOCK_NB)",
 	"    except BlockingIOError:",
-	"        fcntl.flock(lock, fcntl.LOCK_UN)",
+	"        flock(lock, LOCK_UN)",
 	"        waited = True",
 	"        time.sleep(0.2)",
 	"        continue",
@@ -160,13 +199,13 @@ const QUEUE_LOCK = [
 ].join("\n");
 
 /**
- * Runs `python3 args`, a holder that prints a line once it holds its flock and keeps it until its stdin closes, and
+ * Runs `python args`, a holder that prints a line once it holds its flock and keeps it until its stdin closes, and
  * resolves with its release and that line once it holds it, or at once, holding nothing and saying nothing, when it
  * cannot run. The kernel frees the flock however the holder ends.
  */
 function hold(args: string[], env: NodeJS.ProcessEnv, signal?: AbortSignal): Promise<{ release: () => void; said: string }> {
 	const { promise, resolve } = Promise.withResolvers<{ release: () => void; said: string }>();
-	const holder = spawn("python3", args, { env, stdio: ["pipe", "pipe", "ignore"] });
+	const holder = spawn(program(PYTHON, env), args, { env, stdio: ["pipe", "pipe", "ignore"] });
 	const release = () => {
 		signal?.removeEventListener("abort", release);
 		holder.stdin.end();
@@ -191,6 +230,35 @@ async function holdHeavySlot(env: NodeJS.ProcessEnv, signal?: AbortSignal): Prom
 }
 
 /**
+ * Waits until the machine's 1-minute load average is at most its core count times OMP_HEAVY_LOAD_FACTOR (1.5), the
+ * ceiling heavy.py keeps background work under, or until `options.idleMs` pass; then the landing goes on either way.
+ * The landing's heavy slot skips heavy.py's own load wait, yet a test suite run on a loaded machine runs out of time
+ * and proves nothing about the branch. OMP_HEAVY_LOAD_FILE names a file whose number stands in for the load, for tests.
+ */
+async function waitForIdle(env: NodeJS.ProcessEnv, options: LandOptions, before: string): Promise<void> {
+	const file = env.OMP_HEAVY_LOAD_FILE;
+	const read = () => (file ? Number(readFileSync(file, "utf8")) : loadavg()[0]);
+	const factor = Number(env.OMP_HEAVY_LOAD_FACTOR?.trim() || "1.5");
+	const ceiling = availableParallelism() * (factor > 0 ? factor : 1.5);
+	let load = read();
+	if (load <= ceiling) return;
+	const limit = options.idleMs ?? IDLE_MS;
+	const until = Date.now() + limit;
+	options.progress?.(`Waiting for the machine's load (${load.toFixed(1)}) to fall to ${ceiling} ${before}, for up to ${limit / 1000} s`);
+	while (load > ceiling) {
+		if (options.signal?.aborted) return;
+		const left = until - Date.now();
+		if (left <= 0) {
+			options.progress?.(`The load is still ${load.toFixed(1)} after ${limit / 1000} s; going on anyway`);
+			return;
+		}
+		await Bun.sleep(Math.min(IDLE_POLL_MS, left));
+		load = read();
+	}
+	options.progress?.(`The load fell to ${load.toFixed(1)}`);
+}
+
+/**
  * Waits until no other landing of the repository at `top` runs on this computer, then holds its landing lock until
  * `release` runs; `waited` says whether another landing held it first, and so may have moved the target. A `priority`
  * landing goes ahead of the other waiters, though never of the landing already holding the lock; priority landings
@@ -202,10 +270,69 @@ export async function holdLandingQueue(top: string, { signal, priority = false }
 	return { release, waited: said === "waited" };
 }
 
-/** Runs `file args` in its own process group, keeping the output's tail; `limits` stops it, and the whole group, when it falls silent or runs too long. */
+/**
+ * The program `file` names, as spawning it with `env` should find it. Elsewhere than Windows that is `file` itself.
+ * On Windows a copy of the environment can hold both `Path` and `PATH`, and Bun's spawn searches only `PATH`, so
+ * this searches every spelling's directories; and Git for Windows often puts only its `cmd` folder on the path, so
+ * `sh` falls back to the `sh.exe` in the `bin` folder beside it.
+ */
+export function program(file: string, env: NodeJS.ProcessEnv, platform: NodeJS.Platform = process.platform): string {
+	if (platform !== "win32") return file;
+	const PATH = Object.entries(env)
+		.filter(([key, value]) => key.toUpperCase() === "PATH" && value)
+		.map(([, value]) => value)
+		.join(delimiter);
+	const found = Bun.which(file, { PATH });
+	if (found) return found;
+	const git = file === "sh" && Bun.which("git", { PATH });
+	const sh = git && join(dirname(dirname(git)), "bin", "sh.exe");
+	return sh && existsSync(sh) ? sh : file;
+}
+
+/**
+ * The processes under `root`, children first listed after their parent. `bun test --parallel` starts each worker in its
+ * own process group, so killing the check's group alone leaves the workers running, adopted by launchd.
+ */
+function descendants(root: number): number[] {
+	let table: string;
+	try {
+		table = execFileSync("ps", ["-Ao", "pid=,ppid="], { encoding: "utf8" });
+	} catch {
+		return [];
+	}
+	const children = new Map<number, number[]>();
+	for (const row of table.split("\n")) {
+		const [pid, ppid] = row.trim().split(/\s+/).map(Number);
+		if (!pid || ppid === undefined) continue;
+		children.set(ppid, [...(children.get(ppid) ?? []), pid]);
+	}
+	const found: number[] = [];
+	for (let i = -1; i < found.length; i++) for (const pid of children.get(i < 0 ? root : found[i]!) ?? []) found.push(pid);
+	return found;
+}
+
+/**
+ * Stops the process `$args[0]` names and every process under it, by parent id, until none is left. `taskkill /T` alone
+ * misses a child Git's sh forks while the kill runs, which then waits forever on its dead parent, holding the output
+ * pipes open. Windows never reparents a process, so the walk still finds that child once its parent is gone.
+ */
+const WINDOWS_STOP_TREE = `$tree = @([int]$args[0]); for ($round = 0; $round -lt 10; $round++) {
+	$all = @(Get-CimInstance Win32_Process | Select-Object ProcessId, ParentProcessId)
+	for ($i = 0; $i -lt $tree.Count; $i++) { foreach ($p in $all) { if ($p.ParentProcessId -eq $tree[$i] -and $tree -notcontains $p.ProcessId) { $tree += $p.ProcessId } } }
+	$alive = @($all | Where-Object { $tree -contains $_.ProcessId })
+	if ($alive.Count -eq 0) { break }
+	foreach ($p in $alive) { Stop-Process -Id $p.ProcessId -Force -ErrorAction SilentlyContinue }
+	Start-Sleep -Milliseconds 200
+}`;
+
+/**
+ * Runs `file args` in its own process group, keeping the output's tail; `limits` stops it, its group, and every process
+ * under it in groups of their own, when it falls silent or runs too long. Windows has no process groups, so there
+ * {@link WINDOWS_STOP_TREE} stops the process's whole tree.
+ */
 function run(file: string, args: string[], cwd: string, env: NodeJS.ProcessEnv, limits?: Limits, signal?: AbortSignal): Promise<Run> {
 	return new Promise(done => {
-		const child = spawn(file, args, { cwd, env, detached: true, stdio: ["ignore", "pipe", "pipe"] });
+		const child = spawn(program(file, env), args, { cwd, env, detached: true, stdio: ["ignore", "pipe", "pipe"] });
 		let out = "";
 		let line = "";
 		const failures: string[] = [];
@@ -218,10 +345,24 @@ function run(file: string, args: string[], cwd: string, env: NodeJS.ProcessEnv, 
 		let stopped: string | undefined;
 		const stop = (why: string) => {
 			stopped ??= why;
-			try {
-				process.kill(-child.pid!, "SIGKILL");
-			} catch {
-				// The group already exited between the timer firing and the kill.
+			if (process.platform === "win32") {
+				spawn("powershell", ["-NoProfile", "-NonInteractive", "-Command", `& { ${WINDOWS_STOP_TREE} } ${child.pid}`], { stdio: "ignore", windowsHide: true }).on("error", () => {});
+				return;
+			}
+			const under = descendants(child.pid!);
+			for (const group of [child.pid!, ...under]) {
+				try {
+					process.kill(-group, "SIGKILL");
+				} catch {
+					// Not a group leader, or the group already exited between the timer firing and the kill.
+				}
+			}
+			for (const pid of under) {
+				try {
+					process.kill(pid, "SIGKILL");
+				} catch {
+					// Already gone with its group.
+				}
 			}
 		};
 		let silence: ReturnType<typeof setTimeout> | undefined;
@@ -302,7 +443,7 @@ async function queues(top: string, remoteRef: string): Promise<boolean> {
 /** Runs `git args` in `dir` and keeps its whole stdout apart from its stderr, for output read as data rather than shown. */
 function gitStdout(dir: string, args: string[]): Promise<{ code: number | null; stdout: string; stderr: string }> {
 	const { promise, resolve } = Promise.withResolvers<{ code: number | null; stdout: string; stderr: string }>();
-	const child = spawn("git", args, { cwd: dir, stdio: ["ignore", "pipe", "pipe"] });
+	const child = spawn(program("git", process.env), args, { cwd: dir, stdio: ["ignore", "pipe", "pipe"] });
 	let stdout = "";
 	let stderr = "";
 	child.stdout.setEncoding("utf8").on("data", (text: string) => {
@@ -394,18 +535,23 @@ async function syncLocal(top: string, target: string, sha: string): Promise<stri
 
 /**
  * Runs one check, and once more when it fails; a pass on the second run is flaky. When the tests that failed only ran
- * out of time, their files run again alone instead, and the check fails only if one of them fails alone.
+ * out of time, their files run again alone instead, and the check fails only if one of them fails alone. A check that
+ * was stopped or ran out of time ran on a loaded machine, so it runs again only once the load falls.
  */
 async function check(command: string, dir: string, env: NodeJS.ProcessEnv, limits: Limits, options: LandOptions): Promise<Checked> {
 	options.progress?.(`Running ${command}`);
 	const first = await run("sh", ["-c", command], dir, env, limits, options.signal);
 	if (first.code === 0 && !first.stopped) return { command, outcome: "passed" };
 	if (options.signal?.aborted) return { command, outcome: "failed", why: "the landing was cancelled", failures: first.failures, tail: tail(first.out) };
+	if (first.stopped || first.timedOut.length > 0) await waitForIdle(env, options, `before running ${command} again`);
 	if (!first.stopped && first.timedOut.length > 0) return alone(command, first.timedOut, dir, env, limits, options);
 	options.progress?.(`Running ${command} again after it failed`);
 	const second = await run("sh", ["-c", command], dir, env, limits, options.signal);
 	if (second.code === 0 && !second.stopped) return { command, outcome: "flaky" };
-	if (!second.stopped && !options.signal?.aborted && second.timedOut.length > 0) return alone(command, second.timedOut, dir, env, limits, options);
+	if (!second.stopped && !options.signal?.aborted && second.timedOut.length > 0) {
+		await waitForIdle(env, options, `before running ${second.timedOut.join(", ")} alone`);
+		return alone(command, second.timedOut, dir, env, limits, options);
+	}
 	const why = second.stopped ? `it was stopped: ${second.stopped}` : `it exited with code ${second.code} twice`;
 	return { command, outcome: "failed", why, failures: second.failures, tail: tail(second.out) };
 }
@@ -505,6 +651,8 @@ export async function land(options: LandOptions): Promise<LandResult> {
 					}
 					sha = (await gitOut(dir, ["rev-parse", "HEAD"]))!;
 					const checkEnv = { ...slotEnv, LAND_BASE: base, LAND_TIP: tip };
+					await waitForIdle(checkEnv, options, "before the checks");
+					if (options.signal?.aborted) return { kind: "refused", reason: "The landing was cancelled." };
 					for (const entry of config.checks) {
 						const results = await Promise.all((Array.isArray(entry) ? entry : [entry]).map(command => check(command, dir, checkEnv, limits, options)));
 						const failed = results.find(r => r.outcome === "failed");

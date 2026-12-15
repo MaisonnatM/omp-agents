@@ -116,6 +116,7 @@ export class SessionRoutines {
 			loadMode: "essential",
 			execute: async ({ id }) => {
 				const workspace = await this.#workspace(caller);
+				if (id === "" || id === undefined || id === null) return this.#listed(workspace);
 				const routine = this.#own(id, workspace);
 				this.#deps.apply({ op: "remove", id: routine.id });
 				return `Deleted routine "${routine.name}".\n${this.#listed(workspace)}`;

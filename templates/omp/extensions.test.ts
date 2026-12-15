@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { packageDir } from "../../src/omp/install";
 import { parseArtifactSave } from "../../src/shared/artifacts";
+import { claimFileIn, ownStart, symlinksAllowed } from "./test-platform";
 
 const loader = `
 import { spawnSync } from "node:child_process";
@@ -401,9 +402,9 @@ describe("ship publication gate", () => {
 	});
 
 	test.each<[string, (dir: string) => { command: string; bashCwd?: string }]>([
-		["cd", dir => ({ command: `cd ${dir} && gh pr ready 7` })],
-		["env -C", dir => ({ command: `env -C ${dir} gh pr ready 7` })],
-		["bash -c", dir => ({ command: `bash -c 'cd ${dir} && gh pr ready 7'` })],
+		["cd", dir => ({ command: `cd '${dir}' && gh pr ready 7` })],
+		["env -C", dir => ({ command: `env -C '${dir}' gh pr ready 7` })],
+		["bash -c", dir => ({ command: `bash -c "cd '${dir}' && gh pr ready 7"` })],
 		["the bash call's cwd", dir => ({ command: "gh pr ready 7", bashCwd: dir })],
 	])("a publish run in another repository's checkout through %s reads the PR there", (_, call) => {
 		const session = checkout();
@@ -422,7 +423,7 @@ describe("ship publication gate", () => {
 		const worktree = checkout("docs/**\n", undefined, main);
 		const [from, into] = target.startsWith("the main checkout") ? [worktree, main] : [main, worktree];
 		const { result, confirmations } = exercise("ship", {
-			command: `cd ${into} && gh pr ready 7`, approve: true, cwd: from,
+			command: `cd '${into}' && gh pr ready 7`, approve: true, cwd: from,
 			responses: answers(prView("Unreviewed PR", ["src/x.ts"])),
 		});
 		expect(result?.block ?? false).toBe(blocked);
@@ -973,11 +974,10 @@ describe("checkout ownership", () => {
 	};
 	// Each list runs in one new omp process; a call is a write, a bash command, an isolated subagent's apply, another process's command, or a shutdown.
 	const calls = (list: object[]) => exercise("worktree-guard", { calls: list }, env).results;
-	const claimFile = (dir: string) => join(git(dir, "rev-parse", "--path-format=absolute", "--git-dir"), "omp-checkout-owner.json");
+	const claimFile = (dir: string) => claimFileIn(git(dir, "rev-parse", "--path-format=absolute", "--git-dir"));
 	// The test process is alive for as long as the omp processes it starts, so its claim reads as another live session's.
 	const claimByAnother = (dir: string, owner: object = {}) => {
-		const started = execFileSync("ps", ["-o", "lstart=", "-p", String(process.pid)], { encoding: "utf8" }).trim();
-		writeFileSync(claimFile(dir), JSON.stringify({ pid: process.pid, started, session: "theirs", at: new Date().toISOString(), ...owner }));
+		writeFileSync(claimFile(dir), JSON.stringify({ pid: process.pid, started: ownStart(), session: "theirs", at: new Date().toISOString(), ...owner }));
 	};
 	// `true` for the block that names the test's claim on `dir`, else the reason itself, so a mismatch shows which reason came back.
 	const held = (reason: string | null, dir: string) => (reason?.includes(`session theirs, pid ${process.pid}`) && reason.includes(`delete ${claimFile(dir)}`)) || reason;
@@ -992,7 +992,7 @@ describe("checkout ownership", () => {
 			{ bash: "git commit -qam mine", cwd: dir },
 			{ write: join(dir, "file.txt") },
 			{ bash: "git status && git log -1", cwd: dir },
-			{ bash: `git worktree add -q -b mine ${worktree} main`, cwd: dir },
+			{ bash: `git worktree add -q -b mine '${worktree}' main`, cwd: dir },
 			{ write: join(worktree, "file.txt") },
 			{ bash: "git commit -qam mine", cwd: worktree },
 		]);
@@ -1008,8 +1008,8 @@ describe("checkout ownership", () => {
 		writeFileSync(join(worktree, "file.txt"), "theirs\n");
 		claimByAnother(worktree);
 		const results = calls([
-			{ bash: `git worktree remove --force ${worktree}`, cwd: dir },
-			{ bash: `git worktree move ${basename(worktree)} ${dir}-moved`, cwd: root },
+			{ bash: `git worktree remove --force '${worktree}'`, cwd: dir },
+			{ bash: `git worktree move ${basename(worktree)} '${dir}-moved'`, cwd: root },
 		]);
 		expect(results.map(reason => held(reason, worktree))).toEqual([true, true]);
 		expect(readFileSync(join(worktree, "file.txt"), "utf8")).toBe("theirs\n");
@@ -1129,7 +1129,7 @@ describe("checkout ownership", () => {
 		writeFileSync(script, "git rebase main\n");
 		const results = calls([
 			{ write: join(dir, "notes.txt") },
-			{ bash: `sh ${script}`, cwd: dir },
+			{ bash: `sh '${script}'`, cwd: dir },
 			{ write: join(dir, "file.txt") },
 			{ bash: "git checkout --theirs file.txt", cwd: dir },
 			{ bash: "git add file.txt && GIT_EDITOR=true git rebase --continue", cwd: dir },
@@ -1171,7 +1171,7 @@ describe("checkout ownership", () => {
 		writeFileSync(script, "git switch -q other\n");
 		const results = calls([
 			{ write: join(dir, "notes.txt") },
-			{ bash: `sh ${script}`, cwd: dir },
+			{ bash: `sh '${script}'`, cwd: dir },
 			{ write: join(dir, "file.txt") }, { eval: "git switch -q --detach && git commit -qam work", cwd: dir }, { write: join(dir, "file.txt") },
 		]);
 		expect(results).toEqual([null, null, null, null, null]);
@@ -1183,7 +1183,7 @@ describe("checkout ownership", () => {
 		writeFileSync(script, "git switch -q other\n");
 		const results = calls([
 			{ write: join(dir, "notes.txt") },
-			{ bash: `sh ${script}`, cwd: dir, background: "bg_1" },
+			{ bash: `sh '${script}'`, cwd: dir, background: "bg_1" },
 			{ write: join(dir, "file.txt") },
 			{ ended: "bg_1" },
 			{ bash: "git commit -qam work", cwd: dir },
@@ -1236,12 +1236,12 @@ describe("checkout ownership", () => {
 		const expected = {
 			[`cd ${name} && git commit -qam x`]: "held",
 			[`git -C ${name} commit -qam x`]: "held",
-			[`git -C ${dir}/.. -C ${name} stash`]: "held",
+			[`git -C '${dir}/..' -C ${name} stash`]: "held",
 			[`cd ${name}; cd ..; git commit -qam x`]: null,
 			[`cd -P ${name} && git commit -qam x`]: "held",
 			[`bash -c "cd ${name} && git commit -qam x"`]: "held",
 			[`env -C ${name} git commit -qam x`]: "held",
-			[`env -u GIT_DIR --chdir=${dir} git commit -qam x`]: "held",
+			[`env -u GIT_DIR --chdir='${dir}' git commit -qam x`]: "held",
 			[`env -C ${name} true; git commit -qam x`]: null,
 			[`env -C "$REPO" git commit -qam x`]: "unlocated",
 			[`git -C "$REPO" commit -qam x`]: "unlocated",
@@ -1543,7 +1543,7 @@ describe("artifact", () => {
 		expect(parseArtifactSave(longest!.details)?.note).toBe("x".repeat(120));
 		expect(refused.map(run => run.isError)).toEqual([true, true, true]);
 	});
-	test("symlinks cannot escape the local root", () => {
+	test.if(symlinksAllowed())("symlinks cannot escape the local root", () => {
 		writeFileSync(join(dir, "outside.html"), "<p>outside</p>");
 		symlinkSync(join(dir, "outside.html"), join(local, "escape.html"));
 		expect(save("local://escape.html").isError).toBe(true);

@@ -80,6 +80,20 @@ function put(root: string, files: Record<string, string>): void {
 	}
 }
 
+/** Whether this computer lets a test make a symlink: Windows refuses one without Developer Mode. */
+const canSymlink = (() => {
+	const dir = mkdtempSync(join(tmpdir(), "omp-kit-symlink-"));
+	try {
+		symlinkSync(join(dir, "target"), join(dir, "link"));
+		return true;
+	} catch (err) {
+		if ((err as NodeJS.ErrnoException).code === "EPERM") return false;
+		throw err;
+	} finally {
+		rmSync(dir, { recursive: true, force: true });
+	}
+})();
+
 function record(agentDir: string, value: InstalledRecord): void {
 	writeFileSync(join(agentDir, INSTALLED_RECORD), JSON.stringify(value));
 }
@@ -122,6 +136,21 @@ describe("planKitFiles", () => {
 		const agentDir = scratch();
 		put(agentDir, { "a.md": "v1", "b.md": "v1 edited", "c.md": "v1" });
 		expect(actions(planKitFiles(kit, agentDir, { maintainer: true }))).toEqual({ "a.md": "update", "b.md": "keep", "c.md": "update" });
+	});
+
+	test("never counts a file in a subfolder the kit still ships as obsolete, whatever separator the record holds", () => {
+		const repo = scratch();
+		const kit = join(repo, "templates", "omp");
+		git(repo, "init", "--quiet");
+		put(kit, { "agent/extensions/land.ts": "v1" });
+		git(repo, "add", ".");
+		git(repo, "commit", "--quiet", "-m", "v1");
+		const agentDir = scratch();
+		put(agentDir, { "extensions/land.ts": "v1" });
+		record(agentDir, { maintainer: false, files: { "extensions\\land.ts": blobId("v1") } });
+		const plan = planKitFiles(kit, agentDir);
+		expect(plan.obsolete).toEqual([]);
+		expect(actions(plan)).toEqual({ "extensions/land.ts": "same" });
 	});
 
 	test("copies maintainer/ when the last install did", () => {
@@ -197,7 +226,8 @@ describe("omp-template --files", () => {
 		const linked = scratch();
 		put(agentDir, { "extensions/gone/old.ts": "installed before", "extensions/kept/old.ts": "installed before", "extensions/kept/mine.ts": "mine" });
 		put(linked, { "old.ts": "installed before" });
-		symlinkSync(linked, join(agentDir, "extensions/linked"));
+		// A junction, which Windows lets anyone make where it refuses a symlink without Developer Mode; elsewhere the type is ignored.
+		symlinkSync(linked, join(agentDir, "extensions/linked"), "junction");
 		const old = blobId("installed before");
 		record(agentDir, { maintainer: false, files: { "extensions/gone/old.ts": old, "extensions/kept/old.ts": old, "extensions/linked/old.ts": old } });
 		const proc = files(agentDir);
@@ -226,24 +256,31 @@ describe("omp-template --files", () => {
 		record(agentDir, { maintainer: false, files: { "extensions/ship.ts": blobId("installed before") } });
 		expect(files(agentDir).exitCode).toBe(0);
 		const listing = readdirSync(agentDir, { recursive: true }).map(String);
-		expect(listing).toContain("extensions/end-session.ts");
+		expect(listing).toContain(join("extensions", "end-session.ts"));
 		expect(listing.filter(rel => rel.endsWith(".tmp"))).toEqual([]);
 	});
 });
 
 describe("writeAtomic", () => {
-	test("replaces the file whole, keeps its mode, and leaves no temporary file", () => {
+	test("replaces the file whole and leaves no temporary file", () => {
 		const dir = scratch();
 		const path = join(dir, "nested/mcp.json");
 		writeAtomic(path, "first");
-		chmodSync(path, 0o600);
 		writeAtomic(path, "second");
 		expect(readFileSync(path, "utf8")).toBe("second");
-		expect(statSync(path).mode & 0o777).toBe(0o600);
 		expect(readdirSync(dirname(path))).toEqual(["mcp.json"]);
 	});
 
-	test("writes through a symlink and keeps the link", () => {
+	// Windows keeps no permission bits, only a read-only flag.
+	test.skipIf(process.platform === "win32")("keeps the file's mode", () => {
+		const path = join(scratch(), "mcp.json");
+		writeAtomic(path, "first");
+		chmodSync(path, 0o600);
+		writeAtomic(path, "second");
+		expect(statSync(path).mode & 0o777).toBe(0o600);
+	});
+
+	test.skipIf(!canSymlink)("writes through a symlink and keeps the link", () => {
 		const dir = scratch();
 		const dotfiles = scratch();
 		writeFileSync(join(dotfiles, "mcp.json"), "{}");

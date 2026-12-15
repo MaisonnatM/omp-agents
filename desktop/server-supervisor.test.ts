@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { git } from "../src/git";
-import { listeningLine } from "../src/server/address";
+import { listeningLine, RESTART_EXIT, restartingLine } from "../src/server/address";
 import { type Move, UpdateJournal } from "../src/server/update-journal";
 import { OMP_MISSING_EXIT } from "../src/shared/startup";
 import { afterLoss, RESTART_POLICY } from "./restart-policy";
@@ -35,7 +35,7 @@ const serverOf = (script: string, cwd = tmpdir()) => ({ bun: process.execPath, a
 /** A server that listens, then exits with code 1 after 40 ms. */
 const crashing = `console.log(${JSON.stringify(listeningLine(PORT, "1.0.0"))}); setTimeout(() => process.exit(1), 40);`;
 /** A server that listens, then exits with code 1 at once: a shell, which starts far faster than Bun on a busy computer. */
-const crashingShell = { bun: "/bin/sh", args: ["-c", `echo '${listeningLine(PORT, "1.0.0")}'; exit 1`], cwd: tmpdir(), env: {}, port: PORT };
+const crashingShell = { bun: Bun.which("sh") ?? "/bin/sh", args: ["-c", `echo '${listeningLine(PORT, "1.0.0")}'; exit 1`], cwd: tmpdir(), env: {}, port: PORT };
 
 const headOf = async (dir: string): Promise<string> => (await git(dir, "rev-parse", "HEAD")).trim();
 
@@ -47,7 +47,8 @@ async function handedOver(next: string): Promise<{ dir: string; move: Move; jour
 	const dir = scratch();
 	await git(dir, "init", "--quiet", "--initial-branch=main");
 	const commit = async (text: string): Promise<string> => {
-		writeFileSync(join(dir, "server.ts"), text);
+		// Like the real server, it stops when the supervisor ends its stdin, which is how a stop reaches it on Windows.
+		writeFileSync(join(dir, "server.ts"), `process.stdin.on("end", () => process.exit(0)).resume(); ${text}`);
 		await git(dir, "add", "server.ts");
 		await git(dir, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "--quiet", "-m", "server");
 		return headOf(dir);
@@ -151,6 +152,31 @@ describe("ServerSupervisor", () => {
 		await supervisor.stop();
 		expect(await headOf(dir)).toBe(move.from);
 		expect(journal.read()).toMatchObject({ state: "rolled-back", move, failed: { failure: "exited with code 1", error: expect.stringContaining("TypeError: boom") } });
+	});
+
+	test("starts the update's build at once when the server that ran the update exits to have it started, and keeps the update", async () => {
+		// The build's first run plays the server that ran the update where it cannot run itself again in place, as on Windows.
+		const { dir, move, journal } = await handedOver(`
+			import { existsSync, writeFileSync } from "node:fs";
+			if (!existsSync("ran")) {
+				writeFileSync("ran", "");
+				console.log(${JSON.stringify(listeningLine(PORT, "1.0.0"))});
+				console.log(${JSON.stringify(restartingLine(PORT))});
+				process.exit(${RESTART_EXIT});
+			}
+			console.log(${JSON.stringify(listeningLine(PORT, "1.1.0"))});
+			// Stops when its stdin ends, as the server does: how the shell stops it on Windows.
+			process.stdin.on("end", () => process.exit(0)).resume();
+		`);
+		const supervisor = supervisorOf({ command: { bun: process.execPath, args: ["server.ts"], cwd: dir, env: {}, port: PORT }, checkout: dir });
+		const { promise: updated, resolve } = Promise.withResolvers<void>();
+		let listened = 0;
+		supervisor.start(event => event.kind === "listening" && ++listened === 2 && resolve());
+		await updated;
+		await supervisor.stop();
+		expect(supervisor.log).toEqual([listeningLine(PORT, "1.1.0")]);
+		expect(await headOf(dir)).toBe(move.to);
+		expect(journal.read()).toEqual({ state: "starting", move });
 	});
 
 	test("keeps the last line an update's build printed when it went silent without an error", async () => {

@@ -30,7 +30,8 @@ test("surgical replacement preserves surrounding bytes and a private original", 
 	expect(write).toHaveBeenCalledWith("## Summary\nOriginal text.\n- [x] Review\n");
 	expect(read).toHaveBeenCalledTimes(2);
 	expect(readFileSync(result.originalFile, "utf8")).toBe(snapshot.body);
-	expect(statSync(result.originalFile).mode & 0o777).toBe(0o600);
+	// Windows keeps no POSIX permission bits.
+	if (process.platform !== "win32") expect(statSync(result.originalFile).mode & 0o777).toBe(0o600);
 });
 
 test.each([
@@ -51,10 +52,35 @@ test.each([
 test.each([
 	{ ...snapshot, body: "Another author's edit" },
 	{ ...snapshot, updatedAt: "2026-10-26T12:01:00Z" },
-])("refuses a concurrent body or revision change: %j", async current => {
+])("refuses a full replace after a concurrent body or revision change: %j", async current => {
 	const write = mock(async () => {});
 	const read = mock(async () => snapshot).mockResolvedValueOnce(snapshot).mockResolvedValueOnce(current);
-	await expect(editDescription("acme-app-7", { kind: "append", text: "Reviewed" }, { read, write }, directory())).rejects.toThrow("changed during this edit");
+	await expect(editDescription("acme-app-7", { kind: "replace", original: snapshot.body, body: "New" }, { read, write }, directory())).rejects.toThrow("changed during this edit");
+	expect(write).not.toHaveBeenCalled();
+});
+
+test("a surgical edit applies to the fresh body when ship_stage changed it in between", async () => {
+	const fresh = { body: snapshot.body.replace("- [ ] Review", "- [x] Review"), updatedAt: "2026-10-26T12:01:00Z" };
+	for (const [change, expected] of [
+		[{ kind: "replace-text", oldText: "Original text.", newText: "Edited." }, fresh.body.replace("Original text.", "Edited.")],
+		[{ kind: "append", text: "Reviewed" }, `${fresh.body}Reviewed`],
+	] satisfies [DescriptionChange, string][]) {
+		const write = mock(async (_body: string) => {});
+		const read = mock(async () => fresh).mockResolvedValueOnce(snapshot);
+		const dir = directory();
+		await editDescription("acme-app-7", change, { read, write }, dir);
+		expect(write).toHaveBeenCalledWith(expected);
+		expect(readFileSync(join(dir, readdirSync(dir)[0]!), "utf8")).toBe(snapshot.body);
+	}
+});
+
+test.each([
+	{ ...snapshot, body: "Another author's edit" },
+	{ ...snapshot, body: "Original text.\nOriginal text.", updatedAt: "2026-10-26T12:01:00Z" },
+])("refuses a surgical edit whose anchor no longer matches the fresh body: %j", async current => {
+	const write = mock(async () => {});
+	const read = mock(async (): Promise<typeof snapshot> => current).mockResolvedValueOnce(snapshot);
+	await expect(editDescription("acme-app-7", { kind: "replace-text", oldText: "Original text.", newText: "Edited." }, { read, write }, directory())).rejects.toThrow("changed during this edit");
 	expect(write).not.toHaveBeenCalled();
 });
 

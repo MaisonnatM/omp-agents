@@ -3,9 +3,9 @@
  * a bare-bones repository of its own, its open pull requests as the dashboard lists them, and one past session per
  * workspace, copied read-only..
  */
-import { chmodSync, cpSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, linkSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { basename, join, relative, resolve } from "node:path";
+import { basename, join, relative, resolve, sep } from "node:path";
 import { parseArgs } from "node:util";
 
 const USAGE = "Usage: bun scripts/smoke-fixture.ts [--out <dir, default tmp/smoke-fixture>] [--workspace <dir>]... [--session <file.jsonl>]...";
@@ -43,8 +43,8 @@ export interface Manifest {
 	sessions: FixtureSession[];
 }
 
-/** omp's session directory for `cwd`: its path under the home directory with each `/` as `-`. */
-export const sessionDirOf = (sessionsRoot: string, cwd: string): string => join(sessionsRoot, `-${relative(HOME, cwd).replaceAll("/", "-")}`);
+/** omp's session directory for `cwd`: its path under the home directory with each separator, `/` or Windows's `\`, as `-`. */
+export const sessionDirOf = (sessionsRoot: string, cwd: string): string => join(sessionsRoot, `-${relative(HOME, cwd).replaceAll(sep, "-")}`);
 
 /** The newest session file in `dir` between the size bounds that nothing wrote to for {@link QUIET_MS}; `null` when none. */
 export function pickPastSession(dir: string, now = Date.now()): string | null {
@@ -119,7 +119,7 @@ async function main(): Promise<void> {
 	const fixtures: FixtureWorkspace[] = workspaces.map(source => {
 		const fixture = join(out, "repos", basename(source));
 		git(["init", "-q", fixture]);
-		git(["-C", fixture, "fetch", "-q", "--no-tags", source, "+refs/omp/memory:refs/omp/memory"]);
+		if (git(["ls-remote", source, "refs/omp/memory"]).trim()) git(["-C", fixture, "fetch", "-q", "--no-tags", source, "+refs/omp/memory:refs/omp/memory"]);
 		const origin = originOf(source);
 		if (origin) git(["-C", fixture, "remote", "add", "origin", origin]);
 		const commonDir = join(fixture, ".git");
@@ -162,7 +162,15 @@ async function main(): Promise<void> {
 	});
 
 	// The rest of omp's directory is the user's own, linked, so sessions a smoke server starts keep their models and sign-ins.
-	for (const name of readdirSync(agentDir)) if (name !== "sessions") symlinkSync(join(agentDir, name), join(out, "agent", name));
+	// Windows refuses file symlinks without admin rights: directories become junctions there, files hard links.
+	for (const name of readdirSync(agentDir)) {
+		if (name === "sessions") continue;
+		const from = join(agentDir, name);
+		const to = join(out, "agent", name);
+		if (process.platform !== "win32") symlinkSync(from, to);
+		else if (statSync(from).isDirectory()) symlinkSync(from, to, "junction");
+		else linkSync(from, to);
+	}
 
 	const manifest: Manifest = { createdAt: new Date().toISOString(), workspaces: fixtures, sessions };
 	writeReadOnly(join(out, "manifest.json"), manifest);

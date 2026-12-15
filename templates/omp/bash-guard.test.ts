@@ -3,7 +3,7 @@ import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { checkBash, checkEval, checkRead } from "./agent/extensions/bash-guard/rules";
 import { expandLiterals, located } from "./agent/extensions/shell/commands";
 
@@ -31,7 +31,7 @@ describe("secret files", () => {
 			expect(blocked(line), line).toBe(true);
 		}
 		expect(checkBash("cat .env", "/tmp")?.reason).toContain("cut -d= -f1 .env");
-		expect(checkBash("cat ~/.config/omp-agents/token", "/tmp")?.reason).toContain("Authorization: Bearer");
+		expect(checkBash("cat ~/.config/omp-agents/token", "/tmp")?.reason).toContain("dashboard-api.sh");
 	});
 
 	test("lets templates, names only, loading, and the documented curl header through", () => {
@@ -164,8 +164,10 @@ describe("the omp-agents dashboard", () => {
 	});
 
 	test("a numeric pid of a dashboard process, by its command line", async () => {
-		const fake = spawn("/bin/bash", ["-c", "sleep 30; :", "/x/omp-agents/src/server.ts"], { stdio: "ignore" });
-		const other = spawn("/bin/bash", ["-c", "sleep 30; :", "/x/something-else.ts"], { stdio: "ignore" });
+		// Windows has no `/bin/bash`; Git's bash is on its Path.
+		const bash = process.platform === "win32" ? "bash" : "/bin/bash";
+		const fake = spawn(bash, ["-c", "sleep 30; :", "/x/omp-agents/src/server.ts"], { stdio: "ignore" });
+		const other = spawn(bash, ["-c", "sleep 30; :", "/x/something-else.ts"], { stdio: "ignore" });
 		try {
 			await Promise.all([once(fake, "spawn"), once(other, "spawn")]);
 			expect(blocked(`kill ${fake.pid}`)).toBe(true);
@@ -275,9 +277,17 @@ describe("script edits", () => {
 			"sed -i '' 's#https://a#https://b#' /tmp/check.sh",
 			"sed -i '' 's/a/b/' /dev/null",
 			"perl -pi -e 's/a/b/' /private/tmp/x.txt",
+			`for f in src/a.ts "src/b.ts"; do sed -i '' 's/a/b/' "$f"; done`,
+			"for f in src/a.ts src/b.ts\ndo\n  perl -pi -e 's/a/b/' \"${f}\"\ndone",
+			`for f in $(rg -l old src); do sed -i '' 's/old/new/' "$f"; done`,
 		]) {
 			expect(blocked(line), line).toBe(false);
 		}
+	});
+
+	test("blocks a loop that edits one literal file", () => {
+		expect(checkBash(`for f in src/a.ts; do sed -i '' 's/a/b/' "$f"; done`, "/tmp")?.reason).toContain(`\`${resolve("/tmp", "src/a.ts")}\``);
+		expect(checkBash(`for f in /tmp/a.ts src/b.ts; do sed -i '' 's/a/b/' "$f"; done`, "/tmp")?.reason).toContain("`edit` tool");
 	});
 
 	test("the eval tool", () => {

@@ -5,15 +5,41 @@ The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-12-15
 - Fixed: moving a session to another folder, from the folder picker under the message box or by typing /move, now asks you to trust that project's agent code first, as starting a session there does.
+- Fixed: on Windows, updating the starter kit no longer deletes its own extensions and agents, such as the land and end-session tools.
+- Fixed: on Windows, saving the same artifact twice at once no longer fails one of the two saves.
+- Fixed: on Windows, a landing check stopped for running too long or falling silent now really stops, instead of sometimes leaving the landing waiting forever.
+- Fixed: on Windows, replying to a pull request's review threads keeps accented letters and dashes intact.
+- Fixed: on macOS 27, cleaning up old sessions with compression now shrinks them on disk again, using afsctool when it is installed.
+- The decision-records check now finds a repository's records in docs/decisions, decisions, docs/adr or doc/adr on its own, so yampa's decisions folder works without naming it.
+- Fixed: when landing stops a check that ran too long, the test workers it started now stop too, instead of running on in the background and slowing the Mac for hours.
+- Fixed: on Windows, Phone access now finds Tailscale where its installer puts it instead of saying it is not installed.
+- Fixed: on Windows, landing a branch no longer stops at its first step saying it cannot find sh, and a check that falls silent or runs too long is now stopped there too.
+- Behind the scenes: every automated check of omp-agents now passes on Windows too.
+- Fixed: settings sync on Windows no longer strips the "executable" mark from your skills' scripts on the other computers.
+- The Anthropic credit balance now finds your Console sign-in in Zen, Firefox, or LibreWolf on Windows.
 - In a session's Overview tab, a section's "2 failed" or "1 running" now matches the small type of the Files line counts, and hovering anywhere on a section's header lights the whole row.
 
 ## 2026-12-14
+- Landing now waits, up to 10 minutes, for a busy computer to calm down before running its checks, and a check that ran out of time runs again only once the load has fallen.
+- omp-agents landings on one computer now wait in line instead of racing each other to push.
+- New pr-thread-reply.py replies to and resolves PR review threads, one at a time or in batches, without shell quoting; ship's live stage uses it.
+- Ship now splits a change spanning unrelated areas into one draft PR per slice.
+- Editing a PR description no longer fails when only its review boxes changed in between; the edit applies to the fresh description while its anchor still matches.
+- The bash guard's dashboard-token block now points to browse.ts --dashboard and dashboard-api.sh, and an in-place sed or perl loop over two or more listed files is allowed.
+- worktree-deps.py add <repo> <branch> <path> <base> creates a worktree and prepares its dependencies in one step; the worktree guard suggests it.
+- On Apprentissage, a confidence like 3.5 is rounded to the nearest whole number from 1 to 5 instead of refused.
+- delete_routine with an empty id lists the Workspace's routines without an error, and wait_for_session takes the start of a session id (8 characters or more).
+- Fixed: Update dashboard in the omp agents app on Windows now starts the new version instead of undoing the update.
 - A long list of queued messages above the message box now scrolls on its own instead of pushing the page down.
+- Right-click one of your draft pull requests and pick Ship to have a session run the /ship workflow on it; on a live one, Babysit until merged has a session fix failing checks, conflicts, and review comments until it merges.
 - When the omp agents app is already open, a dashboard address opened in your browser now opens in a new app window.
 - Right-click a workspace in the sidebar to start a session there, show only that workspace, open its settings, or copy its path; right-click a project to open, rename, or archive it.
 - Fixed: the omp agents app started from a checkout no longer quits at launch with "Bun is not defined".
+- An open routine now fills the page beside the routines list: when it runs next, its last run, and what its runs cost, then its schedule, then its runs and its instructions, shown as formatted markdown, as tabs. An Active switch, Run now, and a menu with Edit and Delete sit in its header.
+- On the Routines page, a routine that does not run on this computer shows a grey face, and one whose last run failed shows its line in red; opening the page opens the routine you opened last.
 - Opening a dashboard address in your browser now opens that page in the omp agents app, and the browser tab shows an Open in the app button in case it did not.
 - On the Routines page, drag the line beside the routines list to resize it; a Filter button picks the Workspace in place of the Workspace picker.
+- Decision records kept in a repository's top-level decisions folder, as yampa does, now show in Settings and are listed to agents before they change the files those records cover.
 - In the sidebar, a session's workspace pill now sits on the same line as its title and age.
 - Hovering the Modules menu in the sidebar no longer lights up Settings or another row behind it.
 - The sidebar now groups Calendar, Sport, Learning, and Memory under one Modules row; hover it to pick one from a small menu.
@@ -171,37 +197,3 @@ The dashboard shows the same lines in Settings › What's new.
 - Fixed: step sessions now end themselves once their work lands, and send their questions and approvals to the Pilot instead of waiting on you, even when the Pilot forgot to say so.
 - Fixed: archiving a Pilot session no longer leaves its project without a Pilot. Prompt it again and it keeps driving; use Stop Pilot to stop it.
 - Fixed: a finished step no longer gets lost when the Pilot is busy waking up; the dashboard tries again a few seconds later.
-
-## 2026-12-05
-
-- The sidebar no longer has a separate Projects section: each project now sits in its workspace's folder, above that workspace's sessions. Hover a workspace and click + to start a project in it.
-- The sidebar now shows the sessions of each computer in Settings › Machines in a folder named after it.
-- The Inbox lists the sessions of those computers too, naming the computer each one runs on.
-- You can now open a session on another computer, read it, send it prompts, answer its questions, rename it, and stop it, all from this dashboard. Its header names the computer, and the Inbox's Open opens it in a pane.
-- The new-session page can now start a session on one of your other computers: pick it in the header, then one of its workspaces and models.
-- While a computer is offline, its last sessions stay, marked Offline with when it was last seen, and their composer takes nothing until it is back.
-- A new Machines tab in Settings lists your other computers that run the dashboard. Paste the link from Pair a phone on another computer to add it, then see whether it is online, offline, or needs an update, and rename or remove it.
-- A project's page has a new Start Pilot button, which starts one session that runs the whole project for you.
-- The Pilot asks its questions once, at the start, then plans the work and starts one session per step, each on its own branch.
-- You choose how many step sessions the Pilot runs at once, beside the plan's progress.
-- Step sessions ask the Pilot instead of you, and end once their work lands.
-- The Pilot starts the next steps whenever a step is done, or a step session ends before its step is.
-- Stop Pilot keeps the Pilot from starting new sessions, and Resume Pilot lets it start them again.
-- Once every step is done, the Pilot writes a summary in the log and ends, and you get the project's done notification.
-- Start Pilot shows again once the Pilot session ends.
-- Keep going is gone from the project page, as the Pilot replaces it.
-- The Inbox's status filter shows Finished once, for both sessions and programs.
-- A session can now offer to start other sessions that run alongside it, such as one per independent step of its plan. A card asks which to start; only the ones you tick start, each on its own branch, and the first session can wait for them to finish.
-- A project plan's step can now have a description under its short title. Point at a step and click the paragraph button to add one; click the description to edit it. Agents can set it too, and see it in their project brief.
-- A project's page has a new **Notify when done** button. Turn it on and you get a single notification once every step of the plan is done, instead of following each step.
-- A program running in the terminal panel can now show its status on its tab. An amber dot means it waits on you or failed. A blue dot means it finished; it goes away once you open that tab. Point at the tab to read the program's message.
-- Scripts in another terminal and CI on this computer can now send their status to the dashboard, with the same fields a program in the terminal panel uses, and the dashboard keeps it for a day.
-- The Inbox now lists those scripts once they wait on you, fail, or finish, with their message. Open one to read it whole, and click Clear status to remove it.
-- Right-clicking a session that links no pull request and whose workspace has no settings page, such as one in your personal folder, no longer turns the dashboard blank; its menu opens. Its actions in the command menu open again too.
-- An earlier reply in a session keeps its suggested next prompts. Clicking one forks the session at that reply and opens the fork with the prompt in its composer, ready to edit and send.
-- A new Board tab shows every running session of every Workspace at once, as cards in columns: Asks you, To review, Working, Waiting, and Idle. Click a card to open its session.
-- While a session works, the time at the right of its sidebar row now counts how long its current turn has run, instead of how long ago the session started. Its tooltip says "working for 12m". Once the turn ends, the row shows the session's age again.
-- A working session's row in the sidebar now shows a second, muted line with what it is doing right now, such as the command it runs or the file it reads. It goes away when the turn ends.
-- A folded workspace in the sidebar now shows a dot for its most urgent session: amber when one asks you something, blue when one finished a turn you have not read, a soft pulse while one works.
-- The Workspaces menu shows the same dot on each workspace. Point at a dot to read what it means.
-- New shortcut ⌘J (Ctrl+J elsewhere): jump to the next session in the sidebar that waits on you, a question or a turn you have not read, skipping the ones still working. The command menu lists it as **Open next session waiting on you**.

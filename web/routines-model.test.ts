@@ -12,7 +12,6 @@ import {
 	runCountWords,
 	runDuration,
 	runHealth,
-	runSlots,
 	runSession,
 	routineSessionIdsOf,
 	runWords,
@@ -207,20 +206,9 @@ describe("command runs", () => {
 	});
 });
 
-describe("run strip", () => {
+describe("runs", () => {
 	const ok = (hour: number) => run({ at: at(5, hour), outcome: { kind: "started", sessionId: `s${hour}` } });
 	const failed = (hour: number) => run({ at: at(5, hour), errors: ["GitHub timed out"] });
-
-	test("fills its 10 slots oldest first, so the latest run sits last and empty slots lead", () => {
-		const runs = [ok(12), failed(11), ok(10)];
-		expect(runSlots(runs)).toEqual([null, null, null, null, null, null, null, ok(10), failed(11), ok(12)]);
-		expect(runSlots([])).toEqual(Array(10).fill(null));
-	});
-
-	test("keeps the 10 latest runs of more", () => {
-		const runs = Array.from({ length: 12 }, (_, index) => ok(20 - index));
-		expect(runSlots(runs).map(slot => slot && new Date(slot.at).getHours())).toEqual([11, 12, 13, 14, 15, 16, 17, 18, 19, 20]);
-	});
 
 	test("counts its runs by how they went, in one order", () => {
 		expect(runCountWords([ok(12), failed(11), ok(10)])).toBe("2 succeeded, 1 failed");

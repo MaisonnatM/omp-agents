@@ -1,0 +1,80 @@
+diff --git a/packages/coding-agent/src/cli/gc-compress.ts b/packages/coding-agent/src/cli/gc-compress.ts
+index a3845c06de..be02f1fed5 100644
+--- a/packages/coding-agent/src/cli/gc-compress.ts
++++ b/packages/coding-agent/src/cli/gc-compress.ts
+@@ -4,6 +4,7 @@
+  *
+  * - APFS (macOS): `ditto --hfsCompression` writes compressed copies that are
+  *   verified and renamed over the originals; a later write stores the file uncompressed.
++ *   Where ditto leaves a copy uncompressed (macOS 27), `afsctool -c` compresses it in scratch.
+  * - NTFS (Windows): `compact /c` sets LZNT1 compression on each file in place.
+  */
+ import * as fsSync from "node:fs";
+@@ -31,6 +32,15 @@ const INCOMPRESSIBLE_EXTENSIONS: Record<string, true> = {
+ 	".gif": true,
+ };
+ 
++/** Homebrew's afsctool, which still compresses where macOS 27's ditto writes plain copies. */
++const AFSCTOOL = Bun.which("afsctool", {
++	PATH: [process.env.PATH ?? "", "/opt/homebrew/bin", "/usr/local/bin"].join(path.delimiter),
++});
++
++/** macOS `<fcntl.h>` and `<sys/stat.h>` values for `utimensat`. */
++const AT_FDCWD = -2;
++const UTIME_OMIT = -2n;
++
+ /** Bounded argv per tool spawn; Windows caps a command line at 32K characters. */
+ const DITTO_BATCH = 256;
+ const COMPACT_BATCH = 64;
+@@ -263,6 +273,34 @@ function unchangedSinceSelection(candidate: CompressCandidate): boolean {
+ 	);
+ }
+ 
++/**
++ * Compress with afsctool the scratch copies ditto left uncompressed. afsctool keeps
++ * mtimes only to the microsecond, so each copy gets its original's nanosecond mtime back.
++ */
++async function afsctoolPlainCopies(afsctool: string, scratch: string, batch: CompressCandidate[]): Promise<void> {
++	const plain: { copyPath: string; mtimeNs: bigint }[] = [];
++	for (const candidate of batch) {
++		const copyPath = path.join(scratch, path.basename(candidate.path));
++		const copied = await fs.lstat(copyPath).catch(() => undefined);
++		if (copied && copied.blocks * 512 >= candidate.allocated) plain.push({ copyPath, mtimeNs: candidate.mtimeNs });
++	}
++	if (plain.length === 0) return;
++	await $`${afsctool} -c -9 ${plain.map(copy => copy.copyPath)}`.quiet().nothrow();
++	const libc = dlopen("/usr/lib/libSystem.B.dylib", {
++		utimensat: { args: [FFIType.i32, FFIType.ptr, FFIType.ptr, FFIType.i32], returns: FFIType.i32 },
++	});
++	try {
++		for (const { copyPath, mtimeNs } of plain) {
++			const times = new BigInt64Array([0n, UTIME_OMIT, mtimeNs / 1_000_000_000n, mtimeNs % 1_000_000_000n]);
++			if (libc.symbols.utimensat(AT_FDCWD, ptr(Buffer.from(`${copyPath}\0`)), ptr(times), 0) !== 0) {
++				throw new Error(`${copyPath}: could not restore its mtime after afsctool`);
++			}
++		}
++	} finally {
++		libc.close();
++	}
++}
++
+ async function compressBatch(
+ 	dir: string,
+ 	batch: CompressCandidate[],
+@@ -285,6 +323,7 @@ async function compressBatch(
+ 			result.errors.push(`${dir}: ditto exited ${copy.exitCode}: ${copy.stderr.toString().trim()}`);
+ 			return;
+ 		}
++		if (AFSCTOOL) await afsctoolPlainCopies(AFSCTOOL, scratch, batch);
+ 		const storage = new FileSessionStorage(profile);
+ 		for (const [index, candidate] of batch.entries()) {
+ 			const copyPath = path.join(scratch, path.basename(candidate.path));
+@@ -296,7 +335,7 @@ async function compressBatch(
+ 				}
+ 				// Incompressible: APFS stored the copy uncompressed, so the original stays.
+ 				if (copied.blocks * 512 >= candidate.allocated) continue;
+-				// ditto copied the nanosecond mtime; the rename keeps it. Transcripts swap under
++				// The copy kept the mtime; the rename keeps it. Transcripts swap under
+ 				// the session publish lock, serializing against appends from any omp binary.
+ 				const unchanged = () => unchangedSinceSelection(candidate);
+ 				if (transcripts.has(candidate.path)) {

@@ -238,12 +238,14 @@ export class SelfUpdate {
 	}
 
 	/**
-	 * The server's own, on `port`: a packaged app updates through its own updater, and a checkout through this where the
-	 * server can run itself again in place, keeping its update record per port.
+	 * The server's own, on `port`: a packaged app updates through its own updater, and a checkout through this where
+	 * `restart` can run the server again, keeping its update record per port. `restart` is `null` where nothing can, as
+	 * in a terminal on Windows.
 	 */
-	static async forServer(port: number, restart: () => void): Promise<SelfUpdate> {
-		if (packagedResources) return new SelfUpdate(unavailable("The packaged app updates itself: choose Check for Updates in its app menu."), restart);
-		if (!process.execve) return new SelfUpdate(unavailable("This system cannot run the server again in place, so restart it by hand after a pull."), restart);
+	static async forServer(port: number, restart: (() => void) | null): Promise<SelfUpdate> {
+		const cannot = (reason: string): SelfUpdate => new SelfUpdate(unavailable(reason), () => {});
+		if (packagedResources) return cannot("The packaged app updates itself: choose Check for Updates in its app menu.");
+		if (restart === null) return cannot("This system cannot run the server again in place, so restart it by hand after a pull, or run it with bun run desktop, which restarts it.");
 		const build = await readBuild(sourceDir);
 		if ("reason" in build) return new SelfUpdate(build, restart);
 		const journal = await UpdateJournal.at(build.dir, port, process.execPath);
@@ -273,7 +275,7 @@ export class SelfUpdate {
 	/**
 	 * Fetches the branch and counts the commits past the running build, or names the update that did not start while
 	 * origin still holds its commit; `null` when there are no commits, the server cannot update, or it restarts: a fetch
-	 * then would outlive `execve` and hold `.git`'s lock against the new server's check.
+	 * then would outlive the restart and hold `.git`'s lock against the new server's check.
 	 */
 	news(): Promise<DashboardNews | null> {
 		return this.#lane.run(async () => {

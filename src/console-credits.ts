@@ -6,7 +6,7 @@
 import { Database } from "bun:sqlite";
 import { copyFileSync, mkdtempSync, readdirSync, rmSync, statSync } from "node:fs";
 import { tmpdir, homedir } from "node:os";
-import { join } from "node:path";
+import { join, posix, win32 } from "node:path";
 import { isObject, num, str } from "./json";
 import type { CreditBalance } from "./shared/models";
 
@@ -15,22 +15,31 @@ const SESSION_HOSTS = ["platform.claude.com", ".platform.claude.com"];
 
 /** Profile roots whose `cookies.sqlite` stores the Console session in plaintext. Chrome's store is encrypted. */
 export function cookieRootsFor(platform: string, home: string): string[] {
+	// The roots are `platform`'s paths, whichever system computes them.
+	const paths = platform === "win32" ? win32 : posix;
 	if (platform === "darwin") {
 		return [
-			join(home, "Library/Application Support/zen/Profiles"),
-			join(home, "Library/Application Support/Firefox/Profiles"),
-			join(home, "Library/Application Support/LibreWolf/Profiles"),
-			join(home, ".mozilla/firefox"),
+			paths.join(home, "Library/Application Support/zen/Profiles"),
+			paths.join(home, "Library/Application Support/Firefox/Profiles"),
+			paths.join(home, "Library/Application Support/LibreWolf/Profiles"),
+			paths.join(home, ".mozilla/firefox"),
+		];
+	}
+	if (platform === "win32") {
+		return [
+			paths.join(home, "AppData/Roaming/zen/Profiles"),
+			paths.join(home, "AppData/Roaming/Mozilla/Firefox/Profiles"),
+			paths.join(home, "AppData/Roaming/librewolf/Profiles"),
 		];
 	}
 	return [
-		join(home, ".zen"),
-		join(home, ".var/app/app.zen_browser.zen/.zen"),
-		join(home, ".librewolf"),
-		join(home, ".var/app/io.gitlab.librewolf-community/.librewolf"),
-		join(home, ".mozilla/firefox"),
-		join(home, "snap/firefox/common/.mozilla/firefox"),
-		join(home, ".var/app/org.mozilla.firefox/.mozilla/firefox"),
+		paths.join(home, ".zen"),
+		paths.join(home, ".var/app/app.zen_browser.zen/.zen"),
+		paths.join(home, ".librewolf"),
+		paths.join(home, ".var/app/io.gitlab.librewolf-community/.librewolf"),
+		paths.join(home, ".mozilla/firefox"),
+		paths.join(home, "snap/firefox/common/.mozilla/firefox"),
+		paths.join(home, ".var/app/org.mozilla.firefox/.mozilla/firefox"),
 	];
 }
 

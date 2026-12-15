@@ -68,7 +68,8 @@ describe("what syncs", () => {
 		put(join(omp, "skills", "alpha", "logo.png"), new Uint8Array([0x89, 0x50, 0x00, 0x47]));
 		put(join(omp, "skills", "beta", "SKILL.md"), `Use ghp_${"a".repeat(36)} to call GitHub.\n`);
 		put(join(elsewhere, "SKILL.md"), "# Gamma\n");
-		symlinkSync(elsewhere, join(omp, "skills", "gamma"));
+		// A junction, which Windows lets anyone make where it refuses a symlink without Developer Mode; elsewhere the type is ignored.
+		symlinkSync(elsewhere, join(omp, "skills", "gamma"), "junction");
 		const settings = { on: false, repos: {}, cleanUp: true };
 		const workspaces = { added: [`/code/ghp_${"b".repeat(36)}`] };
 		const { files, skipped } = await readLocal(SYNC_ITEMS, { omp, home: "/Users/nobody", stores: fixedStores({ "source-control": settings, workspaces }) });
@@ -76,7 +77,8 @@ describe("what syncs", () => {
 			"omp/config.yml": text("theme: dark\n"),
 			"omp/AGENTS.md": text("Be brief.\n"),
 			"omp/skills/alpha/SKILL.md": text("# Alpha\n"),
-			"omp/skills/alpha/run.sh": { text: "#!/bin/sh\n", executable: true },
+			// Windows keeps no execute bit, so the chmod above leaves none there to read.
+			"omp/skills/alpha/run.sh": { text: "#!/bin/sh\n", executable: process.platform !== "win32" },
 			"dashboard/source-control.json": text('{\n\t"cleanUp": true,\n\t"on": false,\n\t"repos": {}\n}\n'),
 			"dashboard/preferences.json": text("{}\n"),
 			"dashboard/routines.json": text("{}\n"),
@@ -326,6 +328,24 @@ describe("SettingsSync", () => {
 		expect((await b.sync.sync()).last).toMatchObject({ kind: "synced", received: ["omp/extensions/land.ts", "omp/extensions/land/lander.ts"] });
 		expect(readFileSync(join(b.omp, "extensions", "land.ts"), "utf8")).toBe("export default function land() {}\n");
 		expect(readFileSync(join(b.omp, "extensions", "land", "lander.ts"), "utf8")).toBe("export const lander = 1;\n");
+	});
+
+	test("keeps a script's execute bit through a machine that cannot see it, such as Windows", async () => {
+		const { remote, a } = await pair();
+		const mode = async (): Promise<string> => (await runChecked(["git", "--git-dir", remote, "ls-tree", "main", "omp/skills/alpha/run.sh"])).split(" ")[0] ?? "";
+		const work = join(scratch(), "work");
+		await runChecked(["git", "clone", "--quiet", remote, work]);
+		put(join(work, "omp", "skills", "alpha", "run.sh"), "#!/bin/sh\n");
+		await runChecked(["git", "-C", work, "add", "--chmod=+x", "omp/skills/alpha/run.sh"]);
+		await runChecked(["git", "-C", work, "commit", "--quiet", "-m", "From a Mac"]);
+		await runChecked(["git", "-C", work, "push", "--quiet", "origin", "HEAD:main"]);
+		expect(await mode()).toBe("100755");
+
+		expect((await a.sync.sync()).last).toMatchObject({ kind: "synced", received: ["omp/skills/alpha/run.sh"] });
+		expect((await a.sync.sync()).last).toMatchObject({ kind: "synced", received: [], sent: [] });
+		put(join(a.omp, "skills", "alpha", "run.sh"), "#!/bin/sh\necho hi\n");
+		expect((await a.sync.sync()).last).toMatchObject({ kind: "synced", sent: ["omp/skills/alpha/run.sh"] });
+		expect(await mode()).toBe("100755");
 	});
 
 	test("carries each project's goal, decisions, archive, and plan, without its sessions or log, and merges both machines' changes", async () => {

@@ -1,15 +1,27 @@
-import { afterAll, describe, expect, test } from "bun:test";
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { execFileSync, spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { bypass } from "./agent/extensions/land/gate";
-import { holdLandingQueue, land, describe as report } from "./agent/extensions/land/lander";
+import { FLOCK_PY, holdLandingQueue, PYTHON, land, program, describe as report } from "./agent/extensions/land/lander";
 
 const dirs: string[] = [];
+// Landings wait for the machine's load to fall; this file's number stands in for it, so a busy machine does not hold the tests up.
+const loadFile = join(mkdtempSync(join(tmpdir(), "land-load-")), "load");
+dirs.push(join(loadFile, ".."));
+const setLoad = (load: number) => writeFileSync(loadFile, `${load}\n`);
+beforeAll(() => {
+	setLoad(0);
+	process.env.OMP_HEAVY_LOAD_FILE = loadFile;
+});
 afterAll(() => {
+	delete process.env.OMP_HEAVY_LOAD_FILE;
 	for (const dir of dirs) rmSync(dir, { recursive: true, force: true });
 });
+
+/** `path` quoted for a shell command, so a Windows path keeps its backslashes. */
+const quote = (path: string) => `'${path}'`;
 
 const git = (dir: string, ...args: string[]) => execFileSync("git", ["-C", dir, ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
 
@@ -90,8 +102,8 @@ describe("land", () => {
 	function fakeBun(root: string, output: string, alone: number) {
 		const log = join(root, "runs.log");
 		writeFileSync(join(root, "output.txt"), output);
-		writeFileSync(join(root, "bun.sh"), `if [ $# -eq 0 ]; then echo whole >> ${log}; cat ${join(root, "output.txt")}; exit 1; fi\necho "$1" >> ${log}; exit ${alone}\n`);
-		return { command: `sh ${join(root, "bun.sh")}`, runs: () => readFileSync(log, "utf8").trim().split("\n") };
+		writeFileSync(join(root, "bun.sh"), `if [ $# -eq 0 ]; then echo whole >> ${quote(log)}; cat ${quote(join(root, "output.txt"))}; exit 1; fi\necho "$1" >> ${quote(log)}; exit ${alone}\n`);
+		return { command: `sh ${quote(join(root, "bun.sh"))}`, runs: () => readFileSync(log, "utf8").trim().split("\n") };
 	}
 	const timedOut = "slow.test.ts:\n(fail) waits [20001.00ms]\n  ^ this test timed out after 20000ms.\n\n";
 	const summary = (fails: number) => ` 10 pass\n ${fails} fail\nRan ${10 + fails} tests across 3 files. [21.00s]\n`;
@@ -136,6 +148,25 @@ describe("land", () => {
 		expect(Date.now() - started).toBeLessThan(10_000);
 	});
 
+	test.skipIf(process.platform === "win32")("a stopped check takes the processes it started in groups of their own with it", async () => {
+		const pidFile = join(mkdtempSync(join(tmpdir(), "land-orphan-")), "pid");
+		const r = repo({ checks: [`perl -e 'setpgrp(0,0); exec "sleep", "30"' & echo $! > ${pidFile}; wait`] });
+		const result = await land({ cwd: r.feature, divergence: "None", entries: [], silenceMs: 500 });
+		expect(result).toMatchObject({ kind: "failed", why: "it was stopped: no output for 0.5 s" });
+		const pid = Number(readFileSync(pidFile, "utf8"));
+		// A killed process answers kill(pid, 0) until launchd reaps it, which no event announces, so poll briefly.
+		const gone = () => {
+			try {
+				process.kill(pid, 0);
+				return false;
+			} catch {
+				return true;
+			}
+		};
+		for (let i = 0; i < 40 && !gone(); i++) await Bun.sleep(50);
+		expect(gone()).toBe(true);
+	});
+
 	test("setup may fall silent for longer than a check", async () => {
 		const r = repo({ setup: ["sleep 0.5"], checks: ["true"] });
 		expect(await land({ cwd: r.feature, divergence: "None", entries: [], silenceMs: 200 })).toMatchObject({ kind: "landed" });
@@ -151,6 +182,51 @@ describe("land", () => {
 		const r = repo({ checks: ["while true; do echo tick; sleep 0.05; done"], checkMinutes: 0.005 });
 		const result = await land({ cwd: r.feature, divergence: "None", entries: [] });
 		expect(result).toMatchObject({ kind: "failed", why: "it was stopped: still running after 0.3 s" });
+	});
+
+	describe("on a loaded machine", () => {
+		const loaded = 1_000_000;
+		afterAll(() => setLoad(0));
+
+		test("the checks wait for the load to fall before they run", async () => {
+			const r = repo({ checks: ["true"] });
+			setLoad(loaded);
+			const steps: string[] = [];
+			const progress = (step: string) => {
+				steps.push(step);
+				if (step.startsWith("Waiting for the machine's load")) setLoad(0);
+			};
+			expect(await land({ cwd: r.feature, divergence: "None", entries: [], progress })).toMatchObject({ kind: "landed", flaky: [] });
+			const waiting = steps.findIndex(step => step.startsWith(`Waiting for the machine's load (${loaded}.0)`) && step.includes("before the checks"));
+			expect(waiting).toBeGreaterThan(-1);
+			expect(steps.indexOf("The load fell to 0.0")).toBeGreaterThan(waiting);
+			expect(steps.indexOf("Running true")).toBeGreaterThan(steps.indexOf("The load fell to 0.0"));
+		});
+
+		test("the checks run anyway once the longest wait for the load has passed", async () => {
+			const r = repo({ checks: ["true"] });
+			setLoad(loaded);
+			const steps: string[] = [];
+			const result = await land({ cwd: r.feature, divergence: "None", entries: [], idleMs: 300, progress: step => steps.push(step) });
+			setLoad(0);
+			expect(result).toMatchObject({ kind: "landed" });
+			expect(steps).toContain(`The load is still ${loaded}.0 after 0.3 s; going on anyway`);
+		});
+
+		test("a check stopped for running too long runs again once the load falls, and lands as flaky when it passes", async () => {
+			const command = `[ -f ran ] || { touch ran; echo ${loaded} > '${loadFile.replaceAll("\\", "/")}'; while true; do echo tick; sleep 0.05; done; }`;
+			const r = repo({ checks: [command], checkMinutes: 0.005 });
+			const steps: string[] = [];
+			const progress = (step: string) => {
+				steps.push(step);
+				if (step.startsWith("Waiting for the machine's load")) setLoad(0);
+			};
+			const result = await land({ cwd: r.feature, divergence: "None", entries: [], progress });
+			expect(result).toMatchObject({ kind: "landed", flaky: [command] });
+			const waiting = steps.findIndex(step => step.startsWith(`Waiting for the machine's load (${loaded}.0)`) && step.includes(`before running ${command} again`));
+			expect(waiting).toBeGreaterThan(steps.indexOf(`Running ${command}`));
+			expect(steps.indexOf(`Running ${command} again after it failed`)).toBeGreaterThan(steps.indexOf("The load fell to 0.0"));
+		});
 	});
 
 	test("a conflict with the target names the conflicting files and pushes nothing", async () => {
@@ -170,7 +246,8 @@ describe("land", () => {
 		const other = join(root, "other");
 		const mark = join(root, "raced");
 		const r = repo({ checks: ["true"] });
-		const check = `[ -f ${mark} ] || { touch ${mark}; git clone -q ${r.remote} ${other} && git -C ${other} -c user.name=t -c user.email=t@t commit -q --allow-empty -m other && git -C ${other} push -q origin HEAD:main; }`;
+		const [m, o] = [quote(mark), quote(other)];
+		const check = `[ -f ${m} ] || { touch ${m}; git clone -q ${quote(r.remote)} ${o} && git -C ${o} -c user.name=t -c user.email=t@t commit -q --allow-empty -m other && git -C ${o} push -q origin HEAD:main; }`;
 		writeFileSync(join(r.feature, ".omp/land.json"), JSON.stringify({ checks: [check] }));
 		git(r.feature, "commit", "-qam", "race check");
 		const result = await land({ cwd: r.feature, divergence: "None", entries: [] });
@@ -184,7 +261,7 @@ describe("land", () => {
 		const root = mkdtempSync(join(tmpdir(), "land-queue-"));
 		dirs.push(root);
 		const order = join(root, "order");
-		const r = repo({ checks: [`echo start >> ${order}; sleep 0.5; echo end >> ${order}`], queue: true });
+		const r = repo({ checks: [`echo start >> ${quote(order)}; sleep 0.5; echo end >> ${quote(order)}`], queue: true });
 		const second = join(r.root, "second");
 		git(r.clone, "worktree", "add", "-q", "-b", "second", second, "main");
 		writeFileSync(join(second, "c.txt"), "second\n");
@@ -231,9 +308,9 @@ describe("land", () => {
 		const priority = holdLandingQueue(r.clone, { priority: true }).then(held => (order.push("priority"), held));
 		// The gate is taken by a separate python process, which signals nothing this side can await, so poll until an
 		// exclusive flock on it fails.
-		const probe = "import fcntl, sys\ntry:\n    fcntl.flock(open(sys.argv[1], 'a'), fcntl.LOCK_EX | fcntl.LOCK_NB)\nexcept BlockingIOError:\n    sys.exit(1)";
+		const probe = `${FLOCK_PY}\ntry:\n    flock(open(sys.argv[1], 'a'), LOCK_EX | LOCK_NB)\nexcept BlockingIOError:\n    sys.exit(1)`;
 		const until = Date.now() + 10_000;
-		while (spawnSync("python3", ["-c", probe, gate]).status !== 1) {
+		while (spawnSync(PYTHON, ["-c", probe, gate]).status !== 1) {
 			if (Date.now() > until) throw new Error("the priority landing never took the queue's gate");
 			await Bun.sleep(20);
 		}
@@ -336,5 +413,21 @@ describe("land gate", () => {
 		expect(blocked(["git", "merge", "main"], r.feature)).toBe(false);
 		expect(blocked(["git", "push", "origin", "main"], plain.clone)).toBe(false);
 		expect(blocked(["gh", "pr", "merge", "7"], plain.clone)).toBe(false);
+	});
+});
+
+describe("program", () => {
+	test("leaves the name alone outside Windows", () => {
+		expect(program("sh", { PATH: "" }, "linux")).toBe("sh");
+	});
+
+	test.if(process.platform === "win32")("on Windows finds a program on Path even when PATH also exists, and sh beside Git's cmd folder", () => {
+		const root = mkdtempSync(join(tmpdir(), "land-program-"));
+		dirs.push(root);
+		for (const dir of ["tools", "empty", "Git/cmd", "Git/bin"]) mkdirSync(join(root, dir), { recursive: true });
+		for (const file of ["tools/tool.exe", "Git/cmd/git.exe", "Git/bin/sh.exe"]) writeFileSync(join(root, file), "");
+		expect(program("tool", { Path: join(root, "tools"), PATH: join(root, "empty") }).toLowerCase()).toBe(join(root, "tools", "tool.exe").toLowerCase());
+		expect(program("sh", { PATH: join(root, "Git", "cmd") })).toBe(join(root, "Git", "bin", "sh.exe"));
+		expect(program("missing", { PATH: join(root, "empty") })).toBe("missing");
 	});
 });
