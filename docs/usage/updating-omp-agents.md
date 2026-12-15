@@ -10,6 +10,7 @@
   Untracked files do not block it.
 - Then the server restarts on the same port, in the same terminal or desktop window, and the page reloads into the new build; a toast says so, and the menu says when there was nothing new.
   Sessions keep running through the restart, a running turn included, and show live again once the server is back.
+  On Windows, where the server cannot run itself again in place, the desktop app starts the new build instead; a server you run there with `bun start` does not update itself and says to restart it by hand.
 - In the desktop app, when the new build does not start within a minute, the app puts the checkout back on the commit that ran before, reinstalls its packages when they changed, and starts that again.
   The bell's notice **omp-agents update undone** then says which commit did not start, how it ended, such as exited with code 1 or did not answer within 60 s, and which commit omp-agents went back to, and the command menu's **Update dashboard** says the same.
   **Update dashboard** refuses that commit, naming the last error it printed, and the automatic pull in Settings › Source control skips the checkout with **Skipped: update undone**, until its branch on origin has a newer commit; then the next update tries again.

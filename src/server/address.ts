@@ -24,5 +24,8 @@ export const isListeningLine = (line: string, port: number): boolean =>
 /** The line the server prints as it runs itself again in place, after which the desktop shell waits for {@link listeningLine} anew. */
 export const restartingLine = (port: number): string => `omp-agents restarting on ${originOf(port)}`;
 
+/** The exit code of a server that printed {@link restartingLine} but cannot run itself again in place, for the desktop shell to start the updated build. */
+export const RESTART_EXIT = 75;
+
 /** Whether `line` is {@link restartingLine} for `port`. */
 export const isRestartingLine = (line: string, port: number): boolean => line === restartingLine(port);

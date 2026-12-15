@@ -28,6 +28,7 @@ The dashboard shows the same lines in Settings › What's new.
 - worktree-deps.py add <repo> <branch> <path> <base> creates a worktree and prepares its dependencies in one step; the worktree guard suggests it.
 - On Apprentissage, a confidence like 3.5 is rounded to the nearest whole number from 1 to 5 instead of refused.
 - delete_routine with an empty id lists the Workspace's routines without an error, and wait_for_session takes the start of a session id (8 characters or more).
+- Fixed: Update dashboard in the omp agents app on Windows now starts the new version instead of undoing the update.
 - A long list of queued messages above the message box now scrolls on its own instead of pushing the page down.
 - Right-click one of your draft pull requests and pick Ship to have a session run the /ship workflow on it; on a live one, Babysit until merged has a session fix failing checks, conflicts, and review comments until it merges.
 - When the omp agents app is already open, a dashboard address opened in your browser now opens in a new app window.
