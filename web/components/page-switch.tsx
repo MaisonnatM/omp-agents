@@ -126,7 +126,7 @@ export const PageSwitch = memo(function PageSwitch({
 					/>
 				);
 			}
-			return <EmptyHome live={hosts.length > 0} rosterError={rosterError} />;
+			return <EmptyHome listed={hosts.length > 0 || past.length > 0} rosterError={rosterError} />;
 		default: {
 			const never: never = shown;
 			return never;

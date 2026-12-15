@@ -8,14 +8,14 @@ import { shortcutLabels } from "../shortcuts";
 import { useDashboardActions } from "./dashboard-context";
 import { Callout } from "./integrations/integration-row";
 
-/** The main area when no session or page shows. */
-export function EmptyHome({ live, rosterError }: { live: boolean; rosterError: string | null }) {
+/** The main area when no session or page shows; `listed` while the sidebar lists any conversation. */
+export function EmptyHome({ listed, rosterError }: { listed: boolean; rosterError: string | null }) {
 	const { openNewSession } = useDashboardActions();
 	return (
 		<Empty className="m-auto max-w-lg flex-none">
 			<EmptyHeader>
-				<EmptyTitle>{live ? "Select a session" : "No sessions are running"}</EmptyTitle>
-				<EmptyDescription>{live ? `Choose a session to see its conversation. ${SPLIT_CLICK} more to see up to four side by side.` : "Start a session here, or return to setup whenever you need it."}</EmptyDescription>
+				<EmptyTitle>{listed ? "Select a conversation" : "No conversations yet"}</EmptyTitle>
+				<EmptyDescription>{listed ? `Choose one in the sidebar. ${SPLIT_CLICK} more to see up to four side by side.` : "Start one here, or return to setup whenever you need it."}</EmptyDescription>
 			</EmptyHeader>
 			<div className="flex flex-wrap justify-center gap-2">
 				<Tooltip content="Start a new session" shortcut={shortcutLabels("newSession")}>
