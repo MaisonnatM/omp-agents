@@ -82,6 +82,14 @@ describe("cookieRootsFor", () => {
 			"/home/dev/.var/app/org.mozilla.firefox/.mozilla/firefox",
 		]);
 	});
+
+	test("Windows looks in the roaming profile folders Zen, Firefox, and LibreWolf use", () => {
+		expect(cookieRootsFor("win32", "C:\\Users\\dev")).toEqual([
+			"C:\\Users\\dev\\AppData\\Roaming\\zen\\Profiles",
+			"C:\\Users\\dev\\AppData\\Roaming\\Mozilla\\Firefox\\Profiles",
+			"C:\\Users\\dev\\AppData\\Roaming\\librewolf\\Profiles",
+		]);
+	});
 });
 
 describe("sessionKeyIn", () => {

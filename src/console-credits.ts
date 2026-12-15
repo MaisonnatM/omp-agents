@@ -25,6 +25,13 @@ export function cookieRootsFor(platform: string, home: string): string[] {
 			paths.join(home, ".mozilla/firefox"),
 		];
 	}
+	if (platform === "win32") {
+		return [
+			paths.join(home, "AppData/Roaming/zen/Profiles"),
+			paths.join(home, "AppData/Roaming/Mozilla/Firefox/Profiles"),
+			paths.join(home, "AppData/Roaming/librewolf/Profiles"),
+		];
+	}
 	return [
 		paths.join(home, ".zen"),
 		paths.join(home, ".var/app/app.zen_browser.zen/.zen"),
