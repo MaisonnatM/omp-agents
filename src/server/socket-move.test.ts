@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fromPartial } from "@total-typescript/shoehorn";
 import type { ServerMsg } from "../shared/protocol";
-import type { LiveView } from "../shared/sessions";
+import { conversationView } from "../shared/sessions";
 import { UntrustedProjectError } from "./project-trust-file";
 import type { Peer } from "./request-ledger";
 import { createClientHandler, type SocketEnv } from "./socket";
@@ -14,7 +14,7 @@ afterEach(() => {
 	for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
 
-const view: LiveView = { kind: "live", instanceId: "inst-1", agentId: null };
+const view = conversationView("session-1");
 
 /** A session in `cwd` beside directories `trusted` and `untrusted`, with what it was prompted and what the page was sent. */
 function setup() {
@@ -30,7 +30,7 @@ function setup() {
 	const ask = { root: untrusted, rootDisplay: untrusted, code: [{ kind: "land-config" as const, id: ".omp/land.json", name: ".omp/land.json", hash: "h", change: "new" as const }] };
 	const run = createClientHandler(
 		fromPartial<SocketEnv>({
-			sessions: { get: (id: string) => (id === view.instanceId ? session : undefined) },
+			sessions: { bySessionId: (id: string) => (id === view.sessionId ? session : undefined) },
 			admit: async (dir: string) => {
 				if (dir === untrusted) throw new UntrustedProjectError(ask);
 			},

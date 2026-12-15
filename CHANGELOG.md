@@ -4,6 +4,19 @@ Each update to omp-agents adds a few lines here, newest first, in everyday words
 The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-12-15
+- The sidebar now lists conversations, grouped under Today, Yesterday, Previous 7 days and Older, with no separate Running and Past lists.
+- The dashboard now looks like ChatGPT and Claude: with no conversation open, the page shows the New conversation box in the middle, ready to type, instead of a dialog, and New conversation or Cmd+N brings it back from anywhere.
+- The sidebar holds every workspace's conversations in one list, with no Recents title above the date headers, each row naming its workspace in small grey text at its right and no time, so titles get the room; pointing at a row shows its full title, workspace and age; the folder per workspace is gone, and the composer's folder picker starts a conversation elsewhere.
+- The sidebar's top now holds New conversation, Inbox with its count, Board and Routines, with Search as a magnifying glass next to the bell; Pull requests and the other pages moved into a More group at the bottom, above Settings.
+- Calendar, Sport, Learning, Memory and the other modules are now each their own row inside More, instead of a Modules row with a small menu.
+- A menu above the conversation list, All workspaces at first, shows one workspace's conversations only; it also picks where a new conversation starts and which pull requests the Pull requests page shows.
+- Pointing at a conversation in the sidebar now waits a second before its tooltip shows just its title, workspace and age, and moving to the next row moves the tooltip there instead of making it jump.
+- Notifications is now a bell next to the omp name at the top of the sidebar, with the unread count on it; hover or click it to read your notifications without leaving the page. The Notifications page is gone.
+- Pop-up notices now show one at a time at the top right of the page, so they no longer cover the question and the message box in the middle.
+- Every conversation keeps its message box: sending a message to one whose omp stopped wakes it, and a turn cut off by a restart shows Continue right where it stopped.
+- Archive now works on any conversation: it hides it from the sidebar, stops its omp if one runs, and search or the command palette still find it, with Unarchive to bring it back.
+- Resume, Resume all and Move to past are gone, since a message picks any conversation back up.
+- The New session button, dialog and shortcut are now called New conversation, and the message box just says Message….
 - A session can now also end a session it started on another computer in Settings › Machines, and says why when that computer is offline.
 - Settings › Machines now shows each paired computer's system, its omp version and which tools such as git, gh, bun or node it has, with the command that installs each missing one.
 - Each paired computer now shows a Mac, Windows or Linux icon in the sidebar, the session header, the machine picker and Settings › Machines.
@@ -186,23 +199,3 @@ The dashboard shows the same lines in Settings › What's new.
 - A working session no longer shows a dot beside its title in the sidebar; a finished session waiting on your next message shows a still grey dot instead.
 - Behind the scenes: front-end test runs no longer get pushed onto the slow cores when the computer is busy, and a test file that fails only because of load reruns alone and stops counting as a failure, so sessions stop chasing tests that aren't broken.
 - Behind the scenes: test runs from several sessions at once now share the computer's cores instead of asking for more than it has, so more sessions can test at the same time without slowing each other down.
-
-## 2026-12-06
-
-- You can open the new Pipeline page to see every session running /ship as a row of its stages, from ticket to merged.
-- The Pipeline shows when a session went back to an earlier stage, how many times, and why, such as to fix CI.
-- The Pipeline also shows sessions that land straight on main without a pull request, as build, checks, and landed, with each failed check or conflict that sent them back.
-- Behind the scenes: most of the notes written for coding agents are gone, replaced by checks that fail when a rule is broken, so agents read less and miss fewer rules.
-- Behind the scenes: new checks catch mismatched tool versions, raw colors in the interface, badly formatted What's new lines, and code that crosses between the desktop app, the server, and the shared parts.
-- Behind the scenes: a repeatable experiment now measures whether the notes for coding agents help them finish real tasks.
-- Behind the scenes: the architecture and file layout notes for coding agents are gone too, after an experiment found they did not clearly help agents finish real tasks.
-- Behind the scenes: new checks flag decision notes that point at code that no longer exists, interface building blocks changed without updating their patch notes, and an app icon changed in one format but not the other.
-- Behind the scenes: the list of omp files the dashboard depends on is now data the release check reads, so checking a new omp release is more reliable.
-- The sidebar's session rows are one line again: the command a working session runs no longer shows under its title. Hover the row to see it.
-- The session running a project's Pilot now has a Pilot badge in the sidebar, Pilot paused while you stopped it, and always comes first in its project.
-- A project's Pilot can now end its project's step sessions on its own: one whose work landed but that sits idle, or one that is stuck. It then starts a fresh session for any step left undone, so a project runs to done without you closing sessions.
-- Fixed: a project's Pilot no longer stops when the dashboard discards its idle session to save memory. It stays in charge, and the next finished step wakes it.
-- Fixed: while a step's session is discarded, the Pilot no longer sees that step as free, so it resumes that session instead of starting a second one for the same step.
-- Fixed: step sessions now end themselves once their work lands, and send their questions and approvals to the Pilot instead of waiting on you, even when the Pilot forgot to say so.
-- Fixed: archiving a Pilot session no longer leaves its project without a Pilot. Prompt it again and it keeps driving; use Stop Pilot to stop it.
-- Fixed: a finished step no longer gets lost when the Pilot is busy waking up; the dashboard tries again a few seconds later.

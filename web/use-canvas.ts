@@ -6,7 +6,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { CanvasField, CanvasOverride, InspectedElement } from "../src/shared/canvas";
 import type { ScreenChoice } from "../src/shared/desktop-bridge";
-import type { LiveView, PromptImage } from "../src/shared/sessions";
+import type { View, PromptImage } from "../src/shared/sessions";
 import {
 	addFrame,
 	type CanvasDoc,
@@ -106,7 +106,7 @@ export interface Canvas {
  * Live session `view`'s Canvas, kept per omp session `sessionId`, over its app at `origin`. `working` is whether the
  * session runs a turn: once one ends after an **Apply**, the frames' pages are checked.
  */
-export function useCanvas({ view, sessionId, origin, working }: { view: LiveView; sessionId: string; origin: string; working: boolean }): Canvas {
+export function useCanvas({ view, sessionId, origin, working }: { view: View; sessionId: string; origin: string; working: boolean }): Canvas {
 	const [history, setHistory] = useState<CanvasHistory>(() => historyOf(canvasDocOf(stored.get(sessionId))));
 	const { doc } = history;
 	const [selection, setSelection] = useState<CanvasSelection | null>(null);

@@ -160,7 +160,7 @@ function ConfirmDialog({ open, onOpenChange, chosen, sandboxes, label, onConfirm
 					))}
 				</ul>
 				{chosen.some(row => row.step === "archive") && (
-					<p className="mt-2 text-sm">Cold sessions leave the roster, History, and Resume. Their compressed archive stays on disk.</p>
+					<p className="mt-2 text-sm">Cold conversations leave the sidebar, search, and History. Their compressed archive stays on disk.</p>
 				)}
 				{chosen.some(row => row.step === "stale") && <p className="mt-2 text-sm">Old debug reports and replicas are permanently deleted.</p>}
 				{chosen.some(row => row.step === CACHE_STEP) && (

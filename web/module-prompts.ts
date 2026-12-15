@@ -1,4 +1,4 @@
-/** The prompts Settings › Modules puts in a New session draft in the omp-agents checkout, to add, change, or remove a module's code. */
+/** The prompts Settings › Modules puts in a New conversation draft in the omp-agents checkout, to add, change, or remove a module's code. */
 
 const GUIDE = "docs/architecture/modules.md";
 

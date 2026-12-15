@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from "react";
+import type { ArchiveChange } from "../src/shared/archived";
 import type { PinChange } from "../src/shared/pins";
 import type { ModuleChanges, StoredModuleId } from "../src/modules";
 import type { ClientMsg, ModuleChangeMsg, ServerMsg } from "../src/shared/protocol";
-import type { View } from "../src/shared/sessions";
+import { conversationView, type View } from "../src/shared/sessions";
 import { errorText } from "../src/json";
 import { openSocket, trustProject } from "./api";
 import { loadingToast, settleToast, toasts } from "./components/toaster";
-import { draftOf, liveDraftKey, NEW_DRAFT_KEY, putDraft } from "./composer-drafts";
+import { draftOf, draftKey, NEW_DRAFT_KEY, putDraft } from "./composer-drafts";
 import { type DashboardState, initialState, reduce, type ServerAction } from "./dashboard-state";
 import { applyDictationMessage, dictationDisconnected } from "./dictation";
 import { folderName } from "./labels";
@@ -17,15 +18,14 @@ import { applyPaneMessage, retainMedia, retainPanes, retainTrajectories, sendRes
 import { applyItems } from "./artifact-requests";
 import { DEFAULT_SPLIT_RATIOS, type SplitAxis, type SplitRatios } from "./pane-navigation";
 import {
+	EMPTY_LAYOUT,
 	hashForView,
 	type Layout,
-	layoutAfterResumeAll,
 	layoutAfterStart,
 	type OpenMode,
 	openView,
 	type Page,
 	routeFromHash,
-	viewForSession,
 } from "./routing";
 import { messageOf, pendingStart, type RefusedStart, type StartKind, type StartOp } from "./starts";
 import { adoptPreferences, sendPreferencesThrough, storedNumber, storedPreferences, storeOrRemove } from "./stored-state";
@@ -79,38 +79,40 @@ export interface Dashboard {
 	resize: (axis: SplitAxis, ratio: number) => void;
 	/** Show `page` over the panes, as a new history entry. */
 	navigate: (page: Page) => void;
-	/** What the New session dialog shows, `null` while it is closed. */
-	newSession: NewSessionTarget | null;
-	/** Open the New session dialog on `at`, else in the default directory and no project, clearing a failed start's error; its text stays as it was. */
-	openNewSession: (at?: Partial<Omit<NewSessionTarget, "failed">>) => void;
-	/** Close the New session dialog, keeping its text. */
-	closeNewSession: () => void;
+	/** Where the New conversation draft, which the home shows, starts. */
+	newSession: NewSessionTarget;
+	/** Show the home's New conversation draft on `at`, else in the default directory and no project, clearing a failed start's error; its text stays as it was. */
+	openNewSession: (at?: Partial<Omit<NewSessionTarget, "failed" | "opened">>) => void;
 	/** Forget the error of a failed start of `kind`. */
 	dismissStart: (kind: StartKind) => void;
 	/**
 	 * Start a session; it opens in the focused pane once ready, and a resumed one in the pane of the past session it
 	 * continues. A quick action's session runs in the background, and the page stays where it is. A **Resume all** shows
 	 * each session it resumes live in the pane that shows it. A new session shows as a loading toast while omp starts, and
-	 * when it fails to start, the New session dialog opens again on its draft with the reason.
+	 * when it fails to start, the home's New conversation draft gets its text back with the reason.
 	 */
 	start: (op: StartOp) => void;
 	/** Change stored module `id`'s state, all of `change` or none of it, which shows at once and reaches the server and every other window; settles once the server has handled it, and rejects with the server's error. */
 	changeModule: <I extends StoredModuleId>(id: I, change: ModuleChanges[I]) => Promise<void>;
 	/** Pin or unpin sessions, which shows at once and reaches the server, on the next socket while none is open, and every other window. */
 	changePins: (change: PinChange) => void;
+	/** Archive or unarchive conversations, here at once and on the server. */
+	changeArchived: (change: ArchiveChange) => void;
 	/** Trust the pieces `refused` asks about, then send its start again, which replaces it; rejects with why the trust could not be saved. */
 	trustAndStart: (refused: RefusedStart) => Promise<void>;
 	/** Close the trust dialog of start `reqId`, leaving its error showing. */
 	dismissTrust: (reqId: number) => void;
 }
 
-/** Where the New session dialog's draft starts: its directory, `null` for the default, and the project and the steps of it the session joins. */
+/** Where the New conversation draft starts: its directory, `null` for the default, and the project and the steps of it the session joins. */
 export interface NewSessionTarget {
 	cwd: string | null;
 	projectId: string | null;
 	stepIds: string[];
-	/** The start of this draft that failed, by `reqId`: the dialog shows its reason and opens on its images and picks; `null` for none. */
+	/** The start of this draft that failed, by `reqId`: the draft shows its reason and opens on its images and picks; `null` for none. */
 	failed: number | null;
+	/** Counts the draft's openings; each opens it afresh, on its stored text. */
+	opened: number;
 }
 
 /** Live dashboard state over the server's WebSocket; the panes live in the URL hash. */
@@ -243,7 +245,7 @@ export function useDashboard(): Dashboard {
 						applyPaneMessage(msg);
 						return;
 					case "completions":
-						if (msg.scope.kind === "live") applyPaneMessage({ ...msg, scope: msg.scope });
+						if (msg.scope.kind === "view") applyPaneMessage({ ...msg, scope: msg.scope });
 						else dispatch({ t: "new-session-completions", completions: { reqId: msg.reqId, items: msg.items, error: msg.error } });
 						return;
 					case "started": {
@@ -253,14 +255,11 @@ export function useDashboard(): Dashboard {
 							// A fork's composer opens on the prompt it branched at, or the suggested prompt that forked it, to edit.
 							// It is written before `answer` shows the layout, which mounts the fork's composer.
 							const forkDraft = op.kind === "fork" ? (op.draft ?? (op.point.prefill ? msg.result.prompt : undefined)) : undefined;
-							if (forkDraft) putDraft(liveDraftKey({ kind: "live", instanceId: msg.result.instanceId, agentId: null }), forkDraft);
+							if (forkDraft) putDraft(draftKey(conversationView(msg.result.sessionId)), forkDraft);
 						}
-						answer(msg, start && msg.result.ok ? layoutAfterStart(layoutRef.current, start.op, msg.result.instanceId) : null);
+						answer(msg, start && msg.result.ok ? layoutAfterStart(layoutRef.current, start.op, msg.result.sessionId) : null);
 						return;
 					}
-					case "resumed-all":
-						answer(msg, pendingStart(startsRef.current, msg.reqId) && layoutAfterResumeAll(layoutRef.current, msg.started));
-						return;
 					case "moved":
 						answer(msg, null);
 						return;
@@ -294,6 +293,9 @@ export function useDashboard(): Dashboard {
 					case "pins":
 						dispatch(msg);
 						sendStoredPins(ws);
+						return;
+					case "archived":
+						dispatch(msg);
 						return;
 					case "preferences":
 						// A server that keeps none yet, as after an upgrade, takes what this browser kept; the first page to seed wins.
@@ -332,8 +334,8 @@ export function useDashboard(): Dashboard {
 	const sessionLink = state.cover?.kind === "session" ? state.cover.sessionId : null;
 	useEffect(() => {
 		if (sessionLink === null || !state.listed) return;
-		replace(openView(layoutRef.current, viewForSession(sessionLink, state.hosts), "replace"));
-	}, [sessionLink, state.listed, state.hosts, replace]);
+		replace(openView(layoutRef.current, conversationView(sessionLink), "replace"));
+	}, [sessionLink, state.listed, replace]);
 
 	// Declared before the watch, so a view's data is kept when its transcript arrives.
 	useEffect(() => retainPanes([...state.layout.panes, ...watched]), [watched, state.layout.panes]);
@@ -346,14 +348,16 @@ export function useDashboard(): Dashboard {
 
 	const dismissStart = useCallback((kind: StartKind) => dispatch({ t: "dismiss-start", kind }), []);
 
-	const [newSession, setNewSession] = useState<NewSessionTarget | null>(null);
-	const newSessionRef = useRef(newSession);
-	newSessionRef.current = newSession;
-	const openNewSession = useCallback((at?: Partial<Omit<NewSessionTarget, "failed">>) => {
+	const [newSession, setNewSession] = useState<NewSessionTarget>({ cwd: null, projectId: null, stepIds: [], failed: null, opened: 0 });
+	// The home is the New conversation draft: no page over the panes but Get started's dialog, and no pane.
+	const onHome = (state.cover === null || page?.kind === "get-started") && state.layout.panes.length === 0;
+	const onHomeRef = useRef(onHome);
+	onHomeRef.current = onHome;
+	const openNewSession = useCallback((at?: Partial<Omit<NewSessionTarget, "failed" | "opened">>) => {
 		dispatch({ t: "dismiss-start", kind: "new" });
-		setNewSession({ cwd: at?.cwd ?? null, projectId: at?.projectId ?? null, stepIds: at?.stepIds ?? [], failed: null });
+		setNewSession(prev => ({ cwd: at?.cwd ?? null, projectId: at?.projectId ?? null, stepIds: at?.stepIds ?? [], failed: null, opened: prev.opened + 1 }));
+		if (!onHomeRef.current) dispatch({ t: "panes", command: { kind: "edit", layout: EMPTY_LAYOUT } });
 	}, []);
-	const closeNewSession = useCallback(() => setNewSession(null), []);
 
 	const nextReqId = useRef(0);
 	/** The new sessions still starting, by `reqId`, each with its loading toast; `null` once the trust dialog took over from it. */
@@ -362,7 +366,7 @@ export function useDashboard(): Dashboard {
 		(op: StartOp) => {
 			const reqId = nextReqId.current++;
 			dispatch({ t: "start", reqId, op });
-			// The New session dialog closes as it sends, and omp can take a while to start on a busy computer, so a toast shows it starting.
+			// The New conversation draft empties as it sends, and omp can take a while to start on a busy computer, so a toast shows it starting.
 			if (op.kind === "new") newStarts.current.set(reqId, loadingToast({ title: `Starting a session in ${folderName(op.cwd) ?? op.cwd}` }));
 			request(messageOf(op, reqId)).catch((error: unknown) => dispatch({ t: "start-failed", reqId, error: errorText(error) }));
 		},
@@ -385,16 +389,20 @@ export function useDashboard(): Dashboard {
 				continue;
 			}
 			const op = settled.op;
-			// Another draft took the dialog since: the reason shows in the toast rather than over that draft.
-			if (newSessionRef.current !== null || draftOf(NEW_DRAFT_KEY) !== null) {
+			// Another draft took its place since: the reason shows in the toast rather than over that draft.
+			const taken = draftOf(NEW_DRAFT_KEY) !== null;
+			if (!taken) {
+				putDraft(NEW_DRAFT_KEY, op.prompt);
+				setNewSession(prev => ({ cwd: op.machine === null ? op.cwd : null, projectId: op.projectId, stepIds: op.stepIds, failed: reqId, opened: prev.opened + 1 }));
+			}
+			// Off the home, the toast says why, and the draft waits there with the text.
+			if (taken || !onHomeRef.current) {
 				const text = { title: "Could not start the session", description: settled.error };
 				if (toast === null) toasts(text);
 				else settleToast(toast, text);
 				continue;
 			}
 			if (toast !== null) toasts.dismiss(toast);
-			putDraft(NEW_DRAFT_KEY, op.prompt);
-			setNewSession({ cwd: op.machine === null ? op.cwd : null, projectId: op.projectId, stepIds: op.stepIds, failed: reqId });
 		}
 	}, [state.starts]);
 	const changeModule = useCallback(
@@ -413,6 +421,13 @@ export function useDashboard(): Dashboard {
 		},
 		[write],
 	);
+	const changeArchived = useCallback(
+		(change: ArchiveChange) => {
+			dispatch({ t: "archive", change });
+			void write({ t: "archive", change });
+		},
+		[write],
+	);
 	const dismissTrust = useCallback((reqId: number) => dispatch({ t: "trust-dismiss", reqId }), []);
 	const trustAndStart = useCallback(
 		async ({ op, trust }: RefusedStart) => {
@@ -422,5 +437,5 @@ export function useDashboard(): Dashboard {
 		[start],
 	);
 
-	return { state, page, send, request, end, open, focus, show, close, resize, navigate, newSession, openNewSession, closeNewSession, dismissStart, start, changeModule, changePins, trustAndStart, dismissTrust };
+	return { state, page, send, request, end, open, focus, show, close, resize, navigate, newSession, openNewSession, dismissStart, start, changeModule, changePins, changeArchived, trustAndStart, dismissTrust };
 }

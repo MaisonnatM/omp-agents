@@ -22,8 +22,8 @@ export interface Peer {
 	readonly socket: Socket;
 	/** Send `msg` to the page. */
 	send(msg: ServerMsg): void;
-	/** Send `msg` to the page only while it shows a view of live session `instanceId`. */
-	reply(instanceId: string, msg: ServerMsg): void;
+	/** Send `msg` to the page only while it shows conversation `sessionId` or one of its subagents. */
+	reply(sessionId: string, msg: ServerMsg): void;
 }
 
 /** Runs one message's handler, answering through `peer`. */
@@ -34,9 +34,9 @@ export type Failed = (t: ClientFrame["t"], error: unknown) => void;
 
 type Done = Extract<ServerMsg, { t: "done" }>;
 
-/** A reply a request sent, for a page showing live session `instanceId`, or for the page whatever it shows when `null`. */
+/** A reply a request sent, for a page showing conversation `sessionId`, or for the page whatever it shows when `null`. */
 interface Reply {
-	instanceId: string | null;
+	sessionId: string | null;
 	msg: ServerMsg;
 }
 
@@ -51,15 +51,15 @@ interface PageRecord {
 	expiry: Timer | undefined;
 }
 
-const deliver = (ws: Socket, { instanceId, msg }: Reply): void => {
-	if (instanceId === null || watching(ws, instanceId)) send(ws, msg);
+const deliver = (ws: Socket, { sessionId, msg }: Reply): void => {
+	if (sessionId === null || watching(ws, sessionId)) send(ws, msg);
 };
 
 /** A peer that answers on `ws` alone, for a message the page does not wait on. */
 const untrackedPeer = (ws: Socket): Peer => ({
 	socket: ws,
 	send: msg => send(ws, msg),
-	reply: (instanceId, msg) => deliver(ws, { instanceId, msg }),
+	reply: (sessionId, msg) => deliver(ws, { sessionId, msg }),
 });
 
 export class RequestLedger {
@@ -137,7 +137,7 @@ export class RequestLedger {
 			entry.done = { t: "done", ack: frame.ack, error };
 			if (page.socket) send(page.socket, entry.done);
 		};
-		return this.#run({ socket: ws, send: msg => record({ instanceId: null, msg }), reply: (instanceId, msg) => record({ instanceId, msg }) }, frame).then(
+		return this.#run({ socket: ws, send: msg => record({ sessionId: null, msg }), reply: (sessionId, msg) => record({ sessionId, msg }) }, frame).then(
 			() => settle(null),
 			(error: unknown) => {
 				settle(errorText(error));

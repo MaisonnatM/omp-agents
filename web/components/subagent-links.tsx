@@ -1,7 +1,7 @@
 /** `useSubagentLinks`, where a live view's subagents open and stop, `agentLink`, one subagent's link, and `CancelAgentButton`, the stop button after a running subagent's link. */
 import { IconStopCircle } from "central-icons";
 import { type MouseEvent, useMemo } from "react";
-import type { AgentRow, LiveView, RosterHost, View } from "../../src/shared/sessions";
+import type { AgentRow, RosterHost, View } from "../../src/shared/sessions";
 import { Button } from "@/components/ui/button";
 import { Tooltip } from "@/components/ui/tooltip";
 import { subagentModeOf } from "../labels";
@@ -10,7 +10,7 @@ import { useAction } from "../use-action";
 import { useDashboardActions } from "./dashboard-context";
 import { Spinner } from "./spinner";
 
-type SubagentView = LiveView & { agentId: string };
+type SubagentView = View & { agentId: string };
 
 /**
  * Where a live view's subagents open: the live session the view belongs to, its registered subagents for their
@@ -18,30 +18,33 @@ type SubagentView = LiveView & { agentId: string };
  * `null` in a room the dashboard cannot write to.
  */
 export interface SubagentLinksValue {
+	sessionId: string;
+	/** The omp that runs the session. */
 	instanceId: string;
 	agents: AgentRow[];
 	onOpen: (view: View, mode: OpenMode) => void;
 	onCancel: ((view: SubagentView) => Promise<void>) | null;
 }
 
-/** The links for `view`'s subagents from its session's roster row `host`; `null` for a past view. */
+/** The links for `view`'s subagents from its session's roster row `host`; `null` while no omp runs it. */
 export function useSubagentLinks(view: View, host: RosterHost | null): SubagentLinksValue | null {
 	const { open, request } = useDashboardActions();
-	const instanceId = view.kind === "live" ? view.instanceId : null;
+	const { sessionId } = view;
+	const instanceId = host?.instanceId ?? null;
 	const agents = host?.agents;
 	const writable = host?.control.phase === "live" && !host.control.readOnly;
 	return useMemo(
 		() =>
 			instanceId
-				? { instanceId, agents: agents ?? [], onOpen: open, onCancel: writable ? agent => request({ t: "cancel-agent", view: agent }) : null }
+				? { sessionId, instanceId, agents: agents ?? [], onOpen: open, onCancel: writable ? agent => request({ t: "cancel-agent", view: agent }) : null }
 				: null,
-		[instanceId, agents, open, writable, request],
+		[sessionId, instanceId, agents, open, writable, request],
 	);
 }
 
 /** A link to `agentId`'s view that opens it on a plain click; shift- and middle-clicks keep the link's own new-window behavior. */
 export function agentLink(links: SubagentLinksValue, agentId: string) {
-	const view: SubagentView = { kind: "live", instanceId: links.instanceId, agentId };
+	const view: SubagentView = { sessionId: links.sessionId, agentId };
 	return {
 		view,
 		href: hashForView(view),

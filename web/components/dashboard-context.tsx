@@ -23,8 +23,8 @@ export interface DashboardActions {
 	start: Dashboard["start"];
 	dismissStart: Dashboard["dismissStart"];
 	openNewSession: Dashboard["openNewSession"];
-	closeNewSession: Dashboard["closeNewSession"];
 	changeModule: Dashboard["changeModule"];
+	changeArchived: Dashboard["changeArchived"];
 	/**
 	 * End running session `instanceId`, then move its panes along once the server ended it; a failure shows as a toast.
 	 * Resolves `true` once the server ended it, `false` when it was already ending or could not end.
@@ -56,10 +56,11 @@ export interface DashboardStatus {
 		resume: StartOf<"resume"> | null;
 		quick: StartOf<"quick"> | null;
 		pullRequestNew: StartOf<"pull-request-new"> | null;
-		resumeAll: StartOf<"resume-all"> | null;
 	};
 	/** The live sessions the page asked the server to end, by instance id, with the session each ran, until it answers. */
 	ending: ReadonlyMap<string, string | null>;
+	/** The archived conversations, by session id, which the sidebar leaves out unless a search finds them. */
+	archived: ReadonlySet<string>;
 	/**
 	 * The scope whose pull request entry `App` polls, as `pullRequestsScope` builds it from {@link DashboardStatus.scope}. A component that wants the pull
 	 * requests reads that entry, never another scope's: the unscoped entry asks GitHub about every repository.

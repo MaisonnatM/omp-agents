@@ -1,7 +1,7 @@
 /** The **Review** tab: each screen change a session's reply lists, its before and after screenshots under a wipe line, what it changed, and, for a live session, a quick edit for its composer. */
 import { IconChevronDownSmall, IconCrossMedium } from "central-icons";
 import { type KeyboardEvent, type MouseEvent, useId, useRef, useState } from "react";
-import type { LiveView } from "../../src/shared/sessions";
+import type { View } from "../../src/shared/sessions";
 import { mediaUrl } from "../../src/shared/transcript";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger, MenuRadioGroup, MenuRadioItem } from "@/components/ui/menu";
@@ -9,7 +9,7 @@ import { Tooltip } from "@/components/ui/tooltip";
 import { activityControl } from "../activity";
 import { mediaSrc } from "../api";
 import { type BeforeAfter, changeKey, type Draft, descriptionOf, EMPTY_DRAFT, type Pin, revertPrompt, tweakPrompt } from "../before-after";
-import { appendToComposer, liveDraftKey } from "../composer-drafts";
+import { appendToComposer, draftKey } from "../composer-drafts";
 import { chordLabel } from "../shortcuts";
 import { FIELD, TEXT_AREA } from "./form-field";
 import { toasts } from "./toaster";
@@ -128,11 +128,11 @@ function Wipe({ change, pins, onPin }: { change: BeforeAfter; pins: readonly Pin
 }
 
 /** A live session's quick edit on one change: its editable description, the pin notes, the request, and the buttons that send them to the composer. */
-function ChangeRequest({ change, draft, update, live }: { change: BeforeAfter; draft: Draft; update: (update: (draft: Draft) => Draft) => void; live: LiveView }) {
+function ChangeRequest({ change, draft, update, live }: { change: BeforeAfter; draft: Draft; update: (update: (draft: Draft) => Draft) => void; live: View }) {
 	const id = useId();
 	const prompt = tweakPrompt(change, draft);
 	const toComposer = (text: string) => {
-		appendToComposer(liveDraftKey(live), text);
+		appendToComposer(draftKey(live), text);
 		toasts({ title: "Added to the composer" });
 		update(prev => ({ ...prev, pins: [], ask: "" }));
 	};
@@ -216,7 +216,7 @@ function ChangeRequest({ change, draft, update, live }: { change: BeforeAfter; d
 }
 
 /** One change: the wipe and its description, with the quick edit when the session is live. */
-function ChangeReview({ draftKey, change, live }: { draftKey: string; change: BeforeAfter; live: LiveView | null }) {
+function ChangeReview({ draftKey, change, live }: { draftKey: string; change: BeforeAfter; live: View | null }) {
 	const [draft, update] = useDraft(draftKey);
 	return (
 		<div className="flex flex-col gap-4 p-3">
@@ -234,7 +234,7 @@ function ChangeReview({ draftKey, change, live }: { draftKey: string; change: Be
 }
 
 /** The changes of the session's latest `before-after` list, one at a time, picked from the toolbar once there are two. */
-export function ReviewPanel({ scope, changes, live }: { scope: string; changes: readonly BeforeAfter[]; live: LiveView | null }) {
+export function ReviewPanel({ scope, changes, live }: { scope: string; changes: readonly BeforeAfter[]; live: View | null }) {
 	const [picked, setPicked] = useState<string | null>(null);
 	const change = changes.find(each => changeKey(each) === picked) ?? changes[0]!;
 	const key = changeKey(change);

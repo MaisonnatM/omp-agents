@@ -7,7 +7,7 @@ import type { Server } from "bun";
 import { MEDIA_KEY_PARAM, SOCKET_TOKEN_PREFIX } from "../shared/access";
 import { MACHINE_MEDIA_PATH, machineMediaUrl, remoteId } from "../shared/machines";
 import type { ClientMsg, ServerMsg } from "../shared/protocol";
-import { type LiveView, newSessionRequest } from "../shared/sessions";
+import { type RosterHost, type View, newSessionRequest } from "../shared/sessions";
 import { guardsFor } from "./http";
 import { MachineRelay, remoteMessage, splitWatch } from "./machine-relay";
 import { machineRoutes } from "./machine-routes";
@@ -23,7 +23,10 @@ const LOCAL_TOKEN = "main-token";
 const LOCAL = "127.0.0.1:4317";
 const IMAGE = "/api/image?hash=abc&type=image%2Fpng";
 const PIXELS = "png-bytes";
-const VIEW: LiveView = { kind: "live", instanceId: remoteId("studio", "one"), agentId: null };
+const VIEW: View = { sessionId: "one", agentId: null };
+/** The conversations Studio runs, as its roster rows name them. */
+const STUDIO_ROWS = ["one", "two"].map(sessionId => ({ instanceId: remoteId("studio", sessionId), sessionId, machine: { id: "studio", name: "Studio" } }) as RosterHost);
+const machineOf = (sessionId: string): string | null => (STUDIO_ROWS.some(row => row.sessionId === sessionId) ? "studio" : null);
 const EVIL = "https://evil.example/pixel.png";
 /** A page socket the relay subscribes to topics. */
 const pageSocket = (): Socket => ({ data: {}, subscribe: () => {}, unsubscribe: () => {} }) as unknown as Socket;
@@ -104,9 +107,9 @@ function fakeRemote(build = BUILD) {
 				const frame = JSON.parse(String(data)) as Record<string, unknown>;
 				received.push(frame);
 				if (frame.t === "watch" && Array.isArray(frame.views) && frame.views.length > 0) {
-					const view = { kind: "live", instanceId: "one", agentId: null };
+					const view = { sessionId: "one", agentId: null };
 					// Bad frames first: each must be dropped, and the good one after them still arrive.
-					ws.send(JSON.stringify({ t: "items", view: { kind: "live", instanceId: 5, agentId: null }, reset: true, items: [], removed: [] }));
+					ws.send(JSON.stringify({ t: "items", view: { sessionId: 5, agentId: null }, reset: true, items: [], removed: [] }));
 					ws.send(JSON.stringify({ t: "items", view, reset: "yes", items: [], removed: [] }));
 					ws.send(JSON.stringify({ t: "hello", token: TOKEN }));
 					ws.send(JSON.stringify({ t: "items", view, reset: true, items: [{ id: "u1", kind: "user", text: "hi", images: [IMAGE, "data:image/png;base64,AA", EVIL] }], removed: [] }));
@@ -115,7 +118,7 @@ function fakeRemote(build = BUILD) {
 				if (frame.t === "list-models") ws.send(JSON.stringify({ t: "models", instanceId: frame.instanceId, models: [], error: null }));
 				if (frame.t === "start") {
 					const answer = () => {
-						ws.send(JSON.stringify({ t: "started", reqId: frame.reqId, result: { ok: true, instanceId: "new-1", workspace: frame.cwd ?? "/work", prompt: null } }));
+						ws.send(JSON.stringify({ t: "started", reqId: frame.reqId, result: { ok: true, instanceId: "new-1", sessionId: "new-1", workspace: frame.cwd ?? "/work", prompt: null } }));
 						ws.send(JSON.stringify({ t: "done", ack: frame.ack }));
 						roster(row("new-1"));
 					};
@@ -147,10 +150,11 @@ function setup(url: string, waitMs?: number) {
 	const machines = new Machines(BUILD, () => {}, file, "Laptop", waitMs === undefined ? undefined : { firstMs: 1_000, maxMs: 60_000, waitMs });
 	machinesList.push(machines);
 	const published: { topic: string; msg: ServerMsg }[] = [];
-	const relay = new MachineRelay(machines, (topic, msg) => published.push({ topic, msg }));
-	const replies: { instanceId: string; msg: ServerMsg }[] = [];
+	const links = { link: (id: string) => machines.link(id), links: () => machines.links(), listen: machines.listen.bind(machines), hosts: () => [...machines.hosts(), ...STUDIO_ROWS] };
+	const relay = new MachineRelay(links, (topic, msg) => published.push({ topic, msg }));
+	const replies: { sessionId: string; msg: ServerMsg }[] = [];
 	const sent: ServerMsg[] = [];
-	const peer = { socket: pageSocket(), send: (msg: ServerMsg) => sent.push(msg), reply: (instanceId: string, msg: ServerMsg) => replies.push({ instanceId, msg }) } as unknown as Peer;
+	const peer = { socket: pageSocket(), send: (msg: ServerMsg) => sent.push(msg), reply: (sessionId: string, msg: ServerMsg) => replies.push({ sessionId, msg }) } as unknown as Peer;
 	const media = machineRoutes(guardsFor(4317, LOCAL_TOKEN, new PhoneAccess(join(dir, "phone-access.json"))), machines)[MACHINE_MEDIA_PATH]!.GET!;
 	const fetchMedia = (src: string) => media(new Request(`http://${LOCAL}${src}`, { headers: { host: LOCAL, authorization: `Bearer ${LOCAL_TOKEN}` } }), { timeout: () => {} } as never);
 	machines.start();
@@ -166,15 +170,15 @@ async function until(holds: () => boolean, ms = 2_000): Promise<void> {
 	}
 }
 
-const relayed = (msg: ClientMsg) => remoteMessage(msg)!;
+const relayed = (msg: ClientMsg) => remoteMessage(msg, machineOf)!;
 
-test("opening a remote view relays its subscription bare, and its frames come back checked, prefixed, and to its watchers only", async () => {
+test("opening a remote view relays its subscription, and its frames come back checked, with the machine's images, and to its watchers only", async () => {
 	const remote = fakeRemote();
 	const { machines, relay, peer, published } = setup(remote.url);
 	await until(() => machines.link("studio")?.refusal() === null);
 	relay.watch(peer.socket, { t: "watch", views: [VIEW], trajectories: [], media: [VIEW] });
 	await until(() => published.length >= 2);
-	expect(remote.received.find(frame => frame.t === "watch")).toMatchObject({ views: [{ kind: "live", instanceId: "one", agentId: null }], media: [{ instanceId: "one" }] });
+	expect(remote.received.find(frame => frame.t === "watch")).toMatchObject({ views: [{ sessionId: "one", agentId: null }], media: [{ sessionId: "one" }] });
 	expect(published.map(({ topic }) => topic)).toEqual([viewTopic(viewKey(VIEW)), mediaTopic(viewKey(VIEW))]);
 	const [items, media] = published.map(({ msg }) => msg);
 	expect(items).toMatchObject({ t: "items", view: VIEW, items: [{ images: [machineMediaUrl("studio", IMAGE), "data:image/png;base64,AA"] }] });
@@ -190,38 +194,40 @@ test("a second page opening a view the machine already streams gets it again thr
 	const { machines, relay } = setup(remote.url);
 	await until(() => machines.link("studio")?.refusal() === null);
 	const [first, second] = [pageSocket(), pageSocket()];
-	const other: LiveView = { kind: "live", instanceId: remoteId("studio", "two"), agentId: null };
+	const other: View = { sessionId: "two", agentId: null };
 	relay.watch(first, { t: "watch", views: [VIEW], trajectories: [], media: [] });
 	relay.watch(second, { t: "watch", views: [VIEW, other], trajectories: [], media: [] });
 	await until(() => remote.received.some(frame => frame.t === "resync"));
-	expect(remote.received.filter(frame => frame.t === "resync")).toMatchObject([{ view: { kind: "live", instanceId: "one", agentId: null } }]);
+	expect(remote.received.filter(frame => frame.t === "resync")).toMatchObject([{ view: { sessionId: "one", agentId: null } }]);
 	relay.watch(first, { t: "watch", views: [], trajectories: [], media: [] });
 	await until(() => remote.received.filter(frame => frame.t === "watch").length >= 3);
 	expect(remote.received.filter(frame => frame.t === "watch").map(frame => frame.views)).toEqual([
-		[{ kind: "live", instanceId: "one", agentId: null }],
-		[{ kind: "live", instanceId: "one", agentId: null }, { kind: "live", instanceId: "two", agentId: null }],
-		[{ kind: "live", instanceId: "one", agentId: null }, { kind: "live", instanceId: "two", agentId: null }],
+		[{ sessionId: "one", agentId: null }],
+		[{ sessionId: "one", agentId: null }, { sessionId: "two", agentId: null }],
+		[{ sessionId: "one", agentId: null }, { sessionId: "two", agentId: null }],
 	]);
 });
 
 test("splitWatch keeps this computer's views for Views and hands the machines' to the relay", () => {
-	const local: LiveView = { kind: "live", instanceId: "local-1", agentId: null };
-	expect(splitWatch({ t: "watch", views: [VIEW, local], trajectories: [local], media: [VIEW] })).toEqual({
+	const local: View = { sessionId: "local-1", agentId: null };
+	expect(splitWatch({ t: "watch", views: [VIEW, local], trajectories: [local], media: [VIEW] }, machineOf)).toEqual({
 		local: { t: "watch", views: [local], trajectories: [local], media: [] },
 		remote: { t: "watch", views: [VIEW], trajectories: [], media: [VIEW] },
 	});
 });
 
-test("a prompt reaches the remote with the bare id, a reply goes to the page that asked, and the remote's error is the request's", async () => {
+test("a prompt reaches the machine that runs the conversation, a reply goes to the page that asked, and the remote's error is the request's", async () => {
 	const remote = fakeRemote();
 	const { machines, relay, peer, replies } = setup(remote.url);
 	await until(() => machines.link("studio")?.refusal() === null);
 	await relay.send(peer, relayed({ t: "prompt", view: VIEW, text: "go", images: [], delivery: "steer" }));
-	expect(remote.received.find(frame => frame.t === "prompt")).toMatchObject({ view: { instanceId: "one" }, text: "go" });
-	await relay.send(peer, relayed({ t: "list-models", instanceId: VIEW.instanceId }));
-	expect(replies).toEqual([{ instanceId: VIEW.instanceId, msg: { t: "models", instanceId: VIEW.instanceId, models: [], error: null } }]);
-	await expect(relay.send(peer, relayed({ t: "end", instanceId: VIEW.instanceId }))).rejects.toThrow("Cannot end it");
-	expect(remoteMessage({ t: "list-models", instanceId: "local-1" })).toBeNull();
+	expect(remote.received.find(frame => frame.t === "prompt")).toMatchObject({ view: { sessionId: "one" }, text: "go" });
+	const instanceId = remoteId("studio", "one");
+	await relay.send(peer, relayed({ t: "list-models", instanceId }));
+	expect(replies).toEqual([{ sessionId: "one", msg: { t: "models", instanceId, models: [], error: null } }]);
+	await expect(relay.send(peer, relayed({ t: "end", instanceId }))).rejects.toThrow("Cannot end it");
+	expect(remoteMessage({ t: "list-models", instanceId: "local-1" }, machineOf)).toBeNull();
+	expect(remoteMessage({ t: "prompt", view: { sessionId: "asleep-here", agentId: null }, text: "go", images: [], delivery: "steer" }, machineOf)).toBeNull();
 });
 
 test("a start on a machine reaches it with the machine's own directory, and the page opens the new session under its prefixed id", async () => {
@@ -233,7 +239,7 @@ test("a start on a machine reaches it with the machine's own directory, and the 
 	const start = remote.received.find(frame => frame.t === "start");
 	expect(start).toMatchObject({ kind: "new", cwd: "~/code/app", prompt: "hi", machine: null });
 	expect(start?.reqId).not.toBe(42);
-	expect(sent).toEqual([{ t: "started", reqId: 42, result: { ok: true, instanceId: remoteId("studio", "new-1"), workspace: "~/code/app", prompt: null } }]);
+	expect(sent).toEqual([{ t: "started", reqId: 42, result: { ok: true, instanceId: remoteId("studio", "new-1"), sessionId: "new-1", workspace: "~/code/app", prompt: null } }]);
 });
 
 test("a start the machine answers after the wait fails with a warning, and its late session still reaches the page", async () => {
@@ -242,7 +248,7 @@ test("a start the machine answers after the wait fails with a warning, and its l
 	await until(() => machines.link("studio")?.refusal() === null);
 	await expect(relay.start(peer, { t: "start", reqId: 7, machine: "studio", ...newSessionRequest("~/slow", "hi") }, "studio", 150)).rejects.toThrow("before you try again");
 	await until(() => sent.length > 0);
-	expect(sent).toEqual([{ t: "started", reqId: 7, result: { ok: true, instanceId: remoteId("studio", "new-1"), workspace: "~/slow", prompt: null } }]);
+	expect(sent).toEqual([{ t: "started", reqId: 7, result: { ok: true, instanceId: remoteId("studio", "new-1"), sessionId: "new-1", workspace: "~/slow", prompt: null } }]);
 });
 
 test("a tool's start on a machine answers with the new session's prefixed id, and its omp session id once the machine lists it", async () => {
@@ -250,7 +256,7 @@ test("a tool's start on a machine answers with the new session's prefixed id, an
 	const { machines, relay } = setup(remote.url);
 	await until(() => machines.link("studio")?.refusal() === null);
 	const result = await relay.startOn("studio", newSessionRequest("C:\\code\\app", "Reply ok"));
-	expect(result).toEqual({ ok: true, instanceId: remoteId("studio", "new-1"), workspace: "C:\\code\\app", prompt: null });
+	expect(result).toEqual({ ok: true, instanceId: remoteId("studio", "new-1"), sessionId: "new-1", workspace: "C:\\code\\app", prompt: null });
 	expect(JSON.stringify(result)).not.toContain(TOKEN);
 	expect(JSON.stringify(result)).not.toContain(MEDIA_KEY);
 	expect(remote.received.find(frame => frame.t === "start")).toMatchObject({ kind: "new", cwd: "C:\\code\\app", machine: null });
@@ -264,12 +270,12 @@ test("a tool's message reaches a machine's running session bare, resumes there o
 	remote.roster(row("one"));
 	await until(() => machines.hosts().length === 1);
 	expect(await relay.promptOn("session-one", "go", "followUp")).toEqual({ sessionId: "session-one", machine: "Studio" });
-	expect(remote.received.find(frame => frame.t === "prompt")).toMatchObject({ view: { kind: "live", instanceId: "one", agentId: null }, text: "go", delivery: "followUp" });
+	expect(remote.received.find(frame => frame.t === "prompt")).toMatchObject({ view: { sessionId: "session-one", agentId: null }, text: "go", delivery: "followUp" });
 	remote.roster();
 	await until(() => machines.hosts().length === 0);
 	expect(await relay.promptOn("session-one", "again", "steer")).toEqual({ sessionId: "session-one", machine: "Studio" });
 	expect(remote.received.find(frame => frame.t === "start")).toMatchObject({ kind: "resume", sessionId: "session-one", machine: null });
-	expect(remote.received.filter(frame => frame.t === "prompt").at(-1)).toMatchObject({ view: { instanceId: "new-1" }, text: "again", delivery: "steer" });
+	expect(remote.received.filter(frame => frame.t === "prompt").at(-1)).toMatchObject({ view: { sessionId: "session-one" }, text: "again", delivery: "steer" });
 	expect(await relay.promptOn("local-session", "hi", "followUp")).toBeNull();
 });
 

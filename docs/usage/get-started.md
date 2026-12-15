@@ -2,7 +2,7 @@
 
 **Get started** walks you through setup one step per screen, in a dialog over the dashboard.
 It opens by itself on an empty home when you have not connected a model provider and started a session yet.
-It never opens by itself over an open conversation, the **New session** dialog, or a page you chose.
+It never opens by itself over an open conversation or a page you chose.
 A computer with a connected provider and any live or past session goes straight to the ordinary home.
 Open it any time with Cmd+K (Ctrl+K), **Get started**, or the `#get-started` link.
 
@@ -38,7 +38,7 @@ Leaving for Settings or a session and coming back returns to the same step on th
    **Install GitHub CLI** opens [its download page](https://cli.github.com) if `gh` is missing, then copy `gh auth login` and run it in a terminal.
    pstack comes with the starter kit: while it is missing or its skills are not linked, **Go to Starter kit** opens step 3 to install the kit.
 5. **First session** is required.
-   Each suggested task opens the new-session draft with its prompt; **New session** opens a blank one.
+   Each suggested task opens the new-session draft with its prompt; **New conversation** opens a blank one.
    Pick a workspace and send the prompt: leaving an unsent draft does not complete this step.
    Any live or past session, in any workspace, counts.
 
@@ -50,5 +50,5 @@ Checks update while setup is visible and when you return to the window; **Check 
 
 **Skip setup** hides the bubble and automatic setup on this origin/computer, not on your other computers or through Settings sync.
 **Finish setup** on the last step does the same once you have a session.
-The ordinary empty home offers **New session** and **Get started**, and still shows registry errors.
+The ordinary home shows the New conversation draft, with a small **Get started** link under its composer, and still shows registry errors.
 Explicitly opening **Get started** works even after dismissal or after both required steps are done.

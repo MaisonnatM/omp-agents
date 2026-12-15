@@ -1,5 +1,5 @@
-/** The Notifications page: pull request, Slack, provider, stopped-session, and update notices, with its tabs, **Filter**, **Display**, and search, each drawn from its {@link presentNotice} projection. */
-import { IconArrowLoopDownLeft, IconArrowsRepeatRightLeft, IconBell, IconBubbleText, IconCalendarClock4, IconCheckmark1, IconCircleX, IconCrossMedium, IconDoubleCheckmark1, IconExclamationCircle, IconEyeOpen, IconFlag1, IconGauge, IconLayersTwo, IconMerged, IconSparklesTwo, IconArrowRotateClockwise, IconUser, IconWallet1 } from "central-icons";
+/** The notification bell's panel: pull request, Slack, provider, stopped-session, and update notices, with its tabs, **Filter**, **Display**, and search, each drawn from its {@link presentNotice} projection. */
+import { IconArrowsRepeatRightLeft, IconBell, IconBubbleText, IconCalendarClock4, IconCheckmark1, IconCircleX, IconCrossMedium, IconDoubleCheckmark1, IconExclamationCircle, IconEyeOpen, IconFlag1, IconGauge, IconLayersTwo, IconMerged, IconSparklesTwo, IconArrowRotateClockwise, IconUser, IconWallet1 } from "central-icons";
 import type { IconComponent } from "@/lib/icon-context";
 import { type ReactNode, useRef, useState } from "react";
 import { errorText } from "../../src/json";
@@ -9,7 +9,6 @@ import type { Notice } from "../../src/shared/notices";
 import type { ClientMsg } from "../../src/shared/protocol";
 import { toasts } from "./toaster";
 import { Button } from "@/components/ui/button";
-import { PageFrame } from "./list-page";
 import { Tooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { activityControl } from "../activity";
@@ -193,7 +192,7 @@ function NoticeMerge({ pr, onMerged }: { pr: PullRequestSummary; onMerged: () =>
 	);
 }
 
-/** A notice's button: **Update**, the quick action that makes a pull request's move, **Merge**, or **Continue all**; `onDone` runs once it acted. */
+/** A notice's button: **Update**, the quick action that makes a pull request's move, or **Merge**; `onDone` runs once it acted. */
 function NoticeAction({ id, action, send, onDone }: { id: string; action: Action; send: Send; onDone: () => void }) {
 	const { start } = useDashboardActions();
 	const { connected, starts } = useDashboardStatus();
@@ -239,25 +238,6 @@ function NoticeAction({ id, action, send, onDone }: { id: string; action: Action
 					}}
 				>
 					{QUICK_ACTIONS[action.action].label}
-				</Button>
-			);
-		}
-		case "continue-all": {
-			const resuming = starts.resumeAll?.phase === "starting";
-			return (
-				<Button
-					variant="secondary"
-					size="compact"
-					leadingIcon={IconArrowLoopDownLeft}
-					loading={resuming}
-					disabled={!connected || resuming}
-					onClick={() => {
-						start({ kind: "resume-all", sessionIds: action.sessionIds });
-						read();
-						onDone();
-					}}
-				>
-					Continue all
 				</Button>
 			);
 		}
@@ -326,10 +306,10 @@ function NoticeRow({ notice, send, onChange }: { notice: Notice; send: Send; onC
 }
 
 /**
- * The Notifications page: how many notices are unread, its bar, and the list of them grouped as **Display** says, unread
- * first. Marking read and clearing show at once, over the server's list, until the server took them or refused.
+ * The notification bell's panel: how many notices are unread, its bar, and the list of them grouped as **Display** says,
+ * unread first. Marking read and clearing show at once, over the server's list, until the server took them or refused.
  */
-export function NotificationsPage({ notices: served }: { notices: Notice[] }) {
+export function NotificationsPanel({ notices: served }: { notices: Notice[] }) {
 	const { send, request } = useDashboardActions();
 	const { connected } = useDashboardStatus();
 	const [changes, setChanges] = useState<ReadonlyMap<string, NoticeOp>>(new Map());
@@ -380,7 +360,7 @@ export function NotificationsPage({ notices: served }: { notices: Notice[] }) {
 			);
 		}
 		return (
-			<div className="flex flex-col items-center gap-2 px-6 py-16 text-center">
+			<div className="flex flex-col items-center gap-2 px-6 py-10 text-center">
 				<IconBell className="size-5 text-muted-foreground" />
 				<p className="text-sm font-medium">You're all caught up</p>
 				<p className="max-w-sm text-xs text-muted-foreground">Pull requests that wait on you, Slack messages for you, providers that stop serving, and updates land here.</p>
@@ -388,17 +368,23 @@ export function NotificationsPage({ notices: served }: { notices: Notice[] }) {
 		);
 	};
 	return (
-		<PageFrame
-			title="Notifications"
-			meta={unreadCount === 0 ? "All read" : `${unreadCount} unread`}
-			actions={
-				<>
-					<span {...activityControl("notices.search")}>
-						<SearchField label="Search notifications" placeholder="Search" query={query} onQuery={setQuery} className="w-36" />
-					</span>
-					<Button {...activityControl("notices.read-all")} variant="ghost" size="compact" leadingIcon={IconDoubleCheckmark1} disabled={!connected || shownUnread.length === 0} onClick={() => change(shownUnread.map(({ notice }) => notice.id), "read")}>
-						Mark all as read
-					</Button>
+		<div className="flex max-h-[min(40rem,75svh)] w-[26rem] max-w-[calc(100vw-2rem)] flex-col">
+			<div className="flex shrink-0 items-center gap-2 px-3 pt-2.5 pb-1.5">
+				<h2 className="text-sm font-medium">Notifications</h2>
+				<span className="text-xs text-muted-foreground tabular-nums">{unreadCount === 0 ? "All read" : `${unreadCount} unread`}</span>
+				<div className="ml-auto flex items-center gap-0.5">
+					<Tooltip content="Mark all as read">
+						<Button
+							{...activityControl("notices.read-all")}
+							variant="ghost"
+							size="icon-compact"
+							aria-label="Mark all as read"
+							disabled={!connected || shownUnread.length === 0}
+							onClick={() => change(shownUnread.map(({ notice }) => notice.id), "read")}
+						>
+							<IconDoubleCheckmark1 />
+						</Button>
+					</Tooltip>
 					<Button
 						{...activityControl("notices.clear-all")}
 						variant="ghost"
@@ -409,10 +395,12 @@ export function NotificationsPage({ notices: served }: { notices: Notice[] }) {
 					>
 						{clearAll.isArmed("clear") ? `Clear ${shown.length}?` : "Clear all"}
 					</Button>
-				</>
-			}
-		>
-			<div className="mx-auto flex w-full max-w-3xl flex-col px-4 pb-8">
+				</div>
+			</div>
+			<span {...activityControl("notices.search")} className="block shrink-0 px-3">
+				<SearchField label="Search notifications" placeholder="Search" query={query} onQuery={setQuery} />
+			</span>
+			<div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-1 pb-2">
 				<ListFilterBar
 					tabs={<ViewTabs views={NOTICE_VIEWS} labelOf={view => VIEW_LABELS[view]} picked={filter.view} control="notices.view" onPick={view => set({ view })} />}
 					fields={fields}
@@ -424,7 +412,7 @@ export function NotificationsPage({ notices: served }: { notices: Notice[] }) {
 							<GroupingSubmenu groupings={GROUPINGS} labels={GROUPING_LABELS} value={display.grouping} control="notices.display.grouping" onValue={grouping => setDisplay({ ...display, grouping })} />
 						</DisplayButton>
 					}
-					className="sticky top-0 z-10 bg-background py-2"
+					className="sticky top-0 z-10 bg-popover px-2 py-2"
 				/>
 				<div ref={listRef} tabIndex={-1} className="outline-none focus-visible:ring-2 focus-visible:ring-ring">
 					{shown.length === 0
@@ -441,6 +429,6 @@ export function NotificationsPage({ notices: served }: { notices: Notice[] }) {
 							))}
 				</div>
 			</div>
-		</PageFrame>
+		</div>
 	);
 }

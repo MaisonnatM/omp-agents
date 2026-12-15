@@ -616,9 +616,9 @@ describe("DashboardSession action failures", () => {
 		const sessions = new LiveSessions(() => {});
 		sessions.add(session, null);
 		const sent: ServerMsg[] = [];
-		const view = { kind: "live", instanceId: "inst-1", agentId: null } as const;
+		const view = { sessionId: "session-1", agentId: null } as const;
 		const ws = fromPartial<Socket>({
-			data: { views: new Map([["live:inst-1:", view]]), media: new Map(), trajectories: new Map(), pageId: "prompt-page" },
+			data: { views: new Map([["session-1:", view]]), media: new Map(), trajectories: new Map(), pageId: "prompt-page" },
 			send: (raw: string) => { sent.push(JSON.parse(raw)); return 1; },
 		});
 		const failures: string[] = [];
@@ -636,7 +636,7 @@ describe("DashboardSession action failures", () => {
 			{ t: "done", ack: 2, error: "A ! command takes no images." },
 		]);
 		const notes = sent.flatMap(msg => msg.t === "items" ? msg.items : []);
-		expect(notes).toMatchObject([{ kind: "notice", level: "error", text: "Could not prepare prompt: A ! command takes no images." }]);
+		expect(notes).toMatchObject([{ kind: "notice", level: "error", text: "Could not send the message: A ! command takes no images." }]);
 		expect(failures).toEqual(["provider refused", "A ! command takes no images."]);
 	});
 
@@ -665,7 +665,7 @@ describe("DashboardSession action failures", () => {
 		} as SocketEnv), (_t, error) => failures.push(errorText(error)));
 		ledger.open(ws);
 		await ledger.handle(ws, { t: "resume", frames: [] });
-		await ledger.handle(ws, { t: "interrupt", reqId: 1, ack: 1, floor: 1, view: { kind: "live", instanceId: "inst-1", agentId: null } });
+		await ledger.handle(ws, { t: "interrupt", reqId: 1, ack: 1, floor: 1, view: { sessionId: "session-1", agentId: null } });
 		await ledger.handle(ws, { t: "end", instanceId: "inst-1", ack: 2, floor: 1 });
 		expect(failures).toEqual(["abort unavailable", "stop unavailable"]);
 		expect(sent).toEqual([

@@ -8,7 +8,7 @@ import type { IconComponent } from "@/lib/icon-context";
 import { type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import type { ControlId } from "../../src/shared/activity";
 import { type BrowserPorts, isTypingTarget, PREVIEW_PARTITION, SCREEN_SIZES, type ScreenChoice, screenChoice, screenOf } from "../../src/shared/desktop-bridge";
-import type { LiveView } from "../../src/shared/sessions";
+import type { View } from "../../src/shared/sessions";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger, MenuItem } from "@/components/ui/menu";
 import { Tooltip } from "@/components/ui/tooltip";
@@ -139,7 +139,7 @@ function ToolButton({ label, control, shortcut, pressed, onClick, children }: {
  * session runs a turn, after which the frames check what it changed.
  */
 export function BrowserCanvas({ view, sessionId, ports, address, screen, working, onClose }: {
-	view: LiveView;
+	view: View;
 	sessionId: string;
 	ports: BrowserPorts;
 	address: string;

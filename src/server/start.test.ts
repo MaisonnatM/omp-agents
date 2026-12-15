@@ -52,7 +52,7 @@ test("a Claude Code or Codex session neither resumes nor forks, before any omp s
 		watcherOf: () => null,
 	});
 	expect(await start({ kind: "resume", sessionId: "c1" })).toMatchObject({ ok: false, error: expect.stringContaining("read-only") });
-	expect(await start({ kind: "fork", view: { kind: "past", sessionId: "x1" }, entryId: "e1" })).toMatchObject({ ok: false, error: expect.stringContaining("read-only") });
+	expect(await start({ kind: "fork", view: { sessionId: "x1", agentId: null }, entryId: "e1" })).toMatchObject({ ok: false, error: expect.stringContaining("read-only") });
 });
 
 test("a private session does not fork, before any omp starts, since its copy would outlive it", async () => {
@@ -78,7 +78,7 @@ test("a private session does not fork, before any omp starts, since its copy wou
 		privateSessions: new PrivateSessions({ root, unpin: () => {} }),
 		watcherOf: () => null,
 	});
-	const view = { kind: "live", instanceId: "i1", agentId: null } as const;
+	const view = { sessionId: "i1", agentId: null } as const;
 	expect(await start({ kind: "fork", view, entryId: "e1" })).toMatchObject({ ok: false, error: expect.stringContaining("private session") });
 });
 
@@ -301,7 +301,7 @@ test("a pull request fix finds the session running on it first, else the watcher
 		const owner = hearingSession("owner", dir, heard);
 		sessions.add(owner, pr7);
 		expect(await start.ownersOf(fix(7))).toEqual(["s-owner"]);
-		expect(await start.followUp(owner, fix(7))).toEqual({ ok: true, instanceId: "owner", workspace: dir, prompt: null });
+		expect(await start.followUp(owner, fix(7))).toEqual({ ok: true, instanceId: "owner", sessionId: "s-owner", workspace: dir, prompt: null });
 		expect(heard).toEqual(["owner followUp Fix CI"]);
 	} finally {
 		rmSync(dir, { recursive: true, force: true });
@@ -449,7 +449,7 @@ test("resuming a saved session on a pull request claims the same task and refuse
 		expect(await start({ kind: "resume", sessionId: "saved" })).toMatchObject({
 			ok: false,
 			error: expect.stringContaining("pr:acme/app#7 is already claimed by"),
-			owner: { here: true, instanceId: "already-working", sessionName: null, cwdDisplay: displayPath(dir) },
+			owner: { here: true, instanceId: "already-working", sessionId: null, sessionName: null, cwdDisplay: displayPath(dir) },
 		});
 		expect(resume).not.toHaveBeenCalled();
 		sessions.releaseTask("already-working");

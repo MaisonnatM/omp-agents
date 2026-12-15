@@ -26,7 +26,7 @@ function setup(reply: (request: UserRequest) => UserAnswer, projects: Project[] 
 		start: async request => {
 			if (request.prompt === "fail") return { ok: false, error: "The directory does not exist." } as never;
 			started.push(request);
-			return { ok: true, instanceId: `n${started.length}`, workspace: request.cwd, prompt: null };
+			return { ok: true, instanceId: `n${started.length}`, sessionId: `n${started.length}`, workspace: request.cwd, prompt: null };
 		},
 		projects: () => list,
 		running: () => new Set(running),
@@ -34,7 +34,7 @@ function setup(reply: (request: UserRequest) => UserAnswer, projects: Project[] 
 		startOn: async (machineId, request) => {
 			if (request.prompt === "fail") throw new Error("Windows is offline");
 			startedOn.push([machineId, request]);
-			return { ok: true, instanceId: `${machineId}~r${startedOn.length}`, workspace: request.cwd, prompt: null };
+			return { ok: true, instanceId: `${machineId}~r${startedOn.length}`, sessionId: `r${startedOn.length}`, workspace: request.cwd, prompt: null };
 		},
 		sessionIdOn: async instanceId => `s-${instanceId}`,
 		apply: change => void joined.push(change),

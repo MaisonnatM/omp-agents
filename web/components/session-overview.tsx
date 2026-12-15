@@ -21,10 +21,10 @@ interface SessionOverviewProps {
 
 /** Each section shows as soon as it has something to list; before any has, the tab says it is reading, and once the server has sent the lists and none has, that there is nothing yet. */
 export function SessionOverview({ view, working, links, session }: SessionOverviewProps) {
-	const nodes = links ? subagentTree(links.agents, view.kind === "live" ? view.agentId : null) : [];
+	const nodes = links ? subagentTree(links.agents, view.agentId) : [];
 	const { changes, loaded } = useChanges(view, session);
 	// The jobs are the main agent's, so a subagent's view leaves them out.
-	const jobs = useJobs(view.kind === "live" && view.agentId === null ? view.instanceId : "");
+	const jobs = useJobs(view.agentId === null ? (links?.instanceId ?? "") : "");
 	if (jobs.length === 0 && nodes.length === 0 && changes.files.length + changes.media.length + changes.sources.length === 0) {
 		if (!loaded)
 			return (
