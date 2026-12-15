@@ -250,7 +250,7 @@ function WorkspaceFilter({ workspaces, workspace, onWorkspace }: WorkspaceFilter
 	return (
 		<div className="px-2 pt-2">
 			<Select value={workspace ?? ALL_WORKSPACES} onValueChange={next => next !== null && onWorkspace(next === ALL_WORKSPACES ? null : next)}>
-				<SelectTrigger aria-label="Show conversations from" className="h-6 max-w-full gap-1 border-transparent bg-transparent text-xs font-medium text-muted-foreground hover:bg-accent hover:text-foreground data-open:text-foreground">
+				<SelectTrigger aria-label="Show conversations from" className="h-6 max-w-full gap-1 border-transparent bg-transparent pl-[7px] text-xs font-medium text-muted-foreground hover:bg-accent hover:text-foreground data-open:text-foreground">
 					<span className="truncate">{picked ? workspaceName(picked.cwdDisplay) : "All workspaces"}</span>
 				</SelectTrigger>
 				<SelectContent alignItemWithTrigger={false}>
