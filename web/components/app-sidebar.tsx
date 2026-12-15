@@ -83,7 +83,13 @@ export const AppSidebar = memo(function AppSidebar({
 				<NotificationsBell notices={notices} unread={unreadNotices} open={noticesOpen} onOpenChange={onNoticesOpen} />
 			</div>
 			{!connected && <p className="mx-3 mb-1 rounded-md bg-destructive/10 px-3 py-1.5 text-xs text-destructive-foreground">Lost the dashboard server. Retrying…</p>}
-			<SidebarActions onNewConversation={() => openNewSession()} tabs={tabs} current={row} onTab={onTab} />
+			<SidebarActions
+				onNewConversation={() => openNewSession()}
+				tabs={tabs}
+				current={row}
+				counts={{ inbox: { count: inboxCount, says: count => (count === 1 ? "1 needs you" : `${count} need you`) } }}
+				onTab={onTab}
+			/>
 			{/* The overlay scrollbar draws over the list, so a native one never takes width from the rows when the list grows or the pointer enters. */}
 			<SidebarContent viewportClassName="[scrollbar-width:none] [scrollbar-gutter:stable]">
 				<Roster
@@ -106,7 +112,6 @@ export const AppSidebar = memo(function AppSidebar({
 			<SidebarNav
 				tabs={tabs}
 				current={row}
-				counts={{ inbox: { count: inboxCount, says: count => (count === 1 ? "1 needs you" : `${count} need you`) } }}
 				list={list}
 				onTab={onTab}
 				settingsRoute={settings}

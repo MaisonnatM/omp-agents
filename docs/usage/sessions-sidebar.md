@@ -3,9 +3,9 @@
 - The sidebar's foot shows how much quota is left on each plan account, one full-width row with a bar per account.
 - The sidebar runs the window's height on the window's background, and the page and the session details sidebar sit beside it as rounded panels.
   Its top row, 48 px tall at the default font size as the header's tabs beside it are, holds the button that hides the sidebar; under it a row holds the omp mark and, at its right, **Search** (Cmd+K), which opens the command menu, and the notification bell with the unread count, whose popover lists the notices; see [Notifications](notifications.md).
-- As in ChatGPT and Claude, the sidebar's top holds **New conversation** (Cmd+N), which shows the New conversation draft in the main pane, then **Board** and **Routines**.
-- The other pages sit at the sidebar's foot: the **More** group, which holds **Inbox** with its count, then **Pull requests** and the other tabs in the order Settings › Preferences gives them, and **Modules**, whose popover lists the modules' tabs; **Settings** sits under it.
-  Click **More** to fold or unfold it; its rows open above it, so **More** stays where you clicked; it starts folded, the app keeps the choice, and folded it shows the Inbox's count at its right.
+- As in ChatGPT and Claude, the sidebar's top holds **New conversation** (Cmd+N), which shows the New conversation draft in the main pane, then **Inbox** with its count at its right, **Board**, and **Routines**.
+- The other pages sit at the sidebar's foot: the **More** group, which holds **Pull requests** and the other tabs, the modules' among them, such as **Calendar** and **Sport**, each its own row with its icon, in the order Settings › Preferences gives them; **Settings** sits under it.
+  Click **More** to fold or unfold it; its rows open above it, so **More** stays where you clicked; it starts folded, and the app keeps the choice.
   A row opens its page, and the open page's row stays highlighted while that page's own list, such as the Sport days or the Settings sections, shows in a column at the page's left.
   Drag the column's right edge to widen or narrow it, or double-click the edge to reset it; every page's list keeps that width in this browser.
   On a phone, where the sidebar floats over the page, that list shows above **More** instead.
