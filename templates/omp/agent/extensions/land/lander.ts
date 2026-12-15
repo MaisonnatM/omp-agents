@@ -4,7 +4,7 @@
 // again from the new tip. Each landing owns its worktree, so concurrent landings share nothing but the remote, unless
 // the target's land.json sets `queue`: then the landings of that repository on this computer run one at a time.
 // The checks wait for the machine to calm down first, and so does a check run again after it ran out of time.
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { availableParallelism, homedir, loadavg, tmpdir } from "node:os";
 import { basename, delimiter, dirname, join } from "node:path";
@@ -290,8 +290,31 @@ export function program(file: string, env: NodeJS.ProcessEnv, platform: NodeJS.P
 }
 
 /**
- * Runs `file args` in its own process group, keeping the output's tail; `limits` stops it, and the whole group, when it
- * falls silent or runs too long. Windows has no process groups, so there `taskkill /T` stops the process's whole tree.
+ * The processes under `root`, children first listed after their parent. `bun test --parallel` starts each worker in its
+ * own process group, so killing the check's group alone leaves the workers running, adopted by launchd.
+ */
+function descendants(root: number): number[] {
+	let table: string;
+	try {
+		table = execFileSync("ps", ["-Ao", "pid=,ppid="], { encoding: "utf8" });
+	} catch {
+		return [];
+	}
+	const children = new Map<number, number[]>();
+	for (const row of table.split("\n")) {
+		const [pid, ppid] = row.trim().split(/\s+/).map(Number);
+		if (!pid || ppid === undefined) continue;
+		children.set(ppid, [...(children.get(ppid) ?? []), pid]);
+	}
+	const found: number[] = [];
+	for (let i = -1; i < found.length; i++) for (const pid of children.get(i < 0 ? root : found[i]!) ?? []) found.push(pid);
+	return found;
+}
+
+/**
+ * Runs `file args` in its own process group, keeping the output's tail; `limits` stops it, its group, and every process
+ * under it in groups of their own, when it falls silent or runs too long. Windows has no process groups, so there
+ * `taskkill /T` stops the process's whole tree.
  */
 function run(file: string, args: string[], cwd: string, env: NodeJS.ProcessEnv, limits?: Limits, signal?: AbortSignal): Promise<Run> {
 	return new Promise(done => {
@@ -312,10 +335,20 @@ function run(file: string, args: string[], cwd: string, env: NodeJS.ProcessEnv, 
 				spawn("taskkill", ["/T", "/F", "/PID", String(child.pid)], { stdio: "ignore", windowsHide: true }).on("error", () => {});
 				return;
 			}
-			try {
-				process.kill(-child.pid!, "SIGKILL");
-			} catch {
-				// The group already exited between the timer firing and the kill.
+			const under = descendants(child.pid!);
+			for (const group of [child.pid!, ...under]) {
+				try {
+					process.kill(-group, "SIGKILL");
+				} catch {
+					// Not a group leader, or the group already exited between the timer firing and the kill.
+				}
+			}
+			for (const pid of under) {
+				try {
+					process.kill(pid, "SIGKILL");
+				} catch {
+					// Already gone with its group.
+				}
 			}
 		};
 		let silence: ReturnType<typeof setTimeout> | undefined;
