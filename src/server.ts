@@ -6,7 +6,7 @@ import { errorText } from "./json";
 import { ompVersion } from "./omp/install";
 import { adoptLegacyApiCredits } from "./omp/providers";
 import { displayPath, programStatusTokenFile, tokenFile } from "./paths";
-import { HOSTNAME, listeningLine, portFromEnv, RESTART_EXIT, restartingLine } from "./server/address";
+import { CANNOT_RESTART, HOSTNAME, listeningLine, portFromEnv, RESTART_EXIT, restartingLine } from "./server/address";
 import { loadToken } from "./server/auth";
 import { Dashboard } from "./server/dashboard";
 import { Machines } from "./server/machines";
@@ -164,7 +164,7 @@ function shutdown(): Promise<void> {
 			// The owner lock stays: it names this pid and port, which the new server keeps, so no other server takes over the routines meanwhile.
 			execve(process.execPath, [process.execPath, ...process.argv.slice(1)], process.env);
 		} catch (err) {
-			console.error(`omp-agents: cannot restart: ${errorText(err)}`);
+			console.error(`${CANNOT_RESTART}${errorText(err)}`);
 			process.exit(1);
 		}
 	})();
