@@ -93,12 +93,7 @@ function RunsTab({ routine, selected, now, onSelect }: { routine: Routine; selec
 	if (!selected) return <p className="text-sm text-muted-foreground">No runs yet. Run now starts one.</p>;
 	return (
 		<div className="space-y-5">
-			<section aria-label="Picked run" className="rounded-lg border border-border bg-muted/30">
-				<div className="flex items-center gap-2.5 px-2 py-2">
-					<RunIcon run={selected} />
-					<span className="min-w-0 flex-1 truncate text-sm font-medium">{runWords(selected)}</span>
-					<RunFacts run={selected} now={now} />
-				</div>
+			<section aria-label="Picked run" className="rounded-lg border border-border bg-muted/30 pt-3 empty:hidden">
 				<RunReport key={selected.at} run={selected} routine={routine} />
 			</section>
 			{runs.length > 1 && (
