@@ -29,21 +29,27 @@ describe("pullRequestActions", () => {
 		...fields,
 	});
 
-	test("an own open PR offers each action whose problem it has, then the thermonuclear review, in registry order", () => {
+	test("an own open PR offers each action whose problem it has, then babysitting and the thermonuclear review, in registry order", () => {
 		const broken = { checks: "failing", conflicts: true, unresolved: { count: 2, exact: true, bots: 0 } } as const;
-		expect(pullRequestActions(pr(broken))).toEqual(["fix-ci-and-conflicts", "fix-ci", "resolve-conflicts", "address-comments", "thermonuclear-review"]);
-		expect(pullRequestActions(pr({ checks: "failing" }))).toEqual(["fix-ci", "thermonuclear-review"]);
-		expect(pullRequestActions(pr({ conflicts: true }))).toEqual(["resolve-conflicts", "thermonuclear-review"]);
+		expect(pullRequestActions(pr(broken))).toEqual(["fix-ci-and-conflicts", "fix-ci", "resolve-conflicts", "address-comments", "babysit", "thermonuclear-review"]);
+		expect(pullRequestActions(pr({ checks: "failing" }))).toEqual(["fix-ci", "babysit", "thermonuclear-review"]);
+		expect(pullRequestActions(pr({ conflicts: true }))).toEqual(["resolve-conflicts", "babysit", "thermonuclear-review"]);
 		expect(pullRequestActions(pr({ ...broken, state: "merged" }))).toEqual([]);
 	});
 
-	test("an own PR with nothing to fix, draft or open, offers only the thermonuclear review", () => {
-		expect(pullRequestActions(pr({}))).toEqual(["thermonuclear-review"]);
-		expect(pullRequestActions(pr({ state: "draft" }))).toEqual(["thermonuclear-review"]);
+	test("an own draft offers ship, an own live PR babysitting until merged, never both", () => {
+		expect(pullRequestActions(pr({}))).toEqual(["babysit", "thermonuclear-review"]);
+		expect(pullRequestActions(pr({ state: "draft" }))).toEqual(["ship", "thermonuclear-review"]);
+	});
+
+	test("babysitting watches the PR until it is ready, and merges it", () => {
+		const prompt = PULL_REQUEST_ACTIONS.babysit.prompt(pr({}));
+		expect(prompt).toContain('watch_pull_request({url:"https://github.com/acme/webapp/pull/1", ready:true})');
+		expect(prompt).toContain("gh pr merge 1 -R acme/webapp");
 	});
 
 	test("requested changes alone are enough to address comments", () => {
-		expect(pullRequestActions(pr({ review: "changes-requested" }))).toEqual(["address-comments", "thermonuclear-review"]);
+		expect(pullRequestActions(pr({ review: "changes-requested" }))).toEqual(["address-comments", "babysit", "thermonuclear-review"]);
 	});
 
 	test("a PR to review offers the reviews only, whatever its checks", () => {

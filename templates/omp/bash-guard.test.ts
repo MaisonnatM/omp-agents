@@ -286,7 +286,7 @@ describe("script edits", () => {
 	});
 
 	test("blocks a loop that edits one literal file", () => {
-		expect(checkBash(`for f in src/a.ts; do sed -i '' 's/a/b/' "$f"; done`, "/tmp")?.reason).toContain(`\`${resolve("/tmp/src/a.ts")}\``);
+		expect(checkBash(`for f in src/a.ts; do sed -i '' 's/a/b/' "$f"; done`, "/tmp")?.reason).toContain(`\`${resolve("/tmp", "src/a.ts")}\``);
 		expect(checkBash(`for f in /tmp/a.ts src/b.ts; do sed -i '' 's/a/b/' "$f"; done`, "/tmp")?.reason).toContain("`edit` tool");
 	});
 

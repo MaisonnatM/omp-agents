@@ -5,7 +5,7 @@
 import { type PullRequestSummary, pullRequestUrl } from "./shared/github";
 import { REVIEW_DRAFT_TOOL } from "./shared/review-drafts";
 
-export type PullRequestActionId = "fix-ci-and-conflicts" | "fix-ci" | "resolve-conflicts" | "address-comments" | "review" | "thermonuclear-review";
+export type PullRequestActionId = "fix-ci-and-conflicts" | "fix-ci" | "resolve-conflicts" | "address-comments" | "ship" | "babysit" | "review" | "thermonuclear-review";
 
 /** An action that starts a session on a `Subject`, such as a pull request. */
 export interface QuickAction<Subject> {
@@ -98,6 +98,24 @@ export const PULL_REQUEST_ACTIONS: Record<PullRequestActionId, QuickAction<PullR
 			const has = [threads, requested].filter(clause => clause !== null).join(" and ");
 			return `${pullRequestContext(pr)} It has ${has}. ${ON_BRANCH} Sort each thread and review by its author: a bot's (a \`Bot\` account or a \`[bot]\` login), or a person's. ${shipWork(pr, "reply_needed", "fix_comments")} For each person's thread or review, draft a reply and show the drafts to the user through \`ask\`; commit nothing for them and post nothing until the user approves, then do what they approved. When a person requested changes, once the replies they approved are posted and any change they approved is pushed, re-request their review with \`gh pr edit ${pr.number} -R ${pr.owner}/${pr.repo} --add-reviewer <login>\`. For the bots' threads, fix what is right, commit and push, then reply to each with what you changed or why you did not change it, and resolve the threads you fixed. ${END_WHEN_DONE}`;
 		},
+		branch: pr => pr.head,
+		reachesOwner: true,
+	},
+	ship: {
+		label: "Ship",
+		description: "Have the session that owns the draft, else a new one, run the /ship workflow on it from the stage it reached",
+		applies: pr => pr.role === "author" && pr.state === "draft",
+		prompt: pr =>
+			`${pullRequestContext(pr)} Run the /ship workflow on it. ${ON_BRANCH} Read \`skill://ship\`, call \`ship_stage({repo:"${pr.owner}/${pr.repo}", pr:${pr.number}})\` to read where its run stands, and resume from the stage it names rather than repeating finished work. Work through each remaining stage with \`ship_stage\`, its reviews and ready gate included, and stop where ship waits on the user, such as before putting the PR live.`,
+		branch: pr => pr.head,
+		reachesOwner: true,
+	},
+	babysit: {
+		label: "Babysit until merged",
+		description: "Have the session that owns the pull request, else a new one, watch it, fix what breaks, and merge it once it is approved and green",
+		applies: pr => pr.role === "author" && pr.state === "open",
+		prompt: pr =>
+			`${pullRequestContext(pr)} Babysit it until it merges. ${ON_BRANCH} Call \`watch_pull_request({url:"${pullRequestUrl(pr)}", ready:true})\` and end your turn: the dashboard wakes you when its checks fail, a review thread or a change request arrives, it is approved with passing checks, or it merges or closes. On each wake, read what it needs with \`ship_stage({repo:"${pr.owner}/${pr.repo}", pr:${pr.number}})\`, and before each kind of work call \`ship_stage\` with its stage: \`rebase\` to rebase onto ${baseOf(pr)} and resolve its conflicts (${CONFLICT_STEPS}), \`fix_ci\` to fix failing checks from their logs ${checkLogs(pr)}, rerunning a flaky or unrelated one instead of changing code, \`fix_comments\` to fix the bots' threads and reply on each, and \`reply_needed\` to draft replies to a person's threads or review, shown to the user through \`ask\`, posting only what they approve. Run the project's checks, push (\`--force-with-lease\` after a rebase), call \`ship_stage({stage:"live"})\`, and end your turn again. Once it is approved and its checks pass, merge it with \`gh pr merge ${pr.number} -R ${pr.owner}/${pr.repo}\` and a merge method the repository allows, call \`ship_stage({stage:"merged"})\`, then end this session with the \`end_session\` tool and give your final reply. If it closes unmerged, or a failure needs the user, leave the session open and say what.`,
 		branch: pr => pr.head,
 		reachesOwner: true,
 	},
