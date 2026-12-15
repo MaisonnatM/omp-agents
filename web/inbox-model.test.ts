@@ -173,7 +173,7 @@ describe("program items", () => {
 });
 
 test("a paired machine's session lives under its machine's name, before its workspace", () => {
-	const remote = fromPartial<RosterHost>({ ...host("studio~one", "idle"), workspace: null, machine: { id: "studio", name: "Studio Mac", lastSeenAt: null, os: null } });
+	const remote = fromPartial<RosterHost>({ ...host("studio~one", "idle"), workspace: null, machine: { id: "studio", name: "Studio Mac", lastSeenAt: null } });
 	expect(placeOf({ kind: "session", key: "k", host: remote, wait: { kind: "turn" }, since: 0 } as InboxItem)).toBe("Studio Mac · webapp");
 	expect(placeOf({ kind: "session", key: "k", host: { ...remote, machine: null }, wait: { kind: "turn" }, since: 0 } as InboxItem)).toBe("webapp");
 });

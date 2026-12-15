@@ -90,10 +90,12 @@ import type {
 } from "./module-types/processes";
 import type { HtmlFormDataModule, HtmlFormModule, RpcClientModule, RpcFrameModule, UtilsModule } from "./module-types/rpc";
 import type {
+	ExitDiagnosticsModule,
 	ListingModule,
 	LoaderModule,
 	ModelTokenizerModule,
 	SessionContextModule,
+	SessionEntriesModule,
 	SessionPathsModule,
 	StorageModule,
 	TokenizerModule,
@@ -202,6 +204,7 @@ export const loader = await load<LoaderModule>(join(srcDir, "session", "session-
 	loadEntriesFromFile: "function",
 	visitEntriesFromFileStream: "function",
 });
+export const sessionEntries = await load<SessionEntriesModule>(join(srcDir, "session", "session-entries.ts"), { resolveSessionLeafId: "function" });
 export const sessionPaths = await load<SessionPathsModule>(join(srcDir, "session", "session-paths.ts"), { sessionDirForCwd: "function" });
 export const sessionManager = await load<{
 	SessionManager: {
@@ -213,6 +216,9 @@ export const sessionContext = await load<SessionContextModule>(join(srcDir, "ses
 export const tokenizer = await load<TokenizerModule>(join(dirname(packageDir), "pi-agent-core", "src", "tokenizer.ts"), { Tokenizer: "function" });
 export const modelTokenizer = await load<ModelTokenizerModule>(join(dirname(packageDir), "pi-catalog", "src", "model-tokenizer.ts"), {
 	resolveModelTokenizer: "function",
+});
+export const exitDiagnostics = await load<ExitDiagnosticsModule>(join(srcDir, "session", "exit-diagnostics.ts"), {
+	createInterruptedTurnAbortMessage: "function",
 });
 export const dirs = await load<DirsModule>(join(utilsSrc, "dirs.ts"), {
 	getSessionsDir: "function",

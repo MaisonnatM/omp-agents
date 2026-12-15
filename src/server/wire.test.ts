@@ -10,7 +10,7 @@ import type { ReviewDraftEdit } from "../shared/review-drafts";
 import { MAX_QUEUED_STACK, parseAccountOrder, parseClientMsg, parseIntegrationTarget, parseMcpServerAdd, parseMergeQueueChange, parseProcessStop, parsePromptDocument, parsePullRequestAttachment, parsePullRequestCheckout, parsePullRequestEdit, parsePullRequestFilesQuery, parsePullRequestQuery, parsePullRequestRebase, parsePullRequestViewedEdit, parseRepoQuery, parseReviewDraftEdit, parseReviewDraftPost, parseSlackClient, parseTrustChange, parseWorkspaceChange } from "./wire";
 
 const msg = (value: unknown): ClientFrame | null => parseClientMsg(JSON.stringify(value))?.ok ?? null;
-const live = { sessionId: "i1", agentId: null };
+const live = { kind: "live", instanceId: "i1", agentId: null };
 
 describe("parseClientMsg", () => {
 	test("rejects text that is not a JSON object", () => {
@@ -60,24 +60,25 @@ describe("parseClientMsg", () => {
 	});
 
 	test("watch takes only well-formed views, trajectories, and media views, and one bad view rejects the whole set", () => {
-		expect(msg({ t: "watch", views: [live, { sessionId: "s1", agentId: null }], trajectories: [{ sessionId: "s1", agentId: null }], media: [live] })).toEqual({
+		expect(msg({ t: "watch", views: [live, { kind: "past", sessionId: "s1" }], trajectories: [{ kind: "past", sessionId: "s1" }], media: [live] })).toEqual({
 			t: "watch",
-			views: [{ sessionId: "i1", agentId: null }, { sessionId: "s1", agentId: null }],
-			trajectories: [{ sessionId: "s1", agentId: null }],
-			media: [{ sessionId: "i1", agentId: null }],
+			views: [{ kind: "live", instanceId: "i1", agentId: null }, { kind: "past", sessionId: "s1" }],
+			trajectories: [{ kind: "past", sessionId: "s1" }],
+			media: [{ kind: "live", instanceId: "i1", agentId: null }],
 		});
-		expect(msg({ t: "watch", views: [live] })).toEqual({ t: "watch", views: [{ sessionId: "i1", agentId: null }], trajectories: [], media: [] });
-		expect(msg({ t: "watch", views: [live, { sessionId: 7, agentId: null }], trajectories: [] })).toBeNull();
+		expect(msg({ t: "watch", views: [live] })).toEqual({ t: "watch", views: [{ kind: "live", instanceId: "i1", agentId: null }], trajectories: [], media: [] });
+		expect(msg({ t: "watch", views: [live, { kind: "live", instanceId: 7, agentId: null }], trajectories: [] })).toBeNull();
 		expect(msg({ t: "watch", views: [live], trajectories: [{ kind: "live", instanceId: "i1" }] })).toBeNull();
 		expect(msg({ t: "watch", views: [live], trajectories: "all" })).toBeNull();
 		expect(msg({ t: "watch", views: [live], trajectories: [], media: "all" })).toBeNull();
 		expect(msg({ t: "watch", views: "all", trajectories: [] })).toBeNull();
 	});
 
-	test("prompt needs a view, non-blank text or images, and a known delivery", () => {
+	test("prompt needs a live view, non-blank text or images, and a known delivery", () => {
 		expect(msg({ t: "prompt", view: live, text: "go", delivery: "followUp" })).toMatchObject({ t: "prompt", images: [], delivery: "followUp" });
 		expect(msg({ t: "prompt", view: live, text: "  ", delivery: "steer" })).toBeNull();
 		expect(msg({ t: "prompt", view: live, text: "go", delivery: "later" })).toBeNull();
+		expect(msg({ t: "prompt", view: { kind: "past", sessionId: "s1" }, text: "go", delivery: "steer" })).toBeNull();
 	});
 
 	test("session controls require a string instance id and their typed payload", () => {
@@ -210,14 +211,6 @@ describe("parseClientMsg", () => {
 		expect(change({ op: "pin", sessionIds: "s1" })).toBeNull();
 	});
 
-	test("archive takes session ids to archive or unarchive, and refuses a pin's op", () => {
-		const change = (value: unknown) => msg({ t: "archive", change: value });
-		expect(change({ op: "archive", sessionIds: ["s1"] })).toEqual({ t: "archive", change: { op: "archive", sessionIds: ["s1"] } });
-		expect(change({ op: "unarchive", sessionIds: ["s1"] })).toEqual({ t: "archive", change: { op: "unarchive", sessionIds: ["s1"] } });
-		expect(change({ op: "pin", sessionIds: ["s1"] })).toBeNull();
-		expect(change({ op: "archive", sessionIds: [] })).toBeNull();
-	});
-
 	test("preference sets a portable key to a string or null, or seeds strings and drops a key that is not portable, and refuses any other key or value", () => {
 		const change = (value: unknown) => msg({ t: "preference", change: value });
 		expect(change({ op: "set", key: "omp-agents.theme", value: "dark", extra: 1 })).toEqual({ t: "preference", change: { op: "set", key: "omp-agents.theme", value: "dark" } });
@@ -243,10 +236,10 @@ describe("parseClientMsg", () => {
 	});
 
 	test("cancel-agent needs a live view of a subagent, not of the session", () => {
-		const agent = { sessionId: "i1", agentId: "Worker" } as const;
+		const agent = { kind: "live", instanceId: "i1", agentId: "Worker" } as const;
 		expect(msg({ t: "cancel-agent", view: agent })).toEqual({ t: "cancel-agent", view: agent });
 		expect(msg({ t: "cancel-agent", view: live })).toBeNull();
-		expect(msg({ t: "cancel-agent", view: { sessionId: "s1", agentId: null } })).toBeNull();
+		expect(msg({ t: "cancel-agent", view: { kind: "past", sessionId: "s1" } })).toBeNull();
 	});
 
 	test("dequeue, promote, interrupt, and complete take counters, known queues, and in-range cursors only", () => {
@@ -255,6 +248,7 @@ describe("parseClientMsg", () => {
 		expect(msg({ t: "dequeue", reqId: 1.5, view: live, queue: "followUp", text: "later" })).toBeNull();
 		expect(msg({ t: "dequeue", reqId: 1, view: live, queue: "other", text: "x" })).toBeNull();
 		expect(msg({ t: "promote", view: live, text: "later" })).toMatchObject({ t: "promote", text: "later" });
+		expect(msg({ t: "promote", view: { kind: "past", sessionId: "s1" }, text: "later" })).toBeNull();
 		expect(msg({ t: "interrupt", reqId: 2, view: live })).toMatchObject({ t: "interrupt", reqId: 2 });
 		expect(msg({ t: "interrupt", reqId: -2, view: live })).toBeNull();
 
@@ -286,12 +280,12 @@ describe("parseClientMsg", () => {
 			reviewDraft: true,
 		});
 		expect(msg({ t: "start", reqId: 4, kind: "new", cwd: "~/code", prompt: "hi" })).toMatchObject({ reviewDraft: false });
-		expect(msg({ t: "start", reqId: 5, kind: "fork", view: { sessionId: "s1", agentId: null }, entryId: "e1" })).toEqual({
+		expect(msg({ t: "start", reqId: 5, kind: "fork", view: { kind: "past", sessionId: "s1" }, entryId: "e1" })).toEqual({
 			t: "start",
 			reqId: 5,
 			machine: null,
 			kind: "fork",
-			view: { sessionId: "s1", agentId: null },
+			view: { kind: "past", sessionId: "s1" },
 			entryId: "e1",
 		});
 		expect(msg({ t: "start", reqId: 6, kind: "resume", sessionId: "s1" })).toEqual({ t: "start", reqId: 6, machine: null, kind: "resume", sessionId: "s1" });

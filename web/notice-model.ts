@@ -26,16 +26,18 @@ export type NoticeFace =
 
 /**
  * A notice's button: **Update** (`updating` while the update runs, and `ready` when it may run: before the update, and again after it failed), **Merge**,
- * which merges after a confirmation, or the quick action that makes a pull request's move.
+ * which merges after a confirmation, the quick action that makes a pull request's move, or **Continue all**, which
+ * resumes `sessionIds` and sends `continue` to each.
  */
 export type NoticeAction =
 	| { kind: "none" }
 	| { kind: "update"; updating: boolean; ready: boolean }
 	| { kind: "merge"; pr: PullRequestSummary }
-	| { kind: "quick"; pr: PullRequestSummary; action: PullRequestActionId; cwd: string };
+	| { kind: "quick"; pr: PullRequestSummary; action: PullRequestActionId; cwd: string }
+	| { kind: "continue-all"; sessionIds: string[] };
 
 /**
- * How a notice toasts. News toasts once while fresh and opens its link, staying `duration` ms
+ * How a notice toasts. News toasts once while fresh and opens its link, or acts as **Continue all**, staying `duration` ms
  * (`Infinity` until dismissed). An update toasts until dismissed and follows its status; `dismissedElsewhere` closes it once
  * another tab saw it before it ran.
  */
@@ -145,12 +147,13 @@ export function presentNotice(notice: Notice, now: number): NoticePresentation {
 			return {
 				...NEWS,
 				source: "sessions",
-				headline: count === 1 ? "1 conversation stopped mid-turn" : `${count} conversations stopped mid-turn`,
-				// Named as the sidebar names a conversation.
+				headline: count === 1 ? "1 session stopped mid-turn" : `${count} sessions stopped mid-turn`,
+				// Named as the sidebar names a past session.
 				preview: notice.sessions.map(({ title, cwdDisplay }) => title ?? (cwdDisplay === null ? undefined : folderName(cwdDisplay)) ?? "Untitled session").join(" · "),
-				// The first conversation it names, where you see how far its turn got and continue it.
+				// The first session it names, where you see how far its turn got before you continue it.
 				link: first ? { href: hashForSession(first.sessionId), external: false } : null,
 				face: { kind: "warning" },
+				action: { kind: "continue-all", sessionIds: notice.sessions.map(({ sessionId }) => sessionId) },
 				// It comes at the server's start, which you may not watch.
 				toast: { kind: "news", duration: Infinity },
 			};

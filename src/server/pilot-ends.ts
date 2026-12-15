@@ -20,7 +20,7 @@ export interface PilotEndsDeps {
 	sessionIdOf(instanceId: string): string | undefined;
 	/** The project list as saved now, which says which session is a project's Pilot. */
 	projects(): ProjectList;
-	/** The running sessions' ids, here and on the computers in Settings › Machines. */
+	/** The running sessions' ids. */
 	running(): ReadonlySet<string>;
 	/** The title of running session `sessionId`, `null` when it has none or does not run. */
 	titleOf(sessionId: string): string | null;
@@ -31,7 +31,6 @@ export interface PilotEndsDeps {
 	/**
 	 * Ends running session `sessionId` as **End session** does: its project's Pilot the cause when `projectId` names the
 	 * project, else the user, at whose request another session ended it; `false` when this server does not run it.
-	 * A session on another computer ends there, and throws why when that computer cannot take the end.
 	 */
 	end(sessionId: string, projectId: string | null): Promise<boolean>;
 	/** Applies a project change and writes it now. */
@@ -89,8 +88,7 @@ export class PilotEnds {
 		return Promise.all(
 			[...new Set(ids)].map(async id => {
 				if (!steps.has(id)) return `- ${id}: not ended: it is not a running step session of project "${project.name}".`;
-				const refused = await this.#refusal(id, project.id);
-				if (refused !== null) return `- ${id}: not ended: ${refused}.`;
+				if (!(await this.#deps.end(id, project.id))) return `- ${id}: not ended: this dashboard does not run it.`;
 				const logged = this.#deps.apply({ op: "log", projectId: project.id, at: new Date(this.#deps.now()).toISOString(), sessionId: self, text: `The Pilot ended session ${id}.` });
 				return `- ${id}: ended; any step it left undone is free again.${logged ? "" : " The project log refused the line about it."}`;
 			}),
@@ -109,19 +107,10 @@ export class PilotEnds {
 				const title = this.#deps.titleOf(id)?.toLowerCase();
 				const named = prompts.some(prompt => prompt.includes(id.slice(0, ID_SHOWN).toLowerCase()) || (title !== undefined && prompt.includes(title)));
 				if (!named && this.#rootOf(id) !== family) return `- ${id}: not ended: the user named it in none of this session's recent prompts, and it is no copy of this conversation; ask the user to end it in the dashboard.`;
-				const refused = await this.#refusal(id, null);
-				return refused === null ? `- ${id}: ended.` : `- ${id}: not ended: ${refused}.`;
+				if (!(await this.#deps.end(id, null))) return `- ${id}: not ended: this dashboard does not run it.`;
+				return `- ${id}: ended.`;
 			}),
 		);
-	}
-
-	/** Ends session `id` for `projectId`'s Pilot or the user; why it did not end, `null` once it did. */
-	async #refusal(id: string, projectId: string | null): Promise<string | null> {
-		try {
-			return (await this.#deps.end(id, projectId)) ? null : "this dashboard does not run it";
-		} catch (err) {
-			return err instanceof Error ? err.message : String(err);
-		}
 	}
 
 	/** The session that session `sessionId`'s chain of forks starts from: itself when it forks none. */

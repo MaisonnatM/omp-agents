@@ -6,6 +6,7 @@ import { createPortal } from "react-dom";
 import { Button } from "@/components/ui/button";
 import { useRegionHeight } from "@/hooks/use-region-height";
 import { useSecond } from "../use-minute";
+import { usePhoneWidth } from "../use-phone-width";
 import { Spinner } from "./spinner";
 
 /**
@@ -90,15 +91,15 @@ export function UnderToasts({ children }: { children: ReactNode }) {
 const stackRoom = (height: number | null): string => (height ? `${height + 8}px` : "0px");
 
 /**
- * The page's newest toast, at the top right under the page's header, where it covers neither the home's question nor
- * its composer, with its source over it when it has one; the next one waits under it, and every notice also stays in
- * the sidebar's notification bell. Every toast
+ * Every toast of the page, stacked at the top center, each under its source when it has one; on a phone, where a
+ * second toast would bury the page, only the newest, clear of the header, and the next one waits under it. Every toast
  * gets a round close button on its corner, shown on hover or focus, and always on a touch screen. What
  * {@link UnderToasts} draws sits in the bottom-right corner; on a phone it sits below the toast, measuring it. While a
  * modal dialog is open the toasts hide, since UI SDK keeps them above every popup and they would cover its top. While
  * the Browser's Studio is open they sit over its stage, below its header and the stage's own bar of buttons.
  */
 export function Toaster() {
+	const phone = usePhoneWidth();
 	const [regionRef, regionHeight] = useRegionHeight();
 	const placeCorner = useCallback((element: HTMLElement | null) => setCorner(element), []);
 	return (
@@ -107,9 +108,9 @@ export function Toaster() {
 				ref={regionRef}
 				toaster={toasts}
 				side="top"
-				align="end"
-				maxVisible={1}
-				className="top-[max(calc(var(--page-header-height)+3rem),calc(env(safe-area-inset-top)+0.75rem))] right-4 w-96 max-w-[calc(100vw-2rem)] max-phone:right-2 *:flex *:flex-col *:gap-2 max-phone:top-[max(calc(var(--page-header-height)+0.5rem),calc(env(safe-area-inset-top)+2.75rem))] max-phone:max-w-[calc(100vw-1rem)] [body:has([data-studio])_&]:top-[calc(var(--title-bar-height)+5.75rem)] [body:has([role=dialog][aria-modal=true])_&]:invisible"
+				align="center"
+				maxVisible={phone ? 1 : undefined}
+				className="top-[max(calc(var(--page-header-height)+0.5rem),calc(env(safe-area-inset-top)+0.75rem))] left-1/2 w-96 max-w-[calc(100vw-2rem)] -translate-x-1/2 *:flex *:flex-col *:gap-2 max-phone:top-[max(calc(var(--page-header-height)+0.5rem),calc(env(safe-area-inset-top)+2.75rem))] max-phone:max-w-[calc(100vw-1rem)] [body:has([data-studio])_&]:top-[calc(var(--title-bar-height)+5.75rem)] [body:has([role=dialog][aria-modal=true])_&]:invisible"
 			>
 				{toast => <ToastCard toast={toast} />}
 			</ToastRegion>

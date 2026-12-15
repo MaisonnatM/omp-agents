@@ -33,8 +33,8 @@ describe("threadsByReply", () => {
 
 	test("each reply of the session holds its threads, their replies all told, their latest activity, and opens its newest thread", () => {
 		const byReply = threadsByReply(threads, "p");
-		expect(byReply.get("a1")).toEqual({ count: 2, replies: 3, lastActivityAt: 100, open: { sessionId: "t2", agentId: null } });
-		expect(byReply.get("a2")).toEqual({ count: 1, replies: 0, lastActivityAt: null, open: { sessionId: "t3", agentId: null } });
+		expect(byReply.get("a1")).toEqual({ count: 2, replies: 3, lastActivityAt: 100, open: { kind: "past", sessionId: "t2" } });
+		expect(byReply.get("a2")).toEqual({ count: 1, replies: 0, lastActivityAt: null, open: { kind: "live", instanceId: "i3", agentId: null } });
 		expect(byReply.size).toBe(2);
 	});
 
@@ -46,7 +46,7 @@ describe("threadsByReply", () => {
 		const before = threadsByReply(threads, "p");
 		const after = threadsByReply(threads.with(2, thread("t3", "p", "a2", 1, 300, "i3")), "p", before);
 		expect(after.get("a1")).toBe(before.get("a1")!);
-		expect(after.get("a2")).toEqual({ count: 1, replies: 1, lastActivityAt: 300, open: { sessionId: "t3", agentId: null } });
+		expect(after.get("a2")).toEqual({ count: 1, replies: 1, lastActivityAt: 300, open: { kind: "live", instanceId: "i3", agentId: null } });
 	});
 });
 

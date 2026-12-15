@@ -1,10 +1,10 @@
 import { describe, expect, test } from "bun:test";
-import type { AgentRow, RosterHost, View } from "../src/shared/sessions";
+import type { AgentRow, LiveView, RosterHost, View } from "../src/shared/sessions";
 import { type DashboardState, initialState, reduce } from "./dashboard-state";
 import type { PaneCommand } from "./pane-navigation";
-import { hashForLayout, layoutAfterStart, routeFromHash } from "./routing";
+import { hashForLayout, layoutAfterResumeAll, layoutAfterStart, routeFromHash } from "./routing";
 
-function host(instanceId: string, sessionId = instanceId, agents: AgentRow[] = []): RosterHost {
+function host(instanceId: string, sessionId = `session-${instanceId}`, agents: AgentRow[] = []): RosterHost {
 	return {
 		instanceId, sessionId, agents, source: "dashboard", cwd: "/work", cwdDisplay: "/work", pid: 1,
 		sessionName: null, model: null, thinkingLevel: null, context: null, startedAt: 0, status: "idle",
@@ -15,7 +15,8 @@ function host(instanceId: string, sessionId = instanceId, agents: AgentRow[] = [
 	};
 }
 
-const live = (sessionId: string, agentId: string | null = null): View => ({ sessionId, agentId });
+const live = (instanceId: string, agentId: string | null = null): LiveView => ({ kind: "live", instanceId, agentId });
+const past = (sessionId: string): View => ({ kind: "past", sessionId });
 const worker = (status: AgentRow["status"] = "idle"): AgentRow => ({ id: "worker", kind: "task", parentId: null, status, activity: null, model: null, startedAt: null, endedAt: null, canMessage: true, queue: { steering: [], followUp: [] } });
 
 function roster(state: DashboardState, hosts: RosterHost[]): DashboardState {
@@ -116,34 +117,42 @@ describe("session selection and split memory", () => {
 		expect(hashForLayout(select(away, live("b")).layout)).toBe("#b");
 	});
 
-	test("a conversation whose omp ended keeps its split, and a new omp for it changes nothing", () => {
+	test("an ended root resolves as past even before the past-list update, then resumes in its new instance", () => {
 		let state = select(setup(), live("c"));
 		state = roster(state, [host("b"), host("c")]);
-		state = select(state, live("a"));
-		expect(hashForLayout(state.layout)).toBe("#a,b");
+		state = select(state, past("session-a"));
+		expect(hashForLayout(state.layout)).toBe("#past/session-a,b");
 		state = select(state, live("c"));
-		state = roster(state, [host("resumed", "a"), host("b"), host("c")]);
-		expect(observe(select(state, live("b")))).toEqual({ hash: "#a,b@1", ratios: { columns: 0.62, rows: 0.37 } });
+		state = roster(state, [host("resumed", "session-a"), host("b"), host("c")]);
+		expect(observe(select(state, live("b")))).toEqual({ hash: "#resumed,b@1", ratios: { columns: 0.62, rows: 0.37 } });
+	});
+
+	test("a split remembers the conversation each pane showed when the page left it, not the one it opened with", () => {
+		let state = setup();
+		state = roster(state, [host("a", "new-session"), host("b"), host("c")]);
+		state = select(state, live("c"));
+		expect(hashForLayout(select(state, live("a")).layout)).toBe("#a,b");
+		expect(hashForLayout(select(state, past("session-a")).layout)).toBe("#past/session-a");
 	});
 
 	test("an expired subagent invalidates the whole group instead of resurrecting its raw view", () => {
-		let state = setup("#a/worker,b", [host("a", "a", [worker()]), host("b"), host("c")]);
+		let state = setup("#a/worker,b", [host("a", "session-a", [worker()]), host("b"), host("c")]);
 		state = select(state, live("c"));
 		state = roster(state, [host("a"), host("b"), host("c")]);
 		expect(hashForLayout(select(state, live("b")).layout)).toBe("#b");
 	});
 
 	test("a plain click on a visible pane focuses it even when its remembered split can no longer be restored", () => {
-		let state = select(select(setup("#a/worker,b", [host("a", "a", [worker()]), host("b"), host("c")]), live("c")), live("b"));
+		let state = select(select(setup("#a/worker,b", [host("a", "session-a", [worker()]), host("b"), host("c")]), live("c")), live("b"));
 		expect(hashForLayout(state.layout)).toBe("#a/worker,b@1");
 		state = roster(state, [host("a"), host("b"), host("c")]);
 		expect(hashForLayout(select(state, live("a", "worker")).layout)).toBe("#a/worker,b");
 	});
 
-	test("a subagent pane follows its conversation into a new omp", () => {
-		let state = select(setup("#a/worker,b", [host("a", "a", [worker("running")]), host("b"), host("c")]), live("c"));
-		state = roster(state, [host("new-a", "a", [worker("running")]), host("b"), host("c")]);
-		expect(hashForLayout(select(state, live("b")).layout)).toBe("#a/worker,b@1");
+	test("a resumed source resolves its subagent against the current instance", () => {
+		let state = select(setup("#a/worker,b", [host("a", "session-a", [worker("running")]), host("b"), host("c")]), live("c"));
+		state = roster(state, [host("new-a", "session-a", [worker("running")]), host("b"), host("c")]);
+		expect(hashForLayout(select(state, live("b")).layout)).toBe("#new-a/worker,b@1");
 	});
 });
 
@@ -198,18 +207,18 @@ describe("explicit history and startup", () => {
 	});
 
 	test("an initial saved-session split can be remembered before a roster arrives", () => {
-		const state = initialState(routeFromHash("#one,two@1;max"), { columns: 0.64, rows: 0.39 });
-		const away = select(state, live("three"));
-		expect(hashForLayout(away.layout)).toBe("#three");
-		expect(observe(select(away, live("two")))).toEqual({ hash: "#one,two@1", ratios: { columns: 0.64, rows: 0.39 } });
+		const state = initialState(routeFromHash("#past/one,past/two@1;max"), { columns: 0.64, rows: 0.39 });
+		const away = select(state, past("three"));
+		expect(hashForLayout(away.layout)).toBe("#past/three");
+		expect(observe(select(away, past("two")))).toEqual({ hash: "#past/one,past/two@1", ratios: { columns: 0.64, rows: 0.39 } });
 	});
 
-	test("a split left before the roster lists every pane's omp is still remembered", () => {
+	test("a split left before every live pane's session is known is not remembered", () => {
 		let state = initialState(routeFromHash("#a,b@1;max"), { columns: 0.62, rows: 0.37 });
 		state = roster(state, [host("a")]);
 		expect(hashForLayout(state.layout)).toBe("#a,b@1;max");
 		const abandoned = select(state, live("c"));
-		expect(hashForLayout(select(roster(abandoned, [host("a"), host("b"), host("c")]), live("a")).layout)).toBe("#a,b");
+		expect(hashForLayout(select(roster(abandoned, [host("a"), host("b"), host("c")]), live("a")).layout)).toBe("#a");
 		state = roster(state, [host("a"), host("b"), host("c")]);
 		expect(hashForLayout(select(select(state, live("c")), live("b")).layout)).toBe("#a,b@1");
 	});
@@ -226,6 +235,14 @@ describe("explicit history and startup", () => {
 		expect(hashForLayout(select(state, live("b")).layout)).toBe("#b");
 	});
 
+	test("resuming all changes only the past panes and keeps their source group's geometry", () => {
+		let state = setup("#past/session-a,b@1");
+		const next = layoutAfterResumeAll(state.layout, [{ sessionId: "session-a", instanceId: "resumed" }]);
+		if (!next) throw new Error("The past pane must resume");
+		state = command(state, { kind: "edit", layout: next });
+		state = roster(state, [host("resumed", "session-a"), host("b"), host("c")]);
+		expect(observe(select(select(state, live("c")), live("b")))).toEqual({ hash: "#resumed,b@1", ratios: { columns: 0.62, rows: 0.37 } });
+	});
 });
 
 describe("ending sessions", () => {
@@ -238,11 +255,11 @@ describe("ending sessions", () => {
 	});
 
 	test("a successful end forgets roots and subagents after their roster source disappears", () => {
-		let state = select(setup("#a/worker,b", [host("a", "a", [worker()]), host("b"), host("c")]), live("c"));
+		let state = select(setup("#a/worker,b", [host("a", "session-a", [worker()]), host("b"), host("c")]), live("c"));
 		state = reduce(state, { t: "end", instanceId: "a" });
 		state = roster(state, [host("b"), host("c")]);
 		state = reduce(state, { t: "end-success", instanceId: "a", listed: ["a", "b", "c"] });
-		state = roster(state, [host("a", "a", [worker()]), host("b"), host("c")]);
+		state = roster(state, [host("a", "session-a", [worker()]), host("b"), host("c")]);
 		expect(hashForLayout(select(state, live("b")).layout)).toBe("#b");
 		expect(hashForLayout(select(state, live("a", "worker")).layout)).toBe("#a/worker");
 	});
@@ -253,6 +270,6 @@ describe("ending sessions", () => {
 		state = reduce(state, { t: "end-success", instanceId: "b", listed: ["a", "b", "c", "d"] });
 		expect(hashForLayout(state.layout)).toBe("#a");
 		expect(hashForLayout(select(select(state, live("d")), live("a")).layout)).toBe("#a");
-		expect(hashForLayout(select(state, live("b")).layout)).toBe("#b");
+		expect(hashForLayout(select(state, past("session-b")).layout)).toBe("#past/session-b");
 	});
 });

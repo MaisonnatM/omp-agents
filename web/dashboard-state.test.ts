@@ -3,14 +3,14 @@ import type { PastWire } from "../src/shared/protocol";
 import type { TrustAsk } from "../src/shared/project-trust";
 import { EMPTY_SPORT } from "../src/shared/sport";
 import { log, measurement } from "../src/sport-fixtures";
-import type { RosterHost, View } from "../src/shared/sessions";
+import type { LiveView, RosterHost, View } from "../src/shared/sessions";
 import { type DashboardState, initialState, reduce } from "./dashboard-state";
 import type { Layout } from "./routing";
 import { refusedStart } from "./starts";
 
 const layout = (panes: View[], focus = 0): Layout => ({ panes, focus, maximized: false });
-const live = (sessionId: string): View => ({ sessionId, agentId: null });
-const host = (id: string, cwd: string, readOnly = false): RosterHost => ({ instanceId: id, sessionId: id, cwd, control: { phase: "live", readOnly } }) as RosterHost;
+const live = (instanceId: string): LiveView => ({ kind: "live", instanceId, agentId: null });
+const host = (instanceId: string, cwd: string, readOnly = false): RosterHost => ({ instanceId, cwd, control: { phase: "live", readOnly } }) as RosterHost;
 const blank = (): DashboardState => initialState({ kind: "panes", layout: layout([]) });
 
 describe("dashboard state", () => {
@@ -27,7 +27,7 @@ describe("dashboard state", () => {
 
 	test("a paired machine's row keeps its pane's last row and takes its models, as this computer's own does", () => {
 		const id = "studio~one";
-		const remote = { ...host(id, "/work"), machine: { id: "studio", name: "Studio", lastSeenAt: null, os: null } } as RosterHost;
+		const remote = { ...host(id, "/work"), machine: { id: "studio", name: "Studio", lastSeenAt: null } } as RosterHost;
 		const open = reduce(blank(), { t: "route", route: { kind: "panes", layout: layout([live(id)]) } });
 		const listed = reduce(open, { t: "roster", reset: true, hosts: [remote], removed: [], error: null });
 		expect(listed.hosts).toEqual([]);
@@ -96,12 +96,12 @@ describe("dashboard state", () => {
 	});
 
 	test("a start's answer settles it and names the session it started, and an answer to no start changes nothing", () => {
-		const fork = { kind: "fork", view: { sessionId: "s", agentId: null }, itemId: "u", point: { entryId: "e", prefill: true } } as const;
+		const fork = { kind: "fork", view: { kind: "past", sessionId: "s" }, itemId: "u", point: { entryId: "e", prefill: true } } as const;
 		const waiting = reduce(blank(), { t: "start", reqId: 1, op: fork });
-		const started = reduce(waiting, { t: "started", reqId: 1, result: { ok: true, instanceId: "i", sessionId: "s2", workspace: "/work", prompt: "hello" } });
+		const started = reduce(waiting, { t: "started", reqId: 1, result: { ok: true, instanceId: "i", workspace: "/work", prompt: "hello" } });
 		expect(started.started).toEqual({ instanceId: "i", workspace: "/work" });
 		expect(started.starts.size).toBe(0);
-		expect(reduce(blank(), { t: "started", reqId: 9, result: { ok: true, instanceId: "z", sessionId: "z", workspace: "/", prompt: null } })).toEqual(blank());
+		expect(reduce(blank(), { t: "started", reqId: 9, result: { ok: true, instanceId: "z", workspace: "/", prompt: null } })).toEqual(blank());
 	});
 
 	test("a start refused for untrusted project code keeps its error and asks with its op, until the dialog closes or the start is sent again", () => {
@@ -115,15 +115,6 @@ describe("dashboard state", () => {
 		expect(closed.starts.get(1)).toEqual({ op: resume, phase: "failed", error: "not trusted" });
 		expect(reduce(closed, { t: "trust-dismiss", reqId: 1 })).toBe(closed);
 		expect(refusedStart(reduce(refused, { t: "start", reqId: 2, op: resume }).starts)).toBeNull();
-	});
-
-	test("a move refused for untrusted project code asks with its op, and a move the session took leaves no failure", () => {
-		const move = { kind: "move", view: live("a"), path: "/other" } as const;
-		const trust: TrustAsk = { root: "/other", rootDisplay: "/other", code: [{ kind: "land-config", id: ".omp/land.json", name: ".omp/land.json", hash: "h", change: "new" }] };
-		const refused = reduce(reduce(blank(), { t: "start", reqId: 1, op: move }), { t: "moved", reqId: 1, result: { ok: false, error: "not trusted", trust } });
-		expect(refusedStart(refused.starts)).toEqual({ reqId: 1, op: move, trust });
-		const moved = reduce(reduce(refused, { t: "start", reqId: 2, op: move }), { t: "moved", reqId: 2, result: { ok: true } });
-		expect(moved.starts.size).toBe(0);
 	});
 
 	test("a pin shows before the server answers, one that changes nothing keeps the state, and the server's pins replace them", () => {
@@ -144,7 +135,7 @@ describe("dashboard state", () => {
 	});
 
 	test("a session ended from a page keeps the page, and one ended from the panes leaves no cover", () => {
-		const page = { kind: "page", page: { kind: "board" } } as const;
+		const page = { kind: "page", page: { kind: "notifications" } } as const;
 		const onPage = reduce(reduce(blank(), { t: "route", route: page }), { t: "end", instanceId: "a" });
 		expect(reduce(onPage, { t: "end-success", instanceId: "a", listed: ["a"] }).cover).toEqual(page);
 		const onPanes = reduce(reduce(blank(), { t: "route", route: { kind: "panes", layout: layout([live("a")]) } }), { t: "end", instanceId: "a" });

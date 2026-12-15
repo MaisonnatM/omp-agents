@@ -90,6 +90,7 @@
 		"web/components/page-switch.tsx": 1,
 		"web/components/pane-grid.tsx": 1,
 		"web/components/pane.tsx": 1,
+		"web/components/past-conversation.tsx": 1,
 		"web/components/private-chip.tsx": 1,
 		"web/components/projects/new-project.ts": 1,
 		"web/components/prompt-file-chips.tsx": 1,
@@ -213,7 +214,7 @@
 		"web/use-workspace-scope.ts": 1
 	},
 	"file-size": {
-		"src/dashboard-session.test.ts": 3,
+		"src/dashboard-session.test.ts": 4,
 		"src/session-facts.test.ts": 1,
 		"templates/omp/extensions.test.ts": 8,
 		"web/components/dithercn/black-hole.tsx": 4,

@@ -32,21 +32,6 @@ function setup() {
 }
 
 describe("the wait_for_session tool", () => {
-	test("waits on a session on another computer, answering with its last turn's reply, and ends saying so when that computer goes offline", async () => {
-		const { call, rows } = setup();
-		const remote = (status: HostStatus, lastSeenAt: string | null = null, reply: string | null = null) =>
-			fromPartial<RosterHost>({ ...host("windows~r1", status), sessionId: "s-win", machine: { id: "windows", name: "Windows", lastSeenAt }, lastTurn: reply === null ? null : { at: 1, reply } });
-		rows(host("i1", "working"), remote("working"));
-		const wait = call("c1", "s-win");
-		expect(await state(wait)).toBe("pending");
-		rows(host("i1", "working"), remote("idle", null, "ok DESKTOP-M9PAF8O"));
-		expect(await wait).toBe('"Session windows~r1" (id s-win) ended its turn and waits for the user.\n\nIts last reply:\n\nok DESKTOP-M9PAF8O');
-		rows(host("i1", "working"), remote("working"));
-		const offline = call("c2", "s-win");
-		rows(host("i1", "working"), remote("working", "2026-12-15T10:00:00.000Z"));
-		expect(await offline).toBe('"Session windows~r1" (id s-win) runs on Windows, which went offline, so this wait cannot see it stop; call wait_for_session again once Windows is back online.');
-	});
-
 	test("answers once the session's turn ends, with its last reply", async () => {
 		const { call, rows } = setup();
 		const wait = call("c1", "s-i2");

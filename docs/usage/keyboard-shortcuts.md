@@ -17,7 +17,7 @@ Alt is Option on macOS.
 | Alt+Shift+← / Alt+Shift+→ | A focused header tab | Move the tab left or right |
 | Cmd+N / Cmd+Shift+O / S | Anywhere / anywhere / outside text fields | Start a new session |
 | Cmd+F | Anywhere | Find text in the focused session's conversation, or in the pull request the Pull requests page shows |
-| Cmd+Shift+F | Anywhere | Open the sidebar's conversation search, above the conversations |
+| Cmd+Shift+F | Anywhere | Put the cursor in the sidebar's session search |
 | Alt+1 … Alt+9 | Anywhere | Open the first … ninth session of the sidebar's list |
 | Cmd+Alt+↑ | Anywhere | Open the previous session in the sidebar |
 | Cmd+Alt+↓ | Anywhere | Open the next session in the sidebar |
@@ -40,8 +40,8 @@ Alt is Option on macOS.
 | ? | Outside text fields | Show keyboard shortcuts |
 | / / Cmd+I | Outside text fields / anywhere | Focus the composer |
 | Cmd+, | Anywhere | Open or close Settings |
-| G then W | Outside text fields | Choose the workspace, which the Pull requests page and a new conversation use |
-| G then N | Outside text fields | Open the notification bell's popover |
+| G then W | Outside text fields | Choose the sidebar's workspace |
+| G then N | Outside text fields | Go to Notifications |
 | G then B | Outside text fields | Go to the Board |
 | G then P / T / M / S | Outside text fields | Go to Projects, Routines, Memory, or Sport |
 | ↓ / ↑ or J / K | Projects table, outside text fields | Focus the next or previous project |
@@ -70,7 +70,7 @@ Alt is Option on macOS.
 - **Settings › Keyboard** lists the keyboard shortcuts; press `?` outside a text field to open it, and `?` there goes back to the panes.
   It lists them in sections by category: General, Sessions, Pull requests, Routines, Projects, Sport, and Changes.
   Its first line states the rule for where a key works: chords with Cmd, Alt, or Ctrl work anywhere, even while you type, and single keys and G pairs work outside text fields; a **Composer only** tag marks the keys that work only in the composer.
-  Hovering a button that has a shortcut shows its keys in the button's tooltip: the sidebar's **New conversation** row, its **Search** button, and its page list, the header's tabs' buttons, the workspace, model, directory, and thinking pickers, **New conversation**, **Archive session**, the composer's paperclip, Stop, and **Send now** buttons, a queued row's **Send now** and **Edit**, a maximized pane's restore button, the open Sport journal session's ↑, ↓, and **×**, and the Sport demo dialog's **Précédent** and **Suivant**.
+  Hovering a button that has a shortcut shows its keys in the button's tooltip: the sidebar's top row and page list, the header's tabs' buttons, the workspace, model, directory, and thinking pickers, **New session**, **Archive session**, the composer's paperclip, Stop, and **Send now** buttons, a queued row's **Send now** and **Edit**, a maximized pane's restore button, the open Sport journal session's ↑, ↓, and **×**, and the Sport demo dialog's **Précédent** and **Suivant**.
 - Alt+1 through Alt+9 (Option on macOS) open the first through ninth session of the sidebar's list, in the order it shows them, in the focused pane.
   The sidebar's page list takes no number keys: each tab keeps its command in the command menu.
   Off macOS, Ctrl+Shift+F is also the session search's key, which takes it first while the sidebar shows.
@@ -83,31 +83,31 @@ Alt is Option on macOS.
   On a focused queued row, Cmd+Enter sends it now, Enter or F2 edits it, and Delete removes it.
   With a draft, ↑ moves the caret as usual.
 - Cmd+K opens the command menu, which searches every running and past session, in every workspace, by title, directory, or pull request, and the page's commands, such as **Go to pull requests** or **Toggle sessions sidebar**.
-  What you type also searches the open pull requests of the chosen workspace and the sections of Settings, each under its own heading; each must hold every word typed, in any order.
+  What you type also searches the open pull requests of the sidebar's workspace and the sections of Settings, each under its own heading; each must hold every word typed, in any order.
   With nothing typed they list only under **Suggestions**, once you use one often enough.
   A pull request opens its details on the Pull requests page; Cmd+Enter opens it on GitHub.
   **In conversations**, under those, lists the sessions whose prompts or replies hold every word typed, up to 30, the latest active first, each by the latest such message and how many match; tool output and thinking are not searched.
   Enter opens the session scrolled to that message, and Cmd+Enter opens it in a split.
-  **Search**, the magnifying glass beside the omp name at the top of the sidebar, opens it too.
+  The search button in the sidebar header opens it too.
   With nothing typed, **Suggestions** lists the five entries you use most, by how often and how lately, then **Running**, **Commands**, and **Past**.
   What you type ranks every match by how well it matches and how much you use it, and the app remembers that.
   Enter runs the highlighted entry's main action, which opens a session in the focused pane, and Cmd+Enter runs its second, which opens a session in a split.
-  A session from another workspace makes that workspace the chosen one.
+  A session from another workspace switches the sidebar to that workspace.
   Cmd+K inside the menu lists every action of the highlighted entry, as the session row's menu does, and you can search them; Cmd+Shift+P pins or unpins a session and Cmd+Shift+C copies its path, without opening that list.
-  **Choose workspace…** picks the workspace the Pull requests page and a new conversation use; Esc or Backspace in its empty field goes back.
+  **Choose workspace…** switches the sidebar's workspace; Esc or Backspace in its empty field goes back.
   **Update dashboard**, listed when the server runs from a git checkout, names the new commits on its branch and runs [Updating omp-agents](updating-omp-agents.md).
   The bar at the bottom names where you are, what Enter does, and **Actions**, which opens the same list as Cmd+K.
   Esc closes the action list, then goes back, then clears what you typed, then closes the menu.
   Cmd+Alt+↑ and Cmd+Alt+↓ walk the sidebar's list, pinned sessions, then idle ones, then running ones, then the ones waiting on subagents, then interrupted ones, then past ones, in the focused pane, skipping the rows that the sidebar's search hides.
   ↓ and ↑, or J and K, do the same while the panes show and no text field has focus, instead of scrolling the conversation; a page, the changed files, or a focused sidebar row keeps them.
   From a subagent they step from its session's row.
-- Cmd+N opens the **New conversation** dialog, as **New conversation** on the empty home and in the command menu does.
+- Cmd+N opens the **New session** dialog, as **New session** on the empty home and in the command menu does.
   Cmd+Shift+O does it too, as does S outside a text field; a browser keeps Cmd+N for a new window, so use one of those there.
   **Archive session** in a session's header ends it; **Resume** continues it from the past sessions.
   `/` or Cmd+I puts the cursor in the focused pane's composer.
 - Inside the command menu, Cmd+Shift+P pins or unpins the highlighted session.
-- Cmd+Alt+/ opens the model picker, and Shift+Tab in a composer moves to the next thinking level, in sessions that the dashboard started and in the **New conversation** dialog.
-  Cmd+Alt+P (Option+Cmd+P on macOS) opens the directory picker in the **New conversation** dialog and, between turns, in sessions that the dashboard started.
+- Cmd+Alt+/ opens the model picker, and Shift+Tab in a composer moves to the next thinking level, in sessions that the dashboard started and in the **New session** dialog.
+  Cmd+Alt+P (Option+Cmd+P on macOS) opens the directory picker in the **New session** dialog and, between turns, in sessions that the dashboard started.
   Choosing a model, an effort, a directory, or a branch in a composer's picker puts the cursor back in that composer, and so does a click on its send or Stop button; Esc leaves the focus on the picker's button.
   Cmd+E expands or collapses every tool group.
   Cmd+Shift+E shows or hides the tool rows in those groups, and Alt+T (Option+T on macOS) shows or hides the thinking text.

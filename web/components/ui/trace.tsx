@@ -123,19 +123,6 @@ function TraceCollapsibleTrigger({
   )
 }
 
-/**
- * UI SDK finishes the animations of a panel that mounts open a frame later, and each panel's `getAnimations()` then
- * recomputes the page's style: a long transcript's hundreds of open panels spent seconds there, though none animates on
- * mount. The panel reports no animations until three frames after it mounts, then UI SDK's own call takes over again.
- */
-function skipMountFinish(el: HTMLElement | null) {
-  if (!el) return
-  el.getAnimations = () => []
-  requestAnimationFrame(() =>
-    requestAnimationFrame(() => requestAnimationFrame(() => Reflect.deleteProperty(el, "getAnimations")))
-  )
-}
-
 function TraceCollapsibleContent({
   className,
   children,
@@ -143,7 +130,6 @@ function TraceCollapsibleContent({
 }: Omit<React.ComponentProps<typeof CollapsibleContent>, "children"> & { children?: React.ReactNode }) {
   return (
     <CollapsibleContent
-      ref={skipMountFinish}
       className="h-(--collapsible-panel-height) min-w-0 overflow-hidden transition-[height] duration-200 data-ending-style:h-0 data-starting-style:h-0"
       {...props}
     >

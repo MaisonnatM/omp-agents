@@ -3,14 +3,14 @@
  * the channels that append text, replace part of it, and attach files to it from elsewhere on the page, such as the session's Browser and dictation.
  */
 import { type Dispatch, type SetStateAction, useEffect, useRef, useState } from "react";
-import type { View } from "../src/shared/sessions";
+import type { LiveView } from "../src/shared/sessions";
 import { expiringStrings } from "./expiring-strings";
 
 /** Each draft, dropped once nobody changed it for 30 days. */
 const drafts = expiringStrings("omp-agents.composer-drafts", 30 * 24 * 60 * 60 * 1000);
 
-/** The draft of a conversation's or subagent's composer. */
-export const draftKey = (view: View): string => (view.agentId === null ? `conversation/${view.sessionId}` : `conversation/${view.sessionId}/${view.agentId}`);
+/** The draft of a live session's or subagent's composer. */
+export const liveDraftKey = (view: LiveView): string => (view.agentId === null ? `live/${view.instanceId}` : `live/${view.instanceId}/${view.agentId}`);
 
 /** The draft of the new-session page. */
 export const NEW_DRAFT_KEY = "new";

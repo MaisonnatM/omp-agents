@@ -1,17 +1,16 @@
 /**
  * Settings › Machines' routes: the list without its keys, and the changes, which only this computer's own page makes; a
- * machine's transcript images, fetched through this server; and what a new session's draft on a machine reads from it, its
- * folders the directory picker browses, and the project trust and workspaces it writes there.
+ * machine's transcript images, fetched through this server; and what a new session's draft on a machine reads from it and
+ * the project trust it writes there.
  */
 import { errorText, isBoolean, isNonEmpty, isNumber, isObject, isString, isTexts } from "../json";
 import { DEVICE_NAME, DEVICE_NAME_MAX } from "../shared/access";
-import { MACHINE_DIRECTORIES_PATH, MACHINE_MEDIA_PATH, MACHINE_MODELS_PATH, MACHINE_TRUST_PATH, MACHINE_UPDATE_PATH, MACHINE_WORKSPACES_PATH, parsePairingLink } from "../shared/machines";
+import { MACHINE_MEDIA_PATH, MACHINE_MODELS_PATH, MACHINE_TRUST_PATH, MACHINE_UPDATE_PATH, parsePairingLink } from "../shared/machines";
 import type { DraftModel, ModelOption, ModelRole } from "../shared/models";
-import { DIRECTORIES_PATH, parseDirectoryListing } from "../shared/workspaces";
 import { answer, fail, type Guards } from "./http";
 import { MachineError, type Machines } from "./machines";
 import type { Routes } from "./route-kit";
-import { parseTrustChange, parseWorkspaceChange } from "./wire";
+import { parseTrustChange } from "./wire";
 
 /** A change `PUT /api/machines` accepts once checked: the pairing link split into address and code, and every name valid. */
 export type CheckedChange = { op: "add"; url: string; code: string; name: string } | { op: "rename"; id: string; name: string } | { op: "remove"; id: string };
@@ -106,34 +105,6 @@ export function machineRoutes(guards: Guards, machines: Machines): Routes {
 				const change = isObject(body) ? parseTrustChange(body.change) : null;
 				if (!isObject(body) || !isNonEmpty(body.machine) || !change) return fail(400, 'Expected { machine, change: { op: "trust", root, code } }');
 				return fromMachine(machines.api(body.machine, "/api/project-trust", change.ok).then(() => Response.json({})));
-			},
-		},
-		/** `?machine=&path=`: the machine's own {@link DIRECTORIES_PATH} listing of `path`, its own path, checked, for the directory picker of a new session on it. */
-		[MACHINE_DIRECTORIES_PATH]: {
-			GET: async req => {
-				const refused = guards.admitMain(req, "Machines");
-				if (refused) return refused;
-				const params = new URL(req.url).searchParams;
-				const machine = params.get("machine") ?? "";
-				const read = machines.api(machine, `${DIRECTORIES_PATH}?${new URLSearchParams({ path: params.get("path") ?? "" })}`);
-				return fromMachine(
-					read.then(json => {
-						const listing = parseDirectoryListing(json);
-						return listing ? Response.json(listing) : fail(502, `${machine} sent a list this dashboard cannot read`);
-					}),
-				);
-			},
-		},
-		/** `{ machine, change: { op: "add", cwd, create? } }`: a directory added as a workspace on the machine, created first with `create`, through its own `PUT /api/workspaces`; answers `{}` once it did. */
-		[MACHINE_WORKSPACES_PATH]: {
-			PUT: async req => {
-				const guarded = await guards.writeBodyLocal(req);
-				if (guarded instanceof Response) return guarded;
-				const { body } = guarded;
-				const change = isObject(body) ? parseWorkspaceChange(body.change) : null;
-				const create = isObject(body) && isObject(body.change) ? (body.change.create ?? false) : false;
-				if (!isObject(body) || !isNonEmpty(body.machine) || change?.ok.op !== "add" || !isBoolean(create)) return fail(400, 'Expected { machine, change: { op: "add", cwd, create? } }');
-				return fromMachine(machines.api(body.machine, "/api/workspaces", { op: "add", cwd: change.ok.cwd, create }).then(() => Response.json({})));
 			},
 		},
 		/** `{ machine }`: **Update dashboard** on the machine, through its own `PUT /api/dashboard/update`; answers what it did. */

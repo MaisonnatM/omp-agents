@@ -46,24 +46,18 @@ export function liveUpdateHandler(deps: LiveUpdateDeps): (instanceId: string, up
 			case "roster":
 				broadcasts.rosterChanged();
 				return;
-			case "event": {
-				const sessionId = sessions.get(instanceId)?.sessionId;
-				if (sessionId) views.applyEvent(sessionId, update.event);
+			case "event":
+				views.applyEvent(instanceId, update.event);
 				moves.heard(update.event);
 				if (sessions.heard(instanceId, update.event)) broadcasts.rosterChanged();
 				if (sessions.heardJob(instanceId, update.event)) jobsPush ??= setTimeout(pushJobs, JOBS_PUSH_MS);
 				return;
-			}
-			case "starting": {
-				const sessionId = sessions.get(instanceId)?.sessionId;
-				if (sessionId) views.starting(sessionId);
+			case "starting":
+				views.starting(instanceId);
 				return;
-			}
-			case "note": {
-				const sessionId = sessions.get(instanceId)?.sessionId;
-				if (sessionId) views.note(sessionId, update.agentId, update.level, update.text);
+			case "note":
+				views.note(instanceId, update.agentId, update.level, update.text);
 				return;
-			}
 			case "exited": {
 				// Only a session this dashboard started reports its exit.
 				const sessionId = sessions.get(instanceId)?.sessionId;

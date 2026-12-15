@@ -10,7 +10,6 @@ import { Broadcasts } from "./broadcasts";
 import { LearningFile } from "./learning-file";
 import { ListRegistry } from "./list-registry";
 import { PinsFile } from "./pins-file";
-import { ArchivedFile } from "./archived-file";
 import { PreferencesFile } from "./preferences-file";
 import { RequestLedger } from "./request-ledger";
 import { ReviewDraftsFile } from "./review-drafts-file";
@@ -48,7 +47,6 @@ function setup(initial: PastSession[]) {
 	const workspaces = new WorkspacesFile(join(dir, "workspaces.json"));
 	const projectTrust = new ProjectTrustFile(join(dir, "project-trust.json"));
 	const pins = new PinsFile(join(dir, "pins.json"));
-	const archived = new ArchivedFile(join(dir, "archived.json"));
 	const preferences = new PreferencesFile(join(dir, "preferences.json"));
 	const reviewDrafts = new ReviewDraftsFile(join(dir, "review-drafts.json"));
 	const lists = new ListRegistry({
@@ -67,7 +65,6 @@ function setup(initial: PastSession[]) {
 		},
 		"project-trust": { msg: () => ({ t: "project-trust", projects: projectTrust.projects() }), apply: change => projectTrust.apply(change) },
 		pins: { msg: () => ({ t: "pins", sessionIds: pins.value }), apply: change => pins.apply(change) },
-		archived: { msg: () => ({ t: "archived", sessionIds: archived.value }), apply: change => archived.apply(change) },
 		preferences: { msg: () => ({ t: "preferences", values: preferences.value }), apply: change => preferences.apply(change) },
 		"review-drafts": { msg: () => ({ t: "review-drafts", list: reviewDrafts.value.drafts }), apply: change => reviewDrafts.apply(change.op === "add-finding" ? { ...change, at: 0 } : change) },
 		notices: { msg: () => ({ t: "notices", list: [] }) },
@@ -206,7 +203,6 @@ describe("registered whole-list broadcasts", () => {
 		expect(lists.apply("workspaces", { op: "show", cwd: "/missing" }, peer)).toBe(false);
 		expect(lists.apply("project-trust", { op: "forget", root: "/missing" }, peer)).toBe(false);
 		expect(lists.apply("pins", { op: "unpin", sessionIds: ["missing"] }, peer)).toBe(false);
-		expect(lists.apply("archived", { op: "unarchive", sessionIds: ["missing"] }, peer)).toBe(false);
 		expect(lists.apply("preferences", { op: "set", key: "omp-agents.split-columns", value: "0.4" }, peer)).toBe(false);
 		expect(lists.apply("review-drafts", { op: "discard", pr: { owner: "o", repo: "r", number: 1 } }, peer)).toBe(false);
 		expect(lists.applyModule("sport", [{ op: "remove-log", id: "missing" }], peer)).toBe(false);

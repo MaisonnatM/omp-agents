@@ -7,15 +7,13 @@ import type { Layout, Page } from "../routing";
 import type { WorkspaceScope } from "../use-workspace-scope";
 import type { RosterHost } from "../../src/shared/sessions";
 import type { Inbox } from "../use-inbox";
-import { HomeFooter } from "./home-footer";
-import { NewConversationHome } from "./new-session";
-import type { NewSessionTarget } from "../use-dashboard";
-import type { FailedStart } from "../starts";
+import { EmptyHome } from "./empty-home";
 import { ModuleOffPage } from "./module-off-page";
 import { ModulePageView } from "./module-views";
 import { InboxPage } from "./inbox/page";
 import { BoardPage } from "./board/page";
 import { PullRequestsPage } from "./pull-requests/pull-requests-page";
+import { NotificationsPage } from "./notices";
 import { RoutinesPage } from "./routines/routines-page";
 import { PaneGrid } from "./pane-grid";
 import { SettingsPage } from "./settings/settings-page";
@@ -24,7 +22,7 @@ import { ScheduledSession } from "./scheduled-session";
 /** The page state's fields the pages read, each the same object until it changes, so a socket update to any other field skips the page. */
 type PageState = Pick<
 	DashboardState,
-	"hosts" | "remoteHosts" | "past" | "lastHosts" | "layout" | "splits" | "models" | "modules" | "routines" | "scheduled" | "held" | "workspaceList" | "trustedProjects" | "newSessionCompletions" | "connected" | "rosterError"
+	"hosts" | "remoteHosts" | "past" | "lastHosts" | "layout" | "splits" | "models" | "modules" | "routines" | "scheduled" | "held" | "workspaceList" | "trustedProjects" | "newSessionCompletions" | "connected" | "rosterError" | "notices"
 >;
 
 interface PageSwitchProps extends PageState {
@@ -35,10 +33,6 @@ interface PageSwitchProps extends PageState {
 	inbox: Inbox;
 	/** Where a new session starts when nothing picks a directory. */
 	defaultWorkspace: string;
-	/** Where the home's New conversation draft starts. */
-	newSession: NewSessionTarget;
-	/** The draft's failed start, whose reason it shows; `null` for none. */
-	newSessionFailed: FailedStart<"new"> | null;
 	maximized: boolean;
 	/** The right sidebar shows the focused session's details. */
 	hasDetails: boolean;
@@ -72,11 +66,10 @@ export const PageSwitch = memo(function PageSwitch({
 	newSessionCompletions,
 	connected,
 	rosterError,
+	notices,
 	scope,
 	inbox,
 	defaultWorkspace,
-	newSession,
-	newSessionFailed,
 	maximized,
 	hasDetails,
 	rightOpen,
@@ -107,6 +100,8 @@ export const PageSwitch = memo(function PageSwitch({
 			return <PullRequestsPage hosts={visible.hosts} past={visible.past} route={shown} />;
 		case "routines":
 			return <RoutinesPage filter={shown.workspace} newIn={shown.workspace ?? workspace ?? defaultWorkspace} workspaces={workspaces} route={shown.routine} routines={routines} held={held} connected={connected} />;
+		case "notifications":
+			return <NotificationsPage notices={notices} />;
 		// Get started is a dialog over the home, which `GetStarted` in `web/app.tsx` draws.
 		case "get-started":
 		case undefined:
@@ -131,18 +126,7 @@ export const PageSwitch = memo(function PageSwitch({
 					/>
 				);
 			}
-			return (
-				<NewConversationHome
-					key={newSession.opened}
-					target={newSession}
-					defaultWorkspace={defaultWorkspace}
-					workspaces={workspaces}
-					failed={newSessionFailed}
-					connected={connected}
-					completions={newSessionCompletions}
-					footer={<HomeFooter rosterError={rosterError} />}
-				/>
-			);
+			return <EmptyHome live={hosts.length > 0} rosterError={rosterError} />;
 		default: {
 			const never: never = shown;
 			return never;

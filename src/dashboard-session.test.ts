@@ -4,9 +4,9 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DashboardSession, type DashboardUpdate } from "./dashboard-session";
-import { FakeClient, fakeOmp, LAUNCH, STATE } from "./dashboard-session-fakes";
+import type { Frame } from "./omp/collab";
 import * as rpc from "./omp/rpc";
-import type { RpcChild, RpcState } from "./omp/rpc";
+import { type AdmittedLaunch, PLAIN_LAUNCH, type RpcChild, type RpcClient, type RpcPromptResult, type RpcState } from "./omp/rpc";
 import { errorText } from "./json";
 import { PromptRefused } from "./live-session";
 import { LiveSessions } from "./server/live-sessions";
@@ -18,9 +18,94 @@ import type { ServerMsg } from "./shared/protocol";
 import * as ompConfig from "./omp/config";
 import type { SessionControlsConfig } from "./omp/config";
 
+const STATE: RpcState = { sessionId: "session-1", fastModeEnabled: false, fastModeActive: false, autoCompactionEnabled: true, goal: null, isStreaming: false, isCompacting: false, queuedMessages: { steering: [], followUp: [] }, continueShortcuts: [".", "c"] };
+
+/** Admits every directory: project trust has its own tests, and a spawn here only needs one. */
+const ADMIT_ALL = async (): Promise<void> => {};
+const LAUNCH: AdmittedLaunch = { ...PLAIN_LAUNCH, admit: ADMIT_ALL };
+
+/** An omp RPC client whose methods answer at once, records what the session sends omp, and lets a test play omp's events. */
+class FakeClient implements RpcClient {
+	calls: string[] = [];
+	/** Frames the session wrote to omp's stdin past the client. */
+	writes: object[] = [];
+	#listeners: ((event: Frame) => void)[] = [];
+	#resultListeners: ((result: RpcPromptResult) => void)[] = [];
+	#requests = 0;
+
+	start = async (): Promise<void> => {};
+	stop: RpcClient["stop"] = async () => {};
+	getState: RpcClient["getState"] = async () => STATE;
+	prompt: RpcClient["prompt"] = async text => {
+		this.calls.push(`prompt ${text}`);
+		return `req_${++this.#requests}`;
+	};
+	onPromptResult: RpcClient["onPromptResult"] = listener => {
+		this.#resultListeners.push(listener);
+		return () => {};
+	};
+	resume: RpcClient["resume"] = async () => {
+		this.calls.push("resume");
+	};
+	removeQueuedMessage: RpcClient["removeQueuedMessage"] = async () => ({ removed: true });
+	promoteQueuedMessage = async () => ({ promoted: true });
+	abort = async (): Promise<void> => {};
+	abortAndRestoreQueue: RpcClient["abortAndRestoreQueue"] = async () => ({ steering: [], followUp: [] });
+	getAvailableModels = async () => [];
+	setModel: RpcClient["setModel"] = async (provider, id) => ({ provider, id });
+	getAvailableThinkingLevels = async () => ["off", "low"];
+	setThinkingLevel = async (): Promise<void> => {};
+	setFastMode: RpcClient["setFastMode"] = async enabled => {
+		this.calls.push(`fast ${enabled}`);
+		return { enabled, active: enabled };
+	};
+	setAutoCompaction: RpcClient["setAutoCompaction"] = async enabled => { this.calls.push(`auto ${enabled}`); };
+	goal: RpcClient["goal"] = async op => { this.calls.push(`goal ${op}`); return { goal: null, state: null }; };
+	setSubagentSubscription = async () => "progress";
+	getSubagents: RpcClient["getSubagents"] = async () => [];
+	switchSession = async () => ({ cancelled: false });
+	branch: RpcClient["branch"] = async () => ({ text: "", cancelled: false });
+	newSession = async () => ({ cancelled: false });
+	onSessionEvent = (listener: (event: Frame) => void) => {
+		this.#listeners.push(listener);
+		return () => {};
+	};
+	onSubagentLifecycle: RpcClient["onSubagentLifecycle"] = () => () => {};
+	onSubagentProgress = () => () => {};
+	steerSubagent = async (): Promise<void> => {};
+	cancelSubagent = async () => true;
+	setCustomTools: RpcClient["setCustomTools"] = async tools => {
+		this.calls.push(`tools ${tools.map(tool => tool.name).join(",")}`);
+		return tools.map(tool => tool.name);
+	};
+	bash: RpcClient["bash"] = async command => {
+		this.calls.push(`bash ${command}`);
+	};
+
+	/** A session event as omp's RPC client hands it to the session. */
+	fire(event: Record<string, unknown>): void {
+		for (const listener of this.#listeners) listener({ t: "event", ...event });
+	}
+
+	settlePrompt(id: string, result: Omit<RpcPromptResult, "id"> = { agentInvoked: true, status: "completed" }): void {
+		for (const listener of this.#resultListeners) listener({ id, ...result });
+	}
+}
+
 /** Lets every promise reaction that is already queued, and the ones it queues in turn, run. */
 async function settle(): Promise<void> {
 	for (let turn = 0; turn < 20; turn++) await Promise.resolve();
+}
+
+/** An omp process that never exits, driven through `client`; `startRpc` hands `onFrame` to the session. */
+function fakeOmp(client: FakeClient) {
+	const child: RpcChild = { client, pid: 4242, exited: Promise.withResolvers<"detach" | "exit">().promise, write: frame => client.writes.push(frame), meta: { startedAt: 1, cwd: "/tmp/project" }, detach: () => {} };
+	const omp = { onFrame: (_frame: Record<string, unknown>) => {} };
+	spyOn(rpc, "startRpc").mockImplementation(async (_instanceId, _cwd, onFrame) => {
+		omp.onFrame = onFrame;
+		return child;
+	});
+	return omp;
 }
 
 /** Start a session on a fake omp, and collect what it reports. */
@@ -531,9 +616,9 @@ describe("DashboardSession action failures", () => {
 		const sessions = new LiveSessions(() => {});
 		sessions.add(session, null);
 		const sent: ServerMsg[] = [];
-		const view = { sessionId: "session-1", agentId: null } as const;
+		const view = { kind: "live", instanceId: "inst-1", agentId: null } as const;
 		const ws = fromPartial<Socket>({
-			data: { views: new Map([["session-1:", view]]), media: new Map(), trajectories: new Map(), pageId: "prompt-page" },
+			data: { views: new Map([["live:inst-1:", view]]), media: new Map(), trajectories: new Map(), pageId: "prompt-page" },
 			send: (raw: string) => { sent.push(JSON.parse(raw)); return 1; },
 		});
 		const failures: string[] = [];
@@ -551,7 +636,7 @@ describe("DashboardSession action failures", () => {
 			{ t: "done", ack: 2, error: "A ! command takes no images." },
 		]);
 		const notes = sent.flatMap(msg => msg.t === "items" ? msg.items : []);
-		expect(notes).toMatchObject([{ kind: "notice", level: "error", text: "Could not send the message: A ! command takes no images." }]);
+		expect(notes).toMatchObject([{ kind: "notice", level: "error", text: "Could not prepare prompt: A ! command takes no images." }]);
 		expect(failures).toEqual(["provider refused", "A ! command takes no images."]);
 	});
 
@@ -580,7 +665,7 @@ describe("DashboardSession action failures", () => {
 		} as SocketEnv), (_t, error) => failures.push(errorText(error)));
 		ledger.open(ws);
 		await ledger.handle(ws, { t: "resume", frames: [] });
-		await ledger.handle(ws, { t: "interrupt", reqId: 1, ack: 1, floor: 1, view: { sessionId: "session-1", agentId: null } });
+		await ledger.handle(ws, { t: "interrupt", reqId: 1, ack: 1, floor: 1, view: { kind: "live", instanceId: "inst-1", agentId: null } });
 		await ledger.handle(ws, { t: "end", instanceId: "inst-1", ack: 2, floor: 1 });
 		expect(failures).toEqual(["abort unavailable", "stop unavailable"]);
 		expect(sent).toEqual([

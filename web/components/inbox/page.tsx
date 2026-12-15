@@ -5,7 +5,7 @@
 import { IconCheckmark1, IconClockSnooze, IconFolder1, IconInboxChecked, IconLayersTwo, IconSquareArrowTopRight } from "central-icons";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ProgramRecord } from "../../../src/shared/program-status";
-import { hashForSession, type View, type RosterHost } from "../../../src/shared/sessions";
+import { hashForSession, type LiveView, type RosterHost } from "../../../src/shared/sessions";
 import type { Workspace } from "../../../src/shared/workspaces";
 import { SizeProvider } from "@/lib/size-context";
 import { decodeInboxDisplay, EVERY_STATUS, filteredInbox, filtersInbox, type InboxFilter, type InboxItem, inboxOptions, isUnread, NO_INBOX_FILTER, placeOf, type ReadState, statusKey, statusName, stillOpen, unreadFirst, withDone, withOpened, withSnoozed } from "../../inbox-model";
@@ -241,7 +241,7 @@ export function InboxPage({ inbox: { items: waiting, withSnoozed: snoozedToo, ma
 										<BarButton
 											action={
 												open.kind === "session"
-													? { label: "Open session", icon: <IconSquareArrowTopRight />, href: remote ? hashForView({ sessionId: open.host.sessionId, agentId: null }) : hashForSession(open.host.sessionId) }
+													? { label: "Open session", icon: <IconSquareArrowTopRight />, href: remote ? hashForView({ kind: "live", instanceId: open.host.instanceId, agentId: null }) : hashForSession(open.host.sessionId) }
 													: { label: "Open in Pull requests", icon: <IconSquareArrowTopRight />, href: hashForPullRequests(open.pr) }
 											}
 										/>
@@ -249,7 +249,7 @@ export function InboxPage({ inbox: { items: waiting, withSnoozed: snoozedToo, ma
 									{openHost && <SidebarToggle side="right" open={rightOpen} onToggle={toggleRight} />}
 								</DetailBar>
 								{open.kind === "session" ? (
-									<SessionReader host={open.host} lastHost={lastHosts.get(open.host.sessionId) ?? null} models={models.get(open.host.instanceId) ?? UNREAD} workspaces={workspaces} />
+									<SessionReader host={open.host} lastHost={lastHosts.get(open.host.instanceId) ?? null} models={models.get(open.host.instanceId) ?? UNREAD} workspaces={workspaces} />
 								) : open.kind === "program" ? (
 									<ProgramReader record={open.record} />
 								) : (
@@ -315,7 +315,7 @@ interface SessionReaderProps {
 
 /** The session's conversation, its question, and its composer, as its pane shows them. */
 function SessionReader({ host, lastHost, models, workspaces }: SessionReaderProps) {
-	const view = useMemo((): View => ({ sessionId: host.sessionId, agentId: null }), [host.instanceId]);
+	const view = useMemo((): LiveView => ({ kind: "live", instanceId: host.instanceId, agentId: null }), [host.instanceId]);
 	useShowConversation(view);
 	return (
 		<div className="flex min-h-0 flex-1 flex-col">

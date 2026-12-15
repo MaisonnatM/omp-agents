@@ -1,6 +1,5 @@
 ---
-status: superseded
-superseded-by: 2026-12-15-notifications-are-a-bell-in-the-sidebar
+status: accepted
 date: 2026-11-13
 decision-makers: user
 governs:

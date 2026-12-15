@@ -3,7 +3,7 @@ import type { PastSession, RosterHost, View } from "../src/shared/sessions";
 import type { DashboardState } from "./dashboard-state";
 import { documentTitle } from "./document-title";
 import { focusedView, type Page } from "./routing";
-import { conversationHost, workspaceCwd, workspaceSwitch } from "./sessions";
+import { liveHost, workspaceCwd, workspaceSwitch } from "./sessions";
 import type { WorkspaceScope } from "./use-workspace-scope";
 
 /** The session the focused pane shows, as the sidebar, the title, and the details read it. */
@@ -35,9 +35,9 @@ export interface FocusedSession {
  */
 export function useFocusedSession(state: DashboardState, page: Page | null, { workspace, hiddenCwds, pickWorkspace }: WorkspaceScope): FocusedSession {
 	const view = focusedView(state.layout);
-	const host = view ? conversationHost(state.hosts, state.remoteHosts, view.sessionId) : undefined;
-	const past = view && !host ? state.past.find(s => s.sessionId === view.sessionId) : undefined;
-	const lastHost = view ? state.lastHosts.get(view.sessionId) ?? null : null;
+	const host = view?.kind === "live" ? liveHost(state.hosts, state.remoteHosts, view.instanceId) : undefined;
+	const past = view?.kind === "past" ? state.past.find(s => s.sessionId === view.sessionId) : undefined;
+	const lastHost = view?.kind === "live" ? state.lastHosts.get(view.instanceId) ?? null : null;
 	const title = documentTitle(page ?? null, view, host ?? lastHost, past ?? null);
 	useEffect(() => {
 		document.title = title;
@@ -54,7 +54,7 @@ export function useFocusedSession(state: DashboardState, page: Page | null, { wo
 		if (next !== null) pickWorkspace(next);
 	}, [live?.instanceId, live?.sessionWorkspace, workspace]);
 	const session = host ?? past;
-	const sessionId = view?.agentId === null ? view.sessionId : null;
+	const sessionId = view?.kind === "past" ? view.sessionId : view?.kind === "live" && view.agentId === null ? ((host ?? lastHost)?.sessionId ?? null) : null;
 	return {
 		view, host, past, lastHost, sessionId, row: host ?? lastHost ?? past, cwd: session?.cwd, workspace: session && workspaceCwd(session),
 		workDir: session ? (session.worktree ?? session.cwd) : null, title,

@@ -146,8 +146,7 @@ export function createStarter(env: StartEnv): OwnedStarter {
 	function ownerOf(claim: { instanceId: string; cwd: string; port: number }): TaskOwner {
 		const cwdDisplay = displayPath(claim.cwd);
 		if (claim.port !== portFromEnv()) return { here: false, port: claim.port, cwdDisplay };
-		const session = sessions.started(claim.instanceId);
-		return { here: true, instanceId: claim.instanceId, sessionId: session?.sessionId ?? null, sessionName: session?.sessionName ?? null, cwdDisplay };
+		return { here: true, instanceId: claim.instanceId, sessionName: sessions.started(claim.instanceId)?.sessionName ?? null, cwdDisplay };
 	}
 
 	/** Prepares a new, forked, or resumed session, which {@link launch} spawns. */
@@ -266,7 +265,7 @@ export function createStarter(env: StartEnv): OwnedStarter {
 		} catch (err) {
 			return { ok: false, error: `Cannot send to the session that owns the task: ${errorText(err)}` };
 		}
-		return { ok: true, instanceId: session.instanceId, sessionId: session.sessionId, workspace: await env.workspaceOf(session.cwd), prompt: null };
+		return { ok: true, instanceId: session.instanceId, workspace: await env.workspaceOf(session.cwd), prompt: null };
 	}
 
 	/**
@@ -324,7 +323,7 @@ export function createStarter(env: StartEnv): OwnedStarter {
 		// Asked before the roster lists the session, so that its first row already counts in its workspace.
 		const workspace = await env.workspaceOf(session.cwd);
 		env.onStarted();
-		return { ok: true, instanceId: session.instanceId, sessionId: session.sessionId, workspace, prompt };
+		return { ok: true, instanceId: session.instanceId, workspace, prompt };
 	};
 	return Object.assign(start, { ownersOf, followUp });
 }

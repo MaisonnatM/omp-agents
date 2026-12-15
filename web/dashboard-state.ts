@@ -5,7 +5,6 @@ import type { Notice } from "../src/shared/notices";
 import type { TrustedProject } from "../src/shared/project-trust";
 import { type ModuleChangeMsg, pastOfWire, type ServerMsg } from "../src/shared/protocol";
 import type { ReviewDraft } from "../src/shared/review-drafts";
-import { applyArchive, type ArchiveChange } from "../src/shared/archived";
 import { applyPins, type PinChange } from "../src/shared/pins";
 import type { ScheduledSend } from "../src/shared/scheduled";
 import { splitRemoteId } from "../src/shared/machines";
@@ -20,7 +19,7 @@ import { changePanes, DEFAULT_SPLIT_RATIOS, type PaneCommand, type PaneNavigatio
 import type { ModelList } from "./reads";
 import { EMPTY_LAYOUT, endSession, hashForLayout, hashForRoute, type Layout, type Page, type Route, sameView } from "./routing";
 import { liveHost } from "./sessions";
-import { beginStart, dismissSettled, dismissTrust, dropHidden, failStart, settleMove, settleStart, type StartKind, type StartOp, type Starts } from "./starts";
+import { beginStart, dismissSettled, dismissTrust, dropHidden, failStart, settleResumeAll, settleStart, type StartKind, type StartOp, type Starts } from "./starts";
 
 export interface DashboardState extends PaneNavigation {
 	connected: boolean;
@@ -37,7 +36,7 @@ export interface DashboardState extends PaneNavigation {
 	cover: Exclude<Route, { kind: "panes" }> | null;
 	/** The last outbound URL instruction, a new object for each; incoming history never emits one. */
 	historyWrite: { hash: string; mode: "push" | "replace" } | null;
-	/** Last roster row seen for each open conversation, by session id, kept after its omp leaves the roster. */
+	/** Last roster row seen for each open live session, by instance id, kept after it leaves the roster. */
 	lastHosts: Map<string, RosterHost>;
 	/** Starts of new, forked, resumed, and quick-action sessions, and of **Resume all**, by the `reqId` the server answers with. */
 	starts: Starts;
@@ -63,8 +62,6 @@ export interface DashboardState extends PaneNavigation {
 	trustedProjects: TrustedProject[];
 	/** The pinned sessions' ids, empty until the server first sends them; a change shows here before the server answers. */
 	pins: string[];
-	/** The archived conversations' ids, empty until the server first sends them; a change shows here before the server answers. */
-	archived: string[];
 	/** What the bell lists, empty until the server first sends it. */
 	notices: Notice[];
 	/** The merges the server waits to make until GitHub allows them, empty until the server first sends them. */
@@ -78,7 +75,7 @@ export interface DashboardState extends PaneNavigation {
 }
 
 /** The server messages the reducer takes as they come; the socket router sends the rest to the pane store. */
-export type ServerAction = Extract<ServerMsg, { t: "roster" | "past" | "started" | "moved" | "usage" | "models" | "module" | "routines" | "scheduled" | "workspaces" | "project-trust" | "pins" | "archived" | "notices" | "merges" | "review-drafts" | "threads" }>;
+export type ServerAction = Extract<ServerMsg, { t: "roster" | "past" | "started" | "resumed-all" | "usage" | "models" | "module" | "routines" | "scheduled" | "workspaces" | "project-trust" | "pins" | "notices" | "merges" | "review-drafts" | "threads" }>;
 
 export type Action =
 	| { t: "connected"; connected: boolean }
@@ -98,10 +95,11 @@ export type Action =
 	| { t: "new-session-completions"; completions: Completions }
 	| ModuleChangeMsg
 	| { t: "pin"; change: PinChange }
-	| { t: "archive"; change: ArchiveChange }
 	/** The trust dialog of start `reqId` closed, by trusting or by **Cancel**. */
 	| { t: "trust-dismiss"; reqId: number }
 	| ServerAction;
+
+const liveIds = (layout: Layout): string[] => layout.panes.flatMap(view => (view.kind === "live" ? [view.instanceId] : []));
 
 /** `models` without the lists of sessions that left the roster; the same map when none did. */
 function liveModels(models: Map<string, ModelList>, hosts: RosterHost[]): Map<string, ModelList> {
@@ -112,12 +110,12 @@ function liveModels(models: Map<string, ModelList>, hosts: RosterHost[]): Map<st
 	return next;
 }
 
-/** Each open conversation's current roster row, else the one last seen. */
+/** Each open live session's current roster row, else the one last seen. */
 function rememberHosts(prev: Map<string, RosterHost>, hosts: RosterHost[], layout: Layout): Map<string, RosterHost> {
 	const next = new Map<string, RosterHost>();
-	for (const { sessionId } of layout.panes) {
-		const host = hosts.find(row => row.sessionId === sessionId) ?? prev.get(sessionId);
-		if (host) next.set(sessionId, host);
+	for (const id of liveIds(layout)) {
+		const host = hosts.find(row => row.instanceId === id) ?? prev.get(id);
+		if (host) next.set(id, host);
 	}
 	return next;
 }
@@ -137,7 +135,7 @@ function withLayout(state: DashboardState, next: Layout): DashboardState {
 }
 
 function withPanes(state: DashboardState, command: PaneCommand): DashboardState {
-	const { layout, splits } = changePanes(state, command, state.hosts);
+	const { layout, splits } = changePanes(state, command, state.hosts, state.lastHosts);
 	const next = withLayout(state, layout);
 	return next.splits === splits ? next : { ...next, splits };
 }
@@ -170,8 +168,8 @@ export function reduce(state: DashboardState, action: Action): DashboardState {
 		case "end-success": {
 			const sessionId = state.ending.get(action.instanceId) ?? null;
 			const forgotten = sessionId === null ? state : withPanes(state, { kind: "forget-session", sessionId });
-			const eligible = new Set(state.hosts.filter(host => !state.ending.has(host.instanceId)).map(host => host.sessionId));
-			const layout = sessionId === null ? state.layout : endSession(state.layout, sessionId, action.listed, eligible);
+			const eligible = new Set(state.hosts.filter(host => !state.ending.has(host.instanceId)).map(host => host.instanceId));
+			const layout = endSession(state.layout, action.instanceId, action.listed, eligible);
 			const cover = state.cover?.kind === "page" ? state.cover : null;
 			return writeRoute(state, { ...withPanes(forgotten, { kind: "edit", layout }), cover }, "push");
 		}
@@ -185,7 +183,7 @@ export function reduce(state: DashboardState, action: Action): DashboardState {
 			return { ...state, starts: dismissSettled(state.starts, action.kind) };
 		case "end": {
 			if (state.ending.has(action.instanceId)) return state;
-			const sessionId = [...state.hosts, ...state.lastHosts.values()].find(host => host.instanceId === action.instanceId)?.sessionId ?? null;
+			const sessionId = state.hosts.find(host => host.instanceId === action.instanceId)?.sessionId ?? state.lastHosts.get(action.instanceId)?.sessionId ?? null;
 			return { ...state, ending: new Map(state.ending).set(action.instanceId, sessionId) };
 		}
 		case "ended": {
@@ -216,8 +214,8 @@ export function reduce(state: DashboardState, action: Action): DashboardState {
 			const { instanceId, workspace } = action.result;
 			return { ...state, starts, started: { instanceId, workspace } };
 		}
-		case "moved": {
-			const starts = settleMove(state.starts, action.reqId, action.result);
+		case "resumed-all": {
+			const starts = settleResumeAll(state.starts, action.reqId, action.errors, action.trust);
 			return starts === state.starts ? state : { ...state, starts };
 		}
 		case "usage":
@@ -241,8 +239,6 @@ export function reduce(state: DashboardState, action: Action): DashboardState {
 		}
 		case "pins":
 			return { ...state, pins: action.sessionIds };
-		case "archived":
-			return { ...state, archived: action.sessionIds };
 		case "notices":
 			return { ...state, notices: action.list };
 		case "merges":
@@ -258,10 +254,6 @@ export function reduce(state: DashboardState, action: Action): DashboardState {
 		case "pin": {
 			const pins = applyPins(state.pins, action.change);
 			return pins === state.pins ? state : { ...state, pins };
-		}
-		case "archive": {
-			const archived = applyArchive(state.archived, action.change);
-			return archived === state.archived ? state : { ...state, archived };
 		}
 		default: {
 			const never: never = action;
@@ -296,7 +288,6 @@ export function initialState(route: Route, ratios: SplitRatios = DEFAULT_SPLIT_R
 		workspaceList: { added: [], hidden: [], order: [] },
 		trustedProjects: [],
 		pins: [],
-		archived: [],
 		notices: [],
 		merges: [],
 		reviewDrafts: [],

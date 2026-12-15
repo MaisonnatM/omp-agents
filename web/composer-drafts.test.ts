@@ -15,11 +15,11 @@ let now = 0;
 Date.now = () => now;
 // React DOM reads these globals as it loads, so it is imported after they are set.
 const { createRoot } = await import("react-dom/client");
-const { appendToComposer, clearDraft, draftKey, NEW_DRAFT_KEY, putDraft, replaceInComposer, useComposerDraft, useComposerReplacements } = await import("./composer-drafts.ts");
+const { appendToComposer, clearDraft, liveDraftKey, NEW_DRAFT_KEY, putDraft, replaceInComposer, useComposerDraft, useComposerReplacements } = await import("./composer-drafts.ts");
 
 const DAY = 24 * 60 * 60 * 1000;
 const STORAGE_KEY = "omp-agents.composer-drafts";
-const live = (sessionId, agentId = null) => draftKey({ sessionId, agentId });
+const live = (instanceId, agentId = null) => liveDraftKey({ kind: "live", instanceId, agentId });
 let composer;
 function Probe({ draftKey, seed }) {
 	composer = useComposerDraft(draftKey, seed);
@@ -66,10 +66,10 @@ await append(live("grab"), "[<h1>Get started</h1> in App]");
 await type(composer[0] + "\nmake this bigger");
 await append(live("grab"), "[<button>Count</button> in App]");
 await append(live("other"), "[<p>Edit</p> in App]");
-results.appended = { mounted: composer[0], other: stored()["conversation/other"].text };
+results.appended = { mounted: composer[0], other: stored()["live/other"].text };
 await open(live("other"));
 await append(live("grab"), "[<a>Docs</a> in App]");
-results.appended.unmounted = stored()["conversation/grab"].text;
+results.appended.unmounted = stored()["live/grab"].text;
 
 memory.clear();
 putDraft(live("old"), "old");
@@ -81,7 +81,7 @@ results.expiry = stored();
 
 memory.set(STORAGE_KEY, "{not json");
 results.corrupt = await open(live("a"));
-memory.set(STORAGE_KEY, JSON.stringify({ "conversation/a": { text: 3, at: now }, "conversation/b": "bare", "conversation/c": { text: "kept", at: now } }));
+memory.set(STORAGE_KEY, JSON.stringify({ "live/a": { text: 3, at: now }, "live/b": "bare", "live/c": { text: "kept", at: now } }));
 results.mistyped = [await open(live("a")), await open(live("b")), await open(live("c"))];
 
 memory.clear();
@@ -99,7 +99,7 @@ putDraft(live("kept"), "fix it now");
 await replace(live("kept"), "ignored", { start: 4, end: 6, text: "the bug" });
 await replace(live("gone"), "say  then", { start: 4, end: 4, text: "hi" });
 await replace(live("short"), "ab", { start: 5, end: 9, text: "!" });
-results.replaced.unmounted = { kept: stored()["conversation/kept"].text, gone: stored()["conversation/gone"].text, short: stored()["conversation/short"].text };
+results.replaced.unmounted = { kept: stored()["live/kept"].text, gone: stored()["live/gone"].text, short: stored()["live/short"].text };
 await act(async () => root.unmount());
 console.log(JSON.stringify(results));
 `;
@@ -114,9 +114,9 @@ test("each composer keeps its own draft, forgets one equal to its seed or empty,
 			a: "for a",
 			subagent: "for its subagent",
 			b: "for b",
-			stored: { "conversation/a": { text: "for a", at: 0 }, "conversation/a/agent-1": { text: "for its subagent", at: 0 }, "conversation/b": { text: "for b", at: 0 } },
+			stored: { "live/a": { text: "for a", at: 0 }, "live/a/agent-1": { text: "for its subagent", at: 0 }, "live/b": { text: "for b", at: 0 } },
 		},
-		seeded: ["Fix the build", { "conversation/seeded": { text: "Fix the build first", at: 0 } }, {}, {}, "Fix the build"],
+		seeded: ["Fix the build", { "live/seeded": { text: "Fix the build first", at: 0 } }, {}, {}, "Fix the build"],
 		put: "the prompt it branched at",
 		cleared: "",
 		appended: {
@@ -124,7 +124,7 @@ test("each composer keeps its own draft, forgets one equal to its seed or empty,
 			other: "[<p>Edit</p> in App]",
 			unmounted: "[<h1>Get started</h1> in App]\nmake this bigger\n\n[<button>Count</button> in App]\n\n[<a>Docs</a> in App]",
 		},
-		expiry: { "conversation/recent": { text: "recent", at: 2 * day }, new: { text: "new", at: 31 * day } },
+		expiry: { "live/recent": { text: "recent", at: 2 * day }, new: { text: "new", at: 31 * day } },
 		corrupt: "",
 		mistyped: ["", "", "kept"],
 		replaced: {

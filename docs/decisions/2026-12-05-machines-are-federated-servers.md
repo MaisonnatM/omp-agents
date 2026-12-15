@@ -1,6 +1,5 @@
 ---
-status: superseded
-superseded-by: 2026-12-15-machines-relay-folder-listings-and-facts
+status: accepted
 date: 2026-12-05
 decision-makers: Maxence Maisonnat
 governs:

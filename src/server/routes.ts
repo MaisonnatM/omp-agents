@@ -26,7 +26,6 @@ import { phoneAccessRoutes, type PhoneAccessRoutesEnv } from "./phone-access-rou
 import { machineRoutes } from "./machine-routes";
 import type { Machines } from "./machines";
 import { syncRoutes, type SyncRoutesEnv } from "./sync-routes";
-import { systemRoutes } from "./system-routes";
 import { artifactRoutes, type ArtifactRoutesEnv } from "./artifact-routes";
 import { studioRoutes } from "./studio-routes";
 import { studioNitpickRoutes } from "./studio-nitpick-routes";
@@ -92,7 +91,6 @@ export function createRoutes(env: RouteEnv): Routes {
 		...syncRoutes(kit, env.sync),
 		...processRoutes(kit, env.processes),
 		...storageRoutes(kit, env.storage, env.sessions),
-		...systemRoutes(kit),
 		...moduleRoutes(kit, env.modules),
 		...phoneAccessRoutes(env.guards, env.phoneAccess),
 		...machineRoutes(env.guards, env.machines),

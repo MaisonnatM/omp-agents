@@ -127,7 +127,7 @@ describe("paletteSections", () => {
 		const found = paletteSections(items, "login", {}, NOW);
 		expect(found.map(section => [section.heading, section.items.map(entry => entry.id)]).toSorted()).toEqual([
 			["Pull requests", ["pr:o/r#4"]],
-			["Recent conversations", ["session:r"]],
+			["Running", ["session:r"]],
 		]);
 	});
 

@@ -113,8 +113,8 @@ const SETTINGS_ITEMS: readonly PaletteItem[] = SETTINGS_SECTIONS.filter(({ value
 function OpenCommandPalette({ state, dispatch, hosts, past, workspaces, workspace, onOpenSession, onPickWorkspace, pinned, onTogglePin, unavailable }: CommandPaletteProps & { state: PaletteState }) {
 	// What the page's shortcuts run as the palette opens; each with a command title lists as a command.
 	const [handlers] = useState(registeredHandlers);
-	const { end, changeArchived, workspaceSettings } = useDashboardActions();
-	const { ending, archived, pullRequestsScope } = useDashboardStatus();
+	const { send, start, end, workspaceSettings } = useDashboardActions();
+	const { starts, ending, pullRequestsScope } = useDashboardStatus();
 	const [frecency, setFrecency] = useStoredState(FRECENCY_KEY, decodeFrecency, JSON.stringify);
 	const inputRef = useRef<HTMLInputElement>(null);
 	const focusInput = useCallback(() => inputRef.current?.focus(), []);
@@ -126,6 +126,7 @@ function OpenCommandPalette({ state, dispatch, hosts, past, workspaces, workspac
 	const view = PALETTE_VIEWS[viewId];
 	const query = frame.query;
 	const search = query.trim();
+	const resuming = starts.resume?.phase === "starting" ? starts.resume.op.sessionId : null;
 	const hits = useConversationHits(viewId === "root" ? search : "");
 	const selfUpdate = useRead<DashboardUpdateStatus>(DASHBOARD_UPDATE_URL).data;
 
@@ -136,11 +137,12 @@ function OpenCommandPalette({ state, dispatch, hosts, past, workspaces, workspac
 			const actions = sessionActions(entry, {
 				onScreen: false,
 				pinned: pinned.has(row.sessionId),
-				archived: archived.has(row.sessionId),
+				resuming,
 				ending: entry.kind === "live" && ending.has(entry.host.instanceId),
 				open: (picked, mode) => onOpenSession(picked, cwd, mode),
 				togglePin: onTogglePin,
-				changeArchived,
+				resume: sessionId => start({ kind: "resume", sessionId }),
+				moveToPast: sessionId => send({ t: "move-to-past", sessionId }),
 				end,
 				workspaceSettings: workspaceSettings(cwd),
 			});
@@ -173,7 +175,7 @@ function OpenCommandPalette({ state, dispatch, hosts, past, workspaces, workspac
 					};
 		};
 		return [...hosts.map(host => sessionItem({ kind: "live", host })), ...past.map(session => sessionItem({ kind: "past", session }))];
-	}, [hosts, past, pinned, archived, ending, onOpenSession, onTogglePin, changeArchived, end, workspaceSettings]);
+	}, [hosts, past, pinned, resuming, ending, onOpenSession, onTogglePin, start, send, end, workspaceSettings]);
 
 	const commandItems = useMemo((): PaletteItem[] => {
 		const pushItem = (id: string, title: string, icon: IconComponent, target: PaletteViewId, keywords: string[], keys: readonly string[]): PaletteItem => ({

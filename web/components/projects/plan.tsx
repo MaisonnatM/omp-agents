@@ -452,6 +452,7 @@ function StepDescription({ initial, onDone }: { initial: string; onDone: (text: 
 	const dropped = useRef(false);
 	return (
 		<textarea
+			// biome-ignore lint/a11y/noAutofocus: the field opens on the click that asked for it
 			autoFocus
 			aria-label="Step description"
 			placeholder="What the step covers, and when it is done"

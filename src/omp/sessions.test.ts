@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { packageDir } from "./install";
-import { readSessionFile, readSessionHeader, renameSessionFile, sessionFileOf, threadReplies, writeForkFile, writeThreadFile } from "./sessions";
+import { endsMidTurn, readSessionFile, readSessionHeader, renameSessionFile, sessionFileOf, threadReplies, writeThreadFile } from "./sessions";
 
 const dirs: string[] = [];
 afterEach(() => {
@@ -14,6 +14,21 @@ const at = "2026-10-01T12:00:00.000Z";
 const model = { api: "anthropic-messages", provider: "anthropic", model: "claude" };
 const header = { type: "session", version: 3, id: "s1", timestamp: at, cwd: "/tmp" };
 const prompt = { type: "message", id: "u1", parentId: null, timestamp: at, message: { role: "user", content: "run it", timestamp: 1 } };
+const toolCall = {
+	type: "message",
+	id: "a1",
+	parentId: "u1",
+	timestamp: at,
+	message: { role: "assistant", ...model, content: [{ type: "toolCall", id: "c1", name: "bash", arguments: {} }], stopReason: "toolUse", timestamp: 2 },
+};
+const killed = {
+	type: "custom",
+	id: "x1",
+	parentId: "a1",
+	timestamp: at,
+	customType: "session_exit",
+	data: { reason: "SIGTERM", kind: "signal", recordedAt: at },
+};
 
 function sessionFile(entries: object[]): string {
 	const dir = mkdtempSync(join(tmpdir(), "omp-agents-omp-"));
@@ -60,10 +75,7 @@ describe("renameSessionFile", () => {
 		expect((await readSessionFile(path))?.title).toBe("run it");
 	});
 
-	// Skipped: omp 19.6.1 registers the helper's lease with its daemon in the background, and in land's runs it often never
-	// reaches the test's own daemon, so the rename passes; it passes locally even under the full suite's load.
-	// biome-ignore lint/suspicious/noSkippedTests: flaky only in land's runs with omp 19.6.1, cause not found yet.
-	test.skip("a session another omp process holds keeps its title until that process lets it go", async () => {
+	test("a session another omp process holds keeps its title until that process lets it go", async () => {
 		const id = `rename-lease-${process.pid}-${Date.now()}`;
 		const path = sessionFile([{ ...header, id }, prompt]);
 		// omp's own lease, taken by another process as a terminal omp writing the file takes it.
@@ -93,6 +105,38 @@ describe("renameSessionFile", () => {
 		} finally {
 			await restore?.();
 		}
+	});
+});
+
+describe("endsMidTurn", () => {
+	test("a session whose process was killed during a tool call ended mid-turn", async () => {
+		expect(await endsMidTurn(sessionFile([header, prompt, toolCall, killed]))).toBe(true);
+	});
+
+	test("once omp has resumed it and recorded the abort, it no longer has", async () => {
+		const abort = {
+			type: "message",
+			id: "a2",
+			parentId: "x1",
+			timestamp: at,
+			message: { role: "assistant", ...model, content: [], stopReason: "aborted", timestamp: 3 },
+		};
+		expect(await endsMidTurn(sessionFile([header, prompt, toolCall, killed, abort]))).toBe(false);
+	});
+
+	test("a late usage record on an older branch does not hide the leaf that omp resumes", async () => {
+		const usage = {
+			type: "model_usage",
+			id: "m1",
+			parentId: "u1",
+			timestamp: at,
+			purpose: "title",
+			...model,
+			usage: { input: 1, output: 1, cacheRead: 0, cacheWrite: 0, totalTokens: 2, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } },
+			stopReason: "stop",
+			activeLeafId: "x1",
+		};
+		expect(await endsMidTurn(sessionFile([header, prompt, toolCall, killed, usage]))).toBe(true);
 	});
 });
 
@@ -147,34 +191,5 @@ describe("writeThreadFile", () => {
 		const thread = await writeThreadFile(sessionFile([header, prompt, reply]), "a1");
 		writeFileSync(thread.path, `${later.map(entry => JSON.stringify(entry)).join("\n")}\n`, { flag: "a" });
 		expect(await threadReplies(thread.path, "a1")).toBe(1);
-	});
-});
-
-describe("writeForkFile", () => {
-	const reply = { type: "message", id: "a1", parentId: "u1", timestamp: at, message: { role: "assistant", ...model, content: [{ type: "text", text: "ok" }], stopReason: "stop", timestamp: 2 } };
-	const image = { type: "custom_message", id: "i1", parentId: "a1", timestamp: at, customType: "image-attachment", content: "[image]", display: false, attribution: "user" };
-	const second = { type: "message", id: "u2", parentId: "i1", timestamp: at, message: { role: "user", content: [{ type: "text", text: "and " }, { type: "text", text: "then?" }], timestamp: 3 } };
-	const titled = { ...header, title: "Weekly check", titleSource: "user", providerPromptCacheKey: "root-1" };
-	const ids = (path: string): string[] => readFileSync(path, "utf8").trim().split("\n").map(line => JSON.parse(line).id);
-
-	test("a fork holds the history before its prompt and the notes sent with it, names the file it copied, and leaves that file as it was", async () => {
-		const source = sessionFile([titled, prompt, reply, image, second]);
-		const before = readFileSync(source, "utf8");
-		const fork = await writeForkFile(source, "u2", new Date(at));
-		const [forkHeader] = readFileSync(fork.path, "utf8").split("\n").map(line => line && JSON.parse(line));
-		expect(forkHeader).toMatchObject({ cwd: "/tmp", title: "Weekly check", parentSession: source, branchOf: "s1", forkTrigger: "rewind", forkedAt: "a1", providerPromptCacheKey: "root-1" });
-		expect(ids(fork.path).slice(1)).toEqual(["u1", "a1"]);
-		expect(fork.prompt).toBe("and then?");
-		expect(readFileSync(source, "utf8")).toBe(before);
-	});
-
-	test("a fork at the first prompt holds no history", async () => {
-		const fork = await writeForkFile(sessionFile([header, prompt, reply]), "u1");
-		expect(ids(fork.path)).toHaveLength(1);
-		expect(fork.prompt).toBe("run it");
-	});
-
-	test("a reply is no prompt to fork at", async () => {
-		await expect(writeForkFile(sessionFile([header, prompt, reply]), "a1")).rejects.toThrow("not in the session's file");
 	});
 });

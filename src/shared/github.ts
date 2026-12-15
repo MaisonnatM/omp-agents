@@ -515,7 +515,7 @@ export type CheckedOutPullRequest = {
 	branch: string;
 	/** The branch is at the pull request's latest commit; local commits keep it where it is. */
 	onHead: boolean;
-} & ({ place: "here" } | { place: "worktree"; sessionId: string });
+} & ({ place: "here" } | { place: "worktree"; instanceId: string });
 
 /** The body of `PUT /api/pull-request/rebase`: pull request `number` of `owner/repo`, rebased onto its base from `cwd`, a checkout of its repository. */
 export interface PullRequestRebase extends PullRequest {

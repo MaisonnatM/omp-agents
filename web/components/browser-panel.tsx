@@ -7,14 +7,14 @@ import { IconArrowLeft, IconArrowRight, IconArrowRotateClockwise, IconCamera1, I
 import * as TabsPrimitive from "@ui-sdk/react/tabs";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import type { View } from "../../src/shared/sessions";
+import type { LiveView } from "../../src/shared/sessions";
 import { isScreenSize, PREVIEW_PARTITION, SCREEN_SIZES, type ScreenChoice, screenChoice, screenOf } from "../../src/shared/desktop-bridge";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, MenuSeparator, DropdownMenuTrigger, MenuItem, MenuLinkItem, MenuRadioGroup, MenuRadioItem, MenuShortcut, MenuSubmenu, MenuSubmenuContent, MenuSubmenuTrigger } from "@/components/ui/menu";
 import { QUICK_TOOLTIP_DELAY, Tooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { activityControl } from "../activity";
-import { draftKey } from "../composer-drafts";
+import { liveDraftKey } from "../composer-drafts";
 import { expiringStrings } from "../expiring-strings";
 import { browserCandidates, type DevServer, devServers, FIT_PANEL, fitZoom, initialAddress, SCREEN_LABELS, screenChoiceOf, screenName, storedScreen } from "../browser-model";
 import { commandLabel } from "../labels";
@@ -69,7 +69,7 @@ const reviewPagesOf = itemsSelector((items): ReviewPage[] => latestReviewPages(i
  * A listed page of another omp-agents server, such as the session's test server, opens in an app of its own instead,
  * signed in, which no tab can be; that app shows the first of its pages.
  */
-export function BrowserPanel({ view, instanceId, sessionId, working }: { view: View; instanceId: string; sessionId: string; working: boolean }) {
+export function BrowserPanel({ view, sessionId, working }: { view: LiveView; sessionId: string; working: boolean }) {
 	const pages = usePaneSelect(view, reviewPagesOf, samePages);
 	const [open, setOpen] = useState<readonly ReviewPage[]>([]);
 	const [active, setActive] = useState(APP_TAB);
@@ -95,12 +95,12 @@ export function BrowserPanel({ view, instanceId, sessionId, working }: { view: V
 	reviewRef.current = review;
 	useEffect(() => {
 		const take = (): void => {
-			const requested = takeReview(instanceId);
+			const requested = takeReview(view.instanceId);
 			if (requested) void reviewRef.current(requested);
 		};
 		take();
 		return onReviewRequest(take);
-	}, [instanceId]);
+	}, [view.instanceId]);
 	const close = (url: string, refocus: boolean): void => {
 		const at = open.findIndex(page => page.url === url);
 		const rest = open.filter(page => page.url !== url);
@@ -128,7 +128,7 @@ export function BrowserPanel({ view, instanceId, sessionId, working }: { view: V
 				return (
 					<TabsPrimitive.TabsPanel key={value} value={value} keepMounted render={strip ? undefined : lonePanel} className="flex min-h-0 flex-1 flex-col">
 						{page?.note && <p className="shrink-0 border-b border-border bg-muted/40 px-3 py-1.5 text-xs text-muted-foreground">{page.note}</p>}
-						<BrowserPage view={view} instanceId={instanceId} sessionId={sessionId} page={page} active={value === active} pages={pages} onReview={() => void review(pages)} screen={screen} onScreen={chooseScreen} working={working} />
+						<BrowserPage view={view} sessionId={sessionId} page={page} active={value === active} pages={pages} onReview={() => void review(pages)} screen={screen} onScreen={chooseScreen} working={working} />
 					</TabsPrimitive.TabsPanel>
 				);
 			})}
@@ -277,10 +277,8 @@ function useFitZoom(shown: { width: number; height: number } | null): { ref: (bo
  * `sessionId`, else the first port its jobs and services listen on, shown at `screen`. Each **Attach** of what was
  * picked in it is appended to the view's composer.
  */
-function BrowserPage({ view, instanceId, sessionId, page, active, pages, onReview, screen, onScreen, working }: {
-	view: View;
-	/** The omp that runs the session, whose dev servers the page lists. */
-	instanceId: string;
+function BrowserPage({ view, sessionId, page, active, pages, onReview, screen, onScreen, working }: {
+	view: LiveView;
 	sessionId: string;
 	page: ReviewPage | null;
 	active: boolean;
@@ -294,11 +292,11 @@ function BrowserPage({ view, instanceId, sessionId, page, active, pages, onRevie
 	working: boolean;
 }) {
 	const { read } = sessionProcessesStore.use();
-	const servers = useMemo(() => devServers(read?.data ?? null, instanceId), [read, instanceId]);
+	const servers = useMemo(() => devServers(read?.data ?? null, view.instanceId), [read, view.instanceId]);
 	const candidates = useMemo(() => browserCandidates(servers), [servers]);
 	const ports = useMemo(
-		() => ({ session: candidates.map(candidate => candidate.port), other: read?.data.find(listed => listed.instanceId === instanceId)?.otherPorts ?? [] }),
-		[candidates, read, instanceId],
+		() => ({ session: candidates.map(candidate => candidate.port), other: read?.data.find(listed => listed.instanceId === view.instanceId)?.otherPorts ?? [] }),
+		[candidates, read, view.instanceId],
 	);
 	const [saved] = useState(() => addresses.get(sessionId));
 	const [maximized, setMaximized] = useState(false);
@@ -319,11 +317,11 @@ function BrowserPage({ view, instanceId, sessionId, page, active, pages, onRevie
 		screen,
 	});
 	// Picking draws over the shown, zoomed screen, so it shows the app's boxes at the zoom.
-	const picking = usePicking(webview, draftKey(view), screenName(screen), fit.zoom);
+	const picking = usePicking(webview, liveDraftKey(view), screenName(screen), fit.zoom);
 	const [menuOpen, setMenuOpen] = useState(false);
 	const { request } = useDashboardActions();
 	const startServer = useAction(async () => {
-		const answer = await writeStartServer(instanceId);
+		const answer = await writeStartServer(view.instanceId);
 		if ("started" in answer) {
 			webview.load(`http://localhost:${answer.started.port}`);
 			toasts({ title: `Started ${answer.started.command}` });
@@ -333,7 +331,7 @@ function BrowserPage({ view, instanceId, sessionId, page, active, pages, onRevie
 		toasts({ title: "Asked the session to start its dev server", description: answer.fallback });
 	}, "Cannot start the dev server");
 	const stopServer = useAction(async (server: DevServer) => {
-		await writeProcessStop(instanceId, server.id);
+		await writeProcessStop(view.instanceId, server.id);
 		toasts({ title: `Stopped ${commandLabel(server.label)}` });
 	}, "Cannot stop the dev server");
 	// The candidates choose the first address, fill the server menu, and name the ports a sign-in comes back to, so `ps` and `lsof` run only until they are read once, and while the menu is open.

@@ -102,8 +102,9 @@ describe("InterruptedSessions", () => {
 
 		tracker.setRunning(new Map([["later", true]]));
 		tracker.interrupt("later");
+		tracker.dismiss("calm");
 		tracker.setRunning(new Map([["busy", false]]));
-		tracker.setRunning(new Map([["later", false]]));
+		tracker.dismiss("later");
 		expect(reports).toEqual([["busy", "later"], ["later"], []]);
 	});
 
@@ -113,6 +114,15 @@ describe("InterruptedSessions", () => {
 		writeFileSync(path, '{"running": ["a"], "interrupted": ["b"]}');
 		const tracker = started(path);
 		expect([tracker.has("a"), tracker.has("b"), tracker.stoppedMidTurn("a"), tracker.stoppedMidTurn("b")]).toEqual([true, true, false, false]);
+	});
+
+	test("a dismissed session moves to the past sessions for good", () => {
+		const path = fileIn();
+		const tracker = started(path);
+		tracker.interrupt("a");
+		expect(tracker.dismiss("a")).toBe(true);
+		expect(tracker.dismiss("a")).toBe(false);
+		expect(started(path).has("a")).toBe(false);
 	});
 
 	test("a file that is not a list of sessions reads as none", () => {

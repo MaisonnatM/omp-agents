@@ -23,6 +23,8 @@ export function pageTitle(page: Page): string {
 			return page.target ? `${page.target.owner}/${page.target.repo}#${page.target.number}` : "Pull requests";
 		case "routines":
 			return "Routines";
+		case "notifications":
+			return "Notifications";
 		default: {
 			const never: never = page;
 			return never;
@@ -35,8 +37,9 @@ export function pageTitle(page: Page): string {
  * `host` and `past` are the rows of `view`, `null` once the roster no longer lists them.
  */
 export function viewTitle(view: View | null, host: RosterHost | null, past: PastSession | null): string | null {
-	if (view === null) return null;
-	const session = host ? hostLabel(host) : past ? pastLabel(past) : null;
+	if (view?.kind === "past") return past ? pastLabel(past) : null;
+	if (view?.kind !== "live") return null;
+	const session = host ? hostLabel(host) : null;
 	return view.agentId === null ? session : session ? `${view.agentId} · ${session}` : view.agentId;
 }
 

@@ -1,9 +1,9 @@
 # Notifications
 
-- The bell at the right of the sidebar's omp row counts the unread notices; hovering or clicking it opens a popover that lists them under **New** and **Earlier**, and G then N opens it too.
+- The sidebar's **Notifications** row counts the unread notices and opens the Notifications page, `#notifications`, which lists them under **New** and **Earlier**; G then N opens it too.
 - Above the list, the **All** and **Unread** tabs pick which notices show; **Filter** keeps the notices of the sources you check, each with how many of its notices the tab shows, or those received in the last day, 3 days, week, 2 weeks, or month, with a chip per filter under the bar; **Display › Grouping** lists them under **New and earlier**, by **Source**, or with **No grouping**, unread first in each.
   The tab, filters, and grouping stay in this browser.
-  The popover's search keeps the notices whose headline, text, or source name holds every word you type, **Mark all as read** marks the shown unread ones, and **Clear all** clears the shown ones after a second click on **Clear N?**.
+  The header's search keeps the notices whose headline, text, or source name holds every word you type, **Mark all as read** marks the shown unread ones, and **Clear all** clears the shown ones after a second click on **Clear N?**.
   Marking read and clearing show at once; if the server refuses, the notices come back and a toast says why.
   When the search or the filters leave nothing, the list says so with a button that clears them, and focus moves to the list.
 - Six sources feed it.
@@ -39,9 +39,9 @@
   **Mark all as read**, at the top right of the page, marks every notice in the filter read; **Clear all** beside it clears every notice in the filter, once you click it again as **Clear N?** within three seconds.
 - Each pull request notice offers the move's quick action, such as **Review** or **Fix CI**, which starts a session on it and opens its page, or **Merge** for one ready to merge.
   **Merge** asks before it merges, with the merge methods the repository allows, as the pull request's details do, and marks the notice read once the dashboard took the merge, which it makes at once or once GitHub allows it; when the dashboard refuses it, a toast says why.
-- The stopped sessions' notice offers **Continue all**, on the toast or in the notification bell's popover, which resumes every session it lists and sends each the prompt `continue`, as the sidebar's **Resume all** does, and marks the notice read.
+- The stopped sessions' notice offers **Continue all**, on the toast or on the Notifications page, which resumes every session it lists and sends each the prompt `continue`, as the sidebar's **Resume all** does, and marks the notice read.
   It resumes them one at a time and sends each `continue` 20 seconds after the one before, so a dashboard that restarted under memory pressure is not pushed back over by every turn starting at once.
-- A notice that no page has shown yet shows as a toast at the top right of the page, one at a time with the next waiting under it, and stays in the bell; closing the toast marks it seen, so it does not show as a toast again in any tab or after a reload.
+- A notice that no page has shown yet shows as a toast at the bottom right; closing it marks it seen, so it does not show as a toast again in any tab or after a reload.
   Over its title, a toast names where it came from beside that source's logo: GitHub, Slack, the provider, omp for an update of omp or a model, or omp-agents for its own, for stopped sessions, and for routine runs that errored.
   A pull request's, Slack message's, provider's, stopped sessions', or routines' toast shows only within 15 minutes of its news, and **Open** opens what it is about.
   A pull request's, Slack message's, or provider's toast closes after a few seconds; an update's, stopped sessions', or routines' stays until you dismiss it.
@@ -67,6 +67,6 @@
 - A finished turn stays unread until a pane shows the session, not one of its subagents, in a focused window, or its next turn starts; the server keeps which turns are unread, so every window agrees, and keeps them when the dashboard restarts, as it does after an update.
   A turn that finishes while the dashboard is stopped shows unread once it starts again, in a session started from the dashboard or in a terminal.
 - The app shows them unless **Settings › Preferences › Notifications** turns them off, and keeps its choices with your other preferences, which the server keeps and **Sync** carries:
-  - **Also when a conversation finishes a turn** off notifies questions only; a turn finished meanwhile raises nothing when you turn it back on.
+  - **Also when a session finishes a turn** off notifies questions only; a turn finished meanwhile raises nothing when you turn it back on.
   - **Sound** picks what a notification plays: **None**, **System default**, or one of macOS's sounds, such as Glass or Ping; picking one plays it.
   - **Play the sound while this window is focused too** plays the sound alone when a session needs you while the window has focus, where no notification shows.

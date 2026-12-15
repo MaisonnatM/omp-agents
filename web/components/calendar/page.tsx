@@ -46,7 +46,7 @@ function sendEvent(send: ScheduledSend, at: number, sessions: KnownSessions): Ca
 		case "message":
 			return { ...base, title: `Message to ${sessionLabel(target.sessionId, sessions).name}`, location: status ?? firstLine(target.text), links: [{ label: "Open session", href: hashForSession(target.sessionId) }] };
 		case "start":
-			return { ...base, title: `New conversation in ${folderName(target.request.cwd) ?? target.request.cwd}`, location: status ?? firstLine(target.request.prompt), links: [{ label: "Open scheduled send", href: hashForScheduled(send.id) }] };
+			return { ...base, title: `New session in ${folderName(target.request.cwd) ?? target.request.cwd}`, location: status ?? firstLine(target.request.prompt), links: [{ label: "Open scheduled send", href: hashForScheduled(send.id) }] };
 		case "continue":
 			return {
 				...base,

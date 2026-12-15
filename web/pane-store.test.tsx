@@ -4,7 +4,7 @@ import type { View } from "../src/shared/sessions";
 import type { Item } from "../src/shared/transcript";
 import { applyPaneMessage, paneItemsOf, retainPanes, shownViews, usePaneLoaded, useTranscript, withAppends } from "./pane-store";
 
-const view = (sessionId: string): View => ({ sessionId, agentId: null });
+const view = (instanceId: string): View => ({ kind: "live", instanceId, agentId: null });
 
 function Probe({ view: shown }: { view: View }) {
 	const items = useTranscript(shown);

@@ -26,6 +26,6 @@ Removing a module is removing those entries and the module's files.
 A module's saved data, addresses, localStorage keys, and control ids keep its id, so they never move when the module does.
 
 Settings › Modules starts this work but does not do it, because a module is code.
-**New module**, **Edit**, and **Delete** build a request with `web/module-prompts.ts`, append it to the New conversation draft, and open that draft in the checkout `ServedBuild.source` from `GET /api/dashboard/build` names, so the user reviews the request and sends it.
+**New module**, **Edit**, and **Delete** build a request with `web/module-prompts.ts`, append it to the New session draft, and open that draft in the checkout `ServedBuild.source` from `GET /api/dashboard/build` names, so the user reviews the request and sends it.
 **Delete** also turns the module off at once.
 A packaged app serves a prebuilt page with no checkout, so `source` is `null` and the page hides the three actions.

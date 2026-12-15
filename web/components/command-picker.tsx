@@ -28,9 +28,7 @@ export interface PickerItem {
 	selected?: boolean;
 	/** Shown but not pickable, as a machine that is offline. */
 	disabled?: boolean;
-	/** Keeps the list open when picked, as a folder the directory picker browses into. */
-	keepsOpen?: boolean;
-	/** Runs after selection, and after closing unless `closeOnSelect` is false or the item `keepsOpen`. */
+	/** Runs after selection, and after closing unless `closeOnSelect` is false. */
 	onSelect: () => void;
 }
 
@@ -108,7 +106,7 @@ export function CommandResults({ search, list, empty, disabled, selectionDisable
 											aria-label={item.ariaLabel}
 											disabled={disabled || selectionDisabled || item.disabled}
 											onSelect={() => {
-												if (closeOnSelect && !item.keepsOpen) onClose?.();
+												if (closeOnSelect) onClose?.();
 												item.onSelect();
 											}}
 										>
