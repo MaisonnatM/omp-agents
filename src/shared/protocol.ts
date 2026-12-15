@@ -13,7 +13,7 @@ import type { TrustAsk, TrustedProject } from "./project-trust";
 import type { ReviewDraft, ReviewDraftEdit } from "./review-drafts";
 import type { ScheduledChange, ScheduledSend } from "./scheduled";
 import type { ContextAction, GoalChange } from "./session-controls";
-import type { CompletionItem, CompletionScope, Delivery, LiveView, MessageQueue, PastSession, PromptImage, RosterHost, StartRequest, StartResult, UserAnswer, View, WithdrawnMessage } from "./sessions";
+import type { CompletionItem, CompletionScope, Delivery, MessageQueue, PastSession, PromptImage, RosterHost, StartRequest, StartResult, UserAnswer, View, WithdrawnMessage } from "./sessions";
 import type { ModuleChanges, ModuleValues, StoredModuleId } from "../modules";
 import type { AgentMedia, AgentSource, ChangedFile, Item } from "./transcript";
 import type { Turn } from "./trajectory";
@@ -78,7 +78,7 @@ export type ServerMsg =
 	/** Answers `list-models`. `error` is set when the session cannot list or switch models. */
 	| { t: "models"; instanceId: string; models: ModelEntry[]; error: string | null }
 	/** Answers this socket's `dequeue` or `interrupt` with the messages it took back, steers before follow-ups, each queue oldest first. Nothing answers when none was still waiting. */
-	| { t: "withdrawn"; view: LiveView; reqId: number; messages: WithdrawnMessage[] }
+	| { t: "withdrawn"; view: View; reqId: number; messages: WithdrawnMessage[] }
 	| ModuleMsg
 	/**
 	 * Every routine, whole, sent when a socket opens and after every change, including each run's progress. `held` is why
@@ -131,11 +131,11 @@ export type ClientMsg =
 	 */
 	| { t: "prompt"; view: View; text: string; images: PromptImage[]; delivery: Delivery }
 	/** Take one message out of the view's queue before the agent gets it, answered with `withdrawn`. `reqId` counts per view. */
-	| { t: "dequeue"; reqId: number; view: LiveView; queue: keyof MessageQueue; text: string }
+	| { t: "dequeue"; reqId: number; view: View; queue: keyof MessageQueue; text: string }
 	/** Turn the view's queued follow-up `text` into a steer, which the running turn takes at its next step. */
-	| { t: "promote"; view: LiveView; text: string }
+	| { t: "promote"; view: View; text: string }
 	/** Stop the running turn and take back every message waiting on it, answered with `withdrawn`. `reqId` counts per view, shared with `dequeue`. */
-	| { t: "interrupt"; reqId: number; view: LiveView }
+	| { t: "interrupt"; reqId: number; view: View }
 	/** Stop the running turn while the session still holds a steer, so omp runs that steer now, as an empty Enter does in its terminal. */
 	| { t: "flush"; instanceId: string }
 	/** Replace user prompt `entryId` of a session this dashboard started with `text`, stopping a running turn first; the session moves to a new file. */
@@ -175,7 +175,7 @@ export type ClientMsg =
 	/** Reply to one of a live session's pending `requests`. */
 	| { t: "answer"; instanceId: string; requestId: string; answer: UserAnswer }
 	/** Cancel a running subagent of a live session without stopping the session's turn. */
-	| { t: "cancel-agent"; view: LiveView & { agentId: string } }
+	| { t: "cancel-agent"; view: View & { agentId: string } }
 	/** The page's copy of a view's items fell out of step with the server's (an append's `from` did not match): send them all again. */
 	| { t: "resync"; view: View }
 	| ModuleChangeMsg

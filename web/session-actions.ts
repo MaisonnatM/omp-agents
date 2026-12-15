@@ -1,10 +1,10 @@
-import { IconArchive, IconFolder1, IconLayoutColumn, IconPin, IconPlay, IconPullRequest, IconSettingsGear1, IconSquareBehindSquare1, IconUnpin, IconWindowApp } from "central-icons";
+import { IconArchive, IconFolder1, IconLayoutColumn, IconPin, IconPullRequest, IconSettingsGear1, IconSquareBehindSquare1, IconUnpin, IconWindowApp } from "central-icons";
 import { pullRequestUrl } from "../src/shared/github";
-import type { PastSession, RosterHost, View } from "../src/shared/sessions";
+import { conversationView, type PastSession, type RosterHost, type View } from "../src/shared/sessions";
 import type { ActionGroup, ActionRun, PaletteAction } from "./command-palette";
 import { CONFIRM_PRIVATE_END } from "./labels";
 import type { OpenMode } from "./routing";
-import { isPrivateHost, movableToPast } from "./sessions";
+import { isPrivateHost } from "./sessions";
 
 /** A session as a row lists it: running, or past. */
 export type SessionEntry = { kind: "live"; host: RosterHost } | { kind: "past"; session: PastSession };
@@ -16,23 +16,17 @@ export interface SessionActionContext {
 	/** The session shows in a pane, which leaves out Open in split. */
 	onScreen: boolean;
 	pinned: boolean;
-	/** The session a resume is starting for, or `null`. One resume runs at a time, as the pane's Resume button allows. */
-	resuming: string | null;
 	/** This live session is waiting for the server to finish ending it. */
 	ending: boolean;
 	open: (view: View, mode: OpenMode) => void;
 	togglePin: (sessionId: string) => void;
-	/** Start resuming past session `sessionId`. */
-	resume: (sessionId: string) => void;
-	/** Move interrupted or discarded session `sessionId` to the past sessions. */
-	moveToPast: (sessionId: string) => void;
 	end: (instanceId: string) => void;
 	/** Open the session's workspace in Settings, or `null` when the sidebar cannot pick that workspace. */
 	workspaceSettings: (() => void) | null;
 }
 
 export const viewOf = (entry: SessionEntry): View =>
-	entry.kind === "live" ? { kind: "live", instanceId: entry.host.instanceId, agentId: null } : { kind: "past", sessionId: entry.session.sessionId };
+	conversationView(entry.kind === "live" ? entry.host.sessionId : entry.session.sessionId);
 
 /**
  * What a session's row menu and the command palette offer for it, in groups a separator sets apart. Open comes first,
@@ -43,31 +37,9 @@ export function sessionActions(entry: SessionEntry, context: SessionActionContex
 	const row = entry.kind === "live" ? entry.host : entry.session;
 	const { sessionId } = row;
 	const view = viewOf(entry);
-	const resuming = context.resuming === sessionId;
 	const opening: ActionGroup<SessionRun> = [
 		{ id: "open", title: "Open", icon: IconWindowApp, run: { kind: "do", fn: () => context.open(view, "replace") } },
 		...(context.onScreen ? [] : [{ id: "split", title: "Open in split", icon: IconLayoutColumn, run: { kind: "do", fn: () => context.open(view, "split") } } as const]),
-		...(entry.kind === "past" && entry.session.source === "omp"
-			? [
-					{
-						id: "resume",
-						title: resuming ? "Resuming…" : "Resume",
-						icon: IconPlay,
-						disabled: context.resuming !== null,
-						run: {
-							kind: "do",
-							fn: () => {
-								// The pane shows the resume's progress and failure, and the live session takes it over.
-								context.open(view, "replace");
-								context.resume(sessionId);
-							},
-						},
-					} as const,
-				]
-			: []),
-		...(entry.kind === "past" && movableToPast(entry.session)
-			? [{ id: "dismiss", title: "Move to past", icon: IconArchive, run: { kind: "do", fn: () => context.moveToPast(sessionId) } } as const]
-			: []),
 		{
 			id: "pin",
 			title: context.pinned ? "Unpin" : "Pin",

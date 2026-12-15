@@ -8,7 +8,7 @@
 import { IconBubbleText, IconCamera1, IconCrossMedium, IconCursorClick, IconEyeOpen, IconLayersTwo, IconMagicWand, IconSend } from "central-icons";
 import { useEffect, useRef, useState } from "react";
 import { isTypingTarget } from "../../src/shared/desktop-bridge";
-import type { LiveView } from "../../src/shared/sessions";
+import type { View } from "../../src/shared/sessions";
 import type { StudioFrame } from "../../src/shared/studio";
 import { Button } from "@/components/ui/button";
 import { TabItem, Tabs, TabsList } from "@/components/ui/tabs";
@@ -57,7 +57,7 @@ let nextAskId = 0;
  * Live session `view`'s Studio over the page `browser` shows, covering the window below its header until `onClose`, as
  * the Canvas does. While the session is `working`, a prompt waits for its turn to end, and closing the Studio shows it.
  */
-export function BrowserStudio({ view, sessionId, browser, working, onClose }: { view: LiveView; sessionId: string; browser: StudioBrowser; working: boolean; onClose: () => void }) {
+export function BrowserStudio({ view, sessionId, browser, working, onClose }: { view: View; sessionId: string; browser: StudioBrowser; working: boolean; onClose: () => void }) {
 	const studio = useStudio({ view, sessionId });
 	const frames = studio.list?.frames ?? [];
 	const dir = studio.list?.dir ?? "";

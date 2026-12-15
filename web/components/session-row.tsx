@@ -1,5 +1,5 @@
 /** `HostRow` and `PastRow`, a running or past session's row in the sidebar, with its status, age, and actions menu. */
-import { IconCalendarClock, IconCircleX, IconClock, IconFlag1, IconFolderDelete, IconLayoutColumn, IconMoon, IconPause, IconShip } from "central-icons";
+import { IconCalendarClock, IconCircleX, IconClock, IconFlag1, IconFolderDelete, IconLayoutColumn, IconShip } from "central-icons";
 import { Fragment, memo, type ReactElement, type ReactNode, useContext } from "react";
 import type { ProjectPilot } from "../../src/shared/projects";
 import { awaitsCi, type PastSession, type RosterHost, type View, type WatchedChecks } from "../../src/shared/sessions";
@@ -157,18 +157,15 @@ interface RowMenuProps {
  * while it is open, so a row that keeps its menu closed renders for neither.
  */
 function RowMenuItems({ entry, onScreen, pinned, onTogglePin }: Omit<RowMenuProps, "children">) {
-	const { open, send, start, end, workspaceSettings } = useDashboardActions();
-	const { starts: { resume }, ending } = useDashboardStatus();
+	const { open, end, workspaceSettings } = useDashboardActions();
+	const { ending } = useDashboardStatus();
 	const confirm = useInlineConfirm(entry.kind === "live" ? `end:${entry.host.instanceId}` : "end");
 	const actions = sessionActions(entry, {
 		onScreen,
 		pinned,
-		resuming: resume?.phase === "starting" ? resume.op.sessionId : null,
 		ending: entry.kind === "live" && ending.has(entry.host.instanceId),
 		open,
 		togglePin: onTogglePin,
-		resume: sessionId => start({ kind: "resume", sessionId }),
-		moveToPast: sessionId => send({ t: "move-to-past", sessionId }),
 		end,
 		workspaceSettings: workspaceSettings(workspaceCwd(entry.kind === "live" ? entry.host : entry.session)),
 	});
@@ -285,7 +282,7 @@ interface RowProps<T> {
 
 export const PastRow = memo(function PastRow({ session, pinned, placement, showWorkspace, onTogglePin, pilot }: RowProps<PastSession>) {
 	const { open: onOpen } = useDashboardActions();
-	const view: View = { kind: "past", sessionId: session.sessionId };
+	const view: View = { sessionId: session.sessionId, agentId: null };
 	const label = pastLabel(session);
 	const workspace = rowBadge(session, session.title !== null, showWorkspace);
 	return (
@@ -298,13 +295,6 @@ export const PastRow = memo(function PastRow({ session, pinned, placement, showW
 				badge={workspace}
 				facts={sessionFacts([session.source !== "omp" && SOURCE_LABELS[session.source]])}
 				when={session.modifiedAt}
-				dot={
-					session.interrupted ? (
-						<IconPause aria-hidden={false} aria-label="Interrupted" className="size-3 shrink-0 text-warning-foreground" />
-					) : session.ended === "discard" ? (
-						<IconMoon aria-hidden={false} aria-label="Discarded" className="size-3 shrink-0 text-muted-foreground" />
-					) : undefined
-				}
 				placement={placement}
 				onOpen={onOpen}
 			/>
@@ -374,7 +364,7 @@ export function useHostFacts(host: RosterHost) {
 	const people = host.source === "terminal" ? ` · ${host.participants} participants` : "";
 	const statusLine = `${statusLabel(status)}${workingFor}${scheduledAt}${people}`;
 	const isPrivate = isPrivateHost(host);
-	const view: View = { kind: "live", instanceId: host.instanceId, agentId: null };
+	const view: View = { sessionId: host.sessionId, agentId: null };
 	return {
 		view,
 		label: hostLabel(host),

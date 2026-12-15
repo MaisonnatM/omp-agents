@@ -1,15 +1,16 @@
 /**
- * The relay to paired machines' sessions: what a page sends about a `<machine>~<instanceId>` session goes over that
- * machine's {@link MachineLink} with the prefix stripped, and what the machine sends back is checked here, its ids
- * prefixed again, and handed to the pages that show the view or asked. A start that names a machine goes to it the same
- * way, and its answer opens the new session by its prefixed id. A machine that is not online refuses at once.
+ * The relay to paired machines' sessions: what a page sends about a `<machine>~<instanceId>` session, or about a
+ * conversation a machine runs, goes over that machine's {@link MachineLink} with the prefix stripped, and what the
+ * machine sends back is checked here, its instance ids prefixed again, and handed to the pages that show the view or
+ * asked. A conversation's session id is the same on every machine, so a view needs no prefix. A start that names a
+ * machine goes to it the same way, and its answer opens the new session. A machine that is not online refuses at once.
  */
 import { errorText, isObject } from "../json";
 import { isMachineMediaUrl, MACHINE_GONE, machineMediaUrl, remoteId, splitRemoteId } from "../shared/machines";
 import type { ModelEntry } from "../shared/models";
 import type { TrustAsk } from "../shared/project-trust";
 import type { ClientMsg, ServerMsg, TextAppend } from "../shared/protocol";
-import type { CompletionItem, LiveView, RosterHost, StartResult, View, WithdrawnMessage } from "../shared/sessions";
+import type { CompletionItem, RosterHost, StartResult, View, WithdrawnMessage } from "../shared/sessions";
 import type { Turn } from "../shared/trajectory";
 import type { AgentMedia, AgentSource, ChangedFile, Item } from "../shared/transcript";
 import type { MachineLink } from "./machine-link";
@@ -35,33 +36,33 @@ export interface RelayLinks {
 	hosts(): RosterHost[];
 }
 
+/** The paired machine that runs conversation `sessionId`, `null` when none does: this computer's own, running or asleep. */
+export type MachineOf = (sessionId: string) => string | null;
+
 /** `rebuild` of the bare id when `id` is a machine's session. */
 function relayed(id: string, rebuild: (instanceId: string) => ClientMsg): Relayed | null {
 	const remote = splitRemoteId(id);
 	return remote && { machineId: remote.machineId, id, msg: rebuild(remote.instanceId) };
 }
 
-/** `msg` with its view's session id swapped for `instanceId`. */
-const onInstance = <M extends { view: LiveView }>(msg: M, instanceId: string): M => ({ ...msg, view: { ...msg.view, instanceId } });
+/** `msg` as it is, for the machine that runs the conversation of `view`. */
+function onView(view: View, msg: ClientMsg, machineOf: MachineOf): Relayed | null {
+	const machineId = machineOf(view.sessionId);
+	return machineId === null ? null : { machineId, id: view.sessionId, msg };
+}
 
-/** `msg` for the machine whose session its id names, with the session's bare id; `null` for this computer's own session, or a message never relayed. */
-export function remoteMessage(msg: ClientMsg): Relayed | null {
+/** `msg` for the machine whose session it names, by its id or its view; `null` for this computer's own session, or a message never relayed. */
+export function remoteMessage(msg: ClientMsg, machineOf: MachineOf): Relayed | null {
 	switch (msg.t) {
 		case "prompt":
-			return msg.view.kind === "live" ? relayed(msg.view.instanceId, instanceId => ({ ...msg, view: { ...msg.view, instanceId } })) : null;
 		case "dequeue":
 		case "promote":
 		case "interrupt":
 		case "cancel-agent":
-			return relayed(msg.view.instanceId, instanceId => onInstance(msg, instanceId));
-		case "resync": {
-			const { view } = msg;
-			return view.kind === "live" ? relayed(view.instanceId, instanceId => ({ ...msg, view: { ...view, instanceId } })) : null;
-		}
-		case "complete": {
-			const { scope } = msg;
-			return scope.kind === "live" ? relayed(scope.view.instanceId, instanceId => ({ ...msg, scope: { kind: "live", view: { ...scope.view, instanceId } } })) : null;
-		}
+		case "resync":
+			return onView(msg.view, msg, machineOf);
+		case "complete":
+			return msg.scope.kind === "view" ? onView(msg.scope.view, msg, machineOf) : null;
 		case "flush":
 		case "edit-prompt":
 		case "end":
@@ -109,19 +110,13 @@ type Field = (typeof FIELDS)[number];
 /** Where each kind of watched view's frames go, as `Views` publishes this computer's own. */
 const TOPICS: Record<Field, (key: string) => string> = { views: viewTopic, trajectories: turnsTopic, media: mediaTopic };
 
-/** `view` as its machine knows it, with the machine's id; `null` for this computer's own. */
-function bareView(view: View): { machineId: string; view: LiveView } | null {
-	const remote = view.kind === "live" ? splitRemoteId(view.instanceId) : null;
-	return view.kind === "live" && remote ? { machineId: remote.machineId, view: { ...view, instanceId: remote.instanceId } } : null;
-}
-
 const emptyWatch = (): Watch => ({ t: "watch", views: [], trajectories: [], media: [] });
 
 /** `msg` split into this computer's own views, which `Views` streams from its files, and the paired machines', which the relay streams. */
-export function splitWatch(msg: Watch): { local: Watch; remote: Watch } {
+export function splitWatch(msg: Watch, machineOf: MachineOf): { local: Watch; remote: Watch } {
 	const local = emptyWatch();
 	const remote = emptyWatch();
-	for (const field of FIELDS) for (const view of msg[field]) (bareView(view) ? remote : local)[field].push(view);
+	for (const field of FIELDS) for (const view of msg[field]) (machineOf(view.sessionId) === null ? local : remote)[field].push(view);
 	return { local, remote };
 }
 
@@ -150,11 +145,8 @@ function withOwnImages(machineId: string, item: Item): Item {
 	return { ...item, images: item.images.flatMap(src => ownMedia(machineId, src) ?? []) };
 }
 
-/** The machine's live view `value` with its id prefixed again; `null` for anything else, a past view included. */
-function remoteView(machineId: string, value: unknown): LiveView | null {
-	const view = parseView(value)?.ok;
-	return view?.kind === "live" ? { ...view, instanceId: remoteId(machineId, view.instanceId) } : null;
-}
+/** The machine's view `value`, checked; `null` for anything else. */
+const remoteView = (value: unknown): View | null => parseView(value)?.ok ?? null;
 
 const isTrust = (value: unknown): value is TrustAsk => isObject(value) && isString(value.root) && isString(value.rootDisplay) && objects(value.code);
 
@@ -162,8 +154,8 @@ const isTrust = (value: unknown): value is TrustAsk => isObject(value) && isStri
 function startResult(machineId: string, value: unknown): StartResult | null {
 	if (!isObject(value)) return null;
 	if (value.ok === true) {
-		const { instanceId, workspace, prompt } = value;
-		return isString(instanceId) && isString(workspace) && isError(prompt) ? { ok: true, instanceId: remoteId(machineId, instanceId), workspace, prompt } : null;
+		const { instanceId, sessionId, workspace, prompt } = value;
+		return isString(instanceId) && isString(sessionId) && isString(workspace) && isError(prompt) ? { ok: true, instanceId: remoteId(machineId, instanceId), sessionId, workspace, prompt } : null;
 	}
 	if (value.ok !== false || !isString(value.error)) return null;
 	return { ok: false, error: value.error, ...(isTrust(value.trust) ? { trust: value.trust } : {}) };
@@ -177,18 +169,18 @@ export function parseRelayed(machineId: string, frame: Record<string, unknown>):
 	const reset = frame.reset;
 	switch (frame.t) {
 		case "items": {
-			const view = remoteView(machineId, frame.view);
+			const view = remoteView(frame.view);
 			const { items, removed, appends } = frame;
 			if (!view || typeof reset !== "boolean" || !objects<Item>(items, isItem) || !strings(removed)) return null;
 			if (appends !== undefined && !objects<TextAppend>(appends, isAppend)) return null;
 			return { t: "items", view, reset, items: items.map(item => withOwnImages(machineId, item)), removed, ...(appends ? { appends } : {}) };
 		}
 		case "work": {
-			const view = remoteView(machineId, frame.view);
+			const view = remoteView(frame.view);
 			return view && typeof reset === "boolean" && objects<ChangedFile>(frame.files) ? { t: "work", view, reset, files: frame.files } : null;
 		}
 		case "media": {
-			const view = remoteView(machineId, frame.view);
+			const view = remoteView(frame.view);
 			const { media, sources } = frame;
 			if (!view || typeof reset !== "boolean" || !objects<AgentMedia>(media, isMedia) || !objects<AgentSource>(sources)) return null;
 			return { t: "media", view, reset, media: media.flatMap(entry => {
@@ -197,16 +189,16 @@ export function parseRelayed(machineId: string, frame: Record<string, unknown>):
 			}), sources };
 		}
 		case "turns": {
-			const view = remoteView(machineId, frame.view);
+			const view = remoteView(frame.view);
 			return view && typeof reset === "boolean" && objects<Turn>(frame.turns) ? { t: "turns", view, reset, turns: frame.turns } : null;
 		}
 		case "withdrawn": {
-			const view = remoteView(machineId, frame.view);
+			const view = remoteView(frame.view);
 			return view && isNumber(frame.reqId) && objects<WithdrawnMessage>(frame.messages) ? { t: "withdrawn", view, reqId: frame.reqId, messages: frame.messages } : null;
 		}
 		case "completions": {
-			const view = isObject(frame.scope) && frame.scope.kind === "live" ? remoteView(machineId, frame.scope.view) : null;
-			return view && isNumber(frame.reqId) && objects<CompletionItem>(frame.items) && isError(frame.error) ? { t: "completions", scope: { kind: "live", view }, reqId: frame.reqId, items: frame.items, error: frame.error } : null;
+			const view = isObject(frame.scope) && frame.scope.kind === "view" ? remoteView(frame.scope.view) : null;
+			return view && isNumber(frame.reqId) && objects<CompletionItem>(frame.items) && isError(frame.error) ? { t: "completions", scope: { kind: "view", view }, reqId: frame.reqId, items: frame.items, error: frame.error } : null;
 		}
 		case "models":
 			return isString(frame.instanceId) && objects<ModelEntry>(frame.models) && isError(frame.error) ? { t: "models", instanceId: remoteId(machineId, frame.instanceId), models: frame.models, error: frame.error } : null;
@@ -237,9 +229,9 @@ export const START_WAIT_MS = 120_000;
 function answers({ id, msg }: Asked, reply: ServerMsg): boolean {
 	switch (reply.t) {
 		case "withdrawn":
-			return (msg.t === "dequeue" || msg.t === "interrupt") && msg.reqId === reply.reqId && reply.view.instanceId === id;
+			return (msg.t === "dequeue" || msg.t === "interrupt") && msg.reqId === reply.reqId && reply.view.sessionId === id;
 		case "completions":
-			return msg.t === "complete" && msg.reqId === reply.reqId && reply.scope.kind === "live" && reply.scope.view.instanceId === id;
+			return msg.t === "complete" && msg.reqId === reply.reqId && reply.scope.kind === "view" && reply.scope.view.sessionId === id;
 		case "models":
 			return msg.t === "list-models" && reply.instanceId === id;
 		default:
@@ -272,12 +264,15 @@ export class MachineRelay {
 		};
 	}
 
-	/** `msg` for the machine whose session it names, by its id or, for a rename or a dismissal, by its `sessionId`; `null` for this computer's own. */
+	/** `msg` for the machine whose session it names, by its id, its view, or, for a rename or a dismissal, its `sessionId`; `null` for this computer's own. */
 	route(msg: ClientMsg): Relayed | null {
-		if (msg.t !== "rename-session" && msg.t !== "move-to-past") return remoteMessage(msg);
+		if (msg.t !== "rename-session" && msg.t !== "move-to-past") return remoteMessage(msg, this.machineOf);
 		const host = this.links.hosts().find(row => row.sessionId === msg.sessionId);
 		return host?.machine ? { machineId: host.machine.id, id: host.instanceId, msg } : null;
 	}
+
+	/** The paired machine that runs conversation `sessionId`, by the rows the machines sent. */
+	readonly machineOf: MachineOf = sessionId => this.links.hosts().find(row => row.sessionId === sessionId)?.machine?.id ?? null;
 
 	/** Relays `relayed`, settling once the machine handled it; its replies go to `peer`. Refused at once while the machine is not online. */
 	async send(peer: Peer, relayed: Relayed): Promise<void> {
@@ -341,28 +336,24 @@ export class MachineRelay {
 				if (field === "views") joined.push(view);
 			}
 		}
-		const machines = new Set(FIELDS.flatMap(field => [...prev[field], ...watch[field]]).flatMap(view => bareView(view)?.machineId ?? []));
+		const machines = new Set(FIELDS.flatMap(field => [...prev[field], ...watch[field]]).flatMap(view => this.machineOf(view.sessionId) ?? []));
 		for (const machineId of machines) this.links.link(machineId)?.watch(this.#union(machineId));
 		for (const view of joined) {
 			const key = viewKey(view);
-			const bare = bareView(view);
-			const link = bare && this.links.link(bare.machineId);
+			const machineId = this.machineOf(view.sessionId);
+			const link = machineId === null ? null : this.links.link(machineId);
 			const elsewhere = [...this.#sockets].some(socket => socket !== ws && socket.data.machines?.views.some(shown => viewKey(shown) === key));
-			if (!bare || !link || !elsewhere || link.refusal() !== null) continue;
-			link.request({ t: "resync", view: bare.view }).catch((error: unknown) => console.error(`omp-agents: resync on ${link.machine.name} failed: ${errorText(error)}`));
+			if (!link || !elsewhere || link.refusal() !== null) continue;
+			link.request({ t: "resync", view }).catch((error: unknown) => console.error(`omp-agents: resync on ${link.machine.name} failed: ${errorText(error)}`));
 		}
 	}
 
-	/** The `watch` machine `machineId` gets: every view some page shows on it, once, with its bare id. */
+	/** The `watch` machine `machineId` gets: every view some page shows on it, once. */
 	#union(machineId: string): Watch {
 		const union = emptyWatch();
 		for (const field of FIELDS) {
-			const shown = new Map<string, LiveView>();
-			for (const { data } of this.#sockets)
-				for (const view of data.machines?.[field] ?? []) {
-					const bare = bareView(view);
-					if (bare?.machineId === machineId) shown.set(viewKey(view), bare.view);
-				}
+			const shown = new Map<string, View>();
+			for (const { data } of this.#sockets) for (const view of data.machines?.[field] ?? []) if (this.machineOf(view.sessionId) === machineId) shown.set(viewKey(view), view);
 			union[field] = [...shown.values()];
 		}
 		return union;
@@ -391,7 +382,11 @@ export class MachineRelay {
 				return;
 			}
 			default:
-				for (const asked of this.#asked) if (asked.machineId === machineId && answers(asked, msg)) asked.peer.reply(asked.id, msg);
+				for (const asked of this.#asked) {
+					if (asked.machineId !== machineId || !answers(asked, msg)) continue;
+					const sessionId = msg.t === "models" ? this.links.hosts().find(row => row.instanceId === asked.id)?.sessionId : msg.t === "withdrawn" ? msg.view.sessionId : msg.t === "completions" && msg.scope.kind === "view" ? msg.scope.view.sessionId : undefined;
+					if (sessionId) asked.peer.reply(sessionId, msg);
+				}
 		}
 	}
 }

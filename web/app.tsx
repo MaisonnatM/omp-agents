@@ -1,7 +1,7 @@
 import { cn } from "@/lib/utils";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import type { LiveView, RosterHost, View } from "../src/shared/sessions";
+import type { RosterHost, View } from "../src/shared/sessions";
 import { SidebarInset, SidebarProvider, type SidebarSide } from "@/components/ui/sidebar";
 import { errorText } from "../src/json";
 import { AppSidebar } from "./components/app-sidebar";
@@ -108,13 +108,13 @@ export function App() {
 	// Where the Inbox page holds the right sidebar, under its header, so the sidebar sits in the page's content rather than beside it.
 	const [inboxDetailsSlot, setInboxDetailsSlot] = useState<HTMLElement | null>(null);
 	const inboxHost = page?.kind === "inbox" ? inboxSession : null;
-	const inboxView = useMemo((): LiveView | null => (inboxHost ? { kind: "live", instanceId: inboxHost.instanceId, agentId: null } : null), [inboxHost?.instanceId]);
+	const inboxView = useMemo((): View | null => (inboxHost ? { sessionId: inboxHost.sessionId, agentId: null } : null), [inboxHost?.sessionId]);
 	/** The view whose details the right sidebar shows: the Inbox's open session, else the focused pane's; other pages have none, and neither do side-by-side panes, which leave no single view to follow. */
 	const detailsView = inboxView ?? (page || (layout.panes.length > 1 && !maximized) ? null : focused.view);
-	const details = inboxHost ? { host: inboxHost, lastHost: state.lastHosts.get(inboxHost.instanceId) ?? null, cwd: inboxHost.cwd, sessionId: inboxHost.sessionId, row: inboxHost } : focused;
+	const details = inboxHost ? { host: inboxHost, lastHost: state.lastHosts.get(inboxHost.sessionId) ?? null, cwd: inboxHost.cwd, sessionId: inboxHost.sessionId, row: inboxHost } : focused;
 	const defaultWorkspace = defaultCwd(focused.view, visible.hosts, visible.past, windowScope);
 	// The live rows of the sessions list, whose order ending a session moves its panes along.
-	const listedHosts = sessions.listed.flatMap(view => (view.kind === "live" ? view.instanceId : []));
+	const listedHosts = sessions.listed.map(view => view.sessionId);
 	const latest = useRef({ layout, listedHosts, ending: state.ending, sidebars, page, hosts: visible.hosts, shownWorkspace: focused.workspace, detailsView, workspaces });
 	latest.current = { layout, listedHosts, ending: state.ending, sidebars, page, hosts: visible.hosts, shownWorkspace: focused.workspace, detailsView, workspaces };
 
@@ -196,8 +196,8 @@ export function App() {
 	const { setOpenedFile, dispatchPalette } = overlays;
 	// The command menu's **Open pull request** acts on the focused pane's session while the panes show and that session's branch can take a pull request, as `offeredPrompt` says.
 	const openPullRequest = useOpenPullRequest(page ? null : focused.view, focused.host, request);
-	const focusedGoal = page === null && focused.view?.kind === "live" && focused.view.agentId === null && focused.host?.source === "dashboard" && focused.host.goal.kind !== "off" && focused.host.control.phase === "live" && !focused.host.control.readOnly ? focused.host : null;
-	const waiting = useMemo(() => new Set(state.hosts.filter(needsYou).map(host => host.instanceId)), [state.hosts]);
+	const focusedGoal = page === null && focused.view?.agentId === null && focused.host?.source === "dashboard" && focused.host.goal.kind !== "off" && focused.host.control.phase === "live" && !focused.host.control.readOnly ? focused.host : null;
+	const waiting = useMemo(() => new Set(state.hosts.filter(needsYou).map(host => host.sessionId)), [state.hosts]);
 	const unavailable = usePageShortcuts({
 		page,
 		layout,
@@ -356,14 +356,14 @@ export function App() {
 														<SessionDetails
 															key={hashForView(detailsView)}
 															view={detailsView}
-															working={detailsView.kind === "live" && subjectOf(detailsView, details.host ?? null, details.lastHost).working}
+															working={subjectOf(detailsView, details.host ?? null, details.lastHost, null).working}
 															cwd={details.cwd ?? null}
 															hosts={visible.hosts}
 															sessionId={details.sessionId}
 															host={details.host ?? null}
 															lastHost={details.lastHost}
 															row={details.row ?? null}
-															models={(detailsView.kind === "live" && state.models.get(detailsView.instanceId)) || UNREAD}
+															models={(details.host && state.models.get(details.host.instanceId)) || UNREAD}
 															workspaces={workspaces}
 														/>
 													</MentionListsContext.Provider>

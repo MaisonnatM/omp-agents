@@ -34,7 +34,7 @@ describe("a start the page asked for", () => {
 
 	test("Resume all carries the first refusal for the dialog and reads every refusal as the page does", async () => {
 		const [frame] = await send(
-			async request => (request.kind === "resume" && request.sessionId === "s2" ? { ok: false, error: untrustedText(ask), trust: ask } : { ok: true, instanceId: "i1", workspace: "/repo", prompt: null }),
+			async request => (request.kind === "resume" && request.sessionId === "s2" ? { ok: false, error: untrustedText(ask), trust: ask } : { ok: true, instanceId: "i1", sessionId: "i1", workspace: "/repo", prompt: null }),
 			resumeAll(3, ["s1", "s2"]),
 		);
 		expect(frame).toEqual({ t: "resumed-all", reqId: 3, started: [{ sessionId: "s1", instanceId: "i1" }], errors: [refusedText(ask)], trust: ask });
@@ -52,13 +52,12 @@ describe("a start the page asked for", () => {
 			const prompts: string[] = [];
 			const frames: ServerMsg[] = [];
 			const peer = { send: (frame: ServerMsg) => frames.push(frame) } as unknown as Peer;
-			const env = {
-				start: async (request: StartRequest): Promise<StartResult> => {
+			const env = {				start: async (request: StartRequest): Promise<StartResult> => {
 					const id = request.kind === "resume" ? request.sessionId : "";
 					order.push(`start ${id}`);
 					await Promise.resolve();
 					order.push(`started ${id}`);
-					return { ok: true, instanceId: id, workspace: "/repo", prompt: null };
+					return { ok: true, instanceId: id, sessionId: id, workspace: "/repo", prompt: null };
 				},
 				stoppedMidTurn: () => true,
 				sessions: { get: (instanceId: string) => ({ prompt: async () => void prompts.push(instanceId) }) },
@@ -82,22 +81,23 @@ describe("a prompt to a conversation", () => {
 		const reached: string[] = [];
 		const prompts: unknown[][] = [];
 		const env = {
+			sessions: { bySessionId: () => undefined },
 			reach: async (sessionId: string) => {
 				reached.push(sessionId);
 				return { prompt: async (...args: unknown[]) => void prompts.push(args) };
 			},
 		} as unknown as SocketEnv;
-		await createClientHandler(env)({ send: () => {} } as unknown as Peer, { t: "prompt", view: { kind: "past", sessionId: "s1" }, text: "hello", images: [], delivery: "steer" });
+		await createClientHandler(env)({ send: () => {}, reply: () => {} } as unknown as Peer, { t: "prompt", view: { sessionId: "s1", agentId: null }, text: "hello", images: [], delivery: "steer" });
 		expect(reached).toEqual(["s1"]);
 		expect(prompts).toEqual([[null, "hello", [], "steer"]]);
 	});
 
 	test("tells the page why a conversation that does not wake took no message", async () => {
 		const frames: ServerMsg[] = [];
-		const env = { reach: async () => Promise.reject(new Error("Cannot resume the session: no file")) } as unknown as SocketEnv;
-		const handled = createClientHandler(env)({ send: (frame: ServerMsg) => frames.push(frame) } as unknown as Peer, { t: "prompt", view: { kind: "past", sessionId: "s1" }, text: "hello", images: [], delivery: "steer" });
+		const env = { sessions: { bySessionId: () => undefined }, reach: async () => Promise.reject(new Error("Cannot resume the session: no file")) } as unknown as SocketEnv;
+		const handled = createClientHandler(env)({ send: (frame: ServerMsg) => frames.push(frame), reply: (_sessionId: string, frame: ServerMsg) => frames.push(frame) } as unknown as Peer, { t: "prompt", view: { sessionId: "s1", agentId: null }, text: "hello", images: [], delivery: "steer" });
 		await expect(handled).rejects.toThrow("no file");
-		expect(frames).toMatchObject([{ t: "items", view: { kind: "past", sessionId: "s1" }, items: [{ kind: "notice", level: "error", text: "Could not send the message: Cannot resume the session: no file" }] }]);
+		expect(frames).toMatchObject([{ t: "items", view: { sessionId: "s1", agentId: null }, items: [{ kind: "notice", level: "error", text: "Could not send the message: Cannot resume the session: no file" }] }]);
 	});
 });
 

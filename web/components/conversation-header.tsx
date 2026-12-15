@@ -1,11 +1,11 @@
 import { IconArchive } from "central-icons";
 import type { ReactNode } from "react";
-import type { ControlPhase, LiveView, RowMachine } from "../../src/shared/sessions";
+import type { ControlPhase, PastSession, RowMachine, View } from "../../src/shared/sessions";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Tooltip } from "@/components/ui/tooltip";
 import { PrivateChip } from "./private-chip";
-import { age, CONFIRM_PRIVATE_END, hostLabel, PRIVATE_NOTE } from "../labels";
+import { age, CONFIRM_PRIVATE_END, hostLabel, pastLabel, pastStatus, PRIVATE_NOTE } from "../labels";
 import { isPrivateHost } from "../sessions";
 import { useInlineConfirm } from "../use-inline-confirm";
 import { useMinute } from "../use-minute";
@@ -17,7 +17,7 @@ import { SessionLinks } from "./session-links";
 import type { Subject } from "./subject";
 import { SessionGoalControl } from "./session-goal";
 
-/** A live session shows no status: the header speaks up only while the connection is not live. */
+/** A running conversation shows no status: the header speaks up only while its connection is not live. A conversation no omp runs shows none either. */
 const CONTROL_LABEL: Record<Exclude<ControlPhase["phase"], "live">, string> = {
 	connecting: "Connecting…",
 	reconnecting: "Reconnecting…",
@@ -25,8 +25,10 @@ const CONTROL_LABEL: Record<Exclude<ControlPhase["phase"], "live">, string> = {
 };
 
 interface ConversationHeaderProps {
-	view: LiveView;
+	view: View;
 	subject: Subject;
+	/** The listed saved conversation, which names it while no omp runs it. */
+	session: PastSession | null;
 	/** End running session `instanceId`, as the roster's End session does. */
 	onEnd: (instanceId: string) => void;
 	/** Header controls the page adds, such as closing a split pane. */
@@ -36,29 +38,34 @@ interface ConversationHeaderProps {
 }
 
 /**
- * A live session's title, which a session this dashboard runs renames when clicked, or a subagent's trail, `title / subagent` with its agent type as a badge, whose title opens its session;
- * the connection status; its directory in Cursor;
- * and End session, which shows it is ending until the server answers, though the session may leave the roster before then.
- * A private session shows a lock, and its End, which deletes it, asks for a second click.
+ * A conversation's title, which a conversation omp can continue renames when clicked, or a subagent's trail, `title / subagent` with its agent type as a badge, whose title opens its session;
+ * the connection status of a running one; its directory in Cursor;
+ * and Archive, which shows it is archiving until the server answers, though the session may leave the roster before then.
+ * A private session shows a lock, and its Archive, which deletes it, asks for a second click.
  */
-export function ConversationHeader({ view, subject, onEnd, actions, titleAction }: ConversationHeaderProps) {
-	const { host, shown, agent, phase, live } = subject;
+export function ConversationHeader({ view, subject, session, onEnd, actions, titleAction }: ConversationHeaderProps) {
+	const { host, shown, agent, phase, live, asleep } = subject;
 	const { open, request, editGoal } = useDashboardActions();
-	const ending = useDashboardStatus().ending.has(view.instanceId);
+	const ending = useDashboardStatus().ending.has(shown?.instanceId ?? "");
 	const machine = shown?.machine ?? null;
+	const foreign = asleep && session !== null && session.source !== "omp";
 	const status = ending
 		? "Archiving…"
-		: phase.phase === "live" || machine?.lastSeenAt
-			? undefined
-			: phase.phase === "connecting"
-				? CONTROL_LABEL.connecting
-				: `${CONTROL_LABEL[phase.phase]} · ${phase.reason}`;
+		: foreign
+			? pastStatus(session)
+			: asleep || phase.phase === "live" || machine?.lastSeenAt
+				? undefined
+				: phase.phase === "connecting"
+					? CONTROL_LABEL.connecting
+					: `${CONTROL_LABEL[phase.phase]} · ${phase.reason}`;
 	// A paired machine's session archives on that machine's own dashboard, as in the Inbox.
 	const endable = machine ? null : live && host ? host : ending ? shown : null;
 	const isPrivate = isPrivateHost(shown);
-	const confirm = useInlineConfirm(`end:${view.instanceId}`);
+	const confirm = useInlineConfirm(`end:${view.sessionId}`);
 	const confirming = confirm.isArmed("end");
-	const endNow = (): void => onEnd(view.instanceId);
+	const endNow = (): void => {
+		if (endable) onEnd(endable.instanceId);
+	};
 	const title =
 		subject.kind === "subagent" ? (
 			<span className="inline-flex max-w-full min-w-0 items-center">
@@ -81,11 +88,18 @@ export function ConversationHeader({ view, subject, onEnd, actions, titleAction 
 			</span>
 		) : subject.switchable ? (
 			<SessionTitle sessionId={subject.switchable.sessionId} title={hostLabel(subject.switchable)} />
+		) : asleep && session && !foreign ? (
+			<SessionTitle sessionId={view.sessionId} title={pastLabel(session)} />
+		) : shown ? (
+			hostLabel(shown)
+		) : session ? (
+			pastLabel(session)
 		) : (
-			(shown ? hostLabel(shown) : view.instanceId)
+			"Conversation"
 		);
-	const goalSet = subject.kind === "session" && subject.switchable?.goal.kind === "set";
-	const goal = subject.kind === "session" && subject.switchable ? <SessionGoalControl instanceId={view.instanceId} slot={subject.switchable.goal} onChange={change => request({ t: "goal", instanceId: view.instanceId, change })} onEdit={focus => editGoal(view.instanceId, focus)} /> : null;
+	const switchable = subject.kind === "session" ? subject.switchable : null;
+	const goalSet = switchable?.goal.kind === "set";
+	const goal = switchable ? <SessionGoalControl instanceId={switchable.instanceId} slot={switchable.goal} onChange={change => request({ t: "goal", instanceId: switchable.instanceId, change })} onEdit={focus => editGoal(switchable.instanceId, focus)} /> : null;
 	return (
 		<Header
 			title={title}
@@ -96,10 +110,10 @@ export function ConversationHeader({ view, subject, onEnd, actions, titleAction 
 				</>
 			}
 			status={status}
-			alert={!ending && phase.phase === "ended" && !machine?.lastSeenAt}
+			alert={!ending && !asleep && phase.phase === "ended" && !machine?.lastSeenAt}
 		>
 			{machine && <MachineChip machine={machine} />}
-			{subject.kind === "session" && <SessionLinks view={view} facts={shown} />}
+			{subject.kind === "session" && <SessionLinks view={view} facts={shown ?? session} />}
 			{isPrivate && (
 				<Tooltip content={PRIVATE_NOTE} side="bottom">
 					<span tabIndex={0} className="flex shrink-0 items-center rounded-full">
@@ -112,8 +126,8 @@ export function ConversationHeader({ view, subject, onEnd, actions, titleAction 
 				<Tooltip
 					content={
 						isPrivate
-							? "Deletes this conversation and everything it wrote. Nothing moves to Past sessions."
-							: `Archive session. Stops the omp process ${endable.source === "dashboard" ? "this dashboard started" : `running in its terminal (pid ${endable.pid})`}. Its transcript moves to Past sessions, where Resume continues it.`
+							? "Deletes this conversation and everything it wrote."
+							: `Archive conversation. Stops the omp process ${endable.source === "dashboard" ? "this dashboard started" : `running in its terminal (pid ${endable.pid})`} and hides it from the list. Search still finds it.`
 					}
 					side="bottom"
 				>

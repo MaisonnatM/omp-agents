@@ -2,11 +2,11 @@ import { describe, expect, test } from "bun:test";
 import { beginStart, dismissSettled, dropHidden, failStart, messageOf, refusedStart, settleResumeAll, settleStart, type StartOp, startOf, type Starts } from "./starts";
 
 const point = { entryId: "e1", prefill: true };
-const fork = { kind: "fork", view: { kind: "past", sessionId: "s1" }, itemId: "u1", point } as const;
+const fork = { kind: "fork", view: { sessionId: "s1", agentId: null }, itemId: "u1", point } as const;
 const resume = { kind: "resume", sessionId: "s1" } as const;
 const pr = { owner: "acme", repo: "app", number: 7 };
 const quick = { kind: "quick", cwd: "/tmp", branch: null, prompt: "fix", subject: { kind: "pull-request", pr, action: "review" }, skill: null } as const;
-const ok = { ok: true, instanceId: "i1", workspace: "/tmp", prompt: null } as const;
+const ok = { ok: true, instanceId: "i1", sessionId: "s9", workspace: "/tmp", prompt: null } as const;
 
 describe("starts", () => {
 	test("a new start drops the failure the last of its kind left and keeps the other kinds", () => {

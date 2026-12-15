@@ -7,12 +7,9 @@ const noop = (): void => {};
 const context = (change: Partial<SessionActionContext> = {}): SessionActionContext => ({
 	onScreen: false,
 	pinned: false,
-	resuming: null,
 	ending: false,
 	open: noop,
 	togglePin: noop,
-	resume: noop,
-	moveToPast: noop,
 	end: noop,
 	workspaceSettings: null,
 	...change,
@@ -35,29 +32,18 @@ describe("sessionActions", () => {
 		expect(ids(past()).flat()).not.toContain("end");
 	});
 
-	test("a past omp session resumes and an interrupted or discarded one also moves to past, while a running one or a read-only one does neither", () => {
-		expect(ids(past())[0]).toEqual(["open", "split", "resume", "pin"]);
-		expect(ids(past({ interrupted: true }))[0]).toEqual(["open", "split", "resume", "dismiss", "pin"]);
-		expect(ids(past({ ended: "discard" }))[0]).toEqual(["open", "split", "resume", "dismiss", "pin"]);
-		expect(ids(past({ ended: "idle" }))[0]).toEqual(["open", "split", "resume", "pin"]);
+	test("a conversation offers the same actions however its omp stopped, since a message wakes it", () => {
+		for (const change of [{}, { interrupted: true }, { ended: "discard" as const }, { source: "codex" as const }]) expect(ids(past(change))[0]).toEqual(["open", "split", "pin"]);
 		expect(ids(live({ phase: "live", readOnly: false }))[0]).toEqual(["open", "split", "pin"]);
-		expect(ids(past({ source: "claude-code" }))[0]).toEqual(["open", "split", "pin"]);
-		expect(ids(past({ source: "codex" }))[0]).toEqual(["open", "split", "pin"]);
 	});
 
 	test("a session already in a pane offers no split", () => {
-		expect(ids(past(), { onScreen: true })[0]).toEqual(["open", "resume", "pin"]);
+		expect(ids(past(), { onScreen: true })[0]).toEqual(["open", "pin"]);
 	});
 
 	test("End reads Archiving… and is disabled while the server ends that session", () => {
 		const action = sessionActions(live({ phase: "live", readOnly: false }), context({ ending: true })).flat().find(({ id }) => id === "end");
 		expect([action?.title, action?.disabled]).toEqual(["Archiving…", true]);
-	});
-
-	test("one resume runs at a time, and only the starting one reads Resuming…", () => {
-		const resume = (sessionId: string) => sessionActions(past(), context({ resuming: sessionId }))[0].find(({ id }) => id === "resume");
-		expect([resume("s2")?.title, resume("s2")?.disabled]).toEqual(["Resuming…", true]);
-		expect([resume("other")?.title, resume("other")?.disabled]).toEqual(["Resume", true]);
 	});
 
 	test("each pull request gets its own link, before the workspace settings", () => {
@@ -75,7 +61,7 @@ describe("sessionActions", () => {
 
 	test("a session with no pull request and no workspace settings has no empty links group", () => {
 		expect(ids(past())).toEqual([
-			["open", "split", "resume", "pin"],
+			["open", "split", "pin"],
 			["copy-path", "copy-id"],
 		]);
 	});

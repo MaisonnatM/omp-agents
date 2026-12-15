@@ -3,7 +3,7 @@ import { splitRemoteId } from "../src/shared/machines";
 import type { ModelOption } from "../src/shared/models";
 import type { TrustAsk } from "../src/shared/project-trust";
 import type { ClientMsg } from "../src/shared/protocol";
-import type { PromptImage, StartFailure, StartResult, View } from "../src/shared/sessions";
+import { conversationView, type PromptImage, type StartFailure, type StartResult, type View } from "../src/shared/sessions";
 import { type QuickOp, startTarget } from "./quick-actions";
 import type { ForkPoint } from "./transcript-view";
 
@@ -173,7 +173,7 @@ export function failStart(starts: Starts, reqId: number, error: string): Starts 
 /** The view a failed start shows its reason in, `null` when the reason belongs to the page rather than to a view. */
 const viewOf = (op: StartOp): View | null => {
 	if (op.kind === "fork" || op.kind === "thread") return op.view;
-	return op.kind === "resume" ? { kind: "past", sessionId: op.sessionId } : null;
+	return op.kind === "resume" ? conversationView(op.sessionId) : null;
 };
 
 /** Forget the failed starts whose op `drop` selects; one under way keeps waiting for its answer, and one the trust dialog asks about stays under it. */

@@ -264,12 +264,20 @@ export class Dashboard {
 		const sessions = (this.#sessions = new LiveSessions((instanceId, update) => this.#onLiveUpdate(instanceId, update), undefined, undefined, scheduledCheck));
 		const { placement } = files.facts;
 		const { factsOf } = files;
-		const pathFor = (view: View): string | null => (view.kind === "past" ? files.pathOf(view.sessionId) : sessions.transcriptPath(view.instanceId, view.agentId, files.pathOf));
+		// A running conversation reads the files its omp writes, a sleeping one its saved file, whose subagents no omp names.
+		const pathFor = ({ sessionId, agentId }: View): string | null => {
+			const live = sessions.bySessionId(sessionId);
+			if (live) return sessions.transcriptPath(live.instanceId, agentId, files.pathOf);
+			return agentId === null ? files.pathOf(sessionId) : null;
+		};
 		const views = (this.#views = new Views(
 			pathFor,
 			(topic, msg) => void this.#publisher?.publish(topic, JSON.stringify(msg)),
-			instanceId => sessions.started(instanceId)?.starting ?? null,
-			new HeavyFocus(focusFile(port), instanceId => sessions.get(instanceId)?.sessionId),
+			sessionId => {
+				const live = sessions.bySessionId(sessionId);
+				return (live && sessions.started(live.instanceId)?.starting) ?? null;
+			},
+			new HeavyFocus(focusFile(port), sessionId => sessions.bySessionId(sessionId) !== undefined),
 		));
 		const notices = (this.#notices = new Notices(
 			noticesFile,
@@ -486,6 +494,7 @@ export class Dashboard {
 			views,
 			start: startSession,
 			reach,
+			cwdOf: sessionId => files.savedOf(sessionId)?.cwd ?? null,
 			lists,
 			end: async instanceId => {
 				const session = sessions.get(instanceId);

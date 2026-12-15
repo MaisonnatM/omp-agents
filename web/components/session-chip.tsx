@@ -53,7 +53,7 @@ export function LiveSessionsMenu({ hosts, onOpen }: { hosts: RosterHost[]; onOpe
 				{hosts.map(host => {
 					const status = rowStatusOf(host);
 					return (
-						<MenuItem key={host.instanceId} title={`${statusLabel(status)}. ${SPLIT_CLICK} to split`} onClick={event => onOpen({ kind: "live", instanceId: host.instanceId, agentId: null }, modeOf(event))}>
+						<MenuItem key={host.instanceId} title={`${statusLabel(status)}. ${SPLIT_CLICK} to split`} onClick={event => onOpen({ sessionId: host.sessionId, agentId: null }, modeOf(event))}>
 							<StatusDot status={status} />
 							<span className="min-w-0 flex-1 truncate">{hostLabel(host)}</span>
 							<MenuShortcut>{SPLIT_CLICK}</MenuShortcut>

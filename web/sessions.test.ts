@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test";
 import type { CheckState } from "../src/shared/github";
 import type { AgentRow, AgentStatus, HostStatus, PastSession, RosterHost, ScheduledCheck, UnreadTurn, View } from "../src/shared/sessions";
 import type { Project } from "../src/shared/projects";
-import { defaultCwd, discoverableSessions, latestSession, listedViews, listWorkspaces, machineGroups, projectGroups, rosterFolders, rowPlacement, searchSessions, sidebarSessions, waitingCount, workspaceGroups, workspaceSession, workspaceSwitch } from "./sessions";
+import { dateSections, defaultCwd, discoverableSessions, latestSession, listedViews, listWorkspaces, machineGroups, projectGroups, rosterFolders, rowPlacement, searchSessions, sidebarSessions, waitingCount, workspaceGroups, workspaceSession, workspaceSwitch } from "./sessions";
 
 const host = (sessionId: string, cwd: string) => fromPartial<RosterHost>({ instanceId: `i-${sessionId}`, sessionId, cwd, agents: [], turnWaits: false, scheduledCheck: null });
 const subagents = (...statuses: AgentStatus[]): AgentRow[] => statuses.map(status => fromPartial<AgentRow>({ status }));
@@ -41,7 +41,7 @@ describe("discoverableSessions", () => {
 		expect(workspaceSwitch("/home/user/other", "/home/user/app", new Set(["/home/user/app"]))).toBeNull();
 	});
 
-	test("hidden sessions stay out of pinned and interrupted lists without losing saved rows", () => {
+	test("hidden sessions stay out of the pinned and saved lists without losing saved rows", () => {
 		const hosts = [host("hidden-live", "/tmp/job"), host("pinned-live", "~/workspace"), host("running", "~/workspace")];
 		const sessions = [
 			past("hidden-interrupted", "/private/tmp/job", true),
@@ -61,8 +61,7 @@ describe("discoverableSessions", () => {
 		expect(ids(lists.pinned.hosts)).toEqual(["pinned-live"]);
 		expect(ids(lists.pinned.past)).toEqual(["pinned-interrupted", "pinned-ended"]);
 		expect(ids(lists.running)).toEqual(["running"]);
-		expect(ids(lists.interrupted)).toEqual(["interrupted"]);
-		expect(ids(lists.ended)).toEqual(["ended"]);
+		expect(ids(lists.past)).toEqual(["interrupted", "ended"]);
 		expect(ids(hosts)).toEqual(["hidden-live", "pinned-live", "running"]);
 		expect(ids(sessions)).toEqual(["hidden-interrupted", "hidden-ended", "pinned-interrupted", "pinned-ended", "interrupted", "ended"]);
 		expect(visible.hosts[0]).toBe(hosts[1]);
@@ -82,12 +81,12 @@ describe("discoverableSessions", () => {
 });
 
 describe("workspaceSession", () => {
-	const running = (instanceId: string, cwd: string, startedAt: number) => ({ instanceId, cwd, startedAt }) as RosterHost;
+	const running = (instanceId: string, cwd: string, startedAt: number) => ({ instanceId, sessionId: instanceId, cwd, startedAt }) as RosterHost;
 	const hosts = [running("old", "~/app", 1), running("new", "~/app", 3), running("other", "~/other", 5)];
 
 	test("opens the workspace's most recently started running session", () => {
-		expect(workspaceSession("~/app", hosts, "~/other")).toEqual({ kind: "live", instanceId: "new", agentId: null });
-		expect(workspaceSession("~/app", hosts, undefined)).toEqual({ kind: "live", instanceId: "new", agentId: null });
+		expect(workspaceSession("~/app", hosts, "~/other")).toEqual({ sessionId: "new", agentId: null });
+		expect(workspaceSession("~/app", hosts, undefined)).toEqual({ sessionId: "new", agentId: null });
 	});
 
 	test("opens nothing for All workspaces, a pane already in the workspace, or a workspace with no running session", () => {
@@ -105,32 +104,32 @@ describe("latestSession", () => {
 
 	test("opens the workspace's live session started last, even when a past one or another workspace's session is newer", () => {
 		const hosts = [running("first", "~/app", 1), running("last", "~/app", 3), running("other", "~/other", 9)];
-		expect(latestIn(hosts, sessions)).toEqual({ kind: "live", instanceId: "i-last", agentId: null });
+		expect(latestIn(hosts, sessions)).toEqual({ sessionId: "last", agentId: null });
 	});
 
 	test("opens the workspace's past session saved last when none is live there, and nothing when it has no session", () => {
-		expect(latestIn([running("other", "~/other", 9)], sessions)).toEqual({ kind: "past", sessionId: "newer" });
+		expect(latestIn([running("other", "~/other", 9)], sessions)).toEqual({ sessionId: "newer", agentId: null });
 		expect(latestIn([], [saved("elsewhere", "~/other", 50)])).toBeNull();
 	});
 });
 
 describe("defaultCwd", () => {
-	const host = (instanceId: string, cwdDisplay: string, startedAt: number) => ({ instanceId, cwd: cwdDisplay, cwdDisplay, startedAt }) as RosterHost;
+	const host = (instanceId: string, cwdDisplay: string, startedAt: number) => ({ instanceId, sessionId: instanceId, cwd: cwdDisplay, cwdDisplay, startedAt }) as RosterHost;
 	const past = (sessionId: string, cwdDisplay: string) => ({ sessionId, cwd: cwdDisplay, cwdDisplay }) as PastSession;
 	const hosts = [host("a", "~/old", 1), host("b", "~/new", 2)];
 	const sessions = [past("s1", ""), past("s2", "~/saved")];
 	const all = { workspace: null };
 
 	test("prefers the open session, then the newest live one, then the newest past one with a directory", () => {
-		expect(defaultCwd({ kind: "live", instanceId: "a", agentId: null }, hosts, sessions, all)).toBe("~/old");
-		expect(defaultCwd({ kind: "past", sessionId: "s2" }, hosts, sessions, all)).toBe("~/saved");
+		expect(defaultCwd({ sessionId: "a", agentId: null }, hosts, sessions, all)).toBe("~/old");
+		expect(defaultCwd({ sessionId: "s2", agentId: null }, hosts, sessions, all)).toBe("~/saved");
 		expect(defaultCwd(null, hosts, sessions, all)).toBe("~/new");
-		expect(defaultCwd({ kind: "past", sessionId: "s1" }, [], sessions, all)).toBe("~/saved");
+		expect(defaultCwd({ sessionId: "s1", agentId: null }, [], sessions, all)).toBe("~/saved");
 		expect(defaultCwd(null, [], [], all)).toBe("~");
 	});
 
 	test("stays in the selected workspace, so the new session is listed under it", () => {
-		expect(defaultCwd({ kind: "live", instanceId: "b", agentId: null }, hosts, sessions, { workspace: "~/old" })).toBe("~/old");
+		expect(defaultCwd({ sessionId: "b", agentId: null }, hosts, sessions, { workspace: "~/old" })).toBe("~/old");
 		expect(defaultCwd(null, hosts, sessions, { workspace: "~/saved" })).toBe("~/saved");
 	});
 });
@@ -139,13 +138,12 @@ describe("sidebarSessions", () => {
 	const hosts = [host("h1", "~/a"), host("h2", "~/a"), host("h3", "~/b")];
 	const sessions = [past("p1", "~/a", false), past("p2", "~/a", true), past("p3", "~/a", false), past("p4", "~/b", true)];
 
-	test("a pinned session leaves its own list, and pinned past sessions list interrupted ones first", () => {
+	test("a pinned session leaves its own list", () => {
 		const lists = sidebarSessions(hosts, sessions, null, new Set(["h2", "p1", "p4"]));
 		expect(ids(lists.pinned.hosts)).toEqual(["h2"]);
 		expect(ids(lists.pinned.past)).toEqual(["p4", "p1"]);
 		expect(ids(lists.running)).toEqual(["h1", "h3"]);
-		expect(ids(lists.interrupted)).toEqual(["p2"]);
-		expect(ids(lists.ended)).toEqual(["p3"]);
+		expect(ids(lists.past)).toEqual(["p3", "p2"]);
 	});
 
 	test("a pinned session from another workspace stays out of the selected workspace's lists", () => {
@@ -228,51 +226,50 @@ describe("sidebarSessions", () => {
 		expect(rows(["working", "idle", "working"])).toEqual(["new", "mid", "old"]);
 	});
 
-	test("the previous and next session keys walk pinned rows first, then each workspace's rows, then Past with its interrupted rows", () => {
+	test("the previous and next session keys walk pinned rows first, then each workspace's rows, those omp runs before the others", () => {
 		const delegating = fromPartial<RosterHost>({ ...host("h9", "~/a"), status: "idle", agents: subagents("running") });
 		const live = [delegating, { ...host("h0", "~/a"), status: "idle" as const }, ...hosts];
 		const lists = sidebarSessions(live, sessions, "~/a", new Set(["h2", "p3"]));
 		expect(listedViews(lists, [], workspaceGroups(lists, []))).toEqual([
-			{ kind: "live", instanceId: "i-h2", agentId: null },
-			{ kind: "past", sessionId: "p3" },
-			{ kind: "live", instanceId: "i-h0", agentId: null },
-			{ kind: "live", instanceId: "i-h1", agentId: null },
-			{ kind: "live", instanceId: "i-h9", agentId: null },
-			{ kind: "past", sessionId: "p2" },
-			{ kind: "past", sessionId: "p1" },
+			{ sessionId: "h2", agentId: null },
+			{ sessionId: "p3", agentId: null },
+			{ sessionId: "h0", agentId: null },
+			{ sessionId: "h1", agentId: null },
+			{ sessionId: "h9", agentId: null },
+			{ sessionId: "p2", agentId: null },
+			{ sessionId: "p1", agentId: null },
 		]);
 	});
 
-	test("the roster groups live sessions by workspace, busy workspaces first, each in the workspaces' order, and leaves interrupted ones to Past", () => {
+	test("the roster groups conversations by workspace, those with one first, each in the workspaces' order, however its omp stopped", () => {
 		const workspace = (cwd: string) => ({ cwd, cwdDisplay: cwd });
 		const live = [{ ...host("h1", "~/b"), status: "idle" as const }, { ...host("h2", "~/c"), status: "working" as const }];
 		const lists = sidebarSessions(live, [past("p1", "~/a", true), past("p2", "~/a", false)], null, none);
 		const groups = workspaceGroups(lists, [workspace("~/a"), workspace("~/quiet"), workspace("~/b")]);
-		expect(groups.map(group => group.workspace.cwd)).toEqual(["~/b", "~/c", "~/a", "~/quiet"]);
-		expect(groups.map(group => ids(group.hosts))).toEqual([["h1"], ["h2"], [], []]);
+		expect(groups.map(group => group.workspace.cwd)).toEqual(["~/a", "~/b", "~/c", "~/quiet"]);
+		expect(groups.map(group => [ids(group.hosts), ids(group.past)])).toEqual([[[], ["p2", "p1"]], [["h1"], []], [["h2"], []], [[], []]]);
 		expect(listedViews(lists, [], groups)).toEqual([
-			{ kind: "live", instanceId: "i-h1", agentId: null },
-			{ kind: "live", instanceId: "i-h2", agentId: null },
-			{ kind: "past", sessionId: "p2" },
-			{ kind: "past", sessionId: "p1" },
+			{ sessionId: "p2", agentId: null },
+			{ sessionId: "p1", agentId: null },
+			{ sessionId: "h1", agentId: null },
+			{ sessionId: "h2", agentId: null },
 		]);
 	});
 
-	test("a discarded session stays in its workspace's folder under its live ones, out of Past, and walks there", () => {
+	test("a conversation no omp runs stays in its workspace's folder under those omp runs, and walks there", () => {
 		const workspace = (cwd: string) => ({ cwd, cwdDisplay: cwd });
 		const discarded = { sessionId: "d1", cwd: "~/a", cwdDisplay: "~/a", interrupted: false, ended: "discard" } as PastSession;
 		const lists = sidebarSessions([{ ...host("h1", "~/a"), status: "idle" as const }], [discarded, past("p1", "~/a", false)], null, none);
-		expect(ids(lists.discarded)).toEqual(["d1"]);
-		expect(ids(lists.ended)).toEqual(["p1"]);
+		expect(ids(lists.past)).toEqual(["p1", "d1"]);
 		const groups = workspaceGroups(lists, [workspace("~/a"), workspace("~/b")]);
 		expect(groups.map(group => [group.workspace.cwd, ids(group.hosts), ids(group.past)])).toEqual([
-			["~/a", ["h1"], ["d1"]],
+			["~/a", ["h1"], ["p1", "d1"]],
 			["~/b", [], []],
 		]);
 		expect(listedViews(lists, [], groups)).toEqual([
-			{ kind: "live", instanceId: "i-h1", agentId: null },
-			{ kind: "past", sessionId: "d1" },
-			{ kind: "past", sessionId: "p1" },
+			{ sessionId: "h1", agentId: null },
+			{ sessionId: "p1", agentId: null },
+			{ sessionId: "d1", agentId: null },
 		]);
 	});
 
@@ -282,15 +279,15 @@ describe("sidebarSessions", () => {
 		const lists = sidebarSessions(live, [past("p1", "~/a", true), past("p2", "~/b", false)], null, new Set(["h3"]));
 		const project = fromPartial<Project>({ id: "x", name: "Launch", sessionIds: ["h2", "p1", "p2", "h3"] });
 		const { groups: projects, rest } = projectGroups(lists, [project]);
-		expect(projects.map(group => [ids(group.hosts), ids(group.past)])).toEqual([[["h3", "h2"], ["p1"]]]);
+		expect(projects.map(group => [ids(group.hosts), ids(group.past)])).toEqual([[["h3", "h2"], ["p2", "p1"]]]);
 		expect(ids(rest.pinned.hosts)).toEqual([]);
-		expect(ids(rest.ended)).toEqual(["p2"]);
+		expect(ids(rest.past)).toEqual([]);
 		const groups = workspaceGroups(rest, [workspace("~/a"), workspace("~/b")]);
 		expect(groups.map(group => [group.workspace.cwd, ids(group.hosts)])).toEqual([["~/a", ["h1"]], ["~/b", []]]);
 		expect(listedViews(rest, projects, groups).slice(0, 3)).toEqual([
-			{ kind: "live", instanceId: "i-h3", agentId: null },
-			{ kind: "live", instanceId: "i-h2", agentId: null },
-			{ kind: "past", sessionId: "p1" },
+			{ sessionId: "h3", agentId: null },
+			{ sessionId: "h2", agentId: null },
+			{ sessionId: "p2", agentId: null },
 		]);
 		expect(projectGroups(lists, []).rest).toBe(lists);
 	});
@@ -301,8 +298,8 @@ describe("sidebarSessions", () => {
 		const project = fromPartial<Project>({ id: "x", name: "Launch", sessionIds: ["h1", "p1"], pilot: { sessionId: "p1", paused: false, maxSessions: 4 } });
 		const { groups: projects, rest } = projectGroups(lists, [project]);
 		expect(listedViews(rest, projects, []).slice(0, 2)).toEqual([
-			{ kind: "past", sessionId: "p1" },
-			{ kind: "live", instanceId: "i-h1", agentId: null },
+			{ sessionId: "p1", agentId: null },
+			{ sessionId: "h1", agentId: null },
 		]);
 	});
 
@@ -322,14 +319,37 @@ describe("sidebarSessions", () => {
 		const lists = searchSessions(sidebarSessions(live, saved, null, new Set(["h2", "p1"])), "  WEBAPP login ", none);
 		expect(ids(lists.running)).toEqual(["h1"]);
 		expect(ids(lists.pinned.past)).toEqual(["p1"]);
-		expect(ids([...lists.pinned.hosts, ...lists.ended])).toEqual([]);
+		expect(ids([...lists.pinned.hosts, ...lists.past])).toEqual([]);
 		expect(ids(searchSessions(sidebarSessions(live, saved, "~/b", new Set()), "webapp", none).running)).toEqual(["h3"]);
 	});
 
 	test("a search also keeps the sessions whose conversation holds the words, though their title does not", () => {
 		const saved = [{ ...past("p1", "~/a", false), title: "Fix billing" }, { ...past("p2", "~/a", false), title: "Fix login" }];
 		const lists = searchSessions(sidebarSessions([], saved, null, none), "stripe webhook", new Set(["p1"]));
-		expect(ids(lists.ended)).toEqual(["p1"]);
+		expect(ids(lists.past)).toEqual(["p1"]);
+	});
+});
+
+describe("dateSections", () => {
+	const now = new Date(2026, 11, 15, 10).getTime();
+	const at = (month: number, day: number, hour = 12) => ({ ...past(`${month}-${day}-${hour}`, "~/a", false), modifiedAt: new Date(2026, month, day, hour).getTime() }) as PastSession;
+	const sections = (rows: (RosterHost | PastSession)[]) => dateSections(rows, now).map(({ section, rows: dated }) => [section, ids(dated)]);
+
+	test("heads each run of rows with how many calendar days ago it was last active", () => {
+		const rows = [at(11, 15, 0), at(11, 14, 23), at(11, 14, 0), at(11, 8, 0), at(11, 7, 23), at(10, 1)];
+		expect(sections(rows)).toEqual([
+			["Today", ["11-15-0"]],
+			["Yesterday", ["11-14-23", "11-14-0"]],
+			["Previous 7 days", ["11-8-0"]],
+			["Older", ["11-7-23", "10-1-12"]],
+		]);
+	});
+
+	test("a conversation omp runs is active today, whenever it started", () => {
+		expect(sections([{ ...host("h1", "~/a"), startedAt: 0 }, at(11, 15, 9), at(11, 1)])).toEqual([
+			["Today", ["h1", "11-15-9"]],
+			["Older", ["11-1-12"]],
+		]);
 	});
 });
 
@@ -341,7 +361,7 @@ describe("a session in a linked worktree", () => {
 	test("counts in its repository's workspace, which lists it, while its directory is no workspace", () => {
 		expect(listWorkspaces([inWorktree], [], [], [])).toEqual([app]);
 		expect(ids(sidebarSessions([inWorktree, inMain], [], "/code/app", new Set()).running)).toEqual(["w", "m"]);
-		expect(defaultCwd({ kind: "live", instanceId: "i-w", agentId: null }, [inWorktree], [], { workspace: "/code/app" })).toBe("~/code/app");
+		expect(defaultCwd({ sessionId: inWorktree.sessionId, agentId: null }, [inWorktree], [], { workspace: "/code/app" })).toBe("~/code/app");
 	});
 
 	test("lists the workspaces put in order first, in that order, and the others after as sessions give them", () => {
@@ -355,30 +375,24 @@ describe("a session in a linked worktree", () => {
 });
 
 describe("rowPlacement", () => {
-	const live = (instanceId: string, agentId: string | null = null): View => ({ kind: "live", instanceId, agentId });
-	const saved: View = { kind: "past", sessionId: "s" };
+	const live = (sessionId: string, agentId: string | null = null): View => ({ sessionId, agentId });
 
-	test("a session shown alone is alone, and one off screen is hidden", () => {
-		expect(rowPlacement([live("a")], live("a"))).toBe("alone");
-		expect(rowPlacement([live("a")], live("b"))).toBe("hidden");
-		expect(rowPlacement([saved], saved)).toBe("alone");
-		expect(rowPlacement([], saved)).toBe("hidden");
+	test("a conversation shown alone is alone, and one off screen is hidden", () => {
+		expect(rowPlacement([live("a")], "a")).toBe("alone");
+		expect(rowPlacement([live("a")], "b")).toBe("hidden");
+		expect(rowPlacement([], "a")).toBe("hidden");
 	});
 
-	test("a session sharing the screen with another pane is in a split", () => {
-		expect(rowPlacement([live("a"), saved], live("a"))).toBe("split");
-		expect(rowPlacement([live("a"), saved], saved)).toBe("split");
-		expect(rowPlacement([live("a"), saved], live("b"))).toBe("hidden");
+	test("a conversation sharing the screen with another pane is in a split", () => {
+		expect(rowPlacement([live("a"), live("s")], "a")).toBe("split");
+		expect(rowPlacement([live("a"), live("s")], "s")).toBe("split");
+		expect(rowPlacement([live("a"), live("s")], "b")).toBe("hidden");
 	});
 
-	test("a pane of one of its subagents shows the session", () => {
-		expect(rowPlacement([live("a", "explore")], live("a"))).toBe("alone");
-		expect(rowPlacement([live("a"), live("a", "explore")], live("a"))).toBe("split");
-		expect(rowPlacement([live("b"), live("a", "explore")], live("a"))).toBe("split");
-	});
-
-	test("a past session with the same id as a live instance is not confused with it", () => {
-		expect(rowPlacement([live("s")], saved)).toBe("hidden");
+	test("a pane of one of its subagents shows the conversation", () => {
+		expect(rowPlacement([live("a", "explore")], "a")).toBe("alone");
+		expect(rowPlacement([live("a"), live("a", "explore")], "a")).toBe("split");
+		expect(rowPlacement([live("b"), live("a", "explore")], "a")).toBe("split");
 	});
 });
 

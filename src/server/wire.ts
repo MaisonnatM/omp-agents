@@ -56,7 +56,7 @@ import { type ActivityEvent, isActivityEvent, MAX_ACTIVITY_BATCH } from "../shar
 import { MAX_CAPTURE_ID } from "../shared/dictation";
 import type { AckedFrame, ClientFrame, ClientMsg, ModuleChangeMsg } from "../shared/protocol";
 import type { TerminalClientMsg } from "../shared/terminals";
-import type { AskReply, CompletionScope, LiveView, StartRequest, UserAnswer, View } from "../shared/sessions";
+import type { AskReply, CompletionScope, StartRequest, UserAnswer, View } from "../shared/sessions";
 import type { TrustChange } from "../shared/project-trust";
 import type { WorkspaceChange } from "../shared/workspaces";
 import { isStoredModuleId, parseModuleChange, type StoredModuleId } from "../modules";
@@ -72,26 +72,18 @@ const isCounter = (value: unknown): value is number => typeof value === "number"
 
 const isNoticeOp = oneOf(NOTICE_OPS);
 
-function parseLiveView(value: unknown): Parsed<LiveView> {
-	if (!isObject(value) || value.kind !== "live") return null;
-	const { instanceId, agentId } = value;
-	if (typeof instanceId !== "string" || (agentId !== null && typeof agentId !== "string")) return null;
-	return { ok: { kind: "live", instanceId, agentId } };
-}
-
 export function parseView(value: unknown): Parsed<View> {
-	if (isObject(value) && value.kind === "past") {
-		return typeof value.sessionId === "string" ? { ok: { kind: "past", sessionId: value.sessionId } } : null;
-	}
-	return parseLiveView(value);
+	if (!isObject(value)) return null;
+	const { sessionId, agentId } = value;
+	return isNonEmpty(sessionId) && (agentId === null || typeof agentId === "string") ? { ok: { sessionId, agentId } } : null;
 }
 
 function parseCompletionScope(value: unknown): Parsed<CompletionScope> {
 	if (isObject(value) && value.kind === "new") {
 		return isNonEmpty(value.cwd) ? { ok: { kind: "new", cwd: value.cwd } } : null;
 	}
-	const view = isObject(value) && value.kind === "live" ? parseLiveView(value.view) : null;
-	return view && { ok: { kind: "live", view: view.ok } };
+	const view = isObject(value) && value.kind === "view" ? parseView(value.view) : null;
+	return view && { ok: { kind: "view", view: view.ok } };
 }
 
 function parseAskReply(value: unknown): AskReply | null {
@@ -274,18 +266,18 @@ const clientParsers: { [T in ClientMsg["t"]]: (value: Record<string, unknown>) =
 		return text.trim() || images.ok.length > 0 ? { ok: { t: "prompt", view: view.ok, text, images: images.ok, delivery } } : null;
 	},
 	dequeue(value) {
-		const view = parseLiveView(value.view);
+		const view = parseView(value.view);
 		const { reqId, queue, text } = value;
 		return view && isCounter(reqId) && (queue === "steering" || queue === "followUp") && typeof text === "string"
 			? { ok: { t: "dequeue", reqId, view: view.ok, queue, text } }
 			: null;
 	},
 	promote(value) {
-		const view = parseLiveView(value.view);
+		const view = parseView(value.view);
 		return view && typeof value.text === "string" ? { ok: { t: "promote", view: view.ok, text: value.text } } : null;
 	},
 	interrupt(value) {
-		const view = parseLiveView(value.view);
+		const view = parseView(value.view);
 		return view && isCounter(value.reqId) ? { ok: { t: "interrupt", reqId: value.reqId, view: view.ok } } : null;
 	},
 	complete(value) {
@@ -308,7 +300,7 @@ const clientParsers: { [T in ClientMsg["t"]]: (value: Record<string, unknown>) =
 			? { ok: { t: "edit-prompt", instanceId, entryId, text } }
 			: null,
 	"cancel-agent"(value) {
-		const view = parseLiveView(value.view);
+		const view = parseView(value.view);
 		const agentId = view?.ok.agentId;
 		return view && agentId ? { ok: { t: "cancel-agent", view: { ...view.ok, agentId } } } : null;
 	},

@@ -2,11 +2,11 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, u
 import type { PinChange } from "../src/shared/pins";
 import type { ModuleChanges, StoredModuleId } from "../src/modules";
 import type { ClientMsg, ModuleChangeMsg, ServerMsg } from "../src/shared/protocol";
-import type { View } from "../src/shared/sessions";
+import { conversationView, type View } from "../src/shared/sessions";
 import { errorText } from "../src/json";
 import { openSocket, trustProject } from "./api";
 import { loadingToast, settleToast, toasts } from "./components/toaster";
-import { draftOf, liveDraftKey, NEW_DRAFT_KEY, putDraft } from "./composer-drafts";
+import { draftOf, draftKey, NEW_DRAFT_KEY, putDraft } from "./composer-drafts";
 import { type DashboardState, initialState, reduce, type ServerAction } from "./dashboard-state";
 import { applyDictationMessage, dictationDisconnected } from "./dictation";
 import { folderName } from "./labels";
@@ -19,13 +19,11 @@ import { DEFAULT_SPLIT_RATIOS, type SplitAxis, type SplitRatios } from "./pane-n
 import {
 	hashForView,
 	type Layout,
-	layoutAfterResumeAll,
 	layoutAfterStart,
 	type OpenMode,
 	openView,
 	type Page,
 	routeFromHash,
-	viewForSession,
 } from "./routing";
 import { messageOf, pendingStart, type RefusedStart, type StartKind, type StartOp } from "./starts";
 import { adoptPreferences, sendPreferencesThrough, storedNumber, storedPreferences, storeOrRemove } from "./stored-state";
@@ -243,7 +241,7 @@ export function useDashboard(): Dashboard {
 						applyPaneMessage(msg);
 						return;
 					case "completions":
-						if (msg.scope.kind === "live") applyPaneMessage({ ...msg, scope: msg.scope });
+						if (msg.scope.kind === "view") applyPaneMessage({ ...msg, scope: msg.scope });
 						else dispatch({ t: "new-session-completions", completions: { reqId: msg.reqId, items: msg.items, error: msg.error } });
 						return;
 					case "started": {
@@ -253,13 +251,13 @@ export function useDashboard(): Dashboard {
 							// A fork's composer opens on the prompt it branched at, or the suggested prompt that forked it, to edit.
 							// It is written before `answer` shows the layout, which mounts the fork's composer.
 							const forkDraft = op.kind === "fork" ? (op.draft ?? (op.point.prefill ? msg.result.prompt : undefined)) : undefined;
-							if (forkDraft) putDraft(liveDraftKey({ kind: "live", instanceId: msg.result.instanceId, agentId: null }), forkDraft);
+							if (forkDraft) putDraft(draftKey(conversationView(msg.result.sessionId)), forkDraft);
 						}
-						answer(msg, start && msg.result.ok ? layoutAfterStart(layoutRef.current, start.op, msg.result.instanceId) : null);
+						answer(msg, start && msg.result.ok ? layoutAfterStart(layoutRef.current, start.op, msg.result.sessionId) : null);
 						return;
 					}
 					case "resumed-all":
-						answer(msg, pendingStart(startsRef.current, msg.reqId) && layoutAfterResumeAll(layoutRef.current, msg.started));
+						answer(msg, null);
 						return;
 					case "roster":
 					case "past":
@@ -329,8 +327,8 @@ export function useDashboard(): Dashboard {
 	const sessionLink = state.cover?.kind === "session" ? state.cover.sessionId : null;
 	useEffect(() => {
 		if (sessionLink === null || !state.listed) return;
-		replace(openView(layoutRef.current, viewForSession(sessionLink, state.hosts), "replace"));
-	}, [sessionLink, state.listed, state.hosts, replace]);
+		replace(openView(layoutRef.current, conversationView(sessionLink), "replace"));
+	}, [sessionLink, state.listed, replace]);
 
 	// Declared before the watch, so a view's data is kept when its transcript arrives.
 	useEffect(() => retainPanes([...state.layout.panes, ...watched]), [watched, state.layout.panes]);

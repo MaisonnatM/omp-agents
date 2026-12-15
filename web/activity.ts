@@ -189,7 +189,6 @@ type PageViewKey =
 	| "home"
 	| "get-started"
 	| "session"
-	| "past"
 	| "split"
 	| (typeof TAB_VIEWS)[keyof typeof TAB_VIEWS][number]["key"]
 	| ModuleView
@@ -204,8 +203,7 @@ type PageViewKey =
 export const VIEWS: readonly { key: PageViewKey; label: string }[] = [
 	{ key: "home", label: "Home" },
 	{ key: "get-started", label: "Get started" },
-	{ key: "session", label: "A session" },
-	{ key: "past", label: "A past session" },
+	{ key: "session", label: "A conversation" },
 	{ key: "split", label: "Split panes" },
 	...SIDEBAR_TABS.flatMap(({ value }): readonly { key: PageViewKey; label: string }[] => (isWebModuleId(value) ? moduleOf({ kind: value }).views : TAB_VIEWS[value])),
 	{ key: "notifications", label: "Notifications" },
@@ -241,7 +239,7 @@ export function viewOf(cover: DashboardState["cover"], layout: Pick<Layout, "pan
 	if (cover?.kind === "session") return "session";
 	if (layout.panes.length === 0) return "home";
 	if (layout.panes.length > 1) return "split";
-	return layout.panes[0]!.kind === "live" ? "session" : "past";
+	return "session";
 }
 
 /**

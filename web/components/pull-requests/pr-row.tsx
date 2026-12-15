@@ -370,14 +370,14 @@ export function sessionsByPullRequest(hosts: RosterHost[], past: PastSession[]):
 		}
 	};
 	for (const host of hosts) {
-		const view: View = { kind: "live", instanceId: host.instanceId, agentId: null };
+		const view: View = { sessionId: host.sessionId, agentId: null };
 		add(host.pullRequests, linked => ({ view, sessionId: host.sessionId, label: hostLabel(host), link: linked.link, status: rowStatusOf(host) }));
 	}
 	for (const session of past) {
-		const view: View = { kind: "past", sessionId: session.sessionId };
+		const view: View = { sessionId: session.sessionId, agentId: null };
 		add(session.pullRequests, linked => ({ view, sessionId: session.sessionId, label: pastLabel(session), link: linked.link, status: null }));
 	}
-	for (const links of byKey.values()) links.sort((a, b) => Number(a.view.kind === "past") - Number(b.view.kind === "past") || Number(a.link === "worked") - Number(b.link === "worked"));
+	for (const links of byKey.values()) links.sort((a, b) => Number(a.status === null) - Number(b.status === null) || Number(a.link === "worked") - Number(b.link === "worked"));
 	return byKey;
 }
 

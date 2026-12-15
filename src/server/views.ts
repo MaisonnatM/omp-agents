@@ -13,7 +13,7 @@ import type { HeavyFocus } from "./heavy-focus";
 import { TrajectoryTail } from "../trajectory";
 import type { StartingPrompt } from "../transcript";
 import type { ClientMsg, ServerMsg } from "../shared/protocol";
-import type { View } from "../shared/sessions";
+import { conversationView, type View } from "../shared/sessions";
 
 export interface SocketData {
 	/** The views this socket shows, by {@link viewKey}. */
@@ -33,8 +33,7 @@ export type Socket = ServerWebSocket<SocketData>;
 
 export const send = (ws: Socket, msg: ServerMsg): void => void ws.send(JSON.stringify(msg));
 
-export const viewKey = (view: View): string =>
-	view.kind === "past" ? `past:${view.sessionId}` : `live:${view.instanceId}:${view.agentId ?? ""}`;
+export const viewKey = (view: View): string => `${view.sessionId}:${view.agentId ?? ""}`;
 /** Where a view's `items` and `work` go. */
 export const viewTopic = (key: string): string => `view:${key}`;
 /** Where a view's `media` go. */
@@ -113,9 +112,8 @@ function rejoin(ws: Socket, field: "views" | "media" | "trajectories", views: Vi
 	return added;
 }
 
-/** Whether the socket shows a view of live session `instanceId`, or of one of its subagents, this computer's own or a paired machine's. */
-export const watching = (ws: Socket, instanceId: string): boolean =>
-	[...ws.data.views.values(), ...(ws.data.machines?.views ?? [])].some(view => view.kind === "live" && view.instanceId === instanceId);
+/** Whether the socket shows conversation `sessionId`, or one of its subagents, this computer's own or a paired machine's. */
+export const watching = (ws: Socket, sessionId: string): boolean => [...ws.data.views.values(), ...(ws.data.machines?.views ?? [])].some(view => view.sessionId === sessionId);
 
 /** The messages that show `view`'s transcript from scratch: `tail`'s items and work once read, empty without a file. A tail still loading gives none: its first read publishes to every subscriber. */
 function snapshot(view: View, tail: FileTail | undefined): ServerMsg[] {
@@ -152,15 +150,15 @@ export class Views {
 	readonly #trajectories = new Map<string, TrajectoryTail>();
 	readonly #pathFor: (view: View) => string | null;
 	readonly #publish: (topic: string, msg: ServerMsg) => void;
-	readonly #startingFor: (instanceId: string) => StartingPrompt | null;
+	readonly #startingFor: (sessionId: string) => StartingPrompt | null;
 	readonly #focus: HeavyFocus | undefined;
 
 	/**
 	 * `pathFor` names the file a view reads, or `null` while it is not known (not listed yet, or no such session).
-	 * `startingFor` names a session's starting prompt, which its main view shows last.
-	 * `focus` learns the live sessions some socket shows, at each {@link sync}.
+	 * `startingFor` names the starting prompt of the omp that runs a conversation, which its main view shows last.
+	 * `focus` learns the conversations some socket shows, at each {@link sync}.
 	 */
-	constructor(pathFor: (view: View) => string | null, publish: (topic: string, msg: ServerMsg) => void, startingFor: (instanceId: string) => StartingPrompt | null, focus?: HeavyFocus) {
+	constructor(pathFor: (view: View) => string | null, publish: (topic: string, msg: ServerMsg) => void, startingFor: (sessionId: string) => StartingPrompt | null, focus?: HeavyFocus) {
 		this.#pathFor = pathFor;
 		this.#publish = publish;
 		this.#startingFor = startingFor;
@@ -206,10 +204,10 @@ export class Views {
 	/**
 	 * Point every watched view's tail, media tree, and trajectory tail at its current file: the file shows up, the host
 	 * switches sessions, a subagent registers. A paused tail or tree of the same file resumes, and reads what it missed.
-	 * Then tell the focus which live sessions the sockets show, whose session ids may have changed with them.
+	 * Then tell the focus which conversations the sockets show.
 	 */
 	sync(): void {
-		this.#focus?.show(new Set([...this.#watched.values()].flatMap(({ view }) => (view.kind === "live" ? [view.instanceId] : []))));
+		this.#focus?.show(new Set([...this.#watched.values()].map(({ view }) => view.sessionId)));
 		for (const [key, { view }] of this.#watched) {
 			const path = this.#pathFor(view);
 			const previous = this.#tails.get(key);
@@ -229,7 +227,7 @@ export class Views {
 				);
 			this.#tails.set(key, tail);
 			tail.poke();
-			if (view.kind === "live" && view.agentId === null) this.starting(view.instanceId);
+			if (view.agentId === null) this.starting(view.sessionId);
 		}
 		for (const [key, { view }] of this.#mediaWatched) {
 			const path = this.#pathFor(view);
@@ -243,7 +241,7 @@ export class Views {
 			}
 			const media =
 				this.#parkedMedia.resume(key, path) ??
-				new MediaTree(path, view.kind === "live" ? view.agentId : null, (reset, list, sources) => this.#publish(mediaTopic(key), { t: "media", view, reset, media: list, sources }));
+				new MediaTree(path, view.agentId, (reset, list, sources) => this.#publish(mediaTopic(key), { t: "media", view, reset, media: list, sources }));
 			this.#media.set(key, media);
 			media.poke(path);
 		}
@@ -291,18 +289,18 @@ export class Views {
 		for (const tail of this.#trajectories.values()) if (dirname(tail.path) === dir) tail.poke();
 	}
 
-	/** A live agent event of session `instanceId`'s main agent. */
-	applyEvent(instanceId: string, event: unknown): void {
-		this.#tails.get(viewKey({ kind: "live", instanceId, agentId: null }))?.live(t => [...t.applyEvent(event), ...t.setStarting(this.#startingFor(instanceId))]);
+	/** A live agent event of conversation `sessionId`'s main agent. */
+	applyEvent(sessionId: string, event: unknown): void {
+		this.#tails.get(viewKey(conversationView(sessionId)))?.live(t => [...t.applyEvent(event), ...t.setStarting(this.#startingFor(sessionId))]);
 	}
 
-	/** Session `instanceId`'s starting prompt changed. */
-	starting(instanceId: string): void {
-		this.#tails.get(viewKey({ kind: "live", instanceId, agentId: null }))?.live(t => t.setStarting(this.#startingFor(instanceId)));
+	/** The starting prompt of the omp that runs conversation `sessionId` changed. */
+	starting(sessionId: string): void {
+		this.#tails.get(viewKey(conversationView(sessionId)))?.live(t => t.setStarting(this.#startingFor(sessionId)));
 	}
 
-	/** An out-of-band line for session `instanceId` (`agentId` null) or one of its subagents. */
-	note(instanceId: string, agentId: string | null, level: "info" | "warning" | "error", text: string): void {
-		this.#tails.get(viewKey({ kind: "live", instanceId, agentId }))?.live(t => t.note(level, text));
+	/** An out-of-band line for conversation `sessionId` (`agentId` null) or one of its subagents. */
+	note(sessionId: string, agentId: string | null, level: "info" | "warning" | "error", text: string): void {
+		this.#tails.get(viewKey({ sessionId, agentId }))?.live(t => t.note(level, text));
 	}
 }

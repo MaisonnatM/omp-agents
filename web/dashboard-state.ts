@@ -36,7 +36,7 @@ export interface DashboardState extends PaneNavigation {
 	cover: Exclude<Route, { kind: "panes" }> | null;
 	/** The last outbound URL instruction, a new object for each; incoming history never emits one. */
 	historyWrite: { hash: string; mode: "push" | "replace" } | null;
-	/** Last roster row seen for each open live session, by instance id, kept after it leaves the roster. */
+	/** Last roster row seen for each open conversation, by session id, kept after its omp leaves the roster. */
 	lastHosts: Map<string, RosterHost>;
 	/** Starts of new, forked, resumed, and quick-action sessions, and of **Resume all**, by the `reqId` the server answers with. */
 	starts: Starts;
@@ -99,8 +99,6 @@ export type Action =
 	| { t: "trust-dismiss"; reqId: number }
 	| ServerAction;
 
-const liveIds = (layout: Layout): string[] => layout.panes.flatMap(view => (view.kind === "live" ? [view.instanceId] : []));
-
 /** `models` without the lists of sessions that left the roster; the same map when none did. */
 function liveModels(models: Map<string, ModelList>, hosts: RosterHost[]): Map<string, ModelList> {
 	const gone = [...models.keys()].filter(id => !hosts.some(host => host.instanceId === id));
@@ -110,12 +108,12 @@ function liveModels(models: Map<string, ModelList>, hosts: RosterHost[]): Map<st
 	return next;
 }
 
-/** Each open live session's current roster row, else the one last seen. */
+/** Each open conversation's current roster row, else the one last seen. */
 function rememberHosts(prev: Map<string, RosterHost>, hosts: RosterHost[], layout: Layout): Map<string, RosterHost> {
 	const next = new Map<string, RosterHost>();
-	for (const id of liveIds(layout)) {
-		const host = hosts.find(row => row.instanceId === id) ?? prev.get(id);
-		if (host) next.set(id, host);
+	for (const { sessionId } of layout.panes) {
+		const host = hosts.find(row => row.sessionId === sessionId) ?? prev.get(sessionId);
+		if (host) next.set(sessionId, host);
 	}
 	return next;
 }
@@ -135,7 +133,7 @@ function withLayout(state: DashboardState, next: Layout): DashboardState {
 }
 
 function withPanes(state: DashboardState, command: PaneCommand): DashboardState {
-	const { layout, splits } = changePanes(state, command, state.hosts, state.lastHosts);
+	const { layout, splits } = changePanes(state, command, state.hosts);
 	const next = withLayout(state, layout);
 	return next.splits === splits ? next : { ...next, splits };
 }
@@ -168,8 +166,8 @@ export function reduce(state: DashboardState, action: Action): DashboardState {
 		case "end-success": {
 			const sessionId = state.ending.get(action.instanceId) ?? null;
 			const forgotten = sessionId === null ? state : withPanes(state, { kind: "forget-session", sessionId });
-			const eligible = new Set(state.hosts.filter(host => !state.ending.has(host.instanceId)).map(host => host.instanceId));
-			const layout = endSession(state.layout, action.instanceId, action.listed, eligible);
+			const eligible = new Set(state.hosts.filter(host => !state.ending.has(host.instanceId)).map(host => host.sessionId));
+			const layout = sessionId === null ? state.layout : endSession(state.layout, sessionId, action.listed, eligible);
 			const cover = state.cover?.kind === "page" ? state.cover : null;
 			return writeRoute(state, { ...withPanes(forgotten, { kind: "edit", layout }), cover }, "push");
 		}
@@ -183,7 +181,7 @@ export function reduce(state: DashboardState, action: Action): DashboardState {
 			return { ...state, starts: dismissSettled(state.starts, action.kind) };
 		case "end": {
 			if (state.ending.has(action.instanceId)) return state;
-			const sessionId = state.hosts.find(host => host.instanceId === action.instanceId)?.sessionId ?? state.lastHosts.get(action.instanceId)?.sessionId ?? null;
+			const sessionId = [...state.hosts, ...state.lastHosts.values()].find(host => host.instanceId === action.instanceId)?.sessionId ?? null;
 			return { ...state, ending: new Map(state.ending).set(action.instanceId, sessionId) };
 		}
 		case "ended": {

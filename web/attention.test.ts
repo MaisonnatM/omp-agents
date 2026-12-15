@@ -125,18 +125,17 @@ describe("unreadShown", () => {
 	test("reads only the unread sessions a pane shows as the session itself, not as one of its subagents", () => {
 		const hosts = [host("a", "idle", { unread: { at: 1, reply: null } }), host("b", "idle", { unread: { at: 1, reply: null } }), host("c", "idle")];
 		const shown = [
-			{ kind: "live", instanceId: "a", agentId: null },
-			{ kind: "live", instanceId: "b", agentId: "explore-1" },
-			{ kind: "live", instanceId: "c", agentId: null },
-			{ kind: "past", sessionId: "s-old" },
+			{ sessionId: "s-a", agentId: null },
+			{ sessionId: "s-b", agentId: "explore-1" },
+			{ sessionId: "s-c", agentId: null },
 		] as const;
 		expect(unreadShown(hosts, [...shown])).toEqual(["a"]);
 	});
 });
 
 describe("shownViews", () => {
-	const a = { kind: "live", instanceId: "a", agentId: null } as const;
-	const b = { kind: "live", instanceId: "b", agentId: null } as const;
+	const a = { sessionId: "s-a", agentId: null } as const;
+	const b = { sessionId: "s-b", agentId: null } as const;
 	const layout = { panes: [a, b], focus: 1, maximized: false };
 
 	test("shows every pane, or only the focused one while it is maximized", () => {

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { hashForSession, type RosterHost, type View } from "../src/shared/sessions";
+import { hashForSession, type View } from "../src/shared/sessions";
 import type { StartOp } from "./starts";
 import {
 	adjacentSession,
@@ -13,7 +13,6 @@ import {
 	hashForSettings,
 	hashForView,
 	type Layout,
-	layoutAfterResumeAll,
 	layoutAfterStart,
 	openView,
 	type Page,
@@ -21,13 +20,10 @@ import {
 	routeFromHash,
 	settingsMatching,
 	settingsSection,
-	swapView,
-	viewForSession,
 	type RoutineRoute,
 } from "./routing";
 describe("layout hash", () => {
-	const live = (instanceId: string, agentId: string | null = null) => ({ kind: "live", instanceId, agentId }) as const;
-	const past = (sessionId: string) => ({ kind: "past", sessionId }) as const;
+	const live = (sessionId: string, agentId: string | null = null): View => ({ sessionId, agentId });
 
 	test("one pane keeps the single-view hash, so links from before split screen still open", () => {
 		const view = live("7c51f77b2a1bf7ba", "Parent/Child #2");
@@ -39,15 +35,10 @@ describe("layout hash", () => {
 		expect(hashForLayout({ panes: [], focus: 0, maximized: false })).toBe("");
 	});
 
-	test("a past session is not read as a subagent of an instance named `past`", () => {
-		expect(hashForView(past("01a0f6a5-181e"))).toBe("#past/01a0f6a5-181e");
-		expect(routeFromHash("#past/01a0f6a5-181e")).toEqual({ kind: "panes", layout: { panes: [past("01a0f6a5-181e")], focus: 0, maximized: false } });
-	});
-
 	test("several panes round-trip in order with the focused one, ids with commas and @ included", () => {
-		const layout: Layout = { panes: [live("a1"), live("a1", "x,y@z"), past("s,1"), live("b2")], focus: 2, maximized: false };
+		const layout: Layout = { panes: [live("a1"), live("a1", "x,y@z"), live("s,1"), live("b2")], focus: 2, maximized: false };
 		const hash = hashForLayout(layout);
-		expect(hash).toBe("#a1,a1/x%2Cy%40z,past/s%2C1,b2@2");
+		expect(hash).toBe("#a1,a1/x%2Cy%40z,s%2C1,b2@2");
 		expect(routeFromHash(hash)).toEqual({ kind: "panes", layout });
 		expect(hashForLayout({ panes: [live("a1"), live("b2")], focus: 0, maximized: false })).toBe("#a1,b2");
 	});
@@ -129,15 +120,7 @@ describe("layout hash", () => {
 		expect(routeFromHash(hashForSettings("files"))).toEqual({ kind: "page", page: { kind: "settings", section: "files" } });
 		expect(routeFromHash(hashForPullRequests(null))).toEqual({ kind: "page", page: { kind: "pull-requests", target: null } });
 		expect(routeFromHash("#session/01a0f6a5-181e")).toEqual({ kind: "session", sessionId: "01a0f6a5-181e" });
-		expect(routeFromHash("#7c51f77b2a1bf7ba,past/9d2e0000").kind).toBe("panes");
-	});
-
-	test("a session link names the session by id and opens the host that runs it, else its saved transcript", () => {
-		const hosts = [{ instanceId: "7c51f77b", sessionId: "01a0f6a5-181e" }] as RosterHost[];
-		expect(routeFromHash("#session/01a0f6a5-181e")).toEqual({ kind: "session", sessionId: "01a0f6a5-181e" });
-		expect(routeFromHash("#past/01a0f6a5-181e").kind).toBe("panes");
-		expect(viewForSession("01a0f6a5-181e", hosts)).toEqual(live("7c51f77b"));
-		expect(viewForSession("9d2e0000", hosts)).toEqual(past("9d2e0000"));
+		expect(routeFromHash("#7c51f77b2a1bf7ba,9d2e0000").kind).toBe("panes");
 	});
 
 	test("a malformed percent-escape names nothing instead of throwing: the page opens without its target, and its pane drops", () => {
@@ -145,12 +128,12 @@ describe("layout hash", () => {
 		expect(routeFromHash("#scheduled/%E0")).toEqual(page({ kind: "scheduled", id: null }));
 		expect(routeFromHash("#pull-requests/acme/web/1/files/%E0")).toEqual(page({ kind: "pull-requests", target: { owner: "acme", repo: "web", number: 1 }, files: { path: null } }));
 		expect(routeFromHash("#session/%E0")).toEqual({ kind: "panes", layout: { panes: [], focus: 0, maximized: false } });
-		expect(routeFromHash("#a,past/%zz,b/%E0,c@1")).toEqual({ kind: "panes", layout: { panes: [live("a"), live("c")], focus: 1, maximized: false } });
+		expect(routeFromHash("#a,%zz,b/%E0,c@1")).toEqual({ kind: "panes", layout: { panes: [live("a"), live("c")], focus: 1, maximized: false } });
 	});
 });
 
 describe("opening and closing panes", () => {
-	const view = (instanceId: string) => ({ kind: "live", instanceId, agentId: null }) as const;
+	const view = (sessionId: string): View => ({ sessionId, agentId: null });
 	const [a, b, c, d, e] = ["a", "b", "c", "d", "e"].map(view);
 	const split = (panes: View[], focus: number): Layout => ({ panes, focus, maximized: false });
 	const maximized = (panes: View[], focus: number): Layout => ({ panes, focus, maximized: true });
@@ -202,29 +185,17 @@ describe("opening and closing panes", () => {
 		expect(closePane(maximized([a, b], 0), 1)).toEqual(split([a], 0));
 	});
 
-	test("a resumed session takes the pane of its transcript, else the focused pane", () => {
-		const past: View = { kind: "past", sessionId: "s" };
-		expect(swapView(split([a, past, b], 2), past, c)).toEqual(split([a, c, b], 1));
-		expect(swapView(split([a, b], 1), past, c)).toEqual(split([a, c], 1));
-	});
-
-	test("a started session opens where its start asked: a resume in its transcript's pane, a new pull request in the focused pane, a quick action nowhere", () => {
-		const past: View = { kind: "past", sessionId: "s" };
-		const layout = split([a, past, b], 2);
+	test("a started conversation opens where its start asked: a resume in the pane that shows it, a new pull request in the focused pane, a quick action nowhere", () => {
+		const resumed = view("s");
+		const layout = split([a, resumed, b], 2);
 		const quick: StartOp = { kind: "quick", cwd: "/tmp", branch: null, prompt: "fix", subject: { kind: "pull-request", pr: { owner: "o", repo: "r", number: 1 }, action: "review" }, skill: null };
-		expect(layoutAfterStart(layout, { kind: "resume", sessionId: "s" }, "c")).toEqual(split([a, c, b], 1));
+		expect(layoutAfterStart(layout, { kind: "resume", sessionId: "s" }, "s")).toEqual(split([a, resumed, b], 1));
+		expect(layoutAfterStart(split([a, b], 1), { kind: "resume", sessionId: "s" }, "s")).toEqual(split([a, resumed], 1));
 		expect(layoutAfterStart(layout, { kind: "new", cwd: "/work", prompt: "hi", images: [], model: null, thinking: null, skill: null, branch: null, projectId: null, stepIds: [], private: false, machine: null }, "c")).toEqual(split([c], 0));
-		expect(layoutAfterStart(layout, { kind: "fork", view: a, itemId: "u1", point: { entryId: "e1", prefill: true } }, "c")).toEqual(split([a, past, c], 2));
-		expect(layoutAfterStart(layout, { kind: "pull-request-new", cwd: "/work", repo: "webapp", change: "fix", skill: null }, "c")).toEqual(split([a, past, c], 2));
+		expect(layoutAfterStart(layout, { kind: "fork", view: a, itemId: "u1", point: { entryId: "e1", prefill: true } }, "c")).toEqual(split([a, resumed, c], 2));
+		expect(layoutAfterStart(layout, { kind: "pull-request-new", cwd: "/work", repo: "webapp", change: "fix", skill: null }, "c")).toEqual(split([a, resumed, c], 2));
 		expect(layoutAfterStart(layout, quick, "c")).toBeNull();
 		expect(layoutAfterStart(layout, { kind: "resume-all", sessionIds: ["s"] }, "c")).toBeNull();
-	});
-
-	test("a Resume all shows each resumed session live in the pane of its transcript, and leaves the panes otherwise", () => {
-		const [s1, s2]: View[] = [{ kind: "past", sessionId: "s1" }, { kind: "past", sessionId: "s2" }];
-		const started = [{ sessionId: "s2", instanceId: "c" }];
-		expect(layoutAfterResumeAll(split([s1, a, s2], 0), started)).toEqual(split([s1, a, c], 0));
-		expect(layoutAfterResumeAll(split([s1, a], 1), started)).toBeNull();
 	});
 
 	test("ending the only pane shows the next listed session, else the previous", () => {
@@ -243,7 +214,7 @@ describe("opening and closing panes", () => {
 	});
 
 	test("ending a session shown in every pane of a split opens the next session alone", () => {
-		const subagent: View = { kind: "live", instanceId: "b", agentId: "x" };
+		const subagent: View = { sessionId: "b", agentId: "x" };
 		expect(endSession(split([b, subagent], 1), "b", ["a", "b", "c"], new Set(["a", "c"]))).toEqual(split([c], 0));
 		expect(endSession(split([b, subagent], 1), "b", ["b", "c"], new Set(["c"]))).toEqual(split([c], 0));
 		expect(endSession(maximized([subagent, a, b], 0), "b", ["a", "b"], new Set(["a"]))).toEqual(split([a], 0));
@@ -266,12 +237,12 @@ describe("opening and closing panes", () => {
 });
 
 describe("stepping through the sidebar's sessions", () => {
-	const a: View = { kind: "live", instanceId: "a", agentId: null };
-	const b: View = { kind: "live", instanceId: "b", agentId: null };
-	const old: View = { kind: "past", sessionId: "old" };
+	const a: View = { sessionId: "a", agentId: null };
+	const b: View = { sessionId: "b", agentId: null };
+	const old: View = { sessionId: "old", agentId: null };
 	const listed = [a, b, old];
 
-	test("steps to the neighboring row, from running into past sessions, and stops at either end", () => {
+	test("steps to the neighboring row and stops at either end", () => {
 		expect(adjacentSession(listed, b, 1)).toEqual(old);
 		expect(adjacentSession(listed, b, -1)).toEqual(a);
 		expect(adjacentSession(listed, old, 1)).toBe(null);
@@ -279,11 +250,11 @@ describe("stepping through the sidebar's sessions", () => {
 	});
 
 	test("a subagent steps from its session's row", () => {
-		expect(adjacentSession(listed, { kind: "live", instanceId: "a", agentId: "x" }, 1)).toEqual(b);
+		expect(adjacentSession(listed, { sessionId: "a", agentId: "x" }, 1)).toEqual(b);
 	});
 
 	test("from a view the sidebar does not list, or none, steps onto the first or last row", () => {
-		const elsewhere: View = { kind: "live", instanceId: "other workspace", agentId: null };
+		const elsewhere: View = { sessionId: "other workspace", agentId: null };
 		expect(adjacentSession(listed, elsewhere, 1)).toEqual(a);
 		expect(adjacentSession(listed, null, -1)).toEqual(old);
 		expect(adjacentSession([], null, 1)).toBe(null);
@@ -291,10 +262,10 @@ describe("stepping through the sidebar's sessions", () => {
 });
 
 describe("jumping to the next session that waits on you", () => {
-	const a: View = { kind: "live", instanceId: "a", agentId: null };
-	const b: View = { kind: "live", instanceId: "b", agentId: null };
-	const c: View = { kind: "live", instanceId: "c", agentId: null };
-	const old: View = { kind: "past", sessionId: "old" };
+	const a: View = { sessionId: "a", agentId: null };
+	const b: View = { sessionId: "b", agentId: null };
+	const c: View = { sessionId: "c", agentId: null };
+	const old: View = { sessionId: "old", agentId: null };
 	const listed = [a, b, old, c];
 
 	test("skips rows that do not wait and wraps past the last row", () => {
@@ -308,8 +279,8 @@ describe("jumping to the next session that waits on you", () => {
 	});
 
 	test("a subagent searches from its session's row, and an unlisted view from the first row", () => {
-		expect(nextWaitingSession(listed, { kind: "live", instanceId: "a", agentId: "x" }, new Set(["a", "b"]))).toEqual(b);
-		expect(nextWaitingSession(listed, { kind: "live", instanceId: "elsewhere", agentId: null }, new Set(["a"]))).toEqual(a);
+		expect(nextWaitingSession(listed, { sessionId: "a", agentId: "x" }, new Set(["a", "b"]))).toEqual(b);
+		expect(nextWaitingSession(listed, { sessionId: "elsewhere", agentId: null }, new Set(["a"]))).toEqual(a);
 	});
 });
 

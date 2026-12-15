@@ -17,7 +17,6 @@ import { useDashboardActions, useDashboardStatus } from "./dashboard-context";
 import { FileBaseContext } from "./file-link";
 import type { FileBase } from "../file-paths";
 import { MoreActionsMenu } from "./more-actions-menu";
-import { PastConversation } from "./past-conversation";
 import { RenderBoundary } from "./render-boundary";
 import { SidebarToggle } from "./sidebar-panel";
 import { PaneFocused } from "./find-bar";
@@ -59,23 +58,23 @@ interface ViewConversationProps {
 	workspaces: Workspace[];
 	/** Header controls after the conversation's own, such as a split pane's maximize and close. */
 	actions?: ReactNode;
-	/** Draw the conversation's own header, with a past session's Resume; the details sidebar draws none. */
+	/** Draw the conversation's own header; the details sidebar draws none. */
 	header: boolean;
 	/** The composer's placeholder while the session waits on a message. */
 	placeholder?: string;
 }
 
 /**
- * A view's conversation, live or past, with its header's ⋯ menu, which copies the session's ID and switches the
+ * A view's conversation, whether omp runs it or not, with its header's ⋯ menu, which copies the session's ID and switches the
  * trajectory, and what its transcript reads from around it. It reads none of its view's data, which `Conversation` and
  * `Transcript` read by field, so a streamed token never asks it to render.
  */
 export const ViewConversation = memo(function ViewConversation({ view, focused, host, lastHost, session, models, workspaces, actions, header, placeholder }: ViewConversationProps) {
 	const { send, start, end, open } = useDashboardActions();
-	const { starts: { fork, resume, thread }, threads: allThreads } = useDashboardStatus();
+	const { starts: { fork, thread }, threads: allThreads } = useDashboardStatus();
 	const onFork = useCallback((itemId: string, point: ForkPoint, draft?: string) => start({ kind: "fork", view, itemId, point, draft }), [start, view]);
 	// A subagent's transcript is not a session of its own, so no thread starts on its replies.
-	const sessionId = view.kind === "past" ? view.sessionId : view.agentId === null ? (host ?? lastHost)?.sessionId ?? null : null;
+	const sessionId = view.agentId === null ? view.sessionId : null;
 	const byReplyRef = useRef<ReadonlyMap<string, ReplyThreads>>(new Map());
 	const byReply = useMemo(() => (byReplyRef.current = threadsByReply(allThreads, sessionId, byReplyRef.current)), [allThreads, sessionId]);
 	const onThread = useCallback((itemId: string, entryId: string) => start({ kind: "thread", view, itemId, entryId }), [start, view]);
@@ -84,12 +83,11 @@ export const ViewConversation = memo(function ViewConversation({ view, focused, 
 		() => (sessionId === null ? undefined : { start: thread, onStart: onThread, byReply, onOpen: onOpenThread }),
 		[sessionId, thread, onThread, byReply, onOpenThread],
 	);
-	const onResume = useCallback(() => view.kind === "past" && start({ kind: "resume", sessionId: view.sessionId }), [start, view]);
 	// Kept by view, so a pane that switches to another session shows its transcript.
 	const [trajectoryOf, setTrajectoryOf] = useState<string | null>(null);
 	const trajectory = trajectoryOf === hashForView(view);
-	// A foreign session has no trajectory.
-	const hasTrajectory = view.kind !== "past" || session === null || session.source === "omp";
+	// A conversation another tool wrote has no trajectory.
+	const hasTrajectory = session === null || session.source === "omp";
 	const toggleTrajectory = (): void => setTrajectoryOf(trajectory ? null : hashForView(view));
 	useShortcuts({
 		trajectory: () => {
@@ -118,25 +116,12 @@ export const ViewConversation = memo(function ViewConversation({ view, focused, 
 			)}
 		</MoreActionsMenu>
 	);
-	const content = view.kind === "past" ? (
-		<PastConversation
-			sessionId={view.sessionId}
-			session={session}
-			fork={fork}
-			onFork={onFork}
-			threads={threads}
-			resume={resume}
-			onResume={onResume}
-			actions={actions}
-			titleAction={titleAction}
-			trajectory={trajectory}
-			header={header}
-		/>
-	) : (
+	const content = (
 		<Conversation
 			view={view}
 			host={host}
 			lastHost={lastHost}
+			session={session}
 			fork={fork}
 			onFork={onFork}
 			threads={threads}
@@ -154,7 +139,8 @@ export const ViewConversation = memo(function ViewConversation({ view, focused, 
 	);
 
 	// A paired machine's files are not on this computer, so its paths stay text.
-	const fileBase = useFileBase(view.kind === "past" ? session : (host ?? lastHost)?.machine ? null : (host ?? lastHost));
+	const row = host ?? lastHost;
+	const fileBase = useFileBase(row ? (row.machine ? null : row) : session);
 	return (
 		<PaneFocused.Provider value={focused}>
 			<FileBaseContext.Provider value={fileBase}>

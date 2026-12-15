@@ -31,6 +31,8 @@ export interface SocketEnv {
 	start(request: StartRequest): Promise<StartResult>;
 	/** The live session that continues `sessionId`, else that session resumed; rejects when it does not resume. */
 	reach(sessionId: string): Promise<LiveSession>;
+	/** The directory saved session `sessionId` ran in, `null` while it is not listed. */
+	cwdOf(sessionId: string): string | null;
 	lists: ListRegistry;
 	/** End live session `instanceId` as **End session** does, then remove the git worktree it worked in. */
 	end(instanceId: string): Promise<void>;
@@ -65,15 +67,15 @@ export interface SocketEnv {
 /** Each socket message's handler, by its `t`, so a {@link ClientMsg} variant without one does not compile. A message naming a session that is gone does nothing. */
 const clientHandlers: { [T in ClientMsg["t"]]: (env: SocketEnv, peer: Peer, msg: MsgOf<T>) => Promise<void> | void } = {
 	watch({ views, relay }, peer, msg) {
-		const { local, remote } = splitWatch(msg);
+		const { local, remote } = splitWatch(msg, relay.machineOf);
 		views.watch(peer.socket, local.views, local.trajectories, local.media);
 		relay.watch(peer.socket, remote);
 	},
 	async prompt({ sessions, reach }, peer, { view, text, images, delivery }) {
 		try {
 			// A conversation no omp runs wakes: the prompt resumes it, then reaches it.
-			if (view.kind === "past") await (await reach(view.sessionId)).prompt(null, text, images, delivery);
-			else await sessions.get(view.instanceId)?.prompt(view.agentId, text, images, delivery);
+			const session = sessions.bySessionId(view.sessionId) ?? (await reach(view.sessionId));
+			await session.prompt(view.agentId, text, images, delivery);
 		} catch (error) {
 			if (error instanceof PromptRefused) throw error;
 			const frame: ServerMsg = {
@@ -83,24 +85,23 @@ const clientHandlers: { [T in ClientMsg["t"]]: (env: SocketEnv, peer: Peer, msg:
 				items: [{ id: `error:${Date.now()}`, kind: "notice", level: "error", text: `Could not send the message: ${errorText(error)}` }],
 				removed: [],
 			};
-			if (view.kind === "past") peer.send(frame);
-			else peer.reply(view.instanceId, frame);
+			peer.reply(view.sessionId, frame);
 			throw error;
 		}
 	},
 	async dequeue({ sessions }, peer, { view, reqId, queue, text }) {
-		const message = await sessions.get(view.instanceId)?.dequeue(view.agentId, queue, text);
-		if (message) peer.reply(view.instanceId, { t: "withdrawn", view, reqId, messages: [message] });
+		const message = await sessions.bySessionId(view.sessionId)?.dequeue(view.agentId, queue, text);
+		if (message) peer.reply(view.sessionId, { t: "withdrawn", view, reqId, messages: [message] });
 	},
 	async promote({ sessions }, _peer, { view, text }) {
-		await sessions.get(view.instanceId)?.promote(view.agentId, text);
+		await sessions.bySessionId(view.sessionId)?.promote(view.agentId, text);
 	},
 	async interrupt({ sessions }, peer, { view, reqId }) {
-		const messages = (await sessions.get(view.instanceId)?.interrupt()) ?? [];
-		if (messages.length > 0) peer.reply(view.instanceId, { t: "withdrawn", view, reqId, messages });
+		const messages = (await sessions.bySessionId(view.sessionId)?.interrupt()) ?? [];
+		if (messages.length > 0) peer.reply(view.sessionId, { t: "withdrawn", view, reqId, messages });
 	},
-	async complete({ sessions }, peer, { scope, reqId, text, cursor }) {
-		// A live view completes as its session; a draft as a session not started yet in its cwd.
+	async complete({ sessions, cwdOf }, peer, { scope, reqId, text, cursor }) {
+		// A running conversation completes as its omp; a sleeping one, and a draft, as a session not started yet in its cwd.
 		let target: { instanceId: string | null; cwd: string };
 		if (scope.kind === "new") {
 			const cwd = await directoryOf(scope.cwd);
@@ -110,12 +111,13 @@ const clientHandlers: { [T in ClientMsg["t"]]: (env: SocketEnv, peer: Peer, msg:
 			}
 			target = { instanceId: null, cwd };
 		} else {
-			const session = sessions.get(scope.view.instanceId);
-			if (!session) return;
-			target = session;
+			const session = sessions.bySessionId(scope.view.sessionId);
+			const cwd = session?.cwd ?? cwdOf(scope.view.sessionId);
+			if (!cwd) return;
+			target = { instanceId: session?.instanceId ?? null, cwd };
 		}
 		const { instanceId, cwd } = target;
-		const deliver = (msg: ServerMsg): void => (instanceId === null ? peer.send(msg) : peer.reply(instanceId, msg));
+		const deliver = (msg: ServerMsg): void => (scope.kind === "view" ? peer.reply(scope.view.sessionId, msg) : peer.send(msg));
 		try {
 			deliver({ t: "completions", scope, reqId, items: await complete(instanceId, cwd, text, cursor), error: null });
 		} catch (error) {
@@ -131,7 +133,7 @@ const clientHandlers: { [T in ClientMsg["t"]]: (env: SocketEnv, peer: Peer, msg:
 		await session.editPrompt(entryId, text);
 		cancelContinue(sessionId);
 	},
-	"cancel-agent": ({ sessions }, _peer, { view }) => sessions.get(view.instanceId)?.cancelAgent(view.agentId),
+	"cancel-agent": ({ sessions }, _peer, { view }) => sessions.bySessionId(view.sessionId)?.cancelAgent(view.agentId),
 	resync: ({ views }, peer, { view }) => views.resync(peer.socket, view),
 	async start({ start }, peer, msg) {
 		peer.send({ t: "started", reqId: msg.reqId, result: forPage(await start(msg)) });
@@ -178,13 +180,14 @@ const clientHandlers: { [T in ClientMsg["t"]]: (env: SocketEnv, peer: Peer, msg:
 	async "list-models"({ sessions }, peer, { instanceId }) {
 		const session = sessions.started(instanceId);
 		if (!session) {
-			peer.reply(instanceId, { t: "models", instanceId, models: [], error: "Only sessions started from this dashboard can switch models." });
+			const sessionId = sessions.get(instanceId)?.sessionId;
+			if (sessionId) peer.reply(sessionId, { t: "models", instanceId, models: [], error: "Only sessions started from this dashboard can switch models." });
 			return;
 		}
 		try {
-			peer.reply(instanceId, { t: "models", instanceId, models: await session.models(), error: null });
+			peer.reply(session.sessionId, { t: "models", instanceId, models: await session.models(), error: null });
 		} catch (error) {
-			peer.reply(instanceId, { t: "models", instanceId, models: [], error: errorText(error) });
+			peer.reply(session.sessionId, { t: "models", instanceId, models: [], error: errorText(error) });
 		}
 	},
 	"set-model": ({ sessions }, _peer, { instanceId, model, thinking }) => sessions.started(instanceId)?.setModel(model, thinking),

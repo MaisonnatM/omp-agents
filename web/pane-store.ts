@@ -42,7 +42,7 @@ export const EMPTY_PANE: PaneData = { items: [], loaded: false, completions: nul
 /** The server messages that belong to one open view: its transcript, its changed files, its images, its turns, its composer's suggestions, and the queued messages it took back. */
 export type PaneMsg =
 	| Extract<ServerMsg, { t: "items" | "work" | "media" | "turns" | "withdrawn" }>
-	| (Extract<ServerMsg, { t: "completions" }> & { scope: { kind: "live" } });
+	| (Extract<ServerMsg, { t: "completions" }> & { scope: { kind: "view" } });
 
 /**
  * Per open view, by {@link hashForView}. Outside React state on purpose: a streamed token changes one view's entry and

@@ -3,14 +3,14 @@ import type { PastWire } from "../src/shared/protocol";
 import type { TrustAsk } from "../src/shared/project-trust";
 import { EMPTY_SPORT } from "../src/shared/sport";
 import { log, measurement } from "../src/sport-fixtures";
-import type { LiveView, RosterHost, View } from "../src/shared/sessions";
+import type { RosterHost, View } from "../src/shared/sessions";
 import { type DashboardState, initialState, reduce } from "./dashboard-state";
 import type { Layout } from "./routing";
 import { refusedStart } from "./starts";
 
 const layout = (panes: View[], focus = 0): Layout => ({ panes, focus, maximized: false });
-const live = (instanceId: string): LiveView => ({ kind: "live", instanceId, agentId: null });
-const host = (instanceId: string, cwd: string, readOnly = false): RosterHost => ({ instanceId, cwd, control: { phase: "live", readOnly } }) as RosterHost;
+const live = (sessionId: string): View => ({ sessionId, agentId: null });
+const host = (id: string, cwd: string, readOnly = false): RosterHost => ({ instanceId: id, sessionId: id, cwd, control: { phase: "live", readOnly } }) as RosterHost;
 const blank = (): DashboardState => initialState({ kind: "panes", layout: layout([]) });
 
 describe("dashboard state", () => {
@@ -96,12 +96,12 @@ describe("dashboard state", () => {
 	});
 
 	test("a start's answer settles it and names the session it started, and an answer to no start changes nothing", () => {
-		const fork = { kind: "fork", view: { kind: "past", sessionId: "s" }, itemId: "u", point: { entryId: "e", prefill: true } } as const;
+		const fork = { kind: "fork", view: { sessionId: "s", agentId: null }, itemId: "u", point: { entryId: "e", prefill: true } } as const;
 		const waiting = reduce(blank(), { t: "start", reqId: 1, op: fork });
-		const started = reduce(waiting, { t: "started", reqId: 1, result: { ok: true, instanceId: "i", workspace: "/work", prompt: "hello" } });
+		const started = reduce(waiting, { t: "started", reqId: 1, result: { ok: true, instanceId: "i", sessionId: "s2", workspace: "/work", prompt: "hello" } });
 		expect(started.started).toEqual({ instanceId: "i", workspace: "/work" });
 		expect(started.starts.size).toBe(0);
-		expect(reduce(blank(), { t: "started", reqId: 9, result: { ok: true, instanceId: "z", workspace: "/", prompt: null } })).toEqual(blank());
+		expect(reduce(blank(), { t: "started", reqId: 9, result: { ok: true, instanceId: "z", sessionId: "z", workspace: "/", prompt: null } })).toEqual(blank());
 	});
 
 	test("a start refused for untrusted project code keeps its error and asks with its op, until the dialog closes or the start is sent again", () => {

@@ -2,7 +2,7 @@
 import { IconAiBotHead, IconBranch, IconBulletList, IconEyeOpen, IconLinear, IconPlusSmall, IconPullRequest, IconSparklesTwo, IconWindowApp } from "central-icons";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
 import type { LinkedPullRequest } from "../../src/shared/github";
-import type { LiveView, PastSession, RosterHost, View } from "../../src/shared/sessions";
+import type { PastSession, RosterHost, View } from "../../src/shared/sessions";
 import type { Workspace } from "../../src/shared/workspaces";
 import { MenuGroup, MenuGroupLabel, MenuItem, MenuLinkItem, MenuSeparator } from "@/components/ui/menu";
 import { activityControl } from "../activity";
@@ -41,7 +41,7 @@ export interface SessionWork {
 	pullRequests: LinkedPullRequest[];
 	hosts: RosterHost[];
 	/** The live session or subagent the sidebar belongs to, whose composer the Browser's picks go to; `null` for a past one. */
-	live: LiveView | null;
+	live: View | null;
 	/** The view the sidebar belongs to, whose transcript's cards the **Artifacts** tab answers. */
 	view: View;
 	/** The session whose artifacts these are, which their addresses name; `null` while unknown, as for a subagent, which leaves the **Artifacts** tab out. */
@@ -56,6 +56,7 @@ export interface SessionWork {
 
 /** The **PRs** tab, the **Browser** tab for a live session in the desktop app, the **Artifacts** tab once the session saved any, the **Review** tab once a reply listed screen changes, and the **Linear** tab. */
 export function sessionWorkTabs({ scope, working, pullRequests, hosts, live, view, sessionId, artifacts, linearIssues, changes }: SessionWork): DetailsTab<"diffs" | "pull-requests" | "browser" | "artifacts" | "review" | "linear">[] {
+	const liveInstanceId = live && hosts.find(host => host.sessionId === live.sessionId)?.instanceId;
 	return [
 		...(sessionId !== null
 			? [
@@ -79,9 +80,9 @@ export function sessionWorkTabs({ scope, working, pullRequests, hosts, live, vie
 			shortcut: "detailsPullRequests",
 			count: pullRequests.length,
 			scrollsItself: true,
-			content: <SessionPullRequestsTab key={scope} pullRequests={pullRequests} hosts={hosts} version={working} current={live?.instanceId ?? null} />,
+			content: <SessionPullRequestsTab key={scope} pullRequests={pullRequests} hosts={hosts} version={working} current={liveInstanceId ?? null} />,
 		},
-		...(BROWSER_AVAILABLE && live !== null && !isPhonePage()
+		...(BROWSER_AVAILABLE && live && liveInstanceId && !isPhonePage()
 			? [
 					{
 						value: "browser",
@@ -92,7 +93,7 @@ export function sessionWorkTabs({ scope, working, pullRequests, hosts, live, vie
 						count: 0,
 						scrollsItself: true,
 						keepMounted: true,
-						content: <BrowserPanel key={scope} view={live} sessionId={scope} working={working} />,
+						content: <BrowserPanel key={scope} view={live} instanceId={liveInstanceId} sessionId={scope} working={working} />,
 					} as const,
 				]
 			: []),
@@ -193,7 +194,7 @@ function sessionMenuSections(links: SubagentLinksValue | null, query: string): R
 }
 
 interface SubagentConversationProps {
-	view: LiveView;
+	view: View;
 	host: RosterHost | null;
 	lastHost: RosterHost | null;
 	models: ModelList;
@@ -257,7 +258,7 @@ const changesOf = itemsSelector((items): BeforeAfter[] => latestBeforeAfter(item
 
 /** What the session behind `view` worked on, saved, and linked, for {@link sessionWorkTabs}; a new pull request, issue, or change opens its tab through `openers`. */
 export function useSessionWork({ view, sessionId, working, hosts, row }: Pick<SessionWork, "view" | "sessionId" | "working" | "hosts"> & { row: RosterHost | PastSession | null }, openers: WorkTabOpeners): SessionWork {
-	const scope = view.kind === "past" ? view.sessionId : (hosts.find(each => each.instanceId === view.instanceId)?.sessionId ?? view.instanceId);
+	const scope = view.sessionId;
 	const artifacts = useArtifacts(view);
 	const linearIssues = useSessionIssues(view, row);
 	useOpenTabOnNew(openers.linked, openers.storageKey, scope, linearIssues, "linear");
@@ -267,7 +268,7 @@ export function useSessionWork({ view, sessionId, working, hosts, row }: Pick<Se
 	const pullRequests = useMemo(() => row?.pullRequests ?? [], [row?.pullRequests]);
 	const pullRequestKeys = useMemo(() => pullRequests.map(pullRequestKey), [pullRequests]);
 	useOpenTabOnNew(openers.submitted, openers.storageKey, scope, pullRequestKeys, "pull-requests");
-	return { scope, working, pullRequests, hosts, live: view.kind === "live" ? view : null, view, sessionId, artifacts, linearIssues, changes };
+	return { scope, working, pullRequests, hosts, live: hosts.some(host => host.sessionId === view.sessionId) ? view : null, view, sessionId, artifacts, linearIssues, changes };
 }
 
 /** The right sidebar's content for the focused view: its **Overview**, the subagent picked there, its session's pull requests, its running app, its artifacts when it has any, the screen changes to review, and its Linear issue. */
@@ -275,7 +276,7 @@ export function SessionDetails({ view, sessionId, working, cwd, hosts, host, las
 	const work = useSessionWork({ view, sessionId, working, hosts, row }, SESSION_OPENERS);
 	// The + menu's **New terminal**, from the command menu too; a paired phone has no terminal.
 	useShortcuts(isPhonePage() ? {} : { newTerminal: requestNewTerminal });
-	const [picked, setPicked] = useState<LiveView | null>(null);
+	const [picked, setPicked] = useState<View | null>(null);
 	const opened = useSubagentLinks(view, host);
 	// A plain click on a subagent shows it in the **Subagent** tab; a split or a new window still opens it as a pane.
 	const links = useMemo<SubagentLinksValue | null>(
@@ -283,7 +284,7 @@ export function SessionDetails({ view, sessionId, working, cwd, hosts, host, las
 			opened && {
 				...opened,
 				onOpen: (target, mode) => {
-					if (mode !== "replace" || target.kind !== "live" || target.agentId === null) return opened.onOpen(target, mode);
+					if (mode !== "replace" || target.agentId === null) return opened.onOpen(target, mode);
 					setPicked(target);
 					revealDetailsTab(TAB_KEY, SUBAGENT_TAB, "overview");
 				},
