@@ -1,4 +1,4 @@
-/** The ask a start refused for untrusted project code opens: the pieces the project would run, to trust and start, or cancel. */
+/** The ask a start or a move refused for untrusted project code opens: the pieces the project would run, to trust and go on, or cancel. */
 import { useState } from "react";
 import { errorText } from "../../src/json";
 import type { ProjectCodeKind, TrustAsk } from "../../src/shared/project-trust";
@@ -23,15 +23,17 @@ type Answer = { kind: "asking" } | { kind: "trusting" } | { kind: "failed"; erro
 
 interface ProjectTrustDialogProps {
 	ask: TrustAsk;
+	/** What the trust lets go on: a new session's start, or a live session's move. */
+	action: "start" | "move";
 	/** Whether the page's socket is open; the trust is saved over HTTP and the start sent over it. */
 	connected: boolean;
-	/** Trusts every piece listed, then sends the refused start again; rejects with why the trust could not be saved. */
+	/** Trusts every piece listed, then sends the refused start or move again; rejects with why the trust could not be saved. */
 	onTrust: () => Promise<void>;
 	/** Closes the dialog; the refused start's error stays where it shows. */
 	onCancel: () => void;
 }
 
-export function ProjectTrustDialog({ ask, connected, onTrust, onCancel }: ProjectTrustDialogProps) {
+export function ProjectTrustDialog({ ask, action, connected, onTrust, onCancel }: ProjectTrustDialogProps) {
 	const [answer, setAnswer] = useState<Answer>({ kind: "asking" });
 	const busy = answer.kind === "trusting";
 	const trust = (): void => {
@@ -62,7 +64,7 @@ export function ProjectTrustDialog({ ask, connected, onTrust, onCancel }: Projec
 				{answer.kind === "failed" && <p role="alert" className={ERROR_TEXT}>{answer.error}</p>}
 				<div className="flex justify-end gap-2">
 					<Button type="button" variant="ghost" disabled={busy} onClick={onCancel}>Cancel</Button>
-					<Button type="button" disabled={busy || !connected} onClick={trust}>{busy ? "Trusting…" : "Trust and start"}</Button>
+					<Button type="button" disabled={busy || !connected} onClick={trust}>{busy ? "Trusting…" : `Trust and ${action}`}</Button>
 				</div>
 			</div>
 		</FormDialog>

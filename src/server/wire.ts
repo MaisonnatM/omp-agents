@@ -273,6 +273,11 @@ const clientParsers: { [T in ClientMsg["t"]]: (value: Record<string, unknown>) =
 		if (!view || typeof text !== "string" || !images || (delivery !== "steer" && delivery !== "followUp")) return null;
 		return text.trim() || images.ok.length > 0 ? { ok: { t: "prompt", view: view.ok, text, images: images.ok, delivery } } : null;
 	},
+	move(value) {
+		const view = parseLiveView(value.view);
+		const { reqId, path } = value;
+		return view && isCounter(reqId) && typeof path === "string" && path.trim() ? { ok: { t: "move", reqId, view: view.ok, path } } : null;
+	},
 	dequeue(value) {
 		const view = parseLiveView(value.view);
 		const { reqId, queue, text } = value;

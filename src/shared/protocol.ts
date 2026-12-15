@@ -13,7 +13,7 @@ import type { TrustAsk, TrustedProject } from "./project-trust";
 import type { ReviewDraft, ReviewDraftEdit } from "./review-drafts";
 import type { ScheduledChange, ScheduledSend } from "./scheduled";
 import type { ContextAction, GoalChange } from "./session-controls";
-import type { CompletionItem, CompletionScope, Delivery, LiveView, MessageQueue, PastSession, PromptImage, RosterHost, StartRequest, StartResult, UserAnswer, View, WithdrawnMessage } from "./sessions";
+import type { CompletionItem, CompletionScope, Delivery, LiveView, MessageQueue, MoveResult, PastSession, PromptImage, RosterHost, StartRequest, StartResult, UserAnswer, View, WithdrawnMessage } from "./sessions";
 import type { ModuleChanges, ModuleValues, StoredModuleId } from "../modules";
 import type { AgentMedia, AgentSource, ChangedFile, Item } from "./transcript";
 import type { Turn } from "./trajectory";
@@ -69,6 +69,8 @@ export type ServerMsg =
 	| { t: "turns"; view: View; reset: boolean; turns: Turn[] }
 	/** Answers this socket's `start` with `reqId` once the session is ready, or once starting it failed. */
 	| { t: "started"; reqId: number; result: StartResult }
+	/** Answers this socket's `move` with `reqId` once the `/move` reached the session, or once it was refused. */
+	| { t: "moved"; reqId: number; result: MoveResult }
 	/** Answers this socket's `resume-all` with `reqId` once every session is ready or failed to start; `trust` is the first refusal for untrusted project code. */
 	| { t: "resumed-all"; reqId: number; started: { sessionId: string; instanceId: string }[]; errors: string[]; trust?: TrustAsk }
 	/** Answers this socket's `complete` for `scope`; `reqId` counts per composer. */
@@ -130,6 +132,8 @@ export type ClientMsg =
 	 * runs. Only the session's own agent takes `images`.
 	 */
 	| { t: "prompt"; view: LiveView; text: string; images: PromptImage[]; delivery: Delivery }
+	/** Move the view's session to `path`, as a `/move` prompt does, after the trust check a start makes; answered with `moved`. `reqId` counts per page. */
+	| { t: "move"; reqId: number; view: LiveView; path: string }
 	/** Take one message out of the view's queue before the agent gets it, answered with `withdrawn`. `reqId` counts per view. */
 	| { t: "dequeue"; reqId: number; view: LiveView; queue: keyof MessageQueue; text: string }
 	/** Turn the view's queued follow-up `text` into a steer, which the running turn takes at its next step. */

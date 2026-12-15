@@ -3,7 +3,7 @@ import { splitRemoteId } from "../src/shared/machines";
 import type { ModelOption } from "../src/shared/models";
 import type { TrustAsk } from "../src/shared/project-trust";
 import type { ClientMsg } from "../src/shared/protocol";
-import type { PromptImage, StartFailure, StartResult, View } from "../src/shared/sessions";
+import type { LiveView, MoveResult, PromptImage, StartFailure, StartResult, View } from "../src/shared/sessions";
 import { type QuickOp, startTarget } from "./quick-actions";
 import type { ForkPoint } from "./transcript-view";
 
@@ -13,7 +13,8 @@ import type { ForkPoint } from "./transcript-view";
  * quick action keeps its subject, the pull request with the action, which its page shows progress
  * and failure for; the server links its session to that subject. A new pull request from the Pull requests page keeps
  * the change it describes, which its popover shows the failure for. A **Resume all** resumes each of the sidebar's
- * interrupted sessions.
+ * interrupted sessions. A move sends a live session's `/move` to `path`, which the server refuses while that project's
+ * agent code is not trusted, so the trust dialog asks about it as about a start.
  */
 export type StartOp =
 	| {
@@ -43,7 +44,8 @@ export type StartOp =
 	| QuickOp
 	/** `repo`: the repository's name, which the prompt names. `change`: what should change. `skill`: the skill pinned in the settings, `null` for none. */
 	| { kind: "pull-request-new"; cwd: string; repo: string; change: string; skill: string | null }
-	| { kind: "resume-all"; sessionIds: string[] };
+	| { kind: "resume-all"; sessionIds: string[] }
+	| { kind: "move"; view: LiveView; path: string };
 
 export type NewOp = Extract<StartOp, { kind: "new" }>;
 
@@ -102,6 +104,8 @@ export const messageOf = (op: StartOp, reqId: number): ClientMsg => {
 			return { t: "start", reqId, machine: null, kind: "resume", sessionId: op.sessionId };
 		case "resume-all":
 			return { t: "resume-all", reqId, sessionIds: op.sessionIds };
+		case "move":
+			return { t: "move", reqId, view: op.view, path: op.path };
 		default: {
 			const never: never = op;
 			return never;
@@ -143,7 +147,16 @@ export function pendingStart(starts: Starts, reqId: number): Start | null {
  */
 export function settleStart(starts: Starts, reqId: number, result: StartResult): Starts {
 	const start = result.ok && splitRemoteId(result.instanceId) ? (starts.get(reqId) ?? null) : pendingStart(starts, reqId);
-	if (!start) return starts;
+	return start ? settled(starts, reqId, start, result) : starts;
+}
+
+/** The server's answer to move `reqId`: it leaves the map once the `/move` reached the session, else fails with the reason. */
+export function settleMove(starts: Starts, reqId: number, result: MoveResult): Starts {
+	const start = pendingStart(starts, reqId);
+	return start ? settled(starts, reqId, start, result) : starts;
+}
+
+function settled(starts: Starts, reqId: number, start: Start, result: StartResult | MoveResult): Starts {
 	const next = new Map(starts);
 	if (result.ok) next.delete(reqId);
 	else {
@@ -172,7 +185,7 @@ export function failStart(starts: Starts, reqId: number, error: string): Starts 
 
 /** The view a failed start shows its reason in, `null` when the reason belongs to the page rather than to a view. */
 const viewOf = (op: StartOp): View | null => {
-	if (op.kind === "fork" || op.kind === "thread") return op.view;
+	if (op.kind === "fork" || op.kind === "thread" || op.kind === "move") return op.view;
 	return op.kind === "resume" ? { kind: "past", sessionId: op.sessionId } : null;
 };
 

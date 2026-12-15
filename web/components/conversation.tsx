@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { splitRemoteId } from "../../src/shared/machines";
 import type { ModelOption } from "../../src/shared/models";
 import type { Delivery, LiveView, RosterHost } from "../../src/shared/sessions";
+import { movePath } from "../../src/shared/move-command";
 import type { ContextAction } from "../../src/shared/session-controls";
 import type { ChangedFile } from "../../src/shared/transcript";
 import type { Workspace } from "../../src/shared/workspaces";
@@ -136,7 +137,9 @@ function LiveConversation({
 	const instanceId = view.instanceId;
 	// A paired machine's session takes prompts, answers, and stops through this computer; what starts or schedules here, forks, threads, moves, dictation, and scheduled sends, stays this computer's own.
 	const here = splitRemoteId(instanceId) === null;
-	const { request } = useDashboardActions();
+	const { request, start } = useDashboardActions();
+	// omp's `/move` refuses while a turn runs, a turn waiting on a question included.
+	const movable = switchable?.status === "idle";
 	const { connected } = useDashboardStatus();
 	const dictation = useDictation({ composer: writable && shown && here ? { draftKey: liveDraftKey(view), cwd: shown.cwd } : null, text: draft, editorRef, send, connected });
 	const scheduleSend = useScheduleSend();
@@ -193,6 +196,9 @@ function LiveConversation({
 		completion.close();
 		setDraft("");
 		scrollToEnd();
+		// A move the server may refuse for untrusted code goes as a move, whose refusal opens the trust dialog.
+		const path = here && movable && view.agentId === null ? movePath(text) : null;
+		if (path !== null) return start({ kind: "move", view, path });
 		void attachments.take(text, (prompt, images) => request({ t: "prompt", view, text: prompt, images, delivery }), () => setDraft(current => current || text));
 	};
 	const sendText = (text: string): void => {
@@ -238,9 +244,6 @@ function LiveConversation({
 		if (open !== null && modelsOpen === null) send({ t: "list-models", instanceId: view.instanceId });
 		setModelsOpen(open);
 	};
-	// omp's `/move` refuses while a turn runs, a turn waiting on a question included.
-	const movable = switchable?.status === "idle";
-
 	const onComposerKey = useShortcuts({
 		dictate: dictation.toggle,
 		attachFiles: () => {
@@ -371,7 +374,7 @@ function LiveConversation({
 											shortcut="directory"
 											open={directoriesOpen}
 											onOpenChange={setDirectoriesOpen}
-											onPick={dir => send({ t: "prompt", view, text: `/move ${dir}`, images: [], delivery: "steer" })}
+											onPick={path => start({ kind: "move", view, path })}
 											control="composer.directory"
 										/>
 									) : (
