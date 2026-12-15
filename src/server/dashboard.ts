@@ -529,6 +529,7 @@ export class Dashboard {
 			interrupted,
 			loops: this.#loops,
 			autoContinue,
+			lists,
 		});
 	}
 
