@@ -110,4 +110,11 @@ describe("the project code census", () => {
 		const [after] = await projectCensus(dir, dir);
 		expect(after?.hash).not.toBe(before?.hash);
 	});
+
+	test("a file checked out with Windows line endings hashes like the same file with Unix ones, so trust carries to every worktree", async () => {
+		const land = '{\n\t"checks": ["bun test"]\n}\n';
+		const unix = repo({ ".omp/land.json": land, ".omp/extensions/pkg/index.ts": "import './a';\n" });
+		const windows = repo({ ".omp/land.json": land.replaceAll("\n", "\r\n"), ".omp/extensions/pkg/index.ts": "import './a';\r\n" });
+		expect(await projectCensus(windows, windows)).toEqual(await projectCensus(unix, unix));
+	});
 });

@@ -4,6 +4,7 @@ Each update to omp-agents adds a few lines here, newest first, in everyday words
 The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-12-15
+- A project you trusted no longer asks again in its worktrees when its files there have Unix line endings and the main checkout has Windows ones. Before, a Pilot's step sessions in such a worktree were refused with "not trusted yet" and no dialog showed.
 - The dashboard is back to this morning's version, from before conversations replaced sessions: End session, Resume all, Move to past, the Workspaces folders, and the earlier sidebar return. Every change from later today is gone except updating a paired computer from Settings › Machines or its sidebar folder.
 - A paired computer that runs another version of the dashboard now keeps its folder in the sidebar, with a Needs update badge, instead of disappearing.
 - You can update a paired computer's dashboard from this one: Update in Settings › Machines, or in its sidebar folder, loads its new commits and restarts it.

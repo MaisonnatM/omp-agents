@@ -12,8 +12,12 @@ const PACKAGE_DIRS: Partial<Record<ProjectCodeKind, string>> = { extension: "ext
 
 const sha256 = (data: string | Uint8Array): string => new Bun.CryptoHasher("sha256").update(data).digest("hex");
 
-/** The hash of `file`'s bytes; a file that cannot be read hashes as such, so it asks again once it can. */
-const hashFile = async (file: string): Promise<string> => sha256(await readFile(file).catch(() => "unreadable"));
+/**
+ * The hash of `file`'s bytes with each CRLF as LF, so a checkout git wrote with Windows line endings hashes like one with
+ * Unix line endings; a file that cannot be read hashes as such, so it asks again once it can.
+ */
+const hashFile = async (file: string): Promise<string> =>
+	sha256(await readFile(file).then(bytes => bytes.filter((byte, index) => byte !== 13 || bytes[index + 1] !== 10), () => "unreadable"));
 
 /** The hash of every file under `dir`, by path in code unit order, leaving out installed dependencies and git's own files. */
 async function hashDir(dir: string): Promise<string> {
