@@ -26,6 +26,8 @@ The dashboard shows the same lines in Settings › What's new.
 - When the omp agents app is already open, a dashboard address opened in your browser now opens in a new app window.
 - Right-click a workspace in the sidebar to start a session there, show only that workspace, open its settings, or copy its path; right-click a project to open, rename, or archive it.
 - Fixed: the omp agents app started from a checkout no longer quits at launch with "Bun is not defined".
+- An open routine now fills the page beside the routines list: when it runs next, its last run, and what its runs cost, then its schedule, then its runs and its instructions, shown as formatted markdown, as tabs. An Active switch, Run now, and a menu with Edit and Delete sit in its header.
+- On the Routines page, a routine that does not run on this computer shows a grey face, and one whose last run failed shows its line in red; opening the page opens the routine you opened last.
 - Opening a dashboard address in your browser now opens that page in the omp agents app, and the browser tab shows an Open in the app button in case it did not.
 - On the Routines page, drag the line beside the routines list to resize it; a Filter button picks the Workspace in place of the Workspace picker.
 - Decision records kept in a repository's top-level decisions folder, as yampa does, now show in Settings and are listed to agents before they change the files those records cover.

@@ -1,4 +1,4 @@
-/** What the Routines tab marks a routine with: its task's icon, its triggers' logos, its runs' dots, icons, and ticks, whether it goes to every new Workspace or was copied from one that does, and how an opened routine or run unfolds. */
+/** What the Routines tab marks a routine with: its task's icon, its triggers' logos, its runs' dots and icons, whether it goes to every new Workspace or was copied from one that does, and how an opened routine or run unfolds. */
 import { IconBubbleText, IconCircleCheck, IconCircleDashed, IconCircleX, IconConsole, IconLoadingCircle, IconWebhooks } from "central-icons";
 import type { IconComponent } from "@/lib/icon-context";
 import type { ReactNode } from "react";
@@ -7,9 +7,6 @@ import { cn } from "@/lib/utils";
 import { type RunHealth, runHealth, runWords } from "../../routines-model";
 import { BrandMark, SLACK_LOGO } from "../integrations/brand-logos";
 import { OrgIcon } from "../org-icon";
-
-/** How a run tick moves under reduced motion. */
-export const INSTANT = { duration: 0 } as const;
 
 const TASK_ICON: Record<RoutineTask["kind"], IconComponent> = { prompt: IconBubbleText, command: IconConsole };
 
@@ -54,9 +51,6 @@ export function HealthIcon({ health, label, className }: { health: RunHealth; la
 export function RunIcon({ run, className }: { run: RoutineRun; className?: string }) {
 	return <HealthIcon health={runHealth(run)} label={runWords(run)} className={className} />;
 }
-
-/** Each health's tick on a routine's run strip. */
-export const HEALTH_TICK: Record<RunHealth, string> = { ok: "bg-muted-foreground/40", failed: "bg-destructive", running: "bg-info", waiting: "bg-warning" };
 
 const MARK = "size-3.5 shrink-0";
 
