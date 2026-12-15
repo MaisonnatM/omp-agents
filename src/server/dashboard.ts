@@ -142,13 +142,13 @@ export class Dashboard {
 	readonly #pilotEnds = new PilotEnds({
 		sessionIdOf: instanceId => this.#sessions.started(instanceId)?.sessionId,
 		projects: () => this.#modules.projects.value,
-		running: () => this.#sessions.sessionIds(),
-		titleOf: sessionId => this.#sessions.bySessionId(sessionId)?.row().sessionName ?? null,
+		running: () => new Set([...this.#sessions.sessionIds(), ...this.#machines.hosts().map(host => host.sessionId)]),
+		titleOf: sessionId => (this.#sessions.bySessionId(sessionId)?.row() ?? this.#machines.hosts().find(host => host.sessionId === sessionId))?.sessionName ?? null,
 		forkOf: this.#files.forkOf,
 		prompts: sessionId => this.#sessions.prompts(sessionId, this.#files.pathOf),
-		end: (sessionId, projectId) => {
+		end: async (sessionId, projectId) => {
 			if (projectId !== null) this.#pilots.endingFor(sessionId, projectId);
-			return this.#endById(sessionId, projectId === null ? "user" : "pilot", false);
+			return (await this.#endById(sessionId, projectId === null ? "user" : "pilot", false)) || (await this.#relay.endOn(sessionId)) !== null;
 		},
 		apply: change => this.#saveModule("projects", change),
 		now: Date.now,
