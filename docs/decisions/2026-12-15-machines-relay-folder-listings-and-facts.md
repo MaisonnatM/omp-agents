@@ -22,7 +22,9 @@ governs:
 
 # Machines stay federated servers, and the laptop also relays a machine's folder listings, workspace adds, and facts
 
-In the context of starting sessions on a freshly paired machine from the laptop, facing a directory picker that offers only the workspaces the machine already lists and no way to know which tools it has, we chose to keep every rule of [machines-are-federated-servers](2026-12-05-machines-are-federated-servers.md) and add three relayed reads and writes through the laptop's server: a listing of the machine's folders, an add or create of a workspace on it, and the facts it reports of itself; over opening the machine's own page in a second window and over an agent on the machine that answers file questions. The page keeps one origin and one token, at the cost of a laptop that can list the folder names of each paired machine's disk.
+In the context of starting sessions on a freshly paired machine from the laptop, facing a directory picker that offers only the workspaces the machine already lists and no way to know which tools it has, we chose to keep every rule of [machines-are-federated-servers](2026-12-05-machines-are-federated-servers.md) and add three relayed reads and writes through the laptop's server.
+They are a listing of the machine's folders, an add or create of a workspace on it, and the facts it reports of itself; we chose them over opening the machine's own page in a second window and over typing paths blind.
+The page keeps one origin and one token, at the cost of a laptop that can list the folder names of each paired machine's disk.
 
 ## Context
 
