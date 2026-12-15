@@ -4,6 +4,7 @@ Each update to omp-agents adds a few lines here, newest first, in everyday words
 The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-12-15
+- Fixed: when the running dashboard fails to restart itself after pulling an update, as older builds did on Windows, the app now starts the new version instead of blaming it and going back.
 - Fixed: moving a session to another folder, from the folder picker under the message box or by typing /move, now asks you to trust that project's agent code first, as starting a session there does.
 - Fixed: when an update does not start, its message now quotes what went wrong during the restart, instead of an older, unrelated error line.
 - Landings in a repository that queues them now run their checks at the same time, and only wait in line to push, so several landings no longer wait minutes for each other.

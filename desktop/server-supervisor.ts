@@ -7,7 +7,7 @@ import { type ChildProcess, spawn } from "node:child_process";
 import { createInterface, type Interface } from "node:readline";
 import type { Readable } from "node:stream";
 import { errorText } from "../src/json";
-import { isListeningLine, isRestartingLine, RESTART_EXIT } from "../src/server/address";
+import { CANNOT_RESTART, isListeningLine, isRestartingLine, RESTART_EXIT } from "../src/server/address";
 import { type Recovery, type StartFailure, UpdateJournal } from "../src/server/update-journal";
 import { shortCommit } from "../src/shared/dashboard-update";
 import { OMP_MISSING_EXIT } from "../src/shared/startup";
@@ -140,7 +140,8 @@ export class ServerSupervisor {
 	 * Recovers what a quit or crash left first, then spawns until it gives up. A server that stops before it ever
 	 * listened in this run says why at once; after it listened, each stop restarts it after the policy's wait. A rollback
 	 * starts the commit that ran before at once, since it is no stop of a server that ran, and so does an exit with
-	 * {@link RESTART_EXIT}, which asks for the updated build, whose failed start is the update's.
+	 * {@link RESTART_EXIT}, which asks for the updated build, whose failed start is the update's. So does a server whose
+	 * restart failed ({@link CANNOT_RESTART}), as a build older than its Windows restart does: the build it updated to never ran, so the failure is not that build's.
 	 */
 	async #supervise(signal: AbortSignal): Promise<void> {
 		let first = true;
@@ -151,7 +152,7 @@ export class ServerSupervisor {
 			const { loss, listened } = await this.#spawn(signal);
 			if (listened) first = false;
 			if (signal.aborted) return;
-			if (loss.kind === "exited" && loss.code === RESTART_EXIT) continue;
+			if (loss.kind === "exited" && (loss.code === RESTART_EXIT || this.#log.some(line => line.startsWith(CANNOT_RESTART)))) continue;
 			recovery = await this.#recover(listened ? null : this.#failure(loss), signal);
 			if (recovery.kind !== "none") continue;
 			if (loss.kind === "exited" && loss.code === OMP_MISSING_EXIT) return this.#emit({ kind: "omp-missing" });

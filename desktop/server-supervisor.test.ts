@@ -179,22 +179,29 @@ describe("ServerSupervisor", () => {
 		expect(journal.read()).toEqual({ state: "starting", move });
 	});
 
-	test("names what a failed restart printed, not an error line the server logged before it", async () => {
+	test("starts the update's build and keeps the update when the server that ran the update failed to restart", async () => {
+		// The build's first run plays an older server whose restart throws, as `execve` does on Windows.
 		const { dir, move, journal } = await handedOver(`
-			console.error("omp-agents: could not check for omp-agents updates: error: cannot lock ref");
-			console.log(${JSON.stringify(listeningLine(PORT, "1.0.0"))});
-			console.log(${JSON.stringify(restartingLine(PORT))});
-			console.error("omp-agents: cannot restart: unavailable on this platform");
-			process.exit(1);
+			import { existsSync, writeFileSync } from "node:fs";
+			if (!existsSync("ran")) {
+				writeFileSync("ran", "");
+				console.log(${JSON.stringify(listeningLine(PORT, "1.0.0"))});
+				console.log(${JSON.stringify(restartingLine(PORT))});
+				console.error("omp-agents: cannot restart: unavailable on this platform");
+				process.exit(1);
+			}
+			console.log(${JSON.stringify(listeningLine(PORT, "1.1.0"))});
+			process.stdin.on("end", () => process.exit(0)).resume();
 		`);
 		const supervisor = supervisorOf({ command: { bun: process.execPath, args: ["server.ts"], cwd: dir, env: {}, port: PORT }, checkout: dir });
-		const { promise: rolledBack, resolve } = Promise.withResolvers<void>();
+		const { promise: updated, resolve } = Promise.withResolvers<void>();
 		let listened = 0;
 		supervisor.start(event => event.kind === "listening" && ++listened === 2 && resolve());
-		await rolledBack;
+		await updated;
 		await supervisor.stop();
-		expect(await headOf(dir)).toBe(move.from);
-		expect(journal.read()).toMatchObject({ state: "rolled-back", move, failed: { failure: "exited with code 1", error: "omp-agents: cannot restart: unavailable on this platform" } });
+		expect(supervisor.log).toEqual([listeningLine(PORT, "1.1.0")]);
+		expect(await headOf(dir)).toBe(move.to);
+		expect(journal.read()).toEqual({ state: "starting", move });
 	});
 
 	test("keeps the last line an update's build printed when it went silent without an error", async () => {
