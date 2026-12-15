@@ -4,6 +4,7 @@ Each update to omp-agents adds a few lines here, newest first, in everyday words
 The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-12-15
+- Long sessions open faster: a session with a lot of history now shows and settles in about two thirds of the time it took.
 - Clicking Today, Yesterday, Previous 7 days or Older in the sidebar now folds that group's conversations, and clicking it again opens it; the sidebar remembers which ones you folded.
 - The sidebar now lists conversations, grouped under Today, Yesterday, Previous 7 days and Older, with no separate Running and Past lists.
 - The dashboard now looks like ChatGPT and Claude: with no conversation open, the page shows the New conversation box in the middle, ready to type, instead of a dialog, and New conversation or Cmd+N brings it back from anywhere.

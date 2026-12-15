@@ -80,6 +80,12 @@ function Tooltip({
   followCursor,
 }: TooltipProps) {
   const shape = useShape();
+  // The content mounts on the trigger's first hover or focus: asleep, ui-sdk names its trigger from its text with a
+  // style read per element, which costs a style pass each and made a long transcript's hundreds of row buttons
+  // take seconds to mount. The trigger binds at once, so that first hover or focus still starts the delay.
+  const [awake, setAwake] = useState(false);
+  // Until then a trigger without a name of its own takes the label it would get from the content.
+  const label = !disabled && typeof content === "string" && (children.props as { "aria-label"?: string })["aria-label"] === undefined ? content : undefined;
 
   // Cursor-follow offset from the trigger's center, driven as a motion value
   // so per-move updates skip React re-renders.
@@ -103,8 +109,11 @@ function Tooltip({
       <TooltipTrigger
         render={disabled ? <span className={cn("inline-flex", wrapperClassName)}>{children}</span> : children}
         onPointerMove={followCursor ? handleFollowMove : undefined}
+        onPointerEnter={() => setAwake(true)}
+        onFocus={() => setAwake(true)}
+        aria-label={label}
       />
-      <TooltipContent
+      {(awake || forceOpen === true) && <TooltipContent
         side={side}
         sideOffset={sideOffset}
         className={cn(CONTENT_MOTION, contentClassName)}
@@ -133,7 +142,7 @@ function Tooltip({
             content
           )}
         </motion.div>
-      </TooltipContent>
+      </TooltipContent>}
     </TooltipPrimitive>
   );
 }
