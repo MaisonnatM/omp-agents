@@ -1,5 +1,5 @@
 /** omp's session files: listing them, renaming one, copying one's history into a thread, and reading whether a process left one mid-turn. */
-import { writeFile } from "node:fs/promises";
+import { rm, writeFile } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join } from "node:path";
 import { isObject } from "../json";
 import { oneLine } from "../session-entries";
@@ -213,9 +213,10 @@ export interface ThreadFile {
 
 /**
  * Write a new omp session file beside `parentFile` holding that file's entries on the path from its root through entry
- * `anchorEntryId`, the reply a thread starts on, which ends the new file. Its header names `parentFile` as its parent, as
- * the files omp branches do. It copies only what `parentFile` holds now, so it works while that session's turn runs, and
- * only reads `parentFile`. `now` stamps the new file.
+ * `anchorEntryId`, the reply a thread starts on, its last message. Its header names `parentFile` as its parent, as
+ * the files omp branches do, and its title, as the user's own, is "Branch · " and the parent's title, as ChatGPT names a
+ * branch. It copies only what `parentFile` holds now, so it works while that session's turn runs, and only reads
+ * `parentFile`. `now` stamps the new file.
  */
 export async function writeThreadFile(parentFile: string, anchorEntryId: string, now: Date = new Date()): Promise<ThreadFile> {
 	const entries = await loader.loadEntriesFromFile(parentFile);
@@ -235,6 +236,14 @@ export async function writeThreadFile(parentFile: string, anchorEntryId: string,
 	const path = join(dirname(parentFile), `${timestamp.replace(/[:.]/g, "-")}_${sessionId}.jsonl`);
 	const lines = [{ type: "session", version: header.version ?? 3, id: sessionId, timestamp, cwd: header.cwd, parentSession: parentFile }, ...branch.reverse()];
 	await writeFile(path, `${lines.map(line => JSON.stringify(line)).join("\n")}\n`, { flag: "wx" });
+	const parentTitle = (await readSessionFile(parentFile))?.title;
+	try {
+		await renameSessionFile(path, parentTitle ? `Branch · ${parentTitle}` : "Branch", typeof header.cwd === "string" ? header.cwd : dirname(parentFile));
+	} catch (error) {
+		// A copy no thread opens would list as a conversation of its own.
+		await rm(path, { force: true });
+		throw error;
+	}
 	return { path, sessionId, parentSessionId: header.id };
 }
 

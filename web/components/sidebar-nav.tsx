@@ -1,7 +1,8 @@
-/** The left sidebar's page lists: New conversation, the Inbox, the Board, and Routines at its top, Search and the notification bell beside the app's name, and at its foot the More group, which holds each other shown tab, the modules' included, with Settings under it; while the sidebar floats, the page on screen holds its own list above them. */
-import { IconBell, IconChevronRightSmall, IconDotGrid1x3Horizontal, IconEditBig, IconMagnifyingGlass } from "central-icons";
+/** The left sidebar's page lists: New conversation, the Inbox, the Board, and Routines at its top, Search and the notification bell beside the app's name, and at its foot the More group, which holds each other shown tab, the modules' included, and Machines while a machine is paired, with Settings under it; while the sidebar floats, the page on screen holds its own list above them. */
+import { IconBell, IconChevronRightSmall, IconDevices, IconDotGrid1x3Horizontal, IconEditBig, IconMagnifyingGlass } from "central-icons";
 import type { ReactNode } from "react";
 import type { Notice } from "../../src/shared/notices";
+import { isPhonePage } from "../api";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { SidebarGroup, SidebarMenu, SidebarMenuBadge, SidebarMenuButton, SidebarMenuItem, SidebarMenuNested } from "@/components/ui/sidebar";
@@ -103,13 +104,19 @@ interface SidebarNavProps {
 	onTab: (tab: SidebarTab) => void;
 	/** The settings section and workspace the Settings row opens. */
 	settingsRoute: SettingsRoute;
+	/** A paired machine runs sessions, so More holds the Machines row, which opens Settings › Machines, where they list. */
+	machines: boolean;
+	/** Settings › Machines is on screen, which selects the Machines row rather than Settings. */
+	machinesOpen: boolean;
 }
 
-/** The sidebar's foot: the More group, which folds, holding each shown tab the top leaves out, a module's as any other, then Settings. */
-export function SidebarNav({ tabs, current, list, onTab, settingsRoute }: SidebarNavProps) {
+/** The sidebar's foot: the More group, which folds, holding each shown tab the top leaves out, a module's as any other, and Machines, then Settings. */
+export function SidebarNav({ tabs, current, list, onTab, settingsRoute, machines, machinesOpen }: SidebarNavProps) {
 	const [moreOpen, setMoreOpen] = useStoredState(MORE_OPEN_KEY, raw => raw === "true");
 	const moreTabs = tabs.filter(tab => !isTopTab(tab));
-	const inMore = current !== null && current !== "settings" && !isTopTab(current) && tabs.some(tab => tab === current);
+	// A paired phone leaves Settings › Machines out, so it gets no row either.
+	const showMachines = machines && !isPhonePage();
+	const inMore = (current !== null && current !== "settings" && !isTopTab(current) && tabs.some(tab => tab === current)) || (showMachines && machinesOpen);
 	// The border token, not --sidebar-border, which the theme keeps transparent: the line parts the list from More's rows.
 	return (
 		<nav aria-label="Pages" className="shrink-0 border-t border-border">
@@ -124,6 +131,13 @@ export function SidebarNav({ tabs, current, list, onTab, settingsRoute }: Sideba
 				<SidebarMenu className="gap-px">
 					{/* The rows open above More, so the toggle stays under the pointer and a second click folds them again. */}
 					{moreOpen && moreTabs.map(tab => <TabRow key={tab} tab={tab} current={current} counted={undefined} onTab={onTab} />)}
+					{moreOpen && showMachines && (
+						<SidebarMenuItem>
+							<SidebarMenuButton size="short" asChild icon={IconDevices} isActive={machinesOpen}>
+								<a href={hashForPage({ kind: "settings", section: "machines" })}>Machines</a>
+							</SidebarMenuButton>
+						</SidebarMenuItem>
+					)}
 					<SidebarMenuItem>
 						<SidebarMenuButton size="short" icon={IconDotGrid1x3Horizontal} isActive={inMore && !moreOpen} aria-expanded={moreOpen} onClick={() => setMoreOpen(!moreOpen)}>
 							More
@@ -134,7 +148,7 @@ export function SidebarNav({ tabs, current, list, onTab, settingsRoute }: Sideba
 			</SidebarGroup>
 			<SidebarGroup className="pt-0 pb-2">
 				<SidebarMenu>
-					<SettingsRow route={settingsRoute} active={current === "settings"} />
+					<SettingsRow route={settingsRoute} active={current === "settings" && !(showMachines && machinesOpen)} />
 				</SidebarMenu>
 			</SidebarGroup>
 		</nav>

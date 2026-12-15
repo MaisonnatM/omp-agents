@@ -1,6 +1,7 @@
 import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import type { OmpSettings } from "../../../src/shared/models";
 import type { TrustedProject } from "../../../src/shared/project-trust";
+import type { PastSession, RosterHost } from "../../../src/shared/sessions";
 import type { Workspace, WorkspaceList } from "../../../src/shared/workspaces";
 import { isPhonePage } from "../../api";
 import type { ReadState } from "../../reads";
@@ -9,6 +10,7 @@ import { desktopOnlySection, hashForSettings, SETTINGS_SECTIONS, type SettingsSe
 import { Header } from "../page-header";
 import { AnalyticsTab } from "./analytics-tab";
 import { ActivityTab } from "./activity-tab";
+import { ArchivedTab } from "./archived-tab";
 import { type Editing, LINK, settingsReadNote, useSettingsEditing } from "./editor";
 import { AgentsTab } from "./agents-tab";
 import { DecisionsTab } from "./decisions-tab";
@@ -101,6 +103,7 @@ export function SettingsPage({
 	onPickWorkspace,
 	workspaceList,
 	trustedProjects,
+	sessions,
 }: {
 	section: SettingsSection;
 	/** The sidebar's workspace, `null` for all workspaces, which reads your user files only. */
@@ -110,6 +113,8 @@ export function SettingsPage({
 	onPickWorkspace: (cwd: string | null) => void;
 	workspaceList: WorkspaceList<Workspace>;
 	trustedProjects: TrustedProject[];
+	/** The visible sessions, whose archived conversations Settings › Archived conversations lists. */
+	sessions: { hosts: RosterHost[]; past: PastSession[] };
 }) {
 	const { settings, editing } = useSettingsEditing(cwd);
 	const [openFile, setOpenFile] = useState<string | null>(null);
@@ -137,6 +142,7 @@ export function SettingsPage({
 		"mcp-servers": <McpServersTab active={section === "mcp-servers"} />,
 		"source-control": <SourceControlTab active={section === "source-control"} />,
 		workspaces: <WorkspacesTab workspaces={workspaces} list={workspaceList} trustedProjects={trustedProjects} />,
+		archived: <ArchivedTab sessions={sessions} />,
 		sync: <SyncTab active={section === "sync"} />,
 		phone: <PhoneAccessTab active={section === "phone"} />,
 		machines: <MachinesTab active={section === "machines"} />,
