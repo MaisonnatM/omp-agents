@@ -1,7 +1,7 @@
 /** What the server does with each message a page sends over its socket. */
 import { complete } from "../commands";
 import { errorText } from "../json";
-import { PromptRefused, skipRefused } from "../live-session";
+import { type LiveSession, PromptRefused, skipRefused } from "../live-session";
 import { directoryOf } from "../paths";
 import type { NoticeOp } from "../shared/notices";
 import type { ClientMsg, ServerMsg } from "../shared/protocol";
@@ -29,6 +29,8 @@ export interface SocketEnv {
 	sessions: LiveSessions;
 	views: Views;
 	start(request: StartRequest): Promise<StartResult>;
+	/** The live session that continues `sessionId`, else that session resumed; rejects when it does not resume. */
+	reach(sessionId: string): Promise<LiveSession>;
 	lists: ListRegistry;
 	/** End live session `instanceId` as **End session** does, then remove the git worktree it worked in. */
 	end(instanceId: string): Promise<void>;
@@ -67,18 +69,22 @@ const clientHandlers: { [T in ClientMsg["t"]]: (env: SocketEnv, peer: Peer, msg:
 		views.watch(peer.socket, local.views, local.trajectories, local.media);
 		relay.watch(peer.socket, remote);
 	},
-	async prompt({ sessions }, peer, { view, text, images, delivery }) {
+	async prompt({ sessions, reach }, peer, { view, text, images, delivery }) {
 		try {
-			await sessions.get(view.instanceId)?.prompt(view.agentId, text, images, delivery);
+			// A conversation no omp runs wakes: the prompt resumes it, then reaches it.
+			if (view.kind === "past") await (await reach(view.sessionId)).prompt(null, text, images, delivery);
+			else await sessions.get(view.instanceId)?.prompt(view.agentId, text, images, delivery);
 		} catch (error) {
 			if (error instanceof PromptRefused) throw error;
-			peer.reply(view.instanceId, {
+			const frame: ServerMsg = {
 				t: "items",
 				view,
 				reset: false,
-				items: [{ id: `error:${Date.now()}`, kind: "notice", level: "error", text: `Could not prepare prompt: ${errorText(error)}` }],
+				items: [{ id: `error:${Date.now()}`, kind: "notice", level: "error", text: `Could not send the message: ${errorText(error)}` }],
 				removed: [],
-			});
+			};
+			if (view.kind === "past") peer.send(frame);
+			else peer.reply(view.instanceId, frame);
 			throw error;
 		}
 	},

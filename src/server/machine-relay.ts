@@ -48,6 +48,7 @@ const onInstance = <M extends { view: LiveView }>(msg: M, instanceId: string): M
 export function remoteMessage(msg: ClientMsg): Relayed | null {
 	switch (msg.t) {
 		case "prompt":
+			return msg.view.kind === "live" ? relayed(msg.view.instanceId, instanceId => ({ ...msg, view: { ...msg.view, instanceId } })) : null;
 		case "dequeue":
 		case "promote":
 		case "interrupt":

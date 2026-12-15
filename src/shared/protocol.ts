@@ -127,9 +127,9 @@ export type ClientMsg =
 	| { t: "watch"; views: View[]; trajectories: View[]; media: View[] }
 	/**
 	 * A prompt to the session, or chat to the subagent (prompt if idle, revive if parked); `delivery` applies while a turn
-	 * runs. Only the session's own agent takes `images`.
+	 * runs. Only the session's own agent takes `images`. A prompt to a session no omp runs resumes it first.
 	 */
-	| { t: "prompt"; view: LiveView; text: string; images: PromptImage[]; delivery: Delivery }
+	| { t: "prompt"; view: View; text: string; images: PromptImage[]; delivery: Delivery }
 	/** Take one message out of the view's queue before the agent gets it, answered with `withdrawn`. `reqId` counts per view. */
 	| { t: "dequeue"; reqId: number; view: LiveView; queue: keyof MessageQueue; text: string }
 	/** Turn the view's queued follow-up `text` into a steer, which the running turn takes at its next step. */

@@ -267,7 +267,7 @@ const clientParsers: { [T in ClientMsg["t"]]: (value: Record<string, unknown>) =
 		return views && trajectories && media && { ok: { t: "watch", views, trajectories, media } };
 	},
 	prompt(value) {
-		const view = parseLiveView(value.view);
+		const view = parseView(value.view);
 		const { text, delivery } = value;
 		const images = parseImages(value.images);
 		if (!view || typeof text !== "string" || !images || (delivery !== "steer" && delivery !== "followUp")) return null;

@@ -485,6 +485,7 @@ export class Dashboard {
 			sessions,
 			views,
 			start: startSession,
+			reach,
 			lists,
 			end: async instanceId => {
 				const session = sessions.get(instanceId);

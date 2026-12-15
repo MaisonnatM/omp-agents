@@ -77,6 +77,30 @@ describe("a start the page asked for", () => {
 	});
 });
 
+describe("a prompt to a conversation", () => {
+	test("wakes a conversation no omp runs and delivers the text to it", async () => {
+		const reached: string[] = [];
+		const prompts: unknown[][] = [];
+		const env = {
+			reach: async (sessionId: string) => {
+				reached.push(sessionId);
+				return { prompt: async (...args: unknown[]) => void prompts.push(args) };
+			},
+		} as unknown as SocketEnv;
+		await createClientHandler(env)({ send: () => {} } as unknown as Peer, { t: "prompt", view: { kind: "past", sessionId: "s1" }, text: "hello", images: [], delivery: "steer" });
+		expect(reached).toEqual(["s1"]);
+		expect(prompts).toEqual([[null, "hello", [], "steer"]]);
+	});
+
+	test("tells the page why a conversation that does not wake took no message", async () => {
+		const frames: ServerMsg[] = [];
+		const env = { reach: async () => Promise.reject(new Error("Cannot resume the session: no file")) } as unknown as SocketEnv;
+		const handled = createClientHandler(env)({ send: (frame: ServerMsg) => frames.push(frame) } as unknown as Peer, { t: "prompt", view: { kind: "past", sessionId: "s1" }, text: "hello", images: [], delivery: "steer" });
+		await expect(handled).rejects.toThrow("no file");
+		expect(frames).toMatchObject([{ t: "items", view: { kind: "past", sessionId: "s1" }, items: [{ kind: "notice", level: "error", text: "Could not send the message: Cannot resume the session: no file" }] }]);
+	});
+});
+
 test("Clear removes the program record the page names, and every page then gets the statuses without it", async () => {
 	const pushed: string[] = [];
 	const statuses = new ProgramStatuses(() => pushed.push("program-statuses"), () => 1);
