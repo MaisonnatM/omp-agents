@@ -608,13 +608,9 @@ export async function land(options: LandOptions): Promise<LandResult> {
 	const first = await preflight(at);
 	if ("kind" in first) return first;
 	const queued = await queues(top, remoteRef);
-	if (queued) options.progress?.("Waiting for this repository's other landings on this computer to finish");
-	const { release: releaseQueue, waited } = queued ? await holdLandingQueue(top, { signal: options.signal, priority: options.priority }) : { release: () => {}, waited: false };
-	try {
-		if (options.signal?.aborted) return { kind: "refused", reason: "The landing was cancelled." };
+	{
 		let lost = "";
-		// The first attempt starts from the fetch above, unless other landings ran while this one waited in line.
-		let ready: { base: string } | null = waited ? null : first;
+		let ready: { base: string } | null = first;
 		for (let attempt = 1; attempt <= ATTEMPTS; attempt++) {
 			if (attempt > 1) options.progress?.(`${remote}/${target} moved during the landing; starting again (attempt ${attempt} of ${ATTEMPTS})`);
 			const checked = ready ?? (await preflight(at));
@@ -662,23 +658,29 @@ export async function land(options: LandOptions): Promise<LandResult> {
 				} finally {
 					releaseSlot();
 				}
-				options.progress?.(`Pushing to ${remote}/${target}`);
-				// The checks above ran on exactly this commit, so the repository's pre-push hook would only run them again.
-				const pushed = await git(dir, ["push", "--no-verify", "--quiet", remote, `${sha}:refs/heads/${target}`], env);
-				if (pushed.code !== 0) {
-					lost = tail(pushed.out);
-					if (/\[rejected\]|non-fast-forward|fetch first|stale info/.test(pushed.out)) continue;
-					return { kind: "rejected", why: lost };
+				// The checks run outside the queue; only the push waits in line, so landings test at the same time.
+				if (queued) options.progress?.("Waiting for this repository's other landings on this computer to push");
+				const { release: releaseQueue } = queued ? await holdLandingQueue(top, { signal: options.signal, priority: options.priority }) : { release: () => {} };
+				try {
+					if (options.signal?.aborted) return { kind: "refused", reason: "The landing was cancelled." };
+					options.progress?.(`Pushing to ${remote}/${target}`);
+					// The checks above ran on exactly this commit, so the repository's pre-push hook would only run them again.
+					const pushed = await git(dir, ["push", "--no-verify", "--quiet", remote, `${sha}:refs/heads/${target}`], env);
+					if (pushed.code !== 0) {
+						lost = tail(pushed.out);
+						if (/\[rejected\]|non-fast-forward|fetch first|stale info/.test(pushed.out)) continue;
+						return { kind: "rejected", why: lost };
+					}
+					await git(top, ["fetch", "--quiet", remote, `+refs/heads/${target}:${remoteRef}`]);
+					return { kind: "landed", sha, base, checks: config.checks.flat(), flaky, local: await syncLocal(top, target, sha) };
+				} finally {
+					releaseQueue();
 				}
-				await git(top, ["fetch", "--quiet", remote, `+refs/heads/${target}:${remoteRef}`]);
-				return { kind: "landed", sha, base, checks: config.checks.flat(), flaky, local: await syncLocal(top, target, sha) };
 			} finally {
 				await git(top, ["worktree", "remove", "--force", dir]);
 			}
 		}
 		return { kind: "rejected", why: `${remote}/${target} kept moving; ${ATTEMPTS} attempts lost the race. Last answer: ${lost}` };
-	} finally {
-		releaseQueue();
 	}
 }
 
