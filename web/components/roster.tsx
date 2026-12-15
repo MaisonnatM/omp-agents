@@ -385,14 +385,26 @@ export function Roster({ lists, projects, pinnedIds, live, machines, query, onQu
 				{filtering && nothing && <p className="px-2 py-2 text-xs text-muted-foreground">{`No conversations match “${query.trim()}”`}</p>}
 				{recents.length > 0 && (
 					<SidebarMenu aria-label="Recent conversations" className="gap-px">
-						{dateSections(recents.slice(0, shown), now).map(({ section, rows }) => (
-							<Fragment key={section}>
-								<li role="presentation" className="px-2 pt-4 pb-1 text-xs font-medium text-muted-foreground first-of-type:pt-1">
-									{section}
-								</li>
-								{rows.map(row => ("instanceId" in row ? hostRow(row, false) : pastRow(row, false)))}
-							</Fragment>
-						))}
+						{dateSections(recents.slice(0, shown), now).map(({ section, rows }) => {
+							const key = `date:${section}`;
+							const sectionOpen = !collapsed.has(key);
+							return (
+								<Fragment key={section}>
+									<li className="px-2 pt-4 pb-1 first-of-type:pt-1">
+										<button
+											type="button"
+											aria-expanded={sectionOpen}
+											onClick={() => toggleGroup(key)}
+											className="group/date flex items-center gap-1 rounded-sm text-xs font-medium text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-sidebar-ring"
+										>
+											{section}
+											<IconChevronDownSmall aria-hidden className={cn("size-3.5", sectionOpen ? "invisible group-hover/date:visible group-focus-visible/date:visible" : "-rotate-90")} />
+										</button>
+									</li>
+									{sectionOpen && rows.map(row => ("instanceId" in row ? hostRow(row, false) : pastRow(row, false)))}
+								</Fragment>
+							);
+						})}
 						{hidden > 0 && (
 							<SidebarMenuItem>
 								<SidebarMenuButton className="text-muted-foreground" onClick={() => setShown(count => count + RECENTS_PAGE)}>
