@@ -12,7 +12,7 @@ Records are the one place for a project's product and architecture decisions; ne
 ## Find the records
 
 Records live in `docs/decisions/` at the repository root.
-If the repository already keeps them elsewhere, such as `docs/adr/` or `doc/adr/`, use that directory instead.
+If the repository already keeps them elsewhere, such as `decisions/` (yampa), `docs/adr/` or `doc/adr/`, use that directory instead, and read the commands below with it.
 
 - List every title with `grep -m1 -H '^# ' docs/decisions/*.md`.
 - List the choices each person settled with `grep -H '^decision-makers:' docs/decisions/*.md`.
@@ -119,7 +119,7 @@ When a record's `governs` entry matches no file anymore, point it at the files t
 
 ## Check the records
 
-After you add or change a record, run `bun check.ts <directory>`, with `check.ts` from this skill's directory and the records directory, which defaults to `docs/decisions`.
+After you add or change a record, run `bun check.ts <directory>`, with `check.ts` from this skill's directory and the records directory, which defaults to the first of `docs/decisions`, `decisions`, `docs/adr` and `doc/adr` that exists.
 It lists each file name, frontmatter field, `supersedes` and `coexists` link, and `governs` entry that breaks these rules, and each repository path, or "`Name` in `path`", that a `proposed` or `accepted` record cites and the code no longer holds; it exits with code 1 when it finds any.
 When a current record names something gone, fix only that name if the record or its change says what replaced it; otherwise supersede or deprecate the record.
 

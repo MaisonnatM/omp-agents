@@ -106,7 +106,7 @@ export function checkDecisions(dir: string, root = process.cwd()): string[] {
 }
 
 if (import.meta.main) {
-	const dir = process.argv[2] ?? "docs/decisions";
+	const dir = process.argv[2] ?? (["docs/decisions", "decisions", "docs/adr", "doc/adr"].find((d) => existsSync(d)) ?? "docs/decisions");
 	const problems = checkDecisions(dir);
 	for (const problem of problems) console.log(problem);
 	console.log(problems.length === 0 ? `${dir}: every record follows the rules` : `${dir}: ${problems.length} problems`);
