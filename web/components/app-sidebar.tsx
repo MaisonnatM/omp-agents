@@ -34,7 +34,7 @@ interface AppSidebarProps {
 	onNoticesOpen: (open: boolean) => void;
 	/** How many items the Inbox lists, for its row's count. */
 	inboxCount: number;
-	/** The sessions routine runs started, which the roster lists in their own section. */
+	/** The sessions routine runs started, which the roster lists only while they wait on your review. */
 	routineSessionIds: ReadonlySet<string>;
 	onSearch: () => void;
 	/** The workspaces the roster's filter offers, the one it shows, `null` for all, and its setter. */
@@ -44,11 +44,11 @@ interface AppSidebarProps {
 }
 
 /**
- * The left sidebar, as ChatGPT's: the app's row with Search and the notification bell, New conversation, the Board, and Routines, the roster, and at its foot the other pages and Settings.
+ * The left sidebar, as ChatGPT's: the app's row with Search and the notification bell, New conversation, the Board, and Routines, the roster, and at its foot the other pages, Machines while a machine is paired, and Settings.
  * The nodes it hands down are memoized, so a roster message that changes nothing the sidebar shows leaves it alone.
  */
 export const AppSidebar = memo(function AppSidebar({
-	sessions: { lists, projects, pinned, live, machines, archived, query, setQuery, togglePin },
+	sessions: { lists, projects, pinned, live, machines, query, setQuery, togglePin },
 	page,
 	panes,
 	row,
@@ -97,8 +97,6 @@ export const AppSidebar = memo(function AppSidebar({
 					projects={projects}
 					pinnedIds={pinned}
 					live={live}
-					machines={machines}
-					archived={archived}
 					query={query}
 					onQuery={setQuery}
 					onTogglePin={togglePin}
@@ -116,6 +114,8 @@ export const AppSidebar = memo(function AppSidebar({
 				list={list}
 				onTab={onTab}
 				settingsRoute={settings}
+				machines={machines.length > 0}
+				machinesOpen={page?.kind === "settings" && page.section === "machines"}
 			/>
 		</div>
 	);

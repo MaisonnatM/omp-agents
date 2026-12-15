@@ -173,17 +173,18 @@ describe("writeThreadFile", () => {
 	const later = [message("u2", "a1", "user", "and then?", 3), message("a2", "u2", "assistant", "second answer", 4)];
 	const label = { type: "label", id: "l1", parentId: "a1", timestamp: at, targetId: "a1", label: "keep" };
 
-	test("a thread holds the history through its reply, which ends it, and names the file it copied without changing it", async () => {
+	test("a thread holds the history through its reply, its last message, is titled as a branch of it, and names the file it copied without changing it", async () => {
 		const parent = sessionFile([header, prompt, reply, label, ...later]);
 		const before = readFileSync(parent, "utf8");
 		const thread = await writeThreadFile(parent, "a1", new Date(at));
 		expect(thread.parentSessionId).toBe("s1");
 		expect(thread.path.endsWith(`2026-10-01T12-00-00-000Z_${thread.sessionId}.jsonl`)).toBe(true);
 		expect(await readSessionHeader(thread.path)).toEqual({ id: thread.sessionId, cwd: "/tmp", parentSession: parent });
-		const ids = readFileSync(thread.path, "utf8").trim().split("\n").map(line => JSON.parse(line).id);
-		expect(ids).toEqual([thread.sessionId, "u1", "a1"]);
+		const entries = readFileSync(thread.path, "utf8").trim().split("\n").map(line => JSON.parse(line) as { type: string; id?: string });
+		expect(entries.filter(entry => entry.type === "session" || entry.type === "message").map(entry => entry.id)).toEqual([thread.sessionId, "u1", "a1"]);
 		expect(readFileSync(parent, "utf8")).toBe(before);
 		expect(await threadReplies(thread.path, "a1")).toBe(0);
+		expect((await readSessionFile(thread.path))?.title).toBe("Branch · run it");
 	});
 
 	test("a reply the file does not hold yet starts no thread", async () => {

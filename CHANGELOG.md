@@ -4,6 +4,10 @@ Each update to omp-agents adds a few lines here, newest first, in everyday words
 The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-12-15
+- Sidebar rows now show only their title, with a ⋯ button on hover for the menu; the one-second tooltip and the workspace name are gone, and more conversations load as you scroll.
+- Archived conversations moved to Settings › Archived conversations, with Unarchive, Delete, Archive all and Delete all archived.
+- Branch in new chat replaces Reply in thread: a branch is now a normal conversation in the sidebar, titled Branch · and its parent's title.
+- Routines and paired computers' sessions left the sidebar: Routines has its own page, and Machines in More opens Settings › Machines with each computer's sessions.
 - The sidebar now works like ChatGPT's: one flat list, newest activity first, so a conversation you write in moves to the top; the Today, Yesterday and older headers and the separate Waiting section are gone.
 - A conversation's menu now offers Rename right in the row, Mark as unread, and Delete, which asks once more before deleting it for good; copying its path or ID moved under More.
 - A conversation without a title yet now reads New conversation instead of its folder's name.
