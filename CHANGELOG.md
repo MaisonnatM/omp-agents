@@ -4,6 +4,7 @@ Each update to omp-agents adds a few lines here, newest first, in everyday words
 The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-12-15
+- The sidebar is back to how it was this afternoon: date groups, the Waiting section, Archived and Routines in the sidebar, each paired computer's folder, and the full row menu and tooltip. Today's chat-like list, title-only rows, Settings › Archived conversations, and branches listed as chats are gone.
 - Forking a session that is still running now makes one new session. Before, it also made a second copy of the original.
 - When an update changes the desktop app itself, the app now asks you to restart it so it loads the new version. Before, it kept running its old code without saying so.
 - Ship no longer stops with "The dashboard did not answer within 45s" when GitHub is slow: the dashboard answers within 30 seconds and says GitHub is busy and how old its last status for the pull request is.
