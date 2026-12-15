@@ -17,10 +17,28 @@ The dashboard shows the same lines in Settings › What's new.
 - Archive now works on any conversation: it hides it from the sidebar, stops its omp if one runs, and search or the command palette still find it, with Unarchive to bring it back.
 - Resume, Resume all and Move to past are gone, since a message picks any conversation back up.
 - The New session button, dialog and shortcut are now called New conversation, and the message box just says Message….
+- A session can now also end a session it started on another computer in Settings › Machines, and says why when that computer is offline.
+- Settings › Machines now shows each paired computer's system, its omp version and which tools such as git, gh, bun or node it has, with the command that installs each missing one.
+- Each paired computer now shows a Mac, Windows or Linux icon in the sidebar, the session header, the machine picker and Settings › Machines.
+- When you start a session on a paired computer, the folder picker now lists that computer's folders: type a path such as ~/ to browse, and pick or create a folder there.
+- A session can now start a session on another computer in Settings › Machines, wait for it to finish, and send it messages; a computer that is offline or needs an update is refused with the reason.
+- Fixed: when the running dashboard fails to restart itself after pulling an update, as older builds did on Windows, the app now starts the new version instead of blaming it and going back.
+- Fixed: moving a session to another folder, from the folder picker under the message box or by typing /move, now asks you to trust that project's agent code first, as starting a session there does.
+- Fixed: when an update does not start, its message now quotes what went wrong during the restart, instead of an older, unrelated error line.
+- Landings in a repository that queues them now run their checks at the same time, and only wait in line to push, so several landings no longer wait minutes for each other.
+- Landing reuses the packages the last landing installed, and skips running its checks again when main moved only in files the branch does not touch.
+- Fixed: on Windows, updating the starter kit no longer deletes its own extensions and agents, such as the land and end-session tools.
+- Fixed: on Windows, saving the same artifact twice at once no longer fails one of the two saves.
+- Fixed: on Windows, a landing check stopped for running too long or falling silent now really stops, instead of sometimes leaving the landing waiting forever.
+- Fixed: on Windows, replying to a pull request's review threads keeps accented letters and dashes intact.
+- Fixed: on macOS 27, cleaning up old sessions with compression now shrinks them on disk again, using afsctool when it is installed.
 - The decision-records check now finds a repository's records in docs/decisions, decisions, docs/adr or doc/adr on its own, so yampa's decisions folder works without naming it.
 - Fixed: when landing stops a check that ran too long, the test workers it started now stop too, instead of running on in the background and slowing the Mac for hours.
+- Fixed: on Windows, Phone access now finds Tailscale where its installer puts it instead of saying it is not installed.
 - Fixed: on Windows, landing a branch no longer stops at its first step saying it cannot find sh, and a check that falls silent or runs too long is now stopped there too.
 - Behind the scenes: every automated check of omp-agents now passes on Windows too.
+- Fixed: settings sync on Windows no longer strips the "executable" mark from your skills' scripts on the other computers.
+- The Anthropic credit balance now finds your Console sign-in in Zen, Firefox, or LibreWolf on Windows.
 - In a session's Overview tab, a section's "2 failed" or "1 running" now matches the small type of the Files line counts, and hovering anywhere on a section's header lights the whole row.
 
 ## 2026-12-14
@@ -33,10 +51,14 @@ The dashboard shows the same lines in Settings › What's new.
 - worktree-deps.py add <repo> <branch> <path> <base> creates a worktree and prepares its dependencies in one step; the worktree guard suggests it.
 - On Apprentissage, a confidence like 3.5 is rounded to the nearest whole number from 1 to 5 instead of refused.
 - delete_routine with an empty id lists the Workspace's routines without an error, and wait_for_session takes the start of a session id (8 characters or more).
+- Fixed: Update dashboard in the omp agents app on Windows now starts the new version instead of undoing the update.
 - A long list of queued messages above the message box now scrolls on its own instead of pushing the page down.
+- Right-click one of your draft pull requests and pick Ship to have a session run the /ship workflow on it; on a live one, Babysit until merged has a session fix failing checks, conflicts, and review comments until it merges.
 - When the omp agents app is already open, a dashboard address opened in your browser now opens in a new app window.
 - Right-click a workspace in the sidebar to start a session there, show only that workspace, open its settings, or copy its path; right-click a project to open, rename, or archive it.
 - Fixed: the omp agents app started from a checkout no longer quits at launch with "Bun is not defined".
+- An open routine now fills the page beside the routines list: when it runs next, its last run, and what its runs cost, then its schedule, then its runs and its instructions, shown as formatted markdown, as tabs. An Active switch, Run now, and a menu with Edit and Delete sit in its header.
+- On the Routines page, a routine that does not run on this computer shows a grey face, and one whose last run failed shows its line in red; opening the page opens the routine you opened last.
 - Opening a dashboard address in your browser now opens that page in the omp agents app, and the browser tab shows an Open in the app button in case it did not.
 - On the Routines page, drag the line beside the routines list to resize it; a Filter button picks the Workspace in place of the Workspace picker.
 - Decision records kept in a repository's top-level decisions folder, as yampa does, now show in Settings and are listed to agents before they change the files those records cover.
@@ -177,23 +199,3 @@ The dashboard shows the same lines in Settings › What's new.
 - A working session no longer shows a dot beside its title in the sidebar; a finished session waiting on your next message shows a still grey dot instead.
 - Behind the scenes: front-end test runs no longer get pushed onto the slow cores when the computer is busy, and a test file that fails only because of load reruns alone and stops counting as a failure, so sessions stop chasing tests that aren't broken.
 - Behind the scenes: test runs from several sessions at once now share the computer's cores instead of asking for more than it has, so more sessions can test at the same time without slowing each other down.
-
-## 2026-12-06
-
-- You can open the new Pipeline page to see every session running /ship as a row of its stages, from ticket to merged.
-- The Pipeline shows when a session went back to an earlier stage, how many times, and why, such as to fix CI.
-- The Pipeline also shows sessions that land straight on main without a pull request, as build, checks, and landed, with each failed check or conflict that sent them back.
-- Behind the scenes: most of the notes written for coding agents are gone, replaced by checks that fail when a rule is broken, so agents read less and miss fewer rules.
-- Behind the scenes: new checks catch mismatched tool versions, raw colors in the interface, badly formatted What's new lines, and code that crosses between the desktop app, the server, and the shared parts.
-- Behind the scenes: a repeatable experiment now measures whether the notes for coding agents help them finish real tasks.
-- Behind the scenes: the architecture and file layout notes for coding agents are gone too, after an experiment found they did not clearly help agents finish real tasks.
-- Behind the scenes: new checks flag decision notes that point at code that no longer exists, interface building blocks changed without updating their patch notes, and an app icon changed in one format but not the other.
-- Behind the scenes: the list of omp files the dashboard depends on is now data the release check reads, so checking a new omp release is more reliable.
-- The sidebar's session rows are one line again: the command a working session runs no longer shows under its title. Hover the row to see it.
-- The session running a project's Pilot now has a Pilot badge in the sidebar, Pilot paused while you stopped it, and always comes first in its project.
-- A project's Pilot can now end its project's step sessions on its own: one whose work landed but that sits idle, or one that is stuck. It then starts a fresh session for any step left undone, so a project runs to done without you closing sessions.
-- Fixed: a project's Pilot no longer stops when the dashboard discards its idle session to save memory. It stays in charge, and the next finished step wakes it.
-- Fixed: while a step's session is discarded, the Pilot no longer sees that step as free, so it resumes that session instead of starting a second one for the same step.
-- Fixed: step sessions now end themselves once their work lands, and send their questions and approvals to the Pilot instead of waiting on you, even when the Pilot forgot to say so.
-- Fixed: archiving a Pilot session no longer leaves its project without a Pilot. Prompt it again and it keeps driving; use Stop Pilot to stop it.
-- Fixed: a finished step no longer gets lost when the Pilot is busy waking up; the dashboard tries again a few seconds later.

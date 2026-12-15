@@ -1,5 +1,5 @@
 /** The left sidebar's roster: the pinned conversations, the projects, then every workspace's conversations in one list under how long ago each was last active, with the search field Cmd+Shift+F opens. */
-import { IconArchive, IconPencil, IconArrowsRepeat, IconCalendarClock, IconChevronDownSmall, IconFlag1, IconImac, IconPin } from "central-icons";
+import { IconArchive, IconPencil, IconArrowsRepeat, IconCalendarClock, IconChevronDownSmall, IconFlag1, IconPin } from "central-icons";
 import { Fragment, type ReactNode, useContext, useMemo, useState } from "react";
 import { awaitsScheduled, type EndCause, type PastSession, type RosterHost, stopOf, type View } from "../../src/shared/sessions";
 import { SidebarGroup, SidebarGroupLabel, SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "@/components/ui/sidebar";
@@ -16,6 +16,7 @@ import { dateSections, type MachineGroup, type ProjectGroup, projectRows, recent
 import { useShortcuts } from "../shortcuts";
 import { useStoredKeys } from "../stored-state";
 import { CountPill } from "./count-pill";
+import { machineIcon } from "./machine-icon";
 import { useDashboardActions, useDashboardStatus } from "./dashboard-context";
 import { HostRow, PastRow, RemoteHostRow, ROW_TOOLTIP_DELAY } from "./session-row";
 import { SharedTooltip } from "@/components/ui/tooltip";
@@ -73,7 +74,7 @@ function MachineFolder({ group: { machine, hosts }, open, layout, onOpenChange }
 	const lastSeenAt = machine.lastSeenAt === null ? null : Date.parse(machine.lastSeenAt);
 	return (
 		<SidebarGroup className="py-0" collapsible open={open} onOpenChange={onOpenChange}>
-			<SidebarGroupLabel icon={IconImac} className="h-7 text-[13px] text-foreground/85 hover:text-foreground">
+			<SidebarGroupLabel icon={machineIcon(machine.os)} className="h-7 text-[13px] text-foreground/85 hover:text-foreground">
 				<span className="min-w-0 truncate">{machine.name}</span>
 				{lastSeenAt !== null && (
 					<Tooltip content={`Last seen ${age(lastSeenAt)} ago.`} side="right">

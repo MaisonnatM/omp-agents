@@ -1,5 +1,5 @@
 /** Quick actions on a pull request: the row menu, the details' buttons, and the note when a start fails. */
-import { IconBubbleText, IconCircleX, IconEyeOpen, IconMerged, IconNuclearPowerPlant, IconToolbox, IconZap } from "central-icons";
+import { IconBubbleText, IconCircleX, IconEyeOpen, IconMerged, IconNuclearPowerPlant, IconRadar, IconRocket, IconToolbox, IconZap } from "central-icons";
 import type { IconComponent } from "@/lib/icon-context";
 import type { RosterHost, View } from "../../src/shared/sessions";
 import { Button } from "@/components/ui/button";
@@ -18,6 +18,8 @@ export const QUICK_ACTION_ICON: Record<QuickActionId, IconComponent> = {
 	"fix-ci": IconCircleX,
 	"resolve-conflicts": IconMerged,
 	"address-comments": IconBubbleText,
+	ship: IconRocket,
+	babysit: IconRadar,
 	review: IconEyeOpen,
 	"thermonuclear-review": IconNuclearPowerPlant,
 };

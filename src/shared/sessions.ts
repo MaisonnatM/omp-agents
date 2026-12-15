@@ -3,6 +3,7 @@ import { BASE64, isNonEmpty, isObject, type Parsed } from "../json";
 import type { BranchChoice } from "./git";
 import { type CheckState, type LinkedPullRequest, parsePullRequest, type PullRequest, samePullRequest } from "./github";
 import type { ModelOption } from "./models";
+import type { MachineOs } from "./machines";
 import type { TrustAsk } from "./project-trust";
 import type { AdvisorState, CompactionState, GoalSlot } from "./session-controls";
 import type { Workspace } from "./workspaces";
@@ -243,6 +244,8 @@ export interface RowMachine {
 	id: string;
 	name: string;
 	lastSeenAt: string | null;
+	/** Its system, which picks its icon; `null` until it said. */
+	os: MachineOs | null;
 }
 
 /** A pull request a session watches, with its checks as the watch last saw them, `null` before the watch saw it. */
@@ -626,6 +629,8 @@ export interface StartFailure {
  * composer; `null` for the other kinds.
  */
 export type StartResult = { ok: true; instanceId: string; sessionId: string; workspace: string; prompt: string | null } | ({ ok: false } & StartFailure);
+/** How a `/move` the page asked for went: sent to the session, or refused, with `trust` while the directory's agent code is not trusted yet. */
+export type MoveResult = { ok: true } | ({ ok: false } & StartFailure);
 /** A new session's start as a module sees it: the session's id once it runs, or why it did not start. */
 export type SessionStart = { ok: true; sessionId: string } | { ok: false; error: string };
 /** Where `/` and `@` resolve: an open conversation, or the directory the new-session draft will start omp in. */

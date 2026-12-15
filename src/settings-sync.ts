@@ -597,6 +597,10 @@ export class SettingsSync {
 			head ? repo.files(head) : new Map<string, RepoFile>(),
 			readLocal(items, this.#places),
 		]);
+		// Windows keeps no execute bit, so a file there keeps the one sync last carried for it, as a Mac's chmod left it.
+		if (process.platform === "win32") {
+			for (const [path, file] of local.files) local.files.set(path, { ...file, executable: (base.get(path) ?? remoteFiles.get(path))?.executable ?? false });
+		}
 		const at = Date.now();
 		const plan = planSync({ items, base, local: local.files, remote: remoteFiles, skipped: local.skipped.map(skip => skip.path), choices });
 		if (plan.conflicts) return { kind: "conflict", at, conflicts: plan.conflicts, skipped: local.skipped };

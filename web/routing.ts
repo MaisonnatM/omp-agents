@@ -405,7 +405,8 @@ export function closePane({ panes, focus, maximized }: Layout, index: number): L
 /**
  * The layout once start `op` answers with conversation `sessionId`, `null` to leave it: a resumed conversation shows in
  * the focused pane unless a pane shows it already, a new session opens alone, a fork and a new pull request open in the
- * focused pane, a thread opens beside the pane it started from, and a quick action's session runs in the background.
+ * focused pane, a thread opens beside the pane it started from, and a quick action's session runs in the background. A
+ * move answers with `moved`, never here.
  */
 export function layoutAfterStart(layout: Layout, op: StartOp, sessionId: string): Layout | null {
 	const live = conversationView(sessionId);
@@ -420,6 +421,7 @@ export function layoutAfterStart(layout: Layout, op: StartOp, sessionId: string)
 		case "thread":
 			return openView(layout, live, "beside");
 		case "quick":
+		case "move":
 			return null;
 		default: {
 			const never: never = op;

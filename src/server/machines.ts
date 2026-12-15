@@ -117,7 +117,7 @@ export class Machines {
 	list(): MachineView[] {
 		return this.#records.map(({ id, name, url }) => {
 			const link = this.#links.get(id);
-			return { id, name, url, state: link?.state ?? { kind: "checking" }, workspaces: link?.workspaces() ?? [] };
+			return { id, name, url, state: link?.state ?? { kind: "checking" }, facts: link?.facts ?? null, workspaces: link?.workspaces() ?? [] };
 		});
 	}
 
@@ -129,6 +129,10 @@ export class Machines {
 	/** Machine `id`'s link, `null` once it is not in the list. */
 	link(id: string): MachineLink | null {
 		return this.#links.get(id) ?? null;
+	}
+
+	links(): MachineLink[] {
+		return [...this.#links.values()];
 	}
 
 	/** Hands `handle` every frame a machine sends past its roster, with the machine's id. */

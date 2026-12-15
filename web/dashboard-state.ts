@@ -20,7 +20,7 @@ import { changePanes, DEFAULT_SPLIT_RATIOS, type PaneCommand, type PaneNavigatio
 import type { ModelList } from "./reads";
 import { EMPTY_LAYOUT, endSession, hashForLayout, hashForRoute, type Layout, type Page, type Route, sameView } from "./routing";
 import { liveHost } from "./sessions";
-import { beginStart, dismissSettled, dismissTrust, dropHidden, failStart, settleStart, type StartKind, type StartOp, type Starts } from "./starts";
+import { beginStart, dismissSettled, dismissTrust, dropHidden, failStart, settleMove, settleStart, type StartKind, type StartOp, type Starts } from "./starts";
 
 export interface DashboardState extends PaneNavigation {
 	connected: boolean;
@@ -78,7 +78,7 @@ export interface DashboardState extends PaneNavigation {
 }
 
 /** The server messages the reducer takes as they come; the socket router sends the rest to the pane store. */
-export type ServerAction = Extract<ServerMsg, { t: "roster" | "past" | "started" | "usage" | "models" | "module" | "routines" | "scheduled" | "workspaces" | "project-trust" | "pins" | "archived" | "notices" | "merges" | "review-drafts" | "threads" }>;
+export type ServerAction = Extract<ServerMsg, { t: "roster" | "past" | "started" | "moved" | "usage" | "models" | "module" | "routines" | "scheduled" | "workspaces" | "project-trust" | "pins" | "archived" | "notices" | "merges" | "review-drafts" | "threads" }>;
 
 export type Action =
 	| { t: "connected"; connected: boolean }
@@ -215,6 +215,10 @@ export function reduce(state: DashboardState, action: Action): DashboardState {
 			if (!action.result.ok || splitRemoteId(action.result.instanceId)) return { ...state, starts };
 			const { instanceId, workspace } = action.result;
 			return { ...state, starts, started: { instanceId, workspace } };
+		}
+		case "moved": {
+			const starts = settleMove(state.starts, action.reqId, action.result);
+			return starts === state.starts ? state : { ...state, starts };
 		}
 		case "usage":
 			return { ...state, usage: { plans: action.plans, error: action.error } };

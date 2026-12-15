@@ -20,10 +20,13 @@ def graphql(query: str, variables: dict, dry_run: bool) -> None:
     if dry_run:
         print(payload)
         return
-    subprocess.run(["gh", "api", "graphql", "--input", "-"], input=payload, text=True, check=True, stdout=subprocess.DEVNULL)
+    subprocess.run(["gh", "api", "graphql", "--input", "-"], input=payload, encoding="utf-8", check=True, stdout=subprocess.DEVNULL)
 
 
 def main() -> int:
+    # Windows' Python reads and writes the console's code page, not UTF-8, unless PYTHONUTF8 says otherwise.
+    sys.stdin.reconfigure(encoding="utf-8")
+    sys.stdout.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("repo", help="owner/repo, for the reader; thread ids are global")
     parser.add_argument("thread", nargs="?", help="review thread node id (PRRT_...)")
@@ -51,7 +54,7 @@ def main() -> int:
             with open(args.body_file, encoding="utf-8") as handle:
                 body = handle.read()
         else:
-            body = sys.stdin.read()
+            body = sys.stdin.buffer.read().decode("utf-8")
         replies = {args.thread: body}
 
     for thread, body in replies.items():

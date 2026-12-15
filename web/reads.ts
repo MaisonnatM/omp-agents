@@ -5,7 +5,7 @@ import { type Analytics, type AnalyticsSession, type ContextReport, decodeAnalyt
 import { type ActivityRead, decodeActivity } from "../src/shared/activity";
 import { decodePullRequestList, type PullRequest, type PullRequestChange, type PullRequestDetail, type PullRequestEdit, type PullRequestList, type PullRequestViewedEdit, type RepoPullRequests } from "../src/shared/github";
 import type { MergeQueueAnswer, MergeQueueChange } from "../src/shared/merge-queue";
-import type { MachineChange, MachineView } from "../src/shared/machines";
+import { MACHINE_WORKSPACES_PATH, type MachineChange, type MachineView, machineDirectoriesUrl } from "../src/shared/machines";
 import type { ModelEntry } from "../src/shared/models";
 import type { ConversationHit, ConversationSearchAnswer } from "../src/shared/sessions";
 import type { ProvidersAnswer } from "../src/shared/providers";
@@ -13,7 +13,7 @@ import type { McpServersAnswer } from "../src/shared/mcp-servers";
 import type { DevServerRequest, DevServerStart, LiveSessionProcesses, ProcessStop } from "../src/shared/processes";
 import type { CollabAutoStart, StarterKitStatus, TerminalAccess } from "../src/shared/readiness";
 import type { SourceControlAnswer } from "../src/shared/source-control";
-import type { WorkspaceChange } from "../src/shared/workspaces";
+import { DIRECTORIES_PATH, type DirectoryListing, type WorkspaceChange } from "../src/shared/workspaces";
 import { errorText } from "../src/json";
 import { getJson, putJson } from "./api";
 import { createPolledStore } from "./polled-store";
@@ -178,6 +178,17 @@ export async function writeWorkspace(change: WorkspaceChange): Promise<void> {
 /** Creates the directory `path` names, with any parent it lacks, and adds it as a workspace. */
 export async function createWorkspace(path: string): Promise<void> {
 	await putJson("/api/workspaces", { op: "add", cwd: path, create: true });
+}
+
+/** The folders directly inside `path` on this computer, `~` for its home directory. */
+export const listDirectories = (path: string): Promise<DirectoryListing> => getJson<DirectoryListing>(`${DIRECTORIES_PATH}?${new URLSearchParams({ path })}`);
+
+/** The folders directly inside `path` on paired machine `machine`, its own path, `~` for its home directory. */
+export const listMachineDirectories = (machine: string, path: string): Promise<DirectoryListing> => getJson<DirectoryListing>(machineDirectoriesUrl(machine, path));
+
+/** Creates the folder `path` on paired machine `machine` and adds it there as a workspace. */
+export async function createMachineWorkspace(machine: string, path: string): Promise<void> {
+	await putJson(MACHINE_WORKSPACES_PATH, { machine, change: { op: "add", cwd: path, create: true } });
 }
 
 /** The scope {@link pullRequestsStore} keys a window's pull requests by: the query reading the selected `workspace`, else every workspace. */

@@ -260,6 +260,9 @@ export function useDashboard(): Dashboard {
 						answer(msg, start && msg.result.ok ? layoutAfterStart(layoutRef.current, start.op, msg.result.sessionId) : null);
 						return;
 					}
+					case "moved":
+						answer(msg, null);
+						return;
 					case "roster":
 					case "past":
 					case "usage":

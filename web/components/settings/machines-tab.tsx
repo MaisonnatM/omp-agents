@@ -2,14 +2,16 @@
 import { IconPlusSmall, IconTrashCan } from "central-icons";
 import { type FormEvent, useId, useState } from "react";
 import { DEVICE_NAME_MAX } from "../../../src/shared/access";
-import type { MachineState, MachineView } from "../../../src/shared/machines";
+import { installCommand, type MachineFacts, type MachineState, type MachineView } from "../../../src/shared/machines";
 import { age } from "../../labels";
 import { machinesStore, writeMachines } from "../../reads";
 import { useAction } from "../../use-action";
 import { useInlineConfirm } from "../../use-inline-confirm";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { CopyableCode } from "../copyable-code";
 import { Field } from "../form-field";
+import { machineIcon, OS_LABELS } from "../machine-icon";
 import { LIST_SURFACE, MetaDot } from "../integrations/integration-row";
 import { EditBar, ErrorText, FIELD, LoadingRows, SaveError, Section, useEditor } from "./editor";
 
@@ -39,14 +41,50 @@ function StateBadge({ state }: { state: MachineState }) {
 	}
 }
 
-/** One machine: its name, which Rename turns into a field, its address, when an offline one last answered, its state, and Remove, which asks for a second click. */
+/** What a machine said of itself: its system and omp version, each tool as a badge with its version, a missing one in amber over the command that installs it. */
+function MachineFactsLines({ facts }: { facts: MachineFacts }) {
+	const missing = facts.tools.filter(fact => fact.version === null);
+	return (
+		<div className="space-y-1.5">
+			<p className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+				<span>
+					{OS_LABELS[facts.os]} · omp {facts.ompVersion}
+				</span>
+				{facts.tools.map(({ tool, version }) =>
+					version === null ? (
+						<Badge key={tool} size="compact" color="amber">
+							{tool} missing
+						</Badge>
+					) : (
+						<Badge key={tool} size="compact">
+							{version ? `${tool} ${version}` : tool}
+						</Badge>
+					),
+				)}
+			</p>
+			{missing.length > 0 && (
+				<ul aria-label="Install commands" className="space-y-0.5 text-xs">
+					{missing.map(({ tool }) => (
+						<li key={tool} className="flex min-w-0 items-center gap-2">
+							<span className="w-16 shrink-0 text-muted-foreground">{tool}</span>
+							<CopyableCode value={installCommand(facts.os, tool)} label={`Copy the command that installs ${tool}`} className="font-mono" />
+						</li>
+					))}
+				</ul>
+			)}
+		</div>
+	);
+}
+
+/** One machine: its system's icon and its name, which Rename turns into a field, its address, when an offline one last answered, its state, what it said of itself, and Remove, which asks for a second click. */
 function MachineRow({ machine }: { machine: MachineView }) {
 	const editor = useEditor<string, void>(machine.name, name => writeMachines({ op: "rename", id: machine.id, name }));
 	const remove = useAction(() => writeMachines({ op: "remove", id: machine.id }), null);
 	const confirm = useInlineConfirm(`machine-remove:${machine.id}`);
 	const removing = confirm.isArmed("remove");
 	const editing = editor.state.phase !== "viewing";
-	const { state } = machine;
+	const { state, facts } = machine;
+	const OsIcon = machineIcon(facts?.os ?? null);
 	const rename = (event: FormEvent): void => {
 		event.preventDefault();
 		if (editor.dirty) void editor.submit();
@@ -75,7 +113,10 @@ function MachineRow({ machine }: { machine: MachineView }) {
 							/>
 						</form>
 					) : (
-						<p className="truncate text-sm font-medium">{machine.name}</p>
+						<p className="flex min-w-0 items-center gap-1.5 text-sm font-medium">
+							<OsIcon className="size-4 shrink-0 text-muted-foreground" />
+							<span className="truncate">{machine.name}</span>
+						</p>
 					)}
 					<p className="flex flex-wrap items-center gap-x-1.5 text-xs text-muted-foreground">
 						<span className="break-all">{machine.url}</span>
@@ -104,6 +145,7 @@ function MachineRow({ machine }: { machine: MachineView }) {
 					)}
 				</div>
 			</div>
+			{facts && <MachineFactsLines facts={facts} />}
 			<SaveError editor={editor} />
 			{remove.error && <ErrorText>{remove.error}</ErrorText>}
 		</li>

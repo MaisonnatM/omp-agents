@@ -330,6 +330,24 @@ describe("SettingsSync", () => {
 		expect(readFileSync(join(b.omp, "extensions", "land", "lander.ts"), "utf8")).toBe("export const lander = 1;\n");
 	});
 
+	test("keeps a script's execute bit through a machine that cannot see it, such as Windows", async () => {
+		const { remote, a } = await pair();
+		const mode = async (): Promise<string> => (await runChecked(["git", "--git-dir", remote, "ls-tree", "main", "omp/skills/alpha/run.sh"])).split(" ")[0] ?? "";
+		const work = join(scratch(), "work");
+		await runChecked(["git", "clone", "--quiet", remote, work]);
+		put(join(work, "omp", "skills", "alpha", "run.sh"), "#!/bin/sh\n");
+		await runChecked(["git", "-C", work, "add", "--chmod=+x", "omp/skills/alpha/run.sh"]);
+		await runChecked(["git", "-C", work, "commit", "--quiet", "-m", "From a Mac"]);
+		await runChecked(["git", "-C", work, "push", "--quiet", "origin", "HEAD:main"]);
+		expect(await mode()).toBe("100755");
+
+		expect((await a.sync.sync()).last).toMatchObject({ kind: "synced", received: ["omp/skills/alpha/run.sh"] });
+		expect((await a.sync.sync()).last).toMatchObject({ kind: "synced", received: [], sent: [] });
+		put(join(a.omp, "skills", "alpha", "run.sh"), "#!/bin/sh\necho hi\n");
+		expect((await a.sync.sync()).last).toMatchObject({ kind: "synced", sent: ["omp/skills/alpha/run.sh"] });
+		expect(await mode()).toBe("100755");
+	});
+
 	test("carries each project's goal, decisions, archive, and plan, without its sessions or log, and merges both machines' changes", async () => {
 		const { a, b } = await pair();
 		const at = "2026-01-01T00:00:00.000Z";

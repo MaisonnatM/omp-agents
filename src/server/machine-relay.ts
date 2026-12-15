@@ -10,7 +10,7 @@ import { isMachineMediaUrl, MACHINE_GONE, machineMediaUrl, remoteId, splitRemote
 import type { ModelEntry } from "../shared/models";
 import type { TrustAsk } from "../shared/project-trust";
 import type { ClientMsg, ServerMsg, TextAppend } from "../shared/protocol";
-import type { CompletionItem, RosterHost, StartResult, View, WithdrawnMessage } from "../shared/sessions";
+import { type CompletionItem, conversationView, type Delivery, type RosterHost, type StartRequest, type StartResult, type View, type WithdrawnMessage } from "../shared/sessions";
 import type { Turn } from "../shared/trajectory";
 import type { AgentMedia, AgentSource, ChangedFile, Item } from "../shared/transcript";
 import type { MachineLink } from "./machine-link";
@@ -31,6 +31,8 @@ export interface Relayed {
 /** The machines the relay reaches: {@link Machines} in the server. */
 export interface RelayLinks {
 	link(machineId: string): MachineLink | null;
+	/** Every machine's link. */
+	links(): MachineLink[];
 	listen(handle: (machineId: string, frame: Record<string, unknown>) => void): void;
 	/** Every machine's rows, prefixed, which tell the machine of a session named by its `sessionId`. */
 	hosts(): RosterHost[];
@@ -81,8 +83,9 @@ export function remoteMessage(msg: ClientMsg, machineOf: MachineOf): Relayed | n
 		// `MachineRelay.route` looks up; the rest are this computer's own.
 		case "watch":
 		case "rename-session":
-		// A start names its machine by `machine`, which `MachineRelay.handler` reads.
+		// A start names its machine by `machine`, which `MachineRelay.handler` reads; the page offers a move only on this computer's sessions.
 		case "start":
+		case "move":
 		case "clear-program-status":
 		case "module-change":
 		case "routine":
@@ -293,13 +296,70 @@ export class MachineRelay {
 	 * A start that fails waiting still hears the machine for another `waitMs`, so a session that starts late reaches the
 	 * page, which opens it in place of the failure rather than leaving a retry to start a second one.
 	 */
-	async start(peer: Peer, msg: StartMsg, machineId: string, waitMs = START_WAIT_MS): Promise<void> {
+	start(peer: Peer, msg: StartMsg, machineId: string, waitMs = START_WAIT_MS): Promise<void> {
+		return this.#start(msg, machineId, result => peer.send({ t: "started", reqId: msg.reqId, result }), waitMs);
+	}
+
+	/**
+	 * Starts `request` on machine `machineId` for one of this server's own tools, as {@link start} does for a page: the
+	 * machine's answer, the new session's id prefixed. Refused at once while the machine is not online.
+	 */
+	async startOn(machineId: string, request: StartRequest, waitMs = START_WAIT_MS): Promise<StartResult> {
+		let answered: StartResult | null = null;
+		await this.#start({ t: "start", reqId: 0, machine: machineId, ...request }, machineId, result => (answered = result), waitMs);
+		// The machine sends `started` before the `done` that settled the start, so a start it handled has answered by now.
+		return answered ?? { ok: false, error: `${this.links.link(machineId)?.machine.name ?? machineId} did not say how the start went` };
+	}
+
+	/** The omp session id of machine session `instanceId`, prefixed, once its machine lists it; `null` when it does not within the link's wait. */
+	async sessionIdOf(instanceId: string): Promise<string | null> {
+		const machineId = splitRemoteId(instanceId)?.machineId;
+		const link = machineId === undefined ? null : this.links.link(machineId);
+		return (await link?.rowOf(instanceId))?.sessionId ?? null;
+	}
+
+	/**
+	 * Hands `text`, unless null, to session `session` on the machine that runs it, named by its omp session id or its prefixed
+	 * instance id, resuming it there first when the machine listed it since this server started but no longer runs it. The
+	 * session's id and its machine's name, `null` when no machine knows it; rejects with why the machine cannot take it.
+	 */
+	async promptOn(session: string, text: string | null, delivery: Delivery): Promise<{ sessionId: string; machine: string } | null> {
+		const row = this.links.hosts().find(host => host.sessionId === session || host.instanceId === session);
+		const link = row?.machine ? this.links.link(row.machine.id) : (this.links.links().find(link => link.ran(session)) ?? null);
+		if (!link) return null;
+		const sessionId = row?.sessionId ?? session;
+		const refusal = link.refusal();
+		if (refusal !== null) throw new Error(`${refusal}, so session ${sessionId} there cannot get the message`);
+		if (!row) {
+			const resumed = await this.startOn(link.machine.id, { kind: "resume", sessionId });
+			if (!resumed.ok) throw new Error(`Cannot resume session ${sessionId} on ${link.machine.name}: ${resumed.error}`);
+		}
+		if (text !== null) await link.request({ t: "prompt", view: conversationView(sessionId), text, images: [], delivery });
+		return { sessionId, machine: link.machine.name };
+	}
+
+	/**
+	 * Ends session `session`, an omp session id or a prefixed instance id, on the machine that runs it, as **End session**
+	 * does there; that machine's name, or `null` when no machine runs it. Throws why when the machine cannot take the end.
+	 */
+	async endOn(session: string): Promise<string | null> {
+		const row = this.links.hosts().find(host => host.sessionId === session || host.instanceId === session);
+		const remote = row && splitRemoteId(row.instanceId);
+		const link = remote && this.links.link(remote.machineId);
+		if (!row || !link) return null;
+		const refusal = link.refusal();
+		if (refusal !== null) throw new Error(`${refusal}, so session ${row.sessionId} there cannot be ended now`);
+		await link.request({ t: "end", instanceId: remote.instanceId });
+		return link.machine.name;
+	}
+
+	async #start(msg: StartMsg, machineId: string, answer: (result: StartResult) => void, waitMs: number): Promise<void> {
 		const link = this.links.link(machineId);
 		if (!link) throw new Error(MACHINE_GONE);
 		const refusal = link.refusal();
 		if (refusal !== null) throw new Error(refusal);
 		const reqId = this.#nextReqId++;
-		this.#starts.set(reqId, { machineId, answer: result => peer.send({ t: "started", reqId: msg.reqId, result }) });
+		this.#starts.set(reqId, { machineId, answer });
 		try {
 			await link.request({ ...msg, reqId, machine: null }, waitMs);
 			this.#starts.delete(reqId);

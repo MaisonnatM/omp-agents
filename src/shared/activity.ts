@@ -347,6 +347,7 @@ export const ACTION_MESSAGES: Record<ClientMsg["t"], boolean> = {
 	watch: false,
 	resync: false,
 	prompt: true,
+	move: true,
 	dequeue: true,
 	promote: true,
 	interrupt: true,

@@ -93,7 +93,7 @@ export function PhoneAccessTab({ active }: { active: boolean }) {
 		<>
 			<Section
 				title="Phone access"
-				meta="Open the dashboard on your own phone, through Tailscale, from anywhere. Off, nothing outside this Mac can reach it."
+				meta="Open the dashboard on your own phone, through Tailscale, from anywhere. Off, nothing outside this computer can reach it."
 				actions={<ToggleSwitch checked={view?.enabled ?? false} disabled={view === null} onCheckedChange={checked => void toggle.run(checked)} aria-label="Phone access" />}
 			>
 				{error && <ErrorText>{error}</ErrorText>}
