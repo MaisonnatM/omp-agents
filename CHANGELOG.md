@@ -5,17 +5,29 @@ The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-12-15
 - Fixed: on Windows, updating the starter kit no longer deletes its own extensions and agents, such as the land and end-session tools.
+- The decision-records check now finds a repository's records in docs/decisions, decisions, docs/adr or doc/adr on its own, so yampa's decisions folder works without naming it.
+- Fixed: when landing stops a check that ran too long, the test workers it started now stop too, instead of running on in the background and slowing the Mac for hours.
 - Fixed: on Windows, landing a branch no longer stops at its first step saying it cannot find sh, and a check that falls silent or runs too long is now stopped there too.
 - Behind the scenes: every automated check of omp-agents now passes on Windows too.
 - In a session's Overview tab, a section's "2 failed" or "1 running" now matches the small type of the Files line counts, and hovering anywhere on a section's header lights the whole row.
 
 ## 2026-12-14
+- Landing now waits, up to 10 minutes, for a busy computer to calm down before running its checks, and a check that ran out of time runs again only once the load has fallen.
+- omp-agents landings on one computer now wait in line instead of racing each other to push.
+- New pr-thread-reply.py replies to and resolves PR review threads, one at a time or in batches, without shell quoting; ship's live stage uses it.
+- Ship now splits a change spanning unrelated areas into one draft PR per slice.
+- Editing a PR description no longer fails when only its review boxes changed in between; the edit applies to the fresh description while its anchor still matches.
+- The bash guard's dashboard-token block now points to browse.ts --dashboard and dashboard-api.sh, and an in-place sed or perl loop over two or more listed files is allowed.
+- worktree-deps.py add <repo> <branch> <path> <base> creates a worktree and prepares its dependencies in one step; the worktree guard suggests it.
+- On Apprentissage, a confidence like 3.5 is rounded to the nearest whole number from 1 to 5 instead of refused.
+- delete_routine with an empty id lists the Workspace's routines without an error, and wait_for_session takes the start of a session id (8 characters or more).
 - A long list of queued messages above the message box now scrolls on its own instead of pushing the page down.
 - When the omp agents app is already open, a dashboard address opened in your browser now opens in a new app window.
 - Right-click a workspace in the sidebar to start a session there, show only that workspace, open its settings, or copy its path; right-click a project to open, rename, or archive it.
 - Fixed: the omp agents app started from a checkout no longer quits at launch with "Bun is not defined".
 - Opening a dashboard address in your browser now opens that page in the omp agents app, and the browser tab shows an Open in the app button in case it did not.
 - On the Routines page, drag the line beside the routines list to resize it; a Filter button picks the Workspace in place of the Workspace picker.
+- Decision records kept in a repository's top-level decisions folder, as yampa does, now show in Settings and are listed to agents before they change the files those records cover.
 - In the sidebar, a session's workspace pill now sits on the same line as its title and age.
 - Hovering the Modules menu in the sidebar no longer lights up Settings or another row behind it.
 - The sidebar now groups Calendar, Sport, Learning, and Memory under one Modules row; hover it to pick one from a small menu.

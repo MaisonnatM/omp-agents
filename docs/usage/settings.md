@@ -123,7 +123,7 @@
   To make a skill a workflow, add `tags: workflow` under `metadata:` in its frontmatter; `tags` takes a comma-separated list, such as `review, workflow`, and a top-level `tags:` key does not count.
   With none tagged, the section shows those two lines to copy.
 - The **Decisions** section shows the decision records of the workspace's repository as a timeline, newest first, under a month header that stays at the top while you scroll: each record's date, status, title, and first paragraph, with **Read the record** to open the whole of it.
-  Records are the files the starter kit's `decision-records` skill writes in `docs/decisions/`; a repository that keeps them in an ADR directory, docs/adr or doc/adr, shows those instead.
+  Records are the files the starter kit's `decision-records` skill writes in `docs/decisions/`; a repository that keeps them in `decisions/` or an ADR directory, docs/adr or doc/adr, shows those instead.
   **In force** hides superseded, deprecated, and rejected records, and **All** shows them, struck through; **Search** narrows the list by title, file name, status, or text.
   A record's **Supersedes** and **Superseded by** open and scroll to the records they name, and a link to another file in the repository opens it in the file dialog.
   The section only reads the records, since a record changes in the same commit as the code it covers.

@@ -50,7 +50,7 @@ describe("the routine tools", () => {
 		expect(call("save_routine", { ...fields, id: "theirs" })).rejects.toThrow(listed);
 		expect(call("delete_routine", { id: "theirs" })).rejects.toThrow(listed);
 		expect(call("delete_routine", { id: "nope" })).rejects.toThrow(listed);
-		expect(call("delete_routine", { id: "" })).rejects.toThrow(listed);
+		expect(await call("delete_routine", { id: "" })).toMatch(/^The routines of \/repos\/app:\n- [\w-]+: Nightly triage \(disabled\)$/);
 		await Promise.resolve();
 		expect(changes).toEqual([]);
 	});

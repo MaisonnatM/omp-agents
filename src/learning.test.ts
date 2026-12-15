@@ -50,6 +50,12 @@ test("a mistake's edit replaces it in place, and a change that changes nothing k
 	expect(applied(edited, { op: "add-mistake", trackId: "maths", mistake: mistake("b") })).toBe(edited);
 });
 
+test("a confidence is rounded to the nearest whole number from 1 to 5, and refused outside", () => {
+	const firstTry = { at: "2026-12-14", answer: "4/10", confidence: 3.5 };
+	expect(parseLearningChange({ op: "set-first-try", trackId: "maths", firstTry })).toEqual({ ok: { op: "set-first-try", trackId: "maths", firstTry: { ...firstTry, confidence: 4 } } });
+	expect(parseLearningChange({ op: "set-first-try", trackId: "maths", firstTry: { ...firstTry, confidence: 5.6 } })).toEqual({ error: "change.firstTry.confidence must be a number from 1 to 5" });
+});
+
 test("a change is held to its limits with the field and its rule, and the file only to its shape", () => {
 	expect(parseLearningChange({ op: "set-skills", trackId: "maths", skills: [{ name: "Fractions", level: 6 }] })).toEqual({ error: "change.skills[0].level must be a whole number from 0 to 5" });
 	const source = { id: "s", url: "", title: "Manuel Sésamath 2nde, chapitre 3, § 2", gap: "Fonctions affines", term: "coefficient directeur", explanation: "De combien f monte quand x avance de 1", example: "f(x) = 2x + 3 monte de 2", counterExample: "f(x) = x² ne monte pas d'autant à chaque pas" };
