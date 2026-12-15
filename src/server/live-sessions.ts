@@ -94,19 +94,15 @@ export class LiveSessions {
 
 	/** The scheduled check session `sessionId` waits on, which its row's `scheduledCheck` shows. */
 	readonly #scheduledCheck: (sessionId: string) => ScheduledCheck | null;
-	/** When session file `sessionId` last had a message, `null` while the session files' index does not list it. */
-	readonly #lastMessageAt: (sessionId: string) => number | null;
 
 	constructor(
 		onUpdate: (instanceId: string, update: SessionUpdate) => void,
 		taskClaims = new TaskClaims(),
 		unreadPath = unreadFile,
 		scheduledCheck: (sessionId: string) => ScheduledCheck | null = () => null,
-		lastMessageAt: (sessionId: string) => number | null = () => null,
 	) {
 		this.#onUpdate = onUpdate;
 		this.#scheduledCheck = scheduledCheck;
-		this.#lastMessageAt = lastMessageAt;
 		this.#taskClaims = taskClaims;
 		this.#unreadFile = new JsonFile(unreadPath, { parse: decoder(isSavedUnread), holds: "a list of unread turns", onInvalid: "ignore" });
 		const saved = this.#unreadFile.load();
@@ -245,15 +241,6 @@ export class LiveSessions {
 		this.#saveUnread();
 	}
 
-	/** The user marked session `instanceId` unread, so its last ended turn is unread again; whether it changed, `false` when it ended none since its last turn started or that turn is unread already. */
-	markLastTurnUnread(instanceId: string): boolean {
-		const turn = this.#lastTurn.get(instanceId);
-		if (!turn || this.#unread.has(instanceId)) return false;
-		this.#unread.set(instanceId, turn);
-		this.#saveUnread();
-		return true;
-	}
-
 	/** A page showed session `instanceId` in a focused window; whether it had a turn unread. */
 	markRead(instanceId: string): boolean {
 		if (!this.#unread.delete(instanceId)) return false;
@@ -370,19 +357,15 @@ export class LiveSessions {
 		return [...this.#sessions.values()].map(session => {
 			const row = session.row();
 			const runs = this.#evalRuns.get(session.instanceId) ?? [];
-			const lastTurn = this.#lastTurn.get(session.instanceId) ?? null;
-			const turnStartedAt = this.#turnActivity.startedAt(session.instanceId);
 			const next: RosterHost = {
 				...row,
 				agents: runs.length > 0 ? [...row.agents, ...runs.map(started => started.row)] : row.agents,
 				cwdDisplay: displayPath(session.cwd),
 				unread: this.#unread.get(session.instanceId) ?? null,
-				lastTurn,
+				lastTurn: this.#lastTurn.get(session.instanceId) ?? null,
 				turnWaits: this.#turnWaits.waits(session.instanceId),
 				activity: this.#turnActivity.activity(session.instanceId),
-				turnStartedAt,
-				// The file's last message lags its omp until the index lists it again, so the turns this server heard count too.
-				lastActivityAt: Math.max(row.startedAt, this.#lastMessageAt(session.sessionId) ?? 0, turnStartedAt ?? 0, lastTurn?.at ?? 0),
+				turnStartedAt: this.#turnActivity.startedAt(session.instanceId),
 				scheduledCheck: this.#scheduledCheck(session.sessionId),
 				machine: null,
 				...withSubject(factsOf(session.sessionId, session.cwd), this.#subjects.get(session.instanceId)),

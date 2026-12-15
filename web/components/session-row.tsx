@@ -1,18 +1,17 @@
-/** `HostRow` and `PastRow`, a running or past session's row in the sidebar, with its status and its actions menu, which right-click and its ⋯ button open. */
-import { IconCalendarClock, IconCircleX, IconClock, IconDotGrid1x3Horizontal, IconFlag1, IconFolderDelete, IconLayoutColumn, IconShip } from "central-icons";
-import { memo, type ReactElement, type ReactNode, type RefObject, useContext, useEffect, useRef, useState } from "react";
-import { errorText } from "../../src/json";
+/** `HostRow` and `PastRow`, a running or past session's row in the sidebar, with its status and actions menu; its tooltip tells its age. */
+import { IconCalendarClock, IconCircleX, IconClock, IconFlag1, IconFolderDelete, IconLayoutColumn, IconShip } from "central-icons";
+import { Fragment, memo, type ReactElement, type ReactNode, useContext } from "react";
 import type { ProjectPilot } from "../../src/shared/projects";
 import { awaitsCi, type PastSession, type RosterHost, type View, type WatchedChecks } from "../../src/shared/sessions";
-import { GENERAL_DISPLAY, type Workspace } from "../../src/shared/workspaces";
-import { ContextMenu, ContextMenuContent, ContextMenuTrigger, DropdownMenu, DropdownMenuContent, DropdownMenuTrigger, MenuItem, MenuLinkItem, MenuSeparator, MenuShortcut, MenuSubmenu, MenuSubmenuContent, MenuSubmenuTrigger } from "@/components/ui/menu";
-import { SidebarMenuAction, SidebarMenuButton, SidebarMenuItem } from "@/components/ui/sidebar";
-import { Tooltip } from "@/components/ui/tooltip";
+import { GENERAL_DISPLAY, type Workspace, workspaceName } from "../../src/shared/workspaces";
+import { ContextMenu, ContextMenuContent, ContextMenuTrigger, MenuItem, MenuLinkItem, MenuSeparator, MenuShortcut, MenuSubmenu, MenuSubmenuContent, MenuSubmenuTrigger } from "@/components/ui/menu";
+import { SidebarMenuButton, SidebarMenuItem } from "@/components/ui/sidebar";
+import { SharedTooltipTrigger, Tooltip } from "@/components/ui/tooltip";
 import { PrivateChip } from "./private-chip";
 import { cn } from "@/lib/utils";
 import { type RowStatus, rowStatusOf } from "../attention";
 import type { PaletteAction } from "../command-palette";
-import { age, hostLabel, modeOf, PRIVATE_NOTE, SOURCE_LABELS, SPLIT_CLICK } from "../labels";
+import { age, hostLabel, modeOf, pastLabel, PRIVATE_NOTE, SOURCE_LABELS, SPLIT_CLICK } from "../labels";
 import { useMinute } from "../use-minute";
 import type { OpenMode } from "../routing";
 import { sessionActions, type SessionEntry, type SessionRun } from "../session-actions";
@@ -22,11 +21,6 @@ import { type InlineConfirm, useInlineConfirm } from "../use-inline-confirm";
 import { OpenProjectsContext, useDashboardActions, useDashboardStatus } from "./dashboard-context";
 import { Spinner } from "./spinner";
 import { StatusDot, statusLabel } from "./status-dot";
-import { TitleField, usePendingRename } from "./session-title";
-import { toasts } from "./toaster";
-
-/** What a session row reads before it has a title, as ChatGPT's do. */
-const UNTITLED = "New conversation";
 
 /** The muted facts after a session's name: the parts that apply. */
 function sessionFacts(parts: (string | false)[]): { text: string } | null {
@@ -39,6 +33,10 @@ interface SessionButtonProps {
 	label: string;
 	badge: ReactNode;
 	facts: { text: string } | null;
+	/** The Workspace's name, the tooltip's second line after the full title; `null` where the row names none. */
+	workspace: string | null;
+	/** The tooltip's last line: when the session was last active, or its status and when it started. */
+	when: string;
 	dot?: ReactNode;
 	/** Shown right before the label, such as a Pilot's ship. */
 	lead?: ReactNode;
@@ -86,7 +84,10 @@ interface RowTooltipProps {
 	children: ReactElement;
 }
 
-/** A Board card's tooltip: its `details`, then how to open it in a split. */
+/** How long the pointer rests on a sidebar row before the rows' tooltip opens, in ms: longer than the default, so running a pointer down the list opens none. */
+export const ROW_TOOLTIP_DELAY = 1000;
+
+/** A session card's tooltip: its `details`, then how to open it in a split. */
 export function RowTooltip({ details, split, side, children }: RowTooltipProps) {
 	return (
 		<Tooltip
@@ -104,13 +105,26 @@ export function RowTooltip({ details, split, side, children }: RowTooltipProps) 
 	);
 }
 
-/** A session row's button. It shows no age and no tooltip, as ChatGPT's rows do, so its title gets the room and truncates. */
-function SessionButton({ view, label, badge, facts, dot, lead, placement, onOpen }: SessionButtonProps) {
-	const end = placement === "split" ? <IconLayoutColumn aria-hidden={false} aria-label="In a split" className="size-3 shrink-0 translate-y-0.5 text-muted-foreground/50" /> : null;
+function SessionButton({ view, label, when, badge, facts, workspace, dot, lead, placement, onOpen }: SessionButtonProps) {
+	const split = placement === "split";
+	// The row shows no age, as ChatGPT's do, so its title gets the room; the roster's one tooltip, shared by every row so it
+	// moves from row to row in place, says the title, the Workspace, and when.
+	const end = split ? <IconLayoutColumn aria-hidden={false} aria-label="In a split" className="size-3 shrink-0 translate-y-0.5 text-muted-foreground/50" /> : null;
+	const lines = [label, ...(workspace === null ? [] : [workspace]), when];
 	return (
-		<SidebarMenuButton isActive={placement !== "hidden"} size="short" className={cn(!onOpen && "cursor-default")} onClick={onOpen ? event => onOpen(view, modeOf(event)) : undefined}>
-			<RowLine dot={dot} lead={lead} badge={badge} label={label} facts={facts} end={end} />
-		</SidebarMenuButton>
+		<SharedTooltipTrigger
+			content={
+				<span className="flex flex-col gap-1">
+					{lines.map((line, index) => (
+						<span key={index}>{line}</span>
+					))}
+				</span>
+			}
+		>
+			<SidebarMenuButton isActive={placement !== "hidden"} size="short" className={cn(!onOpen && "cursor-default")} onClick={onOpen ? event => onOpen(view, modeOf(event)) : undefined}>
+				<RowLine dot={dot} lead={lead} badge={badge} label={label} facts={facts} end={end} />
+			</SidebarMenuButton>
+		</SharedTooltipTrigger>
 	);
 }
 
@@ -125,10 +139,17 @@ function PilotMark({ pilot }: { pilot: ProjectPilot }) {
 	return <IconShip aria-hidden={false} aria-label={label} className={cn("size-3.5 shrink-0", pilot.paused ? "text-warning-foreground" : "text-muted-foreground")} />;
 }
 
-/** The badge at a row's end in the General workspace: the directory it ran in, such as `~/code`, `~/tmp`, or `~`; nothing under all workspaces, as ChatGPT names no folder on its rows. */
-function rowBadge(row: { cwd: string; cwdDisplay: string; workspace: Workspace | null }, showWorkspace: boolean): ReactNode {
-	if (showWorkspace || workspaceOf(row).cwdDisplay !== GENERAL_DISPLAY) return null;
-	return <span className="shrink-0 self-center whitespace-nowrap text-[11px] text-muted-foreground">{row.cwdDisplay}</span>;
+/**
+ * The badge before a row's age: under all workspaces, the workspace it counts in, on a titled row, and on an untitled one,
+ * whose label is its directory's name, when that directory is not its workspace's, as a linked worktree's is not; in the
+ * General workspace, the directory it ran in, such as `~/code`, `~/tmp`, or `~`.
+ */
+function rowBadge(row: { cwd: string; cwdDisplay: string; workspace: Workspace | null }, titled: boolean, showWorkspace: boolean): ReactNode {
+	const workspace = workspaceOf(row);
+	const text = showWorkspace ? (titled || workspace.cwd !== row.cwd ? workspaceName(workspace.cwdDisplay) : null) : workspace.cwdDisplay === GENERAL_DISPLAY ? row.cwdDisplay : null;
+	// Under all workspaces the name takes one fixed column, empty when the row names none, so every title gets the same width.
+	if (showWorkspace) return <span className="w-20 shrink-0 self-center truncate text-right text-[11px] text-muted-foreground">{text}</span>;
+	return text === null ? null : <span className="shrink-0 self-center whitespace-nowrap text-[11px] text-muted-foreground">{text}</span>;
 }
 
 interface RowMenuProps {
@@ -137,57 +158,41 @@ interface RowMenuProps {
 	onScreen: boolean;
 	pinned: boolean;
 	onTogglePin: (sessionId: string) => void;
-	/** What the row reads, which Rename starts its field from. */
-	label: string;
-	/** The row's `SidebarMenuButton`, reading `label`, the new title while a rename waits on the server. */
-	children: (label: string) => ReactElement;
+	/** The row's `SidebarMenuButton`. */
+	children: ReactElement;
 }
 
 /**
- * The actions of a row's menu, in ChatGPT's order: Open, then Rename, Pin, Mark as unread, the project items, and the
- * rarer actions under More, then Archive and Delete. It reads the dashboard's actions and start state, which the menu's
- * content mounts only while it is open, so a row that keeps its menu closed renders for neither.
+ * The actions of a row's menu. It reads the dashboard's actions and start state, which the menu's content mounts only
+ * while it is open, so a row that keeps its menu closed renders for neither.
  */
-function RowMenuItems({ entry, onScreen, pinned, onTogglePin, onRename }: Pick<RowMenuProps, "entry" | "onScreen" | "pinned" | "onTogglePin"> & { onRename: () => void }) {
-	const { open, end, changeArchived, workspaceSettings, send, request } = useDashboardActions();
+function RowMenuItems({ entry, onScreen, pinned, onTogglePin }: Omit<RowMenuProps, "children">) {
+	const { open, end, changeArchived, workspaceSettings } = useDashboardActions();
 	const { ending, archived } = useDashboardStatus();
 	const sessionId = entry.kind === "live" ? entry.host.sessionId : entry.session.sessionId;
-	const confirm = useInlineConfirm(`row:${sessionId}`);
+	const confirm = useInlineConfirm(`archive:${sessionId}`);
 	const actions = sessionActions(entry, {
 		onScreen,
 		pinned,
 		archived: archived.has(sessionId),
 		ending: entry.kind === "live" && ending.has(entry.host.instanceId),
 		open,
-		rename: onRename,
 		togglePin: onTogglePin,
-		markUnread: instanceId => send({ t: "mark-unread", instanceId }),
 		changeArchived,
 		end,
-		deleteSession: id =>
-			void request({ t: "delete-session", sessionId: id }).catch((error: unknown) => toasts({ title: "Could not delete the conversation", description: errorText(error) })),
 		workspaceSettings: workspaceSettings(workspaceCwd(entry.kind === "live" ? entry.host : entry.session)),
 	});
-	const items = (group: readonly PaletteAction<SessionRun>[]) => group.map(action => <ActionItem key={action.id} action={action} confirm={confirm} />);
 	return (
 		<>
-			{items(actions.opening)}
-			<MenuSeparator />
-			{items(actions.organizing)}
+			{actions.map((group, index) => (
+				<Fragment key={group[0].id}>
+					{index > 0 && <MenuSeparator />}
+					{group.map(action => (
+						<ActionItem key={action.id} action={action} confirm={confirm} />
+					))}
+				</Fragment>
+			))}
 			<ProjectItems sessionId={sessionId} />
-			<MenuSubmenu>
-				<MenuSubmenuTrigger>
-					<IconDotGrid1x3Horizontal />
-					More
-				</MenuSubmenuTrigger>
-				<MenuSubmenuContent>{items(actions.more)}</MenuSubmenuContent>
-			</MenuSubmenu>
-			{actions.ending.length > 0 && (
-				<>
-					<MenuSeparator />
-					{items(actions.ending)}
-				</>
-			)}
 		</>
 	);
 }
@@ -202,6 +207,7 @@ function ProjectItems({ sessionId }: { sessionId: string }) {
 	const others = projects.filter(project => project !== current);
 	return (
 		<>
+			<MenuSeparator />
 			{others.length > 0 && (
 				<MenuSubmenu>
 					<MenuSubmenuTrigger disabled={!connected}>
@@ -228,62 +234,15 @@ function ProjectItems({ sessionId }: { sessionId: string }) {
 	);
 }
 
-/**
- * A sidebar row whose {@link sessionActions} open on right-click and from its ⋯ button, which shows while the pointer
- * or the focus is on the row and while its menu is open, as ChatGPT's. Rename turns its label into a field, which the
- * menu hands the focus to as it closes.
- */
-function RowMenu({ entry, onScreen, pinned, onTogglePin, label, children }: RowMenuProps) {
-	const [renaming, setRenaming] = useState(false);
-	const field = useRef<HTMLInputElement>(null);
-	const sessionId = entry.kind === "live" ? entry.host.sessionId : entry.session.sessionId;
-	const finalFocus = () => field.current ?? undefined;
-	const items = <RowMenuItems entry={entry} onScreen={onScreen} pinned={pinned} onTogglePin={onTogglePin} onRename={() => setRenaming(true)} />;
+/** A sidebar row whose {@link sessionActions} open on right-click. */
+function RowMenu({ entry, onScreen, pinned, onTogglePin, children }: RowMenuProps) {
 	return (
 		<ContextMenu>
-			<ContextMenuTrigger render={<SidebarMenuItem />}>
-				{renaming ? (
-					<RowRename sessionId={sessionId} label={label} field={field} onDone={() => setRenaming(false)}>
-						{children}
-					</RowRename>
-				) : (
-					<>
-						{children(label)}
-						<DropdownMenu>
-							<DropdownMenuTrigger render={<SidebarMenuAction showOnHover aria-label={`More actions for ${label}`} />}>
-								<IconDotGrid1x3Horizontal />
-							</DropdownMenuTrigger>
-							<DropdownMenuContent finalFocus={finalFocus}>{items}</DropdownMenuContent>
-						</DropdownMenu>
-					</>
-				)}
-			</ContextMenuTrigger>
-			<ContextMenuContent finalFocus={finalFocus}>{items}</ContextMenuContent>
+			<ContextMenuTrigger render={<SidebarMenuItem />}>{children}</ContextMenuTrigger>
+			<ContextMenuContent>
+				<RowMenuItems entry={entry} onScreen={onScreen} pinned={pinned} onTogglePin={onTogglePin} />
+			</ContextMenuContent>
 		</ContextMenu>
-	);
-}
-
-interface RowRenameProps {
-	sessionId: string;
-	label: string;
-	field: RefObject<HTMLInputElement | null>;
-	/** The rename settled: the field closed and the server's title, or the old one, shows. */
-	onDone: () => void;
-	children: (label: string) => ReactElement;
-}
-
-/** A row being renamed: its field, where Enter or leaving it saves and Escape cancels, then the row reading the new title until the server's word comes back. */
-function RowRename({ sessionId, label, field, onDone, children }: RowRenameProps) {
-	const { shown, pending, rename } = usePendingRename(sessionId, label);
-	const [editing, setEditing] = useState(true);
-	useEffect(() => {
-		if (!editing && !pending) onDone();
-	}, [editing, pending, onDone]);
-	if (!editing) return children(shown);
-	return (
-		<div className="flex h-7 items-center *:flex-1">
-			<TitleField title={label} onRename={rename} onClose={() => setEditing(false)} inputRef={field} className="h-7 w-full text-sm" />
-		</div>
 	);
 }
 
@@ -337,20 +296,21 @@ interface RowProps<T> {
 export const PastRow = memo(function PastRow({ session, pinned, placement, showWorkspace, onTogglePin, pilot }: RowProps<PastSession>) {
 	const { open: onOpen } = useDashboardActions();
 	const view: View = { sessionId: session.sessionId, agentId: null };
-	const workspace = rowBadge(session, showWorkspace);
+	const label = pastLabel(session);
+	const workspace = rowBadge(session, session.title !== null, showWorkspace);
 	return (
-		<RowMenu entry={{ kind: "past", session }} onScreen={placement !== "hidden"} pinned={pinned} onTogglePin={onTogglePin} label={session.title ?? UNTITLED}>
-			{label => (
+		<RowMenu entry={{ kind: "past", session }} onScreen={placement !== "hidden"} pinned={pinned} onTogglePin={onTogglePin}>
 			<SessionButton
 				view={view}
 				label={label}
+				when={`Active ${age(session.modifiedAt)} ago`}
 				lead={pilot && <PilotMark pilot={pilot} />}
 				badge={workspace}
 				facts={sessionFacts([session.source !== "omp" && SOURCE_LABELS[session.source]])}
+				workspace={workspaceName(workspaceOf(session).cwdDisplay)}
 				placement={placement}
 				onOpen={onOpen}
 			/>
-			)}
 		</RowMenu>
 	);
 });
@@ -434,14 +394,15 @@ export function useHostFacts(host: RosterHost) {
 /** A running session's row, with its status dot, and End session where the server controls it. */
 export const HostRow = memo(function HostRow({ session: host, pinned, placement, showWorkspace, onTogglePin, pilot }: RowProps<RosterHost>) {
 	const { open: onOpen } = useDashboardActions();
-	const { view, status, isPrivate } = useHostFacts(host);
-	const workspace = rowBadge(host, showWorkspace);
+	const { view, label, status, isPrivate, statusLine } = useHostFacts(host);
+	const workspace = rowBadge(host, host.sessionName !== null, showWorkspace);
 	return (
-		<RowMenu entry={{ kind: "live", host }} onScreen={placement !== "hidden"} pinned={pinned} onTogglePin={onTogglePin} label={host.sessionName ?? UNTITLED}>
-			{label => (
+		<RowMenu entry={{ kind: "live", host }} onScreen={placement !== "hidden"} pinned={pinned} onTogglePin={onTogglePin}>
+			<>
 				<SessionButton
 					view={view}
 					label={label}
+					when={`${statusLine} · started ${age(host.startedAt)} ago`}
 					lead={pilot && <PilotMark pilot={pilot} />}
 					badge={
 						<RowBadges>
@@ -452,22 +413,23 @@ export const HostRow = memo(function HostRow({ session: host, pinned, placement,
 						</RowBadges>
 					}
 					facts={sessionFacts([host.source === "terminal" && !host.relayConnected && "relay offline"])}
+					workspace={workspaceName(workspaceOf(host).cwdDisplay)}
 					dot={<HostStatus host={host} status={status} />}
 					placement={placement}
 					onOpen={onOpen}
 				/>
-			)}
+			</>
 		</RowMenu>
 	);
 });
 
-/** A paired machine's session: its dot and label, opening its conversation, which this computer relays; no menu, since pinning and the rest are that machine's. */
+/** A paired machine's session: its dot, label, and age, opening its conversation, which this computer relays; no menu, since pinning and the rest are that machine's. */
 export const RemoteHostRow = memo(function RemoteHostRow({ host, placement }: { host: RosterHost; placement: RowPlacement }) {
 	const { open: onOpen } = useDashboardActions();
-	const { view, label, status } = useHostFacts(host);
+	const { view, label, status, statusLine } = useHostFacts(host);
 	return (
 		<SidebarMenuItem>
-			<SessionButton view={view} label={label} badge={null} facts={null} dot={<StatusDot status={status} />} placement={placement} onOpen={onOpen} />
+			<SessionButton view={view} label={label} when={`${statusLine} · started ${age(host.startedAt)} ago`} badge={null} facts={null} workspace={null} dot={<StatusDot status={status} />} placement={placement} onOpen={onOpen} />
 		</SidebarMenuItem>
 	);
 });

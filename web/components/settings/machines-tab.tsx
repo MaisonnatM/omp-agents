@@ -1,6 +1,6 @@
-/** Settings › Machines: the sessions the paired machines run, the other computers this one paired with through their Phone access, whether each answers on this build, and the form that adds one. */
+/** Settings › Machines: the other computers this one paired with through their Phone access, whether each answers on this build, and the form that adds one. */
 import { IconPlusSmall, IconTrashCan } from "central-icons";
-import { type FormEvent, useContext, useId, useState } from "react";
+import { type FormEvent, useId, useState } from "react";
 import { DEVICE_NAME_MAX } from "../../../src/shared/access";
 import { installCommand, type MachineFacts, type MachineState, type MachineView } from "../../../src/shared/machines";
 import { age } from "../../labels";
@@ -9,10 +9,7 @@ import { useAction } from "../../use-action";
 import { useInlineConfirm } from "../../use-inline-confirm";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { SidebarMenu } from "@/components/ui/sidebar";
 import { CopyableCode } from "../copyable-code";
-import { SessionListsContext } from "../dashboard-context";
-import { RemoteHostRow } from "../session-row";
 import { Field } from "../form-field";
 import { machineIcon, OS_LABELS } from "../machine-icon";
 import { LIST_SURFACE, MetaDot } from "../integrations/integration-row";
@@ -156,38 +153,6 @@ function MachineRow({ machine }: { machine: MachineView }) {
 }
 
 /** The machines, read when the tab opens and again while it stays open, and the pairing form. */
-/** Each paired machine's live sessions under its name, which open here through this computer, as the More group's Machines row promises; nothing while none runs. */
-function MachineSessions() {
-	const groups = useContext(SessionListsContext)?.machines ?? [];
-	if (groups.length === 0) return null;
-	return (
-		<Section title="Sessions" meta="What your paired machines run now. Opening one shows it here, through this computer.">
-			{groups.map(({ machine, hosts }) => {
-				const Icon = machineIcon(machine.os);
-				const lastSeenAt = machine.lastSeenAt === null ? null : Date.parse(machine.lastSeenAt);
-				return (
-					<div key={machine.id} className="space-y-1">
-						<h4 className="flex items-center gap-2 text-[13px] font-medium">
-							<Icon aria-hidden className="size-4 text-muted-foreground" />
-							<span className="truncate">{machine.name}</span>
-							{lastSeenAt !== null && (
-								<Badge size="compact" color="amber" aria-label={`Offline, last seen ${age(lastSeenAt)} ago`}>
-									Offline {age(lastSeenAt, { compact: true })}
-								</Badge>
-							)}
-						</h4>
-						<SidebarMenu aria-label={`omp sessions on ${machine.name}`} className="gap-px">
-							{hosts.map(host => (
-								<RemoteHostRow key={host.instanceId} host={host} placement="hidden" />
-							))}
-						</SidebarMenu>
-					</div>
-				);
-			})}
-		</Section>
-	);
-}
-
 export function MachinesTab({ active }: { active: boolean }) {
 	const entry = machinesStore.usePolling(null, active);
 	const machines = entry.read?.data ?? null;
@@ -207,7 +172,6 @@ export function MachinesTab({ active }: { active: boolean }) {
 
 	return (
 		<>
-			<MachineSessions />
 			<Section
 				title="Add a machine"
 				meta="On the other computer, turn on Settings › Phone access and click Pair a phone, then paste the link it shows. Both computers must run the same version of the dashboard."

@@ -69,7 +69,6 @@ export function remoteMessage(msg: ClientMsg, machineOf: MachineOf): Relayed | n
 		case "edit-prompt":
 		case "end":
 		case "read":
-		case "mark-unread":
 		case "list-models":
 		case "set-model":
 		case "set-thinking":
@@ -84,8 +83,6 @@ export function remoteMessage(msg: ClientMsg, machineOf: MachineOf): Relayed | n
 		// `MachineRelay.route` looks up; the rest are this computer's own.
 		case "watch":
 		case "rename-session":
-		// A paired machine's row offers no Delete.
-		case "delete-session":
 		// A start names its machine by `machine`, which `MachineRelay.handler` reads; the page offers a move only on this computer's sessions.
 		case "start":
 		case "move":

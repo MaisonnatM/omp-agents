@@ -359,8 +359,6 @@ export const ACTION_MESSAGES: Record<ClientMsg["t"], boolean> = {
 	"clear-program-status": true,
 	start: true,
 	"rename-session": true,
-	"delete-session": true,
-	"mark-unread": true,
 	"list-models": false,
 	"set-model": true,
 	"set-thinking": true,

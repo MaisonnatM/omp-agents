@@ -151,16 +151,12 @@ export type ClientMsg =
 	| { t: "end"; instanceId: string }
 	/** The page shows live session `instanceId` in a focused window, so its roster row's `unread` turn is read. */
 	| { t: "read"; instanceId: string }
-	/** The user marked live session `instanceId` unread, so the turn it last ended shows unread again until a look reads it. */
-	| { t: "mark-unread"; instanceId: string }
 	/** Remove the status a program outside the dashboard's terminals reported under `id`; every socket then gets the statuses as they are after. */
 	| { t: "clear-program-status"; id: string }
 	/** Start a dashboard session: on this computer, or with `machine` on that paired machine, which answers it. `reqId` counts per page and comes back with the answer. */
 	| ({ t: "start"; reqId: number; machine: string | null } & StartRequest)
 	/** Retitle session `sessionId` as the user's own title: through its omp while this dashboard runs it, else in its saved omp file. */
 	| { t: "rename-session"; sessionId: string; title: string }
-	/** Delete omp conversation `sessionId` for good: end its omp, remove its files, and drop it from the pins, the archive, and its project. */
-	| { t: "delete-session"; sessionId: string }
 	/** Models a session this dashboard started can switch to. */
 	| { t: "list-models"; instanceId: string }
 	/** Switch a session this dashboard started to another model and, when `thinking` names one, thinking level, as picking a model role does. */
