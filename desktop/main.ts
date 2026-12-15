@@ -34,6 +34,8 @@ import { ACCESS_CHANNEL, INSTALL_STARTER_KIT_CHANNEL, isWebUrl, OPEN_DASHBOARD_C
 import { tokenFile } from "../src/paths";
 import { dashboardHosts, originOf, portFromEnv } from "../src/server/address";
 import { helloProof, loadToken, pageAccess } from "../src/server/auth";
+import { shortCommit } from "../src/shared/dashboard-update";
+import { AppFreshness, bundleSources, headOf } from "./app-build";
 import { showAttention } from "./attention";
 import { trackBrowserGuests } from "./browser-guests";
 import { fromDashboard, isDashboardPage } from "./dashboard-sender";
@@ -93,6 +95,10 @@ const ICON = join(app.getAppPath(), "icon.png");
 const PRELOAD = join(app.getAppPath(), "dist", "preload.cjs");
 /** `preview-preload.ts` as `bun run build` bundles it, the preload of every webview the page attaches. */
 const PREVIEW_PRELOAD = join(app.getAppPath(), "dist", "preview-preload.cjs");
+/** What `bun run build` lists of the files it bundled, which tells whether a later commit changed the app's code. */
+const METAFILE = join(app.getAppPath(), "dist", "meta.json");
+/** The Bun `launch.ts` ran on, which runs `bun run desktop` again to restart the app; unset when the app was started another way. */
+const LAUNCHER_BUN = process.env.OMP_AGENTS_DESKTOP_BUN;
 const SEPARATOR: MenuItemConstructorOptions = { type: "separator" };
 /** `OMP_AGENTS_HEADLESS=1` keeps the window hidden and the app out of the Dock, without notifications or sounds, for agents' smoke checks, which drive it over CDP. */
 const HEADLESS = process.env.OMP_AGENTS_HEADLESS === "1";
@@ -435,10 +441,57 @@ async function restartToUpdate(): Promise<void> {
 	}
 }
 
+/**
+ * Follows the checkout the app launched from, in an app run from a checkout alone: **Update dashboard** restarts the
+ * server on new commits but leaves the app on the code it launched with, so the app asks to restart when they changed it.
+ */
+let freshness: AppFreshness | null = null;
+
+/** Starts following the checkout, checking each time the window loads the dashboard, as it does once an update restarted the server. */
+async function followCheckout(win: BrowserWindow): Promise<void> {
+	const built = await headOf(REPO_DIR);
+	if (built === null) return;
+	freshness = new AppFreshness(REPO_DIR, built, await bundleSources(METAFILE, app.getAppPath(), REPO_DIR));
+	win.webContents.on("did-finish-load", () => {
+		if (isDashboard(win.webContents.getURL())) void askToRestartApp(win);
+	});
+}
+
+/** Quits, then opens the app again through `bun run desktop`, which rebuilds it from the checkout; only quits when the app was not started that way. */
+function restartApp(): void {
+	if (LAUNCHER_BUN) app.relaunch({ execPath: LAUNCHER_BUN, args: ["run", "--cwd", REPO_DIR, "desktop", ...process.argv.slice(2)] });
+	app.quit();
+}
+
+/** Asks once per commit to restart the app when the checkout holds one that changed the app's code; the app menu offers it until then. */
+async function askToRestartApp(win: BrowserWindow): Promise<void> {
+	if (!freshness) return;
+	const before = freshness.outdated;
+	const commit = await freshness.check();
+	if (freshness.outdated !== before) Menu.setApplicationMenu(applicationMenu());
+	if (commit === null || quitting || win.isDestroyed()) return;
+	const restart = LAUNCHER_BUN
+		? "Restarting closes and reopens the app."
+		: "Quit the app, since closing its window only hides it, then start it again with bun run desktop.";
+	const options: Electron.MessageBoxOptions = {
+		type: "info",
+		message: "Restart omp agents to finish the update",
+		detail: `The dashboard runs ${shortCommit(commit)}, but this app still runs the code it started with. ${restart} Your sessions keep running.`,
+		buttons: [LAUNCHER_BUN ? "Restart" : "Quit", "Later"],
+		defaultId: 0,
+		cancelId: 1,
+	};
+	const { response } = await (win.isVisible() ? dialog.showMessageBox(win, options) : dialog.showMessageBox(options));
+	if (response === 0) restartApp();
+}
+
 function updateItem(): MenuItemConstructorOptions[] {
-	if (!updates) return [];
-	const ready = updates.ready();
-	return [ready ? { label: `Restart to Install ${ready}`, click: () => void restartToUpdate() } : { label: "Check for Updates…", click: () => updates?.checkNow() }];
+	if (updates) {
+		const ready = updates.ready();
+		return [ready ? { label: `Restart to Install ${ready}`, click: () => void restartToUpdate() } : { label: "Check for Updates…", click: () => updates?.checkNow() }];
+	}
+	if (freshness?.outdated) return [{ label: LAUNCHER_BUN ? "Restart to Update" : "Quit to Update", click: restartApp }];
+	return [];
 }
 
 /** The menu holds no shortcut the dashboard binds (web/shortcuts.ts), so every one reaches the page. */
@@ -549,6 +602,7 @@ if (!app.requestSingleInstanceLock()) {
 		const shown = createWindow();
 		win = shown;
 		void connect(shown);
+		if (!RESOURCES && !LAUNCH_PAGE && !HEADLESS) void followCheckout(shown);
 		if (HEADLESS) {
 			app.dock?.hide();
 			return;

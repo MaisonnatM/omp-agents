@@ -5,8 +5,8 @@ import { isObject } from "../json";
 import { oneLine } from "../session-entries";
 import type { SessionSource } from "../shared/sessions";
 import { promptAuthor } from "../shared/transcript";
-import { isUserPrompt } from "../transcript";
-import { dirs, exitDiagnostics, listing, loader, sessionEntries, sessionManager, storage } from "./modules";
+import { isUserPrompt, SKILL_PROMPT } from "../transcript";
+import { dirs, listing, loader, sessionManager, storage } from "./modules";
 import type { FileEntry, SessionInfo } from "./module-types/session";
 
 /** omp's sessions root: one directory per working directory, each holding `<time>_<id>.jsonl` files. */
@@ -183,25 +183,96 @@ export async function renameSessionFile(path: string, title: string, cwd: string
 	}
 }
 
-/**
- * Whether omp, opening `sessionFile`, would append an abort record because the process that
- * last held it exited mid-turn (omp's `switchSession`). Read-only.
- */
-export async function endsMidTurn(sessionFile: string): Promise<boolean> {
-	const entries = (await loader.loadEntriesFromFile(sessionFile)).filter(entry => entry.type !== "session");
-	const byId = new Map(entries.map(entry => [entry.id, entry]));
-	// omp checks the branch from the leaf it replays to, which a late usage entry can move off the last entry.
-	const leafId = sessionEntries.resolveSessionLeafId(entries);
-	const leaf = leafId === null ? undefined : byId.get(leafId);
-	const branch: FileEntry[] = [];
+/** The entries on the path from the root of `byId` through entry `id`, root first, without labels: a label marks an entry on the source's tree, which the copy does not share. */
+function pathThrough(byId: ReadonlyMap<string, FileEntry>, id: string | null): FileEntry[] {
+	const path: FileEntry[] = [];
 	const seen = new Set<string>();
-	for (let entry = leaf; entry && !seen.has(entry.id); entry = entry.parentId ? byId.get(entry.parentId) : undefined) {
+	for (let entry = id === null ? undefined : byId.get(id); entry && !seen.has(entry.id); entry = entry.parentId ? byId.get(entry.parentId) : undefined) {
 		seen.add(entry.id);
-		branch.push(entry);
+		if (entry.type !== "label") path.push(entry);
 	}
-	// omp passes the session's model as the fallback; any model makes this answer cover every case omp repairs.
-	const anyModel = { api: "", provider: "", model: "" };
-	return exitDiagnostics.createInterruptedTurnAbortMessage(branch.reverse(), anyModel) !== undefined;
+	return path.reverse();
+}
+
+/** Writes a new omp session file beside `sourceFile`, `header` then `entries`, named and stamped by `now`; never replaces a file. */
+async function writeCopy(sourceFile: string, header: Record<string, unknown>, entries: readonly FileEntry[], now: Date): Promise<{ path: string; sessionId: string }> {
+	const sessionId = Bun.randomUUIDv7();
+	const timestamp = now.toISOString();
+	const path = join(dirname(sourceFile), `${timestamp.replace(/[:.]/g, "-")}_${sessionId}.jsonl`);
+	const lines = [{ type: "session", ...header, id: sessionId, timestamp }, ...entries];
+	await writeFile(path, `${lines.map(line => JSON.stringify(line)).join("\n")}\n`, { flag: "wx" });
+	return { path, sessionId };
+}
+
+/** The entries that end a fork point's walk back: anything but a note omp sent with the prompt. */
+const PROMPT_BOUNDARIES: Record<string, true> = { message: true, reset_boundary: true, compaction: true, branch_summary: true };
+
+/**
+ * The entry a fork at user prompt `prompt` ends on, as omp's branch picks it: the one before the prompt and before the
+ * notes omp sent just ahead of it, such as its attached images. `null` when the prompt opens the session.
+ */
+function forkPoint(byId: ReadonlyMap<string, FileEntry>, prompt: FileEntry): string | null {
+	let point = prompt.parentId ?? null;
+	for (let id = point; id !== null; ) {
+		const entry = byId.get(id);
+		if (!entry) break;
+		id = entry.parentId ?? null;
+		if (PROMPT_BOUNDARIES[entry.type]) break;
+		if (entry.type !== "custom_message" || entry.excludeFromContext === true) continue;
+		if (entry.display === true || entry.promptPrelude === false || (entry.attribution === "user" && isUserPrompt(entry))) break;
+		if (entry.promptPrelude !== true && !(entry.display === false && entry.attribution === "user")) continue;
+		point = entry.parentId ?? null;
+	}
+	return point;
+}
+
+/** The text user prompt entry `prompt` puts back in the composer, as omp's branch answers it: a `/skill:` prompt as typed. */
+function promptText(prompt: FileEntry): string {
+	const message = prompt.type === "message" && isObject(prompt.message) ? prompt.message : prompt;
+	const details = isObject(message.details) ? message.details : null;
+	if (message.customType === SKILL_PROMPT && typeof details?.name === "string") return `/skill:${details.name}${typeof details.args === "string" && details.args ? ` ${details.args}` : ""}`;
+	const { content } = message;
+	if (typeof content === "string") return content;
+	return Array.isArray(content) ? content.flatMap(part => (isObject(part) && part.type === "text" && typeof part.text === "string" ? [part.text] : [])).join("") : "";
+}
+
+/** A fork's new session file: where it is, and the text of the prompt it was forked at. */
+export interface ForkFile {
+	path: string;
+	prompt: string;
+}
+
+/**
+ * Write the fork omp's `/branch` would make of `sourceFile` at user prompt `promptEntryId`: a new file beside it holding
+ * the history before that prompt, whose header names `sourceFile` as its parent. It only reads `sourceFile`, so the
+ * omp that may hold it keeps it as its own; an omp opening a file another one holds goes on in a continuation copy of
+ * it, which would list as one more session. `now` stamps the new file.
+ */
+export async function writeForkFile(sourceFile: string, promptEntryId: string, now: Date = new Date()): Promise<ForkFile> {
+	const entries = await loader.loadEntriesFromFile(sourceFile);
+	const header = entries.find(entry => entry.type === "session");
+	if (!header) throw new Error("the session file has no header yet");
+	const byId = new Map(entries.filter(entry => entry.type !== "session").map(entry => [entry.id, entry]));
+	const prompt = byId.get(promptEntryId);
+	const message = prompt?.type === "message" && isObject(prompt.message) ? prompt.message : prompt;
+	if (!prompt || !message || !isUserPrompt(message)) throw new Error("the prompt is not in the session's file");
+	const point = forkPoint(byId, prompt);
+	const { path } = await writeCopy(
+		sourceFile,
+		{
+			version: header.version ?? 3,
+			cwd: header.cwd,
+			...(typeof header.title === "string" ? { title: header.title, titleSource: header.titleSource } : {}),
+			parentSession: sourceFile,
+			forkTrigger: "rewind",
+			...(point === null ? {} : { forkedAt: point }),
+			branchOf: header.id,
+			providerPromptCacheKey: header.providerPromptCacheKey ?? header.id,
+		},
+		pathThrough(byId, point),
+		now,
+	);
+	return { path, prompt: promptText(prompt) };
 }
 
 /** A thread's new session file: where it is, its session id, and the session id of the file it copied. */
@@ -222,19 +293,9 @@ export async function writeThreadFile(parentFile: string, anchorEntryId: string,
 	const header = entries.find(entry => entry.type === "session");
 	if (!header) throw new Error("the session file has no header yet");
 	const byId = new Map(entries.filter(entry => entry.type !== "session").map(entry => [entry.id, entry]));
-	const branch: FileEntry[] = [];
-	const seen = new Set<string>();
-	for (let entry = byId.get(anchorEntryId); entry && !seen.has(entry.id); entry = entry.parentId ? byId.get(entry.parentId) : undefined) {
-		seen.add(entry.id);
-		// A label marks an entry on the parent's tree, which the thread does not share.
-		if (entry.type !== "label") branch.push(entry);
-	}
+	const branch = pathThrough(byId, anchorEntryId);
 	if (branch.length === 0) throw new Error("the reply is not in the session's file yet");
-	const sessionId = Bun.randomUUIDv7();
-	const timestamp = now.toISOString();
-	const path = join(dirname(parentFile), `${timestamp.replace(/[:.]/g, "-")}_${sessionId}.jsonl`);
-	const lines = [{ type: "session", version: header.version ?? 3, id: sessionId, timestamp, cwd: header.cwd, parentSession: parentFile }, ...branch.reverse()];
-	await writeFile(path, `${lines.map(line => JSON.stringify(line)).join("\n")}\n`, { flag: "wx" });
+	const { path, sessionId } = await writeCopy(parentFile, { version: header.version ?? 3, cwd: header.cwd, parentSession: parentFile }, branch, now);
 	return { path, sessionId, parentSessionId: header.id };
 }
 

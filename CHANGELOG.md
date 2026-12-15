@@ -4,6 +4,12 @@ Each update to omp-agents adds a few lines here, newest first, in everyday words
 The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-12-15
+- Forking a session that is still running now makes one new session. Before, it also made a second copy of the original.
+- When an update changes the desktop app itself, the app now asks you to restart it so it loads the new version. Before, it kept running its old code without saying so.
+- Ship no longer stops with "The dashboard did not answer within 45s" when GitHub is slow: the dashboard answers within 30 seconds and says GitHub is busy and how old its last status for the pull request is.
+- Starting sessions for an archived project is now refused, with a request to restore the project first. Before, such sessions started but couldn't tick their steps.
+- bun run lint now runs the same change rules and decision-record check as landing, so their failures show up before you land.
+- Starter kit: new worktrees link the main checkout's private .omp/rules folder, design-workflow points to Inspicado instead of Mobbin, which needs a paid plan, and commit cells keep their output short.
 - The sidebar now works like ChatGPT's: one flat list, newest activity first, so a conversation you write in moves to the top; the Today, Yesterday and older headers and the separate Waiting section are gone.
 - A conversation's menu now offers Rename right in the row, Mark as unread, and Delete, which asks once more before deleting it for good; copying its path or ID moved under More.
 - A conversation without a title yet now reads New conversation instead of its folder's name.

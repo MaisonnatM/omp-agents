@@ -25,7 +25,7 @@ Before the first edit, write a reference note:
 
 1. The app's own pattern: the shared components and sibling screens that already present this kind of UI, with their file paths, and how sibling callers use those components.
    The app's pattern wins unless the user asked for a redesign or the app has no pattern for this.
-2. For a structural ask, the user's saved UI library when their `AGENTS.md` names one, then Mobbin's `search_screens` or `search_flows` for how strong products present the same thing.
+2. For a structural ask, the user's saved UI library when their `AGENTS.md` names one, then Inspicado's `search_screens` or `search_flows` for how strong products present the same thing.
    Name what you borrow from each reference.
 
 Output: the note, listing only sources you opened this session.

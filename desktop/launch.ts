@@ -78,6 +78,7 @@ async function brandedElectron(): Promise<string> {
 }
 
 const electron = process.platform === "darwin" ? await brandedElectron() : ELECTRON_BINARY;
-const child = Bun.spawn([electron, DESKTOP_DIR, ...process.argv.slice(2)], { stdio: ["inherit", "inherit", "inherit"], cwd: DESKTOP_DIR });
+// The app runs `bun run desktop` again on this Bun when it restarts to load new commits.
+const child = Bun.spawn([electron, DESKTOP_DIR, ...process.argv.slice(2)], { stdio: ["inherit", "inherit", "inherit"], cwd: DESKTOP_DIR, env: { ...process.env, OMP_AGENTS_DESKTOP_BUN: process.execPath } });
 for (const signal of ["SIGINT", "SIGTERM"] as const) process.on(signal, () => child.kill(signal));
 process.exit(await child.exited);
