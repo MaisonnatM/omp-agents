@@ -1,4 +1,4 @@
-/** The left sidebar's roster, as ChatGPT's: the pinned conversations, the projects, then every workspace's conversations in one flat list, last active first, which loads more as you scroll near its end, with the search field Cmd+Shift+F opens. */
+/** The left sidebar's roster, as ChatGPT's: the pinned conversations, the projects, each paired machine's live sessions under its name, then every workspace's conversations in one flat list, last active first, which loads more as you scroll near its end, with the search field Cmd+Shift+F opens. */
 import { IconArchive, IconPencil, IconChevronDownSmall, IconFlag1, IconPin } from "central-icons";
 import { type ReactNode, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { awaitsScheduled, type EndCause, type PastSession, type RosterHost, stopOf, type View } from "../../src/shared/sessions";
@@ -6,17 +6,21 @@ import { SidebarGroup, SidebarGroupLabel, SidebarMenu } from "@/components/ui/si
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger, MenuItem, MenuLinkItem, MenuSeparator } from "@/components/ui/menu";
 import { Tooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
-import { needsYou } from "../attention";
+import { groupAttention, needsYou, ROLLUP_LABELS, type Rollup } from "../attention";
 import type { ProjectPilot } from "../../src/shared/projects";
 import { type Workspace, workspaceName } from "../../src/shared/workspaces";
 import { Select, SelectContent, SelectItem, SelectTrigger } from "@/components/ui/select";
-import { sessionsWaiting } from "../labels";
-import { type ProjectGroup, projectRows, recentRows, rowPlacement, type SidebarSessions } from "../sessions";
+import { age, sessionsWaiting } from "../labels";
+import { type MachineGroup, type ProjectGroup, projectRows, recentRows, rowPlacement, type SidebarSessions } from "../sessions";
+import { Badge } from "@/components/ui/badge";
+import { machineIcon } from "./machine-icon";
+import { StatusDot } from "./status-dot";
+import { useMinute } from "../use-minute";
 import { useShortcuts } from "../shortcuts";
 import { useStoredKeys } from "../stored-state";
 import { CountPill } from "./count-pill";
 import { useDashboardActions, useDashboardStatus } from "./dashboard-context";
-import { HostRow, PastRow } from "./session-row";
+import { HostRow, PastRow, RemoteHostRow } from "./session-row";
 import { activityControl } from "../activity";
 import { hashForProject } from "../routing";
 import { useInlineDraft } from "./projects/detail";
@@ -30,6 +34,56 @@ const COLLAPSED_GROUPS_KEY = "omp-agents.sidebar-collapsed-groups";
 const RECENTS_PAGE = 50;
 /** How far above the list's end its sentinel reaches, so the next page loads before you reach the last row. */
 const LOAD_AHEAD = "h-96";
+
+/** A group's most urgent status as a dot, with its words in a tooltip. */
+function RollupDot({ rollup }: { rollup: Rollup }) {
+	return (
+		<Tooltip content={ROLLUP_LABELS[rollup]} side="right">
+			<span className="flex shrink-0">
+				<StatusDot status={rollup} label={ROLLUP_LABELS[rollup]} />
+			</span>
+		</Tooltip>
+	);
+}
+
+interface MachineFolderProps {
+	group: MachineGroup;
+	open: boolean;
+	onOpenChange: () => void;
+	/** The views the panes show, which mark the row whose session is open. */
+	layout: View[];
+}
+
+/**
+ * A paired machine in the roster: its name over its live sessions, which open here through this computer.
+ * Folded, its label shows the most urgent status of its sessions; offline, an amber badge and how long since they were last heard.
+ */
+function MachineFolder({ group: { machine, hosts }, open, layout, onOpenChange }: MachineFolderProps) {
+	useMinute();
+	const { waiting, rollup } = groupAttention(hosts);
+	const lastSeenAt = machine.lastSeenAt === null ? null : Date.parse(machine.lastSeenAt);
+	return (
+		<SidebarGroup className="py-0" collapsible open={open} onOpenChange={onOpenChange}>
+			<SidebarGroupLabel icon={machineIcon(machine.os)} className="h-7 text-[13px] text-foreground/85 hover:text-foreground">
+				<span className="min-w-0 truncate">{machine.name}</span>
+				{lastSeenAt !== null && (
+					<Tooltip content={`Last seen ${age(lastSeenAt)} ago.`} side="right">
+						<Badge size="compact" color="amber" className="shrink-0" aria-label={`Offline, last seen ${age(lastSeenAt)} ago`}>
+							Offline {age(lastSeenAt, { compact: true })}
+						</Badge>
+					</Tooltip>
+				)}
+				{!open && rollup && <RollupDot rollup={rollup} />}
+				<WaitingPill count={waiting} />
+			</SidebarGroupLabel>
+			<SidebarMenu aria-label={`omp sessions on ${machine.name}`} className="ml-[15px] w-auto gap-px border-l border-border pl-1">
+				{hosts.map(host => (
+					<RemoteHostRow key={host.instanceId} host={host} placement={rowPlacement(layout, host.sessionId)} />
+				))}
+			</SidebarMenu>
+		</SidebarGroup>
+	);
+}
 
 /** A count after a label, with its words for a screen reader; nothing at zero. */
 function WaitingPill({ count }: { count: number }) {
@@ -163,6 +217,8 @@ interface RosterProps {
 	pinnedIds: ReadonlySet<string>;
 	/** The live sessions of `lists` outside Pinned, newest started first. */
 	live: RosterHost[];
+	/** The paired machines' live sessions, each machine's in its own folder before the conversations list. */
+	machines: MachineGroup[];
 	/** What the search field holds; it narrows `lists`. */
 	query: string;
 	onQuery: (query: string) => void;
@@ -271,7 +327,7 @@ function LoadMore({ onNear, loaded }: { onNear: () => void; loaded: number }) {
  * flat list, last active first whether omp runs them or not, those waiting on a scheduled check included, and a routine's
  * session only while it waits on your review.
  */
-export function Roster({ lists, projects, pinnedIds, live, query, onQuery, onTogglePin, open, projectOpen, routineSessionIds, workspaces, workspace, onWorkspace }: RosterProps) {
+export function Roster({ lists, projects, pinnedIds, live, machines, query, onQuery, onTogglePin, open, projectOpen, routineSessionIds, workspaces, workspace, onWorkspace }: RosterProps) {
 	const showWorkspace = workspace === null;
 	const [seen] = useSeenProjects();
 	const [collapsed, toggleGroup] = useStoredKeys(COLLAPSED_GROUPS_KEY);
@@ -334,6 +390,11 @@ export function Roster({ lists, projects, pinnedIds, live, query, onQuery, onTog
 			<WorkspaceFilter workspaces={workspaces} workspace={workspace} onWorkspace={onWorkspace} />
 			<PinnedGroup pinned={pinned} open={open} showWorkspace={showWorkspace} onTogglePin={onTogglePin} />
 			{shownProjects.length > 0 && <SidebarGroup className="gap-1 py-0">{shownProjects.map(projectFolder)}</SidebarGroup>}
+			{!filtering &&
+				machines.map(group => {
+					const key = `machine:${group.machine.id}`;
+					return <MachineFolder key={key} group={group} open={!collapsed.has(key)} layout={open} onOpenChange={() => toggleGroup(key)} />;
+				})}
 			<SidebarGroup className="gap-1 pt-2">
 				{searchShown && (
 					<SidebarSearch
