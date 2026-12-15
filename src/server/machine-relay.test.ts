@@ -124,7 +124,7 @@ function fakeRemote(build = BUILD) {
 					else answer();
 					return;
 				}
-				if (typeof frame.ack === "number") ws.send(JSON.stringify({ t: "done", ack: frame.ack, error: frame.t === "end" ? "Cannot end it" : undefined }));
+				if (typeof frame.ack === "number") ws.send(JSON.stringify({ t: "done", ack: frame.ack, error: frame.t === "end" && frame.instanceId === "one" ? "Cannot end it" : undefined }));
 			},
 		},
 	});
@@ -271,6 +271,20 @@ test("a tool's message reaches a machine's running session bare, resumes there o
 	expect(remote.received.find(frame => frame.t === "start")).toMatchObject({ kind: "resume", sessionId: "session-one", machine: null });
 	expect(remote.received.filter(frame => frame.t === "prompt").at(-1)).toMatchObject({ view: { instanceId: "new-1" }, text: "again", delivery: "steer" });
 	expect(await relay.promptOn("local-session", "hi", "followUp")).toBeNull();
+});
+
+test("a tool's end reaches the machine that runs the session, bare, and leaves this computer's sessions alone", async () => {
+	const remote = fakeRemote();
+	const { machines, relay } = setup(remote.url);
+	await until(() => machines.link("studio")?.refusal() === null);
+	remote.roster(row("two"));
+	await until(() => machines.hosts().length === 1);
+	expect(await relay.endOn("session-two")).toBe("Studio");
+	expect(remote.received.find(frame => frame.t === "end")).toMatchObject({ instanceId: "two" });
+	expect(await relay.endOn("local-session")).toBeNull();
+	remote.server.stop(true);
+	await until(() => machines.link("studio")?.refusal() !== null);
+	await expect(relay.endOn(remoteId("studio", "two"))).rejects.toThrow("Studio is offline, so session session-two there cannot be ended now");
 });
 
 test("a machine that went offline or runs another build refuses a tool's start and message, saying so", async () => {

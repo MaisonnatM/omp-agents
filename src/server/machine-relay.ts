@@ -345,6 +345,21 @@ export class MachineRelay {
 		return { sessionId, machine: link.machine.name };
 	}
 
+	/**
+	 * Ends session `session`, an omp session id or a prefixed instance id, on the machine that runs it, as **End session**
+	 * does there; that machine's name, or `null` when no machine runs it. Throws why when the machine cannot take the end.
+	 */
+	async endOn(session: string): Promise<string | null> {
+		const row = this.links.hosts().find(host => host.sessionId === session || host.instanceId === session);
+		const remote = row && splitRemoteId(row.instanceId);
+		const link = remote && this.links.link(remote.machineId);
+		if (!row || !link) return null;
+		const refusal = link.refusal();
+		if (refusal !== null) throw new Error(`${refusal}, so session ${row.sessionId} there cannot be ended now`);
+		await link.request({ t: "end", instanceId: remote.instanceId });
+		return link.machine.name;
+	}
+
 	async #start(msg: StartMsg, machineId: string, answer: (result: StartResult) => void, waitMs: number): Promise<void> {
 		const link = this.links.link(machineId);
 		if (!link) throw new Error(MACHINE_GONE);
