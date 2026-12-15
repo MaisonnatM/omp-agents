@@ -4,6 +4,7 @@ Each update to omp-agents adds a few lines here, newest first, in everyday words
 The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-12-15
+- Long sessions open faster: a session with a lot of history now shows and settles in about two thirds of the time it took.
 - A session can now also end a session it started on another computer in Settings › Machines, and says why when that computer is offline.
 - Settings › Machines now shows each paired computer's system, its omp version and which tools such as git, gh, bun or node it has, with the command that installs each missing one.
 - Each paired computer now shows a Mac, Windows or Linux icon in the sidebar, the session header, the machine picker and Settings › Machines.
