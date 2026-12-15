@@ -127,29 +127,63 @@ type Limits = { silenceMs: number; totalMs: number };
 const HEAVY_SCRIPT = join(homedir(), ".omp", "agent", "scripts", "heavy.py");
 
 /**
+ * The Python interpreter's command. Windows' python.org installers ship no `python3`, and the `python3.exe` Windows puts
+ * on the path without them only offers the Microsoft Store and exits, so there it is `python`.
+ */
+export const PYTHON = process.platform === "win32" ? "python" : "python3";
+
+/**
+ * Python that defines `flock(file, op)` and its `LOCK_SH`, `LOCK_EX`, `LOCK_NB`, and `LOCK_UN`: fcntl's, or on Windows,
+ * which has no fcntl, the same shared and exclusive locks through LockFileEx on the file's first byte, which Windows
+ * also frees however the process ends. A lock that `LOCK_NB` cannot take raises BlockingIOError on both.
+ */
+export const FLOCK_PY = [
+	"import os, sys",
+	"if os.name == 'nt':",
+	"    import ctypes, msvcrt",
+	"    from ctypes import wintypes",
+	"    LOCK_SH, LOCK_NB, LOCK_EX, LOCK_UN = 0, 1, 2, 8",
+	"    kernel32 = ctypes.WinDLL('kernel32', use_last_error=True)",
+	"    class OVERLAPPED(ctypes.Structure):",
+	"        _fields_ = [('Internal', ctypes.c_void_p), ('InternalHigh', ctypes.c_void_p), ('Offset', wintypes.DWORD), ('OffsetHigh', wintypes.DWORD), ('hEvent', wintypes.HANDLE)]",
+	"    def flock(file, op):",
+	"        handle, overlapped = wintypes.HANDLE(msvcrt.get_osfhandle(file.fileno())), OVERLAPPED()",
+	"        if op == LOCK_UN:",
+	"            done = kernel32.UnlockFileEx(handle, 0, 1, 0, ctypes.byref(overlapped))",
+	"        else:",
+	"            done = kernel32.LockFileEx(handle, op, 0, 1, 0, ctypes.byref(overlapped))",
+	"        if not done:",
+	"            error = ctypes.get_last_error()",
+	"            raise BlockingIOError() if error == 33 else ctypes.WinError(error)",
+	"else:",
+	"    from fcntl import LOCK_EX, LOCK_NB, LOCK_SH, LOCK_UN, flock",
+].join("\n");
+
+/**
  * Python that waits for an flock on the file `argv[1]`, prints `held` once it holds it, or `waited` when another holder
  * made it wait first, and holds it until its stdin closes. With `argv[3]` set to `1` it is a priority waiter: it holds
  * a shared flock on the gate file `argv[2]` while it waits. Any other waiter that takes the lock while the gate is held
  * gives the lock back and waits again. The kernel frees both flocks however a holder ends.
  */
 const QUEUE_LOCK = [
-	"import fcntl, sys, time",
+	FLOCK_PY,
+	"import time",
 	"lock, gate, priority = open(sys.argv[1], 'a'), open(sys.argv[2], 'a'), sys.argv[3] == '1'",
 	"if priority:",
-	"    fcntl.flock(gate, fcntl.LOCK_SH)",
+	"    flock(gate, LOCK_SH)",
 	"waited = False",
 	"while True:",
 	"    try:",
-	"        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)",
+	"        flock(lock, LOCK_EX | LOCK_NB)",
 	"    except BlockingIOError:",
 	"        waited = True",
-	"        fcntl.flock(lock, fcntl.LOCK_EX)",
+	"        flock(lock, LOCK_EX)",
 	"    if priority:",
 	"        break",
 	"    try:",
-	"        fcntl.flock(gate, fcntl.LOCK_EX | fcntl.LOCK_NB)",
+	"        flock(gate, LOCK_EX | LOCK_NB)",
 	"    except BlockingIOError:",
-	"        fcntl.flock(lock, fcntl.LOCK_UN)",
+	"        flock(lock, LOCK_UN)",
 	"        waited = True",
 	"        time.sleep(0.2)",
 	"        continue",
@@ -160,13 +194,13 @@ const QUEUE_LOCK = [
 ].join("\n");
 
 /**
- * Runs `python3 args`, a holder that prints a line once it holds its flock and keeps it until its stdin closes, and
+ * Runs `python args`, a holder that prints a line once it holds its flock and keeps it until its stdin closes, and
  * resolves with its release and that line once it holds it, or at once, holding nothing and saying nothing, when it
  * cannot run. The kernel frees the flock however the holder ends.
  */
 function hold(args: string[], env: NodeJS.ProcessEnv, signal?: AbortSignal): Promise<{ release: () => void; said: string }> {
 	const { promise, resolve } = Promise.withResolvers<{ release: () => void; said: string }>();
-	const holder = spawn(program("python3", env), args, { env, stdio: ["pipe", "pipe", "ignore"] });
+	const holder = spawn(program(PYTHON, env), args, { env, stdio: ["pipe", "pipe", "ignore"] });
 	const release = () => {
 		signal?.removeEventListener("abort", release);
 		holder.stdin.end();
@@ -221,7 +255,10 @@ export function program(file: string, env: NodeJS.ProcessEnv, platform: NodeJS.P
 	return sh && existsSync(sh) ? sh : file;
 }
 
-/** Runs `file args` in its own process group, keeping the output's tail; `limits` stops it, and the whole group, when it falls silent or runs too long. */
+/**
+ * Runs `file args` in its own process group, keeping the output's tail; `limits` stops it, and the whole group, when it
+ * falls silent or runs too long. Windows has no process groups, so there `taskkill /T` stops the process's whole tree.
+ */
 function run(file: string, args: string[], cwd: string, env: NodeJS.ProcessEnv, limits?: Limits, signal?: AbortSignal): Promise<Run> {
 	return new Promise(done => {
 		const child = spawn(program(file, env), args, { cwd, env, detached: true, stdio: ["ignore", "pipe", "pipe"] });
@@ -237,6 +274,10 @@ function run(file: string, args: string[], cwd: string, env: NodeJS.ProcessEnv, 
 		let stopped: string | undefined;
 		const stop = (why: string) => {
 			stopped ??= why;
+			if (process.platform === "win32") {
+				spawn("taskkill", ["/T", "/F", "/PID", String(child.pid)], { stdio: "ignore", windowsHide: true }).on("error", () => {});
+				return;
+			}
 			try {
 				process.kill(-child.pid!, "SIGKILL");
 			} catch {

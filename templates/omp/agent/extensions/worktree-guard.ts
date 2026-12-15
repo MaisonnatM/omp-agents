@@ -16,6 +16,13 @@ import { existsSync, readFileSync, renameSync, rmSync, statSync, writeFileSync }
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import type { BashToolResultEvent, ExtensionAPI, ExtensionContext } from "@oh-my-pi/pi-coding-agent";
 import { expandLiterals, located, positionals, within } from "./shell/commands";
+import { startedAt } from "./shell/winproc";
+
+const WINDOWS = process.platform === "win32";
+/** A path git printed, in the form `resolve` gives: on Windows git writes `C:/x`, where every path it is compared with is `C:\x`. */
+const native = (path: string) => (WINDOWS ? resolve(path) : path);
+/** A `read` path's `:N-M` line range; on Windows a drive's `C:\` starts none. */
+const RANGE = WINDOWS ? /:[^/\\]*$/ : /:[^/]*$/;
 
 /** What a command does to the checkout it runs in: `switch` moves HEAD to a named branch or commit. */
 type Effect = "read" | "switch" | "write";
@@ -50,7 +57,7 @@ const UNFINISHED = ["MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD", "rebase-mer
 
 interface Claim {
 	pid: number;
-	/** `ps -o lstart=` of the pid, so a reused pid reads as another process. */
+	/** `ps -o lstart=` of the pid, or its creation time on Windows, so a reused pid reads as another process. */
 	started: string;
 	/** The session that took the claim, named in block reasons. */
 	session: string;
@@ -77,6 +84,7 @@ function family(): Family {
 }
 
 function startOf(pid: number): string {
+	if (WINDOWS) return startedAt(pid);
 	try {
 		return execFileSync("ps", ["-o", "lstart=", "-p", String(pid)], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
 	} catch {
@@ -126,7 +134,7 @@ function placeOf(dir: string): Place | null {
 		places.delete(dir);
 		return null;
 	}
-	const place = { gitDir, commonDir, top };
+	const place = { gitDir: native(gitDir), commonDir: native(commonDir), top: native(top) };
 	places.set(dir, { at: Date.now(), place });
 	return place;
 }
@@ -318,7 +326,7 @@ function wrongTree(path: string, c: Checkout, tool: string): string | undefined 
 	// A linked worktree's git dir is `<main git dir>/worktrees/<name>`, and its `gitdir` file names `<worktree>/.git`.
 	const worktree = [...family().expected.keys()].find(gitDir => dirname(dirname(gitDir)) === c.gitDir && existsSync(join(gitDir, "gitdir")));
 	if (!worktree) return undefined;
-	const top = dirname(readFileSync(join(worktree, "gitdir"), "utf8").trim());
+	const top = dirname(native(readFileSync(join(worktree, "gitdir"), "utf8").trim()));
 	return [
 		`This ${tool} of the relative path ${path} opens ${c.top}, the main checkout, but this session works in the worktree ${top}.`,
 		`The main checkout's copy is not your branch's. Retry with the absolute path ${join(top, path)}, or an absolute path into the main checkout when you mean it.`,
@@ -342,7 +350,7 @@ export default function worktreeGuard(pi: ExtensionAPI) {
 			for (const path of event.toolName === "read" ? targets({ path: input.path }) : targets(input)) {
 				const file = resolve(ctx.cwd, path.replace(/^~(?=\/)/, process.env.HOME ?? "~"));
 				const c = checkoutAt(file);
-				const misplaced = c && wrongTree(path.replace(/:[^/]*$/, ""), c, event.toolName);
+				const misplaced = c && wrongTree(path.replace(RANGE, ""), c, event.toolName);
 				if (misplaced) return { block: true, reason: misplaced };
 				if (event.toolName === "read") continue;
 				// `git check-ignore` names an ignored path and stays silent for any other, including a tracked file an ignore rule matches.

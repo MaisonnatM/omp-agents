@@ -15,6 +15,20 @@ afterEach(() => {
 	for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
 
+// Windows lets an account make symlinks only with Developer Mode or admin rights; without them no path can reach a checkout through one.
+const symlinks = (() => {
+	const probe = mkdtempSync(join(tmpdir(), "omp-symlink-probe-"));
+	try {
+		symlinkSync(join(probe, "target"), join(probe, "link"));
+		return true;
+	} catch (error) {
+		if ((error as NodeJS.ErrnoException).code === "EPERM") return false;
+		throw error;
+	} finally {
+		rmSync(probe, { recursive: true, force: true });
+	}
+})();
+
 const IDENTITY = { GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t" };
 const git = (cwd: string, ...args: string[]): Promise<string> => runChecked(["git", ...args], { cwd, env: IDENTITY });
 
@@ -391,7 +405,7 @@ describe("worktree removal", () => {
 		expect(existsSync(other)).toBe(true);
 	});
 
-	test("canonical child directories deduplicate one actor's paths while keeping every named actor and path in use", async () => {
+	test.if(symlinks)("canonical child directories deduplicate one actor's paths while keeping every named actor and path in use", async () => {
 		const { parent, main } = await repo();
 		const path = await linked(parent, main);
 		const inside = join(path, "src", "nested");
@@ -464,7 +478,7 @@ describe("worktree removal", () => {
 		expect(await trees.inUse()).toEqual([other, first.main]);
 	});
 
-	test("a scope whose repository cannot be resolved protects checkouts in every repository", async () => {
+	test.if(symlinks)("a scope whose repository cannot be resolved protects checkouts in every repository", async () => {
 		const first = await repo();
 		const second = await repo();
 		const path = await linked(first.parent, first.main);

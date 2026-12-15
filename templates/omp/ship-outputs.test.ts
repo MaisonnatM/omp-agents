@@ -73,7 +73,7 @@ const github = (open: object[], changed = ["src/a.ts"]): Exec => (command, args)
 	if (command === "git" && args[0] === "branch") return { code: 0, stdout: "feat\n", stderr: "" };
 	if (command === "git" && args[0] === "merge-base") return { code: 0, stdout: "base0\n", stderr: "" };
 	if (command === "git" && args.includes("diff")) return { code: 0, stdout: changed.map(path => `${path}\n`).join(""), stderr: "" };
-	if (basename(command) === "gh" && args[0] === "pr" && args[1] === "list") return { code: 0, stdout: JSON.stringify(open), stderr: "" };
+	if (basename(command, ".exe") === "gh" && args[0] === "pr" && args[1] === "list") return { code: 0, stdout: JSON.stringify(open), stderr: "" };
 	return { code: 1, stdout: "", stderr: "offline" };
 };
 

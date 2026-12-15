@@ -4,12 +4,15 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { bypass } from "./agent/extensions/land/gate";
-import { holdLandingQueue, land, program, describe as report } from "./agent/extensions/land/lander";
+import { FLOCK_PY, holdLandingQueue, PYTHON, land, program, describe as report } from "./agent/extensions/land/lander";
 
 const dirs: string[] = [];
 afterAll(() => {
 	for (const dir of dirs) rmSync(dir, { recursive: true, force: true });
 });
+
+/** `path` quoted for a shell command, so a Windows path keeps its backslashes. */
+const quote = (path: string) => `'${path}'`;
 
 const git = (dir: string, ...args: string[]) => execFileSync("git", ["-C", dir, ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
 
@@ -90,8 +93,8 @@ describe("land", () => {
 	function fakeBun(root: string, output: string, alone: number) {
 		const log = join(root, "runs.log");
 		writeFileSync(join(root, "output.txt"), output);
-		writeFileSync(join(root, "bun.sh"), `if [ $# -eq 0 ]; then echo whole >> ${log}; cat ${join(root, "output.txt")}; exit 1; fi\necho "$1" >> ${log}; exit ${alone}\n`);
-		return { command: `sh ${join(root, "bun.sh")}`, runs: () => readFileSync(log, "utf8").trim().split("\n") };
+		writeFileSync(join(root, "bun.sh"), `if [ $# -eq 0 ]; then echo whole >> ${quote(log)}; cat ${quote(join(root, "output.txt"))}; exit 1; fi\necho "$1" >> ${quote(log)}; exit ${alone}\n`);
+		return { command: `sh ${quote(join(root, "bun.sh"))}`, runs: () => readFileSync(log, "utf8").trim().split("\n") };
 	}
 	const timedOut = "slow.test.ts:\n(fail) waits [20001.00ms]\n  ^ this test timed out after 20000ms.\n\n";
 	const summary = (fails: number) => ` 10 pass\n ${fails} fail\nRan ${10 + fails} tests across 3 files. [21.00s]\n`;
@@ -170,7 +173,8 @@ describe("land", () => {
 		const other = join(root, "other");
 		const mark = join(root, "raced");
 		const r = repo({ checks: ["true"] });
-		const check = `[ -f ${mark} ] || { touch ${mark}; git clone -q ${r.remote} ${other} && git -C ${other} -c user.name=t -c user.email=t@t commit -q --allow-empty -m other && git -C ${other} push -q origin HEAD:main; }`;
+		const [m, o] = [quote(mark), quote(other)];
+		const check = `[ -f ${m} ] || { touch ${m}; git clone -q ${quote(r.remote)} ${o} && git -C ${o} -c user.name=t -c user.email=t@t commit -q --allow-empty -m other && git -C ${o} push -q origin HEAD:main; }`;
 		writeFileSync(join(r.feature, ".omp/land.json"), JSON.stringify({ checks: [check] }));
 		git(r.feature, "commit", "-qam", "race check");
 		const result = await land({ cwd: r.feature, divergence: "None", entries: [] });
@@ -184,7 +188,7 @@ describe("land", () => {
 		const root = mkdtempSync(join(tmpdir(), "land-queue-"));
 		dirs.push(root);
 		const order = join(root, "order");
-		const r = repo({ checks: [`echo start >> ${order}; sleep 0.5; echo end >> ${order}`], queue: true });
+		const r = repo({ checks: [`echo start >> ${quote(order)}; sleep 0.5; echo end >> ${quote(order)}`], queue: true });
 		const second = join(r.root, "second");
 		git(r.clone, "worktree", "add", "-q", "-b", "second", second, "main");
 		writeFileSync(join(second, "c.txt"), "second\n");
@@ -231,9 +235,9 @@ describe("land", () => {
 		const priority = holdLandingQueue(r.clone, { priority: true }).then(held => (order.push("priority"), held));
 		// The gate is taken by a separate python process, which signals nothing this side can await, so poll until an
 		// exclusive flock on it fails.
-		const probe = "import fcntl, sys\ntry:\n    fcntl.flock(open(sys.argv[1], 'a'), fcntl.LOCK_EX | fcntl.LOCK_NB)\nexcept BlockingIOError:\n    sys.exit(1)";
+		const probe = `${FLOCK_PY}\ntry:\n    flock(open(sys.argv[1], 'a'), LOCK_EX | LOCK_NB)\nexcept BlockingIOError:\n    sys.exit(1)`;
 		const until = Date.now() + 10_000;
-		while (spawnSync("python3", ["-c", probe, gate]).status !== 1) {
+		while (spawnSync(PYTHON, ["-c", probe, gate]).status !== 1) {
 			if (Date.now() > until) throw new Error("the priority landing never took the queue's gate");
 			await Bun.sleep(20);
 		}

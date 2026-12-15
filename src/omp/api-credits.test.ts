@@ -1,9 +1,24 @@
+import { mkdtempSync, rmSync, symlinkSync } from "node:fs";
 import { lstat, mkdtemp, readFile, stat, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, test } from "bun:test";
 import { addApiCreditsProvider, apiCreditsEntry, removeApiCreditsProvider, settleApiCredits } from "./api-credits";
 import type { AuthStorage, StoredCredential } from "./module-types/models";
+
+/** Whether this computer lets a test make a symlink: Windows refuses one without Developer Mode. */
+const canSymlink = (() => {
+	const probe = mkdtempSync(join(tmpdir(), "api-credits-symlink-"));
+	try {
+		symlinkSync(join(probe, "target"), join(probe, "link"));
+		return true;
+	} catch (err) {
+		if ((err as NodeJS.ErrnoException).code === "EPERM") return false;
+		throw err;
+	} finally {
+		rmSync(probe, { recursive: true, force: true });
+	}
+})();
 
 function store(rows: StoredCredential[]) {
 	let next = rows.reduce((max, row) => Math.max(max, row.id), 0);
@@ -73,7 +88,7 @@ describe("API credits models.yml entry", () => {
 		expect(Bun.YAML.parse(await readFile(path, "utf8"))).toEqual({ providers: null, equivalence: { overrides: { a: "b" } } });
 	});
 
-	test("an existing models.yml keeps its permissions and stays a symlink to the file it points at", async () => {
+	test.skipIf(!canSymlink)("an existing models.yml keeps its permissions and stays a symlink to the file it points at", async () => {
 		const root = await dir();
 		const link = join(root, "models.yml");
 		const real = join(await dir(), "models.yml");
