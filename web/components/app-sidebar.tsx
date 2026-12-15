@@ -48,7 +48,7 @@ interface AppSidebarProps {
  * The nodes it hands down are memoized, so a roster message that changes nothing the sidebar shows leaves it alone.
  */
 export const AppSidebar = memo(function AppSidebar({
-	sessions: { lists, projects, pinned, live, machines, query, setQuery, togglePin },
+	sessions: { lists, projects, pinned, live, machines, archived, query, setQuery, togglePin },
 	page,
 	panes,
 	row,
@@ -98,6 +98,7 @@ export const AppSidebar = memo(function AppSidebar({
 					pinnedIds={pinned}
 					live={live}
 					machines={machines}
+					archived={archived}
 					query={query}
 					onQuery={setQuery}
 					onTogglePin={togglePin}

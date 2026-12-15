@@ -4,6 +4,7 @@ Each update to omp-agents adds a few lines here, newest first, in everyday words
 The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-12-15
+- Archived conversations now have their own Archived section at the bottom of the sidebar, folded at first; a search looks through it too.
 - Long sessions open a little faster again: the open work and thought blocks in a conversation no longer slow its first display.
 - Long sessions open faster: a session with a lot of history now shows and settles in about two thirds of the time it took.
 - Clicking Today, Yesterday, Previous 7 days or Older in the sidebar now folds that group's conversations, and clicking it again opens it; the sidebar remembers which ones you folded.
