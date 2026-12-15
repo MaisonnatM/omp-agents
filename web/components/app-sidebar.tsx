@@ -64,11 +64,11 @@ export const AppSidebar = memo(function AppSidebar({
 	return (
 		<div className="flex min-h-0 flex-1 flex-col">
 			<div className="flex h-(--window-header-height) shrink-0 items-center justify-end pr-2 select-none [-webkit-app-region:drag] *:[-webkit-app-region:no-drag]">
-				<h1 className="sr-only">omp sessions</h1>
+				<h1 className="sr-only">omp conversations</h1>
 				{/* The sidebar's toggle rides over this corner, from `DashboardSidebar`, so it can glide to the strip a hidden sidebar leaves. */}
 				<span aria-hidden className="size-7 shrink-0" />
 			</div>
-			<div className="mx-2 flex h-8 shrink-0 items-center gap-1.5 pr-1 pl-2">
+			<div className="mx-2 flex h-8 shrink-0 items-center gap-1.5 pr-2 pl-2">
 				<AppMark className="size-4 shrink-0" />
 				<span aria-hidden className="text-[15px] font-medium tracking-tight">omp</span>
 				<NotificationsBell notices={notices} unread={unreadNotices} open={noticesOpen} onOpenChange={onNoticesOpen} />

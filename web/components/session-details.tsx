@@ -309,7 +309,7 @@ export function SessionDetails({ view, sessionId, working, cwd, hosts, host, las
 			: []),
 		...sessionWorkTabs(work),
 	];
-	return <DetailsSidebarFrame label="Session details" storageKey={TAB_KEY} defaultTab="overview" cwd={cwd} tabs={tabs} menuSections={query => sessionMenuSections(links, query)} />;
+	return <DetailsSidebarFrame label="Conversation details" storageKey={TAB_KEY} defaultTab="overview" cwd={cwd} tabs={tabs} menuSections={query => sessionMenuSections(links, query)} />;
 }
 
 /** The **Overview** tab: the session's to-dos, changes, and subagents, which `links` opens, or `null` to list them without links. */

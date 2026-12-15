@@ -121,6 +121,14 @@ export function SidebarNav({ tabs, current, counts, list, onTab, settingsRoute }
 			)}
 			<SidebarGroup className="py-1">
 				<SidebarMenu className="gap-px">
+					{/* The rows open above More, so the toggle stays under the pointer and a second click folds them again. */}
+					{moreOpen && (
+						<>
+							{tabs.includes("inbox") && tabRow("inbox")}
+							{coreTabs.map(tabRow)}
+							{moduleTabs.length > 0 && <ModulesRow tabs={moduleTabs} current={current} onTab={onTab} />}
+						</>
+					)}
 					<SidebarMenuItem>
 						<SidebarMenuButton
 							size="short"
@@ -131,7 +139,7 @@ export function SidebarNav({ tabs, current, counts, list, onTab, settingsRoute }
 							onClick={() => setMoreOpen(!moreOpen)}
 						>
 							More
-							{(moreOpen || waiting === 0) && <IconChevronRightSmall aria-hidden className={cn("ml-auto size-4 text-muted-foreground transition-transform", moreOpen && "rotate-90")} />}
+							{(moreOpen || waiting === 0) && <IconChevronRightSmall aria-hidden className={cn("ml-auto size-4 text-muted-foreground transition-transform", moreOpen && "-rotate-90")} />}
 						</SidebarMenuButton>
 						{!moreOpen && waiting > 0 && (
 							<SidebarMenuBadge aria-hidden>
@@ -139,13 +147,6 @@ export function SidebarNav({ tabs, current, counts, list, onTab, settingsRoute }
 							</SidebarMenuBadge>
 						)}
 					</SidebarMenuItem>
-					{moreOpen && (
-						<>
-							{tabs.includes("inbox") && tabRow("inbox")}
-							{coreTabs.map(tabRow)}
-							{moduleTabs.length > 0 && <ModulesRow tabs={moduleTabs} current={current} onTab={onTab} />}
-						</>
-					)}
 				</SidebarMenu>
 			</SidebarGroup>
 			<SidebarGroup className="pt-0 pb-2">
@@ -163,7 +164,7 @@ function ModulesRow({ tabs, current, onTab }: { tabs: readonly SidebarTab[]; cur
 	const active = tabs.find(tab => tab === current);
 	return (
 		<SidebarMenuItem>
-			<Popover open={open} onOpenChange={setOpen} openOnHover delay={0} closeDelay={120}>
+			<Popover open={open} onOpenChange={setOpen} openOnHover delay={300} closeDelay={200}>
 				<PopoverTrigger render={<SidebarMenuButton size="short" icon={IconBlocks} isActive={active !== undefined} aria-label={active ? `Modules, ${TAB_ROWS[active].label} open` : undefined} />}>
 					Modules
 				</PopoverTrigger>
@@ -214,8 +215,8 @@ export function NotificationsBell({ notices, unread, open, onOpenChange }: Notif
 				}
 			>
 				<IconBell />
-				{/* The badge's bottom-left corner sits just inside the icon's top-right corner, so it covers a corner of the bell and a longer count grows outward. */}
-				{unread > 0 && <CountPill count={unread} className="absolute top-[-1px] left-[17px] min-w-3.5 bg-foreground px-[3px] text-[9px] leading-3.5 text-background ring-2 ring-sidebar" />}
+				{/* Placed from the icon's box, which the button's content wraps: the badge's right edge meets the button's, its top the button's, so it covers only the bell's top-right corner and a longer count grows toward the bell rather than past the sidebar. */}
+				{unread > 0 && <CountPill count={unread} className="absolute -top-[7px] -right-[7px] h-3 min-w-3 bg-foreground px-[3px] text-[9px] leading-3 text-background ring-2 ring-sidebar" />}
 			</PopoverTrigger>
 			<PopoverContent side="right" align="start" sideOffset={20} aria-label="Notifications" className="w-auto p-0">
 				<NotificationsPanel notices={notices} />

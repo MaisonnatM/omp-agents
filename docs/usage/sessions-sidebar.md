@@ -5,7 +5,7 @@
   Its top row, 48 px tall at the default font size as the header's tabs beside it are, holds the button that hides the sidebar; under it a row holds the omp mark and, at its right, the notification bell with the unread count, whose popover lists the notices; see [Notifications](notifications.md).
 - As in ChatGPT and Claude, the sidebar's top holds **New conversation** (Cmd+N), which shows the New conversation draft in the main pane, and **Search** (Cmd+K), which opens the command menu, then **Board** and **Routines**.
 - The other pages sit at the sidebar's foot: the **More** group, which holds **Inbox** with its count, then **Pull requests** and the other tabs in the order Settings › Preferences gives them, and **Modules**, whose popover lists the modules' tabs; **Settings** sits under it.
-  Click **More** to fold or unfold it; it starts folded, the app keeps the choice, and folded it shows the Inbox's count after its name.
+  Click **More** to fold or unfold it; its rows open above it, so **More** stays where you clicked; it starts folded, the app keeps the choice, and folded it shows the Inbox's count at its right.
   A row opens its page, and the open page's row stays highlighted while that page's own list, such as the Sport days or the Settings sections, shows in a column at the page's left.
   Drag the column's right edge to widen or narrow it, or double-click the edge to reset it; every page's list keeps that width in this browser.
   On a phone, where the sidebar floats over the page, that list shows above **More** instead.
@@ -26,7 +26,7 @@
 - The dot before each session shows when it waits on you.
   A working session shows a muted dot, which pulses unless your system reduces motion; blue means a finished turn you have not read, **ready for review**; amber means a question waits for an answer; a session you have read shows none.
   Each row is one line; while a session works, its tooltip and its Board card say what it is doing now: its latest step's stated intent, else the command, file, or search it runs.
-  While a session works, the time at its row's right end counts how long its current turn has run, and its tooltip says **working for** that time; between turns, or for a turn that started before the dashboard last restarted, it shows how long ago the session started.
+  A row shows no time, so its title gets the room; its tooltip starts with the full title and the Workspace's name, then says **working for** how long its current turn has run while it works, when it was last active for a past one, and how long ago a running one started.
   The same dots show wherever a running session is named: on a pull request's sessions, in the command menu, and in a pull request's linked sessions.
   A folded workspace, and each workspace in the **Workspaces** menu, shows one dot for its most urgent session: amber before blue before the working dot; pointing at it says what it means.
   A session waiting on its subagents shows no dot, even when its turn has ended, and its row's tooltip says **waiting on subagents**.

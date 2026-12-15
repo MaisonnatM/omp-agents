@@ -7,7 +7,7 @@ import { Callout } from "./integrations/integration-row";
 export function HomeFooter({ rosterError }: { rosterError: string | null }) {
 	return (
 		<div className="mx-auto flex w-full max-w-conversation flex-col items-center gap-3 px-3">
-			<Button variant="outline" size="compact" className="self-start" render={<a href="#get-started" />}>
+			<Button variant="outline" size="compact" render={<a href="#get-started" />}>
 				Get started
 			</Button>
 			{rosterError && (
