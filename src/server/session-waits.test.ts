@@ -46,6 +46,14 @@ describe("the wait_for_session tool", () => {
 		expect(await call("c1", "build the importer")).toStartWith('"Build the importer" (id s-i2) ended its turn and waits for the user.');
 	});
 
+	test("finds the session by a unique start of its id of at least 8 characters, and lists the sessions an ambiguous one names", async () => {
+		const { call, rows } = setup();
+		rows(host("i1", "working"), fromPartial<RosterHost>({ ...host("i2", "idle"), sessionId: "abcdefgh-1" }), fromPartial<RosterHost>({ ...host("i3", "working"), sessionId: "abcdefgh-2" }));
+		expect(await call("c1", "abcdefgh-1")).toStartWith('"Session i2" (id abcdefgh-1) ended its turn');
+		expect(call("c3", "abcdefgh")).rejects.toThrow(/2 running sessions have an id starting with "abcdefgh".*\n- abcdefgh-1: .*\n- abcdefgh-2: /);
+		expect(call("c4", "abcdefg")).rejects.toThrow(/No running session/);
+	});
+
 	test("answers when the session asks the user a question, with the question", async () => {
 		const { call, rows } = setup();
 		const wait = call("c1", "s-i2");

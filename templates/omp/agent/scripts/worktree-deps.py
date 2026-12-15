@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """Prepare a new git worktree's dependencies from its main checkout, cheaply on APFS.
 
-Usage: worktree-deps.py [WORKTREE]    (default: the worktree holding the current directory)
+Usage: worktree-deps.py add REPO BRANCH PATH BASE    (create the worktree, then prepare it)
+       worktree-deps.py [WORKTREE]                   (default: the worktree holding the current directory)
 
-Create the worktree with `git -c core.hooksPath=/dev/null worktree add ...` first, so a post-checkout hook, such as
-yampa's, does not run a full install before this script.
+`add` runs `git worktree add -b BRANCH PATH BASE` in REPO with its hooks skipped, so a post-checkout hook, such as
+yampa's, does not run a full install before this script prepares the worktree.
 
 - Each JavaScript project the main checkout has installed (a tracked lockfile with node_modules beside it): clone the
   main checkout's node_modules copy-on-write and run the package manager's install, which changes only the packages
@@ -84,8 +85,19 @@ def node_install(project: Path, lockfile: str, reconcile: bool) -> None:
     run(FROZEN_INSTALL[lockfile], project)
 
 
+def add(repo: str, branch: str, path: str, base: str) -> None:
+    run(["git", "-c", "core.hooksPath=/dev/null", "worktree", "add", "-b", branch, path, base], Path(repo).expanduser())
+
+
 def main() -> None:
-    wt = Path(git(Path(sys.argv[1] if len(sys.argv) > 1 else "."), "rev-parse", "--show-toplevel"))
+    target = sys.argv[1] if len(sys.argv) > 1 else "."
+    if target == "add":
+        if len(sys.argv) != 6:
+            log("usage: worktree-deps.py add REPO BRANCH PATH BASE")
+            sys.exit(2)
+        add(*sys.argv[2:6])
+        target = str(Path(sys.argv[2]).expanduser() / Path(sys.argv[4]).expanduser())
+    wt = Path(git(Path(target), "rev-parse", "--show-toplevel"))
     checkout = Path(git(wt, "rev-parse", "--path-format=absolute", "--git-common-dir")).parent
     if wt == checkout:
         log(f"{wt} is the main checkout, not a linked worktree")

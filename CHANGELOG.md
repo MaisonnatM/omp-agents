@@ -10,6 +10,15 @@ The dashboard shows the same lines in Settings › What's new.
 - In a session's Overview tab, a section's "2 failed" or "1 running" now matches the small type of the Files line counts, and hovering anywhere on a section's header lights the whole row.
 
 ## 2026-12-14
+- Landing now waits, up to 10 minutes, for a busy computer to calm down before running its checks, and a check that ran out of time runs again only once the load has fallen.
+- omp-agents landings on one computer now wait in line instead of racing each other to push.
+- New pr-thread-reply.py replies to and resolves PR review threads, one at a time or in batches, without shell quoting; ship's live stage uses it.
+- Ship now splits a change spanning unrelated areas into one draft PR per slice.
+- Editing a PR description no longer fails when only its review boxes changed in between; the edit applies to the fresh description while its anchor still matches.
+- The bash guard's dashboard-token block now points to browse.ts --dashboard and dashboard-api.sh, and an in-place sed or perl loop over two or more listed files is allowed.
+- worktree-deps.py add <repo> <branch> <path> <base> creates a worktree and prepares its dependencies in one step; the worktree guard suggests it.
+- On Apprentissage, a confidence like 3.5 is rounded to the nearest whole number from 1 to 5 instead of refused.
+- delete_routine with an empty id lists the Workspace's routines without an error, and wait_for_session takes the start of a session id (8 characters or more).
 - A long list of queued messages above the message box now scrolls on its own instead of pushing the page down.
 - When the omp agents app is already open, a dashboard address opened in your browser now opens in a new app window.
 - Right-click a workspace in the sidebar to start a session there, show only that workspace, open its settings, or copy its path; right-click a project to open, rename, or archive it.
