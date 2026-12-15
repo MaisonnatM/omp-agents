@@ -78,11 +78,11 @@ export interface Dashboard {
 	resize: (axis: SplitAxis, ratio: number) => void;
 	/** Show `page` over the panes, as a new history entry. */
 	navigate: (page: Page) => void;
-	/** What the New session dialog shows, `null` while it is closed. */
+	/** What the New conversation dialog shows, `null` while it is closed. */
 	newSession: NewSessionTarget | null;
-	/** Open the New session dialog on `at`, else in the default directory and no project, clearing a failed start's error; its text stays as it was. */
+	/** Open the New conversation dialog on `at`, else in the default directory and no project, clearing a failed start's error; its text stays as it was. */
 	openNewSession: (at?: Partial<Omit<NewSessionTarget, "failed">>) => void;
-	/** Close the New session dialog, keeping its text. */
+	/** Close the New conversation dialog, keeping its text. */
 	closeNewSession: () => void;
 	/** Forget the error of a failed start of `kind`. */
 	dismissStart: (kind: StartKind) => void;
@@ -90,7 +90,7 @@ export interface Dashboard {
 	 * Start a session; it opens in the focused pane once ready, and a resumed one in the pane of the past session it
 	 * continues. A quick action's session runs in the background, and the page stays where it is. A **Resume all** shows
 	 * each session it resumes live in the pane that shows it. A new session shows as a loading toast while omp starts, and
-	 * when it fails to start, the New session dialog opens again on its draft with the reason.
+	 * when it fails to start, the New conversation dialog opens again on its draft with the reason.
 	 */
 	start: (op: StartOp) => void;
 	/** Change stored module `id`'s state, all of `change` or none of it, which shows at once and reaches the server and every other window; settles once the server has handled it, and rejects with the server's error. */
@@ -105,7 +105,7 @@ export interface Dashboard {
 	dismissTrust: (reqId: number) => void;
 }
 
-/** Where the New session dialog's draft starts: its directory, `null` for the default, and the project and the steps of it the session joins. */
+/** Where the New conversation dialog's draft starts: its directory, `null` for the default, and the project and the steps of it the session joins. */
 export interface NewSessionTarget {
 	cwd: string | null;
 	projectId: string | null;
@@ -360,7 +360,7 @@ export function useDashboard(): Dashboard {
 		(op: StartOp) => {
 			const reqId = nextReqId.current++;
 			dispatch({ t: "start", reqId, op });
-			// The New session dialog closes as it sends, and omp can take a while to start on a busy computer, so a toast shows it starting.
+			// The New conversation dialog closes as it sends, and omp can take a while to start on a busy computer, so a toast shows it starting.
 			if (op.kind === "new") newStarts.current.set(reqId, loadingToast({ title: `Starting a session in ${folderName(op.cwd) ?? op.cwd}` }));
 			request(messageOf(op, reqId)).catch((error: unknown) => dispatch({ t: "start-failed", reqId, error: errorText(error) }));
 		},

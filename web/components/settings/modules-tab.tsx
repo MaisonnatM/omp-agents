@@ -22,7 +22,7 @@ type Module = (typeof MODULE_LIST)[number];
 /** What is open over the list: a new module's dialog, an edit's, or the question under a row before its removal. */
 type Asking = { kind: "new" } | { kind: "edit"; module: Module } | { kind: "delete"; id: WebModuleId };
 
-/** A dialog that asks `question`, and a Name first when `named`, then puts the prompt they make in the New session draft. */
+/** A dialog that asks `question`, and a Name first when `named`, then puts the prompt they make in the New conversation draft. */
 function PromptDialog({ title, named, question, onClose, onSubmit }: {
 	title: string;
 	named: boolean;

@@ -33,7 +33,7 @@ const WAITING_LABEL: Record<WaitingWork["kind"], string> = {
 	start: "Scheduled session",
 	message: "Scheduled message",
 	continue: "Automatic continue",
-	session: "New session",
+	session: "New conversation",
 };
 
 function Now({ reading, load }: { reading: MemoryReading | null; load: LoadReading | null }) {

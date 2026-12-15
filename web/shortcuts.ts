@@ -190,7 +190,7 @@ export const SHORTCUTS: readonly Shortcut[] = [
 		id: "newSession",
 		category: "sessions",
 		label: "Start a new session",
-		command: "New session",
+		command: "New conversation",
 		keys: [
 			{ chord: { key: "n", mod: true }, scope: "anywhere" },
 			{ chord: { key: "o", mod: true, shift: true }, scope: "anywhere" },

@@ -8,6 +8,7 @@ The dashboard shows the same lines in Settings › What's new.
 - Every conversation keeps its message box: sending a message to one whose omp stopped wakes it, and a turn cut off by a restart shows Continue right where it stopped.
 - Archive now works on any conversation: it hides it from the sidebar, stops its omp if one runs, and search or the command palette still find it, with Unarchive to bring it back.
 - Resume, Resume all and Move to past are gone, since a message picks any conversation back up.
+- The New session button, dialog and shortcut are now called New conversation, and the message box just says Message….
 - The decision-records check now finds a repository's records in docs/decisions, decisions, docs/adr or doc/adr on its own, so yampa's decisions folder works without naming it.
 - Fixed: when landing stops a check that ran too long, the test workers it started now stop too, instead of running on in the background and slowing the Mac for hours.
 - Fixed: on Windows, landing a branch no longer stops at its first step saying it cannot find sh, and a check that falls silent or runs too long is now stopped there too.

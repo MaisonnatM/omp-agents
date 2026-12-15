@@ -80,7 +80,7 @@
   It holds the quick actions that apply, then **Approve** on an open or draft pull request you did not open, **Convert to draft** on an open pull request or **Ready for review** on a draft, the **Merge when approved** switch, and **Close pull request**, then **Open on GitHub**, **Copy link**, and **Copy PR number** with their keys; a merged pull request offers no state change.
   Reviewers are asked for from the row's reviewers or the details' **Reviewers** field.
   **Merge when approved** merges the pull request once it is approved and its checks pass, as [Pull request details](pull-request-details.md) tells; meanwhile the row shows **Merges when approved** beside its number.
-  **Explain this PR** and **Ask a question** follow the quick actions: each opens New session, in the pull request's checkout when it has one, with a draft you still send.
+  **Explain this PR** and **Ask a question** follow the quick actions: each opens New conversation, in the pull request's checkout when it has one, with a draft you still send.
   **Approve** posts an approval with no summary at once, and the list is read again after GitHub takes it; it is gone while your latest review approves the pull request.
   Right-click a row or a card, or focus its title and press the context-menu key or Shift+F10, for the same menu.
   On your own open pull request without merge conflicts whose base has commits its branch lacks, **Rebase on main**, named after its base, follows the quick actions.
@@ -94,7 +94,7 @@
   The list reads GitHub again once the rebases end.
   A state change, a review request, or a merge from a row shows in the list as soon as GitHub takes it, and the list then reads GitHub again; a closed pull request leaves the list, and when GitHub refuses a change, a toast says why.
   Click a **Review**, **Fix CI**, **Rebase**, or **Reply** badge to start its quick action when available, such as **Resolve conflicts** for **Rebase**.
-  A fix's badge tooltip ends with **Send to** and the name of the session its row lists first, the one the fix most likely goes to, as the quick actions paragraph below says; a **Your move** row whose fix no session worked on reads **no session**, and its badge's tooltip ends with **New session**.
+  A fix's badge tooltip ends with **Send to** and the name of the session its row lists first, the one the fix most likely goes to, as the quick actions paragraph below says; a **Your move** row whose fix no session worked on reads **no session**, and its badge's tooltip ends with **New conversation**.
   While a quick action's session starts on a pull request, from its badge or its `⋯` menu, or while its rebase is queued or runs, the badge reads **Starting**, **Queued**, or **Rebasing** beside a spinner, and its tooltip says what, such as **Starting Fix CI**.
   Click a **Merge** badge for a popover that reads the pull request from GitHub and confirms the merge; a **CI running** badge on your own pull request that is ready but for its checks opens it too, and queues the merge until they pass.
   Click a repository or a section heading to fold it; the app keeps your choice across reloads.
@@ -166,7 +166,7 @@
   It does not try that pull request again, or the ones stacked on it, until its branch or its base gets a new commit.
   Turning the switch off stops any further rebase there and forgets the stopped ones.
 - **+** in the page header opens **New pull request**: pick a workspace, named by its repository and by its folder when the repository has several, say what should change, and **Start** opens a new session there that makes the change on a new branch and opens a pull request for it.
-  The session opens in the focused pane, and the **New session** dialog keeps its own draft.
+  The session opens in the focused pane, and the **New conversation** dialog keeps its own draft.
 
 - The Pull requests page works from the keyboard, outside text fields, while its tab shows.
   ↓ and ↑ move to the next and previous row, and Enter shows the focused row's details.

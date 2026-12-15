@@ -20,7 +20,7 @@ export function EmptyHome({ listed, rosterError }: { listed: boolean; rosterErro
 			<div className="flex flex-wrap justify-center gap-2">
 				<Tooltip content="Start a new session" shortcut={shortcutLabels("newSession")}>
 					<Button size="compact" leadingIcon={IconPlusSmall} onClick={() => openNewSession()}>
-						New session
+						New conversation
 					</Button>
 				</Tooltip>
 				<Button variant="secondary" size="compact" render={<a href="#get-started" />}>

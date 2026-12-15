@@ -159,7 +159,7 @@ function WorkspaceMenuItems({ cwd, onPickWorkspace }: { cwd: string; onPickWorks
 		<>
 			<MenuItem onClick={() => openNewSession({ cwd })}>
 				<IconPlusSmall />
-				New session
+				New conversation
 			</MenuItem>
 			{scope.workspace !== cwd && (
 				<MenuItem onClick={() => onPickWorkspace(cwd)}>
@@ -189,7 +189,7 @@ function WorkspaceFolder({ folder: { group, rows }, name, open, onOpenChange, pr
 	const filled = rows + projectCount > 0;
 	const newSession = (
 		<SidebarGroupActions className="top-0 flex h-7 items-center opacity-0 group-hover/workspace:opacity-100 focus-within:opacity-100">
-			<SidebarGroupAction aria-label={`New session in ${name}`} onClick={() => openNewSession({ cwd: group.workspace.cwd })}>
+			<SidebarGroupAction aria-label={`New conversation in ${name}`} onClick={() => openNewSession({ cwd: group.workspace.cwd })}>
 				<IconPlusSmall />
 			</SidebarGroupAction>
 		</SidebarGroupActions>

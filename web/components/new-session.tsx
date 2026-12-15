@@ -69,7 +69,7 @@ interface NewSessionProps {
 	scheduled?: ScheduledDraft;
 	/** Where this browser keeps the unsent text; `null` keeps none. */
 	draftKey: string | null;
-	/** Close the New session dialog the draft shows in, which keeps its text; a scheduled start shows on its own page instead. */
+	/** Close the New conversation dialog the draft shows in, which keeps its text; a scheduled start shows on its own page instead. */
 	onClose?: () => void;
 }
 
@@ -94,7 +94,7 @@ export interface ScheduledDraft {
 }
 
 /**
- * The New session dialog's draft for `target`: Esc, a click outside, or its close button closes it and keeps the text,
+ * The New conversation dialog's draft for `target`: Esc, a click outside, or its close button closes it and keeps the text,
  * and a start or a send later closes it too. A start closes it as it is sent, never waiting for omp to start.
  */
 export function NewSessionDialog({ target, defaultWorkspace, workspaces, failed, connected, completions }: {
@@ -141,11 +141,11 @@ export function NewSessionDialog({ target, defaultWorkspace, workspaces, failed,
 
 /**
  * A session not started yet, with the same composer a live session has. omp starts in `cwd` only when the first message
- * is sent, so leaving the draft leaves nothing running. The New session dialog closes as it sends; a start that fails opens
+ * is sent, so leaving the draft leaves nothing running. The New conversation dialog closes as it sends; a start that fails opens
  * it again on the message, its images, and its picks.
  * The composer picks the directory, the model, and in a git checkout the branch; another branch than `cwd`'s runs in its own worktree.
  * A skill pinned in the settings shows as a toggle, on until you turn it off for this session.
- * The plain draft shows in the New session dialog; a scheduled start's shows as its page.
+ * The plain draft shows in the New conversation dialog; a scheduled start's shows as its page.
  */
 export function NewSession({ cwd, workspaces, failed, connected, completions, onComplete, onPickCwd, onStart, onSchedule, projectId, onDropProject, scheduled, draftKey, onClose }: NewSessionProps) {
 	const initial = scheduled?.request ?? failed?.op ?? null;
@@ -156,7 +156,7 @@ export function NewSession({ cwd, workspaces, failed, connected, completions, on
 	const attachments = usePromptAttachments(true);
 	useEffect(() => attachments.restore(failed?.op.images ?? []), []);
 	const [picked, setPicked] = useState<{ cwd: string; choice: BranchChoice | null } | null>(initial && { cwd: initial.cwd, choice: initial.branch });
-	// Only the New session dialog's own draft outside a project starts on a paired machine: a scheduled start runs here, and a project's steps are this computer's.
+	// Only the New conversation dialog's own draft outside a project starts on a paired machine: a scheduled start runs here, and a project's steps are this computer's.
 	const choosesMachine = !scheduled && projectId === null;
 	const machines = machinesStore.usePolling(null, choosesMachine).read?.data ?? null;
 	const [there, setThere] = useState<{ machine: string; cwd: string | null } | null>(failed?.op.machine ? { machine: failed.op.machine, cwd: failed.op.cwd } : null);
@@ -231,7 +231,7 @@ export function NewSession({ cwd, workspaces, failed, connected, completions, on
 			if (starting || !connected || !onSchedule || !place.schedulable || scheduleBlocked(draft, attachments.files.length) !== null) return false;
 			setScheduleOpen(true);
 		},
-		// Only the New session dialog's own draft: a scheduled start or a project's draft keeps its privacy.
+		// Only the New conversation dialog's own draft: a scheduled start or a project's draft keeps its privacy.
 		privateSession: () => {
 			if (scheduled || linked || starting) return false;
 			setPrivate(true);
@@ -283,7 +283,7 @@ export function NewSession({ cwd, workspaces, failed, connected, completions, on
 			{scheduled && checkout && <BranchPicker checkout={checkout} choice={choice} onChoose={next => setPicked({ cwd, choice: next })} disabled={starting} />}
 		</>
 	);
-	// The New session dialog's draft, which a scheduled start's is not.
+	// The New conversation dialog's draft, which a scheduled start's is not.
 	const plain = !scheduled;
 	const sendLater = (trigger: ScheduleTrigger) => <ScheduleButton trigger={trigger} draft={draft} files={attachments.files.length} disabled={starting || !connected} pending={schedule.pending} onSchedule={schedule.run} open={scheduleOpen} onOpenChange={setScheduleOpen} />;
 	const composerBox = useRef<HTMLDivElement>(null);
@@ -356,7 +356,7 @@ export function NewSession({ cwd, workspaces, failed, connected, completions, on
 				initialFocus={() => composerBox.current?.querySelector<HTMLElement>("[contenteditable='true']") ?? null}
 			>
 				<FormDialogHeader
-					title="New session"
+					title="New conversation"
 					busy={false}
 					actions={
 						<div className="mr-1 flex items-center gap-1.5">
@@ -525,7 +525,7 @@ function ProjectPill({ name, onDrop, disabled }: { name: string; onDrop: () => v
 	);
 }
 
-/** What the New session dialog says above its composer: the omp mark, or a lock for a private draft, then a serif question naming where the work happens, the paired machine included; before a machine's draft has a directory, it asks for one. */
+/** What the New conversation dialog says above its composer: the omp mark, or a lock for a private draft, then a serif question naming where the work happens, the paired machine included; before a machine's draft has a directory, it asks for one. */
 function NewSessionWelcome({ folder, machine, isPrivate }: { folder: string | null; machine: string | null; isPrivate: boolean }) {
 	return (
 		<div className="mx-auto flex w-full max-w-conversation flex-col items-center px-6 pb-6 text-center">

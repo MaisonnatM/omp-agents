@@ -114,7 +114,7 @@ const isOfKind =
 /** A start that failed, with its reason. */
 export type FailedStart<K extends StartKind> = Extract<StartOf<K>, { phase: "failed" }>;
 
-/** New session start `reqId` once it failed; `null` while it runs, once it started, or for `null`. */
+/** New conversation start `reqId` once it failed; `null` while it runs, once it started, or for `null`. */
 export function failedNewStart(starts: Starts, reqId: number | null): FailedStart<"new"> | null {
 	const start = reqId === null ? undefined : starts.get(reqId);
 	return start && isOfKind("new")(start) && start.phase === "failed" ? start : null;

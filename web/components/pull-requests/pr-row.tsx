@@ -219,7 +219,7 @@ function RowMoveBadge({ pr, move, sessions, pending, cwd, onQuickAction }: { pr:
 	const action = moveAction(pr, move);
 	if (!action) return <MoveBadge move={move} />;
 	const owner = fixOwner(sessions, action);
-	const goesTo = owner ? ` · Send to ${owner.label}` : PULL_REQUEST_ACTIONS[action].reachesOwner ? " · New session" : "";
+	const goesTo = owner ? ` · Send to ${owner.label}` : PULL_REQUEST_ACTIONS[action].reachesOwner ? " · New conversation" : "";
 	const label = `${MOVES[move].label}: ${QUICK_ACTIONS[action].label}${goesTo}`;
 	return (
 		<Tooltip content={`${label}. ${QUICK_ACTIONS[action].description}`} delayDuration={QUICK_TOOLTIP_DELAY}>

@@ -112,7 +112,7 @@ export const PROJECTS_PAGE: StoredPageModule<"projects", ProjectsRoute, ProjectL
 		{ id: "projects.decision.remove", label: "Project decision Remove button", area: "Projects" },
 		{ id: "projects.log.add", label: "Project Add log line field", area: "Projects" },
 		{ id: "projects.session.open", label: "Project session row", area: "Projects" },
-		{ id: "projects.session.new", label: "Project New session button", area: "Projects" },
+		{ id: "projects.session.new", label: "Project New conversation button", area: "Projects" },
 		{ id: "projects.archive", label: "Project Archive and Restore button", area: "Projects" },
 		{ id: "projects.delete", label: "Project Delete button", area: "Projects" },
 		{ id: "projects.workspace", label: "Project Workspace picker", area: "Projects" },

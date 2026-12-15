@@ -68,7 +68,7 @@ describe("starts", () => {
 		expect(settleStart(beginStart(new Map(), 1, quick), 1, ok).size).toBe(0);
 	});
 
-	test("a new pull request asks for a new session on the change, and stays apart from the New session page's start", () => {
+	test("a new pull request asks for a new session on the change, and stays apart from the New conversation page's start", () => {
 		const op: StartOp = { kind: "pull-request-new", cwd: "/work", repo: "webapp", change: "Add dark mode", skill: null };
 		expect(messageOf(op, 5)).toMatchObject({ t: "start", kind: "new", cwd: "/work", subject: null, prompt: "Make this change in webapp on a new branch, then open a pull request for it.\n\nAdd dark mode" });
 		const starts = settleStart(beginStart(new Map(), 1, op), 1, { ok: false, error: "busy" });
