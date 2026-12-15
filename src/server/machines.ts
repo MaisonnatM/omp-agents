@@ -4,7 +4,8 @@
  */
 import { hostname } from "node:os";
 import { JsonFile } from "../fs";
-import { errorText, isNonEmpty, isObject } from "../json";
+import { errorText, isBoolean, isNonEmpty, isObject, isString } from "../json";
+import type { DashboardUpdateOutcome } from "../shared/dashboard-update";
 import { machinesFile } from "../paths";
 import { MEDIA_KEY_PARAM, toDeviceName } from "../shared/access";
 import { isMachineMediaUrl, MACHINE_GONE, type MachineView } from "../shared/machines";
@@ -23,6 +24,14 @@ export interface MachineRecord {
 
 /** How long a pairing waits for the machine. */
 const PAIR_WAIT_MS = 10_000;
+
+/** A machine's answer to `PUT /api/dashboard/update`, its fields checked and nothing else kept; `null` when it is not one. */
+function parseUpdateOutcome(json: unknown): DashboardUpdateOutcome | null {
+	if (!isObject(json)) return null;
+	if (json.kind === "current") return { kind: "current" };
+	const { kind, from, to, installed } = json;
+	return kind === "restarting" && isString(from) && isString(to) && isBoolean(installed) ? { kind, from, to, installed } : null;
+}
 
 /** A change the machines list refuses, with the HTTP status its route answers. */
 export class MachineError extends Error {
@@ -170,7 +179,27 @@ export class Machines {
 	 */
 	async api(id: string, path: string, body?: unknown): Promise<unknown> {
 		const record = this.#find(id);
-		const link = this.#online(record);
+		return this.#call(record, this.#online(record), path, body);
+	}
+
+	/**
+	 * Runs **Update dashboard** on machine `id`, which loads its origin's new commits and restarts when there are some,
+	 * and answers what it did; allowed while the machine is online or on another build, the case it is for. After a
+	 * restart the link reconnects from its shortest delay, so the machine shows its new state soon.
+	 */
+	async update(id: string): Promise<DashboardUpdateOutcome> {
+		const record = this.#find(id);
+		const link = this.#links.get(record.id);
+		if (!link || (link.state.kind !== "online" && link.state.kind !== "needs-update")) throw new MachineError(503, `${record.name} is offline`);
+		const json = await this.#call(record, link, "/api/dashboard/update", {});
+		const outcome = parseUpdateOutcome(json);
+		if (!outcome) throw new MachineError(502, `${record.name} sent an answer this dashboard cannot read`);
+		if (outcome.kind === "restarting") link.reconnectSoon();
+		return outcome;
+	}
+
+	/** {@link api}'s request to `path` on `record`'s machine, whose `link` sets how long it waits. */
+	async #call(record: MachineRecord, link: MachineLink, path: string, body: unknown): Promise<unknown> {
 		const { origin } = new URL(record.url);
 		const silent = new MachineError(502, `${record.name} did not answer`);
 		const answer = await fetch(`${origin}${path}`, {

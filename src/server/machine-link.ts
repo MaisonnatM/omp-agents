@@ -184,6 +184,15 @@ export class MachineLink {
 		if (!this.#socket && !this.#retry) this.#connect();
 	}
 
+	/** Retries the socket from the shortest delay, as after a first failure: the machine restarts on purpose, such as after an update this computer asked for. */
+	reconnectSoon(): void {
+		if (this.#closed || this.#socket) return;
+		clearTimeout(this.#retry ?? undefined);
+		this.#delay = this.timing.firstMs;
+		this.#retry = setTimeout(() => this.#connect(), this.#delay);
+		this.#retry.unref();
+	}
+
 	close(): void {
 		this.#closed = true;
 		clearTimeout(this.#retry ?? undefined);

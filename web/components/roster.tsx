@@ -17,6 +17,7 @@ import { useShortcuts } from "../shortcuts";
 import { useStoredKeys } from "../stored-state";
 import { CountPill } from "./count-pill";
 import { machineIcon } from "./machine-icon";
+import { UpdateMachineButton } from "./update-machine-button";
 import { useDashboardActions, useDashboardStatus } from "./dashboard-context";
 import { HostRow, PastRow, RemoteHostRow, ROW_TOOLTIP_DELAY } from "./session-row";
 import { SharedTooltip } from "@/components/ui/tooltip";
@@ -68,7 +69,7 @@ interface MachineFolderProps {
  * A paired machine in the roster: its name over its sessions, which open here through this computer.
  * Folded, its label shows the most urgent status of its sessions; offline, an amber badge and how long since they were last heard.
  */
-function MachineFolder({ group: { machine, hosts }, open, layout, onOpenChange }: MachineFolderProps) {
+function MachineFolder({ group: { machine, hosts, needsUpdate }, open, layout, onOpenChange }: MachineFolderProps) {
 	useMinute();
 	const { waiting, rollup } = groupAttention(hosts);
 	const lastSeenAt = machine.lastSeenAt === null ? null : Date.parse(machine.lastSeenAt);
@@ -83,6 +84,13 @@ function MachineFolder({ group: { machine, hosts }, open, layout, onOpenChange }
 						</Badge>
 					</Tooltip>
 				)}
+				{needsUpdate && (
+					<Tooltip content={`${machine.name} runs another version of the dashboard, so its sessions do not show here.`} side="right">
+						<Badge size="compact" color="amber" className="shrink-0">
+							Needs update
+						</Badge>
+					</Tooltip>
+				)}
 				{!open && rollup && <RollupDot rollup={rollup} />}
 				<WaitingPill count={waiting} />
 			</SidebarGroupLabel>
@@ -90,6 +98,12 @@ function MachineFolder({ group: { machine, hosts }, open, layout, onOpenChange }
 				{hosts.map(host => (
 					<RemoteHostRow key={host.instanceId} host={host} placement={rowPlacement(layout, host.sessionId)} />
 				))}
+				{needsUpdate && (
+					<li className="flex items-center gap-2 py-1 pl-2 text-xs text-muted-foreground">
+						<span className="min-w-0 flex-1">Update it to see its sessions.</span>
+						<UpdateMachineButton id={machine.id} name={machine.name} />
+					</li>
+				)}
 			</SidebarMenu>
 		</SidebarGroup>
 	);

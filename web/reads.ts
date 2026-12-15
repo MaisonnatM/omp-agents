@@ -5,7 +5,8 @@ import { type Analytics, type AnalyticsSession, type ContextReport, decodeAnalyt
 import { type ActivityRead, decodeActivity } from "../src/shared/activity";
 import { decodePullRequestList, type PullRequest, type PullRequestChange, type PullRequestDetail, type PullRequestEdit, type PullRequestList, type PullRequestViewedEdit, type RepoPullRequests } from "../src/shared/github";
 import type { MergeQueueAnswer, MergeQueueChange } from "../src/shared/merge-queue";
-import { MACHINE_WORKSPACES_PATH, type MachineChange, type MachineView, machineDirectoriesUrl } from "../src/shared/machines";
+import { MACHINE_UPDATE_PATH, MACHINE_WORKSPACES_PATH, type MachineChange, type MachineView, machineDirectoriesUrl } from "../src/shared/machines";
+import type { DashboardUpdateOutcome } from "../src/shared/dashboard-update";
 import type { ModelEntry } from "../src/shared/models";
 import type { ConversationHit, ConversationSearchAnswer } from "../src/shared/sessions";
 import type { ProvidersAnswer } from "../src/shared/providers";
@@ -319,6 +320,13 @@ export const providersStore = createPolledStore<ProvidersAnswer>({ url: () => "/
 
 /** Settings › Machines' list, read every 15 seconds while the tab is open, so a machine's link changing state shows soon. */
 export const machinesStore = createPolledStore<MachineView[]>({ url: () => "/api/machines", pollMs: 15_000 });
+
+/** Runs Update dashboard on machine `id` and answers what it did; the list is read again, since a restart changes its state. */
+export async function updateMachine(id: string): Promise<DashboardUpdateOutcome> {
+	const outcome = await putJson<DashboardUpdateOutcome>(MACHINE_UPDATE_PATH, { machine: id });
+	void machinesStore.refresh();
+	return outcome;
+}
 
 /** Adds, renames, or removes the machine `change` names, and shows the list the server answers. */
 export async function writeMachines(change: MachineChange): Promise<void> {

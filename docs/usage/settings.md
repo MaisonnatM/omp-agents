@@ -178,6 +178,7 @@
 - **Phone access** serves the dashboard to your phone through Tailscale and pairs phones with a one-time code; see [Phone access](phone-access.md).
   A paired phone does not list the section.
 - **Machines** lists your other computers that run omp-agents, each with its address and **Online**, **Offline** with when it was last seen, **Needs update** when it runs another version of the dashboard, or **Checking**.
+  A machine that needs an update has an **Update** button, which runs **Update dashboard** on it from here: it loads that computer's new commits and restarts its dashboard, and a toast says what it did.
   To add one, turn on **Phone access** on that computer, click **Pair a phone** there, paste the link it shows into **Pairing link**, give it a **Name** if you like, and click **Add machine**.
   **Rename** edits the name in place; **Remove** asks for a second click and forgets the machine here, and removing this computer under **Paired phones** on that one signs it out there too.
   A paired phone does not list the section.

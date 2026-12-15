@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import type { CheckState } from "../src/shared/github";
 import type { AgentRow, AgentStatus, HostStatus, PastSession, RosterHost, ScheduledCheck, UnreadTurn, View } from "../src/shared/sessions";
 import type { Project } from "../src/shared/projects";
+import type { MachineView } from "../src/shared/machines";
 import { dateSections, defaultCwd, discoverableSessions, latestSession, listedViews, listWorkspaces, machineGroups, projectGroups, rowPlacement, searchSessions, sidebarSessions, liveRows, waitingCount, workspaceSession, workspaceSwitch } from "./sessions";
 
 const host = (sessionId: string, cwd: string) => fromPartial<RosterHost>({ instanceId: `i-${sessionId}`, sessionId, cwd, agents: [], turnWaits: false, scheduledCheck: null });
@@ -370,5 +371,13 @@ test("the paired machines' sessions list in one group per machine, newest first"
 	const studio = { id: "studio", name: "Studio Mac", lastSeenAt: null, os: null };
 	const older = fromPartial<RosterHost>({ ...host("old", "/work"), instanceId: "studio~old", startedAt: 1, machine: studio });
 	const newer = fromPartial<RosterHost>({ ...host("new", "/work"), instanceId: "studio~new", startedAt: 2, machine: studio });
-	expect(machineGroups([older, newer])).toEqual([{ machine: studio, hosts: [newer, older] }]);
+	expect(machineGroups([older, newer], [])).toEqual([{ machine: studio, hosts: [newer, older], needsUpdate: false }]);
+});
+
+test("a paired machine on another build lists as an empty group that needs an update, and an online one without sessions does not list", () => {
+	const views = [
+		fromPartial<MachineView>({ id: "windows", name: "Windows", state: { kind: "needs-update" }, facts: fromPartial({ os: "windows" }) }),
+		fromPartial<MachineView>({ id: "studio", name: "Studio", state: { kind: "online" }, facts: null }),
+	];
+	expect(machineGroups([], views)).toEqual([{ machine: { id: "windows", name: "Windows", lastSeenAt: null, os: "windows" }, hosts: [], needsUpdate: true }]);
 });

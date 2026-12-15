@@ -13,6 +13,7 @@ import { CopyableCode } from "../copyable-code";
 import { Field } from "../form-field";
 import { machineIcon, OS_LABELS } from "../machine-icon";
 import { LIST_SURFACE, MetaDot } from "../integrations/integration-row";
+import { UpdateMachineButton } from "../update-machine-button";
 import { EditBar, ErrorText, FIELD, LoadingRows, SaveError, Section, useEditor } from "./editor";
 
 /** The state as a word, colored only when it needs the user. */
@@ -130,6 +131,7 @@ function MachineRow({ machine }: { machine: MachineView }) {
 				</div>
 				<div className="flex shrink-0 items-center gap-1.5">
 					<StateBadge state={state} />
+					{state.kind === "needs-update" && !editing && <UpdateMachineButton id={machine.id} name={machine.name} />}
 					<EditBar editor={editor} label={machine.name} start="Rename" />
 					{!editing && (
 						<Button
