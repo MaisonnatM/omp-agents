@@ -52,6 +52,14 @@ const list =
 
 const whole = (min: number, max: number): Read<number> => guard((value): value is number => isSafeInteger(value) && value >= min && value <= max, `must be a whole number from ${min} to ${max}`);
 
+/** A number from `min` to `max`, rounded to the nearest whole number, since agents send halves such as 3.5. */
+const rounded =
+	(min: number, max: number): Read<number> =>
+	(value, path) => {
+		if (typeof value !== "number" || !Number.isFinite(value) || Math.round(value) < min || Math.round(value) > max) refuse(path, `must be a number from ${min} to ${max}`);
+		return Math.round(value);
+	};
+
 /** What the fields of a state or a change must be, by kind of field. */
 interface Rules {
 	id: Read<string>;
@@ -85,7 +93,7 @@ const SENT: Rules = {
 	day: guard(isDay, "must be a YYYY-MM-DD day"),
 	url: guard((value): value is string => value === "" || (isString(value) && value.length <= MAX_URL && /^https?:\/\/\S+$/.test(value)), `must be empty or an http or https address of at most ${MAX_URL} characters`),
 	level: whole(0, 5),
-	confidence: whole(1, 5),
+	confidence: rounded(1, 5),
 	items: MAX_LEARNING_ITEMS,
 };
 

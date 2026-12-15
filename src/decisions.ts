@@ -7,7 +7,7 @@ import { displayPath } from "./paths";
 import type { DecisionRecord, DecisionRecords } from "./shared/models";
 
 /** Where the skill looks for records, in its order: its own directory, then the usual ADR ones. */
-const RECORD_DIRS = ["docs/decisions", "docs/adr", "doc/adr"];
+const RECORD_DIRS = ["docs/decisions", "decisions", "docs/adr", "doc/adr"];
 const DATE = /^\d{4}-\d{2}-\d{2}/;
 
 const names = (value: unknown): string[] => (value == null ? [] : Array.isArray(value) ? value.map(String) : [String(value)]);

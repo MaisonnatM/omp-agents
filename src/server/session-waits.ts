@@ -68,7 +68,7 @@ export class SessionWaits {
 				"Wait until another running session stops for the user: its turn ends with no subagent it waits on still running, it asks the user a question, or it no longer runs.",
 				"Answers which of these stopped it, with its last reply.",
 				"Use it when the user asks you to wait for a session, such as reviewing a branch once the session building it finishes.",
-				'`session` is the id an `omp session "Title" (id …)` mention gives, or the session\'s exact title; when several other running sessions share that title, the error lists each one\'s id.',
+				'`session` is the id an `omp session "Title" (id …)` mention gives, a unique start of that id of at least 8 characters, or the session\'s exact title; when several other running sessions share that title, the error lists each one\'s id.',
 				`\`timeout_minutes\` is at most ${MAX_MINUTES}; null waits ${DEFAULT_MINUTES}.`,
 			].join(" "),
 			parameters: {
@@ -120,6 +120,9 @@ export class SessionWaits {
 		const byId = hosts.find(host => host.sessionId === text);
 		if (byId?.instanceId === caller) throw new Error("A session cannot wait on itself.");
 		if (byId) return byId;
+		const prefixed = text.length >= 8 ? hosts.filter(host => host.instanceId !== caller && host.sessionId?.startsWith(text)) : [];
+		if (prefixed.length === 1) return prefixed[0]!;
+		if (prefixed.length > 1) throw new Error(`${prefixed.length} running sessions have an id starting with "${text}"; pass a longer one:\n${prefixed.map(host => `- ${host.sessionId}: ${this.#hint(host)}`).join("\n")}`);
 		const titled = hosts.filter(host => host.instanceId !== caller && host.sessionName?.toLowerCase() === text.toLowerCase());
 		if (titled.length === 1) return titled[0]!;
 		if (titled.length > 1) throw new Error(`${titled.length} running sessions are titled "${text}"; pass one's id instead:\n${titled.map(host => `- ${host.sessionId}: ${this.#hint(host)}`).join("\n")}`);
