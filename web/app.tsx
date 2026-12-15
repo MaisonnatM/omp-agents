@@ -20,7 +20,6 @@ import {
 import { LinkPreviewCard } from "./components/link-preview-card";
 import { FileDialog } from "./components/file-dialog";
 import { textFileUrl } from "./file-paths";
-import { NewSessionDialog } from "./components/new-session";
 import { PageSwitch } from "./components/page-switch";
 import { useModulesOff } from "./modules-off";
 import { openProjects, type Project } from "../src/shared/projects";
@@ -72,7 +71,7 @@ const NO_PROJECTS: readonly Project[] = [];
  * slice, and the two dashboard contexts split what is stable, the actions, from what changes, the connection and the starts.
  */
 export function App() {
-	const { state, page, send, request, end, open, focus, show, close, resize, navigate, newSession, openNewSession, closeNewSession, dismissStart, start, changeModule, changePins, changeArchived, trustAndStart, dismissTrust } = useDashboard();
+	const { state, page, send, request, end, open, focus, show, close, resize, navigate, newSession, openNewSession, dismissStart, start, changeModule, changePins, changeArchived, trustAndStart, dismissTrust } = useDashboard();
 
 	const { layout } = state;
 	const sidebars = useSidebarPanels();
@@ -226,8 +225,8 @@ export function App() {
 	});
 
 	const actions = useMemo(
-		(): DashboardActions => ({ send, request, open, focus, start, dismissStart, openNewSession, closeNewSession, changeModule, changeArchived, end: endHost, openFile: setOpenedFile, editGoal, workspaceSettings }),
-		[send, request, open, focus, start, dismissStart, openNewSession, closeNewSession, changeModule, changeArchived, endHost, setOpenedFile, editGoal, workspaceSettings],
+		(): DashboardActions => ({ send, request, open, focus, start, dismissStart, openNewSession, changeModule, changeArchived, end: endHost, openFile: setOpenedFile, editGoal, workspaceSettings }),
+		[send, request, open, focus, start, dismissStart, openNewSession, changeModule, changeArchived, endHost, setOpenedFile, editGoal, workspaceSettings],
 	);
 	const fork = startOf(state.starts, "fork");
 	const thread = startOf(state.starts, "thread");
@@ -266,7 +265,6 @@ export function App() {
 							>
 								<DashboardSidebar side="left" className="[grid-area:sidebar]" panel={sidebars.panels.left} onResize={width => sidebars.resize("left", width)} onToggle={() => toggleSidebar("left")} address={address}>
 									<AppSidebar
-										scope={scope}
 										sessions={sessions}
 										page={page}
 										panes={layout.panes}
@@ -277,7 +275,6 @@ export function App() {
 										settings={settings}
 										unreadNotices={unreadNotices}
 										inboxCount={inbox.items.length}
-										onPickWorkspace={switchWorkspace}
 										routineSessionIds={routineSessionIds}
 										onSearch={showSearch}
 									/>
@@ -318,6 +315,8 @@ export function App() {
 																	scope={scope}
 																	inbox={inbox}
 																	defaultWorkspace={defaultWorkspace}
+																	newSession={newSession}
+																	newSessionFailed={failedNewStart(state.starts, newSession.failed)}
 																	maximized={maximized}
 																	hasDetails={detailsView !== null}
 																	rightOpen={sidebars.panels.right.open}
@@ -329,16 +328,6 @@ export function App() {
 																	toggleSidebar={toggleSidebar}
 																/>
 															</RenderBoundary>
-															{newSession && (
-																<NewSessionDialog
-																	target={newSession}
-																	defaultWorkspace={defaultWorkspace}
-																	workspaces={scope.workspaces}
-																	failed={failedNewStart(state.starts, newSession.failed)}
-																	connected={state.connected}
-																	completions={state.newSessionCompletions}
-																/>
-															)}
 														</MentionListsContext.Provider>
 													</ToolsExpanded>
 												</ActivityVisibility.Provider>
@@ -374,8 +363,8 @@ export function App() {
 								)}
 								{refused && <ProjectTrustDialog key={refused.reqId} ask={refused.trust} connected={state.connected} onTrust={() => trustAndStart(refused)} onCancel={() => dismissTrust(refused.reqId)} />}
 								<GetStarted
-									route={page?.kind === "get-started" && !newSession}
-									vacantHome={!page && layout.panes.length === 0 && !newSession}
+									route={page?.kind === "get-started"}
+									vacantHome={!page && layout.panes.length === 0}
 									firstSession={firstSessionFact({ hosts: state.hosts.length, past: state.past.length, listed: state.listed, connected: state.connected, rosterError: state.rosterError })}
 									rosterError={state.rosterError}
 									onClose={() => show(layout)}

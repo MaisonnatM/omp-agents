@@ -11,9 +11,12 @@
   If the server restarted, or the page stayed disconnected for over an hour, before the server answered, the page says so, and the session's transcript shows whether the prompt took effect.
 - Each session and subagent keeps its own unsent text when you switch to another one or to a page, and when you reload, as chat apps keep a draft per conversation.
   The text is kept in the app and goes once you send it or empty the composer.
-  The **New conversation** dialog keeps its text the same way, closed or open, until the session it starts opens.
+  The New conversation draft on the home keeps its text the same way, until you send it.
   Attached files and images are not kept.
-- The **New conversation** dialog's text field takes the cursor when the dialog opens, once the dashboard connects, and each time its directory changes, from the composer's directory picker or a workspace's **New conversation in** button.
+- The home shows the New conversation draft in the main pane, as ChatGPT's does: a serif question naming the directory, and the composer under it.
+  **New conversation** at the sidebar's top, Cmd+N, or the command menu clears the panes to show it.
+  Its text field takes the cursor when it shows, once the dashboard connects, and each time its directory changes from the composer's directory picker.
+  Sending starts the conversation, which opens as it starts, and empties the draft; a start that fails puts the message back with its reason above the composer.
 - Messages that wait on the turn show above the text field, each tagged **Steer** or **Follow-up**, as Cursor lists its queue.
   Hovering a row, or focusing it, shows three buttons; a touch screen shows them always.
   **Send now** (↑ icon, or Cmd+Enter on the focused row) turns a follow-up into a steer, which the running turn takes at its next step; on a steer it stops the turn so omp runs its held steers at once.

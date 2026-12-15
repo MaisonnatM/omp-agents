@@ -1,24 +1,17 @@
-import { IconMagnifyingGlass } from "central-icons";
 import { memo, type ReactNode } from "react";
 import type { View } from "../../src/shared/sessions";
-import { Button } from "@/components/ui/button";
 import { SidebarContent } from "@/components/ui/sidebar";
-import { QUICK_TOOLTIP_DELAY, Tooltip } from "@/components/ui/tooltip";
-import { activityControl } from "../activity";
 import type { Page, SettingsRoute, SidebarTab } from "../routing";
-import { shortcutLabels } from "../shortcuts";
 import type { NavRow } from "../sidebar-tabs";
 import type { SessionLists } from "../use-session-lists";
-import type { WorkspaceScope } from "../use-workspace-scope";
 import { AppMark } from "./app-mark";
-import { useDashboardStatus } from "./dashboard-context";
+import { useDashboardActions, useDashboardStatus } from "./dashboard-context";
 import { Roster } from "./roster";
-import { SidebarNav } from "./sidebar-nav";
+import { SidebarActions, SidebarNav } from "./sidebar-nav";
 
 const NO_VIEWS: View[] = [];
 
 interface AppSidebarProps {
-	scope: WorkspaceScope;
 	sessions: SessionLists;
 	page: Page | null;
 	/** The panes on screen. */
@@ -34,19 +27,17 @@ interface AppSidebarProps {
 	unreadNotices: number;
 	/** How many items the Inbox lists, for its row's count. */
 	inboxCount: number;
-	onPickWorkspace: (cwd: string | null) => void;
 	/** The sessions routine runs started, which the roster lists in their own section. */
 	routineSessionIds: ReadonlySet<string>;
 	onSearch: () => void;
 }
 
 /**
- * The left sidebar: the app's row with the command menu, the page list, and the roster.
+ * The left sidebar, as ChatGPT's: the app's row, New conversation and Search, the roster, and at its foot the other pages and Settings.
  * The nodes it hands down are memoized, so a roster message that changes nothing the sidebar shows leaves it alone.
  */
 export const AppSidebar = memo(function AppSidebar({
-	scope: { workspaces, visible },
-	sessions: { lists, projects, pinned, groups, machines, query, setQuery, togglePin },
+	sessions: { lists, projects, pinned, live, machines, query, setQuery, togglePin },
 	page,
 	panes,
 	row,
@@ -56,11 +47,11 @@ export const AppSidebar = memo(function AppSidebar({
 	settings,
 	unreadNotices,
 	inboxCount,
-	onPickWorkspace,
 	routineSessionIds,
 	onSearch,
 }: AppSidebarProps) {
 	const { connected } = useDashboardStatus();
+	const { openNewSession } = useDashboardActions();
 	return (
 		<div className="flex min-h-0 flex-1 flex-col">
 			<div className="flex h-(--window-header-height) shrink-0 items-center justify-end pr-2 select-none [-webkit-app-region:drag] *:[-webkit-app-region:no-drag]">
@@ -71,13 +62,24 @@ export const AppSidebar = memo(function AppSidebar({
 			<div className="mx-2 flex h-8 shrink-0 items-center gap-1.5 pl-2">
 				<AppMark className="size-4 shrink-0" />
 				<span aria-hidden className="text-[15px] font-medium tracking-tight">omp</span>
-				<Tooltip content="Command menu" shortcut={shortcutLabels("switcher")} side="bottom" delayDuration={QUICK_TOOLTIP_DELAY}>
-					<Button {...activityControl("sidebar.command-menu")} variant="ghost" size="icon-compact" className="ml-auto shrink-0 text-muted-foreground" aria-label="Command menu" onClick={onSearch}>
-						<IconMagnifyingGlass />
-					</Button>
-				</Tooltip>
 			</div>
 			{!connected && <p className="mx-3 mb-1 rounded-md bg-destructive/10 px-3 py-1.5 text-xs text-destructive-foreground">Lost the dashboard server. Retrying…</p>}
+			<SidebarActions onNewConversation={() => openNewSession()} onSearch={onSearch} />
+			<SidebarContent>
+				<Roster
+					lists={lists}
+					projects={projects}
+					pinnedIds={pinned}
+					live={live}
+					machines={machines}
+					query={query}
+					onQuery={setQuery}
+					onTogglePin={togglePin}
+					open={page ? NO_VIEWS : panes}
+					projectOpen={page?.kind === "projects" ? page.open : null}
+					routineSessionIds={routineSessionIds}
+				/>
+			</SidebarContent>
 			<SidebarNav
 				tabs={tabs}
 				current={row}
@@ -87,24 +89,6 @@ export const AppSidebar = memo(function AppSidebar({
 				settingsRoute={settings}
 				unreadNotices={unreadNotices}
 			/>
-			<SidebarContent>
-				<Roster
-					workspaces={workspaces}
-					hosts={visible.hosts}
-					lists={lists}
-					projects={projects}
-					pinnedIds={pinned}
-					groups={groups}
-					machines={machines}
-					query={query}
-					onQuery={setQuery}
-					onTogglePin={togglePin}
-					open={page ? NO_VIEWS : panes}
-					projectOpen={page?.kind === "projects" ? page.open : null}
-					onPickWorkspace={onPickWorkspace}
-					routineSessionIds={routineSessionIds}
-				/>
-			</SidebarContent>
 		</div>
 	);
 });

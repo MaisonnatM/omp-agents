@@ -18,6 +18,7 @@ import { applyPaneMessage, retainMedia, retainPanes, retainTrajectories, sendRes
 import { applyItems } from "./artifact-requests";
 import { DEFAULT_SPLIT_RATIOS, type SplitAxis, type SplitRatios } from "./pane-navigation";
 import {
+	EMPTY_LAYOUT,
 	hashForView,
 	type Layout,
 	layoutAfterStart,
@@ -78,19 +79,17 @@ export interface Dashboard {
 	resize: (axis: SplitAxis, ratio: number) => void;
 	/** Show `page` over the panes, as a new history entry. */
 	navigate: (page: Page) => void;
-	/** What the New conversation dialog shows, `null` while it is closed. */
-	newSession: NewSessionTarget | null;
-	/** Open the New conversation dialog on `at`, else in the default directory and no project, clearing a failed start's error; its text stays as it was. */
-	openNewSession: (at?: Partial<Omit<NewSessionTarget, "failed">>) => void;
-	/** Close the New conversation dialog, keeping its text. */
-	closeNewSession: () => void;
+	/** Where the New conversation draft, which the home shows, starts. */
+	newSession: NewSessionTarget;
+	/** Show the home's New conversation draft on `at`, else in the default directory and no project, clearing a failed start's error; its text stays as it was. */
+	openNewSession: (at?: Partial<Omit<NewSessionTarget, "failed" | "opened">>) => void;
 	/** Forget the error of a failed start of `kind`. */
 	dismissStart: (kind: StartKind) => void;
 	/**
 	 * Start a session; it opens in the focused pane once ready, and a resumed one in the pane of the past session it
 	 * continues. A quick action's session runs in the background, and the page stays where it is. A **Resume all** shows
 	 * each session it resumes live in the pane that shows it. A new session shows as a loading toast while omp starts, and
-	 * when it fails to start, the New conversation dialog opens again on its draft with the reason.
+	 * when it fails to start, the home's New conversation draft gets its text back with the reason.
 	 */
 	start: (op: StartOp) => void;
 	/** Change stored module `id`'s state, all of `change` or none of it, which shows at once and reaches the server and every other window; settles once the server has handled it, and rejects with the server's error. */
@@ -105,13 +104,15 @@ export interface Dashboard {
 	dismissTrust: (reqId: number) => void;
 }
 
-/** Where the New conversation dialog's draft starts: its directory, `null` for the default, and the project and the steps of it the session joins. */
+/** Where the New conversation draft starts: its directory, `null` for the default, and the project and the steps of it the session joins. */
 export interface NewSessionTarget {
 	cwd: string | null;
 	projectId: string | null;
 	stepIds: string[];
-	/** The start of this draft that failed, by `reqId`: the dialog shows its reason and opens on its images and picks; `null` for none. */
+	/** The start of this draft that failed, by `reqId`: the draft shows its reason and opens on its images and picks; `null` for none. */
 	failed: number | null;
+	/** Counts the draft's openings; each opens it afresh, on its stored text. */
+	opened: number;
 }
 
 /** Live dashboard state over the server's WebSocket; the panes live in the URL hash. */
@@ -344,14 +345,16 @@ export function useDashboard(): Dashboard {
 
 	const dismissStart = useCallback((kind: StartKind) => dispatch({ t: "dismiss-start", kind }), []);
 
-	const [newSession, setNewSession] = useState<NewSessionTarget | null>(null);
-	const newSessionRef = useRef(newSession);
-	newSessionRef.current = newSession;
-	const openNewSession = useCallback((at?: Partial<Omit<NewSessionTarget, "failed">>) => {
+	const [newSession, setNewSession] = useState<NewSessionTarget>({ cwd: null, projectId: null, stepIds: [], failed: null, opened: 0 });
+	// The home is the New conversation draft: no page over the panes but Get started's dialog, and no pane.
+	const onHome = (state.cover === null || page?.kind === "get-started") && state.layout.panes.length === 0;
+	const onHomeRef = useRef(onHome);
+	onHomeRef.current = onHome;
+	const openNewSession = useCallback((at?: Partial<Omit<NewSessionTarget, "failed" | "opened">>) => {
 		dispatch({ t: "dismiss-start", kind: "new" });
-		setNewSession({ cwd: at?.cwd ?? null, projectId: at?.projectId ?? null, stepIds: at?.stepIds ?? [], failed: null });
+		setNewSession(prev => ({ cwd: at?.cwd ?? null, projectId: at?.projectId ?? null, stepIds: at?.stepIds ?? [], failed: null, opened: prev.opened + 1 }));
+		if (!onHomeRef.current) dispatch({ t: "panes", command: { kind: "edit", layout: EMPTY_LAYOUT } });
 	}, []);
-	const closeNewSession = useCallback(() => setNewSession(null), []);
 
 	const nextReqId = useRef(0);
 	/** The new sessions still starting, by `reqId`, each with its loading toast; `null` once the trust dialog took over from it. */
@@ -360,7 +363,7 @@ export function useDashboard(): Dashboard {
 		(op: StartOp) => {
 			const reqId = nextReqId.current++;
 			dispatch({ t: "start", reqId, op });
-			// The New conversation dialog closes as it sends, and omp can take a while to start on a busy computer, so a toast shows it starting.
+			// The New conversation draft empties as it sends, and omp can take a while to start on a busy computer, so a toast shows it starting.
 			if (op.kind === "new") newStarts.current.set(reqId, loadingToast({ title: `Starting a session in ${folderName(op.cwd) ?? op.cwd}` }));
 			request(messageOf(op, reqId)).catch((error: unknown) => dispatch({ t: "start-failed", reqId, error: errorText(error) }));
 		},
@@ -383,16 +386,20 @@ export function useDashboard(): Dashboard {
 				continue;
 			}
 			const op = settled.op;
-			// Another draft took the dialog since: the reason shows in the toast rather than over that draft.
-			if (newSessionRef.current !== null || draftOf(NEW_DRAFT_KEY) !== null) {
+			// Another draft took its place since: the reason shows in the toast rather than over that draft.
+			const taken = draftOf(NEW_DRAFT_KEY) !== null;
+			if (!taken) {
+				putDraft(NEW_DRAFT_KEY, op.prompt);
+				setNewSession(prev => ({ cwd: op.machine === null ? op.cwd : null, projectId: op.projectId, stepIds: op.stepIds, failed: reqId, opened: prev.opened + 1 }));
+			}
+			// Off the home, the toast says why, and the draft waits there with the text.
+			if (taken || !onHomeRef.current) {
 				const text = { title: "Could not start the session", description: settled.error };
 				if (toast === null) toasts(text);
 				else settleToast(toast, text);
 				continue;
 			}
 			if (toast !== null) toasts.dismiss(toast);
-			putDraft(NEW_DRAFT_KEY, op.prompt);
-			setNewSession({ cwd: op.machine === null ? op.cwd : null, projectId: op.projectId, stepIds: op.stepIds, failed: reqId });
 		}
 	}, [state.starts]);
 	const changeModule = useCallback(
@@ -427,5 +434,5 @@ export function useDashboard(): Dashboard {
 		[start],
 	);
 
-	return { state, page, send, request, end, open, focus, show, close, resize, navigate, newSession, openNewSession, closeNewSession, dismissStart, start, changeModule, changePins, changeArchived, trustAndStart, dismissTrust };
+	return { state, page, send, request, end, open, focus, show, close, resize, navigate, newSession, openNewSession, dismissStart, start, changeModule, changePins, changeArchived, trustAndStart, dismissTrust };
 }

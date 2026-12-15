@@ -4,7 +4,6 @@ import { Fragment, memo, type ReactElement, type ReactNode, useContext } from "r
 import type { ProjectPilot } from "../../src/shared/projects";
 import { awaitsCi, type PastSession, type RosterHost, type View, type WatchedChecks } from "../../src/shared/sessions";
 import { GENERAL_DISPLAY, type Workspace, workspaceName } from "../../src/shared/workspaces";
-import { Badge } from "@/components/ui/badge";
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger, MenuItem, MenuLinkItem, MenuSeparator, MenuShortcut, MenuSubmenu, MenuSubmenuContent, MenuSubmenuTrigger } from "@/components/ui/menu";
 import { SidebarMenuButton, SidebarMenuItem } from "@/components/ui/sidebar";
 import { Tooltip } from "@/components/ui/tooltip";
@@ -139,7 +138,7 @@ function PilotMark({ pilot }: { pilot: ProjectPilot }) {
 function rowBadge(row: { cwd: string; cwdDisplay: string; workspace: Workspace | null }, titled: boolean, showWorkspace: boolean): ReactNode {
 	const workspace = workspaceOf(row);
 	const text = showWorkspace ? (titled || workspace.cwd !== row.cwd ? workspaceName(workspace.cwdDisplay) : null) : workspace.cwdDisplay === GENERAL_DISPLAY ? row.cwdDisplay : null;
-	return text === null ? null : <Badge size="compact" className="shrink-0 self-center">{text}</Badge>;
+	return text === null ? null : <span className="shrink-0 self-center whitespace-nowrap text-[11px] text-muted-foreground">{text}</span>;
 }
 
 interface RowMenuProps {

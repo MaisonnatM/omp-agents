@@ -2,7 +2,7 @@
 
 **Get started** walks you through setup one step per screen, in a dialog over the dashboard.
 It opens by itself on an empty home when you have not connected a model provider and started a session yet.
-It never opens by itself over an open conversation, the **New conversation** dialog, or a page you chose.
+It never opens by itself over an open conversation or a page you chose.
 A computer with a connected provider and any live or past session goes straight to the ordinary home.
 Open it any time with Cmd+K (Ctrl+K), **Get started**, or the `#get-started` link.
 
@@ -50,5 +50,5 @@ Checks update while setup is visible and when you return to the window; **Check 
 
 **Skip setup** hides the bubble and automatic setup on this origin/computer, not on your other computers or through Settings sync.
 **Finish setup** on the last step does the same once you have a session.
-The ordinary empty home offers **New conversation** and **Get started**, and still shows registry errors.
+The ordinary home shows the New conversation draft, with a small **Get started** link under its composer, and still shows registry errors.
 Explicitly opening **Get started** works even after dismissal or after both required steps are done.

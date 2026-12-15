@@ -367,7 +367,7 @@ export const SHORTCUTS: readonly Shortcut[] = [
 	...SIDEBAR_TABS.map(({ value }): Shortcut => ({ id: value, category: "general", ...(isWebModuleId(value) ? moduleOf({ kind: value }).shortcuts.goTo : TAB_GO_TO[value]) })),
 	{ id: "sessions", category: "general", label: "Go to the sessions", command: "Go to sessions", keys: [] },
 	{ id: "notifications", category: "general", label: "Go to Notifications", command: "Go to notifications", keys: [{ goTo: "n" }] },
-	{ id: "workspace", category: "general", label: "Choose the sidebar's workspace", keys: [{ goTo: "w" }] },
+	{ id: "workspace", category: "general", label: "Choose the workspace", keys: [{ goTo: "w" }] },
 	// The arrows already move between the sidebar's names when one holds the focus; j and k open the next one from anywhere on the page.
 	{ id: "routinesNext", category: "routines", label: "Routines: open the next routine", keys: [{ chord: { key: "j" }, scope: "outside-fields" }] },
 	{ id: "routinesPrevious", category: "routines", label: "Routines: open the previous routine", keys: [{ chord: { key: "k" }, scope: "outside-fields" }] },

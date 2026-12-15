@@ -23,7 +23,6 @@ export interface DashboardActions {
 	start: Dashboard["start"];
 	dismissStart: Dashboard["dismissStart"];
 	openNewSession: Dashboard["openNewSession"];
-	closeNewSession: Dashboard["closeNewSession"];
 	changeModule: Dashboard["changeModule"];
 	changeArchived: Dashboard["changeArchived"];
 	/**

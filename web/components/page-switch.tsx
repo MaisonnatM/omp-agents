@@ -7,7 +7,10 @@ import type { Layout, Page } from "../routing";
 import type { WorkspaceScope } from "../use-workspace-scope";
 import type { RosterHost } from "../../src/shared/sessions";
 import type { Inbox } from "../use-inbox";
-import { EmptyHome } from "./empty-home";
+import { HomeFooter } from "./home-footer";
+import { NewConversationHome } from "./new-session";
+import type { NewSessionTarget } from "../use-dashboard";
+import type { FailedStart } from "../starts";
 import { ModuleOffPage } from "./module-off-page";
 import { ModulePageView } from "./module-views";
 import { InboxPage } from "./inbox/page";
@@ -33,6 +36,10 @@ interface PageSwitchProps extends PageState {
 	inbox: Inbox;
 	/** Where a new session starts when nothing picks a directory. */
 	defaultWorkspace: string;
+	/** Where the home's New conversation draft starts. */
+	newSession: NewSessionTarget;
+	/** The draft's failed start, whose reason it shows; `null` for none. */
+	newSessionFailed: FailedStart<"new"> | null;
 	maximized: boolean;
 	/** The right sidebar shows the focused session's details. */
 	hasDetails: boolean;
@@ -70,6 +77,8 @@ export const PageSwitch = memo(function PageSwitch({
 	scope,
 	inbox,
 	defaultWorkspace,
+	newSession,
+	newSessionFailed,
 	maximized,
 	hasDetails,
 	rightOpen,
@@ -126,7 +135,18 @@ export const PageSwitch = memo(function PageSwitch({
 					/>
 				);
 			}
-			return <EmptyHome listed={hosts.length > 0 || past.length > 0} rosterError={rosterError} />;
+			return (
+				<NewConversationHome
+					key={newSession.opened}
+					target={newSession}
+					defaultWorkspace={defaultWorkspace}
+					workspaces={workspaces}
+					failed={newSessionFailed}
+					connected={connected}
+					completions={newSessionCompletions}
+					footer={<HomeFooter rosterError={rosterError} />}
+				/>
+			);
 		default: {
 			const never: never = shown;
 			return never;

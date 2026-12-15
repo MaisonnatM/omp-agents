@@ -198,15 +198,11 @@ export function latestSession(lists: SidebarSessions): View | null {
 	return saved ? conversationView(saved.sessionId) : null;
 }
 
-/** One workspace of the roster: its unpinned conversations, those omp runs newest started first, then the others last active first. */
-export interface WorkspaceGroup {
-	workspace: Workspace;
-	hosts: RosterHost[];
-	past: PastSession[];
-}
+/** The live conversations `lists` holds outside Pinned, from every workspace, newest started first, never by status, so a turn that starts or ends leaves its row, and the ⌥1–9 and j/k targets, in place. */
+export const liveRows = (lists: SidebarSessions): RosterHost[] => liveHosts(lists).toSorted(newestFirst);
 
-/** A workspace folder's rows in the sidebar's order: the conversations omp runs, newest started first, then the others, last active first. Those waiting on a scheduled check list under Waiting instead. */
-export const conversationRows = (group: WorkspaceGroup): (RosterHost | PastSession)[] => [...group.hosts.filter(host => !awaitsScheduled(host)), ...group.past];
+/** The sidebar's Recents in its order: the conversations omp runs of `live`, then the others, last active first. Those waiting on a scheduled check list under Waiting instead. */
+export const recentRows = (live: readonly RosterHost[], past: readonly PastSession[]): (RosterHost | PastSession)[] => [...live.filter(host => !awaitsScheduled(host)), ...past];
 
 /** How long ago a conversation was last active, which heads its row in a workspace folder. */
 export type DateSection = "Today" | "Yesterday" | "Previous 7 days" | "Older";
@@ -235,57 +231,6 @@ export function dateSections<Row extends RosterHost | PastSession>(rows: readonl
 		else sections.push({ section, rows: [row] });
 	}
 	return sections;
-}
-
-/**
- * The roster's workspaces, each with the live sessions `lists` holds in it: one per workspace of `workspaces`, then one
- * per other workspace a session runs in. Those with a session come first, then the rest, each in `workspaces` order, so
- * opening a session never moves a workspace. A folder's rows go by start time, newest first, never by status, so a turn
- * that starts or ends leaves its row, and the ⌥1–9 and j/k targets, in place.
- */
-export function workspaceGroups(lists: SidebarSessions, workspaces: readonly Workspace[]): WorkspaceGroup[] {
-	const groups = new Map<string, WorkspaceGroup>();
-	for (const workspace of workspaces) groups.set(workspace.cwd, { workspace, hosts: [], past: [] });
-	const groupOf = (row: RosterHost | PastSession): WorkspaceGroup => {
-		const workspace = workspaceOf(row);
-		let group = groups.get(workspace.cwd);
-		if (!group) {
-			group = { workspace, hosts: [], past: [] };
-			groups.set(workspace.cwd, group);
-		}
-		return group;
-	};
-	for (const host of liveHosts(lists).toSorted(newestFirst)) groupOf(host).hosts.push(host);
-	for (const session of lists.past) groupOf(session).past.push(session);
-	const all = [...groups.values()];
-	const busy = (group: WorkspaceGroup): boolean => group.hosts.length + group.past.length > 0;
-	return [...all.filter(busy), ...all.filter(group => !busy(group))];
-}
-
-/** A workspace the roster shows: its group, and how many session rows it holds. */
-export interface RosterFolder {
-	group: WorkspaceGroup;
-	rows: number;
-}
-
-export interface RosterFolders {
-	shown: RosterFolder[];
-	/** How many matching folders stay behind "N more workspaces". */
-	more: number;
-	/** More folders match than `limit`, so the full list can fold back to fewer. */
-	foldable: boolean;
-}
-
-/**
- * The roster's folders in `groups` order. At most `limit` folders show, or as many as hold a conversation omp runs,
- * unless `all`. `filtering` drops the folders a search leaves empty.
- */
-export function rosterFolders(groups: readonly WorkspaceGroup[], { limit, all, filtering }: { limit: number; all: boolean; filtering: boolean }): RosterFolders {
-	const folders = groups.map((group): RosterFolder => ({ group, rows: group.hosts.length + group.past.length }));
-	const matching = filtering ? folders.filter(folder => folder.rows > 0) : folders;
-	const busy = matching.filter(folder => folder.group.hosts.length > 0).length;
-	const shown = all ? matching : matching.slice(0, Math.max(limit, busy));
-	return { shown, more: matching.length - shown.length, foldable: matching.length > limit };
 }
 
 /** One project of the roster: its conversations the sidebar lists, wherever they ran. */
@@ -338,17 +283,9 @@ export function projectRows({ project, hosts, past }: ProjectGroup): (RosterHost
 	return pilot <= 0 ? rows : [rows[pilot]!, ...rows.slice(0, pilot), ...rows.slice(pilot + 1)];
 }
 
-/** Every row of the sessions tab in its order, which the previous and next session keys walk: each project's, pinned, then each workspace's, then the root Waiting section's. */
-export function listedViews(lists: SidebarSessions, projects: readonly ProjectGroup[], groups: readonly WorkspaceGroup[]): View[] {
+/** Every row of the sessions tab in its order, which the previous and next session keys walk: each project's, pinned, then Recents, then the root Waiting section's. `live` is {@link liveRows} of `lists`. */
+export function listedViews(lists: SidebarSessions, projects: readonly ProjectGroup[], live: readonly RosterHost[]): View[] {
 	const { pinned } = lists;
 	const view = (row: RosterHost | PastSession): View => conversationView(row.sessionId);
-	const live = (hosts: RosterHost[]): View[] => hosts.map(view);
-	const saved = (sessions: PastSession[]): View[] => sessions.map(view);
-	return [
-		...projects.flatMap(group => projectRows(group).map(view)),
-		...live(pinned.hosts),
-		...saved(pinned.past),
-		...groups.flatMap(group => conversationRows(group).map(view)),
-		...groups.flatMap(group => live(group.hosts.filter(awaitsScheduled))),
-	];
+	return [...projects.flatMap(group => projectRows(group)), ...pinned.hosts, ...pinned.past, ...recentRows(live, lists.past), ...live.filter(awaitsScheduled)].map(view);
 }

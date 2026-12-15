@@ -73,6 +73,11 @@ export function usePageShortcuts(input: PageShortcutInput): ReadonlySet<Shortcut
 			},
 			switcher: () => latest.current.dispatchPalette(latest.current.palette ? { type: "close" } : { type: "open" }),
 			newSession: () => latest.current.openNewSession(),
+			// The command menu's workspace list, as the sidebar no longer picks one.
+			workspace: () => {
+				latest.current.dispatchPalette({ type: "open" });
+				latest.current.dispatchPalette({ type: "push", view: "workspaces" });
+			},
 			getStarted: () => latest.current.navigate({ kind: "get-started" }),
 			previousSession: () => step(-1),
 			nextSession: () => step(1),
