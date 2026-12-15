@@ -97,7 +97,6 @@ export const AppSidebar = memo(function AppSidebar({
 					projects={projects}
 					pinnedIds={pinned}
 					live={live}
-					machines={machines}
 					query={query}
 					onQuery={setQuery}
 					onTogglePin={togglePin}

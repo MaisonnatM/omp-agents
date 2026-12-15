@@ -64,8 +64,7 @@
 - A live session whose subagents still run while its main agent's turn has ended, or sits only in a `wait` or `task` call waiting on them, counts as waiting on subagents until its turn ends with no subagent running, its main agent runs another tool or asks a question, or its last subagent finishes while its turn still runs.
   Thinking or writing between two `wait` calls keeps it waiting.
   A session whose server started watching it in the middle of a `wait` call counts as running until its main agent's next tool call.
-- Each computer added in **Settings › Machines** gets its own folder in the sidebar, named after it, before the conversations list, with its live sessions newest started first; Settings › Machines lists them too, and **Machines** in **More** opens that page while a computer is paired.
-  The search field hides these folders.
+- Each computer added in **Settings › Machines** lists its live sessions under its row there, newest started first, and **Machines** in **More** opens that page while a computer is paired.
   Its rows show their dot, title, what they are doing, and their age; click one to open its conversation, where you can send prompts, answer questions, and stop it. They have no menu, and forks, threads, dictation, scheduled sends, and file links stay on their own computer.
   While the computer is offline it keeps the sessions last heard, dimmed, and says **Last seen** and how long ago; while it needs an update it shows no session.
 - Archived conversations leave the sidebar for **Settings › Archived conversations**, as in ChatGPT, where each has **Open**, **Unarchive**, and **Delete**; **Archive all** archives every listed conversation but the pinned ones, and **Delete all archived** deletes them, each after a second click. The command menu still finds them.

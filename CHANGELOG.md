@@ -4,7 +4,6 @@ Each update to omp-agents adds a few lines here, newest first, in everyday words
 The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-12-15
-- Paired computers' sessions are back in the sidebar: each computer, such as Windows, gets its own folder above your conversations with the sessions it runs now.
 - Fixed: an archived conversation that starts working again, because you or an agent sent it a message, now comes back to the sidebar instead of working out of sight.
 - Archive and Archive all now leave out a conversation running in a terminal that the dashboard can only watch, since archiving could not stop it.
 - Forking a session that is still running now makes one new session. Before, it also made a second copy of the original.
