@@ -9,6 +9,8 @@ governs:
   - web/components/session-row.tsx
 supersedes:
   - 2026-12-04-discard-idle-sessions
+coexists:
+  - 2026-12-07-sessions-waiting-on-ci-or-a-scheduled-send-share-one-waiting-section
 ---
 
 # The interface shows conversations and hides the omp process
