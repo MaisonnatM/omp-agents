@@ -99,6 +99,7 @@ This list holds every change the dashboard makes to them, so an upgrade is a mer
 - `lib/shape-context.tsx`: the rounded shape's `button` is `rounded-sm`, where the registry's is `rounded-lg`.
 - `ui/message-scroller.tsx`: the scroll button's default `variant` is `tertiary`, where the registry's is `secondary`.
 - `ui/tooltip.tsx`: `disabled` anchors hover to a non-focusable wrapper around a disabled child, and `wrapperClassName` styles that wrapper.
+- `ui/trace.tsx`: `TraceCollapsibleContent` reports no animations for three frames after it mounts, so UI SDK's finish of a panel mounting open skips one style recalculation per panel; a long transcript mounts hundreds.
 - `ui/tooltip.tsx`: the content mounts on the trigger's first hover or focus, so a long transcript's hundreds of row buttons skip UI SDK naming each trigger from its content with a style read per element.
   Until then a trigger without an `aria-label` of its own takes a string `content` as its label.
 - `ui/button.tsx`: `data-pressed` while `active`; the label truncates with an ellipsis and the icons do not shrink.
