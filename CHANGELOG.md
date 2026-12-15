@@ -4,6 +4,7 @@ Each update to omp-agents adds a few lines here, newest first, in everyday words
 The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-12-15
+- Fixed: on macOS 27, cleaning up old sessions with compression now shrinks them on disk again, using afsctool when it is installed.
 - The decision-records check now finds a repository's records in docs/decisions, decisions, docs/adr or doc/adr on its own, so yampa's decisions folder works without naming it.
 - Fixed: when landing stops a check that ran too long, the test workers it started now stop too, instead of running on in the background and slowing the Mac for hours.
 - Fixed: on Windows, Phone access now finds Tailscale where its installer puts it instead of saying it is not installed.
