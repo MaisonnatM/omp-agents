@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { DashboardSession, type DashboardUpdate } from "./dashboard-session";
 import { FakeClient, fakeOmp, LAUNCH, STATE } from "./dashboard-session-fakes";
 import * as rpc from "./omp/rpc";
-import type { RpcChild } from "./omp/rpc";
+import type { RpcChild, RpcState } from "./omp/rpc";
 import { errorText } from "./json";
 import { PromptRefused } from "./live-session";
 import { LiveSessions } from "./server/live-sessions";
