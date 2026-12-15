@@ -23,7 +23,7 @@ function biomeRules(): string[] {
 function biomeCanaries(): string[] {
 	return readdirSync(join(canaries, "biome"), { recursive: true, encoding: "utf8" })
 		.filter(file => file.endsWith(".ts"))
-		.map(file => file.slice(0, -".ts".length))
+		.map(file => file.slice(0, -".ts".length).replaceAll("\\", "/"))
 		.sort();
 }
 

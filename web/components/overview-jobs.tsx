@@ -43,8 +43,8 @@ export function JobsSection({ jobs }: { jobs: readonly BackgroundJob[] }) {
 			count={jobs.length}
 			detail={
 				(running > 0 || failures > 0) && (
-					<span className="shrink-0 font-normal text-muted-foreground">
-						<span aria-hidden>·</span> {running > 0 && `${running} running`}
+					<span className="shrink-0 pr-1.5 text-muted-foreground">
+						{running > 0 && `${running} running`}
 						{running > 0 && failures > 0 && " · "}
 						{failures > 0 && <span className="text-destructive">{failures} failed</span>}
 					</span>

@@ -274,7 +274,8 @@ describe("redactValue", () => {
 });
 
 describe("dataDir", () => {
-	test("follows omp's XDG data directory for the default and a profile's agent directory, once it exists", () => {
+	// omp reads XDG directories only on Linux and macOS.
+	test.skipIf(process.platform === "win32")("follows omp's XDG data directory for the default and a profile's agent directory, once it exists", () => {
 		const xdg = mkdtempSync(join(tmpdir(), "omp-redact-xdg-"));
 		roots.push(xdg);
 		const home = join(homedir(), ".omp");

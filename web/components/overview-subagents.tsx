@@ -34,9 +34,7 @@ export function SubagentsSection({ links, nodes, arenas }: { links: SubagentLink
 			count={nodes.length}
 			detail={
 				running > 0 && (
-					<span className="shrink-0 font-normal text-muted-foreground">
-						<span aria-hidden>·</span> {running} running
-					</span>
+					<span className="shrink-0 pr-1.5 text-muted-foreground">{running} running</span>
 				)
 			}
 			open={!closed}

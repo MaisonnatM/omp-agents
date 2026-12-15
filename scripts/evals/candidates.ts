@@ -17,7 +17,7 @@
  */
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, normalize, resolve } from "node:path";
+import { dirname, join, posix, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { git, sh } from "./replay";
 
@@ -61,7 +61,8 @@ export function namedImports(source: string, testPath: string): Map<string, stri
 			.split(",")
 			.map(part => part.trim().replace(/^type\s+/, "").split(/\s+as\s+/)[0]!.trim())
 			.filter(Boolean);
-		const module = normalize(join(dirname(testPath), from)).replace(/\.(tsx?|js)$/, "");
+		// A repository path, which `git show` reads with `/` on every platform.
+		const module = posix.normalize(posix.join(posix.dirname(testPath), from)).replace(/\.(tsx?|js)$/, "");
 		found.set(module, [...(found.get(module) ?? []), ...names]);
 	}
 	return found;

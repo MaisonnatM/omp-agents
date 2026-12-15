@@ -35,7 +35,7 @@ const serverOf = (script: string, cwd = tmpdir()) => ({ bun: process.execPath, a
 /** A server that listens, then exits with code 1 after 40 ms. */
 const crashing = `console.log(${JSON.stringify(listeningLine(PORT, "1.0.0"))}); setTimeout(() => process.exit(1), 40);`;
 /** A server that listens, then exits with code 1 at once: a shell, which starts far faster than Bun on a busy computer. */
-const crashingShell = { bun: "/bin/sh", args: ["-c", `echo '${listeningLine(PORT, "1.0.0")}'; exit 1`], cwd: tmpdir(), env: {}, port: PORT };
+const crashingShell = { bun: Bun.which("sh") ?? "/bin/sh", args: ["-c", `echo '${listeningLine(PORT, "1.0.0")}'; exit 1`], cwd: tmpdir(), env: {}, port: PORT };
 
 const headOf = async (dir: string): Promise<string> => (await git(dir, "rev-parse", "HEAD")).trim();
 
@@ -47,7 +47,8 @@ async function handedOver(next: string): Promise<{ dir: string; move: Move; jour
 	const dir = scratch();
 	await git(dir, "init", "--quiet", "--initial-branch=main");
 	const commit = async (text: string): Promise<string> => {
-		writeFileSync(join(dir, "server.ts"), text);
+		// Like the real server, it stops when the supervisor ends its stdin, which is how a stop reaches it on Windows.
+		writeFileSync(join(dir, "server.ts"), `process.stdin.on("end", () => process.exit(0)).resume(); ${text}`);
 		await git(dir, "add", "server.ts");
 		await git(dir, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "--quiet", "-m", "server");
 		return headOf(dir);

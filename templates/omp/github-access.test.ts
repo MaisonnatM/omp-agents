@@ -30,7 +30,8 @@ test.each(["graphql", "rest"] as const)("%s exhaustion fails fast in another ins
 	expect(load).not.toHaveBeenCalled();
 	expect(refused).toHaveBeenCalledTimes(1);
 	expect(reset).toHaveBeenCalledTimes(1);
-	expect(statSync(join(dir, `${budget}.json`)).mode & 0o777).toBe(0o600);
+	// Windows keeps no POSIX permission bits.
+	if (process.platform !== "win32") expect(statSync(join(dir, `${budget}.json`)).mode & 0o777).toBe(0o600);
 	expect(await second.request(budget === "graphql" ? "rest" : "graphql", load, noReset)).toBe("answer");
 	now = 10_000;
 	expect(await second.request(budget, load, reset)).toBe("answer");

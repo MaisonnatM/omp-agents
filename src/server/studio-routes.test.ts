@@ -149,7 +149,8 @@ describe("studio routes", () => {
 		const outside = join(root, "outside-frame");
 		mkdirSync(outside, { recursive: true });
 		writeFileSync(join(outside, "frame.json"), JSON.stringify({ title: "x", url: "x", capturedAt: 1, size: { width: 10, height: 10 } }));
-		symlinkSync(outside, join(studioDir(sessionFile), "linked"));
+		// A junction, which Windows lets anyone make where it refuses a symlink without Developer Mode; elsewhere the type is ignored.
+		symlinkSync(outside, join(studioDir(sessionFile), "linked"), "junction");
 		mkdirSync(join(studioDir(sessionFile), "bare"), { recursive: true });
 		for (const id of ["linked", "bare"]) expect((await call("DELETE", `/api/studio/frame?session=main&frame=${id}`, {})).status).toBe(404);
 		for (const id of ["..", "../main", "."]) expect((await call("DELETE", `/api/studio/frame?session=main&frame=${encodeURIComponent(id)}`, {})).status).toBe(400);

@@ -30,7 +30,8 @@ test("surgical replacement preserves surrounding bytes and a private original", 
 	expect(write).toHaveBeenCalledWith("## Summary\nOriginal text.\n- [x] Review\n");
 	expect(read).toHaveBeenCalledTimes(2);
 	expect(readFileSync(result.originalFile, "utf8")).toBe(snapshot.body);
-	expect(statSync(result.originalFile).mode & 0o777).toBe(0o600);
+	// Windows keeps no POSIX permission bits.
+	if (process.platform !== "win32") expect(statSync(result.originalFile).mode & 0o777).toBe(0o600);
 });
 
 test.each([

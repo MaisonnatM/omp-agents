@@ -5,6 +5,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 const RESTACK = join(import.meta.dir, "agent", "scripts", "restack.py");
+// Windows' python.org installers ship no `python3`, and the `python3.exe` Windows puts on the path only offers the
+// Microsoft Store, as lander.ts's PYTHON says.
+const PYTHON = process.platform === "win32" ? "python" : "python3";
 const dirs: string[] = [];
 
 afterEach(() => {
@@ -48,7 +51,7 @@ function stack() {
 	return { mine, theirs };
 }
 
-const restack = (cwd: string, ...args: string[]) => spawnSync("python3", [RESTACK, ...args], { cwd, encoding: "utf8" });
+const restack = (cwd: string, ...args: string[]) => spawnSync(PYTHON, [RESTACK, ...args], { cwd, encoding: "utf8" });
 const subjects = (cwd: string, range: string) => git(cwd, "log", "--format=%s", range).split("\n");
 
 test("a base rebased onto main and force-pushed takes only the PR's own commits", () => {

@@ -164,8 +164,10 @@ describe("the omp-agents dashboard", () => {
 	});
 
 	test("a numeric pid of a dashboard process, by its command line", async () => {
-		const fake = spawn("/bin/bash", ["-c", "sleep 30; :", "/x/omp-agents/src/server.ts"], { stdio: "ignore" });
-		const other = spawn("/bin/bash", ["-c", "sleep 30; :", "/x/something-else.ts"], { stdio: "ignore" });
+		// Windows has no `/bin/bash`; Git's bash is on its Path.
+		const bash = process.platform === "win32" ? "bash" : "/bin/bash";
+		const fake = spawn(bash, ["-c", "sleep 30; :", "/x/omp-agents/src/server.ts"], { stdio: "ignore" });
+		const other = spawn(bash, ["-c", "sleep 30; :", "/x/something-else.ts"], { stdio: "ignore" });
 		try {
 			await Promise.all([once(fake, "spawn"), once(other, "spawn")]);
 			expect(blocked(`kill ${fake.pid}`)).toBe(true);

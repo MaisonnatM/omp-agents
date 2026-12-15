@@ -5,7 +5,7 @@
  */
 import { chmodSync, cpSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { basename, join, relative, resolve } from "node:path";
+import { basename, join, relative, resolve, sep } from "node:path";
 import { parseArgs } from "node:util";
 
 const USAGE = "Usage: bun scripts/smoke-fixture.ts [--out <dir, default tmp/smoke-fixture>] [--workspace <dir>]... [--session <file.jsonl>]...";
@@ -43,8 +43,8 @@ export interface Manifest {
 	sessions: FixtureSession[];
 }
 
-/** omp's session directory for `cwd`: its path under the home directory with each `/` as `-`. */
-export const sessionDirOf = (sessionsRoot: string, cwd: string): string => join(sessionsRoot, `-${relative(HOME, cwd).replaceAll("/", "-")}`);
+/** omp's session directory for `cwd`: its path under the home directory with each separator, `/` or Windows's `\`, as `-`. */
+export const sessionDirOf = (sessionsRoot: string, cwd: string): string => join(sessionsRoot, `-${relative(HOME, cwd).replaceAll(sep, "-")}`);
 
 /** The newest session file in `dir` between the size bounds that nothing wrote to for {@link QUIET_MS}; `null` when none. */
 export function pickPastSession(dir: string, now = Date.now()): string | null {

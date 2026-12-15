@@ -4,7 +4,7 @@
  * fails on anything secret-like in it, and `--restore` builds a fixture from it..
  */
 import { createHmac, randomBytes } from "node:crypto";
-import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, linkSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { homedir, userInfo } from "node:os";
 import { basename, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
@@ -307,7 +307,8 @@ async function writeSnapshot(from: string, extra: People): Promise<People> {
  * that omp directory, so sessions the fixture's server starts keep its models and sign-ins.
  */
 export function restoreSnapshot(out: string, agentDir: string | null, snapshot = SNAPSHOT_DIR): SnapshotManifest {
-	const fill = (text: string): string => text.replaceAll(FIXTURE, out);
+	// Every filled file is JSON, where a Windows path's backslashes must be escaped.
+	const fill = (text: string): string => text.replaceAll(FIXTURE, JSON.stringify(out).slice(1, -1));
 	const manifest = JSON.parse(fill(readFileSync(join(snapshot, "manifest.json"), "utf8"))) as SnapshotManifest;
 	rmSync(out, { recursive: true, force: true });
 	const sessionsOut = join(out, "agent", "sessions");
@@ -339,7 +340,16 @@ export function restoreSnapshot(out: string, agentDir: string | null, snapshot =
 		chmodSync(file, 0o444);
 		if (sessionHeader(file).id !== session.id) throw new Error(`${source} names another session than its manifest's ${session.id}.`);
 	}
-	if (agentDir && existsSync(agentDir)) for (const name of readdirSync(agentDir)) if (name !== "sessions") symlinkSync(join(agentDir, name), join(out, "agent", name));
+	if (agentDir && existsSync(agentDir)) {
+		for (const name of readdirSync(agentDir)) {
+			if (name === "sessions") continue;
+			const [target, path] = [join(agentDir, name), join(out, "agent", name)];
+			// Windows makes a symlink only in Developer Mode; a junction or a hard link needs none, and removing either leaves its target.
+			if (process.platform !== "win32") symlinkSync(target, path);
+			else if (statSync(target).isDirectory()) symlinkSync(target, path, "junction");
+			else linkSync(target, path);
+		}
+	}
 	writeFileSync(join(out, "manifest.json"), json(manifest));
 	return manifest;
 }
