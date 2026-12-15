@@ -192,7 +192,6 @@ type PageViewKey =
 	| "split"
 	| (typeof TAB_VIEWS)[keyof typeof TAB_VIEWS][number]["key"]
 	| ModuleView
-	| "notifications"
 	| "scheduled"
 	| "scheduled/item";
 
@@ -206,7 +205,6 @@ export const VIEWS: readonly { key: PageViewKey; label: string }[] = [
 	{ key: "session", label: "A conversation" },
 	{ key: "split", label: "Split panes" },
 	...SIDEBAR_TABS.flatMap(({ value }): readonly { key: PageViewKey; label: string }[] => (isWebModuleId(value) ? moduleOf({ kind: value }).views : TAB_VIEWS[value])),
-	{ key: "notifications", label: "Notifications" },
 	{ key: "scheduled", label: "Scheduled sends" },
 	{ key: "scheduled/item", label: "A scheduled send" },
 ];
@@ -227,7 +225,6 @@ function pageView(page: Page): ViewKey {
 			return page.id === null ? "scheduled" : "scheduled/item";
 		case "inbox":
 		case "board":
-		case "notifications":
 		case "get-started":
 			return page.kind;
 	}

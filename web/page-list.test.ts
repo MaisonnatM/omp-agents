@@ -4,10 +4,10 @@ import type { Page } from "./routing";
 
 const SPORT = { kind: "sport", tab: "week", day: null } as Page;
 
-test("only a tab's or Settings' own page has a list; the panes, Notifications, the Pull requests page, and a page its row does not match have none", () => {
+test("only a tab's or Settings' own page has a list; the panes, the Board, the Pull requests page, and a page its row does not match have none", () => {
 	expect(listPageOf(SPORT, "sport")).not.toBeNull();
 	expect(listPageOf(null, null)).toBeNull();
-	expect(listPageOf({ kind: "notifications" }, "notifications")).toBeNull();
+	expect(listPageOf({ kind: "board" }, "board")).toBeNull();
 	expect(listPageOf({ kind: "pull-requests", target: null }, "pull-requests")).toBeNull();
 	expect(listPageOf(SPORT, null)).toBeNull();
 	expect(listPageOf({ kind: "learning", open: null }, "learning")).not.toBeNull();

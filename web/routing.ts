@@ -154,7 +154,6 @@ export type CorePage =
 	| ({ kind: "routines" } & RoutinesRoute)
 	| { kind: "inbox" }
 	| { kind: "board" }
-	| { kind: "notifications" }
 	| ({ kind: "scheduled" } & ScheduledRoute);
 
 /** A page that covers the panes: the core's, or a module's. */
@@ -180,7 +179,6 @@ type PageOf<K extends CorePage["kind"]> = Extract<CorePage, { kind: K }>;
  * - `#routines` opens the Routines page on the list of every Workspace's routines, `#routines/<id>` with that routine open,
  *   `#routines/<id>/edit` its editor, and `#routines/new` a new routine's editor; `?workspace=<cwd>` lists that Workspace's
  *   routines alone. Routine ids are UUIDs, so none reads as `new`.
- * - `#notifications` opens the Notifications page, every notice by source, unread first.
  * - A module's page, `#<id>`, reads the rest of its hash as its module's address does.
  */
 const PAGES: { [K in CorePage["kind"]]: (rest: string | null, query: URLSearchParams) => PageOf<K> } = {
@@ -196,7 +194,6 @@ const PAGES: { [K in CorePage["kind"]]: (rest: string | null, query: URLSearchPa
 		return { kind: "pull-requests", target: { owner: match[1]!, repo: match[2]!, number: Number(match[3]) }, files };
 	},
 	routines: (rest, query) => ({ kind: "routines", workspace: query.get("workspace") || null, routine: routineRoute(rest) }),
-	notifications: () => ({ kind: "notifications" }),
 };
 
 const isPageKind = (head: string): head is CorePage["kind"] => Object.hasOwn(PAGES, head);
@@ -218,7 +215,6 @@ function restOfPage(page: CorePage): string | null {
 			return routineRest(page.routine);
 		case "inbox":
 		case "board":
-		case "notifications":
 		case "get-started":
 			return null;
 		default: {
@@ -237,7 +233,6 @@ function queryOfPage(page: CorePage): string | null {
 		case "pull-requests":
 		case "inbox":
 		case "board":
-		case "notifications":
 		case "get-started":
 		case "scheduled":
 			return null;
@@ -267,7 +262,6 @@ export const hashForPullRequests = (target: PullRequest | null): string => hashF
 export const hashForPullRequestFiles = (pr: PullRequest, path: string | null = null): string => hashForPage({ kind: "pull-requests", target: pr, files: { path } });
 /** Workspace `workspace`'s routines, every Workspace's for `null`, showing what `routine` names. */
 export const hashForRoutines = (workspace: string | null, routine: RoutineRoute = { kind: "list" }): string => hashForPage({ kind: "routines", workspace, routine });
-export const hashForNotifications = (): string => hashForPage({ kind: "notifications" });
 export const hashForSettings = (section: SettingsSection): string => hashForPage({ kind: "settings", section });
 export const hashForScheduled = (id: string): string => hashForPage({ kind: "scheduled", id });
 export const hashForProject = (open: string | null): string => hashForPage({ kind: "projects", open });

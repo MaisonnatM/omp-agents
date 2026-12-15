@@ -23,8 +23,6 @@ export function pageTitle(page: Page): string {
 			return page.target ? `${page.target.owner}/${page.target.repo}#${page.target.number}` : "Pull requests";
 		case "routines":
 			return "Routines";
-		case "notifications":
-			return "Notifications";
 		default: {
 			const never: never = page;
 			return never;

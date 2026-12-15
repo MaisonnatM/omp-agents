@@ -1,17 +1,17 @@
-/** The left sidebar's roster: the pinned conversations, the projects, then Recents, every workspace's conversations in one list under how long ago each was last active, with its search. */
-import { IconArchive, IconPencil, IconArrowsRepeat, IconCalendarClock, IconChevronDownSmall, IconFlag1, IconImac, IconMagnifyingGlass, IconPin } from "central-icons";
+/** The left sidebar's roster: the pinned conversations, the projects, then every workspace's conversations in one list under how long ago each was last active, with the search field Cmd+Shift+F opens. */
+import { IconArchive, IconPencil, IconArrowsRepeat, IconCalendarClock, IconChevronDownSmall, IconFlag1, IconImac, IconPin } from "central-icons";
 import { Fragment, type ReactNode, useContext, useMemo, useState } from "react";
 import { awaitsScheduled, type EndCause, type PastSession, type RosterHost, stopOf, type View } from "../../src/shared/sessions";
-import { SidebarGroup, SidebarGroupAction, SidebarGroupActions, SidebarGroupLabel, SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "@/components/ui/sidebar";
+import { SidebarGroup, SidebarGroupLabel, SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "@/components/ui/sidebar";
 import { Badge } from "@/components/ui/badge";
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger, MenuItem, MenuLinkItem, MenuSeparator } from "@/components/ui/menu";
-import { QUICK_TOOLTIP_DELAY, Tooltip } from "@/components/ui/tooltip";
+import { Tooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { groupAttention, needsYou, ROLLUP_LABELS, type Rollup } from "../attention";
 import type { ProjectPilot } from "../../src/shared/projects";
 import { age, sessionsWaiting } from "../labels";
 import { dateSections, type MachineGroup, type ProjectGroup, projectRows, recentRows, rowPlacement, type SidebarSessions } from "../sessions";
-import { shortcutLabels, useShortcuts } from "../shortcuts";
+import { useShortcuts } from "../shortcuts";
 import { useStoredKeys } from "../stored-state";
 import { CountPill } from "./count-pill";
 import { useDashboardActions, useDashboardStatus } from "./dashboard-context";
@@ -268,7 +268,7 @@ export function Roster({ lists, projects, pinnedIds, live, machines, query, onQu
 	const [collapsed, toggleGroup] = useStoredKeys(COLLAPSED_GROUPS_KEY);
 	/** How many conversations Recents shows, past the first page. */
 	const [shown, setShown] = useState(RECENTS_PAGE);
-	// The search field shows while you search: opened by its button or shortcut, it stays while it holds a query.
+	// The search field shows while you search: opened by its shortcut, it stays while it holds a query.
 	// A hidden sidebar leaves the key its usual meaning.
 	const sidebarOpen = useContext(SidebarOpen);
 	const [searching, setSearching] = useState(false);
@@ -324,21 +324,7 @@ export function Roster({ lists, projects, pinnedIds, live, machines, query, onQu
 		<>
 			<PinnedGroup pinned={pinned} open={open} onTogglePin={onTogglePin} />
 			{shownProjects.length > 0 && <SidebarGroup className="gap-1 py-0">{shownProjects.map(projectFolder)}</SidebarGroup>}
-			<SidebarGroup className="gap-1 pt-3">
-				<div className="flex h-6 min-w-0 items-center gap-0.5">
-					<SidebarGroupLabel className="h-6 flex-1">Recents</SidebarGroupLabel>
-					<SidebarGroupActions className="relative top-auto right-auto ml-auto h-6 shrink-0 pr-1.5">
-						{!searchShown && (
-							<Tooltip content="Search conversations" shortcut={shortcutLabels("sessionSearch")} delayDuration={QUICK_TOOLTIP_DELAY}>
-								<SidebarGroupAction asChild>
-									<button type="button" aria-label="Search conversations" onClick={() => setSearching(true)}>
-										<IconMagnifyingGlass />
-									</button>
-								</SidebarGroupAction>
-							</Tooltip>
-						)}
-					</SidebarGroupActions>
-				</div>
+			<SidebarGroup className="gap-1 pt-2">
 				{searchShown && (
 					<SidebarSearch
 						label="Filter the sidebar's conversations"
@@ -355,7 +341,7 @@ export function Roster({ lists, projects, pinnedIds, live, machines, query, onQu
 					<SidebarMenu aria-label="Recent conversations" className="gap-px">
 						{dateSections(recents.slice(0, shown), now).map(({ section, rows }) => (
 							<Fragment key={section}>
-								<li role="presentation" className="px-2 pt-2 pb-0.5 text-[11px] font-medium text-muted-foreground/70 first:pt-0.5">
+								<li role="presentation" className="px-2 pt-4 pb-1 text-xs font-medium text-muted-foreground first:pt-1">
 									{section}
 								</li>
 								{rows.map(row => ("instanceId" in row ? hostRow(row, false) : pastRow(row, false)))}

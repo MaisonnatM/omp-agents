@@ -2,10 +2,10 @@
 
 - The sidebar's foot shows how much quota is left on each plan account, one full-width row with a bar per account.
 - The sidebar runs the window's height on the window's background, and the page and the session details sidebar sit beside it as rounded panels.
-  Its top row, 48 px tall at the default font size as the header's tabs beside it are, holds the button that hides the sidebar; under it a row holds the omp mark.
-- As in ChatGPT and Claude, the sidebar's top holds two rows: **New conversation** (Cmd+N), which shows the New conversation draft in the main pane, and **Search** (Cmd+K), which opens the command menu.
-- The other pages sit at the sidebar's foot: the **More** group, which holds **Inbox** and **Notifications** with their counts, then **Board**, **Pull requests**, **Routines**, and the other tabs in the order Settings › Preferences gives them, and **Modules**, whose popover lists the modules' tabs; **Settings** sits under it.
-  Click **More** to fold or unfold it; it starts folded, the app keeps the choice, and folded it shows the Inbox's and the unread notifications' counts added together after its name.
+  Its top row, 48 px tall at the default font size as the header's tabs beside it are, holds the button that hides the sidebar; under it a row holds the omp mark and, at its right, the notification bell with the unread count, whose popover lists the notices; see [Notifications](notifications.md).
+- As in ChatGPT and Claude, the sidebar's top holds **New conversation** (Cmd+N), which shows the New conversation draft in the main pane, and **Search** (Cmd+K), which opens the command menu, then **Board** and **Routines**.
+- The other pages sit at the sidebar's foot: the **More** group, which holds **Inbox** with its count, then **Pull requests** and the other tabs in the order Settings › Preferences gives them, and **Modules**, whose popover lists the modules' tabs; **Settings** sits under it.
+  Click **More** to fold or unfold it; it starts folded, the app keeps the choice, and folded it shows the Inbox's count after its name.
   A row opens its page, and the open page's row stays highlighted while that page's own list, such as the Sport days or the Settings sections, shows in a column at the page's left.
   Drag the column's right edge to widen or narrow it, or double-click the edge to reset it; every page's list keeps that width in this browser.
   On a phone, where the sidebar floats over the page, that list shows above **More** instead.
@@ -34,7 +34,7 @@
   One waiting on a send shows a calendar clock, and its tooltip says when the send goes out.
   One waiting on the checks of the pull requests it watches lists, like one waiting on a scheduled send, in the root **Waiting** section between the workspaces and Past instead of in its workspace, with one line per pull request under its row: its repository and number, an icon for its checks, and running, failing, passing, or no checks; a line opens the pull request on GitHub.
   Once every one of those pull requests passes, or has no checks, the session leaves the group and shows the blue dot, since a passing check wakes no session; a failing one wakes it, so its row goes back to running.
-- **Recents** lists every workspace's conversations in one list, as ChatGPT's and Claude's do, under **Today**, **Yesterday**, **Previous 7 days**, and **Older**: those omp runs first, newest started first, so a row stays in place while its state changes, then the others, last active first.
+- The conversations list holds every workspace's conversations in one list, as ChatGPT's and Claude's does, under the headers **Today**, **Yesterday**, **Previous 7 days**, and **Older**: those omp runs first, newest started first, so a row stays in place while its state changes, then the others, last active first.
   The first 50 show, and **Show 50 more** at its end adds the next ones.
   A row with a title names its workspace, the last segment of the workspace's directory, small and muted after the title.
   A row without a title shows its directory's name as its label, and the workspace's name only when it runs in a linked worktree, whose name is not its workspace's.
@@ -43,7 +43,7 @@
   To start a conversation in another workspace, pick it in the composer's directory picker.
   **Choose workspace…** in the command menu, or G then W, picks the workspace whose pull requests the Pull requests page shows and where a new conversation starts by default; the sidebar lists every workspace whatever you pick.
 - Alt+1 through Alt+9 (Option on macOS) open the first through ninth session of the list, in the order the sidebar shows them.
-- The **Search conversations** button at the right of the **Recents** label opens a search field under it, and so does Cmd+Shift+F while the sidebar shows.
+- Cmd+Shift+F, while the sidebar shows, opens a search field above the conversations.
   The field narrows the list to the conversations whose title or working directory holds every word typed, in any order and any case.
   A project left without a match hides, and `No conversations match` shows when none is left; Esc clears the field, and the field closes once it is empty and loses the cursor.
   While empty, it shows its key, Cmd+Shift+F, on its right.
@@ -96,7 +96,7 @@
   It shows as working again when its turn ran or compacted as the server stopped; one that had replied and only waited on a background job's result shows idle.
   While any is listed, the **Resume all** button at the right of the **Workspaces** label resumes every one, under the selected workspace, as **Resume** does for one; a pane that shows one of them then shows it live.
   A session that was working when it stopped, or waiting on a question, also gets the prompt `continue`, so it picks its turn back up; an idle one waits for your next message.
-  The Notifications page's **Sessions** filter lists those that stopped mid-turn, and its **Continue all** resumes them the same way; see [Notifications](notifications.md).
+  The notification bell's **Sessions** filter lists those that stopped mid-turn, and its **Continue all** resumes them the same way; see [Notifications](notifications.md).
   When some fail to start, a note under the **Workspaces** label names how many and the first reason, until **Dismiss**.
   **Move to past** in a row's menu moves it to the past sessions.
   A session that you end, resume, or move leaves its folder.

@@ -144,7 +144,7 @@ describe("shownViews", () => {
 	});
 
 	test("shows no pane under a page or a session link, which opens another session over them", () => {
-		expect(shownViews({ cover: { kind: "page", page: { kind: "notifications" } }, layout })).toEqual([]);
+		expect(shownViews({ cover: { kind: "page", page: { kind: "board" } }, layout })).toEqual([]);
 		expect(shownViews({ cover: { kind: "session", sessionId: "s-c" }, layout })).toEqual([]);
 	});
 });

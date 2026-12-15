@@ -172,7 +172,7 @@ A session id the server keeps at the top of the roster in every window.
 _Avoid_: Favorite, bookmark
 
 **Notice**:
-An entry on the Notifications page: what a check found or how an update went.
+An entry in the notification bell's popover: what a check found or how an update went.
 _Avoid_: Alert, notification (reserved for session notifications)
 
 **Overview**:

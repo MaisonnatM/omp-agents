@@ -1,4 +1,5 @@
 import { memo, type ReactNode } from "react";
+import type { Notice } from "../../src/shared/notices";
 import type { View } from "../../src/shared/sessions";
 import { SidebarContent } from "@/components/ui/sidebar";
 import type { Page, SettingsRoute, SidebarTab } from "../routing";
@@ -7,7 +8,7 @@ import type { SessionLists } from "../use-session-lists";
 import { AppMark } from "./app-mark";
 import { useDashboardActions, useDashboardStatus } from "./dashboard-context";
 import { Roster } from "./roster";
-import { SidebarActions, SidebarNav } from "./sidebar-nav";
+import { NotificationsBell, SidebarActions, SidebarNav } from "./sidebar-nav";
 
 const NO_VIEWS: View[] = [];
 
@@ -24,7 +25,12 @@ interface AppSidebarProps {
 	/** The open page's own list, shown beneath its row while the sidebar floats, as on a phone; otherwise the page holds it. */
 	list: ReactNode;
 	settings: SettingsRoute;
+	/** The notices the bell lists, and how many of them are unread. */
+	notices: Notice[];
 	unreadNotices: number;
+	/** Whether the bell's popover is open; G then N opens it too. */
+	noticesOpen: boolean;
+	onNoticesOpen: (open: boolean) => void;
 	/** How many items the Inbox lists, for its row's count. */
 	inboxCount: number;
 	/** The sessions routine runs started, which the roster lists in their own section. */
@@ -33,7 +39,7 @@ interface AppSidebarProps {
 }
 
 /**
- * The left sidebar, as ChatGPT's: the app's row, New conversation and Search, the roster, and at its foot the other pages and Settings.
+ * The left sidebar, as ChatGPT's: the app's row with the notification bell, New conversation, Search, the Board, and Routines, the roster, and at its foot the other pages and Settings.
  * The nodes it hands down are memoized, so a roster message that changes nothing the sidebar shows leaves it alone.
  */
 export const AppSidebar = memo(function AppSidebar({
@@ -45,7 +51,10 @@ export const AppSidebar = memo(function AppSidebar({
 	tabs,
 	list,
 	settings,
+	notices,
 	unreadNotices,
+	noticesOpen,
+	onNoticesOpen,
 	inboxCount,
 	routineSessionIds,
 	onSearch,
@@ -59,12 +68,13 @@ export const AppSidebar = memo(function AppSidebar({
 				{/* The sidebar's toggle rides over this corner, from `DashboardSidebar`, so it can glide to the strip a hidden sidebar leaves. */}
 				<span aria-hidden className="size-7 shrink-0" />
 			</div>
-			<div className="mx-2 flex h-8 shrink-0 items-center gap-1.5 pl-2">
+			<div className="mx-2 flex h-8 shrink-0 items-center gap-1.5 pr-1 pl-2">
 				<AppMark className="size-4 shrink-0" />
 				<span aria-hidden className="text-[15px] font-medium tracking-tight">omp</span>
+				<NotificationsBell notices={notices} unread={unreadNotices} open={noticesOpen} onOpenChange={onNoticesOpen} />
 			</div>
 			{!connected && <p className="mx-3 mb-1 rounded-md bg-destructive/10 px-3 py-1.5 text-xs text-destructive-foreground">Lost the dashboard server. Retrying…</p>}
-			<SidebarActions onNewConversation={() => openNewSession()} onSearch={onSearch} />
+			<SidebarActions onNewConversation={() => openNewSession()} onSearch={onSearch} tabs={tabs} current={row} onTab={onTab} />
 			<SidebarContent>
 				<Roster
 					lists={lists}
@@ -87,7 +97,6 @@ export const AppSidebar = memo(function AppSidebar({
 				list={list}
 				onTab={onTab}
 				settingsRoute={settings}
-				unreadNotices={unreadNotices}
 			/>
 		</div>
 	);

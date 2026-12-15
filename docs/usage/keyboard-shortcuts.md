@@ -17,7 +17,7 @@ Alt is Option on macOS.
 | Alt+Shift+← / Alt+Shift+→ | A focused header tab | Move the tab left or right |
 | Cmd+N / Cmd+Shift+O / S | Anywhere / anywhere / outside text fields | Start a new session |
 | Cmd+F | Anywhere | Find text in the focused session's conversation, or in the pull request the Pull requests page shows |
-| Cmd+Shift+F | Anywhere | Put the cursor in the sidebar's conversation search, at the right of **Recents** |
+| Cmd+Shift+F | Anywhere | Open the sidebar's conversation search, above the conversations |
 | Alt+1 … Alt+9 | Anywhere | Open the first … ninth session of the sidebar's list |
 | Cmd+Alt+↑ | Anywhere | Open the previous session in the sidebar |
 | Cmd+Alt+↓ | Anywhere | Open the next session in the sidebar |
@@ -41,7 +41,7 @@ Alt is Option on macOS.
 | / / Cmd+I | Outside text fields / anywhere | Focus the composer |
 | Cmd+, | Anywhere | Open or close Settings |
 | G then W | Outside text fields | Choose the workspace, which the Pull requests page and a new conversation use |
-| G then N | Outside text fields | Go to Notifications |
+| G then N | Outside text fields | Open the notification bell's popover |
 | G then B | Outside text fields | Go to the Board |
 | G then P / T / M / S | Outside text fields | Go to Projects, Routines, Memory, or Sport |
 | ↓ / ↑ or J / K | Projects table, outside text fields | Focus the next or previous project |

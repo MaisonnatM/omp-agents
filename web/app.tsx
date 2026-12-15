@@ -213,6 +213,10 @@ export function App() {
 		palette: overlays.palette,
 		dispatchPalette,
 		openNewSession,
+		openNotifications: () => {
+			if (!sidebars.panels.left.open) toggleSidebar("left");
+			setNoticesOpen(true);
+		},
 		open,
 		show,
 		navigate,
@@ -249,6 +253,7 @@ export function App() {
 	const placement = listPage && listPlacement(listSplits(listPage), sidebars.panels.left.floating, pageAreaWidth);
 	const pageList = useMemo(() => listPage && <PageList page={listPage} states={state.modules} sectionTarget={sectionTarget} onSectionTarget={setSectionTarget} />, [listPage, state.modules, sectionTarget]);
 	const showSearch = useCallback(() => dispatchPalette({ type: "open" }), [dispatchPalette]);
+	const [noticesOpen, setNoticesOpen] = useState(false);
 	const unreadNotices = useMemo(() => state.notices.filter(notice => !notice.read).length, [state.notices]);
 	const inbox = useInbox(visible.hosts, state.remoteHosts, pullRequestsScope, state.connected);
 
@@ -273,7 +278,10 @@ export function App() {
 										tabs={tabs}
 										list={placement?.at === "sidebar" ? pageList : null}
 										settings={settings}
+										notices={state.notices}
 										unreadNotices={unreadNotices}
+										noticesOpen={noticesOpen}
+										onNoticesOpen={setNoticesOpen}
 										inboxCount={inbox.items.length}
 										routineSessionIds={routineSessionIds}
 										onSearch={showSearch}
@@ -311,7 +319,6 @@ export function App() {
 																	newSessionCompletions={state.newSessionCompletions}
 																	connected={state.connected}
 																	rosterError={state.rosterError}
-																	notices={state.notices}
 																	scope={scope}
 																	inbox={inbox}
 																	defaultWorkspace={defaultWorkspace}

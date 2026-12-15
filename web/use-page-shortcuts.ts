@@ -31,6 +31,8 @@ export interface PageShortcutInput {
 	palette: PaletteState | null;
 	dispatchPalette: Dispatch<PaletteEvent>;
 	openNewSession: () => void;
+	/** Opens the notification bell's popover. */
+	openNotifications: () => void;
 	open: (view: View, mode: "replace") => void;
 	show: (layout: Layout) => void;
 	navigate: (page: Page) => void;
@@ -132,11 +134,7 @@ export function usePageShortcuts(input: PageShortcutInput): ReadonlySet<Shortcut
 				if (!latest.current.page) return;
 				latest.current.showTab("sessions");
 			},
-			notifications: () => {
-				const { page, navigate } = latest.current;
-				if (page?.kind === "notifications") return;
-				navigate({ kind: "notifications" });
-			},
+			notifications: () => latest.current.openNotifications(),
 			...moduleGoTo,
 			restore: () => {
 				const { page, maximized, layout, show } = latest.current;
