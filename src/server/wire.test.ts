@@ -210,6 +210,14 @@ describe("parseClientMsg", () => {
 		expect(change({ op: "pin", sessionIds: "s1" })).toBeNull();
 	});
 
+	test("archive takes session ids to archive or unarchive, and refuses a pin's op", () => {
+		const change = (value: unknown) => msg({ t: "archive", change: value });
+		expect(change({ op: "archive", sessionIds: ["s1"] })).toEqual({ t: "archive", change: { op: "archive", sessionIds: ["s1"] } });
+		expect(change({ op: "unarchive", sessionIds: ["s1"] })).toEqual({ t: "archive", change: { op: "unarchive", sessionIds: ["s1"] } });
+		expect(change({ op: "pin", sessionIds: ["s1"] })).toBeNull();
+		expect(change({ op: "archive", sessionIds: [] })).toBeNull();
+	});
+
 	test("preference sets a portable key to a string or null, or seeds strings and drops a key that is not portable, and refuses any other key or value", () => {
 		const change = (value: unknown) => msg({ t: "preference", change: value });
 		expect(change({ op: "set", key: "omp-agents.theme", value: "dark", extra: 1 })).toEqual({ t: "preference", change: { op: "set", key: "omp-agents.theme", value: "dark" } });

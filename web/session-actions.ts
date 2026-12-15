@@ -1,5 +1,6 @@
 import { IconArchive, IconFolder1, IconLayoutColumn, IconPin, IconPullRequest, IconSettingsGear1, IconSquareBehindSquare1, IconUnpin, IconWindowApp } from "central-icons";
 import { pullRequestUrl } from "../src/shared/github";
+import type { ArchiveChange } from "../src/shared/archived";
 import { conversationView, type PastSession, type RosterHost, type View } from "../src/shared/sessions";
 import type { ActionGroup, ActionRun, PaletteAction } from "./command-palette";
 import { CONFIRM_PRIVATE_END } from "./labels";
@@ -16,10 +17,13 @@ export interface SessionActionContext {
 	/** The session shows in a pane, which leaves out Open in split. */
 	onScreen: boolean;
 	pinned: boolean;
+	/** The user archived this conversation. */
+	archived: boolean;
 	/** This live session is waiting for the server to finish ending it. */
 	ending: boolean;
 	open: (view: View, mode: OpenMode) => void;
 	togglePin: (sessionId: string) => void;
+	changeArchived: (change: ArchiveChange) => void;
 	end: (instanceId: string) => void;
 	/** Open the session's workspace in Settings, or `null` when the sidebar cannot pick that workspace. */
 	workspaceSettings: (() => void) | null;
@@ -30,8 +34,9 @@ export const viewOf = (entry: SessionEntry): View =>
 
 /**
  * What a session's row menu and the command palette offer for it, in groups a separator sets apart. Open comes first,
- * so Enter runs it in the palette, and Open in split second, for ⌘Enter. The server ends only what it controls: a
- * dashboard session, or a terminal room shared writable.
+ * so Enter runs it in the palette, and Open in split second, for ⌘Enter. Archive, last, hides the conversation from the
+ * sidebar and ends its omp when the server controls it: a dashboard session, or a terminal room shared writable.
+ * Unarchive brings an archived one back.
  */
 export function sessionActions(entry: SessionEntry, context: SessionActionContext): [ActionGroup<SessionRun>, ...ActionGroup<SessionRun>[]] {
 	const row = entry.kind === "live" ? entry.host : entry.session;
@@ -62,21 +67,27 @@ export function sessionActions(entry: SessionEntry, context: SessionActionContex
 		{ id: "copy-path", title: "Copy path", icon: IconFolder1, chord: { key: "c", mod: true, shift: true }, run: { kind: "do", fn: () => void navigator.clipboard.writeText(row.cwd) } },
 		{ id: "copy-id", title: "Copy session ID", icon: IconSquareBehindSquare1, run: { kind: "do", fn: () => void navigator.clipboard.writeText(sessionId) } },
 	];
-	if (entry.kind === "past" || entry.host.control.phase !== "live" || entry.host.control.readOnly) return [opening, ...links, copies];
-	const { instanceId } = entry.host;
+	if (context.archived) {
+		return [opening, ...links, copies, [{ id: "unarchive", title: "Unarchive", icon: IconArchive, run: { kind: "do", fn: () => context.changeArchived({ op: "unarchive", sessionIds: [sessionId] }) } }]];
+	}
+	const endable = entry.kind === "live" && entry.host.control.phase === "live" && !entry.host.control.readOnly ? entry.host : null;
+	const archive = (): void => {
+		context.changeArchived({ op: "archive", sessionIds: [sessionId] });
+		if (endable) context.end(endable.instanceId);
+	};
 	return [
 		opening,
 		...links,
 		copies,
 		[
 			{
-				id: "end",
-				title: context.ending ? "Archiving…" : "Archive session",
+				id: "archive",
+				title: context.ending ? "Archiving…" : "Archive",
 				icon: IconArchive,
 				disabled: context.ending,
-				tone: "destructive",
-				...(isPrivateHost(entry.host) ? { confirm: CONFIRM_PRIVATE_END } : {}),
-				run: { kind: "do", fn: () => context.end(instanceId) },
+				...(endable ? { tone: "destructive" as const } : {}),
+				...(endable && isPrivateHost(endable) ? { confirm: CONFIRM_PRIVATE_END } : {}),
+				run: { kind: "do", fn: archive },
 			},
 		],
 	];

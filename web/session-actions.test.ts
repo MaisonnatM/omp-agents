@@ -7,9 +7,11 @@ const noop = (): void => {};
 const context = (change: Partial<SessionActionContext> = {}): SessionActionContext => ({
 	onScreen: false,
 	pinned: false,
+	archived: false,
 	ending: false,
 	open: noop,
 	togglePin: noop,
+	changeArchived: noop,
 	end: noop,
 	workspaceSettings: null,
 	...change,
@@ -25,11 +27,23 @@ const past = (change: Partial<PastSession> = {}): SessionEntry => ({
 const ids = (entry: SessionEntry, change?: Partial<SessionActionContext>) => sessionActions(entry, context(change)).map(group => group.map(({ id }) => id));
 
 describe("sessionActions", () => {
-	test("End is offered only for a live session the dashboard controls", () => {
-		expect(ids(live({ phase: "live", readOnly: false })).at(-1)).toEqual(["end"]);
-		expect(ids(live({ phase: "live", readOnly: true })).flat()).not.toContain("end");
-		expect(ids(live({ phase: "reconnecting", reason: "lost" })).flat()).not.toContain("end");
-		expect(ids(past()).flat()).not.toContain("end");
+	test("every conversation offers Archive, which also ends the omp only when the dashboard controls it", () => {
+		const run = (entry: SessionEntry) => {
+			const calls: string[] = [];
+			const action = sessionActions(entry, context({ changeArchived: change => calls.push(`${change.op} ${change.sessionIds.join()}`), end: instanceId => calls.push(`end ${instanceId}`) })).at(-1);
+			if (action?.[0].run.kind === "do") action[0].run.fn();
+			return [action?.map(({ id }) => id), calls];
+		};
+		expect(run(live({ phase: "live", readOnly: false }))).toEqual([["archive"], ["archive s1", "end i1"]]);
+		expect(run(live({ phase: "live", readOnly: true }))).toEqual([["archive"], ["archive s1"]]);
+		expect(run(past())).toEqual([["archive"], ["archive s2"]]);
+	});
+
+	test("an archived conversation offers Unarchive instead", () => {
+		const calls: string[] = [];
+		const [unarchive] = sessionActions(past(), context({ archived: true, changeArchived: change => calls.push(change.op) })).at(-1) ?? [];
+		if (unarchive?.run.kind === "do") unarchive.run.fn();
+		expect([unarchive?.id, calls]).toEqual(["unarchive", ["unarchive"]]);
 	});
 
 	test("a conversation offers the same actions however its omp stopped, since a message wakes it", () => {
@@ -41,8 +55,8 @@ describe("sessionActions", () => {
 		expect(ids(past(), { onScreen: true })[0]).toEqual(["open", "pin"]);
 	});
 
-	test("End reads Archiving… and is disabled while the server ends that session", () => {
-		const action = sessionActions(live({ phase: "live", readOnly: false }), context({ ending: true })).flat().find(({ id }) => id === "end");
+	test("Archive reads Archiving… and is disabled while the server ends that session", () => {
+		const action = sessionActions(live({ phase: "live", readOnly: false }), context({ ending: true })).flat().find(({ id }) => id === "archive");
 		expect([action?.title, action?.disabled]).toEqual(["Archiving…", true]);
 	});
 
@@ -60,9 +74,6 @@ describe("sessionActions", () => {
 	});
 
 	test("a session with no pull request and no workspace settings has no empty links group", () => {
-		expect(ids(past())).toEqual([
-			["open", "split", "pin"],
-			["copy-path", "copy-id"],
-		]);
+		expect(ids(past())).toEqual([["open", "split", "pin"], ["copy-path", "copy-id"], ["archive"]]);
 	});
 });

@@ -157,15 +157,18 @@ interface RowMenuProps {
  * while it is open, so a row that keeps its menu closed renders for neither.
  */
 function RowMenuItems({ entry, onScreen, pinned, onTogglePin }: Omit<RowMenuProps, "children">) {
-	const { open, end, workspaceSettings } = useDashboardActions();
-	const { ending } = useDashboardStatus();
-	const confirm = useInlineConfirm(entry.kind === "live" ? `end:${entry.host.instanceId}` : "end");
+	const { open, end, changeArchived, workspaceSettings } = useDashboardActions();
+	const { ending, archived } = useDashboardStatus();
+	const sessionId = entry.kind === "live" ? entry.host.sessionId : entry.session.sessionId;
+	const confirm = useInlineConfirm(`archive:${sessionId}`);
 	const actions = sessionActions(entry, {
 		onScreen,
 		pinned,
+		archived: archived.has(sessionId),
 		ending: entry.kind === "live" && ending.has(entry.host.instanceId),
 		open,
 		togglePin: onTogglePin,
+		changeArchived,
 		end,
 		workspaceSettings: workspaceSettings(workspaceCwd(entry.kind === "live" ? entry.host : entry.session)),
 	});
@@ -179,7 +182,7 @@ function RowMenuItems({ entry, onScreen, pinned, onTogglePin }: Omit<RowMenuProp
 					))}
 				</Fragment>
 			))}
-			<ProjectItems sessionId={entry.kind === "live" ? entry.host.sessionId : entry.session.sessionId} />
+			<ProjectItems sessionId={sessionId} />
 		</>
 	);
 }

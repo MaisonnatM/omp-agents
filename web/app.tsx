@@ -72,7 +72,7 @@ const NO_PROJECTS: readonly Project[] = [];
  * slice, and the two dashboard contexts split what is stable, the actions, from what changes, the connection and the starts.
  */
 export function App() {
-	const { state, page, send, request, end, open, focus, show, close, resize, navigate, newSession, openNewSession, closeNewSession, dismissStart, start, changeModule, changePins, trustAndStart, dismissTrust } = useDashboard();
+	const { state, page, send, request, end, open, focus, show, close, resize, navigate, newSession, openNewSession, closeNewSession, dismissStart, start, changeModule, changePins, changeArchived, trustAndStart, dismissTrust } = useDashboard();
 
 	const { layout } = state;
 	const sidebars = useSidebarPanels();
@@ -85,13 +85,14 @@ export function App() {
 	const projects = useMemo((): readonly Project[] => (projectList === null || modulesOff.has("projects") ? NO_PROJECTS : openProjects(projectList)), [projectList, modulesOff]);
 	// The sidebar's workspace folders show the selected Workspace's projects and those of every Workspace; a session row's menu still offers each open project.
 	const rosterProjects = useMemo(() => projects.filter(project => inWorkspace(project, workspace)), [projects, workspace]);
-	const sessions = useSessionLists(scope, state.remoteHosts, state.pins, changePins, rosterProjects, state.threads);
+	const archived = useMemo<ReadonlySet<string>>(() => new Set(state.archived), [state.archived]);
+	const sessions = useSessionLists(scope, state.remoteHosts, state.pins, changePins, archived, rosterProjects, state.threads);
 	const routineSessionIdsRef = useRef<ReadonlySet<string>>(new Set());
 	const routineSessionIds = useMemo(() => (routineSessionIdsRef.current = routineSessionIdsOf(state.routines, routineSessionIdsRef.current)), [state.routines]);
 	const overlays = useOverlays();
 	const display = useTranscriptDisplay();
 	const terminal = useTerminalPanel();
-	useNoticeToasts(state.notices, state.connected, send, start);
+	useNoticeToasts(state.notices, state.connected, send);
 	useAttention(state, send, scope.visible.hosts);
 	const [sectionTarget, setSectionTarget] = useState<SectionTarget | null>(null);
 	const [goalEditor, setGoalEditor] = useState<{ instanceId: string; focus: "objective" | "budget" } | null>(null);
@@ -225,8 +226,8 @@ export function App() {
 	});
 
 	const actions = useMemo(
-		(): DashboardActions => ({ send, request, open, focus, start, dismissStart, openNewSession, closeNewSession, changeModule, end: endHost, openFile: setOpenedFile, editGoal, workspaceSettings }),
-		[send, request, open, focus, start, dismissStart, openNewSession, closeNewSession, changeModule, endHost, setOpenedFile, editGoal, workspaceSettings],
+		(): DashboardActions => ({ send, request, open, focus, start, dismissStart, openNewSession, closeNewSession, changeModule, changeArchived, end: endHost, openFile: setOpenedFile, editGoal, workspaceSettings }),
+		[send, request, open, focus, start, dismissStart, openNewSession, closeNewSession, changeModule, changeArchived, endHost, setOpenedFile, editGoal, workspaceSettings],
 	);
 	const fork = startOf(state.starts, "fork");
 	const thread = startOf(state.starts, "thread");
@@ -235,12 +236,11 @@ export function App() {
 	const resume = startOf(state.starts, "resume");
 	const quick = startOf(state.starts, "quick");
 	const pullRequestNew = startOf(state.starts, "pull-request-new");
-	const resumeAll = startOf(state.starts, "resume-all");
 	const refused = refusedStart(state.starts);
 	// The scope whose pull requests `useWorkspaceScope` polls, so the `@` menu reads the entry the page keeps current.
 	const status = useMemo(
-		(): DashboardStatus => ({ connected: state.connected, starts: { fork, thread, resume, quick, pullRequestNew, resumeAll }, ending: state.ending, pullRequestsScope, scope: windowScope, threads, merges: state.merges, reviewDrafts: state.reviewDrafts }),
-		[state.connected, fork, thread, resume, quick, pullRequestNew, resumeAll, state.ending, pullRequestsScope, windowScope, threads, state.merges, state.reviewDrafts],
+		(): DashboardStatus => ({ connected: state.connected, starts: { fork, thread, resume, quick, pullRequestNew }, ending: state.ending, archived, pullRequestsScope, scope: windowScope, threads, merges: state.merges, reviewDrafts: state.reviewDrafts }),
+		[state.connected, fork, thread, resume, quick, pullRequestNew, state.ending, archived, pullRequestsScope, windowScope, threads, state.merges, state.reviewDrafts],
 	);
 	const mentionLists = useMemo(() => ({ hosts: visible.hosts, past: visible.past, projects: rosterProjects }), [visible, rosterProjects]);
 

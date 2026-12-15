@@ -426,7 +426,6 @@ export function layoutAfterStart(layout: Layout, op: StartOp, sessionId: string)
 		case "thread":
 			return openView(layout, live, "beside");
 		case "quick":
-		case "resume-all":
 			return null;
 		default: {
 			const never: never = op;

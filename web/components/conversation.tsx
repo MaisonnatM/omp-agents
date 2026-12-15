@@ -60,8 +60,6 @@ interface ConversationProps {
 	/** The last model list the server sent for this session; nothing while none has arrived. */
 	models: ModelList;
 	send: Dashboard["send"];
-	/** End running session `instanceId`, as the header's End session and its shortcut do. */
-	onEnd: (instanceId: string) => void;
 	/** Header controls the page adds, such as closing a split pane. */
 	actions?: ReactNode;
 	/** A control the page puts right after the title, such as the trajectory switch. */
@@ -110,7 +108,6 @@ function LiveConversation({
 	threads,
 	models,
 	send,
-	onEnd,
 	actions,
 	titleAction,
 	trajectory,
@@ -361,7 +358,7 @@ function LiveConversation({
 
 	return (
 		<div className="@container/conversation flex h-full min-h-0 flex-1 flex-col">
-			{header && <ConversationHeader view={view} subject={subject} session={saved} onEnd={onEnd} actions={actions} titleAction={titleAction} />}
+			{header && <ConversationHeader view={view} subject={subject} session={saved} actions={actions} titleAction={titleAction} />}
 			{trajectory ? (
 				<Trajectory view={view} />
 			) : (

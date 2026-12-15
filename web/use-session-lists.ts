@@ -35,7 +35,8 @@ export interface SessionLists {
 
 /**
  * The sidebar's session lists for the selected workspace, or every workspace, its search, and the server's pins, which
- * `changePins` changes, with the sessions of the open `projects` in their project's group. A thread lists under the
+ * `changePins` changes, with the sessions of the open `projects` in their project's group. An `archived` conversation
+ * lists only while a search finds it. A thread lists under the
  * reply it started on rather than as a row, unless its parent session is not listed. `remoteHosts`, the paired
  * machines' sessions, list apart in one group per machine.
  */
@@ -44,6 +45,7 @@ export function useSessionLists(
 	remoteHosts: readonly RosterHost[],
 	pins: string[],
 	changePins: (change: PinChange) => void,
+	archived: ReadonlySet<string>,
 	openProjects: readonly Project[],
 	threads: readonly ThreadLink[],
 ): SessionLists {
@@ -56,10 +58,15 @@ export function useSessionLists(
 	);
 	const [query, setQuery] = useState("");
 	const rows = useMemo(() => withoutThreads(visible.hosts, visible.past, threads), [visible, threads]);
-	const workspaceLists = useMemo(() => sidebarSessions(rows.hosts, rows.past, workspace, pinned), [rows, workspace, pinned]);
+	const searching = query.trim() !== "";
+	const workspaceLists = useMemo(() => {
+		const kept = (row: { sessionId: string }) => !archived.has(row.sessionId);
+		return sidebarSessions(rows.hosts.filter(kept), rows.past.filter(kept), workspace, pinned);
+	}, [rows, archived, workspace, pinned]);
+	const everyList = useMemo(() => (searching ? sidebarSessions(rows.hosts, rows.past, workspace, pinned) : workspaceLists), [searching, rows, workspace, pinned, workspaceLists]);
 	const hits = useConversationHits(query.trim());
 	const said = useMemo<ReadonlySet<string>>(() => new Set(hits.map(hit => hit.sessionId)), [hits]);
-	const searched = useMemo(() => searchSessions(workspaceLists, query, said), [workspaceLists, query, said]);
+	const searched = useMemo(() => searchSessions(everyList, query, said), [everyList, query, said]);
 	const { groups: projects, rest: lists } = useMemo(() => projectGroups(searched, openProjects), [searched, openProjects]);
 	const shownWorkspaces = useMemo(() => (workspace === null ? workspaces : workspaces.filter(({ cwd }) => cwd === workspace)), [workspace, workspaces]);
 	const groups = useMemo(() => workspaceGroups(lists, shownWorkspaces), [lists, shownWorkspaces]);

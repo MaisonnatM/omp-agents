@@ -113,8 +113,8 @@ const SETTINGS_ITEMS: readonly PaletteItem[] = SETTINGS_SECTIONS.filter(({ value
 function OpenCommandPalette({ state, dispatch, hosts, past, workspaces, workspace, onOpenSession, onPickWorkspace, pinned, onTogglePin, unavailable }: CommandPaletteProps & { state: PaletteState }) {
 	// What the page's shortcuts run as the palette opens; each with a command title lists as a command.
 	const [handlers] = useState(registeredHandlers);
-	const { end, workspaceSettings } = useDashboardActions();
-	const { ending, pullRequestsScope } = useDashboardStatus();
+	const { end, changeArchived, workspaceSettings } = useDashboardActions();
+	const { ending, archived, pullRequestsScope } = useDashboardStatus();
 	const [frecency, setFrecency] = useStoredState(FRECENCY_KEY, decodeFrecency, JSON.stringify);
 	const inputRef = useRef<HTMLInputElement>(null);
 	const focusInput = useCallback(() => inputRef.current?.focus(), []);
@@ -136,9 +136,11 @@ function OpenCommandPalette({ state, dispatch, hosts, past, workspaces, workspac
 			const actions = sessionActions(entry, {
 				onScreen: false,
 				pinned: pinned.has(row.sessionId),
+				archived: archived.has(row.sessionId),
 				ending: entry.kind === "live" && ending.has(entry.host.instanceId),
 				open: (picked, mode) => onOpenSession(picked, cwd, mode),
 				togglePin: onTogglePin,
+				changeArchived,
 				end,
 				workspaceSettings: workspaceSettings(cwd),
 			});
@@ -171,7 +173,7 @@ function OpenCommandPalette({ state, dispatch, hosts, past, workspaces, workspac
 					};
 		};
 		return [...hosts.map(host => sessionItem({ kind: "live", host })), ...past.map(session => sessionItem({ kind: "past", session }))];
-	}, [hosts, past, pinned, ending, onOpenSession, onTogglePin, end, workspaceSettings]);
+	}, [hosts, past, pinned, archived, ending, onOpenSession, onTogglePin, changeArchived, end, workspaceSettings]);
 
 	const commandItems = useMemo((): PaletteItem[] => {
 		const pushItem = (id: string, title: string, icon: IconComponent, target: PaletteViewId, keywords: string[], keys: readonly string[]): PaletteItem => ({

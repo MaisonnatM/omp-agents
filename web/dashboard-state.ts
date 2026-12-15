@@ -5,6 +5,7 @@ import type { Notice } from "../src/shared/notices";
 import type { TrustedProject } from "../src/shared/project-trust";
 import { type ModuleChangeMsg, pastOfWire, type ServerMsg } from "../src/shared/protocol";
 import type { ReviewDraft } from "../src/shared/review-drafts";
+import { applyArchive, type ArchiveChange } from "../src/shared/archived";
 import { applyPins, type PinChange } from "../src/shared/pins";
 import type { ScheduledSend } from "../src/shared/scheduled";
 import { splitRemoteId } from "../src/shared/machines";
@@ -19,7 +20,7 @@ import { changePanes, DEFAULT_SPLIT_RATIOS, type PaneCommand, type PaneNavigatio
 import type { ModelList } from "./reads";
 import { EMPTY_LAYOUT, endSession, hashForLayout, hashForRoute, type Layout, type Page, type Route, sameView } from "./routing";
 import { liveHost } from "./sessions";
-import { beginStart, dismissSettled, dismissTrust, dropHidden, failStart, settleResumeAll, settleStart, type StartKind, type StartOp, type Starts } from "./starts";
+import { beginStart, dismissSettled, dismissTrust, dropHidden, failStart, settleStart, type StartKind, type StartOp, type Starts } from "./starts";
 
 export interface DashboardState extends PaneNavigation {
 	connected: boolean;
@@ -62,6 +63,8 @@ export interface DashboardState extends PaneNavigation {
 	trustedProjects: TrustedProject[];
 	/** The pinned sessions' ids, empty until the server first sends them; a change shows here before the server answers. */
 	pins: string[];
+	/** The archived conversations' ids, empty until the server first sends them; a change shows here before the server answers. */
+	archived: string[];
 	/** What the bell lists, empty until the server first sends it. */
 	notices: Notice[];
 	/** The merges the server waits to make until GitHub allows them, empty until the server first sends them. */
@@ -75,7 +78,7 @@ export interface DashboardState extends PaneNavigation {
 }
 
 /** The server messages the reducer takes as they come; the socket router sends the rest to the pane store. */
-export type ServerAction = Extract<ServerMsg, { t: "roster" | "past" | "started" | "resumed-all" | "usage" | "models" | "module" | "routines" | "scheduled" | "workspaces" | "project-trust" | "pins" | "notices" | "merges" | "review-drafts" | "threads" }>;
+export type ServerAction = Extract<ServerMsg, { t: "roster" | "past" | "started" | "usage" | "models" | "module" | "routines" | "scheduled" | "workspaces" | "project-trust" | "pins" | "archived" | "notices" | "merges" | "review-drafts" | "threads" }>;
 
 export type Action =
 	| { t: "connected"; connected: boolean }
@@ -95,6 +98,7 @@ export type Action =
 	| { t: "new-session-completions"; completions: Completions }
 	| ModuleChangeMsg
 	| { t: "pin"; change: PinChange }
+	| { t: "archive"; change: ArchiveChange }
 	/** The trust dialog of start `reqId` closed, by trusting or by **Cancel**. */
 	| { t: "trust-dismiss"; reqId: number }
 	| ServerAction;
@@ -212,10 +216,6 @@ export function reduce(state: DashboardState, action: Action): DashboardState {
 			const { instanceId, workspace } = action.result;
 			return { ...state, starts, started: { instanceId, workspace } };
 		}
-		case "resumed-all": {
-			const starts = settleResumeAll(state.starts, action.reqId, action.errors, action.trust);
-			return starts === state.starts ? state : { ...state, starts };
-		}
 		case "usage":
 			return { ...state, usage: { plans: action.plans, error: action.error } };
 		case "models":
@@ -237,6 +237,8 @@ export function reduce(state: DashboardState, action: Action): DashboardState {
 		}
 		case "pins":
 			return { ...state, pins: action.sessionIds };
+		case "archived":
+			return { ...state, archived: action.sessionIds };
 		case "notices":
 			return { ...state, notices: action.list };
 		case "merges":
@@ -252,6 +254,10 @@ export function reduce(state: DashboardState, action: Action): DashboardState {
 		case "pin": {
 			const pins = applyPins(state.pins, action.change);
 			return pins === state.pins ? state : { ...state, pins };
+		}
+		case "archive": {
+			const archived = applyArchive(state.archived, action.change);
+			return archived === state.archived ? state : { ...state, archived };
 		}
 		default: {
 			const never: never = action;
@@ -286,6 +292,7 @@ export function initialState(route: Route, ratios: SplitRatios = DEFAULT_SPLIT_R
 		workspaceList: { added: [], hidden: [], order: [] },
 		trustedProjects: [],
 		pins: [],
+		archived: [],
 		notices: [],
 		merges: [],
 		reviewDrafts: [],

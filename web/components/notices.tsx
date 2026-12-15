@@ -1,5 +1,5 @@
 /** The Notifications page: pull request, Slack, provider, stopped-session, and update notices, with its tabs, **Filter**, **Display**, and search, each drawn from its {@link presentNotice} projection. */
-import { IconArrowLoopDownLeft, IconArrowsRepeatRightLeft, IconBell, IconBubbleText, IconCalendarClock4, IconCheckmark1, IconCircleX, IconCrossMedium, IconDoubleCheckmark1, IconExclamationCircle, IconEyeOpen, IconFlag1, IconGauge, IconLayersTwo, IconMerged, IconSparklesTwo, IconArrowRotateClockwise, IconUser, IconWallet1 } from "central-icons";
+import { IconArrowsRepeatRightLeft, IconBell, IconBubbleText, IconCalendarClock4, IconCheckmark1, IconCircleX, IconCrossMedium, IconDoubleCheckmark1, IconExclamationCircle, IconEyeOpen, IconFlag1, IconGauge, IconLayersTwo, IconMerged, IconSparklesTwo, IconArrowRotateClockwise, IconUser, IconWallet1 } from "central-icons";
 import type { IconComponent } from "@/lib/icon-context";
 import { type ReactNode, useRef, useState } from "react";
 import { errorText } from "../../src/json";
@@ -193,7 +193,7 @@ function NoticeMerge({ pr, onMerged }: { pr: PullRequestSummary; onMerged: () =>
 	);
 }
 
-/** A notice's button: **Update**, the quick action that makes a pull request's move, **Merge**, or **Continue all**; `onDone` runs once it acted. */
+/** A notice's button: **Update**, the quick action that makes a pull request's move, or **Merge**; `onDone` runs once it acted. */
 function NoticeAction({ id, action, send, onDone }: { id: string; action: Action; send: Send; onDone: () => void }) {
 	const { start } = useDashboardActions();
 	const { connected, starts } = useDashboardStatus();
@@ -239,25 +239,6 @@ function NoticeAction({ id, action, send, onDone }: { id: string; action: Action
 					}}
 				>
 					{QUICK_ACTIONS[action.action].label}
-				</Button>
-			);
-		}
-		case "continue-all": {
-			const resuming = starts.resumeAll?.phase === "starting";
-			return (
-				<Button
-					variant="secondary"
-					size="compact"
-					leadingIcon={IconArrowLoopDownLeft}
-					loading={resuming}
-					disabled={!connected || resuming}
-					onClick={() => {
-						start({ kind: "resume-all", sessionIds: action.sessionIds });
-						read();
-						onDone();
-					}}
-				>
-					Continue all
 				</Button>
 			);
 		}

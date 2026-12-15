@@ -17,11 +17,10 @@ import { SessionLinks } from "./session-links";
 import type { Subject } from "./subject";
 import { SessionGoalControl } from "./session-goal";
 
-/** A running conversation shows no status: the header speaks up only while its connection is not live. A conversation no omp runs shows none either. */
-const CONTROL_LABEL: Record<Exclude<ControlPhase["phase"], "live">, string> = {
+/** A running conversation shows no status: the header speaks up only while it connects or reconnects. One whose omp stopped shows none either, since a message wakes it. */
+const CONTROL_LABEL: Record<Exclude<ControlPhase["phase"], "live" | "ended">, string> = {
 	connecting: "Connecting…",
 	reconnecting: "Reconnecting…",
-	ended: "Disconnected",
 };
 
 interface ConversationHeaderProps {
@@ -29,8 +28,6 @@ interface ConversationHeaderProps {
 	subject: Subject;
 	/** The listed saved conversation, which names it while no omp runs it. */
 	session: PastSession | null;
-	/** End running session `instanceId`, as the roster's End session does. */
-	onEnd: (instanceId: string) => void;
 	/** Header controls the page adds, such as closing a split pane. */
 	actions?: ReactNode;
 	/** A control the page puts right after the title, such as the session's ⋯ menu. */
@@ -40,20 +37,22 @@ interface ConversationHeaderProps {
 /**
  * A conversation's title, which a conversation omp can continue renames when clicked, or a subagent's trail, `title / subagent` with its agent type as a badge, whose title opens its session;
  * the connection status of a running one; its directory in Cursor;
- * and Archive, which shows it is archiving until the server answers, though the session may leave the roster before then.
+ * and Archive, which hides it from the sidebar and ends the omp running it, showing it is archiving until the server answers.
  * A private session shows a lock, and its Archive, which deletes it, asks for a second click.
  */
-export function ConversationHeader({ view, subject, session, onEnd, actions, titleAction }: ConversationHeaderProps) {
+export function ConversationHeader({ view, subject, session, actions, titleAction }: ConversationHeaderProps) {
 	const { host, shown, agent, phase, live, asleep } = subject;
-	const { open, request, editGoal } = useDashboardActions();
-	const ending = useDashboardStatus().ending.has(shown?.instanceId ?? "");
+	const { open, request, editGoal, end, changeArchived } = useDashboardActions();
+	const status_ = useDashboardStatus();
+	const ending = status_.ending.has(shown?.instanceId ?? "");
+	const archived = status_.archived.has(view.sessionId);
 	const machine = shown?.machine ?? null;
 	const foreign = asleep && session !== null && session.source !== "omp";
 	const status = ending
 		? "Archiving…"
 		: foreign
 			? pastStatus(session)
-			: asleep || phase.phase === "live" || machine?.lastSeenAt
+			: asleep || phase.phase === "live" || phase.phase === "ended" || machine?.lastSeenAt
 				? undefined
 				: phase.phase === "connecting"
 					? CONTROL_LABEL.connecting
@@ -63,8 +62,11 @@ export function ConversationHeader({ view, subject, session, onEnd, actions, tit
 	const isPrivate = isPrivateHost(shown);
 	const confirm = useInlineConfirm(`end:${view.sessionId}`);
 	const confirming = confirm.isArmed("end");
+	// A conversation no omp runs archives too, with nothing to end.
+	const archivable = !archived && (endable !== null || (asleep && !foreign));
 	const endNow = (): void => {
-		if (endable) onEnd(endable.instanceId);
+		changeArchived({ op: "archive", sessionIds: [view.sessionId] });
+		if (endable) void end(endable.instanceId);
 	};
 	const title =
 		subject.kind === "subagent" ? (
@@ -110,7 +112,6 @@ export function ConversationHeader({ view, subject, session, onEnd, actions, tit
 				</>
 			}
 			status={status}
-			alert={!ending && !asleep && phase.phase === "ended" && !machine?.lastSeenAt}
 		>
 			{machine && <MachineChip machine={machine} />}
 			{subject.kind === "session" && <SessionLinks view={view} facts={shown ?? session} />}
@@ -122,12 +123,14 @@ export function ConversationHeader({ view, subject, session, onEnd, actions, tit
 				</Tooltip>
 			)}
 			{goalSet && goal}
-			{subject.kind === "session" && endable && (
+			{subject.kind === "session" && archivable && (
 				<Tooltip
 					content={
 						isPrivate
 							? "Deletes this conversation and everything it wrote."
-							: `Archive conversation. Stops the omp process ${endable.source === "dashboard" ? "this dashboard started" : `running in its terminal (pid ${endable.pid})`} and hides it from the list. Search still finds it.`
+							: endable
+								? `Archive conversation. Stops the omp process ${endable.source === "dashboard" ? "this dashboard started" : `running in its terminal (pid ${endable.pid})`} and hides it from the list. Search still finds it.`
+								: "Archive conversation. Hides it from the list. Search still finds it."
 					}
 					side="bottom"
 				>
@@ -135,7 +138,7 @@ export function ConversationHeader({ view, subject, session, onEnd, actions, tit
 						variant={confirming ? "destructive-outline" : "ghost"}
 						size={confirming ? "compact" : "icon-compact"}
 						loading={ending}
-						aria-label={ending ? "Archiving…" : confirming ? CONFIRM_PRIVATE_END : "Archive session"}
+						aria-label={ending ? "Archiving…" : confirming ? CONFIRM_PRIVATE_END : "Archive conversation"}
 						{...(isPrivate ? confirm.props("end", endNow) : { onClick: endNow })}
 					>
 						<IconArchive />

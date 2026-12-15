@@ -70,7 +70,7 @@ interface ViewConversationProps {
  * `Transcript` read by field, so a streamed token never asks it to render.
  */
 export const ViewConversation = memo(function ViewConversation({ view, focused, host, lastHost, session, models, workspaces, actions, header, placeholder }: ViewConversationProps) {
-	const { send, start, end, open } = useDashboardActions();
+	const { send, start, open } = useDashboardActions();
 	const { starts: { fork, thread }, threads: allThreads } = useDashboardStatus();
 	const onFork = useCallback((itemId: string, point: ForkPoint, draft?: string) => start({ kind: "fork", view, itemId, point, draft }), [start, view]);
 	// A subagent's transcript is not a session of its own, so no thread starts on its replies.
@@ -127,7 +127,6 @@ export const ViewConversation = memo(function ViewConversation({ view, focused, 
 			threads={threads}
 			models={models}
 			send={send}
-			onEnd={end}
 			actions={actions}
 			titleAction={titleAction}
 			trajectory={trajectory}

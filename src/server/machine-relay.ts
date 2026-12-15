@@ -77,19 +77,18 @@ export function remoteMessage(msg: ClientMsg, machineOf: MachineOf): Relayed | n
 		case "goal":
 		case "answer":
 			return relayed(msg.instanceId, instanceId => ({ ...msg, instanceId }));
-		// A watch is split by `splitWatch`; a rename or a dismissal names its session by `sessionId`, which
+		// A watch is split by `splitWatch`; a rename names its session by `sessionId`, which
 		// `MachineRelay.route` looks up; the rest are this computer's own.
 		case "watch":
 		case "rename-session":
-		case "move-to-past":
 		// A start names its machine by `machine`, which `MachineRelay.handler` reads.
 		case "start":
-		case "resume-all":
 		case "clear-program-status":
 		case "module-change":
 		case "routine":
 		case "schedule":
 		case "pin":
+		case "archive":
 		case "preference":
 		case "review-draft":
 		case "notice":
@@ -264,9 +263,9 @@ export class MachineRelay {
 		};
 	}
 
-	/** `msg` for the machine whose session it names, by its id, its view, or, for a rename or a dismissal, its `sessionId`; `null` for this computer's own. */
+	/** `msg` for the machine whose session it names, by its id, its view, or, for a rename, its `sessionId`; `null` for this computer's own. */
 	route(msg: ClientMsg): Relayed | null {
-		if (msg.t !== "rename-session" && msg.t !== "move-to-past") return remoteMessage(msg, this.machineOf);
+		if (msg.t !== "rename-session") return remoteMessage(msg, this.machineOf);
 		const host = this.links.hosts().find(row => row.sessionId === msg.sessionId);
 		return host?.machine ? { machineId: host.machine.id, id: host.instanceId, msg } : null;
 	}

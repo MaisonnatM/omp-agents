@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from "react";
+import type { ArchiveChange } from "../src/shared/archived";
 import type { PinChange } from "../src/shared/pins";
 import type { ModuleChanges, StoredModuleId } from "../src/modules";
 import type { ClientMsg, ModuleChangeMsg, ServerMsg } from "../src/shared/protocol";
@@ -96,6 +97,8 @@ export interface Dashboard {
 	changeModule: <I extends StoredModuleId>(id: I, change: ModuleChanges[I]) => Promise<void>;
 	/** Pin or unpin sessions, which shows at once and reaches the server, on the next socket while none is open, and every other window. */
 	changePins: (change: PinChange) => void;
+	/** Archive or unarchive conversations, here at once and on the server. */
+	changeArchived: (change: ArchiveChange) => void;
 	/** Trust the pieces `refused` asks about, then send its start again, which replaces it; rejects with why the trust could not be saved. */
 	trustAndStart: (refused: RefusedStart) => Promise<void>;
 	/** Close the trust dialog of start `reqId`, leaving its error showing. */
@@ -256,9 +259,6 @@ export function useDashboard(): Dashboard {
 						answer(msg, start && msg.result.ok ? layoutAfterStart(layoutRef.current, start.op, msg.result.sessionId) : null);
 						return;
 					}
-					case "resumed-all":
-						answer(msg, null);
-						return;
 					case "roster":
 					case "past":
 					case "usage":
@@ -289,6 +289,9 @@ export function useDashboard(): Dashboard {
 					case "pins":
 						dispatch(msg);
 						sendStoredPins(ws);
+						return;
+					case "archived":
+						dispatch(msg);
 						return;
 					case "preferences":
 						// A server that keeps none yet, as after an upgrade, takes what this browser kept; the first page to seed wins.
@@ -408,6 +411,13 @@ export function useDashboard(): Dashboard {
 		},
 		[write],
 	);
+	const changeArchived = useCallback(
+		(change: ArchiveChange) => {
+			dispatch({ t: "archive", change });
+			void write({ t: "archive", change });
+		},
+		[write],
+	);
 	const dismissTrust = useCallback((reqId: number) => dispatch({ t: "trust-dismiss", reqId }), []);
 	const trustAndStart = useCallback(
 		async ({ op, trust }: RefusedStart) => {
@@ -417,5 +427,5 @@ export function useDashboard(): Dashboard {
 		[start],
 	);
 
-	return { state, page, send, request, end, open, focus, show, close, resize, navigate, newSession, openNewSession, closeNewSession, dismissStart, start, changeModule, changePins, trustAndStart, dismissTrust };
+	return { state, page, send, request, end, open, focus, show, close, resize, navigate, newSession, openNewSession, closeNewSession, dismissStart, start, changeModule, changePins, changeArchived, trustAndStart, dismissTrust };
 }

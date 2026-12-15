@@ -195,7 +195,6 @@ describe("opening and closing panes", () => {
 		expect(layoutAfterStart(layout, { kind: "fork", view: a, itemId: "u1", point: { entryId: "e1", prefill: true } }, "c")).toEqual(split([a, resumed, c], 2));
 		expect(layoutAfterStart(layout, { kind: "pull-request-new", cwd: "/work", repo: "webapp", change: "fix", skill: null }, "c")).toEqual(split([a, resumed, c], 2));
 		expect(layoutAfterStart(layout, quick, "c")).toBeNull();
-		expect(layoutAfterStart(layout, { kind: "resume-all", sessionIds: ["s"] }, "c")).toBeNull();
 	});
 
 	test("ending the only pane shows the next listed session, else the previous", () => {

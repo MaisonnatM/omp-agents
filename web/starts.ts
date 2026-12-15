@@ -42,8 +42,7 @@ export type StartOp =
 	/** `skill`: the skill pinned in the settings, `null` for none. `branch`: the branch whose worktree it starts in, `null` to start in `cwd`. */
 	| QuickOp
 	/** `repo`: the repository's name, which the prompt names. `change`: what should change. `skill`: the skill pinned in the settings, `null` for none. */
-	| { kind: "pull-request-new"; cwd: string; repo: string; change: string; skill: string | null }
-	| { kind: "resume-all"; sessionIds: string[] };
+	| { kind: "pull-request-new"; cwd: string; repo: string; change: string; skill: string | null };
 
 export type NewOp = Extract<StartOp, { kind: "new" }>;
 
@@ -100,8 +99,6 @@ export const messageOf = (op: StartOp, reqId: number): ClientMsg => {
 			return { t: "start", reqId, machine: null, kind: "thread", view: op.view, entryId: op.entryId };
 		case "resume":
 			return { t: "start", reqId, machine: null, kind: "resume", sessionId: op.sessionId };
-		case "resume-all":
-			return { t: "resume-all", reqId, sessionIds: op.sessionIds };
 		default: {
 			const never: never = op;
 			return never;
@@ -150,17 +147,6 @@ export function settleStart(starts: Starts, reqId: number, result: StartResult):
 		const { ok: _ok, ...failure } = result;
 		next.set(reqId, { op: start.op, phase: "failed", ...failure });
 	}
-	return next;
-}
-
-/** The server's answer to **Resume all** `reqId`: it leaves the map once every session resumed, else fails with the first reason. */
-export function settleResumeAll(starts: Starts, reqId: number, errors: string[], trust?: TrustAsk): Starts {
-	const start = pendingStart(starts, reqId);
-	if (!start) return starts;
-	const next = new Map(starts);
-	const [first] = errors;
-	if (first === undefined) next.delete(reqId);
-	else next.set(reqId, { op: start.op, phase: "failed", error: `Could not resume ${errors.length === 1 ? "1 session" : `${errors.length} sessions`}. ${first}`, ...(trust ? { trust } : {}) });
 	return next;
 }
 

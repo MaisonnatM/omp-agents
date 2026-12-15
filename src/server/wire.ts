@@ -43,7 +43,6 @@ import {
 	UPDATE_METHODS,
 } from "../shared/github";
 import { NOTICE_OPS } from "../shared/notices";
-import type { PinChange } from "../shared/pins";
 import { isPortablePreference, parsePagePreferences, type PreferenceChange } from "../shared/preferences";
 import { parseScheduledSpec, type ScheduledChange } from "../shared/scheduled";
 import { type AccountOrderEdit, MAX_LOGIN_ANSWER } from "../shared/providers";
@@ -125,12 +124,12 @@ function parseRoutineChange(value: unknown): Parsed<RoutineChange> {
 	}
 }
 
-/** One or more session ids to pin or unpin. */
-function parsePinChange(value: unknown): Parsed<PinChange> {
+/** One or more session ids to add to a set, such as the pins or the archive, with `add`, or take out of it with `remove`. */
+function parseSessionIdsChange<Add extends string, Remove extends string>(value: unknown, add: Add, remove: Remove): Parsed<{ op: Add | Remove; sessionIds: string[] }> {
 	if (!isObject(value)) return null;
 	const { op, sessionIds } = value;
-	if (op !== "pin" && op !== "unpin") return null;
-	return Array.isArray(sessionIds) && sessionIds.length > 0 && sessionIds.every(isNonEmpty) ? { ok: { op, sessionIds } } : null;
+	if (op !== add && op !== remove) return null;
+	return Array.isArray(sessionIds) && sessionIds.length > 0 && sessionIds.every(isNonEmpty) ? { ok: { op: op as Add | Remove, sessionIds } } : null;
 }
 
 /** A portable preference set to a string or removed with `null`, or a page's whole set of them to seed. */
@@ -315,11 +314,6 @@ const clientParsers: { [T in ClientMsg["t"]]: (value: Record<string, unknown>) =
 		const onMachine = machine === null || (request?.ok.kind === "new" && isNonEmpty(machine));
 		return isCounter(reqId) && onMachine && request ? { ok: { t: "start", reqId, machine, ...request.ok } } : null;
 	},
-	"resume-all"({ reqId, sessionIds }) {
-		if (!isCounter(reqId) || !Array.isArray(sessionIds) || sessionIds.length === 0) return null;
-		return sessionIds.every(isNonEmpty) ? { ok: { t: "resume-all", reqId, sessionIds: [...new Set(sessionIds)] } } : null;
-	},
-	"move-to-past": ({ sessionId }) => (isNonEmpty(sessionId) ? { ok: { t: "move-to-past", sessionId } } : null),
 	"rename-session": ({ sessionId, title }) =>
 		isNonEmpty(sessionId) && typeof title === "string" && title.trim() ? { ok: { t: "rename-session", sessionId, title: title.trim() } } : null,
 	end: ({ instanceId }) => (typeof instanceId === "string" ? { ok: { t: "end", instanceId } } : null),
@@ -366,8 +360,12 @@ const clientParsers: { [T in ClientMsg["t"]]: (value: Record<string, unknown>) =
 		return change && { ok: { t: "schedule", change: change.ok } };
 	},
 	pin(value) {
-		const change = parsePinChange(value.change);
+		const change = parseSessionIdsChange(value.change, "pin", "unpin");
 		return change && { ok: { t: "pin", change: change.ok } };
+	},
+	archive(value) {
+		const change = parseSessionIdsChange(value.change, "archive", "unarchive");
+		return change && { ok: { t: "archive", change: change.ok } };
 	},
 	preference(value) {
 		const change = parsePreferenceChange(value.change);

@@ -7,9 +7,10 @@ import type { ModelEntry, ModelOption, PlanUsage } from "./models";
 import type { QueuedMerge } from "./merge-queue";
 import type { ProgramRecord } from "./program-status";
 import type { Notice, NoticeOp } from "./notices";
+import type { ArchiveChange } from "./archived";
 import type { PinChange } from "./pins";
 import type { PagePreferences, PreferenceChange } from "./preferences";
-import type { TrustAsk, TrustedProject } from "./project-trust";
+import type { TrustedProject } from "./project-trust";
 import type { ReviewDraft, ReviewDraftEdit } from "./review-drafts";
 import type { ScheduledChange, ScheduledSend } from "./scheduled";
 import type { ContextAction, GoalChange } from "./session-controls";
@@ -69,8 +70,6 @@ export type ServerMsg =
 	| { t: "turns"; view: View; reset: boolean; turns: Turn[] }
 	/** Answers this socket's `start` with `reqId` once the session is ready, or once starting it failed. */
 	| { t: "started"; reqId: number; result: StartResult }
-	/** Answers this socket's `resume-all` with `reqId` once every session is ready or failed to start; `trust` is the first refusal for untrusted project code. */
-	| { t: "resumed-all"; reqId: number; started: { sessionId: string; instanceId: string }[]; errors: string[]; trust?: TrustAsk }
 	/** Answers this socket's `complete` for `scope`; `reqId` counts per composer. */
 	| { t: "completions"; scope: CompletionScope; reqId: number; items: CompletionItem[]; error: string | null }
 	/** Plans as of the last `omp usage` run. `error` is set, and `plans` empty, when that run failed. */
@@ -94,6 +93,8 @@ export type ServerMsg =
 	| { t: "project-trust"; projects: TrustedProject[] }
 	/** The pinned sessions' ids, whole, sent when a socket opens and after every change. */
 	| { t: "pins"; sessionIds: string[] }
+	/** The archived conversations' ids, whole, sent when a socket opens and after every change. */
+	| { t: "archived"; sessionIds: string[] }
 	/** The page's portable preferences, whole, sent when a socket opens and after every change; `null` until a page seeds them. */
 	| { t: "preferences"; values: PagePreferences | null }
 	/** Every notice the bell lists, whole, sent when a socket opens and after every change. */
@@ -150,10 +151,6 @@ export type ClientMsg =
 	| { t: "clear-program-status"; id: string }
 	/** Start a dashboard session: on this computer, or with `machine` on that paired machine, which answers it. `reqId` counts per page and comes back with the answer. */
 	| ({ t: "start"; reqId: number; machine: string | null } & StartRequest)
-	/** Resume each of these past sessions, as `start` with `resume` does. `reqId` counts per page and comes back with the answer. */
-	| { t: "resume-all"; reqId: number; sessionIds: string[] }
-	/** Move an interrupted or discarded session to the past sessions. */
-	| { t: "move-to-past"; sessionId: string }
 	/** Retitle session `sessionId` as the user's own title: through its omp while this dashboard runs it, else in its saved omp file. */
 	| { t: "rename-session"; sessionId: string; title: string }
 	/** Models a session this dashboard started can switch to. */
@@ -185,6 +182,8 @@ export type ClientMsg =
 	| { t: "schedule"; change: ScheduledChange }
 	/** Pin or unpin sessions; every socket then gets the pins as they are after. */
 	| { t: "pin"; change: PinChange }
+	/** Archive or unarchive conversations; every socket then gets the archive as it is after. */
+	| { t: "archive"; change: ArchiveChange }
 	/** Set or remove one portable preference, or seed them all while the server keeps none; every socket then gets the preferences as they are after. */
 	| { t: "preference"; change: PreferenceChange }
 	/** Change a review draft's verdict, summary, or findings, or discard it; every socket then gets the drafts as they are after. */

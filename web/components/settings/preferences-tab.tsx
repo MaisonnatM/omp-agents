@@ -212,7 +212,7 @@ function IdleStops() {
 			</Section>
 			<Section
 				title="Stop idle sessions"
-				meta="Stops a session's omp once it has been idle that long with no subagent still running. It moves to Past with its worktree kept, and Resume picks it back up. Sessions started in a terminal and private sessions keep running."
+				meta="Stops a session's omp once it has been idle that long with no subagent still running. Its conversation stays in the sidebar with its worktree kept, and the next message wakes it. Sessions started in a terminal and private sessions keep running."
 			>
 				{read.error && <p className="text-xs text-destructive-foreground">{read.error}</p>}
 				{settings && (
