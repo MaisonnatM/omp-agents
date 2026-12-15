@@ -6,7 +6,8 @@ import { join } from "node:path";
 const SCRIPT = join(import.meta.dir, "agent", "scripts", "pr-thread-reply.py");
 
 function run(args: string[], stdin = ""): { code: number; payloads: { query: string; variables: Record<string, string> }[] } {
-	const result = Bun.spawnSync(["python3", SCRIPT, ...args, "--dry-run"], { stdin: Buffer.from(stdin) });
+	// Windows's `python3` on PATH can be the Microsoft Store stub, which exits 49.
+	const result = Bun.spawnSync([process.platform === "win32" ? "python" : "python3", SCRIPT, ...args, "--dry-run"], { stdin: Buffer.from(stdin) });
 	return { code: result.exitCode, payloads: result.stdout.toString().trim().split("\n").filter(Boolean).map(line => JSON.parse(line)) };
 }
 
