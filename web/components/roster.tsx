@@ -9,13 +9,16 @@ import { Tooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { groupAttention, needsYou, ROLLUP_LABELS, type Rollup } from "../attention";
 import type { ProjectPilot } from "../../src/shared/projects";
+import { type Workspace, workspaceName } from "../../src/shared/workspaces";
+import { Select, SelectContent, SelectItem, SelectTrigger } from "@/components/ui/select";
 import { age, sessionsWaiting } from "../labels";
 import { dateSections, type MachineGroup, type ProjectGroup, projectRows, recentRows, rowPlacement, type SidebarSessions } from "../sessions";
 import { useShortcuts } from "../shortcuts";
 import { useStoredKeys } from "../stored-state";
 import { CountPill } from "./count-pill";
 import { useDashboardActions, useDashboardStatus } from "./dashboard-context";
-import { HostRow, PastRow, RemoteHostRow } from "./session-row";
+import { HostRow, PastRow, RemoteHostRow, ROW_TOOLTIP_DELAY } from "./session-row";
+import { SharedTooltip } from "@/components/ui/tooltip";
 import { useMinute } from "../use-minute";
 import { StatusDot } from "./status-dot";
 import { activityControl } from "../activity";
@@ -225,6 +228,44 @@ interface RosterProps {
 	projectOpen: string | null;
 	/** The sessions routine runs started: the Routines section lists those that wait on your review, and Recents lists none. */
 	routineSessionIds: ReadonlySet<string>;
+	/** The workspaces the filter offers, and the one whose conversations `lists` holds, `null` for all of them. */
+	workspaces: Workspace[];
+	workspace: string | null;
+	onWorkspace: (cwd: string | null) => void;
+}
+
+/** The filter's value for all workspaces; a workspace's value is its `cwd`, which never is empty. */
+const ALL_WORKSPACES = "";
+
+interface WorkspaceFilterProps {
+	workspaces: Workspace[];
+	workspace: string | null;
+	onWorkspace: (cwd: string | null) => void;
+}
+
+/** The list's Workspace filter, as Codex's and Claude Code's: All workspaces, or one of them; nothing while there is only one. */
+function WorkspaceFilter({ workspaces, workspace, onWorkspace }: WorkspaceFilterProps) {
+	if (workspaces.length < 2) return null;
+	const picked = workspaces.find(({ cwd }) => cwd === workspace);
+	return (
+		<div className="px-2 pt-2">
+			<Select value={workspace ?? ALL_WORKSPACES} onValueChange={next => next !== null && onWorkspace(next === ALL_WORKSPACES ? null : next)}>
+				<SelectTrigger aria-label="Show conversations from" className="h-6 max-w-full gap-1 border-transparent bg-transparent text-xs font-medium text-muted-foreground hover:bg-accent hover:text-foreground data-open:text-foreground">
+					<span className="truncate">{picked ? workspaceName(picked.cwdDisplay) : "All workspaces"}</span>
+				</SelectTrigger>
+				<SelectContent alignItemWithTrigger={false}>
+					<SelectItem value={ALL_WORKSPACES} className="text-[13px]">
+						All workspaces
+					</SelectItem>
+					{workspaces.map(({ cwd, cwdDisplay }) => (
+						<SelectItem key={cwd} value={cwd} className="text-[13px]">
+							{workspaceName(cwdDisplay)}
+						</SelectItem>
+					))}
+				</SelectContent>
+			</Select>
+		</div>
+	);
 }
 
 /** How a routine's session ends once nothing waits on your review: it found nothing and ended itself, you archived it, its work merged, or its project's Pilot ended it. */
@@ -234,11 +275,13 @@ interface PinnedGroupProps {
 	pinned: SidebarSessions["pinned"];
 	/** Views on screen, whose rows are highlighted. */
 	open: View[];
+	/** All workspaces are listed, so each row names its own. */
+	showWorkspace: boolean;
 	onTogglePin: (sessionId: string) => void;
 }
 
 /** The pinned sessions, a group that folds; nothing while none is pinned. */
-function PinnedGroup({ pinned, open, onTogglePin }: PinnedGroupProps) {
+function PinnedGroup({ pinned, open, showWorkspace, onTogglePin }: PinnedGroupProps) {
 	const [collapsed, toggleGroup] = useStoredKeys(COLLAPSED_GROUPS_KEY);
 	const count = pinned.hosts.length + pinned.past.length;
 	if (count === 0) return null;
@@ -247,10 +290,10 @@ function PinnedGroup({ pinned, open, onTogglePin }: PinnedGroupProps) {
 			<SidebarGroupLabel icon={IconPin}>{`${count} pinned`}</SidebarGroupLabel>
 			<SidebarMenu aria-label="Pinned omp sessions" className="gap-px">
 				{pinned.hosts.map(host => (
-					<HostRow key={host.instanceId} session={host} pinned placement={rowPlacement(open, host.sessionId)} showWorkspace onTogglePin={onTogglePin} />
+					<HostRow key={host.instanceId} session={host} pinned placement={rowPlacement(open, host.sessionId)} showWorkspace={showWorkspace} onTogglePin={onTogglePin} />
 				))}
 				{pinned.past.map(session => (
-					<PastRow key={session.sessionId} session={session} pinned placement={rowPlacement(open, session.sessionId)} showWorkspace onTogglePin={onTogglePin} />
+					<PastRow key={session.sessionId} session={session} pinned placement={rowPlacement(open, session.sessionId)} showWorkspace={showWorkspace} onTogglePin={onTogglePin} />
 				))}
 			</SidebarMenu>
 		</SidebarGroup>
@@ -258,11 +301,12 @@ function PinnedGroup({ pinned, open, onTogglePin }: PinnedGroupProps) {
 }
 
 /**
- * The roster: the pinned conversations, the projects, then Recents, every workspace's conversations in one list under how
- * long ago each was last active, those omp runs first, newest started first so a row stays put while its status changes.
- * Each row names its workspace.
+ * The roster: the Workspace filter, the pinned conversations, the projects, then Recents, the filter's conversations in one
+ * list under how long ago each was last active, those omp runs first, newest started first so a row stays put while its
+ * status changes. With all workspaces shown, each row names its workspace.
  */
-export function Roster({ lists, projects, pinnedIds, live, machines, query, onQuery, onTogglePin, open, projectOpen, routineSessionIds }: RosterProps) {
+export function Roster({ lists, projects, pinnedIds, live, machines, query, onQuery, onTogglePin, open, projectOpen, routineSessionIds, workspaces, workspace, onWorkspace }: RosterProps) {
+	const showWorkspace = workspace === null;
 	const [seen] = useSeenProjects();
 	const now = useMinute();
 	const [collapsed, toggleGroup] = useStoredKeys(COLLAPSED_GROUPS_KEY);
@@ -296,10 +340,10 @@ export function Roster({ lists, projects, pinnedIds, live, machines, query, onQu
 	const filtering = query.trim() !== "";
 	const shownProjects = filtering ? projects.filter(group => group.hosts.length + group.past.length > 0) : projects;
 	const hostRow = (host: RosterHost, isPinned: boolean, pilot?: ProjectPilot) => (
-		<HostRow key={host.instanceId} session={host} pinned={isPinned} placement={rowPlacement(open, host.sessionId)} showWorkspace onTogglePin={onTogglePin} pilot={pilot} />
+		<HostRow key={host.instanceId} session={host} pinned={isPinned} placement={rowPlacement(open, host.sessionId)} showWorkspace={showWorkspace} onTogglePin={onTogglePin} pilot={pilot} />
 	);
 	const pastRow = (session: PastSession, isPinned: boolean, pilot?: ProjectPilot) => (
-		<PastRow key={session.sessionId} session={session} pinned={isPinned} placement={rowPlacement(open, session.sessionId)} showWorkspace onTogglePin={onTogglePin} pilot={pilot} />
+		<PastRow key={session.sessionId} session={session} pinned={isPinned} placement={rowPlacement(open, session.sessionId)} showWorkspace={showWorkspace} onTogglePin={onTogglePin} pilot={pilot} />
 	);
 	const projectFolder = (group: ProjectGroup) => (
 		<ProjectFolder
@@ -321,8 +365,9 @@ export function Roster({ lists, projects, pinnedIds, live, machines, query, onQu
 	const nothing = pinned.hosts.length + pinned.past.length === 0 && shownProjects.length === 0 && recents.length === 0 && routineCount === 0 && waitingHosts.length === 0;
 	const hidden = recents.length - shown;
 	return (
-		<>
-			<PinnedGroup pinned={pinned} open={open} onTogglePin={onTogglePin} />
+		<SharedTooltip side="right" delayDuration={ROW_TOOLTIP_DELAY}>
+			<WorkspaceFilter workspaces={workspaces} workspace={workspace} onWorkspace={onWorkspace} />
+			<PinnedGroup pinned={pinned} open={open} showWorkspace={showWorkspace} onTogglePin={onTogglePin} />
 			{shownProjects.length > 0 && <SidebarGroup className="gap-1 py-0">{shownProjects.map(projectFolder)}</SidebarGroup>}
 			<SidebarGroup className="gap-1 pt-2">
 				{searchShown && (
@@ -385,6 +430,6 @@ export function Roster({ lists, projects, pinnedIds, live, machines, query, onQu
 					</SidebarMenu>
 				</SidebarGroup>
 			)}
-		</>
+		</SharedTooltip>
 	);
 }

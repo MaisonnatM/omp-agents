@@ -17,7 +17,7 @@ export interface SessionLists {
 	/** What the search field holds. */
 	query: string;
 	setQuery: (query: string) => void;
-	/** Every workspace's sessions that match `query`, less those in a project, which `projects` holds. */
+	/** The selected workspace's sessions, every workspace's while none is, that match `query`, less those in a project, which `projects` holds. */
 	lists: SidebarSessions;
 	/** The open projects, each with its sessions the sidebar lists, as the roster groups them. */
 	projects: ProjectGroup[];
@@ -34,14 +34,14 @@ export interface SessionLists {
 }
 
 /**
- * The sidebar's session lists, every workspace's in one, its search, and the server's pins, which
+ * The sidebar's session lists, the selected workspace's or every workspace's in one, its search, and the server's pins, which
  * `changePins` changes, with the sessions of the open `projects` in their project's group. An `archived` conversation
  * lists only while a search finds it. A thread lists under the
  * reply it started on rather than as a row, unless its parent session is not listed. `remoteHosts`, the paired
  * machines' sessions, list apart in one group per machine.
  */
 export function useSessionLists(
-	{ visible }: Pick<WorkspaceScope, "visible">,
+	{ visible, workspace }: Pick<WorkspaceScope, "visible" | "workspace">,
 	remoteHosts: readonly RosterHost[],
 	pins: string[],
 	changePins: (change: PinChange) => void,
@@ -63,7 +63,13 @@ export function useSessionLists(
 		const kept = (row: { sessionId: string }) => !archived.has(row.sessionId);
 		return sidebarSessions(rows.hosts.filter(kept), rows.past.filter(kept), null, pinned);
 	}, [rows, archived, pinned]);
-	const everyList = useMemo(() => (searching ? sidebarSessions(rows.hosts, rows.past, null, pinned) : allLists), [searching, rows, pinned, allLists]);
+	// The sidebar shows the selected workspace's; the waiting count and the latest session count every workspace's.
+	const everyList = useMemo(() => {
+		if (searching) return sidebarSessions(rows.hosts, rows.past, workspace, pinned);
+		if (workspace === null) return allLists;
+		const kept = (row: { sessionId: string }) => !archived.has(row.sessionId);
+		return sidebarSessions(rows.hosts.filter(kept), rows.past.filter(kept), workspace, pinned);
+	}, [searching, rows, workspace, archived, pinned, allLists]);
 	const hits = useConversationHits(query.trim());
 	const said = useMemo<ReadonlySet<string>>(() => new Set(hits.map(hit => hit.sessionId)), [hits]);
 	const searched = useMemo(() => searchSessions(everyList, query, said), [everyList, query, said]);

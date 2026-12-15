@@ -1,4 +1,4 @@
-/** The left sidebar's page lists: New conversation, Search, the Board, and Routines at its top, the notification bell beside the app's name, and at its foot the More group, which holds the Inbox, each other shown core tab, and the Modules row, with Settings under it; while the sidebar floats, the page on screen holds its own list above them. */
+/** The left sidebar's page lists: New conversation, the Board, and Routines at its top, Search and the notification bell beside the app's name, and at its foot the More group, which holds the Inbox, each other shown core tab, and the Modules row, with Settings under it; while the sidebar floats, the page on screen holds its own list above them. */
 import { IconBell, IconBlocks, IconChevronRightSmall, IconDotGrid1x3Horizontal, IconEditBig, IconMagnifyingGlass } from "central-icons";
 import { type ReactNode, useState } from "react";
 import type { Notice } from "../../src/shared/notices";
@@ -21,7 +21,7 @@ import { NotificationsPanel } from "./notices";
 /** Whether the More group shows its rows; it starts folded. */
 const MORE_OPEN_KEY = "omp-agents.sidebar-more-open";
 
-/** The tabs whose rows sit at the sidebar's top, under Search, rather than in More. */
+/** The tabs whose rows sit at the sidebar's top, under New conversation, rather than in More. */
 const TOP_TABS = ["board", "routines"] as const satisfies readonly SidebarTab[];
 const isTopTab = (tab: NavRow | null): boolean => TOP_TABS.some(top => top === tab);
 
@@ -53,7 +53,6 @@ function TabRow({ tab, current, counted, onTab }: { tab: SidebarTab; current: Na
 
 interface SidebarActionsProps {
 	onNewConversation: () => void;
-	onSearch: () => void;
 	/** The shown tabs, in the user's order; the Board and Routines show here when among them. */
 	tabs: readonly SidebarTab[];
 	/** The row of the page on screen. */
@@ -61,8 +60,19 @@ interface SidebarActionsProps {
 	onTab: (tab: SidebarTab) => void;
 }
 
-/** The sidebar's top rows, as ChatGPT's and Claude's: New conversation, Search, which opens the command menu, then the Board and Routines. */
-export function SidebarActions({ onNewConversation, onSearch, tabs, current, onTab }: SidebarActionsProps) {
+/** Search beside the app's name, as Claude's: it opens the command menu. */
+export function SidebarSearch({ onSearch }: { onSearch: () => void }) {
+	return (
+		<Tooltip content="Search" shortcut={shortcutLabels("switcher")}>
+			<Button {...activityControl("sidebar.command-menu")} variant="ghost" size="icon-compact" aria-label="Search" className="ml-auto text-muted-foreground hover:text-foreground" onClick={onSearch}>
+				<IconMagnifyingGlass />
+			</Button>
+		</Tooltip>
+	);
+}
+
+/** The sidebar's top rows, as ChatGPT's and Claude's: New conversation, then the Board and Routines. */
+export function SidebarActions({ onNewConversation, tabs, current, onTab }: SidebarActionsProps) {
 	return (
 		<SidebarGroup className="shrink-0 py-1">
 			<SidebarMenu className="gap-px">
@@ -70,13 +80,6 @@ export function SidebarActions({ onNewConversation, onSearch, tabs, current, onT
 					<Tooltip content="New conversation" shortcut={shortcutLabels("newSession")} side="right">
 						<SidebarMenuButton size="short" icon={IconEditBig} onClick={onNewConversation}>
 							New conversation
-						</SidebarMenuButton>
-					</Tooltip>
-				</SidebarMenuItem>
-				<SidebarMenuItem>
-					<Tooltip content="Search" shortcut={shortcutLabels("switcher")} side="right">
-						<SidebarMenuButton {...activityControl("sidebar.command-menu")} size="short" icon={IconMagnifyingGlass} onClick={onSearch}>
-							Search
 						</SidebarMenuButton>
 					</Tooltip>
 				</SidebarMenuItem>
@@ -210,7 +213,7 @@ export function NotificationsBell({ notices, unread, open, onOpenChange }: Notif
 						variant="ghost"
 						size="icon-compact"
 						aria-label={unread > 0 ? `Notifications, ${unread} unread` : "Notifications"}
-						className="relative ml-auto text-muted-foreground hover:text-foreground data-popup-open:text-foreground"
+						className="relative text-muted-foreground hover:text-foreground data-popup-open:text-foreground"
 					/>
 				}
 			>

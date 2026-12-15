@@ -285,6 +285,9 @@ export function App() {
 										inboxCount={inbox.items.length}
 										routineSessionIds={routineSessionIds}
 										onSearch={showSearch}
+										workspaces={workspaces}
+										workspace={workspace}
+										onWorkspace={pickWorkspace}
 									/>
 								</DashboardSidebar>
 								<WindowHeader className="[grid-area:header]" usage={state.usage} />

@@ -2,8 +2,8 @@
 
 - The sidebar's foot shows how much quota is left on each plan account, one full-width row with a bar per account.
 - The sidebar runs the window's height on the window's background, and the page and the session details sidebar sit beside it as rounded panels.
-  Its top row, 48 px tall at the default font size as the header's tabs beside it are, holds the button that hides the sidebar; under it a row holds the omp mark and, at its right, the notification bell with the unread count, whose popover lists the notices; see [Notifications](notifications.md).
-- As in ChatGPT and Claude, the sidebar's top holds **New conversation** (Cmd+N), which shows the New conversation draft in the main pane, and **Search** (Cmd+K), which opens the command menu, then **Board** and **Routines**.
+  Its top row, 48 px tall at the default font size as the header's tabs beside it are, holds the button that hides the sidebar; under it a row holds the omp mark and, at its right, **Search** (Cmd+K), which opens the command menu, and the notification bell with the unread count, whose popover lists the notices; see [Notifications](notifications.md).
+- As in ChatGPT and Claude, the sidebar's top holds **New conversation** (Cmd+N), which shows the New conversation draft in the main pane, then **Board** and **Routines**.
 - The other pages sit at the sidebar's foot: the **More** group, which holds **Inbox** with its count, then **Pull requests** and the other tabs in the order Settings › Preferences gives them, and **Modules**, whose popover lists the modules' tabs; **Settings** sits under it.
   Click **More** to fold or unfold it; its rows open above it, so **More** stays where you clicked; it starts folded, the app keeps the choice, and folded it shows the Inbox's count at its right.
   A row opens its page, and the open page's row stays highlighted while that page's own list, such as the Sport days or the Settings sections, shows in a column at the page's left.
@@ -26,7 +26,8 @@
 - The dot before each session shows when it waits on you.
   A working session shows a muted dot, which pulses unless your system reduces motion; blue means a finished turn you have not read, **ready for review**; amber means a question waits for an answer; a session you have read shows none.
   Each row is one line; while a session works, its tooltip and its Board card say what it is doing now: its latest step's stated intent, else the command, file, or search it runs.
-  A row shows no time, so its title gets the room; its tooltip starts with the full title and the Workspace's name, then says **working for** how long its current turn has run while it works, when it was last active for a past one, and how long ago a running one started.
+  A row shows no time, so its title gets the room; resting the pointer on a row for a second shows its tooltip: the full title, the Workspace's name, then how long ago a past one was last active, or a running one's state, such as **working for** how long its current turn has run, and how long ago it started.
+  Once the tooltip shows, moving to another row moves it there at once.
   The same dots show wherever a running session is named: on a pull request's sessions, in the command menu, and in a pull request's linked sessions.
   A folded workspace, and each workspace in the **Workspaces** menu, shows one dot for its most urgent session: amber before blue before the working dot; pointing at it says what it means.
   A session waiting on its subagents shows no dot, even when its turn has ended, and its row's tooltip says **waiting on subagents**.
@@ -34,14 +35,17 @@
   One waiting on a send shows a calendar clock, and its tooltip says when the send goes out.
   One waiting on the checks of the pull requests it watches lists, like one waiting on a scheduled send, in the root **Waiting** section between the workspaces and Past instead of in its workspace, with one line per pull request under its row: its repository and number, an icon for its checks, and running, failing, passing, or no checks; a line opens the pull request on GitHub.
   Once every one of those pull requests passes, or has no checks, the session leaves the group and shows the blue dot, since a passing check wakes no session; a failing one wakes it, so its row goes back to running.
-- The conversations list holds every workspace's conversations in one list, as ChatGPT's and Claude's does, under the headers **Today**, **Yesterday**, **Previous 7 days**, and **Older**: those omp runs first, newest started first, so a row stays in place while its state changes, then the others, last active first.
+- The conversations list holds every workspace's conversations in one list, as ChatGPT's and Claude's does, or one workspace's, under the headers **Today**, **Yesterday**, **Previous 7 days**, and **Older**: those omp runs first, newest started first, so a row stays in place while its state changes, then the others, last active first.
   The first 50 show, and **Show 50 more** at its end adds the next ones.
-  A row with a title names its workspace, the last segment of the workspace's directory, small and muted after the title.
+  The filter above the list, **All workspaces** at first, lists each workspace, as Codex's and Claude Code's do; pick one to list only its conversations, and **All workspaces** to list them all again.
+  It shows while there are two workspaces or more, and the app keeps the choice.
+  While it lists every workspace, a row with a title names its workspace, the last segment of the workspace's directory, small and muted after the title; while it lists one, rows name none.
   A row without a title shows its directory's name as its label, and the workspace's name only when it runs in a linked worktree, whose name is not its workspace's.
   A workspace is a repository's main checkout, or a directory outside git: a session in a linked git worktree, such as `~/code/yampa-review-triage-3935ff7b`, counts in its repository's workspace, `~/code/yampa`, and still runs in its worktree.
   A session whose worktree was removed counts in the repository whose main checkout's path, followed by `-`, starts its directory, such as `~/code/yampa-wt/fix` in `~/code/yampa`, else in the only repository whose main checkout has its directory's name, such as Codex's `~/.codex/worktrees/f5e7/yampa`.
   To start a conversation in another workspace, pick it in the composer's directory picker.
-  **Choose workspace…** in the command menu, or G then W, picks the workspace whose pull requests the Pull requests page shows and where a new conversation starts by default; the sidebar lists every workspace whatever you pick.
+  The workspace the filter picks is also the one whose pull requests the Pull requests page shows and where a new conversation starts by default; **Choose workspace…** in the command menu, or G then W, picks it too.
+  Opening a conversation from another workspace through the command menu, or starting one there, switches the filter to that workspace, so the conversation stays listed.
 - Alt+1 through Alt+9 (Option on macOS) open the first through ninth session of the list, in the order the sidebar shows them.
 - Cmd+Shift+F, while the sidebar shows, opens a search field above the conversations.
   The field narrows the list to the conversations whose title or working directory holds every word typed, in any order and any case.
