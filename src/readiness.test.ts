@@ -30,10 +30,11 @@ test("no pstack-skills directory beside the registry counts no skills", () => {
 test("only links whose skill still has its SKILL.md count", () => {
 	const { registry, links, skill } = plugins();
 	mkdirSync(links);
-	symlinkSync(skill("arena"), join(links, "arena"));
-	symlinkSync(skill("technical-writing"), join(links, "technical-writing"));
-	symlinkSync(skill("gone", false), join(links, "gone"));
-	symlinkSync(join(links, "..", "cache", "pstack", "never-existed"), join(links, "dangling"));
+	// Junctions, which pstack links on Windows, where a symlink needs Developer Mode; elsewhere the type is ignored.
+	symlinkSync(skill("arena"), join(links, "arena"), "junction");
+	symlinkSync(skill("technical-writing"), join(links, "technical-writing"), "junction");
+	symlinkSync(skill("gone", false), join(links, "gone"), "junction");
+	symlinkSync(join(links, "..", "cache", "pstack", "never-existed"), join(links, "dangling"), "junction");
 	mkdirSync(join(links, "copied"));
 	writeFileSync(join(links, "copied", "SKILL.md"), "# copied\n");
 	expect(linkedPstackSkills(registry)).toBe(2);

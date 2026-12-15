@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { join } from "node:path";
 import { smokeEnv } from "./smoke-server";
 
 describe("smokeEnv", () => {
@@ -20,7 +21,7 @@ describe("smokeEnv", () => {
 	});
 
 	test("points gh at the user's own config, not an inherited one", () => {
-		expect(smokeEnv({ GH_CONFIG_DIR: "/evals/fixture/gh" }, "/Users/me").GH_CONFIG_DIR).toBe("/Users/me/.config/gh");
-		expect(smokeEnv({ XDG_CONFIG_HOME: "/xdg" }, "/Users/me").GH_CONFIG_DIR).toBe("/xdg/gh");
+		expect(smokeEnv({ GH_CONFIG_DIR: "/evals/fixture/gh" }, "/Users/me").GH_CONFIG_DIR).toBe(join("/Users/me", ".config", "gh"));
+		expect(smokeEnv({ XDG_CONFIG_HOME: "/xdg" }, "/Users/me").GH_CONFIG_DIR).toBe(join("/xdg", "gh"));
 	});
 });

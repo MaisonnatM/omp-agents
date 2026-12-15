@@ -80,14 +80,15 @@ async function fakeDaemon(socket: string, checkouts: { name: string; path: strin
 
 /** An `ovnfs` executable that logs each verb to `log` and reports the daemon on `socket` while that socket exists. */
 function fakeCommand(dir: string, socket: string, mount: string): { command: string; verbs(): string[] } {
-	const command = join(dir, "ovnfs");
 	const log = join(dir, "verbs.log");
-	writeFileSync(
-		command,
-		`#!/bin/sh\necho "$2" >> '${log}'\n[ "$2" = status ] && [ -S '${socket}' ] || exit 1\nprintf '%s' '${JSON.stringify({ version: 5, socket, mount })}'\n`,
-	);
+	const status = JSON.stringify({ version: 5, socket, mount });
+	// Windows runs no `#!` script, so there the executable is a batch file, which writes CRLF; `exist` stands in for `-S`, as only the daemon makes the socket file.
+	const [command, script] = process.platform === "win32"
+		? [join(dir, "ovnfs.cmd"), `@echo off\r\n>>"${log}" echo(%~2\r\nif not "%~2"=="status" exit /b 1\r\nif not exist "${socket}" exit /b 1\r\necho(${status}\r\n`]
+		: [join(dir, "ovnfs"), `#!/bin/sh\necho "$2" >> '${log}'\n[ "$2" = status ] && [ -S '${socket}' ] || exit 1\nprintf '%s' '${status}'\n`];
+	writeFileSync(command, script);
 	chmodSync(command, 0o755);
-	return { command, verbs: () => (existsSync(log) ? readFileSync(log, "utf8").trim().split("\n") : []) };
+	return { command, verbs: () => (existsSync(log) ? readFileSync(log, "utf8").trim().split(/\r?\n/) : []) };
 }
 
 /** A sandbox under `dir` whose record names checkout `checkout` of `command`. */

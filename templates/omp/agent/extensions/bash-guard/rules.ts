@@ -4,6 +4,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync, statSync } from "node:fs";
 import { configAt } from "../land/gate";
 import { located, positionals, program, split, within } from "../shell/commands";
+import { commandLine } from "../shell/winproc";
 
 /** Why a call may not run; `ask` holds the question when the user may still allow it. */
 export interface Verdict {
@@ -32,7 +33,9 @@ export function checkEval(code: string): Verdict | undefined {
 /** The verdict on a `read` tool call of `path`, or `undefined` when it may run. */
 export function checkRead(path: string): Verdict | undefined {
 	if (path.includes("://")) return undefined;
-	const reason = secretFile(path.replace(/:[^/]*$/, ""));
+	// A Windows path's `\` separates as `/` does, and its drive's `:` starts no line range.
+	const file = process.platform === "win32" ? path.replaceAll("\\", "/") : path;
+	const reason = secretFile(file.replace(/:[^/]*$/, ""));
 	return reason ? { reason: reason(`This read of ${path}`) } : undefined;
 }
 
@@ -246,7 +249,9 @@ function killallHits(args: string[]): boolean {
 /** Whether any of `pids` is a dashboard process, by its command line or by listening on 4317. */
 function dashboardPid(pids: string[]): boolean {
 	if (pids.length === 0) return false;
-	if (DASHBOARD_PROCESS.test(output("ps", ["-o", "command=", "-p", pids.join(",")]))) return true;
+	// Windows's `ps` takes no `-o`, and its command lines separate paths with `\`.
+	const commands = process.platform === "win32" ? pids.map(pid => commandLine(Number(pid))).join("\n").replaceAll("\\", "/") : output("ps", ["-o", "command=", "-p", pids.join(",")]);
+	if (DASHBOARD_PROCESS.test(commands)) return true;
 	const listener = output("lsof", ["-nP", "-iTCP:4317", "-sTCP:LISTEN", "-t"]).split("\n");
 	return pids.some(pid => listener.includes(pid));
 }

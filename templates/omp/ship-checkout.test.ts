@@ -87,7 +87,7 @@ describe("draft_pr's branch checks", () => {
 	mkdirSync(home);
 
 	test.each([
-		["cd", (dir: string) => ({ command: `cd ${dir} && bun test` })],
+		["cd", (dir: string) => ({ command: `cd '${dir}' && bun test` })],
 		["cwd", (dir: string) => ({ command: "bun test", cwd: dir })],
 	])("read the worktree the check ran in through its bash %s, not the session's directory", async (how, input) => {
 		const strayed = checkout(`stray-${how}`, ["src/a.ts", "docs/stray.md"]);
@@ -127,7 +127,7 @@ describe("draft_pr's not-seen-on-screen check", () => {
 		const dir = checkout(`ui-${name}`, files);
 		mkdirSync(join(dir, ".omp"));
 		writeFileSync(join(dir, ".omp/ui-paths"), "web/**/*.tsx\n");
-		const result = await session(home, { command: `cd ${dir} && bun test` }).draftPr(earlier);
+		const result = await session(home, { command: `cd '${dir}' && bun test` }).draftPr(earlier);
 		expect(result.isError).toBe(refused);
 		if (refused) expect(result.text).toContain("bun scripts/browse.ts <url>");
 		else expect(result.stage).toBe("draft_pr");

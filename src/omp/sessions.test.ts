@@ -84,19 +84,27 @@ describe("renameSessionFile", () => {
 			console.log(new FileSessionStorage().claimSession(${JSON.stringify(id)}, ${JSON.stringify(path)}) ? "held" : "refused");
 			for await (const _ of Bun.stdin.stream());
 		`;
-		// omp keeps a test run's leases apart from the user's and names that directory in the environment, which the child must share.
-		const holder = Bun.spawn([process.execPath, "--eval", script], { env: { ...process.env }, stdin: "pipe", stdout: "pipe", stderr: "inherit" });
+		// Two processes share a lease only through omp's daemon. Since omp 19.6 a test run never reaches the user's, so the
+		// test starts one of its own, which the child finds through the environment; the installed omp's module, hence the dynamic import.
+		const daemon = await import(join(packageDir, "src", "daemon", "client.ts"));
+		const restore: (() => Promise<void>) | null = daemon.isolateDaemonForSmokeTest ? await daemon.isolateDaemonForSmokeTest() : null;
 		try {
-			const { value } = await holder.stdout.getReader().read();
-			expect(new TextDecoder().decode(value)).toBe("held\n");
-			await expect(renameSessionFile(path, "Billing migration", "/tmp")).rejects.toThrow("This session is open in another omp window. Rename it there with /rename.");
-			expect((await readSessionFile(path))?.title).toBe("run it");
+			if (restore) await daemon.smokeTestDaemon();
+			const holder = Bun.spawn([process.execPath, "--eval", script], { env: { ...process.env }, stdin: "pipe", stdout: "pipe", stderr: "inherit" });
+			try {
+				const { value } = await holder.stdout.getReader().read();
+				expect(new TextDecoder().decode(value)).toBe("held\n");
+				await expect(renameSessionFile(path, "Billing migration", "/tmp")).rejects.toThrow("This session is open in another omp window. Rename it there with /rename.");
+				expect((await readSessionFile(path))?.title).toBe("run it");
+			} finally {
+				holder.stdin.end();
+				await holder.exited;
+			}
+			await renameSessionFile(path, "Billing migration", "/tmp");
+			expect((await readSessionFile(path))?.title).toBe("Billing migration");
 		} finally {
-			holder.stdin.end();
-			await holder.exited;
+			await restore?.();
 		}
-		await renameSessionFile(path, "Billing migration", "/tmp");
-		expect((await readSessionFile(path))?.title).toBe("Billing migration");
 	});
 });
 

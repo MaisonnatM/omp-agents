@@ -54,13 +54,16 @@ export function foldCode(modules: readonly string[]): string | null {
 	return hash.digest("hex");
 }
 
-/** The transcripts' fold checkpoints in SQLite file `file`. A missing, unreadable, or corrupt file reads as empty, which reads every transcript whole. */
+/**
+ * The transcripts' fold checkpoints in SQLite file `file`. A missing, unreadable, or corrupt file reads as empty, which reads every transcript whole.
+ * The file is open only while a read or a write runs: Windows refuses to delete a file a handle holds, as starting a
+ * corrupt file over does, and a server's lifetime handle would keep it from every other process that does.
+ */
 export class FoldCheckpoints {
 	readonly #file: string;
 	#code: (() => string | null) | string | null;
-	#db: Database | null = null;
-	/** Opened, or found unusable: once either, it is not opened again. */
-	#opened = false;
+	/** Found unusable, and could not be started over: it is not opened again. */
+	#unusable = false;
 	/** The rows of this code's version, until each is taken or the first write. */
 	#rows: Map<string, Row> | null = null;
 	/** The paths this code's version has a row for. */
@@ -92,19 +95,22 @@ export class FoldCheckpoints {
 	write(changed: readonly [path: string, checkpoint: FoldCheckpoint][], live: ReadonlySet<string>): void {
 		this.#rows ??= this.#load();
 		this.#rows.clear();
-		const db = this.#open();
 		const code = this.#version();
-		if (!db || code === null) return;
+		if (code === null) return;
 		const now = Date.now();
 		const gone = [...this.#saved].filter(path => !live.has(path));
 		try {
-			db.transaction(() => {
-				const upsert = db.query("INSERT OR REPLACE INTO folds (path, code, offset, head, tail, fold, saved_at) VALUES (?, ?, ?, ?, ?, ?, ?)");
-				for (const [path, { offset, head, tail, fold }] of changed) upsert.run(path, code, offset, head, tail, JSON.stringify(fold), now);
-				const remove = db.query("DELETE FROM folds WHERE path = ?");
-				for (const path of gone) remove.run(path);
-				db.run("DELETE FROM folds WHERE code != ? AND saved_at < ?", [code, now - OTHER_CODE_KEPT_MS]);
-			})();
+			const written = this.#with(db =>
+				db.transaction(() => {
+					const upsert = db.query("INSERT OR REPLACE INTO folds (path, code, offset, head, tail, fold, saved_at) VALUES (?, ?, ?, ?, ?, ?, ?)");
+					for (const [path, { offset, head, tail, fold }] of changed) upsert.run(path, code, offset, head, tail, JSON.stringify(fold), now);
+					const remove = db.query("DELETE FROM folds WHERE path = ?");
+					for (const path of gone) remove.run(path);
+					db.run("DELETE FROM folds WHERE code != ? AND saved_at < ?", [code, now - OTHER_CODE_KEPT_MS]);
+					return true;
+				})(),
+			);
+			if (!written) return;
 		} catch (err) {
 			console.warn(`omp-agents: could not save the transcripts' read positions to ${this.#file}: ${errorText(err)}`);
 			return;
@@ -115,26 +121,19 @@ export class FoldCheckpoints {
 
 	/** Which workspace each session directory counted in when last saved, as its directory, `null` for one that counted in itself; none when the file is unusable, which is then started over. */
 	workspaces(): Map<string, string | null> {
-		const db = this.#open();
-		if (!db) return new Map();
-		try {
-			return new Map(db.query<{ cwd: string; workspace: string | null }, []>("SELECT cwd, workspace FROM workspaces").all().map(row => [row.cwd, row.workspace]));
-		} catch (err) {
-			this.#startOver(err);
-			return new Map();
-		}
+		return this.#read(db => new Map(db.query<{ cwd: string; workspace: string | null }, []>("SELECT cwd, workspace FROM workspaces").all().map(row => [row.cwd, row.workspace]))) ?? new Map();
 	}
 
 	/** Replaces the saved workspaces with `placed`, as {@link workspaces} reads them. A failed write is logged and dropped. */
 	writeWorkspaces(placed: ReadonlyMap<string, string | null>): void {
-		const db = this.#open();
-		if (!db) return;
 		try {
-			db.transaction(() => {
-				db.run("DELETE FROM workspaces");
-				const insert = db.query("INSERT INTO workspaces (cwd, workspace) VALUES (?, ?)");
-				for (const [cwd, workspace] of placed) insert.run(cwd, workspace);
-			})();
+			this.#with(db =>
+				db.transaction(() => {
+					db.run("DELETE FROM workspaces");
+					const insert = db.query("INSERT INTO workspaces (cwd, workspace) VALUES (?, ?)");
+					for (const [cwd, workspace] of placed) insert.run(cwd, workspace);
+				})(),
+			);
 		} catch (err) {
 			console.warn(`omp-agents: could not save the session directories' workspaces to ${this.#file}: ${errorText(err)}`);
 		}
@@ -142,17 +141,11 @@ export class FoldCheckpoints {
 
 	/** Every row of this code's version, by path; none when the file is unusable, which is then started over. */
 	#load(): Map<string, Row> {
-		const db = this.#open();
 		const code = this.#version();
-		if (!db || code === null) return new Map();
-		try {
-			const rows = db.query<Row, [string]>("SELECT path, offset, head, tail, fold FROM folds WHERE code = ?").all(code);
-			for (const row of rows) this.#saved.add(row.path);
-			return new Map(rows.map(row => [row.path, row]));
-		} catch (err) {
-			this.#startOver(err);
-			return new Map();
-		}
+		if (code === null) return new Map();
+		const rows = this.#read(db => db.query<Row, [string]>("SELECT path, offset, head, tail, fold FROM folds WHERE code = ?").all(code)) ?? [];
+		for (const row of rows) this.#saved.add(row.path);
+		return new Map(rows.map(row => [row.path, row]));
 	}
 
 	#version(): string | null {
@@ -160,17 +153,34 @@ export class FoldCheckpoints {
 		return this.#code;
 	}
 
-	#open(): Database | null {
-		if (this.#opened) return this.#db;
-		this.#opened = true;
+	/** What `read` reads from the file; `undefined` when the file is unusable, which is then started over. */
+	#read<T>(read: (db: Database) => T): T | undefined {
 		try {
-			this.#db = this.#connect();
+			return this.#with(read);
 		} catch (err) {
-			this.#startOver(err);
+			this.#startOver(err)?.close();
+			return undefined;
 		}
-		return this.#db;
 	}
 
+	/** Runs `use` on the file, opened for it and closed after; `undefined` when the file cannot be opened. Throws what `use` throws. */
+	#with<T>(use: (db: Database) => T): T | undefined {
+		if (this.#unusable) return undefined;
+		let db: Database | null;
+		try {
+			db = this.#connect();
+		} catch (err) {
+			db = this.#startOver(err);
+		}
+		if (!db) return undefined;
+		try {
+			return use(db);
+		} finally {
+			db.close();
+		}
+	}
+
+	/** The file, opened with its layout checked each time, since another server beside this one may have started it over since. */
 	#connect(): Database {
 		mkdirSync(dirname(this.#file), { recursive: true });
 		const db = new Database(this.#file, { create: true });
@@ -190,18 +200,21 @@ export class FoldCheckpoints {
 		}
 	}
 
-	/** The file could not be read, such as a corrupt one: log it, delete it, and start a new one, or keep nothing when that fails too. */
-	#startOver(err: unknown): void {
+	/**
+	 * The file could not be read, such as a corrupt one: log it, delete it, and open a new one, or keep nothing when that
+	 * fails too. Its caller has closed the file.
+	 */
+	#startOver(err: unknown): Database | null {
 		console.warn(`omp-agents: ${this.#file} could not be read, so every transcript is read whole: ${errorText(err)}`);
-		this.#db?.close();
-		this.#db = null;
 		this.#saved.clear();
 		try {
-			// Windows refuses to delete a file another program, or a handle not yet released, has open.
+			// Windows refuses to delete a file another program has open.
 			for (const suffix of ["", "-wal", "-shm"]) rmSync(`${this.#file}${suffix}`, { force: true });
-			this.#db = this.#connect();
+			return this.#connect();
 		} catch (again) {
 			console.warn(`omp-agents: could not start ${this.#file} over, so the transcripts' read positions are not kept: ${errorText(again)}`);
+			this.#unusable = true;
+			return null;
 		}
 	}
 }

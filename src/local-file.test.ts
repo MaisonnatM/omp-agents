@@ -1,4 +1,5 @@
 import { afterAll, expect, test } from "bun:test";
+import { mkdtempSync, rmSync, symlinkSync } from "node:fs";
 import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, sep } from "node:path";
@@ -10,6 +11,20 @@ import { MAX_TEXT_FILE_BYTES, MEDIA_FILE_EXTENSIONS } from "./shared/transcript"
 const dir = await mkdtemp(join(tmpdir(), "omp-agents-local-file-"));
 afterAll(() => rm(dir, { recursive: true, force: true }));
 
+/** Whether this computer lets a test make a symlink: Windows refuses one without Developer Mode. */
+const canSymlink = (() => {
+	const probe = mkdtempSync(join(tmpdir(), "omp-agents-symlink-"));
+	try {
+		symlinkSync(join(probe, "target"), join(probe, "link"));
+		return true;
+	} catch (err) {
+		if ((err as NodeJS.ErrnoException).code === "EPERM") return false;
+		throw err;
+	} finally {
+		rmSync(probe, { recursive: true, force: true });
+	}
+})();
+
 test("a text file reads whole, under the path it was named by", async () => {
 	await writeFile(join(dir, "report.tsv"), "a\tb\n1\t2\n");
 	expect(await readTextFile(join(dir, "report.tsv"))).toEqual({
@@ -18,7 +33,7 @@ test("a text file reads whole, under the path it was named by", async () => {
 	});
 });
 
-test("a link named like a text file cannot open a file of another type", async () => {
+test.skipIf(!canSymlink)("a link named like a text file cannot open a file of another type", async () => {
 	await writeFile(join(dir, "token"), "secret");
 	await symlink(join(dir, "token"), join(dir, "notes.md"));
 	expect(await readTextFile(join(dir, "notes.md"))).toMatchObject({ ok: false, status: 415 });
@@ -55,7 +70,7 @@ test("the CLIs' sign-ins are denied whole, though their files have text extensio
 	}
 });
 
-test("a text file in a denied directory is refused, by its real path, but for the extensions that directory opens", async () => {
+test.skipIf(!canSymlink)("a text file in a denied directory is refused, by its real path, but for the extensions that directory opens", async () => {
 	const secrets = join(dir, "secrets");
 	const agent = join(dir, "agent");
 	await mkdir(join(secrets, "nested"), { recursive: true });
@@ -81,7 +96,7 @@ test("a text file in a denied directory is refused, by its real path, but for th
 	expect(await readTextFile(join(dir, "secrets-but-not.json"), denied)).toMatchObject({ ok: true, file: { text: "{}" } });
 });
 
-test("a media file is found by its real path and extension; a link named like one cannot reach another file", async () => {
+test.skipIf(!canSymlink)("a media file is found by its real path and extension; a link named like one cannot reach another file", async () => {
 	await writeFile(join(dir, "Shot.PNG"), new Uint8Array([0x89, 0x50]));
 	await writeFile(join(dir, "secret"), "token");
 	await symlink(join(dir, "secret"), join(dir, "fake.png"));
