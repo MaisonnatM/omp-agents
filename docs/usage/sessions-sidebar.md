@@ -33,9 +33,9 @@
   A session waiting on its subagents shows no dot, even when its turn has ended, and its row's tooltip says **waiting on subagents**.
   A session whose turn ended to wait on a scheduled check, a `schedule_follow_up` send, a scheduled continue, or a pull request it watches, drops the blue dot, raises no notice, and the idle stop leaves it running; its tooltip says **waiting on a scheduled check**.
   One waiting on a send shows a calendar clock, and its tooltip says when the send goes out.
-  One waiting on the checks of the pull requests it watches lists, like one waiting on a scheduled send, in the root **Waiting** section between the workspaces and Past instead of in its workspace, with one line per pull request under its row: its repository and number, an icon for its checks, and running, failing, passing, or no checks; a line opens the pull request on GitHub.
-  Once every one of those pull requests passes, or has no checks, the session leaves the group and shows the blue dot, since a passing check wakes no session; a failing one wakes it, so its row goes back to running.
-- The conversations list holds every workspace's conversations in one list, as ChatGPT's and Claude's does, or one workspace's, under the headers **Today**, **Yesterday**, **Previous 7 days**, and **Older**: those omp runs first, newest started first, so a row stays in place while its state changes, then the others, last active first.
+  One waiting on the checks of the pull requests it watches stays in the conversations list like any other.
+  Once every one of those pull requests passes, or has no checks, it shows the blue dot, since a passing check wakes no session; a failing one wakes it, so its row goes back to working.
+- The conversations list holds every workspace's conversations in one flat list, as ChatGPT's and Claude's does, or one workspace's, last active first: sending a message, or a reply arriving, moves a conversation to the top.
   The first 50 show, and **Show 50 more** at its end adds the next ones.
   The filter above the list, **All workspaces** at first, lists each workspace, as Codex's and Claude Code's do; pick one to list only its conversations, and **All workspaces** to list them all again.
   It shows while there are two workspaces or more, and the app keeps the choice.
@@ -58,54 +58,38 @@
   Their saved transcripts remain available through a direct session link.
 - A workspace hidden in **Settings › Workspaces** is left out the same way, with the sessions of its linked worktrees, but only its own directory: sessions in a directory inside it stay listed.
 - **Pin** in a row's menu moves the session to the **Pinned** group at the top of the roster, and **Unpin** moves it back.
-  The group lists pinned running sessions first, then pinned past ones, interrupted ones first, and shows only while it has a row.
-  A pinned session stays pinned when it ends, is resumed, or is interrupted.
+  The group shows only while it has a row.
   The server keeps the pins in `pins.json` beside its access token, by session id, so every window of the app shows the same ones.
   Pins that an older version kept in the page move to the server the first time its page connects.
-- **Projects**, its own section at the top of the roster above **Recents**, holds a folder per open project with its live, interrupted, and pinned sessions from every workspace; such a session leaves **Pinned** and **Recents**.
+- **Projects**, its own section above the conversations list, holds a folder per open project with its conversations from every workspace; such a conversation leaves **Pinned** and the list.
   Click a project's name to open its page, and **+** beside **Projects** to start a new one; see [Projects](projects.md).
   **Move to project** in a row's menu puts the session in an open project, and **Remove from project** takes it out.
-- A pinned session stays under **Pinned** whatever its state.
-  A live session whose subagents still run while its main agent's turn has ended, or sits only in a `wait` or `task` call waiting on them, counts as waiting on subagents until its turn ends with no subagent running, its main agent runs another tool or asks a question, or its last subagent finishes while its turn still runs.
+- A live session whose subagents still run while its main agent's turn has ended, or sits only in a `wait` or `task` call waiting on them, counts as waiting on subagents until its turn ends with no subagent running, its main agent runs another tool or asks a question, or its last subagent finishes while its turn still runs.
   Thinking or writing between two `wait` calls keeps it waiting.
   A session whose server started watching it in the middle of a `wait` call counts as running until its main agent's next tool call.
-- Each computer added in **Settings › Machines** gets its own folder after **Recents**, named after it, with its live sessions newest started first.
+- Each computer added in **Settings › Machines** gets its own folder after the conversations list, named after it, with its live sessions newest started first.
   Its rows show their dot, title, what they are doing, and their age; click one to open its conversation, where you can send prompts, answer questions, and stop it. They have no menu, and forks, threads, dictation, scheduled sends, and file links stay on their own computer.
   While the computer is offline its folder keeps the sessions last heard, dimmed, and its label says **Last seen** and how long ago; while it needs an update it shows no session.
   The search field hides these folders.
-- Click a folder, or the **Pinned** or **Past** label, to fold or unfold its rows.
+- Click a folder, or the **Pinned** or **Archived** label, to fold or unfold its rows.
   The app keeps each one's choice across workspaces, navigation, and reloads, even while it has no rows.
-  **Past** starts folded, and its label counts the past sessions it holds.
-- **Past** lists every saved session that has no live host, newest first, with its title (else its first prompt) and how long ago it last changed; hover a row to see its working directory.
-  When the dashboard ended it, its page's header also says why: **ended by you** (**Archive session**), **ended itself** (the session asked), **ended after merge** (the cleanup after its pull request merged), **ended when idle**, or **ended on low memory**.
-  A session that runs again forgets that reason.
-  A workspace's folder never lists past or interrupted sessions, even one you open while **Past** is folded; it holds only live ones.
-  Select one to read its transcript.
-  The page cannot write to it until you resume it.
-  A session that runs without publishing itself to the registry also appears in this list, and its transcript keeps updating while it runs.
+- A row's menu, on right-click or its **⋯**, offers **Open**, **Open in split**, **Rename**, which edits the title in the row (Enter saves, Esc cancels), **Pin**, **Mark as unread** on a finished turn, **Archive**, and **Delete**, which asks once more and then stops the conversation's omp and deletes its session file; **More** holds its pull requests, **Workspace settings**, **Copy path**, and **Copy session ID**.
+  A conversation without a title yet shows **New conversation**.
+- A conversation with no omp running still lists, and its message box wakes it, so nothing says whether omp runs.
+  A session that runs without publishing itself to the registry also appears in the list, and its transcript keeps updating while it runs.
   A one-shot `omp -p` or `omp --mode json` run, such as one another session starts to check something, stays out of the list, as task subagents do; resumed in a terminal or from the dashboard, it lists again.
   It is marked by `~/.omp/agent/extensions/headless-mark.ts`, which `bun run omp-template` installs, so runs from before it was installed still show.
-  When omp went on with a session in a new file, as it does when you resume a session another omp still has open, the list shows only the new file, where the whole conversation continues, and **Resume** on either opens it.
+  When omp went on with a session in a new file, as it does when you resume a session another omp still has open, the list shows only the new file, where the whole conversation continues.
   If the first omp then goes on writing the old file too, the two have parted ways, and both list.
   Claude Code's sessions in `~/.claude/projects` and Codex's in `~/.codex/sessions` list here too, among omp's.
   `CLAUDE_CONFIG_DIR` and `CODEX_HOME` move those directories as they move them for their agents.
   Their rows name their source first among their details, **Claude Code** or **Codex**; omp's rows name no source.
   Their transcripts keep updating while the agent writes, and the conversation search finds their prompts and replies.
-  They are read-only: the pane's header reads `Read-only · Claude Code` or `Read-only · Codex`, and neither the header nor the row's menu offers **Resume** or **Fork from here**.
+  They are read-only: the pane's header reads `Read-only · Claude Code` or `Read-only · Codex`, and neither the header nor the row's menu offers **Fork from here**, **Rename**, or **Delete**.
   An unknown or malformed line shows in the transcript as one warning with the line's start, alongside any text or tools the reader understood.
   Their subagents' sessions are left out of the list.
-  **Past** lists the 100 newest at first, and **Show 100 more** at its end adds the next ones.
-- The interrupted sessions, in **Past** with an amber pause mark, list the sessions that the dashboard started and that stopped without **Archive session**: because omp exited on its own, or stopped while no dashboard ran, as when the computer restarted.
-  A session the dashboard started keeps running when the dashboard server stops, restarts, or crashes, turn, background jobs, and subagents included, and the next server shows it live again, so it never shows here for that.
-  It shows as working again when its turn ran or compacted as the server stopped; one that had replied and only waited on a background job's result shows idle.
-  While any is listed, the **Resume all** button at the right of the **Workspaces** label resumes every one, under the selected workspace, as **Resume** does for one; a pane that shows one of them then shows it live.
-  A session that was working when it stopped, or waiting on a question, also gets the prompt `continue`, so it picks its turn back up; an idle one waits for your next message.
-  The notification bell's **Sessions** filter lists those that stopped mid-turn, and its **Continue all** resumes them the same way; see [Notifications](notifications.md).
-  When some fail to start, a note under the **Workspaces** label names how many and the first reason, until **Dismiss**.
-  **Move to past** in a row's menu moves it to the past sessions.
-  A session that you end, resume, or move leaves its folder.
-  The server keeps the list in `interrupted.json` beside its access token, so it survives a restart.
-  Sessions started in a terminal keep running when the dashboard stops too, and never show here.
+- A session the dashboard started keeps running when the dashboard server stops, restarts, or crashes, turn, background jobs, and subagents included, and the next server shows it again.
+  One whose omp stopped mid-turn, as when the computer restarted, shows **Continue** where its turn stopped; the notification bell's **Sessions** filter lists them, and its **Continue all** resumes them; see [Notifications](notifications.md).
 - The sidebar list fades at its edges only after you scroll it: the top fades once rows pass under its top row, and the bottom fades while more rows sit below.
 - Drag a sidebar's inner edge to resize it: the right edge of the sessions sidebar, between 240 and 560 pixels, or the left edge of the session details sidebar, between 240 and 960 pixels, so the Browser can show an app at a laptop's width.
   The session details sidebar stops where the conversation would get narrower than 480 pixels, and takes its width back once the window or the sessions sidebar leaves room.
@@ -142,7 +126,7 @@
   A shared service stops once every live session of its project has been idle that long.
   Only the server that runs unattended work, the first one started, stops processes.
 - The idle session stop stops a session's omp once the session has been idle, with no subagent still running, for the time **Stop idle sessions** in [Settings](settings.md) names, 12 hours by default.
-  The session then shows under Past with its worktree kept, and **Resume** picks it back up; it is not **End session**.
+  The conversation stays in the list with its worktree kept, and the next message picks it back up.
   It stops only sessions the dashboard started, and leaves terminal sessions running.
   A private session stops too, which deletes it, so the bell warns five minutes before.
 - Under memory pressure, the dashboard stops omps no server lists and the jobs and services of idle sessions; it never ends a session for memory.

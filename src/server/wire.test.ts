@@ -362,6 +362,13 @@ describe("parseClientMsg", () => {
 		expect(msg({ t: "rename-session", sessionId: "", title: "Billing" })).toBeNull();
 	});
 
+	test("mark-unread names a running session, and delete-session a conversation", () => {
+		expect(msg({ t: "mark-unread", instanceId: "i1" })).toEqual({ t: "mark-unread", instanceId: "i1" });
+		expect(msg({ t: "mark-unread" })).toBeNull();
+		expect(msg({ t: "delete-session", sessionId: "s1" })).toEqual({ t: "delete-session", sessionId: "s1" });
+		expect(msg({ t: "delete-session", sessionId: "" })).toBeNull();
+	});
+
 	test("dictation-start needs a capture id within omp's length and a directory", () => {
 		const start = { t: "dictation-start" as const, captureId: "c1", cwd: "~/code/app" };
 		expect(msg(start)).toEqual(start);

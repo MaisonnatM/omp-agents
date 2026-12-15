@@ -66,6 +66,8 @@ function parseRow(row: Row): RosterHost {
 		turnWaits: need(row.turnWaits, isBoolean),
 		activity: needOrNull(row.activity, isString),
 		turnStartedAt: needOrNull(row.turnStartedAt, isNumber),
+		// A machine on a dashboard from before activity times sends none; its start is the last activity it can tell.
+		lastActivityAt: need(row.lastActivityAt ?? row.startedAt, isNumber),
 		scheduledCheck: needOrNull(row.scheduledCheck, held<NonNullable<RosterHost["scheduledCheck"]>>),
 		machine: null,
 		pullRequests: need(row.pullRequests, heldList<RosterHost["pullRequests"][number]>),

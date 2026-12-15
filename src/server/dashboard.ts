@@ -98,6 +98,7 @@ import { ACTIVITY_KEPT_DAYS, ActivityStore } from "./activity-store";
 import { DAY_MS } from "../shared/days";
 import { Dictation } from "./dictation";
 import { createClientHandler } from "./socket";
+import { deleteSession } from "./delete-session";
 import { createStarter, joinAll, reattachAll, type SessionJoin } from "./start";
 import type { JsonInboxDir } from "./json-inbox";
 import { unattendedWork } from "./unattended-work";
@@ -263,7 +264,7 @@ export class Dashboard {
 			const prs = prFollowers.watchedBy(sessionId);
 			return prs.length > 0 ? { kind: "pull-request", prs } : null;
 		};
-		const sessions = (this.#sessions = new LiveSessions((instanceId, update) => this.#onLiveUpdate(instanceId, update), undefined, undefined, scheduledCheck));
+		const sessions = (this.#sessions = new LiveSessions((instanceId, update) => this.#onLiveUpdate(instanceId, update), undefined, undefined, scheduledCheck, sessionId => files.savedOf(sessionId)?.lastMessageAt ?? null));
 		const { placement } = files.facts;
 		const { factsOf } = files;
 		// A running conversation reads the files its omp writes, a sleeping one its saved file, whose subagents no omp names.
@@ -502,9 +503,9 @@ export class Dashboard {
 				files.touch(saved.path);
 				if (await files.refresh()) this.#onFilesChanged();
 			},
-			markRead(instanceId) {
-				if (sessions.markRead(instanceId)) broadcasts.rosterChanged();
-			},
+			markRead: instanceId => void (sessions.markRead(instanceId) && broadcasts.rosterChanged()),
+			markUnread: instanceId => void (sessions.markLastTurnUnread(instanceId) && broadcasts.rosterChanged()),
+			deleteSession: sessionId => deleteSession({ savedOf: files.savedOf, endLive: id => this.#endById(id, "user", true), lists, refresh: async () => void ((await files.refresh()) && this.#onFilesChanged()) }, sessionId),
 			clearProgramStatus: id => this.#programStatuses.apply({ id, status: null, app: null }),
 			cancelContinue: sessionId => autoContinue.cancel(sessionId),
 			sendScheduledNow: id => scheduledRunner.sendNow(id),
