@@ -138,21 +138,6 @@ describe("planKitFiles", () => {
 		expect(actions(planKitFiles(kit, agentDir, { maintainer: true }))).toEqual({ "a.md": "update", "b.md": "keep", "c.md": "update" });
 	});
 
-	test("never counts a file in a subfolder the kit still ships as obsolete, whatever separator the record holds", () => {
-		const repo = scratch();
-		const kit = join(repo, "templates", "omp");
-		git(repo, "init", "--quiet");
-		put(kit, { "agent/extensions/land.ts": "v1" });
-		git(repo, "add", ".");
-		git(repo, "commit", "--quiet", "-m", "v1");
-		const agentDir = scratch();
-		put(agentDir, { "extensions/land.ts": "v1" });
-		record(agentDir, { maintainer: false, files: { "extensions\\land.ts": blobId("v1") } });
-		const plan = planKitFiles(kit, agentDir);
-		expect(plan.obsolete).toEqual([]);
-		expect(actions(plan)).toEqual({ "extensions/land.ts": "same" });
-	});
-
 	test("copies maintainer/ when the last install did", () => {
 		const kit = scratch();
 		const agentDir = scratch();

@@ -1,21 +1,21 @@
 import { describe, expect, test, vi } from "bun:test";
 import type { AckedFrame, ServerMsg } from "../shared/protocol";
-import type { View } from "../shared/sessions";
+import type { LiveView } from "../shared/sessions";
 import { FORGOTTEN, type Peer, RequestLedger } from "./request-ledger";
 import type { Socket, SocketData } from "./views";
 
 const PAGE = "4b1f7c9e-0d2a-4e8b-9f61-2a7c3d5e8b10";
-const view: View = { sessionId: "s1", agentId: null };
+const view: LiveView = { kind: "live", instanceId: "i1", agentId: null };
 
-function socket(watched: View[] = []) {
+function socket(watched: LiveView[] = []) {
 	const sent: ServerMsg[] = [];
-	const data: SocketData = { views: new Map(watched.map(v => [v.sessionId, v])), media: new Map(), trajectories: new Map(), pageId: PAGE };
+	const data: SocketData = { views: new Map(watched.map(v => [v.instanceId, v])), media: new Map(), trajectories: new Map(), pageId: PAGE };
 	const ws = { data, send: (raw: string) => void sent.push(JSON.parse(raw)) } as unknown as Socket;
 	return { ws, sent };
 }
 
 /** A socket of the page that opened and sent its `resume` with `frames`, as each socket the page opens does. */
-async function connect(ledger: RequestLedger, frames: AckedFrame[] = [], watched: View[] = []) {
+async function connect(ledger: RequestLedger, frames: AckedFrame[] = [], watched: LiveView[] = []) {
 	const peer = socket(watched);
 	ledger.open(peer.ws);
 	await ledger.handle(peer.ws, { t: "resume", frames });
@@ -78,8 +78,8 @@ describe("RequestLedger", () => {
 		const ledger = new RequestLedger(async (peer: Peer) => {
 			runs++;
 			peer.send({ t: "started", reqId: 7, result: { ok: false, error: "no" } });
-			peer.reply("s1", withdrawn);
-			peer.reply("s2", { ...withdrawn, view: { ...view, sessionId: "s2" } });
+			peer.reply("i1", withdrawn);
+			peer.reply("i2", { ...withdrawn, view: { ...view, instanceId: "i2" } });
 		}, ignore);
 		const first = await connect(ledger, [], [view]);
 		ledger.close(first.ws);

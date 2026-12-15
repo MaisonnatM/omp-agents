@@ -3,7 +3,7 @@ import { appendFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "n
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ServerMsg } from "../shared/protocol";
-import type { View } from "../shared/sessions";
+import type { LiveView } from "../shared/sessions";
 import type { Item } from "../shared/transcript";
 import type { StartingPrompt } from "../transcript";
 import { type Socket, type SocketData, Views } from "./views";
@@ -20,8 +20,8 @@ const userEntry = (id: string, timestamp: number, content: string) => line({ typ
 const replyEntry = (id: string, message: object) => line({ type: "message", id, message });
 const streamed = (timestamp: number, reply: string) => ({ type: "message_update", assistantMessageEvent: { partial: assistant(timestamp, [text(reply)]) } });
 
-const main = (sessionId: string): View => ({ sessionId, agentId: null });
-const sub = (sessionId: string, agentId: string): View => ({ sessionId, agentId });
+const main = (instanceId: string): LiveView => ({ kind: "live", instanceId, agentId: null });
+const sub = (instanceId: string, agentId: string): LiveView => ({ kind: "live", instanceId, agentId });
 
 /** A socket that records the transcripts the server sends it, and the topics it follows. `work` and `media` messages, which go along with each, are left out. */
 function socket() {
@@ -48,13 +48,13 @@ function setup() {
 	const published: { topic: string; msg: ServerMsg }[] = [];
 	let waiter: { count: number; resolve: () => void } | null = null;
 	const views = new Views(
-		view => paths.get(`${view.sessionId}:${view.agentId ?? ""}`) ?? null,
+		view => (view.kind === "live" ? (paths.get(`${view.instanceId}:${view.agentId ?? ""}`) ?? null) : null),
 		(topic, msg) => {
 			if (msg.t === "work" || msg.t === "media") return;
 			published.push({ topic, msg });
 			if (waiter && published.length >= waiter.count) waiter.resolve();
 		},
-		sessionId => starting.get(sessionId) ?? null,
+		instanceId => starting.get(instanceId) ?? null,
 	);
 	/** Settles once `count` messages have been published in all. */
 	const untilPublished = (count: number): Promise<void> => {
@@ -230,8 +230,8 @@ describe("Views", () => {
 		await untilPublished(4);
 
 		expect(published.slice(2).map(({ topic, msg }) => [topic, msg.t === "items" ? msg.items.map(item => item.kind) : []])).toEqual([
-			["view:a:", ["user"]],
-			["view:a:s1", ["notice"]],
+			["view:live:a:", ["user"]],
+			["view:live:a:s1", ["notice"]],
 		]);
 	});
 
@@ -276,7 +276,7 @@ describe("Views", () => {
 
 		paths.set("a:", null);
 		views.sync();
-		expect(published.at(-1)).toEqual({ topic: "view:a:", msg: { t: "items", view: main("a"), reset: true, items: [], removed: [] } });
+		expect(published.at(-1)).toEqual({ topic: "view:live:a:", msg: { t: "items", view: main("a"), reset: true, items: [], removed: [] } });
 	});
 
 	test("a socket that joins a view another socket already shows gets its current items at once, and the view stops when the last socket leaves", async () => {
@@ -293,7 +293,7 @@ describe("Views", () => {
 		expect(second.sent).toEqual([
 			{ t: "items", view: main("a"), reset: true, items: [{ id: "m100", kind: "user", text: "hello", skill: null, from: null, entryId: "e1", at: 100 }], removed: [] },
 		]);
-		expect(second.topics).toEqual(new Set(["view:a:"]));
+		expect(second.topics).toEqual(new Set(["view:live:a:"]));
 		expect(published).toHaveLength(1);
 
 		// One socket leaving keeps the view going for the other.
@@ -320,12 +320,12 @@ describe("Views", () => {
 
 		views.watch(first.ws, [main("a")], [], []);
 		await untilPublished(1);
-		expect(first.topics).toEqual(new Set(["view:a:"]));
+		expect(first.topics).toEqual(new Set(["view:live:a:"]));
 
 		views.watch(first.ws, [main("a")], [main("a")], []);
 		await untilPublished(2);
 		expect(turnIds(published[1]?.msg)).toEqual({ reset: true, ids: ["e1"] });
-		expect(published[1]?.topic).toBe("turns:a:");
+		expect(published[1]?.topic).toBe("turns:live:a:");
 		views.watch(second.ws, [], [main("a")], []);
 		expect(second.sent.map(turnIds)).toEqual([{ reset: true, ids: ["e1"] }]);
 
@@ -336,7 +336,7 @@ describe("Views", () => {
 
 		views.watch(first.ws, [main("a")], [], []);
 		views.watch(second.ws, [], [], []);
-		expect(first.topics).toEqual(new Set(["view:a:"]));
+		expect(first.topics).toEqual(new Set(["view:live:a:"]));
 		appendFileSync(file, userEntry("e3", 300, "once more"));
 		views.poke(file);
 		await untilPublished(5);
@@ -362,7 +362,7 @@ describe("Views", () => {
 		views.poke(join(root, "project", ".one.jsonl.lock"));
 		await untilPublished(4);
 
-		expect(published.slice(2).map(({ topic }) => topic).sort()).toEqual(["view:a:", "view:b:"]);
+		expect(published.slice(2).map(({ topic }) => topic).sort()).toEqual(["view:live:a:", "view:live:b:"]);
 		expect([itemsOf(2), itemsOf(3)].flatMap(({ items }) => items.map(item => item.id)).sort()).toEqual(["m300", "m400"]);
 	});
 

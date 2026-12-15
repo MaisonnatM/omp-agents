@@ -86,29 +86,7 @@ def node_install(project: Path, lockfile: str, reconcile: bool) -> None:
 
 
 def add(repo: str, branch: str, path: str, base: str) -> None:
-    main_checkout = Path(repo).expanduser()
-    run(["git", "-c", "core.hooksPath=/dev/null", "worktree", "add", "-b", branch, path, base], main_checkout)
-    link_rules(main_checkout, Path(path).expanduser())
-
-
-def link_rules(main_checkout: Path, worktree: Path) -> None:
-    """Symlink the main checkout's untracked .omp/rules into the worktree, so its rule:// names resolve there."""
-    rules = main_checkout / ".omp" / "rules"
-    target = worktree / ".omp" / "rules"
-    if not rules.is_dir() or target.exists() or target.is_symlink():
-        return
-    if git(main_checkout, "ls-files", ".omp/rules"):
-        return
-    target.parent.mkdir(parents=True, exist_ok=True)
-    target.symlink_to(rules.resolve())
-    if git(worktree, "status", "--porcelain", "--", ".omp/rules"):
-        exclude = Path(git(worktree, "rev-parse", "--git-path", "info/exclude"))
-        if not exclude.is_absolute():
-            exclude = worktree / exclude
-        exclude.parent.mkdir(parents=True, exist_ok=True)
-        with exclude.open("a") as f:
-            f.write("/.omp/rules\n")
-    log(f"linked {rules} into {worktree}")
+    run(["git", "-c", "core.hooksPath=/dev/null", "worktree", "add", "-b", branch, path, base], Path(repo).expanduser())
 
 
 def main() -> None:

@@ -2,7 +2,7 @@
 import { afterEach, expect, test } from "bun:test";
 import type { Server, ServerWebSocket } from "bun";
 import { SOCKET_TOKEN_PREFIX } from "../shared/access";
-import { type MachineFacts, remoteId, splitRemoteId, SYSTEM_FACTS_PATH } from "../shared/machines";
+import { remoteId, splitRemoteId } from "../shared/machines";
 import { type LinkTiming, MachineLink } from "./machine-link";
 
 const BUILD = "build-a";
@@ -19,9 +19,6 @@ interface FakeRemote {
 	sockets: ServerWebSocket<unknown>[];
 	/** Whether it refuses every socket, as a remote that dropped this computer's key would. */
 	refuse: boolean;
-	/** What it answers at {@link SYSTEM_FACTS_PATH} to this computer's key and the remote's own origin, and how many times it did. */
-	facts: unknown;
-	factsReads: number;
 }
 
 const servers: Server<unknown>[] = [];
@@ -70,17 +67,11 @@ const row = (instanceId: string) => ({
 });
 
 function fakeRemote(build = BUILD, hosts = [row("one")]): FakeRemote {
-	const remote: FakeRemote = { url: "", server: undefined as unknown as Server<unknown>, attempts: [], sockets: [], refuse: false, facts: null, factsReads: 0 };
+	const remote: FakeRemote = { url: "", server: undefined as unknown as Server<unknown>, attempts: [], sockets: [], refuse: false };
 	remote.server = Bun.serve({
 		hostname: "127.0.0.1",
 		port: 0,
 		fetch(req, srv) {
-			if (new URL(req.url).pathname === SYSTEM_FACTS_PATH) {
-				const signedIn = req.headers.get("authorization") === `Bearer ${TOKEN}` && req.headers.get("origin") === `http://${req.headers.get("host")}`;
-				if (!signedIn) return new Response("no", { status: 401 });
-				remote.factsReads++;
-				return Response.json(remote.facts);
-			}
 			remote.attempts.push(performance.now());
 			const offered = req.headers.get("sec-websocket-protocol") ?? "";
 			if (remote.refuse || !offered.includes(`${SOCKET_TOKEN_PREFIX}${TOKEN}`) || req.headers.get("origin") !== `http://${req.headers.get("host")}`) return new Response("no", { status: 401 });
@@ -184,44 +175,4 @@ test("a request the machine never answers fails after the link's wait, and a lat
 	await until(() => studio.state.kind === "online");
 	await expect(studio.request({ t: "end", instanceId: "one" })).rejects.toThrow("Studio Mac did not answer");
 	await expect(studio.request({ t: "end", instanceId: "one" })).rejects.toThrow("Studio Mac did not answer");
-});
-
-const FACTS: MachineFacts = {
-	os: "windows",
-	ompVersion: "14.2.0",
-	tools: [
-		{ tool: "git", version: "2.47.1" },
-		{ tool: "gh", version: null },
-		{ tool: "bun", version: "1.3.4" },
-		{ tool: "node", version: "" },
-		{ tool: "python", version: null },
-		{ tool: "tailscale", version: "1.76.6" },
-	],
-};
-
-test("a link reads the machine's facts once it connects, its rows carry its system, and both stay while it is offline", async () => {
-	const remote = fakeRemote();
-	remote.facts = FACTS;
-	const studio = link(remote.url);
-	studio.start();
-	await until(() => studio.facts !== null);
-	expect(studio.facts).toEqual(FACTS);
-	expect(studio.rows()[0]?.machine).toEqual({ ...MACHINE, lastSeenAt: null, os: "windows" });
-	remote.refuse = true;
-	remote.sockets[0]?.close();
-	await until(() => studio.state.kind === "offline");
-	expect(studio.facts).toEqual(FACTS);
-	expect(studio.rows()[0]?.machine?.os).toBe("windows");
-});
-
-test("facts the link cannot read leave the machine's system unknown", async () => {
-	const remote = fakeRemote();
-	remote.facts = { ...FACTS, os: "beos" };
-	const studio = link(remote.url);
-	studio.start();
-	await until(() => remote.factsReads === 1 && studio.rows().length === 1);
-	// A refused read changes nothing, so the link gives no signal to await; a short real wait lets it read the sent answer.
-	await Bun.sleep(30);
-	expect(studio.facts).toBeNull();
-	expect(studio.rows()[0]?.machine?.os).toBeNull();
 });

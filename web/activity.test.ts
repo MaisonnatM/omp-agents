@@ -2,7 +2,8 @@ import { describe, expect, test } from "bun:test";
 import { type ActivityBatch, commandKey, controlOf, createRecorder, listenForControls, MAX_OUTBOX, OUTBOX_STORAGE_KEY, type PendingEvent, viewOf } from "./activity";
 import type { Page } from "./routing";
 
-const conversation = { sessionId: "s1", agentId: null } as const;
+const live = { kind: "live", instanceId: "i1", agentId: null } as const;
+const past = { kind: "past", sessionId: "s1" } as const;
 const pr = { owner: "o", repo: "r", number: 1 };
 const pageView = (page: Page): string => viewOf({ kind: "page", page }, { panes: [] });
 
@@ -18,8 +19,9 @@ describe("viewOf", () => {
 
 	test("names the panes by how many there are and of what kind", () => {
 		expect(viewOf(null, { panes: [] })).toBe("home");
-		expect(viewOf(null, { panes: [conversation] })).toBe("session");
-		expect(viewOf(null, { panes: [conversation, conversation] })).toBe("split");
+		expect(viewOf(null, { panes: [live] })).toBe("session");
+		expect(viewOf(null, { panes: [past] })).toBe("past");
+		expect(viewOf(null, { panes: [live, past] })).toBe("split");
 		expect(viewOf({ kind: "session", sessionId: "s1" }, { panes: [] })).toBe("session");
 	});
 

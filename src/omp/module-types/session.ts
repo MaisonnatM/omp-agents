@@ -38,6 +38,10 @@ export interface LoaderModule {
 	loadEntriesFromFile(filePath: string): Promise<FileEntry[]>;
 	visitEntriesFromFileStream(filePath: string, visit: (entry: FileEntry) => void | boolean, options: { maxRecords: number; maxBytes: number }): Promise<void>;
 }
+/** omp's session entries (src/session/session-entries.ts): the leaf a load replays to, which a late `model_usage` entry can point back at. */
+export interface SessionEntriesModule {
+	resolveSessionLeafId(entries: readonly FileEntry[]): string | null;
+}
 /** omp's session paths (src/session/session-paths.ts): the directory omp keeps `cwd`'s sessions in under `sessionsRoot`, named as under its own root. */
 export interface SessionPathsModule {
 	sessionDirForCwd(cwd: string, sessionsRoot: string): string;
@@ -56,4 +60,10 @@ export interface TokenizerModule {
 export interface ModelTokenizerModule {
 	/** The tokenizer family pi-catalog knows `modelId` by, `undefined` when it knows none. */
 	resolveModelTokenizer(modelId: string, provider: string): string | undefined;
+}
+export interface ExitDiagnosticsModule {
+	createInterruptedTurnAbortMessage(
+		entries: readonly FileEntry[],
+		fallbackModel?: { api: string; provider: string; model: string },
+	): object | undefined;
 }

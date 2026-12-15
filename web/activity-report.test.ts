@@ -5,7 +5,7 @@ import { type Feature, inventory, report } from "./activity-report";
 import { SETTINGS_SECTIONS } from "./routing";
 
 const FEATURES: Feature[] = [
-	{ kind: "command", key: "new-session", label: "New conversation" },
+	{ kind: "command", key: "new-session", label: "New session" },
 	{ kind: "command", key: "help", label: "Help" },
 	{ kind: "command", key: "tools", label: "Toggle tool calls" },
 	{ kind: "view", key: "notifications", label: "Notifications" },

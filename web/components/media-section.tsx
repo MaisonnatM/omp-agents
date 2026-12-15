@@ -57,7 +57,7 @@ async function imageFile(media: AgentMedia, place: number): Promise<{ name: stri
 function MediaViewer({ media, index, view, onShow }: { media: readonly AgentMedia[]; index: number; view: View; onShow: (key: string | null) => void }) {
 	const { open } = useDashboardActions();
 	const shown = media[index]!;
-	const agentView: View | null = shown.agentId !== view.agentId ? { ...view, agentId: shown.agentId } : null;
+	const agentView: View | null = view.kind === "live" && shown.agentId !== view.agentId ? { ...view, agentId: shown.agentId } : null;
 	return (
 		<ImageViewer
 			src={shown.src}

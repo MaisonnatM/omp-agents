@@ -99,9 +99,6 @@ This list holds every change the dashboard makes to them, so an upgrade is a mer
 - `lib/shape-context.tsx`: the rounded shape's `button` is `rounded-sm`, where the registry's is `rounded-lg`.
 - `ui/message-scroller.tsx`: the scroll button's default `variant` is `tertiary`, where the registry's is `secondary`.
 - `ui/tooltip.tsx`: `disabled` anchors hover to a non-focusable wrapper around a disabled child, and `wrapperClassName` styles that wrapper.
-- `ui/trace.tsx`: `TraceCollapsibleContent` reports no animations for three frames after it mounts, so UI SDK's finish of a panel mounting open skips one style recalculation per panel; a long transcript mounts hundreds.
-- `ui/tooltip.tsx`: the content mounts on the trigger's first hover or focus, so a long transcript's hundreds of row buttons skip UI SDK naming each trigger from its content with a style read per element.
-  Until then a trigger without an `aria-label` of its own takes a string `content` as its label.
 - `ui/button.tsx`: `data-pressed` while `active`; the label truncates with an ellipsis and the icons do not shrink.
 - `ui/button.tsx`: `render` takes the element to render as, such as `<a href />`, with the button's children as its label; `asChild` is removed.
 - `ui/sidebar-menu.tsx`: `SidebarMenuButton` takes `size="short"`, `sm`'s 28px row at the surrounding text size, which `sm` drops to 12px; the sessions sidebar's page and session rows use it.
@@ -118,8 +115,6 @@ This list holds every change the dashboard makes to them, so an upgrade is a mer
 - `ui/skeleton.tsx` comes from affectUI's Skeleton (Clean), restyled with the app's `muted` fill and Tailwind in place of its injected CSS; its sheen is the `skeleton-sweep` keyframe in `web/globals.css`.
   It keeps `Skeleton` with `width` and `line` at affectUI's 12px bar height, and drops `height`, `radius`, and `Loading`, since the screens that measure only stand in for a line of text and already name what they wait on for screen readers.
 - `ui/tooltip.tsx`: a shortcut's keys are the dashboard's `Kbd` (`web/components/kbd.tsx`) at `sm`, tinted from the tooltip's inverted text color, in place of the registry's outlined chip.
-- `ui/tooltip.tsx`: `SharedTooltip` and `SharedTooltipTrigger` share one tooltip across a list's rows through UI SDK's `createTooltipController`: once open, it moves to the next row and swaps its text, without closing.
-- `ui/sidebar-menu.tsx`: a `size="short"` row rests at the foreground color, with its icon at 70%, instead of muted, so the sidebar's page rows read like the conversation titles.
 - `ui/file-thumbnail.tsx`: a pending preview draws the dashboard's `Spinner`, labelled **Loading preview**, in place of the registry's spinning ring.
 - `ui/approval-card.tsx` comes from affectUI's Approval Card (Clean), restyled with the app's tokens and Tailwind in place of its injected CSS, with `central-icons`; the answer card draws an omp `confirm` request with it.
   It keeps the tray, its label row, the card's icon tile, title, and description, and the foot of buttons with their key hints, which the caller passes; it drops the risk badge, the details list, the countdown, the always-allow checkbox, Edit, and the resolve animation, since a confirm carries none of them. The hints are the number keys that answer anywhere in the pane, in place of Esc and ⌘↵, which the composer holds.

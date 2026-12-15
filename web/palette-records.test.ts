@@ -64,9 +64,9 @@ test("a conversation match opens its live session or saved transcript at the mat
 	]);
 	for (const item of items) for (const action of item.actions.flat()) if (action.run.kind === "do") action.run.fn();
 	expect(opened).toEqual([
-		[{ sessionId: "old", agentId: null }, "/w/old", "replace", "m2:0"],
-		[{ sessionId: "old", agentId: null }, "/w/old", "split", "m2:0"],
-		[{ sessionId: "live", agentId: null }, "/w/live", "replace", "m1:0"],
-		[{ sessionId: "live", agentId: null }, "/w/live", "split", "m1:0"],
+		[{ kind: "past", sessionId: "old" }, "/w/old", "replace", "m2:0"],
+		[{ kind: "past", sessionId: "old" }, "/w/old", "split", "m2:0"],
+		[{ kind: "live", instanceId: "i1", agentId: null }, "/w/live", "replace", "m1:0"],
+		[{ kind: "live", instanceId: "i1", agentId: null }, "/w/live", "split", "m1:0"],
 	]);
 });

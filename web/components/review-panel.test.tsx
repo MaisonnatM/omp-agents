@@ -59,7 +59,7 @@ mock.module(dir + "/ui/menu.tsx", () => ({
 mock.module(dir + "/toaster.tsx", () => ({ toasts: noop }));
 const { createRoot } = await import("react-dom/client");
 const { ReviewPanel } = await import(dir + "/review-panel.tsx");
-const { draftKey, useComposerDraft } = await import(dir + "/../composer-drafts.ts");
+const { liveDraftKey, useComposerDraft } = await import(dir + "/../composer-drafts.ts");
 
 const walk = node => [node, ...node.childNodes.flatMap(walk)];
 const find = test => { const node = walk(container).find(test); if (!node) throw new Error("not found: " + test); return node; };
@@ -81,7 +81,7 @@ const changes = [
 	{ title: "Footer", before: "/tmp/b2.png", after: "/tmp/a2.png", description: "Darker footer" },
 ];
 let composer = "";
-function Probe() { composer = useComposerDraft(draftKey(live), "")[0]; return null; }
+function Probe() { composer = useComposerDraft(liveDraftKey(live), "")[0]; return null; }
 const root = createRoot(container);
 const mount = (props) => act(async () => root.render(createElement(Fragment, null, createElement(Probe), createElement(ReviewPanel, { scope: "s", changes: [changes[0]], live, ...props }))));
 const results = {};

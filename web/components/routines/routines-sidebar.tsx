@@ -103,7 +103,7 @@ export function RoutinesSidebar({ filter, workspaces, routines, held, openId, cl
 			/>
 			{routines.length === 0 ? (
 				<p className="px-3 py-6 text-sm text-pretty text-muted-foreground">
-					{filter === null ? "No routines yet." : "No routines in this Workspace."} A routine starts a conversation in its Workspace on its schedules or its triggers. New makes one.
+					{filter === null ? "No routines yet." : "No routines in this Workspace."} A routine starts a session in its Workspace on its schedules or its triggers. New makes one.
 				</p>
 			) : (
 				<ul onKeyDown={moveBetweenNames} className="min-h-0 flex-1 space-y-px overflow-y-auto p-1.5">

@@ -10,7 +10,6 @@
   Untracked files do not block it.
 - Then the server restarts on the same port, in the same terminal or desktop window, and the page reloads into the new build; a toast says so, and the menu says when there was nothing new.
   Sessions keep running through the restart, a running turn included, and show live again once the server is back.
-  On Windows, where the server cannot run itself again in place, the desktop app starts the new build instead; a server you run there with `bun start` does not update itself and says to restart it by hand.
 - In the desktop app, when the new build does not start within a minute, the app puts the checkout back on the commit that ran before, reinstalls its packages when they changed, and starts that again.
   The bell's notice **omp-agents update undone** then says which commit did not start, how it ended, such as exited with code 1 or did not answer within 60 s, and which commit omp-agents went back to, and the command menu's **Update dashboard** says the same.
   **Update dashboard** refuses that commit, naming the last error it printed, and the automatic pull in Settings › Source control skips the checkout with **Skipped: update undone**, until its branch on origin has a newer commit; then the next update tries again.
@@ -18,8 +17,7 @@
 - When the server stops on its own after it started, the desktop app starts it again after 1, 2, 5, then 15 seconds, keeping the page, which reconnects by itself.
   The 5th stop within 5 minutes shows the error page with the server's last output and **Retry**.
   A server you run with `bun start` in a terminal does neither.
-- Changes to the desktop app's own code, in `desktop/` or the files it is built from, load only when the app starts again, so after an update that brought some, the app asks to restart; **Restart** closes and reopens it, rebuilt, and **Later** leaves **Restart to Update** in the app menu.
-  Sessions keep running through it. An app not started with `bun run desktop` says to quit and start it again instead, since closing its window only hides it.
+- Changes to `desktop/` load only when the desktop app starts again.
 - Settings › **What's new** lists what changed in the build you run, in everyday words, newest day first: the lines of the repository's `CHANGELOG.md`, which every change to `main` adds to.
   **Not loaded yet**, at its top, lists the lines in the `CHANGELOG.md` of the branch's origin, as last fetched, that the running build lacks, with **Update dashboard**.
   A packaged app, or a server outside a git checkout, has no `CHANGELOG.md` to read and says why.

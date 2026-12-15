@@ -231,8 +231,8 @@ type Listing = "browsed" | "searched" | "found";
 
 /** Each section's heading and how it lists. */
 const SECTIONS: Record<HomeSection, { heading: string; listing: Listing }> = {
-	running: { heading: "Recent conversations", listing: "browsed" },
-	past: { heading: "Earlier conversations", listing: "browsed" },
+	running: { heading: "Running", listing: "browsed" },
+	past: { heading: "Past", listing: "browsed" },
 	pullRequests: { heading: "Pull requests", listing: "searched" },
 	conversations: { heading: "In conversations", listing: "found" },
 	commands: { heading: "Commands", listing: "browsed" },

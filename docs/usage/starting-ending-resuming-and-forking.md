@@ -1,7 +1,7 @@
 # Starting, ending, resuming, and forking
 
-- To start a session, press Cmd+N, or click **New conversation** on the empty home or in the command menu.
-  The **New conversation** dialog opens over the page; the directory picker in the composer's bottom row, left of the model menu, shows the directory that omp will run in.
+- To start a session, press Cmd+N, or click **New session** on the empty home or in the command menu.
+  The **New session** dialog opens over the page; the directory picker in the composer's bottom row, left of the model menu, shows the directory that omp will run in.
   No omp process starts and no row appears in the sidebar until you send the first message, so leaving an empty draft leaves nothing running.
   Esc, a click outside the dialog, or its close button closes it and keeps what you typed for the next time it opens.
   A private draft shows what ending it deletes under the composer, as **Private** below says.
@@ -39,8 +39,6 @@
   A session that is working gets that message once its turn ends, unless the sender interrupts it: the message then reaches it right after its current step, as one you type while it works.
 - A session the dashboard started can propose new sessions that run alongside it, such as one per plan step no other step waits on.
   Its `start_sessions` tool shows a **Start N sessions?** card listing each one's title, folder, branch, and first prompt line; only the ones you tick start, and the session gets their links so it can wait on them.
-  It can start a session on another computer in **Settings → Machines** too, in that computer's own folder; the card names the computer, and a computer that is offline or needs an update is refused with that reason before any card.
-  `wait_for_session`, `resume_session`, and `end_sessions` then work on that session by the id the tool returned, as long as its computer stays online.
 - An agent can link another session in its reply; a click opens that session in the dashboard instead of a new tab.
 - The draft's composer has the model menu at its bottom left, as a running session's does, without its Fast row.
   Extra usage, which changes every session's fallback list, is in **Settings → Models**.

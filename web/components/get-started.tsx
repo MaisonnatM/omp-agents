@@ -290,7 +290,7 @@ function Wizard({ place, titleId, done, requiredFinished, rosterError, body, onP
 		</Button>
 	) : (
 		<Button leadingIcon={IconPlusSmall} onClick={onNewSession}>
-			New conversation
+			New session
 		</Button>
 	);
 

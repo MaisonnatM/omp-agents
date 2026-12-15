@@ -27,7 +27,7 @@ export function SessionsTable({ project, rows, archived, readOnly }: { project: 
 	return (
 		<Card title="Sessions">
 			{rows.length === 0 ? (
-				<EmptyNote>{archived ? "No session joined this project." : "Start one with New conversation, or move one here from its menu in the sidebar."}</EmptyNote>
+				<EmptyNote>{archived ? "No session joined this project." : "Start one with New session, or move one here from its menu in the sidebar."}</EmptyNote>
 			) : (
 				<div className="@container">
 					<table className="w-full table-fixed text-sm">

@@ -1,11 +1,9 @@
 "use client";
 
-import { createContext, useContext, useEffect, useState, Fragment, type ReactNode } from "react";
+import { useEffect, Fragment, type ReactNode } from "react";
 import {
-  createTooltipController,
   Tooltip as TooltipPrimitive,
   TooltipContent,
-  type TooltipController,
   TooltipTrigger,
 } from "@ui-sdk/react/tooltip";
 import { motion, useMotionValue } from "framer-motion";
@@ -45,16 +43,6 @@ interface TooltipProps {
   onOpenChange?: (open: boolean) => void;
 }
 
-/** The content's fade and slide in and out, none when it opens at once after another tooltip. */
-const CONTENT_MOTION =
-  "transition-[opacity,translate] duration-150 ease-out motion-reduce:transition-none data-instant:transition-none data-starting-style:opacity-0 data-ending-style:opacity-0 data-[side=bottom]:data-starting-style:-translate-y-1 data-[side=left]:data-starting-style:translate-x-1 data-[side=right]:data-starting-style:-translate-x-1 data-[side=top]:data-starting-style:translate-y-1";
-
-/**
- * The inverted surface. Trim recenters the label; the padding bump only applies where text-box is supported, keeping
- * the same overall height (~26px) as untrimmed browsers.
- */
-const SURFACE = "max-w-64 text-pretty bg-foreground text-background text-[12px] px-2 py-1 [text-box:trim-both_cap_alphabetic] supports-[text-box:trim-both]:py-2";
-
 /** Keystroke chip rendered inside the (inverted) tooltip surface. */
 function TooltipKbd({ children }: { children: ReactNode }) {
   return (
@@ -80,12 +68,6 @@ function Tooltip({
   followCursor,
 }: TooltipProps) {
   const shape = useShape();
-  // The content mounts on the trigger's first hover or focus: asleep, ui-sdk names its trigger from its text with a
-  // style read per element, which costs a style pass each and made a long transcript's hundreds of row buttons
-  // take seconds to mount. The trigger binds at once, so that first hover or focus still starts the delay.
-  const [awake, setAwake] = useState(false);
-  // Until then a trigger without a name of its own takes the label it would get from the content.
-  const label = !disabled && typeof content === "string" && (children.props as { "aria-label"?: string })["aria-label"] === undefined ? content : undefined;
 
   // Cursor-follow offset from the trigger's center, driven as a motion value
   // so per-move updates skip React re-renders.
@@ -109,17 +91,25 @@ function Tooltip({
       <TooltipTrigger
         render={disabled ? <span className={cn("inline-flex", wrapperClassName)}>{children}</span> : children}
         onPointerMove={followCursor ? handleFollowMove : undefined}
-        onPointerEnter={() => setAwake(true)}
-        onFocus={() => setAwake(true)}
-        aria-label={label}
       />
-      {(awake || forceOpen === true) && <TooltipContent
+      <TooltipContent
         side={side}
         sideOffset={sideOffset}
-        className={cn(CONTENT_MOTION, contentClassName)}
+        className={cn(
+          "transition-[opacity,translate] duration-150 ease-out motion-reduce:transition-none data-instant:transition-none data-starting-style:opacity-0 data-ending-style:opacity-0 data-[side=bottom]:data-starting-style:-translate-y-1 data-[side=left]:data-starting-style:translate-x-1 data-[side=right]:data-starting-style:-translate-x-1 data-[side=top]:data-starting-style:translate-y-1",
+          contentClassName
+        )}
       >
         <motion.div
-          className={cn(SURFACE, shape.bg, className)}
+          className={cn(
+            // Trim recenters the label; the padding bump only applies
+            // where text-box is supported, keeping the same overall
+            // height (~26px) as untrimmed browsers.
+            "max-w-64 text-pretty bg-foreground text-background text-[12px] px-2 py-1",
+            "[text-box:trim-both_cap_alphabetic] supports-[text-box:trim-both]:py-2",
+            shape.bg,
+            className
+          )}
           style={{
             fontVariationSettings: fontWeights.medium,
             ...(followCursor === "y" ? { y: followOffset } : followCursor === "x" ? { x: followOffset } : undefined),
@@ -142,49 +132,10 @@ function Tooltip({
             content
           )}
         </motion.div>
-      </TooltipContent>}
+      </TooltipContent>
     </TooltipPrimitive>
   );
 }
 
-const SharedTooltipContext = createContext<TooltipController<ReactNode> | null>(null);
-
-interface SharedTooltipProps {
-  side?: TooltipSide;
-  /** Hover delay before it first opens, in ms; once open, it moves to the next trigger at once. */
-  delayDuration?: number;
-  children: ReactNode;
-}
-
-/**
- * One tooltip the {@link SharedTooltipTrigger}s inside share, as a list's rows do: once open, moving the pointer to another
- * trigger moves it there with that trigger's content, rather than closing one tooltip and opening another.
- */
-function SharedTooltip({ side = "top", delayDuration = 700, children }: SharedTooltipProps) {
-  const shape = useShape();
-  const [controller] = useState(() => createTooltipController<ReactNode>());
-  return (
-    <SharedTooltipContext.Provider value={controller}>
-      {children}
-      <TooltipPrimitive controller={controller} delay={delayDuration}>
-        <TooltipContent<ReactNode> side={side} sideOffset={8} className={CONTENT_MOTION}>
-          {({ payload }) => (
-            <div className={cn(SURFACE, shape.bg)} style={{ fontVariationSettings: fontWeights.medium }}>
-              {payload}
-            </div>
-          )}
-        </TooltipContent>
-      </TooltipPrimitive>
-    </SharedTooltipContext.Provider>
-  );
-}
-
-/** A trigger of the {@link SharedTooltip} around it, which shows `content` while the pointer rests on `children`. */
-function SharedTooltipTrigger({ content, children }: { content: ReactNode; children: React.ReactElement }) {
-  const controller = useContext(SharedTooltipContext);
-  if (!controller) throw new Error("SharedTooltipTrigger needs a SharedTooltip around it");
-  return <TooltipTrigger controller={controller} payload={content} render={children} />;
-}
-
-export { QUICK_TOOLTIP_DELAY, SharedTooltip, SharedTooltipTrigger, Tooltip };
+export { QUICK_TOOLTIP_DELAY, Tooltip };
 export type { TooltipProps, TooltipSide };

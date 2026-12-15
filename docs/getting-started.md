@@ -37,7 +37,7 @@ Use Ctrl where the docs say Cmd.
 
 ## Your first session
 
-1. Click **New conversation** at the top of the sidebar, or press Cmd+Shift+O (Ctrl+Shift+O on Linux and Windows), or S outside a text field.
+1. Click **New session** at the top of the sidebar, or press Cmd+Shift+O (Ctrl+Shift+O on Linux and Windows), or S outside a text field.
 2. Pick the workspace omp runs in, and a branch or a new worktree if the folder is a git repository.
 3. Type a prompt and press Enter.
    omp starts when you send the first message, so a draft you leave starts nothing.

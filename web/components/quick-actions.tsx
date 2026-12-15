@@ -127,11 +127,9 @@ export function QuickStartNotice({ quick, onDismiss }: NoticeProps) {
 			</span>
 			{owner.here && (
 				<>
-					{owner.sessionId !== null && (
-						<Button variant="secondary" size="compact" className="shrink-0" onClick={() => open({ sessionId: owner.sessionId!, agentId: null }, "replace")}>
-							Open session
-						</Button>
-					)}
+					<Button variant="secondary" size="compact" className="shrink-0" onClick={() => open({ kind: "live", instanceId: owner.instanceId, agentId: null }, "replace")}>
+						Open session
+					</Button>
 					<Button variant="destructive-outline" size="compact" className="shrink-0" loading={ending.has(owner.instanceId)} onClick={() => void endAndStart(owner.instanceId)}>
 						End it and start again
 					</Button>

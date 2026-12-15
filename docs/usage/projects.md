@@ -46,7 +46,7 @@ Every session in it gets that brief when it starts, so a new session knows where
 - **Sessions** is a table of the project's sessions, running first, each with its status, the pull requests it links, and its last update; hover a name to read it whole.
 - **Decisions** lists what was settled, and **Recent activity** lists log lines newest first, each with the session that wrote it, or You; each card adds a line from the field at its foot.
 - Removing a step removes its sub-steps too; removing a step or a decision offers **Undo**, and an undone step comes back where it was, ticked or not as it was, with its sub-steps under it.
-- **New conversation** starts a session already in the project, in the directory you pick; **New project** is on the table's page only.
+- **New session** starts a session already in the project, in the directory you pick; **New project** is on the table's page only.
 - **Archive** hides the project from the sidebar and stops its brief; an archived project reads as it was left, and **Restore** brings it back.
 
 ## What a session gets

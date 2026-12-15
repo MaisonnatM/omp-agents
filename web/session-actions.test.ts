@@ -7,11 +7,12 @@ const noop = (): void => {};
 const context = (change: Partial<SessionActionContext> = {}): SessionActionContext => ({
 	onScreen: false,
 	pinned: false,
-	archived: false,
+	resuming: null,
 	ending: false,
 	open: noop,
 	togglePin: noop,
-	changeArchived: noop,
+	resume: noop,
+	moveToPast: noop,
 	end: noop,
 	workspaceSettings: null,
 	...change,
@@ -27,37 +28,36 @@ const past = (change: Partial<PastSession> = {}): SessionEntry => ({
 const ids = (entry: SessionEntry, change?: Partial<SessionActionContext>) => sessionActions(entry, context(change)).map(group => group.map(({ id }) => id));
 
 describe("sessionActions", () => {
-	test("every conversation offers Archive, which also ends the omp only when the dashboard controls it", () => {
-		const run = (entry: SessionEntry) => {
-			const calls: string[] = [];
-			const action = sessionActions(entry, context({ changeArchived: change => calls.push(`${change.op} ${change.sessionIds.join()}`), end: instanceId => calls.push(`end ${instanceId}`) })).at(-1);
-			if (action?.[0].run.kind === "do") action[0].run.fn();
-			return [action?.map(({ id }) => id), calls];
-		};
-		expect(run(live({ phase: "live", readOnly: false }))).toEqual([["archive"], ["archive s1", "end i1"]]);
-		expect(run(live({ phase: "live", readOnly: true }))).toEqual([["archive"], ["archive s1"]]);
-		expect(run(past())).toEqual([["archive"], ["archive s2"]]);
+	test("End is offered only for a live session the dashboard controls", () => {
+		expect(ids(live({ phase: "live", readOnly: false })).at(-1)).toEqual(["end"]);
+		expect(ids(live({ phase: "live", readOnly: true })).flat()).not.toContain("end");
+		expect(ids(live({ phase: "reconnecting", reason: "lost" })).flat()).not.toContain("end");
+		expect(ids(past()).flat()).not.toContain("end");
 	});
 
-	test("an archived conversation offers Unarchive instead", () => {
-		const calls: string[] = [];
-		const [unarchive] = sessionActions(past(), context({ archived: true, changeArchived: change => calls.push(change.op) })).at(-1) ?? [];
-		if (unarchive?.run.kind === "do") unarchive.run.fn();
-		expect([unarchive?.id, calls]).toEqual(["unarchive", ["unarchive"]]);
-	});
-
-	test("a conversation offers the same actions however its omp stopped, since a message wakes it", () => {
-		for (const change of [{}, { interrupted: true }, { ended: "discard" as const }, { source: "codex" as const }]) expect(ids(past(change))[0]).toEqual(["open", "split", "pin"]);
+	test("a past omp session resumes and an interrupted or discarded one also moves to past, while a running one or a read-only one does neither", () => {
+		expect(ids(past())[0]).toEqual(["open", "split", "resume", "pin"]);
+		expect(ids(past({ interrupted: true }))[0]).toEqual(["open", "split", "resume", "dismiss", "pin"]);
+		expect(ids(past({ ended: "discard" }))[0]).toEqual(["open", "split", "resume", "dismiss", "pin"]);
+		expect(ids(past({ ended: "idle" }))[0]).toEqual(["open", "split", "resume", "pin"]);
 		expect(ids(live({ phase: "live", readOnly: false }))[0]).toEqual(["open", "split", "pin"]);
+		expect(ids(past({ source: "claude-code" }))[0]).toEqual(["open", "split", "pin"]);
+		expect(ids(past({ source: "codex" }))[0]).toEqual(["open", "split", "pin"]);
 	});
 
 	test("a session already in a pane offers no split", () => {
-		expect(ids(past(), { onScreen: true })[0]).toEqual(["open", "pin"]);
+		expect(ids(past(), { onScreen: true })[0]).toEqual(["open", "resume", "pin"]);
 	});
 
-	test("Archive reads Archiving… and is disabled while the server ends that session", () => {
-		const action = sessionActions(live({ phase: "live", readOnly: false }), context({ ending: true })).flat().find(({ id }) => id === "archive");
+	test("End reads Archiving… and is disabled while the server ends that session", () => {
+		const action = sessionActions(live({ phase: "live", readOnly: false }), context({ ending: true })).flat().find(({ id }) => id === "end");
 		expect([action?.title, action?.disabled]).toEqual(["Archiving…", true]);
+	});
+
+	test("one resume runs at a time, and only the starting one reads Resuming…", () => {
+		const resume = (sessionId: string) => sessionActions(past(), context({ resuming: sessionId }))[0].find(({ id }) => id === "resume");
+		expect([resume("s2")?.title, resume("s2")?.disabled]).toEqual(["Resuming…", true]);
+		expect([resume("other")?.title, resume("other")?.disabled]).toEqual(["Resume", true]);
 	});
 
 	test("each pull request gets its own link, before the workspace settings", () => {
@@ -74,6 +74,9 @@ describe("sessionActions", () => {
 	});
 
 	test("a session with no pull request and no workspace settings has no empty links group", () => {
-		expect(ids(past())).toEqual([["open", "split", "pin"], ["copy-path", "copy-id"], ["archive"]]);
+		expect(ids(past())).toEqual([
+			["open", "split", "resume", "pin"],
+			["copy-path", "copy-id"],
+		]);
 	});
 });

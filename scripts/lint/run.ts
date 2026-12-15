@@ -5,8 +5,8 @@
  * `bun scripts/lint/run.ts [--write] [--base=<ref>]`, which `bun run lint` runs after Biome:
  * - fails when a file has more findings than its baseline count, printing that file's findings;
  * - fails when a count fell and the baseline still holds the old one: `--write` rewrites it to today's counts;
- * - fails when the baseline raises a count above the one at `--base` (default the fork point with `origin/main`, or `HEAD` when that ref is missing; `land` passes `$LAND_BASE`), unless a commit in `<base>..HEAD` has a `lint-baseline: <reason>` line;
- * - with a base (always, unless `origin/main` is missing and no `--base` is given), fails when a change rule, `CHANGE_RULES`, flags the paths changed since the base's fork point, working tree and new files included.
+ * - fails when the baseline raises a count above the one at `--base` (default `HEAD`; `land` passes `$LAND_BASE`), unless a commit in `<base>..HEAD` has a `lint-baseline: <reason>` line;
+ * - with `--base`, fails when a change rule, `CHANGE_RULES`, flags the paths changed since the base's fork point, working tree and new files included.
  * Its last line is `RESULT: PASS` or `RESULT: FAIL (<what failed>)`.
  */
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
@@ -109,9 +109,8 @@ export function run(root: string, options: { write: boolean; base?: string }, ru
 
 if (import.meta.main) {
 	const args = process.argv.slice(2);
+	const base = args.find(arg => arg.startsWith("--base="))?.slice("--base=".length) || undefined;
 	const root = git(process.cwd(), ["rev-parse", "--show-toplevel"]).out.trim();
-	const fork = git(root, ["merge-base", "origin/main", "HEAD"]);
-	const base = args.find(arg => arg.startsWith("--base="))?.slice("--base=".length) || (fork.ok ? fork.out.trim() : undefined);
 	const report = run(root, { write: args.includes("--write"), base });
 	for (const line of report.lines) console.log(line);
 	process.exit(report.ok ? 0 : 1);

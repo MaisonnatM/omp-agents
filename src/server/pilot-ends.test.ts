@@ -37,10 +37,7 @@ function setup(caller: string, { paused = false, notHere = [] as string[], forks
 		titleOf: sessionId => ({ other: "Rework lobby sections", copy: "Rework lobby sections" })[sessionId] ?? null,
 		forkOf: sessionId => forks[sessionId] ?? null,
 		prompts: sessionId => prompts[sessionId] ?? [],
-		end: async (sessionId, projectId) => {
-			if (sessionId === "done" && notHere.includes("offline")) throw new Error("Windows is offline, so session done there cannot be ended now");
-			return !notHere.includes(sessionId) && (ended.push(sessionId), endedFor.push(projectId), true);
-		},
+		end: async (sessionId, projectId) => !notHere.includes(sessionId) && (ended.push(sessionId), endedFor.push(projectId), true),
 		apply: change => (logged.push(change), true),
 		now: () => Date.parse(AT),
 	});
@@ -65,14 +62,6 @@ describe("the end_sessions tool", () => {
 		expect(answer).toContain('- pilot: not ended: it is not a running step session of project "Migration".');
 		expect(answer).toContain('- other: not ended: it is not a running step session of project "Migration".');
 		expect(answer).toContain("- worker: not ended: this dashboard does not run it.");
-	});
-
-	test("says why a session on a computer that cannot take the end did not end, still ending the rest", async () => {
-		const { call, ended, logged } = setup("i-pilot", { notHere: ["offline"] });
-		const answer = await call(["done", "worker"]);
-		expect(ended).toEqual(["worker"]);
-		expect(answer).toContain("- done: not ended: Windows is offline, so session done there cannot be ended now.");
-		expect(logged.some(change => change.op === "log" && change.text.includes("done"))).toBe(false);
 	});
 
 	test("refuses every call from a paused Pilot", async () => {

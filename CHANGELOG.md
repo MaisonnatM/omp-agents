@@ -4,6 +4,7 @@ Each update to omp-agents adds a few lines here, newest first, in everyday words
 The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-12-15
+- The dashboard is back to this morning's version, from before conversations replaced sessions: End session, Resume all, Move to past, the Workspaces folders, and the earlier sidebar return. Every change from later today is gone except updating a paired computer from Settings › Machines or its sidebar folder.
 - A paired computer that runs another version of the dashboard now keeps its folder in the sidebar, with a Needs update badge, instead of disappearing.
 - You can update a paired computer's dashboard from this one: Update in Settings › Machines, or in its sidebar folder, loads its new commits and restarts it.
 - The sidebar is back to how it was this afternoon: date groups, the Waiting section, Archived and Routines in the sidebar, each paired computer's folder, and the full row menu and tooltip. Today's chat-like list, title-only rows, Settings › Archived conversations, and branches listed as chats are gone.

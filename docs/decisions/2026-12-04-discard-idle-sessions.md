@@ -1,6 +1,5 @@
 ---
-status: superseded
-superseded-by: 2026-12-15-the-interface-shows-conversations-and-hides-the-omp-process
+status: accepted
 date: 2026-12-04
 decision-makers: Maxence Maisonnat, agent
 governs:

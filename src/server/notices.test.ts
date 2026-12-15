@@ -429,7 +429,7 @@ describe("Notices", () => {
 		await notices.check(STOPPED_KINDS);
 		expect(notices.list).toEqual([{ id: "stopped:s-busy", at: 6 * MINUTE, seen: false, read: false, kind: "stopped", sessions: [{ sessionId: "s-busy", title: "Fix the login", cwdDisplay: "~/code/webapp" }] }]);
 
-		interrupted.setRunning(new Map([["s-busy", false]]));
+		interrupted.dismiss("s-busy");
 		await notices.check(STOPPED_KINDS);
 		expect(notices.list).toEqual([]);
 	});

@@ -41,7 +41,7 @@ function LinkedSessions({ sessions, onOpen }: { sessions: RosterHost[]; onOpen: 
 		</Tooltip>
 		<PopoverContent align="start" className="max-h-(--available-height) w-64 space-y-2 overflow-y-auto p-3">
 			<p className="text-xs font-medium text-muted-foreground">Linked sessions</p>
-			<div className="flex flex-col items-start gap-2 text-xs">{sessions.map(host => <SessionChip key={host.instanceId} label={hostLabel(host)} status={rowStatusOf(host)} title="Open the session" filled={false} onClick={event => { setOpen(false); onOpen({ sessionId: host.sessionId, agentId: null }, modeOf(event)); }} />)}</div>
+			<div className="flex flex-col items-start gap-2 text-xs">{sessions.map(host => <SessionChip key={host.instanceId} label={hostLabel(host)} status={rowStatusOf(host)} title="Open the session" filled={false} onClick={event => { setOpen(false); onOpen({ kind: "live", instanceId: host.instanceId, agentId: null }, modeOf(event)); }} />)}</div>
 		</PopoverContent>
 	</Popover>;
 }

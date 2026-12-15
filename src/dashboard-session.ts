@@ -3,13 +3,13 @@
  * its stdio. Prompts, Stop, live events, and subagent progress all stay on this
  * machine. Like any session, its transcript is read from its session file.
  */
-import { rm, stat } from "node:fs/promises";
+import { stat } from "node:fs/promises";
 import { errorText, isObject, isTexts } from "./json";
 import { type LiveRow, type LiveSession, type LiveUpdate, PromptRefused, turnUpdate } from "./live-session";
 import { loadOmpConfig, loadSessionControlsConfig, type SessionControlsConfig } from "./omp/config";
 import { connectedProviders, fastAvailable, modelEntries } from "./omp/models";
 import { type AdmittedLaunch, parseRpcGoal, type RpcChild, type RpcClient, type RpcGoal, type RpcLaunch, type RpcState } from "./omp/rpc";
-import { writeForkFile } from "./omp/sessions";
+import { endsMidTurn } from "./omp/sessions";
 import { DELTA_FILTER, FULL_FILTER, StreamAssembler } from "./omp/stream-assembler";
 import { type ModelEntry, type ModelOption, selectorOf } from "./shared/models";
 import { type AgentRow, type ContextUsage, type Delivery, type FastMode, type HostStatus, type MessageQueue, type PromptImage, type UserAnswer, type UserRequest, type WithdrawnMessage } from "./shared/sessions";
@@ -170,19 +170,26 @@ export class DashboardSession implements LiveSession {
 	}
 
 	/**
-	 * Spawn omp with `launch` holding a new file with the history of `sourceFile` before its user prompt `entryId`, the
-	 * fork omp's `/branch` makes. omp never opens `sourceFile`: the omp still running it would keep it, and the new
-	 * one would go on in a continuation copy of it, a second new session for one fork.
+	 * Spawn omp with `launch` holding the history of `sourceFile` before its user prompt `entryId`, as omp's
+	 * `/branch` does. omp writes the fork to a new file; `sourceFile` is only read.
 	 */
 	static async fork(instanceId: string, sourceFile: string, entryId: string, launch: AdmittedLaunch, emit: (update: DashboardUpdate) => void): Promise<ForkedSession> {
-		const fork = await writeForkFile(sourceFile, entryId);
-		try {
-			return { session: await DashboardSession.resume(instanceId, fork.path, launch, emit), prompt: fork.prompt };
-		} catch (error) {
-			// A fork no omp opened would list as a session of its own.
-			await rm(fork.path, { force: true });
-			throw error;
-		}
+		// omp would repair such a file in place on open.
+		if (await endsMidTurn(sourceFile)) throw new Error("this session ended mid-turn. Resume it in omp once, then fork.");
+		let prompt = "";
+		const session = await DashboardSession.#spawn(instanceId, await recordedCwd(sourceFile), withSessionVisuals(launch), emit, false, async client => {
+			if ((await client.switchSession({ sessionPath: sourceFile })).cancelled) throw new Error("an omp extension cancelled opening the session");
+			try {
+				const branched = await client.branch(entryId);
+				if (branched.cancelled) throw new Error("an omp extension cancelled the branch");
+				prompt = branched.text;
+			} catch (err) {
+				// omp records its exit in the session it holds, so leave the source before stopping.
+				await client.newSession().catch(() => {});
+				throw err;
+			}
+		});
+		return { session, prompt };
 	}
 
 	/**

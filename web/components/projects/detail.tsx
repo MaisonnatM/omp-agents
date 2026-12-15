@@ -112,7 +112,7 @@ export function ProjectDetail({ project, sessions, workspaces, disabled, onChang
 							disabled={disabled}
 							onClick={() => openNewSession({ projectId })}
 						>
-							New conversation
+							New session
 						</Button>
 					)}
 				</>

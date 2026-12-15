@@ -42,9 +42,9 @@ test("an omp-agents update that did not start says where omp-agents went back to
 	});
 });
 
-test("conversations that stopped mid-turn are counted, named as the sidebar names them, stay toasted, and open the first of them", () => {
+test("sessions that stopped mid-turn are counted, named as past sessions are, stay toasted, open the first of them, and Continue all carries their ids", () => {
 	const stopped = (sessions: StoppedSession[]): Notice => ({ id: "x", ...flags, kind: "stopped", sessions });
-	expect(presentNotice(stopped([{ sessionId: "s1", title: "Fix the login", cwdDisplay: "~/code/webapp" }]), NOW)).toMatchObject({ source: "sessions", headline: "1 conversation stopped mid-turn", preview: "Fix the login" });
+	expect(presentNotice(stopped([{ sessionId: "s1", title: "Fix the login", cwdDisplay: "~/code/webapp" }]), NOW)).toMatchObject({ source: "sessions", headline: "1 session stopped mid-turn", preview: "Fix the login" });
 	expect(
 		presentNotice(
 			stopped([
@@ -55,10 +55,10 @@ test("conversations that stopped mid-turn are counted, named as the sidebar name
 			NOW,
 		),
 	).toMatchObject({
-		headline: "3 conversations stopped mid-turn",
+		headline: "3 sessions stopped mid-turn",
 		preview: "Fix the login · api · Untitled session",
 		link: { href: "#session/s1", external: false },
-		action: { kind: "none" },
+		action: { kind: "continue-all", sessionIds: ["s1", "s2", "s3"] },
 		toast: { kind: "news", duration: Infinity },
 	});
 });

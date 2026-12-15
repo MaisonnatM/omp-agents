@@ -130,6 +130,14 @@ export class InterruptedSessions {
 		this.#save();
 	}
 
+	/** Session `sessionId` moves to the past sessions; whether it was interrupted. */
+	dismiss(sessionId: string): boolean {
+		if (!this.has(sessionId)) return false;
+		this.#sessions.delete(sessionId);
+		this.#save();
+		return true;
+	}
+
 	#save(): void {
 		this.#file.save({ sessions: [...this.#sessions].map(([id, state]) => ({ id, ...state })) });
 		const midTurn = this.midTurn().join("\n");

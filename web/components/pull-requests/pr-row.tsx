@@ -219,7 +219,7 @@ function RowMoveBadge({ pr, move, sessions, pending, cwd, onQuickAction }: { pr:
 	const action = moveAction(pr, move);
 	if (!action) return <MoveBadge move={move} />;
 	const owner = fixOwner(sessions, action);
-	const goesTo = owner ? ` · Send to ${owner.label}` : PULL_REQUEST_ACTIONS[action].reachesOwner ? " · New conversation" : "";
+	const goesTo = owner ? ` · Send to ${owner.label}` : PULL_REQUEST_ACTIONS[action].reachesOwner ? " · New session" : "";
 	const label = `${MOVES[move].label}: ${QUICK_ACTIONS[action].label}${goesTo}`;
 	return (
 		<Tooltip content={`${label}. ${QUICK_ACTIONS[action].description}`} delayDuration={QUICK_TOOLTIP_DELAY}>
@@ -370,14 +370,14 @@ export function sessionsByPullRequest(hosts: RosterHost[], past: PastSession[]):
 		}
 	};
 	for (const host of hosts) {
-		const view: View = { sessionId: host.sessionId, agentId: null };
+		const view: View = { kind: "live", instanceId: host.instanceId, agentId: null };
 		add(host.pullRequests, linked => ({ view, sessionId: host.sessionId, label: hostLabel(host), link: linked.link, status: rowStatusOf(host) }));
 	}
 	for (const session of past) {
-		const view: View = { sessionId: session.sessionId, agentId: null };
+		const view: View = { kind: "past", sessionId: session.sessionId };
 		add(session.pullRequests, linked => ({ view, sessionId: session.sessionId, label: pastLabel(session), link: linked.link, status: null }));
 	}
-	for (const links of byKey.values()) links.sort((a, b) => Number(a.status === null) - Number(b.status === null) || Number(a.link === "worked") - Number(b.link === "worked"));
+	for (const links of byKey.values()) links.sort((a, b) => Number(a.view.kind === "past") - Number(b.view.kind === "past") || Number(a.link === "worked") - Number(b.link === "worked"));
 	return byKey;
 }
 

@@ -101,16 +101,16 @@ function SessionNotifications() {
 	return (
 		<Section
 			title="Notifications"
-			meta="In the desktop app, a system notification when a conversation asks you something or finishes a turn while this window is not focused; clicking it opens the conversation. Picking a sound plays it."
+			meta="In the desktop app, a system notification when a session asks you something or finishes a turn while this window is not focused; clicking it opens the session. Picking a sound plays it."
 		>
 			<div className="space-y-2">
 				<label className="flex w-fit cursor-pointer items-center gap-2 text-xs">
 					<ToggleSwitch checked={on} onCheckedChange={setOn} />
-					Notify me when a conversation needs me
+					Notify me when a session needs me
 				</label>
 				<label className="flex w-fit cursor-pointer items-center gap-2 text-xs has-[[data-disabled]]:cursor-not-allowed has-[[data-disabled]]:text-muted-foreground">
 					<ToggleSwitch checked={turns} onCheckedChange={setTurns} disabled={!on} />
-					Also when a conversation finishes a turn
+					Also when a session finishes a turn
 				</label>
 				<div className="flex items-center gap-2 text-xs">
 					<span className={on ? undefined : "text-muted-foreground"}>Sound</span>
@@ -212,7 +212,7 @@ function IdleStops() {
 			</Section>
 			<Section
 				title="Stop idle sessions"
-				meta="Stops a session's omp once it has been idle that long with no subagent still running. Its conversation stays in the sidebar with its worktree kept, and the next message wakes it. Sessions started in a terminal and private sessions keep running."
+				meta="Stops a session's omp once it has been idle that long with no subagent still running. It moves to Past with its worktree kept, and Resume picks it back up. Sessions started in a terminal and private sessions keep running."
 			>
 				{read.error && <p className="text-xs text-destructive-foreground">{read.error}</p>}
 				{settings && (

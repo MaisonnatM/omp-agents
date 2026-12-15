@@ -24,10 +24,7 @@ export const SHIP_STATUS_PATH = "/api/pull-request/ship-status";
 /** The file the dashboard that owns this computer's unattended work publishes its pid and port in, under the config directory. */
 export const SERVER_LOCK = "server.lock";
 
-/** How long the dashboard waits on gh for a PR's status, queued behind its other reads, before it answers that gh is busy. */
-export const DASHBOARD_ANSWER_MS = 30_000;
-
-/** How long ship waits on the dashboard, which answers within {@link DASHBOARD_ANSWER_MS}, so a timeout here means the dashboard itself is stuck. */
+/** How long ship waits on the dashboard, which can itself wait on gh for 20 seconds behind other reads. */
 const DASHBOARD_TIMEOUT_MS = 45_000;
 
 export interface Dashboard {
