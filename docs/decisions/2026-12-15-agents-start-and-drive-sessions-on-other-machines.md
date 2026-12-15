@@ -10,6 +10,7 @@ governs:
   - src/server/machine-link.ts
 coexists:
   - 2026-12-05-machines-are-federated-servers
+  - 2026-11-09-a-session-waits-on-another-through-a-host-tool
 ---
 
 # Agents start and drive sessions on other machines through the relay
