@@ -4,9 +4,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 const SCRIPT = join(import.meta.dir, "agent", "scripts", "pr-thread-reply.py");
+// Windows has no real `python3`, only a Microsoft Store placeholder, as heavy.test.ts's PYTHON says.
+const PYTHON = process.platform === "win32" ? "python" : "python3";
 
 function run(args: string[], stdin = ""): { code: number; payloads: { query: string; variables: Record<string, string> }[] } {
-	const result = Bun.spawnSync(["python3", SCRIPT, ...args, "--dry-run"], { stdin: Buffer.from(stdin) });
+	const result = Bun.spawnSync([PYTHON, SCRIPT, ...args, "--dry-run"], { stdin: Buffer.from(stdin) });
 	return { code: result.exitCode, payloads: result.stdout.toString().trim().split("\n").filter(Boolean).map(line => JSON.parse(line)) };
 }
 
