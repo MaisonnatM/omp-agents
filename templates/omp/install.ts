@@ -96,7 +96,7 @@ export function readInstalledRecord(agentDir: string): InstalledRecord | null {
 		return null;
 	}
 	const files: Record<string, string> = {};
-	for (const [rel, id] of Object.entries(parsed.files)) if (typeof id === "string") files[rel] = id;
+	for (const [rel, id] of Object.entries(parsed.files)) if (typeof id === "string") files[rel.replaceAll("\\", "/")] = id;
 	return { maintainer: parsed.maintainer, files };
 }
 
@@ -253,9 +253,10 @@ function print(label: string, what: string): void {
 	console.log(`  ${label.padEnd(10)} ${what}`);
 }
 
+/** Each file under `root`, by its path with `/` as git names it, since Bun's glob gives `\` on Windows. */
 function layerFiles(root: string): KitFile[] {
 	if (!existsSync(root)) return [];
-	return [...new Glob("**/*").scanSync({ cwd: root, dot: true })].sort().map(rel => ({ rel, text: readFileSync(join(root, rel), "utf8") }));
+	return [...new Glob("**/*").scanSync({ cwd: root, dot: true })].map(rel => rel.replaceAll("\\", "/")).sort().map(rel => ({ rel, text: readFileSync(join(root, rel), "utf8") }));
 }
 
 export type FileStep = KitFile & { dest: string; action: Action };
