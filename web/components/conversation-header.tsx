@@ -10,6 +10,7 @@ import { isPrivateHost } from "../sessions";
 import { useInlineConfirm } from "../use-inline-confirm";
 import { useMinute } from "../use-minute";
 import { useDashboardActions, useDashboardStatus } from "./dashboard-context";
+import { machineIcon } from "./machine-icon";
 import { Header } from "./page-header";
 import { CRUMB_SEPARATOR, PARENT_CRUMB } from "./session-meta";
 import { SessionTitle } from "./session-title";
@@ -138,10 +139,14 @@ export function ConversationHeader({ view, subject, onEnd, actions, titleAction 
 function MachineChip({ machine }: { machine: RowMachine }) {
 	useMinute();
 	const lastSeenAt = machine.lastSeenAt === null ? null : Date.parse(machine.lastSeenAt);
+	const Icon = machineIcon(machine.os);
 	return (
 		<>
 			<Badge size="compact" className="shrink-0">
-				{machine.name}
+				<span className="flex items-center gap-1">
+					<Icon className="size-3" />
+					{machine.name}
+				</span>
 			</Badge>
 			{lastSeenAt !== null && (
 				<Tooltip content={`Last seen ${age(lastSeenAt)} ago.`} side="bottom">

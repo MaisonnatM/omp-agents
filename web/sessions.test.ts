@@ -402,7 +402,7 @@ describe("rosterFolders", () => {
 });
 
 test("the paired machines' sessions list in one group per machine, newest first", () => {
-	const studio = { id: "studio", name: "Studio Mac", lastSeenAt: null };
+	const studio = { id: "studio", name: "Studio Mac", lastSeenAt: null, os: null };
 	const older = fromPartial<RosterHost>({ ...host("old", "/work"), instanceId: "studio~old", startedAt: 1, machine: studio });
 	const newer = fromPartial<RosterHost>({ ...host("new", "/work"), instanceId: "studio~new", startedAt: 2, machine: studio });
 	expect(machineGroups([older, newer])).toEqual([{ machine: studio, hosts: [newer, older] }]);

@@ -117,7 +117,7 @@ export class Machines {
 	list(): MachineView[] {
 		return this.#records.map(({ id, name, url }) => {
 			const link = this.#links.get(id);
-			return { id, name, url, state: link?.state ?? { kind: "checking" }, workspaces: link?.workspaces() ?? [] };
+			return { id, name, url, state: link?.state ?? { kind: "checking" }, facts: link?.facts ?? null, workspaces: link?.workspaces() ?? [] };
 		});
 	}
 

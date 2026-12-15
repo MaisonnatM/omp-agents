@@ -5,6 +5,9 @@ The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-12-15
 - A session can now also end a session it started on another computer in Settings › Machines, and says why when that computer is offline.
+- Settings › Machines now shows each paired computer's system, its omp version and which tools such as git, gh, bun or node it has, with the command that installs each missing one.
+- Each paired computer now shows a Mac, Windows or Linux icon in the sidebar, the session header, the machine picker and Settings › Machines.
+- When you start a session on a paired computer, the folder picker now lists that computer's folders: type a path such as ~/ to browse, and pick or create a folder there.
 - A session can now start a session on another computer in Settings › Machines, wait for it to finish, and send it messages; a computer that is offline or needs an update is refused with the reason.
 - Fixed: when the running dashboard fails to restart itself after pulling an update, as older builds did on Windows, the app now starts the new version instead of blaming it and going back.
 - Fixed: moving a session to another folder, from the folder picker under the message box or by typing /move, now asks you to trust that project's agent code first, as starting a session there does.

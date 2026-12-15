@@ -1,4 +1,5 @@
 /** The directories Settings → Workspaces adds to the ones sessions ran in, the ones it hides, and the order it puts them in. */
+import { isObject } from "../json";
 import { isInside, isWindowsPath, segmentsOf } from "./any-path";
 
 /** Absolute directories, or the page's rows for them; one in both lists is hidden, and showing it offers it again as added. */
@@ -21,6 +22,41 @@ export interface Workspace {
 
 /** `path` with home directory `home` shortened to `~`, as a `cwdDisplay` shows it. */
 export const displayPathIn = (path: string, home: string): string => (path === home || isInside(path, home) ? `~${isWindowsPath(home) ? path.slice(home.length).replaceAll("\\", "/") : path.slice(home.length)}` : path);
+
+/** One folder of a {@link DirectoryListing}: its name, and its full path on the computer that listed it. */
+export interface DirectoryEntry {
+	name: string;
+	path: string;
+}
+
+/** `GET` {@link DIRECTORIES_PATH}`?path=`: the folders directly inside `path` on the server's own computer, `path` absolute in that computer's form, `~` or no `path` meaning its home directory. */
+export interface DirectoryListing {
+	path: string;
+	entries: DirectoryEntry[];
+}
+
+/** The route each server answers with a {@link DirectoryListing} of its own disk, which the directory picker browses. */
+export const DIRECTORIES_PATH = "/api/directories";
+
+const isDirectoryEntry = (value: unknown): value is DirectoryEntry => isObject(value) && typeof value.name === "string" && typeof value.path === "string";
+
+/** `value` as a {@link DirectoryListing}, every field checked and nothing else kept; `null` when it is not one. */
+export function parseDirectoryListing(value: unknown): DirectoryListing | null {
+	if (!isObject(value)) return null;
+	const { path, entries } = value;
+	return typeof path === "string" && Array.isArray(entries) && entries.every(isDirectoryEntry) ? { path, entries: entries.map(({ name, path: entryPath }) => ({ name, path: entryPath })) } : null;
+}
+
+/**
+ * The folder a directory picker's typed text browses and the start of a name it filters that folder's folders by:
+ * `~/co` browses `~/` for names starting `co`, `C:\Users\` browses `C:\Users\` for any; `null` for text that names no
+ * folder, such as a workspace search.
+ */
+export function browseTarget(typed: string): { dir: string; filter: string } | null {
+	const cut = Math.max(typed.lastIndexOf("/"), typed.lastIndexOf("\\"));
+	if (cut >= 0) return { dir: typed.slice(0, cut + 1), filter: typed.slice(cut + 1) };
+	return typed === "~" ? { dir: "~", filter: "" } : null;
+}
 
 export const NO_WORKSPACES: WorkspaceList = { added: [], hidden: [], order: [] };
 

@@ -1,20 +1,20 @@
 /**
  * One machine's link from this computer's server, which owns whether the machine answers on this build: a persistent
- * socket to its `/ws` that keeps the roster the machine pushes, relays what a page sends to the machine's sessions, and
- * reconnects with backoff when it drops.
+ * socket to its `/ws` that keeps the roster the machine pushes, relays what a page sends to the machine's sessions, reads
+ * what the machine says of itself each time it connects, and reconnects with backoff when it drops.
  */
 import { isObject, parseJson } from "../json";
 import { SOCKET_PROTOCOL, SOCKET_TOKEN_PREFIX } from "../shared/access";
-import { type MachineState, machineRefusal, remoteId } from "../shared/machines";
+import { type MachineFacts, type MachineState, machineRefusal, parseMachineFacts, remoteId, SYSTEM_FACTS_PATH } from "../shared/machines";
 import type { ClientMsg } from "../shared/protocol";
 import type { RosterHost, RowMachine } from "../shared/sessions";
 import { inOrder, type Workspace, type WorkspaceList } from "../shared/workspaces";
 import { parseRemoteHost } from "./remote-host";
 
-/** How long a connect waits for the machine's first frame, a relayed request for its `done`, and a fetch of its media for an answer. */
+/** How long a connect waits for the machine's first frame, a relayed request for its `done`, and a fetch of its media or its facts for an answer. */
 const WAIT_MS = 10_000;
 
-/** How long the link waits before it reconnects: `firstMs` after the first failure, doubling up to `maxMs`; and how long a connect, a relayed request, or a media fetch waits for the machine. */
+/** How long the link waits before it reconnects: `firstMs` after the first failure, doubling up to `maxMs`; and how long a connect, a relayed request, or a fetch of its media or its facts waits for the machine. */
 export interface LinkTiming {
 	firstMs: number;
 	maxMs: number;
@@ -58,6 +58,8 @@ export class MachineLink {
 	#watch: Extract<ClientMsg, { t: "watch" }> | null = null;
 	/** The workspaces the machine last listed, added and hidden, in its own paths. */
 	#workspaces: WorkspaceList<Workspace> = { added: [], hidden: [], order: [] };
+	/** What the machine said of itself the last time a read of it succeeded, kept while it is offline. */
+	#facts: MachineFacts | null = null;
 	/** The relayed requests the machine has not answered, by the `ack` this link gave each. */
 	readonly #pending = new Map<number, { settled: PromiseWithResolvers<void>; timer: Timer }>();
 	/** The ids of every session the machine listed since this server started, which a tool can still resume there once it stops running. */
@@ -91,6 +93,10 @@ export class MachineLink {
 		return this.#state;
 	}
 
+	get facts(): MachineFacts | null {
+		return this.#facts;
+	}
+
 	/**
 	 * The machine's sessions as this computer's page lists them: ids prefixed with the machine's, `machine` set, and,
 	 * while it is offline, the rows last heard with when; none while it runs another build or before it first answers.
@@ -99,7 +105,7 @@ export class MachineLink {
 		if (this.#rows) return this.#rows;
 		const state = this.#state;
 		if (state.kind !== "online" && state.kind !== "offline") return (this.#rows = []);
-		const machine: RowMachine = { ...this.machine, lastSeenAt: state.kind === "offline" ? state.lastSeenAt : null };
+		const machine: RowMachine = { ...this.machine, lastSeenAt: state.kind === "offline" ? state.lastSeenAt : null, os: this.#facts?.os ?? null };
 		this.#rows = [...this.#hosts.values()].map(host => ({ ...host, instanceId: remoteId(machine.id, host.instanceId), machine }));
 		return this.#rows;
 	}
@@ -232,6 +238,7 @@ export class MachineLink {
 			socket.send(JSON.stringify({ t: "resume", frames: [] }));
 			if (this.#watch) socket.send(JSON.stringify(this.#watch));
 			this.#set({ kind: "online" });
+			void this.#readFacts();
 		};
 		socket.onclose = () => {
 			clearTimeout(silence);
@@ -239,6 +246,18 @@ export class MachineLink {
 			this.#socket = null;
 			this.#dropped();
 		};
+	}
+
+	/** Reads the machine's facts over HTTP, signed in as the socket is; a failed or malformed read keeps the last ones, and only a change is pushed. */
+	async #readFacts(): Promise<void> {
+		const { origin } = new URL(this.url);
+		const json: unknown = await fetch(`${origin}${SYSTEM_FACTS_PATH}`, { redirect: "error", signal: AbortSignal.timeout(this.timing.waitMs), headers: { authorization: `Bearer ${this.token}`, origin } })
+			.then(answer => (answer.ok ? answer.json() : null))
+			.catch(() => null);
+		const facts = parseMachineFacts(json);
+		if (!facts || this.#closed || JSON.stringify(facts) === JSON.stringify(this.#facts)) return;
+		this.#facts = facts;
+		this.#changed();
 	}
 
 	/** The socket failed or closed: the machine goes offline, keeping its rows, unless it runs another build, and the link retries after the next delay. */
