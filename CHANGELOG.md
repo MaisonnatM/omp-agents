@@ -4,8 +4,6 @@ Each update to omp-agents adds a few lines here, newest first, in everyday words
 The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-12-15
-- Fixed: an archived conversation that starts working again, because you or an agent sent it a message, now comes back to the sidebar instead of working out of sight.
-- Archive and Archive all now leave out a conversation running in a terminal that the dashboard can only watch, since archiving could not stop it.
 - Forking a session that is still running now makes one new session. Before, it also made a second copy of the original.
 - When an update changes the desktop app itself, the app now asks you to restart it so it loads the new version. Before, it kept running its old code without saying so.
 - Ship no longer stops with "The dashboard did not answer within 45s" when GitHub is slow: the dashboard answers within 30 seconds and says GitHub is busy and how old its last status for the pull request is.

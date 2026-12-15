@@ -53,8 +53,8 @@ export interface SessionActionContext {
 export interface SessionActions {
 	opening: ActionGroup<SessionRun>;
 	organizing: readonly PaletteAction<SessionRun>[];
-	/** Archive or Unarchive, then Delete; nothing on a running conversation the dashboard cannot stop. */
-	ending: readonly PaletteAction<SessionRun>[];
+	/** Archive or Unarchive, then Delete. */
+	ending: ActionGroup<SessionRun>;
 	/** The pull request links, Workspace settings, and the copies. */
 	more: readonly PaletteAction<SessionRun>[];
 }
@@ -68,10 +68,9 @@ export const viewOf = (entry: SessionEntry): View =>
 /**
  * What a session's row menu and the command palette offer for it, in the order ChatGPT's conversation menu does. Open
  * comes first, so Enter runs it in the palette, and Open in split second, for ⌘Enter. Rename, Pin, and Mark as unread
- * follow; then Archive, which hides the conversation from the sidebar and ends its omp, offered on a running one only
- * where the server controls it, a dashboard session or a terminal room shared writable, and Delete, which also removes
- * its files. Unarchive brings an archived one back. Only omp's own conversations, and a live one only where the server
- * controls it, rename or delete.
+ * follow; then Archive, which hides the conversation from the sidebar and ends its omp when the server controls it, a
+ * dashboard session or a terminal room shared writable, and Delete, which also removes its files. Unarchive brings an
+ * archived one back. Only omp's own conversations, and a live one only where the server controls it, rename or delete.
  */
 export function sessionActions(entry: SessionEntry, context: SessionActionContext): SessionActions {
 	const row = entry.kind === "live" ? entry.host : entry.session;
@@ -130,8 +129,6 @@ export function sessionActions(entry: SessionEntry, context: SessionActionContex
 			more,
 		};
 	}
-	// Archiving a running conversation the dashboard cannot stop would hide it while it works.
-	if (entry.kind === "live" && !endable) return { opening, organizing, ending: deleting, more };
 	const archive = (): void => {
 		context.changeArchived({ op: "archive", sessionIds: [sessionId] });
 		if (endable) context.end(endable.instanceId);

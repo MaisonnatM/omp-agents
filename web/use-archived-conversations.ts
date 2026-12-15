@@ -11,7 +11,7 @@ export type ConversationRow = RosterHost | PastSession;
 export interface ArchivedConversations {
 	/** The archived conversations, last active first. */
 	archived: ConversationRow[];
-	/** The conversations the sidebar lists outside Pinned, in every visible workspace, last active first, but the running ones the server cannot stop: those Archive all archives. */
+	/** The conversations the sidebar lists outside Pinned, in every visible workspace, last active first: those Archive all archives. */
 	unarchived: ConversationRow[];
 }
 
@@ -23,14 +23,11 @@ export function archivedConversations(sessions: { hosts: RosterHost[]; past: Pas
 	const kept = (row: ConversationRow): boolean => !archived.has(row.sessionId);
 	const out = sidebarSessions(sessions.hosts.filter(isArchived), sessions.past.filter(isArchived), null, NONE);
 	const listed = sidebarSessions(sessions.hosts.filter(kept), sessions.past.filter(kept), null, pinned);
-	return { archived: recentRows(liveRows(out), out.past), unarchived: recentRows(liveRows(listed), listed.past).filter(archivable) };
+	return { archived: recentRows(liveRows(out), out.past), unarchived: recentRows(liveRows(listed), listed.past) };
 }
 
 /** The live session of `row` the server controls, which archiving ends as a row's Archive does: a dashboard session or a terminal room shared writable; `null` for any other. */
 export const endableHost = (row: ConversationRow): RosterHost | null => ("instanceId" in row && row.control.phase === "live" && !row.control.readOnly ? row : null);
-
-/** Whether archiving `row` leaves it out of work: no omp runs it, or the server can end the one that does. */
-export const archivable = (row: ConversationRow): boolean => !("instanceId" in row) || endableHost(row) !== null;
 
 /** Whether Delete removes `row` for good: omp's own conversation, and a live one only where the server controls it. */
 export const deletable = (row: ConversationRow): boolean => ("instanceId" in row ? endableHost(row) !== null : row.source === "omp");

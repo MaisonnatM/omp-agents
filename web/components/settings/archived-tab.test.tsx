@@ -26,9 +26,9 @@ describe("archivedConversations", () => {
 		expect(listed.map(row => row.sessionId)).toEqual(["gone", "live-archived", "claude"]);
 	});
 
-	test("Archive all archives every listed conversation but the pinned, the archived, and the running ones the server cannot stop, and ends the others' omps", () => {
-		expect(unarchived.map(row => row.sessionId)).toEqual(["live-mine", "old"]);
-		expect(archiveAll(unarchived)).toEqual({ change: { op: "archive", sessionIds: ["live-mine", "old"] }, end: ["i-live-mine"] });
+	test("Archive all archives every listed conversation but the pinned and the archived, and ends only the omps the server controls", () => {
+		expect(unarchived.map(row => row.sessionId)).toEqual(["live-mine", "live-terminal", "old"]);
+		expect(archiveAll(unarchived)).toEqual({ change: { op: "archive", sessionIds: ["live-mine", "live-terminal", "old"] }, end: ["i-live-mine"] });
 	});
 });
 

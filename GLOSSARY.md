@@ -10,7 +10,7 @@ One omp conversation, identified by its session id and kept in its session file.
 _Avoid_: Chat, agent run
 
 **Conversation**:
-A session as the interface shows it: one row in the sidebar and one pane, the same whether or not an omp process runs it. Sending a message wakes it; archiving hides it from the sidebar and stops its omp, though search and the palette still find it, and a turn it starts again brings it back. The interface never shows whether its omp is live, past, interrupted, or discarded.
+A session as the interface shows it: one row in the sidebar and one pane, the same whether or not an omp process runs it. Sending a message wakes it; archiving hides it from the sidebar, though search and the palette still find it. The interface never shows whether its omp is live, past, interrupted, or discarded.
 _Avoid_: Live session or past session in interface copy
 
 **Terminal session**:

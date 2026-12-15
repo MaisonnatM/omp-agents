@@ -77,15 +77,15 @@ describe("sessionActions", () => {
 		]);
 	});
 
-	test("Archive ends the omp the dashboard controls, and a running conversation it cannot stop offers no Archive", () => {
+	test("every conversation offers Archive, which also ends the omp only when the dashboard controls it", () => {
 		const archive = (entry: SessionEntry) => {
 			const calls: string[] = [];
 			run(entry, "archive", { changeArchived: change => calls.push(`${change.op} ${change.sessionIds.join()}`), end: instanceId => calls.push(`end ${instanceId}`) });
 			return calls;
 		};
 		expect(archive(writable())).toEqual(["archive s1", "end i1"]);
+		expect(archive(live({ phase: "live", readOnly: true }))).toEqual(["archive s1"]);
 		expect(archive(past())).toEqual(["archive s2"]);
-		expect(ids(live({ phase: "live", readOnly: true })).ending).toEqual([]);
 	});
 
 	test("an archived conversation offers Unarchive, then Delete", () => {
@@ -106,7 +106,7 @@ describe("sessionActions", () => {
 			const { organizing, ending } = ids(past({ source }));
 			expect([organizing, ending]).toEqual([["pin"], ["archive"]]);
 		}
-		expect(ids(live({ phase: "live", readOnly: true }, { source: "terminal" }))).toMatchObject({ organizing: ["pin", "mark-unread"], ending: [] });
+		expect(ids(live({ phase: "live", readOnly: true }, { source: "terminal" }))).toMatchObject({ organizing: ["pin", "mark-unread"], ending: ["archive"] });
 		expect(ids(writable({ source: "terminal" }))).toMatchObject({ organizing: ["pin", "mark-unread"], ending: ["archive", "delete"] });
 	});
 
