@@ -94,6 +94,10 @@ describe("renameSessionFile", () => {
 			try {
 				const { value } = await holder.stdout.getReader().read();
 				expect(new TextDecoder().decode(value)).toBe("held\n");
+				// claimSession returns before the daemon records the lease, so wait until omp sees it held from here.
+				const { FileSessionStorage } = await import(join(packageDir, "src", "session", "session-storage.ts"));
+				const storage = new FileSessionStorage();
+				while (!storage.isSessionOwnedElsewhere(path)) await Bun.sleep(25);
 				await expect(renameSessionFile(path, "Billing migration", "/tmp")).rejects.toThrow("This session is open in another omp window. Rename it there with /rename.");
 				expect((await readSessionFile(path))?.title).toBe("run it");
 			} finally {
