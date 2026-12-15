@@ -15,7 +15,7 @@ const MAX_MINUTES = 240;
 const MAX_REPLY = 4000;
 
 export interface SessionWaitsDeps {
-	/** The live sessions' roster rows. */
+	/** The live sessions' roster rows, those of the machines in Settings › Machines included. */
 	hosts(): RosterHost[];
 	/** The last reply in session `sessionId`'s file, of its running or last turn, `null` when it has none. */
 	reply(sessionId: string): string | null;
@@ -49,13 +49,14 @@ export class SessionWaits {
 		for (const wait of this.#waits.values()) {
 			const host = hosts.get(wait.last.instanceId);
 			if (!host) {
-				wait.end(`${nameOf(wait.last)} no longer runs: it ended or its omp exited.${this.#reply(wait.last.sessionId)}`);
+				wait.end(`${nameOf(wait.last)} no longer runs: it ended or its omp exited.${this.#reply(wait.last)}`);
 				continue;
 			}
 			// It may have been renamed or moved to a new session file since the wait started.
 			wait.last = host;
 			const stop = stopOf(host);
-			if (stop) wait.end(`${stoppedText(nameOf(host), stop)}${this.#reply(host.sessionId)}`);
+			if (stop) wait.end(`${stoppedText(nameOf(host), stop)}${this.#reply(host)}`);
+			else if (host.machine && host.machine.lastSeenAt !== null) wait.end(`${nameOf(host)} runs on ${host.machine.name}, which went offline, so this wait cannot see it stop; call wait_for_session again once ${host.machine.name} is back online.`);
 		}
 	}
 
@@ -70,6 +71,7 @@ export class SessionWaits {
 				"Use it when the user asks you to wait for a session, such as reviewing a branch once the session building it finishes.",
 				'`session` is the id an `omp session "Title" (id …)` mention gives, a unique start of that id of at least 8 characters, or the session\'s exact title; when several other running sessions share that title, the error lists each one\'s id.',
 				`\`timeout_minutes\` is at most ${MAX_MINUTES}; null waits ${DEFAULT_MINUTES}.`,
+				"A session on another computer in Settings › Machines works the same, by the id start_sessions gave; the wait ends, saying so, when that computer goes offline.",
 			].join(" "),
 			parameters: {
 				type: "object",
@@ -137,8 +139,9 @@ export class SessionWaits {
 		return [fork ? `fork of ${fork}` : null, place, activity].filter(part => part !== null).join(", ");
 	}
 
-	#reply(sessionId: string): string {
-		const reply = this.#deps.reply(sessionId);
+	/** The last reply of session `host`: its file's, else, for a session on another machine, whose file this computer cannot read, its last turn's. */
+	#reply(host: RosterHost): string {
+		const reply = this.#deps.reply(host.sessionId) ?? host.lastTurn?.reply;
 		if (!reply) return "";
 		return `\n\nIts last reply:\n\n${reply.length > MAX_REPLY ? `${reply.slice(0, MAX_REPLY)}\n[cut at ${MAX_REPLY} characters]` : reply}`;
 	}
