@@ -2,7 +2,7 @@ import { type KeyboardEvent, type ReactNode, useCallback, useEffect, useMemo, us
 import { createPortal } from "react-dom";
 import { splitRemoteId } from "../../src/shared/machines";
 import type { ModelOption } from "../../src/shared/models";
-import type { Delivery, LiveView, RosterHost } from "../../src/shared/sessions";
+import type { Delivery, PastSession, PromptImage, RosterHost, View } from "../../src/shared/sessions";
 import { movePath } from "../../src/shared/move-command";
 import type { ContextAction } from "../../src/shared/session-controls";
 import type { ChangedFile } from "../../src/shared/transcript";
@@ -11,7 +11,7 @@ import { Button } from "@/components/ui/button";
 import { InputMessage } from "@/components/ui/input-message";
 import { MessageScrollerProvider, useMessageScroller } from "@/components/ui/message-scroller";
 import { Tooltip } from "@/components/ui/tooltip";
-import { liveDraftKey, useComposerDraft, useComposerFiles } from "../composer-drafts";
+import { draftKey, useComposerDraft, useComposerFiles } from "../composer-drafts";
 import { folderName } from "../labels";
 import { useChangedFiles, useComposerData, useNextSuggestions, useNextUnverified } from "../pane-store";
 import { createWorkspace, listDirectories, type ModelList } from "../reads";
@@ -47,11 +47,13 @@ const STEER_KEYS = shortcutKeys("steer");
 const NO_FILES: ChangedFile[] = [];
 
 interface ConversationProps {
-	view: LiveView;
-	/** Current roster row, or `null` once the session has left the roster. */
+	view: View;
+	/** Current roster row, or `null` while no omp runs the conversation. */
 	host: RosterHost | null;
-	/** Last known row, for the header after the session ended. */
+	/** Last known row, for the header after its omp ended. */
 	lastHost: RosterHost | null;
+	/** The listed saved conversation, or `null` while omp runs it or it is not listed. */
+	session: PastSession | null;
 	fork: StartOf<"fork"> | null;
 	onFork: (itemId: string, point: ForkPoint, draft?: string) => void;
 	/** Its replies' threads; omitted where the view cannot have threads, as for a subagent. */
@@ -59,8 +61,6 @@ interface ConversationProps {
 	/** The last model list the server sent for this session; nothing while none has arrived. */
 	models: ModelList;
 	send: Dashboard["send"];
-	/** End running session `instanceId`, as the header's End session and its shortcut do. */
-	onEnd: (instanceId: string) => void;
 	/** Header controls the page adds, such as closing a split pane. */
 	actions?: ReactNode;
 	/** A control the page puts right after the title, such as the trajectory switch. */
@@ -73,11 +73,14 @@ interface ConversationProps {
 	workspaces: Workspace[];
 	/** Draw the session's header, with End session and its shortcut; the details sidebar draws none. */
 	header: boolean;
-	/** The composer's placeholder while the session waits on a message, in place of "Message this session…". */
+	/** The composer's placeholder while the session waits on a message, in place of "Message…". */
 	placeholder?: string;
 }
 
-/** One live session or subagent: header, live transcript, composer. Keyed by view: its draft is kept per view, in this browser, while queues and scroll reset per view. */
+/**
+ * One conversation or subagent: header, transcript, composer, whether omp runs it or not. A message to a conversation no omp runs wakes it.
+ * Keyed by view: its draft is kept per view, in this browser, while queues and scroll reset per view.
+ */
 export function Conversation(props: ConversationProps) {
 	return (
 		<MessageScrollerProvider autoScroll>
@@ -86,8 +89,8 @@ export function Conversation(props: ConversationProps) {
 	);
 }
 
-function placeholderOf({ writable, working, followUps, agent, phase }: Subject, idle = "Message this session…"): string {
-	if (!writable) return phase.phase === "live" && agent && !agent.canMessage ? "This subagent cannot be messaged." : "Messaging is unavailable for this view.";
+function placeholderOf({ writable, working, followUps, agent, phase, asleep }: Subject, idle = "Message…"): string {
+	if (!writable) return asleep ? "omp cannot continue a conversation another tool wrote." : phase.phase === "live" && agent && !agent.canMessage ? "This subagent cannot be messaged." : "Messaging is unavailable for this view.";
 	if (working) {
 		const target = agent ? "this subagent" : "the running turn";
 		return followUps ? `Queue a follow-up… ${STEER_KEYS} steers ${target} now` : `Steer ${target}…`;
@@ -100,12 +103,12 @@ function LiveConversation({
 	view,
 	host,
 	lastHost,
+	session: saved,
 	fork,
 	onFork,
 	threads,
 	models,
 	send,
-	onEnd,
 	actions,
 	titleAction,
 	trajectory,
@@ -119,29 +122,32 @@ function LiveConversation({
 	const pickFiles = useRef<(accept?: string) => void>(null);
 	const { completions, withdrawn } = useComposerData(view);
 	const changed = useChangedFiles(view) ?? NO_FILES;
-	const [draft, setDraft] = useComposerDraft(liveDraftKey(view), "");
+	const [draft, setDraft] = useComposerDraft(draftKey(view), "");
 	const [modelsOpen, setModelsOpen] = useState<ModelMenuOpen | null>(null);
 	const [directoriesOpen, setDirectoriesOpen] = useState(false);
 	const [scheduleOpen, setScheduleOpen] = useState(false);
 	const [contextOpen, setContextOpen] = useState(false);
 	// What 1 to 9 do on the question card while they pick its options, which the empty composer answers with too.
 	const answerKeys = useRef<ShortcutHandler | null>(null);
-	const subject = subjectOf(view, host, lastHost);
-	const { shown, agent, writable, working, requests, shell } = subject;
+	const subject = subjectOf(view, host, lastHost, saved);
+	const { shown, agent, writable, working, requests, shell, asleep } = subject;
+	// The message that wakes the conversation, shown at once until omp takes it.
+	const [waking, setWaking] = useState<string | null>(null);
 	const attachments = usePromptAttachments(subject.images);
-	useComposerFiles(writable ? liveDraftKey(view) : null, file => attachments.onFilesChange([...attachments.files, file]));
+	useComposerFiles(writable ? draftKey(view) : null, file => attachments.onFilesChange([...attachments.files, file]));
 
 	const session = subject.kind === "session";
 	const switchable = subject.kind === "session" ? subject.switchable : null;
 	const thinking = shown?.thinkingLevel ?? null;
-	const instanceId = view.instanceId;
+	// Only the controls a running omp shows send it.
+	const instanceId = shown?.instanceId ?? "";
 	// A paired machine's session takes prompts, answers, and stops through this computer; what starts or schedules here, forks, threads, moves, dictation, and scheduled sends, stays this computer's own.
 	const here = splitRemoteId(instanceId) === null;
 	const { request, start } = useDashboardActions();
 	// omp's `/move` refuses while a turn runs, a turn waiting on a question included.
 	const movable = switchable?.status === "idle";
 	const { connected } = useDashboardStatus();
-	const dictation = useDictation({ composer: writable && shown && here ? { draftKey: liveDraftKey(view), cwd: shown.cwd } : null, text: draft, editorRef, send, connected });
+	const dictation = useDictation({ composer: writable && shown && here ? { draftKey: draftKey(view), cwd: shown.cwd } : null, text: draft, editorRef, send, connected });
 	const scheduleSend = useScheduleSend();
 	const editPrompt = useCallback((entryId: string, text: string) => request({ t: "edit-prompt", instanceId, entryId, text }), [instanceId, request]);
 	const completion = useCompletion({
@@ -149,7 +155,7 @@ function LiveConversation({
 		draft,
 		setDraft,
 		completions,
-		onComplete: (reqId, text, cursor) => send({ t: "complete", reqId, scope: { kind: "live", view }, text, cursor }),
+		onComplete: (reqId, text, cursor) => send({ t: "complete", reqId, scope: { kind: "view", view }, text, cursor }),
 		composer: { sessionId: shown?.sessionId ?? null, changed, categories: null },
 	});
 
@@ -192,6 +198,17 @@ function LiveConversation({
 		if (focusedNow.current && writable) editorRef.current?.focus();
 	}, [writable]);
 
+	const prompt = (text: string, images: PromptImage[], delivery: Delivery): Promise<void> => {
+		const sent = request({ t: "prompt", view, text, images, delivery });
+		if (asleep) {
+			setWaking(text);
+			const woke = (): void => setWaking(null);
+			void sent.then(woke, woke);
+		}
+		return sent;
+	};
+	const promptRef = useRef(prompt);
+	promptRef.current = prompt;
 	const submit = (text: string, delivery: Delivery): void => {
 		completion.close();
 		setDraft("");
@@ -199,7 +216,7 @@ function LiveConversation({
 		// A move the server may refuse for untrusted code goes as a move, whose refusal opens the trust dialog.
 		const path = here && movable && view.agentId === null ? movePath(text) : null;
 		if (path !== null) return start({ kind: "move", view, path });
-		void attachments.take(text, (prompt, images) => request({ t: "prompt", view, text: prompt, images, delivery }), () => setDraft(current => current || text));
+		void attachments.take(text, (text, images) => prompt(text, images, delivery), () => setDraft(current => current || text));
 	};
 	const sendText = (text: string): void => {
 		if (blockedShortcut(text, shell) === null) submit(text, deliveryOf(subject));
@@ -208,7 +225,7 @@ function LiveConversation({
 	const directCommand = blockedShortcut(draft, shell);
 	const steerable = writable && !dictation.locked && (draft.trim() !== "" || attachments.files.length > 0) && !directCommand;
 	const steerDraft = (): void => submit(draft.trim(), "steer");
-	const sessionId = session ? (shown?.sessionId ?? null) : null;
+	const sessionId = session && shown ? view.sessionId : null;
 	/** The session whose scheduled sends this pane shows and adds to, none on a paired machine. */
 	const scheduledId = here ? sessionId : null;
 	const schedule = useAction(async (when: ScheduleWhen) => {
@@ -241,7 +258,7 @@ function LiveConversation({
 
 	// The list refreshes on every open, whether a click or the model shortcut opened the menu.
 	const openModels = (open: ModelMenuOpen | null): void => {
-		if (open !== null && modelsOpen === null) send({ t: "list-models", instanceId: view.instanceId });
+		if (open !== null && modelsOpen === null && host) send({ t: "list-models", instanceId: host.instanceId });
 		setModelsOpen(open);
 	};
 	const onComposerKey = useShortcuts({
@@ -258,7 +275,7 @@ function LiveConversation({
 		// On the empty composer, the server stops the turn if omp still holds a steer, so omp runs it now.
 		deliverSteer: () => {
 			if (!session || !writable || !working || draft.trim() !== "" || attachments.files.length > 0) return false;
-			send({ t: "flush", instanceId: view.instanceId });
+			send({ t: "flush", instanceId });
 		},
 		...(focused
 			? {
@@ -323,17 +340,44 @@ function LiveConversation({
 			) : undefined,
 		[session, writable, cwdDisplay],
 	);
-	// A private session leaves nothing behind, so nothing may fork it or start a thread on it.
+	// A private session leaves nothing behind, so nothing may fork it or start a thread on it; omp forks no conversation another tool wrote.
 	const isPrivate = isPrivateHost(shown);
-	const branches = here && !isPrivate;
+	const branches = here && !isPrivate && (!asleep || writable);
+	// A conversation cut mid-turn, as by a crash, offers to carry on where it stopped.
+	const interrupted = asleep && writable && saved?.interrupted === true && waking === null;
+	const tail = useMemo(
+		() =>
+			interrupted ? (
+				<p className="flex items-center gap-2 self-start text-sm text-muted-foreground">
+					Interrupted
+					<span aria-hidden>·</span>
+					<Button variant="ghost" size="compact" onClick={() => void promptRef.current("continue", [], "steer")}>
+						Continue
+					</Button>
+				</p>
+			) : undefined,
+		[interrupted],
+	);
 
 	return (
 		<div className="@container/conversation flex h-full min-h-0 flex-1 flex-col">
-			{header && <ConversationHeader view={view} subject={subject} onEnd={onEnd} actions={actions} titleAction={titleAction} />}
+			{header && <ConversationHeader view={view} subject={subject} session={saved} actions={actions} titleAction={titleAction} />}
 			{trajectory ? (
 				<Trajectory view={view} />
 			) : (
-				<Transcript view={view} working={working} fork={fork} onFork={branches ? onFork : undefined} onEdit={switchable ? editPrompt : undefined} empty={empty} threads={branches ? threads : undefined} suggestionSlot={setSuggestionSlot} />
+				<Transcript
+					view={view}
+					working={working && waking === null}
+					fork={fork}
+					onFork={branches ? onFork : undefined}
+					onEdit={switchable ? editPrompt : undefined}
+					empty={empty}
+					threads={branches ? threads : undefined}
+					suggestionSlot={setSuggestionSlot}
+					browser={here ? (host?.instanceId ?? null) : null}
+					waking={waking}
+					tail={tail}
+				/>
 			)}
 			{suggestionSlot && createPortal(suggestions.list, suggestionSlot)}
 			<div className="conversation-lane relative px-3 pb-3">
@@ -342,7 +386,7 @@ function LiveConversation({
 						key={requests[0].id}
 						request={requests[0]}
 						queued={requests.length - 1}
-						onAnswer={answer => request({ t: "answer", instanceId: view.instanceId, requestId: requests[0].id, answer })}
+						onAnswer={answer => request({ t: "answer", instanceId, requestId: requests[0].id, answer })}
 						shortcuts={focused}
 						answerKeys={answerKeys}
 					/>
@@ -364,6 +408,7 @@ function LiveConversation({
 						onSend={sendText}
 						leftSlot={
 							<>
+								{!shown && saved && <DirectoryLabel cwd={saved.cwdDisplay} />}
 								{shown &&
 									(switchable && here ? (
 										<DirectoryPicker
@@ -444,7 +489,7 @@ function LiveConversation({
 								<QueuedMessages
 									entries={queued}
 									onSendNow={entry =>
-										send(entry.queue === "followUp" ? { t: "promote", view, text: entry.item.text } : { t: "flush", instanceId: view.instanceId })
+										send(entry.queue === "followUp" ? { t: "promote", view, text: entry.item.text } : { t: "flush", instanceId })
 									}
 									onEdit={entry => take(entry, true)}
 									onRemove={entry => take(entry, false)}

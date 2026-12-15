@@ -3,7 +3,7 @@
  * which sessions offer it, and where a press of it in the command menu stands.
  */
 import { useEffect } from "react";
-import type { LiveView, RosterHost, View } from "../src/shared/sessions";
+import type { RosterHost, View } from "../src/shared/sessions";
 import { errorText } from "../src/json";
 import { deliveryOf, subjectOf } from "./components/subject";
 import { toasts } from "./components/toaster";
@@ -79,7 +79,7 @@ const presses = keyedStore<Press | null>(null);
  * The command menu's **Open pull request** calls it, and records the press as seen, or ends it, as the session moves.
  */
 export function useOpenPullRequest(view: View | null, host: RosterHost | null | undefined, request: Dashboard["request"]): { state: OpenPullRequest; run: () => void } {
-	const session: { view: LiveView; host: RosterHost } | null = view?.kind === "live" && view.agentId === null && host ? { view, host } : null;
+	const session: { view: View; host: RosterHost } | null = view?.agentId === null && host ? { view, host } : null;
 	const last = usePaneSelect(session && session.view, lastPrompt);
 	const key = session?.host.sessionId ?? "";
 	const press = presses.use(key);
@@ -93,7 +93,7 @@ export function useOpenPullRequest(view: View | null, host: RosterHost | null | 
 		if (!session || state.kind !== "ready" || presses.get(key)) return;
 		const sent: Press = { phase: "flight", prompt: state.prompt, answered: false };
 		presses.set(key, sent);
-		request({ t: "prompt", view: session.view, text: state.prompt, images: [], delivery: deliveryOf(subjectOf(session.view, session.host, null)) }).then(
+		request({ t: "prompt", view: session.view, text: state.prompt, images: [], delivery: deliveryOf(subjectOf(session.view, session.host, null, null)) }).then(
 			() => {
 				if (presses.get(key) === sent) presses.set(key, { ...sent, answered: true });
 			},

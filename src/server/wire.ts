@@ -43,7 +43,6 @@ import {
 	UPDATE_METHODS,
 } from "../shared/github";
 import { NOTICE_OPS } from "../shared/notices";
-import type { PinChange } from "../shared/pins";
 import { isPortablePreference, parsePagePreferences, type PreferenceChange } from "../shared/preferences";
 import { parseScheduledSpec, type ScheduledChange } from "../shared/scheduled";
 import { type AccountOrderEdit, MAX_LOGIN_ANSWER } from "../shared/providers";
@@ -56,7 +55,7 @@ import { type ActivityEvent, isActivityEvent, MAX_ACTIVITY_BATCH } from "../shar
 import { MAX_CAPTURE_ID } from "../shared/dictation";
 import type { AckedFrame, ClientFrame, ClientMsg, ModuleChangeMsg } from "../shared/protocol";
 import type { TerminalClientMsg } from "../shared/terminals";
-import type { AskReply, CompletionScope, LiveView, StartRequest, UserAnswer, View } from "../shared/sessions";
+import type { AskReply, CompletionScope, StartRequest, UserAnswer, View } from "../shared/sessions";
 import type { TrustChange } from "../shared/project-trust";
 import type { WorkspaceChange } from "../shared/workspaces";
 import { isStoredModuleId, parseModuleChange, type StoredModuleId } from "../modules";
@@ -72,26 +71,18 @@ const isCounter = (value: unknown): value is number => typeof value === "number"
 
 const isNoticeOp = oneOf(NOTICE_OPS);
 
-function parseLiveView(value: unknown): Parsed<LiveView> {
-	if (!isObject(value) || value.kind !== "live") return null;
-	const { instanceId, agentId } = value;
-	if (typeof instanceId !== "string" || (agentId !== null && typeof agentId !== "string")) return null;
-	return { ok: { kind: "live", instanceId, agentId } };
-}
-
 export function parseView(value: unknown): Parsed<View> {
-	if (isObject(value) && value.kind === "past") {
-		return typeof value.sessionId === "string" ? { ok: { kind: "past", sessionId: value.sessionId } } : null;
-	}
-	return parseLiveView(value);
+	if (!isObject(value)) return null;
+	const { sessionId, agentId } = value;
+	return isNonEmpty(sessionId) && (agentId === null || typeof agentId === "string") ? { ok: { sessionId, agentId } } : null;
 }
 
 function parseCompletionScope(value: unknown): Parsed<CompletionScope> {
 	if (isObject(value) && value.kind === "new") {
 		return isNonEmpty(value.cwd) ? { ok: { kind: "new", cwd: value.cwd } } : null;
 	}
-	const view = isObject(value) && value.kind === "live" ? parseLiveView(value.view) : null;
-	return view && { ok: { kind: "live", view: view.ok } };
+	const view = isObject(value) && value.kind === "view" ? parseView(value.view) : null;
+	return view && { ok: { kind: "view", view: view.ok } };
 }
 
 function parseAskReply(value: unknown): AskReply | null {
@@ -133,12 +124,12 @@ function parseRoutineChange(value: unknown): Parsed<RoutineChange> {
 	}
 }
 
-/** One or more session ids to pin or unpin. */
-function parsePinChange(value: unknown): Parsed<PinChange> {
+/** One or more session ids to add to a set, such as the pins or the archive, with `add`, or take out of it with `remove`. */
+function parseSessionIdsChange<Add extends string, Remove extends string>(value: unknown, add: Add, remove: Remove): Parsed<{ op: Add | Remove; sessionIds: string[] }> {
 	if (!isObject(value)) return null;
 	const { op, sessionIds } = value;
-	if (op !== "pin" && op !== "unpin") return null;
-	return Array.isArray(sessionIds) && sessionIds.length > 0 && sessionIds.every(isNonEmpty) ? { ok: { op, sessionIds } } : null;
+	if (op !== add && op !== remove) return null;
+	return Array.isArray(sessionIds) && sessionIds.length > 0 && sessionIds.every(isNonEmpty) ? { ok: { op: op as Add | Remove, sessionIds } } : null;
 }
 
 /** A portable preference set to a string or removed with `null`, or a page's whole set of them to seed. */
@@ -267,30 +258,30 @@ const clientParsers: { [T in ClientMsg["t"]]: (value: Record<string, unknown>) =
 		return views && trajectories && media && { ok: { t: "watch", views, trajectories, media } };
 	},
 	prompt(value) {
-		const view = parseLiveView(value.view);
+		const view = parseView(value.view);
 		const { text, delivery } = value;
 		const images = parseImages(value.images);
 		if (!view || typeof text !== "string" || !images || (delivery !== "steer" && delivery !== "followUp")) return null;
 		return text.trim() || images.ok.length > 0 ? { ok: { t: "prompt", view: view.ok, text, images: images.ok, delivery } } : null;
 	},
 	move(value) {
-		const view = parseLiveView(value.view);
+		const view = parseView(value.view);
 		const { reqId, path } = value;
 		return view && isCounter(reqId) && typeof path === "string" && path.trim() ? { ok: { t: "move", reqId, view: view.ok, path } } : null;
 	},
 	dequeue(value) {
-		const view = parseLiveView(value.view);
+		const view = parseView(value.view);
 		const { reqId, queue, text } = value;
 		return view && isCounter(reqId) && (queue === "steering" || queue === "followUp") && typeof text === "string"
 			? { ok: { t: "dequeue", reqId, view: view.ok, queue, text } }
 			: null;
 	},
 	promote(value) {
-		const view = parseLiveView(value.view);
+		const view = parseView(value.view);
 		return view && typeof value.text === "string" ? { ok: { t: "promote", view: view.ok, text: value.text } } : null;
 	},
 	interrupt(value) {
-		const view = parseLiveView(value.view);
+		const view = parseView(value.view);
 		return view && isCounter(value.reqId) ? { ok: { t: "interrupt", reqId: value.reqId, view: view.ok } } : null;
 	},
 	complete(value) {
@@ -313,7 +304,7 @@ const clientParsers: { [T in ClientMsg["t"]]: (value: Record<string, unknown>) =
 			? { ok: { t: "edit-prompt", instanceId, entryId, text } }
 			: null,
 	"cancel-agent"(value) {
-		const view = parseLiveView(value.view);
+		const view = parseView(value.view);
 		const agentId = view?.ok.agentId;
 		return view && agentId ? { ok: { t: "cancel-agent", view: { ...view.ok, agentId } } } : null;
 	},
@@ -328,11 +319,6 @@ const clientParsers: { [T in ClientMsg["t"]]: (value: Record<string, unknown>) =
 		const onMachine = machine === null || (request?.ok.kind === "new" && isNonEmpty(machine));
 		return isCounter(reqId) && onMachine && request ? { ok: { t: "start", reqId, machine, ...request.ok } } : null;
 	},
-	"resume-all"({ reqId, sessionIds }) {
-		if (!isCounter(reqId) || !Array.isArray(sessionIds) || sessionIds.length === 0) return null;
-		return sessionIds.every(isNonEmpty) ? { ok: { t: "resume-all", reqId, sessionIds: [...new Set(sessionIds)] } } : null;
-	},
-	"move-to-past": ({ sessionId }) => (isNonEmpty(sessionId) ? { ok: { t: "move-to-past", sessionId } } : null),
 	"rename-session": ({ sessionId, title }) =>
 		isNonEmpty(sessionId) && typeof title === "string" && title.trim() ? { ok: { t: "rename-session", sessionId, title: title.trim() } } : null,
 	end: ({ instanceId }) => (typeof instanceId === "string" ? { ok: { t: "end", instanceId } } : null),
@@ -379,8 +365,12 @@ const clientParsers: { [T in ClientMsg["t"]]: (value: Record<string, unknown>) =
 		return change && { ok: { t: "schedule", change: change.ok } };
 	},
 	pin(value) {
-		const change = parsePinChange(value.change);
+		const change = parseSessionIdsChange(value.change, "pin", "unpin");
 		return change && { ok: { t: "pin", change: change.ok } };
+	},
+	archive(value) {
+		const change = parseSessionIdsChange(value.change, "archive", "unarchive");
+		return change && { ok: { t: "archive", change: change.ok } };
 	},
 	preference(value) {
 		const change = parsePreferenceChange(value.change);

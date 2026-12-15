@@ -1,4 +1,4 @@
-/** What the New session page shows under the composer in place of its starters for a private draft: what ending it deletes, and what stays. */
+/** What the New conversation page shows under the composer in place of its starters for a private draft: what ending it deletes, and what stays. */
 import { IconCode, IconHistory, IconLock, IconTrashCan } from "central-icons";
 import type { IconComponent } from "@/lib/icon-context";
 

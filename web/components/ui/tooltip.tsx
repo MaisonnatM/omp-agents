@@ -1,9 +1,11 @@
 "use client";
 
-import { useEffect, useState, Fragment, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useState, Fragment, type ReactNode } from "react";
 import {
+  createTooltipController,
   Tooltip as TooltipPrimitive,
   TooltipContent,
+  type TooltipController,
   TooltipTrigger,
 } from "@ui-sdk/react/tooltip";
 import { motion, useMotionValue } from "framer-motion";
@@ -42,6 +44,16 @@ interface TooltipProps {
   /** Called when the tooltip's internal open state changes (before forceOpen is applied). */
   onOpenChange?: (open: boolean) => void;
 }
+
+/** The content's fade and slide in and out, none when it opens at once after another tooltip. */
+const CONTENT_MOTION =
+  "transition-[opacity,translate] duration-150 ease-out motion-reduce:transition-none data-instant:transition-none data-starting-style:opacity-0 data-ending-style:opacity-0 data-[side=bottom]:data-starting-style:-translate-y-1 data-[side=left]:data-starting-style:translate-x-1 data-[side=right]:data-starting-style:-translate-x-1 data-[side=top]:data-starting-style:translate-y-1";
+
+/**
+ * The inverted surface. Trim recenters the label; the padding bump only applies where text-box is supported, keeping
+ * the same overall height (~26px) as untrimmed browsers.
+ */
+const SURFACE = "max-w-64 text-pretty bg-foreground text-background text-[12px] px-2 py-1 [text-box:trim-both_cap_alphabetic] supports-[text-box:trim-both]:py-2";
 
 /** Keystroke chip rendered inside the (inverted) tooltip surface. */
 function TooltipKbd({ children }: { children: ReactNode }) {
@@ -104,21 +116,10 @@ function Tooltip({
       {(awake || forceOpen === true) && <TooltipContent
         side={side}
         sideOffset={sideOffset}
-        className={cn(
-          "transition-[opacity,translate] duration-150 ease-out motion-reduce:transition-none data-instant:transition-none data-starting-style:opacity-0 data-ending-style:opacity-0 data-[side=bottom]:data-starting-style:-translate-y-1 data-[side=left]:data-starting-style:translate-x-1 data-[side=right]:data-starting-style:-translate-x-1 data-[side=top]:data-starting-style:translate-y-1",
-          contentClassName
-        )}
+        className={cn(CONTENT_MOTION, contentClassName)}
       >
         <motion.div
-          className={cn(
-            // Trim recenters the label; the padding bump only applies
-            // where text-box is supported, keeping the same overall
-            // height (~26px) as untrimmed browsers.
-            "max-w-64 text-pretty bg-foreground text-background text-[12px] px-2 py-1",
-            "[text-box:trim-both_cap_alphabetic] supports-[text-box:trim-both]:py-2",
-            shape.bg,
-            className
-          )}
+          className={cn(SURFACE, shape.bg, className)}
           style={{
             fontVariationSettings: fontWeights.medium,
             ...(followCursor === "y" ? { y: followOffset } : followCursor === "x" ? { x: followOffset } : undefined),
@@ -146,5 +147,44 @@ function Tooltip({
   );
 }
 
-export { QUICK_TOOLTIP_DELAY, Tooltip };
+const SharedTooltipContext = createContext<TooltipController<ReactNode> | null>(null);
+
+interface SharedTooltipProps {
+  side?: TooltipSide;
+  /** Hover delay before it first opens, in ms; once open, it moves to the next trigger at once. */
+  delayDuration?: number;
+  children: ReactNode;
+}
+
+/**
+ * One tooltip the {@link SharedTooltipTrigger}s inside share, as a list's rows do: once open, moving the pointer to another
+ * trigger moves it there with that trigger's content, rather than closing one tooltip and opening another.
+ */
+function SharedTooltip({ side = "top", delayDuration = 700, children }: SharedTooltipProps) {
+  const shape = useShape();
+  const [controller] = useState(() => createTooltipController<ReactNode>());
+  return (
+    <SharedTooltipContext.Provider value={controller}>
+      {children}
+      <TooltipPrimitive controller={controller} delay={delayDuration}>
+        <TooltipContent<ReactNode> side={side} sideOffset={8} className={CONTENT_MOTION}>
+          {({ payload }) => (
+            <div className={cn(SURFACE, shape.bg)} style={{ fontVariationSettings: fontWeights.medium }}>
+              {payload}
+            </div>
+          )}
+        </TooltipContent>
+      </TooltipPrimitive>
+    </SharedTooltipContext.Provider>
+  );
+}
+
+/** A trigger of the {@link SharedTooltip} around it, which shows `content` while the pointer rests on `children`. */
+function SharedTooltipTrigger({ content, children }: { content: ReactNode; children: React.ReactElement }) {
+  const controller = useContext(SharedTooltipContext);
+  if (!controller) throw new Error("SharedTooltipTrigger needs a SharedTooltip around it");
+  return <TooltipTrigger controller={controller} payload={content} render={children} />;
+}
+
+export { QUICK_TOOLTIP_DELAY, SharedTooltip, SharedTooltipTrigger, Tooltip };
 export type { TooltipProps, TooltipSide };

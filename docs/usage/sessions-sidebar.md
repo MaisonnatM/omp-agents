@@ -2,20 +2,20 @@
 
 - The sidebar's foot shows how much quota is left on each plan account, one full-width row with a bar per account.
 - The sidebar runs the window's height on the window's background, and the page and the session details sidebar sit beside it as rounded panels.
-  Its top row, 48 px tall at the default font size as the header's tabs beside it are, holds the button that hides the sidebar; under it a row holds the omp mark and the command menu button.
-- Under it the page list shows **Notifications** with its unread count, then **Pull requests**, **Sessions**, and **Sport** in the order Settings › Preferences gives them, and **Settings**.
+  Its top row, 48 px tall at the default font size as the header's tabs beside it are, holds the button that hides the sidebar; under it a row holds the omp mark and, at its right, **Search** (Cmd+K), which opens the command menu, and the notification bell with the unread count, whose popover lists the notices; see [Notifications](notifications.md).
+- As in ChatGPT and Claude, the sidebar's top holds **New conversation** (Cmd+N), which shows the New conversation draft in the main pane, then **Inbox** with its count at its right, **Board**, and **Routines**.
+- The other pages sit at the sidebar's foot: the **More** group, which holds **Pull requests** and the other tabs, the modules' among them, such as **Calendar** and **Sport**, each its own row with its icon, in the order Settings › Preferences gives them; **Settings** sits under it.
+  Click **More** to fold or unfold it; its rows open above it, so **More** stays where you clicked; it starts folded, and the app keeps the choice.
   A row opens its page, and the open page's row stays highlighted while that page's own list, such as the Sport days or the Settings sections, shows in a column at the page's left.
   Drag the column's right edge to widen or narrow it, or double-click the edge to reset it; every page's list keeps that width in this browser.
-  On a phone, where the sidebar floats over the page, that list shows under the page's row instead, and a page whose row you hid in Preferences shows its list after the last row.
-  **Sessions** counts the sessions of the picked workspace that need you: each that asks you something, or finished a turn you have not looked at since.
-  A finished turn you have read leaves the count, though its session stays idle.
-  So does a finished turn of a session waiting on its subagents, until they stop.
+  On a phone, where the sidebar floats over the page, that list shows above **More** instead.
+  The keys that open the pages, such as G then I for the Inbox, work whether **More** is folded or not.
 - The header's tabs run across the top right of the sidebar: Back and Forward, your tabs, and a + that opens a new tab.
-  A tab works as in Capy: opening a page or a session, from the sidebar or anywhere else, shows it in the tab on screen, and a session another tab already shows switches to that tab; only the + or Cmd+T adds a tab, on New session.
+  A tab works as in Capy: opening a page or a session, from the sidebar or anywhere else, shows it in the tab on screen, and a session another tab already shows switches to that tab; only the + or Cmd+T adds a tab, on New conversation.
   Back and Forward, Cmd+[ and Cmd+], and the mouse's back and forward buttons move through what the tab on screen showed, as Capy's do: each tab keeps its own history, so switching tabs leaves it as it was, and it stays across reloads.
   A page that picks what it opens, or a click into another pane, changes the entry on screen rather than adding one.
   Cmd+1 through Cmd+9 go to the first through ninth tab, and Ctrl+Tab and Ctrl+Shift+Tab, or Cmd+Alt+→ and Cmd+Alt+←, to the next and previous one.
-  The × on a tab, a middle-click, or Cmd+W closes it, closing the one on screen shows its neighbor, and closing the last one leaves a new tab on New session; Cmd+Alt+W closes every tab but the pinned ones and the one on screen.
+  The × on a tab, a middle-click, or Cmd+W closes it, closing the one on screen shows its neighbor, and closing the last one leaves a new tab on New conversation; Cmd+Alt+W closes every tab but the pinned ones and the one on screen.
   Cmd+Shift+T reopens the last closed tab where it was, on the page it showed and with its Back and Forward, and pressed again brings back the one closed before; when another tab shows that tab's session by then, it switches to that tab instead.
   Right-click a tab for **Pin tab** or **Unpin tab**, **New tab**, **Duplicate tab**, **Copy URL**, **Close tab**, **Close other tabs**, and **Close tabs to the right**, as in Capy; Ctrl+Shift+P pins or unpins the tab on screen.
   **Duplicate tab** opens what the tab shows, with its Back and Forward, in a new tab right after it, or right after the pinned tabs for a pinned one; a duplicated session shows in both tabs, and opening it from another tab goes to the first of them.
@@ -26,7 +26,8 @@
 - The dot before each session shows when it waits on you.
   A working session shows a muted dot, which pulses unless your system reduces motion; blue means a finished turn you have not read, **ready for review**; amber means a question waits for an answer; a session you have read shows none.
   Each row is one line; while a session works, its tooltip and its Board card say what it is doing now: its latest step's stated intent, else the command, file, or search it runs.
-  While a session works, the time at its row's right end counts how long its current turn has run, and its tooltip says **working for** that time; between turns, or for a turn that started before the dashboard last restarted, it shows how long ago the session started.
+  A row shows no time, so its title gets the room; resting the pointer on a row for a second shows its tooltip: the full title, the Workspace's name, then how long ago a past one was last active, or a running one's state, such as **working for** how long its current turn has run, and how long ago it started.
+  Once the tooltip shows, moving to another row moves it there at once.
   The same dots show wherever a running session is named: on a pull request's sessions, in the command menu, and in a pull request's linked sessions.
   A folded workspace, and each workspace in the **Workspaces** menu, shows one dot for its most urgent session: amber before blue before the working dot; pointing at it says what it means.
   A session waiting on its subagents shows no dot, even when its turn has ended, and its row's tooltip says **waiting on subagents**.
@@ -34,22 +35,21 @@
   One waiting on a send shows a calendar clock, and its tooltip says when the send goes out.
   One waiting on the checks of the pull requests it watches lists, like one waiting on a scheduled send, in the root **Waiting** section between the workspaces and Past instead of in its workspace, with one line per pull request under its row: its repository and number, an icon for its checks, and running, failing, passing, or no checks; a line opens the pull request on GitHub.
   Once every one of those pull requests passes, or has no checks, the session leaves the group and shows the blue dot, since a passing check wakes no session; a failing one wakes it, so its row goes back to running.
-- Under **All workspaces**, a session row with a title shows a badge that names its workspace, the last segment of the workspace's directory, on the right before its age.
-  With one workspace picked, the rows show no badge.
-  A row without a title shows its directory's name as its label, and the badge only when it runs in a linked worktree, whose name is not its workspace's.
-- The **Workspaces** label above the roster is the workspace picker: it shows only the running, idle, waiting on subagents, interrupted, and past sessions from one workspace, and then reads that workspace's name.
+- The conversations list holds every workspace's conversations in one list, as ChatGPT's and Claude's does, or one workspace's, under the headers **Today**, **Yesterday**, **Previous 7 days**, and **Older**: those omp runs first, newest started first, so a row stays in place while its state changes, then the others, last active first.
+  The first 50 show, and **Show 50 more** at its end adds the next ones.
+  The filter above the list, **All workspaces** at first, lists each workspace, as Codex's and Claude Code's do; pick one to list only its conversations, and **All workspaces** to list them all again.
+  It shows while there are two workspaces or more, and the app keeps the choice.
+  While it lists every workspace, a row with a title names its workspace, the last segment of the workspace's directory, small and muted after the title; while it lists one, rows name none.
+  A row without a title shows its directory's name as its label, and the workspace's name only when it runs in a linked worktree, whose name is not its workspace's.
   A workspace is a repository's main checkout, or a directory outside git: a session in a linked git worktree, such as `~/code/yampa-review-triage-3935ff7b`, counts in its repository's workspace, `~/code/yampa`, and still runs in its worktree.
   A session whose worktree was removed counts in the repository whose main checkout's path, followed by `-`, starts its directory, such as `~/code/yampa-wt/fix` in `~/code/yampa`, else in the only repository whose main checkout has its directory's name, such as Codex's `~/.codex/worktrees/f5e7/yampa`.
-  The picker lists the workspaces that a live or saved session ran in, live sessions' first, then the ones added in **Settings › Workspaces**, except temporary directories and hidden workspaces.
-  The session counts then count that workspace's sessions only, such as `2 running` and `9 past`.
-  Picking a workspace also opens its most recently started running session in the focused pane, unless that pane already shows a session from the workspace or a page such as a pull request or Settings covers the panes.
-  Choose **All workspaces**, the first entry, to list every session again.
-  The app keeps the choice.
-  If no session from the saved workspace is left, the sidebar lists every session.
+  To start a conversation in another workspace, pick it in the composer's directory picker.
+  The workspace the filter picks is also the one whose pull requests the Pull requests page shows and where a new conversation starts by default; **Choose workspace…** in the command menu, or G then W, picks it too.
+  Opening a conversation from another workspace through the command menu, or starting one there, switches the filter to that workspace, so the conversation stays listed.
 - Alt+1 through Alt+9 (Option on macOS) open the first through ninth session of the list, in the order the sidebar shows them.
-- The **Search sessions** button at the right of the **Workspaces** label opens a search field under it, and so does Cmd+Shift+F while the sidebar shows.
-  The field narrows every folder to the sessions whose title or working directory holds every word typed, in any order and any case, within the selected workspace.
-  A folder left without a match hides, and `No sessions match` shows when none is left; Esc clears the field, and the field closes once it is empty and loses the cursor.
+- Cmd+Shift+F, while the sidebar shows, opens a search field above the conversations.
+  The field narrows the list to the conversations whose title or working directory holds every word typed, in any order and any case.
+  A project left without a match hides, and `No conversations match` shows when none is left; Esc clears the field, and the field closes once it is empty and loses the cursor.
   While empty, it shows its key, Cmd+Shift+F, on its right.
   Cmd+F finds text in the open conversation instead, as [Conversations](conversations.md) says.
   Cmd+K opens the command menu, which searches every workspace instead.
@@ -60,21 +60,16 @@
 - **Pin** in a row's menu moves the session to the **Pinned** group at the top of the roster, and **Unpin** moves it back.
   The group lists pinned running sessions first, then pinned past ones, interrupted ones first, and shows only while it has a row.
   A pinned session stays pinned when it ends, is resumed, or is interrupted.
-  The selected workspace applies to the group too.
   The server keeps the pins in `pins.json` beside its access token, by session id, so every window of the app shows the same ones.
   Pins that an older version kept in the page move to the server the first time its page connects.
-- **Projects**, its own section at the top of the roster above the **Workspaces** label, holds a folder per open project with its live, interrupted, and pinned sessions from every workspace; such a session leaves **Pinned** and its workspace's folder.
+- **Projects**, its own section at the top of the roster above **Recents**, holds a folder per open project with its live, interrupted, and pinned sessions from every workspace; such a session leaves **Pinned** and **Recents**.
   Click a project's name to open its page, and **+** beside **Projects** to start a new one; see [Projects](projects.md).
   **Move to project** in a row's menu puts the session in an open project, and **Remove from project** takes it out.
-- Under the **Workspaces** label each workspace is a folder that holds its live sessions, newest started first, so a row stays in place while its session's state changes.
-  The folders that hold a session come first, then the others, each in the picker's order, so opening a session never moves a folder; eight show, or as many as hold a session, and **N more workspaces** shows the rest.
-  Hovering a folder shows its **New session in** button, and a blue count after its name says how many of its sessions need you.
-  With one workspace picked, a count after the **Workspaces** label says how many sessions need you in the other workspaces, and the picker shows each workspace's own count.
-  A pinned session stays under **Pinned** whatever its state.
+- A pinned session stays under **Pinned** whatever its state.
   A live session whose subagents still run while its main agent's turn has ended, or sits only in a `wait` or `task` call waiting on them, counts as waiting on subagents until its turn ends with no subagent running, its main agent runs another tool or asks a question, or its last subagent finishes while its turn still runs.
   Thinking or writing between two `wait` calls keeps it waiting.
   A session whose server started watching it in the middle of a `wait` call counts as running until its main agent's next tool call.
-- Each computer added in **Settings › Machines** gets its own folder after the workspaces, named after it, with its live sessions newest started first.
+- Each computer added in **Settings › Machines** gets its own folder after **Recents**, named after it, with its live sessions newest started first.
   Its rows show their dot, title, what they are doing, and their age; click one to open its conversation, where you can send prompts, answer questions, and stop it. They have no menu, and forks, threads, dictation, scheduled sends, and file links stay on their own computer.
   While the computer is offline its folder keeps the sessions last heard, dimmed, and its label says **Last seen** and how long ago; while it needs an update it shows no session.
   The search field hides these folders.
@@ -105,7 +100,7 @@
   It shows as working again when its turn ran or compacted as the server stopped; one that had replied and only waited on a background job's result shows idle.
   While any is listed, the **Resume all** button at the right of the **Workspaces** label resumes every one, under the selected workspace, as **Resume** does for one; a pane that shows one of them then shows it live.
   A session that was working when it stopped, or waiting on a question, also gets the prompt `continue`, so it picks its turn back up; an idle one waits for your next message.
-  The Notifications page's **Sessions** filter lists those that stopped mid-turn, and its **Continue all** resumes them the same way; see [Notifications](notifications.md).
+  The notification bell's **Sessions** filter lists those that stopped mid-turn, and its **Continue all** resumes them the same way; see [Notifications](notifications.md).
   When some fail to start, a note under the **Workspaces** label names how many and the first reason, until **Dismiss**.
   **Move to past** in a row's menu moves it to the past sessions.
   A session that you end, resume, or move leaves its folder.

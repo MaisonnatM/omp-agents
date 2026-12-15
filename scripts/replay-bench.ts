@@ -160,7 +160,7 @@ async function until(done: () => boolean, changed: () => Promise<void>, state: (
 async function streamRun(dir: string, mb: number, run: number): Promise<StreamRun> {
 	const path = join(dir, `bench-${mb}-${run}.jsonl`);
 	const { items: expected, lastAt } = writeSession(path, mb);
-	const view: View = { kind: "live", instanceId: `bench-${mb}-${run}`, agentId: null };
+	const view: View = { sessionId: `bench-${mb}-${run}`, agentId: null };
 	retainPanes([view]);
 	const { tail, sent, changed } = wire(path, view);
 

@@ -1,7 +1,7 @@
 import { cn } from "@/lib/utils";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import type { LiveView, RosterHost, View } from "../src/shared/sessions";
+import type { RosterHost, View } from "../src/shared/sessions";
 import { SidebarInset, SidebarProvider, type SidebarSide } from "@/components/ui/sidebar";
 import { errorText } from "../src/json";
 import { AppSidebar } from "./components/app-sidebar";
@@ -20,7 +20,6 @@ import {
 import { LinkPreviewCard } from "./components/link-preview-card";
 import { FileDialog } from "./components/file-dialog";
 import { textFileUrl } from "./file-paths";
-import { NewSessionDialog } from "./components/new-session";
 import { PageSwitch } from "./components/page-switch";
 import { useModulesOff } from "./modules-off";
 import { openProjects, type Project } from "../src/shared/projects";
@@ -72,7 +71,7 @@ const NO_PROJECTS: readonly Project[] = [];
  * slice, and the two dashboard contexts split what is stable, the actions, from what changes, the connection and the starts.
  */
 export function App() {
-	const { state, page, send, request, end, open, focus, show, close, resize, navigate, newSession, openNewSession, closeNewSession, dismissStart, start, changeModule, changePins, trustAndStart, dismissTrust } = useDashboard();
+	const { state, page, send, request, end, open, focus, show, close, resize, navigate, newSession, openNewSession, dismissStart, start, changeModule, changePins, changeArchived, trustAndStart, dismissTrust } = useDashboard();
 
 	const { layout } = state;
 	const sidebars = useSidebarPanels();
@@ -85,13 +84,14 @@ export function App() {
 	const projects = useMemo((): readonly Project[] => (projectList === null || modulesOff.has("projects") ? NO_PROJECTS : openProjects(projectList)), [projectList, modulesOff]);
 	// The sidebar's workspace folders show the selected Workspace's projects and those of every Workspace; a session row's menu still offers each open project.
 	const rosterProjects = useMemo(() => projects.filter(project => inWorkspace(project, workspace)), [projects, workspace]);
-	const sessions = useSessionLists(scope, state.remoteHosts, state.pins, changePins, rosterProjects, state.threads);
+	const archived = useMemo<ReadonlySet<string>>(() => new Set(state.archived), [state.archived]);
+	const sessions = useSessionLists(scope, state.remoteHosts, state.pins, changePins, archived, rosterProjects, state.threads);
 	const routineSessionIdsRef = useRef<ReadonlySet<string>>(new Set());
 	const routineSessionIds = useMemo(() => (routineSessionIdsRef.current = routineSessionIdsOf(state.routines, routineSessionIdsRef.current)), [state.routines]);
 	const overlays = useOverlays();
 	const display = useTranscriptDisplay();
 	const terminal = useTerminalPanel();
-	useNoticeToasts(state.notices, state.connected, send, start);
+	useNoticeToasts(state.notices, state.connected, send);
 	useAttention(state, send, scope.visible.hosts);
 	const [sectionTarget, setSectionTarget] = useState<SectionTarget | null>(null);
 	const [goalEditor, setGoalEditor] = useState<{ instanceId: string; focus: "objective" | "budget" } | null>(null);
@@ -108,13 +108,13 @@ export function App() {
 	// Where the Inbox page holds the right sidebar, under its header, so the sidebar sits in the page's content rather than beside it.
 	const [inboxDetailsSlot, setInboxDetailsSlot] = useState<HTMLElement | null>(null);
 	const inboxHost = page?.kind === "inbox" ? inboxSession : null;
-	const inboxView = useMemo((): LiveView | null => (inboxHost ? { kind: "live", instanceId: inboxHost.instanceId, agentId: null } : null), [inboxHost?.instanceId]);
+	const inboxView = useMemo((): View | null => (inboxHost ? { sessionId: inboxHost.sessionId, agentId: null } : null), [inboxHost?.sessionId]);
 	/** The view whose details the right sidebar shows: the Inbox's open session, else the focused pane's; other pages have none, and neither do side-by-side panes, which leave no single view to follow. */
 	const detailsView = inboxView ?? (page || (layout.panes.length > 1 && !maximized) ? null : focused.view);
-	const details = inboxHost ? { host: inboxHost, lastHost: state.lastHosts.get(inboxHost.instanceId) ?? null, cwd: inboxHost.cwd, sessionId: inboxHost.sessionId, row: inboxHost } : focused;
+	const details = inboxHost ? { host: inboxHost, lastHost: state.lastHosts.get(inboxHost.sessionId) ?? null, cwd: inboxHost.cwd, sessionId: inboxHost.sessionId, row: inboxHost } : focused;
 	const defaultWorkspace = defaultCwd(focused.view, visible.hosts, visible.past, windowScope);
 	// The live rows of the sessions list, whose order ending a session moves its panes along.
-	const listedHosts = sessions.listed.flatMap(view => (view.kind === "live" ? view.instanceId : []));
+	const listedHosts = sessions.listed.map(view => view.sessionId);
 	const latest = useRef({ layout, listedHosts, ending: state.ending, sidebars, page, hosts: visible.hosts, shownWorkspace: focused.workspace, detailsView, workspaces });
 	latest.current = { layout, listedHosts, ending: state.ending, sidebars, page, hosts: visible.hosts, shownWorkspace: focused.workspace, detailsView, workspaces };
 
@@ -196,8 +196,8 @@ export function App() {
 	const { setOpenedFile, dispatchPalette } = overlays;
 	// The command menu's **Open pull request** acts on the focused pane's session while the panes show and that session's branch can take a pull request, as `offeredPrompt` says.
 	const openPullRequest = useOpenPullRequest(page ? null : focused.view, focused.host, request);
-	const focusedGoal = page === null && focused.view?.kind === "live" && focused.view.agentId === null && focused.host?.source === "dashboard" && focused.host.goal.kind !== "off" && focused.host.control.phase === "live" && !focused.host.control.readOnly ? focused.host : null;
-	const waiting = useMemo(() => new Set(state.hosts.filter(needsYou).map(host => host.instanceId)), [state.hosts]);
+	const focusedGoal = page === null && focused.view?.agentId === null && focused.host?.source === "dashboard" && focused.host.goal.kind !== "off" && focused.host.control.phase === "live" && !focused.host.control.readOnly ? focused.host : null;
+	const waiting = useMemo(() => new Set(state.hosts.filter(needsYou).map(host => host.sessionId)), [state.hosts]);
 	const unavailable = usePageShortcuts({
 		page,
 		layout,
@@ -213,6 +213,10 @@ export function App() {
 		palette: overlays.palette,
 		dispatchPalette,
 		openNewSession,
+		openNotifications: () => {
+			if (!sidebars.panels.left.open) toggleSidebar("left");
+			setNoticesOpen(true);
+		},
 		open,
 		show,
 		navigate,
@@ -225,8 +229,8 @@ export function App() {
 	});
 
 	const actions = useMemo(
-		(): DashboardActions => ({ send, request, open, focus, start, dismissStart, openNewSession, closeNewSession, changeModule, end: endHost, openFile: setOpenedFile, editGoal, workspaceSettings }),
-		[send, request, open, focus, start, dismissStart, openNewSession, closeNewSession, changeModule, endHost, setOpenedFile, editGoal, workspaceSettings],
+		(): DashboardActions => ({ send, request, open, focus, start, dismissStart, openNewSession, changeModule, changeArchived, end: endHost, openFile: setOpenedFile, editGoal, workspaceSettings }),
+		[send, request, open, focus, start, dismissStart, openNewSession, changeModule, changeArchived, endHost, setOpenedFile, editGoal, workspaceSettings],
 	);
 	const fork = startOf(state.starts, "fork");
 	const thread = startOf(state.starts, "thread");
@@ -235,12 +239,11 @@ export function App() {
 	const resume = startOf(state.starts, "resume");
 	const quick = startOf(state.starts, "quick");
 	const pullRequestNew = startOf(state.starts, "pull-request-new");
-	const resumeAll = startOf(state.starts, "resume-all");
 	const refused = refusedStart(state.starts);
 	// The scope whose pull requests `useWorkspaceScope` polls, so the `@` menu reads the entry the page keeps current.
 	const status = useMemo(
-		(): DashboardStatus => ({ connected: state.connected, starts: { fork, thread, resume, quick, pullRequestNew, resumeAll }, ending: state.ending, pullRequestsScope, scope: windowScope, threads, merges: state.merges, reviewDrafts: state.reviewDrafts }),
-		[state.connected, fork, thread, resume, quick, pullRequestNew, resumeAll, state.ending, pullRequestsScope, windowScope, threads, state.merges, state.reviewDrafts],
+		(): DashboardStatus => ({ connected: state.connected, starts: { fork, thread, resume, quick, pullRequestNew }, ending: state.ending, archived, pullRequestsScope, scope: windowScope, threads, merges: state.merges, reviewDrafts: state.reviewDrafts }),
+		[state.connected, fork, thread, resume, quick, pullRequestNew, state.ending, archived, pullRequestsScope, windowScope, threads, state.merges, state.reviewDrafts],
 	);
 	const mentionLists = useMemo(() => ({ hosts: visible.hosts, past: visible.past, projects: rosterProjects }), [visible, rosterProjects]);
 
@@ -250,6 +253,7 @@ export function App() {
 	const placement = listPage && listPlacement(listSplits(listPage), sidebars.panels.left.floating, pageAreaWidth);
 	const pageList = useMemo(() => listPage && <PageList page={listPage} states={state.modules} sectionTarget={sectionTarget} onSectionTarget={setSectionTarget} />, [listPage, state.modules, sectionTarget]);
 	const showSearch = useCallback(() => dispatchPalette({ type: "open" }), [dispatchPalette]);
+	const [noticesOpen, setNoticesOpen] = useState(false);
 	const unreadNotices = useMemo(() => state.notices.filter(notice => !notice.read).length, [state.notices]);
 	const inbox = useInbox(visible.hosts, state.remoteHosts, pullRequestsScope, state.connected);
 
@@ -266,7 +270,6 @@ export function App() {
 							>
 								<DashboardSidebar side="left" className="[grid-area:sidebar]" panel={sidebars.panels.left} onResize={width => sidebars.resize("left", width)} onToggle={() => toggleSidebar("left")} address={address}>
 									<AppSidebar
-										scope={scope}
 										sessions={sessions}
 										page={page}
 										panes={layout.panes}
@@ -275,11 +278,16 @@ export function App() {
 										tabs={tabs}
 										list={placement?.at === "sidebar" ? pageList : null}
 										settings={settings}
+										notices={state.notices}
 										unreadNotices={unreadNotices}
+										noticesOpen={noticesOpen}
+										onNoticesOpen={setNoticesOpen}
 										inboxCount={inbox.items.length}
-										onPickWorkspace={switchWorkspace}
 										routineSessionIds={routineSessionIds}
 										onSearch={showSearch}
+										workspaces={workspaces}
+										workspace={workspace}
+										onWorkspace={pickWorkspace}
 									/>
 								</DashboardSidebar>
 								<WindowHeader className="[grid-area:header]" usage={state.usage} />
@@ -314,10 +322,11 @@ export function App() {
 																	newSessionCompletions={state.newSessionCompletions}
 																	connected={state.connected}
 																	rosterError={state.rosterError}
-																	notices={state.notices}
 																	scope={scope}
 																	inbox={inbox}
 																	defaultWorkspace={defaultWorkspace}
+																	newSession={newSession}
+																	newSessionFailed={failedNewStart(state.starts, newSession.failed)}
 																	maximized={maximized}
 																	hasDetails={detailsView !== null}
 																	rightOpen={sidebars.panels.right.open}
@@ -329,16 +338,6 @@ export function App() {
 																	toggleSidebar={toggleSidebar}
 																/>
 															</RenderBoundary>
-															{newSession && (
-																<NewSessionDialog
-																	target={newSession}
-																	defaultWorkspace={defaultWorkspace}
-																	workspaces={scope.workspaces}
-																	failed={failedNewStart(state.starts, newSession.failed)}
-																	connected={state.connected}
-																	completions={state.newSessionCompletions}
-																/>
-															)}
 														</MentionListsContext.Provider>
 													</ToolsExpanded>
 												</ActivityVisibility.Provider>
@@ -356,14 +355,14 @@ export function App() {
 														<SessionDetails
 															key={hashForView(detailsView)}
 															view={detailsView}
-															working={detailsView.kind === "live" && subjectOf(detailsView, details.host ?? null, details.lastHost).working}
+															working={subjectOf(detailsView, details.host ?? null, details.lastHost, null).working}
 															cwd={details.cwd ?? null}
 															hosts={visible.hosts}
 															sessionId={details.sessionId}
 															host={details.host ?? null}
 															lastHost={details.lastHost}
 															row={details.row ?? null}
-															models={(detailsView.kind === "live" && state.models.get(detailsView.instanceId)) || UNREAD}
+															models={(details.host && state.models.get(details.host.instanceId)) || UNREAD}
 															workspaces={workspaces}
 														/>
 													</MentionListsContext.Provider>
@@ -374,8 +373,8 @@ export function App() {
 								)}
 								{refused && <ProjectTrustDialog key={refused.reqId} ask={refused.trust} action={refused.op.kind === "move" ? "move" : "start"} connected={state.connected} onTrust={() => trustAndStart(refused)} onCancel={() => dismissTrust(refused.reqId)} />}
 								<GetStarted
-									route={page?.kind === "get-started" && !newSession}
-									vacantHome={!page && layout.panes.length === 0 && !newSession}
+									route={page?.kind === "get-started"}
+									vacantHome={!page && layout.panes.length === 0}
 									firstSession={firstSessionFact({ hosts: state.hosts.length, past: state.past.length, listed: state.listed, connected: state.connected, rosterError: state.rosterError })}
 									rosterError={state.rosterError}
 									onClose={() => show(layout)}

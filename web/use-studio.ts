@@ -5,7 +5,7 @@
  */
 import { useEffect, useState } from "react";
 import type { StudioCapture, StudioFrame, StudioList, StudioState } from "../src/shared/studio";
-import type { LiveView } from "../src/shared/sessions";
+import type { View } from "../src/shared/sessions";
 import { apiFetch, getJson, putJson, readJson } from "./api";
 import { record } from "./activity";
 import { useDashboardActions } from "./components/dashboard-context";
@@ -50,7 +50,7 @@ export interface Studio {
 	style: StudioStyle;
 }
 
-export function useStudio({ view, sessionId }: { view: LiveView; sessionId: string }): Studio {
+export function useStudio({ view, sessionId }: { view: View; sessionId: string }): Studio {
 	const [list, setList] = useState<StudioList | null>(null);
 	const [pending, setPendingState] = useState<Pending[]>(() => pendingBySession.get(sessionId) ?? []);
 	const { request } = useDashboardActions();

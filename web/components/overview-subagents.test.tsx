@@ -44,7 +44,7 @@ function withoutHidden(html: string): string {
 
 /** The visible text of each subagent row, one string per row. */
 function rowTexts(agents: AgentRow[]): string[] {
-	const html = withoutHidden(renderToStaticMarkup(<SubagentsSection links={{ instanceId: "i1", agents, onOpen: () => {}, onCancel: null }} nodes={subagentTree(agents, null)} arenas={[]} />));
+	const html = withoutHidden(renderToStaticMarkup(<SubagentsSection links={{ sessionId: "s1", instanceId: "i1", agents, onOpen: () => {}, onCancel: null }} nodes={subagentTree(agents, null)} arenas={[]} />));
 	const list = html.slice(html.indexOf('aria-label="Subagents"'));
 	return [...list.matchAll(/<li[^>]*>(.*?)<\/li>/g)].map(([, inner]) => inner.replace(/<span class="sr-only">[^<]*<\/span>/g, "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim());
 }

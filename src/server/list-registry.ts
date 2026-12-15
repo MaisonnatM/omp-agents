@@ -1,6 +1,7 @@
 /** Whole-list snapshots and edits: one registration owns each message builder and its store's reducer. */
 import type { ModuleChanges, ModuleFiles, StoredModuleId } from "../modules";
 import type { RoutineChange } from "../routines";
+import type { ArchiveChange } from "../shared/archived";
 import type { PinChange } from "../shared/pins";
 import type { PreferenceChange } from "../shared/preferences";
 import type { ModuleMsg, ServerMsg } from "../shared/protocol";
@@ -16,6 +17,7 @@ interface ListChanges {
 	workspaces: WorkspaceChange;
 	"project-trust": TrustChange;
 	pins: PinChange;
+	archived: ArchiveChange;
 	"review-drafts": ReviewDraftEdit;
 	preferences: PreferenceChange;
 }

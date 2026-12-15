@@ -1,5 +1,5 @@
 /** What a pane talks to, a session or one of its subagents, as the facts the header and composer need. */
-import type { AgentRow, ControlPhase, Delivery, LiveView, MessageQueue, RosterHost, UserRequest } from "../../src/shared/sessions";
+import type { AgentRow, ControlPhase, Delivery, MessageQueue, PastSession, RosterHost, UserRequest, View } from "../../src/shared/sessions";
 import type { ShellReach } from "./composer";
 
 const SESSION_GONE: ControlPhase = { phase: "ended", reason: "This session is no longer running." };
@@ -15,6 +15,8 @@ interface Facts {
 	phase: ControlPhase;
 	/** The connection can send. */
 	live: boolean;
+	/** No omp runs the conversation: a message wakes it, where omp can continue it. */
+	asleep: boolean;
 	/** The composer takes a message. */
 	writable: boolean;
 	/** The composer attaches images as well as files of text; omp sends a subagent text only. */
@@ -44,12 +46,17 @@ export const deliveryOf = ({ working, followUps }: Pick<Facts, "working" | "foll
 /** `host`'s connection, ended while its paired machine is offline: its row is the last one heard, not what runs now. */
 const controlOf = (host: RosterHost): ControlPhase => (host.machine?.lastSeenAt ? { phase: "ended", reason: `${host.machine.name} is offline.` } : host.control);
 
-/** The one place that tells a session from a subagent: `view` against the roster row and the last one seen. */
-export function subjectOf(view: LiveView, host: RosterHost | null, lastHost: RosterHost | null): Subject {
+/**
+ * The one place that tells a session from a subagent: `view` against the roster row, the last one seen, and the listed saved conversation `session`.
+ * A conversation no omp runs takes a message that wakes it, unless another tool wrote it.
+ */
+export function subjectOf(view: View, host: RosterHost | null, lastHost: RosterHost | null, session: PastSession | null): Subject {
 	const shown = host ?? lastHost;
 	if (view.agentId === null) {
 		const phase = host ? controlOf(host) : SESSION_GONE;
 		const live = phase.phase === "live" && !phase.readOnly;
+		const asleep = host === null;
+		const writable = live || (asleep && (session === null || session.source === "omp"));
 		return {
 			kind: "session",
 			host,
@@ -57,8 +64,9 @@ export function subjectOf(view: LiveView, host: RosterHost | null, lastHost: Ros
 			agent: null,
 			phase,
 			live,
-			writable: live,
-			images: live,
+			asleep,
+			writable,
+			images: writable,
 			working: host?.status === "working" && !host.machine?.lastSeenAt,
 			queue: host?.queue,
 			requests: live && host ? host.requests : [],
@@ -77,6 +85,7 @@ export function subjectOf(view: LiveView, host: RosterHost | null, lastHost: Ros
 		agent,
 		phase,
 		live,
+		asleep: false,
 		writable: live && agent?.canMessage === true,
 		images: false,
 		working: agent?.status === "running" && !host?.machine?.lastSeenAt,

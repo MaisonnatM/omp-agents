@@ -74,6 +74,8 @@ export const oldWorkspacesFile = join(configDir, "projects.json");
 export const projectTrustFile = join(configDir, "project-trust.json");
 /** The sessions the sidebar pins, beside {@link tokenFile}. */
 export const pinsFile = join(configDir, "pins.json");
+/** The conversations the user archived, beside {@link tokenFile}. */
+export const archivedFile = join(configDir, "archived.json");
 /** Each thread's link to the reply it started on, beside {@link tokenFile}. */
 export const threadsFile = join(configDir, "threads.json");
 /** The page's preferences that follow the user to every machine, beside {@link tokenFile}. */

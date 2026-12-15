@@ -18,7 +18,7 @@ import { ompSandboxes } from "../omp/isolation";
 import { keptSessions } from "../omp/rpc";
 import { renameSessionFile } from "../omp/sessions";
 import { listPrice, stopStats } from "../omp/stats";
-import { activityDb, displayPath, endedWorktreesFile, foldCheckpointsDb, HOME, interruptedFile, machineFile, noticesFile, oldWorkspacesFile, pinsFile, preferencesFile, privateSessionsDir, processesFile, projectTrustFile, resourcesDir, reviewDraftsFile, routinesFile, scheduledFile, sessionEndInboxDir, sessionEndsFile, serverLockFile, settingsSyncFile, settingsSyncRepo, sourceControlFile, threadsFile, watchedSessionsFile, workspacesFile } from "../paths";
+import { activityDb, archivedFile, displayPath, endedWorktreesFile, foldCheckpointsDb, HOME, interruptedFile, machineFile, noticesFile, oldWorkspacesFile, pinsFile, preferencesFile, privateSessionsDir, processesFile, projectTrustFile, resourcesDir, reviewDraftsFile, routinesFile, scheduledFile, sessionEndInboxDir, sessionEndsFile, serverLockFile, settingsSyncFile, settingsSyncRepo, sourceControlFile, threadsFile, watchedSessionsFile, workspacesFile } from "../paths";
 import { type ModuleChanges, moduleJoins, openModules, type StoredModuleId } from "../modules";
 import { listReviewComments, listReviews, postReview, readReviewTarget, viewerLogin } from "../pull-request-review";
 import { worktreeAt } from "../git";
@@ -54,6 +54,7 @@ import { noticeSources } from "./notice-sources";
 import { OwnerLock } from "../../templates/omp/agent/extensions/github/owner-lock";
 import { ProgramStatuses } from "./program-statuses";
 import { PinsFile } from "./pins-file";
+import { ArchivedFile } from "./archived-file";
 import { Threads } from "./threads";
 import { PrivateSessions } from "./private-sessions";
 import { PreferencesFile } from "./preferences-file";
@@ -121,6 +122,7 @@ export class Dashboard {
 	readonly #scheduled = new ScheduledFile(scheduledFile);
 	readonly #workspaces: WorkspacesFile;
 	readonly #pins = new PinsFile(pinsFile);
+	readonly #archived = new ArchivedFile(archivedFile);
 	readonly #threads = new Threads(threadsFile, sessionId => this.#files.savedOf(sessionId), () => this.#broadcasts.pushList("threads"));
 	readonly #programStatuses = new ProgramStatuses(() => this.#broadcasts.pushList("program-statuses"));
 	readonly #privateSessions = new PrivateSessions({ root: privateSessionsDir, unpin: sessionIds => void this.#lists.apply("pins", { op: "unpin", sessionIds }) });
@@ -264,12 +266,14 @@ export class Dashboard {
 		const sessions = (this.#sessions = new LiveSessions((instanceId, update) => this.#onLiveUpdate(instanceId, update), undefined, undefined, scheduledCheck));
 		const { placement } = files.facts;
 		const { factsOf } = files;
-		const pathFor = (view: View): string | null => (view.kind === "past" ? files.pathOf(view.sessionId) : sessions.transcriptPath(view.instanceId, view.agentId, files.pathOf));
+		// A running conversation reads the files its omp writes, a sleeping one its saved file, whose subagents no omp names.
+		const pathFor = ({ sessionId, agentId }: View, live = sessions.bySessionId(sessionId)): string | null =>
+			live ? sessions.transcriptPath(live.instanceId, agentId, files.pathOf) : agentId === null ? files.pathOf(sessionId) : null;
 		const views = (this.#views = new Views(
 			pathFor,
 			(topic, msg) => void this.#publisher?.publish(topic, JSON.stringify(msg)),
-			instanceId => sessions.started(instanceId)?.starting ?? null,
-			new HeavyFocus(focusFile(port), instanceId => sessions.get(instanceId)?.sessionId),
+			(sessionId, live = sessions.bySessionId(sessionId)) => (live && sessions.started(live.instanceId)?.starting) ?? null,
+			new HeavyFocus(focusFile(port), sessionId => sessions.bySessionId(sessionId) !== undefined),
 		));
 		const notices = (this.#notices = new Notices(
 			noticesFile,
@@ -293,7 +297,7 @@ export class Dashboard {
 		));
 		const lists = (this.#lists = new ListRegistry(
 			dashboardLists({
-				routines, scheduled, workspaces, notices, sessions, projectTrust: this.#projectTrust, pins: this.#pins, preferences: this.#preferences,
+				routines, scheduled, workspaces, notices, sessions, projectTrust: this.#projectTrust, pins: this.#pins, archived: this.#archived, preferences: this.#preferences,
 				reviewDrafts: this.#reviewDrafts, threads: this.#threads, programStatuses: this.#programStatuses, merges: () => this.#mergeQueue.list,
 				held: () => (ownerLock.held ? this.#runner.held() : null),
 			}),
@@ -485,16 +489,11 @@ export class Dashboard {
 			sessions,
 			views,
 			start: startSession,
+			reach,
+			cwdOf: sessionId => files.savedOf(sessionId)?.cwd ?? null,
 			admit: this.#admit,
 			lists,
-			end: async instanceId => {
-				const session = sessions.get(instanceId);
-				if (session) await this.#endLive(session, "user");
-			},
-			moveToPast: sessionId => {
-				if (interrupted.dismiss(sessionId)) broadcasts.pushPast();
-				else if (this.#sessionEnds.of(sessionId) === "discard") this.#ended(sessionId, "user");
-			},
+			end: async (instanceId, session = sessions.get(instanceId)) => void (session && (await this.#endLive(session, "user"))),
 			renamePast: async (sessionId, title) => {
 				const saved = files.savedOf(sessionId);
 				if (!saved) throw new Error("This session's file is gone.");
@@ -507,7 +506,6 @@ export class Dashboard {
 				if (sessions.markRead(instanceId)) broadcasts.rosterChanged();
 			},
 			clearProgramStatus: id => this.#programStatuses.apply({ id, status: null, app: null }),
-			stoppedMidTurn: sessionId => interrupted.stoppedMidTurn(sessionId),
 			cancelContinue: sessionId => autoContinue.cancel(sessionId),
 			sendScheduledNow: id => scheduledRunner.sendNow(id),
 			runRoutine: id => runner.runNow(id),

@@ -1,5 +1,5 @@
 /** What the page reads from the server's threads: each reply's threads, and the sessions the sidebar lists under a reply rather than as rows. */
-import type { PastSession, RosterHost, View } from "../src/shared/sessions";
+import { conversationView, type PastSession, type RosterHost, type View } from "../src/shared/sessions";
 import type { ThreadLink, ThreadSummary } from "../src/shared/threads";
 
 /** A thread with the live session that runs it, `null` while none does. */
@@ -28,8 +28,7 @@ export interface ReplyThreads {
 	open: View;
 }
 
-const viewOf = (thread: ShownThread): View =>
-	thread.instanceId === null ? { kind: "past", sessionId: thread.sessionId } : { kind: "live", instanceId: thread.instanceId, agentId: null };
+const viewOf = (thread: ShownThread): View => conversationView(thread.sessionId);
 
 const sameThreads = (a: ReplyThreads, b: ReplyThreads): boolean =>
 	a.count === b.count && a.replies === b.replies && a.lastActivityAt === b.lastActivityAt && JSON.stringify(a.open) === JSON.stringify(b.open);

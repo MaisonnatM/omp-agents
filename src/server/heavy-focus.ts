@@ -17,24 +17,20 @@ export const focusFile = (port: number): string => join(heavyDir(), `focused-${p
 
 export class HeavyFocus {
 	readonly #path: string;
-	readonly #sessionIdOf: (instanceId: string) => string | undefined;
+	readonly #runs: (sessionId: string) => boolean;
 	/** What the file holds, `null` before the first write and after {@link close}. */
 	#written: string | null = null;
 
-	/** `sessionIdOf` names the session file live session `instanceId` writes, `undefined` once it left the registry. */
-	constructor(path: string, sessionIdOf: (instanceId: string) => string | undefined) {
+	/** `runs` tells whether some live omp of the registry runs conversation `sessionId`. */
+	constructor(path: string, runs: (sessionId: string) => boolean) {
 		this.#path = path;
-		this.#sessionIdOf = sessionIdOf;
+		this.#runs = runs;
 	}
 
-	/** Make the file list the sessions of `instanceIds`, the live sessions some window shows; an unchanged list writes nothing. */
-	show(instanceIds: Iterable<string>): void {
-		const sessionIds = new Set<string>();
-		for (const instanceId of instanceIds) {
-			const sessionId = this.#sessionIdOf(instanceId);
-			if (sessionId) sessionIds.add(sessionId);
-		}
+	/** Make the file list those of `sessionIds`, the conversations some window shows, that a live omp runs; an unchanged list writes nothing. */
+	show(sessionIds: Iterable<string>): void {
 		const text = [...sessionIds]
+			.filter(this.#runs)
 			.sort()
 			.map(id => `${id}\n`)
 			.join("");

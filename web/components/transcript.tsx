@@ -15,6 +15,7 @@ import {
 	useMessageScroller,
 } from "@/components/ui/message-scroller";
 import { ThinkingIndicator } from "@/components/ui/thinking-indicator";
+import { ShimmerText } from "./shimmer-text";
 import { QUICK_TOOLTIP_DELAY, Tooltip } from "@/components/ui/tooltip";
 import { useIcon } from "@/lib/icon-context";
 import { cn } from "@/lib/utils";
@@ -245,6 +246,12 @@ interface TranscriptProps {
 	threads?: TranscriptThreads;
 	/** Takes the spot under the last reply where the conversation renders that reply's suggested prompts. */
 	suggestionSlot?: (element: HTMLDivElement | null) => void;
+	/** The running omp, whose browser its links can open in; `null` while none runs. */
+	browser: string | null;
+	/** The message sent to wake the conversation, shown at once while omp starts; `null` otherwise. */
+	waking?: string | null;
+	/** Shown after the last item, such as how to continue a conversation cut mid-turn. */
+	tail?: ReactNode;
 }
 
 /** What a transcript's replies need for their threads. */
@@ -377,7 +384,7 @@ export function rowCacheFor(cache: RowCache | null, inputs: readonly unknown[]):
  * chat history, so a streamed token redoes the last turn alone and renders only the rows whose message
  * changed. It renders again for fork state or callbacks, not with the page around it.
  */
-export const Transcript = memo(function Transcript({ view, working, fork, onFork, onEdit, empty, threads, suggestionSlot }: TranscriptProps) {
+export const Transcript = memo(function Transcript({ view, working, fork, onFork, onEdit, empty, threads, suggestionSlot, browser, waking = null, tail }: TranscriptProps) {
 	const items = useTranscript(view);
 	const loaded = usePaneLoaded(view);
 	const last = items.at(-1);
@@ -509,7 +516,7 @@ export const Transcript = memo(function Transcript({ view, working, fork, onFork
 						onCancel={() => setEditing(null)}
 					/>
 				) : undefined}
-				browser={BROWSER_AVAILABLE && view.kind === "live" ? view.instanceId : null}
+				browser={BROWSER_AVAILABLE ? browser : null}
 				still={item.id === replacing || !entering}
 				settled={settled}
 				suggestionSlot={!settled && item.kind === "assistant" ? suggestionSlot : undefined}
@@ -546,7 +553,15 @@ export const Transcript = memo(function Transcript({ view, working, fork, onFork
 								return row;
 							})}
 							{suggestionSlot && !lastIsReply && <div ref={suggestionSlot} className="contents" />}
-							{loaded && items.length === 0 && !working && !editing && empty}
+							{loaded && items.length === 0 && !working && waking === null && !editing && empty}
+							{waking === null ? tail : (
+								<>
+									{itemRow({ id: "waking", kind: "user", text: waking, skill: null, from: null, entryId: null, pending: true }, false)}
+									<Row messageId="waking-status" settled={false}>
+										<ShimmerText className="self-start text-sm">Waking…</ShimmerText>
+									</Row>
+								</>
+							)}
 							{working && !streaming && (
 								<Row messageId="thinking" settled={false}>
 									<ThinkingIndicator className="self-start" />

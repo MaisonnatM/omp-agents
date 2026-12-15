@@ -7,13 +7,14 @@ import type { ModelEntry, ModelOption, PlanUsage } from "./models";
 import type { QueuedMerge } from "./merge-queue";
 import type { ProgramRecord } from "./program-status";
 import type { Notice, NoticeOp } from "./notices";
+import type { ArchiveChange } from "./archived";
 import type { PinChange } from "./pins";
 import type { PagePreferences, PreferenceChange } from "./preferences";
-import type { TrustAsk, TrustedProject } from "./project-trust";
+import type { TrustedProject } from "./project-trust";
 import type { ReviewDraft, ReviewDraftEdit } from "./review-drafts";
 import type { ScheduledChange, ScheduledSend } from "./scheduled";
 import type { ContextAction, GoalChange } from "./session-controls";
-import type { CompletionItem, CompletionScope, Delivery, LiveView, MessageQueue, MoveResult, PastSession, PromptImage, RosterHost, StartRequest, StartResult, UserAnswer, View, WithdrawnMessage } from "./sessions";
+import type { CompletionItem, CompletionScope, Delivery, MessageQueue, MoveResult, PastSession, PromptImage, RosterHost, StartRequest, StartResult, UserAnswer, View, WithdrawnMessage } from "./sessions";
 import type { ModuleChanges, ModuleValues, StoredModuleId } from "../modules";
 import type { AgentMedia, AgentSource, ChangedFile, Item } from "./transcript";
 import type { Turn } from "./trajectory";
@@ -71,8 +72,6 @@ export type ServerMsg =
 	| { t: "started"; reqId: number; result: StartResult }
 	/** Answers this socket's `move` with `reqId` once the `/move` reached the session, or once it was refused. */
 	| { t: "moved"; reqId: number; result: MoveResult }
-	/** Answers this socket's `resume-all` with `reqId` once every session is ready or failed to start; `trust` is the first refusal for untrusted project code. */
-	| { t: "resumed-all"; reqId: number; started: { sessionId: string; instanceId: string }[]; errors: string[]; trust?: TrustAsk }
 	/** Answers this socket's `complete` for `scope`; `reqId` counts per composer. */
 	| { t: "completions"; scope: CompletionScope; reqId: number; items: CompletionItem[]; error: string | null }
 	/** Plans as of the last `omp usage` run. `error` is set, and `plans` empty, when that run failed. */
@@ -80,7 +79,7 @@ export type ServerMsg =
 	/** Answers `list-models`. `error` is set when the session cannot list or switch models. */
 	| { t: "models"; instanceId: string; models: ModelEntry[]; error: string | null }
 	/** Answers this socket's `dequeue` or `interrupt` with the messages it took back, steers before follow-ups, each queue oldest first. Nothing answers when none was still waiting. */
-	| { t: "withdrawn"; view: LiveView; reqId: number; messages: WithdrawnMessage[] }
+	| { t: "withdrawn"; view: View; reqId: number; messages: WithdrawnMessage[] }
 	| ModuleMsg
 	/**
 	 * Every routine, whole, sent when a socket opens and after every change, including each run's progress. `held` is why
@@ -96,6 +95,8 @@ export type ServerMsg =
 	| { t: "project-trust"; projects: TrustedProject[] }
 	/** The pinned sessions' ids, whole, sent when a socket opens and after every change. */
 	| { t: "pins"; sessionIds: string[] }
+	/** The archived conversations' ids, whole, sent when a socket opens and after every change. */
+	| { t: "archived"; sessionIds: string[] }
 	/** The page's portable preferences, whole, sent when a socket opens and after every change; `null` until a page seeds them. */
 	| { t: "preferences"; values: PagePreferences | null }
 	/** Every notice the bell lists, whole, sent when a socket opens and after every change. */
@@ -129,17 +130,17 @@ export type ClientMsg =
 	| { t: "watch"; views: View[]; trajectories: View[]; media: View[] }
 	/**
 	 * A prompt to the session, or chat to the subagent (prompt if idle, revive if parked); `delivery` applies while a turn
-	 * runs. Only the session's own agent takes `images`.
+	 * runs. Only the session's own agent takes `images`. A prompt to a session no omp runs resumes it first.
 	 */
-	| { t: "prompt"; view: LiveView; text: string; images: PromptImage[]; delivery: Delivery }
-	/** Move the view's session to `path`, as a `/move` prompt does, after the trust check a start makes; answered with `moved`. `reqId` counts per page. */
-	| { t: "move"; reqId: number; view: LiveView; path: string }
+	| { t: "prompt"; view: View; text: string; images: PromptImage[]; delivery: Delivery }
+	/** Move the view's running conversation to `path`, as a `/move` prompt does, after the trust check a start makes; answered with `moved`. `reqId` counts per page. */
+	| { t: "move"; reqId: number; view: View; path: string }
 	/** Take one message out of the view's queue before the agent gets it, answered with `withdrawn`. `reqId` counts per view. */
-	| { t: "dequeue"; reqId: number; view: LiveView; queue: keyof MessageQueue; text: string }
+	| { t: "dequeue"; reqId: number; view: View; queue: keyof MessageQueue; text: string }
 	/** Turn the view's queued follow-up `text` into a steer, which the running turn takes at its next step. */
-	| { t: "promote"; view: LiveView; text: string }
+	| { t: "promote"; view: View; text: string }
 	/** Stop the running turn and take back every message waiting on it, answered with `withdrawn`. `reqId` counts per view, shared with `dequeue`. */
-	| { t: "interrupt"; reqId: number; view: LiveView }
+	| { t: "interrupt"; reqId: number; view: View }
 	/** Stop the running turn while the session still holds a steer, so omp runs that steer now, as an empty Enter does in its terminal. */
 	| { t: "flush"; instanceId: string }
 	/** Replace user prompt `entryId` of a session this dashboard started with `text`, stopping a running turn first; the session moves to a new file. */
@@ -154,10 +155,6 @@ export type ClientMsg =
 	| { t: "clear-program-status"; id: string }
 	/** Start a dashboard session: on this computer, or with `machine` on that paired machine, which answers it. `reqId` counts per page and comes back with the answer. */
 	| ({ t: "start"; reqId: number; machine: string | null } & StartRequest)
-	/** Resume each of these past sessions, as `start` with `resume` does. `reqId` counts per page and comes back with the answer. */
-	| { t: "resume-all"; reqId: number; sessionIds: string[] }
-	/** Move an interrupted or discarded session to the past sessions. */
-	| { t: "move-to-past"; sessionId: string }
 	/** Retitle session `sessionId` as the user's own title: through its omp while this dashboard runs it, else in its saved omp file. */
 	| { t: "rename-session"; sessionId: string; title: string }
 	/** Models a session this dashboard started can switch to. */
@@ -179,7 +176,7 @@ export type ClientMsg =
 	/** Reply to one of a live session's pending `requests`. */
 	| { t: "answer"; instanceId: string; requestId: string; answer: UserAnswer }
 	/** Cancel a running subagent of a live session without stopping the session's turn. */
-	| { t: "cancel-agent"; view: LiveView & { agentId: string } }
+	| { t: "cancel-agent"; view: View & { agentId: string } }
 	/** The page's copy of a view's items fell out of step with the server's (an append's `from` did not match): send them all again. */
 	| { t: "resync"; view: View }
 	| ModuleChangeMsg
@@ -189,6 +186,8 @@ export type ClientMsg =
 	| { t: "schedule"; change: ScheduledChange }
 	/** Pin or unpin sessions; every socket then gets the pins as they are after. */
 	| { t: "pin"; change: PinChange }
+	/** Archive or unarchive conversations; every socket then gets the archive as it is after. */
+	| { t: "archive"; change: ArchiveChange }
 	/** Set or remove one portable preference, or seed them all while the server keeps none; every socket then gets the preferences as they are after. */
 	| { t: "preference"; change: PreferenceChange }
 	/** Change a review draft's verdict, summary, or findings, or discard it; every socket then gets the drafts as they are after. */

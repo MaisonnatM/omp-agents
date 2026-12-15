@@ -362,19 +362,17 @@ export interface ConversationSearchAnswer {
 	hits: ConversationHit[];
 }
 
-export interface LiveView {
-	kind: "live";
-	instanceId: string;
+/**
+ * What the conversation pane shows: a conversation, by its session id, or one of its subagents when `agentId` names one.
+ * Whether omp runs it follows from the live hosts: one whose `sessionId` matches runs it, and none does while it sleeps.
+ */
+export interface View {
+	sessionId: string;
 	agentId: string | null;
 }
 
-export interface PastView {
-	kind: "past";
-	sessionId: string;
-}
-
-/** What the conversation pane shows: a live session or one of its subagents, or a past session's saved transcript. */
-export type View = LiveView | PastView;
+/** The conversation `sessionId` itself, not one of its subagents. */
+export const conversationView = (sessionId: string): View => ({ sessionId, agentId: null });
 
 /** The image types a prompt can carry: the ones every model omp sends images to reads. */
 export const PROMPT_IMAGE_TYPES: readonly string[] = ["image/png", "image/jpeg", "image/gif", "image/webp"];
@@ -618,7 +616,7 @@ export interface SkillOption {
  * The session that already works on the task a start asked for, with its `~`-shortened directory: `here` when this
  * dashboard runs it, with its name, else the `port` of the dashboard that does.
  */
-export type TaskOwner = { here: true; instanceId: string; sessionName: string | null; cwdDisplay: string } | { here: false; port: number; cwdDisplay: string };
+export type TaskOwner = { here: true; instanceId: string; sessionId: string | null; sessionName: string | null; cwdDisplay: string } | { here: false; port: number; cwdDisplay: string };
 /** Why a start failed: `trust` when the project's agent code is not trusted yet, for the page to ask, and `owner` when another session already works on its task. */
 export interface StartFailure {
 	error: string;
@@ -630,13 +628,13 @@ export interface StartFailure {
  * runs in a linked worktree, else the directory it runs in. `prompt` is the text of the prompt a fork branched at, for the
  * composer; `null` for the other kinds.
  */
-export type StartResult = { ok: true; instanceId: string; workspace: string; prompt: string | null } | ({ ok: false } & StartFailure);
+export type StartResult = { ok: true; instanceId: string; sessionId: string; workspace: string; prompt: string | null } | ({ ok: false } & StartFailure);
 /** How a `/move` the page asked for went: sent to the session, or refused, with `trust` while the directory's agent code is not trusted yet. */
 export type MoveResult = { ok: true } | ({ ok: false } & StartFailure);
 /** A new session's start as a module sees it: the session's id once it runs, or why it did not start. */
 export type SessionStart = { ok: true; sessionId: string } | { ok: false; error: string };
-/** Where `/` and `@` resolve: an open live view's session, or the directory the new-session draft will start omp in. */
-export type CompletionScope = { kind: "live"; view: LiveView } | { kind: "new"; cwd: string };
+/** Where `/` and `@` resolve: an open conversation, or the directory the new-session draft will start omp in. */
+export type CompletionScope = { kind: "view"; view: View } | { kind: "new"; cwd: string };
 /** One `/` or `@` suggestion, with the composer text and caret it produces when accepted (omp's own insertion). */
 export interface CompletionItem {
 	kind: "command" | "skill" | "file" | "directory";

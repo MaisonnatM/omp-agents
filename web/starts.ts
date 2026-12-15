@@ -3,7 +3,7 @@ import { splitRemoteId } from "../src/shared/machines";
 import type { ModelOption } from "../src/shared/models";
 import type { TrustAsk } from "../src/shared/project-trust";
 import type { ClientMsg } from "../src/shared/protocol";
-import type { LiveView, MoveResult, PromptImage, StartFailure, StartResult, View } from "../src/shared/sessions";
+import { conversationView, type MoveResult, type PromptImage, type StartFailure, type StartResult, type View } from "../src/shared/sessions";
 import { type QuickOp, startTarget } from "./quick-actions";
 import type { ForkPoint } from "./transcript-view";
 
@@ -44,8 +44,7 @@ export type StartOp =
 	| QuickOp
 	/** `repo`: the repository's name, which the prompt names. `change`: what should change. `skill`: the skill pinned in the settings, `null` for none. */
 	| { kind: "pull-request-new"; cwd: string; repo: string; change: string; skill: string | null }
-	| { kind: "resume-all"; sessionIds: string[] }
-	| { kind: "move"; view: LiveView; path: string };
+	| { kind: "move"; view: View; path: string };
 
 export type NewOp = Extract<StartOp, { kind: "new" }>;
 
@@ -102,8 +101,6 @@ export const messageOf = (op: StartOp, reqId: number): ClientMsg => {
 			return { t: "start", reqId, machine: null, kind: "thread", view: op.view, entryId: op.entryId };
 		case "resume":
 			return { t: "start", reqId, machine: null, kind: "resume", sessionId: op.sessionId };
-		case "resume-all":
-			return { t: "resume-all", reqId, sessionIds: op.sessionIds };
 		case "move":
 			return { t: "move", reqId, view: op.view, path: op.path };
 		default: {
@@ -121,7 +118,7 @@ const isOfKind =
 /** A start that failed, with its reason. */
 export type FailedStart<K extends StartKind> = Extract<StartOf<K>, { phase: "failed" }>;
 
-/** New session start `reqId` once it failed; `null` while it runs, once it started, or for `null`. */
+/** New conversation start `reqId` once it failed; `null` while it runs, once it started, or for `null`. */
 export function failedNewStart(starts: Starts, reqId: number | null): FailedStart<"new"> | null {
 	const start = reqId === null ? undefined : starts.get(reqId);
 	return start && isOfKind("new")(start) && start.phase === "failed" ? start : null;
@@ -166,17 +163,6 @@ function settled(starts: Starts, reqId: number, start: Start, result: StartResul
 	return next;
 }
 
-/** The server's answer to **Resume all** `reqId`: it leaves the map once every session resumed, else fails with the first reason. */
-export function settleResumeAll(starts: Starts, reqId: number, errors: string[], trust?: TrustAsk): Starts {
-	const start = pendingStart(starts, reqId);
-	if (!start) return starts;
-	const next = new Map(starts);
-	const [first] = errors;
-	if (first === undefined) next.delete(reqId);
-	else next.set(reqId, { op: start.op, phase: "failed", error: `Could not resume ${errors.length === 1 ? "1 session" : `${errors.length} sessions`}. ${first}`, ...(trust ? { trust } : {}) });
-	return next;
-}
-
 /** Start `reqId`, still under way, failed for `error` before the server answered it: the server refused the request, or the page could not send it. */
 export function failStart(starts: Starts, reqId: number, error: string): Starts {
 	const start = pendingStart(starts, reqId);
@@ -186,7 +172,7 @@ export function failStart(starts: Starts, reqId: number, error: string): Starts 
 /** The view a failed start shows its reason in, `null` when the reason belongs to the page rather than to a view. */
 const viewOf = (op: StartOp): View | null => {
 	if (op.kind === "fork" || op.kind === "thread" || op.kind === "move") return op.view;
-	return op.kind === "resume" ? { kind: "past", sessionId: op.sessionId } : null;
+	return op.kind === "resume" ? conversationView(op.sessionId) : null;
 };
 
 /** Forget the failed starts whose op `drop` selects; one under way keeps waiting for its answer, and one the trust dialog asks about stays under it. */

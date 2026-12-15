@@ -155,6 +155,6 @@ export function shownViews({ cover, layout }: Pick<DashboardState, "cover" | "la
 
 /** The live sessions among `shown`, the views on screen, that ended a turn you had not seen: showing them in a focused window reads it. */
 export function unreadShown(hosts: readonly RosterHost[], shown: readonly View[]): string[] {
-	const ids = new Set(shown.flatMap(view => (view.kind === "live" && view.agentId === null ? [view.instanceId] : [])));
-	return hosts.filter(host => host.unread !== null && ids.has(host.instanceId)).map(host => host.instanceId);
+	const ids = new Set(shown.flatMap(view => (view.agentId === null ? [view.sessionId] : [])));
+	return hosts.filter(host => host.unread !== null && ids.has(host.sessionId)).map(host => host.instanceId);
 }
