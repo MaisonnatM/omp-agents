@@ -218,6 +218,8 @@ interface RosterProps {
 	live: RosterHost[];
 	/** The paired machines' sessions, each machine's in its own folder after Recents. */
 	machines: MachineGroup[];
+	/** The archived conversations that match `query`, in the Archived section at the bottom, folded until you open it. */
+	archived: (RosterHost | PastSession)[];
 	/** What the search field holds; it narrows `lists`. */
 	query: string;
 	onQuery: (query: string) => void;
@@ -306,7 +308,7 @@ function PinnedGroup({ pinned, open, showWorkspace, onTogglePin }: PinnedGroupPr
  * list under how long ago each was last active, those omp runs first, newest started first so a row stays put while its
  * status changes. With all workspaces shown, each row names its workspace.
  */
-export function Roster({ lists, projects, pinnedIds, live, machines, query, onQuery, onTogglePin, open, projectOpen, routineSessionIds, workspaces, workspace, onWorkspace }: RosterProps) {
+export function Roster({ lists, projects, pinnedIds, live, machines, archived, query, onQuery, onTogglePin, open, projectOpen, routineSessionIds, workspaces, workspace, onWorkspace }: RosterProps) {
 	const showWorkspace = workspace === null;
 	const [seen] = useSeenProjects();
 	const now = useMinute();
@@ -363,7 +365,10 @@ export function Roster({ lists, projects, pinnedIds, live, machines, query, onQu
 		</ProjectFolder>
 	);
 	const routineCount = routineHosts.length + routinePast.length;
-	const nothing = pinned.hosts.length + pinned.past.length === 0 && shownProjects.length === 0 && recents.length === 0 && routineCount === 0 && waitingHosts.length === 0;
+	const nothing =
+		pinned.hosts.length + pinned.past.length === 0 && shownProjects.length === 0 && recents.length === 0 && routineCount === 0 && waitingHosts.length === 0 && archived.length === 0;
+	// Archived starts folded, so its key marks it open rather than collapsed; a search opens it.
+	const archivedOpen = filtering || collapsed.has("archived:open");
 	const hidden = recents.length - shown;
 	return (
 		<SharedTooltip side="right" delayDuration={ROW_TOOLTIP_DELAY}>
@@ -440,6 +445,17 @@ export function Roster({ lists, projects, pinnedIds, live, machines, query, onQu
 					</SidebarGroupLabel>
 					<SidebarMenu aria-label="Waiting omp sessions" className="gap-px">
 						{waitingHosts.map(host => hostRow(host, false))}
+					</SidebarMenu>
+				</SidebarGroup>
+			)}
+			{archived.length > 0 && (
+				<SidebarGroup collapsible open={archivedOpen} onOpenChange={() => toggleGroup("archived:open")}>
+					<SidebarGroupLabel icon={IconArchive}>
+						Archived
+						<span className="tabular-nums text-muted-foreground/70">{archived.length}</span>
+					</SidebarGroupLabel>
+					<SidebarMenu aria-label="Archived omp sessions" className="gap-px">
+						{archived.map(row => ("instanceId" in row ? hostRow(row, false) : pastRow(row, false)))}
 					</SidebarMenu>
 				</SidebarGroup>
 			)}
