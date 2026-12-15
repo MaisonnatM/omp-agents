@@ -139,6 +139,25 @@ describe("land", () => {
 		expect(Date.now() - started).toBeLessThan(10_000);
 	});
 
+	test.skipIf(process.platform === "win32")("a stopped check takes the processes it started in groups of their own with it", async () => {
+		const pidFile = join(mkdtempSync(join(tmpdir(), "land-orphan-")), "pid");
+		const r = repo({ checks: [`perl -e 'setpgrp(0,0); exec "sleep", "30"' & echo $! > ${pidFile}; wait`] });
+		const result = await land({ cwd: r.feature, divergence: "None", entries: [], silenceMs: 500 });
+		expect(result).toMatchObject({ kind: "failed", why: "it was stopped: no output for 0.5 s" });
+		const pid = Number(readFileSync(pidFile, "utf8"));
+		// A killed process answers kill(pid, 0) until launchd reaps it, which no event announces, so poll briefly.
+		const gone = () => {
+			try {
+				process.kill(pid, 0);
+				return false;
+			} catch {
+				return true;
+			}
+		};
+		for (let i = 0; i < 40 && !gone(); i++) await Bun.sleep(50);
+		expect(gone()).toBe(true);
+	});
+
 	test("setup may fall silent for longer than a check", async () => {
 		const r = repo({ setup: ["sleep 0.5"], checks: ["true"] });
 		expect(await land({ cwd: r.feature, divergence: "None", entries: [], silenceMs: 200 })).toMatchObject({ kind: "landed" });
