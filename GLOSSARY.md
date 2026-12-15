@@ -35,8 +35,8 @@ A session no omp process runs, read from its session file. A server-side term: t
 _Avoid_: Closed session, archived session
 
 **Thread**:
-A side session started on one agent reply, holding the conversation through that reply. The interface calls it a branch, as ChatGPT does: the sidebar lists it as a conversation titled "Branch · " and its parent's title, and the transcript links to it under the reply.
-_Avoid_: Sub-session
+A side session started on one agent reply, holding the conversation through that reply, which the transcript shows under the reply rather than in the sidebar.
+_Avoid_: Branch, sub-session
 
 **Cold session**:
 A past session that omp's cleanup gzipped into its archive; the sidebar, search, and History no longer list it.

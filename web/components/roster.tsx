@@ -1,22 +1,27 @@
-/** The left sidebar's roster, as ChatGPT's: the pinned conversations, the projects, then every workspace's conversations in one flat list, last active first, which loads more as you scroll near its end, with the search field Cmd+Shift+F opens. */
-import { IconArchive, IconPencil, IconChevronDownSmall, IconFlag1, IconPin } from "central-icons";
-import { type ReactNode, useContext, useEffect, useMemo, useRef, useState } from "react";
+/** The left sidebar's roster: the pinned conversations, the projects, then every workspace's conversations in one flat list, last active first, with the search field Cmd+Shift+F opens. */
+import { IconArchive, IconPencil, IconArrowsRepeat, IconChevronDownSmall, IconFlag1, IconPin } from "central-icons";
+import { type ReactNode, useContext, useMemo, useState } from "react";
 import { awaitsScheduled, type EndCause, type PastSession, type RosterHost, stopOf, type View } from "../../src/shared/sessions";
-import { SidebarGroup, SidebarGroupLabel, SidebarMenu } from "@/components/ui/sidebar";
+import { SidebarGroup, SidebarGroupLabel, SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "@/components/ui/sidebar";
+import { Badge } from "@/components/ui/badge";
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger, MenuItem, MenuLinkItem, MenuSeparator } from "@/components/ui/menu";
 import { Tooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
-import { needsYou } from "../attention";
+import { groupAttention, needsYou, ROLLUP_LABELS, type Rollup } from "../attention";
 import type { ProjectPilot } from "../../src/shared/projects";
 import { type Workspace, workspaceName } from "../../src/shared/workspaces";
 import { Select, SelectContent, SelectItem, SelectTrigger } from "@/components/ui/select";
-import { sessionsWaiting } from "../labels";
-import { type ProjectGroup, projectRows, recentRows, rowPlacement, type SidebarSessions } from "../sessions";
+import { age, sessionsWaiting } from "../labels";
+import { type MachineGroup, type ProjectGroup, projectRows, recentRows, rowPlacement, type SidebarSessions } from "../sessions";
 import { useShortcuts } from "../shortcuts";
 import { useStoredKeys } from "../stored-state";
 import { CountPill } from "./count-pill";
+import { machineIcon } from "./machine-icon";
 import { useDashboardActions, useDashboardStatus } from "./dashboard-context";
-import { HostRow, PastRow } from "./session-row";
+import { HostRow, PastRow, RemoteHostRow, ROW_TOOLTIP_DELAY } from "./session-row";
+import { SharedTooltip } from "@/components/ui/tooltip";
+import { useMinute } from "../use-minute";
+import { StatusDot } from "./status-dot";
 import { activityControl } from "../activity";
 import { hashForProject } from "../routing";
 import { useInlineDraft } from "./projects/detail";
@@ -26,10 +31,19 @@ import { SidebarOpen } from "./sidebar-panel";
 import { SidebarSearch } from "./sidebar-search";
 
 const COLLAPSED_GROUPS_KEY = "omp-agents.sidebar-collapsed-groups";
-/** The conversations Recents shows at first, and how many more it adds each time you scroll near its end; the rest stay out of the page until then. */
+/** The conversations Recents shows at first, and how many more each "Show more" adds; the rest stay out of the page until asked for. */
 const RECENTS_PAGE = 50;
-/** How far above the list's end its sentinel reaches, so the next page loads before you reach the last row. */
-const LOAD_AHEAD = "h-96";
+
+/** A group's most urgent status as a dot, with its words in a tooltip. */
+function RollupDot({ rollup }: { rollup: Rollup }) {
+	return (
+		<Tooltip content={ROLLUP_LABELS[rollup]} side="right">
+			<span className="flex shrink-0">
+				<StatusDot status={rollup} label={ROLLUP_LABELS[rollup]} />
+			</span>
+		</Tooltip>
+	);
+}
 
 /** A count after a label, with its words for a screen reader; nothing at zero. */
 function WaitingPill({ count }: { count: number }) {
@@ -39,6 +53,45 @@ function WaitingPill({ count }: { count: number }) {
 			<CountPill count={count} />
 			<span className="sr-only">{`, ${sessionsWaiting(count)}`}</span>
 		</>
+	);
+}
+
+interface MachineFolderProps {
+	group: MachineGroup;
+	open: boolean;
+	onOpenChange: () => void;
+	/** The views the panes show, which mark the row whose session is open. */
+	layout: View[];
+}
+
+/**
+ * A paired machine in the roster: its name over its sessions, which open here through this computer.
+ * Folded, its label shows the most urgent status of its sessions; offline, an amber badge and how long since they were last heard.
+ */
+function MachineFolder({ group: { machine, hosts }, open, layout, onOpenChange }: MachineFolderProps) {
+	useMinute();
+	const { waiting, rollup } = groupAttention(hosts);
+	const lastSeenAt = machine.lastSeenAt === null ? null : Date.parse(machine.lastSeenAt);
+	return (
+		<SidebarGroup className="py-0" collapsible open={open} onOpenChange={onOpenChange}>
+			<SidebarGroupLabel icon={machineIcon(machine.os)} className="h-7 text-[13px] text-foreground/85 hover:text-foreground">
+				<span className="min-w-0 truncate">{machine.name}</span>
+				{lastSeenAt !== null && (
+					<Tooltip content={`Last seen ${age(lastSeenAt)} ago.`} side="right">
+						<Badge size="compact" color="amber" className="shrink-0" aria-label={`Offline, last seen ${age(lastSeenAt)} ago`}>
+							Offline {age(lastSeenAt, { compact: true })}
+						</Badge>
+					</Tooltip>
+				)}
+				{!open && rollup && <RollupDot rollup={rollup} />}
+				<WaitingPill count={waiting} />
+			</SidebarGroupLabel>
+			<SidebarMenu aria-label={`omp sessions on ${machine.name}`} className="ml-[15px] w-auto gap-px border-l border-border pl-1">
+				{hosts.map(host => (
+					<RemoteHostRow key={host.instanceId} host={host} placement={rowPlacement(layout, host.sessionId)} />
+				))}
+			</SidebarMenu>
+		</SidebarGroup>
 	);
 }
 
@@ -163,6 +216,10 @@ interface RosterProps {
 	pinnedIds: ReadonlySet<string>;
 	/** The live sessions of `lists` outside Pinned, newest started first. */
 	live: RosterHost[];
+	/** The paired machines' sessions, each machine's in its own folder after Recents. */
+	machines: MachineGroup[];
+	/** The archived conversations that match `query`, in the Archived section at the bottom, folded until you open it. */
+	archived: (RosterHost | PastSession)[];
 	/** What the search field holds; it narrows `lists`. */
 	query: string;
 	onQuery: (query: string) => void;
@@ -172,7 +229,7 @@ interface RosterProps {
 	open: View[];
 	/** The project whose page is open, highlighted among the projects; `null` for none. */
 	projectOpen: string | null;
-	/** The sessions routine runs started, which Recents lists only while they wait on your review. */
+	/** The sessions routine runs started: the Routines section lists those that wait on your review, and Recents lists none. */
 	routineSessionIds: ReadonlySet<string>;
 	/** The workspaces the filter offers, and the one whose conversations `lists` holds, `null` for all of them. */
 	workspaces: Workspace[];
@@ -221,7 +278,7 @@ interface PinnedGroupProps {
 	pinned: SidebarSessions["pinned"];
 	/** Views on screen, whose rows are highlighted. */
 	open: View[];
-	/** All workspaces are listed, so no row names the directory it ran in. */
+	/** All workspaces are listed, so each row names its own. */
 	showWorkspace: boolean;
 	onTogglePin: (sessionId: string) => void;
 }
@@ -246,32 +303,12 @@ function PinnedGroup({ pinned, open, showWorkspace, onTogglePin }: PinnedGroupPr
 	);
 }
 
-/** The bottom of a list that calls `onNear` while it scrolls within {@link LOAD_AHEAD} of its end, again after each call while it stays there. */
-function LoadMore({ onNear, loaded }: { onNear: () => void; loaded: number }) {
-	const sentinel = useRef<HTMLDivElement>(null);
-	const onNearRef = useRef(onNear);
-	onNearRef.current = onNear;
-	// A new observer per page loaded reports at once whether the sentinel is still in view, so a tall window fills itself.
-	useEffect(() => {
-		const element = sentinel.current;
-		if (!element) return;
-		const observer = new IntersectionObserver(([entry]) => entry?.isIntersecting && onNearRef.current());
-		observer.observe(element);
-		return () => observer.disconnect();
-	}, [loaded]);
-	return (
-		<li aria-hidden className="relative">
-			<div ref={sentinel} className={cn("pointer-events-none absolute bottom-0 w-px", LOAD_AHEAD)} />
-		</li>
-	);
-}
-
 /**
  * The roster: the Workspace filter, the pinned conversations, the projects, then Recents, the filter's conversations in one
- * flat list, last active first whether omp runs them or not, those waiting on a scheduled check included, and a routine's
- * session only while it waits on your review.
+ * flat list, last active first whether omp runs them or not, those waiting on a scheduled check included. With all
+ * workspaces shown, each row names its workspace.
  */
-export function Roster({ lists, projects, pinnedIds, live, query, onQuery, onTogglePin, open, projectOpen, routineSessionIds, workspaces, workspace, onWorkspace }: RosterProps) {
+export function Roster({ lists, projects, pinnedIds, live, machines, archived, query, onQuery, onTogglePin, open, projectOpen, routineSessionIds, workspaces, workspace, onWorkspace }: RosterProps) {
 	const showWorkspace = workspace === null;
 	const [seen] = useSeenProjects();
 	const [collapsed, toggleGroup] = useStoredKeys(COLLAPSED_GROUPS_KEY);
@@ -294,13 +331,11 @@ export function Roster({ lists, projects, pinnedIds, live, query, onQuery, onTog
 				},
 	);
 	const { pinned } = lists;
-	// A routine's session lists while it waits on you or on a scheduled check, or ended without your review; its Routines page lists the rest.
+	const routinePast = useMemo(() => lists.past.filter(session => routineSessionIds.has(session.sessionId) && !(session.ended && REVIEWED_ENDS[session.ended])), [lists, routineSessionIds]);
+	const routineHosts = live.filter(host => routineSessionIds.has(host.sessionId) && stopOf(host) !== null);
+	// A routine's session waiting on a scheduled check shows no stop under Routines, so it stays in Recents.
 	const recents = useMemo(
-		() =>
-			recentRows(
-				live.filter(host => !routineSessionIds.has(host.sessionId) || stopOf(host) !== null || awaitsScheduled(host)),
-				lists.past.filter(session => !routineSessionIds.has(session.sessionId) || !(session.ended && REVIEWED_ENDS[session.ended])),
-			),
+		() => recentRows(live.filter(host => !routineSessionIds.has(host.sessionId) || awaitsScheduled(host)), lists.past.filter(session => !routineSessionIds.has(session.sessionId))),
 		[live, lists, routineSessionIds],
 	);
 	/** The search field narrows the lists, so a project left empty hides rather than showing no sessions. */
@@ -328,9 +363,14 @@ export function Roster({ lists, projects, pinnedIds, live, query, onQuery, onTog
 			})}
 		</ProjectFolder>
 	);
-	const nothing = pinned.hosts.length + pinned.past.length === 0 && shownProjects.length === 0 && recents.length === 0;
+	const routineCount = routineHosts.length + routinePast.length;
+	const nothing =
+		pinned.hosts.length + pinned.past.length === 0 && shownProjects.length === 0 && recents.length === 0 && routineCount === 0 && archived.length === 0;
+	// Archived starts folded, so its key marks it open rather than collapsed; a search opens it.
+	const archivedOpen = filtering || collapsed.has("archived:open");
+	const hidden = recents.length - shown;
 	return (
-		<>
+		<SharedTooltip side="right" delayDuration={ROW_TOOLTIP_DELAY}>
 			<WorkspaceFilter workspaces={workspaces} workspace={workspace} onWorkspace={onWorkspace} />
 			<PinnedGroup pinned={pinned} open={open} showWorkspace={showWorkspace} onTogglePin={onTogglePin} />
 			{shownProjects.length > 0 && <SidebarGroup className="gap-1 py-0">{shownProjects.map(projectFolder)}</SidebarGroup>}
@@ -350,10 +390,44 @@ export function Roster({ lists, projects, pinnedIds, live, query, onQuery, onTog
 				{recents.length > 0 && (
 					<SidebarMenu aria-label="Recent conversations" className="gap-px">
 						{recents.slice(0, shown).map(row => ("instanceId" in row ? hostRow(row, false) : pastRow(row, false)))}
-						{recents.length > shown && <LoadMore loaded={shown} onNear={() => setShown(count => count + RECENTS_PAGE)} />}
+						{hidden > 0 && (
+							<SidebarMenuItem>
+								<SidebarMenuButton className="text-muted-foreground" onClick={() => setShown(count => count + RECENTS_PAGE)}>
+									{`Show ${Math.min(hidden, RECENTS_PAGE)} more`}
+								</SidebarMenuButton>
+							</SidebarMenuItem>
+						)}
 					</SidebarMenu>
 				)}
 			</SidebarGroup>
-		</>
+			{!filtering &&
+				machines.map(group => {
+					const key = `machine:${group.machine.id}`;
+					return <MachineFolder key={key} group={group} open={!collapsed.has(key)} layout={open} onOpenChange={() => toggleGroup(key)} />;
+				})}
+			{routineCount > 0 && (
+				<SidebarGroup collapsible open={!collapsed.has("routines")} onOpenChange={() => toggleGroup("routines")}>
+					<SidebarGroupLabel icon={IconArrowsRepeat}>
+						Routines
+						<span className="tabular-nums text-muted-foreground/70">{routineCount}</span>
+					</SidebarGroupLabel>
+					<SidebarMenu aria-label="Routine omp sessions" className="gap-px">
+						{routineHosts.map(host => hostRow(host, false))}
+						{routinePast.map(session => pastRow(session, false))}
+					</SidebarMenu>
+				</SidebarGroup>
+			)}
+			{archived.length > 0 && (
+				<SidebarGroup collapsible open={archivedOpen} onOpenChange={() => toggleGroup("archived:open")}>
+					<SidebarGroupLabel icon={IconArchive}>
+						Archived
+						<span className="tabular-nums text-muted-foreground/70">{archived.length}</span>
+					</SidebarGroupLabel>
+					<SidebarMenu aria-label="Archived omp sessions" className="gap-px">
+						{archived.map(row => ("instanceId" in row ? hostRow(row, false) : pastRow(row, false)))}
+					</SidebarMenu>
+				</SidebarGroup>
+			)}
+		</SharedTooltip>
 	);
 }

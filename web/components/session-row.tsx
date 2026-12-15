@@ -1,13 +1,13 @@
-/** `HostRow` and `PastRow`, a running or past session's row in the sidebar, with its status and its actions menu, which right-click and its ⋯ button open. */
+/** `HostRow` and `PastRow`, a running or past session's row in the sidebar, with its status and actions menu; its tooltip tells its age. */
 import { IconCalendarClock, IconCircleX, IconClock, IconDotGrid1x3Horizontal, IconFlag1, IconFolderDelete, IconLayoutColumn, IconShip } from "central-icons";
 import { memo, type ReactElement, type ReactNode, type RefObject, useContext, useEffect, useRef, useState } from "react";
 import { errorText } from "../../src/json";
 import type { ProjectPilot } from "../../src/shared/projects";
 import { awaitsCi, type PastSession, type RosterHost, type View, type WatchedChecks } from "../../src/shared/sessions";
-import { GENERAL_DISPLAY, type Workspace } from "../../src/shared/workspaces";
-import { ContextMenu, ContextMenuContent, ContextMenuTrigger, DropdownMenu, DropdownMenuContent, DropdownMenuTrigger, MenuItem, MenuLinkItem, MenuSeparator, MenuShortcut, MenuSubmenu, MenuSubmenuContent, MenuSubmenuTrigger } from "@/components/ui/menu";
-import { SidebarMenuAction, SidebarMenuButton, SidebarMenuItem } from "@/components/ui/sidebar";
-import { Tooltip } from "@/components/ui/tooltip";
+import { GENERAL_DISPLAY, type Workspace, workspaceName } from "../../src/shared/workspaces";
+import { ContextMenu, ContextMenuContent, ContextMenuTrigger, MenuItem, MenuLinkItem, MenuSeparator, MenuShortcut, MenuSubmenu, MenuSubmenuContent, MenuSubmenuTrigger } from "@/components/ui/menu";
+import { SidebarMenuButton, SidebarMenuItem } from "@/components/ui/sidebar";
+import { SharedTooltipTrigger, Tooltip } from "@/components/ui/tooltip";
 import { PrivateChip } from "./private-chip";
 import { cn } from "@/lib/utils";
 import { type RowStatus, rowStatusOf } from "../attention";
@@ -25,7 +25,7 @@ import { StatusDot, statusLabel } from "./status-dot";
 import { TitleField, usePendingRename } from "./session-title";
 import { toasts } from "./toaster";
 
-/** What a session row reads before it has a title, as ChatGPT's do. */
+/** What a session row reads before it has a title, as ChatGPT's do; the badge names where it ran. */
 const UNTITLED = "New conversation";
 
 /** The muted facts after a session's name: the parts that apply. */
@@ -39,6 +39,10 @@ interface SessionButtonProps {
 	label: string;
 	badge: ReactNode;
 	facts: { text: string } | null;
+	/** The Workspace's name, the tooltip's second line after the full title; `null` where the row names none. */
+	workspace: string | null;
+	/** The tooltip's last line: when the session was last active, or its status and when it started. */
+	when: string;
 	dot?: ReactNode;
 	/** Shown right before the label, such as a Pilot's ship. */
 	lead?: ReactNode;
@@ -86,7 +90,10 @@ interface RowTooltipProps {
 	children: ReactElement;
 }
 
-/** A Board card's tooltip: its `details`, then how to open it in a split. */
+/** How long the pointer rests on a sidebar row before the rows' tooltip opens, in ms: longer than the default, so running a pointer down the list opens none. */
+export const ROW_TOOLTIP_DELAY = 1000;
+
+/** A session card's tooltip: its `details`, then how to open it in a split. */
 export function RowTooltip({ details, split, side, children }: RowTooltipProps) {
 	return (
 		<Tooltip
@@ -104,13 +111,26 @@ export function RowTooltip({ details, split, side, children }: RowTooltipProps) 
 	);
 }
 
-/** A session row's button. It shows no age and no tooltip, as ChatGPT's rows do, so its title gets the room and truncates. */
-function SessionButton({ view, label, badge, facts, dot, lead, placement, onOpen }: SessionButtonProps) {
-	const end = placement === "split" ? <IconLayoutColumn aria-hidden={false} aria-label="In a split" className="size-3 shrink-0 translate-y-0.5 text-muted-foreground/50" /> : null;
+function SessionButton({ view, label, when, badge, facts, workspace, dot, lead, placement, onOpen }: SessionButtonProps) {
+	const split = placement === "split";
+	// The row shows no age, as ChatGPT's do, so its title gets the room; the roster's one tooltip, shared by every row so it
+	// moves from row to row in place, says the title, the Workspace, and when.
+	const end = split ? <IconLayoutColumn aria-hidden={false} aria-label="In a split" className="size-3 shrink-0 translate-y-0.5 text-muted-foreground/50" /> : null;
+	const lines = [label, ...(workspace === null ? [] : [workspace]), when];
 	return (
-		<SidebarMenuButton isActive={placement !== "hidden"} size="short" className={cn(!onOpen && "cursor-default")} onClick={onOpen ? event => onOpen(view, modeOf(event)) : undefined}>
-			<RowLine dot={dot} lead={lead} badge={badge} label={label} facts={facts} end={end} />
-		</SidebarMenuButton>
+		<SharedTooltipTrigger
+			content={
+				<span className="flex flex-col gap-1">
+					{lines.map((line, index) => (
+						<span key={index}>{line}</span>
+					))}
+				</span>
+			}
+		>
+			<SidebarMenuButton isActive={placement !== "hidden"} size="short" className={cn(!onOpen && "cursor-default")} onClick={onOpen ? event => onOpen(view, modeOf(event)) : undefined}>
+				<RowLine dot={dot} lead={lead} badge={badge} label={label} facts={facts} end={end} />
+			</SidebarMenuButton>
+		</SharedTooltipTrigger>
 	);
 }
 
@@ -125,10 +145,16 @@ function PilotMark({ pilot }: { pilot: ProjectPilot }) {
 	return <IconShip aria-hidden={false} aria-label={label} className={cn("size-3.5 shrink-0", pilot.paused ? "text-warning-foreground" : "text-muted-foreground")} />;
 }
 
-/** The badge at a row's end in the General workspace: the directory it ran in, such as `~/code`, `~/tmp`, or `~`; nothing under all workspaces, as ChatGPT names no folder on its rows. */
+/**
+ * The badge before a row's age: under all workspaces, the workspace it counts in; in the General workspace, the
+ * directory it ran in, such as `~/code`, `~/tmp`, or `~`.
+ */
 function rowBadge(row: { cwd: string; cwdDisplay: string; workspace: Workspace | null }, showWorkspace: boolean): ReactNode {
-	if (showWorkspace || workspaceOf(row).cwdDisplay !== GENERAL_DISPLAY) return null;
-	return <span className="shrink-0 self-center whitespace-nowrap text-[11px] text-muted-foreground">{row.cwdDisplay}</span>;
+	const workspace = workspaceOf(row);
+	const text = showWorkspace ? workspaceName(workspace.cwdDisplay) : workspace.cwdDisplay === GENERAL_DISPLAY ? row.cwdDisplay : null;
+	// Under all workspaces the name takes one fixed column, so every title gets the same width.
+	if (showWorkspace) return <span className="w-20 shrink-0 self-center truncate text-right text-[11px] text-muted-foreground">{text}</span>;
+	return text === null ? null : <span className="shrink-0 self-center whitespace-nowrap text-[11px] text-muted-foreground">{text}</span>;
 }
 
 interface RowMenuProps {
@@ -225,16 +251,13 @@ function ProjectItems({ sessionId }: { sessionId: string }) {
 }
 
 /**
- * A sidebar row whose {@link sessionActions} open on right-click and from its ⋯ button, which shows while the pointer
- * or the focus is on the row and while its menu is open, as ChatGPT's. Rename turns its label into a field, which the
- * menu hands the focus to as it closes.
+ * A sidebar row whose {@link sessionActions} open on right-click. Rename turns its label into a field, which the menu
+ * hands the focus to as it closes.
  */
 function RowMenu({ entry, onScreen, pinned, onTogglePin, label, children }: RowMenuProps) {
 	const [renaming, setRenaming] = useState(false);
 	const field = useRef<HTMLInputElement>(null);
 	const sessionId = entry.kind === "live" ? entry.host.sessionId : entry.session.sessionId;
-	const finalFocus = () => field.current ?? undefined;
-	const items = <RowMenuItems entry={entry} onScreen={onScreen} pinned={pinned} onTogglePin={onTogglePin} onRename={() => setRenaming(true)} />;
 	return (
 		<ContextMenu>
 			<ContextMenuTrigger render={<SidebarMenuItem />}>
@@ -243,18 +266,12 @@ function RowMenu({ entry, onScreen, pinned, onTogglePin, label, children }: RowM
 						{children}
 					</RowRename>
 				) : (
-					<>
-						{children(label)}
-						<DropdownMenu>
-							<DropdownMenuTrigger render={<SidebarMenuAction showOnHover aria-label={`More actions for ${label}`} />}>
-								<IconDotGrid1x3Horizontal />
-							</DropdownMenuTrigger>
-							<DropdownMenuContent finalFocus={finalFocus}>{items}</DropdownMenuContent>
-						</DropdownMenu>
-					</>
+					children(label)
 				)}
 			</ContextMenuTrigger>
-			<ContextMenuContent finalFocus={finalFocus}>{items}</ContextMenuContent>
+			<ContextMenuContent finalFocus={() => field.current ?? undefined}>
+				<RowMenuItems entry={entry} onScreen={onScreen} pinned={pinned} onTogglePin={onTogglePin} onRename={() => setRenaming(true)} />
+			</ContextMenuContent>
 		</ContextMenu>
 	);
 }
@@ -340,9 +357,11 @@ export const PastRow = memo(function PastRow({ session, pinned, placement, showW
 			<SessionButton
 				view={view}
 				label={label}
+				when={`Active ${age(session.modifiedAt)} ago`}
 				lead={pilot && <PilotMark pilot={pilot} />}
 				badge={workspace}
 				facts={sessionFacts([session.source !== "omp" && SOURCE_LABELS[session.source]])}
+				workspace={workspaceName(workspaceOf(session).cwdDisplay)}
 				placement={placement}
 				onOpen={onOpen}
 			/>
@@ -430,7 +449,7 @@ export function useHostFacts(host: RosterHost) {
 /** A running session's row, with its status dot, and End session where the server controls it. */
 export const HostRow = memo(function HostRow({ session: host, pinned, placement, showWorkspace, onTogglePin, pilot }: RowProps<RosterHost>) {
 	const { open: onOpen } = useDashboardActions();
-	const { view, status, isPrivate } = useHostFacts(host);
+	const { view, status, isPrivate, statusLine } = useHostFacts(host);
 	const workspace = rowBadge(host, showWorkspace);
 	return (
 		<RowMenu entry={{ kind: "live", host }} onScreen={placement !== "hidden"} pinned={pinned} onTogglePin={onTogglePin} label={host.sessionName ?? UNTITLED}>
@@ -438,6 +457,7 @@ export const HostRow = memo(function HostRow({ session: host, pinned, placement,
 				<SessionButton
 					view={view}
 					label={label}
+					when={`${statusLine} · started ${age(host.startedAt)} ago`}
 					lead={pilot && <PilotMark pilot={pilot} />}
 					badge={
 						<RowBadges>
@@ -448,6 +468,7 @@ export const HostRow = memo(function HostRow({ session: host, pinned, placement,
 						</RowBadges>
 					}
 					facts={sessionFacts([host.source === "terminal" && !host.relayConnected && "relay offline"])}
+					workspace={workspaceName(workspaceOf(host).cwdDisplay)}
 					dot={<HostStatus host={host} status={status} />}
 					placement={placement}
 					onOpen={onOpen}
@@ -457,13 +478,13 @@ export const HostRow = memo(function HostRow({ session: host, pinned, placement,
 	);
 });
 
-/** A paired machine's session: its dot and label, opening its conversation, which this computer relays; no menu, since pinning and the rest are that machine's. */
+/** A paired machine's session: its dot, label, and age, opening its conversation, which this computer relays; no menu, since pinning and the rest are that machine's. */
 export const RemoteHostRow = memo(function RemoteHostRow({ host, placement }: { host: RosterHost; placement: RowPlacement }) {
 	const { open: onOpen } = useDashboardActions();
-	const { view, label, status } = useHostFacts(host);
+	const { view, label, status, statusLine } = useHostFacts(host);
 	return (
 		<SidebarMenuItem>
-			<SessionButton view={view} label={label} badge={null} facts={null} dot={<StatusDot status={status} />} placement={placement} onOpen={onOpen} />
+			<SessionButton view={view} label={label} when={`${statusLine} · started ${age(host.startedAt)} ago`} badge={null} facts={null} workspace={null} dot={<StatusDot status={status} />} placement={placement} onOpen={onOpen} />
 		</SidebarMenuItem>
 	);
 });

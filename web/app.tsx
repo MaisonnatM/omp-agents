@@ -85,7 +85,7 @@ export function App() {
 	// The sidebar's workspace folders show the selected Workspace's projects and those of every Workspace; a session row's menu still offers each open project.
 	const rosterProjects = useMemo(() => projects.filter(project => inWorkspace(project, workspace)), [projects, workspace]);
 	const archived = useMemo<ReadonlySet<string>>(() => new Set(state.archived), [state.archived]);
-	const sessions = useSessionLists(scope, state.remoteHosts, state.pins, changePins, archived, rosterProjects);
+	const sessions = useSessionLists(scope, state.remoteHosts, state.pins, changePins, archived, rosterProjects, state.threads);
 	const routineSessionIdsRef = useRef<ReadonlySet<string>>(new Set());
 	const routineSessionIds = useMemo(() => (routineSessionIdsRef.current = routineSessionIdsOf(state.routines, routineSessionIdsRef.current)), [state.routines]);
 	const overlays = useOverlays();

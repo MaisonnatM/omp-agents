@@ -1,6 +1,6 @@
-/** What the page reads from the server's threads: each reply's threads, which its chip opens; the sidebar lists each thread as a conversation of its own. */
-import { conversationView, type RosterHost, type View } from "../src/shared/sessions";
-import type { ThreadSummary } from "../src/shared/threads";
+/** What the page reads from the server's threads: each reply's threads, and the sessions the sidebar lists under a reply rather than as rows. */
+import { conversationView, type PastSession, type RosterHost, type View } from "../src/shared/sessions";
+import type { ThreadLink, ThreadSummary } from "../src/shared/threads";
 
 /** A thread with the live session that runs it, `null` while none does. */
 export interface ShownThread extends ThreadSummary {
@@ -57,4 +57,16 @@ export function threadsByReply(threads: readonly ShownThread[], parentSessionId:
 		if (kept && sameThreads(kept, entry)) byReply.set(entryId, kept);
 	}
 	return byReply;
+}
+
+/**
+ * `hosts` and `past` without the threads whose parent session they list, since those show under the reply they started
+ * on. A thread whose parent session they do not list, ended and gone or in a hidden workspace, stays a row of its own.
+ */
+export function withoutThreads(hosts: RosterHost[], past: PastSession[], threads: readonly ThreadLink[]): { hosts: RosterHost[]; past: PastSession[] } {
+	if (threads.length === 0) return { hosts, past };
+	const listed = new Set([...hosts, ...past].map(row => row.sessionId));
+	const parentOf = new Map(threads.map(thread => [thread.sessionId, thread.parentSessionId]));
+	const own = (row: RosterHost | PastSession): boolean => !listed.has(parentOf.get(row.sessionId) ?? "");
+	return { hosts: hosts.filter(own), past: past.filter(own) };
 }

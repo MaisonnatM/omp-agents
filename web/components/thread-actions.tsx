@@ -1,4 +1,4 @@
-/** A reply's thread controls, named as ChatGPT names a branch: the button that starts a thread on it, and the chip under it that opens its threads, which the sidebar also lists. */
+/** A reply's thread controls: the button that starts a thread on it, and the chip under it that opens its threads. */
 import type { View } from "../../src/shared/sessions";
 import { Button } from "@/components/ui/button";
 import { QUICK_TOOLTIP_DELAY, Tooltip } from "@/components/ui/tooltip";
@@ -14,7 +14,7 @@ export function ThreadButton({ starting, disabled, onThread }: { starting: boole
 		<Button
 			variant="ghost"
 			size="icon-compact"
-			aria-label={starting ? "Starting a branch" : "Branch in new chat"}
+			aria-label={starting ? "Starting a thread" : "Reply in thread"}
 			aria-busy={starting || undefined}
 			disabled={disabled}
 			data-thread-start
@@ -23,14 +23,13 @@ export function ThreadButton({ starting, disabled, onThread }: { starting: boole
 			{starting ? <LoaderIcon className="animate-spin" /> : <BubbleIcon />}
 		</Button>
 	);
-	return <Tooltip content={starting ? "Starting a branch…" : "Branch in new chat"} disabled={disabled} delayDuration={QUICK_TOOLTIP_DELAY}>{button}</Tooltip>;
+	return <Tooltip content={starting ? "Starting a thread…" : "Reply in thread"} disabled={disabled} delayDuration={QUICK_TOOLTIP_DELAY}>{button}</Tooltip>;
 }
 
-/** What a reply's thread chip reads: "Branch · 2 replies · 5m ago", or "Branch" while its one thread has no reply yet. */
+/** What a reply's thread chip reads: "2 replies · 5m ago", or "Thread" while its one thread has no reply yet. */
 function threadLabel({ count, replies, lastActivityAt }: ReplyThreads, now: number): string {
-	const branches = count === 1 ? "Branch" : `${count} branches`;
-	if (replies === 0) return branches;
-	const label = `${branches} · ${replies} ${replies === 1 ? "reply" : "replies"}`;
+	if (replies === 0) return count === 1 ? "Thread" : `${count} threads`;
+	const label = `${replies} ${replies === 1 ? "reply" : "replies"}`;
 	return lastActivityAt === null ? label : `${label} · ${age(lastActivityAt, { compact: true, now })} ago`;
 }
 

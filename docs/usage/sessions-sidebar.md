@@ -25,7 +25,9 @@
   In the desktop app on macOS the row is the window's title bar: it starts after the window's buttons and drags the window.
 - The dot before each session shows when it waits on you.
   A working session shows a muted dot, which pulses unless your system reduces motion; blue means a finished turn you have not read, **ready for review**; amber means a question waits for an answer; a session you have read shows none.
-  Each row is one line with only its title, cut with … when too long, as in ChatGPT; it shows no tooltip, time, or workspace name, and its Board card says what a working session is doing now.
+  Each row is one line; while a session works, its tooltip and its Board card say what it is doing now: its latest step's stated intent, else the command, file, or search it runs.
+  A row shows no time, so its title gets the room; resting the pointer on a row for a second shows its tooltip: the full title, the Workspace's name, then how long ago a past one was last active, or a running one's state, such as **working for** how long its current turn has run, and how long ago it started.
+  Once the tooltip shows, moving to another row moves it there at once.
   The same dots show wherever a running session is named: on a pull request's sessions, in the command menu, and in a pull request's linked sessions.
   A folded workspace, and each workspace in the **Workspaces** menu, shows one dot for its most urgent session: amber before blue before the working dot; pointing at it says what it means.
   A session waiting on its subagents shows no dot, even when its turn has ended, and its row's tooltip says **waiting on subagents**.
@@ -34,10 +36,11 @@
   One waiting on the checks of the pull requests it watches stays in the conversations list like any other.
   Once every one of those pull requests passes, or has no checks, it shows the blue dot, since a passing check wakes no session; a failing one wakes it, so its row goes back to working.
 - The conversations list holds every workspace's conversations in one flat list, as ChatGPT's and Claude's does, or one workspace's, last active first: sending a message, or a reply arriving, moves a conversation to the top.
-  More rows load as you scroll near its end.
+  The first 50 show, and **Show 50 more** at its end adds the next ones.
   The filter above the list, **All workspaces** at first, lists each workspace, as Codex's and Claude Code's do; pick one to list only its conversations, and **All workspaces** to list them all again.
   It shows while there are two workspaces or more, and the app keeps the choice.
-  Rows name no workspace; a row without a title reads **New conversation**.
+  While it lists every workspace, a row with a title names its workspace, the last segment of the workspace's directory, small and muted after the title; while it lists one, rows name none.
+  A row without a title shows its directory's name as its label, and the workspace's name only when it runs in a linked worktree, whose name is not its workspace's.
   A workspace is a repository's main checkout, or a directory outside git: a session in a linked git worktree, such as `~/code/yampa-review-triage-3935ff7b`, counts in its repository's workspace, `~/code/yampa`, and still runs in its worktree.
   A session whose worktree was removed counts in the repository whose main checkout's path, followed by `-`, starts its directory, such as `~/code/yampa-wt/fix` in `~/code/yampa`, else in the only repository whose main checkout has its directory's name, such as Codex's `~/.codex/worktrees/f5e7/yampa`.
   To start a conversation in another workspace, pick it in the composer's directory picker.
@@ -64,11 +67,11 @@
 - A live session whose subagents still run while its main agent's turn has ended, or sits only in a `wait` or `task` call waiting on them, counts as waiting on subagents until its turn ends with no subagent running, its main agent runs another tool or asks a question, or its last subagent finishes while its turn still runs.
   Thinking or writing between two `wait` calls keeps it waiting.
   A session whose server started watching it in the middle of a `wait` call counts as running until its main agent's next tool call.
-- Each computer added in **Settings › Machines** lists its live sessions under its row there, newest started first, and **Machines** in **More** opens that page while a computer is paired.
+- Each computer added in **Settings › Machines** gets its own folder after the conversations list, named after it, with its live sessions newest started first.
   Its rows show their dot, title, what they are doing, and their age; click one to open its conversation, where you can send prompts, answer questions, and stop it. They have no menu, and forks, threads, dictation, scheduled sends, and file links stay on their own computer.
-  While the computer is offline it keeps the sessions last heard, dimmed, and says **Last seen** and how long ago; while it needs an update it shows no session.
-- Archived conversations leave the sidebar for **Settings › Archived conversations**, as in ChatGPT, where each has **Open**, **Unarchive**, and **Delete**; **Archive all** archives every listed conversation but the pinned ones, and **Delete all archived** deletes them, each after a second click. The command menu still finds them.
-- Click a folder, or the **Pinned** label, to fold or unfold its rows.
+  While the computer is offline its folder keeps the sessions last heard, dimmed, and its label says **Last seen** and how long ago; while it needs an update it shows no session.
+  The search field hides these folders.
+- Click a folder, or the **Pinned** or **Archived** label, to fold or unfold its rows.
   The app keeps each one's choice across workspaces, navigation, and reloads, even while it has no rows.
 - A row's menu, on right-click or its **⋯**, offers **Open**, **Open in split**, **Rename**, which edits the title in the row (Enter saves, Esc cancels), **Pin**, **Mark as unread** on a finished turn, **Archive**, and **Delete**, which asks once more and then stops the conversation's omp and deletes its session file; **More** holds its pull requests, **Workspace settings**, **Copy path**, and **Copy session ID**.
   A conversation without a title yet shows **New conversation**.
