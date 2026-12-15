@@ -1,6 +1,6 @@
-/** The left sidebar's roster: the pinned conversations, the projects, then every workspace's conversations in one list under how long ago each was last active, with the search field Cmd+Shift+F opens. */
-import { IconArchive, IconPencil, IconArrowsRepeat, IconCalendarClock, IconChevronDownSmall, IconFlag1, IconPin } from "central-icons";
-import { Fragment, type ReactNode, useContext, useMemo, useState } from "react";
+/** The left sidebar's roster: the pinned conversations, the projects, then every workspace's conversations in one flat list, last active first, with the search field Cmd+Shift+F opens. */
+import { IconArchive, IconPencil, IconArrowsRepeat, IconChevronDownSmall, IconFlag1, IconPin } from "central-icons";
+import { type ReactNode, useContext, useMemo, useState } from "react";
 import { awaitsScheduled, type EndCause, type PastSession, type RosterHost, stopOf, type View } from "../../src/shared/sessions";
 import { SidebarGroup, SidebarGroupLabel, SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "@/components/ui/sidebar";
 import { Badge } from "@/components/ui/badge";
@@ -12,7 +12,7 @@ import type { ProjectPilot } from "../../src/shared/projects";
 import { type Workspace, workspaceName } from "../../src/shared/workspaces";
 import { Select, SelectContent, SelectItem, SelectTrigger } from "@/components/ui/select";
 import { age, sessionsWaiting } from "../labels";
-import { dateSections, type MachineGroup, type ProjectGroup, projectRows, recentRows, rowPlacement, type SidebarSessions } from "../sessions";
+import { type MachineGroup, type ProjectGroup, projectRows, recentRows, rowPlacement, type SidebarSessions } from "../sessions";
 import { useShortcuts } from "../shortcuts";
 import { useStoredKeys } from "../stored-state";
 import { CountPill } from "./count-pill";
@@ -305,13 +305,12 @@ function PinnedGroup({ pinned, open, showWorkspace, onTogglePin }: PinnedGroupPr
 
 /**
  * The roster: the Workspace filter, the pinned conversations, the projects, then Recents, the filter's conversations in one
- * list under how long ago each was last active, those omp runs first, newest started first so a row stays put while its
- * status changes. With all workspaces shown, each row names its workspace.
+ * flat list, last active first whether omp runs them or not, those waiting on a scheduled check included. With all
+ * workspaces shown, each row names its workspace.
  */
 export function Roster({ lists, projects, pinnedIds, live, machines, archived, query, onQuery, onTogglePin, open, projectOpen, routineSessionIds, workspaces, workspace, onWorkspace }: RosterProps) {
 	const showWorkspace = workspace === null;
 	const [seen] = useSeenProjects();
-	const now = useMinute();
 	const [collapsed, toggleGroup] = useStoredKeys(COLLAPSED_GROUPS_KEY);
 	/** How many conversations Recents shows, past the first page. */
 	const [shown, setShown] = useState(RECENTS_PAGE);
@@ -334,9 +333,9 @@ export function Roster({ lists, projects, pinnedIds, live, machines, archived, q
 	const { pinned } = lists;
 	const routinePast = useMemo(() => lists.past.filter(session => routineSessionIds.has(session.sessionId) && !(session.ended && REVIEWED_ENDS[session.ended])), [lists, routineSessionIds]);
 	const routineHosts = live.filter(host => routineSessionIds.has(host.sessionId) && stopOf(host) !== null);
-	const waitingHosts = live.filter(awaitsScheduled);
+	// A routine's session waiting on a scheduled check shows no stop under Routines, so it stays in Recents.
 	const recents = useMemo(
-		() => recentRows(live.filter(host => !routineSessionIds.has(host.sessionId)), lists.past.filter(session => !routineSessionIds.has(session.sessionId))),
+		() => recentRows(live.filter(host => !routineSessionIds.has(host.sessionId) || awaitsScheduled(host)), lists.past.filter(session => !routineSessionIds.has(session.sessionId))),
 		[live, lists, routineSessionIds],
 	);
 	/** The search field narrows the lists, so a project left empty hides rather than showing no sessions. */
@@ -366,7 +365,7 @@ export function Roster({ lists, projects, pinnedIds, live, machines, archived, q
 	);
 	const routineCount = routineHosts.length + routinePast.length;
 	const nothing =
-		pinned.hosts.length + pinned.past.length === 0 && shownProjects.length === 0 && recents.length === 0 && routineCount === 0 && waitingHosts.length === 0 && archived.length === 0;
+		pinned.hosts.length + pinned.past.length === 0 && shownProjects.length === 0 && recents.length === 0 && routineCount === 0 && archived.length === 0;
 	// Archived starts folded, so its key marks it open rather than collapsed; a search opens it.
 	const archivedOpen = filtering || collapsed.has("archived:open");
 	const hidden = recents.length - shown;
@@ -390,26 +389,7 @@ export function Roster({ lists, projects, pinnedIds, live, machines, archived, q
 				{filtering && nothing && <p className="px-2 py-2 text-xs text-muted-foreground">{`No conversations match “${query.trim()}”`}</p>}
 				{recents.length > 0 && (
 					<SidebarMenu aria-label="Recent conversations" className="gap-px">
-						{dateSections(recents.slice(0, shown), now).map(({ section, rows }) => {
-							const key = `date:${section}`;
-							const sectionOpen = !collapsed.has(key);
-							return (
-								<Fragment key={section}>
-									<li className="px-2 pt-4 pb-1 first-of-type:pt-1">
-										<button
-											type="button"
-											aria-expanded={sectionOpen}
-											onClick={() => toggleGroup(key)}
-											className="group/date flex items-center gap-1 rounded-sm text-xs font-medium text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-sidebar-ring"
-										>
-											{section}
-											<IconChevronDownSmall aria-hidden className={cn("size-3.5", sectionOpen ? "invisible group-hover/date:visible group-focus-visible/date:visible" : "-rotate-90")} />
-										</button>
-									</li>
-									{sectionOpen && rows.map(row => ("instanceId" in row ? hostRow(row, false) : pastRow(row, false)))}
-								</Fragment>
-							);
-						})}
+						{recents.slice(0, shown).map(row => ("instanceId" in row ? hostRow(row, false) : pastRow(row, false)))}
 						{hidden > 0 && (
 							<SidebarMenuItem>
 								<SidebarMenuButton className="text-muted-foreground" onClick={() => setShown(count => count + RECENTS_PAGE)}>
@@ -434,17 +414,6 @@ export function Roster({ lists, projects, pinnedIds, live, machines, archived, q
 					<SidebarMenu aria-label="Routine omp sessions" className="gap-px">
 						{routineHosts.map(host => hostRow(host, false))}
 						{routinePast.map(session => pastRow(session, false))}
-					</SidebarMenu>
-				</SidebarGroup>
-			)}
-			{waitingHosts.length > 0 && (
-				<SidebarGroup collapsible open={!collapsed.has("waiting")} onOpenChange={() => toggleGroup("waiting")}>
-					<SidebarGroupLabel icon={IconCalendarClock}>
-						Waiting
-						<span className="tabular-nums text-muted-foreground/70">{waitingHosts.length}</span>
-					</SidebarGroupLabel>
-					<SidebarMenu aria-label="Waiting omp sessions" className="gap-px">
-						{waitingHosts.map(host => hostRow(host, false))}
 					</SidebarMenu>
 				</SidebarGroup>
 			)}

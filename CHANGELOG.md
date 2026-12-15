@@ -4,6 +4,9 @@ Each update to omp-agents adds a few lines here, newest first, in everyday words
 The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-12-15
+- The sidebar now works like ChatGPT's: one flat list, newest activity first, so a conversation you write in moves to the top; the Today, Yesterday and older headers and the separate Waiting section are gone.
+- A conversation's menu now offers Rename right in the row, Mark as unread, and Delete, which asks once more before deleting it for good; copying its path or ID moved under More.
+- A conversation without a title yet now reads New conversation instead of its folder's name.
 - Archived conversations now have their own Archived section at the bottom of the sidebar, folded at first; a search looks through it too.
 - Long sessions open a little faster again: the open work and thought blocks in a conversation no longer slow its first display.
 - Long sessions open faster: a session with a lot of history now shows and settles in about two thirds of the time it took.

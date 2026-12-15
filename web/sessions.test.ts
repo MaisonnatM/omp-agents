@@ -1,9 +1,9 @@
 import { fromPartial } from "@total-typescript/shoehorn";
 import { describe, expect, test } from "bun:test";
-import type { CheckState } from "../src/shared/github";
+import type { CheckState, PullRequest } from "../src/shared/github";
 import type { AgentRow, AgentStatus, HostStatus, PastSession, RosterHost, ScheduledCheck, UnreadTurn, View } from "../src/shared/sessions";
 import type { Project } from "../src/shared/projects";
-import { dateSections, defaultCwd, discoverableSessions, latestSession, listedViews, listWorkspaces, machineGroups, projectGroups, rowPlacement, searchSessions, sidebarSessions, liveRows, waitingCount, workspaceSession, workspaceSwitch } from "./sessions";
+import { defaultCwd, discoverableSessions, latestSession, listedViews, listWorkspaces, machineGroups, projectGroups, recentRows, rowPlacement, searchSessions, sidebarSessions, liveRows, waitingCount, workspaceSession, workspaceSwitch } from "./sessions";
 
 const host = (sessionId: string, cwd: string) => fromPartial<RosterHost>({ instanceId: `i-${sessionId}`, sessionId, cwd, agents: [], turnWaits: false, scheduledCheck: null });
 const subagents = (...statuses: AgentStatus[]): AgentRow[] => statuses.map(status => fromPartial<AgentRow>({ status }));
@@ -226,32 +226,32 @@ describe("sidebarSessions", () => {
 		expect(rows(["working", "idle", "working"])).toEqual(["new", "mid", "old"]);
 	});
 
-	test("the previous and next session keys walk pinned rows first, then Recents, those omp runs before the others", () => {
-		const delegating = fromPartial<RosterHost>({ ...host("h9", "~/a"), status: "idle", agents: subagents("running") });
-		const live = [delegating, { ...host("h0", "~/a"), status: "idle" as const }, ...hosts];
-		const lists = sidebarSessions(live, sessions, "~/a", new Set(["h2", "p3"]));
-		expect(listedViews(lists, [], liveRows(lists))).toEqual([
-			{ sessionId: "h2", agentId: null },
-			{ sessionId: "p3", agentId: null },
-			{ sessionId: "h0", agentId: null },
-			{ sessionId: "h1", agentId: null },
-			{ sessionId: "h9", agentId: null },
-			{ sessionId: "p2", agentId: null },
-			{ sessionId: "p1", agentId: null },
-		]);
+	const active = (row: RosterHost, lastActivityAt: number, status: HostStatus = "idle", scheduledCheck: ScheduledCheck | null = null) => ({ ...row, lastActivityAt, status, scheduledCheck });
+	const saved = (row: PastSession, modifiedAt: number) => ({ ...row, modifiedAt });
+
+	test("the previous and next session keys walk pinned rows first, then Recents, last active first whether omp runs them or not", () => {
+		const delegating = { ...active(host("h9", "~/a"), 50), agents: subagents("running") };
+		const live = [delegating, active(host("h0", "~/a"), 10), active(host("h1", "~/a"), 30, "working"), active(host("h2", "~/a"), 90)];
+		const lists = sidebarSessions(live, [saved(sessions[0]!, 40), saved(sessions[1]!, 5), saved(sessions[2]!, 60)], "~/a", new Set(["h2", "p3"]));
+		expect(ids(listedViews(lists, [], liveRows(lists)))).toEqual(["h2", "p3", "h9", "p1", "h1", "h0", "p2"]);
 	});
 
-	test("Recents lists every workspace's conversations in one list, those omp runs first, however its omp stopped", () => {
-		const live = [{ ...host("h1", "~/b"), status: "idle" as const }, { ...host("h2", "~/c"), status: "working" as const }];
-		const discarded = { sessionId: "d1", cwd: "~/a", cwdDisplay: "~/a", interrupted: false, ended: "discard" } as PastSession;
-		const lists = sidebarSessions(live, [past("p1", "~/a", true), discarded, past("p2", "~/a", false)], null, none);
-		expect(listedViews(lists, [], liveRows(lists))).toEqual([
-			{ sessionId: "h1", agentId: null },
-			{ sessionId: "h2", agentId: null },
-			{ sessionId: "p2", agentId: null },
-			{ sessionId: "p1", agentId: null },
-			{ sessionId: "d1", agentId: null },
-		]);
+	test("Recents is one flat list of every workspace's conversations by last activity: a live one last active long ago sorts below a past one active since", () => {
+		const live = [active(host("h1", "~/b"), 100), active(host("h2", "~/c"), 300, "working")];
+		const discarded = { sessionId: "d1", cwd: "~/a", cwdDisplay: "~/a", interrupted: false, ended: "discard", modifiedAt: 50 } as PastSession;
+		const lists = sidebarSessions(live, [saved(past("p1", "~/a", true), 400), discarded, saved(past("p2", "~/a", false), 200)], null, none);
+		const recents = recentRows(liveRows(lists), lists.past);
+		expect(ids(recents)).toEqual(["p1", "h2", "p2", "h1", "d1"]);
+		expect(ids(listedViews(lists, [], liveRows(lists)))).toEqual(ids(recents));
+	});
+
+	test("a conversation waiting on a scheduled send or on CI lists in Recents by its last activity, not in a section of its own", () => {
+		const prs = { kind: "pull-request" as const, prs: [{ pr: fromPartial<PullRequest>({ number: 1 }), checks: "pending" as const }] };
+		const live = [active(host("ci", "~/a"), 300, "idle", prs), active(host("send", "~/a"), 100, "idle", { kind: "send", at: 9_000 }), active(host("h1", "~/a"), 200)];
+		const lists = sidebarSessions(live, [saved(past("p1", "~/a", false), 150)], null, none);
+		expect(ids(lists.awaitingWork)).toEqual(["send", "ci"]);
+		expect(ids(recentRows(liveRows(lists), lists.past))).toEqual(["ci", "h1", "p1", "send"]);
+		expect(ids(listedViews(lists, [], liveRows(lists)))).toEqual(["ci", "h1", "p1", "send"]);
 	});
 
 	test("a session in a project leaves Pinned and Recents for its project's folder, across workspaces, and its rows walk first", () => {
@@ -297,29 +297,6 @@ describe("sidebarSessions", () => {
 		const saved = [{ ...past("p1", "~/a", false), title: "Fix billing" }, { ...past("p2", "~/a", false), title: "Fix login" }];
 		const lists = searchSessions(sidebarSessions([], saved, null, none), "stripe webhook", new Set(["p1"]));
 		expect(ids(lists.past)).toEqual(["p1"]);
-	});
-});
-
-describe("dateSections", () => {
-	const now = new Date(2026, 11, 15, 10).getTime();
-	const at = (month: number, day: number, hour = 12) => ({ ...past(`${month}-${day}-${hour}`, "~/a", false), modifiedAt: new Date(2026, month, day, hour).getTime() }) as PastSession;
-	const sections = (rows: (RosterHost | PastSession)[]) => dateSections(rows, now).map(({ section, rows: dated }) => [section, ids(dated)]);
-
-	test("heads each run of rows with how many calendar days ago it was last active", () => {
-		const rows = [at(11, 15, 0), at(11, 14, 23), at(11, 14, 0), at(11, 8, 0), at(11, 7, 23), at(10, 1)];
-		expect(sections(rows)).toEqual([
-			["Today", ["11-15-0"]],
-			["Yesterday", ["11-14-23", "11-14-0"]],
-			["Previous 7 days", ["11-8-0"]],
-			["Older", ["11-7-23", "10-1-12"]],
-		]);
-	});
-
-	test("a conversation omp runs is active today, whenever it started", () => {
-		expect(sections([{ ...host("h1", "~/a"), startedAt: 0 }, at(11, 15, 9), at(11, 1)])).toEqual([
-			["Today", ["h1", "11-15-9"]],
-			["Older", ["11-1-12"]],
-		]);
 	});
 });
 

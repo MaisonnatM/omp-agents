@@ -34,7 +34,7 @@ import { isPhonePage } from "../../api";
 import { DASHBOARD_UPDATE_URL, updateDashboard } from "../../dashboard-update";
 import { desktopOnlySection, hashForSettings, type OpenMode, SETTINGS_GROUP_LABEL, SETTINGS_SECTIONS } from "../../routing";
 import { revealMessage } from "../../message-reveal";
-import { sessionActions, type SessionEntry } from "../../session-actions";
+import { paletteGroups, sessionActions, type SessionEntry } from "../../session-actions";
 import { workspaceCwd } from "../../sessions";
 import { pressesChord, registeredHandlers, type ShortcutId, shortcutLabels } from "../../shortcuts";
 import { useStoredState } from "../../stored-state";
@@ -113,7 +113,7 @@ const SETTINGS_ITEMS: readonly PaletteItem[] = SETTINGS_SECTIONS.filter(({ value
 function OpenCommandPalette({ state, dispatch, hosts, past, workspaces, workspace, onOpenSession, onPickWorkspace, pinned, onTogglePin, unavailable }: CommandPaletteProps & { state: PaletteState }) {
 	// What the page's shortcuts run as the palette opens; each with a command title lists as a command.
 	const [handlers] = useState(registeredHandlers);
-	const { end, changeArchived, workspaceSettings } = useDashboardActions();
+	const { end, changeArchived, workspaceSettings, send } = useDashboardActions();
 	const { ending, archived, pullRequestsScope } = useDashboardStatus();
 	const [frecency, setFrecency] = useStoredState(FRECENCY_KEY, decodeFrecency, JSON.stringify);
 	const inputRef = useRef<HTMLInputElement>(null);
@@ -133,17 +133,22 @@ function OpenCommandPalette({ state, dispatch, hosts, past, workspaces, workspac
 		const sessionItem = (entry: SessionEntry): PaletteItem => {
 			const row = entry.kind === "live" ? entry.host : entry.session;
 			const cwd = workspaceCwd(row);
-			const actions = sessionActions(entry, {
-				onScreen: false,
-				pinned: pinned.has(row.sessionId),
-				archived: archived.has(row.sessionId),
-				ending: entry.kind === "live" && ending.has(entry.host.instanceId),
-				open: (picked, mode) => onOpenSession(picked, cwd, mode),
-				togglePin: onTogglePin,
-				changeArchived,
-				end,
-				workspaceSettings: workspaceSettings(cwd),
-			});
+			const actions = paletteGroups(
+				sessionActions(entry, {
+					onScreen: false,
+					pinned: pinned.has(row.sessionId),
+					archived: archived.has(row.sessionId),
+					ending: entry.kind === "live" && ending.has(entry.host.instanceId),
+					open: (picked, mode) => onOpenSession(picked, cwd, mode),
+					rename: null,
+					togglePin: onTogglePin,
+					markUnread: instanceId => send({ t: "mark-unread", instanceId }),
+					changeArchived,
+					end,
+					deleteSession: null,
+					workspaceSettings: workspaceSettings(cwd),
+				}),
+			);
 			const keywords = row.pullRequests.map(pr => `${pr.repo}#${pr.number}`);
 			return entry.kind === "live"
 				? {

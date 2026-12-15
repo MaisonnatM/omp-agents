@@ -201,37 +201,12 @@ export function latestSession(lists: SidebarSessions): View | null {
 /** The live conversations `lists` holds outside Pinned, from every workspace, newest started first, never by status, so a turn that starts or ends leaves its row, and the ⌥1–9 and j/k targets, in place. */
 export const liveRows = (lists: SidebarSessions): RosterHost[] => liveHosts(lists).toSorted(newestFirst);
 
-/** The sidebar's Recents in its order: the conversations omp runs of `live`, then the others, last active first. Those waiting on a scheduled check list under Waiting instead. */
-export const recentRows = (live: readonly RosterHost[], past: readonly PastSession[]): (RosterHost | PastSession)[] => [...live.filter(host => !awaitsScheduled(host)), ...past];
+/** When a conversation last had a prompt or a reply, whether omp runs it or not. */
+const lastActiveAt = (row: RosterHost | PastSession): number => ("instanceId" in row ? row.lastActivityAt : row.modifiedAt);
 
-/** How long ago a conversation was last active, which heads its row in a workspace folder. */
-export type DateSection = "Today" | "Yesterday" | "Previous 7 days" | "Older";
-
-/** Midnight `days` calendar days before the day of `now`, in local time. */
-function dayStart(now: number, days: number): number {
-	const day = new Date(now);
-	day.setHours(0, 0, 0, 0);
-	day.setDate(day.getDate() - days);
-	return day.getTime();
-}
-
-/** `rows` cut into runs under their {@link DateSection}, in their order: a conversation omp runs is active today, any other is as old as its last activity. */
-export function dateSections<Row extends RosterHost | PastSession>(rows: readonly Row[], now: number): { section: DateSection; rows: Row[] }[] {
-	const sectionOf = (row: Row): DateSection => {
-		if ("instanceId" in row) return "Today";
-		if (row.modifiedAt >= dayStart(now, 0)) return "Today";
-		if (row.modifiedAt >= dayStart(now, 1)) return "Yesterday";
-		return row.modifiedAt >= dayStart(now, 7) ? "Previous 7 days" : "Older";
-	};
-	const sections: { section: DateSection; rows: Row[] }[] = [];
-	for (const row of rows) {
-		const section = sectionOf(row);
-		const last = sections.at(-1);
-		if (last?.section === section) last.rows.push(row);
-		else sections.push({ section, rows: [row] });
-	}
-	return sections;
-}
+/** The sidebar's Recents in its order: the conversations of `live` and `past` in one list, last active first, so the one you just messaged goes to the top. */
+export const recentRows = (live: readonly RosterHost[], past: readonly PastSession[]): (RosterHost | PastSession)[] =>
+	[...live, ...past].sort((a, b) => lastActiveAt(b) - lastActiveAt(a) || b.sessionId.localeCompare(a.sessionId));
 
 /** One project of the roster: its conversations the sidebar lists, wherever they ran. */
 export interface ProjectGroup {
@@ -283,9 +258,9 @@ export function projectRows({ project, hosts, past }: ProjectGroup): (RosterHost
 	return pilot <= 0 ? rows : [rows[pilot]!, ...rows.slice(0, pilot), ...rows.slice(pilot + 1)];
 }
 
-/** Every row of the sessions tab in its order, which the previous and next session keys walk: each project's, pinned, then Recents, then the root Waiting section's. `live` is {@link liveRows} of `lists`. */
+/** Every row of the sessions tab in its order, which the previous and next session keys walk: each project's, pinned, then Recents. `live` is {@link liveRows} of `lists`. */
 export function listedViews(lists: SidebarSessions, projects: readonly ProjectGroup[], live: readonly RosterHost[]): View[] {
 	const { pinned } = lists;
 	const view = (row: RosterHost | PastSession): View => conversationView(row.sessionId);
-	return [...projects.flatMap(group => projectRows(group)), ...pinned.hosts, ...pinned.past, ...recentRows(live, lists.past), ...live.filter(awaitsScheduled)].map(view);
+	return [...projects.flatMap(group => projectRows(group)), ...pinned.hosts, ...pinned.past, ...recentRows(live, lists.past)].map(view);
 }
