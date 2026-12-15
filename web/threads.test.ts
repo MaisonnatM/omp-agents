@@ -1,7 +1,7 @@
 import { fromPartial } from "@total-typescript/shoehorn";
 import { describe, expect, test } from "bun:test";
-import type { PastSession, RosterHost } from "../src/shared/sessions";
-import { type ShownThread, shownThreads, threadsByReply, withoutThreads } from "./threads";
+import type { RosterHost } from "../src/shared/sessions";
+import { type ShownThread, shownThreads, threadsByReply } from "./threads";
 
 const thread = (sessionId: string, parentSessionId: string, anchorEntryId: string, replies: number, lastActivityAt: number | null, instanceId: string | null = null): ShownThread => ({
 	sessionId,
@@ -47,21 +47,5 @@ describe("threadsByReply", () => {
 		const after = threadsByReply(threads.with(2, thread("t3", "p", "a2", 1, 300, "i3")), "p", before);
 		expect(after.get("a1")).toBe(before.get("a1")!);
 		expect(after.get("a2")).toEqual({ count: 1, replies: 1, lastActivityAt: 300, open: { sessionId: "t3", agentId: null } });
-	});
-});
-
-describe("withoutThreads", () => {
-	const host = (sessionId: string) => fromPartial<RosterHost>({ sessionId });
-	const past = (sessionId: string) => fromPartial<PastSession>({ sessionId });
-	const links = [thread("live-thread", "parent", "a1", 0, null), thread("past-thread", "parent", "a2", 1, null), thread("orphan", "gone", "a1", 1, null)];
-
-	test("a thread whose parent is listed leaves the rows, live or past, and one whose parent is not stays", () => {
-		const rows = withoutThreads([host("parent"), host("live-thread"), host("orphan")], [past("past-thread"), past("other")], links);
-		expect(rows.hosts.map(row => row.sessionId)).toEqual(["parent", "orphan"]);
-		expect(rows.past.map(row => row.sessionId)).toEqual(["other"]);
-	});
-
-	test("a running thread whose parent ended lists under it, not as a row", () => {
-		expect(withoutThreads([host("live-thread")], [past("parent")], links).hosts).toEqual([]);
 	});
 });
