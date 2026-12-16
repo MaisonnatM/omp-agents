@@ -146,8 +146,8 @@ export const listPrice: Pricer = (provider, model, { input, output, cacheRead, c
 	return catalog.calculateCost(known, { input, output, cacheRead, cacheWrite, totalTokens: input + output + cacheRead + cacheWrite, cttl, cost }, timestamp).total;
 };
 
-// Anthropic refuses a spent API key with a 400 (or an in-stream error) that says so, which stock omp misses;
-// patches/omp-19.4.8-credit-balance-fallback.patch adds the phrase to omp, so this goes once omp ships it.
+// Anthropic refuses a spent API key with a 400 (or an in-stream error) that says so; omp 19.7.0's own
+// CREDITS_EXHAUSTED_PATTERN matches it too, but the stats database keeps only the error text, so it is read here.
 const CREDIT_BALANCE_TOO_LOW = /\bcredit balance is too low\b/i;
 
 // A billing cap is one waiting never clears, so Cursor's plan window, whose usage limits reset with the monthly cycle,
