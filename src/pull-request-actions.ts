@@ -7,13 +7,20 @@ import { REVIEW_DRAFT_TOOL } from "./shared/review-drafts";
 
 export type PullRequestActionId = "fix-ci-and-conflicts" | "fix-ci" | "resolve-conflicts" | "address-comments" | "ship" | "babysit" | "review" | "thermonuclear-review";
 
+/** A failing check of a pull request that also fails on `pullRequests` open pull requests of its repository, so it most likely broke on the default branch. */
+export interface SharedCheck {
+	name: string;
+	pullRequests: number;
+}
+
 /** An action that starts a session on a `Subject`, such as a pull request. */
 export interface QuickAction<Subject> {
 	label: string;
 	/** One sentence, for the tooltip and the menu. */
 	description: string;
 	applies: (subject: Subject) => boolean;
-	prompt: (subject: Subject) => string;
+	/** `shared`: the subject's failing checks red on the default branch too, which a Fix CI session leaves alone. */
+	prompt: (subject: Subject, shared?: readonly SharedCheck[]) => string;
 	/** The branch its session starts on, in that branch's worktree, `null` to start in the workspace as it is. */
 	branch: (subject: Subject) => string | null;
 	/** The prompt goes to the session that already owns the pull request, resuming it if it ended, and starts a new one only when none does. */
@@ -35,6 +42,21 @@ const baseOf = (pr: PullRequestSummary): string => (pr.stackedOn ? `\`${pr.stack
 
 /** The commands that list the failing checks of `pr` and print their logs. */
 const checkLogs = (pr: PullRequestSummary): string => `(\`gh pr checks ${pr.number} -R ${pr.owner}/${pr.repo}\`, \`gh run view <run> --log-failed\`)`;
+
+/**
+ * What a Fix CI prompt says of the failing checks of `pr` that also fail on many open pull requests of its repository:
+ * they broke on the default branch, so the session neither fixes nor reruns them, and changes nothing when no other check fails.
+ */
+function leaveShared(pr: PullRequestSummary, shared: readonly SharedCheck[]): string {
+	if (shared.length === 0) return "";
+	const one = shared.length === 1;
+	const names = shared.map(check => `\`${check.name}\` (red on ${check.pullRequests} open PRs)`).join(", ");
+	const only = (pr.failingChecks ?? []).every(check => shared.some(red => red.name === check));
+	const rest = only
+		? " Every failing check of this PR is one of those, so change no code: say so in your final reply and end."
+		: ` Fix only the other failing ${(pr.failingChecks?.length ?? 0) - shared.length === 1 ? "check" : "checks"}.`;
+	return ` Leave ${one ? "this check" : "these checks"} alone: ${names}. ${one ? "It fails" : "They fail"} on many open pull requests of this repository at once, so ${one ? "it" : "they"} most likely broke on the default branch, not here, and a session on the default branch fixes ${one ? "it" : "them"}: do not change code for ${one ? "it" : "them"} and do not rerun ${one ? "it" : "them"}.${rest}`;
+}
 
 /** Where every prompt of an action that changes the PR's branch says the session works: a new one starts in the worktree the dashboard checked out, an owner reached keeps its own. */
 const ON_BRANCH = "Work in a git worktree on the PR's branch: a new session runs in the one the dashboard checked out for it, and a session that already worked on this PR keeps its own.";
@@ -70,8 +92,8 @@ export const PULL_REQUEST_ACTIONS: Record<PullRequestActionId, QuickAction<PullR
 		label: "Fix CI and conflicts",
 		description: "Have the session that owns the pull request, else a new one, rebase the branch, resolve its merge conflicts, then fix the failing checks",
 		applies: pr => ownOpen(pr) && pr.conflicts && pr.checks === "failing",
-		prompt: pr =>
-			`${pullRequestContext(pr)} It has merge conflicts with its base branch (${baseOf(pr)}) and the checks on its latest commit fail. ${ON_BRANCH} ${shipWork(pr, "rebase", "fix_ci")} First rebase it onto the latest base and resolve every conflict keeping the intent of both sides. ${CONFLICT_STEPS} Then find the failing checks and read their logs ${checkLogs(pr)}. Fix the root cause of each failure that still applies after the rebase, and rerun a failure that is flaky or unrelated to this pull request instead of changing code, saying so. Run the project's checks, then push the branch with \`--force-with-lease\`. ${DECIDE_ALONE} ${END_WHEN_DONE}`,
+		prompt: (pr, shared = []) =>
+			`${pullRequestContext(pr)} It has merge conflicts with its base branch (${baseOf(pr)}) and the checks on its latest commit fail.${leaveShared(pr, shared)} ${ON_BRANCH} ${shipWork(pr, "rebase", "fix_ci")} First rebase it onto the latest base and resolve every conflict keeping the intent of both sides. ${CONFLICT_STEPS} Then find the failing checks and read their logs ${checkLogs(pr)}. Fix the root cause of each failure that still applies after the rebase, and rerun a failure that is flaky or unrelated to this pull request instead of changing code, saying so. Run the project's checks, then push the branch with \`--force-with-lease\`. ${DECIDE_ALONE} ${END_WHEN_DONE}`,
 		branch: pr => pr.head,
 		reachesOwner: true,
 		repair: true,
@@ -80,8 +102,8 @@ export const PULL_REQUEST_ACTIONS: Record<PullRequestActionId, QuickAction<PullR
 		label: "Fix CI",
 		description: "Have the session that owns the pull request, else a new one, fix the failing checks",
 		applies: pr => ownOpen(pr) && pr.checks === "failing",
-		prompt: pr =>
-			`${pullRequestContext(pr)} The checks on its latest commit fail. ${ON_BRANCH} ${shipWork(pr, "fix_ci")} Find the failing checks and read their logs ${checkLogs(pr)}. Fix the root cause, run the failing checks locally when you can, then commit and push to the PR's branch. If a failure is flaky or unrelated to this pull request, rerun it instead of changing code, and say so. ${DECIDE_ALONE} ${END_WHEN_DONE}`,
+		prompt: (pr, shared = []) =>
+			`${pullRequestContext(pr)} The checks on its latest commit fail.${leaveShared(pr, shared)} ${ON_BRANCH} ${shipWork(pr, "fix_ci")} Find the failing checks and read their logs ${checkLogs(pr)}. Fix the root cause, run the failing checks locally when you can, then commit and push to the PR's branch. If a failure is flaky or unrelated to this pull request, rerun it instead of changing code, and say so. ${DECIDE_ALONE} ${END_WHEN_DONE}`,
 		branch: pr => pr.head,
 		reachesOwner: true,
 		repair: true,

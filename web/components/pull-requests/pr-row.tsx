@@ -28,6 +28,8 @@ import { StatusDot, statusLabel } from "../status-dot";
 import { Avatar, IconTip, Reviewers } from "./avatars";
 import { MergePopover, queuedMergeText, useMergeTarget } from "./merge-popover";
 import { awaitsApproval, queuedMergeOf } from "../../../src/shared/merge-queue";
+import { fixCiReason, onlySharedFailures } from "../../shared-red-checks";
+import { useSharedChecks } from "./shared-red-checks";
 import { errorText } from "../../../src/json";
 import { Spinner } from "../spinner";
 import { toasts } from "../toaster";
@@ -251,6 +253,9 @@ function NoSession() {
 	);
 }
 
+/** Checks that fail only where the default branch fails them too: nothing of this pull request's own, so no colour. */
+const SHARED_CHECKS_ICON: [IconComponent, string, string] = [IconCircleX, "text-muted-foreground", "Checks fail only on checks red on many pull requests, likely broken on the default branch"];
+
 /** Passing and running checks need nothing of you, so only failing ones take a colour. */
 const CHECKS_ICON: Record<PullRequestSummary["checks"], [IconComponent, string, string] | null> = {
 	passing: [IconCircleCheck, "text-muted-foreground", "Checks pass"],
@@ -259,9 +264,9 @@ const CHECKS_ICON: Record<PullRequestSummary["checks"], [IconComponent, string, 
 	none: null,
 };
 
-/** How the head commit's checks went; nothing for a pull request without checks. */
-export function ChecksIcon({ checks }: { checks: PullRequestSummary["checks"] }) {
-	const icon = CHECKS_ICON[checks];
+/** How the head commit's checks went, muted while they fail `onlyShared`, on checks red on the default branch too; nothing for a pull request without checks. */
+export function ChecksIcon({ checks, onlyShared = false }: { checks: PullRequestSummary["checks"]; onlyShared?: boolean }) {
+	const icon = checks === "failing" && onlyShared ? SHARED_CHECKS_ICON : CHECKS_ICON[checks];
 	return icon && <IconTip icon={icon} />;
 }
 
@@ -598,8 +603,9 @@ export const PullRequestTableRow = memo(function PullRequestTableRow({ row: { pr
 	const options = usePullRequestOptions(pr);
 	const review = useReviewRequests(pr, options, onChange);
 	const items = rowMenuItems({ pr, change, ...actions });
-	// A review's reason names its author, which this row shows already.
-	const why = move === "review" ? null : reason(pr, move);
+	const { shared, base } = useSharedChecks(pr);
+	// A review's reason names its author, which this row shows already; Fix CI's sets apart the checks red on the default branch too.
+	const why = move === "review" ? null : move === "fix-ci" && shared.length > 0 ? fixCiReason(pr, shared, base) : reason(pr, move);
 	return (
 		<RowContextMenu
 			items={items}
@@ -646,7 +652,7 @@ export const PullRequestTableRow = memo(function PullRequestTableRow({ row: { pr
 			<span className={cn(WIDE, "min-w-0 text-xs text-muted-foreground")}>
 				<StackInfo stack={stack} base={pr.stackedOn} />
 			</span>
-			<span><ChecksIcon checks={pr.checks} /></span>
+			<span><ChecksIcon checks={pr.checks} onlyShared={onlySharedFailures(shared, pr)} /></span>
 			<span><ReviewPicker options={options} review={review} /></span>
 			<span className={cn(WIDE, "justify-end")}>
 				<DiffSize pr={pr} />

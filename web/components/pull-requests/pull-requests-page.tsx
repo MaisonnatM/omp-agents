@@ -4,7 +4,7 @@
  */
 import { IconArrowRotateClockwise, IconCrossMedium, IconExpand, IconMerged } from "central-icons";
 import { type PullRequest, type PullRequestSummary, prKey, repoKey, type RepoPullRequests } from "../../../src/shared/github";
-import { type RefObject, useRef, useState } from "react";
+import { type RefObject, useContext, useRef, useState } from "react";
 import { useShortcuts } from "../../shortcuts";
 import type { PastSession, RosterHost } from "../../../src/shared/sessions";
 import type { MergeMethod } from "../../../src/shared/source-control";
@@ -40,6 +40,8 @@ import { NewPullRequestButton } from "./pr-new";
 import { PullRequestDetailPage, PullRequestDetails, usePullRequestCopyShortcuts } from "./pr-page";
 import { PullRequestTableRow, type RowProps } from "./pr-row";
 import { PullRequestViewBar } from "./pr-view-bar";
+import { SharedRedChecks, SharedRedChecksContext } from "./shared-red-checks";
+import { onlySharedFailures, sharedChecksOf } from "../../shared-red-checks";
 
 const note = (text: string) => <p className="text-sm text-muted-foreground">{text}</p>;
 
@@ -74,7 +76,9 @@ function TableCount({ length, yours, summary }: { length: number; yours: boolean
  */
 function BulkMoveButtons({ scope, rows }: { scope: string; rows: RowProps[] }) {
 	const confirm = useInlineConfirm(scope);
-	const moves = bulkMoves(rows);
+	const shared = useContext(SharedRedChecksContext);
+	// A pull request whose every failing check is red on the default branch has nothing of its own for Fix CI to fix.
+	const moves = bulkMoves(shared.length === 0 ? rows : rows.filter(({ row: { pr, move } }) => move !== "fix-ci" || !onlySharedFailures(sharedChecksOf(shared, pr), pr)));
 	if (moves.length === 0) return null;
 	return (
 		<div className="ml-auto flex items-center gap-1">
@@ -137,7 +141,9 @@ function TableCard({ title, section, listId, open, toggle, summary, rows, drag, 
  * heading.
  */
 function GroupTable({ view: { title, repo, bodyId, open, toggle, drag, moveId, tables }, onRetry, retrying }: { view: GroupView; onRetry: () => void; retrying: boolean }) {
-	const cards = tables.map(({ key, ...table }) => <TableCard key={key} {...table} />);
+	const shared = useContext(SharedRedChecksContext);
+	const red = repo ? shared.filter(check => check.repo === repoKey(repo)) : [];
+	const cards = [<SharedRedChecks key="shared-red" checks={red} />, ...tables.map(({ key, ...table }) => <TableCard key={key} {...table} />)];
 	if (title === null) return <div className="@container/pull-requests">{cards}</div>;
 	const workspaces = repo && workspacesLabel(repo);
 	return (
@@ -177,12 +183,21 @@ function GroupTable({ view: { title, repo, bodyId, open, toggle, drag, moveId, t
 
 /** The list's headings, each with its tables; under the grouping by repository you drag them or move them with the keys. */
 function ListTables({ pulls }: { pulls: PullRequests }) {
+	// Grouped by repository, each repository's heading shows its own shared red checks; under another grouping they lead the list.
+	const byRepo = pulls.display.grouping === "repository";
+	const repos = new Set(pulls.shared.map(red => red.repo));
 	return (
-		<div className="space-y-8">
-			{usePullRequestsList(pulls).map(view => (
-				<GroupTable key={view.key} view={view} onRetry={pulls.refresh} retrying={pulls.poll.refreshing} />
-			))}
-		</div>
+		<SharedRedChecksContext value={pulls.shared}>
+			<div className="space-y-8">
+				{!byRepo &&
+					[...repos].map(repo => (
+						<SharedRedChecks key={repo} checks={pulls.shared.filter(red => red.repo === repo)} repoName={repos.size > 1} />
+					))}
+				{usePullRequestsList(pulls).map(view => (
+					<GroupTable key={view.key} view={view} onRetry={pulls.refresh} retrying={pulls.poll.refreshing} />
+				))}
+			</div>
+		</SharedRedChecksContext>
 	);
 }
 
