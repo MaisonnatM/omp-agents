@@ -18,6 +18,8 @@ export interface QuickAction<Subject> {
 	branch: (subject: Subject) => string | null;
 	/** The prompt goes to the session that already owns the pull request, resuming it if it ended, and starts a new one only when none does. */
 	reachesOwner: boolean;
+	/** Its session works alone and the sidebar lists it under **Repairs** until it needs you. */
+	repair: boolean;
 }
 
 /** What every pull request prompt opens with: which pull request, and its branch. */
@@ -46,6 +48,9 @@ const CONFLICT_STEPS =
 /** How a session that repairs the PR's branch ends: by itself once the repair is pushed, open while something waits on the user. */
 const END_WHEN_DONE = "Once that is done, end this session with the `end_session` tool, then give your final reply. If anything is left for the user, such as a failure you could not fix or a push that failed, leave the session open and say what.";
 
+/** How a repair session works alone: it settles what it can and names those choices once it is done, so it stops for the user only on what it cannot decide. */
+const DECIDE_ALONE = "Decide whatever you can decide yourself: never call `ask` for a choice you can make, and list each such decision in your final reply.";
+
 /**
  * How a session that repairs the PR's branch records each kind of work with the ship workflow, in the order it does them.
  * `ship_stage` refuses live work on a draft, so a draft's prompt asks for no call: it cost 100 refusals in one week.
@@ -66,27 +71,30 @@ export const PULL_REQUEST_ACTIONS: Record<PullRequestActionId, QuickAction<PullR
 		description: "Have the session that owns the pull request, else a new one, rebase the branch, resolve its merge conflicts, then fix the failing checks",
 		applies: pr => ownOpen(pr) && pr.conflicts && pr.checks === "failing",
 		prompt: pr =>
-			`${pullRequestContext(pr)} It has merge conflicts with its base branch (${baseOf(pr)}) and the checks on its latest commit fail. ${ON_BRANCH} ${shipWork(pr, "rebase", "fix_ci")} First rebase it onto the latest base and resolve every conflict keeping the intent of both sides. ${CONFLICT_STEPS} Then find the failing checks and read their logs ${checkLogs(pr)}. Fix the root cause of each failure that still applies after the rebase, and rerun a failure that is flaky or unrelated to this pull request instead of changing code, saying so. Run the project's checks, then push the branch with \`--force-with-lease\`. ${END_WHEN_DONE}`,
+			`${pullRequestContext(pr)} It has merge conflicts with its base branch (${baseOf(pr)}) and the checks on its latest commit fail. ${ON_BRANCH} ${shipWork(pr, "rebase", "fix_ci")} First rebase it onto the latest base and resolve every conflict keeping the intent of both sides. ${CONFLICT_STEPS} Then find the failing checks and read their logs ${checkLogs(pr)}. Fix the root cause of each failure that still applies after the rebase, and rerun a failure that is flaky or unrelated to this pull request instead of changing code, saying so. Run the project's checks, then push the branch with \`--force-with-lease\`. ${DECIDE_ALONE} ${END_WHEN_DONE}`,
 		branch: pr => pr.head,
 		reachesOwner: true,
+		repair: true,
 	},
 	"fix-ci": {
 		label: "Fix CI",
 		description: "Have the session that owns the pull request, else a new one, fix the failing checks",
 		applies: pr => ownOpen(pr) && pr.checks === "failing",
 		prompt: pr =>
-			`${pullRequestContext(pr)} The checks on its latest commit fail. ${ON_BRANCH} ${shipWork(pr, "fix_ci")} Find the failing checks and read their logs ${checkLogs(pr)}. Fix the root cause, run the failing checks locally when you can, then commit and push to the PR's branch. If a failure is flaky or unrelated to this pull request, rerun it instead of changing code, and say so. ${END_WHEN_DONE}`,
+			`${pullRequestContext(pr)} The checks on its latest commit fail. ${ON_BRANCH} ${shipWork(pr, "fix_ci")} Find the failing checks and read their logs ${checkLogs(pr)}. Fix the root cause, run the failing checks locally when you can, then commit and push to the PR's branch. If a failure is flaky or unrelated to this pull request, rerun it instead of changing code, and say so. ${DECIDE_ALONE} ${END_WHEN_DONE}`,
 		branch: pr => pr.head,
 		reachesOwner: true,
+		repair: true,
 	},
 	"resolve-conflicts": {
 		label: "Resolve conflicts",
 		description: "Have the session that owns the pull request, else a new one, rebase the branch and resolve its merge conflicts",
 		applies: pr => ownOpen(pr) && pr.conflicts,
 		prompt: pr =>
-			`${pullRequestContext(pr)} It has merge conflicts with its base branch (${baseOf(pr)}). ${ON_BRANCH} ${shipWork(pr, "rebase")} Rebase it onto the latest base and resolve every conflict keeping the intent of both sides. ${CONFLICT_STEPS} Run the project's checks, and push the branch with \`--force-with-lease\`. ${END_WHEN_DONE}`,
+			`${pullRequestContext(pr)} It has merge conflicts with its base branch (${baseOf(pr)}). ${ON_BRANCH} ${shipWork(pr, "rebase")} Rebase it onto the latest base and resolve every conflict keeping the intent of both sides. ${CONFLICT_STEPS} Run the project's checks, and push the branch with \`--force-with-lease\`. ${DECIDE_ALONE} ${END_WHEN_DONE}`,
 		branch: pr => pr.head,
 		reachesOwner: true,
+		repair: true,
 	},
 	"address-comments": {
 		label: "Address comments",
@@ -96,28 +104,32 @@ export const PULL_REQUEST_ACTIONS: Record<PullRequestActionId, QuickAction<PullR
 			const threads = pr.unresolved.count > 0 ? `${pr.unresolved.exact ? "" : "at least "}${pr.unresolved.count} unresolved review ${pr.unresolved.count === 1 ? "thread" : "threads"}` : null;
 			const requested = pr.review === "changes-requested" ? "a reviewer requested changes" : null;
 			const has = [threads, requested].filter(clause => clause !== null).join(" and ");
-			return `${pullRequestContext(pr)} It has ${has}. ${ON_BRANCH} Sort each thread and review by its author: a bot's (a \`Bot\` account or a \`[bot]\` login), or a person's. ${shipWork(pr, "reply_needed", "fix_comments")} For each person's thread or review, draft a reply and show the drafts to the user through \`ask\`; commit nothing for them and post nothing until the user approves, then do what they approved. When a person requested changes, once the replies they approved are posted and any change they approved is pushed, re-request their review with \`gh pr edit ${pr.number} -R ${pr.owner}/${pr.repo} --add-reviewer <login>\`. For the bots' threads, fix what is right, commit and push, then reply to each with what you changed or why you did not change it, and resolve the threads you fixed. ${END_WHEN_DONE}`;
+			return `${pullRequestContext(pr)} It has ${has}. ${ON_BRANCH} Sort each thread and review by its author: a bot's (a \`Bot\` account or a \`[bot]\` login), or a person's. ${shipWork(pr, "reply_needed", "fix_comments")} For each person's thread or review, draft a reply and show the drafts to the user through \`ask\`; commit nothing for them and post nothing until the user approves, then do what they approved. When a person requested changes, once the replies they approved are posted and any change they approved is pushed, re-request their review with \`gh pr edit ${pr.number} -R ${pr.owner}/${pr.repo} --add-reviewer <login>\`. For the bots' threads, fix what is right, commit and push, then reply to each with what you changed or why you did not change it, and resolve the threads you fixed. ${DECIDE_ALONE} ${END_WHEN_DONE}`;
 		},
 		branch: pr => pr.head,
 		reachesOwner: true,
+		repair: true,
 	},
 	ship: {
 		label: "Ship",
 		description: "Have the session that owns the draft, else a new one, run the /ship workflow on it from the stage it reached",
 		applies: pr => pr.role === "author" && pr.state === "draft",
 		prompt: pr =>
-			`${pullRequestContext(pr)} Run the /ship workflow on it. ${ON_BRANCH} Read \`skill://ship\`, call \`ship_stage({repo:"${pr.owner}/${pr.repo}", pr:${pr.number}})\` to read where its run stands, and resume from the stage it names rather than repeating finished work. Work through each remaining stage with \`ship_stage\`, its reviews and ready gate included, and stop where ship waits on the user, such as before putting the PR live.`,
+			`${pullRequestContext(pr)} Run the /ship workflow on it.
+ ${ON_BRANCH} Read \`skill://ship\`, call \`ship_stage({repo:"${pr.owner}/${pr.repo}", pr:${pr.number}})\` to read where its run stands, and resume from the stage it names rather than repeating finished work. Work through each remaining stage with \`ship_stage\`, its reviews and ready gate included, and stop where ship waits on the user, such as before putting the PR live.`,
 		branch: pr => pr.head,
 		reachesOwner: true,
+		repair: false,
 	},
 	babysit: {
 		label: "Babysit until merged",
 		description: "Have the session that owns the pull request, else a new one, watch it, fix what breaks, and merge it once it is approved and green",
 		applies: pr => pr.role === "author" && pr.state === "open",
 		prompt: pr =>
-			`${pullRequestContext(pr)} Babysit it until it merges. ${ON_BRANCH} Call \`watch_pull_request({url:"${pullRequestUrl(pr)}", ready:true})\` and end your turn: the dashboard wakes you when its checks fail, a review thread or a change request arrives, it is approved with passing checks, or it merges or closes. On each wake, read what it needs with \`ship_stage({repo:"${pr.owner}/${pr.repo}", pr:${pr.number}})\`, and before each kind of work call \`ship_stage\` with its stage: \`rebase\` to rebase onto ${baseOf(pr)} and resolve its conflicts (${CONFLICT_STEPS}), \`fix_ci\` to fix failing checks from their logs ${checkLogs(pr)}, rerunning a flaky or unrelated one instead of changing code, \`fix_comments\` to fix the bots' threads and reply on each, and \`reply_needed\` to draft replies to a person's threads or review, shown to the user through \`ask\`, posting only what they approve. Run the project's checks, push (\`--force-with-lease\` after a rebase), call \`ship_stage({stage:"live"})\`, and end your turn again. Once it is approved and its checks pass, merge it with \`gh pr merge ${pr.number} -R ${pr.owner}/${pr.repo}\` and a merge method the repository allows, call \`ship_stage({stage:"merged"})\`, then end this session with the \`end_session\` tool and give your final reply. If it closes unmerged, or a failure needs the user, leave the session open and say what.`,
+			`${pullRequestContext(pr)} Babysit it until it merges. ${ON_BRANCH} Call \`watch_pull_request({url:"${pullRequestUrl(pr)}", ready:true})\` and end your turn: the dashboard wakes you when its checks fail, a review thread or a change request arrives, it is approved with passing checks, or it merges or closes. On each wake, read what it needs with \`ship_stage({repo:"${pr.owner}/${pr.repo}", pr:${pr.number}})\`, and before each kind of work call \`ship_stage\` with its stage: \`rebase\` to rebase onto ${baseOf(pr)} and resolve its conflicts (${CONFLICT_STEPS}), \`fix_ci\` to fix failing checks from their logs ${checkLogs(pr)}, rerunning a flaky or unrelated one instead of changing code, \`fix_comments\` to fix the bots' threads and reply on each, and \`reply_needed\` to draft replies to a person's threads or review, shown to the user through \`ask\`, posting only what they approve. Run the project's checks, push (\`--force-with-lease\` after a rebase), call \`ship_stage({stage:"live"})\`, and end your turn again. ${DECIDE_ALONE} Once it is approved and its checks pass, merge it with \`gh pr merge ${pr.number} -R ${pr.owner}/${pr.repo}\` and a merge method the repository allows, call \`ship_stage({stage:"merged"})\`, then end this session with the \`end_session\` tool and give your final reply. If it closes unmerged, or a failure needs the user, leave the session open and say what.`,
 		branch: pr => pr.head,
 		reachesOwner: true,
+		repair: true,
 	},
 	review: {
 		label: "Review",
@@ -127,6 +139,7 @@ export const PULL_REQUEST_ACTIONS: Record<PullRequestActionId, QuickAction<PullR
 			`${pullRequestContext(pr)} ${pr.author.login} asked you to review it. Read the description and the diff, and check it for correctness, regressions, and missing tests. Note the head commit you reviewed with \`gh pr view ${pr.number} -R ${pr.owner}/${pr.repo} --json headRefOid\`. Then save your review with the \`${REVIEW_DRAFT_TOOL}\` tool: a verdict, a summary, and one finding per issue, each with its file and the line at that commit. The user reads the draft in the dashboard, accepts or dismisses each finding, and posts it. Do not post anything on GitHub yourself.`,
 		branch: () => null,
 		reachesOwner: false,
+		repair: false,
 	},
 	"thermonuclear-review": {
 		label: "Thermonuclear review",
@@ -138,6 +151,7 @@ export const PULL_REQUEST_ACTIONS: Record<PullRequestActionId, QuickAction<PullR
 				: `${pullRequestContext(pr)} ${pr.author.login} asked you to review it. ${thermonuclear(pr)} Report its findings here with file and line references. Do not change the PR's branch or post anything on GitHub.`,
 		branch: pr => (pr.role === "author" ? pr.head : null),
 		reachesOwner: false,
+		repair: false,
 	},
 };
 

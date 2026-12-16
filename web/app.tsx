@@ -90,6 +90,7 @@ export function App() {
 	const sessions = useSessionLists(scope, state.remoteHosts, state.pins, changePins, rosterProjects, state.threads);
 	const routineSessionIdsRef = useRef<ReadonlySet<string>>(new Set());
 	const routineSessionIds = useMemo(() => (routineSessionIdsRef.current = routineSessionIdsOf(state.routines, routineSessionIdsRef.current)), [state.routines]);
+	const repairSessionIds = useMemo((): ReadonlySet<string> => new Set(state.repairs), [state.repairs]);
 	const overlays = useOverlays();
 	const display = useTranscriptDisplay();
 	const terminal = useTerminalPanel();
@@ -283,6 +284,7 @@ export function App() {
 										inboxCount={inbox.items.length}
 										onPickWorkspace={switchWorkspace}
 										routineSessionIds={routineSessionIds}
+										repairSessionIds={repairSessionIds}
 										onSearch={showSearch}
 									/>
 								</DashboardSidebar>

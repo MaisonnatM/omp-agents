@@ -238,6 +238,12 @@ _Avoid_: Hook URL, callback
 One message to a session, or one new session's start, that waits for a time.
 _Avoid_: Delayed message, routine
 
+**Repair**:
+A session that Fix CI, Fix CI and conflicts, Resolve conflicts, Address comments, or Babysit until merged started on a pull request, or that **Keep rebased** started on a conflict: it decides what it can alone and ends itself once done.
+The sidebar's **Repairs** section lists it while it works or waits on GitHub. Once it stops for you, with a question or a turn that left work for you, it moves to its Workspace and the Inbox until you answer.
+A fix sent to the session that already owns the pull request stays where that session is.
+_Avoid_: Autopilot (see ship), queue, lane
+
 **Harness loop**:
 The built-in routine **Daily harness loop**: each weekday at 17:00 it reads the failures since its last run, assigns each to the layer of the harness that caused it, and finds one fix per cause, each with its regression case in gate-eval.
 It applies a fix itself when the **Autonomy ladder** lets that fix's change class, and otherwise proposes it; on Fridays it adds a digest of the week's automatic applies.

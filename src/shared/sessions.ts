@@ -497,6 +497,8 @@ export type StartRequest =
 			private: boolean;
 			/** When a session here already owns `subject`, the prompt goes to it instead of a new session: as a follow-up while it runs, else resumed. */
 			reachOwner: boolean;
+			/** Started by a repair action, so the sidebar lists it under **Repairs** until it needs you. */
+			repair: boolean;
 	  }
 	| { kind: "fork"; view: View; entryId: string }
 	| { kind: "thread"; view: View; entryId: string }
@@ -520,6 +522,7 @@ export const newSessionRequest = (cwd: string, prompt: string, options: Partial<
 	reviewDraft: false,
 	private: false,
 	reachOwner: false,
+	repair: false,
 	...options,
 });
 
@@ -582,7 +585,7 @@ function parseWorkItem(value: unknown): Parsed<WorkItem | null> {
  */
 export function parseNewSessionRequest(value: unknown): Parsed<NewSessionRequest> {
 	if (!isObject(value) || value.kind !== "new") return null;
-	const { cwd, prompt, projectId = null, stepIds = [], taskId = null, reviewDraft = false, private: isPrivate = false, reachOwner = false } = value;
+	const { cwd, prompt, projectId = null, stepIds = [], taskId = null, reviewDraft = false, private: isPrivate = false, reachOwner = false, repair = false } = value;
 	const images = parseImages(value.images);
 	const branch = parseBranchChoice(value.branch);
 	// `null` starts on omp's default model.
@@ -601,8 +604,10 @@ export function parseNewSessionRequest(value: unknown): Parsed<NewSessionRequest
 	if (typeof isPrivate !== "boolean" || (isPrivate && (projectId !== null || taskId !== null || reviewDraft))) return null;
 	// Only a pull request has an owner to reach.
 	if (typeof reachOwner !== "boolean" || (reachOwner && subject.ok?.kind !== "pull-request")) return null;
+	// Only a pull request has a repair.
+	if (typeof repair !== "boolean" || (repair && subject.ok?.kind !== "pull-request")) return null;
 	return prompt.trim() || images.ok.length > 0
-		? { ok: newSessionRequest(cwd, prompt, { images: images.ok, branch: branch.ok, model: model.ok, thinking: thinking.ok, skill: skill.ok, subject: subject.ok, projectId, stepIds, taskId, reviewDraft, private: isPrivate, reachOwner }) }
+		? { ok: newSessionRequest(cwd, prompt, { images: images.ok, branch: branch.ok, model: model.ok, thinking: thinking.ok, skill: skill.ok, subject: subject.ok, projectId, stepIds, taskId, reviewDraft, private: isPrivate, reachOwner, repair }) }
 		: null;
 }
 

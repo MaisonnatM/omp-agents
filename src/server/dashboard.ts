@@ -18,7 +18,7 @@ import { ompSandboxes } from "../omp/isolation";
 import { keptSessions } from "../omp/rpc";
 import { renameSessionFile } from "../omp/sessions";
 import { listPrice, stopStats } from "../omp/stats";
-import { activityDb, displayPath, endedWorktreesFile, foldCheckpointsDb, HOME, interruptedFile, machineFile, noticesFile, oldWorkspacesFile, pinsFile, preferencesFile, privateSessionsDir, processesFile, projectTrustFile, resourcesDir, reviewDraftsFile, routinesFile, scheduledFile, sessionEndInboxDir, sessionEndsFile, serverLockFile, settingsSyncFile, settingsSyncRepo, sourceControlFile, threadsFile, watchedSessionsFile, workspacesFile } from "../paths";
+import { activityDb, displayPath, endedWorktreesFile, foldCheckpointsDb, HOME, interruptedFile, machineFile, noticesFile, oldWorkspacesFile, pinsFile, preferencesFile, repairsFile, privateSessionsDir, processesFile, projectTrustFile, resourcesDir, reviewDraftsFile, routinesFile, scheduledFile, sessionEndInboxDir, sessionEndsFile, serverLockFile, settingsSyncFile, settingsSyncRepo, sourceControlFile, threadsFile, watchedSessionsFile, workspacesFile } from "../paths";
 import { type ModuleChanges, moduleJoins, openModules, type StoredModuleId } from "../modules";
 import { listReviewComments, listReviews, postReview, readReviewTarget, viewerLogin } from "../pull-request-review";
 import { worktreeAt } from "../git";
@@ -54,6 +54,7 @@ import { noticeSources } from "./notice-sources";
 import { OwnerLock } from "../../templates/omp/agent/extensions/github/owner-lock";
 import { ProgramStatuses } from "./program-statuses";
 import { PinsFile } from "./pins-file";
+import { RepairsFile } from "./repairs-file";
 import { Threads } from "./threads";
 import { PrivateSessions } from "./private-sessions";
 import { PreferencesFile } from "./preferences-file";
@@ -121,6 +122,7 @@ export class Dashboard {
 	readonly #scheduled = new ScheduledFile(scheduledFile);
 	readonly #workspaces: WorkspacesFile;
 	readonly #pins = new PinsFile(pinsFile);
+	readonly #repairs = new RepairsFile(repairsFile);
 	readonly #threads = new Threads(threadsFile, sessionId => this.#files.savedOf(sessionId), () => this.#broadcasts.pushList("threads"));
 	readonly #programStatuses = new ProgramStatuses(() => this.#broadcasts.pushList("program-statuses"));
 	readonly #privateSessions = new PrivateSessions({ root: privateSessionsDir, unpin: sessionIds => void this.#lists.apply("pins", { op: "unpin", sessionIds }) });
@@ -250,10 +252,12 @@ export class Dashboard {
 		const interrupted = this.#interrupted;
 		const ownerLock = (this.#ownerLock = new OwnerLock(serverLockFile, port));
 		const promptSession = async (sessionId: string, text: string) => (await reach(sessionId)).prompt(null, text, [], "followUp");
+		const holdsUnattended = (): string | null => { const admitted = this.#processWatch.admit("unattended"); return admitted.go ? null : admitted.reason; };
 		const prFollowers = (this.#prFollowers = new PullRequestFollowers({
 			hosts: () => sessions.rows(factsOf),
 			prompt: promptSession,
 			active: () => ownerLock.held,
+			start: request => startSession(request), holdsUnattended,
 			onRebaseChange: () => void this.#notices.check(REBASE_KINDS),
 		}));
 		const scheduledCheck = (sessionId: string): ScheduledCheck | null => {
@@ -294,7 +298,7 @@ export class Dashboard {
 		));
 		const lists = (this.#lists = new ListRegistry(
 			dashboardLists({
-				routines, scheduled, workspaces, notices, sessions, projectTrust: this.#projectTrust, pins: this.#pins, preferences: this.#preferences,
+				routines, scheduled, workspaces, notices, sessions, projectTrust: this.#projectTrust, pins: this.#pins, repairs: this.#repairs, preferences: this.#preferences,
 				reviewDrafts: this.#reviewDrafts, threads: this.#threads, programStatuses: this.#programStatuses, merges: () => this.#mergeQueue.list,
 				held: () => (ownerLock.held ? this.#runner.held() : null),
 			}),
@@ -338,7 +342,7 @@ export class Dashboard {
 			pathFor,
 			savedFile: files.pathOf,
 			factsFor: factsOf,
-			onStarted: () => broadcasts.syncRoster(),
+			onStarted: () => broadcasts.syncRoster(), onRepair: sessionId => void (this.#repairs.apply(sessionId) && broadcasts.pushList("repairs")),
 			onThread: link => this.#threads.record(link),
 			workspaceOf: cwd => placement.workspaceOf(cwd, worktreeAt),
 			joinProject: (projectId, sessionId) => applyModuleNow("projects", { op: "join", projectId, sessionId }),
@@ -408,11 +412,7 @@ export class Dashboard {
 			reach,
 			endLive: session => this.#endLive(session, "merge"),
 			owner: () => ownerLock.held,
-			stopping: this.#stopping.signal,
-			holdsUnattended: () => {
-				const admitted = this.#processWatch.admit("unattended");
-				return admitted.go ? null : admitted.reason;
-			},
+			stopping: this.#stopping.signal, holdsUnattended,
 			onSetAside: (module, path, why, value) => {
 				const projectId = isObject(value) && isNonEmpty(value.projectId) ? value.projectId : null;
 				this.#setAsides = [...this.#setAsides, { module, file: displayPath(path), why, projectId, at: Date.now() }].slice(-MAX_SET_ASIDES);

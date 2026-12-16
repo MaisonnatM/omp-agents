@@ -4,6 +4,9 @@ Each update to omp-agents adds a few lines here, newest first, in everyday words
 The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-12-16
+- Sessions that Fix CI, Resolve conflicts, Address comments, or Babysit until merged start now sit in a new Repairs section of the sidebar, out of your Workspace and the Inbox, while they work or wait on GitHub. One that needs you, with a question or work left for you, moves to its Workspace and the Inbox until you answer; one that finishes alone leaves the sidebar.
+- These repair sessions are now told to decide what they can alone, never to ask you for it, and to list those choices in their final reply.
+- When Keep rebased stops on a conflict, it now starts a Resolve conflicts repair session for it once, or sends it to the session that already owns the pull request. It waits while memory is short, as routines do.
 - Ship no longer asks you to rerun the tests before opening or readying a pull request when the edits since they last passed changed nothing, such as saving a file as it was or undoing a change.
 - The rail of turn lines on a conversation's left edge is gone; ⌃⌥↑ and ⌃⌥↓ still step between turns, and the chat history still jumps to a prompt.
 - Keep rebased now rebases only your pull requests that are approved with passing checks, and the ones stacked on them, and tries a conflicting one once so its **Keep rebased stopped** notification tells you. Before, it force-pushed every pull request each time its base moved, and each push paid for another Bugbot and approval review that changed nothing.

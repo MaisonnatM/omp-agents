@@ -62,6 +62,8 @@ export interface DashboardState extends PaneNavigation {
 	trustedProjects: TrustedProject[];
 	/** The pinned sessions' ids, empty until the server first sends them; a change shows here before the server answers. */
 	pins: string[];
+	/** The ids of the sessions repair actions started, which the sidebar lists under **Repairs** until they need you; empty until the server first sends them. */
+	repairs: string[];
 	/** What the bell lists, empty until the server first sends it. */
 	notices: Notice[];
 	/** The merges the server waits to make until GitHub allows them, empty until the server first sends them. */
@@ -75,7 +77,7 @@ export interface DashboardState extends PaneNavigation {
 }
 
 /** The server messages the reducer takes as they come; the socket router sends the rest to the pane store. */
-export type ServerAction = Extract<ServerMsg, { t: "roster" | "past" | "started" | "resumed-all" | "usage" | "models" | "module" | "routines" | "scheduled" | "workspaces" | "project-trust" | "pins" | "notices" | "merges" | "review-drafts" | "threads" }>;
+export type ServerAction = Extract<ServerMsg, { t: "roster" | "past" | "started" | "resumed-all" | "usage" | "models" | "module" | "routines" | "scheduled" | "workspaces" | "project-trust" | "pins" | "repairs" | "notices" | "merges" | "review-drafts" | "threads" }>;
 
 export type Action =
 	| { t: "connected"; connected: boolean }
@@ -239,6 +241,8 @@ export function reduce(state: DashboardState, action: Action): DashboardState {
 		}
 		case "pins":
 			return { ...state, pins: action.sessionIds };
+		case "repairs":
+			return { ...state, repairs: action.sessionIds };
 		case "notices":
 			return { ...state, notices: action.list };
 		case "merges":
@@ -288,6 +292,7 @@ export function initialState(route: Route, ratios: SplitRatios = DEFAULT_SPLIT_R
 		workspaceList: { added: [], hidden: [], order: [] },
 		trustedProjects: [],
 		pins: [],
+		repairs: [],
 		notices: [],
 		merges: [],
 		reviewDrafts: [],

@@ -94,6 +94,7 @@ export type ServerMsg =
 	| { t: "project-trust"; projects: TrustedProject[] }
 	/** The pinned sessions' ids, whole, sent when a socket opens and after every change. */
 	| { t: "pins"; sessionIds: string[] }
+	| { t: "repairs"; sessionIds: string[] }
 	/** The page's portable preferences, whole, sent when a socket opens and after every change; `null` until a page seeds them. */
 	| { t: "preferences"; values: PagePreferences | null }
 	/** Every notice the bell lists, whole, sent when a socket opens and after every change. */
