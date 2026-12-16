@@ -1,8 +1,20 @@
 import { describe, expect, test } from "bun:test";
 import { execFileSync } from "node:child_process";
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
+
+const WINDOWS = process.platform === "win32";
+/** The directory `cd /b` moves into: Git Bash reads `/b` as drive B. */
+const B = WINDOWS ? "B:\\" : "/b";
+const readable = (file: string): boolean => {
+	try {
+		readFileSync(file);
+		return true;
+	} catch {
+		return false;
+	}
+};
 
 type Contract = { goal: string; constraints: string[]; files_to_change: string[]; test_first: string | null; done_when: string[] };
 type ToolRun = { name: string; input: Record<string, unknown>; ok: boolean; fingerprint?: string };
@@ -139,8 +151,8 @@ describe("edits that leave the checked content as it was", () => {
 
 	test("a check run through heavy.py is fingerprinted in the checkout its script moves into", () => {
 		for (const dirOf of [checkDir, fingerprintDir]) {
-			expect(dirOf({ command: "python3 ~/.omp/agent/scripts/heavy.py 'cd /b && bun test' 2>&1" }, [], "/a")).toBe("/b");
-			expect(dirOf({ command: "cd /c && timeout 60 python3 heavy.py \"cd /b && bun run lint\"" }, [], "/a")).toBe("/b");
+			expect(dirOf({ command: "python3 ~/.omp/agent/scripts/heavy.py 'cd /b && bun test' 2>&1" }, [], "/a")).toBe(B);
+			expect(dirOf({ command: "cd /c && timeout 60 python3 heavy.py \"cd /b && bun run lint\"" }, [], "/a")).toBe(B);
 			expect(dirOf({ command: "python3 heavy.py bun test" }, [], "/a")).toBe("/a");
 			expect(dirOf({ command: "python3 heavy.py 'cd \"$WT\" && bun test'" }, [], "/a")).toBeUndefined();
 		}
@@ -183,14 +195,14 @@ describe("edits that leave the checked content as it was", () => {
 		]) {
 			expect(fingerprintDir({ command }, [], "/a")).toBeUndefined();
 		}
-		expect(fingerprintDir({ command: "cd /b && bun test src/a.test.ts && bun run lint" }, [], "/a")).toBe("/b");
+		expect(fingerprintDir({ command: "cd /b && bun test src/a.test.ts && bun run lint" }, [], "/a")).toBe(B);
 		expect(fingerprintDir({ command: "bun test 2>&1 | tail -3; bun run lint --flag=x" }, [], "/a")).toBe("/a");
 	});
 
 	test("a check run in a subdirectory reached through a link still sees an edit above that subdirectory", async () => {
 		using repo = await checkout();
 		mkdirSync(join(repo.dir, "apps", "app"), { recursive: true });
-		const link = join(repo.dir, "..", `${repo.dir.split("/").pop()}-link`);
+		const link = join(repo.dir, "..", `${basename(repo.dir)}-link`);
 		symlinkSync(join(repo.dir, "apps", "app"), link);
 		try {
 			const before = await contentFingerprint(link);
@@ -234,7 +246,9 @@ describe("edits that leave the checked content as it was", () => {
 	test("a link that leads outside the checkout's files, or nowhere, gets no fingerprint", async () => {
 		using repo = await checkout();
 		using other = await checkout();
-		for (const target of [join(other.dir, "a.ts"), "missing.ts", ".", Buffer.from([0x61, 0xff]) as unknown as string]) {
+		// Windows keeps names in UTF-16, so it writes a link target that is not UTF-8 as U+FFFD and no link can lead there.
+		const notUtf8 = WINDOWS ? [] : [Buffer.from([0x61, 0xff]) as unknown as string];
+		for (const target of [join(other.dir, "a.ts"), "missing.ts", ".", ...notUtf8]) {
 			rmSync(join(repo.dir, "l"), { force: true });
 			symlinkSync(target, join(repo.dir, "l"));
 			expect(await contentFingerprint(repo.dir)).toBeUndefined();
@@ -243,10 +257,15 @@ describe("edits that leave the checked content as it was", () => {
 
 	test("a file it cannot read gets no fingerprint", async () => {
 		using repo = await checkout();
-		chmodSync(join(repo.dir, "a.ts"), 0o000);
-		// Root reads any file, so only another user sees the refusal.
-		if (process.getuid?.() !== 0) expect(await contentFingerprint(repo.dir)).toBeUndefined();
-		chmodSync(join(repo.dir, "a.ts"), 0o644);
+		const file = join(repo.dir, "a.ts");
+		// Windows ignores a mode's read bits; an access list that denies everyone reading refuses it there.
+		if (WINDOWS) execFileSync("icacls", [file, "/deny", "*S-1-1-0:(R)"], { stdio: "pipe" });
+		else chmodSync(file, 0o000);
+		// Root reads any file, as does a Windows account whose privileges pass over access lists, so only another account sees the refusal.
+		const refused = WINDOWS ? !readable(file) : process.getuid?.() !== 0;
+		if (refused) expect(await contentFingerprint(repo.dir)).toBeUndefined();
+		if (WINDOWS) execFileSync("icacls", [file, "/remove:d", "*S-1-1-0"], { stdio: "pipe" });
+		else chmodSync(file, 0o644);
 	});
 
 	test("a file whose name starts with a byte order mark never merges with the file of the name without it", async () => {
@@ -260,7 +279,8 @@ describe("edits that leave the checked content as it was", () => {
 		expect(await contentFingerprint(repo.dir)).not.toBe(checked);
 	});
 
-	test("a path that is not UTF-8 gets no fingerprint", async () => {
+	// Windows keeps names in UTF-16 and writes the stray byte as U+FFFD, so no checkout there can hold a name that is not UTF-8.
+	test.skipIf(WINDOWS)("a path that is not UTF-8 gets no fingerprint", async () => {
 		using repo = await checkout();
 		let named = true;
 		try {
@@ -274,10 +294,11 @@ describe("edits that leave the checked content as it was", () => {
 
 	test("an edit to a file whose name git would quote, beside the file of the unquoted name, voids it", async () => {
 		using repo = await checkout();
-		writeFileSync(join(repo.dir, '"a.ts"'), "x\n");
-		writeFileSync(join(repo.dir, "new\nline.ts"), "x\n");
+		// Windows refuses `"` and line breaks in a file name; git quotes a name that is not ASCII too, so that one stands in there.
+		const files = WINDOWS ? ["é.ts"] : ['"a.ts"', "new\nline.ts"];
+		for (const file of files) writeFileSync(join(repo.dir, file), "x\n");
 		const checked = await contentFingerprint(repo.dir);
-		for (const file of ['"a.ts"', "new\nline.ts"]) {
+		for (const file of files) {
 			writeFileSync(join(repo.dir, file), "y\n");
 			expect(verificationRefusal("draft_pr", [{ ...bash("bun test"), fingerprint: checked }, write(file)], [], await contentFingerprint(repo.dir))).toBeDefined();
 			writeFileSync(join(repo.dir, file), "x\n");
@@ -286,10 +307,12 @@ describe("edits that leave the checked content as it was", () => {
 	});
 
 	test("a changed executable bit or symbolic link target voids it, and a deleted tracked file too", async () => {
-		const changes: ((dir: string) => void)[] = [dir => chmodSync(join(dir, "a.ts"), 0o755), dir => rmSync(join(dir, "a.ts")), dir => {
+		const changes: ((dir: string) => void)[] = [dir => rmSync(join(dir, "a.ts")), dir => {
 			rmSync(join(dir, "l"));
 			symlinkSync("b.ts", join(dir, "l"));
 		}];
+		// Windows keeps no executable bit, so a chmod there changes nothing a check could read.
+		if (!WINDOWS) changes.unshift(dir => chmodSync(join(dir, "a.ts"), 0o755));
 		for (const change of changes) {
 			using repo = await checkout();
 			symlinkSync("a.ts", join(repo.dir, "l"));

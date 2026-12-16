@@ -6,6 +6,7 @@ import { HOME } from "../paths";
 import type { AgentSettingRow, AgentSettings } from "../shared/agent-settings";
 import { agentSetting, readAgentSettings, userValue } from "./agent-settings";
 import { agentDir, loadGlobalForWrite, loadSessionSettings } from "./config";
+import { ompVersion } from "./install";
 
 const read = async (cwd: string | null): Promise<AgentSettings> => readAgentSettings(await loadSessionSettings(cwd ?? HOME), cwd !== null);
 const rowsOf = (settings: AgentSettings): AgentSettingRow[] => settings.tabs.flatMap(tab => tab.groups.flatMap(group => group.rows));
@@ -18,8 +19,8 @@ describe("readAgentSettings", () => {
 		expect(settings.tabs.map(tab => tab.id)).toEqual(["appearance", "model", "interaction", "context", "memory", "files", "shell", "tools", "tasks", "providers"]);
 		expect(settings.tabs[0]?.groups.map(group => [group.label, group.rows.map(row => row.id)])).toEqual([
 			["Display", ["showHardwareCursor", "task.showResolvedModelBadge", "title.icons"]],
-			// omp 19.4.3 renamed images.autoResize to images.noAutoResize; the installed omp decides which one shows.
-			["Images", [expect.stringMatching(/^images\.(autoResize|noAutoResize)$/), "images.blockImages"]],
+			// omp 19.4.3 renamed images.autoResize to images.noAutoResize, and 19.7.0 added images.evictionStep; the installed omp decides which show.
+			["Images", [...(Bun.semver.order(ompVersion, "19.7.0") >= 0 ? ["images.evictionStep"] : []), expect.stringMatching(/^images\.(autoResize|noAutoResize)$/), "images.blockImages"]],
 		]);
 		expect(rowsOf(settings).filter(row => /^(tui|statusLine|display|theme|composer|terminal)\.|^(symbolPreset|colorBlindMode)$/.test(row.id))).toEqual([]);
 		expect(settings.unlisted).toContain("modelRoles");

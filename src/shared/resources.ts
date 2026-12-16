@@ -1,6 +1,6 @@
 /** What the dashboard knows about this computer's memory and who holds it: the types the server and the Resources page share. */
 
-/** How hard macOS presses on memory; `unknown` when it could not be read. */
+/** How hard the system presses on memory; `unknown` when it could not be read. */
 export type Pressure = "normal" | "warn" | "critical" | "unknown";
 
 /** One read of the computer's memory. */
