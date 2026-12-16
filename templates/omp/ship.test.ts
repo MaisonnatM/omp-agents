@@ -509,6 +509,13 @@ describe("the not-seen-on-screen gate", () => {
 		expect(refusal(["web/settings.tsx"], [...uiEdit, ...browsed, ...call("f", "edit", { input: "[web/settings.tsx#1A2B]\nPUT 9.=9:\n+x" }, false)])).toBeUndefined();
 	});
 
+	test("tests and mock handlers never count as UI files, but a component changed beside its test still needs a look", () => {
+		const tests = ["web/__tests__/runs-list.tsx", "web/runs-list.test.tsx", "web/runs-list.spec.tsx", "web/e2e/runs.tsx", "web/mocks/handlers.tsx", "web/api.msw.tsx"];
+		expect(refusal(tests, call("t", "write", { path: "web/runs-list.test.tsx", content: "test();" }))).toBeUndefined();
+		expect(refusal(["web/runs-list.tsx", "web/runs-list.test.tsx"], uiEdit)).toContain("`web/runs-list.tsx`");
+		expect(refusal(["web/runs-list.tsx"], [...uiEdit, ...browsed, ...call("t", "write", { path: "/Users/me/wt/web/runs-list.test.tsx", content: "test();" })])).toBeUndefined();
+	});
+
 	test("a change with no UI file, or a repository without ui paths, is never gated", () => {
 		expect(refusal(["src/server.ts", "docs/usage.md"], uiEdit)).toBeUndefined();
 		expect(extension.unseenRefusal("draft_pr is not recorded", extension.uiFilesOf(undefined, ["web/a.tsx"]))).toBeUndefined();
