@@ -384,7 +384,8 @@ export class DashboardSession implements LiveSession {
 		this.#refuseUnlessRunning();
 		if (agentId !== null && images.length > 0) throw new Error("omp sends a subagent text only.");
 		if (agentId === null) {
-			const command = goalCommand((this.#firstPrompt ??= text), this.goal.kind === "set" ? this.goal.goal : null);
+			this.#firstPrompt ??= text;
+			const command = goalCommand(text, this.goal.kind === "set" ? this.goal.goal : null);
 			if (command !== null) return this.#goalPrompt(command, images);
 		}
 		if (agentId === null && text.startsWith("!")) {
@@ -507,10 +508,7 @@ export class DashboardSession implements LiveSession {
 			.catch((err: unknown) => this.#fail("Send now failed", err));
 	}
 
-	/**
-	 * Replace user prompt `entryId` with `text` in this same process, as omp's `/branch` then a prompt does. A running
-	 * turn stops first. omp moves the session to a new file holding the history before that prompt; the old file stays.
-	 */
+	/** Replace user prompt `entryId` with `text` in this process, as omp's `/branch` then a prompt does, stopping a running turn first. */
 	async editPrompt(entryId: string, text: string): Promise<void> {
 		const { client } = this.#child;
 		await this.#noting("Edit failed", () =>
