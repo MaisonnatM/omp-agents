@@ -30,7 +30,8 @@
   Press a prompt's number to send it at once.
   A prompt that merges, lands, or puts a pull request live waits for a second press when the reply has a **Not verified:** line.
   ↓ moves a highlight into the list and ↑ back out; Enter sends the highlighted prompt, Tab puts it in the composer to edit first, and Esc drops the highlight.
-  A click puts it in the composer to edit and send yourself.
+  A click puts it in the composer to edit and send yourself; a right-click copies its text, on any reply.
+  A `Further:` block after the suggestions lists ideas worth doing later; with both, suggestions sit on the left and Further on the right, and no key reaches the Further rows.
   Hovering or highlighting a prompt shows its number key; a marked prompt keeps its number shown, filled.
   Cmd+click (Ctrl+click off macOS) marks a prompt without sending it.
   A number then sends the marked prompts plus that one as a single message, a Markdown list when it holds more than one, and a click puts the same text in the composer.

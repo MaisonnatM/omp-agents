@@ -11,6 +11,7 @@ import { shipsWork } from "../../src/shared/transcript";
 import { activityControl } from "../activity";
 import { modHeld } from "../shortcuts";
 import { Kbd } from "./kbd";
+import { useCopy } from "../use-copy";
 import { Tooltip } from "./ui/tooltip";
 
 const NONE: ReadonlySet<string> = new Set();
@@ -90,6 +91,7 @@ function SuggestionRow({ label, index, active, marked, numbered, optionId, regis
 	const ref = useRef<HTMLDivElement>(null);
 	const shape = useShape();
 	const [cut, setCut] = useState(false);
+	const { copied, copy } = useCopy();
 	useRegisterFluidHoverItem(registerItem, index, ref);
 	return (
 		<div
@@ -99,6 +101,10 @@ function SuggestionRow({ label, index, active, marked, numbered, optionId, regis
 			role="option"
 			aria-selected={marked}
 			onClick={event => onPick(modHeld(event))}
+			onContextMenu={event => {
+				event.preventDefault();
+				void copy(label);
+			}}
 			className={cn(
 				"relative flex min-h-9 cursor-pointer items-center gap-2 border px-3 py-1.5 text-sm transition-colors duration-100",
 				shape.bg,
@@ -113,6 +119,7 @@ function SuggestionRow({ label, index, active, marked, numbered, optionId, regis
 					{label}
 				</span>
 			</Tooltip>
+			{copied && <span className="shrink-0 text-xs text-muted-foreground">Copied</span>}
 			{numbered && (
 				<Kbd
 					aria-hidden="true"
@@ -224,10 +231,11 @@ export function useSuggestions({ prompts, further, draft, unverified, onSend, on
 		}
 	};
 
-	const furtherList = further.length > 0 && <PromptList prompts={further} label="Further ideas" heading="Further" disabled={false} onPick={onFill} />;
+	const furtherList = further.length > 0 && <PromptList prompts={further} label="Further ideas" disabled={false} onPick={onFill} />;
 	const list = (prompts.length > 0 || further.length > 0) && (
-		<>
-			{prompts.length > 0 && (
+		<PromptColumns
+			further={furtherList}
+			suggestions={prompts.length > 0 && (
 		<motion.div
 			initial={{ opacity: 0 }}
 			animate={{ opacity: 1 }}
@@ -261,8 +269,7 @@ export function useSuggestions({ prompts, further, draft, unverified, onSend, on
 			))}
 		</motion.div>
 			)}
-			{furtherList}
-		</>
+		/>
 	);
 	return {
 		list,
@@ -278,15 +285,34 @@ export function useSuggestions({ prompts, further, draft, unverified, onSend, on
  */
 export function PastSuggestions({ prompts, further, disabled, onPick }: { prompts: readonly string[]; further: readonly string[]; disabled: boolean; onPick: (text: string) => void }) {
 	return (
-		<>
-			{prompts.length > 0 && <PromptList prompts={prompts} label="Suggested prompts, each forks from this reply" disabled={disabled} onPick={onPick} />}
-			{further.length > 0 && <PromptList prompts={further} label="Further ideas, each forks from this reply" heading="Further" disabled={disabled} onPick={onPick} />}
-		</>
+		<PromptColumns
+			suggestions={prompts.length > 0 && <PromptList prompts={prompts} label="Suggested prompts, each forks from this reply" disabled={disabled} onPick={onPick} />}
+			further={further.length > 0 && <PromptList prompts={further} label="Further ideas, each forks from this reply" disabled={disabled} onPick={onPick} />}
+		/>
 	);
 }
 
-/** Unnumbered prompt rows that no key reaches, under an optional small heading; a click hands the row's text to `onPick`. */
-function PromptList({ prompts, label, heading, disabled, onPick }: { prompts: readonly string[]; label: string; heading?: string; disabled: boolean; onPick: (text: string) => void }) {
+/** The suggestions on the left and the further ideas on the right, each under its heading; one list alone takes the full width, without a heading. Narrow panes stack them. */
+function PromptColumns({ suggestions, further }: { suggestions: ReactNode; further: ReactNode }) {
+	if (!suggestions || !further) return <>{suggestions || further}</>;
+	return (
+		<div className="@container">
+		<div className="grid grid-cols-1 items-start gap-x-3 gap-y-2 @lg:grid-cols-2">
+			<div className="min-w-0">
+				<p className="mt-1 text-xs text-muted-foreground">Suggestions</p>
+				{suggestions}
+			</div>
+			<div className="min-w-0">
+				<p className="mt-1 text-xs text-muted-foreground">Further</p>
+				{further}
+			</div>
+		</div>
+		</div>
+	);
+}
+
+/** Unnumbered prompt rows that no key reaches; a click hands the row's text to `onPick`. */
+function PromptList({ prompts, label, disabled, onPick }: { prompts: readonly string[]; label: string; disabled: boolean; onPick: (text: string) => void }) {
 	const listRef = useRef<HTMLDivElement>(null);
 	const listId = useId();
 	const hover = useFluidHover(listRef);
@@ -302,7 +328,6 @@ function PromptList({ prompts, label, heading, disabled, onPick }: { prompts: re
 			onMouseLeave={hover.handlers.onMouseLeave}
 			className={cn("relative mt-1 flex flex-col gap-1.5", disabled && "pointer-events-none opacity-60")}
 		>
-			{heading && <p className="mt-1 text-xs text-muted-foreground">{heading}</p>}
 			<FluidHoverHighlight hover={hover} className={shape.bg} />
 			{prompts.map((text, index) => (
 				<SuggestionRow
