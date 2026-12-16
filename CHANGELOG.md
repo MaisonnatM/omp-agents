@@ -4,6 +4,7 @@ Each update to omp-agents adds a few lines here, newest first, in everyday words
 The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-12-16
+- Ship no longer takes a screenshot you look at again after editing a page as proof of the change. Take it again, or take a new one, after your last edit.
 - Sessions that Fix CI, Resolve conflicts, Address comments, or Babysit until merged start now sit in a new Repairs section of the sidebar, out of your Workspace and the Inbox, while they work or wait on GitHub. One that needs you, with a question or work left for you, moves to its Workspace and the Inbox until you answer; one that finishes alone leaves the sidebar.
 - These repair sessions are now told to decide what they can alone, never to ask you for it, and to list those choices in their final reply.
 - When Keep rebased stops on a conflict, it now starts a Resolve conflicts repair session for it once, or sends it to the session that already owns the pull request. It waits while memory is short, as routines do.

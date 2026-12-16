@@ -9,6 +9,12 @@ export function looksOnScreen(name: string, input: Record<string, unknown>): boo
 	return typeof script === "string" && /\bbrowse\.ts\b|screenshot/i.test(script);
 }
 
+/** The image file a `read` call opened, without its `:` line selector, or `undefined` for any other call. */
+function imageRead(name: string, input: Record<string, unknown>): string | undefined {
+	if (name !== "read" || typeof input.path !== "string") return undefined;
+	return /^(.*\.(?:png|jpe?g|webp|gif))(?::.*)?$/i.exec(input.path)?.[1];
+}
+
 /** Whether `path` is a test or a mock handler, which never counts as a UI file: a `.test.`, `.spec.`, or `.msw.` file, or a file under `__tests__/`, `e2e/`, `mocks/`, `__mocks__/`, or `msw/`. */
 function testOrMock(path: string): boolean {
 	return /(?:^|\/)(?:__tests__|e2e|__mocks__|mocks|msw)\//.test(path) || /\.(?:test|spec|msw)\.[^/]+$/.test(path);
@@ -38,13 +44,28 @@ function touchesUi(run: ToolRun, globs: Bun.Glob[]): boolean {
 /**
  * Whether the session's `entries` show a page looked at on screen, by a call `looksOnScreen` accepts that succeeded,
  * after the last call that may have changed a file `paths`, the text of `.omp/ui-paths`, matches; with no such call, any look counts.
+ * An image read before that call shows the page as it was, so reading it again counts only once a later call names its file, as one that takes it again does.
  */
 export function seenOnScreen(entries: Parameters<typeof toolRuns>[0], paths: string): boolean {
 	const globs = globsOf(paths);
 	let seen = false;
+	const read = new Set<string>();
+	let stale = new Set<string>();
 	for (const run of toolRuns(entries)) {
-		if (touchesUi(run, globs)) seen = false;
-		else if (run.ok && looksOnScreen(run.name, run.input)) seen = true;
+		const image = imageRead(run.name, run.input);
+		if (touchesUi(run, globs)) {
+			seen = false;
+			stale = new Set(read);
+		} else if (image !== undefined) {
+			if (run.ok && !stale.has(image)) seen = true;
+			if (run.ok) read.add(image);
+		} else {
+			if (stale.size > 0) {
+				const text = strings(run.input).join("\n");
+				for (const path of stale) if (text.includes(path.split("/").pop() ?? path)) stale.delete(path);
+			}
+			if (run.ok && looksOnScreen(run.name, run.input)) seen = true;
+		}
 	}
 	return seen;
 }
@@ -61,5 +82,5 @@ export function unseenRefusal(action: string, uiFiles: string[]): string | undef
 	if (uiFiles.length === 0) return undefined;
 	const named = uiFiles.slice(0, 5).map(file => `\`${file}\``).join(", ");
 	const more = uiFiles.length > 5 ? ` and ${uiFiles.length - 5} more` : "";
-	return `${action}: the branch changes ${named}${more}, which \`.omp/ui-paths\` matches, and this session has not looked at the change on screen since it last edited a UI file. To lift this gate, serve the change (in omp-agents, \`bun scripts/smoke-server.ts --port <port>\` serves this checkout on a fixture), screenshot each changed page with \`bun scripts/browse.ts <url>\` (or the headless-browser skill), and \`read\` each screenshot. Take a before screenshot on the base branch and an after one in the same state and size, and attach both to your reply. A screenshot tool call, a \`read\` of a png, jpg, webp, or gif image, or a bash run of \`browse.ts\` after your last edit of a UI file lifts the gate; editing one again sets it back. Then retry.`;
+	return `${action}: the branch changes ${named}${more}, which \`.omp/ui-paths\` matches, and this session has not looked at the change on screen since it last edited a UI file. To lift this gate, serve the change (in omp-agents, \`bun scripts/smoke-server.ts --port <port>\` serves this checkout on a fixture), screenshot each changed page with \`bun scripts/browse.ts <url>\` (or the headless-browser skill), and \`read\` each screenshot. Take a before screenshot on the base branch and an after one in the same state and size, and attach both to your reply. A screenshot tool call, a \`read\` of a png, jpg, webp, or gif image, or a bash run of \`browse.ts\` after your last edit of a UI file lifts the gate; editing one again sets it back. Reading again a screenshot you read before that edit does not lift it, since it shows the page as it was: take it again first. Then retry.`;
 }
