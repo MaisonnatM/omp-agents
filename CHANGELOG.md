@@ -4,7 +4,7 @@ Each update to omp-agents adds a few lines here, newest first, in everyday words
 The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-12-16
-- Keep rebased now rebases only your pull requests that are approved with passing checks, and the ones stacked on them. Before, it force-pushed every pull request each time its base moved, and each push paid for another Bugbot and approval review that changed nothing.
+- Keep rebased now rebases only your pull requests that are approved with passing checks, and the ones stacked on them, and tries a conflicting one once so its **Keep rebased stopped** notification tells you. Before, it force-pushed every pull request each time its base moved, and each push paid for another Bugbot and approval review that changed nothing.
 - Suggestions and Further ideas are back in one column: Further sits under the suggestions, each under its heading.
 - The Daily harness loop reads its sources more reliably: it dates the ship trace correctly, counts each failed merge once, and estimates how often a guard refuses wrongly from a sample of ten instead of opening every session.
 - Ship now tells the agent to list the test files a change touches in its plan, and to resolve each review thread a bot started once its fix is pushed, so the ready gate refuses less often.

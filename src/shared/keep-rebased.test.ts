@@ -59,13 +59,19 @@ describe("keepRebasedRuns", () => {
 	});
 
 	test("rebases your behind pull requests in the first workspace, with the commits the read gave", () => {
-		const runs = keepRebasedRuns(list(listed([pr(1), pr(2, { behind: false }), pr(3, { role: "reviewer" }), pr(4, { conflicts: true })], ["/a", "/b"])), on);
+		const runs = keepRebasedRuns(list(listed([pr(1), pr(2, { behind: false }), pr(3, { role: "reviewer" })], ["/a", "/b"])), on);
 		expect(runs.map(({ pr, cwd, head, base }) => ({ number: pr.number, cwd, head, base }))).toEqual([{ number: 1, cwd: "/a", head: "head-1", base: "main-1" }]);
 	});
 
 	test("waits until a pull request is approved with passing checks", () => {
 		const prs = [pr(1, { review: "review-required" }), pr(2, { review: "changes-requested" }), pr(3, { checks: "failing" }), pr(4, { checks: "pending" }), pr(5, { state: "draft", review: "none" }), pr(6)];
 		expect(numbers(on, prs)).toEqual([6]);
+	});
+
+	test("tries a conflicting pull request once, whatever its review, so the stop tells you", () => {
+		const conflict = pr(1, { conflicts: true, behind: false, review: "review-required", checks: "failing" });
+		expect(numbers(on, [conflict, pr(2, { conflicts: true, role: "reviewer" })])).toEqual([1]);
+		expect(numbers(stopped(stopOf(1)), [conflict])).toEqual([]);
 	});
 
 	test("rebases a behind pull request stacked on a ready one, even before its own review", () => {
