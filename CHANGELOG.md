@@ -4,6 +4,11 @@ Each update to omp-agents adds a few lines here, newest first, in everyday words
 The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-12-16
+- The Weekly blameless retro is now the Daily harness loop, on weekdays at 17:00. It finds what went wrong since its last run and proposes one fix per cause, as before, but now applies some fixes itself and lands them.
+- What the Daily harness loop may apply alone depends on its track record: each kind of fix starts either asking you first or applying and telling you, climbs after five fixes nobody undid in a week, drops a step when you undo one, and stops entirely after two undone fixes in a week until you reply unfreeze.
+- On Fridays the Daily harness loop adds a digest of every fix it applied alone that week, how many were undone, and how many prompts you sent compared with the week before.
+- A routine run can now add routines of its own, which expire within 14 days, at most 3 at a time per Workspace. The Routines tab shows when each one expires.
+- Force-pushing main no longer asks you first when the agent first saves the current main to a backup ref and pushes with a lease. Deleting omp or dashboard data now goes to the Trash instead.
 - Right-click any suggested prompt or Further idea to copy its text.
 - When a reply offers both, its suggestions and its Further ideas now sit side by side: suggestions on the left, Further on the right, each under its heading. A narrow pane stacks them.
 - A reply can now end with a Further list after its suggested prompts: ideas worth doing later, shown under a small Further heading. Click one to put it in the message box; a Further prompt under an older reply starts a fork, like a suggestion there.

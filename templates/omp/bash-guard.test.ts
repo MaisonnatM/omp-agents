@@ -199,19 +199,52 @@ describe("force-pushing main", () => {
 	const plain = repo(false);
 	const landed = repo(true);
 
-	test("asks before a force push or delete that reaches main or master", () => {
+	const backup = "git fetch origin main && git push origin origin/main:refs/backup/main-20261216T1200";
+
+	test("refuses a force push that reaches main or master without a backup and a lease, giving the recipe", () => {
 		for (const [line, cwd] of [
 			["git push --force", plain.main],
 			["git push -f origin main", plain.feature],
 			["git push origin +feature:main", plain.feature],
 			["git push --force-with-lease origin HEAD", plain.main],
-			["git push origin --delete master", plain.feature],
-			["git push origin :main", plain.feature],
 			[`git -C ${plain.feature} push -uf origin feature:refs/heads/main`, "/"],
 			["git push --mirror --force", plain.feature],
+			// A backup does not excuse a force without a lease.
+			[`${backup} && git push --force origin main`, plain.feature],
+			[`${backup} && git push -f origin main`, plain.feature],
+			[`${backup} && git push --force-with-lease origin +main`, plain.feature],
+			// The backup must hold the tip of the branch and remote the force-push rewrites, pushed before it.
+			["git push origin origin/master:refs/backup/master-1 && git push --force-with-lease origin main", plain.feature],
+			["git push upstream upstream/main:refs/backup/main-1 && git push --force-with-lease origin main", plain.feature],
+			["git push origin origin/main:refs/heads/main-old && git push --force-with-lease origin main", plain.feature],
+			["git push --force-with-lease origin main && git push origin origin/main:refs/backup/main-1", plain.feature],
+			["git push --force-with-lease origin origin/main:refs/backup/main-1 main", plain.feature],
+			[`${backup} && git push --mirror --force-with-lease`, plain.feature],
 		] as const) {
 			const verdict = checkBash(line, cwd);
-			expect(verdict?.ask, line).toBeDefined();
+			expect(verdict?.ask, line).toBeUndefined();
+			expect(verdict?.reason, line).toContain("&& git push --force-with-lease origin");
+			expect(verdict?.reason, line).toContain("/main:refs/backup/main-");
+		}
+	});
+
+	test("lets a lease force-push of main through after a backup of the same remote tip earlier in the line", () => {
+		for (const [line, cwd] of [
+			[`${backup} && git push --force-with-lease origin main`, plain.feature],
+			[`${backup} && git push --force-with-lease origin HEAD`, plain.main],
+			["git push origin refs/remotes/origin/main:refs/backup/main-1; git push --force-with-lease=main:abc123 origin feature:main", plain.feature],
+		] as const) {
+			expect(checkBash(line, cwd), line).toBeUndefined();
+		}
+	});
+
+	test("asks before deleting main or master, backed up or not", () => {
+		for (const [line, cwd] of [
+			["git push origin --delete master", plain.feature],
+			["git push origin :main", plain.feature],
+			[`${backup} && git push --force-with-lease origin --delete main`, plain.feature],
+		] as const) {
+			expect(checkBash(line, cwd)?.ask, line).toBeDefined();
 		}
 	});
 
@@ -225,6 +258,38 @@ describe("force-pushing main", () => {
 			// `land/gate.ts` refuses every push to the target here, force or not.
 			["git push -f origin main", landed.feature],
 			["git push -f origin main", null],
+		] as const) {
+			expect(checkBash(line, cwd), line).toBeUndefined();
+		}
+	});
+});
+
+describe("omp data", () => {
+	const home = process.env.HOME!;
+
+	test("refuses rm of omp sessions, memory, or dashboard data, naming the trash command", () => {
+		for (const [line, cwd, target] of [
+			["rm -rf ~/.omp/agent/sessions/x", "/", "~/.omp/agent/sessions/x"],
+			["rm $HOME/.omp/agent/memory.db", "/", "$HOME/.omp/agent/memory.db"],
+			[`rm -r ${home}/.config/omp-agents`, "/", `${home}/.config/omp-agents`],
+			["cd ~/.omp/agent && rm -rf sessions", "/", "sessions"],
+			["rm -rf .omp", home, ".omp"],
+			["sudo rm -rf ~/.omp/wt/../agent", "/", "~/.omp/wt/../agent"],
+			["rm -f /tmp/a ~/.config/omp-agents/token", "/", "~/.config/omp-agents/token"],
+		] as const) {
+			const verdict = checkBash(line, cwd);
+			expect(verdict?.reason, line).toContain(`\`trash ${target}\``);
+			expect(verdict?.ask, line).toBeUndefined();
+		}
+	});
+
+	test("lets rm of worktrees and other files through", () => {
+		for (const [line, cwd] of [
+			["rm -rf ~/.omp/wt/abc", "/"],
+			["rm -rf ~/.ompx ~/.config/omp-agents-old", "/"],
+			["rm -rf .omp/land.json", "/tmp"],
+			["rm -rf $DIR/.omp", "/"],
+			["trash ~/.omp/agent/sessions/x", "/"],
 		] as const) {
 			expect(checkBash(line, cwd), line).toBeUndefined();
 		}

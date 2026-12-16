@@ -20,7 +20,7 @@ import {
 	type Weekday,
 } from "../src/routines";
 import { minutesOfTimeInput, timeInputValue } from "../src/shared/days";
-import { countdownWords } from "./labels";
+import { countdownWords, DAY_FORMAT } from "./labels";
 
 const DAY_NAMES = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as const;
 const MONTH_NAMES = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"] as const;
@@ -135,6 +135,9 @@ export function nextRunWords(routine: Routine, now: number): string {
 
 /** A row's schedules in the order they were saved, `On a trigger` when it has none. */
 export const schedulesWords = ({ schedules }: Pick<Routine, "schedules">): string => schedules.map(scheduleWords).join(", ") || "On a trigger";
+
+/** `Expires Dec 30` for a routine that expires, `null` for one that stays. */
+export const expiryWords = ({ expiresAt }: Pick<Routine, "expiresAt">): string | null => (expiresAt === null ? null : `Expires ${DAY_FORMAT.format(expiresAt)}`);
 
 /** How a command or a `!` prompt's shell that exited with `code` stands. */
 function exitStatus(code: number): { health: RunHealth; words: string } {
@@ -274,6 +277,8 @@ export interface RoutineDraft {
 	workspace: string;
 	name: string;
 	enabled: boolean;
+	/** When the routine is deleted, kept as saved; `null` for one that stays. */
+	expiresAt: number | null;
 	task: RoutineTask["kind"];
 	prompt: string;
 	command: string;
@@ -305,6 +310,7 @@ export function newDraft(id: string, workspace: string): RoutineDraft {
 		schedules: [blankSchedule()],
 		triggers: [],
 		hookToken: "",
+		expiresAt: null,
 	};
 }
 
@@ -327,6 +333,7 @@ export function draftOf(routine: Routine): RoutineDraft {
 		...draft,
 		name: routine.name,
 		enabled: routine.enabled,
+		expiresAt: routine.expiresAt,
 		task: task.kind,
 		prompt: task.kind === "prompt" ? task.prompt : draft.prompt,
 		command: task.kind === "command" ? task.command : draft.command,
@@ -386,6 +393,7 @@ export function specOf(draft: RoutineDraft): { ok: RoutineSpec } | { fix: string
 		workspace: draft.workspace,
 		name,
 		enabled: draft.enabled,
+		expiresAt: draft.expiresAt,
 		task,
 		schedules,
 		triggers,
@@ -452,12 +460,13 @@ export function cadenceOf(schedules: readonly Schedule[]): CompactSchedule | nul
 export const withCadence = (current: CompactSchedule | null, cadence: Cadence): CompactSchedule => ({ ...(current ?? DEFAULT_COMPACT), cadence });
 
 /** `routine` to save with `schedule` in place of all its schedules, keeping its triggers and launch. */
-export function specWithSchedule({ id, workspace, name, enabled, task, triggers, launch }: Routine, schedule: Schedule): RoutineSpec {
+export function specWithSchedule({ id, workspace, name, enabled, expiresAt, task, triggers, launch }: Routine, schedule: Schedule): RoutineSpec {
 	return {
 		id,
 		workspace,
 		name,
 		enabled,
+		expiresAt,
 		task,
 		schedules: [schedule],
 		triggers,

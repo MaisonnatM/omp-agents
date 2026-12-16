@@ -10,6 +10,7 @@ const NOW = Date.parse("2026-10-05T09:00:00Z");
 function rowHtml(outcome: RoutineOutcome, held: string | null = null): string {
 	const routine: Routine = {
 		id: "r1",
+		expiresAt: null,
 		workspace: "/w",
 		name: "Notes",
 		schedules: [],

@@ -12,6 +12,7 @@ import { durationWords } from "../../labels";
 import { shortcutLabels, useShortcuts } from "../../shortcuts";
 import {
 	dollars,
+	expiryWords,
 	nextRunWords,
 	pastRunWords,
 	runCountWords,
@@ -177,6 +178,7 @@ export function RoutineDetail({ routine, held, filter, connected, now }: Routine
 					<span className="min-w-0 truncate">
 						{triggers.length > 0 && <span className="sr-only">Starts on {triggers.map(({ kind }) => TRIGGER_MARKS[kind].name).join(", ")}. </span>}
 						{schedulesWords(routine)}
+						{routine.expiresAt !== null && ` · ${expiryWords(routine)}`}
 						{state.kind !== "idle" ? (
 							<>
 								{" · "}

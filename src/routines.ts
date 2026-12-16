@@ -149,6 +149,8 @@ export interface Routine {
 	triggers: Trigger[];
 	task: RoutineTask;
 	enabled: boolean;
+	/** When the server that runs routines deletes it, as for a routine a routine run's session added; `null` for one that stays. */
+	expiresAt: number | null;
 	/** The other computer it runs on while enabled, as Settings sync carried it; `null` while it runs on this one or is off. */
 	machine: RoutineMachine | null;
 	createdAt: number;
@@ -273,6 +275,7 @@ export function isSameSpec(routine: Routine, spec: RoutineSpec): boolean {
 		routine.workspace === spec.workspace &&
 		routine.name === spec.name &&
 		routine.enabled === spec.enabled &&
+		routine.expiresAt === spec.expiresAt &&
 		JSON.stringify([routine.launch ?? null, routine.schedules, routine.triggers, routine.task]) === JSON.stringify([spec.launch ?? null, spec.schedules, spec.triggers, spec.task])
 	);
 }
@@ -417,9 +420,11 @@ export function parseRoutineSpec(value: unknown): Parsed<RoutineSpec> {
 	const schedules = parseSchedules(value.schedules);
 	const triggers = parseTriggers(value.triggers);
 	const task = parseRoutineTask(value.task);
+	// A routine saved before routines expired, or by a page that sends none, stays.
+	const expiresAt = value.expiresAt ?? null;
 	if (!isNonEmpty(id) || !isNonEmpty(workspace) || !isAbsoluteDir(workspace) || !isNonEmpty(name) || typeof enabled !== "boolean" || launch === null || !schedules || !triggers || !task) return null;
-	if (schedules.ok.length === 0 && triggers.ok.length === 0) return null;
-	const spec: RoutineSpec = { id, workspace, name, schedules: schedules.ok, triggers: triggers.ok, task: task.ok, enabled };
+	if ((expiresAt !== null && !isSafeInteger(expiresAt)) || (schedules.ok.length === 0 && triggers.ok.length === 0)) return null;
+	const spec: RoutineSpec = { id, workspace, name, schedules: schedules.ok, triggers: triggers.ok, task: task.ok, enabled, expiresAt };
 	if (launch) spec.launch = launch;
 	return { ok: spec };
 }

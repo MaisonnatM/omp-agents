@@ -11,6 +11,7 @@ const WORKSPACE = "/work/webapp";
 const routine = (fields: Partial<Routine> = {}): Routine => ({
 	id: "r1",
 	workspace: WORKSPACE,
+	expiresAt: null,
 	name: "Digest",
 	schedules: [{ kind: "every", minutes: 60 }],
 	triggers: [],

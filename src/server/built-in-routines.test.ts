@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { flushJsonFiles } from "../fs";
 import { nextRunAt, type RoutineSpec } from "../routines";
-import { addBuiltInRoutines, BUILT_IN_ROUTINES, ROUTINE_RECEIPT_PROMPT } from "./built-in-routines";
+import { addBuiltInRoutines, BUILT_IN_ROUTINES, HARNESS_LOOP_PROMPT, ROUTINE_RECEIPT_PROMPT } from "./built-in-routines";
 import { sourceDir } from "./resources";
 import { RoutinesFile } from "./routines-file";
 
@@ -32,12 +32,12 @@ test("the built-in routines join the routines list once, disabled, in the dashbo
 		{ id: "harness-review-weekly", workspace: sourceDir, name: "Weekly harness review", enabled: false, schedules: [{ kind: "weekly", days: [1], time: { hour: 9, minute: 0 } }] },
 		{ id: "routine-receipt-weekly", workspace: sourceDir, name: "Friday routine receipt", enabled: false, schedules: [{ kind: "weekly", days: [5], time: { hour: 17, minute: 0 } }] },
 		{ id: "memory-dreaming-nightly", workspace: sourceDir, name: "Nightly memory dreaming", enabled: false, schedules: [{ kind: "weekly", days: [0, 1, 2, 3, 4, 5, 6], time: { hour: 3, minute: 0 } }] },
-		{ id: "harness-retro-weekly", workspace: sourceDir, name: "Weekly blameless retro", enabled: false, schedules: [{ kind: "weekly", days: [5], time: { hour: 16, minute: 0 } }] },
+		{ id: "harness-loop-daily", workspace: sourceDir, name: "Daily harness loop", enabled: false, schedules: [{ kind: "weekly", days: [1, 2, 3, 4, 5], time: { hour: 17, minute: 0 } }] },
 	]);
 
 	routines.apply({ op: "remove", id: "harness-review-weekly" }, 2_000);
 	addBuiltInRoutines(added, save);
-	expect(routines.value.map(({ id }) => id)).toEqual(["routine-receipt-weekly", "memory-dreaming-nightly", "harness-retro-weekly"]);
+	expect(routines.value.map(({ id }) => id)).toEqual(["routine-receipt-weekly", "memory-dreaming-nightly", "harness-loop-daily"]);
 });
 
 test("a dashboard that already added the first two built-ins adds only the newer ones, paused, and memory dreaming runs every night at 3:00", () => {
@@ -47,7 +47,7 @@ test("a dashboard that already added the first two built-ins adds only the newer
 	addBuiltInRoutines(added, save);
 	expect(routines.value.map(({ id, enabled }) => ({ id, enabled }))).toEqual([
 		{ id: "memory-dreaming-nightly", enabled: false },
-		{ id: "harness-retro-weekly", enabled: false },
+		{ id: "harness-loop-daily", enabled: false },
 	]);
 
 	const [schedule] = routines.value[0]!.schedules;
@@ -60,6 +60,24 @@ test("a dashboard that already added the first two built-ins adds only the newer
 test("the routine receipt reads a run's session from its outcome, and names no Bot or Board", () => {
 	for (const part of ["outcome.sessionId", "usage"]) expect(ROUTINE_RECEIPT_PROMPT).toContain(part);
 	for (const gone of ["Bot", "stay_quiet", "Board", "quiet"]) expect(ROUTINE_RECEIPT_PROMPT).not.toContain(gone);
+});
+
+test("the harness loop reads the ladder first, commits each class with its trailer, and never posts as the user", () => {
+	expect(HARNESS_LOOP_PROMPT.length).toBeLessThan(20_000);
+	for (const part of [
+		"bun scripts/harness-ladder.ts",
+		"--week",
+		"Harness-Change: <class>",
+		"worktree-deps.py add",
+		"`land`",
+		"openai-codex/gpt-6.1-sol",
+		"expires_in_days",
+		"This reverts commit",
+		"unfreeze",
+		"~/.cache/omp-harness-retro/<today>-loop.md",
+		"Never, at any rung: post or send anything as me",
+	])
+		expect(HARNESS_LOOP_PROMPT).toContain(part);
 });
 
 test("the harness review's prompt reads the ship trace, LEARNINGS.md, and failed lands and sessions, and edits nothing", () => {
