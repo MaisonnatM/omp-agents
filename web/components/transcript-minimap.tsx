@@ -4,7 +4,7 @@
  * previews its turn, and a click scrolls the transcript to its prompt.
  */
 import { useReducedMotion } from "framer-motion";
-import { type ComponentProps, memo, type RefObject, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { type ComponentProps, createContext, memo, type RefObject, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
 import { activityControl } from "../activity";
 import { plainMarkdown } from "../../src/shared/plain-markdown";
@@ -12,6 +12,7 @@ import { skillLabel } from "../labels";
 import { shortcutLabels, useShortcuts } from "../shortcuts";
 import type { OutlineTurn } from "../transcript-view";
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "./ui/hover-card";
+import { useMessageScroller } from "./ui/message-scroller";
 import { PaneFocused } from "./find-bar";
 import { QUICK_TOOLTIP_DELAY, Tooltip } from "./ui/tooltip";
 
@@ -32,6 +33,33 @@ export const viewportOf = (inside: HTMLElement | null): HTMLElement | null =>
 
 export const messageIn = (viewport: HTMLElement, id: string): HTMLElement | null =>
 	viewport.querySelector<HTMLElement>(`[data-message-id="${CSS.escape(id)}"]`);
+
+/**
+ * Mounts the transcript's rows from message `id` on: a transcript opens with only its latest rows, and mounts older ones
+ * as the reader scrolls up or jumps to one. Outside a transcript it does nothing.
+ */
+export const MountMessage = createContext<(id: string) => void>(() => {});
+
+/**
+ * Calls `then` with message `id` in `viewport`. A row the transcript has not mounted yet mounts first, the scroller lands
+ * on it at once, which also stops it following the end as the rows mounted with it lay out, and `then` waits two frames,
+ * until the scroller has kept the reader's place above the new rows.
+ */
+export function useMessageJump(): (viewport: HTMLElement, id: string, then: (message: HTMLElement, scroll: boolean) => void) => void {
+	const mount = useContext(MountMessage);
+	const { scrollToMessage: land } = useMessageScroller();
+	return useCallback((viewport, id, then) => {
+		const message = messageIn(viewport, id);
+		if (message) return then(message, true);
+		mount(id);
+		requestAnimationFrame(() =>
+			requestAnimationFrame(() => {
+				const mounted = messageIn(viewport, id);
+				if (mounted && land(id, { align: "start", behavior: "auto", scrollMargin: SCROLL_GAP })) then(mounted, false);
+			}),
+		);
+	}, [mount, land]);
+}
 
 /** Scrolls `viewport` alone to `message`, since `scrollIntoView` would also scroll the pane's clipped ancestors. */
 export function scrollToMessage(viewport: HTMLElement, message: HTMLElement, reduceMotion: boolean): void {
@@ -63,6 +91,7 @@ function useReadingTurn(turns: readonly OutlineTurn[], rail: RefObject<HTMLEleme
 	const latest = useRef(turns);
 	latest.current = turns;
 	const reduceMotion = useReducedMotion() ?? false;
+	const reach = useMessageJump();
 	const key = useMemo(() => turns.map(turn => turn.id).join("\n"), [turns]);
 	useEffect(() => {
 		const viewport = viewportOf(rail.current);
@@ -86,12 +115,13 @@ function useReadingTurn(turns: readonly OutlineTurn[], rail: RefObject<HTMLEleme
 	}, [key, rail]);
 	const jump = useCallback((id: string) => {
 		const viewport = viewportOf(rail.current);
-		const message = viewport && messageIn(viewport, id);
-		if (!viewport || !message) return;
-		pinned.current = id;
-		setCurrent(id);
-		scrollToMessage(viewport, message, reduceMotion);
-	}, [rail, reduceMotion]);
+		if (!viewport) return;
+		reach(viewport, id, (message, scroll) => {
+			pinned.current = id;
+			setCurrent(id);
+			if (scroll) scrollToMessage(viewport, message, reduceMotion);
+		});
+	}, [rail, reduceMotion, reach]);
 	return { current, jump };
 }
 

@@ -30,7 +30,28 @@ export type Block =
 /** Whether `item` opens a turn: a prompt, or one the dashboard sent in the user's place, which shows nothing. */
 export const opensTurn = (item: Item): item is Opener => isPrompt(item) || item.kind === "dashboard";
 
-const blockKey = (block: Block): string => (block.kind === "activity" ? block.id : block.item.id);
+export const blockKey = (block: Block): string => (block.kind === "activity" ? block.id : block.item.id);
+
+/** Blocks a transcript mounts as it opens, its latest: several screens tall, a fraction of a long session. */
+export const TAIL_BLOCKS = 40;
+
+/** Blocks mounted above the first one each time the reader nears the top. */
+export const MORE_BLOCKS = 40;
+
+/** Where the block holding message `id` sits in `blocks`, or -1. A block holds its own id and each of its entries'. */
+export function blockIndexOf(blocks: readonly Block[], id: string): number {
+	return blocks.findIndex(block => blockKey(block) === id || (block.kind === "activity" && block.entries.some(entry => entry.id === id)));
+}
+
+/**
+ * The first block a transcript mounts: the block holding `from`, the oldest the reader reached, or the latest
+ * `TAIL_BLOCKS` when `from` is `null` or gone. The latest `TAIL_BLOCKS` always stay mounted.
+ */
+export function windowStart(blocks: readonly Block[], from: string | null): number {
+	const tail = Math.max(0, blocks.length - TAIL_BLOCKS);
+	const at = from === null ? -1 : blockIndexOf(blocks, from);
+	return at < 0 ? tail : Math.min(at, tail);
+}
 
 const sameBlock = (a: Block, b: Block): boolean =>
 	a.kind === "activity"
