@@ -161,7 +161,7 @@
   **Reset the order** leaves the hidden repositories hidden, and the browser keeps the choice across reloads.
   When every repository is hidden, the page says "Every repository is hidden. Show them from Display, then Repositories." above a **Show all repositories** button.
 - Each repository in **Repositories…** also has a **Keep rebased** switch under its name, which the server keeps, for every browser.
-  While it is on, the server rebases your pull requests in that repository whenever they fall behind their base, as **Rebase N behind** would, one at a time and the bottom of each stack first, even with no page open, at most a few minutes after they fall behind.
+  While it is on, the server rebases your approved pull requests with passing checks in that repository once behind, and the ones stacked on them, and tries conflicting ones once, as **Rebase N behind** would, one at a time and the bottom of each stack first, even with no page open, at most a few minutes after they fall behind.
   It never starts a session: a rebase that stops at a conflict or fails becomes a notification, **Keep rebased stopped**, which names the conflicting files or why it failed and opens the pull request, where **Resolve conflicts** stays your move.
   It does not try that pull request again, or the ones stacked on it, until its branch or its base gets a new commit.
   Turning the switch off stops any further rebase there and forgets the stopped ones.

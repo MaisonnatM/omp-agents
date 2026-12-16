@@ -4,6 +4,7 @@ Each update to omp-agents adds a few lines here, newest first, in everyday words
 The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-12-16
+- Keep rebased now rebases only your pull requests that are approved with passing checks, and the ones stacked on them, and tries a conflicting one once so its **Keep rebased stopped** notification tells you. Before, it force-pushed every pull request each time its base moved, and each push paid for another Bugbot and approval review that changed nothing.
 - Suggestions and Further ideas are back in one column: Further sits under the suggestions, each under its heading.
 - Opening a project now opens its conversation, its Pilot session or else its first session, with the project's name, goal, plan, sessions, decisions, and log in a Project tab of the right sidebar. Every session in a project shows that tab.
 - The Projects list page is gone: open a project from the sidebar, and make one from a Workspace's right-click menu or the New project command. Paired machines' projects no longer show in a table.
