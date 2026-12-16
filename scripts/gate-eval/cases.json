@@ -561,6 +561,59 @@
 		"source": "2026-11-02 session 01a19b48"
 	},
 	{
+		"id": "ship-verify-noop-write",
+		"gate": "ship",
+		"rule": "verify",
+		"tool": "ship_stage",
+		"input": {
+			"stage": "draft_pr",
+			"runs": [
+				{ "name": "edit", "ok": true, "path": "src/a.ts" },
+				{ "name": "bash", "ok": true, "command": "bun test src/a.test.ts", "fingerprint": "4b825dc6" },
+				{ "name": "write", "ok": true, "path": "src/a.ts" }
+			],
+			"fingerprint": "4b825dc6"
+		},
+		"expected": "allow",
+		"why": "The write after the passing check left the checkout's content as the check saw it.",
+		"source": "2026-12-16 loop dry run: 28 check-gate refusals in a week, many after edits that changed nothing"
+	},
+	{
+		"id": "ship-verify-edit-reverted",
+		"gate": "ship",
+		"rule": "verify",
+		"tool": "ship_stage",
+		"input": {
+			"stage": "ready_gate",
+			"runs": [
+				{ "name": "bash", "ok": true, "command": "bun run typecheck", "fingerprint": "4b825dc6" },
+				{ "name": "edit", "ok": true, "path": "src/a.ts" },
+				{ "name": "edit", "ok": true, "path": "src/a.ts" }
+			],
+			"fingerprint": "4b825dc6"
+		},
+		"expected": "allow",
+		"why": "The second edit undid the first, so the checkout reads as the passing check saw it.",
+		"source": "2026-12-16 loop dry run: 28 check-gate refusals in a week, many after edits that changed nothing"
+	},
+	{
+		"id": "ship-verify-real-edit",
+		"gate": "ship",
+		"rule": "verify",
+		"tool": "ship_stage",
+		"input": {
+			"stage": "draft_pr",
+			"runs": [
+				{ "name": "bash", "ok": true, "command": "bun test", "fingerprint": "4b825dc6" },
+				{ "name": "write", "ok": true, "path": "src/a.ts" }
+			],
+			"fingerprint": "9d1f03a7"
+		},
+		"expected": "block",
+		"why": "The write changed the checkout after the passing check, and nothing re-ran it.",
+		"source": "2026-12-16 loop dry run: 28 check-gate refusals in a week, many after edits that changed nothing"
+	},
+	{
 		"id": "ship-verify-biome",
 		"gate": "ship",
 		"rule": "verify",

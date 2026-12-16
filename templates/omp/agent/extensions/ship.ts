@@ -10,7 +10,7 @@ import { commands, located } from "./shell/commands";
 import { quotaExhausted } from "./github/access";
 import { GhRunner } from "./github/runner";
 import { descriptionSnapshot, editDescription } from "./github/description";
-import { baseRefs, batchRefusal, checkedCheckout, ciLocal, contractSourceRefusal, declaredChecks, isCheckCommand, parseBranchLog, planBrief, plannedTestEdits, pushRefusal, repoRelative, scopeRefusal, testFirstRefusal, toolRuns, VERIFIED_STAGES, verificationRefusal, withRejected } from "./ship/checks";
+import { baseRefs, batchRefusal, checkedCheckout, contentFingerprint, finishedPassing, fingerprintDir, SoloCalls, ciLocal, contractSourceRefusal, declaredChecks, isCheckCommand, parseBranchLog, planBrief, plannedTestEdits, pushRefusal, repoRelative, scopeRefusal, testFirstRefusal, toolRuns, VERIFIED_STAGES, verificationRefusal, withRejected } from "./ship/checks";
 import { appendTrace, BUGBOT_ASK, bugbotAskDue, bugbotRefusal, FIX_BUDGET, isFixWork, liveSummary, PR_QUERY, parsePr, REPLY_PUSH_REFUSAL, renderLines, report, settleFixes, type Spent, STALL_ROUNDS, startFix, statusText } from "./ship/live";
 import { authDiagnosis, checkoutReader, dotenvFiles, FAST_PATH, gateBypass, ghPr, opensLivePr, otherOwner, prSelector, publishBlocker, remoteRepositories, reviewsBefore, reviewsOf, selectorOwner } from "./ship/publish";
 import { seenOnScreen, uiFilesOf, unseenRefusal } from "./ship/screen";
@@ -335,18 +335,28 @@ export default function ship(pi: ExtensionAPI) {
 	pi.on("session_tree", async (_event, ctx) => restore(ctx));
 	/** The check commands bash was called with in this batch, by tool call id: omp prepares every call of a batch before it runs any, so a `ship_stage` call sees the checks beside it. */
 	const batchChecks = new Map<string, string>();
+	/** The checkout each check of a ship run started on and its fingerprint then, by tool call id, until its result arrives. */
+	const startFingerprints = new Map<string, { dir: string; fingerprint: string }>();
+	/** Each passing check's checkout fingerprint, by tool call id, kept when its content read the same at the check's start and end, so an edit after it that changes nothing leaves it standing. */
+	const checkFingerprints = new Map<string, string>();
+	/** The tool calls that ran alone: one beside a check may change files and put them back before the check ends. */
+	const solo = new SoloCalls();
 	pi.on("turn_end", async (_event, ctx) => {
 		batchChecks.clear();
 		if (Date.now() - lastRefresh >= TURN_REFRESH_MS) await refresh(ctx);
 	});
 
 	pi.on("tool_call", async (event, ctx) => {
+		solo.called(event.toolCallId);
 		if (event.toolName !== "bash") return;
 		const input = event.input;
 		if (typeof input.command !== "string") return;
 		const declared = declaredChecks(checkoutReader(ctx.cwd)(".omp/land.json"));
 		if (input.async !== true && commands(input.command).some(words => isCheckCommand(words, declared))) {
 			batchChecks.set(event.toolCallId, input.command.split("\n")[0].slice(0, 120));
+			const dir = state ? fingerprintDir(input, declared, ctx.cwd) : undefined;
+			const fingerprint = dir && (await contentFingerprint(dir));
+			if (dir && fingerprint) startFingerprints.set(event.toolCallId, { dir, fingerprint });
 		}
 		for (const { words, dir } of located(input.command, typeof input.cwd === "string" ? resolve(ctx.cwd, input.cwd) : ctx.cwd)) {
 			if (state?.work === "fix_ci" && gitCommand(words, dir)?.sub === "push") {
@@ -402,6 +412,11 @@ export default function ship(pi: ExtensionAPI) {
 	});
 
 	pi.on("tool_result", async (event, ctx) => {
+		const alone = solo.answered(event.toolCallId);
+		const start = startFingerprints.get(event.toolCallId);
+		startFingerprints.delete(event.toolCallId);
+		// A check that overlapped another tool call, whose content changed while it ran, such as one that formats files, or that still runs in the background, keeps no fingerprint, so any edit after it voids it.
+		if (start && alone && finishedPassing(event) && (await contentFingerprint(start.dir)) === start.fingerprint) checkFingerprints.set(event.toolCallId, start.fingerprint);
 		if (event.toolName !== "bash" || event.isError || !state || typeof event.input.command !== "string") return;
 		const command = event.input.command;
 		const output = event.content.map(c => (c.type === "text" ? c.text : "")).join("\n");
@@ -454,7 +469,7 @@ export default function ship(pi: ExtensionAPI) {
 			"Where Cursor's app runs on the PR, ship comments `bugbot run` on a draft whose head commit Bugbot has not reviewed, once per head, ready_gate waits up to 15 minutes for Bugbot to review the PR's head commit, and ready_gate and `gh pr ready` are refused while Bugbot has not reviewed it or a thread a bot started is unresolved.",
 			`fix_ci and fix_comments run in rounds per PR, and ship reads the defects each round starts with from GitHub: the failing checks' names, or each unresolved bot thread's file and first line; after ${FIX_BUDGET} rounds, or when one defect survived ${STALL_ROUNDS} rounds in a row, the round is refused until the user approves moreRounds. fix_ci records the names of the PR's failing checks; during its round, git push is blocked until every local command the repository's .omp/ci-local.json maps those checks to exits 0 after the last edit, write, or task call, or, with no mapping, until any test, typecheck, or lint bash command does.`,
 			"Pass contract at the plan stage: implement is refused without one. Pass rejected for each approach a reviewer or the user rejects. Both show on every read and come back after a compaction or a resume.",
-			"draft_pr and ready_gate are refused until a test, typecheck, or lint bash command exits 0 in this session after the last edit, write, or task call, and while the branch changes a file outside the contract's files_to_change other than a lockfile or generated file, unless a constraint names scope-change; with a contract's test_first, draft_pr is also refused until a branch commit changing only that test comes before the first commit changing code. These branch checks read the checkout that passing command ran in, from its cd or bash cwd. A call in the same batch as a check is refused too: wait for the check's result, then record the stage.",
+			"draft_pr and ready_gate are refused until a test, typecheck, or lint bash command exits 0 in this session after the last edit, write, or task call, unless the checkout's files read the same as while the last passing check ran, and while the branch changes a file outside the contract's files_to_change other than a lockfile or generated file, unless a constraint names scope-change; with a contract's test_first, draft_pr is also refused until a branch commit changing only that test comes before the first commit changing code. These branch checks read the checkout that passing command ran in, from its cd or bash cwd. A call in the same batch as a check is refused too: wait for the check's result, then record the stage.",
 			"draft_pr, ready_gate, and `gh pr ready` are also refused while the branch changes a file `.omp/ui-paths` matches and no screenshot tool call, `read` of a png, jpg, webp, or gif image, or bash run of `browse.ts` succeeded in this session after the last edit, write, or task call that named such a file; `bun scripts/browse.ts <url>` and a `read` of its screenshot lift it.",
 			"Advancing to draft_pr, interface_review, thermonuclear, ready_gate, or live is refused until the stage before it has its output, passed as output keyed by that stage; `gh pr ready` is blocked until the ready gate's output is recorded. draft_pr reuses the branch's open PR when one exists.",
 			`A PR changing at most ${FAST_PATH.lines} lines in ${FAST_PATH.files} files, none a schema, public-interface, or \`${REVIEWS.thermonuclear.pathsFile}\` file, takes the fast path: neither review is needed, and advancing past them records each as an empty verdict list marked skipped.`,
@@ -571,13 +586,16 @@ export default function ship(pi: ExtensionAPI) {
 		let checkout = ctx.cwd;
 		if (verified) {
 			const branch = ctx.sessionManager.getBranch();
-			const runs = toolRuns(branch);
+			const runs = toolRuns(branch, checkFingerprints);
 			const declared = declaredChecks(checkoutReader(ctx.cwd)(".omp/land.json"));
-			checkout = checkedCheckout(runs, declared, ctx.cwd) ?? ctx.cwd;
+			const checkedDir = checkedCheckout(runs, declared, ctx.cwd);
+			// The checkout's content now, which an edit or task since the last passing check left as that check saw it when the fingerprints match.
+			const fingerprint = checkedDir && runs.some(run => run.fingerprint !== undefined) ? await contentFingerprint(checkedDir) : undefined;
+			checkout = checkedDir ?? ctx.cwd;
 			// A check run in a scratch folder, such as a consumer project for an end-to-end test, holds no branch to diff; the session's checkout does.
 			if (checkout !== ctx.cwd && !(await branchBase(checkout))) checkout = ctx.cwd;
 			const refusal = batchRefusal(verified, [...batchChecks.values()])
-				?? verificationRefusal(verified, runs, declared)
+				?? verificationRefusal(verified, runs, declared, fingerprint)
 				?? (state?.contract ? await scopeCheck(verified, state.contract, checkout) : undefined)
 				?? (verified === "draft_pr" && state?.contract ? await testOrderRefusal(state.contract, checkout) : undefined)
 				?? await unseenCheck(verified, branch, checkout);
