@@ -4,6 +4,7 @@ Each update to omp-agents adds a few lines here, newest first, in everyday words
 The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-12-16
+- The Daily harness loop now tells your clicks apart from the requests one click sends, so a button that rebases ten pull requests counts as one use, and it no longer proposes removing something an agent still uses for you.
 - The Daily harness loop reads its sources more reliably: it dates the ship trace correctly, counts each failed merge once, and estimates how often a guard refuses wrongly from a sample of ten instead of opening every session.
 - The Daily harness loop now also proposes up to five changes to the dashboard itself, from how you used it: new features, quality-of-life changes, removals of what you stopped using, clearer labels, visual fixes, and speed-ups. It replaces the Feature ideas routine. New features and removals always ask you first; the others can be applied on their own once five of them in a row were never undone.
 - The Weekly blameless retro is now the Daily harness loop, on weekdays at 17:00. It finds what went wrong since its last run and proposes one fix per cause, as before, but now applies some fixes itself and lands them.
