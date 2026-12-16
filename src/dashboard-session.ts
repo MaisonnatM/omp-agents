@@ -59,6 +59,7 @@ export class DashboardSession implements LiveSession {
 	sessionId: string;
 	sessionFile: string | null;
 	sessionName: string | null = null;
+	#firstPrompt: string | null = null;
 	model: string | null = null;
 	thinkingLevel: string | null = null;
 	/** Levels the current model accepts, `off` first. */
@@ -192,10 +193,7 @@ export class DashboardSession implements LiveSession {
 		return { session, prompt };
 	}
 
-	/**
-	 * Spawn omp with `launch` holding exactly `sessionFile`; the caller picks the copy `omp --resume` would open, with
-	 * `continuationOf`. omp records an abort in a file that ended mid-turn.
-	 */
+	/** Spawn omp holding exactly `sessionFile`, the copy `omp --resume` would open, which the caller picks with `continuationOf`. */
 	static async resume(instanceId: string, sessionFile: string, launch: AdmittedLaunch, emit: (update: DashboardUpdate) => void): Promise<DashboardSession> {
 		return DashboardSession.#spawn(instanceId, await recordedCwd(sessionFile), withSessionVisuals(launch), emit, false, async client => {
 			if ((await client.switchSession({ sessionPath: sessionFile })).cancelled) throw new Error("an omp extension cancelled opening the session");
@@ -300,6 +298,7 @@ export class DashboardSession implements LiveSession {
 			advisor: this.advisor,
 			goal: this.goal,
 			private: this.private,
+			...(this.#firstPrompt !== null && { firstPrompt: this.#firstPrompt }),
 			context: this.context,
 			startedAt: this.startedAt,
 			status: this.status,
@@ -385,6 +384,7 @@ export class DashboardSession implements LiveSession {
 		this.#refuseUnlessRunning();
 		if (agentId !== null && images.length > 0) throw new Error("omp sends a subagent text only.");
 		if (agentId === null) {
+			this.#firstPrompt ??= text;
 			const command = goalCommand(text, this.goal.kind === "set" ? this.goal.goal : null);
 			if (command !== null) return this.#goalPrompt(command, images);
 		}
@@ -508,10 +508,7 @@ export class DashboardSession implements LiveSession {
 			.catch((err: unknown) => this.#fail("Send now failed", err));
 	}
 
-	/**
-	 * Replace user prompt `entryId` with `text` in this same process, as omp's `/branch` then a prompt does. A running
-	 * turn stops first. omp moves the session to a new file holding the history before that prompt; the old file stays.
-	 */
+	/** Replace user prompt `entryId` with `text` in this process, as omp's `/branch` then a prompt does, stopping a running turn first. */
 	async editPrompt(entryId: string, text: string): Promise<void> {
 		const { client } = this.#child;
 		await this.#noting("Edit failed", () =>

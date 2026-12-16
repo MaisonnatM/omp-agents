@@ -267,7 +267,18 @@ export type RosterHost = RosterHostBase &
 	(
 		| { source: "terminal"; participants: number; relayConnected: boolean }
 		/** Started by this dashboard, which can end it. `private` when ending it deletes it with everything it wrote. */
-		| { source: "dashboard"; thinkingLevels: string[]; switching: boolean; fast: FastMode | null; compaction: CompactionState; advisor: AdvisorState | null; goal: GoalSlot; private: boolean }
+		| {
+				source: "dashboard";
+				thinkingLevels: string[];
+				switching: boolean;
+				fast: FastMode | null;
+				compaction: CompactionState;
+				advisor: AdvisorState | null;
+				goal: GoalSlot;
+				private: boolean;
+				/** The first message sent to its main agent, which the New session dialog compares a new prompt with; absent before one, or from a paired machine whose dashboard predates it. */
+				firstPrompt?: string;
+		  }
 	);
 
 /** Whether `host`'s main agent only waits on a subagent that still runs: its turn ended, or sits only in `wait` or `task` calls. An eval run is never waited on. */

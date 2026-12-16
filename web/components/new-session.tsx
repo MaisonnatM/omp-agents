@@ -3,14 +3,15 @@ import { BackdropSelect, NewSessionBackdrop } from "@/components/new-session-bac
 import { type KeyboardEvent, useContext, useEffect, useRef, useState } from "react";
 import type { BranchChoice } from "../../src/shared/git";
 import type { MachineView } from "../../src/shared/machines";
-import { type NewSessionRequest, newSessionRequest } from "../../src/shared/sessions";
+import { type NewSessionRequest, newSessionRequest, type RosterHost } from "../../src/shared/sessions";
 import type { Workspace } from "../../src/shared/workspaces";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { InputMessage } from "@/components/ui/input-message";
 import { QUICK_TOOLTIP_DELAY, Tooltip } from "@/components/ui/tooltip";
 import { clearDraft, NEW_DRAFT_KEY, useComposerDraft } from "../composer-drafts";
-import { folderName, PRIVATE_NOTE } from "../labels";
+import { runningDuplicate } from "../duplicate-session";
+import { folderName, hostLabel, PRIVATE_NOTE } from "../labels";
 import type { Completions } from "../pane-store";
 import { usePinnedSkill } from "../pinned-skill";
 import { draftPlace, machineChoices } from "../new-session-place";
@@ -30,7 +31,7 @@ import { blockedShortcut, ComposerEditor, ComposerNote, EmptyConversation } from
 import { BranchPicker, targetOf } from "./git";
 import { ATTACH_ACCEPT, AttachButton, usePromptAttachments } from "./prompt-attachments";
 import { DictationButton, DictationRow, useDictation } from "./composer-dictation";
-import { OpenProjectsContext, useDashboardActions } from "./dashboard-context";
+import { MentionListsContext, OpenProjectsContext, useDashboardActions } from "./dashboard-context";
 import { ERROR_TEXT, FormDialog, FormDialogHeader } from "./form-dialog";
 import { PrivateFacts } from "./new-session-modes";
 import type { PromptEditorHandle } from "./prompt-editor";
@@ -256,6 +257,11 @@ export function NewSession({ cwd, workspaces, failed, connected, completions, on
 		}
 	};
 	const directCommand = blockedShortcut(draft, "new");
+	// A start whose prompt a running session of this workspace already has as its title waits for Open it or Start anyway.
+	const hosts = useContext(MentionListsContext)?.hosts;
+	const { open } = useDashboardActions();
+	const [twin, setTwin] = useState<{ text: string; host: RosterHost } | null>(null);
+	if (twin !== null && twin.text.trim() !== draft.trim()) setTwin(null);
 	const opOf = (prompt: string): ScheduledOp => ({ prompt, branch: choice, model: models.model, thinking: models.thinking, skill: skipSkill || !place.skill ? null : draftSkill, private: isPrivate });
 	const start = useAction(async (op: StartFields) => onStart(op, machineId !== null && place.cwd !== null ? { machine: machineId, cwd: place.cwd } : null), "Could not start the session");
 	const schedule = useAction(async (when: ScheduleWhen) => {
@@ -307,7 +313,12 @@ export function NewSession({ cwd, workspaces, failed, connected, completions, on
 							if (directCommand || place.note) return;
 							completion.close();
 							if (scheduled) save.run(text.trim());
-							else void attachments.read(text, (prompt, images) => start.run({ ...opOf(prompt), images }));
+							else {
+								const host = hosts && place.cwd !== null && machineId === null ? runningDuplicate(text, place.cwd, hosts) : null;
+								if (host !== null && twin?.text !== text) return setTwin({ text, host });
+								setTwin(null);
+								void attachments.read(text, (prompt, images) => start.run({ ...opOf(prompt), images }));
+							}
 						}}
 						placeholder={scheduled ? "Message this session…" : "Describe the work and how you'll know it's done: a test, a screenshot, a number"}
 						files={attachments.files}
@@ -342,6 +353,25 @@ export function NewSession({ cwd, workspaces, failed, connected, completions, on
 						}}
 					/>
 				</div>
+				{twin !== null && (
+					<p role="alert" className="mt-2 flex flex-wrap items-center gap-2 px-1 text-sm">
+						<span className="min-w-0 [overflow-wrap:anywhere]">Already running: {hostLabel(twin.host)}</span>
+						<Button
+							variant="secondary"
+							size="compact"
+							className="shrink-0"
+							onClick={() => {
+								open({ kind: "live", instanceId: twin.host.instanceId, agentId: null }, "replace");
+								onClose?.();
+							}}
+						>
+							Open it
+						</Button>
+						<Button variant="ghost" size="compact" className="shrink-0" onClick={() => void attachments.read(twin.text, (prompt, images) => start.run({ ...opOf(prompt), images }))}>
+							Start anyway
+						</Button>
+					</p>
+				)}
 				{directCommand && !completion.popup && <ComposerNote text={directCommand} />}
 				{place.note && <ComposerNote text={place.note} />}
 				{attachments.note && <ComposerNote text={attachments.note} />}

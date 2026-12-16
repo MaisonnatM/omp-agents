@@ -92,5 +92,6 @@ function parseRow(row: Row): RosterHost {
 		advisor: needOrNull(row.advisor, held<NonNullable<Dashboard["advisor"]>>),
 		goal: need(row.goal, held<Dashboard["goal"]>),
 		private: need(row.private, isBoolean),
+		...(row.firstPrompt === undefined ? {} : { firstPrompt: need(row.firstPrompt, isString) }),
 	};
 }

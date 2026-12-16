@@ -2,7 +2,7 @@
 // A push to the target of a repository that lands through `land` is `land/gate.ts`'s; these fill the gaps around it.
 import { execFileSync } from "node:child_process";
 import { readFileSync, statSync } from "node:fs";
-import { resolve } from "node:path";
+import { join, resolve, sep } from "node:path";
 import { configAt } from "../land/gate";
 import { located, positionals, program, split, within } from "../shell/commands";
 import { commandLine } from "../shell/winproc";
@@ -242,8 +242,10 @@ function forcePushMain(line: string, cwd: string | null): Verdict | undefined {
 /** Where `rm` deletes omp sessions, memory, or dashboard data with no undo: `~/.omp` except its worktrees, and `~/.config/omp-agents`. */
 function ompData(path: string): boolean {
 	const home = within(null, "~");
-	const at = `${path}/`;
-	return home !== null && ((at.startsWith(`${home}/.omp/`) && !at.startsWith(`${home}/.omp/wt/`)) || at.startsWith(`${home}/.config/omp-agents/`));
+	if (home === null) return false;
+	// `within` gives Windows paths with backslashes, so each prefix is joined with the platform's separator.
+	const under = (dir: string): boolean => `${path}${sep}`.startsWith(`${join(home, dir)}${sep}`);
+	return (under(".omp") && !under(join(".omp", "wt"))) || under(join(".config", "omp-agents"));
 }
 
 function ompDataRemoval(line: string, cwd: string | null): Verdict | undefined {
