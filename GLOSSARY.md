@@ -238,11 +238,19 @@ _Avoid_: Hook URL, callback
 One message to a session, or one new session's start, that waits for a time.
 _Avoid_: Delayed message, routine
 
-**Retro**:
-The weekly built-in routine that reads the week's sessions and ship trace, assigns each failure to the layer of the harness that caused it, and proposes one fix per cause: a memory, a lint rule, or a gate, each with its regression case in gate-eval.
-It is blameless: it names a layer, never a model, an agent, or a person, and changes nothing until the user picks fixes.
+**Harness loop**:
+The built-in routine **Daily harness loop**: each weekday at 17:00 it reads the failures since its last run, assigns each to the layer of the harness that caused it, and finds one fix per cause, each with its regression case in gate-eval.
+It applies a fix itself when the **Autonomy ladder** lets that fix's change class, and otherwise proposes it; on Fridays it adds a digest of the week's automatic applies.
+It is blameless: it names a layer, never a model, an agent, or a person.
 The weekly harness review is a different routine: it proposes one change and replays past failures against it.
-_Avoid_: postmortem, incident review
+_Avoid_: Retro, postmortem, incident review
+
+**Autonomy ladder**:
+The rung each change class of a harness fix is at, which says whether the **Harness loop** may apply a fix of that class: rung 0 proposes it and waits for the user, rung 1 applies it and lists it in the run's reply, rung 2 applies it and lists it only in the Friday digest.
+The classes are memory, prompt, lint, gate-tighten, gate-loosen, and code.
+`scripts/harness-ladder.ts` computes every rung from evidence, the commits that carry a `Harness-Change` trailer, their reverts, and the user's messages in the loop's sessions; the agent never writes one.
+Five clean applies in a row move a class up a rung, a revert or an "undo" moves it down, and two of those within 7 days freeze the ladder, every class at rung 0, until the user says "unfreeze".
+_Avoid_: Trust level, permissions, autonomy score
 
 **Memory dreaming**:
 The built-in routine **Nightly memory dreaming**: each night it reads a repository's project memory and its last day of sessions, and proposes numbered merges, deletions, rewrites, and new memories, which it applies only once you pick them.

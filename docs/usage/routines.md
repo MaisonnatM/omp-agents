@@ -77,11 +77,17 @@
   It saves those five as replay tasks, and its reply, in `~/.cache/omp-harness-review/`, and ends with the command that replays them on the worker model once the change lands.
   It edits no repository and writes nothing outside that folder.
   If you delete it, it does not come back.
-- **Weekly blameless retro** is paused; turn it on to run it on Fridays at 16:00.
-  It reads the last week of sessions in every repository, `ship-trace.jsonl`, the failed merges, and the failed routine runs, and assigns each failure to the layer of the harness that caused it: the request or skill, the context, a tool, a gate, the stage loop, the orchestration of sessions, or, only when all of those held, the model.
-  It labels each refusal of the week as a true or a false rejection and gives each gate's false-rejection rate.
-  It then replies with one numbered proposal, one fix per cause, each a memory, a lint rule, or a gate, and each with its regression cases for gate-eval, the labeled past calls `bun scripts/gate-eval/run.ts` scores.
-  It changes nothing by itself and writes only its report, in `~/.cache/omp-harness-retro/`, which the next week's retro reads to say whether the applied fixes held; pick a suggestion such as **Go all** or **Do 1 and 3**, and the session applies and lands those items.
+- **Daily harness loop** is paused; turn it on to run it on weekdays at 17:00.
+  It reads the sessions since its last run in every repository, `ship-trace.jsonl`, the failed merges, the failed routine runs, and the newest Weekly harness review, and assigns each failure to the layer of the harness that caused it: the request or skill, the context, a tool, a gate, the stage loop, the orchestration of sessions, or, only when all of those held, the model.
+  It proposes one fix per cause, each with its regression cases for gate-eval, and sorts each into a class: memory, prompt, lint rule, gate tightening, gate loosening, or code.
+  `bun scripts/harness-ladder.ts` says how far each class may go on its own, from the fixes' git history: ask you first, apply it and list it in the run's reply, or apply it and list it only in Friday's digest.
+  Memory, prompt, lint, and gate-tightening fixes start at apply-and-list; gate loosening and code start at ask-first.
+  Five fixes of a class that nobody undid within 7 days move it up one step; one undone fix, a `git revert` of it or your "undo" or "wrong" in the run's session within 7 days, moves it down one; two in 7 days stop every automatic fix until you reply "unfreeze".
+  A gate-loosening fix applies on its own only when the gate-eval replay passes and a model of another family approves it.
+  It never posts or sends anything as you that someone else reads, and never spends money.
+  Fridays add a digest: every fix applied on its own that week, how many were undone, and how many prompts you sent this week and last.
+  It writes its reply in `~/.cache/omp-harness-retro/`.
+- A routine run may add routines of its own: each expires within 14 days, at most 3 live per Workspace, and it may change or delete only those.
 - **Nightly memory dreaming** is paused; turn it on to run it every night at 3:00.
   It reads the Workspace repository's project memory, the one the Memory page shows, and that repository's sessions of the last day.
   It then replies with one numbered proposal: memories to merge, memories to delete or rewrite because they are stale or contradicted, with the evidence, and new decisions, facts, and lessons from the day.

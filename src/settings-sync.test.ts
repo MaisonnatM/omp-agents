@@ -394,7 +394,7 @@ describe("SettingsSync", () => {
 
 	test("runs each routine on one computer: it arrives on the other without running there, and enabling it there moves it", async () => {
 		const { a, b } = await pair();
-		const routine: RoutineSpec = { id: "r1", workspace: join(a.home, "code"), name: "Standup", schedules: [{ kind: "every", minutes: 60 }], triggers: [], task: { kind: "prompt", prompt: "Post the standup." }, enabled: true };
+		const routine: RoutineSpec = { id: "r1", workspace: join(a.home, "code"), name: "Standup", schedules: [{ kind: "every", minutes: 60 }], triggers: [], task: { kind: "prompt", prompt: "Post the standup." }, enabled: true, expiresAt: null };
 		const hour = 60 * 60_000;
 		const t0 = Date.parse("2026-01-01T09:00:00Z");
 		a.routines.apply({ op: "save", routine }, t0);
@@ -423,7 +423,7 @@ describe("SettingsSync", () => {
 
 	test("a synced routine drops the triggers routines no longer watch, and is dropped once it ran only on them", () => {
 		const here = machine(scratch(), "unused");
-		const routine: RoutineSpec = { id: "r1", workspace: join(here.home, "code"), name: "Digest", schedules: [], triggers: [{ kind: "slack" }], task: { kind: "prompt", prompt: "Sum it up." }, enabled: true };
+		const routine: RoutineSpec = { id: "r1", workspace: join(here.home, "code"), name: "Digest", schedules: [], triggers: [{ kind: "slack" }], task: { kind: "prompt", prompt: "Sum it up." }, enabled: true, expiresAt: null };
 		here.routines.apply({ op: "save", routine }, 0);
 		const store = here.places.stores.routines;
 		const [carried] = store.read() as Record<string, unknown>[];

@@ -37,6 +37,7 @@ const W = "/Users/me/code";
 /** A routine whose runs a schedule started, unless `fields` says otherwise. */
 const routine = (fields: Partial<Routine>): Routine => ({
 	id: "r1",
+	expiresAt: null,
 	workspace: W,
 	name: "Morning notes",
 	schedules: [weekdays],
@@ -263,6 +264,7 @@ describe("cadence", () => {
 			workspace: W,
 			name: "Morning notes",
 			enabled: false,
+			expiresAt: null,
 			task: { kind: "prompt", prompt: "Summarize yesterday's commits." },
 			schedules: [{ kind: "every", minutes: 60 }],
 			triggers: [{ kind: "slack" }],
@@ -276,7 +278,7 @@ describe("editor form", () => {
 		expect(draftOf(saved).schedules[0]).toMatchObject({ amount: "6", unit: "hours" });
 		expect(draftOf(saved)).toMatchObject({ workspace: W, task: "prompt", prompt: "Reply ok.", launch: null });
 		expect(specOf(draftOf(saved))).toEqual({
-			ok: { id: "r1", workspace: W, name: "Morning notes", enabled: false, task: { kind: "prompt", prompt: "Reply ok." }, schedules: [{ kind: "every", minutes: 360 }], triggers: [] },
+			ok: { id: "r1", workspace: W, name: "Morning notes", enabled: false, expiresAt: null, task: { kind: "prompt", prompt: "Reply ok." }, schedules: [{ kind: "every", minutes: 360 }], triggers: [] },
 		});
 		const launch = { model: { provider: "anthropic", id: "claude-opus" }, thinking: "high", skill: null };
 		expect(specOf(draftOf({ ...saved, launch }))).toMatchObject({ ok: { launch } });
@@ -287,7 +289,7 @@ describe("editor form", () => {
 		const base = newDraft("r2", W);
 		const draft: RoutineDraft = { ...base, name: " Standup ", prompt: "Hi", schedules: [{ ...base.schedules[0]!, days: [3, 1], time: "18:30" }] };
 		expect(specOf(draft)).toEqual({
-			ok: { id: "r2", workspace: W, name: "Standup", enabled: true, task: { kind: "prompt", prompt: "Hi" }, schedules: [{ kind: "weekly", days: [1, 3], time: { hour: 18, minute: 30 } }], triggers: [] },
+			ok: { id: "r2", workspace: W, name: "Standup", enabled: true, expiresAt: null, task: { kind: "prompt", prompt: "Hi" }, schedules: [{ kind: "weekly", days: [1, 3], time: { hour: 18, minute: 30 } }], triggers: [] },
 		});
 		expect(specOf({ ...draft, name: "" })).toEqual({ fix: "Name the routine." });
 		expect(specOf({ ...draft, schedules: [{ ...draft.schedules[0]!, days: [] }] })).toEqual({ fix: "Pick at least one day." });
@@ -317,7 +319,7 @@ describe("editor form", () => {
 	test("a command form saves its command, trimmed, and keeps the prompt typed for the other task", () => {
 		const draft = { ...newDraft("r3", W), name: "Prune", task: "command" as const, prompt: "Hi", command: "  git worktree prune\n" };
 		expect(specOf(draft)).toEqual({
-			ok: { id: "r3", workspace: W, name: "Prune", enabled: true, task: { kind: "command", command: "git worktree prune" }, schedules: [{ kind: "weekly", days: [1, 2, 3, 4, 5], time: { hour: 9, minute: 0 } }], triggers: [] },
+			ok: { id: "r3", workspace: W, name: "Prune", enabled: true, expiresAt: null, task: { kind: "command", command: "git worktree prune" }, schedules: [{ kind: "weekly", days: [1, 2, 3, 4, 5], time: { hour: 9, minute: 0 } }], triggers: [] },
 		});
 		expect(specOf({ ...draft, command: " " })).toEqual({ fix: "Write the command to run." });
 		expect(specOf({ ...draft, commandPrompt: " Summarize the report. " })).toMatchObject({ ok: { task: { kind: "command", command: "git worktree prune", prompt: "Summarize the report." } } });

@@ -7,7 +7,7 @@ When an instruction file and the code disagree, follow the code and name each mi
 - On `main`, a session that will edit runs `git -c core.hooksPath=/dev/null worktree add -b <branch> ~/code/<repo>-wt/<topic> <base> && python3 ~/.omp/agent/scripts/worktree-deps.py ~/code/<repo>-wt/<topic>` in its first tool batch: the script clones the main checkout's `node_modules` copy-on-write and installs the rest, in place of yampa's slower post-checkout install. Then name that absolute path in every edit, check, commit and `task` assignment, since subagents start in the main checkout. Commit with eval's `commit.draft(repo="<path>")` and `await` each `d.take(path)`, since an unawaited one selects nothing; never plain `git commit` or `--no-verify`.
 - On any other branch, work in place.
 - In a repository without `.omp/land.json`, after committing to local `main`, run `git push origin main` at once.
-- Force-pushes and rewriting `main` need explicit approval.
+- Force-pushing `main` needs a push of the remote's tip to a `refs/backup/` ref earlier in the same command line, and `--force-with-lease`; deleting `main` still needs explicit approval. Data under `~/.omp` or `~/.config/omp-agents` goes to `trash`, never `rm`.
 - Never `git stash` in a worktree: every worktree of a repository shares one stash list. To test old code, revert by edit and re-apply.
 
 ## Decisions

@@ -29,9 +29,9 @@ const routinesAt = (path: string): RoutinesFile => new RoutinesFile(path);
 
 const everyHour = { kind: "every" as const, minutes: 60 };
 
-/** Adds hourly routine `id` of the webapp Workspace. */
-function save(file: RoutinesFile, id: string, task: RoutineTask, name = "Notes"): void {
-	file.apply({ op: "save", routine: { id, workspace: WORKSPACE, name, schedules: [everyHour], triggers: [], task, enabled: true } }, T0);
+/** Adds hourly routine `id` of the webapp Workspace, which expires at `expiresAt` unless that is `null`. */
+function save(file: RoutinesFile, id: string, task: RoutineTask, name = "Notes", expiresAt: number | null = null): void {
+	file.apply({ op: "save", routine: { id, workspace: WORKSPACE, name, schedules: [everyHour], triggers: [], task, enabled: true, expiresAt } }, T0);
 }
 
 function fileWith(path: string, task: RoutineTask = { kind: "prompt", prompt: summary }): RoutinesFile {
@@ -101,6 +101,22 @@ function settled(): Promise<void> {
 }
 
 describe("RoutineRunner", () => {
+	test("a tick deletes the routines that expired before it claims anything, telling every page, and keeps the rest", async () => {
+		const path = routinesPath();
+		const file = routinesAt(path);
+		const task = { kind: "prompt", prompt: summary } as const;
+		save(file, "expired", task, "Expired", T0 + HOUR);
+		save(file, "expiring", task, "Expiring", T0 + 2 * HOUR);
+		save(file, "stays", task, "Stays");
+		const { runner, fake } = harness(file);
+		await runner.tick();
+		expect(file.value.map(routine => routine.id)).toEqual(["expiring", "stays"]);
+		expect(fake.starts.map(start => start.taskId)).toEqual([`routine:expiring@${T0 + HOUR}`, `routine:stays@${T0 + HOUR}`]);
+		expect(fake.changed).toBeGreaterThan(0);
+		file.flush();
+		expect(routinesAt(path).value.map(routine => routine.id)).toEqual(["expiring", "stays"]);
+	});
+
 	test("a due run waits queued while unattended work waits, and starts at the first tick after; Run now does not wait", async () => {
 		const file = fileWith(routinesPath());
 		const { runner, fake } = harness(file);
@@ -242,7 +258,7 @@ describe("RoutineRunner", () => {
 		function saveTriggered(file: RoutinesFile, id: string, triggers: TriggerEvent["kind"][], schedules: Schedule[] = [everyHour], enabled = true): void {
 			const task = { kind: "prompt", prompt: `Prompt ${id}` } as const;
 			const saved = triggers.map((kind): Trigger => (kind === "webhook" ? { kind, token: newHookToken() } : { kind }));
-			file.apply({ op: "save", routine: { id, workspace: WORKSPACE, name: id, schedules, triggers: saved, task, enabled } }, T0);
+			file.apply({ op: "save", routine: { id, workspace: WORKSPACE, name: id, schedules, triggers: saved, task, enabled, expiresAt: null } }, T0);
 		}
 
 		test("starts one run of each enabled routine that watches the news's kinds, posting what it saw, and leaves the schedule's clock", async () => {
@@ -281,7 +297,7 @@ describe("RoutineRunner", () => {
 
 		test("a command gets what it saw as JSON in ROUTINE_TRIGGERS, and its post says why it ran", async () => {
 			const file = routinesAt(routinesPath());
-			file.apply({ op: "save", routine: { id: "r1", workspace: WORKSPACE, name: "Notes", schedules: [], triggers: [{ kind: "slack" }], task: { kind: "command", command: "./triage.sh" }, enabled: true } }, T0);
+			file.apply({ op: "save", routine: { id: "r1", workspace: WORKSPACE, name: "Notes", schedules: [], triggers: [{ kind: "slack" }], task: { kind: "command", command: "./triage.sh" }, enabled: true, expiresAt: null } }, T0);
 			const { runner, fake, posted } = harness(file);
 			await runner.fire([dm]);
 			expect(fake.execs.map(({ env }) => env)).toEqual([{ ROUTINE_TRIGGERS: JSON.stringify([dm]) }]);
@@ -489,7 +505,7 @@ describe("RoutineRunner", () => {
 
 		test("trigger news joins one waiting run, which starts at the first tick at a full wake", async () => {
 			const file = routinesAt(routinesPath());
-			file.apply({ op: "save", routine: { id: "r1", workspace: WORKSPACE, name: "Notes", schedules: [], triggers: [{ kind: "slack" }], task: { kind: "prompt", prompt: summary }, enabled: true } }, T0);
+			file.apply({ op: "save", routine: { id: "r1", workspace: WORKSPACE, name: "Notes", schedules: [], triggers: [{ kind: "slack" }], task: { kind: "prompt", prompt: summary }, enabled: true, expiresAt: null } }, T0);
 			const { runner, fake, posted } = harness(file);
 			fake.awake = false;
 			await runner.fire([mention]);

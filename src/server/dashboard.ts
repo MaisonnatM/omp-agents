@@ -161,6 +161,7 @@ export class Dashboard {
 		workspaceOf: cwd => this.#files.facts.placement.workspaceOf(cwd, worktreeAt),
 		routines: () => this.#routines.value,
 		apply: change => this.#lists.apply("routines", change),
+		now: Date.now,
 	});
 	/** The sessions' pull request watches and **Keep rebased**, which act on the activity check's pull request list. */
 	readonly #prFollowers: PullRequestFollowers;

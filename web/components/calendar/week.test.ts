@@ -16,6 +16,7 @@ const now = at("2026-12-16T12:00:00+01:00");
 
 const routine = (fields: Partial<Routine>): Routine => ({
 	id: "r1",
+	expiresAt: null,
 	workspace: "/work/webapp",
 	name: "Notes",
 	schedules: [weekdays],

@@ -17,6 +17,7 @@ const evening: Schedule = { kind: "weekly", days: [1, 2, 3, 4, 5], time: { hour:
 
 const spec: RoutineSpec = {
 	id: "r1",
+	expiresAt: null,
 	workspace: "/work/webapp",
 	name: "Notes",
 	schedules: [weekdays],

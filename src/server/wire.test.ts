@@ -110,6 +110,7 @@ describe("parseClientMsg", () => {
 		const weekdays: Schedule = { kind: "weekly", days: [1, 2, 3, 4, 5], time: { hour: 9, minute: 0 } };
 		const routine: RoutineSpec = {
 			id: "r1",
+			expiresAt: null,
 			workspace: "/Users/me/code/app",
 			name: "Reviews",
 			schedules: [weekdays],

@@ -72,6 +72,8 @@ test("an older file reads one schedule as a list and a run's queue as an outcome
 	expect(file.value).toEqual([
 		{
 			...kept,
+			// Before routines expired, every routine stayed.
+			expiresAt: null,
 			schedules: [schedule],
 			triggers: [],
 			machine: null,
@@ -111,7 +113,7 @@ test("a routine loads without its triggers, and its runs without the events, of 
 test("a triggered run keeps the schedules' clock, which a scheduled run moves, and both survive a reload", () => {
 	const path = routinesPath();
 	const file = routinesAt(path);
-	file.apply({ op: "save", routine: { id: "r1", workspace: "/work", name: "Triage", schedules: [{ kind: "every", minutes: 60 }], triggers: [{ kind: "slack" }], task: { kind: "prompt", prompt: "Hi." }, enabled: true } }, 1);
+	file.apply({ op: "save", routine: { id: "r1", workspace: "/work", name: "Triage", schedules: [{ kind: "every", minutes: 60 }], triggers: [{ kind: "slack" }], task: { kind: "prompt", prompt: "Hi." }, enabled: true, expiresAt: null } }, 1);
 	const dm: TriggerEvent = { kind: "slack", title: "Bo wrote to you", detail: "Lunch?", url: null };
 	file.claim("r1", 10, []);
 	file.claim("r1", 20, [dm]);
@@ -123,7 +125,7 @@ test("a triggered run keeps the schedules' clock, which a scheduled run moves, a
 test("a queued, sending, or failed run saves in the shape older servers read, a started one names its session, and each reads back the same", () => {
 	const path = routinesPath();
 	const file = routinesAt(path);
-	file.apply({ op: "save", routine: { id: "r1", workspace: "/work", name: "Notes", schedules: [{ kind: "every", minutes: 60 }], triggers: [], task: { kind: "prompt", prompt: "Hi." }, enabled: true } }, 1);
+	file.apply({ op: "save", routine: { id: "r1", workspace: "/work", name: "Notes", schedules: [{ kind: "every", minutes: 60 }], triggers: [], task: { kind: "prompt", prompt: "Hi." }, enabled: true, expiresAt: null } }, 1);
 	for (const at of [10, 20, 30, 40]) file.claim("r1", at, []);
 	file.sending("r1", 30);
 	file.sending("r1", 20);

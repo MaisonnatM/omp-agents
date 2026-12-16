@@ -102,36 +102,44 @@ export const MEMORY_DREAMING_PROMPT = [
 	"Then reply with what was applied and what was not.",
 ].join("\n");
 
-/** Where the weekly retro keeps its reports, so the next one can check whether the fixes it proposed held. */
+/** Where the daily harness loop keeps its replies, so the next run can check whether the fixes it applied held. */
 export const RETRO_DIR = "~/.cache/omp-harness-retro";
 
 /**
- * What the weekly blameless retro reads, the week's sessions and ship trace, how it assigns each failure to a harness
- * layer, and the numbered fixes it proposes, each a memory, a lint rule, or a gate with its gate-eval regression case.
- * It changes nothing until the user picks fixes; it writes only under {@link RETRO_DIR} before that.
+ * What the daily harness loop reads, the failures since its last run, how it assigns each to a harness layer, and how
+ * it handles one fix per cause by its change class's effective rung on the autonomy ladder: a numbered proposal at
+ * rung 0, an applied and landed change at rung 1 or 2. It never posts as the user, spends money, or writes what
+ * another person reads.
  */
-export const HARNESS_RETRO_PROMPT = [
-	"Run this week's blameless retro of the agent harness: find each failure of the past 7 days, assign it to the layer of the harness that caused it, and propose one fix per cause, each with its regression case. Change nothing until I pick what to apply.",
+export const HARNESS_LOOP_PROMPT = [
+	"Run today's harness loop: find each failure of the agent harness since the last run, assign it to the layer of the harness that caused it, and fix each cause, applying a fix yourself when its change class's rung on the autonomy ladder allows it and proposing it to me otherwise.",
 	"Blameless means a failure is evidence about the harness, never about a model, an agent, or me: name the layer that let it happen, and blame the model only when every other layer held.",
-	`Until I answer, do not edit, commit, or push anything in any repository, and do not call \`project_memory\` with \`ops\`: the only files you may write are under \`${RETRO_DIR}/\`.`,
 	"Below, `<today>` is today's date as YYYY-MM-DD.",
 	"",
-	"First, last week's fixes:",
-	`- Read the newest \`${RETRO_DIR}/<date>-retro.md\` dated before today, if any, and for each fix it says I applied, say whether its failure came back this week: the same defect, refusal, or mistake in a session of this week.`,
+	"Never, at any rung: post or send anything as me that a person other than me reads (Slack, GitHub, Linear, email; a draft is fine), spend money, or change a subscription.",
 	"",
-	"Then collect this week's failures, in every repository:",
-	`- The last 7 days of \`${join(configDir, "ship-trace.jsonl")}\`, one JSON line per \`ship_stage\` call: each refused call (\`recorded: false\` and its \`refusal\`), each fix round (\`round\`) with the \`defects\` it started with, each stall or budget refusal, and each fix round recorded after one, which means I approved \`moreRounds\`.`,
-	"- The sessions, through eval's `archive`: `archive.sessions(project=\"*\", since=\"7d\", limit=500)` and each one's `recap`, then `archive.transcript(id)` for a session that failed, retried, or that I corrected (\"no\", \"wrong\", \"I said\", \"again\"); `archive.grep` for refusals, blocked commands, failed checks, and stalls finds the rest.",
+	"First, the ladder:",
+	"- Run `bun scripts/harness-ladder.ts` in this Workspace, the omp-agents checkout, and read each change class's effective rung and whether the ladder is frozen; on Fridays also run `bun scripts/harness-ladder.ts --week`. You never write the rungs: the script computes them from the commits and my messages.",
+	"- The change classes: memory (a `project_memory` batch), prompt (a skill, a rule, an AGENTS.md, or a routine's prompt), lint (a rule under `scripts/lint/rules/`), gate-tighten and gate-loosen (an extension rule under `templates/omp/agent/extensions/` that refuses more calls, or fewer), and code (any other change to `src/`, `web/`, `scripts/`, or an extension).",
+	"- Rung 0 means propose and wait for me, rung 1 means apply and list it in this reply, rung 2 means apply and list it only in the Friday digest. While the ladder is frozen, every class is at rung 0.",
+	"",
+	"Then, the fixes the last run applied:",
+	`- Read the newest \`${RETRO_DIR}/<date>-loop.md\` dated before today, if any, and for each fix it applied, say whether its failure came back since: the same defect, refusal, or mistake in a newer session.`,
+	"",
+	`Then collect the failures since the last run, in every repository. The last run is the newest run of \`harness-loop-daily\` before this one in \`${routinesFile}\`, by its \`at\`; with none, take 17:00 on the previous weekday, which on a Monday is Friday.`,
+	`- \`${join(configDir, "ship-trace.jsonl")}\`, one JSON line per \`ship_stage\` call: each refused call (\`recorded: false\` and its \`refusal\`), each fix round (\`round\`) with the \`defects\` it started with, each stall or budget refusal, and each fix round recorded after one, which means I approved \`moreRounds\`.`,
+	"- The sessions, through eval's `archive`: `archive.sessions(project=\"*\", since=\"7d\", limit=500)`, keeping those modified since the last run, and each one's `recap`, then `archive.transcript(id)` for a session that failed, retried, or that I corrected (\"no\", \"wrong\", \"I said\", \"again\"); `archive.grep` for refusals, blocked commands, failed checks, and stalls finds the rest.",
 	`- The failed lands, the merges whose \`state.kind\` is \`failed\` in \`${mergesFile}\`, and the routine runs with \`errors\` or a \`failed\` outcome in \`${routinesFile}\`.`,
+	`- The newest \`${HARNESS_REVIEW_DIR}/<date>-review.md\` the Weekly harness review wrote, if it is newer than the last run: its failures and its proposed change.`,
 	"- What already exists, so no fix repeats one: `scripts/gate-eval/cases.json`, the rules `scripts/lint/rules.ts` lists, and `project_memory` with no arguments.",
 	"",
 	"Then, for each failure:",
 	"- Assign it exactly one layer: contract (the request, skill, or system prompt the agent worked from was wrong, vague, or missing), context (a fact or lesson it needed was not in memory, the docs, or the glossary), tool (a tool or command misbehaved or misled it), gate (a gate let a defect through, or refused a right call), loop (the stages, fix rounds, or retries wasted work or hid a stall), orchestration (subagents, sessions, worktrees, or landings got in each other's way), or model (only when every other layer held).",
 	"- Give its evidence: the session id, the trace line or command, and what should have happened instead.",
 	"- Group the failures with the same cause, one layer and one mechanism.",
-	"- Label each refusal of the week, from the trace and from bash-guard's blocks in the sessions, as a true rejection (the call was wrong) or a false rejection (a right call the gate stopped), and give each gate's false-rejection rate this week: its false rejections over its refusals, with both counts.",
+	"- Label each refusal since the last run, from the trace and from bash-guard's blocks in the sessions, as a true rejection (the call was wrong) or a false rejection (a right call the gate stopped), and give each gate's false-rejection rate since the last run: its false rejections over its refusals, with both counts.",
 	"",
-	"Then propose one fix per cause, of exactly one kind:",
+	"Then find one fix per cause, of exactly one kind:",
 	`- memory: a Reflexion lesson, what went wrong and what to do next time, in the words the next agent needs: its kind (lesson or fact), slug, a self-contained line of at most ${LINE_MAX} characters, and a body of at most ${BODY_MAX}, for the repository it belongs to. Use it for a judgment call no check can test.`,
 	"- lint rule: a rule in `scripts/lint/rules/<id>.ts` of the repository the mistake was made in, with its canary, as the mistakes-to-lint-rules skill says, for a mistake a file shows.",
 	"- gate: a new or changed rule of an extension under `templates/omp/agent/extensions/`, such as bash-guard, ship, or untrusted-reader, for a mistake a tool call shows.",
@@ -139,23 +147,41 @@ export const HARNESS_RETRO_PROMPT = [
 	"- Each fix comes with its regression case: entries for `scripts/gate-eval/cases.json` in its format (`id`, `gate`, `rule`, `tool`, `input`, `expected`, `why`, and `source` with the date and session), taken from the real call with secrets and personal paths redacted.",
 	"  A lint rule gets a `lint` case with the file's `path` and `content`; a gate gets a case for that gate; a false rejection gets the refused call labeled `allow`; a memory gets the call the lesson should change, labeled with the gate that sees that call, which stays a known miss under that gate's floor in `scripts/gate-eval/run.test.ts` until a gate catches it.",
 	"  Add the `allow` twin, a right call the fix must not refuse, whenever the fix could over-reach.",
+	"- Give each fix its change class: a memory fix is memory; a lint rule is lint; a gate is gate-tighten when it refuses more calls and gate-loosen when it refuses fewer, as a false rejection's fix does; a skill, rule, AGENTS.md, or routine prompt is prompt; anything else is code. A fix that spans two classes takes the one with the lower rung.",
+	"",
+	"Then handle each fix by its class's effective rung:",
+	"- Rung 0: a numbered proposal for me; change nothing for it.",
+	"- Rung 1 or 2: apply it now, following this Workspace's rules for editing and landing.",
+	"  A memory fix goes in one `project_memory` call with every memory fix of this run in one `ops` batch (with `repo` for another repository's).",
+	"  Any other fix goes in a worktree of its own, made with `python3 ~/.omp/agent/scripts/worktree-deps.py add <repo> <branch> <path> <base>`, with its code, its tests, and its cases added to `scripts/gate-eval/cases.json`, the case count in `scripts/gate-eval/run.test.ts` raised and each floor raised by the new cases its gate gets right; run `bun test scripts/gate-eval/run.test.ts` and the changed files' tests, then land it through the `land` tool.",
+	"  Each commit holds one class and carries the trailer `Harness-Change: <class>` in its message, which is how the ladder counts it; never put two classes in one commit.",
+	"- A gate-loosen fix applies only with both: `bun test scripts/gate-eval/run.test.ts` green with no floor lowered, where only the floor the fix's own false-rejection case raises may change, and a sign-off from a `task` subagent on another model family than yours (`openai-codex/gpt-6.1-sol` or `cursor/gemini-3.1-pro`), given the diff and the cases. Without both, it is a rung 0 proposal.",
+	"- A fix whose checks fail twice stops there: discard its worktree and make it a rung 0 proposal, with what failed.",
+	"- A fix that needs a recurring check, such as watching whether a failure comes back, may create a routine through `save_routine` with `expires_in_days` from 1 to 14; the tool refuses a fourth routine that has not expired yet. Delete such a routine once its check is done; never change or delete a routine you did not create.",
 	"",
 	"Then reply with:",
-	"1. Last week's fixes, as above.",
-	"2. One table of the week's failures by cause: layer, cause, count, sessions or pull requests, and one example.",
-	"3. Each gate's false-rejection rate this week.",
-	"4. One numbered proposal, one item per fix: its kind, the change, the cause it fixes, and its regression cases in full.",
-	"End the reply with a Suggestions block that uses the items' real numbers, such as:",
+	"1. The last run's fixes, as above.",
+	"2. One table of the failures by cause: layer, cause, count, sessions or pull requests, and one example.",
+	"3. Each gate's false-rejection rate since the last run.",
+	"4. What you applied at rung 1: for each, its class, the change, the cause it fixes, and its commit's short sha. Leave out what you applied at rung 2.",
+	"5. One numbered proposal for the rung 0 fixes, one item per fix: its class, the change, the cause it fixes, why it is at rung 0 (its class's rung, the freeze, a missing sign-off, or a stall), and its regression cases in full.",
+	"On Fridays, add the week's digest:",
+	"- Every automatic apply of the week from `--week`, rung 2 ones included: its date, class, rung, short sha, and subject.",
+	"- The 7-day revert rate, reverts over applies, with both counts.",
+	"- My interventions this week against last week: my prompts across every session, from `archive.prompts(project=\"*\", since=\"14d\", limit=3000, silent=True)`, split by each prompt's `at` into the last 7 days and the 7 before, leaving out the messages a routine started a session with.",
+	"End the reply with a Suggestions block that uses the proposal's real numbers, such as:",
 	"",
 	"Suggestions:",
 	"1. Go all",
 	"2. Do 1 and 3",
 	"",
-	"If the week holds no failures, say so in one line, after last week's fixes.",
-	`Run \`mkdir -p ${RETRO_DIR}\` and write your whole reply to \`${RETRO_DIR}/<today>-retro.md\`, so next week's retro can check it.`,
+	"If there were no failures since the last run, say so in one line, after the last run's fixes, and add the digest on Fridays.",
+	`Run \`mkdir -p ${RETRO_DIR}\` and write your whole reply to \`${RETRO_DIR}/<today>-loop.md\`, so the next run can check it.`,
 	"",
-	"When I answer with the items to apply, apply them following this Workspace's rules for editing and landing: the memories in one `project_memory` call with every picked memory in one `ops` batch (with `repo` for another repository's), each lint rule or gate with its code and tests, and every picked item's cases added to `scripts/gate-eval/cases.json`, with the case count in `scripts/gate-eval/run.test.ts` raised and each floor raised by the new cases its gate gets right.",
-	"Then run `bun test scripts/gate-eval/run.test.ts` and the changed rules' tests, land the change, and add to the retro file which items were applied.",
+	"When I answer:",
+	"- With the items to apply: apply them as a rung 1 fix is applied, each commit with its `Harness-Change` trailer, and add to the loop file which items were applied.",
+	"- With `undo N` or `wrong` about an applied item: revert its commit with `git revert <sha>` in a worktree, keeping git's default `This reverts commit` message, and land it through `land`; for a memory item, undo it with one `project_memory` batch that restores what it changed. Then say what was reverted.",
+	"- With `unfreeze`: say the ladder resumes at the next run.",
 ].join("\n");
 
 /** The built-in routines, in the order they are added. */
@@ -168,6 +194,7 @@ export const BUILT_IN_ROUTINES: readonly RoutineSpec[] = [
 		triggers: [],
 		task: { kind: "prompt", prompt: HARNESS_REVIEW_PROMPT },
 		enabled: false,
+		expiresAt: null,
 	},
 	{
 		id: "routine-receipt-weekly",
@@ -177,6 +204,7 @@ export const BUILT_IN_ROUTINES: readonly RoutineSpec[] = [
 		triggers: [],
 		task: { kind: "prompt", prompt: ROUTINE_RECEIPT_PROMPT },
 		enabled: false,
+		expiresAt: null,
 	},
 	{
 		id: "memory-dreaming-nightly",
@@ -186,15 +214,17 @@ export const BUILT_IN_ROUTINES: readonly RoutineSpec[] = [
 		triggers: [],
 		task: { kind: "prompt", prompt: MEMORY_DREAMING_PROMPT },
 		enabled: false,
+		expiresAt: null,
 	},
 	{
-		id: "harness-retro-weekly",
+		id: "harness-loop-daily",
 		workspace: sourceDir,
-		name: "Weekly blameless retro",
-		schedules: [{ kind: "weekly", days: [5], time: { hour: 16, minute: 0 } }],
+		name: "Daily harness loop",
+		schedules: [{ kind: "weekly", days: [1, 2, 3, 4, 5], time: { hour: 17, minute: 0 } }],
 		triggers: [],
-		task: { kind: "prompt", prompt: HARNESS_RETRO_PROMPT },
+		task: { kind: "prompt", prompt: HARNESS_LOOP_PROMPT },
 		enabled: false,
+		expiresAt: null,
 	},
 ];
 

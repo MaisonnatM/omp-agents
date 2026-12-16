@@ -25,7 +25,7 @@ Read-only investigation needs no worktree; a request to work in place on `main` 
 Before opening or adopting a PR, or rebasing a branch, read `~/.omp/agent/docs/git-workflow.md`.
 In a repository that commits `.omp/land.json`, "merge on main" means calling the `land` tool from the branch's checkout once its work is committed; it merges into a fresh copy of `origin/main`, runs the file's checks on the merged result, and pushes, and merging or pushing into `main` yourself is blocked there.
 In any other repository, after merging or committing into local `main`, immediately run `git push origin main` and confirm `git status -sb` has no ahead count.
-Force-pushes and rewriting `main` still require explicit approval.
+Force-pushing `main` needs a push of the remote's tip to a `refs/backup/` ref earlier in the same command line, and `--force-with-lease`; deleting `main` still needs explicit approval. Data under `~/.omp` or `~/.config/omp-agents` goes to `trash`, never `rm`.
 Ending a session, from the dashboard's **End session** or the `end_session` tool, removes its worktree, so end yours only once its work is merged or pushed; the dashboard's **Settings → Worktrees** tab removes others, and both keep dirty, locked, and in-use checkouts.
 To learn where uncommitted or unmerged changes came from, search past sessions with eval's `archive` (`help://eval/archive`: recaps and prompts by project) before guessing from git history; open a raw file under `~/.omp/agent/sessions/` only for the session it names.
 

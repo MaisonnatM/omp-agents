@@ -2,6 +2,7 @@
 // A push to the target of a repository that lands through `land` is `land/gate.ts`'s; these fill the gaps around it.
 import { execFileSync } from "node:child_process";
 import { readFileSync, statSync } from "node:fs";
+import { resolve } from "node:path";
 import { configAt } from "../land/gate";
 import { located, positionals, program, split, within } from "../shell/commands";
 import { commandLine } from "../shell/winproc";
@@ -22,7 +23,7 @@ function output(command: string, args: string[]): string {
 
 /** The verdict on a bash line run from `cwd`, or `undefined` when it may run. */
 export function checkBash(line: string, cwd: string | null): Verdict | undefined {
-	return secretRead(line) ?? skippedHooks(line, cwd) ?? defaultPort(line) ?? dashboardKill(line) ?? forcePushMain(line, cwd) ?? scriptEdit(line, cwd);
+	return secretRead(line) ?? skippedHooks(line, cwd) ?? defaultPort(line) ?? dashboardKill(line) ?? forcePushMain(line, cwd) ?? ompDataRemoval(line, cwd) ?? scriptEdit(line, cwd);
 }
 
 /** The verdict on an `eval` cell's `code`, or `undefined` when it may run. */
@@ -167,33 +168,95 @@ function skippedHooks(line: string, cwd: string | null): Verdict | undefined {
 /** `git push` options that take the next word as their value. */
 const PUSH_VALUE: Record<string, true> = { "-o": true, "--push-option": true, "--repo": true, "--receive-pack": true, "--exec": true };
 const MAIN_BRANCHES = ["main", "master"];
+/** A remote-tracking branch as a push source, `origin/main`, `remotes/origin/main`, or `refs/remotes/origin/main`: its remote and branch. */
+const TRACKING = /^(?:refs\/remotes\/|remotes\/)?([^/]+)\/(.+)$/;
 
+/** A `git push` of a remote's branch tip to a `refs/backup/` ref, which keeps that tip after a force-push rewrites the branch. */
+interface Backup {
+	/** Its index among the line's commands. */
+	index: number;
+	at: string;
+	remote: string;
+	branch: string;
+}
+
+/**
+ * A force-push or delete that reaches main or master. A force-push with `--force-with-lease`, after an earlier command of the
+ * line pushed the same remote branch's tip to a `refs/backup/` ref, may run: the lease checks the remote still holds the tip
+ * that was backed up, and the backup keeps it, so the rewrite can be undone.
+ */
 function forcePushMain(line: string, cwd: string | null): Verdict | undefined {
-	for (const { words, dir } of located(line, cwd)) {
+	const backups: Backup[] = [];
+	const pushes = located(line, cwd).flatMap(({ words, dir }, index) => {
 		const git = gitCommand(words, dir);
-		if (!git || git.sub !== "push" || git.at === null) continue;
+		if (!git || git.sub !== "push" || git.at === null) return [];
 		const args = git.args.filter((arg, i) => !Object.hasOwn(PUSH_VALUE, arg) && !Object.hasOwn(PUSH_VALUE, git.args[i - 1] ?? ""));
-		const [, ...refspecs] = positionals(args);
-		const rewrites =
-			args.some(a => a === "--force" || a === "--delete" || a.startsWith("--force-with-lease") || /^-[a-z]*[fd][a-z]*$/.test(a)) ||
-			refspecs.some(r => r.startsWith("+") || r.startsWith(":"));
-		if (!rewrites) continue;
+		const [remote = "origin", ...refspecs] = positionals(args);
+		for (const refspec of refspecs) {
+			const [src = "", dst] = refspec.replace(/^\+/, "").split(":");
+			const tracked = src.match(TRACKING);
+			if (tracked && dst?.startsWith("refs/backup/")) backups.push({ index, at: git.at, remote: tracked[1]!, branch: tracked[2]! });
+		}
+		return [{ words, index, at: git.at, args, remote, refspecs }];
+	});
+	for (const { words, index, at, args, remote, refspecs } of pushes) {
+		const deletes = args.some(a => a === "--delete" || /^-[a-z]*d[a-z]*$/.test(a)) || refspecs.some(r => r.startsWith(":"));
+		const forces = args.some(a => a === "--force" || /^-[a-z]*f[a-z]*$/.test(a)) || refspecs.some(r => r.startsWith("+"));
+		const leases = args.some(a => a.startsWith("--force-with-lease"));
+		if (!deletes && !forces && !leases) continue;
 		const everything = args.some(a => a === "--all" || a === "--mirror" || a === "--branches");
-		const current = () => output("git", ["-C", git.at!, "symbolic-ref", "--short", "-q", "HEAD"]);
-		const reaches =
-			everything ||
-			(refspecs.length === 0
-				? MAIN_BRANCHES.includes(current())
-				: refspecs.some(r => {
+		const current = () => output("git", ["-C", at, "symbolic-ref", "--short", "-q", "HEAD"]);
+		const reached = everything
+			? MAIN_BRANCHES
+			: refspecs.length === 0
+				? [current()]
+				: refspecs.map(r => {
 						const spec = r.replace(/^\+/, "");
 						const dst = (spec.includes(":") ? spec.slice(spec.indexOf(":") + 1) : spec).replace(/^refs\/heads\//, "");
-						return MAIN_BRANCHES.includes(dst) || (dst === "HEAD" && MAIN_BRANCHES.includes(current()));
-					}));
+						return dst === "HEAD" ? current() : dst;
+					});
+		const mains = MAIN_BRANCHES.filter(b => reached.includes(b));
 		// A repository that lands through `land` refuses every push to its target in `land/gate.ts`.
-		if (!reaches || configAt(git.at)) continue;
+		if (mains.length === 0 || configAt(at)) continue;
+		const shown = words.join(" ");
+		if (deletes) {
+			return {
+				reason: `\`${shown}\` deletes main or master on the remote, which every other clone builds on; AGENTS.md allows that only with the user's explicit approval.`,
+				ask: `Allow \`${shown}\`? It deletes main or master on the remote.`,
+			};
+		}
+		const backedUp = !everything && !forces && leases && mains.every(b => backups.some(k => k.index < index && k.at === at && k.remote === remote && k.branch === b));
+		if (backedUp) continue;
+		const branch = mains[0]!;
+		const backup = `refs/backup/${branch}-${new Date().toISOString().replace(/[-:]|\.\d+/g, "")}`;
+		const pushed = everything ? branch : refspecs.map(r => r.replace(/^\+/, "")).join(" ") || branch;
 		return {
-			reason: `\`${words.join(" ")}\` force-pushes to or deletes main or master, which rewrites the history every other clone builds on; AGENTS.md allows that only with the user's explicit approval.`,
-			ask: `Allow \`${words.join(" ")}\`? It rewrites or deletes main or master on the remote.`,
+			reason: `\`${shown}\` force-pushes ${branch} without a backup of the remote's tip and a lease, which rewrites the history every other clone builds on with no way back. Back the tip up to a \`refs/backup/\` ref and force with \`--force-with-lease\` (never \`--force\`, \`-f\`, or a \`+\` refspec), in one command line: \`git fetch ${remote} ${branch} && git push ${remote} ${remote}/${branch}:${backup} && git push --force-with-lease ${remote} ${pushed}\`. The lease refuses the push when the remote moved past the backed-up tip, and \`${backup}\` on the remote keeps that tip, so the rewrite can be undone.`,
+		};
+	}
+	return undefined;
+}
+
+// --- omp data -----------------------------------------------------------------------------------------------------
+
+/** Where `rm` deletes omp sessions, memory, or dashboard data with no undo: `~/.omp` except its worktrees, and `~/.config/omp-agents`. */
+function ompData(path: string): boolean {
+	const home = within(null, "~");
+	const at = `${path}/`;
+	return home !== null && ((at.startsWith(`${home}/.omp/`) && !at.startsWith(`${home}/.omp/wt/`)) || at.startsWith(`${home}/.config/omp-agents/`));
+}
+
+function ompDataRemoval(line: string, cwd: string | null): Verdict | undefined {
+	for (const { words, dir } of located(line, cwd)) {
+		const [name, ...args] = words;
+		if (name !== "rm") continue;
+		const hits = positionals(args).filter(target => {
+			const path = within(dir, target);
+			return path !== null && ompData(resolve(path));
+		});
+		if (hits.length === 0) continue;
+		return {
+			reason: `\`${words.join(" ")}\` deletes omp sessions, memory, or dashboard data under \`~/.omp\` or \`~/.config/omp-agents\`, with no undo. Move it to the Trash instead, where it stays recoverable: \`trash ${hits.join(" ")}\` (macOS \`/usr/bin/trash\`). Worktrees under \`~/.omp/wt/\` may still be removed with \`rm\`.`,
 		};
 	}
 	return undefined;

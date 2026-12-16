@@ -82,17 +82,18 @@ export class RoutineRunner {
 	}
 
 	/**
-	 * Once the Mac is fully awake, starts the sessions of the command reports held since a dark wake, records what the
-	 * sessions spent on the runs whose turn ended, claims due slots, then starts the queued runs; the first tick at a full
-	 * wake claims what came due since as one run. A tick while one runs is skipped.
+	 * Once the Mac is fully awake, deletes the routines that expired, starts the sessions of the command reports held
+	 * since a dark wake, records what the sessions spent on the runs whose turn ended, claims due slots, then starts the
+	 * queued runs; the first tick at a full wake claims what came due since as one run. A tick while one runs is skipped.
 	 */
 	tick(): Promise<void> {
 		if (this.#lane.busy) return this.#lane.idle();
 		return this.#lane.run(async () => {
 			if (!(await this.#deps.fullyAwake())) return;
+			const now = this.#deps.now();
+			this.#expire(now);
 			for (const held of this.#reports.splice(0)) await this.#send(held);
 			this.#recordUsage();
-			const now = this.#deps.now();
 			for (const routine of this.#deps.file.value) if (isDue(routine, now)) this.#claim(routine, now, []);
 			await this.#drainUnlessHeld();
 		});
@@ -167,6 +168,14 @@ export class RoutineRunner {
 	#claim(routine: Routine, at: number, triggeredBy: TriggerEvent[]): void {
 		this.#deps.file.claim(routine.id, at, triggeredBy);
 		this.#deps.onChange();
+	}
+
+	/** Deletes the routines whose `expiresAt` is `now` or past, as the routine tools delete one. */
+	#expire(now: number): void {
+		const { file } = this.#deps;
+		const expired = file.value.filter(routine => routine.expiresAt !== null && routine.expiresAt <= now);
+		for (const { id } of expired) file.apply({ op: "remove", id }, now);
+		if (expired.length > 0) this.#deps.onChange();
 	}
 
 	/** Records what the session spent on each run whose turn ended and has no usage yet. */
