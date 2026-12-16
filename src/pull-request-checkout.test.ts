@@ -109,6 +109,7 @@ describe("in a separate worktree", () => {
 				reviewDraft: false,
 				private: false,
 				reachOwner: false,
+				repair: false,
 			},
 		]);
 	});

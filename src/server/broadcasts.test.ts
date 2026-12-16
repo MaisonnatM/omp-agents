@@ -65,6 +65,7 @@ function setup(initial: PastSession[]) {
 		},
 		"project-trust": { msg: () => ({ t: "project-trust", projects: projectTrust.projects() }), apply: change => projectTrust.apply(change) },
 		pins: { msg: () => ({ t: "pins", sessionIds: pins.value }), apply: change => pins.apply(change) },
+		repairs: { msg: () => ({ t: "repairs", sessionIds: [] }) },
 		preferences: { msg: () => ({ t: "preferences", values: preferences.value }), apply: change => preferences.apply(change) },
 		"review-drafts": { msg: () => ({ t: "review-drafts", list: reviewDrafts.value.drafts }), apply: change => reviewDrafts.apply(change.op === "add-finding" ? { ...change, at: 0 } : change) },
 		notices: { msg: () => ({ t: "notices", list: [] }) },
@@ -208,7 +209,7 @@ describe("registered whole-list broadcasts", () => {
 		expect(lists.applyModule("sport", [{ op: "remove-log", id: "missing" }], peer)).toBe(false);
 		expect(lists.applyModule("learning", [], peer)).toBe(false);
 		expect(lists.applyModule("projects", { op: "leave", sessionId: "missing" }, peer)).toBe(false);
-		const readOnly = new Set(["notices", "merges", "jobs", "threads", "program-statuses"]);
+		const readOnly = new Set(["notices", "merges", "jobs", "threads", "program-statuses", "repairs"]);
 		expect(replies).toEqual([...lists.messages()].filter(msg => !readOnly.has(msg.t)));
 		expect(published).toEqual([]);
 	});

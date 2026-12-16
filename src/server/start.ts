@@ -61,6 +61,8 @@ export interface StartEnv {
 	factsFor(sessionId: string): SessionFacts;
 	/** Called once a started session is in the registry. */
 	onStarted(): void;
+	/** Records new session `sessionId`, which a repair action started, so the sidebar lists it under **Repairs**. */
+	onRepair(sessionId: string): void;
 	/** Links a thread that just started to the reply it started on. */
 	onThread(link: ThreadLink): void;
 	/** The workspace directory `cwd` counts in, asking git when it was not asked about yet. */
@@ -316,6 +318,7 @@ export function createStarter(env: StartEnv): OwnedStarter {
 				console.error(`omp-agents: session ${session.sessionId} joins no project: ${errorText(error)}`);
 			}
 		}
+		if (request.kind === "new" && request.repair) env.onRepair(session.sessionId);
 		outcome.join.attach(session);
 		if (outcome.started.thread) env.onThread({ sessionId: session.sessionId, ...outcome.started.thread });
 		// The new session's first message goes in once it is in the registry, where its events find their view.

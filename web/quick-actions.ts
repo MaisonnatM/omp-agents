@@ -22,9 +22,10 @@ export type QuickOp = {
 	skill: string | null;
 };
 
-/** What the server links the session that `subject` starts to: its pull request as its subject; a Review start saves a review draft of its pull request, and a fix goes to the session that owns its pull request. */
-export function startTarget(subject: QuickSubject): Pick<NewSessionRequest, "subject" | "reviewDraft" | "reachOwner"> {
-	return { subject: { kind: "pull-request", pr: subject.pr }, reviewDraft: subject.action === "review", reachOwner: PULL_REQUEST_ACTIONS[subject.action].reachesOwner };
+/** What the server links the session that `subject` starts to: its pull request as its subject; a Review start saves a review draft of its pull request, a fix goes to the session that owns its pull request, and a repair's new session is listed under **Repairs**. */
+export function startTarget(subject: QuickSubject): Pick<NewSessionRequest, "subject" | "reviewDraft" | "reachOwner" | "repair"> {
+	const action = PULL_REQUEST_ACTIONS[subject.action];
+	return { subject: { kind: "pull-request", pr: subject.pr }, reviewDraft: subject.action === "review", reachOwner: action.reachesOwner, repair: action.repair };
 }
 
 /** `quick` when it works on `item`, else `null`: the start whose failure `item`'s details show. */

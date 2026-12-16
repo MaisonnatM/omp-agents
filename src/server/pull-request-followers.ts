@@ -3,10 +3,11 @@
  * **Keep rebased**, built together so the dashboard wires them as one.
  */
 import { keepRebasedFile, pullRequestWatchesFile } from "../paths";
+import { PULL_REQUEST_ACTIONS } from "../pull-request-actions";
 import { loadPullRequestDetail } from "../pull-requests";
 import { rebasePullRequest } from "../pull-request-rebase";
 import type { PullRequestList } from "../shared/github";
-import type { RosterHost } from "../shared/sessions";
+import { newSessionRequest, type RosterHost, type StartRequest, type StartResult } from "../shared/sessions";
 import { KeepRebased } from "./keep-rebased";
 import { PullRequestWatches, PullRequestWatchesFile } from "./pull-request-watches";
 
@@ -17,6 +18,10 @@ export interface PullRequestFollowersDeps {
 	prompt(sessionId: string, text: string): Promise<void>;
 	/** Whether this server acts: only the one that holds the owner lock does. */
 	active(): boolean;
+	/** Starts a session as the socket's quick actions do, handing a request that reaches its owner to the session that owns it. */
+	start(request: StartRequest): Promise<StartResult>;
+	/** Why unattended work waits now, or `null` when it may start. */
+	holdsUnattended(): string | null;
 	/** A **Keep rebased** switch or stop changed. */
 	onRebaseChange(): void;
 }
@@ -38,7 +43,26 @@ export class PullRequestFollowers {
 			now: Date.now,
 			readChecks: async pr => (await loadPullRequestDetail(pr, true)).checks,
 		});
-		this.keepRebased = new KeepRebased({ path: keepRebasedFile, rebase: request => rebasePullRequest(request, () => {}), active, now: Date.now, onChange: deps.onRebaseChange });
+		this.keepRebased = new KeepRebased({
+			path: keepRebasedFile,
+			rebase: request => rebasePullRequest(request, () => {}),
+			active,
+			holdsUnattended: deps.holdsUnattended,
+			// A repair session on the pull request's branch, or a follow-up to the session that owns it.
+			resolveConflicts: async (pr, cwd) => {
+				const result = await deps.start(
+					newSessionRequest(cwd, PULL_REQUEST_ACTIONS["resolve-conflicts"].prompt(pr), {
+						branch: { kind: "work", name: pr.head },
+						subject: { kind: "pull-request", pr: { owner: pr.owner, repo: pr.repo, number: pr.number } },
+						reachOwner: true,
+						repair: true,
+					}),
+				);
+				if (!result.ok) throw new Error(result.error);
+			},
+			now: Date.now,
+			onChange: deps.onRebaseChange,
+		});
 	}
 
 	/** Hands the activity check's `list` to the watches. */

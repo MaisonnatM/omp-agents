@@ -19,6 +19,8 @@ export interface RebaseStop extends PullRequest {
 	/** The conflicting files, one per line, or why it failed. */
 	why: string;
 	at: number;
+	/** A `conflict` whose **Resolve conflicts** repair session started, so neither the next pass nor a restart starts another. */
+	repairStarted?: true;
 }
 
 /** What `keep-rebased.json` holds: `repos`, each a `repoKey` with **Keep rebased** on, sorted, and the stops by `prKey`. */
@@ -40,15 +42,24 @@ export interface KeepRebasedAnswer {
 	repos: string[];
 }
 
-/** A change to `keep-rebased.json`: the switch, a stop to remember, a pull request whose stop is over, or the stops a pull request read ends. */
-export type KeepRebasedEdit = ({ op: "switch" } & KeepRebasedChange) | { op: "stop"; stop: RebaseStop } | { op: "forget"; key: string } | { op: "read"; list: PullRequestList };
+/**
+ * A change to `keep-rebased.json`: the switch, a stop to remember, a pull request whose stop is over, the stops a pull
+ * request read ends, or the conflict stop on commits `head` and `base` whose repair session started.
+ */
+export type KeepRebasedEdit =
+	| ({ op: "switch" } & KeepRebasedChange)
+	| { op: "stop"; stop: RebaseStop }
+	| { op: "forget"; key: string }
+	| { op: "read"; list: PullRequestList }
+	| { op: "repair-started"; key: string; head: string; base: string };
 
 const isStop = (value: unknown): value is RebaseStop =>
 	isObject(value) &&
 	[value.owner, value.repo, value.title, value.branch, value.onto, value.head, value.base, value.why].every(isString) &&
 	isNumber(value.number) &&
 	isNumber(value.at) &&
-	oneOf(["conflict", "failed"] as const)(value.outcome);
+	oneOf(["conflict", "failed"] as const)(value.outcome) &&
+	(value.repairStarted === undefined || value.repairStarted === true);
 
 export function parseKeepRebased(value: unknown): KeepRebasedState | null {
 	if (!isObject(value) || !Array.isArray(value.repos) || !value.repos.every(isString) || !isObject(value.stops)) return null;
@@ -98,11 +109,32 @@ export function applyKeepRebased(state: KeepRebasedState, edit: KeepRebasedEdit)
 			const stops = stopsAfterRead(state.stops, edit.list);
 			return stops === state.stops ? state : { ...state, stops };
 		}
+		case "repair-started": {
+			const stop = state.stops[edit.key];
+			if (!stop || stop.outcome !== "conflict" || stop.repairStarted || stop.head !== edit.head || stop.base !== edit.base) return state;
+			return { ...state, stops: { ...state.stops, [edit.key]: { ...stop, repairStarted: true } } };
+		}
 		default: {
 			const unhandled: never = edit;
 			return unhandled;
 		}
 	}
+}
+
+/**
+ * The conflict stops whose **Resolve conflicts** repair session has not started and that `list` shows on the commits they
+ * stopped on, each with its pull request and the workspace a session on it starts in.
+ */
+export function repairsDue(list: PullRequestList, { stops }: KeepRebasedState): { key: string; stop: RebaseStop; pr: PullRequestSummary; cwd: string }[] {
+	return list.repos.flatMap(repo => {
+		const cwd = repo.cwds[0];
+		if (!("pullRequests" in repo) || cwd === undefined) return [];
+		return repo.pullRequests.flatMap(pr => {
+			const key = prKey(pr);
+			const stop = stops[key];
+			return stop && stop.outcome === "conflict" && !stop.repairStarted && stillStopped(stop, pr) ? [{ key, stop, pr, cwd }] : [];
+		});
+	});
 }
 
 /** A rebase **Keep rebased** runs: the pull request, the workspace it runs in, and the commits the read gave, which a stop is remembered by. */

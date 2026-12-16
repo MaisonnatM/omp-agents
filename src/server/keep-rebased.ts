@@ -7,9 +7,19 @@
  */
 import { ReducerFile } from "../fs";
 import { errorText } from "../json";
-import type { PullRequestList, PullRequestRebase, RebasedPullRequest } from "../shared/github";
+import type { PullRequestList, PullRequestRebase, PullRequestSummary, RebasedPullRequest } from "../shared/github";
 import { prKey, pullRequestName, repoKey } from "../shared/github";
-import { applyKeepRebased, EMPTY_KEEP_REBASED, type KeepRebasedChange, type KeepRebasedEdit, keepRebasedRuns, type KeepRebasedState, parseKeepRebased, type RebaseStop } from "../shared/keep-rebased";
+import {
+	applyKeepRebased,
+	EMPTY_KEEP_REBASED,
+	type KeepRebasedChange,
+	type KeepRebasedEdit,
+	keepRebasedRuns,
+	type KeepRebasedState,
+	parseKeepRebased,
+	type RebaseStop,
+	repairsDue,
+} from "../shared/keep-rebased";
 import { SerialLane } from "../serial-lane";
 
 export interface KeepRebasedDeps {
@@ -19,6 +29,10 @@ export interface KeepRebasedDeps {
 	rebase(request: PullRequestRebase): Promise<RebasedPullRequest>;
 	/** Whether this server rebases: the one that holds the owner lock, so only one server pushes. */
 	active(): boolean;
+	/** Why unattended work waits now, such as memory running short, or `null` when it may start. */
+	holdsUnattended(): string | null;
+	/** Starts **Resolve conflicts** on `pr` as a repair session in workspace `cwd`, or hands it to the session that owns `pr`; rejects with why it did not start. */
+	resolveConflicts(pr: PullRequestSummary, cwd: string): Promise<void>;
 	now(): number;
 	/** The switch or the stops changed. */
 	onChange(): void;
@@ -56,10 +70,15 @@ export class KeepRebased {
 		if (JSON.stringify(this.#file.value) !== JSON.stringify(before)) this.#deps.onChange();
 	}
 
+	/** Settles once the pass running now, if any, ends. */
+	idle(): Promise<void> {
+		return this.#lane.idle();
+	}
+
 	/**
 	 * After a read of `list`: forgets each stop it ends and, on the server that holds the owner lock, rebases what
-	 * {@link keepRebasedRuns} chooses, in order. A pull request stacked on one this pass rebased or stopped waits for the
-	 * next read, which shows the commits it is on.
+	 * {@link keepRebasedRuns} chooses, in order, then starts **Resolve conflicts** once on each conflict it stopped on.
+	 * A pull request stacked on one this pass rebased or stopped waits for the next read, which shows the commits it is on.
 	 */
 	read(list: PullRequestList): void {
 		if (this.#lane.busy) return;
@@ -91,7 +110,29 @@ export class KeepRebased {
 				if (stopped) this.#edit({ op: "stop", stop: { owner: pr.owner, repo: pr.repo, number: pr.number, title: pr.title, branch: pr.head, onto: pr.base, head, base, ...stopped, at: this.#deps.now() } });
 				else this.#edit({ op: "forget", key: prKey(pr) });
 			}
+			await this.#startRepairs(list);
 		});
+	}
+
+	/**
+	 * Starts **Resolve conflicts** on each conflict stop {@link repairsDue} gives, and marks it so it starts once. While
+	 * unattended work waits it starts none, and one that does not start stays unmarked: a later pass tries again.
+	 */
+	async #startRepairs(list: PullRequestList): Promise<void> {
+		for (const { key, stop, pr, cwd } of repairsDue(list, this.#file.value)) {
+			if (this.#deps.holdsUnattended() !== null) return;
+			// A server beside this one may have started it, or taken the owner lock, since.
+			this.reload();
+			const current = this.#file.value.stops[key];
+			if (!this.#deps.active() || !current || current.repairStarted || current.head !== stop.head || current.base !== stop.base) continue;
+			try {
+				await this.#deps.resolveConflicts(pr, cwd);
+			} catch (error) {
+				console.error(`omp-agents: Keep rebased could not start Resolve conflicts on ${pullRequestName(pr)}: ${errorText(error)}`);
+				continue;
+			}
+			this.#edit({ op: "repair-started", key, head: stop.head, base: stop.base });
+		}
 	}
 
 	#edit(edit: KeepRebasedEdit): void {

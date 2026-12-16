@@ -37,6 +37,8 @@ interface AppSidebarProps {
 	onPickWorkspace: (cwd: string | null) => void;
 	/** The sessions routine runs started, which the roster lists in their own section. */
 	routineSessionIds: ReadonlySet<string>;
+	/** The sessions repair actions started, which the roster lists under **Repairs** until they need you. */
+	repairSessionIds: ReadonlySet<string>;
 	onSearch: () => void;
 }
 
@@ -58,6 +60,7 @@ export const AppSidebar = memo(function AppSidebar({
 	inboxCount,
 	onPickWorkspace,
 	routineSessionIds,
+	repairSessionIds,
 	onSearch,
 }: AppSidebarProps) {
 	const { connected } = useDashboardStatus();
@@ -103,6 +106,7 @@ export const AppSidebar = memo(function AppSidebar({
 					projectOpen={page?.kind === "projects" ? page.open : null}
 					onPickWorkspace={onPickWorkspace}
 					routineSessionIds={routineSessionIds}
+					repairSessionIds={repairSessionIds}
 				/>
 			</SidebarContent>
 		</div>

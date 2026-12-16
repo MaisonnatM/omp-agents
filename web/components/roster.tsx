@@ -1,5 +1,5 @@
 /** The left sidebar's roster: the Workspaces section, whose label picks the workspace, and its search, then the pinned sessions, each workspace's projects and sessions, and the past ones. */
-import { IconArchive, IconArrowLoopDownLeft, IconPencil, IconArrowsRepeat, IconCalendarClock, IconChevronDownSmall, IconDotGrid1x3Horizontal, IconFilter1, IconFlag1, IconFolder1, IconFolderOpen, IconImac, IconLoader, IconMagnifyingGlass, IconPin, IconPlusSmall, IconSettingsGear1 } from "central-icons";
+import { IconArchive, IconArrowLoopDownLeft, IconBandage, IconPencil, IconArrowsRepeat, IconCalendarClock, IconChevronDownSmall, IconDotGrid1x3Horizontal, IconFilter1, IconFlag1, IconFolder1, IconFolderOpen, IconImac, IconLoader, IconMagnifyingGlass, IconPin, IconPlusSmall, IconSettingsGear1 } from "central-icons";
 import { type ReactNode, useContext, useMemo, useState } from "react";
 import { awaitsScheduled, type EndCause, type PastSession, type RosterHost, stopOf, type View } from "../../src/shared/sessions";
 import type { Workspace } from "../../src/shared/workspaces";
@@ -443,6 +443,8 @@ interface RosterProps {
 	projectOpen: string | null;
 	/** The sessions routine runs started: the Routines section lists those that wait on your review, and neither their workspace nor Past lists any. */
 	routineSessionIds: ReadonlySet<string>;
+	/** The sessions repair actions started: listed under **Repairs** while they need nothing from you, and in their workspace while they do. */
+	repairSessionIds: ReadonlySet<string>;
 }
 
 /** How a routine's session ends once nothing waits on your review: it found nothing and ended itself, you archived it, its work merged, or its project's Pilot ended it. */
@@ -481,7 +483,7 @@ function PinnedGroup({ pinned, open, showWorkspace, onTogglePin }: PinnedGroupPr
  * The roster: each workspace holds its live sessions, newest started first so a row stays put while its status changes,
  * and Past lists the interrupted and ended ones, even one on screen that Past does not show.
  */
-export function Roster({ workspaces, hosts, lists, projects, pinnedIds, groups, machines, query, onQuery, onTogglePin, open, projectOpen, onPickWorkspace, routineSessionIds }: RosterProps) {
+export function Roster({ workspaces, hosts, lists, projects, pinnedIds, groups, machines, query, onQuery, onTogglePin, open, projectOpen, onPickWorkspace, routineSessionIds, repairSessionIds }: RosterProps) {
 	const [seen] = useSeenProjects();
 	const { start, dismissStart, changeModule } = useDashboardActions();
 	const { connected, starts: { resumeAll }, scope: { workspace } } = useDashboardStatus();
@@ -508,11 +510,17 @@ export function Roster({ workspaces, hosts, lists, projects, pinnedIds, groups, 
 	);
 	const { pinned, interrupted } = lists;
 	const allPast = useMemo(() => pastRows(lists), [lists]);
-	const pastSessions = useMemo(() => allPast.filter(session => !routineSessionIds.has(session.sessionId)), [allPast, routineSessionIds]);
+	const pastSessions = useMemo(() => allPast.filter(session => !routineSessionIds.has(session.sessionId) && !repairSessionIds.has(session.sessionId)), [allPast, routineSessionIds, repairSessionIds]);
 	const routinePast = useMemo(() => allPast.filter(session => routineSessionIds.has(session.sessionId) && !(session.ended && REVIEWED_ENDS[session.ended])), [allPast, routineSessionIds]);
 	const routineHosts = groups.flatMap(group => group.hosts.filter(host => routineSessionIds.has(host.sessionId) && stopOf(host) !== null));
-	const workspaceGroups = useMemo(() => groups.map(group => ({ ...group, hosts: group.hosts.filter(host => !routineSessionIds.has(host.sessionId) || awaitsScheduled(host)) })), [groups, routineSessionIds]);
-	const waitingHosts = groups.flatMap(group => group.hosts.filter(awaitsScheduled));
+	// A repair stays under Repairs while it works or waits on GitHub, moves to its workspace once it stops for you, and leaves once it ends as a routine's session does.
+	const repairPast = useMemo(() => allPast.filter(session => repairSessionIds.has(session.sessionId) && !(session.ended && REVIEWED_ENDS[session.ended])), [allPast, repairSessionIds]);
+	const repairHosts = groups.flatMap(group => group.hosts.filter(host => repairSessionIds.has(host.sessionId) && stopOf(host) === null));
+	const workspaceGroups = useMemo(
+		() => groups.map(group => ({ ...group, hosts: group.hosts.filter(host => (!routineSessionIds.has(host.sessionId) || awaitsScheduled(host)) && (!repairSessionIds.has(host.sessionId) || stopOf(host) !== null)) })),
+		[groups, routineSessionIds, repairSessionIds],
+	);
+	const waitingHosts = groups.flatMap(group => group.hosts.filter(host => awaitsScheduled(host) && !repairSessionIds.has(host.sessionId)));
 	const resumingAll = resumeAll?.phase === "starting";
 	/** The search field narrows the lists, so a workspace left empty hides rather than showing no sessions. */
 	const filtering = query.trim() !== "";
@@ -557,6 +565,7 @@ export function Roster({ workspaces, hosts, lists, projects, pinnedIds, groups, 
 	const hiddenPast = pastSessions.length - pastShown;
 	const nothing = pinned.hosts.length + pinned.past.length === 0 && projects.every(group => group.hosts.length + group.past.length === 0) && folders.shown.every(folder => folder.rows === 0) && allPast.length === 0;
 	const routineCount = routineHosts.length + routinePast.length;
+	const repairCount = repairHosts.length + repairPast.length;
 	return (
 		<>
 			<SidebarGroup className="gap-1 pt-4 pb-1">
@@ -647,6 +656,18 @@ export function Roster({ workspaces, hosts, lists, projects, pinnedIds, groups, 
 					<SidebarMenu aria-label="Routine omp sessions" className="gap-px">
 						{routineHosts.map(host => hostRow(host, false, showWorkspace))}
 						{routinePast.map(session => pastRow(session, false, showWorkspace))}
+					</SidebarMenu>
+				</SidebarGroup>
+			)}
+			{repairCount > 0 && (
+				<SidebarGroup collapsible open={!collapsed.has("repairs")} onOpenChange={() => toggleGroup("repairs")}>
+					<SidebarGroupLabel icon={IconBandage}>
+						Repairs
+						<span className="tabular-nums text-muted-foreground/70">{repairCount}</span>
+					</SidebarGroupLabel>
+					<SidebarMenu aria-label="Repair omp sessions" className="gap-px">
+						{repairHosts.map(host => hostRow(host, false, showWorkspace))}
+						{repairPast.map(session => pastRow(session, false, showWorkspace))}
 					</SidebarMenu>
 				</SidebarGroup>
 			)}

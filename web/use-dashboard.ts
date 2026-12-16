@@ -272,6 +272,7 @@ export function useDashboard(): Dashboard {
 					case "scheduled":
 					case "workspaces":
 					case "project-trust":
+					case "repairs":
 					case "notices":
 					case "merges":
 					case "review-drafts":
