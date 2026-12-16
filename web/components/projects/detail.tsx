@@ -1,5 +1,5 @@
-/** A project's **Project** tab in the right sidebar, laid out like a pull request's: a line with its Workspace, New session, and a menu to ask for a notice once its plan is done, archive, or delete it; its name and goal to edit in place; then Plan, Sessions, Decisions, and Activity tabs. */
-import { IconArchive, IconArrowLoopDownLeft, IconBubbleText, IconCircleCheck, IconDotGrid1x3Horizontal, IconFileText, IconFlag1, IconHistory, IconPlusSmall, IconTrashCan } from "central-icons";
+/** A project's **Project** tab in the right sidebar, laid out like a pull request's: its name to edit in place beside New session and a menu to ask for a notice once its plan is done, archive, or delete it; its goal; a line with its Workspace and start date; then Plan, Sessions, Decisions, and Activity tabs. */
+import { IconArchive, IconArrowLoopDownLeft, IconBell, IconBubbleText, IconCircleCheck, IconDotGrid1x3Horizontal, IconFileText, IconFlag1, IconHistory, IconPlusSmall, IconTrashCan } from "central-icons";
 import { type ChangeEvent, type FocusEvent, type KeyboardEvent, useEffect, useMemo, useRef, useState } from "react";
 import { collapseSpaces } from "../../../src/shared/collapse-spaces";
 import type { Project, ProjectChange } from "../../../src/shared/projects";
@@ -74,11 +74,12 @@ function ProjectDetail({ project, workspaces }: { project: Project; workspaces: 
 	);
 	const [tab, setTab] = useState<ProjectDetailTab>("plan");
 	const [deleting, setDeleting] = useState(false);
+	const left = project.steps.filter(step => !step.done).length;
 	const tabs = [
-		{ value: "plan", label: "Plan", Icon: IconCircleCheck, count: project.steps.length },
-		{ value: "sessions", label: "Sessions", Icon: IconBubbleText, count: rows.length },
-		{ value: "decisions", label: "Decisions", Icon: IconFileText, count: project.decisions.length },
-		{ value: "activity", label: "Activity", Icon: IconHistory, count: project.log.length },
+		{ value: "plan", label: "Plan", Icon: IconCircleCheck, count: left, name: `Plan, ${left} steps left` },
+		{ value: "sessions", label: "Sessions", Icon: IconBubbleText, count: rows.length, name: `Sessions, ${rows.length}` },
+		{ value: "decisions", label: "Decisions", Icon: IconFileText, count: project.decisions.length, name: `Decisions, ${project.decisions.length}` },
+		{ value: "activity", label: "Activity", Icon: IconHistory, count: project.log.length, name: `Activity, ${project.log.length} log lines` },
 	] as const;
 	const [, markRead] = useSeenProjects();
 	// Each line that arrives while the page shows is read at once.
@@ -86,13 +87,22 @@ function ProjectDetail({ project, workspaces }: { project: Project; workspaces: 
 	return (
 		<SegmentedTabs value={tab} onValueChange={value => setTab(value as ProjectDetailTab)} aria-label={project.name} className="@container/project flex min-w-0 flex-col">
 			<header className="flex flex-col pt-2">
-				<div className="flex h-7 min-w-0 items-center gap-1 pr-4 pl-2.5">
-					<WorkspacePicker project={project} workspaces={workspaces} disabled={disabled} onChange={onChange} />
-					<div className="ml-auto flex shrink-0 items-center gap-1">
+				<div className="flex min-w-0 items-start gap-1 px-4">
+					<input
+						{...activityControl("projects.name")}
+						{...name}
+						ref={nameField}
+						aria-label="Name"
+						readOnly={readOnly}
+						className="-mx-1.5 h-7 min-w-0 flex-1 rounded-md bg-transparent px-1.5 text-base leading-snug font-medium outline-none enabled:hover:bg-accent/50 focus-visible:bg-background focus-visible:ring-2 focus-visible:ring-ring read-only:hover:bg-transparent"
+					/>
+					<div className="ml-1.5 flex h-7 shrink-0 items-center gap-1">
 						{!archived && (
-							<Button {...activityControl("projects.session.new")} variant="outline" size="xs" leadingIcon={IconPlusSmall} disabled={disabled} onClick={() => openNewSession({ projectId })}>
-								New session
-							</Button>
+							<Tooltip content="New session">
+								<Button {...activityControl("projects.session.new")} variant="outline" size="xs" leadingIcon={IconPlusSmall} aria-label="New session" className="@max-[30rem]/project:gap-0 @max-[30rem]/project:px-1.5" disabled={disabled} onClick={() => openNewSession({ projectId })}>
+									<span className="@max-[30rem]/project:hidden">New session</span>
+								</Button>
+							</Tooltip>
 						)}
 						<DropdownMenu>
 							<Tooltip content="More actions">
@@ -103,6 +113,7 @@ function ProjectDetail({ project, workspaces }: { project: Project; workspaces: 
 							<DropdownMenuContent align="end" className="min-w-56">
 								{!archived && (
 									<MenuSwitchItem {...activityControl("projects.notify-when-done")} checked={project.notifyWhenDone === true} onCheckedChange={on => onChange({ op: "set-notify-when-done", projectId, on })}>
+										<IconBell />
 										Notify when done
 									</MenuSwitchItem>
 								)}
@@ -120,16 +131,8 @@ function ProjectDetail({ project, workspaces }: { project: Project; workspaces: 
 						<DeleteProjectDialog project={project} disabled={disabled} asking={deleting} setAsking={setDeleting} onChange={onChange} />
 					</div>
 				</div>
-				<div className="flex min-w-0 flex-col gap-0.5 px-4 pt-1 pb-3">
-						<input
-							{...activityControl("projects.name")}
-							{...name}
-							ref={nameField}
-							aria-label="Name"
-							readOnly={readOnly}
-							className="-mx-1.5 min-w-0 rounded-md bg-transparent px-1.5 text-base leading-snug font-medium outline-none enabled:hover:bg-accent/50 focus-visible:bg-background focus-visible:ring-2 focus-visible:ring-ring read-only:hover:bg-transparent"
-						/>
-						<textarea
+				<div className="flex min-w-0 flex-col gap-1 px-4 pb-3">
+					<textarea
 							{...activityControl("projects.goal")}
 							{...goal}
 							onKeyDown={event => event.key === "Escape" && goal.onKeyDown(event)}
@@ -137,16 +140,20 @@ function ProjectDetail({ project, workspaces }: { project: Project; workspaces: 
 							rows={1}
 							readOnly={readOnly}
 							placeholder="Add a goal: what the project sets out to do, and when it is done"
-							className="-mx-1.5 field-sizing-content max-w-prose resize-none rounded-md bg-transparent px-1.5 py-0.5 text-sm leading-relaxed text-muted-foreground outline-none placeholder:text-muted-foreground hover:bg-accent/50 focus-visible:bg-background focus-visible:text-foreground focus-visible:ring-2 focus-visible:ring-ring read-only:hover:bg-transparent"
+							className="-mx-1.5 field-sizing-content max-w-prose resize-none rounded-md bg-transparent px-1.5 py-0.5 text-sm leading-relaxed text-muted-foreground outline-none placeholder:text-muted-foreground/60 hover:bg-accent/50 focus-visible:bg-background focus-visible:text-foreground focus-visible:ring-2 focus-visible:ring-ring read-only:hover:bg-transparent"
 						/>
-						<span className="mt-1 text-xs text-muted-foreground">{`${archived ? "Archived" : "Started"} ${listTime(Date.parse(project.archivedAt ?? project.createdAt))}`}</span>
+						<div className="-ml-1.5 flex min-w-0 items-center gap-1 text-xs text-muted-foreground">
+						<WorkspacePicker project={project} workspaces={workspaces} disabled={disabled} onChange={onChange} />
+						<span aria-hidden className="text-muted-foreground/50">·</span>
+						<span className="shrink-0">{`${archived ? "Archived" : "Started"} ${listTime(Date.parse(project.archivedAt ?? project.createdAt))}`}</span>
+					</div>
 				</div>
 			</header>
 			<nav aria-label="Project tabs" className="sticky top-0 z-20 flex min-w-0 items-center border-t border-border/60 bg-background px-4 py-2">
 				<SegmentedTabsList aria-label="Project details">
-					{tabs.map(({ value, label, Icon, count }) => (
-						<Tooltip key={value} content={`${label}, ${count}`} side="bottom" delayDuration={QUICK_TOOLTIP_DELAY}>
-							<SegmentedTab {...activityControl(`projects.tab.${value}`)} value={value} className={TAB_CLASS} aria-label={`${label}, ${count}`}>
+					{tabs.map(({ value, label, Icon, count, name }) => (
+						<Tooltip key={value} content={name} side="bottom" delayDuration={QUICK_TOOLTIP_DELAY}>
+							<SegmentedTab {...activityControl(`projects.tab.${value}`)} value={value} className={TAB_CLASS} aria-label={name}>
 								<Icon aria-hidden className="size-3.5" />
 								<span className={LABEL_CLASS}>{label}</span>
 								<span className="text-muted-foreground tabular-nums">{count}</span>
@@ -155,7 +162,7 @@ function ProjectDetail({ project, workspaces }: { project: Project; workspaces: 
 					))}
 				</SegmentedTabsList>
 			</nav>
-			<SegmentedTabPanel value={tab} className="flex min-w-0 flex-col gap-6 px-4 pt-3 pb-8 outline-none">
+			<SegmentedTabPanel value={tab} className="flex min-w-0 flex-col pb-8 outline-none">
 				{tab === "plan" ? (
 					<Plan project={project} sessions={sessions} readOnly={readOnly} onChange={onChange} />
 				) : tab === "sessions" ? (
