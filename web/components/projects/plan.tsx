@@ -143,6 +143,7 @@ export function Plan({ project, sessions, readOnly, onChange }: { project: Proje
 					: null
 			}
 			onStart={() => startSession(new Set(withSubSteps(step)))}
+			gutter={foldable.length > 0}
 			fold={
 				group && group.subSteps.length > 0
 					? { open: expanded.has(step.id), done: group.done, total: group.subSteps.length, onToggle: () => setOpen(step.id, !expanded.has(step.id)) }
@@ -153,7 +154,7 @@ export function Plan({ project, sessions, readOnly, onChange }: { project: Proje
 	return (
 		<>
 			{total > 0 && (
-				<div className="flex flex-col gap-4">
+				<div className="flex flex-col gap-4 px-4 pt-3">
 					<div className="flex flex-col gap-2">
 						<div className="flex flex-wrap items-baseline gap-2">
 							<span className="text-3xl leading-none font-medium tracking-tight tabular-nums">{percent}%</span>
@@ -203,8 +204,7 @@ export function Plan({ project, sessions, readOnly, onChange }: { project: Proje
 				</div>
 			)}
 			<section aria-label="Plan" className="flex min-w-0 flex-col">
-				<div className="sticky top-0 z-10 flex h-12 items-center gap-2 bg-background">
-					<h2 className="text-sm font-medium">Plan</h2>
+				{(selecting || total > 0) && <div className="flex h-11 items-center gap-2 px-4">
 					{selecting ? (
 						<>
 							<span className="min-w-0 truncate text-xs text-muted-foreground tabular-nums">{selection.size === 0 ? "Pick the steps a new session works on" : `${selection.size} selected`}</span>
@@ -221,7 +221,7 @@ export function Plan({ project, sessions, readOnly, onChange }: { project: Proje
 						</>
 					) : (
 						total > 0 && (
-							<div className="ml-auto flex items-center gap-1">
+							<div className="-ml-2 flex items-center gap-1">
 								{foldable.length > 0 && (
 									<Button variant="ghost" size="xs" onClick={() => setExpanded(allExpanded ? new Set() : new Set(foldable.map(group => group.step.id)))}>
 										{allExpanded ? "Collapse all" : "Expand all"}
@@ -239,8 +239,8 @@ export function Plan({ project, sessions, readOnly, onChange }: { project: Proje
 							</div>
 						)
 					)}
-				</div>
-				<div className="mt-1 flex flex-col overflow-hidden rounded-xl border border-border bg-background">
+				</div>}
+				<div className={cn("flex flex-col", total > 0 && "border-y border-border")}>
 					{shown.length === 0 ? (
 						<>
 							<EmptyNote>{total === 0 ? "Break the goal into steps, or start a Pilot to plan and run them. Every session in the project reads the plan at its start and ticks what it finishes." : "Every step is done."}</EmptyNote>
@@ -303,13 +303,15 @@ interface PlanRowProps {
 	onStart: () => void;
 	/** The fold of a top-level step that has sub-steps, else `null`. */
 	fold: Fold | null;
+	/** Whether a top-level step without a fold keeps the chevron's space, so its box lines up with those that fold. */
+	gutter: boolean;
 }
 
 /**
  * A step of the plan: a box that ticks it, or picks it while the plan is selecting, its text, which a click edits, and
  * its number in the plan; a top-level step heads its group, with a chevron that folds it and its sub-steps' count.
  */
-function PlanRow({ projectId, step, session, number, readOnly, picked, onPick, onChange, onRemove, onAddSubStep, onStart, fold }: PlanRowProps) {
+function PlanRow({ projectId, step, session, number, readOnly, picked, onPick, onChange, onRemove, onAddSubStep, onStart, fold, gutter }: PlanRowProps) {
 	const [editing, setEditing] = useState(false);
 	const [describing, setDescribing] = useState(false);
 	const selecting = picked !== null;
@@ -324,7 +326,7 @@ function PlanRow({ projectId, step, session, number, readOnly, picked, onPick, o
 			data-step-id={step.id}
 			className={cn(
 				"group/item flex min-h-10 items-start gap-3 py-2 pr-4 text-sm leading-snug hover:bg-accent/50",
-				subStep ? "border-t border-border/50 pl-[4.5rem]" : "min-h-11 py-2.5 pl-3",
+				subStep ? "border-t border-border/50 pl-[4.5rem]" : cn("min-h-11 py-2.5", gutter ? "pl-3" : "pl-4"),
 				picked && "bg-accent/50",
 			)}
 		>
@@ -340,7 +342,7 @@ function PlanRow({ projectId, step, session, number, readOnly, picked, onPick, o
 						<IconChevronRightSmall className={cn("transition-transform duration-150", fold.open && "rotate-90")} />
 					</button>
 				) : (
-					<span className="-mr-1 size-5 shrink-0" aria-hidden />
+					gutter && <span className="-mr-1 size-5 shrink-0" aria-hidden />
 				))}
 			{selecting ? (
 				<button
@@ -423,14 +425,14 @@ function PlanRow({ projectId, step, session, number, readOnly, picked, onPick, o
 			</div>
 			{session && !editing && <SessionLink session={session} />}
 			{!readOnly && !editing && !selecting && (
-				<>
+				<span className="flex max-w-0 shrink-0 overflow-hidden group-focus-within/item:max-w-none group-hover/item:max-w-none pointer-coarse:max-w-none">
 					{!step.done && <RowAction control="projects.step.start" tooltip="Start a session on this step" label={`Start a session on “${step.text}”`} icon={IconPlay} onClick={onStart} />}
 					{!step.description && !describing && (
 						<RowAction control="projects.step.describe" tooltip="Add a description" label={`Add a description to “${step.text}”`} icon={IconParagraph} onClick={() => setDescribing(true)} />
 					)}
 					{onAddSubStep && <RowAction control="projects.step.add-sub" tooltip="Add a sub-step" label={`Add a sub-step under “${step.text}”`} icon={IconPlusSmall} onClick={onAddSubStep} />}
 					<RemoveButton control="projects.step.remove" label={`Remove the step “${step.text}”${onAddSubStep ? " and its sub-steps" : ""}`} onClick={onRemove} />
-				</>
+				</span>
 			)}
 			{fold ? (
 				<span className="flex h-5 w-24 shrink-0 items-center justify-end gap-2 text-xs text-muted-foreground tabular-nums">
@@ -440,7 +442,7 @@ function PlanRow({ projectId, step, session, number, readOnly, picked, onPick, o
 					{fold.done}/{fold.total}
 				</span>
 			) : (
-				<span className="w-24 shrink-0 pt-px text-right text-xs text-muted-foreground tabular-nums">{step.done ? "Done" : subStep ? number : `Step ${number}`}</span>
+				<span className="shrink-0 pt-px text-right text-xs whitespace-nowrap text-muted-foreground tabular-nums">{step.done ? "Done" : subStep ? number : `Step ${number}`}</span>
 			)}
 		</li>
 	);

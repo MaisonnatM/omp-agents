@@ -1,4 +1,4 @@
-/** A project's Decisions and Recent activity cards: what was settled, and its log lines newest first. */
+/** A project's Decisions and Activity sub-tabs: what was settled, and its log lines newest first. */
 import { useMemo, useState } from "react";
 import type { Project } from "../../../src/shared/projects";
 import { hashForSession } from "../../../src/shared/sessions";
@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Age } from "../age";
 import { offerUndo } from "../toaster";
 import { type KnownSessions, sessionLabel } from "../../labels";
-import { AddLine, Card, EmptyNote, type OnProjectChange, PROJECT_UNDO, RemoveButton } from "./parts";
+import { AddLine, EmptyNote, Panel, type OnProjectChange, PROJECT_UNDO, RemoveButton } from "./parts";
 
 /** Log lines Recent activity shows until **View all**. */
 const RECENT = 8;
@@ -18,7 +18,7 @@ export function Decisions({ project, readOnly, onChange }: { project: Project; r
 		offerUndo(PROJECT_UNDO, `Removed “${text}”`, () => onChange({ op: "add-decision", projectId, text }));
 	};
 	return (
-		<Card title="Decisions" meta={project.decisions.length > 0 ? String(project.decisions.length) : undefined}>
+		<Panel title="Decisions">
 			{project.decisions.length === 0 ? (
 				<EmptyNote>Record what was settled and why, so later sessions don't reopen it.</EmptyNote>
 			) : (
@@ -33,7 +33,7 @@ export function Decisions({ project, readOnly, onChange }: { project: Project; r
 				</ul>
 			)}
 			{!readOnly && <AddLine control="projects.decision.add" label="Add a decision" onAdd={text => onChange({ op: "add-decision", projectId, text })} />}
-		</Card>
+		</Panel>
 	);
 }
 
@@ -43,8 +43,8 @@ export function RecentActivity({ project, sessions, readOnly, onChange }: { proj
 	// Only the lines on screen are reversed, so a long log costs nothing until View all.
 	const shown = useMemo(() => (all ? project.log : project.log.slice(-RECENT)).toReversed(), [all, project.log]);
 	return (
-		<Card
-			title="Recent activity"
+		<Panel
+			title="Activity"
 			action={
 				total > RECENT && (
 					<Button variant="ghost" size="xs" onClick={() => setAll(!all)}>
@@ -77,6 +77,6 @@ export function RecentActivity({ project, sessions, readOnly, onChange }: { proj
 				</ol>
 			)}
 			{!readOnly && <AddLine control="projects.log.add" label="Add a log line" onAdd={text => onChange({ op: "log", projectId: project.id, at: new Date().toISOString(), text })} />}
-		</Card>
+		</Panel>
 	);
 }

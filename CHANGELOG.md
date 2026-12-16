@@ -5,6 +5,9 @@ The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-12-16
 - Suggestions and Further ideas are back in one column: Further sits under the suggestions, each under its heading.
+- Opening a project now opens its conversation, its Pilot session or else its first session, with the project's name, goal, plan, sessions, decisions, and log in a Project tab of the right sidebar. Every session in a project shows that tab.
+- The Projects list page is gone: open a project from the sidebar, and make one from a Workspace's right-click menu or the New project command. Paired machines' projects no longer show in a table.
+- The Project tab is laid out like the Pull requests tab: the Workspace, New session, and a menu holding Notify when done, Archive, and Delete sit on one line above the name and goal, and Plan, Sessions, Decisions, and Activity each get their own tab with a count.
 - The Daily harness loop reads its sources more reliably: it dates the ship trace correctly, counts each failed merge once, and estimates how often a guard refuses wrongly from a sample of ten instead of opening every session.
 - Ship now tells the agent to list the test files a change touches in its plan, and to resolve each review thread a bot started once its fix is pushed, so the ready gate refuses less often.
 - Fixed: a merge that GitHub answers with a passing server error now tries once more a few seconds later instead of failing.

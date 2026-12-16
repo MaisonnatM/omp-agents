@@ -60,6 +60,8 @@ import { useOverlays } from "./use-overlays";
 import { usePageShortcuts } from "./use-page-shortcuts";
 import { useSessionLists } from "./use-session-lists";
 import { inWorkspace } from "./components/projects/filter";
+import { PROJECT_TAB_KEY, projectTab } from "./components/projects/detail";
+import { DetailsSidebarFrame } from "./components/details-sidebar-frame";
 import { useSettingsRoute, useSidebarTab } from "./use-sidebar-tab";
 import { useTranscriptDisplay } from "./use-transcript-display";
 import { useWorkspaceScope } from "./use-workspace-scope";
@@ -111,6 +113,8 @@ export function App() {
 	const inboxView = useMemo((): LiveView | null => (inboxHost ? { kind: "live", instanceId: inboxHost.instanceId, agentId: null } : null), [inboxHost?.instanceId]);
 	/** The view whose details the right sidebar shows: the Inbox's open session, else the focused pane's; other pages have none, and neither do side-by-side panes, which leave no single view to follow. */
 	const detailsView = inboxView ?? (page || (layout.panes.length > 1 && !maximized) ? null : focused.view);
+	/** The project whose page shows, which the right sidebar shows in its **Project** tab while the project has no conversation to open. */
+	const pageProject = page?.kind === "projects" && page.open !== null ? (projectList?.projects.find(project => project.id === page.open) ?? null) : null;
 	const details = inboxHost ? { host: inboxHost, lastHost: state.lastHosts.get(inboxHost.instanceId) ?? null, cwd: inboxHost.cwd, sessionId: inboxHost.sessionId, row: inboxHost } : focused;
 	const defaultWorkspace = defaultCwd(focused.view, visible.hosts, visible.past, windowScope);
 	// The live rows of the sessions list, whose order ending a session moves its panes along.
@@ -283,7 +287,7 @@ export function App() {
 									/>
 								</DashboardSidebar>
 								<WindowHeader className="[grid-area:header]" usage={state.usage} />
-								<SidebarInset className={cn("inset-panel [grid-area:page] group-has-[#sessions-sidebar[inert]]/window:ml-1.5", detailsView && !inboxHost && sidebars.panels.right.open && !sidebars.panels.right.floating && "rounded-r-none border-r-0")}>
+								<SidebarInset className={cn("inset-panel [grid-area:page] group-has-[#sessions-sidebar[inert]]/window:ml-1.5", (detailsView || pageProject) && !inboxHost && sidebars.panels.right.open && !sidebars.panels.right.floating && "rounded-r-none border-r-0")}>
 									<div ref={pageArea} className="flex min-h-0 flex-1">
 										{listPage && placement?.at === "column" && (
 											<PageListColumn label={pageListLabel(listPage)} max={placement.max}>
@@ -370,6 +374,13 @@ export function App() {
 												</ToolsExpanded>
 											</ActivityVisibility.Provider>
 										</Plans>
+									</DashboardSidebar>
+								)}
+								{pageProject && (
+									<DashboardSidebar side="right" className="[grid-area:details]" panel={sidebars.panels.right} onResize={width => sidebars.resize("right", width)} onToggle={() => toggleSidebar("right")} address={address}>
+										<MentionListsContext.Provider value={mentionLists}>
+											<DetailsSidebarFrame label="Project details" storageKey={PROJECT_TAB_KEY} defaultTab="project" cwd={pageProject.workspace ?? null} tabs={[projectTab(pageProject, workspaces)]} />
+										</MentionListsContext.Provider>
 									</DashboardSidebar>
 								)}
 								{refused && <ProjectTrustDialog key={refused.reqId} ask={refused.trust} connected={state.connected} onTrust={() => trustAndStart(refused)} onCancel={() => dismissTrust(refused.reqId)} />}

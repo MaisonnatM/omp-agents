@@ -103,7 +103,7 @@ test("a letter key that types no ASCII letter matches by its physical key, an AS
 	expect(pressOn(true, "˚", "KeyK", { meta: true })).toEqual(["switcher"]);
 	expect(press("?", "KeyM", { shift: true })).toEqual(["help"]);
 	expect(press("?", "Slash", { shift: true })).toEqual(["help"]);
-	expect(press("/", "Digit7", { shift: true })).toEqual(["settingsSearch", "focusComposer", "projectsSearch"]);
+	expect(press("/", "Digit7", { shift: true })).toEqual(["settingsSearch", "focusComposer"]);
 	expect(pressOn(true, "÷", "Slash", { meta: true, alt: true })).toEqual(["model"]);
 });
 
@@ -139,14 +139,12 @@ test("a key matches only its intended scope, with no Esc interrupt, and Cmd+/ at
 		{ id: "memoryProjectClose", scope: "outside-fields", key: 0 },
 		{ id: "memoryGlossaryClose", scope: "outside-fields", key: 0 },
 		{ id: "memoryBookmarksClose", scope: "outside-fields", key: 0 },
-		{ id: "projectsClose", scope: "outside-fields", key: 0 },
 	]);
 	expect(shortcutsFor(keyEvent("/", "Slash", { ctrl: true }), null, false)).toEqual([{ id: "attachFiles", scope: "composer", key: 0 }]);
 	expect(shortcutsFor(keyEvent("/", "Slash", { ctrl: true, alt: true }), null, false)).toEqual([{ id: "model", scope: "anywhere", key: 0 }]);
 	expect(shortcutsFor(keyEvent("/", "Slash"), null, false)).toEqual([
 		{ id: "settingsSearch", scope: "outside-fields", key: 0 },
 		{ id: "focusComposer", scope: "outside-fields", key: 0 },
-		{ id: "projectsSearch", scope: "outside-fields", key: 0 },
 	]);
 	expect(shortcutsFor(keyEvent("i", "KeyI", { ctrl: true }), null, false)).toEqual([{ id: "focusComposer", scope: "anywhere", key: 1 }]);
 	expect(press("i", "KeyI", { ctrl: true })).toEqual(["focusComposer"]);
