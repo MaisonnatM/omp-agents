@@ -97,9 +97,11 @@ interface FindBarProps {
 	label: string;
 	/** Places the bar over `root`; the bar sits at its right end. */
 	className: string;
+	/** Called as a search starts, so `root` can mount what it has not yet, such as a transcript's older rows. */
+	onSearch?: () => void;
 }
 
-export function FindBar({ root: rootRef, enabled, label, className }: FindBarProps) {
+export function FindBar({ root: rootRef, enabled, label, className, onSearch }: FindBarProps) {
 	const reduceMotion = useReducedMotion() ?? false;
 	const [open, setOpen] = useState(false);
 	const [query, setQuery] = useState("");
@@ -139,6 +141,7 @@ export function FindBar({ root: rootRef, enabled, label, className }: FindBarPro
 			setRanges([]);
 			return;
 		}
+		onSearch?.();
 		const found = rangesFor(root, query);
 		setRanges(found);
 		setCurrent(firstInView(found));
@@ -157,7 +160,7 @@ export function FindBar({ root: rootRef, enabled, label, className }: FindBarPro
 			observer.disconnect();
 			cancelAnimationFrame(frame);
 		};
-	}, [open, query, rootRef]);
+	}, [open, query, rootRef, onSearch]);
 
 	useEffect(() => {
 		if (ranges.length === 0) return;
