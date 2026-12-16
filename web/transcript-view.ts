@@ -136,6 +136,11 @@ export function nextSuggestions(items: readonly Item[], working: boolean): strin
 	return lastReply(items, working)?.suggestions ?? [];
 }
 
+/** The ideas beyond the next steps that the reply holding {@link nextSuggestions} ends on, its `Further:` block. */
+export function nextFurther(items: readonly Item[], working: boolean): string[] {
+	return lastReply(items, working)?.further ?? [];
+}
+
 /** What the reply holding {@link nextSuggestions} says it did not verify, from its `**Not verified:**` line. */
 export function nextUnverified(items: readonly Item[], working: boolean): string | null {
 	const reply = lastReply(items, working);

@@ -329,8 +329,8 @@ export class Transcript {
 		content.forEach((block, index) => {
 			if (!isObject(block)) return;
 			if (block.type === "text" && typeof block.text === "string" && block.text) {
-				const { body, suggestions } = splitSuggestions(block.text);
-				changed.push(...this.#upsert({ id: `${key}:${index}`, kind: "assistant", text: body, streaming, suggestions, entryId }));
+				const { body, suggestions, further } = splitSuggestions(block.text);
+				changed.push(...this.#upsert({ id: `${key}:${index}`, kind: "assistant", text: body, streaming, suggestions, ...(further.length > 0 && { further }), entryId }));
 			} else if (block.type === "thinking" && typeof block.thinking === "string" && block.thinking) {
 				changed.push(...this.#upsert({ id: `${key}:${index}`, kind: "thinking", text: block.thinking, streaming }));
 			} else if (block.type === "toolCall") {
