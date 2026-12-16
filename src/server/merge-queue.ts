@@ -21,6 +21,10 @@ export const MERGE_QUEUE_TICK_MS = 15_000;
 const SETTLE_MS = 60_000;
 /** The most steps one look takes, which bounds the GitHub calls of one tick whatever its reads say. */
 const STEPS_PER_LOOK = 6;
+/** A gateway error `gh` reports, such as `gh: HTTP 502`, which GitHub answers now and then to a change it takes a moment later. */
+const GATEWAY_ERROR = /\bHTTP 50[24]\b/;
+/** How long a step GitHub answered with a gateway error waits before it asks once more. */
+export const GATEWAY_RETRY_MS = 3_000;
 
 /** What a merge waits for while GitHub does not show a change the queue asked for yet. */
 const SETTLE_WHY: Record<SettleStep, string> = {
@@ -54,6 +58,8 @@ export interface MergeQueueDeps {
 	onChange(): void;
 	/** `pr` merged through the queue. */
 	onMerged(pr: QueuedPullRequest): void;
+	/** Settles after `ms`, before a step GitHub answered with a gateway error asks again. */
+	sleep(ms: number): Promise<void>;
 }
 
 /** The one step a queued merge takes next, from where its first pull request stands now. */
@@ -296,7 +302,7 @@ export class MergeQueue {
 						this.#landed(merge, pr, merged);
 						continue;
 					case "merge":
-						await github.merge(status.id, merge.method, pr.head);
+						await this.#ask(() => github.merge(status.id, merge.method, pr.head));
 						this.#landed(merge, pr, merged);
 						continue;
 					case "adopt":
@@ -307,20 +313,20 @@ export class MergeQueue {
 						return;
 					case "disarm":
 						// GitHub would merge it without the approval or the green checks it waits for again.
-						await github.disarm(status.id);
+						await this.#ask(() => github.disarm(status.id));
 						this.#patch(id, { auto: false, settling: null, state: { kind: "waiting", why: step.why } });
 						return;
 					case "retarget":
-						await github.retarget(status.id, merge.base);
+						await this.#ask(() => github.retarget(status.id, merge.base));
 						break;
 					case "ready":
-						await github.ready(status.id);
+						await this.#ask(() => github.ready(status.id));
 						break;
 					case "update":
-						await github.update(status.id, pr.head, "merge");
+						await this.#ask(() => github.update(status.id, pr.head, "merge"));
 						break;
 					case "arm":
-						await github.arm(status.id, merge.method, pr.head);
+						await this.#ask(() => github.arm(status.id, merge.method, pr.head));
 						break;
 					default: {
 						const unhandled: never = step;
@@ -335,6 +341,17 @@ export class MergeQueue {
 				this.#patch(id, { state: { kind: "failed", why: `GitHub refused to ${step.kind} ${pullRequestName(pr)}: ${errorText(error)}` } });
 				return;
 			}
+		}
+	}
+
+	/** Runs `change`, and once more after a short pause when GitHub answers it with a gateway error; any other refusal throws at once. */
+	async #ask(change: () => Promise<void>): Promise<void> {
+		try {
+			await change();
+		} catch (error) {
+			if (!GATEWAY_ERROR.test(errorText(error))) throw error;
+			await this.#deps.sleep(GATEWAY_RETRY_MS);
+			await change();
 		}
 	}
 

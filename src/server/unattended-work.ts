@@ -155,6 +155,7 @@ export function unattendedWork(deps: UnattendedWorkDeps): UnattendedWork {
 		now: Date.now,
 		newId: randomUUID,
 		active: ownerHeld,
+		sleep: Bun.sleep,
 		onChange: () => broadcasts.pushList("merges"),
 		onMerged: pr => {
 			void mergeCleanup.merged(pr);
