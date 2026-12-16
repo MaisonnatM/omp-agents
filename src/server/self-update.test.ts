@@ -1,5 +1,5 @@
 import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { git } from "../git";
@@ -15,7 +15,7 @@ afterEach(() => {
 });
 
 const scratch = (): string => {
-	const dir = mkdtempSync(join(tmpdir(), "omp-self-update-"));
+	const dir = realpathSync(mkdtempSync(join(tmpdir(), "omp-self-update-")));
 	dirs.push(dir);
 	return dir;
 };
