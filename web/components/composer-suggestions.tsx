@@ -11,6 +11,7 @@ import { shipsWork } from "../../src/shared/transcript";
 import { activityControl } from "../activity";
 import { modHeld } from "../shortcuts";
 import { Kbd } from "./kbd";
+import { useCopy } from "../use-copy";
 import { Tooltip } from "./ui/tooltip";
 
 const NONE: ReadonlySet<string> = new Set();
@@ -90,6 +91,7 @@ function SuggestionRow({ label, index, active, marked, numbered, optionId, regis
 	const ref = useRef<HTMLDivElement>(null);
 	const shape = useShape();
 	const [cut, setCut] = useState(false);
+	const { copied, copy } = useCopy();
 	useRegisterFluidHoverItem(registerItem, index, ref);
 	return (
 		<div
@@ -99,6 +101,10 @@ function SuggestionRow({ label, index, active, marked, numbered, optionId, regis
 			role="option"
 			aria-selected={marked}
 			onClick={event => onPick(modHeld(event))}
+			onContextMenu={event => {
+				event.preventDefault();
+				void copy(label);
+			}}
 			className={cn(
 				"relative flex min-h-9 cursor-pointer items-center gap-2 border px-3 py-1.5 text-sm transition-colors duration-100",
 				shape.bg,
@@ -113,6 +119,7 @@ function SuggestionRow({ label, index, active, marked, numbered, optionId, regis
 					{label}
 				</span>
 			</Tooltip>
+			{copied && <span className="shrink-0 text-xs text-muted-foreground">Copied</span>}
 			{numbered && (
 				<Kbd
 					aria-hidden="true"
