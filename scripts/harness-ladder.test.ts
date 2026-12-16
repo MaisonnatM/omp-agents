@@ -142,9 +142,16 @@ describe("readEvents", () => {
 			run("commit", "-q", "-m", "Add a lint rule", "-m", "Harness-Change: lint\nOmp-Session: s2");
 			run("checkout", "-q", "main");
 			run("merge", "-q", "--no-ff", "-m", "Land fix", "fix");
-			run("revert", "--no-edit", "-m", "1", "HEAD");
+			run("checkout", "-q", "-b", "fix2");
+			await Bun.write(join(repo, "gate.ts"), "x");
+			run("add", "gate.ts");
+			run("commit", "-q", "-m", "Tighten a gate", "-m", "Harness-Change: gate-tighten");
+			run("checkout", "-q", "main");
+			run("merge", "-q", "--no-ff", "-m", "Land fix2", "-m", "Omp-Session: s3", "fix2");
+			run("revert", "--no-edit", "-m", "1", "HEAD~1");
 			const { applies, reverts } = await readEvents(repo, join(repo, "no-routines.json"));
 			expect(applies.map(a => [a.class, a.session, a.subject]).toSorted()).toEqual([
+				["gate-tighten", "s3", "Tighten a gate"],
 				["lint", "s2", "Add a lint rule"],
 				["prompt", "s1", "Tighten a rule"],
 			]);

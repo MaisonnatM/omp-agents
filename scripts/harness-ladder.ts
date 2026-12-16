@@ -192,11 +192,20 @@ export function parseLog(text: string): LoggedCommit[] {
 	});
 }
 
-/** The applies among `commits`: those with a known `Harness-Change` class and an `Omp-Session` trailer. */
-export function appliesOf(commits: readonly LoggedCommit[]): Apply[] {
+/**
+ * The applies among `commits`: those with a known `Harness-Change` class and an `Omp-Session` trailer, the trailer
+ * read from the merge that landed the commit, as `sideOf` lists its second-parent side, when the commit has none.
+ */
+export function appliesOf(commits: readonly LoggedCommit[], sideOf: (merge: LoggedCommit) => string[] = () => []): Apply[] {
+	const landedBy = new Map<string, string>();
+	for (const merge of commits) {
+		const session = merge.sessions[0];
+		if (session === undefined || merge.parents.length < 2) continue;
+		for (const sha of sideOf(merge)) if (!landedBy.has(sha)) landedBy.set(sha, session);
+	}
 	return commits.flatMap(({ sha, at, changes, sessions, subject }) => {
 		const name = changes[0];
-		const session = sessions[0];
+		const session = sessions[0] ?? landedBy.get(sha);
 		return name !== undefined && isClass(name) && session !== undefined ? [{ sha, at, class: name, session, subject }] : [];
 	});
 }
@@ -304,8 +313,8 @@ export async function readEvents(repo: string, routinesPath: string = routinesFi
 	const main = parseLog(git(repo, ["log", "main", LOG_FORMAT]));
 	const hasMemory = Bun.spawnSync(["git", "-C", repo, "rev-parse", "--verify", "-q", "refs/omp/memory"]).exitCode === 0;
 	const memory = hasMemory ? parseLog(git(repo, ["log", "refs/omp/memory", LOG_FORMAT])) : [];
-	const applies = [...appliesOf(main), ...memoryAppliesOf(memory, loopSessions)];
 	const sideOf = (merge: LoggedCommit) => list(git(repo, ["rev-list", `${merge.sha}^1..${merge.sha}^2`]), "\n");
+	const applies = [...appliesOf(main, sideOf), ...memoryAppliesOf(memory, loopSessions)];
 	const messages = loopSessions.size === 0 ? [] : await readUserMessages(loopSessions);
 	return { applies, reverts: [...gitRevertsOf(main, applies, sideOf), ...correctionsOf(messages, applies)], unfreezes: unfreezesOf(messages) };
 }
