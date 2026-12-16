@@ -38,6 +38,15 @@ describe("ladder", () => {
 		expect(state.classes.memory).toMatchObject({ rung: 2, streak: 0 });
 	});
 
+	test("a new feature or a removal never leaves rung 0, and the other product classes stop at rung 1", () => {
+		const days = [60, 59, 58, 57, 56, 50, 49, 48, 47, 46];
+		const state = ladder(events({ applies: (["feature", "removal", "qol", "copy"] as const).flatMap(name => days.map(day => apply(name, day))) }), NOW);
+		expect(state.classes.feature).toMatchObject({ rung: 0, streak: 0 });
+		expect(state.classes.removal).toMatchObject({ rung: 0, streak: 0 });
+		expect(state.classes.qol).toMatchObject({ rung: 1, streak: 0 });
+		expect(state.classes.copy).toMatchObject({ rung: 1, streak: 0 });
+	});
+
 	test("a revert moves its class down one rung, never below 0, resets its streak, and keeps the apply from being clean", () => {
 		const prompts = [40, 39, 38].map(days => apply("prompt", days));
 		const reverted = apply("prompt", 27);

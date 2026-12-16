@@ -247,7 +247,7 @@ _Avoid_: Retro, postmortem, incident review
 
 **Autonomy ladder**:
 The rung each change class of a harness fix is at, which says whether the **Harness loop** may apply a fix of that class: rung 0 proposes it and waits for the user, rung 1 applies it and lists it in the run's reply, rung 2 applies it and lists it only in the Friday digest.
-The classes are memory, prompt, lint, gate-tighten, gate-loosen, and code.
+The classes are memory, prompt, lint, gate-tighten, gate-loosen, and code for harness fixes, and feature, qol, removal, copy, polish, and perf for product changes to the dashboard, which start at rung 0; feature and removal never leave it, and the others stop at rung 1.
 `scripts/harness-ladder.ts` computes every rung from evidence, the commits that carry a `Harness-Change` trailer, their reverts, and the user's messages in the loop's sessions; the agent never writes one.
 Five clean applies in a row move a class up a rung, a revert or an "undo" moves it down, and two of those within 7 days freeze the ladder, every class at rung 0, until the user says "unfreeze".
 _Avoid_: Trust level, permissions, autonomy score
