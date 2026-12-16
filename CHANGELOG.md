@@ -4,6 +4,7 @@ Each update to omp-agents adds a few lines here, newest first, in everyday words
 The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-12-16
+- The Notifications page now opens on the Unread tab, so a notification leaves the list once you read it and you no longer need Clear all to tidy up. The All tab still shows the read ones.
 - The Daily harness loop now also proposes up to five changes to the dashboard itself, from how you used it: new features, quality-of-life changes, removals of what you stopped using, clearer labels, visual fixes, and speed-ups. It replaces the Feature ideas routine. New features and removals always ask you first; the others can be applied on their own once five of them in a row were never undone.
 - The Weekly blameless retro is now the Daily harness loop, on weekdays at 17:00. It finds what went wrong since its last run and proposes one fix per cause, as before, but now applies some fixes itself and lands them.
 - What the Daily harness loop may apply alone depends on its track record: each kind of fix starts either asking you first or applying and telling you, climbs after five fixes nobody undid in a week, drops a step when you undo one, and stops entirely after two undone fixes in a week until you reply unfreeze.

@@ -1,7 +1,7 @@
 # Notifications
 
 - The sidebar's **Notifications** row counts the unread notices and opens the Notifications page, `#notifications`, which lists them under **New** and **Earlier**; G then N opens it too.
-- Above the list, the **All** and **Unread** tabs pick which notices show; **Filter** keeps the notices of the sources you check, each with how many of its notices the tab shows, or those received in the last day, 3 days, week, 2 weeks, or month, with a chip per filter under the bar; **Display › Grouping** lists them under **New and earlier**, by **Source**, or with **No grouping**, unread first in each.
+- Above the list, the **Unread** and **All** tabs pick which notices show: the page opens on **Unread**, so a notice leaves the list once you read it, and **All** adds the read ones; **Filter** keeps the notices of the sources you check, each with how many of its notices the tab shows, or those received in the last day, 3 days, week, 2 weeks, or month, with a chip per filter under the bar; **Display › Grouping** lists them under **New and earlier**, by **Source**, or with **No grouping**, unread first in each.
   The tab, filters, and grouping stay in this browser.
   The header's search keeps the notices whose headline, text, or source name holds every word you type, **Mark all as read** marks the shown unread ones, and **Clear all** clears the shown ones after a second click on **Clear N?**.
   Marking read and clearing show at once; if the server refuses, the notices come back and a toast says why.
@@ -30,9 +30,7 @@
     A private session the idle session stop deletes within five minutes gets its own notice, with when it goes; sending it a message keeps it.
   - **Routines**: the routine runs that errored, as one notice, **2 routine runs errored**, that names each routine.
     The dashboard that runs the routines checks the runs of the last day once a day and as it starts; see [Routines](routines.md).
-- **All**, **GitHub**, **Slack**, **Providers**, **Sessions**, **Routines**, and **Updates** filter the list, each but **All** with its source's logo and each with its count of unread notices.
-  The tabs scroll sideways when they do not fit, and the one you pick scrolls into view.
-  Unread notices list under **New** with a blue dot, and read ones under **Earlier**.
+- Unread notices list under **New** with a blue dot, and read ones, on **All**, under **Earlier**.
   A pull request's or Slack message's notice shows the picture of who it comes from, or their initial when Slack's sign-in cannot read profiles without `users:read`.
 - A notice you open is read: a pull request's opens its details on the Pull requests page, a Slack message's opens it in Slack in your default browser, and a provider's opens **Settings › Providers**.
   Selecting an update's notice marks it read, a stopped sessions' notice opens the first session it names, and a routines' notice opens the first routine it names.

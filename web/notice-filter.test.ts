@@ -21,6 +21,12 @@ describe("filtering notices", () => {
 		expect(kept([slack("a", "hi"), slack("b", "yo", { read: true })], { ...NO_FILTER, view: "unread" })).toEqual(["a"]);
 	});
 
+	test("the list opens on Unread, so a read notice leaves it, and All still shows it", () => {
+		const notices = [slack("a", "hi"), slack("b", "yo", { read: true })];
+		expect(kept(notices, decodeFilter(null))).toEqual(["a"]);
+		expect(kept(notices, { ...NO_FILTER, view: "all" })).toEqual(["a", "b"]);
+	});
+
 	test("Source keeps the checked sources, none checked keeps all", () => {
 		const notices = [slack("a", "hi"), omp("b")];
 		expect(kept(notices)).toEqual(["a", "b"]);
@@ -56,9 +62,13 @@ describe("filtering notices", () => {
 });
 
 describe("stored filter and display", () => {
-	test("a stored filter round-trips", () => {
-		const filter = { view: "unread" as const, sources: new Set(["slack", "github"] as const), received: 14 as const };
+	test("a stored filter round-trips, the All tab included", () => {
+		const filter = { view: "all" as const, sources: new Set(["slack", "github"] as const), received: 14 as const };
 		expect(decodeFilter(encodeFilter(filter))).toEqual(filter);
+	});
+
+	test("a filter stored before the Unread default opens on Unread and keeps its fields", () => {
+		expect(decodeFilter(JSON.stringify({ view: "all", sources: ["slack"], received: 7 }))).toEqual({ view: "unread", sources: new Set(["slack"]), received: 7 });
 	});
 
 	test("unreadable parts fall back to no filter", () => {
