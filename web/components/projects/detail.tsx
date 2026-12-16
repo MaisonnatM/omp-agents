@@ -1,23 +1,31 @@
-/** A project's **Project** tab in the right sidebar: its actions to pick its Workspace, ask for a notice once its plan is done, archive or delete it, or start a session in it; its name and goal to edit in place; its plan as a checklist; its sessions, any of which can become its Pilot, decisions, and recent activity below. */
-import { IconArchive, IconArrowLoopDownLeft, IconBell, IconFlag1, IconPlusSmall } from "central-icons";
+/** A project's **Project** tab in the right sidebar, laid out like a pull request's: a line with its Workspace, New session, and a menu to ask for a notice once its plan is done, archive, or delete it; its name and goal to edit in place; then Plan, Sessions, Decisions, and Activity tabs. */
+import { IconArchive, IconArrowLoopDownLeft, IconBubbleText, IconCircleCheck, IconDotGrid1x3Horizontal, IconFileText, IconFlag1, IconHistory, IconPlusSmall, IconTrashCan } from "central-icons";
 import { type ChangeEvent, type FocusEvent, type KeyboardEvent, useEffect, useMemo, useRef, useState } from "react";
 import { collapseSpaces } from "../../../src/shared/collapse-spaces";
 import type { Project, ProjectChange } from "../../../src/shared/projects";
 import type { Workspace } from "../../../src/shared/workspaces";
 import { Button } from "@/components/ui/button";
-import { Tooltip } from "@/components/ui/tooltip";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger, MenuItem, MenuSeparator, MenuSwitchItem } from "@/components/ui/menu";
+import { QUICK_TOOLTIP_DELAY, Tooltip } from "@/components/ui/tooltip";
+import { SegmentedTab, SegmentedTabPanel, SegmentedTabs, SegmentedTabsList } from "../segmented-tabs";
 import { activityControl } from "../../activity";
 import { listTime } from "../../labels";
 import { hashForProject } from "../../routing";
 import { useDashboardActions, useDashboardStatus, useMentionLists } from "../dashboard-context";
 import type { DetailsTab } from "../details-sidebar-frame";
-import { DeleteProject, WorkspacePicker } from "./header-actions";
+import { DeleteProjectDialog, WorkspacePicker } from "./header-actions";
 import { isUntouched, takeJustCreated } from "./new-project";
 import { Decisions, RecentActivity } from "./notes";
 import { Plan } from "./plan";
 import { projectSessions } from "./project-work";
 import { useSeenProjects } from "./seen";
 import { SessionsTable } from "./sessions-table";
+
+type ProjectDetailTab = "plan" | "sessions" | "decisions" | "activity";
+
+/** Below 30rem the sub-tabs show their icon and count alone, which the tooltip and screen readers still name. */
+const TAB_CLASS = "@min-[30rem]/project:[&>svg]:hidden @max-[30rem]/project:px-1.5";
+const LABEL_CLASS = "@max-[30rem]/project:sr-only";
 
 /** The project page's right sidebar's open tabs, kept apart from a session's. */
 export const PROJECT_TAB_KEY = "omp-agents.project-tab";
@@ -64,63 +72,62 @@ function ProjectDetail({ project, workspaces }: { project: Project; workspaces: 
 		},
 		[projectId],
 	);
+	const [tab, setTab] = useState<ProjectDetailTab>("plan");
+	const [deleting, setDeleting] = useState(false);
+	const tabs = [
+		{ value: "plan", label: "Plan", Icon: IconCircleCheck, count: project.steps.length },
+		{ value: "sessions", label: "Sessions", Icon: IconBubbleText, count: rows.length },
+		{ value: "decisions", label: "Decisions", Icon: IconFileText, count: project.decisions.length },
+		{ value: "activity", label: "Activity", Icon: IconHistory, count: project.log.length },
+	] as const;
 	const [, markRead] = useSeenProjects();
 	// Each line that arrives while the page shows is read at once.
 	useEffect(() => markRead(project), [project, markRead]);
 	return (
-		<section aria-label={project.name} className="@container flex min-w-0 flex-col gap-6 px-4 pt-3 pb-8">
-			<div className="flex flex-wrap items-center gap-2">
-				<WorkspacePicker project={project} workspaces={workspaces} disabled={disabled} onChange={onChange} />
-					{!archived && (
-						<Tooltip content="Get a notification once every step of the plan is done">
-							<Button
-								{...activityControl("projects.notify-when-done")}
-								variant="outline"
-								size="compact"
-								leadingIcon={IconBell}
-								aria-pressed={project.notifyWhenDone === true}
-								disabled={disabled}
-								onClick={() => onChange({ op: "set-notify-when-done", projectId, on: !project.notifyWhenDone })}
-							>
-								{project.notifyWhenDone ? "Notifying when done" : "Notify when done"}
+		<SegmentedTabs value={tab} onValueChange={value => setTab(value as ProjectDetailTab)} aria-label={project.name} className="@container/project flex min-w-0 flex-col">
+			<header className="flex flex-col pt-2">
+				<div className="flex h-7 min-w-0 items-center gap-1 pr-4 pl-2.5">
+					<WorkspacePicker project={project} workspaces={workspaces} disabled={disabled} onChange={onChange} />
+					<div className="ml-auto flex shrink-0 items-center gap-1">
+						{!archived && (
+							<Button {...activityControl("projects.session.new")} variant="outline" size="xs" leadingIcon={IconPlusSmall} disabled={disabled} onClick={() => openNewSession({ projectId })}>
+								New session
 							</Button>
-						</Tooltip>
-					)}
-					<Tooltip content={archived ? "Restore the project to the sidebar" : "Archive the project: it leaves the sidebar and its sessions get no brief"}>
-						<Button
-							{...activityControl("projects.archive")}
-							variant="outline"
-							size="compact"
-							leadingIcon={archived ? IconArrowLoopDownLeft : IconArchive}
-							disabled={disabled}
-							onClick={() => onChange(archived ? { op: "restore", projectId } : { op: "archive", projectId, at: new Date().toISOString() })}
-						>
-							{archived ? "Restore" : "Archive"}
-						</Button>
-					</Tooltip>
-					<DeleteProject project={project} disabled={disabled} onChange={onChange} />
-					{!archived && (
-						<Button
-							{...activityControl("projects.session.new")}
-							variant="outline"
-							size="compact"
-							leadingIcon={IconPlusSmall}
-							disabled={disabled}
-							onClick={() => openNewSession({ projectId })}
-						>
-							New session
-						</Button>
-					)}
-			</div>
-					<div className="flex min-w-0 flex-col gap-1">
-						<span className="text-xs text-muted-foreground">{`${archived ? "Archived" : "Started"} ${listTime(Date.parse(project.archivedAt ?? project.createdAt))}`}</span>
+						)}
+						<DropdownMenu>
+							<Tooltip content="More actions">
+								<DropdownMenuTrigger render={<Button variant="ghost-muted" size="icon-xs" aria-label="Project actions" disabled={disabled} />}>
+									<IconDotGrid1x3Horizontal />
+								</DropdownMenuTrigger>
+							</Tooltip>
+							<DropdownMenuContent align="end" className="min-w-56">
+								{!archived && (
+									<MenuSwitchItem {...activityControl("projects.notify-when-done")} checked={project.notifyWhenDone === true} onCheckedChange={on => onChange({ op: "set-notify-when-done", projectId, on })}>
+										Notify when done
+									</MenuSwitchItem>
+								)}
+								<MenuItem {...activityControl("projects.archive")} onClick={() => onChange(archived ? { op: "restore", projectId } : { op: "archive", projectId, at: new Date().toISOString() })}>
+									{archived ? <IconArrowLoopDownLeft /> : <IconArchive />}
+									{archived ? "Restore" : "Archive"}
+								</MenuItem>
+								<MenuSeparator />
+								<MenuItem {...activityControl("projects.delete")} variant="destructive" onClick={() => setDeleting(true)}>
+									<IconTrashCan />
+									Delete project…
+								</MenuItem>
+							</DropdownMenuContent>
+						</DropdownMenu>
+						<DeleteProjectDialog project={project} disabled={disabled} asking={deleting} setAsking={setDeleting} onChange={onChange} />
+					</div>
+				</div>
+				<div className="flex min-w-0 flex-col gap-0.5 px-4 pt-1 pb-3">
 						<input
 							{...activityControl("projects.name")}
 							{...name}
 							ref={nameField}
 							aria-label="Name"
 							readOnly={readOnly}
-							className="-mx-1.5 min-w-0 rounded-md bg-transparent px-1.5 text-xl leading-snug font-medium outline-none enabled:hover:bg-accent/50 focus-visible:bg-background focus-visible:ring-2 focus-visible:ring-ring read-only:hover:bg-transparent"
+							className="-mx-1.5 min-w-0 rounded-md bg-transparent px-1.5 text-base leading-snug font-medium outline-none enabled:hover:bg-accent/50 focus-visible:bg-background focus-visible:ring-2 focus-visible:ring-ring read-only:hover:bg-transparent"
 						/>
 						<textarea
 							{...activityControl("projects.goal")}
@@ -132,14 +139,34 @@ function ProjectDetail({ project, workspaces }: { project: Project; workspaces: 
 							placeholder="Add a goal: what the project sets out to do, and when it is done"
 							className="-mx-1.5 field-sizing-content max-w-prose resize-none rounded-md bg-transparent px-1.5 py-0.5 text-sm leading-relaxed text-muted-foreground outline-none placeholder:text-muted-foreground hover:bg-accent/50 focus-visible:bg-background focus-visible:text-foreground focus-visible:ring-2 focus-visible:ring-ring read-only:hover:bg-transparent"
 						/>
-					</div>
+						<span className="mt-1 text-xs text-muted-foreground">{`${archived ? "Archived" : "Started"} ${listTime(Date.parse(project.archivedAt ?? project.createdAt))}`}</span>
+				</div>
+			</header>
+			<nav aria-label="Project tabs" className="sticky top-0 z-20 flex min-w-0 items-center border-t border-border/60 bg-background px-4 py-2">
+				<SegmentedTabsList aria-label="Project details">
+					{tabs.map(({ value, label, Icon, count }) => (
+						<Tooltip key={value} content={`${label}, ${count}`} side="bottom" delayDuration={QUICK_TOOLTIP_DELAY}>
+							<SegmentedTab {...activityControl(`projects.tab.${value}`)} value={value} className={TAB_CLASS} aria-label={`${label}, ${count}`}>
+								<Icon aria-hidden className="size-3.5" />
+								<span className={LABEL_CLASS}>{label}</span>
+								<span className="text-muted-foreground tabular-nums">{count}</span>
+							</SegmentedTab>
+						</Tooltip>
+					))}
+				</SegmentedTabsList>
+			</nav>
+			<SegmentedTabPanel value={tab} className="flex min-w-0 flex-col gap-6 px-4 pt-3 pb-8 outline-none">
+				{tab === "plan" ? (
 					<Plan project={project} sessions={sessions} readOnly={readOnly} onChange={onChange} />
-					<div className="grid items-start gap-4 pt-4 @3xl:grid-cols-2">
-						<SessionsTable project={project} rows={rows} archived={archived} readOnly={readOnly} />
-						<Decisions project={project} readOnly={readOnly} onChange={onChange} />
-					</div>
+				) : tab === "sessions" ? (
+					<SessionsTable project={project} rows={rows} archived={archived} readOnly={readOnly} />
+				) : tab === "decisions" ? (
+					<Decisions project={project} readOnly={readOnly} onChange={onChange} />
+				) : (
 					<RecentActivity project={project} sessions={sessions} readOnly={readOnly} onChange={onChange} />
-		</section>
+				)}
+			</SegmentedTabPanel>
+		</SegmentedTabs>
 	);
 }
 

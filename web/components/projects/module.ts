@@ -35,7 +35,11 @@ export type ProjectsControlId =
 	| "projects.archive"
 	| "projects.delete"
 	| "projects.workspace"
-	| "projects.tab";
+	| "projects.tab"
+	| "projects.tab.plan"
+	| "projects.tab.sessions"
+	| "projects.tab.decisions"
+	| "projects.tab.activity";
 
 type ProjectsShortcutId = "projectsNext" | "projectsPrevious" | "projectsNew" | "projectsTickStep" | "projectsStartSession";
 
@@ -92,6 +96,10 @@ export const PROJECTS_PAGE: StoredPageModule<"projects", ProjectsRoute, ProjectL
 		{ id: "projects.new", label: "Projects New project button or workspace menu item", area: "Projects" },
 		{ id: "projects.open", label: "Projects sidebar folder", area: "Projects" },
 		{ id: "projects.tab", label: "Session details Project tab", area: "Projects" },
+		{ id: "projects.tab.plan", label: "Project tab Plan sub-tab", area: "Projects" },
+		{ id: "projects.tab.sessions", label: "Project tab Sessions sub-tab", area: "Projects" },
+		{ id: "projects.tab.decisions", label: "Project tab Decisions sub-tab", area: "Projects" },
+		{ id: "projects.tab.activity", label: "Project tab Activity sub-tab", area: "Projects" },
 		{ id: "projects.name", label: "Project name field", area: "Projects" },
 		{ id: "projects.goal", label: "Project goal field", area: "Projects" },
 		{ id: "projects.step.toggle", label: "Project step checkbox", area: "Projects" },
