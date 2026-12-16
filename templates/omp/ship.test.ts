@@ -296,6 +296,7 @@ describe("fix rounds", () => {
 		expect(settleFixes(spent, status("pass", 1))).toEqual({ fix_comments: spent.fix_comments });
 		expect(settleFixes(spent, status("pending", 1))).toEqual(spent);
 		expect(settleFixes(spent, status("pass"))).toBeUndefined();
+		expect(settleFixes(spent, status("none"))).toEqual({ fix_ci: spent.fix_ci });
 		expect(rounds([["lint"]], "fix_ci", settleFixes(spent, status("pass", 1)))).toEqual([{ round: 1, fixes: { ...settleFixes(spent, status("pass", 1)), fix_ci: { rounds: 1, defects: [["lint"]] } } }]);
 	});
 });

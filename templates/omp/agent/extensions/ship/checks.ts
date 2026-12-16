@@ -33,7 +33,7 @@ const TEMP_DIRS = [...new Set(["/tmp/", "/private/tmp/", `${tmpdir().replace(/\/
 /** A package script that checks the change, such as `test`, `test:agent`, `typecheck`, or `lint`. */
 const CHECK_SCRIPT = /^(?:test|typecheck|lint|check|tsc|verify)(?:[:._-]|$)/;
 /** A program that is itself a check. */
-const CHECK_PROGRAMS: Record<string, true> = { tsc: true, vitest: true, jest: true, pytest: true, eslint: true, biome: true, mypy: true, ruff: true, actionlint: true };
+const CHECK_PROGRAMS: Record<string, true> = { tsc: true, vitest: true, jest: true, pytest: true, eslint: true, oxlint: true, biome: true, mypy: true, ruff: true, actionlint: true };
 /** `uv run` options that take a value, which come between `run` and the program. */
 const UV_RUN_VALUE_OPTIONS: Record<string, true> = { "--group": true, "--only-group": true, "--no-group": true, "--extra": true, "--with": true, "--with-requirements": true, "--with-editable": true, "--python": true, "-p": true, "--package": true, "--env-file": true, "--directory": true, "--project": true, "--index": true, "--default-index": true };
 /** Words in front of the program they run, which a check may sit behind. */
@@ -106,7 +106,11 @@ export function isCheckCommand(words: string[], declared: string[][]): boolean {
 	const name = run.split("/").pop() ?? run;
 	if (CHECK_PROGRAMS[name]) return true;
 	if (/^(?:bunx|npx|pnpx|uvx)$/.test(name)) return isCheckCommand(w.slice(1), declared);
-	if (/^(?:bun|npm|pnpm|yarn)$/.test(name)) return sub === "test" || (sub === "run" ? CHECK_SCRIPT.test(script) : name !== "bun" && name !== "npm" && CHECK_SCRIPT.test(sub));
+	if (/^(?:bun|npm|pnpm|yarn)$/.test(name)) {
+		if (/^(?:exec|x|dlx)$/.test(sub)) return isCheckCommand(w.slice(2), declared);
+		if (name === "pnpm" || name === "yarn") return sub === "test" || (sub === "run" ? CHECK_SCRIPT.test(script) : CHECK_SCRIPT.test(sub) || CHECK_PROGRAMS[sub] === true);
+		return sub === "test" || (sub === "run" && CHECK_SCRIPT.test(script));
+	}
 	if (name === "cargo") return /^(?:test|check|clippy|nextest)$/.test(sub);
 	if (name === "go") return sub === "test" || sub === "vet";
 	if (name === "make" || name === "just" || name === "task") return sub.split(":").some(part => CHECK_SCRIPT.test(part));

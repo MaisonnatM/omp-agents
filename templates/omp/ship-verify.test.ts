@@ -382,6 +382,15 @@ describe("check commands", () => {
 		expect(isCheckCommand(["python3", "heavy.py", "npm run lint && npm test", "2>&1"], [])).toBe(true);
 	});
 
+	test("looks through package runners' exec and a package manager running a checker's binary", () => {
+		for (const line of ["pnpm exec vitest run a.test.ts", "pnpm vitest run", "yarn eslint .", "npm exec tsc -- --noEmit", "bun x vitest", "pnpm dlx oxlint"]) {
+			expect(isCheckCommand(line.split(" "), [])).toBe(true);
+		}
+		for (const line of ["pnpm exec tsx scripts/a.ts", "pnpm exec prettier --write .", "pnpm install", "npm vitest", "bun build"]) {
+			expect(isCheckCommand(line.split(" "), [])).toBe(false);
+		}
+	});
+
 	test("recognizes linters, pre-commit, go-task checks, and uv run with options", () => {
 		for (const line of ["actionlint .github/workflows/ci.yml", "pre-commit run --files a.py", "uv run pre-commit run --all-files", "task py:check -- a.py", "task lint", "uv run --group dev pytest -q tests/x.py", "uv run --frozen --with pytest-xdist pytest", "npx prettier --check src", "prettier -c src"]) {
 			expect(isCheckCommand(line.split(" "), [])).toBe(true);

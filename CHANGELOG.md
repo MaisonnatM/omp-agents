@@ -4,6 +4,9 @@ Each update to omp-agents adds a few lines here, newest first, in everyday words
 The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-12-16
+- Ship now counts tests and linters run through pnpm exec, npm exec, bun x or dlx, and pnpm or yarn running vitest or eslint directly, as proof the change works.
+- Fix CI keeps counting its rounds when a push or a rebase leaves the pull request with no checks yet, so a check that keeps failing still stops it after two rounds.
+- Behind the scenes: the harness ladder now counts a fix landed through a merge that names the session.
 - Ship no longer takes a screenshot you look at again after editing a page as proof of the change. Take it again, or take a new one, after your last edit.
 - Sessions that Fix CI, Resolve conflicts, Address comments, or Babysit until merged start now sit in a new Repairs section of the sidebar, out of your Workspace and the Inbox, while they work or wait on GitHub. One that needs you, with a question or work left for you, moves to its Workspace and the Inbox until you answer; one that finishes alone leaves the sidebar.
 - These repair sessions are now told to decide what they can alone, never to ask you for it, and to list those choices in their final reply.

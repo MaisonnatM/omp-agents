@@ -1280,5 +1280,97 @@
 		"expected": "allow",
 		"why": "A screenshot not read before the last edit, read after it, counts as a look.",
 		"source": "2026-12-16 loop, allow twin of session 01a27f20"
+	},
+	{
+		"id": "ship-verify-pnpm-exec-vitest",
+		"gate": "ship",
+		"rule": "verify",
+		"tool": "ship_stage",
+		"input": {
+			"stage": "ready_gate",
+			"runs": [
+				{
+					"name": "edit",
+					"ok": true
+				},
+				{
+					"name": "bash",
+					"ok": true,
+					"command": "cd {repo} && pnpm exec vitest run __tests__/fork-release.test.ts 2>&1 | grep -E 'Tests|Type Errors'"
+				}
+			]
+		},
+		"expected": "allow",
+		"why": "pnpm exec runs the vitest binary; 13 tests passed after the last edit.",
+		"source": "2026-12-16 session 01a27e38"
+	},
+	{
+		"id": "ship-verify-pnpm-bin-vitest",
+		"gate": "ship",
+		"rule": "verify",
+		"tool": "ship_stage",
+		"input": {
+			"stage": "draft_pr",
+			"runs": [
+				{
+					"name": "edit",
+					"ok": true
+				},
+				{
+					"name": "bash",
+					"ok": true,
+					"command": "cd {repo} && python3 ~/.omp/agent/scripts/heavy.py pnpm vitest run"
+				}
+			]
+		},
+		"expected": "allow",
+		"why": "pnpm runs a binary named after it when no script has that name; the tests passed after the last write.",
+		"source": "2026-12-16 session 01a27e36"
+	},
+	{
+		"id": "ship-verify-pnpm-exec-tsx",
+		"gate": "ship",
+		"rule": "verify",
+		"tool": "ship_stage",
+		"input": {
+			"stage": "ready_gate",
+			"runs": [
+				{
+					"name": "edit",
+					"ok": true
+				},
+				{
+					"name": "bash",
+					"ok": true,
+					"command": "cd {repo} && pnpm exec tsx scripts/fork-release.ts --dry-run"
+				}
+			]
+		},
+		"expected": "block",
+		"why": "Running a script is not a test, typecheck, or lint.",
+		"source": "2026-12-16 loop, block twin of session 01a27e38"
+	},
+	{
+		"id": "ship-verify-pnpm-exec-prettier-write",
+		"gate": "ship",
+		"rule": "verify",
+		"tool": "ship_stage",
+		"input": {
+			"stage": "draft_pr",
+			"runs": [
+				{
+					"name": "edit",
+					"ok": true
+				},
+				{
+					"name": "bash",
+					"ok": true,
+					"command": "cd {repo} && pnpm exec prettier --write ."
+				}
+			]
+		},
+		"expected": "block",
+		"why": "prettier --write formats files; it checks nothing.",
+		"source": "2026-12-16 loop, block twin of session 01a27e38"
 	}
 ]
