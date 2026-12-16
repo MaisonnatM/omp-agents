@@ -9,6 +9,11 @@ export function looksOnScreen(name: string, input: Record<string, unknown>): boo
 	return typeof script === "string" && /\bbrowse\.ts\b|screenshot/i.test(script);
 }
 
+/** Whether `path` is a test or a mock handler, which never counts as a UI file: a `.test.`, `.spec.`, or `.msw.` file, or a file under `__tests__/`, `e2e/`, `mocks/`, `__mocks__/`, or `msw/`. */
+function testOrMock(path: string): boolean {
+	return /(?:^|\/)(?:__tests__|e2e|__mocks__|mocks|msw)\//.test(path) || /\.(?:test|spec|msw)\.[^/]+$/.test(path);
+}
+
 /** Every string inside a tool call's arguments. */
 function strings(value: unknown): string[] {
 	if (typeof value === "string") return [value];
@@ -17,10 +22,11 @@ function strings(value: unknown): string[] {
 	return [];
 }
 
-/** Whether `run` may have changed a UI file: a call `mayChangeFiles` accepts whose arguments name a path one of `globs` matches, absolute or relative. */
+/** Whether `run` may have changed a UI file: a call `mayChangeFiles` accepts whose arguments name a path, not a test or mock, that one of `globs` matches, absolute or relative. */
 function touchesUi(run: ToolRun, globs: Bun.Glob[]): boolean {
 	if (!mayChangeFiles(run)) return false;
 	return strings(run.input).some(text => (text.match(/[\w@~./-]*[\w@~-]/g) ?? []).some(token => {
+		if (testOrMock(token)) return false;
 		const parts = token.split("/");
 		return parts.some((_, i) => {
 			const path = parts.slice(i).join("/");
@@ -43,11 +49,11 @@ export function seenOnScreen(entries: Parameters<typeof toolRuns>[0], paths: str
 	return seen;
 }
 
-/** The files of `files` that `paths`, the text of `.omp/ui-paths`, matches; none without the file. */
+/** The files of `files`, tests and mocks aside, that `paths`, the text of `.omp/ui-paths`, matches; none without the file. */
 export function uiFilesOf(paths: string | undefined, files: string[]): string[] {
 	if (paths === undefined) return [];
 	const globs = globsOf(paths);
-	return files.filter(file => globs.some(glob => glob.match(file)));
+	return files.filter(file => !testOrMock(file) && globs.some(glob => glob.match(file)));
 }
 
 /** Why `action` may not go ahead when the session has not looked on screen since its last UI edit, as `seenOnScreen` decides, or `undefined` when the branch changes no file of `uiFiles`. */
