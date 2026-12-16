@@ -268,9 +268,9 @@ describe("land", () => {
 		const otherTip = git(other, "rev-parse", "HEAD");
 		expect(result.kind === "landed" && result.base).toBe(otherTip);
 		expect(git(r.remote, "rev-parse", "main^1")).toBe(otherTip);
-	});
+	}, 30_000);
 
-	test("with queue on the target, landings started together run one after the other and neither starts again", async () => {
+	test("with queue on the target, landings started together run their checks at the same time and both land", async () => {
 		const root = mkdtempSync(join(tmpdir(), "land-queue-"));
 		dirs.push(root);
 		const order = join(root, "order");
@@ -282,10 +282,8 @@ describe("land", () => {
 		git(second, "commit", "-qm", "second work");
 		const results = await Promise.all([land({ cwd: r.feature, divergence: "None", entries: [] }), land({ cwd: second, divergence: "None", entries: [] })]);
 		expect(results.map(result => result.kind)).toEqual(["landed", "landed"]);
-		expect(readFileSync(order, "utf8")).toBe("start\nend\nstart\nend\n");
-		const shas = results.map(result => (result.kind === "landed" ? result.sha : ""));
-		expect(results.map(result => (result.kind === "landed" ? result.base : "")).filter(base => shas.includes(base))).toHaveLength(1);
-	});
+		expect(readFileSync(order, "utf8").startsWith("start\nstart\n")).toBe(true);
+	}, 30_000);
 
 	test("with queue on the target, a branch that conflicts with the target says so without waiting in line", async () => {
 		const r = repo({ checks: ["true"], queue: true });

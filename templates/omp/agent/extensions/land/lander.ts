@@ -2,10 +2,11 @@
 // merge the branch tip into a fresh detached worktree of `<remote>/<target>`, run the checks `.omp/land.json` lists on
 // the merged result, and push that merge commit, never forced. A push that loses a race to another landing starts
 // again from the new tip. Each landing owns its worktree, so concurrent landings share nothing but the remote, unless
-// the target's land.json sets `queue`: then the landings of that repository on this computer run one at a time.
+// the target's land.json sets `queue`: then the landings of that repository on this computer check at the same time
+// and push one at a time, and one whose push lost the race to a landing in other files keeps the checks it passed.
 // The checks wait for the machine to calm down first, and so does a check run again after it ran out of time.
 import { execFileSync, spawn } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync } from "node:fs";
 import { availableParallelism, homedir, loadavg, tmpdir } from "node:os";
 import { basename, delimiter, dirname, join } from "node:path";
 import { checkoutReader } from "../ship/publish";
@@ -574,6 +575,53 @@ async function unseenReason(top: string, base: string, tip: string, branch: stri
 	return unseenRefusal(`${branch} may not land`, uiFilesOf(paths, diff.out.split("\n").filter(Boolean)));
 }
 
+/** The `node_modules` folders a landing worktree may hold: at its root and one folder down, such as `desktop/node_modules`. */
+function dependencyDirs(dir: string): string[] {
+	const nested = readdirSync(dir, { withFileTypes: true }).filter(entry => entry.isDirectory() && entry.name !== "node_modules" && !entry.name.startsWith("."));
+	return ["node_modules", ...nested.map(entry => `${entry.name}/node_modules`)];
+}
+
+/**
+ * Moves the installed packages the last landing left in `cache` into the worktree at `dir`, so its setup installs only
+ * what changed. Each rename claims one folder whole, so concurrent landings never share one; a landing that finds none
+ * installs from scratch.
+ */
+function claimDependencies(cache: string, dir: string): void {
+	if (!existsSync(cache)) return;
+	for (const name of readdirSync(cache)) {
+		try {
+			renameSync(join(cache, name), join(dir, decodeURIComponent(name)));
+		} catch {
+			// Another landing claimed it first, or its parent folder is gone from this commit.
+		}
+	}
+}
+
+/** Moves the worktree's installed packages into `cache` for the next landing, keeping any already there. */
+function stashDependencies(dir: string, cache: string): void {
+	if (!existsSync(dir)) return;
+	mkdirSync(cache, { recursive: true });
+	for (const rel of dependencyDirs(dir)) {
+		const from = join(dir, rel);
+		const to = join(cache, encodeURIComponent(rel));
+		if (!existsSync(from) || existsSync(to)) continue;
+		try {
+			renameSync(from, to);
+		} catch {
+			// Another volume or a race with another landing: the worktree's removal deletes it instead.
+		}
+	}
+}
+
+/** Whether the target moved from `from` to `to` only in files the branch at `tip` leaves alone, so checks that passed on `from` still hold. */
+async function disjoint(dir: string, from: string, to: string, tip: string): Promise<boolean> {
+	const moved = await gitOut(dir, ["diff", "--name-only", from, to]);
+	const ours = await gitOut(dir, ["diff", "--name-only", `${to}...${tip}`]);
+	if (moved === null || ours === null) return false;
+	const changed = new Set(ours.split("\n").filter(Boolean));
+	return !moved.split("\n").some(path => changed.has(path));
+}
+
 /** Lands the branch checked out at `options.cwd`; see the file comment. */
 export async function land(options: LandOptions): Promise<LandResult> {
 	const top = await gitOut(options.cwd, ["rev-parse", "--show-toplevel"]);
@@ -600,13 +648,12 @@ export async function land(options: LandOptions): Promise<LandResult> {
 	const first = await preflight(at);
 	if ("kind" in first) return first;
 	const queued = await queues(top, remoteRef);
-	if (queued) options.progress?.("Waiting for this repository's other landings on this computer to finish");
-	const { release: releaseQueue, waited } = queued ? await holdLandingQueue(top, { signal: options.signal, priority: options.priority }) : { release: () => {}, waited: false };
-	try {
-		if (options.signal?.aborted) return { kind: "refused", reason: "The landing was cancelled." };
+	const cache = join((await gitOut(top, ["rev-parse", "--path-format=absolute", "--git-common-dir"]))!, "omp-land-cache");
+	{
 		let lost = "";
-		// The first attempt starts from the fetch above, unless other landings ran while this one waited in line.
-		let ready: { base: string } | null = waited ? null : first;
+		let ready: { base: string } | null = first;
+		/** The base the checks last passed on, kept when a push loses the race so the next attempt may reuse them. */
+		let verified: { base: string; flaky: string[] } | null = null;
 		for (let attempt = 1; attempt <= ATTEMPTS; attempt++) {
 			if (attempt > 1) options.progress?.(`${remote}/${target} moved during the landing; starting again (attempt ${attempt} of ${ATTEMPTS})`);
 			const checked = ready ?? (await preflight(at));
@@ -628,11 +675,16 @@ export async function land(options: LandOptions): Promise<LandResult> {
 					if (paths.length > 0) return { kind: "conflict", paths };
 					return { kind: "refused", reason: `The merge failed: ${tail(merged.out)}` };
 				}
+				let sha = (await gitOut(dir, ["rev-parse", "HEAD"]))!;
+				const flaky: string[] = [];
+				if (verified && (await disjoint(dir, verified.base, base, tip))) {
+					options.progress?.(`${remote}/${target} moved only in files ${branch} does not change; reusing the checks that passed`);
+					flaky.push(...verified.flaky);
+				} else {
+				claimDependencies(cache, dir);
 				options.progress?.("Waiting for a free heavy slot");
 				const releaseSlot = await holdHeavySlot(env, options.signal);
 				const slotEnv: NodeJS.ProcessEnv = { ...env, OMP_HEAVY_SLOT: process.env.OMP_HEAVY_SLOT ?? "land" };
-				const flaky: string[] = [];
-				let sha: string;
 				try {
 					for (const entry of config.setup) {
 						const group = Array.isArray(entry) ? entry : [entry];
@@ -654,23 +706,32 @@ export async function land(options: LandOptions): Promise<LandResult> {
 				} finally {
 					releaseSlot();
 				}
-				options.progress?.(`Pushing to ${remote}/${target}`);
-				// The checks above ran on exactly this commit, so the repository's pre-push hook would only run them again.
-				const pushed = await git(dir, ["push", "--no-verify", "--quiet", remote, `${sha}:refs/heads/${target}`], env);
-				if (pushed.code !== 0) {
-					lost = tail(pushed.out);
-					if (/\[rejected\]|non-fast-forward|fetch first|stale info/.test(pushed.out)) continue;
-					return { kind: "rejected", why: lost };
+				verified = { base, flaky };
 				}
-				await git(top, ["fetch", "--quiet", remote, `+refs/heads/${target}:${remoteRef}`]);
-				return { kind: "landed", sha, base, checks: config.checks.flat(), flaky, local: await syncLocal(top, target, sha) };
+				// The checks run outside the queue; only the push waits in line, so landings test at the same time.
+				if (queued) options.progress?.("Waiting for this repository's other landings on this computer to push");
+				const { release: releaseQueue } = queued ? await holdLandingQueue(top, { signal: options.signal, priority: options.priority }) : { release: () => {} };
+				try {
+					if (options.signal?.aborted) return { kind: "refused", reason: "The landing was cancelled." };
+					options.progress?.(`Pushing to ${remote}/${target}`);
+					// The checks above ran on exactly this commit, so the repository's pre-push hook would only run them again.
+					const pushed = await git(dir, ["push", "--no-verify", "--quiet", remote, `${sha}:refs/heads/${target}`], env);
+					if (pushed.code !== 0) {
+						lost = tail(pushed.out);
+						if (/\[rejected\]|non-fast-forward|fetch first|stale info/.test(pushed.out)) continue;
+						return { kind: "rejected", why: lost };
+					}
+					await git(top, ["fetch", "--quiet", remote, `+refs/heads/${target}:${remoteRef}`]);
+					return { kind: "landed", sha, base, checks: config.checks.flat(), flaky, local: await syncLocal(top, target, sha) };
+				} finally {
+					releaseQueue();
+				}
 			} finally {
+				stashDependencies(dir, cache);
 				await git(top, ["worktree", "remove", "--force", dir]);
 			}
 		}
 		return { kind: "rejected", why: `${remote}/${target} kept moving; ${ATTEMPTS} attempts lost the race. Last answer: ${lost}` };
-	} finally {
-		releaseQueue();
 	}
 }
 
