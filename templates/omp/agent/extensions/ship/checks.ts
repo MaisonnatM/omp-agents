@@ -1,6 +1,7 @@
+import { lstatSync, readFileSync, readlinkSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { resolve } from "node:path";
-import { commands, located, positionals } from "../shell/commands";
+import { relative, resolve } from "node:path";
+import { commands, located, positionals, split } from "../shell/commands";
 import type { Contract, ShipState, Stage } from "./stages";
 
 /** Whether `path` names a file inside the repository: relative, and never climbing out through `..`. */
@@ -43,6 +44,8 @@ export interface ToolRun {
 	name: string;
 	input: Record<string, unknown>;
 	ok: boolean;
+	/** For a check that exited 0: its checkout's `contentFingerprint` while it ran, when the content stayed the same from its start to its end. */
+	fingerprint?: string;
 }
 
 /** The fields of a session entry's message that `toolRuns` reads; omp's `SessionEntry` holds them. */
@@ -54,8 +57,8 @@ interface BranchMessage {
 	isError?: boolean;
 }
 
-/** The tool calls in `entries`, a session branch, in the order their results arrived. */
-export function toolRuns(entries: readonly { type: string; message?: BranchMessage }[]): ToolRun[] {
+/** The tool calls in `entries`, a session branch, in the order their results arrived, each with the fingerprint `fingerprints` holds for its tool call id. */
+export function toolRuns(entries: readonly { type: string; message?: BranchMessage }[], fingerprints?: ReadonlyMap<string, string>): ToolRun[] {
 	const inputs = new Map<string, Record<string, unknown>>();
 	const runs: ToolRun[] = [];
 	for (const { type, message } of entries) {
@@ -65,7 +68,8 @@ export function toolRuns(entries: readonly { type: string; message?: BranchMessa
 				if (block?.type === "toolCall" && typeof block.id === "string") inputs.set(block.id, block.arguments ?? {});
 			}
 		} else if (message.role === "toolResult" && message.toolName) {
-			runs.push({ name: message.toolName, input: inputs.get(message.toolCallId ?? "") ?? {}, ok: message.isError !== true });
+			const fingerprint = fingerprints?.get(message.toolCallId ?? "");
+			runs.push({ name: message.toolName, input: inputs.get(message.toolCallId ?? "") ?? {}, ok: message.isError !== true, ...(fingerprint === undefined ? {} : { fingerprint }) });
 		}
 	}
 	return runs;
@@ -90,15 +94,11 @@ export function declaredChecks(landJson: string | undefined): string[][] {
 
 /** Whether a command's `words` run a test, typecheck, or lint: one `declared` by the repository, a package `test` script or one named like a check, or a checker such as `tsc`; `heavy.py` and prefixes like `time` are looked through. */
 export function isCheckCommand(words: string[], declared: string[][]): boolean {
-	let w = words;
-	while (w.length > 0 && PREFIXES[w[0]]) w = w.slice(1);
-	if (w[0] === "timeout") w = w.slice(2);
-	const heavy = w.findIndex(word => word.endsWith("heavy.py"));
-	if (heavy !== -1 && heavy <= 1) {
-		const rest = w.slice(heavy + 1);
-		// The shell applies redirections such as `2>&1`, so heavy.py gets the script alone.
-		const script = positionals(rest);
-		return script.length === 1 ? commands(script[0]).some(inner => isCheckCommand(inner, declared)) : isCheckCommand(rest, declared);
+	const w = unprefixed(words);
+	const heavy = heavyArgs(w);
+	if (heavy) {
+		const script = heavyScript(heavy);
+		return script === undefined ? isCheckCommand(heavy, declared) : commands(script).some(inner => isCheckCommand(inner, declared));
 	}
 	if (w.length === 0) return false;
 	if (declared.some(check => check.every((word, i) => w[i] === word))) return true;
@@ -121,6 +121,26 @@ export function isCheckCommand(words: string[], declared: string[][]): boolean {
 		return isCheckCommand(w.slice(i), declared);
 	}
 	return false;
+}
+
+/** A command's `words` without the prefixes, such as `time` or `timeout <seconds>`, that run the rest. */
+function unprefixed(words: string[]): string[] {
+	let w = words;
+	while (w.length > 0 && PREFIXES[w[0]]) w = w.slice(1);
+	return w[0] === "timeout" ? w.slice(2) : w;
+}
+
+/** The arguments `w`, an unprefixed command, passes to `heavy.py`, or `undefined` when it does not run it. */
+function heavyArgs(w: string[]): string[] | undefined {
+	const heavy = w.findIndex(word => word.endsWith("heavy.py"));
+	return heavy !== -1 && heavy <= 1 ? w.slice(heavy + 1) : undefined;
+}
+
+/** The shell script `heavy.py` runs when its arguments are one, or `undefined` when they are the command itself. */
+function heavyScript(args: string[]): string | undefined {
+	// The shell applies redirections such as `2>&1`, so heavy.py gets the script alone.
+	const script = positionals(args);
+	return script.length === 1 ? script[0] : undefined;
 }
 
 /** The files an edit-tool call names: its `path`, or the file headers of an `edit` patch (`@@:open <path>` or `[<path>#<hash>]`). */
@@ -156,30 +176,31 @@ export function mayChangeFiles(run: ToolRun): boolean {
 /** The command line of `run` when it is a bash call that exited 0 and ran in the foreground. */
 const passedCommand = (run: ToolRun) => (run.name === "bash" && run.ok && run.input.async !== true && typeof run.input.command === "string" ? run.input.command : undefined);
 
-/** The last bash check that exited 0 after the last tool call that may have changed files, and that call. */
-function lastCheck(runs: ToolRun[], declared: string[][]): { check?: ToolRun; lastEdit?: ToolRun } {
-	let lastEdit: ToolRun | undefined;
+/** The last bash check that exited 0, and the last tool call that may have changed files after it, or in a session where no check passed. */
+function lastCheck(runs: ToolRun[], declared: string[][]): { check?: ToolRun; edit?: ToolRun } {
+	let edit: ToolRun | undefined;
 	let check: ToolRun | undefined;
 	for (const run of runs) {
 		const command = passedCommand(run);
 		if (mayChangeFiles(run)) {
-			lastEdit = run;
-			check = undefined;
+			edit = run;
 		} else if (command !== undefined && commands(command).some(words => isCheckCommand(words, declared))) {
 			check = run;
+			edit = undefined;
 		}
 	}
-	return { check, lastEdit };
+	return { check, edit };
 }
 
 /**
  * Why `stage` may not be recorded yet, or `undefined` when it may: a stage that claims the change works needs a bash check,
- * such as the tests or the typecheck, that exited 0 in this session after the last tool call that may have changed files.
+ * such as the tests or the typecheck, that exited 0 in this session after the last tool call that may have changed files,
+ * or one whose recorded `fingerprint` is `fingerprint`, the checkout's content now, so the calls after it changed nothing it checked.
  */
-export function verificationRefusal(stage: Stage, runs: ToolRun[], declared: string[][]): string | undefined {
-	const { check, lastEdit } = lastCheck(runs, declared);
-	if (check) return undefined;
-	const since = lastEdit ? ` since the last \`${lastEdit.name}\` call` : "";
+export function verificationRefusal(stage: Stage, runs: ToolRun[], declared: string[][], fingerprint?: string): string | undefined {
+	const { check, edit } = lastCheck(runs, declared);
+	if (check && (!edit || (check.fingerprint !== undefined && check.fingerprint === fingerprint))) return undefined;
+	const since = edit ? ` since the last \`${edit.name}\` call` : "";
 	const checks = declared.length > 0 ? `, such as ${declared.map(words => `\`${words.join(" ")}\``).join(", ")} from .omp/land.json,` : "";
 	return `${stage} is not recorded: no test, typecheck, or lint command passed in this session${since}, so nothing shows the change works. Run the repository's checks${checks} in this session with bash and without async, fix what fails, then record ${stage} again and quote each check's result line in your report.`;
 }
@@ -240,7 +261,8 @@ export function pushRefusal(runs: ToolRun[], declared: string[][], ci: CiLocal):
 		const unmapped = ci.unmapped.length > 0 ? ` No entry maps ${list(ci.unmapped)}, so also run the \`run:\` steps of its CI job.` : "";
 		return `Blocked: this push ends a Fix CI round, and of the local commands .omp/ci-local.json maps the failing checks ${list(ci.failing)} to, ${list(missing)} did not pass in this session${since}. Run each with bash and without async, fix what fails, then push again.${unmapped}`;
 	}
-	if (lastCheck(runs, declared).check) return undefined;
+	const { check, edit } = lastCheck(runs, declared);
+	if (check && !edit) return undefined;
 	const why = ci.failing.length === 0 ? "the failing check names are unknown" : `no entry of .omp/ci-local.json maps the failing checks ${list(ci.failing)}`;
 	return `Blocked: this push ends a Fix CI round, and no test, typecheck, or lint command passed in this session${since}. Run locally the commands of each failing CI job (its \`run:\` steps under .github/workflows) with bash and without async, fix what fails, then push again. Warning: ${why}, so any passing check unlocks this push; map each failing check name to its local commands in the repository's .omp/ci-local.json so the push waits for them.`;
 }
@@ -255,14 +277,160 @@ export function batchRefusal(stage: Stage, batched: string[]): string | undefine
 }
 
 /**
- * The directory the check `verificationRefusal` accepts ran in, from its `cd` or its bash `cwd`, resolved from the session's `cwd`:
- * the checkout the change was verified in, which may be a worktree the session never moved into. `undefined` when no check passed since the last file change, or a variable names its directory.
+ * The directory the last passing check ran in, the one `verificationRefusal` accepts, from its `cd` or its bash `cwd`, resolved from the session's `cwd`:
+ * the checkout the change was verified in, which may be a worktree the session never moved into. `undefined` when no check passed, or a variable names its directory.
  */
 export function checkedCheckout(runs: ToolRun[], declared: string[][], cwd: string): string | undefined {
 	const { check } = lastCheck(runs, declared);
-	if (typeof check?.input.command !== "string") return undefined;
-	const from = typeof check.input.cwd === "string" ? resolve(cwd, check.input.cwd) : cwd;
-	return located(check.input.command, from).findLast(({ words }) => isCheckCommand(words, declared))?.dir ?? undefined;
+	return check ? checkDir(check.input, declared, cwd) : undefined;
+}
+
+/**
+ * The directory the check in a bash call's `input` runs in, resolved from the session's `cwd`, inside a `heavy.py` script too, which may `cd`
+ * elsewhere; `undefined` when it runs none, or a variable names its directory.
+ */
+export function checkDir(input: Record<string, unknown>, declared: string[][], cwd: string): string | undefined {
+	if (typeof input.command !== "string") return undefined;
+	const from = typeof input.cwd === "string" ? resolve(cwd, input.cwd) : cwd;
+	const check = located(input.command, from).findLast(({ words }) => isCheckCommand(words, declared));
+	if (!check?.dir) return undefined;
+	const heavy = heavyArgs(unprefixed(check.words));
+	const script = heavy && heavyScript(heavy);
+	return script === undefined ? check.dir : checkDir({ command: script }, declared, check.dir);
+}
+
+/** A word naming a path outside the directory its command runs in: absolute, from home, through `..`, or through a variable. */
+const ELSEWHERE = /^(?:[^=]*=)?(?:\/|~|\.\.(?:\/|$))|\/\.\.(?:\/|$)|\$/;
+/** The commands besides `cd` and checks a line may run and keep its check's fingerprint: ones that read their input and change no shell state. */
+const PLAIN = new Set(["cd", "true", "echo", "printf", "tail", "head", "grep", "rg", "cat", "wc", "sort", "uniq", "column"]);
+/** An option that runs a command in, or points it at, another directory, such as `uv run --directory` or `tsc -p`. */
+const DIR_OPTION = /^(?:-C|-p|--(?:cwd|dir|directory|prefix|project|manifest-path|root|rootdir|config))(?:=|$)|^-[Cp]./;
+
+/**
+ * The checkout whose content a passing check in a bash call's `input` read, for `contentFingerprint`: the one directory every check in it runs
+ * in, inside `heavy.py` scripts too. `undefined`, so no fingerprint stands for the check, when the line holds any shell syntax but words,
+ * quotes, `&&`, `||`, `|`, `;`, `&`, and `2>&1`, such as an expansion, a substitution, a glob, a subshell, or a redirection that writes a
+ * file, a command other than a check or a `PLAIN` one, such as `source`, `eval`, `env`, or `pushd`, a variable assignment, such as
+ * PYTEST_ADDOPTS, a `cd` with an option or through `..`, a check that names a path outside its directory, a response file, or an option
+ * that moves it, or when the checks run in different directories.
+ */
+export function fingerprintDir(input: Record<string, unknown>, declared: string[][], cwd: string): string | undefined {
+	if (typeof input.command !== "string") return undefined;
+	const plain = input.command.replace(/(?<=^|\s)[12]?>&[12](?=\s|$)/g, " ");
+	// Only words of these characters reach their command as written, with no expansion, substitution, glob, or redirection; `~` stays for `~/…/heavy.py`.
+	if (/[^\w \n\-./:,+=%~&|;'"]/.test(plain)) return undefined;
+	// The line outside its quoted strings, the shell syntax that decides where each command runs.
+	const bare = plain.replace(/'[^']*'|"[^"]*"/g, "''");
+	// Each command as its unquoted words, so quoting hides neither a program nor an assignment.
+	for (const words of split(input.command)) {
+		if (words.some(word => /^[A-Za-z_]\w*=/.test(word))) return undefined;
+		if (words[0] === "cd" && (words.length !== 2 || /^-|(?:^|\/)\.\.(?:\/|$)/.test(words[1]))) return undefined;
+		if (!PLAIN.has(words[0] ?? "") && !isCheckCommand(words, declared)) return undefined;
+	}
+	const from = typeof input.cwd === "string" ? resolve(cwd, input.cwd) : cwd;
+	const ran = located(input.command, from);
+	// Where the directory moves, only an `&&` chain makes every later command run where `located` says: a `cd` that fails, or one in a pipeline, after `||`, `;`, `&`, or on its own line, leaves the next command where it was.
+	if (ran.some(({ dir }) => dir !== from) && /\|\||[|;\n]|(?<!&)&(?!&)/.test(bare)) return undefined;
+	const dirs = new Set<string | undefined>();
+	for (const { words, dir } of ran) {
+		if (!isCheckCommand(words, declared)) continue;
+		const w = unprefixed(words);
+		const heavy = heavyArgs(w);
+		const script = heavy && heavyScript(heavy);
+		if (script !== undefined) dirs.add(dir ? fingerprintDir({ command: script }, declared, dir) : undefined);
+		else dirs.add(dir && !(heavy ?? w.slice(1)).some(word => ELSEWHERE.test(word) || DIR_OPTION.test(word) || word.startsWith("@")) ? dir : undefined);
+	}
+	return dirs.size === 1 ? [...dirs][0] : undefined;
+}
+
+/**
+ * Which tool calls ran alone, from their call to their result: a call made while another awaits its result, or one beside which another is
+ * made, may have read files another changed and put back before it ended, so its unchanged fingerprint shows nothing.
+ */
+export class SoloCalls {
+	#waiting = new Set<string>();
+	#alone = new Set<string>();
+
+	/** Records the call `id`, which every call still awaiting its result now overlaps. */
+	called(id: string): void {
+		this.#alone.clear();
+		if (this.#waiting.size === 0) this.#alone.add(id);
+		this.#waiting.add(id);
+	}
+
+	/** Records the result of `id`, and whether no other call overlapped it. */
+	answered(id: string): boolean {
+		this.#waiting.delete(id);
+		return this.#alone.delete(id);
+	}
+}
+
+/** Whether a bash tool result shows its command ended and exited 0, not one omp moved to the background that still runs. */
+export function finishedPassing(event: { isError?: boolean; details?: unknown }): boolean {
+	const job = (event.details as { async?: { state?: string } } | undefined)?.async;
+	return event.isError !== true && job?.state !== "running";
+}
+
+const UTF8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
+
+/**
+ * A fingerprint of the content of `dir`'s checkout: a hash of `dir` and of every file its index tracks, ignored or not, and every untracked one
+ * not ignored, each as its kind (a file, an executable, or a symbolic link), its path, and a hash of its raw bytes, or of its target's bytes
+ * for a link, read straight from disk with no git attribute, line-ending conversion, or clean filter of any source applied. A tracked file
+ * deleted from the checkout is left out. `undefined` outside a git checkout, when a path is not valid UTF-8, when a path names a directory,
+ * such as a submodule, when a link leads anywhere but to a file of the same set, whose content it does not read, or when a file cannot be read.
+ */
+export async function contentFingerprint(dir: string): Promise<string | undefined> {
+	try {
+		return await fingerprintOf(dir);
+	} catch {
+		return undefined;
+	}
+}
+
+async function fingerprintOf(dir: string): Promise<string | undefined> {
+	// git prints paths relative to the physical directory, so a `dir` reached through a link resolves them from its real path.
+	const root = realpathSync(dir);
+	const proc = Bun.spawn(["git", "-C", root, "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", ":/"], { stdout: "pipe", stderr: "ignore", stdin: "ignore" });
+	const bytes = new Uint8Array(await new Response(proc.stdout).arrayBuffer());
+	if ((await proc.exited) !== 0) return undefined;
+	let listed: string;
+	try {
+		listed = UTF8.decode(bytes);
+	} catch {
+		return undefined;
+	}
+	const fingerprint = new Bun.CryptoHasher("sha1");
+	// Each part ends in a NUL, which no path holds, and each hash has a fixed length, so two different checkouts never feed the same bytes.
+	fingerprint.update(`${dir}\0`);
+	const paths = new Set(listed.split("\0").filter(Boolean));
+	for (const path of [...paths].sort()) {
+		const full = resolve(root, path);
+		const stat = lstatSync(full, { throwIfNoEntry: false });
+		if (!stat) continue;
+		let kind: string;
+		let content: Buffer;
+		if (stat.isSymbolicLink()) {
+			// A check reads what a link leads to, so the link counts only when that is a file the fingerprint hashes too.
+			let target: string;
+			try {
+				target = realpathSync(full);
+			} catch {
+				return undefined;
+			}
+			const inside = relative(root, target);
+			if (!paths.has(inside) || !lstatSync(target).isFile()) return undefined;
+			kind = "link";
+			content = readlinkSync(full, { encoding: "buffer" });
+		} else if (stat.isFile()) {
+			kind = stat.mode & 0o111 ? "exec" : "file";
+			content = readFileSync(full);
+		} else {
+			return undefined;
+		}
+		fingerprint.update(`${kind}\0${path}\0${new Bun.CryptoHasher("sha1").update(content).digest("hex")}\0`);
+	}
+	return fingerprint.digest("hex");
 }
 
 /** One commit of the branch with the files it changes. */

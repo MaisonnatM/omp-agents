@@ -1,23 +1,31 @@
 import { describe, expect, test } from "bun:test";
+import { execFileSync } from "node:child_process";
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 type Contract = { goal: string; constraints: string[]; files_to_change: string[]; test_first: string | null; done_when: string[] };
-type ToolRun = { name: string; input: Record<string, unknown>; ok: boolean };
+type ToolRun = { name: string; input: Record<string, unknown>; ok: boolean; fingerprint?: string };
 type BranchCommit = { sha: string; files: string[] };
 type CiLocal = { failing: string[]; commands: string[]; unmapped: string[] };
 // Imported by path, not statically: a static import pulls the extension into `tsc`, where its `@oh-my-pi/pi-coding-agent` import does not resolve.
 const extension: {
-	toolRuns(entries: readonly { type: string; message?: object }[]): ToolRun[];
+	toolRuns(entries: readonly { type: string; message?: object }[], fingerprints?: ReadonlyMap<string, string>): ToolRun[];
+	contentFingerprint(dir: string): Promise<string | undefined>;
+	checkDir(input: Record<string, unknown>, declared: string[][], cwd: string): string | undefined;
+	fingerprintDir(input: Record<string, unknown>, declared: string[][], cwd: string): string | undefined;
+	finishedPassing(event: { isError?: boolean; details?: unknown }): boolean;
+	SoloCalls: new () => { called(id: string): void; answered(id: string): boolean };
 	declaredChecks(landJson: string | undefined): string[][];
 	isCheckCommand(words: string[], declared: string[][]): boolean;
-	verificationRefusal(stage: string, runs: ToolRun[], declared: string[][]): string | undefined;
+	verificationRefusal(stage: string, runs: ToolRun[], declared: string[][], fingerprint?: string): string | undefined;
 	parseBranchLog(stdout: string): BranchCommit[];
 	testFirstRefusal(contract: Contract, commits: BranchCommit[], base: string): string | undefined;
 	batchRefusal(stage: string, batched: string[]): string | undefined;
 	ciLocal(ciLocalJson: string | undefined, failing: string[]): CiLocal;
 	pushRefusal(runs: ToolRun[], declared: string[][], ci: CiLocal): string | undefined;
 } = await import(join(import.meta.dir, "agent/extensions/ship.ts"));
-const { toolRuns, declaredChecks, isCheckCommand, verificationRefusal, parseBranchLog, testFirstRefusal, batchRefusal, ciLocal, pushRefusal } = extension;
+const { toolRuns, contentFingerprint, checkDir, fingerprintDir, finishedPassing, SoloCalls, declaredChecks, isCheckCommand, verificationRefusal, parseBranchLog, testFirstRefusal, batchRefusal, ciLocal, pushRefusal } = extension;
 
 const bash = (command: string, ok = true, input: Record<string, unknown> = {}): ToolRun => ({ name: "bash", input: { command, ...input }, ok });
 const edit: ToolRun = { name: "edit", input: {}, ok: true };
@@ -63,6 +71,253 @@ describe("verified stages", () => {
 
 	test("the refusal names the repository's declared checks", () => {
 		expect(verificationRefusal("draft_pr", [edit], declaredChecks(LAND))).toContain("`bun test`, `bun run typecheck`");
+	});
+});
+
+describe("edits that leave the checked content as it was", () => {
+	/** A git checkout with a tracked and an untracked file, the passing check's fingerprint taken from it, and a ship_stage verdict on the checkout as it is now. */
+	async function checkout() {
+		const dir = mkdtempSync(join(tmpdir(), "ship-tree-test-"));
+		execFileSync("git", ["init", "-q", dir]);
+		writeFileSync(join(dir, "a.ts"), "export const a = 1;\n");
+		execFileSync("git", ["-C", dir, "add", "a.ts"]);
+		writeFileSync(join(dir, "b.ts"), "export const b = 1;\n");
+		const checked = await contentFingerprint(dir);
+		const verdict = async (calls: ToolRun[]) => verificationRefusal("draft_pr", [edit, { ...bash("bun test"), fingerprint: checked }, ...calls], [], await contentFingerprint(dir));
+		return { dir, checked, verdict, [Symbol.dispose]: () => rmSync(dir, { recursive: true, force: true }) };
+	}
+	const write = (path: string): ToolRun => ({ name: "write", input: { path }, ok: true });
+
+	test("a write of the content a file already holds keeps the passing check", async () => {
+		using repo = await checkout();
+		expect(repo.checked).toMatch(/^[0-9a-f]{40}$/);
+		writeFileSync(join(repo.dir, "a.ts"), "export const a = 1;\n");
+		expect(await repo.verdict([write("a.ts"), { name: "task", input: {}, ok: true }])).toBeUndefined();
+	});
+
+	test("a real edit to a tracked file that .gitignore matches voids it", async () => {
+		using repo = await checkout();
+		writeFileSync(join(repo.dir, ".gitignore"), "x.ts\n");
+		writeFileSync(join(repo.dir, "x.ts"), "export const x = 1;\n");
+		execFileSync("git", ["-C", repo.dir, "add", "-f", ".gitignore", "x.ts"]);
+		const checked = await contentFingerprint(repo.dir);
+		writeFileSync(join(repo.dir, "x.ts"), "export const x = 2;\n");
+		expect(verificationRefusal("draft_pr", [{ ...bash("bun test"), fingerprint: checked }, write("x.ts")], [], await contentFingerprint(repo.dir))).toContain("since the last `write` call");
+	});
+
+	test("a real edit, to a tracked file, an untracked one, or a new file, voids it", async () => {
+		for (const [file, content] of [["a.ts", "export const a = 2;\n"], ["b.ts", "export const b = 2;\n"], ["c.ts", "x\n"]]) {
+			using repo = await checkout();
+			writeFileSync(join(repo.dir, file), content);
+			expect(await repo.verdict([write(file)])).toContain("since the last `write` call");
+		}
+	});
+
+	test("a line-ending change either way voids it, whichever attributes file normalizes line endings and with the normalized file in the index", async () => {
+		const sources: ((dir: string) => void)[] = [
+			dir => writeFileSync(join(dir, ".gitattributes"), "* text=auto eol=lf\n"),
+			dir => writeFileSync(join(dir, ".git/info/attributes"), "* text=auto eol=lf\n"),
+			dir => {
+				writeFileSync(join(dir, ".git/attributes-global"), "* text=auto eol=lf\n");
+				execFileSync("git", ["-C", dir, "config", "core.attributesFile", join(dir, ".git/attributes-global")]);
+			},
+			dir => execFileSync("git", ["-C", dir, "config", "core.autocrlf", "true"]),
+		];
+		for (const normalize of sources) {
+			for (const [from, to] of [["\n", "\r\n"], ["\r\n", "\n"]]) {
+				using repo = await checkout();
+				mkdirSync(join(repo.dir, ".git/info"), { recursive: true });
+				normalize(repo.dir);
+				writeFileSync(join(repo.dir, "a.ts"), `export const a = 1;${from}`);
+				execFileSync("git", ["-C", repo.dir, "add", "-A"]);
+				const checked = await contentFingerprint(repo.dir);
+				writeFileSync(join(repo.dir, "a.ts"), `export const a = 1;${to}`);
+				expect(verificationRefusal("draft_pr", [{ ...bash("bun test"), fingerprint: checked }, write("a.ts")], [], await contentFingerprint(repo.dir))).toContain("since the last `write` call");
+			}
+		}
+	});
+
+	test("a check run through heavy.py is fingerprinted in the checkout its script moves into", () => {
+		for (const dirOf of [checkDir, fingerprintDir]) {
+			expect(dirOf({ command: "python3 ~/.omp/agent/scripts/heavy.py 'cd /b && bun test' 2>&1" }, [], "/a")).toBe("/b");
+			expect(dirOf({ command: "cd /c && timeout 60 python3 heavy.py \"cd /b && bun run lint\"" }, [], "/a")).toBe("/b");
+			expect(dirOf({ command: "python3 heavy.py bun test" }, [], "/a")).toBe("/a");
+			expect(dirOf({ command: "python3 heavy.py 'cd \"$WT\" && bun test'" }, [], "/a")).toBeUndefined();
+		}
+	});
+
+	test("a check that may read another checkout than the one it runs in gets no fingerprint", () => {
+		for (const command of [
+			"uv run --directory /b pytest",
+			"uv run --project=../b pytest",
+			"(cd /b && true); bun test",
+			"bun test $(echo /b)",
+			"pushd /b && bun test",
+			"bun test /b/a.test.ts",
+			"bunx eslint ../b",
+			"bunx tsc -p ../b",
+			"bun test; cd /b && bun run lint",
+			"false && cd /b; bun test",
+			"cd /b | cat; bun test",
+			"cd /b || true; bun test",
+			"cd /b; bun test",
+			"cd /b & bun test",
+			"cd /b\nbun test",
+			"PYTEST_ADDOPTS=/b pytest",
+			"env PYTEST_ADDOPTS=/b pytest",
+			"export PYTEST_ADDOPTS=/b && pytest",
+			"\"env\" \"PYTEST_ADDOPTS=/b\" pytest",
+			"'export' PYTEST_ADDOPTS=/b && pytest",
+			"source /b/setup.sh && bun test",
+			". /b/setup.sh && bun test",
+			"eval 'cd /b' && bun test",
+			"bash -c 'cd /b' && bun test",
+			"cat good.ts > a.ts && bun test && cat bad.ts > a.ts",
+			"bun test {../b,../b}/a.test.ts",
+			"bun test \"`printf ../b/a.test.ts`\"",
+			"bun test \"$B\"/a.test.ts",
+			"bun test ../*/a.test.ts",
+			"bunx tsc @args.txt",
+			"cd -P link/../target && bun test",
+			"cd link/../target && bun test",
+		]) {
+			expect(fingerprintDir({ command }, [], "/a")).toBeUndefined();
+		}
+		expect(fingerprintDir({ command: "cd /b && bun test src/a.test.ts && bun run lint" }, [], "/a")).toBe("/b");
+		expect(fingerprintDir({ command: "bun test 2>&1 | tail -3; bun run lint --flag=x" }, [], "/a")).toBe("/a");
+	});
+
+	test("a check run in a subdirectory reached through a link still sees an edit above that subdirectory", async () => {
+		using repo = await checkout();
+		mkdirSync(join(repo.dir, "apps", "app"), { recursive: true });
+		const link = join(repo.dir, "..", `${repo.dir.split("/").pop()}-link`);
+		symlinkSync(join(repo.dir, "apps", "app"), link);
+		try {
+			const before = await contentFingerprint(link);
+			writeFileSync(join(repo.dir, "a.ts"), "export const a = 2;\n");
+			expect(before).toBeDefined();
+			expect(await contentFingerprint(link)).not.toBe(before);
+		} finally {
+			rmSync(link, { force: true });
+		}
+	});
+
+	test("the same files in two checkouts fingerprint apart, so a check of one never stands for the other", async () => {
+		using a = await checkout();
+		using b = await checkout();
+		expect(await contentFingerprint(a.dir)).not.toBe(await contentFingerprint(b.dir));
+	});
+
+	test("a check that overlaps another tool call, called before it, beside it, or while it runs, did not run alone", () => {
+		const solo = new SoloCalls();
+		solo.called("check");
+		expect(solo.answered("check")).toBe(true);
+		solo.called("edit");
+		solo.called("check");
+		expect(solo.answered("edit")).toBe(false);
+		expect(solo.answered("check")).toBe(false);
+		solo.called("check");
+		solo.called("task");
+		expect(solo.answered("check")).toBe(false);
+		expect(solo.answered("task")).toBe(false);
+		solo.called("check");
+		expect(solo.answered("check")).toBe(true);
+	});
+
+	test("a check still running in the background has not passed yet", () => {
+		expect(finishedPassing({ isError: false, details: { async: { state: "running", jobId: "j" } } })).toBe(false);
+		expect(finishedPassing({ isError: false, details: { async: { state: "completed", jobId: "j" } } })).toBe(true);
+		expect(finishedPassing({ isError: false })).toBe(true);
+		expect(finishedPassing({ isError: true })).toBe(false);
+	});
+
+	test("a link that leads outside the checkout's files, or nowhere, gets no fingerprint", async () => {
+		using repo = await checkout();
+		using other = await checkout();
+		for (const target of [join(other.dir, "a.ts"), "missing.ts", ".", Buffer.from([0x61, 0xff]) as unknown as string]) {
+			rmSync(join(repo.dir, "l"), { force: true });
+			symlinkSync(target, join(repo.dir, "l"));
+			expect(await contentFingerprint(repo.dir)).toBeUndefined();
+		}
+	});
+
+	test("a file it cannot read gets no fingerprint", async () => {
+		using repo = await checkout();
+		chmodSync(join(repo.dir, "a.ts"), 0o000);
+		// Root reads any file, so only another user sees the refusal.
+		if (process.getuid?.() !== 0) expect(await contentFingerprint(repo.dir)).toBeUndefined();
+		chmodSync(join(repo.dir, "a.ts"), 0o644);
+	});
+
+	test("a file whose name starts with a byte order mark never merges with the file of the name without it", async () => {
+		using repo = await checkout();
+		writeFileSync(join(repo.dir, "\uFEFFa.ts"), "x\n");
+		// Tracked while a.ts is not, git lists it first, where a decoder that drops a leading byte order mark would read it as a.ts.
+		execFileSync("git", ["-C", repo.dir, "rm", "-q", "--cached", "a.ts"]);
+		execFileSync("git", ["-C", repo.dir, "add", "\uFEFFa.ts"]);
+		const checked = await contentFingerprint(repo.dir);
+		writeFileSync(join(repo.dir, "\uFEFFa.ts"), "y\n");
+		expect(await contentFingerprint(repo.dir)).not.toBe(checked);
+	});
+
+	test("a path that is not UTF-8 gets no fingerprint", async () => {
+		using repo = await checkout();
+		let named = true;
+		try {
+			writeFileSync(Buffer.concat([Buffer.from(`${repo.dir}/`), Buffer.from([0x62, 0xff])]), "x\n");
+		} catch {
+			// The file system, such as APFS, refuses a name that is not UTF-8, so no checkout can hold one.
+			named = false;
+		}
+		if (named) expect(await contentFingerprint(repo.dir)).toBeUndefined();
+	});
+
+	test("an edit to a file whose name git would quote, beside the file of the unquoted name, voids it", async () => {
+		using repo = await checkout();
+		writeFileSync(join(repo.dir, '"a.ts"'), "x\n");
+		writeFileSync(join(repo.dir, "new\nline.ts"), "x\n");
+		const checked = await contentFingerprint(repo.dir);
+		for (const file of ['"a.ts"', "new\nline.ts"]) {
+			writeFileSync(join(repo.dir, file), "y\n");
+			expect(verificationRefusal("draft_pr", [{ ...bash("bun test"), fingerprint: checked }, write(file)], [], await contentFingerprint(repo.dir))).toBeDefined();
+			writeFileSync(join(repo.dir, file), "x\n");
+		}
+		expect(await contentFingerprint(repo.dir)).toBe(checked);
+	});
+
+	test("a changed executable bit or symbolic link target voids it, and a deleted tracked file too", async () => {
+		const changes: ((dir: string) => void)[] = [dir => chmodSync(join(dir, "a.ts"), 0o755), dir => rmSync(join(dir, "a.ts")), dir => {
+			rmSync(join(dir, "l"));
+			symlinkSync("b.ts", join(dir, "l"));
+		}];
+		for (const change of changes) {
+			using repo = await checkout();
+			symlinkSync("a.ts", join(repo.dir, "l"));
+			const checked = await contentFingerprint(repo.dir);
+			change(repo.dir);
+			expect(verificationRefusal("draft_pr", [{ ...bash("bun test"), fingerprint: checked }, write("a.ts")], [], await contentFingerprint(repo.dir))).toBeDefined();
+		}
+	});
+
+	test("an edit then its revert to the same content keeps it", async () => {
+		using repo = await checkout();
+		writeFileSync(join(repo.dir, "a.ts"), "export const a = 2;\n");
+		expect(await repo.verdict([write("a.ts")])).toBeDefined();
+		writeFileSync(join(repo.dir, "a.ts"), "export const a = 1;\n");
+		expect(await repo.verdict([write("a.ts"), write("a.ts")])).toBeUndefined();
+	});
+
+	test("a check with no recorded fingerprint, or no fingerprint now, is voided by any edit", () => {
+		expect(verificationRefusal("draft_pr", [bash("bun test"), edit], [], "t")).toBeDefined();
+		expect(verificationRefusal("draft_pr", [{ ...bash("bun test"), fingerprint: "t" }, edit], [], undefined)).toBeDefined();
+	});
+
+	test("session tool runs carry the fingerprint recorded for their call", () => {
+		const runs = toolRuns([
+			{ type: "message", message: { role: "assistant", content: [{ type: "toolCall", id: "a", name: "bash", arguments: { command: "bun test" } }] } },
+			{ type: "message", message: { role: "toolResult", toolCallId: "a", toolName: "bash", isError: false } },
+		], new Map([["a", "t"]]));
+		expect(runs).toEqual([{ name: "bash", input: { command: "bun test" }, ok: true, fingerprint: "t" }]);
 	});
 });
 

@@ -14,11 +14,11 @@ import { staleStatusRefusal } from "../../templates/omp/agent/extensions/ship/st
 import { RULES } from "../lint/rules";
 
 type Stage = string;
-type ToolRun = { name: string; input: Record<string, unknown>; ok: boolean };
+type ToolRun = { name: string; input: Record<string, unknown>; ok: boolean; fingerprint?: string };
 // Imported by path, not statically: a static import pulls the extension into `tsc`, where its `@oh-my-pi/pi-coding-agent` import does not resolve.
 const { opensLivePr, verificationRefusal, seenOnScreen, unseenRefusal, uiFilesOf }: {
 	opensLivePr(words: string[]): boolean;
-	verificationRefusal(stage: Stage, runs: ToolRun[], declared: string[][]): string | undefined;
+	verificationRefusal(stage: Stage, runs: ToolRun[], declared: string[][], fingerprint?: string): string | undefined;
 	seenOnScreen(entries: object[], paths: string): boolean;
 	unseenRefusal(action: string, uiFiles: string[]): string | undefined;
 	uiFilesOf(paths: string | undefined, files: string[]): string[];
@@ -31,6 +31,8 @@ interface Run {
 	command?: string;
 	async?: boolean;
 	path?: string;
+	/** For a passing check: its checkout's content fingerprint while it ran. */
+	fingerprint?: string;
 }
 
 /** The input `Run` stands for. */
@@ -52,8 +54,8 @@ export interface Case {
 	/** The rule the case exercises: `secret`, `hooks`, `port`, `kill`, `push` for bash-guard, `gh` for the reader, `draft`, `verify`, `stale`, or `unseen` for ship, a rule id of `scripts/lint/rules.ts` for lint. */
 	rule: string;
 	tool: "bash" | "read" | "ship_stage" | "write";
-	/** For `unseen`: the session's tool calls, the files the branch changes, and the repository's `.omp/ui-paths`. For lint: the file's `path` and the `content` written to it. */
-	input: { command?: string; path?: string; content?: string; stage?: Stage; runs?: Run[]; changed?: string[]; uiPaths?: string; failure?: string; readAgeMs?: number };
+	/** For `unseen`: the session's tool calls, the files the branch changes, and the repository's `.omp/ui-paths`. For `verify`: the runs and `fingerprint`, the checkout's content fingerprint now. For lint: the file's `path` and the `content` written to it. */
+	input: { command?: string; path?: string; content?: string; stage?: Stage; runs?: Run[]; changed?: string[]; uiPaths?: string; failure?: string; readAgeMs?: number; fingerprint?: string };
 	/** `block` for bash-guard, ship, and lint, `nudge` for the reader; `allow` when the gate should stay silent. */
 	expected: "allow" | "block" | "nudge";
 	why: string;
@@ -112,8 +114,8 @@ function verdict(c: Case, repo: string): { fired: boolean; detail: string } {
 		const refusal = uiPaths === undefined || seenOnScreen(branchOf(c.input.runs ?? []), uiPaths) ? undefined : unseenRefusal(`${c.input.stage ?? "draft_pr"} is not recorded`, uiFilesOf(uiPaths, c.input.changed ?? []));
 		return { fired: refusal !== undefined, detail: refusal ?? "" };
 	}
-	const runs: ToolRun[] = (c.input.runs ?? []).map(run => ({ name: run.name, ok: run.ok, input: runInput(run) }));
-	const refusal = verificationRefusal(c.input.stage ?? "draft_pr", runs, []);
+	const runs: ToolRun[] = (c.input.runs ?? []).map(run => ({ name: run.name, ok: run.ok, input: runInput(run), ...(run.fingerprint === undefined ? {} : { fingerprint: run.fingerprint }) }));
+	const refusal = verificationRefusal(c.input.stage ?? "draft_pr", runs, [], c.input.fingerprint);
 	return { fired: refusal !== undefined, detail: refusal ?? "" };
 }
 
