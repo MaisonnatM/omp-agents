@@ -4,8 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { MergeStatus } from "../pull-request-merge";
 import { type PullRequest, prKey } from "../shared/github";
-import type { QueuedMerge, QueuedPullRequest } from "../shared/merge-queue";
-import { type MergeGitHub, MergeQueue, nextStep, stackOrder } from "./merge-queue";
+import type { MergeQueueChange, QueuedMerge, QueuedPullRequest } from "../shared/merge-queue";
+import { GATEWAY_RETRY_MS, type MergeGitHub, MergeQueue, nextStep, stackOrder } from "./merge-queue";
 
 const dirs: string[] = [];
 afterEach(() => {
@@ -90,9 +90,10 @@ describe("stackOrder", () => {
 
 /**
  * A GitHub of pull requests by number that answers the queue's reads and takes its steps, logging each. With `lag`, the
- * read right after a retarget, a ready, an update, or an arm still shows the pull request as it was before it.
+ * read right after a retarget, a ready, an update, or an arm still shows the pull request as it was before it. Each merge
+ * first throws the next of `refusals`, as `gh` reports a failed request, until none is left.
  */
-function fakeGitHub(statuses: Map<number, MergeStatus>, lag: boolean) {
+function fakeGitHub(statuses: Map<number, MergeStatus>, lag: boolean, refusals: string[]) {
 	const log: string[] = [];
 	const pending: (() => void)[] = [];
 	const later = (effect: () => void): void => {
@@ -109,6 +110,8 @@ function fakeGitHub(statuses: Map<number, MergeStatus>, lag: boolean) {
 		merge: async (id, method, head) => {
 			const pr = byId(id);
 			log.push(`merge ${id} ${method} ${head}`);
+			const refusal = refusals.shift();
+			if (refusal) throw new Error(refusal);
 			if (pr.mergeState === "dirty") throw new Error("Merge conflict");
 			pr.state = "merged";
 		},
@@ -133,12 +136,13 @@ function fakeGitHub(statuses: Map<number, MergeStatus>, lag: boolean) {
 	return { github, log };
 }
 
-function queue(statuses: Map<number, MergeStatus>, { now = () => T0, active = (): boolean => true, path = mergesPath(), lag = false } = {}) {
-	const { github, log } = fakeGitHub(statuses, lag);
+function queue(statuses: Map<number, MergeStatus>, { now = () => T0, active = (): boolean => true, path = mergesPath(), lag = false, refusals = [] as string[] } = {}) {
+	const { github, log } = fakeGitHub(statuses, lag, refusals);
 	const merged: QueuedPullRequest[] = [];
 	let ids = 0;
 	const onMerged = (pr: QueuedPullRequest): void => void merged.push(pr);
-	const merges = new MergeQueue({ path, github, now, newId: () => `m${++ids}`, active, onChange: () => {}, onMerged });
+	const sleep = async (ms: number): Promise<void> => void log.push(`sleep ${ms}`);
+	const merges = new MergeQueue({ path, github, now, newId: () => `m${++ids}`, active, sleep, onChange: () => {}, onMerged });
 	return { merges, log, merged, path };
 }
 
@@ -203,6 +207,26 @@ describe("MergeQueue", () => {
 		expect(log).toEqual([]);
 		await merges.apply({ op: "cancel", id: "m1" });
 		expect(merges.list).toEqual([]);
+	});
+
+	test("a merge GitHub answers with a gateway error is asked once more after a pause; a second one, or any other refusal, fails the merge", async () => {
+		const add: MergeQueueChange = { op: "add", method: "squash", prs: [{ owner: "o", repo: "r", number: 12, head: "h1" }] };
+		const once = queue(new Map([[12, status()]]), { refusals: ["gh: HTTP 502"] });
+		await once.merges.apply(add);
+		expect(once.log).toEqual(["merge N12 squash h1", `sleep ${GATEWAY_RETRY_MS}`, "merge N12 squash h1"]);
+		expect(once.merged.map(prKey)).toEqual(["o/r#12"]);
+		expect(once.merges.list).toEqual([]);
+
+		const twice = queue(new Map([[12, status()]]), { refusals: ["gh: HTTP 502", "gh: HTTP 504"] });
+		await twice.merges.apply(add);
+		expect(twice.log).toEqual(["merge N12 squash h1", `sleep ${GATEWAY_RETRY_MS}`, "merge N12 squash h1"]);
+		expect(twice.merged).toEqual([]);
+		expect(twice.merges.list).toMatchObject([{ state: { kind: "failed", why: "GitHub refused to merge o/r#12: gh: HTTP 504" } }]);
+
+		const refused = queue(new Map([[12, status()]]), { refusals: ["gh: HTTP 422"] });
+		await refused.merges.apply(add);
+		expect(refused.log).toEqual(["merge N12 squash h1"]);
+		expect(refused.merges.list).toMatchObject([{ state: { kind: "failed", why: "GitHub refused to merge o/r#12: gh: HTTP 422" } }]);
 	});
 
 	test("a queue refuses a pull request whose branch moved since the confirmation, and one already queued", async () => {
