@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { type Case, evaluate, loadCases } from "./run";
 
 /** Cases each gate gets right today. Raise a floor when a fix lands; a drop means a rule change broke a labeled past call. */
-const FLOOR: Record<string, number> = { "bash-guard": 24, "untrusted-reader": 14, ship: 21, lint: 4 };
+const FLOOR: Record<string, number> = { "bash-guard": 24, "untrusted-reader": 14, ship: 22, lint: 4 };
 
 test("each gate keeps its accuracy on the labeled past calls", async () => {
 	const cases = await loadCases();
