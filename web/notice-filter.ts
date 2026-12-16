@@ -19,8 +19,8 @@ export const SOURCE_LABELS: Record<NoticeSource, string> = {
 
 const isSource = oneOf(NOTICE_SOURCES);
 
-/** The tabs: every notice, or the unread ones only. */
-export const NOTICE_VIEWS = ["all", "unread"] as const;
+/** The tabs: the unread notices only, so a notice leaves the list once read, or every notice. */
+export const NOTICE_VIEWS = ["unread", "all"] as const;
 
 export type NoticeView = (typeof NOTICE_VIEWS)[number];
 
@@ -36,7 +36,7 @@ export interface NoticeFilter {
 	received: DayRange | null;
 }
 
-export const NO_FILTER: NoticeFilter = { view: "all", sources: new Set(), received: null };
+export const NO_FILTER: NoticeFilter = { view: "unread", sources: new Set(), received: null };
 
 /** Whether **Filter** leaves anything out; the tab is not a filter. */
 export const filters = ({ sources, received }: NoticeFilter): boolean => sources.size > 0 || received !== null;
@@ -44,19 +44,22 @@ export const filters = ({ sources, received }: NoticeFilter): boolean => sources
 /** `filter` with **Filter**'s fields cleared, its tab kept. */
 export const withoutFilters = (filter: NoticeFilter): NoticeFilter => ({ ...filter, sources: new Set(), received: null });
 
-/** The stored filter, with {@link NO_FILTER}'s value for each part that is missing or unreadable. */
+/**
+ * The stored filter, with {@link NO_FILTER}'s value for each part that is missing or unreadable. The tab is stored as
+ * `tab`: a filter stored as `view`, from before the page opened on **Unread**, opens on **Unread** with its fields kept.
+ */
 export function decodeFilter(raw: string | null): NoticeFilter {
 	const stored = parseJson(raw ?? "null");
 	if (!isObject(stored)) return NO_FILTER;
-	const { view, sources, received } = stored;
+	const { tab, sources, received } = stored;
 	return {
-		view: isView(view) ? view : NO_FILTER.view,
+		view: isView(tab) ? tab : NO_FILTER.view,
 		sources: new Set(isTexts(sources) ? sources.filter(isSource) : []),
 		received: isDayRange(received) ? received : null,
 	};
 }
 
-export const encodeFilter = ({ view, sources, received }: NoticeFilter): string => JSON.stringify({ view, sources: NOTICE_SOURCES.filter(source => sources.has(source)), received });
+export const encodeFilter = ({ view, sources, received }: NoticeFilter): string => JSON.stringify({ tab: view, sources: NOTICE_SOURCES.filter(source => sources.has(source)), received });
 
 /** A notice with what the page reads of its presentation. */
 export interface ListedNotice {
