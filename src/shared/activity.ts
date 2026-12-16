@@ -49,8 +49,6 @@ export const CONTROLS = [
 	{ id: "trajectory.toggle", label: "Trajectory toggle", area: "Panes" },
 	{ id: "trajectory.turn", label: "Trajectory turn, folded or unfolded", area: "Panes" },
 	{ id: "trajectory.step", label: "Trajectory step, folded or unfolded", area: "Panes" },
-	{ id: "minimap.jump", label: "Minimap turn", area: "Transcript" },
-	{ id: "minimap.step", label: "Minimap previous or next turn", area: "Transcript" },
 	{ id: "prompt-history.jump", label: "Chat history prompt", area: "Transcript" },
 	{ id: "transcript.activity-group", label: "Tool calls group, folded or unfolded", area: "Transcript" },
 	{ id: "transcript.scroll-to-bottom", label: "Scroll-to-bottom arrow", area: "Transcript" },

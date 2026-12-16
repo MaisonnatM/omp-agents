@@ -70,7 +70,7 @@ function firstInView(ranges: readonly Range[]): number {
 	return Math.max(0, index);
 }
 
-/** Scrolls the match's own scroller alone, as the minimap does, until `range` sits a third of the way down, unless it already shows. */
+/** Scrolls the match's own scroller alone, until `range` sits a third of the way down, unless it already shows. */
 function reveal(range: Range, reduceMotion: boolean): void {
 	const viewport = scrollerOf(range.startContainer.parentElement);
 	if (!viewport) return;
