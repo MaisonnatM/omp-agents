@@ -292,12 +292,11 @@ export function PastSuggestions({ prompts, further, disabled, onPick }: { prompt
 	);
 }
 
-/** The suggestions on the left and the further ideas on the right, each under its heading; one list alone takes the full width, without a heading. Narrow panes stack them. */
+/** The suggestions above the further ideas, each under its heading; one list alone shows without a heading. */
 function PromptColumns({ suggestions, further }: { suggestions: ReactNode; further: ReactNode }) {
 	if (!suggestions || !further) return <>{suggestions || further}</>;
 	return (
-		<div className="@container">
-		<div className="grid grid-cols-1 items-start gap-x-3 gap-y-2 @lg:grid-cols-2">
+		<div className="flex flex-col gap-y-2">
 			<div className="min-w-0">
 				<p className="mt-1 text-xs text-muted-foreground">Suggestions</p>
 				{suggestions}
@@ -306,7 +305,6 @@ function PromptColumns({ suggestions, further }: { suggestions: ReactNode; furth
 				<p className="mt-1 text-xs text-muted-foreground">Further</p>
 				{further}
 			</div>
-		</div>
 		</div>
 	);
 }
