@@ -8,7 +8,7 @@ import { type Artifact, type ArtifactToolItem, artifactsOf, savedArtifact } from
 import { applyDelta } from "./keyed-list";
 import { keyedStore } from "./keyed-store";
 import { hashForView } from "./routing";
-import { nextSuggestions, nextUnverified } from "./transcript-view";
+import { nextFurther, nextSuggestions, nextUnverified } from "./transcript-view";
 
 export interface Completions {
 	reqId: number;
@@ -300,6 +300,12 @@ export const useComposerData = (view: View): ComposerData => usePaneSelect(view,
 /** What the last turn of `view`'s transcript suggests sending next, as {@link nextSuggestions} reads it; none without a view. */
 export function useNextSuggestions(view: View | null, working: boolean): string[] {
 	const select = useMemo(() => (pane: PaneData) => nextSuggestions(pane.items, working), [working]);
+	return usePaneSelect(view, select, sameElements);
+}
+
+/** The ideas beyond the next steps that the last reply offers, as {@link nextFurther} reads them. */
+export function useNextFurther(view: View | null, working: boolean): string[] {
+	const select = useMemo(() => (pane: PaneData) => nextFurther(pane.items, working), [working]);
 	return usePaneSelect(view, select, sameElements);
 }
 

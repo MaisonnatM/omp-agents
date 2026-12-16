@@ -10,24 +10,33 @@ export const TEXT_FILE_EXTENSIONS: readonly string[] = ["md", "markdown", "txt",
 /** The most bytes of a text file that `GET /api/file` reads. */
 export const MAX_TEXT_FILE_BYTES = 1024 * 1024;
 
-/** The numbered list the reply ends on after a `Suggestions:` heading, or none. */
+/** The numbered lists a reply ends on: `Suggestions:`, the next steps, then optionally `Further:`, the ideas beyond them. */
 const SUGGESTIONS_HEADING = /^\s*Suggestions:\s*$/;
+const FURTHER_HEADING = /^\s*Further:\s*$/;
 const SUGGESTION_LINE = /^\s*\d+\.\s+(.+?)\s*$/;
 
-/** Whether a reply ends on a numbered `Suggestions:` block and, if so, the lines the body keeps and the prompts it offers. */
-export function splitSuggestions(text: string): { body: string; suggestions: string[] } {
-	const suggestions: string[] = [];
+/** The numbered list under `heading` that `text` ends on, with the text before that heading; null when it ends on none. */
+function trailingList(text: string, heading: RegExp): { body: string; prompts: string[] } | null {
+	const prompts: string[] = [];
 	for (let end = text.length; end > 0; ) {
 		const start = text.lastIndexOf("\n", end - 1) + 1;
 		const line = text.slice(start, end);
 		end = start - 1;
 		if (line.trim() === "") continue;
 		const match = SUGGESTION_LINE.exec(line);
-		if (match) suggestions.unshift(match[1]);
-		else if (suggestions.length > 0 && SUGGESTIONS_HEADING.test(line)) return { body: text.slice(0, start).trimEnd(), suggestions };
+		if (match) prompts.unshift(match[1]);
+		else if (prompts.length > 0 && heading.test(line)) return { body: text.slice(0, start).trimEnd(), prompts };
 		else break;
 	}
-	return { body: text, suggestions: [] };
+	return null;
+}
+
+/** The body a reply keeps once its trailing `Suggestions:` block and the `Further:` block after it are split off, and the prompts of each. */
+export function splitSuggestions(text: string): { body: string; suggestions: string[]; further: string[] } {
+	const further = trailingList(text, FURTHER_HEADING);
+	const rest = further?.body ?? text;
+	const suggestions = trailingList(rest, SUGGESTIONS_HEADING);
+	return { body: suggestions?.body ?? rest, suggestions: suggestions?.prompts ?? [], further: further?.prompts ?? [] };
 }
 
 /** What a reply's `**Not verified:**` line says the session did not check, or null when it has none. */
@@ -104,7 +113,7 @@ export type Item = { at?: number } & (
 	 */
 	| { id: string; kind: "dashboard"; text: string; entryId: string | null }
 	/** `entryId`: the session-file entry holding the reply, which a thread can start on; `null` while the reply is not in the file yet. */
-	| { id: string; kind: "assistant"; text: string; streaming: boolean; suggestions: string[]; entryId: string | null }
+	| { id: string; kind: "assistant"; text: string; streaming: boolean; suggestions: string[]; further?: string[]; entryId: string | null }
 	/** The model's reasoning text. `streaming` while that reply is still arriving. A redacted block has no text and is left out. */
 	| { id: string; kind: "thinking"; text: string; streaming: boolean }
 	/**

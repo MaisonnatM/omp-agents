@@ -357,8 +357,8 @@ const MessageRow = memo(function MessageRow({
 					<MessageMarkdown text={item.text} preset={item.kind === "assistant" && item.streaming ? AGENT_PRESET : SESSION_AGENT_PRESET} />
 				) : null)}
 				{suggestionSlot && <div ref={suggestionSlot} className="contents" />}
-				{!suggestionSlot && point && onFork && item.kind === "assistant" && item.suggestions.length > 0 && (
-					<PastSuggestions prompts={item.suggestions} disabled={forkDisabled} onPick={text => onFork(item.id, point, text)} />
+				{!suggestionSlot && point && onFork && item.kind === "assistant" && (item.suggestions.length > 0 || (item.further?.length ?? 0) > 0) && (
+					<PastSuggestions prompts={item.suggestions} further={item.further ?? []} disabled={forkDisabled} onPick={text => onFork(item.id, point, text)} />
 				)}
 			</ChatMessage>
 			{threads && onOpenThread && <ThreadChip threads={threads} onOpen={onOpenThread} />}

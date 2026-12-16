@@ -4,6 +4,7 @@ Each update to omp-agents adds a few lines here, newest first, in everyday words
 The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-12-16
+- A reply can now end with a Further list after its suggested prompts: ideas worth doing later, shown under a small Further heading. Click one to put it in the message box; a Further prompt under an older reply starts a fork, like a suggestion there.
 - The New session dialog now has a menu in its header, beside Private, that picks the animated scene behind it. The same pick stays in Settings › Preferences.
 - You can archive a paired computer's session from here: from the Inbox, from its header, or from its sidebar row's right-click menu, which now also opens it in a split and copies its path or ID.
 - Each paired computer's sidebar folder now has a New session button that starts the session on that computer.

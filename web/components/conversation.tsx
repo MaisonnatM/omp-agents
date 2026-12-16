@@ -12,7 +12,7 @@ import { MessageScrollerProvider, useMessageScroller } from "@/components/ui/mes
 import { Tooltip } from "@/components/ui/tooltip";
 import { liveDraftKey, useComposerDraft, useComposerFiles } from "../composer-drafts";
 import { folderName } from "../labels";
-import { useChangedFiles, useComposerData, useNextSuggestions, useNextUnverified } from "../pane-store";
+import { useChangedFiles, useComposerData, useNextFurther, useNextSuggestions, useNextUnverified } from "../pane-store";
 import type { ModelList } from "../reads";
 import { isPrivateHost } from "../sessions";
 import { type ShortcutHandler, shortcutKeys, shortcutLabels, useShortcuts } from "../shortcuts";
@@ -213,11 +213,13 @@ function LiveConversation({
 	}, "Could not schedule the message");
 	// What the finished turn suggests sending next, offered once nothing else waits on the user. Filtered to none the composer would hold back.
 	const turnSuggestions = useNextSuggestions(view, working);
+	const turnFurther = useNextFurther(view, working);
 	const unverified = useNextUnverified(view, working);
 	// The transcript's spot under the last reply, where the list renders through a portal, so the memoized transcript does not render again for each keystroke.
 	const [suggestionSlot, setSuggestionSlot] = useState<HTMLDivElement | null>(null);
 	const suggestions = useSuggestions({
 		prompts: writable && requests.length === 0 && !trajectory ? turnSuggestions.filter(text => blockedShortcut(text, shell) === null) : [],
+		further: writable && requests.length === 0 && !trajectory ? turnFurther.filter(text => blockedShortcut(text, shell) === null) : [],
 		draft,
 		unverified,
 		onSend: sendText,

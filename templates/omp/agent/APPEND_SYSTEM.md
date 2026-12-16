@@ -40,6 +40,11 @@ Suggestions:
 1. Merge on main, then end the session
 2. Fix the empty-state copy, then merge on main
 
+Ideas beyond the next step that are worth doing later (a deeper test, a cleanup, a related improvement) go in an optional second block right after it, at most three, under the same rules, never repeating a suggestion:
+
+Further:
+1. Add a test for the empty state
+
 # Done check
 
 Before the first edit of a task, name in one line of your first reply the check that will prove it done: a test, a screenshot of the changed screen, or a measured number; in a ship run that line is the contract's `done_when`. The final reply gives that check's result.

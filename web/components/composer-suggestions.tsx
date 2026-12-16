@@ -132,6 +132,8 @@ function SuggestionRow({ label, index, active, marked, numbered, optionId, regis
 
 interface SuggestionOptions {
 	prompts: string[];
+	/** The ideas beyond the next steps, listed under a Further heading; a click fills the composer, and no key reaches them. */
+	further: string[];
 	draft: string;
 	/** What the reply says it did not verify; a prompt that ships the work then sends only on a second press. */
 	unverified: string | null;
@@ -157,7 +159,7 @@ interface Suggestions {
  * The composer's keys reach the list while its draft is empty. Marks join every send or fill, in list order; Esc, a
  * send, a fill, and a draft clear them. Focus stays in the text field.
  */
-export function useSuggestions({ prompts, draft, unverified, onSend, onFill }: SuggestionOptions): Suggestions {
+export function useSuggestions({ prompts, further, draft, unverified, onSend, onFill }: SuggestionOptions): Suggestions {
 	const open = prompts.length > 0 && draft === "";
 	const listRef = useRef<HTMLDivElement>(null);
 	const listId = useId();
@@ -222,7 +224,10 @@ export function useSuggestions({ prompts, draft, unverified, onSend, onFill }: S
 		}
 	};
 
-	const list = prompts.length > 0 && (
+	const furtherList = further.length > 0 && <PromptList prompts={further} label="Further ideas" heading="Further" disabled={false} onPick={onFill} />;
+	const list = (prompts.length > 0 || further.length > 0) && (
+		<>
+			{prompts.length > 0 && (
 		<motion.div
 			initial={{ opacity: 0 }}
 			animate={{ opacity: 1 }}
@@ -255,6 +260,9 @@ export function useSuggestions({ prompts, draft, unverified, onSend, onFill }: S
 				/>
 			))}
 		</motion.div>
+			)}
+			{furtherList}
+		</>
 	);
 	return {
 		list,
@@ -268,7 +276,17 @@ export function useSuggestions({ prompts, draft, unverified, onSend, onFill }: S
  * The suggested prompts of a reply a later prompt already answered. A click forks the session at that reply, with the
  * prompt in the fork's composer to edit and send; no key reaches them, since the composer's keys belong to the last reply.
  */
-export function PastSuggestions({ prompts, disabled, onPick }: { prompts: readonly string[]; disabled: boolean; onPick: (text: string) => void }) {
+export function PastSuggestions({ prompts, further, disabled, onPick }: { prompts: readonly string[]; further: readonly string[]; disabled: boolean; onPick: (text: string) => void }) {
+	return (
+		<>
+			{prompts.length > 0 && <PromptList prompts={prompts} label="Suggested prompts, each forks from this reply" disabled={disabled} onPick={onPick} />}
+			{further.length > 0 && <PromptList prompts={further} label="Further ideas, each forks from this reply" heading="Further" disabled={disabled} onPick={onPick} />}
+		</>
+	);
+}
+
+/** Unnumbered prompt rows that no key reaches, under an optional small heading; a click hands the row's text to `onPick`. */
+function PromptList({ prompts, label, heading, disabled, onPick }: { prompts: readonly string[]; label: string; heading?: string; disabled: boolean; onPick: (text: string) => void }) {
 	const listRef = useRef<HTMLDivElement>(null);
 	const listId = useId();
 	const hover = useFluidHover(listRef);
@@ -277,13 +295,14 @@ export function PastSuggestions({ prompts, disabled, onPick }: { prompts: readon
 		<div
 			ref={listRef}
 			role="listbox"
-			aria-label="Suggested prompts, each forks from this reply"
+			aria-label={label}
 			aria-disabled={disabled || undefined}
 			onMouseEnter={hover.handlers.onMouseEnter}
 			onMouseMove={hover.handlers.onMouseMove}
 			onMouseLeave={hover.handlers.onMouseLeave}
 			className={cn("relative mt-1 flex flex-col gap-1.5", disabled && "pointer-events-none opacity-60")}
 		>
+			{heading && <p className="mt-1 text-xs text-muted-foreground">{heading}</p>}
 			<FluidHoverHighlight hover={hover} className={shape.bg} />
 			{prompts.map((text, index) => (
 				<SuggestionRow

@@ -410,6 +410,24 @@ describe("splitSuggestions", () => {
 		expect(splitSuggestions("Done: tests pass.\n\nSuggestions:\n1. Open the PR\n\n2. Add a test for `x`  \n")).toEqual({
 			body: "Done: tests pass.",
 			suggestions: ["Open the PR", "Add a test for `x`"],
+			further: [],
+		});
+	});
+
+	test("a Further block after the suggestions splits off too, each list keeping its own prompts", () => {
+		expect(splitSuggestions("Done.\n\nSuggestions:\n1. Merge on main\n\nFurther:\n1. Add a dark-mode test\n2. Cache the parse")).toEqual({
+			body: "Done.",
+			suggestions: ["Merge on main"],
+			further: ["Add a dark-mode test", "Cache the parse"],
+		});
+	});
+
+	test("a Further block alone splits off, and one above the suggestions stays in the body", () => {
+		expect(splitSuggestions("Done.\n\nFurther:\n1. Cache the parse")).toEqual({ body: "Done.", suggestions: [], further: ["Cache the parse"] });
+		expect(splitSuggestions("Done.\n\nFurther:\n1. Cache the parse\n\nSuggestions:\n1. Merge on main")).toEqual({
+			body: "Done.\n\nFurther:\n1. Cache the parse",
+			suggestions: ["Merge on main"],
+			further: [],
 		});
 	});
 
@@ -423,7 +441,7 @@ describe("splitSuggestions", () => {
 			"Done.\n**Suggestions:**\n1. Open the PR",
 			"Done.\n\nSuggestions:\n1. Merge on main\n\n![Settings](/tmp/s.png)",
 		]) {
-			expect(splitSuggestions(text)).toEqual({ body: text, suggestions: [] });
+			expect(splitSuggestions(text)).toEqual({ body: text, suggestions: [], further: [] });
 		}
 	});
 
@@ -431,6 +449,7 @@ describe("splitSuggestions", () => {
 		expect(splitSuggestions("Done.\n\n![Settings](/tmp/s.png)\n\nSuggestions:\n1. Merge on main")).toEqual({
 			body: "Done.\n\n![Settings](/tmp/s.png)",
 			suggestions: ["Merge on main"],
+			further: [],
 		});
 	});
 
