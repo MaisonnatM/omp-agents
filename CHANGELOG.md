@@ -4,6 +4,8 @@ Each update to omp-agents adds a few lines here, newest first, in everyday words
 The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-12-16
+- Opening a project now opens its conversation, its Pilot session or else its first session, with the project's name, goal, plan, sessions, decisions, and log in a Project tab of the right sidebar. Every session in a project shows that tab.
+- The Projects list page is gone: open a project from the sidebar, and make one from a Workspace's right-click menu or the New project command. Paired machines' projects no longer show in a table.
 - The Daily harness loop reads its sources more reliably: it dates the ship trace correctly, counts each failed merge once, and estimates how often a guard refuses wrongly from a sample of ten instead of opening every session.
 - The Daily harness loop now also proposes up to five changes to the dashboard itself, from how you used it: new features, quality-of-life changes, removals of what you stopped using, clearer labels, visual fixes, and speed-ups. It replaces the Feature ideas routine. New features and removals always ask you first; the others can be applied on their own once five of them in a row were never undone.
 - The Weekly blameless retro is now the Daily harness loop, on weekdays at 17:00. It finds what went wrong since its last run and proposes one fix per cause, as before, but now applies some fixes itself and lands them.

@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import type { Project } from "../../../src/shared/projects";
-import { inWorkspace, projectSearch } from "./filter";
+import { inWorkspace } from "./filter";
 import { decodeSeen, isUnread } from "./seen";
 
 const project: Project = {
@@ -20,13 +20,6 @@ test("a project shows in its own Workspace and for every Workspace; one with no 
 	expect(inWorkspace(scoped, null)).toBe(true);
 	expect(inWorkspace(scoped, "/code/web")).toBe(false);
 	expect(inWorkspace(project, "/code/web")).toBe(true);
-});
-
-test("a search matches every word across the name, goal, steps, decisions, and log", () => {
-	expect(projectSearch("")(project)).toBe(true);
-	expect(projectSearch("postgres tables")(project)).toBe(true);
-	expect(projectSearch("schema invoices")(project)).toBe(true);
-	expect(projectSearch("migration redis")(project)).toBe(false);
 });
 
 test("a project is unread while its newest log line is newer than the one its page last showed", () => {

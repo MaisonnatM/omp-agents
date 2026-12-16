@@ -25,6 +25,8 @@ import { StatusDot } from "./status-dot";
 import { activityControl } from "../activity";
 import { hashForProject } from "../routing";
 import { useInlineDraft } from "./projects/detail";
+import { createProject } from "./projects/new-project";
+import { useModulesOff } from "../modules-off";
 import { isUnread, useSeenProjects } from "./projects/seen";
 import { collapseSpaces } from "../../src/shared/collapse-spaces";
 import { SidebarOpen } from "./sidebar-panel";
@@ -155,8 +157,9 @@ interface WorkspaceFolderProps {
 
 /** A workspace label's right-click menu: a new session there, scoping the roster to it, its settings, and copying its path. */
 function WorkspaceMenuItems({ cwd, onPickWorkspace }: { cwd: string; onPickWorkspace: (cwd: string | null) => void }) {
-	const { openNewSession, workspaceSettings } = useDashboardActions();
-	const { scope } = useDashboardStatus();
+	const { openNewSession, workspaceSettings, changeModule } = useDashboardActions();
+	const { scope, connected } = useDashboardStatus();
+	const [modulesOff] = useModulesOff();
 	const settings = workspaceSettings(cwd);
 	return (
 		<>
@@ -164,6 +167,12 @@ function WorkspaceMenuItems({ cwd, onPickWorkspace }: { cwd: string; onPickWorks
 				<IconPlusSmall />
 				New session
 			</MenuItem>
+			{!modulesOff.has("projects") && (
+				<MenuItem {...activityControl("projects.new")} disabled={!connected} onClick={() => createProject(changeModule, cwd)}>
+					<IconFlag1 />
+					New project
+				</MenuItem>
+			)}
 			{scope.workspace !== cwd && (
 				<MenuItem onClick={() => onPickWorkspace(cwd)}>
 					<IconFilter1 />
@@ -474,8 +483,9 @@ function PinnedGroup({ pinned, open, showWorkspace, onTogglePin }: PinnedGroupPr
  */
 export function Roster({ workspaces, hosts, lists, projects, pinnedIds, groups, machines, query, onQuery, onTogglePin, open, projectOpen, onPickWorkspace, routineSessionIds }: RosterProps) {
 	const [seen] = useSeenProjects();
-	const { start, dismissStart } = useDashboardActions();
+	const { start, dismissStart, changeModule } = useDashboardActions();
 	const { connected, starts: { resumeAll }, scope: { workspace } } = useDashboardStatus();
+	useShortcuts({ projectsNew: () => (connected ? createProject(changeModule, workspace) : false) });
 	const [collapsed, toggleGroup] = useStoredKeys(COLLAPSED_GROUPS_KEY);
 	const [pastOpen, setPastOpen] = useStoredState(PAST_OPEN_KEY, raw => raw === "true");
 	const [pastShown, setPastShown] = useState(PAST_PAGE);

@@ -1,6 +1,6 @@
-/** The right sidebar for a session: its overview, the subagent picked there, its pull requests, its running app in the desktop app, its artifacts once it has any, the screen changes to review once a reply lists any, and a Linear issue. */
+/** The right sidebar for a session: its overview, its project's tab when it is in one, the subagent picked there, its pull requests, its running app in the desktop app, its artifacts once it has any, the screen changes to review once a reply lists any, and a Linear issue. */
 import { IconAiBotHead, IconBranch, IconBulletList, IconEyeOpen, IconLinear, IconPlusSmall, IconPullRequest, IconSparklesTwo, IconWindowApp } from "central-icons";
-import { type ReactNode, useEffect, useMemo, useState } from "react";
+import { type ReactNode, useContext, useEffect, useMemo, useState } from "react";
 import type { LinkedPullRequest } from "../../src/shared/github";
 import type { LiveView, PastSession, RosterHost, View } from "../../src/shared/sessions";
 import type { Workspace } from "../../src/shared/workspaces";
@@ -15,6 +15,8 @@ import type { ModelList } from "../reads";
 import { useShortcuts } from "../shortcuts";
 import { requestNewTerminal } from "../terminal-requests";
 import { ArtifactsPanel } from "./artifacts-panel";
+import { OpenProjectsContext } from "./dashboard-context";
+import { projectTab } from "./projects/detail";
 import { BROWSER_AVAILABLE, BrowserPanel } from "./browser-panel";
 import { ReviewPanel } from "./review-panel";
 import { type DetailsTab, DetailsSidebarFrame, menuMatches } from "./details-sidebar-frame";
@@ -291,8 +293,10 @@ export function SessionDetails({ view, sessionId, working, cwd, hosts, host, las
 		[opened],
 	);
 	const session = useMemo<ChangesSession>(() => ({ sessionId, cwd: row?.cwd ?? null, facts: row }), [sessionId, row]);
+	const project = useContext(OpenProjectsContext).find(each => sessionId !== null && each.sessionIds.includes(sessionId));
 	const tabs = [
 		sessionOverviewTab(view, working, links, session),
+		...(project ? [projectTab(project, workspaces)] : []),
 		...(picked
 			? [
 					{

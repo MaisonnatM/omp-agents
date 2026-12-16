@@ -45,8 +45,8 @@ export function WorkspacePicker({ project, workspaces, disabled, onChange }: { p
 	);
 }
 
-/** Delete, which asks in a dialog first, then deletes the project and goes back to `#projects` through `onDeleted`. */
-export function DeleteProject({ project, disabled, onChange, onDeleted }: { project: Project; disabled: boolean; onChange: OnProjectChange; onDeleted: () => void }) {
+/** Delete, which asks in a dialog first. */
+export function DeleteProject({ project, disabled, onChange }: { project: Project; disabled: boolean; onChange: OnProjectChange }) {
 	const [asking, setAsking] = useState(false);
 	return (
 		<>
@@ -73,7 +73,6 @@ export function DeleteProject({ project, disabled, onChange, onDeleted }: { proj
 							onClick={() => {
 								setAsking(false);
 								onChange({ op: "delete", projectId: project.id });
-								onDeleted();
 							}}
 						>
 							Delete project

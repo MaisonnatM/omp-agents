@@ -423,14 +423,14 @@ function PlanRow({ projectId, step, session, number, readOnly, picked, onPick, o
 			</div>
 			{session && !editing && <SessionLink session={session} />}
 			{!readOnly && !editing && !selecting && (
-				<>
+				<span className="flex max-w-0 shrink-0 overflow-hidden group-focus-within/item:max-w-none group-hover/item:max-w-none pointer-coarse:max-w-none">
 					{!step.done && <RowAction control="projects.step.start" tooltip="Start a session on this step" label={`Start a session on “${step.text}”`} icon={IconPlay} onClick={onStart} />}
 					{!step.description && !describing && (
 						<RowAction control="projects.step.describe" tooltip="Add a description" label={`Add a description to “${step.text}”`} icon={IconParagraph} onClick={() => setDescribing(true)} />
 					)}
 					{onAddSubStep && <RowAction control="projects.step.add-sub" tooltip="Add a sub-step" label={`Add a sub-step under “${step.text}”`} icon={IconPlusSmall} onClick={onAddSubStep} />}
 					<RemoveButton control="projects.step.remove" label={`Remove the step “${step.text}”${onAddSubStep ? " and its sub-steps" : ""}`} onClick={onRemove} />
-				</>
+				</span>
 			)}
 			{fold ? (
 				<span className="flex h-5 w-24 shrink-0 items-center justify-end gap-2 text-xs text-muted-foreground tabular-nums">
@@ -440,7 +440,7 @@ function PlanRow({ projectId, step, session, number, readOnly, picked, onPick, o
 					{fold.done}/{fold.total}
 				</span>
 			) : (
-				<span className="w-24 shrink-0 pt-px text-right text-xs text-muted-foreground tabular-nums">{step.done ? "Done" : subStep ? number : `Step ${number}`}</span>
+				<span className="shrink-0 pt-px text-right text-xs whitespace-nowrap text-muted-foreground tabular-nums">{step.done ? "Done" : subStep ? number : `Step ${number}`}</span>
 			)}
 		</li>
 	);

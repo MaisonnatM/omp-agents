@@ -1,38 +1,44 @@
-/** The open project's page: a header to go back, pick its Workspace, ask for a notice once its plan is done, archive or delete it, or start a session in it; its name and goal to edit in place; its plan as the page's checklist; its sessions, any of which can become its Pilot, decisions, and recent activity below. */
-import { IconArchive, IconArrowLeft, IconArrowLoopDownLeft, IconBell, IconPlusSmall } from "central-icons";
+/** A project's **Project** tab in the right sidebar: its actions to pick its Workspace, ask for a notice once its plan is done, archive or delete it, or start a session in it; its name and goal to edit in place; its plan as a checklist; its sessions, any of which can become its Pilot, decisions, and recent activity below. */
+import { IconArchive, IconArrowLoopDownLeft, IconBell, IconFlag1, IconPlusSmall } from "central-icons";
 import { type ChangeEvent, type FocusEvent, type KeyboardEvent, useEffect, useMemo, useRef, useState } from "react";
 import { collapseSpaces } from "../../../src/shared/collapse-spaces";
-import type { Project } from "../../../src/shared/projects";
+import type { Project, ProjectChange } from "../../../src/shared/projects";
 import type { Workspace } from "../../../src/shared/workspaces";
 import { Button } from "@/components/ui/button";
 import { Tooltip } from "@/components/ui/tooltip";
 import { activityControl } from "../../activity";
 import { listTime } from "../../labels";
 import { hashForProject } from "../../routing";
-import { useDashboardActions } from "../dashboard-context";
-import { PageFrame } from "../list-page";
-import type { KnownSessions } from "../../labels";
+import { useDashboardActions, useDashboardStatus, useMentionLists } from "../dashboard-context";
+import type { DetailsTab } from "../details-sidebar-frame";
 import { DeleteProject, WorkspacePicker } from "./header-actions";
 import { isUntouched, takeJustCreated } from "./new-project";
 import { Decisions, RecentActivity } from "./notes";
-import type { OnProjectChange } from "./parts";
 import { Plan } from "./plan";
 import { projectSessions } from "./project-work";
 import { useSeenProjects } from "./seen";
 import { SessionsTable } from "./sessions-table";
 
-interface ProjectDetailProps {
-	project: Project;
-	sessions: KnownSessions;
-	/** The Workspaces its picker offers. */
-	workspaces: readonly Workspace[];
-	disabled: boolean;
-	onChange: OnProjectChange;
-}
+/** The project page's right sidebar's open tabs, kept apart from a session's. */
+export const PROJECT_TAB_KEY = "omp-agents.project-tab";
 
-export function ProjectDetail({ project, sessions, workspaces, disabled, onChange }: ProjectDetailProps) {
+/** The right sidebar's tab for project `project`, which a session in it and the project's own page show; `workspaces` are those its picker offers. */
+export const projectTab = (project: Project, workspaces: readonly Workspace[]): DetailsTab<"project"> => ({
+	value: "project",
+	icon: IconFlag1,
+	name: "Project",
+	control: "projects.tab",
+	count: 0,
+	content: <ProjectDetail key={project.id} project={project} workspaces={workspaces} />,
+});
+
+function ProjectDetail({ project, workspaces }: { project: Project; workspaces: readonly Workspace[] }) {
 	const projectId = project.id;
-	const { openNewSession } = useDashboardActions();
+	const { openNewSession, changeModule } = useDashboardActions();
+	const disabled = !useDashboardStatus().connected;
+	const onChange = (change: ProjectChange): void => void changeModule("projects", change);
+	const { hosts, past } = useMentionLists();
+	const sessions = useMemo(() => ({ hosts, past }), [hosts, past]);
 	const rows = useMemo(() => projectSessions(project.sessionIds, sessions), [project.sessionIds, sessions]);
 	const archived = project.archivedAt !== undefined;
 	const readOnly = disabled || archived;
@@ -62,19 +68,9 @@ export function ProjectDetail({ project, sessions, workspaces, disabled, onChang
 	// Each line that arrives while the page shows is read at once.
 	useEffect(() => markRead(project), [project, markRead]);
 	return (
-		<PageFrame
-			title="Projects"
-			meta={`${archived ? "Archived" : "Started"} ${listTime(Date.parse(project.archivedAt ?? project.createdAt))}`}
-			leading={
-				<Tooltip content="Back to Projects">
-					<Button variant="ghost" size="icon-compact" aria-label="Back to Projects" className="text-muted-foreground" render={<a href={hashForProject(null)} />}>
-						<IconArrowLeft />
-					</Button>
-				</Tooltip>
-			}
-			actions={
-				<>
-					<WorkspacePicker project={project} workspaces={workspaces} disabled={disabled} onChange={onChange} />
+		<section aria-label={project.name} className="@container flex min-w-0 flex-col gap-6 px-4 pt-3 pb-8">
+			<div className="flex flex-wrap items-center gap-2">
+				<WorkspacePicker project={project} workspaces={workspaces} disabled={disabled} onChange={onChange} />
 					{!archived && (
 						<Tooltip content="Get a notification once every step of the plan is done">
 							<Button
@@ -102,7 +98,7 @@ export function ProjectDetail({ project, sessions, workspaces, disabled, onChang
 							{archived ? "Restore" : "Archive"}
 						</Button>
 					</Tooltip>
-					<DeleteProject project={project} disabled={disabled} onChange={onChange} onDeleted={() => (location.hash = hashForProject(null))} />
+					<DeleteProject project={project} disabled={disabled} onChange={onChange} />
 					{!archived && (
 						<Button
 							{...activityControl("projects.session.new")}
@@ -115,12 +111,9 @@ export function ProjectDetail({ project, sessions, workspaces, disabled, onChang
 							New session
 						</Button>
 					)}
-				</>
-			}
-		>
-			<section aria-label={project.name} className="@container min-w-0">
-				<div className="mx-auto flex w-full max-w-4xl flex-col gap-6 px-6 pt-8 pb-10">
+			</div>
 					<div className="flex min-w-0 flex-col gap-1">
+						<span className="text-xs text-muted-foreground">{`${archived ? "Archived" : "Started"} ${listTime(Date.parse(project.archivedAt ?? project.createdAt))}`}</span>
 						<input
 							{...activityControl("projects.name")}
 							{...name}
@@ -146,9 +139,7 @@ export function ProjectDetail({ project, sessions, workspaces, disabled, onChang
 						<Decisions project={project} readOnly={readOnly} onChange={onChange} />
 					</div>
 					<RecentActivity project={project} sessions={sessions} readOnly={readOnly} onChange={onChange} />
-				</div>
-			</section>
-		</PageFrame>
+		</section>
 	);
 }
 
