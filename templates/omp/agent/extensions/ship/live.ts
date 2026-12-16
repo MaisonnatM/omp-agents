@@ -214,9 +214,9 @@ export function liveSummary(s: PrStatus): string {
 	return s.checks === "pending" ? `${waiting} · checks running` : waiting;
 }
 
-/** Whether GitHub's status shows `work` done: checks pass for fix_ci; for fix_comments, no unresolved bot thread, and Bugbot reviewed the head the round pushed. */
+/** Whether GitHub's status shows `work` done: checks pass for fix_ci, never a new head with no checks yet; for fix_comments, no unresolved bot thread, and Bugbot reviewed the head the round pushed. */
 export function fixDone(work: FixWork, s: PrStatus): boolean {
-	return work === "fix_ci" ? s.checks === "pass" || s.checks === "none" : s.botThreads === 0 && !s.moreThreads && s.bugbot !== "pending";
+	return work === "fix_ci" ? s.checks === "pass" : s.botThreads === 0 && !s.moreThreads && s.bugbot !== "pending";
 }
 
 /** The fix rounds once `s` is GitHub's status: a fix it shows done starts over at its next round. */
