@@ -1,12 +1,20 @@
 import { describe, expect, test } from "bun:test";
 import { execFileSync } from "node:child_process";
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 
 const WINDOWS = process.platform === "win32";
 /** The directory `cd /b` moves into: Git Bash reads `/b` as drive B. */
 const B = WINDOWS ? "B:\\" : "/b";
+const readable = (file: string): boolean => {
+	try {
+		readFileSync(file);
+		return true;
+	} catch {
+		return false;
+	}
+};
 
 type Contract = { goal: string; constraints: string[]; files_to_change: string[]; test_first: string | null; done_when: string[] };
 type ToolRun = { name: string; input: Record<string, unknown>; ok: boolean; fingerprint?: string };
@@ -251,11 +259,12 @@ describe("edits that leave the checked content as it was", () => {
 		using repo = await checkout();
 		const file = join(repo.dir, "a.ts");
 		// Windows ignores a mode's read bits; an access list that denies everyone reading refuses it there.
-		if (WINDOWS) execFileSync("icacls", [file, "/deny", "*S-1-1-0:(R)"], { stdio: "ignore" });
+		if (WINDOWS) execFileSync("icacls", [file, "/deny", "*S-1-1-0:(R)"], { stdio: "pipe" });
 		else chmodSync(file, 0o000);
-		// Root reads any file, so only another user sees the refusal.
-		if (process.getuid?.() !== 0) expect(await contentFingerprint(repo.dir)).toBeUndefined();
-		if (WINDOWS) execFileSync("icacls", [file, "/remove:d", "*S-1-1-0"], { stdio: "ignore" });
+		// Root reads any file, as does a Windows account whose privileges pass over access lists, so only another account sees the refusal.
+		const refused = WINDOWS ? !readable(file) : process.getuid?.() !== 0;
+		if (refused) expect(await contentFingerprint(repo.dir)).toBeUndefined();
+		if (WINDOWS) execFileSync("icacls", [file, "/remove:d", "*S-1-1-0"], { stdio: "pipe" });
 		else chmodSync(file, 0o644);
 	});
 
