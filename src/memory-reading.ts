@@ -1,7 +1,9 @@
 /**
- * This Mac's memory pressure, read from one `sysctl` and `vm_stat`, with no dashboard state, so the process watch and
- * `heavy.py` read the same signals.
+ * This computer's memory pressure, with no dashboard state: on a Mac from one `sysctl` and `vm_stat`, so the process
+ * watch and `heavy.py` read the same signals; on Windows from Node's `os`, which reads `GlobalMemoryStatusEx` without
+ * starting a process.
  */
+import { freemem, totalmem } from "node:os";
 import { run } from "./proc";
 import type { MemoryReading, Pressure } from "./shared/resources";
 
@@ -10,9 +12,19 @@ type KernelLevel = 1 | 2 | 4;
 
 interface RawPressure {
 	kernelLevel: KernelLevel;
-	/** `kern.memorystatus_level`: the share of memory macOS counts as available, 0 to 100. */
+	/** The share of memory the system counts as available, 0 to 100: `kern.memorystatus_level` on a Mac. */
 	availablePercent: number;
 	swapOutBytesPerMin: number;
+}
+
+/** One read of the counters pressure comes from, before the swap-out rate and the hysteresis. */
+export interface MemorySample {
+	kernelLevel: KernelLevel;
+	availablePercent: number;
+	totalBytes: number;
+	swapUsedBytes: number;
+	/** Every byte swapped out since the computer started. */
+	swapOutBytes: number;
 }
 
 /** Available memory under which pressure is warn, then critical, in percent. */
@@ -74,39 +86,57 @@ const unknownReading = (at: number, previous: MemoryReading | null): MemoryReadi
 	at,
 });
 
+/** A Mac's sample from `sysctl` and `vm_stat`; `null` when either fails or says what this code does not parse. */
+async function macSample(): Promise<MemorySample | null> {
+	const [sysctl, vmStat] = await Promise.all([run(SYSCTL_ARGV, { timeoutMs: READ_TIMEOUT_MS }), run(["vm_stat"], { timeoutMs: READ_TIMEOUT_MS })]);
+	if (sysctl.code !== 0 || vmStat.code !== 0) return null;
+	const [levelLine, availableLine, swapLine, totalLine] = sysctl.stdout.trim().split("\n");
+	const kernelLevel = Number(levelLine);
+	const availablePercent = Number(availableLine);
+	const totalBytes = Number(totalLine);
+	const swapUsedBytes = swapLine === undefined ? null : swapUsedOf(swapLine);
+	const swapOutBytes = swapOutBytesOf(vmStat.stdout);
+	if (!isKernelLevel(kernelLevel) || !Number.isFinite(availablePercent) || !(totalBytes > 0) || swapUsedBytes === null || swapOutBytes === null) return null;
+	return { kernelLevel, availablePercent, totalBytes, swapUsedBytes, swapOutBytes };
+}
+
 /**
- * Reads memory now: the swap-out rate since `previous`, and its pressure after `previous`'s with hysteresis.
- * A read that fails, or says what this code does not parse, is `unknown`.
+ * Windows's sample from its available physical memory, free and standby, over its total; `null` when they make no sense.
+ * Windows gives no kernel level or swap-out count without starting a process, so only available memory counts there.
  */
+export function windowsSample(availableBytes: number, totalBytes: number): MemorySample | null {
+	if (!(totalBytes > 0) || !(availableBytes >= 0) || availableBytes > totalBytes) return null;
+	return { kernelLevel: 1, availablePercent: (availableBytes / totalBytes) * 100, totalBytes, swapUsedBytes: 0, swapOutBytes: 0 };
+}
+
+/** The reading `sample` gives at `at`: the swap-out rate since `previous`, and its pressure after `previous`'s with hysteresis. */
+export function readingOf(sample: MemorySample, previous: MemoryReading | null, at: number): MemoryReading {
+	const { kernelLevel, availablePercent, totalBytes, swapUsedBytes, swapOutBytes } = sample;
+	const elapsedMin = previous === null ? 0 : (at - previous.at) / 60_000;
+	const swapOutBytesPerMin = previous === null || previous.pressure === "unknown" || elapsedMin <= 0 ? 0 : Math.max(0, swapOutBytes - previous.swapOutBytes) / elapsedMin;
+	const raw = { kernelLevel, availablePercent, swapOutBytesPerMin };
+	const before = previous?.pressure ?? "unknown";
+	const calmer = before !== "unknown" && RANK[instantOf(raw)] < RANK[before];
+	const calmTicks = calmer ? (previous?.calmTicks ?? 0) + 1 : 0;
+	const pressure = pressureOf(raw, before, calmTicks);
+	return {
+		pressure,
+		totalBytes,
+		availableBytes: Math.round((totalBytes * availablePercent) / 100),
+		swapUsedBytes,
+		swapOutBytesPerMin: Math.round(swapOutBytesPerMin),
+		swapOutBytes,
+		calmTicks: pressure === before ? calmTicks : 0,
+		at,
+	};
+}
+
+/** Reads memory now; a read that fails, or says what this code does not parse, is `unknown`. */
 export async function readMemory(previous: MemoryReading | null): Promise<MemoryReading> {
 	const at = Date.now();
 	try {
-		const [sysctl, vmStat] = await Promise.all([run(SYSCTL_ARGV, { timeoutMs: READ_TIMEOUT_MS }), run(["vm_stat"], { timeoutMs: READ_TIMEOUT_MS })]);
-		if (sysctl.code !== 0 || vmStat.code !== 0) return unknownReading(at, previous);
-		const [levelLine, availableLine, swapLine, totalLine] = sysctl.stdout.trim().split("\n");
-		const kernelLevel = Number(levelLine);
-		const availablePercent = Number(availableLine);
-		const totalBytes = Number(totalLine);
-		const swapUsedBytes = swapLine === undefined ? null : swapUsedOf(swapLine);
-		const swapOutBytes = swapOutBytesOf(vmStat.stdout);
-		if (!isKernelLevel(kernelLevel) || !Number.isFinite(availablePercent) || !(totalBytes > 0) || swapUsedBytes === null || swapOutBytes === null) return unknownReading(at, previous);
-		const elapsedMin = previous === null ? 0 : (at - previous.at) / 60_000;
-		const swapOutBytesPerMin = previous === null || previous.pressure === "unknown" || elapsedMin <= 0 ? 0 : Math.max(0, swapOutBytes - previous.swapOutBytes) / elapsedMin;
-		const raw = { kernelLevel, availablePercent, swapOutBytesPerMin };
-		const before = previous?.pressure ?? "unknown";
-		const calmer = before !== "unknown" && RANK[instantOf(raw)] < RANK[before];
-		const calmTicks = calmer ? (previous?.calmTicks ?? 0) + 1 : 0;
-		const pressure = pressureOf(raw, before, calmTicks);
-		return {
-			pressure,
-			totalBytes,
-			availableBytes: Math.round((totalBytes * availablePercent) / 100),
-			swapUsedBytes,
-			swapOutBytesPerMin: Math.round(swapOutBytesPerMin),
-			swapOutBytes,
-			calmTicks: pressure === before ? calmTicks : 0,
-			at,
-		};
+		const sample = process.platform === "win32" ? windowsSample(freemem(), totalmem()) : await macSample();
+		return sample ? readingOf(sample, previous, at) : unknownReading(at, previous);
 	} catch {
 		return unknownReading(at, previous);
 	}

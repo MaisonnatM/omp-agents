@@ -4,6 +4,7 @@ Each update to omp-agents adds a few lines here, newest first, in everyday words
 The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-12-16
+- Fixed: on Windows, the dashboard now reads how much memory is free, so routines, webhooks and other unattended work start there instead of waiting forever.
 - Ship now counts tests and linters run through pnpm exec, npm exec, bun x or dlx, and pnpm or yarn running vitest or eslint directly, as proof the change works.
 - Fix CI keeps counting its rounds when a push or a rebase leaves the pull request with no checks yet, so a check that keeps failing still stops it after two rounds.
 - Behind the scenes: the harness ladder now counts a fix landed through a merge that names the session.
