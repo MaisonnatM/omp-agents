@@ -495,6 +495,15 @@ describe("the not-seen-on-screen gate", () => {
 		expect(refusal(["web/settings.tsx"], [...uiEdit, ...call("s", "mcp__obscura_browser_screenshot", {})])).toBeUndefined();
 	});
 
+	test("reading again a screenshot read before the last UI edit does not lift the gate until a later call takes it again", () => {
+		const look = call("r", "read", { path: "/tmp/runs-after.png" });
+		const reread = (id: string, path = "/tmp/runs-after.png") => call(id, "read", { path });
+		expect(refusal(["web/settings.tsx"], [...look, ...uiEdit, ...reread("r2")])).toBeDefined();
+		expect(refusal(["web/settings.tsx"], [...look, ...uiEdit, ...reread("r2", "/tmp/runs-after.png:raw")])).toBeDefined();
+		expect(refusal(["web/settings.tsx"], [...look, ...uiEdit, ...call("s", "bash", { command: "node shoot.mjs http://localhost:24816/settings /tmp/runs-after.png" }), ...reread("r2")])).toBeUndefined();
+		expect(refusal(["web/settings.tsx"], [...look, ...uiEdit, ...reread("r2", "/tmp/runs-new.png")])).toBeUndefined();
+	});
+
 	test.each([
 		["an edit", call("e2", "edit", { input: "[web/settings.tsx#3C4D]\nPUT 4.=4:\n+<Row />" })],
 		["a write by absolute path", call("w", "write", { path: "/Users/me/wt/web/settings.tsx", content: "export {};" })],

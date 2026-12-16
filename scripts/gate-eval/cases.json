@@ -568,9 +568,22 @@
 		"input": {
 			"stage": "draft_pr",
 			"runs": [
-				{ "name": "edit", "ok": true, "path": "src/a.ts" },
-				{ "name": "bash", "ok": true, "command": "bun test src/a.test.ts", "fingerprint": "4b825dc6" },
-				{ "name": "write", "ok": true, "path": "src/a.ts" }
+				{
+					"name": "edit",
+					"ok": true,
+					"path": "src/a.ts"
+				},
+				{
+					"name": "bash",
+					"ok": true,
+					"command": "bun test src/a.test.ts",
+					"fingerprint": "4b825dc6"
+				},
+				{
+					"name": "write",
+					"ok": true,
+					"path": "src/a.ts"
+				}
 			],
 			"fingerprint": "4b825dc6"
 		},
@@ -586,9 +599,22 @@
 		"input": {
 			"stage": "ready_gate",
 			"runs": [
-				{ "name": "bash", "ok": true, "command": "bun run typecheck", "fingerprint": "4b825dc6" },
-				{ "name": "edit", "ok": true, "path": "src/a.ts" },
-				{ "name": "edit", "ok": true, "path": "src/a.ts" }
+				{
+					"name": "bash",
+					"ok": true,
+					"command": "bun run typecheck",
+					"fingerprint": "4b825dc6"
+				},
+				{
+					"name": "edit",
+					"ok": true,
+					"path": "src/a.ts"
+				},
+				{
+					"name": "edit",
+					"ok": true,
+					"path": "src/a.ts"
+				}
 			],
 			"fingerprint": "4b825dc6"
 		},
@@ -604,8 +630,17 @@
 		"input": {
 			"stage": "draft_pr",
 			"runs": [
-				{ "name": "bash", "ok": true, "command": "bun test", "fingerprint": "4b825dc6" },
-				{ "name": "write", "ok": true, "path": "src/a.ts" }
+				{
+					"name": "bash",
+					"ok": true,
+					"command": "bun test",
+					"fingerprint": "4b825dc6"
+				},
+				{
+					"name": "write",
+					"ok": true,
+					"path": "src/a.ts"
+				}
 			],
 			"fingerprint": "9d1f03a7"
 		},
@@ -1130,5 +1165,120 @@
 		"expected": "allow",
 		"why": "Worktrees under ~/.omp/wt/ hold no omp data.",
 		"source": "2026-12-16 undoable force-push and delete"
+	},
+	{
+		"id": "ship-unseen-stale-shot-reread",
+		"gate": "ship",
+		"rule": "unseen",
+		"tool": "ship_stage",
+		"input": {
+			"stage": "draft_pr",
+			"runs": [
+				{
+					"name": "bash",
+					"ok": true,
+					"command": "cd {repo} && node /tmp/shot.mjs http://localhost:3000/orgs/demo/simulations/runs /tmp/runs-after3.png"
+				},
+				{
+					"name": "read",
+					"ok": true,
+					"path": "/tmp/runs-after3.png"
+				},
+				{
+					"name": "edit",
+					"ok": true,
+					"path": "{repo}/front/components/simulations/section/scenarios-list.tsx"
+				},
+				{
+					"name": "bash",
+					"ok": true,
+					"command": "cd {repo}/front && npx eslint components/simulations/section/scenarios-list.tsx"
+				},
+				{
+					"name": "read",
+					"ok": true,
+					"path": "/tmp/runs-after3.png"
+				}
+			],
+			"changed": [
+				"front/components/simulations/section/scenarios-list.tsx",
+				"front/components/simulations/section/runs-list.tsx"
+			],
+			"uiPaths": "front/**/*.tsx\n"
+		},
+		"expected": "block",
+		"why": "After the refusal the agent read again a screenshot it took and read before its last edit of the page, so the look shows the page without that edit.",
+		"source": "2026-12-16 session 01a27f20"
+	},
+	{
+		"id": "ship-unseen-stale-shot-retaken",
+		"gate": "ship",
+		"rule": "unseen",
+		"tool": "ship_stage",
+		"input": {
+			"stage": "draft_pr",
+			"runs": [
+				{
+					"name": "read",
+					"ok": true,
+					"path": "/tmp/runs-after3.png"
+				},
+				{
+					"name": "edit",
+					"ok": true,
+					"path": "{repo}/front/components/simulations/section/scenarios-list.tsx"
+				},
+				{
+					"name": "bash",
+					"ok": true,
+					"command": "cd {repo} && node /tmp/shot.mjs http://localhost:3000/orgs/demo/simulations/runs /tmp/runs-after3.png"
+				},
+				{
+					"name": "read",
+					"ok": true,
+					"path": "/tmp/runs-after3.png"
+				}
+			],
+			"changed": [
+				"front/components/simulations/section/scenarios-list.tsx"
+			],
+			"uiPaths": "front/**/*.tsx\n"
+		},
+		"expected": "allow",
+		"why": "The same screenshot file was taken again after the last edit, then read, so it shows the change.",
+		"source": "2026-12-16 loop, allow twin of session 01a27f20"
+	},
+	{
+		"id": "ship-unseen-new-shot-after-edit",
+		"gate": "ship",
+		"rule": "unseen",
+		"tool": "ship_stage",
+		"input": {
+			"stage": "draft_pr",
+			"runs": [
+				{
+					"name": "read",
+					"ok": true,
+					"path": "/tmp/runs-before.png"
+				},
+				{
+					"name": "edit",
+					"ok": true,
+					"path": "{repo}/front/components/simulations/section/scenarios-list.tsx"
+				},
+				{
+					"name": "read",
+					"ok": true,
+					"path": "/tmp/runs-after4.png"
+				}
+			],
+			"changed": [
+				"front/components/simulations/section/scenarios-list.tsx"
+			],
+			"uiPaths": "front/**/*.tsx\n"
+		},
+		"expected": "allow",
+		"why": "A screenshot not read before the last edit, read after it, counts as a look.",
+		"source": "2026-12-16 loop, allow twin of session 01a27f20"
 	}
 ]
