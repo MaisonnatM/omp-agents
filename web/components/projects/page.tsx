@@ -1,5 +1,9 @@
-/** The Projects page: the selected Workspace's projects in a table, with a search, or the open project's page. */
-import { IconFlag1, IconMagnifyingGlass, IconPlusSmall } from "central-icons";
+/**
+ * The Projects page: the selected Workspace's projects in a table, with a search, or the open project's page; under it,
+ * each online paired machine's projects in their own table, each row unfolding its plan, read through this computer.
+ */
+import { IconChevronRightSmall, IconFlag1, IconMagnifyingGlass, IconPlusSmall } from "central-icons";
+import type { MachineView } from "../../../src/shared/machines";
 import { type ReactNode, type Ref, useRef, useState } from "react";
 import { openProjects, planProgress, type Project, type ProjectList, type ProjectState, projectState } from "../../../src/shared/projects";
 import { Button } from "@/components/ui/button";
@@ -8,6 +12,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Tooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { activityControl } from "../../activity";
+import { isPhonePage } from "../../api";
+import { machineProjectsStore, machinesStore } from "../../reads";
 import { hashForProject } from "../../routing";
 import { useShortcuts } from "../../shortcuts";
 import { Age } from "../age";
@@ -124,6 +130,9 @@ export function ProjectsPage({ route, core, state, disabled, onChange }: Project
 					</EmptyHeader>
 					<NewProjectButton disabled={disabled} />
 				</Empty>
+				<div className="mx-auto w-full max-w-5xl px-6 pb-6">
+					<MachinesProjects core={core} />
+				</div>
 			</PageFrame>
 		);
 	}
@@ -160,8 +169,50 @@ export function ProjectsPage({ route, core, state, disabled, onChange }: Project
 						</tr>
 					)}
 				</ProjectsTable>
+				<MachinesProjects core={core} />
 			</div>
 		</PageFrame>
+	);
+}
+
+/** Every online paired machine's projects, one table each under its name; none on a phone, which reaches no machine. */
+function MachinesProjects({ core }: { core: CoreData }) {
+	const machines = machinesStore.usePolling(null, !isPhonePage()).read?.data ?? [];
+	return machines.filter(machine => machine.state.kind === "online").map(machine => <MachineProjects key={machine.id} machine={machine} core={core} />);
+}
+
+/**
+ * Machine `machine`'s open projects, then its archived ones, read every 15 seconds through this computer; a row unfolds
+ * its plan rather than opening, since the project is that machine's to change.
+ */
+function MachineProjects({ machine, core }: { machine: MachineView; core: CoreData }) {
+	const entry = machineProjectsStore.usePolling(machine.id);
+	const [unfolded, setUnfolded] = useState<string | null>(null);
+	const projects = entry.read?.data.projects ?? null;
+	const live = new Set(core.remoteHosts.filter(host => host.machine?.id === machine.id).map(host => host.sessionId));
+	const listed = projects === null ? [] : [...openProjects({ projects }), ...projects.filter(project => project.archivedAt !== undefined)];
+	return (
+		<section aria-label={`Projects on ${machine.name}`} className="flex flex-col gap-2 pt-3">
+			<h2 className="text-sm font-medium">On {machine.name}</h2>
+			{projects === null ? (
+				<p className="text-sm text-muted-foreground">{entry.error ?? `Reading ${machine.name}'s projects…`}</p>
+			) : listed.length === 0 ? (
+				<p className="text-sm text-muted-foreground">No projects on {machine.name}.</p>
+			) : (
+				<ProjectsTable label={`Projects on ${machine.name}`}>
+					{listed.map(project => (
+						<ProjectRow
+							key={project.id}
+							project={project}
+							state={projectState(project, live)}
+							running={project.sessionIds.filter(id => live.has(id)).length}
+							unread={false}
+							plan={{ unfolded: unfolded === project.id, onToggle: () => setUnfolded(unfolded === project.id ? null : project.id) }}
+						/>
+					))}
+				</ProjectsTable>
+			)}
+		</section>
 	);
 }
 
@@ -206,27 +257,44 @@ function NewProjectButton({ disabled }: { disabled: boolean }) {
 	);
 }
 
-/** A project's row: its name, which opens it, with a dot while its log has lines you have not seen, its state, how much of its plan is done, its sessions, and when it was last logged. */
-function ProjectRow({ project, state, running, unread }: { project: Project; state: ProjectState; running: number; unread: boolean }) {
+/**
+ * A project's row: its name, which opens it, with a dot while its log has lines you have not seen, its state, how much of
+ * its plan is done, its sessions, and when it was last logged. With `plan`, as on a paired machine's project, its name
+ * unfolds the plan's steps under the row instead.
+ */
+function ProjectRow({ project, state, running, unread, plan }: { project: Project; state: ProjectState; running: number; unread: boolean; plan?: { unfolded: boolean; onToggle: () => void } }) {
 	const archived = project.archivedAt !== undefined;
 	const { done, total } = planProgress(project.steps);
 	const sessions = project.sessionIds.length;
 	const last = project.log.at(-1);
 	const badge = STATE_BADGE[state];
+	const name = (
+		<>
+			{plan ? <IconChevronRightSmall className={cn("size-3.5 shrink-0 text-muted-foreground transition-transform", plan.unfolded && "rotate-90")} /> : <IconFlag1 className="size-3.5 shrink-0 text-muted-foreground" />}
+			<span className={cn("truncate", !archived && "font-medium")}>{project.name}</span>
+			{unread && (
+				<>
+					<span className="size-1.5 shrink-0 rounded-full bg-primary" aria-hidden />
+					<span className="sr-only">, new activity</span>
+				</>
+			)}
+		</>
+	);
+	const rowLink = "flex min-w-0 items-center gap-2.5 after:absolute after:inset-0 hover:underline";
 	return (
+		<>
 		<tr className={cn("relative h-10 border-b border-border/60 last:border-b-0 hover:bg-accent/50 has-[:focus-visible]:bg-accent/50", archived && "text-muted-foreground")}>
 			<td className="px-4">
 				<Tooltip content={project.name}>
-					<a {...activityControl("projects.open")} data-project-row href={hashForProject(project.id)} className="flex min-w-0 items-center gap-2.5 after:absolute after:inset-0 hover:underline">
-						<IconFlag1 className="size-3.5 shrink-0 text-muted-foreground" />
-						<span className={cn("truncate", !archived && "font-medium")}>{project.name}</span>
-						{unread && (
-							<>
-								<span className="size-1.5 shrink-0 rounded-full bg-primary" aria-hidden />
-								<span className="sr-only">, new activity</span>
-							</>
-						)}
-					</a>
+					{plan ? (
+						<button type="button" aria-expanded={plan.unfolded} onClick={plan.onToggle} className={cn(rowLink, "w-full text-left")}>
+							{name}
+						</button>
+					) : (
+						<a {...activityControl("projects.open")} data-project-row href={hashForProject(project.id)} className={rowLink}>
+							{name}
+						</a>
+					)}
 				</Tooltip>
 			</td>
 			<td className="px-3 @max-4xl:hidden">
@@ -257,5 +325,26 @@ function ProjectRow({ project, state, running, unread }: { project: Project; sta
 				)}
 			</td>
 		</tr>
+		{plan?.unfolded && (
+			<tr className="border-b border-border/60 last:border-b-0">
+				<td colSpan={5} className="px-4 py-2">
+					{project.goal !== "" && <p className="pb-1.5 text-xs text-muted-foreground">{project.goal}</p>}
+					{total === 0 ? (
+						<p className="text-xs text-muted-foreground">No steps in its plan.</p>
+					) : (
+						<ol aria-label={`${project.name} plan`} className="flex flex-col gap-1 text-sm">
+							{project.steps.map(step => (
+								<li key={step.id} className={cn("flex gap-2", step.done && "text-muted-foreground line-through")}>
+									<span aria-hidden>{step.done ? "✓" : "○"}</span>
+									<span className="sr-only">{step.done ? "Done: " : "To do: "}</span>
+									{step.text}
+								</li>
+							))}
+						</ol>
+					)}
+				</td>
+			</tr>
+		)}
+		</>
 	);
 }

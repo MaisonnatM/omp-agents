@@ -65,6 +65,12 @@ export const MACHINE_MODELS_PATH = "/api/machine-models";
 /** The address on this computer of machine `machineId`'s `/api/models/<which>?cwd=`, through {@link MACHINE_MODELS_PATH}. */
 export const machineModelsUrl = (machineId: string, which: "connected" | "roles", cwd: string): string => `${MACHINE_MODELS_PATH}?${new URLSearchParams({ machine: machineId, which, cwd })}`;
 
+/** The laptop route that reads a paired machine's projects, plans included, from its own `GET /api/projects`: `?machine=`. */
+export const MACHINE_PROJECTS_PATH = "/api/machine-projects";
+
+/** The address on this computer of machine `machineId`'s project list, through {@link MACHINE_PROJECTS_PATH}. */
+export const machineProjectsUrl = (machineId: string): string => `${MACHINE_PROJECTS_PATH}?${new URLSearchParams({ machine: machineId })}`;
+
 /** The laptop route that trusts a paired machine's project code, as its own `PUT /api/project-trust` would: `{ machine, change }`. */
 export const MACHINE_TRUST_PATH = "/api/machine-trust";
 

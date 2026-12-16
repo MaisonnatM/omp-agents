@@ -3,6 +3,14 @@
 Each update to omp-agents adds a few lines here, newest first, in everyday words.
 The dashboard shows the same lines in Settings › What's new.
 
+## 2026-12-16
+- You can archive a paired computer's session from here: from the Inbox, from its header, or from its sidebar row's right-click menu, which now also opens it in a split and copies its path or ID.
+- Each paired computer's sidebar folder now has a New session button that starts the session on that computer.
+- The Projects page now lists each paired computer's projects under its name; click one to see its goal and plan.
+- Marking a paired computer's finished session done in the Inbox now marks it read there too.
+- Behind the scenes: tests cover archiving a paired computer's session and reading its projects, including when it is offline or answers with something unreadable.
+- Behind the scenes: the update, landing, project memory, and checkout tests start far fewer git processes, so they finish in time on Windows.
+
 ## 2026-12-15
 - A project you trusted no longer asks again in its worktrees when its files there have Unix line endings and the main checkout has Windows ones. Before, a Pilot's step sessions in such a worktree were refused with "not trusted yet" and no dialog showed.
 - The dashboard is back to this morning's version, from before conversations replaced sessions: End session, Resume all, Move to past, the Workspaces folders, and the earlier sidebar return. Every change from later today is gone except updating a paired computer from Settings › Machines or its sidebar folder.

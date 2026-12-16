@@ -53,8 +53,8 @@ export function ConversationHeader({ view, subject, onEnd, actions, titleAction 
 			: phase.phase === "connecting"
 				? CONTROL_LABEL.connecting
 				: `${CONTROL_LABEL[phase.phase]} · ${phase.reason}`;
-	// A paired machine's session archives on that machine's own dashboard, as in the Inbox.
-	const endable = machine ? null : live && host ? host : ending ? shown : null;
+	// A paired machine's session archives there through this computer while the machine answers.
+	const endable = machine?.lastSeenAt ? null : live && host ? host : ending ? shown : null;
 	const isPrivate = isPrivateHost(shown);
 	const confirm = useInlineConfirm(`end:${view.instanceId}`);
 	const confirming = confirm.isArmed("end");
@@ -113,7 +113,7 @@ export function ConversationHeader({ view, subject, onEnd, actions, titleAction 
 					content={
 						isPrivate
 							? "Deletes this conversation and everything it wrote. Nothing moves to Past sessions."
-							: `Archive session. Stops the omp process ${endable.source === "dashboard" ? "this dashboard started" : `running in its terminal (pid ${endable.pid})`}. Its transcript moves to Past sessions, where Resume continues it.`
+							: `Archive session. Stops the omp process ${endable.source === "dashboard" ? (machine ? `${machine.name}'s dashboard started` : "this dashboard started") : `running in its terminal (pid ${endable.pid})`}. Its transcript moves to Past sessions${machine ? ` on ${machine.name}` : ""}, where Resume continues it.`
 					}
 					side="bottom"
 				>

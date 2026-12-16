@@ -1,12 +1,13 @@
 /**
  * Settings › Machines' routes: the list without its keys, and the changes, which only this computer's own page makes; a
- * machine's transcript images, fetched through this server; and what a new session's draft on a machine reads from it and
- * the project trust it writes there.
+ * machine's transcript images, fetched through this server; what a new session's draft on a machine reads from it and
+ * the project trust it writes there; and the machine's projects, which the Projects page lists under its name.
  */
 import { errorText, isBoolean, isNonEmpty, isNumber, isObject, isString, isTexts } from "../json";
 import { DEVICE_NAME, DEVICE_NAME_MAX } from "../shared/access";
-import { MACHINE_MEDIA_PATH, MACHINE_MODELS_PATH, MACHINE_TRUST_PATH, MACHINE_UPDATE_PATH, parsePairingLink } from "../shared/machines";
+import { MACHINE_MEDIA_PATH, MACHINE_MODELS_PATH, MACHINE_PROJECTS_PATH, MACHINE_TRUST_PATH, MACHINE_UPDATE_PATH, parsePairingLink } from "../shared/machines";
 import type { DraftModel, ModelOption, ModelRole } from "../shared/models";
+import { parseProjectList } from "../shared/projects";
 import { answer, fail, type Guards } from "./http";
 import { MachineError, type Machines } from "./machines";
 import type { Routes } from "./route-kit";
@@ -94,6 +95,20 @@ export function machineRoutes(guards: Guards, machines: Machines): Routes {
 				const machine = params.get("machine") ?? "";
 				const read = machines.api(machine, `/api/models/${which}?${new URLSearchParams({ cwd: params.get("cwd") ?? "" })}`);
 				return fromMachine(read.then(json => (which === "connected" ? listOf(machine, json, "models", draftModelOf) : listOf(machine, json, "roles", roleOf))));
+			},
+		},
+		/** `?machine=`: the machine's own `GET /api/projects`, checked, for the Projects page's list of that machine's projects and their plans. */
+		[MACHINE_PROJECTS_PATH]: {
+			GET: async req => {
+				const refused = guards.admitMain(req, "Machines");
+				if (refused) return refused;
+				const machine = new URL(req.url).searchParams.get("machine") ?? "";
+				return fromMachine(
+					machines.api(machine, "/api/projects").then(json => {
+						const list = parseProjectList(json);
+						return list ? Response.json(list) : fail(502, `${machine} sent projects this dashboard cannot read`);
+					}),
+				);
 			},
 		},
 		/** `{ machine, change }`: the trust dialog's **Trust and start** for a start the machine refused, written there through its own `PUT /api/project-trust`; answers `{}` once it did. */

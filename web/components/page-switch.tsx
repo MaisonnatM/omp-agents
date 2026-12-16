@@ -85,7 +85,7 @@ export const PageSwitch = memo(function PageSwitch({
 	const shown = page;
 	if (shown && isModulePage(shown)) {
 		if (modulesOff.has(shown.kind)) return <ModuleOffPage page={shown} />;
-		return <ModulePageView page={shown} states={modules} disabled={!connected} core={{ sessions: { hosts, past }, workspaces, routines, scheduled }} />;
+		return <ModulePageView page={shown} states={modules} disabled={!connected} core={{ sessions: { hosts, past }, remoteHosts, workspaces, routines, scheduled }} />;
 	}
 	switch (shown?.kind) {
 		case "scheduled":

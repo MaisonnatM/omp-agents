@@ -15,6 +15,7 @@ import { ProjectsPage } from "./projects/page";
 import { SportNav } from "./sport/nav";
 import { SportPage } from "./sport/page";
 import type { KnownSessions } from "../labels";
+import type { RosterHost } from "../../src/shared/sessions";
 import type { Workspace } from "../../src/shared/workspaces";
 import type { Routine } from "../../src/routines";
 import type { ScheduledSend } from "../../src/shared/scheduled";
@@ -23,6 +24,8 @@ import type { ScheduledSend } from "../../src/shared/scheduled";
 export interface CoreData {
 	/** Every live and past session, in any workspace, which a project's page names and links. */
 	sessions: KnownSessions;
+	/** The paired machines' live sessions, which a machine's project's page names. */
+	remoteHosts: readonly RosterHost[];
 	/** The Workspaces, as the sidebar's picker lists them, which a project's Workspace picker offers. */
 	workspaces: readonly Workspace[];
 	/** Every routine, with its runs, which the calendar lays out by day. */

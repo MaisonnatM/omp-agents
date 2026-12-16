@@ -8,6 +8,7 @@ governs:
   - src/paths.ts
   - src/server/phone-access-routes.ts
   - src/server/socket.ts
+  - src/server/machine-routes.ts
   - web/components/settings/machines-tab.tsx
 ---
 
@@ -106,3 +107,15 @@ In the context of showing every machine's sessions in one sidebar, facing sessio
 ## Revisit when
 
 - omp itself shares sessions across machines, or the user adds a machine with no Tailscale.
+
+## Amendment 2026-12-16: a paired machine's sessions and projects are controlled from here
+
+- No new socket message: **Archive session** on a remote session sends the `end` already relayed in decision 4, from the Inbox, the session header, and the remote row's right-click menu; Inbox **Done** on a finished turn sends the relayed `read`.
+  Both are offered only while the machine is online, since an offline machine's rows are read-only.
+- A machine's sidebar folder offers **New session**, which opens the New session dialog on that machine; the start is the relayed `start` of decision 5.
+- Each server answers `GET /api/projects` with its project list, to its main token and to paired devices alike, since the list is what a phone's page reads anyway.
+  The laptop reads a machine's list through `GET /api/machine-projects?machine=<id>`, main token only: it fetches the remote's `/api/projects` with the device key, parses it with `parseProjectList`, and answers 502 on a list it cannot read and 503 while the machine is offline.
+  The Projects page shows each online machine's projects under its name, each row unfolding its plan.
+- A machine's projects are read-only here: `module-change` stays unrelayed, so editing a plan, a goal, or a decision happens on that machine's own dashboard.
+- The remote row's menu keeps Open, Open in split, pull request links, Copy path, Copy session ID, and Archive session; it leaves out Pin, Workspace settings, and Move to project, which are this computer's.
+  Open terminal and file opens stay local-only, as decision 4 says.

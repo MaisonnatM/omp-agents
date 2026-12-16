@@ -1,8 +1,9 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { copyRepos } from "../../src/test-repos";
 import { bypass } from "./agent/extensions/land/gate";
 import { FLOCK_PY, holdLandingQueue, PYTHON, land, program, describe as report } from "./agent/extensions/land/lander";
 
@@ -36,8 +37,10 @@ async function within<T>(promise: Promise<T>, ms: number, message: string): Prom
 	}
 }
 
-/** A bare remote, a clone of it on `main`, and a linked worktree on `feature` with one commit. */
-function repo(config: object | null) {
+/** The repositories `repo` copies for each config, built once each, and the feature branch's commit. */
+const templates = new Map<string, { root: string; tip: string }>();
+
+function template(config: object | null): { root: string; tip: string } {
 	const root = mkdtempSync(join(tmpdir(), "land-test-"));
 	dirs.push(root);
 	const remote = join(root, "remote.git");
@@ -45,8 +48,7 @@ function repo(config: object | null) {
 	execFileSync("git", ["init", "-q", "--bare", "-b", "main", remote]);
 	execFileSync("git", ["clone", "-q", remote, clone], { stdio: "ignore" });
 	git(clone, "switch", "-q", "-c", "main");
-	git(clone, "config", "user.name", "t");
-	git(clone, "config", "user.email", "t@t");
+	appendFileSync(join(clone, ".git", "config"), "[user]\n\tname = t\n\temail = t@t\n");
 	writeFileSync(join(clone, "a.txt"), "one\n");
 	if (config) {
 		mkdirSync(join(clone, ".omp"));
@@ -60,7 +62,18 @@ function repo(config: object | null) {
 	writeFileSync(join(feature, "b.txt"), "feature\n");
 	git(feature, "add", "-A");
 	git(feature, "commit", "-qm", "feature work");
-	return { root, remote, clone, feature, tip: git(feature, "rev-parse", "HEAD") };
+	return { root, tip: git(feature, "rev-parse", "HEAD") };
+}
+
+/** A bare remote, a clone of it on `main`, and a linked worktree on `feature` with one commit. */
+function repo(config: object | null) {
+	const key = JSON.stringify(config);
+	const built = templates.get(key) ?? template(config);
+	templates.set(key, built);
+	const root = mkdtempSync(join(tmpdir(), "land-test-"));
+	dirs.push(root);
+	copyRepos(built.root, root);
+	return { root, remote: join(root, "remote.git"), clone: join(root, "clone"), feature: join(root, "feature"), tip: built.tip };
 }
 
 describe("land", () => {

@@ -71,6 +71,8 @@ interface NewSessionProps {
 	draftKey: string | null;
 	/** Close the New session dialog the draft shows in, which keeps its text; a scheduled start shows on its own page instead. */
 	onClose?: () => void;
+	/** The paired machine the draft opens on, in its first directory there, until another place is picked; `null` or omitted for this computer. */
+	machine?: string | null;
 }
 
 /** What a start takes from the draft: everything but where it runs and the project it joins. */
@@ -120,6 +122,7 @@ export function NewSessionDialog({ target, defaultWorkspace, workspaces, failed,
 			onComplete={(reqId, text, cursor) => send({ t: "complete", reqId, scope: { kind: "new", cwd }, text, cursor })}
 			// A failed start's error is about the directory left behind, which opening the draft again forgets.
 			onPickCwd={next => openNewSession({ ...target, cwd: next })}
+			machine={target.machine}
 			// The start carries the text, which a failure puts back in the draft as the dialog opens again.
 			onStart={(op, on) => {
 				start({ kind: "new", cwd: on?.cwd ?? cwd, machine: on?.machine ?? null, ...op, projectId, stepIds });
@@ -147,7 +150,7 @@ export function NewSessionDialog({ target, defaultWorkspace, workspaces, failed,
  * A skill pinned in the settings shows as a toggle, on until you turn it off for this session.
  * The plain draft shows in the New session dialog; a scheduled start's shows as its page.
  */
-export function NewSession({ cwd, workspaces, failed, connected, completions, onComplete, onPickCwd, onStart, onSchedule, projectId, onDropProject, scheduled, draftKey, onClose }: NewSessionProps) {
+export function NewSession({ cwd, workspaces, failed, connected, completions, onComplete, onPickCwd, onStart, onSchedule, projectId, onDropProject, scheduled, draftKey, onClose, machine = null }: NewSessionProps) {
 	const initial = scheduled?.request ?? failed?.op ?? null;
 	const editorRef = useRef<PromptEditorHandle>(null);
 	const pickFiles = useRef<(accept?: string) => void>(null);
@@ -159,7 +162,7 @@ export function NewSession({ cwd, workspaces, failed, connected, completions, on
 	// Only the New session dialog's own draft outside a project starts on a paired machine: a scheduled start runs here, and a project's steps are this computer's.
 	const choosesMachine = !scheduled && projectId === null;
 	const machines = machinesStore.usePolling(null, choosesMachine).read?.data ?? null;
-	const [there, setThere] = useState<{ machine: string; cwd: string | null } | null>(failed?.op.machine ? { machine: failed.op.machine, cwd: failed.op.cwd } : null);
+	const [there, setThere] = useState<{ machine: string; cwd: string | null } | null>(failed?.op.machine ? { machine: failed.op.machine, cwd: failed.op.cwd } : machine === null ? null : { machine, cwd: null });
 	const thereMachine = there !== null && choosesMachine ? machines?.find(each => each.id === there.machine) : undefined;
 	// A machine removed from Settings, or a list that empties, puts the draft back on this computer.
 	if (there !== null && machines !== null && !thereMachine) setThere(null);
