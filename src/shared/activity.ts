@@ -245,6 +245,8 @@ export const CONTROLS = [
 	{ id: "pull-requests.new", label: "New pull request", area: "Pull requests" },
 	{ id: "pull-requests.new.start", label: "Start the new pull request", area: "Pull requests" },
 	{ id: "pull-requests.merge-ready", label: "Merge ready pull requests", area: "Pull requests" },
+	{ id: "pull-requests.rebase", label: "Rebase one pull request on its base", area: "Pull requests" },
+	{ id: "pull-requests.rebase-behind", label: "Rebase pull requests behind", area: "Pull requests" },
 	{ id: "pull-requests.merge-when-approved", label: "Merge when approved switch", area: "Pull requests" },
 	{ id: "inbox.filter", label: "Inbox filter menu", area: "Inbox" },
 	{ id: "inbox.filter.kind", label: "Inbox filter by type", area: "Inbox" },

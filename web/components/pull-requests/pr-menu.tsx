@@ -107,7 +107,7 @@ export function PullRequestMenuItems({ pr, state, quick, onState, onApprove, mer
 			{quick.actions.map(id => <Described key={id} description={QUICK_ACTIONS[id].description}><MenuItem disabled={quick.pending !== null} onClick={() => quick.onRun(id)}><IconZap />{QUICK_ACTIONS[id].label}</MenuItem></Described>)}
 			{offersRebase && (
 				<Described description="Rebase the branch on its base, run the repository's pre-push checks, and push it with --force-with-lease">
-					<MenuItem disabled={rebasing !== null} onClick={rebase.run}>
+					<MenuItem {...activityControl("pull-requests.rebase")} disabled={rebasing !== null} onClick={rebase.run}>
 						{rebasing ? <Spinner /> : <IconArrowRotateClockwise />}
 						{rebasing ? REBASE_WORDS[rebasing].label : `Rebase on ${rebase.facts.base}`}
 					</MenuItem>

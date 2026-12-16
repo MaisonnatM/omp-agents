@@ -305,7 +305,17 @@ function RebaseBehindButton({ pulls }: { pulls: PullRequests }) {
 	const label = rebasing ? "Rebasing…" : armed ? `Confirm rebase of ${count}?` : `Rebase ${count} behind`;
 	return (
 		<Tooltip content="Rebase each of your pull requests behind its base, and the ones stacked on them, bottom first: each runs the repository's pre-push checks and pushes with --force-with-lease" forceOpen={armed ? false : undefined}>
-			<Button ref={button} size="compact" variant="outline" leadingIcon={rebasing ? Spinner : IconArrowRotateClockwise} disabled={rebasing} aria-busy={rebasing} aria-label={label} {...confirm.props("rebase", pulls.onRebaseBehind)}>
+			<Button
+				ref={button}
+				size="compact"
+				variant="outline"
+				leadingIcon={rebasing ? Spinner : IconArrowRotateClockwise}
+				disabled={rebasing}
+				aria-busy={rebasing}
+				aria-label={label}
+				{...activityControl("pull-requests.rebase-behind")}
+				{...confirm.props("rebase", pulls.onRebaseBehind)}
+			>
 				{label}
 			</Button>
 		</Tooltip>
