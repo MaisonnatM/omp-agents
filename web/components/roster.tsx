@@ -234,15 +234,25 @@ interface MachineFolderProps {
 }
 
 /**
- * A paired machine in the roster: its name over its sessions, which open here through this computer.
+ * A paired machine in the roster: its name over its sessions, which open here through this computer, and on hover New
+ * session, which starts one there.
  * Folded, its label shows the most urgent status of its sessions; offline, an amber badge and how long since they were last heard.
  */
 function MachineFolder({ group: { machine, hosts, needsUpdate }, open, layout, onOpenChange }: MachineFolderProps) {
 	useMinute();
+	const { openNewSession } = useDashboardActions();
 	const { waiting, rollup } = groupAttention(hosts);
 	const lastSeenAt = machine.lastSeenAt === null ? null : Date.parse(machine.lastSeenAt);
+	// A session starts there only while the machine answers on this build.
+	const newSession = lastSeenAt === null && !needsUpdate && (
+		<SidebarGroupActions className="top-0 flex h-7 items-center opacity-0 group-hover/machine:opacity-100 focus-within:opacity-100">
+			<SidebarGroupAction aria-label={`New session on ${machine.name}`} onClick={() => openNewSession({ machine: machine.id })}>
+				<IconPlusSmall />
+			</SidebarGroupAction>
+		</SidebarGroupActions>
+	);
 	return (
-		<SidebarGroup className="py-0" collapsible open={open} onOpenChange={onOpenChange}>
+		<SidebarGroup className="group/machine py-0" collapsible open={open} onOpenChange={onOpenChange} headerActions={newSession || undefined}>
 			<SidebarGroupLabel icon={IconImac} className="h-7 text-[13px] text-foreground/85 hover:text-foreground">
 				<span className="min-w-0 truncate">{machine.name}</span>
 				{lastSeenAt !== null && (

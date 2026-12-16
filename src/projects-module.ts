@@ -24,8 +24,13 @@ export const PROJECTS_MODULE: StoredModule<"projects", ProjectList, ProjectChang
 		},
 		inbox: (state, apply, options) => new ProjectsInbox(PROJECTS_INBOX, state, apply, options),
 	},
-	/** `POST /api/projects/pilot`, with `{ projectId }`, starts a new Pilot session for that project, or, with a `sessionId` too, makes that session of the project its Pilot, and answers `PilotStart`. */
-	routes: ({ write }, core) => ({
+	/**
+	 * `GET /api/projects` answers the project list, plans included, which another computer's dashboard paired with this
+	 * one reads through its device key; `POST /api/projects/pilot`, with `{ projectId }`, starts a new Pilot session for
+	 * that project, or, with a `sessionId` too, makes that session of the project its Pilot, and answers `PilotStart`.
+	 */
+	routes: ({ get, write }, core) => ({
+		"/api/projects": { GET: get(() => Response.json(core.value("projects"))) },
 		"/api/projects/pilot": {
 			POST: write(
 				body => {

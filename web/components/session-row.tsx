@@ -147,7 +147,8 @@ interface RowMenuProps {
 	/** The session shows in a pane. */
 	onScreen: boolean;
 	pinned: boolean;
-	onTogglePin: (sessionId: string) => void;
+	/** `null` on a paired machine's session, whose menu has no Pin. */
+	onTogglePin: ((sessionId: string) => void) | null;
 	/** The row's `SidebarMenuButton`. */
 	children: ReactElement;
 }
@@ -160,6 +161,8 @@ function RowMenuItems({ entry, onScreen, pinned, onTogglePin }: Omit<RowMenuProp
 	const { open, send, start, end, workspaceSettings } = useDashboardActions();
 	const { starts: { resume }, ending } = useDashboardStatus();
 	const confirm = useInlineConfirm(entry.kind === "live" ? `end:${entry.host.instanceId}` : "end");
+	// A paired machine's directories and projects are its own, so its session offers neither this computer's workspace settings nor its projects.
+	const remote = entry.kind === "live" && entry.host.machine !== null;
 	const actions = sessionActions(entry, {
 		onScreen,
 		pinned,
@@ -170,7 +173,7 @@ function RowMenuItems({ entry, onScreen, pinned, onTogglePin }: Omit<RowMenuProp
 		resume: sessionId => start({ kind: "resume", sessionId }),
 		moveToPast: sessionId => send({ t: "move-to-past", sessionId }),
 		end,
-		workspaceSettings: workspaceSettings(workspaceCwd(entry.kind === "live" ? entry.host : entry.session)),
+		workspaceSettings: remote ? null : workspaceSettings(workspaceCwd(entry.kind === "live" ? entry.host : entry.session)),
 	});
 	return (
 		<>
@@ -182,7 +185,7 @@ function RowMenuItems({ entry, onScreen, pinned, onTogglePin }: Omit<RowMenuProp
 					))}
 				</Fragment>
 			))}
-			<ProjectItems sessionId={entry.kind === "live" ? entry.host.sessionId : entry.session.sessionId} />
+			{!remote && <ProjectItems sessionId={entry.kind === "live" ? entry.host.sessionId : entry.session.sessionId} />}
 		</>
 	);
 }
@@ -418,13 +421,16 @@ export const HostRow = memo(function HostRow({ session: host, pinned, placement,
 	);
 });
 
-/** A paired machine's session: its dot, label, and age, opening its conversation, which this computer relays; no menu, since pinning and the rest are that machine's. */
+/**
+ * A paired machine's session: its dot, label, and age, opening its conversation, which this computer relays; its menu
+ * offers what reaches that machine, Archive session included, but no Pin, workspace settings, or project, which are this computer's.
+ */
 export const RemoteHostRow = memo(function RemoteHostRow({ host, placement }: { host: RosterHost; placement: RowPlacement }) {
 	const { open: onOpen } = useDashboardActions();
 	const { view, label, status, when, details } = useHostFacts(host);
 	return (
-		<SidebarMenuItem>
-			<SessionButton view={view} label={label} details={details} badge={null} facts={null} when={when} dot={<StatusDot status={status} />} placement={placement} onOpen={onOpen} />
-		</SidebarMenuItem>
+		<RowMenu entry={{ kind: "live", host }} onScreen={placement !== "hidden"} pinned={false} onTogglePin={null}>
+			<SessionButton view={view} label={label} details={details} badge={null} facts={null} when={when} dot={<HostStatus host={host} status={status} />} placement={placement} onOpen={onOpen} />
+		</RowMenu>
 	);
 });

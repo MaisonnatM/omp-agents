@@ -136,11 +136,11 @@ interface InboxActionsProps {
 	menu?: boolean;
 }
 
-/** `item`'s actions: **Archive session** on this computer's session, none on a paired machine's, which archives on its own page; **Clear** on a program; on a pull request, its move's quick action, **Approve**, **Merge**, and with `menu` every quick action that applies. */
+/** `item`'s actions: **Archive session** on a session, a paired machine's included unless it is offline; **Clear** on a program; on a pull request, its move's quick action, **Approve**, **Merge**, and with `menu` every quick action that applies. */
 export function InboxActions({ item, onArchive, onClear, menu = false }: InboxActionsProps) {
 	switch (item.kind) {
 		case "session":
-			return item.host.machine ? null : <ArchiveButton host={item.host} onArchive={onArchive} />;
+			return item.host.machine?.lastSeenAt ? null : <ArchiveButton host={item.host} onArchive={onArchive} />;
 		case "program":
 			return <ClearButton id={item.record.id} onClear={onClear} />;
 		case "pull-request":

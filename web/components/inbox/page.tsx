@@ -148,7 +148,7 @@ export function InboxPage({ inbox: { items: waiting, withSnoozed: snoozedToo, ma
 	const done = (item: InboxItem): void =>
 		settle(item, () => {
 			// A finished turn is read for good, so it leaves the panes' unread marks too; anything else is hidden until it waits on something else.
-			if (item.kind === "session" && item.wait.kind === "turn" && item.host.machine === null) send({ t: "read", instanceId: item.host.instanceId });
+			if (item.kind === "session" && item.wait.kind === "turn" && !item.host.machine?.lastSeenAt) send({ t: "read", instanceId: item.host.instanceId });
 			setMarks(prev => withDone(prev, item.key));
 		});
 	const snooze = (item: InboxItem): void => settle(item, () => setMarks(prev => withSnoozed(prev, item.key, Date.now())));
