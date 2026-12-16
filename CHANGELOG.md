@@ -5,6 +5,20 @@ The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-12-16
 - Ship no longer asks you to rerun the tests before opening or readying a pull request when the edits since they last passed changed nothing, such as saving a file as it was or undoing a change.
+- The rail of turn lines on a conversation's left edge is gone; ⌃⌥↑ and ⌃⌥↓ still step between turns, and the chat history still jumps to a prompt.
+- Keep rebased now rebases only your pull requests that are approved with passing checks, and the ones stacked on them, and tries a conflicting one once so its **Keep rebased stopped** notification tells you. Before, it force-pushed every pull request each time its base moved, and each push paid for another Bugbot and approval review that changed nothing.
+- Suggestions and Further ideas are back in one column: Further sits under the suggestions, each under its heading.
+- Opening a project now opens its conversation, its Pilot session or else its first session, with the project's name, goal, plan, sessions, decisions, and log in a Project tab of the right sidebar. Every session in a project shows that tab.
+- The Projects list page is gone: open a project from the sidebar, and make one from a Workspace's right-click menu or the New project command. Paired machines' projects no longer show in a table.
+- The Project tab is laid out like the Pull requests tab: the Workspace, New session, and a menu holding Notify when done, Archive, and Delete sit on one line above the name and goal, and Plan, Sessions, Decisions, and Activity each get their own tab with a count.
+- Long sessions open up to eight times faster: a conversation now shows only its latest screen of messages and adds older ones as you scroll up, jump to a turn, or search with Cmd+F.
+- The Daily harness loop now tells your clicks apart from the requests one click sends, so a button that rebases ten pull requests counts as one use, and it no longer proposes removing something an agent still uses for you.
+- The Daily harness loop reads its sources more reliably: it dates the ship trace correctly, counts each failed merge once, and estimates how often a guard refuses wrongly from a sample of ten instead of opening every session.
+- Ship now tells the agent to list the test files a change touches in its plan, and to resolve each review thread a bot started once its fix is pushed, so the ready gate refuses less often.
+- Fixed: a merge that GitHub answers with a passing server error now tries once more a few seconds later instead of failing.
+- Settings › Activity now counts the Pull requests page's Rebase N behind button and a single pull request's Rebase on main apart, so a run that rebases many pull requests no longer reads as many rebases by hand.
+- The screenshot check before a pull request goes live no longer stops a branch whose only interface-folder changes are tests or mock data; changing a component still asks for a screenshot.
+- The Notifications page now opens on the Unread tab, so a notification leaves the list once you read it and you no longer need Clear all to tidy up. The All tab still shows the read ones.
 - The Daily harness loop now also proposes up to five changes to the dashboard itself, from how you used it: new features, quality-of-life changes, removals of what you stopped using, clearer labels, visual fixes, and speed-ups. It replaces the Feature ideas routine. New features and removals always ask you first; the others can be applied on their own once five of them in a row were never undone.
 - The Weekly blameless retro is now the Daily harness loop, on weekdays at 17:00. It finds what went wrong since its last run and proposes one fix per cause, as before, but now applies some fixes itself and lands them.
 - What the Daily harness loop may apply alone depends on its track record: each kind of fix starts either asking you first or applying and telling you, climbs after five fixes nobody undid in a week, drops a step when you undo one, and stops entirely after two undone fixes in a week until you reply unfreeze.
@@ -181,19 +195,3 @@ The dashboard shows the same lines in Settings › What's new.
 - Behind the scenes: two choices kept only in agent memory, keeping the code-quality reviewer on Fable and running chained tool calls in one script, are now written down as decision records.
 - Shipping a pull request no longer stalls on Cursor Bugbot: the ready step now waits up to fifteen minutes for Bugbot to finish reviewing instead of turning the session back to retry.
 - Suggested prompts under a reply now sit in their own bordered boxes, in larger text, with a gap between them, and no longer reach up over the end of the reply. Hovering one shows its full text in a tooltip only when the prompt is cut off.
-
-## 2026-12-08
-
-- Fixed: a session now notices an account you connect while it runs, so it no longer fails with "Usage preflight blocked" when your other accounts are used up.
-- When you ask a session to put a landing first, it now jumps ahead of the other landings waiting in line in that repository on this computer; the landing already running still finishes first.
-- In the Browser's Studio, each frame now has a menu with Rename and Delete; double-click a frame to rename it too. A deleted frame can be brought back with Undo for a few seconds.
-- Notices in the Studio now show over the page being compared, so they no longer cover Capture or Send to session.
-- Fixed: while comparing a take with the original in the Studio, the Original label and the take's name now sit above the page, so they no longer hide its menu or logo.
-- Fixed: takes in the Browser's Studio no longer all show the page's own title under the filmstrip; a take that only repeats it is named after its direction, such as Calm table or Order cards.
-- The Studio has a new Nitpick button on a take: the session reviews the take and lists small fixes in a new Nitpicks tab, where you preview each one before and after, accept it into the take, dismiss it, or undo it, with Accept all and Undo all. A fix the take no longer fits shows as Outdated.
-- The Studio has a new Point button: click one element of a take, type a change, and the session writes a new take that changes only that element; the element stays outlined on the take until you send the change.
-- In a repository whose landings wait in line, a landing that cannot succeed now finds out before it waits: a branch that conflicts with main, has nothing new, or changes screens no screenshot saw is turned back in seconds instead of after the queue.
-- The Browser has a new Studio button: capture a page of your app, ask for five takes or one improved take on it, flip through them under the page with the arrow keys, hold O to see the original, keep one with Enter, and send it to the session to build.
-- The Studio now learns your app's style: each page you capture and each take you keep add their colors, corner radius, fonts and icons to a Style tab beside Ask, and every take request follows it. Edit the guide there; your edits stay, and a value you delete does not come back.
-- Behind the scenes: tests check that the style guide keeps your edits, reads a page's styles and a kept take's styles, and is added to every take request.
-- A session that claimed a step of a project's plan can no longer end itself before it ticks that step: it is told to tick the step once its work has landed, or to release it if the work is abandoned, so the Pilot no longer hears that a step is free again from a session that only forgot to tick it. Ending a session from the dashboard is unchanged.

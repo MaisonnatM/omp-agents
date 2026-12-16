@@ -18,7 +18,7 @@ import { hashForView } from "../routing";
 import { shortcutLabels, useShortcuts } from "../shortcuts";
 import type { OutlineTurn } from "../transcript-view";
 import { PaneFocused } from "./find-bar";
-import { messageIn, scrollToMessage, viewportOf } from "./transcript-minimap";
+import { messageIn, scrollToMessage, useMessageJump, viewportOf } from "./turn-jump";
 
 /** Whether a view's chat history is open, by the view's hash. */
 const opened = keyedStore<boolean>(false);
@@ -77,6 +77,7 @@ const optionId = (view: View, turnId: string): string => `prompt-history-${hashF
 
 function Panel({ view, turns }: { view: View; turns: readonly OutlineTurn[] }) {
 	const reduceMotion = useReducedMotion() ?? false;
+	const reach = useMessageJump();
 	const shape = useShape();
 	const column = useRef<HTMLOListElement>(null);
 	const input = useRef<HTMLInputElement>(null);
@@ -119,11 +120,12 @@ function Panel({ view, turns }: { view: View; turns: readonly OutlineTurn[] }) {
 	useEffect(() => () => opened.set(hashForView(view), false), [view]);
 	const pick = (id: string) => {
 		const viewport = viewportOf(column.current);
-		const message = viewport && messageIn(viewport, id);
 		close(true);
-		if (!viewport || !message) return;
-		scrollToMessage(viewport, message, reduceMotion);
-		flash(message);
+		if (!viewport) return;
+		reach(viewport, id, (message, scroll) => {
+			if (scroll) scrollToMessage(viewport, message, reduceMotion);
+			flash(message);
+		});
 	};
 	const onPanelKeyDown = (event: KeyboardEvent<HTMLElement>) => {
 		if (event.key !== "Escape" || event.nativeEvent.isComposing) return;

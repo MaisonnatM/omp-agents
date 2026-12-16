@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import type { ArtifactSave, Sha256 } from "../src/shared/artifacts";
 import type { Item } from "../src/shared/transcript";
-import { type Block, nextSuggestions, resendOf, type TranscriptModel, transcriptModel, withEditedPrompt } from "./transcript-view";
+import { type Block, nextSuggestions, resendOf, TAIL_BLOCKS, type TranscriptModel, transcriptModel, windowStart, withEditedPrompt } from "./transcript-view";
 
 const blocksOf = (items: Item[]): readonly Block[] => transcriptModel(items, false).blocks;
 const ids = (blocks: readonly Block[]): string[] => blocks.map(block => (block.kind === "activity" ? block.id : block.item.id));
@@ -88,6 +88,32 @@ describe("transcript rendering", () => {
 		}
 		expect(ids(withEditedPrompt(replaced, { ...edit, submitted: null }))).toEqual(["u", "old", "new"]);
 		expect(ids(withEditedPrompt(blocksOf([replacement, user]), edit))).toEqual(["new", "old", "u"]);
+	});
+});
+
+describe("windowStart", () => {
+	const say = (id: string): Item => ({ id, kind: "assistant", text: id, streaming: false, entryId: null, suggestions: [] });
+	const tool = (id: string): Item => ({ id, kind: "tool", name: "bash", summary: "ls", status: "ok" });
+	const prompt = (id: string): Item => ({ id, kind: "user", text: id, skill: null, from: null, entryId: `e-${id}` });
+	const long = blocksOf(Array.from({ length: TAIL_BLOCKS + 30 }, (_, at) => (at % 2 === 0 ? prompt(`p${at}`) : say(`a${at}`))));
+
+	test("a transcript opens on its latest blocks", () => {
+		expect(windowStart(long, null)).toBe(30);
+		expect(windowStart(blocksOf([prompt("p"), say("a")]), null)).toBe(0);
+	});
+
+	test("an older message the reader reached stays the first mounted block as new blocks arrive", () => {
+		const grown = blocksOf([...long.map(block => (block.kind === "item" ? block.item : block.entries[0]!)), say("new")]);
+		expect(windowStart(grown, "p10")).toBe(10);
+	});
+
+	test("a message inside a group of tool calls mounts from that group", () => {
+		const blocks = blocksOf([prompt("p"), tool("t1"), tool("t2"), say("a")]);
+		expect(windowStart(blocks, "t2")).toBe(0);
+	});
+
+	test("a message gone from the transcript falls back to the latest blocks", () => {
+		expect(windowStart(long, "missing")).toBe(30);
 	});
 });
 

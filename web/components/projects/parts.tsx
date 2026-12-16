@@ -1,4 +1,4 @@
-/** The pieces a project's cards share: the card, its empty note, the add field at its foot, a line's hover actions, a status badge, and a session's link. */
+/** The pieces a project's sub-tabs share: the panel, its empty note, the add field at its foot, a line's hover actions, a status badge, and a session's link. */
 import { IconTrashCan } from "central-icons";
 import { type ComponentType, type ReactNode, useState } from "react";
 import { collapseSpaces } from "../../../src/shared/collapse-spaces";
@@ -16,14 +16,11 @@ export const PROJECT_UNDO = "project-undo";
 /** Sends a change to the open project; the page shows it before the server answers. */
 export type OnProjectChange = (change: ProjectChange) => void;
 
-export function Card({ title, meta, action, children }: { title: string; meta?: string; action?: ReactNode; children: ReactNode }) {
+/** A sub-tab's content, named by its tab, with an optional toolbar line above it. */
+export function Panel({ title, action, children }: { title: string; action?: ReactNode; children: ReactNode }) {
 	return (
-		<section aria-label={title} className="flex min-w-0 flex-col rounded-xl border border-border bg-background">
-			<div className="flex h-12 items-center gap-2 border-b border-border px-4">
-				<h3 className="text-sm font-medium">{title}</h3>
-				{meta && <span className="text-xs text-muted-foreground tabular-nums">{meta}</span>}
-				{action && <div className="ml-auto flex items-center">{action}</div>}
-			</div>
+		<section aria-label={title} className="flex min-w-0 flex-col">
+			{action && <div className="flex h-11 items-center px-2">{action}</div>}
 			{children}
 		</section>
 	);

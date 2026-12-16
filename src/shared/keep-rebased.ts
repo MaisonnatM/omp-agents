@@ -73,7 +73,7 @@ function stopsAfterRead(stops: Record<string, RebaseStop>, list: PullRequestList
 	const kept = Object.entries(stops).filter(([key, stop]) => {
 		if (!answered.has(repoKey(stop))) return true;
 		const pr = listed.get(key);
-		return pr !== undefined && rebaseApplies(pr) && stillStopped(stop, pr);
+		return pr !== undefined && (conflicting(pr) || rebaseApplies(pr)) && stillStopped(stop, pr);
 	});
 	return kept.length === Object.keys(stops).length ? stops : Object.fromEntries(kept);
 }
@@ -113,9 +113,19 @@ export interface KeepRebasedRun {
 	base: string;
 }
 
+/** Whether `pr` is yours, not merged, and GitHub says it conflicts with its base: its rebase stops before any push. */
+const conflicting = (pr: PullRequestSummary): boolean => pr.role === "author" && pr.state !== "merged" && pr.conflicts;
+
+/**
+ * Whether **Keep rebased** starts from `pr`: it conflicts, so the rebase stops and tells you without a push, or a rebase
+ * applies to it, it is approved, and its checks pass. Each push makes every review bot review the pull request again, so
+ * it waits until the pull request is ready to merge.
+ */
+const readyBehind = (pr: PullRequestSummary): boolean => conflicting(pr) || (rebaseApplies(pr) && pr.review === "approved" && pr.checks === "passing");
+
 /**
  * What **Keep rebased** rebases after a read of `list`, in order: in each repository with it on and a workspace, every
- * pull request a rebase applies to, as **Rebase N behind** chooses them, bottom of each stack first. It leaves out one
+ * pull request {@link readyBehind} picks and each behind one stacked on it, bottom of each stack first. It leaves out one
  * whose last rebase stopped on the commits it has now, one whose commits the read did not give, and every one stacked
  * above a pull request it leaves out.
  */
@@ -125,8 +135,8 @@ export function keepRebasedRuns(list: PullRequestList, { repos, stops }: KeepReb
 		const cwd = repo.cwds[0];
 		if (!("pullRequests" in repo) || cwd === undefined || !on.has(repoKey(repo))) return [];
 		const held = new Set<string>();
-		return rebaseOrder(repo.pullRequests)
-			.filter(rebaseApplies)
+		return rebaseOrder(repo.pullRequests, readyBehind)
+			.filter(pr => conflicting(pr) || rebaseApplies(pr))
 			.flatMap(pr => {
 				const { headOid: head, baseOid: base } = pr;
 				const stop = stops[prKey(pr)];

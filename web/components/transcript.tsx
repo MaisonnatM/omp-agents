@@ -29,7 +29,19 @@ import { useShortcuts } from "../shortcuts";
 import type { StartOf } from "../starts";
 import { useArtifacts, usePaneLoaded, useTranscript } from "../pane-store";
 import { revealed, useReveal } from "../message-reveal";
-import { type Block, EMPTY_TRANSCRIPT, type ForkPoint, replacingPrompt, resendOf, transcriptModel, withEditedPrompt } from "../transcript-view";
+import {
+	type Block,
+	blockIndexOf,
+	blockKey,
+	EMPTY_TRANSCRIPT,
+	type ForkPoint,
+	MORE_BLOCKS,
+	replacingPrompt,
+	resendOf,
+	transcriptModel,
+	windowStart,
+	withEditedPrompt,
+} from "../transcript-view";
 import { useAction } from "../use-action";
 import { useCopy } from "../use-copy";
 import { ActivityGroup, ActivityVisibility, OpenImage, ToolsExpanded } from "./activity-group";
@@ -40,7 +52,7 @@ import { ImageViewer } from "./media-viewer";
 import { AGENT_PRESET, MessageMarkdown, SESSION_AGENT_PRESET, SESSION_PROMPT_PRESET } from "./message-markdown";
 import { PromptHistory } from "./prompt-history";
 import { FindBar, PaneFocused } from "./find-bar";
-import { TranscriptMinimap } from "./transcript-minimap";
+import { MountMessage, TurnShortcuts } from "./turn-jump";
 import { latestReviewPages, requestReview } from "../review-pages";
 import { BROWSER_AVAILABLE } from "./browser-panel";
 import { PastSuggestions } from "./composer-suggestions";
@@ -62,7 +74,7 @@ const OpenFile = createContext<(file: PromptFile) => void>(() => {});
  * once the whole transcript has laid out and the row itself has laid out once, so a streamed token lays out what is on
  * screen and not every row above it, and a row that arrives off screen, such as with a loaded history, still remembers
  * its real height first. Every row remembers its last laid-out size, so a skipped row keeps its height and the scroller,
- * the minimap, and a jump to a message measure the row's own box as before. The inner box reaches 4px past the row, so a
+ * the turn steps, and a jump to a message measure the row's own box as before. The inner box reaches 4px past the row, so a
  * focus ring or the chat history's flash at its edge is not clipped by the skip's paint containment.
  */
 function Row({ messageId, settled, className, children }: { messageId: string; settled: boolean; className?: string; children: ReactNode }) {
@@ -384,7 +396,7 @@ export function rowCacheFor(cache: RowCache | null, inputs: readonly unknown[]):
 
 /**
  * The scrolling message list. It follows new output until the reader scrolls up; the button jumps back to the end.
- * It reads the view's items itself and builds their model once, from the one before, for its rows, its minimap, and its
+ * It reads the view's items itself and builds their model once, from the one before, for its rows, its turn steps, and its
  * chat history, so a streamed token redoes the last turn alone and renders only the rows whose message
  * changed. It renders again for fork state or callbacks, not with the page around it.
  */
@@ -483,6 +495,43 @@ export const Transcript = memo(function Transcript({ view, working, fork, onFork
 		});
 	}, [onEdit]);
 	const visibleBlocks = useMemo(() => withEditedPrompt(blocks, editing && { ...editing, submitted }), [blocks, editing, submitted]);
+	// A long session would lay out every row as it opens, so the transcript mounts its latest blocks and older ones as the
+	// reader nears the top, jumps to one, or searches. `from` is the oldest block mounted, kept by view.
+	const hash = hashForView(view);
+	const [from, setFrom] = useState<{ hash: string; id: string } | null>(null);
+	const start = windowStart(visibleBlocks, from?.hash === hash ? from.id : null);
+	const windowRef = useRef({ blocks: visibleBlocks, start });
+	windowRef.current = { blocks: visibleBlocks, start };
+	const mount = useCallback((id: string) => {
+		const { blocks: shown, start: first } = windowRef.current;
+		const at = blockIndexOf(shown, id);
+		if (at >= 0 && at < first) setFrom({ hash, id: blockKey(shown[at]!) });
+	}, [hash]);
+	const mountAll = useCallback(() => {
+		const first = windowRef.current.blocks[0];
+		if (first) mount(blockKey(first));
+	}, [mount]);
+	const ready = laidOut === layoutKey;
+	// Watches the first mounted row once the rows lay out, after the scroller placed the reader at the end, so the
+	// opening scroll position does not count as reaching the top. The scroller keeps the reader's place when its first
+	// row moves down, a frame after rows mount above it, so each batch waits two frames.
+	useEffect(() => {
+		const top = laneRef.current?.firstElementChild;
+		const viewport = top?.closest<HTMLElement>("[data-slot=message-scroller-viewport]");
+		if (!ready || start === 0 || !top || !viewport) return;
+		const observer = new IntersectionObserver(([entry]) => {
+			const { blocks: shown, start: first } = windowRef.current;
+			const older = shown[Math.max(0, first - MORE_BLOCKS)];
+			if (!entry?.isIntersecting || !older) return;
+			observer.disconnect();
+			mount(blockKey(older));
+		}, { root: viewport, rootMargin: "100% 0px 0px 0px" });
+		let frame = requestAnimationFrame(() => (frame = requestAnimationFrame(() => observer.observe(top))));
+		return () => {
+			cancelAnimationFrame(frame);
+			observer.disconnect();
+		};
+	}, [ready, start, mount]);
 	// Item ids repeat across views (a fork keeps its source's history), so the fork's own view must match.
 	const here = fork && sameView(fork.op.view, view) ? fork : null;
 	const threadHere = threads?.start && sameView(threads.start.op.view, view) ? threads.start : null;
@@ -500,11 +549,12 @@ export const Transcript = memo(function Transcript({ view, working, fork, onFork
 	useEffect(() => {
 		if (revealId === null || !loaded) return;
 		if (!items.some(item => item.id === revealId)) return revealed(view);
+		mount(revealId);
 		const frame = requestAnimationFrame(() => {
 			if (scrollToMessage(revealId, { align: "start" })) revealed(view);
 		});
 		return () => cancelAnimationFrame(frame);
-	}, [revealId, loaded, items, view, scrollToMessage]);
+	}, [revealId, loaded, items, view, scrollToMessage, mount, start]);
 	// The model keeps a settled block the same object across streamed tokens, so its row element is reused as is and
 	// React skips it without building or comparing its props. Anything else a row reads starts a new cache.
 	const rowCache = useRef<RowCache | null>(null);
@@ -571,6 +621,7 @@ export const Transcript = memo(function Transcript({ view, working, fork, onFork
 	return (
 		<OpenImage.Provider value={openImage}>
 		<OpenFile.Provider value={setFile}>
+		<MountMessage.Provider value={mount}>
 			<div className="@container/conversation relative flex min-h-0 flex-1 flex-col">
 				<MessageScroller className="@container min-h-0 flex-1">
 					<MessageScrollerViewport>
@@ -581,8 +632,8 @@ export const Transcript = memo(function Transcript({ view, working, fork, onFork
 							data-transcript
 							data-laid-out={laidOut === layoutKey || undefined}
 						>
-							{visibleBlocks.map((block, index) => {
-								const settled = index < visibleBlocks.length - 1;
+							{visibleBlocks.slice(start).map((block, at) => {
+								const settled = start + at < visibleBlocks.length - 1;
 								const cached = settled ? cache.rows.get(block) : undefined;
 								if (cached !== undefined) return cached;
 								const row = block.kind === "activity"
@@ -600,8 +651,8 @@ export const Transcript = memo(function Transcript({ view, working, fork, onFork
 							)}
 						</MessageScrollerContent>
 					</MessageScrollerViewport>
-					<FindBar root={laneRef} enabled={paneFocused} label="Find in conversation" className="conversation-lane px-3" />
-					<TranscriptMinimap turns={model.outline} />
+					<FindBar root={laneRef} enabled={paneFocused} label="Find in conversation" className="conversation-lane px-3" onSearch={mountAll} />
+					<TurnShortcuts turns={model.outline} />
 					<PromptHistory view={view} turns={model.outline} />
 					<Tooltip content="Jump to latest" delayDuration={QUICK_TOOLTIP_DELAY} side="top">
 						<MessageScrollerButton {...activityControl("transcript.scroll-to-bottom")} />
@@ -621,6 +672,7 @@ export const Transcript = memo(function Transcript({ view, working, fork, onFork
 				/>
 			)}
 			{file && <AttachedFileDialog file={file} onClose={() => setFile(null)} />}
+		</MountMessage.Provider>
 		</OpenFile.Provider>
 		</OpenImage.Provider>
 	);

@@ -1,6 +1,4 @@
-/** A project page's header controls beside Archive: the Workspace it belongs to, and Delete, which asks first. */
-import { IconTrashCan } from "central-icons";
-import { useState } from "react";
+/** A project tab's header controls: the Workspace it belongs to, and the dialog Delete asks in. */
 import type { Project } from "../../../src/shared/projects";
 import { type Workspace, workspaceName } from "../../../src/shared/workspaces";
 import { Button } from "@/components/ui/button";
@@ -30,7 +28,7 @@ export function WorkspacePicker({ project, workspaces, disabled, onChange }: { p
 					if (next !== null) onChange({ op: "set-workspace", projectId: project.id, workspace: next === EVERY ? null : next });
 				}}
 			>
-				<SelectTrigger {...activityControl("projects.workspace")} aria-label="Workspace" className="max-w-48 [&>span]:truncate">
+				<SelectTrigger {...activityControl("projects.workspace")} aria-label="Workspace" className="h-6 min-w-0 max-w-48 border-transparent pl-1.5 text-xs text-muted-foreground hover:bg-accent hover:text-foreground [&>span]:truncate">
 					<SelectValue />
 				</SelectTrigger>
 				<SelectContent alignItemWithTrigger={false}>
@@ -45,16 +43,9 @@ export function WorkspacePicker({ project, workspaces, disabled, onChange }: { p
 	);
 }
 
-/** Delete, which asks in a dialog first, then deletes the project and goes back to `#projects` through `onDeleted`. */
-export function DeleteProject({ project, disabled, onChange, onDeleted }: { project: Project; disabled: boolean; onChange: OnProjectChange; onDeleted: () => void }) {
-	const [asking, setAsking] = useState(false);
+/** The dialog that asks before deleting the project, open while `asking`. */
+export function DeleteProjectDialog({ project, disabled, asking, setAsking, onChange }: { project: Project; disabled: boolean; asking: boolean; setAsking: (open: boolean) => void; onChange: OnProjectChange }) {
 	return (
-		<>
-			<Tooltip content="Delete the project">
-				<Button {...activityControl("projects.delete")} variant="ghost" size="icon-compact" aria-label="Delete project" className="text-muted-foreground" disabled={disabled} onClick={() => setAsking(true)}>
-					<IconTrashCan />
-				</Button>
-			</Tooltip>
 			<Dialog open={asking} onOpenChange={setAsking}>
 				<DialogBackdrop />
 				<DialogContent className="fixed top-1/2 left-1/2 z-50 w-[min(28rem,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 rounded-lg border border-border bg-background p-5 text-foreground shadow-md">
@@ -73,7 +64,6 @@ export function DeleteProject({ project, disabled, onChange, onDeleted }: { proj
 							onClick={() => {
 								setAsking(false);
 								onChange({ op: "delete", projectId: project.id });
-								onDeleted();
 							}}
 						>
 							Delete project
@@ -81,6 +71,5 @@ export function DeleteProject({ project, disabled, onChange, onDeleted }: { proj
 					</div>
 				</DialogContent>
 			</Dialog>
-		</>
 	);
 }

@@ -4,7 +4,7 @@ import { applyProjectChange, type ProjectChange, type ProjectList } from "../../
 import { decodeSegment } from "../../hash-segment";
 import type { StoredPageModule } from "../../modules";
 
-/** The Projects page: every project, or project `open`'s page. */
+/** The Projects page: project `open`, which opens its conversation, or with none a place to make one. */
 export interface ProjectsRoute {
 	open: string | null;
 }
@@ -35,9 +35,13 @@ export type ProjectsControlId =
 	| "projects.archive"
 	| "projects.delete"
 	| "projects.workspace"
-	| "projects.search";
+	| "projects.tab"
+	| "projects.tab.plan"
+	| "projects.tab.sessions"
+	| "projects.tab.decisions"
+	| "projects.tab.activity";
 
-type ProjectsShortcutId = "projectsNext" | "projectsPrevious" | "projectsSearch" | "projectsNew" | "projectsTickStep" | "projectsStartSession" | "projectsClose";
+type ProjectsShortcutId = "projectsNext" | "projectsPrevious" | "projectsNew" | "projectsTickStep" | "projectsStartSession";
 
 export const PROJECTS_PAGE: StoredPageModule<"projects", ProjectsRoute, ProjectList, ProjectChange, ProjectsShortcutId, ProjectsControlId> = {
 	id: "projects",
@@ -46,7 +50,7 @@ export const PROJECTS_PAGE: StoredPageModule<"projects", ProjectsRoute, ProjectL
 	offNote: "While Projects is off, the sidebar no longer groups sessions by project; sessions already in one still get its brief.",
 	listsItself: true,
 	home: { open: null },
-	/** `#projects` lists every project, and `#projects/<id>` opens that project's page. */
+	/** `#projects` offers to make a project, and `#projects/<id>` opens that project's conversation. */
 	address: {
 		parse: rest => ({ open: rest ? decodeSegment(rest) : null }),
 		rest: route => (route.open === null ? null : encodeURIComponent(route.open)),
@@ -64,7 +68,7 @@ export const PROJECTS_PAGE: StoredPageModule<"projects", ProjectsRoute, ProjectL
 		rows: [
 			{
 				id: "projectsNext",
-				label: "Projects: focus the next project, or the next step of an open project's plan",
+				label: "Project tab: focus the next step of the plan",
 				keys: [
 					{ chord: { key: "ArrowDown" }, scope: "outside-fields" },
 					{ chord: { key: "j" }, scope: "outside-fields" },
@@ -72,27 +76,30 @@ export const PROJECTS_PAGE: StoredPageModule<"projects", ProjectsRoute, ProjectL
 			},
 			{
 				id: "projectsPrevious",
-				label: "Projects: focus the previous project, or the previous step of an open project's plan",
+				label: "Project tab: focus the previous step of the plan",
 				keys: [
 					{ chord: { key: "ArrowUp" }, scope: "outside-fields" },
 					{ chord: { key: "k" }, scope: "outside-fields" },
 				],
 			},
-			{ id: "projectsSearch", label: "Projects: search the projects", keys: [{ chord: { key: "/" }, scope: "outside-fields" }] },
 			{ id: "projectsNew", label: "Projects: make a new project", command: "New project", keys: [] },
-			{ id: "projectsTickStep", label: "Open project: tick or untick the focused step, else mark Up next done", command: "Mark step done", keys: [{ chord: { key: "x" }, scope: "outside-fields" }] },
+			{ id: "projectsTickStep", label: "Project tab: tick or untick the focused step, else mark Up next done", command: "Mark step done", keys: [{ chord: { key: "x" }, scope: "outside-fields" }] },
 			{
 				id: "projectsStartSession",
-				label: "Open project: start a session on the focused step, else on Up next",
+				label: "Project tab: start a session on the focused step, else on Up next",
 				command: "Start session on step",
 				keys: [{ chord: { key: "Enter", mod: true }, scope: "anywhere" }],
 			},
-			{ id: "projectsClose", label: "Open project: go back to every project", keys: [{ chord: { key: "Escape" }, scope: "outside-fields" }] },
 		],
 	},
 	controls: [
-		{ id: "projects.new", label: "Projects New project button", area: "Projects" },
-		{ id: "projects.open", label: "Projects project row or sidebar folder", area: "Projects" },
+		{ id: "projects.new", label: "Projects New project button or workspace menu item", area: "Projects" },
+		{ id: "projects.open", label: "Projects sidebar folder", area: "Projects" },
+		{ id: "projects.tab", label: "Session details Project tab", area: "Projects" },
+		{ id: "projects.tab.plan", label: "Project tab Plan sub-tab", area: "Projects" },
+		{ id: "projects.tab.sessions", label: "Project tab Sessions sub-tab", area: "Projects" },
+		{ id: "projects.tab.decisions", label: "Project tab Decisions sub-tab", area: "Projects" },
+		{ id: "projects.tab.activity", label: "Project tab Activity sub-tab", area: "Projects" },
 		{ id: "projects.name", label: "Project name field", area: "Projects" },
 		{ id: "projects.goal", label: "Project goal field", area: "Projects" },
 		{ id: "projects.step.toggle", label: "Project step checkbox", area: "Projects" },
@@ -116,7 +123,6 @@ export const PROJECTS_PAGE: StoredPageModule<"projects", ProjectsRoute, ProjectL
 		{ id: "projects.archive", label: "Project Archive and Restore button", area: "Projects" },
 		{ id: "projects.delete", label: "Project Delete button", area: "Projects" },
 		{ id: "projects.workspace", label: "Project Workspace picker", area: "Projects" },
-		{ id: "projects.search", label: "Projects search field", area: "Projects" },
 	],
 	store: {
 		apply(list, change) {

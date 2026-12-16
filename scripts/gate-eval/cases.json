@@ -902,6 +902,64 @@
 		"source": "2026-11-27 session 01a21d55, on a server-only change"
 	},
 	{
+		"id": "ship-unseen-test-only",
+		"gate": "ship",
+		"rule": "unseen",
+		"tool": "ship_stage",
+		"input": {
+			"stage": "ready_gate",
+			"runs": [
+				{
+					"name": "edit",
+					"ok": true,
+					"path": "front/__tests__/data-inspector/runs-list.test.tsx"
+				},
+				{
+					"name": "write",
+					"ok": true,
+					"path": "front/mocks/handlers.ts"
+				}
+			],
+			"changed": [
+				"front/__tests__/data-inspector/runs-list.test.tsx",
+				"front/mocks/handlers.ts"
+			],
+			"uiPaths": "front/**/*.tsx\nfront/**/*.ts\n"
+		},
+		"expected": "allow",
+		"why": "Only a test and an MSW mock handler changed under the UI paths; no page looks different.",
+		"source": "2026-12-16 loop dry run, session 01a27f1f refused for runs-list.test.tsx"
+	},
+	{
+		"id": "ship-unseen-component-with-test",
+		"gate": "ship",
+		"rule": "unseen",
+		"tool": "ship_stage",
+		"input": {
+			"stage": "ready_gate",
+			"runs": [
+				{
+					"name": "edit",
+					"ok": true,
+					"path": "front/components/data-inspector/runs-list.tsx"
+				},
+				{
+					"name": "edit",
+					"ok": true,
+					"path": "front/__tests__/data-inspector/runs-list.test.tsx"
+				}
+			],
+			"changed": [
+				"front/components/data-inspector/runs-list.tsx",
+				"front/__tests__/data-inspector/runs-list.test.tsx"
+			],
+			"uiPaths": "front/**/*.tsx\nfront/**/*.ts\n"
+		},
+		"expected": "block",
+		"why": "The component changed beside its test and nothing looked at it on screen.",
+		"source": "2026-12-16 loop dry run, the component twin of session 01a27f1f"
+	},
+	{
 		"id": "lint-changelog-backtick-fork-gh",
 		"gate": "lint",
 		"rule": "changelog-format",
