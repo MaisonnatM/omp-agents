@@ -180,7 +180,7 @@ function DisplayMenu({ pulls, display, onDisplay }: { pulls: PullRequests; displ
 				</>
 			)}
 			title="Repositories"
-			description="Hidden repositories also leave the tab's count, saved in this browser. Keep rebased rebases your pull requests in that repository whenever they fall behind, even with no page open, saved on the server."
+			description="Hidden repositories also leave the tab's count, saved in this browser. Keep rebased rebases your approved pull requests with passing checks in that repository whenever they fall behind, even with no page open, saved on the server."
 			panelClassName="w-96"
 		>
 			<RepositoriesPanel pulls={pulls} />

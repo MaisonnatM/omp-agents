@@ -114,8 +114,14 @@ export interface KeepRebasedRun {
 }
 
 /**
+ * Whether **Keep rebased** starts from `pr`: a rebase applies to it, it is approved, and its checks pass. Each push makes
+ * every review bot review the pull request again, so it waits until the pull request is ready to merge.
+ */
+const readyBehind = (pr: PullRequestSummary): boolean => rebaseApplies(pr) && pr.review === "approved" && pr.checks === "passing";
+
+/**
  * What **Keep rebased** rebases after a read of `list`, in order: in each repository with it on and a workspace, every
- * pull request a rebase applies to, as **Rebase N behind** chooses them, bottom of each stack first. It leaves out one
+ * pull request {@link readyBehind} picks and each behind one stacked on it, bottom of each stack first. It leaves out one
  * whose last rebase stopped on the commits it has now, one whose commits the read did not give, and every one stacked
  * above a pull request it leaves out.
  */
@@ -125,7 +131,7 @@ export function keepRebasedRuns(list: PullRequestList, { repos, stops }: KeepReb
 		const cwd = repo.cwds[0];
 		if (!("pullRequests" in repo) || cwd === undefined || !on.has(repoKey(repo))) return [];
 		const held = new Set<string>();
-		return rebaseOrder(repo.pullRequests)
+		return rebaseOrder(repo.pullRequests, readyBehind)
 			.filter(rebaseApplies)
 			.flatMap(pr => {
 				const { headOid: head, baseOid: base } = pr;

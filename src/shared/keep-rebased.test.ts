@@ -11,7 +11,7 @@ const pr = (number: number, fields: Partial<PullRequestSummary> = {}): PullReque
 	reviewers: [],
 	role: "author",
 	state: "open",
-	review: "review-required",
+	review: "approved",
 	checks: "passing",
 	conflicts: false,
 	additions: 0,
@@ -61,6 +61,15 @@ describe("keepRebasedRuns", () => {
 	test("rebases your behind pull requests in the first workspace, with the commits the read gave", () => {
 		const runs = keepRebasedRuns(list(listed([pr(1), pr(2, { behind: false }), pr(3, { role: "reviewer" }), pr(4, { conflicts: true })], ["/a", "/b"])), on);
 		expect(runs.map(({ pr, cwd, head, base }) => ({ number: pr.number, cwd, head, base }))).toEqual([{ number: 1, cwd: "/a", head: "head-1", base: "main-1" }]);
+	});
+
+	test("waits until a pull request is approved with passing checks", () => {
+		const prs = [pr(1, { review: "review-required" }), pr(2, { review: "changes-requested" }), pr(3, { checks: "failing" }), pr(4, { checks: "pending" }), pr(5, { state: "draft", review: "none" }), pr(6)];
+		expect(numbers(on, prs)).toEqual([6]);
+	});
+
+	test("rebases a behind pull request stacked on a ready one, even before its own review", () => {
+		expect(numbers(on, [pr(2, { stackedOn: "branch-1", base: "branch-1", review: "review-required" }), pr(1), pr(4, { stackedOn: "branch-3", base: "branch-3", review: "review-required" }), pr(3, { checks: "failing" })])).toEqual([1, 2]);
 	});
 
 	test("rebases the bottom of a stack first", () => {
