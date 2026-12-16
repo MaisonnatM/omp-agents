@@ -2,7 +2,7 @@ import { afterAll, describe, expect, test } from "bun:test";
 import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { checkBash, checkEval, checkRead } from "./agent/extensions/bash-guard/rules";
 import { expandLiterals, located } from "./agent/extensions/shell/commands";
@@ -265,7 +265,8 @@ describe("force-pushing main", () => {
 });
 
 describe("omp data", () => {
-	const home = process.env.HOME!;
+	// Written with forward slashes, as in Git Bash, where an unquoted backslash escapes the next character.
+	const home = (process.env.HOME ?? homedir()).replaceAll("\\", "/");
 
 	test("refuses rm of omp sessions, memory, or dashboard data, naming the trash command", () => {
 		for (const [line, cwd, target] of [
