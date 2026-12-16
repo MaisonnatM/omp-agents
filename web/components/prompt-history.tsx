@@ -18,7 +18,7 @@ import { hashForView } from "../routing";
 import { shortcutLabels, useShortcuts } from "../shortcuts";
 import type { OutlineTurn } from "../transcript-view";
 import { PaneFocused } from "./find-bar";
-import { messageIn, scrollToMessage, useMessageJump, viewportOf } from "./transcript-minimap";
+import { messageIn, scrollToMessage, useMessageJump, viewportOf } from "./turn-jump";
 
 /** Whether a view's chat history is open, by the view's hash. */
 const opened = keyedStore<boolean>(false);

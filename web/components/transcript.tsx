@@ -52,7 +52,7 @@ import { ImageViewer } from "./media-viewer";
 import { AGENT_PRESET, MessageMarkdown, SESSION_AGENT_PRESET, SESSION_PROMPT_PRESET } from "./message-markdown";
 import { PromptHistory } from "./prompt-history";
 import { FindBar, PaneFocused } from "./find-bar";
-import { MountMessage, TranscriptMinimap } from "./transcript-minimap";
+import { MountMessage, TurnShortcuts } from "./turn-jump";
 import { latestReviewPages, requestReview } from "../review-pages";
 import { BROWSER_AVAILABLE } from "./browser-panel";
 import { PastSuggestions } from "./composer-suggestions";
@@ -74,7 +74,7 @@ const OpenFile = createContext<(file: PromptFile) => void>(() => {});
  * once the whole transcript has laid out and the row itself has laid out once, so a streamed token lays out what is on
  * screen and not every row above it, and a row that arrives off screen, such as with a loaded history, still remembers
  * its real height first. Every row remembers its last laid-out size, so a skipped row keeps its height and the scroller,
- * the minimap, and a jump to a message measure the row's own box as before. The inner box reaches 4px past the row, so a
+ * the turn steps, and a jump to a message measure the row's own box as before. The inner box reaches 4px past the row, so a
  * focus ring or the chat history's flash at its edge is not clipped by the skip's paint containment.
  */
 function Row({ messageId, settled, className, children }: { messageId: string; settled: boolean; className?: string; children: ReactNode }) {
@@ -396,7 +396,7 @@ export function rowCacheFor(cache: RowCache | null, inputs: readonly unknown[]):
 
 /**
  * The scrolling message list. It follows new output until the reader scrolls up; the button jumps back to the end.
- * It reads the view's items itself and builds their model once, from the one before, for its rows, its minimap, and its
+ * It reads the view's items itself and builds their model once, from the one before, for its rows, its turn steps, and its
  * chat history, so a streamed token redoes the last turn alone and renders only the rows whose message
  * changed. It renders again for fork state or callbacks, not with the page around it.
  */
@@ -652,7 +652,7 @@ export const Transcript = memo(function Transcript({ view, working, fork, onFork
 						</MessageScrollerContent>
 					</MessageScrollerViewport>
 					<FindBar root={laneRef} enabled={paneFocused} label="Find in conversation" className="conversation-lane px-3" onSearch={mountAll} />
-					<TranscriptMinimap turns={model.outline} />
+					<TurnShortcuts turns={model.outline} />
 					<PromptHistory view={view} turns={model.outline} />
 					<Tooltip content="Jump to latest" delayDuration={QUICK_TOOLTIP_DELAY} side="top">
 						<MessageScrollerButton {...activityControl("transcript.scroll-to-bottom")} />
