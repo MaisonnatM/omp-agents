@@ -1,4 +1,5 @@
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { cn } from "@/lib/utils";
 import { useStoredState } from "../stored-state";
 import { Section } from "./settings/editor";
 import { Aurora } from "@/components/dithercn/aurora";
@@ -42,23 +43,30 @@ export function NewSessionBackdrop() {
 	return <div aria-hidden>{BACKDROPS[name].draw("centred" in BACKDROPS[name] ? CENTRED_BOX : STRIP_BOX)}</div>;
 }
 
-/** Settings › Preferences' Background: which backdrop the New session dialog draws. */
-export function BackdropSection() {
+/** Picks which backdrop the New session dialog draws, from its header or from Settings. */
+export function BackdropSelect({ className }: { className?: string }) {
 	const [name, setName] = useStoredState(STORAGE_KEY, decodeBackdrop);
 	return (
+		<Select<BackdropName> items={BACKDROP_ITEMS} value={name} onValueChange={next => next && setName(next)}>
+			<SelectTrigger aria-label="Background" className={cn("w-fit", className)}>
+				<SelectValue />
+			</SelectTrigger>
+			<SelectContent>
+				{BACKDROP_ITEMS.map(({ value, label }) => (
+					<SelectItem key={value} value={value}>
+						{label}
+					</SelectItem>
+				))}
+			</SelectContent>
+		</Select>
+	);
+}
+
+/** Settings › Preferences' Background: which backdrop the New session dialog draws. */
+export function BackdropSection() {
+	return (
 		<Section title="Background" meta="The animated scene behind the New session dialog. Saved in this browser.">
-			<Select<BackdropName> items={BACKDROP_ITEMS} value={name} onValueChange={next => next && setName(next)}>
-				<SelectTrigger aria-label="Background" className="w-fit">
-					<SelectValue />
-				</SelectTrigger>
-				<SelectContent>
-					{BACKDROP_ITEMS.map(({ value, label }) => (
-						<SelectItem key={value} value={value}>
-							{label}
-						</SelectItem>
-					))}
-				</SelectContent>
-			</Select>
+			<BackdropSelect />
 		</Section>
 	);
 }

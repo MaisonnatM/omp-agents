@@ -1,5 +1,5 @@
 import { IconCrossMedium, IconFlag1, IconImac, IconLock, IconSparklesTwo, IconUnlocked } from "central-icons";
-import { NewSessionBackdrop } from "@/components/new-session-backdrop";
+import { BackdropSelect, NewSessionBackdrop } from "@/components/new-session-backdrop";
 import { type KeyboardEvent, useContext, useEffect, useRef, useState } from "react";
 import type { BranchChoice } from "../../src/shared/git";
 import type { MachineView } from "../../src/shared/machines";
@@ -363,6 +363,7 @@ export function NewSession({ cwd, workspaces, failed, connected, completions, on
 					busy={false}
 					actions={
 						<div className="mr-1 flex items-center gap-1.5">
+							<BackdropSelect className="rounded-full border-0 bg-transparent pl-3 text-xs font-medium text-muted-foreground ring-1 ring-border ring-inset hover:bg-hover hover:text-foreground" />
 							{projectPill}
 							{privacy}
 						</div>
