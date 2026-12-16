@@ -9,6 +9,7 @@ The dashboard shows the same lines in Settings › What's new.
 - The Projects page now lists each paired computer's projects under its name; click one to see its goal and plan.
 - Marking a paired computer's finished session done in the Inbox now marks it read there too.
 - Behind the scenes: tests cover archiving a paired computer's session and reading its projects, including when it is offline or answers with something unreadable.
+- Behind the scenes: the update, landing, project memory, and checkout tests start far fewer git processes, so they finish in time on Windows.
 
 ## 2026-12-15
 - A project you trusted no longer asks again in its worktrees when its files there have Unix line endings and the main checkout has Windows ones. Before, a Pilot's step sessions in such a worktree were refused with "not trusted yet" and no dialog showed.

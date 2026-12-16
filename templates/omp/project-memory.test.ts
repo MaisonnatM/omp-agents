@@ -5,6 +5,7 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { packageDir } from "../../src/omp/install";
+import { copyRepos } from "../../src/test-repos";
 import type { RawOp } from "./agent/extensions/project-memory/contract";
 import { MEMORY_REF, parseDoc, parseOps, planOps, type MemoryOp } from "./agent/extensions/project-memory/memory";
 import { intentOf } from "./agent/extensions/project-memory/news";
@@ -43,12 +44,11 @@ function git(dir: string, ...args: string[]): string {
 	return execFileSync("git", ["-C", dir, "-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false", ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
 }
 
-function commit(dir: string, file: string, subject: string, session?: string): string {
+function commit(dir: string, file: string, subject: string, session?: string): void {
 	mkdirSync(dirname(join(dir, file)), { recursive: true });
 	writeFileSync(join(dir, file), `${subject}\n`);
 	git(dir, "add", file);
 	git(dir, "commit", "-q", "-m", subject, ...(session ? ["-m", `Omp-Session: ${session}`] : []));
-	return git(dir, "rev-parse", "HEAD");
 }
 
 function land(dir: string, branch: string, file: string, session: string, merger?: string): string {
@@ -59,16 +59,21 @@ function land(dir: string, branch: string, file: string, session: string, merger
 	return git(dir, "rev-parse", "HEAD");
 }
 
-let repos = 0;
+/** A repository on `main` with one commit, and a linked worktree on `mine` with one more, which each test copies. */
+const template = join(scratch, "template");
+mkdirSync(join(template, "repo"), { recursive: true });
+git(join(template, "repo"), "init", "-q", "-b", "main");
+commit(join(template, "repo"), "README.md", "Start");
+const start = git(join(template, "repo"), "rev-parse", "HEAD");
+git(join(template, "repo"), "worktree", "add", "-q", "-b", "mine", join(template, "repo-mine"));
+commit(join(template, "repo-mine"), "src/shared.ts", "Share helpers");
+
+let worlds = 0;
 function world() {
-	const dir = join(scratch, `repo-${++repos}`);
-	mkdirSync(dir);
-	git(dir, "init", "-q", "-b", "main");
-	const start = commit(dir, "README.md", "Start");
-	const wt = join(scratch, `repo-${repos}-mine`);
-	git(dir, "worktree", "add", "-q", "-b", "mine", wt);
-	commit(wt, "src/shared.ts", "Share helpers");
-	return { dir, wt, start, name: basename(dir), intents: join(dir, ".git", "omp-project-memory", "intents") };
+	const root = join(scratch, `world-${++worlds}`);
+	copyRepos(template, root);
+	const dir = join(root, "repo");
+	return { dir, wt: join(root, "repo-mine"), start, name: basename(dir), intents: join(dir, ".git", "omp-project-memory", "intents") };
 }
 
 function session(id: string, cwd: string, options: { kind?: "main" | "sub"; mode?: string; branch?: Entry[] } = {}) {

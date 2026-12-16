@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterAll, afterEach, describe, expect, test } from "bun:test";
 import { appendFileSync, chmodSync, mkdirSync, mkdtempSync, realpathSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative, resolve, sep } from "node:path";
@@ -6,6 +6,7 @@ import { HOME } from "../paths";
 import { readSessionFile } from "../omp/sessions";
 import { runChecked } from "../proc";
 import type { AgentRow, RosterHost } from "../shared/sessions";
+import { copyRepos } from "../test-repos";
 import { Worktrees, type WorktreeOccupant } from "../worktrees";
 import type { WorktreeTarget } from "../worktrees-shared";
 import { WorktreeOccupants } from "./worktree-occupants";
@@ -19,21 +20,32 @@ const IDENTITY = { GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_
 const git = (cwd: string, ...args: string[]): Promise<string> => runChecked(["git", ...args], { cwd, env: IDENTITY });
 const at = "2026-10-01T12:00:00.000Z";
 
-async function repository(names: string[]): Promise<{ root: string; main: string; targets: WorktreeTarget[] }> {
+/** The repository with each list of worktree names, built once and copied for each test. */
+const templates = new Map<string, Promise<string>>();
+afterAll(async () => {
+	for (const template of templates.values()) rmSync(await template, { recursive: true, force: true });
+});
+
+async function build(names: string[]): Promise<string> {
 	const root = realpathSync(mkdtempSync(join(tmpdir(), "omp-occupants-")));
-	dirs.push(root);
 	const main = join(root, "main");
 	mkdirSync(main);
 	await git(main, "init", "-q", "-b", "main");
 	await git(main, "commit", "-q", "--allow-empty", "-m", "one");
-	const common = realpathSync((await git(main, "rev-parse", "--path-format=absolute", "--git-common-dir")).trim());
-	const targets: WorktreeTarget[] = [];
-	for (const name of names) {
-		const path = join(root, name);
-		await git(main, "worktree", "add", "-q", "-b", name, path);
-		targets.push({ repository: common, path });
-	}
-	return { root, main, targets };
+	for (const name of names) await git(main, "worktree", "add", "-q", "-b", name, join(root, name));
+	return root;
+}
+
+async function repository(names: string[]): Promise<{ root: string; main: string; targets: WorktreeTarget[] }> {
+	const key = names.join("\0");
+	const template = templates.get(key) ?? build(names);
+	templates.set(key, template);
+	const root = realpathSync(mkdtempSync(join(tmpdir(), "omp-occupants-")));
+	dirs.push(root);
+	copyRepos(await template, root);
+	const main = join(root, "main");
+	const common = realpathSync(join(main, ".git"));
+	return { root, main, targets: names.map(name => ({ repository: common, path: join(root, name) })) };
 }
 
 function agent(id: string, status: AgentRow["status"] = "running", parentId: string | null = null): AgentRow {

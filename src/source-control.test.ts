@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -6,6 +6,7 @@ import { git } from "./git";
 import { applySourceControl, DEFAULT_SOURCE_CONTROL, startingMethod } from "./shared/source-control";
 import { UpdateJournal } from "./server/update-journal";
 import { pullDefaultBranch, repositoriesOf } from "./source-control";
+import { copyRepos } from "./test-repos";
 
 const dirs: string[] = [];
 afterEach(() => {
@@ -18,37 +19,44 @@ async function commit(dir: string, file: string): Promise<void> {
 	await git(dir, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "--quiet", "-m", file);
 }
 
-async function cloneBehind(): Promise<{ origin: string; clone: string }> {
+/** An origin, and a clone of it one commit behind, which each test copies. */
+let template = "";
+beforeAll(async () => {
+	template = mkdtempSync(join(tmpdir(), "omp-pull-"));
+	const origin = join(template, "origin");
+	await git(template, "init", "--quiet", "--initial-branch=main", origin);
+	await commit(origin, "a");
+	await git(template, "clone", "--quiet", origin, join(template, "clone"));
+	await commit(origin, "b");
+});
+afterAll(() => rmSync(template, { recursive: true, force: true }));
+
+function cloneBehind(): { origin: string; clone: string } {
 	const root = mkdtempSync(join(tmpdir(), "omp-pull-"));
 	dirs.push(root);
-	const origin = join(root, "origin");
-	const clone = join(root, "clone");
-	await git(root, "init", "--quiet", "--initial-branch=main", origin);
-	await commit(origin, "a");
-	await git(root, "clone", "--quiet", origin, clone);
-	await commit(origin, "b");
-	return { origin, clone };
+	copyRepos(template, root);
+	return { origin: join(root, "origin"), clone: join(root, "clone") };
 }
 
 const head = async (dir: string, ref = "HEAD"): Promise<string> => (await git(dir, "rev-parse", ref)).trim();
 
 describe("pullDefaultBranch", () => {
 	test("fast-forwards a clean checkout of the default branch", async () => {
-		const { origin, clone } = await cloneBehind();
+		const { origin, clone } = cloneBehind();
 		expect(await pullDefaultBranch(clone)).toEqual({ kind: "pulled", commits: 1 });
 		expect(await head(clone)).toBe(await head(origin));
 		expect(await pullDefaultBranch(clone)).toEqual({ kind: "current" });
 	});
 
 	test("leaves a checkout with uncommitted changes alone", async () => {
-		const { origin, clone } = await cloneBehind();
+		const { origin, clone } = cloneBehind();
 		writeFileSync(join(clone, "a"), "edited");
 		expect(await pullDefaultBranch(clone)).toMatchObject({ kind: "skipped", reason: "changes" });
 		expect(await head(clone)).not.toBe(await head(origin));
 	});
 
 	test("leaves a default branch with local commits alone", async () => {
-		const { clone } = await cloneBehind();
+		const { clone } = cloneBehind();
 		await commit(clone, "c");
 		const before = await head(clone);
 		expect(await pullDefaultBranch(clone)).toMatchObject({ kind: "skipped", reason: "commits" });
@@ -56,7 +64,7 @@ describe("pullDefaultBranch", () => {
 	});
 
 	test("moves the default branch when no worktree has it checked out", async () => {
-		const { origin, clone } = await cloneBehind();
+		const { origin, clone } = cloneBehind();
 		await git(clone, "switch", "--quiet", "-c", "feature");
 		writeFileSync(join(clone, "a"), "edited");
 		expect(await pullDefaultBranch(clone)).toEqual({ kind: "pulled", commits: 1 });
@@ -64,7 +72,7 @@ describe("pullDefaultBranch", () => {
 	});
 
 	test("leaves a checkout on the commit an omp-agents server went back to while origin holds the update that did not start", async () => {
-		const { origin, clone } = await cloneBehind();
+		const { origin, clone } = cloneBehind();
 		const [from, to] = [await head(clone), await head(origin)];
 		const journal = await UpdateJournal.at(clone, 4317, "true");
 		journal!.handOver({ branch: "main", from, to, lockChanged: false });
@@ -74,7 +82,7 @@ describe("pullDefaultBranch", () => {
 	});
 
 	test("a fetch that fails reports git's cause, not the advice that ends its output", async () => {
-		const { origin, clone } = await cloneBehind();
+		const { origin, clone } = cloneBehind();
 		rmSync(origin, { recursive: true, force: true });
 		expect(await pullDefaultBranch(clone)).toEqual({ kind: "skipped", reason: "failed", detail: `fatal: '${origin}' does not appear to be a git repository` });
 	});
@@ -82,7 +90,7 @@ describe("pullDefaultBranch", () => {
 
 describe("repositoriesOf", () => {
 	test("leaves out a repository in a temp directory", async () => {
-		const { clone } = await cloneBehind();
+		const { clone } = cloneBehind();
 		const here = await repositoriesOf([import.meta.dir]);
 		expect(here).toHaveLength(1);
 		expect(await repositoriesOf([clone, import.meta.dir])).toEqual(here);
