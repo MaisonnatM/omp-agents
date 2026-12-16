@@ -34,6 +34,7 @@ Two other walls also made him approve by hand: a force-push to `main` and a dele
 
 - The change classes are memory, prompt, lint, gate-tighten, gate-loosen, and code. Rung 0 proposes and waits, rung 1 applies and lists the fix in the run's reply, which is its Inbox notice, and rung 2 applies and lists it only in the Friday digest; the ceiling is 2.
 - The starting rungs are memory 1, prompt 1, lint 1, gate-tighten 1, gate-loosen 0, and code 0.
+- The loop also proposes product changes to the dashboard, from its activity events and Maxence's sessions, in six classes: feature, qol, removal, copy, polish, and perf. All start at rung 0; feature and removal stay there, and qol, copy, polish, and perf climb to rung 1 at most. It replaces the read-only Feature ideas routine.
 - An apply is a commit on `main` with a `Harness-Change: <class>` trailer and the loop session's `Omp-Session` trailer, or a memory commit on `refs/omp/memory` from a loop session. It is clean once 7 days pass with no revert or correction. Five clean applies in a row move a class up a rung; a revert, or a message saying "undo" or "wrong" within 7 days of an apply, moves its class down one, and each resets the streak.
 - Two reverts or corrections within any 7 days freeze the ladder, every class at rung 0, until Maxence writes "unfreeze" in a loop session.
 - `scripts/harness-ladder.ts` computes every rung from git and the sessions each run; no agent writes a rung or a streak.

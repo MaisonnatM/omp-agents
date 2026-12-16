@@ -16,11 +16,39 @@ import { formatOf } from "../src/session-formats";
 import { promptAuthor } from "../src/shared/transcript";
 import { isUserPrompt } from "../src/transcript";
 
-export const CLASSES = ["memory", "prompt", "lint", "gate-tighten", "gate-loosen", "code"] as const;
+/** Harness fixes, then product changes to the dashboard: a new feature, a quality-of-life change, a removal, copy, visual polish, and speed. */
+export const CLASSES = ["memory", "prompt", "lint", "gate-tighten", "gate-loosen", "code", "feature", "qol", "removal", "copy", "polish", "perf"] as const;
 export type Class = (typeof CLASSES)[number];
 
-export const STARTING_RUNGS: Record<Class, number> = { memory: 1, prompt: 1, lint: 1, "gate-tighten": 1, "gate-loosen": 0, code: 0 };
-export const TOP_RUNG = 2;
+export const STARTING_RUNGS: Record<Class, number> = {
+	memory: 1,
+	prompt: 1,
+	lint: 1,
+	"gate-tighten": 1,
+	"gate-loosen": 0,
+	code: 0,
+	feature: 0,
+	qol: 0,
+	removal: 0,
+	copy: 0,
+	polish: 0,
+	perf: 0,
+};
+/** The highest rung each class can climb to: a new feature or a removal always waits for the user, and the other product changes at most apply with a notice. */
+export const CEILINGS: Record<Class, number> = {
+	memory: 2,
+	prompt: 2,
+	lint: 2,
+	"gate-tighten": 2,
+	"gate-loosen": 2,
+	code: 2,
+	feature: 0,
+	qol: 1,
+	removal: 0,
+	copy: 1,
+	polish: 1,
+	perf: 1,
+};
 /** Clean applies of a class in a row that move it up one rung. */
 export const PROMOTION_STREAK = 5;
 /** The built-in loop routine whose run sessions count as loop run sessions. */
@@ -110,7 +138,7 @@ export function ladder({ applies, reverts, unfreezes }: LadderEvents, now: numbe
 			if (frozenSince !== null && step.at > frozenSince) frozenSince = null;
 		} else if (step.kind === "clean") {
 			if (++streaks[step.class] === PROMOTION_STREAK) {
-				rungs[step.class] = Math.min(TOP_RUNG, rungs[step.class] + 1);
+				rungs[step.class] = Math.min(CEILINGS[step.class], rungs[step.class] + 1);
 				streaks[step.class] = 0;
 			}
 		} else if (step.at > now - WEEK) {

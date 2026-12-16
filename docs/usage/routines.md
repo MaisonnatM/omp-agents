@@ -86,7 +86,9 @@
   A gate-loosening fix applies on its own only when the gate-eval replay passes and a model of another family approves it.
   It never posts or sends anything as you that someone else reads, and never spends money.
   Fridays add a digest: every fix applied on its own that week, how many were undone, and how many prompts you sent this week and last.
-  It writes its reply in `~/.cache/omp-harness-retro/`.
+  It also proposes up to five changes to the dashboard itself, from how you used it and what you asked the agents: a new feature, a quality-of-life change, a removal of something you stopped using, a clearer label, a visual fix, or a speed-up.
+  Each starts by asking you; a new feature or a removal always asks, and the others can climb to apply-and-list.
+  It writes its reply in `~/.cache/omp-harness-retro/`, and the product changes it proposed and your answers in `product-ideas.md` there.
 - A routine run may add routines of its own: each expires within 14 days, at most 3 live per Workspace, and it may change or delete only those.
 - **Nightly memory dreaming** is paused; turn it on to run it every night at 3:00.
   It reads the Workspace repository's project memory, the one the Memory page shows, and that repository's sessions of the last day.
