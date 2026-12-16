@@ -32,11 +32,11 @@ export const opensTurn = (item: Item): item is Opener => isPrompt(item) || item.
 
 export const blockKey = (block: Block): string => (block.kind === "activity" ? block.id : block.item.id);
 
-/** Blocks a transcript mounts as it opens, its latest: several screens tall, a fraction of a long session. */
-export const TAIL_BLOCKS = 40;
+/** Blocks a transcript mounts as it opens, its latest: about a screen; older ones mount until a screen above it is filled. */
+export const TAIL_BLOCKS = 12;
 
 /** Blocks mounted above the first one each time the reader nears the top. */
-export const MORE_BLOCKS = 40;
+export const MORE_BLOCKS = 12;
 
 /** Where the block holding message `id` sits in `blocks`, or -1. A block holds its own id and each of its entries'. */
 export function blockIndexOf(blocks: readonly Block[], id: string): number {

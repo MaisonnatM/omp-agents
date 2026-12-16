@@ -511,21 +511,26 @@ export const Transcript = memo(function Transcript({ view, working, fork, onFork
 		const first = windowRef.current.blocks[0];
 		if (first) mount(blockKey(first));
 	}, [mount]);
-	const topRef = useRef<HTMLDivElement>(null);
 	const ready = laidOut === layoutKey;
-	// Waits for the rows to lay out, after the scroller placed the reader at the end, so the opening scroll position
-	// does not count as reaching the top. The scroller keeps the reader's place as rows mount above it.
+	// Watches the first mounted row once the rows lay out, after the scroller placed the reader at the end, so the
+	// opening scroll position does not count as reaching the top. The scroller keeps the reader's place when its first
+	// row moves down, a frame after rows mount above it, so each batch waits two frames.
 	useEffect(() => {
-		const top = topRef.current;
+		const top = laneRef.current?.firstElementChild;
 		const viewport = top?.closest<HTMLElement>("[data-slot=message-scroller-viewport]");
 		if (!ready || start === 0 || !top || !viewport) return;
 		const observer = new IntersectionObserver(([entry]) => {
 			const { blocks: shown, start: first } = windowRef.current;
 			const older = shown[Math.max(0, first - MORE_BLOCKS)];
-			if (entry?.isIntersecting && older) mount(blockKey(older));
-		}, { root: viewport, rootMargin: "2000px 0px 0px 0px" });
-		observer.observe(top);
-		return () => observer.disconnect();
+			if (!entry?.isIntersecting || !older) return;
+			observer.disconnect();
+			mount(blockKey(older));
+		}, { root: viewport, rootMargin: "100% 0px 0px 0px" });
+		let frame = requestAnimationFrame(() => (frame = requestAnimationFrame(() => observer.observe(top))));
+		return () => {
+			cancelAnimationFrame(frame);
+			observer.disconnect();
+		};
 	}, [ready, start, mount]);
 	// Item ids repeat across views (a fork keeps its source's history), so the fork's own view must match.
 	const here = fork && sameView(fork.op.view, view) ? fork : null;
@@ -627,7 +632,6 @@ export const Transcript = memo(function Transcript({ view, working, fork, onFork
 							data-transcript
 							data-laid-out={laidOut === layoutKey || undefined}
 						>
-							{start > 0 && <div ref={topRef} aria-hidden className="h-px shrink-0" />}
 							{visibleBlocks.slice(start).map((block, at) => {
 								const settled = start + at < visibleBlocks.length - 1;
 								const cached = settled ? cache.rows.get(block) : undefined;
