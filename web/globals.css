@@ -430,6 +430,12 @@
   }
 }
 
+/* A glass dashboard theme frosts the page panel, so its backdrop shows blurred behind the conversation (`data-theme-glass`, `web/dashboard-theme.ts`). */
+html[data-theme-glass] [data-slot="sidebar-inset"] {
+  --glass-blur: 32px;
+  @apply surface-glass;
+}
+
 @layer base {
   * {
     @apply border-border outline-ring/50;

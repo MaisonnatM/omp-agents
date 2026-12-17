@@ -1,4 +1,7 @@
 import { useSyncExternalStore } from "react";
+import { pinnedScheme } from "../src/shared/themes";
+import { appliedTheme, CUSTOM_THEME_KEY, drawDashboardTheme } from "./dashboard-theme";
+import { themesStore } from "./reads";
 import { onStoredChange, useStoredState } from "./stored-state";
 
 /** The page's color scheme: follow the OS, or pin light or dark. */
@@ -12,16 +15,22 @@ const OS_DARK = "(prefers-color-scheme: dark)";
 
 const themeOf = (stored: string | null): Theme => THEMES.find(theme => theme === stored) ?? "system";
 
-// The Fluid tokens switch on a `.dark` class.
+// The Fluid tokens switch on a `.dark` class; a dashboard theme with one scheme pins the page to it.
 function applyStoredTheme(): void {
 	const theme = themeOf(localStorage.getItem(THEME_KEY));
-	document.documentElement.classList.toggle("dark", theme === "dark" || (theme === "system" && window.matchMedia(OS_DARK).matches));
+	const custom = appliedTheme();
+	const pinned = custom && pinnedScheme(custom);
+	const dark = pinned ? pinned === "dark" : theme === "dark" || (theme === "system" && window.matchMedia(OS_DARK).matches);
+	document.documentElement.classList.toggle("dark", dark);
+	drawDashboardTheme(custom, dark);
 }
 
-/** Applies the saved theme before the first render, again whenever it changes, from this page, another, or the server, and follows the OS while it is `system`. */
+/** Applies the saved theme and dashboard theme before the first render, again whenever either changes, from this page, another, the server, or an agent's edit, and follows the OS while it is `system`. */
 export function startTheme(): void {
 	applyStoredTheme();
 	onStoredChange(THEME_KEY, applyStoredTheme);
+	onStoredChange(CUSTOM_THEME_KEY, applyStoredTheme);
+	themesStore.subscribe(applyStoredTheme);
 	window.matchMedia(OS_DARK).addEventListener("change", applyStoredTheme);
 }
 
