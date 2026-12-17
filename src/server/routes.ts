@@ -7,6 +7,7 @@ import { isObject } from "../json";
 import { type ModuleCore, moduleRoutes } from "../modules";
 import type { Integrations } from "../integrations";
 import { readCollabAutoStart, shareTerminalSessions } from "../omp/config";
+import { translateToFrench } from "../omp/translate";
 import { isTerminalAccess } from "../shared/readiness";
 import { answer, fail, type Guards } from "./http";
 import { activityRoutes, type ActivityRoutesEnv } from "./activity-routes";
@@ -76,6 +77,16 @@ export function createRoutes(env: RouteEnv): Routes {
 					return readCollabAutoStart();
 				},
 			),
+		},
+		// A long reply takes the smol model longer than the server's idle timeout to write.
+		"/api/translate": {
+			PUT: (req, server) => {
+				server.timeout(req, 0);
+				return kit.write(
+					(body) => (isObject(body) && typeof body.text === "string" && body.text.trim() ? body.text : fail(400, "Expected { text } to translate")),
+					async (text) => ({ text: await translateToFrench(text) }),
+				)(req, server);
+			},
 		},
 		...integrationRoutes(kit, env.integrations),
 		...providerRoutes(kit),
