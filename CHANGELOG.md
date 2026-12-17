@@ -4,6 +4,7 @@ Each update to omp-agents adds a few lines here, newest first, in everyday words
 The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-12-17
+- Each workspace that is a git repository now gets a Prune merged branches routine, turned on: on weekday mornings it deletes the local branches whose work is already on the main branch, landed, squash-merged or never pushed, and keeps a branch a worktree uses or one that changed in the last day.
 - Keep rebased now pushes a pull request only when it conflicts, or when GitHub refuses to merge it until it is up to date with its base. Before, an approved pull request that something else blocked was force-pushed each time main moved, which restarted CI and Bugbot every time.
 - Fixed: clicking a workspace in the sidebar folds and unfolds it again, its chevron sits back at the row's right edge, and its New session button shows on hover.
 - Before an agent adds screenshots to a pull request's description, it now removes the older screenshots of the same change, so no outdated one stays.
