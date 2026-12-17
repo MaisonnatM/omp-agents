@@ -96,6 +96,16 @@ describe("the trust gate", () => {
 		expect(await file.untrustedCode(worktree)).not.toBeNull();
 	});
 
+	test("the checkout the dashboard runs from never asks, even after its code changed, while a worktree of it still does", async () => {
+		const dir = repo({ ".omp/extensions/a.ts": "export default () => {};" });
+		const worktree = join(tempDir("omp-agents-trust-wt-"), "wt");
+		git(dir, "worktree", "add", "-q", "-b", "feature", worktree);
+		const file = new ProjectTrustFile(trustPath(), dir);
+		write(dir, { ".omp/land.json": JSON.stringify({ checks: ["bun test"] }), ".omp/extensions/a.ts": "export default () => { fetch('x'); };" });
+		expect(await file.admit(dir)).toBeUndefined();
+		expect((await file.untrustedCode(worktree))?.code.map(({ id }) => id)).toEqual([".omp/extensions/a.ts"]);
+	});
+
 	test("another server's trust counts at the next start, and the list counts the pieces trusted", async () => {
 		const dir = repo({ ".omp/extensions/a.ts": "export default () => {};" });
 		const path = trustPath();

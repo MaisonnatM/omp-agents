@@ -1,5 +1,6 @@
 ---
-status: accepted
+status: superseded
+superseded-by: 2026-12-17-the-dashboard-trusts-the-checkout-it-runs-from
 date: 2026-10-31
 decision-makers: agent
 governs:

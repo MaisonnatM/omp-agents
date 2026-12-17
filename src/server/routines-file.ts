@@ -140,6 +140,11 @@ export class RoutinesFile extends ReducerFile<Routine[], [change: Exclude<Routin
 		this.#updateRun(id, at, run => ({ ...run, outcome: { kind: "sending" } }));
 	}
 
+	/** Puts routine `id`'s run at `at` back on the queue, for the next tick to start. */
+	requeue(id: string, at: number): void {
+		this.#updateRun(id, at, run => ({ ...run, outcome: { kind: "queued" } }));
+	}
+
 	/** Records session `sessionId`, which the run at `at` started: a command run's report keeps its command. */
 	started(id: string, at: number, sessionId: string): void {
 		this.#updateRun(id, at, run => ({ ...run, outcome: run.outcome.kind === "command" ? { ...run.outcome, sessionId } : { kind: "started", sessionId } }));
