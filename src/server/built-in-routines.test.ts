@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { flushJsonFiles } from "../fs";
@@ -23,7 +23,7 @@ function setUp(): { routines: RoutinesFile; save: (routine: RoutineSpec) => void
 	return { routines, save, added: join(dir, "built-in-routines.json") };
 }
 
-test("the built-in routines join the routines list once, disabled, in the dashboard's Workspace, and one you delete stays deleted", () => {
+test("the built-in routines join the routines list once in the dashboard's Workspace, only Cleanup enabled, and one you delete stays deleted", () => {
 	const { routines, save, added } = setUp();
 
 	addBuiltInRoutines(added, save);
@@ -33,11 +33,20 @@ test("the built-in routines join the routines list once, disabled, in the dashbo
 		{ id: "routine-receipt-weekly", workspace: sourceDir, name: "Friday routine receipt", enabled: false, schedules: [{ kind: "weekly", days: [5], time: { hour: 17, minute: 0 } }] },
 		{ id: "memory-dreaming-nightly", workspace: sourceDir, name: "Nightly memory dreaming", enabled: false, schedules: [{ kind: "weekly", days: [0, 1, 2, 3, 4, 5, 6], time: { hour: 3, minute: 0 } }] },
 		{ id: "harness-loop-daily", workspace: sourceDir, name: "Daily harness loop", enabled: false, schedules: [{ kind: "weekly", days: [1, 2, 3, 4, 5], time: { hour: 17, minute: 0 } }] },
+		{ id: "cleanup-daily", workspace: sourceDir, name: "Cleanup: old sessions, worktrees and caches", enabled: true, schedules: [{ kind: "weekly", days: [0, 1, 2, 3, 4, 5, 6], time: { hour: 10, minute: 5 } }] },
 	]);
 
 	routines.apply({ op: "remove", id: "harness-review-weekly" }, 2_000);
 	addBuiltInRoutines(added, save);
-	expect(routines.value.map(({ id }) => id)).toEqual(["routine-receipt-weekly", "memory-dreaming-nightly", "harness-loop-daily"]);
+	expect(routines.value.map(({ id }) => id)).toEqual(["routine-receipt-weekly", "memory-dreaming-nightly", "harness-loop-daily", "cleanup-daily"]);
+});
+
+test("Cleanup runs a script the dashboard's checkout holds, and starts a session only when the run fails", () => {
+	const cleanup = BUILT_IN_ROUTINES.find(routine => routine.id === "cleanup-daily");
+	if (cleanup?.task.kind !== "command") throw new Error("Cleanup is not a command routine");
+	const script = /bun (\S+)$/.exec(cleanup.task.command)?.[1];
+	expect(script && existsSync(join(sourceDir, script))).toBe(true);
+	expect(cleanup.task.post).toBe("failures");
 });
 
 test("a dashboard that already added the first two built-ins adds only the newer ones, paused, and memory dreaming runs every night at 3:00", () => {
@@ -48,6 +57,7 @@ test("a dashboard that already added the first two built-ins adds only the newer
 	expect(routines.value.map(({ id, enabled }) => ({ id, enabled }))).toEqual([
 		{ id: "memory-dreaming-nightly", enabled: false },
 		{ id: "harness-loop-daily", enabled: false },
+		{ id: "cleanup-daily", enabled: true },
 	]);
 
 	const [schedule] = routines.value[0]!.schedules;

@@ -4,6 +4,7 @@ Each update to omp-agents adds a few lines here, newest first, in everyday words
 The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-12-17
+- A new Cleanup routine runs every morning and is on from the start: it shrinks sessions idle for three days, removes worktrees nobody touched for three days, and clears caches that rebuild themselves. When it fails or leaves under 20 GB free, it starts a session that says why and lists what still takes room. Turn it off in the Routines tab.
 - Keep rebased now pushes a pull request only when it conflicts, or when GitHub refuses to merge it until it is up to date with its base. Before, an approved pull request that something else blocked was force-pushed each time main moved, which restarted CI and Bugbot every time.
 - Fixed: clicking a workspace in the sidebar folds and unfolds it again, its chevron sits back at the row's right edge, and its New session button shows on hover.
 - Before an agent adds screenshots to a pull request's description, it now removes the older screenshots of the same change, so no outdated one stays.
