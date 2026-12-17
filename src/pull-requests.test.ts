@@ -132,6 +132,7 @@ describe("parseListAnswer", () => {
 								deletions: 125,
 								reviewDecision: "APPROVED",
 								mergeable: "CONFLICTING",
+								mergeStateStatus: "DIRTY",
 								commits: {
 									nodes: [
 										{
@@ -181,6 +182,7 @@ describe("parseListAnswer", () => {
 				base: "me/branch-0",
 				stackedOn: "me/branch-0",
 				behind: true,
+				mergeState: "dirty",
 				unresolved: { count: 0, exact: true, bots: 0, answered: 0 },
 				conversations: 0,
 				viewerApproved: false,
@@ -208,6 +210,7 @@ describe("parseListAnswer", () => {
 				base: "main",
 				stackedOn: null,
 				behind: false,
+				mergeState: "unknown",
 				unresolved: { count: 0, exact: true, bots: 0, answered: 0 },
 				conversations: 0,
 				viewerApproved: false,
@@ -235,6 +238,7 @@ describe("parseListAnswer", () => {
 				base: "main",
 				stackedOn: null,
 				behind: false,
+				mergeState: "unknown",
 				unresolved: { count: 0, exact: true, bots: 0, answered: 0 },
 				conversations: 0,
 				viewerApproved: false,

@@ -149,11 +149,13 @@ export interface KeepRebasedRun {
 const conflicting = (pr: PullRequestSummary): boolean => pr.role === "author" && pr.state !== "merged" && pr.conflicts;
 
 /**
- * Whether **Keep rebased** starts from `pr`: it conflicts, so the rebase stops and tells you without a push, or a rebase
- * applies to it, it is approved, and its checks pass. Each push makes every review bot review the pull request again, so
- * it waits until the pull request is ready to merge.
+ * Whether **Keep rebased** starts from `pr`: it conflicts, so the rebase stops and tells you without a push, or it is
+ * approved with passing checks and GitHub holds its merge only because the base requires it up to date. Each push makes
+ * every review bot review the pull request again, so a pull request GitHub would merge as it is, or that something else
+ * blocks, is never pushed.
  */
-const readyBehind = (pr: PullRequestSummary): boolean => conflicting(pr) || (rebaseApplies(pr) && pr.review === "approved" && pr.checks === "passing");
+const readyBehind = (pr: PullRequestSummary): boolean =>
+	conflicting(pr) || (rebaseApplies(pr) && pr.mergeState === "behind" && pr.review === "approved" && pr.checks === "passing");
 
 /**
  * What **Keep rebased** rebases after a read of `list`, in order: in each repository with it on and a workspace, every

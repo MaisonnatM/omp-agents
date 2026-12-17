@@ -166,6 +166,10 @@ export interface Reviewer extends Person {
 	state: ReviewerState;
 }
 
+/** GitHub's `mergeStateStatus`, lowercased: whether its merge button would merge now and, if not, what holds it. */
+export const MERGE_STATES = ["clean", "unstable", "has-hooks", "behind", "blocked", "dirty", "draft", "unknown"] as const;
+export type MergeState = (typeof MERGE_STATES)[number];
+
 /** A pull request on the Pull requests page, as GitHub reports it now. */
 export interface PullRequestSummary extends PullRequest {
 	title: string;
@@ -193,6 +197,11 @@ export interface PullRequestSummary extends PullRequest {
 	stackedOn: string | null;
 	/** Its base has commits its branch lacks and you may update the branch: GitHub's `viewerCanUpdateBranch`, true with conflicts too, false once merged. */
 	behind: boolean;
+	/**
+	 * GitHub's merge state; `behind` only when the base branch requires branches to be up to date before merging. Absent
+	 * from a merged one and from lists cached before the summary carried it.
+	 */
+	mergeState?: MergeState;
 	/**
 	 * Review threads not yet resolved, `bots` of them started by a bot. `exact` is false when GitHub listed only some
 	 * threads, so `count` is a floor and `bots` counts only those listed. `answered` of them a person started and the
@@ -249,6 +258,7 @@ const isSummary = fields<PullRequestSummary>({
 	base: isString,
 	stackedOn: nullable(isString),
 	behind: isBoolean,
+	mergeState: optional(oneOf(MERGE_STATES)),
 	unresolved: fields<PullRequestSummary["unresolved"]>({ count: isNumber, exact: isBoolean, bots: isNumber, answered: optional(isNumber) }),
 	conversations: isNumber,
 	viewerApproved: isBoolean,
@@ -395,10 +405,6 @@ export interface PullRequestLabel {
 	/** Hex, without `#`. */
 	color: string;
 }
-
-/** GitHub's `mergeStateStatus`, lowercased: whether its merge button would merge now and, if not, what holds it. */
-export const MERGE_STATES = ["clean", "unstable", "has-hooks", "behind", "blocked", "dirty", "draft", "unknown"] as const;
-export type MergeState = (typeof MERGE_STATES)[number];
 
 /** Whether GitHub would merge a pull request now, with none of its checks still running: else a merge waits until it is ready. */
 export const mergesNow = ({ mergeState, checks }: { mergeState: MergeState; checks: CheckState }): boolean =>
