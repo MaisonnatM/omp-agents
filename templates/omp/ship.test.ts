@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { join } from "node:path";
+import { z } from "zod";
 import { SHIP_STAGES, SHIP_WORK } from "../../src/shared/sessions";
 import { commands } from "./agent/extensions/shell/commands";
 
@@ -44,6 +45,7 @@ const extension: {
 	unseenRefusal(action: string, uiFiles: string[]): string | undefined;
 	uiFilesOf(paths: string | undefined, files: string[]): string[];
 	remoteRepositories(stdout: string): string[];
+	prSchemaOf(zod: typeof z): { parse(value: unknown): object };
 } = await import(join(import.meta.dir, "agent/extensions/ship.ts"));
 const { ghPr, prSelector, selectorOwner, otherOwner, publishBlocker, reviewsOf, reviewNeeded, authDiagnosis, REVIEWS, PROOF_BOX, renderLines } = extension;
 const THERMONUCLEAR = REVIEWS.thermonuclear.box;
@@ -320,6 +322,12 @@ describe("live review threads and Bugbot", () => {
 	});
 	const parse = (input: Parameters<typeof pr>[0]) => parsePr(pr(input), () => undefined);
 	const cursorSuite = (status: string) => ({ app: { slug: "cursor" }, checkRuns: { nodes: status ? [{ name: "Cursor Bugbot", status }] : [] } });
+
+	test("a bot thread's file and first comment survive the PR schema, so each finding gets its own defect", () => {
+		const finding = (path: string, body: string) => ({ isResolved: false, path, comments: { nodes: [{ author: bugbot, body }] }, latest: { nodes: [{ viewerDidAuthor: false }] } });
+		const parsed = extension.prSchemaOf(z).parse(pr({ threads: [finding("src/a.ts", "### Null check missing\nThe value can be null."), finding("src/b.ts", "Leaked handle")] }));
+		expect(parsePr(parsed, () => undefined).botDefects).toEqual(["src/a.ts: Null check missing", "src/b.ts: Leaked handle"]);
+	});
 
 	test("a thread a person started is reply_needed, ahead of a bot's thread, which stays fix_comments", () => {
 		const status = parse({ threads: [thread(person), thread(bugbot), thread({ __typename: "User", login: "renovate[bot]" }), thread(null), thread(person, true)] });

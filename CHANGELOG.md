@@ -4,6 +4,7 @@ Each update to omp-agents adds a few lines here, newest first, in everyday words
 The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-12-17
+- Behind the scenes: ship now reads each bot review comment's file and title, so a fix round can tell a repeated finding from a new one.
 - Nightly memory dreaming now covers every repository you worked in since its last run, not only the dashboard's own, and on Mondays checks the memory of every repository you used in the last month.
 - Nightly memory dreaming now also proposes deleting memories a repository's own rules or docs already say, and proposes a change to those files when it would stop a mistake for good. A decision you state goes to a decision record, never to memory.
 - The Friday routine receipt gets its new instructions, unless you changed them yourself: one added before the Board left kept counting Board tasks that no longer exist.

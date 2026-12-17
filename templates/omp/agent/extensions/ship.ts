@@ -34,10 +34,10 @@ const WIDGET = "omp-ship";
 const POLL_MS = 60_000;
 const TURN_REFRESH_MS = 15_000;
 
-export default function ship(pi: ExtensionAPI) {
-	const z = pi.zod;
+/** The schema of GitHub's answer to the PR query; it keeps every field `parsePr` reads, since zod drops the rest. */
+export function prSchemaOf(z: ExtensionAPI["zod"]) {
 	const author = z.object({ __typename: z.string(), login: z.string() });
-	const prSchema = z.object({
+	return z.object({
 		state: z.enum(["OPEN", "MERGED", "CLOSED"]),
 		isDraft: z.boolean(),
 		mergeable: z.string(),
@@ -49,7 +49,7 @@ export default function ship(pi: ExtensionAPI) {
 		additions: z.number().int(),
 		deletions: z.number().int(),
 		files: z.object({ nodes: z.array(z.object({ path: z.string() })) }),
-		reviewThreads: z.object({ nodes: z.array(z.object({ isResolved: z.boolean(), comments: z.object({ nodes: z.array(z.object({ author: author.nullable() })) }), latest: z.object({ nodes: z.array(z.object({ viewerDidAuthor: z.boolean() })) }) })), pageInfo: z.object({ hasNextPage: z.boolean() }) }),
+		reviewThreads: z.object({ nodes: z.array(z.object({ isResolved: z.boolean(), path: z.string().optional(), comments: z.object({ nodes: z.array(z.object({ author: author.nullable(), body: z.string().optional() })) }), latest: z.object({ nodes: z.array(z.object({ viewerDidAuthor: z.boolean() })) }) })), pageInfo: z.object({ hasNextPage: z.boolean() }) }),
 		latestReviews: z.object({ nodes: z.array(z.object({ author: author.nullable(), state: z.string().optional(), commit: z.object({ oid: z.string() }).nullable() })) }),
 		reviewRequests: z.object({ nodes: z.array(z.object({ requestedReviewer: z.object({ login: z.string().optional() }).nullable() })) }),
 		commits: z.object({ nodes: z.array(z.object({ commit: z.object({ checkSuites: z.object({ nodes: z.array(z.object({
@@ -63,6 +63,11 @@ export default function ship(pi: ExtensionAPI) {
 			})) }).optional(),
 		}).nullable() }) })) }),
 	});
+}
+
+export default function ship(pi: ExtensionAPI) {
+	const z = pi.zod;
+	const prSchema = prSchemaOf(z);
 	const prStatusSchema = z.object({
 		state: z.enum(["OPEN", "MERGED", "CLOSED"]), draft: z.boolean(), conflicts: z.boolean(), behind: z.boolean(),
 		botThreads: z.number().int(), humanThreads: z.number().int(), moreThreads: z.boolean(), changesRequested: z.boolean(), approved: z.boolean(),
