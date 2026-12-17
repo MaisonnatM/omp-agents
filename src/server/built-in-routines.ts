@@ -1,14 +1,17 @@
 /**
- * The routines the dashboard adds by itself, in the dashboard's own Workspace: Cleanup runs from the start, the others
- * wait until you turn them on. Each is added once: one you delete stays deleted.
+ * The routines the dashboard adds by itself: in the dashboard's own Workspace, Cleanup runs from the start and the others
+ * wait until you turn them on; each Workspace that is a git repository with an `origin` gets a **Prune merged branches**
+ * routine, enabled. Each is added once: one you delete stays deleted.
  */
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { BODY_MAX, LINE_MAX } from "../../templates/omp/agent/extensions/project-memory/contract";
 import { JsonFile } from "../fs";
 import { isTexts } from "../json";
 import { configDir, mergesFile, routinesFile } from "../paths";
 import type { RoutineSpec } from "../routines";
-import { sourceDir } from "./resources";
+import { pruneBranchesScript, sourceDir } from "./resources";
 
 /** Where the weekly harness review keeps its replay tasks, its reports, and their replays: outside every checkout, as `model-replay.ts run` needs. */
 export const HARNESS_REVIEW_DIR = "~/.cache/omp-harness-review";
@@ -288,6 +291,43 @@ export const BUILT_IN_ROUTINES: readonly RoutineSpec[] = [
 		expiresAt: null,
 	},
 ];
+
+const shellQuoted = (text: string): string => `'${text.replaceAll("'", `'\\''`)}'`;
+
+/** What each Workspace's **Prune merged branches** routine runs: `src/prune-branches.ts --apply` on the dashboard's own runtime. */
+export const PRUNE_BRANCHES_COMMAND = `${shellQuoted(process.execPath)} ${shellQuoted(pruneBranchesScript)} --apply`;
+
+/**
+ * Workspace `workspace`'s **Prune merged branches** routine: on weekday mornings it deletes the local branches whose work
+ * is on the default branch, and starts a session only when its command fails.
+ */
+export function pruneBranchesRoutine(workspace: string): RoutineSpec {
+	return {
+		id: `prune-branches-${createHash("sha256").update(workspace).digest("hex").slice(0, 12)}`,
+		workspace,
+		name: "Prune merged branches",
+		schedules: [{ kind: "weekly", days: [1, 2, 3, 4, 5], time: { hour: 9, minute: 30 } }],
+		triggers: [],
+		task: { kind: "command", command: PRUNE_BRANCHES_COMMAND, post: "failures" },
+		enabled: true,
+		expiresAt: null,
+	};
+}
+
+/**
+ * {@link BUILT_IN_ROUTINES}, then a {@link pruneBranchesRoutine} for each of `workspaces` that is a repository's main
+ * checkout with an `origin` remote; a linked worktree, whose `.git` is a file, and a folder outside git get none.
+ */
+export function builtInRoutinesFor(workspaces: readonly string[]): RoutineSpec[] {
+	const withOrigin = workspaces.filter(workspace => {
+		try {
+			return /^\[remote "origin"\]/m.test(readFileSync(join(workspace, ".git", "config"), "utf8"));
+		} catch {
+			return false;
+		}
+	});
+	return [...BUILT_IN_ROUTINES, ...withOrigin.map(pruneBranchesRoutine)];
+}
 
 /**
  * Adds each of `builtIns` that the file at `addedPath` does not list yet through `save`, and lists it there. A second

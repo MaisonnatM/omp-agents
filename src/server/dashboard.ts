@@ -397,6 +397,7 @@ export class Dashboard {
 		const work = unattendedWork({
 			sessions,
 			hosts: () => sessions.rows(factsOf),
+			workspaces: () => this.#workspaceCwds(),
 			modules,
 			applyModuleNow,
 			lists,
@@ -452,8 +453,7 @@ export class Dashboard {
 				if (!this.#claimUnattendedWork()) return;
 				// It reads every sandbox's checkout, which takes minutes, so the routines and sends after it do not wait for it.
 				void this.#isolationSweep.tick();
-				await scheduledRunner.tick();
-				await runner.tick();
+				await work.tick();
 				await this.#mergeCleanup.tick();
 			},
 			onNoticeTick: () => notices.check(UPDATE_KINDS),

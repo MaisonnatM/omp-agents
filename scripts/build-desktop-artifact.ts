@@ -55,6 +55,7 @@ async function buildResources(): Promise<void> {
 	await bundle(join(ROOT, "src", "server.ts"), RESOURCES, "server.js", { target: "bun", external: ["bun-plugin-tailwind"] });
 	await bundle(join(ROOT, "src", "keeper.ts"), RESOURCES, "keeper.js", { target: "bun" });
 	await bundle(join(ROOT, "src", "keeper-launch.ts"), RESOURCES, "keeper-launch.js", { target: "bun" });
+	await bundle(join(ROOT, "src", "prune-branches.ts"), RESOURCES, "prune-branches.js", { target: "bun" });
 	await bundle(join(ROOT, "src", "omp", "session-visuals-extension.ts"), RESOURCES, "session-visuals-extension.js", { target: "bun" });
 	// Each Studio take's page runs it in the browser, beside the take's own scripts.
 	await bundle(join(ROOT, "web", "take-guest.ts"), RESOURCES, "take-guest.js", { target: "browser", format: "iife" });
