@@ -33,7 +33,7 @@ const REVIEW_FIELDS = `author { login ${AVATAR} }
 
 /** A row's fields; a merged pull request's skip its checks list, mergeability, and thread ids, which cost most of the search's time and a merged row does not use. */
 const prFields = (merged: boolean): string => `... on PullRequest {
-	number title isDraft state reviewDecision ${merged ? "" : "mergeable headRefOid baseRef { target { oid } }"} viewerCanUpdateBranch headRefName baseRefName createdAt updatedAt mergedAt additions deletions
+	number title isDraft state reviewDecision ${merged ? "" : "mergeable mergeStateStatus headRefOid baseRef { target { oid } }"} viewerCanUpdateBranch headRefName baseRefName createdAt updatedAt mergedAt additions deletions
 	changedFiles files(first: 100) { nodes { path additions deletions } }
 	labels(first: 20) { nodes { name } }
 	${REVIEW_FIELDS}
@@ -204,6 +204,7 @@ function parsePullRequest(node: unknown, { owner, repo }: Repo, role: PullReques
 		role,
 		stackedOn: defaultBranch !== undefined && head.base !== defaultBranch ? head.base : null,
 		behind: state !== "merged" && node.viewerCanUpdateBranch === true,
+		...(state === "merged" ? {} : { mergeState: mergeStateOf(node.mergeStateStatus) }),
 		createdAt: Date.parse(str(node.createdAt) ?? "") || updatedAt,
 		updatedAt,
 		conversations: totalOf(node.comments) + totalOf(node.reviewThreads),

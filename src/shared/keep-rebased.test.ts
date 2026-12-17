@@ -20,6 +20,7 @@ const pr = (number: number, fields: Partial<PullRequestSummary> = {}): PullReque
 	base: "main",
 	stackedOn: null,
 	behind: true,
+	mergeState: "behind",
 	unresolved: { count: 0, exact: true, bots: 0 },
 	conversations: 0,
 	viewerApproved: false,
@@ -66,6 +67,10 @@ describe("keepRebasedRuns", () => {
 	test("waits until a pull request is approved with passing checks", () => {
 		const prs = [pr(1, { review: "review-required" }), pr(2, { review: "changes-requested" }), pr(3, { checks: "failing" }), pr(4, { checks: "pending" }), pr(5, { state: "draft", review: "none" }), pr(6)];
 		expect(numbers(on, prs)).toEqual([6]);
+	});
+
+	test("leaves out a behind pull request GitHub would merge as it is, or that something else blocks", () => {
+		expect(numbers(on, [pr(1, { mergeState: "clean" }), pr(2, { mergeState: "blocked" }), pr(3, { mergeState: undefined }), pr(4)])).toEqual([4]);
 	});
 
 	test("tries a conflicting pull request once, whatever its review, so the stop tells you", () => {
