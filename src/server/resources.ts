@@ -23,6 +23,9 @@ export const keeperScript: string = packagedResources ? join(packagedResources, 
 /** The script that starts a keeper on Windows (`src/keeper-launch.ts`): its bundle in a packaged app. */
 export const keeperLaunchScript: string = packagedResources ? join(packagedResources, "keeper-launch.js") : join(import.meta.dir, "..", "keeper-launch.ts");
 
+/** The script each Workspace's **Prune merged branches** routine runs (`src/prune-branches.ts`): its bundle in a packaged app. */
+export const pruneBranchesScript: string = packagedResources ? join(packagedResources, "prune-branches.js") : join(import.meta.dir, "..", "prune-branches.ts");
+
 /** The omp extension every session the dashboard starts loads (`src/omp/session-visuals-extension.ts`): its bundle in a packaged app. */
 export const sessionVisualsExtension: string = packagedResources
 	? join(packagedResources, "session-visuals-extension.js")

@@ -29,7 +29,7 @@ import type { ScheduledFile } from "./scheduled-file";
 import { ScheduledRunner } from "./scheduled-runner";
 import type { UsagePoll } from "./usage-poll";
 import { builtInRoutinesFile, mergesFile } from "../paths";
-import { addBuiltInRoutines } from "./built-in-routines";
+import { addBuiltInRoutines, type BuiltInRoutineStore, builtInRoutinesFor } from "./built-in-routines";
 import { tickMergedSteps } from "./merged-steps";
 import type { TriggerWatch } from "./routine-triggers";
 
@@ -37,6 +37,8 @@ import type { TriggerWatch } from "./routine-triggers";
 export interface UnattendedWorkDeps {
 	sessions: LiveSessions;
 	hosts(): RosterHost[];
+	/** The Workspaces the page lists, hidden ones left out. */
+	workspaces(): string[];
 	modules: ModuleFiles;
 	/** Applies a module change and writes it now; a refused change throws. */
 	applyModuleNow<I extends StoredModuleId>(id: I, change: ModuleChanges[I]): boolean;
@@ -77,17 +79,20 @@ export interface UnattendedWork {
 	inboxes: JsonInboxDir<unknown>[];
 	/** The steps of taking over routines and the file inboxes from the server that ran them. */
 	takeOver(): void;
+	/** Adds the built-in routines not added before, a new Workspace's included, then runs the sends and routines due; only the server that runs routines calls it. */
+	tick(): Promise<void>;
 }
 
 export function unattendedWork(deps: UnattendedWorkDeps): UnattendedWork {
 	const { sessions, modules, applyModuleNow, lists, broadcasts, routines, scheduled, triggerWatch, worktrees, start: startSession, reach, owner: ownerHeld, stopping } = deps;
-	/** Adds the built-in routines not added before, disabled, and removes the retired ones; only the server that runs routines does. */
+	/** Adds the built-in routines not added before, a new Workspace's included, and removes the retired ones; only the server that runs routines does. */
 	const addBuiltIns = (): void => {
-		addBuiltInRoutines(builtInRoutinesFile, {
+		const store: BuiltInRoutineStore = {
 			routine: id => routines.value.find(routine => routine.id === id),
 			save: routine => lists.apply("routines", { op: "save", routine }),
 			remove: id => lists.apply("routines", { op: "remove", id }),
-		});
+		};
+		addBuiltInRoutines(builtInRoutinesFile, store, builtInRoutinesFor(deps.workspaces()));
 	};
 	const inboxes = moduleInboxes(modules, applyModuleNow, { active: ownerHeld, onSetAside: deps.onSetAside });
 	const runner = new RoutineRunner({
@@ -183,5 +188,10 @@ export function unattendedWork(deps: UnattendedWorkDeps): UnattendedWork {
 		// It learned what the triggers see while another server ran routines, which that server fired.
 		triggerWatch.forget();
 	};
-	return { runner, scheduledRunner, autoContinue, mergeCleanup, mergeQueue, inboxes, takeOver };
+	const tick = async (): Promise<void> => {
+		addBuiltIns();
+		await scheduledRunner.tick();
+		await runner.tick();
+	};
+	return { runner, scheduledRunner, autoContinue, mergeCleanup, mergeQueue, inboxes, takeOver, tick };
 }

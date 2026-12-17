@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { flushJsonFiles } from "../fs";
@@ -8,8 +8,10 @@ import {
 	addBuiltInRoutines,
 	BUILT_IN_ROUTINES,
 	type BuiltInRoutineStore,
+	builtInRoutinesFor,
 	HARNESS_LOOP_PROMPT,
 	LEARN_MY_WORDS_PROMPT,
+	PRUNE_BRANCHES_COMMAND,
 	promptHash,
 	ROUTINE_RECEIPT_PROMPT,
 	USER_PROMPTS_SCRIPT,
@@ -177,4 +179,30 @@ test("on Mondays the harness loop judges last week's replay and saves five of th
 	])
 		expect(HARNESS_LOOP_PROMPT).toContain(part);
 	expect(HARNESS_LOOP_PROMPT).not.toContain("omp-harness-review");
+});
+
+test("each main checkout with an origin gets an enabled Prune merged branches routine of its own; a linked worktree and a plain folder get none", () => {
+	const root = realpathSync(mkdtempSync(join(tmpdir(), "omp-agents-builtins-")));
+	dirs.push(root);
+	const repo = (name: string, config: string): string => {
+		mkdirSync(join(root, name, ".git"), { recursive: true });
+		writeFileSync(join(root, name, ".git", "config"), config);
+		return join(root, name);
+	};
+	const first = repo("first", '[core]\n\tbare = false\n[remote "origin"]\n\turl = https://github.com/o/first.git\n');
+	const second = repo("second", '[remote "origin"]\n\turl = https://github.com/o/second.git\n');
+	const local = repo("local", "[core]\n\tbare = false\n");
+	mkdirSync(join(root, "worktree"));
+	writeFileSync(join(root, "worktree", ".git"), `gitdir: ${first}/.git/worktrees/worktree\n`);
+	mkdirSync(join(root, "folder"));
+
+	const prune = builtInRoutinesFor([first, local, join(root, "worktree"), join(root, "folder"), second]).slice(BUILT_IN_ROUTINES.length);
+
+	expect(prune.map(routine => routine.workspace)).toEqual([first, second]);
+	expect(new Set(prune.map(routine => routine.id)).size).toBe(2);
+	expect(builtInRoutinesFor([first]).at(-1)!.id).toBe(prune[0]!.id);
+	for (const routine of prune) {
+		expect(routine).toMatchObject({ name: "Prune merged branches", enabled: true, task: { kind: "command", command: PRUNE_BRANCHES_COMMAND, post: "failures" } });
+		expect(nextRunAt(routine.schedules[0]!, Date.parse("2026-12-19T12:00:00"))).toBe(Date.parse("2026-12-21T09:30:00"));
+	}
 });
