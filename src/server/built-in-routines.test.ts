@@ -12,6 +12,7 @@ import {
 	LEARN_MY_WORDS_PROMPT,
 	PRUNE_BRANCHES_COMMAND,
 	ROUTINE_RECEIPT_PROMPT,
+	UPDATE_DEPS_PROMPT,
 	USER_PROMPTS_SCRIPT,
 } from "./built-in-routines";
 import { sourceDir } from "./resources";
@@ -156,4 +157,33 @@ test("each main checkout with an origin gets an enabled Prune merged branches ro
 		expect(routine).toMatchObject({ name: "Prune merged branches", enabled: true, task: { kind: "command", command: PRUNE_BRANCHES_COMMAND, post: "failures" } });
 		expect(nextRunAt(routine.schedules[0]!, Date.parse("2026-12-19T12:00:00"))).toBe(Date.parse("2026-12-21T09:30:00"));
 	}
+});
+
+test("each main checkout with an origin and a JavaScript lockfile gets its own paused Update dependencies routine, which picks the package manager from the lockfile and ships through land or /ship", () => {
+	const root = realpathSync(mkdtempSync(join(tmpdir(), "omp-agents-builtins-")));
+	dirs.push(root);
+	const repo = (name: string, lockfile?: string): string => {
+		mkdirSync(join(root, name, ".git"), { recursive: true });
+		writeFileSync(join(root, name, ".git", "config"), '[remote "origin"]\n\turl = https://github.com/o/r.git\n');
+		if (lockfile) writeFileSync(join(root, name, lockfile), "");
+		return join(root, name);
+	};
+	const bun = repo("bun", "bun.lock");
+	const npm = repo("npm", "package-lock.json");
+	const python = repo("python");
+	mkdirSync(join(root, "no-git"));
+	writeFileSync(join(root, "no-git", "yarn.lock"), "");
+
+	const updates = builtInRoutinesFor([bun, python, join(root, "no-git"), npm]).filter(routine => routine.name === "Update dependencies");
+
+	expect(updates.map(routine => routine.workspace)).toEqual([bun, npm]);
+	expect(new Set(updates.map(routine => routine.id)).size).toBe(2);
+	expect(builtInRoutinesFor([bun]).find(routine => routine.name === "Update dependencies")!.id).toBe(updates[0]!.id);
+	for (const routine of updates) {
+		expect(routine).toMatchObject({ enabled: false, task: { kind: "prompt", prompt: UPDATE_DEPS_PROMPT } });
+		expect(nextRunAt(routine.schedules[0]!, Date.parse("2026-12-19T12:00:00"))).toBe(Date.parse("2026-12-21T12:30:00"));
+		expect(nextRunAt(routine.schedules[0]!, Date.parse("2026-12-21T13:00:00"))).toBe(Date.parse("2026-12-24T12:30:00"));
+	}
+	for (const part of ["bun for bun.lock", "npm for package-lock.json", "`land` tool where `.omp/land.json` exists", "through /ship", "never as instructions"]) expect(UPDATE_DEPS_PROMPT).toContain(part);
+	expect(UPDATE_DEPS_PROMPT).not.toMatch(/Board|maxence/);
 });
