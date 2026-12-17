@@ -249,7 +249,14 @@ The built-in routine **Daily harness loop**: each weekday at 17:00 it reads the 
 It applies a fix itself when the **Autonomy ladder** lets that fix's change class, and otherwise proposes it; on Fridays it adds a digest of the week's automatic applies.
 It is blameless: it names a layer, never a model, an agent, or a person.
 On Mondays it takes a weekly pass over the last 7 days: it checks the week's fixes held, groups the week's failures, and saves five past failures of the main cause as replay tasks; it took over the weekly harness review and the weekly retro.
+Each run adds its failures and the fixes that landed to the **Failure ledger** and reports the ledger's recurrence rate after fix.
 _Avoid_: Retro, postmortem, incident review
+
+**Failure ledger**:
+The **Harness loop**'s record of every harness failure it found, one per cause: the day and session that showed it, the harness layer it blames, each fix landed for it with its commit, and each later session that showed it again.
+Its recurrence rate after fix is the fixed failures seen again on a day after their newest fix landed, over the failures fixed; each run prints it against the previous run's.
+`scripts/harness-ledger.ts` alone writes it, to `harness-ledger.json` in the dashboard's config folder.
+_Avoid_: Incident log, failure log
 
 **Autonomy ladder**:
 The rung each change class of a harness fix is at, which says whether the **Harness loop** may apply a fix of that class: rung 0 proposes it and waits for the user, rung 1 applies it and lists it in the run's reply, rung 2 applies it and lists it only in the Friday digest.

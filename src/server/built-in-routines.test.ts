@@ -182,6 +182,18 @@ test("on Mondays the harness loop judges last week's replay and saves five of th
 	expect(HARNESS_LOOP_PROMPT).not.toContain("omp-harness-review");
 });
 
+test("the harness loop records each run's failures and landed fixes in the failure ledger through its script, and reports the recurrence rate", () => {
+	for (const part of [
+		"harness-ledger.json",
+		"bun scripts/harness-ledger.ts --date <today> --update ~/.cache/omp-harness-retro/<today>-ledger.json",
+		"the ledger's own `id` when it already records that cause",
+		"git log -1 --format=%cs <sha>",
+		"never edit the ledger by hand",
+		"7. The failure ledger: the recurrence rate after fix against the previous run's",
+	])
+		expect(HARNESS_LOOP_PROMPT).toContain(part);
+});
+
 test("each main checkout with an origin gets an enabled Prune merged branches routine of its own; a linked worktree and a plain folder get none", () => {
 	const root = realpathSync(mkdtempSync(join(tmpdir(), "omp-agents-builtins-")));
 	dirs.push(root);

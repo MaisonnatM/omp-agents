@@ -10,7 +10,7 @@ import { join } from "node:path";
 import { BODY_MAX, LINE_MAX } from "../../templates/omp/agent/extensions/project-memory/contract";
 import { JsonFile } from "../fs";
 import { isTexts } from "../json";
-import { configDir, mergesFile, routinesFile } from "../paths";
+import { configDir, harnessLedgerFile, mergesFile, routinesFile } from "../paths";
 import type { Routine, RoutineSpec } from "../routines";
 import { pruneBranchesScript, sourceDir } from "./resources";
 
@@ -91,6 +91,7 @@ export const HARNESS_LOOP_PROMPT = [
 	"",
 	"Then, the fixes the last run applied:",
 	`- Read the newest \`${RETRO_DIR}/<date>-loop.md\` dated before today, if any, and for each fix it applied, say whether its failure came back since: the same defect, refusal, or mistake in a newer session.`,
+	`- Read the failure ledger, \`${harnessLedgerFile}\`, if it exists: the \`id\` of each cause it records, which this run reuses for the same cause, and the fixes landed for each, so you can tell a failure seen again after its fix.`,
 	"",
 	`Then collect the failures since the last run, in every repository. The last run is the newest run of \`harness-loop-daily\` before this one in \`${routinesFile}\`, by its \`at\`; with none, take 17:00 on the previous weekday, which on a Monday is Friday.`,
 	`- \`${join(configDir, "ship-trace.jsonl")}\`, one JSON line per \`ship_stage\` call, dated by its \`ts\` (ISO text; there is no \`at\`): each refused call (\`recorded: false\` and its \`refusal\`), each fix round (\`round\`) with the \`defects\` it started with, each stall or budget refusal, and each fix round recorded after one, which means I approved \`moreRounds\`.`,
@@ -146,6 +147,10 @@ export const HARNESS_LOOP_PROMPT = [
 	`- Run \`mkdir -p ${RETRO_DIR}\` and \`${replay} candidates --sessions <the five session ids, comma-separated> > ${RETRO_DIR}/<today>-tasks.json\`, which turns each session into a replay task from the commit it started at, and say which sessions it left out and why.`,
 	`- Never run \`${replay} run\` or \`judge\`, which cost money: give me the command to run once the fix has landed, \`${replay} run --tasks ${RETRO_DIR}/<today>-tasks.json --models <worker model> --out ${RETRO_DIR}/<today>\`, where the worker model is the \`task\` role in \`modelRoles\` of \`~/.omp/agent/config.yml\`.`,
 	"",
+	`Then update the failure ledger, which only \`bun scripts/harness-ledger.ts\` writes:`,
+	`- Write \`${RETRO_DIR}/<today>-ledger.json\` as \`{"failures": [...], "fixes": [...]}\`. Each failure of this run is \`{"id", "date", "session", "layer", "what"}\`: \`id\` is the slug of its cause, the ledger's own \`id\` when it already records that cause, so a failure seen again after its fix counts as a recurrence; \`layer\` is the layer you assigned; \`what\` is one line. Each fix that landed on \`main\` since the last run is \`{"id", "commit", "date"}\`: the short sha and the day it landed, from \`git log -1 --format=%cs <sha>\`; a memory fix has no commit, so give \`memory:<slug>\` and today. A rung 0 proposal is no fix until it lands.`,
+	`- Run \`bun scripts/harness-ledger.ts --date <today> --update ${RETRO_DIR}/<today>-ledger.json\`. It records this run and prints the recurrence rate after fix, the fixed failures seen again after their newest fix landed over the failures fixed, against the previous run's, and each failure seen again. If it refuses the file, fix the file and run it again; never edit the ledger by hand.`,
+	"",
 	"Then reply with:",
 	"1. The last run's fixes, as above.",
 	"2. One table of the failures by cause: layer, cause, count, sessions or pull requests, and one example.",
@@ -153,6 +158,7 @@ export const HARNESS_LOOP_PROMPT = [
 	"4. What you applied at rung 1: for each, its class, the change, the cause it fixes, and its commit's short sha. Leave out what you applied at rung 2.",
 	"5. One numbered proposal for the rung 0 fixes, one item per fix: its class, the change, the cause it fixes, why it is at rung 0 (its class's rung, the freeze, a missing sign-off, or a stall), and its regression cases in full.",
 	"6. The product changes, numbered after the fixes: the applied ones with their short sha and screenshots, then the rung 0 ones as proposals.",
+	"7. The failure ledger: the recurrence rate after fix against the previous run's, as the script printed it, and each failure seen again after its fix, with the layer it blames and the session that shows it.",
 	"On Mondays, add the weekly pass: last week's replay, the week's fixes, the week's failures by cause with their escalations and false-rejection rates, and the fix to replay with its five failures, ending with the replay command.",
 	"On Fridays, add the week's digest:",
 	"- Every automatic apply of the week from `--week`, rung 2 ones included: its date, class, rung, short sha, and subject.",
@@ -164,11 +170,11 @@ export const HARNESS_LOOP_PROMPT = [
 	"1. Go all",
 	"2. Do 1 and 3",
 	"",
-	"If there were no failures since the last run, say so in one line, after the last run's fixes, and add the weekly pass on Mondays and the digest on Fridays.",
+	"If there were no failures since the last run, say so in one line, after the last run's fixes, still update the failure ledger and report its rate, and add the weekly pass on Mondays and the digest on Fridays.",
 	`Run \`mkdir -p ${RETRO_DIR}\` and write your whole reply to \`${RETRO_DIR}/<today>-loop.md\`, so the next run can check it.`,
 	"",
 	"When I answer:",
-	"- With the items to apply: apply them as a rung 1 fix is applied, each commit with its `Harness-Change` trailer, and add to the loop file which items were applied.",
+	"- With the items to apply: apply them as a rung 1 fix is applied, each commit with its `Harness-Change` trailer, and add to the loop file which items were applied. Then record each landed fix in the failure ledger with `bun scripts/harness-ledger.ts --date <today> --update <file>`, whose file holds only those `fixes`, and give the rate it prints.",
 	"- With `undo N` or `wrong` about an applied item: revert its commit with `git revert <sha>` in a worktree, keeping git's default `This reverts commit` message, and land it through `land`; for a memory item, undo it with one `project_memory` batch that restores what it changed. Then say what was reverted.",
 	"- With `unfreeze`: say the ladder resumes at the next run.",
 ].join("\n");
@@ -347,6 +353,7 @@ export const PAST_PROMPTS: Readonly<Record<string, readonly string[]>> = {
 		"600d6dde1b3bc4e941ddffc6b67c5fe51ee4f91772a580480013a442e8f71c71",
 		"23c7c9092fb67eb304030ae76423b3eb8c675cd40a685033f65907e8b2e25cf7",
 		"10f4586215ab1217290e33c32ab4028b8967320c4fa4e4abb298822cb3b950fa",
+		"9a7cf84bcae43d3c1bdcbc3d0db1b2c3240f8a38e43d81b6810f41dbc5371f70",
 	],
 };
 

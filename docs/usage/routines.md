@@ -84,6 +84,7 @@
   It also proposes up to five changes to the dashboard itself, from how you used it and what you asked the agents: a new feature, a quality-of-life change, a removal of something you stopped using, a clearer label, a visual fix, or a speed-up.
   Each starts by asking you; a new feature or a removal always asks, and the others can climb to apply-and-list.
   It writes its reply and the replay tasks in `~/.cache/omp-harness-retro/`, and the product changes it proposed and your answers in `product-ideas.md` there.
+  It records each failure, the harness layer it blames, the fixes that landed for it, and whether it came back after its fix in the failure ledger, `~/.config/omp-agents/harness-ledger.json`, through `bun scripts/harness-ledger.ts`, and each reply gives the recurrence rate after fix, the fixed failures seen again over the failures fixed, against the previous run's.
   It took over the Weekly harness review and the weekly retro of earlier versions: the dashboard removes those as it starts, adds the Daily harness loop back, paused, if you had deleted it but kept one of them, and gives it the new instructions unless you edited its prompt.
 - A routine run may add routines of its own: each expires within 14 days, at most 3 live per Workspace, and it may change or delete only those.
 - **Nightly memory dreaming** is paused; turn it on to run it every night at 3:00.

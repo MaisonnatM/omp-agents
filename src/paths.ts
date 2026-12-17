@@ -35,6 +35,8 @@ export const machinesFile = join(configDir, "machines.json");
 
 /** The sessions this dashboard started that stopped without End session, beside {@link tokenFile}. */
 export const interruptedFile = join(configDir, "interrupted.json");
+/** The Daily harness loop's failure ledger, which only `scripts/harness-ledger.ts` writes, beside {@link tokenFile}. */
+export const harnessLedgerFile = join(configDir, "harness-ledger.json");
 /** The worktrees that ending sessions removed, by session id, which a resume adds back, beside {@link tokenFile}. */
 export const endedWorktreesFile = join(configDir, "ended-worktrees.json");
 /** Why the dashboard ended each session, by session id, which a past session's header shows, beside {@link tokenFile}. */
