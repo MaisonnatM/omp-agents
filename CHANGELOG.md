@@ -4,6 +4,9 @@ Each update to omp-agents adds a few lines here, newest first, in everyday words
 The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-12-17
+- Nightly memory dreaming now covers every repository you worked in since its last run, not only the dashboard's own, and on Mondays checks the memory of every repository you used in the last month.
+- Nightly memory dreaming now also proposes deleting memories a repository's own rules or docs already say, and proposes a change to those files when it would stop a mistake for good. A decision you state goes to a decision record, never to memory.
+- The Friday routine receipt gets its new instructions, unless you changed them yourself: one added before the Board left kept counting Board tasks that no longer exist.
 - The Daily harness loop now keeps a record of every harness failure it finds, the fix that landed for it, and whether the failure came back after that fix. Each run says how many fixed failures came back, compared with its previous run, so you can see whether its fixes hold.
 - Each workspace with JavaScript packages now gets an Update dependencies routine, off at first: once on, every Monday and Thursday it updates the packages with the workspace's own package manager, lists what their release notes suggest, and ships the change the way that workspace ships its work. Turn it on in that workspace's Routines tab.
 - Each workspace that is a git repository now gets a Prune merged branches routine, turned on: on weekday mornings it deletes the local branches whose work is already on the main branch, landed, squash-merged or never pushed, and keeps a branch a worktree uses or one that changed in the last day.

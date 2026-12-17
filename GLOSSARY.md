@@ -266,7 +266,7 @@ Five clean applies in a row move a class up a rung, a revert or an "undo" moves 
 _Avoid_: Trust level, permissions, autonomy score
 
 **Memory dreaming**:
-The built-in routine **Nightly memory dreaming**: each night it reads a repository's project memory and its last day of sessions, and proposes numbered merges, deletions, rewrites, and new memories, which it applies only once you pick them.
+The built-in routine **Nightly memory dreaming**: it reads the sessions since its last run in every git repository and those repositories' project memory, and proposes numbered merges, deletions, rewrites, new memories, and changes to a repository's own files, applying the memory items only once you pick them.
 _Avoid_: Memory cleanup, consolidation, memory review
 
 **Owner**:

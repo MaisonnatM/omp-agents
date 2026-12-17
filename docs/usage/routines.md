@@ -70,6 +70,7 @@
 - The dashboard adds routines of its own, each once and each in the omp-agents checkout's Workspace; the ones below start paused until you turn them on.
 - **Friday routine receipt** runs on Fridays at 17:00 once on.
   It reads the week's runs and their cost from `routines.json` and replies with one table: each routine's runs, useful runs (not skipped or failed), tokens, cost, and a verdict to keep it, slow it down, or retire it. It changes no routine.
+  A receipt added before the Board left gets the current instructions unless you edited its prompt.
 - **Daily harness loop** is paused; turn it on to run it on weekdays at 17:00.
   It reads the sessions since its last run in every repository, `ship-trace.jsonl`, the failed merges, and the failed routine runs, and assigns each failure to the layer of the harness that caused it: the request or skill, the context, a tool, a gate, the stage loop, the orchestration of sessions, or, only when all of those held, the model.
   It proposes one fix per cause, each with its regression cases for gate-eval, and sorts each into a class: memory, prompt, lint rule, gate tightening, gate loosening, or code.
@@ -88,11 +89,11 @@
   It took over the Weekly harness review and the weekly retro of earlier versions: the dashboard removes those as it starts, adds the Daily harness loop back, paused, if you had deleted it but kept one of them, and gives it the new instructions unless you edited its prompt.
 - A routine run may add routines of its own: each expires within 14 days, at most 3 live per Workspace, and it may change or delete only those.
 - **Nightly memory dreaming** is paused; turn it on to run it every night at 3:00.
-  It reads the Workspace repository's project memory, the one the Memory page shows, and that repository's sessions of the last day.
-  It then replies with one numbered proposal: memories to merge, memories to delete or rewrite because they are stale or contradicted, with the evidence, and new decisions, facts, and lessons from the day.
-  It changes nothing by itself: pick a suggestion such as **Go all** or **Do 1 and 3**, or reply with the numbers you want, and the session applies those items together.
-  A night with nothing worth proposing ends with one line saying so.
-  To tidy another repository's memory, add the same routine in that repository's Workspace.
+  It reads the sessions since its last run in every git repository, grouped by repository, and the project memory of each repository with sessions; on Mondays, of every repository with a session in the last 30 days.
+  It then replies with one numbered proposal, grouped by repository: memories to merge, memories to delete because they are stale, contradicted, or already said by the repository's files, with the evidence, memories to rewrite, and new facts and lessons.
+  Where a change to a repository would stop a mistake for good, such as a line in its `AGENTS.md` or a fix in its code, it proposes that change instead, with a prompt for a new session there; a decision you stated goes to a decision record, never to memory.
+  It changes nothing by itself: pick a suggestion such as **Go all** or **Do 1 and 3**, or reply with the numbers you want, and the session applies the memory items together, one batch per repository.
+  A run with nothing worth proposing ends with one line saying so.
   If you delete it, it does not come back.
 - When more than one dashboard runs, such as a second one on another port, only one runs the routines; it is the first one started, and the server on another port says so in its log when it starts.
   If that one quits, another takes over within a minute.

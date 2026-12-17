@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync,
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { flushJsonFiles } from "../fs";
+import { configDir, routinesFile } from "../paths";
 import { nextRunAt, type RoutineSpec } from "../routines";
 import {
 	addBuiltInRoutines,
@@ -11,6 +12,7 @@ import {
 	builtInRoutinesFor,
 	HARNESS_LOOP_PROMPT,
 	LEARN_MY_WORDS_PROMPT,
+	MEMORY_DREAMING_PROMPT,
 	PRUNE_BRANCHES_COMMAND,
 	promptHash,
 	ROUTINE_RECEIPT_PROMPT,
@@ -146,6 +148,37 @@ test("a loop prompt you edited stays yours", () => {
 test("the routine receipt reads a run's session from its outcome, and names no Bot or Board", () => {
 	for (const part of ["outcome.sessionId", "usage"]) expect(ROUTINE_RECEIPT_PROMPT).toContain(part);
 	for (const gone of ["Bot", "stay_quiet", "Board", "quiet"]) expect(ROUTINE_RECEIPT_PROMPT).not.toContain(gone);
+});
+
+test("a Friday receipt still holding the prompt shipped with the Board takes the current one, and keeps its schedule and switch", () => {
+	const { routines, store, added } = setUp();
+	writeFileSync(added, JSON.stringify(BUILT_IN_ROUTINES.map(({ id }) => id)));
+	const receipt = BUILT_IN_ROUTINES.find(({ id }) => id === "routine-receipt-weekly")!;
+	const boardEra = [
+		"Write this week's receipt for my routines. Read only: do not edit, enable, disable, or delete any routine, file, or repository.",
+		"",
+		`Read \`${routinesFile}\`. Each routine has its \`name\`, \`workspace\`, \`enabled\`, \`schedules\`, and \`runs\`, newest first; each run has \`at\` (milliseconds), its \`outcome\`, its \`errors\`, and, once the session on its Board task finished it, \`usage\` with \`tokens\` and \`cost\` in dollars.`,
+		"A run that posted has `outcome.task`, the number of the Board task it posted or replied on; a command run whose report was not posted has none.",
+		"Count only the runs of the last 7 days. A run is useful when it posted something worth reading: it has an `outcome.task`, no errors, and its session did not mark that Board task done quietly. A quiet run, one that posted nothing, and one that failed are not.",
+		`To tell a quiet run, read \`${join(configDir, "board-events.jsonl")}\`, one JSON event per line: the run was quiet when the first line with \`"op":"done"\`, its \`task\`, and an \`at\` after the run's has \`"quiet":true\`.`,
+		"",
+		"Reply with one table, one row per routine with at least one run this week, most costly first: routine, runs, useful runs, tokens, cost, and a verdict.",
+		"The verdict is keep (most runs are useful), slow down (it runs much more often than it has news; say to what schedule), or retire (no useful run this week, or every run failed), with a reason of a few words.",
+		"Then one line with the week's total cost and run count, and one line naming the enabled routines that did not run at all.",
+		"If no routine ran this week, say so in one line.",
+	].join("\n");
+	const fridayAt16: RoutineSpec["schedules"] = [{ kind: "weekly", days: [5], time: { hour: 16, minute: 0 } }];
+	routines.apply({ op: "save", routine: { ...receipt, schedules: fridayAt16, enabled: true, task: { kind: "prompt", prompt: boardEra } } }, 1_000);
+
+	addBuiltInRoutines(added, store);
+	expect(routines.value.map(({ id, enabled, schedules, task }) => ({ id, enabled, schedules, task }))).toEqual([{ id: "routine-receipt-weekly", enabled: true, schedules: fridayAt16, task: receipt.task }]);
+});
+
+test("memory dreaming reads every repository's sessions since its last run, applies each repository's picks with its repo, and sends decisions to a decision record", () => {
+	for (const part of ['project="*"', "newest run of `memory-dreaming-nightly`", "on Mondays of every repository", "`repo` set to its main checkout", "docs/decisions", "decision-records", ".omp/land.json"]) {
+		expect(MEMORY_DREAMING_PROMPT).toContain(part);
+	}
+	expect(MEMORY_DREAMING_PROMPT).not.toMatch(/kind \(decision/);
 });
 
 test("the harness loop reads the ladder first, commits each class with its trailer, and never posts as the user", () => {
