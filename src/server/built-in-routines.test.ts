@@ -1,10 +1,19 @@
 import { afterEach, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { flushJsonFiles } from "../fs";
 import { nextRunAt, type RoutineSpec } from "../routines";
-import { addBuiltInRoutines, BUILT_IN_ROUTINES, builtInRoutinesFor, HARNESS_LOOP_PROMPT, PRUNE_BRANCHES_COMMAND, ROUTINE_RECEIPT_PROMPT } from "./built-in-routines";
+import {
+	addBuiltInRoutines,
+	BUILT_IN_ROUTINES,
+	builtInRoutinesFor,
+	HARNESS_LOOP_PROMPT,
+	LEARN_MY_WORDS_PROMPT,
+	PRUNE_BRANCHES_COMMAND,
+	ROUTINE_RECEIPT_PROMPT,
+	USER_PROMPTS_SCRIPT,
+} from "./built-in-routines";
 import { sourceDir } from "./resources";
 import { RoutinesFile } from "./routines-file";
 
@@ -34,11 +43,21 @@ test("the built-in routines join the routines list once in the dashboard's Works
 		{ id: "memory-dreaming-nightly", workspace: sourceDir, name: "Nightly memory dreaming", enabled: false, schedules: [{ kind: "weekly", days: [0, 1, 2, 3, 4, 5, 6], time: { hour: 3, minute: 0 } }] },
 		{ id: "harness-loop-daily", workspace: sourceDir, name: "Daily harness loop", enabled: false, schedules: [{ kind: "weekly", days: [1, 2, 3, 4, 5], time: { hour: 17, minute: 0 } }] },
 		{ id: "cleanup-daily", workspace: sourceDir, name: "Cleanup: old sessions, worktrees and caches", enabled: true, schedules: [{ kind: "weekly", days: [0, 1, 2, 3, 4, 5, 6], time: { hour: 10, minute: 5 } }] },
+		{ id: "learn-my-words-daily", workspace: sourceDir, name: "Learn my words", enabled: false, schedules: [{ kind: "weekly", days: [0, 1, 2, 3, 4, 5, 6], time: { hour: 19, minute: 0 } }] },
 	]);
 
 	routines.apply({ op: "remove", id: "harness-review-weekly" }, 2_000);
 	addBuiltInRoutines(added, save);
-	expect(routines.value.map(({ id }) => id)).toEqual(["routine-receipt-weekly", "memory-dreaming-nightly", "harness-loop-daily", "cleanup-daily"]);
+	expect(routines.value.map(({ id }) => id)).toEqual(["routine-receipt-weekly", "memory-dreaming-nightly", "harness-loop-daily", "cleanup-daily", "learn-my-words-daily"]);
+});
+
+test("Learn my words runs the kit's prompt script and edits only the My words section the kit's AGENTS.md ships", () => {
+	const kit = join(sourceDir, "templates/omp/agent");
+	expect(existsSync(join(kit, USER_PROMPTS_SCRIPT.replace("~/.omp/agent/", "")))).toBe(true);
+	expect(readFileSync(join(kit, "AGENTS.md"), "utf8")).toContain("\n## My words\n");
+	expect(LEARN_MY_WORDS_PROMPT).toContain(`python3 ${USER_PROMPTS_SCRIPT} --hours 25`);
+	expect(LEARN_MY_WORDS_PROMPT).toContain("change nothing else in the file");
+	expect(LEARN_MY_WORDS_PROMPT).not.toMatch(/Board|maxence/i);
 });
 
 test("Cleanup runs a script the dashboard's checkout holds, and starts a session only when the run fails", () => {
@@ -58,6 +77,7 @@ test("a dashboard that already added the first two built-ins adds only the newer
 		{ id: "memory-dreaming-nightly", enabled: false },
 		{ id: "harness-loop-daily", enabled: false },
 		{ id: "cleanup-daily", enabled: true },
+		{ id: "learn-my-words-daily", enabled: false },
 	]);
 
 	const [schedule] = routines.value[0]!.schedules;
