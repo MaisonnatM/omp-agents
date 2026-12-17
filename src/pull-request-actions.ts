@@ -4,14 +4,9 @@
  */
 import { type PullRequestSummary, pullRequestUrl } from "./shared/github";
 import { REVIEW_DRAFT_TOOL } from "./shared/review-drafts";
+import type { SharedCheck } from "./shared/red-on-main";
 
 export type PullRequestActionId = "fix-ci-and-conflicts" | "fix-ci" | "resolve-conflicts" | "address-comments" | "ship" | "babysit" | "review" | "thermonuclear-review";
-
-/** A failing check of a pull request that also fails on `pullRequests` open pull requests of its repository, so it most likely broke on the default branch. */
-export interface SharedCheck {
-	name: string;
-	pullRequests: number;
-}
 
 /** An action that starts a session on a `Subject`, such as a pull request. */
 export interface QuickAction<Subject> {

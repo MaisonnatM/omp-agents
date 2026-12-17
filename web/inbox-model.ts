@@ -6,6 +6,7 @@ import { isNumber, isObject, isTexts, parseJson } from "../src/json";
 import { prKey, type PullRequestSummary, type RepoPullRequests } from "../src/shared/github";
 import type { ProgramRecord, ProgramState } from "../src/shared/program-status";
 import { agentOn, type MoveId, moveOf, YOUR_MOVES } from "../src/shared/moves";
+import { redChecksOf, sharedChecksIn } from "../src/shared/red-on-main";
 import { type RosterHost, stopOf, worksOn } from "../src/shared/sessions";
 import { workspaceName } from "../src/shared/workspaces";
 import { type Wait, waitKey, waitOf } from "./attention";
@@ -129,8 +130,9 @@ export function inboxItems(hosts: RosterHost[], repos: readonly RepoPullRequests
 	const answers: PullRequestSummary[] = [];
 	for (const repo of repos) {
 		if ("error" in repo) continue;
+		const red = redChecksOf(repo.pullRequests);
 		for (const pr of repo.pullRequests) {
-			const move = moveOf(pr, agent(pr));
+			const move = moveOf(pr, agent(pr), sharedChecksIn(red, pr));
 			if (move === "answer") answers.push(pr);
 			else if (groupOf(pr, move) === "Your move" && !hosts.some(host => worksOn(host, { kind: "pull-request", pr })))
 				items.push({ kind: "pull-request", key: `${prKey(pr)}/${move}`, pr, move, since: pr.updatedAt });

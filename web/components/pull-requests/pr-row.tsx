@@ -28,7 +28,8 @@ import { StatusDot, statusLabel } from "../status-dot";
 import { Avatar, IconTip, Reviewers } from "./avatars";
 import { MergePopover, queuedMergeText, useMergeTarget } from "./merge-popover";
 import { awaitsApproval, queuedMergeOf } from "../../../src/shared/merge-queue";
-import { fixCiReason, onlySharedFailures } from "../../shared-red-checks";
+import { fixCiReason } from "../../shared-red-checks";
+import { onlySharedFailures } from "../../../src/shared/red-on-main";
 import { useSharedChecks } from "./shared-red-checks";
 import { errorText } from "../../../src/json";
 import { Spinner } from "../spinner";
@@ -95,6 +96,7 @@ const MOVE_LOOK: Record<MoveId, [string, IconComponent | null]> = {
 	answer: ["bg-chart-4/15 text-chart-4", IconBubbleQuestion],
 	agent: [MUTED, null],
 	approval: [MUTED, null],
+	"red-on-main": [MUTED, null],
 	"in-review": [MUTED, null],
 	"checks-running": [MUTED, null],
 	draft: [MUTED, null],
@@ -603,9 +605,9 @@ export const PullRequestTableRow = memo(function PullRequestTableRow({ row: { pr
 	const options = usePullRequestOptions(pr);
 	const review = useReviewRequests(pr, options, onChange);
 	const items = rowMenuItems({ pr, change, ...actions });
-	const { shared, base } = useSharedChecks(pr);
+	const shared = useSharedChecks(pr);
 	// A review's reason names its author, which this row shows already; Fix CI's sets apart the checks red on the default branch too.
-	const why = move === "review" ? null : move === "fix-ci" && shared.length > 0 ? fixCiReason(pr, shared, base) : reason(pr, move);
+	const why = move === "review" ? null : move === "fix-ci" && shared.length > 0 ? fixCiReason(pr, shared) : reason(pr, move);
 	return (
 		<RowContextMenu
 			items={items}

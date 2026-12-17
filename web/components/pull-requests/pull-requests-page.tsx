@@ -41,7 +41,6 @@ import { PullRequestDetailPage, PullRequestDetails, usePullRequestCopyShortcuts 
 import { PullRequestTableRow, type RowProps } from "./pr-row";
 import { PullRequestViewBar } from "./pr-view-bar";
 import { SharedRedChecks, SharedRedChecksContext } from "./shared-red-checks";
-import { onlySharedFailures, sharedChecksOf } from "../../shared-red-checks";
 
 const note = (text: string) => <p className="text-sm text-muted-foreground">{text}</p>;
 
@@ -76,9 +75,7 @@ function TableCount({ length, yours, summary }: { length: number; yours: boolean
  */
 function BulkMoveButtons({ scope, rows }: { scope: string; rows: RowProps[] }) {
 	const confirm = useInlineConfirm(scope);
-	const shared = useContext(SharedRedChecksContext);
-	// A pull request whose every failing check is red on the default branch has nothing of its own for Fix CI to fix.
-	const moves = bulkMoves(shared.length === 0 ? rows : rows.filter(({ row: { pr, move } }) => move !== "fix-ci" || !onlySharedFailures(sharedChecksOf(shared, pr), pr)));
+	const moves = bulkMoves(rows);
 	if (moves.length === 0) return null;
 	return (
 		<div className="ml-auto flex items-center gap-1">

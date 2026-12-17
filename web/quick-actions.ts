@@ -2,7 +2,8 @@
  * The quick actions of the Pull requests page: which pull request each applies to, and the prompt that starts its
  * session. The pull request actions live in `src/pull-request-actions.ts`, which routines share.
  */
-import { PULL_REQUEST_ACTIONS, type PullRequestActionId, type QuickAction, type SharedCheck } from "../src/pull-request-actions";
+import { PULL_REQUEST_ACTIONS, type PullRequestActionId, type QuickAction } from "../src/pull-request-actions";
+import type { SharedCheck } from "../src/shared/red-on-main";
 import type { BranchChoice } from "../src/shared/git";
 import { type PullRequestSummary, type PullRequest, samePullRequest } from "../src/shared/github";
 import type { NewSessionRequest, WorkItem } from "../src/shared/sessions";

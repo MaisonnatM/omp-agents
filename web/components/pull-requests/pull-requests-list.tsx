@@ -88,9 +88,10 @@ export function usePullRequestKeys({ poll, groups, display, agent, route, onActi
 	const giveToAgent = (pr: PullRequest): boolean => {
 		const read = poll.read?.data;
 		const listed = read && listedPullRequest(read, pr);
-		const action = listed && moveAction(listed.pr, moveOf(listed.pr, agent(listed.pr)));
-		if (!listed || !action) return false;
-		start(pullRequestStart(listed.pr, action, listed.cwd, readPinnedSkill(), sharedChecksOf(shared, listed.pr)));
+		const red = listed && sharedChecksOf(shared, listed.pr);
+		const action = listed && red && moveAction(listed.pr, moveOf(listed.pr, agent(listed.pr), red));
+		if (!listed || !red || !action) return false;
+		start(pullRequestStart(listed.pr, action, listed.cwd, readPinnedSkill(), red));
 		return true;
 	};
 	useShortcuts({

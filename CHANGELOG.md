@@ -3,6 +3,9 @@
 Each update to omp-agents adds a few lines here, newest first, in everyday words.
 The dashboard shows the same lines in Settings › What's new.
 
+## 2026-12-17
+- A check that fails on three or more of a repository's pull requests now shows once on the Pull requests page, as likely broken on main, with a button that fixes it there; those pull requests wait on main instead of your move, and Fix CI on them leaves that check alone.
+
 ## 2026-12-16
 - Ship now counts tests and linters run through pnpm exec, npm exec, bun x or dlx, and pnpm or yarn running vitest or eslint directly, as proof the change works.
 - Fix CI keeps counting its rounds when a push or a rebase leaves the pull request with no checks yet, so a check that keeps failing still stops it after two rounds.

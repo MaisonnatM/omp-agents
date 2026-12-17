@@ -10,8 +10,8 @@ import { Tooltip } from "@/components/ui/tooltip";
 import { fontWeights } from "@/lib/font-weight";
 import { readPinnedSkill } from "../../pinned-skill";
 import { hashForPullRequests } from "../../routing";
-import { fixOnBaseBranch, fixOnBasePrompt, type SharedRedCheck, sharedChecksOf } from "../../shared-red-checks";
-import type { SharedCheck } from "../../../src/pull-request-actions";
+import { checksText, fixOnBaseBranch, fixOnBasePrompt, type SharedRedCheck, sharedChecksOf } from "../../shared-red-checks";
+import type { SharedCheck } from "../../../src/shared/red-on-main";
 import { useDashboardActions } from "../dashboard-context";
 import { QUICK_ACTION_ICON } from "../quick-actions";
 
@@ -20,18 +20,15 @@ const NONE: SharedRedCheck[] = [];
 /** The checks red on many open pull requests of the repositories the page shows. */
 export const SharedRedChecksContext = createContext<readonly SharedRedCheck[]>(NONE);
 
-/** The failing checks of `pr` red on the default branch too, with the branch they likely broke on. */
-export function useSharedChecks(pr: PullRequestSummary): { shared: SharedCheck[]; base: string } {
-	const all = useContext(SharedRedChecksContext);
-	const shared = sharedChecksOf(all, pr);
-	return { shared, base: all.find(red => shared.some(check => check.name === red.check))?.base ?? pr.base };
-}
+/** The failing checks of `pr` red on the default branch too. */
+export const useSharedChecks = (pr: PullRequestSummary): SharedCheck[] => sharedChecksOf(useContext(SharedRedChecksContext), pr);
 
 /** A shared red check: which check, on how many pull requests, which ones, and a button that starts one session to fix it on the default branch. */
 function SharedRedCheckRow({ red }: { red: SharedRedCheck }) {
 	const { start } = useDashboardActions();
 	const [started, setStarted] = useState(false);
-	const { check, base, pullRequests } = red;
+	const { base, pullRequests } = red;
+	const checks = checksText(red);
 	const fix = () => {
 		setStarted(true);
 		start({
@@ -54,7 +51,7 @@ function SharedRedCheckRow({ red }: { red: SharedRedCheck }) {
 			<IconCircleX aria-hidden className="size-4 shrink-0 text-destructive-foreground" />
 			<div className="min-w-0 flex-1">
 				<p className="truncate text-sm">
-					<span style={{ fontVariationSettings: fontWeights.semibold }}>{check}</span> is red on {pullRequests.length} PRs, likely broken on {base}
+					<span style={{ fontVariationSettings: fontWeights.semibold }}>{checks}</span> {red.checks.length === 1 ? "is" : "are"} red on {pullRequests.length} PRs, likely broken on {base}
 				</p>
 				<p className="flex min-w-0 items-center gap-x-1.5 text-xs text-muted-foreground">
 					<span className="min-w-0 truncate">
@@ -70,10 +67,10 @@ function SharedRedCheckRow({ red }: { red: SharedRedCheck }) {
 						))}
 					</span>
 					<span aria-hidden>·</span>
-					<span className="shrink-0">Fix CI on them leaves it alone</span>
+					<span className="shrink-0">Fix CI on them leaves {red.checks.length === 1 ? "it" : "them"} alone</span>
 				</p>
 			</div>
-			<Tooltip content={`Start one session that fixes ${check} on a new branch from ${base}`}>
+			<Tooltip content={`Start one session that fixes ${checks} on a new branch from ${base}`}>
 				<Button size="compact" variant="outline" leadingIcon={QUICK_ACTION_ICON["fix-ci"]} disabled={started} onClick={fix}>
 					{started ? "Started" : `Fix on ${base}`}
 				</Button>
@@ -99,7 +96,7 @@ export function SharedRedChecks({ checks, repoName }: { checks: readonly SharedR
 			</div>
 			<ul aria-labelledby={headingId} className="divide-y divide-border border-t border-border">
 				{checks.map(red => (
-					<SharedRedCheckRow key={red.check} red={red} />
+					<SharedRedCheckRow key={red.checks.join(",")} red={red} />
 				))}
 			</ul>
 		</section>

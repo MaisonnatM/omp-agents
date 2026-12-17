@@ -20,6 +20,7 @@ import { readPinnedSkill } from "../../pinned-skill";
 import { listedPullRequest, moveAction } from "../../pull-requests-model";
 import { pendingOf, pullRequestStart, QUICK_ACTIONS, type QuickActionId } from "../../quick-actions";
 import { pullRequestsStore, writePullRequest } from "../../reads";
+import { sharedChecksInList } from "../../shared-red-checks";
 import { isPrivateHost } from "../../sessions";
 import { useAction } from "../../use-action";
 import { useInlineConfirm } from "../../use-inline-confirm";
@@ -64,7 +65,7 @@ function PullRequestActions({ pr, move, menu }: { pr: PullRequestSummary; move: 
 	}, "GitHub did not take the approval");
 	const [merging, setMerging] = useState(false);
 	const target = useMergeTarget(pr, merging);
-	const run = (id: QuickActionId) => cwd !== null && start(pullRequestStart(pr, id, cwd, readPinnedSkill()));
+	const run = (id: QuickActionId) => read && cwd !== null && start(pullRequestStart(pr, id, cwd, readPinnedSkill(), sharedChecksInList(read.data, pr)));
 	const ActionIcon = action && QUICK_ACTION_ICON[action];
 	const actionLabel = action && QUICK_ACTIONS[action].label;
 	return (

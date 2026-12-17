@@ -2,8 +2,9 @@
 import { mergesNow, type PullRequestList, type PullRequestSummary, type PullRequest, type PullRequestDetail, type Repo } from "./github";
 import { type HostStatus, type RosterHost, worksOn } from "./sessions";
 import type { MergeMethod } from "./source-control";
+import { onlySharedFailures, redChecksOf, type SharedCheck, sharedChecksIn } from "./red-on-main";
 
-export type MoveId = "review" | "merge" | "fix-ci" | "rebase" | "reply" | "answer" | "agent" | "approval" | "in-review" | "checks-running" | "draft" | "merged";
+export type MoveId = "review" | "merge" | "fix-ci" | "rebase" | "reply" | "answer" | "agent" | "approval" | "red-on-main" | "in-review" | "checks-running" | "draft" | "merged";
 
 /** The moves that wait on you, each of which the bell notifies of. */
 export const YOUR_MOVES = ["review", "merge", "fix-ci", "rebase", "reply"] as const satisfies readonly MoveId[];
@@ -49,19 +50,24 @@ export function actionFacts(listed: PullRequestSummary, detail: PullRequestDetai
 	return { ...listed, state, review, checks, conflicts, unresolved };
 }
 
-/** What `pr` waits on next, given where the sessions on it stand. */
-export function moveOf(pr: PullRequestSummary, agent: AgentState | null): MoveId {
+/**
+ * What `pr` waits on next, given where the sessions on it stand and `shared`, its failing checks red on many open pull
+ * requests of its repository: when they are all its failing checks, it waits on the default branch, not on a fix of yours.
+ */
+export function moveOf(pr: PullRequestSummary, agent: AgentState | null, shared: readonly SharedCheck[] = []): MoveId {
 	if (pr.state === "merged") return "merged";
 	if (agent === "needs-input") return "answer";
 	if (agent === "working") return "agent";
 	if (pr.role === "reviewer") return "review";
 	// What follows is your own open or draft pull request: a blocker you can fix comes before whether it is a draft.
 	if (pr.conflicts) return "rebase";
-	if (pr.checks === "failing") return "fix-ci";
+	const redOnMain = onlySharedFailures(shared, pr);
+	if (pr.checks === "failing" && !redOnMain) return "fix-ci";
 	// A person's thread whose latest comment is your answer waits on them, not on you.
 	if (pr.review === "changes-requested" || pr.unresolved.count > (pr.unresolved.answered ?? 0) || !pr.unresolved.exact) return "reply";
 	if (pr.state === "draft") return "draft";
 	if (pr.approvalRequired) return "approval";
+	if (redOnMain) return "red-on-main";
 	if (readyToMerge(pr)) return "merge";
 	if (pr.checks === "pending") return "checks-running";
 	return "in-review";
@@ -80,12 +86,13 @@ export interface YourPullRequest {
  */
 export function yourMoves(list: PullRequestList, agent: AgentOn): { answered: (Repo & { cwds: string[] })[]; yours: YourPullRequest[] } {
 	const answered = list.repos.flatMap(repo => ("error" in repo ? [] : [repo]));
-	const yours = answered.flatMap(repo =>
-		repo.pullRequests.flatMap(pr => {
-			const move = moveOf(pr, agent(pr));
+	const yours = answered.flatMap(repo => {
+		const red = redChecksOf(repo.pullRequests);
+		return repo.pullRequests.flatMap(pr => {
+			const move = moveOf(pr, agent(pr), sharedChecksIn(red, pr));
 			return isYourMove(move) ? [{ repo, pr, move }] : [];
-		}),
-	);
+		});
+	});
 	return { answered, yours };
 }
 

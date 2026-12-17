@@ -33,6 +33,8 @@ import { DisplayButton, dayField, GroupingSubmenu, ListFilterBar, NothingMatches
 import { SearchField } from "./search-field";
 import { readPinnedSkill } from "../pinned-skill";
 import { pendingOf, pullRequestStart, QUICK_ACTIONS } from "../quick-actions";
+import { pullRequestsStore } from "../reads";
+import { sharedChecksInList } from "../shared-red-checks";
 import { providerLabel, providerOrg } from "../labels";
 import { Age } from "./age";
 import { useDashboardActions, useDashboardStatus } from "./dashboard-context";
@@ -196,7 +198,9 @@ function NoticeMerge({ pr, onMerged }: { pr: PullRequestSummary; onMerged: () =>
 /** A notice's button: **Update**, the quick action that makes a pull request's move, **Merge**, or **Continue all**; `onDone` runs once it acted. */
 function NoticeAction({ id, action, send, onDone }: { id: string; action: Action; send: Send; onDone: () => void }) {
 	const { start } = useDashboardActions();
-	const { connected, starts } = useDashboardStatus();
+	const { connected, starts, pullRequestsScope } = useDashboardStatus();
+	// The list the Pull requests page reads, cached, so Fix CI leaves alone the checks red on the default branch as it does there.
+	const pulls = pullRequestsStore.use(pullRequestsScope).read;
 	const read = () => send({ t: "notice", ids: [id], op: "read" });
 	switch (action.kind) {
 		case "none":
@@ -233,7 +237,7 @@ function NoticeAction({ id, action, send, onDone }: { id: string; action: Action
 					size="compact"
 					disabled={!connected || pending}
 					onClick={() => {
-						start(pullRequestStart(pr, action.action, cwd, readPinnedSkill()));
+						start(pullRequestStart(pr, action.action, cwd, readPinnedSkill(), pulls ? sharedChecksInList(pulls.data, pr) : []));
 						read();
 						onDone();
 					}}
