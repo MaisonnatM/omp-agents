@@ -5,7 +5,6 @@ decision-makers: Maxence Maisonnat
 governs:
   - src/server/built-in-routines.ts
   - src/server/unattended-work.ts
-  - scripts/token-audit/model-replay.ts
 coexists:
   - 2026-12-16-the-harness-loop-applies-fixes-by-an-autonomy-ladder
 supersedes:
