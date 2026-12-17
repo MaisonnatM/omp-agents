@@ -50,6 +50,9 @@ interface SidebarGroupProps extends HTMLAttributes<HTMLDivElement> {
   onOpenChange?: (open: boolean) => void;
   /** Header controls kept outside the collapsible body; each receives space beside the chevron. */
   headerActions?: ReactNode;
+  /** The header, when its SidebarGroupLabel is wrapped (such as in a context
+   *  menu) and so is not a direct child; every child is then the body. */
+  label?: ReactNode;
 }
 
 const SidebarGroup = forwardRef<HTMLDivElement, SidebarGroupProps>(
@@ -61,6 +64,7 @@ const SidebarGroup = forwardRef<HTMLDivElement, SidebarGroupProps>(
       defaultOpen = true,
       onOpenChange,
       headerActions,
+      label,
       children,
       ...props
     },
@@ -113,25 +117,33 @@ const SidebarGroup = forwardRef<HTMLDivElement, SidebarGroupProps>(
 
     // The header controls stay outside the measured collapse body. An explicit
     // slot avoids trying to identify components by type before they render.
-    let inner: ReactNode = children;
+    let inner: ReactNode = (
+      <>
+        {label}
+        {children}
+      </>
+    );
     const actionsCount = headerActions ? Children.count(headerActions) : 0;
     if (collapsible) {
       const kids = Children.toArray(children);
-      const labelIdx = kids.findIndex(
-        (k) => isValidElement(k) && k.type === SidebarGroupLabel
-      );
-      if (labelIdx !== -1) {
-        const rest = kids.slice(labelIdx + 1);
+      const labelIdx =
+        label === undefined
+          ? kids.findIndex((k) => isValidElement(k) && k.type === SidebarGroupLabel)
+          : -1;
+      if (label !== undefined || labelIdx !== -1) {
+        const before = label === undefined ? kids.slice(0, labelIdx) : null;
+        const header = label === undefined ? kids[labelIdx] : label;
+        const rest = label === undefined ? kids.slice(labelIdx + 1) : kids;
         inner = (
           <>
-            {kids.slice(0, labelIdx)}
+            {before}
             {/* Header hover scope: hovering anywhere on the row — the
                 overlaid action cluster included, which never :hovers the
                 label element itself — reveals the label's chevron. Kept
                 position-static so the cluster's absolute box still anchors
                 to the group and stays on the rows' action axis. */}
             <div className="group/group-header w-full">
-              {kids[labelIdx]}
+              {header}
               {headerActions}
             </div>
             <motion.div

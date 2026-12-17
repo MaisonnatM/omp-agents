@@ -206,20 +206,22 @@ function WorkspaceFolder({ folder: { group, rows }, name, open, onOpenChange, pr
 			</SidebarGroupAction>
 		</SidebarGroupActions>
 	);
+	const label = (
+		<ContextMenu>
+			<ContextMenuTrigger render={<SidebarGroupLabel icon={filled && open ? IconFolderOpen : IconFolder1} className="h-7 text-[13px] text-foreground/85 hover:text-foreground" />}>
+				<Tooltip content={group.workspace.cwdDisplay} side="right">
+					<span className="min-w-0 truncate">{name}</span>
+				</Tooltip>
+				{!open && rollup && <RollupDot rollup={rollup} />}
+				<WaitingPill count={waiting} />
+			</ContextMenuTrigger>
+			<ContextMenuContent>
+				<WorkspaceMenuItems cwd={group.workspace.cwd} onPickWorkspace={onPickWorkspace} />
+			</ContextMenuContent>
+		</ContextMenu>
+	);
 	return (
-		<SidebarGroup className="group/workspace py-0" collapsible={filled} open={open} onOpenChange={onOpenChange} headerActions={newSession}>
-			<ContextMenu>
-				<ContextMenuTrigger render={<SidebarGroupLabel icon={filled && open ? IconFolderOpen : IconFolder1} className="h-7 text-[13px] text-foreground/85 hover:text-foreground" />}>
-					<Tooltip content={group.workspace.cwdDisplay} side="right">
-						<span className="min-w-0 truncate">{name}</span>
-					</Tooltip>
-					{!open && rollup && <RollupDot rollup={rollup} />}
-					<WaitingPill count={waiting} />
-				</ContextMenuTrigger>
-				<ContextMenuContent>
-					<WorkspaceMenuItems cwd={group.workspace.cwd} onPickWorkspace={onPickWorkspace} />
-				</ContextMenuContent>
-			</ContextMenu>
+		<SidebarGroup className="group/workspace py-0" collapsible={filled} open={open} onOpenChange={onOpenChange} headerActions={newSession} label={label}>
 			{filled && (
 				<div className="ml-[15px] flex flex-col gap-px border-l border-border pl-1">
 					{projects}

@@ -93,6 +93,7 @@ This list holds every change the dashboard makes to them, so an upgrade is a mer
   Its `--chart-1` to `--chart-5` colors are shadcn's defaults, in `web/globals.css`.
 - `ui/sidebar-group.tsx`: a collapsed group's body is `inert`, so its hidden rows leave the Tab order.
   `headerActions` is a prop, in place of the registry's detection of action children by type, and `SidebarGroupLabel` takes an `icon`.
+  A `label` prop takes a header whose `SidebarGroupLabel` is wrapped, such as in a context menu, which detection by type misses.
 - `ui/scroll-area.tsx`: a `viewportRef` prop, which `SidebarContent` in `ui/sidebar.tsx` passes on.
 - `ui/badge.tsx`: `color` takes any CSS color beside a palette name, such as a GitHub label's.
   `BadgeDot` exports the `dot` variant's dot alone, which the Project memory tab's kind filter draws beside each kind.
