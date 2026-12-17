@@ -22,6 +22,8 @@ export function ThemeBackdrop() {
 				<img key={src} className={className} src={src} alt="" aria-hidden />
 			)}
 			<div className="pointer-events-none absolute inset-0 -z-10 bg-sidebar/40" aria-hidden />
+			{/* The window header's small text sits on the backdrop, so its strip gets a stronger wash. */}
+			<div className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-(--window-header-height) bg-sidebar/70" aria-hidden />
 		</>
 	);
 }
