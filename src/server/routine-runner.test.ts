@@ -5,7 +5,7 @@ import { join } from "node:path";
 import type { ShellResult } from "../proc";
 import type { RunTurn } from "../routine-health";
 import { COMMAND_TIMEOUT_MS, type CommandRun, newHookToken, type RoutineLaunch, type RoutineTask, type Schedule, type Trigger, type TriggerEvent } from "../routines";
-import { commandReport, RoutineRunner, runText, STOPPED_WHILE_SENDING } from "./routine-runner";
+import { commandReport, RoutineRunner, runText } from "./routine-runner";
 import { RoutinesFile } from "./routines-file";
 
 const dirs: string[] = [];
@@ -234,7 +234,7 @@ describe("RoutineRunner", () => {
 		expect(file.value[0]?.runs[0]?.outcome).toEqual({ kind: "started", sessionId: "s1" });
 	});
 
-	test("a run a stopped server left sending loads as failed, saying so, and starts no session", async () => {
+	test("a run a stopped server left sending starts at the next tick on the same task id, so the session it may have started is kept", async () => {
 		const path = routinesPath();
 		fileWith(path).flush();
 		const saved = JSON.parse(readFileSync(path, "utf8")) as { routines: Record<string, unknown>[] };
@@ -242,11 +242,11 @@ describe("RoutineRunner", () => {
 		writeFileSync(path, JSON.stringify(saved));
 
 		const file = routinesAt(path);
-		const { runner, posted } = harness(file);
+		const { runner, fake } = harness(file);
 		runner.recover();
-		expect(file.value[0]?.runs).toEqual([{ at: T0 + HOUR, outcome: { kind: "failed" }, errors: [STOPPED_WHILE_SENDING], triggeredBy: [] }]);
 		await runner.tick();
-		expect(posted()).toEqual([]);
+		expect(fake.starts.map(start => start.taskId)).toEqual([`routine:r1@${T0 + HOUR}`]);
+		expect(file.value[0]?.runs).toEqual([{ at: T0 + HOUR, outcome: { kind: "started", sessionId: "s1" }, errors: [], triggeredBy: [] }]);
 	});
 
 	describe("a trigger", () => {
