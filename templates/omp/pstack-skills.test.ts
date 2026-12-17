@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, test } from "bun:test";
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readlinkSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { syncPstackSkills } from "./agent/extensions/pstack-skills/sync";
@@ -32,6 +32,16 @@ describe("syncPstackSkills", () => {
 		expect(syncPstackSkills(pluginsDir)).toBe(v2);
 		expect(readdirSync(links).sort()).toEqual(["arena", "how", "sharpen"]);
 		for (const name of ["arena", "how", "sharpen"]) expect(readlinkSync(join(links, name))).toBe(join(v2, name));
+	});
+
+	test("serves pstack's frontmatter as shipped, so its skills stay hidden without stripping keys", () => {
+		const pluginsDir = join(root, "frontmatter");
+		const skills = install(pluginsDir, "0.15.51", ["arena"]);
+		const shipped = "---\nname: arena\ndescription: arena\ndisable-model-invocation: true\ncolor: blue\nicon: swords\npaths:\n  - src/**\n---\n\n# Arena\n";
+		writeFileSync(join(skills, "arena", "SKILL.md"), shipped);
+		syncPstackSkills(pluginsDir);
+		expect(readFileSync(join(pluginsDir, "pstack-skills", "arena", "SKILL.md"), "utf8")).toBe(shipped);
+		expect(readFileSync(join(skills, "arena", "SKILL.md"), "utf8")).toBe(shipped);
 	});
 
 	test("leaves a skill directory that is not a link alone", () => {
