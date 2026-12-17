@@ -248,7 +248,7 @@ _Avoid_: Autopilot (see ship), queue, lane
 The built-in routine **Daily harness loop**: each weekday at 17:00 it reads the failures since its last run, assigns each to the layer of the harness that caused it, and finds one fix per cause, each with its regression case in gate-eval.
 It applies a fix itself when the **Autonomy ladder** lets that fix's change class, and otherwise proposes it; on Fridays it adds a digest of the week's automatic applies.
 It is blameless: it names a layer, never a model, an agent, or a person.
-The weekly harness review is a different routine: it proposes one change and replays past failures against it.
+On Mondays it takes a weekly pass over the last 7 days: it checks the week's fixes held, groups the week's failures, and saves five past failures of the main cause as replay tasks; it took over the weekly harness review and the weekly retro.
 _Avoid_: Retro, postmortem, incident review
 
 **Autonomy ladder**:

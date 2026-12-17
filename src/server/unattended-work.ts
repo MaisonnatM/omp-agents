@@ -81,9 +81,13 @@ export interface UnattendedWork {
 
 export function unattendedWork(deps: UnattendedWorkDeps): UnattendedWork {
 	const { sessions, modules, applyModuleNow, lists, broadcasts, routines, scheduled, triggerWatch, worktrees, start: startSession, reach, owner: ownerHeld, stopping } = deps;
-	/** Adds the built-in routines not added before, disabled; only the server that runs routines adds them. */
+	/** Adds the built-in routines not added before, disabled, and removes the retired ones; only the server that runs routines does. */
 	const addBuiltIns = (): void => {
-		addBuiltInRoutines(builtInRoutinesFile, routine => lists.apply("routines", { op: "save", routine }));
+		addBuiltInRoutines(builtInRoutinesFile, {
+			routine: id => routines.value.find(routine => routine.id === id),
+			save: routine => lists.apply("routines", { op: "save", routine }),
+			remove: id => lists.apply("routines", { op: "remove", id }),
+		});
 	};
 	const inboxes = moduleInboxes(modules, applyModuleNow, { active: ownerHeld, onSetAside: deps.onSetAside });
 	const runner = new RoutineRunner({

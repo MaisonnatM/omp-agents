@@ -2,56 +2,16 @@
  * The routines the dashboard adds by itself, in the dashboard's own Workspace: Cleanup runs from the start, the others
  * wait until you turn them on. Each is added once: one you delete stays deleted.
  */
+import { createHash } from "node:crypto";
 import { join } from "node:path";
 import { BODY_MAX, LINE_MAX } from "../../templates/omp/agent/extensions/project-memory/contract";
 import { JsonFile } from "../fs";
 import { isTexts } from "../json";
 import { configDir, mergesFile, routinesFile } from "../paths";
-import type { RoutineSpec } from "../routines";
+import type { Routine, RoutineSpec } from "../routines";
 import { sourceDir } from "./resources";
 
-/** Where the weekly harness review keeps its replay tasks, its reports, and their replays: outside every checkout, as `model-replay.ts run` needs. */
-export const HARNESS_REVIEW_DIR = "~/.cache/omp-harness-review";
-
 const replay = "bun scripts/token-audit/model-replay.ts";
-
-/**
- * What the weekly harness review reads, judges, groups, proposes, and saves for replay. It changes no repository: it
- * writes only under {@link HARNESS_REVIEW_DIR}.
- */
-export const HARNESS_REVIEW_PROMPT = [
-	"Review how the agent harness failed this past week, judge whether last week's proposed change fixed what it was meant to, and propose one change.",
-	`Do not edit, commit, or push anything in any repository, and do not run \`${replay} run\` or \`judge\`, which cost money: the only files you may write are under \`${HARNESS_REVIEW_DIR}/\`.`,
-	"Below, `<today>` is today's date as YYYY-MM-DD.",
-	"",
-	"First, last week's verdict:",
-	`- Find the newest \`${HARNESS_REVIEW_DIR}/<date>-review.md\` dated before today, the review that proposed last week's change and named its failures to replay, and its replay folder \`${HARNESS_REVIEW_DIR}/<date>/\`.`,
-	"- If there is no such review, skip this part.",
-	"- If the folder holds no `result.json`, say in one line that last week's replay was never run, and repeat the command that review ended with.",
-	`- Otherwise run \`${replay} summary --by-task --out ${HARNESS_REVIEW_DIR}/<date>\` and, for each replayed failure, say whether the change fixed it: whether the replay kept the checks that passed at its base, whether the checks that failed there now pass, and, from its \`change.diff\`, whether it did what the review said should happen instead.`,
-	"",
-	"Then read this past week:",
-	`- The last 7 days of \`${join(configDir, "ship-trace.jsonl")}\`, one JSON line per ship stage of every repository, yampa-ai/yampa included: its refusals (\`refusal\`), fix rounds (\`round\`), checks, and cost.`,
-	"  Count as escalated a pull request whose fix hit its round budget (a refusal saying the fix has run its rounds) or stalled (a refusal saying the same failing check or bot thread survived two rounds in a row), since both need me to approve more rounds with `moreRounds`, and say when a fix round was recorded after one, which means I did.",
-	"- `LEARNINGS.md` in this workspace, the omp-agents checkout: the lessons already written down.",
-	`- The failed lands: the merges whose \`state.kind\` is \`failed\` in \`${mergesFile}\`.`,
-	`- The failed sessions: the routine runs with \`errors\` or a \`failed\` outcome in \`${routinesFile}\`, and the dashboard's "routine runs errored" and "stopped mid-turn" notifications.`,
-	"",
-	"Then reply with:",
-	"1. Last week's verdict, as above.",
-	"2. The failures and escalations, grouped by cause, each group with its count, its repositories and pull requests, and one example.",
-	"3. Exactly one harness change, as a decision for me: the problem it fixes, the change (a skill, an extension, a check, or a rule), and what it costs. Do not make it.",
-	"   A replay loads no extension but `cache-tail.ts`, so it tests a skill, a rule, or a repository check, not an extension; when the change is an extension, say so and name instead the `bun scripts/evals/run.ts` run that would measure it with the full harness, such as its `--disable-extensions <name>` arm, as `docs/architecture/evals.md` says, without running it.",
-	"4. Five past failures to replay to test that change: for each, its session id, repository, and pull request, what failed, and what the change should make happen instead.",
-	"   Pick sessions whose first request states the work, without pointing at `local://` or `agent://` files.",
-	"",
-	"Then save the replay:",
-	`- Run \`mkdir -p ${HARNESS_REVIEW_DIR}\` and \`${replay} candidates --sessions <the five session ids, comma-separated> > ${HARNESS_REVIEW_DIR}/<today>-tasks.json\`, which turns each session into a replay task from the commit it started at, and say which sessions it left out and why.`,
-	`- Write your whole reply to \`${HARNESS_REVIEW_DIR}/<today>-review.md\`, so next week's review can judge it.`,
-	`- End your reply with the command to run once the change lands: \`${replay} run --tasks ${HARNESS_REVIEW_DIR}/<today>-tasks.json --models <worker model> --out ${HARNESS_REVIEW_DIR}/<today>\`, where the worker model is the \`task\` role in \`modelRoles\` of \`~/.omp/agent/config.yml\`.`,
-	"",
-	"If the week holds no failures, say so in one line, after last week's verdict.",
-].join("\n");
 
 /** What the Friday receipt reads from `routines.json`, and the verdict it gives each routine. It changes nothing. */
 export const ROUTINE_RECEIPT_PROMPT = [
@@ -102,19 +62,21 @@ export const MEMORY_DREAMING_PROMPT = [
 	"Then reply with what was applied and what was not.",
 ].join("\n");
 
-/** Where the daily harness loop keeps its replies, so the next run can check whether the fixes it applied held. */
+/** Where the daily harness loop keeps its replies, so the next run can check whether the fixes it applied held, and its Monday replay tasks and their replays: outside every checkout, as `model-replay.ts run` needs. */
 export const RETRO_DIR = "~/.cache/omp-harness-retro";
 
 /**
  * What the daily harness loop reads, the failures since its last run, how it assigns each to a harness layer, and how
  * it handles one fix per cause by its change class's effective rung on the autonomy ladder: a numbered proposal at
- * rung 0, an applied and landed change at rung 1 or 2. It never posts as the user, spends money, or writes what
- * another person reads.
+ * rung 0, an applied and landed change at rung 1 or 2. On Mondays it also looks back over the week and saves five past
+ * failures to replay against the week's main fix, without running them. It never posts as the user, spends money, or
+ * writes what another person reads.
  */
 export const HARNESS_LOOP_PROMPT = [
 	"Run today's harness loop: find each failure of the agent harness since the last run, assign it to the layer of the harness that caused it, and fix each cause, applying a fix yourself when its change class's rung on the autonomy ladder allows it and proposing it to me otherwise.",
 	"Blameless means a failure is evidence about the harness, never about a model, an agent, or me: name the layer that let it happen, and blame the model only when every other layer held.",
 	"Below, `<today>` is today's date as YYYY-MM-DD.",
+	"On Mondays, also take the weekly pass below, over the last 7 days.",
 	"",
 	"Never, at any rung: post or send anything as me that a person other than me reads (Slack, GitHub, Linear, email; a draft is fine), spend money, or change a subscription.",
 	"",
@@ -131,8 +93,7 @@ export const HARNESS_LOOP_PROMPT = [
 	`- \`${join(configDir, "ship-trace.jsonl")}\`, one JSON line per \`ship_stage\` call, dated by its \`ts\` (ISO text; there is no \`at\`): each refused call (\`recorded: false\` and its \`refusal\`), each fix round (\`round\`) with the \`defects\` it started with, each stall or budget refusal, and each fix round recorded after one, which means I approved \`moreRounds\`.`,
 	"- The sessions, through eval's `archive`, whose calls are async and must each be awaited: `await archive.sessions(project=\"*\", since=\"7d\", limit=500)`, keeping those modified since the last run, and each one's `recap`, then `await archive.transcript(id)` for a session that failed, retried, or that I corrected (\"no\", \"wrong\", \"I said\", \"again\"); `await archive.grep(...)` for refusals, blocked commands, failed checks, and stalls finds the rest.",
 	`- The failed lands, the merges whose \`state.kind\` is \`failed\` in \`${mergesFile}\`; they carry no date, so count only the \`id\`s not listed under \"Failed merges seen\" in the last run's loop file, and list every failed \`id\` there in this run's file. Also the routine runs since the last run with a non-empty \`errors\` list or a \`failed\` outcome in \`${routinesFile}\`.`,
-	`- The newest \`${HARNESS_REVIEW_DIR}/<date>-review.md\` the Weekly harness review wrote, if it is newer than the last run: its failures and its proposed change.`,
-	"- What already exists, so no fix repeats one: `scripts/gate-eval/cases.json`, the rules `scripts/lint/rules.ts` lists, and `project_memory` with no arguments.",
+	"- What already exists, so no fix repeats one: `scripts/gate-eval/cases.json`, the rules `scripts/lint/rules.ts` lists, the lessons in `LEARNINGS.md`, and `project_memory` with no arguments.",
 	"",
 	"Then, for each failure:",
 	"- Assign it exactly one layer: contract (the request, skill, or system prompt the agent worked from was wrong, vague, or missing), context (a fact or lesson it needed was not in memory, the docs, or the glossary), tool (a tool or command misbehaved or misled it), gate (a gate let a defect through, or refused a right call), loop (the stages, fix rounds, or retries wasted work or hid a stall), orchestration (subagents, sessions, worktrees, or landings got in each other's way), or model (only when every other layer held).",
@@ -172,6 +133,16 @@ export const HARNESS_LOOP_PROMPT = [
 	"- A fix whose checks fail twice stops there: discard its worktree and make it a rung 0 proposal, with what failed.",
 	"- A fix that needs a recurring check, such as watching whether a failure comes back, may create a routine through `save_routine` with `expires_in_days` from 1 to 14; the tool refuses a fourth routine that has not expired yet. Delete such a routine once its check is done; never change or delete a routine you did not create.",
 	"",
+	"On Mondays, then take the weekly pass:",
+	`- Last week's replay: find the newest \`${RETRO_DIR}/<date>-tasks.json\` dated before today, the replay tasks an earlier Monday saved, and its replay folder \`${RETRO_DIR}/<date>/\`; with none, skip this. If the folder holds no \`result.json\`, say in one line that last week's replay was never run, and repeat the command that Monday's loop file gave. Otherwise run \`${replay} summary --by-task --out ${RETRO_DIR}/<date>\` and, for each replayed failure, say whether the fix fixed it: whether the replay kept the checks that passed at its base, whether the checks that failed there now pass, and, from its \`change.diff\`, whether it did what that loop file said should happen instead.`,
+	`- The week's fixes: for each fix the \`${RETRO_DIR}/<date>-loop.md\` files of the last 7 days say was applied, whether its failure came back since it landed, with the session that shows it.`,
+	"- The week's failures: from those loop files and from the last 7 days of the ship trace, the failed lands, and the failed routine runs, group the week's failures by cause, each group with its count, its repositories and pull requests, and one example, and give each gate's false-rejection rate over the 7 days.",
+	"  Count as escalated a pull request whose fix hit its round budget (a refusal saying the fix has run its rounds) or stalled (a refusal saying the same failing check or bot thread survived two rounds in a row), since both need me to approve `moreRounds`.",
+	"- The fix to replay: the fix, applied or proposed, of the week's cause with the most failures, and five past failures of that cause to replay against it, each with its session id, repository, and pull request, what failed, and what the fix should make happen instead. Pick sessions whose first request states the work, without pointing at `local://` or `agent://` files.",
+	"  A replay loads no extension but `cache-tail.ts`, so it tests a skill, a rule, a lint rule, or a repository check, not a gate or another extension; for an extension fix, name instead the `bun scripts/evals/run.ts` run that would measure it with the full harness, such as its `--disable-extensions <name>` arm, as `docs/architecture/evals.md` says, without running it, and save no tasks.",
+	`- Run \`mkdir -p ${RETRO_DIR}\` and \`${replay} candidates --sessions <the five session ids, comma-separated> > ${RETRO_DIR}/<today>-tasks.json\`, which turns each session into a replay task from the commit it started at, and say which sessions it left out and why.`,
+	`- Never run \`${replay} run\` or \`judge\`, which cost money: give me the command to run once the fix has landed, \`${replay} run --tasks ${RETRO_DIR}/<today>-tasks.json --models <worker model> --out ${RETRO_DIR}/<today>\`, where the worker model is the \`task\` role in \`modelRoles\` of \`~/.omp/agent/config.yml\`.`,
+	"",
 	"Then reply with:",
 	"1. The last run's fixes, as above.",
 	"2. One table of the failures by cause: layer, cause, count, sessions or pull requests, and one example.",
@@ -179,6 +150,7 @@ export const HARNESS_LOOP_PROMPT = [
 	"4. What you applied at rung 1: for each, its class, the change, the cause it fixes, and its commit's short sha. Leave out what you applied at rung 2.",
 	"5. One numbered proposal for the rung 0 fixes, one item per fix: its class, the change, the cause it fixes, why it is at rung 0 (its class's rung, the freeze, a missing sign-off, or a stall), and its regression cases in full.",
 	"6. The product changes, numbered after the fixes: the applied ones with their short sha and screenshots, then the rung 0 ones as proposals.",
+	"On Mondays, add the weekly pass: last week's replay, the week's fixes, the week's failures by cause with their escalations and false-rejection rates, and the fix to replay with its five failures, ending with the replay command.",
 	"On Fridays, add the week's digest:",
 	"- Every automatic apply of the week from `--week`, rung 2 ones included: its date, class, rung, short sha, and subject.",
 	"- The 7-day revert rate, reverts over applies, with both counts.",
@@ -189,7 +161,7 @@ export const HARNESS_LOOP_PROMPT = [
 	"1. Go all",
 	"2. Do 1 and 3",
 	"",
-	"If there were no failures since the last run, say so in one line, after the last run's fixes, and add the digest on Fridays.",
+	"If there were no failures since the last run, say so in one line, after the last run's fixes, and add the weekly pass on Mondays and the digest on Fridays.",
 	`Run \`mkdir -p ${RETRO_DIR}\` and write your whole reply to \`${RETRO_DIR}/<today>-loop.md\`, so the next run can check it.`,
 	"",
 	"When I answer:",
@@ -227,16 +199,6 @@ export const LEARN_MY_WORDS_PROMPT = [
 
 /** The built-in routines, in the order they are added. */
 export const BUILT_IN_ROUTINES: readonly RoutineSpec[] = [
-	{
-		id: "harness-review-weekly",
-		workspace: sourceDir,
-		name: "Weekly harness review",
-		schedules: [{ kind: "weekly", days: [1], time: { hour: 9, minute: 0 } }],
-		triggers: [],
-		task: { kind: "prompt", prompt: HARNESS_REVIEW_PROMPT },
-		enabled: false,
-		expiresAt: null,
-	},
 	{
 		id: "routine-receipt-weekly",
 		workspace: sourceDir,
@@ -289,15 +251,65 @@ export const BUILT_IN_ROUTINES: readonly RoutineSpec[] = [
 	},
 ];
 
+/** Built-in routines a later built-in took over, by id, each with the id of the one that took it over. */
+export const RETIRED_BUILT_INS: Readonly<Record<string, string>> = {
+	"harness-review-weekly": "harness-loop-daily",
+	"harness-retro-weekly": "harness-loop-daily",
+};
+
 /**
- * Adds each of `builtIns` that the file at `addedPath` does not list yet through `save`, and lists it there. A second
- * call adds nothing, and a routine you delete is not added again.
+ * The {@link promptHash} of each prompt an earlier dashboard saved for a built-in routine, by its id, oldest first: a
+ * stored routine holding one of them gets the current prompt, and any other prompt is your edit and stays.
  */
-export function addBuiltInRoutines(addedPath: string, save: (routine: RoutineSpec) => void, builtIns: readonly RoutineSpec[] = BUILT_IN_ROUTINES): void {
+export const PAST_PROMPTS: Readonly<Record<string, readonly string[]>> = {
+	"harness-loop-daily": [
+		"1d458fd7c7e68a3c15a4c886b259bdff59bd2a1f8cc19cf59c7fd506837d61dd",
+		"600d6dde1b3bc4e941ddffc6b67c5fe51ee4f91772a580480013a442e8f71c71",
+		"23c7c9092fb67eb304030ae76423b3eb8c675cd40a685033f65907e8b2e25cf7",
+		"10f4586215ab1217290e33c32ab4028b8967320c4fa4e4abb298822cb3b950fa",
+	],
+};
+
+/** Names a prompt the same on every machine: hashes its text with the config folder it names, which differs by machine, swapped for a marker. */
+export function promptHash(prompt: string): string {
+	return createHash("sha256").update(prompt.replaceAll(configDir, "<config>")).digest("hex");
+}
+
+/** How {@link addBuiltInRoutines} reads and changes the stored routines. */
+export interface BuiltInRoutineStore {
+	routine(id: string): Routine | undefined;
+	save(routine: RoutineSpec): void;
+	remove(id: string): void;
+}
+
+/**
+ * Adds each of `builtIns` that the file at `addedPath` does not list yet, and lists it there; a routine you delete is not
+ * added again. Removes every stored routine of {@link RETIRED_BUILT_INS} and drops its id from the list, adding back,
+ * paused, the built-in that took it over if you had deleted that one. Gives a built-in still holding one of its
+ * `pastPrompts` the current prompt. A second call changes nothing.
+ */
+export function addBuiltInRoutines(
+	addedPath: string,
+	store: BuiltInRoutineStore,
+	builtIns: readonly RoutineSpec[] = BUILT_IN_ROUTINES,
+	pastPrompts: Readonly<Record<string, readonly string[]>> = PAST_PROMPTS,
+): void {
 	const added = new JsonFile<string[]>(addedPath, { parse: value => (isTexts(value) ? value : null), holds: "a list of routine ids", onInvalid: "ignore" });
 	const before = added.load() ?? [];
-	const fresh = builtIns.filter(routine => !before.includes(routine.id));
-	if (fresh.length === 0) return;
-	for (const routine of fresh) save(routine);
-	added.save([...before, ...fresh.map(routine => routine.id)]);
+	const heirs = new Set<string>();
+	for (const [id, heir] of Object.entries(RETIRED_BUILT_INS)) {
+		if (store.routine(id) === undefined) continue;
+		store.remove(id);
+		heirs.add(heir);
+	}
+	for (const builtIn of builtIns) {
+		const stored = store.routine(builtIn.id);
+		if (stored === undefined) {
+			if (!before.includes(builtIn.id) || heirs.has(builtIn.id)) store.save(builtIn);
+		} else if (stored.task.kind === "prompt" && pastPrompts[builtIn.id]?.includes(promptHash(stored.task.prompt))) {
+			store.save({ ...stored, task: builtIn.task });
+		}
+	}
+	const ids = [...before.filter(id => !Object.hasOwn(RETIRED_BUILT_INS, id)), ...builtIns.map(({ id }) => id).filter(id => !before.includes(id))];
+	if (ids.length !== before.length || ids.some((id, index) => id !== before[index])) added.save(ids);
 }

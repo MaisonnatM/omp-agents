@@ -5,6 +5,8 @@ The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-12-17
 - A new Learn my words routine, off at first, reads what you typed in your sessions each evening and adds the words you use in your own way to the My words list every agent reads, so agents stop misreading them. Turn it on in the Routines tab.
+- The Weekly harness review is now part of the Daily harness loop: on Mondays the loop also looks back over the whole week, says whether last week's fixes held, and saves past failures to replay against the week's main fix.
+- The Weekly harness review and the weekly retro leave your Routines tab, and the Daily harness loop gets its new instructions, unless you changed them yourself.
 - Behind the scenes: a test now checks that pstack's skills keep their settings as shipped and stay hidden, so the old script that rewrote those settings is no longer needed.
 - Fixed: routines in the dashboard's own folder no longer fail with "not trusted yet" after an update changes that folder's agent settings. Copies of that folder where branches and pull requests are checked out still ask before they run.
 - Fixed: a routine run that started just as the dashboard restarted no longer shows as failed. The next check picks it up again, keeps the session it already started, or starts one.

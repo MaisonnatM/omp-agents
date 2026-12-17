@@ -8,7 +8,7 @@ governs:
   - src/server/session-routines.ts
   - templates/omp/agent/extensions/bash-guard/rules.ts
 coexists:
-  - 2026-11-23-the-harness-review-replays-its-failures-and-upgrades-unedited-prompts
+  - 2026-12-17-the-harness-loop-takes-over-the-weekly-harness-review
 ---
 
 # The harness loop applies fixes by an autonomy ladder
