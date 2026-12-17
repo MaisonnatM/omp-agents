@@ -33,9 +33,6 @@ export interface RoutineRunnerDeps {
 	holdsUnattended(): string | null;
 }
 
-/** Why a run a stopped server left sending failed: its session may have started or not. */
-export const STOPPED_WHILE_SENDING = "The dashboard stopped while it started this run's session. Check the Workspace's sessions before you run it again.";
-
 /** The longest text a run starts its session on. */
 export const MAX_RUN_TEXT = 128_000;
 
@@ -65,15 +62,16 @@ export class RoutineRunner {
 	}
 
 	/**
-	 * Takes over what a stopped server left in the runs: a command saved as running failed, since it died with that server,
-	 * and so did a run saved as sending, which may or may not have posted.
+	 * Takes over what a stopped server left in the runs: a command saved as running failed, since it died with that server.
+	 * A run saved as sending goes back on the queue: its session start carries the run's task id, so the next tick keeps a
+	 * session the stop cut off before its start was recorded, and starts one when none started.
 	 * Called by the server that owns routines when it starts or takes over, and never beside one that runs them.
 	 */
 	recover(): void {
 		const { file, now } = this.#deps;
 		for (const routine of file.value) {
 			for (const { at, outcome } of routine.runs) {
-				if (outcome.kind === "sending") file.failed(routine.id, at, STOPPED_WHILE_SENDING);
+				if (outcome.kind === "sending") file.requeue(routine.id, at);
 				if (outcome.kind !== "command" || outcome.run.phase !== "running") continue;
 				file.command(routine.id, at, { phase: "stopped", reason: "dashboard", output: "", startedAt: outcome.run.startedAt, endedAt: now() });
 				file.failed(routine.id, at, "The dashboard stopped while the command ran.");

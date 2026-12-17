@@ -4,6 +4,8 @@ Each update to omp-agents adds a few lines here, newest first, in everyday words
 The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-12-17
+- Fixed: routines in the dashboard's own folder no longer fail with "not trusted yet" after an update changes that folder's agent settings. Copies of that folder where branches and pull requests are checked out still ask before they run.
+- Fixed: a routine run that started just as the dashboard restarted no longer shows as failed. The next check picks it up again, keeps the session it already started, or starts one.
 - Keep rebased now pushes a pull request only when it conflicts, or when GitHub refuses to merge it until it is up to date with its base. Before, an approved pull request that something else blocked was force-pushed each time main moved, which restarted CI and Bugbot every time.
 - Fixed: clicking a workspace in the sidebar folds and unfolds it again, its chevron sits back at the row's right edge, and its New session button shows on hover.
 - Before an agent adds screenshots to a pull request's description, it now removes the older screenshots of the same change, so no outdated one stays.
@@ -189,18 +191,3 @@ The dashboard shows the same lines in Settings › What's new.
 - Fixed: a session whose summary of earlier work mentioned a database password no longer fails on every message after you reopen it, with "compaction block content does not match its signature". Removing the password now makes the reopened session read that summary as plain text.
 - Fixed: a session no longer stays stuck when its agent asks with swipe cards, or with a form that has nothing to fill. Each card is now a question with its two answers, and a form with nothing to fill asks you to continue.
 - The question card now shows the text an agent writes around a form's questions, such as its explanation or a list of options, under each question, and the pictures on your computer that the form shows, as thumbnails that open large.
-
-## 2026-12-10
-
-- When the shell guard blocks an in-place sed or perl edit, it now names the file, shows the lines the edit would change, and says to read them and make one edit. When it blocks a commit that skips hooks, it points to gh pr edit --attach for pull request screenshots.
-- Fixed: a watched pull request no longer wakes its session about failing checks that already pass again; the dashboard checks GitHub first.
-- Fixed: landing no longer runs decision-record tests a second time on top of the full test run, and a slow package download during setup no longer stops a landing.
-- For alignment and spacing requests, agents now measure the elements you named and fix any gap of a few pixels before showing a screenshot. They can also generate images, such as mascots, with OpenAI or fal.ai using keys from your keychain.
-- A session can now end sessions you named in your messages to it, or other copies of its own conversation. When several running sessions share a title, waiting on that title lists each one's id with where it works and when it was last active.
-- The Inbox shows the right sidebar for the session you have open: its overview, changes, pull requests and the rest, as on the session page. It sits under the Inbox header, beside the list and the reader.
-- The Pull requests page has a Labels column: each pull request's first label, then how many more, all of them on hover.
-- Fixed: reviewer pictures on the Pull requests page are no longer cut off on the right.
-- In the Browser's Studio, a take still generating is now a button: press it, or Session working at the top, to close the Studio and follow the session's work.
-- Fixed: asking the Studio for takes while the session is busy no longer looks stuck; the message now says the session starts once its current turn ends.
-- Landing no longer fails when a test file only ran out of time because the computer was busy: that file runs again on its own, and the landing fails only if it fails again.
-- Fixed: a Pilot no longer hears that a step is free again when the session that worked on it ticked it just before it ended; the dashboard now takes in the session's last project changes before it looks at what the session left undone.

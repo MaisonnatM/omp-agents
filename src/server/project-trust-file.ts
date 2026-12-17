@@ -6,6 +6,7 @@ import { errorText, isObject } from "../json";
 import { displayPath } from "../paths";
 import { applyTrust, type ProjectTrust, type TrustAsk, type TrustChange, type TrustedProject, type UntrustedCode } from "../shared/project-trust";
 import { projectCensus } from "./project-code";
+import { sourceDir } from "./resources";
 
 const isHashes = (value: unknown): value is Record<string, string> => isObject(value) && Object.values(value).every(hash => typeof hash === "string");
 
@@ -30,9 +31,13 @@ export class UntrustedProjectError extends Error {
 }
 
 export class ProjectTrustFile extends ReducerFile<ProjectTrust, [TrustChange]> {
-	constructor(path: string) {
+	/** The checkout the dashboard runs from: its agent code is the dashboard's own, so it never asks. */
+	readonly #own: string;
+
+	constructor(path: string, own = sourceDir) {
 		// Shared: every server on this computer trusts into one file, and a trust one page gives must not undo another's.
 		super(path, { parse: parseProjectTrust, holds: "a list of trusted projects", empty: {}, reduce: applyTrust, shared: true });
+		this.#own = own;
 	}
 
 	/** The projects trusted, as Settings › Workspaces lists them. */
@@ -44,10 +49,14 @@ export class ProjectTrustFile extends ReducerFile<ProjectTrust, [TrustChange]> {
 
 	/**
 	 * The pieces of agent code a session in `dir` would run that this file holds no trust for as they are now, `null` when
-	 * there are none. The file is read again first, for a trust another server on this computer saved.
+	 * there are none or `dir` is in the checkout the dashboard runs from, whose server code it already runs: a landing
+	 * that edits that checkout's agent code would otherwise stop its routines until someone trusts it again. Its other
+	 * worktrees, where branches and pull requests get checked out, still ask. The file is read again first, for a trust
+	 * another server on this computer saved.
 	 */
 	async untrustedCode(dir: string): Promise<TrustAsk | null> {
 		const { root, top } = await projectOf(dir);
+		if (top === (await canonical(this.#own))) return null;
 		const code = await projectCensus(dir, top);
 		if (code.length === 0) return null;
 		this.reload();
