@@ -30,3 +30,7 @@ The directory sits under omp's agent directory because `/api/media` already serv
 ## Consequences
 
 A machine without the chosen theme's directory draws the app's own colors until the theme is copied there.
+
+## Confirmation
+
+`src/themes.test.ts` shows a theme read only from its own directory, colors that could leave their CSS declaration refused, and broken themes named instead of drawn.
