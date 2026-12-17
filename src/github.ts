@@ -45,6 +45,20 @@ export function repoOf(cwd: string): Promise<Repo | null> {
 	);
 }
 
+/** Whether `cwd` sits in a git checkout, so a plain folder such as `/tmp` is not reported as missing a GitHub `origin`. */
+const checkouts = createCache<boolean>(REMOTE_TTL_MS);
+export function isCheckout(cwd: string): Promise<boolean> {
+	return checkouts.get(cwd, () =>
+		lookupSlot(async () => {
+			try {
+				return (await run(["git", "-C", cwd, "rev-parse", "--git-dir"])).code === 0;
+			} catch {
+				return false;
+			}
+		}),
+	);
+}
+
 /** The dashboard's share of the user's GraphQL budget, read from `gh api rate_limit`, which spends none of it. */
 export const githubQuota = new GithubQuota(async () => parseRateLimit(await runJson(["gh", "api", "rate_limit"], { timeoutMs: GH_TIMEOUT_MS })));
 

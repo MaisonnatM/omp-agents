@@ -3,7 +3,7 @@
  * merged PRs and the open PRs that ask the viewer for a review.
  */
 import { createCache } from "./cache";
-import { AVATAR, authorOf, CHANGE, checkContexts, contextState, currentContexts, dataOf, ghGraphql, ghPolledGraphql, ghRest, mergeStateOf, nodesOf, parsePerson, REVIEW, REVIEW_EVENT, REVIEWER, repoOf, rollupState } from "./github";
+import { AVATAR, authorOf, CHANGE, checkContexts, contextState, currentContexts, dataOf, ghGraphql, ghPolledGraphql, ghRest, mergeStateOf, nodesOf, parsePerson, REVIEW, REVIEW_EVENT, REVIEWER, isCheckout, repoOf, rollupState } from "./github";
 import { GithubQuotaPaused } from "./github-quota";
 import { GitHubQuotaError } from "../templates/omp/agent/extensions/github/access";
 import { errorText, isObject, num, str } from "./json";
@@ -549,7 +549,7 @@ export async function loadPullRequests(cwds: string[], fresh: boolean, skip: Rea
 	const resolved = await Promise.all(present.filter(cwd => cwd !== null).map(async cwd => [cwd, await repoOf(cwd)] as const));
 	for (const [cwd, repo] of resolved) {
 		if (!repo) {
-			unmatched.push(cwd);
+			if (await isCheckout(cwd)) unmatched.push(cwd);
 			continue;
 		}
 		const key = repoKey(repo);
