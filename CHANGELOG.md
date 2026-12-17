@@ -4,6 +4,7 @@ Each update to omp-agents adds a few lines here, newest first, in everyday words
 The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-12-17
+- A new button under each agent reply shows it in simple French, with its technical words said plainly; click it again to see the original.
 - A check that fails on three or more of a repository's pull requests now shows once on the Pull requests page, as likely broken on main, with a button that fixes it there; those pull requests wait on main instead of your move, and Fix CI on them leaves that check alone.
 
 ## 2026-12-16
@@ -199,15 +200,3 @@ The dashboard shows the same lines in Settings › What's new.
 - Fixed: asking the Studio for takes while the session is busy no longer looks stuck; the message now says the session starts once its current turn ends.
 - Landing no longer fails when a test file only ran out of time because the computer was busy: that file runs again on its own, and the landing fails only if it fails again.
 - Fixed: a Pilot no longer hears that a step is free again when the session that worked on it ticked it just before it ended; the dashboard now takes in the session's last project changes before it looks at what the session left undone.
-
-## 2026-12-09
-
-- Fixed: in a fork checkout, putting the fork's pull request live no longer stops at the ship gate because gh points at the upstream repository; a git remote for the pull request's repository is enough.
-- Fixed: a command that clones a folder and puts a PR live in the same call now gets a clear message, instead of "gh not found".
-- Fixed: a check run in a scratch folder no longer stops the ship stage with "has no main or master branch"; the session's checkout is read instead.
-- Fixed: a session waiting on its own background job no longer counts as idle, so the automatic stops on the Resources page, after the idle time or under memory pressure, no longer end the job it waits for; the idle time starts once the job finishes.
-- Each provider's usage button at the top right now shows the account omp is using, the first one with quota left, instead of the most used-up one, and its list shows the accounts in omp's priority order.
-- The Pull requests page's Filter menu now has a Label submenu: it lists the labels on your pull requests, with how many carry each, and keeps only the pull requests with a label you check.
-- Behind the scenes: two choices kept only in agent memory, keeping the code-quality reviewer on Fable and running chained tool calls in one script, are now written down as decision records.
-- Shipping a pull request no longer stalls on Cursor Bugbot: the ready step now waits up to fifteen minutes for Bugbot to finish reviewing instead of turning the session back to retry.
-- Suggested prompts under a reply now sit in their own bordered boxes, in larger text, with a gap between them, and no longer reach up over the end of the reply. Hovering one shows its full text in a tooltip only when the prompt is cut off.

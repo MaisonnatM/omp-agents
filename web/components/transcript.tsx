@@ -1,5 +1,5 @@
 /** `Transcript`, a session's messages, thinking, and tool calls as rendered in a pane. */
-import { IconEyeOpen } from "central-icons";
+import { IconAiTranslate, IconEyeOpen } from "central-icons";
 import { createContext, type KeyboardEvent, memo, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import type { View } from "../../src/shared/sessions";
 import type { PromptFile } from "../../src/shared/prompt-files";
@@ -23,7 +23,7 @@ import { openArtifact, type ShownArtifact, useShownArtifact } from "../artifact-
 import { type Artifact, savedArtifact, versionNumber } from "../artifacts-model";
 import type { ReplyThreads } from "../threads";
 import { ThreadButton, ThreadChip } from "./thread-actions";
-import { mediaSrc } from "../api";
+import { mediaSrc, putJson } from "../api";
 import { hashForView, sameView } from "../routing";
 import { useShortcuts } from "../shortcuts";
 import type { StartOf } from "../starts";
@@ -195,6 +195,24 @@ function ReviewButton({ onReview }: { onReview: () => void }) {
 	);
 }
 
+/** A reply's French version: being written, shown in place of the reply, kept but hidden, or failed. */
+type French = { status: "loading" } | { status: "shown" | "hidden"; text: string } | { status: "failed"; error: string };
+
+/** Shows a reply in simple French in its place, and the original again on a second click. */
+function TranslateButton({ french, onTranslate }: { french: French | null; onTranslate: () => void }) {
+	const LoaderIcon = useIcon("loader");
+	const loading = french?.status === "loading";
+	const shown = french?.status === "shown";
+	const label = loading ? "Translating…" : shown ? "Show the original" : "Translate to simple French";
+	return (
+		<Tooltip content={label} delayDuration={QUICK_TOOLTIP_DELAY}>
+			<Button variant="ghost" size="icon-compact" aria-label={label} aria-pressed={shown} aria-busy={loading || undefined} onClick={onTranslate}>
+				{loading ? <LoaderIcon className="animate-spin" /> : <IconAiTranslate />}
+			</Button>
+		</Tooltip>
+	);
+}
+
 interface PromptEditorProps {
 	initial: string;
 	text: string;
@@ -335,6 +353,19 @@ const MessageRow = memo(function MessageRow({
 	const files = item.kind === "user" && item.files?.length ? item.files : null;
 	const pages = useMemo(() => (browser !== null && item.kind === "assistant" ? latestReviewPages([item]) : []), [browser, item]);
 	const review = browser !== null && pages.length > 0 ? () => requestReview({ instanceId: browser, pages }) : undefined;
+	const [french, setFrench] = useState<French | null>(null);
+	const translatable = item.kind === "assistant" && !item.streaming && item.text.trim() !== "";
+	const translate = (): void => {
+		if (french?.status === "loading") return;
+		if (french?.status === "shown" || french?.status === "hidden") return setFrench({ status: french.status === "shown" ? "hidden" : "shown", text: french.text });
+		setFrench({ status: "loading" });
+		putJson<{ text: string }>("/api/translate", { text: item.text }).then(
+			({ text }) => setFrench({ status: "shown", text }),
+			(err: unknown) => setFrench({ status: "failed", error: `Translation failed: ${err instanceof Error ? err.message : String(err)}` }),
+		);
+	};
+	const shownText = french?.status === "shown" ? french.text : item.text;
+	const alert = failed ?? (french?.status === "failed" ? french.error : null);
 	return (
 		// The dimming sits on the wrapper: the message's entrance motion sets its own inline opacity.
 		<Row messageId={item.id} settled={settled} className={cn(pending && "opacity-60")}>
@@ -346,9 +377,10 @@ const MessageRow = memo(function MessageRow({
 				images={item.kind === "user" ? item.images?.map(mediaSrc) : undefined}
 				onOpenImage={index => openImage(item.id, index)}
 				actions={
-					editor ? undefined : copyable || point || edit || review || threadAt ? (
+					editor ? undefined : copyable || translatable || point || edit || review || threadAt ? (
 						<>
-							{copyable && <CopyButton text={copied} />}
+							{copyable && <CopyButton text={french?.status === "shown" ? french.text : copied} />}
+							{translatable && <TranslateButton french={french} onTranslate={translate} />}
 							{review && <ReviewButton onReview={review} />}
 							{edit && <EditButton onEdit={edit} />}
 							{point && onFork && <ForkButton point={point} forking={forking} disabled={forkDisabled} onFork={() => onFork(item.id, point)} />}
@@ -366,7 +398,9 @@ const MessageRow = memo(function MessageRow({
 					<MessageMarkdown text={copyText(item)} preset={SESSION_PROMPT_PRESET} />
 				) : item.text ? (
 					// A streaming reply keeps its fences as code, so a diagram or chart draws once, from its whole source.
-					<MessageMarkdown text={item.text} preset={item.kind === "assistant" && item.streaming ? AGENT_PRESET : SESSION_AGENT_PRESET} />
+					<div className="contents" lang={french?.status === "shown" ? "fr" : undefined}>
+						<MessageMarkdown text={shownText} preset={item.kind === "assistant" && item.streaming ? AGENT_PRESET : SESSION_AGENT_PRESET} />
+					</div>
 				) : null)}
 				{suggestionSlot && <div ref={suggestionSlot} className="contents" />}
 				{!suggestionSlot && point && onFork && item.kind === "assistant" && (item.suggestions.length > 0 || (item.further?.length ?? 0) > 0) && (
@@ -374,9 +408,9 @@ const MessageRow = memo(function MessageRow({
 				)}
 			</ChatMessage>
 			{threads && onOpenThread && <ThreadChip threads={threads} onOpen={onOpenThread} />}
-			{failed && (
+			{alert && (
 				<p role="alert" className={cn(item.kind === "user" ? "self-end" : "self-start", "text-xs", NOTICE_TONE.error)}>
-					{failed}
+					{alert}
 				</p>
 			)}
 		</Row>
