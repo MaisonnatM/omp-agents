@@ -324,3 +324,17 @@ describe("MCP servers", () => {
 		expect(Object.keys(JSON.parse(readFileSync(join(agentDir, "mcp.json"), "utf8")).mcpServers)).toEqual(["chrome-devtools"]);
 	});
 });
+
+describe("the kit", () => {
+	test("ships every script a kit file tells agents to run from ~/.omp/agent/scripts/", () => {
+		const layers = ["agent", "maintainer"].map(layer => join(import.meta.dir, layer));
+		const shipped = new Set(layers.flatMap(root => readdirSync(join(root, "scripts"))));
+		const named = new Set<string>();
+		for (const root of layers) {
+			for (const rel of new Bun.Glob("**/*").scanSync({ cwd: root, dot: true })) {
+				for (const ref of readFileSync(join(root, rel), "utf8").match(/\.omp\/agent\/scripts\/[\w-]+(?:\.[\w-]+)*/g) ?? []) named.add(ref.slice(ref.lastIndexOf("/") + 1));
+			}
+		}
+		expect([...named].filter(name => !shipped.has(name))).toEqual([]);
+	});
+});
