@@ -42,6 +42,7 @@ describe("secret files", () => {
 			"set -a; . .env; set +a; bun dev --port 23456",
 			"export $(grep -v '^#' .env | xargs)",
 			'curl -sS -H "Authorization: Bearer $(cat "${XDG_CONFIG_HOME:-$HOME/.config}/omp-agents/token")" http://127.0.0.1:4317/api/dashboard/update',
+			"sh ~/.omp/agent/scripts/dashboard-api.sh /api/dashboard/update -X PUT -d '{}'",
 			"cat README.md .envrc-notes.md | head",
 			"rg TOKEN src/env.ts",
 		]) {

@@ -4,6 +4,7 @@ Each update to omp-agents adds a few lines here, newest first, in everyday words
 The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-12-17
+- Fixed: on a new install, agents can call the dashboard without ever printing its access token. The helper they were told to use was missing from the starter kit, and it now finds the dashboard on any port.
 - Behind the scenes: a test now checks that pstack's skills keep their settings as shipped and stay hidden, so the old script that rewrote those settings is no longer needed.
 - Fixed: routines in the dashboard's own folder no longer fail with "not trusted yet" after an update changes that folder's agent settings. Copies of that folder where branches and pull requests are checked out still ask before they run.
 - Fixed: a routine run that started just as the dashboard restarted no longer shows as failed. The next check picks it up again, keeps the session it already started, or starts one.
