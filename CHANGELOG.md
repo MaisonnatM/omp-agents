@@ -4,6 +4,7 @@ Each update to omp-agents adds a few lines here, newest first, in everyday words
 The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-12-17
+- A merge that waits on GitHub's auto-merge now follows a push to its branch and merges the new head once its checks pass, instead of stopping; a stack's line then says it merged a newer head. A merge GitHub refuses because the branch is out of date now updates the branch and waits again, and stops only if that update fails.
 - Nightly memory dreaming now covers every repository you worked in since its last run, not only the dashboard's own, and on Mondays checks the memory of every repository you used in the last month.
 - Nightly memory dreaming now also proposes deleting memories a repository's own rules or docs already say, and proposes a change to those files when it would stop a mistake for good. A decision you state goes to a decision record, never to memory.
 - The Friday routine receipt gets its new instructions, unless you changed them yourself: one added before the Board left kept counting Board tasks that no longer exist.

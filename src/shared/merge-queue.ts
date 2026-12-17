@@ -8,8 +8,10 @@ export interface QueuedPullRequest extends PullRequest {
 	title: string;
 	/** Its head branch. */
 	branch: string;
-	/** The head commit the merge may take; only the queue's own update of the branch moves it. */
+	/** The head commit the merge may take; the queue's own update of the branch moves it, and so does a push once the queue armed GitHub's auto-merge. */
 	head: string;
+	/** Set once the queue took a head pushed after the merge was queued, so what it merged is newer than what was confirmed. */
+	newerHead?: true;
 }
 
 /** Where a queued merge stands: waiting on GitHub, or stopped with the reason. */
@@ -64,7 +66,15 @@ export interface MergeQueueAnswer {
 	merged: QueuedPullRequest[];
 }
 
-const isQueuedPullRequest = fields<QueuedPullRequest>({ owner: isString, repo: isString, number: isNumber, title: isString, branch: isString, head: isString });
+const isQueuedPullRequest = fields<QueuedPullRequest>({
+	owner: isString,
+	repo: isString,
+	number: isNumber,
+	title: isString,
+	branch: isString,
+	head: isString,
+	newerHead: optional((value): value is true => value === true),
+});
 
 /** A queued merge as `merges.json` keeps it. */
 export const isQueuedMerge: Guard<QueuedMerge> = fields<QueuedMerge>({
