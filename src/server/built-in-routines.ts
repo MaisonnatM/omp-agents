@@ -31,28 +31,37 @@ export const ROUTINE_RECEIPT_PROMPT = [
 ].join("\n");
 
 /**
- * What the nightly memory dreaming reads, the Workspace repository's project memory and its last day of sessions, and
- * the numbered proposal it posts. It changes no memory until the user picks items, then applies them in one batch.
+ * What memory dreaming reads, the sessions since its last run in every git repository and each such repository's
+ * project memory, and the numbered proposal it posts: memory changes, and changes to a repository's own files where a
+ * fix there would stop a mistake. It changes no memory until the user picks items, then applies them in one batch per
+ * repository.
  */
 export const MEMORY_DREAMING_PROMPT = [
-	"Tidy this Workspace repository's project memory: propose merges, deletions, rewrites, and new memories from the last day of work, and change nothing until I pick what to apply.",
+	"Tidy the project memory of every repository I worked in since the last run: propose merges, deletions, rewrites, new memories, and changes to the repositories themselves, and change nothing until I pick what to apply.",
 	"Until I answer, do not call `project_memory` with `ops`, and do not edit, commit, or push anything in any repository.",
 	"",
-	"First read the memory:",
-	"- Call `project_memory` with no arguments for the index, then `read` the body of every memory whose line alone does not tell whether it is still true.",
+	`The last run is the newest run of \`memory-dreaming-nightly\` before this one in \`${routinesFile}\`, by its \`at\`; with none, take the last 3 days.`,
 	"",
-	"Then read the last day of this repository's sessions, through eval's `archive`:",
-	"- `archive.sessions(project=\"*\", since=\"24h\", limit=500)`, keeping the sessions whose `project` is this repository's main checkout, a path `git worktree list` prints, or a path in the folder those worktrees share, since a landed worktree is often removed by now.",
-	"- For each, its `recap`, then `archive.transcript(id)` where the recap does not say what was decided or learned; zoom with `turns` and a larger `budget` only on the turns that matter.",
-	"- Look for decisions I stated, facts the code does not show, mistakes that cost a retry, and anything that contradicts a memory.",
+	"First read the sessions since the last run, through eval's `archive`, whose calls are async and must each be awaited:",
+	"- `await archive.sessions(project=\"*\", since=\"7d\", limit=500)`, keeping those modified since the last run.",
+	"- Group them by git repository: a session belongs to the repository whose main checkout holds its `project`, or whose worktree does, a path `git worktree list` prints there or a path in the folder those worktrees share, since a landed worktree is often removed by now. Skip sessions outside any git repository, such as in the home folder or under `/tmp`, and smoke-test and fixture sessions.",
+	"- For each, its `recap`, then `await archive.transcript(id)` where the recap does not say what was decided or learned; zoom with `turns` and a larger `budget` only on the turns that matter.",
+	"- Look for decisions I stated, facts the code does not show, mistakes that cost a retry or came back in two or more sessions, and anything that contradicts a memory.",
 	"",
-	"Then find what to propose:",
+	"Then read the memory of each repository with sessions, and on Mondays of every repository with a session in the last 30 days:",
+	"- Call `project_memory` with `repo` set to the repository's main checkout for its index, then `read` the body of every memory whose line alone does not tell whether it is still true.",
+	"",
+	"Then find what to propose, for each repository:",
 	"- Merges: memories that say the same thing; name the slugs, the one to keep, and its new line and body.",
-	"- Deletions and rewrites: memories that are stale or that the code, a commit, or a session contradicts; give that evidence, by file, commit, or session id, and for a rewrite the new line and body.",
-	"- New memories: decisions, facts, and lessons from the day that no memory holds yet, each with its kind (decision, fact, or lesson), slug, line, and body, and the session it came from.",
-	`- Keep each line self-contained and at most ${LINE_MAX} characters, and each body at most ${BODY_MAX}. Leave out what one session alone needs, and what the code or the docs already say.`,
+	"- Deletions: memories that are stale, such as one naming a pull request, branch, ticket, or flake that is now merged, closed, or fixed (check with `gh pr view`, git, or the code); memories the code, a commit, or a session contradicts; and memories a file of the repository now says, such as its `AGENTS.md`, `LEARNINGS.md`, docs, a decision record, or a named constant with a test. Give the evidence by file, commit, pull request, or session id.",
+	"- Rewrites: memories whose line or body is vague, too long, or out of date, with the new line and body under the same slug.",
+	"- New memories that no memory holds yet: lessons, each a mistake that cost a session real time or came back in two or more sessions, with the fix that worked, and facts, each true of the repository, its tools, or this machine and shown by none of its code and docs. Give each its kind, slug, line, and body, and the session it came from. One about this machine or omp itself, seen in several repositories, goes to this Workspace's repository.",
+	`- Keep each line self-contained and at most ${LINE_MAX} characters, and each body at most ${BODY_MAX}. Leave out what one session alone needs, what the repository's files already say, and secrets, tokens, and personal data.`,
+	"- Repository changes, in place of a memory, when a change would stop the mistake happening again: a bug or a missing check in the code, a wrong or missing line in its `AGENTS.md`, `LEARNINGS.md`, or docs, or a memory every session there needs, which belongs in its docs.",
+	"  A decision I stated in my own words is never a memory: propose a decision record in the repository's `docs/decisions` through the decision-records skill, and move there any memory that holds one.",
+	"  Give each change the repository, the file, the change, the sessions that show why, a one-line prompt I can send a new session there, and how that repository lands: the `land` tool when it commits `.omp/land.json`, a pull request otherwise.",
 	"",
-	"Then reply with one numbered proposal, one item per change, numbered from 1 across merges, deletions, rewrites, and new memories.",
+	"Then reply with the sessions read and the memories checked per repository, then one numbered proposal, grouped by repository, one item per change, numbered from 1 across every repository.",
 	"End the reply with a Suggestions block that uses the items' real numbers, such as:",
 	"",
 	"Suggestions:",
@@ -61,7 +70,8 @@ export const MEMORY_DREAMING_PROMPT = [
 	"",
 	"If nothing is worth proposing, reply with one line saying so.",
 	"",
-	"When I answer with the items to apply, call `project_memory` once with every picked item in one `ops` batch, which applies all or nothing, after reading the index again: if a picked memory changed since the proposal, leave that item out and say so.",
+	"When I answer with the items to apply, call `project_memory` once per repository, with `repo` set to its main checkout and every picked memory item of that repository in one `ops` batch, which applies all or nothing, after reading its index again: if a picked memory changed since the proposal, leave that item out and say so.",
+	"A picked repository change is not yours to make: give its prompt again, for a new session there.",
 	"Then reply with what was applied and what was not.",
 ].join("\n");
 
@@ -348,6 +358,7 @@ export function builtInRoutinesFor(workspaces: readonly string[]): RoutineSpec[]
  * stored routine holding one of them gets the current prompt, and any other prompt is your edit and stays.
  */
 export const PAST_PROMPTS: Readonly<Record<string, readonly string[]>> = {
+	"routine-receipt-weekly": ["e76d48493a13e7280c3ee6667ca2f57d93edf62bebde740495dae750be55a2e2"],
 	"harness-loop-daily": [
 		"1d458fd7c7e68a3c15a4c886b259bdff59bd2a1f8cc19cf59c7fd506837d61dd",
 		"600d6dde1b3bc4e941ddffc6b67c5fe51ee4f91772a580480013a442e8f71c71",
