@@ -67,18 +67,11 @@
 - Once a day, and as it starts, the dashboard that runs the routines checks the runs of the last day and raises one notification, under **Routines** in [Notifications](notifications.md), for the runs that errored.
   A run errored when it hit an error, its command failed, its session could not start, or its session ended on a provider's error.
   A run that was short, late, or ended with no reply raises no notification.
-- The dashboard adds four routines of its own, each once, each paused until you turn it on, and each in the omp-agents checkout's Workspace.
+- The dashboard adds routines of its own, each once and each in the omp-agents checkout's Workspace; the ones below start paused until you turn them on.
 - **Friday routine receipt** runs on Fridays at 17:00 once on.
   It reads the week's runs and their cost from `routines.json` and replies with one table: each routine's runs, useful runs (not skipped or failed), tokens, cost, and a verdict to keep it, slow it down, or retire it. It changes no routine.
-- **Weekly harness review** is paused; turn it on to run it on Mondays at 9:00.
-  Each run first says whether last week's proposed change fixed the failures it named, from the replay of them you ran once that change landed, or says in one line that the replay was never run.
-  It then reads the last week of `ship-trace.jsonl` beside the access token, for every repository, `LEARNINGS.md`, the failed merges, and the failed routine runs.
-  It groups by cause the failures and the pull requests whose fixes hit the round limit or stalled, proposes exactly one harness change as a decision for you, and lists five past failures to replay to test that change.
-  It saves those five as replay tasks, and its reply, in `~/.cache/omp-harness-review/`, and ends with the command that replays them on the worker model once the change lands.
-  It edits no repository and writes nothing outside that folder.
-  If you delete it, it does not come back.
 - **Daily harness loop** is paused; turn it on to run it on weekdays at 17:00.
-  It reads the sessions since its last run in every repository, `ship-trace.jsonl`, the failed merges, the failed routine runs, and the newest Weekly harness review, and assigns each failure to the layer of the harness that caused it: the request or skill, the context, a tool, a gate, the stage loop, the orchestration of sessions, or, only when all of those held, the model.
+  It reads the sessions since its last run in every repository, `ship-trace.jsonl`, the failed merges, and the failed routine runs, and assigns each failure to the layer of the harness that caused it: the request or skill, the context, a tool, a gate, the stage loop, the orchestration of sessions, or, only when all of those held, the model.
   It proposes one fix per cause, each with its regression cases for gate-eval, and sorts each into a class: memory, prompt, lint rule, gate tightening, gate loosening, or code.
   `bun scripts/harness-ladder.ts` says how far each class may go on its own, from the fixes' git history: ask you first, apply it and list it in the run's reply, or apply it and list it only in Friday's digest.
   Memory, prompt, lint, and gate-tightening fixes start at apply-and-list; gate loosening and code start at ask-first.
@@ -86,9 +79,12 @@
   A gate-loosening fix applies on its own only when the gate-eval replay passes and a model of another family approves it.
   It never posts or sends anything as you that someone else reads, and never spends money.
   Fridays add a digest: every fix applied on its own that week, how many were undone, and how many prompts you sent this week and last.
+  Mondays add a weekly pass over the last 7 days: whether the fixes applied that week held, the week's failures by cause, including the pull requests whose fixes hit the round limit or stalled, and five past failures of the week's main cause saved as replay tasks.
+  It never runs the replay, which costs money: it ends with the command that replays them on the worker model once the fix lands, and the next Monday says whether that fix fixed them, or that the replay was never run.
   It also proposes up to five changes to the dashboard itself, from how you used it and what you asked the agents: a new feature, a quality-of-life change, a removal of something you stopped using, a clearer label, a visual fix, or a speed-up.
   Each starts by asking you; a new feature or a removal always asks, and the others can climb to apply-and-list.
-  It writes its reply in `~/.cache/omp-harness-retro/`, and the product changes it proposed and your answers in `product-ideas.md` there.
+  It writes its reply and the replay tasks in `~/.cache/omp-harness-retro/`, and the product changes it proposed and your answers in `product-ideas.md` there.
+  It took over the Weekly harness review and the weekly retro of earlier versions: the dashboard removes those as it starts, adds the Daily harness loop back, paused, if you had deleted it but kept one of them, and gives it the new instructions unless you edited its prompt.
 - A routine run may add routines of its own: each expires within 14 days, at most 3 live per Workspace, and it may change or delete only those.
 - **Nightly memory dreaming** is paused; turn it on to run it every night at 3:00.
   It reads the Workspace repository's project memory, the one the Memory page shows, and that repository's sessions of the last day.

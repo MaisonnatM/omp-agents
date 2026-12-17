@@ -29,7 +29,7 @@ import type { ScheduledFile } from "./scheduled-file";
 import { ScheduledRunner } from "./scheduled-runner";
 import type { UsagePoll } from "./usage-poll";
 import { builtInRoutinesFile, mergesFile } from "../paths";
-import { addBuiltInRoutines, builtInRoutinesFor } from "./built-in-routines";
+import { addBuiltInRoutines, type BuiltInRoutineStore, builtInRoutinesFor } from "./built-in-routines";
 import { tickMergedSteps } from "./merged-steps";
 import type { TriggerWatch } from "./routine-triggers";
 
@@ -85,8 +85,14 @@ export interface UnattendedWork {
 
 export function unattendedWork(deps: UnattendedWorkDeps): UnattendedWork {
 	const { sessions, modules, applyModuleNow, lists, broadcasts, routines, scheduled, triggerWatch, worktrees, start: startSession, reach, owner: ownerHeld, stopping } = deps;
+	/** Adds the built-in routines not added before, a new Workspace's included, and removes the retired ones; only the server that runs routines does. */
 	const addBuiltIns = (): void => {
-		addBuiltInRoutines(builtInRoutinesFile, routine => lists.apply("routines", { op: "save", routine }), builtInRoutinesFor(deps.workspaces()));
+		const store: BuiltInRoutineStore = {
+			routine: id => routines.value.find(routine => routine.id === id),
+			save: routine => lists.apply("routines", { op: "save", routine }),
+			remove: id => lists.apply("routines", { op: "remove", id }),
+		};
+		addBuiltInRoutines(builtInRoutinesFile, store, builtInRoutinesFor(deps.workspaces()));
 	};
 	const inboxes = moduleInboxes(modules, applyModuleNow, { active: ownerHeld, onSetAside: deps.onSetAside });
 	const runner = new RoutineRunner({

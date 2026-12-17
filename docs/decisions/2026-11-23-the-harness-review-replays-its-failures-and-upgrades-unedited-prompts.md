@@ -1,5 +1,6 @@
 ---
-status: accepted
+status: superseded
+superseded-by: 2026-12-17-the-harness-loop-takes-over-the-weekly-harness-review
 date: 2026-11-23
 decision-makers: agent
 governs:
