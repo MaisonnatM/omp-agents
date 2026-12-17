@@ -1,3 +1,4 @@
+/** `ThemeBackdrop`: the chosen dashboard theme's image or video behind the window. */
 import { useReducedMotion } from "framer-motion";
 import { mediaSrc } from "../api";
 import { useAppliedTheme } from "../dashboard-theme";

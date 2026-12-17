@@ -1,3 +1,4 @@
+/** The page's chosen dashboard theme: which one the user picked, and the stylesheet that draws its colors over `globals.css`. */
 import type { DashboardTheme, ThemeEntry } from "../src/shared/themes";
 import { themesStore } from "./reads";
 import { useStoredState } from "./stored-state";

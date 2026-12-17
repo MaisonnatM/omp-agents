@@ -1,3 +1,4 @@
+/** What a dashboard theme is, shared by the server that reads `theme.json` and the page that draws it, with the checks both run on its colors. */
 import { isObject } from "../json";
 
 /**

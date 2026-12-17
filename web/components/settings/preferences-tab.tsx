@@ -269,7 +269,7 @@ function DashboardThemes() {
 						</SelectContent>
 					</Select>
 				)}
-				{error && <p className="text-xs text-red-600 dark:text-red-400">{error}</p>}
+				{error && <p className="text-xs text-destructive-foreground">{error}</p>}
 				{missing && (
 					<p className="text-xs text-muted-foreground">
 						<code className="font-mono">{chosen}</code> is not on this computer, so the app's own colors show. Copy its folder to <code className="font-mono">~/.omp/agent/dashboard-themes/</code> or pick another.
@@ -279,7 +279,7 @@ function DashboardThemes() {
 					Themes live in <code className="font-mono">~/.omp/agent/dashboard-themes/</code>; the dashboard-theme skill says how to write one.
 				</p>
 				{broken.map(theme => (
-					<p key={theme.id} className="text-xs text-red-600 dark:text-red-400">
+					<p key={theme.id} className="text-xs text-destructive-foreground">
 						{theme.id}: {theme.problem}
 					</p>
 				))}

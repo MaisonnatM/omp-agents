@@ -1,3 +1,4 @@
+/** Reads the dashboard themes an agent writes under `~/.omp/agent/dashboard-themes/`, each checked before the page draws it. */
 import { readdir, stat } from "node:fs/promises";
 import { extname, join } from "node:path";
 import { isObject } from "./json";

@@ -4,6 +4,9 @@ Each update to omp-agents adds a few lines here, newest first, in everyday words
 The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-12-17
+- You can now give the dashboard a custom theme: ask any session for the look you want, with its colors and an animated background, then pick it in Settings › Preferences › Custom theme.
+- A custom theme updates on screen a few seconds after the agent changes it, and Settings says what is wrong with one it cannot use.
+- Two ready-made themes, Aurora and Paper sun, come with the dashboard-theme skill as a start.
 - Each workspace with JavaScript packages now gets an Update dependencies routine, off at first: once on, every Monday and Thursday it updates the packages with the workspace's own package manager, lists what their release notes suggest, and ships the change the way that workspace ships its work. Turn it on in that workspace's Routines tab.
 - Each workspace that is a git repository now gets a Prune merged branches routine, turned on: on weekday mornings it deletes the local branches whose work is already on the main branch, landed, squash-merged or never pushed, and keeps a branch a worktree uses or one that changed in the last day.
 - A new Learn my words routine, off at first, reads what you typed in your sessions each evening and adds the words you use in your own way to the My words list every agent reads, so agents stop misreading them. Turn it on in the Routines tab.

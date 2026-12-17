@@ -48,12 +48,12 @@ test("the listing gives the backdrop's media address, names broken themes, and s
 	await theme("bad-json", "{");
 	await theme("Not An Id", { dark: {} });
 	const themes = await readThemes(dir);
+	// The page keeps this listing in localStorage and reads it back through the same check; before toMatchObject, which writes its matchers into the entries it checks.
+	expect(decodeThemes(JSON.parse(JSON.stringify(themes)))).toEqual(themes);
 	expect(themes.map(entry => entry.id)).toEqual(["aurora", "bad-json", "lost"]);
 	expect(themes[0]).toMatchObject({ ok: true, name: "Aurora", backdrop: { src: expect.stringMatching(/^\/api\/media\?.*&v=\d+$/), video: false }, glass: true });
 	expect(themes[1]).toMatchObject({ ok: false, problem: expect.stringContaining("not valid JSON") });
 	expect(themes[2]).toMatchObject({ ok: false, problem: expect.stringContaining("gone.svg") });
-	// The page keeps this listing in localStorage and reads it back through the same check.
-	expect(decodeThemes(JSON.parse(JSON.stringify(themes)))).toEqual(themes);
 });
 
 test("a cached listing with a color that could leave its declaration is dropped", () => {
