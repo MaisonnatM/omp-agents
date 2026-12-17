@@ -13,6 +13,7 @@ import { listedPullRequest } from "../../pull-requests-model";
 import { readPinnedSkill } from "../../pinned-skill";
 import { pendingOf, pullRequestStart, quickOn } from "../../quick-actions";
 import { pullRequestsStore } from "../../reads";
+import { sharedChecksInList } from "../../shared-red-checks";
 import { hashForPullRequestFiles, hashForPullRequests } from "../../routing";
 import { sessionsOn, type WindowScope } from "../../sessions";
 import { useDashboardActions, useDashboardStatus } from "../dashboard-context";
@@ -83,7 +84,7 @@ export function PullRequestDetails({ hosts, target, placement, version, tab, onT
 				pr={target}
 				listed={listed ? listed.pr : null}
 				pending={pendingOf(quick, item)}
-				onRun={(facts, action) => listed && start(pullRequestStart(facts, action, listed.cwd, readPinnedSkill()))}
+				onRun={(facts, action) => read && listed && start(pullRequestStart(facts, action, listed.cwd, readPinnedSkill(), sharedChecksInList(read.data, facts)))}
 				sessions={sessions}
 				onOpen={open}
 				session={session}

@@ -33,6 +33,7 @@ import { moveKey, stepTarget, type Where } from "../../order";
 import { folderName } from "../../labels";
 import { readPinnedSkill } from "../../pinned-skill";
 import { pendingOf, pullRequestStart } from "../../quick-actions";
+import { type SharedRedCheck, sharedChecksOf, sharedRedChecks } from "../../shared-red-checks";
 import { type RebaseHooks, type RebaseJob, rebasePullRequests, rebaseStack } from "../../pull-request-rebases";
 import type { PolledEntry } from "../../polled-store";
 import { pullRequestsStore, writePullRequest } from "../../reads";
@@ -67,7 +68,7 @@ function foldsOf(grouping: PullRequestGrouping, groups: readonly ListGroup[], pr
  * action that makes the move of the focused row's pull request, or the one the main area shows, the one its row's menu
  * would, even in a repository you hid. A key that has nothing to act on keeps its usual meaning.
  */
-export function usePullRequestKeys({ poll, groups, display, agent, route, onActionsOpenChange }: PullRequests, isFolded: (key: string) => boolean): void {
+export function usePullRequestKeys({ poll, groups, display, agent, route, onActionsOpenChange, shared }: PullRequests, isFolded: (key: string) => boolean): void {
 	const { start } = useDashboardActions();
 	const { target } = route;
 	const shown = useMemo(() => shownPullRequests(display.grouping, groups, isFolded), [display.grouping, groups, isFolded]);
@@ -87,9 +88,10 @@ export function usePullRequestKeys({ poll, groups, display, agent, route, onActi
 	const giveToAgent = (pr: PullRequest): boolean => {
 		const read = poll.read?.data;
 		const listed = read && listedPullRequest(read, pr);
-		const action = listed && moveAction(listed.pr, moveOf(listed.pr, agent(listed.pr)));
-		if (!listed || !action) return false;
-		start(pullRequestStart(listed.pr, action, listed.cwd, readPinnedSkill()));
+		const red = listed && sharedChecksOf(shared, listed.pr);
+		const action = listed && red && moveAction(listed.pr, moveOf(listed.pr, agent(listed.pr), red));
+		if (!listed || !red || !action) return false;
+		start(pullRequestStart(listed.pr, action, listed.cwd, readPinnedSkill(), red));
 		return true;
 	};
 	useShortcuts({
@@ -236,6 +238,8 @@ export interface PullRequests {
 	onRebaseBehind: () => void;
 	/** What **Merge ready** queues: one merge per pull request or stack, bottom first. */
 	ready: PullRequestSummary[][];
+	/** The checks red on many open pull requests of a repository you show, which the page shows once and Fix CI leaves alone. */
+	shared: SharedRedCheck[];
 	onActionsOpenChange: RowBase["onActionsOpenChange"];
 	onChange: RowBase["onChange"];
 }
@@ -318,7 +322,12 @@ export function usePullRequests({ hosts, past, route, query = "" }: PullRequests
 	const sessions = useSessionsByPullRequest(hosts, past);
 	/** The row, by {@link rowId}, whose `⋯` menu is open. */
 	const [actionsOpen, setActionsOpen] = useState<string | null>(null);
-	const onQuickAction = useCallback((pr: PullRequestSummary, cwd: string, action: PullRequestActionId) => start(pullRequestStart(pr, action, cwd, readPinnedSkill())), [start]);
+	/** The checks red on many pull requests, read when an action starts, so rows do not change with them. */
+	const sharedNow = useRef<readonly SharedRedCheck[]>([]);
+	const onQuickAction = useCallback(
+		(pr: PullRequestSummary, cwd: string, action: PullRequestActionId) => start(pullRequestStart(pr, action, cwd, readPinnedSkill(), sharedChecksOf(sharedNow.current, pr))),
+		[start],
+	);
 	const refresh = useCallback(() => void pullRequestsStore.refresh(scope, { fresh: true }), [scope]);
 	const rebaseHooks = useMemo((): RebaseHooks => ({ resolve: ({ pr, cwd }) => onQuickAction(pr, cwd, "resolve-conflicts"), refresh }), [onQuickAction, refresh]);
 	/** The list a row's **Rebase on** finds the stack above it in, read when clicked, so rows do not change with every read. */
@@ -353,6 +362,8 @@ export function usePullRequests({ hosts, past, route, query = "" }: PullRequests
 	const everyRepo = useMemo(() => (read ? orderedRepos(read.repos, order) : []), [read, order]);
 	listedRepos.current = everyRepo;
 	const repos = useMemo(() => (hidden.size === 0 ? everyRepo : everyRepo.filter(repo => !hidden.has(repoKey(repo)))), [everyRepo, hidden]);
+	const shared = useMemo(() => sharedRedChecks(repos), [repos]);
+	sharedNow.current = shared;
 	// Dates count back from when GitHub was read, so the list changes only with what it shows.
 	const now = poll.read?.at ?? 0;
 	const groups = useMemo(
@@ -393,6 +404,7 @@ export function usePullRequests({ hosts, past, route, query = "" }: PullRequests
 		behind,
 		onRebaseBehind: () => rebasePullRequests(behind, rebaseHooks),
 		ready,
+		shared,
 		onActionsOpenChange,
 		onChange,
 	};

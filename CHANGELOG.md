@@ -3,6 +3,9 @@
 Each update to omp-agents adds a few lines here, newest first, in everyday words.
 The dashboard shows the same lines in Settings › What's new.
 
+## 2026-12-17
+- A check that fails on three or more of a repository's pull requests now shows once on the Pull requests page, as likely broken on main, with a button that fixes it there; those pull requests wait on main instead of your move, and Fix CI on them leaves that check alone.
+
 ## 2026-12-16
 - Behind the scenes: tested with omp 19.7.0, and the local omp patches carried over to it.
 - Fixed: on Windows, the dashboard now reads how much memory is free, so routines, webhooks and other unattended work start there instead of waiting forever.

@@ -3,6 +3,7 @@
  * session. The pull request actions live in `src/pull-request-actions.ts`, which routines share.
  */
 import { PULL_REQUEST_ACTIONS, type PullRequestActionId, type QuickAction } from "../src/pull-request-actions";
+import type { SharedCheck } from "../src/shared/red-on-main";
 import type { BranchChoice } from "../src/shared/git";
 import { type PullRequestSummary, type PullRequest, samePullRequest } from "../src/shared/github";
 import type { NewSessionRequest, WorkItem } from "../src/shared/sessions";
@@ -43,12 +44,15 @@ export const QUICK_ACTIONS: Record<QuickActionId, Pick<QuickAction<unknown>, "la
 /** The branch choice of a quick start that works on `branch`, `null` to start in the workspace as it is. */
 const workBranch = (branch: string | null): QuickOp["branch"] => (branch ? { kind: "work", name: branch } : null);
 
-/** The start of `action` on `pr`, from `cwd` and in the PR branch's worktree when the action changes it, through the pinned `skill` when one is pinned. */
-export const pullRequestStart = (pr: PullRequestSummary, action: PullRequestActionId, cwd: string, skill: string | null): QuickOp => ({
+/**
+ * The start of `action` on `pr`, from `cwd` and in the PR branch's worktree when the action changes it, through the pinned
+ * `skill` when one is pinned; a Fix CI prompt leaves alone the `shared` checks, red on the default branch too.
+ */
+export const pullRequestStart = (pr: PullRequestSummary, action: PullRequestActionId, cwd: string, skill: string | null, shared: readonly SharedCheck[] = []): QuickOp => ({
 	kind: "quick",
 	cwd,
 	branch: workBranch(PULL_REQUEST_ACTIONS[action].branch(pr)),
-	prompt: PULL_REQUEST_ACTIONS[action].prompt(pr),
+	prompt: PULL_REQUEST_ACTIONS[action].prompt(pr, shared),
 	subject: { kind: "pull-request", pr: { owner: pr.owner, repo: pr.repo, number: pr.number }, action },
 	skill,
 });

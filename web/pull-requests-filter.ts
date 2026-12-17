@@ -3,6 +3,7 @@ import { isObject, isTexts, oneOf, parseJson } from "../src/json";
 import { countBy, countedOptions, type DayRange, type FilterOption, isDayRange, withinLast } from "./list-filter";
 import { everyWord } from "../src/shared/every-word";
 import type { AgentOn } from "../src/shared/moves";
+import { redChecksOf } from "../src/shared/red-on-main";
 import { type PullRequestSummary, type RepoPullRequests, repoKey, repoName } from "../src/shared/github";
 import { GROUP_TITLES, listedPullRequests, type MoveGroup, type PullRequestOrder, type PullRequestSection, pullRequestSections, type SectionRow, sectionTitles } from "./pull-requests-model";
 
@@ -133,7 +134,7 @@ export function filteredList(
 	return repos.flatMap((repo): ListedRepo[] => {
 		if (filter.repos.size > 0 && !filter.repos.has(repoKey(repo))) return [];
 		const kept = "error" in repo ? repo : { ...repo, pullRequests: repo.pullRequests.filter(pr => keepsPullRequest(pr, filter, query, now)) };
-		const sections = shownSectionsOf("error" in kept ? [] : pullRequestSections(kept.pullRequests, order, agent, filter.sections.has("Open")), filter.sections, order, empty);
+		const sections = shownSectionsOf("error" in repo || "error" in kept ? [] : pullRequestSections(kept.pullRequests, order, agent, filter.sections.has("Open"), redChecksOf(repo.pullRequests)), filter.sections, order, empty);
 		return !filtering || empty || "error" in kept || sections.some(({ rows }) => rows.length > 0) ? [{ repo: kept, sections }] : [];
 	});
 }

@@ -3,6 +3,7 @@ import { isObject, isString, oneOf, parseJson } from "../src/json";
 import { PULL_REQUEST_ACTIONS, type PullRequestActionId, pullRequestActions } from "../src/pull-request-actions";
 import { type PullRequestList, type PullRequestSummary, type PullRequest, type PullRequestChange, type PullRequestDetail, type Repo, type RepoPullRequests, type Reviewer, prKey, repoKey, samePullRequest, type SettableState, unresolvedOf } from "../src/shared/github";
 import { type AgentOn, hasOpenThreads, type MoveId, moveOf, readyOnceChecksPass, readyToMerge } from "../src/shared/moves";
+import { type RedCheck, redChecksOf, sharedChecksIn } from "../src/shared/red-on-main";
 import { type QueuedMerge, queuedMergeOf } from "../src/shared/merge-queue";
 import type { ReviewDraft } from "../src/shared/review-drafts";
 import { chainBelow } from "../src/shared/rebase-order";
@@ -33,6 +34,7 @@ export const MOVES: Record<MoveId, Move> = {
 	answer: { label: "Answer", group: "Agent on it", actions: [] },
 	agent: { label: "Working", group: "Agent on it", actions: [] },
 	approval: { label: "Approval", group: "Waiting on others", actions: [] },
+	"red-on-main": { label: "Main red", group: "Waiting on others", actions: [] },
 	"in-review": { label: "In review", group: "Waiting on others", actions: [] },
 	"checks-running": { label: "CI running", group: "Waiting on others", actions: [] },
 	draft: { label: "Draft", group: "Drafts", actions: [] },
@@ -86,6 +88,7 @@ const REASON: Record<MoveId, (pr: PullRequestSummary) => string> = {
 	answer: () => "a session asks you",
 	agent: () => "an agent is working on it",
 	approval: () => "approval required",
+	"red-on-main": pr => `waiting on ${pr.base}: ${pr.failingChecks?.join(", ") ?? "checks"} red on many PRs`,
 	"in-review": pr => {
 		const waitingOn = pr.reviewers.filter(reviewer => reviewer.state === "requested").map(({ login }) => `@${login}`);
 		return waitingOn.length > 0 ? `waiting on ${AND.format(waitingOn)}` : "waiting for review";
@@ -306,11 +309,12 @@ export function withRepoStepped(order: PullRequestOrder, every: readonly string[
 
 /**
  * A repository's pull requests by whose move it is, leaving out the empty sections, each row with its move and its place
- * in a stack; with `open`, also **Open**, whose rows the other sections hold too.
+ * in a stack; with `open`, also **Open**, whose rows the other sections hold too. `red` holds the repository's checks red
+ * on many of its open pull requests, read from all of them, so a search or a filter does not change a row's move.
  */
-export function pullRequestSections(pullRequests: PullRequestSummary[], order: PullRequestOrder, agentOn: AgentOn, open = false): PullRequestSection[] {
+export function pullRequestSections(pullRequests: PullRequestSummary[], order: PullRequestOrder, agentOn: AgentOn, open = false, red: readonly RedCheck[] = redChecksOf(pullRequests)): PullRequestSection[] {
 	const members = stackMembers(pullRequests);
-	const moved = pullRequests.map((pr): Moved => ({ pr, move: moveOf(pr, agentOn(pr)) }));
+	const moved = pullRequests.map((pr): Moved => ({ pr, move: moveOf(pr, agentOn(pr), sharedChecksIn(red, pr)) }));
 	const inSort = sorted(moved, order);
 	const taken = Map.groupBy(inSort, ({ pr, move }) => groupOf(pr, move));
 	const yours = open ? inSort.filter(({ pr }) => pr.role === "author" && pr.state === "open") : [];
@@ -427,7 +431,12 @@ export const withPullRequestReviewers = (list: PullRequestList, pr: PullRequest,
 	withRow(list, pr, row => [{ ...row, reviewers: withReviewer(row.reviewers, login, on, avatarUrl) }]);
 
 /** How many pull requests in the list wait on your move. */
-export const yourMoveCount = ({ repos }: PullRequestList, agentOn: AgentOn): number => listedPullRequests(repos).filter(pr => groupOf(pr, moveOf(pr, agentOn(pr))) === "Your move").length;
+export const yourMoveCount = ({ repos }: PullRequestList, agentOn: AgentOn): number =>
+	repos.reduce((count, repo) => {
+		if ("error" in repo) return count;
+		const red = redChecksOf(repo.pullRequests);
+		return count + repo.pullRequests.filter(pr => groupOf(pr, moveOf(pr, agentOn(pr), sharedChecksIn(red, pr))) === "Your move").length;
+	}, 0);
 
 /** The comments and reviews of the conversation that have words. */
 export const spokenConversation = ({ conversation }: Pick<PullRequestDetail, "conversation">): PullRequestDetail["conversation"] => conversation.filter(event => event.body.trim() !== "");
