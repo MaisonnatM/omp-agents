@@ -40,7 +40,7 @@ flowchart TD
 4. **Draft PR.** Push and open a draft PR; ship comments `bugbot run` on it where Cursor's app runs.
 5. **Interface review.** Run when `.omp/ui-paths` matches a changed file.
 6. **Thermonuclear.** Run unless `.omp/review-paths` matches no changed file; a small change skips both reviews on the fast path.
-7. **Put live for review.** The ready gate, then `gh pr ready`, which the user approves.
+7. **Put live for review.** The ready gate, then `gh pr ready`, which the user approves. Fix a bot thread or Bugbot finding that blocks either one on the draft without recording `fix_comments`: live work is recorded only once the PR is live, and ship refuses it on a draft.
 8. **Live review.** Rebase, reply to people, fix bot comments, and fix CI, in counted rounds, until merge-ready.
 
 Do not create a second Linear issue, branch, PR, Linear link, or Slack post on a resumed run.
