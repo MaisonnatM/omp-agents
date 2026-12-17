@@ -106,6 +106,18 @@ test("a workspace removed after its origin was read leaves the pull request list
 	expect(await loadPullRequests([dir, `${dir}-never`], false)).toEqual({ repos: [], unmatched: [] });
 });
 
+test("only a git checkout with no GitHub origin is reported as left out; a plain folder is not", async () => {
+	const plain = mkdtempSync(join(tmpdir(), "omp-agents-plain-"));
+	const local = mkdtempSync(join(tmpdir(), "omp-agents-local-"));
+	try {
+		await runChecked(["git", "init", "-q", local]);
+		expect(await loadPullRequests([plain, local], false)).toEqual({ repos: [], unmatched: [local] });
+	} finally {
+		rmSync(plain, { recursive: true, force: true });
+		rmSync(local, { recursive: true, force: true });
+	}
+});
+
 describe("parseListAnswer", () => {
 	test("maps GitHub's states, keeps a PR once, names the base of a stacked PR, and counts a merged PR as never behind", () => {
 		const prs = parseListAnswer(
