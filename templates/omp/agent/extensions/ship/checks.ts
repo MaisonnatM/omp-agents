@@ -2,7 +2,7 @@ import { lstatSync, readFileSync, readlinkSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { relative, resolve } from "node:path";
 import { commands, located, parse, positionals, program, split } from "../shell/commands";
-import type { Contract, ShipState, Stage } from "./stages";
+import { type Contract, type ShipState, STATE_ENTRY, type Stage } from "./stages";
 
 /** Whether `path` names a file inside the repository: relative, and never climbing out through `..`. */
 export function repoRelative(path: string): boolean {
@@ -77,19 +77,25 @@ export function toolRuns(entries: readonly { type: string; message?: BranchMessa
 
 /** The single commands a repository's `.omp/land.json` lists as checks, each as its words; a shell line that runs several commands is left out. */
 export function declaredChecks(landJson: string | undefined): string[][] {
-	if (!landJson) return [];
-	let checks: unknown;
-	try {
-		checks = (JSON.parse(landJson) as { checks?: unknown }).checks;
-	} catch {
-		return [];
-	}
-	if (!Array.isArray(checks)) return [];
-	return checks.flat().flatMap(check => {
-		if (typeof check !== "string") return [];
+	return landCommands(landJson, ["checks"]).flatMap(check => {
 		const ran = commands(check);
 		return ran.length === 1 && ran[0].length >= 2 ? ran : [];
 	});
+}
+
+/** The commands `.omp/land.json` lists under `keys`, each as written, a list run at the same time flattened; none when the file is missing or not valid JSON. */
+function landCommands(landJson: string | undefined, keys: readonly ("setup" | "checks")[]): string[] {
+	let config: unknown;
+	try {
+		config = landJson ? JSON.parse(landJson) : undefined;
+	} catch {
+		return [];
+	}
+	if (!config || typeof config !== "object") return [];
+	return keys.flatMap(key => {
+		const entries = (config as Record<string, unknown>)[key];
+		return Array.isArray(entries) ? entries.flat() : [];
+	}).filter((command): command is string => typeof command === "string");
 }
 
 /** Whether a command's `words` run a test, typecheck, or lint: one `declared` by the repository, a package `test` script or one named like a check, or a checker such as `tsc`; `heavy.py` and prefixes like `time` are looked through. */
@@ -530,25 +536,92 @@ export function isTestFile(path: string): boolean {
 	return /(?:^|\/)(?:tests?|__tests__|spec)\/|[._-](?:test|spec)\.[^/]+$|(?:^|\/)test_[^/]+\.py$/.test(path);
 }
 
+/** Whether `path` is code, which a commit of a test written first leaves alone: neither a test file nor Markdown. */
+const isCode = (path: string) => !isTestFile(path) && !/\.mdx?$/i.test(path);
+
+/** The paths of `commits` that `test_first` names, or `undefined` when it names none, as when it describes the test in words. */
+function namedTests(test: string, commits: BranchCommit[]): string[] | undefined {
+	const named = [...new Set(commits.flatMap(commit => commit.files))].filter(path => test.includes(path));
+	return named.length > 0 ? named : undefined;
+}
+
 /**
- * Why a branch with a `test_first` contract may not get its draft PR, or `undefined` when it may: a commit changing only the test
+ * Why a branch with a `test_first` contract may not go on, `refused` saying what is held back, or `undefined` when it may: a commit changing only the test
  * `test_first` names, or any test file when it names no path the branch changes, must come before the first commit changing code; Markdown is not code.
  */
-export function testFirstRefusal(contract: Contract, commits: BranchCommit[], base: string): string | undefined {
+export function testFirstRefusal(contract: Pick<Contract, "test_first">, commits: BranchCommit[], base: string, refused = "draft_pr is not recorded", again = "record draft_pr again"): string | undefined {
 	const test = contract.test_first;
 	if (!test) return undefined;
-	const changed = [...new Set(commits.flatMap(commit => commit.files))];
-	const named = changed.filter(path => test.includes(path));
-	const isTest = named.length > 0 ? (path: string) => named.includes(path) : isTestFile;
-	const isCode = (path: string) => !isTestFile(path) && !/\.mdx?$/i.test(path);
+	const named = namedTests(test, commits);
+	const isTest = named ? (path: string) => named.includes(path) : isTestFile;
 	const firstTest = commits.findIndex(commit => commit.files.some(isTest) && !commit.files.some(isCode));
 	const firstCode = commits.findIndex(commit => commit.files.some(isCode));
 	if (firstTest !== -1 && (firstCode === -1 || firstTest < firstCode)) return undefined;
-	const tests = (named.length > 0 ? named : changed.filter(isTestFile)).map(path => `\`${path}\``).join(", ");
+	const tests = (named ?? [...new Set(commits.flatMap(commit => commit.files))].filter(isTestFile)).map(path => `\`${path}\``).join(", ");
 	const found = firstCode === -1 || !tests
 		? `no commit on this branch changes ${tests || "a test file"} on its own`
 		: `${commits[firstCode].sha} changes code before any commit that changes only ${tests}`;
-	return `draft_pr is not recorded: the contract's test_first is "${test}", but ${found}. A bug fix commits its failing test first, so the history shows the test failing before the fix. Run \`git reset --soft ${base}\`, commit only the test (\`git commit -m "<test subject>" -- <test file>\`), check that it fails, commit the rest, then record draft_pr again.`;
+	return `${refused}: the contract's test_first is "${test}", but ${found}. A bug fix commits its failing test first, so the history shows the test failing before the fix. Run \`git reset --soft ${base}\`, commit only the test (\`git commit -m "<test subject>" -- <test file>\`), check that it fails, commit the rest, then ${again}.`;
+}
+
+/** An approved test: a test file and the last commit that changed it before the branch's first commit changing code. */
+export interface ApprovedTest {
+	path: string;
+	sha: string;
+}
+
+/**
+ * The tests a `test_first` contract approved on a branch: the test files of each commit before the first code commit that changes the test `test_first` names,
+ * or any test file when it names no path the branch changes, as the last such commit left each; none while no commit changes code yet.
+ */
+export function approvedTests(contract: Pick<Contract, "test_first">, commits: BranchCommit[]): ApprovedTest[] {
+	const test = contract.test_first;
+	const firstCode = commits.findIndex(commit => commit.files.some(isCode));
+	if (!test || firstCode === -1) return [];
+	const named = namedTests(test, commits);
+	const approved = new Map<string, string>();
+	for (const commit of commits.slice(0, firstCode)) {
+		if (named && !commit.files.some(path => named.includes(path))) continue;
+		for (const path of commit.files) if (isTestFile(path) || named?.includes(path)) approved.set(path, commit.sha);
+	}
+	return [...approved].map(([path, sha]) => ({ path, sha }));
+}
+
+/** Why a branch may not go on, `refused` saying what is held back, while `edited`, approved tests whose content now differs from the commit that approved them, is not empty. */
+export function approvedTestRefusal(edited: ApprovedTest[], refused = "draft_pr is not recorded", again = "record draft_pr again"): string | undefined {
+	if (edited.length === 0) return undefined;
+	const restore = edited.map(({ path, sha }) => `\`git checkout ${sha} -- ${path}\``).join(", ");
+	return `${refused}: the branch changes ${list(edited.map(({ path }) => path))} after the commit that wrote it first, as the contract's test_first asks, so the test the fix is judged by is no longer the one that failed before it. A fix may not change the test that judges it. Put the test back (${restore}), commit, then ${again}. If the test itself is wrong, stop and ask the user: changing it is a new plan, reviewed apart from the fix.`;
+}
+
+/** Given a commit and paths, the paths whose content at the branch's tip differs from that commit, or `undefined` when git could not tell. */
+export type ChangedSince = (sha: string, paths: string[]) => Promise<string[] | undefined>;
+
+/**
+ * Why a branch with a `test_first` contract may not go on: its commits' order, as `testFirstRefusal` decides, or an approved test changed since, as
+ * `approvedTestCheck` decides.
+ */
+export async function testFirstCheck(contract: Pick<Contract, "test_first">, commits: BranchCommit[], base: string, changedSince: ChangedSince, refused = "draft_pr is not recorded", again = "record draft_pr again"): Promise<string | undefined> {
+	return testFirstRefusal(contract, commits, base, refused, again) ?? (await approvedTestCheck(contract, commits, changedSince, refused, again));
+}
+
+/**
+ * Why a branch may not go on while a later commit of its own, `commits` leaving merges out, changed an approved test and `changedSince` finds the tip's content
+ * still differs from the commit that approved it; a change a merge of the base brought in is the base's, not the fix's.
+ */
+export async function approvedTestCheck(contract: Pick<Contract, "test_first">, commits: BranchCommit[], changedSince: ChangedSince, refused = "draft_pr is not recorded", again = "record draft_pr again"): Promise<string | undefined> {
+	const bySha = new Map<string, ApprovedTest[]>();
+	for (const test of approvedTests(contract, commits)) {
+		const later = commits.slice(commits.findIndex(commit => commit.sha === test.sha) + 1);
+		if (later.some(commit => commit.files.includes(test.path))) bySha.set(test.sha, [...(bySha.get(test.sha) ?? []), test]);
+	}
+	const edited: ApprovedTest[] = [];
+	for (const [sha, tests] of bySha) {
+		const changed = await changedSince(sha, tests.map(test => test.path));
+		if (changed === undefined) return `${refused}: git could not compare the approved test ${list(tests.map(test => test.path))} with ${sha}, so a change to the test that judges the fix cannot be ruled out. Fix the checkout's git state, then ${again}.`;
+		edited.push(...tests.filter(test => changed.includes(test.path)));
+	}
+	return approvedTestRefusal(edited, refused, again);
 }
 
 /** Lockfiles and generated files, which a change rewrites as a side effect of the files it plans. */
@@ -565,6 +638,54 @@ export function inScope(path: string, entry: string): boolean {
 export function strayFiles(contract: Contract, changed: string[]): string[] {
 	if (contract.constraints.some(constraint => /scope-change/i.test(constraint))) return [];
 	return changed.filter(path => !SIDE_EFFECT_FILE.test(path) && !contract.files_to_change.some(entry => inScope(path, entry)));
+}
+
+/** The files that hold or list the checks judging a branch in any repository: the landing checks, the map from CI checks to local commands, and the list of the rest. */
+export const PROOF_CONFIG = [".omp/land.json", ".omp/ci-local.json", ".omp/proof-paths"] as const;
+/** A word naming a script a command runs, such as `scripts/check-test-edits.ts` in `bun scripts/check-test-edits.ts`. */
+const SCRIPT_WORD = /\.(?:[cm]?[jt]sx?|py|sh|bash|rb|pl)$/;
+
+/**
+ * The files of `changed` that judge the branch, with `read` returning the text of a `PROOF_CONFIG` file as the branch's base has it: a `PROOF_CONFIG` file, a script
+ * a command of `.omp/land.json` or `.omp/ci-local.json` runs, such as `scripts/check-test-edits.ts`, or a file a glob of `.omp/proof-paths` matches, read like
+ * `.omp/ui-paths`, one glob a line, where `#` starts a comment.
+ */
+export function proofFilesOf(changed: string[], read: (path: string) => string | undefined): string[] {
+	const run = [...landCommands(read(".omp/land.json"), ["setup", "checks"]), ...ciLocalEntries(read(".omp/ci-local.json")).flatMap(([, command]) => mappedCommands(command))];
+	const scripts = new Set(run.flatMap(line => commands(line).flat()).filter(word => SCRIPT_WORD.test(word)).map(word => word.replace(/^\.\//, "")));
+	const listed = globsOf(read(".omp/proof-paths") ?? "");
+	return changed.filter(path => (PROOF_CONFIG as readonly string[]).includes(path) || scripts.has(path) || listed.some(glob => glob.match(path)));
+}
+
+/** The globs of a paths file: one per line, where `#` starts a comment and blank lines are ignored. */
+export function globsOf(paths: string): Bun.Glob[] {
+	return paths.split("\n").map(line => line.replace(/#.*/, "").trim()).filter(Boolean).map(glob => new Bun.Glob(glob));
+}
+
+/**
+ * Why a branch may not go on, `refused` saying what is held back, when it changes `proof`, the files of `changed` that judge it, together with code: a change may not alter
+ * the checks that judge it, so those files land first on a branch of their own, which changes nothing else but tests, docs, lockfiles, and generated files.
+ */
+export function proofMixRefusal(refused: string, changed: string[], proof: string[]): string | undefined {
+	if (proof.length === 0) return undefined;
+	const code = changed.filter(path => isCode(path) && !SIDE_EFFECT_FILE.test(path) && !proof.includes(path));
+	if (code.length === 0) return undefined;
+	const shown = code.length > 5 ? `${list(code.slice(0, 5))} and ${code.length - 5} more` : list(code);
+	return `${refused}: the branch changes ${list(proof)}, which hold or run the checks that judge it, together with ${shown}. A change may not alter the checks that judge it. Undo the changes to ${list(proof)} on this branch, against its base, and land them first on a branch of their own that changes nothing else but their tests and docs, so they get their own review; then try again.`;
+}
+
+/**
+ * The contract the ship states of `entries`, a session branch, record, or `undefined` when none records one: its `test_first` is the last one any of them named,
+ * so neither a stopped run nor a contract recorded again without a test_first drops the test a fix was approved against.
+ */
+export function shipContract(entries: readonly { type: string; customType?: string; data?: unknown }[]): Pick<Contract, "test_first"> | undefined {
+	let contract: Pick<Contract, "test_first"> | undefined;
+	for (const entry of entries) {
+		if (entry.type !== "custom" || entry.customType !== STATE_ENTRY) continue;
+		const recorded = (entry.data as { contract?: { test_first?: unknown } } | undefined)?.contract;
+		if (recorded) contract = { test_first: typeof recorded.test_first === "string" && recorded.test_first ? recorded.test_first : (contract?.test_first ?? null) };
+	}
+	return contract;
 }
 
 /** The refs a branch's base may be found at, in order: an open PR's base branch first, so a stacked PR is checked against its parent branch, then the default branch. */

@@ -1,5 +1,8 @@
 import type { Fixes, Spent } from "./live";
 
+/** The custom session entry each ship state is saved in, the latest one being the run's state. */
+export const STATE_ENTRY = "omp-ship.state";
+
 /** A proof box a repository's PR template declares; the PR goes live only once the author checks it. The gate reads the box, not the proof behind it. */
 export const PROOF_BOX = "- [ ] Browser proof";
 
@@ -106,7 +109,8 @@ export const NEXT: Record<Stage, string> = {
 		`Then run the logic review on every diff that changes code, fast path included; skip it only when the diff changes nothing but docs, copy, or styles, and say so in one line of the report. Spawn one fresh \`poteto-agent-codex\`, read-only, so a model family other than the one that wrote the code reads it, given only the checkout's path, the base branch, and \`${SKILL_DIR}/logic-review.md\` with the instruction to read and follow that file; never pass the conversation or paraphrase the brief. Verify each finding against the code, fix the real ones inside \`files_to_change\`, and give the reason for each dismissed finding in the report.`,
 		"Run smoke checks and required tests once in the parent, with bash in this session, and quote each check's result line in the report; wait for the checks' results before recording the stage.",
 		"Commit, then record ship_stage({stage: 'draft_pr', output: {implement: {files_changed, checks_run, logic_review}}}): `files_changed` the repository-relative paths the branch changes, `checks_run` one {command, result} per check with `result` its quoted result line, and `logic_review` as {verdicts}, one {finding, verdict} per finding with `verdict` fixed, dismissed, or deferred, an empty list when it found nothing, plus `skipped: 'no-code'` when the diff changed no code.",
-		"With a `test_first`, it refuses until a branch commit changing only that test comes before the first commit changing code, and says how to reorder the commits.",
+		"With a `test_first`, it refuses until a branch commit changing only that test comes before the first commit changing code, and says how to reorder the commits; it also refuses once a later commit changes that test, since a fix may not change the test that judges it.",
+		"It refuses a branch that changes code together with a file that judges it: `.omp/land.json`, `.omp/ci-local.json`, `.omp/proof-paths`, a script their commands run, or a file `.omp/proof-paths` lists; those land first on a branch of their own.",
 	].join(" "),
 	draft_pr: [
 		"If ship_stage named an open PR for the branch, reuse it: push the branch, skip `gh pr create`, and record ship_stage({stage: 'interface_review'}).",

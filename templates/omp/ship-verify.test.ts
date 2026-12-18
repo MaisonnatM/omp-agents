@@ -33,14 +33,18 @@ const extension: {
 	opensLivePr(words: string[]): boolean;
 	verificationRefusal(stage: string, runs: ToolRun[], declared: string[][], fingerprint?: string): string | undefined;
 	parseBranchLog(stdout: string): BranchCommit[];
-	testFirstRefusal(contract: Contract, commits: BranchCommit[], base: string): string | undefined;
+	testFirstRefusal(contract: Contract, commits: BranchCommit[], base: string, refused?: string, again?: string): string | undefined;
+	testFirstCheck(contract: Contract, commits: BranchCommit[], base: string, changedSince: (sha: string, paths: string[]) => Promise<string[] | undefined>, refused?: string, again?: string): Promise<string | undefined>;
+	proofFilesOf(changed: string[], read: (path: string) => string | undefined): string[];
+	proofMixRefusal(refused: string, changed: string[], proof: string[]): string | undefined;
+	shipContract(entries: readonly { type: string; customType?: string; data?: unknown }[]): { test_first: string | null } | undefined;
 	batchRefusal(stage: string, batched: string[]): string | undefined;
 	ciLocal(ciLocalJson: string | undefined, failing: string[]): CiLocal;
 	pushRefusal(runs: ToolRun[], declared: string[][], ci: CiLocal): string | undefined;
 	formatChecks(ciLocalJson: string | undefined): string[];
 	formatRefusal(stage: string, runs: ToolRun[], formats: string[]): string | undefined;
 } = await import(join(import.meta.dir, "agent/extensions/ship.ts"));
-const { toolRuns, contentFingerprint, checkDir, fingerprintDir, finishedPassing, SoloCalls, declaredChecks, isCheckCommand, opensLivePr, verificationRefusal, parseBranchLog, testFirstRefusal, batchRefusal, ciLocal, pushRefusal, formatChecks, formatRefusal } = extension;
+const { toolRuns, contentFingerprint, checkDir, fingerprintDir, finishedPassing, SoloCalls, declaredChecks, isCheckCommand, opensLivePr, verificationRefusal, parseBranchLog, testFirstRefusal, testFirstCheck, proofFilesOf, proofMixRefusal, shipContract, batchRefusal, ciLocal, pushRefusal, formatChecks, formatRefusal } = extension;
 
 const bash = (command: string, ok = true, input: Record<string, unknown> = {}): ToolRun => ({ name: "bash", input: { command, ...input }, ok });
 const edit: ToolRun = { name: "edit", input: {}, ok: true };
@@ -541,5 +545,86 @@ describe("test first", () => {
 	test("refuses a branch with no test commit", () => {
 		expect(testFirstRefusal(contract("src/x.test.ts"), [{ sha: "c", files: ["src/x.ts"] }], "base")).toContain("no commit on this branch changes a test file on its own");
 		expect(testFirstRefusal(contract("src/x.test.ts"), [], "base")).toContain("no commit on this branch");
+	});
+
+	/** `testFirstCheck` where the tip's content differs from each approving commit for `edited`, recording what it compared. */
+	const check = async (test_first: string, commits: BranchCommit[], edited: string[], compared: string[] = []) =>
+		testFirstCheck(contract(test_first), commits, "base", async (sha, paths) => {
+			compared.push(`${sha}:${paths.join(",")}`);
+			return paths.filter(path => edited.includes(path));
+		}, "ready_gate is not recorded", "record ready_gate again");
+
+	test("refuses the approved test changed after the code, by content, naming how to put it back", async () => {
+		const commits = [...parseBranchLog(log), { sha: "ccc", files: ["src/x.test.ts"] }];
+		const compared: string[] = [];
+		const refusal = await check("src/x.test.ts", commits, ["src/x.test.ts"], compared);
+		expect(compared).toEqual(["aaa:src/x.test.ts"]);
+		expect(refusal).toStartWith("ready_gate is not recorded: the branch changes `src/x.test.ts` after the commit that wrote it first");
+		expect(refusal).toContain("`git checkout aaa -- src/x.test.ts`");
+		expect(refusal).toContain("then record ready_gate again");
+		expect(await check("a test for the empty input", commits, ["src/x.test.ts"])).toContain("`src/x.test.ts`");
+	});
+
+	test("allows the approved test put back as committed, a new test after the code, and a test rewritten before any code", async () => {
+		expect(await check("src/x.test.ts", [...parseBranchLog(log), { sha: "ccc", files: ["src/x.test.ts"] }, { sha: "ddd", files: ["src/x.test.ts"] }], [])).toBeUndefined();
+		expect(await check("src/x.test.ts", [...parseBranchLog(log), { sha: "ccc", files: ["src/y.test.ts"] }], ["src/y.test.ts"])).toBeUndefined();
+		expect(await check("src/x.test.ts", [{ sha: "a", files: ["src/x.test.ts"] }, { sha: "b", files: ["src/x.test.ts"] }, { sha: "c", files: ["src/x.ts"] }], [])).toBeUndefined();
+		expect(await check("src/x.test.ts", [{ sha: "a", files: ["src/x.test.ts"] }], ["src/x.test.ts"])).toBeUndefined();
+	});
+
+	test("compares only a test a later commit of the branch changed, so a merge of the base that changed it is not the fix's", async () => {
+		const compared: string[] = [];
+		expect(await check("src/x.test.ts", parseBranchLog(log), ["src/x.test.ts"], compared)).toBeUndefined();
+		expect(compared).toEqual([]);
+	});
+
+	test("protects the test files committed with the named test, such as its fixtures", async () => {
+		const commits = [{ sha: "a", files: ["src/x.test.ts", "src/__tests__/fixtures/input.json"] }, { sha: "b", files: ["src/x.ts"] }, { sha: "c", files: ["src/__tests__/fixtures/input.json"] }];
+		expect(await check("src/x.test.ts", commits, ["src/__tests__/fixtures/input.json"])).toContain("the branch changes `src/__tests__/fixtures/input.json` after the commit that wrote it first");
+		expect(await check("src/x.test.ts", [{ sha: "o", files: ["src/other.test.ts"] }, ...commits.slice(0, 2), { sha: "d", files: ["src/other.test.ts"] }], ["src/other.test.ts"])).toBeUndefined();
+	});
+
+	test("refuses when git cannot compare the approved test, and reports a wrong order before comparing", async () => {
+		const unreadable = await testFirstCheck(contract("src/x.test.ts"), [...parseBranchLog(log), { sha: "ccc", files: ["src/x.test.ts"] }], "base", async () => undefined);
+		expect(unreadable).toStartWith("draft_pr is not recorded: git could not compare the approved test `src/x.test.ts` with aaa");
+		expect(await check("src/x.test.ts", [{ sha: "c", files: ["src/x.ts"] }, { sha: "d", files: ["src/x.test.ts"] }], [])).toContain("ready_gate is not recorded: the contract's test_first");
+	});
+
+	test("keeps the last test_first the session's ship states named through a stop and a contract recorded again without one", () => {
+		const state = (test_first: string | null) => ({ type: "custom", customType: "omp-ship.state", data: { stage: "implement", contract: contract(test_first) } });
+		expect(shipContract([])).toBeUndefined();
+		expect(shipContract([state(null)])).toEqual({ test_first: null });
+		expect(shipContract([state("src/x.test.ts"), { type: "custom", customType: "omp-ship.state", data: { stopped: true } }])).toEqual({ test_first: "src/x.test.ts" });
+		expect(shipContract([state("src/x.test.ts"), state(null), { type: "custom", customType: "other", data: { contract: contract("src/y.test.ts") } }])).toEqual({ test_first: "src/x.test.ts" });
+		expect(shipContract([state("src/x.test.ts"), state("src/y.test.ts")])).toEqual({ test_first: "src/y.test.ts" });
+	});
+});
+
+describe("files that judge the branch", () => {
+	const LAND_JSON = JSON.stringify({ setup: ["bun install", "bun scripts/trim-changelog.ts"], checks: ["git diff --quiet \"$LAND_BASE\" HEAD -- CHANGELOG.md && { echo x; exit 1; } || true", "bun ./scripts/check-test-edits.ts", ["bun test", "bun run lint"]] });
+	const base: Record<string, string> = { ".omp/land.json": LAND_JSON, ".omp/ci-local.json": JSON.stringify({ "^lint$": ["sh scripts/ci/lint.sh", "npm run lint"] }), ".omp/proof-paths": "# Other judges\n.githooks/**\nscripts/gate-eval/*.json\n" };
+	const judges = (changed: string[], config: Record<string, string> = base) => proofFilesOf(changed, path => config[path]);
+
+	test("are the .omp configs, the scripts their commands run, and what .omp/proof-paths lists", () => {
+		const changed = [".omp/land.json", ".omp/ci-local.json", ".omp/proof-paths", "scripts/check-test-edits.ts", "scripts/trim-changelog.ts", "scripts/ci/lint.sh", ".githooks/commit-msg", "scripts/gate-eval/cases.json"];
+		expect(judges(changed)).toEqual(changed);
+		expect(judges([".omp/land.json", ".omp/proof-paths", "scripts/check-test-edits.ts"], {})).toEqual([".omp/land.json", ".omp/proof-paths"]);
+	});
+
+	test("leave out files a command only reads, look-alike paths, and code", () => {
+		expect(judges(["CHANGELOG.md", "src/scripts/check-test-edits.ts", "scripts/check-test-edits.test.ts", "scripts/gate-eval/run.ts", "src/a.ts", "package.json"])).toEqual([]);
+		expect(judges(["scripts/check-test-edits.ts"], { ".omp/land.json": "not json", ".omp/ci-local.json": "[]" })).toEqual([]);
+	});
+
+	test("refuse a branch changing them together with code, and allow them with only tests, docs, and lockfiles", () => {
+		const mixed = ["scripts/check-test-edits.ts", "src/a.ts", "src/a.test.ts", "CHANGELOG.md"];
+		const refusal = proofMixRefusal("draft_pr is not recorded", mixed, judges(mixed));
+		expect(refusal).toStartWith("draft_pr is not recorded: the branch changes `scripts/check-test-edits.ts`, which hold or run the checks that judge it, together with `src/a.ts`.");
+		expect(refusal).toContain("land them first on a branch of their own");
+		const alone = [".omp/land.json", "scripts/check-test-edits.ts", "scripts/check-test-edits.test.ts", "CHANGELOG.md", "docs/usage/x.md", "bun.lock"];
+		expect(proofMixRefusal("draft_pr is not recorded", alone, judges(alone))).toBeUndefined();
+		expect(proofMixRefusal("draft_pr is not recorded", ["src/a.ts"], [])).toBeUndefined();
+		const many = [".omp/land.json", "a.ts", "b.ts", "c.ts", "d.ts", "e.ts", "f.ts", "g.ts"];
+		expect(proofMixRefusal("x", many, judges(many))).toContain("`e.ts` and 2 more");
 	});
 });
