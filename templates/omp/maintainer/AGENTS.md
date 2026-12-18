@@ -13,28 +13,16 @@ Before editing, committing, or running checks there, wait until the session runs
 ## Git safety
 
 Where to edit follows the branch of the checkout the session runs in, its cwd.
-On the default branch (`main`), a session that will edit starts by creating its worktree with a literal absolute path, `git -c core.hooksPath=/dev/null worktree add -b <branch> ~/code/<repo>-wt/<topic> <base> && python3 ~/.omp/agent/scripts/worktree-deps.py ~/code/<repo>-wt/<topic>`, or reuses an existing worktree for the same task.
-The script clones the main checkout's `node_modules` copy-on-write and installs only what differs, in place of yampa's post-checkout hook, which `core.hooksPath=/dev/null` skips because it reinstalls every package from scratch.
+On the default branch (`main`), a session that will edit starts by creating its worktree with a literal absolute path, `python3 ~/.omp/agent/scripts/worktree-deps.py add ~/code/<repo> <branch> ~/code/<repo>-wt/<topic> <base>`, or reuses an existing worktree for the same task.
+The script adds the worktree without checkout hooks, clones the main checkout's `node_modules` copy-on-write and installs only what differs, in place of yampa's post-checkout hook, which reinstalls every package from scratch.
 Name that absolute path in every later edit, check, and commit, written out with no shell variable or `cd -`: a relative path resolves to the session's cwd on `main`, and the worktree guard reads directories only as written.
-Every subagent that edits files runs without `isolated`, and its task names that worktree's absolute path for every read, edit, and command: omp's task tool has no per-task cwd, so its cwd is still the checkout on `main`, where `isolated` would clone `main` and the worktree guard rejects relative paths.
-On any other local branch, including a linked worktree, work in place while your session is the one changing that checkout: edit, check, and commit on that branch alongside its existing local changes, and spawn editing subagents without `isolated` in the same checkout, in parallel only on disjoint files.
-When another live session has uncommitted work in that checkout, make a worktree of your own; the worktree guard enforces this, and its reason names the recovery when another process switches your branch.
-Read-only subagents, such as a scout or the thermonuclear reviewer, run without `isolated`; competing attempts at the same change, such as several runners given one task to compare, always use it.
-Isolation fails when the session's cwd is not a Git repository: create a worktree for the subagent instead and name its path in the task.
-Read-only investigation needs no worktree; a request to work in place on `main` still needs a branch, which `git switch -c <branch>` in the main checkout gives.
+On any other local branch, including a linked worktree, work in place while your session is the one changing that checkout: edit, check, and commit on that branch alongside its existing local changes.
 Before opening or adopting a PR, or rebasing a branch, read `~/.omp/agent/docs/git-workflow.md`.
 In a repository that commits `.omp/land.json`, "merge on main" means calling the `land` tool from the branch's checkout once its work is committed; it merges into a fresh copy of `origin/main`, runs the file's checks on the merged result, and pushes, and merging or pushing into `main` yourself is blocked there.
 In any other repository, after merging or committing into local `main`, immediately run `git push origin main` and confirm `git status -sb` has no ahead count.
 Force-pushing `main` needs a push of the remote's tip to a `refs/backup/` ref earlier in the same command line, and `--force-with-lease`; deleting `main` still needs explicit approval. Data under `~/.omp` or `~/.config/omp-agents` goes to `trash`, never `rm`.
-Ending a session, from the dashboard's **End session** or the `end_session` tool, removes its worktree, so end yours only once its work is merged or pushed; the dashboard's **Settings → Worktrees** tab removes others, and both keep dirty, locked, and in-use checkouts.
-To learn where uncommitted or unmerged changes came from, search past sessions with eval's `archive` (`help://eval/archive`: recaps and prompts by project) before guessing from git history; open a raw file under `~/.omp/agent/sessions/` only for the session it names.
 
-## Test servers
-
-A server, dev server, or other listener you start to test or verify never takes a default port, such as 3000, 3001, 4200, 4317, 5000, 5173, 8000, or 8080: the user's own servers and other sessions run there.
-Use the port range the repository's docs name; otherwise pick a random port between 20000 and 39999 and check it is free with `lsof -nP -iTCP:<port> -sTCP:LISTEN || echo free` first: `lsof` exits 1 when nothing listens, and `free` marks that as the expected answer.
-Pass the port through the tool's port flag or `PORT`, and point every browser, curl, and proxy call at it.
-When you tell the user about a server you started, write its full URL, such as `http://localhost:24816/settings`, never only the port.
+## Headless runs
 
 A test or check runs headless and never opens a window on the user's screen.
 Before opening, reading, or screenshotting a web page, read `skill://headless-browser`, which picks the page tools.

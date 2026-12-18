@@ -108,7 +108,7 @@ describe("default ports", () => {
 		]) {
 			expect(blocked(line), line).toBe(true);
 		}
-		expect(checkBash("vite --port 5173", "/tmp")?.reason).toContain("between 20000 and 60000");
+		expect(checkBash("vite --port 5173", "/tmp")?.reason).toContain("between 20000 and 39999");
 	});
 
 	test("lets free ports, clients, and other -p flags through", () => {
