@@ -4,6 +4,7 @@ Each update to omp-agents adds a few lines here, newest first, in everyday words
 The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-12-18
+- Starter kit: the maintainer profile no longer installs the mma-mode, best-in-class, or docs-and-changelog guides. They never ran on their own, and the docs guide repeated a rule the harness already states.
 - Starter kit: the code-quality review that runs before a pull request now starts the reviewer the kit installs, so it also works on a fresh install.
 - Starter kit: the Apple design, Emil design, and beautiful shadows guides now load only when you call them by name, so they no longer compete with the interface polish guide for the same request.
 - Behind the scenes: the model routing and learning coach guides no longer load on requests they do not cover.

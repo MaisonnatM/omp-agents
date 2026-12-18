@@ -35,7 +35,6 @@ When the user pastes a secret, such as an API key, a password, or a database URL
 ## Conditional references
 
 - Linear: at the start of a task, before creating a branch, and when opening a PR, read `skill://linear-tickets`.
-- Docs: before adding or editing docs or a changelog entry for a change, read `skill://docs-and-changelog`, which narrows the harness rule that every fix or feature updates them.
 - Dashboard: never kill, signal, or `osascript quit` the omp-agents dashboard's processes, since its window goes down with them; to load new commits into it or restart it, read `skill://dashboard-update`.
 - Plans: before presenting a plan, proposal, or recommendation, read `skill://presenting-a-plan`.
 - Design: before any change to what a screen shows, even a one-value tweak, read `skill://design-workflow` and follow it.
