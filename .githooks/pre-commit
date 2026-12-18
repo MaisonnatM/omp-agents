@@ -1,9 +1,16 @@
 #!/bin/sh
-# When this commit changes CHANGELOG.md and the file has no unstaged edits, drops its oldest days past the doc size limit
-# and stages the result, so the commit carries the trimmed file; see scripts/trim-changelog.ts. A failed trim never
-# blocks the commit, and src/docs.test.ts still refuses a file over the limit.
-if ! git diff --cached --quiet HEAD -- CHANGELOG.md 2>/dev/null && git diff --quiet -- CHANGELOG.md && command -v bun >/dev/null; then
-	bun "$(dirname "$0")/../scripts/trim-changelog.ts" CHANGELOG.md && git add CHANGELOG.md || true
+# When this commit changes CHANGELOG.md, drops its oldest days past the doc size limit from the staged file and from the
+# working copy, each on its own, so the commit carries the trimmed file and no unstaged edit gets staged; see
+# scripts/trim-changelog.ts. Trimming the staged blob rather than staging the working copy also covers a commit retried
+# after a later hook refused it: that attempt already trimmed the working copy, and commit.draft dropped its private index.
+# A failed trim never blocks the commit, and src/docs.test.ts still refuses a file over the limit.
+if ! git diff --cached --quiet HEAD -- CHANGELOG.md 2>/dev/null && command -v bun >/dev/null; then
+	trim="$(dirname "$0")/../scripts/trim-changelog.ts"
+	mode="$(git ls-files -s CHANGELOG.md | cut -d' ' -f1)"
+	if [ -n "$mode" ]; then
+		blob="$(git show :CHANGELOG.md | bun "$trim" - | git hash-object -w --stdin)" && git update-index --cacheinfo "$mode,$blob,CHANGELOG.md" || true
+	fi
+	bun "$trim" CHANGELOG.md || true
 fi
 
 # A staged Markdown file over the doc size limit fails at land time otherwise; src/docs.test.ts takes about 100 ms.

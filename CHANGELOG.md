@@ -4,7 +4,9 @@ Each update to omp-agents adds a few lines here, newest first, in everyday words
 The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-12-18
-- Ship's checks before a Fix CI push, a draft pull request, or the ready gate no longer count a check whose failure the rest of its command line hides, such as one piped into tail or followed by || true, unless pipefail or set -e makes the failure show.
+- Starter kit: the Python caches that tests leave beside the kit's scripts are no longer copied into your omp agent folder.
+- Behind the scenes: the changelog trim before each commit now trims the staged copy itself, so a commit retried after a hook refused it no longer leaves the trim out of the commit.
+- Ship's checks before a Fix CI push, a draft pull request, or the ready gate no longer count any test, typecheck, lint, or format check whose failure the rest of its command line hides, such as one piped into tail or followed by || true, unless pipefail or set -e makes the failure show.
 - Ship now keeps a pull request from opening or going live until the repository's format check, such as npm run format:check, passes after the last edit, when the repository's local CI map lists one. Three yampa pull requests failed CI's format check on 2026-12-17 after only their tests and typecheck had run.
 - A project's Pilot now checks the pull request of a step whose session ended before ticking it: it ticks the step when the pull request merged, watches it when it waits on auto-merge, and starts a fresh session only otherwise.
 - Starter kit: new worktrees made by worktree-deps.py link the main checkout's private .omp/rules folder again, so rules such as rule://front-layout resolve there. A revert on 2026-12-15 had dropped it.

@@ -111,6 +111,15 @@ describe("verified stages", () => {
 	test("allows a stage once a check exits 0 after the last edit", () => {
 		expect(verificationRefusal("draft_pr", [edit, bash("bun test")], [])).toBeUndefined();
 		expect(verificationRefusal("ready_gate", [edit, bash("cd /repo && bun run typecheck")], [])).toBeUndefined();
+		expect(verificationRefusal("draft_pr", [edit, bash("bun test \\\n  --bail")], [])).toBeUndefined();
+	});
+
+	test("counts a check only where its own exit code decides the bash line's", () => {
+		// tail exits 0 whatever the tests did, so the line passing shows nothing.
+		expect(verificationRefusal("draft_pr", [edit, bash("bun test 2>&1 | tail -5")], [])).toContain("set -o pipefail");
+		expect(verificationRefusal("draft_pr", [edit, bash("set -o pipefail; bun test 2>&1 | tail -5")], [])).toBeUndefined();
+		expect(verificationRefusal("draft_pr", [edit, bash("bun run typecheck || true")], [])).toContain("is not recorded");
+		expect(verificationRefusal("draft_pr", [edit, bash("bun test | tail; bun run typecheck")], [])).toBeUndefined();
 	});
 
 	test("a failing, backgrounded, or unrelated command does not count", () => {

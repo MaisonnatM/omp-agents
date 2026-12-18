@@ -132,10 +132,11 @@ export function split(line: string): string[][] {
 	return parse(line).map(command => command.words);
 }
 
-/** A command of a bash line; `piped` when a `|` sends its output into the next command. */
+/** A command of a bash line; `piped` when a `|` sends its output into the next command; `end`, the index in the line of the separator that ends it, or the line's length. */
 export interface Parsed {
 	words: string[];
 	piped: boolean;
+	end: number;
 }
 
 /** A bash line's commands, split and unquoted as `split` does, each marked when its output goes into a pipe. */
@@ -147,9 +148,9 @@ export function parse(line: string): Parsed[] {
 		if (word !== undefined) words.push(word);
 		word = undefined;
 	};
-	const endCommand = (piped: boolean) => {
+	const endCommand = (piped: boolean, end: number) => {
 		endWord();
-		if (words.length > 0) out.push({ words, piped });
+		if (words.length > 0) out.push({ words, piped, end });
 		words = [];
 	};
 	for (let i = 0; i < line.length; i++) {
@@ -175,12 +176,12 @@ export function parse(line: string): Parsed[] {
 			word = (word ?? "") + c;
 		} else if ("&|;()\n".includes(c)) {
 			// A lone `|` pipes; `||` runs the next command only on failure.
-			endCommand(c === "|" && line[i + 1] !== "|" && line[i - 1] !== "|");
+			endCommand(c === "|" && line[i + 1] !== "|" && line[i - 1] !== "|", i);
 		} else {
 			word = (word ?? "") + c;
 		}
 	}
-	endCommand(false);
+	endCommand(false, line.length);
 	return out;
 }
 

@@ -116,6 +116,12 @@ describe("planKitFiles", () => {
 		expect(actions(planKitFiles(kit, agentDir, { force: true }))["docs/routing.md"]).toBe("update");
 	});
 
+	test("never ships the bytecode caches Python leaves beside the kit's scripts", () => {
+		const kit = scratch();
+		put(kit, { "agent/scripts/a.py": "x", "agent/scripts/__pycache__/a.cpython-315.pyc": "b" });
+		expect(actions(planKitFiles(kit, scratch()))).toEqual({ "scripts/a.py": "create" });
+	});
+
 	test("without a record, keeps a file that matches no version of the kit", () => {
 		const kit = scratch();
 		const agentDir = scratch();

@@ -256,7 +256,12 @@ function print(label: string, what: string): void {
 function layerFiles(root: string): KitFile[] {
 	if (!existsSync(root)) return [];
 	// The install record and the kit's git history name files with `/`, where Bun's glob gives Windows' `\`.
-	return [...new Glob("**/*").scanSync({ cwd: root, dot: true })].map(rel => rel.replaceAll(sep, "/")).sort().map(rel => ({ rel, text: readFileSync(join(root, rel), "utf8") }));
+	// Python leaves bytecode caches next to the kit's scripts when their tests run; they are build output, never kit files.
+	return [...new Glob("**/*").scanSync({ cwd: root, dot: true })]
+		.map(rel => rel.replaceAll(sep, "/"))
+		.filter(rel => !rel.split("/").includes("__pycache__"))
+		.sort()
+		.map(rel => ({ rel, text: readFileSync(join(root, rel), "utf8") }));
 }
 
 export type FileStep = KitFile & { dest: string; action: Action };
