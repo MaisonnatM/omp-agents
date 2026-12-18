@@ -18,9 +18,10 @@ type ToolRun = { name: string; input: Record<string, unknown>; ok: boolean; chec
 type BranchCommit = { sha: string; files: string[] };
 type TestFirst = { test_first: string | null };
 // Imported by path, not statically: a static import pulls the extension into `tsc`, where its `@oh-my-pi/pi-coding-agent` import does not resolve.
-const { opensLivePr, verificationRefusal, seenOnScreen, unseenRefusal, uiFilesOf, testFirstCheck, proofFilesOf, proofMixRefusal }: {
+const { opensLivePr, verificationRefusal, formatChecks, seenOnScreen, unseenRefusal, uiFilesOf, testFirstCheck, proofFilesOf, proofMixRefusal }: {
 	opensLivePr(words: string[]): boolean;
-	verificationRefusal(stage: Stage, runs: ToolRun[], declared: string[][], fingerprint?: string): string | undefined;
+	verificationRefusal(stage: Stage, runs: ToolRun[], declared: string[][], fingerprint?: string, targeted?: string[], formats?: string[]): string | undefined;
+	formatChecks(ciLocalJson: string | undefined): string[];
 	seenOnScreen(entries: object[], paths: string): boolean;
 	unseenRefusal(action: string, uiFiles: string[]): string | undefined;
 	uiFilesOf(paths: string | undefined, files: string[]): string[];
@@ -66,7 +67,7 @@ export interface Case {
 	rule: string;
 	tool: "bash" | "read" | "ship_stage" | "write";
 	/**
-	 * For `unseen`: the session's tool calls, the files the branch changes, and the repository's `.omp/ui-paths`. For `verify`: the runs and `fingerprint`, the checkout's content fingerprint now.
+	 * For `unseen`: the session's tool calls, the files the branch changes, and the repository's `.omp/ui-paths`. For `verify`: the runs, `fingerprint`, the checkout's content fingerprint now, and `ciLocal`, whose format checks write no file.
 	 * For `approved-test`: the contract's `testFirst`, the branch's `commits` oldest first, and `edited`, the tests whose content at the tip differs from the commit that approved them.
 	 * For `proof-mix`: the files the branch `changed` and the base's `landJson`, `ciLocal`, and `proofPaths`. For lint: the file's `path` and the `content` written to it.
 	 */
@@ -158,7 +159,7 @@ async function verdict(c: Case, repo: string): Promise<{ fired: boolean; detail:
 		return { fired: refusal !== undefined, detail: refusal ?? "" };
 	}
 	const runs: ToolRun[] = (c.input.runs ?? []).map(run => ({ name: run.name, ok: run.ok, input: runInput(run), ...(run.fingerprint === undefined ? {} : { checkout: repo, fingerprint: run.fingerprint }) }));
-	const refusal = verificationRefusal(c.input.stage ?? "draft_pr", runs, [], c.input.fingerprint);
+	const refusal = verificationRefusal(c.input.stage ?? "draft_pr", runs, [], c.input.fingerprint, [], formatChecks(c.input.ciLocal));
 	return { fired: refusal !== undefined, detail: refusal ?? "" };
 }
 

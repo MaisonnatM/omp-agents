@@ -1,5 +1,5 @@
 import { lstatSync, readFileSync, readlinkSync, realpathSync } from "node:fs";
-import { relative, resolve } from "node:path";
+import { isAbsolute, relative, resolve } from "node:path";
 import type { Proof, ToolRun } from "./checks";
 
 /**
@@ -80,8 +80,12 @@ export class ProofTracker {
 	readonly proofs = new Map<string, Proof>();
 	/** The check commands called beside each tool call, so a `ship_stage` call sees the checks whose results it cannot have read. */
 	readonly batches = new CheckBatches();
+	/** The checks that ran beside another tool call, by tool call id, which keep no proof however their checkout reads. */
+	readonly beside = new Set<string>();
 	/** The tool calls that ran alone: one beside a check may change files and put them back before the check ends. */
 	#solo = new SoloCalls();
+	/** The tool calls that run a check, by tool call id, until their result arrives. */
+	#checks = new Set<string>();
 	/** The checkout each check started on and its fingerprint then, by tool call id, until its result arrives. */
 	#starts = new Map<string, Proof>();
 
@@ -89,6 +93,7 @@ export class ProofTracker {
 	async called(id: string, check?: string, dir?: string): Promise<void> {
 		this.#solo.called(id);
 		this.batches.called(id, check);
+		if (check !== undefined) this.#checks.add(id);
 		const fingerprint = dir && (await contentFingerprint(dir));
 		if (dir && fingerprint) this.#starts.set(id, { checkout: dir, fingerprint });
 	}
@@ -100,6 +105,7 @@ export class ProofTracker {
 		this.live.set(event.toolCallId, { name: event.toolName, input: event.input, ok: event.isError !== true });
 		const start = this.#starts.get(event.toolCallId);
 		this.#starts.delete(event.toolCallId);
+		if (this.#checks.delete(event.toolCallId) && !alone) this.beside.add(event.toolCallId);
 		// A check that overlapped another tool call, whose content changed while it ran, such as one that formats files, or that still runs in the background, keeps no proof.
 		if (start && alone && finishedPassing(event) && (await contentFingerprint(start.checkout)) === start.fingerprint) this.proofs.set(event.toolCallId, start);
 	}
@@ -108,6 +114,7 @@ export class ProofTracker {
 	ended(): void {
 		this.batches.ended();
 		this.#solo.ended();
+		this.#checks.clear();
 	}
 }
 
@@ -123,8 +130,10 @@ const UTF8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
  * A fingerprint of the content of `dir`'s checkout: a hash of `dir` and of every file its index tracks, ignored or not, and every untracked one
  * not ignored, each as its kind (a file, an executable, or a symbolic link), its path, and a hash of its raw bytes, or of its target's bytes
  * for a link, read straight from disk with no git attribute, line-ending conversion, or clean filter of any source applied. A tracked file
- * deleted from the checkout is left out. `undefined` outside a git checkout, when a path is not valid UTF-8, when a path names a directory,
- * such as a submodule, when a link leads anywhere but to a file of the same set, whose content it does not read, or when a file cannot be read.
+ * deleted from the checkout is left out. A link to a directory holding files of the same set, such as `.claude/skills -> ../.agents/skills`,
+ * counts as its target's text: those files count on their own paths. `undefined` outside a git checkout, when a path is not valid UTF-8, when
+ * a path names a directory, such as a submodule, when a link leads anywhere but to a file of the same set or a directory holding some, whose
+ * content it does not read, or when a file cannot be read.
  */
 export async function contentFingerprint(dir: string): Promise<string | undefined> {
 	try {
@@ -157,15 +166,18 @@ async function fingerprintOf(dir: string): Promise<string | undefined> {
 		let kind: string;
 		let content: Buffer;
 		if (stat.isSymbolicLink()) {
-			// A check reads what a link leads to, so the link counts only when that is a file the fingerprint hashes too.
+			// A check reads what a link leads to, so the link counts only when that is a file the fingerprint hashes too, or a directory of the checkout, whose files it hashes on their own paths.
 			let target: string;
 			try {
 				target = realpathSync(full);
 			} catch {
 				return undefined;
 			}
-			const inside = relative(root, target);
-			if (!paths.has(inside) || !lstatSync(target).isFile()) return undefined;
+			// git lists paths as `relative` does, from `root`, with `../` for those above it, and `/` between names on any system.
+			const inside = relative(root, target).replaceAll("\\", "/");
+			const under = inside === "" ? "" : `${inside}/`;
+			const directory = !isAbsolute(inside) && lstatSync(target).isDirectory() && [...paths].some(listed => listed.startsWith(under));
+			if (!directory && (!paths.has(inside) || !lstatSync(target).isFile())) return undefined;
 			kind = "link";
 			content = readlinkSync(full, { encoding: "buffer" });
 		} else if (stat.isFile()) {

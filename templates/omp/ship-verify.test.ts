@@ -17,13 +17,13 @@ const readable = (file: string): boolean => {
 };
 
 type Contract = { goal: string; constraints: string[]; files_to_change: string[]; test_first: string | null; done_when: string[] };
-type ToolRun = { name: string; input: Record<string, unknown>; ok: boolean; checkout?: string; fingerprint?: string };
+type ToolRun = { name: string; input: Record<string, unknown>; ok: boolean; checkout?: string; fingerprint?: string; beside?: true };
 type Proof = { checkout: string; fingerprint: string };
 type BranchCommit = { sha: string; files: string[] };
 type CiLocal = { failing: string[]; commands: string[]; unmapped: string[] };
 // Imported by path, not statically: a static import pulls the extension into `tsc`, where its `@oh-my-pi/pi-coding-agent` import does not resolve.
 const extension: {
-	toolRuns(entries: readonly { type: string; message?: object }[], proofs?: ReadonlyMap<string, Proof>, live?: ReadonlyMap<string, ToolRun>): ToolRun[];
+	toolRuns(entries: readonly { type: string; message?: object }[], proofs?: ReadonlyMap<string, Proof>, live?: ReadonlyMap<string, ToolRun>, beside?: ReadonlySet<string>): ToolRun[];
 	checkedCheckout(runs: ToolRun[], declared: string[][], cwd: string): string | undefined;
 	CheckBatches: new () => { called(id: string, check?: string): void; answered(id: string): void; ended(): void; beside(id: string): string[] };
 	contentFingerprint(dir: string): Promise<string | undefined>;
@@ -31,11 +31,11 @@ const extension: {
 	fingerprintDir(input: Record<string, unknown>, declared: string[][], cwd: string): string | undefined;
 	finishedPassing(event: { isError?: boolean; details?: unknown }): boolean;
 	SoloCalls: new () => { called(id: string): void; answered(id: string): boolean; ended(): void };
-	ProofTracker: new () => { live: Map<string, ToolRun>; proofs: Map<string, Proof>; called(id: string, check?: string, dir?: string): Promise<void>; answered(event: { toolCallId: string; toolName: string; input: Record<string, unknown>; isError?: boolean }): Promise<void>; ended(): void };
+	ProofTracker: new () => { live: Map<string, ToolRun>; proofs: Map<string, Proof>; beside: Set<string>; called(id: string, check?: string, dir?: string): Promise<void>; answered(event: { toolCallId: string; toolName: string; input: Record<string, unknown>; isError?: boolean }): Promise<void>; ended(): void };
 	declaredChecks(landJson: string | undefined): string[][];
 	isCheckCommand(words: string[], declared: string[][]): boolean;
 	opensLivePr(words: string[]): boolean;
-	verificationRefusal(stage: string, runs: ToolRun[], declared: string[][], fingerprint?: string): string | undefined;
+	verificationRefusal(stage: string, runs: ToolRun[], declared: string[][], fingerprint?: string, targeted?: string[], formats?: string[]): string | undefined;
 	parseBranchLog(stdout: string): BranchCommit[];
 	testFirstRefusal(contract: Contract, commits: BranchCommit[], base: string, refused?: string, again?: string): string | undefined;
 	testFirstCheck(contract: Contract, commits: BranchCommit[], base: string, changedSince: (sha: string, paths: string[]) => Promise<string[] | undefined>, refused?: string, again?: string): Promise<string | undefined>;
@@ -73,6 +73,18 @@ describe("format checks before draft_pr and ready_gate", () => {
 			expect(refusal).toContain("`npm run format:check`");
 		}
 		expect(formatRefusal("draft_pr", [bash("cd front && npm run format:check"), edit], formats)).toContain("since the last `edit` call");
+	});
+
+	test("a mapped format check after the tests keeps their pass, while a formatter that writes files voids it and names itself", () => {
+		const formats = formatChecks(YAMPA);
+		const tests = bash("cd front && npx vitest run __tests__/a/");
+		expect(verificationRefusal("draft_pr", [edit, tests, bash("cd front && npm run format:check 2>&1 | tail -3")], [], undefined, [], formats)).toBeUndefined();
+		for (const command of ["cd front && npx prettier --write .", "cd front && npm run format"]) {
+			const refusal = verificationRefusal("draft_pr", [edit, tests, bash(command)], [], undefined, [], formats);
+			expect(refusal).toContain(`the bash call \`${command}\` after it cancelled that pass`);
+			expect(refusal).not.toContain("Run each check alone");
+		}
+		expect(verificationRefusal("draft_pr", [edit, { ...tests, beside: true }, bash("cd front && npm run format")], [], undefined, [], formats)).toContain("Run each check alone");
 		expect(formatRefusal("draft_pr", [edit, bash("cd front && npm run format:check", false)], formats)).toContain("`npm run format:check`");
 		expect(formatRefusal("draft_pr", [edit, bash("cd front && npm run format:check 2>&1 && echo ok")], formats)).toBeUndefined();
 	});
@@ -151,7 +163,7 @@ describe("verified stages", () => {
 
 	test("a check ship holds no fingerprint for is voided by a later bash call running more than checks, not by a check, a plain read, an eval, or a review", () => {
 		for (const call of [bash("sed -i '' 's/1/2/' a.ts"), bash("cat a.ts > b.ts"), bash("git commit -m x")]) {
-			expect(verificationRefusal("draft_pr", [edit, bash("bun test"), call], [])).toContain("a `bash` call after it may have changed files");
+			expect(verificationRefusal("draft_pr", [edit, bash("bun test"), call], [])).toContain(`the bash call \`${call.input.command}\` after it cancelled that pass`);
 		}
 		for (const call of [bash("bun run lint"), bash("bun run typecheck", false), bash("cat a.ts | grep x 2>&1"), bash("set -o pipefail; sleep 1; ls"), run("eval", { language: "py", code: "await commit.draft()" }), run("task", reviewers)]) {
 			expect(verificationRefusal("draft_pr", [edit, bash("bun test"), call], [])).toBeUndefined();
@@ -342,6 +354,7 @@ describe("edits that leave the checked content as it was", () => {
 		await tracker.answered(result("beside"));
 		await tracker.answered(result("other", "ls"));
 		expect(tracker.proofs.has("beside")).toBe(false);
+		expect([...tracker.beside]).toEqual(["beside"]);
 		expect([...tracker.live.keys()]).toEqual(["alone", "beside", "other"]);
 		await tracker.called("interrupted");
 		tracker.ended();
@@ -362,10 +375,33 @@ describe("edits that leave the checked content as it was", () => {
 		using other = await checkout();
 		// Windows keeps names in UTF-16, so it writes a link target that is not UTF-8 as U+FFFD and no link can lead there.
 		const notUtf8 = WINDOWS ? [] : [Buffer.from([0x61, 0xff]) as unknown as string];
-		for (const target of [join(other.dir, "a.ts"), "missing.ts", ".", ...notUtf8]) {
+		mkdirSync(join(other.dir, "d"));
+		for (const target of [join(other.dir, "a.ts"), join(other.dir, "d"), "missing.ts", ...notUtf8]) {
 			rmSync(join(repo.dir, "l"), { force: true });
 			symlinkSync(target, join(repo.dir, "l"));
 			expect(await contentFingerprint(repo.dir)).toBeUndefined();
+		}
+	});
+
+	test("a tracked link to a directory of the checkout counts as its target, and a change to a file still changes the fingerprint", async () => {
+		using repo = await checkout();
+		mkdirSync(join(repo.dir, ".agents", "skills"), { recursive: true });
+		writeFileSync(join(repo.dir, ".agents", "skills", "s.md"), "one\n");
+		mkdirSync(join(repo.dir, ".claude"));
+		symlinkSync(join("..", ".agents", "skills"), join(repo.dir, ".claude", "skills"), "dir");
+		mkdirSync(join(repo.dir, "front"));
+		writeFileSync(join(repo.dir, "front", "x.ts"), "export const x = 1;\n");
+		execFileSync("git", ["-C", repo.dir, "add", "-A"]);
+		// A check run in a subdirectory, as yampa's in front/, fingerprints the whole checkout, its links included.
+		for (const dir of [repo.dir, join(repo.dir, "front")]) {
+			const before = await contentFingerprint(dir);
+			expect(before).toBeDefined();
+			writeFileSync(join(repo.dir, ".agents", "skills", "s.md"), `${before}\n`);
+			const afterSkill = await contentFingerprint(dir);
+			expect(afterSkill).toBeDefined();
+			expect(afterSkill).not.toBe(before);
+			writeFileSync(join(repo.dir, "front", "x.ts"), `export const x = "${before}";\n`);
+			expect(await contentFingerprint(dir)).not.toBe(afterSkill);
 		}
 	});
 
