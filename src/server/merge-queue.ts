@@ -219,6 +219,11 @@ export class MergeQueue {
 		return this.#file.value;
 	}
 
+	/** Whether a queued merge still holds `pr`, merging it now or later, so nothing else should push its branch. */
+	holds(pr: PullRequest): boolean {
+		return this.#file.value.some(merge => merge.prs.some(queued => samePullRequest(queued, pr)));
+	}
+
 	/** The latest pull requests the queue merged at a head pushed after the merge was queued. */
 	get newerHeads(): readonly NewerHeadMerge[] {
 		return this.#newerHeads.value;

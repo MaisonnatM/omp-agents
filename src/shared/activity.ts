@@ -226,6 +226,7 @@ export const CONTROLS = [
 	{ id: "pull-requests.repository.toggle", label: "Show repository switch", area: "Pull requests" },
 	{ id: "pull-requests.repository.move", label: "Move repository", area: "Pull requests" },
 	{ id: "pull-requests.repository.keep-rebased", label: "Keep rebased switch", area: "Pull requests" },
+	{ id: "pull-requests.repository.keep-rebased-mode", label: "Keep rebased pull requests menu", area: "Pull requests" },
 	{ id: "pull-requests.repositories.show-all", label: "Show all repositories", area: "Pull requests" },
 	{ id: "pull-requests.view", label: "Pull requests view tab", area: "Pull requests" },
 	{ id: "pull-requests.filter", label: "Filter menu", area: "Pull requests" },

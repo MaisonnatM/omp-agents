@@ -33,7 +33,8 @@ const pr = (number: number, fields: Partial<PullRequestSummary> = {}): PullReque
 
 const listed = (pullRequests: PullRequestSummary[], cwds = ["/code/webapp"]): RepoPullRequests => ({ owner: "Acme", repo: "webapp", cwds, pullRequests });
 const list = (...repos: RepoPullRequests[]): PullRequestList => ({ repos, unmatched: [] });
-const on: KeepRebasedState = { repos: ["acme/webapp"], stops: {} };
+const on: KeepRebasedState = { repos: ["acme/webapp"], every: [], stops: {} };
+const every: KeepRebasedState = { ...on, every: ["acme/webapp"] };
 
 const stopOf = (number: number, fields: Partial<RebaseStop> = {}): RebaseStop => ({
 	owner: "Acme",
@@ -100,18 +101,45 @@ describe("keepRebasedRuns", () => {
 		expect(numbers(stopped(stopOf(1)), [pr(1, { headOid: "head-1b" })])).toEqual([1]);
 		expect(numbers(stopped(stopOf(1)), [pr(1, { baseOid: "main-2" })])).toEqual([1]);
 	});
+
+	test("in every mode, rebases each of your pull requests behind, drafts and unreviewed ones too, but not one up to date or someone else's", () => {
+		const prs = [pr(1, { review: "review-required", checks: "failing", mergeState: "blocked" }), pr(2, { state: "draft", review: "none", mergeState: "draft" }), pr(3, { behind: false }), pr(4, { role: "reviewer" }), pr(5)];
+		expect(numbers(every, prs)).toEqual([1, 2, 5]);
+		expect(numbers(on, prs)).toEqual([5]);
+	});
+
+	test("in every mode, still skips a stop that holds and tries a conflict once", () => {
+		const prs = [pr(1, { review: "review-required" }), pr(2, { conflicts: true, behind: false, review: "review-required" })];
+		expect(numbers(every, prs)).toEqual([1, 2]);
+		expect(numbers({ ...every, stops: stopped(stopOf(1), stopOf(2)).stops }, prs)).toEqual([]);
+	});
+
+	test("leaves a pull request the merge queue holds, and those stacked on it, to the queue", () => {
+		const prs = [pr(1), pr(2, { stackedOn: "branch-1", base: "branch-1" }), pr(3)];
+		const queued = (held: { number: number }) => held.number === 1;
+		expect(keepRebasedRuns(list(listed(prs)), every, queued).map(run => run.pr.number)).toEqual([3]);
+		expect(keepRebasedRuns(list(listed(prs)), on, queued).map(run => run.pr.number)).toEqual([3]);
+	});
 });
 
 describe("applyKeepRebased", () => {
 	test("switches a repository on, sorted, and off, forgetting its stops", () => {
-		const both = applyKeepRebased(applyKeepRebased(EMPTY_KEEP_REBASED, { op: "switch", repo: "zed/app", on: true }), { op: "switch", repo: "acme/webapp", on: true });
-		expect(both.repos).toEqual(["acme/webapp", "zed/app"]);
+		const both = applyKeepRebased(applyKeepRebased(EMPTY_KEEP_REBASED, { op: "switch", repo: "zed/app", mode: "approved" }), { op: "switch", repo: "acme/webapp", mode: "every" });
+		expect(both).toEqual({ repos: ["acme/webapp", "zed/app"], every: ["acme/webapp"], stops: {} });
 		const withStop = applyKeepRebased(both, { op: "stop", stop: stopOf(1) });
-		expect(applyKeepRebased(withStop, { op: "switch", repo: "acme/webapp", on: false })).toEqual({ repos: ["zed/app"], stops: {} });
+		expect(applyKeepRebased(withStop, { op: "switch", repo: "acme/webapp", mode: "off" })).toEqual({ repos: ["zed/app"], every: [], stops: {} });
+	});
+
+	test("changes a repository's mode and keeps its stops", () => {
+		const withStop = applyKeepRebased(on, { op: "stop", stop: stopOf(1) });
+		const widened = applyKeepRebased(withStop, { op: "switch", repo: "acme/webapp", mode: "every" });
+		expect(widened).toEqual({ repos: ["acme/webapp"], every: ["acme/webapp"], stops: withStop.stops });
+		expect(applyKeepRebased(widened, { op: "switch", repo: "acme/webapp", mode: "approved" })).toEqual(withStop);
 	});
 
 	test("changes nothing when the switch already is where it goes, or the stop to forget is not there", () => {
-		expect(applyKeepRebased(on, { op: "switch", repo: "acme/webapp", on: true })).toBe(on);
+		expect(applyKeepRebased(on, { op: "switch", repo: "acme/webapp", mode: "approved" })).toBe(on);
+		expect(applyKeepRebased(every, { op: "switch", repo: "acme/webapp", mode: "every" })).toBe(every);
 		expect(applyKeepRebased(on, { op: "forget", key: "acme/webapp#1" })).toBe(on);
 	});
 
@@ -138,6 +166,8 @@ describe("parseKeepRebased", () => {
 	test("reads what it saved and refuses anything else", () => {
 		const state = stopped(stopOf(1, { outcome: "failed", why: "push refused" }));
 		expect(parseKeepRebased(JSON.parse(JSON.stringify(state)))).toEqual(state);
+		expect(parseKeepRebased({ repos: ["acme/webapp"], stops: {} })).toEqual({ repos: ["acme/webapp"], every: [], stops: {} });
+		expect(parseKeepRebased({ repos: [], every: [1], stops: {} })).toBeNull();
 		expect(parseKeepRebased({ repos: [1], stops: {} })).toBeNull();
 		expect(parseKeepRebased({ repos: [], stops: { x: { ...stopOf(1), outcome: "lost" } } })).toBeNull();
 		expect(parseKeepRebased(null)).toBeNull();

@@ -6,7 +6,7 @@ import { keepRebasedFile, pullRequestWatchesFile } from "../paths";
 import { PULL_REQUEST_ACTIONS } from "../pull-request-actions";
 import { loadPullRequestDetail } from "../pull-requests";
 import { rebasePullRequest } from "../pull-request-rebase";
-import type { PullRequestList } from "../shared/github";
+import type { PullRequest, PullRequestList } from "../shared/github";
 import { newSessionRequest, type RosterHost, type StartRequest, type StartResult } from "../shared/sessions";
 import { KeepRebased } from "./keep-rebased";
 import { PullRequestWatches, PullRequestWatchesFile } from "./pull-request-watches";
@@ -22,6 +22,8 @@ export interface PullRequestFollowersDeps {
 	start(request: StartRequest): Promise<StartResult>;
 	/** Why unattended work waits now, or `null` when it may start. */
 	holdsUnattended(): string | null;
+	/** Whether the dashboard's merge queue holds `pr`, which **Keep rebased** then leaves to it. */
+	queued(pr: PullRequest): boolean;
 	/** A **Keep rebased** switch or stop changed. */
 	onRebaseChange(): void;
 }
@@ -46,6 +48,7 @@ export class PullRequestFollowers {
 		this.keepRebased = new KeepRebased({
 			path: keepRebasedFile,
 			rebase: request => rebasePullRequest(request, () => {}),
+			queued: deps.queued,
 			active,
 			holdsUnattended: deps.holdsUnattended,
 			// A repair session on the pull request's branch, or a follow-up to the session that owns it.
