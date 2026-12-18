@@ -24,6 +24,14 @@ export function useCancelMerge(merge: QueuedMerge | undefined, onCancelled?: () 
 	}, "Could not cancel the merge");
 }
 
+/** **Merge new head** for `merge`, stopped because its branch moved: it goes on with the head the branch moved to, with the same method. */
+export function useMergeNewHead(merge: QueuedMerge): Action<[]> {
+	const { pullRequestsScope } = useDashboardStatus();
+	return useAction(async () => {
+		await writeMergeQueue(pullRequestsScope, { op: "merge-new-head", id: merge.id });
+	}, "Could not merge the new head");
+}
+
 export interface MergeControllerOptions {
 	/** The pull request to merge: the bottom one of `stack`, when it merges a stack. */
 	pr: PullRequest;

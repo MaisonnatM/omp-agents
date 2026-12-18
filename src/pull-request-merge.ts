@@ -2,9 +2,10 @@
  * Merging a pull request on GitHub: the merge itself, the steps a merge that waits until it is ready takes (update the
  * branch, retarget it, mark it ready, arm auto-merge), and the reads that say which step comes next.
  */
-import { checkContexts, dataOf, ghGraphql, ghMutation, ghPolledGraphql, mergeStateOf, REVIEW, rollupState } from "./github";
+import { checkContexts, dataOf, ghGraphql, ghMutation, ghPolledGraphql, ghRest, mergeStateOf, REVIEW, rollupState } from "./github";
 import { isObject, str } from "./json";
 import { type CheckState, type MergeState, type PullRequest, pullRequestName, prKey, type ReviewDecision, type UpdateMethod } from "./shared/github";
+import type { BranchCommit } from "./shared/merge-queue";
 import type { MergeMethod } from "./shared/source-control";
 
 /** Where a pull request stands for a merge, read live. */
@@ -150,6 +151,22 @@ export async function readPullRequestStates(prs: readonly PullRequest[]): Promis
 	return states;
 }
 
+/** The commits in GitHub's answer to a REST compare, oldest first, each with the first line of its message. */
+export function parseComparedCommits(answer: unknown): BranchCommit[] {
+	const commits = isObject(answer) && Array.isArray(answer.commits) ? answer.commits : null;
+	if (!commits) throw new Error("GitHub answered no commit list");
+	return commits.flatMap(entry => {
+		const sha = isObject(entry) ? str(entry.sha) : undefined;
+		const message = isObject(entry) && isObject(entry.commit) ? str(entry.commit.message) : undefined;
+		return sha && message !== undefined ? [{ sha, subject: message.split("\n", 1)[0]! }] : [];
+	});
+}
+
+/** The commits `to` adds over `from` in `pr`'s repository, oldest first: at most the 250 GitHub's compare lists. */
+export async function readNewCommits(pr: PullRequest, from: string, to: string): Promise<BranchCommit[]> {
+	return parseComparedCommits(await ghRest(`repos/${pr.owner}/${pr.repo}/compare/${from}...${to}`));
+}
+
 /** The queue's GitHub: every step it takes, through `gh`. */
 export const GITHUB_MERGES = {
 	status: readMergeStatus,
@@ -159,4 +176,5 @@ export const GITHUB_MERGES = {
 	disarm: disarmAutoMerge,
 	retarget,
 	ready: markReady,
+	commits: readNewCommits,
 };

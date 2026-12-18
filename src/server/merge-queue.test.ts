@@ -69,7 +69,7 @@ describe("nextStep", () => {
 		expect(nextStep(queued({ settling: { step: "update", at: T0 } }), status({ head: "h2", parents: ["x9", "h1"] }), T0)).toMatchObject({ kind: "fail" });
 		expect(nextStep(queued({ settling: { step: "ready", at: T0 } }), status({ head: "h2", parents: ["h1", "b1"] }), T0)).toMatchObject({ kind: "fail" });
 		expect(nextStep(queued(), status({ head: "h2", parents: ["h1", "b1"] }), T0)).toMatchObject({ kind: "fail" });
-		expect(nextStep(queued(), status({ head: "h9" }), T0)).toEqual({ kind: "fail", why: "#12's branch moved after the merge was queued; review it and merge again." });
+		expect(nextStep(queued(), status({ head: "h9" }), T0)).toEqual({ kind: "fail", why: "#12's branch moved after the merge was queued; review it and merge again.", movedTo: "h9" });
 		expect(nextStep(queued({ auto: true }), status({ head: "h9", autoArmed: true }), T0)).toEqual({ kind: "adopt", newer: true });
 		expect(nextStep(queued(), status({ mergeState: "dirty" }), T0)).toEqual({ kind: "fail", why: "#12 conflicts with main." });
 		expect(nextStep(queued(), status({ checks: "failing", mergeState: "unstable" }), T0)).toEqual({ kind: "fail", why: "#12's checks failed." });
@@ -93,9 +93,9 @@ describe("stackOrder", () => {
  * A GitHub of pull requests by number that answers the queue's reads and takes its steps, logging each. With `lag`, the
  * read right after a retarget, a ready, an update, or an arm still shows the pull request as it was before it. Each merge
  * first throws the next of `refusals`, as `gh` reports a failed request, until none is left; each update throws
- * `updateRefusal` when set.
+ * `updateRefusal` when set. Between two heads it lists one commit, named after both, or throws `commitsRefusal` when set.
  */
-function fakeGitHub(statuses: Map<number, MergeStatus>, lag: boolean, refusals: string[], updateRefusal: string | null) {
+function fakeGitHub(statuses: Map<number, MergeStatus>, lag: boolean, refusals: string[], updateRefusal: string | null, commitsRefusal: string | null) {
 	const log: string[] = [];
 	const pending: (() => void)[] = [];
 	const later = (effect: () => void): void => {
@@ -135,12 +135,19 @@ function fakeGitHub(statuses: Map<number, MergeStatus>, lag: boolean, refusals: 
 			log.push(`ready ${id}`);
 			later(() => void (byId(id).draft = false));
 		},
+		commits: async (_pr, from, to) => {
+			if (commitsRefusal) throw new Error(commitsRefusal);
+			return [{ sha: to, subject: `Pushed on ${from}` }];
+		},
 	};
 	return { github, log };
 }
 
-function queue(statuses: Map<number, MergeStatus>, { now = () => T0, active = (): boolean => true, path = mergesPath(), lag = false, refusals = [] as string[], updateRefusal = null as string | null } = {}) {
-	const { github, log } = fakeGitHub(statuses, lag, refusals, updateRefusal);
+function queue(
+	statuses: Map<number, MergeStatus>,
+	{ now = () => T0, active = (): boolean => true, path = mergesPath(), lag = false, refusals = [] as string[], updateRefusal = null as string | null, commitsRefusal = null as string | null } = {},
+) {
+	const { github, log } = fakeGitHub(statuses, lag, refusals, updateRefusal, commitsRefusal);
 	const merged: QueuedPullRequest[] = [];
 	let ids = 0;
 	const onMerged = (pr: QueuedPullRequest): void => void merged.push(pr);
@@ -273,6 +280,38 @@ describe("MergeQueue", () => {
 		await merges.apply({ op: "add", method: "squash", prs: [{ owner: "o", repo: "r", number: 12, head: "h1" }] });
 		expect(merged.map(prKey)).toEqual(["o/r#12"]);
 		expect(merges.newerHeads).toEqual([]);
+	});
+
+	test("a manual merge a push stopped lists the new commits, and Merge new head merges the head they end on with the same method", async () => {
+		const statuses = new Map([[12, status({ mergeState: "blocked", checks: "pending" })]]);
+		const { merges, log, merged } = queue(statuses);
+		await merges.apply({ op: "add", method: "rebase", prs: [{ owner: "o", repo: "r", number: 12, head: "h1" }] });
+		Object.assign(statuses.get(12)!, { head: "h2" });
+		await merges.tick();
+		expect(merges.list).toMatchObject([
+			{ state: { kind: "failed", why: "#12's branch moved after the merge was queued; review it and merge again.", moved: { head: "h2", commits: [{ sha: "h2", subject: "Pushed on h1" }] } } },
+		]);
+		Object.assign(statuses.get(12)!, { mergeState: "clean", checks: "passing" });
+		await merges.apply({ op: "merge-new-head", id: merges.list[0]!.id });
+		expect(log).toEqual(["merge N12 rebase h2"]);
+		expect(merged).toMatchObject([{ number: 12, head: "h2", newerHead: true }]);
+		expect(merges.list).toEqual([]);
+	});
+
+	test("a stopped merge GitHub lists no new commits for still offers its new head; one stopped for another reason offers none", async () => {
+		const statuses = new Map([[12, status({ mergeState: "blocked", checks: "pending" })]]);
+		const unlisted = queue(statuses, { commitsRefusal: "gh: HTTP 404" });
+		await unlisted.merges.apply({ op: "add", method: "squash", prs: [{ owner: "o", repo: "r", number: 12, head: "h1" }] });
+		Object.assign(statuses.get(12)!, { head: "h2" });
+		await unlisted.merges.tick();
+		expect(unlisted.merges.list).toMatchObject([{ state: { kind: "failed", moved: { head: "h2", commits: null } } }]);
+
+		const failing = queue(new Map([[12, status({ checks: "failing", mergeState: "unstable" })]]));
+		await failing.merges.apply({ op: "add", method: "squash", prs: [{ owner: "o", repo: "r", number: 12, head: "h1" }] });
+		expect(failing.merges.list).toMatchObject([{ state: { kind: "failed", why: "#12's checks failed." } }]);
+		expect(failing.merges.list[0]!.state).not.toHaveProperty("moved");
+		await expect(failing.merges.apply({ op: "merge-new-head", id: failing.merges.list[0]!.id })).rejects.toThrow("This merge has no new head to merge.");
+		expect(failing.log).toEqual([]);
 	});
 
 	test("a queue refuses a pull request whose branch moved since the confirmation, and one already queued", async () => {

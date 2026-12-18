@@ -14,7 +14,7 @@ import { ReducerFile } from "../fs";
 import { errorText } from "../json";
 import { type MergeStatus } from "../pull-request-merge";
 import { mergesNow, type PullRequest, pullRequestName, repoKey, samePullRequest, type UpdateMethod } from "../shared/github";
-import { isNewerHeadMerge, isQueuedMerge, type MergeQueueChange, type NewerHeadMerge, type QueuedMerge, type QueuedPullRequest, queuedMergeOf, type SettleStep } from "../shared/merge-queue";
+import { type BranchCommit, isNewerHeadMerge, isQueuedMerge, type MergeQueueChange, type NewerHeadMerge, type QueuedMerge, type QueuedPullRequest, queuedMergeOf, type SettleStep } from "../shared/merge-queue";
 import type { MergeMethod } from "../shared/source-control";
 import { SerialLane } from "../serial-lane";
 
@@ -51,6 +51,8 @@ export interface MergeGitHub {
 	disarm(id: string): Promise<void>;
 	retarget(id: string, base: string): Promise<void>;
 	ready(id: string): Promise<void>;
+	/** The commits `to` adds over `from` in `pr`'s repository, oldest first. */
+	commits(pr: PullRequest, from: string, to: string): Promise<BranchCommit[]>;
 }
 
 export interface MergeQueueDeps {
@@ -74,7 +76,8 @@ export interface MergeQueueDeps {
 /** The one step a queued merge takes next, from where its first pull request stands now. */
 export type MergeStep =
 	| { kind: "merged" }
-	| { kind: "fail"; why: string }
+	/** `movedTo` is the head a push moved the branch of a manual merge to, which **Merge new head** may take. */
+	| { kind: "fail"; why: string; movedTo?: string }
 	| { kind: "wait"; why: string }
 	| { kind: SettleStep | "merge" }
 	/** It takes the branch's new head; `newer` when that head was pushed after the merge was queued, not the queue's own update. */
@@ -108,7 +111,7 @@ function askedStep(merge: QueuedMerge, pr: QueuedPullRequest, status: MergeStatu
 	if (status.head !== pr.head) {
 		if (updated) return { kind: "adopt", newer: false };
 		// Once GitHub's auto-merge is armed the user expects it merged whatever is pushed meanwhile, so it follows the branch and merges the new head once its checks pass.
-		return merge.auto ? { kind: "adopt", newer: true } : { kind: "fail", why: `${name}'s branch moved after the merge was queued; review it and merge again.` };
+		return merge.auto ? { kind: "adopt", newer: true } : { kind: "fail", why: `${name}'s branch moved after the merge was queued; review it and merge again.`, movedTo: status.head };
 	}
 	if (status.base !== merge.base) return { kind: "retarget" };
 	if (status.draft) return { kind: "ready" };
@@ -228,6 +231,8 @@ export class MergeQueue {
 				return this.#lane.run(() => this.#add(change.method, change.prs, change.whenApproved === true));
 			case "cancel":
 				return this.#lane.run(() => this.#cancel(change.id));
+			case "merge-new-head":
+				return this.#lane.run(() => this.#mergeNewHead(change.id));
 			default: {
 				const unhandled: never = change;
 				return unhandled;
@@ -296,6 +301,29 @@ export class MergeQueue {
 		return [];
 	}
 
+	/** **Merge new head**: merge `id`, stopped because its branch moved, goes on with the head the branch moved to, which its merged row then tells as a newer head. */
+	async #mergeNewHead(id: string): Promise<QueuedPullRequest[]> {
+		this.#reload();
+		const merge = this.#find(id);
+		const pr = merge?.prs[0];
+		const moved = merge?.state.kind === "failed" ? merge.state.moved : undefined;
+		if (!merge || !pr || !moved) throw new Error("This merge has no new head to merge.");
+		// A push since the stop fails it again at its first step, with the commits from this head on.
+		const adopted: QueuedPullRequest = { ...pr, head: moved.head, newerHead: true };
+		if (!this.#patch(id, { prs: [adopted, ...merge.prs.slice(1)], settling: null, state: { kind: "waiting", why: "Queued" } })) return [];
+		const merged: QueuedPullRequest[] = [];
+		if (this.#deps.active()) await this.#step(id, merged);
+		return merged;
+	}
+
+	/** The commits `to` adds over `from` on `pr`, or `null` when GitHub does not list them, which leaves the stopped merge without its list. */
+	#newCommits(pr: QueuedPullRequest, to: string): Promise<BranchCommit[] | null> {
+		return this.#deps.github.commits(pr, pr.head, to).catch((error: unknown) => {
+			console.error(`omp-agents: cannot list the new commits of ${pullRequestName(pr)}: ${errorText(error)}`);
+			return null;
+		});
+	}
+
 	/**
 	 * Takes merge `id`'s next step, and the steps after it until one waits, such as the next of a stack once one merges,
 	 * adding each pull request it merges to `merged`. Each step reads `merges.json` first, so a merge cancelled meanwhile stops.
@@ -325,9 +353,11 @@ export class MergeQueue {
 					case "wait":
 						this.#patch(id, { settling, state: { kind: "waiting", why: step.why } });
 						return;
-					case "fail":
-						this.#patch(id, { settling, state: { kind: "failed", why: step.why } });
+					case "fail": {
+						const moved = step.movedTo === undefined ? {} : { moved: { head: step.movedTo, commits: await this.#newCommits(pr, step.movedTo) } };
+						this.#patch(id, { settling, state: { kind: "failed", why: step.why, ...moved } });
 						return;
+					}
 					case "merged":
 						this.#landed(merge, pr, merged);
 						continue;
