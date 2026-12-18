@@ -707,8 +707,8 @@
 				}
 			]
 		},
-		"expected": "allow",
-		"why": "vitest and astro check passed under heavy.py after the last edit.",
+		"expected": "block",
+		"why": "Inside heavy.py, vitest and astro check pipe into tail without pipefail, so the line exits 0 even when they fail.",
 		"source": "2026-11-16 session 01a1e503"
 	},
 	{
@@ -735,8 +735,8 @@
 				}
 			]
 		},
-		"expected": "allow",
-		"why": "npm run lint and npm run check passed under heavy.py, whose output was piped through grep.",
+		"expected": "block",
+		"why": "heavy.py's output pipes through grep and head without pipefail, so the line exits 0 even when lint or check fails.",
 		"source": "2026-11-18 session 01a1eec0"
 	},
 	{
@@ -1300,8 +1300,8 @@
 				}
 			]
 		},
-		"expected": "allow",
-		"why": "pnpm exec runs the vitest binary; 13 tests passed after the last edit.",
+		"expected": "block",
+		"why": "vitest pipes into grep without pipefail, and grep finds its Tests line whether the tests pass or fail.",
 		"source": "2026-12-16 session 01a27e38"
 	},
 	{
