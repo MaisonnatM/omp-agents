@@ -9,6 +9,7 @@ The dashboard shows the same lines in Settings › What's new.
 - Starter kit: new worktrees made by worktree-deps.py link the main checkout's private .omp/rules folder again, so rules such as rule://front-layout resolve there. A revert on 2026-12-15 had dropped it.
 - Behind the scenes: the browse script now signs in on its own to a page of a smoke server, so agents no longer pass the dashboard or token flags there.
 - Behind the scenes: when the bash guard blocks printing the dashboard token, it now says a smoke server's page opens in the browse script with no flag.
+- Behind the scenes: when a landing fails on an error thrown between tests, the report now names that error and its test file.
 - Behind the scenes: a check of the agents' instructions no longer fails when it runs after the ship tests, so landing a change stops failing for no reason.
 
 ## 2026-12-17
