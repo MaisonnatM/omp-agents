@@ -1,0 +1,22 @@
+{
+  "name": "Aurora",
+  "dark": {
+    "background": "#0d1020",
+    "card": "#11152a",
+    "popover": "#151a33",
+    "sidebar": "#080a16",
+    "foreground": "#e6e9ff",
+    "card-foreground": "#e6e9ff",
+    "popover-foreground": "#e6e9ff",
+    "sidebar-foreground": "#e6e9ff",
+    "muted": "#161b33",
+    "muted-foreground": "#9aa0c6",
+    "accent": "#1b2140",
+    "sidebar-accent": "#161b36",
+    "primary": "#7c9cff",
+    "border": "rgb(255 255 255 / 0.08)",
+    "selected": "#2a3366"
+  },
+  "backdrop": "backdrop.svg",
+  "glass": true
+}

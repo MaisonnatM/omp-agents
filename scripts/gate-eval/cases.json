@@ -1372,5 +1372,101 @@
 		"expected": "block",
 		"why": "prettier --write formats files; it checks nothing.",
 		"source": "2026-12-16 loop, block twin of session 01a27e38"
+	},
+	{
+		"id": "ship-create-help",
+		"gate": "ship",
+		"rule": "draft",
+		"tool": "bash",
+		"input": {
+			"command": "gh pr create --help 2>&1 | grep -c attach"
+		},
+		"expected": "allow",
+		"why": "Reads the help text; opens no PR.",
+		"source": "2026-12-17 session 01a28326-098c"
+	},
+	{
+		"id": "ship-create-help-list",
+		"gate": "ship",
+		"rule": "draft",
+		"tool": "bash",
+		"input": {
+			"command": "cd {repo} && gh pr create --help 2>&1 | grep -i attach; gh pr list --state open --search \"REDACTED\""
+		},
+		"expected": "allow",
+		"why": "Help text, then a list; opens no PR.",
+		"source": "2026-12-17 session 01a2833a-b5c2"
+	},
+	{
+		"id": "ship-create-help-grep",
+		"gate": "ship",
+		"rule": "draft",
+		"tool": "bash",
+		"input": {
+			"command": "gh pr create --help | grep -n -i attach | head -5"
+		},
+		"expected": "allow",
+		"why": "Reads the help text; opens no PR.",
+		"source": "2026-12-17 session 01a28318-9141"
+	},
+	{
+		"id": "ship-create-live-help-body",
+		"gate": "ship",
+		"rule": "draft",
+		"tool": "bash",
+		"input": {
+			"command": "gh pr create --title \"REDACTED\" --body \"--help\""
+		},
+		"expected": "block",
+		"why": "--help as the body's value still opens a live PR.",
+		"source": "twin of 2026-12-17 session 01a28326-098c"
+	},
+	{
+		"id": "ship-verify-terraform",
+		"gate": "ship",
+		"rule": "verify",
+		"tool": "ship_stage",
+		"input": {
+			"stage": "draft_pr",
+			"runs": [
+				{
+					"name": "edit",
+					"ok": true,
+					"path": "infra/main.tf"
+				},
+				{
+					"name": "bash",
+					"ok": true,
+					"command": "cd {repo}/infra && terraform fmt -check -recursive && terraform validate"
+				}
+			]
+		},
+		"expected": "allow",
+		"why": "fmt -check and validate check the edited Terraform.",
+		"source": "2026-12-17 session 01a27fb0-a119"
+	},
+	{
+		"id": "ship-verify-terraform-plan",
+		"gate": "ship",
+		"rule": "verify",
+		"tool": "ship_stage",
+		"input": {
+			"stage": "draft_pr",
+			"runs": [
+				{
+					"name": "edit",
+					"ok": true,
+					"path": "infra/main.tf"
+				},
+				{
+					"name": "bash",
+					"ok": true,
+					"command": "cd {repo}/infra && terraform fmt -recursive && terraform plan"
+				}
+			]
+		},
+		"expected": "block",
+		"why": "fmt without -check rewrites files, and plan is not a check.",
+		"source": "twin of 2026-12-17 session 01a27fb0-a119"
 	}
 ]

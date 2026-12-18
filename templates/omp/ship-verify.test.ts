@@ -30,6 +30,7 @@ const extension: {
 	SoloCalls: new () => { called(id: string): void; answered(id: string): boolean };
 	declaredChecks(landJson: string | undefined): string[][];
 	isCheckCommand(words: string[], declared: string[][]): boolean;
+	opensLivePr(words: string[]): boolean;
 	verificationRefusal(stage: string, runs: ToolRun[], declared: string[][], fingerprint?: string): string | undefined;
 	parseBranchLog(stdout: string): BranchCommit[];
 	testFirstRefusal(contract: Contract, commits: BranchCommit[], base: string): string | undefined;
@@ -37,7 +38,7 @@ const extension: {
 	ciLocal(ciLocalJson: string | undefined, failing: string[]): CiLocal;
 	pushRefusal(runs: ToolRun[], declared: string[][], ci: CiLocal): string | undefined;
 } = await import(join(import.meta.dir, "agent/extensions/ship.ts"));
-const { toolRuns, contentFingerprint, checkDir, fingerprintDir, finishedPassing, SoloCalls, declaredChecks, isCheckCommand, verificationRefusal, parseBranchLog, testFirstRefusal, batchRefusal, ciLocal, pushRefusal } = extension;
+const { toolRuns, contentFingerprint, checkDir, fingerprintDir, finishedPassing, SoloCalls, declaredChecks, isCheckCommand, opensLivePr, verificationRefusal, parseBranchLog, testFirstRefusal, batchRefusal, ciLocal, pushRefusal } = extension;
 
 const bash = (command: string, ok = true, input: Record<string, unknown> = {}): ToolRun => ({ name: "bash", input: { command, ...input }, ok });
 const edit: ToolRun = { name: "edit", input: {}, ok: true };
@@ -421,6 +422,16 @@ describe("check commands", () => {
 		for (const line of ["pre-commit install", "uv run --group dev python x.py", "task build", "npx prettier --write src"]) {
 			expect(isCheckCommand(line.split(" "), [])).toBe(false);
 		}
+	});
+
+	test("counts terraform validate and fmt -check, not plan or a rewriting fmt", () => {
+		for (const line of ["terraform validate", "terraform fmt -check -recursive"]) expect(isCheckCommand(line.split(" "), [])).toBe(true);
+		for (const line of ["terraform plan", "terraform fmt -recursive", "terraform apply"]) expect(isCheckCommand(line.split(" "), [])).toBe(false);
+	});
+
+	test("gh pr create --help opens no PR, but --help as an option's value does", () => {
+		for (const line of [["gh", "pr", "create", "--help"], ["gh", "pr", "create", "-h"], ["gh", "pr", "create", "--fill", "--help"], ["gh", "pr", "create", "--title=x", "-h"]]) expect(opensLivePr(line)).toBe(false);
+		for (const line of [["gh", "pr", "create", "--body", "--help"], ["gh", "pr", "create", "--title", "-h"], ["gh", "pr", "create", "--title", "x"]]) expect(opensLivePr(line)).toBe(true);
 	});
 });
 

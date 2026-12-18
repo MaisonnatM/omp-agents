@@ -119,6 +119,7 @@ export function isCheckCommand(words: string[], declared: string[][]): boolean {
 	if (name === "playwright") return sub === "test";
 	if (name === "pre-commit") return sub === "run";
 	if (name === "prettier") return w.includes("--check") || w.includes("-c");
+	if (name === "terraform" || name === "tofu") return sub === "validate" || (sub === "fmt" && w.includes("-check"));
 	if (name === "uv" && sub === "run") {
 		let i = 2;
 		while (i < w.length && w[i].startsWith("-")) i += UV_RUN_VALUE_OPTIONS[w[i]] ? 2 : 1;

@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1000" preserveAspectRatio="xMidYMid slice">
+  <style>
+    @media (prefers-reduced-motion: no-preference) {
+      .a { animation: drift 38s ease-in-out infinite alternate; transform-origin: center; }
+      .b { animation: drift 52s ease-in-out infinite alternate-reverse; transform-origin: center; }
+      .c { animation: drift 44s ease-in-out infinite alternate; animation-delay: -12s; transform-origin: center; }
+    }
+    @keyframes drift {
+      from { transform: translate(-120px, -40px) scale(1); }
+      to { transform: translate(140px, 60px) scale(1.2); }
+    }
+  </style>
+  <defs>
+    <filter id="blur" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="90"/></filter>
+  </defs>
+  <rect width="1600" height="1000" fill="#060814"/>
+  <g filter="url(#blur)" opacity="0.85">
+    <ellipse class="a" cx="400" cy="300" rx="420" ry="180" fill="#1fd1a5"/>
+    <ellipse class="b" cx="1100" cy="250" rx="480" ry="200" fill="#5b5cff"/>
+    <ellipse class="c" cx="800" cy="800" rx="520" ry="220" fill="#b14dff"/>
+  </g>
+</svg>

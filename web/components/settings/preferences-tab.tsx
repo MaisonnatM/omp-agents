@@ -7,6 +7,9 @@ import { usePinnedSkill } from "../../pinned-skill";
 import { type ShortcutId, shortcutKeys } from "../../shortcuts";
 import { hideTab, moveTab, ROWLESS_TABS, TAB_ROWS, useSidebarTabs } from "../../sidebar-tabs";
 import { type Theme, THEMES, useTheme } from "../../theme";
+import { useAppliedTheme, useCustomTheme } from "../../dashboard-theme";
+import { themesStore } from "../../reads";
+import { pinnedScheme } from "../../../src/shared/themes";
 import { playSound, useSessionNotifications } from "../../use-attention";
 import { useSkills } from "../../use-skills";
 import { ShownOrderList } from "../shown-order-list";
@@ -229,9 +232,68 @@ function IdleStops() {
 	);
 }
 
+// Outside the theme id grammar, which starts with a letter or digit, so no theme directory can take it.
+const NO_THEME = "-";
+
+/**
+ * The dashboard theme drawn over the light or dark scheme: its colors and an optional backdrop, from the directories an agent
+ * writes in `~/.omp/agent/dashboard-themes/`. A directory the server cannot read as a theme is named with why.
+ */
+function DashboardThemes() {
+	const [chosen, choose] = useCustomTheme();
+	const { read, error } = themesStore.usePolling();
+	const themes = read?.data;
+	const items = [{ value: NO_THEME, label: "None" }];
+	const broken: { id: string; problem: string }[] = [];
+	for (const theme of themes ?? []) {
+		if (theme.ok) items.push({ value: theme.id, label: theme.name });
+		else broken.push(theme);
+	}
+	// A chosen theme missing from the directory still shows as chosen, so the select never claims None while the setting holds an id.
+	const missing = Boolean(themes && chosen && !items.some(item => item.value === chosen));
+	if (missing) items.push({ value: chosen, label: chosen });
+	return (
+		<Section title="Custom theme" meta="Colors and an optional backdrop an agent makes for you: ask any session for the look you want. Saved in this app.">
+			<div className="space-y-2">
+				{themes && (
+					<Select<string> items={items} value={chosen || NO_THEME} onValueChange={next => next && choose(next === NO_THEME ? "" : next)}>
+						<SelectTrigger aria-label="Custom theme" className="w-fit">
+							<SelectValue />
+						</SelectTrigger>
+						<SelectContent>
+							{items.map(item => (
+								<SelectItem key={item.value} value={item.value}>
+									{item.label}
+								</SelectItem>
+							))}
+						</SelectContent>
+					</Select>
+				)}
+				{error && <p className="text-xs text-destructive-foreground">{error}</p>}
+				{missing && (
+					<p className="text-xs text-muted-foreground">
+						<code className="font-mono">{chosen}</code> is not on this computer, so the app's own colors show. Copy its folder to <code className="font-mono">~/.omp/agent/dashboard-themes/</code> or pick another.
+					</p>
+				)}
+				<p className="text-xs text-muted-foreground">
+					Themes live in <code className="font-mono">~/.omp/agent/dashboard-themes/</code>; the dashboard-theme skill says how to write one.
+				</p>
+				{broken.map(theme => (
+					<p key={theme.id} className="text-xs text-destructive-foreground">
+						{theme.id}: {theme.problem}
+					</p>
+				))}
+			</div>
+		</Section>
+	);
+}
+
 /** The dashboard's own choices, most kept in this app rather than in omp's files. `workspace` names `cwd` for the skill list. */
 export function PreferencesTab({ cwd, workspace }: { cwd: string | null; workspace: string | null }) {
 	const [theme, setTheme] = useTheme();
+	const applied = useAppliedTheme();
+	// A dashboard theme with one scheme pins the page to it, so the choice below has no effect while it is on.
+	const pinned = applied && pinnedScheme(applied);
 	const { hideTools, hideThinking, toggleTools, toggleThinking } = useContext(ActivityVisibility);
 	return (
 		<>
@@ -240,6 +302,7 @@ export function PreferencesTab({ cwd, workspace }: { cwd: string | null; workspa
 					aria-label="Theme"
 					value={theme}
 					onValueChange={value => setTheme(THEMES.find(option => option === value) ?? theme)}
+					disabled={Boolean(pinned)}
 					className="flex gap-2"
 				>
 					{THEMES.map(option => {
@@ -248,7 +311,7 @@ export function PreferencesTab({ cwd, workspace }: { cwd: string | null; workspa
 							<Radio
 								key={option}
 								value={option}
-								className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-md pr-3 pl-2 text-xs text-muted-foreground ring-1 ring-border outline-none hover:bg-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring data-[checked]:bg-active data-[checked]:text-foreground"
+								className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-md pr-3 pl-2 text-xs text-muted-foreground ring-1 ring-border outline-none hover:bg-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring data-[checked]:bg-active data-[checked]:text-foreground data-[disabled]:cursor-not-allowed data-[disabled]:opacity-50"
 							>
 								<Icon aria-hidden className="size-3.5" />
 								{label}
@@ -256,7 +319,13 @@ export function PreferencesTab({ cwd, workspace }: { cwd: string | null; workspa
 						);
 					})}
 				</RadioGroup>
+				{applied && pinned && (
+					<p className="mt-2 text-xs text-muted-foreground">
+						{applied.name} has only {pinned} colors, so the page stays {pinned} while it is on.
+					</p>
+				)}
 			</Section>
+			<DashboardThemes />
 			<BackdropSection />
 			<Section title="Transcript" meta="What each activity group shows under its heading, in every pane.">
 				<div className="space-y-2">
