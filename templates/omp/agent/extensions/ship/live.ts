@@ -267,6 +267,8 @@ export interface TraceLine {
 	round?: number;
 	/** The defects that fix round started with: failing checks' names, or bot threads' file and first line. */
 	defects?: string[];
+	/** For draft_pr and ready_gate in a checkout with `.omp/targeted-checks.json`: the commands it names for the branch's files, those that did not pass since the checkout last changed, and `unread` when the branch's files could not be read. */
+	targeted?: { declared: string[]; missing: string[]; unread?: true };
 	/** GitHub's checks on the PR when the call read them: pass, fail, pending, or none. */
 	checks?: PrStatus["checks"];
 	recorded: boolean;
