@@ -98,4 +98,31 @@ describe("CHANGELOG.md trimming", () => {
 		expect(text.startsWith(committed)).toBe(true);
 		expect(await git(dir, "status", "--porcelain")).toBe("");
 	});
+
+	test("a commit retried after a hook refused it still commits the trimmed file", async () => {
+		const { dir } = await setup({ "feature.txt": "feature\n" });
+		const text = oversizedChangelog();
+		writeFileSync(join(dir, "CHANGELOG.md"), text);
+		await git(dir, "add", "CHANGELOG.md");
+		// The refused attempt trimmed the working copy; commit.draft's private index, which held the staged trim, is gone.
+		await runChecked(["bun", join(import.meta.dir, "..", "scripts", "trim-changelog.ts"), "CHANGELOG.md"], { cwd: dir });
+		await git(dir, "commit", "-q", "-m", "grow");
+		const committed = await git(dir, "show", "HEAD:CHANGELOG.md");
+		expect(Buffer.byteLength(committed)).toBeLessThanOrEqual(CHANGELOG_MAX_BYTES);
+		expect(await git(dir, "status", "--porcelain")).toBe("");
+	});
+
+	test("trims the staged file and the working copy each on its own, leaving an unstaged edit unstaged", async () => {
+		const { dir } = await setup({ "feature.txt": "feature\n" });
+		const text = oversizedChangelog();
+		writeFileSync(join(dir, "CHANGELOG.md"), text);
+		await git(dir, "add", "CHANGELOG.md");
+		writeFileSync(join(dir, "CHANGELOG.md"), text.replace("# Changelog", "# Changelog, unstaged"));
+		await git(dir, "commit", "-q", "-m", "grow");
+		const committed = await git(dir, "show", "HEAD:CHANGELOG.md");
+		expect(Buffer.byteLength(committed)).toBeLessThanOrEqual(CHANGELOG_MAX_BYTES);
+		expect(committed.startsWith("# Changelog\n")).toBe(true);
+		expect(await git(dir, "diff", "--", "CHANGELOG.md")).toContain("+# Changelog, unstaged");
+		expect(await git(dir, "diff", "--stat", "--", "CHANGELOG.md")).toContain("1 insertion(+), 1 deletion(-)");
+	});
 });

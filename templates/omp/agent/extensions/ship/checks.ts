@@ -1,7 +1,7 @@
 import { lstatSync, readFileSync, readlinkSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { relative, resolve } from "node:path";
-import { commands, located, positionals, split } from "../shell/commands";
+import { commands, located, parse, positionals, program, split } from "../shell/commands";
 import type { Contract, ShipState, Stage } from "./stages";
 
 /** Whether `path` names a file inside the repository: relative, and never climbing out through `..`. */
@@ -181,7 +181,15 @@ export function mayChangeFiles(run: ToolRun): boolean {
 /** The command line of `run` when it is a bash call that exited 0 and ran in the foreground. */
 const passedCommand = (run: ToolRun) => (run.name === "bash" && run.ok && run.input.async !== true && typeof run.input.command === "string" ? run.input.command : undefined);
 
-/** The last bash check that exited 0, and the last tool call that may have changed files after it, or in a session where no check passed. */
+/** Whether `line` runs a check whose own exit code decides the line's, so the line exiting 0 shows the check passed. */
+function passesCheck(line: string, declared: string[][]): boolean {
+	return parse(line).some(({ words, end }) => {
+		const run = program(words).words;
+		return run.length > 0 && isCheckCommand(run, declared) && decidesExit(line, end);
+	});
+}
+
+/** The last bash check that exited 0, where its own exit code decided its line's, and the last tool call that may have changed files after it, or in a session where no check passed. */
 function lastCheck(runs: ToolRun[], declared: string[][]): { check?: ToolRun; edit?: ToolRun } {
 	let edit: ToolRun | undefined;
 	let check: ToolRun | undefined;
@@ -189,7 +197,7 @@ function lastCheck(runs: ToolRun[], declared: string[][]): { check?: ToolRun; ed
 		const command = passedCommand(run);
 		if (mayChangeFiles(run)) {
 			edit = run;
-		} else if (command !== undefined && commands(command).some(words => isCheckCommand(words, declared))) {
+		} else if (command !== undefined && passesCheck(command, declared)) {
 			check = run;
 			edit = undefined;
 		}
@@ -207,7 +215,7 @@ export function verificationRefusal(stage: Stage, runs: ToolRun[], declared: str
 	if (check && (!edit || (check.fingerprint !== undefined && check.fingerprint === fingerprint))) return undefined;
 	const since = edit ? ` since the last \`${edit.name}\` call` : "";
 	const checks = declared.length > 0 ? `, such as ${declared.map(words => `\`${words.join(" ")}\``).join(", ")} from .omp/land.json,` : "";
-	return `${stage} is not recorded: no test, typecheck, or lint command passed in this session${since}, so nothing shows the change works. Run the repository's checks${checks} in this session with bash and without async, fix what fails, then record ${stage} again and quote each check's result line in your report.`;
+	return `${stage} is not recorded: no test, typecheck, or lint command passed in this session${since}, so nothing shows the change works. Run the repository's checks${checks} in this session with bash and without async, fix what fails, then record ${stage} again and quote each check's result line in your report. ${OWN_EXIT}`;
 }
 
 /** The PR's failing CI checks when a Fix CI round started, the local commands a repository's `.omp/ci-local.json` maps them to, and the checks it maps to none. */
@@ -288,7 +296,7 @@ function decidesExit(line: string, end: number): boolean {
 	const errexit = /\bset\s+(?:-[a-zA-Z]*e|-o\s+errexit\b)/.test(line);
 	let chained = false;
 	let piped = false;
-	for (const [separator] of line.slice(end).replace(/\d*>&\d*-?|&>>?/g, " ").matchAll(/\|\||&&|\|&?|[;&\n]/g)) {
+	for (const [separator] of line.slice(end).replace(/\\\n|\d*>&\d*-?|&>>?/g, " ").matchAll(/\|\||&&|\|&?|[;&\n]/g)) {
 		if (separator === "|" || separator === "|&") {
 			if (!chained && !piped && !pipefail) return false;
 			piped = true;
@@ -334,7 +342,7 @@ export function pushRefusal(runs: ToolRun[], declared: string[][], ci: CiLocal):
 	const { check, edit } = lastCheck(runs, declared);
 	if (check && !edit) return undefined;
 	const why = ci.failing.length === 0 ? "the failing check names are unknown" : `no entry of .omp/ci-local.json maps the failing checks ${list(ci.failing)}`;
-	return `Blocked: this push ends a Fix CI round, and no test, typecheck, or lint command passed in this session${since}. Run locally the commands of each failing CI job (its \`run:\` steps under .github/workflows) with bash and without async, fix what fails, then push again. Warning: ${why}, so any passing check unlocks this push; map each failing check name to its local commands in the repository's .omp/ci-local.json so the push waits for them.`;
+	return `Blocked: this push ends a Fix CI round, and no test, typecheck, or lint command passed in this session${since}. Run locally the commands of each failing CI job (its \`run:\` steps under .github/workflows) with bash and without async, fix what fails, then push again. Warning: ${why}, so any passing check unlocks this push; map each failing check name to its local commands in the repository's .omp/ci-local.json so the push waits for them. ${OWN_EXIT}`;
 }
 
 /**
