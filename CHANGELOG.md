@@ -4,6 +4,7 @@ Each update to omp-agents adds a few lines here, newest first, in everyday words
 The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-12-18
+- Ship's checks before a draft pull request or the ready gate now count a passing check only while its checkout's files read as when it ran, so a bash or eval command, a subagent's changes, or a change to the check's own command after it voids it, and putting the files back keeps it; the ship trace records the check's command, checkout, and fingerprint. A session that runs in a single turn can now record those stages, which a guard against checks run beside them had refused.
 - Behind the scenes: each repository can now list, by folder or file pattern, the checks a finished change must pass, and ship notes which of them did not pass after the last edit when it records a draft pull request or the ready gate, without blocking anything; omp-agents lists its agent tests, typecheck, and lint, as its agent guide asks.
 - Starter kit: the Python caches that tests leave beside the kit's scripts are no longer copied into your omp agent folder.
 - Behind the scenes: removed an old patch for omp 19.4.8 that nothing applied since the move to omp 19.7.

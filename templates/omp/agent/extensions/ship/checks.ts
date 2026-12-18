@@ -39,13 +39,17 @@ const UV_RUN_VALUE_OPTIONS: Record<string, true> = { "--group": true, "--only-gr
 /** Words in front of the program they run, which a check may sit behind. */
 const PREFIXES: Record<string, true> = { time: true, nice: true, nohup: true, command: true, exec: true };
 
-/** One tool call of the session, with whether its result was an error. */
-export interface ToolRun {
+/** A passing check's proof besides its command and result: the checkout it read, and that checkout's `contentFingerprint` while it ran, which stayed the same from its start to its end. */
+export interface Proof {
+	checkout: string;
+	fingerprint: string;
+}
+
+/** One tool call of the session, with whether its result was an error, and for a passing check the `Proof` recorded for it, if any. */
+export interface ToolRun extends Partial<Proof> {
 	name: string;
 	input: Record<string, unknown>;
 	ok: boolean;
-	/** For a check that exited 0: its checkout's `contentFingerprint` while it ran, when the content stayed the same from its start to its end. */
-	fingerprint?: string;
 }
 
 /** The fields of a session entry's message that `toolRuns` reads; omp's `SessionEntry` holds them. */
@@ -57,10 +61,19 @@ interface BranchMessage {
 	isError?: boolean;
 }
 
-/** The tool calls in `entries`, a session branch, in the order their results arrived, each with the fingerprint `fingerprints` holds for its tool call id. */
-export function toolRuns(entries: readonly { type: string; message?: BranchMessage }[], fingerprints?: ReadonlyMap<string, string>): ToolRun[] {
+/**
+ * The tool calls in `entries`, a session branch, in the order their results arrived, then each call of `live`, by tool call id, that the branch
+ * does not hold yet, each with the proof `proofs` holds for its id. On Cursor, omp appends a turn's tool calls and results to the session only
+ * once the turn ends, and a turn there runs the whole prompt, so only `live`, the calls this session saw finish, holds them meanwhile.
+ */
+export function toolRuns(entries: readonly { type: string; message?: BranchMessage }[], proofs?: ReadonlyMap<string, Proof>, live?: ReadonlyMap<string, ToolRun>): ToolRun[] {
 	const inputs = new Map<string, Record<string, unknown>>();
 	const runs: ToolRun[] = [];
+	const held = new Set<string>();
+	const proven = (id: string, run: ToolRun) => {
+		const proof = proofs?.get(id);
+		runs.push(proof === undefined ? run : { ...run, ...proof });
+	};
 	for (const { type, message } of entries) {
 		if (type !== "message" || !message) continue;
 		if (message.role === "assistant" && Array.isArray(message.content)) {
@@ -68,10 +81,12 @@ export function toolRuns(entries: readonly { type: string; message?: BranchMessa
 				if (block?.type === "toolCall" && typeof block.id === "string") inputs.set(block.id, block.arguments ?? {});
 			}
 		} else if (message.role === "toolResult" && message.toolName) {
-			const fingerprint = fingerprints?.get(message.toolCallId ?? "");
-			runs.push({ name: message.toolName, input: inputs.get(message.toolCallId ?? "") ?? {}, ok: message.isError !== true, ...(fingerprint === undefined ? {} : { fingerprint }) });
+			const id = message.toolCallId ?? "";
+			held.add(id);
+			proven(id, { name: message.toolName, input: inputs.get(id) ?? {}, ok: message.isError !== true });
 		}
 	}
+	for (const [id, run] of live ?? []) if (!held.has(id)) proven(id, run);
 	return runs;
 }
 
@@ -220,20 +235,35 @@ function lastCheck(runs: ToolRun[], declared: string[][]): { check?: ToolRun; ed
 	return { check, edit };
 }
 
+/** The last bash check that exited 0 where its own exit code decided its line's, the proof `verificationRefusal` weighs, or `undefined` when none did. */
+export function lastPassingCheck(runs: ToolRun[], declared: string[][]): ToolRun | undefined {
+	return lastCheck(runs, declared).check;
+}
+
+/** The first line of a command, cut to a length a refusal or the trace can quote. */
+export const commandLine = (command: string) => command.split("\n")[0].slice(0, 120);
+
 /**
- * Why `stage` may not be recorded yet, or `undefined` when it may: a stage that claims the change works needs a bash check,
- * such as the tests or the typecheck, that exited 0 in this session after the last tool call that may have changed files,
- * or one whose recorded `fingerprint` is `fingerprint`, the checkout's content now, so the calls after it changed nothing it checked.
+ * Why `stage` may not be recorded yet, or `undefined` when it may: a stage that claims the change works needs a bash check, such as the
+ * tests or the typecheck, that exited 0 in this session. One with a recorded fingerprint counts while it is `fingerprint`, its checkout's
+ * content now, whatever ran after it, so a bash or eval command or a subagent that changed the checkout voids it and an edit put back keeps it;
+ * one without counts when no tool call that may have changed files came after it.
  */
 export function verificationRefusal(stage: Stage, runs: ToolRun[], declared: string[][], fingerprint?: string, targeted: string[] = []): string | undefined {
 	const { check, edit } = lastCheck(runs, declared);
-	if (check && (!edit || (check.fingerprint !== undefined && check.fingerprint === fingerprint))) return undefined;
-	const since = edit ? ` since the last \`${edit.name}\` call` : "";
+	if (check && (check.fingerprint === undefined ? !edit : check.fingerprint === fingerprint)) return undefined;
 	const counted = targeted.filter(command => commands(command).some(words => isCheckCommand(words, declared)));
 	const checks = counted.length > 0
 		? `, ${list(counted)} from ${TARGETED_CHECKS} for the files the branch changes,`
 		: declared.length > 0 ? `, such as ${declared.map(words => `\`${words.join(" ")}\``).join(", ")} from .omp/land.json,` : "";
-	return `${stage} is not recorded: no test, typecheck, or lint command passed in this session${since}, so nothing shows the change works. Run the repository's checks${checks} in this session with bash and without async, fix what fails, then record ${stage} again and quote each check's result line in your report. ${OWN_EXIT}`;
+	const again = `Run the repository's checks${checks}${check ? " again" : ""} in this session with bash and without async, fix what fails, then record ${stage} again and quote each check's result line in your report.`;
+	if (check && !edit) {
+		const passed = `\`${commandLine(String(check.input.command))}\` passed in ${check.checkout}`;
+		const why = fingerprint === undefined ? `ship cannot read that checkout again to show its files still read as when ${passed}` : `the files of that checkout changed since ${passed}, though no edit, write, or task call came after it: a bash or eval command, or a subagent's changes, wrote them`;
+		return `${stage} is not recorded: ${why}. ${again}`;
+	}
+	const since = edit ? ` since the last \`${edit.name}\` call` : "";
+	return `${stage} is not recorded: no test, typecheck, or lint command passed in this session${since}, so nothing shows the change works. ${again} ${OWN_EXIT}`;
 }
 
 /** The PR's failing CI checks when a Fix CI round started, the local commands a repository's `.omp/ci-local.json` maps them to, and the checks it maps to none. */
@@ -356,8 +386,8 @@ function missingCommands(runs: ToolRun[], commands: string[]): string[] {
 
 /**
  * The commands of `targeted` that still lack a pass, read as `verificationRefusal` reads the last check: a foreground bash call that exited 0
- * with a parsed command of its line, or one it wraps, starting with the command's words and its own exit code deciding the line's, counts when
- * no call that may have changed files came after it, or when its recorded fingerprint is `fingerprint`, the checkout's content now.
+ * with a parsed command of its line, or one it wraps, starting with the command's words and its own exit code deciding the line's, counts while
+ * its recorded fingerprint is `fingerprint`, the checkout's content now, or, with none recorded, when no call that may have changed files came after it.
  */
 export function missingTargeted(runs: ToolRun[], targeted: string[], fingerprint?: string): string[] {
 	return targeted.filter(command => {
@@ -373,7 +403,7 @@ export function missingTargeted(runs: ToolRun[], targeted: string[], fingerprint
 				changed = false;
 			}
 		}
-		return !pass || (changed && (pass.fingerprint === undefined || pass.fingerprint !== fingerprint));
+		return !pass || (pass.fingerprint === undefined ? changed : pass.fingerprint !== fingerprint);
 	});
 }
 
@@ -425,12 +455,13 @@ export function batchRefusal(stage: Stage, batched: string[]): string | undefine
 }
 
 /**
- * The directory the last passing check ran in, the one `verificationRefusal` accepts, from its `cd` or its bash `cwd`, resolved from the session's `cwd`:
- * the checkout the change was verified in, which may be a worktree the session never moved into. `undefined` when no check passed, or a variable names its directory.
+ * The directory the last passing check ran in, the one `verificationRefusal` accepts: the checkout its proof recorded, or else the one its
+ * `cd` or its bash `cwd` names, resolved from the session's `cwd`; the checkout the change was verified in, which may be a worktree the session
+ * never moved into. `undefined` when no check passed, or a variable names its directory.
  */
 export function checkedCheckout(runs: ToolRun[], declared: string[][], cwd: string): string | undefined {
 	const { check } = lastCheck(runs, declared);
-	return check ? checkDir(check.input, declared, cwd) : undefined;
+	return check ? (check.checkout ?? checkDir(check.input, declared, cwd)) : undefined;
 }
 
 /**
@@ -510,6 +541,48 @@ export class SoloCalls {
 	answered(id: string): boolean {
 		this.#waiting.delete(id);
 		return this.#alone.delete(id);
+	}
+}
+
+/**
+ * The check commands called beside each tool call, so a `ship_stage` call can name the checks whose results it cannot have read. omp runs
+ * every `tool_call` hook of a batch before it runs any of its calls, and on Cursor each call's hook as the call starts, so a batch is the calls
+ * made with no result between them. `turn_end` marks no batch: on Cursor one turn runs the whole prompt.
+ */
+export class CheckBatches {
+	#batch = new Map<string, string>();
+	#batchOf = new Map<string, ReadonlyMap<string, string>>();
+	#pending = new Map<string, string>();
+	#answered = false;
+
+	/** Records the call `id` and `check`, the line of the check it runs, if it runs one. */
+	called(id: string, check?: string): void {
+		if (this.#answered) {
+			this.#batch = new Map();
+			this.#answered = false;
+		}
+		this.#batchOf.set(id, this.#batch);
+		if (check === undefined) return;
+		this.#batch.set(id, check);
+		this.#pending.set(id, check);
+	}
+
+	/** Records the result of `id`; the next call starts a new batch. */
+	answered(id: string): void {
+		this.#answered = true;
+		this.#batchOf.delete(id);
+		this.#pending.delete(id);
+	}
+
+	/** Records the end of a prompt's run, after which no call awaits its result, even one interrupted before it returned one. */
+	ended(): void {
+		this.#pending.clear();
+		this.#answered = true;
+	}
+
+	/** The checks called in the same batch as `id`, and those still awaiting their result. */
+	beside(id: string): string[] {
+		return [...new Set([...(this.#batchOf.get(id)?.values() ?? []), ...this.#pending.values()])];
 	}
 }
 

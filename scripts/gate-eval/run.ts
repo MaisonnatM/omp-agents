@@ -14,7 +14,7 @@ import { staleStatusRefusal } from "../../templates/omp/agent/extensions/ship/st
 import { RULES } from "../lint/rules";
 
 type Stage = string;
-type ToolRun = { name: string; input: Record<string, unknown>; ok: boolean; fingerprint?: string };
+type ToolRun = { name: string; input: Record<string, unknown>; ok: boolean; checkout?: string; fingerprint?: string };
 // Imported by path, not statically: a static import pulls the extension into `tsc`, where its `@oh-my-pi/pi-coding-agent` import does not resolve.
 const { opensLivePr, verificationRefusal, seenOnScreen, unseenRefusal, uiFilesOf }: {
 	opensLivePr(words: string[]): boolean;
@@ -31,13 +31,19 @@ interface Run {
 	command?: string;
 	async?: boolean;
 	path?: string;
+	/** For a `task` call: the agent each of its tasks names. */
+	agents?: string[];
 	/** For a passing check: its checkout's content fingerprint while it ran. */
 	fingerprint?: string;
 }
 
 /** The input `Run` stands for. */
 function runInput(run: Run): Record<string, unknown> {
-	return { ...(run.command === undefined ? {} : { command: run.command, async: run.async ?? false }), ...(run.path === undefined ? {} : { path: run.path }) };
+	return {
+		...(run.command === undefined ? {} : { command: run.command, async: run.async ?? false }),
+		...(run.path === undefined ? {} : { path: run.path }),
+		...(run.agents === undefined ? {} : { tasks: run.agents.map(agent => ({ agent, task: "review" })) }),
+	};
 }
 
 /** A session branch holding `runs`, each a tool call and its result. */
@@ -114,7 +120,7 @@ function verdict(c: Case, repo: string): { fired: boolean; detail: string } {
 		const refusal = uiPaths === undefined || seenOnScreen(branchOf(c.input.runs ?? []), uiPaths) ? undefined : unseenRefusal(`${c.input.stage ?? "draft_pr"} is not recorded`, uiFilesOf(uiPaths, c.input.changed ?? []));
 		return { fired: refusal !== undefined, detail: refusal ?? "" };
 	}
-	const runs: ToolRun[] = (c.input.runs ?? []).map(run => ({ name: run.name, ok: run.ok, input: runInput(run), ...(run.fingerprint === undefined ? {} : { fingerprint: run.fingerprint }) }));
+	const runs: ToolRun[] = (c.input.runs ?? []).map(run => ({ name: run.name, ok: run.ok, input: runInput(run), ...(run.fingerprint === undefined ? {} : { checkout: repo, fingerprint: run.fingerprint }) }));
 	const refusal = verificationRefusal(c.input.stage ?? "draft_pr", runs, [], c.input.fingerprint);
 	return { fired: refusal !== undefined, detail: refusal ?? "" };
 }
