@@ -4,6 +4,7 @@ Each update to omp-agents adds a few lines here, newest first, in everyday words
 The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-12-18
+- Starter kit: agents now read the UI SDK guide and this Mac's rules for servers, test runs, and long jobs only when a task needs them, so every session starts with about a quarter fewer standing instructions.
 - Behind the scenes: each repository can now list, by folder or file pattern, the checks a finished change must pass, and ship notes which of them did not pass after the last edit when it records a draft pull request or the ready gate, without blocking anything; omp-agents lists its agent tests, typecheck, and lint, as its agent guide asks.
 - Starter kit: asking for a review of a branch or pull request now starts a code review; the interface review runs only when you name the interface or design.
 - Behind the scenes: agents in Poteto mode no longer open pull requests themselves, agents know which question format wins in each flow, and the model guide now says that Cursor models can start subagents and ask questions.

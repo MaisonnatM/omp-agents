@@ -348,7 +348,7 @@ function dashboardKill(line: string): Verdict | undefined {
 				(killer[0] === "kill" && dashboardPid(positionals(killer.slice(1)).filter(a => /^\d+$/.test(a))));
 		if (!hits) continue;
 		return {
-			reason: `\`${part.trim()}\` would stop the omp-agents dashboard, and its window and the sessions it shows go down with it. To load new commits, ask the dashboard to update itself as AGENTS.md's "omp-agents dashboard" section shows; when it needs a restart, ask the user. To stop a server you started, kill it by the pid you started, not by name or port.`,
+			reason: `\`${part.trim()}\` would stop the omp-agents dashboard, and its window and the sessions it shows go down with it. To load new commits, ask the dashboard to update itself as skill://dashboard-update shows; when it needs a restart, ask the user. To stop a server you started, kill it by the pid you started, not by name or port.`,
 		};
 	}
 	return undefined;
@@ -388,7 +388,7 @@ function defaultPort(line: string): Verdict | undefined {
 		}
 		if (port === undefined || !Object.hasOwn(DEFAULT_PORTS, port)) continue;
 		return {
-			reason: `\`${raw.join(" ")}\` starts a listener on port ${port}, a default port (${Object.keys(DEFAULT_PORTS).join(", ")}) where the user's own servers, the dashboard, and other sessions run. Pick a free port instead, such as a random one between 20000 and 60000, and pass it the same way.`,
+			reason: `\`${raw.join(" ")}\` starts a listener on port ${port}, a default port (${Object.keys(DEFAULT_PORTS).join(", ")}) where the user's own servers, the dashboard, and other sessions run. Pick a free port instead, such as a random one between 20000 and 39999, and pass it the same way.`,
 		};
 	}
 	return undefined;

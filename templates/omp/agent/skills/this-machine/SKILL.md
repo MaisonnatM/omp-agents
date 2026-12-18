@@ -1,0 +1,29 @@
+---
+name: this-machine
+description: Run servers, builds, tests, and long jobs on this Mac. Use before starting a server or listener, running a build, tests, a browser run, or anything over 10 minutes, editing a shell script that is running, and when a signed commit times out.
+---
+
+# This machine
+
+## Servers
+
+- A server, dev server, or other listener you start never takes a default port, such as 3000, 3001, 4200, 4317, 5000, 5173, 8000, or 8080: the user's own servers and other sessions run there.
+- Use the port range the repository's docs name; otherwise pick a random port between 20000 and 39999 and check it is free with `lsof -nP -iTCP:<port> -sTCP:LISTEN || echo free` first: `lsof` exits 1 when nothing listens, and `free` marks that as the expected answer.
+- Pass the port through the tool's port flag or `PORT`, and point every browser, curl, and proxy call at it.
+- When you tell the user about a server you started, write its full URL, such as `http://localhost:24816/settings`, never only the port.
+
+## Builds, tests, and browser runs
+
+- Run every build, test suite, and browser run as `python3 ~/.omp/agent/scripts/heavy.py <command>`: it waits for one of the machine's shared slots, so give the call a longer timeout.
+- `heavy.py` runs a one-argument command under `/bin/sh`, and macOS has no `timeout` binary; leave `timeout` out of its command.
+- Locally run only the tests your change affects (`vitest --changed origin/main` or the named files); full suites run in CI.
+- Never raise vitest's `--testTimeout` or `--hookTimeout`: a broken test then holds CPU for the whole timeout. Rerun a test that timed out under load alone.
+- The Mac sleeps on battery and stalls long runs: wrap any run over 10 minutes in `caffeinate -i`.
+
+## Shell scripts
+
+- Never edit a shell script while it runs: bash reads it as it goes and fails with `unexpected EOF`. Wait for it to exit.
+
+## Signed commits
+
+- A signed commit fails with `keydb_search failed: Operation timed out`? If the PID in `~/.gnupg/public-keys.d/pubring.db.lock` is dead (`ps -p`), delete that lock file.
