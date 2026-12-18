@@ -4,7 +4,7 @@ Each update to omp-agents adds a few lines here, newest first, in everyday words
 The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-12-18
-- Pull requests: a merged pull request now shows Merged a newer head when the dashboard merged a commit pushed after you queued the merge.
+- Pull requests: a merged pull request now shows Merged a later commit when the dashboard merged a commit pushed after you queued the merge.
 - Starter kit: the Python caches that tests leave beside the kit's scripts are no longer copied into your omp agent folder.
 - Behind the scenes: removed an old patch for omp 19.4.8 that nothing applied since the move to omp 19.7.
 - Behind the scenes: the changelog trim before each commit now trims the staged copy itself, so a commit retried after a hook refused it no longer leaves the trim out of the commit.

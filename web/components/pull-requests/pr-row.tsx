@@ -1,5 +1,5 @@
 /** A pull request's row in the page's table, with its move badge, review draft tag, who started the threads a **Reply** waits on, checks icon, reviewers picker, diff size, and `⋯` menu, whose actions also open on right-click. */
-import { IconArrowsRepeatRightLeft, IconBubbleQuestion, IconBubbleText, IconCircleCheck, IconCircleX, IconClipboard, IconClock, IconEyeOpen, IconLayersTwo, IconMerged, IconSparklesTwo, IconUser, IconUserAdd, IconUserAdded, IconUserRemove } from "central-icons";
+import { IconArrowsRepeatRightLeft, IconBubbleQuestion, IconBubbleText, IconCircleCheck, IconCircleX, IconClipboard, IconClock, IconCommits, IconEyeOpen, IconLayersTwo, IconMerged, IconSparklesTwo, IconUser, IconUserAdd, IconUserAdded, IconUserRemove } from "central-icons";
 import type { IconComponent } from "@/lib/icon-context";
 import { memo, type MouseEvent, type ReactElement, type ReactNode, useRef, useState } from "react";
 import { type PullRequestSummary, type LinkedPullRequest, prKey, type PullRequest, type PullRequestLink, pullRequestName, repoKey } from "../../../src/shared/github";
@@ -70,15 +70,21 @@ function MergeWhenApprovedTag({ pr }: { pr: PullRequest }) {
 	);
 }
 
-/** **Merged a newer head** on a pull request the dashboard merged at a commit pushed after you queued the merge, not the one you confirmed. */
-function NewerHeadTag({ pr }: { pr: PullRequestSummary }) {
+/** The row's reason, or **Merged a later commit** in its place on a pull request the dashboard merged at a commit pushed after you queued the merge, not the one you confirmed. */
+function ReasonOrLaterCommit({ pr, why }: { pr: PullRequestSummary; why: string }) {
 	const { newerHeads } = useDashboardStatus();
-	if (pr.state !== "merged" || !newerHeadMergeOf(newerHeads, pr)) return null;
+	if (pr.state !== "merged" || !newerHeadMergeOf(newerHeads, pr)) {
+		return (
+			<Tooltip content={why}>
+				<span className="min-w-0 truncate">{why}</span>
+			</Tooltip>
+		);
+	}
 	return (
 		<Tooltip content="A commit pushed after you queued the merge was merged, not the one you confirmed">
-			<span className="flex shrink-0 items-center gap-0.5 rounded-full bg-warning/10 px-1.5 text-[10px] leading-4 font-medium text-warning-foreground">
-				<IconMerged className="size-3" />
-				Merged a newer head
+			<span className="flex min-w-0 items-center gap-0.5 rounded-full bg-warning/10 px-1.5 text-[10px] leading-4 font-medium text-warning-foreground">
+				<IconCommits className="size-3 shrink-0" />
+				<span className="truncate">Merged a later commit</span>
 			</span>
 		</Tooltip>
 	);
@@ -651,10 +657,7 @@ export const PullRequestTableRow = memo(function PullRequestTableRow({ row: { pr
 					{why && (
 						<>
 							<span aria-hidden className="max-phone:hidden">·</span>
-							<Tooltip content={why}>
-								<span className="min-w-0 truncate">{why}</span>
-							</Tooltip>
-							<NewerHeadTag pr={pr} />
+							<ReasonOrLaterCommit pr={pr} why={why} />
 							<ThreadStartersTag pr={pr} move={move} />
 						</>
 					)}
