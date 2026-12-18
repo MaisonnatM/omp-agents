@@ -3,12 +3,14 @@
  * or {@link makePilot} makes a session already in it the Pilot, and {@link ProjectPilots} wakes that session, resuming it
  * when it ended, whenever a step of its project turns done or a step session ends with its step left undone, so it starts
  * the next free steps; the project has no Pilot once its Pilot ends itself, while one you end or the dashboard puts to
- * sleep stays its Pilot..
+ * sleep stays its Pilot. A step session whose steps are all done, that sits idle with its work landed and nothing left
+ * uncommitted, the dashboard ends itself rather than telling the Pilot to.
  */
+import { git } from "../git";
 import { errorText } from "../json";
 import type { ModuleCore } from "../modules";
 import { DEFAULT_PILOT_SESSIONS, freeSteps, heldSteps, openProjects, type PilotStart, type Project, type ProjectChange, type ProjectList, type ProjectStep, pilotRoom, planProgress, stepNumbers, stepSessionsRunning } from "../shared/projects";
-import { type EndCause, endSleeps, newSessionRequest } from "../shared/sessions";
+import { type EndCause, endSleeps, newSessionRequest, type RosterHost, stopOf } from "../shared/sessions";
 import { DASHBOARD_PROMPT_PREFIX } from "../shared/transcript";
 
 export interface ProjectPilotsDeps {
@@ -22,10 +24,51 @@ export interface ProjectPilotsDeps {
 	settle(): Promise<void>;
 	/** Sends `text` to session `sessionId` as a follow-up, resuming it when it ended. */
 	prompt(sessionId: string, text: string): Promise<void>;
+	/** Running session `sessionId`'s roster row, `null` when this server does not run it. */
+	host(sessionId: string): StepHost | null;
+	/** What git says of the checkout `host` works in. */
+	checkout(host: StepHost): Promise<CheckoutState>;
+	/** Ends running session `sessionId` with its project's Pilot the cause, as **End session** does; `false` when it does not run here. */
+	end(sessionId: string): Promise<boolean>;
 	/** Whether this server acts: only the one that owns the unattended work wakes Pilots. */
 	active(): boolean;
 	now(): number;
 }
+
+/** What {@link ProjectPilots} reads of a step session's roster row to tell whether its work is over. */
+export type StepHost = Pick<RosterHost, "sessionId" | "cwd" | "worktree" | "branch" | "land" | "requests" | "status" | "turnWaits" | "agents" | "scheduledCheck">;
+
+/** A step session's checkout: whether it holds uncommitted changes, and whether its branch is merged on its default branch. */
+export interface CheckoutState {
+	dirty: boolean;
+	merged: boolean;
+}
+
+/** {@link CheckoutState} of the checkout `host` works in, from git; dirty when git cannot answer, so nothing ends on a guess. */
+export async function readCheckout(host: StepHost): Promise<CheckoutState> {
+	const dir = host.worktree ?? host.cwd;
+	let dirty: boolean;
+	try {
+		dirty = (await git(dir, "status", "--porcelain=v1", "--untracked-files=all")).trim() !== "";
+	} catch {
+		return { dirty: true, merged: false };
+	}
+	const target = host.branch?.defaultBranch;
+	if (!target || host.branch?.name === target) return { dirty, merged: false };
+	let merged = false;
+	for (const ref of [target, `origin/${target}`]) {
+		try {
+			await git(dir, "merge-base", "--is-ancestor", "HEAD", ref);
+			merged = true;
+			break;
+		} catch {}
+	}
+	return { dirty, merged };
+}
+
+/** Whether step session `host`, whose steps are all done, may end without the Pilot: its turn ended with no subagent running, its last `land` landed or its branch is merged, and its checkout holds nothing uncommitted. */
+export const workOver = (host: StepHost, checkout: CheckoutState): boolean =>
+	stopOf(host)?.kind === "turn-ended" && (host.land?.stage === "landed" || checkout.merged) && !checkout.dirty;
 
 /** What a project's Pilot looked like when {@link ProjectPilots.changed} last read it. */
 interface Seen {
@@ -157,9 +200,15 @@ export class ProjectPilots {
 		}
 	}
 
-	/** Session `sessionId` is about to end by the Pilot of project `projectId`, whose `end_sessions` answer already tells it, so that project gets no wake for it. */
-	endingFor(sessionId: string, projectId: string): void {
+	/**
+	 * Ends step session `sessionId` for the Pilot of project `projectId`, whose `end_sessions` answer, or the project log,
+	 * already tells it, so that project gets no wake for it; `false` when it does not run here.
+	 */
+	async endStep(sessionId: string, projectId: string): Promise<boolean> {
 		this.#endedByPilot.set(sessionId, projectId);
+		const ended = await this.#deps.end(sessionId);
+		if (!ended) this.#endedByPilot.delete(sessionId);
+		return ended;
 	}
 
 	/**
@@ -167,7 +216,7 @@ export class ProjectPilots {
 	 * them, then wakes the Pilot, unless paused, of an open project whose steps it leaves undone. An end you or the session
 	 * make leaves a project it is the Pilot of without one, and frees its steps; an end that only stops it while idle
 	 * ({@link endSleeps}) keeps it its project's Pilot and keeps its steps, and the next wake resumes it. An end a Pilot made
-	 * wakes no one in its own project ({@link endingFor}).
+	 * wakes no one in its own project ({@link endStep}).
 	 */
 	async ended(sessionId: string, cause: EndCause): Promise<void> {
 		const sleeps = endSleeps(cause);
@@ -208,19 +257,53 @@ export class ProjectPilots {
 	#flush(): void {
 		const pending = [...this.#pending];
 		this.#pending.clear();
-		const running = this.#deps.running();
-		for (const [projectId, wake] of pending) {
-			const project = openProjects(this.#deps.projects()).find(each => each.id === projectId);
-			const pilot = project?.pilot;
-			if (!project || !pilot || pilot.paused) continue;
-			const text = wakeText(project, wake, running);
-			const failed = (err: unknown) => {
-				console.error(`omp-agents: cannot wake the Pilot of ${project.name}: ${errorText(err)}`);
-				this.#deps.apply({ op: "log", projectId, at: new Date(this.#deps.now()).toISOString(), text: `Could not wake the Pilot, session ${pilot.sessionId}: ${errorText(err)}` });
-			};
-			// A Pilot still resuming refuses the message; it goes again once, after the resume settles.
-			this.#deps.prompt(pilot.sessionId, text).catch(() => setTimeout(() => this.#deps.prompt(pilot.sessionId, text).catch(failed), WAKE_RETRY_MS));
+		for (const [projectId, wake] of pending) void this.#wake(projectId, wake);
+	}
+
+	/**
+	 * Sends `wake` to project `projectId`'s Pilot, first ending each step session {@link #endOver} finds over, so the wake
+	 * names only those the Pilot must look at. With no step session to check, it sends at once.
+	 */
+	async #wake(projectId: string, wake: Wake): Promise<void> {
+		let project = openProjects(this.#deps.projects()).find(each => each.id === projectId);
+		if (!project?.pilot || project.pilot.paused) return;
+		let running = this.#deps.running();
+		const finished = finishedSessions(project, running);
+		const ended = finished.length > 0 ? await this.#endOver(project, finished) : [];
+		if (ended.length > 0) {
+			project = openProjects(this.#deps.projects()).find(each => each.id === projectId);
+			running = new Set([...this.#deps.running()].filter(id => !ended.includes(id)));
 		}
+		const pilot = project?.pilot;
+		if (!project || !pilot || pilot.paused) return;
+		const { name } = project;
+		const text = wakeText(project, wake, running);
+		const failed = (err: unknown) => {
+			console.error(`omp-agents: cannot wake the Pilot of ${name}: ${errorText(err)}`);
+			this.#deps.apply({ op: "log", projectId, at: new Date(this.#deps.now()).toISOString(), text: `Could not wake the Pilot, session ${pilot.sessionId}: ${errorText(err)}` });
+		};
+		// A Pilot still resuming refuses the message; it goes again once, after the resume settles.
+		this.#deps.prompt(pilot.sessionId, text).catch(() => setTimeout(() => this.#deps.prompt(pilot.sessionId, text).catch(failed), WAKE_RETRY_MS));
+	}
+
+	/** Ends each of `project`'s step sessions among `finished` whose work is over ({@link workOver}), logging each on the project; the ids it ended. */
+	async #endOver(project: Project, finished: readonly string[]): Promise<string[]> {
+		const ended = await Promise.all(
+			finished.map(async sessionId => {
+				const host = this.#deps.host(sessionId);
+				// The turn is read first, so a session at work costs no git call.
+				if (!host || stopOf(host)?.kind !== "turn-ended" || !workOver(host, await this.#deps.checkout(host))) return false;
+				try {
+					if (!(await this.endStep(sessionId, project.id))) return false;
+				} catch (err) {
+					console.error(`omp-agents: cannot end step session ${sessionId} of ${project.name}: ${errorText(err)}`);
+					return false;
+				}
+				this.#deps.apply({ op: "log", projectId: project.id, at: new Date(this.#deps.now()).toISOString(), text: `The dashboard ended step session ${sessionId}: every step it took is done and its work landed.` });
+				return true;
+			}),
+		);
+		return finished.filter((_, i) => ended[i]);
 	}
 }
 

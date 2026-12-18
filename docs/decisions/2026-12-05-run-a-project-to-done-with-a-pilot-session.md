@@ -30,6 +30,7 @@ Keep going hands a session its next step only when one of its pull requests goes
 - The dashboard wakes the Pilot session whenever a step is done.
 - A blocked step session asks the Pilot first; the Pilot passes on to the user, through the bell, only what it cannot settle.
 - A step session ends itself once its step is done, freeing its worktree.
+- A step session whose steps are all done but that sits idle, with its work landed or its branch merged and nothing uncommitted, the dashboard ends itself and logs on the project, instead of waking the Pilot to end it.
 - When every step is done, the Pilot sends the project's done notice, logs a summary, and ends.
 - **Stop Pilot** pauses it: no new starts, while running step sessions finish.
 - The ship workflow's own "autopilot" keeps its name; this mode is called Pilot to avoid the clash.
