@@ -155,9 +155,9 @@ export function pullRequestRoutes({ get, media, write }: RouteKit, env: PullRequ
 	/** `GET /api/keep-rebased`: a `KeepRebasedAnswer`, the repositories whose pull requests the server rebases when they fall behind. */
 	const keepRebased = get(() => Response.json(env.keepRebased()));
 
-	/** `PUT /api/keep-rebased`: `KeepRebasedChange`, **Keep rebased** on or off for one repository; answers a `KeepRebasedAnswer`. */
+	/** `PUT /api/keep-rebased`: `KeepRebasedChange`, **Keep rebased** off or on in a mode for one repository; answers a `KeepRebasedAnswer`. */
 	const keepRebasedChange = write(
-		(body) => checked(parseKeepRebasedChange(body), "Expected { repo, on } with repo a lowercase owner/repo and on true or false"),
+		(body) => checked(parseKeepRebasedChange(body), "Expected { repo, mode } with repo a lowercase owner/repo and mode off, approved, or every"),
 		async (change) => env.changeKeepRebased(change),
 	);
 

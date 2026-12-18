@@ -45,6 +45,7 @@ function keepRebased(path: string, outcome: () => Promise<RebasedPullRequest>, s
 	const keep = new KeepRebased({
 		path,
 		rebase: (_: PullRequestRebase) => outcome(),
+		queued: () => false,
 		active: () => true,
 		holdsUnattended: () => held.reason,
 		resolveConflicts: async (summary, cwd) => {
@@ -53,7 +54,7 @@ function keepRebased(path: string, outcome: () => Promise<RebasedPullRequest>, s
 		now: () => 1,
 		onChange: () => {},
 	});
-	keep.apply({ repo: "acme/webapp", on: true });
+	keep.apply({ repo: "acme/webapp", mode: "approved" });
 	return keep;
 }
 
@@ -119,6 +120,7 @@ describe("KeepRebased repairs", () => {
 		const keep = new KeepRebased({
 			path,
 			rebase: conflict,
+			queued: () => false,
 			active: () => true,
 			holdsUnattended: () => null,
 			resolveConflicts: async summary => {
@@ -128,11 +130,85 @@ describe("KeepRebased repairs", () => {
 			now: () => 1,
 			onChange: () => {},
 		});
-		keep.apply({ repo: "acme/webapp", on: true });
+		keep.apply({ repo: "acme/webapp", mode: "approved" });
 		await quietly(() => pass(keep));
 		fails = false;
 		await pass(keep);
 		await pass(keep);
 		expect(tried).toEqual([7, 7]);
+	});
+});
+
+describe("KeepRebased when main moves", () => {
+	/** Your pull requests on main's commit `base`: 1 behind with no review yet, 2 behind and in the merge queue, 3 conflicting, 4 behind and approved with passing checks. */
+	const moved = (base: string): PullRequestList => ({
+		repos: [
+			{
+				owner: "Acme",
+				repo: "webapp",
+				cwds: ["/code/webapp"],
+				pullRequests: [
+					pr({ number: 1, head: "branch-1", headOid: "head-1", conflicts: false, review: "review-required", checks: "pending", mergeState: "blocked", baseOid: base }),
+					pr({ number: 2, head: "branch-2", headOid: "head-2", conflicts: false, mergeState: "behind", baseOid: base }),
+					pr({ number: 3, head: "branch-3", headOid: "head-3", conflicts: true, behind: false, baseOid: base }),
+					pr({ number: 4, head: "branch-4", headOid: "head-4", conflicts: false, mergeState: "behind", baseOid: base }),
+				],
+			},
+		],
+		unmatched: [],
+	});
+
+	/** A **Keep rebased** whose rebases land in `rebased`: 3 conflicts, the others push, and GitHub's next read still shows them behind. */
+	function following(rebased: number[]): KeepRebased {
+		return new KeepRebased({
+			path: tempFile(),
+			rebase: async ({ number }) => {
+				rebased.push(number);
+				return number === 3 ? { branch: "branch-3", onto: "main", kind: "conflict", files: ["a.ts"] } : { branch: `branch-${number}`, onto: "main", kind: "rebased" };
+			},
+			queued: ({ number }) => number === 2,
+			active: () => true,
+			holdsUnattended: () => null,
+			resolveConflicts: async () => {},
+			now: () => 1,
+			onChange: () => {},
+		});
+	}
+
+	test("every pull request behind: rebases each once per commit of main, leaving the queued one and a conflict it stopped on", async () => {
+		const rebased: number[] = [];
+		const keep = following(rebased);
+		keep.apply({ repo: "acme/webapp", mode: "every" });
+		await pass(keep, moved("main-1"));
+		expect(rebased).toEqual([1, 3, 4]);
+		expect(keep.stops.map(stop => stop.number)).toEqual([3]);
+		await pass(keep, moved("main-1"));
+		expect(rebased).toEqual([1, 3, 4]);
+		await pass(keep, moved("main-2"));
+		expect(rebased).toEqual([1, 3, 4, 1, 3, 4]);
+	});
+
+	test("approved only: rebases the approved one with passing checks, and tries the conflict once", async () => {
+		const rebased: number[] = [];
+		const keep = following(rebased);
+		keep.apply({ repo: "acme/webapp", mode: "approved" });
+		await pass(keep, moved("main-1"));
+		await pass(keep, moved("main-1"));
+		expect(rebased).toEqual([3, 4]);
+	});
+
+	test("off: rebases nothing, and turning it off forgets what it rebased", async () => {
+		const rebased: number[] = [];
+		const keep = following(rebased);
+		await pass(keep, moved("main-1"));
+		expect(rebased).toEqual([]);
+		keep.apply({ repo: "acme/webapp", mode: "every" });
+		await pass(keep, moved("main-1"));
+		keep.apply({ repo: "acme/webapp", mode: "off" });
+		await pass(keep, moved("main-2"));
+		expect(rebased).toEqual([1, 3, 4]);
+		keep.apply({ repo: "acme/webapp", mode: "every" });
+		await pass(keep, moved("main-1"));
+		expect(rebased).toEqual([1, 3, 4, 1, 3, 4]);
 	});
 });

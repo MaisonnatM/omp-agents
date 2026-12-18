@@ -1,17 +1,18 @@
 /**
  * **Keep rebased**: after each read of the pull requests, the server that holds the owner lock rebases your pull
  * requests that fell behind their base, in the repositories with it on, one at a time and bottom of each stack first,
- * through the same rebase as **Rebase on**. `keep-rebased.json` keeps the switch and each rebase that stopped, by the
- * commits it stopped on, so a restart neither forgets a stop nor tries it again until the pull request's head or its
- * base moves. Every pass starts from GitHub's read, so one a crash cut short is taken up by the next.
+ * through the same rebase as **Rebase on**. `keep-rebased.json` keeps the switch, its mode, and each rebase that
+ * stopped, by the commits it stopped on, so a restart neither forgets a stop nor tries it again until the pull request's
+ * head or its base moves. Every pass starts from GitHub's read, so one a crash cut short is taken up by the next.
  */
 import { ReducerFile } from "../fs";
 import { errorText } from "../json";
-import type { PullRequestList, PullRequestRebase, PullRequestSummary, RebasedPullRequest } from "../shared/github";
+import type { PullRequest, PullRequestList, PullRequestRebase, PullRequestSummary, RebasedPullRequest } from "../shared/github";
 import { prKey, pullRequestName, repoKey } from "../shared/github";
 import {
 	applyKeepRebased,
 	EMPTY_KEEP_REBASED,
+	type KeepRebasedAnswer,
 	type KeepRebasedChange,
 	type KeepRebasedEdit,
 	keepRebasedRuns,
@@ -27,6 +28,8 @@ export interface KeepRebasedDeps {
 	path: string;
 	/** The rebase **Rebase on** runs; rejects with why it failed. */
 	rebase(request: PullRequestRebase): Promise<RebasedPullRequest>;
+	/** Whether the dashboard's merge queue holds `pr`, merging it or about to, which updates its branch itself. */
+	queued(pr: PullRequest): boolean;
 	/** Whether this server rebases: the one that holds the owner lock, so only one server pushes. */
 	active(): boolean;
 	/** Why unattended work waits now, such as memory running short, or `null` when it may start. */
@@ -43,6 +46,11 @@ export class KeepRebased {
 	readonly #file: ReducerFile<KeepRebasedState, [KeepRebasedEdit]>;
 	/** One pass at a time; a read while one runs, whose rebases may run a repository's pre-push hook for minutes, starts none. */
 	readonly #lane = new SerialLane();
+	/**
+	 * The head and base commits each pull request was last rebased from, by `prKey`, so a read GitHub has not caught up
+	 * on yet, which still shows it behind on those commits, does not rebase it twice for one commit of its base.
+	 */
+	readonly #rebasedFrom = new Map<string, string>();
 
 	constructor(deps: KeepRebasedDeps) {
 		this.#deps = deps;
@@ -54,12 +62,19 @@ export class KeepRebased {
 		return this.#file.value.repos;
 	}
 
+	/** The repositories with **Keep rebased** on and those of them in `every` mode, for `/api/keep-rebased`. */
+	get answer(): KeepRebasedAnswer {
+		const { repos, every } = this.#file.value;
+		return { repos: [...repos], every: [...every] };
+	}
+
 	get stops(): RebaseStop[] {
 		return Object.values(this.#file.value.stops);
 	}
 
-	/** Turns **Keep rebased** on or off for one repository. */
+	/** Turns **Keep rebased** off for one repository, or on in a mode. */
 	apply(change: KeepRebasedChange): void {
+		if (change.mode === "off") for (const key of this.#rebasedFrom.keys()) if (key.startsWith(`${change.repo}#`)) this.#rebasedFrom.delete(key);
 		this.#edit({ op: "switch", ...change });
 	}
 
@@ -88,8 +103,10 @@ export class KeepRebased {
 			if (!this.#deps.active()) return;
 			/** The branches this pass rebased or stopped, by `repoKey:branch`, whose pull requests stacked above wait for the next read. */
 			const held = new Set<string>();
-			for (const { pr, cwd, head, base } of keepRebasedRuns(list, this.#file.value)) {
+			for (const { pr, cwd, head, base } of keepRebasedRuns(list, this.#file.value, this.#deps.queued)) {
 				const branch = `${repoKey(pr)}:${pr.head}`;
+				const key = prKey(pr);
+				if (this.#rebasedFrom.get(key) === `${head} ${base}`) continue;
 				if (pr.stackedOn !== null && held.has(`${repoKey(pr)}:${pr.stackedOn}`)) {
 					held.add(branch);
 					continue;
@@ -98,6 +115,7 @@ export class KeepRebased {
 				this.reload();
 				if (!this.#deps.active() || !this.#file.value.repos.includes(repoKey(pr))) continue;
 				let stopped: Pick<RebaseStop, "outcome" | "why"> | null = null;
+				this.#rebasedFrom.set(key, `${head} ${base}`);
 				try {
 					const outcome = await this.#deps.rebase({ owner: pr.owner, repo: pr.repo, number: pr.number, cwd });
 					if (outcome.kind === "conflict") stopped = { outcome: "conflict", why: outcome.files.join("\n") };
@@ -108,7 +126,7 @@ export class KeepRebased {
 					console.error(`omp-agents: Keep rebased could not rebase ${pullRequestName(pr)}: ${stopped.why}`);
 				}
 				if (stopped) this.#edit({ op: "stop", stop: { owner: pr.owner, repo: pr.repo, number: pr.number, title: pr.title, branch: pr.head, onto: pr.base, head, base, ...stopped, at: this.#deps.now() } });
-				else this.#edit({ op: "forget", key: prKey(pr) });
+				else this.#edit({ op: "forget", key });
 			}
 			await this.#startRepairs(list);
 		});

@@ -257,7 +257,7 @@ export class Dashboard {
 			hosts: () => sessions.rows(factsOf),
 			prompt: promptSession,
 			active: () => ownerLock.held,
-			start: request => startSession(request), holdsUnattended,
+			start: request => startSession(request), holdsUnattended, queued: pr => this.#mergeQueue.holds(pr),
 			onRebaseChange: () => void this.#notices.check(REBASE_KINDS),
 		}));
 		const scheduledCheck = (sessionId: string): ScheduledCheck | null => {

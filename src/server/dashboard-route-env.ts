@@ -148,10 +148,10 @@ export function dashboardRouteEnv(parts: DashboardRouteParts, guards: Guards, bu
 			postReviewDraft: (pr, submit) => reviewDrafts.post(pr, submit),
 			checkOutPullRequest: checkout => checkOutPullRequest(checkout, parts.reach.start),
 			rebasePullRequest,
-			keepRebased: () => ({ repos: [...parts.keepRebased.repos] }),
+			keepRebased: () => parts.keepRebased.answer,
 			changeKeepRebased: change => {
 				parts.keepRebased.apply(change);
-				return { repos: [...parts.keepRebased.repos] };
+				return parts.keepRebased.answer;
 			},
 		},
 		dashboard: { build, status: () => selfUpdate.status(), update: () => selfUpdate.update(), changelog: () => selfUpdate.changelog() },

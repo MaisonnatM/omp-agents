@@ -4,6 +4,7 @@ Each update to omp-agents adds a few lines here, newest first, in everyday words
 The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-12-18
+- Keep rebased, under Display then Repositories on the Pull requests page, now lets you pick which pull requests it rebases when main moves: Approved only, as before, or Every pull request behind, like Rebase N behind does for you. Each push reruns CI and makes review bots such as Bugbot review again, so Every pull request behind costs more. It leaves a pull request in the merge queue alone, rebases each one once per change to main, and waits after a conflict until the branch or main moves.
 - Starter kit: the maintainer profile no longer installs the mma-mode, best-in-class, or docs-and-changelog guides. They never ran on their own, and the docs guide repeated a rule the harness already states.
 - Starter kit: the code-quality review that runs before a pull request now starts the reviewer the kit installs, so it also works on a fresh install.
 - Starter kit: the Apple design, Emil design, and beautiful shadows guides now load only when you call them by name, so they no longer compete with the interface polish guide for the same request.
