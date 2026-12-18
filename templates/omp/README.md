@@ -188,9 +188,8 @@ Files, in `agent/`:
 ## Maintainer git profile
 
 `bun run omp-template --maintainer` also copies [`maintainer/`](maintainer) on top of the same relative paths.
-The profile includes `AGENTS.md` for the session's project, local-main pushing, and worktree cleanup, `docs/git-workflow.md` for worktrees, rebases, draft-first PRs, and stacks with `git` and `gh`, `skills/mma-mode/` for maintainer steering, and `skills/best-in-class-approach/`, the quality bar mma-mode stacks for build and review.
-It also adds the skills its `AGENTS.md` points to: `session-project` for moving a session to another project, `linear-tickets` for reusing a task's ticket and linking its PR, and `docs-and-changelog` for when a change needs a docs or changelog edit.
-Mma-mode resolves poteto by URI and loads only references matching the current task instead of a monolithic contract.
+The profile includes `AGENTS.md` for the session's project, local-main pushing, and worktree cleanup, and `docs/git-workflow.md` for worktrees, rebases, draft-first PRs, and stacks with `git` and `gh`.
+It also adds the skills its `AGENTS.md` points to: `session-project` for moving a session to another project, and `linear-tickets` for reusing a task's ticket and linking its PR.
 It also includes `session-speed.py`, run with `python3 ~/.omp/agent/scripts/session-speed.py`, which compares agent time per prompt before and after a config cutover.
 Each Workspace's built-in **Prune merged branches** routine deletes its merged local branches.
 The default install does not copy those files.
