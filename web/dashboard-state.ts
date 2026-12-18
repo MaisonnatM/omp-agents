@@ -1,6 +1,6 @@
 /** What the page holds of the dashboard, and how the server's messages and the page's own actions change it. */
 import type { PlanUsage } from "../src/shared/models";
-import type { QueuedMerge } from "../src/shared/merge-queue";
+import type { NewerHeadMerge, QueuedMerge } from "../src/shared/merge-queue";
 import type { Notice } from "../src/shared/notices";
 import type { TrustedProject } from "../src/shared/project-trust";
 import { type ModuleChangeMsg, pastOfWire, type ServerMsg } from "../src/shared/protocol";
@@ -68,6 +68,8 @@ export interface DashboardState extends PaneNavigation {
 	notices: Notice[];
 	/** The merges the server waits to make until GitHub allows them, empty until the server first sends them. */
 	merges: QueuedMerge[];
+	/** The latest pull requests the server merged at a head pushed after the merge was queued, empty until it first sends them. */
+	newerHeads: NewerHeadMerge[];
 	/** The review drafts the server keeps, posted ones too, empty until the server first sends them. */
 	reviewDrafts: ReviewDraft[];
 	/** Every thread started on a reply, empty until the server first sends them. */
@@ -246,7 +248,7 @@ export function reduce(state: DashboardState, action: Action): DashboardState {
 		case "notices":
 			return { ...state, notices: action.list };
 		case "merges":
-			return { ...state, merges: action.list };
+			return { ...state, merges: action.list, newerHeads: action.newerHeads };
 		case "review-drafts":
 			return { ...state, reviewDrafts: action.list };
 		case "threads":
@@ -295,6 +297,7 @@ export function initialState(route: Route, ratios: SplitRatios = DEFAULT_SPLIT_R
 		repairs: [],
 		notices: [],
 		merges: [],
+		newerHeads: [],
 		reviewDrafts: [],
 		threads: [],
 		ending: new Map(),

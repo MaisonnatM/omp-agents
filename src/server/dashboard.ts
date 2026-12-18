@@ -299,7 +299,7 @@ export class Dashboard {
 		const lists = (this.#lists = new ListRegistry(
 			dashboardLists({
 				routines, scheduled, workspaces, notices, sessions, projectTrust: this.#projectTrust, pins: this.#pins, repairs: this.#repairs, preferences: this.#preferences,
-				reviewDrafts: this.#reviewDrafts, threads: this.#threads, programStatuses: this.#programStatuses, merges: () => this.#mergeQueue.list,
+				reviewDrafts: this.#reviewDrafts, threads: this.#threads, programStatuses: this.#programStatuses, mergeQueue: () => this.#mergeQueue,
 				held: () => (ownerLock.held ? this.#runner.held() : null),
 			}),
 			modules,

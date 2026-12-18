@@ -20,6 +20,7 @@ The dashboard shows the same lines in Settings › What's new.
 - Behind the scenes: each repository can now list, by folder or file pattern, the checks a finished change must pass, and ship notes which of them did not pass after the last edit when it records a draft pull request or the ready gate, without blocking anything; omp-agents lists its agent tests, typecheck, and lint, as its agent guide asks.
 - Starter kit: asking for a review of a branch or pull request now starts a code review; the interface review runs only when you name the interface or design.
 - Behind the scenes: agents in Poteto mode no longer open pull requests themselves, agents know which question format wins in each flow, and the model guide now says that Cursor models can start subagents and ask questions.
+- Pull requests: a merged pull request now shows Later commit merged when the dashboard merged a commit pushed after you queued the merge.
 - Starter kit: the Python caches that tests leave beside the kit's scripts are no longer copied into your omp agent folder.
 - Behind the scenes: removed an old patch for omp 19.4.8 that nothing applied since the move to omp 19.7.
 - Behind the scenes: the changelog trim before each commit now trims the staged copy itself, so a commit retried after a hook refused it no longer leaves the trim out of the commit.

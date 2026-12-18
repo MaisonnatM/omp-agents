@@ -69,7 +69,7 @@ function setup(initial: PastSession[]) {
 		preferences: { msg: () => ({ t: "preferences", values: preferences.value }), apply: change => preferences.apply(change) },
 		"review-drafts": { msg: () => ({ t: "review-drafts", list: reviewDrafts.value.drafts }), apply: change => reviewDrafts.apply(change.op === "add-finding" ? { ...change, at: 0 } : change) },
 		notices: { msg: () => ({ t: "notices", list: [] }) },
-		merges: { msg: () => ({ t: "merges", list: [] }) },
+		merges: { msg: () => ({ t: "merges", list: [], newerHeads: [] }) },
 		jobs: { msg: () => ({ t: "jobs", jobs: {} }) },
 		threads: { msg: () => ({ t: "threads", list: [] }) },
 		"program-statuses": { msg: () => ({ t: "program-statuses", list: [] }) },

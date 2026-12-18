@@ -245,8 +245,8 @@ export function App() {
 	const refused = refusedStart(state.starts);
 	// The scope whose pull requests `useWorkspaceScope` polls, so the `@` menu reads the entry the page keeps current.
 	const status = useMemo(
-		(): DashboardStatus => ({ connected: state.connected, starts: { fork, thread, resume, quick, pullRequestNew, resumeAll }, ending: state.ending, pullRequestsScope, scope: windowScope, threads, merges: state.merges, reviewDrafts: state.reviewDrafts }),
-		[state.connected, fork, thread, resume, quick, pullRequestNew, resumeAll, state.ending, pullRequestsScope, windowScope, threads, state.merges, state.reviewDrafts],
+		(): DashboardStatus => ({ connected: state.connected, starts: { fork, thread, resume, quick, pullRequestNew, resumeAll }, ending: state.ending, pullRequestsScope, scope: windowScope, threads, merges: state.merges, newerHeads: state.newerHeads, reviewDrafts: state.reviewDrafts }),
+		[state.connected, fork, thread, resume, quick, pullRequestNew, resumeAll, state.ending, pullRequestsScope, windowScope, threads, state.merges, state.newerHeads, state.reviewDrafts],
 	);
 	const mentionLists = useMemo(() => ({ hosts: visible.hosts, past: visible.past, projects: rosterProjects }), [visible, rosterProjects]);
 
