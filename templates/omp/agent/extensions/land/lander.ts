@@ -80,6 +80,9 @@ const TIMED_OUT = /^\s*\^ this test timed out after \d+ms/;
 /** bun test's summary lines: how many tests failed, and how many errors happened outside tests. */
 const FAIL_COUNT = /^\s*(\d+) fail$/;
 const ERROR_COUNT = /^\s*\d+ errors?$/;
+/** The line bun test prints before an error thrown outside any test, which its summary counts but no `(fail)` line names. */
+const UNHANDLED = /^# Unhandled error/;
+const ERROR_LINE = /^\s*error: /;
 
 interface Run {
 	code: number | null;
@@ -324,8 +327,16 @@ function run(file: string, args: string[], cwd: string, env: NodeJS.ProcessEnv, 
 		let line = "";
 		const failures: string[] = [];
 		const timeouts = new Timeouts();
+		let testFile = "";
+		let unhandled = false;
 		const scan = (text: string) => {
 			const clean = text.replace(ANSI, "").trimEnd();
+			testFile = TEST_FILE_HEADER.exec(clean)?.[1] ?? testFile;
+			if (UNHANDLED.test(clean)) unhandled = true;
+			else if (unhandled && ERROR_LINE.test(clean)) {
+				unhandled = false;
+				if (failures.length < MAX_FAILURES) failures.push(`Unhandled error${testFile ? ` in ${testFile}` : ""}: ${clean.trim().slice("error: ".length)}`);
+			}
 			if (failures.length < MAX_FAILURES && FAILURE_LINE.test(clean)) failures.push(clean.trim());
 			timeouts.read(clean);
 		};

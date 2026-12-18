@@ -12,8 +12,11 @@ The dashboard shows the same lines in Settings › What's new.
 - Starter kit: new worktrees made by worktree-deps.py link the main checkout's private .omp/rules folder again, so rules such as rule://front-layout resolve there. A revert on 2026-12-15 had dropped it.
 - Behind the scenes: the browse script now signs in on its own to a page of a smoke server, so agents no longer pass the dashboard or token flags there.
 - Behind the scenes: when the bash guard blocks printing the dashboard token, it now says a smoke server's page opens in the browse script with no flag.
+- Behind the scenes: when a landing fails on an error thrown between tests, the report now names that error and its test file.
+- Behind the scenes: a check of the agents' instructions no longer fails when it runs after the ship tests, so landing a change stops failing for no reason.
 
 ## 2026-12-17
+- Behind the scenes: ship now reads each bot review comment's file and title, so a fix round can tell a repeated finding from a new one.
 - Behind the scenes: tested with omp 19.7.1.
 - Behind the scenes: ship no longer blocks reading the help of the command that opens a pull request, and counts Terraform validate and format checks as checks.
 - A merge that waits on GitHub's auto-merge now follows a push to its branch and merges the new head once its checks pass, instead of stopping; a stack's line then says it merged a newer head. A merge GitHub refuses because the branch is out of date now updates the branch and waits again, and stops only if that update fails.

@@ -105,6 +105,12 @@ describe("land", () => {
 		expect(report(result)).toContain("Failing:\n- (fail) suite > breaks on merge");
 	});
 
+	test("an error thrown between tests is named with its file, though no (fail) line names it", async () => {
+		const r = repo({ checks: ["printf 'a.test.ts:\\n\\n# Unhandled error between tests\\n-----\\n1 | throw x\\nerror: omp answered no version\\n      at f (a.ts:1:1)\\n'; exit 1"] });
+		const result = await land({ cwd: r.feature, divergence: "None", entries: [] });
+		expect(result).toMatchObject({ kind: "failed", failures: ["Unhandled error in a.test.ts: omp answered no version"] });
+	});
+
 	test("a check that passes only when run again lands and is named flaky", async () => {
 		const r = repo({ checks: ["[ -f ran ] || { touch ran; exit 1; }"] });
 		const result = await land({ cwd: r.feature, divergence: "None", entries: [] });
