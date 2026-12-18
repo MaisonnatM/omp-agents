@@ -4,6 +4,7 @@ Each update to omp-agents adds a few lines here, newest first, in everyday words
 The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-12-18
+- Ship and land now refuse a fix that changes the test it was approved against after the fix, or changes the landing checks or the local CI map in the same branch as the fix. A change to those checks lands on its own branch and always gets the full review.
 - Behind the scenes: each repository can now list, by folder or file pattern, the checks a finished change must pass, and ship notes which of them did not pass after the last edit when it records a draft pull request or the ready gate, without blocking anything; omp-agents lists its agent tests, typecheck, and lint, as its agent guide asks.
 - Starter kit: asking for a review of a branch or pull request now starts a code review; the interface review runs only when you name the interface or design.
 - Behind the scenes: agents in Poteto mode no longer open pull requests themselves, agents know which question format wins in each flow, and the model guide now says that Cursor models can start subagents and ask questions.

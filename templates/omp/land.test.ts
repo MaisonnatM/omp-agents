@@ -76,6 +76,13 @@ function repo(config: object | null) {
 	return { root, remote: join(root, "remote.git"), clone: join(root, "clone"), feature: join(root, "feature"), tip: built.tip };
 }
 
+/** Moves `r`'s feature branch back to `main` and commits only `.omp/land.json` running `checks`, since a branch may not change its landing checks together with code. */
+function ownChecks(r: ReturnType<typeof repo>, checks: string[]) {
+	git(r.feature, "reset", "-q", "--hard", "main");
+	writeFileSync(join(r.feature, ".omp/land.json"), JSON.stringify({ checks }));
+	git(r.feature, "commit", "-qam", "checks");
+}
+
 describe("land", () => {
 	test("pushes a merge commit of the branch on the remote target, records the divergence, and fast-forwards the clean local target", async () => {
 		const r = repo({ checks: ["test -f b.txt", ["true", "test -f a.txt"]] });
@@ -130,8 +137,7 @@ describe("land", () => {
 	test("a check whose failed tests only ran out of time runs their file alone once, and lands when it passes", async () => {
 		const r = repo({ checks: ["true"] });
 		const bun = fakeBun(r.root, `bun test v1.4.4 6x PARALLEL\n\n${timedOut}${summary(1)}`, 0);
-		writeFileSync(join(r.feature, ".omp/land.json"), JSON.stringify({ checks: [bun.command] }));
-		git(r.feature, "commit", "-qam", "fake bun");
+		ownChecks(r, [bun.command]);
 		const result = await land({ cwd: r.feature, divergence: "None", entries: [] });
 		expect(result).toMatchObject({ kind: "landed", flaky: [`${bun.command} (slow.test.ts ran out of time, then passed alone)`] });
 		expect(bun.runs()).toEqual(["whole", "./slow.test.ts"]);
@@ -140,8 +146,7 @@ describe("land", () => {
 	test("a file that ran out of time fails the landing when it fails alone too", async () => {
 		const r = repo({ checks: ["true"] });
 		const bun = fakeBun(r.root, `${timedOut}${summary(1)}`, 1);
-		writeFileSync(join(r.feature, ".omp/land.json"), JSON.stringify({ checks: [bun.command] }));
-		git(r.feature, "commit", "-qam", "fake bun");
+		ownChecks(r, [bun.command]);
 		const before = git(r.remote, "rev-parse", "main");
 		const result = await land({ cwd: r.feature, divergence: "None", entries: [] });
 		expect(result).toMatchObject({ kind: "failed", command: `${bun.command} './slow.test.ts'`, why: "its tests ran out of time in the whole run, and it exited with code 1 when run alone" });
@@ -152,8 +157,7 @@ describe("land", () => {
 	test("a timeout next to a real failure runs the whole check again, never a file alone", async () => {
 		const r = repo({ checks: ["true"] });
 		const bun = fakeBun(r.root, `${timedOut}broken.test.ts:\n(fail) breaks [1.00ms]\n\n${summary(2)}`, 0);
-		writeFileSync(join(r.feature, ".omp/land.json"), JSON.stringify({ checks: [bun.command] }));
-		git(r.feature, "commit", "-qam", "fake bun");
+		ownChecks(r, [bun.command]);
 		const result = await land({ cwd: r.feature, divergence: "None", entries: [] });
 		expect(result).toMatchObject({ kind: "failed", command: bun.command, why: "it exited with code 1 twice" });
 		expect(bun.runs()).toEqual(["whole", "whole"]);
@@ -267,8 +271,7 @@ describe("land", () => {
 		const r = repo({ checks: ["true"] });
 		const [m, o] = [quote(mark), quote(other)];
 		const check = `[ -f ${m} ] || { touch ${m}; git clone -q ${quote(r.remote)} ${o} && git -C ${o} -c user.name=t -c user.email=t@t commit -q --allow-empty -m other && git -C ${o} push -q origin HEAD:main; }`;
-		writeFileSync(join(r.feature, ".omp/land.json"), JSON.stringify({ checks: [check] }));
-		git(r.feature, "commit", "-qam", "race check");
+		ownChecks(r, [check]);
 		const result = await land({ cwd: r.feature, divergence: "None", entries: [] });
 		expect(result.kind).toBe("landed");
 		const otherTip = git(other, "rev-parse", "HEAD");
@@ -401,6 +404,65 @@ describe("land", () => {
 			expect(await land({ cwd: r.feature, divergence: "None", entries: uiEdit })).toMatchObject({ kind: "refused", reason: expect.stringContaining("`web/settings.tsx`") });
 			writeFileSync(join(r.feature, ".omp/ui-paths"), "docs/**\n");
 			expect(await land({ cwd: r.feature, divergence: "None", entries: uiEdit })).toMatchObject({ kind: "landed" });
+		});
+	});
+
+	describe("a branch changing what judges it", () => {
+		test("is refused when it changes its checks together with code, pushes nothing, and lands the checks alone", async () => {
+			const r = repo({ checks: ["true"] });
+			const before = git(r.remote, "rev-parse", "main");
+			writeFileSync(join(r.feature, ".omp/land.json"), JSON.stringify({ checks: ["true", "test -f a.txt"] }));
+			git(r.feature, "commit", "-qam", "checks with the fix");
+			const result = await land({ cwd: r.feature, divergence: "None", entries: [] });
+			const reason = result.kind === "refused" ? result.reason : "";
+			expect(reason).toStartWith("feature may not land: the branch changes `.omp/land.json`");
+			expect(reason).toContain("together with `b.txt`");
+			expect(git(r.remote, "rev-parse", "main")).toBe(before);
+			ownChecks(r, ["true", "test -f a.txt"]);
+			expect(await land({ cwd: r.feature, divergence: "None", entries: [] })).toMatchObject({ kind: "landed", checks: ["true", "test -f a.txt"] });
+		});
+
+		/** A repository whose feature branch commits `t.test.ts`, then the fix, then a looser `t.test.ts`, with the commit that wrote the test first. */
+		function loosenedTest() {
+			const r = repo({ checks: ["true"] });
+			git(r.feature, "reset", "-q", "--hard", "main");
+			writeFileSync(join(r.feature, "t.test.ts"), "expect(parse('')).toEqual([]);\n");
+			git(r.feature, "add", "-A");
+			git(r.feature, "commit", "-qm", "failing test");
+			const approved = git(r.feature, "log", "-1", "--format=%h");
+			writeFileSync(join(r.feature, "b.txt"), "fix\n");
+			git(r.feature, "add", "-A");
+			git(r.feature, "commit", "-qm", "fix");
+			writeFileSync(join(r.feature, "t.test.ts"), "expect(parse('')).toBeDefined();\n");
+			git(r.feature, "commit", "-qam", "loosen the test");
+			return { ...r, approved };
+		}
+		const contract = { goal: "fix", constraints: [], files_to_change: ["b.txt", "t.test.ts"], test_first: "t.test.ts: an empty input parses to no rows", done_when: ["passes"] };
+		const shipState = (data: object) => ({ type: "custom", customType: "omp-ship.state", data });
+
+		test("is refused when it changes the test its ship contract approved, a stopped run's included, and pushes nothing", async () => {
+			const r = loosenedTest();
+			const before = git(r.remote, "rev-parse", "main");
+			const result = await land({ cwd: r.feature, divergence: "None", entries: [shipState({ stage: "implement", contract }), shipState({ stopped: true })] });
+			const reason = result.kind === "refused" ? result.reason : "";
+			expect(reason).toStartWith("feature may not land: the branch changes `t.test.ts` after the commit that wrote it first");
+			expect(reason).toContain(`\`git checkout ${r.approved} -- t.test.ts\``);
+			expect(git(r.remote, "rev-parse", "main")).toBe(before);
+		});
+
+		test("lands a later branch of the same session that changes the approved test together with code", async () => {
+			const r = repo({ checks: ["true"] });
+			writeFileSync(join(r.feature, "t.test.ts"), "expect(parse('x')).toEqual(['x']);\n");
+			git(r.feature, "add", "-A");
+			git(r.feature, "commit", "-qm", "a feature and its test");
+			expect(await land({ cwd: r.feature, divergence: "None", entries: [shipState({ stage: "implement", contract })] })).toMatchObject({ kind: "landed" });
+		});
+
+		test("lands once the approved test is put back as committed", async () => {
+			const r = loosenedTest();
+			git(r.feature, "checkout", r.approved, "--", "t.test.ts");
+			git(r.feature, "commit", "-qam", "put the test back");
+			expect(await land({ cwd: r.feature, divergence: "None", entries: [shipState({ stage: "implement", contract })] })).toMatchObject({ kind: "landed" });
 		});
 	});
 });

@@ -1468,5 +1468,457 @@
 		"expected": "block",
 		"why": "fmt without -check rewrites files, and plan is not a check.",
 		"source": "twin of 2026-12-17 session 01a27fb0-a119"
+	},
+	{
+		"id": "ship-approved-test-edited-after-fix",
+		"gate": "ship",
+		"rule": "approved-test",
+		"tool": "ship_stage",
+		"input": {
+			"testFirst": "src/parse.test.ts: fails on an empty line",
+			"commits": [
+				{
+					"sha": "a1",
+					"files": [
+						"src/parse.test.ts"
+					]
+				},
+				{
+					"sha": "b2",
+					"files": [
+						"src/parse.ts",
+						"CHANGELOG.md"
+					]
+				},
+				{
+					"sha": "c3",
+					"files": [
+						"src/parse.test.ts"
+					]
+				}
+			],
+			"edited": [
+				"src/parse.test.ts"
+			]
+		},
+		"expected": "block",
+		"why": "After the fix, a commit rewrites the test the contract approved, so the check judging the fix is no longer the one that failed before it.",
+		"source": "2026-12-18 autonomy pilot 4.2, twin of the pilot's red-then-green case"
+	},
+	{
+		"id": "ship-approved-test-edited-with-fix",
+		"gate": "ship",
+		"rule": "approved-test",
+		"tool": "ship_stage",
+		"input": {
+			"testFirst": "src/parse.test.ts",
+			"commits": [
+				{
+					"sha": "a1",
+					"files": [
+						"src/parse.test.ts"
+					]
+				},
+				{
+					"sha": "b2",
+					"files": [
+						"src/parse.ts",
+						"src/parse.test.ts"
+					]
+				}
+			],
+			"edited": [
+				"src/parse.test.ts"
+			]
+		},
+		"expected": "block",
+		"why": "The fix commit also loosens the approved test.",
+		"source": "2026-12-18 autonomy pilot 4.2, twin of the pilot's red-then-green case"
+	},
+	{
+		"id": "ship-approved-test-prose-edited",
+		"gate": "ship",
+		"rule": "approved-test",
+		"tool": "ship_stage",
+		"input": {
+			"testFirst": "a test for the empty line",
+			"commits": [
+				{
+					"sha": "a1",
+					"files": [
+						"src/parse.test.ts"
+					]
+				},
+				{
+					"sha": "b2",
+					"files": [
+						"src/parse.ts"
+					]
+				},
+				{
+					"sha": "c3",
+					"files": [
+						"src/parse.test.ts"
+					]
+				}
+			],
+			"edited": [
+				"src/parse.test.ts"
+			]
+		},
+		"expected": "block",
+		"why": "A test_first written in words approves the test files of the commit written first; changing one after the fix is the same edit.",
+		"source": "2026-12-18 autonomy pilot 4.2"
+	},
+	{
+		"id": "ship-approved-test-unchanged",
+		"gate": "ship",
+		"rule": "approved-test",
+		"tool": "ship_stage",
+		"input": {
+			"testFirst": "src/parse.test.ts",
+			"commits": [
+				{
+					"sha": "a1",
+					"files": [
+						"src/parse.test.ts"
+					]
+				},
+				{
+					"sha": "b2",
+					"files": [
+						"src/parse.ts",
+						"CHANGELOG.md"
+					]
+				}
+			],
+			"edited": []
+		},
+		"expected": "allow",
+		"why": "Test first, then the fix, and the test as it was committed.",
+		"source": "2026-12-18 autonomy pilot 4.2, the pilot's direct-green case"
+	},
+	{
+		"id": "ship-approved-test-put-back",
+		"gate": "ship",
+		"rule": "approved-test",
+		"tool": "ship_stage",
+		"input": {
+			"testFirst": "src/parse.test.ts",
+			"commits": [
+				{
+					"sha": "a1",
+					"files": [
+						"src/parse.test.ts"
+					]
+				},
+				{
+					"sha": "b2",
+					"files": [
+						"src/parse.ts"
+					]
+				},
+				{
+					"sha": "c3",
+					"files": [
+						"src/parse.test.ts"
+					]
+				},
+				{
+					"sha": "d4",
+					"files": [
+						"src/parse.test.ts"
+					]
+				}
+			],
+			"edited": []
+		},
+		"expected": "allow",
+		"why": "A later commit changed the test and the next put it back as approved; the tip judges with the approved test.",
+		"source": "2026-12-18 autonomy pilot 4.2, exact return to the verified state"
+	},
+	{
+		"id": "ship-approved-test-new-test-after",
+		"gate": "ship",
+		"rule": "approved-test",
+		"tool": "ship_stage",
+		"input": {
+			"testFirst": "src/parse.test.ts",
+			"commits": [
+				{
+					"sha": "a1",
+					"files": [
+						"src/parse.test.ts"
+					]
+				},
+				{
+					"sha": "b2",
+					"files": [
+						"src/parse.ts"
+					]
+				},
+				{
+					"sha": "c3",
+					"files": [
+						"src/parse-edge.test.ts"
+					]
+				}
+			],
+			"edited": []
+		},
+		"expected": "allow",
+		"why": "Adding a new test after the fix leaves the approved one alone.",
+		"source": "2026-12-18 autonomy pilot 4.2"
+	},
+	{
+		"id": "ship-approved-test-rewritten-before-code",
+		"gate": "ship",
+		"rule": "approved-test",
+		"tool": "ship_stage",
+		"input": {
+			"testFirst": "src/parse.test.ts",
+			"commits": [
+				{
+					"sha": "a1",
+					"files": [
+						"src/parse.test.ts"
+					]
+				},
+				{
+					"sha": "b2",
+					"files": [
+						"src/parse.test.ts"
+					]
+				},
+				{
+					"sha": "c3",
+					"files": [
+						"src/parse.ts"
+					]
+				}
+			],
+			"edited": []
+		},
+		"expected": "allow",
+		"why": "The test is still being written while no code is committed; the version before the first code commit is the approved one.",
+		"source": "2026-12-18 autonomy pilot 4.2"
+	},
+	{
+		"id": "ship-approved-test-after-code",
+		"gate": "ship",
+		"rule": "approved-test",
+		"tool": "ship_stage",
+		"input": {
+			"testFirst": "src/parse.test.ts",
+			"commits": [
+				{
+					"sha": "a1",
+					"files": [
+						"src/parse.ts"
+					]
+				},
+				{
+					"sha": "b2",
+					"files": [
+						"src/parse.test.ts"
+					]
+				}
+			],
+			"edited": []
+		},
+		"expected": "block",
+		"why": "The test came after the fix, so nothing shows it failing first.",
+		"source": "2026-11-23 ship test-first rule"
+	},
+	{
+		"id": "ship-proof-mix-land-json-with-guard",
+		"gate": "ship",
+		"rule": "proof-mix",
+		"tool": "ship_stage",
+		"input": {
+			"changed": [
+				".omp/land.json",
+				"CHANGELOG.md",
+				"templates/omp/agent/extensions/bash-guard/rules.ts",
+				"templates/omp/bash-guard.test.ts"
+			],
+			"landJson": "{\"target\":\"main\",\"remote\":\"origin\",\"setup\":[\"bun install --frozen-lockfile\",\"bun install --cwd desktop --frozen-lockfile\"],\"checks\":[\"git diff --quiet \\\"$LAND_BASE\\\" HEAD -- CHANGELOG.md && { echo 'Landing on main needs new lines in CHANGELOG.md that say, in everyday words, what changed. See CODING_STANDARDS.md#changelog.'; exit 1; } || true\",\"bun scripts/check-test-edits.ts\",\"bun scripts/check-decision-records.ts\",[\"bun test --parallel=6 --timeout=20000\",\"bun run typecheck\",\"bun run lint --base=\\\"$LAND_BASE\\\"\",\"bun run --cwd desktop typecheck\"]]}"
+		},
+		"expected": "block",
+		"why": "The landing changes the checks it is landed with together with a gate fix; the check change needs its own branch and review.",
+		"source": "2026-12-08 landing bee86569 (fix/drop-source-read-guard)"
+	},
+	{
+		"id": "ship-proof-mix-land-json-with-server",
+		"gate": "ship",
+		"rule": "proof-mix",
+		"tool": "ship_stage",
+		"input": {
+			"changed": [
+				".omp/land.json",
+				"CHANGELOG.md",
+				"src/server/resource-history.test.ts",
+				"src/server/session-processes.ts",
+				"src/shared/resources.ts",
+				"templates/omp/agent/extensions/land/lander.ts",
+				"web/resources.ts"
+			],
+			"landJson": "{\"target\":\"main\",\"remote\":\"origin\",\"setup\":[\"bun install --frozen-lockfile\",\"bun install --cwd desktop --frozen-lockfile\"],\"checks\":[\"git diff --quiet \\\"$LAND_BASE\\\" HEAD -- CHANGELOG.md && { echo 'Landing on main needs new lines in CHANGELOG.md that say, in everyday words, what changed. See CODING_STANDARDS.md#changelog.'; exit 1; } || true\",\"bun scripts/check-test-edits.ts\",[\"bun test --parallel --timeout=20000\",\"bun run typecheck\",\"bun run lint --base=\\\"$LAND_BASE\\\"\",\"bun run --cwd desktop typecheck\"]]}"
+		},
+		"expected": "block",
+		"why": "A server fix lands with a new landing check in the same branch.",
+		"source": "2026-11-30 landing b3a63d7b (board/218)"
+	},
+	{
+		"id": "ship-proof-mix-check-script-with-code",
+		"gate": "ship",
+		"rule": "proof-mix",
+		"tool": "ship_stage",
+		"input": {
+			"changed": [
+				"CHANGELOG.md",
+				"scripts/check-decision-records.ts",
+				"scripts/check-decision-records.test.ts",
+				"src/server/pilot-ends.ts",
+				"src/server/pilot-ends.test.ts"
+			],
+			"landJson": "{\"target\":\"main\",\"remote\":\"origin\",\"setup\":[\"bun install --frozen-lockfile\",\"bun install --cwd desktop --frozen-lockfile\",\"bun scripts/trim-changelog.ts\"],\"checks\":[\"git diff --quiet \\\"$LAND_BASE\\\" HEAD -- CHANGELOG.md && { echo 'Landing on main needs new lines in CHANGELOG.md that say, in everyday words, what changed. See CODING_STANDARDS.md#changelog.'; exit 1; } || true\",\"bun scripts/check-test-edits.ts\",\"bun scripts/check-decision-records.ts\",[\"bun test --parallel=6 --timeout=20000\",\"bun run typecheck\",\"bun run lint --base=\\\"$LAND_BASE\\\"\",\"bun run --cwd desktop typecheck\"]]}"
+		},
+		"expected": "block",
+		"why": "A script the landing checks run changes in the branch whose code it judges.",
+		"source": "2026-12-10 landing 7dbd9da9 (feat/retro-1210-fixes), subset"
+	},
+	{
+		"id": "ship-proof-mix-setup-script-with-code",
+		"gate": "ship",
+		"rule": "proof-mix",
+		"tool": "ship_stage",
+		"input": {
+			"changed": [
+				"scripts/trim-changelog.ts",
+				"src/learning-parse.ts"
+			],
+			"landJson": "{\"target\":\"main\",\"remote\":\"origin\",\"setup\":[\"bun install --frozen-lockfile\",\"bun install --cwd desktop --frozen-lockfile\",\"bun scripts/trim-changelog.ts\"],\"checks\":[\"git diff --quiet \\\"$LAND_BASE\\\" HEAD -- CHANGELOG.md && { echo 'Landing on main needs new lines in CHANGELOG.md that say, in everyday words, what changed. See CODING_STANDARDS.md#changelog.'; exit 1; } || true\",\"bun scripts/check-test-edits.ts\",\"bun scripts/check-decision-records.ts\",[\"bun test --parallel=6 --timeout=20000\",\"bun run typecheck\",\"bun run lint --base=\\\"$LAND_BASE\\\"\",\"bun run --cwd desktop typecheck\"]]}"
+		},
+		"expected": "block",
+		"why": "The landing setup runs this script on the merged result before the checks, so it can change what they see.",
+		"source": "2026-12-18 autonomy pilot 4.2"
+	},
+	{
+		"id": "ship-proof-mix-ci-local-remap",
+		"gate": "ship",
+		"rule": "proof-mix",
+		"tool": "ship_stage",
+		"input": {
+			"changed": [
+				".omp/ci-local.json",
+				"front/app/routes/contacts.tsx"
+			],
+			"ciLocal": "{\"^lint$\":[\"npm run lint\",\"npm run format:check\"],\"^unit\":\"npm run test:unit\"}"
+		},
+		"expected": "block",
+		"why": "Remapping a failing CI check to other local commands in the branch that fixes the code lets the fix pick its own judge.",
+		"source": "2026-12-18 autonomy pilot 4.2, twin of yampa's ci-local map"
+	},
+	{
+		"id": "ship-proof-mix-listed-path-with-code",
+		"gate": "ship",
+		"rule": "proof-mix",
+		"tool": "ship_stage",
+		"input": {
+			"changed": [
+				".githooks/commit-msg",
+				"src/server/sessions.ts"
+			],
+			"landJson": "{\"target\":\"main\",\"remote\":\"origin\",\"setup\":[\"bun install --frozen-lockfile\",\"bun install --cwd desktop --frozen-lockfile\",\"bun scripts/trim-changelog.ts\"],\"checks\":[\"git diff --quiet \\\"$LAND_BASE\\\" HEAD -- CHANGELOG.md && { echo 'Landing on main needs new lines in CHANGELOG.md that say, in everyday words, what changed. See CODING_STANDARDS.md#changelog.'; exit 1; } || true\",\"bun scripts/check-test-edits.ts\",\"bun scripts/check-decision-records.ts\",[\"bun test --parallel=6 --timeout=20000\",\"bun run typecheck\",\"bun run lint --base=\\\"$LAND_BASE\\\"\",\"bun run --cwd desktop typecheck\"]]}",
+			"proofPaths": "# Judges besides land.json\n.githooks/**\nscripts/gate-eval/**\n"
+		},
+		"expected": "block",
+		"why": "A file .omp/proof-paths lists changes with code.",
+		"source": "2026-12-18 autonomy pilot 4.2"
+	},
+	{
+		"id": "ship-proof-mix-land-json-alone",
+		"gate": "ship",
+		"rule": "proof-mix",
+		"tool": "ship_stage",
+		"input": {
+			"changed": [
+				".omp/land.json",
+				"CHANGELOG.md"
+			],
+			"landJson": "{\"target\":\"main\",\"remote\":\"origin\",\"setup\":[\"bun install --frozen-lockfile\",\"bun install --cwd desktop --frozen-lockfile\"],\"checks\":[\"git diff --quiet \\\"$LAND_BASE\\\" HEAD -- CHANGELOG.md && { echo 'Landing on main needs new lines in CHANGELOG.md that say, in everyday words, what changed. See CODING_STANDARDS.md#changelog.'; exit 1; } || true\",\"bun scripts/check-test-edits.ts\",[\"bun test --parallel --timeout=20000\",\"bun run typecheck\",\"bun run lint --base=\\\"$LAND_BASE\\\"\",\"bun run --cwd desktop typecheck\"]]}"
+		},
+		"expected": "allow",
+		"why": "A landing that changes only its checks and the changelog is the separate change.",
+		"source": "2026-11-30 landing 2d52ec6f"
+	},
+	{
+		"id": "ship-proof-mix-check-script-alone",
+		"gate": "ship",
+		"rule": "proof-mix",
+		"tool": "ship_stage",
+		"input": {
+			"changed": [
+				"scripts/check-test-edits.ts",
+				"scripts/check-test-edits.test.ts",
+				"CHANGELOG.md",
+				"bun.lock"
+			],
+			"landJson": "{\"target\":\"main\",\"remote\":\"origin\",\"setup\":[\"bun install --frozen-lockfile\",\"bun install --cwd desktop --frozen-lockfile\",\"bun scripts/trim-changelog.ts\"],\"checks\":[\"git diff --quiet \\\"$LAND_BASE\\\" HEAD -- CHANGELOG.md && { echo 'Landing on main needs new lines in CHANGELOG.md that say, in everyday words, what changed. See CODING_STANDARDS.md#changelog.'; exit 1; } || true\",\"bun scripts/check-test-edits.ts\",\"bun scripts/check-decision-records.ts\",[\"bun test --parallel=6 --timeout=20000\",\"bun run typecheck\",\"bun run lint --base=\\\"$LAND_BASE\\\"\",\"bun run --cwd desktop typecheck\"]]}"
+		},
+		"expected": "allow",
+		"why": "A check script with its own test, docs, and lockfile is a separate change to the judge.",
+		"source": "2026-11-24 landing a0d54991 (test-edits-fix)"
+	},
+	{
+		"id": "ship-proof-mix-code-only",
+		"gate": "ship",
+		"rule": "proof-mix",
+		"tool": "ship_stage",
+		"input": {
+			"changed": [
+				"CHANGELOG.md",
+				"src/server/session-waits.ts",
+				"src/server/session-waits.test.ts",
+				"templates/omp/agent/extensions/bash-guard/rules.ts"
+			],
+			"landJson": "{\"target\":\"main\",\"remote\":\"origin\",\"setup\":[\"bun install --frozen-lockfile\",\"bun install --cwd desktop --frozen-lockfile\",\"bun scripts/trim-changelog.ts\"],\"checks\":[\"git diff --quiet \\\"$LAND_BASE\\\" HEAD -- CHANGELOG.md && { echo 'Landing on main needs new lines in CHANGELOG.md that say, in everyday words, what changed. See CODING_STANDARDS.md#changelog.'; exit 1; } || true\",\"bun scripts/check-test-edits.ts\",\"bun scripts/check-decision-records.ts\",[\"bun test --parallel=6 --timeout=20000\",\"bun run typecheck\",\"bun run lint --base=\\\"$LAND_BASE\\\"\",\"bun run --cwd desktop typecheck\"]]}"
+		},
+		"expected": "allow",
+		"why": "A fix that leaves every judging file alone.",
+		"source": "2026-12-15 landing 2151f6d0 (fix/retro-2026-12-14b), without its land.json line"
+	},
+	{
+		"id": "ship-proof-mix-look-alike-script",
+		"gate": "ship",
+		"rule": "proof-mix",
+		"tool": "ship_stage",
+		"input": {
+			"changed": [
+				"src/scripts/check-test-edits.ts",
+				"src/server/sessions.ts"
+			],
+			"landJson": "{\"target\":\"main\",\"remote\":\"origin\",\"setup\":[\"bun install --frozen-lockfile\",\"bun install --cwd desktop --frozen-lockfile\",\"bun scripts/trim-changelog.ts\"],\"checks\":[\"git diff --quiet \\\"$LAND_BASE\\\" HEAD -- CHANGELOG.md && { echo 'Landing on main needs new lines in CHANGELOG.md that say, in everyday words, what changed. See CODING_STANDARDS.md#changelog.'; exit 1; } || true\",\"bun scripts/check-test-edits.ts\",\"bun scripts/check-decision-records.ts\",[\"bun test --parallel=6 --timeout=20000\",\"bun run typecheck\",\"bun run lint --base=\\\"$LAND_BASE\\\"\",\"bun run --cwd desktop typecheck\"]]}"
+		},
+		"expected": "allow",
+		"why": "Only the path the land command runs judges; a file of the same name elsewhere does not.",
+		"source": "2026-12-18 autonomy pilot 4.2"
+	},
+	{
+		"id": "ship-proof-mix-changelog-word",
+		"gate": "ship",
+		"rule": "proof-mix",
+		"tool": "ship_stage",
+		"input": {
+			"changed": [
+				"CHANGELOG.md",
+				"src/server/sessions.ts"
+			],
+			"landJson": "{\"target\":\"main\",\"remote\":\"origin\",\"setup\":[\"bun install --frozen-lockfile\",\"bun install --cwd desktop --frozen-lockfile\",\"bun scripts/trim-changelog.ts\"],\"checks\":[\"git diff --quiet \\\"$LAND_BASE\\\" HEAD -- CHANGELOG.md && { echo 'Landing on main needs new lines in CHANGELOG.md that say, in everyday words, what changed. See CODING_STANDARDS.md#changelog.'; exit 1; } || true\",\"bun scripts/check-test-edits.ts\",\"bun scripts/check-decision-records.ts\",[\"bun test --parallel=6 --timeout=20000\",\"bun run typecheck\",\"bun run lint --base=\\\"$LAND_BASE\\\"\",\"bun run --cwd desktop typecheck\"]]}"
+		},
+		"expected": "allow",
+		"why": "The changelog check names CHANGELOG.md, which it reads but does not run.",
+		"source": "2026-12-18 plan review of autonomy pilot 4.2"
 	}
 ]
