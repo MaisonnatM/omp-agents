@@ -7,13 +7,14 @@
  * until it is cancelled. A merge queued with **Merge when approved** first waits, following its branch, until the pull
  * request is out of draft, approved, and its checks pass; a close drops it. Once the queue armed GitHub's auto-merge, a
  * push to the branch is followed too, and merged once its checks pass; a merge GitHub refuses as out of date updates the
- * branch and waits again.
+ * branch and waits again. A pull request merged at such a newer head is kept in `merged-newer-heads.json`, so its merged
+ * row tells it after the merge left the list.
  */
 import { ReducerFile } from "../fs";
 import { errorText } from "../json";
 import { type MergeStatus } from "../pull-request-merge";
-import { mergesNow, type PullRequest, pullRequestName, repoKey, type UpdateMethod } from "../shared/github";
-import { isQueuedMerge, type MergeQueueChange, type QueuedMerge, type QueuedPullRequest, queuedMergeOf, type SettleStep } from "../shared/merge-queue";
+import { mergesNow, type PullRequest, pullRequestName, repoKey, samePullRequest, type UpdateMethod } from "../shared/github";
+import { isNewerHeadMerge, isQueuedMerge, type MergeQueueChange, type NewerHeadMerge, type QueuedMerge, type QueuedPullRequest, queuedMergeOf, type SettleStep } from "../shared/merge-queue";
 import type { MergeMethod } from "../shared/source-control";
 import { SerialLane } from "../serial-lane";
 
@@ -29,6 +30,8 @@ const GATEWAY_ERROR = /\bHTTP 50[24]\b/;
 export const GATEWAY_RETRY_MS = 3_000;
 /** GitHub's refusal of a merge whose branch must first be updated with its base, which the read did not show as behind. */
 const OUT_OF_DATE = /\bHead branch is out of date\b/i;
+/** How many pull requests merged at a newer head the queue keeps, the latest ones: more than a page's **Recently merged** lists. */
+const NEWER_HEADS_KEPT = 50;
 
 /** What a merge waits for while GitHub does not show a change the queue asked for yet. */
 const SETTLE_WHY: Record<SettleStep, string> = {
@@ -53,12 +56,14 @@ export interface MergeGitHub {
 export interface MergeQueueDeps {
 	/** `merges.json`, which the servers beside each other share. */
 	path: string;
+	/** `merged-newer-heads.json`, the pull requests the queue merged at a head pushed after the merge was queued, shared the same way. */
+	newerHeadsPath: string;
 	github: MergeGitHub;
 	now(): number;
 	newId(): string;
 	/** Whether this server steps the merges: the one that holds the owner lock, so only one server changes GitHub for them. */
 	active(): boolean;
-	/** The list changed. */
+	/** The list, or the pull requests merged at a newer head, changed. */
 	onChange(): void;
 	/** `pr` merged through the queue. */
 	onMerged(pr: QueuedPullRequest): void;
@@ -186,6 +191,8 @@ function applyQueueEdit(list: QueuedMerge[], edit: QueueEdit): QueuedMerge[] {
 export class MergeQueue {
 	readonly #deps: MergeQueueDeps;
 	readonly #file: ReducerFile<QueuedMerge[], [QueueEdit]>;
+	/** The latest pull requests merged at a newer head, oldest first. */
+	readonly #newerHeads: ReducerFile<NewerHeadMerge[], [NewerHeadMerge]>;
 	/** Adds, cancels, and ticks, one at a time, so two never step the same merge in this server. */
 	readonly #lane = new SerialLane();
 
@@ -197,10 +204,21 @@ export class MergeQueue {
 			empty: [],
 			reduce: applyQueueEdit,
 		});
+		this.#newerHeads = new ReducerFile<NewerHeadMerge[], [NewerHeadMerge]>(deps.newerHeadsPath, {
+			parse: value => (Array.isArray(value) && value.every(isNewerHeadMerge) ? value : null),
+			holds: "a list of pull requests merged at a newer head",
+			empty: [],
+			reduce: (list, merged) => [...list.filter(kept => !samePullRequest(kept, merged)), merged].slice(-NEWER_HEADS_KEPT),
+		});
 	}
 
 	get list(): readonly QueuedMerge[] {
 		return this.#file.value;
+	}
+
+	/** The latest pull requests the queue merged at a head pushed after the merge was queued. */
+	get newerHeads(): readonly NewerHeadMerge[] {
+		return this.#newerHeads.value;
 	}
 
 	/** Applies `change`; answers the pull requests it merged on the way, or rejects with the reason it refuses one. */
@@ -381,6 +399,8 @@ export class MergeQueue {
 	/** `pr`, the first of `merge`, merged: the next one of a stack is under way, or the merge is done and leaves the list. */
 	#landed(merge: QueuedMerge, pr: QueuedPullRequest, merged: QueuedPullRequest[]): void {
 		const rest = merge.prs.slice(1);
+		// Kept before the list changes, so the change it tells carries it too.
+		if (pr.newerHead) this.#newerHeads.apply({ owner: pr.owner, repo: pr.repo, number: pr.number, head: pr.head, at: this.#deps.now() });
 		if (rest.length === 0) this.#edit({ op: "remove", id: merge.id });
 		else this.#patch(merge.id, { prs: rest, merged: merge.merged + 1, auto: false, settling: null, state: { kind: "waiting", why: pr.newerHead ? `Merged a newer head of #${pr.number}` : `Merged #${pr.number}` } });
 		merged.push(pr);
@@ -407,10 +427,11 @@ export class MergeQueue {
 		return changed;
 	}
 
-	/** Reads `merges.json` again, and tells of a change a server beside this one saved. */
+	/** Reads `merges.json` and `merged-newer-heads.json` again, and tells of a change a server beside this one saved. */
 	#reload(): void {
-		const before = this.#file.value;
+		const before = JSON.stringify([this.#file.value, this.#newerHeads.value]);
 		this.#file.reload();
-		if (JSON.stringify(this.#file.value) !== JSON.stringify(before)) this.#deps.onChange();
+		this.#newerHeads.reload();
+		if (JSON.stringify([this.#file.value, this.#newerHeads.value]) !== before) this.#deps.onChange();
 	}
 }

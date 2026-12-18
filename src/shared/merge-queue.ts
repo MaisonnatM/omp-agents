@@ -14,6 +14,14 @@ export interface QueuedPullRequest extends PullRequest {
 	newerHead?: true;
 }
 
+/** A pull request the queue merged at a head pushed after the merge was queued, which its merged row tells. */
+export interface NewerHeadMerge extends PullRequest {
+	/** The head commit it merged. */
+	head: string;
+	/** When it merged, in ms since the epoch. */
+	at: number;
+}
+
 /** Where a queued merge stands: waiting on GitHub, or stopped with the reason. */
 export type QueuedMergeState = { kind: "waiting"; why: string } | { kind: "failed"; why: string };
 
@@ -88,6 +96,12 @@ export const isQueuedMerge: Guard<QueuedMerge> = fields<QueuedMerge>({
 	state: tagged<QueuedMergeState, "kind">("kind", { waiting: { why: isString }, failed: { why: isString } }),
 	whenApproved: optional((value): value is true => value === true),
 });
+
+/** A record of `merged-newer-heads.json`. */
+export const isNewerHeadMerge: Guard<NewerHeadMerge> = fields<NewerHeadMerge>({ owner: isString, repo: isString, number: isNumber, head: isString, at: isNumber });
+
+/** The record that the queue merged `pr` at a newer head than the one queued, if it did. */
+export const newerHeadMergeOf = (list: readonly NewerHeadMerge[], pr: PullRequest): NewerHeadMerge | undefined => list.find(merged => samePullRequest(merged, pr));
 
 /** The queued merge that takes `pr`, if any. */
 export const queuedMergeOf = (merges: readonly QueuedMerge[], pr: PullRequest): QueuedMerge | undefined => merges.find(merge => merge.prs.some(queued => samePullRequest(queued, pr)));

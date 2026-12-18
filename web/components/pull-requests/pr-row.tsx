@@ -27,7 +27,7 @@ import { useDashboardStatus } from "../dashboard-context";
 import { StatusDot, statusLabel } from "../status-dot";
 import { Avatar, IconTip, Reviewers } from "./avatars";
 import { MergePopover, queuedMergeText, useMergeTarget } from "./merge-popover";
-import { awaitsApproval, queuedMergeOf } from "../../../src/shared/merge-queue";
+import { awaitsApproval, newerHeadMergeOf, queuedMergeOf } from "../../../src/shared/merge-queue";
 import { fixCiReason } from "../../shared-red-checks";
 import { onlySharedFailures } from "../../../src/shared/red-on-main";
 import { useSharedChecks } from "./shared-red-checks";
@@ -65,6 +65,20 @@ function MergeWhenApprovedTag({ pr }: { pr: PullRequest }) {
 			<span className="flex shrink-0 items-center gap-0.5 rounded-full bg-info/10 px-1.5 text-[10px] leading-4 font-medium text-info-foreground">
 				<IconMerged className="size-3" />
 				Merges when approved
+			</span>
+		</Tooltip>
+	);
+}
+
+/** **Merged a newer head** on a pull request the dashboard merged at a commit pushed after you queued the merge, not the one you confirmed. */
+function NewerHeadTag({ pr }: { pr: PullRequestSummary }) {
+	const { newerHeads } = useDashboardStatus();
+	if (pr.state !== "merged" || !newerHeadMergeOf(newerHeads, pr)) return null;
+	return (
+		<Tooltip content="A commit pushed after you queued the merge was merged, not the one you confirmed">
+			<span className="flex shrink-0 items-center gap-0.5 rounded-full bg-warning/10 px-1.5 text-[10px] leading-4 font-medium text-warning-foreground">
+				<IconMerged className="size-3" />
+				Merged a newer head
 			</span>
 		</Tooltip>
 	);
@@ -640,6 +654,7 @@ export const PullRequestTableRow = memo(function PullRequestTableRow({ row: { pr
 							<Tooltip content={why}>
 								<span className="min-w-0 truncate">{why}</span>
 							</Tooltip>
+							<NewerHeadTag pr={pr} />
 							<ThreadStartersTag pr={pr} move={move} />
 						</>
 					)}

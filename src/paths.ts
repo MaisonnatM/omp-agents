@@ -96,6 +96,8 @@ export const noticesFile = join(configDir, "notices.json");
 export const sourceControlFile = join(configDir, "source-control.json");
 /** The merges that wait until GitHub allows them, beside {@link tokenFile}. */
 export const mergesFile = join(configDir, "merges.json");
+/** The pull requests the merge queue merged at a head pushed after the merge was queued, beside {@link mergesFile}. */
+export const mergedNewerHeadsFile = join(configDir, "merged-newer-heads.json");
 /** The repositories with **Keep rebased** on, and each rebase of it that stopped, beside {@link tokenFile}. */
 export const keepRebasedFile = join(configDir, "keep-rebased.json");
 /** The ids of the built-in routines the dashboard added once, so one you delete stays deleted, beside {@link tokenFile}. */

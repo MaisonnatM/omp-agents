@@ -4,7 +4,7 @@ import type { ActivityEvent } from "./activity-event";
 import type { DictationEvent } from "./dictation";
 import type { BackgroundJob } from "./jobs";
 import type { ModelEntry, ModelOption, PlanUsage } from "./models";
-import type { QueuedMerge } from "./merge-queue";
+import type { NewerHeadMerge, QueuedMerge } from "./merge-queue";
 import type { ProgramRecord } from "./program-status";
 import type { Notice, NoticeOp } from "./notices";
 import type { PinChange } from "./pins";
@@ -99,8 +99,11 @@ export type ServerMsg =
 	| { t: "preferences"; values: PagePreferences | null }
 	/** Every notice the bell lists, whole, sent when a socket opens and after every change. */
 	| { t: "notices"; list: Notice[] }
-	/** Every merge the server waits to make until GitHub allows it, whole, sent when a socket opens and after every change. */
-	| { t: "merges"; list: QueuedMerge[] }
+	/**
+	 * Every merge the server waits to make until GitHub allows it, and the latest pull requests it merged at a head pushed
+	 * after the merge was queued, whole, sent when a socket opens and after every change.
+	 */
+	| { t: "merges"; list: QueuedMerge[]; newerHeads: NewerHeadMerge[] }
 	/** Every live session's background jobs, by instance id, whole on each change. */
 	| { t: "jobs"; jobs: Record<string, BackgroundJob[]> }
 	/** Every review draft, posted ones too, whole, sent when a socket opens and after every change. */

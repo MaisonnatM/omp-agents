@@ -28,7 +28,7 @@ import type { RoutinesFile } from "./routines-file";
 import type { ScheduledFile } from "./scheduled-file";
 import { ScheduledRunner } from "./scheduled-runner";
 import type { UsagePoll } from "./usage-poll";
-import { builtInRoutinesFile, mergesFile } from "../paths";
+import { builtInRoutinesFile, mergedNewerHeadsFile, mergesFile } from "../paths";
 import { addBuiltInRoutines, type BuiltInRoutineStore, builtInRoutinesFor } from "./built-in-routines";
 import { tickMergedSteps } from "./merged-steps";
 import type { TriggerWatch } from "./routine-triggers";
@@ -160,6 +160,7 @@ export function unattendedWork(deps: UnattendedWorkDeps): UnattendedWork {
 	});
 	const mergeQueue = new MergeQueue({
 		path: mergesFile,
+		newerHeadsPath: mergedNewerHeadsFile,
 		github: GITHUB_MERGES,
 		now: Date.now,
 		newId: randomUUID,

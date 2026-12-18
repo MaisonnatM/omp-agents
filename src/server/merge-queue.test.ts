@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import type { MergeStatus } from "../pull-request-merge";
 import { type PullRequest, prKey } from "../shared/github";
 import type { MergeQueueChange, QueuedMerge, QueuedPullRequest } from "../shared/merge-queue";
@@ -145,7 +145,7 @@ function queue(statuses: Map<number, MergeStatus>, { now = () => T0, active = ()
 	let ids = 0;
 	const onMerged = (pr: QueuedPullRequest): void => void merged.push(pr);
 	const sleep = async (ms: number): Promise<void> => void log.push(`sleep ${ms}`);
-	const merges = new MergeQueue({ path, github, now, newId: () => `m${++ids}`, active, sleep, onChange: () => {}, onMerged });
+	const merges = new MergeQueue({ path, newerHeadsPath: join(dirname(path), "merged-newer-heads.json"), github, now, newId: () => `m${++ids}`, active, sleep, onChange: () => {}, onMerged });
 	return { merges, log, merged, path };
 }
 
@@ -250,7 +250,7 @@ describe("MergeQueue", () => {
 
 	test("once the queue armed GitHub's auto-merge, a push is followed and its head merged once its checks pass, marked as a newer head", async () => {
 		const statuses = new Map([[12, status({ id: "N12", head: "h1", mergeState: "blocked", checks: "pending", autoAllowed: true })]]);
-		const { merges, log, merged } = queue(statuses);
+		const { merges, log, merged, path } = queue(statuses);
 		await merges.apply({ op: "add", method: "squash", prs: [{ owner: "o", repo: "r", number: 12, head: "h1" }] });
 		expect(log).toEqual(["arm N12"]);
 		Object.assign(statuses.get(12)!, { head: "h2", autoArmed: false });
@@ -262,6 +262,17 @@ describe("MergeQueue", () => {
 		expect(log).toEqual(["arm N12", "arm N12"]);
 		expect(merged).toMatchObject([{ number: 12, head: "h2", newerHead: true }]);
 		expect(merges.list).toEqual([]);
+		// The merge left the list, yet its merged row still tells the newer head, on a server started later too.
+		const record = { owner: "o", repo: "r", number: 12, head: "h2", at: T0 };
+		expect(merges.newerHeads).toEqual([record]);
+		expect(queue(new Map(), { path }).merges.newerHeads).toEqual([record]);
+	});
+
+	test("a pull request merged at the head that was queued leaves no newer-head record", async () => {
+		const { merges, merged } = queue(new Map([[12, status()]]));
+		await merges.apply({ op: "add", method: "squash", prs: [{ owner: "o", repo: "r", number: 12, head: "h1" }] });
+		expect(merged.map(prKey)).toEqual(["o/r#12"]);
+		expect(merges.newerHeads).toEqual([]);
 	});
 
 	test("a queue refuses a pull request whose branch moved since the confirmation, and one already queued", async () => {

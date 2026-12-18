@@ -1,6 +1,6 @@
 /** The React contexts that hand the dashboard's stable actions and changing status to the sidebar, panes, and pages. */
 import { createContext, useContext } from "react";
-import type { QueuedMerge } from "../../src/shared/merge-queue";
+import type { NewerHeadMerge, QueuedMerge } from "../../src/shared/merge-queue";
 import type { Project } from "../../src/shared/projects";
 import type { ShownThread } from "../threads";
 import type { ReviewDraft } from "../../src/shared/review-drafts";
@@ -71,6 +71,8 @@ export interface DashboardStatus {
 	threads: readonly ShownThread[];
 	/** The merges the server waits to make until GitHub allows them, which a pull request's row, its details, and a session's stack show. */
 	merges: readonly QueuedMerge[];
+	/** The latest pull requests the server merged at a head pushed after the merge was queued, which their merged rows tell. */
+	newerHeads: readonly NewerHeadMerge[];
 	/** The review drafts the server keeps, which a pull request's row and its details show. */
 	reviewDrafts: readonly ReviewDraft[];
 }

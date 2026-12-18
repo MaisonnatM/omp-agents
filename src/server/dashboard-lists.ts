@@ -1,7 +1,7 @@
 /** The dashboard's whole lists, each with the message every page gets and, for the ones a page edits, its store's reducer. */
 import { workspaceFor } from "../paths";
 import { listedRoutines } from "../routines";
-import type { QueuedMerge } from "../shared/merge-queue";
+import type { MergeQueue } from "./merge-queue";
 import type { ListEntries } from "./list-registry";
 import type { LiveSessions } from "./live-sessions";
 import type { Notices } from "./notices";
@@ -32,8 +32,8 @@ export interface DashboardListStores {
 	programStatuses: ProgramStatuses;
 	/** Why the routines' queued runs wait, on the server that runs routines; `null` on any other, whose pages never hear why. */
 	held(): string | null;
-	/** The merge queue's merges. */
-	merges(): readonly QueuedMerge[];
+	/** The merge queue, for its merges and the pull requests it merged at a newer head. */
+	mergeQueue(): Pick<MergeQueue, "list" | "newerHeads">;
 }
 
 export function dashboardLists(stores: DashboardListStores): ListEntries {
@@ -57,7 +57,12 @@ export function dashboardLists(stores: DashboardListStores): ListEntries {
 		repairs: { msg: () => ({ t: "repairs", sessionIds: repairs.value }) },
 		preferences: { msg: () => ({ t: "preferences", values: preferences.value }), apply: change => preferences.apply(change) },
 		notices: { msg: () => ({ t: "notices", list: notices.list }) },
-		merges: { msg: () => ({ t: "merges", list: [...stores.merges()] }) },
+		merges: {
+			msg: () => {
+				const { list, newerHeads } = stores.mergeQueue();
+				return { t: "merges", list: [...list], newerHeads: [...newerHeads] };
+			},
+		},
 		jobs: { msg: () => ({ t: "jobs", jobs: sessions.jobs() }) },
 		"review-drafts": { msg: () => ({ t: "review-drafts", list: reviewDrafts.list }), apply: edit => reviewDrafts.edit(edit) },
 		threads: { msg: () => ({ t: "threads", list: [...threads.list] }) },
