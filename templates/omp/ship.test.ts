@@ -455,11 +455,18 @@ describe("fast path", () => {
 		["a schema file", ["web/app.tsx", "db/schema.prisma"], 4],
 		["a migration", ["web/app.tsx", "db/migrations/0001_init.sql"], 4],
 		["a shared contract", ["web/app.tsx", "src/shared/protocol.ts"], 4],
+		["the landing checks", ["web/app.tsx", ".omp/land.json"], 4],
 	])("a diff with %s still needs its reviews and their verdicts", (_, files, lines) => {
 		const reviews = reviewsFor(files, lines);
 		expect(Object.values(reviews).some(review => review.fastPath)).toBe(false);
 		expect(publishBlocker("## Summary", reviews)).toContain(INTERFACE);
 		expect(missingPastReviews(reviews)?.stage).toBe("thermonuclear");
+	});
+
+	test("a small change to a script the landing checks run needs the thermonuclear review though .omp/review-paths lists no such file", () => {
+		const read = (path: string) => ({ ".omp/review-paths": "src/shared/**\n", ".omp/land.json": JSON.stringify({ checks: ["bun scripts/check-test-edits.ts"] }) })[path];
+		expect(reviewsOf("## Summary", ["scripts/check-test-edits.ts"], 1, read, 3).thermonuclear).toEqual({ needed: true, done: false });
+		expect(reviewsOf("## Summary", ["scripts/other.ts"], 1, read, 3).thermonuclear).toMatchObject({ needed: false, fastPath: true });
 	});
 
 	test("a PR whose size is unknown never takes the fast path", () => {

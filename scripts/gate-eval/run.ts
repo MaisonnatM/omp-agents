@@ -15,13 +15,18 @@ import { RULES } from "../lint/rules";
 
 type Stage = string;
 type ToolRun = { name: string; input: Record<string, unknown>; ok: boolean; checkout?: string; fingerprint?: string };
+type BranchCommit = { sha: string; files: string[] };
+type TestFirst = { test_first: string | null };
 // Imported by path, not statically: a static import pulls the extension into `tsc`, where its `@oh-my-pi/pi-coding-agent` import does not resolve.
-const { opensLivePr, verificationRefusal, seenOnScreen, unseenRefusal, uiFilesOf }: {
+const { opensLivePr, verificationRefusal, seenOnScreen, unseenRefusal, uiFilesOf, testFirstCheck, proofFilesOf, proofMixRefusal }: {
 	opensLivePr(words: string[]): boolean;
 	verificationRefusal(stage: Stage, runs: ToolRun[], declared: string[][], fingerprint?: string): string | undefined;
 	seenOnScreen(entries: object[], paths: string): boolean;
 	unseenRefusal(action: string, uiFiles: string[]): string | undefined;
 	uiFilesOf(paths: string | undefined, files: string[]): string[];
+	testFirstCheck(contract: TestFirst, commits: BranchCommit[], base: string, changedSince: (sha: string, paths: string[]) => Promise<string[] | undefined>): Promise<string | undefined>;
+	proofFilesOf(changed: string[], read: (path: string) => string | undefined): string[];
+	proofMixRefusal(refused: string, changed: string[], proof: string[]): string | undefined;
 } = await import(join(import.meta.dir, "../../templates/omp/agent/extensions/ship.ts"));
 
 /** A recorded tool call inside a ship_stage case: the tool runs since the session's last edit, or the session's tool calls for the `unseen` rule. */
@@ -57,11 +62,32 @@ function branchOf(runs: Run[]): object[] {
 export interface Case {
 	id: string;
 	gate: "bash-guard" | "untrusted-reader" | "ship" | "lint";
-	/** The rule the case exercises: `secret`, `hooks`, `port`, `kill`, `push` for bash-guard, `gh` for the reader, `draft`, `verify`, `stale`, or `unseen` for ship, a rule id of `scripts/lint/rules.ts` for lint. */
+	/** The rule the case exercises: `secret`, `hooks`, `port`, `kill`, `push` for bash-guard, `gh` for the reader, `draft`, `verify`, `stale`, `unseen`, `approved-test`, or `proof-mix` for ship, a rule id of `scripts/lint/rules.ts` for lint. */
 	rule: string;
 	tool: "bash" | "read" | "ship_stage" | "write";
-	/** For `unseen`: the session's tool calls, the files the branch changes, and the repository's `.omp/ui-paths`. For `verify`: the runs and `fingerprint`, the checkout's content fingerprint now. For lint: the file's `path` and the `content` written to it. */
-	input: { command?: string; path?: string; content?: string; stage?: Stage; runs?: Run[]; changed?: string[]; uiPaths?: string; failure?: string; readAgeMs?: number; fingerprint?: string };
+	/**
+	 * For `unseen`: the session's tool calls, the files the branch changes, and the repository's `.omp/ui-paths`. For `verify`: the runs and `fingerprint`, the checkout's content fingerprint now.
+	 * For `approved-test`: the contract's `testFirst`, the branch's `commits` oldest first, and `edited`, the tests whose content at the tip differs from the commit that approved them.
+	 * For `proof-mix`: the files the branch `changed` and the base's `landJson`, `ciLocal`, and `proofPaths`. For lint: the file's `path` and the `content` written to it.
+	 */
+	input: {
+		command?: string;
+		path?: string;
+		content?: string;
+		stage?: Stage;
+		runs?: Run[];
+		changed?: string[];
+		uiPaths?: string;
+		failure?: string;
+		readAgeMs?: number;
+		fingerprint?: string;
+		testFirst?: string;
+		commits?: BranchCommit[];
+		edited?: string[];
+		landJson?: string;
+		ciLocal?: string;
+		proofPaths?: string;
+	};
 	/** `block` for bash-guard, ship, and lint, `nudge` for the reader; `allow` when the gate should stay silent. */
 	expected: "allow" | "block" | "nudge";
 	why: string;
@@ -91,7 +117,7 @@ export interface Mismatch {
 }
 
 /** Runs one case through its gate. `repo` replaces `{repo}` in commands: a scratch git repository on a feature branch. */
-function verdict(c: Case, repo: string): { fired: boolean; detail: string } {
+async function verdict(c: Case, repo: string): Promise<{ fired: boolean; detail: string }> {
 	if (c.gate === "bash-guard") {
 		const v = c.tool === "read" ? checkRead(c.input.path ?? "") : checkBash((c.input.command ?? "").replaceAll("{repo}", repo), repo);
 		return { fired: v !== undefined, detail: v?.reason ?? "" };
@@ -115,6 +141,17 @@ function verdict(c: Case, repo: string): { fired: boolean; detail: string } {
 		const refusal = staleStatusRefusal(c.input.failure, c.input.readAgeMs);
 		return { fired: refusal !== undefined, detail: refusal ?? "" };
 	}
+	if (c.rule === "approved-test") {
+		const edited = new Set(c.input.edited ?? []);
+		const refusal = await testFirstCheck({ test_first: c.input.testFirst ?? null }, c.input.commits ?? [], "base", async (_, paths) => paths.filter(path => edited.has(path)));
+		return { fired: refusal !== undefined, detail: refusal ?? "" };
+	}
+	if (c.rule === "proof-mix") {
+		const changed = c.input.changed ?? [];
+		const atBase: Record<string, string | undefined> = { ".omp/land.json": c.input.landJson, ".omp/ci-local.json": c.input.ciLocal, ".omp/proof-paths": c.input.proofPaths };
+		const refusal = proofMixRefusal("draft_pr is not recorded", changed, proofFilesOf(changed, path => atBase[path]));
+		return { fired: refusal !== undefined, detail: refusal ?? "" };
+	}
 	if (c.rule === "unseen") {
 		const { uiPaths } = c.input;
 		const refusal = uiPaths === undefined || seenOnScreen(branchOf(c.input.runs ?? []), uiPaths) ? undefined : unseenRefusal(`${c.input.stage ?? "draft_pr"} is not recorded`, uiFilesOf(uiPaths, c.input.changed ?? []));
@@ -129,14 +166,14 @@ export async function loadCases(): Promise<Case[]> {
 	return (await Bun.file(join(import.meta.dir, "cases.json")).json()) as Case[];
 }
 
-export function evaluate(cases: Case[]): { scores: GateScore[]; mismatches: Mismatch[] } {
+export async function evaluate(cases: Case[]): Promise<{ scores: GateScore[]; mismatches: Mismatch[] }> {
 	const repo = mkdtempSync(join(tmpdir(), "gate-eval-"));
 	try {
 		execFileSync("git", ["init", "-q", "-b", "gate-eval", repo]);
 		const tallies = new Map<string, GateScore>();
 		const mismatches: Mismatch[] = [];
 		for (const c of cases) {
-			const { fired, detail } = verdict(c, repo);
+			const { fired, detail } = await verdict(c, repo);
 			const positive = c.expected !== "allow";
 			const s = tallies.get(c.gate) ?? { gate: c.gate, cases: 0, truePositives: 0, falsePositives: 0, falseNegatives: 0, precision: 0, recall: 0, accuracy: 0, falseRejection: 0 };
 			s.cases++;
@@ -164,7 +201,7 @@ export function evaluate(cases: Case[]): { scores: GateScore[]; mismatches: Mism
 }
 
 if (import.meta.main) {
-	const { scores, mismatches } = evaluate(await loadCases());
+	const { scores, mismatches } = await evaluate(await loadCases());
 	const pct = (n: number) => `${(n * 100).toFixed(0)}%`.padStart(5);
 	console.log("gate              cases  precision  recall  accuracy  false-rejection");
 	for (const s of scores) console.log(`${s.gate.padEnd(17)} ${String(s.cases).padStart(5)}  ${pct(s.precision).padStart(9)}  ${pct(s.recall).padStart(6)}  ${pct(s.accuracy).padStart(8)}  ${pct(s.falseRejection).padStart(15)}`);

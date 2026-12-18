@@ -12,6 +12,7 @@ import { basename, delimiter, dirname, join } from "node:path";
 import { checkoutReader } from "../ship/publish";
 import { seenOnScreen, uiFilesOf, unseenRefusal } from "../ship/screen";
 import { REVIEWS } from "../ship/stages";
+import { judgesReason, type ShipEntry } from "./judges";
 
 export const CONFIG_FILE = ".omp/land.json";
 const UI_PATHS = REVIEWS.interface_review.pathsFile;
@@ -54,8 +55,11 @@ export interface LandOptions {
 	totalMs?: number;
 	/** Waits at most this long for the machine's load to fall before the checks and before a check runs again; defaults to {@link IDLE_MS}. */
 	idleMs?: number;
-	/** The session's branch: a branch changing files `.omp/ui-paths` matches is refused unless a screenshot in it looked at the change after the last UI edit, as `seenOnScreen` decides. */
-	entries: Parameters<typeof seenOnScreen>[0];
+	/**
+	 * The session's branch: a branch changing files `.omp/ui-paths` matches is refused unless a screenshot in it looked at the change after the last UI edit, as `seenOnScreen` decides,
+	 * and the ship contract it records holds the branch to its `test_first`, as `judgesReason` decides.
+	 */
+	entries: readonly (Parameters<typeof seenOnScreen>[0][number] & ShipEntry)[];
 	/** Puts this landing ahead of the queue's other waiters, as {@link holdLandingQueue} says. */
 	priority?: boolean;
 }
@@ -488,7 +492,7 @@ async function preflight(at: Landing): Promise<LandResult | { base: string }> {
 	if (fetched.code !== 0) return { kind: "refused", reason: `Could not fetch ${remote}/${target}: ${tail(fetched.out)}` };
 	const base = (await gitOut(top, ["rev-parse", remoteRef]))!;
 	if ((await git(top, ["merge-base", "--is-ancestor", tip, base])).code === 0) return { kind: "nothing", target: `${remote}/${target}`, branch, top };
-	const reason = await unseenReason(top, base, tip, branch, at.entries);
+	const reason = (await unseenReason(top, base, tip, branch, at.entries)) ?? (await judgesReason(args => gitStdout(top, args).then(r => ({ ...r, stderr: tail(r.stderr) })), base, tip, branch, at.entries));
 	if (reason) return { kind: "refused", reason };
 	const trial = await gitStdout(top, ["merge-tree", "--write-tree", "--name-only", "--no-messages", "-z", base, tip]);
 	if (trial.code === 0) return { base };

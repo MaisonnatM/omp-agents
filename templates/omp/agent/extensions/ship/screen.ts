@@ -1,5 +1,5 @@
 import { mayChangeFiles, type ToolRun, toolRuns } from "./checks";
-import { globsOf } from "./publish";
+import { globsOf } from "./checks";
 
 /** Whether a tool call looked at a page on screen: a screenshot tool, a `read` of an image, or a bash or eval run of `browse.ts` or a screenshot. */
 export function looksOnScreen(name: string, input: Record<string, unknown>): boolean {

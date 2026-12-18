@@ -14,6 +14,8 @@ A pull request needs the thermonuclear review when its repository commits no `.o
 The file lists one glob per line, matched against repository-relative paths; `#` starts a comment and blank lines are ignored.
 When the file exists and the pull request touches none of its globs, skip the review and the Thermonuclear stage, and say so in one line of the report.
 The ship extension reads the file from the checkout and the changed files from GitHub, and asks for the checkbox only when the review applies; it asks for it whenever GitHub lists fewer files than the pull request changes.
+A pull request that changes a file judging it always needs the review and never takes the fast path: `.omp/land.json`, `.omp/ci-local.json`, `.omp/proof-paths`, a script the commands of the first two run, or a file a glob of `.omp/proof-paths` matches, in the same format.
+Ship and `land` refuse a branch that changes such a file together with code, so a change to the checks lands on a branch of its own, and refuse a fix whose later commit changes the test its contract's test_first approved.
 
 ## Interface review
 

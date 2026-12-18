@@ -490,6 +490,6 @@ if (import.meta.main) {
 	};
 	const github = values.github ? { repo: values.github, prs: await fetchMergedPrs(values.github, since) } : undefined;
 	const result = report(sources, now, periodDays, periods, Number(values["edit-days"]), github);
-	const gates = evaluate(await loadCases()).scores;
+	const gates = (await evaluate(await loadCases())).scores;
 	console.log(values.json ? JSON.stringify({ periods: result, gates }, null, 2) : `${formatTable(result)}\n\n${formatGates(gates)}`);
 }

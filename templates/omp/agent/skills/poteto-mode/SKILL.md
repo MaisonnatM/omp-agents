@@ -15,6 +15,7 @@ pstack is written for Cursor. On omp, the routes below replace every Cursor tool
 
 - The user's final-answer format (bold answer first, optional Needs you / Not verified / Done lines) is the shape of every reply. Poteto's **Writing the reply** rules apply to the sentences inside it.
 - Pstack's "Opening a PR" playbook never runs on omp: whenever work will produce a pull request, start or resume `skill://ship`, which opens it. A session that `/ship` owns keeps its stages, `ship_stage` calls, draft-only PR, and thermonuclear gate. Pstack playbooks run inside those stages and never open, mark ready, or merge a PR on their own.
+- Pstack's `worker.md` has workers open PRs ready for review unless the kickoff overrides it in so many words. On omp, put this line right after the `Read <path>/worker.md before anything else.` line of every kickoff: `This kickoff overrides worker.md's pull request rule: open no pull request and mark none ready; report to the parent session.`
 - The git-safety rules in `~/.omp/agent/AGENTS.md` apply too: on `main`, work in a dedicated worktree and spawn editing subagents without `isolated`, naming that worktree's absolute path in each task; on any other local branch, the session and its editing subagents work in place.
 
 ## Subagents and models

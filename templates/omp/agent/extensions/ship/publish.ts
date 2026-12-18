@@ -3,6 +3,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { parseEnv } from "node:util";
 import { type GhCredential, rejectedCredential, TOKEN_VARIABLE } from "../github/runner";
+import { globsOf, proofFilesOf } from "./checks";
 import { byReview, PROOF_BOX, type Review, type Reviews, type ReviewStage, REVIEW_STAGES, REVIEWS, type Stage, STAGES } from "./stages";
 
 /** Whether a command's words open a PR that is not a draft, which the tool_call gate blocks. */
@@ -75,11 +76,6 @@ export const FAST_PATH = { lines: 50, files: 3 } as const;
 /** Paths of files that define a schema or a public interface, which never take the fast path whatever the diff's size. */
 const INTERFACE_FILE = /(^|\/)(schema|openapi|swagger)[^/]*$|\.(proto|graphql|gql|sql|d\.ts)$|(^|\/)migrations?\/|(^|\/)package\.json$/i;
 
-/** The globs of a paths file: one per line, where `#` starts a comment and blank lines are ignored. */
-export function globsOf(paths: string): Bun.Glob[] {
-	return paths.split("\n").map(line => line.replace(/#.*/, "").trim()).filter(Boolean).map(glob => new Bun.Glob(glob));
-}
-
 /**
  * Whether a PR changing `files`, `changedFiles` in all, with `changedLines` added plus deleted, may take the fast path: at most `FAST_PATH.lines` lines in `FAST_PATH.files` files,
  * every one listed, none a schema or public-interface file, and none matching the shared contracts `reviewPaths`, the text of `.omp/review-paths`, lists.
@@ -104,11 +100,13 @@ export function reviewNeeded(review: Review, paths: string | undefined, files: s
 /**
  * Each review's state for a PR with this body that changes `files`; `read` returns the text of a paths file in the checkout, `undefined` when it has none.
  * `changedLines`, the PR's added plus deleted lines, lets a small change skip both reviews on the fast path; while it is unknown, every review the paths call for stays needed.
+ * A PR changing a file that judges it, as `proofFilesOf` finds, never takes the fast path and always needs the thermonuclear review.
  */
 export function reviewsOf(body: string, files: string[], changedFiles: number, read: (pathsFile: string) => string | undefined, changedLines?: number): Reviews {
-	const fast = changedLines !== undefined && smallChange(files, changedFiles, changedLines, read(REVIEWS.thermonuclear.pathsFile));
+	const judged = proofFilesOf(files, read).length > 0;
+	const fast = !judged && changedLines !== undefined && smallChange(files, changedFiles, changedLines, read(REVIEWS.thermonuclear.pathsFile));
 	return byReview(stage => ({
-		needed: !fast && reviewNeeded(REVIEWS[stage], read(REVIEWS[stage].pathsFile), files, changedFiles),
+		needed: !fast && ((judged && stage === "thermonuclear") || reviewNeeded(REVIEWS[stage], read(REVIEWS[stage].pathsFile), files, changedFiles)),
 		done: body.includes(REVIEWS[stage].box),
 		...(fast ? { fastPath: true as const } : {}),
 	}));

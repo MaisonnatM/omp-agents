@@ -110,6 +110,7 @@ Files, in `agent/`:
   A check is stopped after 2 minutes without output or 10 in all, and a failed one runs once more: passing then lands with a flaky warning, failing again returns the failed tests and type errors it named anywhere in its output, then the end of that output.
   A conflict names the files and pushes nothing; a push that loses a race to another landing starts again from the new tip, three times at most.
   A branch changing a file `.omp/ui-paths` matches is refused until the session looks at it on screen after its last edit of such a file, as in /ship.
+  As in /ship, a fix changing its approved test or checks is refused.
   With `queue: true` in the target's `land.json`, as last fetched, the landings of that repository on this computer wait for one another instead, so none loses the race; one from another computer still can.
   Afterwards the local `main` moves forward to the landed commit only when it can without touching uncommitted changes, and worktrees left by an omp process that died are removed at the next landing.
   In such a repository the extension blocks an agent's `git push` to `main`, `git merge` into a checked-out `main` other than `--ff-only` from `origin/main`, and `gh pr merge`, so an agent lands only through `land`; your own terminal is not affected, and a subagent cannot land.
