@@ -66,7 +66,33 @@ describe("format checks before draft_pr and ready_gate", () => {
 		}
 		expect(formatRefusal("draft_pr", [bash("cd front && npm run format:check"), edit], formats)).toContain("since the last `edit` call");
 		expect(formatRefusal("draft_pr", [edit, bash("cd front && npm run format:check", false)], formats)).toContain("`npm run format:check`");
-		expect(formatRefusal("draft_pr", [edit, bash("cd front && npm run format:check 2>&1 | tail -3")], formats)).toBeUndefined();
+		expect(formatRefusal("draft_pr", [edit, bash("cd front && npm run format:check 2>&1 && echo ok")], formats)).toBeUndefined();
+	});
+
+	test("a check counts only where its own exit code decides the bash line's", () => {
+		const formats = ["npm run format:check"];
+		const refused = (command: string) => formatRefusal("draft_pr", [edit, bash(command)], formats) !== undefined;
+		// The pipe's exit code is tail's, so a failing check still exits 0.
+		expect(refused("cd front && npm run format:check 2>&1 | tail -3")).toBe(true);
+		expect(refused("set -o pipefail; cd front && npm run format:check 2>&1 | tail -3")).toBe(false);
+		expect(refused("npm run format:check || true")).toBe(true);
+		expect(refused("npm run format:check; echo done")).toBe(true);
+		expect(refused("npm run format:check\necho done")).toBe(true);
+		expect(refused("set -e\nnpm run format:check\necho done")).toBe(false);
+		// set -e skips a failure inside an && chain, so the next line still runs.
+		expect(refused("set -e; npm run format:check && echo ok; echo done")).toBe(true);
+		expect(refused("npm run format:check &")).toBe(true);
+		expect(refused("npm run format:check &> /tmp/out")).toBe(false);
+		expect(refused("npm run format:check | tail -3; npm run format:check")).toBe(false);
+	});
+
+	test("a Fix CI push waits for a mapped check that only ran piped", () => {
+		const ci = ciLocal(YAMPA, ["lint"]);
+		const ran = (lines: string[]) => [edit, ...lines.map(line => bash(line))];
+		const piped = pushRefusal(ran(["pre-commit run --all-files", "npm run lint | tail", "npm run format:check", "npm run typecheck"]), [], ci);
+		expect(piped).toContain("`npm run lint` did not pass");
+		expect(piped).toContain("set -o pipefail");
+		expect(pushRefusal(ran(["pre-commit run --all-files", "set -o pipefail && npm run lint | tail", "npm run format:check", "npm run typecheck"]), [], ci)).toBeUndefined();
 	});
 
 	test("a repository that maps no format check keeps the plain check gate", () => {
