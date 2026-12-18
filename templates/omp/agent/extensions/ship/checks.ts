@@ -210,11 +210,13 @@ function lastCheck(runs: ToolRun[], declared: string[][]): { check?: ToolRun; ed
  * such as the tests or the typecheck, that exited 0 in this session after the last tool call that may have changed files,
  * or one whose recorded `fingerprint` is `fingerprint`, the checkout's content now, so the calls after it changed nothing it checked.
  */
-export function verificationRefusal(stage: Stage, runs: ToolRun[], declared: string[][], fingerprint?: string): string | undefined {
+export function verificationRefusal(stage: Stage, runs: ToolRun[], declared: string[][], fingerprint?: string, targeted: string[] = []): string | undefined {
 	const { check, edit } = lastCheck(runs, declared);
 	if (check && (!edit || (check.fingerprint !== undefined && check.fingerprint === fingerprint))) return undefined;
 	const since = edit ? ` since the last \`${edit.name}\` call` : "";
-	const checks = declared.length > 0 ? `, such as ${declared.map(words => `\`${words.join(" ")}\``).join(", ")} from .omp/land.json,` : "";
+	const checks = targeted.length > 0
+		? `, ${list(targeted)} from ${TARGETED_CHECKS} for the files the branch changes,`
+		: declared.length > 0 ? `, such as ${declared.map(words => `\`${words.join(" ")}\``).join(", ")} from .omp/land.json,` : "";
 	return `${stage} is not recorded: no test, typecheck, or lint command passed in this session${since}, so nothing shows the change works. Run the repository's checks${checks} in this session with bash and without async, fix what fails, then record ${stage} again and quote each check's result line in your report. ${OWN_EXIT}`;
 }
 
@@ -230,7 +232,7 @@ export interface CiLocal {
  * regular expressions, and whose values are a command or a list of them, such as `{"^lint$": ["npm run lint", "npm run typecheck"]}`.
  */
 export function ciLocal(ciLocalJson: string | undefined, failing: string[]): CiLocal {
-	const entries = ciLocalEntries(ciLocalJson);
+	const entries = commandEntries(ciLocalJson);
 	const mapped = new Set<string>();
 	const unmapped: string[] = [];
 	for (const name of failing) {
@@ -247,15 +249,33 @@ export function ciLocal(ciLocalJson: string | undefined, failing: string[]): CiL
 	return { failing, commands: [...mapped], unmapped };
 }
 
-/** The entries of `.omp/ci-local.json`, check-name pattern to command or commands; none when the file is missing or not a JSON object. */
-function ciLocalEntries(ciLocalJson: string | undefined): [string, unknown][] {
+/** The entries of `.omp/ci-local.json` or `.omp/targeted-checks.json`, pattern to command or commands; none when the file is missing or not a JSON object. */
+function commandEntries(json: string | undefined): [string, unknown][] {
 	let map: unknown;
 	try {
-		map = ciLocalJson ? JSON.parse(ciLocalJson) : undefined;
+		map = json ? JSON.parse(json) : undefined;
 	} catch {
 		map = undefined;
 	}
 	return map && typeof map === "object" && !Array.isArray(map) ? Object.entries(map) : [];
+}
+
+/** The file where a repository declares, by path glob, the checks a finished change must show for the files it touches. */
+export const TARGETED_CHECKS = ".omp/targeted-checks.json";
+
+/**
+ * The commands `targetedJson`, the text of `.omp/targeted-checks.json`, names for `files`: the file is an object whose keys are
+ * repository-relative path globs and whose values are a command or a list of them, as in `.omp/ci-local.json`, and a file needs the
+ * commands of every glob it matches, in the file's order, each once.
+ */
+export function targetedChecks(targetedJson: string | undefined, files: string[]): string[] {
+	if (files.length === 0) return [];
+	const found = new Set<string>();
+	for (const [pattern, run] of commandEntries(targetedJson)) {
+		const glob = new Bun.Glob(pattern);
+		if (files.some(file => glob.match(file))) for (const command of mappedCommands(run)) found.add(command);
+	}
+	return [...found];
 }
 
 /** The commands one `.omp/ci-local.json` value names, each trimmed with its spaces collapsed. */
@@ -271,7 +291,7 @@ const FORMAT_CHECK = /\bprettier\b.*\s(?:--check|-c|--list-different|-l)(?:\s|$)
  * then fails CI's format check, so draft_pr and ready_gate wait for these too.
  */
 export function formatChecks(ciLocalJson: string | undefined): string[] {
-	return [...new Set(ciLocalEntries(ciLocalJson).flatMap(([, run]) => mappedCommands(run)).filter(command => FORMAT_CHECK.test(command)))];
+	return [...new Set(commandEntries(ciLocalJson).flatMap(([, run]) => mappedCommands(run)).filter(command => FORMAT_CHECK.test(command)))];
 }
 
 /** `items` as a comma-separated list of code spans. */
@@ -310,12 +330,19 @@ function decidesExit(line: string, end: number): boolean {
 }
 
 /** The commands of `commands` that no foreground bash call ran with exit 0 after the last tool call that may have changed files, matched as whole words anywhere in its line where its own exit code decides the line's. */
-function missingCommands(runs: ToolRun[], commands: string[]): string[] {
+export function missingCommands(runs: ToolRun[], commands: string[]): string[] {
 	const passed = runs.slice(runs.findLastIndex(mayChangeFiles) + 1).flatMap(run => passedCommand(run)?.replace(/[ \t]+/g, " ") ?? []);
 	return commands.filter(command => {
 		const words = new RegExp(`(?:^|[\\s;&|('"])${command.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?=$|[\\s;&|)'"])`, "g");
 		return !passed.some(line => [...line.matchAll(words)].some(match => decidesExit(line, match.index + match[0].length)));
 	});
+}
+
+/** What a recorded verified stage says about `targeted`, the commands `.omp/targeted-checks.json` names for the branch's files, of which `missing` did not pass after the last edit; it observes and never refuses. */
+export function targetedNote(targeted: string[], missing: string[]): string {
+	if (targeted.length === 0) return "";
+	if (missing.length === 0) return `Targeted checks: ${list(targeted)}, which ${TARGETED_CHECKS} names for the files the branch changes, passed after the last edit.\n`;
+	return `Targeted checks, observed and not enforced: of ${list(targeted)}, which ${TARGETED_CHECKS} names for the files the branch changes, ${list(missing)} did not pass in this session after the last edit.\n`;
 }
 
 /** Why `stage` may not be recorded while a command of `formats`, the format checks `formatChecks` found, did not pass after the last tool call that may have changed files, or `undefined` when each did. */

@@ -146,6 +146,11 @@ At **Live** the run can do live work on its pull request: **Rebasing**, **Fixing
 The `ship` extension names them `implement`, `thermonuclear`, `ready_gate`, and so on; the dashboard always uses these names.
 _Avoid_: Step, phase
 
+**Targeted checks**:
+The commands a repository's `.omp/targeted-checks.json` names, by path glob, for the files a change touches; a finished change shows each one passed after its last edit.
+In omp-agents they are `bun run test:agent` on the changed files' tests, `bun run typecheck`, and `bun run lint`, the same as `AGENTS.md`; the screenshot a UI change needs stays with `.omp/ui-paths`.
+_Avoid_: Full suite, land checks
+
 
 **Workspace**:
 A repository's main checkout, or a directory outside git, that sessions run in, which the sidebar's **Workspaces** label filters by; a session in a linked git worktree counts in its repository's workspace.
