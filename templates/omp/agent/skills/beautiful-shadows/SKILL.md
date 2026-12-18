@@ -2,6 +2,7 @@
 name: beautiful-shadows
 description: Apply exact Tailwind arbitrary shadow utilities for polished, layered neutral elevation. Use when compact cards, controls, panels, popovers, hero media, feature callouts, or modal-like containers need refined shadows without default Tailwind shadow scales or colored tinting.
 source: https://github.com/MengTo/Skills (agent-skills/web-design/beautiful-shadows/SKILL.md)
+disable-model-invocation: true
 ---
 
 # Beautiful Shadows
