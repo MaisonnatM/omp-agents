@@ -10,8 +10,8 @@ import { commands, located } from "./shell/commands";
 import { quotaExhausted } from "./github/access";
 import { GhRunner } from "./github/runner";
 import { descriptionSnapshot, editDescription } from "./github/description";
-import { baseRefs, batchRefusal, checkedCheckout, contentFingerprint, finishedPassing, fingerprintDir, formatChecks, formatRefusal, SoloCalls, ciLocal, contractSourceRefusal, declaredChecks, isCheckCommand, parseBranchLog, planBrief, plannedTestEdits, pushRefusal, repoRelative, scopeRefusal, testFirstRefusal, toolRuns, VERIFIED_STAGES, verificationRefusal, withRejected } from "./ship/checks";
-import { appendTrace, BUGBOT_ASK, bugbotAskDue, bugbotRefusal, FIX_BUDGET, isFixWork, liveSummary, PR_QUERY, parsePr, REPLY_PUSH_REFUSAL, renderLines, report, settleFixes, type Spent, STALL_ROUNDS, startFix, statusText } from "./ship/live";
+import { baseRefs, batchRefusal, checkedCheckout, contentFingerprint, finishedPassing, fingerprintDir, formatChecks, formatRefusal, SoloCalls, ciLocal, contractSourceRefusal, declaredChecks, isCheckCommand, missingTargeted, parseBranchLog, planBrief, plannedTestEdits, pushRefusal, repoRelative, scopeRefusal, TARGETED_CHECKS, targetedChecks, targetedNote, testFirstRefusal, toolRuns, VERIFIED_STAGES, verificationRefusal, withRejected } from "./ship/checks";
+import { appendTrace, BUGBOT_ASK, type TraceLine, bugbotAskDue, bugbotRefusal, FIX_BUDGET, isFixWork, liveSummary, PR_QUERY, parsePr, REPLY_PUSH_REFUSAL, renderLines, report, settleFixes, type Spent, STALL_ROUNDS, startFix, statusText } from "./ship/live";
 import { authDiagnosis, checkoutReader, dotenvFiles, FAST_PATH, gateBypass, ghPr, opensLivePr, otherOwner, prSelector, publishBlocker, remoteRepositories, reviewsBefore, reviewsOf, selectorOwner } from "./ship/publish";
 import { seenOnScreen, uiFilesOf, unseenRefusal } from "./ship/screen";
 import { byReview, type Contract, isReviewStage, LABEL, LIVE_WORK, type LiveWork, missingOutput, NEEDS_CURRENT_STATUS, type Post, prOfUrl, REVIEW_STAGES, REVIEWS, type ShipState, STAGES, type Stage, type StageOutputs, VERDICTS, withFastPath, withPost } from "./ship/stages";
@@ -33,6 +33,9 @@ const BRIEF = "omp-ship.brief";
 const WIDGET = "omp-ship";
 const POLL_MS = 60_000;
 const TURN_REFRESH_MS = 15_000;
+
+/** The files a branch changes against its base, or why they could not be read, as the refusal a gate gives with `purpose` saying what reading them was for. */
+type BranchFiles = { base: string; files: string[] } | { refusal(purpose: string): string };
 
 /** The schema of GitHub's answer to the PR query; it keeps every field `parsePr` reads, since zod drops the rest. */
 export function prSchemaOf(z: ExtensionAPI["zod"]) {
@@ -457,7 +460,7 @@ export default function ship(pi: ExtensionAPI) {
 	type ToolParams = { stage?: Stage | LiveWork; issue?: string; pr?: number; repo?: string; note?: string; moreRounds?: boolean; contract?: Contract; rejected?: string; output?: StageOutputs; posted?: { kind: Post["kind"]; pr?: number; ref: string }; stop?: boolean; autopilot?: boolean };
 	type ToolResult = { content: { type: "text"; text: string }[]; isError?: boolean; details?: unknown };
 	/** What a call did with the stage it named, for its trace line. */
-	type Outcome = { recorded: boolean; round?: number; defects?: string[] };
+	type Outcome = { recorded: boolean; round?: number; defects?: string[]; targeted?: TraceLine["targeted"] };
 	/** The `ship_stage` call under way, which the next one waits for. */
 	let calls: Promise<unknown> = Promise.resolve();
 	pi.registerTool({
@@ -474,7 +477,7 @@ export default function ship(pi: ExtensionAPI) {
 			"Where Cursor's app runs on the PR, ship comments `bugbot run` on a draft whose head commit Bugbot has not reviewed, once per head, ready_gate waits up to 15 minutes for Bugbot to review the PR's head commit, and ready_gate and `gh pr ready` are refused while Bugbot has not reviewed it or a thread a bot started is unresolved.",
 			`fix_ci and fix_comments run in rounds per PR, and ship reads the defects each round starts with from GitHub: the failing checks' names, or each unresolved bot thread's file and first line; after ${FIX_BUDGET} rounds, or when one defect survived ${STALL_ROUNDS} rounds in a row, the round is refused until the user approves moreRounds. fix_ci records the names of the PR's failing checks; during its round, git push is blocked until every local command the repository's .omp/ci-local.json maps those checks to exits 0 after the last edit, write, or task call, or, with no mapping, until any test, typecheck, or lint bash command does.`,
 			"Pass contract at the plan stage: implement is refused without one. Pass rejected for each approach a reviewer or the user rejects. Both show on every read and come back after a compaction or a resume.",
-			"draft_pr and ready_gate are refused until a test, typecheck, or lint bash command exits 0 in this session after the last edit, write, or task call, unless the checkout's files read the same as while the last passing check ran, until each format check the repository's .omp/ci-local.json maps (such as `prettier --check` or `npm run format:check`) exits 0 after that last call, and while the branch changes a file outside the contract's files_to_change other than a lockfile or generated file, unless a constraint names scope-change; with a contract's test_first, draft_pr is also refused until a branch commit changing only that test comes before the first commit changing code. These branch checks read the checkout that passing command ran in, from its cd or bash cwd. A call in the same batch as a check is refused too: wait for the check's result, then record the stage.",
+			"draft_pr and ready_gate are refused until a test, typecheck, or lint bash command exits 0 in this session after the last edit, write, or task call, unless the checkout's files read the same as while the last passing check ran, until each format check the repository's .omp/ci-local.json maps (such as `prettier --check` or `npm run format:check`) exits 0 after that last call, and while the branch changes a file outside the contract's files_to_change other than a lockfile or generated file, unless a constraint names scope-change; with a contract's test_first, draft_pr is also refused until a branch commit changing only that test comes before the first commit changing code. These branch checks read the checkout that passing command ran in, from its cd or bash cwd. A call in the same batch as a check is refused too: wait for the check's result, then record the stage. Without refusing, each also reports which commands the repository's .omp/targeted-checks.json (path globs to a command or a list, as in .omp/ci-local.json) names for the branch's files did not pass after the last edit, and the ship trace records both lists.",
 			"draft_pr, ready_gate, and `gh pr ready` are also refused while the branch changes a file `.omp/ui-paths` matches and no screenshot tool call, `read` of a png, jpg, webp, or gif image, or bash run of `browse.ts` succeeded in this session after the last edit, write, or task call that named such a file; `bun scripts/browse.ts <url>` and a `read` of its screenshot lift it. Reading again an image already read before that edit counts only once a later call names its file, as one that takes it again does.",
 			"Advancing to draft_pr, interface_review, thermonuclear, ready_gate, or live is refused until the stage before it has its output, passed as output keyed by that stage; `gh pr ready` is blocked until the ready gate's output is recorded. draft_pr reuses the branch's open PR when one exists.",
 			`A PR changing at most ${FAST_PATH.lines} lines in ${FAST_PATH.files} files, none a schema, public-interface, or \`${REVIEWS.thermonuclear.pathsFile}\` file, takes the fast path: neither review is needed, and advancing past them records each as an empty verdict list marked skipped.`,
@@ -507,6 +510,7 @@ export default function ship(pi: ExtensionAPI) {
 					cost: usageMark.cost - since.cost,
 					round: outcome.round,
 					defects: outcome.defects,
+					targeted: outcome.targeted,
 					checks: state?.prStatus?.checks,
 					recorded: outcome.recorded,
 					refusal: outcome.recorded ? undefined : result.content[0]?.text,
@@ -599,12 +603,19 @@ export default function ship(pi: ExtensionAPI) {
 			checkout = checkedDir ?? ctx.cwd;
 			// A check run in a scratch folder, such as a consumer project for an end-to-end test, holds no branch to diff; the session's checkout does.
 			if (checkout !== ctx.cwd && !(await branchBase(checkout))) checkout = ctx.cwd;
+			let branchReading: Promise<BranchFiles> | undefined;
+			const changed = () => (branchReading ??= branchFiles(verified, checkout));
+			const read = checkoutReader(checkout);
+			const targetedJson = read(TARGETED_CHECKS);
+			const files = targetedJson === undefined ? undefined : await changed();
+			const targeted = files && "files" in files ? targetedChecks(targetedJson, files.files) : [];
+			if (files) outcome.targeted = { declared: targeted, missing: missingTargeted(runs, targeted, fingerprint), ...("refusal" in files ? { unread: true } : {}) };
 			const refusal = batchRefusal(verified, [...batchChecks.values()])
-				?? verificationRefusal(verified, runs, declared, fingerprint)
-				?? formatRefusal(verified, runs, formatChecks(checkoutReader(checkout)(".omp/ci-local.json")))
-				?? (state?.contract ? await scopeCheck(verified, state.contract, checkout) : undefined)
+				?? verificationRefusal(verified, runs, declared, fingerprint, targeted)
+				?? formatRefusal(verified, runs, formatChecks(read(".omp/ci-local.json")))
+				?? (state?.contract ? await scopeCheck(verified, state.contract, changed) : undefined)
 				?? (verified === "draft_pr" && state?.contract ? await testOrderRefusal(state.contract, checkout) : undefined)
-				?? await unseenCheck(verified, branch, checkout);
+				?? await unseenCheck(verified, branch, checkout, changed);
 			if (refusal) return { content: [{ type: "text" as const, text: refusal }], isError: true };
 		}
 		let checked = "";
@@ -691,7 +702,8 @@ export default function ship(pi: ExtensionAPI) {
 				}
 			}
 		}
-		return { content: [{ type: "text" as const, text: `${checked}${reused}${report(state)}${refreshFailure ? `\nGitHub status unavailable; previous status is stale: ${refreshFailure}` : ""}` }], details: { state, ...(refreshFailure ? { stale: true, error: refreshFailure } : {}) } };
+		const observed = outcome.targeted ? targetedNote(outcome.targeted.declared, outcome.targeted.missing, outcome.targeted.unread) : "";
+		return { content: [{ type: "text" as const, text: `${checked}${reused}${observed}${report(state)}${refreshFailure ? `\nGitHub status unavailable; previous status is stale: ${refreshFailure}` : ""}` }], details: { state, ...(refreshFailure ? { stale: true, error: refreshFailure } : {}) } };
 	}
 
 	/** The open PR whose head is the checkout's current branch, so draft_pr reuses it rather than sending the agent to open a second one. */
@@ -743,26 +755,26 @@ export default function ship(pi: ExtensionAPI) {
 		return testFirstRefusal(contract, parseBranchLog(log.stdout), base);
 	}
 
-	/** The files the branch in `cwd` changes against its base, or why `stage` is not recorded, with `purpose` saying what reading them is for. */
-	async function branchFiles(stage: Stage, cwd: string, purpose: string): Promise<{ base: string; files: string[] } | { refusal: string }> {
+	/** The files the branch in `cwd` changes against its base, or why `stage` is not recorded. */
+	async function branchFiles(stage: Stage, cwd: string): Promise<BranchFiles> {
 		const base = await branchBase(cwd);
-		if (!base) return { refusal: `${stage} is not recorded: ${cwd}, where the last check ran, has no main or master branch to diff the branch against, so ${purpose}. Fetch the default branch there, or run the checks in the PR's checkout, then record ${stage} again.` };
+		if (!base) return { refusal: purpose => `${stage} is not recorded: ${cwd}, where the last check ran, has no main or master branch to diff the branch against, so ${purpose}. Fetch the default branch there, or run the checks in the PR's checkout, then record ${stage} again.` };
 		const diff = await pi.exec("git", ["-c", "core.quotePath=false", "diff", "--name-only", base, "HEAD"], { cwd });
-		if (diff.code !== 0) return { refusal: `${stage} is not recorded: \`git diff --name-only ${base} HEAD\` failed, so ${purpose}: ${diff.stderr.trim()}` };
+		if (diff.code !== 0) return { refusal: purpose => `${stage} is not recorded: \`git diff --name-only ${base} HEAD\` failed, so ${purpose}: ${diff.stderr.trim()}` };
 		return { base, files: diff.stdout.split("\n").filter(Boolean) };
 	}
 
-	/** Why `stage` may not be recorded: the branch changes files outside `contract`'s files_to_change. */
-	async function scopeCheck(stage: Stage, contract: Contract, cwd: string): Promise<string | undefined> {
-		const changed = await branchFiles(stage, cwd, "its files cannot be checked against the contract's files_to_change");
-		return "refusal" in changed ? changed.refusal : scopeRefusal(stage, contract, changed.files, changed.base);
+	/** Why `stage` may not be recorded: `changed()`, the branch's files, holds files outside `contract`'s files_to_change. */
+	async function scopeCheck(stage: Stage, contract: Contract, changed: () => Promise<BranchFiles>): Promise<string | undefined> {
+		const branchRead = await changed();
+		return "refusal" in branchRead ? branchRead.refusal("its files cannot be checked against the contract's files_to_change") : scopeRefusal(stage, contract, branchRead.files, branchRead.base);
 	}
 
-	/** Why `stage` may not be recorded: the branch changes files `.omp/ui-paths` matches, and `entries`, the session's branch, show no screenshot after the last edit of one. */
-	async function unseenCheck(stage: Stage, entries: Parameters<typeof seenOnScreen>[0], cwd: string): Promise<string | undefined> {
+	/** Why `stage` may not be recorded: `changed()`, the branch's files in `cwd`, holds files `.omp/ui-paths` matches, and `entries`, the session's branch, show no screenshot after the last edit of one. */
+	async function unseenCheck(stage: Stage, entries: Parameters<typeof seenOnScreen>[0], cwd: string, changed: () => Promise<BranchFiles>): Promise<string | undefined> {
 		const paths = checkoutReader(cwd)(REVIEWS.interface_review.pathsFile);
 		if (paths === undefined || seenOnScreen(entries, paths)) return undefined;
-		const changed = await branchFiles(stage, cwd, "its UI files cannot be found");
-		return "refusal" in changed ? changed.refusal : unseenRefusal(`${stage} is not recorded`, uiFilesOf(paths, changed.files));
+		const branchRead = await changed();
+		return "refusal" in branchRead ? branchRead.refusal("its UI files cannot be found") : unseenRefusal(`${stage} is not recorded`, uiFilesOf(paths, branchRead.files));
 	}
 }
