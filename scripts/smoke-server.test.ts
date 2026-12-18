@@ -1,6 +1,17 @@
 import { describe, expect, test } from "bun:test";
 import { join } from "node:path";
-import { smokeEnv } from "./smoke-server";
+import { HOSTNAME } from "../src/server/address";
+import { portInUse, smokeEnv } from "./smoke-server";
+
+describe("portInUse", () => {
+	test("sees a server listening on the port, and the port free once it stops", async () => {
+		const server = Bun.serve({ hostname: HOSTNAME, port: 0, fetch: () => new Response("") });
+		const port = server.port as number;
+		expect(await portInUse(port)).toBe(true);
+		await server.stop(true);
+		expect(await portInUse(port)).toBe(false);
+	});
+});
 
 describe("smokeEnv", () => {
 	test("drops injected git configuration and keeps the rest", () => {

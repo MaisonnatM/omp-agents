@@ -7,6 +7,7 @@ import { existsSync, rmSync, symlinkSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
+import { HOSTNAME } from "../src/server/address";
 
 const USAGE = "Usage: bun scripts/smoke-server.ts --port <port> [--snapshot] [--workspace <dir>]... [--session <file.jsonl>]...";
 
@@ -25,6 +26,17 @@ export function smokeEnv(inherited: Record<string, string | undefined>, home: st
 	return env;
 }
 
+/** Whether something on this computer already accepts connections on `port` at the dashboard's host. */
+export async function portInUse(port: number): Promise<boolean> {
+	try {
+		const socket = await Bun.connect({ hostname: HOSTNAME, port, socket: { data() {} } });
+		socket.end();
+		return true;
+	} catch {
+		return false;
+	}
+}
+
 async function main(): Promise<void> {
 	const { values } = parseArgs({
 		options: {
@@ -40,6 +52,11 @@ async function main(): Promise<void> {
 		process.exit(values.help ? 0 : 2);
 	}
 
+	// Before the fixture build, which would rebuild the fixture of a smoke server already on that port under it.
+	if (await portInUse(Number(values.port))) {
+		console.error(`Port ${values.port} is taken (lsof -nP -iTCP:${values.port} -sTCP:LISTEN): pick another free port.`);
+		process.exit(1);
+	}
 	const root = join(import.meta.dir, "..");
 	// Beside the checkout: outside a temp directory such as /tmp, whose sessions the page never lists, and outside the checkout, whose workspace would claim the fixture's own omp-agents repository.
 	const out = join(root, "..", `oa-smoke-${values.port}`);

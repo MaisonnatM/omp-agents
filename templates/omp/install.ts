@@ -190,12 +190,12 @@ export const STARTER_KIT_MARKETPLACE = { name: "cursor-plugins", source: "cursor
 /** pstack provides the `poteto-mode` skill, which the kit's alias of the same name points at, and the `arena` and `technical-writing` skills `/ship` plans with. */
 const PLUGINS = ["pstack@cursor-plugins"];
 /**
- * `chrome-devtools` drives headless Chrome on a throwaway profile, which the kit's `design-critic` and screenshot checks
- * use. It reads and writes files only inside its MCP roots, and omp offers just the folder a session started in, so its
+ * `chrome-devtools` drives headless Chrome on a throwaway profile, for a session that lists its tools; screenshots go
+ * through the kit's `scripts/screenshot.ts`, which works with the server off. It reads and writes files only inside its MCP roots, and omp offers just the folder a session started in, so its
  * `--workspace` roots add `~/code`, which holds every checkout and the `-wt` worktrees beside them, and `/tmp`, which the
  * server's own default temp root misses on macOS. `obscura` is a lightweight headless browser that loads a page several
  * times faster and in a tenth of Chrome's memory, for reading, scraping, and driving pages whose pixels do not matter;
- * it lays pages out with its own engine, so it never replaces Chrome for screenshots. It is added only when its binary,
+ * it lays pages out with its own engine and refuses localhost, so it never takes screenshots. It is added only when its binary,
  * `brew install obscura`, is on `PATH`. `shipped` lists the entries earlier kits wrote, which an install brings up to date.
  */
 const CHROME_DEVTOOLS_ARGS = ["-y", "chrome-devtools-mcp@latest", "--headless", "--isolated"];

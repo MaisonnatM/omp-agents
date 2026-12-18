@@ -19,7 +19,7 @@ The installer:
 - applies each setting in [`config.yml`](config.yml) with `omp config set`, so omp writes it and every other key in your `config.yml` stays as it is;
 - adds the [`cursor/plugins`](https://github.com/cursor/plugins) marketplace and installs its `pstack` plugin, unless they are already there, then links pstack's skills where omp loads them, as `extensions/pstack-skills.ts` below explains;
 - adds the `chrome-devtools` MCP server, headless on a throwaway profile, to `mcp.json` in the agent directory, unless you already list a server by that name;
-- adds the `obscura` MCP server, a lightweight headless browser that sessions use by default to read and drive pages, when `obscura` is on your `PATH` (`brew install obscura`), unless you already list a server by that name; Chrome stays for screenshots.
+- adds the `obscura` MCP server, a lightweight headless browser that sessions use by default to read and drive pages, when `obscura` is on your `PATH` (`brew install obscura`), unless you already list a server by that name.
 
 A setting that you already have keeps your value, and the installer lists it as `keep yours`.
 A file that you already have is replaced, listed as `overwrite`, only when you never edited it: it matches what the last install wrote, which the installer records in `starter-kit-installed.json` in the agent directory, or a version the kit shipped before, which the kit's git history holds.
@@ -57,7 +57,7 @@ Files, in `agent/`:
   Read the matching reference under `~/.omp/agent/docs/` before taking that branch of the workflow, regardless of the repository's working directory.
 - `docs/`: `model-routing.md` covers provider order and quota handling, and `review-workflow.md` covers thermonuclear and interface reviews, proof boxes, PR descriptions, and PR screenshots.
   These references load on demand rather than in every session's context.
-- `skills/headless-browser/`, `skills/dashboard-update/`, and `skills/presenting-a-plan/`: what `AGENTS.md` points to for opening web pages headless, loading new commits into the dashboard, and the shape of a plan shown to the user.
+- `skills/headless-browser/`, `skills/dashboard-update/`, and `skills/presenting-a-plan/`: how to open web pages headless, with `scripts/screenshot.ts` for local ones, load new commits into the dashboard, and shape a plan.
 - `skills/screen-states/`, `mistakes-to-lint-rules/`, `forgotten-later-items/`, `stale-rules-check/`, and `pre-launch-check/`, adapted from [Copybook](https://copybook.page) tips; each skill's description says when it applies.
 - `scripts/heavy.py`: `python3 ~/.omp/agent/scripts/heavy.py <command>` runs a heavy command, such as a build, a test suite, or a Playwright run, once one of the slots every session on the computer shares is free, so parallel sessions cannot pile builds onto the machine until tools time out.
   There are `OMP_HEAVY_SLOTS` slots, by default a third of the CPU cores and at least one; each is a lock on a file in `/tmp/omp-heavy-<uid>`, or `OMP_HEAVY_DIR`, which the system releases when the holder ends, however it ends.

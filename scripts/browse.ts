@@ -1,13 +1,17 @@
 #!/usr/bin/env bun
 // Opens any local page in headless Chromium and records what it shows: Obscura's MCP browser refuses localhost.
+// The starter kit's screenshot.ts takes the screenshot; this script adds the dashboard's sign-in and, on a smoke
+// server, refuses one that no longer serves this checkout as it is now.
 
-import { mkdir, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { chmod, mkdir, writeFile } from "node:fs/promises";
+import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
-import { chromium } from "playwright-core";
-import { scriptToken, signIn, smokeTokenFile } from "./served";
+import { pageAccess } from "../src/server/auth";
+import { checkServed, provenanceProblem, scriptToken, smokeTokenFile } from "./served";
 
-// A smoke server's page signs in on its own with the token that server reads; --dashboard signs in to any other one.
+const SCREENSHOT = join(import.meta.dir, "..", "templates", "omp", "agent", "scripts", "screenshot.ts");
+// A smoke server's page signs in on its own with the token that server reads; --dashboard or --token signs in to any
+// other one. The sign-in goes to storage-state.json in --out, which measure-layout.ts takes as --storage-state.
 const USAGE =
 	"Usage: bun scripts/browse.ts <url> [--dashboard] [--token <token>] [--click <text>]... [--wait <text>]... [--width 1920] [--height 1080] [--timeout <seconds, default 15>] [--out <dir>]";
 
@@ -29,38 +33,31 @@ if (!address) {
 	console.error(USAGE);
 	process.exit(1);
 }
-const timeout = Number(values.timeout) * 1000;
-const viewport = { width: Number(values.width), height: Number(values.height) };
-const out = values.out ?? join(import.meta.dir, "..", "tmp", "browse", new Date().toISOString().replace(/[:.]/g, "-"));
+const out = resolve(values.out ?? join(import.meta.dir, "..", "tmp", "browse", new Date().toISOString().replace(/[:.]/g, "-")));
+const { origin } = new URL(address);
+const smokeToken = smokeTokenFile(address);
+const token = values.dashboard || values.token || smokeToken ? scriptToken(values.token, smokeToken ?? undefined) : undefined;
+// A smoke server serves the tree it started on: a screenshot of one started before the last edit shows the old page.
+if (smokeToken && token) {
+	const problem = await checkServed(origin, token).then(
+		check => provenanceProblem(check.provenance),
+		(error: Error) => `${smokeToken} is left from a smoke server on this port, and what answers there now is not one (${error.message}): pick another port, or delete that file for another app.`,
+	);
+	if (problem) {
+		console.error(problem);
+		process.exit(1);
+	}
+}
 await mkdir(out, { recursive: true });
 
-const problems: string[] = [];
-const browser = await chromium.launch();
-try {
-	const context = await browser.newContext({ viewport });
-	const smokeToken = smokeTokenFile(address);
-	if (values.dashboard || smokeToken) await signIn(context, scriptToken(values.token, smokeToken ?? undefined));
-	const tab = await context.newPage();
-	tab.on("console", message => {
-		if (message.type() === "error" || message.type() === "warning") problems.push(`console ${message.type()}: ${message.text()}`);
-	});
-	tab.on("pageerror", error => problems.push(`page error: ${error.message}`));
-	tab.on("requestfailed", request => problems.push(`request failed: ${request.method()} ${request.url()} ${request.failure()?.errorText ?? ""}`));
-	tab.on("response", response => {
-		if (response.status() >= 400) problems.push(`HTTP ${response.status()}: ${response.request().method()} ${response.url()}`);
-	});
-
-	await tab.goto(address, { waitUntil: "load", timeout });
-	for (const text of values.click) await tab.getByText(text, { exact: true }).first().click({ timeout });
-	for (const text of values.wait) await tab.getByText(text, { exact: true }).first().waitFor({ state: "visible", timeout });
-	await tab.screenshot({ path: join(out, "screenshot.png"), animations: "disabled", caret: "hide" });
-	const text = await tab.locator("body").innerText();
-	await writeFile(join(out, "text.txt"), text);
-	await writeFile(join(out, "problems.txt"), problems.join("\n"));
-	console.log(`${await tab.title()} — ${tab.url()}`);
-	console.log(`${out}/screenshot.png`);
-	console.log(`${out}/text.txt (${text.length} characters)`);
-	console.log(problems.length ? `${problems.length} problems:\n${problems.join("\n")}` : "no console errors or failed requests");
-} finally {
-	await browser.close();
+const flags = [...values.click.flatMap(text => ["--click", text]), ...values.wait.flatMap(text => ["--wait", text])];
+flags.push("--width", values.width, "--height", values.height, "--timeout", values.timeout, "--out", out);
+if (token) {
+	const state = join(out, "storage-state.json");
+	const localStorage = Object.entries(pageAccess(token)).map(([name, value]) => ({ name, value }));
+	await writeFile(state, JSON.stringify({ cookies: [], origins: [{ origin, localStorage }] }), { mode: 0o600 });
+	await chmod(state, 0o600);
+	flags.push("--storage-state", state);
 }
+const run = Bun.spawn(["bun", SCREENSHOT, address, ...flags], { stdio: ["inherit", "inherit", "inherit"] });
+process.exit(await run.exited);
