@@ -4,6 +4,7 @@ Each update to omp-agents adds a few lines here, newest first, in everyday words
 The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-12-18
+- Projects: when a step session is done, has landed its work, and sits idle with nothing left unsaved, the dashboard now ends it on its own and notes it in the project log, so the Pilot no longer spends a turn on it.
 - Starter kit: the maintainer profile no longer installs the mma-mode, best-in-class, or docs-and-changelog guides. They never ran on their own, and the docs guide repeated a rule the harness already states.
 - Starter kit: the code-quality review that runs before a pull request now starts the reviewer the kit installs, so it also works on a fresh install.
 - Starter kit: the Apple design, Emil design, and beautiful shadows guides now load only when you call them by name, so they no longer compete with the interface polish guide for the same request.

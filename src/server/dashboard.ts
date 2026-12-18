@@ -84,7 +84,7 @@ import { ProjectTrustFile } from "./project-trust-file";
 import { SessionFollowUps } from "./session-follow-ups";
 import { SessionRoutines } from "./session-routines";
 import { sessionReach } from "./session-reach";
-import { ProjectPilots } from "./project-pilot";
+import { ProjectPilots, readCheckout } from "./project-pilot";
 import { PilotEnds } from "./pilot-ends";
 import { PilotClaims } from "./pilot-claims";
 import { PullRequestFollowers } from "./pull-request-followers";
@@ -148,10 +148,7 @@ export class Dashboard {
 		titleOf: sessionId => this.#sessions.bySessionId(sessionId)?.row().sessionName ?? null,
 		forkOf: this.#files.forkOf,
 		prompts: sessionId => this.#sessions.prompts(sessionId, this.#files.pathOf),
-		end: (sessionId, projectId) => {
-			if (projectId !== null) this.#pilots.endingFor(sessionId, projectId);
-			return this.#endById(sessionId, projectId === null ? "user" : "pilot", false);
-		},
+		end: (sessionId, projectId) => (projectId === null ? this.#endById(sessionId, "user", false) : this.#pilots.endStep(sessionId, projectId)),
 		apply: change => this.#saveModule("projects", change),
 		now: Date.now,
 	});
@@ -386,6 +383,9 @@ export class Dashboard {
 			apply: change => this.#saveModule("projects", change),
 			settle: async () => void (await Promise.all(this.#inboxes.map(inbox => inbox.drain()))),
 			prompt: promptSession,
+			host: sessionId => sessions.rows(factsOf).find(host => host.sessionId === sessionId) ?? null,
+			checkout: readCheckout,
+			end: sessionId => this.#endById(sessionId, "pilot", false),
 			active: () => ownerLock.held,
 			now: Date.now,
 		});

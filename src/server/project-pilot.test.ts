@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { applyProjectChange, EMPTY_PROJECTS, type ProjectChange, type ProjectList } from "../shared/projects";
 import { type NewSessionRequest, SLEEP_CAUSES } from "../shared/sessions";
-import { makePilot, ProjectPilots, pilotKickoff, startPilot } from "./project-pilot";
+import { type CheckoutState, makePilot, ProjectPilots, pilotKickoff, type StepHost, startPilot } from "./project-pilot";
 
 const AT = "2026-12-05T10:00:00.000Z";
 
@@ -42,6 +42,9 @@ function setup(pilot: "running" | "paused" | "none" = "running") {
 			}
 		},
 		prompt: async (sessionId, text) => void prompts.push([sessionId, text]),
+		host: () => null,
+		checkout: async () => ({ dirty: false, merged: false }),
+		end: async sessionId => (await pilots.ended(sessionId, "pilot"), true),
 		active: () => true,
 		now: () => Date.parse(AT),
 	});
@@ -96,17 +99,88 @@ describe("waking a project's Pilot", () => {
 	});
 
 	test("names the step sessions still running though every step they took is done, so the Pilot can end them", async () => {
-		const { apply, list } = projects();
-		const prompts: string[] = [];
-		const pilots = new ProjectPilots({ projects: list, running: () => new Set(["pilot", "finished", "busy"]), apply, settle: async () => {}, prompt: async (_, text) => void prompts.push(text), active: () => true, now: () => Date.parse(AT) });
-		apply({ op: "join", projectId: "p1", sessionId: "finished" });
-		apply({ op: "claim-steps", projectId: "p1", stepIds: ["s1"], sessionId: "finished" });
-		apply({ op: "claim-steps", projectId: "p1", stepIds: ["s2"], sessionId: "busy" });
-		apply(done("s1"));
-		pilots.changed();
-		await Promise.resolve();
+		const { prompts, ended } = await finishedStep({ status: "working" });
+		expect(ended).toEqual([]);
 		expect(prompts[0]).toContain("Still running though every step it took is done: session finished.");
 		expect(prompts[0]).not.toContain("busy.");
+	});
+});
+
+/** A step session at rest with its work landed, which {@link finishedStep} changes by `host`. */
+const REST: StepHost = { sessionId: "finished", cwd: "/code/api", worktree: "/code/api-wt/schema", branch: null, land: { stage: "landed", returns: [] }, requests: [], status: "idle", turnWaits: false, agents: [], scheduledCheck: null };
+
+/**
+ * Session `finished` claims step `s1`, and `s3` too when `unticked`, `busy` claims `s2`, then `s1` turns done; `finished`
+ * runs as `host` over {@link REST} in a checkout as `checkout` says. Returns the wakes sent, the sessions the dashboard
+ * ended, and the project's log.
+ */
+async function finishedStep(host: Partial<StepHost>, checkout: CheckoutState = { dirty: false, merged: false }, unticked = false) {
+	const { apply, list } = projects();
+	const prompts: string[] = [];
+	const ended: string[] = [];
+	const running = new Set(["pilot", "finished", "busy"]);
+	const woken = Promise.withResolvers<void>();
+	const pilots: ProjectPilots = new ProjectPilots({
+		projects: list,
+		running: () => running,
+		apply,
+		settle: async () => {},
+		prompt: async (_, text) => {
+			prompts.push(text);
+			woken.resolve();
+		},
+		host: sessionId => (sessionId === "finished" ? { ...REST, ...host } : null),
+		checkout: async () => checkout,
+		end: async sessionId => {
+			ended.push(sessionId);
+			running.delete(sessionId);
+			await pilots.ended(sessionId, "pilot");
+			return true;
+		},
+		active: () => true,
+		now: () => Date.parse(AT),
+	});
+	apply({ op: "join", projectId: "p1", sessionId: "finished" });
+	apply({ op: "claim-steps", projectId: "p1", stepIds: unticked ? ["s1", "s3"] : ["s1"], sessionId: "finished" });
+	apply({ op: "claim-steps", projectId: "p1", stepIds: ["s2"], sessionId: "busy" });
+	apply(done("s1"));
+	pilots.changed();
+	await woken.promise;
+	return { prompts, ended, log: list().projects[0]!.log.map(entry => entry.text) };
+}
+
+describe("a step session whose every step is done", () => {
+	test("the dashboard ends it once it sits idle, landed, with nothing uncommitted, and the Pilot is not told to", async () => {
+		const { prompts, ended, log } = await finishedStep({});
+		expect(ended).toEqual(["finished"]);
+		expect(log).toContain("The dashboard ended step session finished: every step it took is done and its work landed.");
+		expect(prompts).toHaveLength(1);
+		expect(prompts[0]).toContain("Done: step 1 Schema");
+		expect(prompts[0]).not.toContain("Still running");
+	});
+
+	test("a branch merged on its default branch counts as landed without a land call", async () => {
+		const { ended, prompts } = await finishedStep({ land: null }, { dirty: false, merged: true });
+		expect(ended).toEqual(["finished"]);
+		expect(prompts[0]).not.toContain("Still running");
+	});
+
+	test.each([
+		["its checkout holds uncommitted changes", {}, { dirty: true, merged: false }],
+		["its turn still runs", { status: "working" as const }, undefined],
+		["a subagent of it still runs", { agents: [{ status: "running" }] as StepHost["agents"] }, undefined],
+		["its work never landed", { land: { stage: "checks" as const, returns: [] } }, { dirty: false, merged: false }],
+	])("stays, and the Pilot is told as before, while %s", async (_, host, checkout) => {
+		const { ended, prompts, log } = await finishedStep(host, checkout);
+		expect(ended).toEqual([]);
+		expect(log.some(text => text.startsWith("The dashboard ended"))).toBe(false);
+		expect(prompts[0]).toContain("Still running though every step it took is done: session finished.");
+	});
+
+	test("stays while a step it took is not ticked", async () => {
+		const { ended, prompts } = await finishedStep({}, undefined, true);
+		expect(ended).toEqual([]);
+		expect(prompts[0]).not.toContain("Still running");
 	});
 });
 
@@ -197,8 +271,7 @@ describe("a session of a piloted project ending", () => {
 	test("wakes no one when the Pilot itself ended the step session", async () => {
 		const { pilots, prompts, apply } = setup();
 		apply({ op: "claim-steps", projectId: "p1", stepIds: ["s2"], sessionId: "worker" });
-		pilots.endingFor("worker", "p1");
-		await pilots.ended("worker", "pilot");
+		await pilots.endStep("worker", "p1");
 		await Promise.resolve();
 		expect(prompts).toEqual([]);
 	});
