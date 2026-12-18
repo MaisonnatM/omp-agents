@@ -76,6 +76,8 @@ Source: <https://github.com/jakubkrehel/skills>
 - `agent/skills/better-writing/`
 - `agent/skills/interface-review/`
 
+The kit's `interface-review` drops upstream's generic triggers, such as "review my PR", which go to the code review.
+
 ```text
 MIT License
 
