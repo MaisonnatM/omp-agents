@@ -21,11 +21,11 @@ Keep selected providers in this order in the roles, their fallback chains, and `
 4. API-key providers, such as Anthropic API credits or OpenRouter — in no chain.
 
 Cursor subscription quota is not a reason to put it ahead of Anthropic or Codex.
-On a Cursor model, omp lists `task`, `ask`, and the kit's tools only as dynamic tools: call them through `CallDynamicTool` (namespace `pi-agent`), never through a headless `omp -p`.
+Cursor turns reach `task`, `ask`, and the kit's tools through `CallDynamicTool` (namespace `pi-agent`); never spawn a headless `omp -p` instead.
 The starter chains leave Cursor Grok out: the retrospective found large uncached-input costs on Grok fallback.
 A user who adds it puts `cursor/grok-4.7` last in every chain, and `cursor/grok-4.7-fast` after Composer for the cheap roles, and watches Cursor usage; the maintainer chose this on 2026-11-06.
-When every eligible configured coding-plan route is depleted or unavailable, use the explicit terminal `retry.paidFallback: cursor/claude-opus-5-5` if this omp has it and it is enabled; otherwise report quota exhaustion.
-Only the kit's runtime patch for the running omp version adds `retry.paidFallback`: after an omp upgrade with no matching patch, such as 19.7.1, `omp config get retry.paidFallback` answers "Unknown setting", and `retry.fallbackChains` is the only fallback omp applies.
+When every eligible configured coding-plan route is depleted or unavailable, use the explicit terminal `retry.paidFallback: cursor/claude-opus-5-5` if enabled; otherwise report quota exhaustion.
+That setting, and the step below that tries other roles' models, hold only on an omp running the kit's paid-fallback patch for its exact version; when `omp config get retry.paidFallback` answers "Unknown setting", omp applies `retry.fallbackChains` only.
 Do not add OpenRouter or other metered providers.
 Keep `retry.usageAwareFallback` enabled, `retry.usageReservePct: 0`, and `retry.usageReservePolicy: auto`.
 The three providers use coding-plan quota; use eligible configured plans before paid Cursor.
@@ -55,7 +55,6 @@ Read back every changed setting, including `modelProviderOrder` or usage policy 
 
 Paid fallback is opt-in and requires explicit approval to incur Cursor on-demand charges.
 The starter config does not enable it.
-This setting requires the [patched OMP runtime](https://github.com/MaisonnatM/omp-agents/blob/main/docs/architecture/omp-modules.md); stock OMP does not support it.
 Confirm that `omp config get retry.paidFallback` succeeds before enabling it, then read back the configured selector:
 
 ```sh
