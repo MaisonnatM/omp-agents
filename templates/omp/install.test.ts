@@ -343,4 +343,12 @@ describe("the kit", () => {
 		}
 		expect([...named].filter(name => !shipped.has(name))).toEqual([]);
 	});
+
+	test("pins the kit scripts' playwright-core to the version omp-agents installs, so they share its Chromium", () => {
+		const pinned = JSON.parse(readFileSync(join(import.meta.dir, "..", "..", "package.json"), "utf8")).devDependencies["playwright-core"];
+		const scripts = join(import.meta.dir, "agent", "scripts");
+		const versions = readdirSync(scripts).flatMap(name => [...readFileSync(join(scripts, name), "utf8").matchAll(/"playwright-core@([^"]+)"/g)].map(match => `${name} ${match[1]}`));
+		expect(versions.length).toBeGreaterThan(0);
+		expect(versions.filter(entry => !entry.endsWith(` ${pinned}`))).toEqual([]);
+	});
 });

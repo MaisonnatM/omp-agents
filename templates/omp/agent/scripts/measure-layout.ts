@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
 // Measures elements on a page in headless Chromium and flags edges and paddings that miss each other by a few pixels.
-// The versioned import makes Bun install playwright-core on first run outside a project; 1.65.1 matches the Chromium the starter kit's browse script installs.
+// The versioned import makes Bun install playwright-core on first run outside a project; 1.65.1 matches omp-agents' package.json.
 
 import { parseArgs } from "node:util";
 import { chromium } from "playwright-core@1.65.1";
