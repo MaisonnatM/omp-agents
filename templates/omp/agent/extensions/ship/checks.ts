@@ -275,12 +275,38 @@ function sinceLastEdit(runs: ToolRun[]): string {
 	return edit ? ` since the last \`${edit.name}\` call` : "";
 }
 
-/** The commands of `commands` that no foreground bash call ran with exit 0 after the last tool call that may have changed files, matched as whole words anywhere in its line. */
+/** How a refusal says why a passing bash line may not count for a command it ran. */
+const OWN_EXIT = "A command counts only when its own exit code decides the line's: piped into another command it needs `set -o pipefail`, and a `;` or new line after it needs `set -e`, while a `||` or `&` after it never counts.";
+
+/**
+ * Whether a failure of the command ending at `end` of `line`, a bash command line, fails the whole line: the separators after it decide.
+ * `&&` keeps it; a pipe right after it hides it unless `pipefail` is set; `;` or a new line hides it unless `set -e` is set and no `&&` came
+ * before, since `set -e` skips a failure inside an `&&` chain; `||` and `&` always hide it.
+ */
+function decidesExit(line: string, end: number): boolean {
+	const pipefail = /\bpipefail\b/.test(line);
+	const errexit = /\bset\s+(?:-[a-zA-Z]*e|-o\s+errexit\b)/.test(line);
+	let chained = false;
+	let piped = false;
+	for (const [separator] of line.slice(end).replace(/\d*>&\d*-?|&>>?/g, " ").matchAll(/\|\||&&|\|&?|[;&\n]/g)) {
+		if (separator === "|" || separator === "|&") {
+			if (!chained && !piped && !pipefail) return false;
+			piped = true;
+		} else if (separator === "&&") {
+			chained = true;
+		} else if (separator === "||" || separator === "&" || chained || !errexit) {
+			return false;
+		}
+	}
+	return true;
+}
+
+/** The commands of `commands` that no foreground bash call ran with exit 0 after the last tool call that may have changed files, matched as whole words anywhere in its line where its own exit code decides the line's. */
 function missingCommands(runs: ToolRun[], commands: string[]): string[] {
-	const passed = runs.slice(runs.findLastIndex(mayChangeFiles) + 1).flatMap(run => passedCommand(run)?.replace(/\s+/g, " ") ?? []);
+	const passed = runs.slice(runs.findLastIndex(mayChangeFiles) + 1).flatMap(run => passedCommand(run)?.replace(/[ \t]+/g, " ") ?? []);
 	return commands.filter(command => {
-		const words = new RegExp(`(?:^|[\\s;&|('"])${command.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?=$|[\\s;&|)'"])`);
-		return !passed.some(line => words.test(line));
+		const words = new RegExp(`(?:^|[\\s;&|('"])${command.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?=$|[\\s;&|)'"])`, "g");
+		return !passed.some(line => [...line.matchAll(words)].some(match => decidesExit(line, match.index + match[0].length)));
 	});
 }
 
@@ -288,13 +314,14 @@ function missingCommands(runs: ToolRun[], commands: string[]): string[] {
 export function formatRefusal(stage: Stage, runs: ToolRun[], formats: string[]): string | undefined {
 	const missing = missingCommands(runs, formats);
 	if (missing.length === 0) return undefined;
-	return `${stage} is not recorded: the format check ${list(missing)}, which .omp/ci-local.json maps a CI check to, did not pass in this session${sinceLastEdit(runs)}. Tests and the typecheck pass on lines wrapped by hand, and CI's format check then fails. Run the repository's formatter on the files you changed, then run ${list(missing)} with bash and without async, and record ${stage} again.`;
+	return `${stage} is not recorded: the format check ${list(missing)}, which .omp/ci-local.json maps a CI check to, did not pass in this session${sinceLastEdit(runs)}. Tests and the typecheck pass on lines wrapped by hand, and CI's format check then fails. Run the repository's formatter on the files you changed, then run ${list(missing)} with bash and without async, and record ${stage} again. ${OWN_EXIT}`;
 }
 
 /**
  * Why a `git push` during a Fix CI round may not run, or `undefined` when it may, so CI failures are reproduced locally rather than on GitHub:
  * every command `ci` maps the failing checks to must exit 0 after the last tool call that may have changed files, as whole words anywhere
- * in a bash command line, so a `cd`, a wrapper such as `timeout`, or extra arguments may surround it; with none mapped, any bash check must.
+ * in a bash command line, so a `cd`, a wrapper such as `timeout`, or extra arguments may surround it, but only where its own exit code
+ * decides the line's, so `check | tail` or `check || true` does not count; with none mapped, any bash check must.
  */
 export function pushRefusal(runs: ToolRun[], declared: string[][], ci: CiLocal): string | undefined {
 	const since = sinceLastEdit(runs);
@@ -302,7 +329,7 @@ export function pushRefusal(runs: ToolRun[], declared: string[][], ci: CiLocal):
 		const missing = missingCommands(runs, ci.commands);
 		if (missing.length === 0) return undefined;
 		const unmapped = ci.unmapped.length > 0 ? ` No entry maps ${list(ci.unmapped)}, so also run the \`run:\` steps of its CI job.` : "";
-		return `Blocked: this push ends a Fix CI round, and of the local commands .omp/ci-local.json maps the failing checks ${list(ci.failing)} to, ${list(missing)} did not pass in this session${since}. Run each with bash and without async, fix what fails, then push again.${unmapped}`;
+		return `Blocked: this push ends a Fix CI round, and of the local commands .omp/ci-local.json maps the failing checks ${list(ci.failing)} to, ${list(missing)} did not pass in this session${since}. Run each with bash and without async, fix what fails, then push again. ${OWN_EXIT}${unmapped}`;
 	}
 	const { check, edit } = lastCheck(runs, declared);
 	if (check && !edit) return undefined;
