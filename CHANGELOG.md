@@ -3,6 +3,9 @@
 Each update to omp-agents adds a few lines here, newest first, in everyday words.
 The dashboard shows the same lines in Settings › What's new.
 
+## 2026-12-18
+- Starter kit: new worktrees made by worktree-deps.py link the main checkout's private .omp/rules folder again, so rules such as rule://front-layout resolve there. A revert on 2026-12-15 had dropped it.
+
 ## 2026-12-17
 - Behind the scenes: tested with omp 19.7.1.
 - Behind the scenes: ship no longer blocks reading the help of the command that opens a pull request, and counts Terraform validate and format checks as checks.
@@ -194,9 +197,3 @@ The dashboard shows the same lines in Settings › What's new.
 - A suggested prompt that merges or puts a pull request live now asks for a second press when the reply says something was not verified.
 - Agents now suggest the step they advise rather than the one you most likely pick, and check what they left unverified before suggesting a merge.
 - Agents may now run one sed or perl in-place change across two or more files named in the command, such as a version bump in two package.json files; a change to a single file still goes through the edit tool.
-
-## 2026-12-13
-
-- Settings › Sync now carries your omp extensions, such as the tools agents land and ship with, to your other computers. Restart any omp session already open there to load them.
-- Settings › Sync now warns when this computer is missing the starter kit, with a button to install it. Sync carries your skills, extensions, and settings but never plugins, so without the kit poteto mode does not work on a new computer.
-- The heavy-command queue that keeps parallel builds and test runs from piling up now works on Windows too. There, only the number of slots holds a command back, since Windows reports no load or memory pressure the way macOS does.
