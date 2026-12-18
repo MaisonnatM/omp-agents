@@ -222,13 +222,7 @@ export interface CiLocal {
  * regular expressions, and whose values are a command or a list of them, such as `{"^lint$": ["npm run lint", "npm run typecheck"]}`.
  */
 export function ciLocal(ciLocalJson: string | undefined, failing: string[]): CiLocal {
-	let map: unknown;
-	try {
-		map = ciLocalJson ? JSON.parse(ciLocalJson) : undefined;
-	} catch {
-		map = undefined;
-	}
-	const entries = map && typeof map === "object" && !Array.isArray(map) ? Object.entries(map) : [];
+	const entries = ciLocalEntries(ciLocalJson);
 	const mapped = new Set<string>();
 	const unmapped: string[] = [];
 	for (const name of failing) {
@@ -240,11 +234,61 @@ export function ciLocal(ciLocalJson: string | undefined, failing: string[]): CiL
 			}
 		});
 		if (hits.length === 0) unmapped.push(name);
-		for (const command of hits.flatMap(([, run]) => [run].flat())) {
-			if (typeof command === "string" && /\S/.test(command)) mapped.add(command.trim().replace(/\s+/g, " "));
-		}
+		for (const command of hits.flatMap(([, run]) => mappedCommands(run))) mapped.add(command);
 	}
 	return { failing, commands: [...mapped], unmapped };
+}
+
+/** The entries of `.omp/ci-local.json`, check-name pattern to command or commands; none when the file is missing or not a JSON object. */
+function ciLocalEntries(ciLocalJson: string | undefined): [string, unknown][] {
+	let map: unknown;
+	try {
+		map = ciLocalJson ? JSON.parse(ciLocalJson) : undefined;
+	} catch {
+		map = undefined;
+	}
+	return map && typeof map === "object" && !Array.isArray(map) ? Object.entries(map) : [];
+}
+
+/** The commands one `.omp/ci-local.json` value names, each trimmed with its spaces collapsed. */
+function mappedCommands(run: unknown): string[] {
+	return [run].flat().flatMap(command => (typeof command === "string" && /\S/.test(command) ? [command.trim().replace(/\s+/g, " ")] : []));
+}
+
+/** A command that checks formatting without changing files, such as `prettier --check .`, `npm run format:check`, `cargo fmt --check`, or `dprint check`. */
+const FORMAT_CHECK = /\bprettier\b.*\s(?:--check|-c|--list-different|-l)(?:\s|$)|\b(?:format|fmt)[:._-]check\b|\bcheck[:._-](?:format|fmt)\b|\b(?:oxfmt|biome\s+format|ruff\s+format|cargo\s+fmt|terraform\s+fmt|tofu\s+fmt)\b.*\s--?check\b|\bdprint\s+check\b/;
+
+/**
+ * The commands `.omp/ci-local.json` maps any CI check to that check formatting. A line wrapped by hand passes the tests and the typecheck,
+ * then fails CI's format check, so draft_pr and ready_gate wait for these too.
+ */
+export function formatChecks(ciLocalJson: string | undefined): string[] {
+	return [...new Set(ciLocalEntries(ciLocalJson).flatMap(([, run]) => mappedCommands(run)).filter(command => FORMAT_CHECK.test(command)))];
+}
+
+/** `items` as a comma-separated list of code spans. */
+const list = (items: string[]) => items.map(item => `\`${item}\``).join(", ");
+
+/** The last tool call of `runs` that may have changed files, as the ` since the last \`<tool>\` call` a refusal quotes, or an empty string when none did. */
+function sinceLastEdit(runs: ToolRun[]): string {
+	const edit = runs.findLast(mayChangeFiles);
+	return edit ? ` since the last \`${edit.name}\` call` : "";
+}
+
+/** The commands of `commands` that no foreground bash call ran with exit 0 after the last tool call that may have changed files, matched as whole words anywhere in its line. */
+function missingCommands(runs: ToolRun[], commands: string[]): string[] {
+	const passed = runs.slice(runs.findLastIndex(mayChangeFiles) + 1).flatMap(run => passedCommand(run)?.replace(/\s+/g, " ") ?? []);
+	return commands.filter(command => {
+		const words = new RegExp(`(?:^|[\\s;&|('"])${command.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?=$|[\\s;&|)'"])`);
+		return !passed.some(line => words.test(line));
+	});
+}
+
+/** Why `stage` may not be recorded while a command of `formats`, the format checks `formatChecks` found, did not pass after the last tool call that may have changed files, or `undefined` when each did. */
+export function formatRefusal(stage: Stage, runs: ToolRun[], formats: string[]): string | undefined {
+	const missing = missingCommands(runs, formats);
+	if (missing.length === 0) return undefined;
+	return `${stage} is not recorded: the format check ${list(missing)}, which .omp/ci-local.json maps a CI check to, did not pass in this session${sinceLastEdit(runs)}. Tests and the typecheck pass on lines wrapped by hand, and CI's format check then fails. Run the repository's formatter on the files you changed, then run ${list(missing)} with bash and without async, and record ${stage} again.`;
 }
 
 /**
@@ -253,15 +297,9 @@ export function ciLocal(ciLocalJson: string | undefined, failing: string[]): CiL
  * in a bash command line, so a `cd`, a wrapper such as `timeout`, or extra arguments may surround it; with none mapped, any bash check must.
  */
 export function pushRefusal(runs: ToolRun[], declared: string[][], ci: CiLocal): string | undefined {
-	const lastEdit = runs.findLastIndex(mayChangeFiles);
-	const since = lastEdit === -1 ? "" : ` since the last \`${runs[lastEdit].name}\` call`;
-	const list = (items: string[]) => items.map(item => `\`${item}\``).join(", ");
+	const since = sinceLastEdit(runs);
 	if (ci.commands.length > 0) {
-		const passed = runs.slice(lastEdit + 1).flatMap(run => passedCommand(run)?.replace(/\s+/g, " ") ?? []);
-		const missing = ci.commands.filter(command => {
-			const words = new RegExp(`(?:^|[\\s;&|('"])${command.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?=$|[\\s;&|)'"])`);
-			return !passed.some(line => words.test(line));
-		});
+		const missing = missingCommands(runs, ci.commands);
 		if (missing.length === 0) return undefined;
 		const unmapped = ci.unmapped.length > 0 ? ` No entry maps ${list(ci.unmapped)}, so also run the \`run:\` steps of its CI job.` : "";
 		return `Blocked: this push ends a Fix CI round, and of the local commands .omp/ci-local.json maps the failing checks ${list(ci.failing)} to, ${list(missing)} did not pass in this session${since}. Run each with bash and without async, fix what fails, then push again.${unmapped}`;
