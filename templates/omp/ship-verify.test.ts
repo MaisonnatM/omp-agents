@@ -37,12 +37,42 @@ const extension: {
 	batchRefusal(stage: string, batched: string[]): string | undefined;
 	ciLocal(ciLocalJson: string | undefined, failing: string[]): CiLocal;
 	pushRefusal(runs: ToolRun[], declared: string[][], ci: CiLocal): string | undefined;
+	formatChecks(ciLocalJson: string | undefined): string[];
+	formatRefusal(stage: string, runs: ToolRun[], formats: string[]): string | undefined;
 } = await import(join(import.meta.dir, "agent/extensions/ship.ts"));
-const { toolRuns, contentFingerprint, checkDir, fingerprintDir, finishedPassing, SoloCalls, declaredChecks, isCheckCommand, opensLivePr, verificationRefusal, parseBranchLog, testFirstRefusal, batchRefusal, ciLocal, pushRefusal } = extension;
+const { toolRuns, contentFingerprint, checkDir, fingerprintDir, finishedPassing, SoloCalls, declaredChecks, isCheckCommand, opensLivePr, verificationRefusal, parseBranchLog, testFirstRefusal, batchRefusal, ciLocal, pushRefusal, formatChecks, formatRefusal } = extension;
 
 const bash = (command: string, ok = true, input: Record<string, unknown> = {}): ToolRun => ({ name: "bash", input: { command, ...input }, ok });
 const edit: ToolRun = { name: "edit", input: {}, ok: true };
 const LAND = JSON.stringify({ checks: ["git diff --quiet \"$LAND_BASE\" HEAD -- CHANGELOG.md && { echo x; exit 1; } || true", "bun scripts/check-test-edits.ts", ["bun test", "bun run typecheck"]] });
+
+describe("format checks before draft_pr and ready_gate", () => {
+	// yampa's map: its CI `lint` job runs prettier, which failed #8260, #8263 and #8270 after only vitest and tsc passed locally.
+	const YAMPA = JSON.stringify({ "^lint$": ["pre-commit run --all-files", "npm run lint", "npm run format:check", "npm run typecheck"], "^run-tests$": "npm run test" });
+
+	test("finds only the mapped commands that check formatting", () => {
+		expect(formatChecks(YAMPA)).toEqual(["npm run format:check"]);
+		expect(formatChecks(JSON.stringify({ fmt: ["npx prettier --check .", "cargo fmt --check", "bun run check:format", "dprint check"], write: ["prettier --write .", "cargo fmt", "npm run format"] }))).toEqual(["npx prettier --check .", "cargo fmt --check", "bun run check:format", "dprint check"]);
+		expect(formatChecks(undefined)).toEqual([]);
+		expect(formatChecks("not json")).toEqual([]);
+	});
+
+	test("refuses a stage whose tests and typecheck passed until the format check passes after the last edit", () => {
+		const formats = formatChecks(YAMPA);
+		for (const stage of ["draft_pr", "ready_gate"]) {
+			const refusal = formatRefusal(stage, [edit, bash("cd front && npx vitest run a.test.tsx"), bash("npx tsc --noEmit -p .")], formats);
+			expect(refusal).toContain(`${stage} is not recorded`);
+			expect(refusal).toContain("`npm run format:check`");
+		}
+		expect(formatRefusal("draft_pr", [bash("cd front && npm run format:check"), edit], formats)).toContain("since the last `edit` call");
+		expect(formatRefusal("draft_pr", [edit, bash("cd front && npm run format:check", false)], formats)).toContain("`npm run format:check`");
+		expect(formatRefusal("draft_pr", [edit, bash("cd front && npm run format:check 2>&1 | tail -3")], formats)).toBeUndefined();
+	});
+
+	test("a repository that maps no format check keeps the plain check gate", () => {
+		expect(formatRefusal("draft_pr", [edit], formatChecks(JSON.stringify({ "^lint$": "npm run lint" })))).toBeUndefined();
+	});
+});
 
 describe("verified stages", () => {
 	test("refuses draft_pr and ready_gate with no passing check after the last edit", () => {
