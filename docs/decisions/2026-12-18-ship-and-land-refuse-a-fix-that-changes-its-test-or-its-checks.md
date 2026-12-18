@@ -7,6 +7,9 @@ governs:
   - templates/omp/agent/extensions/land/judges.ts
 coexists:
   - 2026-11-23-ship-refuses-unverified-stages-and-a-bug-fix-without-its-test-first
+  - 2026-11-23-ship-stages-hand-typed-outputs-forward-and-check-before-creating
+  - 2026-12-07-ship-starts-itself-plans-through-a-grill-and-an-arena-and-runs-both-reviews-at-once
+  - 2026-10-31-agents-land-on-main-through-a-land-tool
 ---
 
 # Ship and land refuse a fix that changes its test or its checks
