@@ -4,22 +4,18 @@ import { join } from "node:path";
 
 type ToolRun = { name: string; input: Record<string, unknown>; ok: boolean; fingerprint?: string };
 // Imported by path, not statically: a static import pulls the extension into `tsc`, where its `@oh-my-pi/pi-coding-agent` import does not resolve.
-const {
-	targetedChecks,
-	missingCommands,
-	targetedNote,
-	verificationRefusal,
-	declaredChecks,
-}: {
+const extension: {
 	targetedChecks(targetedJson: string | undefined, files: string[]): string[];
-	missingCommands(runs: ToolRun[], commands: string[]): string[];
-	targetedNote(targeted: string[], missing: string[]): string;
+	missingTargeted(runs: ToolRun[], targeted: string[], fingerprint?: string): string[];
+	targetedNote(targeted: string[], missing: string[], unread?: boolean): string;
 	verificationRefusal(stage: string, runs: ToolRun[], declared: string[][], fingerprint?: string, targeted?: string[]): string | undefined;
 	declaredChecks(landJson: string | undefined): string[][];
 } = await import(join(import.meta.dir, "agent/extensions/ship.ts"));
+const { targetedChecks, missingTargeted, targetedNote, verificationRefusal, declaredChecks } = extension;
 
-const bash = (command: string, ok = true): ToolRun => ({ name: "bash", input: { command }, ok });
+const bash = (command: string, ok = true, fingerprint?: string): ToolRun => ({ name: "bash", input: { command }, ok, ...(fingerprint === undefined ? {} : { fingerprint }) });
 const edit: ToolRun = { name: "edit", input: { path: "src/server/wire.ts" }, ok: true };
+const review: ToolRun = { name: "task", input: { tasks: [{ agent: "poteto-agent-codex" }] }, ok: true };
 const AGENTS_MD = ["bun run test:agent", "bun run typecheck", "bun run lint"];
 
 describe("targetedChecks", () => {
@@ -51,34 +47,54 @@ describe("omp-agents targeted checks", () => {
 	});
 });
 
-describe("observing targeted checks", () => {
-	test("a check counts only when it passed after the last edit, wrapped or with test files, and its own exit decided its line", () => {
+describe("missingTargeted", () => {
+	test("a check counts only when it ran after the last change, wrapped or with test files, and its own exit decided its line", () => {
 		const runs = [bash("bun run lint"), edit, bash("cd /x && python3 ~/.omp/agent/scripts/heavy.py bun run test:agent templates/omp/ship-targeted.test.ts"), bash("bun run typecheck | tail -3")];
-		expect(missingCommands(runs, AGENTS_MD)).toEqual(["bun run typecheck", "bun run lint"]);
-		expect(missingCommands([...runs, bash("set -o pipefail; bun run typecheck | tail -3"), bash("bun run lint", false)], AGENTS_MD)).toEqual(["bun run lint"]);
+		expect(missingTargeted(runs, AGENTS_MD)).toEqual(["bun run typecheck", "bun run lint"]);
+		expect(missingTargeted([...runs, bash("set -o pipefail; bun run typecheck | tail -3"), bash("bun run lint", false)], AGENTS_MD)).toEqual(["bun run lint"]);
+		expect(missingTargeted([edit, bash("python3 ~/.omp/agent/scripts/heavy.py 'bun run typecheck && bun run lint'")], AGENTS_MD)).toEqual(["bun run test:agent"]);
 	});
 
-	test("the note names the missing checks, says none when all passed, and is empty with nothing declared", () => {
+	test("a command named only inside another command's arguments does not count", () => {
+		expect(missingTargeted([edit, bash('git commit -m "Run bun run typecheck and bun run lint"'), bash("echo bun run lint")], AGENTS_MD)).toEqual(AGENTS_MD);
+	});
+
+	test("checks before a call that left the checkout as they saw it still count, as the verification gate allows", () => {
+		const runs = [edit, bash("bun run test:agent x.test.ts", true, "f1"), bash("bun run typecheck", true, "f1"), bash("bun run lint", true, "f1"), review];
+		expect(missingTargeted(runs, AGENTS_MD, "f1")).toEqual([]);
+		expect(missingTargeted(runs, AGENTS_MD, "f2")).toEqual(AGENTS_MD);
+		expect(missingTargeted(runs, AGENTS_MD)).toEqual(AGENTS_MD);
+		expect(missingTargeted([edit, bash("bun run typecheck"), edit, bash("bun run lint", true, "f1"), review], AGENTS_MD, "f1")).toEqual(["bun run test:agent", "bun run typecheck"]);
+	});
+});
+
+describe("targetedNote", () => {
+	test("names the missing checks, says when all passed or the branch was unreadable, and is empty with nothing declared", () => {
 		expect(targetedNote([], [])).toBe("");
-		expect(targetedNote(AGENTS_MD, [])).toContain("passed after the last edit");
+		expect(targetedNote(AGENTS_MD, [])).toContain("passed after the last change");
 		const note = targetedNote(AGENTS_MD, ["bun run lint"]);
 		expect(note).toContain("observed and not enforced");
 		expect(note).toContain("`bun run lint` did not pass");
+		expect(targetedNote([], [], true)).toContain("could not be read");
 	});
 });
 
 describe("verificationRefusal with targeted checks", () => {
-	const LAND = JSON.stringify({ checks: [["bun test --parallel=6 --timeout=20000", "bun run typecheck"]] });
-	const declared = declaredChecks(LAND);
-	const cases: ToolRun[][] = [[], [edit], [bash("bun run typecheck"), edit], [edit, bash("bun run lint")], [edit, bash("bun run lint | tail")]];
+	const declared = declaredChecks(JSON.stringify({ checks: [["bun test --parallel=6 --timeout=20000", "bun run typecheck"]] }));
+	const cases: ToolRun[][] = [[], [edit], [bash("bun run typecheck"), edit], [edit, bash("bun run lint")], [edit, bash("bun run lint | tail")], [edit, bash("./scripts/ci.sh")]];
 
-	test("keeps every verdict, and a refusal names the targeted checks instead of the full suite", () => {
-		for (const runs of cases) {
-			expect(verificationRefusal("draft_pr", runs, declared, undefined, AGENTS_MD) === undefined).toBe(verificationRefusal("draft_pr", runs, declared) === undefined);
+	test("keeps every verdict, and a refusal names the targeted checks the gate counts instead of the full suite", () => {
+		for (const targeted of [AGENTS_MD, ["./scripts/ci.sh"]]) {
+			for (const runs of cases) {
+				expect(verificationRefusal("draft_pr", runs, declared, undefined, targeted) === undefined).toBe(verificationRefusal("draft_pr", runs, declared) === undefined);
+			}
 		}
 		const refusal = verificationRefusal("draft_pr", [edit], declared, undefined, AGENTS_MD) ?? "";
 		expect(refusal).toContain("`bun run test:agent`, `bun run typecheck`, `bun run lint` from .omp/targeted-checks.json");
 		expect(refusal).not.toContain("bun test --parallel");
-		expect(verificationRefusal("draft_pr", [edit], declared)).toContain("bun test --parallel=6 --timeout=20000");
+		const unrecognized = verificationRefusal("draft_pr", [edit, bash("./scripts/ci.sh")], declared, undefined, ["./scripts/ci.sh", "bun run lint"]) ?? "";
+		expect(unrecognized).toContain("`bun run lint` from .omp/targeted-checks.json");
+		expect(unrecognized).not.toContain("ci.sh");
+		expect(verificationRefusal("draft_pr", [edit], declared, undefined, ["./scripts/ci.sh"])).toContain("bun test --parallel=6 --timeout=20000");
 	});
 });

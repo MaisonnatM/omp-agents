@@ -149,7 +149,7 @@ _Avoid_: Step, phase
 **Targeted checks**:
 The commands a repository's `.omp/targeted-checks.json` names, by path glob, for the files a change touches; a finished change shows each one passed after its last edit.
 In omp-agents they are `bun run test:agent` on the changed files' tests, `bun run typecheck`, and `bun run lint`, the same as `AGENTS.md`; the screenshot a UI change needs stays with `.omp/ui-paths`.
-_Avoid_: Full suite, land checks
+_Avoid_: Targeted tests
 
 
 **Workspace**:

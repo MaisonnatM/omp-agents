@@ -10,7 +10,7 @@ import { commands, located } from "./shell/commands";
 import { quotaExhausted } from "./github/access";
 import { GhRunner } from "./github/runner";
 import { descriptionSnapshot, editDescription } from "./github/description";
-import { baseRefs, batchRefusal, checkedCheckout, contentFingerprint, finishedPassing, fingerprintDir, formatChecks, formatRefusal, SoloCalls, ciLocal, contractSourceRefusal, declaredChecks, isCheckCommand, missingCommands, parseBranchLog, planBrief, plannedTestEdits, pushRefusal, repoRelative, scopeRefusal, TARGETED_CHECKS, targetedChecks, targetedNote, testFirstRefusal, toolRuns, VERIFIED_STAGES, verificationRefusal, withRejected } from "./ship/checks";
+import { baseRefs, batchRefusal, checkedCheckout, contentFingerprint, finishedPassing, fingerprintDir, formatChecks, formatRefusal, SoloCalls, ciLocal, contractSourceRefusal, declaredChecks, isCheckCommand, missingTargeted, parseBranchLog, planBrief, plannedTestEdits, pushRefusal, repoRelative, scopeRefusal, TARGETED_CHECKS, targetedChecks, targetedNote, testFirstRefusal, toolRuns, VERIFIED_STAGES, verificationRefusal, withRejected } from "./ship/checks";
 import { appendTrace, BUGBOT_ASK, type TraceLine, bugbotAskDue, bugbotRefusal, FIX_BUDGET, isFixWork, liveSummary, PR_QUERY, parsePr, REPLY_PUSH_REFUSAL, renderLines, report, settleFixes, type Spent, STALL_ROUNDS, startFix, statusText } from "./ship/live";
 import { authDiagnosis, checkoutReader, dotenvFiles, FAST_PATH, gateBypass, ghPr, opensLivePr, otherOwner, prSelector, publishBlocker, remoteRepositories, reviewsBefore, reviewsOf, selectorOwner } from "./ship/publish";
 import { seenOnScreen, uiFilesOf, unseenRefusal } from "./ship/screen";
@@ -600,20 +600,17 @@ export default function ship(pi: ExtensionAPI) {
 			checkout = checkedDir ?? ctx.cwd;
 			// A check run in a scratch folder, such as a consumer project for an end-to-end test, holds no branch to diff; the session's checkout does.
 			if (checkout !== ctx.cwd && !(await branchBase(checkout))) checkout = ctx.cwd;
-			let read: ReturnType<typeof branchFiles> | undefined;
-			const changed = () => (read ??= branchFiles(verified, checkout, "its changed files cannot be read"));
-			const targetedJson = checkoutReader(checkout)(TARGETED_CHECKS);
+			let branchReading: ReturnType<typeof branchFiles> | undefined;
+			const changed = () => (branchReading ??= branchFiles(verified, checkout, "its changed files cannot be read"));
+			const read = checkoutReader(checkout);
+			const targetedJson = read(TARGETED_CHECKS);
 			const files = targetedJson === undefined ? undefined : await changed();
 			const targeted = files && "files" in files ? targetedChecks(targetedJson, files.files) : [];
-			if (targetedJson !== undefined) outcome.targeted = { declared: targeted, missing: missingCommands(runs, targeted) };
-			const scope = async (contract: Contract) => {
-				const branchRead = await changed();
-				return "refusal" in branchRead ? branchRead.refusal : scopeRefusal(verified, contract, branchRead.files, branchRead.base);
-			};
+			if (files) outcome.targeted = { declared: targeted, missing: missingTargeted(runs, targeted, fingerprint), ...("refusal" in files ? { unread: true } : {}) };
 			const refusal = batchRefusal(verified, [...batchChecks.values()])
 				?? verificationRefusal(verified, runs, declared, fingerprint, targeted)
-				?? formatRefusal(verified, runs, formatChecks(checkoutReader(checkout)(".omp/ci-local.json")))
-				?? (state?.contract ? await scope(state.contract) : undefined)
+				?? formatRefusal(verified, runs, formatChecks(read(".omp/ci-local.json")))
+				?? (state?.contract ? await scopeCheck(verified, state.contract, changed) : undefined)
 				?? (verified === "draft_pr" && state?.contract ? await testOrderRefusal(state.contract, checkout) : undefined)
 				?? await unseenCheck(verified, branch, checkout, changed);
 			if (refusal) return { content: [{ type: "text" as const, text: refusal }], isError: true };
@@ -702,7 +699,7 @@ export default function ship(pi: ExtensionAPI) {
 				}
 			}
 		}
-		const observed = outcome.targeted ? targetedNote(outcome.targeted.declared, outcome.targeted.missing) : "";
+		const observed = outcome.targeted ? targetedNote(outcome.targeted.declared, outcome.targeted.missing, outcome.targeted.unread) : "";
 		return { content: [{ type: "text" as const, text: `${checked}${reused}${observed}${report(state)}${refreshFailure ? `\nGitHub status unavailable; previous status is stale: ${refreshFailure}` : ""}` }], details: { state, ...(refreshFailure ? { stale: true, error: refreshFailure } : {}) } };
 	}
 
@@ -762,6 +759,12 @@ export default function ship(pi: ExtensionAPI) {
 		const diff = await pi.exec("git", ["-c", "core.quotePath=false", "diff", "--name-only", base, "HEAD"], { cwd });
 		if (diff.code !== 0) return { refusal: `${stage} is not recorded: \`git diff --name-only ${base} HEAD\` failed, so ${purpose}: ${diff.stderr.trim()}` };
 		return { base, files: diff.stdout.split("\n").filter(Boolean) };
+	}
+
+	/** Why `stage` may not be recorded: `changed()`, the branch's files, holds files outside `contract`'s files_to_change. */
+	async function scopeCheck(stage: Stage, contract: Contract, changed: () => ReturnType<typeof branchFiles>): Promise<string | undefined> {
+		const branchRead = await changed();
+		return "refusal" in branchRead ? branchRead.refusal : scopeRefusal(stage, contract, branchRead.files, branchRead.base);
 	}
 
 	/** Why `stage` may not be recorded: `changed()`, the branch's files in `cwd`, holds files `.omp/ui-paths` matches, and `entries`, the session's branch, show no screenshot after the last edit of one. */

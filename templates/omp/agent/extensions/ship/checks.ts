@@ -214,8 +214,9 @@ export function verificationRefusal(stage: Stage, runs: ToolRun[], declared: str
 	const { check, edit } = lastCheck(runs, declared);
 	if (check && (!edit || (check.fingerprint !== undefined && check.fingerprint === fingerprint))) return undefined;
 	const since = edit ? ` since the last \`${edit.name}\` call` : "";
-	const checks = targeted.length > 0
-		? `, ${list(targeted)} from ${TARGETED_CHECKS} for the files the branch changes,`
+	const counted = targeted.filter(command => commands(command).some(words => isCheckCommand(words, declared)));
+	const checks = counted.length > 0
+		? `, ${list(counted)} from ${TARGETED_CHECKS} for the files the branch changes,`
 		: declared.length > 0 ? `, such as ${declared.map(words => `\`${words.join(" ")}\``).join(", ")} from .omp/land.json,` : "";
 	return `${stage} is not recorded: no test, typecheck, or lint command passed in this session${since}, so nothing shows the change works. Run the repository's checks${checks} in this session with bash and without async, fix what fails, then record ${stage} again and quote each check's result line in your report. ${OWN_EXIT}`;
 }
@@ -278,7 +279,7 @@ export function targetedChecks(targetedJson: string | undefined, files: string[]
 	return [...found];
 }
 
-/** The commands one `.omp/ci-local.json` value names, each trimmed with its spaces collapsed. */
+/** The commands one `.omp/ci-local.json` or `.omp/targeted-checks.json` value names, each trimmed with its spaces collapsed. */
 function mappedCommands(run: unknown): string[] {
 	return [run].flat().flatMap(command => (typeof command === "string" && /\S/.test(command) ? [command.trim().replace(/\s+/g, " ")] : []));
 }
@@ -330,7 +331,7 @@ function decidesExit(line: string, end: number): boolean {
 }
 
 /** The commands of `commands` that no foreground bash call ran with exit 0 after the last tool call that may have changed files, matched as whole words anywhere in its line where its own exit code decides the line's. */
-export function missingCommands(runs: ToolRun[], commands: string[]): string[] {
+function missingCommands(runs: ToolRun[], commands: string[]): string[] {
 	const passed = runs.slice(runs.findLastIndex(mayChangeFiles) + 1).flatMap(run => passedCommand(run)?.replace(/[ \t]+/g, " ") ?? []);
 	return commands.filter(command => {
 		const words = new RegExp(`(?:^|[\\s;&|('"])${command.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?=$|[\\s;&|)'"])`, "g");
@@ -338,11 +339,50 @@ export function missingCommands(runs: ToolRun[], commands: string[]): string[] {
 	});
 }
 
-/** What a recorded verified stage says about `targeted`, the commands `.omp/targeted-checks.json` names for the branch's files, of which `missing` did not pass after the last edit; it observes and never refuses. */
-export function targetedNote(targeted: string[], missing: string[]): string {
+/**
+ * The runs whose passing checks still speak for the checkout: those after the last call that may have changed files, and, when an earlier
+ * check's recorded fingerprint is `fingerprint`, the checkout's content now, also those from the last such call before that check up to it.
+ */
+function runsSinceChange(runs: ToolRun[], fingerprint?: string): ToolRun[] {
+	const last = runs.findLastIndex(mayChangeFiles);
+	const same = fingerprint === undefined ? -1 : runs.findLastIndex(run => run.fingerprint === fingerprint);
+	if (same === -1 || same > last) return runs.slice(last + 1);
+	const upTo = runs.slice(0, same + 1);
+	return [...upTo.slice(upTo.findLastIndex(mayChangeFiles) + 1), ...runs.slice(last + 1)];
+}
+
+/** Whether `words`, one command, starts with every word of `command`, looking through prefixes such as `time` and through `heavy.py`. */
+function runsCommand(words: string[], command: string[]): boolean {
+	const w = unprefixed(words);
+	const heavy = heavyArgs(w);
+	if (heavy) {
+		const script = heavyScript(heavy);
+		return script === undefined ? runsCommand(heavy, command) : commands(script).some(inner => runsCommand(inner, command));
+	}
+	return command.every((word, i) => w[i] === word);
+}
+
+/**
+ * The commands of `targeted` that no foreground bash call ran with exit 0 since the checkout last changed, as `runsSinceChange` reads it with `fingerprint`:
+ * a parsed command of its line must start with the command's words, with any arguments after them, and its own exit code must decide the line's.
+ */
+export function missingTargeted(runs: ToolRun[], targeted: string[], fingerprint?: string): string[] {
+	const lines = runsSinceChange(runs, fingerprint).flatMap(run => passedCommand(run) ?? []);
+	return targeted.filter(command => {
+		const want = commands(command)[0] ?? [];
+		return !lines.some(line => parse(line).some(({ words, end }) => runsCommand(program(words).words, want) && decidesExit(line, end)));
+	});
+}
+
+/**
+ * What a recorded verified stage says about `targeted`, the commands `.omp/targeted-checks.json` names for the branch's files, of which `missing`
+ * did not pass since the checkout last changed, or, when `unread`, that the branch's files could not be read; it observes and never refuses.
+ */
+export function targetedNote(targeted: string[], missing: string[], unread = false): string {
+	if (unread) return `Targeted checks, observed and not enforced: ${TARGETED_CHECKS} exists, but the branch's changed files could not be read, so none were worked out.\n`;
 	if (targeted.length === 0) return "";
-	if (missing.length === 0) return `Targeted checks: ${list(targeted)}, which ${TARGETED_CHECKS} names for the files the branch changes, passed after the last edit.\n`;
-	return `Targeted checks, observed and not enforced: of ${list(targeted)}, which ${TARGETED_CHECKS} names for the files the branch changes, ${list(missing)} did not pass in this session after the last edit.\n`;
+	if (missing.length === 0) return `Targeted checks: ${list(targeted)}, which ${TARGETED_CHECKS} names for the files the branch changes, passed after the last change.\n`;
+	return `Targeted checks, observed and not enforced: of ${list(targeted)}, which ${TARGETED_CHECKS} names for the files the branch changes, ${list(missing)} did not pass in this session after the last change.\n`;
 }
 
 /** Why `stage` may not be recorded while a command of `formats`, the format checks `formatChecks` found, did not pass after the last tool call that may have changed files, or `undefined` when each did. */
