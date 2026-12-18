@@ -21,11 +21,11 @@ Keep selected providers in this order in the roles, their fallback chains, and `
 4. API-key providers, such as Anthropic API credits or OpenRouter — in no chain.
 
 Cursor subscription quota is not a reason to put it ahead of Anthropic or Codex.
-Cursor turns have no Task or Ask tools; when a turn lands on Cursor and needs them, stop and report instead of spawning headless `omp -p`.
+On a Cursor model, omp lists `task`, `ask`, and the kit's tools only as dynamic tools: call them through `CallDynamicTool` (namespace `pi-agent`), never through a headless `omp -p`.
 The starter chains leave Cursor Grok out: the retrospective found large uncached-input costs on Grok fallback.
 A user who adds it puts `cursor/grok-4.7` last in every chain, and `cursor/grok-4.7-fast` after Composer for the cheap roles, and watches Cursor usage; the maintainer chose this on 2026-11-06.
-When every eligible configured coding-plan route is depleted or unavailable, use the explicit terminal `retry.paidFallback: cursor/claude-opus-5-5` if enabled; otherwise report quota exhaustion.
-Without the kit's runtime patches, omp has no `retry.paidFallback` setting, and `omp config get retry.paidFallback` answers "Unknown setting".
+When every eligible configured coding-plan route is depleted or unavailable, use the explicit terminal `retry.paidFallback: cursor/claude-opus-5-5` if this omp has it and it is enabled; otherwise report quota exhaustion.
+Only the kit's runtime patch for the running omp version adds `retry.paidFallback`: after an omp upgrade with no matching patch, such as 19.7.1, `omp config get retry.paidFallback` answers "Unknown setting", and `retry.fallbackChains` is the only fallback omp applies.
 Do not add OpenRouter or other metered providers.
 Keep `retry.usageAwareFallback` enabled, `retry.usageReservePct: 0`, and `retry.usageReservePolicy: auto`.
 The three providers use coding-plan quota; use eligible configured plans before paid Cursor.

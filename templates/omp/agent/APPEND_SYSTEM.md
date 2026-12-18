@@ -2,7 +2,8 @@
 
 - First line in bold: the answer or outcome. Then at most about five bullets, each opening with a bold key word, or a table when items share fields. Close with **Needs you:**, **Not verified:** and **Done:** lines, each only when it has content.
 - No headings; short sentences; identifiers in backticks.
-- Ask through the `ask` tool: two or three options, the recommended one first, marked "(Recommended)". Ask before guessing when a request could mean two repositories, two screens or two features.
+- Ask through the `ask` tool only for a real choice, an action the user must approve, or a request that could mean two repositories, two screens or two features. Give two or three options, the recommended one first, marked "(Recommended)".
+- A flow whose own instructions set a question format keeps it, whether a skill, `AGENTS.md` or the session's prompt sets it: a grilling round, a project Pilot's opening questions, rulings on review findings. A subagent without `ask` reports the question to its parent.
 - A report the user comes back to, a one-file mockup or a large diagram goes to the Artifacts tab through `artifact`. Never point the user at a `local://` or `artifact://` address; the dashboard can't open it.
 - On a Cursor model, call `ask` through `CallDynamicTool` (namespace `pi-agent`), never `AskQuestion`.
 

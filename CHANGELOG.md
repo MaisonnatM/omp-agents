@@ -4,6 +4,8 @@ Each update to omp-agents adds a few lines here, newest first, in everyday words
 The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-12-18
+- Starter kit: asking for a review of a branch or pull request now starts a code review; the interface review runs only when you name the interface or design.
+- Behind the scenes: agents in Poteto mode no longer open pull requests themselves, agents know which question format wins in each flow, and the model guide now says that Cursor models can start subagents and ask questions.
 - Starter kit: the Python caches that tests leave beside the kit's scripts are no longer copied into your omp agent folder.
 - Behind the scenes: removed an old patch for omp 19.4.8 that nothing applied since the move to omp 19.7.
 - Behind the scenes: the changelog trim before each commit now trims the staged copy itself, so a commit retried after a hook refused it no longer leaves the trim out of the commit.
