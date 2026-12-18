@@ -92,22 +92,42 @@ export function declaredChecks(landJson: string | undefined): string[][] {
 	});
 }
 
-/** Whether a command's `words` run a test, typecheck, or lint: one `declared` by the repository, a package `test` script or one named like a check, or a checker such as `tsc`; `heavy.py` and prefixes like `time` are looked through. */
-export function isCheckCommand(words: string[], declared: string[][]): boolean {
+/**
+ * `words`, one command, without its prefixes such as `time`, and each command it runs through a wrapper: `heavy.py`, `bunx` or `npx`,
+ * `bun x` or `npm exec`, and `uv run`.
+ */
+function wrappedCommands(words: string[]): string[][] {
 	const w = unprefixed(words);
 	const heavy = heavyArgs(w);
 	if (heavy) {
 		const script = heavyScript(heavy);
-		return script === undefined ? isCheckCommand(heavy, declared) : commands(script).some(inner => isCheckCommand(inner, declared));
+		return script === undefined ? wrappedCommands(heavy) : commands(script).flatMap(wrappedCommands);
 	}
+	const [run = "", sub = ""] = w;
+	const name = run.split("/").pop() ?? run;
+	if (/^(?:bunx|npx|pnpx|uvx)$/.test(name)) return [w, ...wrappedCommands(w.slice(1))];
+	if (/^(?:bun|npm|pnpm|yarn)$/.test(name) && /^(?:exec|x|dlx)$/.test(sub)) return [w, ...wrappedCommands(w.slice(2))];
+	if (name === "uv" && sub === "run") {
+		let i = 2;
+		while (i < w.length && w[i].startsWith("-")) i += UV_RUN_VALUE_OPTIONS[w[i]] ? 2 : 1;
+		return [w, ...wrappedCommands(w.slice(i))];
+	}
+	return [w];
+}
+
+/** Whether a command's `words` run a test, typecheck, or lint: one `declared` by the repository, a package `test` script or one named like a check, or a checker such as `tsc`; wrappers such as `heavy.py` and prefixes like `time` are looked through. */
+export function isCheckCommand(words: string[], declared: string[][]): boolean {
+	return wrappedCommands(words).some(w => runsCheck(w, declared));
+}
+
+/** Whether `w`, one command without prefixes or wrappers, runs a test, typecheck, or lint, as `isCheckCommand` reads it. */
+function runsCheck(w: string[], declared: string[][]): boolean {
 	if (w.length === 0) return false;
 	if (declared.some(check => check.every((word, i) => w[i] === word))) return true;
 	const [run, sub = "", script = ""] = w;
 	const name = run.split("/").pop() ?? run;
 	if (CHECK_PROGRAMS[name]) return true;
-	if (/^(?:bunx|npx|pnpx|uvx)$/.test(name)) return isCheckCommand(w.slice(1), declared);
 	if (/^(?:bun|npm|pnpm|yarn)$/.test(name)) {
-		if (/^(?:exec|x|dlx)$/.test(sub)) return isCheckCommand(w.slice(2), declared);
 		if (name === "pnpm" || name === "yarn") return sub === "test" || (sub === "run" ? CHECK_SCRIPT.test(script) : CHECK_SCRIPT.test(sub) || CHECK_PROGRAMS[sub] === true);
 		return sub === "test" || (sub === "run" && CHECK_SCRIPT.test(script));
 	}
@@ -120,11 +140,6 @@ export function isCheckCommand(words: string[], declared: string[][]): boolean {
 	if (name === "pre-commit") return sub === "run";
 	if (name === "prettier") return w.includes("--check") || w.includes("-c");
 	if (name === "terraform" || name === "tofu") return sub === "validate" || (sub === "fmt" && w.includes("-check"));
-	if (name === "uv" && sub === "run") {
-		let i = 2;
-		while (i < w.length && w[i].startsWith("-")) i += UV_RUN_VALUE_OPTIONS[w[i]] ? 2 : 1;
-		return isCheckCommand(w.slice(i), declared);
-	}
 	return false;
 }
 
@@ -340,37 +355,25 @@ function missingCommands(runs: ToolRun[], commands: string[]): string[] {
 }
 
 /**
- * The runs whose passing checks still speak for the checkout: those after the last call that may have changed files, and, when an earlier
- * check's recorded fingerprint is `fingerprint`, the checkout's content now, also those from the last such call before that check up to it.
- */
-function runsSinceChange(runs: ToolRun[], fingerprint?: string): ToolRun[] {
-	const last = runs.findLastIndex(mayChangeFiles);
-	const same = fingerprint === undefined ? -1 : runs.findLastIndex(run => run.fingerprint === fingerprint);
-	if (same === -1 || same > last) return runs.slice(last + 1);
-	const upTo = runs.slice(0, same + 1);
-	return [...upTo.slice(upTo.findLastIndex(mayChangeFiles) + 1), ...runs.slice(last + 1)];
-}
-
-/** Whether `words`, one command, starts with every word of `command`, looking through prefixes such as `time` and through `heavy.py`. */
-function runsCommand(words: string[], command: string[]): boolean {
-	const w = unprefixed(words);
-	const heavy = heavyArgs(w);
-	if (heavy) {
-		const script = heavyScript(heavy);
-		return script === undefined ? runsCommand(heavy, command) : commands(script).some(inner => runsCommand(inner, command));
-	}
-	return command.every((word, i) => w[i] === word);
-}
-
-/**
- * The commands of `targeted` that no foreground bash call ran with exit 0 since the checkout last changed, as `runsSinceChange` reads it with `fingerprint`:
- * a parsed command of its line must start with the command's words, with any arguments after them, and its own exit code must decide the line's.
+ * The commands of `targeted` that still lack a pass, read as `verificationRefusal` reads the last check: a foreground bash call that exited 0
+ * with a parsed command of its line, or one it wraps, starting with the command's words and its own exit code deciding the line's, counts when
+ * no call that may have changed files came after it, or when its recorded fingerprint is `fingerprint`, the checkout's content now.
  */
 export function missingTargeted(runs: ToolRun[], targeted: string[], fingerprint?: string): string[] {
-	const lines = runsSinceChange(runs, fingerprint).flatMap(run => passedCommand(run) ?? []);
 	return targeted.filter(command => {
 		const want = commands(command)[0] ?? [];
-		return !lines.some(line => parse(line).some(({ words, end }) => runsCommand(program(words).words, want) && decidesExit(line, end)));
+		let pass: ToolRun | undefined;
+		let changed = false;
+		for (const run of runs) {
+			const line = passedCommand(run);
+			if (mayChangeFiles(run)) {
+				changed = true;
+			} else if (line !== undefined && parse(line).some(({ words, end }) => wrappedCommands(program(words).words).some(w => want.every((word, i) => w[i] === word)) && decidesExit(line, end))) {
+				pass = run;
+				changed = false;
+			}
+		}
+		return !pass || (changed && (pass.fingerprint === undefined || pass.fingerprint !== fingerprint));
 	});
 }
 

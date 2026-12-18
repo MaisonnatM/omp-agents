@@ -34,6 +34,9 @@ const WIDGET = "omp-ship";
 const POLL_MS = 60_000;
 const TURN_REFRESH_MS = 15_000;
 
+/** The files a branch changes against its base, or why they could not be read, as the refusal a gate gives with `purpose` saying what reading them was for. */
+type BranchFiles = { base: string; files: string[] } | { refusal(purpose: string): string };
+
 /** The schema of GitHub's answer to the PR query; it keeps every field `parsePr` reads, since zod drops the rest. */
 export function prSchemaOf(z: ExtensionAPI["zod"]) {
 	const author = z.object({ __typename: z.string(), login: z.string() });
@@ -600,8 +603,8 @@ export default function ship(pi: ExtensionAPI) {
 			checkout = checkedDir ?? ctx.cwd;
 			// A check run in a scratch folder, such as a consumer project for an end-to-end test, holds no branch to diff; the session's checkout does.
 			if (checkout !== ctx.cwd && !(await branchBase(checkout))) checkout = ctx.cwd;
-			let branchReading: ReturnType<typeof branchFiles> | undefined;
-			const changed = () => (branchReading ??= branchFiles(verified, checkout, "its changed files cannot be read"));
+			let branchReading: Promise<BranchFiles> | undefined;
+			const changed = () => (branchReading ??= branchFiles(verified, checkout));
 			const read = checkoutReader(checkout);
 			const targetedJson = read(TARGETED_CHECKS);
 			const files = targetedJson === undefined ? undefined : await changed();
@@ -752,26 +755,26 @@ export default function ship(pi: ExtensionAPI) {
 		return testFirstRefusal(contract, parseBranchLog(log.stdout), base);
 	}
 
-	/** The files the branch in `cwd` changes against its base, or why `stage` is not recorded, with `purpose` saying what reading them is for. */
-	async function branchFiles(stage: Stage, cwd: string, purpose: string): Promise<{ base: string; files: string[] } | { refusal: string }> {
+	/** The files the branch in `cwd` changes against its base, or why `stage` is not recorded. */
+	async function branchFiles(stage: Stage, cwd: string): Promise<BranchFiles> {
 		const base = await branchBase(cwd);
-		if (!base) return { refusal: `${stage} is not recorded: ${cwd}, where the last check ran, has no main or master branch to diff the branch against, so ${purpose}. Fetch the default branch there, or run the checks in the PR's checkout, then record ${stage} again.` };
+		if (!base) return { refusal: purpose => `${stage} is not recorded: ${cwd}, where the last check ran, has no main or master branch to diff the branch against, so ${purpose}. Fetch the default branch there, or run the checks in the PR's checkout, then record ${stage} again.` };
 		const diff = await pi.exec("git", ["-c", "core.quotePath=false", "diff", "--name-only", base, "HEAD"], { cwd });
-		if (diff.code !== 0) return { refusal: `${stage} is not recorded: \`git diff --name-only ${base} HEAD\` failed, so ${purpose}: ${diff.stderr.trim()}` };
+		if (diff.code !== 0) return { refusal: purpose => `${stage} is not recorded: \`git diff --name-only ${base} HEAD\` failed, so ${purpose}: ${diff.stderr.trim()}` };
 		return { base, files: diff.stdout.split("\n").filter(Boolean) };
 	}
 
 	/** Why `stage` may not be recorded: `changed()`, the branch's files, holds files outside `contract`'s files_to_change. */
-	async function scopeCheck(stage: Stage, contract: Contract, changed: () => ReturnType<typeof branchFiles>): Promise<string | undefined> {
+	async function scopeCheck(stage: Stage, contract: Contract, changed: () => Promise<BranchFiles>): Promise<string | undefined> {
 		const branchRead = await changed();
-		return "refusal" in branchRead ? branchRead.refusal : scopeRefusal(stage, contract, branchRead.files, branchRead.base);
+		return "refusal" in branchRead ? branchRead.refusal("its files cannot be checked against the contract's files_to_change") : scopeRefusal(stage, contract, branchRead.files, branchRead.base);
 	}
 
 	/** Why `stage` may not be recorded: `changed()`, the branch's files in `cwd`, holds files `.omp/ui-paths` matches, and `entries`, the session's branch, show no screenshot after the last edit of one. */
-	async function unseenCheck(stage: Stage, entries: Parameters<typeof seenOnScreen>[0], cwd: string, changed: () => ReturnType<typeof branchFiles>): Promise<string | undefined> {
+	async function unseenCheck(stage: Stage, entries: Parameters<typeof seenOnScreen>[0], cwd: string, changed: () => Promise<BranchFiles>): Promise<string | undefined> {
 		const paths = checkoutReader(cwd)(REVIEWS.interface_review.pathsFile);
 		if (paths === undefined || seenOnScreen(entries, paths)) return undefined;
 		const branchRead = await changed();
-		return "refusal" in branchRead ? branchRead.refusal : unseenRefusal(`${stage} is not recorded`, uiFilesOf(paths, branchRead.files));
+		return "refusal" in branchRead ? branchRead.refusal("its UI files cannot be found") : unseenRefusal(`${stage} is not recorded`, uiFilesOf(paths, branchRead.files));
 	}
 }
