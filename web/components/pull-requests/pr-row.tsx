@@ -70,7 +70,7 @@ function MergeWhenApprovedTag({ pr }: { pr: PullRequest }) {
 	);
 }
 
-/** The row's reason, or **Merged a later commit** in its place on a pull request the dashboard merged at a commit pushed after you queued the merge, not the one you confirmed. */
+/** The row's reason, or **Later commit merged** in its place on a pull request the dashboard merged at a commit pushed after you queued the merge, not the one you confirmed. */
 function ReasonOrLaterCommit({ pr, why }: { pr: PullRequestSummary; why: string }) {
 	const { newerHeads } = useDashboardStatus();
 	if (pr.state !== "merged" || !newerHeadMergeOf(newerHeads, pr)) {
@@ -84,7 +84,7 @@ function ReasonOrLaterCommit({ pr, why }: { pr: PullRequestSummary; why: string 
 		<Tooltip content="A commit pushed after you queued the merge was merged, not the one you confirmed">
 			<span className="flex min-w-0 items-center gap-0.5 rounded-full bg-warning/10 px-1.5 text-[10px] leading-4 font-medium text-warning-foreground">
 				<IconCommits className="size-3 shrink-0" />
-				<span className="truncate">Merged a later commit</span>
+				<span className="truncate">Later commit merged</span>
 			</span>
 		</Tooltip>
 	);
