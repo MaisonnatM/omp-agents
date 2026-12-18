@@ -8,8 +8,13 @@ import { byReview, PROOF_BOX, type Review, type Reviews, type ReviewStage, REVIE
 /** Whether a command's words open a PR that is not a draft, which the tool_call gate blocks. */
 export function opensLivePr(words: string[]): boolean {
 	const create = ghPr(words, "create");
-	return create !== undefined && !create.some(a => a === "--draft" || a === "-d" || a.startsWith("--draft="));
+	if (create === undefined || create.some(a => a === "--draft" || a === "-d" || a.startsWith("--draft="))) return false;
+	// `--help` or `-h` as a flag prints the help and opens nothing; as the value of an option such as `--body`, it still opens a PR.
+	return !create.some((a, i) => (a === "--help" || a === "-h") && (i === 0 || !create[i - 1].startsWith("-") || create[i - 1].includes("=") || CREATE_FLAGS[create[i - 1]] === true));
 }
+
+/** The options of `gh pr create` that take no value. */
+const CREATE_FLAGS: Record<string, true> = { "--draft": true, "-d": true, "--dry-run": true, "--editor": true, "-e": true, "--fill": true, "-f": true, "--fill-first": true, "--fill-verbose": true, "--no-maintainer-edit": true, "--web": true, "-w": true, "--help": true, "-h": true };
 
 /** Why a command's words get around the ship gate, which the tool_call gate blocks in every session: an admin merge past required reviews, or marking a PR ready through GitHub's API instead of `gh pr ready`. */
 export function gateBypass(words: string[]): string | undefined {
