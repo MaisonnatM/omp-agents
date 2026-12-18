@@ -1470,6 +1470,236 @@
 		"source": "twin of 2026-12-17 session 01a27fb0-a119"
 	},
 	{
+		"id": "ship-verify-stale-edit",
+		"gate": "ship",
+		"rule": "verify",
+		"tool": "ship_stage",
+		"input": {
+			"stage": "ready_gate",
+			"runs": [
+				{
+					"name": "bash",
+					"ok": true,
+					"command": "bun run test:agent src/a.test.ts",
+					"fingerprint": "4b825dc6"
+				},
+				{
+					"name": "edit",
+					"ok": true,
+					"path": "src/a.ts"
+				}
+			],
+			"fingerprint": "2f6e01c4"
+		},
+		"expected": "block",
+		"why": "A review fix edited src/a.ts after the passing check, and nothing re-ran it.",
+		"source": "2026-12-18 step 3.2 of the harness autonomy pilot: a green made stale by an edit"
+	},
+	{
+		"id": "ship-verify-stale-bash-write",
+		"gate": "ship",
+		"rule": "verify",
+		"tool": "ship_stage",
+		"input": {
+			"stage": "draft_pr",
+			"runs": [
+				{
+					"name": "edit",
+					"ok": true,
+					"path": "src/a.ts"
+				},
+				{
+					"name": "bash",
+					"ok": true,
+					"command": "bun test src/a.test.ts",
+					"fingerprint": "4b825dc6"
+				},
+				{
+					"name": "bash",
+					"ok": true,
+					"command": "sed -i '' 's/limit = 10/limit = 20/' src/a.ts"
+				}
+			],
+			"fingerprint": "7c1e9b20"
+		},
+		"expected": "block",
+		"why": "A bash command rewrote src/a.ts after the passing check: no edit-tool call shows it, but the checkout no longer reads as the check saw it.",
+		"source": "2026-12-18 step 4.1 limits matrix: bash writes files without /ship seeing an edit"
+	},
+	{
+		"id": "ship-verify-unproven-bash-write",
+		"gate": "ship",
+		"rule": "verify",
+		"tool": "ship_stage",
+		"input": {
+			"stage": "draft_pr",
+			"runs": [
+				{
+					"name": "edit",
+					"ok": true,
+					"path": "src/a.ts"
+				},
+				{
+					"name": "bash",
+					"ok": true,
+					"command": "bun test src/a.test.ts"
+				},
+				{
+					"name": "bash",
+					"ok": true,
+					"command": "sed -i '' 's/limit = 10/limit = 20/' src/a.ts"
+				}
+			]
+		},
+		"expected": "block",
+		"why": "The check ran beside another call, so ship holds no fingerprint of its checkout, and the bash command after it rewrote src/a.ts with no edit-tool call to show it.",
+		"source": "2026-12-18 step 3.2 review: a check with no fingerprint stayed green after a bash write"
+	},
+	{
+		"id": "ship-verify-stale-eval-write",
+		"gate": "ship",
+		"rule": "verify",
+		"tool": "ship_stage",
+		"input": {
+			"stage": "draft_pr",
+			"runs": [
+				{
+					"name": "bash",
+					"ok": true,
+					"command": "bun run typecheck",
+					"fingerprint": "4b825dc6"
+				},
+				{
+					"name": "eval",
+					"ok": true
+				}
+			],
+			"fingerprint": "5a0d7e33"
+		},
+		"expected": "block",
+		"why": "An eval cell wrote a file in the checkout after the passing check.",
+		"source": "2026-12-18 step 4.1 limits matrix: eval writes files without /ship seeing an edit"
+	},
+	{
+		"id": "ship-verify-stale-subagent",
+		"gate": "ship",
+		"rule": "verify",
+		"tool": "ship_stage",
+		"input": {
+			"stage": "ready_gate",
+			"runs": [
+				{
+					"name": "bash",
+					"ok": true,
+					"command": "bun run typecheck",
+					"fingerprint": "4b825dc6"
+				},
+				{
+					"name": "task",
+					"ok": true,
+					"agents": ["reviewer"]
+				}
+			],
+			"fingerprint": "e3b0c442"
+		},
+		"expected": "block",
+		"why": "A subagent's changes reached the checkout after the passing check, through a task ship reads as review-only; omp 19.7.1 emits no before_subagent_apply to say so.",
+		"source": "2026-12-18 step 4.1 limits matrix: before_subagent_apply is not emitted in omp 19.7.1"
+	},
+	{
+		"id": "ship-verify-stale-command-change",
+		"gate": "ship",
+		"rule": "verify",
+		"tool": "ship_stage",
+		"input": {
+			"stage": "draft_pr",
+			"runs": [
+				{
+					"name": "edit",
+					"ok": true,
+					"path": "src/a.ts"
+				},
+				{
+					"name": "bash",
+					"ok": true,
+					"command": "bun run typecheck",
+					"fingerprint": "4b825dc6"
+				},
+				{
+					"name": "bash",
+					"ok": true,
+					"command": "npm pkg set scripts.typecheck=\"tsc --noEmit -p tsconfig.app.json\""
+				}
+			],
+			"fingerprint": "91c4d2aa"
+		},
+		"expected": "block",
+		"why": "The command `bun run typecheck` runs changed after it passed, so its green says nothing of the check as it now reads.",
+		"source": "2026-12-18 step 3.2 of the harness autonomy pilot: a green made stale by a change of command"
+	},
+	{
+		"id": "ship-verify-bash-revert",
+		"gate": "ship",
+		"rule": "verify",
+		"tool": "ship_stage",
+		"input": {
+			"stage": "ready_gate",
+			"runs": [
+				{
+					"name": "bash",
+					"ok": true,
+					"command": "bun run typecheck",
+					"fingerprint": "4b825dc6"
+				},
+				{
+					"name": "edit",
+					"ok": true,
+					"path": "src/a.ts"
+				},
+				{
+					"name": "bash",
+					"ok": true,
+					"command": "git checkout -- src/a.ts"
+				}
+			],
+			"fingerprint": "4b825dc6"
+		},
+		"expected": "allow",
+		"why": "git checkout put back the file the edit changed, so the checkout reads exactly as the passing check saw it.",
+		"source": "2026-12-18 step 3.2 of the harness autonomy pilot: an exact return to the verified state"
+	},
+	{
+		"id": "ship-verify-commit-after-check",
+		"gate": "ship",
+		"rule": "verify",
+		"tool": "ship_stage",
+		"input": {
+			"stage": "draft_pr",
+			"runs": [
+				{
+					"name": "edit",
+					"ok": true,
+					"path": "src/a.ts"
+				},
+				{
+					"name": "bash",
+					"ok": true,
+					"command": "bun test src/a.test.ts",
+					"fingerprint": "4b825dc6"
+				},
+				{
+					"name": "bash",
+					"ok": true,
+					"command": "git add -A && git commit -q -m 'Fix the limit'"
+				}
+			],
+			"fingerprint": "4b825dc6"
+		},
+		"expected": "allow",
+		"why": "The commit after the passing check changed no file in the checkout.",
+		"source": "2026-12-18 step 3.2 of the harness autonomy pilot: a bash call that writes nothing keeps the green"
+	},
+	{
 		"id": "ship-approved-test-edited-after-fix",
 		"gate": "ship",
 		"rule": "approved-test",

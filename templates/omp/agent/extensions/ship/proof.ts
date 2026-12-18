@@ -1,0 +1,180 @@
+import { lstatSync, readFileSync, readlinkSync, realpathSync } from "node:fs";
+import { relative, resolve } from "node:path";
+import type { Proof, ToolRun } from "./checks";
+
+/**
+ * Which tool calls ran alone, from their call to their result: a call made while another awaits its result, or one beside which another is
+ * made, may have read files another changed and put back before it ended, so its unchanged fingerprint shows nothing.
+ */
+export class SoloCalls {
+	#waiting = new Set<string>();
+	#alone = new Set<string>();
+
+	/** Records the call `id`, which every call still awaiting its result now overlaps. */
+	called(id: string): void {
+		this.#alone.clear();
+		if (this.#waiting.size === 0) this.#alone.add(id);
+		this.#waiting.add(id);
+	}
+
+	/** Records the result of `id`, and whether no other call overlapped it. */
+	answered(id: string): boolean {
+		this.#waiting.delete(id);
+		return this.#alone.delete(id);
+	}
+
+	/** Records the end of a prompt's run, after which no call awaits its result, even one interrupted before it returned one. */
+	ended(): void {
+		this.#waiting.clear();
+		this.#alone.clear();
+	}
+}
+
+/**
+ * The check commands called beside each tool call, so a `ship_stage` call can name the checks whose results it cannot have read. omp runs
+ * every `tool_call` hook of a batch before it runs any of its calls, and on Cursor each call's hook as the call starts, so a batch is the calls
+ * made with no result between them. `turn_end` marks no batch: on Cursor one turn runs the whole prompt.
+ */
+export class CheckBatches {
+	#batch = new Map<string, string>();
+	#batchOf = new Map<string, ReadonlyMap<string, string>>();
+	#pending = new Map<string, string>();
+	#answered = false;
+
+	/** Records the call `id` and `check`, the line of the check it runs, if it runs one. */
+	called(id: string, check?: string): void {
+		if (this.#answered) {
+			this.#batch = new Map();
+			this.#answered = false;
+		}
+		this.#batchOf.set(id, this.#batch);
+		if (check === undefined) return;
+		this.#batch.set(id, check);
+		this.#pending.set(id, check);
+	}
+
+	/** Records the result of `id`; the next call starts a new batch. */
+	answered(id: string): void {
+		this.#answered = true;
+		this.#batchOf.delete(id);
+		this.#pending.delete(id);
+	}
+
+	/** Records the end of a prompt's run, after which no call awaits its result, even one interrupted before it returned one. */
+	ended(): void {
+		this.#pending.clear();
+		this.#answered = true;
+	}
+
+	/** The checks called in the same batch as `id`, and those still awaiting their result. */
+	beside(id: string): string[] {
+		return [...new Set([...(this.#batchOf.get(id)?.values() ?? []), ...this.#pending.values()])];
+	}
+}
+
+/** The session's tool calls as they run, for `ship_stage` to weigh its checks: the calls it saw finish, the checks beside each, and each check's proof. */
+export class ProofTracker {
+	/** The tool calls this session saw finish, by tool call id, until the session's branch holds them. */
+	readonly live = new Map<string, ToolRun>();
+	/** Each passing check's proof, by tool call id, kept when its checkout read the same at the check's start and end, so a later change to that checkout voids it, and one put back leaves it standing. */
+	readonly proofs = new Map<string, Proof>();
+	/** The check commands called beside each tool call, so a `ship_stage` call sees the checks whose results it cannot have read. */
+	readonly batches = new CheckBatches();
+	/** The tool calls that ran alone: one beside a check may change files and put them back before the check ends. */
+	#solo = new SoloCalls();
+	/** The checkout each check started on and its fingerprint then, by tool call id, until its result arrives. */
+	#starts = new Map<string, Proof>();
+
+	/** Records the call `id`, and for a check, `check`, its line, and `dir`, the checkout to fingerprint, if ship can name it. */
+	async called(id: string, check?: string, dir?: string): Promise<void> {
+		this.#solo.called(id);
+		this.batches.called(id, check);
+		const fingerprint = dir && (await contentFingerprint(dir));
+		if (dir && fingerprint) this.#starts.set(id, { checkout: dir, fingerprint });
+	}
+
+	/** Records the result of the call `event` names, and a proof for a check that ran alone, ended passing, and left its checkout as it found it. */
+	async answered(event: { toolCallId: string; toolName: string; input: Record<string, unknown>; isError?: boolean; details?: unknown }): Promise<void> {
+		const alone = this.#solo.answered(event.toolCallId);
+		this.batches.answered(event.toolCallId);
+		this.live.set(event.toolCallId, { name: event.toolName, input: event.input, ok: event.isError !== true });
+		const start = this.#starts.get(event.toolCallId);
+		this.#starts.delete(event.toolCallId);
+		// A check that overlapped another tool call, whose content changed while it ran, such as one that formats files, or that still runs in the background, keeps no proof.
+		if (start && alone && finishedPassing(event) && (await contentFingerprint(start.checkout)) === start.fingerprint) this.proofs.set(event.toolCallId, start);
+	}
+
+	/** Records the end of a prompt's run, after which no call awaits its result, even one interrupted before it returned one. */
+	ended(): void {
+		this.batches.ended();
+		this.#solo.ended();
+	}
+}
+
+/** Whether a bash tool result shows its command ended and exited 0, not one omp moved to the background that still runs. */
+export function finishedPassing(event: { isError?: boolean; details?: unknown }): boolean {
+	const job = (event.details as { async?: { state?: string } } | undefined)?.async;
+	return event.isError !== true && job?.state !== "running";
+}
+
+const UTF8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
+
+/**
+ * A fingerprint of the content of `dir`'s checkout: a hash of `dir` and of every file its index tracks, ignored or not, and every untracked one
+ * not ignored, each as its kind (a file, an executable, or a symbolic link), its path, and a hash of its raw bytes, or of its target's bytes
+ * for a link, read straight from disk with no git attribute, line-ending conversion, or clean filter of any source applied. A tracked file
+ * deleted from the checkout is left out. `undefined` outside a git checkout, when a path is not valid UTF-8, when a path names a directory,
+ * such as a submodule, when a link leads anywhere but to a file of the same set, whose content it does not read, or when a file cannot be read.
+ */
+export async function contentFingerprint(dir: string): Promise<string | undefined> {
+	try {
+		return await fingerprintOf(dir);
+	} catch {
+		return undefined;
+	}
+}
+
+async function fingerprintOf(dir: string): Promise<string | undefined> {
+	// git prints paths relative to the physical directory, so a `dir` reached through a link resolves them from its real path.
+	const root = realpathSync(dir);
+	const proc = Bun.spawn(["git", "-C", root, "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", ":/"], { stdout: "pipe", stderr: "ignore", stdin: "ignore" });
+	const bytes = new Uint8Array(await new Response(proc.stdout).arrayBuffer());
+	if ((await proc.exited) !== 0) return undefined;
+	let listed: string;
+	try {
+		listed = UTF8.decode(bytes);
+	} catch {
+		return undefined;
+	}
+	const fingerprint = new Bun.CryptoHasher("sha1");
+	// Each part ends in a NUL, which no path holds, and each hash has a fixed length, so two different checkouts never feed the same bytes.
+	fingerprint.update(`${dir}\0`);
+	const paths = new Set(listed.split("\0").filter(Boolean));
+	for (const path of [...paths].sort()) {
+		const full = resolve(root, path);
+		const stat = lstatSync(full, { throwIfNoEntry: false });
+		if (!stat) continue;
+		let kind: string;
+		let content: Buffer;
+		if (stat.isSymbolicLink()) {
+			// A check reads what a link leads to, so the link counts only when that is a file the fingerprint hashes too.
+			let target: string;
+			try {
+				target = realpathSync(full);
+			} catch {
+				return undefined;
+			}
+			const inside = relative(root, target);
+			if (!paths.has(inside) || !lstatSync(target).isFile()) return undefined;
+			kind = "link";
+			content = readlinkSync(full, { encoding: "buffer" });
+		} else if (stat.isFile()) {
+			kind = stat.mode & 0o111 ? "exec" : "file";
+			content = readFileSync(full);
+		} else {
+			return undefined;
+		}
+		fingerprint.update(`${kind}\0${path}\0${new Bun.CryptoHasher("sha1").update(content).digest("hex")}\0`);
+	}
+	return fingerprint.digest("hex");
+}

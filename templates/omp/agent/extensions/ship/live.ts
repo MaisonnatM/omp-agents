@@ -269,6 +269,11 @@ export interface TraceLine {
 	defects?: string[];
 	/** For draft_pr and ready_gate in a checkout with `.omp/targeted-checks.json`: the commands it names for the branch's files, those that did not pass since the checkout last changed, and `unread` when the branch's files could not be read. */
 	targeted?: { declared: string[]; missing: string[]; unread?: true };
+	/**
+	 * For draft_pr and ready_gate: the last passing check the call weighed, by its command's first line, and when ship recorded its proof, the
+	 * checkout it read, that checkout's fingerprint then, and its fingerprint at this call, `null` when it could not be read; they differ when the proof went stale.
+	 */
+	proof?: { command: string; checkout?: string; fingerprint?: string; current?: string | null };
 	/** GitHub's checks on the PR when the call read them: pass, fail, pending, or none. */
 	checks?: PrStatus["checks"];
 	recorded: boolean;

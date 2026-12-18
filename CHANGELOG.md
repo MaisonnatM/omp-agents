@@ -10,6 +10,8 @@ The dashboard shows the same lines in Settings › What's new.
 - Behind the scenes: the rules for subagents that edit files now agree with each other, so competing attempts never share one checkout.
 - Behind the scenes: Poteto mode now names the right folder for past session transcripts.
 - Behind the scenes: a test now fails when a kit file tells agents to start a reviewer or helper the kit does not install.
+- Behind the scenes: before a draft pull request or the ready gate, ship counts a passing test only while the files read as when it ran, so a command, a subagent, or a changed test script that rewrites them after it means running the tests again, and putting the files back does not.
+- Behind the scenes: a ship session that runs all in one turn, as on Cursor, can now record a draft pull request or the ready gate after its tests pass.
 - Ship and land now refuse a fix that changes the test it was approved against after the fix, or changes the landing checks or the local CI map in the same branch as the fix. A change to those checks lands on its own branch and always gets the full review.
 - Starter kit: agents now read the UI SDK guide and this Mac's rules for servers, test runs, and long jobs only when a task needs them, so every session starts with about a quarter fewer standing instructions.
 - Starter kit: agents now screenshot a local app with a headless browser script that works in any repository, since the reading browser refuses local pages, and the design critic uses it too.

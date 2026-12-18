@@ -17,17 +17,21 @@ const readable = (file: string): boolean => {
 };
 
 type Contract = { goal: string; constraints: string[]; files_to_change: string[]; test_first: string | null; done_when: string[] };
-type ToolRun = { name: string; input: Record<string, unknown>; ok: boolean; fingerprint?: string };
+type ToolRun = { name: string; input: Record<string, unknown>; ok: boolean; checkout?: string; fingerprint?: string };
+type Proof = { checkout: string; fingerprint: string };
 type BranchCommit = { sha: string; files: string[] };
 type CiLocal = { failing: string[]; commands: string[]; unmapped: string[] };
 // Imported by path, not statically: a static import pulls the extension into `tsc`, where its `@oh-my-pi/pi-coding-agent` import does not resolve.
 const extension: {
-	toolRuns(entries: readonly { type: string; message?: object }[], fingerprints?: ReadonlyMap<string, string>): ToolRun[];
+	toolRuns(entries: readonly { type: string; message?: object }[], proofs?: ReadonlyMap<string, Proof>, live?: ReadonlyMap<string, ToolRun>): ToolRun[];
+	checkedCheckout(runs: ToolRun[], declared: string[][], cwd: string): string | undefined;
+	CheckBatches: new () => { called(id: string, check?: string): void; answered(id: string): void; ended(): void; beside(id: string): string[] };
 	contentFingerprint(dir: string): Promise<string | undefined>;
 	checkDir(input: Record<string, unknown>, declared: string[][], cwd: string): string | undefined;
 	fingerprintDir(input: Record<string, unknown>, declared: string[][], cwd: string): string | undefined;
 	finishedPassing(event: { isError?: boolean; details?: unknown }): boolean;
-	SoloCalls: new () => { called(id: string): void; answered(id: string): boolean };
+	SoloCalls: new () => { called(id: string): void; answered(id: string): boolean; ended(): void };
+	ProofTracker: new () => { live: Map<string, ToolRun>; proofs: Map<string, Proof>; called(id: string, check?: string, dir?: string): Promise<void>; answered(event: { toolCallId: string; toolName: string; input: Record<string, unknown>; isError?: boolean }): Promise<void>; ended(): void };
 	declaredChecks(landJson: string | undefined): string[][];
 	isCheckCommand(words: string[], declared: string[][]): boolean;
 	opensLivePr(words: string[]): boolean;
@@ -44,7 +48,7 @@ const extension: {
 	formatChecks(ciLocalJson: string | undefined): string[];
 	formatRefusal(stage: string, runs: ToolRun[], formats: string[]): string | undefined;
 } = await import(join(import.meta.dir, "agent/extensions/ship.ts"));
-const { toolRuns, contentFingerprint, checkDir, fingerprintDir, finishedPassing, SoloCalls, declaredChecks, isCheckCommand, opensLivePr, verificationRefusal, parseBranchLog, testFirstRefusal, testFirstCheck, proofFilesOf, proofMixRefusal, shipContract, batchRefusal, ciLocal, pushRefusal, formatChecks, formatRefusal } = extension;
+const { toolRuns, checkedCheckout, CheckBatches, contentFingerprint, checkDir, fingerprintDir, finishedPassing, SoloCalls, ProofTracker, declaredChecks, isCheckCommand, opensLivePr, verificationRefusal, parseBranchLog, testFirstRefusal, testFirstCheck, proofFilesOf, proofMixRefusal, shipContract, batchRefusal, ciLocal, pushRefusal, formatChecks, formatRefusal } = extension;
 
 const bash = (command: string, ok = true, input: Record<string, unknown> = {}): ToolRun => ({ name: "bash", input: { command, ...input }, ok });
 const edit: ToolRun = { name: "edit", input: {}, ok: true };
@@ -142,6 +146,15 @@ describe("verified stages", () => {
 	test("a call that cannot change the checkout keeps the passing check: a temp or internal-URL write, a job kill, a read-only review", () => {
 		for (const call of [run("write", { path: "/tmp/pr-body.md", content: "x" }), run("write", { path: "local://pr-body.md", content: "x" }), run("write", { path: "proc://sh-3/kill", content: "" }), run("edit", { input: "@@:open /tmp/notes.md\n@@:find\na\n@@:rep\nb" }), run("task", reviewers), { name: "task", input: reviewers, ok: false }]) {
 			expect(verificationRefusal("ready_gate", [edit, bash("bun test"), call], [])).toBeUndefined();
+		}
+	});
+
+	test("a check ship holds no fingerprint for is voided by a later bash call running more than checks, not by a check, a plain read, an eval, or a review", () => {
+		for (const call of [bash("sed -i '' 's/1/2/' a.ts"), bash("cat a.ts > b.ts"), bash("git commit -m x")]) {
+			expect(verificationRefusal("draft_pr", [edit, bash("bun test"), call], [])).toContain("a `bash` call after it may have changed files");
+		}
+		for (const call of [bash("bun run lint"), bash("bun run typecheck", false), bash("cat a.ts | grep x 2>&1"), bash("set -o pipefail; sleep 1; ls"), run("eval", { language: "py", code: "await commit.draft()" }), run("task", reviewers)]) {
+			expect(verificationRefusal("draft_pr", [edit, bash("bun test"), call], [])).toBeUndefined();
 		}
 	});
 
@@ -306,6 +319,37 @@ describe("edits that leave the checked content as it was", () => {
 		expect(solo.answered("check")).toBe(true);
 	});
 
+	test("a call interrupted before its result overlaps nothing once the prompt's run ends", () => {
+		const solo = new SoloCalls();
+		solo.called("interrupted");
+		solo.called("check");
+		expect(solo.answered("check")).toBe(false);
+		solo.ended();
+		solo.called("check");
+		expect(solo.answered("check")).toBe(true);
+	});
+
+	test("the tracker keeps a proof for a passing check that ran alone, none for one beside another call, and starts afresh after an interrupted run", async () => {
+		using repo = await checkout();
+		const tracker = new ProofTracker();
+		const result = (id: string, command = "bun test") => ({ toolCallId: id, toolName: "bash", input: { command }, isError: false });
+		await tracker.called("alone", "bun test", repo.dir);
+		await tracker.answered(result("alone"));
+		const proof = { checkout: repo.dir, fingerprint: String(repo.checked) };
+		expect(tracker.proofs.get("alone")).toEqual(proof);
+		await tracker.called("beside", "bun test", repo.dir);
+		await tracker.called("other");
+		await tracker.answered(result("beside"));
+		await tracker.answered(result("other", "ls"));
+		expect(tracker.proofs.has("beside")).toBe(false);
+		expect([...tracker.live.keys()]).toEqual(["alone", "beside", "other"]);
+		await tracker.called("interrupted");
+		tracker.ended();
+		await tracker.called("next", "bun test", repo.dir);
+		await tracker.answered(result("next"));
+		expect(tracker.proofs.get("next")).toEqual(proof);
+	});
+
 	test("a check still running in the background has not passed yet", () => {
 		expect(finishedPassing({ isError: false, details: { async: { state: "running", jobId: "j" } } })).toBe(false);
 		expect(finishedPassing({ isError: false, details: { async: { state: "completed", jobId: "j" } } })).toBe(true);
@@ -405,12 +449,40 @@ describe("edits that leave the checked content as it was", () => {
 		expect(verificationRefusal("draft_pr", [{ ...bash("bun test"), fingerprint: "t" }, edit], [], undefined)).toBeDefined();
 	});
 
-	test("session tool runs carry the fingerprint recorded for their call", () => {
+	test("a change no edit, write, or task call shows voids a proven check, and putting the files back restores it", async () => {
+		using repo = await checkout();
+		const proven: ToolRun = { ...bash("bun test"), checkout: repo.dir, fingerprint: repo.checked };
+		// eval and bash write files without an edit-tool call, and a read-only review agent's task is no edit either.
+		const unseen: ToolRun[] = [bash("sed -i '' 's/1/2/' a.ts"), { name: "eval", input: { language: "py", code: "open('a.ts', 'w').write('x')" }, ok: true }, { name: "task", input: { tasks: [{ agent: "reviewer", task: "review" }] }, ok: true }];
+		writeFileSync(join(repo.dir, "a.ts"), "export const a = 2;\n");
+		for (const call of unseen) {
+			const refusal = verificationRefusal("draft_pr", [edit, proven, call], [], await contentFingerprint(repo.dir)) ?? "";
+			expect(refusal).toContain(`\`bun test\` passed in ${repo.dir}`);
+			expect(refusal).toContain("a bash or eval command, or a subagent's changes, wrote them");
+		}
+		expect(checkedCheckout([edit, proven, unseen[0]], [], "/elsewhere")).toBe(repo.dir);
+		writeFileSync(join(repo.dir, "a.ts"), "export const a = 1;\n");
+		for (const call of unseen) expect(verificationRefusal("draft_pr", [edit, proven, call], [], await contentFingerprint(repo.dir))).toBeUndefined();
+		expect(verificationRefusal("draft_pr", [edit, proven], [], undefined)).toContain("ship cannot read that checkout again");
+	});
+
+	test("session tool runs carry the proof recorded for their call", () => {
 		const runs = toolRuns([
 			{ type: "message", message: { role: "assistant", content: [{ type: "toolCall", id: "a", name: "bash", arguments: { command: "bun test" } }] } },
 			{ type: "message", message: { role: "toolResult", toolCallId: "a", toolName: "bash", isError: false } },
-		], new Map([["a", "t"]]));
-		expect(runs).toEqual([{ name: "bash", input: { command: "bun test" }, ok: true, fingerprint: "t" }]);
+		], new Map([["a", { checkout: "/r", fingerprint: "t" }]]));
+		expect(runs).toEqual([{ name: "bash", input: { command: "bun test" }, ok: true, checkout: "/r", fingerprint: "t" }]);
+	});
+
+	test("the calls the branch does not hold yet, as during a Cursor turn, follow it in the order they finished, with their proofs", () => {
+		const branch = [
+			{ type: "message", message: { role: "assistant", content: [{ type: "toolCall", id: "a", name: "bash", arguments: { command: "bun test" } }] } },
+			{ type: "message", message: { role: "toolResult", toolCallId: "a", toolName: "bash", isError: false } },
+		];
+		const live = new Map<string, ToolRun>([["a", bash("bun test")], ["b", { name: "edit", input: { path: "a.ts" }, ok: true }], ["c", bash("bun run lint")]]);
+		const runs = toolRuns(branch, new Map([["c", { checkout: "/r", fingerprint: "t" }]]), live);
+		expect(runs).toEqual([bash("bun test"), { name: "edit", input: { path: "a.ts" }, ok: true }, { ...bash("bun run lint"), checkout: "/r", fingerprint: "t" }]);
+		expect(verificationRefusal("draft_pr", toolRuns(branch, undefined, new Map([["b", edit]])), [])).toContain("since the last `edit` call");
 	});
 });
 
@@ -418,6 +490,32 @@ describe("same batch", () => {
 	test("refuses a stage called in the same batch as a check, naming it", () => {
 		expect(batchRefusal("ready_gate", ["bun test"])).toContain("same batch as `bun test`");
 		expect(batchRefusal("draft_pr", [])).toBeUndefined();
+	});
+
+	test("a check called beside a stage counts as its batch's, before or after it in the batch and once answered, until a result ends the batch", () => {
+		const batches = new CheckBatches();
+		batches.called("check", "bun test");
+		batches.called("stage");
+		batches.called("late", "bun run lint");
+		batches.answered("check");
+		batches.answered("late");
+		expect(batches.beside("stage")).toEqual(["bun test", "bun run lint"]);
+		// One turn with no turn_end between its calls, as on Cursor: the check's result came before the next stage was called.
+		batches.answered("stage");
+		batches.called("next");
+		expect(batches.beside("next")).toEqual([]);
+	});
+
+	test("a check of an earlier batch still awaiting its result counts, until the prompt's run ends", () => {
+		const batches = new CheckBatches();
+		batches.called("check", "bun test");
+		batches.called("edit");
+		batches.answered("edit");
+		batches.called("stage");
+		expect(batches.beside("stage")).toEqual(["bun test"]);
+		batches.ended();
+		batches.called("after");
+		expect(batches.beside("after")).toEqual([]);
 	});
 });
 

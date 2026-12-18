@@ -1,6 +1,5 @@
-import { lstatSync, readFileSync, readlinkSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { relative, resolve } from "node:path";
+import { resolve } from "node:path";
 import { commands, located, parse, positionals, program, split } from "../shell/commands";
 import { type Contract, type ShipState, STATE_ENTRY, type Stage } from "./stages";
 
@@ -39,13 +38,17 @@ const UV_RUN_VALUE_OPTIONS: Record<string, true> = { "--group": true, "--only-gr
 /** Words in front of the program they run, which a check may sit behind. */
 const PREFIXES: Record<string, true> = { time: true, nice: true, nohup: true, command: true, exec: true };
 
-/** One tool call of the session, with whether its result was an error. */
-export interface ToolRun {
+/** A passing check's proof besides its command and result: the checkout it read, and that checkout's `contentFingerprint` while it ran, which stayed the same from its start to its end. */
+export interface Proof {
+	checkout: string;
+	fingerprint: string;
+}
+
+/** One tool call of the session, with whether its result was an error, and for a passing check the `Proof` recorded for it, if any. */
+export interface ToolRun extends Partial<Proof> {
 	name: string;
 	input: Record<string, unknown>;
 	ok: boolean;
-	/** For a check that exited 0: its checkout's `contentFingerprint` while it ran, when the content stayed the same from its start to its end. */
-	fingerprint?: string;
 }
 
 /** The fields of a session entry's message that `toolRuns` reads; omp's `SessionEntry` holds them. */
@@ -57,10 +60,19 @@ interface BranchMessage {
 	isError?: boolean;
 }
 
-/** The tool calls in `entries`, a session branch, in the order their results arrived, each with the fingerprint `fingerprints` holds for its tool call id. */
-export function toolRuns(entries: readonly { type: string; message?: BranchMessage }[], fingerprints?: ReadonlyMap<string, string>): ToolRun[] {
+/**
+ * The tool calls in `entries`, a session branch, in the order their results arrived, then each call of `live`, by tool call id, that the branch
+ * does not hold yet, each with the proof `proofs` holds for its id. On Cursor, omp appends a turn's tool calls and results to the session only
+ * once the turn ends, and a turn there runs the whole prompt, so only `live`, the calls this session saw finish, holds them meanwhile.
+ */
+export function toolRuns(entries: readonly { type: string; message?: BranchMessage }[], proofs?: ReadonlyMap<string, Proof>, live?: ReadonlyMap<string, ToolRun>): ToolRun[] {
 	const inputs = new Map<string, Record<string, unknown>>();
 	const runs: ToolRun[] = [];
+	const held = new Set<string>();
+	const proven = (id: string, run: ToolRun) => {
+		const proof = proofs?.get(id);
+		runs.push(proof === undefined ? run : { ...run, ...proof });
+	};
 	for (const { type, message } of entries) {
 		if (type !== "message" || !message) continue;
 		if (message.role === "assistant" && Array.isArray(message.content)) {
@@ -68,10 +80,12 @@ export function toolRuns(entries: readonly { type: string; message?: BranchMessa
 				if (block?.type === "toolCall" && typeof block.id === "string") inputs.set(block.id, block.arguments ?? {});
 			}
 		} else if (message.role === "toolResult" && message.toolName) {
-			const fingerprint = fingerprints?.get(message.toolCallId ?? "");
-			runs.push({ name: message.toolName, input: inputs.get(message.toolCallId ?? "") ?? {}, ok: message.isError !== true, ...(fingerprint === undefined ? {} : { fingerprint }) });
+			const id = message.toolCallId ?? "";
+			if (id) held.add(id);
+			proven(id, { name: message.toolName, input: inputs.get(id) ?? {}, ok: message.isError !== true });
 		}
 	}
+	for (const [id, run] of live ?? []) if (!held.has(id)) proven(id, run);
 	return runs;
 }
 
@@ -210,9 +224,28 @@ function passesCheck(line: string, declared: string[][]): boolean {
 	});
 }
 
-/** The last bash check that exited 0, where its own exit code decided its line's, and the last tool call that may have changed files after it, or in a session where no check passed. */
-function lastCheck(runs: ToolRun[], declared: string[][]): { check?: ToolRun; edit?: ToolRun } {
+/**
+ * Whether `run`, which `mayChangeFiles` does not count, may still have written files: a bash call other than one running only checks and
+ * `PLAIN` commands with no redirection to a file, such as `bun test 2>&1 | tail -5`. An eval, such as the one that commits through the
+ * commit helper after the checks, voids only a fingerprinted check, whose checkout it changed.
+ */
+function mayWriteUnseen(run: ToolRun, declared: string[][]): boolean {
+	if (run.name !== "bash") return false;
+	const command = run.input.command;
+	if (typeof command !== "string" || /[<>]/.test(command.replace(/(?<=^|\s)[12]?>&[12](?=\s|$)/g, " "))) return true;
+	return !commands(command).every(words => PLAIN.has(words[0] ?? "") || READS[words[0] ?? ""] === true || isCheckCommand(words, declared));
+}
+
+/** Commands that write no file, beside `PLAIN` ones, which a bash call may run between a check and a stage. */
+const READS: Record<string, true> = { set: true, sleep: true, ls: true, pwd: true, which: true };
+
+/**
+ * The last bash check that exited 0, where its own exit code decided its line's, the last tool call that may have changed files after it,
+ * or in a session where no check passed, and the last call after it that `mayWriteUnseen`.
+ */
+function lastCheck(runs: ToolRun[], declared: string[][]): { check?: ToolRun; edit?: ToolRun; unseen?: ToolRun } {
 	let edit: ToolRun | undefined;
+	let unseen: ToolRun | undefined;
 	let check: ToolRun | undefined;
 	for (const run of runs) {
 		const command = passedCommand(run);
@@ -221,25 +254,47 @@ function lastCheck(runs: ToolRun[], declared: string[][]): { check?: ToolRun; ed
 		} else if (command !== undefined && passesCheck(command, declared)) {
 			check = run;
 			edit = undefined;
+			unseen = undefined;
+		} else if (mayWriteUnseen(run, declared)) {
+			unseen = run;
 		}
 	}
-	return { check, edit };
+	return { check, edit, unseen };
 }
 
+/** The last bash check that exited 0 where its own exit code decided its line's, the proof `verificationRefusal` weighs, or `undefined` when none did. */
+export function lastPassingCheck(runs: ToolRun[], declared: string[][]): ToolRun | undefined {
+	return lastCheck(runs, declared).check;
+}
+
+/** The first line of a command, cut to a length a refusal or the trace can quote. */
+export const commandLine = (command: string) => command.split("\n")[0].slice(0, 120);
+
 /**
- * Why `stage` may not be recorded yet, or `undefined` when it may: a stage that claims the change works needs a bash check,
- * such as the tests or the typecheck, that exited 0 in this session after the last tool call that may have changed files,
- * or one whose recorded `fingerprint` is `fingerprint`, the checkout's content now, so the calls after it changed nothing it checked.
+ * Why `stage` may not be recorded yet, or `undefined` when it may: a stage that claims the change works needs a bash check, such as the
+ * tests or the typecheck, that exited 0 in this session. One with a recorded fingerprint counts while it is `fingerprint`, its checkout's
+ * content now, whatever ran after it, so a bash or eval command or a subagent that changed the checkout voids it and an edit put back keeps it;
+ * one without, such as a check run beside another call, counts only when no call after it may have changed files, a bash call that
+ * `mayWriteUnseen` included, since nothing shows what such a call wrote.
  */
 export function verificationRefusal(stage: Stage, runs: ToolRun[], declared: string[][], fingerprint?: string, targeted: string[] = []): string | undefined {
-	const { check, edit } = lastCheck(runs, declared);
-	if (check && (!edit || (check.fingerprint !== undefined && check.fingerprint === fingerprint))) return undefined;
-	const since = edit ? ` since the last \`${edit.name}\` call` : "";
+	const { check, edit, unseen } = lastCheck(runs, declared);
+	if (check && (check.fingerprint === undefined ? !edit && !unseen : check.fingerprint === fingerprint)) return undefined;
 	const counted = targeted.filter(command => commands(command).some(words => isCheckCommand(words, declared)));
 	const checks = counted.length > 0
 		? `, ${list(counted)} from ${TARGETED_CHECKS} for the files the branch changes,`
 		: declared.length > 0 ? `, such as ${declared.map(words => `\`${words.join(" ")}\``).join(", ")} from .omp/land.json,` : "";
-	return `${stage} is not recorded: no test, typecheck, or lint command passed in this session${since}, so nothing shows the change works. Run the repository's checks${checks} in this session with bash and without async, fix what fails, then record ${stage} again and quote each check's result line in your report. ${OWN_EXIT}`;
+	const again = `Run the repository's checks${checks}${check ? " again" : ""} in this session with bash and without async, fix what fails, then record ${stage} again and quote each check's result line in your report.`;
+	if (check && !edit && check.fingerprint === undefined && unseen) {
+		return `${stage} is not recorded: \`${commandLine(String(check.input.command))}\` passed, but ship holds no fingerprint of its checkout, as for a check run beside another tool call, and a \`${unseen.name}\` call after it may have changed files. ${again} Run each check alone in its own bash call so ship can fingerprint its checkout.`;
+	}
+	if (check && !edit) {
+		const passed = `\`${commandLine(String(check.input.command))}\` passed in ${check.checkout}`;
+		const why = fingerprint === undefined ? `ship cannot read that checkout again to show its files still read as when ${passed}` : `the files of that checkout changed since ${passed}, though no edit, write, or task call came after it: a bash or eval command, or a subagent's changes, wrote them`;
+		return `${stage} is not recorded: ${why}. ${again}`;
+	}
+	const since = edit ? ` since the last \`${edit.name}\` call` : "";
+	return `${stage} is not recorded: no test, typecheck, or lint command passed in this session${since}, so nothing shows the change works. ${again} ${OWN_EXIT}`;
 }
 
 /** The PR's failing CI checks when a Fix CI round started, the local commands a repository's `.omp/ci-local.json` maps them to, and the checks it maps to none. */
@@ -362,10 +417,12 @@ function missingCommands(runs: ToolRun[], commands: string[]): string[] {
 
 /**
  * The commands of `targeted` that still lack a pass, read as `verificationRefusal` reads the last check: a foreground bash call that exited 0
- * with a parsed command of its line, or one it wraps, starting with the command's words and its own exit code deciding the line's, counts when
- * no call that may have changed files came after it, or when its recorded fingerprint is `fingerprint`, the checkout's content now.
+ * with a parsed command of its line, or one it wraps, starting with the command's words and its own exit code deciding the line's, counts while
+ * its recorded fingerprint is `fingerprint`, the checkout's content now, or, with none recorded, when no call after it may have changed files,
+ * a bash call that `mayWriteUnseen` included.
  */
 export function missingTargeted(runs: ToolRun[], targeted: string[], fingerprint?: string): string[] {
+	const declared = targeted.map(command => commands(command)[0] ?? []);
 	return targeted.filter(command => {
 		const want = commands(command)[0] ?? [];
 		let pass: ToolRun | undefined;
@@ -377,9 +434,11 @@ export function missingTargeted(runs: ToolRun[], targeted: string[], fingerprint
 			} else if (line !== undefined && parse(line).some(({ words, end }) => wrappedCommands(program(words).words).some(w => want.every((word, i) => w[i] === word)) && decidesExit(line, end))) {
 				pass = run;
 				changed = false;
+			} else if (mayWriteUnseen(run, declared)) {
+				changed = true;
 			}
 		}
-		return !pass || (changed && (pass.fingerprint === undefined || pass.fingerprint !== fingerprint));
+		return !pass || (pass.fingerprint === undefined ? changed : pass.fingerprint !== fingerprint);
 	});
 }
 
@@ -431,12 +490,13 @@ export function batchRefusal(stage: Stage, batched: string[]): string | undefine
 }
 
 /**
- * The directory the last passing check ran in, the one `verificationRefusal` accepts, from its `cd` or its bash `cwd`, resolved from the session's `cwd`:
- * the checkout the change was verified in, which may be a worktree the session never moved into. `undefined` when no check passed, or a variable names its directory.
+ * The directory the last passing check ran in, the one `verificationRefusal` accepts: the checkout its proof recorded, or else the one its
+ * `cd` or its bash `cwd` names, resolved from the session's `cwd`; the checkout the change was verified in, which may be a worktree the session
+ * never moved into. `undefined` when no check passed, or a variable names its directory.
  */
 export function checkedCheckout(runs: ToolRun[], declared: string[][], cwd: string): string | undefined {
 	const { check } = lastCheck(runs, declared);
-	return check ? checkDir(check.input, declared, cwd) : undefined;
+	return check ? (check.checkout ?? checkDir(check.input, declared, cwd)) : undefined;
 }
 
 /**
@@ -495,96 +555,6 @@ export function fingerprintDir(input: Record<string, unknown>, declared: string[
 		else dirs.add(dir && !(heavy ?? w.slice(1)).some(word => ELSEWHERE.test(word) || DIR_OPTION.test(word) || word.startsWith("@")) ? dir : undefined);
 	}
 	return dirs.size === 1 ? [...dirs][0] : undefined;
-}
-
-/**
- * Which tool calls ran alone, from their call to their result: a call made while another awaits its result, or one beside which another is
- * made, may have read files another changed and put back before it ended, so its unchanged fingerprint shows nothing.
- */
-export class SoloCalls {
-	#waiting = new Set<string>();
-	#alone = new Set<string>();
-
-	/** Records the call `id`, which every call still awaiting its result now overlaps. */
-	called(id: string): void {
-		this.#alone.clear();
-		if (this.#waiting.size === 0) this.#alone.add(id);
-		this.#waiting.add(id);
-	}
-
-	/** Records the result of `id`, and whether no other call overlapped it. */
-	answered(id: string): boolean {
-		this.#waiting.delete(id);
-		return this.#alone.delete(id);
-	}
-}
-
-/** Whether a bash tool result shows its command ended and exited 0, not one omp moved to the background that still runs. */
-export function finishedPassing(event: { isError?: boolean; details?: unknown }): boolean {
-	const job = (event.details as { async?: { state?: string } } | undefined)?.async;
-	return event.isError !== true && job?.state !== "running";
-}
-
-const UTF8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
-
-/**
- * A fingerprint of the content of `dir`'s checkout: a hash of `dir` and of every file its index tracks, ignored or not, and every untracked one
- * not ignored, each as its kind (a file, an executable, or a symbolic link), its path, and a hash of its raw bytes, or of its target's bytes
- * for a link, read straight from disk with no git attribute, line-ending conversion, or clean filter of any source applied. A tracked file
- * deleted from the checkout is left out. `undefined` outside a git checkout, when a path is not valid UTF-8, when a path names a directory,
- * such as a submodule, when a link leads anywhere but to a file of the same set, whose content it does not read, or when a file cannot be read.
- */
-export async function contentFingerprint(dir: string): Promise<string | undefined> {
-	try {
-		return await fingerprintOf(dir);
-	} catch {
-		return undefined;
-	}
-}
-
-async function fingerprintOf(dir: string): Promise<string | undefined> {
-	// git prints paths relative to the physical directory, so a `dir` reached through a link resolves them from its real path.
-	const root = realpathSync(dir);
-	const proc = Bun.spawn(["git", "-C", root, "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", ":/"], { stdout: "pipe", stderr: "ignore", stdin: "ignore" });
-	const bytes = new Uint8Array(await new Response(proc.stdout).arrayBuffer());
-	if ((await proc.exited) !== 0) return undefined;
-	let listed: string;
-	try {
-		listed = UTF8.decode(bytes);
-	} catch {
-		return undefined;
-	}
-	const fingerprint = new Bun.CryptoHasher("sha1");
-	// Each part ends in a NUL, which no path holds, and each hash has a fixed length, so two different checkouts never feed the same bytes.
-	fingerprint.update(`${dir}\0`);
-	const paths = new Set(listed.split("\0").filter(Boolean));
-	for (const path of [...paths].sort()) {
-		const full = resolve(root, path);
-		const stat = lstatSync(full, { throwIfNoEntry: false });
-		if (!stat) continue;
-		let kind: string;
-		let content: Buffer;
-		if (stat.isSymbolicLink()) {
-			// A check reads what a link leads to, so the link counts only when that is a file the fingerprint hashes too.
-			let target: string;
-			try {
-				target = realpathSync(full);
-			} catch {
-				return undefined;
-			}
-			const inside = relative(root, target);
-			if (!paths.has(inside) || !lstatSync(target).isFile()) return undefined;
-			kind = "link";
-			content = readlinkSync(full, { encoding: "buffer" });
-		} else if (stat.isFile()) {
-			kind = stat.mode & 0o111 ? "exec" : "file";
-			content = readFileSync(full);
-		} else {
-			return undefined;
-		}
-		fingerprint.update(`${kind}\0${path}\0${new Bun.CryptoHasher("sha1").update(content).digest("hex")}\0`);
-	}
-	return fingerprint.digest("hex");
 }
 
 /** One commit of the branch with the files it changes. */

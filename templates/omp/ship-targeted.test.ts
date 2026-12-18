@@ -68,6 +68,13 @@ describe("missingTargeted", () => {
 		expect(missingTargeted([edit, bash("bun run test:agent x.test.ts", true, "f1"), review, bash("bun run typecheck", true, "f1"), bash("bun run lint", true, "f1")], AGENTS_MD, "f1")).toEqual([]);
 	});
 
+	test("a check whose checkout changed with no edit-tool call after it, as by a bash write, no longer counts, nor one with no fingerprint", () => {
+		const runs = [edit, bash("bun run test:agent x.test.ts", true, "f1"), bash("bun run typecheck"), bash("bun run lint", true, "f1"), bash("git checkout -- src/server/wire.ts")];
+		expect(missingTargeted(runs, AGENTS_MD, "f2")).toEqual(AGENTS_MD);
+		expect(missingTargeted(runs, AGENTS_MD, "f1")).toEqual(["bun run typecheck"]);
+		expect(missingTargeted([edit, bash("bun run typecheck"), bash("bun run lint | tail -3; cat x"), bash("bun run test:agent x.test.ts")], AGENTS_MD)).toEqual(["bun run lint"]);
+	});
+
 	test("a command run through a wrapper counts as the command", () => {
 		expect(missingTargeted([edit, bash("bunx tsc --noEmit"), bash("uv run --group dev pytest -q")], ["tsc --noEmit", "pytest"])).toEqual([]);
 	});
