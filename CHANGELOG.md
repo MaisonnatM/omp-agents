@@ -3,10 +3,18 @@
 Each update to omp-agents adds a few lines here, newest first, in everyday words.
 The dashboard shows the same lines in Settings › What's new.
 
+## 2026-12-18
+- A project's Pilot now checks the pull request of a step whose session ended before ticking it: it ticks the step when the pull request merged, watches it when it waits on auto-merge, and starts a fresh session only otherwise.
+- Starter kit: new worktrees made by worktree-deps.py link the main checkout's private .omp/rules folder again, so rules such as rule://front-layout resolve there. A revert on 2026-12-15 had dropped it.
+- Behind the scenes: the browse script now signs in on its own to a page of a smoke server, so agents no longer pass the dashboard or token flags there.
+- Behind the scenes: when the bash guard blocks printing the dashboard token, it now says a smoke server's page opens in the browse script with no flag.
+
 ## 2026-12-17
 - Behind the scenes: ship now reads each bot review comment's file and title, so a fix round can tell a repeated finding from a new one.
 - Behind the scenes: tested with omp 19.7.1.
 - Behind the scenes: ship no longer blocks reading the help of the command that opens a pull request, and counts Terraform validate and format checks as checks.
+- A merge that waits on GitHub's auto-merge now follows a push to its branch and merges the new head once its checks pass, instead of stopping; a stack's line then says it merged a newer head. A merge GitHub refuses because the branch is out of date now updates the branch and waits again, and stops only if that update fails.
+- The New session dialog now also says Already running when a running session in the same workspace was started with the same first line, or is titled with your prompt's first line.
 - Nightly memory dreaming now covers every repository you worked in since its last run, not only the dashboard's own, and on Mondays checks the memory of every repository you used in the last month.
 - Nightly memory dreaming now also proposes deleting memories a repository's own rules or docs already say, and proposes a change to those files when it would stop a mistake for good. A decision you state goes to a decision record, never to memory.
 - The Friday routine receipt gets its new instructions, unless you changed them yourself: one added before the Board left kept counting Board tasks that no longer exist.
@@ -193,9 +201,3 @@ The dashboard shows the same lines in Settings › What's new.
 - A suggested prompt that merges or puts a pull request live now asks for a second press when the reply says something was not verified.
 - Agents now suggest the step they advise rather than the one you most likely pick, and check what they left unverified before suggesting a merge.
 - Agents may now run one sed or perl in-place change across two or more files named in the command, such as a version bump in two package.json files; a change to a single file still goes through the edit tool.
-
-## 2026-12-13
-
-- Settings › Sync now carries your omp extensions, such as the tools agents land and ship with, to your other computers. Restart any omp session already open there to load them.
-- Settings › Sync now warns when this computer is missing the starter kit, with a button to install it. Sync carries your skills, extensions, and settings but never plugins, so without the kit poteto mode does not work on a new computer.
-- The heavy-command queue that keeps parallel builds and test runs from piling up now works on Windows too. There, only the number of slots holds a command back, since Windows reports no load or memory pressure the way macOS does.

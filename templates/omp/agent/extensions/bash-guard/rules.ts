@@ -53,7 +53,7 @@ function secretFile(path: string): ((what: string) => string) | undefined {
 	const base = name.slice(name.lastIndexOf("/") + 1);
 	if (/(?:^|\/)omp-agents\/token$/.test(name)) {
 		return what =>
-			`${what} would print the omp-agents dashboard's access token into this session. To open a dashboard page, run \`bun scripts/browse.ts <url> --dashboard\`, which signs in itself; to call its API, run \`sh ~/.omp/agent/scripts/dashboard-api.sh <path> [curl args…]\`, which sends the token in the request's header without printing it.`;
+			`${what} would print the omp-agents dashboard's access token into this session. To open a dashboard page, run \`bun scripts/browse.ts <url> --dashboard\`, which signs in itself (a smoke server's page needs no flag); to call its API, run \`sh ~/.omp/agent/scripts/dashboard-api.sh <path> [curl args…]\`, which sends the token in the request's header without printing it.`;
 	}
 	if (/^\.env(?:\..+|\*)?$/.test(base) && !TEMPLATE.test(base)) {
 		return what =>

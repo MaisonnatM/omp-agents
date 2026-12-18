@@ -19,6 +19,20 @@ describe("runningDuplicate", () => {
 		expect(runningDuplicate("Smoke check for duplicate sessions: reply ok and stop", "~/r/website", [twin])).toBe(twin);
 	});
 
+	test("finds one whose title is the prompt's first line, however short", () => {
+		const twin = host("Fix CI");
+		expect(runningDuplicate("  Fix CI\n\nThe website pull request fails on lint.", "/r/website", [twin])).toBe(twin);
+	});
+
+	test("finds one started with a prompt whose first line is the prompt's, whatever its title", () => {
+		const twin = host("Duplicate sessions smoke check", "/r/website", null, "Please reply ok and stop: a duplicate sessions check\nUse no tools.");
+		expect(runningDuplicate("please reply OK and stop: a duplicate sessions check\nThen list the files.", "/r/website", [twin])).toBe(twin);
+	});
+
+	test("ignores a short first line two prompts share", () => {
+		expect(runningDuplicate("Context:\nFix the login page.", "/r/website", [host("Login fix", "/r/website", null, "Context:\nFix the sign-up page.")])).toBeNull();
+	});
+
 	test("counts a session in a worktree of the workspace", () => {
 		const twin = host("Drive hey-api fork plan to done", "/r/hey-api-wt/plan", "/r/hey-api");
 		expect(runningDuplicate("Drive hey-api fork plan to done", "/r/hey-api", [twin])).toBe(twin);

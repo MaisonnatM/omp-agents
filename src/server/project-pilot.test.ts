@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { applyProjectChange, EMPTY_PROJECTS, type ProjectChange, type ProjectList } from "../shared/projects";
 import { type NewSessionRequest, SLEEP_CAUSES } from "../shared/sessions";
-import { makePilot, ProjectPilots, startPilot } from "./project-pilot";
+import { makePilot, ProjectPilots, pilotKickoff, startPilot } from "./project-pilot";
 
 const AT = "2026-12-05T10:00:00.000Z";
 
@@ -139,6 +139,14 @@ describe("a session of a piloted project ending", () => {
 		expect(prompts[0]?.[1]).toContain("Free again, as its session ended before it was done: step 2 Backfill (id s2).");
 		expect(list().projects[0]?.steps[1]?.sessionId).toBeUndefined();
 		expect(list().projects[0]?.pilot?.sessionId).toBe("pilot");
+	});
+
+	test("tells the Pilot to check a freed step's PR before starting a fresh session for it", () => {
+		const text = pilotKickoff(setup().list().projects[0]!, 2);
+		expect(text).toContain("`gh pr list --head <its branch> --state all`");
+		expect(text).toContain("if its PR merged, tick the step yourself");
+		expect(text).toContain("open with auto-merge on, watch it");
+		expect(text).toContain("only otherwise start a fresh session");
 	});
 
 	test("applies the changes a step session left before it ended, so a step it ticked is done, not free again", async () => {

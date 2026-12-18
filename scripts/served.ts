@@ -2,15 +2,26 @@
  * What the smoke scripts share: the token they sign in with, the sign-in of a browser context, the build the running
  * dashboard serves, and whether that build is what a local checkout holds now.
  */
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { BrowserContext } from "playwright-core";
 import { tokenFile } from "../src/paths";
 import { type Provenance, provenance, readSourceIdentity, type ServedBuild, type SourceIdentity } from "../src/served-build";
 import { pageAccess } from "../src/server/auth";
 
-/** The token a script signs in with: `given`, else the one in the token file that the server reads. */
-export const scriptToken = (given: string | undefined): string => given ?? readFileSync(tokenFile, "utf8").trim();
+/** The token a script signs in with: `given`, else the one in `file`, by default the token file that the server reads. */
+export const scriptToken = (given: string | undefined, file = tokenFile): string => given ?? readFileSync(file, "utf8").trim();
+
+/**
+ * The token file of the smoke server `scripts/smoke-server.ts --port <port>` started for `address`'s port, when one
+ * exists: `<tmp>/oa-f<port>/config/omp-agents/token`. `null` for an address with no port.
+ */
+export function smokeTokenFile(address: string, tmp = "/tmp"): string | null {
+	const port = URL.canParse(address) ? new URL(address).port : "";
+	if (!port) return null;
+	const file = join(tmp, `oa-f${port}`, "config", "omp-agents", "token");
+	return existsSync(file) ? file : null;
+}
 
 /** Signs every page of `context` in before its scripts run, as the desktop window's preload does. */
 export async function signIn(context: BrowserContext, token: string): Promise<void> {

@@ -5,8 +5,9 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { chromium } from "playwright-core";
-import { scriptToken, signIn } from "./served";
+import { scriptToken, signIn, smokeTokenFile } from "./served";
 
+// A smoke server's page signs in on its own with the token that server reads; --dashboard signs in to any other one.
 const USAGE =
 	"Usage: bun scripts/browse.ts <url> [--dashboard] [--token <token>] [--click <text>]... [--wait <text>]... [--width 1920] [--height 1080] [--timeout <seconds, default 15>] [--out <dir>]";
 
@@ -37,7 +38,8 @@ const problems: string[] = [];
 const browser = await chromium.launch();
 try {
 	const context = await browser.newContext({ viewport });
-	if (values.dashboard) await signIn(context, scriptToken(values.token));
+	const smokeToken = smokeTokenFile(address);
+	if (values.dashboard || smokeToken) await signIn(context, scriptToken(values.token, smokeToken ?? undefined));
 	const tab = await context.newPage();
 	tab.on("console", message => {
 		if (message.type() === "error" || message.type() === "warning") problems.push(`console ${message.type()}: ${message.text()}`);

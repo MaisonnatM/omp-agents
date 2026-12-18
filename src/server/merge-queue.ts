@@ -5,7 +5,9 @@
  * server that holds the owner lock steps the merges; each step reads where the pull request under way stands and takes
  * one step, so a restart picks up where the last server stopped. A merge stops at its first failure, with the reason,
  * until it is cancelled. A merge queued with **Merge when approved** first waits, following its branch, until the pull
- * request is out of draft, approved, and its checks pass; a close drops it.
+ * request is out of draft, approved, and its checks pass; a close drops it. Once the queue armed GitHub's auto-merge, a
+ * push to the branch is followed too, and merged once its checks pass; a merge GitHub refuses as out of date updates the
+ * branch and waits again.
  */
 import { ReducerFile } from "../fs";
 import { errorText } from "../json";
@@ -25,6 +27,8 @@ const STEPS_PER_LOOK = 6;
 const GATEWAY_ERROR = /\bHTTP 50[24]\b/;
 /** How long a step GitHub answered with a gateway error waits before it asks once more. */
 export const GATEWAY_RETRY_MS = 3_000;
+/** GitHub's refusal of a merge whose branch must first be updated with its base, which the read did not show as behind. */
+const OUT_OF_DATE = /\bHead branch is out of date\b/i;
 
 /** What a merge waits for while GitHub does not show a change the queue asked for yet. */
 const SETTLE_WHY: Record<SettleStep, string> = {
@@ -67,7 +71,9 @@ export type MergeStep =
 	| { kind: "merged" }
 	| { kind: "fail"; why: string }
 	| { kind: "wait"; why: string }
-	| { kind: SettleStep | "merge" | "adopt" }
+	| { kind: SettleStep | "merge" }
+	/** It takes the branch's new head; `newer` when that head was pushed after the merge was queued, not the queue's own update. */
+	| { kind: "adopt"; newer: boolean }
 	/** **Merge when approved**: it lost its approval or green checks after GitHub's auto-merge was armed, or it closed. */
 	| { kind: "disarm"; why: string }
 	| { kind: "drop" };
@@ -88,13 +94,17 @@ function askedStep(merge: QueuedMerge, pr: QueuedPullRequest, status: MergeStatu
 	if (status.state === "closed") return merge.whenApproved ? { kind: "drop" } : { kind: "fail", why: `${name} was closed.` };
 	if (merge.whenApproved) {
 		// It follows its branch, since the approval it waits for is on whatever head the branch has.
-		if (status.head !== pr.head) return { kind: "adopt" };
+		if (status.head !== pr.head) return { kind: "adopt", newer: false };
 		const why = approvalWait(status);
 		if (why) return status.autoArmed ? { kind: "disarm", why } : { kind: "wait", why };
 	}
 	// GitHub writes the queue's update of the branch later, as a merge of the base whose first parent is the head pinned before it.
 	const updated = merge.settling?.step === "update" && status.parents.length === 2 && status.parents[0] === pr.head;
-	if (status.head !== pr.head) return updated ? { kind: "adopt" } : { kind: "fail", why: `${name}'s branch moved after the merge was queued; review it and merge again.` };
+	if (status.head !== pr.head) {
+		if (updated) return { kind: "adopt", newer: false };
+		// Once GitHub's auto-merge is armed the user expects it merged whatever is pushed meanwhile, so it follows the branch and merges the new head once its checks pass.
+		return merge.auto ? { kind: "adopt", newer: true } : { kind: "fail", why: `${name}'s branch moved after the merge was queued; review it and merge again.` };
+	}
 	if (status.base !== merge.base) return { kind: "retarget" };
 	if (status.draft) return { kind: "ready" };
 	if (status.mergeState === "dirty") return { kind: "fail", why: `${name} conflicts with ${merge.base}.` };
@@ -290,6 +300,8 @@ export class MergeQueue {
 			const at = this.#deps.now();
 			const step = nextStep(merge, status, at);
 			const settling = merge.settling && !shows(merge.settling.step, merge, pr, status) ? merge.settling : null;
+			// What the queue asks GitHub for, named in the reason when GitHub refuses it.
+			let asking: string = step.kind;
 			try {
 				switch (step.kind) {
 					case "wait":
@@ -302,12 +314,23 @@ export class MergeQueue {
 						this.#landed(merge, pr, merged);
 						continue;
 					case "merge":
-						await this.#ask(() => github.merge(status.id, merge.method, pr.head));
+						try {
+							await this.#ask(() => github.merge(status.id, merge.method, pr.head));
+						} catch (error) {
+							if (!OUT_OF_DATE.test(errorText(error))) throw error;
+							// The base branch requires it up to date, which the read did not show: it updates the branch and waits again.
+							asking = "update";
+							await this.#ask(() => github.update(status.id, pr.head, "merge"));
+							if (this.#patch(id, { settling: { step: "update", at }, state: { kind: "waiting", why: SETTLE_WHY.update } })) continue;
+							return;
+						}
 						this.#landed(merge, pr, merged);
 						continue;
-					case "adopt":
-						if (!this.#patch(id, { settling, prs: [{ ...pr, head: status.head }, ...merge.prs.slice(1)] })) return;
+					case "adopt": {
+						const adopted: QueuedPullRequest = { ...pr, head: status.head, ...(step.newer || pr.newerHead ? { newerHead: true } : {}) };
+						if (!this.#patch(id, { settling, prs: [adopted, ...merge.prs.slice(1)] })) return;
 						continue;
+					}
 					case "drop":
 						this.#edit({ op: "remove", id });
 						return;
@@ -338,7 +361,7 @@ export class MergeQueue {
 				if (step.kind === "arm") await github.disarm(status.id);
 				return;
 			} catch (error) {
-				this.#patch(id, { state: { kind: "failed", why: `GitHub refused to ${step.kind} ${pullRequestName(pr)}: ${errorText(error)}` } });
+				this.#patch(id, { state: { kind: "failed", why: `GitHub refused to ${asking} ${pullRequestName(pr)}: ${errorText(error)}` } });
 				return;
 			}
 		}
@@ -359,7 +382,7 @@ export class MergeQueue {
 	#landed(merge: QueuedMerge, pr: QueuedPullRequest, merged: QueuedPullRequest[]): void {
 		const rest = merge.prs.slice(1);
 		if (rest.length === 0) this.#edit({ op: "remove", id: merge.id });
-		else this.#patch(merge.id, { prs: rest, merged: merge.merged + 1, auto: false, settling: null, state: { kind: "waiting", why: `Merged #${pr.number}` } });
+		else this.#patch(merge.id, { prs: rest, merged: merge.merged + 1, auto: false, settling: null, state: { kind: "waiting", why: pr.newerHead ? `Merged a newer head of #${pr.number}` : `Merged #${pr.number}` } });
 		merged.push(pr);
 		this.#deps.onMerged(pr);
 	}
