@@ -82,7 +82,7 @@ export function toolRuns(entries: readonly { type: string; message?: BranchMessa
 			}
 		} else if (message.role === "toolResult" && message.toolName) {
 			const id = message.toolCallId ?? "";
-			held.add(id);
+			if (id) held.add(id);
 			proven(id, { name: message.toolName, input: inputs.get(id) ?? {}, ok: message.isError !== true });
 		}
 	}
@@ -219,9 +219,28 @@ function passesCheck(line: string, declared: string[][]): boolean {
 	});
 }
 
-/** The last bash check that exited 0, where its own exit code decided its line's, and the last tool call that may have changed files after it, or in a session where no check passed. */
-function lastCheck(runs: ToolRun[], declared: string[][]): { check?: ToolRun; edit?: ToolRun } {
+/**
+ * Whether `run`, which `mayChangeFiles` does not count, may still have written files: a bash call other than one running only checks and
+ * `PLAIN` commands with no redirection to a file, such as `bun test 2>&1 | tail -5`. An eval, such as the one that commits through the
+ * commit helper after the checks, voids only a fingerprinted check, whose checkout it changed.
+ */
+function mayWriteUnseen(run: ToolRun, declared: string[][]): boolean {
+	if (run.name !== "bash") return false;
+	const command = run.input.command;
+	if (typeof command !== "string" || /[<>]/.test(command.replace(/(?<=^|\s)[12]?>&[12](?=\s|$)/g, " "))) return true;
+	return !commands(command).every(words => PLAIN.has(words[0] ?? "") || READS[words[0] ?? ""] === true || isCheckCommand(words, declared));
+}
+
+/** Commands that write no file, beside `PLAIN` ones, which a bash call may run between a check and a stage. */
+const READS: Record<string, true> = { set: true, sleep: true, ls: true, pwd: true, which: true };
+
+/**
+ * The last bash check that exited 0, where its own exit code decided its line's, the last tool call that may have changed files after it,
+ * or in a session where no check passed, and the last call after it that `mayWriteUnseen`.
+ */
+function lastCheck(runs: ToolRun[], declared: string[][]): { check?: ToolRun; edit?: ToolRun; unseen?: ToolRun } {
 	let edit: ToolRun | undefined;
+	let unseen: ToolRun | undefined;
 	let check: ToolRun | undefined;
 	for (const run of runs) {
 		const command = passedCommand(run);
@@ -230,9 +249,12 @@ function lastCheck(runs: ToolRun[], declared: string[][]): { check?: ToolRun; ed
 		} else if (command !== undefined && passesCheck(command, declared)) {
 			check = run;
 			edit = undefined;
+			unseen = undefined;
+		} else if (mayWriteUnseen(run, declared)) {
+			unseen = run;
 		}
 	}
-	return { check, edit };
+	return { check, edit, unseen };
 }
 
 /** The last bash check that exited 0 where its own exit code decided its line's, the proof `verificationRefusal` weighs, or `undefined` when none did. */
@@ -247,16 +269,20 @@ export const commandLine = (command: string) => command.split("\n")[0].slice(0, 
  * Why `stage` may not be recorded yet, or `undefined` when it may: a stage that claims the change works needs a bash check, such as the
  * tests or the typecheck, that exited 0 in this session. One with a recorded fingerprint counts while it is `fingerprint`, its checkout's
  * content now, whatever ran after it, so a bash or eval command or a subagent that changed the checkout voids it and an edit put back keeps it;
- * one without counts when no tool call that may have changed files came after it.
+ * one without, such as a check run beside another call, counts only when no call after it may have changed files, a bash call that
+ * `mayWriteUnseen` included, since nothing shows what such a call wrote.
  */
 export function verificationRefusal(stage: Stage, runs: ToolRun[], declared: string[][], fingerprint?: string, targeted: string[] = []): string | undefined {
-	const { check, edit } = lastCheck(runs, declared);
-	if (check && (check.fingerprint === undefined ? !edit : check.fingerprint === fingerprint)) return undefined;
+	const { check, edit, unseen } = lastCheck(runs, declared);
+	if (check && (check.fingerprint === undefined ? !edit && !unseen : check.fingerprint === fingerprint)) return undefined;
 	const counted = targeted.filter(command => commands(command).some(words => isCheckCommand(words, declared)));
 	const checks = counted.length > 0
 		? `, ${list(counted)} from ${TARGETED_CHECKS} for the files the branch changes,`
 		: declared.length > 0 ? `, such as ${declared.map(words => `\`${words.join(" ")}\``).join(", ")} from .omp/land.json,` : "";
 	const again = `Run the repository's checks${checks}${check ? " again" : ""} in this session with bash and without async, fix what fails, then record ${stage} again and quote each check's result line in your report.`;
+	if (check && !edit && check.fingerprint === undefined && unseen) {
+		return `${stage} is not recorded: \`${commandLine(String(check.input.command))}\` passed, but ship holds no fingerprint of its checkout, as for a check run beside another tool call, and a \`${unseen.name}\` call after it may have changed files. ${again} Run each check alone in its own bash call so ship can fingerprint its checkout.`;
+	}
 	if (check && !edit) {
 		const passed = `\`${commandLine(String(check.input.command))}\` passed in ${check.checkout}`;
 		const why = fingerprint === undefined ? `ship cannot read that checkout again to show its files still read as when ${passed}` : `the files of that checkout changed since ${passed}, though no edit, write, or task call came after it: a bash or eval command, or a subagent's changes, wrote them`;
@@ -387,9 +413,11 @@ function missingCommands(runs: ToolRun[], commands: string[]): string[] {
 /**
  * The commands of `targeted` that still lack a pass, read as `verificationRefusal` reads the last check: a foreground bash call that exited 0
  * with a parsed command of its line, or one it wraps, starting with the command's words and its own exit code deciding the line's, counts while
- * its recorded fingerprint is `fingerprint`, the checkout's content now, or, with none recorded, when no call that may have changed files came after it.
+ * its recorded fingerprint is `fingerprint`, the checkout's content now, or, with none recorded, when no call after it may have changed files,
+ * a bash call that `mayWriteUnseen` included.
  */
 export function missingTargeted(runs: ToolRun[], targeted: string[], fingerprint?: string): string[] {
+	const declared = targeted.map(command => commands(command)[0] ?? []);
 	return targeted.filter(command => {
 		const want = commands(command)[0] ?? [];
 		let pass: ToolRun | undefined;
@@ -401,6 +429,8 @@ export function missingTargeted(runs: ToolRun[], targeted: string[], fingerprint
 			} else if (line !== undefined && parse(line).some(({ words, end }) => wrappedCommands(program(words).words).some(w => want.every((word, i) => w[i] === word)) && decidesExit(line, end))) {
 				pass = run;
 				changed = false;
+			} else if (mayWriteUnseen(run, declared)) {
+				changed = true;
 			}
 		}
 		return !pass || (pass.fingerprint === undefined ? changed : pass.fingerprint !== fingerprint);
@@ -541,6 +571,12 @@ export class SoloCalls {
 	answered(id: string): boolean {
 		this.#waiting.delete(id);
 		return this.#alone.delete(id);
+	}
+
+	/** Records the end of a prompt's run, after which no call awaits its result, even one interrupted before it returned one. */
+	ended(): void {
+		this.#waiting.clear();
+		this.#alone.clear();
 	}
 }
 

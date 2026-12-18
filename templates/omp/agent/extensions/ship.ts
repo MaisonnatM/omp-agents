@@ -358,7 +358,10 @@ export default function ship(pi: ExtensionAPI) {
 		}
 		if (Date.now() - lastRefresh >= TURN_REFRESH_MS) await refresh(ctx);
 	});
-	pi.on("agent_end", async () => batches.ended());
+	pi.on("agent_end", async () => {
+		batches.ended();
+		solo.ended();
+	});
 
 	pi.on("tool_call", async (event, ctx) => {
 		solo.called(event.toolCallId);
@@ -488,7 +491,7 @@ export default function ship(pi: ExtensionAPI) {
 			"Where Cursor's app runs on the PR, ship comments `bugbot run` on a draft whose head commit Bugbot has not reviewed, once per head, ready_gate waits up to 15 minutes for Bugbot to review the PR's head commit, and ready_gate and `gh pr ready` are refused while Bugbot has not reviewed it or a thread a bot started is unresolved.",
 			`fix_ci and fix_comments run in rounds per PR, and ship reads the defects each round starts with from GitHub: the failing checks' names, or each unresolved bot thread's file and first line; after ${FIX_BUDGET} rounds, or when one defect survived ${STALL_ROUNDS} rounds in a row, the round is refused until the user approves moreRounds. fix_ci records the names of the PR's failing checks; during its round, git push is blocked until every local command the repository's .omp/ci-local.json maps those checks to exits 0 after the last edit, write, or task call, or, with no mapping, until any test, typecheck, or lint bash command does.`,
 			"Pass contract at the plan stage: implement is refused without one. Pass rejected for each approach a reviewer or the user rejects. Both show on every read and come back after a compaction or a resume.",
-			"draft_pr and ready_gate are refused until a test, typecheck, or lint bash command exits 0 in this session after the last edit, write, or task call, except that a check whose checkout ship fingerprinted counts while that checkout's files read the same as while it ran, whatever ran since, so a bash or eval command or a subagent that changed them voids it and an edit put back keeps it, until each format check the repository's .omp/ci-local.json maps (such as `prettier --check` or `npm run format:check`) exits 0 after that last call, and while the branch changes a file outside the contract's files_to_change other than a lockfile or generated file, unless a constraint names scope-change; with a contract's test_first, draft_pr is also refused until a branch commit changing only that test comes before the first commit changing code. These branch checks read the checkout that passing command ran in, from its cd or bash cwd. A call made beside a check, before its result arrived, is refused too: wait for the check's result, then record the stage. Without refusing, each also reports which commands the repository's .omp/targeted-checks.json (path globs to a command or a list, as in .omp/ci-local.json) names for the branch's files did not pass after the last edit, and the ship trace records both lists and the last passing check's command, checkout, and fingerprints.",
+			"draft_pr and ready_gate are refused until a test, typecheck, or lint bash command exits 0 in this session after the last edit, write, or task call, except that a check whose checkout ship fingerprinted counts while that checkout's files read the same as while it ran, whatever ran since, so a bash or eval command or a subagent that changed them voids it and an edit put back keeps it, while one it could not fingerprint, such as a check run beside another tool call, counts only when no bash call running more than checks came after it, until each format check the repository's .omp/ci-local.json maps (such as `prettier --check` or `npm run format:check`) exits 0 after that last call, and while the branch changes a file outside the contract's files_to_change other than a lockfile or generated file, unless a constraint names scope-change; with a contract's test_first, draft_pr is also refused until a branch commit changing only that test comes before the first commit changing code. These branch checks read the checkout that passing command ran in, from its cd or bash cwd. A call made beside a check, before its result arrived, is refused too: wait for the check's result, then record the stage. Without refusing, each also reports which commands the repository's .omp/targeted-checks.json (path globs to a command or a list, as in .omp/ci-local.json) names for the branch's files did not pass after the last edit, and the ship trace records both lists and the last passing check's command, checkout, and fingerprints.",
 			"draft_pr, ready_gate, and `gh pr ready` are also refused while the branch changes a file `.omp/ui-paths` matches and no screenshot tool call, `read` of a png, jpg, webp, or gif image, or bash run of `browse.ts` succeeded in this session after the last edit, write, or task call that named such a file; `bun scripts/browse.ts <url>` and a `read` of its screenshot lift it. Reading again an image already read before that edit counts only once a later call names its file, as one that takes it again does.",
 			"Advancing to draft_pr, interface_review, thermonuclear, ready_gate, or live is refused until the stage before it has its output, passed as output keyed by that stage; `gh pr ready` is blocked until the ready gate's output is recorded. draft_pr reuses the branch's open PR when one exists.",
 			`A PR changing at most ${FAST_PATH.lines} lines in ${FAST_PATH.files} files, none a schema, public-interface, or \`${REVIEWS.thermonuclear.pathsFile}\` file, takes the fast path: neither review is needed, and advancing past them records each as an empty verdict list marked skipped.`,
@@ -498,18 +501,17 @@ export default function ship(pi: ExtensionAPI) {
 		].join(" "),
 		parameters: toolParamsSchema,
 		execute(id, params, signal, _onUpdate, ctx) {
-			const batched = batches.beside(id);
 			// One call at a time: the session follows one PR, so parallel calls naming different PRs would each check whichever PR the last one named.
 			const call = calls.then(async () => {
 				const parsed = toolParamsSchema.safeParse(params);
 				if (!parsed.success) return { content: [{ type: "text" as const, text: `Invalid ship stage input: ${parsed.error.issues.map(issue => `${issue.path.join(".")}: ${issue.message}`).join("; ")}` }], isError: true };
 				const { stage } = parsed.data;
-				if (!stage) return stageCall(parsed.data, ctx, { recorded: false }, batched, signal);
+				if (!stage) return stageCall(parsed.data, ctx, { recorded: false }, id, signal);
 				const usage = ctx.sessionManager.getUsageStatistics();
 				const since = usageMark ?? { tokens: 0, cost: 0 };
 				usageMark = { tokens: usage.totalTokens, cost: usage.cost };
 				const outcome: Outcome = { recorded: false };
-				const result = await stageCall(parsed.data, ctx, outcome, batched, signal);
+				const result = await stageCall(parsed.data, ctx, outcome, id, signal);
 				const reviews = state?.prStatus?.reviews;
 				appendTrace({
 					ts: new Date().toISOString(),
@@ -552,8 +554,8 @@ export default function ship(pi: ExtensionAPI) {
 		return waited;
 	}
 
-	/** One `ship_stage` call, with `batched`, the checks called beside it, recording into `outcome` whether it recorded the stage it named, which fix round it started, and the proof it weighed. */
-	async function stageCall(params: ToolParams, ctx: ExtensionContext, outcome: Outcome, batched: string[], signal?: AbortSignal): Promise<ToolResult> {
+	/** One `ship_stage` call, with `id`, its tool call id, recording into `outcome` whether it recorded the stage it named, which fix round it started, and the proof it weighed. */
+	async function stageCall(params: ToolParams, ctx: ExtensionContext, outcome: Outcome, id: string, signal?: AbortSignal): Promise<ToolResult> {
 		const { stage, issue, note, moreRounds, contract, rejected, output, posted, stop, autopilot } = params;
 		const opened = output?.draft_pr && prOfUrl(output.draft_pr.url);
 		// A draft PR's output names the PR, so the call need not name it again.
@@ -625,7 +627,7 @@ export default function ship(pi: ExtensionAPI) {
 			const files = targetedJson === undefined ? undefined : await changed();
 			const targeted = files && "files" in files ? targetedChecks(targetedJson, files.files) : [];
 			if (files) outcome.targeted = { declared: targeted, missing: missingTargeted(runs, targeted, fingerprint), ...("refusal" in files ? { unread: true } : {}) };
-			const refusal = batchRefusal(verified, batched)
+			const refusal = batchRefusal(verified, batches.beside(id))
 				?? verificationRefusal(verified, runs, declared, fingerprint, targeted)
 				?? formatRefusal(verified, runs, formatChecks(read(".omp/ci-local.json")))
 				?? (state?.contract ? await scopeCheck(verified, state.contract, changed) : undefined)

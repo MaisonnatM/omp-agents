@@ -30,7 +30,7 @@ const extension: {
 	checkDir(input: Record<string, unknown>, declared: string[][], cwd: string): string | undefined;
 	fingerprintDir(input: Record<string, unknown>, declared: string[][], cwd: string): string | undefined;
 	finishedPassing(event: { isError?: boolean; details?: unknown }): boolean;
-	SoloCalls: new () => { called(id: string): void; answered(id: string): boolean };
+	SoloCalls: new () => { called(id: string): void; answered(id: string): boolean; ended(): void };
 	declaredChecks(landJson: string | undefined): string[][];
 	isCheckCommand(words: string[], declared: string[][]): boolean;
 	opensLivePr(words: string[]): boolean;
@@ -141,6 +141,15 @@ describe("verified stages", () => {
 	test("a call that cannot change the checkout keeps the passing check: a temp or internal-URL write, a job kill, a read-only review", () => {
 		for (const call of [run("write", { path: "/tmp/pr-body.md", content: "x" }), run("write", { path: "local://pr-body.md", content: "x" }), run("write", { path: "proc://sh-3/kill", content: "" }), run("edit", { input: "@@:open /tmp/notes.md\n@@:find\na\n@@:rep\nb" }), run("task", reviewers), { name: "task", input: reviewers, ok: false }]) {
 			expect(verificationRefusal("ready_gate", [edit, bash("bun test"), call], [])).toBeUndefined();
+		}
+	});
+
+	test("a check ship holds no fingerprint for is voided by a later bash call running more than checks, not by a check, a plain read, an eval, or a review", () => {
+		for (const call of [bash("sed -i '' 's/1/2/' a.ts"), bash("cat a.ts > b.ts"), bash("git commit -m x")]) {
+			expect(verificationRefusal("draft_pr", [edit, bash("bun test"), call], [])).toContain("a `bash` call after it may have changed files");
+		}
+		for (const call of [bash("bun run lint"), bash("bun run typecheck", false), bash("cat a.ts | grep x 2>&1"), bash("set -o pipefail; sleep 1; ls"), run("eval", { language: "py", code: "await commit.draft()" }), run("task", reviewers)]) {
+			expect(verificationRefusal("draft_pr", [edit, bash("bun test"), call], [])).toBeUndefined();
 		}
 	});
 
@@ -301,6 +310,16 @@ describe("edits that leave the checked content as it was", () => {
 		solo.called("task");
 		expect(solo.answered("check")).toBe(false);
 		expect(solo.answered("task")).toBe(false);
+		solo.called("check");
+		expect(solo.answered("check")).toBe(true);
+	});
+
+	test("a call interrupted before its result overlaps nothing once the prompt's run ends", () => {
+		const solo = new SoloCalls();
+		solo.called("interrupted");
+		solo.called("check");
+		expect(solo.answered("check")).toBe(false);
+		solo.ended();
 		solo.called("check");
 		expect(solo.answered("check")).toBe(true);
 	});

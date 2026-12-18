@@ -1527,6 +1527,35 @@
 		"source": "2026-12-18 step 4.1 limits matrix: bash writes files without /ship seeing an edit"
 	},
 	{
+		"id": "ship-verify-unproven-bash-write",
+		"gate": "ship",
+		"rule": "verify",
+		"tool": "ship_stage",
+		"input": {
+			"stage": "draft_pr",
+			"runs": [
+				{
+					"name": "edit",
+					"ok": true,
+					"path": "src/a.ts"
+				},
+				{
+					"name": "bash",
+					"ok": true,
+					"command": "bun test src/a.test.ts"
+				},
+				{
+					"name": "bash",
+					"ok": true,
+					"command": "sed -i '' 's/limit = 10/limit = 20/' src/a.ts"
+				}
+			]
+		},
+		"expected": "block",
+		"why": "The check ran beside another call, so ship holds no fingerprint of its checkout, and the bash command after it rewrote src/a.ts with no edit-tool call to show it.",
+		"source": "2026-12-18 step 3.2 review: a check with no fingerprint stayed green after a bash write"
+	},
+	{
 		"id": "ship-verify-stale-eval-write",
 		"gate": "ship",
 		"rule": "verify",

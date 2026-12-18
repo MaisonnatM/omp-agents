@@ -6,7 +6,7 @@ const FLOOR: Record<string, number> = { "bash-guard": 24, "untrusted-reader": 14
 
 test("each gate keeps its accuracy on the labeled past calls", async () => {
 	const cases = await loadCases();
-	expect(cases).toHaveLength(93);
+	expect(cases).toHaveLength(94);
 	expect(new Set(cases.map(c => c.id)).size).toBe(cases.length);
 	const { scores, mismatches } = evaluate(cases);
 	for (const s of scores) {
