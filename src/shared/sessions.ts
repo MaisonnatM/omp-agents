@@ -440,6 +440,10 @@ export type TextField = "line" | "lines" | "secret";
  */
 export type UserRequest = {
 	id: string;
+	/** The call waiting for this approval, distinct from the request id used to reply. */
+	toolCallId?: string;
+	/** The enclosing eval or bash call, when approval is for a call dispatched inside it. */
+	parentToolCallId?: string;
 	title: string;
 	/** When omp stops waiting and takes its default, in ms since the epoch; `null` when it waits for good. */
 	deadline: number | null;

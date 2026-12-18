@@ -151,7 +151,7 @@ const alive = (pid: number): boolean => {
 };
 
 describe("session keeper", () => {
-	const CONFIRM = { method: "confirm", title: "Go on?" };
+	const CONFIRM = { method: "confirm", title: "Go on?", toolCallId: "call-2", parentToolCallId: "call-1" };
 	const ASK = { method: "ask", questions: [{ id: "ready", question: "Mark it ready?", options: [{ label: "Mark ready" }, { label: "Keep as draft" }] }] };
 	test.each([["confirm", CONFIRM], ["ask", ASK]])("omp outlives the server that started it, and the next server attaches to it with its %s question still open", async (_method, question) => {
 		const dir = scratch();

@@ -802,21 +802,28 @@ describe("DashboardSession start", () => {
 
 describe("DashboardSession reattach", () => {
 	/** A session a previous server started, whose omp a test plays through `client` and ends through `exit`. */
-	function keptOmp(client: FakeClient) {
+	function keptOmp(client: FakeClient, question: Record<string, unknown> = { method: "confirm", title: "Deploy?", message: "" }) {
 		const exit = Promise.withResolvers<"detach" | "exit">();
 		const hungUp: string[] = [];
-		const child: RpcChild = { client, pid: 4343, exited: exit.promise, write: () => {}, meta: { startedAt: 1_700_000_000_000, cwd: "/tmp/kept" }, detach: () => { hungUp.push("detach"); exit.resolve("detach"); } };
+		const child: RpcChild = { client, pid: 4343, exited: exit.promise, write: frame => client.writes.push(frame), meta: { startedAt: 1_700_000_000_000, cwd: "/tmp/kept" }, detach: () => { hungUp.push("detach"); exit.resolve("detach"); } };
 		spyOn(rpc, "attachRpc").mockImplementation(async (_instanceId, onFrame) => {
 			// The keeper hands the new server the question omp still waits on.
-			onFrame({ type: "extension_ui_request", id: "q1", method: "confirm", title: "Deploy?", message: "" });
+			onFrame({ type: "extension_ui_request", id: "q1", ...question });
 			return child;
 		});
 		return { exit, hungUp };
 	}
 
-	test("a session attached mid-turn works on with its question, subagents, start time, and its project's tools", async () => {
+	test("a session attached mid-turn keeps its approval's call ids, subagents, start time, and its project's tools", async () => {
 		const client = new FakeClient();
-		keptOmp(client);
+		keptOmp(client, {
+			method: "select",
+			title: "Allow tool: gh",
+			options: ["Allow once", "Deny"],
+			approval: true,
+			toolCallId: "call-gh",
+			parentToolCallId: "call-eval",
+		});
 		client.getState = async () => ({ ...STATE, sessionId: "kept-1", isStreaming: true });
 		client.getSubagents = async () => [{ id: "a1", agent: "explore", status: "running", description: "Read the docs" }];
 		const tool = { name: "project_status", label: "Status", description: "", parameters: {}, loadMode: "essential" as const, execute: async () => "" };
@@ -827,10 +834,11 @@ describe("DashboardSession reattach", () => {
 		expect(client.calls).toContain("tools project_status");
 		const row = session.row();
 		expect([row.instanceId, row.pid, row.startedAt, row.cwd, row.status]).toEqual(["inst-kept", 4343, 1_700_000_000_000, "/tmp/kept", "needs-input"]);
-		expect(row.requests.map(request => request.title)).toEqual(["Deploy?"]);
+		expect(row.requests).toMatchObject([{ id: "q1", title: "Allow tool: gh", toolCallId: "call-gh", parentToolCallId: "call-eval" }]);
 		expect(row.agents).toMatchObject([{ id: "a1", kind: "explore", status: "running", activity: "Read the docs" }]);
 
-		session.answer("q1", { kind: "confirm", confirmed: true });
+		session.answer(row.requests[0]!.id, { kind: "value", value: "Deny" });
+		expect(client.writes.at(-1)).toEqual({ type: "extension_ui_response", id: "q1", value: "Deny" });
 		expect(session.status).toBe("working");
 		client.fire({ type: "agent_end", messages: [] });
 		await settle();

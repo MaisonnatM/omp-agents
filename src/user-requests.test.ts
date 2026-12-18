@@ -36,7 +36,7 @@ describe("parseRpcRequest", () => {
 				checked: [],
 			},
 		});
-		expect(parseRpcRequest(frame("confirm", { title: "Deploy?", message: "To staging" }), NOW)).toEqual({
+		expect(parseRpcRequest(frame("confirm", { title: "Deploy?", message: "To staging" }), NOW)).toStrictEqual({
 			kind: "add",
 			request: { id: "r1", title: "Deploy?", deadline: null, kind: "confirm", message: "To staging" },
 		});
@@ -55,6 +55,20 @@ describe("parseRpcRequest", () => {
 		expect(parseRpcRequest(frame("cancel", { targetId: "r0" }), NOW)).toEqual({ kind: "cancel", id: "r0" });
 		expect(parseRpcRequest(frame("notify", { message: "hi" }), NOW)).toBeNull();
 		expect(parseRpcRequest(frame("select", { title: "Pick", options: [1, 2] }), NOW)).toBeNull();
+	});
+
+	test("keeps a confirmation's tool call and enclosing call separate from its reply id", () => {
+		const frame = { type: "extension_ui_request", id: "r1", method: "confirm", title: "Deploy?", message: "To staging", toolCallId: "call-2" };
+		const request: UserRequest = { id: "r1", kind: "confirm", title: "Deploy?", message: "To staging", deadline: null, toolCallId: "call-2" };
+		expect(parseRpcRequest({ ...frame, parentToolCallId: "call-1" }, NOW)).toStrictEqual({
+			kind: "add",
+			request: { ...request, parentToolCallId: "call-1" },
+		});
+		expect(parseRpcRequest(frame, NOW)).toStrictEqual({ kind: "add", request });
+		expect(parseRpcRequest({ ...frame, toolCallId: 2, parentToolCallId: null }, NOW)).toStrictEqual({
+			kind: "add",
+			request: { id: "r1", kind: "confirm", title: "Deploy?", message: "To staging", deadline: null },
+		});
 	});
 
 	test("reads an ask multi-select step as checkbox rows, its checked rows, and its trailing actions", () => {

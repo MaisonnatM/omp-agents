@@ -31,6 +31,7 @@ The dashboard shows the same lines in Settings › What's new.
 - Behind the scenes: when the bash guard blocks printing the dashboard token, it now says a smoke server's page opens in the browse script with no flag.
 - Behind the scenes: when a landing fails on an error thrown between tests, the report now names that error and its test file.
 - Behind the scenes: a check of the agents' instructions no longer fails when it runs after the ship tests, so landing a change stops failing for no reason.
+- Behind the scenes: the dashboard remembers which tool call an approval is for, even after a restart.
 
 ## 2026-12-17
 - Behind the scenes: ship now reads each bot review comment's file and title, so a fix round can tell a repeated finding from a new one.

@@ -187,36 +187,38 @@ export function parseRpcRequest(frame: Record<string, unknown>, now: number): Rp
 		return target === undefined ? null : { kind: "cancel", id: target };
 	}
 	const deadline = typeof frame.timeout === "number" && frame.timeout > 0 ? now + frame.timeout : null;
+	const toolCallId = str(frame.toolCallId);
+	const parentToolCallId = str(frame.parentToolCallId);
+	const base = { id, deadline, ...(toolCallId !== undefined && { toolCallId }), ...(parentToolCallId !== undefined && { parentToolCallId }) };
 	if (frame.method === "ask") {
 		const questions = parseAskQuestions(frame.questions);
-		return questions && { kind: "add", request: { id, title: questions[0]!.question, deadline, kind: "ask", questions } };
+		return questions && { kind: "add", request: { ...base, title: questions[0]!.question, kind: "ask", questions } };
 	}
 	if (frame.method === "form") {
 		const html = str(frame.html);
 		if (html === undefined) return null;
 		const form = htmlForm.parseHtmlForm(html);
 		const questions = formQuestions(form);
-		return { kind: "add", request: { id, title: questions[0]!.question.split("\n", 1)[0]!, deadline, kind: "ask", questions }, form };
+		return { kind: "add", request: { ...base, title: questions[0]!.question.split("\n", 1)[0]!, kind: "ask", questions }, form };
 	}
 	const title = str(frame.title);
 	if (title === undefined) return null;
-	const base = { id, title, deadline };
 	switch (frame.method) {
 		case "select": {
 			const options = parseOptions(frame.options, frame.optionDetails);
-			return options ? { kind: "add", request: { ...base, kind: "select", options, ...checkboxesOf(frame, options) } } : null;
+			return options ? { kind: "add", request: { ...base, title, kind: "select", options, ...checkboxesOf(frame, options) } } : null;
 		}
 		case "confirm":
-			return { kind: "add", request: { ...base, kind: "confirm", message: str(frame.message) ?? "" } };
+			return { kind: "add", request: { ...base, title, kind: "confirm", message: str(frame.message) ?? "" } };
 		case "input":
 			return {
 				kind: "add",
-				request: { ...base, kind: "text", field: frame.secret === true ? "secret" : "line", placeholder: str(frame.placeholder) ?? null, prefill: "" },
+				request: { ...base, title, kind: "text", field: frame.secret === true ? "secret" : "line", placeholder: str(frame.placeholder) ?? null, prefill: "" },
 			};
 		case "editor":
 			return {
 				kind: "add",
-				request: { ...base, kind: "text", field: "lines", placeholder: null, prefill: str(frame.prefill) ?? "" },
+				request: { ...base, title, kind: "text", field: "lines", placeholder: null, prefill: str(frame.prefill) ?? "" },
 			};
 		default:
 			return null;
