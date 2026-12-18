@@ -49,6 +49,8 @@ export interface ToolRun extends Partial<Proof> {
 	name: string;
 	input: Record<string, unknown>;
 	ok: boolean;
+	/** For a check: it ran beside another tool call, so ship kept no proof for it. */
+	beside?: true;
 }
 
 /** The fields of a session entry's message that `toolRuns` reads; omp's `SessionEntry` holds them. */
@@ -65,13 +67,14 @@ interface BranchMessage {
  * does not hold yet, each with the proof `proofs` holds for its id. On Cursor, omp appends a turn's tool calls and results to the session only
  * once the turn ends, and a turn there runs the whole prompt, so only `live`, the calls this session saw finish, holds them meanwhile.
  */
-export function toolRuns(entries: readonly { type: string; message?: BranchMessage }[], proofs?: ReadonlyMap<string, Proof>, live?: ReadonlyMap<string, ToolRun>): ToolRun[] {
+export function toolRuns(entries: readonly { type: string; message?: BranchMessage }[], proofs?: ReadonlyMap<string, Proof>, live?: ReadonlyMap<string, ToolRun>, beside?: ReadonlySet<string>): ToolRun[] {
 	const inputs = new Map<string, Record<string, unknown>>();
 	const runs: ToolRun[] = [];
 	const held = new Set<string>();
 	const proven = (id: string, run: ToolRun) => {
 		const proof = proofs?.get(id);
-		runs.push(proof === undefined ? run : { ...run, ...proof });
+		const marked = beside?.has(id) ? { ...run, beside: true as const } : run;
+		runs.push(proof === undefined ? marked : { ...marked, ...proof });
 	};
 	for (const { type, message } of entries) {
 		if (type !== "message" || !message) continue;
@@ -225,15 +228,16 @@ function passesCheck(line: string, declared: string[][]): boolean {
 }
 
 /**
- * Whether `run`, which `mayChangeFiles` does not count, may still have written files: a bash call other than one running only checks and
- * `PLAIN` commands with no redirection to a file, such as `bun test 2>&1 | tail -5`. An eval, such as the one that commits through the
- * commit helper after the checks, voids only a fingerprinted check, whose checkout it changed.
+ * Whether `run`, which `mayChangeFiles` does not count, may still have written files: a bash call other than one running only checks,
+ * `PLAIN` commands, and commands of `quiet`, such as the format checks `.omp/ci-local.json` maps, with no redirection to a file, such as
+ * `bun test 2>&1 | tail -5` or `npm run format:check | tail -3`. An eval, such as the one that commits through the commit helper after the
+ * checks, voids only a fingerprinted check, whose checkout it changed.
  */
-function mayWriteUnseen(run: ToolRun, declared: string[][]): boolean {
+function mayWriteUnseen(run: ToolRun, declared: string[][], quiet: string[][] = []): boolean {
 	if (run.name !== "bash") return false;
 	const command = run.input.command;
 	if (typeof command !== "string" || /[<>]/.test(command.replace(/(?<=^|\s)[12]?>&[12](?=\s|$)/g, " "))) return true;
-	return !commands(command).every(words => PLAIN.has(words[0] ?? "") || READS[words[0] ?? ""] === true || isCheckCommand(words, declared));
+	return !commands(command).every(words => PLAIN.has(words[0] ?? "") || READS[words[0] ?? ""] === true || isCheckCommand(words, declared) || isCheckCommand(words, quiet));
 }
 
 /** Commands that write no file, beside `PLAIN` ones, which a bash call may run between a check and a stage. */
@@ -241,9 +245,11 @@ const READS: Record<string, true> = { set: true, sleep: true, ls: true, pwd: tru
 
 /**
  * The last bash check that exited 0, where its own exit code decided its line's, the last tool call that may have changed files after it,
- * or in a session where no check passed, and the last call after it that `mayWriteUnseen`.
+ * or in a session where no check passed, and the last call after it that `mayWriteUnseen`, a run of `formats` aside.
  */
-function lastCheck(runs: ToolRun[], declared: string[][]): { check?: ToolRun; edit?: ToolRun; unseen?: ToolRun } {
+function lastCheck(runs: ToolRun[], declared: string[][], formats: string[] = []): { check?: ToolRun; edit?: ToolRun; unseen?: ToolRun } {
+	// Each format check's words, which `mayWriteUnseen` counts as writing no file.
+	const quiet = formats.flatMap(format => commands(format).slice(0, 1));
 	let edit: ToolRun | undefined;
 	let unseen: ToolRun | undefined;
 	let check: ToolRun | undefined;
@@ -255,7 +261,7 @@ function lastCheck(runs: ToolRun[], declared: string[][]): { check?: ToolRun; ed
 			check = run;
 			edit = undefined;
 			unseen = undefined;
-		} else if (mayWriteUnseen(run, declared)) {
+		} else if (mayWriteUnseen(run, declared, quiet)) {
 			unseen = run;
 		}
 	}
@@ -275,10 +281,10 @@ export const commandLine = (command: string) => command.split("\n")[0].slice(0, 
  * tests or the typecheck, that exited 0 in this session. One with a recorded fingerprint counts while it is `fingerprint`, its checkout's
  * content now, whatever ran after it, so a bash or eval command or a subagent that changed the checkout voids it and an edit put back keeps it;
  * one without, such as a check run beside another call, counts only when no call after it may have changed files, a bash call that
- * `mayWriteUnseen` included, since nothing shows what such a call wrote.
+ * `mayWriteUnseen` included, since nothing shows what such a call wrote; a run of `formats`, the format checks `.omp/ci-local.json` maps, writes none.
  */
-export function verificationRefusal(stage: Stage, runs: ToolRun[], declared: string[][], fingerprint?: string, targeted: string[] = []): string | undefined {
-	const { check, edit, unseen } = lastCheck(runs, declared);
+export function verificationRefusal(stage: Stage, runs: ToolRun[], declared: string[][], fingerprint?: string, targeted: string[] = [], formats: string[] = []): string | undefined {
+	const { check, edit, unseen } = lastCheck(runs, declared, formats);
 	if (check && (check.fingerprint === undefined ? !edit && !unseen : check.fingerprint === fingerprint)) return undefined;
 	const counted = targeted.filter(command => commands(command).some(words => isCheckCommand(words, declared)));
 	const checks = counted.length > 0
@@ -286,7 +292,10 @@ export function verificationRefusal(stage: Stage, runs: ToolRun[], declared: str
 		: declared.length > 0 ? `, such as ${declared.map(words => `\`${words.join(" ")}\``).join(", ")} from .omp/land.json,` : "";
 	const again = `Run the repository's checks${checks}${check ? " again" : ""} in this session with bash and without async, fix what fails, then record ${stage} again and quote each check's result line in your report.`;
 	if (check && !edit && check.fingerprint === undefined && unseen) {
-		return `${stage} is not recorded: \`${commandLine(String(check.input.command))}\` passed, but ship holds no fingerprint of its checkout, as for a check run beside another tool call, and a \`${unseen.name}\` call after it may have changed files. ${again} Run each check alone in its own bash call so ship can fingerprint its checkout.`;
+		const passed = `\`${commandLine(String(check.input.command))}\` passed`;
+		if (check.beside) return `${stage} is not recorded: ${passed} beside another tool call, so ship holds no fingerprint of its checkout, and a \`${unseen.name}\` call after it may have changed files. ${again} Run each check alone in its own bash call so ship can fingerprint its checkout.`;
+		const cancelled = typeof unseen.input.command === "string" ? `the bash call \`${commandLine(unseen.input.command)}\`` : `a \`${unseen.name}\` call`;
+		return `${stage} is not recorded: ${passed}, but ship could not fingerprint its checkout, so ${cancelled} after it cancelled that pass: it runs more than checks and may have changed files. ${again}`;
 	}
 	if (check && !edit) {
 		const passed = `\`${commandLine(String(check.input.command))}\` passed in ${check.checkout}`;

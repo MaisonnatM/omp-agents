@@ -2150,5 +2150,65 @@
 		"expected": "allow",
 		"why": "The changelog check names CHANGELOG.md, which it reads but does not run.",
 		"source": "2026-12-18 plan review of autonomy pilot 4.2"
+	},
+	{
+		"id": "ship-verify-format-check-after-tests",
+		"gate": "ship",
+		"rule": "verify",
+		"tool": "ship_stage",
+		"input": {
+			"stage": "draft_pr",
+			"runs": [
+				{
+					"name": "edit",
+					"ok": true,
+					"path": "front/components/agent-config-form/widgets/ToolsWidget/use-tool-inputs.ts"
+				},
+				{
+					"name": "bash",
+					"ok": true,
+					"command": "cd front && npx vitest run __tests__/components/agent-config-form/widgets/ToolsWidget/"
+				},
+				{
+					"name": "bash",
+					"ok": true,
+					"command": "cd front && npm run format:check 2>&1 | tail -3"
+				}
+			],
+			"ciLocal": "{\"^lint$\":[\"pre-commit run --all-files\",\"npm run lint\",\"npm run format:check\",\"npm run typecheck\"]}"
+		},
+		"expected": "allow",
+		"why": "The format check ship asks for writes no source file, so the tests before it still count.",
+		"source": "2026-12-18 session 01a2894c-2881"
+	},
+	{
+		"id": "ship-verify-format-write-after-tests",
+		"gate": "ship",
+		"rule": "verify",
+		"tool": "ship_stage",
+		"input": {
+			"stage": "draft_pr",
+			"runs": [
+				{
+					"name": "edit",
+					"ok": true,
+					"path": "front/components/agent-config-form/widgets/ToolsWidget/use-tool-inputs.ts"
+				},
+				{
+					"name": "bash",
+					"ok": true,
+					"command": "cd front && npx vitest run __tests__/components/agent-config-form/widgets/ToolsWidget/"
+				},
+				{
+					"name": "bash",
+					"ok": true,
+					"command": "cd front && npx prettier --write ."
+				}
+			],
+			"ciLocal": "{\"^lint$\":[\"pre-commit run --all-files\",\"npm run lint\",\"npm run format:check\",\"npm run typecheck\"]}"
+		},
+		"expected": "block",
+		"why": "A formatter that writes files can change what the tests saw.",
+		"source": "twin of 2026-12-18 session 01a2894c-2881"
 	}
 ]
