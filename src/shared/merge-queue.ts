@@ -22,8 +22,23 @@ export interface NewerHeadMerge extends PullRequest {
 	at: number;
 }
 
-/** Where a queued merge stands: waiting on GitHub, or stopped with the reason. */
-export type QueuedMergeState = { kind: "waiting"; why: string } | { kind: "failed"; why: string };
+/** A commit pushed to a branch, as a stopped merge lists it. */
+export interface BranchCommit {
+	sha: string;
+	/** The first line of its message. */
+	subject: string;
+}
+
+/** Where the branch of a manual merge moved after the merge was queued, which **Merge new head** merges. */
+export interface MovedHead {
+	/** The head commit the branch moved to. */
+	head: string;
+	/** The commits that head adds over the one queued, oldest first; `null` when GitHub could not list them. */
+	commits: BranchCommit[] | null;
+}
+
+/** Where a queued merge stands: waiting on GitHub, or stopped with the reason, and where its branch moved when a push stopped it. */
+export type QueuedMergeState = { kind: "waiting"; why: string } | { kind: "failed"; why: string; moved?: MovedHead };
 
 /** The changes the queue asks GitHub for that a read can show only later. */
 export const SETTLE_STEPS = ["retarget", "ready", "update", "arm"] as const;
@@ -66,7 +81,9 @@ export type MergeQueueChange =
 			/** **Merge when approved**: one pull request, merged once it is approved and its checks pass; a close drops it. */
 			whenApproved?: boolean;
 	  }
-	| { op: "cancel"; id: string };
+	| { op: "cancel"; id: string }
+	/** **Merge new head**: a merge stopped because its branch moved goes on with the head the branch moved to, its method unchanged. */
+	| { op: "merge-new-head"; id: string };
 
 /** The answer to `PUT /api/merge-queue`: the queued merges after the change, and the pull requests it merged on the way, which leave the list. */
 export interface MergeQueueAnswer {
@@ -93,7 +110,10 @@ export const isQueuedMerge: Guard<QueuedMerge> = fields<QueuedMerge>({
 	merged: isNumber,
 	auto: (value): value is boolean => typeof value === "boolean",
 	settling: nullable(fields<Settling>({ step: oneOf(SETTLE_STEPS), at: isNumber })),
-	state: tagged<QueuedMergeState, "kind">("kind", { waiting: { why: isString }, failed: { why: isString } }),
+	state: tagged<QueuedMergeState, "kind">("kind", {
+		waiting: { why: isString },
+		failed: { why: isString, moved: optional(fields<MovedHead>({ head: isString, commits: nullable(arrayOf(fields<BranchCommit>({ sha: isString, subject: isString }))) })) },
+	}),
 	whenApproved: optional((value): value is true => value === true),
 });
 

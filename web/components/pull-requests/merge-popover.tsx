@@ -2,14 +2,15 @@ import { IconLayersTwo, IconMerged } from "central-icons";
 import type { ReactElement } from "react";
 import { Radio, RadioGroup, RadioIndicator } from "@ui-sdk/react/radio";
 import { mergesNow, type PullRequest, type PullRequestDetail, pullRequestName, type StackedPullRequest } from "../../../src/shared/github";
-import type { QueuedMerge } from "../../../src/shared/merge-queue";
+import { shortCommit } from "../../../src/shared/dashboard-update";
+import type { MovedHead, QueuedMerge } from "../../../src/shared/merge-queue";
 import { MERGE_METHOD_LABELS, type MergeMethod } from "../../../src/shared/source-control";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Tooltip } from "@/components/ui/tooltip";
 import { useRead } from "../../reads";
 import type { Action } from "../../use-action";
-import { useMergeController } from "./use-merge-controller";
+import { useMergeController, useMergeNewHead } from "./use-merge-controller";
 
 /** What a merge of `pr` needs, read from GitHub only while its confirmation is `open`, for a place that holds no details of it. */
 export const useMergeTarget = (pr: PullRequest, open: boolean) =>
@@ -43,17 +44,45 @@ export function queuedMergeText(merge: QueuedMerge): string {
 	}
 }
 
-/** A queued merge's line and its **Cancel**, or **Dismiss** once it stopped. */
+/** A queued merge's line and its **Cancel**, or **Dismiss** once it stopped; a merge a push stopped also lists the new commits, with **Merge new head**. */
 export function QueuedMergeNote({ merge, cancel }: { merge: QueuedMerge; cancel: Action<[]> }) {
+	const moved = merge.state.kind === "failed" ? merge.state.moved : undefined;
 	return (
-		<div className="flex items-start gap-2 text-[13px]">
-			<p role={merge.state.kind === "failed" ? "alert" : "status"} className={merge.state.kind === "failed" ? "flex-1 text-destructive-foreground" : "flex-1 text-muted-foreground"}>
-				{queuedMergeText(merge)}
-			</p>
-			<Button variant="ghost" size="compact" loading={cancel.pending} onClick={() => cancel.run()}>
-				{merge.state.kind === "failed" ? "Dismiss" : "Cancel"}
-			</Button>
+		<div className="space-y-2 text-[13px]">
+			<div className="flex items-start gap-2">
+				<p role={merge.state.kind === "failed" ? "alert" : "status"} className={merge.state.kind === "failed" ? "flex-1 text-destructive-foreground" : "flex-1 text-muted-foreground"}>
+					{queuedMergeText(merge)}
+				</p>
+				<Button variant="ghost" size="compact" loading={cancel.pending} onClick={() => cancel.run()}>
+					{merge.state.kind === "failed" ? "Dismiss" : "Cancel"}
+				</Button>
+			</div>
+			{moved && <MovedHeadNote merge={merge} moved={moved} />}
 		</div>
+	);
+}
+
+/** The commits a push added to a stopped merge's branch, and **Merge new head**, which merges the head they end on with the same method. */
+function MovedHeadNote({ merge, moved }: { merge: QueuedMerge; moved: MovedHead }) {
+	const mergeNewHead = useMergeNewHead(merge);
+	return (
+		<>
+			{moved.commits === null ? (
+				<p className="text-muted-foreground">GitHub could not list the new commits; review them on GitHub.</p>
+			) : (
+				<ul aria-label="New commits" className="max-h-40 space-y-1 overflow-y-auto">
+					{moved.commits.map(commit => (
+						<li key={commit.sha} className="flex min-w-0 gap-2">
+							<code className="shrink-0 text-muted-foreground">{shortCommit(commit.sha)}</code>
+							<span className="truncate">{commit.subject}</span>
+						</li>
+					))}
+				</ul>
+			)}
+			<Button variant="secondary" size="compact" leadingIcon={IconMerged} loading={mergeNewHead.pending} onClick={() => mergeNewHead.run()}>
+				Merge new head
+			</Button>
+		</>
 	);
 }
 

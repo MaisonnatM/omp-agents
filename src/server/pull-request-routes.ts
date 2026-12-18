@@ -141,12 +141,12 @@ export function pullRequestRoutes({ get, media, write }: RouteKit, env: PullRequ
 		return file ? Response.json(file) : fail(404, `${prKey(pr)} changes no file ${path}`);
 	});
 
-	/** `PUT /api/merge-queue`: `MergeQueueChange`, a merge of one pull request or a stack, made at once when GitHub allows it and later otherwise, or its cancel; answers a `MergeQueueAnswer`. */
+	/** `PUT /api/merge-queue`: `MergeQueueChange`, a merge of one pull request or a stack, made at once when GitHub allows it and later otherwise, its cancel, or **Merge new head** of one a push stopped; answers a `MergeQueueAnswer`. */
 	const mergeQueue = write(
 		(body) =>
 			checked(
 				parseMergeQueueChange(body),
-				`Expected { op: add, method, prs } with 1 to ${MAX_QUEUED_STACK} pull requests, each with a head commit or null, or { op: cancel, id }`,
+				`Expected { op: add, method, prs } with 1 to ${MAX_QUEUED_STACK} pull requests, each with a head commit or null, { op: cancel, id }, or { op: merge-new-head, id }`,
 			),
 		env.changeMergeQueue,
 		(err) => fail(409, errorText(err)),

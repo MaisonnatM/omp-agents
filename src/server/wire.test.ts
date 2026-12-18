@@ -612,6 +612,8 @@ describe("parseMergeQueueChange", () => {
 		const add = { op: "add" as const, method: "squash" as const, prs: [{ ...pr, head: "a".repeat(40) }, { ...pr, number: 13, head: null }] };
 		expect(parseMergeQueueChange(add)?.ok).toEqual(add);
 		expect(parseMergeQueueChange({ op: "cancel", id: "m1" })?.ok).toEqual({ op: "cancel", id: "m1" });
+		expect(parseMergeQueueChange({ op: "merge-new-head", id: "m1" })?.ok).toEqual({ op: "merge-new-head", id: "m1" });
+		expect(parseMergeQueueChange({ op: "merge-new-head", id: "" })).toBeNull();
 	});
 
 	test("rejects an unknown merge method, a head that is not a commit, no pull request, too tall a stack, and a cancel without an id", () => {
