@@ -1,6 +1,6 @@
 ---
 name: model-routing
-description: Use when configuring model roles, reasoning levels, or fallback chains, when a provider's quota runs out, or at the start of a long session.
+description: Use when configuring model roles, reasoning levels, or fallback chains, or when a provider's quota runs out.
 ---
 
 # Model routing

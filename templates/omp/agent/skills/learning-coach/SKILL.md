@@ -1,6 +1,6 @@
 ---
 name: learning-coach
-description: Coach the user through one of their learning tracks with the `learning` tool. Use when a session opens with « Séance du jour », when the user asks to learn, practice, or be tested on a track, or when they want a new track.
+description: Coach the user through one of their learning tracks with the `learning` tool. Use when a session opens with « Séance du jour », when the user asks to practice or be tested on one of their tracks, or when they want a new track.
 ---
 
 # Learning coach

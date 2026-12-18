@@ -69,8 +69,8 @@ omp config get retry.paidFallback
 - `slow`: `reviewer`.
 - `task`: the bundled `task` agent.
 - `plan`: plan mode, `thermonuclear-reviewer`, and `interface-reviewer`.
-- `thermo_review`: `thermo-nuclear-code-quality-review`; keep it on the `plan` model so both thermonuclear agents grade alike.
-  Keep both on Fable: blind replays of 19 past PR reviews on 2026-12-03 (Opus and Fable judges, order shuffled) picked Fable on 13 (Opus judge) and 14 (Fable judge) of 19 PRs, the judges agreeing on 17; Fable covered 55 to 56 of 75 fixed findings to Opus's 46, at $0.87 a review to Opus high's $0.36. Data: `~/.cache/omp-review-replay/results*.json`.
+- `thermo_review`: no kit agent; a personal `thermo-nuclear-code-quality-review` agent may read it, so keep it on the `plan` model to grade like `thermonuclear-reviewer`.
+  Keep both roles on Fable: blind replays of 19 past PR reviews on 2026-12-03 (Opus and Fable judges, order shuffled) picked Fable on 13 (Opus judge) and 14 (Fable judge) of 19 PRs, the judges agreeing on 17; Fable covered 55 to 56 of 75 fixed findings to Opus's 46, at $0.87 a review to Opus high's $0.36. Data: `~/.cache/omp-review-replay/results*.json`.
 - `advisor`, `vision`, `commit`, `tiny`: advisor runtime, image turns, commit messages, and titles, memory, and auto-thinking.
 - `judge`: the `:auto` effort classifier, unexpected-stop detection, and eval `judge()`.
 

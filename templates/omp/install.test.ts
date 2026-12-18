@@ -332,15 +332,29 @@ describe("MCP servers", () => {
 });
 
 describe("the kit", () => {
-	test("ships every script a kit file tells agents to run from ~/.omp/agent/scripts/", () => {
-		const layers = ["agent", "maintainer"].map(layer => join(import.meta.dir, layer));
-		const shipped = new Set(layers.flatMap(root => readdirSync(join(root, "scripts"))));
+	const layers = ["agent", "maintainer"].map(layer => join(import.meta.dir, layer));
+	/** The first capture group of `pattern` in every file of both layers. */
+	function namedInKit(pattern: RegExp): Set<string> {
 		const named = new Set<string>();
 		for (const root of layers) {
 			for (const rel of new Bun.Glob("**/*").scanSync({ cwd: root, dot: true })) {
-				for (const ref of readFileSync(join(root, rel), "utf8").match(/\.omp\/agent\/scripts\/[\w-]+(?:\.[\w-]+)*/g) ?? []) named.add(ref.slice(ref.lastIndexOf("/") + 1));
+				for (const [, name] of readFileSync(join(root, rel), "utf8").matchAll(pattern)) named.add(name);
 			}
 		}
+		return named;
+	}
+
+	test("ships every script a kit file tells agents to run from ~/.omp/agent/scripts/", () => {
+		const shipped = new Set(layers.flatMap(root => readdirSync(join(root, "scripts"))));
+		const named = namedInKit(/\.omp\/agent\/scripts\/([\w-]+(?:\.[\w-]+)*)/g);
+		expect([...named].filter(name => !shipped.has(name))).toEqual([]);
+	});
+
+	test("ships every agent a kit file tells agents to spawn, beside omp's bundled ones", () => {
+		// The agents omp 19.7.1 bundles that kit files name.
+		const bundled = ["task", "scout", "reviewer", "sonic"];
+		const shipped = new Set([...bundled, ...readdirSync(join(layers[0], "agents")).map(file => file.replace(/\.md$/, ""))]);
+		const named = namedInKit(/(?<!\w)agent: \\?"([\w-]+)\\?"/g);
 		expect([...named].filter(name => !shipped.has(name))).toEqual([]);
 	});
 });
