@@ -9,7 +9,7 @@ export const PACKAGE_NAME = "@oh-my-pi/pi-coding-agent";
 export const PATCH_STAMP = "omp-agents-patches.json";
 /** The compiled omp `scripts/omp-patch.ts` builds from the patched sources, inside the package it patched. */
 export const PATCHED_BINARY = join("dist", "omp");
-const VERSION_TIMEOUT_MS = 10_000;
+const VERSION_TIMEOUT_MS = 30_000;
 
 /** The patched build `scripts/omp-patch.ts` installed: its omp version, the patch files applied, and the compiled binary's size and modification time. */
 export interface PatchStamp {
