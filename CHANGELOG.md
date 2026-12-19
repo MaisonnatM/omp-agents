@@ -3,6 +3,9 @@
 Each update to omp-agents adds a few lines here, newest first, in everyday words.
 The dashboard shows the same lines in Settings › What's new.
 
+## 2026-12-19
+- Fixed: pressing Escape no longer throws away a question or an approval a session is waiting on. An Escape meant for a window you just closed, such as New session, could land on the question and dismiss it. Use the Dismiss button to drop one on purpose.
+
 ## 2026-12-18
 - Projects: when a step session is done, has landed its work, and sits idle with nothing left unsaved, the dashboard now ends it on its own and notes it in the project log, so the Pilot no longer spends a turn on it.
 - Behind the scenes: ship now keeps a passing test in a repository that links one folder to another, such as yampa's skills folders, and the format check it asks for no longer cancels that pass, while a formatter that rewrites files still does. When a later command cancels a test that ran on its own, ship now names that command instead of asking to run the test alone.
