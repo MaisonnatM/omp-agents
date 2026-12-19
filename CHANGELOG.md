@@ -3,6 +3,9 @@
 Each update to omp-agents adds a few lines here, newest first, in everyday words.
 The dashboard shows the same lines in Settings › What's new.
 
+## 2026-12-19
+- Behind the scenes: the ship guide now tells agents how to write the line that runs their checks so a pass counts, and to run the checks again after their last edit, which saves the retry each refused check cost.
+
 ## 2026-12-18
 - Projects: when a step session is done, has landed its work, and sits idle with nothing left unsaved, the dashboard now ends it on its own and notes it in the project log, so the Pilot no longer spends a turn on it.
 - Behind the scenes: ship now keeps a passing test in a repository that links one folder to another, such as yampa's skills folders, and the format check it asks for no longer cancels that pass, while a formatter that rewrites files still does. When a later command cancels a test that ran on its own, ship now names that command instead of asking to run the test alone.

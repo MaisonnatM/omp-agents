@@ -37,6 +37,7 @@ flowchart TD
 1. **Ticket.** Link the Linear issue the work belongs to, if any, and pick the branch and worktree.
 2. **Plan.** Grill the user, plan the approaches in an arena, have a blind critic and the plan review check the chosen one, and record its contract.
 3. **Implement.** Delegate the code, then run the duplication, comment, pattern, and logic passes and the checks.
+   Run the checks in a bash call of their own, never beside another tool call: chain them with `&&`, put `set -o pipefail` before a pipe and `set -e` before a `;`, and keep `||` and `&` off that line. Run them again after your last edit, then record the stage.
 4. **Draft PR.** Push and open a draft PR; ship comments `bugbot run` on it where Cursor's app runs.
 5. **Interface review.** Run when `.omp/ui-paths` matches a changed file.
 6. **Thermonuclear.** Run unless `.omp/review-paths` matches no changed file; a small change skips both reviews on the fast path.

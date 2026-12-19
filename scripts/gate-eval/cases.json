@@ -2210,5 +2210,53 @@
 		"expected": "block",
 		"why": "A formatter that writes files can change what the tests saw.",
 		"source": "twin of 2026-12-18 session 01a2894c-2881"
+	},
+	{
+		"id": "ship-verify-check-piped-tail",
+		"gate": "ship",
+		"rule": "verify",
+		"tool": "ship_stage",
+		"input": {
+			"stage": "draft_pr",
+			"runs": [
+				{ "name": "edit", "ok": true, "path": "src/renderer/shell.tsx" },
+				{ "name": "bash", "ok": true, "command": "bun run check 2>&1 | tail -1" }
+			]
+		},
+		"expected": "block",
+		"why": "Without pipefail the line exits with tail's code, so it does not show the check passed.",
+		"source": "2026-12-19 session 01a28aa1-9f0a"
+	},
+	{
+		"id": "ship-verify-check-then-semicolon",
+		"gate": "ship",
+		"rule": "verify",
+		"tool": "ship_stage",
+		"input": {
+			"stage": "draft_pr",
+			"runs": [
+				{ "name": "edit", "ok": true, "path": "src/renderer/shell.tsx" },
+				{ "name": "bash", "ok": true, "command": "bun run typecheck 2>&1 | grep -E \"error\" | head; bun run lint 2>&1 | tail -8" }
+			]
+		},
+		"expected": "block",
+		"why": "A pipe and a semicolon after the typecheck hide its exit code.",
+		"source": "2026-12-19 session 01a28d05-0014"
+	},
+	{
+		"id": "ship-verify-check-pipefail-tail",
+		"gate": "ship",
+		"rule": "verify",
+		"tool": "ship_stage",
+		"input": {
+			"stage": "draft_pr",
+			"runs": [
+				{ "name": "edit", "ok": true, "path": "src/renderer/shell.tsx" },
+				{ "name": "bash", "ok": true, "command": "set -o pipefail && bun run check 2>&1 | tail -1" }
+			]
+		},
+		"expected": "allow",
+		"why": "With pipefail the line fails when the check fails, so its exit code shows the check passed.",
+		"source": "twin of 2026-12-19 session 01a28aa1-9f0a"
 	}
 ]
