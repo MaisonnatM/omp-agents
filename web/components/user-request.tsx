@@ -1,4 +1,4 @@
-import { type KeyboardEvent, type ReactNode, type RefObject, useEffect, useState } from "react";
+import { type ReactNode, type RefObject, useEffect, useState } from "react";
 import { type Question, type QuestionAnswer, QuestionCard } from "@/components/question-card";
 import { ApprovalCard, KeyHint } from "@/components/ui/approval-card";
 import { Button } from "@/components/ui/button";
@@ -195,16 +195,10 @@ function StepCard({ request, queued, onAnswer, shortcuts, answerKeys }: UserRequ
 		},
 		answerKeys,
 	);
-	const cancelOnEscape = (event: KeyboardEvent): void => {
-		if (event.key !== "Escape") return;
-		event.preventDefault();
-		reply({ kind: "cancel" });
-	};
 	const header = <CardHeader status={statusOf(request, queued)} sent={sent} onDismiss={() => reply({ kind: "cancel" })} />;
 	// A ticked checkbox shows at once and keeps the card live: omp answers it with the same select, its row checked.
 	const toggled = request.kind === "select" && picked !== null && picked < request.checkboxes ? picked : null;
 	const shared = {
-		onKeyDown: cancelOnEscape,
 		"aria-busy": sent || undefined,
 		className: cn("mb-3", sent && toggled === null && "pointer-events-none opacity-60"),
 	};
@@ -409,12 +403,11 @@ function AskCard({ request, queued, onAnswer, shortcuts, answerKeys }: UserReque
 			onAnswer={choose}
 			// A free-text question keeps its draft, so Back and Next bring it back.
 			onTextChange={freeText ? text => setReplies(update({ ...current, custom: text.trim() || null })) : undefined}
+			// Escape in the text field goes back to the rows. Only Dismiss drops the question: an Escape meant for a window that just closed lands here.
 			onKeyDown={event => {
-				if (event.key !== "Escape") return;
+				if (event.key !== "Escape" || !typing) return;
 				event.preventDefault();
-				// Escape in the text field goes back to the rows; on the rows it dismisses the whole `ask`.
-				if (typing) setTyping(false);
-				else reply({ kind: "cancel" });
+				setTyping(false);
 			}}
 			header={
 				<CardHeader status={statusOf(request, queued, [question.header ?? "", position])} sent={sent} onDismiss={() => reply({ kind: "cancel" })} />
