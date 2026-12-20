@@ -3,6 +3,9 @@
 Each update to omp-agents adds a few lines here, newest first, in everyday words.
 The dashboard shows the same lines in Settings › What's new.
 
+## 2026-12-20
+- Fixed: on Windows, landing a branch could stop at once with "trial merge failed with exit 66" and no other message, even though the branch merged cleanly; the check that tries the merge now starts git the same way as the land's other steps.
+
 ## 2026-12-19
 - Behind the scenes: the dashboard now waits longer for omp to report its version on a busy computer, so the harness check no longer stops early.
 - Fixed: pressing Escape no longer throws away a question or an approval a session is waiting on. An Escape meant for a window you just closed, such as New session, could land on the question and dismiss it. Use the Dismiss button to drop one on purpose.
