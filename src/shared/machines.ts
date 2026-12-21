@@ -1,7 +1,7 @@
 /** Settings › Machines as the page sees it: each machine's name, address, and whether the server reaches it, never its key. */
 import type { Workspace } from "./workspaces";
 
-/** Whether this computer's server reaches a machine: not checked yet, reached and on the same build, unreachable since `lastSeenAt`, or reached on another build. */
+/** Whether this computer's server reaches a machine: not checked yet, reached and on the same frame protocol, unreachable since `lastSeenAt`, or reached on another one. */
 export type MachineState = { kind: "checking" } | { kind: "online" } | { kind: "offline"; lastSeenAt: string | null } | { kind: "needs-update" };
 
 /** One machine as `GET /api/machines` answers it. */
@@ -21,7 +21,7 @@ export type MachineChange = { op: "add"; link: string; name: string } | { op: "r
 /** What a page and the relay say of a machine that left the list. */
 export const MACHINE_GONE = "That machine is not in Settings › Machines any more.";
 
-/** Why nothing goes to machine `name` in `state` now: offline, not reached yet, or on another build; `null` while it is online. */
+/** Why nothing goes to machine `name` in `state` now: offline, not reached yet, or on another frame protocol; `null` while it is online. */
 export function machineRefusal(name: string, state: MachineState): string | null {
 	switch (state.kind) {
 		case "online":
@@ -30,7 +30,7 @@ export function machineRefusal(name: string, state: MachineState): string | null
 		case "offline":
 			return `${name} is offline`;
 		case "needs-update":
-			return `${name} runs another build of omp-agents; update it to open its sessions`;
+			return `${name} runs an incompatible version of omp-agents; update it to open its sessions`;
 		default: {
 			const never: never = state;
 			return never;

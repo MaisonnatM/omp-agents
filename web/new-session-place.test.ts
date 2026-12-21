@@ -11,7 +11,7 @@ describe("the draft's machine menu", () => {
 		expect(machineChoices(machines)).toEqual([
 			{ id: "studio", name: "Studio", reason: null },
 			{ id: "mini", name: "Mini", reason: "Mini is offline" },
-			{ id: "old", name: "Old", reason: "Old runs another build of omp-agents; update it to open its sessions" },
+			{ id: "old", name: "Old", reason: "Old runs an incompatible version of omp-agents; update it to open its sessions" },
 		]);
 	});
 });

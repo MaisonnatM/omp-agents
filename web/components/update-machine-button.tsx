@@ -1,4 +1,4 @@
-/** **Update**: runs Update dashboard on a paired machine that runs another build, from Settings › Machines or its sidebar folder. */
+/** **Update**: runs Update dashboard on a paired machine whose frame protocol differs, from Settings › Machines or its sidebar folder. */
 import { IconArrowsRepeat } from "central-icons";
 import { shortCommit } from "../../src/shared/dashboard-update";
 import { updateMachine } from "../reads";

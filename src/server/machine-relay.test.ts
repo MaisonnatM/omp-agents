@@ -17,7 +17,7 @@ import { PhoneAccess } from "./phone-access";
 import type { Peer } from "./request-ledger";
 import { mediaTopic, type Socket, viewKey, viewTopic } from "./views";
 
-const BUILD = "build-a";
+const PROTOCOL = 1;
 const TOKEN = "t".repeat(43);
 const MEDIA_KEY = "media-key-of-studio";
 const LOCAL_TOKEN = "main-token";
@@ -33,7 +33,7 @@ const PROJECTS: ProjectList = {
 const pageSocket = (): Socket => ({ data: {}, subscribe: () => {}, unsubscribe: () => {} }) as unknown as Socket;
 
 /**
- * A remote of this build: it records each frame, answers each acked one with `done`, streams the views it is told to
+ * A remote on this frame protocol: it records each frame, answers each acked one with `done`, streams the views it is told to
  * watch, serves its images for the media key, and its `served.projects` to the device key sent with its own origin.
  */
 function fakeRemote() {
@@ -62,7 +62,7 @@ function fakeRemote() {
 		},
 		websocket: {
 			open(ws) {
-				ws.send(JSON.stringify({ t: "build", id: BUILD }));
+				ws.send(JSON.stringify({ t: "build", id: "any-build", protocol: PROTOCOL }));
 				ws.send(JSON.stringify({ t: "roster", reset: true, hosts: [], removed: [], error: null }));
 				ws.send(JSON.stringify({ t: "workspaces", list: { added: [{ cwd: "/Users/studio/code/app", cwdDisplay: "~/code/app" }, { cwd: "/Users/studio/old", cwdDisplay: "~/old" }], hidden: [{ cwd: "/Users/studio/old", cwdDisplay: "~/old" }] } }));
 			},
@@ -109,7 +109,7 @@ function setup(url: string, waitMs?: number) {
 	const dir = mkdtempSync(join(tmpdir(), "machine-relay-"));
 	const file = join(dir, "machines.json");
 	writeFileSync(file, JSON.stringify({ machines: [{ id: "studio", name: "Studio", url, token: TOKEN, mediaKey: MEDIA_KEY, addedAt: "2026-12-05T00:00:00.000Z" }] }), { mode: 0o600 });
-	const machines = new Machines(BUILD, () => {}, file, "Laptop", waitMs === undefined ? undefined : { firstMs: 1_000, maxMs: 60_000, waitMs });
+	const machines = new Machines(PROTOCOL, () => {}, file, "Laptop", waitMs === undefined ? undefined : { firstMs: 1_000, maxMs: 60_000, waitMs });
 	machinesList.push(machines);
 	const published: { topic: string; msg: ServerMsg }[] = [];
 	const relay = new MachineRelay(machines, (topic, msg) => published.push({ topic, msg }));

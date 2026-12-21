@@ -109,9 +109,9 @@ export class Machines {
 	/** Where every link hands the frames its machine sends past the roster: the relay, once it {@link listen}s. */
 	#onFrame: (machineId: string, frame: Record<string, unknown>) => void = () => {};
 
-	/** `build` is the page build this server serves, which a machine must serve too; `onChange` runs when a machine's state or rows change, so the roster pushes them; `timing`, each link's, the link's own by default. */
+	/** `protocol` is the frame protocol this server sends, which a machine must send too; `onChange` runs when a machine's state or rows change, so the roster pushes them; `timing`, each link's, the link's own by default. */
 	constructor(
-		readonly build: string,
+		readonly protocol: number,
 		readonly onChange: () => void,
 		file = machinesFile,
 		readonly deviceName = thisDeviceName(),
@@ -180,7 +180,7 @@ export class Machines {
 
 	/**
 	 * Runs **Update dashboard** on machine `id`, which loads its origin's new commits and restarts when there are some,
-	 * and answers what it did; allowed while the machine is online or on another build, the case it is for. After a
+	 * and answers what it did; allowed while the machine is online or on another frame protocol, the case it is for. After a
 	 * restart the link reconnects from its shortest delay, so the machine shows its new state soon.
 	 */
 	async update(id: string): Promise<DashboardUpdateOutcome> {
@@ -261,7 +261,7 @@ export class Machines {
 	}
 
 	#linkFor({ id, name, url, token }: MachineRecord): MachineLink {
-		const link = new MachineLink({ id, name }, url, token, this.build, this.onChange, this.timing);
+		const link = new MachineLink({ id, name }, url, token, this.protocol, this.onChange, this.timing);
 		link.onFrame = frame => this.#onFrame(id, frame);
 		return link;
 	}

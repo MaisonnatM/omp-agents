@@ -20,7 +20,7 @@ import { SelfUpdate } from "./server/self-update";
 import { describeServed, readSourceIdentity, type ServedBuild } from "./served-build";
 import { terminalFor, type TerminalSocket, type TerminalSocketData, terminalSocket } from "./server/terminal-socket";
 import type { Socket, SocketData } from "./server/views";
-import type { ServerMsg } from "./shared/protocol";
+import { FRAME_PROTOCOL, type ServerMsg } from "./shared/protocol";
 import { parsePageId } from "./server/wire";
 
 const PORT = portFromEnv();
@@ -40,10 +40,10 @@ const source = prebuiltPageDir
 		});
 const page = await loadPage();
 const served: ServedBuild = { source, page: await pageBuild(page), pid: process.pid, startedAt };
-const buildMsg = JSON.stringify({ t: "build", id: served.page } satisfies ServerMsg);
+const buildMsg = JSON.stringify({ t: "build", id: served.page, protocol: FRAME_PROTOCOL } satisfies ServerMsg);
 // The other computers Settings › Machines paired with, each checked against the build this server serves; a change in
 // one's state or rows pushes the roster, which merges their rows.
-const machines = new Machines(served.page, () => dashboard.rosterChanged());
+const machines = new Machines(FRAME_PROTOCOL, () => dashboard.rosterChanged());
 // The desktop shell holds the server's stdin open, and starts it again when it exits with RESTART_EXIT.
 const underShell = process.env.OMP_AGENTS_PARENT === "stdin";
 // Bun defines `process.execve` on Windows too, where calling it throws.

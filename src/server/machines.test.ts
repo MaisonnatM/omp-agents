@@ -1,4 +1,4 @@
-/** Settings › Machines: the file keeps the keys private, pairing trades a remote's code for a device key, and a check reads the remote's build. */
+/** Settings › Machines: the file keeps the keys private, pairing trades a remote's code for a device key, and a check reads the remote's frame protocol. */
 import { afterEach, expect, test } from "bun:test";
 import { chmodSync, mkdtempSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -18,7 +18,7 @@ async function until(ready: () => boolean): Promise<void> {
 	}
 }
 
-const BUILD = "build-a";
+const PROTOCOL = 1;
 const CODE = "c".repeat(43);
 const DEVICE_TOKEN = "t".repeat(43);
 
@@ -39,7 +39,7 @@ afterEach(() => {
 	for (const remote of remotes.splice(0)) remote.server.stop(true);
 });
 
-function fakeRemote(build = BUILD): FakeRemote {
+function fakeRemote(protocol = PROTOCOL): FakeRemote {
 	const pairs: FakeRemote["pairs"] = [];
 	const updates: FakeRemote["updates"] = [];
 	let used = false;
@@ -70,7 +70,7 @@ function fakeRemote(build = BUILD): FakeRemote {
 		},
 		websocket: {
 			open(ws) {
-				ws.send(JSON.stringify({ t: "build", id: build }));
+				ws.send(JSON.stringify({ t: "build", id: "any-build", protocol }));
 			},
 			message() {},
 		},
@@ -98,7 +98,7 @@ test("a pairing link gives the https address and the code, and anything else is 
 test("pairing posts the code as the remote's own origin under this computer's name, keeps the device key at 0600, and the page never sees it", async () => {
 	const remote = fakeRemote();
 	const file = tempFile();
-	const machines = new Machines(BUILD, () => {}, file, "Laptop");
+	const machines = new Machines(PROTOCOL, () => {}, file, "Laptop");
 	const list = await machines.add(remote.url, CODE, "Studio Mac");
 	expect(remote.pairs).toEqual([{ origin: remote.url, body: { code: CODE, name: "Laptop" } }]);
 	expect(list).toEqual([{ id: "studio-mac", name: "Studio Mac", url: remote.url, state: { kind: "online" }, workspaces: [] }]);
@@ -107,7 +107,7 @@ test("pairing posts the code as the remote's own origin under this computer's na
 
 	flushJsonFiles();
 	if (process.platform !== "win32") expect(statSync(file).mode & 0o777).toBe(0o600);
-	const again = new Machines(BUILD, () => {}, file, "Laptop");
+	const again = new Machines(PROTOCOL, () => {}, file, "Laptop");
 	expect(again.list()).toEqual([{ id: "studio-mac", name: "Studio Mac", url: remote.url, state: { kind: "checking" }, workspaces: [] }]);
 	again.start();
 	await until(() => again.list()[0]?.state.kind === "online");
@@ -117,15 +117,15 @@ test("pairing posts the code as the remote's own origin under this computer's na
 test("rename and remove change the file, and an unknown id is refused", async () => {
 	const remote = fakeRemote();
 	const file = tempFile();
-	const machines = new Machines(BUILD, () => {}, file, "Laptop");
+	const machines = new Machines(PROTOCOL, () => {}, file, "Laptop");
 	await machines.add(remote.url, CODE, "Studio");
 	expect(machines.rename("studio", "Desk").map(({ name }) => name)).toEqual(["Desk"]);
 	flushJsonFiles();
-	expect(new Machines(BUILD, () => {}, file).list().map(({ id, name }) => ({ id, name }))).toEqual([{ id: "studio", name: "Desk" }]);
+	expect(new Machines(PROTOCOL, () => {}, file).list().map(({ id, name }) => ({ id, name }))).toEqual([{ id: "studio", name: "Desk" }]);
 	expect(() => machines.rename("nope", "X")).toThrow(MachineError);
 	expect(machines.remove("studio")).toEqual([]);
 	flushJsonFiles();
-	expect(new Machines(BUILD, () => {}, file).list()).toEqual([]);
+	expect(new Machines(PROTOCOL, () => {}, file).list()).toEqual([]);
 	expect(() => machines.remove("studio")).toThrow(MachineError);
 });
 
@@ -134,14 +134,14 @@ test.skipIf(process.platform === "win32")("a file other accounts can read is not
 	const file = tempFile();
 	writeFileSync(file, JSON.stringify({ machines: [{ id: "a", name: "A", url: "https://a.ts.net", token: "x", mediaKey: "y", addedAt: "2026-12-05T00:00:00.000Z" }] }));
 	chmodSync(file, 0o644);
-	expect(new Machines(BUILD, () => {}, file).list()).toEqual([]);
+	expect(new Machines(PROTOCOL, () => {}, file).list()).toEqual([]);
 	chmodSync(file, 0o600);
-	expect(new Machines(BUILD, () => {}, file).list().map(({ id }) => id)).toEqual(["a"]);
+	expect(new Machines(PROTOCOL, () => {}, file).list().map(({ id }) => id)).toEqual(["a"]);
 });
 
 test("a used or wrong code is refused and nothing is kept", async () => {
 	const remote = fakeRemote();
-	const machines = new Machines(BUILD, () => {}, tempFile(), "Laptop");
+	const machines = new Machines(PROTOCOL, () => {}, tempFile(), "Laptop");
 	const refused = await machines.add(remote.url, "w".repeat(43), "Studio").catch((err: unknown) => err);
 	expect(refused).toBeInstanceOf(MachineError);
 	expect((refused as MachineError).status).toBe(400);
@@ -150,7 +150,7 @@ test("a used or wrong code is refused and nothing is kept", async () => {
 });
 
 test("an unreachable machine fails to pair with why", async () => {
-	const machines = new Machines(BUILD, () => {}, tempFile(), "Laptop");
+	const machines = new Machines(PROTOCOL, () => {}, tempFile(), "Laptop");
 	const refused = await machines.add(deadUrl(), CODE, "Gone").catch((err: unknown) => err);
 	expect(refused).toBeInstanceOf(MachineError);
 	expect((refused as MachineError).status).toBe(502);
@@ -158,15 +158,15 @@ test("an unreachable machine fails to pair with why", async () => {
 	expect(machines.list()).toEqual([]);
 });
 
-test("a machine on another build pairs but shows Needs update", async () => {
-	const remote = fakeRemote("build-b");
-	const machines = new Machines(BUILD, () => {}, tempFile(), "Laptop");
+test("a machine on another frame protocol pairs but shows Needs update", async () => {
+	const remote = fakeRemote(2);
+	const machines = new Machines(PROTOCOL, () => {}, tempFile(), "Laptop");
 	expect((await machines.add(remote.url, CODE, "Old"))[0]?.state).toEqual({ kind: "needs-update" });
 });
 
-test("a machine on another build updates from here with its device key and its own origin, and an offline one is refused", async () => {
-	const remote = fakeRemote("build-b");
-	const machines = new Machines(BUILD, () => {}, tempFile(), "Laptop");
+test("a machine on another frame protocol updates from here with its device key and its own origin, and an offline one is refused", async () => {
+	const remote = fakeRemote(2);
+	const machines = new Machines(PROTOCOL, () => {}, tempFile(), "Laptop");
 	const [old] = await machines.add(remote.url, CODE, "Old");
 	expect(await machines.update(old?.id ?? "")).toEqual({ kind: "restarting", from: "a".repeat(40), to: "b".repeat(40), installed: false });
 	expect(remote.updates).toEqual([{ origin: remote.url, authorization: `Bearer ${DEVICE_TOKEN}` }]);
@@ -174,7 +174,7 @@ test("a machine on another build updates from here with its device key and its o
 	machines.stop();
 
 	const gone = fakeRemote();
-	const offline = new Machines(BUILD, () => {}, tempFile(), "Laptop");
+	const offline = new Machines(PROTOCOL, () => {}, tempFile(), "Laptop");
 	offline.start();
 	const [studio] = await offline.add(gone.url, CODE, "Studio");
 	gone.server.stop(true);
@@ -186,7 +186,7 @@ test("a machine on another build updates from here with its device key and its o
 test("a started machine goes offline with when it was last seen once it stops answering, and the roster hears of it", async () => {
 	const remote = fakeRemote();
 	let changes = 0;
-	const machines = new Machines(BUILD, () => changes++, tempFile(), "Laptop");
+	const machines = new Machines(PROTOCOL, () => changes++, tempFile(), "Laptop");
 	machines.start();
 	await machines.add(remote.url, CODE, "Studio");
 	expect(machines.list()[0]?.state).toEqual({ kind: "online" });
