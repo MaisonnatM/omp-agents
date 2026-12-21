@@ -9,10 +9,10 @@ import { ContextMenu, ContextMenuContent, ContextMenuTrigger, MenuItem, MenuLink
 import { QUICK_TOOLTIP_DELAY, Tooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { groupAttention, type GroupAttention, needsYou, ROLLUP_LABELS, type Rollup } from "../attention";
-import type { ProjectPilot } from "../../src/shared/projects";
+import { planProgress, type ProjectPilot } from "../../src/shared/projects";
 import { workspaceName } from "../../src/shared/workspaces";
 import { ALL_WORKSPACES, age, sessionsWaiting } from "../labels";
-import { type MachineGroup, pastRows, type ProjectGroup, projectRows, type RosterFolder, rosterFolders, rowPlacement, type SidebarSessions, type WorkspaceGroup, workspaceOf } from "../sessions";
+import { type MachineGroup, type MachineProject, machineProjects, pastRows, type ProjectGroup, projectRows, type RosterFolder, rosterFolders, rowPlacement, type SidebarSessions, type WorkspaceGroup, workspaceOf } from "../sessions";
 import { shortcutLabels, useShortcuts } from "../shortcuts";
 import { useStoredKeys, useStoredState } from "../stored-state";
 import { CommandPicker } from "./command-picker";
@@ -21,6 +21,7 @@ import { UpdateMachineButton } from "./update-machine-button";
 import { useDashboardActions, useDashboardStatus } from "./dashboard-context";
 import { HostRow, PastRow, RemoteHostRow } from "./session-row";
 import { useMinute } from "../use-minute";
+import { machineProjectsStore } from "../reads";
 import { StatusDot } from "./status-dot";
 import { activityControl } from "../activity";
 import { hashForProject } from "../routing";
@@ -242,20 +243,60 @@ interface MachineFolderProps {
 	onOpenChange: () => void;
 	/** The views the panes show, which mark the row whose session is open. */
 	layout: View[];
+	/** The roster's folded folders by key, and what folds or unfolds one, which the machine's projects share. */
+	collapsed: ReadonlySet<string>;
+	toggleGroup: (key: string) => void;
 }
 
 /**
- * A paired machine in the roster: its name over its sessions, which open here through this computer, and on hover New
- * session, which starts one there.
+ * A paired machine's project: its name, with its goal in a tooltip and how much of its plan is done, over its live
+ * sessions there. Its name folds the rows rather than opening a page, since the project is that machine's.
+ */
+function MachineProjectFolder({ group: { project, hosts }, open, onOpenChange, layout }: { group: MachineProject; open: boolean; onOpenChange: () => void; layout: View[] }) {
+	const { done, total } = planProgress(project.steps);
+	const unfolded = open && hosts.length > 0;
+	return (
+		<li className="list-none">
+			<button
+				type="button"
+				aria-expanded={hosts.length > 0 ? unfolded : undefined}
+				disabled={hosts.length === 0}
+				onClick={onOpenChange}
+				className="group/project flex h-7 w-full min-w-0 items-center gap-2 rounded-md px-2 text-left text-[13px] text-foreground/85 outline-none hover:bg-sidebar-accent hover:text-foreground focus-visible:ring-1 focus-visible:ring-[color:var(--focus-ring)] disabled:hover:bg-transparent"
+			>
+				{hosts.length > 0 && !unfolded ? <IconChevronDownSmall aria-hidden className="size-3.5 shrink-0 -rotate-90 text-muted-foreground/70" /> : <IconFlag1 aria-hidden className="size-3.5 shrink-0 text-muted-foreground/70" />}
+				<Tooltip content={project.goal || project.name} side="right">
+					<span className="min-w-0 flex-1 truncate">{project.name}</span>
+				</Tooltip>
+				{total > 0 && <span className="shrink-0 text-xs tabular-nums text-muted-foreground/70" aria-label={`${done} of ${total} steps done`}>{`${done}/${total}`}</span>}
+				<WaitingPill count={hosts.filter(needsYou).length} />
+			</button>
+			{unfolded && (
+				<SidebarMenu aria-label={`omp sessions in ${project.name}`} className="ml-[15px] w-auto gap-px border-l border-border pl-1">
+					{hosts.map(host => (
+						<RemoteHostRow key={host.instanceId} host={host} placement={rowPlacement(layout, { kind: "live", instanceId: host.instanceId, agentId: null })} />
+					))}
+				</SidebarMenu>
+			)}
+		</li>
+	);
+}
+
+/**
+ * A paired machine in the roster: its open projects, read from it while the folder is open, each over its sessions, then
+ * its other sessions, which open here through this computer, and on hover New session, which starts one there.
  * Folded, its label shows the most urgent status of its sessions; offline, an amber badge and how long since they were last heard.
  */
-function MachineFolder({ group: { machine, hosts, needsUpdate }, open, layout, onOpenChange }: MachineFolderProps) {
+function MachineFolder({ group: { machine, hosts, needsUpdate }, open, layout, onOpenChange, collapsed, toggleGroup }: MachineFolderProps) {
 	useMinute();
 	const { openNewSession } = useDashboardActions();
 	const { waiting, rollup } = groupAttention(hosts);
 	const lastSeenAt = machine.lastSeenAt === null ? null : Date.parse(machine.lastSeenAt);
+	const online = lastSeenAt === null && !needsUpdate;
+	const read = machineProjectsStore.usePolling(machine.id, online && open).read?.data.projects;
+	const placed = useMemo(() => machineProjects(hosts, online ? (read ?? []) : []), [hosts, online, read]);
 	// A session starts there only while the machine answers on this build.
-	const newSession = lastSeenAt === null && !needsUpdate && (
+	const newSession = online && (
 		<SidebarGroupActions className="top-0 flex h-7 items-center opacity-0 group-hover/machine:opacity-100 focus-within:opacity-100">
 			<SidebarGroupAction aria-label={`New session on ${machine.name}`} onClick={() => openNewSession({ machine: machine.id })}>
 				<IconPlusSmall />
@@ -284,7 +325,11 @@ function MachineFolder({ group: { machine, hosts, needsUpdate }, open, layout, o
 				<WaitingPill count={waiting} />
 			</SidebarGroupLabel>
 			<SidebarMenu aria-label={`omp sessions on ${machine.name}`} className="ml-[15px] w-auto gap-px border-l border-border pl-1">
-				{hosts.map(host => (
+				{placed.projects.map(group => {
+					const key = `machine-project:${machine.id}:${group.project.id}`;
+					return <MachineProjectFolder key={key} group={group} open={!collapsed.has(key)} onOpenChange={() => toggleGroup(key)} layout={layout} />;
+				})}
+				{placed.rest.map(host => (
 					<RemoteHostRow key={host.instanceId} host={host} placement={rowPlacement(layout, { kind: "live", instanceId: host.instanceId, agentId: null })} />
 				))}
 				{needsUpdate && (
@@ -647,7 +692,7 @@ export function Roster({ workspaces, hosts, lists, projects, pinnedIds, groups, 
 			{!filtering &&
 				machines.map(group => {
 					const key = `machine:${group.machine.id}`;
-					return <MachineFolder key={key} group={group} open={!collapsed.has(key)} layout={open} onOpenChange={() => toggleGroup(key)} />;
+					return <MachineFolder key={key} group={group} open={!collapsed.has(key)} layout={open} onOpenChange={() => toggleGroup(key)} collapsed={collapsed} toggleGroup={toggleGroup} />;
 				})}
 			{routineCount > 0 && (
 				<SidebarGroup collapsible open={!collapsed.has("routines")} onOpenChange={() => toggleGroup("routines")}>
