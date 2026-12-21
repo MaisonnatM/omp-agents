@@ -138,7 +138,7 @@ export function DetailHeader({ pr, detail, stack, others, sessions, onOpen, onPi
 	const approvable = !!detail && canApprove(detail) && !detail.viewerApproved;
 	const [StateIcon, tone] = STATE_ICON[state];
 	const busy = useBusy(pr, quick.pending);
-	const badgeText = queued?.state.kind === "failed" ? "Merge stopped" : queued && awaitsApproval(queued) ? "Merges when approved" : queued && `Auto-merge (${MERGE_METHOD_LABELS[queued.method].toLowerCase()})`;
+	const badgeText = queued?.state.kind === "failed" ? (queued.state.mergeable ? "Can merge now" : "Merge stopped") : queued && awaitsApproval(queued) ? "Merges when approved" : queued && `Auto-merge (${MERGE_METHOD_LABELS[queued.method].toLowerCase()})`;
 	const badge = queued && <Tooltip content={queuedMergeText(queued)}><span role="status" className={cn(HEADER_BADGE, "font-medium", queued.state.kind === "failed" ? "border-destructive/32 bg-destructive/10 text-destructive-foreground" : "border-info/32 bg-info/10 text-info-foreground")}><IconMerged className="size-3.5" /><span className={ACTION_LABEL}>{badgeText}</span></span></Tooltip>;
 	const mergeLabel = confirm.isArmed("merge") ? "Confirm merge?" : control.kind === "enable-auto-merge" ? `${method ? MERGE_METHOD_LABELS[method] : "Merge"} when ready` : method ? MERGE_METHOD_LABELS[method] : "Merge";
 	const stacked = !!detail && stack.length > 0 && stack.at(-1)?.number !== pr.number;

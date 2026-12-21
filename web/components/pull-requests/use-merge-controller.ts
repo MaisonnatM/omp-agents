@@ -32,6 +32,14 @@ export function useMergeNewHead(merge: QueuedMerge): Action<[]> {
 	}, "Could not merge the new head");
 }
 
+/** **Merge now** for `merge`, stopped because GitHub refused to arm auto-merge on a pull request it can merge now: it merges at once, with the same method. */
+export function useMergeNow(merge: QueuedMerge): Action<[]> {
+	const { pullRequestsScope } = useDashboardStatus();
+	return useAction(async () => {
+		await writeMergeQueue(pullRequestsScope, { op: "merge-now", id: merge.id });
+	}, "Could not merge it now");
+}
+
 export interface MergeControllerOptions {
 	/** The pull request to merge: the bottom one of `stack`, when it merges a stack. */
 	pr: PullRequest;

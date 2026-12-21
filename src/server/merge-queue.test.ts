@@ -21,7 +21,7 @@ function mergesPath(): string {
 const T0 = 1_000_000;
 
 function status(overrides: Partial<MergeStatus> = {}): MergeStatus {
-	return { id: "N12", state: "open", draft: false, branch: "feat", head: "h1", base: "main", title: "Feat", mergeState: "clean", checks: "passing", review: "none", parents: [], autoArmed: false, autoAllowed: false, ...overrides };
+	return { id: "N12", state: "open", draft: false, branch: "feat", head: "h1", base: "main", title: "Feat", mergeState: "clean", checks: "passing", failingChecks: [], review: "none", parents: [], autoArmed: false, autoAllowed: false, ...overrides };
 }
 
 const queued = (overrides: Partial<QueuedMerge> = {}): QueuedMerge => ({
@@ -95,7 +95,7 @@ describe("stackOrder", () => {
  * first throws the next of `refusals`, as `gh` reports a failed request, until none is left; each update throws
  * `updateRefusal` when set. Between two heads it lists one commit, named after both, or throws `commitsRefusal` when set.
  */
-function fakeGitHub(statuses: Map<number, MergeStatus>, lag: boolean, refusals: string[], updateRefusal: string | null, commitsRefusal: string | null) {
+function fakeGitHub(statuses: Map<number, MergeStatus>, lag: boolean, refusals: string[], updateRefusal: string | null, commitsRefusal: string | null, armRefusal: string | null) {
 	const log: string[] = [];
 	const pending: (() => void)[] = [];
 	const later = (effect: () => void): void => {
@@ -124,6 +124,7 @@ function fakeGitHub(statuses: Map<number, MergeStatus>, lag: boolean, refusals: 
 		},
 		arm: async id => {
 			log.push(`arm ${id}`);
+			if (armRefusal) throw new Error(armRefusal);
 			later(() => void (byId(id).autoArmed = true));
 		},
 		disarm: async id => void log.push(`disarm ${id}`),
@@ -145,9 +146,9 @@ function fakeGitHub(statuses: Map<number, MergeStatus>, lag: boolean, refusals: 
 
 function queue(
 	statuses: Map<number, MergeStatus>,
-	{ now = () => T0, active = (): boolean => true, path = mergesPath(), lag = false, refusals = [] as string[], updateRefusal = null as string | null, commitsRefusal = null as string | null } = {},
+	{ now = () => T0, active = (): boolean => true, path = mergesPath(), lag = false, refusals = [] as string[], updateRefusal = null as string | null, commitsRefusal = null as string | null, armRefusal = null as string | null } = {},
 ) {
-	const { github, log } = fakeGitHub(statuses, lag, refusals, updateRefusal, commitsRefusal);
+	const { github, log } = fakeGitHub(statuses, lag, refusals, updateRefusal, commitsRefusal, armRefusal);
 	const merged: QueuedPullRequest[] = [];
 	let ids = 0;
 	const onMerged = (pr: QueuedPullRequest): void => void merged.push(pr);
@@ -157,6 +158,17 @@ function queue(
 }
 
 describe("MergeQueue", () => {
+	test("an auto-merge GitHub refuses as the pull request is in unstable status stops as mergeable now, naming the failing checks, and Merge now merges it with the same method", async () => {
+		const statuses = new Map([[12, status({ mergeState: "blocked", checks: "pending", autoAllowed: true, failingChecks: ["lint-docs"] })]]);
+		const { merges, log, merged } = queue(statuses, { armRefusal: "gh: Pull request Pull request is in unstable status (enablePullRequestAutoMerge)" });
+		await merges.apply({ op: "add", method: "rebase", prs: [{ owner: "o", repo: "r", number: 12, head: "h1" }] });
+		expect(merges.list).toMatchObject([{ state: { kind: "failed", why: "o/r#12 can merge now, but GitHub refused to arm auto-merge as checks that are not required failed.", mergeable: { failing: ["lint-docs"] } } }]);
+		await merges.apply({ op: "merge-now", id: "m1" });
+		expect(log).toEqual(["arm N12", "merge N12 rebase h1"]);
+		expect(merged.map(prKey)).toEqual(["o/r#12"]);
+		expect(merges.list).toEqual([]);
+		await expect(merges.apply({ op: "merge-now", id: "m1" })).rejects.toThrow("This merge cannot merge now.");
+	});
 	test("a 2-pull-request stack merges bottom first, then retargets the top onto the base, marks it ready, updates its branch, and merges it", async () => {
 		const statuses = new Map([
 			[1, status({ id: "N1", branch: "lower", head: "l1", base: "main" })],

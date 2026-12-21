@@ -2,7 +2,7 @@
  * Merging a pull request on GitHub: the merge itself, the steps a merge that waits until it is ready takes (update the
  * branch, retarget it, mark it ready, arm auto-merge), and the reads that say which step comes next.
  */
-import { checkContexts, dataOf, ghGraphql, ghMutation, ghPolledGraphql, ghRest, mergeStateOf, REVIEW, rollupState } from "./github";
+import { checkContexts, contextState, currentContexts, dataOf, ghGraphql, ghMutation, ghPolledGraphql, ghRest, mergeStateOf, nodesOf, REVIEW, rollupState } from "./github";
 import { isObject, str } from "./json";
 import { type CheckState, type MergeState, type PullRequest, pullRequestName, prKey, type ReviewDecision, type UpdateMethod } from "./shared/github";
 import type { BranchCommit } from "./shared/merge-queue";
@@ -21,6 +21,8 @@ export interface MergeStatus {
 	title: string;
 	mergeState: MergeState;
 	checks: CheckState;
+	/** The names of the head commit's current checks that failed, required or not. */
+	failingChecks: string[];
 	/** GitHub's review decision; where the repository requires none, the reviewers' latest reviews: approved once one approves and none asks for changes. */
 	review: ReviewDecision;
 	/** The head commit's parents: a branch GitHub updated has a merge commit whose first parent is the head before. */
@@ -70,6 +72,9 @@ export function parseMergeStatus(answer: unknown, pr: PullRequest): MergeStatus 
 		title,
 		mergeState: mergeStateOf(node.mergeStateStatus),
 		checks: rollupState(commit.statusCheckRollup),
+		failingChecks: isObject(commit.statusCheckRollup)
+			? currentContexts(nodesOf(commit.statusCheckRollup.contexts)).flatMap(check => (contextState(check) === "failing" ? [str(check.name) ?? str(check.context) ?? ""] : []))
+			: [],
 		review: reviewOf(node),
 		parents: isObject(commit.parents) && Array.isArray(commit.parents.nodes) ? commit.parents.nodes.flatMap(parent => (isObject(parent) && typeof parent.oid === "string" ? [parent.oid] : [])) : [],
 		autoArmed: isObject(node.autoMergeRequest),
