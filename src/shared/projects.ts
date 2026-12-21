@@ -212,7 +212,7 @@ function editProject(list: ProjectList, projectId: string, edit: Edit): Parsed<P
 function editStep(project: Project, stepId: string, edit: (step: ProjectStep) => ProjectStep): Project | { error: string } {
 	const index = project.steps.findIndex(step => step.id === stepId);
 	const step = project.steps[index];
-	if (!step) return { error: `Project ${project.name} has no step ${stepId}.` };
+	if (!step) return { error: `Project ${project.name} no longer has that step.` };
 	const edited = edit(step);
 	return edited === step ? project : { ...project, steps: project.steps.with(index, edited) };
 }

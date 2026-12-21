@@ -85,7 +85,7 @@ describe("applyProjectChange", () => {
 
 	test("a change to a project or a step that does not exist is refused", () => {
 		expect(applyProjectChange(twoProjects, { op: "join", projectId: "nope", sessionId: "a" })).toEqual({ error: "No project has id nope." });
-		expect(applyProjectChange(twoProjects, { op: "set-step", projectId: "p1", stepId: "nope", done: true })).toEqual({ error: "Project Migration has no step nope." });
+		expect(applyProjectChange(twoProjects, { op: "set-step", projectId: "p1", stepId: "nope", done: true })).toEqual({ error: "Project Migration no longer has that step." });
 	});
 
 	test("archive, then restore, gives back the project as it was", () => {
@@ -134,7 +134,7 @@ describe("applyProjectChange, the page's edits", () => {
 	});
 
 	test("editing a missing step is refused, removing one changes nothing, and any change to a missing project is refused", () => {
-		expect(applyProjectChange(twoProjects, { op: "edit-step", projectId: "p1", stepId: "nope", text: "x" })).toEqual({ error: "Project Migration has no step nope." });
+		expect(applyProjectChange(twoProjects, { op: "edit-step", projectId: "p1", stepId: "nope", text: "x" })).toEqual({ error: "Project Migration no longer has that step." });
 		expect(applyProjectChange(twoProjects, { op: "remove-step", projectId: "p1", stepId: "nope" })).toEqual({ ok: twoProjects });
 		for (const change of [
 			{ op: "rename", projectId: "nope", name: "x" },

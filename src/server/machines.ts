@@ -9,6 +9,7 @@ import type { DashboardUpdateOutcome } from "../shared/dashboard-update";
 import { machinesFile } from "../paths";
 import { MEDIA_KEY_PARAM, toDeviceName } from "../shared/access";
 import { isMachineMediaUrl, MACHINE_GONE, type MachineView } from "../shared/machines";
+import type { ProjectChange } from "../shared/projects";
 import type { RosterHost } from "../shared/sessions";
 import { type LinkTiming, MachineLink } from "./machine-link";
 
@@ -24,6 +25,9 @@ export interface MachineRecord {
 
 /** How long a pairing waits for the machine. */
 const PAIR_WAIT_MS = 10_000;
+
+/** How long a change to a machine's projects waits for the machine: past the 20 seconds a home network was seen to freeze, after which the change still lands. */
+const CHANGE_WAIT_MS = 30_000;
 
 /** A machine's answer to `PUT /api/dashboard/update`, its fields checked and nothing else kept; `null` when it is not one. */
 function parseUpdateOutcome(json: unknown): DashboardUpdateOutcome | null {
@@ -176,6 +180,11 @@ export class Machines {
 	async api(id: string, path: string, body?: unknown): Promise<unknown> {
 		const record = this.#find(id);
 		return this.#call(record, this.#online(record), path, body);
+	}
+
+	/** Makes `change` to machine `id`'s projects over its link, as a page there would, settling once the machine saved it; refused while the machine is not online. */
+	async changeProjects(id: string, change: ProjectChange): Promise<void> {
+		await this.#online(this.#find(id)).request({ t: "module-change", id: "projects", change }, CHANGE_WAIT_MS);
 	}
 
 	/**

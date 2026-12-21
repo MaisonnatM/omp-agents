@@ -118,6 +118,7 @@ In the context of showing every machine's sessions in one sidebar, facing sessio
   The laptop reads a machine's list through `GET /api/machine-projects?machine=<id>`, main token only: it fetches the remote's `/api/projects` with the device key, parses it with `parseProjectList`, and answers 502 on a list it cannot read and 503 while the machine is offline.
   The Projects page shows each online machine's projects under its name, each row unfolding its plan.
 - A machine's projects are read-only here: `module-change` stays unrelayed, so editing a plan, a goal, or a decision happens on that machine's own dashboard.
+  The second amendment of 2026-12-21 replaces this for the plan.
 - The remote row's menu keeps Open, Open in split, pull request links, Copy path, Copy session ID, and Archive session; it leaves out Pin, Workspace settings, and Move to project, which are this computer's.
   Open terminal and file opens stay local-only, as decision 4 says.
 
@@ -130,3 +131,11 @@ In the context of showing every machine's sessions in one sidebar, facing sessio
 - On Windows, for an administrator, the key goes in `C:\ProgramData\ssh\administrators_authorized_keys`, which only an elevated process may write: the route starts an elevated PowerShell that shows UAC on that machine, answers at once with `asksPermission: true`, and the key works once someone accepts the prompt there.
   So a paired device cannot add a key to an administrator's account without a person at the machine.
 - The laptop reaches it through `PUT /api/machine-ssh` with `{ machine }`, main token only: it reads `~/.ssh/id_ed25519.pub`, making it with `ssh-keygen` when missing, sends it with the device key, and answers `{ command, asksPermission, running }`; 503 while the machine is offline, 502 on an answer it cannot read.
+
+## Amendment 2026-12-21: a paired machine's plan is edited from here
+
+- A machine's project opens on a page of its own here, whose plan ticks, adds, edits, and removes steps while the machine is online.
+- The page sends each change as `PUT /api/machine-projects` with `{ machine, change }`, main token only.
+  The laptop checks it with `parseProjectChange` and relays it over the machine's link as the `module-change` a page there would send, so a machine that already greets with this frame protocol takes it with no update.
+- The page shows a change at once and reads the list again once the machine answered, so a change the machine refused is undone and says why.
+- The rest of the project stays read-only here, and no session or Pilot starts from this page: a project's sessions run on its own machine.

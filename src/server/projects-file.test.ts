@@ -52,7 +52,7 @@ test("a change that changes nothing reports no change, and one the list refuses 
 	expect(file.apply({ op: "create", id: "p1", name: "Migration", goal: "", at: AT })).toBe(true);
 	expect(file.apply({ op: "create", id: "p1", name: "Migration", goal: "", at: AT })).toBe(false);
 	const before = file.value;
-	expect(() => file.apply({ op: "set-step", projectId: "p1", stepId: "nope", done: true })).toThrow("Project Migration has no step nope.");
+	expect(() => file.apply({ op: "set-step", projectId: "p1", stepId: "nope", done: true })).toThrow("Project Migration no longer has that step.");
 	expect(() => file.apply({ op: "join", projectId: "nope", sessionId: "a" })).toThrow("No project has id nope.");
 	expect(file.value).toBe(before);
 });

@@ -16,7 +16,7 @@ import type { DetailsTab } from "../details-sidebar-frame";
 import { DeleteProjectDialog, WorkspacePicker } from "./header-actions";
 import { isUntouched, takeJustCreated } from "./new-project";
 import { Decisions, RecentActivity } from "./notes";
-import type { ProjectSessions } from "./parts";
+import type { OnProjectChange, ProjectSessions } from "./parts";
 import { Plan } from "./plan";
 import { projectSessions } from "./project-work";
 import { useSeenProjects } from "./seen";
@@ -41,14 +41,22 @@ export const projectTab = (project: Project, workspaces: readonly Workspace[]): 
 	content: <ProjectDetail key={project.id} project={project} workspaces={workspaces} />,
 });
 
-/** A project's details; `machineSessions`, set for a paired machine's project, names that machine and its running sessions, and makes the whole read-only. */
-export function ProjectDetail({ project, workspaces, machineSessions }: { project: Project; workspaces: readonly Workspace[]; machineSessions?: ProjectSessions }) {
+/** The paired machine a project is on: its running sessions under its name, whether it is online, and what changes the plan there. */
+interface ProjectMachine {
+	sessions: ProjectSessions;
+	online: boolean;
+	onPlanChange: OnProjectChange;
+}
+
+/** A project's details; `machine`, set for a paired machine's project, makes all but its plan read-only. */
+export function ProjectDetail({ project, workspaces, machine }: { project: Project; workspaces: readonly Workspace[]; machine?: ProjectMachine }) {
 	const projectId = project.id;
 	const { openNewSession, changeModule } = useDashboardActions();
 	const disabled = !useDashboardStatus().connected;
 	const onChange = (change: ProjectChange): void => void changeModule("projects", change);
 	const { hosts, past } = useMentionLists();
-	const remote = machineSessions !== undefined;
+	const remote = machine !== undefined;
+	const machineSessions = machine?.sessions;
 	const sessions = useMemo((): ProjectSessions => machineSessions ?? { hosts, past }, [machineSessions, hosts, past]);
 	const rows = useMemo(() => projectSessions(project.sessionIds, sessions).filter(row => !remote || row.host), [project.sessionIds, sessions, remote]);
 	const archived = project.archivedAt !== undefined;
@@ -177,7 +185,7 @@ export function ProjectDetail({ project, workspaces, machineSessions }: { projec
 			</nav>
 			<SegmentedTabPanel value={tab} className="flex min-w-0 flex-col pb-8 outline-none">
 				{tab === "plan" ? (
-					<Plan project={project} sessions={sessions} readOnly={readOnly} onChange={onChange} />
+					<Plan project={project} sessions={sessions} readOnly={machine ? disabled || archived || !machine.online : readOnly} onChange={machine?.onPlanChange ?? onChange} />
 				) : tab === "sessions" ? (
 					<SessionsTable project={project} rows={rows} archived={archived} readOnly={readOnly} machineName={machineSessions?.machineName} />
 				) : tab === "decisions" ? (

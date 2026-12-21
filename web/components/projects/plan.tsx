@@ -4,6 +4,7 @@
  * group, and picks several steps with **Select** to hand to a new session with **Start session**; a step's play button
  * hands it alone. A step a session works on names that session, and whether it runs; Up next passes over one that runs.
  * The Pilot's controls sit on the progress line, or under the empty plan's note, and start, stop, and tune the project's Pilot.
+ * A paired machine's plan ticks and edits its steps, but starts neither a session nor a Pilot, which run on that machine.
  */
 import { IconCheckmark1, IconChevronRightSmall, IconParagraph, IconPlay, IconPlusSmall } from "central-icons";
 import { useMemo, useRef, useState } from "react";
@@ -39,8 +40,9 @@ export function Plan({ project, sessions, readOnly, onChange }: { project: Proje
 	const running = useMemo(() => new Set(sessions.hosts.map(host => host.sessionId)), [sessions.hosts]);
 	const next = upNext(groups, running);
 	const pilotStart = usePilotStart(projectId);
-	const pilot = !readOnly && <PilotControls project={project} sessions={sessions} start={pilotStart} onChange={onChange} />;
-	const pilotError = !readOnly && <PilotStartError error={pilotStart.error} />;
+	const canStart = !readOnly && sessions.machineName === undefined;
+	const pilot = canStart && <PilotControls project={project} sessions={sessions} start={pilotStart} onChange={onChange} />;
+	const pilotError = canStart && <PilotStartError error={pilotStart.error} />;
 	// Counts the steps work happens on, so a step with sub-steps counts once per sub-step, not once more for itself.
 	const { done: doneCount, total: leafTotal } = planProgress(project.steps);
 	const total = project.steps.length;
@@ -115,7 +117,7 @@ export function Plan({ project, sessions, readOnly, onChange }: { project: Proje
 			markNextDone();
 		},
 		projectsStartSession: () => {
-			if (readOnly) return false;
+			if (!canStart) return false;
 			if (selecting) return selection.size === 0 ? false : startSession(selection);
 			const step = focusedStep() ?? next?.step;
 			if (!step || step.done) return false;
@@ -147,7 +149,7 @@ export function Plan({ project, sessions, readOnly, onChange }: { project: Proje
 						}
 					: null
 			}
-			onStart={() => startSession(new Set(withSubSteps(step)))}
+			onStart={canStart ? () => startSession(new Set(withSubSteps(step))) : null}
 			gutter={foldable.length > 0}
 			fold={
 				group && group.subSteps.length > 0
@@ -197,11 +199,13 @@ export function Plan({ project, sessions, readOnly, onChange }: { project: Proje
 											Mark done
 										</Button>
 									</Tooltip>
-									<Tooltip content="Start a session on Up next" shortcut={shortcutLabels("projectsStartSession")} delayDuration={QUICK_TOOLTIP_DELAY}>
-										<Button {...activityControl("projects.step.start")} size="compact" leadingIcon={IconPlay} onClick={() => startSession(new Set(withSubSteps(next.step)))}>
-											Start session
-										</Button>
-									</Tooltip>
+									{canStart && (
+										<Tooltip content="Start a session on Up next" shortcut={shortcutLabels("projectsStartSession")} delayDuration={QUICK_TOOLTIP_DELAY}>
+											<Button {...activityControl("projects.step.start")} size="compact" leadingIcon={IconPlay} onClick={() => startSession(new Set(withSubSteps(next.step)))}>
+												Start session
+											</Button>
+										</Tooltip>
+									)}
 								</div>
 							)}
 						</section>
@@ -236,7 +240,7 @@ export function Plan({ project, sessions, readOnly, onChange }: { project: Proje
 									Hide done
 									<span className="ml-1.5 text-muted-foreground tabular-nums">{project.steps.filter(step => step.done).length}</span>
 								</Button>
-								{!readOnly && (
+								{canStart && (
 									<Button {...activityControl("projects.step.select")} variant="outline" size="xs" onClick={() => setSelection(new Set())}>
 										Select
 									</Button>
@@ -248,7 +252,7 @@ export function Plan({ project, sessions, readOnly, onChange }: { project: Proje
 				<div className={cn("flex flex-col", total > 0 && "border-y border-border")}>
 					{shown.length === 0 ? (
 						<>
-							<EmptyNote>{total === 0 && readOnly ? "This plan has no steps." : total === 0 ? "Break the goal into steps, or start a Pilot to plan and run them. Every session in the project reads the plan at its start and ticks what it finishes." : "Every step is done."}</EmptyNote>
+							<EmptyNote>{total > 0 ? "Every step is done." : readOnly ? "This plan has no steps." : `Break the goal into steps${canStart ? ", or start a Pilot to plan and run them" : ""}. Every session in the project reads the plan at its start and ticks what it finishes.`}</EmptyNote>
 							{total === 0 && pilot && (
 								<div className="flex flex-col items-start gap-2 px-4 pb-3">
 									{pilot}
@@ -304,8 +308,8 @@ interface PlanRowProps {
 	onRemove: () => void;
 	/** Opens the field that adds a sub-step under it; `null` for a sub-step, which holds none. */
 	onAddSubStep: (() => void) | null;
-	/** Starts a session in the project on this step and its sub-steps. */
-	onStart: () => void;
+	/** Starts a session in the project on this step and its sub-steps; `null` where none can start. */
+	onStart: (() => void) | null;
 	/** The fold of a top-level step that has sub-steps, else `null`. */
 	fold: Fold | null;
 	/** Whether a top-level step without a fold keeps the chevron's space, so its box lines up with those that fold. */
@@ -431,7 +435,7 @@ function PlanRow({ projectId, step, session, number, readOnly, picked, onPick, o
 			{session && !editing && <SessionLink session={session} />}
 			{!readOnly && !editing && !selecting && (
 				<span className="flex max-w-0 shrink-0 overflow-hidden group-focus-within/item:max-w-none group-hover/item:max-w-none pointer-coarse:max-w-none">
-					{!step.done && <RowAction control="projects.step.start" tooltip="Start a session on this step" label={`Start a session on “${step.text}”`} icon={IconPlay} onClick={onStart} />}
+					{onStart && !step.done && <RowAction control="projects.step.start" tooltip="Start a session on this step" label={`Start a session on “${step.text}”`} icon={IconPlay} onClick={onStart} />}
 					{!step.description && !describing && (
 						<RowAction control="projects.step.describe" tooltip="Add a description" label={`Add a description to “${step.text}”`} icon={IconParagraph} onClick={() => setDescribing(true)} />
 					)}

@@ -1,7 +1,7 @@
 /**
  * An open project's address: it opens the project's conversation, its Pilot else its first session, with the **Project**
  * tab in the right sidebar; with no session yet, it opens the New session dialog in the project beside that tab. With no
- * project, it offers to make one. A paired machine's project shows read-only in {@link MachineProjectPage}.
+ * project, it offers to make one. A paired machine's project shows in {@link MachineProjectPage}.
  */
 import { IconFlag1, IconPlusSmall } from "central-icons";
 import { useEffect, useRef } from "react";
