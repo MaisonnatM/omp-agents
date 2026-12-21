@@ -308,6 +308,16 @@ describe("edits that leave the checked content as it was", () => {
 		expect(fingerprintDir({ command: "bun test 2>&1 | tail -3; bun run lint --flag=x" }, [], "/a")).toBe("/a");
 	});
 
+	test("real check lines with pipefail, a pipe into tail, or two directories of one checkout get a fingerprint", async () => {
+		using repo = await checkout();
+		mkdirSync(join(repo.dir, "front"));
+		expect(fingerprintDir({ command: "cd /b && npm run typecheck 2>&1 | tail -1" }, [], "/a")).toBe(B);
+		expect(fingerprintDir({ command: "set -o pipefail && bun test 2>&1 | tail -3" }, [], "/a")).toBe("/a");
+		expect(fingerprintDir({ command: "set -e && cd /b && bun test" }, [], "/a")).toBe(B);
+		expect(fingerprintDir({ command: `cd ${repo.dir} && bun test && cd front && bun run lint` }, [], "/a")).toBe(repo.dir);
+		expect(fingerprintDir({ command: "cd /b | npm run typecheck" }, [], "/a")).toBeUndefined();
+	});
+
 	linkTest("a check run in a subdirectory reached through a link still sees an edit above that subdirectory", async () => {
 		using repo = await checkout();
 		mkdirSync(join(repo.dir, "apps", "app"), { recursive: true });

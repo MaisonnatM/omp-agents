@@ -1,5 +1,6 @@
 import { tmpdir } from "node:os";
-import { resolve } from "node:path";
+import { existsSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
 import { commands, located, parse, positionals, program, split } from "../shell/commands";
 import { type Contract, type ShipState, STATE_ENTRY, type Stage } from "./stages";
 
@@ -230,15 +231,24 @@ function passesCheck(line: string, declared: string[][]): boolean {
 /**
  * Whether `run`, which `mayChangeFiles` does not count, may still have written files: a bash call other than one running only checks,
  * `PLAIN` commands, and commands of `quiet`, such as the format checks `.omp/ci-local.json` maps, with no redirection to a file, such as
- * `bun test 2>&1 | tail -5` or `npm run format:check | tail -3`. An eval, such as the one that commits through the commit helper after the
+ * `bun test 2>&1 | tail -5` or `npm run format:check | tail -3`, a redirection to `/dev/null` aside, and the read-only `gh` and `git`
+ * subcommands of `READ_SUBCOMMANDS`, such as `gh pr checks`, and no `$` expansion or substitution, even quoted, nor a backslash outside single quotes or a brace outside quotes, unless the line holds `env`, an assignment, `-c`, `--config`, `--ext-diff`, or `--textconv`. An eval, such as the one that commits through the commit helper after the
  * checks, voids only a fingerprinted check, whose checkout it changed.
  */
 function mayWriteUnseen(run: ToolRun, declared: string[][], quiet: string[][] = []): boolean {
 	if (run.name !== "bash") return false;
 	const command = run.input.command;
-	if (typeof command !== "string" || /[<>]/.test(command.replace(/(?<=^|\s)[12]?>&[12](?=\s|$)/g, " "))) return true;
-	return !commands(command).every(words => PLAIN.has(words[0] ?? "") || READS[words[0] ?? ""] === true || isCheckCommand(words, declared) || isCheckCommand(words, quiet));
+	if (typeof command !== "string" || /[$`]|[<>]\(/.test(command) || command.replace(/'[^']*'/g, "").includes("\\") || /[{}]/.test(command.replace(/'[^']*'|"[^"]*"/g, "")) || /[<>]/.test(command.replace(/(?<=^|\s)[12]?>&[12](?=\s|$)|(?<=^|\s)[12&]?>\s*\/dev\/null(?=\s|$|[;&|])/g, " "))) return true;
+	const runsOther = split(command).some(words => words.some(word => word === "env" || /^[A-Za-z_]\w*=|^(?:--ext-diff|--textconv|-c|--config)(?:=|$)/.test(word)));
+	const reads = (words: string[]) => READS[words[0] ?? ""] === true || (!runsOther && (READ_SUBCOMMANDS[words.slice(0, 2).join(" ")] === true || READ_SUBCOMMANDS[words.slice(0, 3).join(" ")] === true));
+	return !commands(command).every(words => !writesOutput(words) && (PLAIN.has(words[0] ?? "") || reads(words) || isCheckCommand(words, declared) || isCheckCommand(words, quiet)));
 }
+
+/** Whether `words` write a file through an argument, such as `git diff --output=<file>`, or run a command, such as `rg --pre`. */
+const writesOutput = ([run, ...args]: string[]) => args.some(word => (run === "rg" && /^--pre(?:=|$)/.test(word)) || (run === "git" && /^--output(?:=|$)/.test(word)));
+
+/** `gh` and `git` subcommands that read GitHub or the repository and write no file; `git diff`, `log`, and `show` may run an external diff driver. */
+const READ_SUBCOMMANDS: Record<string, true> = { "gh pr checks": true, "gh pr view": true, "gh pr list": true, "gh pr diff": true, "gh run view": true, "gh run list": true, "git status": true };
 
 /** Commands that write no file, beside `PLAIN` ones, which a bash call may run between a check and a stage. */
 const READS: Record<string, true> = { set: true, sleep: true, ls: true, pwd: true, which: true };
@@ -525,7 +535,7 @@ export function checkDir(input: Record<string, unknown>, declared: string[][], c
 /** A word naming a path outside the directory its command runs in: absolute, from home, through `..`, or through a variable. */
 const ELSEWHERE = /^(?:[^=]*=)?(?:\/|~|\.\.(?:\/|$))|\/\.\.(?:\/|$)|\$/;
 /** The commands besides `cd` and checks a line may run and keep its check's fingerprint: ones that read their input and change no shell state. */
-const PLAIN = new Set(["cd", "true", "echo", "printf", "tail", "head", "grep", "rg", "cat", "wc", "sort", "uniq", "column"]);
+const PLAIN = new Set(["cd", "true", "echo", "printf", "tail", "head", "grep", "rg", "cat", "wc", "column"]);
 /** An option that runs a command in, or points it at, another directory, such as `uv run --directory` or `tsc -p`. */
 const DIR_OPTION = /^(?:-C|-p|--(?:cwd|dir|directory|prefix|project|manifest-path|root|rootdir|config))(?:=|$)|^-[Cp]./;
 
@@ -534,8 +544,9 @@ const DIR_OPTION = /^(?:-C|-p|--(?:cwd|dir|directory|prefix|project|manifest-pat
  * in, inside `heavy.py` scripts too. `undefined`, so no fingerprint stands for the check, when the line holds any shell syntax but words,
  * quotes, `&&`, `||`, `|`, `;`, `&`, and `2>&1`, such as an expansion, a substitution, a glob, a subshell, or a redirection that writes a
  * file, a command other than a check or a `PLAIN` one, such as `source`, `eval`, `env`, or `pushd`, a variable assignment, such as
- * PYTEST_ADDOPTS, a `cd` with an option or through `..`, a check that names a path outside its directory, a response file, or an option
- * that moves it, or when the checks run in different directories.
+ * PYTEST_ADDOPTS, a `cd` with an option or through `..`, a `cd` in a pipeline, a check that names a path outside its directory, a response
+ * file, or an option that moves it, or when the checks run in different directories outside one git checkout. `set -e` and `set -o pipefail`
+ * pass; checks in two directories of one checkout fingerprint its root.
  */
 export function fingerprintDir(input: Record<string, unknown>, declared: string[][], cwd: string): string | undefined {
 	if (typeof input.command !== "string") return undefined;
@@ -548,12 +559,16 @@ export function fingerprintDir(input: Record<string, unknown>, declared: string[
 	for (const words of split(input.command)) {
 		if (words.some(word => /^[A-Za-z_]\w*=/.test(word))) return undefined;
 		if (words[0] === "cd" && (words.length !== 2 || /^-|(?:^|\/)\.\.(?:\/|$)/.test(words[1]))) return undefined;
-		if (!PLAIN.has(words[0] ?? "") && !isCheckCommand(words, declared)) return undefined;
+		if (words[0] === "set" && words.length > 1 && words.slice(1).every(word => /^(?:-e|-o|-eo|pipefail)$/.test(word))) continue;
+		if (writesOutput(words) || (!PLAIN.has(words[0] ?? "") && !isCheckCommand(words, declared))) return undefined;
 	}
 	const from = typeof input.cwd === "string" ? resolve(cwd, input.cwd) : cwd;
 	const ran = located(input.command, from);
-	// Where the directory moves, only an `&&` chain makes every later command run where `located` says: a `cd` that fails, or one in a pipeline, after `||`, `;`, `&`, or on its own line, leaves the next command where it was.
-	if (ran.some(({ dir }) => dir !== from) && /\|\||[|;\n]|(?<!&)&(?!&)/.test(bare)) return undefined;
+	// Where the directory moves, only an `&&` chain makes every later command run where `located` says: a `cd` that fails, or one in a pipeline, after `||`, `;`, `&`, or on its own line, leaves the next command where it was. A pipe into `PLAIN` commands, such as `| tail -1`, moves nothing.
+	if (ran.some(({ dir }) => dir !== from)) {
+		if (/\|\||[;\n]|(?<!&)&(?!&)/.test(bare)) return undefined;
+		if (bare.split("&&").some(link => link.includes("|") && link.split("|").some(part => /^\s*cd(?:\s|$)/.test(part)))) return undefined;
+	}
 	const dirs = new Set<string | undefined>();
 	for (const { words, dir } of ran) {
 		if (!isCheckCommand(words, declared)) continue;
@@ -563,7 +578,17 @@ export function fingerprintDir(input: Record<string, unknown>, declared: string[
 		if (script !== undefined) dirs.add(dir ? fingerprintDir({ command: script }, declared, dir) : undefined);
 		else dirs.add(dir && !(heavy ?? w.slice(1)).some(word => ELSEWHERE.test(word) || DIR_OPTION.test(word) || word.startsWith("@")) ? dir : undefined);
 	}
-	return dirs.size === 1 ? [...dirs][0] : undefined;
+	if (dirs.size === 1) return [...dirs][0];
+	const roots = new Set([...dirs].map(dir => dir && gitRoot(dir)));
+	return roots.size === 1 ? [...roots][0] : undefined;
+}
+
+/** The root of the git checkout holding `dir`, the nearest directory with a `.git`, or `undefined` outside any. */
+function gitRoot(dir: string): string | undefined {
+	for (let d = dir; ; d = dirname(d)) {
+		if (existsSync(join(d, ".git"))) return d;
+		if (dirname(d) === d) return undefined;
+	}
 }
 
 /** One commit of the branch with the files it changes. */
