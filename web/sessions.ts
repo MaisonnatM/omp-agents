@@ -103,7 +103,8 @@ export interface MachineGroup {
 
 /**
  * The paired machines' sessions `remote`, one group per machine in the order its rows come, each newest started first,
- * then, from Settings › Machines' list `views`, each machine on another build that lists none, as an empty group.
+ * then, from Settings › Machines' list `views`, each online machine or one on another build that lists none, as an empty
+ * group, so its projects and its update still show.
  */
 export function machineGroups(remote: readonly RosterHost[], views: readonly MachineView[]): MachineGroup[] {
 	const outdated = new Set(views.filter(view => view.state.kind === "needs-update").map(view => view.id));
@@ -115,9 +116,29 @@ export function machineGroups(remote: readonly RosterHost[], views: readonly Mac
 		else machines.set(host.machine.id, { machine: host.machine, hosts: [host], needsUpdate: outdated.has(host.machine.id) });
 	}
 	for (const view of views) {
-		if (outdated.has(view.id) && !machines.has(view.id)) machines.set(view.id, { machine: { id: view.id, name: view.name, lastSeenAt: null }, hosts: [], needsUpdate: true });
+		const needsUpdate = outdated.has(view.id);
+		if (machines.has(view.id) || (!needsUpdate && view.state.kind !== "online")) continue;
+		machines.set(view.id, { machine: { id: view.id, name: view.name, lastSeenAt: null }, hosts: [], needsUpdate });
 	}
 	return [...machines.values()].map(group => ({ ...group, hosts: group.hosts.toSorted(newestFirst) }));
+}
+
+/** One open project of a paired machine, read from that machine, over its live sessions there. */
+export interface MachineProject {
+	project: Project;
+	hosts: RosterHost[];
+}
+
+/** A machine's live sessions `hosts` under its open `projects`, in the projects' order, and the sessions in none of them. */
+export function machineProjects(hosts: readonly RosterHost[], projects: readonly Project[]): { projects: MachineProject[]; rest: RosterHost[] } {
+	const groups = projects.filter(project => project.archivedAt === undefined).map((project): MachineProject => ({ project, hosts: [] }));
+	const bySession = new Map(groups.flatMap(group => group.project.sessionIds.map(id => [id, group] as const)));
+	const rest = hosts.filter(host => {
+		const group = bySession.get(host.sessionId);
+		group?.hosts.push(host);
+		return !group;
+	});
+	return { projects: groups, rest };
 }
 
 /** The sessions tab's lists, each only from `workspace` when one is selected. A pinned session leaves its own list for `pinned`. */

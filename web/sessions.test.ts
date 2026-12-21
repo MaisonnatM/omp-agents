@@ -4,7 +4,7 @@ import type { CheckState } from "../src/shared/github";
 import type { AgentRow, AgentStatus, HostStatus, PastSession, RosterHost, ScheduledCheck, UnreadTurn, View } from "../src/shared/sessions";
 import type { Project } from "../src/shared/projects";
 import type { MachineView } from "../src/shared/machines";
-import { defaultCwd, discoverableSessions, latestSession, listedViews, listWorkspaces, machineGroups, projectGroups, rosterFolders, rowPlacement, searchSessions, sidebarSessions, waitingCount, workspaceGroups, workspaceSession, workspaceSwitch } from "./sessions";
+import { defaultCwd, discoverableSessions, latestSession, listedViews, listWorkspaces, machineGroups, machineProjects, projectGroups, rosterFolders, rowPlacement, searchSessions, sidebarSessions, waitingCount, workspaceGroups, workspaceSession, workspaceSwitch } from "./sessions";
 
 const host = (sessionId: string, cwd: string) => fromPartial<RosterHost>({ instanceId: `i-${sessionId}`, sessionId, cwd, agents: [], turnWaits: false, scheduledCheck: null });
 const subagents = (...statuses: AgentStatus[]): AgentRow[] => statuses.map(status => fromPartial<AgentRow>({ status }));
@@ -409,10 +409,22 @@ test("the paired machines' sessions list in one group per machine, newest first"
 	expect(machineGroups([older, newer], [])).toEqual([{ machine: studio, hosts: [newer, older], needsUpdate: false }]);
 });
 
-test("a paired machine on another build lists as an empty group that needs an update, and an online one without sessions does not list", () => {
+test("a paired machine without sessions lists while online or on another build, so its projects show, and not while offline", () => {
 	const views = [
 		fromPartial<MachineView>({ id: "windows", name: "Windows", state: { kind: "needs-update" } }),
 		fromPartial<MachineView>({ id: "studio", name: "Studio", state: { kind: "online" } }),
+		fromPartial<MachineView>({ id: "attic", name: "Attic", state: { kind: "offline", lastSeenAt: null } }),
 	];
-	expect(machineGroups([], views)).toEqual([{ machine: { id: "windows", name: "Windows", lastSeenAt: null }, hosts: [], needsUpdate: true }]);
+	expect(machineGroups([], views)).toEqual([
+		{ machine: { id: "windows", name: "Windows", lastSeenAt: null }, hosts: [], needsUpdate: true },
+		{ machine: { id: "studio", name: "Studio", lastSeenAt: null }, hosts: [], needsUpdate: false },
+	]);
+});
+
+test("a paired machine's sessions sit under its open projects, the rest apart; an archived project does not list", () => {
+	const inPlan = fromPartial<RosterHost>({ ...host("a", "/work"), sessionId: "s-a" });
+	const loose = fromPartial<RosterHost>({ ...host("b", "/work"), sessionId: "s-b" });
+	const plan = fromPartial<Project>({ id: "plan", sessionIds: ["s-a"] });
+	const old = fromPartial<Project>({ id: "old", sessionIds: ["s-b"], archivedAt: "2026-12-01T00:00:00Z" });
+	expect(machineProjects([inPlan, loose], [plan, old])).toEqual({ projects: [{ project: plan, hosts: [inPlan] }], rest: [loose] });
 });
