@@ -5,8 +5,8 @@ import { type Analytics, type AnalyticsSession, type ContextReport, decodeAnalyt
 import { type ActivityRead, decodeActivity } from "../src/shared/activity";
 import { decodePullRequestList, type PullRequest, type PullRequestChange, type PullRequestDetail, type PullRequestEdit, type PullRequestList, type PullRequestViewedEdit, type RepoPullRequests } from "../src/shared/github";
 import type { MergeQueueAnswer, MergeQueueChange } from "../src/shared/merge-queue";
-import { MACHINE_UPDATE_PATH, type MachineChange, type MachineView, machineProjectsUrl } from "../src/shared/machines";
-import type { ProjectList } from "../src/shared/projects";
+import { MACHINE_PROJECTS_PATH, MACHINE_UPDATE_PATH, type MachineChange, type MachineView, machineProjectsUrl } from "../src/shared/machines";
+import { applyProjectChange, type ProjectChange, type ProjectList } from "../src/shared/projects";
 import type { DashboardUpdateOutcome } from "../src/shared/dashboard-update";
 import type { ModelEntry } from "../src/shared/models";
 import type { ConversationHit, ConversationSearchAnswer } from "../src/shared/sessions";
@@ -319,6 +319,28 @@ export const machinesStore = createPolledStore<MachineView[]>({ url: () => "/api
 
 /** Each paired machine's projects, plans included, by machine id, read every 15 seconds while its sidebar folder is open. */
 export const machineProjectsStore = createPolledStore<ProjectList>({ url: machine => machineProjectsUrl(machine ?? ""), pollMs: 15_000 });
+
+/** How many of {@link writeMachineProject}'s changes each machine has yet to answer, by machine id. */
+const unansweredChanges = new Map<string, number>();
+
+/**
+ * Makes `change` to machine `machine`'s projects. It shows here at once, and the list is read again once the machine
+ * answered every change sent to it, so one it refused is undone and a later one still on its way is not.
+ */
+export async function writeMachineProject(machine: string, change: ProjectChange): Promise<void> {
+	machineProjectsStore.update(list => {
+		const changed = applyProjectChange(list, change);
+		return "ok" in changed ? changed.ok : list;
+	}, machine);
+	unansweredChanges.set(machine, (unansweredChanges.get(machine) ?? 0) + 1);
+	try {
+		await putJson(MACHINE_PROJECTS_PATH, { machine, change });
+	} finally {
+		const left = (unansweredChanges.get(machine) ?? 1) - 1;
+		unansweredChanges.set(machine, left);
+		if (left === 0) void machineProjectsStore.refresh(machine);
+	}
+}
 
 /** Runs Update dashboard on machine `id` and answers what it did; the list is read again, since a restart changes its state. */
 export async function updateMachine(id: string): Promise<DashboardUpdateOutcome> {

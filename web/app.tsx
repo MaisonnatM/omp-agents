@@ -116,7 +116,7 @@ export function App() {
 	/** The view whose details the right sidebar shows: the Inbox's open session, else the focused pane's; other pages have none, and neither do side-by-side panes, which leave no single view to follow. */
 	const detailsView = inboxView ?? (page || (layout.panes.length > 1 && !maximized) ? null : focused.view);
 	/** The project whose page shows, which the right sidebar shows in its **Project** tab while the project has no conversation to open. */
-	const pageProject = page?.kind === "projects" && page.open !== null ? (projectList?.projects.find(project => project.id === page.open) ?? null) : null;
+	const pageProject = page?.kind === "projects" && page.open !== null && page.machine === undefined ? (projectList?.projects.find(project => project.id === page.open) ?? null) : null;
 	const details = inboxHost ? { host: inboxHost, lastHost: state.lastHosts.get(inboxHost.instanceId) ?? null, cwd: inboxHost.cwd, sessionId: inboxHost.sessionId, row: inboxHost } : focused;
 	const defaultWorkspace = defaultCwd(focused.view, visible.hosts, visible.past, windowScope);
 	// The live rows of the sessions list, whose order ending a session moves its panes along.

@@ -4,6 +4,8 @@ import { type ComponentType, type ReactNode, useState } from "react";
 import { collapseSpaces } from "../../../src/shared/collapse-spaces";
 import type { ProjectChange } from "../../../src/shared/projects";
 import { hashForSession, type RosterHost } from "../../../src/shared/sessions";
+import type { KnownSessions } from "../../labels";
+import { hashForView } from "../../routing";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Tooltip } from "@/components/ui/tooltip";
@@ -92,6 +94,14 @@ export function AddLine({ control, label, onAdd }: { control: "projects.step.add
 	);
 }
 
+/** The sessions a project's names come from; `machineName` is set for a paired machine's project, whose ended sessions this computer holds no copy of. */
+export interface ProjectSessions extends KnownSessions {
+	machineName?: string;
+}
+
+/** Where session `id` opens; a paired machine's running one opens by its `host`, since only this computer's sessions open by id. */
+export const sessionHref = (id: string, host: RosterHost | null): string => (host?.machine ? hashForView({ kind: "live", instanceId: host.instanceId, agentId: null }) : hashForSession(id));
+
 /** A session a project names, with its name and its live host while it runs. */
 export interface SessionRef {
 	id: string;
@@ -104,7 +114,7 @@ export function SessionLink({ session, label, idle = "ended" }: { session: Sessi
 	return (
 		<Tooltip content={`${session.name}, ${session.host ? "running" : idle}`}>
 			<a
-				href={hashForSession(session.id)}
+				href={sessionHref(session.id, session.host)}
 				className="inline-flex h-5 max-w-40 min-w-0 shrink-0 items-center gap-1.5 rounded-md px-1 text-xs text-muted-foreground hover:bg-accent hover:text-foreground"
 			>
 				<span className={cn("size-1.5 shrink-0 rounded-full", session.host ? "bg-success" : "bg-muted-foreground/50")} aria-hidden />

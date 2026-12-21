@@ -1,13 +1,13 @@
 /**
  * Settings › Machines' routes: the list without its keys, and the changes, which only this computer's own page makes; a
  * machine's transcript images, fetched through this server; what a new session's draft on a machine reads from it and
- * the project trust it writes there; and the machine's projects, which the Projects page lists under its name.
+ * the project trust it writes there; and the machine's projects, which this computer lists and whose plans it edits.
  */
 import { errorText, isBoolean, isNonEmpty, isNumber, isObject, isString, isTexts } from "../json";
 import { DEVICE_NAME, DEVICE_NAME_MAX } from "../shared/access";
 import { MACHINE_MEDIA_PATH, MACHINE_MODELS_PATH, MACHINE_PROJECTS_PATH, MACHINE_TRUST_PATH, MACHINE_UPDATE_PATH, parsePairingLink } from "../shared/machines";
 import type { DraftModel, ModelOption, ModelRole } from "../shared/models";
-import { parseProjectList } from "../shared/projects";
+import { parseProjectChange, parseProjectList } from "../shared/projects";
 import { answer, fail, type Guards } from "./http";
 import { MachineError, type Machines } from "./machines";
 import type { Routes } from "./route-kit";
@@ -109,6 +109,16 @@ export function machineRoutes(guards: Guards, machines: Machines): Routes {
 						return list ? Response.json(list) : fail(502, `${machine} sent projects this dashboard cannot read`);
 					}),
 				);
+			},
+			/** `{ machine, change }`: a change to the machine's projects, such as a ticked step; answers `{}` once the machine saved it. */
+			PUT: async req => {
+				const guarded = await guards.writeBodyLocal(req);
+				if (guarded instanceof Response) return guarded;
+				const { body } = guarded;
+				if (!isObject(body) || !isNonEmpty(body.machine)) return fail(400, "Expected { machine, change }");
+				const change = parseProjectChange(body.change);
+				if ("error" in change) return fail(400, change.error);
+				return fromMachine(machines.changeProjects(body.machine, change.ok).then(() => Response.json({})));
 			},
 		},
 		/** `{ machine, change }`: the trust dialog's **Trust and start** for a start the machine refused, written there through its own `PUT /api/project-trust`; answers `{}` once it did. */

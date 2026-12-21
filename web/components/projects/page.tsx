@@ -1,7 +1,7 @@
 /**
  * An open project's address: it opens the project's conversation, its Pilot else its first session, with the **Project**
  * tab in the right sidebar; with no session yet, it opens the New session dialog in the project beside that tab. With no
- * project, it offers to make one.
+ * project, it offers to make one. A paired machine's project shows in {@link MachineProjectPage}.
  */
 import { IconFlag1, IconPlusSmall } from "central-icons";
 import { useEffect, useRef } from "react";
@@ -14,6 +14,7 @@ import { viewForSession } from "../../routing";
 import { useDashboardActions, useDashboardStatus } from "../dashboard-context";
 import type { CoreData } from "../module-views";
 import { TAB_KEY } from "../session-details";
+import { MachineProjectPage } from "./machine-page";
 import type { ProjectsRoute } from "./module";
 import { createProject } from "./new-project";
 
@@ -24,7 +25,13 @@ interface ProjectsPageProps {
 	disabled: boolean;
 }
 
-export function ProjectsPage({ route, core, state, disabled }: ProjectsPageProps) {
+export function ProjectsPage(props: ProjectsPageProps) {
+	const { open, machine } = props.route;
+	if (open !== null && machine !== undefined) return <MachineProjectPage machineId={machine} projectId={open} remoteHosts={props.core.remoteHosts} />;
+	return <OwnProjectPage {...props} />;
+}
+
+function OwnProjectPage({ route, core, state, disabled }: ProjectsPageProps) {
 	const { open, openNewSession, changeModule } = useDashboardActions();
 	const { workspace } = useDashboardStatus().scope;
 	const project = state?.projects.find(each => each.id === route.open);

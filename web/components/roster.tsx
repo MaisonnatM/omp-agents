@@ -24,8 +24,9 @@ import { useMinute } from "../use-minute";
 import { machineProjectsStore } from "../reads";
 import { StatusDot } from "./status-dot";
 import { activityControl } from "../activity";
-import { hashForProject } from "../routing";
+import { hashForMachineProject, hashForProject } from "../routing";
 import { useInlineDraft } from "./projects/detail";
+import type { ProjectsRoute } from "./projects/module";
 import { createProject } from "./projects/new-project";
 import { useModulesOff } from "../modules-off";
 import { isUnread, useSeenProjects } from "./projects/seen";
@@ -243,35 +244,66 @@ interface MachineFolderProps {
 	onOpenChange: () => void;
 	/** The views the panes show, which mark the row whose session is open. */
 	layout: View[];
+	projectOpen: ProjectsRoute | null;
 	/** The roster's folded folders by key, and what folds or unfolds one, which the machine's projects share. */
 	collapsed: ReadonlySet<string>;
 	toggleGroup: (key: string) => void;
 }
 
+/** The flag before a project's name, which turns into a chevron on hover and folds the project's rows; a project with no `rows` keeps the flag alone. Sits in a `group/project` box. */
+function ProjectFold({ name, rows, open, onOpenChange }: { name: string; rows: number; open: boolean; onOpenChange: () => void }) {
+	if (rows === 0) return <IconFlag1 aria-hidden className="pointer-events-none absolute top-[7px] left-[9px] size-3.5 text-muted-foreground/70" />;
+	return (
+		<button
+			type="button"
+			aria-label={`${open ? "Fold" : "Unfold"} ${name}`}
+			aria-expanded={open}
+			onClick={onOpenChange}
+			className="absolute top-0.5 left-1 flex size-6 items-center justify-center rounded-md text-muted-foreground/70 outline-none hover:text-foreground focus-visible:ring-1 focus-visible:ring-[color:var(--focus-ring)]"
+		>
+			{open && <IconFlag1 aria-hidden className="size-3.5 group-hover/project:hidden group-has-[button:focus-visible]/project:hidden" />}
+			<IconChevronDownSmall aria-hidden className={cn("size-3.5", open ? "hidden group-hover/project:block group-has-[button:focus-visible]/project:block" : "-rotate-90")} />
+		</button>
+	);
+}
+
+interface MachineProjectFolderProps {
+	machineId: string;
+	group: MachineProject;
+	/** Its page is open, which highlights its name. */
+	current: boolean;
+	open: boolean;
+	onOpenChange: () => void;
+	layout: View[];
+}
+
 /**
- * A paired machine's project: its name, with its goal in a tooltip and how much of its plan is done, over its live
- * sessions there. Its name folds the rows rather than opening a page, since the project is that machine's.
+ * A paired machine's project: its name, which opens its page here, with its goal in a tooltip and how much of its plan
+ * is done, over its live sessions there.
  */
-function MachineProjectFolder({ group: { project, hosts }, open, onOpenChange, layout }: { group: MachineProject; open: boolean; onOpenChange: () => void; layout: View[] }) {
+function MachineProjectFolder({ machineId, group: { project, hosts }, current, open, onOpenChange, layout }: MachineProjectFolderProps) {
 	const { done, total } = planProgress(project.steps);
-	const unfolded = open && hosts.length > 0;
 	return (
 		<li className="list-none">
-			<button
-				type="button"
-				aria-expanded={hosts.length > 0 ? unfolded : undefined}
-				disabled={hosts.length === 0}
-				onClick={onOpenChange}
-				className="group/project flex h-7 w-full min-w-0 items-center gap-2 rounded-md px-2 text-left text-[13px] text-foreground/85 outline-none hover:bg-sidebar-accent hover:text-foreground focus-visible:ring-1 focus-visible:ring-[color:var(--focus-ring)] disabled:hover:bg-transparent"
-			>
-				{hosts.length > 0 && !unfolded ? <IconChevronDownSmall aria-hidden className="size-3.5 shrink-0 -rotate-90 text-muted-foreground/70" /> : <IconFlag1 aria-hidden className="size-3.5 shrink-0 text-muted-foreground/70" />}
-				<Tooltip content={project.goal || project.name} side="right">
-					<span className="min-w-0 flex-1 truncate">{project.name}</span>
-				</Tooltip>
-				{total > 0 && <span className="shrink-0 text-xs tabular-nums text-muted-foreground/70" aria-label={`${done} of ${total} steps done`}>{`${done}/${total}`}</span>}
-				<WaitingPill count={hosts.filter(needsYou).length} />
-			</button>
-			{unfolded && (
+			<div className="group/project relative">
+				<a
+					{...activityControl("projects.open")}
+					href={hashForMachineProject(machineId, project.id)}
+					aria-current={current ? "page" : undefined}
+					className={cn(
+						"flex h-7 w-full min-w-0 items-center gap-2 rounded-md pr-2 pl-8 text-[13px] text-foreground/85 outline-none hover:bg-sidebar-accent hover:text-foreground focus-visible:ring-1 focus-visible:ring-[color:var(--focus-ring)]",
+						current && "bg-sidebar-accent font-medium text-foreground",
+					)}
+				>
+					<Tooltip content={project.goal || project.name} side="right">
+						<span className="min-w-0 flex-1 truncate">{project.name}</span>
+					</Tooltip>
+					{total > 0 && <span className="shrink-0 text-xs font-normal tabular-nums text-muted-foreground/70" aria-label={`${done} of ${total} steps done`}>{`${done}/${total}`}</span>}
+					<WaitingPill count={hosts.filter(needsYou).length} />
+				</a>
+				<ProjectFold name={project.name} rows={hosts.length} open={open} onOpenChange={onOpenChange} />
+			</div>
+			{open && hosts.length > 0 && (
 				<SidebarMenu aria-label={`omp sessions in ${project.name}`} className="ml-[15px] w-auto gap-px border-l border-border pl-1">
 					{hosts.map(host => (
 						<RemoteHostRow key={host.instanceId} host={host} placement={rowPlacement(layout, { kind: "live", instanceId: host.instanceId, agentId: null })} />
@@ -287,7 +319,7 @@ function MachineProjectFolder({ group: { project, hosts }, open, onOpenChange, l
  * its other sessions, which open here through this computer, and on hover New session, which starts one there.
  * Folded, its label shows the most urgent status of its sessions; offline, an amber badge and how long since they were last heard.
  */
-function MachineFolder({ group: { machine, hosts, needsUpdate }, open, layout, onOpenChange, collapsed, toggleGroup }: MachineFolderProps) {
+function MachineFolder({ group: { machine, hosts, needsUpdate }, open, layout, projectOpen, onOpenChange, collapsed, toggleGroup }: MachineFolderProps) {
 	useMinute();
 	const { openNewSession } = useDashboardActions();
 	const { waiting, rollup } = groupAttention(hosts);
@@ -327,7 +359,8 @@ function MachineFolder({ group: { machine, hosts, needsUpdate }, open, layout, o
 			<SidebarMenu aria-label={`omp sessions on ${machine.name}`} className="ml-[15px] w-auto gap-px border-l border-border pl-1">
 				{placed.projects.map(group => {
 					const key = `machine-project:${machine.id}:${group.project.id}`;
-					return <MachineProjectFolder key={key} group={group} open={!collapsed.has(key)} onOpenChange={() => toggleGroup(key)} layout={layout} />;
+					const current = projectOpen?.machine === machine.id && projectOpen.open === group.project.id;
+					return <MachineProjectFolder key={key} machineId={machine.id} group={group} current={current} open={!collapsed.has(key)} onOpenChange={() => toggleGroup(key)} layout={layout} />;
 				})}
 				{placed.rest.map(host => (
 					<RemoteHostRow key={host.instanceId} host={host} placement={rowPlacement(layout, { kind: "live", instanceId: host.instanceId, agentId: null })} />
@@ -431,20 +464,7 @@ function ProjectFolder({ group: { project, hosts, past }, current, unread, open,
 					</ContextMenuContent>
 				</ContextMenu>
 				)}
-				{rows > 0 ? (
-					<button
-						type="button"
-						aria-label={`${open ? "Fold" : "Unfold"} ${project.name}`}
-						aria-expanded={open}
-						onClick={onOpenChange}
-						className="absolute top-0.5 left-1 flex size-6 items-center justify-center rounded-md text-muted-foreground/70 outline-none hover:text-foreground focus-visible:ring-1 focus-visible:ring-[color:var(--focus-ring)]"
-					>
-						{open && <IconFlag1 aria-hidden className="size-3.5 group-hover/project:hidden group-has-[button:focus-visible]/project:hidden" />}
-						<IconChevronDownSmall aria-hidden className={cn("size-3.5", open ? "hidden group-hover/project:block group-has-[button:focus-visible]/project:block" : "-rotate-90")} />
-					</button>
-				) : (
-					<IconFlag1 aria-hidden className="pointer-events-none absolute top-[7px] left-[9px] size-3.5 text-muted-foreground/70" />
-				)}
+				<ProjectFold name={project.name} rows={rows} open={open} onOpenChange={onOpenChange} />
 			</div>
 			{rows > 0 && open && (
 				<SidebarMenu aria-label={`omp sessions in ${project.name}`} className="ml-[15px] w-auto gap-px border-l border-border pl-1">
@@ -486,8 +506,8 @@ interface RosterProps {
 	onTogglePin: (sessionId: string) => void;
 	/** Views on screen; their sessions' rows are highlighted, and marked while they share the screen with another pane. */
 	open: View[];
-	/** The project whose page is open, highlighted in its workspace's folder; `null` for none. */
-	projectOpen: string | null;
+	/** The Projects page's route while it is open, whose project is highlighted in its workspace's or its machine's folder; `null` on any other page. */
+	projectOpen: ProjectsRoute | null;
 	/** The sessions routine runs started: the Routines section lists those that wait on your review, and neither their workspace nor Past lists any. */
 	routineSessionIds: ReadonlySet<string>;
 	/** The sessions repair actions started: listed under **Repairs** while they need nothing from you, and in their workspace while they do. */
@@ -532,6 +552,7 @@ function PinnedGroup({ pinned, open, showWorkspace, onTogglePin }: PinnedGroupPr
  */
 export function Roster({ workspaces, hosts, lists, projects, pinnedIds, groups, machines, query, onQuery, onTogglePin, open, projectOpen, onPickWorkspace, routineSessionIds, repairSessionIds }: RosterProps) {
 	const [seen] = useSeenProjects();
+	const ownProjectOpen = projectOpen?.machine === undefined ? projectOpen?.open : undefined;
 	const { start, dismissStart, changeModule } = useDashboardActions();
 	const { connected, starts: { resumeAll }, scope: { workspace } } = useDashboardStatus();
 	useShortcuts({ projectsNew: () => (connected ? createProject(changeModule, workspace) : false) });
@@ -593,8 +614,8 @@ export function Roster({ workspaces, hosts, lists, projects, pinnedIds, groups, 
 			<ProjectFolder
 				key={group.project.id}
 				group={group}
-				current={group.project.id === projectOpen}
-				unread={group.project.id !== projectOpen && isUnread(group.project, seen)}
+				current={group.project.id === ownProjectOpen}
+				unread={group.project.id !== ownProjectOpen && isUnread(group.project, seen)}
 				open={!collapsed.has(`project:${group.project.id}`)}
 				onOpenChange={() => toggleGroup(`project:${group.project.id}`)}
 			>
@@ -692,7 +713,7 @@ export function Roster({ workspaces, hosts, lists, projects, pinnedIds, groups, 
 			{!filtering &&
 				machines.map(group => {
 					const key = `machine:${group.machine.id}`;
-					return <MachineFolder key={key} group={group} open={!collapsed.has(key)} layout={open} onOpenChange={() => toggleGroup(key)} collapsed={collapsed} toggleGroup={toggleGroup} />;
+					return <MachineFolder key={key} group={group} open={!collapsed.has(key)} layout={open} projectOpen={projectOpen} onOpenChange={() => toggleGroup(key)} collapsed={collapsed} toggleGroup={toggleGroup} />;
 				})}
 			{routineCount > 0 && (
 				<SidebarGroup collapsible open={!collapsed.has("routines")} onOpenChange={() => toggleGroup("routines")}>
