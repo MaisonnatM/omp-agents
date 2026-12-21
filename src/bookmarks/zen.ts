@@ -3,7 +3,7 @@
  * `cookies.sqlite`..
  */
 import { Database } from "bun:sqlite";
-import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import type { ZenBookmark } from "../shared/memory-page";
@@ -15,7 +15,14 @@ export const zenDir = (home: string): string => join(home, "Library", "Applicati
 export const PLACES = "places.sqlite";
 export const COOKIES = "cookies.sqlite";
 
-/** The profile Zen opens, as `profiles.ini` in `dir` names it: the install's default, else the profile marked default; `null` when there is none. */
+/** When Zen last wrote the preferences of the profile at `path`, which it does as it runs; 0 for a profile never opened. */
+const lastUsed = (path: string): number => statSync(join(path, "prefs.js"), { throwIfNoEntry: false })?.mtimeMs ?? 0;
+
+/**
+ * The profile Zen opens, as `profiles.ini` in `dir` names it: an install's default, else the profile marked default;
+ * `null` when there is none. Each folder Zen ever ran from leaves an install section behind, so of several the one whose
+ * profile was used last wins.
+ */
 export function zenProfileDir(dir: string): string | null {
 	let ini: string;
 	try {
@@ -32,11 +39,11 @@ export function zenProfileDir(dir: string): string | null {
 			if (at > 0 && current) current[line.slice(0, at).trim()] = line.slice(at + 1).trim();
 		}
 	}
-	const install = sections.find(({ section, Default }) => section?.startsWith("Install") && Default)?.Default;
+	const installs = sections.flatMap(({ section, Default }) => (section?.startsWith("Install") && Default ? [join(dir, Default)] : [])).filter(existsSync);
+	if (installs.length) return installs.reduce((best, path) => (lastUsed(path) > lastUsed(best) ? path : best));
 	const marked = sections.find(({ section, Default, Path }) => section?.startsWith("Profile") && Default === "1" && Path);
-	const relative = install ?? marked?.Path;
-	if (!relative) return null;
-	const path = marked && !install && marked.IsRelative === "0" ? relative : join(dir, relative);
+	if (!marked?.Path) return null;
+	const path = marked.IsRelative === "0" ? marked.Path : join(dir, marked.Path);
 	return existsSync(path) ? path : null;
 }
 
