@@ -124,7 +124,7 @@ export function splitWatch(msg: Watch): { local: Watch; remote: Watch } {
 	return { local, remote };
 }
 
-// The machine greeted with this server's own build, so nested values have this build's shape and are checked only for being objects, as roster rows are.
+// The machine greeted with this server's own frame protocol, so nested values have this protocol's shape and are checked only for being objects, as roster rows are.
 const isString = (value: unknown): value is string => typeof value === "string";
 const isNumber = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);
 const objects = <T>(value: unknown, check: (item: Record<string, unknown>) => boolean = () => true): value is T[] => Array.isArray(value) && value.every(item => isObject(item) && check(item));

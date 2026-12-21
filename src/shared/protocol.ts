@@ -43,9 +43,12 @@ export function pastOfWire({ workspace, ...row }: PastWire, home: string): PastS
 	return { ...row, cwdDisplay: displayPathIn(row.cwd, home), workspace: workspace === null ? null : { cwd: workspace, cwdDisplay: displayPathIn(workspace, home) } };
 }
 
+/** The shape of the frames a server sends: bump it whenever a frame changes shape, so a machine on another one shows Needs update instead of relaying frames its pages misread. */
+export const FRAME_PROTOCOL = 1;
+
 export type ServerMsg =
-	/** The page build this server serves, first on every socket: a page another server built, before a restart, reloads. */
-	| { t: "build"; id: string }
+	/** The page build this server serves, first on every socket: a page another server built, before a restart, reloads. `protocol` is {@link FRAME_PROTOCOL}: another server links to this one as a machine only on the same one. */
+	| { t: "build"; id: string; protocol: number }
 	/** `reset` replaces the roster with `hosts`; otherwise `hosts` replace or join by `instanceId` and `removed` leave. `error` is why the registry could not be listed, and comes with every message. */
 	| { t: "roster"; reset: boolean; hosts: RosterHost[]; removed: string[]; error: string | null }
 	/**

@@ -1,11 +1,11 @@
-/** A machine's link: a persistent socket that keeps the remote's roster, namespaced, retries with backoff, and relays nothing from another build. */
+/** A machine's link: a persistent socket that keeps the remote's roster, namespaced, retries with backoff, and relays nothing from another frame protocol. */
 import { afterEach, expect, test } from "bun:test";
 import type { Server, ServerWebSocket } from "bun";
 import { SOCKET_TOKEN_PREFIX } from "../shared/access";
 import { remoteId, splitRemoteId } from "../shared/machines";
 import { type LinkTiming, MachineLink } from "./machine-link";
 
-const BUILD = "build-a";
+const PROTOCOL = 1;
 const TOKEN = "t".repeat(43);
 const FAST: LinkTiming = { firstMs: 20, maxMs: 80, waitMs: 1_000 };
 const MACHINE = { id: "studio", name: "Studio Mac" };
@@ -28,7 +28,7 @@ afterEach(() => {
 	for (const server of servers.splice(0)) server.stop(true);
 });
 
-/** A terminal session's row as a remote of this build sends it. */
+/** A terminal session's row as a remote on this frame protocol sends it. */
 const row = (instanceId: string) => ({
 	instanceId,
 	pid: 1,
@@ -66,7 +66,7 @@ const row = (instanceId: string) => ({
 	relayConnected: true,
 });
 
-function fakeRemote(build = BUILD, hosts = [row("one")]): FakeRemote {
+function fakeRemote(protocol = PROTOCOL, hosts = [row("one")]): FakeRemote {
 	const remote: FakeRemote = { url: "", server: undefined as unknown as Server<unknown>, attempts: [], sockets: [], refuse: false };
 	remote.server = Bun.serve({
 		hostname: "127.0.0.1",
@@ -80,7 +80,7 @@ function fakeRemote(build = BUILD, hosts = [row("one")]): FakeRemote {
 		websocket: {
 			open(ws) {
 				remote.sockets.push(ws);
-				ws.send(JSON.stringify({ t: "build", id: build }));
+				ws.send(JSON.stringify({ t: "build", id: "any-build", protocol }));
 				ws.send(JSON.stringify({ t: "roster", reset: true, hosts, removed: [], error: null }));
 			},
 			message() {},
@@ -92,7 +92,7 @@ function fakeRemote(build = BUILD, hosts = [row("one")]): FakeRemote {
 }
 
 function link(url: string, onChange = () => {}): MachineLink {
-	const made = new MachineLink({ ...MACHINE }, url, TOKEN, BUILD, onChange, FAST);
+	const made = new MachineLink({ ...MACHINE }, url, TOKEN, PROTOCOL, onChange, FAST);
 	links.push(made);
 	return made;
 }
@@ -156,8 +156,8 @@ test("a link that cannot connect retries at the first delay, doubling up to the 
 	expect(studio.state).toEqual({ kind: "offline", lastSeenAt: null });
 });
 
-test("a remote on another build needs an update and relays nothing", async () => {
-	const remote = fakeRemote("build-z");
+test("a remote on another frame protocol needs an update and relays nothing", async () => {
+	const remote = fakeRemote(2);
 	const studio = link(remote.url);
 	studio.start();
 	await until(() => studio.state.kind === "needs-update");
@@ -169,7 +169,7 @@ test("a remote on another build needs an update and relays nothing", async () =>
 
 test("a request the machine never answers fails after the link's wait, and a later one still goes out", async () => {
 	const remote = fakeRemote();
-	const studio = new MachineLink({ ...MACHINE }, remote.url, TOKEN, BUILD, () => {}, { ...FAST, waitMs: 50 });
+	const studio = new MachineLink({ ...MACHINE }, remote.url, TOKEN, PROTOCOL, () => {}, { ...FAST, waitMs: 50 });
 	links.push(studio);
 	studio.start();
 	await until(() => studio.state.kind === "online");

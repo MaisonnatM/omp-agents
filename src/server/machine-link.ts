@@ -32,13 +32,13 @@ function openSocket(url: string, token: string): WebSocket {
 	return new BunWebSocket(`${origin.replace(/^http/, "ws")}/ws`, { headers: { origin }, protocols: [SOCKET_PROTOCOL, `${SOCKET_TOKEN_PREFIX}${token}`] });
 }
 
-/** Whether `frame`, a machine's first, is the `build` frame of `build`; any other first frame is a build from before it, which also differs. */
-const greetsWith = (frame: unknown, build: string): boolean => isObject(frame) && frame.t === "build" && frame.id === build;
+/** Whether `frame`, a machine's first, is a `build` frame on frame protocol `protocol`; any other first frame is a build from before protocols, which also differs. */
+const greetsWith = (frame: unknown, protocol: number): boolean => isObject(frame) && frame.t === "build" && frame.protocol === protocol;
 
 const isWorkspaces = (value: unknown): value is Workspace[] => Array.isArray(value) && value.every(entry => isObject(entry) && typeof entry.cwd === "string" && typeof entry.cwdDisplay === "string");
 
 /**
- * The link to `machine` at `url`, signed in with its device key `token`, which must serve the page build `build`. Once
+ * The link to `machine` at `url`, signed in with its device key `token`, which must send frames of protocol `protocol`. Once
  * {@link start}ed it keeps a socket open, keeps the roster the machine pushes, and calls `onChange` when its state or
  * its rows change.
  */
@@ -71,7 +71,7 @@ export class MachineLink {
 		readonly machine: { id: string; name: string },
 		readonly url: string,
 		readonly token: string,
-		readonly build: string,
+		readonly protocol: number,
 		readonly onChange: () => void,
 		readonly timing: LinkTiming = TIMING,
 	) {
@@ -199,8 +199,8 @@ export class MachineLink {
 			}
 			greeted = true;
 			clearTimeout(silence);
-			if (!greetsWith(frame, this.build)) {
-				// Frame shapes change between builds, so nothing from another build reaches a page.
+			if (!greetsWith(frame, this.protocol)) {
+				// Frame shapes differ between protocols, so nothing from another protocol reaches a page.
 				this.#hosts.clear();
 				this.#set({ kind: "needs-update" });
 				socket.close();

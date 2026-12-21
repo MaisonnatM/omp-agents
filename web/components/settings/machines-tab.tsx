@@ -159,7 +159,7 @@ export function MachinesTab({ active }: { active: boolean }) {
 		<>
 			<Section
 				title="Add a machine"
-				meta="On the other computer, turn on Settings › Phone access and click Pair a phone, then paste the link it shows. Both computers must run the same version of the dashboard."
+				meta="On the other computer, turn on Settings › Phone access and click Pair a phone, then paste the link it shows. Both computers must run dashboard versions that speak the same message format."
 			>
 				<form className="space-y-3" onSubmit={submit}>
 					<div className="flex flex-wrap items-end gap-3">

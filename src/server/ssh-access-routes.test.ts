@@ -17,7 +17,7 @@ import type { Tailscale } from "./tailscale";
 const TOKEN = "main-token";
 const LOCAL = "127.0.0.1:4317";
 const DNS = "studio.tailnet.ts.net";
-const BUILD = "build-a";
+const PROTOCOL = 1;
 const DEVICE_TOKEN = "d".repeat(43);
 const KEY = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFESgCs0hoxLbyBIK2DA2knDp1KsIhoLaITAMaODOCpy me@laptop";
 const tailscale: Tailscale = { status: async () => ({ dnsName: DNS, reason: null }), serve: async () => ({ ok: true }), unserve: async () => {} };
@@ -69,7 +69,7 @@ function setup(host: SshHost, url = "https://studio.tailnet.ts.net") {
 	const device = phones.exchange(phones.createCode().code, "Laptop", DNS)!;
 	const file = join(dir, "machines.json");
 	writeFileSync(file, JSON.stringify({ machines: [{ id: "studio", name: "Studio", url, token: DEVICE_TOKEN, mediaKey: "m", addedAt: "2026-12-05T00:00:00.000Z" }] }), { mode: 0o600 });
-	const machines = new Machines(BUILD, () => {}, file, "Laptop");
+	const machines = new Machines(PROTOCOL, () => {}, file, "Laptop");
 	machinesList.push(machines);
 	const routes = sshAccessRoutes(guardsFor(4317, TOKEN, phones), { host, tailscale, ownKey: async () => parsePublicKey(KEY)! }, machines);
 	const call = (path: string, method: "GET" | "PUT", who: "desktop" | "device", body?: unknown) => {
@@ -116,7 +116,7 @@ test("where a key change shows the permission prompt, a device's key is answered
 	expect(fake.keys()).toBe(`${KEY}\n`);
 });
 
-/** A remote of this build that answers its device-key route with `answer` to the device key sent with its own origin, and records the key it got. */
+/** A remote on this frame protocol that answers its device-key route with `answer` to the device key sent with its own origin, and records the key it got. */
 function fakeRemote(answer: unknown) {
 	const keys: string[] = [];
 	const remote: Server<unknown> = Bun.serve({
@@ -135,7 +135,7 @@ function fakeRemote(answer: unknown) {
 		},
 		websocket: {
 			open(ws) {
-				ws.send(JSON.stringify({ t: "build", id: BUILD }));
+				ws.send(JSON.stringify({ t: "build", id: "any-build", protocol: PROTOCOL }));
 				ws.send(JSON.stringify({ t: "roster", reset: true, hosts: [], removed: [], error: null }));
 			},
 			message() {},
