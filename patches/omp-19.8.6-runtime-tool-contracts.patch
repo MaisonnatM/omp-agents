@@ -14,18 +14,18 @@ index 65b1ceb..29a5912 100644
  Run `<tool-name> --help` before first use.
  {% endif %}
 diff --git a/packages/coding-agent/src/session/session-tools.ts b/packages/coding-agent/src/session/session-tools.ts
-index 9164216..cbeaf52 100644
+index ec00693..cd65908 100644
 --- a/packages/coding-agent/src/session/session-tools.ts
 +++ b/packages/coding-agent/src/session/session-tools.ts
-@@ -69,6 +69,7 @@ import {
- 	listToolCommands,
+@@ -87,6 +87,7 @@ import {
+ 	mountedMCPCommands,
  	planToolCommandPromptDocs,
  	type ToolCommandState,
 +	toolCommandCatalogLines,
  	toolCommandDocsFor,
  	toolCommandEntries,
  	toolCommandHostAvailable,
-@@ -2755,10 +2756,10 @@ export class SessionTools {
+@@ -2942,10 +2943,10 @@ export class SessionTools {
  		if (addedNames.length === 0 && removedNames.length === 0) {
  			return { notice: undefined, announcedMounts };
  		}
@@ -40,23 +40,26 @@ index 9164216..cbeaf52 100644
  		const docs = this.#toolCommands
  			? toolCommandDocsFor(
 diff --git a/packages/coding-agent/src/tools/tool-commands.ts b/packages/coding-agent/src/tools/tool-commands.ts
-index b1ab8b6..c4ed968 100644
+index b903241..aed56f7 100644
 --- a/packages/coding-agent/src/tools/tool-commands.ts
 +++ b/packages/coding-agent/src/tools/tool-commands.ts
-@@ -261,10 +261,10 @@ export function listToolCommands(state: ToolCommandState): Tool[] {
- 	});
+@@ -313,13 +313,13 @@ export function mcpCommandMemberSummary(tool: Tool): string {
  }
  
--/** `{name, summary, dynamic}` triples for prompt templates and `/tools` display. */
-+/** `{name, summary, dynamic, server}` entries for prompt templates and `/tools` display. */
+ /**
+- * `{name, summary, dynamic}` triples of the presented commands for prompt
++ * `{name, summary, dynamic, server}` entries of the presented commands for prompt
+  * templates and `/tools` display: ungrouped mounted tools plus one entry per
+  * MCP command.
+  */
  export function toolCommandEntries(
  	state: ToolCommandState,
 -): Array<{ name: string; summary: string; dynamic: boolean }> {
 +): Array<{ name: string; summary: string; dynamic: boolean; server?: string }> {
- 	return listToolCommands(state).map(tool => {
- 		// Built-ins are first-party; anything else carries third-party metadata. One
- 		// boolean drives both the description cap and the flag callers present, so
-@@ -274,10 +274,29 @@ export function toolCommandEntries(
+ 	return presentedToolCommands(state).map(entry => {
+ 		if ("command" in entry) {
+ 			return { name: entry.command.name, summary: mcpCommandCatalogSummary(entry.command), dynamic: true };
+@@ -333,10 +333,29 @@ export function toolCommandEntries(
  			name: tool.name,
  			summary: promptCatalogSummary(tool, dynamic ? TOOL_COMMAND_EXTERNAL_DESCRIPTION_CAP : undefined),
  			dynamic,
@@ -86,7 +89,7 @@ index b1ab8b6..c4ed968 100644
  /** `--help` text of one enabled tool (schema-derived usage). */
  export function toolCommandHelp(state: ToolCommandState, name: string): string {
  	return renderHelp(resolveRequiredToolCommand(state, name));
-@@ -386,7 +405,7 @@ function resolveRequiredToolCommand(state: ToolCommandState, name: string): Tool
+@@ -454,7 +473,7 @@ function resolveRequiredToolCommand(state: ToolCommandState, name: string): Tool
  	const inst = resolveToolCommand(state, name);
  	if (!inst) {
  		throw new ToolError(
@@ -96,10 +99,10 @@ index b1ab8b6..c4ed968 100644
  	}
  	return inst;
 diff --git a/packages/coding-agent/test/agent-session-tool-rebuild-skip.test.ts b/packages/coding-agent/test/agent-session-tool-rebuild-skip.test.ts
-index 0f1cd10..98530b3 100644
+index ef60b5a..bf40a56 100644
 --- a/packages/coding-agent/test/agent-session-tool-rebuild-skip.test.ts
 +++ b/packages/coding-agent/test/agent-session-tool-rebuild-skip.test.ts
-@@ -515,7 +515,7 @@ describe("AgentSession refreshMCPTools rebuild skipping", () => {
+@@ -552,7 +552,7 @@ describe("AgentSession refreshMCPTools rebuild skipping", () => {
  		}
  	});
  
@@ -108,7 +111,7 @@ index 0f1cd10..98530b3 100644
  		const { session, contexts, rebuilds } = newSession({ toolCommands: true, responses: 1 });
  		// Route guidance lists at most 64 mappings; zero-padded names keep name order equal to index order.
  		const tools = Array.from({ length: 65 }, (_, index) =>
-@@ -532,12 +532,12 @@ describe("AgentSession refreshMCPTools rebuild skipping", () => {
+@@ -569,12 +569,12 @@ describe("AgentSession refreshMCPTools rebuild skipping", () => {
  		await session.refreshMCPTools([...tools.slice(0, 64), changedOmittedTool]);
  		expect(rebuilds()).toBe(1);
  
@@ -125,11 +128,11 @@ index 0f1cd10..98530b3 100644
  	});
  
 diff --git a/packages/coding-agent/test/tools/tool-commands.test.ts b/packages/coding-agent/test/tools/tool-commands.test.ts
-index 3178c76..5775b26 100644
+index 10b119a..0b4d1f2 100644
 --- a/packages/coding-agent/test/tools/tool-commands.test.ts
 +++ b/packages/coding-agent/test/tools/tool-commands.test.ts
-@@ -6,7 +6,7 @@ import { Settings } from "@oh-my-pi/pi-coding-agent/config/settings";
- import { withEvalBridgeToolCall } from "@oh-my-pi/pi-coding-agent/eval/tool-bridge-policy";
+@@ -7,7 +7,7 @@ import { withEvalBridgeToolCall } from "@oh-my-pi/pi-coding-agent/eval/tool-brid
+ import { createMCPToolName } from "@oh-my-pi/pi-coding-agent/mcp/tool-bridge";
  import { SessionManager } from "@oh-my-pi/pi-coding-agent/session/session-manager";
  import type { Tool } from "@oh-my-pi/pi-coding-agent/tools";
 -import { ToolAbortError } from "@oh-my-pi/pi-coding-agent/tools/tool-errors";
@@ -137,7 +140,7 @@ index 3178c76..5775b26 100644
  import {
  	dispatchToolCommand,
  	isMountableAsToolCommand,
-@@ -22,6 +22,7 @@ import {
+@@ -23,6 +23,7 @@ import {
  	type ToolCommandPromptDocs,
  	type ToolCommandState,
  	toolCommandCallName,
@@ -145,7 +148,7 @@ index 3178c76..5775b26 100644
  	toolCommandDispatches,
  	toolCommandEntries,
  	toolCommandHelp,
-@@ -119,6 +120,44 @@ describe("tool command resolution", () => {
+@@ -120,6 +121,44 @@ describe("tool command resolution", () => {
  		expect(resolveToolCommand(state, "canonical")).toBeUndefined();
  		expect(resolveToolCommand(state, "wire")).toBeUndefined();
  	});

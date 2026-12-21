@@ -15,6 +15,7 @@ The dashboard shows the same lines in Settings › What's new.
 - Behind the scenes: the type check now installs the desktop app's packages when a fresh copy of the code lacks them, so it no longer fails there.
 - Behind the scenes: agents working on omp-agents itself are now told to land their work directly instead of starting the pull request workflow.
 - Behind the scenes: why Keep rebased pushes only when a pull request needs it is now written down for whoever changes it next.
+- Behind the scenes: tested with omp 19.8.6, with the runtime patches ported to it.
 
 ## 2026-12-19
 - Behind the scenes: the dashboard now waits longer for omp to report its version on a busy computer, so the harness check no longer stops early.
