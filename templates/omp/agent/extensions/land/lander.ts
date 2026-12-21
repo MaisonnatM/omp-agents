@@ -451,7 +451,9 @@ async function queues(top: string, remoteRef: string): Promise<boolean> {
 /** Runs `git args` in `dir` and keeps its whole stdout apart from its stderr, for output read as data rather than shown. */
 function gitStdout(dir: string, args: string[]): Promise<{ code: number | null; stdout: string; stderr: string }> {
 	const { promise, resolve } = Promise.withResolvers<{ code: number | null; stdout: string; stderr: string }>();
-	const child = spawn(program("git", process.env), args, { cwd: dir, stdio: ["ignore", "pipe", "pipe"] });
+	// Detached like run(): on a loaded Windows PC a child given a console can die loading its DLLs (0xC0000142, which
+	// Bun reports as its low byte, 66) with no output; a detached child gets no console.
+	const child = spawn(program("git", process.env), args, { cwd: dir, detached: true, stdio: ["ignore", "pipe", "pipe"] });
 	let stdout = "";
 	let stderr = "";
 	child.stdout.setEncoding("utf8").on("data", (text: string) => {
