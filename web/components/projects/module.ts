@@ -7,6 +7,8 @@ import type { StoredPageModule } from "../../modules";
 /** The Projects page: project `open`, which opens its conversation, or with none a place to make one. */
 export interface ProjectsRoute {
 	open: string | null;
+	/** The id of the paired machine that project `open` is on; absent for this computer's own. */
+	machine?: string;
 }
 
 export type ProjectsControlId =
@@ -50,11 +52,15 @@ export const PROJECTS_PAGE: StoredPageModule<"projects", ProjectsRoute, ProjectL
 	offNote: "While Projects is off, the sidebar no longer groups sessions by project; sessions already in one still get its brief.",
 	listsItself: true,
 	home: { open: null },
-	/** `#projects` offers to make a project, and `#projects/<id>` opens that project's conversation. */
+	/** `#projects` offers to make a project, `#projects/<id>` opens that project's conversation, and `#projects/<id>?machine=<machine id>` shows a paired machine's project. */
 	address: {
-		parse: rest => ({ open: rest ? decodeSegment(rest) : null }),
+		parse(rest, query) {
+			const open = rest ? decodeSegment(rest) : null;
+			const machine = query.get("machine");
+			return open !== null && machine ? { open, machine } : { open };
+		},
 		rest: route => (route.open === null ? null : encodeURIComponent(route.open)),
-		query: () => null,
+		query: ({ machine }) => (machine === undefined ? null : new URLSearchParams({ machine }).toString()),
 	},
 	title: () => "Projects",
 	views: [

@@ -103,7 +103,7 @@ export const AppSidebar = memo(function AppSidebar({
 					onQuery={setQuery}
 					onTogglePin={togglePin}
 					open={page ? NO_VIEWS : panes}
-					projectOpen={page?.kind === "projects" ? page.open : null}
+					projectOpen={page?.kind === "projects" ? page : null}
 					onPickWorkspace={onPickWorkspace}
 					routineSessionIds={routineSessionIds}
 					repairSessionIds={repairSessionIds}

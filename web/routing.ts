@@ -274,6 +274,8 @@ export const hashForNotifications = (): string => hashForPage({ kind: "notificat
 export const hashForSettings = (section: SettingsSection): string => hashForPage({ kind: "settings", section });
 export const hashForScheduled = (id: string): string => hashForPage({ kind: "scheduled", id });
 export const hashForProject = (open: string | null): string => hashForPage({ kind: "projects", open });
+/** Project `open` of paired machine `machine`. */
+export const hashForMachineProject = (machine: string, open: string): string => hashForPage({ kind: "projects", open, machine });
 
 /**
  * The route a hash names. A page's kind is its first segment. `#session/<id>` names a session by its id, which outlives

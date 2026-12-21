@@ -3,7 +3,6 @@ import { IconBranch, IconLinear, IconShip } from "central-icons";
 import { type ReactNode, useMemo } from "react";
 import type { PullRequest } from "../../../src/shared/github";
 import type { Project } from "../../../src/shared/projects";
-import { hashForSession } from "../../../src/shared/sessions";
 import { Tooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { activityControl } from "../../activity";
@@ -11,11 +10,13 @@ import { PAGE_ICON } from "../../page-icons";
 import { hashForPullRequests } from "../../routing";
 import { Age } from "../age";
 import type { Action } from "../../use-action";
-import { EmptyNote, Panel, RowAction, StatusBadge } from "./parts";
+import { EmptyNote, Panel, RowAction, sessionHref, StatusBadge } from "./parts";
 import { useMakePilot } from "./pilot";
 import type { ProjectSession } from "./project-work";
 
-export function SessionsTable({ project, rows, archived, readOnly }: { project: Project; rows: ProjectSession[]; archived: boolean; readOnly: boolean }) {
+/** `machineName` names the paired machine the project is on, whose ended sessions `rows` leaves out. */
+export function SessionsTable({ project, rows, archived, readOnly, machineName }: { project: Project; rows: ProjectSession[]; archived: boolean; readOnly: boolean; machineName?: string }) {
+	const elsewhere = machineName === undefined ? 0 : project.sessionIds.length - rows.length;
 	const makePilot = useMakePilot(project.id);
 	const lastLogs = useMemo(() => {
 		const last = new Map<string, string>();
@@ -25,7 +26,7 @@ export function SessionsTable({ project, rows, archived, readOnly }: { project: 
 	return (
 		<Panel title="Sessions">
 			{rows.length === 0 ? (
-				<EmptyNote>{archived ? "No session joined this project." : "Start one with New session, or move one here from its menu in the sidebar."}</EmptyNote>
+				<EmptyNote>{machineName !== undefined ? "No session of this project is running." : archived ? "No session joined this project." : "Start one with New session, or move one here from its menu in the sidebar."}</EmptyNote>
 			) : (
 				<ul aria-label="The project's sessions, running first" className="flex flex-col border-y border-border">
 					{rows.map(row => (
@@ -33,6 +34,7 @@ export function SessionsTable({ project, rows, archived, readOnly }: { project: 
 					))}
 				</ul>
 			)}
+			{elsewhere > 0 && <EmptyNote>{`${elsewhere} ended ${elsewhere === 1 ? "session opens" : "sessions open"} only on ${machineName}.`}</EmptyNote>}
 		</Panel>
 	);
 }
@@ -74,7 +76,7 @@ function SessionRow({ row: { id, name, host, branch, issues, pullRequests }, las
 		<li className="group/item relative flex flex-col gap-1.5 border-b border-border/60 px-4 py-2.5 text-sm last:border-b-0 hover:bg-accent/50 has-[:focus-visible]:bg-accent/50">
 				<div className="flex min-w-0 items-center gap-1">
 					<Tooltip content={name}>
-						<a {...activityControl("projects.session.open")} href={hashForSession(id)} className="min-w-0 flex-1 truncate after:absolute after:inset-0 hover:underline">
+						<a {...activityControl("projects.session.open")} href={sessionHref(id, host)} className="min-w-0 flex-1 truncate after:absolute after:inset-0 hover:underline">
 							{name}
 						</a>
 					</Tooltip>

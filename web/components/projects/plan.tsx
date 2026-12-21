@@ -15,11 +15,11 @@ import { cn } from "@/lib/utils";
 import { activityControl } from "../../activity";
 import { appendToComposer, NEW_DRAFT_KEY } from "../../composer-drafts";
 import { useStableOrder } from "../../hooks/use-stable-order";
-import { type KnownSessions, sessionLabel } from "../../labels";
+import { sessionLabel } from "../../labels";
 import { shortcutLabels, useShortcuts } from "../../shortcuts";
 import { offerUndo } from "../toaster";
 import { useDashboardActions } from "../dashboard-context";
-import { AddLine, EmptyNote, type OnProjectChange, PROJECT_UNDO, RemoveButton, RowAction, type SessionRef, SessionLink } from "./parts";
+import { AddLine, EmptyNote, type OnProjectChange, PROJECT_UNDO, type ProjectSessions, RemoveButton, RowAction, type SessionRef, SessionLink } from "./parts";
 import { PilotControls, PilotStartError, usePilotStart } from "./pilot";
 import { StepInput } from "./step-input";
 import { stepsPrompt } from "./steps-prompt";
@@ -27,7 +27,7 @@ import { stepsPrompt } from "./steps-prompt";
 /** The steps picked for a new session, or `null` while the plan is not selecting. */
 type Selection = ReadonlySet<string> | null;
 
-export function Plan({ project, sessions, readOnly, onChange }: { project: Project; sessions: KnownSessions; readOnly: boolean; onChange: OnProjectChange }) {
+export function Plan({ project, sessions, readOnly, onChange }: { project: Project; sessions: ProjectSessions; readOnly: boolean; onChange: OnProjectChange }) {
 	const projectId = project.id;
 	const { openNewSession } = useDashboardActions();
 	// Groups keep the order the page opened with, a group finished meanwhile staying in place; the next visit moves finished ones last.
@@ -122,12 +122,17 @@ export function Plan({ project, sessions, readOnly, onChange }: { project: Proje
 			startSession(new Set(withSubSteps(step)));
 		},
 	});
+	/** The session step `step` names; none for one that ended on a paired machine, which neither names nor opens here. */
+	const sessionOf = ({ sessionId }: ProjectStep): SessionRef | null => {
+		if (sessionId === undefined || (sessions.machineName !== undefined && !running.has(sessionId))) return null;
+		return { id: sessionId, ...sessionLabel(sessionId, sessions) };
+	};
 	const row = (step: ProjectStep, group: StepGroup | null) => (
 		<PlanRow
 			key={step.id}
 			projectId={projectId}
 			step={step}
-			session={step.sessionId === undefined ? null : { id: step.sessionId, ...sessionLabel(step.sessionId, sessions) }}
+			session={sessionOf(step)}
 			number={numbers.get(step.id) ?? ""}
 			readOnly={readOnly}
 			picked={selecting ? (selection?.has(step.id) ?? false) : null}
@@ -243,7 +248,7 @@ export function Plan({ project, sessions, readOnly, onChange }: { project: Proje
 				<div className={cn("flex flex-col", total > 0 && "border-y border-border")}>
 					{shown.length === 0 ? (
 						<>
-							<EmptyNote>{total === 0 ? "Break the goal into steps, or start a Pilot to plan and run them. Every session in the project reads the plan at its start and ticks what it finishes." : "Every step is done."}</EmptyNote>
+							<EmptyNote>{total === 0 && readOnly ? "This plan has no steps." : total === 0 ? "Break the goal into steps, or start a Pilot to plan and run them. Every session in the project reads the plan at its start and ticks what it finishes." : "Every step is done."}</EmptyNote>
 							{total === 0 && pilot && (
 								<div className="flex flex-col items-start gap-2 px-4 pb-3">
 									{pilot}
