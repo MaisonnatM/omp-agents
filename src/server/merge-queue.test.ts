@@ -162,7 +162,7 @@ describe("MergeQueue", () => {
 		const statuses = new Map([[12, status({ mergeState: "blocked", checks: "pending", autoAllowed: true, failingChecks: ["lint-docs"] })]]);
 		const { merges, log, merged } = queue(statuses, { armRefusal: "gh: Pull request Pull request is in unstable status (enablePullRequestAutoMerge)" });
 		await merges.apply({ op: "add", method: "rebase", prs: [{ owner: "o", repo: "r", number: 12, head: "h1" }] });
-		expect(merges.list).toMatchObject([{ state: { kind: "failed", why: "o/r#12 can merge now, but GitHub refused to arm auto-merge as checks that are not required failed.", mergeable: { failing: ["lint-docs"] } } }]);
+		expect(merges.list).toMatchObject([{ state: { kind: "failed", why: "GitHub refused to arm auto-merge on o/r#12 as checks that are not required failed.", mergeable: { failing: ["lint-docs"] } } }]);
 		await merges.apply({ op: "merge-now", id: "m1" });
 		expect(log).toEqual(["arm N12", "merge N12 rebase h1"]);
 		expect(merged.map(prKey)).toEqual(["o/r#12"]);

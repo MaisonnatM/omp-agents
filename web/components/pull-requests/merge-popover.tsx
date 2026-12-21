@@ -3,7 +3,7 @@ import type { ReactElement } from "react";
 import { Radio, RadioGroup, RadioIndicator } from "@ui-sdk/react/radio";
 import { mergesNow, type PullRequest, type PullRequestDetail, pullRequestName, type StackedPullRequest } from "../../../src/shared/github";
 import { shortCommit } from "../../../src/shared/dashboard-update";
-import type { MergeableNow, MovedHead, QueuedMerge } from "../../../src/shared/merge-queue";
+import type { MovedHead, QueuedMerge } from "../../../src/shared/merge-queue";
 import { MERGE_METHOD_LABELS, type MergeMethod } from "../../../src/shared/source-control";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -36,8 +36,9 @@ export function queuedMergeText(merge: QueuedMerge): string {
 		case "waiting":
 			return merge.whenApproved ? `Merging #${pr?.number ?? "?"} once approved: ${merge.state.why}.` : `Merging #${pr?.number ?? "?"} when ready${place}: ${merge.state.why}.`;
 		case "failed": {
-			const failing = merge.state.mergeable?.failing ?? [];
-			return `Stopped at #${pr?.number ?? "?"}${place}: ${merge.state.why}${failing.length > 0 ? ` Failed: ${failing.join(", ")}.` : ""}`;
+			const { mergeable } = merge.state;
+			if (mergeable) return `Can merge now #${pr?.number ?? "?"}${place}: ${merge.state.why}${mergeable.failing.length > 0 ? ` Failed: ${mergeable.failing.join(", ")}.` : ""}`;
+			return `Stopped at #${pr?.number ?? "?"}${place}: ${merge.state.why}`;
 		}
 		default: {
 			const unhandled: never = merge.state;
@@ -53,7 +54,7 @@ export function QueuedMergeNote({ merge, cancel }: { merge: QueuedMerge; cancel:
 	return (
 		<div className="space-y-2 text-[13px]">
 			<div className="flex items-start gap-2">
-				<p role={merge.state.kind === "failed" ? "alert" : "status"} className={merge.state.kind === "failed" ? "flex-1 text-destructive-foreground" : "flex-1 text-muted-foreground"}>
+				<p role={merge.state.kind === "failed" && !mergeable ? "alert" : "status"} className={merge.state.kind === "failed" && !mergeable ? "flex-1 text-destructive-foreground" : "flex-1 text-muted-foreground"}>
 					{queuedMergeText(merge)}
 				</p>
 				<Button variant="ghost" size="compact" loading={cancel.pending} onClick={() => cancel.run()}>
@@ -61,29 +62,18 @@ export function QueuedMergeNote({ merge, cancel }: { merge: QueuedMerge; cancel:
 				</Button>
 			</div>
 			{moved && <MovedHeadNote merge={merge} moved={moved} />}
-			{mergeable && <MergeableNowNote merge={merge} mergeable={mergeable} />}
+			{mergeable && <MergeNowButton merge={merge} />}
 		</div>
 	);
 }
 
-/** The checks that are not required and failed on a merge GitHub can merge now, and **Merge now**, which merges it at once with the same method. */
-function MergeableNowNote({ merge, mergeable }: { merge: QueuedMerge; mergeable: MergeableNow }) {
+/** **Merge now** on a merge GitHub can merge now, which merges it at once with the same method; its line names the failing checks that are not required. */
+function MergeNowButton({ merge }: { merge: QueuedMerge }) {
 	const mergeNow = useMergeNow(merge);
 	return (
-		<>
-			{mergeable.failing.length > 0 && (
-				<ul aria-label="Failing checks that are not required" className="max-h-40 space-y-1 overflow-y-auto">
-					{mergeable.failing.map(name => (
-						<li key={name} className="truncate text-muted-foreground">
-							{name}
-						</li>
-					))}
-				</ul>
-			)}
-			<Button variant="secondary" size="compact" leadingIcon={IconMerged} loading={mergeNow.pending} onClick={() => mergeNow.run()}>
-				Merge now ({MERGE_METHOD_LABELS[merge.method].toLowerCase()})
-			</Button>
-		</>
+		<Button variant="secondary" size="compact" leadingIcon={IconMerged} loading={mergeNow.pending} onClick={() => mergeNow.run()}>
+			Merge now ({merge.method})
+		</Button>
 	);
 }
 

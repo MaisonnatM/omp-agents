@@ -21,7 +21,7 @@ import { SourceLineCounts } from "../../line-counts";
 import { Spinner } from "../../spinner";
 import { Avatar, STATE_ICON } from "../avatars";
 import { type Busy, busyWords, useBusy } from "../busy";
-import { queuedMergeText } from "../merge-popover";
+import { QueuedMergeNote, queuedMergeText } from "../merge-popover";
 import { type SavePullRequest, type SendPullRequest } from "../pr-fields";
 import { type MenuAsk, type MenuRebase, PullRequestMenu } from "../pr-menu";
 import { useMergeController } from "../use-merge-controller";
@@ -234,6 +234,11 @@ export function DetailHeader({ pr, detail, stack, others, sessions, onOpen, onPi
 					</div>}
 				</div>
 			</div>
+			{queued?.state.kind === "failed" && queued.state.mergeable && state !== "merged" && state !== "closed" && (
+				<div className="col-span-2 px-4 pb-2">
+					<QueuedMergeNote merge={queued} cancel={cancel} />
+				</div>
+			)}
 			<div className={cn("col-span-2 grid transition-[grid-template-rows] duration-200 ease-out motion-reduce:transition-none", condensed ? "grid-rows-[0fr]" : "grid-rows-[1fr]")}>
 				<div ref={foldRef} className={cn("min-h-0 overflow-hidden transition-[opacity,transform] duration-150 motion-reduce:transition-none", condensed ? "-translate-y-1 opacity-0 duration-100" : "translate-y-0 opacity-100 delay-50")} inert={condensed}>
 					<div className="mt-1 min-w-0 px-4 pb-4">

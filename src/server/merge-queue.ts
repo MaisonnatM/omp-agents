@@ -440,7 +440,7 @@ export class MergeQueue {
 						read => read.failingChecks,
 						() => status.failingChecks,
 					);
-					this.#patch(id, { state: { kind: "failed", why: `${pullRequestName(pr)} can merge now, but GitHub refused to arm auto-merge${failing.length > 0 ? " as checks that are not required failed" : ""}.`, mergeable: { failing } } });
+					this.#patch(id, { state: { kind: "failed", why: `GitHub refused to arm auto-merge on ${pullRequestName(pr)}${failing.length > 0 ? " as checks that are not required failed" : ""}.`, mergeable: { failing } } });
 					return;
 				}
 				this.#patch(id, { state: { kind: "failed", why } });
