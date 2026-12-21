@@ -589,7 +589,7 @@ export function parseKeepRebasedChange(body: unknown): Parsed<KeepRebasedChange>
 /** The body of `PUT /api/merge-queue`. */
 export function parseMergeQueueChange(body: unknown): Parsed<MergeQueueChange> {
 	if (!isObject(body)) return null;
-	if (body.op === "cancel" || body.op === "merge-new-head") return typeof body.id === "string" && body.id !== "" ? { ok: { op: body.op, id: body.id } } : null;
+	if (body.op === "cancel" || body.op === "merge-new-head" || body.op === "merge-now") return typeof body.id === "string" && body.id !== "" ? { ok: { op: body.op, id: body.id } } : null;
 	if (body.op !== "add" || !isMergeMethod(body.method) || !Array.isArray(body.prs) || body.prs.length === 0 || body.prs.length > MAX_QUEUED_STACK) return null;
 	if (body.whenApproved !== undefined && (body.whenApproved !== true || body.prs.length !== 1)) return null;
 	const prs = parseAll(body.prs, value => {

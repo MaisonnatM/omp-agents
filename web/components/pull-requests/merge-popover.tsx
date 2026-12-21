@@ -10,7 +10,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Tooltip } from "@/components/ui/tooltip";
 import { useRead } from "../../reads";
 import type { Action } from "../../use-action";
-import { useMergeController, useMergeNewHead } from "./use-merge-controller";
+import { useMergeController, useMergeNewHead, useMergeNow } from "./use-merge-controller";
 
 /** What a merge of `pr` needs, read from GitHub only while its confirmation is `open`, for a place that holds no details of it. */
 export const useMergeTarget = (pr: PullRequest, open: boolean) =>
@@ -35,8 +35,11 @@ export function queuedMergeText(merge: QueuedMerge): string {
 	switch (merge.state.kind) {
 		case "waiting":
 			return merge.whenApproved ? `Merging #${pr?.number ?? "?"} once approved: ${merge.state.why}.` : `Merging #${pr?.number ?? "?"} when ready${place}: ${merge.state.why}.`;
-		case "failed":
+		case "failed": {
+			const { mergeable } = merge.state;
+			if (mergeable) return `Can merge now #${pr?.number ?? "?"}${place}: ${merge.state.why}${mergeable.failing.length > 0 ? ` Failed: ${mergeable.failing.join(", ")}.` : ""}`;
 			return `Stopped at #${pr?.number ?? "?"}${place}: ${merge.state.why}`;
+		}
 		default: {
 			const unhandled: never = merge.state;
 			return unhandled;
@@ -44,13 +47,14 @@ export function queuedMergeText(merge: QueuedMerge): string {
 	}
 }
 
-/** A queued merge's line and its **Cancel**, or **Dismiss** once it stopped; a merge a push stopped also lists the new commits, with **Merge new head**. */
+/** A queued merge's line and its **Cancel**, or **Dismiss** once it stopped; a merge a push stopped also lists the new commits, with **Merge new head**, and one GitHub can merge now offers **Merge now**. */
 export function QueuedMergeNote({ merge, cancel }: { merge: QueuedMerge; cancel: Action<[]> }) {
 	const moved = merge.state.kind === "failed" ? merge.state.moved : undefined;
+	const mergeable = merge.state.kind === "failed" ? merge.state.mergeable : undefined;
 	return (
 		<div className="space-y-2 text-[13px]">
 			<div className="flex items-start gap-2">
-				<p role={merge.state.kind === "failed" ? "alert" : "status"} className={merge.state.kind === "failed" ? "flex-1 text-destructive-foreground" : "flex-1 text-muted-foreground"}>
+				<p role={merge.state.kind === "failed" && !mergeable ? "alert" : "status"} className={merge.state.kind === "failed" && !mergeable ? "flex-1 text-destructive-foreground" : "flex-1 text-muted-foreground"}>
 					{queuedMergeText(merge)}
 				</p>
 				<Button variant="ghost" size="compact" loading={cancel.pending} onClick={() => cancel.run()}>
@@ -58,7 +62,18 @@ export function QueuedMergeNote({ merge, cancel }: { merge: QueuedMerge; cancel:
 				</Button>
 			</div>
 			{moved && <MovedHeadNote merge={merge} moved={moved} />}
+			{mergeable && <MergeNowButton merge={merge} />}
 		</div>
+	);
+}
+
+/** **Merge now** on a merge GitHub can merge now, which merges it at once with the same method; its line names the failing checks that are not required. */
+function MergeNowButton({ merge }: { merge: QueuedMerge }) {
+	const mergeNow = useMergeNow(merge);
+	return (
+		<Button variant="secondary" size="compact" leadingIcon={IconMerged} loading={mergeNow.pending} onClick={() => mergeNow.run()}>
+			Merge now ({merge.method})
+		</Button>
 	);
 }
 

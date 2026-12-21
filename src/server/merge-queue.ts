@@ -30,6 +30,8 @@ const GATEWAY_ERROR = /\bHTTP 50[24]\b/;
 export const GATEWAY_RETRY_MS = 3_000;
 /** GitHub's refusal of a merge whose branch must first be updated with its base, which the read did not show as behind. */
 const OUT_OF_DATE = /\bHead branch is out of date\b/i;
+/** GitHub's refusal to arm auto-merge on a pull request it can merge now: clean, or unstable as checks that are not required failed. */
+const MERGEABLE_NOW = /\bis in (?:clean|unstable) status\b/i;
 /** How many pull requests merged at a newer head the queue keeps, the latest ones: more than a page's **Recently merged** lists. */
 const NEWER_HEADS_KEPT = 50;
 
@@ -238,6 +240,8 @@ export class MergeQueue {
 				return this.#lane.run(() => this.#cancel(change.id));
 			case "merge-new-head":
 				return this.#lane.run(() => this.#mergeNewHead(change.id));
+			case "merge-now":
+				return this.#lane.run(() => this.#mergeNow(change.id));
 			default: {
 				const unhandled: never = change;
 				return unhandled;
@@ -318,6 +322,21 @@ export class MergeQueue {
 		if (!this.#patch(id, { prs: [adopted, ...merge.prs.slice(1)], settling: null, state: { kind: "waiting", why: "Queued" } })) return [];
 		const merged: QueuedPullRequest[] = [];
 		if (this.#deps.active()) await this.#step(id, merged);
+		return merged;
+	}
+
+	/** **Merge now**: merge `id`, stopped because GitHub refused to arm auto-merge on a pull request it can merge now, merges at once with its method, and the rest of its stack goes on. */
+	async #mergeNow(id: string): Promise<QueuedPullRequest[]> {
+		this.#reload();
+		const merge = this.#find(id);
+		const pr = merge?.prs[0];
+		if (!merge || !pr || merge.state.kind !== "failed" || !merge.state.mergeable) throw new Error("This merge cannot merge now.");
+		const status = await this.#deps.github.status(pr);
+		if (status.head !== pr.head) throw new Error(`${pullRequestName(pr)}'s branch moved since it stopped; review it and merge again.`);
+		await this.#ask(() => this.#deps.github.merge(status.id, merge.method, pr.head));
+		const merged: QueuedPullRequest[] = [];
+		this.#landed(merge, pr, merged);
+		if (merge.prs.length > 1 && this.#deps.active()) await this.#step(id, merged);
 		return merged;
 	}
 
@@ -414,7 +433,17 @@ export class MergeQueue {
 				if (step.kind === "arm") await github.disarm(status.id);
 				return;
 			} catch (error) {
-				this.#patch(id, { state: { kind: "failed", why: `GitHub refused to ${asking} ${pullRequestName(pr)}: ${errorText(error)}` } });
+				const why = `GitHub refused to ${asking} ${pullRequestName(pr)}: ${errorText(error)}`;
+				if (asking === "arm" && MERGEABLE_NOW.test(errorText(error))) {
+					// It can merge now; a check that is not required failed after the read, so the queue reads which ones before it stops.
+					const failing = await github.status(pr).then(
+						read => read.failingChecks,
+						() => status.failingChecks,
+					);
+					this.#patch(id, { state: { kind: "failed", why: `GitHub refused to arm auto-merge on ${pullRequestName(pr)}${failing.length > 0 ? " as checks that are not required failed" : ""}.`, mergeable: { failing } } });
+					return;
+				}
+				this.#patch(id, { state: { kind: "failed", why } });
 				return;
 			}
 		}

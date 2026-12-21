@@ -29,7 +29,7 @@ describe("parseMergeStatus", () => {
 				},
 			},
 		};
-		expect(parseMergeStatus(answer, PR)).toEqual({ id: "PR_1", state: "open", draft: false, branch: "feat", head: "abc", base: "main", title: "Feat", mergeState: "has-hooks", checks: "pending", review: "approved", parents: ["p1", "p2"], autoArmed: true, autoAllowed: true });
+		expect(parseMergeStatus(answer, PR)).toEqual({ id: "PR_1", state: "open", draft: false, branch: "feat", head: "abc", base: "main", title: "Feat", mergeState: "has-hooks", checks: "pending", failingChecks: [], review: "approved", parents: ["p1", "p2"], autoArmed: true, autoAllowed: true });
 	});
 
 	test("a merge state this version does not know reads as unknown, and a missing pull request throws", () => {

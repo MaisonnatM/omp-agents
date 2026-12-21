@@ -21,7 +21,7 @@ import { SourceLineCounts } from "../../line-counts";
 import { Spinner } from "../../spinner";
 import { Avatar, STATE_ICON } from "../avatars";
 import { type Busy, busyWords, useBusy } from "../busy";
-import { queuedMergeText } from "../merge-popover";
+import { QueuedMergeNote, queuedMergeText } from "../merge-popover";
 import { type SavePullRequest, type SendPullRequest } from "../pr-fields";
 import { type MenuAsk, type MenuRebase, PullRequestMenu } from "../pr-menu";
 import { useMergeController } from "../use-merge-controller";
@@ -138,7 +138,7 @@ export function DetailHeader({ pr, detail, stack, others, sessions, onOpen, onPi
 	const approvable = !!detail && canApprove(detail) && !detail.viewerApproved;
 	const [StateIcon, tone] = STATE_ICON[state];
 	const busy = useBusy(pr, quick.pending);
-	const badgeText = queued?.state.kind === "failed" ? "Merge stopped" : queued && awaitsApproval(queued) ? "Merges when approved" : queued && `Auto-merge (${MERGE_METHOD_LABELS[queued.method].toLowerCase()})`;
+	const badgeText = queued?.state.kind === "failed" ? (queued.state.mergeable ? "Can merge now" : "Merge stopped") : queued && awaitsApproval(queued) ? "Merges when approved" : queued && `Auto-merge (${MERGE_METHOD_LABELS[queued.method].toLowerCase()})`;
 	const badge = queued && <Tooltip content={queuedMergeText(queued)}><span role="status" className={cn(HEADER_BADGE, "font-medium", queued.state.kind === "failed" ? "border-destructive/32 bg-destructive/10 text-destructive-foreground" : "border-info/32 bg-info/10 text-info-foreground")}><IconMerged className="size-3.5" /><span className={ACTION_LABEL}>{badgeText}</span></span></Tooltip>;
 	const mergeLabel = confirm.isArmed("merge") ? "Confirm merge?" : control.kind === "enable-auto-merge" ? `${method ? MERGE_METHOD_LABELS[method] : "Merge"} when ready` : method ? MERGE_METHOD_LABELS[method] : "Merge";
 	const stacked = !!detail && stack.length > 0 && stack.at(-1)?.number !== pr.number;
@@ -234,6 +234,11 @@ export function DetailHeader({ pr, detail, stack, others, sessions, onOpen, onPi
 					</div>}
 				</div>
 			</div>
+			{queued?.state.kind === "failed" && queued.state.mergeable && state !== "merged" && state !== "closed" && (
+				<div className="col-span-2 px-4 pb-2">
+					<QueuedMergeNote merge={queued} cancel={cancel} />
+				</div>
+			)}
 			<div className={cn("col-span-2 grid transition-[grid-template-rows] duration-200 ease-out motion-reduce:transition-none", condensed ? "grid-rows-[0fr]" : "grid-rows-[1fr]")}>
 				<div ref={foldRef} className={cn("min-h-0 overflow-hidden transition-[opacity,transform] duration-150 motion-reduce:transition-none", condensed ? "-translate-y-1 opacity-0 duration-100" : "translate-y-0 opacity-100 delay-50")} inert={condensed}>
 					<div className="mt-1 min-w-0 px-4 pb-4">

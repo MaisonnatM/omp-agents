@@ -37,8 +37,14 @@ export interface MovedHead {
 	commits: BranchCommit[] | null;
 }
 
-/** Where a queued merge stands: waiting on GitHub, or stopped with the reason, and where its branch moved when a push stopped it. */
-export type QueuedMergeState = { kind: "waiting"; why: string } | { kind: "failed"; why: string; moved?: MovedHead };
+/** A merge GitHub refused to arm auto-merge for because it can merge now, whose checks that are not required failed; **Merge now** merges it at once. */
+export interface MergeableNow {
+	/** The names of the checks that failed, none of them required. */
+	failing: string[];
+}
+
+/** Where a queued merge stands: waiting on GitHub, or stopped with the reason, where its branch moved when a push stopped it, and whether it can merge now. */
+export type QueuedMergeState = { kind: "waiting"; why: string } | { kind: "failed"; why: string; moved?: MovedHead; mergeable?: MergeableNow };
 
 /** The changes the queue asks GitHub for that a read can show only later. */
 export const SETTLE_STEPS = ["retarget", "ready", "update", "arm"] as const;
@@ -83,7 +89,9 @@ export type MergeQueueChange =
 	  }
 	| { op: "cancel"; id: string }
 	/** **Merge new head**: a merge stopped because its branch moved goes on with the head the branch moved to, its method unchanged. */
-	| { op: "merge-new-head"; id: string };
+	| { op: "merge-new-head"; id: string }
+	/** **Merge now**: a merge stopped because GitHub can merge it now, with checks that are not required failing, merges at once with its method. */
+	| { op: "merge-now"; id: string };
 
 /** The answer to `PUT /api/merge-queue`: the queued merges after the change, and the pull requests it merged on the way, which leave the list. */
 export interface MergeQueueAnswer {
@@ -112,7 +120,11 @@ export const isQueuedMerge: Guard<QueuedMerge> = fields<QueuedMerge>({
 	settling: nullable(fields<Settling>({ step: oneOf(SETTLE_STEPS), at: isNumber })),
 	state: tagged<QueuedMergeState, "kind">("kind", {
 		waiting: { why: isString },
-		failed: { why: isString, moved: optional(fields<MovedHead>({ head: isString, commits: nullable(arrayOf(fields<BranchCommit>({ sha: isString, subject: isString }))) })) },
+		failed: {
+			why: isString,
+			moved: optional(fields<MovedHead>({ head: isString, commits: nullable(arrayOf(fields<BranchCommit>({ sha: isString, subject: isString }))) })),
+			mergeable: optional(fields<MergeableNow>({ failing: arrayOf(isString) })),
+		},
 	}),
 	whenApproved: optional((value): value is true => value === true),
 });
