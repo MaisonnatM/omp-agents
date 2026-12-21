@@ -15,7 +15,7 @@
     "test": "bun test",
     "test:agent": "bun scripts/agent-test.ts",
     "theme": "bun scripts/theme-fills.ts",
-    "typecheck": "(test -d node_modules || bun install --frozen-lockfile) && tsc --noEmit"
+    "typecheck": "(test -d node_modules || bun install --frozen-lockfile) && (test -d desktop/node_modules || bun install --cwd desktop --frozen-lockfile) && tsc --noEmit"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.9",

@@ -8,11 +8,16 @@ The dashboard shows the same lines in Settings › What's new.
 - SSH access shows the ssh command to sign in to this computer, ready to copy.
 - Settings › Machines now has Allow SSH on each online machine: it lets this computer sign in there over SSH and shows the command to copy.
 - On a Windows machine, Allow SSH opens a permission prompt on that machine, and the dashboard tells you to accept it there.
+- Behind the scenes: the type check now installs the desktop app's packages when a fresh copy of the code lacks them, so it no longer fails there.
+- Behind the scenes: agents working on omp-agents itself are now told to land their work directly instead of starting the pull request workflow.
+- Behind the scenes: why Keep rebased pushes only when a pull request needs it is now written down for whoever changes it next.
 
 ## 2026-12-19
 - Behind the scenes: the dashboard now waits longer for omp to report its version on a busy computer, so the harness check no longer stops early.
 - Fixed: pressing Escape no longer throws away a question or an approval a session is waiting on. An Escape meant for a window you just closed, such as New session, could land on the question and dismiss it. Use the Dismiss button to drop one on purpose.
 - Behind the scenes: the ship guide now tells agents how to write the line that runs their checks so a pass counts, and to run the checks again after their last edit, which saves the retry each refused check cost.
+## 2026-12-21
+- Fixed: Update dashboard in the omp agents app on Windows starts the new version again instead of undoing the update. A revert on 2026-12-15 had dropped this fix.
 
 ## 2026-12-18
 - Projects: when a step session is done, has landed its work, and sits idle with nothing left unsaved, the dashboard now ends it on its own and notes it in the project log, so the Pilot no longer spends a turn on it.

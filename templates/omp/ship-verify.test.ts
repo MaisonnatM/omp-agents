@@ -5,6 +5,20 @@ import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 
 const WINDOWS = process.platform === "win32";
+/** Whether this computer lets a test make a symlink: Windows refuses one without Developer Mode. */
+const canSymlink = (() => {
+	const probe = mkdtempSync(join(tmpdir(), "ship-symlink-"));
+	try {
+		symlinkSync(join(probe, "target"), join(probe, "link"));
+		return true;
+	} catch (err) {
+		if ((err as NodeJS.ErrnoException).code === "EPERM") return false;
+		throw err;
+	} finally {
+		rmSync(probe, { recursive: true, force: true });
+	}
+})();
+const linkTest = test.skipIf(!canSymlink);
 /** The directory `cd /b` moves into: Git Bash reads `/b` as drive B. */
 const B = WINDOWS ? "B:\\" : "/b";
 const readable = (file: string): boolean => {
@@ -294,7 +308,7 @@ describe("edits that leave the checked content as it was", () => {
 		expect(fingerprintDir({ command: "bun test 2>&1 | tail -3; bun run lint --flag=x" }, [], "/a")).toBe("/a");
 	});
 
-	test("a check run in a subdirectory reached through a link still sees an edit above that subdirectory", async () => {
+	linkTest("a check run in a subdirectory reached through a link still sees an edit above that subdirectory", async () => {
 		using repo = await checkout();
 		mkdirSync(join(repo.dir, "apps", "app"), { recursive: true });
 		const link = join(repo.dir, "..", `${basename(repo.dir)}-link`);
@@ -370,7 +384,7 @@ describe("edits that leave the checked content as it was", () => {
 		expect(finishedPassing({ isError: true })).toBe(false);
 	});
 
-	test("a link that leads outside the checkout's files, or nowhere, gets no fingerprint", async () => {
+	linkTest("a link that leads outside the checkout's files, or nowhere, gets no fingerprint", async () => {
 		using repo = await checkout();
 		using other = await checkout();
 		// Windows keeps names in UTF-16, so it writes a link target that is not UTF-8 as U+FFFD and no link can lead there.
@@ -383,7 +397,7 @@ describe("edits that leave the checked content as it was", () => {
 		}
 	});
 
-	test("a tracked link to a directory of the checkout counts as its target, and a change to a file still changes the fingerprint", async () => {
+	linkTest("a tracked link to a directory of the checkout counts as its target, and a change to a file still changes the fingerprint", async () => {
 		using repo = await checkout();
 		mkdirSync(join(repo.dir, ".agents", "skills"), { recursive: true });
 		writeFileSync(join(repo.dir, ".agents", "skills", "s.md"), "one\n");
@@ -456,7 +470,7 @@ describe("edits that leave the checked content as it was", () => {
 		expect(await contentFingerprint(repo.dir)).toBe(checked);
 	});
 
-	test("a changed executable bit or symbolic link target voids it, and a deleted tracked file too", async () => {
+	linkTest("a changed executable bit or symbolic link target voids it, and a deleted tracked file too", async () => {
 		const changes: ((dir: string) => void)[] = [dir => rmSync(join(dir, "a.ts")), dir => {
 			rmSync(join(dir, "l"));
 			symlinkSync("b.ts", join(dir, "l"));

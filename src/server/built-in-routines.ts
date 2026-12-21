@@ -368,9 +368,13 @@ export const PAST_PROMPTS: Readonly<Record<string, readonly string[]>> = {
 	],
 };
 
-/** Names a prompt the same on every machine: hashes its text with the config folder it names, which differs by machine, swapped for a marker. */
+/**
+ * Names a prompt the same on every machine: hashes its text with the config folder it names, which differs by machine,
+ * swapped for a marker, and the paths under it written with `/`, as Windows writes them with `\`.
+ */
 export function promptHash(prompt: string): string {
-	return createHash("sha256").update(prompt.replaceAll(configDir, "<config>")).digest("hex");
+	const named = prompt.replaceAll(configDir, "<config>").replace(/<config>[^\s`]*/g, path => path.replaceAll("\\", "/"));
+	return createHash("sha256").update(named).digest("hex");
 }
 
 /** How {@link addBuiltInRoutines} reads and changes the stored routines. */
