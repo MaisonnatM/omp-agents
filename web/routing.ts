@@ -1,5 +1,5 @@
 /** The URL hash: which page and which panes are open, and the pure changes to them. */
-import { IconAgentNetwork, IconAiBotHead, IconArrowRotateCounterClockwise, IconBlocks, IconBrain, IconBranch, IconChart3, IconChip, IconCursorClick, IconDevices, IconDirection1, IconFileText, IconFolders, IconKey1, IconKeyboard, IconLaw, IconMerged, IconPhone, IconPlugin1, IconSettingsSliderHor, IconSparklesTwo, IconStorage, IconWidgets } from "central-icons";
+import { IconAgentNetwork, IconAiBotHead, IconArrowRotateCounterClockwise, IconBlocks, IconBrain, IconBranch, IconChart3, IconChip, IconConsole, IconCursorClick, IconDevices, IconDirection1, IconFileText, IconFolders, IconKey1, IconKeyboard, IconLaw, IconMerged, IconPhone, IconPlugin1, IconSettingsSliderHor, IconSparklesTwo, IconStorage, IconWidgets } from "central-icons";
 import type { IconComponent } from "@/lib/icon-context";
 import type { PullRequest } from "../src/shared/github";
 import { hashForSession, type LiveView, type RosterHost, SESSION_HASH_PREFIX, type View } from "../src/shared/sessions";
@@ -69,6 +69,7 @@ export const SETTINGS_SECTIONS = [
 	{ value: "workspaces", label: "Workspaces", icon: IconFolders, group: "general", keywords: ["directories", "folders", "hide"] },
 	{ value: "sync", label: "Sync", icon: IconArrowRotateCounterClockwise, group: "general", keywords: ["git", "remote", "machines"] },
 	{ value: "phone", label: "Phone access", icon: IconPhone, group: "general", keywords: ["tailscale", "mobile", "pair", "qr"] },
+	{ value: "ssh", label: "SSH access", icon: IconConsole, group: "general", keywords: ["openssh", "remote login", "terminal", "keys", "authorized_keys", "sshd"] },
 	{ value: "machines", label: "Machines", icon: IconDevices, group: "general", keywords: ["computers", "remote", "tailscale", "pair", "servers"] },
 	{ value: "storage", label: "Storage", icon: IconStorage, group: "general", keywords: ["disk", "space", "gc", "cleanup", "archive", "compress", "sandboxes"] },
 	{ value: "whats-new", label: "What's new", icon: IconSparklesTwo, group: "general", keywords: ["changelog", "update", "release notes"] },
@@ -95,8 +96,8 @@ export type SettingsSection = (typeof SETTINGS_SECTIONS)[number]["value"];
 /** The settings section `segment` names, else Preferences, which bare `#settings`, an unknown section, and nothing remembered open. */
 export const settingsSection = (segment: string | null): SettingsSection => SETTINGS_SECTIONS.find(({ value }) => value === segment)?.value ?? "preferences";
 
-/** Whether a paired phone leaves section `value` out: Phone access and Machines, which only this computer's own page may change. */
-export const desktopOnlySection = (value: SettingsSection): boolean => value === "phone" || value === "machines";
+/** Whether a paired phone leaves section `value` out: Phone access, SSH access, and Machines, which only this computer's own page may change. */
+export const desktopOnlySection = (value: SettingsSection): boolean => value === "phone" || value === "ssh" || value === "machines";
 
 /** The settings sidebar's groups holding a section whose label or a keyword contains `query`, ignoring case, each with those sections in the sidebar's order; `phone` drops the {@link desktopOnlySection}s, which a paired phone does not list. */
 export const settingsMatching = (query: string, { phone }: { phone: boolean }) => {

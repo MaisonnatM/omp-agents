@@ -1,14 +1,17 @@
 /** Settings › Machines: the other computers this one paired with through their Phone access, whether each answers on this build, and the form that adds one. */
-import { IconPlusSmall, IconTrashCan } from "central-icons";
+import { IconConsole, IconPlusSmall, IconTrashCan } from "central-icons";
 import { type FormEvent, useId, useState } from "react";
 import { DEVICE_NAME_MAX } from "../../../src/shared/access";
 import type { MachineState, MachineView } from "../../../src/shared/machines";
+import { MACHINE_SSH_PATH, type MachineSshAccess } from "../../../src/shared/ssh-access";
+import { putJson } from "../../api";
 import { age } from "../../labels";
 import { machinesStore, writeMachines } from "../../reads";
 import { useAction } from "../../use-action";
 import { useInlineConfirm } from "../../use-inline-confirm";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { CopyableCode } from "../copyable-code";
 import { Field } from "../form-field";
 import { LIST_SURFACE, MetaDot } from "../integrations/integration-row";
 import { UpdateMachineButton } from "../update-machine-button";
@@ -40,9 +43,24 @@ function StateBadge({ state }: { state: MachineState }) {
 	}
 }
 
-/** One machine: its name, which Rename turns into a field, its address, when an offline one last answered, its state, and Remove, which asks for a second click. */
+/** What Allow SSH answered: the command that signs in to the machine, and what still needs doing there. */
+function SshAllowed({ name, access }: { name: string; access: MachineSshAccess }) {
+	return (
+		<div className="space-y-1">
+			<CopyableCode value={access.command} label="Copy command" className="min-h-6 bg-surface-4 px-2 font-mono text-sm" />
+			{access.asksPermission && <p className="text-xs text-muted-foreground">{`Windows shows a permission prompt on ${name}. Accept it there, then the command works.`}</p>}
+			{!access.running && <p className="text-xs text-muted-foreground">{`SSH is off on ${name}. Turn it on there in Settings › SSH access.`}</p>}
+		</div>
+	);
+}
+
+/** One machine: its name, which Rename turns into a field, its address, when an offline one last answered, its state, Allow SSH while it is online, and Remove, which asks for a second click. */
 function MachineRow({ machine }: { machine: MachineView }) {
 	const editor = useEditor<string, void>(machine.name, name => writeMachines({ op: "rename", id: machine.id, name }));
+	const [ssh, setSsh] = useState<MachineSshAccess | null>(null);
+	const allowSsh = useAction(async () => {
+		setSsh(await putJson<MachineSshAccess>(MACHINE_SSH_PATH, { machine: machine.id }));
+	}, null);
 	const remove = useAction(() => writeMachines({ op: "remove", id: machine.id }), null);
 	const confirm = useInlineConfirm(`machine-remove:${machine.id}`);
 	const removing = confirm.isArmed("remove");
@@ -91,6 +109,11 @@ function MachineRow({ machine }: { machine: MachineView }) {
 				<div className="flex shrink-0 items-center gap-1.5">
 					<StateBadge state={state} />
 					{state.kind === "needs-update" && !editing && <UpdateMachineButton id={machine.id} name={machine.name} />}
+					{state.kind === "online" && !editing && (
+						<Button variant="ghost" size="compact" leadingIcon={IconConsole} loading={allowSsh.pending} aria-label={`Allow SSH to ${machine.name}`} onClick={() => void allowSsh.run()}>
+							Allow SSH
+						</Button>
+					)}
 					<EditBar editor={editor} label={machine.name} start="Rename" />
 					{!editing && (
 						<Button
@@ -106,7 +129,9 @@ function MachineRow({ machine }: { machine: MachineView }) {
 					)}
 				</div>
 			</div>
+			{ssh && <SshAllowed name={machine.name} access={ssh} />}
 			<SaveError editor={editor} />
+			{allowSsh.error && <ErrorText>{allowSsh.error}</ErrorText>}
 			{remove.error && <ErrorText>{remove.error}</ErrorText>}
 		</li>
 	);

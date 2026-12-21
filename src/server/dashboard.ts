@@ -75,6 +75,7 @@ import type { Routes } from "./route-kit";
 import type { Machines } from "./machines";
 import { MachineRelay } from "./machine-relay";
 import type { PhoneAccessRoutesEnv } from "./phone-access-routes";
+import type { SshAccessRoutesEnv } from "./ssh-access-routes";
 import { createRoutes } from "./routes";
 import { dashboardRouteEnv, type RouteReach } from "./dashboard-route-env";
 import type { SelfUpdate } from "./self-update";
@@ -537,7 +538,7 @@ export class Dashboard {
 	readonly rosterChanged = (): void => this.#broadcasts.rosterChanged();
 
 	/** The HTTP API over this dashboard, admitted by `guards`; `build` is what the server serves, `programStatusToken` what a program outside its terminals reports its status with. */
-	routes(guards: Guards, build: ServedBuild, phoneAccess: PhoneAccessRoutesEnv, programStatusToken: string): Routes {
+	routes(guards: Guards, build: ServedBuild, phoneAccess: PhoneAccessRoutesEnv, ssh: SshAccessRoutesEnv, programStatusToken: string): Routes {
 		return createRoutes(
 			dashboardRouteEnv(
 				{
@@ -575,8 +576,7 @@ export class Dashboard {
 				},
 				guards,
 				build,
-				phoneAccess,
-				this.#machines,
+				phoneAccess, this.#machines, ssh,
 			),
 		);
 	}

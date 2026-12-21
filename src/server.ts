@@ -11,6 +11,7 @@ import { loadToken } from "./server/auth";
 import { Dashboard } from "./server/dashboard";
 import { Machines } from "./server/machines";
 import { PhoneAccess } from "./server/phone-access";
+import { ownPublicKey, sshHostOver } from "./server/ssh-access";
 import { tailscaleOver } from "./server/tailscale";
 import { fail, guardsFor, refuseUntil } from "./server/http";
 import { loadPage, pageBuild, servePage } from "./server/page";
@@ -28,6 +29,7 @@ const token = loadToken(tokenFile);
 const programStatusToken = loadToken(programStatusTokenFile);
 const phones = new PhoneAccess();
 const guards = guardsFor(PORT, token, phones);
+const tailscale = tailscaleOver();
 // Read before the page builds, so an edit landing during the build leaves the record older than the page, which reads as stale, never newer.
 const startedAt = new Date().toISOString();
 const source = prebuiltPageDir
@@ -91,7 +93,7 @@ try {
 		development: false,
 		// Bun closes a request idle for 10 seconds by default, which cut off the pull request list's reads of a large repository.
 		idleTimeout: 120,
-		routes: dashboard.routes(guards, served, { phones, tailscale: tailscaleOver(), port: PORT }, programStatusToken),
+		routes: dashboard.routes(guards, served, { phones, tailscale, port: PORT }, { host: sshHostOver(), tailscale, ownKey: () => ownPublicKey() }, programStatusToken),
 		fetch(req, srv) {
 			const { pathname } = new URL(req.url);
 			if (pathname === "/ws") return upgrade(req, srv);
