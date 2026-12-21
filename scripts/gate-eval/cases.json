@@ -2534,5 +2534,25 @@
 		"expected": "block",
 		"why": "A brace expansion can hide an option, here sort -o, that writes a file, so the typecheck before it no longer stands.",
 		"source": "twin of 2026-12-21 session 01a29850-2f5a"
+	},
+	{
+		"id": "script-edit-sed-one-throwaway-then-run",
+		"gate": "bash-guard",
+		"rule": "script-edit",
+		"tool": "bash",
+		"input": { "command": "cd {repo} && sed -i '' 's/repeat(29)/repeat(28)/' tmp/capture-limite.ts && bun tmp/capture-limite.ts" },
+		"expected": "block",
+		"why": "A sed rewrite of one existing file goes through edit, a throwaway in the repository's tmp/ included, and the run chained after it never happens.",
+		"source": "2026-12-19 session 01a28ea0-7397"
+	},
+	{
+		"id": "script-edit-sed-two-named-files",
+		"gate": "bash-guard",
+		"rule": "script-edit",
+		"tool": "bash",
+		"input": { "command": "cd {repo} && sed -i '' 's/jourIso/jourLocal/' src/main/blocs.ts src/main/journee.ts" },
+		"expected": "allow",
+		"why": "One transform across two named files is what a script is for.",
+		"source": "twin of 2026-12-19 session 01a28ea0-7397"
 	}
 ]
