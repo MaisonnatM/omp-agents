@@ -4,6 +4,10 @@ Each update to omp-agents adds a few lines here, newest first, in everyday words
 The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-12-21
+- New in Settings: SSH access shows whether this computer's SSH server is on, turns it on with one button, and lists the keys allowed to sign in, with Add key and Remove.
+- SSH access shows the ssh command to sign in to this computer, ready to copy.
+- Settings › Machines now has Allow SSH on each online machine: it lets this computer sign in there over SSH and shows the command to copy.
+- On a Windows machine, Allow SSH opens a permission prompt on that machine, and the dashboard tells you to accept it there.
 - Behind the scenes: the type check now installs the desktop app's packages when a fresh copy of the code lacks them, so it no longer fails there.
 - Behind the scenes: agents working on omp-agents itself are now told to land their work directly instead of starting the pull request workflow.
 - Behind the scenes: why Keep rebased pushes only when a pull request needs it is now written down for whoever changes it next.

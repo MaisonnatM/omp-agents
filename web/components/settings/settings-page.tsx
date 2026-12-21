@@ -22,6 +22,7 @@ import { OmpSettingsTab } from "./omp-settings-tab";
 import { ExtensionsTab } from "./extensions/extensions-tab";
 import { MachinesTab } from "./machines-tab";
 import { PhoneAccessTab } from "./phone-access-tab";
+import { SshAccessTab } from "./ssh-access-tab";
 import { PreferencesTab } from "./preferences-tab";
 import { ProvidersTab } from "./providers-tab";
 import { ResourcesTab } from "./resources-tab";
@@ -139,6 +140,7 @@ export function SettingsPage({
 		workspaces: <WorkspacesTab workspaces={workspaces} list={workspaceList} trustedProjects={trustedProjects} />,
 		sync: <SyncTab active={section === "sync"} />,
 		phone: <PhoneAccessTab active={section === "phone"} />,
+		ssh: <SshAccessTab active={section === "ssh"} />,
 		machines: <MachinesTab active={section === "machines"} />,
 		storage: <StorageTab cwd={cwd} active={section === "storage"} onSaved={settings.reload} />,
 		worktrees: <WorktreesTab cwd={cwd} active={section === "worktrees"} />,
