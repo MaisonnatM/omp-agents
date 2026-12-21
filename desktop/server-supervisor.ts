@@ -7,7 +7,7 @@ import { type ChildProcess, spawn } from "node:child_process";
 import { createInterface, type Interface } from "node:readline";
 import type { Readable } from "node:stream";
 import { errorText } from "../src/json";
-import { isListeningLine, isRestartingLine } from "../src/server/address";
+import { CANNOT_RESTART, isListeningLine, isRestartingLine, RESTART_EXIT } from "../src/server/address";
 import { type Recovery, type StartFailure, UpdateJournal } from "../src/server/update-journal";
 import { shortCommit } from "../src/shared/dashboard-update";
 import { OMP_MISSING_EXIT } from "../src/shared/startup";
@@ -55,8 +55,8 @@ const STOP_TIMEOUT_MS = 10_000;
 const LOG_LINES = 40;
 /** How long an exit waits for the server's last output, so the failure can name its error. */
 const DRAIN_MS = 200;
-/** A line that names the error a server died of, as Bun prints `SyntaxError: …` or `error: Cannot find module …`. */
-const ERROR_LINE = /(^|\s)(\w*Error|error):\s/;
+/** A line that names the error a server died of, as Bun prints `SyntaxError: …` or `error: Cannot find module …`, or the server's own `omp-agents: cannot restart: …`. */
+const ERROR_LINE = /(^|\s)(\w*Error|error):\s|^omp-agents: cannot /;
 
 /** A timer on the real clock: calls `done` once `ms` passed, unless the returned function cancels it first. */
 function timer(ms: number, done: () => void): () => void {
@@ -139,7 +139,9 @@ export class ServerSupervisor {
 	/**
 	 * Recovers what a quit or crash left first, then spawns until it gives up. A server that stops before it ever
 	 * listened in this run says why at once; after it listened, each stop restarts it after the policy's wait. A rollback
-	 * starts the commit that ran before at once, since it is no stop of a server that ran.
+	 * starts the commit that ran before at once, since it is no stop of a server that ran, and so does an exit with
+	 * {@link RESTART_EXIT}, which asks for the updated build, whose failed start is the update's. So does a server whose
+	 * restart failed ({@link CANNOT_RESTART}), as a build older than its Windows restart does: the build it updated to never ran, so the failure is not that build's.
 	 */
 	async #supervise(signal: AbortSignal): Promise<void> {
 		let first = true;
@@ -150,6 +152,7 @@ export class ServerSupervisor {
 			const { loss, listened } = await this.#spawn(signal);
 			if (listened) first = false;
 			if (signal.aborted) return;
+			if (loss.kind === "exited" && (loss.code === RESTART_EXIT || this.#log.some(line => line.startsWith(CANNOT_RESTART)))) continue;
 			recovery = await this.#recover(listened ? null : this.#failure(loss), signal);
 			if (recovery.kind !== "none") continue;
 			if (loss.kind === "exited" && loss.code === OMP_MISSING_EXIT) return this.#emit({ kind: "omp-missing" });
