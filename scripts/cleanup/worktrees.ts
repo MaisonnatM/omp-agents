@@ -170,7 +170,10 @@ export async function discover(rootDir: string): Promise<{ listed: Listed[]; orp
 		listed.push(...parseWorktrees(list.stdout));
 	}
 	const byPath = new Map<string, Listed>();
-	for (const item of listed) byPath.set(canonical(item.path), item);
+	for (const item of listed) {
+		const path = canonical(item.path);
+		byPath.set(path, { ...item, path });
+	}
 	return { listed: [...byPath.values()], orphans, warnings };
 }
 

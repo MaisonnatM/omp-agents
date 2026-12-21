@@ -33,7 +33,10 @@ function run(dir: string): string {
 	return proc.stdout.toString();
 }
 
-test("without afsctool, an idle session is slimmed, keeps its prompts and mtime, and stays uncompressed", () => {
+// The script tells a session idle with lsof, which Windows lacks.
+const unixTest = test.skipIf(process.platform === "win32");
+
+unixTest("without afsctool, an idle session is slimmed, keeps its prompts and mtime, and stays uncompressed", () => {
 	const dir = agentDir(5);
 	const file = join(dir, "sessions", "--repo--", `${STEM}.jsonl`);
 	const mtime = statSync(file).mtimeMs;
@@ -44,7 +47,7 @@ test("without afsctool, an idle session is slimmed, keeps its prompts and mtime,
 	expect(statSync(file).mtimeMs).toBe(mtime);
 });
 
-test("a session touched in the last three days stays whole, and an agent directory with no sessions is left alone", () => {
+unixTest("a session touched in the last three days stays whole, and an agent directory with no sessions is left alone", () => {
 	const dir = agentDir(1);
 	run(dir);
 	expect(readFileSync(join(dir, "sessions", "--repo--", `${STEM}.jsonl`), "utf8")).toContain('"details"');
