@@ -12,6 +12,7 @@ The dashboard shows the same lines in Settings › What's new.
 - Settings › Machines opens another computer's sessions even when it runs a slightly different version of the dashboard; it asks for an update only when the two versions exchange messages in different formats.
 - New in Settings: SSH access shows whether this computer's SSH server is on, turns it on with one button, and lists the keys allowed to sign in, with Add key and Remove.
 - SSH access shows the ssh command to sign in to this computer, ready to copy.
+- Behind the scenes: a test comment that still named omp 19.7.1 now names 19.8.6, the version omp-agents runs on.
 - Settings › Machines now has Allow SSH on each online machine: it lets this computer sign in there over SSH and shows the command to copy.
 - On a Windows machine, Allow SSH opens a permission prompt on that machine, and the dashboard tells you to accept it there.
 - Behind the scenes: the type check now installs the desktop app's packages when a fresh copy of the code lacks them, so it no longer fails there.
