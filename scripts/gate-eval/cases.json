@@ -2258,5 +2258,281 @@
 		"expected": "allow",
 		"why": "With pipefail the line fails when the check fails, so its exit code shows the check passed.",
 		"source": "twin of 2026-12-19 session 01a28aa1-9f0a"
+	},
+	{
+		"id": "ship-verify-gh-checks-after-typecheck",
+		"gate": "ship",
+		"rule": "verify",
+		"tool": "ship_stage",
+		"input": {
+			"stage": "ready_gate",
+			"runs": [
+				{
+					"name": "edit",
+					"ok": true,
+					"path": "front/package.json"
+				},
+				{
+					"name": "bash",
+					"ok": true,
+					"command": "cd ~/code/yampa-wt/deps-update && rm -f .tsbuildinfo* && npm run typecheck"
+				},
+				{
+					"name": "bash",
+					"ok": true,
+					"command": "cd ~/code/yampa-wt/deps-update && gh pr checks 8331 -R yampa-ai/yampa --watch --interval 30 2>&1 | tail -8"
+				}
+			]
+		},
+		"expected": "allow",
+		"why": "gh pr checks reads GitHub and writes no file, so the typecheck before it still counts.",
+		"source": "2026-12-21 session 01a29850-2f5a"
+	},
+	{
+		"id": "ship-verify-devnull-read-after-tests",
+		"gate": "ship",
+		"rule": "verify",
+		"tool": "ship_stage",
+		"input": {
+			"stage": "draft_pr",
+			"runs": [
+				{
+					"name": "edit",
+					"ok": true,
+					"path": "yampa/ipa/domain/tools/version_diff.py"
+				},
+				{
+					"name": "bash",
+					"ok": true,
+					"command": "set -o pipefail && task py:check -- yampa/ipa/domain/tools/version_diff.py 2>&1 | tail -4 && cd front && npm run format:check 2>&1 | tail -1"
+				},
+				{
+					"name": "bash",
+					"ok": true,
+					"command": "ls -a ~/code/yampa/.omp/ 2>/dev/null; cat ~/code/yampa/.omp/ci-local.json 2>/dev/null | head -30"
+				}
+			]
+		},
+		"expected": "allow",
+		"why": "ls and cat with stderr to /dev/null write no file, so the checks before them still count.",
+		"source": "2026-12-21 session 01a29814-bb12"
+	},
+	{
+		"id": "ship-verify-format-write-devnull-after-typecheck",
+		"gate": "ship",
+		"rule": "verify",
+		"tool": "ship_stage",
+		"input": {
+			"stage": "draft_pr",
+			"runs": [
+				{
+					"name": "edit",
+					"ok": true,
+					"path": "front/app/lib/x.ts"
+				},
+				{
+					"name": "bash",
+					"ok": true,
+					"command": "cd ~/code/yampa-wt/deps-update && npm run typecheck"
+				},
+				{
+					"name": "bash",
+					"ok": true,
+					"command": "cd ~/code/yampa-wt/deps-update && npx prettier --write . > /dev/null"
+				}
+			]
+		},
+		"expected": "block",
+		"why": "A formatter writes files even when its output goes to /dev/null.",
+		"source": "twin of 2026-12-21 session 01a29850-2f5a"
+	},
+	{
+		"id": "ship-verify-git-checkout-after-typecheck",
+		"gate": "ship",
+		"rule": "verify",
+		"tool": "ship_stage",
+		"input": {
+			"stage": "draft_pr",
+			"runs": [
+				{
+					"name": "edit",
+					"ok": true,
+					"path": "front/app/lib/x.ts"
+				},
+				{
+					"name": "bash",
+					"ok": true,
+					"command": "cd ~/code/yampa-wt/deps-update && npm run typecheck"
+				},
+				{
+					"name": "bash",
+					"ok": true,
+					"command": "cd ~/code/yampa-wt/deps-update && git checkout -- front/app/lib/x.ts"
+				}
+			]
+		},
+		"expected": "block",
+		"why": "git checkout rewrites tracked files, so the typecheck before it no longer stands.",
+		"source": "twin of 2026-12-21 session 01a29814-cdc2"
+	},
+	{
+		"id": "ship-verify-git-diff-output-after-typecheck",
+		"gate": "ship",
+		"rule": "verify",
+		"tool": "ship_stage",
+		"input": {
+			"stage": "draft_pr",
+			"runs": [
+				{
+					"name": "edit",
+					"ok": true,
+					"path": "front/app/lib/x.ts"
+				},
+				{
+					"name": "bash",
+					"ok": true,
+					"command": "cd ~/code/yampa-wt/deps-update && npm run typecheck"
+				},
+				{
+					"name": "bash",
+					"ok": true,
+					"command": "cd ~/code/yampa-wt/deps-update && git diff HEAD --output=front/app/lib/x.ts"
+				}
+			]
+		},
+		"expected": "block",
+		"why": "git diff --output writes the diff into a file, so the typecheck before it no longer stands.",
+		"source": "twin of 2026-12-21 session 01a29850-2f5a"
+	},
+	{
+		"id": "ship-verify-sort-output-after-typecheck",
+		"gate": "ship",
+		"rule": "verify",
+		"tool": "ship_stage",
+		"input": {
+			"stage": "draft_pr",
+			"runs": [
+				{
+					"name": "edit",
+					"ok": true,
+					"path": "front/app/lib/x.ts"
+				},
+				{
+					"name": "bash",
+					"ok": true,
+					"command": "cd ~/code/yampa-wt/deps-update && npm run typecheck"
+				},
+				{
+					"name": "bash",
+					"ok": true,
+					"command": "cd ~/code/yampa-wt/deps-update && sort -o front/x.txt front/y.txt"
+				}
+			]
+		},
+		"expected": "block",
+		"why": "sort -o writes its output into a file, so the typecheck before it no longer stands.",
+		"source": "twin of 2026-12-21 session 01a29850-2f5a"
+	},
+	{
+		"id": "ship-verify-git-external-diff-after-typecheck",
+		"gate": "ship",
+		"rule": "verify",
+		"tool": "ship_stage",
+		"input": {
+			"stage": "draft_pr",
+			"runs": [
+				{ "name": "edit", "ok": true, "path": "front/app/lib/x.ts" },
+				{ "name": "bash", "ok": true, "command": "cd ~/code/yampa-wt/deps-update && npm run typecheck" },
+				{ "name": "bash", "ok": true, "command": "cd ~/code/yampa-wt/deps-update && env GIT_EXTERNAL_DIFF='sh -c \"touch src/x.ts\"' git diff HEAD~1 HEAD" }
+			]
+		},
+		"expected": "block",
+		"why": "An external diff program can write files, so a git diff that runs one is no read and the typecheck before it no longer stands.",
+		"source": "twin of 2026-12-21 session 01a29850-2f5a"
+	},
+	{
+		"id": "ship-verify-rg-pre-after-typecheck",
+		"gate": "ship",
+		"rule": "verify",
+		"tool": "ship_stage",
+		"input": {
+			"stage": "draft_pr",
+			"runs": [
+				{ "name": "edit", "ok": true, "path": "front/app/lib/x.ts" },
+				{ "name": "bash", "ok": true, "command": "cd ~/code/yampa-wt/deps-update && npm run typecheck" },
+				{ "name": "bash", "ok": true, "command": "cd ~/code/yampa-wt/deps-update && rg --pre 'touch front/app/lib/x.ts' ." }
+			]
+		},
+		"expected": "block",
+		"why": "rg --pre runs a command on each file, which can write files, so the typecheck before it no longer stands.",
+		"source": "twin of 2026-12-21 session 01a29850-2f5a"
+	},
+	{
+		"id": "ship-verify-quoted-substitution-after-typecheck",
+		"gate": "ship",
+		"rule": "verify",
+		"tool": "ship_stage",
+		"input": {
+			"stage": "draft_pr",
+			"runs": [
+				{ "name": "edit", "ok": true, "path": "front/app/lib/x.ts" },
+				{ "name": "bash", "ok": true, "command": "cd ~/code/yampa-wt/deps-update && npm run typecheck" },
+				{ "name": "bash", "ok": true, "command": "cd ~/code/yampa-wt/deps-update && echo \"$(touch front/app/lib/x.ts)\"" }
+			]
+		},
+		"expected": "block",
+		"why": "A command substitution runs a command even inside quotes, which can write files, so the typecheck before it no longer stands.",
+		"source": "twin of 2026-12-21 session 01a29850-2f5a"
+	},
+	{
+		"id": "ship-verify-uniq-output-after-typecheck",
+		"gate": "ship",
+		"rule": "verify",
+		"tool": "ship_stage",
+		"input": {
+			"stage": "draft_pr",
+			"runs": [
+				{ "name": "edit", "ok": true, "path": "front/app/lib/x.ts" },
+				{ "name": "bash", "ok": true, "command": "cd ~/code/yampa-wt/deps-update && npm run typecheck" },
+				{ "name": "bash", "ok": true, "command": "cd ~/code/yampa-wt/deps-update && uniq front/y.txt front/app/lib/x.ts" }
+			]
+		},
+		"expected": "block",
+		"why": "uniq writes its second file argument, so the typecheck before it no longer stands.",
+		"source": "twin of 2026-12-21 session 01a29850-2f5a"
+	},
+	{
+		"id": "ship-verify-ifs-expansion-after-typecheck",
+		"gate": "ship",
+		"rule": "verify",
+		"tool": "ship_stage",
+		"input": {
+			"stage": "draft_pr",
+			"runs": [
+				{ "name": "edit", "ok": true, "path": "front/app/lib/x.ts" },
+				{ "name": "bash", "ok": true, "command": "cd ~/code/yampa-wt/deps-update && npm run typecheck" },
+				{ "name": "bash", "ok": true, "command": "cd ~/code/yampa-wt/deps-update && sort ${IFS}-o${IFS}front/app/lib/x.ts front/y.txt" }
+			]
+		},
+		"expected": "block",
+		"why": "An expansion can hide an option, here sort -o, that writes a file, so the typecheck before it no longer stands.",
+		"source": "twin of 2026-12-21 session 01a29850-2f5a"
+	},
+	{
+		"id": "ship-verify-brace-expansion-after-typecheck",
+		"gate": "ship",
+		"rule": "verify",
+		"tool": "ship_stage",
+		"input": {
+			"stage": "draft_pr",
+			"runs": [
+				{ "name": "edit", "ok": true, "path": "front/app/lib/x.ts" },
+				{ "name": "bash", "ok": true, "command": "cd ~/code/yampa-wt/deps-update && npm run typecheck" },
+				{ "name": "bash", "ok": true, "command": "cd ~/code/yampa-wt/deps-update && sort {-o,front/app/lib/x.ts} front/y.txt" }
+			]
+		},
+		"expected": "block",
+		"why": "A brace expansion can hide an option, here sort -o, that writes a file, so the typecheck before it no longer stands.",
+		"source": "twin of 2026-12-21 session 01a29850-2f5a"
 	}
 ]
