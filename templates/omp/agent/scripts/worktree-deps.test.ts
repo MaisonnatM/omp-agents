@@ -21,7 +21,16 @@ async function mainCheckout(): Promise<string> {
 	return repo;
 }
 
-test("add links the main checkout's untracked .omp/rules into the new worktree and keeps it out of git status", async () => {
+/** Whether `python3` runs here: Windows may hold only the Microsoft Store's stand-in, which exits 49. */
+const hasPython = (() => {
+	try {
+		return Bun.spawnSync(["python3", "--version"], { stdout: "ignore", stderr: "ignore" }).exitCode === 0;
+	} catch {
+		return false;
+	}
+})();
+
+test.skipIf(!hasPython)("add links the main checkout's untracked .omp/rules into the new worktree and keeps it out of git status", async () => {
 	const repo = await mainCheckout();
 	mkdirSync(join(repo, ".omp", "rules"), { recursive: true });
 	writeFileSync(join(repo, ".omp", "rules", "front-layout.md"), "rule");
@@ -33,7 +42,7 @@ test("add links the main checkout's untracked .omp/rules into the new worktree a
 	expect((await $`git -C ${wt} status --porcelain`.text()).trim()).toBe("");
 });
 
-test("add links nothing when the main checkout has no .omp/rules", async () => {
+test.skipIf(!hasPython)("add links nothing when the main checkout has no .omp/rules", async () => {
 	const repo = await mainCheckout();
 	const wt = join(repo, "..", "wt");
 	await $`python3 ${script} add ${repo} topic ${wt} main`.quiet();
