@@ -46,6 +46,7 @@ import { useAction } from "../use-action";
 import { useCopy } from "../use-copy";
 import { ActivityGroup, ActivityVisibility, OpenImage, ToolsExpanded } from "./activity-group";
 import { ArtifactCard } from "./artifact-card";
+import { AskRecordCard } from "./ask-record-card";
 import { AttachedFileDialog } from "./file-dialog";
 import { PromptFileChips } from "./prompt-file-chips";
 import { ImageViewer } from "./media-viewer";
@@ -101,7 +102,7 @@ function Row({ messageId, settled, className, children }: { messageId: string; s
 	);
 }
 
-/** A turn's work group, with a card for each artifact it saved. Memoized on its block, so a token leaves a settled group as it is. */
+/** A turn's work group, with a card for each question form the user saw and each artifact it saved. Memoized on its block, so a token leaves a settled group as it is. */
 const ActivityRow = memo(function ActivityRow({ block, settled, view, artifacts, shownArtifact }: {
 	block: Extract<Block, { kind: "activity" }>;
 	settled: boolean;
@@ -113,6 +114,7 @@ const ActivityRow = memo(function ActivityRow({ block, settled, view, artifacts,
 	return (
 		<Row messageId={id} settled={settled}>
 			<ActivityGroup entries={entries} from={from} to={to} />
+			{entries.map(item => item.kind === "tool" && item.ask && <AskRecordCard key={item.id} record={item.ask} />)}
 			{entries.filter(savedArtifact).map(item => {
 				const number = versionNumber(artifacts, item);
 				return (

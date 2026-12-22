@@ -7,12 +7,13 @@
  * a message by its `timestamp`, which omp writes to the file unchanged, so the
  * file's copy replaces the streamed one in place and a late event cannot undo it.
  */
+import { askRecord, askSummary } from "./ask-record";
 import { isObject, str } from "./json";
 import { imagesOf, textOf, toolSummary, UNREAD_LINE } from "./session-entries";
 import { type ArtifactSave, parseArtifactSave } from "./shared/artifacts";
 import { type PromptFile, splitFiles } from "./shared/prompt-files";
 import type { PromptImage } from "./shared/sessions";
-import { isPrompt, type Item, type PromptItem, promptAuthor, splitSuggestions } from "./shared/transcript";
+import { type AskRecord, isPrompt, type Item, type PromptItem, promptAuthor, splitSuggestions } from "./shared/transcript";
 
 type Json = Record<string, unknown>;
 type ToolItem = Extract<Item, { kind: "tool" }>;
@@ -131,6 +132,8 @@ export class Transcript {
 	#items = new Map<string, Item>();
 	/** Message keys and tool-call ids the file already settled; live events leave them alone. */
 	#settled = new Set<string>();
+	/** The HTML form of each `ask` call by its id, which its result is read against. */
+	#askForms = new Map<string, string>();
 	#noticeSeq = 0;
 	/** Time given to items created by the entry or event being applied. */
 	#now = 0;
@@ -231,9 +234,12 @@ export class Transcript {
 			case "message_end":
 				return this.#applyLive(message, false);
 			case "tool_execution_start":
-				return this.#upsertLiveTool(str(event.toolCallId), str(event.toolName), toolSummary(event.args, event.intent), "running");
+				return this.#upsertLiveTool(str(event.toolCallId), str(event.toolName), this.#callSummary(event.toolCallId, event.toolName, event.args, event.intent), "running");
 			case "tool_execution_end":
-				return this.#upsertLiveTool(str(event.toolCallId), str(event.toolName), undefined, event.isError ? "error" : "ok", artifactSave(event.toolName, event.isError, isObject(event.result) ? event.result.details : undefined));
+				return this.#upsertLiveTool(str(event.toolCallId), str(event.toolName), undefined, event.isError ? "error" : "ok", {
+					...artifactSave(event.toolName, event.isError, isObject(event.result) ? event.result.details : undefined),
+					...this.#askResult(event.toolCallId, isObject(event.result) ? event.result.content : undefined),
+				});
 			case "agent_end":
 				// An interrupted turn ends without tool_execution_end for the call it cut off, or message_end for thinking still streaming.
 				return [...this.#items.values()].flatMap(item => {
@@ -314,7 +320,7 @@ export class Transcript {
 			case "toolResult": {
 				const callId = str(message.toolCallId);
 				if (callId) this.#settled.add(`tool:${callId}`);
-				return this.#upsertTool(callId, str(message.toolName), undefined, message.isError ? "error" : "ok", { ...imagesOf(message.content), ...artifactSave(message.toolName, message.isError, message.details) });
+				return this.#upsertTool(callId, str(message.toolName), undefined, message.isError ? "error" : "ok", { ...imagesOf(message.content), ...artifactSave(message.toolName, message.isError, message.details), ...this.#askResult(callId, message.content) });
 			}
 			case "bashExecution":
 				return this.#upsert({ id: key, kind: "user", text: shellRun(message), skill: null, from: null, entryId: null });
@@ -334,7 +340,7 @@ export class Transcript {
 			} else if (block.type === "thinking" && typeof block.thinking === "string" && block.thinking) {
 				changed.push(...this.#upsert({ id: `${key}:${index}`, kind: "thinking", text: block.thinking, streaming }));
 			} else if (block.type === "toolCall") {
-				changed.push(...this.#upsertTool(str(block.id), str(block.name), toolSummary(block.arguments, block.intent), undefined));
+				changed.push(...this.#upsertTool(str(block.id), str(block.name), this.#callSummary(block.id, block.name, block.arguments, block.intent), undefined));
 			}
 		});
 		if (!streaming && (message.stopReason === "error" || message.stopReason === "aborted")) {
@@ -344,12 +350,24 @@ export class Transcript {
 		return changed;
 	}
 
+	#callSummary(callId: unknown, name: unknown, args: unknown, intent: unknown): string {
+		if (name !== "ask" || !isObject(args) || typeof args.html !== "string") return toolSummary(args, intent);
+		if (typeof callId === "string") this.#askForms.set(callId, args.html);
+		return askSummary(args.html);
+	}
+
+	#askResult(callId: unknown, content: unknown): { ask?: AskRecord } {
+		const html = typeof callId === "string" ? this.#askForms.get(callId) : undefined;
+		const ask = html === undefined ? null : askRecord(html, textOf(content));
+		return ask ? { ask } : {};
+	}
+
 	#upsertLiveTool(
 		callId: string | undefined,
 		name: string | undefined,
 		summary: string | undefined,
 		status: ToolItem["status"] | undefined,
-		result: { artifact?: ArtifactSave } = {},
+		result: { artifact?: ArtifactSave; ask?: AskRecord } = {},
 	): Item[] {
 		if (!callId || this.#settled.has(`tool:${callId}`)) return [];
 		return this.#upsertTool(callId, name, summary, status, result);
@@ -361,7 +379,7 @@ export class Transcript {
 		name: string | undefined,
 		summary: string | undefined,
 		status: ToolItem["status"] | undefined,
-		result: { images?: string[]; artifact?: ArtifactSave } = {},
+		result: { images?: string[]; artifact?: ArtifactSave; ask?: AskRecord } = {},
 	): Item[] {
 		if (!callId) return [];
 		const id = `tool:${callId}`;
