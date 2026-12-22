@@ -259,28 +259,35 @@ export function useMenuScope(
     [containerRef]
   );
 
-  // A row's popover renders in a portal, yet React bubbles its events up to
-  // this menu: the scope ignores them, so the hover stays on the row that
-  // opened the popover instead of jumping to the row at the pointer's height.
-  const inPortal = useCallback(
-    (node: EventTarget | null) => node instanceof Node && !containerRef.current?.contains(node),
+  // A row's popup renders in a portal, or inside this menu's own list as a
+  // `popover` element, as a context menu does. Its events bubble up to this
+  // menu either way: the scope ignores them, so the hover stays on the row
+  // that opened the popup, and a pick in it is no gap click on that row.
+  const inPopup = useCallback(
+    (node: EventTarget | null) => {
+      const container = containerRef.current;
+      if (!(node instanceof Node) || !container) return false;
+      if (!container.contains(node)) return true;
+      const popup = (node instanceof Element ? node : node.parentElement)?.closest("[popover]");
+      return !!popup && popup !== container && container.contains(popup);
+    },
     [containerRef]
   );
 
   const onMouseMove = useCallback(
     (e: React.MouseEvent) => {
-      if (popupOpen() || inPortal(e.target)) return;
+      if (popupOpen() || inPopup(e.target)) return;
       if (inNested(e.target)) return handlers.onMouseLeave();
       handlers.onMouseMove(e);
     },
-    [popupOpen, inPortal, inNested, handlers]
+    [popupOpen, inPopup, inNested, handlers]
   );
 
   const onClick = useCallback(
     (e: React.MouseEvent) => {
-      if (!inNested(e.target) && !inPortal(e.target)) handlers.onClick(e);
+      if (!inNested(e.target) && !inPopup(e.target)) handlers.onClick(e);
     },
-    [inNested, inPortal, handlers]
+    [inNested, inPopup, handlers]
   );
 
   const onFocus = useCallback(

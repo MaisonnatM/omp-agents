@@ -17,6 +17,7 @@ The dashboard shows the same lines in Settings › What's new.
 - In the Inbox, each row's age sits beside its title and the reason comes first; the button that takes an item out of the Inbox now reads Done.
 - On Pull requests, a merge conflict no longer spills out of its badge, cut-off branch names are gone, and the header says only when the list was updated.
 - A session named after a skill or an attached file now shows only the words you wrote, and session titles line up in the sidebar.
+- Picking something in a session's right-click menu in the sidebar, such as Archive session or Pin, no longer also opens that session: you stay on the page you were on.
 - In a conversation, long lines of plain text in a code block now wrap instead of being cut off.
 - The usage figures at the top now say how much is left, and fit on a phone; on the smallest phones the pages no longer slide sideways.
 - On the Board, the card of a session you are ending now says so until it is gone.
