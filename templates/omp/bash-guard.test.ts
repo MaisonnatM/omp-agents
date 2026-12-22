@@ -4,6 +4,7 @@ import { once } from "node:events";
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 import { checkBash, checkEval, checkRead } from "./agent/extensions/bash-guard/rules";
 import { expandLiterals, located } from "./agent/extensions/shell/commands";
 
@@ -13,6 +14,8 @@ afterAll(() => {
 });
 
 const blocked = (line: string, cwd: string | null = "/tmp") => checkBash(line, cwd) !== undefined;
+/** `path` as a bash line names it: Git Bash reads an unquoted `\` as an escape. */
+const slashed = (path: string) => path.replaceAll("\\", "/");
 
 describe("secret files", () => {
 	test("blocks printing a .env file or the dashboard token", () => {
@@ -291,8 +294,8 @@ describe("rewriting main", () => {
 			"git pull . feature:main",
 			"git push . feature:main",
 			"git push . --delete main",
-			`git push ${plain.main} HEAD:main`,
-			`git push file://${plain.main} HEAD:main`,
+			`git push ${slashed(plain.main)} HEAD:main`,
+			`git push ${pathToFileURL(plain.main).href} HEAD:main`,
 			"git push here feature:main",
 			"git checkout -B main feature",
 			"git switch -C main feature",
@@ -308,7 +311,8 @@ describe("rewriting main", () => {
 		expect(checkBash("git update-ref HEAD feature", plain.main)?.reason).toContain("moves the local main");
 		expect(checkBash("git update-ref refs/heads/main feature", landed.feature)?.reason).toContain("call `land`");
 		expect(checkBash('cd "$D" && git branch -f main feature', plain.feature)?.reason).toContain("Write the directory out");
-	});
+		// Each line starts git several times, which is slow on Windows.
+	}, 20_000);
 
 	test("lets other refs, other branches, a catch-up with the remote, and a new repository's first branch through", () => {
 		for (const [line, cwd] of [
@@ -422,10 +426,11 @@ describe("script edits", () => {
 	});
 
 	test("blocks a script that reaches a file outside the scratch directory through a symlink in it", () => {
-		const scratch = mkdtempSync(join(tmpdir(), "bash-guard-link-"));
+		const scratch = slashed(mkdtempSync(join(tmpdir(), "bash-guard-link-")));
 		const outside = mkdtempSync(join(homedir(), ".bash-guard-outside-"));
 		dirs.push(scratch, outside);
-		symlinkSync(outside, join(scratch, "copy"));
+		// Windows lets anyone make a junction, and a symlink only with Developer Mode.
+		symlinkSync(outside, join(scratch, "copy"), "junction");
 		for (const line of [`cd ${scratch}/copy && sed -i '' 's/a/b/' src/a.ts`, `sed -i '' 's/a/b/' ${scratch}/copy/a.ts`, python(rewrite, `cd ${scratch}/copy && `)]) expect(checkBash(line, "/repo")?.reason).toContain("`edit` tool");
 		expect(checkBash(`cd ${scratch} && sed -i '' 's/a/b/' src/a.ts`, "/repo")).toBeUndefined();
 	});

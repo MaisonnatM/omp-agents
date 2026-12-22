@@ -117,7 +117,8 @@ describe("a file that changed outside the session between two turns", () => {
 		await s.call("write", { ...EDIT, path: join(other, "src/price.ts") });
 		for (const dir of [shop, other]) {
 			writeFileSync(join(dir, "src/price.ts"), EDIT.content);
-			await s.bash(`cd ${dir} && ${CHECK}`);
+			// Git Bash reads an unquoted `\` as an escape, so a Windows path is written with `/`.
+			await s.bash(`cd ${dir.replaceAll("\\", "/")} && ${CHECK}`);
 		}
 		expect(await s.end("Done.", "stop", { meanwhile: () => writeFileSync(join(other, "src/price.ts"), "export const price = 3;\n") })).toBeUndefined();
 		const told = await s.say(WRAP_UP);
@@ -208,7 +209,8 @@ describe("a file that changed outside the session between two turns", () => {
 	test("cannot be written through a link to the checkout, or by its absolute path", async () => {
 		const dir = checkout();
 		const link = join(dirname(dir), "link");
-		symlinkSync(dir, link);
+		// Windows lets anyone make a junction, and a symlink only with Developer Mode.
+		symlinkSync(dir, link, "junction");
 		const s = await session(link);
 		await s.say("Set the price to 2.");
 		s.write("src/price.ts", "export const price = 2;\n");
