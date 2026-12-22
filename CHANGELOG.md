@@ -4,6 +4,8 @@ Each update to omp-agents adds a few lines here, newest first, in everyday words
 The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-12-22
+- Behind the scenes: the ship guide now tells agents to read a check's result before they record a step, and how to list test files in their plan, so ship stops them less often.
+- Behind the scenes: the Daily harness loop now looks up what the dashboard already does in the usage guide, since the page it was told to read is gone.
 - Behind the scenes: the trial that sends an agent back to check its work now also notices a change someone else makes at the very moment the agent finishes its turn, which it used to take for the agent's own.
 - You can now see when a session repeats a prompt with the loop command: a Loop badge at the top of the conversation says whether it is waiting, running, or paused, how many repeats it made or how much time is left, and what it checks before each repeat.
 - Behind the scenes: the token cost notes that the weekly cost check reads are back, with the rule for when helpers can move to a cheaper model.

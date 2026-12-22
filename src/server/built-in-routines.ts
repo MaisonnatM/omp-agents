@@ -133,7 +133,7 @@ export const HARNESS_LOOP_PROMPT = [
 	"  - `presence`: time the page was on screen, not use.",
 	"- Count my gestures per key since the last run. A removal candidate is something I used in the last 30 days but not in the last 14, across every kind, and that no session, agent tool, or routine used in those 14 days either: an agent tool such as `project_update` or `todo` keeps a feature alive even when I never opened its page, so check `await archive.grep(...)` for it before proposing its removal.",
 	"- The sessions you read above: work I did by hand or repeated, places I waited, corrected an agent about the dashboard, or left for another app (terminal, GitHub, Linear, Slack, the browser).",
-	"- What exists already, so nothing repeats: the Interface map in `docs/code-layout.md`, `docs/usage.md`, and the last 14 days of `CHANGELOG.md`; when what I need exists and I did not use it, say so instead.",
+	"- What exists already, so nothing repeats: `docs/usage.md`, the page of each screen in `docs/usage/`, and the last 14 days of `CHANGELOG.md`; when what I need exists and I did not use it, say so instead.",
 	`- \`${RETRO_DIR}/product-ideas.md\`: every product change already proposed and how I answered. Propose one again only with new evidence, and say so; append each new one, and my answer once I give it, as one dated line.`,
 	"- Each product change gets its class, its evidence (counts, session titles, my prompts quoted in a few words), the change in two sentences, where it lives on screen, and its size (small, medium, or large). A change to how a screen looks also needs, when applied, a before and after screenshot of that screen, taken with `bun scripts/smoke-server.ts --port <port>` and `bun scripts/browse.ts <url>`, in its commit's worktree.",
 	"",
@@ -365,6 +365,7 @@ export const PAST_PROMPTS: Readonly<Record<string, readonly string[]>> = {
 		"23c7c9092fb67eb304030ae76423b3eb8c675cd40a685033f65907e8b2e25cf7",
 		"10f4586215ab1217290e33c32ab4028b8967320c4fa4e4abb298822cb3b950fa",
 		"9a7cf84bcae43d3c1bdcbc3d0db1b2c3240f8a38e43d81b6810f41dbc5371f70",
+		"2d9e1a48493fb694f2fbf379f1f49713a8a6b123b8773485cf89e40f4c56239a",
 	],
 };
 
