@@ -87,11 +87,16 @@ export async function session(cwd: string, { setting = cwd, kind = "main", hasUI
 		/** Leaves the session waiting for its own background work, whose result opens the next turn. */
 		awaits: () => emit("agent_end", { willContinue: true, awaitingAsyncWork: true }),
 		settle: (job: string, status: string, text: string) => emit("message_end", { message: { role: "custom", customType: "async-result", content: text, details: { jobs: [{ jobId: job, type: "bash", status }] } } }),
-		/** Ends the reply, and returns the relaunch it gets, if any, which must start its turn with nothing beside it. */
-		end: async (reply = "Done.", stopReason = "stop"): Promise<string | undefined> => {
+		/**
+		 * Ends the reply, and returns the relaunch it gets, if any, which must start its turn with nothing beside it. `meanwhile` runs once omp has
+		 * the answer to `session_stop`, and before `agent_end`, which it does not wait for; `awaiting` says that the session's own background work
+		 * goes on. omp sends no `session_stop` then, nor for an aborted reply.
+		 */
+		end: async (reply = "Done.", stopReason = "stop", { meanwhile, awaiting = false }: { meanwhile?: () => unknown; awaiting?: boolean } = {}): Promise<string | undefined> => {
 			await emit("message_end", { message: { role: "assistant", content: [{ type: "text", text: reply }], stopReason } });
-			const answer = await emit("session_stop", {});
-			await emit("agent_end", answer ? { willContinue: true } : {});
+			const answer = stopReason === "aborted" || awaiting ? undefined : await emit("session_stop", {});
+			await meanwhile?.();
+			await emit("agent_end", { ...(answer || awaiting ? { willContinue: true } : {}), ...(awaiting ? { awaitingAsyncWork: true } : {}) });
 			if (!answer) return undefined;
 			expect(Object.keys(answer).sort()).toEqual(["additionalContext", "continue"]);
 			expect(await beside(answer.additionalContext!)).toBeUndefined();

@@ -21,7 +21,7 @@ interface Checkout {
 	settled: CheckoutContent;
 	/** Its content when the turn began. */
 	opened: CheckoutContent;
-	/** Its content when the session's last turn ended. */
+	/** Its content when the session's last turn ended, read at `session_stop`, or at `agent_end` when omp sends no `session_stop`. */
 	left?: CheckoutContent;
 	/** The files that changed outside the session, between two of its turns, each with its hash as the session left it; a file leaves once a turn of the session changes it or the user orders it restored. */
 	foreign: Map<string, string | undefined>;
@@ -116,6 +116,8 @@ export class Watch {
 	#turning = false;
 	/** Whether the session's own background work may have changed the files since its last turn. */
 	#awaiting = false;
+	/** Whether each checkout's `left` already holds how this turn leaves it: read at `session_stop`, with no call since. */
+	#hasLeft = false;
 	/** The runs known at the user's last message: an earlier wait or missing launcher may be over. */
 	#heardAt = 0;
 	/** The run the user's request begins at. */
@@ -287,6 +289,7 @@ export class Watch {
 	/** Records a tool call before it runs, and returns why it may not run, if so. */
 	async call(id: string, name: string, input: Record<string, unknown>, cwd: string): Promise<string | undefined> {
 		if (!this.#turning) await this.#resume();
+		this.#hasLeft = false;
 		const refusal = this.#countedFrom === undefined ? undefined : this.#refusal(name, input, cwd);
 		if (refusal) return refusal;
 		if (name === "ask" && this.#relaunching) this.#halted = true;
@@ -321,11 +324,21 @@ export class Watch {
 		return call && this.#record(call, outcome);
 	}
 
-	/** Records that the turn is over, also when omp asks for no proof of it, as in plan mode, and how it leaves the files; `awaiting` says that background work of the session goes on. */
+	/** Reads how the turn leaves the files; what differs when the next one begins changed outside the session. */
+	async leave(): Promise<void> {
+		for (const [root, checkout] of this.#checkouts) checkout.left = await checkoutContent(root);
+		this.#hasLeft = true;
+	}
+
+	/**
+	 * Records that the turn is over, also when omp asks for no proof of it, as in plan mode; `awaiting` says that background work of the session
+	 * goes on. omp does not wait for this, so someone else may have written by now: it reads the files only when `session_stop` did not.
+	 */
 	async rest(awaiting: boolean): Promise<void> {
 		this.#turning = false;
 		this.#awaiting = awaiting;
-		for (const [root, checkout] of this.#checkouts) checkout.left = await checkoutContent(root);
+		if (!this.#hasLeft) await this.leave();
+		this.#hasLeft = false;
 	}
 
 	/** Records that the user cut the turn short: nothing relaunches until they write again. */
@@ -339,6 +352,7 @@ export class Watch {
 	async end(reply: string, shipping: boolean): Promise<Ending> {
 		if (!this.#turning) await this.#resume();
 		const left = await this.#unproven(reply, shipping || this.#landing || this.#halted || readOnly(this.#said));
+		this.#hasLeft = true;
 		this.#relaunching = false;
 		this.#turning = false;
 		const leaves = leavesToUser(reply);
@@ -371,11 +385,12 @@ export class Watch {
 		return { gaveUp: stops.join("; ") };
 	}
 
-	/** The checkouts whose changed code `reply` leaves without a valid proof; it settles the others, and all of them when `quiet`. */
+	/** The checkouts whose changed code `reply` leaves without a valid proof; it settles the others, and all of them when `quiet`, and records how the turn leaves each. */
 	async #unproven(reply: string, quiet: boolean): Promise<Unproven[]> {
 		const left: Unproven[] = [];
 		for (const [root, checkout] of this.#checkouts) {
 			const now = await checkoutContent(root);
+			checkout.left = now;
 			if (!now) continue;
 			// A file others changed is the session's again once a turn the user opened changes it, but not when a relaunch does.
 			if (!checkout.relaunched) for (const path of differing(checkout.opened, now)) checkout.foreign.delete(path);

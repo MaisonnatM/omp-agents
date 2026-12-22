@@ -1,6 +1,6 @@
 import { afterAll, describe, expect, test } from "bun:test";
-import { symlinkSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { symlinkSync, writeFileSync } from "node:fs";
+import { delimiter, dirname, join } from "node:path";
 import { CHECK, checkout, failure, removeCheckouts, session } from "./recheck-harness";
 
 afterAll(removeCheckouts);
@@ -67,12 +67,18 @@ describe("a file that changed outside the session between two turns", () => {
 	const WRAP_UP = "Demande de fin : termine la tâche et indique si le changement est vérifié.";
 	const EDIT = { path: "src/price.ts", content: "export const price = 2;\n" };
 
-	/** A session whose verified price another writer set to 3, then `prompt`. */
-	async function changed(prompt = WRAP_UP, first = "Set the price to 2. Only `src/price.ts` may change.") {
+	/** A session whose price just passed its check, before its reply ends. */
+	async function verified(first = "Set the price to 2.") {
 		const s = await session(checkout());
 		await s.say(first);
 		s.write("src/price.ts", "export const price = 2;\n");
 		await s.bash(CHECK);
+		return s;
+	}
+
+	/** A session whose verified price another writer set to 3, then `prompt`. */
+	async function changed(prompt = WRAP_UP, first = "Set the price to 2. Only `src/price.ts` may change.") {
+		const s = await verified(first);
 		expect(await s.end()).toBeUndefined();
 		s.write("src/price.ts", "export const price = 3;\n");
 		return { s, told: await s.say(prompt) };
@@ -86,6 +92,106 @@ describe("a file that changed outside the session between two turns", () => {
 		expect(relaunch).toContain("src/price.ts changed outside this session");
 		expect(relaunch).toContain("If the check fails there, fix nothing: report the failure");
 		expect(relaunch).not.toContain("change only");
+	});
+
+	test("is named, and protected, when it changed right after the turn ended, before the extension hears that it is over", async () => {
+		const s = await verified();
+		expect(await s.end("Done.", "stop", { meanwhile: () => s.write("src/price.ts", "export const price = 3;\n") })).toBeUndefined();
+		expect(await s.say(WRAP_UP)).toContain("src/price.ts changed outside this session");
+		expect(await s.end("The change is verified.")).toContain("src/price.ts changed outside this session");
+		expect((await s.call("write", EDIT)).reason).toContain("changed outside this session");
+	});
+
+	test("is named when it changed right after a turn that ended on an error", async () => {
+		const s = await verified();
+		expect(await s.end()).toBeUndefined();
+		await s.say("Explain the price.");
+		await s.end("", "error", { meanwhile: () => s.write("src/price.ts", "export const price = 3;\n") });
+		expect(await s.say(WRAP_UP)).toContain("src/price.ts changed outside this session");
+	});
+
+	test("is named in its own checkout alone when the session changed two and one moved right after the turn ended", async () => {
+		const [shop, other] = [checkout(), checkout()];
+		const s = await session(shop, { setting: [shop, other].join(delimiter) });
+		await s.say("Set both prices to 2.");
+		await s.call("write", { ...EDIT, path: join(other, "src/price.ts") });
+		for (const dir of [shop, other]) {
+			writeFileSync(join(dir, "src/price.ts"), EDIT.content);
+			await s.bash(`cd ${dir} && ${CHECK}`);
+		}
+		expect(await s.end("Done.", "stop", { meanwhile: () => writeFileSync(join(other, "src/price.ts"), "export const price = 3;\n") })).toBeUndefined();
+		const told = await s.say(WRAP_UP);
+		expect(told).toContain(`passed in ${other} before`);
+		expect(told).not.toContain(`passed in ${shop} before`);
+		expect(told).toContain("src/price.ts changed outside this session");
+	});
+
+	/** A session in the turn after its price was verified, and `raise`, which changes that price. */
+	async function nextTurn() {
+		const s = await verified();
+		expect(await s.end()).toBeUndefined();
+		await s.say("Explain the price.");
+		return { s, raise: () => s.write("src/price.ts", "export const price = 5;\n") };
+	}
+
+	/** Expects the agent to be told that its proof is outdated, and of no one else's change. */
+	const expectOwn = (told?: string) => {
+		expect(told).toContain("before the code there last changed");
+		expect(told).not.toContain("outside this session");
+	};
+
+	test("is not the session's own last edit", async () => {
+		const { s, raise } = await nextTurn();
+		raise();
+		expect(await s.end("The change is not verified. Tell me whether `5` is wanted.")).toBeUndefined();
+		expectOwn(await s.say(WRAP_UP));
+	});
+
+	test("is not what a command of the session wrote as the user stopped it", async () => {
+		const { s, raise } = await nextTurn();
+		await s.call("bash", { command: "bun scripts/raise.ts" });
+		await s.end("", "aborted", { meanwhile: raise });
+		expectOwn(await s.say(WRAP_UP));
+	});
+
+	test("is not what the session's background work wrote as the reply ended", async () => {
+		const { s, raise } = await nextTurn();
+		await s.end("Done.", "stop", { awaiting: true, meanwhile: raise });
+		expectOwn(await s.say(WRAP_UP));
+	});
+
+	test("is not what the session's background work wrote before a turn that ended on an error", async () => {
+		const { s, raise } = await nextTurn();
+		await s.awaits();
+		raise();
+		await s.settle("job-1", "completed", "raised");
+		await s.end("", "error");
+		expectOwn(await s.say(WRAP_UP));
+	});
+
+	test("is not what a command of the session wrote after another extension went on with the turn", async () => {
+		const { s, raise } = await nextTurn();
+		await s.end("Done.", "stop", {
+			meanwhile: async () => {
+				await s.call("bash", { command: "bun scripts/raise.ts" });
+				raise();
+			},
+		});
+		expectOwn(await s.say(WRAP_UP));
+	});
+
+	test("is not one the session changed in a turn that another extension goes on with", async () => {
+		const s = await verified();
+		expect(await s.end()).toBeUndefined();
+		await s.say("Set the price to 4.");
+		s.write("src/price.ts", "export const price = 4;\n");
+		await s.bash(CHECK);
+		await s.end("Done.", "stop", { meanwhile: () => s.call("read", { path: "src/price.ts" }) });
+		await s.say("Add a tax module.");
+		s.write("src/tax.ts", "export const tax = 1;\n");
+		const relaunch = await s.end();
+		expect(relaunch).toContain(CHECK);
+		expect(relaunch).not.toContain("outside this session");
 	});
 
 	test("cannot be written during the relaunch, by an edit or a command, while the check and reads run", async () => {
