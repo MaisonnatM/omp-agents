@@ -1,5 +1,13 @@
 import { expect, test } from "bun:test";
-import { absoluteFilePath, fileTarget, linkedFile, remarkFilePaths, textFileUrl } from "./file-paths";
+import { machineMediaUrl } from "../src/shared/machines";
+import { absoluteFilePath, fileTarget, linkedFile, mediaFileUrl, remarkFilePaths, textFileUrl } from "./file-paths";
+
+test("an image a paired machine's session names loads from that machine, by an absolute or a relative path", () => {
+	const base = { dir: "C:\\code\\game", session: "s1", machine: "pc" };
+	const src = (path: string) => mediaFileUrl(fileTarget(path, base)!);
+	expect(src("C:/code/game/shots/a.jpg")).toBe(machineMediaUrl("pc", "/api/media?path=C%3A%2Fcode%2Fgame%2Fshots%2Fa.jpg"));
+	expect(src("shots/a.jpg")).toBe(machineMediaUrl("pc", "/api/media?path=C%3A%5Ccode%5Cgame%5Cshots%5Ca.jpg&session=s1&relative=shots%2Fa.jpg"));
+});
 
 test("a relative path in a session's text keeps its session for the server's lookup; an absolute one, or a file's text, does not", () => {
 	const session = { dir: "/code/app", session: "s1" };

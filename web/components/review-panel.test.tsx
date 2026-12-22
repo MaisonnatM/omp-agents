@@ -110,6 +110,11 @@ switch (process.env.CASE) {
 		results.fields = walk(container).filter(node => node.tagName === "TEXTAREA" || node.tagName === "INPUT").length;
 		break;
 	}
+	case "machine": {
+		await mount({ machine: "windows-home" });
+		results.sources = walk(container).filter(node => node.tagName === "IMG").map(node => node.getAttribute("src"));
+		break;
+	}
 	case "slider": {
 		await mount({});
 		results.start = slider().getAttribute("aria-valuenow");
@@ -158,6 +163,18 @@ test("a stopped session shows the description read-only, asks to resume, and off
 	expect(result.text).toContain("Tighter header");
 	expect(result.fields).toBe(0);
 	expect(result.buttons).toEqual([]);
+});
+
+test("a paired machine's session loads both screenshots from that machine", async () => {
+	const { sources } = await run("machine");
+	const asked = sources.map((src: string) => {
+		const url = new URL(src, "http://localhost");
+		return [url.pathname, url.searchParams.get("machine"), url.searchParams.get("url")];
+	});
+	expect(asked).toEqual([
+		["/api/machine-media", "windows-home", "/api/media?path=%2Ftmp%2Fa1.png"],
+		["/api/machine-media", "windows-home", "/api/media?path=%2Ftmp%2Fb1.png"],
+	]);
 });
 
 test("the wipe moves 5 per ArrowRight and stops at 100", async () => {

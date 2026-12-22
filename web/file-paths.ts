@@ -4,6 +4,7 @@
  */
 import { isVideoExtension, MEDIA_FILE_EXTENSIONS, TEXT_FILE_EXTENSIONS } from "../src/shared/transcript";
 import { isAbsoluteDir, isWindowsPath } from "../src/shared/any-path";
+import { machineMediaUrl } from "../src/shared/machines";
 
 const EXTENSIONS = [...TEXT_FILE_EXTENSIONS, ...MEDIA_FILE_EXTENSIONS].join("|");
 const SEGMENTS = String.raw`[\w.@+~-]+(?:\/[\w.@+~-]+)*\.(?:${EXTENSIONS})`;
@@ -53,26 +54,30 @@ export function absoluteFilePath(path: string, base: string | null): string | nu
 	return base.startsWith("~/") ? segments.join("/") : `/${segments.join("/")}`;
 }
 
-/** Where a relative path in a text starts: `dir`, and the session whose text it is, `null` for a file's text. */
+/** Where a relative path in a text starts: `dir`, and the session whose text it is, `null` for a file's text. `machine` is the id of the paired machine whose files the text names, absent for this computer's. */
 export interface FileBase {
 	dir: string;
 	session: string | null;
+	machine?: string;
 }
 
 /**
  * A file that a text names: `path`, absolute. A relative path in a session's text keeps its `session` and the path as
  * written, so that when `path` holds no file the server looks in the directories that session's commands ran in.
+ * `machine` is its {@link FileBase}'s: only the images and videos of a paired machine load here.
  */
 export interface FileTarget {
 	path: string;
 	lookup: { session: string; relative: string } | null;
+	machine?: string;
 }
 
 /** The file that `path` in a text with `base` names, `null` when it is relative and the text has no base. */
 export function fileTarget(path: string, base: FileBase | null): FileTarget | null {
 	const absolute = absoluteFilePath(path, base?.dir ?? null);
 	if (absolute === null) return null;
-	return { path: absolute, lookup: base?.session && !isAbsolutePath(path) ? { session: base.session, relative: path } : null };
+	const lookup = base?.session && !isAbsolutePath(path) ? { session: base.session, relative: path } : null;
+	return { path: absolute, lookup, ...(base?.machine === undefined ? {} : { machine: base.machine }) };
 }
 
 /** The query `GET /api/file` and `GET /api/media` read for `target`. */
@@ -82,8 +87,11 @@ const fileQuery = ({ path, lookup }: FileTarget): URLSearchParams =>
 /** The `GET /api/file` address of the text file `target` names. */
 export const textFileUrl = (target: FileTarget): string => `/api/file?${fileQuery(target)}`;
 
-/** The `GET /api/media` address of the image or video `target` names. */
-export const mediaFileUrl = (target: FileTarget): string => `/api/media?${fileQuery(target)}`;
+/** The `GET /api/media` address of the image or video `target` names, fetched through this computer when a paired machine holds it. */
+export function mediaFileUrl(target: FileTarget): string {
+	const url = `/api/media?${fileQuery(target)}`;
+	return target.machine === undefined ? url : machineMediaUrl(target.machine, url);
+}
 
 interface MdNode {
 	type: string;
