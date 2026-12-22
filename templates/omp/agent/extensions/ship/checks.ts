@@ -2,7 +2,8 @@ import { tmpdir } from "node:os";
 import { existsSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { commands, located, parse, positionals, program, split } from "../shell/commands";
-import { type Contract, type ShipState, STATE_ENTRY, type Stage } from "./stages";
+import { isCode } from "./test-first";
+import { type Contract, list, type ShipState, STATE_ENTRY, type Stage } from "./stages";
 
 /** Whether `path` names a file inside the repository: relative, and never climbing out through `..`. */
 export function repoRelative(path: string): boolean {
@@ -390,8 +391,6 @@ export function formatChecks(ciLocalJson: string | undefined): string[] {
 	return [...new Set(commandEntries(ciLocalJson).flatMap(([, run]) => mappedCommands(run)).filter(command => FORMAT_CHECK.test(command)))];
 }
 
-/** `items` as a comma-separated list of code spans. */
-const list = (items: string[]) => items.map(item => `\`${item}\``).join(", ");
 
 /** The last tool call of `runs` that may have changed files, as the ` since the last \`<tool>\` call` a refusal quotes, or an empty string when none did. */
 function sinceLastEdit(runs: ToolRun[]): string {
@@ -405,14 +404,21 @@ const OWN_EXIT = "A command counts only when its own exit code decides the line'
 /**
  * Whether a failure of the command ending at `end` of `line`, a bash command line, fails the whole line: the separators after it decide.
  * `&&` keeps it; a pipe right after it hides it unless `pipefail` is set; `;` or a new line hides it unless `set -e` is set and no `&&` came
- * before, since `set -e` skips a failure inside an `&&` chain; `||` and `&` always hide it.
+ * before, since `set -e` skips a failure inside an `&&` chain; `||` and `&` always hide it. A separator inside a quoted string, such as a new
+ * line in a commit message, or inside a later parenthesized group, such as `&& (a & b & wait)`, whose own exit code is one command's, is none,
+ * unless a comment, a backslash, or a heredoc follows, where a quote or parenthesis may open nothing.
  */
 function decidesExit(line: string, end: number): boolean {
 	const pipefail = /\bpipefail\b/.test(line);
 	const errexit = /\bset\s+(?:-[a-zA-Z]*e|-o\s+errexit\b)/.test(line);
+	let rest = line.slice(end);
+	if (!/[#\\]|<</.test(rest)) {
+		rest = rest.replace(/'[^']*'|"[^"]*"/g, "''");
+		for (let grouped = rest; (grouped = rest.replace(/\([^()]*\)/g, "()")) !== rest; ) rest = grouped;
+	}
 	let chained = false;
 	let piped = false;
-	for (const [separator] of line.slice(end).replace(/\\\n|\d*>&\d*-?|&>>?/g, " ").matchAll(/\|\||&&|\|&?|[;&\n]/g)) {
+	for (const [separator] of rest.replace(/\\\n|\d*>&\d*-?|&>>?/g, " ").matchAll(/\|\||&&|\|&?|[;&\n]/g)) {
 		if (separator === "|" || separator === "|&") {
 			if (!chained && !piped && !pipefail) return false;
 			piped = true;
@@ -540,30 +546,37 @@ const PLAIN = new Set(["cd", "true", "echo", "printf", "tail", "head", "grep", "
 const DIR_OPTION = /^(?:-C|-p|--(?:cwd|dir|directory|prefix|project|manifest-path|root|rootdir|config))(?:=|$)|^-[Cp]./;
 
 /**
+ * A line's leading `cd <dir> &&` and `set … &&` links, then an `export PATH=<dir>:$PATH &&`, quoted or not, where `<dir>` is absolute or
+ * under home: it only puts a tool's directory first, such as nvm's node, and changes no file a check reads.
+ */
+const PATH_PREFIX = /^((?:\s*(?:cd [\w\-./:,+%~]+|set(?: -e| -o pipefail| -eo pipefail)+)\s*&&)*)\s*export PATH=("?)(?:~|\$HOME)?\/[\w\-./:,+%]*:\$PATH\2\s*&&/;
+
+/**
  * The checkout whose content a passing check in a bash call's `input` read, for `contentFingerprint`: the one directory every check in it runs
  * in, inside `heavy.py` scripts too. `undefined`, so no fingerprint stands for the check, when the line holds any shell syntax but words,
  * quotes, `&&`, `||`, `|`, `;`, `&`, and `2>&1`, such as an expansion, a substitution, a glob, a subshell, or a redirection that writes a
  * file, a command other than a check or a `PLAIN` one, such as `source`, `eval`, `env`, or `pushd`, a variable assignment, such as
  * PYTEST_ADDOPTS, a `cd` with an option or through `..`, a `cd` in a pipeline, a check that names a path outside its directory, a response
  * file, or an option that moves it, or when the checks run in different directories outside one git checkout. `set -e` and `set -o pipefail`
- * pass; checks in two directories of one checkout fingerprint its root.
+ * pass; checks in two directories of one checkout fingerprint its root. A `PATH_PREFIX` is read as absent.
  */
 export function fingerprintDir(input: Record<string, unknown>, declared: string[][], cwd: string): string | undefined {
 	if (typeof input.command !== "string") return undefined;
-	const plain = input.command.replace(/(?<=^|\s)[12]?>&[12](?=\s|$)/g, " ");
+	const command = input.command.replace(PATH_PREFIX, "$1");
+	const plain = command.replace(/(?<=^|\s)[12]?>&[12](?=\s|$)/g, " ");
 	// Only words of these characters reach their command as written, with no expansion, substitution, glob, or redirection; `~` stays for `~/…/heavy.py`.
 	if (/[^\w \n\-./:,+=%~&|;'"]/.test(plain)) return undefined;
 	// The line outside its quoted strings, the shell syntax that decides where each command runs.
 	const bare = plain.replace(/'[^']*'|"[^"]*"/g, "''");
 	// Each command as its unquoted words, so quoting hides neither a program nor an assignment.
-	for (const words of split(input.command)) {
+	for (const words of split(command)) {
 		if (words.some(word => /^[A-Za-z_]\w*=/.test(word))) return undefined;
 		if (words[0] === "cd" && (words.length !== 2 || /^-|(?:^|\/)\.\.(?:\/|$)/.test(words[1]))) return undefined;
 		if (words[0] === "set" && words.length > 1 && words.slice(1).every(word => /^(?:-e|-o|-eo|pipefail)$/.test(word))) continue;
 		if (writesOutput(words) || (!PLAIN.has(words[0] ?? "") && !isCheckCommand(words, declared))) return undefined;
 	}
 	const from = typeof input.cwd === "string" ? resolve(cwd, input.cwd) : cwd;
-	const ran = located(input.command, from);
+	const ran = located(command, from);
 	// Where the directory moves, only an `&&` chain makes every later command run where `located` says: a `cd` that fails, or one in a pipeline, after `||`, `;`, `&`, or on its own line, leaves the next command where it was. A pipe into `PLAIN` commands, such as `| tail -1`, moves nothing.
 	if (ran.some(({ dir }) => dir !== from)) {
 		if (/\|\||[;\n]|(?<!&)&(?!&)/.test(bare)) return undefined;
@@ -589,113 +602,6 @@ function gitRoot(dir: string): string | undefined {
 		if (existsSync(join(d, ".git"))) return d;
 		if (dirname(d) === d) return undefined;
 	}
-}
-
-/** One commit of the branch with the files it changes. */
-export interface BranchCommit {
-	sha: string;
-	files: string[];
-}
-
-/** The commits of `git log --reverse --no-merges --format=%x00%h --name-only`, oldest first. */
-export function parseBranchLog(stdout: string): BranchCommit[] {
-	return stdout.split("\0").slice(1).map(chunk => {
-		const [sha, ...files] = chunk.split("\n").map(line => line.trim()).filter(Boolean);
-		return { sha, files };
-	});
-}
-
-/** Whether `path` is a test file by its name or directory. */
-export function isTestFile(path: string): boolean {
-	return /(?:^|\/)(?:tests?|__tests__|spec)\/|[._-](?:test|spec)\.[^/]+$|(?:^|\/)test_[^/]+\.py$/.test(path);
-}
-
-/** Whether `path` is code, which a commit of a test written first leaves alone: neither a test file nor Markdown. */
-const isCode = (path: string) => !isTestFile(path) && !/\.mdx?$/i.test(path);
-
-/** The paths of `commits` that `test_first` names, or `undefined` when it names none, as when it describes the test in words. */
-function namedTests(test: string, commits: BranchCommit[]): string[] | undefined {
-	const named = [...new Set(commits.flatMap(commit => commit.files))].filter(path => test.includes(path));
-	return named.length > 0 ? named : undefined;
-}
-
-/**
- * Why a branch with a `test_first` contract may not go on, `refused` saying what is held back, or `undefined` when it may: a commit changing only the test
- * `test_first` names, or any test file when it names no path the branch changes, must come before the first commit changing code; Markdown is not code.
- */
-export function testFirstRefusal(contract: Pick<Contract, "test_first">, commits: BranchCommit[], base: string, refused = "draft_pr is not recorded", again = "record draft_pr again"): string | undefined {
-	const test = contract.test_first;
-	if (!test) return undefined;
-	const named = namedTests(test, commits);
-	const isTest = named ? (path: string) => named.includes(path) : isTestFile;
-	const firstTest = commits.findIndex(commit => commit.files.some(isTest) && !commit.files.some(isCode));
-	const firstCode = commits.findIndex(commit => commit.files.some(isCode));
-	if (firstTest !== -1 && (firstCode === -1 || firstTest < firstCode)) return undefined;
-	const tests = (named ?? [...new Set(commits.flatMap(commit => commit.files))].filter(isTestFile)).map(path => `\`${path}\``).join(", ");
-	const found = firstCode === -1 || !tests
-		? `no commit on this branch changes ${tests || "a test file"} on its own`
-		: `${commits[firstCode].sha} changes code before any commit that changes only ${tests}`;
-	return `${refused}: the contract's test_first is "${test}", but ${found}. A bug fix commits its failing test first, so the history shows the test failing before the fix. Run \`git reset --soft ${base}\`, commit only the test (\`git commit -m "<test subject>" -- <test file>\`), check that it fails, commit the rest, then ${again}.`;
-}
-
-/** An approved test: a test file and the last commit that changed it before the branch's first commit changing code. */
-export interface ApprovedTest {
-	path: string;
-	sha: string;
-}
-
-/**
- * The tests a `test_first` contract approved on a branch: the test files of each commit before the first code commit that changes the test `test_first` names,
- * or any test file when it names no path the branch changes, as the last such commit left each; none while no commit changes code yet.
- */
-export function approvedTests(contract: Pick<Contract, "test_first">, commits: BranchCommit[]): ApprovedTest[] {
-	const test = contract.test_first;
-	const firstCode = commits.findIndex(commit => commit.files.some(isCode));
-	if (!test || firstCode === -1) return [];
-	const named = namedTests(test, commits);
-	const approved = new Map<string, string>();
-	for (const commit of commits.slice(0, firstCode)) {
-		if (named && !commit.files.some(path => named.includes(path))) continue;
-		for (const path of commit.files) if (isTestFile(path) || named?.includes(path)) approved.set(path, commit.sha);
-	}
-	return [...approved].map(([path, sha]) => ({ path, sha }));
-}
-
-/** Why a branch may not go on, `refused` saying what is held back, while `edited`, approved tests whose content now differs from the commit that approved them, is not empty. */
-export function approvedTestRefusal(edited: ApprovedTest[], refused = "draft_pr is not recorded", again = "record draft_pr again"): string | undefined {
-	if (edited.length === 0) return undefined;
-	const restore = edited.map(({ path, sha }) => `\`git checkout ${sha} -- ${path}\``).join(", ");
-	return `${refused}: the branch changes ${list(edited.map(({ path }) => path))} after the commit that wrote it first, as the contract's test_first asks, so the test the fix is judged by is no longer the one that failed before it. A fix may not change the test that judges it. Put the test back (${restore}), commit, then ${again}. If the test itself is wrong, stop and ask the user: changing it is a new plan, reviewed apart from the fix.`;
-}
-
-/** Given a commit and paths, the paths whose content at the branch's tip differs from that commit, or `undefined` when git could not tell. */
-export type ChangedSince = (sha: string, paths: string[]) => Promise<string[] | undefined>;
-
-/**
- * Why a branch with a `test_first` contract may not go on: its commits' order, as `testFirstRefusal` decides, or an approved test changed since, as
- * `approvedTestCheck` decides.
- */
-export async function testFirstCheck(contract: Pick<Contract, "test_first">, commits: BranchCommit[], base: string, changedSince: ChangedSince, refused = "draft_pr is not recorded", again = "record draft_pr again"): Promise<string | undefined> {
-	return testFirstRefusal(contract, commits, base, refused, again) ?? (await approvedTestCheck(contract, commits, changedSince, refused, again));
-}
-
-/**
- * Why a branch may not go on while a later commit of its own, `commits` leaving merges out, changed an approved test and `changedSince` finds the tip's content
- * still differs from the commit that approved it; a change a merge of the base brought in is the base's, not the fix's.
- */
-export async function approvedTestCheck(contract: Pick<Contract, "test_first">, commits: BranchCommit[], changedSince: ChangedSince, refused = "draft_pr is not recorded", again = "record draft_pr again"): Promise<string | undefined> {
-	const bySha = new Map<string, ApprovedTest[]>();
-	for (const test of approvedTests(contract, commits)) {
-		const later = commits.slice(commits.findIndex(commit => commit.sha === test.sha) + 1);
-		if (later.some(commit => commit.files.includes(test.path))) bySha.set(test.sha, [...(bySha.get(test.sha) ?? []), test]);
-	}
-	const edited: ApprovedTest[] = [];
-	for (const [sha, tests] of bySha) {
-		const changed = await changedSince(sha, tests.map(test => test.path));
-		if (changed === undefined) return `${refused}: git could not compare the approved test ${list(tests.map(test => test.path))} with ${sha}, so a change to the test that judges the fix cannot be ruled out. Fix the checkout's git state, then ${again}.`;
-		edited.push(...tests.filter(test => changed.includes(test.path)));
-	}
-	return approvedTestRefusal(edited, refused, again);
 }
 
 /** Lockfiles and generated files, which a change rewrites as a side effect of the files it plans. */

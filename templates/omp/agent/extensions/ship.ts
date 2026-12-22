@@ -10,7 +10,8 @@ import { commands, located } from "./shell/commands";
 import { quotaExhausted } from "./github/access";
 import { GhRunner } from "./github/runner";
 import { descriptionSnapshot, editDescription } from "./github/description";
-import { baseRefs, batchRefusal, checkedCheckout, ciLocal, commandLine, contractSourceRefusal, declaredChecks, fingerprintDir, formatChecks, formatRefusal, isCheckCommand, lastPassingCheck, missingTargeted, parseBranchLog, planBrief, plannedTestEdits, PROOF_CONFIG, proofFilesOf, proofMixRefusal, pushRefusal, repoRelative, scopeRefusal, TARGETED_CHECKS, targetedChecks, targetedNote, testFirstCheck, toolRuns, verificationRefusal, VERIFIED_STAGES, withRejected } from "./ship/checks";
+import { baseRefs, batchRefusal, checkedCheckout, ciLocal, commandLine, contractSourceRefusal, declaredChecks, fingerprintDir, formatChecks, formatRefusal, isCheckCommand, lastPassingCheck, missingTargeted, planBrief, plannedTestEdits, PROOF_CONFIG, proofFilesOf, proofMixRefusal, pushRefusal, repoRelative, scopeRefusal, TARGETED_CHECKS, targetedChecks, targetedNote, toolRuns, verificationRefusal, VERIFIED_STAGES, withRejected } from "./ship/checks";
+import { parseBranchLog, testFirstCheck } from "./ship/test-first";
 import { contentFingerprint, ProofTracker } from "./ship/proof";
 import { appendTrace, BUGBOT_ASK, type TraceLine, bugbotAskDue, bugbotRefusal, FIX_BUDGET, isFixWork, liveSummary, PR_QUERY, parsePr, REPLY_PUSH_REFUSAL, renderLines, report, settleFixes, type Spent, STALL_ROUNDS, startFix, statusText } from "./ship/live";
 import { authDiagnosis, checkoutReader, dotenvFiles, FAST_PATH, gateBypass, ghPr, opensLivePr, otherOwner, prSelector, publishBlocker, remoteRepositories, reviewsBefore, reviewsOf, selectorOwner } from "./ship/publish";
@@ -19,6 +20,7 @@ import { byReview, type Contract, isReviewStage, LABEL, LIVE_WORK, type LiveWork
 import { pullRequestOf, readFromDashboard, runningDashboard, staleStatusRefusal } from "./ship/status-source";
 
 export * from "./ship/checks";
+export * from "./ship/test-first";
 export * from "./ship/live";
 export * from "./ship/proof";
 

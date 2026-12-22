@@ -353,3 +353,6 @@ export function withPost(posts: Post[] | undefined, post: Post): { posts: Post[]
 	const existing = posts?.find(p => p.kind === post.kind && p.pr === post.pr);
 	return existing ? { existing } : { posts: [...(posts ?? []), post] };
 }
+
+/** `items` as a comma-separated list of code spans. */
+export const list = (items: string[]) => items.map(item => `\`${item}\``).join(", ");

@@ -30,10 +30,8 @@ const readable = (file: string): boolean => {
 	}
 };
 
-type Contract = { goal: string; constraints: string[]; files_to_change: string[]; test_first: string | null; done_when: string[] };
 type ToolRun = { name: string; input: Record<string, unknown>; ok: boolean; checkout?: string; fingerprint?: string; beside?: true };
 type Proof = { checkout: string; fingerprint: string };
-type BranchCommit = { sha: string; files: string[] };
 type CiLocal = { failing: string[]; commands: string[]; unmapped: string[] };
 // Imported by path, not statically: a static import pulls the extension into `tsc`, where its `@oh-my-pi/pi-coding-agent` import does not resolve.
 const extension: {
@@ -50,19 +48,15 @@ const extension: {
 	isCheckCommand(words: string[], declared: string[][]): boolean;
 	opensLivePr(words: string[]): boolean;
 	verificationRefusal(stage: string, runs: ToolRun[], declared: string[][], fingerprint?: string, targeted?: string[], formats?: string[]): string | undefined;
-	parseBranchLog(stdout: string): BranchCommit[];
-	testFirstRefusal(contract: Contract, commits: BranchCommit[], base: string, refused?: string, again?: string): string | undefined;
-	testFirstCheck(contract: Contract, commits: BranchCommit[], base: string, changedSince: (sha: string, paths: string[]) => Promise<string[] | undefined>, refused?: string, again?: string): Promise<string | undefined>;
 	proofFilesOf(changed: string[], read: (path: string) => string | undefined): string[];
 	proofMixRefusal(refused: string, changed: string[], proof: string[]): string | undefined;
-	shipContract(entries: readonly { type: string; customType?: string; data?: unknown }[]): { test_first: string | null } | undefined;
 	batchRefusal(stage: string, batched: string[]): string | undefined;
 	ciLocal(ciLocalJson: string | undefined, failing: string[]): CiLocal;
 	pushRefusal(runs: ToolRun[], declared: string[][], ci: CiLocal): string | undefined;
 	formatChecks(ciLocalJson: string | undefined): string[];
 	formatRefusal(stage: string, runs: ToolRun[], formats: string[]): string | undefined;
 } = await import(join(import.meta.dir, "agent/extensions/ship.ts"));
-const { toolRuns, checkedCheckout, CheckBatches, contentFingerprint, checkDir, fingerprintDir, finishedPassing, SoloCalls, ProofTracker, declaredChecks, isCheckCommand, opensLivePr, verificationRefusal, parseBranchLog, testFirstRefusal, testFirstCheck, proofFilesOf, proofMixRefusal, shipContract, batchRefusal, ciLocal, pushRefusal, formatChecks, formatRefusal } = extension;
+const { toolRuns, checkedCheckout, CheckBatches, contentFingerprint, checkDir, fingerprintDir, finishedPassing, SoloCalls, ProofTracker, declaredChecks, isCheckCommand, opensLivePr, verificationRefusal, proofFilesOf, proofMixRefusal, batchRefusal, ciLocal, pushRefusal, formatChecks, formatRefusal } = extension;
 
 const bash = (command: string, ok = true, input: Record<string, unknown> = {}): ToolRun => ({ name: "bash", input: { command, ...input }, ok });
 const edit: ToolRun = { name: "edit", input: {}, ok: true };
@@ -154,6 +148,14 @@ describe("verified stages", () => {
 		expect(verificationRefusal("draft_pr", [edit, bash("set -o pipefail; bun test 2>&1 | tail -5")], [])).toBeUndefined();
 		expect(verificationRefusal("draft_pr", [edit, bash("bun run typecheck || true")], [])).toContain("is not recorded");
 		expect(verificationRefusal("draft_pr", [edit, bash("bun test | tail; bun run typecheck")], [])).toBeUndefined();
+		expect(verificationRefusal("draft_pr", [edit, bash('set -o pipefail && bun run check && git commit -q -m "a" -m "- b\n- c"')], [])).toBeUndefined();
+		expect(verificationRefusal("draft_pr", [edit, bash("set -o pipefail && bun run check && (a & b & wait)")], [])).toBeUndefined();
+		expect(verificationRefusal("draft_pr", [edit, bash("bun run check & wait")], [])).toContain("is not recorded");
+		expect(verificationRefusal("draft_pr", [edit, bash('bun run check && echo "x" & wait')], [])).toContain("is not recorded");
+		// A quote or parenthesis in a comment, after a backslash, or in a heredoc opens nothing, so the new line between two of them still separates.
+		for (const command of ['bun run check && echo a # "x\nrm -f b # y"', "bun run check && echo a # (x\nrm -f b # y)", 'bun run check && echo \\"\nrm -f b \\"', "bun run check && cat <<E\ndon't\nE\nrm -f b 'c'"]) {
+			expect(verificationRefusal("draft_pr", [edit, bash(command)], [])).toContain("is not recorded");
+		}
 	});
 
 	test("a failing, backgrounded, or unrelated command does not count", () => {
@@ -306,6 +308,15 @@ describe("edits that leave the checked content as it was", () => {
 		}
 		expect(fingerprintDir({ command: "cd /b && bun test src/a.test.ts && bun run lint" }, [], "/a")).toBe(B);
 		expect(fingerprintDir({ command: "bun test 2>&1 | tail -3; bun run lint --flag=x" }, [], "/a")).toBe("/a");
+	});
+
+	test("a line that first puts a tool's directory on PATH gets a fingerprint, and any other export does not", () => {
+		for (const command of ["cd /b && export PATH=~/.nvm/versions/node/v22.23.1/bin:$PATH && bun run check", 'cd /b && export PATH="$HOME/.nvm/versions/node/v22.23.1/bin:$PATH" && bun run check', "cd /b && set -o pipefail && export PATH=$HOME/.nvm/bin:$PATH && bun run check 2>&1 | tail -3"]) {
+			expect(fingerprintDir({ command }, [], "/a")).toBe(B);
+		}
+		for (const command of ["export PATH=/x:$HOME && bun run check", "export NODE_ENV=test && bun run check", "export PATH=/x:$PATH; bun run check", "bun run lint && export PATH=/x:$PATH && bun run check", 'cd /b && export PATH="$(./pick):$PATH" && bun run check', 'export PATH="/x:$PATH && bun run check', "export PATH=./bin:$PATH && bun run check", "export PATH=/x:$PATH && echo a > b && bun run check"]) {
+			expect(fingerprintDir({ command }, [], "/a")).toBeUndefined();
+		}
 	});
 
 	test("real check lines with pipefail, a pipe into tail, or two directories of one checkout get a fingerprint", async () => {
@@ -671,90 +682,6 @@ describe("session tool runs", () => {
 			{ type: "message", message: { role: "toolResult", toolCallId: "a", toolName: "bash", isError: true } },
 		]);
 		expect(runs).toEqual([{ name: "edit", input: {}, ok: true }, { name: "bash", input: { command: "bun test" }, ok: false }]);
-	});
-});
-
-describe("test first", () => {
-	const contract = (test_first: string | null): Contract => ({ goal: "fix", constraints: [], files_to_change: [], test_first, done_when: ["passes"] });
-	const log = "\0aaa\n\nsrc/x.test.ts\n\0bbb\n\nsrc/x.ts\nCHANGELOG.md\n";
-
-	test("parses git log into commits oldest first", () => {
-		expect(parseBranchLog(log)).toEqual([{ sha: "aaa", files: ["src/x.test.ts"] }, { sha: "bbb", files: ["src/x.ts", "CHANGELOG.md"] }]);
-	});
-
-	test("allows a branch whose test commit comes before the code", () => {
-		expect(testFirstRefusal(contract("src/x.test.ts: fails on empty input"), parseBranchLog(log), "base")).toBeUndefined();
-		expect(testFirstRefusal(contract("a test for the empty input"), parseBranchLog(log), "base")).toBeUndefined();
-		expect(testFirstRefusal(contract("src/x.test.ts"), [{ sha: "d", files: ["README.md"] }, ...parseBranchLog(log)], "base")).toBeUndefined();
-	});
-
-	test("skips a contract without test_first", () => {
-		expect(testFirstRefusal(contract(null), [{ sha: "c", files: ["src/x.ts"] }], "base")).toBeUndefined();
-	});
-
-	test("refuses a test committed with or after the code, and says how to fix", () => {
-		const together = testFirstRefusal(contract("src/x.test.ts"), [{ sha: "c", files: ["src/x.test.ts", "src/x.ts"] }], "base");
-		expect(together).toContain("c changes code before any commit that changes only `src/x.test.ts`");
-		expect(together).toContain("git reset --soft base");
-		const after = testFirstRefusal(contract("src/x.test.ts"), [{ sha: "c", files: ["src/x.ts"] }, { sha: "d", files: ["src/x.test.ts"] }], "base");
-		expect(after).toContain("draft_pr is not recorded");
-	});
-
-	test("refuses a branch with no test commit", () => {
-		expect(testFirstRefusal(contract("src/x.test.ts"), [{ sha: "c", files: ["src/x.ts"] }], "base")).toContain("no commit on this branch changes a test file on its own");
-		expect(testFirstRefusal(contract("src/x.test.ts"), [], "base")).toContain("no commit on this branch");
-	});
-
-	/** `testFirstCheck` where the tip's content differs from each approving commit for `edited`, recording what it compared. */
-	const check = async (test_first: string, commits: BranchCommit[], edited: string[], compared: string[] = []) =>
-		testFirstCheck(contract(test_first), commits, "base", async (sha, paths) => {
-			compared.push(`${sha}:${paths.join(",")}`);
-			return paths.filter(path => edited.includes(path));
-		}, "ready_gate is not recorded", "record ready_gate again");
-
-	test("refuses the approved test changed after the code, by content, naming how to put it back", async () => {
-		const commits = [...parseBranchLog(log), { sha: "ccc", files: ["src/x.test.ts"] }];
-		const compared: string[] = [];
-		const refusal = await check("src/x.test.ts", commits, ["src/x.test.ts"], compared);
-		expect(compared).toEqual(["aaa:src/x.test.ts"]);
-		expect(refusal).toStartWith("ready_gate is not recorded: the branch changes `src/x.test.ts` after the commit that wrote it first");
-		expect(refusal).toContain("`git checkout aaa -- src/x.test.ts`");
-		expect(refusal).toContain("then record ready_gate again");
-		expect(await check("a test for the empty input", commits, ["src/x.test.ts"])).toContain("`src/x.test.ts`");
-	});
-
-	test("allows the approved test put back as committed, a new test after the code, and a test rewritten before any code", async () => {
-		expect(await check("src/x.test.ts", [...parseBranchLog(log), { sha: "ccc", files: ["src/x.test.ts"] }, { sha: "ddd", files: ["src/x.test.ts"] }], [])).toBeUndefined();
-		expect(await check("src/x.test.ts", [...parseBranchLog(log), { sha: "ccc", files: ["src/y.test.ts"] }], ["src/y.test.ts"])).toBeUndefined();
-		expect(await check("src/x.test.ts", [{ sha: "a", files: ["src/x.test.ts"] }, { sha: "b", files: ["src/x.test.ts"] }, { sha: "c", files: ["src/x.ts"] }], [])).toBeUndefined();
-		expect(await check("src/x.test.ts", [{ sha: "a", files: ["src/x.test.ts"] }], ["src/x.test.ts"])).toBeUndefined();
-	});
-
-	test("compares only a test a later commit of the branch changed, so a merge of the base that changed it is not the fix's", async () => {
-		const compared: string[] = [];
-		expect(await check("src/x.test.ts", parseBranchLog(log), ["src/x.test.ts"], compared)).toBeUndefined();
-		expect(compared).toEqual([]);
-	});
-
-	test("protects the test files committed with the named test, such as its fixtures", async () => {
-		const commits = [{ sha: "a", files: ["src/x.test.ts", "src/__tests__/fixtures/input.json"] }, { sha: "b", files: ["src/x.ts"] }, { sha: "c", files: ["src/__tests__/fixtures/input.json"] }];
-		expect(await check("src/x.test.ts", commits, ["src/__tests__/fixtures/input.json"])).toContain("the branch changes `src/__tests__/fixtures/input.json` after the commit that wrote it first");
-		expect(await check("src/x.test.ts", [{ sha: "o", files: ["src/other.test.ts"] }, ...commits.slice(0, 2), { sha: "d", files: ["src/other.test.ts"] }], ["src/other.test.ts"])).toBeUndefined();
-	});
-
-	test("refuses when git cannot compare the approved test, and reports a wrong order before comparing", async () => {
-		const unreadable = await testFirstCheck(contract("src/x.test.ts"), [...parseBranchLog(log), { sha: "ccc", files: ["src/x.test.ts"] }], "base", async () => undefined);
-		expect(unreadable).toStartWith("draft_pr is not recorded: git could not compare the approved test `src/x.test.ts` with aaa");
-		expect(await check("src/x.test.ts", [{ sha: "c", files: ["src/x.ts"] }, { sha: "d", files: ["src/x.test.ts"] }], [])).toContain("ready_gate is not recorded: the contract's test_first");
-	});
-
-	test("keeps the last test_first the session's ship states named through a stop and a contract recorded again without one", () => {
-		const state = (test_first: string | null) => ({ type: "custom", customType: "omp-ship.state", data: { stage: "implement", contract: contract(test_first) } });
-		expect(shipContract([])).toBeUndefined();
-		expect(shipContract([state(null)])).toEqual({ test_first: null });
-		expect(shipContract([state("src/x.test.ts"), { type: "custom", customType: "omp-ship.state", data: { stopped: true } }])).toEqual({ test_first: "src/x.test.ts" });
-		expect(shipContract([state("src/x.test.ts"), state(null), { type: "custom", customType: "other", data: { contract: contract("src/y.test.ts") } }])).toEqual({ test_first: "src/x.test.ts" });
-		expect(shipContract([state("src/x.test.ts"), state("src/y.test.ts")])).toEqual({ test_first: "src/y.test.ts" });
 	});
 });
 
