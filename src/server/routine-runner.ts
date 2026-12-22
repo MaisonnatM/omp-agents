@@ -33,6 +33,9 @@ export interface RoutineRunnerDeps {
 	holdsUnattended(): string | null;
 }
 
+/** What a session start answers when omp took too long to come up, as when several routines start at once on a busy computer. */
+const START_TIMED_OUT = /Timeout waiting for response to negotiate_protocol/;
+
 /** The longest text a run starts its session on. */
 export const MAX_RUN_TEXT = 128_000;
 
@@ -263,7 +266,13 @@ export class RoutineRunner {
 		if (!routine) return;
 		try {
 			// The run's time names its session, so a session a restart cut off before its start was recorded is kept rather than started twice.
-			file.started(routine.id, at, await this.#deps.start(routine.workspace, text, routine.launch, `routine:${routine.id}@${at}`));
+			const start = () => this.#deps.start(routine.workspace, text, routine.launch, `routine:${routine.id}@${at}`);
+			const sessionId = await start().catch((error: unknown) => {
+				if (!START_TIMED_OUT.test(errorText(error))) throw error;
+				console.error(`omp-agents: omp did not start in time for routine ${routine.name}; trying once more`);
+				return start();
+			});
+			file.started(routine.id, at, sessionId);
 		} catch (error) {
 			file.failed(routine.id, at, `The run could not start a session: ${errorText(error)}`);
 		}

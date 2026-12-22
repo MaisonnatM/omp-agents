@@ -62,6 +62,8 @@ function harness(file: RoutinesFile) {
 		starts: [] as { workspace: string; prompt: string; launch: RoutineLaunch | undefined; taskId: string }[],
 		/** Why every session start fails, while set. */
 		refuse: null as string | null,
+		/** Why the next session starts fail, one each, before `refuse` decides. */
+		refusals: [] as string[],
 		turns: new Map<string, RunTurn>(),
 		/** How many times the runner said the routines, or why their queued runs wait, changed. */
 		changed: 0,
@@ -79,6 +81,8 @@ function harness(file: RoutinesFile) {
 			fake.changed++;
 		},
 		async start(workspace, prompt, launch, taskId) {
+			const refusal = fake.refusals.shift();
+			if (refusal !== undefined) throw new Error(refusal);
 			if (fake.refuse !== null) throw new Error(fake.refuse);
 			fake.starts.push({ workspace, prompt, launch, taskId });
 			return `s${fake.starts.length}`;
@@ -232,6 +236,21 @@ describe("RoutineRunner", () => {
 		fake.now += HOUR;
 		await runner.tick();
 		expect(file.value[0]?.runs[0]?.outcome).toEqual({ kind: "started", sessionId: "s1" });
+	});
+
+	test("a run whose omp did not start in time tries once more, and records the error when that times out too", async () => {
+		const timeout = "Cannot start omp: Timeout waiting for response to negotiate_protocol.";
+		const file = fileWith(routinesPath());
+		const { runner, fake } = harness(file);
+		fake.refusals = [timeout];
+		await runner.runNow("r1");
+		expect(file.value[0]?.runs[0]).toMatchObject({ outcome: { kind: "started", sessionId: "s1" }, errors: [] });
+
+		fake.now += HOUR;
+		fake.refusals = [timeout, timeout];
+		await runner.runNow("r1");
+		expect(fake.starts).toHaveLength(1);
+		expect(file.value[0]?.runs[0]).toMatchObject({ outcome: { kind: "failed" }, errors: [`The run could not start a session: ${timeout}`] });
 	});
 
 	test("a run a stopped server left sending starts at the next tick on the same task id, so the session it may have started is kept", async () => {
