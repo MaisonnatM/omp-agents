@@ -87,9 +87,11 @@ export function ConversationHeader({ view, subject, onEnd, actions, titleAction 
 		);
 	const goalSet = subject.kind === "session" && subject.switchable?.goal.kind === "set";
 	const goal = subject.kind === "session" && subject.switchable ? <SessionGoalControl instanceId={view.instanceId} slot={subject.switchable.goal} onChange={change => request({ t: "goal", instanceId: view.instanceId, change })} onEdit={focus => editGoal(view.instanceId, focus)} /> : null;
+	const loop = subject.kind === "session" ? (subject.switchable?.loop ?? null) : null;
 	return (
 		<Header
 			title={title}
+			tight={loop !== null}
 			trailing={
 				<>
 					{titleAction}
@@ -108,8 +110,12 @@ export function ConversationHeader({ view, subject, onEnd, actions, titleAction 
 					</span>
 				</Tooltip>
 			)}
-			{goalSet && goal}
-			{subject.kind === "session" && subject.switchable?.loop && <SessionLoopBadge loop={subject.switchable.loop} />}
+			{(goalSet || loop) && (
+				<div className="flex max-w-64 min-w-0 items-center gap-2 @[51rem]/header:max-w-96 @4xl/header:max-w-none">
+					{goalSet && goal}
+					{loop && <SessionLoopBadge loop={loop} />}
+				</div>
+			)}
 			{subject.kind === "session" && endable && (
 				<Tooltip
 					content={

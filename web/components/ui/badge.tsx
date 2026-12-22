@@ -1,6 +1,6 @@
 "use client";
 
-import { forwardRef, type HTMLAttributes } from "react";
+import { forwardRef, type HTMLAttributes, type ReactNode } from "react";
 import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "@/lib/utils";
 import { useShape } from "@/lib/shape-context";
@@ -74,6 +74,8 @@ interface BadgeProps
    *  lightly; `strong` tints it twice as much and colors its word in the
    *  hue, for a status that needs attention first. */
   emphasis?: "soft" | "strong";
+  /** Stands in the `dot` variant's dot, for a state that color alone would not tell apart. */
+  mark?: ReactNode;
 }
 
 const Badge = forwardRef<HTMLSpanElement, BadgeProps>(
@@ -84,6 +86,7 @@ const Badge = forwardRef<HTMLSpanElement, BadgeProps>(
       size: sizeProp,
       color = "gray",
       emphasis = "soft",
+      mark,
       children,
       style,
       ...props
@@ -119,7 +122,7 @@ const Badge = forwardRef<HTMLSpanElement, BadgeProps>(
         style={{ ...colorStyle, ...style }}
         {...props}
       >
-        {!isSolid && <BadgeDot color={color} size={size} />}
+        {!isSolid && (mark ?? <BadgeDot color={color} size={size} />)}
         {/* text-box needs a block container — the badge root is a flex
             container, so the label gets its own span. Height is fixed (h-*),
             so trimming only recenters the letterforms. */}
