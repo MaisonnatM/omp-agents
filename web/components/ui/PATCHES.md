@@ -106,7 +106,7 @@ This list holds every change the dashboard makes to them, so an upgrade is a mer
 - `ui/button.tsx`: `render` takes the element to render as, such as `<a href />`, with the button's children as its label; `asChild` is removed.
 - `ui/sidebar-menu.tsx`: `SidebarMenuButton` takes `size="short"`, `sm`'s 28px row at the surrounding text size, which `sm` drops to 12px; the sessions sidebar's page and session rows use it.
   `SidebarMenuNested` is an item that holds a list under a row of its menu, such as the open page's list in the sidebar's page list.
-- `ui/sidebar-menu-scope.tsx`: the menu's sliding hover leaves a `SidebarMenuNested` region alone: it fades out there instead of snapping to the nearest row, a click on a gap there opens no outer row, and arrow keys skip the nested rows. It also ignores mouse moves and clicks from a row's portaled popover, which React bubbles to the menu, so the hover stays on the row that opened it.
+- `ui/sidebar-menu-scope.tsx`: the menu's sliding hover leaves a `SidebarMenuNested` region alone: it fades out there instead of snapping to the nearest row, a click on a gap there opens no outer row, and arrow keys skip the nested rows. It also ignores mouse moves and clicks from a row's popup, portaled or drawn inside the list as a context menu is, so the hover stays on the row that opened it and a pick in the menu does not open that row.
 - `ui/tabs.tsx`: `TabsList` scrolls sideways with a hidden scrollbar, and a `TabItem`'s badge is the app's `CountPill` from `web/components/count-pill.tsx`.
 - `ui/file-thumbnail.tsx`: a text file shows its first 400 characters as its thumbnail.
 - `ui/chat-message.tsx`: `onOpenImage` turns each image above the bubble into a button.
