@@ -1,5 +1,6 @@
 // Relaunches the agent when a reply ends without a valid proof of the code it changed: the check asked for did not run, failed, or passed
 // before the files last changed. It stops after the same failure twice or three runs, counted here and never by the model.
+// Beside a user's message it tells the agent of a pass their report disputes, or that the files have outdated, before a reply rests on it.
 // /ship and `land` ask for their own proof, so it leaves them alone, as it does subagents, reviews, and questions to the user.
 // omp's `session_stop` is the one event whose answer continues a turn; `continue` keeps omp's own cap of eight continuations, which `decision: "block"` skips.
 // OMP_RECHECK turns it on, for the checkouts it lists, separated like PATH; unset or empty, it does nothing.
@@ -63,10 +64,8 @@ export default function recheck(pi: ExtensionAPI) {
 
 	pi.on("before_agent_start", (event, ctx) =>
 		inOrder(ctx, async () => {
-			const dispute = await watch.disputed(event.prompt);
-			if (!dispute) return undefined;
-			const content = `The user reports a failure of ${dispute.checks.map(words => `\`${words.join(" ")}\``).join(", ")}, which passed here on these same files. The result is disputed: do not call the change verified, and do not run the check again and again to settle it. Say what passed here, what they report, and what would tell the two apart.`;
-			return { message: { customType: "recheck", content, display: false } };
+			const content = await watch.beside(event.prompt, shipping(ctx));
+			return content === undefined ? undefined : { message: { customType: "recheck", content, display: false } };
 		}),
 	);
 

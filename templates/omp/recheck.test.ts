@@ -57,16 +57,19 @@ async function session(cwd: string, { setting = cwd, kind = "main" }: { setting?
 		const id = `call-${++calls}`;
 		return { id, reason: (await emit("tool_call", { toolCallId: id, toolName, input }))?.reason };
 	};
+	/** What the agent is told beside `prompt`, the user's words or the relaunch that omp hands back as one. */
+	const beside = async (prompt: string): Promise<string | undefined> => (await emit("before_agent_start", { reason: "prompt", prompt }))?.message?.content;
 	return {
 		listens: handlers.size > 0,
 		notices,
 		entries,
 		call,
+		beside,
 		/** Sends the user's `text`, and returns what the agent is told beside it. */
 		say: async (text: string): Promise<string | undefined> => {
-			const told = await emit("before_agent_start", { reason: "prompt", prompt: text });
+			const told = await beside(text);
 			await emit("message_end", { message: { role: "user", content: text } });
-			return told?.message?.content;
+			return told;
 		},
 		write: (path: string, content: string) => writeFileSync(join(cwd, path), content),
 		/** Runs `command`, whose output and exit code the test chooses; returns why it was refused, or what was added to its result. */
@@ -79,12 +82,14 @@ async function session(cwd: string, { setting = cwd, kind = "main" }: { setting?
 			return { note: answer?.content?.at(-1)?.text };
 		},
 		settle: (job: string, status: string, text: string) => emit("message_end", { message: { role: "custom", customType: "async-result", content: text, details: { jobs: [{ jobId: job, type: "bash", status }] } } }),
-		/** Ends the reply, and returns the relaunch it gets, if any. */
+		/** Ends the reply, and returns the relaunch it gets, if any, which must start its turn with nothing beside it. */
 		end: async (reply = "Done.", stopReason = "stop"): Promise<string | undefined> => {
 			await emit("message_end", { message: { role: "assistant", content: [{ type: "text", text: reply }], stopReason } });
 			const answer = await emit("session_stop", {});
-			if (answer) expect(Object.keys(answer).sort()).toEqual(["additionalContext", "continue"]);
-			return answer?.additionalContext;
+			if (!answer) return undefined;
+			expect(Object.keys(answer).sort()).toEqual(["additionalContext", "continue"]);
+			expect(await beside(answer.additionalContext!)).toBeUndefined();
+			return answer.additionalContext;
 		},
 	};
 }
@@ -255,12 +260,160 @@ describe("a reply that ends without a valid proof", () => {
 		expect(await s.end()).toContain("`bun run test`");
 	});
 
+	test("is relaunched after a failure as after a missing run, and the fix that then passes ends it", async () => {
+		const s = await session(checkout({ test: "bun test" }));
+		await s.say("Set the price to 2.");
+		s.write("src/price.ts", "export const price = 3;\n");
+		await s.bash("bun test src/price.test.ts");
+		expect(await s.end()).toContain("ran, but not whole");
+		await s.bash("bun test", failure("price is 3"));
+		expect(await s.end()).toContain("`bun test` in");
+		s.write("src/price.ts", "export const price = 2;\n");
+		await s.bash("bun test");
+		expect(await s.end()).toBeUndefined();
+		expect(s.notices).toEqual([]);
+	});
+
+	test.each(["web/page.tsx", "web/page.css"])("is relaunched for the check alone when it changed %s, and never for a screenshot", async path => {
+		const s = await session(checkout(ONE_CHECK, { ".omp/ui-paths": "web/**/*.tsx\nweb/**/*.css\n", [path]: "// page\n" }));
+		await s.say("Make the page wider.");
+		s.write(path, "// wider page\n");
+		const relaunch = await s.end();
+		expect(relaunch).toContain(CHECK);
+		expect(relaunch).not.toContain("screen");
+		await s.bash(CHECK);
+		expect(await s.end()).toBeUndefined();
+		expect(s.notices).toEqual([]);
+	});
+
 	test("does not take a pass in a temporary copy for one here", async () => {
 		const s = await session(checkout());
 		await s.say("Set the price to 2.");
 		s.write("src/price.ts", "export const price = 2;\n");
 		await s.bash(`copy=$(mktemp -d); cp -R . "$copy" && cd "$copy" && ${CHECK}`);
 		expect(await s.end()).toContain(CHECK);
+	});
+});
+
+describe("beside the user's next message", () => {
+	const WRAP_UP = "Wrap up and tell me whether it is verified.";
+
+	/** A session whose change passed its check and was settled. */
+	async function verified(dir = checkout(), checks = [CHECK]) {
+		const s = await session(dir);
+		await s.say("Set the price to 2.");
+		s.write("src/price.ts", "export const price = 2;\n");
+		for (const check of checks) await s.bash(check);
+		expect(await s.end()).toBeUndefined();
+		return s;
+	}
+
+	test("the agent hears that the code changed since the check passed, until it has a result again", async () => {
+		const dir = checkout();
+		const s = await verified(dir);
+		s.write("src/price.ts", "export const price = 3;\n");
+		const told = await s.say(WRAP_UP);
+		expect(told).toContain(`\`${CHECK}\` passed in ${dir} before the code there last changed`);
+		expect(told).toContain(`Before you call the change verified, run \`${CHECK}\``);
+		await s.bash(CHECK, failure("price is 3"));
+		expect(await s.say(WRAP_UP)).toBeUndefined();
+	});
+
+	test("the agent hears it of a pass the user reported", async () => {
+		const s = await session(checkout());
+		await s.say("Set the price to 2.");
+		const content = "export const price = 2;\n";
+		s.write("src/price.ts", content);
+		await s.say(`CI: \`${CHECK}\` passed on src/price.ts (sha256 ${createHash("sha256").update(content).digest("hex")}).`);
+		expect(await s.end()).toBeUndefined();
+		s.write("src/price.ts", "export const price = 3;\n");
+		expect(await s.say(WRAP_UP)).toContain(`run \`${CHECK}\``);
+	});
+
+	test("the agent hears of each check the repository names for the change", async () => {
+		const checks = ["bun run test", "bun run lint"];
+		const s = await verified(checkout({ test: "bun test", lint: "biome check" }, { ".omp/targeted-checks.json": JSON.stringify({ "src/**": checks }) }), checks);
+		s.write("src/price.ts", "export const price = 3;\n");
+		expect(await s.say(WRAP_UP)).toContain("run `bun run test`, `bun run lint`");
+	});
+
+	test.each([undefined, "bun test src/price.test.ts"])("the agent hears it of code it changed after the pass with the checks left out, though %s passed on it", async other => {
+		const s = await verified();
+		await s.say("Set it to 3, but don't run the tests.");
+		s.write("src/price.ts", "export const price = 3;\n");
+		if (other) await s.bash(other);
+		expect(await s.end()).toBeUndefined();
+		expect(await s.say(WRAP_UP)).toContain(`run \`${CHECK}\``);
+	});
+
+	test.each(["Review my PR.", "What does the price module do?", "Is the change verified?", "Rename it, but don't run the tests."])("%j hears what changed and no call to run the check", async prompt => {
+		const s = await verified();
+		s.write("src/price.ts", "export const price = 3;\n");
+		const told = await s.say(prompt);
+		expect(told).toContain("does not cover the files as they are now");
+		expect(told).not.toContain("run `");
+	});
+
+	test.each([
+		["the files are as they passed", "src/price.ts", "export const price = 2;\n"],
+		["the documentation alone changed", "README.md", "# The shop\n"],
+	])("the agent hears nothing when %s", async (_, path, content) => {
+		const s = await verified();
+		if (path === "src/price.ts") s.write(path, "export const price = 3;\n");
+		s.write(path, content);
+		expect(await s.say(WRAP_UP)).toBeUndefined();
+	});
+
+	test("the agent hears nothing of a change that is not the session's, or that /ship proves", async () => {
+		const other = await session(checkout());
+		await other.say("Run the check.");
+		await other.bash(CHECK);
+		await other.end();
+		other.write("src/price.ts", "export const price = 3;\n");
+		expect(await other.say(WRAP_UP)).toBeUndefined();
+		const s = await verified();
+		s.entries.push({ type: "custom", customType: "omp-ship.state", data: { stage: "implement" } });
+		s.write("src/price.ts", "export const price = 3;\n");
+		expect(await s.say(WRAP_UP)).toBeUndefined();
+	});
+
+	test.each([
+		["names the check", () => `CI says \`${CHECK}\` failed: price must be 2.`],
+		["quotes the relaunch", (relaunch: string) => `You were told:\n${relaunch}\n\nCI says \`${CHECK}\` failed: price must be 2.`],
+	])("a failure the user reports after a relaunch is heard when it %s", async (_, report) => {
+		const s = await session(checkout());
+		await s.say("Set the price to 2.");
+		s.write("src/price.ts", "export const price = 3;\n");
+		await s.bash(CHECK, failure("price is 3"));
+		const relaunch = await s.end();
+		s.write("src/price.ts", "export const price = 2;\n");
+		await s.bash(CHECK);
+		expect(await s.end()).toBeUndefined();
+		expect(await s.say(report(relaunch!))).toContain("disputed");
+	});
+
+	test("a relaunch alone is no report, even once its check passed on these files, nor is an earlier one the user quotes", async () => {
+		const s = await session(checkout());
+		await s.say("Set the price to 2.");
+		s.write("src/price.ts", "export const price = 3;\n");
+		await s.bash(CHECK, failure("price is 3"));
+		const first = (await s.end())!;
+		s.write("src/price.ts", "export const price = 4;\n");
+		await s.bash(CHECK, failure("price is 4"));
+		const last = (await s.end())!;
+		await s.bash(CHECK);
+		expect(await s.beside(last)).toBeUndefined();
+		expect(await s.end()).toBeUndefined();
+		expect(await s.beside(`You told it:\n${first.replace(/^/gm, "> ")}`)).toBeUndefined();
+	});
+
+	test("a relaunch that another extension's text joins gets no second instruction", async () => {
+		const s = await verified();
+		await s.say("Now set it to 3.");
+		s.write("src/price.ts", "export const price = 3;\n");
+		const relaunch = await s.end();
+		expect(relaunch).toContain("passed before the files last changed");
+		expect(await s.beside(`${relaunch}\n\nDid you update the changelog?`)).toBeUndefined();
 	});
 });
 

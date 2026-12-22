@@ -126,8 +126,8 @@ export function refusesChecks(text: string): boolean {
 /** Whether `text`, a prompt or a reply, speaks of a check or of its result. */
 export const mentionsCheck = (text: string) => CHECK.test(text) || SUCCESS.test(text) || namedChecks(text).length > 0;
 
-/** Whether `reply` ends by asking the user something, before any suggested prompts. */
-export function endsOnQuestion(reply: string): boolean {
-	const lines = reply.split(/^(?:Suggestions|Further):\s*$/m)[0].split("\n").map(line => line.trim()).filter(Boolean);
+/** Whether `text`, a prompt or a reply, ends by asking something, before any suggested prompts. */
+export function endsOnQuestion(text: string): boolean {
+	const lines = text.split(/^(?:Suggestions|Further):\s*$/m)[0].split("\n").map(line => line.trim()).filter(Boolean);
 	return /\?[\s*_"'»)]*$/.test(lines.at(-1) ?? "");
 }
