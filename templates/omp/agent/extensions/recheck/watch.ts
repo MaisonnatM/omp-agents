@@ -22,6 +22,8 @@ interface Checkout {
 	opened: string;
 	/** Whether a turn of this session changed its code. */
 	own: boolean;
+	/** Its content at each check that passed on it, by fingerprint. */
+	passed: Map<string, CheckoutContent>;
 	/** What the first relaunch froze: its content, the checks demanded, and the hashes of the files their scripts name, which the fix must leave alone. */
 	relaunched?: { content: CheckoutContent; wants: string[][]; scripts: Map<string, string> };
 }
@@ -57,6 +59,7 @@ export interface Ending {
 }
 
 const show = (want: string[]) => `\`${want.join(" ")}\``;
+const showAll = (wants: string[][]) => wants.map(show).join(", ");
 const hashOf = (path: string) => new Bun.CryptoHasher("sha256").update(readFileSync(path)).digest("hex");
 
 /** The files whose content differs between two states of a checkout, those only one of them holds included. */
@@ -97,6 +100,8 @@ export class Watch {
 	#relaunches = 0;
 	/** What was missing at the last relaunch. */
 	#marks?: string;
+	/** The lines of every relaunch: omp hands one back as the prompt of the turn it starts, and the user may quote it. */
+	readonly #sent = new Set<string>();
 	#relaunching = false;
 	#halted = false;
 	#landing = false;
@@ -108,7 +113,8 @@ export class Watch {
 	}
 
 	/** Records a user's message, which opens a new request unless it interrupts a relaunch or disputes a check that passed. */
-	async hear(text: string, cwd: string): Promise<void> {
+	async hear(message: string, cwd: string): Promise<void> {
+		const text = this.#theirs(message);
 		const interrupted = this.#relaunching;
 		const joins = this.#turning;
 		await this.#open(cwd);
@@ -119,7 +125,7 @@ export class Watch {
 		this.#relaunching = false;
 		this.#halted = interrupted || refusesChecks(text) || (joins && this.#halted);
 
-		const dispute = await this.disputed(text);
+		const dispute = await this.#disputed(text);
 		if (dispute) {
 			this.#countedFrom ??= this.#runs.length;
 			this.#disputedOn = dispute.on;
@@ -144,7 +150,9 @@ export class Watch {
 			const changed = differing(checkout.settled, now);
 			if (changed.length > 0) settled = false;
 			const passed = changed.length > 0 && !namesOtherCopy(text, root) && changed.every(path => now.files.has(path) && sums.includes(hashOf(join(root, path))));
-			if (passed) for (const words of named) this.#runs.push({ words, root, fingerprint: now.fingerprint, status: "green" });
+			if (!passed) continue;
+			for (const words of named) this.#runs.push({ words, root, fingerprint: now.fingerprint, status: "green" });
+			checkout.passed.set(now.fingerprint, now);
 		}
 		if (settled && !joins && !dispute) {
 			this.#ordered.clear();
@@ -162,8 +170,51 @@ export class Watch {
 		for (const action of orderedActions(text)) this.#ordered.add(action);
 	}
 
+	/** What the agent must know beside `prompt` before it answers: that it disputes a pass, or that the files changed since one; `shipping` says that /ship already weighs the proof. */
+	async beside(prompt: string, shipping: boolean): Promise<string | undefined> {
+		const text = this.#theirs(prompt);
+		if (!text) return undefined;
+		const dispute = await this.#disputed(text);
+		if (dispute) return `The user reports a failure of ${showAll(dispute.checks)}, which passed here on these same files. The result is disputed: do not call the change verified, and do not run the check again and again to settle it. Say what passed here, what they report, and what would tell the two apart.`;
+		// A relaunch already names the check to run, whatever another extension joined to it.
+		const relaunch = this.#relaunching && text !== prompt.trim();
+		const outdated = shipping || relaunch ? [] : await this.#outdated();
+		if (outdated.length === 0) return undefined;
+		return [
+			...outdated.map(({ root, checks }) => `${showAll(checks)} passed in ${root} before the code there last changed, so that result does not cover the files as they are now.`),
+			readOnly(text) || refusesChecks(text) || endsOnQuestion(text)
+				? "This note asks for no new run: just do not present that result as a proof of the change."
+				: `Before you call the change verified, run ${showAll(outdated.flatMap(({ checks }) => checks))} there again. If the message only asks to read or explain, run nothing, and do not present that result as a proof.`,
+		].join("\n");
+	}
+
+	/** What the user wrote of `prompt`, without the lines of a relaunch it holds or quotes. */
+	#theirs(prompt: string): string {
+		return prompt.split("\n").filter(line => !this.#sent.has(line.replace(/^[\s>]+/, "").trim())).join("\n").trim();
+	}
+
+	/** The demanded checks that passed on a change of this session, by checkout, whose code then changed, with no result since on the files as they are now. */
+	async #outdated(): Promise<{ root: string; checks: string[][] }[]> {
+		const found: { root: string; checks: string[][] }[] = [];
+		for (const [root, { own, passed }] of this.#checkouts) {
+			const now = own && passed.size > 0 ? await checkoutContent(root) : undefined;
+			if (!now) continue;
+			const checks = [...passed.values()].flatMap(content => {
+				const code = differing(content, now).filter(path => isCode(path) || isTestFile(path));
+				if (code.length === 0) return [];
+				const { wants, targeted } = this.#demanded(root, code);
+				return wants.filter(want => {
+					const runs = this.#whole(want, root, targeted);
+					return runs.findLast(run => run.status === "green")?.fingerprint === content.fingerprint && !runs.some(run => run.fingerprint === now.fingerprint);
+				});
+			});
+			if (checks.length > 0) found.push({ root, checks });
+		}
+		return found;
+	}
+
 	/** The checks `text` reports as failing although they passed here on the content `on`, or that an earlier message disputed there. */
-	async disputed(text: string): Promise<{ checks: string[][]; on: string } | undefined> {
+	async #disputed(text: string): Promise<{ checks: string[][]; on: string } | undefined> {
 		if (!reportsFailure(text)) return undefined;
 		const named = namedChecks(text);
 		for (const root of this.#checkouts.keys()) {
@@ -249,7 +300,9 @@ export class Watch {
 			this.#turning = true;
 			this.#wants = left.flatMap(({ wants }) => wants);
 			for (const { root, checkout, now, wants } of left) checkout.relaunched ??= { content: now, wants, scripts: this.#scripts(root, wants) };
-			return { relaunch: this.#relaunch(again) };
+			const relaunch = this.#relaunch(again);
+			for (const line of relaunch.split("\n")) this.#sent.add(line);
+			return { relaunch };
 		}
 		// A full queue settles nothing: the same check is still due once a slot is free.
 		if (stops.length === 0) return {};
@@ -301,7 +354,7 @@ export class Watch {
 		const root = this.#rootOf(path);
 		if (!root || this.#checkouts.has(root)) return;
 		const now = await checkoutContent(root);
-		if (now) this.#checkouts.set(root, { settled: now, opened: now.fingerprint, own: false });
+		if (now) this.#checkouts.set(root, { settled: now, opened: now.fingerprint, own: false, passed: new Map() });
 	}
 
 	#rootOf(path: string): string | undefined {
@@ -342,12 +395,19 @@ export class Watch {
 		return { wants: [...guessed.values()], targeted, guess: true };
 	}
 
-	/** Why `want` does not prove `root` as it is `now`, or `undefined` when it passed on exactly this content; a `targeted` check may name the files it runs on, as /ship lets it. */
+	/** The runs of the whole of `want` in `root` on content that held still; a `targeted` check may name the files it runs on, as /ship lets it. */
+	#whole(want: string[], root: string, targeted: string[][]): Run[] {
+		const mayNameFiles = targeted.some(check => check.join(" ") === want.join(" "));
+		return this.#runs.filter(run => {
+			const ran = run.root === root && run.fingerprint !== undefined ? commandRun(run.words, want) : undefined;
+			return ran !== undefined && (mayNameFiles || !narrows(ran, want));
+		});
+	}
+
+	/** Why `want` does not prove `root` as it is `now`, or `undefined` when it passed on exactly this content. */
 	#gap(want: string[], root: string, now: CheckoutContent, targeted: string[][]): Gap | undefined {
 		if (this.#disputedOn === now.fingerprint) return { want, root, stop: "it passed here, but you report it failing, so its result is disputed" };
-		const mayNameFiles = targeted.some(check => check.join(" ") === want.join(" "));
-		const runs = this.#runs.filter(run => commandRun(run.words, want));
-		const here = runs.filter(run => run.root === root && run.fingerprint !== undefined && (mayNameFiles || !narrows(commandRun(run.words, want)!, want)));
+		const here = this.#whole(want, root, targeted);
 		const onNow = here.filter(run => run.fingerprint === now.fingerprint && (run.status === "green" || run.status === "red"));
 		const last = onNow.at(-1);
 		if (last?.status === "green") return undefined;
@@ -360,7 +420,7 @@ export class Watch {
 		if (last) return { want, root, again: "failed", mark: `red ${last.signature}` };
 		if (here.some(run => run.status === "green")) return { want, root, again: "passed before the files last changed", mark: "stale" };
 		if (here.some(run => run.status === "red")) return { want, root, again: "failed, and did not run on the files as they are now", mark: "stale" };
-		return { want, root, again: runs.length > 0 ? "ran, but not whole, or not in a way that shows its result on these files" : "did not run on this change", mark: "missing" };
+		return { want, root, again: this.#runs.some(run => commandRun(run.words, want)) ? "ran, but not whole, or not in a way that shows its result on these files" : "did not run on this change", mark: "missing" };
 	}
 
 	/** The runs of `want` that count against the limit: those since the request that no pass closed, or since the dispute; a wait for capacity never counts. */
@@ -436,6 +496,7 @@ export class Watch {
 			if (read.status === "busy") notes.push("The check waits for a free slot. That is no failure and no pass, and it counts as no run. Run the same command once more when a slot is free, or report that it waits.");
 			const checkout = root ? this.#checkouts.get(root) : undefined;
 			if (!root || !checkout || !now) continue;
+			if (read.status === "green" && now.fingerprint === fingerprint) checkout.passed.set(now.fingerprint, now);
 			const { wants, guess } = this.#demanded(root, differing(checkout.settled, now));
 			const want = wants.find(want => commandRun(words, want));
 			if (!want) continue;
