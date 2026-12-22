@@ -12,7 +12,7 @@ if (child.exitCode !== 0) throw new Error(`stable-prefix-render.ts failed: ${chi
 const { hooked, hookNames, head, alpha, beta, again }: { hooked: string[]; hookNames: string[]; head: string; alpha: Rendered; beta: Rendered; again: Rendered } = JSON.parse(child.stdout.toString());
 
 test("every extension that hooks a prompt is rendered", () => {
-	expect(hooked).toEqual(["project-memory.ts", "project.ts", "untrusted-reader.ts"]);
+	expect(hooked).toEqual(["project-memory.ts", "project.ts", "recheck.ts", "untrusted-reader.ts"]);
 	expect(hookNames).toEqual(hooked);
 });
 

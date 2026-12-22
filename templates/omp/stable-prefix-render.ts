@@ -22,6 +22,8 @@ writeFileSync(
 );
 // The extensions read their config directory when they load, so it is set before they are imported below.
 process.env.XDG_CONFIG_HOME = join(scratch, "config");
+// recheck.ts hooks a prompt only once this setting names a checkout.
+process.env.OMP_RECHECK = scratch;
 
 type Result = { systemPrompt?: string[]; message?: { content: string } } | undefined;
 type Hook = (event: object, ctx: object) => Result | Promise<Result>;
