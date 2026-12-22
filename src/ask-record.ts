@@ -71,9 +71,10 @@ export function askRecord(html: string, text: string): AskRecord | null {
 		...fields.map(field => fieldAnswer(field, data[field.name])),
 		...cards.map(card => (data[card.name] === true ? [card.yes] : data[card.name] === false ? [card.no] : [])),
 	];
+	const options = [...fields.map(field => (field.kind === "text" ? [] : formOptionLabels(field))), ...cards.map(card => [card.yes, card.no])];
 	const questions = formQuestions(form).map(({ id, question }, index): AskedQuestion => {
 		const [title = "", ...context] = question.split("\n\n");
-		return { id, title, context: context.join("\n\n"), answer: answers[index] ?? [], notes: notes.get(id) ?? [] };
+		return { id, title, context: context.join("\n\n"), options: options[index] ?? [], answer: answers[index] ?? [], notes: notes.get(id) ?? [] };
 	});
 	return { ending, questions };
 }

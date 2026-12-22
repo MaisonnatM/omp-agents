@@ -97,11 +97,15 @@ export const promptAuthor = (text: string): PromptAuthor => (text.startsWith(DAS
 /** A `/skill:` prompt as typed: the skill's token, then `text` after a space when there is any. */
 export const skillInvocation = (skill: string, text: string): string => (text ? `/skill:${skill} ${text}` : `/skill:${skill}`);
 
-/** One question of a finished `ask` call; `context` is the form text around it, empty when none, `answer` what the user picked or typed, empty when they gave none. */
+/**
+ * One question of a finished `ask` call; `context` is the form text around it, empty when none.
+ * `options`: the labels it offered, empty for a text field. `answer`: the labels the user picked and the text they typed, empty when they gave none.
+ */
 export interface AskedQuestion {
 	id: string;
 	title: string;
 	context: string;
+	options: string[];
 	answer: string[];
 	/** What the user wrote beside an option, each led by the option's label. */
 	notes: string[];
