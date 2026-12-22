@@ -87,7 +87,6 @@ export function remoteMessage(msg: ClientMsg): Relayed | null {
 		case "module-change":
 		case "routine":
 		case "schedule":
-		case "pin":
 		case "preference":
 		case "review-draft":
 		case "notice":

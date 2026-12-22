@@ -146,9 +146,6 @@ interface RowMenuProps {
 	entry: SessionEntry;
 	/** The session shows in a pane. */
 	onScreen: boolean;
-	pinned: boolean;
-	/** `null` on a paired machine's session, whose menu has no Pin. */
-	onTogglePin: ((sessionId: string) => void) | null;
 	/** The row's `SidebarMenuButton`. */
 	children: ReactElement;
 }
@@ -157,7 +154,7 @@ interface RowMenuProps {
  * The actions of a row's menu. It reads the dashboard's actions and start state, which the menu's content mounts only
  * while it is open, so a row that keeps its menu closed renders for neither.
  */
-function RowMenuItems({ entry, onScreen, pinned, onTogglePin }: Omit<RowMenuProps, "children">) {
+function RowMenuItems({ entry, onScreen }: Omit<RowMenuProps, "children">) {
 	const { open, send, start, end, workspaceSettings } = useDashboardActions();
 	const { starts: { resume }, ending } = useDashboardStatus();
 	const confirm = useInlineConfirm(entry.kind === "live" ? `end:${entry.host.instanceId}` : "end");
@@ -165,11 +162,9 @@ function RowMenuItems({ entry, onScreen, pinned, onTogglePin }: Omit<RowMenuProp
 	const remote = entry.kind === "live" && entry.host.machine !== null;
 	const actions = sessionActions(entry, {
 		onScreen,
-		pinned,
 		resuming: resume?.phase === "starting" ? resume.op.sessionId : null,
 		ending: entry.kind === "live" && ending.has(entry.host.instanceId),
 		open,
-		togglePin: onTogglePin,
 		resume: sessionId => start({ kind: "resume", sessionId }),
 		moveToPast: sessionId => send({ t: "move-to-past", sessionId }),
 		end,
@@ -228,12 +223,12 @@ function ProjectItems({ sessionId }: { sessionId: string }) {
 }
 
 /** A sidebar row whose {@link sessionActions} open on right-click. */
-function RowMenu({ entry, onScreen, pinned, onTogglePin, children }: RowMenuProps) {
+function RowMenu({ entry, onScreen, children }: RowMenuProps) {
 	return (
 		<ContextMenu>
 			<ContextMenuTrigger render={<SidebarMenuItem />}>{children}</ContextMenuTrigger>
 			<ContextMenuContent>
-				<RowMenuItems entry={entry} onScreen={onScreen} pinned={pinned} onTogglePin={onTogglePin} />
+				<RowMenuItems entry={entry} onScreen={onScreen} />
 			</ContextMenuContent>
 		</ContextMenu>
 	);
@@ -274,25 +269,21 @@ function ActionItem({ action, confirm }: { action: PaletteAction<SessionRun>; co
  */
 interface RowProps<T> {
 	session: T;
-	/** The row is listed under Pinned, so its menu offers Unpin. */
-	pinned: boolean;
 	/** Where the session shows on screen. */
 	placement: RowPlacement;
 	/** All workspaces are listed, so a row names its workspace where its label does not. */
 	showWorkspace: boolean;
-	/** Pin the session, or unpin it when it is pinned. */
-	onTogglePin: (sessionId: string) => void;
 	/** The Pilot the row's session is, of the project folder it sits in; omitted for any other row. */
 	pilot?: ProjectPilot;
 }
 
-export const PastRow = memo(function PastRow({ session, pinned, placement, showWorkspace, onTogglePin, pilot }: RowProps<PastSession>) {
+export const PastRow = memo(function PastRow({ session, placement, showWorkspace, pilot }: RowProps<PastSession>) {
 	const { open: onOpen } = useDashboardActions();
 	const view: View = { kind: "past", sessionId: session.sessionId };
 	const label = pastLabel(session);
 	const workspace = rowBadge(session, session.title !== null, showWorkspace);
 	return (
-		<RowMenu entry={{ kind: "past", session }} onScreen={placement !== "hidden"} pinned={pinned} onTogglePin={onTogglePin}>
+		<RowMenu entry={{ kind: "past", session }} onScreen={placement !== "hidden"}>
 			<SessionButton
 				view={view}
 				label={label}
@@ -390,12 +381,12 @@ export function useHostFacts(host: RosterHost) {
 }
 
 /** A running session's row, with its status dot, and End session where the server controls it. */
-export const HostRow = memo(function HostRow({ session: host, pinned, placement, showWorkspace, onTogglePin, pilot }: RowProps<RosterHost>) {
+export const HostRow = memo(function HostRow({ session: host, placement, showWorkspace, pilot }: RowProps<RosterHost>) {
 	const { open: onOpen } = useDashboardActions();
 	const { view, label, status, when, isPrivate, details } = useHostFacts(host);
 	const workspace = rowBadge(host, host.sessionName !== null, showWorkspace);
 	return (
-		<RowMenu entry={{ kind: "live", host }} onScreen={placement !== "hidden"} pinned={pinned} onTogglePin={onTogglePin}>
+		<RowMenu entry={{ kind: "live", host }} onScreen={placement !== "hidden"}>
 			<>
 				<SessionButton
 					view={view}
@@ -423,13 +414,13 @@ export const HostRow = memo(function HostRow({ session: host, pinned, placement,
 
 /**
  * A paired machine's session: its dot, label, and age, opening its conversation, which this computer relays; its menu
- * offers what reaches that machine, Archive session included, but no Pin, workspace settings, or project, which are this computer's.
+ * offers what reaches that machine, Archive session included, but no workspace settings or project, which are this computer's.
  */
 export const RemoteHostRow = memo(function RemoteHostRow({ host, placement }: { host: RosterHost; placement: RowPlacement }) {
 	const { open: onOpen } = useDashboardActions();
 	const { view, label, status, when, details } = useHostFacts(host);
 	return (
-		<RowMenu entry={{ kind: "live", host }} onScreen={placement !== "hidden"} pinned={false} onTogglePin={null}>
+		<RowMenu entry={{ kind: "live", host }} onScreen={placement !== "hidden"}>
 			<SessionButton view={view} label={label} details={details} badge={null} facts={null} when={when} dot={<HostStatus host={host} status={status} />} placement={placement} onOpen={onOpen} />
 		</RowMenu>
 	);

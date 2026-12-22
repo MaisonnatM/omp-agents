@@ -666,11 +666,11 @@ the branch. It does not pass --force.
 
 A linked worktree directly in a \`<name>-wt\` folder of DIR whose repository's
 Git directory no longer exists is an orphan: --apply deletes it unless a live
-or pinned session, a process, or an open Cursor window holds it.
+session, a process, or an open Cursor window holds it.
 
 Held back: the main checkout, a locked, prunable, or missing worktree, a dirty
 tree, ignored files that are not already in the main checkout, an open pull
-request, commits that are not merged or pushed, a live or pinned session, a
+request, commits that are not merged or pushed, a live session, a
 process working inside the tree, an open Cursor window, and any check that
 cannot be completed.`);
 }

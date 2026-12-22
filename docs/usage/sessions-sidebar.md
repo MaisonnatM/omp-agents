@@ -57,20 +57,13 @@
   Starting or opening one does not replace the saved workspace.
   Their saved transcripts remain available through a direct session link.
 - A workspace hidden in **Settings › Workspaces** is left out the same way, with the sessions of its linked worktrees, but only its own directory: sessions in a directory inside it stay listed.
-- **Pin** in a row's menu moves the session to the **Pinned** group at the top of the roster, and **Unpin** moves it back.
-  The group lists pinned running sessions first, then pinned past ones, interrupted ones first, and shows only while it has a row.
-  A pinned session stays pinned when it ends, is resumed, or is interrupted.
-  The selected workspace applies to the group too.
-  The server keeps the pins in `pins.json` beside its access token, by session id, so every window of the app shows the same ones.
-  Pins that an older version kept in the page move to the server the first time its page connects.
-- **Projects**, its own section at the top of the roster above the **Workspaces** label, holds a folder per open project with its live, interrupted, and pinned sessions from every workspace; such a session leaves **Pinned** and its workspace's folder.
+- **Projects**, its own section at the top of the roster above the **Workspaces** label, holds a folder per open project with its live and interrupted sessions from every workspace; such a session leaves its workspace's folder.
   Click a project's name to open its page, and **+** beside **Projects** to start a new one; see [Projects](projects.md).
   **Move to project** in a row's menu puts the session in an open project, and **Remove from project** takes it out.
 - Under the **Workspaces** label each workspace is a folder that holds its live sessions, newest started first, so a row stays in place while its session's state changes.
   The folders that hold a session come first, then the others, each in the picker's order, so opening a session never moves a folder; eight show, or as many as hold a session, and **N more workspaces** shows the rest.
   Hovering a folder shows its **New session in** button, and a blue count after its name says how many of its sessions need you.
   With one workspace picked, a count after the **Workspaces** label says how many sessions need you in the other workspaces, and the picker shows each workspace's own count.
-  A pinned session stays under **Pinned** whatever its state.
   A live session whose subagents still run while its main agent's turn has ended, or sits only in a `wait` or `task` call waiting on them, counts as waiting on subagents until its turn ends with no subagent running, its main agent runs another tool or asks a question, or its last subagent finishes while its turn still runs.
   Thinking or writing between two `wait` calls keeps it waiting.
   A session whose server started watching it in the middle of a `wait` call counts as running until its main agent's next tool call.
@@ -79,7 +72,7 @@
   While the computer is offline its folder keeps the sessions last heard, dimmed, and its label says **Last seen** and how long ago.
   While it runs another version of the dashboard its folder still shows, with a **Needs update** badge and an **Update** button that loads that computer's new commits and restarts its dashboard; its sessions show once both run the same version.
   The search field hides these folders.
-- Click a folder, or the **Pinned** or **Past** label, to fold or unfold its rows.
+- Click a folder, or the **Past** label, to fold or unfold its rows.
   The app keeps each one's choice across workspaces, navigation, and reloads, even while it has no rows.
   **Past** starts folded, and its label counts the past sessions it holds.
 - **Past** lists every saved session that has no live host, newest first, with its title (else its first prompt) and how long ago it last changed; hover a row to see its working directory.

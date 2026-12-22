@@ -80,9 +80,6 @@ interface CommandPaletteProps {
 	/** Open `view`, whose session counts in workspace `workspace`, and keep it listed by switching the sidebar to that workspace. */
 	onOpenSession: (view: View, workspace: string, mode: OpenMode) => void;
 	onPickWorkspace: (cwd: string | null) => void;
-	/** Pinned sessions, by session ID. */
-	pinned: ReadonlySet<string>;
-	onTogglePin: (sessionId: string) => void;
 	/** Commands that do nothing now, which the palette leaves out. */
 	unavailable: ReadonlySet<ShortcutId>;
 }
@@ -110,7 +107,7 @@ const SETTINGS_ITEMS: readonly PaletteItem[] = SETTINGS_SECTIONS.filter(({ value
 	actions: [[{ id: "open", title: "Open", icon, run: { kind: "link", href: hashForSettings(value) } }]],
 }));
 
-function OpenCommandPalette({ state, dispatch, hosts, past, workspaces, workspace, onOpenSession, onPickWorkspace, pinned, onTogglePin, unavailable }: CommandPaletteProps & { state: PaletteState }) {
+function OpenCommandPalette({ state, dispatch, hosts, past, workspaces, workspace, onOpenSession, onPickWorkspace, unavailable }: CommandPaletteProps & { state: PaletteState }) {
 	// What the page's shortcuts run as the palette opens; each with a command title lists as a command.
 	const [handlers] = useState(registeredHandlers);
 	const { send, start, end, workspaceSettings } = useDashboardActions();
@@ -136,11 +133,9 @@ function OpenCommandPalette({ state, dispatch, hosts, past, workspaces, workspac
 			const cwd = workspaceCwd(row);
 			const actions = sessionActions(entry, {
 				onScreen: false,
-				pinned: pinned.has(row.sessionId),
 				resuming,
 				ending: entry.kind === "live" && ending.has(entry.host.instanceId),
 				open: (picked, mode) => onOpenSession(picked, cwd, mode),
-				togglePin: onTogglePin,
 				resume: sessionId => start({ kind: "resume", sessionId }),
 				moveToPast: sessionId => send({ t: "move-to-past", sessionId }),
 				end,
@@ -175,7 +170,7 @@ function OpenCommandPalette({ state, dispatch, hosts, past, workspaces, workspac
 					};
 		};
 		return [...hosts.map(host => sessionItem({ kind: "live", host })), ...past.map(session => sessionItem({ kind: "past", session }))];
-	}, [hosts, past, pinned, resuming, ending, onOpenSession, onTogglePin, start, send, end, workspaceSettings]);
+	}, [hosts, past, resuming, ending, onOpenSession, start, send, end, workspaceSettings]);
 
 	const commandItems = useMemo((): PaletteItem[] => {
 		const pushItem = (id: string, title: string, icon: IconComponent, target: PaletteViewId, keywords: string[], keys: readonly string[]): PaletteItem => ({

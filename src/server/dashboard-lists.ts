@@ -5,7 +5,6 @@ import type { MergeQueue } from "./merge-queue";
 import type { ListEntries } from "./list-registry";
 import type { LiveSessions } from "./live-sessions";
 import type { Notices } from "./notices";
-import type { PinsFile } from "./pins-file";
 import type { PreferencesFile } from "./preferences-file";
 import type { ProgramStatuses } from "./program-statuses";
 import type { ProjectTrustFile } from "./project-trust-file";
@@ -22,7 +21,6 @@ export interface DashboardListStores {
 	scheduled: ScheduledFile;
 	workspaces: WorkspacesFile;
 	projectTrust: ProjectTrustFile;
-	pins: PinsFile;
 	repairs: RepairsFile;
 	preferences: PreferencesFile;
 	notices: Notices;
@@ -37,7 +35,7 @@ export interface DashboardListStores {
 }
 
 export function dashboardLists(stores: DashboardListStores): ListEntries {
-	const { routines, scheduled, workspaces, projectTrust, pins, repairs, preferences, notices, sessions, reviewDrafts, threads, programStatuses } = stores;
+	const { routines, scheduled, workspaces, projectTrust, repairs, preferences, notices, sessions, reviewDrafts, threads, programStatuses } = stores;
 	return {
 		routines: {
 			// A run's output stays out: the Routines page reads it over HTTP.
@@ -53,7 +51,6 @@ export function dashboardLists(stores: DashboardListStores): ListEntries {
 			apply: change => workspaces.apply(change),
 		},
 		"project-trust": { msg: () => ({ t: "project-trust", projects: projectTrust.projects() }), apply: change => projectTrust.apply(change) },
-		pins: { msg: () => ({ t: "pins", sessionIds: pins.value }), apply: change => pins.apply(change) },
 		repairs: { msg: () => ({ t: "repairs", sessionIds: repairs.value }) },
 		preferences: { msg: () => ({ t: "preferences", values: preferences.value }), apply: change => preferences.apply(change) },
 		notices: { msg: () => ({ t: "notices", list: notices.list }) },

@@ -75,7 +75,7 @@ const NO_PROJECTS: readonly Project[] = [];
  * slice, and the two dashboard contexts split what is stable, the actions, from what changes, the connection and the starts.
  */
 export function App() {
-	const { state, page, send, request, end, open, focus, show, close, resize, navigate, newSession, openNewSession, closeNewSession, dismissStart, start, changeModule, changePins, trustAndStart, dismissTrust } = useDashboard();
+	const { state, page, send, request, end, open, focus, show, close, resize, navigate, newSession, openNewSession, closeNewSession, dismissStart, start, changeModule, trustAndStart, dismissTrust } = useDashboard();
 
 	const { layout } = state;
 	const sidebars = useSidebarPanels();
@@ -88,7 +88,7 @@ export function App() {
 	const projects = useMemo((): readonly Project[] => (projectList === null || modulesOff.has("projects") ? NO_PROJECTS : openProjects(projectList)), [projectList, modulesOff]);
 	// The sidebar's workspace folders show the selected Workspace's projects and those of every Workspace; a session row's menu still offers each open project.
 	const rosterProjects = useMemo(() => projects.filter(project => inWorkspace(project, workspace)), [projects, workspace]);
-	const sessions = useSessionLists(scope, state.remoteHosts, state.pins, changePins, rosterProjects, state.threads);
+	const sessions = useSessionLists(scope, state.remoteHosts, rosterProjects, state.threads);
 	const routineSessionIdsRef = useRef<ReadonlySet<string>>(new Set());
 	const routineSessionIds = useMemo(() => (routineSessionIdsRef.current = routineSessionIdsOf(state.routines, routineSessionIdsRef.current)), [state.routines]);
 	const repairSessionIds = useMemo((): ReadonlySet<string> => new Set(state.repairs), [state.repairs]);
@@ -415,8 +415,6 @@ export function App() {
 									workspace={workspace}
 									onOpenSession={openFromPalette}
 									onPickWorkspace={switchWorkspace}
-									pinned={sessions.pinned}
-									onTogglePin={sessions.togglePin}
 									unavailable={unavailable}
 								/>
 							</SidebarProvider>

@@ -1,4 +1,4 @@
-import { IconArchive, IconFolder1, IconLayoutColumn, IconPin, IconPlay, IconPullRequest, IconSettingsGear1, IconSquareBehindSquare1, IconUnpin, IconWindowApp } from "central-icons";
+import { IconArchive, IconFolder1, IconLayoutColumn, IconPlay, IconPullRequest, IconSettingsGear1, IconSquareBehindSquare1, IconWindowApp } from "central-icons";
 import { pullRequestUrl } from "../src/shared/github";
 import type { PastSession, RosterHost, View } from "../src/shared/sessions";
 import type { ActionGroup, ActionRun, PaletteAction } from "./command-palette";
@@ -15,14 +15,11 @@ export type SessionRun = Exclude<ActionRun, { kind: "push" }>;
 export interface SessionActionContext {
 	/** The session shows in a pane, which leaves out Open in split. */
 	onScreen: boolean;
-	pinned: boolean;
 	/** The session a resume is starting for, or `null`. One resume runs at a time, as the pane's Resume button allows. */
 	resuming: string | null;
 	/** This live session is waiting for the server to finish ending it. */
 	ending: boolean;
 	open: (view: View, mode: OpenMode) => void;
-	/** Pin or unpin the session; `null` leaves out Pin, as on a paired machine's session, which this computer's pins never list. */
-	togglePin: ((sessionId: string) => void) | null;
 	/** Start resuming past session `sessionId`. */
 	resume: (sessionId: string) => void;
 	/** Move interrupted or discarded session `sessionId` to the past sessions. */
@@ -68,17 +65,6 @@ export function sessionActions(entry: SessionEntry, context: SessionActionContex
 			: []),
 		...(entry.kind === "past" && movableToPast(entry.session)
 			? [{ id: "dismiss", title: "Move to past", icon: IconArchive, run: { kind: "do", fn: () => context.moveToPast(sessionId) } } as const]
-			: []),
-		...(context.togglePin
-			? [
-					{
-						id: "pin",
-						title: context.pinned ? "Unpin" : "Pin",
-						icon: context.pinned ? IconUnpin : IconPin,
-						chord: { key: "p", mod: true, shift: true },
-						run: { kind: "do", fn: () => context.togglePin?.(sessionId) },
-					} as const,
-				]
 			: []),
 	];
 	const [firstLink, ...otherLinks]: PaletteAction<SessionRun>[] = [

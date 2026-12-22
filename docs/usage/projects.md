@@ -7,7 +7,7 @@ Every session in it gets that brief when it starts, so a new session knows where
 ## In the sidebar
 
 - **Projects**, its own section above the Workspaces section, holds a folder per open project, level with a workspace's folder; the open project's folder is highlighted.
-  A project's folder lists its running, interrupted, and pinned sessions from every workspace, which then leave their workspace's folder and **Pinned**; its ended sessions stay under **Past**.
+  A project's folder lists its running and interrupted sessions from every workspace, which then leave their workspace's folder; its ended sessions stay under **Past**.
   The section shows while you have an open project, and its label reads **No projects** otherwise.
 - Click a project's name to open its page, `#projects/<id>`.
 - **+** beside **Projects** starts a project named "New project" and opens its page with the name selected, ready to type.

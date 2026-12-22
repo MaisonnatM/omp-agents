@@ -129,7 +129,7 @@ The row across the top of the window, right of the sidebar, that drags the deskt
 _Avoid_: Title bar, header tabs (removed), tab strip
 
 **Roster**:
-The sessions of the selected Workspace, as the sidebar lists them: its running, interrupted, and pinned sessions, and the ended ones under **Past**.
+The sessions of the selected Workspace, as the sidebar lists them: its running and interrupted sessions, and the ended ones under **Past**.
 _Avoid_: Session list
 
 **Inbox**:
@@ -171,10 +171,6 @@ _Avoid_: Project setup, plugins
 **Trusted project**:
 A repository's main checkout, or a folder outside git, whose project code you trusted piece by piece in the trust dialog, each piece by its contents, so a new or changed piece asks again; every worktree of the repository shares its trust.
 _Avoid_: Allowed project, approved folder, trusted workspace
-
-**Pin**:
-A session id the server keeps at the top of the roster in every window.
-_Avoid_: Favorite, bookmark
 
 **Notice**:
 An entry on the Notifications page: what a check found or how an update went.

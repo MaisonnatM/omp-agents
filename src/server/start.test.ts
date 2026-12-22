@@ -77,7 +77,7 @@ test("a private session does not fork, before any omp starts, since its copy wou
 		admit: async () => {},
 		restoreWorktree: async () => {},
 		joinFor: () => ({ rpc: rpc.PLAIN_LAUNCH, attach: () => {} }),
-		privateSessions: new PrivateSessions({ root, unpin: () => {} }),
+		privateSessions: new PrivateSessions({ root }),
 		watcherOf: () => null,
 	});
 	const view = { kind: "live", instanceId: "i1", agentId: null } as const;

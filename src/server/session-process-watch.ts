@@ -87,8 +87,8 @@ export function sessionProcessWatch({ sessions, hosts, pathOf, owner, processSet
 		endStray: async keeper => {
 			await endKept(keeper);
 			if (!keeper.private) return;
-			// Another port's private session lives in that port's directory; its server, gone, kept no pins of it here.
-			const purger = keeper.port === port ? privateSessions : new PrivateSessions({ root: join(dirname(privateSessionsDir), String(keeper.port)), unpin: () => {} });
+			// Another port's private session lives in that port's directory.
+			const purger = keeper.port === port ? privateSessions : new PrivateSessions({ root: join(dirname(privateSessionsDir), String(keeper.port)) });
 			await purger.purge(keeper.instanceId);
 		},
 		record: sample => void history.record(sample),

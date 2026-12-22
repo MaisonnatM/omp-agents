@@ -291,7 +291,7 @@ export function SyncTab({ active }: { active: boolean }) {
 					))}
 					<li>Links, binary files, files over 1 MB, and files or lists with text shaped like a token or a private key</li>
 					<li>Plugins, such as pstack, which the starter kit installs on each computer</li>
-					<li>Routines, scheduled sends, pinned sessions, and notices kept on this computer, which belong to this machine and its sessions</li>
+					<li>Routines, scheduled sends, and notices kept on this computer, which belong to this machine and its sessions</li>
 				</ul>
 			</Section>
 		</>

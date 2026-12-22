@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from "react";
-import type { PinChange } from "../src/shared/pins";
 import type { ModuleChanges, StoredModuleId } from "../src/modules";
 import type { ClientMsg, ModuleChangeMsg, ServerMsg } from "../src/shared/protocol";
 import type { View } from "../src/shared/sessions";
@@ -40,23 +39,6 @@ function readSplitRatios(): SplitRatios {
 
 const PAGE_ID = crypto.randomUUID();
 
-/** Where an older page kept the pins, in each browser's localStorage, before the server kept them. */
-const STORED_PINS_KEY = "omp-agents.pinned-sessions";
-
-/** Hands the server the pins this browser kept, then forgets them; pinning twice pins once, so two windows doing it at once agree. */
-function sendStoredPins(ws: WebSocket): void {
-	const raw = localStorage.getItem(STORED_PINS_KEY);
-	if (raw === null) return;
-	let stored: unknown = null;
-	try {
-		stored = JSON.parse(raw);
-	} catch {
-	}
-	const sessionIds = Array.isArray(stored) ? stored.filter((id): id is string => typeof id === "string" && id !== "") : [];
-	if (sessionIds.length > 0) ws.send(JSON.stringify({ t: "pin", change: { op: "pin", sessionIds } } satisfies ClientMsg));
-	localStorage.removeItem(STORED_PINS_KEY);
-}
-
 /** Dashboard state plus the ways the page talks back. */
 export interface Dashboard {
 	state: DashboardState;
@@ -96,8 +78,6 @@ export interface Dashboard {
 	start: (op: StartOp) => void;
 	/** Change stored module `id`'s state, all of `change` or none of it, which shows at once and reaches the server and every other window; settles once the server has handled it, and rejects with the server's error. */
 	changeModule: <I extends StoredModuleId>(id: I, change: ModuleChanges[I]) => Promise<void>;
-	/** Pin or unpin sessions, which shows at once and reaches the server, on the next socket while none is open, and every other window. */
-	changePins: (change: PinChange) => void;
 	/** Trust the pieces `refused` asks about, then send its start again, which replaces it; rejects with why the trust could not be saved. */
 	trustAndStart: (refused: RefusedStart) => Promise<void>;
 	/** Close the trust dialog of start `reqId`, leaving its error showing. */
@@ -291,10 +271,6 @@ export function useDashboard(): Dashboard {
 					case "dictation":
 						applyDictationMessage(msg);
 						return;
-					case "pins":
-						dispatch(msg);
-						sendStoredPins(ws);
-						return;
 					case "preferences":
 						// A server that keeps none yet, as after an upgrade, takes what this browser kept; the first page to seed wins.
 						if (msg.values === null) ws.send(JSON.stringify({ t: "preference", change: { op: "seed", values: storedPreferences() } } satisfies ClientMsg));
@@ -406,13 +382,6 @@ export function useDashboard(): Dashboard {
 		},
 		[write],
 	);
-	const changePins = useCallback(
-		(change: PinChange) => {
-			dispatch({ t: "pin", change });
-			void write({ t: "pin", change });
-		},
-		[write],
-	);
 	const dismissTrust = useCallback((reqId: number) => dispatch({ t: "trust-dismiss", reqId }), []);
 	const trustAndStart = useCallback(
 		async ({ op, trust }: RefusedStart) => {
@@ -422,5 +391,5 @@ export function useDashboard(): Dashboard {
 		[start],
 	);
 
-	return { state, page, send, request, end, open, focus, show, close, resize, navigate, newSession, openNewSession, closeNewSession, dismissStart, start, changeModule, changePins, trustAndStart, dismissTrust };
+	return { state, page, send, request, end, open, focus, show, close, resize, navigate, newSession, openNewSession, closeNewSession, dismissStart, start, changeModule, trustAndStart, dismissTrust };
 }

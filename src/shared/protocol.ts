@@ -7,7 +7,6 @@ import type { ModelEntry, ModelOption, PlanUsage } from "./models";
 import type { NewerHeadMerge, QueuedMerge } from "./merge-queue";
 import type { ProgramRecord } from "./program-status";
 import type { Notice, NoticeOp } from "./notices";
-import type { PinChange } from "./pins";
 import type { PagePreferences, PreferenceChange } from "./preferences";
 import type { TrustAsk, TrustedProject } from "./project-trust";
 import type { ReviewDraft, ReviewDraftEdit } from "./review-drafts";
@@ -95,8 +94,6 @@ export type ServerMsg =
 	| { t: "workspaces"; list: WorkspaceList<Workspace> }
 	/** The projects whose agent code the user trusted, whole, sent when a socket opens and after every change. */
 	| { t: "project-trust"; projects: TrustedProject[] }
-	/** The pinned sessions' ids, whole, sent when a socket opens and after every change. */
-	| { t: "pins"; sessionIds: string[] }
 	| { t: "repairs"; sessionIds: string[] }
 	/** The page's portable preferences, whole, sent when a socket opens and after every change; `null` until a page seeds them. */
 	| { t: "preferences"; values: PagePreferences | null }
@@ -190,8 +187,6 @@ export type ClientMsg =
 	| { t: "routine"; change: RoutineChange }
 	/** Schedule a message or a session start, cancel one, take one back to edit, or send one now; every socket then gets the scheduled sends as they are after. */
 	| { t: "schedule"; change: ScheduledChange }
-	/** Pin or unpin sessions; every socket then gets the pins as they are after. */
-	| { t: "pin"; change: PinChange }
 	/** Set or remove one portable preference, or seed them all while the server keeps none; every socket then gets the preferences as they are after. */
 	| { t: "preference"; change: PreferenceChange }
 	/** Change a review draft's verdict, summary, or findings, or discard it; every socket then gets the drafts as they are after. */

@@ -27,7 +27,6 @@ It reads omp's own session files and speaks omp's own protocols through omp's in
 
 - **Live roster.**
   Every running and past session, with a status dot (running, idle, or waiting on a question), filtered by workspace.
-  Pin a session to keep it at the top in every window.
   Sessions whose omp stopped while no dashboard ran wait in an **interrupted** group, and **Resume all** brings them back.
   Claude Code and Codex sessions on the same machine list beside omp's, as read-only transcripts you can search.
 - **Session details.**

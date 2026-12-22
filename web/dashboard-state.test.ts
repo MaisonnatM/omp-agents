@@ -117,14 +117,6 @@ describe("dashboard state", () => {
 		expect(refusedStart(reduce(refused, { t: "start", reqId: 2, op: resume }).starts)).toBeNull();
 	});
 
-	test("a pin shows before the server answers, one that changes nothing keeps the state, and the server's pins replace them", () => {
-		const listed = reduce(blank(), { t: "pins", sessionIds: ["s1"] });
-		const pinned = reduce(listed, { t: "pin", change: { op: "pin", sessionIds: ["s2"] } });
-		expect(pinned.pins).toEqual(["s1", "s2"]);
-		expect(reduce(pinned, { t: "pin", change: { op: "unpin", sessionIds: ["s3"] } })).toBe(pinned);
-		expect(reduce(pinned, { t: "pins", sessionIds: ["s2"] }).pins).toEqual(["s2"]);
-	});
-
 	test("a session is ending from the page's ask until the server answers, and asking twice changes nothing", () => {
 		const ending = reduce(blank(), { t: "end", instanceId: "a" });
 		expect([...ending.ending.keys()]).toEqual(["a"]);

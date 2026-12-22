@@ -1,5 +1,5 @@
 /**
- * Live sessions, pins, and editor state for worktree cleanup.
+ * Live sessions and editor state for worktree cleanup.
  * A failed source is reported in `fatal`; callers must not delete anything when it is non-empty.
  */
 import { spawnSync } from "node:child_process";
@@ -224,7 +224,6 @@ const BunWebSocket = WebSocket as unknown as new (url: string, options: Bun.WebS
 interface DashboardView {
 	hosts: { sessionId: string; cwd: string }[];
 	past: { sessionId: string; cwd: string; modifiedAt: number }[];
-	pins: string[];
 	error: string | null;
 }
 
@@ -233,7 +232,6 @@ async function dashboardView(url: string, token: string): Promise<DashboardView>
 	const socketUrl = `${origin.replace(/^http/, "ws")}/ws`;
 	const hosts: DashboardView["hosts"] = [];
 	const past: DashboardView["past"] = [];
-	let pins: string[] | null = null;
 	let error: string | null = null;
 	let sawRoster = false;
 	let sawPast = false;
@@ -276,15 +274,12 @@ async function dashboardView(url: string, token: string): Promise<DashboardView>
 						past.push({ sessionId: row.sessionId, cwd: row.cwd, modifiedAt: row.modifiedAt });
 					}
 				}
-			} else if (record.t === "pins" && Array.isArray(record.sessionIds)) {
-				pins = record.sessionIds.filter((id): id is string => typeof id === "string");
 			}
-			if (sawRoster && sawPast && pins) finish();
+			if (sawRoster && sawPast) finish();
 		});
 	});
 	if (!sawRoster || !sawPast) throw new Error("dashboard did not send the session list");
-	if (!pins) throw new Error("dashboard did not send the pinned sessions");
-	return { hosts, past, pins, error };
+	return { hosts, past, error };
 }
 
 function processCwds(): { command: string; cwd: string }[] {
@@ -460,7 +455,6 @@ export async function collectProtection(worktrees: string[], options: Protection
 		});
 
 	const [sessions, dashboard, processes] = await Promise.all([sessionsPromise, dashboardPromise, processesPromise]);
-	const pins = dashboard?.pins ?? null;
 	await cursorSignals(home, roots, holds, lastActivity, fatal);
 
 	const byId = new Map<string, SessionRecord>();
@@ -505,25 +499,7 @@ export async function collectProtection(worktrees: string[], options: Protection
 		const names = [...counts.entries()].map(([command, count]) => (count > 1 ? `${command} (${count})` : command));
 		hold(holds, root, `in use by ${names.slice(0, 6).join(", ")}${names.length > 6 ? `, and ${names.length - 6} more` : ""}`);
 	}
-	if (pins) {
-		for (const id of pins) {
-			const session = byId.get(id);
-			if (!session) {
-				fatal.push(`pinned session ${id} has no workspace`);
-				continue;
-			}
-			for (const dir of [session.cwd, ...session.additional]) {
-				if (!dir) continue;
-				const root = matchRoot(roots, dir);
-				if (root) hold(holds, root, "pinned omp session");
-			}
-			if (session.file) {
-				const text = actedText(await readFile(session.file, "utf8").catch(() => ""), home);
-				for (const root of roots) if (mentions(text, root)) hold(holds, root, "pinned omp session");
-			}
-		}
-	}
-	const interesting = sessions.filter(session => session.mtime >= cutoff || live.has(session.id) || pins?.includes(session.id));
+	const interesting = sessions.filter(session => session.mtime >= cutoff || live.has(session.id));
 	await mapLimit(interesting, 8, async session => {
 		if (!session.file) return;
 		let text = "";
@@ -534,11 +510,11 @@ export async function collectProtection(worktrees: string[], options: Protection
 			fatal.push(`session transcript is unreadable: ${message(err)}`);
 			return;
 		}
-		const active = live.has(session.id) || pins?.includes(session.id) === true;
+		const active = live.has(session.id);
 		for (const root of roots) {
 			if (!mentions(text, root)) continue;
 			bump(lastActivity, root, session.mtime);
-			if (active) hold(holds, root, live.has(session.id) ? "live omp session" : "pinned omp session");
+			if (active) hold(holds, root, "live omp session");
 		}
 	});
 	for (const root of roots) {

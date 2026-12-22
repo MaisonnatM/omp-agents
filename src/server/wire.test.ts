@@ -201,17 +201,6 @@ describe("parseClientMsg", () => {
 		expect(msg({ t: "clear-program-status" })).toBeNull();
 	});
 
-	test("pin takes one or more session ids to pin or unpin, and refuses an empty list, an unknown op, or a blank id", () => {
-		const change = (value: unknown) => msg({ t: "pin", change: value });
-		expect(change({ op: "pin", sessionIds: ["s1", "s2"], extra: 1 })).toEqual({ t: "pin", change: { op: "pin", sessionIds: ["s1", "s2"] } });
-		expect(change({ op: "unpin", sessionIds: ["s1"] })).toEqual({ t: "pin", change: { op: "unpin", sessionIds: ["s1"] } });
-		expect(change({ op: "pin", sessionIds: [] })).toBeNull();
-		expect(change({ op: "toggle", sessionIds: ["s1"] })).toBeNull();
-		expect(change({ op: "pin", sessionIds: ["s1", ""] })).toBeNull();
-		expect(change({ op: "pin", sessionIds: [7] })).toBeNull();
-		expect(change({ op: "pin", sessionIds: "s1" })).toBeNull();
-	});
-
 	test("preference sets a portable key to a string or null, or seeds strings and drops a key that is not portable, and refuses any other key or value", () => {
 		const change = (value: unknown) => msg({ t: "preference", change: value });
 		expect(change({ op: "set", key: "omp-agents.theme", value: "dark", extra: 1 })).toEqual({ t: "preference", change: { op: "set", key: "omp-agents.theme", value: "dark" } });

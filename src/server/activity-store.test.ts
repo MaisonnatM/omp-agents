@@ -23,7 +23,7 @@ afterEach(() => {
 const BATCH: ActivityEvent[] = [
 	{ kind: "view", key: "home", via: null, at: 100 },
 	{ kind: "command", key: "help", via: "keyboard", at: 200 },
-	{ kind: "action", key: "pin", via: null, at: 300 },
+	{ kind: "action", key: "schedule", via: null, at: 300 },
 ];
 
 describe("ActivityStore", () => {
@@ -49,7 +49,7 @@ describe("ActivityStore", () => {
 		store.append(CLIENT, 0, [...BATCH, { kind: "view", key: "home", via: null, at: 400 }, { kind: "presence", key: "background", via: null, at: 500 }]);
 		expect(store.lastUsed().toSorted((a, b) => a.at - b.at)).toEqual([
 			{ kind: "command", key: "help", at: 200 },
-			{ kind: "action", key: "pin", at: 300 },
+			{ kind: "action", key: "schedule", at: 300 },
 			{ kind: "view", key: "home", at: 400 },
 		]);
 		store.close();
