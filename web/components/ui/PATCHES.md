@@ -97,6 +97,7 @@ This list holds every change the dashboard makes to them, so an upgrade is a mer
 - `ui/scroll-area.tsx`: a `viewportRef` prop, which `SidebarContent` in `ui/sidebar.tsx` passes on.
 - `ui/badge.tsx`: `color` takes any CSS color beside a palette name, such as a GitHub label's.
   `BadgeDot` exports the `dot` variant's dot alone, which the Project memory tab's kind filter draws beside each kind.
+  `mark` stands in for the `dot` variant's dot, which the session header's Loop badge uses to tell waiting, running, and paused apart by shape.
 - `lib/shape-context.tsx`: the rounded shape's `button` is `rounded-sm`, where the registry's is `rounded-lg`.
 - `ui/message-scroller.tsx`: the scroll button's default `variant` is `tertiary`, where the registry's is `secondary`.
 - `ui/tooltip.tsx`: `disabled` anchors hover to a non-focusable wrapper around a disabled child, and `wrapperClassName` styles that wrapper.
