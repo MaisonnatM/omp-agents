@@ -1,5 +1,5 @@
 diff --git a/packages/coding-agent/src/daemon/modules/mcp.ts b/packages/coding-agent/src/daemon/modules/mcp.ts
-index b18f753..e8fe9b7 100644
+index b3265f9..b920081 100644
 --- a/packages/coding-agent/src/daemon/modules/mcp.ts
 +++ b/packages/coding-agent/src/daemon/modules/mcp.ts
 @@ -61,7 +61,13 @@ function parseUnitParams(value: unknown): McpUnitParams {
@@ -74,10 +74,10 @@ index 93aee66..3643e26 100644
  		// `open` is quick and not abortable: an abandoned answer would leave a lease this process can never drop.
  		const opened = await this.#daemon.open({
 diff --git a/packages/coding-agent/src/mcp/host/contract.ts b/packages/coding-agent/src/mcp/host/contract.ts
-index d25519a..e7547d1 100644
+index 8fbd624..202b7ed 100644
 --- a/packages/coding-agent/src/mcp/host/contract.ts
 +++ b/packages/coding-agent/src/mcp/host/contract.ts
-@@ -83,6 +83,12 @@ export interface McpUnitParams {
+@@ -85,6 +85,12 @@ export interface McpUnitParams {
  	 * to open a shared unit decides.
  	 */
  	idleMs: number;
@@ -90,7 +90,7 @@ index d25519a..e7547d1 100644
  }
  
  /** A resolved server. */
-@@ -368,6 +374,8 @@ export interface McpAttachRequest {
+@@ -371,6 +377,8 @@ export interface McpAttachRequest {
  	instance: string;
  	/** Linger of an unleased modern unit, in milliseconds. */
  	idleMs: number;
@@ -177,7 +177,7 @@ index b3292f0..8a2c591 100644
  			});
  			unit = { endpoint, leases: 0 };
 diff --git a/packages/coding-agent/src/mcp/link.ts b/packages/coding-agent/src/mcp/link.ts
-index 8b02674..fcb0c2c 100644
+index f2670b9..4bb893a 100644
 --- a/packages/coding-agent/src/mcp/link.ts
 +++ b/packages/coding-agent/src/mcp/link.ts
 @@ -58,6 +58,8 @@ export interface HostLinkOptions {
@@ -222,10 +222,10 @@ index 8b02674..fcb0c2c 100644
  		);
  		if (this.#generation !== generation) {
 diff --git a/packages/coding-agent/src/mcp/manager.ts b/packages/coding-agent/src/mcp/manager.ts
-index d164efb..a459367 100644
+index a9b6da0..eca350c 100644
 --- a/packages/coding-agent/src/mcp/manager.ts
 +++ b/packages/coding-agent/src/mcp/manager.ts
-@@ -70,6 +70,22 @@ import { MCPNotificationMethods } from "./types";
+@@ -75,6 +75,22 @@ import { MCPNotificationMethods } from "./types";
  export type McpCatalogChangeEvent = { serverName: string; kind: "resources" | "prompts" };
  export type MCPConfigLoader = (cwd: string, options?: LoadMCPConfigsOptions) => Promise<LoadMCPConfigsResult>;
  
@@ -248,7 +248,7 @@ index d164efb..a459367 100644
  type ToolLoadResult = {
  	connection: HostedMCPConnection;
  	serverTools: MCPToolDefinition[];
-@@ -2229,6 +2245,7 @@ export class MCPManager implements MCPManagerApi {
+@@ -2352,6 +2368,7 @@ export class MCPManager implements MCPManagerApi {
  			cwd: this.cwd,
  			instance: this.#owner,
  			idleMs: this.idleMs,
