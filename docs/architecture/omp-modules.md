@@ -10,9 +10,9 @@ It finds the package through `omp` on `PATH`, or `OMP_PACKAGE_DIR` when set; wit
 
 ## Runtime patches
 
-Six runtime patches change omp itself, each kept in `patches/` with its regression tests against upstream tag `v19.8.6`, commit `d2bc257862d3`; port and verify them before applying them to another release.
+Seven runtime patches change omp itself, each kept in `patches/` with its regression tests against upstream tag `v19.8.6`, commit `d2bc257862d3`; port and verify them before applying them to another release.
 The dashboard applies none of them, so installing or upgrading stock omp removes them all.
-`scripts/omp-patch.ts` applies, tests, builds, and installs all six.
+`scripts/omp-patch.ts` applies, tests, builds, and installs all seven.
 
 - `omp-19.8.6-paid-cursor-fallback.patch` adds the opt-in `retry.paidFallback` setting, which the [routing policy](../../templates/omp/agent/docs/model-routing.md) describes with its billing limits.
 - `omp-19.8.6-runtime-tool-contracts.patch` lists MCP tools by name per server in tool-command mount notices; an unknown tool command gives a short discovery hint rather than dumping the mounted inventory.
@@ -20,6 +20,7 @@ The dashboard applies none of them, so installing or upgrading stock omp removes
 - `omp-19.8.6-usage-health-sees-new-logins.patch`: model usage health adopts accounts another process logged in, so a provider connected mid-session counts.
 - `omp-19.8.6-lazy-mcp.patch`: lazy MCP servers.
 - `omp-19.8.6-slim-get-state.patch`: slim session state.
+- `omp-19.8.6-rpc-sees-new-models.patch`: switching a running session to a model its list lacks re-reads the shared model cache first, and listing its models refreshes a list older than two hours, so a model released after the session started can be picked.
 
 The `ask` form patch is gone: since omp 19.1, RPC mode sends an `ask` call's whole form as one `extension_ui_request` with `method: "form"` and its `html`, and expects `data` keyed by field name; `parseRpcRequest` in `src/user-requests.ts` reads it.
 

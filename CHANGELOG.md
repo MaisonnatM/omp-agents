@@ -3,6 +3,9 @@
 Each update to omp-agents adds a few lines here, newest first, in everyday words.
 The dashboard shows the same lines in Settings › What's new.
 
+## 2026-12-22
+- Fixed: a conversation that was already open when a new model came out could not switch to it; it now looks for the new model first. This applies to conversations you start or resume from now on.
+
 ## 2026-12-20
 - Fixed: on Windows, landing a branch could stop at once with "trial merge failed with exit 66" and no other message, even though the branch merged cleanly; the check that tries the merge now starts git the same way as the land's other steps.
 ## 2026-12-21

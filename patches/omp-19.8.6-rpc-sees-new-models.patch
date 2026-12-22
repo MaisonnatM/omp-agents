@@ -1,0 +1,82 @@
+diff --git a/packages/coding-agent/src/modes/rpc/rpc-mode.ts b/packages/coding-agent/src/modes/rpc/rpc-mode.ts
+index 35faa07..097b499 100644
+--- a/packages/coding-agent/src/modes/rpc/rpc-mode.ts
++++ b/packages/coding-agent/src/modes/rpc/rpc-mode.ts
+@@ -1090,13 +1090,18 @@ type RpcModelLookupSession = Pick<AgentSession, "getAvailableModels" | "modelReg
+  * the current catalog wait for in-flight background discovery first: on cold
+  * start, discovery-backed providers (proxy / ollama / etc.) populate seconds
+  * after session ready. Catalog hits skip the wait, so the RPC queue is not
+- * stalled behind unrelated discovery.
++ * stalled behind unrelated discovery. A model still missing may be newer than
++ * this session's catalog: re-read the shared discovery cache, which another
++ * process may have refreshed, fetching only the providers whose rows expired.
+  */
+-async function findRpcModel(session: RpcModelLookupSession, provider: string, modelId: string) {
++export async function findRpcModel(session: RpcModelLookupSession, provider: string, modelId: string) {
+ 	const find = () => session.getAvailableModels().find(m => m.provider === provider && m.id === modelId);
+ 	const model = find();
+ 	if (model) return model;
+ 	await session.modelRegistry.awaitBackgroundRefresh();
++	const discovered = find();
++	if (discovered) return discovered;
++	await session.modelRegistry.refresh("online-if-uncached", { keepSuppressedSelectors: true });
+ 	return find();
+ }
+ 
+@@ -3021,7 +3026,7 @@ export async function runRpcMode(session: AgentSession, options: RpcModeOptions
+ 			}
+ 
+ 			case "get_available_models": {
+-				await session.modelRegistry.awaitBackgroundRefresh();
++				await session.modelRegistry.refreshIfStale();
+ 				const models = session.getAvailableModels();
+ 				return success(id, "get_available_models", { models });
+ 			}
+@@ -3031,7 +3036,7 @@ export async function runRpcMode(session: AgentSession, options: RpcModeOptions
+ 				if (!Number.isInteger(limit) || limit < 1) {
+ 					return error(id, "get_model_picker", "`limit` must be a positive integer.");
+ 				}
+-				await session.modelRegistry.awaitBackgroundRefresh();
++				await session.modelRegistry.refreshIfStale();
+ 				return success(id, "get_model_picker", modelPicker.query(command.query ?? "", limit));
+ 			}
+ 
+diff --git a/packages/coding-agent/test/model-discovery.test.ts b/packages/coding-agent/test/model-discovery.test.ts
+index f6d2dbc..0ac1dcc 100644
+--- a/packages/coding-agent/test/model-discovery.test.ts
++++ b/packages/coding-agent/test/model-discovery.test.ts
+@@ -39,6 +39,7 @@ import { resolveCliModel } from "@oh-my-pi/pi-coding-agent/config/model-resolver
+ import { ProviderDiscoverySchema } from "@oh-my-pi/pi-coding-agent/config/models-config-schema";
+ import { resetSettingsForTest } from "@oh-my-pi/pi-coding-agent/config/settings";
+ import { resolveDialect } from "@oh-my-pi/pi-coding-agent/sdk";
++import { findRpcModel } from "@oh-my-pi/pi-coding-agent/modes/rpc/rpc-mode";
+ import { AuthStorage } from "@oh-my-pi/pi-coding-agent/session/auth-storage";
+ import { logger, removeSyncWithRetries, Snowflake } from "@oh-my-pi/pi-utils";
+ 
+@@ -452,6 +453,26 @@ describe("ModelRegistry runtime discovery", () => {
+ 		}
+ 	});
+ 
++	test("RPC set_model finds a model another process discovered after this session started", async () => {
++		writeRawModelsJson({ gw: provider(GW, "openai-models-list") });
++		let served = ["old-model"];
++		const fetch = routes({ [`${GW}/v1/models`]: () => ({ data: served.map(id => ({ id })) }) });
++		const registry = newRegistry(fetch);
++		await registry.refresh("online-if-uncached");
++		const session = { modelRegistry: registry, getAvailableModels: () => registry.getAvailable() };
++
++		served = ["old-model", "new-model"];
++		await newRegistry(fetch).refresh("online");
++		const asked = fetch.to(`${GW}/v1/models`).length;
++		registry.suppressSelector("gw/old-model", Date.now() + 60_000);
++
++		expect((await findRpcModel(session, "gw", "new-model"))?.id).toBe("new-model");
++		expect(registry.isSelectorSuppressed("gw/old-model")).toBe(true);
++		// The other process's cached list answers; the provider is not asked again.
++		expect(fetch.to(`${GW}/v1/models`)).toHaveLength(asked);
++		expect(await findRpcModel(session, "gw", "no-such-model")).toBeUndefined();
++	});
++
+ 	test("refreshIfStale refetches a configured discovery provider once its catalog is past the TTL", async () => {
+ 		writeRawModelsJson({ gw: provider(GW, "openai-models-list") });
+ 		let served = ["old-model"];
