@@ -93,7 +93,7 @@ Refer to a variant by its name alone, never by a number or letter: sharing two o
 A pick that names a variant or shows its screenshot is settled, so build it without asking again; ask only when a pick by number could mean a variant or a suggested prompt.
 Before tests or a review, screenshot what you built in the same state as the saved screenshot and compare the two; fix each difference, or name it in the report with its reason.
 Keep every prototype and variant screenshot in the session's worktree, in a directory git ignores, and name its path in the reply: the repository's own, such as `tmp/` in omp-agents or `.agents/skills/verify-yampa/artifacts/` in yampa; otherwise create `prototypes/` and add it to the file `git rev-parse --git-path info/exclude` prints. Never `/tmp` or elsewhere outside the worktree.
-Serve a prototype as a background job, as step 1 of [Handing off a UI change](#handing-off-a-ui-change) says, never a bare background process.
+Serve a prototype as a background job, as step 1 of [Handing off a UI change](#handing-off-a-ui-change) says.
 References beyond the app: Arc UI at `https://uiarc.dev`, whose `llms.txt` lists its components, and the user's saved UI library when it exists, such as `~/Library/Mobile Documents/com~apple~CloudDocs/Documents/memory/zen/ui-library.md`.
 
 ## Handing off a UI change
@@ -101,7 +101,7 @@ References beyond the app: Arc UI at `https://uiarc.dev`, whose `llms.txt` lists
 Outside a `/ship` session, "live" means a running localhost URL the user can open, not a merge or a deploy.
 When a UI change or a prototype is ready to test, or the user asks you to start a dev server for them, hand it off running:
 
-1. Start the project's dev server yourself as a background job: `bash` with `async: true`, `timeout: 0`, and a `notify` matching its ready line, on a free port between 20000 and 39999. Never a named service (`name` and `ready`): it runs in a sandbox that answers "Operation not permitted" for the user's other repositories, such as `~/code/yampa`. Leave it running after the reply.
+1. Start the project's dev server yourself as a background job: a `bash` command ending in `&`, with `timeout: 0` and a `notify` matching its ready line, on a free port between 20000 and 39999. Leave it running after the reply.
 2. Open that URL headless and screenshot the changed page in the state the user will check.
 3. `read` each screenshot before you show it. Retake one that is blank, white, cropped, still loading, or framed differently from the real page.
 4. Show the checked screenshots with the reply, and write out each running server's full URL, such as `http://localhost:24816/settings`, pointing at the changed page.

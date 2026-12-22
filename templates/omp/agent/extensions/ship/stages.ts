@@ -65,8 +65,8 @@ const DIRECTION = "wait until the user approves the direction, by saying so or b
 /** Each stage's instructions, which `ship_stage` returns as the next action; the ship skill gives only the overview. */
 export const NEXT: Record<Stage, string> = {
 	ticket: [
-		"If the user named a Linear issue ID or URL, fetch it with `get_issue`; otherwise search Linear for an open issue that matches the work, and use it only if it clearly does.",
-		"Create an issue with `save_issue` only when the user asks for one, in the Engineering team unless they name another.",
+		"If the user named a Linear issue ID or URL, fetch it with Linear's `RetrieveEntities`; otherwise search Linear for an open issue that matches the work, and use it only if it clearly does.",
+		"Create an issue with `CreateIssue` only when the user asks for one, in the Engineering team unless they name another.",
 		"With an issue, record ship_stage({stage: 'plan', issue: '<identifier>'}), read its `gitBranchName`, and put its issue ID in the branch; without one, record ship_stage({stage: 'plan'}), name the branch after the work, and say in one line of the report that the change has no ticket.",
 		"In the main checkout on its default branch, create a dedicated worktree off the current parent branch per the Git safety rule in `AGENTS.md`; on any other branch, work in place.",
 		"If `~/.omp/agent/docs/git-workflow.md` exists, read it before creating a branch.",
@@ -89,7 +89,7 @@ export const NEXT: Record<Stage, string> = {
 		`6. Write the chosen plan to \`local://plan.md\`, then in one \`task\` call spawn one fresh \`poteto-agent-codex\` as a blind critic, given only that path, \`local://recent-patterns.md\`, the checkout's path, and \`${SKILL_DIR}/plan-critique.md\` with the instruction to read and follow that file; never pass the conversation or paraphrase the brief.`,
 		"In the same call run `thermonuclear-reviewer` on the plan: give it `local://plan.md`, the checkout's path, and the plan's verification steps as the criteria, and say no diff exists yet; a structure problem found in the plan costs one edit, found in the diff a fix round.",
 		"Apply each finding from either that carries evidence and stays inside the change's scope, and say in one line of the report which you skipped and why; skip the critic only where no arena ran, and the plan review only on the fast path, and say so.",
-		"7. With an issue, post the chosen plan on it with `save_comment`, with one line per rejected approach saying why it lost; without one, keep the same text for the PR body.",
+		"7. With an issue, post the chosen plan on it with `PostComment`, with one line per rejected approach saying why it lost; without one, keep the same text for the PR body.",
 		"Record each approach the arena, the critic, or the user rejected with ship_stage({rejected: '<approach>: <why>'}), one call each.",
 		"8. Record the contract and move on in one call: ship_stage({stage: 'implement', contract: {goal, constraints, files_to_change, test_first, done_when, source}}).",
 		"With an issue, draft it from the ticket: `goal` from its description, `done_when` from its acceptance criteria, `files_to_change` from the chosen plan, and `source` the issue ID; without one, `source` is `null`.",
@@ -118,7 +118,7 @@ export const NEXT: Record<Stage, string> = {
 		"Push the branch and open a DRAFT PR with `gh pr create --draft`. With an issue the user named, put `Fixes <issue ID>` in the body and the issue ID in the title; with one you found by search, put `Refs <issue ID>` instead, so merging does not close a ticket the user never confirmed; without one, put the chosen plan under `## Plan` in the body.",
 		"Never request reviewers while draft. Ship comments `bugbot run` on the draft itself where Cursor's app runs.",
 		"A successful `gh pr create` records the move to interface_review with its output; otherwise confirm the draft with `gh pr view --json number,isDraft,url` and record ship_stage({stage: 'interface_review', output: {draft_pr: {pr: <number>, url: '<url>'}}}).",
-		"Link the PR on a Linear issue only when `get_issue` shows no attachment or link with the PR's URL and a ship_stage read lists no `linear` post for the PR; after linking, record ship_stage({posted: {kind: 'linear', ref: '<PR URL>'}}).",
+		"Link the PR on a Linear issue only when `RetrieveEntities`, selecting the issue's `attachments`, shows none with the PR's URL and a ship_stage read lists no `linear` post for the PR; after linking, record ship_stage({posted: {kind: 'linear', ref: '<PR URL>'}}).",
 	].join(" "),
 	interface_review: [
 		"If the status says the reviews are skipped on the fast path, run neither review: record ship_stage({stage: 'ready_gate', output: {ready_gate: {checks}}}), which records both as skipped with no verdicts, and say in one line of the report that the fast path applied.",
@@ -163,7 +163,7 @@ export const NEXT: Record<Stage, string> = {
 		"When a reviewer or the user rejects an approach, record ship_stage({rejected: '<approach>: <why>'}) before you try another, and never propose a recorded one again.",
 		"After replying to a thread you dismiss or defer, resolve it, so the user does not resolve it by hand.",
 		"After every push that changes what the PR does, refresh the body's summary and evidence in the same turn, not only the screenshots.",
-		"For CI, classify the failure before changing code or retrying, then reproduce it locally: run the commands of each failing job, its `run:` steps under `.github/workflows`, in this session with bash and without async, and push only once they pass. A bash command counts for `.omp/ci-local.json` when its line holds the mapped command as whole words, so a `cd`, `timeout`, or extra arguments around it still count. That file maps case-insensitive check-name patterns to a command or a list of commands, such as {\"^lint$\": [\"npm run lint\", \"npm run typecheck\"], \"^run-tests$\": \"npm run test\"}.",
+		"For CI, classify the failure before changing code or retrying, then reproduce it locally: run the commands of each failing job, its `run:` steps under `.github/workflows`, in this session with bash in the foreground, and push only once they pass. A bash command counts for `.omp/ci-local.json` when its line holds the mapped command as whole words, so a `cd`, `timeout`, or extra arguments around it still count. That file maps case-insensitive check-name patterns to a command or a list of commands, such as {\"^lint$\": [\"npm run lint\", \"npm run typecheck\"], \"^run-tests$\": \"npm run test\"}.",
 		"Rebase only the owned branch, using `--force-with-lease` only when a rebase requires it; read `~/.omp/agent/docs/git-workflow.md` first. When the PR stacks on a base branch that was rebased, force-pushed, or squash-landed, run `python3 ~/.omp/agent/scripts/restack.py <base>` instead of a plain rebase, which replays the old base commits and conflicts.",
 		"After each push record ship_stage({stage: 'live'}); the widget reflects GitHub's updated blockers.",
 		"Merging needs a separate explicit request, which starting autopilot is; read `~/.omp/agent/docs/review-workflow.md` first. When the repository commits `.omp/land.json`, merge by calling `land` from the branch's checkout with a divergence note, never `gh pr merge`; a conflict or failed check comes back to fix on the branch, then `land` again. A merged PR records `merged` by itself.",

@@ -30,7 +30,7 @@ The moment lag appears, the feeling of directness "falls off a cliff." Response 
 ```css
 /* Feedback lives on the press, and it's instant */
 .button:active {
-  transform: scale(0.97);
+  transform: scale(0.96);
   transition: transform 100ms ease-out;
 }
 ```
