@@ -47,7 +47,7 @@ index 23ce6b9..c9caa58 100644
 +
 +Cursor uses the same completion transport for included and on-demand requests. This policy controls deliberate local routing using reported quota. It does not disable Cursor's server-side automatic billing or guarantee zero incidental overage when reports are stale or unknown.
 diff --git a/docs/settings.md b/docs/settings.md
-index 9e81390..ffab833 100644
+index d212917..508ce38 100644
 --- a/docs/settings.md
 +++ b/docs/settings.md
 @@ -716,6 +716,7 @@ providers:
@@ -201,7 +201,7 @@ index 095d0ed..caf5dba 100644
  		reserveMeasured: candidate.reserveMeasured,
  		allowanceSpent: candidate.allowanceSpent,
 diff --git a/packages/ai/src/auth/rotation.ts b/packages/ai/src/auth/rotation.ts
-index f023fc3..0deaf12 100644
+index 0e249fd..54263fa 100644
 --- a/packages/ai/src/auth/rotation.ts
 +++ b/packages/ai/src/auth/rotation.ts
 @@ -199,10 +199,11 @@ export class RateLimits implements LimitsApi {
@@ -232,7 +232,7 @@ index f023fc3..0deaf12 100644
  		const now = Date.now();
  		const requestedBlockedUntilMs = now + (options?.retryAfterMs ?? DEFAULT_BLOCK_MS);
  		let blockedUntil = requestedBlockedUntilMs;
-@@ -610,6 +617,7 @@ export class RateLimits implements LimitsApi {
+@@ -612,6 +619,7 @@ export class RateLimits implements LimitsApi {
  				modelScoped: AIError.isModelScopedLimit(error),
  				baseUrl: options?.baseUrl,
  				modelId: options?.modelId,
@@ -240,7 +240,7 @@ index f023fc3..0deaf12 100644
  				apiKey: options?.apiKey,
  				credentialId: options?.credentialId,
  				signal: options?.signal,
-@@ -630,6 +638,7 @@ export class RateLimits implements LimitsApi {
+@@ -632,6 +640,7 @@ export class RateLimits implements LimitsApi {
  				sessionCredential?.type ?? "oauth",
  				options?.modelId,
  				modelPolicyScope,
@@ -249,7 +249,7 @@ index f023fc3..0deaf12 100644
  			if (!sessionCredential) {
  				// A request-layer recovery may have already recorded the refusal and dropped the pin.
 diff --git a/packages/ai/src/auth/select.ts b/packages/ai/src/auth/select.ts
-index 43cfae4..4efa4ca 100644
+index bf97246..e80ceef 100644
 --- a/packages/ai/src/auth/select.ts
 +++ b/packages/ai/src/auth/select.ts
 @@ -3,7 +3,7 @@ import * as AIError from "../error";
@@ -277,7 +277,7 @@ index 43cfae4..4efa4ca 100644
  	planGate?: PlanGate;
  	enforcePlanRequirement?: boolean;
  	strategy?: CredentialRankingStrategy;
-@@ -311,6 +313,31 @@ export class CredentialSelector {
+@@ -312,6 +314,31 @@ export class CredentialSelector {
  			});
  
  		if (credentials.length === 0) return undefined;
@@ -309,7 +309,7 @@ index 43cfae4..4efa4ca 100644
  		if (credentials.length === 1) return credentials[0];
  
  		const providerKey = providerTypeKey(provider, "api_key");
-@@ -509,8 +536,12 @@ export class CredentialSelector {
+@@ -510,8 +537,12 @@ export class CredentialSelector {
  		credentialIds: readonly number[],
  		selection: OAuthSelection,
  		blockScopes: string | readonly string[] | undefined,
@@ -323,7 +323,7 @@ index 43cfae4..4efa4ca 100644
  		const credentialId = credentialIds[selection.index];
  		if (credentialId === undefined) return null;
  		const initialIndex = this.#credentialIndexById(provider, credentialId, selection.index);
-@@ -529,6 +560,7 @@ export class CredentialSelector {
+@@ -530,6 +561,7 @@ export class CredentialSelector {
  			selection,
  			usage,
  			usageChecked: true,
@@ -331,7 +331,7 @@ index 43cfae4..4efa4ca 100644
  			blockedUntil: this.#deps.blocks.blockedUntil(provider, providerKey, currentIndex, blockScopes),
  		};
  	}
-@@ -688,7 +720,7 @@ export class CredentialSelector {
+@@ -689,7 +721,7 @@ export class CredentialSelector {
  		for (let orderPos = 0; orderPos < usageResults.length; orderPos += 1) {
  			const result = usageResults[orderPos];
  			if (!result) continue;
@@ -340,7 +340,7 @@ index 43cfae4..4efa4ca 100644
  			const currentIndex = this.#currentCredentialIndex(args.provider, args.credentialIds, selection.index);
  			if (currentIndex === -1) continue;
  			const { blockedUntil, primary, secondary } = this.#gateOnUsage(args, result, strategy, nowMs, currentIndex);
-@@ -710,6 +742,7 @@ export class CredentialSelector {
+@@ -711,6 +743,7 @@ export class CredentialSelector {
  				selection,
  				usage,
  				usageChecked,
@@ -348,7 +348,7 @@ index 43cfae4..4efa4ca 100644
  				blocked,
  				blockedUntil,
  				inReserve:
-@@ -788,6 +821,7 @@ export class CredentialSelector {
+@@ -790,6 +823,7 @@ export class CredentialSelector {
  		const rankingContext: CredentialRankingContext = {
  			modelId: options?.modelId,
  			serviceTier: options?.serviceTier,
@@ -356,7 +356,7 @@ index 43cfae4..4efa4ca 100644
  		};
  		const blockScope = strategy?.blockScope?.(rankingContext);
  		// Reads honour every scope that applies; the scalar above is for args that persist.
-@@ -804,21 +838,25 @@ export class CredentialSelector {
+@@ -806,21 +840,25 @@ export class CredentialSelector {
  					this.#deps.blocks.isScopeBlocked(provider, providerKey, index, tier.blockScope),
  				));
  		const accountIds = options?.accountIds?.length ? new Set(options.accountIds) : undefined;
@@ -387,7 +387,7 @@ index 43cfae4..4efa4ca 100644
  		const sessionCredential = this.#deps.affinity.get(provider, sessionId);
  		const sessionPreferredIndex = sessionCredential?.type === "oauth" ? sessionCredential.index : undefined;
  		const sessionPreferredCredential =
-@@ -912,6 +950,10 @@ export class CredentialSelector {
+@@ -914,6 +952,10 @@ export class CredentialSelector {
  							selection,
  							usage,
  							usageChecked: selection.index === sessionPreferredIndex && sessionPreferredUsage !== undefined,
@@ -398,7 +398,7 @@ index 43cfae4..4efa4ca 100644
  							serviceTierOffered:
  								tier && currentIndex !== -1
  									? this.#offersServiceTier(provider, providerKey, selection, usage, tier, currentIndex)
-@@ -1179,12 +1221,17 @@ export class CredentialSelector {
+@@ -1181,12 +1223,17 @@ export class CredentialSelector {
  		}
  
  		const passes = [{ allowBlocked: false, enforcePlanRequirement, enforceAccounts }];
@@ -422,7 +422,7 @@ index 43cfae4..4efa4ca 100644
  		// Blocked candidates rank earliest-unblock first, which would route a
  		// blocked explicit pin to an equally blocked sibling. Once the strict
  		// pass finds no unblocked account, the user's pin goes first.
-@@ -1214,6 +1261,7 @@ export class CredentialSelector {
+@@ -1216,6 +1263,7 @@ export class CredentialSelector {
  					allowBlocked: pass.allowBlocked,
  					prefetchedUsage: candidate.usage,
  					usagePrechecked: candidate.usageChecked,
@@ -430,7 +430,7 @@ index 43cfae4..4efa4ca 100644
  					planGate,
  					enforcePlanRequirement: pass.enforcePlanRequirement,
  					strategy,
-@@ -1333,6 +1381,7 @@ export class CredentialSelector {
+@@ -1335,6 +1383,7 @@ export class CredentialSelector {
  			prefetchedUsage = null,
  			usagePrechecked = false,
  			planGate: providedPlanGate,
@@ -438,7 +438,7 @@ index 43cfae4..4efa4ca 100644
  			enforcePlanRequirement,
  			strategy,
  			rankingContext,
-@@ -1367,9 +1416,12 @@ export class CredentialSelector {
+@@ -1369,9 +1418,12 @@ export class CredentialSelector {
  		const applyPlanFilter = enforcePlanRequirement ?? hasPlanRequirement;
  		let usage: UsageReport | null = null;
  		let usageChecked = false;
@@ -453,7 +453,7 @@ index 43cfae4..4efa4ca 100644
  			(applyPlanFilter && planGate?.(report) !== true) ||
  			(checkUsage &&
  				!allowBlocked &&
-@@ -1384,12 +1436,22 @@ export class CredentialSelector {
+@@ -1386,12 +1438,22 @@ export class CredentialSelector {
  					blockScope,
  					Date.now(),
  				) !== undefined);
@@ -477,7 +477,7 @@ index 43cfae4..4efa4ca 100644
  				usage = await this.#deps.usage.known(provider, selection.credential, options);
  				usageChecked = true;
  			}
-@@ -1425,13 +1487,34 @@ export class CredentialSelector {
+@@ -1427,13 +1489,34 @@ export class CredentialSelector {
  				if (rowId !== undefined) this.#deps.pool.replaceById(provider, rowId, updated);
  			}
  			if ((checkUsage && !allowBlocked) || hasPlanRequirement) {
@@ -514,7 +514,7 @@ index 43cfae4..4efa4ca 100644
  			if (options?.recordAffinity !== false) {
  				this.#deps.affinity.recordSelection(
 diff --git a/packages/ai/src/auth/types.ts b/packages/ai/src/auth/types.ts
-index 4a9bf62..acff4c5 100644
+index 29a32b8..c26e0b7 100644
 --- a/packages/ai/src/auth/types.ts
 +++ b/packages/ai/src/auth/types.ts
 @@ -13,6 +13,7 @@ import type {
@@ -542,7 +542,7 @@ index 4a9bf62..acff4c5 100644
  	/**
  	 * {@link oauthAccountKey}s known to serve `modelId` from discovery.
  	 * Unblocked matches win, then other unblocked plan-eligible accounts, before blocked fallbacks.
-@@ -815,6 +819,7 @@ export type MarkUsageLimitOptions = {
+@@ -817,6 +821,7 @@ export type MarkUsageLimitOptions = {
  	modelScoped?: boolean;
  	baseUrl?: string;
  	modelId?: string;
@@ -550,7 +550,7 @@ index 4a9bf62..acff4c5 100644
  	apiKey?: string;
  	credentialId?: number;
  	signal?: AbortSignal;
-@@ -846,6 +851,7 @@ export const SERVICE_TIER_BLOCK_MS = 30 * 60_000;
+@@ -848,6 +853,7 @@ export const SERVICE_TIER_BLOCK_MS = 30 * 60_000;
  export type RotateCredentialOptions = {
  	error?: unknown;
  	modelId?: string;
@@ -559,7 +559,7 @@ index 4a9bf62..acff4c5 100644
  	baseUrl?: string;
  	apiKey?: string;
 diff --git a/packages/ai/src/usage.ts b/packages/ai/src/usage.ts
-index c4c0684..b9a42b1 100644
+index dd8e573..29f1a4e 100644
 --- a/packages/ai/src/usage.ts
 +++ b/packages/ai/src/usage.ts
 @@ -150,11 +150,26 @@ export interface UsageResetCredits {
@@ -589,7 +589,7 @@ index c4c0684..b9a42b1 100644
  	/** Saved rate-limit resets the account can redeem, when the provider reports them. */
  	resetCredits?: UsageResetCredits;
  	/**
-@@ -491,6 +506,7 @@ export interface CredentialRankingContext {
+@@ -518,6 +533,7 @@ export interface CredentialRankingContext {
  	modelId?: string;
  	/** Service tier the request will ask for, when selection should prefer accounts that offer it. */
  	serviceTier?: ServiceTier;
@@ -1250,10 +1250,10 @@ index 7a605e4..19bb679 100644
  	deferRetryFallbackValidation?: boolean;
  	/**
 diff --git a/packages/coding-agent/src/session/agent-session.ts b/packages/coding-agent/src/session/agent-session.ts
-index f250c17..6d0e22a 100644
+index 5c1d5c3..d0c11d8 100644
 --- a/packages/coding-agent/src/session/agent-session.ts
 +++ b/packages/coding-agent/src/session/agent-session.ts
-@@ -3144,6 +3144,7 @@ export class AgentSession implements SettingsScope, AgentViewSession {
+@@ -3152,6 +3152,7 @@ export class AgentSession implements SettingsScope, AgentViewSession {
  		this.#fallbackChainValidationDeferred = config.deferRetryFallbackValidation === true;
  		this.#recovery = new TurnRecovery(recoveryHost, {
  			initialRetryFallback: config.initialRetryFallback,
@@ -1261,7 +1261,7 @@ index f250c17..6d0e22a 100644
  			deferFallbackChainValidation: this.#fallbackChainValidationDeferred,
  			unexpectedStopJudgeTimeoutMs: config.unexpectedStopJudgeTimeoutMs,
  		});
-@@ -9373,6 +9374,10 @@ export class AgentSession implements SettingsScope, AgentViewSession {
+@@ -9401,6 +9402,10 @@ export class AgentSession implements SettingsScope, AgentViewSession {
  		return allowed;
  	}
  
@@ -1272,7 +1272,7 @@ index f250c17..6d0e22a 100644
  	async #runUsageAwarePreflight(signal?: AbortSignal): Promise<boolean> {
  		if (signal?.aborted) return false;
  		const generation = this.#promptGeneration;
-@@ -12285,7 +12290,9 @@ export class AgentSession implements SettingsScope, AgentViewSession {
+@@ -12312,7 +12317,9 @@ export class AgentSession implements SettingsScope, AgentViewSession {
  			}
  
  			// Validate API key; a provider without one walks the retry fallback chain first.
@@ -1323,7 +1323,7 @@ index 74f8a0b..6115059 100644
  	entry: string,
  	current: RetryFallbackSelector | undefined,
 diff --git a/packages/coding-agent/src/session/settings.ts b/packages/coding-agent/src/session/settings.ts
-index 6a1d154..9074f16 100644
+index 96266fc..25589ef 100644
 --- a/packages/coding-agent/src/session/settings.ts
 +++ b/packages/coding-agent/src/session/settings.ts
 @@ -1029,6 +1029,12 @@ export const cfgRetryUsageReservePolicy = register({
@@ -1340,7 +1340,7 @@ index 6a1d154..9074f16 100644
  	id: "retry.fallbackChains",
  	type: "record",
 diff --git a/packages/coding-agent/src/session/turn-recovery.ts b/packages/coding-agent/src/session/turn-recovery.ts
-index 4703fa8..1e4978e 100644
+index fbcb91d..617a42d 100644
 --- a/packages/coding-agent/src/session/turn-recovery.ts
 +++ b/packages/coding-agent/src/session/turn-recovery.ts
 @@ -16,6 +16,7 @@ import type {
@@ -1769,7 +1769,7 @@ index 4703fa8..1e4978e 100644
 +						billingIntent: this.requestBillingIntent,
  						signal: rotateAbortController.signal,
  						waitForSibling: rotationsRemaining > 0,
- 					},
+ 						credentialId: message.credentialId,
 diff --git a/packages/coding-agent/src/session/usage-aware-routing.ts b/packages/coding-agent/src/session/usage-aware-routing.ts
 new file mode 100644
 index 0000000..f28f069
