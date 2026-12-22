@@ -32,10 +32,14 @@ export interface SttController {
 export interface SttControllerModule {
 	STTController: new (dependencies: { settings: OmpSettingsInstance; registry: ModelRegistry }) => SttController;
 }
-/** The frames omp's RPC mode sends for a capture (src/modes/rpc/rpc-types.ts `RpcDictationFrame`), exactly one `dictation_end` last. */
+/**
+ * The frames omp's RPC mode sends for a capture (src/modes/rpc/rpc-types.ts `RpcDictationFrame`), exactly one
+ * `dictation_end` last. omp 19.8.7 and later also send `dictation_levels`, up to 10 times per second while recording.
+ */
 export type DictationFrame =
 	| { type: "dictation_state"; captureId: string; state: "starting" | "recording" | "transcribing" }
 	| { type: "dictation_transcript"; captureId: string; text: string }
+	| { type: "dictation_levels"; captureId: string; level: number }
 	| { type: "dictation_end"; captureId: string; text: string; error?: string };
 export interface RpcDictationModule {
 	/**
