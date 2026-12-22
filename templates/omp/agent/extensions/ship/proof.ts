@@ -136,14 +136,25 @@ const UTF8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
  * content it does not read, or when a file cannot be read.
  */
 export async function contentFingerprint(dir: string): Promise<string | undefined> {
+	return (await checkoutContent(dir))?.fingerprint;
+}
+
+/** `contentFingerprint` with what it hashed: each file's kind and hash by its path from `dir`, so two contents name the files that differ. */
+export interface CheckoutContent {
+	fingerprint: string;
+	files: ReadonlyMap<string, string>;
+}
+
+/** The content of `dir`'s checkout, or `undefined` where `contentFingerprint` gives none. */
+export async function checkoutContent(dir: string): Promise<CheckoutContent | undefined> {
 	try {
-		return await fingerprintOf(dir);
+		return await readContent(dir);
 	} catch {
 		return undefined;
 	}
 }
 
-async function fingerprintOf(dir: string): Promise<string | undefined> {
+async function readContent(dir: string): Promise<CheckoutContent | undefined> {
 	// git prints paths relative to the physical directory, so a `dir` reached through a link resolves them from its real path.
 	const root = realpathSync(dir);
 	const proc = Bun.spawn(["git", "-C", root, "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", ":/"], { stdout: "pipe", stderr: "ignore", stdin: "ignore" });
@@ -159,6 +170,7 @@ async function fingerprintOf(dir: string): Promise<string | undefined> {
 	// Each part ends in a NUL, which no path holds, and each hash has a fixed length, so two different checkouts never feed the same bytes.
 	fingerprint.update(`${dir}\0`);
 	const paths = new Set(listed.split("\0").filter(Boolean));
+	const files = new Map<string, string>();
 	for (const path of [...paths].sort()) {
 		const full = resolve(root, path);
 		const stat = lstatSync(full, { throwIfNoEntry: false });
@@ -186,7 +198,9 @@ async function fingerprintOf(dir: string): Promise<string | undefined> {
 		} else {
 			return undefined;
 		}
-		fingerprint.update(`${kind}\0${path}\0${new Bun.CryptoHasher("sha1").update(content).digest("hex")}\0`);
+		const hash = new Bun.CryptoHasher("sha1").update(content).digest("hex");
+		files.set(path, `${kind} ${hash}`);
+		fingerprint.update(`${kind}\0${path}\0${hash}\0`);
 	}
-	return fingerprint.digest("hex");
+	return { fingerprint: fingerprint.digest("hex"), files };
 }

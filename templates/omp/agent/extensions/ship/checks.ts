@@ -140,6 +140,11 @@ function wrappedCommands(words: string[]): string[][] {
 	return [w];
 }
 
+/** The command of `words`, or the one they wrap, that starts with the words of `want`, so `heavy.py bun run lint --fix` runs `bun run lint`; `undefined` when none does. */
+export function commandRun(words: string[], want: string[]): string[] | undefined {
+	return wrappedCommands(program(words).words).find(w => want.length > 0 && want.every((word, i) => w[i] === word));
+}
+
 /** Whether a command's `words` run a test, typecheck, or lint: one `declared` by the repository, a package `test` script or one named like a check, or a checker such as `tsc`; wrappers such as `heavy.py` and prefixes like `time` are looked through. */
 export function isCheckCommand(words: string[], declared: string[][]): boolean {
 	return wrappedCommands(words).some(w => runsCheck(w, declared));
@@ -189,7 +194,7 @@ function heavyScript(args: string[]): string | undefined {
 }
 
 /** The files an edit-tool call names: its `path`, or the file headers of an `edit` patch (`@@:open <path>` or `[<path>#<hash>]`). */
-function editedPaths(input: Record<string, unknown>): string[] {
+export function editedPaths(input: Record<string, unknown>): string[] {
 	if (typeof input.path === "string") return [input.path];
 	if (typeof input.input !== "string") return [];
 	return [...input.input.matchAll(/^(?:@@:open (.+?)|\[([^\]#\n]+)#\w+\])\s*$/gm)].map(match => (match[1] ?? match[2]).trim());
@@ -357,6 +362,11 @@ function commandEntries(json: string | undefined): [string, unknown][] {
 	return map && typeof map === "object" && !Array.isArray(map) ? Object.entries(map) : [];
 }
 
+/** The check `words` runs, without the queue wrapper in front of it, so it reads as a person would type it. */
+export function unwrappedCheck(words: string[]): string[] {
+	return wrappedCommands(words).find(command => isCheckCommand(command, [])) ?? words;
+}
+
 /** The file where a repository declares, by path glob, the checks a finished change must show for the files it touches. */
 export const TARGETED_CHECKS = ".omp/targeted-checks.json";
 
@@ -408,7 +418,7 @@ const OWN_EXIT = "A command counts only when its own exit code decides the line'
  * line in a commit message, or inside a later parenthesized group, such as `&& (a & b & wait)`, whose own exit code is one command's, is none,
  * unless a comment, a backslash, or a heredoc follows, where a quote or parenthesis may open nothing.
  */
-function decidesExit(line: string, end: number): boolean {
+export function decidesExit(line: string, end: number): boolean {
 	const pipefail = /\bpipefail\b/.test(line);
 	const errexit = /\bset\s+(?:-[a-zA-Z]*e|-o\s+errexit\b)/.test(line);
 	let rest = line.slice(end);
@@ -456,7 +466,7 @@ export function missingTargeted(runs: ToolRun[], targeted: string[], fingerprint
 			const line = passedCommand(run);
 			if (mayChangeFiles(run)) {
 				changed = true;
-			} else if (line !== undefined && parse(line).some(({ words, end }) => wrappedCommands(program(words).words).some(w => want.every((word, i) => w[i] === word)) && decidesExit(line, end))) {
+			} else if (line !== undefined && parse(line).some(({ words, end }) => commandRun(words, want) !== undefined && decidesExit(line, end))) {
 				pass = run;
 				changed = false;
 			} else if (mayWriteUnseen(run, declared)) {
@@ -597,7 +607,7 @@ export function fingerprintDir(input: Record<string, unknown>, declared: string[
 }
 
 /** The root of the git checkout holding `dir`, the nearest directory with a `.git`, or `undefined` outside any. */
-function gitRoot(dir: string): string | undefined {
+export function gitRoot(dir: string): string | undefined {
 	for (let d = dir; ; d = dirname(d)) {
 		if (existsSync(join(d, ".git"))) return d;
 		if (dirname(d) === d) return undefined;
