@@ -377,10 +377,15 @@ describe("SessionFactsIndex", () => {
 
 		expect(await index.refresh([{ path: session, cwd: dir, modifiedAt: 1 }])).toBe(true);
 		expect(index.factsOf(session).pullRequests).toEqual([
-			{ owner: "acme", repo: "api", number: 5, link: "worked" },
-			{ owner: "acme", repo: "webapp", number: 12, link: "worked" },
-			{ owner: "Acme", repo: "WebApp", number: 13, link: "worked" },
+			{ owner: "acme", repo: "api", number: 5, link: "worked", named: true },
+			{ owner: "acme", repo: "webapp", number: 12, link: "worked", named: true },
+			{ owner: "Acme", repo: "WebApp", number: 13, link: "worked", named: true },
 		]);
+
+		// A call that works on one of them makes it the session's work, no longer only a name.
+		appendFileSync(session, `${bashCall("e", "gh pr edit 5 -R acme/api --title Fix")}\n`);
+		expect(await index.refresh([{ path: session, cwd: dir, modifiedAt: 2 }])).toBe(true);
+		expect(index.factsOf(session).pullRequests[0]).toEqual({ owner: "acme", repo: "api", number: 5, link: "worked" });
 	});
 
 	test("asks for the repository only of sessions that name a bare number, and links pushes once the pull request list names their PR", async () => {

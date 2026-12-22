@@ -52,7 +52,7 @@ export function resolveLinks(refs: Iterable<PullRequestRef>, repo: Repo | null, 
 		else if (pr.link === "submitted") known.link = "submitted";
 	}
 	const all = [...linked];
-	return [...all.filter(([key]) => worked.has(key)), ...all.filter(([key]) => !worked.has(key))].map(([, pr]) => pr);
+	return [...all.filter(([key]) => worked.has(key)).map(([, pr]) => pr), ...all.filter(([key]) => !worked.has(key)).map(([, pr]) => ({ ...pr, named: true as const }))];
 }
 
 /**
@@ -337,7 +337,7 @@ export class SessionFactsIndex {
 		});
 		const pullRequests = resolveLinks(repo && linking ? [...refs, { kind: "branch", ...repo, branch: linking, link: "worked" }] : refs, repo, this.#heads);
 		const before = session.pullRequests;
-		const same = pullRequests.length === before.length && pullRequests.every((pr, i) => prKey(pr) === prKey(before[i]!) && pr.link === before[i]!.link);
+		const same = pullRequests.length === before.length && pullRequests.every((pr, i) => prKey(pr) === prKey(before[i]!) && pr.link === before[i]!.link && pr.named === before[i]!.named);
 		if (!same) session.pullRequests = pullRequests;
 		return branchChanged || !same;
 	}

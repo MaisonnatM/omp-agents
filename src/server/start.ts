@@ -237,7 +237,8 @@ export function createStarter(env: StartEnv): OwnedStarter {
 							resuming.add(held);
 						}
 						path = copy?.path ?? asked;
-						const pr = env.factsFor(sessionId).pullRequests[0];
+						// A pull request its prompts only name, such as one another session's message quotes, is not its task.
+						const pr = env.factsFor(sessionId).pullRequests.find(linked => !linked.named);
 						identity = sessions.savedTask(sessionId) ?? (pr ? pullRequestTask(pr) : null);
 						// Ending the session removed the worktree it worked in, which its own directory or its agent's commands name.
 						await env.restoreWorktree(held === null ? [sessionId] : [held, sessionId]);

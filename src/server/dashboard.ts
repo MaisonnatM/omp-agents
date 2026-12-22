@@ -325,7 +325,7 @@ export class Dashboard {
 					if (placed) broadcasts.pushAll();
 				});
 			},
-			onRosterChange: () => this.#waits.check(),
+			onRosterChange: () => void (this.#waits.check(), this.#resumes.check()),
 			onListPush: kind => void (kind === "projects" && (this.#pilots.changed(), notices.check(PROJECT_DONE_KINDS))),
 			saveRunning: () => interrupted.setRunning(sessions.startedHere()),
 		}));
