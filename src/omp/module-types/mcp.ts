@@ -46,6 +46,8 @@ export type McpContent = { type: "text"; text: string } | { type: "image" | "aud
 /** Subset of omp's `MCPToolCallResult` (src/mcp/types.ts): the parts the tool answered, text among them, and whether it failed. */
 export interface McpToolCallResult {
 	content: McpContent[];
+	/** The answer as JSON, from a tool that declares its output's shape. */
+	structuredContent?: unknown;
 	isError?: boolean;
 }
 export interface McpClientModule {
