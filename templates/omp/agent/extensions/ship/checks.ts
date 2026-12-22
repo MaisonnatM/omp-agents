@@ -51,7 +51,7 @@ export interface ToolRun extends Partial<Proof> {
 	name: string;
 	input: Record<string, unknown>;
 	ok: boolean;
-	/** For a check: it ran beside another tool call, so ship kept no proof for it. */
+	/** For a check: it ran beside a tool call other than `read` or `wait`, so ship kept no proof for it. */
 	beside?: true;
 }
 
@@ -65,19 +65,24 @@ interface BranchMessage {
 }
 
 /**
- * The tool calls in `entries`, a session branch, in the order their results arrived, then each call of `live`, by tool call id, that the branch
- * does not hold yet, each with the proof `proofs` holds for its id. On Cursor, omp appends a turn's tool calls and results to the session only
- * once the turn ends, and a turn there runs the whole prompt, so only `live`, the calls this session saw finish, holds them meanwhile.
+ * The tool calls in `entries`, a session branch, and those of `live`, by tool call id, that the branch does not hold, in the order they
+ * finished, each with the proof `proofs` holds for its id. `live` holds the calls this session saw finish, in that order; a branch call it lacks,
+ * such as one from before a resume, keeps its place after the branch calls before it. The branch never holds a call an eval cell made, and on
+ * Cursor omp appends a turn's calls to it only once the turn ends, and a turn there runs the whole prompt.
  */
 export function toolRuns(entries: readonly { type: string; message?: BranchMessage }[], proofs?: ReadonlyMap<string, Proof>, live?: ReadonlyMap<string, ToolRun>, beside?: ReadonlySet<string>): ToolRun[] {
 	const inputs = new Map<string, Record<string, unknown>>();
-	const runs: ToolRun[] = [];
+	const runs: { at: number; run: ToolRun }[] = [];
 	const held = new Set<string>();
-	const proven = (id: string, run: ToolRun) => {
+	const finished = new Map<string, number>();
+	for (const id of live?.keys() ?? []) finished.set(id, finished.size);
+	const proven = (id: string, at: number, run: ToolRun) => {
 		const proof = proofs?.get(id);
 		const marked = beside?.has(id) ? { ...run, beside: true as const } : run;
-		runs.push(proof === undefined ? marked : { ...marked, ...proof });
+		runs.push({ at, run: proof === undefined ? marked : { ...marked, ...proof } });
 	};
+	// The latest finish among the branch calls read so far, which a call `live` lacks takes as its own.
+	let latest = -1;
 	for (const { type, message } of entries) {
 		if (type !== "message" || !message) continue;
 		if (message.role === "assistant" && Array.isArray(message.content)) {
@@ -87,11 +92,13 @@ export function toolRuns(entries: readonly { type: string; message?: BranchMessa
 		} else if (message.role === "toolResult" && message.toolName) {
 			const id = message.toolCallId ?? "";
 			if (id) held.add(id);
-			proven(id, { name: message.toolName, input: inputs.get(id) ?? {}, ok: message.isError !== true });
+			const at = finished.get(id) ?? latest;
+			latest = Math.max(latest, at);
+			proven(id, at, { name: message.toolName, input: inputs.get(id) ?? {}, ok: message.isError !== true });
 		}
 	}
-	for (const [id, run] of live ?? []) if (!held.has(id)) proven(id, run);
-	return runs;
+	for (const [id, run] of live ?? []) if (!held.has(id)) proven(id, finished.get(id)!, run);
+	return runs.sort((a, b) => a.at - b.at).map(({ run }) => run);
 }
 
 /** The single commands a repository's `.omp/land.json` lists as checks, each as its words; a shell line that runs several commands is left out. */
@@ -311,7 +318,7 @@ export const commandLine = (command: string) => command.split("\n")[0].slice(0, 
  * Why `stage` may not be recorded yet, or `undefined` when it may: a stage that claims the change works needs a bash check, such as the
  * tests or the typecheck, that exited 0 in this session. One with a recorded fingerprint counts while it is `fingerprint`, its checkout's
  * content now, whatever ran after it, so a bash or eval command or a subagent that changed the checkout voids it and an edit put back keeps it;
- * one without, such as a check run beside another call, counts only when no call after it may have changed files, a bash call that
+ * one without, such as a check run beside an edit, counts only when no call after it may have changed files, a bash call that
  * `mayWriteUnseen` included, since nothing shows what such a call wrote; a run of `formats`, the format checks `.omp/ci-local.json` maps, writes none.
  */
 export function verificationRefusal(stage: Stage, runs: ToolRun[], declared: string[][], fingerprint?: string, targeted: string[] = [], formats: string[] = []): string | undefined {

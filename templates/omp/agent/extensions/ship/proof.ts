@@ -72,26 +72,29 @@ export class CheckBatches {
 	}
 }
 
+/** Tools that change no file, so a check beside only their calls still ran alone. */
+const HARMLESS: Record<string, true> = { read: true, wait: true };
+
 /** The session's tool calls as they run, for `ship_stage` to weigh its checks: the calls it saw finish, the checks beside each, and each check's proof. */
 export class ProofTracker {
-	/** The tool calls this session saw finish, by tool call id, until the session's branch holds them. */
+	/** The tool calls this session saw finish, by tool call id, in the order they finished; those the branch holds stay, since they place the ones it never holds, such as an eval cell's. */
 	readonly live = new Map<string, ToolRun>();
 	/** Each passing check's proof, by tool call id, kept when its checkout read the same at the check's start and end, so a later change to that checkout voids it, and one put back leaves it standing. */
 	readonly proofs = new Map<string, Proof>();
 	/** The check commands called beside each tool call, so a `ship_stage` call sees the checks whose results it cannot have read. */
 	readonly batches = new CheckBatches();
-	/** The checks that ran beside another tool call, by tool call id, which keep no proof however their checkout reads. */
+	/** The checks that ran beside a tool call not in `HARMLESS`, by tool call id, which keep no proof however their checkout reads. */
 	readonly beside = new Set<string>();
-	/** The tool calls that ran alone: one beside a check may change files and put them back before the check ends. */
+	/** The tool calls that ran alone, those in `HARMLESS` aside: one beside a check may change files and put them back before the check ends. */
 	#solo = new SoloCalls();
 	/** The tool calls that run a check, by tool call id, until their result arrives. */
 	#checks = new Set<string>();
 	/** The checkout each check started on and its fingerprint then, by tool call id, until its result arrives. */
 	#starts = new Map<string, Proof>();
 
-	/** Records the call `id`, and for a check, `check`, its line, and `dir`, the checkout to fingerprint, if ship can name it. */
-	async called(id: string, check?: string, dir?: string): Promise<void> {
-		this.#solo.called(id);
+	/** Records the call `id` of `tool`, and for a check, `check`, its line, and `dir`, the checkout to fingerprint, if ship can name it. */
+	async called(id: string, check?: string, dir?: string, tool = "bash"): Promise<void> {
+		if (!HARMLESS[tool]) this.#solo.called(id);
 		this.batches.called(id, check);
 		if (check !== undefined) this.#checks.add(id);
 		const fingerprint = dir && (await contentFingerprint(dir));

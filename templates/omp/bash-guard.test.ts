@@ -399,13 +399,66 @@ describe("script edits", () => {
 			"cd app && perl -pi -e 's/a/b/' src/x.ts",
 			`python3 -c "from pathlib import Path; p=Path('x.ts'); p.write_text(p.read_text().replace('a','b'))"`,
 		]) {
-			expect(checkBash(line, "/tmp")?.reason, line).toContain("`edit` tool");
+			expect(checkBash(line, "/repo")?.reason, line).toContain("`edit` tool");
 		}
-		expect(checkBash("sed -i '' 's/a/b/' /tmp/x.ts src/y.ts", "/tmp")?.reason).toContain("`edit` tool");
+		expect(checkBash("sed -i '' 's/a/b/' /tmp/x.ts src/y.ts", "/repo")?.reason).toContain("`edit` tool");
+	});
+
+	const python = (body: string, before = "cd /tmp/copy && ") => `${before}python3 - <<'E'\n${body}\nE`;
+	const rewrite = "p='src/a.ts';t=open(p).read()\nopen(p,'w').write(t.replace('a','b'))";
+
+	test("lets a script rewrite one file of a copy in a scratch directory, named from there or in full", () => {
+		for (const line of [
+			"cd /tmp/copy && sed -i '' 's/a/b/' src/a.ts",
+			"cd /repo && cd /tmp/copy && perl -pi -e 's/a;b/c/' ../other/a.ts && bun a.ts",
+			python(rewrite),
+			python(rewrite.replace("src/a.ts", "/tmp/copy/a.ts"), ""),
+			python("from pathlib import Path\np = Path('a.ts')\np.write_text(p.read_text().replace('f(x)', \"g('x')\"))  # it's one"),
+			python("s = open('a.md').read()\nwith open('a.md', 'w', encoding='utf-8') as f:\n    f.write(re.sub('x', 'y', s))"),
+		]) {
+			expect(checkBash(line, "/repo"), line).toBeUndefined();
+		}
+		expect(checkBash("sed -i '' 's/a/b/' src/a.ts", "/tmp/copy")).toBeUndefined();
+	});
+
+	test("blocks a script whose file leaves the scratch directory, or whose directory or path it cannot read", () => {
+		for (const line of [
+			"sed -i '' 's/a/b/' /tmp/../repo/a.ts",
+			"cd /tmp/../repo && sed -i '' 's/a/b/' a.ts",
+			"cd /tmp/copy && sed -i '' 's/a/b/' ../../repo/a.ts",
+			"cd $COPY && sed -i '' 's/a/b/' a.ts",
+			"sed -i '' 's/a/b/' /tmp/$COPY/a.ts",
+			"cd /tmp/copy; sed -i '' 's/a/b/' a.ts",
+			"cd /repo || cd /tmp/copy && sed -i '' 's/a/b/' a.ts",
+			"(cd /tmp/copy && ls) && sed -i '' 's/a/b/' a.ts",
+			python(rewrite, "cd /repo && "),
+			python(rewrite, "cd /tmp/copy; "),
+			python(rewrite, "cd /tmp/copy\n"),
+			python(rewrite, "cd $COPY && "),
+			python(rewrite, "(cd /tmp/copy && ls) && "),
+			python(rewrite.replace("src/a.ts", "../../repo/a.ts")),
+			python(rewrite.replace("src/a.ts", "/repo/a.ts")),
+			python(rewrite.replace("p='src/a.ts'", "p=sys.argv[1]")),
+			python(rewrite.replace("p='src/a.ts'", "p='src/a.ts';p='/repo/a.ts'")),
+			python(rewrite.replace("p='src/a.ts'", "p=f'{root}/a.ts'")),
+			python(rewrite.replace("p='src/a.ts'", "p='/re' 'po/a.ts'")),
+			python(`${rewrite}\nopen('/repo/b.ts','w').write(t)`),
+			python(`${rewrite}\nopen(root+'/b.ts','w').write(t)`),
+			python(`${rewrite}\nopen('/repo/b.ts',mode='w').write(t)`),
+			python(`${rewrite}\nPath('/repo/b.ts').open('w').write(t)`),
+			python(`${rewrite}\nPath('b.ts').replace('/repo/b.ts')`),
+			python(`${rewrite}\nshutil.copy(p, '/repo/b.ts')`),
+			python(`os.chdir('/repo')\n${rewrite}`),
+			`${python(rewrite)}\ncd /repo && ${python(rewrite, "")}`,
+			python(rewrite).replace("'E'", "E").replace("src/a.ts", "$ROOT/a.ts"),
+		]) {
+			expect(checkBash(line, "/repo")?.reason, line).toContain("`edit` tool");
+		}
 	});
 
 	test("names the file and quotes the lines the script selects", () => {
-		const repo = mkdtempSync(join(tmpdir(), "guard-sed-"));
+		// Outside the temporary directory, whose files a script may rewrite.
+		const repo = mkdtempSync(join(homedir(), ".guard-sed-"));
 		try {
 			mkdirSync(join(repo, "src"));
 			writeFileSync(join(repo, "src/x.ts"), ["const a = 1;", "const old = foo(a);", "return old;", "OLD();"].join("\n"));
@@ -446,8 +499,8 @@ describe("script edits", () => {
 	});
 
 	test("blocks a loop that edits one literal file", () => {
-		expect(checkBash(`for f in src/a.ts; do sed -i '' 's/a/b/' "$f"; done`, "/tmp")?.reason).toContain(`\`${resolve("/tmp", "src/a.ts")}\``);
-		expect(checkBash(`for f in /tmp/a.ts src/b.ts; do sed -i '' 's/a/b/' "$f"; done`, "/tmp")?.reason).toContain("`edit` tool");
+		expect(checkBash(`for f in src/a.ts; do sed -i '' 's/a/b/' "$f"; done`, "/repo")?.reason).toContain(`\`${resolve("/repo", "src/a.ts")}\``);
+		expect(checkBash(`for f in /tmp/a.ts src/b.ts; do sed -i '' 's/a/b/' "$f"; done`, "/repo")?.reason).toContain("`edit` tool");
 	});
 
 	test("the eval tool", () => {
