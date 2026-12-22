@@ -4,6 +4,7 @@ Each update to omp-agents adds a few lines here, newest first, in everyday words
 The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-12-22
+- Behind the scenes: dictation is ready for the next omp version, which also reports how loud the microphone is; those reports will no longer be mistaken for the end of your recording.
 - Behind the scenes: agents are reminded again to wait for a shared slot before a build or a test suite; the reminder had moved to a guide they did not open, so parallel sessions could overload the computer.
 - Behind the scenes: an agent that ends its reply without a valid check of the code it changed can now be sent back to run that exact check, at most three times, without committing or publishing anything you did not ask for. This is switched off until a trial shows it never calls failing work verified.
 - The Linear tab now reads issues through Linear's current tools, so it keeps working if Linear switches off the old ones.

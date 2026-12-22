@@ -67,6 +67,22 @@ describe("startDictation", () => {
 		expect(events.at(-1)?.kind).toBe("end");
 	});
 
+	test("a microphone level mid-recording does not end the capture, whose transcript and end still arrive", async () => {
+		const { events } = await capture();
+		bridge.output({ type: "dictation_state", captureId: "c1", state: "recording" });
+		bridge.output({ type: "dictation_levels", captureId: "c1", level: 0.4 });
+		expect(ends(events)).toEqual([]);
+		expect(closed).toBe(0);
+		bridge.output({ type: "dictation_transcript", captureId: "c1", text: "hello" });
+		bridge.output({ type: "dictation_end", captureId: "c1", text: "hello there" });
+		expect(events.slice(-3)).toEqual([
+			{ kind: "state", state: "recording" },
+			{ kind: "preview", text: "hello" },
+			{ kind: "end", text: "hello there", error: null },
+		]);
+		expect(closed).toBe(1);
+	});
+
 	test("a bridge whose start fails without an end frame ends the capture with its error", async () => {
 		bridge.starts = () => Promise.reject(new Error("No microphone"));
 		const { events } = await capture();

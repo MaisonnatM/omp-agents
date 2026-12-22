@@ -84,7 +84,8 @@ export function startDictation(cwd: string, captureId: string, emit: (event: Dic
 					if (capture.phase === "ended") return;
 					if (frame.type === "dictation_state") emit({ kind: "state", state: frame.state });
 					else if (frame.type === "dictation_transcript") emit({ kind: "preview", text: frame.text });
-					else end(frame.text, frame.error ?? null);
+					// Any other frame, such as a microphone level or one a later omp adds, says nothing about the end.
+					else if (frame.type === "dictation_end") end(frame.text, frame.error ?? null);
 				},
 				() => new sttController.STTController({ settings, registry }),
 			);
