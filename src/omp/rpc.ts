@@ -7,6 +7,8 @@ import { errorText, isObject } from "../json";
 import { attachKeeper, type KeeperLink, listKeepers, startKeeper } from "../keeper-link";
 import type { KeeperMeta } from "../keeper-wire";
 import { keepersDir } from "../paths";
+import type { SessionLoop } from "../shared/session-controls";
+import type { PromptImage, WithdrawnMessage } from "../shared/sessions";
 import type { Frame } from "./collab";
 import { childEnv } from "../proc";
 import { ompCommand } from "./install";
@@ -38,6 +40,21 @@ export interface RpcGoalState {
 	goal: RpcGoal;
 }
 
+/** omp's `RpcLoopState` (src/modes/rpc/rpc-loop.ts) as the dashboard shows it; `null` when loop mode is off or the state is not one this app knows. */
+export function parseRpcLoop(value: unknown): SessionLoop | null {
+	if (!isObject(value)) return null;
+	const { state, limit, condition } = value;
+	if (state !== "waiting" && state !== "running" && state !== "paused") return null;
+	return { state, limit: parseLoopLimit(limit), condition: isObject(condition) && typeof condition.command === "string" && typeof condition.until === "boolean" ? { command: condition.command, until: condition.until } : null };
+}
+
+function parseLoopLimit(limit: unknown): SessionLoop["limit"] {
+	if (!isObject(limit)) return null;
+	if (limit.kind === "iterations" && typeof limit.initial === "number" && typeof limit.remaining === "number") return { kind: "repeats", done: limit.initial - limit.remaining, total: limit.initial };
+	if (limit.kind === "duration" && typeof limit.deadlineMs === "number") return { kind: "time", deadline: limit.deadlineMs };
+	return null;
+}
+
 /** Subset of omp's `Model` (pi-ai src/types.ts) this app reads. */
 export interface RpcModel extends ServiceTierModel {
 	id: string;
@@ -62,6 +79,8 @@ export interface RpcState {
 	fastModeActive: boolean;
 	autoCompactionEnabled: boolean;
 	goal: RpcGoalState | null;
+	/** omp's `RpcLoopState`, read with {@link parseRpcLoop}; missing from an omp before 19.8.9 that still runs under its keeper. */
+	loop?: unknown;
 	/** Whether a turn runs. */
 	isStreaming: boolean;
 	/** Whether omp compacts the context, which a turn's own maintenance does before it goes on. */
@@ -91,6 +110,12 @@ export interface RpcRestoredMessage {
 	text: string;
 	images?: RpcImage[];
 }
+
+/** A message taken back from omp's queue, holding only the image fields the composer restores. */
+export function withdrawn({ text, images = [] }: { text: string; images?: readonly PromptImage[] }): WithdrawnMessage {
+	return { text, images: images.map(({ data, mimeType }) => ({ data, mimeType })) };
+}
+
 /** Subset of omp's `RpcPromptResultFrame` (src/modes/rpc/rpc-types.ts) this app reads. */
 export interface RpcPromptResult {
 	id?: string;
@@ -137,6 +162,8 @@ export interface RpcClient {
 	branch(entryId: string): Promise<{ text: string; cancelled: boolean }>;
 	newSession(options?: { parentSession?: string }): Promise<{ cancelled: boolean }>;
 	onSessionEvent(listener: (event: Frame) => void): () => void;
+	/** Loop mode's new state on every change, `null` once it ended; {@link parseRpcLoop} reads it. */
+	onLoopUpdated(listener: (loop: unknown) => void): () => void;
 	/** Payloads are the `task:subagent:lifecycle` / `task:subagent:progress` bus payloads. */
 	onSubagentLifecycle(listener: (payload: unknown) => void): () => void;
 	onSubagentProgress(listener: (payload: unknown) => void): () => void;

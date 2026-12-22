@@ -49,7 +49,7 @@ export function SessionGoalControl({ instanceId, slot, onChange, onEdit }: {
 		<Popover open={open} onOpenChange={setOpen}>
 			<PopoverTrigger
 				render={
-					<button {...activityControl("header.goal")} type="button" aria-label={`Goal ${STATUS[status]}: ${goal.objective}`} className="min-w-0 max-w-64 shrink rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring">
+					<button {...activityControl("header.goal")} type="button" aria-label={`Goal ${STATUS[status]}: ${goal.objective}`} className="flex min-w-0 max-w-64 shrink items-center rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring">
 						<Badge variant="dot" size="compact" color={status === "active" ? "green" : status === "budget-limited" ? "amber" : "gray"} className="min-w-0 max-w-full hover:bg-accent [&>span:last-child]:min-w-0">
 							<span className="flex min-w-0 items-center gap-1">
 								{status === "complete" && <IconCheckmark1 className="size-3" />}

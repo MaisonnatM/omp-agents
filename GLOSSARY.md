@@ -22,6 +22,10 @@ An objective omp tracks for one session, with running, paused, budget-reached, a
 By default a dashboard goal advances with your prompts; automatic continuation is an explicit omp setting.
 _Avoid_: Task (the agent's todo item), mission
 
+**Loop**:
+omp's `/loop` mode, which sends one prompt again after each turn: it waits for the prompt to repeat, runs, or is paused, with an optional limit of repeats or time and an optional command checked before each repeat.
+_Avoid_: Iteration, **Harness loop** (a built-in routine)
+
 **Advisor**:
 The passive reviewer or reviewers configured by omp's advisor model role or WATCHDOG roster, enabled per session.
 _Avoid_: Subagent, critic

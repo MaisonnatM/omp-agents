@@ -243,6 +243,7 @@ export const rpc = await load<RpcClientModule>(join(srcDir, "modes", "rpc", "rpc
 	"RpcClient.prototype.bash": "function",
 	"RpcClient.prototype.setFastMode": "function",
 	"RpcClient.prototype.goal": "function",
+	"RpcClient.prototype.onLoopUpdated": "function",
 	"RpcClient.prototype.setAutoCompaction": "function",
 	"RpcClient.prototype.onPromptResult": "function",
 	"RpcClient.prototype.resume": "function",

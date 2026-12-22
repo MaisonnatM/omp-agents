@@ -12,6 +12,8 @@ interface HeaderProps {
 	/** Controls right after the title, such as the switch to a session's trajectory, shown while the pointer is over the title or one of them has focus, and always on a touch screen. */
 	trailing?: ReactNode;
 	children?: ReactNode;
+	/** In a narrow header the title keeps 10rem instead of 16, so one more badge fits beside it. */
+	tight?: boolean;
 	/** At the header's end, as the top-right pane puts the right sidebar's toggle. */
 	end?: ReactNode;
 }
@@ -25,12 +27,12 @@ export const HeaderTitleShown = createContext(true);
  * they wrap to a right-aligned row of their own under it, as on a phone.
  * The trailing controls take no width until they show, so a title shares its row with them only while they do.
  */
-export function Header({ title, meta, status, alert = false, leading, trailing, children, end }: HeaderProps) {
+export function Header({ title, meta, status, alert = false, leading, trailing, children, tight = false, end }: HeaderProps) {
 	const titleShown = useContext(HeaderTitleShown);
 	return (
 		<header className="@container/header shrink-0 border-b border-border">
 			<div className="flex min-h-(--page-header-height) flex-wrap items-center gap-x-4 px-6 max-phone:px-3">
-				<div className="group/reveal flex min-h-(--page-header-height) max-w-max min-w-0 grow basis-64 items-center gap-2">
+				<div className={cn("group/reveal flex min-h-(--page-header-height) max-w-max min-w-0 grow basis-64 items-center gap-2", tight && "@max-lg/header:basis-40")}>
 					{leading}
 					<div className="min-w-0">
 						<h2 className={cn("truncate text-sm font-medium", !titleShown && "sr-only")}>{title}</h2>

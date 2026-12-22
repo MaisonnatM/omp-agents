@@ -11,6 +11,8 @@
   By default the goal advances when you send a prompt, not on its own; automatic continuation requires `"rpc"` in omp's `goal.continuationModes`.
   Stop pauses the goal, and Resume in its pill lets it run again.
   `/goal <objective>`, `/goal show`, `/goal pause`, `/goal resume`, `/goal drop`, and `/goal budget <count|none>` in the composer use the same controls.
+- While `/loop` is on in a dashboard session, its title bar shows a **Loop** badge: whether the loop waits for a prompt, runs, or is paused, how many repeats it made or how much time it has left, and the command it checks before each repeat.
+  Point at the badge to read it all; `/loop off` ends the loop.
 - **Show the trajectory** in the ⋯ menu right after a session's title, or in the command menu, switches the pane between the transcript and **Trajectory**; a live session keeps its composer under either.
   **Trajectory** is a ledger of the conversation's turns, one row per prompt you or a skill sent, with a row first for what came before your first prompt.
   Its columns are the prompt's first line with its skill, the turn's model requests and tool calls, its input, output, cache-read, and cache-write tokens, and its cost, underlined by the turn's share of the session's cost; a last row adds up every turn.
