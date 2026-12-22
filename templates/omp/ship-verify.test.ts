@@ -345,7 +345,7 @@ describe("edits that leave the checked content as it was", () => {
 		for (const command of ["sort a.txt | uniq -c", "sort -rn a.txt", "gh -R o/r pr checks 4", "gh pr -R o/r view 4", "gh --repo=o/r run list", "git -C /b status --short"]) {
 			expect(after(command), command).toBeUndefined();
 		}
-		for (const command of ["sort -o a.ts a.ts", "sort -no a.ts b", "sort --output=a.ts b", "sort --compress-program=./x b", "uniq a.txt a.ts", "gh -R o/r pr merge 4", "git -C /b checkout .", "git --config-env=core.fsmonitor=X status", "git -c core.fsmonitor=./x -C /b status", "git -C /b diff"]) {
+		for (const command of ["sort -o a.ts a.ts", "sort -no a.ts b", "sort --output=a.ts b", "sort --compress-program=./x b", "uniq a.txt a.ts", "uniq -- a.txt -a.ts", "gh -R o/r pr merge 4", "git -C /b checkout .", "git --config-env=core.fsmonitor=X status", "git -c core.fsmonitor=./x -C /b status", "git -C /b diff"]) {
 			expect(after(command), command).toBeDefined();
 		}
 	});

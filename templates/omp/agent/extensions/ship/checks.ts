@@ -150,6 +150,13 @@ export function isCheckCommand(words: string[], declared: string[][]): boolean {
 	return wrappedCommands(words).some(w => runsCheck(w, declared));
 }
 
+/** The package script `w`, one command without prefixes, runs, such as `lint` in `npm run lint` or `yarn lint`; empty when it runs none. */
+function scriptName([run = "", sub = "", script = ""]: string[]): string {
+	const name = run.split("/").pop() ?? run;
+	if (!/^(?:bun|npm|pnpm|yarn)$/.test(name)) return "";
+	return sub === "run" ? script : name === "pnpm" || name === "yarn" ? sub : "";
+}
+
 /** Whether `w`, one command without prefixes or wrappers, runs a test, typecheck, or lint, as `isCheckCommand` reads it. */
 function runsCheck(w: string[], declared: string[][]): boolean {
 	if (w.length === 0) return false;
@@ -158,8 +165,7 @@ function runsCheck(w: string[], declared: string[][]): boolean {
 	const name = run.split("/").pop() ?? run;
 	if (CHECK_PROGRAMS[name]) return true;
 	if (/^(?:bun|npm|pnpm|yarn)$/.test(name)) {
-		if (name === "pnpm" || name === "yarn") return sub === "test" || (sub === "run" ? CHECK_SCRIPT.test(script) : CHECK_SCRIPT.test(sub) || CHECK_PROGRAMS[sub] === true);
-		return sub === "test" || (sub === "run" && CHECK_SCRIPT.test(script));
+		return sub === "test" || CHECK_SCRIPT.test(scriptName(w)) || ((name === "pnpm" || name === "yarn") && CHECK_PROGRAMS[sub] === true);
 	}
 	if (name === "cargo") return /^(?:test|check|clippy|nextest)$/.test(sub);
 	if (name === "go") return sub === "test" || sub === "vet";
@@ -253,7 +259,7 @@ function mayWriteUnseen(run: ToolRun, declared: string[][], quiet: string[][] = 
 /** Whether `words` write a file through an argument, such as `git diff --output=<file>`, `sort -o <file>`, or `uniq <in> <out>`, or run a command, such as `rg --pre`. */
 const writesOutput = ([run, ...args]: string[]) =>
 	args.some(word => (run === "rg" && /^--pre(?:=|$)/.test(word)) || (run === "git" && /^--output(?:=|$)/.test(word)) || (run === "sort" && /^(?:--o|--c|-[A-Za-z]*o)/.test(word)))
-	|| (run === "uniq" && positionals(args).length > 1);
+	|| (run === "uniq" && (args.includes("--") || positionals(args).length > 1));
 
 /** `gh` and `git` subcommands that read GitHub or the repository and write no file; `git diff`, `log`, and `show` may run an external diff driver. */
 const READ_SUBCOMMANDS: Record<string, true> = { "gh pr checks": true, "gh pr view": true, "gh pr list": true, "gh pr diff": true, "gh run view": true, "gh run list": true, "git status": true };
@@ -399,8 +405,12 @@ function mappedCommands(run: unknown): string[] {
 	return [run].flat().flatMap(command => (typeof command === "string" && /\S/.test(command) ? [command.trim().replace(/\s+/g, " ")] : []));
 }
 
+/** The name of a package script that only checks formatting, such as `format:check`. */
+const FORMAT_SCRIPT = /(?:format|fmt)[:._-]check|check[:._-](?:format|fmt)/;
 /** A command that checks formatting without changing files, such as `prettier --check .`, `npm run format:check`, `cargo fmt --check`, or `dprint check`. */
-const FORMAT_CHECK = /\bprettier\b.*\s(?:--check|-c|--list-different|-l)(?:\s|$)|\b(?:format|fmt)[:._-]check\b|\bcheck[:._-](?:format|fmt)\b|\b(?:oxfmt|biome\s+format|ruff\s+format|cargo\s+fmt|terraform\s+fmt|tofu\s+fmt)\b.*\s--?check\b|\bdprint\s+check\b/;
+const FORMAT_CHECK = new RegExp(`${/\bprettier\b.*\s(?:--check|-c|--list-different|-l)(?:\s|$)/.source}|\\b(?:${FORMAT_SCRIPT.source})\\b|${/\b(?:oxfmt|biome\s+format|ruff\s+format|cargo\s+fmt|terraform\s+fmt|tofu\s+fmt)\b.*\s--?check\b|\bdprint\s+check\b/.source}`);
+/** `FORMAT_SCRIPT` as a script's whole name, so `format:check-and-fix` is none. */
+const FORMAT_SCRIPT_ONLY = new RegExp(`^(?:${FORMAT_SCRIPT.source})$`);
 
 /**
  * The commands `.omp/ci-local.json` maps any CI check to that check formatting. A line wrapped by hand passes the tests and the typecheck,
@@ -570,15 +580,9 @@ const DIR_OPTION = /^(?:-C|-p|--(?:cwd|dir|directory|prefix|project|manifest-pat
  */
 const PATH_PREFIX = /^((?:\s*(?:cd [\w\-./:,+%~]+|set(?: -e| -o pipefail| -eo pipefail)+)\s*&&)*)\s*export PATH=("?)(?:~|\$HOME)?\/[\w\-./:,+%]*:\$PATH\2\s*&&/;
 
-/** A package script that only checks formatting, such as `format:check`. */
-const FORMAT_SCRIPT = /^(?:(?:format|fmt)[:._-]check|check[:._-](?:format|fmt))$/;
-
 /** Whether `words`, one command, runs a package script that only checks formatting: no proof the change works, so `isCheckCommand` leaves it out, but it reads files as a check does. */
 function isFormatCheck(words: string[]): boolean {
-	const [run = "", sub = "", script = ""] = unprefixed(words);
-	const name = run.split("/").pop() ?? run;
-	if (!/^(?:bun|npm|pnpm|yarn)$/.test(name)) return false;
-	return FORMAT_SCRIPT.test(sub === "run" ? script : name === "pnpm" || name === "yarn" ? sub : "");
+	return FORMAT_SCRIPT_ONLY.test(scriptName(unprefixed(words)));
 }
 
 /**
