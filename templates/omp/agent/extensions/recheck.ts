@@ -122,7 +122,11 @@ export default function recheck(pi: ExtensionAPI) {
 
 	pi.on("session_stop", (_event, ctx) =>
 		inOrder(ctx, async () => {
-			if (reply.stopReason === "error" || reply.stopReason === "aborted") return undefined;
+			// A failed reply is asked for no proof, but omp waits here and not at `agent_end`, so the files are read before anyone hears that the turn is over.
+			if (reply.stopReason === "error" || reply.stopReason === "aborted") {
+				await watch.leave();
+				return undefined;
+			}
 			const { relaunch, gaveUp } = await watch.end(reply.text, shipping(ctx));
 			if (gaveUp) {
 				pi.appendEntry(ENTRY, { kind: "gave-up", reason: gaveUp });
