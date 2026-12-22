@@ -2,7 +2,8 @@
 // A push to the target of a repository that lands through `land` is `land/gate.ts`'s; these fill the gaps around it.
 import { execFileSync } from "node:child_process";
 import { readFileSync, realpathSync, statSync } from "node:fs";
-import { join, posix, resolve, sep } from "node:path";
+import { tmpdir } from "node:os";
+import { dirname, isAbsolute, join, posix, resolve, sep } from "node:path";
 import { configAt, parseRefspec } from "../land/gate";
 import { expandLiterals, located, type Parsed, parse, positionals, program, split, within } from "../shell/commands";
 import { commandLine } from "../shell/winproc";
@@ -252,8 +253,9 @@ const commonDir = (dir: string) => output("git", ["-C", dir, "rev-parse", "--pat
 function ownRepository(remote: string, at: string | null): boolean {
 	if (remote === ".") return true;
 	if (at === null || remote === "") return false;
-	const url = output("git", ["-C", at, "ls-remote", "--get-url", remote]).replace(/^file:\/\//, "");
-	const path = /^[./~]/.test(url) ? within(at, url) : null;
+	const url = output("git", ["-C", at, "ls-remote", "--get-url", remote]).replace(/^file:\/\/(?:\/(?=[A-Za-z]:))?/, "");
+	// On Windows a path may start with its drive, `C:/x`, or `file:///C:/x` as a URL.
+	const path = /^[./~]/.test(url) || isAbsolute(url) ? within(at, url) : null;
 	return path !== null && commonDir(path) !== "" && commonDir(path) === commonDir(at);
 }
 
@@ -527,13 +529,18 @@ function scriptRewrite(code: string): Verdict | undefined {
 }
 
 /** Scratch files no review reads, which a script may rewrite in place and the shell may print. */
-const SCRATCH = /^(?:\/tmp\/|\/private\/tmp\/|(?:\/private)?\/var\/folders\/|\/dev\/null$)/;
+const SCRATCH = /^(?:[A-Z]:)?(?:\/tmp\/|\/private\/tmp\/|(?:\/private)?\/var\/folders\/|\/dev\/null$)/;
+/** The temporary directory of Windows, which lies under the user's home, written with `/`. */
+const WINDOWS_TEMP = process.platform === "win32" ? `${resolve(tmpdir()).replaceAll(sep, "/")}/` : undefined;
+
+const inScratch = (path: string) => SCRATCH.test(path) || (WINDOWS_TEMP !== undefined && path.startsWith(WINDOWS_TEMP));
 
 /** Where a write to `path` lands once the symlinks of the part that exists are followed. */
 function landing(path: string): string {
-	for (let dir = path; dir !== "/"; dir = posix.dirname(dir)) {
+	// A root, `/` or `C:/`, is its own parent.
+	for (let dir = path; dirname(dir) !== dir; dir = dirname(dir)) {
 		try {
-			return posix.join(realpathSync(dir), path.slice(dir.length));
+			return join(realpathSync(dir), path.slice(dir.length)).replaceAll(sep, "/");
 		} catch {
 			// Not there yet: its parent decides.
 		}
@@ -543,10 +550,11 @@ function landing(path: string): string {
 
 /** Whether `file`, named from `dir`, is a scratch file; one that an unknown `dir`, a variable, a glob, `~user`, or a symlink out of the scratch directories decides is not. */
 function isScratch(dir: string | null, file: string): boolean {
-	const path = file.startsWith("/") ? file : within(dir, file);
+	// `within` gives Windows paths with backslashes; on other systems one in a path is an escape or part of a name.
+	const path = file === "/dev/null" ? file : (within(dir, file)?.replaceAll(sep, "/") ?? null);
 	if (path === null || /[$`*?[{\\]|\/~/.test(path)) return false;
 	const named = posix.normalize(path);
-	return SCRATCH.test(named) && SCRATCH.test(landing(named));
+	return inScratch(named) && inScratch(landing(named));
 }
 
 /** Whether the command after `before`, the first commands of `line`, surely runs where `located` says: a `cd` that failed, sat in a subshell, or ran only on another's failure would leave it elsewhere, so past a `cd` only an `&&` chain counts. */

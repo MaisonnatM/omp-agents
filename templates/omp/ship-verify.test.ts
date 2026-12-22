@@ -325,14 +325,14 @@ describe("edits that leave the checked content as it was", () => {
 		expect(fingerprintDir({ command: "cd /b && npm run typecheck 2>&1 | tail -1" }, [], "/a")).toBe(B);
 		expect(fingerprintDir({ command: "set -o pipefail && bun test 2>&1 | tail -3" }, [], "/a")).toBe("/a");
 		expect(fingerprintDir({ command: "set -e && cd /b && bun test" }, [], "/a")).toBe(B);
-		expect(fingerprintDir({ command: `cd ${repo.dir} && bun test && cd front && bun run lint` }, [], "/a")).toBe(repo.dir);
+		expect(fingerprintDir({ command: `cd ${repo.dir.replaceAll("\\", "/")} && bun test && cd front && bun run lint` }, [], "/a")).toBe(repo.dir);
 		expect(fingerprintDir({ command: "cd /b | npm run typecheck" }, [], "/a")).toBeUndefined();
 	});
 
 	test("a format check, a sort, or a separator before the first cd keeps the fingerprint, and a cd that may not have run voids it", async () => {
 		using repo = await checkout();
 		mkdirSync(join(repo.dir, "front"));
-		expect(fingerprintDir({ command: `cd ${repo.dir} && bun test && cd front && npm run format:check` }, [], "/a")).toBe(repo.dir);
+		expect(fingerprintDir({ command: `cd ${repo.dir.replaceAll("\\", "/")} && bun test && cd front && npm run format:check` }, [], "/a")).toBe(repo.dir);
 		expect(fingerprintDir({ command: "bun test | sort | uniq -c" }, [], "/a")).toBe("/a");
 		expect(fingerprintDir({ command: "echo start; true && cd /b && bun test" }, [], "/a")).toBe(B);
 		for (const command of ["cd /b; bun test", "cd /b || bun test", "cd /b & bun test", "echo x | cd /b && bun test", "true || cd /b && bun test", "cd /b && true; bun test", "cd /b\nbun test", "bun test | sort -o a.ts", "bun test && npm run format"]) {

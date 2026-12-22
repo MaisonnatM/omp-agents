@@ -1,7 +1,7 @@
 /** What a session changed, which check must prove it, and whether a reply that ends without that proof relaunches the agent. */
 import { existsSync, lstatSync, readFileSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
-import { basename, dirname, join, relative, resolve } from "node:path";
+import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { commands, located } from "../shell/commands";
 import { commandRun, editedPaths, gitRoot, inScope, isCheckCommand, PROOF_CONFIG, TARGETED_CHECKS, targetedChecks, unwrappedCheck } from "../ship/checks";
 import { type CheckoutContent, checkoutContent } from "../ship/proof";
@@ -97,7 +97,9 @@ const listed = (paths: string[]) => (paths.length > 8 ? `${paths.slice(0, 8).joi
 function mainCheckout(root: string): string {
 	const link = join(root, ".git");
 	if (!lstatSync(link).isFile()) return root;
-	return readFileSync(link, "utf8").match(/^gitdir: (.*)[\\/]\.git[\\/]worktrees[\\/][^\\/]+\s*$/)?.[1] ?? root;
+	const main = readFileSync(link, "utf8").match(/^gitdir: (.*)[\\/]\.git[\\/]worktrees[\\/][^\\/]+\s*$/)?.[1];
+	// git writes `C:/x` on Windows, where the scope holds `C:\x`.
+	return main === undefined ? root : resolve(root, main);
 }
 
 export class Watch {
@@ -545,7 +547,8 @@ export class Watch {
 		for (const path of editedPaths(input).map(path => editedFile(cwd, path))) {
 			for (const [root, checkout] of this.#checkouts) {
 				const from = checkout.relaunched?.content ?? checkout.settled;
-				const inside = path.startsWith(`${root}/`) ? path.slice(root.length + 1) : undefined;
+				// A checkout's content names its files as git does, with `/` on any system.
+				const inside = path.startsWith(root + sep) ? path.slice(root.length + 1).replaceAll(sep, "/") : undefined;
 				if (inside !== undefined && checkout.relaunched && checkout.foreign.has(inside)) return `Blocked: ${inside} changed outside this session, and a message about a check does not allow you to overwrite that. ${ASK}`;
 				if ((inside !== undefined && this.#judges(inside, checkout.settled, from)) || this.#scripts(root, this.#wants).has(path)) return `Blocked: ${path} is part of what judges this change, and a fix may not change its own judge. Fix the code instead; if the test or the command is wrong, stop and tell the user.`;
 				if (inside !== undefined && !this.#allows(inside)) return `Blocked: the user limited this change to ${this.#allowed.join(", ")}, and ${inside} is outside it. Stop and tell the user why the fix needs it.`;
