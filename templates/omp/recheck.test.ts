@@ -1,6 +1,6 @@
 import { afterAll, describe, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
-import { dirname, join } from "node:path";
+import { delimiter, dirname, join } from "node:path";
 import { CHECK, checkout, failure, git, ONE_CHECK, removeCheckouts, session } from "./recheck-harness";
 
 afterAll(removeCheckouts);
@@ -619,7 +619,7 @@ describe("during a relaunch", () => {
 		s.write("src/price.test.ts", "// loosened\n");
 		await s.bash(CHECK);
 		expect(await s.end()).toBeUndefined();
-		expect(s.notices[0]).toContain("src/price.test.ts");
+		expect(s.notices[0]).toContain(join("src", "price.test.ts"));
 	});
 
 	test("a file outside the ones the user allowed is refused", async () => {
@@ -678,7 +678,7 @@ describe("the setting", () => {
 		const worktree = join(dirname(dir), "topic");
 		git(dir, "worktree", "add", "-q", worktree);
 		for (const [cwd, relaunches] of [[dir, true], [worktree, true], [checkout(), false]] as const) {
-			const s = await session(cwd, { setting: `/nowhere:${dir}` });
+			const s = await session(cwd, { setting: ["/nowhere", dir].join(delimiter) });
 			await s.say("Set the price to 2.");
 			s.write("src/price.ts", "export const price = 2;\n");
 			expect((await s.end()) !== undefined).toBe(relaunches);
