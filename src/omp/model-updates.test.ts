@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { CatalogModel } from "../shared/models";
-import { findModelUpdates, upgradeEdits } from "./model-updates";
+import { type AgentModels, findAgentModelUpdates, findModelUpdates, upgradeEdits } from "./model-updates";
 
 const listed = (selector: string): CatalogModel => ({ selector, provider: selector.slice(0, selector.indexOf("/")), name: selector.slice(selector.indexOf("/") + 1), contextWindow: null, thinking: [] });
 const catalog = [
@@ -41,6 +41,29 @@ describe("findModelUpdates", () => {
 		};
 		expect(findModelUpdates(catalog, routing, new Set(["anthropic", "cursor"]))).toEqual([]);
 		expect(findModelUpdates(catalog, { modelRoles: {}, fallbackChains: { default: ["openai-codex/gpt-6-2025-08-07"] } }, connected)).toEqual([]);
+	});
+});
+
+describe("findAgentModelUpdates", () => {
+	const agent = (name: string, definition: string[], more: Partial<AgentModels> = {}): AgentModels => ({ name, definition, disabled: false, ...more });
+	const found = (agents: AgentModels[], allowed: string[] = []) => findAgentModelUpdates(catalog, agents, allowed, connected).map(({ from, to, uses }) => [from.id, to.id, uses]);
+
+	test("agents on an older version share one update per model, whatever their level or place in the list", () => {
+		expect(found([agent("codex", ["openai-codex/gpt-6.1-sol:xhigh"]), agent("council", ["anthropic/claude-opus-5-5:high", "openai-codex/gpt-6.1-sol:high"])])).toEqual([
+			["gpt-6.1-sol", "gpt-6.2-sol", ["codex", "council"]],
+			["claude-opus-5-5", "claude-opus-5-6", ["council"]],
+		]);
+	});
+
+	test("an override replaces the definition, and a role, a disabled agent, an inherited model, and the newest version get none", () => {
+		const old = "anthropic/claude-opus-5-5";
+		const newest = "anthropic/claude-opus-5-6:high";
+		expect(found([agent("moved", [old], { user: newest }), agent("role", ["@plan"]), agent("off", [old], { disabled: true }), agent("inherits", []), agent("newest", [newest])])).toEqual([]);
+		expect(found([agent("held", [newest], { user: [old] })])).toEqual([["claude-opus-5-5", "claude-opus-5-6", ["held"]]]);
+	});
+
+	test("an older allowed model counts only while its newest version is not allowed too", () => {
+		expect(found([], ["anthropic/claude-opus-5-5", "anthropic/claude-opus-5-6", "openai-codex/gpt-6.1-sol"])).toEqual([["gpt-6.1-sol", "gpt-6.2-sol", ["task.perCallModelAllow"]]]);
 	});
 });
 

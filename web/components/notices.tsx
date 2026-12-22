@@ -78,6 +78,7 @@ function originOf(notice: Notice): { logo: ReactNode; label: string } {
 		}
 		case "omp":
 		case "model":
+		case "agent-model":
 			return { logo: sparkles, label: "omp" };
 		case "dashboard":
 		case "dashboard-failed":

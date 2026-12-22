@@ -15,12 +15,12 @@ export interface NamedModel {
 	name: string;
 }
 
-/** A model the routing names, `from`, and its newest version on the same provider, `to`. */
+/** A model the routing or an agent names, `from`, and its newest version on the same provider, `to`. */
 export interface ModelUpdate {
 	provider: string;
 	from: NamedModel;
 	to: NamedModel;
-	/** Where the routing names `from`: a role, such as `default`, or a fallback chain, as `smol fallbacks`. */
+	/** What names `from`: a role, such as `default`, a fallback chain, as `smol fallbacks`, an agent, or `task.perCallModelAllow`. */
 	uses: string[];
 }
 
@@ -43,6 +43,9 @@ export type UpdateSubject =
 	| { kind: "omp"; current: string; latest: string }
 	| ({ kind: "model" } & ModelUpdate)
 	| ({ kind: "dashboard" } & DashboardCommits);
+
+/** An older model that agents, or the models a `task` call may pick, name: no update to start, since it may sit in an agent's own file. */
+export type AgentModelSubject = { kind: "agent-model" } & ModelUpdate;
 
 /** omp-agents went back to `running` from an update whose build did not start, while origin still holds its commit: no update to start. */
 export type UndoneSubject = { kind: "dashboard-failed" } & DashboardFailed;
@@ -143,6 +146,7 @@ export type ProjectDoneSubject = { kind: "project-done" } & ProjectDone;
 
 export type NoticeSubject =
 	| UpdateSubject
+	| AgentModelSubject
 	| UndoneSubject
 	| PullRequestSubject
 	| SlackSubject
@@ -164,6 +168,7 @@ export type NoticeKind = NoticeSubject["kind"];
  */
 export type Notice = { id: string; at: number; seen: boolean; read: boolean } & (
 	| (UpdateSubject & { status: NoticeStatus })
+	| AgentModelSubject
 	| UndoneSubject
 	| PullRequestSubject
 	| SlackSubject

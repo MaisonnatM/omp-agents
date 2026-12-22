@@ -17,6 +17,10 @@
       Turning off omp's `startup.checkUpdate` setting turns this check off too.
     - A newer Claude or OpenAI model than one that your model roles or fallback chains name, from the same provider and the same line, such as Claude Opus 5.5 to Claude Opus 5.6.
       Only models that `omp models` lists on a connected provider count, and dated snapshots are left out.
+    - **Subagents can move to Claude Sonnet 5.6**, when an agent's own file or its override in **Settings › Agents** names an older version, under the same rules, or `task.perCallModelAllow` names one without its newest version.
+      One notice per older model names each agent on it.
+      It offers no **Update**, since the model may sit in the agent's file, and selecting it opens **Settings › Agents**.
+      Disabled agents and a workspace's own agents are left out, and an agent on a model role follows that role's notice.
     - **omp-agents update: N new commits on main**, when the server runs from a git checkout and its branch on origin holds commits past the one it runs.
       One notice stands for the running build, so more commits raise its count rather than toast again.
       The packaged app updates through **omp agents › Check for Updates…** instead.
