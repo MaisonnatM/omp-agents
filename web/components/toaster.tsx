@@ -93,7 +93,7 @@ const stackRoom = (height: number | null): string => (height ? `${height + 8}px`
 /**
  * The page's newest toast at the top center, after its source when it has one; a second toast would bury the page, so
  * the next one waits under it. It sits in the window's top row, whose middle is empty, so it covers neither the page's
- * title nor its content; on a phone, whose top row is full, it sits below the page's header. Every toast
+ * title nor its content; in a window under 1060px or on a phone, whose top row is full, it sits below the page's header. Every toast
  * gets a round close button on its corner, shown on hover or focus, and always on a touch screen. What
  * {@link UnderToasts} draws sits in the bottom-right corner; on a phone it sits below the toast, measuring it. While a
  * modal dialog is open the toasts hide, since UI SDK keeps them above every popup and they would cover its top. While
@@ -110,7 +110,7 @@ export function Toaster() {
 				side="top"
 				align="center"
 				maxVisible={1}
-				className="top-[calc(env(safe-area-inset-top)+0.125rem)] left-1/2 w-104 max-w-[calc(100vw-2rem)] -translate-x-1/2 *:flex *:flex-col *:gap-2 max-phone:top-[calc(env(safe-area-inset-top)+var(--window-header-height)+var(--page-header-height)+0.5rem)] max-phone:max-w-[calc(100vw-1rem)] [body:has([data-studio])_&]:top-[calc(var(--title-bar-height)+5.75rem)] [body:has([role=dialog][aria-modal=true])_&]:invisible"
+				className="top-[calc(env(safe-area-inset-top)+0.125rem)] left-1/2 w-104 max-w-[calc(100vw-2rem)] -translate-x-1/2 *:flex *:flex-col *:gap-2 max-[1060px]:top-[calc(env(safe-area-inset-top)+var(--window-header-height)+var(--page-header-height)+0.5rem)] max-phone:top-[calc(env(safe-area-inset-top)+var(--window-header-height)+var(--page-header-height)+0.5rem)] max-phone:max-w-[calc(100vw-1rem)] [body:has([data-studio])_&]:top-[calc(var(--title-bar-height)+5.75rem)] [body:has([role=dialog][aria-modal=true])_&]:invisible"
 			>
 				{toast => <ToastCard toast={toast} />}
 			</ToastRegion>

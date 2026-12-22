@@ -52,13 +52,12 @@ function Column({ column: { label, cards } }: { column: BoardColumn }) {
 	);
 }
 
-/** A session's card: its row's line, with the time its column sorts by, then what it says, darker while it waits on you, then its Workspace. */
+/** A session's card: its row's line, with the time its column sorts by, then what it says, then its Workspace. */
 function Card({ host, status, since }: BoardColumn["cards"][number]) {
 	const text = cardText(host, status);
-	const yours = status === "needs-input" || status === "unread";
 	return (
 		<SessionCardButton host={host} control="board.open" facts={null} end={<Age at={since} compact className={ROW_END} />} className="gap-1.5 p-3">
-			{text && <span className={cn("line-clamp-3 text-xs/4.5 text-pretty break-words", yours ? "text-foreground/80" : "text-muted-foreground")}>{text}</span>}
+			{text && <span className="line-clamp-3 text-xs/4.5 text-pretty break-words text-foreground/80">{text}</span>}
 			<span className="truncate text-xs text-muted-foreground">{workspaceName(workspaceOf(host).cwdDisplay)}</span>
 		</SessionCardButton>
 	);
