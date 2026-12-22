@@ -1,8 +1,8 @@
 diff --git a/packages/ai/src/auth/health.ts b/packages/ai/src/auth/health.ts
-index 7f615fc..9b633c3 100644
+index 1f5ca35..1daab75 100644
 --- a/packages/ai/src/auth/health.ts
 +++ b/packages/ai/src/auth/health.ts
-@@ -96,6 +96,9 @@ export class CredentialHealth implements HealthApi {
+@@ -93,6 +93,9 @@ export class CredentialHealth implements HealthApi {
  	 */
  	async model(provider: Provider, options: ModelUsageHealthOptions): Promise<ModelUsageHealth> {
  		options.signal?.throwIfAborted();

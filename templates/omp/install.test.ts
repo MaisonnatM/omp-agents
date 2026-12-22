@@ -351,7 +351,7 @@ describe("the kit", () => {
 	});
 
 	test("ships every agent a kit file tells agents to spawn, beside omp's bundled ones", () => {
-		// The agents omp 19.8.6 bundles that kit files name.
+		// The agents omp 19.8.9 bundles that kit files name.
 		const bundled = ["task", "scout", "reviewer", "sonic"];
 		const shipped = new Set([...bundled, ...readdirSync(join(layers[0], "agents")).map(file => file.replace(/\.md$/, ""))]);
 		const named = namedInKit(/(?<!\w)agent: \\?"([\w-]+)\\?"/g);

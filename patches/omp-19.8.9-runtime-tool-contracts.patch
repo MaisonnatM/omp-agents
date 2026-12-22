@@ -14,7 +14,7 @@ index 65b1ceb..29a5912 100644
  Run `<tool-name> --help` before first use.
  {% endif %}
 diff --git a/packages/coding-agent/src/session/session-tools.ts b/packages/coding-agent/src/session/session-tools.ts
-index ec00693..cd65908 100644
+index dcbadda..c0f795a 100644
 --- a/packages/coding-agent/src/session/session-tools.ts
 +++ b/packages/coding-agent/src/session/session-tools.ts
 @@ -87,6 +87,7 @@ import {
@@ -25,7 +25,7 @@ index ec00693..cd65908 100644
  	toolCommandDocsFor,
  	toolCommandEntries,
  	toolCommandHostAvailable,
-@@ -2942,10 +2943,10 @@ export class SessionTools {
+@@ -2949,10 +2950,10 @@ export class SessionTools {
  		if (addedNames.length === 0 && removedNames.length === 0) {
  			return { notice: undefined, announcedMounts };
  		}

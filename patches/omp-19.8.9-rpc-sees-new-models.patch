@@ -1,8 +1,8 @@
 diff --git a/packages/coding-agent/src/modes/rpc/rpc-mode.ts b/packages/coding-agent/src/modes/rpc/rpc-mode.ts
-index 35faa07..097b499 100644
+index 572ad2e..acf3ea7 100644
 --- a/packages/coding-agent/src/modes/rpc/rpc-mode.ts
 +++ b/packages/coding-agent/src/modes/rpc/rpc-mode.ts
-@@ -1090,13 +1090,18 @@ type RpcModelLookupSession = Pick<AgentSession, "getAvailableModels" | "modelReg
+@@ -1124,13 +1124,18 @@ type RpcModelLookupSession = Pick<AgentSession, "getAvailableModels" | "modelReg
   * the current catalog wait for in-flight background discovery first: on cold
   * start, discovery-backed providers (proxy / ollama / etc.) populate seconds
   * after session ready. Catalog hits skip the wait, so the RPC queue is not
@@ -23,7 +23,7 @@ index 35faa07..097b499 100644
  	return find();
  }
  
-@@ -3021,7 +3026,7 @@ export async function runRpcMode(session: AgentSession, options: RpcModeOptions
+@@ -3142,7 +3147,7 @@ export async function runRpcMode(session: AgentSession, options: RpcModeOptions
  			}
  
  			case "get_available_models": {
@@ -32,7 +32,7 @@ index 35faa07..097b499 100644
  				const models = session.getAvailableModels();
  				return success(id, "get_available_models", { models });
  			}
-@@ -3031,7 +3036,7 @@ export async function runRpcMode(session: AgentSession, options: RpcModeOptions
+@@ -3152,7 +3157,7 @@ export async function runRpcMode(session: AgentSession, options: RpcModeOptions
  				if (!Number.isInteger(limit) || limit < 1) {
  					return error(id, "get_model_picker", "`limit` must be a positive integer.");
  				}
@@ -42,7 +42,7 @@ index 35faa07..097b499 100644
  			}
  
 diff --git a/packages/coding-agent/test/model-discovery.test.ts b/packages/coding-agent/test/model-discovery.test.ts
-index f6d2dbc..0ac1dcc 100644
+index 56acabb..c7bb29b 100644
 --- a/packages/coding-agent/test/model-discovery.test.ts
 +++ b/packages/coding-agent/test/model-discovery.test.ts
 @@ -39,6 +39,7 @@ import { resolveCliModel } from "@oh-my-pi/pi-coding-agent/config/model-resolver
@@ -53,7 +53,7 @@ index f6d2dbc..0ac1dcc 100644
  import { AuthStorage } from "@oh-my-pi/pi-coding-agent/session/auth-storage";
  import { logger, removeSyncWithRetries, Snowflake } from "@oh-my-pi/pi-utils";
  
-@@ -452,6 +453,26 @@ describe("ModelRegistry runtime discovery", () => {
+@@ -556,6 +557,26 @@ describe("ModelRegistry runtime discovery", () => {
  		}
  	});
  
