@@ -31,6 +31,7 @@ class FakeClient implements RpcClient {
 	writes: object[] = [];
 	#listeners: ((event: Frame) => void)[] = [];
 	#resultListeners: ((result: RpcPromptResult) => void)[] = [];
+	#loopListeners: ((loop: unknown) => void)[] = [];
 	#requests = 0;
 
 	start = async (): Promise<void> => {};
@@ -70,6 +71,10 @@ class FakeClient implements RpcClient {
 		this.#listeners.push(listener);
 		return () => {};
 	};
+	onLoopUpdated: RpcClient["onLoopUpdated"] = listener => {
+		this.#loopListeners.push(listener);
+		return () => {};
+	};
 	onSubagentLifecycle: RpcClient["onSubagentLifecycle"] = () => () => {};
 	onSubagentProgress = () => () => {};
 	steerSubagent = async (): Promise<void> => {};
@@ -87,6 +92,11 @@ class FakeClient implements RpcClient {
 		for (const listener of this.#listeners) listener({ t: "event", ...event });
 	}
 
+	/** A `loop_updated` frame's loop, as omp's RPC client hands it to the session. */
+	updateLoop(loop: unknown): void {
+		for (const listener of this.#loopListeners) listener(loop);
+	}
+
 	settlePrompt(id: string, result: Omit<RpcPromptResult, "id"> = { agentInvoked: true, status: "completed" }): void {
 		for (const listener of this.#resultListeners) listener({ id, ...result });
 	}
@@ -97,10 +107,11 @@ async function settle(): Promise<void> {
 	for (let turn = 0; turn < 20; turn++) await Promise.resolve();
 }
 
-/** An omp process that never exits, driven through `client`; `startRpc` hands `onFrame` to the session. */
+/** An omp process that runs until `exit`, driven through `client`; `startRpc` hands `onFrame` to the session. */
 function fakeOmp(client: FakeClient) {
-	const child: RpcChild = { client, pid: 4242, exited: Promise.withResolvers<"detach" | "exit">().promise, write: frame => client.writes.push(frame), meta: { startedAt: 1, cwd: "/tmp/project" }, detach: () => {} };
-	const omp = { onFrame: (_frame: Record<string, unknown>) => {} };
+	const exited = Promise.withResolvers<"detach" | "exit">();
+	const child: RpcChild = { client, pid: 4242, exited: exited.promise, write: frame => client.writes.push(frame), meta: { startedAt: 1, cwd: "/tmp/project" }, detach: () => {} };
+	const omp = { onFrame: (_frame: Record<string, unknown>) => {}, exit: () => exited.resolve("exit") };
 	spyOn(rpc, "startRpc").mockImplementation(async (_instanceId, _cwd, onFrame) => {
 		omp.onFrame = onFrame;
 		return child;
@@ -109,14 +120,30 @@ function fakeOmp(client: FakeClient) {
 }
 
 /** Start a session on a fake omp, and collect what it reports. */
-async function startSession(model: { provider: string; id: string } | null = null, config: Partial<SessionControlsConfig> = {}) {
+async function startSession(model: { provider: string; id: string } | null = null, config: Partial<SessionControlsConfig> = {}, state: RpcState = STATE) {
 	const client = new FakeClient();
-	fakeOmp(client);
+	client.getState = async () => state;
+	const omp = fakeOmp(client);
 	spyOn(ompConfig, "loadSessionControlsConfig").mockResolvedValue({ advisorEnabled: false, advisorModels: [], goalEnabled: true, goalContinues: false, compactionThreshold: () => 180000, ...config });
 	const updates: DashboardUpdate[] = [];
 	const session = await DashboardSession.start("inst-1", "/tmp/project", model, null, LAUNCH, update => updates.push(update), false);
-	return { session, client, updates, rosters: () => updates.filter(update => update.kind === "roster").length };
+	return { session, client, omp, updates, rosters: () => updates.filter(update => update.kind === "roster").length };
 }
+
+test("a session shows the loop omp already runs, follows each update, and drops it when omp exits", async () => {
+	const loop = (remaining: number) => ({ state: "running", limit: { kind: "iterations", initial: 10, remaining } });
+	const { session, client, omp, rosters } = await startSession(null, {}, { ...STATE, loop: loop(8) });
+	expect(session.row()).toMatchObject({ loop: { state: "running", limit: { done: 2, total: 10 } } });
+	const before = rosters();
+	client.updateLoop(null);
+	expect(session.row()).toMatchObject({ loop: null });
+	client.updateLoop(loop(7));
+	expect(session.row()).toMatchObject({ loop: { limit: { done: 3 } } });
+	expect(rosters()).toBe(before + 2);
+	omp.exit();
+	await settle();
+	expect(session.loop).toBeNull();
+});
 
 afterEach(() => {
 	mock.restore();

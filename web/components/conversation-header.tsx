@@ -16,6 +16,7 @@ import { SessionTitle } from "./session-title";
 import { SessionLinks } from "./session-links";
 import type { Subject } from "./subject";
 import { SessionGoalControl } from "./session-goal";
+import { SessionLoopBadge } from "./session-loop";
 
 /** A live session shows no status: the header speaks up only while the connection is not live. */
 const CONTROL_LABEL: Record<Exclude<ControlPhase["phase"], "live">, string> = {
@@ -108,6 +109,7 @@ export function ConversationHeader({ view, subject, onEnd, actions, titleAction 
 				</Tooltip>
 			)}
 			{goalSet && goal}
+			{subject.kind === "session" && subject.switchable?.loop && <SessionLoopBadge loop={subject.switchable.loop} />}
 			{subject.kind === "session" && endable && (
 				<Tooltip
 					content={

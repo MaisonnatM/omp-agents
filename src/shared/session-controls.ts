@@ -29,6 +29,15 @@ export type GoalSlot =
 	| { kind: "none"; continues: boolean }
 	| { kind: "set"; goal: SessionGoal; continues: boolean };
 
+/** omp's `/loop`, which sends one prompt again after each turn. `waiting`: the next prompt becomes the one it repeats. */
+export interface SessionLoop {
+	state: "waiting" | "running" | "paused";
+	/** How many repeats it may make and has `done`, or when it stops, in ms since the epoch; `null` without a limit. */
+	limit: { kind: "repeats"; done: number; total: number } | { kind: "time"; deadline: number } | null;
+	/** The shell command checked before each repeat: it repeats `until` the command succeeds, else while it does. */
+	condition: { command: string; until: boolean } | null;
+}
+
 export type GoalChange =
 	| { op: "set"; objective: string; tokenBudget: number | null }
 	| { op: "pause" | "resume" | "clear" };

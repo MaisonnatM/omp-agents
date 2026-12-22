@@ -8,12 +8,12 @@ import { errorText, isObject, isTexts } from "./json";
 import { type LiveRow, type LiveSession, type LiveUpdate, PromptRefused, turnUpdate } from "./live-session";
 import { loadOmpConfig, loadSessionControlsConfig, type SessionControlsConfig } from "./omp/config";
 import { connectedProviders, fastAvailable, modelEntries } from "./omp/models";
-import { type AdmittedLaunch, parseRpcGoal, type RpcChild, type RpcClient, type RpcGoal, type RpcLaunch, type RpcState } from "./omp/rpc";
+import { type AdmittedLaunch, parseRpcGoal, parseRpcLoop, type RpcChild, type RpcClient, type RpcGoal, type RpcLaunch, type RpcState, withdrawn } from "./omp/rpc";
 import { endsMidTurn } from "./omp/sessions";
 import { DELTA_FILTER, FULL_FILTER, StreamAssembler } from "./omp/stream-assembler";
 import { type ModelEntry, type ModelOption, selectorOf } from "./shared/models";
 import { type AgentRow, type ContextUsage, type Delivery, type FastMode, type HostStatus, type MessageQueue, type PromptImage, type UserAnswer, type UserRequest, type WithdrawnMessage } from "./shared/sessions";
-import { advisorCommand, contextCommand, goalCommand, type AdvisorState, type CompactionState, type ContextAction, type GoalChange, type GoalSlot, type SessionGoal } from "./shared/session-controls";
+import { advisorCommand, contextCommand, goalCommand, type AdvisorState, type CompactionState, type ContextAction, type GoalChange, type GoalSlot, type SessionGoal, type SessionLoop } from "./shared/session-controls";
 import { promptAuthor } from "./shared/transcript";
 import { failedUnseen, PromptTurn } from "./prompt-turn";
 import { textOf } from "./session-entries";
@@ -43,11 +43,6 @@ export interface ForkedSession {
 /** Session events after which the model, thinking level, or context size can have changed. */
 const STATE_EVENTS = new Set(["turn_end", "model_changed", "thinking_level_changed", "auto_compaction_end", "manual_compaction_end", "goal_updated"]);
 
-/** A message taken back from omp's queue, holding only the image fields the composer restores. */
-function withdrawn({ text, images = [] }: { text: string; images?: readonly PromptImage[] }): WithdrawnMessage {
-	return { text, images: images.map(({ data, mimeType }) => ({ data, mimeType })) };
-}
-
 export class DashboardSession implements LiveSession {
 	readonly instanceId: string;
 	readonly startedAt: number;
@@ -72,6 +67,8 @@ export class DashboardSession implements LiveSession {
 	compaction: CompactionState = { auto: false, running: null, thresholdTokens: null };
 	advisor: AdvisorState | null = null;
 	goal: GoalSlot = { kind: "none", continues: false };
+	/** From the `get_state` the session opened with, then each `loop_updated`, which omp sends on every change; a later state read could be older than the last update. */
+	loop: SessionLoop | null;
 	#config: SessionControlsConfig;
 	#finishedGoal: { sessionId: string; goal: SessionGoal } | null = null;
 	/** omp's own queues, from `get_state` and then each `queue_update`. */
@@ -123,12 +120,17 @@ export class DashboardSession implements LiveSession {
 		this.sessionFile = state.sessionFile ?? null;
 		this.#applyState(state);
 		this.queue = state.queuedMessages;
+		this.loop = parseRpcLoop(state.loop);
 		// A session this server attached to may be in a turn an earlier server started, streaming or compacting.
 		// One that only waits on a background job gave its turn back; the job's result starts the next with its `agent_start`.
 		if (state.isStreaming || state.isCompacting) this.#prompt.turnStarted();
 
 		const { client } = child;
 		client.onSessionEvent(event => this.#onEvent(event));
+		client.onLoopUpdated(loop => {
+			this.loop = parseRpcLoop(loop);
+			emit({ kind: "roster" });
+		});
 		// omp keeps the filter across servers, so a reattached omp may stream deltas already; one it cannot rebuild asks for a whole frame once.
 		child.write(DELTA_FILTER);
 		client.onPromptResult(({ id, ...outcome }) => {
@@ -141,6 +143,7 @@ export class DashboardSession implements LiveSession {
 			if (how === "detach") return;
 			const ended = this.#process === "ending";
 			this.#process = "exited";
+			this.loop = null;
 			this.#change(() => this.#prompt.release());
 			requests.clear();
 			emit({ kind: "exited", ended });
@@ -297,6 +300,7 @@ export class DashboardSession implements LiveSession {
 			compaction: this.compaction,
 			advisor: this.advisor,
 			goal: this.goal,
+			loop: this.loop,
 			private: this.private,
 			...(this.#firstPrompt !== null && { firstPrompt: this.#firstPrompt }),
 			context: this.context,
@@ -595,9 +599,7 @@ export class DashboardSession implements LiveSession {
 	}
 
 	setAutoCompaction(enabled: boolean): Promise<void> {
-		return this.#modelLane.run(() => this.#noting("Auto-compact switch failed", async () => {
-			await this.#child.client.setAutoCompaction(enabled);
-		}).finally(() => this.#readModelState("Context refresh failed")));
+		return this.#modelLane.run(() => this.#noting("Auto-compact switch failed", () => this.#child.client.setAutoCompaction(enabled)).finally(() => this.#readModelState("Context refresh failed")));
 	}
 
 	async setAdvisor(enabled: boolean): Promise<void> {

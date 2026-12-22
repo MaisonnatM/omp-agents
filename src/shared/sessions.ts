@@ -4,7 +4,7 @@ import type { BranchChoice } from "./git";
 import { type CheckState, type LinkedPullRequest, parsePullRequest, type PullRequest, samePullRequest } from "./github";
 import type { ModelOption } from "./models";
 import type { TrustAsk } from "./project-trust";
-import type { AdvisorState, CompactionState, GoalSlot } from "./session-controls";
+import type { AdvisorState, CompactionState, GoalSlot, SessionLoop } from "./session-controls";
 import type { Workspace } from "./workspaces";
 
 export type HostStatus = "working" | "idle" | "needs-input" | "unknown";
@@ -275,6 +275,8 @@ export type RosterHost = RosterHostBase &
 				compaction: CompactionState;
 				advisor: AdvisorState | null;
 				goal: GoalSlot;
+				/** `null` while loop mode is off. */
+				loop: SessionLoop | null;
 				private: boolean;
 				/** The first message sent to its main agent, which the New session dialog compares a new prompt with; absent before one, or from a paired machine whose dashboard predates it. */
 				firstPrompt?: string;
