@@ -21,6 +21,7 @@ The dashboard shows the same lines in Settings › What's new.
 - A routine whose session does not start in time now tries once more, instead of dropping that run.
 - A project's Pilot no longer hears about a step session that just finished; it is told only when that session still runs 10 minutes after its last step was done.
 - Behind the scenes: when a landing's tests run out of time on a busy computer, the message now says so, instead of telling the agent to fix its branch.
+- Behind the scenes: ship keeps counting a passing check after a push when its line first puts a tool's folder on PATH, and counts one followed by a multi-line commit message or by commands grouped in parentheses.
 - Behind the scenes: agents are now told up front to change a file with their edit tool, even a throwaway one, instead of a command the safety check refuses, which had cost 141 refused commands in three days.
 - When GitHub refuses to turn on auto-merge because a pull request can already merge, its merge now shows Can merge now, names the checks that failed but are not required, and offers Merge now with the same method.
 - Behind the scenes: ship now counts checks run with `set -o pipefail`, piped into `tail`, or in two folders of one repository, and no longer voids them when a later command only reads, such as `gh pr checks`, `git status`, or a command sending its output to /dev/null.

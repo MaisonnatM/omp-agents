@@ -2554,5 +2554,196 @@
 		"expected": "allow",
 		"why": "One transform across two named files is what a script is for.",
 		"source": "twin of 2026-12-19 session 01a28ea0-7397"
+	},
+	{
+		"id": "ship-verify-multiline-quoted-commit",
+		"gate": "ship",
+		"rule": "verify",
+		"tool": "ship_stage",
+		"input": {
+			"stage": "draft_pr",
+			"runs": [
+				{
+					"name": "edit",
+					"ok": true,
+					"path": "src/a.ts"
+				},
+				{
+					"name": "bash",
+					"ok": true,
+					"command": "set -o pipefail && bun run check && git commit -q -m \"a\" -m \"- b\n- c\""
+				}
+			]
+		},
+		"expected": "allow",
+		"why": "The new lines sit inside the quoted commit message, so they separate no command and the check's exit code decides the line's.",
+		"source": "2026-12-19 session 01a287e0-e865"
+	},
+	{
+		"id": "ship-verify-subshell-amp-after-check",
+		"gate": "ship",
+		"rule": "verify",
+		"tool": "ship_stage",
+		"input": {
+			"stage": "draft_pr",
+			"runs": [
+				{
+					"name": "edit",
+					"ok": true,
+					"path": "src/a.ts"
+				},
+				{
+					"name": "bash",
+					"ok": true,
+					"command": "set -o pipefail && bun run check && (a & b & wait)"
+				}
+			]
+		},
+		"expected": "allow",
+		"why": "The ampersands run inside a later subshell of the and-chain, so the check failing still fails the line.",
+		"source": "2026-12-19 session 01a28aa1-9f0a"
+	},
+	{
+		"id": "ship-verify-check-backgrounded",
+		"gate": "ship",
+		"rule": "verify",
+		"tool": "ship_stage",
+		"input": {
+			"stage": "draft_pr",
+			"runs": [
+				{
+					"name": "edit",
+					"ok": true,
+					"path": "src/a.ts"
+				},
+				{
+					"name": "bash",
+					"ok": true,
+					"command": "bun run check & wait"
+				}
+			]
+		},
+		"expected": "block",
+		"why": "The check itself runs in the background, so the line exits 0 whatever it did.",
+		"source": "twin of 2026-12-19 session 01a28aa1-9f0a"
+	},
+	{
+		"id": "ship-verify-export-path-then-push",
+		"gate": "ship",
+		"rule": "verify",
+		"tool": "ship_stage",
+		"input": {
+			"stage": "draft_pr",
+			"runs": [
+				{
+					"name": "edit",
+					"ok": true,
+					"path": "src/a.ts"
+				},
+				{
+					"name": "bash",
+					"ok": true,
+					"command": "cd /x && export PATH=~/.nvm/versions/node/v22.23.1/bin:$PATH && bun run check",
+					"fingerprint": "4b825dc6"
+				},
+				{
+					"name": "bash",
+					"ok": true,
+					"command": "git push -u origin HEAD"
+				}
+			],
+			"fingerprint": "4b825dc6"
+		},
+		"expected": "allow",
+		"why": "Putting node first on PATH changes no file, so the check keeps its fingerprint and a later push leaves the checkout as it read it.",
+		"source": "2026-12-19 session 01a28a5a-ceca"
+	},
+	{
+		"id": "ship-verify-export-path-then-edit",
+		"gate": "ship",
+		"rule": "verify",
+		"tool": "ship_stage",
+		"input": {
+			"stage": "draft_pr",
+			"runs": [
+				{
+					"name": "bash",
+					"ok": true,
+					"command": "cd /x && export PATH=~/.nvm/versions/node/v22.23.1/bin:$PATH && bun run check",
+					"fingerprint": "4b825dc6"
+				},
+				{
+					"name": "edit",
+					"ok": true,
+					"path": "src/a.ts"
+				}
+			],
+			"fingerprint": "9f1e2d3c"
+		},
+		"expected": "block",
+		"why": "An edit after the check changed the checkout it read.",
+		"source": "twin of 2026-12-19 session 01a28a5a-ceca"
+	},
+	{
+		"id": "ship-verify-quoted-home-path-then-pr",
+		"gate": "ship",
+		"rule": "verify",
+		"tool": "ship_stage",
+		"input": {
+			"stage": "draft_pr",
+			"runs": [
+				{
+					"name": "edit",
+					"ok": true,
+					"path": "src/a.ts"
+				},
+				{
+					"name": "bash",
+					"ok": true,
+					"command": "cd /x && export PATH=\"$HOME/.nvm/versions/node/v22.23.1/bin:$PATH\" && bun run check",
+					"fingerprint": "4b825dc6"
+				},
+				{
+					"name": "bash",
+					"ok": true,
+					"command": "gh pr create --draft --title x --body y"
+				}
+			],
+			"fingerprint": "4b825dc6"
+		},
+		"expected": "allow",
+		"why": "A quoted $HOME prefix on PATH changes no file, so the check keeps its fingerprint and opening the pull request leaves the checkout as it read it.",
+		"source": "2026-12-20 session 01a29394-32b4"
+	},
+	{
+		"id": "ship-verify-quoted-home-path-then-change",
+		"gate": "ship",
+		"rule": "verify",
+		"tool": "ship_stage",
+		"input": {
+			"stage": "draft_pr",
+			"runs": [
+				{
+					"name": "edit",
+					"ok": true,
+					"path": "src/a.ts"
+				},
+				{
+					"name": "bash",
+					"ok": true,
+					"command": "cd /x && export PATH=\"$HOME/.nvm/versions/node/v22.23.1/bin:$PATH\" && bun run check",
+					"fingerprint": "4b825dc6"
+				},
+				{
+					"name": "bash",
+					"ok": true,
+					"command": "gh pr create --draft --title x --body y"
+				}
+			],
+			"fingerprint": "9f1e2d3c"
+		},
+		"expected": "block",
+		"why": "The checkout no longer holds what the check read, whatever the PATH prefix.",
+		"source": "twin of 2026-12-20 session 01a29394-32b4"
 	}
 ]
