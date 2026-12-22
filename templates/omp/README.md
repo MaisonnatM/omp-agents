@@ -104,6 +104,8 @@ Files, in `agent/`:
   Opus made one tool call in 82% of its tool turns, and Anthropic's prompting guides for Fable 5.1 and Opus 5.5 name this nudge and an elapsed-time line as the fixes.
   Each message keeps the text it first got, so the cached conversation prefix does not change.
   Set `OMP_AGENT_PACE=0` to turn it off.
+- `extensions/recheck.ts`: when a reply leaves changed code without a passing check, it relaunches the agent with that check, up to three times.
+  Off until `OMP_RECHECK` lists the checkouts to cover, such as `~/code/omp-agents`, separated by `:`.
 - `extensions/land.ts`, with `extensions/land/`: the `land` tool lands a committed branch on `main` in a repository that commits `.omp/land.json`, the way [Ultimate](https://github.com/HazAT/ultimate)'s lander does, with no model in the loop.
   It merges the branch's tip into a fresh worktree of `origin/main` with a merge commit whose message carries the agent's divergence note, runs the setup and checks the file lists on that merged result, and pushes the merge commit, never forced.
   `land.json` holds `target` (default `main`), `remote` (default `origin`), `setup`, commands run after the merge, such as installing dependencies, and `checks`; each `setup` or `checks` entry is a command or a list of commands that run at the same time; checks get `LAND_BASE` and `LAND_TIP`, the target and branch commits.
