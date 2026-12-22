@@ -37,7 +37,8 @@ export type LandResult =
 	| { kind: "nothing"; target: string; branch: string; top: string }
 	| { kind: "refused"; reason: string }
 	| { kind: "conflict"; paths: string[] }
-	| { kind: "failed"; command: string; why: string; failures: string[]; tail: string }
+	/** `busy` is the machine's load when the check ran out of time on a machine above the {@link machineLoad} ceiling. */
+	| { kind: "failed"; command: string; why: string; failures: string[]; tail: string; busy?: number }
 	| { kind: "rejected"; why: string };
 
 export interface LandOptions {
@@ -73,6 +74,8 @@ const IDLE_POLL_MS = 500;
 const ATTEMPTS = 3;
 const TAIL_CHARS = 4000;
 const WORKTREE_PREFIX = "omp-land-";
+/** How the reason a check was stopped starts when it ran past its limit in all. */
+const STILL_RUNNING = "still running after";
 /** Lines that name a failed test or a type error in the output of bun, Jest, Vitest, Go, TAP runners, and tsc. */
 const FAILURE_LINE = /^\s*(\(fail\) |FAIL |--- FAIL: |not ok \d|✗ |× )|error TS\d+:/;
 const MAX_FAILURES = 20;
@@ -238,17 +241,29 @@ async function holdHeavySlot(env: NodeJS.ProcessEnv, signal?: AbortSignal): Prom
 }
 
 /**
- * Waits until the machine's 1-minute load average is at most its core count times OMP_HEAVY_LOAD_FACTOR (1.5), the
- * ceiling heavy.py keeps background work under, or until `options.idleMs` pass; then the landing goes on either way.
- * The landing's heavy slot skips heavy.py's own load wait, yet a test suite run on a loaded machine runs out of time
- * and proves nothing about the branch. OMP_HEAVY_LOAD_FILE names a file whose number stands in for the load, for tests.
+ * The machine's 1-minute load average, and the ceiling heavy.py keeps background work under: its core count times
+ * OMP_HEAVY_LOAD_FACTOR (1.5). OMP_HEAVY_LOAD_FILE names a file whose number stands in for the load, for tests.
+ */
+function machineLoad(env: NodeJS.ProcessEnv): { load: number; ceiling: number } {
+	const file = env.OMP_HEAVY_LOAD_FILE;
+	const factor = Number(env.OMP_HEAVY_LOAD_FACTOR?.trim() || "1.5");
+	return { load: file ? Number(readFileSync(file, "utf8")) : loadavg()[0]!, ceiling: availableParallelism() * (factor > 0 ? factor : 1.5) };
+}
+
+/** The machine's load when `done` was stopped for running too long above the {@link machineLoad} ceiling, so the machine may be the cause rather than the branch. */
+function busyLoad(done: Run, env: NodeJS.ProcessEnv): { busy?: number } {
+	if (!done.stopped?.startsWith(STILL_RUNNING)) return {};
+	const { load, ceiling } = machineLoad(env);
+	return load > ceiling ? { busy: load } : {};
+}
+
+/**
+ * Waits until the machine's load is at most the {@link machineLoad} ceiling, or until `options.idleMs` pass; then the
+ * landing goes on either way. The landing's heavy slot skips heavy.py's own load wait, yet a test suite run on a loaded
+ * machine runs out of time and proves nothing about the branch.
  */
 async function waitForIdle(env: NodeJS.ProcessEnv, options: LandOptions, before: string): Promise<void> {
-	const file = env.OMP_HEAVY_LOAD_FILE;
-	const read = () => (file ? Number(readFileSync(file, "utf8")) : loadavg()[0]);
-	const factor = Number(env.OMP_HEAVY_LOAD_FACTOR?.trim() || "1.5");
-	const ceiling = availableParallelism() * (factor > 0 ? factor : 1.5);
-	let load = read();
+	let { load, ceiling } = machineLoad(env);
 	if (load <= ceiling) return;
 	const limit = options.idleMs ?? IDLE_MS;
 	const until = Date.now() + limit;
@@ -261,7 +276,7 @@ async function waitForIdle(env: NodeJS.ProcessEnv, options: LandOptions, before:
 			return;
 		}
 		await Bun.sleep(Math.min(IDLE_POLL_MS, left));
-		load = read();
+		load = machineLoad(env).load;
 	}
 	options.progress?.(`The load fell to ${load.toFixed(1)}`);
 }
@@ -373,7 +388,7 @@ function run(file: string, args: string[], cwd: string, env: NodeJS.ProcessEnv, 
 			clearTimeout(silence);
 			silence = setTimeout(() => stop(`no output for ${limits.silenceMs / 1000} s`), limits.silenceMs);
 		};
-		const total = limits ? setTimeout(() => stop(`still running after ${limits.totalMs / 1000} s`), limits.totalMs) : undefined;
+		const total = limits ? setTimeout(() => stop(`${STILL_RUNNING} ${limits.totalMs / 1000} s`), limits.totalMs) : undefined;
 		const onAbort = () => stop("the landing was cancelled");
 		signal?.addEventListener("abort", onAbort, { once: true });
 		const take = (chunk: Buffer) => {
@@ -563,10 +578,10 @@ async function check(command: string, dir: string, env: NodeJS.ProcessEnv, limit
 		return alone(command, second.timedOut, dir, env, limits, options);
 	}
 	const why = second.stopped ? `it was stopped: ${second.stopped}` : `it exited with code ${second.code} twice`;
-	return { command, outcome: "failed", why, failures: second.failures, tail: tail(second.out) };
+	return { command, outcome: "failed", why, failures: second.failures, tail: tail(second.out), ...busyLoad(second, env) };
 }
 
-type Checked = { command: string; outcome: "passed" | "flaky" } | { command: string; outcome: "failed"; why: string; failures: string[]; tail: string };
+type Checked = { command: string; outcome: "passed" | "flaky" } | { command: string; outcome: "failed"; why: string; failures: string[]; tail: string; busy?: number };
 
 /** Runs `command` once on each of `files` alone, one after the other, after their tests ran out of time in it. */
 async function alone(command: string, files: string[], dir: string, env: NodeJS.ProcessEnv, limits: Limits, options: LandOptions): Promise<Checked> {
@@ -577,7 +592,7 @@ async function alone(command: string, files: string[], dir: string, env: NodeJS.
 		const done = await run("sh", ["-c", one], dir, env, limits, options.signal);
 		if (done.code === 0 && !done.stopped) continue;
 		const why = done.stopped ? `it was stopped: ${done.stopped}` : `its tests ran out of time in the whole run, and it exited with code ${done.code} when run alone`;
-		return { command: one, outcome: "failed", why, failures: done.failures, tail: tail(done.out) };
+		return { command: one, outcome: "failed", why, failures: done.failures, tail: tail(done.out), ...busyLoad(done, env) };
 	}
 	return { command: `${command} (${files.join(", ")} ran out of time, then passed alone)`, outcome: "flaky" };
 }
@@ -717,7 +732,7 @@ export async function land(options: LandOptions): Promise<LandResult> {
 					for (const entry of config.checks) {
 						const results = await Promise.all((Array.isArray(entry) ? entry : [entry]).map(command => check(command, dir, checkEnv, limits, options)));
 						const failed = results.find(r => r.outcome === "failed");
-						if (failed?.outcome === "failed") return { kind: "failed", command: failed.command, why: failed.why, failures: failed.failures, tail: failed.tail };
+						if (failed?.outcome === "failed") return { kind: "failed", command: failed.command, why: failed.why, failures: failed.failures, tail: failed.tail, busy: failed.busy };
 						flaky.push(...results.filter(r => r.outcome === "flaky").map(r => r.command));
 					}
 				} finally {
@@ -769,8 +784,10 @@ export function describe(result: LandResult): string {
 			return `Not landed: merging into the target conflicts in ${result.paths.join(", ")}. Merge the target into your branch, resolve these, commit, and land again.`;
 		case "failed":
 			return [
-				`Not landed: \`${result.command}\` failed on the merged result, as ${result.why}. Fix the cause on your branch, commit, and land again.`,
-				...(result.failures.length > 0 ? [`Failing:\n${result.failures.map(f => `- ${f}`).join("\n")}`] : []),
+				result.busy === undefined
+					? `Not landed: \`${result.command}\` failed on the merged result, as ${result.why}. Fix the cause on your branch, commit, and land again.`
+					: `Not landed: the machine was busy (load ${result.busy.toFixed(1)}), and \`${result.command}\` ran out of time: ${result.why}. This does not show a fault in your branch. Run the test files named below that cover your change alone; when they pass, land the same commit again once the load falls, without editing it.`,
+				...(result.failures.length > 0 ? [`${result.busy === undefined ? "Failing" : "Failed before the stop"}:\n${result.failures.map(f => `- ${f}`).join("\n")}`] : []),
 				`Last output:\n${result.tail}`,
 			].join("\n\n");
 		case "rejected":

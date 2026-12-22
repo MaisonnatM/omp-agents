@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { applyProjectChange, EMPTY_PROJECTS, type ProjectChange, type ProjectList } from "../shared/projects";
 import { type NewSessionRequest, SLEEP_CAUSES } from "../shared/sessions";
-import { type CheckoutState, makePilot, ProjectPilots, pilotKickoff, type StepHost, startPilot } from "./project-pilot";
+import { type CheckoutState, LINGER_MS, makePilot, ProjectPilots, pilotKickoff, type StepHost, startPilot } from "./project-pilot";
 
 const AT = "2026-12-05T10:00:00.000Z";
 
@@ -98,11 +98,17 @@ describe("waking a project's Pilot", () => {
 		expect(prompts[0]?.[1]).toContain("The user resumed the Pilot.");
 	});
 
-	test("names the step sessions still running though every step they took is done, so the Pilot can end them", async () => {
-		const { prompts, ended } = await finishedStep({ status: "working" });
+	test("names a step session still running only once its steps have been done for a while, so the Pilot can end it", async () => {
+		const { prompts, ended, wakeAfter } = await finishedStep({ status: "working" });
 		expect(ended).toEqual([]);
-		expect(prompts[0]).toContain("Still running though every step it took is done: session finished.");
-		expect(prompts[0]).not.toContain("busy.");
+		expect(prompts[0]).not.toContain("Still running");
+		// Session `busy` finishes on this wake, so only `finished` has lingered.
+		expect(await wakeAfter(LINGER_MS)).toContain("Still running though every step it took is done: session finished.");
+	});
+
+	test("does not name a finished step session on a wake just before it has lingered", async () => {
+		const { wakeAfter } = await finishedStep({ status: "working" });
+		expect(await wakeAfter(LINGER_MS - 1)).not.toContain("Still running");
 	});
 });
 
@@ -112,14 +118,15 @@ const REST: StepHost = { sessionId: "finished", cwd: "/code/api", worktree: "/co
 /**
  * Session `finished` claims step `s1`, and `s3` too when `unticked`, `busy` claims `s2`, then `s1` turns done; `finished`
  * runs as `host` over {@link REST} in a checkout as `checkout` says. Returns the wakes sent, the sessions the dashboard
- * ended, and the project's log.
+ * ended, the project's log, and `wakeAfter`, which turns `s2` done `ms` later and returns that wake.
  */
 async function finishedStep(host: Partial<StepHost>, checkout: CheckoutState = { dirty: false, merged: false }, unticked = false) {
 	const { apply, list } = projects();
 	const prompts: string[] = [];
 	const ended: string[] = [];
 	const running = new Set(["pilot", "finished", "busy"]);
-	const woken = Promise.withResolvers<void>();
+	let woken = Promise.withResolvers<void>();
+	let now = Date.parse(AT);
 	const pilots: ProjectPilots = new ProjectPilots({
 		projects: list,
 		running: () => running,
@@ -138,7 +145,7 @@ async function finishedStep(host: Partial<StepHost>, checkout: CheckoutState = {
 			return true;
 		},
 		active: () => true,
-		now: () => Date.parse(AT),
+		now: () => now,
 	});
 	apply({ op: "join", projectId: "p1", sessionId: "finished" });
 	apply({ op: "claim-steps", projectId: "p1", stepIds: unticked ? ["s1", "s3"] : ["s1"], sessionId: "finished" });
@@ -146,7 +153,15 @@ async function finishedStep(host: Partial<StepHost>, checkout: CheckoutState = {
 	apply(done("s1"));
 	pilots.changed();
 	await woken.promise;
-	return { prompts, ended, log: list().projects[0]!.log.map(entry => entry.text) };
+	const wakeAfter = async (ms: number): Promise<string> => {
+		now += ms;
+		woken = Promise.withResolvers<void>();
+		apply(done("s2"));
+		pilots.changed();
+		await woken.promise;
+		return prompts.at(-1)!;
+	};
+	return { prompts, ended, log: list().projects[0]!.log.map(entry => entry.text), wakeAfter };
 }
 
 describe("a step session whose every step is done", () => {
@@ -170,11 +185,11 @@ describe("a step session whose every step is done", () => {
 		["its turn still runs", { status: "working" as const }, undefined],
 		["a subagent of it still runs", { agents: [{ status: "running" }] as StepHost["agents"] }, undefined],
 		["its work never landed", { land: { stage: "checks" as const, returns: [] } }, { dirty: false, merged: false }],
-	])("stays, and the Pilot is told as before, while %s", async (_, host, checkout) => {
-		const { ended, prompts, log } = await finishedStep(host, checkout);
+	])("stays, and the Pilot is told once it lingers, while %s", async (_, host, checkout) => {
+		const { ended, log, wakeAfter } = await finishedStep(host, checkout);
 		expect(ended).toEqual([]);
 		expect(log.some(text => text.startsWith("The dashboard ended"))).toBe(false);
-		expect(prompts[0]).toContain("Still running though every step it took is done: session finished.");
+		expect(await wakeAfter(LINGER_MS)).toContain("Still running though every step it took is done: session finished.");
 	});
 
 	test("stays while a step it took is not ticked", async () => {

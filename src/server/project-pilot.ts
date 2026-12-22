@@ -167,6 +167,8 @@ export class ProjectPilots {
 	#seen = new Map<string, Seen>();
 	/** The steps, as `projectId/stepId`, whose turning done woke a Pilot already, so each wakes it once. */
 	#woken = new Set<string>();
+	/** When each step, as `projectId/stepId`, turned done, for the steps that did since this server started. */
+	#doneAt = new Map<string, number>();
 	/** The wakes the next microtask sends, by project id. */
 	#pending = new Map<string, Wake>();
 	/** Each session a Pilot is ending, to the project of that Pilot. */
@@ -191,6 +193,7 @@ export class ProjectPilots {
 			const was = this.#seen.get(project.id);
 			const now = seenOf(project);
 			this.#seen.set(project.id, now);
+			for (const id of now.done) if (was && !was.done.has(id)) this.#doneAt.set(`${project.id}/${id}`, this.#deps.now());
 			if (!was || !act || !project.pilot || project.pilot.paused || project.archivedAt !== undefined) continue;
 			const done = [...now.done].filter(id => !was.done.has(id) && !this.#woken.has(`${project.id}/${id}`));
 			const resumed = was.paused === true;
@@ -277,13 +280,19 @@ export class ProjectPilots {
 		const pilot = project?.pilot;
 		if (!project || !pilot || pilot.paused) return;
 		const { name } = project;
-		const text = wakeText(project, wake, running);
+		const text = wakeText(project, wake, running, this.#lingering(project, running));
 		const failed = (err: unknown) => {
 			console.error(`omp-agents: cannot wake the Pilot of ${name}: ${errorText(err)}`);
 			this.#deps.apply({ op: "log", projectId, at: new Date(this.#deps.now()).toISOString(), text: `Could not wake the Pilot, session ${pilot.sessionId}: ${errorText(err)}` });
 		};
 		// A Pilot still resuming refuses the message; it goes again once, after the resume settles.
 		this.#deps.prompt(pilot.sessionId, text).catch(() => setTimeout(() => this.#deps.prompt(pilot.sessionId, text).catch(failed), WAKE_RETRY_MS));
+	}
+
+	/** The finished step sessions of `project` the Pilot should look at: those whose last step turned done {@link LINGER_MS} ago or more, as one that just finished ends itself. */
+	#lingering(project: Project, running: ReadonlySet<string>): string[] {
+		const since = this.#deps.now() - LINGER_MS;
+		return finishedSessions(project, running).filter(sessionId => project.steps.every(step => step.sessionId !== sessionId || (this.#doneAt.get(`${project.id}/${step.id}`) ?? 0) <= since));
 	}
 
 	/** Ends each of `project`'s step sessions among `finished` whose work is over ({@link workOver}), logging each on the project; the ids it ended. */
@@ -310,13 +319,16 @@ export class ProjectPilots {
 /** How long a wake the Pilot refused waits before it goes again. */
 export const WAKE_RETRY_MS = 5_000;
 
+/** How long after its last step turned done a step session still running is named to the Pilot. */
+export const LINGER_MS = 10 * 60_000;
+
 const seenOf = (project: Project): Seen => ({ done: new Set(project.steps.flatMap(step => (step.done ? [step.id] : []))), paused: project.pilot?.paused ?? null });
 
 /**
- * The message that wakes `project`'s Pilot: what woke it, the step sessions still running though every step they took
- * is done, then the steps held by a session that is not running and the free steps left.
+ * The message that wakes `project`'s Pilot: what woke it, the `lingering` step sessions, still running long after every
+ * step they took was done, then the steps held by a session that is not running and the free steps left.
  */
-function wakeText(project: Project, wake: Wake, running: ReadonlySet<string>): string {
+function wakeText(project: Project, wake: Wake, running: ReadonlySet<string>, lingering: readonly string[]): string {
 	const numbers = stepNumbers(project.steps);
 	const name = (step: ProjectStep): string => `${numbers.get(step.id)} ${step.text} (id ${step.id})`;
 	const named = (ids: readonly string[]): string => project.steps.flatMap(step => (ids.includes(step.id) ? [name(step)] : [])).join("; ");
@@ -330,9 +342,8 @@ function wakeText(project: Project, wake: Wake, running: ReadonlySet<string>): s
 		lines.push("Every step is done: log a summary of the project with project_update, then call end_session.");
 		return lines.join("\n");
 	}
-	const finished = finishedSessions(project, running);
-	if (finished.length > 0)
-		lines.push(`Still running though every step it took is done: session ${finished.join(", ")}. Each ends itself once its work lands; end with end_sessions any that sits idle without ending, so it stops counting against the cap.`);
+	if (lingering.length > 0)
+		lines.push(`Still running though every step it took is done: session ${lingering.join(", ")}. Each ends itself once its work lands; end with end_sessions any that sits idle without ending, so it stops counting against the cap.`);
 	const held = heldSteps(project, running);
 	if (held.length > 0)
 		lines.push(`Held by a session that is not running: ${held.map(step => `step ${name(step)} by session ${step.sessionId}`).join("; ")}. Resume each such session with resume_session when its step should go on; never start another session for its step.`);

@@ -252,6 +252,27 @@ describe("land", () => {
 		});
 	});
 
+	test.each([
+		["a busy machine is named as the likely cause", 1_000_000, "the machine was busy (load 1000000.0)"],
+		["a calm machine leaves the cause to the branch", 0, "Fix the cause on your branch"],
+	])("when a check runs out of time twice, %s", async (_, load, says) => {
+		const r = repo({ checks: [`echo ${load} > '${loadFile.replaceAll("\\", "/")}'; while true; do echo tick; sleep 0.05; done`], checkMinutes: 0.005 });
+		const progress = (step: string) => {
+			if (step.startsWith("Waiting for the machine's load")) setLoad(0);
+		};
+		const result = await land({ cwd: r.feature, divergence: "None", entries: [], progress });
+		setLoad(0);
+		expect(result.kind).toBe("failed");
+		expect(report(result)).toContain(says);
+	});
+
+	test("a check that fails on a busy machine without running out of time still blames the branch", async () => {
+		const r = repo({ checks: [`echo 1000000 > '${loadFile.replaceAll("\\", "/")}'; exit 1`] });
+		const result = await land({ cwd: r.feature, divergence: "None", entries: [] });
+		setLoad(0);
+		expect(report(result)).toContain("Fix the cause on your branch");
+	});
+
 	test("a conflict with the target names the conflicting files and pushes nothing", async () => {
 		const r = repo({ checks: ["true"] });
 		writeFileSync(join(r.clone, "b.txt"), "main\n");
