@@ -41,12 +41,12 @@ const LOCAL_ITEM = /^(?:(pr|issue):\/\/(\d+)|git:\/\/commit\/([\da-f]{7,40}))(?:
 const GH_VIEW = /\bgh\s+(pr|issue)\s+(?:view|diff|checks)\b([^|;&\n]*)/g;
 /** A `gh api` read of one pull request, issue, or commit. */
 const GH_API = /\bgh\s+api\s+["']?\/?repos\/([\w.-]+)\/([\w.-]+)\/(pulls|issues|commits)\/(\w+)/g;
-/** An MCP tool run as a shell command, as omp runs them, with its arguments up to the end of that command. */
-const MCP_COMMAND = /(?:^|[;&|(]\s*)(mcp__[a-z\d]+_[a-z\d_]+)([^|;&\n]*)/gm;
+/** An MCP tool run as a shell command, as omp runs them: `mcp-linear retrieveentities`, or `mcp__linear_get_issue` in older sessions, with its arguments up to the end of that command. */
+const MCP_COMMAND = /(?:^|[;&|(]\s*)mcp(?:__([a-z\d]+)_|-([a-z\d]+)\s+)([a-z\d_]+)([^|;&\n]*)/gm;
 /** An MCP tool that reads, by the verb after its server's name, as `mcp__sentry_get_sentry_resource` or `mcp__slack_read_thread`. */
-const MCP_READ = /mcp__[a-z\d]+_(?:get|read|fetch|find|analyze)_/;
-/** An MCP tool that lists or searches items, as `mcp__linear_list_issues`. */
-const MCP_LIST = /^mcp__[a-z\d]+_(?:list|search)_/;
+const MCP_READ = /mcp__[a-z\d]+_(?:(?:get|read|fetch|find|analyze)_|retrieveentities\b)/;
+/** An MCP tool that lists or searches items, as `mcp__sentry_search_issues` or Linear's `mcp__linear_listissues`. */
+const MCP_LIST = /^mcp__[a-z\d]+_(?:(?:list|search)_|listissues$|searchentities$)/;
 /** The host of each MCP server whose items have web pages, by server name. */
 const MCP_HOSTS: Record<string, string> = { linear: "linear.app", sentry: "sentry.io", slack: "slack.com" };
 /** A page `web_search` cites: `[1] Title`, then its address on the next line. */
@@ -128,8 +128,8 @@ function commandSources(command: string, base: string | null): CallSources {
 		if (target) targets.push(target);
 	}
 	for (const [, owner, repo, kind, id] of command.matchAll(GH_API)) targets.push(`https://github.com/${owner}/${repo}/${kind === "pulls" ? "pull" : kind === "commits" ? "commit" : "issues"}/${id}`);
-	for (const [, name, rest] of command.matchAll(MCP_COMMAND)) {
-		const sources = mcpSources(name!, [rest!]);
+	for (const [, server, shellServer, tool, rest] of command.matchAll(MCP_COMMAND)) {
+		const sources = mcpSources(`mcp__${server ?? shellServer}_${tool}`, [rest!]);
 		targets.push(...sources.targets);
 		if (sources.fromResult) readers.push(sources.fromResult);
 	}

@@ -223,7 +223,11 @@ describe("MediaTree", () => {
 				call("c7", "web_search", { query: "react router" }) +
 				textResult("c7", "web_search", "[1] Releases\n    https://reactrouter.com/changelog\n    see https://other.example/x\n", at) +
 				call("c8", "bash", { command: "mcp__linear_save_issue --title Fix" }) +
-				textResult("c8", "bash", JSON.stringify({ url: "https://linear.app/acme/issue/ENG-2" }), at),
+				textResult("c8", "bash", JSON.stringify({ url: "https://linear.app/acme/issue/ENG-2" }), at) +
+				call("c9", "bash", { command: `mcp-linear retrieveentities -j '{"entities":[{"type":"Issue","id":"ENG-3"}]}'` }) +
+				textResult("c9", "bash", "entities:\n -\n  url: https://linear.app/acme/issue/ENG-3/new\n  description: See https://linear.app/acme/issue/ENG-9", at) +
+				call("c10", "bash", { command: "mcp-linear createissue Fix" }) +
+				textResult("c10", "bash", "url: https://linear.app/acme/issue/ENG-4", at),
 		);
 		const emitted = Promise.withResolvers<AgentSource[]>();
 		const tree = new MediaTree(path, null, (_reset, _media, sources) => emitted.resolve(sources), async cwd => (cwd === "/work/app" ? { owner: "acme", repo: "app" } : null));
@@ -238,6 +242,7 @@ describe("MediaTree", () => {
 			"https://linear.app/acme/issue/ENG-1/fix",
 			"https://acme.sentry.io/issues/5/",
 			"https://reactrouter.com/changelog",
+			"https://linear.app/acme/issue/ENG-3/new",
 		]);
 	});
 });

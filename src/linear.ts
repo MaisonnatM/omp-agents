@@ -3,14 +3,14 @@
  * so the dashboard keeps no Linear token or client of its own.
  */
 import { createCache } from "./cache";
-import { isObject, parseJson, str } from "./json";
+import { isObject, str } from "./json";
 import { callMcpTool, findMcpServers } from "./omp/mcp";
 import type { LinearIssue } from "./shared/linear";
 
 const LINEAR_HOST = "mcp.linear.app";
 
-/** What the tab shows of an issue, asked of `get_issue` so the answer leaves out its attachments and history. */
-const FIELDS = ["title", "description", "url", "status", "statusType", "priority", "assignee", "project", "team", "labels", "updatedAt"];
+/** What the tab shows of an issue, asked of `RetrieveEntities`, whose summary of an issue leaves out its link and description. */
+const FIELDS = { identifier: true, title: true, description: true, url: true, status: true, statusType: true, priority: true, assignee: true, project: true, team: true, labels: true, updatedAt: true };
 
 /** omp loads no Linear MCP server, so only adding one in Settings › MCP servers helps. */
 export class NoLinearServer extends Error {}
@@ -44,10 +44,10 @@ const linkMentions = (markdown: string): string =>
 		return href ? `[${label}](${href})` : label;
 	});
 
-/** The issue `get_issue` answered as `value`; `null` when it lacks an id, a title, or a link. */
+/** The issue `RetrieveEntities` answered as `value`; `null` when it lacks an identifier, a title, or a link. */
 export function parseLinearIssue(value: unknown): LinearIssue | null {
 	if (!isObject(value)) return null;
-	const id = str(value.id);
+	const id = str(value.identifier);
 	const title = str(value.title);
 	const url = str(value.url);
 	if (!id || title === undefined || !url) return null;
@@ -73,20 +73,16 @@ const issues = createCache<LinearIssue>();
 
 /**
  * Issue `id` as omp's Linear MCP server answers it with omp's sign-in. Throws {@link NoLinearServer} when omp's config has
- * none, and the `message` of the JSON Linear answers a failed call with, such as `Could not find referenced Issue.`.
+ * none, and says so when Linear knows no such issue, which it answers with an empty list.
  */
 export const readLinearIssue = (id: string): Promise<LinearIssue> =>
 	issues.get(id, async () => {
 		const [server] = await findMcpServers(LINEAR_HOST);
 		if (!server) throw new NoLinearServer("omp has no Linear MCP server. Add Linear in Settings › MCP servers.");
-		const text = await callMcpTool(server, "get_issue", { id, fields: FIELDS }).catch((err: unknown) => {
-			const failure = err instanceof Error ? parseJson(err.message) : undefined;
-			const message = isObject(failure) ? str(failure.message) : undefined;
-			throw message ? new Error(message) : err;
-		});
-		const parsed = parseJson(text);
-		if (parsed === undefined) throw new Error(`Linear answered something other than an issue: ${text.slice(0, 200)}`);
-		const issue = parseLinearIssue(parsed);
-		if (!issue) throw new Error(`Linear answered no issue ${id}`);
+		const { text, structured } = await callMcpTool(server, "RetrieveEntities", { entities: [{ type: "Issue", id }], selectByType: { Issue: FIELDS } });
+		if (!isObject(structured) || !Array.isArray(structured.entities)) throw new Error(`Linear answered something other than an issue: ${text.slice(0, 200)}`);
+		if (structured.entities.length === 0) throw new Error(`Linear has no issue ${id}, or your sign-in cannot see it.`);
+		const issue = parseLinearIssue(structured.entities[0]);
+		if (!issue) throw new Error(`Linear answered issue ${id} without its identifier, title, or link`);
 		return issue;
 	});

@@ -34,7 +34,7 @@ const PUSH_REMOTE = /^To (\S+)\s*$/;
 /** `   1a2b..3c4d  HEAD -> me/b`, ` * [new branch]  me/b -> me/b`, or ` + 1a2b...3c4d … (forced update)`; rejected and deleted refs do not match. */
 const PUSHED_REF = /^\s*[+*]?\s*(?:\[new branch\]|[0-9a-f]{4,}\.\.\.?[0-9a-f]{4,})\s+\S+\s+->\s+(\S+)/;
 /** Lines that can matter hold one of these; skipping the rest before `JSON.parse` is most of the startup scan. */
-const MARKERS = ["github", "gh pr", "push", "pr://", "omp-ship.state", "omp-arena.state", "omp-agents.headless", '"cwd"', '"toolName":"edit"', '"toolName":"write"', '"name":"read"', '"name":"land"', "cd ", "-C ", "linear_save_issue"];
+const MARKERS = ["github", "gh pr", "push", "pr://", "omp-ship.state", "omp-arena.state", "omp-agents.headless", '"cwd"', '"toolName":"edit"', '"toolName":"write"', '"name":"read"', '"name":"land"', "cd ", "-C ", "linear_save_issue", "createissue", "updateissue"];
 /** How omp's line of a tool result starts, within its first {@link HEAD_CHARS} characters. */
 const TOOL_RESULT = '"role":"toolResult"';
 const HEAD_CHARS = 512;
@@ -46,8 +46,17 @@ function mayMatter(line: string): boolean {
 	if (line.lastIndexOf(TOOL_RESULT, HEAD_CHARS) !== -1) return line.includes('"toolName":"edit"') || line.includes('"toolName":"write"') || line.includes('"toolName":"land"');
 	return MARKERS.some(marker => line.includes(marker)) || line.includes('"role":"user"') || line.includes("skill-prompt");
 }
-/** omp's Linear MCP tool that creates or updates an issue, called directly or through a write to its `xd://` device. */
-const SAVE_ISSUE = /(?:^|\/\/)mcp__linear_save_issue$/;
+/** omp's Linear MCP tool that creates or updates an issue, called directly or through a write to its `xd://` device; `save_issue` in sessions from before Linear split it in two. */
+const SAVE_ISSUE = /(?:^|\/\/)mcp__linear_(?:save_issue|createissue|updateissue)$/;
+/** The same tools run as a shell command, as omp runs MCP tools, but not a look at their `--help`. */
+const SAVE_ISSUE_COMMAND = /(?:^|[;&|(]\s*)mcp-linear\s+(?:createissue|updateissue)\b(?![^|;&\n]*--help)/m;
+/** The issue id a Linear answer gives as its `identifier`, in JSON or in the YAML it answers agents with. */
+const IDENTIFIER = /\bidentifier"?:\s*"?([A-Z][A-Z\d]{0,9}-\d+)\b/g;
+/** The ids of the issues a save's answer `text` names: by `identifier`, else by link, since a saved description may link to others. */
+function savedIssueIds(text: string): string[] {
+	const ids = [...text.matchAll(IDENTIFIER)].map(match => match[1]!);
+	return ids.length > 0 ? [...new Set(ids)] : linearIssueIdsIn([text]);
+}
 /**
  * Where `located` starts a bash call that names no absolute `cwd`, so a relative `cd` keeps its path relative to the
  * session's directory, which the scan does not know: no real directory starts with a NUL.
@@ -245,9 +254,9 @@ export class SessionFactsScan implements SavedFold<SessionFactsScanState> {
 	shipReturns: readonly ShipReturn[] = NO_RETURNS;
 	/** The land run from the first `land` call; a new object whenever it changes. */
 	land: LandProgress | null = null;
-	/** The ids of the issues its Linear `save_issue` calls saved; a new array whenever one is added. */
+	/** The ids of the issues its Linear calls created or updated; a new array whenever one is added. */
 	issues: readonly string[] = NO_ISSUES;
-	/** `save_issue` calls whose result has not been read yet. */
+	/** Calls that save a Linear issue whose result has not been read yet. */
 	readonly #savingIssues = new Set<string>();
 	/** The arenas the `arena` tool recorded, each replaced whole by a later entry naming the same runners. */
 	arenas: readonly ArenaRecord[] = NO_ARENAS;
@@ -372,6 +381,7 @@ export class SessionFactsScan implements SavedFold<SessionFactsScanState> {
 			const cwd = call.name === "bash" && typeof call.args.cwd === "string" && call.args.cwd ? call.args.cwd : null;
 			if (call.name === "bash" && typeof call.args.command === "string") {
 				this.#command(call.id, call.args.command);
+				if (SAVE_ISSUE_COMMAND.test(call.args.command)) this.#savingIssues.add(call.id);
 				const from = cwd === null ? null : within(SESSION_DIR, cwd);
 				for (const { dir } of located(call.args.command, from ?? SESSION_DIR)) {
 					if (dir !== null && dir !== SESSION_DIR) this.#movedTo(dir.startsWith(`${SESSION_DIR}${sep}`) ? dir.slice(SESSION_DIR.length + 1) : dir);
@@ -397,7 +407,7 @@ export class SessionFactsScan implements SavedFold<SessionFactsScanState> {
 			}
 		}
 		if (callId !== undefined && this.#savingIssues.delete(callId) && !result.isError) {
-			const saved = linearIssueIdsIn([textOf(result.content)]).filter(id => !this.issues.includes(id));
+			const saved = savedIssueIds(textOf(result.content)).filter(id => !this.issues.includes(id));
 			if (saved.length > 0) this.issues = [...this.issues, ...saved];
 		}
 		if (result.toolName === "bash") {

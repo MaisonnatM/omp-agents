@@ -273,15 +273,21 @@ export const listMcpTools = (server: McpServer, signedIn: boolean, fresh: boolea
 	);
 };
 
+/** A tool's answer: its text, and the same as JSON when the tool declares its output's shape. */
+export interface McpToolAnswer {
+	text: string;
+	structured?: unknown;
+}
+
 /**
  * The text `tool` answers for `args` on `server`, called with omp's sign-in; the server's own text thrown when the call fails.
  * Throws {@link McpRefused} when the server refuses the sign-in.
  */
-export async function callMcpTool(server: McpServer, tool: string, args: Record<string, unknown>): Promise<string> {
+export async function callMcpTool(server: McpServer, tool: string, args: Record<string, unknown>): Promise<McpToolAnswer> {
 	const result = await overConnection(server, true, () => refusal(server, "MCP servers"), (connection, signal) => mcpClient.callTool(connection, tool, args, { signal }));
 	const text = result.content.find(part => part.type === "text")?.text ?? "";
 	if (result.isError === true) throw new Error(text || `The "${server.name}" MCP server's ${tool} failed`);
-	return text;
+	return { text, structured: result.structuredContent };
 }
 
 /** omp's user-level MCP config path. Slack's app settings live in that file, not in a second store. */

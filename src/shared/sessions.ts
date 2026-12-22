@@ -174,7 +174,7 @@ export interface SessionFacts {
 	ship: ShipProgress | null;
 	/** The session's land run, `null` before its first `land` call. */
 	land: LandProgress | null;
-	/** The Linear issues the session's own Linear `save_issue` calls created or updated, by id such as `ENG-123`, in first-saved order. */
+	/** The Linear issues the session's own Linear calls created or updated, by id such as `ENG-123`, in first-saved order. */
 	issues: readonly string[];
 	/** The arenas the session recorded, in the order it started them. */
 	arenas: readonly ArenaRecord[];

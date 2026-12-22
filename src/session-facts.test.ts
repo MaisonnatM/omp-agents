@@ -234,7 +234,7 @@ describe("SessionFactsIndex", () => {
 		expect(index.factsOf(session).pullRequests).toEqual([]);
 	});
 
-	test("links a subagent's PR only when it opened it, and the issues the session's own Linear save_issue calls saved", async () => {
+	test("links a subagent's PR only when it opened it, and the issues the session's own Linear calls saved, by tool or shell command", async () => {
 		const dir = sessionDir();
 		const session = join(dir, "2026-10-01T00-00-00-000Z_s2.jsonl");
 		writeFileSync(session, [
@@ -242,6 +242,14 @@ describe("SessionFactsIndex", () => {
 			result("s", '{"identifier":"ENG-9","url":"https://linear.app/acme/issue/ENG-9/fix"}'),
 			toolCall("g", "write", { path: "xd://mcp__linear_get_issue", content: "{}" }),
 			result("g", '{"url":"https://linear.app/acme/issue/ENG-1/read-only"}'),
+			toolCall("n", "write", { path: "xd://mcp__linear_createissue", content: "{}" }),
+			result("n", "id: 0f21\n  identifier: ENG-10\n  description: See https://linear.app/acme/issue/ENG-2/other"),
+			bashCall("u", "cd /tmp && mcp-linear updateissue ENG-11 --title Fix"),
+			result("u", '{"url":"https://linear.app/acme/issue/ENG-11/fix"}'),
+			bashCall("r", "mcp-linear retrieveentities -j '{}'"),
+			result("r", "identifier: ENG-3"),
+			bashCall("h", "mcp-linear createissue --help"),
+			result("h", "identifier: ENG-4"),
 		].join("\n") + "\n");
 		mkdirSync(join(dir, "2026-10-01T00-00-00-000Z_s2"), { recursive: true });
 		writeFileSync(join(dir, "2026-10-01T00-00-00-000Z_s2", "Reviewer.jsonl"), [bashCall("c", "gh pr comment https://github.com/o/r/pull/5 -b hi"), ...prCreated("p", 6)].join("\n") + "\n");
@@ -249,7 +257,7 @@ describe("SessionFactsIndex", () => {
 		const index = new SessionFactsIndex(async () => null, NO_GIT);
 		await index.refresh([{ path: session, cwd: dir, modifiedAt: 1 }]);
 		expect(index.factsOf(session).pullRequests.map(pr => pr.number)).toEqual([6]);
-		expect(index.factsOf(session).issues).toEqual(["ENG-9"]);
+		expect(index.factsOf(session).issues).toEqual(["ENG-9", "ENG-10", "ENG-11"]);
 	});
 
 	test("shows the latest parent workflow stage and picks up live review work on append", async () => {
