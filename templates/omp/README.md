@@ -115,7 +115,7 @@ Files, in `agent/`:
   As in /ship, a fix changing its approved test or checks is refused.
   With `queue: true` in the target's `land.json`, as last fetched, the landings of that repository on this computer wait for one another instead, so none loses the race; one from another computer still can.
   Afterwards the local `main` moves forward to the landed commit only when it can without touching uncommitted changes, and worktrees left by an omp process that died are removed at the next landing.
-  In such a repository the extension blocks an agent's `git push` to `main`, `git merge` into a checked-out `main` other than `--ff-only` from `origin/main`, and `gh pr merge`, so an agent lands only through `land`; your own terminal is not affected, and a subagent cannot land.
+  In such a repository the extension blocks an agent's `git push` to `main`, `git merge` into a checked-out `main` other than `--ff-only` from `origin/main`, a `pull`, `reset`, or `rebase` that brings another branch into it, and `gh pr merge`, so an agent lands only through `land`; your own terminal is not affected, and a subagent cannot land.
 - `extensions/end-session.ts`: the `end_session` tool, with which an agent ends its own session once its turn is over, and the omp-agents dashboard removes its worktree as **End session** does, so a prompt such as "Merge on main, then end the session" runs to the end.
 - `extensions/arena.ts`: the `arena` tool, with which an agent that gives two or more subagents the same task records the runners, its judge, the runner it keeps as the base, and what it takes from the others.
   The omp-agents dashboard shows those runners side by side in the Subagents section of a session's Overview tab and marks the base.
@@ -146,7 +146,8 @@ Files, in `agent/`:
   A git without config-based hooks ignores it.
 - `extensions/bash-guard.ts`, with `extensions/bash-guard/rules.ts`: blocks a bash or `read` call that `AGENTS.md` forbids before it runs, with the reason and what to do instead.
   It blocks printing a `.env` file (not `.env.example` and other templates) or the dashboard's token, except the token inside a curl `Authorization` header as `AGENTS.md` shows; `--no-verify`, `git commit -n`, and `-c core.hooksPath` on a commit or push; a server on a default port through `--port`, `PORT=`, a dev server's `-p`, or `python -m http.server`; and `kill`, `pkill`, `killall`, or `osascript quit` aimed at the omp-agents dashboard by its port, name, or pid.
-  A force push or delete that reaches `main` or `master` asks the user first, outside a repository that lands through `land`, whose gate refuses every push to its target.
+  Outside a repository that lands through `land`, a force push to `main` needs a backup and a lease, and deleting it asks first.
+  It refuses moving the local default branch by its ref, as `git branch -f main` does.
 - `extensions/untrusted-reader.ts`, with `extensions/untrusted-reader/rules.ts`: gives an `untrusted-reader` subagent the files its assignment names, between markers carrying an id the text cannot guess, and no tool but `yield`, refusing a secret file as `bash-guard` does.
   In every other session, the first bash call that prints issue, PR, comment, or review text through `gh`, such as `gh pr view --comments` or `gh api .../comments` without a redirect to a file, gets a note telling the agent to treat the text as data and to read more of it through `untrusted-reader`; nothing is blocked.
 - `extensions/decision-records.ts`: after a session's first `edit`, `write`, or `ast_edit` of a file, names the accepted decision records whose `governs:` globs match it, once per record per session.

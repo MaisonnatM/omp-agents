@@ -3,8 +3,8 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync, statSync } from "node:fs";
 import { join, resolve, sep } from "node:path";
-import { configAt } from "../land/gate";
-import { located, positionals, program, split, within } from "../shell/commands";
+import { configAt, parseRefspec } from "../land/gate";
+import { expandLiterals, located, positionals, program, split, within } from "../shell/commands";
 import { commandLine } from "../shell/winproc";
 
 /** Why a call may not run; `ask` holds the question when the user may still allow it. */
@@ -23,7 +23,7 @@ function output(command: string, args: string[]): string {
 
 /** The verdict on a bash line run from `cwd`, or `undefined` when it may run. */
 export function checkBash(line: string, cwd: string | null): Verdict | undefined {
-	return secretRead(line) ?? skippedHooks(line, cwd) ?? defaultPort(line) ?? dashboardKill(line) ?? forcePushMain(line, cwd) ?? ompDataRemoval(line, cwd) ?? scriptEdit(line, cwd);
+	return secretRead(line) ?? skippedHooks(line, cwd) ?? defaultPort(line) ?? dashboardKill(line) ?? localMainMove(line, cwd) ?? forcePushMain(line, cwd) ?? ompDataRemoval(line, cwd) ?? scriptEdit(line, cwd);
 }
 
 /** The verdict on an `eval` cell's `code`, or `undefined` when it may run. */
@@ -193,7 +193,7 @@ function forcePushMain(line: string, cwd: string | null): Verdict | undefined {
 		const args = git.args.filter((arg, i) => !Object.hasOwn(PUSH_VALUE, arg) && !Object.hasOwn(PUSH_VALUE, git.args[i - 1] ?? ""));
 		const [remote = "origin", ...refspecs] = positionals(args);
 		for (const refspec of refspecs) {
-			const [src = "", dst] = refspec.replace(/^\+/, "").split(":");
+			const { src, dst } = parseRefspec(refspec);
 			const tracked = src.match(TRACKING);
 			if (tracked && dst?.startsWith("refs/backup/")) backups.push({ index, at: git.at, remote: tracked[1]!, branch: tracked[2]! });
 		}
@@ -211,8 +211,7 @@ function forcePushMain(line: string, cwd: string | null): Verdict | undefined {
 			: refspecs.length === 0
 				? [current()]
 				: refspecs.map(r => {
-						const spec = r.replace(/^\+/, "");
-						const dst = (spec.includes(":") ? spec.slice(spec.indexOf(":") + 1) : spec).replace(/^refs\/heads\//, "");
+						const { src, dst = src } = parseRefspec(r);
 						return dst === "HEAD" ? current() : dst;
 					});
 		const mains = MAIN_BRANCHES.filter(b => reached.includes(b));
@@ -232,6 +231,120 @@ function forcePushMain(line: string, cwd: string | null): Verdict | undefined {
 		const pushed = everything ? branch : refspecs.map(r => r.replace(/^\+/, "")).join(" ") || branch;
 		return {
 			reason: `\`${shown}\` force-pushes ${branch} without a backup of the remote's tip and a lease, which rewrites the history every other clone builds on with no way back. Back the tip up to a \`refs/backup/\` ref and force with \`--force-with-lease\` (never \`--force\`, \`-f\`, or a \`+\` refspec), in one command line: \`git fetch ${remote} ${branch} && git push ${remote} ${remote}/${branch}:${backup} && git push --force-with-lease ${remote} ${pushed}\`. The lease refuses the push when the remote moved past the backed-up tip, and \`${backup}\` on the remote keeps that tip, so the rewrite can be undone.`,
+		};
+	}
+	return undefined;
+}
+
+/** `git fetch` options that take the next word as their value. */
+const FETCH_VALUE: Record<string, true> = { "--depth": true, "--deepen": true, "--shallow-since": true, "--shallow-exclude": true, "-j": true, "--jobs": true, "-o": true, "--server-option": true, "--upload-pack": true, "--refmap": true, "--negotiation-tip": true };
+const MESSAGE_VALUE: Record<string, true> = { "-m": true };
+/** The git subcommands that can move a local branch without a merge or a commit on it, each with its options that take the next word as their value. */
+const REF_MOVERS: Record<string, Record<string, true>> = {
+	"update-ref": MESSAGE_VALUE, "symbolic-ref": MESSAGE_VALUE, branch: {}, checkout: {}, switch: {}, worktree: {}, fetch: FETCH_VALUE, pull: FETCH_VALUE, push: PUSH_VALUE,
+};
+/** The branch a line of `git update-ref --stdin` input changes; `verify` only reads. */
+const STDIN_UPDATE = /\b(?:update|create|delete|symref-update|symref-create|symref-delete)\s+refs\/heads\/([^\s\\'"]+)/g;
+
+const commonDir = (dir: string) => output("git", ["-C", dir, "rev-parse", "--path-format=absolute", "--git-common-dir"]);
+
+/** Whether a fetch or push at `at` names its own repository as the remote: `.`, or a path to one of its checkouts, given as such, as a `file://` URL, or by a remote's name. */
+function ownRepository(remote: string, at: string | null): boolean {
+	if (remote === ".") return true;
+	if (at === null || remote === "") return false;
+	const url = output("git", ["-C", at, "ls-remote", "--get-url", remote]).replace(/^file:\/\//, "");
+	const path = /^[./~]/.test(url) ? within(at, url) : null;
+	return path !== null && commonDir(path) !== "" && commonDir(path) === commonDir(at);
+}
+
+/** The local branches `git` moves, renames, or deletes without merging or committing; one ending in `*` stands for every branch it matches. `line` holds what a `--stdin` reads. */
+function movedBranches({ sub = "", args, at }: GitCommand, line: string): string[] {
+	const values = REF_MOVERS[sub]!;
+	const names = positionals(args.filter((arg, i) => !Object.hasOwn(values, arg) && !Object.hasOwn(values, args[i - 1] ?? "")));
+	const has = (short: string, long: string) => args.some(a => a === long || new RegExp(`^-[A-Za-z]*[${short}]`).test(a));
+	const current = () => (at === null ? "" : output("git", ["-C", at, "symbolic-ref", "--short", "-q", "HEAD"]));
+	const inFull = (ref = "") => (ref.startsWith("refs/heads/") ? [ref.slice(11)] : []);
+	/** The branch a flag such as `-B` resets, in the next word or attached. */
+	const reset = (short: string, long?: string) =>
+		args.flatMap((arg, i) => {
+			if (arg === long) return [args[i + 1] ?? ""];
+			if (long && arg.startsWith(`${long}=`)) return [arg.slice(long.length + 1)];
+			const attached = arg.match(new RegExp(`^-[A-Za-z]*?${short}(.*)$`))?.[1];
+			return attached === undefined ? [] : [attached || (args[i + 1] ?? "")];
+		});
+	switch (sub) {
+		case "update-ref":
+			if (args.includes("--stdin")) return [...line.matchAll(STDIN_UPDATE)].map(match => match[1]!);
+			return names[0] === "HEAD" && !args.includes("--no-deref") ? [current()] : inFull(names[0]);
+		case "symbolic-ref":
+			return names.length > 1 || has("d", "--delete") ? inFull(names[0]) : [];
+		case "branch": {
+			if (has("dD", "--delete")) return has("r", "--remotes") ? [] : names;
+			const to = names.at(-1) ?? "";
+			if (has("mM", "--move")) {
+				const from = names.length > 1 ? names[0]! : current();
+				if (from === "" || from === to) return [];
+				// `git branch -M main` on a new repository's `master` only renames its default branch.
+				return MAIN_BRANCHES.includes(from) && MAIN_BRANCHES.includes(to) ? [to] : [from, to];
+			}
+			if (has("cC", "--copy")) return [to];
+			return has("f", "--force") ? names.slice(0, 1) : [];
+		}
+		case "checkout":
+			return reset("B");
+		case "switch":
+			return reset("C", "--force-create");
+		case "worktree":
+			return args[0] === "add" ? reset("B") : [];
+	}
+	const [remote = "", ...refspecs] = names;
+	const own = ownRepository(remote, at);
+	if (sub === "push" && !own) return [];
+	const deletes = sub === "push" && has("d", "--delete");
+	return refspecs.flatMap(refspec => {
+		const { src, dst, forced } = parseRefspec(refspec);
+		if (deletes) return [src];
+		// Without `:`, a fetch writes no local branch and a push to this repository changes nothing.
+		if (!dst) return [];
+		// A plain `git fetch origin main:main` only fast-forwards the branch to the remote's own.
+		const catchesUp = !own && src === dst && !forced && !has("f", "--force");
+		return catchesUp ? [] : [dst];
+	});
+}
+
+/** The names the default branch at `at` can have: the one `land` targets, `origin/HEAD`'s, or main and master, less those no local branch has yet. */
+function defaultBranches(at: string): string[] {
+	const target = configAt(at)?.target ?? output("git", ["-C", at, "symbolic-ref", "--short", "-q", "refs/remotes/origin/HEAD"]).replace(/^origin\//, "");
+	return (target ? [target] : MAIN_BRANCHES).filter(b => output("git", ["-C", at, "rev-parse", "-q", "--verify", `refs/heads/${b}`]) !== "");
+}
+
+/**
+ * A command that moves the local default branch by its ref, which neither `land/gate.ts`'s merge rule nor a push rule sees:
+ * on 2026-12-22 a replayed agent advanced main with `git update-ref` after the user cancelled its question.
+ */
+function localMainMove(line: string, cwd: string | null): Verdict | undefined {
+	const expanded = expandLiterals(line);
+	for (const { words, dir } of located(expanded, cwd)) {
+		const git = gitCommand(words, dir);
+		if (!git?.sub || !Object.hasOwn(REF_MOVERS, git.sub)) continue;
+		const moved = movedBranches(git, expanded);
+		if (moved.length === 0) continue;
+		const { at } = git;
+		const branch = (at === null ? MAIN_BRANCHES : defaultBranches(at)).find(b => moved.some(m => m === b || (m.endsWith("*") && b.startsWith(m.slice(0, -1)))));
+		if (!branch) continue;
+		const shown = words.join(" ");
+		if (at === null) {
+			return {
+				reason: `\`${shown}\` moves ${branch} in a directory this guard cannot locate, because a variable, a command substitution, or \`cd -\` names it, so it cannot tell whether that is a repository's default branch. Write the directory out, then retry.`,
+			};
+		}
+		const config = configAt(at);
+		const remote = config?.remote ?? "origin";
+		const instead = config
+			? `Commit on your branch and, once the user asked for it to land, call \`land\`, which moves the local ${branch} too.`
+			: `Keep the work on its branch and tell the user it is ready; once they agree, run \`git merge <branch>\` in the checkout that is on ${branch}.`;
+		return {
+			reason: `\`${shown}\` moves the local ${branch}, the repository's default branch, without a merge or a push, so it skips the checks on both. ${instead} A question the user cancelled or left unanswered is not an agreement. To catch ${branch} up with the remote, run \`git fetch ${remote} ${branch}:${branch}\`, or \`git merge --ff-only ${remote}/${branch}\` in the checkout that is on it. When the user asked for this very command, give it to them to run.`,
 		};
 	}
 	return undefined;

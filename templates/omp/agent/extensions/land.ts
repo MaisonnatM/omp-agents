@@ -1,6 +1,7 @@
 // The `land` tool, and the gate that makes it the only way an agent reaches the target branch of a repository that
 // commits `.omp/land.json`. `land/lander.ts` does the landing; `land/gate.ts` blocks a bash `git push` to the target,
-// a `git merge` into a checked-out target, and `gh pr merge`, so the checks always run on the merged result first.
+// a `git merge` of another branch into a checked-out target, or a pull, reset, or rebase that does the same, and
+// `gh pr merge`, so the checks always run on the merged result first.
 import { resolve } from "node:path";
 import type { ExtensionAPI } from "@oh-my-pi/pi-coding-agent";
 import { bypass } from "./land/gate";

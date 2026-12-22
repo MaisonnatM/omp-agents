@@ -1,8 +1,8 @@
 // Blocks bash, read, and eval calls that AGENTS.md forbids, before they run, with the reason and what to do instead:
 // printing a `.env` file or the dashboard token, skipping git hooks, starting a server on a default port, stopping the
-// omp-agents dashboard, rewriting one file with a script instead of `edit`, and force-pushing or deleting main or master,
-// which the user may still allow. `bash-guard/rules.ts` holds the rules; a push to the target of a repository that lands
-// through `land` is `land/gate.ts`'s.
+// omp-agents dashboard, rewriting one file with a script instead of `edit`, moving the local default branch by its ref,
+// and force-pushing or deleting main or master, which the user may still allow. `bash-guard/rules.ts` holds the rules; a
+// push to the target of a repository that lands through `land`, or a merge into it, is `land/gate.ts`'s.
 import { resolve } from "node:path";
 import type { ExtensionAPI } from "@oh-my-pi/pi-coding-agent";
 import { checkBash, checkEval, checkRead } from "./bash-guard/rules";

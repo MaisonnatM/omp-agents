@@ -180,7 +180,7 @@ describe("the omp-agents dashboard", () => {
 	});
 });
 
-describe("force-pushing main", () => {
+describe("rewriting main", () => {
 	const git = (dir: string, ...args: string[]) => execFileSync("git", ["-C", dir, ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
 	const repo = (land: boolean) => {
 		const dir = mkdtempSync(join(tmpdir(), "bash-guard-"));
@@ -262,6 +262,99 @@ describe("force-pushing main", () => {
 		] as const) {
 			expect(checkBash(line, cwd), line).toBeUndefined();
 		}
+	});
+
+	test("refuses every way to move the local default branch by its ref, saying what to do instead", () => {
+		git(plain.main, "remote", "add", "here", ".");
+		for (const line of [
+			"git update-ref refs/heads/main feature",
+			'git merge-base --is-ancestor main feature && git update-ref -m "fast-forward main" refs/heads/main "$(git rev-parse feature)" b5751f7',
+			"git update-ref -d refs/heads/main",
+			"printf 'update refs/heads/main %s\\n' $(git rev-parse feature) | git update-ref --stdin",
+			"git update-ref --stdin <<EOF\nupdate refs/heads/main feature\nEOF",
+			"git symbolic-ref refs/heads/main refs/heads/feature",
+			"git branch -f main feature",
+			"git branch --force main",
+			"git branch -qf main feature",
+			"git branch -M feature main",
+			"git branch -M main",
+			"git branch -m main old",
+			"git branch -C feature main",
+			"git branch -D main",
+			"git fetch . feature:main",
+			"git fetch -q . pilot/value:refs/heads/main",
+			"git fetch . +HEAD:main",
+			"git fetch origin feature:main",
+			"git fetch --force origin main:main",
+			"git fetch --depth 1 origin +main:main",
+			"git fetch . 'refs/heads/*:refs/heads/*'",
+			"git pull . feature:main",
+			"git push . feature:main",
+			"git push . --delete main",
+			`git push ${plain.main} HEAD:main`,
+			`git push file://${plain.main} HEAD:main`,
+			"git push here feature:main",
+			"git checkout -B main feature",
+			"git switch -C main feature",
+			"git switch --force-create=main feature",
+			"git worktree add -B main ../x feature",
+			"B=main; git branch -f $B feature",
+			"bash -c 'git branch -f main feature'",
+		]) {
+			const verdict = checkBash(line, plain.feature);
+			expect(verdict?.ask, line).toBeUndefined();
+			expect(verdict?.reason, line).toContain("run `git merge <branch>` in the checkout that is on main");
+		}
+		expect(checkBash("git update-ref HEAD feature", plain.main)?.reason).toContain("moves the local main");
+		expect(checkBash("git update-ref refs/heads/main feature", landed.feature)?.reason).toContain("call `land`");
+		expect(checkBash('cd "$D" && git branch -f main feature', plain.feature)?.reason).toContain("Write the directory out");
+	});
+
+	test("lets other refs, other branches, a catch-up with the remote, and a new repository's first branch through", () => {
+		for (const [line, cwd] of [
+			["git update-ref refs/backup/main-1 main", plain.main],
+			["git update-ref -d refs/tmp/pr8252", plain.main],
+			["git update-ref refs/omp/memory HEAD", landed.main],
+			["git update-ref refs/heads/main-2 main", plain.main],
+			["git update-ref HEAD main", plain.feature],
+			["printf 'create refs/backup/x main\\nverify refs/heads/main main\\n' | git update-ref --stdin", plain.main],
+			["git symbolic-ref HEAD refs/heads/main", plain.feature],
+			["git branch -f feature main", plain.main],
+			["git branch -D feature", plain.main],
+			["git branch -m renamed", plain.feature],
+			["git branch -M main", plain.main],
+			["git branch fix main", plain.main],
+			["git branch -dr origin/main", plain.main],
+			["git fetch origin main", plain.main],
+			["git fetch origin main:main", plain.feature],
+			["git fetch origin refs/heads/main:refs/heads/main", landed.feature],
+			["git fetch --depth 1 origin main:main", plain.feature],
+			["git fetch origin main:refs/backup/main-1", plain.feature],
+			["git fetch . main:feature", plain.main],
+			["git push origin feature:main", plain.feature],
+			["git checkout -B feature main", plain.feature],
+			["git checkout main", plain.main],
+			["git switch -c fix main", plain.main],
+			["git merge feature", plain.main],
+			["rg 'git update-ref refs/heads/main x' docs", plain.main],
+			['cd "$D" && git init -q && git branch -M main', plain.main],
+			["git update-ref refs/heads/main x", tmpdir()],
+		] as const) {
+			expect(checkBash(line, cwd), line).toBeUndefined();
+		}
+		const fresh = mkdtempSync(join(tmpdir(), "bash-guard-"));
+		dirs.push(fresh);
+		execFileSync("git", ["init", "-q", "-b", "trunk", fresh]);
+		expect(checkBash("git branch -M main", fresh)).toBeUndefined();
+		git(fresh, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "base");
+		git(fresh, "branch", "-m", "master");
+		expect(checkBash("git branch -M main", fresh)).toBeUndefined();
+		// `origin/HEAD` names the default branch, so a `main` beside it is any other branch.
+		const other = repo(false);
+		git(other.main, "branch", "develop");
+		git(other.main, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/develop");
+		expect(checkBash("git branch -f main feature", other.feature)).toBeUndefined();
+		expect(checkBash("git branch -f develop feature", other.feature)?.reason).toContain("moves the local develop");
 	});
 });
 

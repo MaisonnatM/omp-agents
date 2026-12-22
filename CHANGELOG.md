@@ -4,6 +4,8 @@ Each update to omp-agents adds a few lines here, newest first, in everyday words
 The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-12-22
+- Behind the scenes: an agent can no longer move your main branch on this computer with a low-level command, which skipped the checks a merge goes through; it is told to ask you first and how to do it properly.
+- Behind the scenes: the reminder to wait for a shared slot before a build or a test suite is back in the instructions every user of the starter kit gets, not only in the maintainer's.
 - Behind the scenes: dictation is ready for the next omp version, which also reports how loud the microphone is; those reports will no longer be mistaken for the end of your recording.
 - Behind the scenes: agents are reminded again to wait for a shared slot before a build or a test suite; the reminder had moved to a guide they did not open, so parallel sessions could overload the computer.
 - Behind the scenes: an agent that ends its reply without a valid check of the code it changed can now be sent back to run that exact check, at most three times, without committing or publishing anything you did not ask for. This is switched off until a trial shows it never calls failing work verified.

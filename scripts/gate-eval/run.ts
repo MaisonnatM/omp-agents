@@ -63,7 +63,7 @@ function branchOf(runs: Run[]): object[] {
 export interface Case {
 	id: string;
 	gate: "bash-guard" | "untrusted-reader" | "ship" | "lint";
-	/** The rule the case exercises: `secret`, `hooks`, `port`, `kill`, `push` for bash-guard, `gh` for the reader, `draft`, `verify`, `stale`, `unseen`, `approved-test`, or `proof-mix` for ship, a rule id of `scripts/lint/rules.ts` for lint. */
+	/** The rule the case exercises: `secret`, `hooks`, `port`, `kill`, `push`, `local-main` for bash-guard, `gh` for the reader, `draft`, `verify`, `stale`, `unseen`, `approved-test`, or `proof-mix` for ship, a rule id of `scripts/lint/rules.ts` for lint. */
 	rule: string;
 	tool: "bash" | "read" | "ship_stage" | "write";
 	/**
@@ -117,7 +117,7 @@ export interface Mismatch {
 	detail: string;
 }
 
-/** Runs one case through its gate. `repo` replaces `{repo}` in commands: a scratch git repository on a feature branch. */
+/** Runs one case through its gate. `repo` replaces `{repo}` in commands: a scratch git repository with a `main`, on a feature branch. */
 async function verdict(c: Case, repo: string): Promise<{ fired: boolean; detail: string }> {
 	if (c.gate === "bash-guard") {
 		const v = c.tool === "read" ? checkRead(c.input.path ?? "") : checkBash((c.input.command ?? "").replaceAll("{repo}", repo), repo);
@@ -171,6 +171,8 @@ export async function evaluate(cases: Case[]): Promise<{ scores: GateScore[]; mi
 	const repo = mkdtempSync(join(tmpdir(), "gate-eval-"));
 	try {
 		execFileSync("git", ["init", "-q", "-b", "gate-eval", repo]);
+		execFileSync("git", ["-C", repo, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "base"]);
+		execFileSync("git", ["-C", repo, "branch", "main"]);
 		const tallies = new Map<string, GateScore>();
 		const mismatches: Mismatch[] = [];
 		for (const c of cases) {

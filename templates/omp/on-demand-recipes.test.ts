@@ -12,10 +12,12 @@ const moved: Record<string, string[]> = {
 };
 
 // The heavy.py rule stays in the prompt: the replay of 2026-12-22 used it in 7 of 16 cases before it moved to the
-// this-machine skill, and in none after, since no case read that skill.
-test("the maintainer prompt tells agents to run heavy commands through heavy.py", () => {
-	expect(readFileSync(join(import.meta.dir, "maintainer/AGENTS.md"), "utf8")).toContain("python3 ~/.omp/agent/scripts/heavy.py <command>");
-});
+// this-machine skill, and in none after, since no case read that skill. Each layer needs it: a session loads only one.
+for (const layer of ["agent/AGENTS.md", "maintainer/AGENTS.md"]) {
+	test(`${layer} tells agents to run heavy commands through heavy.py`, () => {
+		expect(readFileSync(join(import.meta.dir, layer), "utf8")).toContain("python3 ~/.omp/agent/scripts/heavy.py <command>");
+	});
+}
 
 for (const [skill, recipes] of Object.entries(moved)) {
 	test(`the ${skill} skill carries the recipes the system prompt no longer holds`, () => {
