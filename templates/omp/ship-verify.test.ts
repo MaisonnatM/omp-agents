@@ -329,6 +329,27 @@ describe("edits that leave the checked content as it was", () => {
 		expect(fingerprintDir({ command: "cd /b | npm run typecheck" }, [], "/a")).toBeUndefined();
 	});
 
+	test("a format check, a sort, or a separator before the first cd keeps the fingerprint, and a cd that may not have run voids it", async () => {
+		using repo = await checkout();
+		mkdirSync(join(repo.dir, "front"));
+		expect(fingerprintDir({ command: `cd ${repo.dir} && bun test && cd front && npm run format:check` }, [], "/a")).toBe(repo.dir);
+		expect(fingerprintDir({ command: "bun test | sort | uniq -c" }, [], "/a")).toBe("/a");
+		expect(fingerprintDir({ command: "echo start; true && cd /b && bun test" }, [], "/a")).toBe(B);
+		for (const command of ["cd /b; bun test", "cd /b || bun test", "cd /b & bun test", "echo x | cd /b && bun test", "true || cd /b && bun test", "cd /b && true; bun test", "cd /b\nbun test", "bun test | sort -o a.ts", "bun test && npm run format"]) {
+			expect(fingerprintDir({ command }, [], "/a"), command).toBeUndefined();
+		}
+	});
+
+	test("reading with sort, uniq, gh -R, or git -C after a check keeps its pass, and a form that may write or run a program voids it", () => {
+		const after = (command: string) => verificationRefusal("draft_pr", [edit, bash("bun test"), bash(command)], []);
+		for (const command of ["sort a.txt | uniq -c", "sort -rn a.txt", "gh -R o/r pr checks 4", "gh pr -R o/r view 4", "gh --repo=o/r run list", "git -C /b status --short"]) {
+			expect(after(command), command).toBeUndefined();
+		}
+		for (const command of ["sort -o a.ts a.ts", "sort -no a.ts b", "sort --output=a.ts b", "sort --compress-program=./x b", "uniq a.txt a.ts", "gh -R o/r pr merge 4", "git -C /b checkout .", "git --config-env=core.fsmonitor=X status", "git -c core.fsmonitor=./x -C /b status", "git -C /b diff"]) {
+			expect(after(command), command).toBeDefined();
+		}
+	});
+
 	linkTest("a check run in a subdirectory reached through a link still sees an edit above that subdirectory", async () => {
 		using repo = await checkout();
 		mkdirSync(join(repo.dir, "apps", "app"), { recursive: true });
