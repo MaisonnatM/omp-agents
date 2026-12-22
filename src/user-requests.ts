@@ -53,7 +53,7 @@ function parseAskQuestions(value: unknown): AskQuestion[] | null {
 }
 
 /** A choice field's option labels, told apart by value where two read the same. */
-function formOptionLabels(field: ChoiceField): string[] {
+export function formOptionLabels(field: ChoiceField): string[] {
 	const labels = field.options.map(option => htmlForm.spansText(option.label).replace(/\s+/g, " ").trim() || option.value);
 	return labels.map((label, index) => (labels.indexOf(label) === index ? label : `${label} (${field.options[index]!.value})`));
 }
@@ -113,7 +113,7 @@ const withImages = (question: AskQuestion, images: string[]): AskQuestion => (im
  * text around it; with no named field, the text outside the cards leads the first card's, and a form with nothing to
  * answer asks one question to continue, so omp always gets its answer.
  */
-function formQuestions(form: HtmlForm): AskQuestion[] {
+export function formQuestions(form: HtmlForm): AskQuestion[] {
 	const titles = htmlFormData.fieldQuestions(form);
 	const contexts = htmlFormData.fieldContexts(form);
 	const pictures = fieldPictures(form);

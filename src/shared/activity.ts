@@ -53,6 +53,7 @@ export const CONTROLS = [
 	{ id: "transcript.activity-group", label: "Tool calls group, folded or unfolded", area: "Transcript" },
 	{ id: "transcript.scroll-to-bottom", label: "Scroll-to-bottom arrow", area: "Transcript" },
 	{ id: "transcript.artifact-open", label: "Artifact card Open", area: "Transcript" },
+	{ id: "transcript.ask-unfold", label: "Unfold an answered question", area: "Transcript" },
 	{ id: "transcript.subagents", label: "Overview's Subagents section, folded or unfolded", area: "Right sidebar" },
 	{ id: "overview.jobs.fold", label: "Overview Jobs section, folded or unfolded", area: "Right sidebar" },
 	{ id: "overview.job", label: "Overview job, its output unfolded or folded", area: "Right sidebar" },

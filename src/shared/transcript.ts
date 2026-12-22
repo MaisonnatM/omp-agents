@@ -97,6 +97,26 @@ export const promptAuthor = (text: string): PromptAuthor => (text.startsWith(DAS
 /** A `/skill:` prompt as typed: the skill's token, then `text` after a space when there is any. */
 export const skillInvocation = (skill: string, text: string): string => (text ? `/skill:${skill} ${text}` : `/skill:${skill}`);
 
+/**
+ * One question of a finished `ask` call; `context` is the form text around it, empty when none.
+ * `options`: the labels it offered, empty for a text field. `answer`: the labels the user picked and the text they typed, empty when they gave none.
+ */
+export interface AskedQuestion {
+	id: string;
+	title: string;
+	context: string;
+	options: string[];
+	answer: string[];
+	/** What the user wrote beside an option, each led by the option's label. */
+	notes: string[];
+}
+
+/** What a finished `ask` call asked, and how it ended. */
+export interface AskRecord {
+	ending: "answered" | "timedOut" | "interrupted" | "cancelled";
+	questions: AskedQuestion[];
+}
+
 /** `at`: when the item began, in ms since the epoch, as its message's timestamp; absent on an item the server did not stamp. */
 export type Item = { at?: number } & (
 	/**
@@ -119,8 +139,9 @@ export type Item = { at?: number } & (
 	/**
 	 * `images`: the addresses of the images its result returned, such as a screenshot, as a prompt's; absent when none.
 	 * `artifact`: the checked record of a successful artifact save, absent on other tools or failed saves.
+	 * `ask`: the questions and answers of a finished `ask` call, absent on other tools or when the user saw no question.
 	 */
-	| { id: string; kind: "tool"; name: string; summary: string; status: "running" | "ok" | "error"; images?: string[]; artifact?: ArtifactSave }
+	| { id: string; kind: "tool"; name: string; summary: string; status: "running" | "ok" | "error"; images?: string[]; artifact?: ArtifactSave; ask?: AskRecord }
 	| { id: string; kind: "notice"; level: "info" | "warning" | "error"; text: string }
 );
 
