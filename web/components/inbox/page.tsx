@@ -7,6 +7,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { ProgramRecord } from "../../../src/shared/program-status";
 import { hashForSession, type LiveView, type RosterHost } from "../../../src/shared/sessions";
 import type { Workspace } from "../../../src/shared/workspaces";
+import { Button } from "@/components/ui/button";
+import { Tooltip } from "@/components/ui/tooltip";
 import { SizeProvider } from "@/lib/size-context";
 import { decodeInboxDisplay, EVERY_STATUS, filteredInbox, filtersInbox, type InboxFilter, type InboxItem, inboxOptions, isUnread, NO_INBOX_FILTER, placeOf, type ReadState, statusKey, statusName, stillOpen, unreadFirst, withDone, withOpened, withSnoozed } from "../../inbox-model";
 import { MenuSwitchItem } from "@/components/ui/menu";
@@ -15,7 +17,7 @@ import { useStoredState } from "../../stored-state";
 import { useShowConversation } from "../../pane-store";
 import { type ModelList, UNREAD } from "../../reads";
 import { hashForPullRequests, hashForView } from "../../routing";
-import { useShortcuts } from "../../shortcuts";
+import { shortcutLabels, useShortcuts } from "../../shortcuts";
 import type { Inbox } from "../../use-inbox";
 import { Age } from "../age";
 import { useDashboardActions } from "../dashboard-context";
@@ -215,7 +217,7 @@ export function InboxPage({ inbox: { items: waiting, withSnoozed: snoozedToo, ma
 
 	return (
 		<div className="flex h-full min-h-0 flex-1 flex-col">
-			<Header title="Inbox" meta="The sessions waiting on you, the pull requests where it is your move, and the programs that stopped or finished" />
+			<Header title="Inbox" />
 			<div className="flex min-h-0 flex-1">
 			<div className="min-h-0 min-w-0 flex-1">
 				<ListSplit
@@ -234,8 +236,7 @@ export function InboxPage({ inbox: { items: waiting, withSnoozed: snoozedToo, ma
 									next={{ label: "Next item", icon: CH_NEXT, shortcut: "inboxNext", onClick: listed[after] ? () => step(1) : undefined }}
 									close={{ label: "Close", icon: CH_CLOSE, onClick: () => setOpenKey(null) }}
 								>
-									<BarButton action={{ label: "Snooze for an hour", icon: <IconClockSnooze />, shortcut: "inboxSnooze", control: "inbox.snooze", onClick: () => snooze(open) }} />
-									<BarButton action={{ label: "Done", icon: <IconCheckmark1 />, shortcut: "inboxDone", control: "inbox.done", onClick: () => done(open) }} />
+									<span aria-hidden className="mx-1 h-4 w-px shrink-0 bg-border max-phone:hidden" />
 									<InboxActions item={open} onArchive={() => void archive(open)} onClear={() => clear(open)} menu />
 									{open.kind !== "program" && (
 										<BarButton
@@ -246,6 +247,12 @@ export function InboxPage({ inbox: { items: waiting, withSnoozed: snoozedToo, ma
 											}
 										/>
 									)}
+									<BarButton action={{ label: "Snooze for an hour", icon: <IconClockSnooze />, shortcut: "inboxSnooze", control: "inbox.snooze", onClick: () => snooze(open) }} />
+									<Tooltip content="Take it out of the Inbox" shortcut={shortcutLabels("inboxDone")}>
+										<Button {...activityControl("inbox.done")} variant="secondary" size="compact" leadingIcon={IconInboxChecked} aria-label="Done" className="mx-1 shrink-0 max-phone:mx-0 max-phone:px-1.5" onClick={() => done(open)}>
+											<span className="max-phone:hidden">Done</span>
+										</Button>
+									</Tooltip>
 									{openHost && <SidebarToggle side="right" open={rightOpen} onToggle={toggleRight} />}
 								</DetailBar>
 								{open.kind === "session" ? (

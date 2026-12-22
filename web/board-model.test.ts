@@ -1,7 +1,7 @@
 import { fromPartial } from "@total-typescript/shoehorn";
 import { describe, expect, test } from "bun:test";
 import type { AgentRow, HostStatus, RosterHost, UnreadTurn, UserRequest } from "../src/shared/sessions";
-import { boardColumns } from "./board-model";
+import { boardColumns, cardText } from "./board-model";
 
 const host = (
 	instanceId: string,
@@ -10,6 +10,15 @@ const host = (
 ) => fromPartial<RosterHost>({ instanceId, sessionId: `s-${instanceId}`, sessionName: instanceId, cwdDisplay: "~/code/webapp", status, unread, requests, agents, turnWaits, scheduledCheck: null, startedAt, turnStartedAt });
 const ask: UserRequest = { id: "r1", title: "Which branch?", deadline: null, kind: "select", options: [], checkboxes: 0, checked: [] };
 const columnsOf = (hosts: RosterHost[]) => boardColumns(hosts).map(({ label, cards }) => [label, cards.map(card => [card.host.instanceId, card.since])]);
+
+test("cardText says the question, the work under way, or the last reply without its Markdown marks", () => {
+	const turn = { at: 5, reply: "**Merged** `main`, see [the log](https://x.test)" };
+	expect(cardText(host("a", "needs-input", { requests: [ask], unread: turn }), "needs-input")).toBe("Which branch?");
+	expect(cardText(fromPartial<RosterHost>({ activity: "Running tests", unread: null, requests: [] }), "working")).toBe("Running tests");
+	expect(cardText(host("b", "idle", { unread: turn }), "unread")).toBe("Merged main, see the log");
+	expect(cardText(fromPartial<RosterHost>({ unread: null, lastTurn: turn, requests: [] }), "read")).toBe("Merged main, see the log");
+	expect(cardText(fromPartial<RosterHost>({ unread: null, lastTurn: null, requests: [] }), "read")).toBeNull();
+});
 
 describe("boardColumns", () => {
 	test("keeps every column in order, empty ones too, and puts each session in its status's column", () => {

@@ -149,7 +149,7 @@ const ActivityEntry = memo(function ActivityEntry({ entry }: { entry: GroupItem 
 				</TraceIcon>
 				<TraceTitle>
 					{entry.name}
-					{entry.summary && <span className="text-muted-foreground/70"> {entry.summary}</span>}
+					{entry.summary && <span className="text-muted-foreground"> {entry.summary}</span>}
 				</TraceTitle>
 			</TraceLine>
 			{entry.images && <ToolImages id={entry.id} srcs={entry.images} tool={entry.name} />}
@@ -215,7 +215,7 @@ export const ActivityGroup = memo(function ActivityGroup({ entries, from, to }: 
 					) : (
 						<TraceTitle>
 							{title}
-							{count && <span className="text-muted-foreground/70"> · {count}</span>}
+							{count && <span className="text-muted-foreground"> · {count}</span>}
 							{failed > 0 && <span className="text-destructive"> · {failed} failed</span>}
 						</TraceTitle>
 					)}

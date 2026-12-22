@@ -10,7 +10,7 @@ import { LoadNote } from "./sheet-details";
 
 interface PageFrameProps {
 	title: ReactNode;
-	meta: string;
+	meta?: string;
 	/** The header's buttons. */
 	actions?: ReactNode;
 	/** Before the title, such as a link back to the page's index. */
@@ -34,8 +34,8 @@ export function PageFrame({ title, meta, actions, leading, children }: PageFrame
 
 interface ListPageProps<Data> {
 	title: string;
-	/** What the page lists, under its title; the time of the last read follows it once there is one. */
-	meta: string;
+	/** What the page lists, under its title, where the title does not say it; the time of the last read follows it once there is one. */
+	meta?: string;
 	/** What the page's load and refresh errors call it: "the pull requests". */
 	noun: string;
 	/** What shows while the first read loads. */
@@ -83,8 +83,8 @@ export function PolledContent<Data>({ noun, loading, poll: { read, error }, chil
 
 interface PolledPageFrameProps<Data> {
 	title: string;
-	/** What the page lists, under its title; the time of the last read follows it once there is one. */
-	meta: string;
+	/** What the page lists, under its title, where the title does not say it; the time of the last read follows it once there is one. */
+	meta?: string;
 	poll: PolledEntry<Data>;
 	onRefresh: () => void;
 	actions?: ReactNode;
@@ -97,7 +97,7 @@ export function PolledPageFrame<Data>({ title, meta, poll, onRefresh, actions, c
 	return (
 		<PageFrame
 			title={title}
-			meta={read ? `${meta} · updated ${readTime(read.at)}` : meta}
+			meta={read ? `${meta ? `${meta} · updated` : "Updated"} ${readTime(read.at)}` : meta}
 			actions={
 				<>
 					{actions}

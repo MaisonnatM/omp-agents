@@ -84,7 +84,7 @@ function BulkMoveButtons({ scope, rows }: { scope: string; rows: RowProps[] }) {
 				const armed = confirm.isArmed(move);
 				const count = items.length;
 				const owned = items.filter(({ row, action }) => fixOwner(row.sessions, action) !== null).length;
-				const label = armed ? confirmLabel(count, owned) : `${MOVES[move].label} ${count}`;
+				const label = armed ? confirmLabel(count, owned) : `${MOVES[move].short ?? MOVES[move].label} ${count}`;
 				const start = () => {
 					for (const { row, action } of items) row.onQuickAction(row.row.pr, row.cwd, action);
 				};
@@ -168,7 +168,7 @@ function GroupTable({ view: { title, repo, bodyId, open, toggle, drag, moveId, t
 					{repo && "error" in repo ? (
 						<RepoReadError name={title} error={repo.error} className="text-sm" onRetry={onRetry} retrying={retrying} />
 					) : repo && tables.length === 0 ? (
-						note("No open pull requests of yours and no reviews waiting on you.")
+						note("Nothing open")
 					) : (
 						cards
 					)}
@@ -442,7 +442,6 @@ function PullRequestsOverview({ hosts, past, route, onExpand }: PullRequestsPage
 			<div className="flex min-w-0 flex-1 flex-col">
 				<ListPage
 					title="Pull requests"
-					meta="Pull requests by whose move it is"
 					noun="pull requests"
 					loading="Asking GitHub for pull requests…"
 					poll={pulls.poll}

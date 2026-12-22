@@ -29,16 +29,16 @@ export function UsageList({ usage, plans }: { usage: DashboardState["usage"]; pl
 	);
 }
 
-/** A header button: an icon and a figure in its tone, named in full by its tooltip, which opens `children` in a popover. */
-function UsageButton({ icon, value, tone, label, children }: { icon: IconComponent; value: string | null; tone: Tone; label: string; children: ReactNode }) {
+/** A header button: an icon and a figure in its tone, a dash without one, then `unit`, the word after the figure, which the narrowest phones leave out; its tooltip names it in full, and it opens `children` in a popover. */
+function UsageButton({ icon, value, unit, tone, label, children }: { icon: IconComponent; value: string | null; unit?: string; tone: Tone; label: string; children: ReactNode }) {
 	const [open, setOpen] = useState(false);
 	return (
 		<Popover open={open} onOpenChange={setOpen}>
 			<Tooltip content={label} side="bottom" forceOpen={open ? false : undefined}>
 				<PopoverTrigger
 					render={
-						<Button variant="ghost" size="compact" leadingIcon={icon} aria-label={label} active={open} className="tabular-nums">
-							<span className={cn("font-medium", TONE_CLASS[tone].text)}>{value ?? "—"}</span>
+						<Button variant="ghost" size="compact" leadingIcon={icon} aria-label={label} active={open} className="tabular-nums max-phone:px-1">
+							{value === null ? <span className="text-muted-foreground">—</span> : <span className={cn("font-medium", TONE_CLASS[tone].text)}>{value}{unit && <span className="max-[420px]:hidden"> {unit}</span>}</span>}
 						</Button>
 					}
 				/>
@@ -67,7 +67,7 @@ function MemoryButton() {
 	if (reading === null || reading.pressure === "normal" || reading.pressure === "unknown" || reading.totalBytes <= 0) return null;
 	const used = Math.round((1 - reading.availableBytes / reading.totalBytes) * 100);
 	return (
-		<UsageButton icon={IconChip} value={`${used}% used`} tone={PRESSURE_TONE[reading.pressure]} label={`Memory: ${PRESSURE_LABEL[reading.pressure]} pressure, ${used}% in use`}>
+		<UsageButton icon={IconChip} value={`${used}%`} unit="used" tone={PRESSURE_TONE[reading.pressure]} label={`Memory: ${PRESSURE_LABEL[reading.pressure]} pressure, ${used}% in use`}>
 			<ul aria-label="Memory" className="flex flex-col gap-0.5 text-xs">
 				<MemoryCard />
 			</ul>
@@ -93,7 +93,7 @@ export function UsageMenu({ usage }: { usage: DashboardState["usage"] }) {
 				const tightest = gauges.filter(gauge => gauge.left !== null).sort((a, b) => (a.left ?? 1) - (b.left ?? 1))[0] ?? gauges[0];
 				const shown = routed === -1 ? tightest : gauges[routed];
 				return (
-					<UsageButton key={provider} icon={orgIcon(providerOrg(provider))} value={shown.value === null ? null : `${shown.value} left`} tone={shown.tone} label={`${provider} usage: ${shown.label}`}>
+					<UsageButton key={provider} icon={orgIcon(providerOrg(provider))} value={shown.value} unit={shown.value?.endsWith("%") ? "left" : undefined} tone={shown.tone} label={`${provider} usage: ${shown.label}`}>
 						<UsageList usage={usage} plans={group} />
 					</UsageButton>
 				);

@@ -2,11 +2,13 @@
 import { IconConsole } from "central-icons";
 import type { MoveId } from "../../../src/shared/moves";
 import { Badge } from "@/components/ui/badge";
+import { Tooltip } from "@/components/ui/tooltip";
 import { activityControl } from "../../activity";
 import { cn } from "@/lib/utils";
 import { type InboxItem, placeOf, statusLabel } from "../../inbox-model";
 import { age, hostLabel } from "../../labels";
 import { PAGE_ICON } from "../../page-icons";
+import { plainLine } from "../../plain-line";
 import { reason } from "../../pull-requests-model";
 import { Age } from "../age";
 import { PersonPicture, STATE_ICON } from "../pull-requests/avatars";
@@ -23,13 +25,13 @@ const WAITING: Tone = { hue: "var(--aui-cyan)" };
 const FINISHED: Tone = { hue: "var(--aui-teal)" };
 const PROGRAM_TONE: Record<"blocked" | "error" | "done", Tone> = { blocked: ASKS, error: { hue: "var(--destructive)", strong: true }, done: FINISHED };
 
-/** The moves an Inbox row can show, each with its own hue. */
+/** The moves an Inbox row can show, each in the hue of its badge on the Pull requests page. */
 const MOVE_TONE: Partial<Record<MoveId, Tone>> = {
 	review: { hue: "var(--info)" },
 	merge: { hue: "var(--success)" },
 	"fix-ci": { hue: "var(--destructive)", strong: true },
-	rebase: { hue: "var(--chart-3)" },
-	reply: { hue: "var(--aui-pink)" },
+	rebase: { hue: "var(--warning)" },
+	reply: { hue: "var(--warning)" },
 	answer: { hue: "var(--chart-4)" },
 };
 
@@ -39,9 +41,9 @@ function statusOf(item: InboxItem): { tone?: Tone; why: string } {
 	if (item.kind === "program") return { tone: PROGRAM_TONE[item.record.state], why: item.record.msg?.split("\n")[0]?.trim() || programStatusSummary(item.record) };
 	const { wait, pr } = item;
 	const about = pr ? `#${pr.number} · ` : "";
-	if (wait.kind === "ask") return { tone: ASKS, why: `${about}${wait.request.title}` };
+	if (wait.kind === "ask") return { tone: ASKS, why: `${about}${plainLine(wait.request.title)}` };
 	if (wait.kind === "input") return { tone: WAITING, why: `${about}Waits for your next message` };
-	return { tone: FINISHED, why: `${about}${wait.turn.reply?.trim().split("\n")[0]?.trim() || "Ended its turn"}` };
+	return { tone: FINISHED, why: `${about}${plainLine(wait.turn.reply ?? "") || "Ended its turn"}` };
 }
 
 interface InboxRowProps {
@@ -77,27 +79,28 @@ export function InboxRow({ item, open, unread, rows, onOpen }: InboxRowProps) {
 					{unread && !open && <span className="sr-only">Unread: </span>}
 					<KindMark item={item} />
 					{unread && !open && <span aria-hidden className="size-2 shrink-0 rounded-full bg-info" />}
-					<span className="min-w-0 flex-1 truncate text-sm font-medium group-focus-within:pr-16 group-hover:pr-16">{titleOf(item)}</span>
+					<span className={cn("min-w-0 flex-1 truncate text-sm group-focus-within:pr-10 group-hover:pr-10", unread || open ? "font-medium" : "text-foreground/80")}>{titleOf(item)}</span>
+					<Age at={item.since} compact className="shrink-0 text-2xs tabular-nums text-muted-foreground group-focus-within:invisible group-hover:invisible" />
 				</span>
 				<span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
 					<Badge size="compact" color={tone?.hue ?? "gray"} emphasis={tone?.strong ? "strong" : "soft"} className="shrink-0">
 						{statusLabel(item)}
 					</Badge>
-					{"pr" in item && item.pr && (
-						<span aria-hidden className="inline-flex size-4 shrink-0 items-center justify-center rounded-[4px] border border-border bg-background p-px">
-							<img src={`https://avatars.githubusercontent.com/${item.pr.owner}?s=32`} alt="" referrerPolicy="no-referrer" loading="lazy" className="size-full rounded-[2px] object-cover" />
-						</span>
-					)}
-					<span className="min-w-0 shrink truncate">{placeOf(item)}</span>
+					{item.kind === "pull-request" && <PersonPicture person={item.pr.author} />}
+					<span className="min-w-0 flex-1 truncate">{why}</span>
 					{item.kind === "session" && item.host.machine?.lastSeenAt && (
 						<Badge size="compact" color="amber" className="shrink-0" aria-label={`offline, last seen ${age(Date.parse(item.host.machine.lastSeenAt))} ago`}>
 							Offline {age(Date.parse(item.host.machine.lastSeenAt), { compact: true })}
 						</Badge>
 					)}
-					<span aria-hidden>·</span>
-					{item.kind === "pull-request" && <PersonPicture person={item.pr.author} />}
-					<span className="min-w-0 flex-1 truncate">{why}</span>
-					<Age at={item.since} compact className="shrink-0 text-2xs tabular-nums" />
+					{"pr" in item && item.pr && (
+						<span aria-hidden className="inline-flex size-4 shrink-0 items-center justify-center rounded-[4px] border border-border bg-background p-px">
+							<img src={`https://avatars.githubusercontent.com/${item.pr.owner}?s=32`} alt="" referrerPolicy="no-referrer" loading="lazy" className="size-full rounded-[2px] object-cover" />
+						</span>
+					)}
+					<Tooltip content={placeOf(item)}>
+						<span className="max-w-28 shrink-0 truncate">{placeOf(item)}</span>
+					</Tooltip>
 				</span>
 			</span>
 		</button>

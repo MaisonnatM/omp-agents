@@ -93,7 +93,7 @@ function Row({ row, tokens, marks, numbered }: { row: DiffRow; tokens: readonly 
 	const Mark = row.sign === "-" ? "del" : "ins";
 	return (
 		<div className={cn("flex", ROW_TONE[row.sign])}>
-			<span aria-hidden className="sticky left-0 flex shrink-0 bg-card text-muted-foreground/70 select-none">
+			<span aria-hidden className="sticky left-0 flex shrink-0 bg-card text-muted-foreground select-none">
 				<span className={cn("ml-0.5 w-1 shrink-0", MARK_TONE[row.sign])} />
 				<span className={cn("flex", ROW_TONE[row.sign])}>
 					{numbered && (
@@ -130,7 +130,7 @@ function Row({ row, tokens, marks, numbered }: { row: DiffRow; tokens: readonly 
 /** The context omitted between two hunks. */
 function GapRow() {
 	return (
-		<div aria-hidden className="flex bg-muted/60 text-muted-foreground/70 select-none">
+		<div aria-hidden className="flex bg-muted/60 text-muted-foreground select-none">
 			<span className="sticky left-0 pl-4">
 				<span className={cn("block", NUMBER)}>⋯</span>
 			</span>

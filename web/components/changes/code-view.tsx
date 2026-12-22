@@ -16,7 +16,7 @@ export const ROW_HEIGHT = 21;
 const ROW_TONE = { "+": "bg-diff-addition/12", "-": "bg-diff-deletion/12", " ": "" } as const;
 const NUMBER_TONE = { "+": "bg-diff-addition/20", "-": "bg-diff-deletion/20", " ": "" } as const;
 const MARK_TONE = { added: "bg-diff-addition", modified: "bg-info" } as const;
-const NUMBER = "w-12 shrink-0 select-none pr-3 text-right text-muted-foreground/70";
+const NUMBER = "w-12 shrink-0 select-none pr-3 text-right text-muted-foreground";
 
 /** One line's tokens, each in its `hljs-*` classes. */
 export function Code({ tokens }: { tokens: readonly Token[] }) {

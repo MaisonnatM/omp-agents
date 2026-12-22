@@ -240,7 +240,12 @@ export function CodeLines({ text, language }: { text: string; language: string |
 	));
 }
 
-/** A code block, colored by its fence's language, which titles it, with a copy button. */
+/** The fences that hold sentences rather than code. */
+const PROSE_FENCES = new Set(["text", "txt", "md", "markdown"]);
+/** A drawing made of box characters, whose lines must not break. */
+const DRAWN = /[\u2500-\u257f]/;
+
+/** A code block, colored by its fence's language, which titles it, with a copy button. One of sentences wraps; code scrolls. */
 export function FencedCode({ language, text }: { language: string | null; text: string }) {
 	const copy = <CodeBlockCopyButton value={text} />;
 	return (
@@ -253,7 +258,7 @@ export function FencedCode({ language, text }: { language: string | null; text: 
 			) : (
 				<CodeBlockActions>{copy}</CodeBlockActions>
 			)}
-			<CodeBlockContent>
+			<CodeBlockContent wrap={language !== null && PROSE_FENCES.has(language) && !DRAWN.test(text)}>
 				<CodeLines text={text} language={language} />
 			</CodeBlockContent>
 		</CodeBlock>

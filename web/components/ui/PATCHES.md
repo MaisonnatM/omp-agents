@@ -94,6 +94,7 @@ This list holds every change the dashboard makes to them, so an upgrade is a mer
 - `ui/sidebar-group.tsx`: a collapsed group's body is `inert`, so its hidden rows leave the Tab order.
   `headerActions` is a prop, in place of the registry's detection of action children by type, and `SidebarGroupLabel` takes an `icon`.
   A `label` prop takes a header whose `SidebarGroupLabel` is wrapped, such as in a context menu, which detection by type misses.
+- `ui/sidebar-group.tsx` and `ui/trace.tsx`: a group's label and a trace's description wear `text-muted-foreground` whole, not at 70%, so they read at 4.5:1 or more.
 - `ui/scroll-area.tsx`: a `viewportRef` prop, which `SidebarContent` in `ui/sidebar.tsx` passes on.
 - `ui/badge.tsx`: `color` takes any CSS color beside a palette name, such as a GitHub label's.
   `BadgeDot` exports the `dot` variant's dot alone, which the Project memory tab's kind filter draws beside each kind.

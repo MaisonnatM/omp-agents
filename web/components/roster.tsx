@@ -298,7 +298,7 @@ function MachineProjectFolder({ machineId, group: { project, hosts }, current, o
 					<Tooltip content={project.goal || project.name} side="right">
 						<span className="min-w-0 flex-1 truncate">{project.name}</span>
 					</Tooltip>
-					{total > 0 && <span className="shrink-0 text-xs font-normal tabular-nums text-muted-foreground/70" aria-label={`${done} of ${total} steps done`}>{`${done}/${total}`}</span>}
+					{total > 0 && <span className="shrink-0 text-xs font-normal tabular-nums text-muted-foreground" aria-label={`${done} of ${total} steps done`}>{`${done}/${total}`}</span>}
 					<WaitingPill count={hosts.filter(needsYou).length} />
 				</a>
 				<ProjectFold name={project.name} rows={hosts.length} open={open} onOpenChange={onOpenChange} />
@@ -719,7 +719,7 @@ export function Roster({ workspaces, hosts, lists, projects, pinnedIds, groups, 
 				<SidebarGroup collapsible open={!collapsed.has("routines")} onOpenChange={() => toggleGroup("routines")}>
 					<SidebarGroupLabel icon={IconArrowsRepeat}>
 						Routines
-						<span className="tabular-nums text-muted-foreground/70">{routineCount}</span>
+						<span className="tabular-nums text-muted-foreground">{routineCount}</span>
 					</SidebarGroupLabel>
 					<SidebarMenu aria-label="Routine omp sessions" className="gap-px">
 						{routineHosts.map(host => hostRow(host, false, showWorkspace))}
@@ -731,7 +731,7 @@ export function Roster({ workspaces, hosts, lists, projects, pinnedIds, groups, 
 				<SidebarGroup collapsible open={!collapsed.has("repairs")} onOpenChange={() => toggleGroup("repairs")}>
 					<SidebarGroupLabel icon={IconBandage}>
 						Repairs
-						<span className="tabular-nums text-muted-foreground/70">{repairCount}</span>
+						<span className="tabular-nums text-muted-foreground">{repairCount}</span>
 					</SidebarGroupLabel>
 					<SidebarMenu aria-label="Repair omp sessions" className="gap-px">
 						{repairHosts.map(host => hostRow(host, false, showWorkspace))}
@@ -743,7 +743,7 @@ export function Roster({ workspaces, hosts, lists, projects, pinnedIds, groups, 
 				<SidebarGroup collapsible open={!collapsed.has("waiting")} onOpenChange={() => toggleGroup("waiting")}>
 					<SidebarGroupLabel icon={IconCalendarClock}>
 						Waiting
-						<span className="tabular-nums text-muted-foreground/70">{waitingHosts.length}</span>
+						<span className="tabular-nums text-muted-foreground">{waitingHosts.length}</span>
 					</SidebarGroupLabel>
 					<SidebarMenu aria-label="Waiting omp sessions" className="gap-px">
 						{waitingHosts.map(host => hostRow(host, false, showWorkspace))}
@@ -754,7 +754,7 @@ export function Roster({ workspaces, hosts, lists, projects, pinnedIds, groups, 
 				<SidebarGroup collapsible open={pastOpen} onOpenChange={setPastOpen}>
 					<SidebarGroupLabel>
 						{pastSessions.length === 0 ? "No past sessions" : "Past"}
-						{pastSessions.length > 0 && <span className="tabular-nums text-muted-foreground/70">{pastSessions.length}</span>}
+						{pastSessions.length > 0 && <span className="tabular-nums text-muted-foreground">{pastSessions.length}</span>}
 					</SidebarGroupLabel>
 					<SidebarMenu aria-label="Past omp sessions" className="gap-px">
 						{pastSessions.slice(0, pastShown).map(session => pastRow(session, false, showWorkspace))}
