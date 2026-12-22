@@ -8,8 +8,14 @@ import { join } from "node:path";
 const layers = ["agent/APPEND_SYSTEM.md", "agent/AGENTS.md", "maintainer/AGENTS.md"].map(rel => readFileSync(join(import.meta.dir, rel), "utf8"));
 const moved: Record<string, string[]> = {
 	"ui-sdk": ["pin one exact version", "data-slot", "release-age gate", "llms.txt", "web.css", "data.jsdelivr.com", "docs/components.md"],
-	"this-machine": ["between 20000 and 39999", "lsof -nP", "point every browser", "full URL", "heavy.py", "vitest --changed", "--testTimeout", "unexpected EOF"],
+	"this-machine": ["between 20000 and 39999", "lsof -nP", "point every browser", "full URL", "vitest --changed", "--testTimeout", "unexpected EOF"],
 };
+
+// The heavy.py rule stays in the prompt: the replay of 2026-12-22 used it in 7 of 16 cases before it moved to the
+// this-machine skill, and in none after, since no case read that skill.
+test("the maintainer prompt tells agents to run heavy commands through heavy.py", () => {
+	expect(readFileSync(join(import.meta.dir, "maintainer/AGENTS.md"), "utf8")).toContain("python3 ~/.omp/agent/scripts/heavy.py <command>");
+});
 
 for (const [skill, recipes] of Object.entries(moved)) {
 	test(`the ${skill} skill carries the recipes the system prompt no longer holds`, () => {

@@ -25,6 +25,7 @@ Force-pushing `main` needs a push of the remote's tip to a `refs/backup/` ref ea
 ## Headless runs
 
 A test or check runs headless and never opens a window on the user's screen.
+Run every build, test suite, and browser run as `python3 ~/.omp/agent/scripts/heavy.py <command>`, which waits for a slot the sessions share, and before starting a server read `skill://this-machine`.
 Before opening, reading, or screenshotting a web page, read `skill://headless-browser`, which picks the page tools.
 Start an app that opens windows, such as an Electron app, in its hidden mode, such as `OMP_AGENTS_HEADLESS=1` for the omp-agents desktop app, and open a visible window only when the user asks for one.
 
