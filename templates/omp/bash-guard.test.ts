@@ -1,7 +1,7 @@
 import { afterAll, describe, expect, test } from "bun:test";
 import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { checkBash, checkEval, checkRead } from "./agent/extensions/bash-guard/rules";
@@ -419,6 +419,15 @@ describe("script edits", () => {
 			expect(checkBash(line, "/repo"), line).toBeUndefined();
 		}
 		expect(checkBash("sed -i '' 's/a/b/' src/a.ts", "/tmp/copy")).toBeUndefined();
+	});
+
+	test("blocks a script that reaches a file outside the scratch directory through a symlink in it", () => {
+		const scratch = mkdtempSync(join(tmpdir(), "bash-guard-link-"));
+		const outside = mkdtempSync(join(homedir(), ".bash-guard-outside-"));
+		dirs.push(scratch, outside);
+		symlinkSync(outside, join(scratch, "copy"));
+		for (const line of [`cd ${scratch}/copy && sed -i '' 's/a/b/' src/a.ts`, `sed -i '' 's/a/b/' ${scratch}/copy/a.ts`, python(rewrite, `cd ${scratch}/copy && `)]) expect(checkBash(line, "/repo")?.reason).toContain("`edit` tool");
+		expect(checkBash(`cd ${scratch} && sed -i '' 's/a/b/' src/a.ts`, "/repo")).toBeUndefined();
 	});
 
 	test("blocks a script whose file leaves the scratch directory, or whose directory or path it cannot read", () => {

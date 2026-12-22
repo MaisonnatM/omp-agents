@@ -1,7 +1,7 @@
 // The rules `bash-guard.ts` applies before a bash or read call runs, each naming what the agent should do instead.
 // A push to the target of a repository that lands through `land` is `land/gate.ts`'s; these fill the gaps around it.
 import { execFileSync } from "node:child_process";
-import { readFileSync, statSync } from "node:fs";
+import { readFileSync, realpathSync, statSync } from "node:fs";
 import { join, posix, resolve, sep } from "node:path";
 import { configAt, parseRefspec } from "../land/gate";
 import { expandLiterals, located, type Parsed, parse, positionals, program, split, within } from "../shell/commands";
@@ -529,10 +529,24 @@ function scriptRewrite(code: string): Verdict | undefined {
 /** Scratch files no review reads, which a script may rewrite in place and the shell may print. */
 const SCRATCH = /^(?:\/tmp\/|\/private\/tmp\/|(?:\/private)?\/var\/folders\/|\/dev\/null$)/;
 
-/** Whether `file`, named from `dir`, is a scratch file; one that an unknown `dir`, a variable, a glob, or `~user` decides is not. */
+/** Where a write to `path` lands once the symlinks of the part that exists are followed. */
+function landing(path: string): string {
+	for (let dir = path; dir !== "/"; dir = posix.dirname(dir)) {
+		try {
+			return posix.join(realpathSync(dir), path.slice(dir.length));
+		} catch {
+			// Not there yet: its parent decides.
+		}
+	}
+	return path;
+}
+
+/** Whether `file`, named from `dir`, is a scratch file; one that an unknown `dir`, a variable, a glob, `~user`, or a symlink out of the scratch directories decides is not. */
 function isScratch(dir: string | null, file: string): boolean {
 	const path = file.startsWith("/") ? file : within(dir, file);
-	return path !== null && !/[$`*?[{\\]|\/~/.test(path) && SCRATCH.test(posix.normalize(path));
+	if (path === null || /[$`*?[{\\]|\/~/.test(path)) return false;
+	const named = posix.normalize(path);
+	return SCRATCH.test(named) && SCRATCH.test(landing(named));
 }
 
 /** Whether the command after `before`, the first commands of `line`, surely runs where `located` says: a `cd` that failed, sat in a subshell, or ran only on another's failure would leave it elsewhere, so past a `cd` only an `&&` chain counts. */
