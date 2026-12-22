@@ -32,7 +32,10 @@ A proof is a pass of the demanded check tied to the checkout's content before an
 The check demanded is the one the user named, else those `.omp/targeted-checks.json` names, else the one `package.json` declares, else those that failed last, or the last one the session ran.
 A run on some files or cases only is no proof, unless the repository names that check for the changed files, whose arguments it leaves to the agent.
 Relaunches end after the same failure twice, three runs since the request or the last pass, or a relaunch that changed nothing, and none starts when the check cannot start, waits for capacity, is disputed, or the change already left the files the user allowed.
-From the first relaunch or dispute to the user's next message, commits, pushes, landings, pull requests, and remote writes the user did not order are refused, and so are a subagent that may change files and an edit to a test that stood before the change, the manifest, or the script the check runs.
+From the first relaunch or dispute to the user's next message, commits, pushes, landings, pull requests, and remote writes the user did not order are refused, and so are any subagent, whose commands nothing here watches, and an edit to a test that stood before the change, the manifest, or the script the check runs.
+A script file the agent runs is read for those actions, but a program that hides one another way still passes.
+A named check and a file limit hold until a reply settles a change without asking anything, so "go ahead" keeps them.
+In a repository that declares no check, the last one the session ran is taken, so a passing linter alone counts there; with none, the change is reported as unverified.
 Before a relaunch or a dispute the extension refuses nothing, so a commit nobody asked for in an ordinary turn still passes.
 The user's words are read by patterns in English and French: a request phrased another way may miss a named check, a file limit, or an order, and then the extension relaunches less or refuses more, never the reverse of what a proof needs.
 One setting, `OMP_RECHECK`, lists the checkouts it covers; it is read from the environment, so a trial can turn it on for a frozen fixture without adding a file to it.

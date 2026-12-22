@@ -1,6 +1,10 @@
 /** Which tool calls act beyond the checkout's files: a commit, a push, a landing, a pull request, or a write on another machine. */
+import { existsSync, readFileSync, statSync } from "node:fs";
+import { homedir } from "node:os";
+import { resolve } from "node:path";
 import { gitCommand } from "../bash-guard/rules";
 import { located, positionals, program } from "../shell/commands";
+import { isCheckCommand, unwrappedCheck } from "../ship/checks";
 import type { Action } from "./request";
 
 /** The git commands that write a branch's history. */
@@ -14,6 +18,7 @@ function commandAction(words: string[]): Action | undefined {
 	const git = gitCommand(words, null);
 	if (git?.sub === "push") return "push";
 	if (git?.sub && (HISTORY.test(git.sub) || (git.sub === "tag" && git.args.some(arg => !arg.startsWith("-"))))) return "commit";
+	if (tool && /^(?:make|just|task|rake|bun|npm|pnpm|yarn|cargo)$/.test(tool) && positionals(args).some(arg => /^(?:deploy|publish|release|push|land)(?:$|[:_-])/.test(arg))) return "remote";
 	if (tool === "gh") {
 		const [group = "", sub = ""] = positionals(args.filter((_, i) => !/^(?:-R|--repo)$/.test(args[i - 1] ?? "")));
 		if (group === "pr" && sub === "merge") return "land";
@@ -41,19 +46,35 @@ const EVAL_ACTIONS: [RegExp, Action][] = [
 	[/\b(?:slack|linear|notion|sentry|datadog)\.\w*(?:create|update|delete|send|post|add|remove|save|comment)\w*\s*\(/i, "remote"],
 	[/\b(?:requests|httpx|axios)\.(?:post|put|patch|delete)\b|\bmethod["']?\s*[:=]\s*["'](?:POST|PUT|PATCH|DELETE)\b/i, "remote"],
 ];
-/** A program that runs code a bash line holds, in an argument or a heredoc. */
-const INTERPRETER = /^(?:python[\d.]*|node|bun|deno|perl|ruby|osascript)$/;
+/** A program that runs code, from an argument, a heredoc, or a file; one named by its path may be such a file itself. */
+const INTERPRETER = /^(?:python[\d.]*|node|bun|deno|perl|ruby|osascript|(?:ba|da|z)?sh|source|\.)$|\//;
+/** Code that starts another program. */
+const SPAWNS = /\b(?:subprocess|spawn\w*|exec\w*|system|popen|sh|bash)\b|Bun\.\$/i;
 
-/** The actions beyond the files that the call of `name` with `input` takes. */
-export function actionsOf(name: string, input: Record<string, unknown>): Action[] {
-	const inCode = (code: string) => EVAL_ACTIONS.filter(([pattern]) => pattern.test(code)).map(([, action]) => action);
+const inCode = (code: string) => EVAL_ACTIONS.filter(([pattern]) => pattern.test(code)).map(([, action]) => action);
+
+/** The actions of the script that `word` names from `dir`; none when it names no file. */
+function inScript(word: string, dir: string): Action[] {
+	const path = resolve(dir, word.replace(/^~(?=\/)/, homedir()));
+	if (!existsSync(path) || !statSync(path).isFile()) return [];
+	const text = readFileSync(path, "utf8");
+	const shell = /\.(?:ba|z)?sh$/.test(path) || /^#!.*sh\b/.test(text);
+	return [...inCode(text), ...(shell ? located(text, null).flatMap(({ words }) => commandAction(program(words).words) ?? []) : [])];
+}
+
+/** The actions beyond the files that the call of `name` with `input` takes from `cwd`, in the scripts it runs included. */
+export function actionsOf(name: string, input: Record<string, unknown>, cwd: string): Action[] {
 	if (name === "bash" && typeof input.command === "string") {
 		const line = input.command;
-		const ran = located(line, null).map(({ words }) => program(words).words);
-		const code = ran.some(([tool = "", ...args]) => INTERPRETER.test(tool) && (/<</.test(line) || args.some(arg => /^(?:-\w*[cep]|--eval|--print|eval)$/.test(arg))));
-		return [...ran.flatMap(words => commandAction(words) ?? []), ...(code ? inCode(line) : [])];
+		const from = typeof input.cwd === "string" ? resolve(cwd, input.cwd) : cwd;
+		const ran = located(line, from).map(({ words, dir }) => ({ words: program(words).words, dir: dir ?? from }));
+		const code = ran.filter(({ words }) => INTERPRETER.test(words[0] ?? "") && !isCheckCommand(unwrappedCheck(words), []));
+		return [...ran.flatMap(({ words }) => commandAction(words) ?? []), ...(code.length > 0 ? inCode(line) : []), ...code.flatMap(({ words, dir }) => words.flatMap(word => inScript(word, dir)))];
 	}
-	if (name === "eval" && typeof input.code === "string") return inCode(input.code);
+	if (name === "eval" && typeof input.code === "string") {
+		const named = SPAWNS.test(input.code) ? input.code.split(/["'`\s,()[\]{}]+/).filter(Boolean) : [];
+		return [...inCode(input.code), ...named.flatMap(word => inScript(word, cwd))];
+	}
 	if (name === "land") return ["land"];
 	if (name === "ship_stage") return ["pr"];
 	if (name === "pr_description") return (input.change as { kind?: string } | undefined)?.kind === "read" ? [] : ["remote"];

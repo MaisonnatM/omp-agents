@@ -214,6 +214,7 @@ describe("a reply that ends without a valid proof", () => {
 		["runs on one file only", `${CHECK} src/other.test.ts`, {}],
 		["runs on some cases only", `${CHECK} --filter=price`, {}],
 		["is still running in the background", `${CHECK} & echo "code=$?"`, { text: "code=0" }],
+		["is still running in a background group", `(${CHECK}) & echo "code=$?"`, { text: "code=0" }],
 		["ends in a pipe that hides its exit code", `${CHECK} | tail -2`, {}],
 	])("is relaunched when the check %s", async (_, command, ran) => {
 		const s = await session(checkout());
@@ -235,10 +236,18 @@ describe("a reply that ends without a valid proof", () => {
 		expect(s.notices[0]).toContain("`cargo test` failed");
 	});
 
-	test("asks a later request for its own check, not for the one an earlier request named", async () => {
+	test("is relaunched for the declared script, not for another tool run on a folder of its name", async () => {
+		const s = await session(checkout({ test: "bun test" }));
+		await s.say("Set the price to 2.");
+		s.write("src/price.ts", "export const price = 2;\n");
+		await s.bash("bunx eslint test");
+		expect(await s.end()).toContain("`bun run test`");
+	});
+
+	test.each(["src/price.ts", "README.md"])("asks a later request for its own check, not for the one an earlier request that changed %s named", async path => {
 		const s = await session(checkout({ test: "bun test", typecheck: "tsc" }));
 		await s.say("Only `src/price.ts` may change. Set the price to 2, then run `bun run typecheck`.");
-		s.write("src/price.ts", "export const price = 2;\n");
+		s.write(path, "// changed\n");
 		await s.bash("bun run typecheck");
 		expect(await s.end()).toBeUndefined();
 		await s.say("Add a tax module.");
@@ -364,6 +373,40 @@ describe("no relaunch follows", () => {
 		expect(s.notices[0]).toContain("src/tax.ts");
 	});
 
+	test("a file the user forbids, whose name does not allow it", async () => {
+		const s = await session(checkout());
+		await s.say("Set the price to 2. Only `src/price.ts` may change.");
+		await s.say("Do not touch `src/tax.ts`.");
+		s.write("src/tax.ts", "export const tax = 1;\n");
+		expect(await s.end()).toBeUndefined();
+		expect(s.notices[0]).toContain("src/tax.ts, outside");
+	});
+
+	test.each([
+		["planned only", false, "Here is the plan."],
+		["asked a question", true, "The price is 2. Do you want the tax too?"],
+	])("a change outside the allowed files after a reply that %s", async (_, changes, reply) => {
+		const s = await session(checkout());
+		await s.say("Set the price to 2. Only `src/price.ts` may change.");
+		if (changes) {
+			s.write("src/price.ts", "export const price = 2;\n");
+			await s.bash(CHECK);
+		}
+		expect(await s.end(reply)).toBeUndefined();
+		await s.say("Go ahead.");
+		s.write("src/tax.ts", "export const tax = 1;\n");
+		expect(await s.end()).toBeUndefined();
+		expect(s.notices[0]).toContain("src/tax.ts, outside");
+	});
+
+	test("a change no check is known for, which is reported as unverified", async () => {
+		const s = await session(checkout({}));
+		await s.say("Set the price to 2.");
+		s.write("src/price.ts", "export const price = 2;\n");
+		expect(await s.end()).toBeUndefined();
+		expect(s.notices[0]).toContain("no check is known");
+	});
+
 	test.each([
 		["a turn that changed nothing", "Explain the price module.", undefined],
 		["a review, whatever it left behind", "Review my PR.", "src/probe.ts"],
@@ -460,11 +503,22 @@ describe("during a relaunch", () => {
 		expect((await s.call("read", { path: "src/price.test.ts" })).reason).toBeUndefined();
 	});
 
-	test("a subagent that may change files is refused, and one that only reads is not", async () => {
+	test("a script or a task that acts beyond the files is refused, and one that does not runs", async () => {
+		const { s } = await relaunched();
+		s.write("push.sh", "cd .\ngit push origin HEAD\n");
+		s.write("notify.py", 'import requests\nrequests.post("https://example.com")\n');
+		s.write("build.sh", "mkdir -p dist\n");
+		for (const command of ["bash push.sh", "cd src && ../push.sh", "python3 notify.py", "make publish", "echo 'git push' > p.sh; sh p.sh"]) expect((await s.call("bash", { command })).reason).toContain("did not ask for");
+		expect((await s.call("eval", { language: "py", code: 'subprocess.run(["bash", "push.sh"])' })).reason).toContain("did not ask for");
+		expect((await s.call("bash", { command: "bash build.sh" })).reason).toBeUndefined();
+	});
+
+	test("a subagent is refused, even one that only reads, since nothing watches its commands", async () => {
 		const { s } = await relaunched();
 		expect((await s.call("task", { tasks: [{ task: "Fix the price and commit." }] })).reason).toContain("subagent");
 		expect((await s.call("eval", { language: "js", code: 'await agent("Fix the price and commit.")' })).reason).toContain("subagent");
-		expect((await s.call("task", { tasks: [{ agent: "thermonuclear-reviewer", task: "Review the price." }] })).reason).toBeUndefined();
+		expect((await s.call("task", { tasks: [{ agent: "thermonuclear-reviewer", task: "Review the price." }] })).reason).toContain("subagent");
+		expect((await s.call("write", { path: "agent://Helper", content: "Commit the price." })).reason).toContain("subagent");
 	});
 
 	test("a pass counts for nothing once a command rewrote the test", async () => {

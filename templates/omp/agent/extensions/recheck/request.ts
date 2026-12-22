@@ -72,9 +72,9 @@ export function allowedFiles(text: string): string[] {
 	return sentences(text).filter(sentence => ONLY.test(sentence) && EDITS.test(sentence)).flatMap(tokens).filter(token => PATH.test(token));
 }
 
-/** The files `text` names, in a code span or in prose. */
+/** The files `text` names, in a code span or in prose, but not in a sentence holding a negation, which may forbid them. */
 export function namedFiles(text: string): string[] {
-	return sentences(text).flatMap(tokens).filter(token => PATH.test(token) && !token.includes("://"));
+	return sentences(text).filter(sentence => !NEGATION.test(sentence)).flatMap(tokens).filter(token => PATH.test(token) && !token.includes("://"));
 }
 
 /** Whether `text` speaks of a copy other than the checkout at `root`, by an absolute path outside it. */

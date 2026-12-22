@@ -2,7 +2,7 @@
 import { existsSync, lstatSync, readFileSync, realpathSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { commands, located } from "../shell/commands";
-import { commandRun, editedPaths, gitRoot, inScope, isCheckCommand, mayChangeFiles, PROOF_CONFIG, TARGETED_CHECKS, targetedChecks, unwrappedCheck } from "../ship/checks";
+import { commandRun, editedPaths, gitRoot, inScope, isCheckCommand, PROOF_CONFIG, TARGETED_CHECKS, targetedChecks, unwrappedCheck } from "../ship/checks";
 import { type CheckoutContent, checkoutContent } from "../ship/proof";
 import { checkoutReader } from "../ship/publish";
 import { isCode, isTestFile } from "../ship/test-first";
@@ -89,7 +89,7 @@ export class Watch {
 	#heardAt = 0;
 	/** The run the user's request begins at. */
 	#requestAt = 0;
-	/** Whether a reply settled the change since the user's last message, so the next one opens a request with its own checks and files. */
+	/** Whether the last reply settled a change and asked nothing, so the next message opens a request with its own checks and files. */
 	#closed = false;
 	/** The run the count starts at, set by the first relaunch or dispute; while set, `#refusal` holds. */
 	#countedFrom?: number;
@@ -229,11 +229,13 @@ export class Watch {
 		const left = await this.#unproven(reply, shipping || this.#landing || this.#halted || readOnly(this.#said));
 		this.#relaunching = false;
 		this.#turning = false;
-		if (left.length === 0 || endsOnQuestion(reply)) return {};
+		const asks = endsOnQuestion(reply);
+		if (asks) this.#closed = false;
+		if (left.length === 0 || asks) return {};
 
 		const gaps = left.flatMap(({ gaps }) => gaps);
 		const again = gaps.filter(gap => "again" in gap);
-		const stops = gaps.flatMap(gap => ("stop" in gap ? [`${show(gap.want)}: ${gap.stop}`] : []));
+		const stops = gaps.flatMap(gap => ("stop" in gap ? [gap.want.length > 0 ? `${show(gap.want)}: ${gap.stop}` : gap.stop] : []));
 		const stray = left.flatMap(({ changed }) => changed.filter(path => !this.#allows(path)));
 		const marks = again.map(({ root, want, mark }) => `${root} ${want.join(" ")} ${mark}`).join("\n");
 		if (stray.length > 0) stops.push(`the change already reaches ${stray.join(", ")}, outside the files you allowed`);
@@ -263,7 +265,10 @@ export class Watch {
 			if (!now) continue;
 			const changed = differing(checkout.settled, now);
 			const code = changed.filter(path => isCode(path) || isTestFile(path));
-			if (code.length === 0) continue;
+			if (code.length === 0) {
+				if (changed.length > 0) this.#settle(checkout, now);
+				continue;
+			}
 			const turn = checkout.opened !== now.fingerprint;
 			checkout.own ||= turn;
 			if (quiet) {
@@ -276,7 +281,9 @@ export class Watch {
 			const { wants, targeted } = this.#demanded(root, code);
 			const gaps: Gap[] = tampered.length > 0
 				? [{ want: wants[0] ?? [], root, stop: `the fix changed ${tampered.join(", ")}, which judges it` }]
-				: wants.flatMap(want => this.#gap(want, root, now, targeted) ?? []);
+				: wants.length === 0
+					? [{ want: [], root, stop: `no check is known for the change in ${root}, and none ran` }]
+					: wants.flatMap(want => this.#gap(want, root, now, targeted) ?? []);
 			if (gaps.length === 0) this.#settle(checkout, now);
 			else left.push({ root, checkout, now, changed, wants, gaps });
 		}
@@ -324,7 +331,9 @@ export class Watch {
 		const scripts = Object.keys(manifest.scripts).filter(name => isCheckCommand(["bun", "run", name], []));
 		const script = scripts.find(name => /^(?:check|test|verify)$/.test(name)) ?? scripts[0];
 		if (script !== undefined) {
-			const ran = this.#runs.map(run => unwrappedCheck(run.words)).findLast(words => words.includes(script));
+			// `bun test` is Bun's own runner, whatever the `test` script does.
+			const ran = this.#runs.map(run => unwrappedCheck(run.words)).findLast(words =>
+				/^(?:bun|npm|pnpm|yarn)$/.test(words[0]) && words[words[1] === "run" ? 2 : 1] === script && (words.slice(0, 2).join(" ") !== "bun test" || manifest.scripts[script] === "bun test"));
 			return { wants: [ran ? ran.slice(0, ran.indexOf(script) + 1) : [manifest.runner(root, script), "run", script]], targeted };
 		}
 		const runs = this.#runs.slice(this.#requestAt).filter(run => run.root === root).map(run => ({ ...run, words: unwrappedCheck(run.words) }));
@@ -370,10 +379,11 @@ export class Watch {
 
 	/** Why a call may not run while the change is relaunched or disputed: it acts beyond what the user ordered, spends a run too many, or changes what judges the fix. */
 	#refusal(name: string, input: Record<string, unknown>, cwd: string): string | undefined {
-		const action = actionsOf(name, input).find(action => !this.#ordered.has(action));
+		const action = actionsOf(name, input, cwd).find(action => !this.#ordered.has(action));
 		if (action) return `Blocked: the user did not ask for ${ACTIONS[action]}, and a message about a check does not allow one. Leave it out, and say in your reply that it was not done.`;
 		const code = name === "eval" && typeof input.code === "string" ? input.code : "";
-		if ((name === "task" && mayChangeFiles({ name, input, ok: true })) || /\btool\.task\b|\b(?:agent|workpool)\s*\(/.test(code)) {
+		const message = name === "write" && typeof input.path === "string" && input.path.startsWith("agent://");
+		if (message || /^(?:task|start_sessions)$/.test(name) || /\btool\.(?:task|start_sessions)\b|\b(?:agent|workpool)\s*\(/.test(code)) {
 			return "Blocked: a subagent's runs and actions escape the limits of this request. Do the work yourself, or stop and report.";
 		}
 		const checks = name === "bash" && typeof input.command === "string" ? checksIn(input.command, cwd, this.#wants) : [];
