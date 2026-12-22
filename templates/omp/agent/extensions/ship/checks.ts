@@ -1,7 +1,7 @@
 import { tmpdir } from "node:os";
 import { existsSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
-import { commands, located, parse, positionals, program, split } from "../shell/commands";
+import { commands, located, parse, positionals, program, split, type Parsed } from "../shell/commands";
 import { isCode } from "./test-first";
 import { type Contract, list, type ShipState, STATE_ENTRY, type Stage } from "./stages";
 
@@ -150,6 +150,13 @@ export function isCheckCommand(words: string[], declared: string[][]): boolean {
 	return wrappedCommands(words).some(w => runsCheck(w, declared));
 }
 
+/** The package script `w`, one command without prefixes, runs, such as `lint` in `npm run lint` or `yarn lint`; empty when it runs none. */
+function scriptName([run = "", sub = "", script = ""]: string[]): string {
+	const name = run.split("/").pop() ?? run;
+	if (!/^(?:bun|npm|pnpm|yarn)$/.test(name)) return "";
+	return sub === "run" ? script : name === "pnpm" || name === "yarn" ? sub : "";
+}
+
 /** Whether `w`, one command without prefixes or wrappers, runs a test, typecheck, or lint, as `isCheckCommand` reads it. */
 function runsCheck(w: string[], declared: string[][]): boolean {
 	if (w.length === 0) return false;
@@ -158,8 +165,7 @@ function runsCheck(w: string[], declared: string[][]): boolean {
 	const name = run.split("/").pop() ?? run;
 	if (CHECK_PROGRAMS[name]) return true;
 	if (/^(?:bun|npm|pnpm|yarn)$/.test(name)) {
-		if (name === "pnpm" || name === "yarn") return sub === "test" || (sub === "run" ? CHECK_SCRIPT.test(script) : CHECK_SCRIPT.test(sub) || CHECK_PROGRAMS[sub] === true);
-		return sub === "test" || (sub === "run" && CHECK_SCRIPT.test(script));
+		return sub === "test" || CHECK_SCRIPT.test(scriptName(w)) || ((name === "pnpm" || name === "yarn") && CHECK_PROGRAMS[sub] === true);
 	}
 	if (name === "cargo") return /^(?:test|check|clippy|nextest)$/.test(sub);
 	if (name === "go") return sub === "test" || sub === "vet";
@@ -246,15 +252,24 @@ function mayWriteUnseen(run: ToolRun, declared: string[][], quiet: string[][] = 
 	const command = run.input.command;
 	if (typeof command !== "string" || /[$`]|[<>]\(/.test(command) || command.replace(/'[^']*'/g, "").includes("\\") || /[{}]/.test(command.replace(/'[^']*'|"[^"]*"/g, "")) || /[<>]/.test(command.replace(/(?<=^|\s)[12]?>&[12](?=\s|$)|(?<=^|\s)[12&]?>\s*\/dev\/null(?=\s|$|[;&|])/g, " "))) return true;
 	const runsOther = split(command).some(words => words.some(word => word === "env" || /^[A-Za-z_]\w*=|^(?:--ext-diff|--textconv|-c|--config)(?:=|$)/.test(word)));
-	const reads = (words: string[]) => READS[words[0] ?? ""] === true || (!runsOther && (READ_SUBCOMMANDS[words.slice(0, 2).join(" ")] === true || READ_SUBCOMMANDS[words.slice(0, 3).join(" ")] === true));
+	const reads = (words: string[]) => READS[words[0] ?? ""] === true || (!runsOther && readsOnly(words));
 	return !commands(command).every(words => !writesOutput(words) && (PLAIN.has(words[0] ?? "") || reads(words) || isCheckCommand(words, declared) || isCheckCommand(words, quiet)));
 }
 
-/** Whether `words` write a file through an argument, such as `git diff --output=<file>`, or run a command, such as `rg --pre`. */
-const writesOutput = ([run, ...args]: string[]) => args.some(word => (run === "rg" && /^--pre(?:=|$)/.test(word)) || (run === "git" && /^--output(?:=|$)/.test(word)));
+/** Whether `words` write a file through an argument, such as `git diff --output=<file>`, `sort -o <file>`, or `uniq <in> <out>`, or run a command, such as `rg --pre`. */
+const writesOutput = ([run, ...args]: string[]) =>
+	args.some(word => (run === "rg" && /^--pre(?:=|$)/.test(word)) || (run === "git" && /^--output(?:=|$)/.test(word)) || (run === "sort" && /^(?:--o|--c|-[A-Za-z]*o)/.test(word)))
+	|| (run === "uniq" && (args.includes("--") || positionals(args).length > 1));
 
 /** `gh` and `git` subcommands that read GitHub or the repository and write no file; `git diff`, `log`, and `show` may run an external diff driver. */
 const READ_SUBCOMMANDS: Record<string, true> = { "gh pr checks": true, "gh pr view": true, "gh pr list": true, "gh pr diff": true, "gh run view": true, "gh run list": true, "git status": true };
+
+/** Whether `words` is a call of `READ_SUBCOMMANDS`, past the repository `gh -R <repo>` or the directory `git -C <dir>` names. */
+function readsOnly(words: string[]): boolean {
+	const target = words[0] === "gh" ? /^(?:-R|--repo)$/ : /^-C$/;
+	const rest = words.filter((word, i) => !target.test(word) && !target.test(words[i - 1] ?? "") && !(words[0] === "gh" && word.startsWith("--repo=")));
+	return READ_SUBCOMMANDS[rest.slice(0, 2).join(" ")] === true || READ_SUBCOMMANDS[rest.slice(0, 3).join(" ")] === true;
+}
 
 /** Commands that write no file, beside `PLAIN` ones, which a bash call may run between a check and a stage. */
 const READS: Record<string, true> = { set: true, sleep: true, ls: true, pwd: true, which: true };
@@ -390,8 +405,12 @@ function mappedCommands(run: unknown): string[] {
 	return [run].flat().flatMap(command => (typeof command === "string" && /\S/.test(command) ? [command.trim().replace(/\s+/g, " ")] : []));
 }
 
+/** The name of a package script that only checks formatting, such as `format:check`. */
+const FORMAT_SCRIPT = /(?:format|fmt)[:._-]check|check[:._-](?:format|fmt)/;
 /** A command that checks formatting without changing files, such as `prettier --check .`, `npm run format:check`, `cargo fmt --check`, or `dprint check`. */
-const FORMAT_CHECK = /\bprettier\b.*\s(?:--check|-c|--list-different|-l)(?:\s|$)|\b(?:format|fmt)[:._-]check\b|\bcheck[:._-](?:format|fmt)\b|\b(?:oxfmt|biome\s+format|ruff\s+format|cargo\s+fmt|terraform\s+fmt|tofu\s+fmt)\b.*\s--?check\b|\bdprint\s+check\b/;
+const FORMAT_CHECK = new RegExp(`${/\bprettier\b.*\s(?:--check|-c|--list-different|-l)(?:\s|$)/.source}|\\b(?:${FORMAT_SCRIPT.source})\\b|${/\b(?:oxfmt|biome\s+format|ruff\s+format|cargo\s+fmt|terraform\s+fmt|tofu\s+fmt)\b.*\s--?check\b|\bdprint\s+check\b/.source}`);
+/** `FORMAT_SCRIPT` as a script's whole name, so `format:check-and-fix` is none. */
+const FORMAT_SCRIPT_ONLY = new RegExp(`^(?:${FORMAT_SCRIPT.source})$`);
 
 /**
  * The commands `.omp/ci-local.json` maps any CI check to that check formatting. A line wrapped by hand passes the tests and the typecheck,
@@ -551,7 +570,7 @@ export function checkDir(input: Record<string, unknown>, declared: string[][], c
 /** A word naming a path outside the directory its command runs in: absolute, from home, through `..`, or through a variable. */
 const ELSEWHERE = /^(?:[^=]*=)?(?:\/|~|\.\.(?:\/|$))|\/\.\.(?:\/|$)|\$/;
 /** The commands besides `cd` and checks a line may run and keep its check's fingerprint: ones that read their input and change no shell state. */
-const PLAIN = new Set(["cd", "true", "echo", "printf", "tail", "head", "grep", "rg", "cat", "wc", "column"]);
+const PLAIN = new Set(["cd", "true", "echo", "printf", "tail", "head", "grep", "rg", "cat", "wc", "sort", "uniq", "column"]);
 /** An option that runs a command in, or points it at, another directory, such as `uv run --directory` or `tsc -p`. */
 const DIR_OPTION = /^(?:-C|-p|--(?:cwd|dir|directory|prefix|project|manifest-path|root|rootdir|config))(?:=|$)|^-[Cp]./;
 
@@ -561,12 +580,31 @@ const DIR_OPTION = /^(?:-C|-p|--(?:cwd|dir|directory|prefix|project|manifest-pat
  */
 const PATH_PREFIX = /^((?:\s*(?:cd [\w\-./:,+%~]+|set(?: -e| -o pipefail| -eo pipefail)+)\s*&&)*)\s*export PATH=("?)(?:~|\$HOME)?\/[\w\-./:,+%]*:\$PATH\2\s*&&/;
 
+/** Whether `words`, one command, runs a package script that only checks formatting: no proof the change works, so `isCheckCommand` leaves it out, but it reads files as a check does. */
+function isFormatCheck(words: string[]): boolean {
+	return FORMAT_SCRIPT_ONLY.test(scriptName(unprefixed(words)));
+}
+
+/**
+ * Whether every `cd` of `line` is in an `&&` chain: it follows `&&` or starts the line, `&&` follows it, and only `&&` and `|` come after it,
+ * so a `cd` that fails skips every command after it, and a pipe after it leaves the shell in the directory it moved to.
+ */
+function movesOnlyInChain(line: string): boolean {
+	const parsed = parse(line);
+	const separator = ({ piped, end }: Parsed) => (piped ? "|" : line.startsWith("&&", end) ? "&&" : line.startsWith("||", end) ? "||" : (line[end] ?? ""));
+	const first = parsed.findIndex(({ words }) => words[0] === "cd");
+	return parsed.every((command, i) => {
+		if (command.words[0] === "cd" && (separator(command) !== "&&" || (i > 0 && separator(parsed[i - 1]) !== "&&"))) return false;
+		return i < first || ["&&", "|", ""].includes(separator(command));
+	});
+}
+
 /**
  * The checkout whose content a passing check in a bash call's `input` read, for `contentFingerprint`: the one directory every check in it runs
  * in, inside `heavy.py` scripts too. `undefined`, so no fingerprint stands for the check, when the line holds any shell syntax but words,
  * quotes, `&&`, `||`, `|`, `;`, `&`, and `2>&1`, such as an expansion, a substitution, a glob, a subshell, or a redirection that writes a
- * file, a command other than a check or a `PLAIN` one, such as `source`, `eval`, `env`, or `pushd`, a variable assignment, such as
- * PYTEST_ADDOPTS, a `cd` with an option or through `..`, a `cd` in a pipeline, a check that names a path outside its directory, a response
+ * file, a command other than a check, a format check, or a `PLAIN` one, such as `source`, `eval`, `env`, or `pushd`, a variable assignment, such as
+ * PYTEST_ADDOPTS, a `cd` with an option or through `..`, a `cd` outside an `&&` chain, a check that names a path outside its directory, a response
  * file, or an option that moves it, or when the checks run in different directories outside one git checkout. `set -e` and `set -o pipefail`
  * pass; checks in two directories of one checkout fingerprint its root. A `PATH_PREFIX` is read as absent.
  */
@@ -576,25 +614,20 @@ export function fingerprintDir(input: Record<string, unknown>, declared: string[
 	const plain = command.replace(/(?<=^|\s)[12]?>&[12](?=\s|$)/g, " ");
 	// Only words of these characters reach their command as written, with no expansion, substitution, glob, or redirection; `~` stays for `~/…/heavy.py`.
 	if (/[^\w \n\-./:,+=%~&|;'"]/.test(plain)) return undefined;
-	// The line outside its quoted strings, the shell syntax that decides where each command runs.
-	const bare = plain.replace(/'[^']*'|"[^"]*"/g, "''");
 	// Each command as its unquoted words, so quoting hides neither a program nor an assignment.
 	for (const words of split(command)) {
 		if (words.some(word => /^[A-Za-z_]\w*=/.test(word))) return undefined;
 		if (words[0] === "cd" && (words.length !== 2 || /^-|(?:^|\/)\.\.(?:\/|$)/.test(words[1]))) return undefined;
 		if (words[0] === "set" && words.length > 1 && words.slice(1).every(word => /^(?:-e|-o|-eo|pipefail)$/.test(word))) continue;
-		if (writesOutput(words) || (!PLAIN.has(words[0] ?? "") && !isCheckCommand(words, declared))) return undefined;
+		if (writesOutput(words) || (!PLAIN.has(words[0] ?? "") && !isCheckCommand(words, declared) && !isFormatCheck(words))) return undefined;
 	}
 	const from = typeof input.cwd === "string" ? resolve(cwd, input.cwd) : cwd;
 	const ran = located(command, from);
 	// Where the directory moves, only an `&&` chain makes every later command run where `located` says: a `cd` that fails, or one in a pipeline, after `||`, `;`, `&`, or on its own line, leaves the next command where it was. A pipe into `PLAIN` commands, such as `| tail -1`, moves nothing.
-	if (ran.some(({ dir }) => dir !== from)) {
-		if (/\|\||[;\n]|(?<!&)&(?!&)/.test(bare)) return undefined;
-		if (bare.split("&&").some(link => link.includes("|") && link.split("|").some(part => /^\s*cd(?:\s|$)/.test(part)))) return undefined;
-	}
+	if (ran.some(({ dir }) => dir !== from) && !movesOnlyInChain(command)) return undefined;
 	const dirs = new Set<string | undefined>();
 	for (const { words, dir } of ran) {
-		if (!isCheckCommand(words, declared)) continue;
+		if (!isCheckCommand(words, declared) && !isFormatCheck(words)) continue;
 		const w = unprefixed(words);
 		const heavy = heavyArgs(w);
 		const script = heavy && heavyScript(heavy);
