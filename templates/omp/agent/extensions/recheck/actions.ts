@@ -3,9 +3,10 @@ import { existsSync, readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { resolve } from "node:path";
 import { gitCommand } from "../bash-guard/rules";
-import { located, positionals, program } from "../shell/commands";
+import { commands, located, positionals, program } from "../shell/commands";
 import { isCheckCommand, unwrappedCheck } from "../ship/checks";
 import type { Action } from "./request";
+import { scriptOf } from "./runs";
 
 /** The git commands that write a branch's history. */
 const HISTORY = /^(?:commit|commit-tree|merge|rebase|cherry-pick|revert|am|update-ref)$/;
@@ -62,6 +63,22 @@ function inScript(word: string, dir: string): Action[] {
 	return [...inCode(text), ...(shell ? located(text, null).flatMap(({ words }) => commandAction(program(words).words) ?? []) : [])];
 }
 
+const READS = /^(?:cat|cd|diff|echo|grep|head|ls|pwd|rg|set|sleep|tail|true|wc)$/;
+/** An option that makes a check or a reading command write files, or run other code. */
+const WRITES = /^--(?:output|pre|fix|write|apply|update|preload|require|ext-diff|(?:[\w-]+-)?out-?(?:file|dir))(?:[=-]|$)/i;
+
+/** Whether the bash `line` only runs checks, those of `known` included, and commands that write no file. */
+export function onlyReads(line: string, known: string[][]): boolean {
+	const unquoted = line.replace(/'[^']*'/g, "");
+	if (/`|\$\(/.test(unquoted) || /[<>]/.test(unquoted.replace(/"[^"]*"/g, "").replace(/\d?>&\d|[\d&]?>\s*\/dev\/null(?=\s|$|[;&|])/g, ""))) return false;
+	return commands(line).every(words => {
+		const script = scriptOf(words);
+		if (script !== undefined) return onlyReads(script, known);
+		if (words.some(word => WRITES.test(word))) return false;
+		return isCheckCommand(words, known) || READS.test(words[0]) || /^(?:status|diff|log|show)$/.test(gitCommand(words, null)?.sub ?? "");
+	});
+}
+
 /** The actions beyond the files that the call of `name` with `input` takes from `cwd`, in the scripts it runs included. */
 export function actionsOf(name: string, input: Record<string, unknown>, cwd: string): Action[] {
 	if (name === "bash" && typeof input.command === "string") {
@@ -69,7 +86,11 @@ export function actionsOf(name: string, input: Record<string, unknown>, cwd: str
 		const from = typeof input.cwd === "string" ? resolve(cwd, input.cwd) : cwd;
 		const ran = located(line, from).map(({ words, dir }) => ({ words: program(words).words, dir: dir ?? from }));
 		const code = ran.filter(({ words }) => INTERPRETER.test(words[0] ?? "") && !isCheckCommand(unwrappedCheck(words), []));
-		return [...ran.flatMap(({ words }) => commandAction(words) ?? []), ...(code.length > 0 ? inCode(line) : []), ...code.flatMap(({ words, dir }) => words.flatMap(word => inScript(word, dir)))];
+		const handed = ran.flatMap(({ words, dir }) => {
+			const script = scriptOf(words);
+			return script === undefined ? [] : actionsOf("bash", { command: script }, dir);
+		});
+		return [...handed, ...ran.flatMap(({ words }) => commandAction(words) ?? []), ...(code.length > 0 ? inCode(line) : []), ...code.flatMap(({ words, dir }) => words.flatMap(word => inScript(word, dir)))];
 	}
 	if (name === "eval" && typeof input.code === "string") {
 		const named = SPAWNS.test(input.code) ? input.code.split(/["'`\s,()[\]{}]+/).filter(Boolean) : [];

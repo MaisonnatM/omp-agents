@@ -1,5 +1,5 @@
 /** The checks a bash call runs, and what each run showed: its own exit code, not the line's. */
-import { commands, located, parse, positionals } from "../shell/commands";
+import { commands, located, type Parsed, parse, positionals, program } from "../shell/commands";
 import { decidesExit, isCheckCommand } from "../ship/checks";
 import { isTestFile } from "../ship/test-first";
 
@@ -36,14 +36,32 @@ export interface Trace {
 const CAPACITY = 75;
 const MISSING_SCRIPT = /^\W*(?:error: |npm (?:ERR!|error) )?(?:Script not found|Missing script)/im;
 
-/** A word that moves a check to another directory: an option such as `--cwd`, or a `cd` in a script `heavy.py` runs. */
-const MOVES = /^(?:-C|--(?:cwd|dir|directory|prefix|root))(?:=|$)|\bcd\s/;
+/** An option that moves a check to another directory, such as `--cwd`. */
+const MOVES = /^(?:-C|--(?:cwd|dir|directory|prefix|root))(?:=|$)/;
+/** A word before the program a command runs: a launcher, its options and delay, or a `NAME=value` setting. */
+const LAUNCHER = /^(?:time|nice|nohup|command|exec|timeout|(?:\S*\/)?python3?|\d+[smh]?|-\S+|[A-Za-z_]\w*=.*)$/;
 
-/** The checks `line` runs from `cwd`, each with its directory, `null` when the line does not say it; `known` holds commands that count as checks here. */
-export function checksIn(line: string, cwd: string, known: string[][]): { words: string[]; dir: string | null }[] {
-	return located(line, cwd)
-		.filter(({ words }) => isCheckCommand(words, known) && !words.some(word => word === "--help" || word === "--version"))
-		.map(({ words, dir }) => ({ words, dir: words.some(word => MOVES.test(word)) ? null : dir }));
+/** The script `words` hand to a shell, as `sh -c '…'`, `heavy.py '…'`, and `heavy.py sh -c '…'` do. */
+export function scriptOf(words: string[]): string | undefined {
+	const { words: past } = program(words);
+	const [run = "", ...args] = past.slice(past.findIndex(word => !LAUNCHER.test(word)));
+	if (run.endsWith("heavy.py")) {
+		const alone = positionals(args);
+		return alone.length === 1 && !args.some(arg => arg.startsWith("-")) ? alone[0] : scriptOf(args);
+	}
+	const flag = /(?:^|\/)(?:ba|da|z)?sh$/.test(run) ? args.findIndex(arg => /^-\w*c\w*$/.test(arg)) : -1;
+	return flag === -1 ? undefined : args[flag + 1];
+}
+
+/** The checks `line` runs from `cwd`, those of the scripts it hands to a shell included, each with its directory, `null` when the line does not say it; `known` holds commands that count as checks here. */
+export function checksIn(line: string, cwd: string | null, known: string[][]): { words: string[]; dir: string | null }[] {
+	return located(line, cwd).flatMap(({ words, dir }) => {
+		const script = scriptOf(words);
+		// `located` gives the commands of a bare `sh -c` itself.
+		if (script !== undefined) return /^(?:ba|z)?sh$/.test(words[0]) ? [] : checksIn(script, dir, known);
+		if (!isCheckCommand(words, known) || words.some(word => word === "--help" || word === "--version")) return [];
+		return [{ words, dir: words.some(word => MOVES.test(word)) ? null : dir }];
+	});
 }
 
 /** An option that runs only some of a check's cases. */
@@ -57,14 +75,8 @@ export function narrows(ran: string[], want: string[]): boolean {
 
 /** What the run of `words` in `line` showed, or `undefined` when it never ran. */
 export function readRun(line: string, words: string[], outcome: Outcome): Pick<Run, "status" | "signature"> | undefined {
-	const parsed = parse(line);
-	const at = parsed.findIndex(command => same(command.words, words));
-	// A line goes on without a check it sends to the background, so nothing it shows is the check's result.
-	if (at !== -1 && /^\s*&(?![&>])/.test(line.slice(parsed[at].end))) return { status: "unknown" };
-	const traced = outcome.trace && tracedExit(outcome.trace, words);
-	if (traced === "skipped") return undefined;
-	const echo = at !== -1 && /^\s*(?:;|\n|&&|\|\|)/.test(line.slice(parsed[at].end)) ? parsed[at + 1]?.words : undefined;
-	const code = traced ?? (echo && echoedExit(echo, outcome.text)) ?? lineExit(line, words, outcome.exit);
+	const code = exitOf(line, words, outcome);
+	if (code === "skipped") return undefined;
 	if (code === undefined) return { status: "unknown" };
 	if (code === 0) return { status: "green" };
 	if (code === CAPACITY) return { status: "busy" };
@@ -73,6 +85,29 @@ export function readRun(line: string, words: string[], outcome: Outcome): Pick<R
 }
 
 const same = (a: string[], b: string[]) => a.length === b.length && a.every((word, i) => word === b[i]);
+const runs = (command: Parsed, words: string[]) => same(program(command.words).words, words);
+
+/** What may skip the commands after it in a script, or replace their exit code. */
+const SKIPS = /\|\||(?:^|[;&|({\s])(?:trap|if|case|for|while|until|exit)\b/;
+
+/** The exit code of `words` in `line`, `"skipped"` when it never ran, and `undefined` when the call hides it. */
+function exitOf(line: string, words: string[], outcome: Outcome): number | "skipped" | undefined {
+	const parsed = parse(line);
+	const at = parsed.findIndex(command => runs(command, words));
+	const holder = at === -1 ? parsed.find(command => checksIn(scriptOf(command.words) ?? "", null, [words]).some(check => same(check.words, words))) : parsed[at];
+	// A line goes on without a check it sends to the background, so nothing it shows is the check's result.
+	if (holder && /^\s*&(?![&>])/.test(line.slice(holder.end))) return undefined;
+	if (holder && at === -1) {
+		const script = scriptOf(holder.words)!;
+		// omp traces no command of a script, so nothing tells whether one that may be skipped ran.
+		if (SKIPS.test(script.slice(0, parse(script).find(command => runs(command, words))?.end))) return undefined;
+		// The script ends with the exit code of the command that runs it, and may hide the check's own as any line may.
+		const exit = exitOf(line, program(holder.words).words, outcome);
+		return exit === "skipped" ? exit : exitOf(script, words, { exit, text: outcome.text });
+	}
+	const echo = holder && /^\s*(?:;|\n|&&|\|\|)/.test(line.slice(holder.end)) ? parsed[at + 1]?.words : undefined;
+	return (outcome.trace && tracedExit(outcome.trace, words)) ?? (echo && echoedExit(echo, outcome.text)) ?? lineExit(line, words, outcome.exit);
+}
 
 function tracedExit(trace: Trace, words: string[]): number | "skipped" | undefined {
 	const script = Buffer.from(trace.script);
@@ -94,7 +129,7 @@ function echoedExit(next: string[], text: string): number | undefined {
 }
 
 function lineExit(line: string, words: string[], exit: number | undefined): number | undefined {
-	return parse(line).some(command => same(command.words, words) && decidesExit(line, command.end)) ? exit : undefined;
+	return parse(line).some(command => runs(command, words) && decidesExit(line, command.end)) ? exit : undefined;
 }
 
 /** `text`'s failure lines, or its last ones, without colors, durations, times, line numbers, hashes, and temporary paths. */

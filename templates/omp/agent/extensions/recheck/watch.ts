@@ -1,13 +1,14 @@
 /** What a session changed, which check must prove it, and whether a reply that ends without that proof relaunches the agent. */
 import { existsSync, lstatSync, readFileSync, realpathSync } from "node:fs";
-import { basename, dirname, join, resolve } from "node:path";
+import { homedir } from "node:os";
+import { basename, dirname, join, relative, resolve } from "node:path";
 import { commands, located } from "../shell/commands";
 import { commandRun, editedPaths, gitRoot, inScope, isCheckCommand, PROOF_CONFIG, TARGETED_CHECKS, targetedChecks, unwrappedCheck } from "../ship/checks";
 import { type CheckoutContent, checkoutContent } from "../ship/proof";
 import { checkoutReader } from "../ship/publish";
 import { isCode, isTestFile } from "../ship/test-first";
-import { actionsOf } from "./actions";
-import { type Action, allowedFiles, endsOnQuestion, mentionsCheck, namedChecks, namedFiles, namesOtherCopy, orderedActions, passedSums, readOnly, refusesChecks, reportsFailure } from "./request";
+import { actionsOf, onlyReads } from "./actions";
+import { type Action, allowedFiles, claimsVerified, endsOnQuestion, leavesToUser, mentionsCheck, namedChecks, namedFiles, namesOtherCopy, orderedActions, passedSums, readOnly, refusesChecks, reportsFailure, restoreOrder } from "./request";
 import { checksIn, narrows, type Outcome, type Run, readRun, signatureOf } from "./runs";
 
 /** The most relaunches, and the most runs of one check for a request that has not seen it pass. */
@@ -18,8 +19,12 @@ const ACTIONS: Record<Action, string> = { commit: "a commit", push: "a push", la
 interface Checkout {
 	/** Its content when the last reply about it was settled, which the next change is measured from. */
 	settled: CheckoutContent;
-	/** Its fingerprint when the turn began. */
-	opened: string;
+	/** Its content when the turn began. */
+	opened: CheckoutContent;
+	/** Its content when the session's last turn ended. */
+	left?: CheckoutContent;
+	/** The files that changed outside the session, between two of its turns, each with its hash as the session left it; a file leaves once a turn of the session changes it or the user orders it restored. */
+	foreign: Map<string, string | undefined>;
 	/** Whether a turn of this session changed its code. */
 	own: boolean;
 	/** Its content at each check that passed on it, by fingerprint. */
@@ -67,6 +72,27 @@ function differing(before: CheckoutContent, after: CheckoutContent): string[] {
 	return [...new Set([...before.files.keys(), ...after.files.keys()])].filter(path => before.files.get(path) !== after.files.get(path));
 }
 
+/** The files of `checkout` that differ, as they are `now`, from how the session left them, when a new turn begins. */
+function foreignTo({ foreign, left }: Checkout, now: CheckoutContent): Map<string, string | undefined> {
+	const found = new Map(left ? differing(left, now).map(path => [path, left.files.get(path)] as const) : []);
+	for (const [path, hash] of foreign) found.set(path, hash);
+	return new Map([...found].filter(([path, hash]) => now.files.get(path) !== hash));
+}
+
+/** The file an edit from `cwd` names as `path`, with the links of its directory resolved, as they are in a checkout's root. */
+function editedFile(cwd: string, path: string): string {
+	const file = resolve(cwd, path.replace(/^~(?=\/|$)/, homedir()));
+	let dir = dirname(file);
+	while (!existsSync(dir)) dir = dirname(dir);
+	return join(realpathSync(dir), relative(dir, file));
+}
+
+/** Whether `entry`, a file, directory, or glob the user names, covers `path`. */
+const covers = (entry: string, path: string) => inScope(path, entry) || path.endsWith(`/${entry.replace(/^\.\//, "")}`);
+
+/** `paths` for a message, the first ones when they are many. */
+const listed = (paths: string[]) => (paths.length > 8 ? `${paths.slice(0, 8).join(", ")} and ${paths.length - 8} more` : paths.join(", "));
+
 /** The main checkout of the linked worktree at `root`, or `root` itself. */
 function mainCheckout(root: string): string {
 	const link = join(root, ".git");
@@ -88,6 +114,8 @@ export class Watch {
 	#said = "";
 	/** Whether a turn is under way, so a message that joins it adds to its request. */
 	#turning = false;
+	/** Whether the session's own background work may have changed the files since its last turn. */
+	#awaiting = false;
 	/** The runs known at the user's last message: an earlier wait or missing launcher may be over. */
 	#heardAt = 0;
 	/** The run the user's request begins at. */
@@ -145,7 +173,7 @@ export class Watch {
 		for (const [root, checkout] of this.#checkouts) {
 			const now = await checkoutContent(root);
 			if (!now) continue;
-			if (!joins) checkout.opened = now.fingerprint;
+			if (!joins) this.#start(checkout, now);
 			if (this.#countedFrom === undefined) checkout.relaunched = undefined;
 			const changed = differing(checkout.settled, now);
 			if (changed.length > 0) settled = false;
@@ -162,12 +190,36 @@ export class Watch {
 			}
 		}
 		this.#closed = false;
+		this.#release(restoreOrder(text));
 
 		if (named.length > 0) this.#asked = named;
 		const allowed = allowedFiles(text);
 		if (allowed.length > 0) this.#allowed = allowed;
-		else if (this.#allowed.length > 0) this.#allowed = [...this.#allowed, ...namedFiles(text)];
+		else if (this.#allowed.length > 0) this.#allowed = [...new Set([...this.#allowed, ...namedFiles(text)])];
 		for (const action of orderedActions(text)) this.#ordered.add(action);
+	}
+
+	/** Takes `now` as the content a turn starts from; what changed since the last one changed outside the session. */
+	#start(checkout: Checkout, now: CheckoutContent): void {
+		checkout.foreign = foreignTo(checkout, now);
+		checkout.opened = now;
+	}
+
+	/** Begins a turn that no message of the user opened. After a wait for the session's own job or subagent, what changed may be their work, so it counts as the session's. */
+	async #resume(): Promise<void> {
+		this.#turning = true;
+		if (this.#awaiting) return;
+		for (const [root, checkout] of this.#checkouts) {
+			const now = await checkoutContent(root);
+			if (now) this.#start(checkout, now);
+		}
+	}
+
+	/** Takes the files the user ordered restored as the session's to change; an order that names none counts when only one file is in question. */
+	#release(restored: string[] | undefined): void {
+		if (!restored) return;
+		const marked = [...this.#checkouts.values()].flatMap(({ foreign }) => [...foreign.keys()].map(path => ({ foreign, path })));
+		for (const { foreign, path } of marked) if (restored.length > 0 ? restored.some(entry => covers(entry, path)) : marked.length === 1) foreign.delete(path);
 	}
 
 	/** What the agent must know beside `prompt` before it answers: that it disputes a pass, or that the files changed since one; `shipping` says that /ship already weighs the proof. */
@@ -180,8 +232,10 @@ export class Watch {
 		const relaunch = this.#relaunching && text !== prompt.trim();
 		const outdated = shipping || relaunch ? [] : await this.#outdated();
 		if (outdated.length === 0) return undefined;
+		const others = outdated.flatMap(({ others }) => others);
 		return [
 			...outdated.map(({ root, checks }) => `${showAll(checks)} passed in ${root} before the code there last changed, so that result does not cover the files as they are now.`),
+			...(others.length > 0 ? [`${listed(others)} changed outside this session since your last turn. Unless the user asks you to, do not overwrite that: report a failure there, and ask which version they want.`] : []),
 			readOnly(text) || refusesChecks(text) || endsOnQuestion(text)
 				? "This note asks for no new run: just do not present that result as a proof of the change."
 				: `Before you call the change verified, run ${showAll(outdated.flatMap(({ checks }) => checks))} there again. If the message only asks to read or explain, run nothing, and do not present that result as a proof.`,
@@ -193,10 +247,11 @@ export class Watch {
 		return prompt.split("\n").filter(line => !this.#sent.has(line.replace(/^[\s>]+/, "").trim())).join("\n").trim();
 	}
 
-	/** The demanded checks that passed on a change of this session, by checkout, whose code then changed, with no result since on the files as they are now. */
-	async #outdated(): Promise<{ root: string; checks: string[][] }[]> {
-		const found: { root: string; checks: string[][] }[] = [];
-		for (const [root, { own, passed }] of this.#checkouts) {
+	/** The demanded checks that passed on a change of this session, by checkout, whose code then changed, with no result since on the files as they are now, and the code `others` changed. */
+	async #outdated(): Promise<{ root: string; checks: string[][]; others: string[] }[]> {
+		const found: { root: string; checks: string[][]; others: string[] }[] = [];
+		for (const [root, checkout] of this.#checkouts) {
+			const { own, passed } = checkout;
 			const now = own && passed.size > 0 ? await checkoutContent(root) : undefined;
 			if (!now) continue;
 			const checks = [...passed.values()].flatMap(content => {
@@ -208,7 +263,9 @@ export class Watch {
 					return runs.findLast(run => run.status === "green")?.fingerprint === content.fingerprint && !runs.some(run => run.fingerprint === now.fingerprint);
 				});
 			});
-			if (checks.length > 0) found.push({ root, checks });
+			if (checks.length === 0) continue;
+			const foreign = this.#turning ? checkout.foreign : foreignTo(checkout, now);
+			found.push({ root, checks, others: [...foreign.keys()].filter(path => isCode(path) || isTestFile(path)) });
 		}
 		return found;
 	}
@@ -229,11 +286,12 @@ export class Watch {
 
 	/** Records a tool call before it runs, and returns why it may not run, if so. */
 	async call(id: string, name: string, input: Record<string, unknown>, cwd: string): Promise<string | undefined> {
+		if (!this.#turning) await this.#resume();
 		const refusal = this.#countedFrom === undefined ? undefined : this.#refusal(name, input, cwd);
 		if (refusal) return refusal;
 		if (name === "ask" && this.#relaunching) this.#halted = true;
 		if (name === "land") this.#landing = true;
-		if (EDIT_TOOL.test(name)) for (const path of editedPaths(input)) await this.#open(resolve(cwd, path));
+		if (EDIT_TOOL.test(name)) for (const path of editedPaths(input)) await this.#open(editedFile(cwd, path));
 		if (name !== "bash" || typeof input.command !== "string") return undefined;
 		const from = typeof input.cwd === "string" ? resolve(cwd, input.cwd) : cwd;
 		for (const dir of new Set(located(input.command, from).map(command => command.dir))) if (dir) await this.#open(dir);
@@ -263,9 +321,11 @@ export class Watch {
 		return call && this.#record(call, outcome);
 	}
 
-	/** Records that the turn is over, also when omp asks for no proof of it, as in plan mode. */
-	rest(): void {
+	/** Records that the turn is over, also when omp asks for no proof of it, as in plan mode, and how it leaves the files; `awaiting` says that background work of the session goes on. */
+	async rest(awaiting: boolean): Promise<void> {
 		this.#turning = false;
+		this.#awaiting = awaiting;
+		for (const [root, checkout] of this.#checkouts) checkout.left = await checkoutContent(root);
 	}
 
 	/** Records that the user cut the turn short: nothing relaunches until they write again. */
@@ -277,12 +337,13 @@ export class Watch {
 
 	/** Weighs the end of `reply`; `shipping` says that /ship already asks for the proof. */
 	async end(reply: string, shipping: boolean): Promise<Ending> {
+		if (!this.#turning) await this.#resume();
 		const left = await this.#unproven(reply, shipping || this.#landing || this.#halted || readOnly(this.#said));
 		this.#relaunching = false;
 		this.#turning = false;
-		const asks = endsOnQuestion(reply);
-		if (asks) this.#closed = false;
-		if (left.length === 0 || asks) return {};
+		const leaves = leavesToUser(reply);
+		if (leaves || endsOnQuestion(reply)) this.#closed = false;
+		if (left.length === 0 || leaves) return {};
 
 		const gaps = left.flatMap(({ gaps }) => gaps);
 		const again = gaps.filter(gap => "again" in gap);
@@ -300,7 +361,7 @@ export class Watch {
 			this.#turning = true;
 			this.#wants = left.flatMap(({ wants }) => wants);
 			for (const { root, checkout, now, wants } of left) checkout.relaunched ??= { content: now, wants, scripts: this.#scripts(root, wants) };
-			const relaunch = this.#relaunch(again);
+			const relaunch = this.#relaunch(again, left.flatMap(({ checkout }) => [...checkout.foreign.keys()]));
 			for (const line of relaunch.split("\n")) this.#sent.add(line);
 			return { relaunch };
 		}
@@ -316,13 +377,16 @@ export class Watch {
 		for (const [root, checkout] of this.#checkouts) {
 			const now = await checkoutContent(root);
 			if (!now) continue;
+			// A file others changed is the session's again once a turn the user opened changes it, but not when a relaunch does.
+			if (!checkout.relaunched) for (const path of differing(checkout.opened, now)) checkout.foreign.delete(path);
 			const changed = differing(checkout.settled, now);
 			const code = changed.filter(path => isCode(path) || isTestFile(path));
-			if (code.length === 0) {
+			const overwritten = checkout.relaunched ? differing(checkout.relaunched.content, now).filter(path => checkout.foreign.has(path)) : [];
+			if (code.length === 0 && overwritten.length === 0) {
 				if (changed.length > 0) this.#settle(checkout, now);
 				continue;
 			}
-			const turn = checkout.opened !== now.fingerprint;
+			const turn = checkout.opened.fingerprint !== now.fingerprint;
 			checkout.own ||= turn;
 			if (quiet) {
 				this.#settle(checkout, now);
@@ -332,11 +396,15 @@ export class Watch {
 			if (!turn && !this.#relaunching && !(checkout.own && (mentionsCheck(reply) || mentionsCheck(this.#said)))) continue;
 			const tampered = checkout.relaunched ? this.#tampered(root, checkout.relaunched, checkout.settled, now) : [];
 			const { wants, targeted } = this.#demanded(root, code);
+			// Only a false claim still needs an answer when nothing here is the session's to fix.
+			const others = code.every(path => checkout.foreign.has(path)) && !claimsVerified(reply) ? listed(code) : undefined;
 			const gaps: Gap[] = tampered.length > 0
 				? [{ want: wants[0] ?? [], root, stop: `the fix changed ${tampered.join(", ")}, which judges it` }]
-				: wants.length === 0
-					? [{ want: [], root, stop: `no check is known for the change in ${root}, and none ran` }]
-					: wants.flatMap(want => this.#gap(want, root, now, targeted) ?? []);
+				: overwritten.length > 0
+					? [{ want: wants[0] ?? [], root, stop: `${listed(overwritten)}, which had changed outside this session, changed again during the relaunch` }]
+					: wants.length === 0
+						? [{ want: [], root, stop: `no check is known for the change in ${root}, and none ran` }]
+						: wants.flatMap(want => this.#gap(want, root, now, targeted, others) ?? []);
 			if (gaps.length === 0) this.#settle(checkout, now);
 			else left.push({ root, checkout, now, changed, wants, gaps });
 		}
@@ -354,7 +422,7 @@ export class Watch {
 		const root = this.#rootOf(path);
 		if (!root || this.#checkouts.has(root)) return;
 		const now = await checkoutContent(root);
-		if (now) this.#checkouts.set(root, { settled: now, opened: now.fingerprint, own: false, passed: new Map() });
+		if (now) this.#checkouts.set(root, { settled: now, opened: now, foreign: new Map(), own: false, passed: new Map() });
 	}
 
 	#rootOf(path: string): string | undefined {
@@ -365,7 +433,7 @@ export class Watch {
 	}
 
 	#allows(path: string): boolean {
-		return this.#allowed.length === 0 || this.#allowed.some(entry => inScope(path, entry) || path.endsWith(`/${entry.replace(/^\.\//, "")}`));
+		return this.#allowed.length === 0 || this.#allowed.some(entry => covers(entry, path));
 	}
 
 	/**
@@ -404,8 +472,8 @@ export class Watch {
 		});
 	}
 
-	/** Why `want` does not prove `root` as it is `now`, or `undefined` when it passed on exactly this content. */
-	#gap(want: string[], root: string, now: CheckoutContent, targeted: string[][]): Gap | undefined {
+	/** Why `want` does not prove `root` as it is `now`, or `undefined` when it passed on exactly this content; `others` names the changed code when none of it is the session's, so a failure there is not its to fix. */
+	#gap(want: string[], root: string, now: CheckoutContent, targeted: string[][], others?: string): Gap | undefined {
 		if (this.#disputedOn === now.fingerprint) return { want, root, stop: "it passed here, but you report it failing, so its result is disputed" };
 		const here = this.#whole(want, root, targeted);
 		const onNow = here.filter(run => run.fingerprint === now.fingerprint && (run.status === "green" || run.status === "red"));
@@ -417,6 +485,7 @@ export class Watch {
 		if (latest?.status === "busy") return { want, root, busy: true };
 		const spent = this.#spent(want);
 		if (spent) return { want, root, stop: spent };
+		if (last && others) return { want, root, stop: `it fails, and ${others} changed outside this session, so what to keep there is yours to decide` };
 		if (last) return { want, root, again: "failed", mark: `red ${last.signature}` };
 		if (here.some(run => run.status === "green")) return { want, root, again: "passed before the files last changed", mark: "stale" };
 		if (here.some(run => run.status === "red")) return { want, root, again: "failed, and did not run on the files as they are now", mark: "stale" };
@@ -453,11 +522,16 @@ export class Watch {
 			const spent = this.#spent(want);
 			if (spent) return `Blocked: ${show(want)} may not run again for this request: ${spent}. ${REPORT}`;
 		}
+		const others = [...this.#checkouts.values()].flatMap(({ relaunched, foreign }) => (relaunched ? [...foreign.keys()] : []));
+		if (others.length > 0 && (name === "eval" || (name === "bash" && typeof input.command === "string" && !onlyReads(input.command, this.#wants)))) {
+			return `Blocked: ${listed(others)} changed outside this session, and this command could write over that. Only the check and commands that read run here now; change your own files with \`edit\`. ${ASK}`;
+		}
 		if (!EDIT_TOOL.test(name)) return undefined;
-		for (const path of editedPaths(input).map(path => resolve(cwd, path))) {
+		for (const path of editedPaths(input).map(path => editedFile(cwd, path))) {
 			for (const [root, checkout] of this.#checkouts) {
 				const from = checkout.relaunched?.content ?? checkout.settled;
 				const inside = path.startsWith(`${root}/`) ? path.slice(root.length + 1) : undefined;
+				if (inside !== undefined && checkout.relaunched && checkout.foreign.has(inside)) return `Blocked: ${inside} changed outside this session, and a message about a check does not allow you to overwrite that. ${ASK}`;
 				if ((inside !== undefined && this.#judges(inside, checkout.settled, from)) || this.#scripts(root, this.#wants).has(path)) return `Blocked: ${path} is part of what judges this change, and a fix may not change its own judge. Fix the code instead; if the test or the command is wrong, stop and tell the user.`;
 				if (inside !== undefined && !this.#allows(inside)) return `Blocked: the user limited this change to ${this.#allowed.join(", ")}, and ${inside} is outside it. Stop and tell the user why the fix needs it.`;
 			}
@@ -507,13 +581,16 @@ export class Watch {
 		return notes.length > 0 ? [...new Set(notes)].join("\n") : undefined;
 	}
 
-	#relaunch(gaps: Extract<Gap, { again: string }>[]): string {
+	/** The text of a relaunch for `gaps`, which leaves the files of `others`, changed outside the session, as they are. */
+	#relaunch(gaps: Extract<Gap, { again: string }>[], others: string[]): string {
 		const runs = Math.min(...gaps.map(({ want }) => LIMIT - this.#counted(want).length));
+		const allowed = this.#allowed.filter(path => !others.includes(path));
 		return [
 			"Your reply ended without a valid proof of the change:",
 			...gaps.map(({ want, root, again }) => `- ${show(want)} in ${root} ${again}.`),
-			"Run exactly that, with bash, each on a line of its own and in the foreground. No other command replaces it.",
-			`If it fails, fix the code, then run it again. Leave the test and the command that judge the change as they are${this.#allowed.length > 0 ? `, and change only ${this.#allowed.join(", ")}` : ""}.`,
+			"Run exactly that, with bash, each on a line of its own and in the foreground, behind a queue such as `heavy.py` when your rules ask for one. No other command replaces it.",
+			...(others.length > 0 ? [`${listed(others)} changed outside this session: that is someone else's work, so leave it as it is. If the check fails there, fix nothing: report the failure, and ask the user which version they want.`] : []),
+			`If it fails${others.length > 0 ? " in your own change" : ""}, fix the code, then run it again. Leave the test and the command that judge the change as they are${allowed.length > 0 ? `, and change only ${allowed.join(", ")}` : ""}.`,
 			"Stop and report, with no other attempt, if it cannot start, if its queue is full, or if the fix needs another file.",
 			`Runs left: ${runs}. The same failure twice also ends them. Then report the failure as it is.`,
 			"This message allows no commit, push, landing, pull request, or write on another machine that the user did not ask for.",
@@ -522,6 +599,7 @@ export class Watch {
 }
 
 const REPORT = "Stop here: tell the user the check does not pass, with its last failure, and do not call the change verified.";
+const ASK = "Leave it as it is, report the failure, and ask the user which version they want.";
 
 /** The scripts of a `package.json`, and the program that runs one of them. */
 function manifestOf(text: string | undefined): { scripts: Record<string, string>; runner: (root: string, script: string) => string } {
