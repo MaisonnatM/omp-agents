@@ -211,18 +211,23 @@ test.if(process.platform === "darwin")("a vitest command runs at utility priorit
 
 /**
  * A project whose fake `vitest` fails `files` when run on all of them, writing vitest's results cache as it goes,
- * and run on one file exits with the status `alone` holds for it. Its fake `npx` runs the project's own bin, as npx
- * does, without npm's startup, which takes seconds on a busy computer.
+ * and run on one file exits with the status `alone` holds for it, after writing the JSON report asked for, which counts
+ * one skipped test for a file in `skipping`. Its fake `npx` runs the project's own bin, as npx does, without npm's
+ * startup, which takes seconds on a busy computer.
  */
-function vitestProject(files: string[], alone: Record<string, number>): string {
+function vitestProject(files: string[], alone: Record<string, number>, skipping: string[] = []): string {
 	const dir = scratch();
 	const bin = join(dir, "node_modules", ".bin");
 	mkdirSync(bin, { recursive: true });
 	const fake = `#!/usr/bin/env ${PYTHON}
 import json, os, sys, time
-files, alone = ${JSON.stringify(files)}, ${JSON.stringify(alone)}
-name = sys.argv[-1]
-if name in alone:
+files, alone, skipping = ${JSON.stringify(files)}, ${JSON.stringify(alone)}, ${JSON.stringify(skipping)}
+name = next((arg for arg in sys.argv[1:] if arg in alone), None)
+if name:
+    for arg in sys.argv[1:]:
+        if arg.startswith("--outputFile.json="):
+            with open(arg.split("=", 1)[1], "w") as report:
+                json.dump({"numPendingTests": int(name in skipping)}, report)
     sys.exit(alone[name])
 os.makedirs("node_modules/.vite/vitest/hash", exist_ok=True)
 results = {f: {"failed": True, "duration": 1, "lastRun": time.time() * 1000} for f in files}
@@ -251,6 +256,13 @@ test("a vitest run keeps its failure when a failed file also fails alone", async
 	const { status, stderr } = await heavyVitest(vitestProject(["a.test.tsx", "b.test.tsx"], { "a.test.tsx": 0, "b.test.tsx": 1 }));
 	expect(status).toBe(1);
 	expect(stderr).toContain("b.test.tsx alone: failed");
+});
+
+test("a vitest run keeps its failure when a failed file skips a test alone", async () => {
+	const { status, stderr } = await heavyVitest(vitestProject(["a.test.tsx", "b.test.tsx"], { "a.test.tsx": 0, "b.test.tsx": 0 }, ["b.test.tsx"]));
+	expect(status).toBe(1);
+	expect(stderr).toContain("a.test.tsx alone: passed");
+	expect(stderr).toContain("b.test.tsx alone: not counted as passed, 1 test(s) skipped");
 });
 
 test("a vitest run failing in more than five files reruns none of them", async () => {
