@@ -76,12 +76,11 @@ function historyOf(word: string) {
 	}
 }
 
-/** Private sessions under a fresh root, and the session ids each purge unpinned. */
+/** Private sessions under a fresh root. */
 function setup() {
 	const root = mkdtempSync(join(tmpdir(), "omp-agents-private-"));
 	roots.push(root);
-	const unpinned: string[][] = [];
-	const sessions = new PrivateSessions({ root, unpin: ids => void unpinned.push(ids) });
+	const sessions = new PrivateSessions({ root });
 	/** Launches private session `instanceId` in `/work` and writes its file and its subagent's where omp's `--session-dir` puts them. */
 	const launched = async (instanceId: string, sessionId: string) => {
 		const { rpc: { args } } = await sessions.launch(instanceId, "/work", PLAIN_LAUNCH);
@@ -91,11 +90,11 @@ function setup() {
 		writeSession(join(sessionDir, `2026-11-03T10-00-00-000Z_${sessionId}`, "0-Explore.jsonl"), `${sessionId}-sub`);
 		return main;
 	};
-	return { root, sessions, unpinned, launched };
+	return { root, sessions, launched };
 }
 
 test("purging a private session deletes its files, its subagents', and omp's history, titles, recaps, search index, and marker of them, and nothing of another session", async () => {
-	const { sessions, unpinned, launched } = setup();
+	const { sessions, launched } = setup();
 	const main = await launched("i1", "s-private");
 	seedHistory({ "s-private": "book the clinic appointment", "s-private-sub": "find the clinic address", "s-other": "fix the flaky build" });
 	const privateMarker = writeMarker(main);
@@ -111,7 +110,6 @@ test("purging a private session deletes its files, its subagents', and omp's his
 	expect(historyOf("build").matches).toBe(1);
 	expect(existsSync(privateMarker)).toBe(false);
 	expect(readFileSync(sharedMarker, "utf8")).toBe("/elsewhere/s-other.jsonl");
-	expect(unpinned.map(ids => ids.toSorted())).toEqual([["s-private", "s-private-sub"]]);
 });
 
 test("a purge cut short leaves the session private with its files, the next one finishes it, and one after that changes nothing", async () => {
@@ -136,7 +134,7 @@ test("a purge cut short leaves the session private with its files, the next one 
 });
 
 test("two purges of one session at once, as a failed start's and its omp's exit, both finish and leave nothing", async () => {
-	const { sessions, unpinned, launched } = setup();
+	const { sessions, launched } = setup();
 	const main = await launched("i1", "s-private");
 	seedHistory({ "s-private": "book the clinic appointment", "s-other": "fix the flaky build" });
 
@@ -145,7 +143,6 @@ test("two purges of one session at once, as a failed start's and its omp's exit,
 	expect(sessions.has("i1")).toBe(false);
 	expect(existsSync(main)).toBe(false);
 	expect(historyOf("clinic")).toEqual({ history: ["s-other"], titles: ["s-other"], recaps: ["s-other"], matches: 0 });
-	expect(unpinned).toHaveLength(1);
 });
 
 test("the sweep purges the private sessions whose omp no longer runs and keeps the running ones", async () => {

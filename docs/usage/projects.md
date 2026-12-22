@@ -7,7 +7,7 @@ Every session in it gets that brief when it starts, so a new session knows where
 ## In the sidebar
 
 - **Projects**, its own section above the Workspaces section, holds a folder per open project, level with a workspace's folder; the open project's folder is highlighted.
-  A project's folder lists its running, interrupted, and pinned sessions from every workspace, which then leave their workspace's folder and **Pinned**; its ended sessions stay under **Past**.
+  A project's folder lists its running and interrupted sessions from every workspace, which then leave their workspace's folder; its ended sessions stay under **Past**.
   The section shows while you have an open project, and its label reads **No projects** otherwise.
 - Click a project's name to open its page, `#projects/<id>`.
 - **+** beside **Projects** starts a project named "New project" and opens its page with the name selected, ready to type.
@@ -31,7 +31,7 @@ Every session in it gets that brief when it starts, so a new session knows where
   Those step sessions bring their questions to the Pilot instead of you, tick their step once their work lands, and end; each step done wakes the Pilot, which starts the next ones, and so does a step session that ends before its step is done; once every step is done the Pilot writes a summary in the log and ends.
   The Pilot also ends a step session itself when its work landed but it sits idle without ending, or when it is stuck, and starts a fresh one for any step it left undone; such a session shows "ended by its project's Pilot".
   In the sidebar, the Pilot's session carries a **Pilot** badge, **Pilot paused** while you stopped it.
-  While the Pilot runs, the progress line links to its session, shows **Sessions at once**, which saves on Enter or when you leave the field, and **Stop Pilot**, which stops it from starting sessions and from being woken while running ones finish; **Resume Pilot** wakes it again.
+  While the project has a Pilot, the progress line links to its session, says who the Pilot waits on when it is not working itself (you, GitHub checks, the next step done, or nothing left to start), shows **Sessions at once**, which saves on Enter or when you leave the field, and **Stop Pilot**, which stops it from starting sessions and from being woken while running ones finish; **Resume Pilot** wakes it again.
   Once the Pilot ends itself, finished, or its session is gone, **Start Pilot** shows again; archiving its session only stops it, and the next finished step, or your next prompt, has it drive on, so use **Stop Pilot** to stop it.
   When the dashboard discards an idle Pilot or step session to save memory, the Pilot stays in charge and the step stays with its session: the next step done wakes the Pilot, which resumes a discarded step session rather than starting another for its step.
 - **Plan** is a checklist grouped by step: each step heads its group, with its sub-steps under it and a small bar of how many of them are done, such as 2/7. Groups with work left come first and finished ones go last when the page opens; a group you finish meanwhile stays where it is.

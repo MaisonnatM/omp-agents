@@ -17,7 +17,7 @@ const ROWS: ActivityRow[] = [
 		{ kind: "command", key: "help", via: "keyboard", at: DAY1 + MIN },
 		{ kind: "view", key: "pull-requests", at: DAY1 + 2 * MIN },
 		// Six minutes on the pull requests, of which five count.
-		{ kind: "action", key: "pin", at: DAY1 + 8 * MIN },
+		{ kind: "action", key: "schedule", at: DAY1 + 8 * MIN },
 		{ kind: "view", key: "settings/sync", at: DAY1 + 9 * MIN },
 		{ kind: "presence", key: "background", at: DAY1 + 10 * MIN },
 		// 31 idle minutes since the last use: a second visit.
@@ -38,7 +38,7 @@ describe("foldActivity", () => {
 			{ kind: "view", key: "home", count: 2, days: 1, lastAt: DAY1 + 42 * MIN, keyboard: 0, palette: 0 },
 			{ kind: "command", key: "help", count: 2, days: 2, lastAt: DAY2 + MIN, keyboard: 1, palette: 1 },
 			{ kind: "view", key: "pull-requests", count: 2, days: 2, lastAt: DAY2 + 2 * MIN, keyboard: 0, palette: 0 },
-			{ kind: "action", key: "pin", count: 1, days: 1, lastAt: DAY1 + 8 * MIN, keyboard: 0, palette: 0 },
+			{ kind: "action", key: "schedule", count: 1, days: 1, lastAt: DAY1 + 8 * MIN, keyboard: 0, palette: 0 },
 			{ kind: "view", key: "settings/sync", count: 1, days: 1, lastAt: DAY1 + 9 * MIN, keyboard: 0, palette: 0 },
 			{ kind: "view", key: "analytics", count: 1, days: 1, lastAt: DAY2, keyboard: 0, palette: 0 },
 		]);

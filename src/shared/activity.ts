@@ -376,7 +376,6 @@ export const ACTION_MESSAGES: Record<ClientMsg["t"], boolean> = {
 	"module-change": true,
 	routine: true,
 	schedule: true,
-	pin: true,
 	preference: true,
 	"review-draft": true,
 	notice: false,

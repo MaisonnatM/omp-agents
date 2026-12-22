@@ -168,13 +168,13 @@ describe("chordAction", () => {
 		metaKey: false,
 		shiftKey: !!mods.shift,
 	});
-	const entry: PaletteItem = { ...item("session:a", "running", "a"), actions: [[action("open"), action("split")], [action("pin", { key: "p", mod: true, shift: true })]] };
+	const entry: PaletteItem = { ...item("session:a", "running", "a"), actions: [[action("open"), action("split")], [action("copy-path", { key: "c", mod: true, shift: true })]] };
 
 	test("Mod+Enter runs the second action and an action's own chord runs it, while Enter is left to the list", () => {
 		expect(chordAction(entry, keyEvent("Enter", "Enter", { ctrl: true }), false)?.id).toBe("split");
-		expect(chordAction(entry, keyEvent("P", "KeyP", { ctrl: true, shift: true }), false)?.id).toBe("pin");
+		expect(chordAction(entry, keyEvent("C", "KeyC", { ctrl: true, shift: true }), false)?.id).toBe("copy-path");
 		expect(chordAction(entry, keyEvent("Enter", "Enter"), false)).toBeUndefined();
-		expect(chordAction(entry, keyEvent("p", "KeyP", { ctrl: true }), false)).toBeUndefined();
+		expect(chordAction(entry, keyEvent("c", "KeyC", { ctrl: true }), false)).toBeUndefined();
 	});
 });
 

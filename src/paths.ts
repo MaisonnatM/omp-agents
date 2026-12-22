@@ -74,8 +74,6 @@ export const workspacesFile = join(configDir, "workspaces.json");
 export const oldWorkspacesFile = join(configDir, "projects.json");
 /** The project code the user trusted, by project, with the hash of each piece as it was trusted, beside {@link tokenFile}. */
 export const projectTrustFile = join(configDir, "project-trust.json");
-/** The sessions the sidebar pins, beside {@link tokenFile}. */
-export const pinsFile = join(configDir, "pins.json");
 /** The sessions repair actions started, which the sidebar lists under **Repairs** until they need you. */
 export const repairsFile = join(configDir, "repairs.json");
 /** Each thread's link to the reply it started on, beside {@link tokenFile}. */

@@ -96,6 +96,23 @@ describe("land", () => {
 		expect(git(r.clone, "worktree", "list").split("\n")).toHaveLength(2);
 	});
 
+	test.if(process.platform === "darwin")("the checks run at normal priority from a session in the background, whose other commands stay there", async () => {
+		const probe = `/usr/bin/perl -e 'print getpriority(4, 0)'`;
+		const r = repo({ checks: ["true"] });
+		const seen = join(r.root, "seen");
+		ownChecks(r, [`${probe} > ${quote(seen)}`]);
+		const script = [
+			`import { execSync } from "node:child_process";`,
+			`import { land } from ${JSON.stringify(join(import.meta.dir, "agent/extensions/land/lander.ts"))};`,
+			`const result = await land({ cwd: ${JSON.stringify(r.feature)}, divergence: "None", entries: [] });`,
+			`console.log(result.kind, execSync(${JSON.stringify(probe)}, { encoding: "utf8" }));`,
+		].join("\n");
+		const child = Bun.spawn(["/usr/sbin/taskpolicy", "-b", process.execPath, "-e", script], { env: { ...process.env, OMP_HEAVY_SLOT: "test" }, stdout: "pipe" });
+		expect((await new Response(child.stdout).text()).trim()).toBe("landed 1");
+		expect(readFileSync(seen, "utf8")).toBe("0");
+		// Everything but the check runs in the background here, which a busy computer starves for as long as it stays busy.
+	}, 120_000);
+
 	test("a check that fails twice keeps the target where it was and returns the check's output", async () => {
 		const r = repo({ checks: ["echo broken-on-merge; exit 3"] });
 		const before = git(r.remote, "rev-parse", "main");

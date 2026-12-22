@@ -98,7 +98,7 @@ Neither carries a sign-in, a session, or anything that names this machine, so a 
    omp loads extensions only when a session starts, so restart any omp session that was already open.
 3. The first sync has no shared base, so a file both the kit and the remote hold, such as `AGENTS.md`, conflicts when they differ; choose the remote side to keep the version you use.
 4. Sign in again: model providers with `/login`, each integration under **Settings › Integrations**, `gh auth login`, and your SSH keys.
-5. Recreate what stays on one machine: routines, scheduled sends, and pins, and reinstall omp plugins such as pstack.
+5. Recreate what stays on one machine: routines and scheduled sends, and reinstall omp plugins such as pstack.
 
 Settings sync skips a skill folder that is a link, so keep each skill as a real folder under `~/.omp/agent/skills/`, and link to it from other tools instead.
 Sessions and their history stay on the old computer.

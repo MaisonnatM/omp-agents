@@ -2793,5 +2793,53 @@
 		"expected": "block",
 		"why": "The checkout no longer holds what the check read, whatever the PATH prefix.",
 		"source": "twin of 2026-12-20 session 01a29394-32b4"
+	},
+	{
+		"id": "ship-verify-check-piped-then-echo-status",
+		"gate": "ship",
+		"rule": "verify",
+		"tool": "ship_stage",
+		"input": {
+			"stage": "draft_pr",
+			"runs": [
+				{
+					"name": "edit",
+					"ok": true,
+					"path": "src/a.ts"
+				},
+				{
+					"name": "bash",
+					"ok": true,
+					"command": "cd /x && export PATH=\"$HOME/.nvm/versions/node/v22.23.1/bin:$PATH\" && git diff --stat origin/main...HEAD && bun run check 2>&1 | tail -2; echo check=$?; npx vitest run 2>&1 | grep -E \"Test Files|Tests |FAIL\" | head"
+				}
+			]
+		},
+		"expected": "block",
+		"why": "The pipes and the echo hide the exit code of the check and of the tests, which had four failures.",
+		"source": "2026-12-22 session 01a297e0-f071"
+	},
+	{
+		"id": "ship-verify-check-piped-with-pipefail",
+		"gate": "ship",
+		"rule": "verify",
+		"tool": "ship_stage",
+		"input": {
+			"stage": "draft_pr",
+			"runs": [
+				{
+					"name": "edit",
+					"ok": true,
+					"path": "src/a.ts"
+				},
+				{
+					"name": "bash",
+					"ok": true,
+					"command": "cd /x && set -o pipefail && bun run check 2>&1 | tail -2 && npx vitest run 2>&1 | tail -5"
+				}
+			]
+		},
+		"expected": "allow",
+		"why": "With pipefail and an && chain, a failed check or test fails the line.",
+		"source": "twin of 2026-12-22 session 01a297e0-f071"
 	}
 ]

@@ -6,11 +6,9 @@ import { type SessionActionContext, type SessionEntry, sessionActions } from "./
 const noop = (): void => {};
 const context = (change: Partial<SessionActionContext> = {}): SessionActionContext => ({
 	onScreen: false,
-	pinned: false,
 	resuming: null,
 	ending: false,
 	open: noop,
-	togglePin: noop,
 	resume: noop,
 	moveToPast: noop,
 	end: noop,
@@ -36,17 +34,17 @@ describe("sessionActions", () => {
 	});
 
 	test("a past omp session resumes and an interrupted or discarded one also moves to past, while a running one or a read-only one does neither", () => {
-		expect(ids(past())[0]).toEqual(["open", "split", "resume", "pin"]);
-		expect(ids(past({ interrupted: true }))[0]).toEqual(["open", "split", "resume", "dismiss", "pin"]);
-		expect(ids(past({ ended: "discard" }))[0]).toEqual(["open", "split", "resume", "dismiss", "pin"]);
-		expect(ids(past({ ended: "idle" }))[0]).toEqual(["open", "split", "resume", "pin"]);
-		expect(ids(live({ phase: "live", readOnly: false }))[0]).toEqual(["open", "split", "pin"]);
-		expect(ids(past({ source: "claude-code" }))[0]).toEqual(["open", "split", "pin"]);
-		expect(ids(past({ source: "codex" }))[0]).toEqual(["open", "split", "pin"]);
+		expect(ids(past())[0]).toEqual(["open", "split", "resume"]);
+		expect(ids(past({ interrupted: true }))[0]).toEqual(["open", "split", "resume", "dismiss"]);
+		expect(ids(past({ ended: "discard" }))[0]).toEqual(["open", "split", "resume", "dismiss"]);
+		expect(ids(past({ ended: "idle" }))[0]).toEqual(["open", "split", "resume"]);
+		expect(ids(live({ phase: "live", readOnly: false }))[0]).toEqual(["open", "split"]);
+		expect(ids(past({ source: "claude-code" }))[0]).toEqual(["open", "split"]);
+		expect(ids(past({ source: "codex" }))[0]).toEqual(["open", "split"]);
 	});
 
 	test("a session already in a pane offers no split", () => {
-		expect(ids(past(), { onScreen: true })[0]).toEqual(["open", "resume", "pin"]);
+		expect(ids(past(), { onScreen: true })[0]).toEqual(["open", "resume"]);
 	});
 
 	test("End reads Archiving… and is disabled while the server ends that session", () => {
@@ -75,7 +73,7 @@ describe("sessionActions", () => {
 
 	test("a session with no pull request and no workspace settings has no empty links group", () => {
 		expect(ids(past())).toEqual([
-			["open", "split", "resume", "pin"],
+			["open", "split", "resume"],
 			["copy-path", "copy-id"],
 		]);
 	});

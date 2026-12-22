@@ -42,30 +42,21 @@ describe("discoverableSessions", () => {
 		expect(workspaceSwitch("/home/user/other", "/home/user/app", new Set(["/home/user/app"]))).toBeNull();
 	});
 
-	test("hidden sessions stay out of pinned and interrupted lists without losing saved rows", () => {
-		const hosts = [host("hidden-live", "/tmp/job"), host("pinned-live", "~/workspace"), host("running", "~/workspace")];
+	test("hidden sessions stay out of the lists without losing saved rows", () => {
+		const hosts = [host("hidden-live", "/tmp/job"), host("running", "~/workspace")];
 		const sessions = [
 			past("hidden-interrupted", "/private/tmp/job", true),
 			past("hidden-ended", "/tmp/", false),
-			past("pinned-interrupted", "~/workspace", true),
-			past("pinned-ended", "~/workspace", false),
 			past("interrupted", "~/workspace", true),
 			past("ended", "~/workspace", false),
 		];
 		const visible = discoverableSessions(hosts, sessions, none);
-		const lists = sidebarSessions(
-			visible.hosts,
-			visible.past,
-			null,
-			new Set(["hidden-live", "hidden-interrupted", "hidden-ended", "pinned-live", "pinned-ended", "pinned-interrupted"]),
-		);
-		expect(ids(lists.pinned.hosts)).toEqual(["pinned-live"]);
-		expect(ids(lists.pinned.past)).toEqual(["pinned-interrupted", "pinned-ended"]);
+		const lists = sidebarSessions(visible.hosts, visible.past, null);
 		expect(ids(lists.running)).toEqual(["running"]);
 		expect(ids(lists.interrupted)).toEqual(["interrupted"]);
 		expect(ids(lists.ended)).toEqual(["ended"]);
-		expect(ids(hosts)).toEqual(["hidden-live", "pinned-live", "running"]);
-		expect(ids(sessions)).toEqual(["hidden-interrupted", "hidden-ended", "pinned-interrupted", "pinned-ended", "interrupted", "ended"]);
+		expect(ids(hosts)).toEqual(["hidden-live", "running"]);
+		expect(ids(sessions)).toEqual(["hidden-interrupted", "hidden-ended", "interrupted", "ended"]);
 		expect(visible.hosts[0]).toBe(hosts[1]);
 		expect(visible.past[0]).toBe(sessions[2]);
 	});
@@ -101,7 +92,7 @@ describe("workspaceSession", () => {
 describe("latestSession", () => {
 	const running = (sessionId: string, cwd: string, startedAt: number) => ({ ...host(sessionId, cwd), startedAt }) as RosterHost;
 	const saved = (sessionId: string, cwd: string, modifiedAt: number) => ({ ...past(sessionId, cwd, false), modifiedAt }) as PastSession;
-	const latestIn = (hosts: RosterHost[], sessions: PastSession[]) => latestSession(sidebarSessions(hosts, sessions, "~/app", none));
+	const latestIn = (hosts: RosterHost[], sessions: PastSession[]) => latestSession(sidebarSessions(hosts, sessions, "~/app"));
 	const sessions = [saved("older", "~/app", 10), saved("newer", "~/app", 30), saved("elsewhere", "~/other", 50)];
 
 	test("opens the workspace's live session started last, even when a past one or another workspace's session is newer", () => {
@@ -140,27 +131,17 @@ describe("sidebarSessions", () => {
 	const hosts = [host("h1", "~/a"), host("h2", "~/a"), host("h3", "~/b")];
 	const sessions = [past("p1", "~/a", false), past("p2", "~/a", true), past("p3", "~/a", false), past("p4", "~/b", true)];
 
-	test("a pinned session leaves its own list, and pinned past sessions list interrupted ones first", () => {
-		const lists = sidebarSessions(hosts, sessions, null, new Set(["h2", "p1", "p4"]));
-		expect(ids(lists.pinned.hosts)).toEqual(["h2"]);
-		expect(ids(lists.pinned.past)).toEqual(["p4", "p1"]);
-		expect(ids(lists.running)).toEqual(["h1", "h3"]);
-		expect(ids(lists.interrupted)).toEqual(["p2"]);
-		expect(ids(lists.ended)).toEqual(["p3"]);
-	});
-
-	test("a pinned session from another workspace stays out of the selected workspace's lists", () => {
-		const lists = sidebarSessions(hosts, sessions, "~/a", new Set(["h3", "p4", "p3"]));
-		expect(ids(lists.pinned.hosts)).toEqual([]);
-		expect(ids(lists.pinned.past)).toEqual(["p3"]);
+	test("a session from another workspace stays out of the selected workspace's lists", () => {
+		const lists = sidebarSessions(hosts, sessions, "~/a");
 		expect(ids(lists.running)).toEqual(["h1", "h2"]);
+		expect(ids(lists.interrupted)).toEqual(["p2"]);
+		expect(ids(lists.ended)).toEqual(["p1", "p3"]);
 	});
 
-	test("an idle session leaves running for its own list, a pinned one stays pinned, and a question keeps it running", () => {
-		const statuses = { h1: "idle", h2: "needs-input", h3: "working", h4: "idle", h5: "unknown" } as const;
+	test("an idle session leaves running for its own list, and a question keeps it running", () => {
+		const statuses = { h1: "idle", h2: "needs-input", h3: "working", h5: "unknown" } as const;
 		const live = Object.entries(statuses).map(([id, status]) => ({ ...host(id, "~/a"), status }));
-		const lists = sidebarSessions(live, [], null, new Set(["h4"]));
-		expect(ids(lists.pinned.hosts)).toEqual(["h4"]);
+		const lists = sidebarSessions(live, [], null);
 		expect(ids(lists.running)).toEqual(["h2", "h3", "h5"]);
 		expect(ids(lists.idle)).toEqual(["h1"]);
 	});
@@ -179,16 +160,13 @@ describe("sidebarSessions", () => {
 				live("works-beside-subagent", "working", false, subagents("running")),
 				live("done", "idle", false, subagents("idle", "aborted")),
 				live("asks", "needs-input", true, subagents("running")),
-				live("pinned", "idle", false, subagents("running")),
 			],
 			[],
 			null,
-			new Set(["pinned"]),
 		);
 		expect(ids(lists.awaitingWork)).toEqual(["idle-delegating", "waits-on-subagent", "waits-on-check", "waits-on-pull-request"]);
 		expect(ids(lists.running)).toEqual(["works-before-check", "waits-on-bash-job", "works-beside-subagent", "asks"]);
 		expect(ids(lists.idle)).toEqual(["done"]);
-		expect(ids(lists.pinned.hosts)).toEqual(["pinned"]);
 	});
 
 	test("a session waiting on CI lists after the other sessions waiting on work, and leaves for idle once every pull request it watches passes", () => {
@@ -204,13 +182,12 @@ describe("sidebarSessions", () => {
 			],
 			[],
 			null,
-			new Set(),
 		);
 		expect(ids(lists.awaitingWork)).toEqual(["waits-on-check", "one-running", "not-listed-yet", "one-failing"]);
 		expect(ids(lists.idle)).toEqual(["all-passed"]);
 	});
 
-	test("the waiting count takes unread turns and open questions in the selected workspace, pinned ones included, and not a turn already read or one whose session waits on its subagents or a scheduled check", () => {
+	test("the waiting count takes unread turns and open questions in the selected workspace, and not a turn already read or one whose session waits on its subagents or a scheduled check", () => {
 		const turn = fromPartial<UnreadTurn>({ at: 1, reply: "Done." });
 		const rows = { h1: ["idle", turn], h2: ["needs-input", null], h3: ["working", null], h4: ["idle", turn], h5: ["unknown", null], h7: ["idle", null] } as const;
 		const live = [
@@ -219,26 +196,26 @@ describe("sidebarSessions", () => {
 			{ ...host("h8", "~/a"), status: "idle" as const, unread: turn, requests: [], agents: subagents("running") },
 			{ ...host("h9", "~/a"), status: "idle" as const, unread: turn, requests: [], scheduledCheck: { kind: "send" as const, at: 5_000 } },
 		];
-		expect(waitingCount(sidebarSessions(live, [], "~/a", new Set(["h4"])))).toBe(3);
+		expect(waitingCount(sidebarSessions(live, [], "~/a"))).toBe(3);
 	});
 
 	test("a workspace's rows go by start time, newest first, so a session's status change moves no row", () => {
 		const started = (sessionId: string, startedAt: number, status: HostStatus) => fromPartial<RosterHost>({ ...host(sessionId, "~/a"), startedAt, status });
-		const rows = (statuses: [HostStatus, HostStatus, HostStatus]) => ids(workspaceGroups(sidebarSessions([started("old", 1, statuses[0]), started("mid", 2, statuses[1]), started("new", 3, statuses[2])], [], null, none), [])[0]!.hosts);
+		const rows = (statuses: [HostStatus, HostStatus, HostStatus]) => ids(workspaceGroups(sidebarSessions([started("old", 1, statuses[0]), started("mid", 2, statuses[1]), started("new", 3, statuses[2])], [], null), [])[0]!.hosts);
 		expect(rows(["idle", "working", "idle"])).toEqual(["new", "mid", "old"]);
 		expect(rows(["working", "idle", "working"])).toEqual(["new", "mid", "old"]);
 	});
 
-	test("the previous and next session keys walk pinned rows first, then each workspace's rows, then Past with its interrupted rows", () => {
+	test("the previous and next session keys walk each workspace's rows, then Past with its interrupted rows", () => {
 		const delegating = fromPartial<RosterHost>({ ...host("h9", "~/a"), status: "idle", agents: subagents("running") });
 		const live = [delegating, { ...host("h0", "~/a"), status: "idle" as const }, ...hosts];
-		const lists = sidebarSessions(live, sessions, "~/a", new Set(["h2", "p3"]));
+		const lists = sidebarSessions(live, sessions, "~/a");
 		expect(listedViews(lists, [], workspaceGroups(lists, []))).toEqual([
-			{ kind: "live", instanceId: "i-h2", agentId: null },
-			{ kind: "past", sessionId: "p3" },
 			{ kind: "live", instanceId: "i-h0", agentId: null },
 			{ kind: "live", instanceId: "i-h1", agentId: null },
+			{ kind: "live", instanceId: "i-h2", agentId: null },
 			{ kind: "live", instanceId: "i-h9", agentId: null },
+			{ kind: "past", sessionId: "p3" },
 			{ kind: "past", sessionId: "p2" },
 			{ kind: "past", sessionId: "p1" },
 		]);
@@ -247,7 +224,7 @@ describe("sidebarSessions", () => {
 	test("the roster groups live sessions by workspace, busy workspaces first, each in the workspaces' order, and leaves interrupted ones to Past", () => {
 		const workspace = (cwd: string) => ({ cwd, cwdDisplay: cwd });
 		const live = [{ ...host("h1", "~/b"), status: "idle" as const }, { ...host("h2", "~/c"), status: "working" as const }];
-		const lists = sidebarSessions(live, [past("p1", "~/a", true), past("p2", "~/a", false)], null, none);
+		const lists = sidebarSessions(live, [past("p1", "~/a", true), past("p2", "~/a", false)], null);
 		const groups = workspaceGroups(lists, [workspace("~/a"), workspace("~/quiet"), workspace("~/b")]);
 		expect(groups.map(group => group.workspace.cwd)).toEqual(["~/b", "~/c", "~/a", "~/quiet"]);
 		expect(groups.map(group => ids(group.hosts))).toEqual([["h1"], ["h2"], [], []]);
@@ -262,7 +239,7 @@ describe("sidebarSessions", () => {
 	test("a discarded session stays in its workspace's folder under its live ones, out of Past, and walks there", () => {
 		const workspace = (cwd: string) => ({ cwd, cwdDisplay: cwd });
 		const discarded = { sessionId: "d1", cwd: "~/a", cwdDisplay: "~/a", interrupted: false, ended: "discard" } as PastSession;
-		const lists = sidebarSessions([{ ...host("h1", "~/a"), status: "idle" as const }], [discarded, past("p1", "~/a", false)], null, none);
+		const lists = sidebarSessions([{ ...host("h1", "~/a"), status: "idle" as const }], [discarded, past("p1", "~/a", false)], null);
 		expect(ids(lists.discarded)).toEqual(["d1"]);
 		expect(ids(lists.ended)).toEqual(["p1"]);
 		const groups = workspaceGroups(lists, [workspace("~/a"), workspace("~/b")]);
@@ -277,14 +254,13 @@ describe("sidebarSessions", () => {
 		]);
 	});
 
-	test("a session in a project leaves Pinned and its workspace's folder for its project's, across workspaces, and its rows walk first", () => {
+	test("a session in a project leaves its workspace's folder for its project's, across workspaces, and its rows walk first", () => {
 		const workspace = (cwd: string) => ({ cwd, cwdDisplay: cwd });
 		const live = [{ ...host("h1", "~/a"), status: "idle" as const }, { ...host("h2", "~/b"), status: "working" as const }, { ...host("h3", "~/a"), status: "idle" as const }];
-		const lists = sidebarSessions(live, [past("p1", "~/a", true), past("p2", "~/b", false)], null, new Set(["h3"]));
+		const lists = sidebarSessions(live, [past("p1", "~/a", true), past("p2", "~/b", false)], null);
 		const project = fromPartial<Project>({ id: "x", name: "Launch", sessionIds: ["h2", "p1", "p2", "h3"] });
 		const { groups: projects, rest } = projectGroups(lists, [project]);
 		expect(projects.map(group => [ids(group.hosts), ids(group.past)])).toEqual([[["h3", "h2"], ["p1"]]]);
-		expect(ids(rest.pinned.hosts)).toEqual([]);
 		expect(ids(rest.ended)).toEqual(["p2"]);
 		const groups = workspaceGroups(rest, [workspace("~/a"), workspace("~/b")]);
 		expect(groups.map(group => [group.workspace.cwd, ids(group.hosts)])).toEqual([["~/a", ["h1"]], ["~/b", []]]);
@@ -298,7 +274,7 @@ describe("sidebarSessions", () => {
 
 	test("a project's Pilot walks first among its rows, even once the dashboard stopped its idle session", () => {
 		const live = [{ ...host("h1", "~/a"), status: "idle" as const }];
-		const lists = sidebarSessions(live, [{ ...past("p1", "~/a", false), ended: "idle" as const }], null, none);
+		const lists = sidebarSessions(live, [{ ...past("p1", "~/a", false), ended: "idle" as const }], null);
 		const project = fromPartial<Project>({ id: "x", name: "Launch", sessionIds: ["h1", "p1"], pilot: { sessionId: "p1", paused: false, maxSessions: 4 } });
 		const { groups: projects, rest } = projectGroups(lists, [project]);
 		expect(listedViews(rest, projects, []).slice(0, 2)).toEqual([
@@ -309,27 +285,26 @@ describe("sidebarSessions", () => {
 
 	test("the roster's workspace order stays put while a session's turn ends, though the idle sessions list first", () => {
 		const workspaces = [{ cwd: "~/a", cwdDisplay: "~/a" }, { cwd: "~/b", cwdDisplay: "~/b" }];
-		const order = (live: RosterHost[]) => workspaceGroups(sidebarSessions(live, [], null, none), workspaces).map(group => group.workspace.cwd);
+		const order = (live: RosterHost[]) => workspaceGroups(sidebarSessions(live, [], null), workspaces).map(group => group.workspace.cwd);
 		const working = [{ ...host("h1", "~/a"), status: "working" as const }, { ...host("h2", "~/b"), status: "working" as const }];
 		expect(order(working)).toEqual(["~/a", "~/b"]);
 		expect(order([working[0]!, { ...working[1]!, status: "idle" as const }])).toEqual(["~/a", "~/b"]);
 		expect(order([{ ...working[0]!, status: "idle" as const }, working[1]!])).toEqual(["~/a", "~/b"]);
 	});
 
-	test("a search keeps the rows whose title or directory holds every word, in any order and any case, pinned ones included", () => {
+	test("a search keeps the rows whose title or directory holds every word, in any order and any case", () => {
 		const titled = (row: RosterHost | PastSession, title: string | null, cwdDisplay: string) => ({ ...row, cwdDisplay, sessionName: title, title });
 		const live = [titled(host("h1", "~/a"), "Fix login", "~/code/webapp"), titled(host("h2", "~/a"), "Fix billing", "~/code/api"), titled(host("h3", "~/b"), null, "~/code/webapp")] as RosterHost[];
 		const saved = [titled(past("p1", "~/a", false), "Login copy", "~/code/webapp"), titled(past("p2", "~/a", false), "Login copy", "~/code/api")] as PastSession[];
-		const lists = searchSessions(sidebarSessions(live, saved, null, new Set(["h2", "p1"])), "  WEBAPP login ", none);
+		const lists = searchSessions(sidebarSessions(live, saved, null), "  WEBAPP login ", none);
 		expect(ids(lists.running)).toEqual(["h1"]);
-		expect(ids(lists.pinned.past)).toEqual(["p1"]);
-		expect(ids([...lists.pinned.hosts, ...lists.ended])).toEqual([]);
-		expect(ids(searchSessions(sidebarSessions(live, saved, "~/b", new Set()), "webapp", none).running)).toEqual(["h3"]);
+		expect(ids(lists.ended)).toEqual(["p1"]);
+		expect(ids(searchSessions(sidebarSessions(live, saved, "~/b"), "webapp", none).running)).toEqual(["h3"]);
 	});
 
 	test("a search also keeps the sessions whose conversation holds the words, though their title does not", () => {
 		const saved = [{ ...past("p1", "~/a", false), title: "Fix billing" }, { ...past("p2", "~/a", false), title: "Fix login" }];
-		const lists = searchSessions(sidebarSessions([], saved, null, none), "stripe webhook", new Set(["p1"]));
+		const lists = searchSessions(sidebarSessions([], saved, null), "stripe webhook", new Set(["p1"]));
 		expect(ids(lists.ended)).toEqual(["p1"]);
 	});
 });
@@ -341,7 +316,7 @@ describe("a session in a linked worktree", () => {
 
 	test("counts in its repository's workspace, which lists it, while its directory is no workspace", () => {
 		expect(listWorkspaces([inWorktree], [], [], [])).toEqual([app]);
-		expect(ids(sidebarSessions([inWorktree, inMain], [], "/code/app", new Set()).running)).toEqual(["w", "m"]);
+		expect(ids(sidebarSessions([inWorktree, inMain], [], "/code/app").running)).toEqual(["w", "m"]);
 		expect(defaultCwd({ kind: "live", instanceId: "i-w", agentId: null }, [inWorktree], [], { workspace: "/code/app" })).toBe("~/code/app");
 	});
 
@@ -385,7 +360,7 @@ describe("rowPlacement", () => {
 
 describe("rosterFolders", () => {
 	const workspace = (cwd: string) => ({ cwd, cwdDisplay: cwd });
-	const groups = workspaceGroups(sidebarSessions([host("h1", "~/c")], [], null, none), ["~/a", "~/b", "~/c", "~/d"].map(workspace));
+	const groups = workspaceGroups(sidebarSessions([host("h1", "~/c")], [], null), ["~/a", "~/b", "~/c", "~/d"].map(workspace));
 	const cwds = ({ shown }: { shown: { group: { workspace: { cwd: string } } }[] }) => shown.map(({ group }) => group.workspace.cwd);
 	const options = { limit: 2, all: false, filtering: false };
 

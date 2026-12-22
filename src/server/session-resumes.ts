@@ -1,6 +1,7 @@
 /**
  * The `resume_session` tool a dashboard session gets, which re-opens a past session as the sidebar's Resume does, and
- * can hand it a message to work on once it runs, queued behind the turn it runs or delivered into it.
+ * can hand it a message to work on once it runs, queued behind the turn it runs or delivered into it. A message that
+ * interrupts waits while the session has a question open for the user, since a message sent into the turn closes it.
  */
 import type { LiveSession } from "../live-session";
 import type { PastSession } from "../shared/sessions";
@@ -12,13 +13,17 @@ export const RESUME_SESSION_TOOL = "resume_session";
 
 export interface SessionResumesDeps {
 	/** The live session that continues `sessionId`, else that session resumed; rejects when it does not resume. */
-	reach(sessionId: string): Promise<Pick<LiveSession, "instanceId" | "sessionId" | "prompt">>;
+	reach(sessionId: string): Promise<ReachedSession>;
 	/** The past sessions the sidebar lists. */
 	past(): Pick<PastSession, "sessionId" | "title">[];
 }
 
+type ReachedSession = Pick<LiveSession, "instanceId" | "sessionId" | "row" | "finished" | "prompt" | "promote">;
+
 export class SessionResumes {
 	readonly #deps: SessionResumesDeps;
+	/** The interrupting messages that wait for the user's answer, oldest first, each queued in its session as a follow-up until then. */
+	readonly #held = new Set<{ live: ReachedSession; text: string }>();
 
 	constructor(deps: SessionResumesDeps) {
 		this.#deps = deps;
@@ -27,6 +32,18 @@ export class SessionResumes {
 	/** How session `instanceId` joins the server: with its own resume tool. */
 	join(instanceId: string): SessionJoin {
 		return { rpc: { ...PLAIN_LAUNCH, tools: [this.#toolFor(instanceId)] }, attach() {} };
+	}
+
+	/** Delivers each held message into its session's turn once no question waits there; the server calls it whenever the roster may have changed. */
+	check(): void {
+		for (const held of this.#held) {
+			const { live, text } = held;
+			const finished = live.finished(Date.now());
+			if (!finished && live.row().requests.length > 0) continue;
+			this.#held.delete(held);
+			// A turn that ended meanwhile already took the message as its follow-up, so there is nothing left to promote.
+			if (!finished) void live.promote(null, text);
+		}
 	}
 
 	/** The resume tool of session `caller`. */
@@ -40,13 +57,14 @@ export class SessionResumes {
 				'`session` is the session\'s id, from an `omp session "Title" (id …)` mention or a `#session/<id>` link, or a past session\'s exact title.',
 				"`prompt` is a message the session gets once it runs, as if the user sent it; null sends none.",
 				"A session that is working queues the message until its turn ends; `interrupt: true` delivers it into that turn right after its current tool call, as a message the user types while it works, for a correction or an answer it must not wait for.",
+				"While that session has a question open for the user, an interrupting message waits for the user's answer, then goes into the turn.",
 			].join(" "),
 			parameters: {
 				type: "object",
 				properties: {
 					session: { type: "string", description: "The session's id, or a past session's exact title." },
 					prompt: { type: ["string", "null"], description: "A message to send the session once it runs; null sends none." },
-					interrupt: { type: "boolean", description: "true delivers the message into the turn the session runs now, right after its current tool call; false or left out queues it until that turn ends." },
+					interrupt: { type: "boolean", description: "true delivers the message into the turn the session runs now, right after its current tool call, or after the user's answer while it asks the user a question; false or left out queues it until that turn ends." },
 				},
 				required: ["session", "prompt"],
 				additionalProperties: false,
@@ -58,8 +76,15 @@ export class SessionResumes {
 				if (typeof interrupt !== "boolean") throw new Error("interrupt must be true or false.");
 				const live = await this.#deps.reach(this.#idOf(session.trim()));
 				if (live.instanceId === caller) throw new Error("A session cannot resume itself.");
-				if (prompt !== null) await live.prompt(null, prompt, [], interrupt ? "steer" : "followUp");
+				const holds = prompt !== null && interrupt && live.row().requests.length > 0;
+				if (prompt !== null) await live.prompt(null, prompt, [], interrupt && !holds ? "steer" : "followUp");
 				const link = `[the session](#session/${live.sessionId})`;
+				if (holds) {
+					this.#held.add({ live, text: prompt });
+					// The user may have answered while the message was queued.
+					this.check();
+					return `Session ${live.sessionId} has a question open for the user, so your message waits for the answer, then goes into its turn; link it as ${link}.`;
+				}
 				return prompt === null ? `Session ${live.sessionId} runs in the dashboard; link it as ${link}.` : `Session ${live.sessionId} runs in the dashboard and got your message; link it as ${link}.`;
 			},
 		};

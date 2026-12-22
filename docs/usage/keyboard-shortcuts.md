@@ -93,19 +93,18 @@ Alt is Option on macOS.
   What you type ranks every match by how well it matches and how much you use it, and the app remembers that.
   Enter runs the highlighted entry's main action, which opens a session in the focused pane, and Cmd+Enter runs its second, which opens a session in a split.
   A session from another workspace switches the sidebar to that workspace.
-  Cmd+K inside the menu lists every action of the highlighted entry, as the session row's menu does, and you can search them; Cmd+Shift+P pins or unpins a session and Cmd+Shift+C copies its path, without opening that list.
+  Cmd+K inside the menu lists every action of the highlighted entry, as the session row's menu does, and you can search them; Cmd+Shift+C copies a session's path, without opening that list.
   **Choose workspace…** switches the sidebar's workspace; Esc or Backspace in its empty field goes back.
   **Update dashboard**, listed when the server runs from a git checkout, names the new commits on its branch and runs [Updating omp-agents](updating-omp-agents.md).
   The bar at the bottom names where you are, what Enter does, and **Actions**, which opens the same list as Cmd+K.
   Esc closes the action list, then goes back, then clears what you typed, then closes the menu.
-  Cmd+Alt+↑ and Cmd+Alt+↓ walk the sidebar's list, pinned sessions, then idle ones, then running ones, then the ones waiting on subagents, then interrupted ones, then past ones, in the focused pane, skipping the rows that the sidebar's search hides.
+  Cmd+Alt+↑ and Cmd+Alt+↓ walk the sidebar's list, idle sessions, then running ones, then the ones waiting on subagents, then interrupted ones, then past ones, in the focused pane, skipping the rows that the sidebar's search hides.
   ↓ and ↑, or J and K, do the same while the panes show and no text field has focus, instead of scrolling the conversation; a page, the changed files, or a focused sidebar row keeps them.
   From a subagent they step from its session's row.
 - Cmd+N opens the **New session** dialog, as **New session** on the empty home and in the command menu does.
   Cmd+Shift+O does it too, as does S outside a text field; a browser keeps Cmd+N for a new window, so use one of those there.
   **Archive session** in a session's header ends it; **Resume** continues it from the past sessions.
   `/` or Cmd+I puts the cursor in the focused pane's composer.
-- Inside the command menu, Cmd+Shift+P pins or unpins the highlighted session.
 - Cmd+Alt+/ opens the model picker, and Shift+Tab in a composer moves to the next thinking level, in sessions that the dashboard started and in the **New session** dialog.
   Cmd+Alt+P (Option+Cmd+P on macOS) opens the directory picker in the **New session** dialog and, between turns, in sessions that the dashboard started.
   Choosing a model, an effort, a directory, or a branch in a composer's picker puts the cursor back in that composer, and so does a click on its send or Stop button; Esc leaves the focus on the picker's button.

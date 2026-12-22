@@ -37,6 +37,7 @@
 - A session the dashboard started can re-open a past session: name it with an `@session:` mention and ask, such as "re-open that session and rebase it on main".
   Its `resume_session` tool resumes the session as **Resume** does and can hand it a message to work on; a session that runs already just gets the message.
   A session that is working gets that message once its turn ends, unless the sender interrupts it: the message then reaches it right after its current step, as one you type while it works.
+  While that session has a question open for you, such a message waits for your answer first.
 - A session the dashboard started can propose new sessions that run alongside it, such as one per plan step no other step waits on.
   Its `start_sessions` tool shows a **Start N sessions?** card listing each one's title, folder, branch, and first prompt line; only the ones you tick start, and the session gets their links so it can wait on them.
 - An agent can link another session in its reply; a click opens that session in the dashboard instead of a new tab.
@@ -55,7 +56,7 @@
   Click it to start this one session without the skill.
   It is greyed out when the directory has no skill of that name, and the session then starts without it.
   A first message that starts with `/` keeps its own skill or command and skips the pinned skill, so the toggle hides while the message starts that way.
-- **Private**, the pill at the right of the page header, starts a session that is deleted with everything it wrote when it ends: its transcript, its subagents, its prompts in omp's history, its title, and its pins.
+- **Private**, the pill at the right of the page header, starts a session that is deleted with everything it wrote when it ends: its transcript, its subagents, its prompts in omp's history, and its title.
   It never shows under the past sessions, never resumes, and cannot be forked, and omp's memory and autolearn stay off for it.
   While it is on, the pill fills dark, the composer gets a dark outline, and the page shows under it what ending deletes and what stays: files it changes and commits it makes stay in the project.
   A private session shows a dark **Private** chip in its sidebar row and its header.

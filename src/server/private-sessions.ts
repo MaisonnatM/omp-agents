@@ -18,7 +18,6 @@ const PRIVATE_CONFIG = 'memory:\n  backend: "off"\nautolearn:\n  enabled: false\
 export interface PrivateSessionsDeps {
 	/** Where the private sessions' directories go, one per instance. */
 	root: string;
-	unpin(sessionIds: string[]): void;
 }
 
 export class PrivateSessions {
@@ -83,7 +82,6 @@ export class PrivateSessions {
 		const files = await sessionFilesUnder(dir);
 		const headers = await Promise.all(files.map(readSessionHeader));
 		const ids = headers.flatMap(header => (header ? [header.id] : []));
-		this.#deps.unpin(ids);
 		await forgetSessions(ids, files);
 		await rm(dir, { recursive: true, force: true });
 	}

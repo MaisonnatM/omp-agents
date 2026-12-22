@@ -136,6 +136,8 @@ export type PullRequestLink = "submitted" | "worked";
 
 export interface LinkedPullRequest extends PullRequest {
 	link: PullRequestLink;
+	/** Set when only the session's prompts name it, as a message quoting it does: no call of the session worked on it. */
+	named?: true;
 }
 
 /** Where the viewer stands on a listed pull request: they wrote it, or someone asked them to review it. */

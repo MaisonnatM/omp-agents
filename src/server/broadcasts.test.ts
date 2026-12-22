@@ -9,7 +9,6 @@ import type { PastSession, RosterHost } from "../shared/sessions";
 import { Broadcasts } from "./broadcasts";
 import { LearningFile } from "./learning-file";
 import { ListRegistry } from "./list-registry";
-import { PinsFile } from "./pins-file";
 import { PreferencesFile } from "./preferences-file";
 import { RequestLedger } from "./request-ledger";
 import { ReviewDraftsFile } from "./review-drafts-file";
@@ -26,6 +25,8 @@ import type { Socket, SocketData } from "./views";
 const past = (sessionId: string, title: string): PastSession => ({ sessionId, title }) as unknown as PastSession;
 /** Only the fields the broadcast compares. */
 const host = (instanceId: string, cwd: string): RosterHost => ({ instanceId, cwd }) as unknown as RosterHost;
+/** The workspace list's message once `cwd` alone was added. */
+const addedWorkspace = (cwd: string): Extract<ServerMsg, { t: "workspaces" }> => ({ t: "workspaces", list: { added: [{ cwd, cwdDisplay: cwd }], hidden: [], order: [] } });
 
 const dirs: string[] = [];
 afterEach(() => {
@@ -46,7 +47,6 @@ function setup(initial: PastSession[]) {
 	const scheduled = new ScheduledFile(join(dir, "scheduled.json"));
 	const workspaces = new WorkspacesFile(join(dir, "workspaces.json"));
 	const projectTrust = new ProjectTrustFile(join(dir, "project-trust.json"));
-	const pins = new PinsFile(join(dir, "pins.json"));
 	const preferences = new PreferencesFile(join(dir, "preferences.json"));
 	const reviewDrafts = new ReviewDraftsFile(join(dir, "review-drafts.json"));
 	const lists = new ListRegistry({
@@ -64,7 +64,6 @@ function setup(initial: PastSession[]) {
 			apply: change => workspaces.apply(change),
 		},
 		"project-trust": { msg: () => ({ t: "project-trust", projects: projectTrust.projects() }), apply: change => projectTrust.apply(change) },
-		pins: { msg: () => ({ t: "pins", sessionIds: pins.value }), apply: change => pins.apply(change) },
 		repairs: { msg: () => ({ t: "repairs", sessionIds: [] }) },
 		preferences: { msg: () => ({ t: "preferences", values: preferences.value }), apply: change => preferences.apply(change) },
 		"review-drafts": { msg: () => ({ t: "review-drafts", list: reviewDrafts.value.drafts }), apply: change => reviewDrafts.apply(change.op === "add-finding" ? { ...change, at: 0 } : change) },
@@ -97,7 +96,7 @@ function setup(initial: PastSession[]) {
 		broadcasts,
 		ws,
 		lists,
-		pins,
+		workspaces,
 		scheduled,
 		reviewDrafts,
 		published,
@@ -174,10 +173,10 @@ describe("roster broadcasts", () => {
 describe("registered whole-list broadcasts", () => {
 	test("every registered list is included in an opening snapshot, even before any publish", () => {
 		const { broadcasts, ws, sent, lists } = setup([]);
-		lists.apply("pins", { op: "pin", sessionIds: ["saved"] });
+		lists.apply("workspaces", { op: "add", cwd: "/saved" });
 		broadcasts.open(ws);
 		expect(sent.slice(2)).toEqual([...lists.messages()]);
-		expect(sent.find(msg => msg.t === "pins")).toEqual({ t: "pins", sessionIds: ["saved"] });
+		expect(sent.find(msg => msg.t === "workspaces")).toEqual(addedWorkspace("/saved"));
 	});
 
 	test("an edit publishes the whole current list once; repeat edits resend only to their peer", () => {
@@ -185,13 +184,13 @@ describe("registered whole-list broadcasts", () => {
 		broadcasts.open(ws);
 		const replies: ServerMsg[] = [];
 		const peer = { send: (msg: ServerMsg) => void replies.push(msg) };
-		expect(lists.apply("pins", { op: "pin", sessionIds: ["a"] }, peer)).toBe(true);
-		expect(published).toEqual([{ t: "pins", sessionIds: ["a"] }]);
+		expect(lists.apply("workspaces", { op: "add", cwd: "/a" }, peer)).toBe(true);
+		expect(published).toEqual([addedWorkspace("/a")]);
 		expect(replies).toEqual([]);
 
-		expect(lists.apply("pins", { op: "pin", sessionIds: ["a"] }, peer)).toBe(false);
-		expect(replies).toEqual([{ t: "pins", sessionIds: ["a"] }]);
-		broadcasts.pushList("pins");
+		expect(lists.apply("workspaces", { op: "add", cwd: "/a" }, peer)).toBe(false);
+		expect(replies).toEqual([addedWorkspace("/a")]);
+		broadcasts.pushList("workspaces");
 		expect(published).toHaveLength(1);
 	});
 
@@ -203,7 +202,6 @@ describe("registered whole-list broadcasts", () => {
 		expect(lists.apply("scheduled", { op: "remove", id: "missing" }, peer)).toBe(false);
 		expect(lists.apply("workspaces", { op: "show", cwd: "/missing" }, peer)).toBe(false);
 		expect(lists.apply("project-trust", { op: "forget", root: "/missing" }, peer)).toBe(false);
-		expect(lists.apply("pins", { op: "unpin", sessionIds: ["missing"] }, peer)).toBe(false);
 		expect(lists.apply("preferences", { op: "set", key: "omp-agents.split-columns", value: "0.4" }, peer)).toBe(false);
 		expect(lists.apply("review-drafts", { op: "discard", pr: { owner: "o", repo: "r", number: 1 } }, peer)).toBe(false);
 		expect(lists.applyModule("sport", [{ op: "remove-log", id: "missing" }], peer)).toBe(false);
@@ -224,16 +222,16 @@ describe("registered whole-list broadcasts", () => {
 	});
 
 	test("runner-side store changes use the same message builder as snapshots and peer resends", () => {
-		const { lists, pins, published, broadcasts, ws, sent } = setup([]);
-		pins.apply({ op: "pin", sessionIds: ["run"] });
-		broadcasts.pushList("pins");
-		broadcasts.pushList("pins");
+		const { lists, workspaces, published, broadcasts, ws, sent } = setup([]);
+		workspaces.apply({ op: "add", cwd: "/run" });
+		broadcasts.pushList("workspaces");
+		broadcasts.pushList("workspaces");
 		broadcasts.open(ws);
 		const replies: ServerMsg[] = [];
-		lists.apply("pins", { op: "pin", sessionIds: ["run"] }, { send: msg => void replies.push(msg) });
-		expect(published).toEqual([{ t: "pins", sessionIds: ["run"] }]);
+		lists.apply("workspaces", { op: "add", cwd: "/run" }, { send: msg => void replies.push(msg) });
+		expect(published).toEqual([addedWorkspace("/run")]);
 		expect(replies).toEqual(published);
-		expect(sent.find(msg => msg.t === "pins")).toEqual({ t: "pins", sessionIds: ["run"] });
+		expect(sent.find(msg => msg.t === "workspaces")).toEqual(addedWorkspace("/run"));
 	});
 
 	test("a take answers the page once the send is off the list, and refuses one under way with why, leaving it scheduled", async () => {

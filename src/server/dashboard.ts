@@ -18,7 +18,7 @@ import { ompSandboxes } from "../omp/isolation";
 import { keptSessions } from "../omp/rpc";
 import { renameSessionFile } from "../omp/sessions";
 import { listPrice, stopStats } from "../omp/stats";
-import { activityDb, displayPath, endedWorktreesFile, foldCheckpointsDb, HOME, interruptedFile, machineFile, noticesFile, oldWorkspacesFile, pinsFile, preferencesFile, repairsFile, privateSessionsDir, processesFile, projectTrustFile, resourcesDir, reviewDraftsFile, routinesFile, scheduledFile, sessionEndInboxDir, sessionEndsFile, serverLockFile, settingsSyncFile, settingsSyncRepo, sourceControlFile, threadsFile, watchedSessionsFile, workspacesFile } from "../paths";
+import { activityDb, displayPath, endedWorktreesFile, foldCheckpointsDb, HOME, interruptedFile, machineFile, noticesFile, oldWorkspacesFile, preferencesFile, repairsFile, privateSessionsDir, processesFile, projectTrustFile, resourcesDir, reviewDraftsFile, routinesFile, scheduledFile, sessionEndInboxDir, sessionEndsFile, serverLockFile, settingsSyncFile, settingsSyncRepo, sourceControlFile, threadsFile, watchedSessionsFile, workspacesFile } from "../paths";
 import { type ModuleChanges, moduleJoins, openModules, type StoredModuleId } from "../modules";
 import { listReviewComments, listReviews, postReview, readReviewTarget, viewerLogin } from "../pull-request-review";
 import { worktreeAt } from "../git";
@@ -53,7 +53,6 @@ import type { PrivateDeleting, SetAsideChange } from "../shared/notices";
 import { noticeSources } from "./notice-sources";
 import { OwnerLock } from "../../templates/omp/agent/extensions/github/owner-lock";
 import { ProgramStatuses } from "./program-statuses";
-import { PinsFile } from "./pins-file";
 import { RepairsFile } from "./repairs-file";
 import { Threads } from "./threads";
 import { PrivateSessions } from "./private-sessions";
@@ -122,11 +121,10 @@ export class Dashboard {
 	readonly #routines = new RoutinesFile(routinesFile);
 	readonly #scheduled = new ScheduledFile(scheduledFile);
 	readonly #workspaces: WorkspacesFile;
-	readonly #pins = new PinsFile(pinsFile);
 	readonly #repairs = new RepairsFile(repairsFile);
 	readonly #threads = new Threads(threadsFile, sessionId => this.#files.savedOf(sessionId), () => this.#broadcasts.pushList("threads"));
 	readonly #programStatuses = new ProgramStatuses(() => this.#broadcasts.pushList("program-statuses"));
-	readonly #privateSessions = new PrivateSessions({ root: privateSessionsDir, unpin: sessionIds => void this.#lists.apply("pins", { op: "unpin", sessionIds }) });
+	readonly #privateSessions = new PrivateSessions({ root: privateSessionsDir });
 	readonly #processSettings = new ProcessSettingsFile(processesFile);
 	readonly #resourceHistory = new ResourceHistory(resourcesDir);
 	readonly #preferences = new PreferencesFile(preferencesFile);
@@ -296,7 +294,7 @@ export class Dashboard {
 		));
 		const lists = (this.#lists = new ListRegistry(
 			dashboardLists({
-				routines, scheduled, workspaces, notices, sessions, projectTrust: this.#projectTrust, pins: this.#pins, repairs: this.#repairs, preferences: this.#preferences,
+				routines, scheduled, workspaces, notices, sessions, projectTrust: this.#projectTrust, repairs: this.#repairs, preferences: this.#preferences,
 				reviewDrafts: this.#reviewDrafts, threads: this.#threads, programStatuses: this.#programStatuses, mergeQueue: () => this.#mergeQueue,
 				held: () => (ownerLock.held ? this.#runner.held() : null),
 			}),
@@ -325,7 +323,7 @@ export class Dashboard {
 					if (placed) broadcasts.pushAll();
 				});
 			},
-			onRosterChange: () => this.#waits.check(),
+			onRosterChange: () => void (this.#waits.check(), this.#resumes.check()),
 			onListPush: kind => void (kind === "projects" && (this.#pilots.changed(), notices.check(PROJECT_DONE_KINDS))),
 			saveRunning: () => interrupted.setRunning(sessions.startedHere()),
 		}));

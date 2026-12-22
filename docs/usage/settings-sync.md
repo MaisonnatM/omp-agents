@@ -35,6 +35,6 @@
 - **Never synced** lists what stays on each machine whatever the remote holds.
   That covers omp's `agent.db` and other databases, `mcp.json`, which can hold OAuth client secrets, `secrets.yml`, key files such as `.env` or `*.pem`, session files, lock files, and the dashboard's access token, interrupted sessions, and merges.
   Inside a synced directory, links, binary files, files over 1 MB, and files with text shaped like a token or a private key stay too, and so do the dashboard's lists while one of them holds such text; the sync names each one it left.
-  Scheduled sends, pinned sessions, notices, and routines' runs do not sync, since they belong to this machine's sessions and runs, and neither do omp plugins, such as pstack, which the starter kit installs on each computer.
+  Scheduled sends, notices, and routines' runs do not sync, since they belong to this machine's sessions and runs, and neither do omp plugins, such as pstack, which the starter kit installs on each computer.
 - A path under your home directory is written as `~` on the remote: `/Users/ann/notes` in `AGENTS.md` arrives as `~/notes`, and a repository's pull choice or a workspace moves to the same path under the other machine's home.
 - A change you make here while a sync runs is kept, and the next sync sends it.

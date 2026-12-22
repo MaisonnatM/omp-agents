@@ -198,15 +198,18 @@ export class LiveSessions {
 		return this.#runningTask(await repositoryAt(cwd) ?? cwd, identity, factsOf);
 	}
 
-	/** Includes terminal and pre-claim dashboard sessions already known by the running-session registry. */
+	/**
+	 * Includes terminal and pre-claim dashboard sessions already known by the running-session registry: one without a claim
+	 * works on the pull request it was started on and those its calls worked on, not on one its prompts only name.
+	 */
 	async #runningTask(repository: string, identity: string, factsOf: (sessionId: string) => SessionFacts): Promise<LiveSession | null> {
 		for (const session of this.#sessions.values()) {
 			if (session.finished(Date.now())) continue;
 			const savedIdentity = this.#taskClaims.identityForInstance(session.instanceId);
 			let matches = savedIdentity === identity;
 			if (!savedIdentity) {
-				const facts = withSubject(factsOf(session.sessionId), this.#subjects.get(session.instanceId));
-				matches = facts.pullRequests.some(pr => identity === pullRequestTask(pr));
+				const subject = this.#subjects.get(session.instanceId);
+				matches = (subject !== undefined && identity === pullRequestTask(subject.pr)) || factsOf(session.sessionId).pullRequests.some(pr => !pr.named && identity === pullRequestTask(pr));
 			}
 			if (matches && (await repositoryAt(session.cwd) ?? session.cwd) === repository) return session;
 		}

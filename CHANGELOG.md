@@ -6,6 +6,13 @@ The dashboard shows the same lines in Settings › What's new.
 ## 2026-12-22
 - You can now read in a conversation what an agent asked you and what you answered: a card shows each question with your answer under it, or says that you closed the form or sent a message instead, where a line of raw code used to show. Click a question to see its details and the options you left.
 - Behind the scenes: when tests fail on a busy computer and their files are run again one by one, a test that is skipped the second time no longer counts as passed, so the failure stays.
+- Fixed: a session could refuse to resume because another running session had only been sent a message naming its pull request; now only a session that works on that pull request, or was started for it, holds it.
+- Fixed: a question an agent asked you no longer disappears when another session sends it an urgent message; the message waits for your answer, then goes through.
+- Behind the scenes: when a routine lands a branch on a Mac, its checks now run at full speed instead of in the background, so they no longer run out of time while the computer is busy.
+- A project's page now says beside the Pilot who it waits on: you, GitHub checks, the next step done, or nothing left to start.
+- Pinning a session is gone from the sidebar, the right-click menu, and the command menu. Sessions you had pinned are back in their usual place in the sidebar.
+- Behind the scenes: the ship guide now tells agents to read a check's result before they record a step, and how to list test files in their plan, so ship stops them less often.
+- Behind the scenes: the Daily harness loop now looks up what the dashboard already does in the usage guide, since the page it was told to read is gone.
 - Behind the scenes: the trial that sends an agent back to check its work now also notices a change someone else makes at the very moment the agent finishes its turn, which it used to take for the agent's own.
 - You can now see when a session repeats a prompt with the loop command: a Loop badge at the top of the conversation says whether it is waiting, running, or paused, how many repeats it made or how much time is left, and what it checks before each repeat.
 - Behind the scenes: the token cost notes that the weekly cost check reads are back, with the rule for when helpers can move to a cheaper model.
@@ -21,7 +28,7 @@ The dashboard shows the same lines in Settings › What's new.
 - In the Inbox, each row's age sits beside its title and the reason comes first; the button that takes an item out of the Inbox now reads Done.
 - On Pull requests, a merge conflict no longer spills out of its badge, cut-off branch names are gone, and the header says only when the list was updated.
 - A session named after a skill or an attached file now shows only the words you wrote, and session titles line up in the sidebar.
-- Picking something in a session's right-click menu in the sidebar, such as Archive session or Pin, no longer also opens that session: you stay on the page you were on.
+- Picking something in a session's right-click menu in the sidebar, such as Archive session, no longer also opens that session: you stay on the page you were on.
 - In a conversation, long lines of plain text in a code block now wrap instead of being cut off.
 - The usage figures at the top now say how much is left, and fit on a phone; on the smallest phones the pages no longer slide sideways.
 - On the Board, the card of a session you are ending now says so until it is gone.

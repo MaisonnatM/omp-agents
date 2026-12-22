@@ -5,7 +5,6 @@ import type { Notice } from "../src/shared/notices";
 import type { TrustedProject } from "../src/shared/project-trust";
 import { type ModuleChangeMsg, pastOfWire, type ServerMsg } from "../src/shared/protocol";
 import type { ReviewDraft } from "../src/shared/review-drafts";
-import { applyPins, type PinChange } from "../src/shared/pins";
 import type { ScheduledSend } from "../src/shared/scheduled";
 import { splitRemoteId } from "../src/shared/machines";
 import { newestPastFirst, type PastSession, type RosterHost, type View } from "../src/shared/sessions";
@@ -60,8 +59,6 @@ export interface DashboardState extends PaneNavigation {
 	workspaceList: WorkspaceList<Workspace>;
 	/** The projects whose agent code the user trusted, empty until the server first sends them. */
 	trustedProjects: TrustedProject[];
-	/** The pinned sessions' ids, empty until the server first sends them; a change shows here before the server answers. */
-	pins: string[];
 	/** The ids of the sessions repair actions started, which the sidebar lists under **Repairs** until they need you; empty until the server first sends them. */
 	repairs: string[];
 	/** What the bell lists, empty until the server first sends it. */
@@ -79,7 +76,7 @@ export interface DashboardState extends PaneNavigation {
 }
 
 /** The server messages the reducer takes as they come; the socket router sends the rest to the pane store. */
-export type ServerAction = Extract<ServerMsg, { t: "roster" | "past" | "started" | "resumed-all" | "usage" | "models" | "module" | "routines" | "scheduled" | "workspaces" | "project-trust" | "pins" | "repairs" | "notices" | "merges" | "review-drafts" | "threads" }>;
+export type ServerAction = Extract<ServerMsg, { t: "roster" | "past" | "started" | "resumed-all" | "usage" | "models" | "module" | "routines" | "scheduled" | "workspaces" | "project-trust" | "repairs" | "notices" | "merges" | "review-drafts" | "threads" }>;
 
 export type Action =
 	| { t: "connected"; connected: boolean }
@@ -98,7 +95,6 @@ export type Action =
 	| { t: "ended"; instanceId: string }
 	| { t: "new-session-completions"; completions: Completions }
 	| ModuleChangeMsg
-	| { t: "pin"; change: PinChange }
 	/** The trust dialog of start `reqId` closed, by trusting or by **Cancel**. */
 	| { t: "trust-dismiss"; reqId: number }
 	| ServerAction;
@@ -241,8 +237,6 @@ export function reduce(state: DashboardState, action: Action): DashboardState {
 			const starts = dismissTrust(state.starts, action.reqId);
 			return starts === state.starts ? state : { ...state, starts };
 		}
-		case "pins":
-			return { ...state, pins: action.sessionIds };
 		case "repairs":
 			return { ...state, repairs: action.sessionIds };
 		case "notices":
@@ -256,10 +250,6 @@ export function reduce(state: DashboardState, action: Action): DashboardState {
 		case "module-change": {
 			const modules = changeModuleState(state.modules, action.id, action.change);
 			return modules === state.modules ? state : { ...state, modules };
-		}
-		case "pin": {
-			const pins = applyPins(state.pins, action.change);
-			return pins === state.pins ? state : { ...state, pins };
 		}
 		default: {
 			const never: never = action;
@@ -293,7 +283,6 @@ export function initialState(route: Route, ratios: SplitRatios = DEFAULT_SPLIT_R
 		scheduled: [],
 		workspaceList: { added: [], hidden: [], order: [] },
 		trustedProjects: [],
-		pins: [],
 		repairs: [],
 		notices: [],
 		merges: [],

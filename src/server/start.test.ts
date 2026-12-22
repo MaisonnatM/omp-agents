@@ -77,7 +77,7 @@ test("a private session does not fork, before any omp starts, since its copy wou
 		admit: async () => {},
 		restoreWorktree: async () => {},
 		joinFor: () => ({ rpc: rpc.PLAIN_LAUNCH, attach: () => {} }),
-		privateSessions: new PrivateSessions({ root, unpin: () => {} }),
+		privateSessions: new PrivateSessions({ root }),
 		watcherOf: () => null,
 	});
 	const view = { kind: "live", instanceId: "i1", agentId: null } as const;
@@ -220,7 +220,7 @@ test("a keeper that never greets is stopped with its job within the bound, then 
 function claimedStarter(
 	sessions: LiveSessions,
 	savedFile: string | null = null,
-	factsFor: () => SessionFacts = () => ({ pullRequests: [], worktree: null, branch: null, ship: null, land: null, issues: [], arenas: [], workspace: null, gone: false }),
+	factsFor: (sessionId: string) => SessionFacts = () => ({ pullRequests: [], worktree: null, branch: null, ship: null, land: null, issues: [], arenas: [], workspace: null, gone: false }),
 	admit: (cwd: string) => Promise<void> = async () => {},
 	restoreWorktree: (sessionIds: readonly string[]) => Promise<void> = async () => {},
 ) {
@@ -460,6 +460,40 @@ test("resuming a saved session on a pull request claims the same task and refuse
 		sessions.releaseTask("already-working");
 		expect((await start({ kind: "resume", sessionId: "saved" })).ok).toBe(true);
 		expect(resume).toHaveBeenCalledTimes(1);
+	} finally {
+		rmSync(dir, { recursive: true, force: true });
+	}
+});
+
+test("a running session blocks the resume of a pull request's owner only when it claimed or worked on that pull request, not when its messages name it", async () => {
+	const dir = mkdtempSync(join(TMP, "omp-start-quoted-"));
+	try {
+		const file = join(dir, "saved.jsonl");
+		writeFileSync(file, `${JSON.stringify({ type: "session", cwd: dir })}\n`);
+		const linked = { owner: "acme", repo: "app", number: 120, link: "worked" } as const;
+		let quoter: SessionFacts["pullRequests"] = [{ ...linked, named: true }];
+		const factsFor = (sessionId: string): SessionFacts => ({ pullRequests: sessionId === "s-quoter" ? quoter : [{ ...linked, number: 99, named: true }, linked], worktree: null, branch: null, ship: null, land: null, issues: [], arenas: [], workspace: null, gone: false });
+		spyOn(git, "repositoryAt").mockResolvedValue("/repo/.git");
+		spyOn(DashboardSession, "resume").mockImplementation(async id => sessionForStart(id, dir));
+		const resumeOwner = (claims: TaskClaims) => {
+			const sessions = new LiveSessions(() => {}, claims);
+			sessions.add(sessionForStart("quoter", dir), null);
+			return claimedStarter(sessions, file, factsFor)({ kind: "resume", sessionId: "owner" });
+		};
+		const refused = { ok: false, error: expect.stringContaining("pr:acme/app#120 is already claimed by #session/s-quoter") };
+
+		const claims = new TaskClaims(join(dir, "quoted.json"));
+		const resumed = await resumeOwner(claims);
+		expect(resumed.ok).toBe(true);
+		expect(resumed.ok && claims.identityForInstance(resumed.instanceId)).toBe("pr:acme/app#120");
+
+		const claimed = new TaskClaims(join(dir, "claimed.json"));
+		claimed.claim("/repo/.git", "pr:acme/app#120", "quoter", dir);
+		claimed.bind("quoter", process.pid, "s-quoter", dir);
+		expect(await resumeOwner(claimed)).toMatchObject(refused);
+
+		quoter = [linked];
+		expect(await resumeOwner(new TaskClaims(join(dir, "worked.json")))).toMatchObject(refused);
 	} finally {
 		rmSync(dir, { recursive: true, force: true });
 	}

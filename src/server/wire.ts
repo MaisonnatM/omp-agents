@@ -43,7 +43,6 @@ import {
 	UPDATE_METHODS,
 } from "../shared/github";
 import { NOTICE_OPS } from "../shared/notices";
-import type { PinChange } from "../shared/pins";
 import { isPortablePreference, parsePagePreferences, type PreferenceChange } from "../shared/preferences";
 import { parseScheduledSpec, type ScheduledChange } from "../shared/scheduled";
 import { type AccountOrderEdit, MAX_LOGIN_ANSWER } from "../shared/providers";
@@ -131,14 +130,6 @@ function parseRoutineChange(value: unknown): Parsed<RoutineChange> {
 		default:
 			return null;
 	}
-}
-
-/** One or more session ids to pin or unpin. */
-function parsePinChange(value: unknown): Parsed<PinChange> {
-	if (!isObject(value)) return null;
-	const { op, sessionIds } = value;
-	if (op !== "pin" && op !== "unpin") return null;
-	return Array.isArray(sessionIds) && sessionIds.length > 0 && sessionIds.every(isNonEmpty) ? { ok: { op, sessionIds } } : null;
 }
 
 /** A portable preference set to a string or removed with `null`, or a page's whole set of them to seed. */
@@ -372,10 +363,6 @@ const clientParsers: { [T in ClientMsg["t"]]: (value: Record<string, unknown>) =
 	schedule(value) {
 		const change = parseScheduledChange(value.change);
 		return change && { ok: { t: "schedule", change: change.ok } };
-	},
-	pin(value) {
-		const change = parsePinChange(value.change);
-		return change && { ok: { t: "pin", change: change.ok } };
 	},
 	preference(value) {
 		const change = parsePreferenceChange(value.change);

@@ -13,6 +13,7 @@ import { checkoutReader } from "../ship/publish";
 import { seenOnScreen, uiFilesOf, unseenRefusal } from "../ship/screen";
 import { REVIEWS } from "../ship/stages";
 import { judgesReason, type ShipEntry } from "./judges";
+import { normalPriorityShell } from "./priority";
 
 export const CONFIG_FILE = ".omp/land.json";
 const UI_PATHS = REVIEWS.interface_review.pathsFile;
@@ -565,20 +566,19 @@ async function syncLocal(top: string, target: string, sha: string): Promise<stri
  */
 async function check(command: string, dir: string, env: NodeJS.ProcessEnv, limits: Limits, options: LandOptions): Promise<Checked> {
 	options.progress?.(`Running ${command}`);
-	const first = await run("sh", ["-c", command], dir, env, limits, options.signal);
+	const first = await run(...normalPriorityShell(command), dir, env, limits, options.signal);
 	if (first.code === 0 && !first.stopped) return { command, outcome: "passed" };
 	if (options.signal?.aborted) return { command, outcome: "failed", why: "the landing was cancelled", failures: first.failures, tail: tail(first.out) };
 	if (first.stopped || first.timedOut.length > 0) await waitForIdle(env, options, `before running ${command} again`);
 	if (!first.stopped && first.timedOut.length > 0) return alone(command, first.timedOut, dir, env, limits, options);
 	options.progress?.(`Running ${command} again after it failed`);
-	const second = await run("sh", ["-c", command], dir, env, limits, options.signal);
+	const second = await run(...normalPriorityShell(command), dir, env, limits, options.signal);
 	if (second.code === 0 && !second.stopped) return { command, outcome: "flaky" };
 	if (!second.stopped && !options.signal?.aborted && second.timedOut.length > 0) {
 		await waitForIdle(env, options, `before running ${second.timedOut.join(", ")} alone`);
 		return alone(command, second.timedOut, dir, env, limits, options);
 	}
-	const why = second.stopped ? `it was stopped: ${second.stopped}` : `it exited with code ${second.code} twice`;
-	return { command, outcome: "failed", why, failures: second.failures, tail: tail(second.out), ...busyLoad(second, env) };
+	return { command, outcome: "failed", why: second.stopped ? `it was stopped: ${second.stopped}` : `it exited with code ${second.code} twice`, failures: second.failures, tail: tail(second.out), ...busyLoad(second, env) };
 }
 
 type Checked = { command: string; outcome: "passed" | "flaky" } | { command: string; outcome: "failed"; why: string; failures: string[]; tail: string; busy?: number };
@@ -589,7 +589,7 @@ async function alone(command: string, files: string[], dir: string, env: NodeJS.
 		options.progress?.(`Running ${file} alone after its tests ran out of time`);
 		// The ./ makes bun test take the argument as that file's path rather than a filter on every path.
 		const one = `${command} '${`./${file}`.replaceAll("'", `'\\''`)}'`;
-		const done = await run("sh", ["-c", one], dir, env, limits, options.signal);
+		const done = await run(...normalPriorityShell(one), dir, env, limits, options.signal);
 		if (done.code === 0 && !done.stopped) continue;
 		const why = done.stopped ? `it was stopped: ${done.stopped}` : `its tests ran out of time in the whole run, and it exited with code ${done.code} when run alone`;
 		return { command: one, outcome: "failed", why, failures: done.failures, tail: tail(done.out), ...busyLoad(done, env) };

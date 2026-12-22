@@ -1,21 +1,34 @@
 import { describe, expect, test } from "bun:test";
+import { fromPartial } from "@total-typescript/shoehorn";
+import type { LiveRow } from "../live-session";
+import type { UserRequest } from "../shared/sessions";
 import { SessionResumes } from "./session-resumes";
 
-/** Past session `s-old`, titled "Old importer", which resumes as instance `i2`, two past sessions titled "Twin", and live session `s-me`, the caller `i1`; `sent` holds each message a session got. */
+const question: UserRequest = { id: "q1", title: "Merge now?", deadline: null, kind: "confirm", message: "" };
+
+/** Past session `s-old`, titled "Old importer", which resumes as instance `i2`, two past sessions titled "Twin", and live session `s-me`, the caller `i1`; `sent` holds each message a session got, and `requests` the questions every session waits on. */
 function setup() {
 	const sent: string[] = [];
+	const requests: UserRequest[] = [];
 	const live = { "s-me": "i1" } as Record<string, string>;
 	const resumes = new SessionResumes({
 		reach: async sessionId => {
 			if (sessionId !== "s-old" && !live[sessionId]) throw new Error("Cannot resume the session: this session's file is not known.");
 			live[sessionId] ??= "i2";
-			return { instanceId: live[sessionId]!, sessionId, prompt: async (_agent, text, _images, delivery) => void sent.push(`${sessionId} (${delivery}): ${text}`) };
+			return {
+				instanceId: live[sessionId]!,
+				sessionId,
+				row: () => fromPartial<LiveRow>({ requests }),
+				finished: () => false,
+				prompt: async (_agent, text, _images, delivery) => void sent.push(`${sessionId} (${delivery}): ${text}`),
+				promote: async (_agent, text) => sent.push(`${sessionId} (promoted): ${text}`) > 0,
+			};
 		},
 		past: () => [{ sessionId: "s-old", title: "Old importer" }, { sessionId: "s-a", title: "Twin" }, { sessionId: "s-b", title: "Twin" }, { sessionId: "s-c", title: null }],
 	});
 	const call = (session: string, prompt: string | null, interrupt?: boolean) =>
 		resumes.join("i1").rpc.tools[0]!.execute({ session, prompt, ...(interrupt === undefined ? {} : { interrupt }) }, { toolCallId: "c1", signal: new AbortController().signal });
-	return { call, sent, live };
+	return { call, sent, live, requests, resumes };
 }
 
 describe("the resume_session tool", () => {
@@ -31,6 +44,18 @@ describe("the resume_session tool", () => {
 		await call("s-old", "Stop, the API changed", true);
 		await call("s-old", "Then rebase", false);
 		expect(sent).toEqual(["s-old (steer): Stop, the API changed", "s-old (followUp): Then rebase"]);
+	});
+
+	test("holds an interrupting message while a question to the user is open, and delivers it into the turn once, after the answer", async () => {
+		const { call, sent, requests, resumes } = setup();
+		requests.push(question);
+		expect(await call("s-old", "Stop, the API changed", true)).toContain("your message waits for the answer");
+		resumes.check();
+		expect(sent).toEqual(["s-old (followUp): Stop, the API changed"]);
+		requests.pop();
+		resumes.check();
+		resumes.check();
+		expect(sent).toEqual(["s-old (followUp): Stop, the API changed", "s-old (promoted): Stop, the API changed"]);
 	});
 
 	test("finds a past session by its exact title, in any case, and refuses a title two sessions share", async () => {
