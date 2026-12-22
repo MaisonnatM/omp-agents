@@ -10,6 +10,7 @@ governs:
   - templates/omp/agent/extensions/recheck/runs.ts
 coexists:
   - 2026-12-22-a-reply-without-proof-relaunches-the-agent-a-bounded-number-of-times
+  - 2026-12-07-subagents-drop-the-main-sessions-tools-when-they-start
 ---
 
 # A relaunch leaves what changed outside the session to the user
