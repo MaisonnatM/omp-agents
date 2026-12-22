@@ -10,8 +10,8 @@ Work the tree in **rounds**. The **frontier** is every decision whose prerequisi
 
 Ask every round through your `ask` tool when you have one, without waiting for the user to request it, so the user answers by picking an option instead of typing.
 Put the whole round in one `ask` call, one question per frontier decision.
-The tool shows only short labels, so first write in your reply what each question decides and why you recommend your answer.
-Give each question two to five options with short labels, put your recommended answer first and mark it as the recommended one, and say each option's tradeoff in its description.
+Inside the form, say above each question what it decides and why you recommend your answer.
+Give each question two to five options, put your recommended answer first, preselect it and mark it as the recommended one, and say each option's tradeoff in its label.
 Leave out an "Other" option, since the tool adds a free-text choice itself.
 
 Without an `ask` tool, number each question and format the round like so:

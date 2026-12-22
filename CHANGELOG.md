@@ -3,6 +3,12 @@
 Each update to omp-agents adds a few lines here, newest first, in everyday words.
 The dashboard shows the same lines in Settings › What's new.
 
+## 2026-12-22
+- Fixed: Start dev server in the Browser now asks the session for the server in the way the current omp accepts, so the session no longer tries an option that is gone.
+- Fixed: the ship workflow and the Linear guide now name Linear's current tools, so agents find your ticket, post the plan, and link the pull request without guessing.
+- Behind the scenes: the guides agents read for starting servers, asking you questions, and reviewing design and code were checked against the current omp, and outdated or needlessly forceful wording was fixed.
+- Behind the scenes: a new test fails when a guide tells agents to use an option omp's command tool no longer has.
+
 ## 2026-12-20
 - Fixed: on Windows, landing a branch could stop at once with "trial merge failed with exit 66" and no other message, even though the branch merged cleanly; the check that tries the merge now starts git the same way as the land's other steps.
 ## 2026-12-21
