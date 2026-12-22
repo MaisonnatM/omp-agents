@@ -8,6 +8,8 @@ governs:
   - templates/omp/agent/extensions/recheck/request.ts
   - templates/omp/agent/extensions/recheck/runs.ts
   - templates/omp/agent/extensions/recheck/actions.ts
+coexists:
+  - 2026-12-07-subagents-drop-the-main-sessions-tools-when-they-start
 ---
 
 # A reply without proof relaunches the agent a bounded number of times
