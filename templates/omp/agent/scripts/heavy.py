@@ -32,8 +32,9 @@ git holding index.lock, a ref lock, or packed-refs.lock stalls other sessions' g
 a lowered priority get GIT_OPTIONAL_LOCKS=0 so a git status inside a build leaves index.lock alone. A command that
 must not run at background priority leaves it even when heavy itself inherited it, as under a background `land`.
 When a vitest command fails in at most RERUN_MAX_FILES files, each failed file reruns alone at normal priority,
-read from the results cache vitest writes; when every one then passes, the failures came from load and heavy
-exits 0, naming them.
+read from the results cache vitest writes; when every test of every one then runs and passes, the failures came
+from load and heavy exits 0, naming them. A skipped test proves nothing, so a file that skips one keeps the failure:
+a variable set inside the command, which the rerun does not get, can skip the very test that failed.
 A heavy command run inside another, which finds OMP_HEAVY_SLOT set, runs at once in its parent's slot and
 priority. Exits with the command's status, 128 plus the signal's number when a signal ended it.
 """
@@ -371,17 +372,32 @@ def failed_vitest_files(since: float) -> list[tuple[str, str]]:
     return failed
 
 
+def unproven(report: str) -> str:
+    """Why vitest's JSON report does not show that every test ran, "" when it does."""
+    try:
+        with open(report, encoding="utf-8") as file:
+            skipped = json.load(file)["numPendingTests"]
+    except (OSError, ValueError, KeyError):
+        return "vitest wrote no report"
+    return f"{skipped} test(s) skipped" if skipped else ""
+
+
 def rerun_alone(failed: list[tuple[str, str]], env: dict[str, str]) -> bool:
-    """Reruns each failed file alone at normal priority; whether every one passed."""
+    """Reruns each failed file alone at normal priority; whether every test of every one ran and passed."""
     print(f"heavy: vitest failed in {len(failed)} file(s); rerunning each alone at normal priority", file=sys.stderr, flush=True)
     passed = True
     for root, name in failed:
         # Windows starts neither npm's `npx` script nor its `npx.cmd` from a bare name, so there the rerun finds npx
         # through `sh`, as the run itself did.
-        command = ["sh", "-c", f"npx vitest run {shlex.quote(name)}"] if WINDOWS else ["npx", "vitest", "run", name]
-        status = subprocess.run(command, cwd=root, env={**env, "VITEST_MAX_WORKERS": "1"}).returncode
-        print(f"heavy: {name} alone: {'passed' if status == 0 else 'failed'}", file=sys.stderr, flush=True)
-        passed = passed and status == 0
+        with tempfile.TemporaryDirectory(prefix="omp-heavy-") as directory:
+            report = os.path.join(directory, "report.json")
+            vitest = ["npx", "vitest", "run", name, "--reporter=default", "--reporter=json", f"--outputFile.json={report}"]
+            command = ["sh", "-c", shlex.join(vitest)] if WINDOWS else vitest
+            status = subprocess.run(command, cwd=root, env={**env, "VITEST_MAX_WORKERS": "1"}).returncode
+            why = unproven(report)
+        outcome = "failed" if status else f"not counted as passed, {why}" if why else "passed"
+        print(f"heavy: {name} alone: {outcome}", file=sys.stderr, flush=True)
+        passed = passed and outcome == "passed"
     return passed
 
 
