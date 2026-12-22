@@ -11,6 +11,7 @@ The dashboard shows the same lines in Settings › What's new.
 - Fixed: a session could refuse to resume because another running session had only been sent a message naming its pull request; now only a session that works on that pull request, or was started for it, holds it.
 - Fixed: a question an agent asked you no longer disappears when another session sends it an urgent message; the message waits for your answer, then goes through.
 - Behind the scenes: when a routine lands a branch on a Mac, its checks now run at full speed instead of in the background, so they no longer run out of time while the computer is busy.
+- A project's page now says beside the Pilot who it waits on: you, GitHub checks, the next step done, or nothing left to start.
 - Pinning a session is gone from the sidebar, the right-click menu, and the command menu. Sessions you had pinned are back in their usual place in the sidebar.
 - Behind the scenes: the ship guide now tells agents to read a check's result before they record a step, and how to list test files in their plan, so ship stops them less often.
 - Behind the scenes: the Daily harness loop now looks up what the dashboard already does in the usage guide, since the page it was told to read is gone.

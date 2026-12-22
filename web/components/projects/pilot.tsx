@@ -1,8 +1,8 @@
 /**
  * A project's Pilot, on the plan's progress line: **Start Pilot** starts a Pilot session, which runs the plan to done on its
  * own, and shows while the project has no Pilot or its session is gone. While it has one, even one the dashboard stopped while idle, a
- * link to that session, **Stop Pilot** or **Resume Pilot**, and, unless stopped, how many step sessions it keeps going at
- * once. Why a start failed shows on its own line, {@link PilotStartError}, under the controls. A session already in the
+ * link to that session, who it waits on ({@link pilotWait}), **Stop Pilot** or **Resume Pilot**, and, unless stopped, how many
+ * step sessions it keeps going at once. Why a start failed shows on its own line, {@link PilotStartError}, under the controls. A session already in the
  * project becomes its Pilot with **Make Pilot** on its row of the Sessions card, {@link useMakePilot}.
  */
 import { useState } from "react";
@@ -18,6 +18,7 @@ import { type Action, useAction } from "../../use-action";
 import { ERROR_TEXT } from "../form-dialog";
 import { FIELD } from "../form-field";
 import { type OnProjectChange, SessionLink } from "./parts";
+import { pilotWait } from "./pilot-wait";
 
 /** The start of a new Pilot session on project `projectId`, which {@link PilotControls} runs and {@link PilotStartError} reports. */
 export const usePilotStart = (projectId: string): Action<[]> => useAction(async () => void (await startPilot(projectId)), null);
@@ -41,9 +42,11 @@ export function PilotControls({ project, sessions, start, onChange }: { project:
 			</div>
 		);
 	const set = (change: Partial<ProjectPilot>): void => onChange({ op: "set-pilot", projectId, pilot: { ...pilot, ...change } });
+	const wait = pilotWait(project, sessions.hosts);
 	return (
-		<div className="flex shrink-0 flex-wrap items-center gap-2">
-			<SessionLink session={session} label="Pilot session" idle="waits for the next step done" />
+		<div className="flex min-w-0 flex-wrap items-center gap-2">
+			<SessionLink session={session} label="Pilot session" idle="idle" />
+			{wait && <span className="text-xs text-muted-foreground">{wait}</span>}
 			{!pilot.paused && <SessionsAtOnce value={pilot.maxSessions} onChange={maxSessions => set({ maxSessions })} />}
 			<Tooltip content={pilot.paused ? "Let the Pilot start step sessions again" : "Start no more step sessions; running ones finish"}>
 				<Button {...activityControl("projects.pilot.pause")} variant="outline" size="compact" onClick={() => set({ paused: !pilot.paused })}>
