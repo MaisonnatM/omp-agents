@@ -11,6 +11,10 @@ The dashboard shows the same lines in Settings › What's new.
 - Behind the scenes: when a routine lands a branch on a Mac, its checks now run at full speed instead of in the background, so they no longer run out of time while the computer is busy.
 - A project's page now says beside the Pilot who it waits on: you, GitHub checks, the next step done, or nothing left to start.
 - Pinning a session is gone from the sidebar, the right-click menu, and the command menu. Sessions you had pinned are back in their usual place in the sidebar.
+- Behind the scenes: ship no longer asks for a check again because of an older change an agent made from a script cell; it now counts that change at the moment it happened.
+- Behind the scenes: a check an agent runs while it also reads files or waits for a result now counts as proof, so it no longer has to run twice.
+- Behind the scenes: an agent that rebases its branch while another quick command runs is no longer told that someone else switched its branch.
+- Behind the scenes: an agent may now change a throwaway copy in the temporary folder with a script, even when it names the file by its short path.
 - Behind the scenes: the ship guide now tells agents to read a check's result before they record a step, and how to list test files in their plan, so ship stops them less often.
 - Behind the scenes: the Daily harness loop now looks up what the dashboard already does in the usage guide, since the page it was told to read is gone.
 - Behind the scenes: the trial that sends an agent back to check its work now also notices a change someone else makes at the very moment the agent finishes its turn, which it used to take for the agent's own.

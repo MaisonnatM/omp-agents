@@ -68,9 +68,9 @@ interface Claim {
 interface Family {
 	pid: number;
 	started: string;
-	/** Where this process last left HEAD in each checkout it changed, by git dir: `refs/heads/<branch>`, or a commit when detached. */
+	/** Where this process last left HEAD in each checkout it changed, by git dir: `refs/heads/<branch>`, or a commit when detached; `""` when it only saw the checkout in the middle of a rebase or merge. */
 	expected: Map<string, string>;
-	/** HEAD as each bash call started, by tool call id, in each checkout it changes and each this process expects HEAD in and found it there; `switched` marks a checkout another process switched that the call's own switch passed for. */
+	/** HEAD as each bash call started, by tool call id, in each checkout it changes and each this process expects HEAD in and found it there, or found mid-rebase where the call runs; `switched` marks a checkout whose HEAD was elsewhere than expected; `reach` lists the checkouts the call runs in or changes. */
 	before: Map<string, { heads: { gitDir: string; head: string; switched: boolean }[]; reach: string[] }>;
 	/** The background bash jobs this process started that still ran when last seen, by job id: the session that started each, which alone sees it in omp's job snapshot, and the checkouts it runs in or changes, where HEAD it moves is this process's. */
 	jobs: Map<string, { session: string; gitDirs: string[] }>;
@@ -198,8 +198,9 @@ function working(c: Checkout): boolean {
 	return unfinished(c.gitDir) || git(c.top, ["status", "--porcelain", "--untracked-files=no"]) !== "";
 }
 
-/** Takes where HEAD is now in the checkout of `gitDir` as where this process left it, while this process owns the checkout. */
+/** Takes where HEAD is now in the checkout of `gitDir` as where this process left it, while this process owns the checkout and no rebase or merge there is still moving HEAD. */
 function adopt(me: Family, gitDir: string) {
+	if (unfinished(gitDir)) return;
 	const head = headOf(gitDir);
 	// A process that took the checkout meanwhile owns what HEAD is now; this one's next change reports the switch.
 	if (head && mine(readClaim(gitDir), me)) me.expected.set(gitDir, head);
@@ -246,9 +247,10 @@ function guard(c: Checkout, kind: Kind, what: string, ctx: ExtensionContext): st
 		].join(" ");
 	}
 	const expected = me.expected.get(c.gitDir);
-	const drifted = expected !== undefined && expected !== c.head;
+	const drifted = !!expected && expected !== c.head;
+	const midway = unfinished(c.gitDir);
 	// A rebase or merge under way moves HEAD as it goes, and a background job this process started in the checkout may have moved it: neither is another process's switch.
-	const own = drifted && (unfinished(c.gitDir) || (mine(claim, me) && [...me.jobs.values()].some(job => job.gitDirs.includes(c.gitDir))));
+	const own = drifted && (midway || (mine(claim, me) && [...me.jobs.values()].some(job => job.gitDirs.includes(c.gitDir))));
 	if (drifted && !own && kind !== "switch") {
 		return [
 			`${c.top} is on ${label(c.head)}, but this session left it on ${label(expected)}: another process switched it.`,
@@ -272,7 +274,9 @@ function guard(c: Checkout, kind: Kind, what: string, ctx: ExtensionContext): st
 		writeFileSync(`${file}.${me.pid}`, JSON.stringify(next));
 		renameSync(`${file}.${me.pid}`, file);
 	}
-	if (!expected || own) me.expected.set(c.gitDir, c.head);
+	// HEAD in the middle of a rebase or merge is not where it will end, so what this process expected before stands.
+	if (midway) me.expected.set(c.gitDir, expected ?? "");
+	else if (!expected || own) me.expected.set(c.gitDir, c.head);
 	return undefined;
 }
 
@@ -376,12 +380,17 @@ export default function worktreeGuard(pi: ExtensionAPI) {
 		if (event.toolName === "bash" || event.toolName === "eval") {
 			// HEAD as the call starts, for `tool_result` to tell the call's moves from earlier ones, such as an eval cell's `commit`; a checkout another process already switched keeps its drift block.
 			const heads = [...touched.values()].map(({ c }) => ({ gitDir: c.gitDir, head: c.head, switched: me.expected.get(c.gitDir) !== c.head }));
+			const home = checkoutAt(bashCwd)?.gitDir;
 			for (const [gitDir, expected] of me.expected) {
 				if (touched.has(gitDir)) continue;
-				if (!existsSync(gitDir)) me.expected.delete(gitDir);
-				else if (headOf(gitDir) === expected) heads.push({ gitDir, head: expected, switched: false });
+				if (!existsSync(gitDir)) {
+					me.expected.delete(gitDir);
+					continue;
+				}
+				const head = headOf(gitDir);
+				// A script the call runs may finish the rebase or merge under way where it runs.
+				if (head === expected || (gitDir === home && unfinished(gitDir))) heads.push({ gitDir, head, switched: head !== expected });
 			}
-			const home = checkoutAt(bashCwd)?.gitDir;
 			if (heads.length > 0) me.before.set(event.toolCallId, { heads, reach: home ? [...touched.keys(), home] : [...touched.keys()] });
 		}
 		if (ignored.length === 0) return;
@@ -407,6 +416,7 @@ export default function worktreeGuard(pi: ExtensionAPI) {
 	});
 
 	// Adopts the HEAD each bash call of the owner left where HEAD was where the owner expected it as the call started: what moved it since is the call, a script it ran included.
+	// Another call that ended meanwhile may have adopted a HEAD this one had moved, so where this call runs or changes, its own end decides.
 	// After another process's switch, only the call's own switch adopts, once it succeeded or moved HEAD, as `git switch x && false` does; a switch git refused keeps the drift block.
 	pi.on("tool_result", (event, ctx) => {
 		const me = family();
@@ -415,7 +425,8 @@ export default function worktreeGuard(pi: ExtensionAPI) {
 		if (!before) return;
 		const adopted: string[] = [];
 		for (const { gitDir, head: was, switched } of before.heads) {
-			if (me.expected.get(gitDir) !== was && !(switched && (!event.isError || headOf(gitDir) !== was))) continue;
+			const moved = switched ? !event.isError || headOf(gitDir) !== was : before.reach.includes(gitDir);
+			if (me.expected.get(gitDir) !== was && !moved) continue;
 			adopt(me, gitDir);
 			adopted.push(gitDir);
 		}

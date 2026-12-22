@@ -2841,5 +2841,57 @@
 		"expected": "allow",
 		"why": "With pipefail and an && chain, a failed check or test fails the line.",
 		"source": "twin of 2026-12-22 session 01a297e0-f071"
+	},
+	{
+		"id": "ship-verify-eval-edit-then-check",
+		"gate": "ship",
+		"rule": "verify",
+		"tool": "ship_stage",
+		"input": {
+			"stage": "draft_pr",
+			"runs": [
+				{ "name": "edit", "ok": true, "path": "src/a.ts" },
+				{ "name": "bash", "ok": true, "command": "cd /x && PATH=$HOME/.bun/bin:/opt/homebrew/bin:$PATH bun run check" }
+			]
+		},
+		"expected": "allow",
+		"why": "The edit, made through eval, ended before the check, so the check read it.",
+		"source": "2026-12-22 session 01a29df8-40bd"
+	},
+	{
+		"id": "ship-verify-check-then-eval-edit",
+		"gate": "ship",
+		"rule": "verify",
+		"tool": "ship_stage",
+		"input": {
+			"stage": "draft_pr",
+			"runs": [
+				{ "name": "bash", "ok": true, "command": "cd /x && PATH=$HOME/.bun/bin:/opt/homebrew/bin:$PATH bun run check" },
+				{ "name": "edit", "ok": true, "path": "src/a.ts" }
+			]
+		},
+		"expected": "block",
+		"why": "The edit ended after the check, so nothing shows the change works.",
+		"source": "twin of 2026-12-22 session 01a29df8-40bd"
+	},
+	{
+		"id": "script-edit-python-in-tmp-copy",
+		"gate": "bash-guard",
+		"rule": "script-edit",
+		"tool": "bash",
+		"input": { "command": "cd /tmp/relecture-suite-82 && /usr/bin/python3 - <<'E'\np='src/main/tableurs/garde.ts';t=open(p).read()\nopen(p,'w').write(t.replace('return true','return false'))\nE" },
+		"expected": "allow",
+		"why": "The relative path names a file of a throwaway copy in /tmp, which no review reads.",
+		"source": "2026-12-22 session 01a29aa7-0e05"
+	},
+	{
+		"id": "script-edit-python-in-repo",
+		"gate": "bash-guard",
+		"rule": "script-edit",
+		"tool": "bash",
+		"input": { "command": "cd {repo} && /usr/bin/python3 - <<'E'\np='src/main/tableurs/garde.ts';t=open(p).read()\nopen(p,'w').write(t.replace('return true','return false'))\nE" },
+		"expected": "block",
+		"why": "The same script rewrites one file of the repository, which goes through edit.",
+		"source": "twin of 2026-12-22 session 01a29aa7-0e05"
 	}
 ]

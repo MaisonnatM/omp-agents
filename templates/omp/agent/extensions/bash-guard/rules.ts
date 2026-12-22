@@ -1,10 +1,10 @@
 // The rules `bash-guard.ts` applies before a bash or read call runs, each naming what the agent should do instead.
 // A push to the target of a repository that lands through `land` is `land/gate.ts`'s; these fill the gaps around it.
 import { execFileSync } from "node:child_process";
-import { readFileSync, statSync } from "node:fs";
-import { join, resolve, sep } from "node:path";
+import { readFileSync, realpathSync, statSync } from "node:fs";
+import { join, posix, resolve, sep } from "node:path";
 import { configAt, parseRefspec } from "../land/gate";
-import { expandLiterals, located, positionals, program, split, within } from "../shell/commands";
+import { expandLiterals, located, type Parsed, parse, positionals, program, split, within } from "../shell/commands";
 import { commandLine } from "../shell/winproc";
 
 /** Why a call may not run; `ask` holds the question when the user may still allow it. */
@@ -527,7 +527,98 @@ function scriptRewrite(code: string): Verdict | undefined {
 }
 
 /** Scratch files no review reads, which a script may rewrite in place and the shell may print. */
-const SCRATCH = /^(?:\/tmp\/|\/private\/tmp\/|\/var\/folders\/|\/dev\/null$)/;
+const SCRATCH = /^(?:\/tmp\/|\/private\/tmp\/|(?:\/private)?\/var\/folders\/|\/dev\/null$)/;
+
+/** Where a write to `path` lands once the symlinks of the part that exists are followed. */
+function landing(path: string): string {
+	for (let dir = path; dir !== "/"; dir = posix.dirname(dir)) {
+		try {
+			return posix.join(realpathSync(dir), path.slice(dir.length));
+		} catch {
+			// Not there yet: its parent decides.
+		}
+	}
+	return path;
+}
+
+/** Whether `file`, named from `dir`, is a scratch file; one that an unknown `dir`, a variable, a glob, `~user`, or a symlink out of the scratch directories decides is not. */
+function isScratch(dir: string | null, file: string): boolean {
+	const path = file.startsWith("/") ? file : within(dir, file);
+	if (path === null || /[$`*?[{\\]|\/~/.test(path)) return false;
+	const named = posix.normalize(path);
+	return SCRATCH.test(named) && SCRATCH.test(landing(named));
+}
+
+/** Whether the command after `before`, the first commands of `line`, surely runs where `located` says: a `cd` that failed, sat in a subshell, or ran only on another's failure would leave it elsewhere, so past a `cd` only an `&&` chain counts. */
+function surelyPlaced(line: string, before: Parsed[]): boolean {
+	if (!before.some(({ words }) => words.some(word => /^(?:cd|pushd|popd)$/.test(word)))) return true;
+	return before.every(({ words, end }) => line.startsWith("&&", end) && !words.some(word => word === "!" || word.startsWith("#")));
+}
+
+/** A line that hands Python one script through a heredoc: what comes before the program, the tag's quote, the tag, the script, and what follows. */
+const PYTHON_HEREDOC = /^([^\n]*?)(?<=^|\s)(?:[\w./-]*\/)?python3?(?:\.\d+)?(?:\s+-)?\s*<<\s*(['"]?)(\w+)\2[ \t]*\n([\s\S]*?)\n\3(?:\n([\s\S]*))?$/;
+
+/** Whether `line` runs one Python heredoc whose every write goes to a scratch file. */
+function rewritesOnlyScratch(line: string, cwd: string | null): boolean {
+	const match = line.trim().match(PYTHON_HEREDOC);
+	if (!match) return false;
+	const [, before = "", quote, , code = "", after = ""] = match;
+	// The shell expands the script of an unquoted tag before Python reads it.
+	if (/\bpython/.test(before + after) || (!quote && /[$\\]/.test(code))) return false;
+	const run = `${before}python3`;
+	const at = located(run, cwd).at(-1);
+	if (at?.words[0] !== "python3" || !surelyPlaced(run, parse(run).slice(0, -1))) return false;
+	const written = pythonWrites(code);
+	return written !== undefined && written.length > 0 && written.every(path => isScratch(at.dir, path));
+}
+
+/** Python calls that write no file, beside `open`, `write_text`, and `write_bytes`, whose path `pythonWrites` reads, and the keywords a parenthesis may follow. */
+const PYTHON_CALLS: Record<string, true> = {
+	Path: true, read: true, read_text: true, read_bytes: true, write: true, close: true, replace: true, sub: true, compile: true, escape: true, print: true, len: true, str: true, count: true, index: true,
+	strip: true, split: true, splitlines: true, join: true, encode: true, decode: true, startswith: true, endswith: true, exit: true, if: true, elif: true, in: true, and: true, or: true, not: true, assert: true,
+};
+
+/** The paths a Python script writes, or `undefined` when one is not a literal or a variable set once to a literal, or when the script holds anything that could write unseen. */
+function pythonWrites(script: string): string[] | undefined {
+	const strings: string[] = [];
+	let unread = false;
+	// Each string becomes its number in double quotes, so no text inside one reads as code.
+	const code = script.replace(/#[^\n]*|([A-Za-z]*)("""[\s\S]*?"""|'''[\s\S]*?'''|"(?:\\[\s\S]|[^"\\\n])*"|'(?:\\[\s\S]|[^'\\\n])*')/g, (_whole, prefix: string | undefined, text: string | undefined) => {
+		if (text === undefined) return "";
+		if (prefix && !/^[rb]+$/i.test(prefix)) unread = true;
+		const width = /^(?:"""|''')/.test(text) ? 3 : 1;
+		return `"${strings.push(text.slice(width, -width)) - 1}"`;
+	});
+	if (unread || /['"]/.test(code.replace(/"\d+"/g, "")) || /\\|[)\]"]\s*\(|"\s*"|\b(?:def|lambda|class)\b/.test(code)) return undefined;
+	// `Path.replace`, which moves a file, takes one argument, where a text's takes two.
+	if ([...code.matchAll(/\.\s*replace\s*\(/g)].some(({ index, 0: call }) => !/^\s*(?:"\d+"|\w+)\s*,/.test(code.slice(index + call.length)))) return undefined;
+	const literal = (text: string | undefined) => {
+		const path = text === undefined ? undefined : strings[Number(text)];
+		return path?.includes("\\") ? undefined : path;
+	};
+	const variable = (name: string) => {
+		const sets = code.match(new RegExp(`\\b${name}\\b\\s*[-+*/%&|^@:<>]*=(?!=)`, "g")) ?? [];
+		if (sets.length !== 1 || new RegExp(`\\bas\\s+${name}\\b|\\b${name}\\s*,[\\w\\s,]*=(?!=)`).test(code)) return undefined;
+		return literal(code.match(new RegExp(`(?:^|[;\\n])[ \\t]*${name}[ \\t]*=[ \\t]*(?:"(\\d+)"|(?:pathlib\\.)?Path\\("(\\d+)"\\))[ \\t]*(?=[;\\n]|$)`))?.slice(1).find(Boolean));
+	};
+	const written: string[] = [];
+	for (const { index, 1: name = "", 0: call } of code.matchAll(/(\w+)\s*\(/g)) {
+		if (PYTHON_CALLS[name] === true) continue;
+		let path: string | undefined;
+		if (name === "open") {
+			const args = code.slice(index + call.length).match(/^\s*(?:"(\d+)"|(\w+))\s*(?:,\s*"(\d+)"\s*)?(?:,\s*(?:encoding|newline|errors)\s*=\s*"\d+"\s*)*\)/);
+			if (!args || /\.\s*$/.test(code.slice(0, index))) return undefined;
+			if (/^(?:r[bt]?)?$/.test(args[3] === undefined ? "" : strings[Number(args[3])]!)) continue;
+			path = args[2] === undefined ? literal(args[1]) : variable(args[2]);
+		} else if (name === "write_text" || name === "write_bytes") {
+			const on = code.slice(0, index).match(/(?:\bPath\(\s*"(\d+)"\s*\)|(?<![.\w])([A-Za-z_]\w*))\.$/);
+			path = on?.[2] === undefined ? literal(on?.[1]) : variable(on[2]);
+		}
+		if (path === undefined) return undefined;
+		written.push(path);
+	}
+	return written;
+}
 
 /** The script and the files of an in-place `sed` or `perl` edit: the `-e` value or, for `sed`, the first positional, and the positionals past it. */
 function editedFiles(name: string, args: string[]): { script: string | undefined; files: string[] } {
@@ -647,6 +738,7 @@ function scriptEdit(line: string, cwd: string | null): Verdict | undefined {
 		else otherLoop = true;
 	}
 	if (otherLoop || BULK.test(loops.size > 0 ? line.replace(/\bfor\b/g, "") : line)) return;
+	const parsed = parse(line);
 	for (const { words, dir } of commands) {
 		const [name, ...args] = words;
 		const inPlace = name === "sed" ? args.some(a => a === "--in-place" || /^-[a-zA-Z]*i/.test(a)) : name === "perl" ? args.some(a => /^-[lnpaw0-9]*i/.test(a)) : false;
@@ -655,8 +747,10 @@ function scriptEdit(line: string, cwd: string | null): Verdict | undefined {
 		const script = edited.script;
 		const files = edited.files.flatMap(file => loops.get(file.match(/^\$\{?(\w+)\}?$/)?.[1] ?? "") ?? [file]);
 		// One transform across two or more named files, such as a version bump, is the bulk work a script may do.
-		if (files.length > 0 && files.filter(file => !SCRATCH.test(file)).length !== 1) continue;
+		const last = parsed.findLastIndex(command => command.words.includes(name!));
+		const from = last !== -1 && surelyPlaced(line, parsed.slice(0, last)) ? dir : null;
+		if (files.length > 0 && files.filter(file => !isScratch(from, file)).length !== 1) continue;
 		return { reason: inPlaceReason(name!, args, script, files, dir) };
 	}
-	if (/\bpython3?\b/.test(line)) return scriptRewrite(line);
+	if (/\bpython3?\b/.test(line) && !rewritesOnlyScratch(line, cwd)) return scriptRewrite(line);
 }

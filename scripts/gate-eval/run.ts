@@ -120,7 +120,9 @@ export interface Mismatch {
 /** Runs one case through its gate. `repo` replaces `{repo}` in commands: a scratch git repository with a `main`, on a feature branch. */
 async function verdict(c: Case, repo: string): Promise<{ fired: boolean; detail: string }> {
 	if (c.gate === "bash-guard") {
-		const v = c.tool === "read" ? checkRead(c.input.path ?? "") : checkBash((c.input.command ?? "").replaceAll("{repo}", repo), repo);
+		// The scratch repository sits in the temporary directory, which a script may rewrite, so a script-edit case names a repository outside it.
+		const at = c.rule === "script-edit" ? "/repo" : repo;
+		const v = c.tool === "read" ? checkRead(c.input.path ?? "") : checkBash((c.input.command ?? "").replaceAll("{repo}", at), at);
 		return { fired: v !== undefined, detail: v?.reason ?? "" };
 	}
 	if (c.gate === "lint") {
