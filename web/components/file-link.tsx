@@ -2,17 +2,17 @@
 import { createContext, type ReactNode, useContext } from "react";
 import { Tooltip } from "@/components/ui/tooltip";
 import { activityControl } from "../activity";
-import { type FileBase, fileTarget } from "../file-paths";
+import { type FileBase, fileTarget, linkedFile } from "../file-paths";
 import { DashboardActionsContext } from "./dashboard-context";
 
 /** Where a relative path in agent text starts: the session's directory, or the open file's. */
 export const FileBaseContext = createContext<FileBase | null>(null);
 
-/** A text file that agent text names, which opens in the file dialog; plain text when nothing resolves a relative path. */
+/** A file that agent text names, which opens in the file dialog; plain text when nothing resolves a relative path, or for a paired machine's text file, which this computer cannot read. */
 export function FileLink({ path, children }: { path: string; children: ReactNode }) {
 	const openFile = useContext(DashboardActionsContext)?.openFile;
 	const target = fileTarget(path, useContext(FileBaseContext));
-	if (!openFile || target === null) return children;
+	if (!openFile || target === null || (target.machine !== undefined && linkedFile(target.path)?.kind === "text")) return children;
 	// A span, not a button: a button lays out as an inline block, so a long path would jump to its own line instead of wrapping in the sentence.
 	return (
 		<Tooltip content={target.path}>

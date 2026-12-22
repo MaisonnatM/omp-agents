@@ -153,8 +153,8 @@ export const ViewConversation = memo(function ViewConversation({ view, focused, 
 		/>
 	);
 
-	// A paired machine's files are not on this computer, so its paths stay text.
-	const fileBase = useFileBase(view.kind === "past" ? session : (host ?? lastHost)?.machine ? null : (host ?? lastHost));
+	const live = host ?? lastHost;
+	const fileBase = useFileBase(view.kind === "past" ? session : live, view.kind === "past" ? undefined : live?.machine?.id);
 	return (
 		<PaneFocused.Provider value={focused}>
 			<FileBaseContext.Provider value={fileBase}>
@@ -214,9 +214,9 @@ export const Pane = memo(function Pane({
 	);
 });
 
-/** Where the agent's relative paths start: the linked worktree it works in, else its directory; the server tries the session's other directories. */
-function useFileBase(session: { sessionId: string; cwd: string; worktree: string | null } | null | undefined): FileBase | null {
+/** Where the agent's relative paths start: the linked worktree it works in, else its directory, on the paired machine `machine` when one runs it; the server tries the session's other directories. */
+function useFileBase(session: { sessionId: string; cwd: string; worktree: string | null } | null | undefined, machine: string | undefined): FileBase | null {
 	const dir = session?.worktree ?? session?.cwd ?? null;
 	const id = session?.sessionId ?? null;
-	return useMemo(() => (dir === null ? null : { dir, session: id }), [dir, id]);
+	return useMemo(() => (dir === null ? null : { dir, session: id, ...(machine === undefined ? {} : { machine }) }), [dir, id, machine]);
 }

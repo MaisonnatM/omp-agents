@@ -4,6 +4,7 @@ Each update to omp-agents adds a few lines here, newest first, in everyday words
 The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-12-22
+- Fixed: the pictures that a session on another computer shows you, in a question or in its messages, now appear; they were looked for on this computer and left out without a word.
 - You can now read in a conversation what an agent asked you and what you answered: a card shows each question with your answer under it, or says that you closed the form or sent a message instead, where a line of raw code used to show. Click a question to see its details and the options you left.
 - Behind the scenes: when tests fail on a busy computer and their files are run again one by one, a test that is skipped the second time no longer counts as passed, so the failure stays.
 - Fixed: a session could refuse to resume because another running session had only been sent a message naming its pull request; now only a session that works on that pull request, or was started for it, holds it.
@@ -144,49 +145,3 @@ The dashboard shows the same lines in Settings › What's new.
 - Fixed: the Pull requests page no longer warns about workspaces that are plain folders, such as /tmp or a folder of repositories; it warns only about git repositories with no GitHub origin.
 - A new button under each agent reply shows it in simple French, with its technical words said plainly; click it again to see the original.
 - A check that fails on three or more of a repository's pull requests now shows once on the Pull requests page, as likely broken on main, with a button that fixes it there; those pull requests wait on main instead of your move, and Fix CI on them leaves that check alone.
-
-## 2026-12-16
-- Behind the scenes: tested with omp 19.7.0, and the local omp patches carried over to it.
-- Fixed: on Windows, the dashboard now reads how much memory is free, so routines, webhooks and other unattended work start there instead of waiting forever.
-- Fixed: on Windows, agents are now stopped from deleting omp sessions, memory, or dashboard data with rm, and told to move them to the Trash instead, as on a Mac.
-- Landings in a repository that queues them run their checks at the same time again, and only wait in line to push: a short landing no longer waits an hour behind the long ones. A landing whose push lost the race keeps its checks when main moved only in files it does not touch.
-- Ship now counts tests and linters run through pnpm exec, npm exec, bun x or dlx, and pnpm or yarn running vitest or eslint directly, as proof the change works.
-- Fix CI keeps counting its rounds when a push or a rebase leaves the pull request with no checks yet, so a check that keeps failing still stops it after two rounds.
-- Behind the scenes: the harness ladder now counts a fix landed through a merge that names the session.
-
-- Starting a new session with the same request as a session already running in that workspace now shows "Already running", with a button to open it or to start anyway.
-- Ship no longer takes a screenshot you look at again after editing a page as proof of the change. Take it again, or take a new one, after your last edit.
-- Sessions that Fix CI, Resolve conflicts, Address comments, or Babysit until merged start now sit in a new Repairs section of the sidebar, out of your Workspace and the Inbox, while they work or wait on GitHub. One that needs you, with a question or work left for you, moves to its Workspace and the Inbox until you answer; one that finishes alone leaves the sidebar.
-- These repair sessions are now told to decide what they can alone, never to ask you for it, and to list those choices in their final reply.
-- When Keep rebased stops on a conflict, it now starts a Resolve conflicts repair session for it once, or sends it to the session that already owns the pull request. It waits while memory is short, as routines do.
-- Ship no longer asks you to rerun the tests before opening or readying a pull request when the edits since they last passed changed nothing, such as saving a file as it was or undoing a change.
-- The rail of turn lines on a conversation's left edge is gone; ⌃⌥↑ and ⌃⌥↓ still step between turns, and the chat history still jumps to a prompt.
-- Keep rebased now rebases only your pull requests that are approved with passing checks, and the ones stacked on them, and tries a conflicting one once so its **Keep rebased stopped** notification tells you. Before, it force-pushed every pull request each time its base moved, and each push paid for another Bugbot and approval review that changed nothing.
-- Suggestions and Further ideas are back in one column: Further sits under the suggestions, each under its heading.
-- Opening a project now opens its conversation, its Pilot session or else its first session, with the project's name, goal, plan, sessions, decisions, and log in a Project tab of the right sidebar. Every session in a project shows that tab.
-- The Projects list page is gone: open a project from the sidebar, and make one from a Workspace's right-click menu or the New project command. Paired machines' projects no longer show in a table.
-- The Project tab is laid out like the Pull requests tab: the Workspace, New session, and a menu holding Notify when done, Archive, and Delete sit on one line above the name and goal, and Plan, Sessions, Decisions, and Activity each get their own tab with a count.
-- Long sessions open up to eight times faster: a conversation now shows only its latest screen of messages and adds older ones as you scroll up, jump to a turn, or search with Cmd+F.
-- The Daily harness loop now tells your clicks apart from the requests one click sends, so a button that rebases ten pull requests counts as one use, and it no longer proposes removing something an agent still uses for you.
-- The Daily harness loop reads its sources more reliably: it dates the ship trace correctly, counts each failed merge once, and estimates how often a guard refuses wrongly from a sample of ten instead of opening every session.
-- Ship now tells the agent to list the test files a change touches in its plan, and to resolve each review thread a bot started once its fix is pushed, so the ready gate refuses less often.
-- Fixed: a merge that GitHub answers with a passing server error now tries once more a few seconds later instead of failing.
-- Settings › Activity now counts the Pull requests page's Rebase N behind button and a single pull request's Rebase on main apart, so a run that rebases many pull requests no longer reads as many rebases by hand.
-- The screenshot check before a pull request goes live no longer stops a branch whose only interface-folder changes are tests or mock data; changing a component still asks for a screenshot.
-- The Notifications page now opens on the Unread tab, so a notification leaves the list once you read it and you no longer need Clear all to tidy up. The All tab still shows the read ones.
-- The Daily harness loop now also proposes up to five changes to the dashboard itself, from how you used it: new features, quality-of-life changes, removals of what you stopped using, clearer labels, visual fixes, and speed-ups. It replaces the Feature ideas routine. New features and removals always ask you first; the others can be applied on their own once five of them in a row were never undone.
-- The Weekly blameless retro is now the Daily harness loop, on weekdays at 17:00. It finds what went wrong since its last run and proposes one fix per cause, as before, but now applies some fixes itself and lands them.
-- What the Daily harness loop may apply alone depends on its track record: each kind of fix starts either asking you first or applying and telling you, climbs after five fixes nobody undid in a week, drops a step when you undo one, and stops entirely after two undone fixes in a week until you reply unfreeze.
-- On Fridays the Daily harness loop adds a digest of every fix it applied alone that week, how many were undone, and how many prompts you sent compared with the week before.
-- A routine run can now add routines of its own, which expire within 14 days, at most 3 at a time per Workspace. The Routines tab shows when each one expires.
-- Force-pushing main no longer asks you first when the agent first saves the current main to a backup ref and pushes with a lease. Deleting omp or dashboard data now goes to the Trash instead.
-- Right-click any suggested prompt or Further idea to copy its text.
-- When a reply offers both, its suggestions and its Further ideas now sit side by side: suggestions on the left, Further on the right, each under its heading. A narrow pane stacks them.
-- A reply can now end with a Further list after its suggested prompts: ideas worth doing later, shown under a small Further heading. Click one to put it in the message box; a Further prompt under an older reply starts a fork, like a suggestion there.
-- The New session dialog now has a menu in its header, beside Private, that picks the animated scene behind it. The same pick stays in Settings › Preferences.
-- You can archive a paired computer's session from here: from the Inbox, from its header, or from its sidebar row's right-click menu, which now also opens it in a split and copies its path or ID.
-- Each paired computer's sidebar folder now has a New session button that starts the session on that computer.
-- The Projects page now lists each paired computer's projects under its name; click one to see its goal and plan.
-- Marking a paired computer's finished session done in the Inbox now marks it read there too.
-- Behind the scenes: tests cover archiving a paired computer's session and reading its projects, including when it is offline or answers with something unreadable.
-- Behind the scenes: the update, landing, project memory, and checkout tests start far fewer git processes, so they finish in time on Windows.
