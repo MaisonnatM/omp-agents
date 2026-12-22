@@ -1,5 +1,15 @@
 import { describe, expect, test } from "bun:test";
-import { age, commandLabel, countdownWords, dayLabel, durationWords, listTime, modelLabel, modelOrg, providerLabel, providerOrg, sameDir, skillLabel } from "./labels";
+import { age, commandLabel, countdownWords, dayLabel, durationWords, hostLabel, listTime, modelLabel, modelOrg, providerLabel, providerOrg, sameDir, skillLabel } from "./labels";
+
+test("a session's name leaves out the skill it opened with and its attached files, unless nothing else is left", () => {
+	const named = (sessionName: string) => hostLabel({ sessionName, cwdDisplay: "~/code/website" });
+	expect(named("/skill:poteto-mode fix the login")).toBe("fix the login");
+	expect(named("/skill:poteto-mode")).toBe("/skill:poteto-mode");
+	expect(named('make a resume about <file name="/tmp/a.png"></file> please')).toBe("make a resume about please");
+	expect(named('voici le csv <file name="/tmp/a')).toBe("voici le csv");
+	expect(named('make a resume about <file name="/tmp/a.html"> <article role="a')).toBe("make a resume about");
+	expect(named('<file name="/tmp/a.png">')).toBe('<file name="/tmp/a.png">');
+});
 
 describe("model labels", () => {
 	test("a direct provider's model reads as its family and dotted version", () => {

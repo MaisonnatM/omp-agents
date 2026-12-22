@@ -63,8 +63,8 @@ export const ROW_END = "ml-auto shrink-0 text-xs tabular-nums text-muted-foregro
 export function RowLine({ dot, lead, badge, label, facts, end }: RowLineProps) {
 	return (
 		<span className="flex min-w-0 flex-1 items-baseline gap-2">
-			{/* `contents` makes the dot itself the flex item, so a running session's `sr-only` label takes no gap. */}
-			{dot && <span className="contents *:self-center">{dot}</span>}
+			{/* A working session draws no dot but keeps its place, so the titles line up. */}
+			{dot && <span className="relative flex min-w-1.5 shrink-0 items-center self-center">{dot}</span>}
 			{lead && <span className="contents *:self-center">{lead}</span>}
 			<span className="truncate text-foreground">{label}</span>
 			{facts && <span className="shrink-0 text-xs text-muted-foreground">{facts.text}</span>}

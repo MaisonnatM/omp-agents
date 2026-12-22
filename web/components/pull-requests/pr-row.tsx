@@ -21,7 +21,6 @@ import { type Action, useAction } from "../../use-action";
 import { DROP_LINE } from "../../order";
 import type { DragItem } from "../../use-drag-order";
 import { Age } from "../age";
-import { BranchLabel } from "../git";
 import { SessionChip } from "../session-chip";
 import { useDashboardStatus } from "../dashboard-context";
 import { StatusDot, statusLabel } from "../status-dot";
@@ -123,7 +122,7 @@ const MOVE_LOOK: Record<MoveId, [string, IconComponent | null]> = {
 	merged: [MUTED, null],
 };
 
-const BADGE = "flex h-5 w-16 shrink-0 items-center justify-center gap-1 rounded-[5px] px-1 text-[11px] whitespace-nowrap";
+const BADGE = "flex h-5 w-20 shrink-0 items-center justify-center gap-1 rounded-[5px] px-1 text-[11px] whitespace-nowrap";
 
 const BADGE_BUTTON = "cursor-pointer outline-none hover:ring-1 hover:ring-current/40 focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-default";
 
@@ -133,7 +132,7 @@ function BadgeFace({ move }: { move: MoveId }) {
 		<>
 			{move === "agent" && <span aria-hidden className="size-1.5 rounded-full bg-success" />}
 			{Icon && <Icon aria-hidden className="size-3 shrink-0" />}
-			{MOVES[move].label}
+			{MOVES[move].short ?? MOVES[move].label}
 		</>
 	);
 }
@@ -270,7 +269,7 @@ const fixes = (pr: PullRequestSummary, move: MoveId): boolean => {
 function NoSession() {
 	return (
 		<Tooltip content="No session opened or worked on this pull request, so its fix starts a new one">
-			<span className="italic text-muted-foreground">no session</span>
+			<span className="text-muted-foreground">No session</span>
 		</Tooltip>
 	);
 }
@@ -453,7 +452,7 @@ function SessionChips({ sessions, onOpen }: { sessions: SessionLink[]; onOpen: (
 	);
 }
 
-/** Where the row sits in its stack, with the branch it stacks on in its tooltip; a PR on a branch the list leaves out names that branch. */
+/** Where the row sits in its stack, with the branch it stacks on in its tooltip; a PR on a branch the list leaves out shows the icon alone, as its column is too narrow for a branch's name. */
 function StackInfo({ stack, base }: { stack: StackPlace | null; base: string | null }) {
 	if (!stack && !base) return null;
 	const label = stack ? `Pull request ${stack.position} of ${stack.size} in a stack, on ${base ?? "the default branch"}` : `Stacked on ${base}`;
@@ -461,7 +460,7 @@ function StackInfo({ stack, base }: { stack: StackPlace | null; base: string | n
 		<Tooltip content={label}>
 			<span role="img" aria-label={label} className="flex min-w-0 items-center gap-1 tabular-nums">
 				<IconLayersTwo className="size-3 shrink-0" />
-				{stack ? `${stack.position}/${stack.size}` : base && <BranchLabel name={base} className="max-w-24 font-mono" />}
+				{stack && `${stack.position}/${stack.size}`}
 			</span>
 		</Tooltip>
 	);
@@ -615,7 +614,7 @@ function TitleLink({ pr, targeted, className }: { pr: PullRequestSummary; target
  * labels, stack, and size columns drop out when the page is too narrow for them; on a phone the title takes a line of its own above the rest.
  */
 const TABLE_COLUMNS =
-	"grid grid-cols-[4rem_minmax(0,1fr)_1.25rem_4.5rem_2rem_1.75rem] items-center gap-x-3 @3xl/pull-requests:grid-cols-[4rem_minmax(0,1fr)_10rem_7rem_3.5rem_1.25rem_4.5rem_6rem_2rem_1.75rem] max-phone:grid-cols-[4rem_1.25rem_4.5rem_minmax(0,1fr)_1.75rem] max-phone:gap-y-1.5";
+	"grid grid-cols-[5rem_minmax(0,1fr)_1.25rem_4.5rem_2rem_1.75rem] items-center gap-x-3 @3xl/pull-requests:grid-cols-[5rem_minmax(0,1fr)_10rem_6rem_3.5rem_1.25rem_4.5rem_6rem_2rem_1.75rem] max-phone:grid-cols-[5rem_1.25rem_4.5rem_minmax(0,1fr)_1.75rem] max-phone:gap-y-1.5";
 
 const WIDE = "hidden @3xl/pull-requests:flex";
 

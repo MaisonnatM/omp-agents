@@ -92,7 +92,8 @@ export function SessionCardButton({ host, control, facts, badge, end, className,
 				onClick={event => open(view, modeOf(event))}
 				className={cn("group flex w-full min-w-0 flex-col rounded-lg border border-border bg-card text-left text-sm transition-colors hover:bg-hover/50", className)}
 			>
-				<RowLine dot={<HostStatus host={host} status={status} />} label={label} facts={facts} badge={badge} end={end} />
+				{/* A working session has no dot, and a card, unlike a list's row, has no titles beside it to line up with. */}
+				<RowLine dot={status === "working" ? undefined : <HostStatus host={host} status={status} />} label={label} facts={facts} badge={badge} end={end} />
 				{children}
 			</button>
 		</RowTooltip>

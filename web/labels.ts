@@ -202,9 +202,13 @@ export const PRIVATE_NOTE = "Private: deleted with everything it wrote when it e
 /** What a private session's **End** reads once armed, since its second click deletes the session. */
 export const CONFIRM_PRIVATE_END = "Confirm end and delete?";
 
-export const hostLabel = (host: Pick<RosterHost, "sessionName" | "cwdDisplay">): string => host.sessionName ?? folderName(host.cwdDisplay) ?? host.cwdDisplay;
+/** A session's name without what hides the words that tell sessions apart: the `/skill:<name>` its first message opened with, and the files it attached, whose text follows their tag. */
+const plainName = (name: string): string => name.replace(/^\/skill:\S+\s+(?=\S)/, "").replace(/\s*<file\b[\s\S]*?(?:<\/file>|$)/g, "").trim() || name;
 
-export const pastLabel = (session: PastSession): string => session.title ?? folderName(session.cwdDisplay) ?? "Untitled session";
+export const hostLabel = (host: Pick<RosterHost, "sessionName" | "cwdDisplay">): string =>
+	host.sessionName ? plainName(host.sessionName) : (folderName(host.cwdDisplay) ?? host.cwdDisplay);
+
+export const pastLabel = (session: PastSession): string => (session.title ? plainName(session.title) : (folderName(session.cwdDisplay) ?? "Untitled session"));
 
 /** The live and past sessions, which name a session and tell whether it still runs. */
 export interface KnownSessions {

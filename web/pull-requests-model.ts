@@ -18,6 +18,8 @@ export type MoveGroup = "Open" | "Your move" | "Agent on it" | "Approved" | "Wai
 interface Move {
 	/** The verb on the row's badge. */
 	label: string;
+	/** What the row's badge says instead, where `label` is too long for its fixed width. */
+	short?: string;
 	group: MoveGroup;
 	/** The quick actions that hand this move to an agent, in preference order: the first that applies makes it. */
 	actions: PullRequestActionId[];
@@ -29,7 +31,7 @@ export const MOVES: Record<MoveId, Move> = {
 	merge: { label: "Merge", group: "Your move", actions: [] },
 	"fix-ci": { label: "Fix CI", group: "Your move", actions: ["fix-ci"] },
 	// Conflicts rank before failing checks, so a pull request with both shows its merge conflict; one session fixes both.
-	rebase: { label: "Merge conflict", group: "Your move", actions: ["fix-ci-and-conflicts", "resolve-conflicts"] },
+	rebase: { label: "Merge conflict", short: "Conflict", group: "Your move", actions: ["fix-ci-and-conflicts", "resolve-conflicts"] },
 	reply: { label: "Reply", group: "Your move", actions: ["address-comments"] },
 	answer: { label: "Answer", group: "Agent on it", actions: [] },
 	agent: { label: "Working", group: "Agent on it", actions: [] },

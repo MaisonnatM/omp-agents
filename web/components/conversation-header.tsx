@@ -65,7 +65,7 @@ export function ConversationHeader({ view, subject, onEnd, actions, titleAction 
 				{shown?.sessionName && (
 					<>
 						<button type="button" className={`${PARENT_CRUMB} min-w-0 cursor-pointer truncate hover:text-foreground hover:underline`} onClick={() => open({ ...view, agentId: null }, "replace")}>
-							{shown.sessionName}
+							{hostLabel(shown)}
 						</button>
 						<span aria-hidden className={`${CRUMB_SEPARATOR} shrink-0`}>
 							/

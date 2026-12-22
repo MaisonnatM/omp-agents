@@ -4,6 +4,13 @@ Each update to omp-agents adds a few lines here, newest first, in everyday words
 The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-12-22
+- The Board's cards now show what each session is asking you, its last reply, or what it is doing, so you can decide without opening it. Empty columns take less room, and on a phone the columns stack.
+- Notices now show one at a time, in the empty middle of the window's top bar, instead of piling up over the page.
+- In the Inbox, each row's age sits beside its title and the reason comes first; the button that takes an item out of the Inbox now reads Done.
+- On Pull requests, a merge conflict no longer spills out of its badge, cut-off branch names are gone, and the header says only when the list was updated.
+- A session named after a skill or an attached file now shows only the words you wrote, and session titles line up in the sidebar.
+- In a conversation, long lines of plain text in a code block now wrap instead of being cut off.
+- The usage figures at the top now say how much is left, and fit on a phone.
 - Behind the scenes: dictation is ready for the next omp version, which also reports how loud the microphone is; those reports will no longer be mistaken for the end of your recording.
 - Behind the scenes: agents are reminded again to wait for a shared slot before a build or a test suite; the reminder had moved to a guide they did not open, so parallel sessions could overload the computer.
 - Behind the scenes: an agent that ends its reply without a valid check of the code it changed can now be sent back to run that exact check, at most three times, without committing or publishing anything you did not ask for. This is switched off until a trial shows it never calls failing work verified.

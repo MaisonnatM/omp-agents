@@ -29,7 +29,7 @@ export function UsageList({ usage, plans }: { usage: DashboardState["usage"]; pl
 	);
 }
 
-/** A header button: an icon and a figure in its tone, named in full by its tooltip, which opens `children` in a popover. */
+/** A header button: an icon and a figure in its tone, a dash without one, named in full by its tooltip, which opens `children` in a popover. */
 function UsageButton({ icon, value, tone, label, children }: { icon: IconComponent; value: string | null; tone: Tone; label: string; children: ReactNode }) {
 	const [open, setOpen] = useState(false);
 	return (
@@ -37,8 +37,8 @@ function UsageButton({ icon, value, tone, label, children }: { icon: IconCompone
 			<Tooltip content={label} side="bottom" forceOpen={open ? false : undefined}>
 				<PopoverTrigger
 					render={
-						<Button variant="ghost" size="compact" leadingIcon={icon} aria-label={label} active={open} className="tabular-nums">
-							<span className={cn("font-medium", TONE_CLASS[tone].text)}>{value ?? "—"}</span>
+						<Button variant="ghost" size="compact" leadingIcon={icon} aria-label={label} active={open} className="tabular-nums max-phone:px-1">
+							{value === null ? <span className="text-muted-foreground">—</span> : <span className={cn("font-medium", TONE_CLASS[tone].text)}>{value}</span>}
 						</Button>
 					}
 				/>
@@ -93,7 +93,7 @@ export function UsageMenu({ usage }: { usage: DashboardState["usage"] }) {
 				const tightest = gauges.filter(gauge => gauge.left !== null).sort((a, b) => (a.left ?? 1) - (b.left ?? 1))[0] ?? gauges[0];
 				const shown = routed === -1 ? tightest : gauges[routed];
 				return (
-					<UsageButton key={provider} icon={orgIcon(providerOrg(provider))} value={shown.value === null ? null : `${shown.value} left`} tone={shown.tone} label={`${provider} usage: ${shown.label}`}>
+					<UsageButton key={provider} icon={orgIcon(providerOrg(provider))} value={shown.value?.endsWith("%") ? `${shown.value} left` : shown.value} tone={shown.tone} label={`${provider} usage: ${shown.label}`}>
 						<UsageList usage={usage} plans={group} />
 					</UsageButton>
 				);

@@ -1,6 +1,7 @@
 /** The Board page's columns: every running session, grouped by what its dot says of it. */
 import type { RosterHost } from "../src/shared/sessions";
 import { type RowStatus, rowStatusOf } from "./attention";
+import { plainLine } from "./plain-line";
 
 type ColumnKey = "asks" | "review" | "working" | "waiting" | "idle";
 
@@ -39,6 +40,12 @@ function sinceOf(host: RosterHost, status: RowStatus): number {
 	if (status === "unread" && host.unread) return host.unread.at;
 	if (status === "working") return host.turnStartedAt ?? host.startedAt;
 	return host.startedAt;
+}
+
+/** What a card says under its name: the question a session asks, what a working one does, else the first line of its last reply; `null` when it has none. */
+export function cardText(host: RosterHost, status: RowStatus): string | null {
+	const text = status === "needs-input" ? host.requests[0]?.title : status === "working" ? host.activity : (host.unread?.reply ?? host.lastTurn?.reply);
+	return text ? plainLine(text) || null : null;
 }
 
 /** Every column of the Board, in order, an empty one included, each holding its sessions from `hosts`, the earliest `since` first. */

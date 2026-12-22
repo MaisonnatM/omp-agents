@@ -1,12 +1,12 @@
-/** The page's toasts: the `toasts` queue that shows one from anywhere, `loadingToast` for work that takes a while, `offerUndo` after a delete or a move, and `Toaster`, which stacks them top center. */
+/** The page's toasts: the `toasts` queue that shows one from anywhere, `loadingToast` for work that takes a while, `offerUndo` after a delete or a move, and `Toaster`, which shows the newest top center. */
 import { IconCrossMedium } from "central-icons";
 import { createToaster, Toast, ToastAction, ToastClose, type ToastData as QueuedToast, ToastDescription, ToastRegion, ToastTitle } from "@ui-sdk/react/toast";
 import { type CSSProperties, type ReactNode, useCallback, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { Button } from "@/components/ui/button";
 import { useRegionHeight } from "@/hooks/use-region-height";
+import { cn } from "@/lib/utils";
 import { useSecond } from "../use-minute";
-import { usePhoneWidth } from "../use-phone-width";
 import { Spinner } from "./spinner";
 
 /**
@@ -91,15 +91,15 @@ export function UnderToasts({ children }: { children: ReactNode }) {
 const stackRoom = (height: number | null): string => (height ? `${height + 8}px` : "0px");
 
 /**
- * Every toast of the page, stacked at the top center, each under its source when it has one; on a phone, where a
- * second toast would bury the page, only the newest, clear of the header, and the next one waits under it. Every toast
+ * The page's newest toast at the top center, after its source when it has one; a second toast would bury the page, so
+ * the next one waits under it. It sits in the window's top row, whose middle is empty, so it covers neither the page's
+ * title nor its content; on a phone, whose top row is full, it sits below the page's header. Every toast
  * gets a round close button on its corner, shown on hover or focus, and always on a touch screen. What
  * {@link UnderToasts} draws sits in the bottom-right corner; on a phone it sits below the toast, measuring it. While a
  * modal dialog is open the toasts hide, since UI SDK keeps them above every popup and they would cover its top. While
  * the Browser's Studio is open they sit over its stage, below its header and the stage's own bar of buttons.
  */
 export function Toaster() {
-	const phone = usePhoneWidth();
 	const [regionRef, regionHeight] = useRegionHeight();
 	const placeCorner = useCallback((element: HTMLElement | null) => setCorner(element), []);
 	return (
@@ -109,15 +109,15 @@ export function Toaster() {
 				toaster={toasts}
 				side="top"
 				align="center"
-				maxVisible={phone ? 1 : undefined}
-				className="top-[max(calc(var(--page-header-height)+0.5rem),calc(env(safe-area-inset-top)+0.75rem))] left-1/2 w-96 max-w-[calc(100vw-2rem)] -translate-x-1/2 *:flex *:flex-col *:gap-2 max-phone:top-[max(calc(var(--page-header-height)+0.5rem),calc(env(safe-area-inset-top)+2.75rem))] max-phone:max-w-[calc(100vw-1rem)] [body:has([data-studio])_&]:top-[calc(var(--title-bar-height)+5.75rem)] [body:has([role=dialog][aria-modal=true])_&]:invisible"
+				maxVisible={1}
+				className="top-[calc(env(safe-area-inset-top)+0.125rem)] left-1/2 w-104 max-w-[calc(100vw-2rem)] -translate-x-1/2 *:flex *:flex-col *:gap-2 max-phone:top-[calc(env(safe-area-inset-top)+var(--window-header-height)+var(--page-header-height)+0.5rem)] max-phone:max-w-[calc(100vw-1rem)] [body:has([data-studio])_&]:top-[calc(var(--title-bar-height)+5.75rem)] [body:has([role=dialog][aria-modal=true])_&]:invisible"
 			>
 				{toast => <ToastCard toast={toast} />}
 			</ToastRegion>
 			<div
 				ref={placeCorner}
 				style={{ "--over-corner": stackRoom(regionHeight) } as CSSProperties}
-				className="pointer-events-none fixed right-4 bottom-10 z-50 flex w-96 max-w-[calc(100vw-2rem)] flex-col items-end gap-2 *:pointer-events-auto max-phone:top-[calc(max(calc(var(--page-header-height)+0.5rem),calc(env(safe-area-inset-top)+2.75rem))+var(--over-corner))] max-phone:right-2 max-phone:bottom-auto max-phone:max-w-[calc(100vw-1rem)]"
+				className="pointer-events-none fixed right-4 bottom-10 z-50 flex w-96 max-w-[calc(100vw-2rem)] flex-col items-end gap-2 *:pointer-events-auto max-phone:top-[calc(env(safe-area-inset-top)+var(--window-header-height)+var(--page-header-height)+0.5rem+var(--over-corner))] max-phone:right-2 max-phone:bottom-auto max-phone:max-w-[calc(100vw-1rem)]"
 			/>
 		</>
 	);
@@ -141,24 +141,23 @@ function ToastCard({ toast }: { toast: QueuedToast<ReactNode> }) {
 	const loading = toast.type === "loading";
 	const startedAt = loading ? data?.startedAt : undefined;
 	return (
-		<Toast className="group/toast relative rounded-[10px] bg-popover text-[13px]/5 text-popover-foreground shadow-surface-6 max-phone:translate-x-[var(--toast-swipe-x,0px)] max-phone:translate-y-[var(--toast-swipe-y,0px)]">
-			<div className="flex items-start gap-2 p-3 max-phone:flex-wrap max-phone:gap-y-1">
-				<div className="flex min-w-0 flex-1 flex-col max-phone:basis-full">
-					{data?.source && <div className="mb-0.5 flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">{data.source}</div>}
+		<Toast className="group/toast relative rounded-[10px] [-webkit-app-region:no-drag] bg-popover text-[13px]/5 text-popover-foreground shadow-surface-6 max-phone:translate-x-[var(--toast-swipe-x,0px)] max-phone:translate-y-[var(--toast-swipe-y,0px)]">
+			<div className="flex min-h-9 items-center gap-2 px-3 py-1">
+				<div className="flex min-w-0 flex-1 flex-col">
 					<div className="flex min-w-0 items-center gap-2">
 						{loading && <Spinner className="size-4 text-muted-foreground" />}
+						{data?.source && <div className="flex max-w-32 shrink-0 items-center gap-1.5 truncate text-xs text-muted-foreground">{data.source}</div>}
 						<ToastTitle className="min-w-0 flex-1 truncate font-medium" />
 						{startedAt !== undefined && <Elapsed since={startedAt} />}
 					</div>
-					<ToastDescription className="text-muted-foreground" />
+					{/* A notice's page shows it whole; any other toast is the only place its text shows. */}
+					<ToastDescription className={cn("text-xs/4 text-muted-foreground", data?.source && "truncate")} />
 				</div>
-				<div className="contents max-phone:ms-auto max-phone:flex max-phone:gap-2">
-					<ToastAction disabled={data?.actionDisabled} render={<Button variant="secondary" size="compact" className="self-center" />} />
-				</div>
+				<ToastAction disabled={data?.actionDisabled} render={<Button variant="secondary" size="compact" className="shrink-0" />} />
 			</div>
 			<ToastClose
 				aria-label="Dismiss"
-				className="absolute -top-[7px] -left-[7px] flex size-6 scale-85 cursor-pointer items-center justify-center rounded-full bg-popover text-muted-foreground opacity-0 shadow-surface-2 transition-[opacity,scale] duration-150 ease-out outline-ring group-hover/toast:scale-100 group-hover/toast:opacity-100 group-focus-within/toast:scale-100 group-focus-within/toast:opacity-100 hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 motion-reduce:transition-none pointer-coarse:-top-2 pointer-coarse:-left-2 pointer-coarse:size-8 pointer-coarse:scale-100 pointer-coarse:opacity-100"
+				className="absolute -top-0.5 -left-[7px] flex size-6 scale-85 cursor-pointer items-center justify-center rounded-full bg-popover text-muted-foreground opacity-0 shadow-surface-2 transition-[opacity,scale] duration-150 ease-out outline-ring group-hover/toast:scale-100 group-hover/toast:opacity-100 group-focus-within/toast:scale-100 group-focus-within/toast:opacity-100 hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 motion-reduce:transition-none pointer-coarse:-top-0.5 pointer-coarse:-left-2 pointer-coarse:size-8 pointer-coarse:scale-100 pointer-coarse:opacity-100"
 			>
 				<IconCrossMedium aria-hidden className="size-3.5" />
 			</ToastClose>
