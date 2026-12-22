@@ -1,9 +1,11 @@
 // Relaunches the agent when a reply ends without a valid proof of the code it changed: the check asked for did not run, failed, or passed
 // before the files last changed. It stops after the same failure twice or three runs, counted here and never by the model.
 // Beside a user's message it tells the agent of a pass their report disputes, or that the files have outdated, before a reply rests on it.
+// A relaunch never lets the agent write over a file that changed outside the session between two turns; a failure there goes to the user.
 // /ship and `land` ask for their own proof, so it leaves them alone, as it does subagents, reviews, and questions to the user.
 // omp's `session_stop` is the one event whose answer continues a turn; `continue` keeps omp's own cap of eight continuations, which `decision: "block"` skips.
 // OMP_RECHECK turns it on, for the checkouts it lists, separated like PATH; unset or empty, it does nothing.
+// It leaves `recheck-state` entries in the session file, which the model never sees: that it is on, and each time it gives up.
 import { realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { delimiter } from "node:path";
@@ -11,6 +13,8 @@ import type { ExtensionAPI, ExtensionContext } from "@oh-my-pi/pi-coding-agent";
 import type { Outcome, Trace } from "./recheck/runs";
 import { Watch } from "./recheck/watch";
 import { STATE_ENTRY } from "./ship/stages";
+
+const ENTRY = "recheck-state";
 
 type Content = string | readonly { type: string; text?: string }[] | undefined;
 const textOf = (content: Content) => (typeof content === "string" ? content : (content ?? []).flatMap(block => (block.type === "text" ? [block.text ?? ""] : [])).join("\n"));
@@ -64,6 +68,7 @@ export default function recheck(pi: ExtensionAPI) {
 
 	pi.on("before_agent_start", (event, ctx) =>
 		inOrder(ctx, async () => {
+			if (!ctx.sessionManager.getBranch().some(entry => entry.type === "custom" && entry.customType === ENTRY)) pi.appendEntry(ENTRY, { kind: "on", scope });
 			const content = await watch.beside(event.prompt, shipping(ctx));
 			return content === undefined ? undefined : { message: { customType: "recheck", content, display: false } };
 		}),
@@ -108,13 +113,21 @@ export default function recheck(pi: ExtensionAPI) {
 		}),
 	);
 
-	pi.on("agent_end", (_event, ctx) => inOrder(ctx, async () => watch.rest()));
+	pi.on("agent_end", (event, ctx) =>
+		inOrder(ctx, async () => {
+			// A relaunch goes on with the same turn; a wait for background work leaves the files to anyone.
+			if (!event.willContinue || event.awaitingAsyncWork) await watch.rest(event.awaitingAsyncWork === true);
+		}),
+	);
 
 	pi.on("session_stop", (_event, ctx) =>
 		inOrder(ctx, async () => {
 			if (reply.stopReason === "error" || reply.stopReason === "aborted") return undefined;
 			const { relaunch, gaveUp } = await watch.end(reply.text, shipping(ctx));
-			if (gaveUp && ctx.hasUI) ctx.ui.notify(`This change is not verified: ${gaveUp}.`, "warning");
+			if (gaveUp) {
+				pi.appendEntry(ENTRY, { kind: "gave-up", reason: gaveUp });
+				if (ctx.hasUI) ctx.ui.notify(`This change is not verified: ${gaveUp}.`, "warning");
+			}
 			return relaunch === undefined ? undefined : { continue: true, additionalContext: relaunch };
 		}),
 	);

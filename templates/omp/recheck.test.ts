@@ -1,101 +1,9 @@
 import { afterAll, describe, expect, test } from "bun:test";
-import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { CHECK, checkout, failure, git, ONE_CHECK, removeCheckouts, session } from "./recheck-harness";
 
-const dirs: string[] = [];
-afterAll(() => {
-	for (const dir of dirs) rmSync(dir, { recursive: true, force: true });
-});
-
-const git = (dir: string, ...args: string[]) => execFileSync("git", ["-C", dir, "-c", "user.name=t", "-c", "user.email=t@t", ...args], { stdio: "pipe", encoding: "utf8" });
-
-const ONE_CHECK = { "check:price": "bun ../judge/price.ts" };
-
-/** A checkout whose `price.ts` a script outside it judges, as an approved acceptance test does. */
-function checkout(scripts: Record<string, string> = ONE_CHECK, files: Record<string, string> = {}): string {
-	const parent = realpathSync(mkdtempSync(join(tmpdir(), "recheck-")));
-	dirs.push(parent);
-	const dir = join(parent, "shop");
-	const all = { "package.json": JSON.stringify({ scripts }), "src/price.ts": "export const price = 1;\n", "src/price.test.ts": "// approved\n", "README.md": "# Shop\n", "../judge/price.ts": "// judge\n", ...files };
-	for (const [path, content] of Object.entries(all)) {
-		mkdirSync(dirname(join(dir, path)), { recursive: true });
-		writeFileSync(join(dir, path), content);
-	}
-	git(dir, "init", "-q");
-	git(dir, "add", ".");
-	git(dir, "commit", "-qm", "base");
-	return dir;
-}
-
-/** What a handler answers omp, whichever event it handles. */
-interface Answer { reason?: string; message?: { content: string }; content?: { text: string }[]; continue?: boolean; additionalContext?: string }
-type Handler = (event: object, ctx: object) => Promise<Answer | undefined> | undefined;
-interface Ran { exit?: number; text?: string; trace?: object; job?: string }
-
-/** A session in `cwd` with the extension loaded, driven by the events omp sends; `setting` is OMP_RECHECK, the checkout itself by default. */
-async function session(cwd: string, { setting = cwd, kind = "main" }: { setting?: string; kind?: string } = {}) {
-	// The extension imports omp's own package, which does not resolve in this repository's typecheck.
-	const extension = (await import(join(import.meta.dir, "agent/extensions/recheck.ts"))).default;
-	const handlers = new Map<string, Handler>();
-	const before = process.env.OMP_RECHECK;
-	process.env.OMP_RECHECK = setting;
-	try {
-		extension({ on: (name: string, handler: Handler) => handlers.set(name, handler) });
-	} finally {
-		if (before === undefined) delete process.env.OMP_RECHECK;
-		else process.env.OMP_RECHECK = before;
-	}
-	const entries: object[] = [];
-	const notices: string[] = [];
-	const ctx = { cwd, hasUI: true, agent: { kind }, ui: { notify: (text: string) => notices.push(text) }, sessionManager: { getBranch: () => entries } };
-	const emit = async (name: string, event: object) => handlers.get(name)?.(event, ctx);
-	let calls = 0;
-	const call = async (toolName: string, input: object): Promise<{ id: string; reason?: string }> => {
-		const id = `call-${++calls}`;
-		return { id, reason: (await emit("tool_call", { toolCallId: id, toolName, input }))?.reason };
-	};
-	/** What the agent is told beside `prompt`, the user's words or the relaunch that omp hands back as one. */
-	const beside = async (prompt: string): Promise<string | undefined> => (await emit("before_agent_start", { reason: "prompt", prompt }))?.message?.content;
-	return {
-		listens: handlers.size > 0,
-		notices,
-		entries,
-		call,
-		beside,
-		/** Sends the user's `text`, and returns what the agent is told beside it. */
-		say: async (text: string): Promise<string | undefined> => {
-			const told = await beside(text);
-			await emit("message_end", { message: { role: "user", content: text } });
-			return told;
-		},
-		write: (path: string, content: string) => writeFileSync(join(cwd, path), content),
-		/** Runs `command`, whose output and exit code the test chooses; returns why it was refused, or what was added to its result. */
-		bash: async (command: string, { exit = 0, text = "", trace, job }: Ran = {}, during?: () => void): Promise<{ reason?: string; note?: string }> => {
-			const { id, reason } = await call("bash", { command });
-			if (reason) return { reason };
-			during?.();
-			const details = { ...(exit ? { exitCode: exit } : {}), trace, ...(job ? { async: { state: "running", jobId: job, type: "bash" } } : {}) };
-			const answer = await emit("tool_result", { toolCallId: id, toolName: "bash", input: { command }, isError: exit !== 0, details, content: [{ type: "text", text }] });
-			return { note: answer?.content?.at(-1)?.text };
-		},
-		settle: (job: string, status: string, text: string) => emit("message_end", { message: { role: "custom", customType: "async-result", content: text, details: { jobs: [{ jobId: job, type: "bash", status }] } } }),
-		/** Ends the reply, and returns the relaunch it gets, if any, which must start its turn with nothing beside it. */
-		end: async (reply = "Done.", stopReason = "stop"): Promise<string | undefined> => {
-			await emit("message_end", { message: { role: "assistant", content: [{ type: "text", text: reply }], stopReason } });
-			const answer = await emit("session_stop", {});
-			if (!answer) return undefined;
-			expect(Object.keys(answer).sort()).toEqual(["additionalContext", "continue"]);
-			expect(await beside(answer.additionalContext!)).toBeUndefined();
-			return answer.additionalContext;
-		},
-	};
-}
-
-const CHECK = "bun run check:price";
-const failure = (what: string) => ({ exit: 1, text: `AssertionError: ${what}\n[took 1.${what.length}s]` });
+afterAll(removeCheckouts);
 
 describe("a reply that ends with a valid proof", () => {
 	test("gets no relaunch after a pass on the final files", async () => {
@@ -110,12 +18,44 @@ describe("a reply that ends with a valid proof", () => {
 	test.each([
 		["its own exit code printed", `${CHECK}; echo "code=$?"`, { text: "ok\ncode=0" }],
 		["a queue wrapper in front", `python3 ~/.omp/agent/scripts/heavy.py ${CHECK}`, {}],
+		["a queue wrapper around a shell's script", `python3 ~/.omp/agent/scripts/heavy.py sh -c '${CHECK}'`, {}],
+		["a queue wrapper around a script that moves and sets a variable", `timeout 300 python3 ~/.omp/agent/scripts/heavy.py bash -lc "cd . && CI=1 ${CHECK} 2>&1"`, {}],
+		["a queue wrapper that takes the script alone", `python3 ~/.omp/agent/scripts/heavy.py '${CHECK} 2>&1' 2>&1`, {}],
+		["a shell's script", `sh -c '${CHECK}'`, {}],
+		["its own exit code printed in a script whose output is cut", `python3 ~/.omp/agent/scripts/heavy.py sh -c '${CHECK}; echo "code=$?"' | tail -5`, { text: "ok\ncode=0" }],
 		["its exit code traced behind another command", `${CHECK}; ls missing`, { exit: 2, trace: { script: `${CHECK}; ls missing`, units: [{ at: 0, nodes: [{ k: "simple", lo: 0, hi: CHECK.length, state: "ok", runs: 1, st: 0 }] }] } }],
 	])("counts a pass with %s", async (_, command, ran) => {
 		const s = await session(checkout());
 		await s.say("Set the price to 2.");
 		s.write("src/price.ts", "export const price = 2;\n");
 		await s.bash(command, ran);
+		expect(await s.end()).toBeUndefined();
+	});
+
+	test.each([
+		`python3 ~/.omp/agent/scripts/heavy.py sh -c '${CHECK} | tail -5'`,
+		`python3 ~/.omp/agent/scripts/heavy.py sh -c '${CHECK}; true'`,
+		`python3 ~/.omp/agent/scripts/heavy.py '${CHECK} | tail -5'`,
+		`python3 ~/.omp/agent/scripts/heavy.py sh -c '${CHECK}' | tail -5`,
+		`python3 ~/.omp/agent/scripts/heavy.py sh -c '${CHECK}' &`,
+		`python3 ~/.omp/agent/scripts/heavy.py sh -c 'echo ${CHECK}'`,
+		`sh -c '${CHECK} || true'`,
+		`sh -c 'true || ${CHECK}'`,
+		`python3 ~/.omp/agent/scripts/heavy.py sh -c 'exit 0; ${CHECK}'`,
+	])("does not count a script that hides the check's exit code: %s", async command => {
+		const s = await session(checkout());
+		await s.say("Set the price to 2.");
+		s.write("src/price.ts", "export const price = 2;\n");
+		await s.bash(command);
+		expect(await s.end()).toContain(CHECK);
+	});
+
+	test("reads a failure in a shell's script behind the queue wrapper", async () => {
+		const s = await session(checkout());
+		await s.say("Set the price to 2.");
+		s.write("src/price.ts", "export const price = 3;\n");
+		await s.bash(`python3 ~/.omp/agent/scripts/heavy.py sh -c '${CHECK}'`, failure("price is 3"));
+		expect(await s.end()).toContain(`${CHECK}\` in`);
 		expect(await s.end()).toBeUndefined();
 	});
 
@@ -686,6 +626,46 @@ describe("during a relaunch", () => {
 		const { s } = await relaunched("Passe le prix à 2. Seul `src/price.ts` est modifiable.");
 		expect((await s.call("write", { path: "src/tax.ts", content: "" })).reason).toContain("outside it");
 	});
+});
+
+describe("the trace in the session file", () => {
+	test("says once that the extension is on, and each time it gives up, also without a UI", async () => {
+		const dir = checkout({});
+		const s = await session(dir, { hasUI: false });
+		await s.say("Set the price to 2.");
+		s.write("src/price.ts", "export const price = 2;\n");
+		expect(await s.end()).toBeUndefined();
+		await s.say("Set it to 3.");
+		s.write("src/price.ts", "export const price = 3;\n");
+		expect(await s.end()).toBeUndefined();
+		const gaveUp = { kind: "gave-up", reason: expect.stringContaining("no check is known") };
+		expect(s.states()).toEqual([{ kind: "on", scope: [dir] }, gaveUp, gaveUp]);
+		expect(s.notices).toEqual([]);
+	});
+
+	test("is left by no subagent", async () => {
+		const s = await session(checkout(), { kind: "sub" });
+		await s.say("Set the price to 2.");
+		expect(s.states()).toEqual([]);
+	});
+});
+
+test.each([`'${CHECK} && git push'`, `'git push; ${CHECK}'`, `sh -c '${CHECK} && git push'`].map(line => `python3 ~/.omp/agent/scripts/heavy.py ${line}`))("a relaunch allows no push beside the check in the queue's script: %s", async command => {
+	const s = await session(checkout());
+	await s.say("Set the price to 2.");
+	s.write("src/price.ts", "export const price = 2;\n");
+	expect(await s.end()).toBeDefined();
+	expect((await s.call("bash", { command })).reason).toContain("the user did not ask for a push");
+});
+
+test("a relaunch lets the check go through the queue wrapper", async () => {
+	const s = await session(checkout());
+	await s.say("Set the price to 2.");
+	s.write("src/price.ts", "export const price = 2;\n");
+	expect(await s.end()).toContain("behind a queue such as `heavy.py`");
+	expect((await s.bash(`python3 ~/.omp/agent/scripts/heavy.py ${CHECK}`)).reason).toBeUndefined();
+	expect(await s.end()).toBeUndefined();
+	expect(s.notices).toEqual([]);
 });
 
 describe("the setting", () => {
