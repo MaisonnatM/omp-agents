@@ -4,7 +4,7 @@ Each update to omp-agents adds a few lines here, newest first, in everyday words
 The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-12-22
-- Fixed: the pictures that a session on another computer shows you, in a question or in its messages, now appear; they were looked for on this computer and left out without a word.
+- Fixed: the pictures that a session on another computer shows you, in a question, in its messages, or in the Review tab, now appear; they were looked for on this computer and left out without a word.
 - You can now read in a conversation what an agent asked you and what you answered: a card shows each question with your answer under it, or says that you closed the form or sent a message instead, where a line of raw code used to show. Click a question to see its details and the options you left.
 - Behind the scenes: when tests fail on a busy computer and their files are run again one by one, a test that is skipped the second time no longer counts as passed, so the failure stays.
 - Fixed: a session could refuse to resume because another running session had only been sent a message naming its pull request; now only a session that works on that pull request, or was started for it, holds it.

@@ -54,10 +54,12 @@ export interface SessionWork {
 	linearIssues: string[];
 	/** The screen changes the view's latest `before-after` list names, which the **Review** tab compares; empty leaves it out. */
 	changes: BeforeAfter[];
+	/** The id of the paired machine that runs the session and holds its screenshots; absent for this computer. */
+	machine: string | undefined;
 }
 
 /** The **PRs** tab, the **Browser** tab for a live session in the desktop app, the **Artifacts** tab once the session saved any, the **Review** tab once a reply listed screen changes, and the **Linear** tab. */
-export function sessionWorkTabs({ scope, working, pullRequests, hosts, live, view, sessionId, artifacts, linearIssues, changes }: SessionWork): DetailsTab<"diffs" | "pull-requests" | "browser" | "artifacts" | "review" | "linear">[] {
+export function sessionWorkTabs({ scope, working, pullRequests, hosts, live, view, sessionId, artifacts, linearIssues, changes, machine }: SessionWork): DetailsTab<"diffs" | "pull-requests" | "browser" | "artifacts" | "review" | "linear">[] {
 	return [
 		...(sessionId !== null
 			? [
@@ -122,7 +124,7 @@ export function sessionWorkTabs({ scope, working, pullRequests, hosts, live, vie
 						shortcut: "detailsReview",
 						count: changes.length,
 						scrollsItself: true,
-						content: <ReviewPanel scope={scope} changes={changes} live={live} />,
+						content: <ReviewPanel scope={scope} changes={changes} live={live} machine={machine} />,
 					} as const,
 				]
 			: []),
@@ -269,7 +271,8 @@ export function useSessionWork({ view, sessionId, working, hosts, row }: Pick<Se
 	const pullRequests = useMemo(() => row?.pullRequests ?? [], [row?.pullRequests]);
 	const pullRequestKeys = useMemo(() => pullRequests.map(pullRequestKey), [pullRequests]);
 	useOpenTabOnNew(openers.submitted, openers.storageKey, scope, pullRequestKeys, "pull-requests");
-	return { scope, working, pullRequests, hosts, live: view.kind === "live" ? view : null, view, sessionId, artifacts, linearIssues, changes };
+	const machine = row && "machine" in row ? row.machine?.id : undefined;
+	return { scope, working, pullRequests, hosts, live: view.kind === "live" ? view : null, view, sessionId, artifacts, linearIssues, changes, machine };
 }
 
 /** The right sidebar's content for the focused view: its **Overview**, the subagent picked there, its session's pull requests, its running app, its artifacts when it has any, the screen changes to review, and its Linear issue. */

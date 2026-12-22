@@ -2,7 +2,6 @@
 import { IconChevronDownSmall, IconCrossMedium } from "central-icons";
 import { type KeyboardEvent, type MouseEvent, useId, useRef, useState } from "react";
 import type { LiveView } from "../../src/shared/sessions";
-import { mediaUrl } from "../../src/shared/transcript";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger, MenuRadioGroup, MenuRadioItem } from "@/components/ui/menu";
 import { Tooltip } from "@/components/ui/tooltip";
@@ -10,6 +9,7 @@ import { activityControl } from "../activity";
 import { mediaSrc } from "../api";
 import { type BeforeAfter, changeKey, type Draft, descriptionOf, EMPTY_DRAFT, type Pin, revertPrompt, tweakPrompt } from "../before-after";
 import { appendToComposer, liveDraftKey } from "../composer-drafts";
+import { mediaFileUrl } from "../file-paths";
 import { chordLabel } from "../shortcuts";
 import { FIELD, TEXT_AREA } from "./form-field";
 import { toasts } from "./toaster";
@@ -38,8 +38,11 @@ function useDraft(key: string): [Draft, (update: (draft: Draft) => Draft) => voi
 	return [draft, update];
 }
 
+/** The address of the screenshot at the absolute `path`, on the paired machine `machine` when one runs the session. */
+const screenshotSrc = (path: string, machine: string | undefined): string => mediaSrc(mediaFileUrl({ path, lookup: null, machine }));
+
 /** The after screenshot with the before one over its left part, up to a line you drag; with `onPin`, a click right of the line or **Add pin** pins a spot. */
-function Wipe({ change, pins, onPin }: { change: BeforeAfter; pins: readonly Pin[]; onPin: ((spot: Spot) => void) | null }) {
+function Wipe({ change, machine, pins, onPin }: { change: BeforeAfter; machine: string | undefined; pins: readonly Pin[]; onPin: ((spot: Spot) => void) | null }) {
 	const [split, setSplit] = useState(50);
 	const [missing, setMissing] = useState<{ before: boolean; after: boolean }>({ before: false, after: false });
 	const frame = useRef<HTMLDivElement>(null);
@@ -71,14 +74,14 @@ function Wipe({ change, pins, onPin }: { change: BeforeAfter; pins: readonly Pin
 				}}
 			>
 				<img
-					src={mediaSrc(mediaUrl(change.after))}
+					src={screenshotSrc(change.after, machine)}
 					alt={`After: ${change.title}`}
 					draggable={false}
 					onError={() => setMissing(prev => ({ ...prev, after: true }))}
 					className="block w-full"
 				/>
 				<img
-					src={mediaSrc(mediaUrl(change.before))}
+					src={screenshotSrc(change.before, machine)}
 					alt={`Before: ${change.title}`}
 					draggable={false}
 					onError={() => setMissing(prev => ({ ...prev, before: true }))}
@@ -216,11 +219,11 @@ function ChangeRequest({ change, draft, update, live }: { change: BeforeAfter; d
 }
 
 /** One change: the wipe and its description, with the quick edit when the session is live. */
-function ChangeReview({ draftKey, change, live }: { draftKey: string; change: BeforeAfter; live: LiveView | null }) {
+function ChangeReview({ draftKey, change, live, machine }: { draftKey: string; change: BeforeAfter; live: LiveView | null; machine: string | undefined }) {
 	const [draft, update] = useDraft(draftKey);
 	return (
 		<div className="flex flex-col gap-4 p-3">
-			<Wipe change={change} pins={draft.pins} onPin={live && (spot => update(prev => ({ ...prev, pins: [...prev.pins, { ...spot, id: nextPinId++, note: "" }] })))} />
+			<Wipe change={change} machine={machine} pins={draft.pins} onPin={live && (spot => update(prev => ({ ...prev, pins: [...prev.pins, { ...spot, id: nextPinId++, note: "" }] })))} />
 			{live ? (
 				<ChangeRequest change={change} draft={draft} update={update} live={live} />
 			) : (
@@ -233,8 +236,8 @@ function ChangeReview({ draftKey, change, live }: { draftKey: string; change: Be
 	);
 }
 
-/** The changes of the session's latest `before-after` list, one at a time, picked from the toolbar once there are two. */
-export function ReviewPanel({ scope, changes, live }: { scope: string; changes: readonly BeforeAfter[]; live: LiveView | null }) {
+/** The changes of the session's latest `before-after` list, one at a time, picked from the toolbar once there are two. `machine` is the id of the paired machine that holds the screenshots, absent for this computer. */
+export function ReviewPanel({ scope, changes, live, machine }: { scope: string; changes: readonly BeforeAfter[]; live: LiveView | null; machine?: string }) {
 	const [picked, setPicked] = useState<string | null>(null);
 	const change = changes.find(each => changeKey(each) === picked) ?? changes[0]!;
 	const key = changeKey(change);
@@ -268,7 +271,7 @@ export function ReviewPanel({ scope, changes, live }: { scope: string; changes: 
 				)}
 			</div>
 			<div className="min-h-0 flex-1 overflow-y-auto">
-				<ChangeReview key={`${scope}\n${key}`} draftKey={`${scope}\n${key}`} change={change} live={live} />
+				<ChangeReview key={`${scope}\n${key}`} draftKey={`${scope}\n${key}`} change={change} live={live} machine={machine} />
 			</div>
 		</div>
 	);
