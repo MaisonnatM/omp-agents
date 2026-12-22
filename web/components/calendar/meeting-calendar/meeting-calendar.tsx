@@ -309,7 +309,7 @@ const css = /* css */ `
   --ui-mcal-fill: var(--aui-subtle);
   --ui-mcal-ink: var(--aui-ink);
   --ui-mcal-text: color-mix(in srgb, var(--ui-mcal-ink) 72%, transparent);
-  --ui-mcal-muted: var(--aui-muted);
+  --ui-mcal-muted: var(--muted-foreground);
   --ui-mcal-line: var(--aui-border);
   --ui-mcal-half: color-mix(in srgb, var(--ui-mcal-line) 45%, transparent);
   --ui-mcal-box: var(--aui-border-strong);

@@ -1,5 +1,6 @@
 ---
-status: accepted
+status: superseded
+superseded-by: 2026-12-22-the-dashboard-darkens-affectuis-grey-text
 date: 2026-11-16
 decision-makers: Maxence Maisonnat
 governs:

@@ -156,7 +156,7 @@ export function ProjectDetail({ project, workspaces, machine }: { project: Proje
 							rows={1}
 							readOnly={readOnly}
 							placeholder="Add a goal: what the project sets out to do, and when it is done"
-							className="-mx-1.5 field-sizing-content max-w-prose resize-none rounded-md bg-transparent px-1.5 py-0.5 text-sm leading-relaxed text-muted-foreground outline-none placeholder:text-muted-foreground/60 hover:bg-accent/50 focus-visible:bg-background focus-visible:text-foreground focus-visible:ring-2 focus-visible:ring-ring read-only:hover:bg-transparent"
+							className="-mx-1.5 field-sizing-content max-w-prose resize-none rounded-md bg-transparent px-1.5 py-0.5 text-sm leading-relaxed text-muted-foreground outline-none placeholder:text-muted-foreground hover:bg-accent/50 focus-visible:bg-background focus-visible:text-foreground focus-visible:ring-2 focus-visible:ring-ring read-only:hover:bg-transparent"
 						/>
 					)}
 					<div className="-ml-1.5 flex min-w-0 items-center gap-1 text-xs text-muted-foreground">

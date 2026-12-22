@@ -376,7 +376,7 @@ function BrowserPage({ view, sessionId, page, active, pages, onReview, screen, o
 							spellCheck={false}
 							autoComplete="off"
 							onChange={event => webview.setAddress(event.target.value)}
-							className="h-7 w-full truncate rounded-md border border-transparent bg-muted/60 px-2 text-xs outline-none placeholder:text-muted-foreground/70 hover:border-border focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"
+							className="h-7 w-full truncate rounded-md border border-transparent bg-muted/60 px-2 text-xs outline-none placeholder:text-muted-foreground hover:border-border focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"
 						/>
 					</form>
 					<DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
@@ -489,7 +489,7 @@ function BrowserPage({ view, sessionId, page, active, pages, onReview, screen, o
 					<div className="flex flex-1 flex-col items-center justify-center gap-2 p-6 text-center text-sm text-muted-foreground">
 						<IconServer className="size-6 text-muted-foreground/60" />
 						<p>No dev server found for this session.</p>
-						<p className="text-xs text-muted-foreground/80">Start one, or type its address above.</p>
+						<p className="text-xs text-muted-foreground">Start one, or type its address above.</p>
 						<Button
 							{...activityControl("browser.start-server")}
 							variant="outline"

@@ -410,7 +410,7 @@ export function BrowserStudio({ view, sessionId, browser, working, onClose }: { 
 											rows={3}
 											placeholder={element ? "Make it the primary action" : "Make the header sticky"}
 											onChange={event => setAsk(event.target.value)}
-											className="w-full resize-none rounded-md border border-border bg-background px-2.5 py-2 text-sm outline-none placeholder:text-muted-foreground/70 focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"
+											className="w-full resize-none rounded-md border border-border bg-background px-2.5 py-2 text-sm outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"
 										/>
 										<Button type="submit" size="compact" leadingIcon={IconSend} disabled={!ask.trim()} className="self-end">
 											Send

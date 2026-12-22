@@ -42,7 +42,7 @@ export function StudioStyleTab({ style }: { style: StudioStyle }) {
 							if (dirty) save.run();
 						}
 					}}
-					className="min-h-0 flex-1 resize-none bg-background px-3 py-2.5 font-mono text-xs leading-5 outline-none placeholder:font-sans placeholder:text-sm placeholder:text-muted-foreground/70 focus-visible:ring-2 focus-visible:ring-ring/30 focus-visible:ring-inset"
+					className="min-h-0 flex-1 resize-none bg-background px-3 py-2.5 font-mono text-xs leading-5 outline-none placeholder:font-sans placeholder:text-sm placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring/30 focus-visible:ring-inset"
 				/>
 				<div className="flex shrink-0 items-center gap-2 border-t border-border p-3">
 					<p className="min-w-0 flex-1 truncate text-xs text-muted-foreground">Sent with every take.</p>

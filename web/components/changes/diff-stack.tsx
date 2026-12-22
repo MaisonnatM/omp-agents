@@ -154,7 +154,7 @@ export function TierHeading({ head, className }: { head: TierHead; className?: s
 	return (
 		<h3 className={cn("flex items-baseline gap-1.5 text-xs font-medium text-muted-foreground", className)}>
 			{TIER_LABELS[head.tier]}
-			<span className="tabular-nums text-muted-foreground/70">{head.size}</span>
+			<span className="tabular-nums text-muted-foreground">{head.size}</span>
 		</h3>
 	);
 }
