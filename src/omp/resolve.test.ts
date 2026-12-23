@@ -2,7 +2,8 @@ import { afterAll, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { compiledVersion, type OmpInstall, ompLaunchFor, PATCH_STAMP, PATCHED_BINARY, type PatchStamp } from "./resolve";
+import { ompCommand } from "./install";
+import { compiledVersion, type OmpInstall, ompLaunchFor, PACKAGE_NAME, PATCH_STAMP, PATCHED_BINARY, type PatchStamp } from "./resolve";
 
 const root = mkdtempSync(join(tmpdir(), "omp-agents-resolve-"));
 afterAll(() => rmSync(root, { recursive: true, force: true }));
@@ -56,6 +57,22 @@ test("a compiled omp on PATH older than the package leaves the package's own lau
 	expect(ompLaunchFor(installAt(packageDir, { path: "/bin/omp", version: "0.9.0" }), "/bun")).toEqual({ command: ["/bun", join(packageDir, "dist/cli.js")], warning: null });
 });
 
+test("a reinstall that deletes the patched binary leaves the next launch the package's bundle", () => {
+	const packageDir = packageWithBinary("1.0.0");
+	writeFileSync(join(packageDir, "package.json"), JSON.stringify({ name: PACKAGE_NAME, version: "1.0.0", bin: { omp: "dist/cli.js" } }));
+	const override = process.env.OMP_PACKAGE_DIR;
+	process.env.OMP_PACKAGE_DIR = packageDir;
+	try {
+		expect(ompCommand()).toEqual([join(packageDir, PATCHED_BINARY)]);
+		rmSync(join(packageDir, PATCHED_BINARY));
+		rmSync(join(packageDir, PATCH_STAMP));
+		expect(ompCommand()).toEqual([process.execPath, join(packageDir, "dist/cli.js")]);
+	} finally {
+		if (override === undefined) delete process.env.OMP_PACKAGE_DIR;
+		else process.env.OMP_PACKAGE_DIR = override;
+	}
+});
+
 test("a stamp that is not one throws naming it", () => {
 	const packageDir = packageWithBinary(null);
 	writeFileSync(join(packageDir, PATCH_STAMP), JSON.stringify({ version: "1.0.0" }));
@@ -70,5 +87,6 @@ test("a compiled omp's version comes from its --version line", () => {
 		return path;
 	};
 	expect(compiledVersion(program("fake-omp", "omp/2.3.4"))).toBe("2.3.4");
+	expect(compiledVersion(program("fake-omp", "omp/2.3.10"))).toBe("2.3.10");
 	expect(() => compiledVersion(program("silent-omp", "hello"))).toThrow("answered no omp version: hello");
 });

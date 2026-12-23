@@ -276,7 +276,7 @@ export async function fetchPlanUsage(): Promise<PlanUsage[]> {
 	// Only the API credits row shows the Console balance, so nothing else copies the browser's cookie databases to read it.
 	const credits = configured.then(providers => (providers.includes(API_CREDITS_PROVIDER) ? readConsoleCreditBalance().catch(() => null) : null));
 	const rawReports = await readRawUsageReports().catch(() => null);
-	const { stdout, stderr, code } = await run([...ompCommand, "usage", "--json"], { timeoutMs: TIMEOUT_MS });
+	const { stdout, stderr, code } = await run([...ompCommand(), "usage", "--json"], { timeoutMs: TIMEOUT_MS });
 	let plans: PlanUsage[];
 	try {
 		plans = parsePlanUsage(stdout, rawReports ?? []);

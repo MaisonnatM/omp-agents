@@ -3,6 +3,9 @@
 Each update to omp-agents adds a few lines here, newest first, in everyday words.
 The dashboard shows the same lines in Settings › What's new.
 
+## 2026-12-23
+- Fixed: starting or resuming a session no longer fails after omp is updated or reinstalled while the dashboard is open; the session now runs the omp that is installed at that moment.
+
 ## 2026-12-22
 - Behind the scenes: tested with omp 19.8.10, with the runtime patches ported to it.
 - Behind the scenes: on Windows, the guards that watch what agents run now recognize temporary folders, a repository named by its full path, and files changed outside the session, as they already did on a Mac.

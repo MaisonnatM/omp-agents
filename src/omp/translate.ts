@@ -15,7 +15,7 @@ const SYSTEM_PROMPT = [
 
 export async function translateToFrench(text: string): Promise<string> {
 	const argv = [
-		...ompCommand, "-p", "--no-session", "--no-tools", "--no-extensions", "--no-skills", "--no-rules", "--no-context-files", "--no-title", "--no-lsp",
+		...ompCommand(), "-p", "--no-session", "--no-tools", "--no-extensions", "--no-skills", "--no-rules", "--no-context-files", "--no-title", "--no-lsp",
 		"--model", "pi/smol", "--thinking", "off", "--system-prompt", SYSTEM_PROMPT,
 	];
 	// The reply goes through stdin: a positional argument starting with `@` would read as a file.

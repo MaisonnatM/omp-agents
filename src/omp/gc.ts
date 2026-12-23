@@ -23,7 +23,7 @@ export function parseGcAnswer(raw: unknown, phases: readonly GcPhase[], apply: b
 }
 
 async function gc(phases: readonly GcPhase[], apply: boolean): Promise<GcAnswer> {
-	const { code, stdout, stderr } = await run([...ompCommand, "gc", "--json", ...phases.map(phase => `--${phase}`), ...(apply ? ["--apply"] : [])], { cwd: homedir(), child: true });
+	const { code, stdout, stderr } = await run([...ompCommand(), "gc", "--json", ...phases.map(phase => `--${phase}`), ...(apply ? ["--apply"] : [])], { cwd: homedir(), child: true });
 	const raw = parseJson(stdout);
 	if (code !== 0 && raw === undefined) {
 		if (stderr.includes("GC already running:")) throw new CleanupBusy();

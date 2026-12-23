@@ -78,11 +78,16 @@ function findPackageDir(): { packageDir: string; compiled: string | null } {
 	throw new OmpMissing(`could not find ${PACKAGE_NAME} above ${bin}; set OMP_PACKAGE_DIR`);
 }
 
-/** The version a compiled omp prints for `--version`, as `omp/<version>`. */
+let lastCompiled: { path: string; size: number; mtimeMs: number; version: string } | null = null;
+
+/** The version a compiled omp prints for `--version`, as `omp/<version>`; asked again only once the file changes, since each launch of omp reads it. */
 export function compiledVersion(path: string): string {
+	const { size, mtimeMs } = statSync(path);
+	if (lastCompiled?.path === path && lastCompiled.size === size && lastCompiled.mtimeMs === mtimeMs) return lastCompiled.version;
 	const { stdout, stderr, exitCode } = Bun.spawnSync([path, "--version"], { stdout: "pipe", stderr: "pipe", timeout: VERSION_TIMEOUT_MS });
 	const version = stdout.toString().match(/^omp\/(\S+)$/m)?.[1];
 	if (exitCode !== 0 || !version) throw new Error(`\`${path} --version\` answered no omp version: ${(stderr.toString() || stdout.toString()).trim() || `exit ${exitCode}`}`);
+	lastCompiled = { path, size, mtimeMs, version };
 	return version;
 }
 
@@ -134,9 +139,13 @@ export function ompLaunchFor(install: OmpInstall, runtime: string = process.exec
 	return { command: [runtime, join(packageDir, script)], warning: null };
 }
 
+let lastWarning: string | null = null;
+
+/** Looks up the installed omp afresh, and logs a warning about it once rather than on each launch. */
 export function resolveOmp(): { packageDir: string; version: string; command: string[] } {
 	const install = locateOmp();
 	const { command, warning } = ompLaunchFor(install);
-	if (warning) console.warn(`omp-agents: ${warning}`);
+	if (warning && warning !== lastWarning) console.warn(`omp-agents: ${warning}`);
+	lastWarning = warning;
 	return { packageDir: install.packageDir, version: install.version, command };
 }

@@ -32,7 +32,7 @@ export function installedOmp(): string {
  * succeeds by installing its compiled binary instead, which the sessions never run.
  */
 export async function updateOmp(latest: string): Promise<string> {
-	const { stdout, stderr, code } = await run([...ompCommand, "update"], { timeoutMs: UPDATE_TIMEOUT_MS });
+	const { stdout, stderr, code } = await run([...ompCommand(), "update"], { timeoutMs: UPDATE_TIMEOUT_MS });
 	const after = installedOmp();
 	if (code === 0 && Bun.semver.order(after, latest) >= 0) return after;
 	if (code === 0) throw new Error(`omp update left ${packageDir} at ${after}; install it with \`bun install -g ${PACKAGE_NAME}@${latest}\``);

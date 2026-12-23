@@ -43,7 +43,7 @@ const tokens = createCache<string>(TOKEN_MS);
 
 const tokenOf = (credentialId: string): Promise<string> =>
 	tokens.get(credentialId, async () => {
-		const token = (await runChecked([...ompCommand, "token", credentialId], { timeoutMs: TIMEOUT_MS })).trim();
+		const token = (await runChecked([...ompCommand(), "token", credentialId], { timeoutMs: TIMEOUT_MS })).trim();
 		if (!token) throw new Error("omp token printed no token");
 		return token;
 	});
