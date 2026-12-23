@@ -8,7 +8,7 @@ import { useRead } from "../../reads";
 import { withoutWhitespaceChanges } from "../../diff-options";
 import { Tooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
-import { type LineRange, useDiffReview } from "./diff-review";
+import { type LineNote, type LineRange, useDiffReview } from "./diff-review";
 
 /** One code row's height in px, `leading-[21px]`. */
 export const ROW_HEIGHT = 21;
@@ -73,6 +73,7 @@ export function DiffView({ path, ...props }: CodeViewProps & { path: string }) {
 }
 
 const lineOn = (row: DiffRow, side: DiffSide): number | null => (side === "LEFT" ? row.old : row.new);
+const inRange = (line: number | null, { start, end }: LineRange): boolean => line !== null && line >= start && line <= end;
 
 /** What every row of one diff draws from. */
 interface Lines {
@@ -80,6 +81,7 @@ interface Lines {
 	tokens: readonly Token[][];
 	wrap: boolean;
 	range: LineRange | null;
+	notes: readonly LineNote[];
 	/** Picks a line, `extend` keeping the range's first; `null` where lines cannot be picked. */
 	pick: ((line: number, side: DiffSide, extend: boolean) => void) | null;
 }
@@ -90,9 +92,16 @@ interface Lines {
  * to it, and the page's comment slot shows under the range's last line.
  */
 function DiffLines({ path, rows, tokens }: { path: string; rows: readonly DiffRow[]; tokens: readonly Token[][] }) {
-	const { options, LineComment } = useDiffReview();
+	const { options, LineComment, notes: allNotes } = useDiffReview();
+	const notes = useMemo(() => allNotes.filter(note => note.path === path), [allNotes, path]);
 	const [opened, setOpened] = useState<ReadonlySet<number>>(new Set());
 	const [picked, setPicked] = useState<{ side: DiffSide; anchor: number; end: number } | null>(null);
+	const root = useRef<HTMLDivElement>(null);
+	const closeSlot = (): void => {
+		// The form's focus goes back to the lines it was on.
+		[...root.current!.querySelectorAll<HTMLElement>('button[aria-pressed="true"]')].at(-1)?.focus();
+		setPicked(null);
+	};
 	const items = useMemo(() => foldDiff(rows, opened), [rows, opened]);
 	const blocks = useMemo(() => new Map(changeBlocks(rows).map(block => [block.start, block])), [rows]);
 	const range = picked && { side: picked.side, start: Math.min(picked.anchor, picked.end), end: Math.max(picked.anchor, picked.end) };
@@ -101,12 +110,18 @@ function DiffLines({ path, rows, tokens }: { path: string; rows: readonly DiffRo
 		tokens,
 		wrap: options.wrap,
 		range,
+		notes,
 		pick: LineComment && ((line, side, extend) => setPicked(previous => ({ side, anchor: extend && previous?.side === side ? previous.anchor : line, end: line }))),
 	};
-	const slot = (indexes: readonly number[]) =>
-		LineComment && range && indexes.some(index => lineOn(rows[index]!, range.side) === range.end) && <LineComment path={path} range={range} onClose={() => setPicked(null)} />;
+	const endsIn = (indexes: readonly number[], { side, end }: LineRange): boolean => indexes.some(index => lineOn(rows[index]!, side) === end);
+	const slot = (indexes: readonly number[]) => (
+		<>
+			{notes.map(({ id, range: at, note }) => endsIn(indexes, at) && <Fragment key={id}>{note}</Fragment>)}
+			{LineComment && range && endsIn(indexes, range) && <LineComment path={path} range={range} code={rows.filter(row => inRange(lineOn(row, range.side), range)).map(row => row.text).join("\n")} onClose={closeSlot} />}
+		</>
+	);
 	return (
-		<div className={cn("min-w-full py-1", !options.wrap && "w-max")}>
+		<div ref={root} className={cn("min-w-full py-1", !options.wrap && "w-max")}>
 			{items.map(item => {
 				if (item.kind === "fold") {
 					const count = item.to - item.from;
@@ -147,15 +162,16 @@ function DiffLines({ path, rows, tokens }: { path: string; rows: readonly DiffRo
 
 function LineNumber({ lines, line, side, sign }: { lines: Lines; line: number | null; side: DiffSide; sign: DiffRow["sign"] }) {
 	const tone = cn(NUMBER, NUMBER_TONE[sign]);
-	const { range, pick } = lines;
+	const { range, notes, pick } = lines;
 	if (line === null || !pick) return <span className={tone}>{line}</span>;
 	return (
 		<button
 			type="button"
 			aria-label={`Select ${side === "LEFT" ? "old" : "new"} line ${line}`}
-			aria-pressed={range?.side === side && line >= range.start && line <= range.end}
+			aria-pressed={range?.side === side && inRange(line, range)}
+			data-noted={notes.some(note => note.range.side === side && inRange(line, note.range)) || undefined}
 			onClick={event => pick(line, side, event.shiftKey)}
-			className={cn(tone, "hover:bg-primary/15 focus-visible:outline-2 focus-visible:outline-ring aria-pressed:bg-primary/25")}
+			className={cn(tone, "flex items-start justify-end hover:bg-primary/15 focus-visible:outline-2 focus-visible:outline-ring data-noted:bg-warning-surface aria-pressed:bg-primary/25")}
 		>
 			{line}
 		</button>

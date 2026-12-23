@@ -8,6 +8,8 @@ import type { View } from "../../src/shared/sessions";
 import { Button } from "@/components/ui/button";
 import { QUICK_TOOLTIP_DELAY, Tooltip } from "@/components/ui/tooltip";
 import { shortPaths } from "../changes-model";
+import { liveDraftKey } from "../composer-drafts";
+import { usePinnedComments } from "../pinned-comments";
 import { useRead } from "../reads";
 import { shortcutLabels, useShortcuts } from "../shortcuts";
 import { DiffView } from "./changes/code-view";
@@ -17,11 +19,12 @@ import { FileStepHint, StatusLetter, statusLabel } from "./changes/file-tree";
 import { IntentSummary } from "./changes/intent-summary";
 import { type ChangesScope, ScopeTabs, defaultScope } from "./changes/session-changes-dialog";
 import { LineCounts, SourceLineCounts } from "./line-counts";
+import { CommentsKey, SessionLineComment, lineNotes } from "./pinned-comments";
 import { LoadNote } from "./sheet-details";
 import { SidebarOpen } from "./sidebar-panel";
 
 /** A sidebar column is narrow, so its diffs wrap long lines instead of scrolling sideways. */
-const NARROW: DiffReview = { options: { layout: "stacked", wrap: true, ignoreWhitespace: false }, LineComment: null, FileHeader: null };
+const NARROW: DiffReview = { options: { layout: "stacked", wrap: true, ignoreWhitespace: false }, LineComment: null, notes: [], FileHeader: null };
 
 interface SessionDiffsTabProps {
 	/** The view whose latest reply the summary over the files quotes. */
@@ -43,45 +46,51 @@ export function SessionDiffsTab({ view, sessionId, working }: SessionDiffsTabPro
 	const { source, all } = sourceLines(files);
 	const fileUrl = (path: string): string => `/api/changes/file?session=${encodeURIComponent(sessionId)}&path=${encodeURIComponent(path)}`;
 	const where = changes?.base ? `${changes.branch ?? "detached HEAD"} against ${changes.base.ref}` : null;
+	// A past session has no composer for a comment to wait beside.
+	const draftKey = view.kind === "live" ? liveDraftKey(view) : null;
+	const comments = usePinnedComments(draftKey);
+	const review = useMemo<DiffReview>(() => (draftKey === null ? NARROW : { ...NARROW, LineComment: SessionLineComment, notes: lineNotes(draftKey, comments) }), [draftKey, comments]);
 
 	return (
-		<DiffReviewContext.Provider value={NARROW}>
-			<div className="flex min-h-0 flex-1 flex-col">
-				<div className="space-y-1.5 border-b border-border px-3 py-2">
-					<div className="flex min-w-0 items-center gap-1.5">
-						<IconBranch aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
-						<Tooltip content={where} disabled={where === null} side="bottom">
-							<p className="min-w-0 flex-1 truncate text-[13px]">
-								<span className="font-medium">{changes ? (changes.root === null ? "Not a git checkout" : (changes.branch ?? "detached HEAD")) : "Changes"}</span>
-								{changes?.base && <span className="text-muted-foreground"> against {changes.base.ref}</span>}
-							</p>
-						</Tooltip>
-						<Tooltip content="Read the changes again" side="bottom">
-							<Button variant="ghost" size="icon-compact" className="-my-1 text-muted-foreground" aria-label="Read the changes again" loading={list.refreshing} onClick={() => setReads(count => count + 1)}>
-								<IconArrowRotateClockwise />
-							</Button>
-						</Tooltip>
-					</div>
-					{changes && changes.files.length > 0 && (
-						<div className="flex items-center justify-between gap-2">
-							<ScopeTabs scope={scope} onScope={setScope} files={changes.files} />
-							<SourceLineCounts source={source} all={all} className="text-xs" />
+		<CommentsKey.Provider value={draftKey}>
+			<DiffReviewContext.Provider value={review}>
+				<div className="flex min-h-0 flex-1 flex-col">
+					<div className="space-y-1.5 border-b border-border px-3 py-2">
+						<div className="flex min-w-0 items-center gap-1.5">
+							<IconBranch aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
+							<Tooltip content={where} disabled={where === null} side="bottom">
+								<p className="min-w-0 flex-1 truncate text-[13px]">
+									<span className="font-medium">{changes ? (changes.root === null ? "Not a git checkout" : (changes.branch ?? "detached HEAD")) : "Changes"}</span>
+									{changes?.base && <span className="text-muted-foreground"> against {changes.base.ref}</span>}
+								</p>
+							</Tooltip>
+							<Tooltip content="Read the changes again" side="bottom">
+								<Button variant="ghost" size="icon-compact" className="-my-1 text-muted-foreground" aria-label="Read the changes again" loading={list.refreshing} onClick={() => setReads(count => count + 1)}>
+									<IconArrowRotateClockwise />
+								</Button>
+							</Tooltip>
 						</div>
+						{changes && changes.files.length > 0 && (
+							<div className="flex items-center justify-between gap-2">
+								<ScopeTabs scope={scope} onScope={setScope} files={changes.files} />
+								<SourceLineCounts source={source} all={all} className="text-xs" />
+							</div>
+						)}
+					</div>
+					{!changes ? (
+						<div className="px-3 py-3">
+							<LoadNote loading="Reading changes…" error={list.error && `Cannot load the changes: ${list.error}`} />
+						</div>
+					) : order.length === 0 ? (
+						<p className="m-auto px-6 text-center text-sm text-muted-foreground">
+							{scope === "session" ? "This session's own calls changed no file." : changes.root === null ? "The session changed no file." : "Nothing changed against the base."}
+						</p>
+					) : (
+						<DrillInList files={order} fileUrl={fileUrl} version={version} intent={<IntentSummary view={view} className="flex flex-col gap-0.5 border-b border-border px-3 py-2 text-xs" />} />
 					)}
 				</div>
-				{!changes ? (
-					<div className="px-3 py-3">
-						<LoadNote loading="Reading changes…" error={list.error && `Cannot load the changes: ${list.error}`} />
-					</div>
-				) : order.length === 0 ? (
-					<p className="m-auto px-6 text-center text-sm text-muted-foreground">
-						{scope === "session" ? "This session's own calls changed no file." : changes.root === null ? "The session changed no file." : "Nothing changed against the base."}
-					</p>
-				) : (
-					<DrillInList files={order} fileUrl={fileUrl} version={version} intent={<IntentSummary view={view} className="flex flex-col gap-0.5 border-b border-border px-3 py-2 text-xs" />} />
-				)}
-			</div>
-		</DiffReviewContext.Provider>
+			</DiffReviewContext.Provider>
+		</CommentsKey.Provider>
 	);
 }
 

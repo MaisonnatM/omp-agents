@@ -5,6 +5,7 @@ The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-12-23
 - Behind the scenes: ship now saves its list of recent code changes where its reviewers look for it, so they check new work against it instead of finding nothing.
+- You can now comment on lines of a session's Diffs tab, or on text you select in a Markdown artifact. Your comments wait above the message box and leave with your next message.
 - Behind the scenes: agents are now told to save a file to the Artifacts tab directly, since one saved from inside a script never showed there.
 - Fixed: the ship workflow no longer refuses a fix whose test was saved first, on its own, when that test's file name does not look like a test.
 - Fixed: on Windows, Update dashboard now works when the new version needs a newer Bun. It used to go back to the old version and ask you to run bun upgrade, which did not help.
