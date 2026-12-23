@@ -12,7 +12,7 @@ Records are the one place for a project's product and architecture decisions; ne
 ## Find the records
 
 Records live in `docs/decisions/` at the repository root.
-If the repository already keeps them elsewhere, such as `decisions/` (yampa), `docs/adr/` or `doc/adr/`, use that directory instead, and read the commands below with it.
+If the repository already keeps them elsewhere, such as `decisions/`, `docs/adr/` or `doc/adr/`, use that directory instead, and read the commands below with it.
 
 - List every title with `grep -m1 -H '^# ' docs/decisions/*.md`.
 - List the choices each person settled with `grep -H '^decision-makers:' docs/decisions/*.md`.

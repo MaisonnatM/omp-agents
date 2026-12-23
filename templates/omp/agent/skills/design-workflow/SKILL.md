@@ -92,7 +92,7 @@ That name is the variant's ID, and every surface quotes it unchanged: the previe
 Refer to a variant by its name alone, never by a number or letter: sharing two of five renumbers them, and the Suggestions block numbers its prompts with the same digits.
 A pick that names a variant or shows its screenshot is settled, so build it without asking again; ask only when a pick by number could mean a variant or a suggested prompt.
 Before tests or a review, screenshot what you built in the same state as the saved screenshot and compare the two; fix each difference, or name it in the report with its reason.
-Keep every prototype and variant screenshot in the session's worktree, in a directory git ignores, and name its path in the reply: the repository's own, such as `tmp/` in omp-agents or `.agents/skills/verify-yampa/artifacts/` in yampa; otherwise create `prototypes/` and add it to the file `git rev-parse --git-path info/exclude` prints. Never `/tmp` or elsewhere outside the worktree.
+Keep every prototype and variant screenshot in the session's worktree, in a directory git ignores, and name its path in the reply: the repository's own, such as `tmp/`; otherwise create `prototypes/` and add it to the file `git rev-parse --git-path info/exclude` prints. Never `/tmp` or elsewhere outside the worktree.
 Serve a prototype as a background job, as step 1 of [Handing off a UI change](#handing-off-a-ui-change) says.
 References beyond the app: Arc UI at `https://uiarc.dev`, whose `llms.txt` lists its components, and the user's saved UI library when it exists, such as `~/Library/Mobile Documents/com~apple~CloudDocs/Documents/memory/zen/ui-library.md`.
 
@@ -107,4 +107,4 @@ When a UI change or a prototype is ready to test, or the user asks you to start 
 4. Show the checked screenshots with the reply, and write out each running server's full URL, such as `http://localhost:24816/settings`, pointing at the changed page.
 
 When the page needs a login the local server cannot complete, give each page as a login link that opens it signed in, never the bare page URL, and use the same links in the `review-pages` block.
-In yampa, follow `verify-yampa` § "Hand a page to the user" (`task preview -- <page>` prints the links).
+When the repository's skills or project memory name a command that prints these links, use it.

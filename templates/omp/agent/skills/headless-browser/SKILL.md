@@ -10,16 +10,12 @@ description: Pick and drive the headless page tools. Use before opening, reading
 A page on `localhost` or `127.0.0.1`, such as a dev server you started, opens through a script that drives Playwright Chromium, which works whatever MCP servers are on: the `obscura` MCP browser refuses localhost, and the `chrome-devtools` MCP server can be turned off in `mcp.json`.
 
 1. Start the server on a free port between 20000 and 39999, checked first with `lsof -nP -iTCP:<port> -sTCP:LISTEN || echo free`.
-2. Screenshot with the repository's own script when it has one:
-   - omp-agents: `bun scripts/smoke-server.ts --port <port>` serves this checkout on a fixture, then `bun scripts/browse.ts http://127.0.0.1:<port>/` signs in and refuses a server that no longer serves the checkout as it is now; restart the server after each edit.
-     It writes the sign-in to `storage-state.json` beside the screenshot, for `--storage-state` below.
-   - yampa: `.agents/skills/verify-yampa/SKILL.md` (`control-yampa browser`).
-   - Any other repository: `bun ~/.omp/agent/scripts/screenshot.ts <url>`, with `--storage-state <file>` for a signed-in page.
-   Both scripts take `--click <text>` and `--wait <text>` to reach a state, `--width` and `--height` (1920×1080 by default), and `--out <dir>`; they print the screenshot's path and the console errors and failed requests they saw.
+2. Screenshot with the repository's own script or verification skill when its `AGENTS.md`, `CLAUDE.md`, skills, or project memory names one; otherwise with `bun ~/.omp/agent/scripts/screenshot.ts <url>`, and `--storage-state <file>` for a signed-in page.
+   `screenshot.ts` takes `--click <text>` and `--wait <text>` to reach a state, `--width` and `--height` (1920×1080 by default), and `--out <dir>`; it prints the screenshot's path and the console errors and failed requests it saw.
 3. `read` the screenshot after your last edit. A screenshot taken before that edit proves nothing about it.
 
 For a before and after pair, take both with the same URL path, `--click`, `--wait`, `--width`, and `--height`, so they show the same state at the same size.
-Take the before on the base branch: add a worktree of it with `python3 ~/.omp/agent/scripts/worktree-deps.py add <repo> <branch> <path> <base>`, which installs its dependencies, and in omp-agents run that worktree's own `scripts/smoke-server.ts` on a second free port and its own `scripts/browse.ts <url> --out <dir>`.
+Take the before on the base branch: add a worktree of it with `python3 ~/.omp/agent/scripts/worktree-deps.py add <repo> <branch> <path> <base>`, which installs its dependencies, and serve and screenshot it with that worktree's own scripts, on a second free port.
 `bun ~/.omp/agent/scripts/measure-layout.ts <url> <selector>...` measures alignment and padding on the same page, signed in with the same `--storage-state`.
 
 ## A page on the internet

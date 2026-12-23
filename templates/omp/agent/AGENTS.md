@@ -2,9 +2,14 @@
 
 When an instruction file and the code disagree, follow the code and name each mismatch in the reply.
 
+## Where a rule goes
+
+- This file and everything else under `~/.omp/agent/` load in every repository, so write there only what holds in every repository, with neutral examples.
+- A rule, lesson, word, example, script, or skill about one repository goes in that repository: its project memory (`project_memory`, with `repo` for another repository) for what is personal, its git-ignored `.omp/` for a personal script or skill, its `AGENTS.md` or own skills for what teammates share. When a few repositories need it, put it in each and name the others in its body.
+
 ## Git safety
 
-- On `main`, a session that will edit runs `python3 ~/.omp/agent/scripts/worktree-deps.py add ~/code/<repo> <branch> ~/code/<repo>-wt/<topic> <base>` in its first tool batch: it adds the worktree without checkout hooks, clones the main checkout's `node_modules` copy-on-write and installs the rest, in place of yampa's slower post-checkout install. Then name that absolute path in every edit, check, commit and `task` assignment, since subagents start in the main checkout. Commit with eval's `commit.draft(repo="<path>")` and `await` each `d.take(path)`, since an unawaited one selects nothing; never plain `git commit` or `--no-verify`.
+- On `main`, a session that will edit runs `python3 ~/.omp/agent/scripts/worktree-deps.py add ~/code/<repo> <branch> ~/code/<repo>-wt/<topic> <base>` in its first tool batch: it adds the worktree without checkout hooks, clones the main checkout's `node_modules` copy-on-write and installs the rest, in place of a slower post-checkout install. Then name that absolute path in every edit, check, commit and `task` assignment, since subagents start in the main checkout. Commit with eval's `commit.draft(repo="<path>")` and `await` each `d.take(path)`, since an unawaited one selects nothing; never plain `git commit` or `--no-verify`.
 - On any other branch, work in place.
 - Change an existing file with `edit`, even for one word and even a throwaway file under the repository's `tmp/`: bash-guard blocks `sed -i`, `perl -pi`, and a Python rewrite of one file, and nothing else on that command line runs. A script may still apply one transform to two or more named files, or use `sed` or `perl` on a file in `/tmp`.
 - In a repository without `.omp/land.json`, after committing to local `main`, run `git push origin main` at once.
@@ -26,5 +31,5 @@ When an instruction file and the code disagree, follow the code and name each mi
 ## My words
 
 What the user means by their own words, one line each: `**word**: meaning`.
-Words that hold in one Workspace only go under a `### <repository folder name>` heading at the end of this section.
-When the user corrects what one of their words means, or you find you misread one, add or fix its line here, in `~/.omp/agent/AGENTS.md`, in the same turn and without asking.
+A word that holds in one repository only goes in that repository's project memory, as a fact whose slug starts with `word-` and whose line gives the word and its meaning.
+When the user corrects what one of their words means, or you find you misread one, add or fix it in the same turn and without asking: here, in `~/.omp/agent/AGENTS.md`, when it holds everywhere, else in that repository's memory.

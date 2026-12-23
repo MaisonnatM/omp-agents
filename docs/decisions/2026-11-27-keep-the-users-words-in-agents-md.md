@@ -1,5 +1,6 @@
 ---
-status: accepted
+status: superseded
+superseded-by: 2026-12-23-keep-a-repositorys-words-and-rules-in-its-project-memory
 date: 2026-11-27
 decision-makers: Maxence Maisonnat
 governs:
