@@ -45,6 +45,17 @@ export function unverifiedNote(text: string): string | null {
 	return match ? match[1] : null;
 }
 
+/**
+ * What `reply`, a turn's last reply without its suggested prompts, asks of you: its `**Needs you:**` line, or the first
+ * line under it, else its last line when that is a question; `null` when it asks nothing.
+ */
+export function requestIn(reply: string): string | null {
+	const needs = /^\s*(?:[-*•]\s+)?\*\*Needs you(?::\*\*|\*\*:)\s*(.+?)\s*$/m.exec(reply);
+	if (needs) return needs[1];
+	const last = reply.trimEnd().split("\n").at(-1)!.trim();
+	return /\?[*_)"»]*$/.test(last) ? last : null;
+}
+
 /** Whether a suggested prompt ships the work: merges, lands, or puts a pull request live. */
 export function shipsWork(prompt: string): boolean {
 	return /\b(merge|land|put\b.*\blive|mark\b.*\bready)\b/i.test(prompt);

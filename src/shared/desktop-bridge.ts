@@ -201,7 +201,7 @@ export const isNotificationSound: Guard<NotificationSound> = oneOf(NOTIFICATION_
 
 /** The moment a live session came to need you: it asks you something, or it ended a turn. */
 export interface SessionAlert {
-	/** The page's hash that opens the session, `#session/<session id>`; it also names the session, whose newer alert replaces its older one. */
+	/** The page's hash that opens the Inbox on the session, `#inbox/<session id>`; it also names the session, whose newer alert replaces its older one. */
 	hash: string;
 	title: string;
 	body: string;

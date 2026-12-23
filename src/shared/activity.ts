@@ -263,6 +263,7 @@ export const CONTROLS = [
 	{ id: "inbox.done", label: "Inbox item done", area: "Inbox" },
 	{ id: "inbox.snooze", label: "Inbox item snoozed", area: "Inbox" },
 	{ id: "inbox.archive", label: "Inbox session archived", area: "Inbox" },
+	{ id: "inbox.resume", label: "Inbox session resumed", area: "Inbox" },
 	{ id: "inbox.move", label: "Inbox pull request move started", area: "Inbox" },
 	{ id: "inbox.approve", label: "Inbox pull request approved", area: "Inbox" },
 	{ id: "inbox.merge", label: "Inbox pull request merge", area: "Inbox" },

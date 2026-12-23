@@ -66,6 +66,7 @@ import { DetailsSidebarFrame } from "./components/details-sidebar-frame";
 import { useSettingsRoute, useSidebarTab } from "./use-sidebar-tab";
 import { useTranscriptDisplay } from "./use-transcript-display";
 import { useWorkspaceScope } from "./use-workspace-scope";
+import { stoppedSessions } from "./inbox-model";
 import { useInbox } from "./use-inbox";
 
 const NO_PROJECTS: readonly Project[] = [];
@@ -88,7 +89,8 @@ export function App() {
 	const projects = useMemo((): readonly Project[] => (projectList === null || modulesOff.has("projects") ? NO_PROJECTS : openProjects(projectList)), [projectList, modulesOff]);
 	// The sidebar's workspace folders show the selected Workspace's projects and those of every Workspace; a session row's menu still offers each open project.
 	const rosterProjects = useMemo(() => projects.filter(project => inWorkspace(project, workspace)), [projects, workspace]);
-	const sessions = useSessionLists(scope, state.remoteHosts, rosterProjects, state.threads);
+	const inbox = useInbox(visible, state.remoteHosts, pullRequestsScope, state.connected);
+	const sessions = useSessionLists(scope, state.remoteHosts, rosterProjects, state.threads, inbox.stopped);
 	const routineSessionIdsRef = useRef<ReadonlySet<string>>(new Set());
 	const routineSessionIds = useMemo(() => (routineSessionIdsRef.current = routineSessionIdsOf(state.routines, routineSessionIdsRef.current)), [state.routines]);
 	const repairSessionIds = useMemo((): ReadonlySet<string> => new Set(state.repairs), [state.repairs]);
@@ -96,7 +98,7 @@ export function App() {
 	const display = useTranscriptDisplay();
 	const terminal = useTerminalPanel();
 	useNoticeToasts(state.notices, state.connected, send, start);
-	useAttention(state, send, scope.visible.hosts);
+	useAttention(state, send, scope.visible.hosts, stoppedSessions(inbox.items).size);
 	const [sectionTarget, setSectionTarget] = useState<SectionTarget | null>(null);
 	const [goalEditor, setGoalEditor] = useState<{ instanceId: string; focus: "objective" | "budget" } | null>(null);
 	const editGoal = useCallback((instanceId: string, focus: "objective" | "budget") => setGoalEditor({ instanceId, focus }), []);
@@ -257,7 +259,6 @@ export function App() {
 	const pageList = useMemo(() => listPage && <PageList page={listPage} states={state.modules} sectionTarget={sectionTarget} onSectionTarget={setSectionTarget} />, [listPage, state.modules, sectionTarget]);
 	const showSearch = useCallback(() => dispatchPalette({ type: "open" }), [dispatchPalette]);
 	const unreadNotices = useMemo(() => state.notices.filter(notice => !notice.read).length, [state.notices]);
-	const inbox = useInbox(visible.hosts, state.remoteHosts, pullRequestsScope, state.connected);
 
 	return (
 		<DashboardActionsContext.Provider value={actions}>

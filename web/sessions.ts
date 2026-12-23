@@ -344,8 +344,8 @@ export function projectRows({ project, hosts, past }: ProjectGroup): (RosterHost
 /** The rows Past lists: the interrupted and ended sessions of `lists`, newest first. */
 export const pastRows = (lists: SidebarSessions): PastSession[] => [...lists.interrupted, ...lists.ended].toSorted(newestPastFirst);
 
-/** An interrupted or discarded session, which a folder lists until **Move to past** sends it to Past. */
-export const movableToPast = (session: PastSession): boolean => session.interrupted || session.ended === "discard";
+/** A session a folder or the Inbox lists until **Move to past**, or **Done** in the Inbox, sends it to Past: interrupted, discarded, or stopped while idle with a request. */
+export const movableToPast = (session: PastSession): boolean => session.interrupted || session.ended === "discard" || Boolean(session.request);
 
 /** Every row of the sessions tab in its order, which the previous and next session keys walk: each project's, then each workspace's, then the root Waiting section's, then Past's. */
 export function listedViews(lists: SidebarSessions, projects: readonly ProjectGroup[], groups: readonly WorkspaceGroup[]): View[] {

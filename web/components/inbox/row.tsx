@@ -1,12 +1,12 @@
 /** A row of the Inbox list: what waits on you, how long it has, and why. */
-import { IconConsole } from "central-icons";
+import { IconConsole, IconMoon } from "central-icons";
 import type { MoveId } from "../../../src/shared/moves";
 import { Badge } from "@/components/ui/badge";
 import { Tooltip } from "@/components/ui/tooltip";
 import { activityControl } from "../../activity";
 import { cn } from "@/lib/utils";
 import { type InboxItem, placeOf, statusLabel } from "../../inbox-model";
-import { age, hostLabel } from "../../labels";
+import { age, hostLabel, pastLabel } from "../../labels";
 import { PAGE_ICON } from "../../page-icons";
 import { plainLine } from "../../plain-line";
 import { reason } from "../../pull-requests-model";
@@ -39,6 +39,7 @@ const MOVE_TONE: Partial<Record<MoveId, Tone>> = {
 function statusOf(item: InboxItem): { tone?: Tone; why: string } {
 	if (item.kind === "pull-request") return { tone: MOVE_TONE[item.move], why: reason(item.pr, item.move) };
 	if (item.kind === "program") return { tone: PROGRAM_TONE[item.record.state], why: item.record.msg?.split("\n")[0]?.trim() || programStatusSummary(item.record) };
+	if (item.kind === "past") return { tone: ASKS, why: plainLine(item.session.request.text) };
 	const { wait, pr } = item;
 	const about = pr ? `#${pr.number} · ` : "";
 	if (wait.kind === "ask") return { tone: ASKS, why: `${about}${plainLine(wait.request.title)}` };
@@ -112,6 +113,8 @@ function titleOf(item: InboxItem): string {
 	switch (item.kind) {
 		case "session":
 			return hostLabel(item.host);
+		case "past":
+			return pastLabel(item.session);
 		case "pull-request":
 			return item.pr.title;
 		case "program":
@@ -126,6 +129,6 @@ function titleOf(item: InboxItem): string {
 /** The icon before a row's title, which names what the item is; its status shows on the badge alone. */
 function KindMark({ item }: { item: InboxItem }) {
 	const [KindIcon, kindTone, kindLabel] =
-		item.kind === "session" ? [PAGE_ICON.sessions, "text-muted-foreground", "Session"] : item.kind === "program" ? [IconConsole, "text-muted-foreground", "Program"] : STATE_ICON[item.pr.state];
+		item.kind === "session" ? [PAGE_ICON.sessions, "text-muted-foreground", "Session"] : item.kind === "past" ? [IconMoon, "text-muted-foreground", "Stopped session"] : item.kind === "program" ? [IconConsole, "text-muted-foreground", "Program"] : STATE_ICON[item.pr.state];
 	return <KindIcon aria-label={kindLabel} className={cn("size-3.5 shrink-0", kindTone)} />;
 }

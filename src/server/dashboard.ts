@@ -27,7 +27,7 @@ import { SourceControl } from "../source-control";
 import { SettingsSync, syncStores, thisMachine } from "../settings-sync";
 import { watchedKinds } from "../routines";
 import { SESSION_FORMATS } from "../session-formats";
-import { type EndCause, type ScheduledCheck, type StartRequest, type View } from "../shared/sessions";
+import { type EndCause, endSleeps, type ScheduledCheck, type StartRequest, type View } from "../shared/sessions";
 import { nextSendTo } from "../shared/scheduled";
 import { inAppData } from "../shared/workspaces";
 import { Terminals } from "../terminals";
@@ -491,8 +491,9 @@ export class Dashboard {
 				if (session) await this.#endLive(session, "user");
 			},
 			moveToPast: sessionId => {
+				const cause = this.#sessionEnds.of(sessionId);
 				if (interrupted.dismiss(sessionId)) broadcasts.pushPast();
-				else if (this.#sessionEnds.of(sessionId) === "discard") this.#ended(sessionId, "user");
+				else if (cause !== null && endSleeps(cause)) this.#ended(sessionId, "user");
 			},
 			renamePast: async (sessionId, title) => {
 				const saved = files.savedOf(sessionId);

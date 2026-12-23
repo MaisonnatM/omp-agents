@@ -343,6 +343,14 @@ export interface PastSession extends SessionFacts {
 	interrupted: boolean;
 	/** Why the dashboard ended it; `null` when nothing recorded one, such as a session interrupted or ended before causes were kept. `discard` keeps it in its workspace, not Past, until opening it resumes it. */
 	ended: EndCause | null;
+	/** What it asked of you before it was interrupted or an idle stop ended it, which keeps it in the Inbox until **Done**; `null` when it asks nothing. */
+	request: LeftRequest | null;
+}
+
+/** What a session's last turn asks of you, in a few words, and when that turn ended, in ms since the epoch. */
+export interface LeftRequest {
+	at: number;
+	text: string;
 }
 
 /** The ends the dashboard makes on its own while a session idles, the idle or memory stop or a discard: the session only waits, and a prompt resumes it. */

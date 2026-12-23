@@ -1,5 +1,5 @@
 /**
- * The Inbox: the live sessions that wait on you, the pull requests whose move is yours, and the programs outside the
+ * The Inbox: the live sessions that wait on you, the stopped ones that left you a request, the pull requests whose move is yours, and the programs outside the
  * dashboard that are blocked, failed, or done, in the order you answer them, less the ones you marked done or snoozed.
  */
 import { isNumber, isObject, isTexts, parseJson } from "../src/json";
@@ -7,7 +7,7 @@ import { prKey, type PullRequestSummary, type RepoPullRequests } from "../src/sh
 import type { ProgramRecord, ProgramState } from "../src/shared/program-status";
 import { agentOn, type MoveId, moveOf, YOUR_MOVES } from "../src/shared/moves";
 import { redChecksOf, sharedChecksIn } from "../src/shared/red-on-main";
-import { type RosterHost, stopOf, worksOn } from "../src/shared/sessions";
+import { type LeftRequest, type PastSession, type RosterHost, stopOf, worksOn } from "../src/shared/sessions";
 import { workspaceName } from "../src/shared/workspaces";
 import { type Wait, waitKey, waitOf } from "./attention";
 import type { FilterOption } from "./list-filter";
@@ -17,10 +17,12 @@ import { groupOf, MOVES } from "./pull-requests-model";
  * One thing waiting on you. A session carries the pull request it asks you about, whose move is **Answer**, so that
  * pull request shows once, in the session's row. `key` names the item and what it waits on, so a new question or
  * another move on the same pull request is a new item. A program names its record and its state, so it shows again
- * once it moves to another one. `since` is when it started waiting, in ms since the epoch.
+ * once it moves to another one. A `past` item is a session interrupted or stopped while idle that still asks you for
+ * something. `since` is when it started waiting, in ms since the epoch.
  */
 export type InboxItem =
 	| { kind: "session"; key: string; host: RosterHost; wait: Wait; pr: PullRequestSummary | null; since: number }
+	| { kind: "past"; key: string; session: PastSession & { request: LeftRequest }; since: number }
 	| { kind: "pull-request"; key: string; pr: PullRequestSummary; move: MoveId; since: number }
 	| { kind: "program"; key: string; record: ProgramRecord & { state: ProgramWait }; since: number };
 
@@ -32,16 +34,31 @@ const isProgramWait = (record: ProgramRecord): record is ProgramRecord & { state
 /**
  * What this browser keeps of the Inbox, each by item key: the items you opened, which lose their unread dot, the ones
  * you marked done, the ones you snoozed, with when each snooze ends, and when each question or bare wait was first
- * seen, which the roster does not carry, all in ms since the epoch.
+ * seen, which the roster does not carry, all in ms since the epoch. `settled` says when you last marked a session done, by
+ * session id, so the request of a turn you handled while the session ran stays out once the session stops.
  */
 export interface InboxMarks {
 	opened: readonly string[];
 	done: readonly string[];
 	snoozed: Readonly<Record<string, number>>;
 	seen: Readonly<Record<string, number>>;
+	settled: Readonly<Record<string, number>>;
 }
 
-export const NO_MARKS: InboxMarks = { opened: [], done: [], snoozed: {}, seen: {} };
+export const NO_MARKS: InboxMarks = { opened: [], done: [], snoozed: {}, seen: {}, settled: {} };
+
+/** The most sessions `settled` keeps; it forgets the oldest past that. */
+const SETTLED_KEPT = 500;
+
+/** The `snoozed` key of session `sessionId`, which holds across its stop, when its item takes another key. */
+const SESSION_SNOOZE = "session:";
+const sessionSnooze = (sessionId: string): string => `${SESSION_SNOOZE}${sessionId}`;
+
+/** The id of the session `item` is about, live or stopped; `null` for a pull request or a program. */
+export const sessionIdOf = (item: InboxItem): string | null => (item.kind === "session" ? item.host.sessionId : item.kind === "past" ? item.session.sessionId : null);
+
+/** The ids of the stopped sessions among `items`. */
+export const stoppedSessions = (items: readonly InboxItem[]): ReadonlySet<string> => new Set(items.flatMap(item => (item.kind === "past" ? item.session.sessionId : [])));
 
 /** How long Snooze hides an item. */
 export const SNOOZE_MS = 60 * 60 * 1000;
@@ -60,6 +77,8 @@ function rankKey(item: InboxItem): InboxStatus {
 	switch (item.kind) {
 		case "session":
 			return item.wait.kind;
+		case "past":
+			return "ask";
 		case "pull-request":
 			return item.move;
 		case "program":
@@ -95,6 +114,8 @@ export function placeOf(item: InboxItem): string {
 			const workspace = workspaceName((item.host.workspace ?? item.host).cwdDisplay);
 			return item.host.machine ? `${item.host.machine.name} · ${workspace}` : workspace;
 		}
+		case "past":
+			return workspaceName((item.session.workspace ?? item.session).cwdDisplay);
 		case "pull-request":
 			return item.pr.repo;
 		case "program":
@@ -122,9 +143,9 @@ function inboxWait(host: RosterHost): Wait | null {
  * when it sits in **Your move**, as its list shows it, and no live session works on it: that session's own row speaks
  * for it. A finished turn stays once read, until Done or the next turn. A program shows while it is blocked, failed, or
  * done, dated by its last report. `seenAt` says when a question or a bare wait was first seen, which the roster does
- * not carry; a finished turn knows its own time.
+ * not carry; a finished turn knows its own time. A session of `past` shows, among the questions, while it holds a request.
  */
-export function inboxItems(hosts: RosterHost[], repos: readonly RepoPullRequests[], programs: readonly ProgramRecord[], seenAt: (key: string) => number): InboxItem[] {
+export function inboxItems(hosts: RosterHost[], repos: readonly RepoPullRequests[], programs: readonly ProgramRecord[], seenAt: (key: string) => number, past: readonly PastSession[] = []): InboxItem[] {
 	const agent = agentOn(hosts);
 	const items: InboxItem[] = [];
 	const answers: PullRequestSummary[] = [];
@@ -145,24 +166,42 @@ export function inboxItems(hosts: RosterHost[], repos: readonly RepoPullRequests
 		const pr = answers.find(answer => worksOn(host, { kind: "pull-request", pr: answer })) ?? null;
 		items.push({ kind: "session", key, host, wait, pr, since: wait.kind === "turn" ? wait.turn.at : seenAt(key) });
 	}
+	for (const session of past) {
+		const { request } = session;
+		if (request) items.push({ kind: "past", key: `past:${session.sessionId}/${request.at}`, session: { ...session, request }, since: request.at });
+	}
 	for (const record of programs) if (isProgramWait(record)) items.push({ kind: "program", key: `program:${record.id}/${record.state}`, record, since: record.at });
 	return items.sort((a, b) => Number(a.kind === "pull-request") - Number(b.kind === "pull-request") || rankOf(a) - rankOf(b) || b.since - a.since);
 }
 
 /** `items` less the ones `marks` marks done or, unless `withSnoozed`, snoozes past `now`. */
-export const shownItems = (items: readonly InboxItem[], { done, snoozed }: InboxMarks, now: number, withSnoozed = false): InboxItem[] =>
-	items.filter(({ key }) => !done.includes(key) && (withSnoozed || !((snoozed[key] ?? 0) > now)));
+export const shownItems = (items: readonly InboxItem[], { done, snoozed, settled }: InboxMarks, now: number, withSnoozed = false): InboxItem[] =>
+	items.filter(item => {
+		if (done.includes(item.key)) return false;
+		if (item.kind === "past" && (settled[item.session.sessionId] ?? 0) >= item.since) return false;
+		if (withSnoozed) return true;
+		if ((snoozed[item.key] ?? 0) > now) return false;
+		// A snooze you set while the session ran holds for the request it had then, not for a later one.
+		const until = item.kind === "past" ? (snoozed[sessionSnooze(item.session.sessionId)] ?? 0) : 0;
+		return !(until > now && until - SNOOZE_MS >= item.since);
+	});
 
 /**
  * What the reader keeps open once `last`, the item it showed, left `listed` on its own: a session you just answered stays
  * open, refreshed from `hosts`, so replying does not move you to another item, and takes its row again once it waits once
- * more; `null` for a pull request or a session that ended, which hand over to the next item.
+ * more; a stopped session you resume goes on as its live one, and a live one that stops as its request. `null` for a pull
+ * request or a session that ended, which hand over to the next item.
  */
 export function stillOpen(last: InboxItem | null, listed: readonly InboxItem[], hosts: readonly RosterHost[]): InboxItem | null {
+	if (last?.kind === "past") {
+		const { sessionId } = last.session;
+		const running = hosts.find(live => live.sessionId === sessionId);
+		return listed.find(item => sessionIdOf(item) === sessionId) ?? (running ? { kind: "session", key: last.key, host: running, wait: { kind: "input" }, pr: null, since: last.since } : last);
+	}
 	if (last?.kind !== "session") return null;
 	const id = last.host.instanceId;
 	const host = hosts.find(live => live.instanceId === id);
-	if (!host) return null;
+	if (!host) return listed.find(item => item.kind === "past" && item.session.sessionId === last.host.sessionId) ?? null;
 	return listed.find(item => item.kind === "session" && item.host.instanceId === id) ?? { ...last, host };
 }
 
@@ -199,14 +238,14 @@ export function keptMarks(marks: InboxMarks, items: readonly InboxItem[], now: n
 	const keys = new Set(items.map(item => item.key));
 	const opened = marks.opened.filter(key => keys.has(key));
 	const done = marks.done.filter(key => keys.has(key));
-	const snoozed = Object.fromEntries(Object.entries(marks.snoozed).filter(([key, until]) => until > now && keys.has(key)));
+	const snoozed = Object.fromEntries(Object.entries(marks.snoozed).filter(([key, until]) => until > now && (keys.has(key) || key.startsWith(SESSION_SNOOZE))));
 	const seen = Object.fromEntries(Object.entries(marks.seen).filter(([key]) => keys.has(key)));
 	const same =
 		opened.length === marks.opened.length &&
 		done.length === marks.done.length &&
 		Object.keys(snoozed).length === Object.keys(marks.snoozed).length &&
 		Object.keys(seen).length === Object.keys(marks.seen).length;
-	return same ? marks : { opened, done, snoozed, seen };
+	return same ? marks : { opened, done, snoozed, seen, settled: marks.settled };
 }
 
 /** `marks` once every question and bare wait of `items` it has not seen yet is seen at `now`, the same object when none is new. */
@@ -224,6 +263,22 @@ export const withDone = (marks: InboxMarks, key: string): InboxMarks => (marks.d
 /** `marks` once `key` is snoozed from `now` for {@link SNOOZE_MS}. */
 export const withSnoozed = (marks: InboxMarks, key: string, now: number): InboxMarks => ({ ...marks, snoozed: { ...marks.snoozed, [key]: now + SNOOZE_MS } });
 
+/** `marks` once you mark `item` done at `now`, its session too, so the same request stays out once the session stops. */
+export function withItemDone(marks: InboxMarks, item: InboxItem, now: number): InboxMarks {
+	const done = withDone(marks, item.key);
+	const sessionId = sessionIdOf(item);
+	if (sessionId === null) return done;
+	const { [sessionId]: _before, ...others } = marks.settled;
+	return { ...done, settled: Object.fromEntries([...Object.entries(others), [sessionId, now] as const].slice(-SETTLED_KEPT)) };
+}
+
+/** `marks` once you snooze `item` at `now`, its session too, so the snooze holds once the session stops. */
+export function withItemSnoozed(marks: InboxMarks, item: InboxItem, now: number): InboxMarks {
+	const snoozed = withSnoozed(marks, item.key, now);
+	const sessionId = sessionIdOf(item);
+	return sessionId === null ? snoozed : withSnoozed(snoozed, sessionSnooze(sessionId), now);
+}
+
 /** The `key → ms` entries of a stored record, without the ones that are not numbers. */
 const timesOf = (value: unknown): Record<string, number> =>
 	Object.fromEntries(isObject(value) ? Object.entries(value).filter((entry): entry is [string, number] => isNumber(entry[1])) : []);
@@ -232,8 +287,8 @@ const timesOf = (value: unknown): Record<string, number> =>
 export function decodeMarks(raw: string | null): InboxMarks {
 	const stored = parseJson(raw ?? "null");
 	if (!isObject(stored)) return NO_MARKS;
-	const { opened, done, snoozed, seen } = stored;
-	return { opened: isTexts(opened) ? opened : [], done: isTexts(done) ? done : [], snoozed: timesOf(snoozed), seen: timesOf(seen) };
+	const { opened, done, snoozed, seen, settled } = stored;
+	return { opened: isTexts(opened) ? opened : [], done: isTexts(done) ? done : [], snoozed: timesOf(snoozed), seen: timesOf(seen), settled: timesOf(settled) };
 }
 
 export const encodeMarks = (marks: InboxMarks): string => JSON.stringify(marks);

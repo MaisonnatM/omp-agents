@@ -43,7 +43,7 @@ export function pastOfWire({ workspace, ...row }: PastWire, home: string): PastS
 }
 
 /** The shape of the frames a server sends: bump it whenever a frame changes shape, so a machine on another one shows Needs update instead of relaying frames its pages misread. */
-export const FRAME_PROTOCOL = 1;
+export const FRAME_PROTOCOL = 2;
 
 export type ServerMsg =
 	/** The page build this server serves, first on every socket: a page another server built, before a restart, reloads. `protocol` is {@link FRAME_PROTOCOL}: another server links to this one as a machine only on the same one. */

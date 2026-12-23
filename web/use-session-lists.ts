@@ -36,17 +36,21 @@ const NO_MACHINES: readonly MachineView[] = [];
  * The sidebar's session lists for the selected workspace, or every workspace, and its search, with the sessions of the
  * open `projects` in their project's group. A thread lists under the
  * reply it started on rather than as a row, unless its parent session is not listed. `remoteHosts`, the paired
- * machines' sessions, list apart in one group per machine.
+ * machines' sessions, list apart in one group per machine. The sessions `inInbox` names, stopped ones whose request
+ * waits in the Inbox, list there alone, but a search still finds them.
  */
 export function useSessionLists(
 	{ visible, workspace, workspaces }: Pick<WorkspaceScope, "visible" | "workspace" | "workspaces">,
 	remoteHosts: readonly RosterHost[],
 	openProjects: readonly Project[],
 	threads: readonly ThreadLink[],
+	inInbox: ReadonlySet<string>,
 ): SessionLists {
 	const [query, setQuery] = useState("");
 	const rows = useMemo(() => withoutThreads(visible.hosts, visible.past, threads), [visible, threads]);
-	const workspaceLists = useMemo(() => sidebarSessions(rows.hosts, rows.past, workspace), [rows, workspace]);
+	const searching = query.trim() !== "";
+	const past = useMemo(() => (searching ? rows.past : rows.past.filter(({ sessionId }) => !inInbox.has(sessionId))), [rows, searching, inInbox]);
+	const workspaceLists = useMemo(() => sidebarSessions(rows.hosts, past, workspace), [rows, past, workspace]);
 	const hits = useConversationHits(query.trim());
 	const said = useMemo<ReadonlySet<string>>(() => new Set(hits.map(hit => hit.sessionId)), [hits]);
 	const searched = useMemo(() => searchSessions(workspaceLists, query, said), [workspaceLists, query, said]);

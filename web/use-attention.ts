@@ -66,12 +66,12 @@ function subscribeFocus(change: () => void): () => void {
 	};
 }
 
-/** Keeps the Dock badge, the notifications, and the read turns in step with the roster; the badge counts the sessions among `listed`, the ones the sidebar lists, that need you. */
-export function useAttention(state: DashboardState, send: (msg: ClientMsg) => void, listed: readonly RosterHost[]): void {
+/** Keeps the Dock badge, the notifications, and the read turns in step with the roster; the badge counts the sessions among `listed`, the live ones, that need you, and the `stopped` ones whose request waits in the Inbox. */
+export function useAttention(state: DashboardState, send: (msg: ClientMsg) => void, listed: readonly RosterHost[], stopped: number): void {
 	const { hosts, connected, layout, cover } = state;
 	const { on, turns, sound, soundWhenFocused } = useSessionNotifications();
 	const focused = useSyncExternalStore(subscribeFocus, () => document.hasFocus());
-	const count = connected ? listed.filter(needsYou).length : 0;
+	const count = connected ? listed.filter(needsYou).length + stopped : 0;
 	useEffect(() => desktop?.badge(count), [count]);
 
 	const attention = useRef<Attention>(new Map());

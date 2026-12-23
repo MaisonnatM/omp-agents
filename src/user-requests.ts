@@ -52,6 +52,13 @@ function parseAskQuestions(value: unknown): AskQuestion[] | null {
 	return questions;
 }
 
+/** The first question of an `ask` tool call's arguments `args`, on one line, from its questions or its HTML form; `null` when they hold none. */
+export function askTitle(args: Record<string, unknown>): string | null {
+	const html = str(args.html);
+	const questions = html === undefined ? parseAskQuestions(args.questions) : formQuestions(htmlForm.parseHtmlForm(html));
+	return questions?.[0]?.question.split("\n", 1)[0] ?? null;
+}
+
 /** A choice field's option labels, told apart by value where two read the same. */
 export function formOptionLabels(field: ChoiceField): string[] {
 	const labels = field.options.map(option => htmlForm.spansText(option.label).replace(/\s+/g, " ").trim() || option.value);

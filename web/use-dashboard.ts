@@ -237,7 +237,10 @@ export function useDashboard(): Dashboard {
 							const forkDraft = op.kind === "fork" ? (op.draft ?? (op.point.prefill ? msg.result.prompt : undefined)) : undefined;
 							if (forkDraft) putDraft(liveDraftKey({ kind: "live", instanceId: msg.result.instanceId, agentId: null }), forkDraft);
 						}
-						answer(msg, start && msg.result.ok ? layoutAfterStart(layoutRef.current, start.op, msg.result.instanceId) : null);
+						// A resume from the Inbox stays there: its reader goes on with the session, now live.
+						const route = routeFromHash(location.hash);
+						const staysInInbox = start?.op.kind === "resume" && route.kind === "page" && route.page.kind === "inbox";
+						answer(msg, start && msg.result.ok && !staysInInbox ? layoutAfterStart(layoutRef.current, start.op, msg.result.instanceId) : null);
 						return;
 					}
 					case "resumed-all":

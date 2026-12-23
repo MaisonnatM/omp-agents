@@ -87,9 +87,9 @@ describe("attend", () => {
 			host("c", "idle", { sessionName: null, unread: { at: 3, reply: null } }),
 		]);
 		expect(raise).toEqual([
-			{ alert: { hash: "#session/s-a", title: "Session a", body: "Which branch?" }, turn: false },
-			{ alert: { hash: "#session/s-b", title: "Session b", body: "Delete the branch?\nfeat/x has unpushed work." }, turn: false },
-			{ alert: { hash: "#session/s-c", title: "webapp", body: "Finished its turn." }, turn: true },
+			{ alert: { hash: "#inbox/s-a", title: "Session a", body: "Which branch?" }, turn: false },
+			{ alert: { hash: "#inbox/s-b", title: "Session b", body: "Delete the branch?\nfeat/x has unpushed work." }, turn: false },
+			{ alert: { hash: "#inbox/s-c", title: "webapp", body: "Finished its turn." }, turn: true },
 		]);
 	});
 
