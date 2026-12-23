@@ -26,14 +26,16 @@ function projects(pilot: "running" | "paused" | "none" = "running") {
 	return { apply, list: () => list };
 }
 
-/** Pilots over {@link projects}; `prompts` holds each wake sent, and `inbox` the changes sessions left that the server has not applied yet. */
+/** Pilots over {@link projects}; `prompts` holds each wake sent, `inbox` the changes sessions left that the server has not applied yet, and `instances` the instance each running session runs as. */
 function setup(pilot: "running" | "paused" | "none" = "running") {
 	const { apply, list } = projects(pilot);
 	const prompts: [string, string][] = [];
 	const inbox: ProjectChange[] = [];
+	const instances = new Map<string, string>();
 	const pilots: ProjectPilots = new ProjectPilots({
 		projects: list,
-		running: () => new Set(["pilot"]),
+		running: () => new Set(["pilot", ...instances.keys()]),
+		instanceOf: sessionId => instances.get(sessionId) ?? null,
 		apply,
 		settle: async () => {
 			for (const change of inbox.splice(0)) {
@@ -56,7 +58,7 @@ function setup(pilot: "running" | "paused" | "none" = "running") {
 		}
 		await Promise.resolve();
 	};
-	return { pilots, prompts, tick, apply, list, inbox };
+	return { pilots, prompts, tick, apply, list, inbox, instances };
 }
 
 const done = (stepId: string): ProjectChange => ({ op: "set-step", projectId: "p1", stepId, done: true });
@@ -130,6 +132,7 @@ async function finishedStep(host: Partial<StepHost>, checkout: CheckoutState = {
 	const pilots: ProjectPilots = new ProjectPilots({
 		projects: list,
 		running: () => running,
+		instanceOf: sessionId => (running.has(sessionId) ? sessionId : null),
 		apply,
 		settle: async () => {},
 		prompt: async (_, text) => {
@@ -228,6 +231,39 @@ describe("a session of a piloted project ending", () => {
 		expect(prompts[0]?.[1]).toContain("Free again, as its session ended before it was done: step 2 Backfill (id s2).");
 		expect(list().projects[0]?.steps[1]?.sessionId).toBeUndefined();
 		expect(list().projects[0]?.pilot?.sessionId).toBe("pilot");
+	});
+
+	test("keeps the step of a session resumed while its end settled, telling the Pilot nothing, then or once the new run stops", async () => {
+		for (const cause of ["merge", "user", ...SLEEP_CAUSES] as const) {
+			const { pilots, prompts, apply, list, instances } = setup();
+			apply({ op: "claim-steps", projectId: "p1", stepIds: ["s2"], sessionId: "worker" });
+			const ending = pilots.ended("worker", cause, "i1");
+			instances.set("worker", "i2");
+			await ending;
+			instances.delete("worker");
+			pilots.check();
+			await Promise.resolve();
+			expect(prompts).toEqual([]);
+			expect(list().projects[0]?.steps[1]?.sessionId).toBe("worker");
+		}
+	});
+
+	test("frees the step of an ended session still shutting down only once it stopped, telling the Pilot once", async () => {
+		const { pilots, prompts, apply, list, instances } = setup();
+		apply({ op: "claim-steps", projectId: "p1", stepIds: ["s2"], sessionId: "worker" });
+		instances.set("worker", "i1");
+		await pilots.ended("worker", "user", "i1");
+		pilots.check();
+		await Promise.resolve();
+		expect(prompts).toEqual([]);
+		expect(list().projects[0]?.steps[1]?.sessionId).toBe("worker");
+		instances.delete("worker");
+		pilots.check();
+		pilots.check();
+		await Promise.resolve();
+		expect(prompts).toHaveLength(1);
+		expect(prompts[0]?.[1]).toContain("Free again, as its session ended before it was done: step 2 Backfill (id s2).");
+		expect(list().projects[0]?.steps[1]?.sessionId).toBeUndefined();
 	});
 
 	test("tells the Pilot to check a freed step's PR before starting a fresh session for it", () => {

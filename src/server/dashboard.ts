@@ -27,7 +27,7 @@ import { SourceControl } from "../source-control";
 import { SettingsSync, syncStores, thisMachine } from "../settings-sync";
 import { watchedKinds } from "../routines";
 import { SESSION_FORMATS } from "../session-formats";
-import { type EndCause, endSleeps, type ScheduledCheck, type StartRequest, type View } from "../shared/sessions";
+import { EMPTY_QUEUE, type EndCause, endSleeps, type ScheduledCheck, type StartRequest, type View } from "../shared/sessions";
 import { nextSendTo } from "../shared/scheduled";
 import { inAppData } from "../shared/workspaces";
 import { Terminals } from "../terminals";
@@ -85,8 +85,7 @@ import { SessionFollowUps } from "./session-follow-ups";
 import { SessionRoutines } from "./session-routines";
 import { sessionReach } from "./session-reach";
 import { ProjectPilots, readCheckout } from "./project-pilot";
-import { PilotEnds } from "./pilot-ends";
-import { PilotClaims } from "./pilot-claims";
+import { PilotTools } from "./pilot-tools";
 import { PullRequestFollowers } from "./pull-request-followers";
 import { SessionMoves } from "./session-moves";
 import { SessionResumes } from "./session-resumes";
@@ -140,20 +139,16 @@ export class Dashboard {
 	readonly #takeOver: () => void;
 	readonly #moves = new SessionMoves({ session: instanceId => this.#sessions.started(instanceId), admit: this.#admit });
 	readonly #starts = new SessionStarts({ session: instanceId => this.#sessions.started(instanceId), start: request => this.#reach.start(request), projects: () => this.#modules.projects.value, running: () => this.#sessions.sessionIds() });
-	readonly #pilotEnds = new PilotEnds({
-		sessionIdOf: instanceId => this.#sessions.started(instanceId)?.sessionId,
+	readonly #pilotTools = new PilotTools({
+		sessions: () => this.#sessions,
+		files: this.#files,
 		projects: () => this.#modules.projects.value,
-		running: () => this.#sessions.sessionIds(),
-		titleOf: sessionId => this.#sessions.bySessionId(sessionId)?.row().sessionName ?? null,
-		forkOf: this.#files.forkOf,
-		prompts: sessionId => this.#sessions.prompts(sessionId, this.#files.pathOf),
-		end: (sessionId, projectId) => (projectId === null ? this.#endById(sessionId, "user", false) : this.#pilots.endStep(sessionId, projectId)),
 		apply: change => this.#saveModule("projects", change),
-		now: Date.now,
+		prompt: (sessionId, text) => this.#reach.prompt(sessionId, text),
+		end: (sessionId, projectId) => (projectId === null ? this.#endById(sessionId, "user", false) : this.#pilots.endStep(sessionId, projectId)),
 	});
 	readonly #waits = new SessionWaits({ hosts: () => this.#sessions.rows(this.#files.factsOf), reply: sessionId => this.#sessions.lastReply(sessionId, this.#files.pathOf), forkOf: this.#files.forkOf });
 	readonly #followUps = new SessionFollowUps({ hosts: () => this.#sessions.rows(this.#files.factsOf), schedule: change => this.#lists.apply("scheduled", change), now: Date.now });
-	readonly #pilotClaims = new PilotClaims({ sessionIdOf: instanceId => this.#sessions.started(instanceId)?.sessionId, running: () => this.#sessions.sessionIds(), core: { value: () => this.#modules.projects.value, apply: (_id, change) => this.#saveModule("projects", change), promptSession: (sessionId, text) => this.#reach.prompt(sessionId, text) } });
 	readonly #routineTools = new SessionRoutines({
 		hosts: () => this.#sessions.rows(this.#files.factsOf),
 		workspaceOf: cwd => this.#files.facts.placement.workspaceOf(cwd, worktreeAt),
@@ -323,7 +318,7 @@ export class Dashboard {
 					if (placed) broadcasts.pushAll();
 				});
 			},
-			onRosterChange: () => void (this.#waits.check(), this.#resumes.check()),
+			onRosterChange: () => void (this.#waits.check(), this.#resumes.check(), this.#pilots.check()),
 			onListPush: kind => void (kind === "projects" && (this.#pilots.changed(), notices.check(PROJECT_DONE_KINDS))),
 			saveRunning: () => interrupted.setRunning(sessions.startedHere()),
 		}));
@@ -372,13 +367,14 @@ export class Dashboard {
 				this.#privateDeletes = warnings;
 				if (changed) void notices.check(PRIVATE_KINDS);
 			},
-			ended: (sessionId, cause) => this.#ended(sessionId, cause),
+			ended: (sessionId, cause, instanceId) => this.#ended(sessionId, cause, instanceId),
 		});
 		const { start: startSession, reach } = sessionReach({ starter, sessions, files, makeRoom: () => this.#processWatch.makeRoom(), worktrees });
 		this.#reach = { start: startSession, prompt: promptSession };
 		this.#pilots = new ProjectPilots({
 			projects: () => modules.projects.value,
 			running: () => sessions.sessionIds(),
+			instanceOf: sessionId => sessions.bySessionId(sessionId)?.instanceId ?? null,
 			apply: change => this.#saveModule("projects", change),
 			settle: async () => void (await Promise.all(this.#inboxes.map(inbox => inbox.drain()))),
 			prompt: promptSession,
@@ -427,7 +423,7 @@ export class Dashboard {
 		this.#mergeCleanup = work.mergeCleanup;
 		this.#mergeQueue = work.mergeQueue;
 		this.#inboxes = work.inboxes;
-		this.#resumes = new SessionResumes({ reach, past });
+		this.#resumes = new SessionResumes({ reach, past, queueOf: instanceId => sessions.get(instanceId)?.row().queue ?? EMPTY_QUEUE });
 		// Private sessions' files poke the views that follow them, but no format lists them, so they never show as past sessions.
 		this.#loops = new Loops([...SESSION_FORMATS, { root: privateSessionsDir, createRoot: true }], {
 			onRegistryTick: async () => {
@@ -493,7 +489,7 @@ export class Dashboard {
 			moveToPast: sessionId => {
 				const cause = this.#sessionEnds.of(sessionId);
 				if (interrupted.dismiss(sessionId)) broadcasts.pushPast();
-				else if (cause !== null && endSleeps(cause)) this.#ended(sessionId, "user");
+				else if (cause !== null && endSleeps(cause)) this.#ended(sessionId, "user", null);
 			},
 			renamePast: async (sessionId, title) => {
 				const saved = files.savedOf(sessionId);
@@ -698,8 +694,7 @@ export class Dashboard {
 			this.#waits.join(instanceId),
 			this.#resumes.join(instanceId),
 			this.#starts.join(instanceId),
-			this.#pilotEnds.join(instanceId),
-			this.#pilotClaims.join(instanceId),
+			this.#pilotTools.join(instanceId),
 			this.#followUps.join(instanceId),
 			this.#routineTools.join(instanceId),
 			this.#prFollowers.watches.join(instanceId),
@@ -712,8 +707,8 @@ export class Dashboard {
 	 * The continue it waits on goes with it, and Past says `cause` ended it, which {@link #ended} acts on.
 	 */
 	async #endLive(session: LiveSession, cause: EndCause): Promise<void> {
-		const { sessionId } = session;
-		const end = async () => (await session.end(), this.#ended(sessionId, cause));
+		const { sessionId, instanceId } = session;
+		const end = async () => (await session.end(), this.#ended(sessionId, cause, instanceId));
 		await endSession(
 			{ sessionId, workDir: this.#files.factsOf(sessionId).worktree ?? session.cwd, end },
 			dir => this.#worktrees.removeCheckout(dir, `ended session ${sessionId}`),
@@ -742,14 +737,14 @@ export class Dashboard {
 	}
 
 	/**
-	 * Remembers that `cause` ended session `sessionId`, so Past shows it now, and tells the projects' Pilots, as
+	 * Remembers that `cause` ended session `sessionId`, which ran as `instanceId`, `null` when it had stopped already, so Past shows it now, and tells the projects' Pilots, as
 	 * {@link ProjectPilots.ended} says: once the changes it left in the inboxes are in, unless the end only stopped it while
 	 * idle, the plan steps it left undone are free again.
 	 */
-	#ended(sessionId: string, cause: EndCause): void {
+	#ended(sessionId: string, cause: EndCause, instanceId: string | null): void {
 		this.#sessionEnds.record(sessionId, cause);
 		this.#broadcasts.pushPast();
-		void this.#pilots.ended(sessionId, cause);
+		void this.#pilots.ended(sessionId, cause, instanceId);
 	}
 
 	/**

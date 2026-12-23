@@ -53,7 +53,7 @@ export function Code({ pr, detail, placement, path, version }: CodeProps) {
 	const blocked = lineCommentsBlocked(commit, draft, detail.headOid);
 	const commentable = blocked === null;
 	const { options } = preferences;
-	const review = useMemo((): DiffReview => ({ options, LineComment: commentable ? LineCommentBox : null, FileHeader: ViewedToggle }), [options, commentable]);
+	const review = useMemo((): DiffReview => ({ options, LineComment: commentable ? LineCommentBox : null, notes: [], FileHeader: ViewedToggle }), [options, commentable]);
 	const controls: CodeControls = {
 		addComment: (file, comment) => request({ t: "review-draft", change: { op: "add-finding", pr, head: detail.headOid, finding: { path: file, ...comment } } }),
 	};

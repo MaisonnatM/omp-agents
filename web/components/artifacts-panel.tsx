@@ -4,7 +4,7 @@
  * the version full-bleed; and a version bar that steps through the versions and shows the shown one's note.
  */
 import { IconArrowInbox, IconChevronDownSmall, IconChevronLeftSmall, IconChevronRightSmall, IconCode, IconEyeOpen, IconSquareArrowTopRight } from "central-icons";
-import { type ReactNode, useContext, useEffect, useState } from "react";
+import { type ReactNode, useContext, useEffect, useMemo, useState } from "react";
 import type { ControlId } from "../../src/shared/activity";
 import type { View } from "../../src/shared/sessions";
 import { Button } from "@/components/ui/button";
@@ -15,10 +15,12 @@ import { activityControl } from "../activity";
 import { useArtifactVersion } from "../artifact-links";
 import { pickArtifact, showArtifact, useArtifactPick } from "../artifact-requests";
 import { type Artifact, type ArtifactVersion, pickedVersion, versionPick } from "../artifacts-model";
+import { liveDraftKey } from "../composer-drafts";
 import { formatBytes, listTime } from "../labels";
 import { shortcutLabels, useShortcuts } from "../shortcuts";
 import { useCopy } from "../use-copy";
 import { ARTIFACT_KIND, ArtifactView } from "./artifact-view";
+import { ArtifactComments } from "./commentable-document";
 import { SegmentedTab, SegmentedTabPanel, SegmentedTabs, SegmentedTabsList } from "./segmented-tabs";
 import { SidebarOpen } from "./sidebar-panel";
 
@@ -62,6 +64,11 @@ export function ArtifactsPanel({ view, sessionId, artifacts }: ArtifactsPanelPro
 	const ready = loaded.state === "ready" ? loaded.value : null;
 	const url = ready?.url ?? null;
 	const name = artifact.file.split("/").at(-1)!;
+	const draftKey = view.kind === "live" ? liveDraftKey(view) : null;
+	const comments = useMemo(
+		() => (draftKey === null ? null : { draftKey, file: artifact.file, title: artifact.title, version: version.number }),
+		[draftKey, artifact.file, artifact.title, version.number],
+	);
 	return (
 		<SegmentedTabs value={source ? "source" : "rendered"} onValueChange={value => setSource(value === "source")} className="@container/artifacts flex min-h-0 flex-1 flex-col bg-background">
 			{/* In a narrow panel, such as the sidebar at its default width, the title takes a row of its own above the controls, as the Browser's address takes one below its buttons. */}
@@ -93,7 +100,9 @@ export function ArtifactsPanel({ view, sessionId, artifacts }: ArtifactsPanelPro
 				</LinkAction>
 			</div>
 			<SegmentedTabPanel value={source ? "source" : "rendered"} className="flex min-h-0 flex-1 flex-col outline-none">
-				<ArtifactView loaded={loaded} kind={artifact.kind} file={artifact.file} title={artifact.title} source={source} />
+				<ArtifactComments.Provider value={comments}>
+					<ArtifactView loaded={loaded} kind={artifact.kind} file={artifact.file} title={artifact.title} source={source} />
+				</ArtifactComments.Provider>
 			</SegmentedTabPanel>
 			<VersionBar artifact={artifact} version={version} onPick={number => pickArtifact(view, versionPick(artifact, number))} />
 		</SegmentedTabs>

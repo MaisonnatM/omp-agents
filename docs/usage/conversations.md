@@ -116,6 +116,8 @@
   A path to a missing file, or to one in a directory that does not open, shows no thumbnail.
 - An image opened large, a chart or diagram expanded, and the dialog's image zoom as a browser page does: the header's − and + buttons or the − and + keys zoom out and in, the level between them or the 0 key fits it to the window again, a pinch or Cmd/Ctrl with the scroll wheel zooms around the pointer, and dragging moves a zoomed image.
   Zoomed in, the arrow keys move the image once it has focus, which Tab gives it in the image viewer, where the Left and Right keys then no longer step to other images; Cmd+ and Cmd− still zoom the whole desktop window.
+- While the session has a question open for you, an image of its conversation or its **Overview** tab opened large shows the question under it, so you compare the images and answer without closing them.
+  What you picked or typed so far is the same there and above the composer.
 - Every prompt has a copy button.
   Among the agent's messages, only the reply that ends each turn has one, not the messages it writes between tool calls.
   A turn still running shows none until it ends.

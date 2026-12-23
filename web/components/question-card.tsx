@@ -26,14 +26,16 @@ interface QuestionCardProps extends HTMLAttributes<HTMLDivElement> {
 	question: Question;
 	/** The rows shown checked. */
 	checked: readonly number[];
-	/** The text field's starting text. */
-	defaultText?: string;
+	/** The text field's text, which the owner keeps, so another card of the same question shows it too. */
+	text?: string;
+	/** Changes with the question or how it is answered: the rows or the text field then start afresh, focus included. */
+	answerKey?: string;
 	/** The line above the title. */
 	header: ReactNode;
 	/** Buttons beside the answer: under an options question, such as the one that sends a multi-select's picks, or before a text question's submit button. */
 	footer?: ReactNode;
 	onAnswer: (answer: QuestionAnswer) => void;
-	/** Each edit of the text field, so an owner that remounts the card can keep the draft. */
+	/** Each edit of the text field. */
 	onTextChange?: (text: string) => void;
 }
 
@@ -45,19 +47,15 @@ const SUBMIT_CHORD = `${IS_MAC ? "⌘" : "⌃"}↵`;
  * owner's to bind. A text question focuses its field on mount and sends with the submit button, with ⌘↵ or ⌃↵, or with
  * Enter when it is one line. A secret field shows dots for what you type.
  */
-export function QuestionCard({ question, checked, defaultText = "", header, footer, onAnswer, onTextChange, className, onKeyDown, ...rest }: QuestionCardProps) {
+export function QuestionCard({ question, checked, text = "", answerKey, header, footer, onAnswer, onTextChange, className, onKeyDown, ...rest }: QuestionCardProps) {
 	const shape = useShape();
 	const size = useSize();
 	const compact = size.variant === "compact";
 	const titleId = useId();
-	const [text, setText] = useState(defaultText);
 
 	const empty = text.trim().length === 0 && !(question.kind === "text" && question.allowEmpty);
 	const submit = (): void => {
-		const trimmed = text.trim();
-		if (empty) return;
-		setText(trimmed);
-		onAnswer({ kind: "text", text: trimmed });
+		if (!empty) onAnswer({ kind: "text", text: text.trim() });
 	};
 
 	// The card's height springs to its content's, so the border follows a text field that grows a line.
@@ -76,7 +74,7 @@ export function QuestionCard({ question, checked, defaultText = "", header, foot
 
 	const padX = compact ? "px-3.5 sm:px-4" : "px-4 sm:px-5";
 
-	return (
+	const card = (
 		<div
 			className={cn("relative w-full max-w-[520px] overflow-hidden bg-card border border-border", shape.container, className)}
 			{...rest}
@@ -118,6 +116,7 @@ export function QuestionCard({ question, checked, defaultText = "", header, foot
 						)}
 						{question.kind === "options" ? (
 							<QuestionOptions
+								key={answerKey}
 								options={question.options}
 								layout={question.layout}
 								selected={checked}
@@ -127,14 +126,12 @@ export function QuestionCard({ question, checked, defaultText = "", header, foot
 							/>
 						) : (
 							<TextAnswer
+								key={answerKey}
 								value={text}
 								field={question.field}
 								placeholder={question.placeholder ?? "Type your answer…"}
 								labelledBy={titleId}
-								onChange={value => {
-									setText(value);
-									onTextChange?.(value);
-								}}
+								onChange={value => onTextChange?.(value)}
 								onSubmit={submit}
 							/>
 						)}
@@ -163,8 +160,14 @@ export function QuestionCard({ question, checked, defaultText = "", header, foot
 					</div>
 				</div>
 			)}
-			{pictures.viewer}
 		</div>
+	);
+	// The viewer is beside the card: a key pressed in it, which shows this question too, must not reach this card as well.
+	return (
+		<>
+			{card}
+			{pictures.viewer}
+		</>
 	);
 }
 

@@ -106,6 +106,7 @@ describe("briefText", () => {
 		expect(pilot).toContain("This session is the project's Pilot");
 		expect(pilot).toContain("at most 3 step sessions");
 		expect(pilot).toContain("start_sessions");
+		expect(pilot).toContain("with ask_for_session when the answer is for one step session");
 		expect(pilot).not.toContain("claim it with project_update");
 		expect(briefText({ ...piloted, pilot: { sessionId: "pilot", paused: true, maxSessions: 3 } }, "pilot")).toContain("The user paused the Pilot");
 		const undone = piloted.steps.find(each => !each.done)?.id;
