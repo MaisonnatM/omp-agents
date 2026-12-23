@@ -4,6 +4,8 @@ Each update to omp-agents adds a few lines here, newest first, in everyday words
 The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-12-23
+- Fixed: a project's step no longer becomes free while its session still works on it, such as when you or the Pilot resumed that session right after it ended. The Pilot hears of it only once the session has really stopped.
+- When a session writes to another one that is busy, it now learns that the other is in the middle of its work, and sees the messages it has not read yet, so their messages cross less often.
 - Behind the scenes: ship now saves its list of recent code changes where its reviewers look for it, so they check new work against it instead of finding nothing.
 - You can now comment on lines of a session's Diffs tab, or on text you select in a Markdown artifact. Your comments wait above the message box and leave with your next message.
 - Behind the scenes: agents are now told to save a file to the Artifacts tab directly, since one saved from inside a script never showed there.
