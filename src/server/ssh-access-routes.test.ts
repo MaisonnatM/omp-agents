@@ -7,6 +7,7 @@ import type { Server } from "bun";
 import { isObject } from "../json";
 import { SOCKET_TOKEN_PREFIX } from "../shared/access";
 import { MACHINE_SSH_PATH, SSH_ACCESS_DEVICE_KEY_PATH, SSH_ACCESS_INSTALL_PATH, SSH_ACCESS_KEYS_PATH, SSH_ACCESS_PATH } from "../shared/ssh-access";
+import { until } from "../test-limit";
 import { guardsFor } from "./http";
 import { Machines } from "./machines";
 import { PhoneAccess } from "./phone-access";
@@ -143,15 +144,6 @@ function fakeRemote(answer: unknown) {
 	});
 	servers.push(remote);
 	return { url: `http://127.0.0.1:${remote.port}`, keys };
-}
-
-/** Polls `holds`: the link's socket work runs on the real network stack, which fake timers do not drive. */
-async function until(holds: () => boolean, ms = 2_000): Promise<void> {
-	const end = Date.now() + ms;
-	while (!holds()) {
-		if (Date.now() > end) throw new Error("timed out");
-		await Bun.sleep(5);
-	}
 }
 
 test("Allow SSH sends this computer's key to the online machine and answers the command, refusing an offline machine and an answer it cannot read", async () => {

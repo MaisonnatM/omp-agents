@@ -66,7 +66,7 @@ test("lsof's open files read as each pid's first session file one directory belo
 
 /** A root that exits on SIGTERM, with a child that ignores it, which prints its pid once it ignores it. */
 const ROOT = `
-const child = Bun.spawn(["sh", "-c", "trap '' TERM; echo ready; exec sleep 61"], { stdout: "pipe" });
+const child = Bun.spawn(["sh", "-c", "trap '' TERM; echo ready; exec sleep 600"], { stdout: "pipe" });
 await child.stdout.getReader().read();
 process.on("SIGTERM", () => process.exit(0));
 console.log(child.pid);
@@ -91,6 +91,15 @@ posixTest("a tree's root that exits on SIGTERM gets no SIGKILL, and the child th
 		if (pid === root.pid || pid === child) sent.push(`${pid === root.pid ? "root" : "child"} ${String(name)}`);
 		return kill(pid, name);
 	});
+
+	// The grace ends only after a poll that could see the root gone, however slowly a busy computer lets it exit.
+	let exited = false;
+	void root.exited.then(() => {
+		exited = true;
+	});
+	const now = Date.now();
+	let readsSinceExit = 0;
+	spyOn(Date, "now").mockImplementation(() => (exited && readsSinceExit++ > 0 ? now + 500 : now));
 
 	await stopTree(root.pid, 500);
 	await root.exited;

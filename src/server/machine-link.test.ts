@@ -1,21 +1,22 @@
 /** A machine's link: a persistent socket that keeps the remote's roster, namespaced, retries with backoff, and relays nothing from another frame protocol. */
-import { afterEach, expect, test } from "bun:test";
+import { afterEach, expect, mock, spyOn, test } from "bun:test";
 import type { Server, ServerWebSocket } from "bun";
 import { SOCKET_TOKEN_PREFIX } from "../shared/access";
 import { remoteId, splitRemoteId } from "../shared/machines";
+import { until } from "../test-limit";
 import { type LinkTiming, MachineLink } from "./machine-link";
 
 const PROTOCOL = 1;
 const TOKEN = "t".repeat(43);
-const FAST: LinkTiming = { firstMs: 20, maxMs: 80, waitMs: 1_000 };
+const FAST: LinkTiming = { firstMs: 20, maxMs: 80, waitMs: 60_000 };
 const MACHINE = { id: "studio", name: "Studio Mac" };
 
 /** A remote's `/ws` as far as the link reads it: the `build` greeting, then a whole roster of `hosts`. */
 interface FakeRemote {
 	url: string;
 	server: Server<unknown>;
-	/** When each socket was asked for, refused or not. */
-	attempts: number[];
+	/** How many sockets were asked for, refused or not. */
+	attempts: number;
 	sockets: ServerWebSocket<unknown>[];
 	/** Whether it refuses every socket, as a remote that dropped this computer's key would. */
 	refuse: boolean;
@@ -24,6 +25,7 @@ interface FakeRemote {
 const servers: Server<unknown>[] = [];
 const links: MachineLink[] = [];
 afterEach(() => {
+	mock.restore();
 	for (const link of links.splice(0)) link.close();
 	for (const server of servers.splice(0)) server.stop(true);
 });
@@ -67,12 +69,12 @@ const row = (instanceId: string) => ({
 });
 
 function fakeRemote(protocol = PROTOCOL, hosts = [row("one")]): FakeRemote {
-	const remote: FakeRemote = { url: "", server: undefined as unknown as Server<unknown>, attempts: [], sockets: [], refuse: false };
+	const remote: FakeRemote = { url: "", server: undefined as unknown as Server<unknown>, attempts: 0, sockets: [], refuse: false };
 	remote.server = Bun.serve({
 		hostname: "127.0.0.1",
 		port: 0,
 		fetch(req, srv) {
-			remote.attempts.push(performance.now());
+			remote.attempts++;
 			const offered = req.headers.get("sec-websocket-protocol") ?? "";
 			if (remote.refuse || !offered.includes(`${SOCKET_TOKEN_PREFIX}${TOKEN}`) || req.headers.get("origin") !== `http://${req.headers.get("host")}`) return new Response("no", { status: 401 });
 			return srv.upgrade(req, { headers: { "sec-websocket-protocol": "omp-agents" }, data: undefined }) ? undefined : new Response("no", { status: 400 });
@@ -95,15 +97,6 @@ function link(url: string, onChange = () => {}): MachineLink {
 	const made = new MachineLink({ ...MACHINE }, url, TOKEN, PROTOCOL, onChange, FAST);
 	links.push(made);
 	return made;
-}
-
-/** Polls `holds`: the link's socket work runs on the real network stack, which fake timers do not drive. */
-async function until(holds: () => boolean, ms = 2_000): Promise<void> {
-	const end = Date.now() + ms;
-	while (!holds()) {
-		if (Date.now() > end) throw new Error("timed out");
-		await Bun.sleep(5);
-	}
 }
 
 test("a remote id joins the machine and the remote's instance id, and splits back", () => {
@@ -147,12 +140,13 @@ test("a link that cannot connect retries at the first delay, doubling up to the 
 	const remote = fakeRemote();
 	remote.refuse = true;
 	const studio = link(remote.url);
+	const timers = spyOn(globalThis, "setTimeout");
 	studio.start();
-	await until(() => remote.attempts.length >= 5);
+	await until(() => remote.attempts >= 5);
 	studio.close();
-	const gaps = remote.attempts.slice(1).map((at, index) => at - (remote.attempts[index] ?? 0));
-	for (const [index, wait] of [20, 40, 80, 80].entries()) expect(gaps[index]).toBeGreaterThanOrEqual(wait - 5);
-	expect(gaps[3]).toBeLessThan(160);
+	// The delays the link asked for, less its wait for each greeting: how late a busy computer runs them is not the link's doing.
+	const delays = timers.mock.calls.map(([, ms]) => ms).filter(ms => ms !== FAST.waitMs);
+	expect(delays.slice(0, 4)).toEqual([20, 40, 80, 80]);
 	expect(studio.state).toEqual({ kind: "offline", lastSeenAt: null });
 });
 
@@ -169,10 +163,13 @@ test("a remote on another frame protocol needs an update and relays nothing", as
 
 test("a request the machine never answers fails after the link's wait, and a later one still goes out", async () => {
 	const remote = fakeRemote();
-	const studio = new MachineLink({ ...MACHINE }, remote.url, TOKEN, PROTOCOL, () => {}, { ...FAST, waitMs: 50 });
+	const timing = { ...FAST };
+	const studio = new MachineLink({ ...MACHINE }, remote.url, TOKEN, PROTOCOL, () => {}, timing);
 	links.push(studio);
 	studio.start();
 	await until(() => studio.state.kind === "online");
+	// Shortened only now, since the greeting gets the same wait.
+	timing.waitMs = 50;
 	await expect(studio.request({ t: "end", instanceId: "one" })).rejects.toThrow("Studio Mac did not answer");
 	await expect(studio.request({ t: "end", instanceId: "one" })).rejects.toThrow("Studio Mac did not answer");
 });

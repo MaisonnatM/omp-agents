@@ -1,4 +1,4 @@
-import { afterEach, expect, setDefaultTimeout, test } from "bun:test";
+import { afterEach, expect, test } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
@@ -8,10 +8,6 @@ const HEAVY = join(import.meta.dir, "agent", "scripts", "heavy.py");
 // Microsoft Store, as lander.ts's PYTHON says.
 const PYTHON = process.platform === "win32" ? "python" : "python3";
 const dirs: string[] = [];
-
-// The tests that run heavy.py spawn several python3 processes: bun's default 5 s per test fails them on a busy
-// computer. The land check runs with the same 20 s.
-setDefaultTimeout(20_000);
 
 afterEach(() => {
 	for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
@@ -198,7 +194,7 @@ test.if(process.platform === "darwin")("on macOS a heavy command runs at backgro
 	expect(await darwinBackground([PROBE])).toBe("1");
 	expect(await darwinBackground([`python3 '${HEAVY}' ${PROBE.replaceAll("'", "\"")}`])).toBe("1");
 	// Background priority is the behavior under test, so a busy computer starves these commands for as long as it stays busy.
-}, 120_000);
+});
 
 test.if(process.platform === "darwin")("OMP_HEAVY_QOS=default and a git command keep normal priority", async () => {
 	expect(await darwinBackground([PROBE], { OMP_HEAVY_QOS: "default" })).toBe("0");

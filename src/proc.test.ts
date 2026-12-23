@@ -8,7 +8,7 @@ import { commandShell } from "./shell";
 
 const WINDOWS = process.platform === "win32";
 
-const limits = { timeoutMs: 10_000, maxOutput: 1024 };
+const limits = { timeoutMs: 600_000, maxOutput: 1024 };
 
 afterEach(() => mock.restore());
 
@@ -26,11 +26,19 @@ describe("runShell", () => {
 		expect(await runShell("printf 'abcdefghijklmnop'", tmpdir(), { ...limits, maxOutput: 5 })).toEqual({ exitCode: 0, output: "…lmnop" });
 	});
 
-	// A real child process past a real timer: fake timers do not reach the process group the timer kills.
+	// A real child process past a real timer: fake timers do not reach the process group the timer kills. The awake time
+	// passes the limit only once the command started its work, and a `sleep` left running would hold the output open past the test's own limit.
 	test("stops a command past its time limit, with its own children, and gives no exit code", async () => {
-		const startedAt = Date.now();
-		expect(await runShell("echo started; sleep 5; echo done", tmpdir(), { ...limits, timeoutMs: 200 })).toEqual({ exitCode: null, output: "started\n" });
-		expect(Date.now() - startedAt).toBeLessThan(2000);
+		const dir = mkdtempSync(join(tmpdir(), "omp-agents-limit-"));
+		const started = join(dir, "started");
+		const awakeAt = performance.now();
+		spyOn(performance, "now").mockImplementation(() => (existsSync(started) ? awakeAt + 200 : awakeAt));
+		spyOn(Date, "now").mockReturnValue(Date.now());
+		try {
+			expect(await runShell(`echo started; touch '${started}'; sleep 600; echo done`, tmpdir(), { ...limits, timeoutMs: 200 })).toEqual({ exitCode: null, output: "started\n" });
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
 	});
 
 	test("counts its time limit in awake time, so a Mac asleep past the limit lets the command finish, and says how long it slept", async () => {

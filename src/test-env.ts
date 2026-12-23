@@ -1,6 +1,11 @@
+import { setDefaultTimeout } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { TEST_LIMIT_MS } from "./test-limit";
+
+// Under `--parallel`, as landing, the pre-push hook, and CI run, this wins over `--timeout`; without it, Bun reads only the flag.
+setDefaultTimeout(TEST_LIMIT_MS);
 
 const dir = mkdtempSync(join(tmpdir(), "omp-agents-agent-"));
 process.env.PI_CODING_AGENT_DIR = dir;

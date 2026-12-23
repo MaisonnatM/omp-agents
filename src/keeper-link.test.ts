@@ -10,6 +10,7 @@ import { rpc, rpcFrameFile, utils } from "./omp/modules";
 import type { RpcHostTool } from "./omp/module-types/rpc";
 import type { RpcClient } from "./omp/rpc";
 import { readProcessTable } from "./process-census";
+import { until } from "./test-limit";
 
 /**
  * A stand-in for `omp --mode rpc-ui`: omp's `ready` line, then a response to each command. `ask` raises `frame.question` as request `q1`,
@@ -132,15 +133,6 @@ function slowTool(): { tool: RpcHostTool; running: Promise<void> } {
 	return { tool, running: running.promise };
 }
 
-/** Polls `check`: the keeper and the stand-in omp are real processes, whose progress no fake clock drives or signals here. */
-async function eventually(check: () => boolean | Promise<boolean>): Promise<void> {
-	for (let tries = 0; tries < 500; tries++) {
-		if (await check()) return;
-		await Bun.sleep(10);
-	}
-	throw new Error("timed out");
-}
-
 const alive = (pid: number): boolean => {
 	try {
 		process.kill(pid, 0);
@@ -158,7 +150,7 @@ describe("session keeper", () => {
 		const first = await start(dir);
 		const { client } = await drive(first);
 		first.process.stdin.write(`${JSON.stringify({ type: "ask", id: "x", question })}\n`);
-		await eventually(async () => (await heard(client)).negotiations === 1);
+		await until(async () => (await heard(client)).negotiations === 1);
 		first.detach();
 		expect(await first.ended).toBe("detach");
 		expect(listKeepers(dir)).toEqual(["s1"]);
@@ -167,11 +159,11 @@ describe("session keeper", () => {
 		links.push(second);
 		expect([second.meta, second.process.pid]).toEqual([META, first.process.pid]);
 		const { client: next, frames } = await drive(second);
-		await eventually(() => frames.length === 1);
+		await until(() => frames.length === 1);
 		expect(frames[0]).toEqual({ type: "extension_ui_request", id: "q1", ...question });
 		second.process.stdin.write(`${JSON.stringify({ type: "extension_ui_response", id: "q1", confirmed: true })}\n`);
 		// omp answered the second client's negotiation as it did the first's, and heard the second client's answer.
-		await eventually(async () => (await heard(next)).answers.length === 1);
+		await until(async () => (await heard(next)).answers.length === 1);
 		expect(await heard(next)).toEqual({ negotiations: 2, answers: ["q1:true"], tools: [], job: null });
 
 		second.detach();
@@ -195,7 +187,7 @@ describe("session keeper", () => {
 		const second = await attachKeeper(dir, "s1");
 		links.push(second);
 		const { client } = await drive(second);
-		await eventually(async () => (await heard(client)).tools.length === 1);
+		await until(async () => (await heard(client)).tools.length === 1);
 		expect((await heard(client)).tools[0]).toStartWith("t2:The dashboard restarted while this tool ran.");
 	});
 
@@ -210,7 +202,7 @@ describe("session keeper", () => {
 		const quick: RpcHostTool = { name: "quick", label: "Quick", description: "Answers.", parameters: { type: "object", properties: {} }, loadMode: "essential", execute: async () => "ran" };
 		const { client } = await drive(second, [quick]);
 		second.process.stdin.write(`${JSON.stringify({ type: "call", id: "x", tool: "quick" })}\n`);
-		await eventually(async () => (await heard(client)).tools.length === 1);
+		await until(async () => (await heard(client)).tools.length === 1);
 		expect((await heard(client)).tools).toEqual(["t1:ran"]);
 	});
 
@@ -232,14 +224,14 @@ describe("session keeper", () => {
 		const link = await start(dir);
 		const { client } = await drive(link);
 		link.process.stdin.write(`${JSON.stringify({ type: "job", id: "x" })}\n`);
-		await eventually(async () => (await heard(client)).job !== null);
+		await until(async () => (await heard(client)).job !== null);
 		const { job } = await heard(client);
 		await client.stop();
 		expect(alive(link.process.pid)).toBe(false);
 		expect(alive(job ?? 0)).toBe(false);
 		expect(readFileSync(join(dir, "ended"), "utf8")).toBe("input closed");
-		await eventually(() => readdirSync(dir).filter(name => name !== "omp.ts" && name !== "ended").length === 0);
-		await eventually(async () => !(await named(join(dir, "s1.sock"))));
+		await until(() => readdirSync(dir).filter(name => name !== "omp.ts" && name !== "ended").length === 0);
+		await until(async () => !(await named(join(dir, "s1.sock"))));
 	});
 
 	test("omp exiting on its own takes the background jobs it started, and its keeper, with it", async () => {
@@ -247,14 +239,17 @@ describe("session keeper", () => {
 		const link = await start(dir);
 		const { client } = await drive(link);
 		link.process.stdin.write(`${JSON.stringify({ type: "job", id: "x" })}\n`);
-		await eventually(async () => (await heard(client)).job !== null);
+		await until(async () => (await heard(client)).job !== null);
 		const { job } = await heard(client);
 		// The keeper notes omp's processes 1 s after a tool call ends, in its own process, which no fake clock reaches.
 		await Bun.sleep(1_500);
+		// Two answers through the keeper after that show its loop turned, so its due timer ran, however late the computer woke it.
+		await heard(client);
+		await heard(client);
 		link.process.stdin.write(`${JSON.stringify({ type: "exit", id: "y" })}\n`);
 		expect(await link.ended).toBe("exit");
 		expect(alive(job ?? 0)).toBe(false);
-		await eventually(async () => !(await named(join(dir, "s1.sock"))));
+		await until(async () => !(await named(join(dir, "s1.sock"))));
 	});
 
 	test("a client of an omp without protocol 2 joins on the greeting, and the next one takes over from it", async () => {
@@ -268,7 +263,7 @@ describe("session keeper", () => {
 		const { client } = await drive(second);
 		second.process.stdin.write(`${JSON.stringify({ type: "ask", id: "x" })}\n`);
 		second.process.stdin.write(`${JSON.stringify({ type: "extension_ui_response", id: "q1", confirmed: false })}\n`);
-		await eventually(async () => (await heard(client)).answers.length === 1);
+		await until(async () => (await heard(client)).answers.length === 1);
 		expect(await heard(client)).toEqual({ negotiations: 0, answers: ["q1:false"], tools: [], job: null });
 	});
 
@@ -281,16 +276,17 @@ describe("session keeper", () => {
 	test("a keeper that exits with the connection still waiting to be accepted reports what omp wrote, not the reset", async () => {
 		const dir = scratch();
 		// As a keeper whose omp exited: omp's stderr is in the log, and the keeper closes its listener and exits before its
-		// loop accepts the waiting connection, which Linux then resets.
+		// loop accepts the waiting connection, which Linux then resets. It blocks its loop until the test says a connection waits.
+		const waiting = join(dir, "waiting");
 		writeFileSync(
 			join(dir, "exiting.ts"),
-			`import { writeFileSync } from "node:fs";
+			`import { existsSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 writeFileSync(${JSON.stringify(join(dir, "s1.log"))}, "no model is signed in\\n");
 const server = createServer(() => {});
 server.listen(${JSON.stringify(addressOf(join(dir, "s1.sock")))}, () => {
 	console.log("listening");
-	Bun.sleepSync(300);
+	while (!existsSync(${JSON.stringify(waiting)})) Bun.sleepSync(5);
 	server.close();
 	process.exit(3);
 });
@@ -298,7 +294,12 @@ server.listen(${JSON.stringify(addressOf(join(dir, "s1.sock")))}, () => {
 		);
 		const keeper = Bun.spawn([process.execPath, join(dir, "exiting.ts")], { stdout: "pipe" });
 		await keeper.stdout.getReader().read();
-		await expect(attachKeeper(dir, "s1")).rejects.toThrow("The session keeper hung up before omp was ready. no model is signed in");
+		const attached = attachKeeper(dir, "s1").catch((error: unknown) => error);
+		// A second connection, made after the first, reaches the listener's backlog after it.
+		const behind = createConnection(addressOf(join(dir, "s1.sock"))).on("error", () => {});
+		await once(behind, "connect");
+		writeFileSync(waiting, "");
+		expect(String(await attached)).toContain("The session keeper hung up before omp was ready. no model is signed in");
 		expect(await keeper.exited).toBe(3);
 	});
 

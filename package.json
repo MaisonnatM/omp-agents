@@ -12,7 +12,7 @@
     "omp-release": "bun scripts/omp-release.ts",
     "omp-template": "bun templates/omp/install.ts",
     "prepare": "git config core.hooksPath .githooks",
-    "test": "bun test",
+    "test": "bun test --timeout=120000",
     "test:agent": "bun scripts/agent-test.ts",
     "theme": "bun scripts/theme-fills.ts",
     "typecheck": "(test -d node_modules || bun install --frozen-lockfile) && (test -d desktop/node_modules || bun install --cwd desktop --frozen-lockfile) && tsc --noEmit"

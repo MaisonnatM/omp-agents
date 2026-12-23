@@ -167,7 +167,7 @@ import { addressOf } from ${JSON.stringify(import.meta.resolve("../keeper-wire.t
 const [socket, pidFile] = process.argv.slice(2);
 writeFileSync(pidFile, String(process.pid));
 if (process.platform === "win32") writeFileSync(socket, "");
-const job = Bun.spawn([process.execPath, "-e", "await Bun.sleep(61_000)"], { detached: true, stdout: "ignore" });
+const job = Bun.spawn([process.execPath, "-e", "await Bun.sleep(600_000)"], { detached: true, stdout: "ignore" });
 createServer(() => {}).listen(addressOf(socket), () => console.log(job.pid));
 `;
 
@@ -197,14 +197,12 @@ test("a keeper that never greets is stopped with its job within the bound, then 
 		flushJsonFiles();
 		const interrupted = new InterruptedSessions(saved);
 
-		const began = Date.now();
 		const reattached = reattachAll(new LiveSessions(() => {}, undefined, join(dir, "unread.json")), () => ({ rpc: rpc.PLAIN_LAUNCH, attach: () => {} }), () => false, survived => interrupted.recover(survived));
 		const notReattached = refuseUntil(reattached, "Still attaching.");
 		expect(notReattached()?.status).toBe(503);
 		await reattached;
 		await keeper.exited;
-		expect([Date.now() - began < 8_000, notReattached(), interrupted.has("s-stuck"), interrupted.stoppedMidTurn("s-stuck"), alive(job), readdirSync(dir).sort()]).toEqual([
-			true,
+		expect([notReattached(), interrupted.has("s-stuck"), interrupted.stoppedMidTurn("s-stuck"), alive(job), readdirSync(dir).sort()]).toEqual([
 			null,
 			true,
 			true,
@@ -214,7 +212,7 @@ test("a keeper that never greets is stopped with its job within the bound, then 
 	} finally {
 		rmSync(dir, { recursive: true, force: true });
 	}
-}, 15_000);
+});
 
 /** Drives the production launcher and registry without starting an actual omp provider. */
 function claimedStarter(

@@ -222,7 +222,7 @@ describe("ServerSupervisor", () => {
 		await supervisor.stop();
 		expect(await headOf(dir)).toBe(move.from);
 		expect(journal.read()).toMatchObject({ state: "rolled-back", move, failed: { failure: "did not answer within 3 s", error: "attaching sessions" } });
-	}, 20_000);
+	});
 
 	test("leaves the update alone when a server stops after it listened, before it announced a restart into the new build", async () => {
 		const { dir, move, journal } = await handedOver(`throw new TypeError("boom");`);
