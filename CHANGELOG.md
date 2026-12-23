@@ -12,6 +12,7 @@ The dashboard shows the same lines in Settings › What's new.
 - Behind the scenes: the short test report agents read no longer counts a test file that fails to load twice on the newest Bun, which had blocked every merge from a computer that uses it.
 - Behind the scenes: tested with omp 19.8.11, with the runtime patches ported to it.
 - Behind the scenes: the test copy of the dashboard now starts on a computer that lacks one of the usual project folders, instead of stopping with an error.
+- Behind the scenes: agents now start each part of a long job only while the Mac is plugged in, and can pick the job up where it stopped, so a sleeping Mac no longer costs hours of work.
 
 ## 2026-12-22
 - Behind the scenes: tested with omp 19.8.10, with the runtime patches ported to it.
