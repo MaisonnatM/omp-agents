@@ -11,7 +11,8 @@ import { quotaExhausted } from "./github/access";
 import { GhRunner } from "./github/runner";
 import { descriptionSnapshot, editDescription } from "./github/description";
 import { comparisonBase } from "./ship/base";
-import { batchRefusal, checkedCheckout, checkedContract, ciLocal, commandLine, contractSourceRefusal, declaredChecks, fingerprintDir, formatChecks, formatRefusal, isCheckCommand, lastPassingCheck, markIgnored, missingTargeted, planBrief, plannedTestEdits, PROOF_CONFIG, proofFilesOf, proofMixRefusal, pushRefusal, repoRelative, scopeRefusal, TARGETED_CHECKS, targetedChecks, targetedNote, toolRuns, verificationRefusal, VERIFIED_STAGES, withRejected } from "./ship/checks";
+import { checkedContract, contractSourceRefusal, planBrief, plannedTestEdits, repoRelative, scopeRefusal, withRejected } from "./ship/contract";
+import { batchRefusal, checkedCheckout, ciLocal, commandLine, declaredChecks, fingerprintDir, formatChecks, formatRefusal, isCheckCommand, lastPassingCheck, markIgnored, missingTargeted, PROOF_CONFIG, proofFilesOf, proofMixRefusal, pushRefusal, TARGETED_CHECKS, targetedChecks, targetedNote, toolRuns, verificationRefusal, VERIFIED_STAGES } from "./ship/checks";
 import { parseBranchLog, testFirstCheck } from "./ship/test-first";
 import { contentFingerprint, ProofTracker } from "./ship/proof";
 import { appendTrace, BUGBOT_ASK, type TraceLine, bugbotAskDue, bugbotRefusal, FIX_BUDGET, isFixWork, liveSummary, PR_QUERY, parsePr, REPLY_PUSH_REFUSAL, renderLines, report, settleFixes, type Spent, STALL_ROUNDS, startFix, statusText } from "./ship/live";
@@ -22,6 +23,7 @@ import { pullRequestOf, readFromDashboard, runningDashboard, staleStatusRefusal 
 
 export * from "./ship/base";
 export * from "./ship/checks";
+export * from "./ship/contract";
 export * from "./ship/test-first";
 export * from "./ship/live";
 export * from "./ship/proof";

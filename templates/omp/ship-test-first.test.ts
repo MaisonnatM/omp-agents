@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { checkedContract, shipContract } from "./agent/extensions/ship/checks";
+import { checkedContract, shipContract } from "./agent/extensions/ship/contract";
 import type { Contract } from "./agent/extensions/ship/stages";
 import { type BranchCommit, parseBranchLog, testFirstCheck, testFirstRefusal } from "./agent/extensions/ship/test-first";
 
