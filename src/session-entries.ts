@@ -15,10 +15,10 @@ export function textOf(content: unknown): string {
 		.join("\n");
 }
 
-/** `text` as one line, cut to a summary's length. */
-export function oneLine(text: string): string {
+/** `text` as one line, cut at `max` characters, a summary's length unless given. */
+export function oneLine(text: string, max = SUMMARY_MAX): string {
 	const flat = text.replace(/\s+/g, " ").trim();
-	return flat.length > SUMMARY_MAX ? `${flat.slice(0, SUMMARY_MAX - 1)}…` : flat;
+	return flat.length > max ? `${flat.slice(0, max - 1)}…` : flat;
 }
 
 /** How omp's session files point at an image it moved to its blob store. */
@@ -40,18 +40,18 @@ export function imagesOf(content: unknown): { images?: string[] } {
 	return images.length > 0 ? { images } : {};
 }
 
-/** Best one-line description of a tool call: its stated intent, else its most telling argument. */
-export function toolSummary(args: unknown, intent: unknown): string {
-	if (typeof intent === "string" && intent) return oneLine(intent);
+/** Best one-line description of a tool call: its stated intent, else its most telling argument, cut at `max` characters. */
+export function toolSummary(args: unknown, intent: unknown, max?: number): string {
+	if (typeof intent === "string" && intent) return oneLine(intent, max);
 	if (!isObject(args)) return "";
-	if (typeof args.i === "string" && args.i) return oneLine(args.i);
+	if (typeof args.i === "string" && args.i) return oneLine(args.i, max);
 	// `data` is a subagent's `yield` payload: its final answer.
 	for (const key of ["command", "path", "pattern", "query", "url", "file_path", "description", "data", "message"]) {
 		const value = args[key];
-		if (typeof value === "string" && value) return oneLine(value);
+		if (typeof value === "string" && value) return oneLine(value, max);
 	}
 	const first = Object.values(args).find(value => typeof value === "string");
-	return typeof first === "string" ? oneLine(first) : "";
+	return typeof first === "string" ? oneLine(first, max) : "";
 }
 
 /** An entry's ISO `timestamp` in ms since the epoch, or `null` when it has none. */
