@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { git } from "../src/git";
@@ -7,7 +7,7 @@ import { listeningLine, RESTART_EXIT, restartingLine } from "../src/server/addre
 import { type Move, UpdateJournal } from "../src/server/update-journal";
 import { OMP_MISSING_EXIT } from "../src/shared/startup";
 import { afterLoss, RESTART_POLICY } from "./restart-policy";
-import { ServerSupervisor, type SupervisorEvent, type SupervisorOptions } from "./server-supervisor";
+import { checkoutBun, ServerSupervisor, type SupervisorEvent, type SupervisorOptions } from "./server-supervisor";
 
 const PORT = 47_317;
 const dirs: string[] = [];
@@ -59,6 +59,17 @@ async function handedOver(next: string): Promise<{ dir: string; move: Move; jour
 	journal.handOver(move);
 	return { dir, move, journal };
 }
+
+test("a checkout's server runs on the checkout's own Bun on Windows, and on the PATH's without one that can run", () => {
+	const dir = scratch();
+	expect(checkoutBun(dir)).toBe("bun");
+	const own = join(dir, "node_modules", "bun", "bin", "bun.exe");
+	mkdirSync(join(own, ".."), { recursive: true });
+	writeFileSync(own, "Error: Bun's postinstall script was not run.");
+	expect(checkoutBun(dir)).toBe("bun");
+	copyFileSync(process.execPath, own);
+	expect(checkoutBun(dir)).toBe(process.platform === "win32" ? own : "bun");
+});
 
 /** Starts `supervisor` and resolves with every event up to the first that is not `listening`. */
 function eventsUntilDone(supervisor: ServerSupervisor): Promise<SupervisorEvent[]> {

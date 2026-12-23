@@ -37,7 +37,7 @@ import { helloProof, loadToken, pageAccess } from "../src/server/auth";
 import { showAttention } from "./attention";
 import { trackBrowserGuests } from "./browser-guests";
 import { fromDashboard, isDashboardPage } from "./dashboard-sender";
-import { ServerSupervisor, type SupervisorEvent } from "./server-supervisor";
+import { checkoutBun, ServerSupervisor, type SupervisorEvent } from "./server-supervisor";
 import { startUpdates, type Updates } from "./updates";
 import { APP_SCHEME, OMP_INSTALL_COMMAND } from "../src/shared/startup";
 
@@ -69,12 +69,12 @@ const RESOURCES = app.isPackaged ? join(process.resourcesPath, "server") : null;
 /** The checkout this shell runs when not packaged: Electron runs the app in its `desktop/` directory. */
 const REPO_DIR = resolve(app.getAppPath(), "..");
 /**
- * The server: the bundled script on the Bun the app ships when packaged, else the checkout's source on the PATH's Bun.
+ * The server: the bundled script on the Bun the app ships when packaged, else the checkout's source on {@link checkoutBun}.
  * omp's sessions run on the same Bun, as the server starts them through `process.execPath` (src/omp/install.ts).
  */
 const SERVER = RESOURCES
 	? { bun: join(RESOURCES, "bin", "bun"), script: join(RESOURCES, "server.js"), cwd: homedir(), env: { OMP_AGENTS_RESOURCES: RESOURCES } }
-	: { bun: "bun", script: join(REPO_DIR, "src", "server.ts"), cwd: REPO_DIR, env: {} };
+	: { bun: checkoutBun(REPO_DIR), script: join(REPO_DIR, "src", "server.ts"), cwd: REPO_DIR, env: {} };
 /** The omp starter kit's installer, which the app menu runs. */
 const KIT_INSTALLER = RESOURCES ? join(RESOURCES, "templates", "omp", "install.js") : join(REPO_DIR, "templates", "omp", "install.ts");
 /** Where `bun run desktop`'s Open at Login wrote its LaunchAgents, before the packaged app used its own login item. */

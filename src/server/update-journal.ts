@@ -5,8 +5,9 @@
  * It uses no Bun APIs, since the desktop shell bundles it and runs it under Node.
  */
 import { execFile } from "node:child_process";
-import { mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { copyFile, rename, rm } from "node:fs/promises";
+import { dirname, isAbsolute, join, relative } from "node:path";
 import { atomicWriteTextSync } from "../fs";
 import { errorText, fields, isBoolean, isObject, isString, nullable, parseJson } from "../json";
 import { shortCommit } from "../shared/dashboard-update";
@@ -83,6 +84,12 @@ async function ask(dir: string, args: string[]): Promise<string | null> {
 	throw new Error(`git ${args[0]} failed in ${dir}: ${gitCause(stderr) ?? `exit code ${code}`}`);
 }
 
+/** Whether `file` is one of the packages installed in `dir`, which an install may replace. */
+function isInstalledIn(dir: string, file: string): boolean {
+	const path = relative(join(dir, "node_modules"), file);
+	return isAbsolute(file) && !isAbsolute(path) && !path.startsWith("..");
+}
+
 /** The directory that holds the update records of `dir`'s worktree, inside its git directory; `null` outside a git checkout. */
 async function recordsDirOf(dir: string): Promise<string | null> {
 	const { code, stdout } = await runIn(dir, "git", ["rev-parse", "--path-format=absolute", "--git-path", "omp-agents"], GIT_TIMEOUT_MS);
@@ -151,6 +158,25 @@ export class UpdateJournal {
 		return record.state === "starting" && running === record.move.to;
 	}
 
+	/**
+	 * Installs the packages the checkout's `bun.lock` names; rejects with bun's cause when that fails. On Windows a Bun
+	 * that is itself one of those packages cannot replace itself: it moves its own file away, then cannot run the
+	 * package's install script, and leaves no Bun. So a copy beside the record runs the install, and stays when the
+	 * install fails, since the rollback then may find no other Bun.
+	 */
+	async install(signal?: AbortSignal): Promise<void> {
+		const copy = `${this.#file}.bun.exe`;
+		if (process.platform === "win32" && !existsSync(copy) && isInstalledIn(this.#dir, this.#bun)) {
+			mkdirSync(dirname(copy), { recursive: true });
+			await copyFile(this.#bun, `${copy}.tmp`);
+			await rename(`${copy}.tmp`, copy);
+		}
+		const { code, stderr } = await runIn(this.#dir, existsSync(copy) ? copy : this.#bun, ["install", "--frozen-lockfile"], INSTALL_TIMEOUT_MS, signal);
+		if (code !== 0) throw new Error(`bun install --frozen-lockfile failed in ${this.#dir}: ${gitCause(stderr) ?? `exit code ${code}`}`);
+		// Windows may hold a program's file a moment after it exits; a copy that stays only serves the next install.
+		await rm(copy, { force: true, maxRetries: 5, retryDelay: 100 }).catch(() => {});
+	}
+
 	/** The rolled-back update whose commit, origin's `remote`, did not start, which **Update dashboard** refuses until origin moves past it. */
 	blocking(remote: string): RolledBack | null {
 		return blockingIn(this.read(), remote);
@@ -196,10 +222,7 @@ export class UpdateJournal {
 				const reset = await runIn(this.#dir, "git", ["reset", "--keep", "--quiet", move.from], GIT_TIMEOUT_MS, signal);
 				if (reset.code !== 0) return { kind: "stuck", move, reason: `${this.#dir} could not go back to ${shortCommit(move.from)}: ${gitCause(reset.stderr) ?? `exit code ${reset.code}`} Commit or discard the change, then retry.` };
 			}
-			if (move.lockChanged) {
-				const install = await runIn(this.#dir, this.#bun, ["install", "--frozen-lockfile"], INSTALL_TIMEOUT_MS, signal);
-				if (install.code !== 0) return { kind: "stuck", move, reason: `bun install --frozen-lockfile failed in ${this.#dir}: ${gitCause(install.stderr) ?? `exit code ${install.code}`}` };
-			}
+			if (move.lockChanged) await this.install(signal);
 		} catch (err) {
 			return { kind: "stuck", move, reason: errorText(err) };
 		}
