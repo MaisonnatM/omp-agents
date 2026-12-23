@@ -17,10 +17,8 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { $ } from "bun";
 import { dataDir } from "../src/paths";
+import { PATCHES_DIR, patchesFor } from "../src/omp/patches";
 import { locateOmp, PATCH_STAMP, PATCHED_BINARY, type PatchStamp, readManifest } from "../src/omp/resolve";
-
-const ROOT = join(import.meta.dir, "..");
-const PATCHES_DIR = join(ROOT, "patches");
 
 /** Each package's test files a patch adds or changes, keyed by the checkout's package directory, such as `packages/ai`. */
 export function patchedTests(patches: string[]): Map<string, string[]> {
@@ -93,9 +91,7 @@ async function main(): Promise<void> {
 	if (!checkout) throw new Error("usage: bun scripts/omp-patch.ts <omp checkout>");
 	const install = locateOmp();
 	const { packageDir, version } = install;
-	const names = readdirSync(PATCHES_DIR)
-		.filter(file => file.startsWith(`omp-${version}-`) && file.endsWith(".patch"))
-		.sort();
+	const names = patchesFor(version);
 	if (names.length === 0) throw new Error(`patches/ has no patch for the installed omp ${version}; port them or install the omp they target`);
 
 	const tag = (await $`git -C ${checkout} describe --exact-match --tags HEAD`.nothrow().quiet().text()).trim();

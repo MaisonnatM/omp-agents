@@ -11,7 +11,9 @@ It finds the package through `omp` on `PATH`, or `OMP_PACKAGE_DIR` when set; wit
 ## Runtime patches
 
 Seven runtime patches change omp itself, each kept in `patches/` with its regression tests against upstream tag `v19.8.11`, commit `6259f6795b7c`; port and verify them before applying them to another release.
-The dashboard applies none of them, so installing or upgrading stock omp removes them all.
+Installing or upgrading stock omp removes them all.
+omp's own update replaces only the compiled `omp` on `PATH`, so when that one is newer than the package and `patches/` holds patches for its version, the server that owns the unattended work installs the package at that version and runs `scripts/omp-patch.ts` on a clone of omp's sources, in the background (`src/server/omp-package.ts`).
+It tries a version once until the server restarts, and logs a failure; with no patches for the version it does nothing, and after any other install you run the script yourself.
 `scripts/omp-patch.ts` applies, tests, builds, and installs all seven.
 
 - `omp-19.8.11-paid-cursor-fallback.patch` adds the opt-in `retry.paidFallback` setting, which the [routing policy](../../templates/omp/agent/docs/model-routing.md) describes with its billing limits.

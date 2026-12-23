@@ -9,7 +9,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { canonical, commonDir, git, worktreeOnBranch, worktreesOf } from "./git";
-import { run, type RunResult } from "./proc";
+import { exitError, KilledError, run, type RunResult } from "./proc";
 import { assertWorkspaceOf, formerBaseTips, headOf, type PullRequestHead } from "./pull-request-head";
 import { SerialLane } from "./serial-lane";
 import type { OnRebaseStep, PullRequestRebase, RebasedPullRequest } from "./shared/github";
@@ -18,12 +18,19 @@ const GIT_TIMEOUT_MS = 120_000;
 /** The push runs the pre-push hook, which may run a repository's whole test suite. */
 const PUSH_TIMEOUT_MS = 20 * 60_000;
 
-async function commitOf(dir: string, ref: string): Promise<string | null> {
-	const { stdout, code } = await run(["git", "-C", dir, "rev-parse", "--verify", "--quiet", `${ref}^{commit}`]);
-	return code === 0 ? stdout.trim() : null;
+/** Whether a git question answered yes; throws when a signal stopped git before it answered. */
+function answered(code: number): boolean {
+	const error = exitError(code, `git exited ${code}`);
+	if (error instanceof KilledError) throw error;
+	return code === 0;
 }
 
-const isAncestor = async (dir: string, ancestor: string, of: string): Promise<boolean> => (await run(["git", "-C", dir, "merge-base", "--is-ancestor", ancestor, of])).code === 0;
+async function commitOf(dir: string, ref: string): Promise<string | null> {
+	const { stdout, code } = await run(["git", "-C", dir, "rev-parse", "--verify", "--quiet", `${ref}^{commit}`]);
+	return answered(code) ? stdout.trim() : null;
+}
+
+const isAncestor = async (dir: string, ancestor: string, of: string): Promise<boolean> => answered((await run(["git", "-C", dir, "merge-base", "--is-ancestor", ancestor, of])).code);
 
 /**
  * `git` in `dir`, killed after `timeoutMs`, with no prompt or editor and without the variables the server sets for
@@ -33,9 +40,9 @@ function gitRun(dir: string, timeoutMs: number, ...args: string[]): Promise<RunR
 	return run(["git", "-C", dir, ...args], { timeoutMs, child: true, env: { GIT_TERMINAL_PROMPT: "0", GIT_EDITOR: "true" } });
 }
 
-/** The last lines git wrote to stderr, which hold a hook's own output. */
-function lastLines({ stderr, code }: RunResult): string {
-	return stderr.split("\n").map(line => line.trimEnd()).filter(line => line.trim()).slice(-12).join("\n") || `git exited ${code}`;
+/** The error of a git command that failed, with the last lines it wrote to stderr, which hold a hook's own output. */
+function failure({ stderr, code }: RunResult): Error {
+	return exitError(code, stderr.split("\n").map(line => line.trimEnd()).filter(line => line.trim()).slice(-12).join("\n") || `git exited ${code}`);
 }
 
 /**
@@ -63,12 +70,13 @@ async function rebaseAndPush(dir: string, { ref: head, base }: PullRequestHead, 
 	if (rebase.code !== 0) {
 		const files = (await git(dir, "diff", "--name-only", "--diff-filter=U")).split("\n").filter(Boolean);
 		await run(["git", "-C", dir, "rebase", "--abort"]);
-		if (files.length === 0) throw new Error(lastLines(rebase));
+		const error = failure(rebase);
+		if (files.length === 0 || error instanceof KilledError) throw error;
 		return { kind: "conflict", files, branch: head, onto: base };
 	}
 	onStep("pushing");
 	const push = await gitRun(dir, PUSH_TIMEOUT_MS, "push", `--force-with-lease=refs/heads/${head}:${old}`, "origin", `HEAD:refs/heads/${head}`);
-	if (push.code !== 0) throw new Error(lastLines(push));
+	if (push.code !== 0) throw failure(push);
 	return { kind: "rebased", branch: head, onto: base };
 }
 
@@ -103,7 +111,7 @@ async function rebaseBranch(request: PullRequestRebase, branches: PullRequestHea
 	const origin = (branch: string) => `refs/remotes/origin/${branch}`;
 	onStep("fetching");
 	const fetched = await gitRun(cwd, GIT_TIMEOUT_MS, "fetch", "--no-tags", "origin", `+refs/heads/${base}:${origin(base)}`, `+refs/heads/${head}:${origin(head)}`);
-	if (fetched.code !== 0) throw new Error(lastLines(fetched));
+	if (fetched.code !== 0) throw failure(fetched);
 	const old = await commitOf(cwd, origin(head));
 	if (!old) throw new Error(`origin has no branch \`${head}\`.`);
 	if (await isAncestor(cwd, origin(base), old)) return { kind: "current", branch: head, onto: base };
@@ -120,7 +128,7 @@ async function rebaseBranch(request: PullRequestRebase, branches: PullRequestHea
 	try {
 		// A rebase needs git alone: a repository's checkout hook, such as one installing dependencies, would cost gigabytes and seconds.
 		const added = await gitRun(cwd, GIT_TIMEOUT_MS, "-c", "core.hooksPath=/dev/null", "worktree", "add", "--detach", "--quiet", dir, old);
-		if (added.code !== 0) throw new Error(lastLines(added));
+		if (added.code !== 0) throw failure(added);
 		registration = (await git(dir, "rev-parse", "--absolute-git-dir")).trim();
 		const outcome = await rebaseAndPush(dir, branches, old, from, onStep);
 		if (outcome.kind === "rebased" && local) {

@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { CommandError } from "../templates/omp/agent/extensions/github/command";
-import { removeTree, run, runJson, runShell } from "./proc";
+import { KilledError, removeTree, run, runChecked, runJson, runShell } from "./proc";
 import { commandShell } from "./shell";
 
 const WINDOWS = process.platform === "win32";
@@ -99,6 +99,16 @@ test("runJson rejects a failed command even when stdout parses, keeping its answ
 	const failed = runJson([commandShell(), "-c", "printf '{\"body\":\"\"}'; printf 'API rate limit exceeded' >&2; exit 1"]);
 	await expect(failed).rejects.toBeInstanceOf(CommandError);
 	await expect(failed).rejects.toMatchObject({ message: "API rate limit exceeded", answer: { body: "" } });
+});
+
+test("a command stopped by a signal, or a wrapper reporting one, rejects with KilledError, and a plain failure does not", async () => {
+	for (const command of [...(process.platform === "win32" ? [] : ["kill -TERM $$"]), "exit 143", "exit 137", "exit 130"]) {
+		await expect(runChecked([commandShell(), "-c", command])).rejects.toBeInstanceOf(KilledError);
+		await expect(runJson([commandShell(), "-c", `echo '{}'; ${command}`])).rejects.toBeInstanceOf(KilledError);
+	}
+	const refused = await runChecked([commandShell(), "-c", "exit 1"]).catch((error: unknown) => error);
+	expect(refused).toBeInstanceOf(Error);
+	expect(refused).not.toBeInstanceOf(KilledError);
 });
 
 test("removeTree deletes a nested tree, and a missing path is no error", async () => {

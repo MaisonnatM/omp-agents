@@ -161,10 +161,11 @@
   **Reset the order** leaves the hidden repositories hidden, and the browser keeps the choice across reloads.
   When every repository is hidden, the page says "Every repository is hidden. Show them from Display, then Repositories." above a **Show all repositories** button.
 - Each repository in **Repositories…** also has a **Keep rebased** switch under its name, which the server keeps, for every browser.
-  While it is on, the server rebases your approved pull requests with passing checks in that repository once behind, and the ones stacked on them, and tries conflicting ones once, as **Rebase N behind** would, one at a time and the bottom of each stack first, even with no page open, at most a few minutes after they fall behind.
-  It never starts a session: a rebase that stops at a conflict or fails becomes a notification, **Keep rebased stopped**, which names the conflicting files or why it failed and opens the pull request, where **Resolve conflicts** stays your move.
+  While it is on, the server rebases your approved pull requests with passing checks in that repository once behind, and the ones stacked on them, and tries conflicting ones once, as **Rebase N behind** would, one at a time, bottom of each stack first, even with no page open, within a few minutes.
+  A rebase that stops at a conflict or fails becomes a notification, **Keep rebased stopped**, which names the conflicting files or why it failed and opens the pull request, where **Resolve conflicts** stays your move.
   It does not try that pull request again, or the ones stacked on it, until its branch or its base gets a new commit.
-  Turning the switch off stops any further rebase there and forgets the stopped ones.
+  A rebase whose command was killed is tried up to three times.
+  Turning the switch off stops further rebases there and forgets the stopped ones.
 - **+** in the page header opens **New pull request**: pick a workspace, named by its repository and by its folder when the repository has several, say what should change, and **Start** opens a new session there that makes the change on a new branch and opens a pull request for it.
   The session opens in the focused pane, and the **New session** dialog keeps its own draft.
 
