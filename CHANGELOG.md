@@ -4,6 +4,7 @@ Each update to omp-agents adds a few lines here, newest first, in everyday words
 The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-12-23
+- Behind the scenes: the check that runs a decision's tests no longer fails them because the computer is busy.
 - The starter kit now sets up Claude Opus 5.6 as the main model, for new sessions, deeper reviews and helper agents.
 - The starter kit's council now asks Claude Opus 5.6 and GPT Sol 6.2, next to Gemini Pro.
 - Agents now suggest what to send next whenever they wait on you, even when their reply asks you a question or ends on screenshots; a click can answer the question.
