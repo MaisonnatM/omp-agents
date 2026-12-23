@@ -1,4 +1,4 @@
-import { type ReactNode, type RefObject, useEffect, useState } from "react";
+import { type ReactNode, type RefObject, useEffect } from "react";
 import { type Question, type QuestionAnswer, QuestionCard } from "@/components/question-card";
 import { ApprovalCard, KeyHint } from "@/components/ui/approval-card";
 import { Button } from "@/components/ui/button";
@@ -6,6 +6,7 @@ import { PermissionRequest } from "@/components/ui/permission-request";
 import { cn } from "@/lib/utils";
 import type { AskReply, UserAnswer, UserRequest } from "../../src/shared/sessions";
 import { errorText } from "../../src/json";
+import { type RequestDraftHandle, useRequestDraft } from "../request-drafts";
 import { type ShortcutHandler, useShortcuts } from "../shortcuts";
 import { toasts } from "./toaster";
 
@@ -109,6 +110,8 @@ const keyOf = (index: number): string => (index < 9 ? String(index + 1) : "");
 
 interface UserRequestCardProps {
 	request: UserRequest;
+	/** Names the answer's draft, which every card with this key shares, such as the composer's and the image viewer's; omitted, the card keeps its own. */
+	draftKey?: string;
 	/** How many more questions wait behind this one. */
 	queued: number;
 	/** Sends the answer; a rejection lets the card take another, and shows why. */
@@ -131,19 +134,17 @@ function useAnswerKeys(on: boolean, answer: ShortcutHandler, answerKeys: RefObje
 	});
 }
 
-/** Sends one answer at a time: the roster drops an answered request a moment later, and until then the card ignores more input. */
-function useReply(onAnswer: (answer: UserAnswer) => Promise<void>): { sent: boolean; reply: (answer: UserAnswer) => void } {
-	const [sent, setSent] = useState(false);
-	const reply = (answer: UserAnswer): void => {
-		if (sent) return;
-		setSent(true);
+/** Sends one answer at a time: the roster drops an answered request a moment later, and until then every card of the question ignores more input. */
+const replyWith =
+	({ read, change }: RequestDraftHandle, onAnswer: (answer: UserAnswer) => Promise<void>) =>
+	(answer: UserAnswer): void => {
+		if (read().sent) return;
+		change({ sent: true });
 		onAnswer(answer).catch((error: unknown) => {
-			setSent(false);
+			change({ sent: false });
 			toasts({ title: "Could not answer", description: errorText(error) });
 		});
 	};
-	return { sent, reply };
-}
 
 /** The card's top line: what the question is, when omp stops waiting, and how many more wait. */
 function statusOf(request: UserRequest, queued: number, prefix: string[] = []): string {
@@ -177,13 +178,14 @@ export function UserRequestCard(props: UserRequestCardProps) {
 	return request.kind === "ask" ? <AskCard {...props} request={request} /> : <StepCard {...props} request={request} />;
 }
 
-function StepCard({ request, queued, onAnswer, shortcuts, answerKeys }: UserRequestCardProps & { request: StepRequest }) {
-	const { sent, reply } = useReply(onAnswer);
-	const [picked, setPicked] = useState<number | null>(null);
+function StepCard({ request, draftKey, queued, onAnswer, shortcuts, answerKeys }: UserRequestCardProps & { request: StepRequest }) {
+	const handle = useRequestDraft(draftKey, []);
+	const { sent, picked, text } = handle.draft;
+	const reply = replyWith(handle, onAnswer);
 	const question = questionOf(request);
 	const approval = toolApprovalOf(request);
 	const choose = (choice: QuestionAnswer): void => {
-		if (choice.kind === "option") setPicked(choice.index);
+		if (choice.kind === "option") handle.change({ picked: choice.index });
 		const answer = answerOf(request, choice);
 		if (answer) reply(answer);
 	};
@@ -258,7 +260,8 @@ function StepCard({ request, queued, onAnswer, shortcuts, answerKeys }: UserRequ
 			{...shared}
 			question={question}
 			checked={checked}
-			defaultText={request.kind === "text" ? request.prefill : undefined}
+			text={text ?? (request.kind === "text" ? request.prefill : "")}
+			onTextChange={typed => handle.change({ text: typed })}
 			footer={footer}
 			onAnswer={choose}
 			header={header}
@@ -271,20 +274,21 @@ function StepCard({ request, queued, onAnswer, shortcuts, answerKeys }: UserRequ
  * A whole `ask` call, one question at a time. A single-select pick moves to the next question; a multi-select question
  * toggles its rows and moves on with its button. The last question sends every answer at once, as omp takes them.
  */
-function AskCard({ request, queued, onAnswer, shortcuts, answerKeys }: UserRequestCardProps & { request: AskRequest }) {
-	const { sent, reply } = useReply(onAnswer);
-	const [step, setStep] = useState(0);
-	const [replies, setReplies] = useState<AskReply[]>(() => request.questions.map(question => ({ id: question.id, selected: [], custom: null })));
-	const [typing, setTyping] = useState(false);
+function AskCard({ request, draftKey, queued, onAnswer, shortcuts, answerKeys }: UserRequestCardProps & { request: AskRequest }) {
+	const handle = useRequestDraft(draftKey, request.questions);
+	const { sent, step, replies, typing, text } = handle.draft;
+	const reply = replyWith(handle, onAnswer);
+	// Each question and its text field start with the answer given before.
+	const goTo = (next: number): void => handle.change({ step: next, typing: false, text: null });
 	const question = request.questions[step]!;
 	const current = replies[step]!;
 	const last = step === request.questions.length - 1;
 
 	const advance = (next: AskReply[]): void => {
-		setReplies(next);
-		setTyping(false);
-		if (last) reply({ kind: "ask", answers: next });
-		else setStep(step + 1);
+		if (last) {
+			handle.change({ replies: next, typing: false, text: null });
+			reply({ kind: "ask", answers: next });
+		} else handle.change({ replies: next, step: step + 1, typing: false, text: null });
 	};
 	const update = (changed: AskReply): AskReply[] => replies.map((existing, index) => (index === step ? changed : existing));
 
@@ -322,14 +326,13 @@ function AskCard({ request, queued, onAnswer, shortcuts, answerKeys }: UserReque
 		if (choice.kind === "text") {
 			// A multi-select question keeps its picks beside the typed text and goes back to its rows.
 			if (question.multi) {
-				setReplies(update({ ...current, custom: choice.text }));
-				setTyping(false);
+				handle.change({ replies: update({ ...current, custom: choice.text }), typing: false, text: null });
 			} else advance(update({ ...current, selected: [], custom: choice.text }));
 			return;
 		}
 		if (choice.index === question.options.length) {
-			if (question.multi && current.custom !== null) setReplies(update({ ...current, custom: null }));
-			else setTyping(true);
+			if (question.multi && current.custom !== null) handle.change({ replies: update({ ...current, custom: null }) });
+			else handle.change({ typing: true });
 			return;
 		}
 		const label = question.options[choice.index]!.label;
@@ -338,7 +341,7 @@ function AskCard({ request, queued, onAnswer, shortcuts, answerKeys }: UserReque
 			return;
 		}
 		const selected = current.selected.includes(label) ? current.selected.filter(existing => existing !== label) : [...current.selected, label];
-		setReplies(update({ ...current, selected }));
+		handle.change({ replies: update({ ...current, selected }) });
 	};
 	useAnswerKeys(
 		shortcuts && !typing && !freeText,
@@ -353,10 +356,7 @@ function AskCard({ request, queued, onAnswer, shortcuts, answerKeys }: UserReque
 		<Button
 			variant="ghost"
 			size="sm"
-			onClick={() => {
-				setTyping(false);
-				setStep(step - 1);
-			}}
+			onClick={() => goTo(step - 1)}
 		>
 			Back
 		</Button>
@@ -367,10 +367,7 @@ function AskCard({ request, queued, onAnswer, shortcuts, answerKeys }: UserReque
 		<Button
 			variant="ghost"
 			size="sm"
-			onClick={() => {
-				setTyping(false);
-				setStep(step + 1);
-			}}
+			onClick={() => goTo(step + 1)}
 		>
 			Next
 		</Button>
@@ -394,20 +391,20 @@ function AskCard({ request, queued, onAnswer, shortcuts, answerKeys }: UserReque
 	const position = request.questions.length > 1 ? `Question ${step + 1} of ${request.questions.length}` : "";
 	return (
 		<QuestionCard
-			// Each question and its text field start afresh, with the text typed before.
-			key={`${step}:${typing}`}
+			// Only the rows or the text field start afresh: a remount of the whole card would close the viewer of its pictures.
+			answerKey={`${step}:${typing}`}
 			question={shown}
 			checked={checked}
-			defaultText={current.custom ?? ""}
+			text={text ?? current.custom ?? ""}
 			footer={footer}
 			onAnswer={choose}
 			// A free-text question keeps its draft, so Back and Next bring it back.
-			onTextChange={freeText ? text => setReplies(update({ ...current, custom: text.trim() || null })) : undefined}
+			onTextChange={typed => handle.change({ text: typed, ...(freeText && { replies: update({ ...current, custom: typed.trim() || null }) }) })}
 			// Escape in the text field goes back to the rows. Only Dismiss drops the question: an Escape meant for a window that just closed lands here.
 			onKeyDown={event => {
 				if (event.key !== "Escape" || !typing) return;
 				event.preventDefault();
-				setTyping(false);
+				handle.change({ typing: false, text: null });
 			}}
 			header={
 				<CardHeader status={statusOf(request, queued, [question.header ?? "", position])} sent={sent} onDismiss={() => reply({ kind: "cancel" })} />

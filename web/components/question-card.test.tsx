@@ -10,8 +10,8 @@ const text = (overrides: Partial<Extract<Question, { kind: "text" }>> = {}): Que
 	...overrides,
 });
 
-const render = (question: Question, defaultText?: string) =>
-	renderToStaticMarkup(<QuestionCard question={question} checked={[]} defaultText={defaultText} header="Header" onAnswer={() => {}} />);
+const render = (question: Question, typed?: string) =>
+	renderToStaticMarkup(<QuestionCard question={question} checked={[]} text={typed} header="Header" onAnswer={() => {}} />);
 
 test("a free-text question shows a text field labelled by its title, with its placeholder and submit label", () => {
 	const html = render(text({ placeholder: "my-app" }));
