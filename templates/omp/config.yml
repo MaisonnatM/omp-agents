@@ -4,8 +4,8 @@
 
 # Primary model per role. Anthropic first; see ~/.omp/agent/docs/model-routing.md.
 modelRoles:
-  default: anthropic/claude-opus-5-5:auto
-  slow: anthropic/claude-opus-5-5:high
+  default: anthropic/claude-opus-5-6:auto
+  slow: anthropic/claude-opus-5-6:high
   plan: anthropic/claude-fable-5-2:medium
   thermo_review: anthropic/claude-fable-5-2:medium
   advisor: anthropic/claude-sonnet-5-5:medium
@@ -14,7 +14,7 @@ modelRoles:
   commit: anthropic/claude-haiku-5-5
   tiny: anthropic/claude-haiku-5-5
   judge: anthropic/claude-haiku-5-5
-  task: anthropic/claude-opus-5-5:auto
+  task: anthropic/claude-opus-5-6:auto
 
 retry:
   # Skip a provider whose plan reports no quota left; a plain API key stays eligible.
