@@ -150,7 +150,6 @@
 		"web/components/terminal/terminal-socket.ts": 1,
 		"web/components/toggle-switch.tsx": 1,
 		"web/components/trajectory.tsx": 1,
-		"web/components/usage-menu.tsx": 1,
 		"web/components/user-request.tsx": 1,
 		"web/components/viewer-dialog.tsx": 1,
 		"web/details-tabs.ts": 1,

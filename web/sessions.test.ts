@@ -403,3 +403,9 @@ test("a paired machine's sessions sit under its open projects, the rest apart; a
 	const old = fromPartial<Project>({ id: "old", sessionIds: ["s-b"], archivedAt: "2026-12-01T00:00:00Z" });
 	expect(machineProjects([inPlan, loose], [plan, old])).toEqual({ projects: [{ project: plan, hosts: [inPlan] }], rest: [loose] });
 });
+
+test("a paired machine's project lists its Pilot's session first and keeps the others' order", () => {
+	const [a, b, pilot] = ["s-a", "s-b", "s-pilot"].map(id => host(id, "/work"));
+	const plan = fromPartial<Project>({ id: "plan", sessionIds: ["s-a", "s-b", "s-pilot"], pilot: { sessionId: "s-pilot" } });
+	expect(ids(machineProjects([a!, b!, pilot!], [plan]).projects[0]!.hosts)).toEqual(["s-pilot", "s-a", "s-b"]);
+});

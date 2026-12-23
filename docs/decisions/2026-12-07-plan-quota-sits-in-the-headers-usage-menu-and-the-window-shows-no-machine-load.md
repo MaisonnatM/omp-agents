@@ -1,5 +1,6 @@
 ---
-status: accepted
+status: superseded
+superseded-by: 2026-12-23-plan-quota-sits-at-the-sidebars-foot-and-the-page-takes-the-headers-row
 date: 2026-12-07
 decision-makers: Maxence Maisonnat
 governs:

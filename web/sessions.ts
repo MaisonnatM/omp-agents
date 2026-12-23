@@ -129,7 +129,13 @@ export interface MachineProject {
 	hosts: RosterHost[];
 }
 
-/** A machine's live sessions `hosts` under its open `projects`, in the projects' order, and the sessions in none of them. */
+/** `rows` of `project`'s sessions with its Pilot's first. */
+function pilotFirst<T extends { sessionId: string }>(project: Project, rows: T[]): T[] {
+	const pilot = rows.findIndex(row => row.sessionId === project.pilot?.sessionId);
+	return pilot <= 0 ? rows : [rows[pilot]!, ...rows.slice(0, pilot), ...rows.slice(pilot + 1)];
+}
+
+/** A machine's live sessions `hosts` under its open `projects`, in the projects' order and each project's Pilot first, and the sessions in none of them. */
 export function machineProjects(hosts: readonly RosterHost[], projects: readonly Project[]): { projects: MachineProject[]; rest: RosterHost[] } {
 	const groups = projects.filter(project => project.archivedAt === undefined).map((project): MachineProject => ({ project, hosts: [] }));
 	const bySession = new Map(groups.flatMap(group => group.project.sessionIds.map(id => [id, group] as const)));
@@ -138,6 +144,7 @@ export function machineProjects(hosts: readonly RosterHost[], projects: readonly
 		group?.hosts.push(host);
 		return !group;
 	});
+	for (const group of groups) group.hosts = pilotFirst(group.project, group.hosts);
 	return { projects: groups, rest };
 }
 
@@ -331,9 +338,7 @@ export function projectGroups(lists: SidebarSessions, projects: readonly Project
 
 /** A project's rows in the sidebar's order: its Pilot's first, live or past, then its live rows, then its past ones. */
 export function projectRows({ project, hosts, past }: ProjectGroup): (RosterHost | PastSession)[] {
-	const rows = [...hosts, ...past];
-	const pilot = rows.findIndex(row => row.sessionId === project.pilot?.sessionId);
-	return pilot <= 0 ? rows : [rows[pilot]!, ...rows.slice(0, pilot), ...rows.slice(pilot + 1)];
+	return pilotFirst(project, [...hosts, ...past]);
 }
 
 /** The rows Past lists: the interrupted and ended sessions of `lists`, newest first. */

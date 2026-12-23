@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { SidebarContent } from "@/components/ui/sidebar";
 import { QUICK_TOOLTIP_DELAY, Tooltip } from "@/components/ui/tooltip";
 import { activityControl } from "../activity";
+import type { DashboardState } from "../dashboard-state";
 import type { Page, SettingsRoute, SidebarTab } from "../routing";
 import { shortcutLabels } from "../shortcuts";
 import type { NavRow } from "../sidebar-tabs";
@@ -14,6 +15,7 @@ import { AppMark } from "./app-mark";
 import { useDashboardStatus } from "./dashboard-context";
 import { Roster } from "./roster";
 import { SidebarNav } from "./sidebar-nav";
+import { SidebarUsage } from "./sidebar-usage";
 
 const NO_VIEWS: View[] = [];
 
@@ -34,6 +36,7 @@ interface AppSidebarProps {
 	unreadNotices: number;
 	/** How many items the Inbox lists, for its row's count. */
 	inboxCount: number;
+	usage: DashboardState["usage"];
 	onPickWorkspace: (cwd: string | null) => void;
 	/** The sessions routine runs started, which the roster lists in their own section. */
 	routineSessionIds: ReadonlySet<string>;
@@ -43,7 +46,7 @@ interface AppSidebarProps {
 }
 
 /**
- * The left sidebar: the app's row with the command menu, the page list, and the roster.
+ * The left sidebar: the app's row with the command menu, the page list, the roster, and the plan quota at its foot.
  * The nodes it hands down are memoized, so a roster message that changes nothing the sidebar shows leaves it alone.
  */
 export const AppSidebar = memo(function AppSidebar({
@@ -58,6 +61,7 @@ export const AppSidebar = memo(function AppSidebar({
 	settings,
 	unreadNotices,
 	inboxCount,
+	usage,
 	onPickWorkspace,
 	routineSessionIds,
 	repairSessionIds,
@@ -107,6 +111,7 @@ export const AppSidebar = memo(function AppSidebar({
 					repairSessionIds={repairSessionIds}
 				/>
 			</SidebarContent>
+			<SidebarUsage usage={usage} />
 		</div>
 	);
 });

@@ -11,7 +11,7 @@ export const TONE_CLASS: Record<Tone, { text: string; bar: string }> = {
 	ok: { text: "text-foreground", bar: "bg-foreground/60" },
 };
 
-const TILE = "flex w-full min-w-0 flex-col gap-1 rounded-md px-1.5 py-1 text-left tabular-nums outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-ring";
+const TILE = "flex min-w-0 flex-col gap-1 rounded-md px-1.5 py-1 text-left tabular-nums outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-ring";
 
 /** A full-width bar filled to `fill`, 0 to 1, or left empty for `null`. */
 export function GaugeBar({ fill, tone }: { fill: number | null; tone: Tone }) {
@@ -39,32 +39,33 @@ interface GaugeTileProps extends Omit<HTMLAttributes<HTMLElement>, "className"> 
 	icon: ReactNode;
 	/** The figure at the row's end, in the tile's tone; `null` shows a dash. */
 	value: string | null;
-	/** The muted name beside the icon, truncated when long, as an email is. */
-	caption: string;
+	/** The muted name beside the icon, truncated when long, as an email is; `null` leaves out the name and the bar, so the tile is as wide as its icon and figure. */
+	caption: string | null;
 	ref?: Ref<HTMLElement>;
 }
 
-/** One row of the foot's list: icon, caption, and figure over a full-width bar; it takes a popover's or a tooltip's trigger props. */
+/** One row of a list of gauges: icon, caption, and figure over a full-width bar, or the icon and figure alone; it takes a popover's or a tooltip's trigger props. */
 export function GaugeTile({ as, label, fill, tone, icon, value, caption, ref, ...props }: GaugeTileProps) {
+	const className = cn(TILE, caption !== null && "w-full");
 	const body = (
 		<>
 			<span className="flex min-w-0 items-center gap-1.5">
 				<span aria-hidden className="grid size-3.5 shrink-0 place-items-center">{icon}</span>
-				<span className="min-w-0 flex-1 truncate text-muted-foreground">{caption}</span>
+				{caption !== null && <span className="min-w-0 flex-1 truncate text-muted-foreground">{caption}</span>}
 				<span className={cn("shrink-0 font-medium", TONE_CLASS[tone].text)}>{value ?? "—"}</span>
 			</span>
-			<GaugeBar fill={fill} tone={tone} />
+			{caption !== null && <GaugeBar fill={fill} tone={tone} />}
 		</>
 	);
 	if (as === "button") {
 		return (
-			<button {...props} ref={ref as Ref<HTMLButtonElement>} type="button" aria-label={label} className={TILE}>
+			<button {...props} ref={ref as Ref<HTMLButtonElement>} type="button" aria-label={label} className={className}>
 				{body}
 			</button>
 		);
 	}
 	return (
-		<span {...props} ref={ref} tabIndex={0} role="img" aria-label={label} className={TILE}>
+		<span {...props} ref={ref} tabIndex={0} role="img" aria-label={label} className={className}>
 			{body}
 		</span>
 	);

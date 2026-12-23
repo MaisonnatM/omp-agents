@@ -1,6 +1,6 @@
 # Sessions sidebar
 
-- The sidebar's foot shows how much quota is left on each plan account, one full-width row with a bar per account.
+- The sidebar's foot shows how much quota is left on each provider's plan, all on one line.
 - The sidebar runs the window's height on the window's background, and the page and the session details sidebar sit beside it as rounded panels.
   Its top row, 48 px tall at the default font size as the header's tabs beside it are, holds the button that hides the sidebar; under it a row holds the omp mark and the command menu button.
 - Under it the page list shows **Notifications** with its unread count, then **Pull requests**, **Sessions**, and **Sport** in the order Settings › Preferences gives them, and **Settings**.
@@ -117,7 +117,8 @@
   Cmd+B (Ctrl+B on Linux and Windows) toggles the sessions sidebar, and Cmd+Shift+B the details sidebar, which shows the session's details on the panes.
   Each sidebar's width, and whether it is hidden, is saved in the app.
 - The left sidebar's session rows leave out the full working directory, the model, the /ship step, and the pull requests; hover the workspace in the pane header to see the directory, the composer shows the model, and the session details sidebar shows the pull requests.
-- The sidebar's foot, under the roster and a dividing line, shows how much quota is left on each plan account that `omp usage` reports, one full-width row per account: the provider's logo, from [svgl](https://svgl.app), then the account's email when the provider has several, else the window, such as `7d`, then the percent left of its tightest open window, over a bar that empties as the plan is used.
+- The sidebar's foot, under the roster and a dividing line, shows how much quota is left on each provider's plan that `omp usage` reports, all on one line: the provider's logo, from [svgl](https://svgl.app), then the percent left of its tightest open window. The line scrolls sideways when the sidebar is too narrow for it.
+  A provider with several accounts shows the one omp uses now; click it for a row per account, named by its email.
   A provider without a logo shows the first letters of the plan's name in its place.
   Amber means less than 20% is left, and red means a window of the plan is used up, as omp reports it.
   Hover or click a tile to see every window of the plan with its bar and when it resets, the extra usage, and how many reset credits the plan holds with when the soonest one expires, such as `3 reset credits, next expires Oct 22.`; a reset credit, which omp redeems, clears a used-up window.

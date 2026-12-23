@@ -121,11 +121,11 @@ Its checks reflect real setup; only its dismissal, its closed state, and the ste
 _Avoid_: Onboarding, tour, checklist
 
 **Sidebar**:
-The column down the window's left side: the omp mark and the command menu at its top, the page list, the roster, and at its foot the plan quota and the machine's CPU, memory, and disk.
+The column down the window's left side: the omp mark and the command menu at its top, the page list, the roster, and at its foot the plan quota of each provider, with this computer's memory while it runs low.
 _Avoid_: Nav, navigation rail, left panel
 
 **Window header**:
-The row across the top of the window, right of the sidebar, that drags the desktop window and holds Back and Forward while the sidebar does not; the window shows one page at a time, and Back and Forward walk its own history.
+The row across the top of the window, above the page, that drags the desktop window and holds Back and Forward while the sidebar is closed or floats; an open docked sidebar holds them, and the page takes the row's place. The window shows one page at a time, and Back and Forward walk its own history.
 _Avoid_: Title bar, header tabs (removed), tab strip
 
 **Roster**:

@@ -4,9 +4,10 @@
  * link to that session, who it waits on ({@link pilotWait}), **Stop Pilot** or **Resume Pilot**, and, unless stopped, how many
  * step sessions it keeps going at once. Why a start failed shows on its own line, {@link PilotStartError}, under the controls. A session already in the
  * project becomes its Pilot with **Make Pilot** on its row of the Sessions card, {@link useMakePilot}.
+ * A paired machine's project shows {@link RemotePilot} instead, since its Pilot starts and stops on that machine.
  */
 import { useState } from "react";
-import { MAX_PILOT_SESSIONS, type Project, type ProjectPilot } from "../../../src/shared/projects";
+import { MAX_PILOT_SESSIONS, planProgress, type Project, type ProjectPilot } from "../../../src/shared/projects";
 import { endSleeps } from "../../../src/shared/sessions";
 import { Button } from "@/components/ui/button";
 import { Tooltip } from "@/components/ui/tooltip";
@@ -53,6 +54,22 @@ export function PilotControls({ project, sessions, start, onChange }: { project:
 					{pilot.paused ? "Resume Pilot" : "Stop Pilot"}
 				</Button>
 			</Tooltip>
+		</div>
+	);
+}
+
+/** A paired machine's Pilot, to look at: a link to its session while it runs, and who it waits on; nothing once it ended with the plan done. */
+export function RemotePilot({ project, sessions }: { project: Project; sessions: KnownSessions }) {
+	const { pilot } = project;
+	if (!pilot) return null;
+	const session = { id: pilot.sessionId, ...sessionLabel(pilot.sessionId, sessions) };
+	const { done, total } = planProgress(project.steps);
+	if (!session.host && total > 0 && done === total) return null;
+	const wait = pilotWait(project, sessions.hosts);
+	return (
+		<div className="flex min-w-0 flex-wrap items-center gap-2">
+			{session.host ? <SessionLink session={session} label="Pilot session" /> : <span className="text-xs text-muted-foreground">Pilot not running now</span>}
+			{wait && <span className="text-xs text-muted-foreground">{wait}</span>}
 		</div>
 	);
 }
