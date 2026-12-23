@@ -6,11 +6,34 @@ The dashboard shows the same lines in Settings › What's new.
 ## 2026-12-23
 - What you mean by your own words in one project is now kept in that project's memory, so agents working in your other projects no longer read it. Words that hold everywhere stay in your global instructions, and the daily Learn my words routine sorts new ones the same way.
 - The starter kit's instructions no longer name particular projects, and tell agents to keep a rule about one project in that project.
+- Behind the scenes: the check that runs a decision's tests no longer fails them because the computer is busy.
+- The starter kit now sets up Claude Opus 5.6 as the main model, for new sessions, deeper reviews and helper agents.
+- The starter kit's council now asks Claude Opus 5.6 and GPT Sol 6.2, next to Gemini Pro.
+- omp-agents now needs Bun 1.5.0 or later: run bun upgrade if it says so when it starts. The version before sometimes missed that a program had ended.
+- Behind the scenes: tests no longer fail because the computer is busy; they wait for what they check instead of racing a clock, so a failure now means a real problem.
+- Agents now suggest what to send next whenever they wait on you, even when their reply asks you a question or ends on screenshots; a click can answer the question.
+- Fixed: after omp updated itself, the dashboard installed the matching omp package but stopped before adding its own fixes; it now finishes the job.
+- Rebase N behind, at the top of the Pull requests page, now starts on the first click. Merge N ready still asks you to confirm.
+- Clear all on the Notifications page now clears on the first click, and a message lets you undo it for eight seconds.
+- You can now see when a reviewer's approval was withdrawn on an open pull request, and after which commit, in the list and in its details, with Ask again to request a new review from a person.
+- A session's Playground link now shows as soon as the session serves a playground, and when its server has stopped, a click starts it again and opens the page.
+- When omp updates itself, the dashboard now installs the matching omp package with its own fixes in the background.
+- Fixed: Keep rebased now tries a pull request again when the computer cut its rebase short, instead of stopping on it.
+- Fixed: the ship workflow no longer refuses a step because of an old plan when the same request brings a corrected one.
+- Behind the scenes: the agent guide now says how to explain a changed test in a commit, which the commit check had refused nine times in two days.
+- Fixed: a scheduled message no longer fails when the dashboard restarts while that message's session is still being reopened; it goes once the dashboard is back.
+- Fixed: a session that was working on a pull request when the computer restarted can be resumed again, by you or by a scheduled message; it could be refused because the pull request still counted as taken, by that very session.
+- In a conversation, each step an agent takes now shows its action in bold with the details in a lighter grey, on up to three lines. Hover over a step to read more of a long one.
+- The questions an agent asked you now show at the moment they were asked, instead of all at the bottom of its work. The card is easier to read: it says how many you answered, and shows each answer in full under its question.
+- Starter kit: agents now follow a design guide of each project's own, with its look, the apps it takes inspiration from, and the screens you accepted or turned down, and they add your new verdicts to it.
+- Starter kit: when you leave the look open, a separate judge now compares the result with that guide and sends it back up to twice before you see it, and it starts only once the agent has looked at a real reference.
+- Starter kit: every screenshot an agent takes now comes with a list of the edges that miss each other by a few pixels, so it can fix them before you notice.
 - Fixed: a message with two prices written the French way, with the dollar sign after the amount, no longer shows the words between them as a garbled math formula.
 - How much is left on each provider's plan now shows at the bottom of the left sidebar, on one line with each provider's logo and percentage, instead of in the window's top bar. Click one to see its accounts and when they reset.
 - The page now starts at the top of the window while the left sidebar is open, since the empty bar above it is gone. Notices show just under the page's title.
 - A project's Pilot on another computer now shows in the sidebar: its session comes first with the ship mark, and the mark sits beside the project's name while the Pilot is not running. The project's page also says who that Pilot waits on.
 - Fixed: starting or resuming a session no longer fails after omp is updated or reinstalled while the dashboard is open; the session now runs the omp that is installed at that moment.
+- Behind the scenes: when an agent builds a change on top of another open pull request, ship no longer stops it because of that pull request's files; it checks only what the change itself adds.
 - Behind the scenes: the short test report agents read no longer counts a test file that fails to load twice on the newest Bun, which had blocked every merge from a computer that uses it.
 - Behind the scenes: tested with omp 19.8.11, with the runtime patches ported to it.
 - Behind the scenes: the test copy of the dashboard now starts on a computer that lacks one of the usual project folders, instead of stopping with an error.

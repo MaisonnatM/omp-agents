@@ -6,6 +6,7 @@
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { TEST_LIMIT_MS } from "../src/test-limit";
 
 const MAX_ERRORS = 30;
 const MAX_VALUE = 60;
@@ -134,7 +135,7 @@ async function main(): Promise<number> {
 	const outfile = join(dir, "junit.xml");
 	try {
 		const started = performance.now();
-		const child = Bun.spawn([process.execPath, "test", ...process.argv.slice(2), "--reporter=junit", `--reporter-outfile=${outfile}`], {
+		const child = Bun.spawn([process.execPath, "test", `--timeout=${TEST_LIMIT_MS}`, ...process.argv.slice(2), "--reporter=junit", `--reporter-outfile=${outfile}`], {
 			stdin: "ignore",
 			stdout: "pipe",
 			stderr: "pipe",

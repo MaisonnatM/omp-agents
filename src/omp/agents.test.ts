@@ -78,5 +78,5 @@ describe("new-session agent preview", () => {
 		} finally {
 			await rm(home, { recursive: true, force: true });
 		}
-	}, 30_000);
+	});
 });

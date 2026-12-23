@@ -115,12 +115,12 @@
   A session's **PRs** sidebar shows the session's first pull request, and its **Summary** and stack menu show another there in its place, without changing the page.
   While the Pull requests page shows a PR, Cmd+Shift+K copies its `#N` and Cmd+Shift+, copies its GitHub link.
 - **Rebase N behind** at the top of the Pull requests page shows while N of your pull requests can rebase on their base, counting the ones stacked on them.
-  The first click arms **Confirm rebase of N?**, and a second click within three seconds rebases them one at a time, as **Rebase on main** does, the bottom of each stack first.
+  One click rebases them one at a time, as **Rebase on main** does, the bottom of each stack first.
   A pull request stacked on one whose rebase stopped at a conflict or failed is skipped, even when a **Rebase on main** click queued that one before.
   One toast with a spinner and a running clock counts the run, such as `Rebasing 2 of 5 pull requests`, and names the branch rebasing now with its step, such as `me/fix: Pushing through the pre-push checks`; when the last one ends, it sums up the run, such as `Rebased 3 of 5 pull requests`, with how many already had their base, stopped at a conflict, failed, or were skipped.
   A conflict or a failure also toasts on its own as it happens.
   The button reads **Rebasing…** beside a spinner and waits while any rebase is queued or running.
-  The command palette's **Rebase pull requests behind** and **Merge ready pull requests** arm these buttons as a first click does, and Enter confirms.
+  The command palette's **Rebase pull requests behind** starts the run too, while **Merge ready pull requests** arms its button as a first click does, and Enter confirms.
 - **Merge N ready** beside it shows while N of your pull requests can be queued to merge: those a **Merge** badge or a **CI running** one would merge, that is open, approved or needing no review, checks passed, absent, or still running, no merge conflicts, no review thread waiting for a resolution, and no queued merge.
   A pull request stacked on another joins its merge only when that one qualifies too, so a stack merges as one queued merge, the bottom first; a stacked pull request whose parent does not qualify is left out, since merging it alone would land it in its parent's branch, and so is a second one stacked on the same parent.
   The first click arms **Confirm merge of N?**, and a second click within three seconds queues one merge per pull request or stack, with the method a pull request's merge button starts on in its repository: Settings' **Default merge method**, or your last merge's method under **Last selected**, when the repository allows it, else the first method it allows.
@@ -161,10 +161,11 @@
   **Reset the order** leaves the hidden repositories hidden, and the browser keeps the choice across reloads.
   When every repository is hidden, the page says "Every repository is hidden. Show them from Display, then Repositories." above a **Show all repositories** button.
 - Each repository in **Repositories…** also has a **Keep rebased** switch under its name, which the server keeps, for every browser.
-  While it is on, the server rebases your approved pull requests with passing checks in that repository once behind, and the ones stacked on them, and tries conflicting ones once, as **Rebase N behind** would, one at a time and the bottom of each stack first, even with no page open, at most a few minutes after they fall behind.
-  It never starts a session: a rebase that stops at a conflict or fails becomes a notification, **Keep rebased stopped**, which names the conflicting files or why it failed and opens the pull request, where **Resolve conflicts** stays your move.
+  While it is on, the server rebases your approved pull requests with passing checks in that repository once behind, and the ones stacked on them, and tries conflicting ones once, as **Rebase N behind** would, one at a time, bottom of each stack first, even with no page open, within a few minutes.
+  A rebase that stops at a conflict or fails becomes a notification, **Keep rebased stopped**, which names the conflicting files or why it failed and opens the pull request, where **Resolve conflicts** stays your move.
   It does not try that pull request again, or the ones stacked on it, until its branch or its base gets a new commit.
-  Turning the switch off stops any further rebase there and forgets the stopped ones.
+  A rebase whose command was killed is tried up to three times.
+  Turning the switch off stops further rebases there and forgets the stopped ones.
 - **+** in the page header opens **New pull request**: pick a workspace, named by its repository and by its folder when the repository has several, say what should change, and **Start** opens a new session there that makes the change on a new branch and opens a pull request for it.
   The session opens in the focused pane, and the **New session** dialog keeps its own draft.
 

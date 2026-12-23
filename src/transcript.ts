@@ -15,6 +15,9 @@ import { type PromptFile, splitFiles } from "./shared/prompt-files";
 import type { PromptImage } from "./shared/sessions";
 import { type AskRecord, isPrompt, type Item, type PromptItem, promptAuthor, splitSuggestions } from "./shared/transcript";
 
+/** How much of a tool call its transcript line carries: more than the three lines it shows, so its hover title reads further. */
+const TOOL_LINE_MAX = 600;
+
 type Json = Record<string, unknown>;
 type ToolItem = Extract<Item, { kind: "tool" }>;
 type SentItem = PromptItem | Extract<Item, { kind: "dashboard" }>;
@@ -351,7 +354,7 @@ export class Transcript {
 	}
 
 	#callSummary(callId: unknown, name: unknown, args: unknown, intent: unknown): string {
-		if (name !== "ask" || !isObject(args) || typeof args.html !== "string") return toolSummary(args, intent);
+		if (name !== "ask" || !isObject(args) || typeof args.html !== "string") return toolSummary(args, intent, TOOL_LINE_MAX);
 		if (typeof callId === "string") this.#askForms.set(callId, args.html);
 		return askSummary(args.html);
 	}

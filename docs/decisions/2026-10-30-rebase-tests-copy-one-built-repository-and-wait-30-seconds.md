@@ -1,5 +1,6 @@
 ---
-status: accepted
+status: superseded
+superseded-by: 2026-12-23-every-test-gets-two-minutes-and-waits-on-signals
 date: 2026-10-30
 decision-makers: agent
 governs:

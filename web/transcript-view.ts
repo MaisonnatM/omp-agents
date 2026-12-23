@@ -3,10 +3,13 @@
  * facts its rows, its turn steps, and its chat history read, as one {@link TranscriptModel}.
  */
 import { promptTitle } from "../src/shared/prompt-files";
-import { isPrompt, type Item, type PromptItem, unverifiedNote } from "../src/shared/transcript";
+import { type AskRecord, isPrompt, type Item, type PromptItem, unverifiedNote } from "../src/shared/transcript";
 import type { ActionState } from "./use-action";
 
 export type ToolItem = Extract<Item, { kind: "tool" }>;
+/** A finished `ask` call whose questions the user saw. */
+type AskItem = ToolItem & { ask: AskRecord };
+const isAsk = (item: Item): item is AskItem => item.kind === "tool" && item.ask !== undefined;
 /** A tool call or the thinking that sits with it. */
 export type ActivityItem = Extract<Item, { kind: "tool" | "thinking" }>;
 /** What an activity group holds: tool calls, thinking, and the assistant messages written between them. */
@@ -19,12 +22,13 @@ type Opener = PromptItem | DashboardItem;
 type AssistantItem = Extract<Item, { kind: "assistant" }>;
 
 /**
- * A message or notice, or a group of tool calls, thinking, and the messages between them. `from` is when the group's work
- * began, the time of the item before it; `to` when it ended, the time of the item after it in the same turn, or `null`
+ * A message or notice, the questions a finished `ask` call put to the user, or a group of tool calls, thinking, and the messages between them. `from` is when the group's work
+ * began, the time of the item before it, or its own first item's after a question, so the wait for the user is not counted; `to` when it ended, the time of the item after it in the same turn, or `null`
  * while nothing follows it. Either is `null` when the server did not stamp the item.
  */
 export type Block =
 	| { kind: "item"; item: Exclude<Item, ActivityItem | DashboardItem> }
+	| { kind: "ask"; item: AskItem }
 	| { kind: "activity"; id: string; entries: GroupItem[]; from: number | null; to: number | null };
 
 /** Whether `item` opens a turn: a prompt, or one the dashboard sent in the user's place, which shows nothing. */
@@ -61,7 +65,8 @@ const sameBlock = (a: Block, b: Block): boolean =>
 /**
  * The blocks of the items from `start` to `end`, without the prompts the dashboard sent. Tool calls and thinking group
  * together with the assistant messages between them, so a turn's work reads as one group and only the message after its
- * last tool call stands as its own block. A notice or a prompt ends a group. A block of `previous`
+ * last tool call stands as its own block. A notice, a prompt, or an answered question ends a group, so each question shows
+ * where it was asked. A block of `previous`
  * whose items are the same objects comes back as the same object, so a row of an unchanged message or tool group,
  * memoized on its block, skips the render that a streamed token starts.
  */
@@ -71,7 +76,8 @@ function blocksOf(items: readonly Item[], start: number, end: number, previous: 
 	for (let at = end - 1; at >= start; at--) {
 		const item = items[at]!;
 		if (item.kind === "dashboard") continue;
-		if (item.kind === "tool" || item.kind === "thinking") activityAhead = true;
+		if (isAsk(item)) activityAhead = false;
+		else if (item.kind === "tool" || item.kind === "thinking") activityAhead = true;
 		else if (item.kind !== "assistant") activityAhead = false;
 		else if (activityAhead) grouped.add(at);
 	}
@@ -80,9 +86,12 @@ function blocksOf(items: readonly Item[], start: number, end: number, previous: 
 		const item = items[at]!;
 		if (item.kind === "dashboard") continue;
 		const last = blocks.at(-1);
-		if (item.kind === "tool" || item.kind === "thinking" || (item.kind === "assistant" && grouped.has(at))) {
+		if (isAsk(item)) {
+			if (last?.kind === "activity") last.to = item.at ?? null;
+			blocks.push({ kind: "ask", item });
+		} else if (item.kind === "tool" || item.kind === "thinking" || (item.kind === "assistant" && grouped.has(at))) {
 			if (last?.kind === "activity") last.entries.push(item);
-			else blocks.push({ kind: "activity", id: item.id, entries: [item], from: (items[at - 1] ?? item).at ?? null, to: null });
+			else blocks.push({ kind: "activity", id: item.id, entries: [item], from: (last?.kind === "ask" ? item : (items[at - 1] ?? item)).at ?? null, to: null });
 		} else {
 			if (last?.kind === "activity") last.to = item.at ?? null;
 			blocks.push({ kind: "item", item });

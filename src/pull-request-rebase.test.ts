@@ -1,4 +1,4 @@
-import { afterAll, afterEach, beforeAll, describe, expect, mock, setDefaultTimeout, spyOn, test } from "bun:test";
+import { afterAll, afterEach, beforeAll, describe, expect, mock, spyOn, test } from "bun:test";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -6,9 +6,6 @@ import * as github from "./github";
 import * as proc from "./proc";
 import { rebasePullRequest } from "./pull-request-rebase";
 import type { OnRebaseStep, RebaseStep } from "./shared/github";
-
-// A git call here took 300 to 450 ms under full-suite load on a busy machine, and the longest test makes about 28 of them.
-setDefaultTimeout(30_000);
 
 const realRunChecked = proc.runChecked;
 const realRun = proc.run;

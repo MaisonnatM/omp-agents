@@ -7,13 +7,12 @@ import type { PullRequestSummary } from "../../src/shared/github";
 import type { YourMove } from "../../src/shared/moves";
 import type { Notice } from "../../src/shared/notices";
 import type { ClientMsg } from "../../src/shared/protocol";
-import { toasts } from "./toaster";
+import { offerUndo, toasts } from "./toaster";
 import { Button } from "@/components/ui/button";
 import { PageFrame } from "./list-page";
 import { Tooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { activityControl } from "../activity";
-import { useInlineConfirm } from "../use-inline-confirm";
 import { type NoticeAction as Action, type NoticeFace, follow, presentNotice } from "../notice-model";
 import {
 	DEFAULT_DISPLAY,
@@ -46,6 +45,13 @@ type Send = (msg: ClientMsg) => void;
 type NoticeOp = Extract<ClientMsg, { t: "notice" }>["op"];
 /** Marks notices read or clears them at once, then asks the server; a refusal puts them back with a toast. */
 type ChangeNotices = (ids: string[], op: NoticeOp) => void;
+
+/** The toast id of **Clear all**'s **Undo**. */
+const CLEAR_ALL_UNDO = "notices-clear-all";
+
+/** The title of the toast that says the server refused `op`. */
+const refusalTitle = (op: NoticeOp): string =>
+	op === "clear" ? "Could not clear notifications" : op === "restore" ? "Could not bring notifications back" : "Could not mark notifications read";
 
 /** Each of your moves with its icon and the text tone of its badge. */
 const MOVE_BADGE: Record<YourMove, { icon: IconComponent; tone: string }> = {
@@ -348,7 +354,9 @@ export function NotificationsPage({ notices: served }: { notices: Notice[] }) {
 		setChanges(current => new Map([...current, ...mine]));
 		request({ t: "notice", ids, op }).then(drop, (error: unknown) => {
 			drop();
-			toasts({ title: op === "clear" ? "Could not clear notifications" : "Could not mark notifications read", description: errorText(error) });
+			// The refused notices are back already, so **Undo** has nothing left to undo.
+			if (op === "clear") toasts.dismiss(CLEAR_ALL_UNDO);
+			toasts({ title: refusalTitle(op), description: errorText(error) });
 		});
 	};
 	const notices = changes.size === 0 ? served : served.flatMap(notice => (changes.get(notice.id) === "clear" ? [] : changes.get(notice.id) === "read" && !notice.read ? [{ ...notice, read: true }] : [notice]));
@@ -356,12 +364,16 @@ export function NotificationsPage({ notices: served }: { notices: Notice[] }) {
 	const [display, setDisplay] = useNoticesDisplay();
 	const [query, setQuery] = useState("");
 	const listRef = useRef<HTMLDivElement>(null);
-	const clearAll = useInlineConfirm("notices-clear-all");
 	const now = Date.now();
 	const listed = notices.map(notice => listNotice(notice, now));
 	const unreadCount = listed.filter(({ notice }) => !notice.read).length;
 	const shown = listed.filter(item => keepsNotice(item, filter, query, now));
 	const shownUnread = shown.filter(({ notice }) => !notice.read);
+	const clearShown = (): void => {
+		const ids = shown.map(({ notice }) => notice.id);
+		change(ids, "clear");
+		offerUndo(CLEAR_ALL_UNDO, `Cleared ${ids.length === 1 ? "1 notification" : `${ids.length} notifications`}`, () => change(ids, "restore"));
+	};
 	const set = (change: Partial<typeof filter>): void => setFilter({ ...filter, ...change });
 	const fields = [
 		setField({ id: "source", label: "Source", icon: IconLayersTwo, control: "notices.filter.source", noun: "sources", options: sourceOptions(listed, filter.view), checked: filter.sources, onChecked: sources => set({ sources }) }),
@@ -409,9 +421,9 @@ export function NotificationsPage({ notices: served }: { notices: Notice[] }) {
 						size="compact"
 						leadingIcon={IconCrossMedium}
 						disabled={!connected || shown.length === 0}
-						{...clearAll.props("clear", () => change(shown.map(({ notice }) => notice.id), "clear"))}
+						onClick={clearShown}
 					>
-						{clearAll.isArmed("clear") ? `Clear ${shown.length}?` : "Clear all"}
+						Clear all
 					</Button>
 				</>
 			}

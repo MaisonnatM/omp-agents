@@ -3,7 +3,7 @@
  * requests that fell behind their base, in the repositories with it on, one at a time and bottom of each stack first,
  * through the same rebase as **Rebase on**. `keep-rebased.json` keeps the switch, its mode, and each rebase that
  * stopped, by the commits it stopped on, so a restart neither forgets a stop nor tries it again until the pull request's
- * head or its base moves. Every pass starts from GitHub's read, so one a crash cut short is taken up by the next.
+ * head or its base moves. A rebase whose command was killed is no stop: the next read tries it again. Every pass starts from GitHub's read, so one a crash cut short is taken up by the next.
  */
 import { ReducerFile } from "../fs";
 import { errorText } from "../json";
@@ -21,6 +21,7 @@ import {
 	type RebaseStop,
 	repairsDue,
 } from "../shared/keep-rebased";
+import { KilledError } from "../proc";
 import { SerialLane } from "../serial-lane";
 
 export interface KeepRebasedDeps {
@@ -41,6 +42,9 @@ export interface KeepRebasedDeps {
 	onChange(): void;
 }
 
+/** How many rebases in a row may be killed on the same commits before **Keep rebased** stops on them. */
+const MAX_KILLED = 3;
+
 export class KeepRebased {
 	readonly #deps: KeepRebasedDeps;
 	readonly #file: ReducerFile<KeepRebasedState, [KeepRebasedEdit]>;
@@ -51,6 +55,9 @@ export class KeepRebased {
 	 * on yet, which still shows it behind on those commits, does not rebase it twice for one commit of its base.
 	 */
 	readonly #rebasedFrom = new Map<string, string>();
+
+	/** The commits each pull request's last rebases were killed on, by `prKey`, and how many in a row. */
+	readonly #killed = new Map<string, { commits: string; times: number }>();
 
 	constructor(deps: KeepRebasedDeps) {
 		this.#deps = deps;
@@ -74,7 +81,7 @@ export class KeepRebased {
 
 	/** Turns **Keep rebased** off for one repository, or on in a mode. */
 	apply(change: KeepRebasedChange): void {
-		if (change.mode === "off") for (const key of this.#rebasedFrom.keys()) if (key.startsWith(`${change.repo}#`)) this.#rebasedFrom.delete(key);
+		if (change.mode === "off") for (const kept of [this.#rebasedFrom, this.#killed]) for (const key of kept.keys()) if (key.startsWith(`${change.repo}#`)) kept.delete(key);
 		this.#edit({ op: "switch", ...change });
 	}
 
@@ -106,7 +113,8 @@ export class KeepRebased {
 			for (const { pr, cwd, head, base } of keepRebasedRuns(list, this.#file.value, this.#deps.queued)) {
 				const branch = `${repoKey(pr)}:${pr.head}`;
 				const key = prKey(pr);
-				if (this.#rebasedFrom.get(key) === `${head} ${base}`) continue;
+				const commits = `${head} ${base}`;
+				if (this.#rebasedFrom.get(key) === commits) continue;
 				if (pr.stackedOn !== null && held.has(`${repoKey(pr)}:${pr.stackedOn}`)) {
 					held.add(branch);
 					continue;
@@ -115,16 +123,26 @@ export class KeepRebased {
 				this.reload();
 				if (!this.#deps.active() || !this.#file.value.repos.includes(repoKey(pr))) continue;
 				let stopped: Pick<RebaseStop, "outcome" | "why"> | null = null;
-				this.#rebasedFrom.set(key, `${head} ${base}`);
+				this.#rebasedFrom.set(key, commits);
 				try {
 					const outcome = await this.#deps.rebase({ owner: pr.owner, repo: pr.repo, number: pr.number, cwd });
 					if (outcome.kind === "conflict") stopped = { outcome: "conflict", why: outcome.files.join("\n") };
 					if (outcome.kind !== "current") held.add(branch);
 				} catch (error) {
+					const killed = this.#killed.get(key);
+					const times = killed?.commits === commits ? killed.times + 1 : 1;
+					if (error instanceof KilledError && times < MAX_KILLED) {
+						this.#killed.set(key, { commits, times });
+						this.#rebasedFrom.delete(key);
+						held.add(branch);
+						console.error(`omp-agents: Keep rebased will try ${pullRequestName(pr)} again, since a command of its rebase was killed: ${errorText(error)}`);
+						continue;
+					}
 					stopped = { outcome: "failed", why: errorText(error) };
 					held.add(branch);
 					console.error(`omp-agents: Keep rebased could not rebase ${pullRequestName(pr)}: ${stopped.why}`);
 				}
+				this.#killed.delete(key);
 				if (stopped) this.#edit({ op: "stop", stop: { owner: pr.owner, repo: pr.repo, number: pr.number, title: pr.title, branch: pr.head, onto: pr.base, head, base, ...stopped, at: this.#deps.now() } });
 				else this.#edit({ op: "forget", key });
 			}

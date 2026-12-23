@@ -129,5 +129,5 @@ describe("Terminals", () => {
 		terminals.dispose();
 		await Promise.all(rest.map(page => page.exited));
 		expect(terminals.list()).toEqual([]);
-	}, 30_000);
+	});
 });

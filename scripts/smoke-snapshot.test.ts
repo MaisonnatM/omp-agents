@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
+import { TEST_LIMIT_MS } from "../src/test-limit";
 import { anonymizer, SNAPSHOT_DIR, secretFindings, snapshotFindings } from "./smoke-snapshot";
 
 // The DOM constructor type hides Bun's documented client header/protocol options.
@@ -59,8 +60,9 @@ test("a smoke server boots from the snapshot and lists its past sessions in thei
 		stderr: "pipe",
 	});
 	const ready = Promise.withResolvers<void>();
-	const startup = AbortSignal.timeout(60_000);
-	startup.onabort = () => ready.reject(new Error("The smoke server did not finish starting"));
+	// One bound just inside the test's limit, so a hung server is still stopped in finally.
+	const deadline = AbortSignal.timeout(TEST_LIMIT_MS * 0.9);
+	deadline.onabort = () => ready.reject(new Error("The smoke server did not finish starting"));
 	const stdout = (async () => {
 		let output = "";
 		for await (const chunk of server.stdout) {
@@ -78,7 +80,7 @@ test("a smoke server boots from the snapshot and lists its past sessions in thei
 				throw new Error(`The smoke server exited (${code}): ${await stdout}\n${await stderr}`);
 			}),
 		]);
-		startup.onabort = null;
+		deadline.onabort = null;
 		const fixture = join(ROOT, "..", `oa-smoke-${port}`);
 		// The fixture itself, which the server reaches through a short link on macOS and directly on Windows.
 		const token = readFileSync(join(fixture, "config", "omp-agents", "token"), "utf8").trim();
@@ -86,7 +88,6 @@ test("a smoke server boots from the snapshot and lists its past sessions in thei
 		// The workspace each past session counts in, as the reset and the updates after it bring them: a session in a main checkout counts in its own directory.
 		const listed: Record<string, string> = {};
 		const placed = Promise.withResolvers<void>();
-		const deadline = AbortSignal.timeout(20_000);
 		deadline.onabort = () => placed.reject(new Error(`The past sessions never all showed in their workspaces: ${JSON.stringify(listed)}`));
 		socket = new WebSocket(`ws://127.0.0.1:${port}/ws?page=${crypto.randomUUID()}`, { protocols: ["omp-agents", `bearer.${token}`], headers: { Origin: origin } });
 		socket.onmessage = event => {
@@ -100,7 +101,7 @@ test("a smoke server boots from the snapshot and lists its past sessions in thei
 		});
 		expect(Object.keys(listed)).toEqual(expect.arrayContaining(Object.keys(expected)));
 	} finally {
-		startup.onabort = null;
+		deadline.onabort = null;
 		socket?.close();
 		// Windows passes no signal on to the server the script started, so the test ends the whole tree there.
 		if (process.platform === "win32") Bun.spawnSync(["taskkill", "/T", "/F", "/PID", String(server.pid)]);
@@ -110,4 +111,4 @@ test("a smoke server boots from the snapshot and lists its past sessions in thei
 		await removeOnceFreed(join(ROOT, "..", `oa-smoke-${port}`));
 		rmSync(`/tmp/oa-f${port}`, { force: true });
 	}
-}, 90_000);
+});

@@ -15,6 +15,15 @@ const assistant = (timestamp: number, content: unknown[], extra: Record<string, 
 });
 const text = (value: string) => ({ type: "text", text: value });
 
+test("a tool call's line carries more of a long command than a one-line summary, up to a limit", () => {
+	const summaryOf = (command: string) => {
+		const items = new Transcript().applyEntry({ type: "message", id: "e1", message: assistant(100, [{ type: "toolCall", id: "a", name: "bash", arguments: { command } }]) });
+		return items.find(item => item.kind === "tool")?.summary;
+	};
+	expect(summaryOf("x".repeat(500))).toBe("x".repeat(500));
+	expect(summaryOf("x".repeat(5000))?.length).toBe(600);
+});
+
 describe("Transcript", () => {
 	test("artifact saves fold live and from disk only once, while invalid or failed results stay ordinary tools", () => {
 		const details = { file: "page.html", title: "Page", note: "Adjusted spacing", kind: "html", sha256: "a".repeat(64), bytes: 12, savedAt: 1_700_000_000_000 };

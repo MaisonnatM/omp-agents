@@ -37,6 +37,7 @@ import { type Busy, busyWords, useBusy } from "./busy";
 import { type PullRequestOptionsRead, type ReviewerChange, ReviewersField, usePullRequestOptions } from "./pr-fields";
 import { ConversationPeek } from "./conversation-peek";
 import { PullRequestMenu, PullRequestMenuItems, type PullRequestMenuItemsProps } from "./pr-menu";
+import { WithdrawnApprovalTag } from "./withdrawn-approval";
 
 /** Whether an open pull request is a draft or live, for a row whose move badge does not say so already. */
 function StateTag({ pr, move }: { pr: PullRequestSummary; move: MoveId }) {
@@ -661,6 +662,7 @@ export const PullRequestTableRow = memo(function PullRequestTableRow({ row: { pr
 						</>
 					)}
 				</p>
+				<WithdrawnApprovalTag pr={review.shown} onAsk={logins => { for (const login of logins) review.send({ field: "reviewer", login, on: true }); }} className="mt-1" />
 			</div>
 			<span className={cn(WIDE, "min-w-0 text-xs")}>
 				{sessions.length === 0 && fixes(pr, move) ? <NoSession /> : <SessionChips sessions={sessions} onOpen={onOpen} />}

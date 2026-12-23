@@ -1,6 +1,6 @@
 /**
  * The work that runs without a page: the routine and scheduled-send runners, the continues, the merge queue and the
- * cleanup after a merge, and the modules' file inboxes, each acting only on the server that holds the owner lock.
+ * cleanup after a merge, the omp package's update, and the modules' file inboxes, each acting only on the server that holds the owner lock.
  */
 import { randomUUID } from "node:crypto";
 import { fullyAwake } from "../full-wake";
@@ -22,6 +22,7 @@ import type { ListRegistry } from "./list-registry";
 import type { LiveSessions } from "./live-sessions";
 import { MergeCleanup } from "./merge-cleanup";
 import { MergeQueue } from "./merge-queue";
+import { ompPackage } from "./omp-package";
 import { RoutineRunner } from "./routine-runner";
 import { sessionRunTurn } from "./routine-turns";
 import type { RoutinesFile } from "./routines-file";
@@ -79,7 +80,7 @@ export interface UnattendedWork {
 	inboxes: JsonInboxDir<unknown>[];
 	/** The steps of taking over routines and the file inboxes from the server that ran them. */
 	takeOver(): void;
-	/** Adds the built-in routines not added before, a new Workspace's included, then runs the sends and routines due; only the server that runs routines calls it. */
+	/** Adds the built-in routines not added before, a new Workspace's included, then runs the sends and routines due, beside the omp package's update; only the server that runs routines calls it. */
 	tick(): Promise<void>;
 }
 
@@ -189,7 +190,10 @@ export function unattendedWork(deps: UnattendedWorkDeps): UnattendedWork {
 		// It learned what the triggers see while another server ran routines, which that server fired.
 		triggerWatch.forget();
 	};
+	const omp = ompPackage(deps.holdsUnattended, stopping);
 	const tick = async (): Promise<void> => {
+		// Installing and patching omp takes minutes, so the sends and routines do not wait for it.
+		void omp.tick();
 		addBuiltIns();
 		await scheduledRunner.tick();
 		await runner.tick();
