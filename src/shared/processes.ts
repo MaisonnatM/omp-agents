@@ -58,6 +58,21 @@ export interface DevServerRequest {
  */
 export type DevServerStart = { started: { port: number; command: string } } | { fallback: string };
 
+/** A session's playground page, as its header links it. */
+export interface SessionPlayground {
+	url: string;
+	/** A server answers at `url`'s port. */
+	running: boolean;
+	/** The session's transcript holds the command that served it, so the dashboard can run it again. */
+	restartable: boolean;
+}
+
+/** The body of `PUT /api/session-playground/start`: a session's id, and the playground address it served. */
+export interface PlaygroundStart {
+	sessionId: string;
+	url: string;
+}
+
 export interface ProcessSettings {
 	/** null: never stop idle processes. */
 	stopIdleAfterMinutes: number | null;

@@ -35,6 +35,7 @@ import type { SelfUpdate } from "./self-update";
 import type { SessionFiles } from "./session-files";
 import type { ResourceHistory } from "./resource-history";
 import type { WaitingWork } from "../shared/resources";
+import { SessionPlaygrounds } from "./session-playground";
 import type { SessionProcessWatch } from "./session-processes";
 import type { WorkspacesFile } from "./workspaces-file";
 import type { Views } from "./views";
@@ -92,6 +93,7 @@ export interface DashboardRouteParts {
 /** The HTTP API's env over `parts`, admitted by `guards`; `build` is what the server serves. */
 export function dashboardRouteEnv(parts: DashboardRouteParts, guards: Guards, build: ServedBuild, phoneAccess: PhoneAccessRoutesEnv, machines: Machines, ssh: SshAccessRoutesEnv): RouteEnv {
 	const { files, sessions, broadcasts, lists, sourceControl, mergeQueue, reviewDrafts, selfUpdate, processWatch, processSettings, resourceHistory } = parts;
+	const playgrounds = new SessionPlaygrounds({ fileOf: sessionId => sessions.fileOf(sessionId, files.pathOf), start: startOwnedService });
 	return {
 		guards,
 		modules: {
@@ -171,6 +173,8 @@ export function dashboardRouteEnv(parts: DashboardRouteParts, guards: Guards, bu
 				if (!session) throw new Error("That session no longer runs.");
 				return startDevServer(session.sessionId, files.factsOf(session.sessionId).worktree ?? session.cwd, startOwnedService);
 			},
+			playground: (sessionId, listed) => playgrounds.read(sessionId, listed),
+			startPlayground: ({ sessionId, url }) => playgrounds.start(sessionId, url),
 			settings: () => {
 				processSettings.reload();
 				return processSettings.value;
