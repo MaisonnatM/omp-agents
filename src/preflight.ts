@@ -5,7 +5,7 @@
 import { errorText } from "./json";
 import { OMP_MISSING_EXIT, OmpMissing } from "./shared/startup";
 
-const MIN_BUN = "1.4.4";
+const MIN_BUN = "1.5.0";
 
 function fail(message: string, code = 1): never {
 	console.error(`omp-agents: ${message}`);

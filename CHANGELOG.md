@@ -4,6 +4,7 @@ Each update to omp-agents adds a few lines here, newest first, in everyday words
 The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-12-23
+- omp-agents now needs Bun 1.5.0 or later: run `bun upgrade` if it says so when it starts. The version before sometimes missed that a program had ended.
 - Behind the scenes: tests no longer fail because the computer is busy; they wait for what they check instead of racing a clock, so a failure now means a real problem.
 - Agents now suggest what to send next whenever they wait on you, even when their reply asks you a question or ends on screenshots; a click can answer the question.
 - Fixed: after omp updated itself, the dashboard installed the matching omp package but stopped before adding its own fixes; it now finishes the job.
