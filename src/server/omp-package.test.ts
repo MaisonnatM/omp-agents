@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { OmpInstall } from "../omp/resolve";
-import { OmpPackage } from "./omp-package";
+import { type OmpInstall, PACKAGE_NAME } from "../omp/resolve";
+import { installPackage, OmpPackage } from "./omp-package";
 
 let dir: string;
 let logs: { mockRestore(): void }[];
@@ -92,6 +92,41 @@ test("a package left installed but unpatched is patched by the next server, with
 	await next.tick();
 	await next.tick();
 	expect(state.ran).toEqual(["install 1.1.0", "patch 1.1.0", "patch 1.1.0"]);
+});
+
+test("the install succeeds beside a compiled omp and leaves that file as it was", async () => {
+	const manifest = { name: PACKAGE_NAME, version: "1.1.0", bin: { omp: "cli.js" } };
+	const source = join(dir, "package");
+	mkdirSync(source);
+	writeFileSync(join(source, "package.json"), JSON.stringify(manifest));
+	writeFileSync(join(source, "cli.js"), "#!/usr/bin/env bun\n");
+	const tarball = join(dir, "omp.tgz");
+	expect(Bun.spawnSync(["tar", "czf", tarball, "-C", dir, "package"]).exitCode).toBe(0);
+	const integrity = `sha512-${new Bun.CryptoHasher("sha512").update(readFileSync(tarball)).digest("base64")}`;
+	using registry = Bun.serve({
+		port: 0,
+		hostname: "127.0.0.1",
+		fetch: request =>
+			request.url.endsWith(".tgz")
+				? new Response(Bun.file(tarball))
+				: Response.json({ name: PACKAGE_NAME, "dist-tags": { latest: "1.1.0" }, versions: { "1.1.0": { ...manifest, dist: { tarball: new URL("/omp.tgz", request.url).href, integrity } } } }),
+	});
+	const bin = join(dir, "bun", "bin", "omp");
+	mkdirSync(join(dir, "bun", "bin"), { recursive: true });
+	writeFileSync(bin, "compiled omp");
+	const set = { BUN_CONFIG_REGISTRY: registry.url.href, BUN_INSTALL_CACHE_DIR: join(dir, "cache") };
+	const before = Object.keys(set).map(name => [name, process.env[name]] as const);
+	Object.assign(process.env, set);
+	try {
+		await installPackage("1.1.0", bin);
+	} finally {
+		for (const [name, value] of before) {
+			if (value === undefined) delete process.env[name];
+			else process.env[name] = value;
+		}
+	}
+	expect(readFileSync(bin, "utf8")).toBe("compiled omp");
+	expect(existsSync(join(dir, "bun", "install", "global", "node_modules", PACKAGE_NAME, "cli.js"))).toBe(true);
 });
 
 test("a package someone patched by hand after a cut-short run is left alone", async () => {
