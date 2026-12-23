@@ -1,8 +1,8 @@
-/** The one omp installation this process uses for modules and CLI commands. */
+/** The omp installation this process loaded its modules from, and the command that runs the omp installed now. */
 import { resolveOmp } from "./resolve";
 
 const installed = resolveOmp();
 export const packageDir: string = installed.packageDir;
 export const ompVersion: string = installed.version;
-/** Runs this same package's CLI, including when OMP_PACKAGE_DIR overrides PATH. */
-export const ompCommand: string[] = installed.command;
+/** The command that runs omp's CLI, looked up on each call: a reinstall of omp while the server runs can delete the binary found before. */
+export const ompCommand = (): string[] => resolveOmp().command;

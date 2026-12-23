@@ -48,7 +48,7 @@ export function dropModelList(): void {
 }
 
 async function readCatalog(): Promise<CatalogModel[]> {
-	const data = await runJson([...ompCommand, "models", "--json"], { timeoutMs: MODELS_TIMEOUT_MS });
+	const data = await runJson([...ompCommand(), "models", "--json"], { timeoutMs: MODELS_TIMEOUT_MS });
 	if (!isObject(data) || !Array.isArray(data.models)) throw new Error("omp models --json printed no models");
 	return (data.models as unknown[]).flatMap((model): CatalogModel[] =>
 		isObject(model) && typeof model.selector === "string" && typeof model.provider === "string"
