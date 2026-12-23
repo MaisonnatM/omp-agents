@@ -14,6 +14,7 @@ This list holds every change the dashboard makes to them, so an upgrade is a mer
   A screenshot or a copied file is the common paste.
   The dashboard's composer attaches a long pasted text as a file there, in `usePromptAttachments`.
 - `accept` takes `*/*` as any file, as the browser's file picker does; the dashboard's composer reads or refuses each file itself.
+- `sendable`: an empty draft can send, as when pinned comments wait to leave with it.
 - `stopShortcut`: the keys that press Stop, shown in its tooltip.
 - `stopping`: the Stop button shows its spinner while the consumer's stop runs.
 - The send button shows its current action and Enter in a tooltip; Stop keeps its caller-provided shortcut.
