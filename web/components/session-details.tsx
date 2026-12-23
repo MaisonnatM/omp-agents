@@ -24,11 +24,13 @@ import type { ChangesSession } from "./overview-changes";
 import { ViewConversation } from "./pane";
 import { SessionOverview } from "./session-overview";
 import { SessionPullRequestsTab } from "./session-pull-requests-tab";
+import { SessionQuestion } from "./session-question";
 import { StatusDot } from "./status-dot";
 import { agentLink, type SubagentLinksValue, useSubagentLinks } from "./subagent-links";
 import { SessionDiffsTab } from "./session-diffs-tab";
 import { useSessionIssues } from "./session-links";
 import { SessionLinearTab } from "./session-linear-tab";
+import { subjectOf } from "./subject";
 
 /** The right sidebar's open tabs, kept across views; the key keeps its old name, and a single tab name stored before tabs could close opens that tab. */
 export const TAB_KEY = "omp-agents.plan-tab";
@@ -297,8 +299,11 @@ export function SessionDetails({ view, sessionId, working, cwd, hosts, host, las
 	);
 	const session = useMemo<ChangesSession>(() => ({ sessionId, cwd: row?.cwd ?? null, facts: row }), [sessionId, row]);
 	const project = useContext(OpenProjectsContext).find(each => sessionId !== null && each.sessionIds.includes(sessionId));
+	const overview = sessionOverviewTab(view, working, links, session);
+	const requests = view.kind === "live" ? subjectOf(view, host, lastHost).requests : [];
 	const tabs = [
-		sessionOverviewTab(view, working, links, session),
+		// Its images open over the conversation, so they show the session's question as the conversation's do.
+		view.kind === "live" ? { ...overview, content: <SessionQuestion view={view} requests={requests}>{overview.content}</SessionQuestion> } : overview,
 		...(project ? [projectTab(project, workspaces)] : []),
 		...(picked
 			? [

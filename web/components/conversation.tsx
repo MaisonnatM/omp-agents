@@ -37,9 +37,9 @@ import type { ModelMenuOpen } from "./model-picker";
 import { ModelSlot } from "./model-slot";
 import { ScheduleButton, ScheduledMessages, scheduleBlocked, useScheduleSend } from "./scheduled";
 import { deliveryOf, type Subject, subjectOf } from "./subject";
+import { SessionQuestion, SessionQuestionCard } from "./session-question";
 import { Trajectory } from "./trajectory";
 import { Transcript, type TranscriptThreads } from "./transcript";
-import { UserRequestCard } from "./user-request";
 import { DirectoryPicker } from "./workspace-picker";
 
 const STEER_KEYS = shortcutKeys("steer");
@@ -338,7 +338,7 @@ function LiveConversation({
 	const isPrivate = isPrivateHost(shown);
 	const branches = here && !isPrivate;
 
-	return (
+	const page = (
 		<div className="@container/conversation flex h-full min-h-0 flex-1 flex-col">
 			{header && <ConversationHeader view={view} subject={subject} onEnd={onEnd} actions={actions} titleAction={titleAction} />}
 			{trajectory ? (
@@ -348,16 +348,7 @@ function LiveConversation({
 			)}
 			{suggestionSlot && createPortal(suggestions.list, suggestionSlot)}
 			<div className="conversation-lane relative px-3 pb-3">
-				{requests[0] && (
-					<UserRequestCard
-						key={requests[0].id}
-						request={requests[0]}
-						queued={requests.length - 1}
-						onAnswer={answer => request({ t: "answer", instanceId: view.instanceId, requestId: requests[0].id, answer })}
-						shortcuts={focused}
-						answerKeys={answerKeys}
-					/>
-				)}
+				<SessionQuestionCard view={view} requests={requests} shortcuts={focused} answerKeys={answerKeys} />
 				{completion.popup}
 				<ComposerEditor value={editorRef}>
 					<InputMessage
@@ -469,4 +460,5 @@ function LiveConversation({
 			</div>
 		</div>
 	);
+	return <SessionQuestion view={view} requests={requests}>{page}</SessionQuestion>;
 }

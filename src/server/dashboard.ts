@@ -85,8 +85,7 @@ import { SessionFollowUps } from "./session-follow-ups";
 import { SessionRoutines } from "./session-routines";
 import { sessionReach } from "./session-reach";
 import { ProjectPilots, readCheckout } from "./project-pilot";
-import { PilotEnds } from "./pilot-ends";
-import { PilotClaims } from "./pilot-claims";
+import { PilotTools } from "./pilot-tools";
 import { PullRequestFollowers } from "./pull-request-followers";
 import { SessionMoves } from "./session-moves";
 import { SessionResumes } from "./session-resumes";
@@ -140,20 +139,16 @@ export class Dashboard {
 	readonly #takeOver: () => void;
 	readonly #moves = new SessionMoves({ session: instanceId => this.#sessions.started(instanceId), admit: this.#admit });
 	readonly #starts = new SessionStarts({ session: instanceId => this.#sessions.started(instanceId), start: request => this.#reach.start(request), projects: () => this.#modules.projects.value, running: () => this.#sessions.sessionIds() });
-	readonly #pilotEnds = new PilotEnds({
-		sessionIdOf: instanceId => this.#sessions.started(instanceId)?.sessionId,
+	readonly #pilotTools = new PilotTools({
+		sessions: () => this.#sessions,
+		files: this.#files,
 		projects: () => this.#modules.projects.value,
-		running: () => this.#sessions.sessionIds(),
-		titleOf: sessionId => this.#sessions.bySessionId(sessionId)?.row().sessionName ?? null,
-		forkOf: this.#files.forkOf,
-		prompts: sessionId => this.#sessions.prompts(sessionId, this.#files.pathOf),
-		end: (sessionId, projectId) => (projectId === null ? this.#endById(sessionId, "user", false) : this.#pilots.endStep(sessionId, projectId)),
 		apply: change => this.#saveModule("projects", change),
-		now: Date.now,
+		prompt: (sessionId, text) => this.#reach.prompt(sessionId, text),
+		end: (sessionId, projectId) => (projectId === null ? this.#endById(sessionId, "user", false) : this.#pilots.endStep(sessionId, projectId)),
 	});
 	readonly #waits = new SessionWaits({ hosts: () => this.#sessions.rows(this.#files.factsOf), reply: sessionId => this.#sessions.lastReply(sessionId, this.#files.pathOf), forkOf: this.#files.forkOf });
 	readonly #followUps = new SessionFollowUps({ hosts: () => this.#sessions.rows(this.#files.factsOf), schedule: change => this.#lists.apply("scheduled", change), now: Date.now });
-	readonly #pilotClaims = new PilotClaims({ sessionIdOf: instanceId => this.#sessions.started(instanceId)?.sessionId, running: () => this.#sessions.sessionIds(), core: { value: () => this.#modules.projects.value, apply: (_id, change) => this.#saveModule("projects", change), promptSession: (sessionId, text) => this.#reach.prompt(sessionId, text) } });
 	readonly #routineTools = new SessionRoutines({
 		hosts: () => this.#sessions.rows(this.#files.factsOf),
 		workspaceOf: cwd => this.#files.facts.placement.workspaceOf(cwd, worktreeAt),
@@ -699,8 +694,7 @@ export class Dashboard {
 			this.#waits.join(instanceId),
 			this.#resumes.join(instanceId),
 			this.#starts.join(instanceId),
-			this.#pilotEnds.join(instanceId),
-			this.#pilotClaims.join(instanceId),
+			this.#pilotTools.join(instanceId),
 			this.#followUps.join(instanceId),
 			this.#routineTools.join(instanceId),
 			this.#prFollowers.watches.join(instanceId),
