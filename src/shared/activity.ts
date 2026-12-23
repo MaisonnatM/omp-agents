@@ -249,6 +249,7 @@ export const CONTROLS = [
 	{ id: "pull-requests.rebase", label: "Rebase one pull request on its base", area: "Pull requests" },
 	{ id: "pull-requests.rebase-behind", label: "Rebase pull requests behind", area: "Pull requests" },
 	{ id: "pull-requests.merge-when-approved", label: "Merge when approved switch", area: "Pull requests" },
+	{ id: "pull-requests.ask-again", label: "Ask again for a withdrawn approval", area: "Pull requests" },
 	{ id: "inbox.filter", label: "Inbox filter menu", area: "Inbox" },
 	{ id: "inbox.filter.kind", label: "Inbox filter by type", area: "Inbox" },
 	{ id: "inbox.filter.status", label: "Inbox filter by status", area: "Inbox" },
