@@ -24,7 +24,7 @@
   **Stop** and Cmd+. interrupt the turn and move every waiting message back into the composer, images included, so nothing runs after an interrupt.
   In a terminal session, Stop moves back only the follow-ups the dashboard holds; a steer already sent waits in the host's queue.
 - When a turn ends, its reply can suggest what to send next: a `Suggestions:` line followed by numbered prompts, as its last lines.
-  The starter kit's `APPEND_SYSTEM.md` asks omp to write one when the next moves are clear, up to three.
+  The starter kit's `APPEND_SYSTEM.md` asks omp to write up to three whenever the next move is yours; after a question, each is one answer to it.
   The transcript leaves the block out of the reply, and so does its copy button; the chat lists the prompts as ↳ rows right under the reply while nothing else waits on you: no turn runs and no question is open.
   Their keys work from the composer while its draft is empty.
   Press a prompt's number to send it at once.

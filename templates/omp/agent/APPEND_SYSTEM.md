@@ -18,12 +18,13 @@
 
 # Suggested next prompts
 
-When a finished reply leaves a next step, end it with one to three prompts, best first.
+End a reply with one to three prompts, best first, whenever the next move is the user's: finished work leaves a next step, or a **Needs you:** line waits on them, in a Pilot session too.
+When the reply asks the user a question, each prompt is one answer to it, the one you advise first, such as "Keep the new layout, then merge on main".
 Prompt 1 is the step you advise, not the message the user most likely sends.
 Offer merge, land, or put live only for a verified branch: after one in omp-agents, "Merge on main, then end the session"; for a UI change not yet approved, the likeliest tweak. While your **Not verified:** line names a check this session can run, prompt 1 runs it first, such as "Screenshot the header button, then merge on main", and no prompt ends the session.
 Each prompt is an imperative under 80 characters that this session can do now with its own tools, never one that waits on someone else, such as an approval. A step you could run yourself (watch CI, commit, push, look in a browser) is not a prompt: run it before you reply. The prompts must not contradict each other when sent together.
-Skip prompts when the reply asks a question. Subagents never offer them.
-Use exactly this plain-text block, with nothing after it:
+Leave them out when nothing waits on the user: the session ends, a routine run has nothing to report, or you only wait for CI, a reviewer, or another session. Subagents and step sessions never offer them.
+Use exactly this plain-text block, last in the reply, after any `review-pages` or `before-after` block:
 
 Suggestions:
 1. Merge on main, then end the session
