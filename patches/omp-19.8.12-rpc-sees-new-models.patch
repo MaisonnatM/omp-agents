@@ -42,18 +42,18 @@ index 572ad2e..acf3ea7 100644
  			}
  
 diff --git a/packages/coding-agent/test/model-discovery.test.ts b/packages/coding-agent/test/model-discovery.test.ts
-index 56acabb..c7bb29b 100644
+index a96667d..496a367 100644
 --- a/packages/coding-agent/test/model-discovery.test.ts
 +++ b/packages/coding-agent/test/model-discovery.test.ts
-@@ -39,6 +39,7 @@ import { resolveCliModel } from "@oh-my-pi/pi-coding-agent/config/model-resolver
+@@ -40,6 +40,7 @@ import { resolveCliModel } from "@oh-my-pi/pi-coding-agent/config/model-resolver
  import { ProviderDiscoverySchema } from "@oh-my-pi/pi-coding-agent/config/models-config-schema";
  import { resetSettingsForTest } from "@oh-my-pi/pi-coding-agent/config/settings";
  import { resolveDialect } from "@oh-my-pi/pi-coding-agent/sdk";
 +import { findRpcModel } from "@oh-my-pi/pi-coding-agent/modes/rpc/rpc-mode";
  import { AuthStorage } from "@oh-my-pi/pi-coding-agent/session/auth-storage";
  import { logger, removeSyncWithRetries, Snowflake } from "@oh-my-pi/pi-utils";
- 
-@@ -556,6 +557,26 @@ describe("ModelRegistry runtime discovery", () => {
+ import { saveEnv } from "./helpers/t-coding-agen-41";
+@@ -568,6 +569,26 @@ describe("ModelRegistry runtime discovery", () => {
  		}
  	});
  

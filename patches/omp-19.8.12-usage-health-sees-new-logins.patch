@@ -1,5 +1,5 @@
 diff --git a/packages/ai/src/auth/health.ts b/packages/ai/src/auth/health.ts
-index 1f5ca35..1daab75 100644
+index be30c2f..5256096 100644
 --- a/packages/ai/src/auth/health.ts
 +++ b/packages/ai/src/auth/health.ts
 @@ -93,6 +93,9 @@ export class CredentialHealth implements HealthApi {
