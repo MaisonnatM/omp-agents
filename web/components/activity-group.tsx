@@ -115,6 +115,9 @@ function WorkingTitle({ from }: { from: number | null }) {
 	return <TraceTitle>{took ? `Working for ${took}` : "Working"}</TraceTitle>;
 }
 
+/** What each line of a group did, such as `bash` or `Thought`, stands out from its details; a running call's name also keeps its color while the shimmer crosses the details. */
+const ACTION_WEIGHT = { fontVariationSettings: fontWeights.semibold };
+
 /** One line of an activity group: a narration, a thought, or a tool call. Memoized on its item, which a token leaves as it is unless the token is its own. */
 const ActivityEntry = memo(function ActivityEntry({ entry }: { entry: GroupItem }) {
 	if (entry.kind === "assistant") {
@@ -132,7 +135,9 @@ const ActivityEntry = memo(function ActivityEntry({ entry }: { entry: GroupItem 
 						<TraceIcon>
 							<IconBrain />
 						</TraceIcon>
-						<TraceTitle>{entry.streaming ? "Thinking" : "Thought"}</TraceTitle>
+						<TraceTitle className="text-foreground">
+							<span style={ACTION_WEIGHT}>{entry.streaming ? "Thinking" : "Thought"}</span>
+						</TraceTitle>
 					</TraceLine>
 				</TraceCollapsibleTrigger>
 				<TraceCollapsibleContent className="text-[13px]">
@@ -154,7 +159,7 @@ const ActivityEntry = memo(function ActivityEntry({ entry }: { entry: GroupItem 
 				<TraceTitle className="text-clip">
 					<Tooltip content={[entry.name, entry.summary].filter(Boolean).join(" ")} className="max-w-lg wrap-anywhere">
 						<span className="line-clamp-3 wrap-anywhere">
-							<span className={cn(entry.status !== "error" && "text-foreground")} style={{ fontVariationSettings: fontWeights.semibold }}>
+							<span className={cn("[-webkit-text-fill-color:currentColor]", entry.status !== "error" && "text-foreground")} style={ACTION_WEIGHT}>
 								{entry.name}
 							</span>
 							{entry.summary && <span className="text-muted-foreground/90"> {entry.summary}</span>}

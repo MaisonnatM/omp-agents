@@ -5,6 +5,7 @@ The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-12-23
 - In a conversation, each step an agent takes now shows its action in bold with the details in a lighter grey, on up to three lines. Hover over a step to read more of a long one.
+- The questions an agent asked you now show at the moment they were asked, instead of all at the bottom of its work. The card is easier to read: it says how many you answered, and shows each answer in full under its question.
 - Fixed: a message with two prices written the French way, with the dollar sign after the amount, no longer shows the words between them as a garbled math formula.
 - Fixed: starting or resuming a session no longer fails after omp is updated or reinstalled while the dashboard is open; the session now runs the omp that is installed at that moment.
 - Behind the scenes: the short test report agents read no longer counts a test file that fails to load twice on the newest Bun, which had blocked every merge from a computer that uses it.
