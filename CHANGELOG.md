@@ -6,6 +6,7 @@ The dashboard shows the same lines in Settings › What's new.
 ## 2026-12-23
 - Rebase N behind, at the top of the Pull requests page, now starts on the first click. Merge N ready still asks you to confirm.
 - Clear all on the Notifications page now clears on the first click, and a message lets you undo it for eight seconds.
+- Fixed: the ship workflow no longer refuses a step because of an old plan when the same request brings a corrected one.
 - Behind the scenes: the agent guide now says how to explain a changed test in a commit, which the commit check had refused nine times in two days.
 - Fixed: a scheduled message no longer fails when the dashboard restarts while that message's session is still being reopened; it goes once the dashboard is back.
 - Fixed: a session that was working on a pull request when the computer restarted can be resumed again, by you or by a scheduled message; it could be refused because the pull request still counted as taken, by that very session.

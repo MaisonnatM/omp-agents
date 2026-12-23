@@ -2893,5 +2893,48 @@
 		"expected": "block",
 		"why": "The same script rewrites one file of the repository, which goes through edit.",
 		"source": "twin of 2026-12-22 session 01a29aa7-0e05"
+	},
+	{
+		"id": "ship-same-call-contract-covers",
+		"gate": "ship",
+		"rule": "same-call-contract",
+		"tool": "ship_stage",
+		"input": {
+			"recorded": { "files_to_change": ["src/components/home/Security.astro"], "constraints": [], "test_first": null },
+			"passed": { "files_to_change": ["src/components/home/Security.astro", "src/i18n/**"], "constraints": [], "test_first": null },
+			"commits": [{ "sha": "a1", "files": ["src/components/home/Security.astro", "src/i18n/en.ts"] }]
+		},
+		"expected": "allow",
+		"why": "The call records a contract that lists every changed file, so the older one it replaces must not refuse it.",
+		"source": "2026-12-22 session 01a2999f-b461, subset"
+	},
+	{
+		"id": "ship-same-call-contract-stray",
+		"gate": "ship",
+		"rule": "same-call-contract",
+		"tool": "ship_stage",
+		"input": {
+			"recorded": { "files_to_change": ["src/**"], "constraints": [], "test_first": null },
+			"passed": { "files_to_change": ["src/components/home/Security.astro"], "constraints": [], "test_first": null },
+			"commits": [{ "sha": "a1", "files": ["src/components/home/Security.astro", "src/styles/global.css"] }]
+		},
+		"expected": "block",
+		"why": "The contract the call records leaves out a changed file, even though the older one covered it.",
+		"source": "twin of 2026-12-22 session 01a2999f-b461"
+	},
+	{
+		"id": "ship-same-call-contract-drops-test",
+		"gate": "ship",
+		"rule": "same-call-contract",
+		"tool": "ship_stage",
+		"input": {
+			"recorded": { "files_to_change": ["src/**"], "constraints": [], "test_first": "src/x.test.ts" },
+			"passed": { "files_to_change": ["src/**"], "constraints": [], "test_first": null },
+			"commits": [{ "sha": "a1", "files": ["src/x.test.ts"] }, { "sha": "b2", "files": ["src/x.ts", "src/x.test.ts"] }],
+			"edited": ["src/x.test.ts"]
+		},
+		"expected": "block",
+		"why": "Passing a contract without test_first must not drop the approved test the fix then edited.",
+		"source": "twin of 2026-12-22 session 01a2999f-b461"
 	}
 ]

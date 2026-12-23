@@ -718,6 +718,14 @@ export function shipContract(entries: readonly { type: string; customType?: stri
 	return contract;
 }
 
+/**
+ * The contract a stage is checked against: the one `passed` in the same call, which that call records, else the `recorded` one. A passed one without a
+ * test_first keeps the recorded one's, as `shipContract` does, so correcting the scope never drops the test a fix was approved against.
+ */
+export function checkedContract<C extends Pick<Contract, "test_first">>(passed: C | undefined, recorded: C | undefined): C | undefined {
+	return passed && recorded?.test_first && !passed.test_first ? { ...passed, test_first: recorded.test_first } : (passed ?? recorded);
+}
+
 /** The refs a branch's base may be found at, in order: an open PR's base branch first, so a stacked PR is checked against its parent branch, then the default branch. */
 export function baseRefs(prBase: string | undefined): string[] {
 	const defaults = ["origin/HEAD", "origin/main", "origin/master", "main", "master"];
