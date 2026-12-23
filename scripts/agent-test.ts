@@ -76,6 +76,12 @@ export function parseJunit(xml: string): Report {
 		} else if (tag === "testcase") {
 			const selfClosing = attrSource.trimEnd().endsWith("/");
 			testcase = closing || selfClosing ? undefined : { file: attrs.file ?? suites[0] ?? "", name: attrs.name ?? "" };
+			// Since 1.5, Bun also reports an error outside any test, as a case with no line; `unhandledErrors` reads it on every version.
+			if (testcase?.name === "(unhandled error)" && attrs.line === undefined) {
+				testcase = undefined;
+				tests--;
+				report.fail--;
+			}
 		} else if ((tag === "failure" || tag === "error") && !closing && testcase) {
 			report.failures.push({
 				path: [testcase.file, ...suites.slice(1), testcase.name],
@@ -87,7 +93,7 @@ export function parseJunit(xml: string): Report {
 	return report;
 }
 
-/** Errors Bun reports outside any test, such as a test file that throws while loading; the JUnit report leaves them out. */
+/** Errors Bun reports outside any test, such as a test file that throws while loading; before 1.5 the JUnit report leaves them out. */
 export function unhandledErrors(stderr: string): Failure[] {
 	const found: Failure[] = [];
 	let file = "";
