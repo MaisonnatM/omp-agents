@@ -1,6 +1,7 @@
 import { tmpdir } from "node:os";
-import { existsSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { spawnSync } from "node:child_process";
+import { existsSync, realpathSync } from "node:fs";
+import { basename, dirname, join, resolve } from "node:path";
 import { commands, located, parse, positionals, program, split, type Parsed } from "../shell/commands";
 import { isCode } from "./test-first";
 import { type Contract, list, type ShipState, STATE_ENTRY, type Stage } from "./stages";
@@ -53,6 +54,8 @@ export interface ToolRun extends Partial<Proof> {
 	ok: boolean;
 	/** For a check: it ran beside a tool call other than `read` or `wait`, so ship kept no proof for it. */
 	beside?: true;
+	/** For an edit or write: `markIgnored` found that git ignores every file it names inside a checkout. */
+	ignored?: true;
 }
 
 /** The fields of a session entry's message that `toolRuns` reads; omp's `SessionEntry` holds them. */
@@ -230,10 +233,37 @@ export function mayChangeFiles(run: ToolRun): boolean {
 		const agents = spawnedAgents(run.input);
 		return agents.length === 0 || !agents.every(agent => agent !== undefined && READ_ONLY_AGENTS[agent]);
 	}
-	if (!run.ok) return false;
+	if (!run.ok || run.ignored) return false;
 	const paths = editedPaths(run.input);
-	// An internal URL, such as `local://` or `proc://<job>/kill`, or a temporary file lies outside any checkout.
-	return paths.length === 0 || !paths.every(path => /^[a-z][\w+.-]*:\/\//i.test(path) || TEMP_DIRS.some(dir => path.startsWith(dir)));
+	return paths.length === 0 || !paths.every(outsideCheckouts);
+}
+
+/** Whether `path` lies outside any checkout: an internal URL, such as `local://` or `proc://<job>/kill`, or a temporary file. */
+const outsideCheckouts = (path: string) => /^[a-z][\w+.-]*:\/\//i.test(path) || TEMP_DIRS.some(dir => path.startsWith(dir));
+
+/** Whether git ignores the file `path` leads to, past any link; a tracked file never counts, nor does one git cannot answer for. */
+function gitIgnores(path: string): boolean {
+	try {
+		const real = existsSync(path) ? realpathSync(path) : join(realpathSync(dirname(path)), basename(path));
+		return spawnSync("git", ["-C", dirname(real), "check-ignore", "-q", "--", real], { stdio: "ignore", timeout: 5_000 }).status === 0;
+	} catch {
+		return false;
+	}
+}
+
+/**
+ * `runs` with each `edit` or `write` after the last passing check marked `ignored` when git ignores every checkout file it names, such as a PR
+ * body in `tmp/`: a fingerprint leaves those files out too. Relative paths resolve from `cwd`, the session's directory.
+ */
+export function markIgnored(runs: ToolRun[], declared: string[][], cwd: string): ToolRun[] {
+	const check = lastPassingCheck(runs, declared);
+	if (!check) return runs;
+	const from = runs.indexOf(check);
+	return runs.map((run, i) => {
+		if (i < from || (run.name !== "edit" && run.name !== "write") || !mayChangeFiles(run)) return run;
+		const paths = editedPaths(run.input);
+		return paths.length > 0 && paths.every(path => outsideCheckouts(path) || gitIgnores(resolve(cwd, path))) ? { ...run, ignored: true as const } : run;
+	});
 }
 
 /** The command line of `run` when it is a bash call that exited 0 and ran in the foreground. */
@@ -256,8 +286,11 @@ function passesCheck(line: string, declared: string[][]): boolean {
  */
 function mayWriteUnseen(run: ToolRun, declared: string[][], quiet: string[][] = []): boolean {
 	if (run.name !== "bash") return false;
-	const command = run.input.command;
-	if (typeof command !== "string" || /[$`]|[<>]\(/.test(command) || command.replace(/'[^']*'/g, "").includes("\\") || /[{}]/.test(command.replace(/'[^']*'|"[^"]*"/g, "")) || /[<>]/.test(command.replace(/(?<=^|\s)[12]?>&[12](?=\s|$)|(?<=^|\s)[12&]?>\s*\/dev\/null(?=\s|$|[;&|])/g, " "))) return true;
+	if (typeof run.input.command !== "string") return true;
+	// A substitution inside a quoted `echo` only prints, so it writes no more than the command in it.
+	const command = run.input.command.replace(/((?:^|[;&|\n])\s*echo "[^"$`\\]*)\$\(([^()$`"'\\<>\n]+)\)/g, (whole, before: string, inner: string) =>
+		(mayWriteUnseen({ ...run, input: { command: inner } }, declared, quiet) ? whole : `${before}x`));
+	if (/[$`]|[<>]\(/.test(command) || command.replace(/'[^']*'/g, "").includes("\\") || /[{}]/.test(command.replace(/'[^']*'|"[^"]*"/g, "")) || /[<>]/.test(command.replace(/(?<=^|\s)[12]?>&[12](?=\s|$)|(?<=^|\s)[12&]?>\s*\/dev\/null(?=\s|$|[;&|])/g, " "))) return true;
 	const runsOther = split(command).some(words => words.some(word => word === "env" || /^[A-Za-z_]\w*=|^(?:--ext-diff|--textconv|-c|--config)(?:=|$)/.test(word)));
 	const reads = (words: string[]) => READS[words[0] ?? ""] === true || (!runsOther && readsOnly(words));
 	return !commands(command).every(words => !writesOutput(words) && (PLAIN.has(words[0] ?? "") || reads(words) || isCheckCommand(words, declared) || isCheckCommand(words, quiet)));
@@ -268,14 +301,30 @@ const writesOutput = ([run, ...args]: string[]) =>
 	args.some(word => (run === "rg" && /^--pre(?:=|$)/.test(word)) || (run === "git" && /^--output(?:=|$)/.test(word)) || (run === "sort" && /^(?:--o|--c|-[A-Za-z]*o)/.test(word)))
 	|| (run === "uniq" && (args.includes("--") || positionals(args).length > 1));
 
-/** `gh` and `git` subcommands that read GitHub or the repository and write no file; `git diff`, `log`, and `show` may run an external diff driver. */
+/** `gh` and `git` subcommands that read GitHub or the repository and write no file in the checkout; `git diff` and `show` may run an external diff driver. */
 const READ_SUBCOMMANDS: Record<string, true> = { "gh pr checks": true, "gh pr view": true, "gh pr list": true, "gh pr diff": true, "gh run view": true, "gh run list": true, "git status": true };
+/**
+ * Subcommands that write no checkout file while every argument matches: `git fetch` with no refspec destination, `ext::` remote, or
+ * `--upload-pack`, `git log` and `rev-list` with no patch, which may run a diff driver, nor `%G`, which runs the signature program, and
+ * `gh pr create` and `edit` with no editor or browser.
+ */
+const SAFE_ARGS: Record<string, RegExp> = {
+	"git fetch": /^(?:-q|--quiet|-p|--prune|--tags|--no-tags|--all|--depth=\d+|[\w.][\w./-]*)$/,
+	"git log": /^(?:-\d+|-n|-n\d+|--(?:oneline|graph|decorate|no-decorate|all|reverse|merges|no-merges|first-parent|name-only|name-status)|--(?:format|pretty|since|until|author)=(?!.*%G).*|--|[^-].*)$/,
+	"git rev-list": /^(?:-\d+|-n|--(?:count|all|left-right|merges|no-merges|first-parent)|[^-].*)$/,
+	"git rev-parse": /^(?:--(?:short|abbrev-ref|verify|show-toplevel|git-dir)(?:=\w+)?|HEAD|[^-].*)$/,
+	"gh pr create": /^(?!-[A-Za-z]*[ew]|--(?:editor|web)(?:=|$))/,
+	"gh pr edit": /^(?!-[A-Za-z]*[ew]|--(?:editor|web)(?:=|$))/,
+};
 
 /** Whether `words` is a call of `READ_SUBCOMMANDS`, past the repository `gh -R <repo>` or the directory `git -C <dir>` names. */
 function readsOnly(words: string[]): boolean {
 	const target = words[0] === "gh" ? /^(?:-R|--repo)$/ : /^-C$/;
 	const rest = words.filter((word, i) => !target.test(word) && !target.test(words[i - 1] ?? "") && !(words[0] === "gh" && word.startsWith("--repo=")));
-	return READ_SUBCOMMANDS[rest.slice(0, 2).join(" ")] === true || READ_SUBCOMMANDS[rest.slice(0, 3).join(" ")] === true;
+	return [2, 3].some(n => {
+		const sub = rest.slice(0, n).join(" ");
+		return READ_SUBCOMMANDS[sub] === true || (Object.hasOwn(SAFE_ARGS, sub) && rest.slice(n).every(word => SAFE_ARGS[sub].test(word) || /^[12]?>&[12]$|^[12&]?>(?:\/dev\/null)?$/.test(word)));
+	});
 }
 
 /** Commands that write no file, beside `PLAIN` ones, which a bash call may run between a check and a stage. */
@@ -435,16 +484,48 @@ function sinceLastEdit(runs: ToolRun[]): string {
 }
 
 /** How a refusal says why a passing bash line may not count for a command it ran. */
-const OWN_EXIT = "A command counts only when its own exit code decides the line's: piped into another command it needs `set -o pipefail`, and a `;` or new line after it needs `set -e`, while a `||` or `&` after it never counts.";
+const OWN_EXIT = "A command counts only when its own exit code decides the line's: piped into another command it needs `set -o pipefail`, and a `;` or new line after it needs `set -e`, or `; s=$?` right after it and `; exit $s` at the end, while a `||` or `&` after it never counts.";
+
+/** Commands that may run between `s=$?` and `exit $s`: they print, and none can end the shell or set a variable. */
+const PRINTS: Record<string, true> = { echo: true, tail: true, head: true, grep: true, rg: true, cat: true, wc: true, sed: true };
+
+/**
+ * Where `line` keeps the exit code of what ran before in a variable it ends by exiting with, as in `check > log 2>&1; s=$?; tail log; exit $s`:
+ * the index of the separator before `s=$?`, or `undefined` when it does not, or when anything on the line could change the variable or the
+ * exit, such as another assignment of it, a `trap`, a function, a group, or a command not in `PRINTS` between the two.
+ */
+function keptExit(line: string, end: number): number | undefined {
+	if (/[\\`]|<<|\$\(|\$\{|\$\[|[<>]\(/.test(line) || /\b(?:trap|alias|function|readonly|declare|typeset|local|eval|source)\b/.test(line)) return undefined;
+	// Quoted text, blanked to the same length, holds no separator.
+	const bare = line.replace(/'[^']*'|"[^"]*"/g, quoted => "_".repeat(quoted.length));
+	if (/[#(){}'"]/.test(bare)) return undefined;
+	const kept = /[;\n]\s*([A-Za-z_]\w*)=\$\?\s*(?=[;\n])/g;
+	kept.lastIndex = end;
+	const match = kept.exec(bare);
+	if (!match) return undefined;
+	const [whole, name] = match;
+	if ((line.match(new RegExp(`\\b${name}\\b\\+?=`, "g")) ?? []).length !== 1) return undefined;
+	const rest = line.slice(match.index + whole.length);
+	const exit = rest.match(new RegExp(`[;\\n]\\s*exit\\s+("?)\\$${name}\\1\\s*;?\\s*$`));
+	if (!exit) return undefined;
+	const between = rest.slice(0, exit.index);
+	if (/\|\||&(?!\d)/.test(bare.slice(match.index + whole.length, match.index + whole.length + between.length).replace(/&&|>&\d/g, " "))) return undefined;
+	// None of them may write a file: no redirection to one, and no `sed` that edits in place or runs a script file.
+	if (/>(?!&\d|\s*\/dev\/null\b)/.test(bare.slice(match.index + whole.length, match.index + whole.length + between.length))) return undefined;
+	return split(between).every(([run = "", ...args]) => PRINTS[run] && !(run === "sed" && args.some(arg => /^-(?!n$|E$|r$|e$|nE$|En$)/.test(arg) || /(?:^|[;/\d$}])\s*[we]\s*\S*$|\/[gp\d]*[we]/.test(arg)))) ? match.index : undefined;
+}
 
 /**
  * Whether a failure of the command ending at `end` of `line`, a bash command line, fails the whole line: the separators after it decide.
  * `&&` keeps it; a pipe right after it hides it unless `pipefail` is set; `;` or a new line hides it unless `set -e` is set and no `&&` came
  * before, since `set -e` skips a failure inside an `&&` chain; `||` and `&` always hide it. A separator inside a quoted string, such as a new
  * line in a commit message, or inside a later parenthesized group, such as `&& (a & b & wait)`, whose own exit code is one command's, is none,
- * unless a comment, a backslash, or a heredoc follows, where a quote or parenthesis may open nothing.
+ * unless a comment, a backslash, or a heredoc follows, where a quote or parenthesis may open nothing. An exit code `keptExit` finds kept and
+ * returned at the end decides the line as if the line ended where it is kept.
  */
 export function decidesExit(line: string, end: number): boolean {
+	const kept = keptExit(line, end);
+	if (kept !== undefined) return decidesExit(line.slice(0, kept), end);
 	const pipefail = /\bpipefail\b/.test(line);
 	const errexit = /\bset\s+(?:-[a-zA-Z]*e|-o\s+errexit\b)/.test(line);
 	let rest = line.slice(end);

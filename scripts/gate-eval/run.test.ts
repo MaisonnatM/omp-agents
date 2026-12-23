@@ -2,11 +2,11 @@ import { expect, test } from "bun:test";
 import { type Case, evaluate, loadCases } from "./run";
 
 /** Cases each gate gets right today. Raise a floor when a fix lands; a drop means a rule change broke a labeled past call. */
-const FLOOR: Record<string, number> = { "bash-guard": 33, "untrusted-reader": 14, ship: 105, lint: 4 };
+const FLOOR: Record<string, number> = { "bash-guard": 33, "untrusted-reader": 14, ship: 115, lint: 4 };
 
 test("each gate keeps its accuracy on the labeled past calls", async () => {
 	const cases = await loadCases();
-	expect(cases).toHaveLength(161);
+	expect(cases).toHaveLength(171);
 	expect(new Set(cases.map(c => c.id)).size).toBe(cases.length);
 	const { scores, mismatches } = await evaluate(cases);
 	for (const s of scores) {

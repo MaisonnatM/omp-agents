@@ -319,6 +319,18 @@ describe("edits that leave the checked content as it was", () => {
 		}
 	});
 
+	test("a check whose exit code is kept and returned at the end counts, and a line that may lose it or write a file does not", () => {
+		const gate = (command: string) => verificationRefusal("draft_pr", [edit, bash(command)], []);
+		for (const command of ["bun test > log 2>&1; s=$?; tail -3 log; exit $s", 'bun test; s=$?; sed "s/a/b/" log | grep x; exit "$s"']) expect(gate(command), command).toBeUndefined();
+		for (const command of ["bun test; s=$?; s=0; exit $s", "bun test; s=$?; exit 0; exit $s", "bun test; echo; s=$?; exit $s", "bun test | tail; s=$?; exit $s", "bun test || true; s=$?; exit $s", "trap 'exit 0' EXIT; bun test; s=$?; exit $s", "bun test; s=$?; true || exit $s", "bun test; s=$?; echo $((s=0)); exit $s", "bun test; s=$?; echo x > a.ts; exit $s", "bun test; s=$?; sed -i s/a/b/ a.ts; exit $s", "bun test; s=$?; sed -n 's/a/b/w a.ts' log; exit $s"]) expect(gate(command), command).toBeDefined();
+	});
+
+	test("fetching, plain history, and opening a PR keep a check's pass, and a form that may write the checkout or run a program voids it", () => {
+		const after = (command: string) => verificationRefusal("draft_pr", [edit, bash("bun test"), bash(command)], []);
+		for (const command of ["git fetch -q origin main", "git log --oneline -3 origin/main", "git rev-parse HEAD", "gh pr create --draft --title a --body-file b.md"]) expect(after(command), command).toBeUndefined();
+		for (const command of ["git fetch origin main:main", "git fetch ext::x", "git fetch --upload-pack=x", "git pull", "git log -p", "git log --format=%G?", "git log --output=a.ts", "gh pr create --web", "gh pr create -e", 'echo "$(git pull)"']) expect(after(command), command).toBeDefined();
+	});
+
 	test("real check lines with pipefail, a pipe into tail, or two directories of one checkout get a fingerprint", async () => {
 		using repo = await checkout();
 		mkdirSync(join(repo.dir, "front"));

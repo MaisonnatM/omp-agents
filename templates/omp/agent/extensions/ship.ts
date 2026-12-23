@@ -11,7 +11,7 @@ import { quotaExhausted } from "./github/access";
 import { GhRunner } from "./github/runner";
 import { descriptionSnapshot, editDescription } from "./github/description";
 import { comparisonBase } from "./ship/base";
-import { batchRefusal, checkedCheckout, checkedContract, ciLocal, commandLine, contractSourceRefusal, declaredChecks, fingerprintDir, formatChecks, formatRefusal, isCheckCommand, lastPassingCheck, missingTargeted, planBrief, plannedTestEdits, PROOF_CONFIG, proofFilesOf, proofMixRefusal, pushRefusal, repoRelative, scopeRefusal, TARGETED_CHECKS, targetedChecks, targetedNote, toolRuns, verificationRefusal, VERIFIED_STAGES, withRejected } from "./ship/checks";
+import { batchRefusal, checkedCheckout, checkedContract, ciLocal, commandLine, contractSourceRefusal, declaredChecks, fingerprintDir, formatChecks, formatRefusal, isCheckCommand, lastPassingCheck, markIgnored, missingTargeted, planBrief, plannedTestEdits, PROOF_CONFIG, proofFilesOf, proofMixRefusal, pushRefusal, repoRelative, scopeRefusal, TARGETED_CHECKS, targetedChecks, targetedNote, toolRuns, verificationRefusal, VERIFIED_STAGES, withRejected } from "./ship/checks";
 import { parseBranchLog, testFirstCheck } from "./ship/test-first";
 import { contentFingerprint, ProofTracker } from "./ship/proof";
 import { appendTrace, BUGBOT_ASK, type TraceLine, bugbotAskDue, bugbotRefusal, FIX_BUDGET, isFixWork, liveSummary, PR_QUERY, parsePr, REPLY_PUSH_REFUSAL, renderLines, report, settleFixes, type Spent, STALL_ROUNDS, startFix, statusText } from "./ship/live";
@@ -365,7 +365,7 @@ export default function ship(pi: ExtensionAPI) {
 		for (const { words, dir } of located(input.command, typeof input.cwd === "string" ? resolve(ctx.cwd, input.cwd) : ctx.cwd)) {
 			if (state?.work === "fix_ci" && gitCommand(words, dir)?.sub === "push") {
 				const failing = state.failingChecks ?? [];
-				const refusal = pushRefusal(toolRuns(ctx.sessionManager.getBranch(), undefined, tracker.live), declared, ciLocal(checkoutReader(dir ?? ctx.cwd)(".omp/ci-local.json"), failing));
+				const refusal = pushRefusal(markIgnored(toolRuns(ctx.sessionManager.getBranch(), undefined, tracker.live), declared, ctx.cwd), declared, ciLocal(checkoutReader(dir ?? ctx.cwd)(".omp/ci-local.json"), failing));
 				if (refusal) return { block: true, reason: refusal };
 			}
 			// A person's review thread waits on the user: the agent drafts replies through `ask`, and a push goes out only once the user confirms it.
@@ -588,8 +588,8 @@ export default function ship(pi: ExtensionAPI) {
 		let checkout = ctx.cwd;
 		if (verified) {
 			const branch = ctx.sessionManager.getBranch();
-			const runs = toolRuns(branch, tracker.proofs, tracker.live, tracker.beside);
 			const declared = declaredChecks(checkoutReader(ctx.cwd)(".omp/land.json"));
+			const runs = markIgnored(toolRuns(branch, tracker.proofs, tracker.live, tracker.beside), declared, ctx.cwd);
 			const checkedDir = checkedCheckout(runs, declared, ctx.cwd);
 			// The checkout's content now, which the calls since the last passing check left as that check saw it when the fingerprints match.
 			const fingerprint = checkedDir && runs.some(run => run.fingerprint !== undefined) ? await contentFingerprint(checkedDir) : undefined;

@@ -4,9 +4,9 @@
  * `bun scripts/gate-eval/run.ts`
  */
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { checkBash, checkRead } from "../../templates/omp/agent/extensions/bash-guard/rules";
 import { located } from "../../templates/omp/agent/extensions/shell/commands";
 import { untrustedFetch } from "../../templates/omp/agent/extensions/untrusted-reader/rules";
@@ -14,15 +14,16 @@ import { staleStatusRefusal } from "../../templates/omp/agent/extensions/ship/st
 import { RULES } from "../lint/rules";
 
 type Stage = string;
-type ToolRun = { name: string; input: Record<string, unknown>; ok: boolean; checkout?: string; fingerprint?: string };
+type ToolRun = { name: string; input: Record<string, unknown>; ok: boolean; checkout?: string; fingerprint?: string; beside?: true };
 type BranchCommit = { sha: string; files: string[] };
 type TestFirst = { test_first: string | null };
 type Planned = TestFirst & { files_to_change: string[]; constraints: string[] };
 type Scope = { files_to_change: string[]; constraints: string[] };
 type OpenPr = { number: number; headRefName: string; baseRefName: string; isCrossRepository: boolean };
 // Imported by path, not statically: a static import pulls the extension into `tsc`, where its `@oh-my-pi/pi-coding-agent` import does not resolve.
-const { opensLivePr, verificationRefusal, formatChecks, seenOnScreen, unseenRefusal, uiFilesOf, testFirstCheck, proofFilesOf, proofMixRefusal, scopeRefusal, stackBase, checkedContract }: {
+const { opensLivePr, markIgnored, verificationRefusal, formatChecks, seenOnScreen, unseenRefusal, uiFilesOf, testFirstCheck, proofFilesOf, proofMixRefusal, scopeRefusal, stackBase, checkedContract }: {
 	opensLivePr(words: string[]): boolean;
+	markIgnored(runs: ToolRun[], declared: string[][], cwd: string): ToolRun[];
 	verificationRefusal(stage: Stage, runs: ToolRun[], declared: string[][], fingerprint?: string, targeted?: string[], formats?: string[]): string | undefined;
 	formatChecks(ciLocalJson: string | undefined): string[];
 	seenOnScreen(entries: object[], paths: string): boolean;
@@ -47,6 +48,8 @@ interface Run {
 	agents?: string[];
 	/** For a passing check: its checkout's content fingerprint while it ran. */
 	fingerprint?: string;
+	/** For a check: it ran beside another tool call. */
+	beside?: true;
 }
 
 /** The input `Run` stands for. */
@@ -73,7 +76,7 @@ export interface Case {
 	rule: string;
 	tool: "bash" | "read" | "ship_stage" | "write";
 	/**
-	 * For `unseen`: the session's tool calls, the files the branch changes, and the repository's `.omp/ui-paths`. For `verify`: the runs, `fingerprint`, the checkout's content fingerprint now, and `ciLocal`, whose format checks write no file.
+	 * For `unseen`: the session's tool calls, the files the branch changes, and the repository's `.omp/ui-paths`. For `verify`: the runs, `fingerprint`, the checkout's content fingerprint now, and `ciLocal`, whose format checks write no file, and `gitignore`, the repository's ignore rules.
 	 * For `approved-test`: the contract's `testFirst`, the branch's `commits` oldest first, and `edited`, the tests whose content at the tip differs from the commit that approved them.
 	 * For `same-call-contract`: the contract the call `passed`, the one `recorded` before it, and the branch's `commits` and `edited` tests as above.
 	 * For `proof-mix`: the files the branch `changed` and the base's `landJson`, `ciLocal`, and `proofPaths`. For lint: the file's `path` and the `content` written to it.
@@ -95,6 +98,7 @@ export interface Case {
 		edited?: string[];
 		landJson?: string;
 		ciLocal?: string;
+		gitignore?: string;
 		proofPaths?: string;
 		passed?: Planned;
 		recorded?: Planned;
@@ -188,7 +192,10 @@ async function verdict(c: Case, repo: string): Promise<{ fired: boolean; detail:
 		return { fired: refusal !== undefined, detail: refusal ?? "" };
 	}
 	const runs: ToolRun[] = (c.input.runs ?? []).map(run => ({ name: run.name, ok: run.ok, input: runInput(run), ...(run.fingerprint === undefined ? {} : { checkout: repo, fingerprint: run.fingerprint }) }));
-	const refusal = verificationRefusal(c.input.stage ?? "draft_pr", runs, [], c.input.fingerprint, [], formatChecks(c.input.ciLocal));
+	for (const run of c.input.runs ?? []) if (run.beside) runs[c.input.runs!.indexOf(run)].beside = true;
+	if (c.input.gitignore !== undefined) for (const run of c.input.runs ?? []) if (run.path) mkdirSync(dirname(join(repo, run.path)), { recursive: true });
+	writeFileSync(join(repo, ".git/info/exclude"), c.input.gitignore ?? "");
+	const refusal = verificationRefusal(c.input.stage ?? "draft_pr", markIgnored(runs, [], repo), [], c.input.fingerprint, [], formatChecks(c.input.ciLocal));
 	return { fired: refusal !== undefined, detail: refusal ?? "" };
 }
 
