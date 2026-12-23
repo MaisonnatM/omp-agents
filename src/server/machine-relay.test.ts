@@ -9,6 +9,7 @@ import { MACHINE_MEDIA_PATH, MACHINE_PROJECTS_PATH, machineMediaUrl, machineProj
 import { applyProjectChange, type ProjectChange, type ProjectList } from "../shared/projects";
 import type { ClientMsg, ServerMsg } from "../shared/protocol";
 import { type LiveView, newSessionRequest } from "../shared/sessions";
+import { until } from "../test-limit";
 import { guardsFor } from "./http";
 import { MachineRelay, remoteMessage, splitWatch } from "./machine-relay";
 import { machineRoutes } from "./machine-routes";
@@ -129,15 +130,6 @@ function setup(url: string, waitMs?: number) {
 	return { machines, relay, peer, published, replies, sent, fetchMedia: fetchFrom(MACHINE_MEDIA_PATH), fetchProjects: fetchFrom(MACHINE_PROJECTS_PATH), changeProjects };
 }
 
-/** Polls `holds`: the link's socket work runs on the real network stack, which fake timers do not drive. */
-async function until(holds: () => boolean, ms = 2_000): Promise<void> {
-	const end = Date.now() + ms;
-	while (!holds()) {
-		if (Date.now() > end) throw new Error("timed out");
-		await Bun.sleep(5);
-	}
-}
-
 const relayed = (msg: ClientMsg) => remoteMessage(msg)!;
 
 test("opening a remote view relays its subscription bare, and its frames come back checked, prefixed, and to its watchers only", async () => {
@@ -231,7 +223,7 @@ test("the media route fetches the machine's image through its link, without the 
 
 test("the media route refuses a machine's answer that is not an image or a video, a redirect, and one that never comes", async () => {
 	const remote = fakeRemote();
-	const { machines, fetchMedia } = setup(remote.url, 200);
+	const { machines, fetchMedia } = setup(remote.url, 1_000);
 	await until(() => machines.link("studio")?.refusal() === null);
 	for (const hash of ["html", "redirect", "slow"]) {
 		const answer = await fetchMedia(machineMediaUrl("studio", `/api/image?hash=${hash}&type=image%2Fpng`));

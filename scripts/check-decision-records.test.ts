@@ -95,4 +95,4 @@ test("a change to governed files lists the record and runs its Confirmation test
 	write(repo, "src/a.test.ts", 'import { expect, test } from "bun:test";\ntest("a", () => expect(1).toBe(1));\n');
 	commit(repo);
 	expect(land().exitCode).toBe(0);
-}, 20_000);
+});

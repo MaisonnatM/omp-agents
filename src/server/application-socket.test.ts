@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { TEST_LIMIT_MS } from "../test-limit";
 
 // The DOM constructor type hides Bun's documented client header/protocol options.
 declare const WebSocket: { new(url: string, options: Bun.WebSocketOptions): globalThis.WebSocket };
@@ -19,9 +20,9 @@ test("the application authenticates its browser socket and sends a roster withou
 		stderr: "pipe",
 	});
 	const ready = Promise.withResolvers<void>();
-	// Startup is a subprocess signal, with a real-time bound so a hung child is still stopped in finally.
-	const startupDeadline = AbortSignal.timeout(45_000);
-	startupDeadline.onabort = () => ready.reject(new Error("Application did not finish starting"));
+	// Startup and the roster come from a subprocess, so one bound just inside the test's limit still stops a hung child in finally.
+	const deadline = AbortSignal.timeout(TEST_LIMIT_MS * 0.9);
+	deadline.onabort = () => ready.reject(new Error("Application did not finish starting"));
 	const stdout = (async () => {
 		let output = "";
 		for await (const chunk of server.stdout) {
@@ -39,7 +40,7 @@ test("the application authenticates its browser socket and sends a roster withou
 				throw new Error(`Application exited (${code}): ${await stdout}\n${await stderr}`);
 			}),
 		]);
-		startupDeadline.onabort = null;
+		deadline.onabort = null;
 		const token = (await readFile(join(dir, "config/omp-agents/token"), "utf8")).trim();
 		const headers = { Origin: origin, Connection: "Upgrade", Upgrade: "websocket", "Sec-WebSocket-Key": Buffer.alloc(16).toString("base64"), "Sec-WebSocket-Version": "13" };
 		expect((await fetch(`${origin}/ws`, { headers })).status).toBe(401);
@@ -47,8 +48,6 @@ test("the application authenticates its browser socket and sends a roster withou
 		socket = new WebSocket(`${origin.replace("http:", "ws:")}/ws?page=${crypto.randomUUID()}`, { protocols: ["omp-agents", `bearer.${token}`], headers: { Origin: origin } });
 		const connected = socket;
 		const roster = Promise.withResolvers<{ t: string; reset: boolean }>();
-		// The subprocess uses real network I/O; bound a missing frame instead of guessing a settling delay.
-		const deadline = AbortSignal.timeout(10_000);
 		deadline.onabort = () => roster.reject(new Error("Authenticated socket never received its initial roster"));
 		connected.onmessage = event => {
 			try {
@@ -63,11 +62,11 @@ test("the application authenticates its browser socket and sends a roster withou
 		expect(await roster.promise.finally(() => { deadline.onabort = null; })).toMatchObject({ t: "roster", reset: true });
 		expect(connected.protocol).toBe("omp-agents");
 	} finally {
-		startupDeadline.onabort = null;
+		deadline.onabort = null;
 		socket?.close();
 		server.kill();
 		await server.exited;
 		await Promise.all([stdout, stderr]);
 		await rm(dir, { recursive: true, force: true });
 	}
-}, 60_000);
+});

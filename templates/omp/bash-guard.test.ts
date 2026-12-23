@@ -311,8 +311,7 @@ describe("rewriting main", () => {
 		expect(checkBash("git update-ref HEAD feature", plain.main)?.reason).toContain("moves the local main");
 		expect(checkBash("git update-ref refs/heads/main feature", landed.feature)?.reason).toContain("call `land`");
 		expect(checkBash('cd "$D" && git branch -f main feature', plain.feature)?.reason).toContain("Write the directory out");
-		// Each line starts git several times, which is slow on Windows.
-	}, 20_000);
+	});
 
 	test("lets other refs, other branches, a catch-up with the remote, and a new repository's first branch through", () => {
 		for (const [line, cwd] of [

@@ -1,8 +1,9 @@
-import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { afterAll, afterEach, beforeAll, describe, expect, mock, spyOn, test } from "bun:test";
 import { execFileSync, spawnSync } from "node:child_process";
-import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { until } from "../../src/test-limit";
 import { copyRepos } from "../../src/test-repos";
 import { bypass } from "./agent/extensions/land/gate";
 import { FLOCK_PY, holdLandingQueue, PYTHON, land, program, describe as report } from "./agent/extensions/land/lander";
@@ -16,6 +17,7 @@ beforeAll(() => {
 	setLoad(0);
 	process.env.OMP_HEAVY_LOAD_FILE = loadFile;
 });
+afterEach(() => mock.restore());
 afterAll(() => {
 	delete process.env.OMP_HEAVY_LOAD_FILE;
 	for (const dir of dirs) rmSync(dir, { recursive: true, force: true });
@@ -26,15 +28,28 @@ const quote = (path: string) => `'${path}'`;
 
 const git = (dir: string, ...args: string[]) => execFileSync("git", ["-C", dir, ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
 
-/** `promise`, or a failure saying `message` once `ms` pass without it settling. */
-async function within<T>(promise: Promise<T>, ms: number, message: string): Promise<T> {
-	const { promise: deadline, reject } = Promise.withResolvers<never>();
-	const timer = setTimeout(() => reject(new Error(message)), ms);
-	try {
-		return await Promise.race([promise, deadline]);
-	} finally {
-		clearTimeout(timer);
-	}
+/** A path a check creates a file at to say how far it got. */
+function markFile(): string {
+	const dir = mkdtempSync(join(tmpdir(), "land-mark-"));
+	dirs.push(dir);
+	return join(dir, "mark");
+}
+
+/** Whether a check made `mark` since this last held. */
+const taken = (mark: string) => () => {
+	if (!existsSync(mark)) return false;
+	rmSync(mark);
+	return true;
+};
+
+/**
+ * Makes each timer of `limit` ms run out once `passed` holds instead of by the clock, so a landing's limit stops a check
+ * at the point the test chose, however slowly a busy computer runs it. The checks are real processes, which no fake clock drives.
+ */
+function runOutWhen(limit: number, passed: () => boolean): void {
+	const real = globalThis.setTimeout;
+	const timer = (run: () => void, ms?: number, ...rest: []) => (Math.round(ms ?? 0) === limit ? setInterval(() => passed() && run(), 10) : real(run, ms, ...rest));
+	spyOn(globalThis, "setTimeout").mockImplementation(timer as unknown as typeof setTimeout);
 }
 
 /** The repositories `repo` copies for each config, built once each, and the feature branch's commit. */
@@ -110,8 +125,7 @@ describe("land", () => {
 		const child = Bun.spawn(["/usr/sbin/taskpolicy", "-b", process.execPath, "-e", script], { env: { ...process.env, OMP_HEAVY_SLOT: "test" }, stdout: "pipe" });
 		expect((await new Response(child.stdout).text()).trim()).toBe("landed 1");
 		expect(readFileSync(seen, "utf8")).toBe("0");
-		// Everything but the check runs in the background here, which a busy computer starves for as long as it stays busy.
-	}, 120_000);
+	});
 
 	test("a check that fails twice keeps the target where it was and returns the check's output", async () => {
 		const r = repo({ checks: ["echo broken-on-merge; exit 3"] });
@@ -181,34 +195,39 @@ describe("land", () => {
 	});
 
 	test("a check that falls silent is stopped and fails", async () => {
-		const r = repo({ checks: ["sleep 30"] });
-		const started = Date.now();
+		// Longer than the test's own limit, so a check left running fails the test.
+		const r = repo({ checks: ["sleep 600"] });
 		const result = await land({ cwd: r.feature, divergence: "None", entries: [], silenceMs: 200 });
 		expect(result).toMatchObject({ kind: "failed", why: "it was stopped: no output for 0.2 s" });
-		expect(Date.now() - started).toBeLessThan(10_000);
 	});
 
 	test.skipIf(process.platform === "win32")("a stopped check takes the processes it started in groups of their own with it", async () => {
-		const pidFile = join(mkdtempSync(join(tmpdir(), "land-orphan-")), "pid");
-		const r = repo({ checks: [`perl -e 'setpgrp(0,0); exec "sleep", "30"' & echo $! > ${pidFile}; wait`] });
+		const pidFile = markFile();
+		const mark = markFile();
+		// It writes its pid once it leads its own group, under another name first so the file never shows empty.
+		const orphan = `setpgrp(0,0); open F, ">", "$ARGV[0].new"; print F $$; close F; rename "$ARGV[0].new", $ARGV[0]; open M, ">", $ARGV[1]; close M; exec "sleep", "600"`;
+		const r = repo({ checks: [`perl -e '${orphan}' ${quote(pidFile)} ${quote(mark)} & wait`] });
+		// The check runs again after its first stop, so each run must reach the mark itself.
+		runOutWhen(500, taken(mark));
 		const result = await land({ cwd: r.feature, divergence: "None", entries: [], silenceMs: 500 });
 		expect(result).toMatchObject({ kind: "failed", why: "it was stopped: no output for 0.5 s" });
 		const pid = Number(readFileSync(pidFile, "utf8"));
-		// A killed process answers kill(pid, 0) until launchd reaps it, which no event announces, so poll briefly.
-		const gone = () => {
+		// A killed process answers kill(pid, 0) until launchd reaps it, which no event announces.
+		await until(() => {
 			try {
 				process.kill(pid, 0);
 				return false;
 			} catch {
 				return true;
 			}
-		};
-		for (let i = 0; i < 40 && !gone(); i++) await Bun.sleep(50);
-		expect(gone()).toBe(true);
+		});
 	});
 
 	test("setup may fall silent for longer than a check", async () => {
-		const r = repo({ setup: ["sleep 0.5"], checks: ["true"] });
+		const mark = markFile();
+		const r = repo({ setup: [`touch ${quote(mark)}; sleep 0.5; rm ${quote(mark)}`], checks: ["true"] });
+		// A check's limit runs out while the setup is silent, so it would stop a setup held to it.
+		runOutWhen(200, () => existsSync(mark));
 		expect(await land({ cwd: r.feature, divergence: "None", entries: [], silenceMs: 200 })).toMatchObject({ kind: "landed" });
 	});
 
@@ -254,8 +273,10 @@ describe("land", () => {
 		});
 
 		test("a check stopped for running too long runs again once the load falls, and lands as flaky when it passes", async () => {
-			const command = `[ -f ran ] || { touch ran; echo ${loaded} > '${loadFile.replaceAll("\\", "/")}'; while true; do echo tick; sleep 0.05; done; }`;
+			const mark = markFile();
+			const command = `[ -f ran ] || { touch ran; echo ${loaded} > '${loadFile.replaceAll("\\", "/")}'; touch ${quote(mark)}; while true; do echo tick; sleep 0.05; done; }`;
 			const r = repo({ checks: [command], checkMinutes: 0.005 });
+			runOutWhen(300, taken(mark));
 			const steps: string[] = [];
 			const progress = (step: string) => {
 				steps.push(step);
@@ -273,7 +294,9 @@ describe("land", () => {
 		["a busy machine is named as the likely cause", 1_000_000, "the machine was busy (load 1000000.0)"],
 		["a calm machine leaves the cause to the branch", 0, "Fix the cause on your branch"],
 	])("when a check runs out of time twice, %s", async (_, load, says) => {
-		const r = repo({ checks: [`echo ${load} > '${loadFile.replaceAll("\\", "/")}'; while true; do echo tick; sleep 0.05; done`], checkMinutes: 0.005 });
+		const mark = markFile();
+		const r = repo({ checks: [`echo ${load} > '${loadFile.replaceAll("\\", "/")}'; touch ${quote(mark)}; while true; do echo tick; sleep 0.05; done`], checkMinutes: 0.005 });
+		runOutWhen(300, taken(mark));
 		const progress = (step: string) => {
 			if (step.startsWith("Waiting for the machine's load")) setLoad(0);
 		};
@@ -315,13 +338,14 @@ describe("land", () => {
 		const otherTip = git(other, "rev-parse", "HEAD");
 		expect(result.kind === "landed" && result.base).toBe(otherTip);
 		expect(git(r.remote, "rev-parse", "main^1")).toBe(otherTip);
-	}, 30_000);
+	});
 
 	test("with queue on the target, landings started together run their checks at the same time and both land", async () => {
 		const root = mkdtempSync(join(tmpdir(), "land-queue-"));
 		dirs.push(root);
 		const order = join(root, "order");
-		const r = repo({ checks: [`echo start >> ${quote(order)}; sleep 0.5; echo end >> ${quote(order)}`], queue: true });
+		// Each check ends only once both started, so landings that ran them one after the other would hang here.
+		const r = repo({ checks: [`echo start >> ${quote(order)}; while [ "$(grep -c start ${quote(order)})" -lt 2 ]; do sleep 0.05; done`], queue: true });
 		const second = join(r.root, "second");
 		git(r.clone, "worktree", "add", "-q", "-b", "second", second, "main");
 		writeFileSync(join(second, "c.txt"), "second\n");
@@ -329,8 +353,7 @@ describe("land", () => {
 		git(second, "commit", "-qm", "second work");
 		const results = await Promise.all([land({ cwd: r.feature, divergence: "None", entries: [] }), land({ cwd: second, divergence: "None", entries: [] })]);
 		expect(results.map(result => result.kind)).toEqual(["landed", "landed"]);
-		expect(readFileSync(order, "utf8").startsWith("start\nstart\n")).toBe(true);
-	}, 30_000);
+	});
 
 	test("with queue on the target, a branch that conflicts with the target says so without waiting in line", async () => {
 		const r = repo({ checks: ["true"], queue: true });
@@ -367,18 +390,14 @@ describe("land", () => {
 		// The gate is taken by a separate python process, which signals nothing this side can await, so poll until an
 		// exclusive flock on it fails.
 		const probe = `${FLOCK_PY}\ntry:\n    flock(open(sys.argv[1], 'a'), LOCK_EX | LOCK_NB)\nexcept BlockingIOError:\n    sys.exit(1)`;
-		const until = Date.now() + 10_000;
-		while (spawnSync(PYTHON, ["-c", probe, gate]).status !== 1) {
-			if (Date.now() > until) throw new Error("the priority landing never took the queue's gate");
-			await Bun.sleep(20);
-		}
+		await until(() => spawnSync(PYTHON, ["-c", probe, gate]).status === 1);
 		first.release();
-		const ahead = await within(priority, 10_000, "the priority landing did not get the queue within 10 s of its release");
+		const ahead = await priority;
 		expect(order).toEqual(["priority"]);
 		ahead.release();
-		await within(Promise.all(normals.map(normal => normal.then(held => held.release()))), 10_000, "the normal landings did not each get the queue after the priority one");
+		await Promise.all(normals.map(normal => normal.then(held => held.release())));
 		expect(order).toHaveLength(5);
-	}, 30_000);
+	});
 
 	test("refuses a repository without a config and a checkout with uncommitted changes", async () => {
 		const bare = repo(null);

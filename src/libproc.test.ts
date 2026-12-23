@@ -42,9 +42,9 @@ test.skipIf(!lib)("the table with footprints lists this process with its memory 
 
 test.skipIf(!lib)("the census notes a job omp started, without ps, and reaps it once omp is gone", async () => {
 	// A root that starts a job in a process group of its own, as omp's bash tool does, and prints its pid.
-	const root = Bun.spawn([process.execPath, "-e", 'const job = Bun.spawn(["sleep", "60"], { detached: true }); console.log(job.pid); await Bun.sleep(60_000);'], { stdout: "pipe" });
+	const root = Bun.spawn([process.execPath, "-e", 'const job = Bun.spawn(["sleep", "600"], { detached: true }); console.log(job.pid); await Bun.sleep(600_000);'], { stdout: "pipe" });
 	const job = Number(new TextDecoder().decode((await root.stdout.getReader().read()).value));
-	const census = new ProcessCensus(root.pid, { everyMs: 60_000, soonMs: 0, graceMs: 500 });
+	const census = new ProcessCensus(root.pid, { everyMs: 60_000, soonMs: 0, graceMs: 60_000 });
 	census.note();
 	root.kill("SIGKILL");
 	await root.exited;

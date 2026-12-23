@@ -1,4 +1,4 @@
-import { afterAll, describe, expect, setDefaultTimeout, test } from "bun:test";
+import { afterAll, describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
@@ -21,9 +21,6 @@ function git(cwd: string, ...args: string[]) {
 	const done = Bun.spawnSync(["git", "-c", "user.name=t", "-c", "user.email=t@t", ...args], { cwd });
 	if (done.exitCode !== 0) throw new Error(`git ${args.join(" ")} failed: ${done.stderr.toString()}`);
 }
-
-// Each test runs dozens of real git commands, which outlast bun's 5 s on a loaded machine.
-setDefaultTimeout(30_000);
 
 /** Commits `files` on the branch checked out in `dir`. */
 function commit(dir: string, files: string[]) {

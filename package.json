@@ -12,7 +12,7 @@
     "omp-release": "bun scripts/omp-release.ts",
     "omp-template": "bun templates/omp/install.ts",
     "prepare": "git config core.hooksPath .githooks",
-    "test": "bun test",
+    "test": "bun test --timeout=120000",
     "test:agent": "bun scripts/agent-test.ts",
     "theme": "bun scripts/theme-fills.ts",
     "typecheck": "(test -d node_modules || bun install --frozen-lockfile) && (test -d desktop/node_modules || bun install --cwd desktop --frozen-lockfile) && tsc --noEmit"
@@ -25,7 +25,7 @@
     "@types/pngjs": "^6.0.5",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
-    "bun": "1.4.4",
+    "bun": "1.5.0",
     "bun-plugin-tailwind": "^0.1.2",
     "fast-check": "4.11.0",
     "pixelmatch": "^8.0.0",

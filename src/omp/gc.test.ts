@@ -63,4 +63,4 @@ test("native gc previews all phases, applies one phase in isolation, and refuses
 	for (const phase of GC_PHASES.filter(phase => phase !== "blobs")) expect(applied[phase]).toBeUndefined();
 	expect(existsSync(old)).toBe(false);
 	expect(existsSync(recent)).toBe(true);
-}, 90_000);
+});

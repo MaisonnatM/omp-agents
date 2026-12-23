@@ -43,7 +43,7 @@ test.if(!isolated)("extension cases pass against a temporary omp config", async 
 	} finally {
 		await rm(root, { recursive: true, force: true });
 	}
-}, 120_000);
+});
 
 const hooks = { confirmScripts: async () => false, warn: () => {} };
 async function settled(id: string): Promise<ExtensionOperation> {
@@ -195,7 +195,7 @@ run("native local marketplace lifecycle preserves scope, contributions, workflow
 		await changeExtensions(cwd, { kind: "source-remove", name }, hooks).catch(() => {});
 		await rm(root, { recursive: true, force: true });
 	}
-}, 30_000);
+});
 
 run("registry skills retain locked range, missing-store state, and a named disable rather than a package flag", async () => {
 	const cwd = await mkdtemp(join(tmpdir(), "oa-extension-skills-"));
@@ -228,7 +228,7 @@ run("registry skills retain locked range, missing-store state, and a named disab
 		await rm(store, { recursive: true, force: true });
 		await rm(cwd, { recursive: true, force: true });
 	}
-}, 30_000);
+});
 
 run("discovery keeps each workspace binding until its read finishes and recovers after a refusal", async () => {
 	const root = await mkdtemp(join(tmpdir(), "oa-extension-binding-"));

@@ -3,6 +3,8 @@ import * as dns from "node:dns/promises";
 import { dailyCache, readPublicHead, readPublicImage } from "./public-fetch";
 
 const DAY_MS = 24 * 60 * 60_000;
+/** Never aborts: no test here is about the time limit. */
+const signal = new AbortController().signal;
 let now = Date.now();
 beforeEach(() => {
 	now += 2 * DAY_MS;
@@ -71,7 +73,7 @@ describe("readPublicHead", () => {
 	test("asks for HTML and keeps the first 512 KiB", async () => {
 		const part = new Uint8Array(200 * 1024).fill(0x61);
 		const fetcher = spyOn(globalThis, "fetch").mockResolvedValue(streamed([part, part, part], { "content-type": "text/html" }));
-		const page = await readPublicHead(new URL("https://example.com/"), AbortSignal.timeout(1000));
+		const page = await readPublicHead(new URL("https://example.com/"), signal);
 		expect(page?.html).toBe("a".repeat(512 * 1024));
 		expect(fetcher.mock.calls[0]?.[1]?.headers).toEqual({ Accept: "text/html" });
 	});
@@ -80,7 +82,7 @@ describe("readPublicHead", () => {
 		const fetcher = spyOn(globalThis, "fetch");
 		const read = async (contentType: string, bytes: number[]) => {
 			fetcher.mockResolvedValueOnce(streamed([new Uint8Array(bytes)], { "content-type": contentType }));
-			return (await readPublicHead(new URL("https://example.com/"), AbortSignal.timeout(1000)))?.html;
+			return (await readPublicHead(new URL("https://example.com/"), signal))?.html;
 		};
 		expect(await read("text/html; charset=windows-1252", [0x63, 0x61, 0x66, 0xe9])).toBe("café");
 		expect(await read('text/html; charset="ISO-8859-1"', [0xe9])).toBe("é");
@@ -92,7 +94,7 @@ describe("readPublicHead", () => {
 		spyOn(globalThis, "fetch")
 			.mockResolvedValueOnce(new Response(null, { status: 301, headers: { location: "https://www.example.com/home" } }))
 			.mockResolvedValueOnce(new Response("<title>Home</title>", { headers: { "content-type": "text/html; charset=utf-8" } }));
-		const page = await readPublicHead(new URL("https://example.com/"), AbortSignal.timeout(1000));
+		const page = await readPublicHead(new URL("https://example.com/"), signal);
 		expect(page).toEqual({ url: new URL("https://www.example.com/home"), html: "<title>Home</title>" });
 		expect(dns.lookup).toHaveBeenCalledWith("www.example.com", { all: true });
 	});
@@ -102,14 +104,14 @@ describe("readPublicHead", () => {
 		for (const location of ["https://intranet.example.com/", "http://www.example.com/", "https://www.example.com:8443/"]) {
 			fetcher.mockClear();
 			fetcher.mockResolvedValueOnce(new Response(null, { status: 302, headers: { location } }));
-			expect(await readPublicHead(new URL("https://example.com/"), AbortSignal.timeout(1000))).toBeNull();
+			expect(await readPublicHead(new URL("https://example.com/"), signal)).toBeNull();
 			expect(fetcher).toHaveBeenCalledTimes(1);
 		}
 	});
 
 	test("refuses anything but an HTML page", async () => {
 		spyOn(globalThis, "fetch").mockResolvedValue(new Response("{}", { headers: { "content-type": "application/json" } }));
-		expect(await readPublicHead(new URL("https://example.com/"), AbortSignal.timeout(1000))).toBeNull();
+		expect(await readPublicHead(new URL("https://example.com/"), signal)).toBeNull();
 	});
 });
 
@@ -117,13 +119,13 @@ describe("readPublicImage", () => {
 	test("asks for an image and refuses one over 256 KiB", async () => {
 		const part = new Uint8Array(200 * 1024);
 		const fetcher = spyOn(globalThis, "fetch").mockResolvedValue(streamed([part, part], { "content-type": "image/png" }));
-		expect(await readPublicImage(new URL("https://example.com/favicon.ico"), AbortSignal.timeout(1000))).toBeNull();
+		expect(await readPublicImage(new URL("https://example.com/favicon.ico"), signal)).toBeNull();
 		expect(fetcher.mock.calls[0]?.[1]?.headers).toEqual({ Accept: "image/*" });
 	});
 
 	test("answers an image under the cap with its type", async () => {
 		spyOn(globalThis, "fetch").mockResolvedValue(new Response("png", { headers: { "content-type": "image/png" } }));
-		const icon = await readPublicImage(new URL("https://example.com/favicon.ico"), AbortSignal.timeout(1000));
+		const icon = await readPublicImage(new URL("https://example.com/favicon.ico"), signal);
 		expect(icon?.type).toBe("image/png");
 		expect(await icon?.text()).toBe("png");
 	});

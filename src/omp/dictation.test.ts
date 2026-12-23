@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, mock, spyOn, test } from "bun:test";
 import { tmpdir } from "node:os";
 import type { DictationEvent } from "../shared/dictation";
+import { until } from "../test-limit";
 import { type DictationCapture, startDictation } from "./dictation";
 import * as models from "./models";
 import type { OpenRegistry } from "./models";
@@ -48,7 +49,7 @@ afterEach(() => mock.restore());
 async function capture(): Promise<{ events: DictationEvent[]; capture: DictationCapture }> {
 	const events: DictationEvent[] = [];
 	const started = startDictation(tmpdir(), "c1", event => events.push(event));
-	for (let tries = 0; bridge.calls.length === 0 && tries < 100; tries += 1) await Bun.sleep(1);
+	await until(() => bridge.calls.length > 0);
 	return { events, capture: started };
 }
 

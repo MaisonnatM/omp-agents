@@ -1,8 +1,9 @@
-import { afterEach, expect, test } from "bun:test";
+import { afterAll, afterEach, beforeAll, expect, test } from "bun:test";
 import { execFileSync, spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { copyRepos } from "../../src/test-repos";
 
 const RESTACK = join(import.meta.dir, "agent", "scripts", "restack.py");
 // Windows' python.org installers ship no `python3`, and the `python3.exe` Windows puts on the path only offers the
@@ -22,10 +23,23 @@ function commit(cwd: string, file: string, text: string, subject: string) {
 	git(cwd, "commit", "-qm", subject);
 }
 
+/** The repositories {@link stack} copies for each test, built once. */
+let template = "";
+beforeAll(() => {
+	template = mkdtempSync(join(tmpdir(), "omp-restack-"));
+	build(template);
+});
+afterAll(() => rmSync(template, { recursive: true, force: true }));
+
 /** A remote and two clones: `mine` holds the stacked branch `pr` on `base`, and `theirs` moves the base. */
 function stack() {
 	const root = mkdtempSync(join(tmpdir(), "omp-restack-"));
 	dirs.push(root);
+	copyRepos(template, root);
+	return { mine: join(root, "mine"), theirs: join(root, "theirs") };
+}
+
+function build(root: string) {
 	const remote = join(root, "remote.git");
 	git(root, "init", "-q", "--bare", "-b", "main", remote);
 	const [mine, theirs] = [join(root, "mine"), join(root, "theirs")];
@@ -48,7 +62,6 @@ function stack() {
 	git(theirs, "switch", "-q", "main");
 	commit(theirs, "main2.txt", "2\n", "main two");
 	git(theirs, "push", "-q", "origin", "main");
-	return { mine, theirs };
 }
 
 const restack = (cwd: string, ...args: string[]) => spawnSync(PYTHON, [RESTACK, ...args], { cwd, encoding: "utf8" });
