@@ -18,8 +18,8 @@ The council is three members, one strong model from each of three providers, at 
 
 | Member | Model |
 | --- | --- |
-| Claude Opus | `anthropic/claude-opus-5-5:high` |
-| GPT Sol | `openai-codex/gpt-6.1-sol:high` |
+| Claude Opus | `anthropic/claude-opus-5-6:high` |
+| GPT Sol | `openai-codex/gpt-6.2-sol:high` |
 | Gemini Pro | `cursor/gemini-3.1-pro:high` |
 
 Members the user names replace these.
