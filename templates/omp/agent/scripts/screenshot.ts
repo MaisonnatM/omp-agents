@@ -9,11 +9,13 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { chromium } from "playwright-core@1.65.1";
+import { nearMisses, siblingBoxes } from "./near-misses";
 
 const USAGE = `Usage: bun screenshot.ts <url> [--click <text>]... [--wait <text>]... [--width 1920] [--height 1080] [--storage-state <file>] [--timeout <seconds, default 15>] [--out <dir>]
 
 Writes screenshot.png, text.txt, and problems.txt (console errors, page errors, failed requests, HTTP errors) to --out,
 by default a new directory under the system temp directory, and prints their paths.
+It also lists the edges that miss each other by 2 to 6px: look at each, fix the ones that were meant to line up.
 For a before and after pair, run it twice with the same url, --click, --wait, --width, and --height.`;
 
 const { values, positionals } = parseArgs({
@@ -57,6 +59,7 @@ try {
 	for (const text of values.click) await tab.getByText(text, { exact: true }).first().click({ timeout });
 	for (const text of values.wait) await tab.getByText(text, { exact: true }).first().waitFor({ state: "visible", timeout });
 	await tab.screenshot({ path: join(out, "screenshot.png"), animations: "disabled", caret: "hide" });
+	const misses = [...new Set((await tab.evaluate(siblingBoxes)).flatMap(nearMisses))];
 	const text = await tab.locator("body").innerText();
 	await writeFile(join(out, "text.txt"), text);
 	await writeFile(join(out, "problems.txt"), problems.join("\n"));
@@ -64,6 +67,7 @@ try {
 	console.log(`${out}/screenshot.png`);
 	console.log(`${out}/text.txt (${text.length} characters)`);
 	console.log(problems.length ? `${problems.length} problems:\n${problems.join("\n")}` : "no console errors or failed requests");
+	console.log(misses.length ? `${misses.length} possible misalignments${misses.length > 12 ? ", the first 12" : ""}:\n${misses.slice(0, 12).map(miss => `- ${miss}`).join("\n")}` : "no edges a few pixels off");
 } finally {
 	await browser.close();
 }

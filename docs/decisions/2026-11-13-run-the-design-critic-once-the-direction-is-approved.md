@@ -1,5 +1,6 @@
 ---
-status: accepted
+status: superseded
+superseded-by: 2026-12-23-judge-an-open-visual-ask-by-the-projects-design-guide
 date: 2026-11-13
 decision-makers: Maxence
 governs:
