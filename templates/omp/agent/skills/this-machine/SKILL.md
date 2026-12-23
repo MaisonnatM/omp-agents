@@ -18,7 +18,7 @@ description: Run servers, builds, tests, and long jobs on this Mac. Use before s
 - `heavy.py` runs a one-argument command under `/bin/sh`, and macOS has no `timeout` binary; leave `timeout` out of its command.
 - Locally run only the tests your change affects (`vitest --changed origin/main` or the named files); full suites run in CI.
 - Never raise vitest's `--testTimeout` or `--hookTimeout`: a broken test then holds CPU for the whole timeout. Rerun a test that timed out under load alone.
-- The Mac sleeps on battery and stalls long runs: wrap any run over 10 minutes in `caffeinate -i`.
+- On battery or with the lid closed, the Mac sleeps despite `caffeinate`. Run anything over 10 minutes under `caffeinate -is`, start each of its tasks only once `pmset -g batt` shows `AC Power`, and make it resumable: a rerun skips the tasks already recorded.
 
 ## Shell scripts
 
