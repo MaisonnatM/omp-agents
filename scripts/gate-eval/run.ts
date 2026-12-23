@@ -17,8 +17,10 @@ type Stage = string;
 type ToolRun = { name: string; input: Record<string, unknown>; ok: boolean; checkout?: string; fingerprint?: string };
 type BranchCommit = { sha: string; files: string[] };
 type TestFirst = { test_first: string | null };
+type Scope = { files_to_change: string[]; constraints: string[] };
+type OpenPr = { number: number; headRefName: string; baseRefName: string; isCrossRepository: boolean };
 // Imported by path, not statically: a static import pulls the extension into `tsc`, where its `@oh-my-pi/pi-coding-agent` import does not resolve.
-const { opensLivePr, verificationRefusal, formatChecks, seenOnScreen, unseenRefusal, uiFilesOf, testFirstCheck, proofFilesOf, proofMixRefusal }: {
+const { opensLivePr, verificationRefusal, formatChecks, seenOnScreen, unseenRefusal, uiFilesOf, testFirstCheck, proofFilesOf, proofMixRefusal, scopeRefusal, stackBase }: {
 	opensLivePr(words: string[]): boolean;
 	verificationRefusal(stage: Stage, runs: ToolRun[], declared: string[][], fingerprint?: string, targeted?: string[], formats?: string[]): string | undefined;
 	formatChecks(ciLocalJson: string | undefined): string[];
@@ -28,6 +30,8 @@ const { opensLivePr, verificationRefusal, formatChecks, seenOnScreen, unseenRefu
 	testFirstCheck(contract: TestFirst, commits: BranchCommit[], base: string, changedSince: (sha: string, paths: string[]) => Promise<string[] | undefined>): Promise<string | undefined>;
 	proofFilesOf(changed: string[], read: (path: string) => string | undefined): string[];
 	proofMixRefusal(refused: string, changed: string[], proof: string[]): string | undefined;
+	scopeRefusal(stage: Stage, contract: Scope, changed: string[], base: string): string | undefined;
+	stackBase<P extends OpenPr>(commits: string[], branch: string, trunk: string, prs: P[], forkOf: (pr: P) => Promise<string | undefined>): Promise<string | undefined>;
 } = await import(join(import.meta.dir, "../../templates/omp/agent/extensions/ship.ts"));
 
 /** A recorded tool call inside a ship_stage case: the tool runs since the session's last edit, or the session's tool calls for the `unseen` rule. */
@@ -63,13 +67,14 @@ function branchOf(runs: Run[]): object[] {
 export interface Case {
 	id: string;
 	gate: "bash-guard" | "untrusted-reader" | "ship" | "lint";
-	/** The rule the case exercises: `secret`, `hooks`, `port`, `kill`, `push`, `local-main` for bash-guard, `gh` for the reader, `draft`, `verify`, `stale`, `unseen`, `approved-test`, or `proof-mix` for ship, a rule id of `scripts/lint/rules.ts` for lint. */
+	/** The rule the case exercises: `secret`, `hooks`, `port`, `kill`, `push`, `local-main` for bash-guard, `gh` for the reader, `draft`, `verify`, `stale`, `unseen`, `approved-test`, `proof-mix`, or `scope` for ship, a rule id of `scripts/lint/rules.ts` for lint. */
 	rule: string;
 	tool: "bash" | "read" | "ship_stage" | "write";
 	/**
 	 * For `unseen`: the session's tool calls, the files the branch changes, and the repository's `.omp/ui-paths`. For `verify`: the runs, `fingerprint`, the checkout's content fingerprint now, and `ciLocal`, whose format checks write no file.
 	 * For `approved-test`: the contract's `testFirst`, the branch's `commits` oldest first, and `edited`, the tests whose content at the tip differs from the commit that approved them.
 	 * For `proof-mix`: the files the branch `changed` and the base's `landJson`, `ciLocal`, and `proofPaths`. For lint: the file's `path` and the `content` written to it.
+	 * For `scope`: the contract's `filesToChange`, the `commits` the branch `feat` has past `main`, oldest first, and the `openPrs`, each with `fork`, the one of those commits where `feat` left its branch.
 	 */
 	input: {
 		command?: string;
@@ -88,6 +93,8 @@ export interface Case {
 		landJson?: string;
 		ciLocal?: string;
 		proofPaths?: string;
+		filesToChange?: string[];
+		openPrs?: (OpenPr & { fork?: string })[];
 	};
 	/** `block` for bash-guard, ship, and lint, `nudge` for the reader; `allow` when the gate should stay silent. */
 	expected: "allow" | "block" | "nudge";
@@ -153,6 +160,13 @@ async function verdict(c: Case, repo: string): Promise<{ fired: boolean; detail:
 		const changed = c.input.changed ?? [];
 		const atBase: Record<string, string | undefined> = { ".omp/land.json": c.input.landJson, ".omp/ci-local.json": c.input.ciLocal, ".omp/proof-paths": c.input.proofPaths };
 		const refusal = proofMixRefusal("draft_pr is not recorded", changed, proofFilesOf(changed, path => atBase[path]));
+		return { fired: refusal !== undefined, detail: refusal ?? "" };
+	}
+	if (c.rule === "scope") {
+		const { commits = [], openPrs = [], filesToChange = [] } = c.input;
+		const base = await stackBase(commits.map(({ sha }) => sha), "feat", "main", openPrs, async pr => pr.fork);
+		const changed = new Set(commits.slice(commits.findIndex(({ sha }) => sha === base) + 1).flatMap(({ files }) => files));
+		const refusal = scopeRefusal("draft_pr", { files_to_change: filesToChange, constraints: [] }, [...changed], base ?? "main");
 		return { fired: refusal !== undefined, detail: refusal ?? "" };
 	}
 	if (c.rule === "unseen") {
