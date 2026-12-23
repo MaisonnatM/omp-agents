@@ -52,7 +52,7 @@ index 62be6ac..3ce3087 100644
  
  describe("calculateRateLimitBackoffMs", () => {
 diff --git a/packages/coding-agent/test/agent-session-retry-fallback.test.ts b/packages/coding-agent/test/agent-session-retry-fallback.test.ts
-index c0dd31a..dfad14d 100644
+index 8f0a581..4163674 100644
 --- a/packages/coding-agent/test/agent-session-retry-fallback.test.ts
 +++ b/packages/coding-agent/test/agent-session-retry-fallback.test.ts
 @@ -2028,6 +2028,55 @@ describe("AgentSession retry fallback", () => {

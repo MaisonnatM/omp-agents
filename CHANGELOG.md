@@ -4,6 +4,7 @@ Each update to omp-agents adds a few lines here, newest first, in everyday words
 The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-12-23
+- Behind the scenes: tested with omp 19.8.12, with our own fixes to omp carried over to it.
 - You can now answer a session's question while you look at its images large: the question shows under the image, and what you picked or typed stays when you close it.
 - When a project's Pilot asks you something for one of its step sessions, the question now says which session your answer goes to, and that session gets your answer word for word instead of the Pilot's summary of it.
 - Fixed: a project's step no longer becomes free while its session still works on it, such as when you or the Pilot resumed that session right after it ended. The Pilot hears of it only once the session has really stopped.
