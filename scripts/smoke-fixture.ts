@@ -97,7 +97,8 @@ async function main(): Promise<void> {
 	});
 	if (values.help) return console.log(USAGE);
 	const out = resolve(values.out ?? join(import.meta.dir, "..", "tmp", "smoke-fixture"));
-	const workspaces = (values.workspace ?? DEFAULT_WORKSPACES).map(dir => resolve(dir));
+	// A computer may lack a default workspace; one named with `--workspace` must exist.
+	const workspaces = values.workspace?.map(dir => resolve(dir)) ?? DEFAULT_WORKSPACES.filter(dir => existsSync(dir));
 	const liveConfig = process.env.XDG_CONFIG_HOME || join(HOME, ".config");
 	const agentDir = process.env.PI_CODING_AGENT_DIR || join(HOME, ".omp", "agent");
 	const sessionsRoot = join(agentDir, "sessions");
