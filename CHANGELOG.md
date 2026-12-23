@@ -4,6 +4,7 @@ Each update to omp-agents adds a few lines here, newest first, in everyday words
 The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-12-23
+- You can now comment on lines of a session's Diffs tab, or on text you select in a Markdown artifact. Your comments wait above the message box and leave with your next message.
 - Behind the scenes: agents are now told to save a file to the Artifacts tab directly, since one saved from inside a script never showed there.
 - Fixed: on Windows, Update dashboard now works when the new version needs a newer Bun. It used to go back to the old version and ask you to run bun upgrade, which did not help.
 - What you mean by your own words in one project is now kept in that project's memory, so agents working in your other projects no longer read it. Words that hold everywhere stay in your global instructions, and the daily Learn my words routine sorts new ones the same way.

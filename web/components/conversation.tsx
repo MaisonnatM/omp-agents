@@ -11,6 +11,7 @@ import { InputMessage } from "@/components/ui/input-message";
 import { MessageScrollerProvider, useMessageScroller } from "@/components/ui/message-scroller";
 import { Tooltip } from "@/components/ui/tooltip";
 import { liveDraftKey, useComposerDraft, useComposerFiles } from "../composer-drafts";
+import { clearPinned, restorePinned, usePinnedComments, withPinned } from "../pinned-comments";
 import { folderName } from "../labels";
 import { useChangedFiles, useComposerData, useNextFurther, useNextSuggestions, useNextUnverified } from "../pane-store";
 import type { ModelList } from "../reads";
@@ -24,6 +25,7 @@ import type { ScheduleWhen } from "../scheduled-model";
 import { useCompletion } from "./completion-popup";
 import { blockedShortcut, ComposerEditor, ComposerNote, DirectoryLabel, EmptyConversation } from "./composer";
 import { QueuedMessages, useQueue } from "./composer-queue";
+import { PinnedCommentsRow } from "./pinned-comments";
 import { useSuggestions } from "./composer-suggestions";
 import type { PromptEditorHandle } from "./prompt-editor";
 import { ContextRing, ContextRingMenu } from "./context-ring";
@@ -118,7 +120,9 @@ function LiveConversation({
 	const pickFiles = useRef<(accept?: string) => void>(null);
 	const { completions, withdrawn } = useComposerData(view);
 	const changed = useChangedFiles(view) ?? NO_FILES;
-	const [draft, setDraft] = useComposerDraft(liveDraftKey(view), "");
+	const draftKey = liveDraftKey(view);
+	const [draft, setDraft] = useComposerDraft(draftKey, "");
+	const pinned = usePinnedComments(draftKey);
 	const [modelsOpen, setModelsOpen] = useState<ModelMenuOpen | null>(null);
 	const [directoriesOpen, setDirectoriesOpen] = useState(false);
 	const [scheduleOpen, setScheduleOpen] = useState(false);
@@ -192,15 +196,23 @@ function LiveConversation({
 	const submit = (text: string, delivery: Delivery): void => {
 		completion.close();
 		setDraft("");
+		clearPinned(draftKey);
 		scrollToEnd();
-		void attachments.take(text, (prompt, images) => request({ t: "prompt", view, text: prompt, images, delivery }), () => setDraft(current => current || text));
+		void attachments.take(
+			withPinned(text, pinned),
+			(prompt, images) => request({ t: "prompt", view, text: prompt, images, delivery }),
+			() => {
+				setDraft(current => current || text);
+				restorePinned(draftKey, pinned);
+			},
+		);
 	};
 	const sendText = (text: string): void => {
 		if (blockedShortcut(text, shell) === null) submit(text, deliveryOf(subject));
 	};
 
 	const directCommand = blockedShortcut(draft, shell);
-	const steerable = writable && !dictation.locked && (draft.trim() !== "" || attachments.files.length > 0) && !directCommand;
+	const steerable = writable && !dictation.locked && (draft.trim() !== "" || attachments.files.length > 0 || pinned.length > 0) && !directCommand;
 	const steerDraft = (): void => submit(draft.trim(), "steer");
 	const sessionId = session ? (shown?.sessionId ?? null) : null;
 	/** The session whose scheduled sends this pane shows and adds to, none on a paired machine. */
@@ -361,6 +373,7 @@ function LiveConversation({
 							onPaste: writable ? attachments.onPaste : undefined,
 						}}
 						onSend={sendText}
+						sendable={pinned.length > 0}
 						leftSlot={
 							<>
 								{shown &&
@@ -446,6 +459,7 @@ function LiveConversation({
 									onEdit={entry => take(entry, true)}
 									onRemove={entry => take(entry, false)}
 								/>
+								{writable && <PinnedCommentsRow draftKey={draftKey} onEmptied={() => editorRef.current?.focus()} />}
 							</>
 						}
 					/>

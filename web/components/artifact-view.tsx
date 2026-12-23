@@ -1,10 +1,11 @@
 /** `ArtifactView`: one artifact version drawn as its kind draws, or as its source; and the kind table the card and the Artifacts tab share. */
 import { IconCode, IconFileText, IconImages1 } from "central-icons";
 import type { IconComponent } from "@/lib/icon-context";
-import { type ReactNode, useEffect, useRef } from "react";
+import { type ReactNode, useContext, useEffect, useRef } from "react";
 import { type ArtifactKind, artifactThemeCss, ARTIFACT_THEME_MESSAGE, isArtifactThemeRequest, parseArtifactImages } from "../../src/shared/artifacts";
 import { activityControl } from "../activity";
 import type { Loaded } from "../artifact-links";
+import { ArtifactComments, CommentableDocument } from "./commentable-document";
 import { CodeText } from "./file-text";
 import { useImageList } from "./markdown-images";
 import { MessageMarkdown, SESSION_AGENT_PRESET } from "./message-markdown";
@@ -80,10 +81,12 @@ function SvgImage({ url, title }: RenderedProps) {
 
 /** A document page: a reading column centred in the panel, with the page's own margins. */
 function MarkdownText({ text }: RenderedProps) {
+	const target = useContext(ArtifactComments);
+	const page = <MessageMarkdown text={text} preset={SESSION_AGENT_PRESET} />;
 	return (
 		<div className="size-full overflow-auto">
 			<article className="artifact-document mx-auto max-w-[48rem] px-10 py-9 @max-[30rem]/artifacts:px-5 @max-[30rem]/artifacts:py-6">
-				<MessageMarkdown text={text} preset={SESSION_AGENT_PRESET} />
+				{target ? <CommentableDocument target={target}>{page}</CommentableDocument> : page}
 			</article>
 		</div>
 	);

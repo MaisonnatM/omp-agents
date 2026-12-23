@@ -58,6 +58,8 @@ interface InputMessageProps
   /** Fired when the user submits (Enter or the send button). Receives the
    *  trimmed value and the attached files. */
   onSend?: (value: string, files: File[]) => void;
+  /** Lets an empty draft send, as when the consumer adds something of its own to it. */
+  sendable?: boolean;
   /** Placeholder text shown when the value is empty. */
   placeholder?: string;
   /** Content rendered in the bottom-left action area. Can be a function that
@@ -118,6 +120,7 @@ const InputMessage = memo(forwardRef<HTMLDivElement, InputMessageProps>(
       value,
       onValueChange,
       onSend,
+      sendable = false,
       placeholder = "Ask me anything…",
       leftSlot,
       rightSlot,
@@ -181,7 +184,7 @@ const InputMessage = memo(forwardRef<HTMLDivElement, InputMessageProps>(
     // Pixel height for the attachments' collapsible region (see useRegionHeight).
     const [filesRegionRef, filesRegionHeight] = useRegionHeight();
     const trimmed = value.trim();
-    const canSend = !disabled && !locked && (trimmed.length > 0 || filesArr.length > 0);
+    const canSend = !disabled && !locked && (trimmed.length > 0 || filesArr.length > 0 || sendable);
 
     // Edge = the box-shadow's 1px ring, recoloured in place per state so the
     // stroke gains contrast without ever appearing to thicken (no second
