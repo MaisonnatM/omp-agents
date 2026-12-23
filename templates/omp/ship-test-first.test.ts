@@ -77,6 +77,39 @@ describe("test first", () => {
 		expect(await check("src/x.test.ts", [{ sha: "c", files: ["src/x.ts"] }, { sha: "d", files: ["src/x.test.ts"] }], [])).toContain("ready_gate is not recorded: the contract's test_first");
 	});
 
+	describe("a test_first naming a test whose path does not look like one", () => {
+		// get-demain's PR #169: its first commit changes only the test the contract names, and ship refused draft_pr.
+		const named = "src/playground/essais-du-document.ts";
+		const code = "src/renderer/document-google-editeur.tsx";
+		const branch = parseBranchLog(`\0ac906444\n\n${named}\n\x001fa8d706\n\n${code}\n\x00939dedb7\n\n${code}\n`);
+
+		test("allows it committed alone before the code, with or without words after its path", async () => {
+			expect(await check(named, branch, [])).toBeUndefined();
+			expect(await check(`${named}: the caret stays where it was put`, branch, [])).toBeUndefined();
+		});
+
+		test("refuses it committed with the code, or after it", async () => {
+			expect(await check(named, [{ sha: "a", files: [named, code] }], [])).toContain(`a changes code before any commit that changes only \`${named}\``);
+			expect(await check(named, [{ sha: "a", files: [code] }, { sha: "b", files: [named] }], [])).toContain(`a changes code before any commit that changes only \`${named}\``);
+		});
+
+		test("refuses it changed after the code, alone or with more code", async () => {
+			for (const files of [[named], [named, code]]) {
+				const refusal = await check(named, [...branch, { sha: "d", files }], [named]);
+				expect(refusal).toContain(`the branch changes \`${named}\` after the commit that wrote it first`);
+				expect(refusal).toContain(`\`git checkout ac906444 -- ${named}\``);
+			}
+		});
+
+		test("still counts every other file as code, one the words mention or whose path ends the named one included", async () => {
+			const order = "changes code before any commit that changes only";
+			expect(await check(named, [{ sha: "a", files: ["src/playground/essais-du-pdf.ts"] }, ...branch], [])).toContain(`a ${order}`);
+			expect(await check(named, [{ sha: "a", files: ["essais-du-document.ts"] }, ...branch], [])).toContain(`a ${order}`);
+			expect(await check(`${named}: fails until ${code} keeps the caret`, [{ sha: "a", files: [code] }, ...branch], [])).toContain(`a ${order}`);
+			expect(await check("src/x.test.ts: fails until src/x.ts is fixed", [{ sha: "a", files: ["src/x.ts"] }, { sha: "b", files: ["src/x.test.ts"] }], [])).toContain(`a ${order}`);
+		});
+	});
+
 	test("keeps the last test_first the session's ship states named through a stop and a contract recorded again without one", () => {
 		const state = (test_first: string | null) => ({ type: "custom", customType: "omp-ship.state", data: { stage: "implement", contract: contract(test_first) } });
 		// The contract a call passes is the one checked, and it cannot drop the approved test.

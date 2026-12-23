@@ -23,6 +23,15 @@ export function isTestFile(path: string): boolean {
 /** Whether `path` is code, which a commit of a test written first leaves alone: neither a test file nor Markdown. */
 export const isCode = (path: string) => !isTestFile(path) && !/\.mdx?$/i.test(path);
 
+/**
+ * Whether `path` is code on a branch whose contract's `test_first` is `test`: the one file `test` names, as its whole text or before a colon and words, is the
+ * test whatever its name. A path `test` only mentions stays code, so words about the code to fix never exempt it.
+ */
+function isCodeBeside(test: string, path: string): boolean {
+	const named = test.trim();
+	return isCode(path) && named !== path && !named.startsWith(`${path}:`);
+}
+
 /** The paths of `commits` that `test_first` names, or `undefined` when it names none, as when it describes the test in words. */
 function namedTests(test: string, commits: BranchCommit[]): string[] | undefined {
 	const named = [...new Set(commits.flatMap(commit => commit.files))].filter(path => test.includes(path));
@@ -38,8 +47,9 @@ export function testFirstRefusal(contract: Pick<Contract, "test_first">, commits
 	if (!test) return undefined;
 	const named = namedTests(test, commits);
 	const isTest = named ? (path: string) => named.includes(path) : isTestFile;
-	const firstTest = commits.findIndex(commit => commit.files.some(isTest) && !commit.files.some(isCode));
-	const firstCode = commits.findIndex(commit => commit.files.some(isCode));
+	const changesCode = (commit: BranchCommit) => commit.files.some(path => isCodeBeside(test, path));
+	const firstTest = commits.findIndex(commit => commit.files.some(isTest) && !changesCode(commit));
+	const firstCode = commits.findIndex(changesCode);
 	if (firstTest !== -1 && (firstCode === -1 || firstTest < firstCode)) return undefined;
 	const tests = (named ?? [...new Set(commits.flatMap(commit => commit.files))].filter(isTestFile)).map(path => `\`${path}\``).join(", ");
 	const found = firstCode === -1 || !tests
@@ -60,8 +70,9 @@ export interface ApprovedTest {
  */
 export function approvedTests(contract: Pick<Contract, "test_first">, commits: BranchCommit[]): ApprovedTest[] {
 	const test = contract.test_first;
-	const firstCode = commits.findIndex(commit => commit.files.some(isCode));
-	if (!test || firstCode === -1) return [];
+	if (!test) return [];
+	const firstCode = commits.findIndex(commit => commit.files.some(path => isCodeBeside(test, path)));
+	if (firstCode === -1) return [];
 	const named = namedTests(test, commits);
 	const approved = new Map<string, string>();
 	for (const commit of commits.slice(0, firstCode)) {

@@ -1748,6 +1748,38 @@
 		"source": "2026-12-18 step 3.2 of the harness autonomy pilot: a bash call that writes nothing keeps the green"
 	},
 	{
+		"id": "ship-named-test-without-test-name",
+		"gate": "ship",
+		"rule": "approved-test",
+		"tool": "ship_stage",
+		"input": {
+			"testFirst": "src/playground/essais-du-document.ts",
+			"commits": [
+				{
+					"sha": "ac906444",
+					"files": [
+						"src/playground/essais-du-document.ts"
+					]
+				},
+				{
+					"sha": "1fa8d706",
+					"files": [
+						"src/renderer/document-google-editeur.tsx"
+					]
+				},
+				{
+					"sha": "939dedb7",
+					"files": [
+						"src/renderer/document-google-editeur.tsx"
+					]
+				}
+			]
+		},
+		"expected": "allow",
+		"why": "The first commit changes only the file test_first names, so it is the test, though neither its name nor its folder says so.",
+		"source": "2026-12-23 get-demain PR #169, refused at draft_pr"
+	},
+	{
 		"id": "ship-approved-test-edited-after-fix",
 		"gate": "ship",
 		"rule": "approved-test",
