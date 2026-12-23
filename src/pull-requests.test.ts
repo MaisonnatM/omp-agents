@@ -314,6 +314,34 @@ describe("parseListAnswer", () => {
 		]);
 	});
 
+	test("shows a withdrawn approval with the push before it until its reviewer approves again", () => {
+		const amy = { __typename: "User", login: "amy", avatarUrl: null };
+		const commit = (abbreviatedOid: string, committedDate: string) => ({ commit: { abbreviatedOid, committedDate } });
+		const history = { nodes: [commit("aaa1111", "2026-10-01T08:00:00Z"), commit("bbb2222", "2026-10-01T09:00:00Z"), commit("ccc3333", "2026-10-01T11:00:00Z")] };
+		const dismissed = (fields: Record<string, unknown> = {}, reviewed = "aaa1111") => ({
+			history,
+			timelineItems: { nodes: [{ createdAt: "2026-10-01T10:00:00Z", previousReviewState: "APPROVED", pullRequestCommit: null, review: { author: amy, commit: { abbreviatedOid: reviewed } }, ...fields }] },
+		});
+		const nodes = [
+			node(1, dismissed()),
+			node(2, dismissed({ pullRequestCommit: { commit: { abbreviatedOid: "ddd4444" } } })),
+			node(3, dismissed({}, "bbb2222")),
+			node(4, { ...dismissed(), latestReviews: { nodes: [{ state: "COMMENTED", author: amy }] }, latestOpinionatedReviews: { nodes: [{ state: "APPROVED", author: amy }] } }),
+			node(5, dismissed({ previousReviewState: "CHANGES_REQUESTED" })),
+			node(6, { ...dismissed(), state: "MERGED", mergedAt: "2026-10-01T12:00:00Z" }),
+		];
+		const prs = parseListAnswer({ data: { authored: { nodes } } }, repo, noStarters);
+		const reviewer = { login: "amy", avatarUrl: null };
+		expect(prs.map(pr => [pr.number, pr.withdrawnApprovals])).toEqual([
+			[1, [{ reviewer, sha: "bbb2222" }]],
+			[2, [{ reviewer, sha: "ddd4444" }]],
+			[3, [{ reviewer, sha: null }]],
+			[4, undefined],
+			[5, undefined],
+			[6, undefined],
+		]);
+	});
+
 	test("marks a pull request approved by you only while your latest review approves it", () => {
 		const prs = parseListAnswer(
 			{ data: { authored: { nodes: [node(1, { viewerLatestReview: { state: "APPROVED" } }), node(2, { viewerLatestReview: { state: "COMMENTED" } }), node(3, {})] } } },

@@ -718,6 +718,14 @@ export function shipContract(entries: readonly { type: string; customType?: stri
 	return contract;
 }
 
+/**
+ * The contract a stage is checked against: the one `passed` in the same call, which that call records, else the `recorded` one. A passed one without a
+ * test_first keeps the recorded one's, as `shipContract` does, so correcting the scope never drops the test a fix was approved against.
+ */
+export function checkedContract<C extends Pick<Contract, "test_first">>(passed: C | undefined, recorded: C | undefined): C | undefined {
+	return passed && recorded?.test_first && !passed.test_first ? { ...passed, test_first: recorded.test_first } : (passed ?? recorded);
+}
+
 /** Why `stage` may not be recorded for a branch changing `changed` against `base`, or `undefined` when every file is one the contract plans. */
 export function scopeRefusal(stage: Stage, contract: Contract, changed: string[], base: string): string | undefined {
 	const stray = strayFiles(contract, changed);

@@ -12,7 +12,7 @@ import type { ModelEntry } from "../src/shared/models";
 import type { ConversationHit, ConversationSearchAnswer } from "../src/shared/sessions";
 import type { ProvidersAnswer } from "../src/shared/providers";
 import type { McpServersAnswer } from "../src/shared/mcp-servers";
-import type { DevServerRequest, DevServerStart, LiveSessionProcesses, ProcessStop } from "../src/shared/processes";
+import type { DevServerRequest, DevServerStart, LiveSessionProcesses, PlaygroundStart, ProcessStop, SessionPlayground } from "../src/shared/processes";
 import type { CollabAutoStart, StarterKitStatus, TerminalAccess } from "../src/shared/readiness";
 import type { SourceControlAnswer } from "../src/shared/source-control";
 import type { WorkspaceChange } from "../src/shared/workspaces";
@@ -251,6 +251,14 @@ export const sessionProcessesStore = createPolledStore<LiveSessionProcesses[]>({
 export async function writeProcessStop(instanceId: string, id: string): Promise<void> {
 	const answer = await putJson<LiveSessionProcesses[]>("/api/session-processes/stop", { instanceId, id } satisfies ProcessStop);
 	sessionProcessesStore.update(() => answer);
+}
+
+/** A session's playground, by the request's query (`session`, and `url` when a reply listed its address for review). */
+export const playgroundStore = createPolledStore<SessionPlayground | null>({ url: scope => `/api/session-playground?${scope ?? ""}`, pollMs: 5_000 });
+
+/** Starts the server session `sessionId` served `url` with again; settles once it answers. */
+export async function writeStartPlayground(sessionId: string, url: string): Promise<void> {
+	await putJson("/api/session-playground/start", { sessionId, url } satisfies PlaygroundStart);
 }
 
 /** Starts live session `instanceId`'s dev server as a service it owns, and reads what every live session runs again once it started. */

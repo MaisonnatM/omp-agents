@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { shipContract } from "./agent/extensions/ship/checks";
+import { checkedContract, shipContract } from "./agent/extensions/ship/checks";
 import type { Contract } from "./agent/extensions/ship/stages";
 import { type BranchCommit, parseBranchLog, testFirstCheck, testFirstRefusal } from "./agent/extensions/ship/test-first";
 
@@ -79,6 +79,10 @@ describe("test first", () => {
 
 	test("keeps the last test_first the session's ship states named through a stop and a contract recorded again without one", () => {
 		const state = (test_first: string | null) => ({ type: "custom", customType: "omp-ship.state", data: { stage: "implement", contract: contract(test_first) } });
+		// The contract a call passes is the one checked, and it cannot drop the approved test.
+		expect(checkedContract(undefined, contract("src/x.test.ts"))?.test_first).toBe("src/x.test.ts");
+		expect(checkedContract(contract(null), contract("src/x.test.ts"))?.test_first).toBe("src/x.test.ts");
+		expect(checkedContract(contract("src/y.test.ts"), contract("src/x.test.ts"))?.test_first).toBe("src/y.test.ts");
 		expect(shipContract([])).toBeUndefined();
 		expect(shipContract([state(null)])).toEqual({ test_first: null });
 		expect(shipContract([state("src/x.test.ts"), { type: "custom", customType: "omp-ship.state", data: { stopped: true } }])).toEqual({ test_first: "src/x.test.ts" });

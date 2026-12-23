@@ -299,6 +299,11 @@ export class Notices {
 		return true;
 	}
 
+	#unclear(id: string): void {
+		const marks = this.#marked.get(id)?.marks;
+		if (marks?.delete("cleared") && marks.size === 0) this.#marked.delete(id);
+	}
+
 	#mark(id: string, mark: Mark, scope: string | null): void {
 		const marked = this.#marked.get(id);
 		if (!marked) this.#marked.set(id, { marks: new Set([mark]), scope, goneSince: null });
@@ -381,7 +386,7 @@ export class Notices {
 		return state === "updating" || state === "updated";
 	}
 
-	/** `update` runs each update and, once one succeeds, checks again as {@link RECHECK_AFTER} says; the others mark notices `ids`. An unlisted id does nothing. */
+	/** `update` runs each update and, once one succeeds, checks again as {@link RECHECK_AFTER} says; `restore` takes the cleared mark off notices `ids`, and the others mark them. An unlisted id does nothing. */
 	async apply(ids: string[], op: NoticeOp): Promise<void> {
 		const listed = ids.flatMap(id => this.#found.get(id) ?? []);
 		if (listed.length === 0) return;
@@ -389,7 +394,10 @@ export class Notices {
 			await Promise.all(listed.map(found => (isUpdate(found) ? this.#update(found) : undefined)));
 			return;
 		}
-		for (const { id, scope } of listed) this.#mark(id, op === "clear" ? "cleared" : op, scope);
+		for (const { id, scope } of listed) {
+			if (op === "restore") this.#unclear(id);
+			else this.#mark(id, op === "clear" ? "cleared" : op, scope);
+		}
 		this.#save();
 		this.#changed();
 	}

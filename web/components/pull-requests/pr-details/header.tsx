@@ -25,6 +25,8 @@ import { QueuedMergeNote, queuedMergeText } from "../merge-popover";
 import { type SavePullRequest, type SendPullRequest } from "../pr-fields";
 import { type MenuAsk, type MenuRebase, PullRequestMenu } from "../pr-menu";
 import { useMergeController } from "../use-merge-controller";
+import { WithdrawnApprovalTag } from "../withdrawn-approval";
+import { withReviewer } from "../../../pull-requests-model";
 import type { DetailContentProps, Placement } from "./detail-props";
 import { CheckoutMenu } from "./checkout-menu";
 import { StackPopover } from "./stack";
@@ -136,6 +138,13 @@ export function DetailHeader({ pr, detail, stack, others, sessions, onOpen, onPi
 	const state = detail?.state ?? "open";
 	const approve = useAction(() => send({ field: "review", verdict: "approve", body: "" }), "GitHub did not take the approval");
 	const approvable = !!detail && canApprove(detail) && !detail.viewerApproved;
+	const askAgain = (logins: string[]): void => {
+		let reviewers = detail?.reviewers ?? [];
+		for (const login of logins) {
+			reviewers = withReviewer(reviewers, login, true, detail?.withdrawnApprovals?.find(({ reviewer }) => reviewer.login === login)?.reviewer.avatarUrl ?? null);
+			onSave({ field: "reviewer", login, on: true }, { reviewers });
+		}
+	};
 	const [StateIcon, tone] = STATE_ICON[state];
 	const busy = useBusy(pr, quick.pending);
 	const badgeText = queued?.state.kind === "failed" ? (queued.state.mergeable ? "Can merge now" : "Merge stopped") : queued && awaitsApproval(queued) ? "Merges when approved" : queued && `Auto-merge (${MERGE_METHOD_LABELS[queued.method].toLowerCase()})`;
@@ -245,6 +254,7 @@ export function DetailHeader({ pr, detail, stack, others, sessions, onOpen, onPi
 						{detail ? <TitleEditor detail={detail} headingRef={headingRef} placement={placement} onSave={onSave} /> : <h1 ref={headingRef} tabIndex={-1} className="text-base font-medium">{pullRequestName(pr)}</h1>}
 						{detail && <>
 							<div className="mt-2 flex min-h-5 min-w-0 items-center gap-2 text-xs text-muted-foreground"><span className="flex min-w-0 items-center gap-1.5"><Avatar person={detail.author} label={`Opened by ${detail.author.login}`} /><span className="truncate text-foreground">{detail.author.login}</span></span><span aria-hidden className="text-muted-foreground/50">·</span><Tooltip content={`Updated ${new Date(detail.updatedAt).toLocaleString()}`}><span className="shrink-0">updated {age(detail.updatedAt)} ago</span></Tooltip><CopyableCode value={`gh pr checkout ${pr.number}`} label="Copy checkout command" className="ml-auto font-mono" /></div>
+							<WithdrawnApprovalTag pr={detail} onAsk={askAgain} className="mt-2" />
 							<div className="mt-4 flex min-h-5 min-w-0 items-center gap-2 text-xs text-muted-foreground">{branches}{stats}</div>
 						</>}
 					</div>

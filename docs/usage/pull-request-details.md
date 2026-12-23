@@ -3,6 +3,9 @@
 - A pull request's header starts with its repository and a state-colored `#number` link to GitHub.
   Its **Check out** menu, primary action, and `⋯` menu sit at the right.
   Below them are the title, author, last update, copyable `gh pr checkout <number>` command, branches, file count, and lines added and removed.
+  On an open or draft pull request, an amber **Approval withdrawn** tag shows under the author, and under the pull request's row in the list, while a reviewer whose approval was dismissed has not approved again.
+  It names the last commit before that when it came after the review, as in **Approval withdrawn after abc1234**; its tooltip names the reviewer.
+  **Ask again** beside it asks them for a new review, and goes away once they are asked; a bot, such as Cursor, has none.
   The file count and the lines count source files alone; their tooltip says how many tests, lockfiles, and generated files are left out.
   A pull request of more than 100 files counts every file.
   Hover the title for **Edit title**, or focus its pencil with the keyboard.

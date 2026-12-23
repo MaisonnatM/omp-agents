@@ -167,6 +167,23 @@ describe("Notices", () => {
 		expect(second.list.map(({ id, seen }) => [id, seen])).toEqual([["omp:18.9.0", false]]);
 	});
 
+	test("restoring cleared notices lists them again as they were, after a restart too", async () => {
+		const path = noticesPath();
+		const state: State = { latest: "18.8.4", installed: "18.8.0", models: [opus] };
+		const first = new Notices(path, sources(state), () => {});
+		await first.check(UPDATE_KINDS);
+		await first.apply(["omp:18.8.4"], "read");
+		const before = first.list;
+		await first.apply(["omp:18.8.4", OPUS_ID], "clear");
+		expect(first.list).toEqual([]);
+		await first.apply(["omp:18.8.4", OPUS_ID], "restore");
+		expect(first.list).toEqual(before);
+
+		const second = new Notices(path, sources(state), () => {});
+		await second.check(UPDATE_KINDS);
+		expect(second.list.map(({ id, read }) => [id, read])).toEqual([["omp:18.8.4", true], [OPUS_ID, false]]);
+	});
+
 	test("an update shows its outcome after the check no longer finds it, and a failed one can run again", async () => {
 		const state: State = { latest: "18.8.4", installed: "18.8.0", models: [opus] };
 		const notices = new Notices(noticesPath(), sources(state), () => {});

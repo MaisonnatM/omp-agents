@@ -302,23 +302,18 @@ function clickToArm(button: HTMLButtonElement | null): boolean {
 }
 
 /**
- * **Rebase behind**: once you confirm, rebases each of your pull requests behind its base, with the stacks above them,
+ * **Rebase behind**: rebases each of your pull requests behind its base, with the stacks above them,
  * bottom first. It waits while any rebase is queued or running; nothing shows while none is behind.
  */
 function RebaseBehindButton({ pulls }: { pulls: PullRequests }) {
 	const rebasing = useRebasing();
-	const confirm = useInlineConfirm("rebase-behind");
-	const button = useRef<HTMLButtonElement>(null);
 	const count = pulls.behind.length;
-	// From the palette, the command arms the button as its first click would, and leaves the focus on it for Enter to confirm.
-	useShortcuts(count > 0 ? { rebaseBehindPullRequests: () => clickToArm(button.current) } : {});
+	useShortcuts(count > 0 && !rebasing ? { rebaseBehindPullRequests: pulls.onRebaseBehind } : {});
 	if (count === 0) return null;
-	const armed = confirm.isArmed("rebase");
-	const label = rebasing ? "Rebasing…" : armed ? `Confirm rebase of ${count}?` : `Rebase ${count} behind`;
+	const label = rebasing ? "Rebasing…" : `Rebase ${count} behind`;
 	return (
-		<Tooltip content="Rebase each of your pull requests behind its base, and the ones stacked on them, bottom first: each runs the repository's pre-push checks and pushes with --force-with-lease" forceOpen={armed ? false : undefined}>
+		<Tooltip content="Rebase each of your pull requests behind its base, and the ones stacked on them, bottom first: each runs the repository's pre-push checks and pushes with --force-with-lease">
 			<Button
-				ref={button}
 				size="compact"
 				variant="outline"
 				leadingIcon={rebasing ? Spinner : IconArrowRotateClockwise}
@@ -326,7 +321,7 @@ function RebaseBehindButton({ pulls }: { pulls: PullRequests }) {
 				aria-busy={rebasing}
 				aria-label={label}
 				{...activityControl("pull-requests.rebase-behind")}
-				{...confirm.props("rebase", pulls.onRebaseBehind)}
+				onClick={pulls.onRebaseBehind}
 			>
 				{label}
 			</Button>
@@ -351,6 +346,7 @@ function MergeReadyButton({ pulls }: { pulls: PullRequests }) {
 	const button = useRef<HTMLButtonElement>(null);
 	const groups = pulls.ready;
 	const count = groups.reduce((sum, group) => sum + group.length, 0);
+	// From the palette, the command arms the button as its first click would, and leaves the focus on it for Enter to confirm.
 	useShortcuts(count > 0 ? { mergeReadyPullRequests: () => clickToArm(button.current) } : {});
 	if (count === 0 && !queueing) return null;
 	const queue = async (): Promise<void> => {

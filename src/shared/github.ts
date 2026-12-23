@@ -168,6 +168,13 @@ export interface Reviewer extends Person {
 	state: ReviewerState;
 }
 
+/** An approval GitHub no longer counts, from a reviewer who has not approved since. */
+export interface WithdrawnApproval {
+	reviewer: Person;
+	/** The short hash of the push it was withdrawn after; `null` when GitHub shows none since the review. */
+	sha: string | null;
+}
+
 /** GitHub's `mergeStateStatus`, lowercased: whether its merge button would merge now and, if not, what holds it. */
 export const MERGE_STATES = ["clean", "unstable", "has-hooks", "behind", "blocked", "dirty", "draft", "unknown"] as const;
 export type MergeState = (typeof MERGE_STATES)[number];
@@ -214,6 +221,8 @@ export interface PullRequestSummary extends PullRequest {
 	conversations: number;
 	/** Whether your latest review of it approves it. */
 	viewerApproved: boolean;
+	/** The approvals withdrawn while it is open, the latest first; absent when there are none. */
+	withdrawnApprovals?: WithdrawnApproval[];
 	/** Some failing check waits on someone's approval, not a CI fix; absent from lists cached before the summary carried it. */
 	approvalRequired?: boolean;
 	/** The names of the head commit's failing checks, approval gates left out, among the first ones GitHub listed; absent from lists cached before the summary carried it. */
@@ -264,6 +273,7 @@ const isSummary = fields<PullRequestSummary>({
 	unresolved: fields<PullRequestSummary["unresolved"]>({ count: isNumber, exact: isBoolean, bots: isNumber, answered: optional(isNumber) }),
 	conversations: isNumber,
 	viewerApproved: isBoolean,
+	withdrawnApprovals: optional(arrayOf(fields<WithdrawnApproval>({ reviewer: isPerson, sha: nullable(isString) }))),
 	approvalRequired: optional(isBoolean),
 	failingChecks: optional(isTexts),
 	labels: optional(isTexts),
@@ -420,6 +430,8 @@ export interface PullRequestDetail extends PullRequest {
 	reviewers: Reviewer[];
 	state: "open" | "draft" | "merged" | "closed";
 	review: ReviewDecision;
+	/** As on {@link PullRequestSummary}. */
+	withdrawnApprovals?: WithdrawnApproval[];
 	head: string;
 	base: string;
 	/** True when GitHub reports the PR as `CONFLICTING` with its base branch, as on {@link PullRequestSummary}. */

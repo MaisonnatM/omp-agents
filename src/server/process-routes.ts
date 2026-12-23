@@ -1,8 +1,10 @@
-import { type DevServerStart, type LiveSessionProcesses, parseProcessSettings, type ProcessSettings, type ProcessStop } from "../shared/processes";
+import { type DevServerStart, type LiveSessionProcesses, parseProcessSettings, type PlaygroundStart, type ProcessSettings, type ProcessStop, type SessionPlayground } from "../shared/processes";
+import { isLoopbackUrl } from "../shared/desktop-bridge";
 import type { ResourceSample, ResourcesView } from "../shared/resources";
 import { HISTORY_DAYS } from "./resource-history";
-import { parseDevServerRequest, parseProcessStop } from "./wire";
-import { answer, checked } from "./http";
+import { PlaygroundRefused } from "./session-playground";
+import { parseDevServerRequest, parsePlaygroundStart, parseProcessStop } from "./wire";
+import { answer, checked, fail } from "./http";
 import type { RouteKit, Routes } from "./route-kit";
 
 /** What the live sessions run besides omp, the start of a session's dev server, when the idle stop ends them, and who holds memory. */
@@ -17,6 +19,10 @@ export interface ProcessRoutesEnv {
 	history(hours: number): Promise<ResourceSample[]>;
 	/** Starts live session `instanceId`'s dev server as a service it owns, else answers why it could not; rejects when the session no longer runs. */
 	startServer(instanceId: string): Promise<DevServerStart>;
+	/** Session `sessionId`'s playground, at `listed` when a reply listed it for review; `null` when it has none. */
+	playground(sessionId: string, listed: string | null): Promise<SessionPlayground | null>;
+	/** Starts the server of a session's playground again; rejects with {@link PlaygroundRefused} for an unknown session or an address it did not serve. */
+	startPlayground(start: PlaygroundStart): Promise<void>;
 	settings(): ProcessSettings;
 	changeSettings(settings: ProcessSettings): ProcessSettings;
 }
@@ -43,6 +49,24 @@ export function processRoutes({ get, write }: RouteKit, env: ProcessRoutesEnv): 
 			PUT: write(
 				(body) => checked(parseDevServerRequest(body), "Expected { instanceId } naming a live session"),
 				({ instanceId }) => env.startServer(instanceId),
+			),
+		},
+		"/api/session-playground": {
+			GET: get(params => {
+				const session = params.get("session");
+				const listed = params.get("url");
+				if (!session || (listed !== null && !isLoopbackUrl(listed))) return fail(400, "Expected ?session= naming a session, and ?url= an address on this computer if any");
+				return answer(() => env.playground(session, listed));
+			}),
+		},
+		"/api/session-playground/start": {
+			PUT: write(
+				(body) => checked(parsePlaygroundStart(body), "Expected { sessionId, url } naming a session and an address on this computer"),
+				async (start) => {
+					await env.startPlayground(start);
+					return { ok: true };
+				},
+				(err) => (err instanceof PlaygroundRefused ? fail(404, err.message) : null),
 			),
 		},
 		"/api/process-settings": {
