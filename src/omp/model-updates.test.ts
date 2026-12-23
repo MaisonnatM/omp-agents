@@ -16,8 +16,16 @@ const catalog = [
 	"openai-codex/gpt-6.1-luna",
 	"openai-codex/gpt-6-2025-08-07",
 	"openai-codex/gpt-6.1",
+	"cursor/cursor-grok-4.6-fast",
 	"cursor/grok-4.7",
+	"cursor/grok-4.7-fast",
 	"cursor/grok-4.8",
+	"cursor/gemini-3.1-pro",
+	"cursor/gemini-3.5-flash",
+	"cursor/gemini-3.8-flash",
+	"cursor/gemini-4-argon",
+	"cursor/composer-2.5",
+	"cursor/composer-2.6",
 ].map(listed);
 const connected = new Set(["anthropic", "openai-codex", "cursor"]);
 
@@ -34,9 +42,18 @@ describe("findModelUpdates", () => {
 		]);
 	});
 
+	test("Gemini and Grok move within their own tier and speed, and an older Grok id with Cursor's prefix is the same line", () => {
+		const moved = (selector: string) => findModelUpdates(catalog, { modelRoles: { default: selector }, fallbackChains: {} }, connected).map(({ to }) => to.id);
+		expect(moved("cursor/gemini-3.5-flash:high")).toEqual(["gemini-3.8-flash"]);
+		expect(moved("cursor/gemini-3.1-pro:high")).toEqual([]);
+		expect(moved("cursor/grok-4.7")).toEqual(["grok-4.8"]);
+		expect(moved("cursor/grok-4.7-fast")).toEqual([]);
+		expect(moved("cursor/cursor-grok-4.6-fast")).toEqual(["grok-4.7-fast"]);
+	});
+
 	test("a dated snapshot, another vendor's model, a provider not connected, and the newest version get none", () => {
 		const routing = {
-			modelRoles: { pinned: "anthropic/claude-sonnet-4-5-20250929", grok: "cursor/grok-4.7", newest: "anthropic/claude-opus-5-6" },
+			modelRoles: { pinned: "anthropic/claude-sonnet-4-5-20250929", composer: "cursor/composer-2.5", newest: "anthropic/claude-opus-5-6" },
 			fallbackChains: { default: ["openai-codex/gpt-6-luna"] },
 		};
 		expect(findModelUpdates(catalog, routing, new Set(["anthropic", "cursor"]))).toEqual([]);

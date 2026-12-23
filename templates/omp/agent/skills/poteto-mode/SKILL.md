@@ -25,8 +25,8 @@ omp's `task` call has no `readonly`, `environment`, or `run_in_background` field
 | pstack role or default model | omp agent |
 | --- | --- |
 | `subagent_type: "poteto-agent"`, `generalPurpose`, any single role, `claude-opus-*`, `grok-*`, `auto`, `inherit-parent` | `poteto-agent` (runs on the parent's model) |
-| A second opinion, the arena cross-judge, or a panel slot that should use a different model family | `poteto-agent-codex` (`openai-codex/gpt-6.1-sol:xhigh`) |
-| An editing worker whose task the parent fully specified: every file, the change in each, and the check that proves it done | `poteto-worker` (`anthropic/claude-sonnet-5-5:medium`) |
+| A second opinion, the arena cross-judge, or a panel slot that should use a different model family | `poteto-agent-codex` (`openai-codex/gpt-6.2-sol:xhigh`) |
+| An editing worker whose task the parent fully specified: every file, the change in each, and the check that proves it done | `poteto-worker` (`anthropic/claude-sonnet-5-6:medium`) |
 | `subagent_type: "comment-sicko"` | `comment-sicko` |
 | Read-only bulk lookup with no judgment in it | `scout` |
 

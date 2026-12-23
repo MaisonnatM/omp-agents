@@ -1,4 +1,4 @@
-/** Newer versions of the Claude and GPT models omp's routing and its agents name, and the routing edits that move the routing to them. */
+/** Newer versions of the Claude, GPT, Gemini, and Grok models omp's routing and its agents name, and the routing edits that move the routing to them. */
 import { type CatalogModel, type RoutingEdit, selectorOf } from "../shared/models";
 import type { ModelUpdate } from "../shared/notices";
 import { type OmpConfig, type ReadSelector, resolveSelector } from "./config";
@@ -8,6 +8,9 @@ import type { AgentDefinitionPreview } from "../shared/agents";
 /** A dated snapshot, such as `claude-sonnet-4-5-20250929` or `gpt-5-2025-08-07`, pins its version on purpose. */
 const SNAPSHOT = /-(?:\d{8}|\d{4}-\d{2}-\d{2})$/;
 
+/** The model classes, as omp names them, whose ids carry a version that orders them: Claude, GPT, Gemini, and Grok. */
+const VERSIONED_CLASSES: ReadonlySet<string> = new Set(["anthropic", "openai", "gemini", "xai"]);
+
 type Routing = Pick<OmpConfig, "modelRoles" | "fallbackChains">;
 
 /** A selector of the routing that names a listed model: a role's, or entry `index` of a fallback chain. */
@@ -16,14 +19,15 @@ interface Routed extends ReadSelector {
 }
 
 /**
- * The product line of a Claude or GPT model and its revision. omp's family alone joins tiers (`gpt` holds `gpt-6-sol`
- * and `gpt-6-luna`), so the line also keeps the id with its first version number masked.
+ * The product line of a model of {@link VERSIONED_CLASSES} and its revision. omp's family alone joins tiers (`gpt` holds
+ * `gpt-6-sol` and `gpt-6-luna`), so the line also keeps the id with its first version number masked, and without the
+ * `cursor-` that Cursor put before its older Grok ids: `cursor-grok-4.6` came before `grok-4.7`.
  */
 function versionOf(provider: string, id: string): { line: string; revision: string } | undefined {
 	if (SNAPSHOT.test(id)) return undefined;
 	const identity = modelIdentity.classifyModel(provider, id, { lenient: true });
-	if ((identity.class !== "anthropic" && identity.class !== "openai") || identity.revision === undefined) return undefined;
-	return { line: `${provider}/${identity.family}/${id.replace(/\d+(?:[.-]\d+)*/, "#")}`, revision: identity.revision };
+	if (!VERSIONED_CLASSES.has(identity.class) || identity.revision === undefined) return undefined;
+	return { line: `${provider}/${identity.family}/${id.replace(/^cursor-/, "").replace(/\d+(?:[.-]\d+)*/, "#")}`, revision: identity.revision };
 }
 
 const idOf = (model: CatalogModel): string => model.selector.slice(model.provider.length + 1);

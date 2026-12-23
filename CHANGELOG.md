@@ -26,6 +26,9 @@ The dashboard shows the same lines in Settings › What's new.
 - Starter kit: agents now follow a design guide of each project's own, with its look, the apps it takes inspiration from, and the screens you accepted or turned down, and they add your new verdicts to it.
 - Starter kit: when you leave the look open, a separate judge now compares the result with that guide and sends it back up to twice before you see it, and it starts only once the agent has looked at a real reference.
 - Starter kit: every screenshot an agent takes now comes with a list of the edges that miss each other by a few pixels, so it can fix them before you notice.
+- Notifications now tell you when a subagent still uses an older Claude, OpenAI, Gemini, or Grok model than the newest one you have, and name each agent to change.
+- Notifications about newer models for your model roles and fallbacks now cover Gemini and Grok too, not only Claude and OpenAI.
+- The starter kit now sets up the newest Claude and OpenAI models for its model roles, fallbacks, and helpers.
 - Fixed: a message with two prices written the French way, with the dollar sign after the amount, no longer shows the words between them as a garbled math formula.
 - How much is left on each provider's plan now shows at the bottom of the left sidebar, on one line with each provider's logo and percentage, instead of in the window's top bar. Click one to see its accounts and when they reset.
 - The page now starts at the top of the window while the left sidebar is open, since the empty bar above it is gone. Notices show just under the page's title.
@@ -56,7 +59,6 @@ The dashboard shows the same lines in Settings › What's new.
 - Behind the scenes: the Daily harness loop now looks up what the dashboard already does in the usage guide, since the page it was told to read is gone.
 - Behind the scenes: the trial that sends an agent back to check its work now also notices a change someone else makes at the very moment the agent finishes its turn, which it used to take for the agent's own.
 - You can now see when a session repeats a prompt with the loop command: a Loop badge at the top of the conversation says whether it is waiting, running, or paused, how many repeats it made or how much time is left, and what it checks before each repeat.
-- Notifications now tell you when a subagent still uses an older Claude or OpenAI model than the newest one you have, and name each agent to change.
 - Behind the scenes: the token cost notes that the weekly cost check reads are back, with the rule for when helpers can move to a cheaper model.
 - Behind the scenes: tested with omp 19.8.9, with the runtime patches ported to it.
 - Behind the scenes: the trial that sends an agent back to check its work now warns it, before it answers you, when the code changed after its last passing check, and no longer mistakes its own reminder for a problem you reported. It stays switched off until a new trial passes.

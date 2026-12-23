@@ -24,7 +24,7 @@ Cursor subscription quota is not a reason to put it ahead of Anthropic or Codex.
 Cursor turns reach `task`, `ask`, and the kit's tools through `CallDynamicTool` (namespace `pi-agent`); never spawn a headless `omp -p` instead.
 The starter chains leave Cursor Grok out: the retrospective found large uncached-input costs on Grok fallback.
 A user who adds it puts `cursor/grok-4.7` last in every chain, and `cursor/grok-4.7-fast` after Composer for the cheap roles, and watches Cursor usage; the maintainer chose this on 2026-11-06.
-When every eligible configured coding-plan route is depleted or unavailable, use the explicit terminal `retry.paidFallback: cursor/claude-opus-5-5` if enabled; otherwise report quota exhaustion.
+When every eligible configured coding-plan route is depleted or unavailable, use the explicit terminal `retry.paidFallback: cursor/claude-opus-5-6` if enabled; otherwise report quota exhaustion.
 That setting, and the step below that tries other roles' models, hold only on an omp running the kit's paid-fallback patch for its exact version; when `omp config get retry.paidFallback` answers "Unknown setting", omp applies `retry.fallbackChains` only.
 Do not add OpenRouter or other metered providers.
 Keep `retry.usageAwareFallback` enabled, `retry.usageReservePct: 0`, and `retry.usageReservePolicy: auto`.
@@ -58,7 +58,7 @@ The starter config does not enable it.
 Confirm that `omp config get retry.paidFallback` succeeds before enabling it, then read back the configured selector:
 
 ```sh
-omp config set retry.paidFallback cursor/claude-opus-5-5
+omp config set retry.paidFallback cursor/claude-opus-5-6
 omp config get retry.paidFallback
 ```
 
@@ -79,7 +79,7 @@ The `council` agent reads no role: the council skill passes one model per provid
 ## Planner and worker agents
 
 The session and `poteto-agent` plan, make design calls, debug, and review on the session's model; that stays the strongest model.
-`poteto-worker` sets `model: anthropic/claude-sonnet-5-5:medium` in its frontmatter and reads no role: use it for editing tasks the planner fully specified, naming every file, the change in each, and the check that proves it done.
+`poteto-worker` sets `model: anthropic/claude-sonnet-5-6:medium` in its frontmatter and reads no role: use it for editing tasks the planner fully specified, naming every file, the change in each, and the check that proves it done.
 Keep work with an open design choice, an unknown bug cause, or a judgment call on `poteto-agent`; a worker that hits one stops and reports the question to the planner.
 Its model has no fallback chain, so when Anthropic reports no quota left, run that task on `poteto-agent`.
 Change its model with `task.agentModelOverrides` for `poteto-worker`, using a selector that `omp models --json` lists, and read the setting back.

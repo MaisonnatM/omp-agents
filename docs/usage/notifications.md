@@ -15,8 +15,9 @@
   - **Updates**: a newer omp release or a newer model, checked at startup, every six hours, and after each update, and new commits for omp-agents itself, checked at startup and every five minutes.
     - A newer omp release than the one installed, on the channel that omp's `update.channel` setting picks.
       Turning off omp's `startup.checkUpdate` setting turns this check off too.
-    - A newer Claude or OpenAI model than one that your model roles or fallback chains name, from the same provider and the same line, such as Claude Opus 5.5 to Claude Opus 5.6.
+    - A newer Claude, OpenAI, Gemini, or Grok model than one that your model roles or fallback chains name, from the same provider and the same line, such as Claude Opus 5.5 to Claude Opus 5.6.
       Only models that `omp models` lists on a connected provider count, and dated snapshots are left out.
+      A tier under a new name, such as Gemini Argon after Gemini 3.1 Pro, is another line, so it makes no notification.
     - **Subagents can move to Claude Sonnet 5.6**, when an agent's own file or its override in **Settings › Agents** names an older version, under the same rules, or `task.perCallModelAllow` names one without its newest version.
       One notice per older model names each agent on it.
       It offers no **Update**, since the model may sit in the agent's file, and selecting it opens **Settings › Agents**.
