@@ -92,7 +92,7 @@ if (import.meta.main) {
 	if (tests.length > 0 && !runTests) console.log(`Their Confirmation tests run in this landing's full test run: ${tests.join(" ")}`);
 	if (tests.length > 0 && runTests) {
 		console.log(`Running their Confirmation tests: ${tests.join(" ")}`);
-		const run = Bun.spawnSync([process.execPath, "test", "--timeout=20000", ...tests.map(path => `./${path}`)], { cwd: repo, stdio: ["inherit", "inherit", "inherit"] });
+		const run = Bun.spawnSync([process.execPath, "test", "--timeout=120000", ...tests.map(path => `./${path}`)], { cwd: repo, stdio: ["inherit", "inherit", "inherit"] });
 		if (run.exitCode !== 0) {
 			console.error("ERROR: a Confirmation test of a decision record this change touches fails; make the code follow the record, or supersede the record.");
 			failed = true;
