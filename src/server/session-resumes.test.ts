@@ -1,15 +1,17 @@
 import { describe, expect, test } from "bun:test";
 import { fromPartial } from "@total-typescript/shoehorn";
 import type { LiveRow } from "../live-session";
-import type { UserRequest } from "../shared/sessions";
+import type { HostStatus, MessageQueue, UserRequest } from "../shared/sessions";
 import { SessionResumes } from "./session-resumes";
 
 const question: UserRequest = { id: "q1", title: "Merge now?", deadline: null, kind: "confirm", message: "" };
 
-/** Past session `s-old`, titled "Old importer", which resumes as instance `i2`, two past sessions titled "Twin", and live session `s-me`, the caller `i1`; `sent` holds each message a session got, and `requests` the questions every session waits on. */
+/** Past session `s-old`, titled "Old importer", which resumes as instance `i2`, two past sessions titled "Twin", and live session `s-me`, the caller `i1`; `sent` holds each message a session got, `requests` the questions every session waits on, `receiver` the status of the session reached, and `queue` what waits on the caller's turn. */
 function setup() {
 	const sent: string[] = [];
 	const requests: UserRequest[] = [];
+	const receiver: { status: HostStatus } = { status: "idle" };
+	const queue: MessageQueue = { steering: [], followUp: [] };
 	const live = { "s-me": "i1" } as Record<string, string>;
 	const resumes = new SessionResumes({
 		reach: async sessionId => {
@@ -18,17 +20,18 @@ function setup() {
 			return {
 				instanceId: live[sessionId]!,
 				sessionId,
-				row: () => fromPartial<LiveRow>({ requests }),
+				row: () => fromPartial<LiveRow>({ requests, status: receiver.status }),
 				finished: () => false,
 				prompt: async (_agent, text, _images, delivery) => void sent.push(`${sessionId} (${delivery}): ${text}`),
 				promote: async (_agent, text) => sent.push(`${sessionId} (promoted): ${text}`) > 0,
 			};
 		},
 		past: () => [{ sessionId: "s-old", title: "Old importer" }, { sessionId: "s-a", title: "Twin" }, { sessionId: "s-b", title: "Twin" }, { sessionId: "s-c", title: null }],
+		queueOf: instanceId => (instanceId === "i1" ? queue : { steering: [], followUp: [] }),
 	});
 	const call = (session: string, prompt: string | null, interrupt?: boolean) =>
 		resumes.join("i1").rpc.tools[0]!.execute({ session, prompt, ...(interrupt === undefined ? {} : { interrupt }) }, { toolCallId: "c1", signal: new AbortController().signal });
-	return { call, sent, live, requests, resumes };
+	return { call, sent, live, requests, resumes, receiver, queue };
 }
 
 describe("the resume_session tool", () => {
@@ -56,6 +59,25 @@ describe("the resume_session tool", () => {
 		resumes.check();
 		resumes.check();
 		expect(sent).toEqual(["s-old (followUp): Stop, the API changed", "s-old (promoted): Stop, the API changed"]);
+	});
+
+	test("says the session is in the middle of a turn, and quotes the messages waiting for the caller without naming a sender", async () => {
+		const { call, sent, receiver, queue } = setup();
+		receiver.status = "working";
+		expect(await call("s-old", "Rebase on main")).toBe("Session s-old is in the middle of a turn, so it reads your message once that turn ends; link it as [the session](#session/s-old).");
+		queue.followUp.push("[omp-agents] A pull request merged.", "Already rebased.\nLanding now.");
+		const answer = await call("s-old", "Stop", true);
+		expect(answer).toContain("is in the middle of a turn, so it reads your message right after its current tool call");
+		expect(answer).toContain("may come from that session or another sender");
+		expect(answer).toEndWith("\n\n> Already rebased.\n> Landing now.");
+		expect(answer).not.toContain("A pull request merged");
+		expect(sent).toEqual(["s-old (followUp): Rebase on main", "s-old (steer): Stop"]);
+	});
+
+	test("answers for an idle session as before, even while messages wait for the caller", async () => {
+		const { call, queue } = setup();
+		queue.followUp.push("Already rebased.");
+		expect(await call("s-old", "Rebase on main")).toBe("Session s-old runs in the dashboard and got your message; link it as [the session](#session/s-old).");
 	});
 
 	test("finds a past session by its exact title, in any case, and refuses a title two sessions share", async () => {

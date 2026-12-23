@@ -18,6 +18,8 @@ export interface ProjectPilotsDeps {
 	projects(): ProjectList;
 	/** The running sessions' ids. */
 	running(): ReadonlySet<string>;
+	/** The instance that runs session `sessionId` now, `null` when none does; a resume gives the session a new one. */
+	instanceOf(sessionId: string): string | null;
 	/** Applies a project change and writes it now; `false` when the list refuses it or it does not reach the disk. */
 	apply(change: ProjectChange): boolean;
 	/** Applies the changes sessions left in the inboxes that the server has not applied yet, so a session's tick before it ended counts. Never rejects. */
@@ -82,6 +84,13 @@ interface Wake {
 	freed: string[];
 	held: string[];
 	resumed: boolean;
+}
+
+/** An end {@link ProjectPilots.ended} heard of: the instance it stops, `null` when none ran, whether it only stopped it while idle, and the project whose Pilot made it. */
+interface Ending {
+	instanceId: string | null;
+	sleeps: boolean;
+	byPilotOf: string | undefined;
 }
 
 /** The first message a Pilot session of `project` gets, new or made Pilot, which runs at most `maxSessions` step sessions at once. */
@@ -173,6 +182,8 @@ export class ProjectPilots {
 	#pending = new Map<string, Wake>();
 	/** Each session a Pilot is ending, to the project of that Pilot. */
 	#endedByPilot = new Map<string, string>();
+	/** The ends whose instance is still listed, by session id, which {@link check} settles once it left. */
+	#leaving = new Map<string, Ending>();
 
 	constructor(deps: ProjectPilotsDeps) {
 		this.#deps = deps;
@@ -215,26 +226,42 @@ export class ProjectPilots {
 	}
 
 	/**
-	 * Session `sessionId` is ending for `cause`: applies the changes it left in the inboxes first, as `end_session` counts
-	 * them, then wakes the Pilot, unless paused, of an open project whose steps it leaves undone. An end you or the session
-	 * make leaves a project it is the Pilot of without one, and frees its steps; an end that only stops it while idle
-	 * ({@link endSleeps}) keeps it its project's Pilot and keeps its steps, and the next wake resumes it. An end a Pilot made
-	 * wakes no one in its own project ({@link endStep}).
+	 * Session `sessionId`, which ran as `instanceId`, is ending for `cause`: applies the changes it left in the inboxes
+	 * first, as `end_session` counts them, then, once that instance stopped, wakes the Pilot, unless paused, of an open
+	 * project whose steps it leaves undone. An end you or the session make frees its steps, and one it makes itself leaves a
+	 * project it is the Pilot of without one; an end that only stops it while idle ({@link endSleeps}) keeps it its project's
+	 * Pilot and keeps its steps, and the next wake resumes it. An end a Pilot made wakes no one in its own project
+	 * ({@link endStep}). A session resumed meanwhile, as another instance, keeps its steps and wakes no one.
 	 */
-	async ended(sessionId: string, cause: EndCause): Promise<void> {
-		const sleeps = endSleeps(cause);
-		const byPilotOf = this.#endedByPilot.get(sessionId);
+	async ended(sessionId: string, cause: EndCause, instanceId: string | null = null): Promise<void> {
+		const ending: Ending = { instanceId, sleeps: endSleeps(cause), byPilotOf: this.#endedByPilot.get(sessionId) };
 		this.#endedByPilot.delete(sessionId);
 		await this.#deps.settle();
 		const at = new Date(this.#deps.now()).toISOString();
 		for (const project of this.#deps.projects().projects) {
+			// Only the Pilot ending itself leaves the project without one: you archiving it, or the dashboard putting it to sleep, only stops it, and the next wake resumes it; the Projects page stops a Pilot for good.
+			if (cause === "self" && project.pilot?.sessionId === sessionId && this.#deps.apply({ op: "set-pilot", projectId: project.id, pilot: null })) this.#deps.apply({ op: "log", projectId: project.id, at, text: `The Pilot, session ${sessionId}, ended.` });
+		}
+		this.#leaving.set(sessionId, ending);
+		this.check();
+	}
+
+	/** Settles each end whose instance stopped; the server calls it whenever the roster may have changed. */
+	check(): void {
+		for (const [sessionId, ending] of this.#leaving) {
+			const running = this.#deps.instanceOf(sessionId);
+			if (running !== null && running === ending.instanceId) continue;
+			this.#leaving.delete(sessionId);
+			// Resumed while its end settled: it works on its steps again.
+			if (running === null) this.#stopped(sessionId, ending);
+		}
+	}
+
+	/** Session `sessionId` stopped: wakes the Pilots of the steps it leaves undone, and frees those steps unless it only sleeps. */
+	#stopped(sessionId: string, { sleeps, byPilotOf }: Ending): void {
+		for (const project of this.#deps.projects().projects) {
 			const { pilot } = project;
-			if (!pilot) continue;
-			if (pilot.sessionId === sessionId) {
-				// Only the Pilot ending itself leaves the project without one: you archiving it, or the dashboard putting it to sleep, only stops it, and the next wake resumes it; the Projects page stops a Pilot for good.
-				if (cause === "self" && this.#deps.apply({ op: "set-pilot", projectId: project.id, pilot: null })) this.#deps.apply({ op: "log", projectId: project.id, at, text: `The Pilot, session ${sessionId}, ended.` });
-				continue;
-			}
+			if (!pilot || pilot.sessionId === sessionId) continue;
 			const left = project.steps.flatMap(step => (!step.done && step.sessionId === sessionId ? [step.id] : []));
 			if (project.id === byPilotOf || left.length === 0 || pilot.paused || project.archivedAt !== undefined || !this.#deps.active()) continue;
 			this.#queue(project.id, { done: [], freed: sleeps ? [] : left, held: sleeps ? left : [], resumed: false });

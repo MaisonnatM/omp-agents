@@ -4,7 +4,8 @@
  * interrupts waits while the session has a question open for the user, since a message sent into the turn closes it.
  */
 import type { LiveSession } from "../live-session";
-import type { PastSession } from "../shared/sessions";
+import type { MessageQueue, PastSession } from "../shared/sessions";
+import { promptAuthor } from "../shared/transcript";
 import type { RpcHostTool } from "../omp/module-types/rpc";
 import { PLAIN_LAUNCH } from "../omp/rpc";
 import type { SessionJoin } from "./start";
@@ -16,6 +17,8 @@ export interface SessionResumesDeps {
 	reach(sessionId: string): Promise<ReachedSession>;
 	/** The past sessions the sidebar lists. */
 	past(): Pick<PastSession, "sessionId" | "title">[];
+	/** The messages that wait on running session `instanceId`'s turn. */
+	queueOf(instanceId: string): MessageQueue;
 }
 
 type ReachedSession = Pick<LiveSession, "instanceId" | "sessionId" | "row" | "finished" | "prompt" | "promote">;
@@ -76,18 +79,33 @@ export class SessionResumes {
 				if (typeof interrupt !== "boolean") throw new Error("interrupt must be true or false.");
 				const live = await this.#deps.reach(this.#idOf(session.trim()));
 				if (live.instanceId === caller) throw new Error("A session cannot resume itself.");
-				const holds = prompt !== null && interrupt && live.row().requests.length > 0;
+				// Read before the message goes in, which starts an idle session's turn.
+				const { requests, status } = live.row();
+				const midTurn = status === "working" || status === "needs-input";
+				const holds = prompt !== null && interrupt && requests.length > 0;
 				if (prompt !== null) await live.prompt(null, prompt, [], interrupt && !holds ? "steer" : "followUp");
 				const link = `[the session](#session/${live.sessionId})`;
 				if (holds) {
 					this.#held.add({ live, text: prompt });
 					// The user may have answered while the message was queued.
 					this.check();
-					return `Session ${live.sessionId} has a question open for the user, so your message waits for the answer, then goes into its turn; link it as ${link}.`;
+					return `Session ${live.sessionId} has a question open for the user, so your message waits for the answer, then goes into its turn; link it as ${link}.${this.#waitingFor(caller)}`;
 				}
-				return prompt === null ? `Session ${live.sessionId} runs in the dashboard; link it as ${link}.` : `Session ${live.sessionId} runs in the dashboard and got your message; link it as ${link}.`;
+				if (prompt === null) return `Session ${live.sessionId} runs in the dashboard; link it as ${link}.`;
+				if (!midTurn) return `Session ${live.sessionId} runs in the dashboard and got your message; link it as ${link}.`;
+				const read = interrupt ? "right after its current tool call" : "once that turn ends";
+				return `Session ${live.sessionId} is in the middle of a turn, so it reads your message ${read}; link it as ${link}.${this.#waitingFor(caller)}`;
 			},
 		};
+	}
+
+	/** The messages session `caller` has not read yet, quoted for its answer, empty when none waits. A queue keeps no sender, so it names none; the dashboard's own messages are left out. */
+	#waitingFor(caller: string): string {
+		const { steering, followUp } = this.#deps.queueOf(caller);
+		const waiting = [...steering, ...followUp].filter(text => promptAuthor(text).kind === "user");
+		if (waiting.length === 0) return "";
+		const quoted = waiting.map(text => text.replace(/^/gm, "> ")).join("\n\n");
+		return `\n\nYou have not read ${waiting.length === 1 ? "this message, which waits" : "these messages, which wait"} for your turn to end and may come from that session or another sender, so check that yours still holds:\n\n${quoted}`;
 	}
 
 	/** The id `text` names: a past session's exact title, ignoring case, else `text` itself, taken as an id. */

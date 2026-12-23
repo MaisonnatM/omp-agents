@@ -31,7 +31,7 @@ export interface SessionProcessWatchParts {
 	/** The private sessions the idle session stop deletes within five minutes. */
 	warn(warnings: PrivateDeleting[]): void;
 	/** The idle stop, the memory stop, or a discard ended session `sessionId`: always one of `SLEEP_CAUSES`, so it keeps its project's Pilot role and steps. */
-	ended(sessionId: string, cause: EndCause): void;
+	ended(sessionId: string, cause: EndCause, instanceId: string): void;
 }
 
 export function sessionProcessWatch({ sessions, hosts, pathOf, owner, processSettings, privateSessions, history, port, warn, ended }: SessionProcessWatchParts): SessionProcessWatch {
@@ -65,7 +65,7 @@ export function sessionProcessWatch({ sessions, hosts, pathOf, owner, processSet
 			const session = sessions.started(instanceId);
 			if (!session) return;
 			await session.end();
-			ended(session.sessionId, cause);
+			ended(session.sessionId, cause, instanceId);
 		},
 		lastWrittenAt: instanceId => {
 			const path = sessions.get(instanceId)?.transcriptPath(null, pathOf);
