@@ -4,6 +4,8 @@ Each update to omp-agents adds a few lines here, newest first, in everyday words
 The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-12-23
+- You can now answer a session's question while you look at its images large: the question shows under the image, and what you picked or typed stays when you close it.
+- When a project's Pilot asks you something for one of its step sessions, the question now says which session your answer goes to, and that session gets your answer word for word instead of the Pilot's summary of it.
 - Behind the scenes: ship now saves its list of recent code changes where its reviewers look for it, so they check new work against it instead of finding nothing.
 - Behind the scenes: agents are now told to save a file to the Artifacts tab directly, since one saved from inside a script never showed there.
 - Fixed: the ship workflow no longer refuses a fix whose test was saved first, on its own, when that test's file name does not look like a test.

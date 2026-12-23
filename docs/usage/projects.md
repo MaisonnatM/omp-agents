@@ -29,6 +29,8 @@ Every session in it gets that brief when it starts, so a new session knows where
   A session already in the project can also make itself the Pilot when you ask it to, or when the project has no Pilot session running; it cannot take the place of a Pilot session that still runs.
   Starting a Pilot turns on **Notify when done**, so you get a notification once the Pilot finishes the plan.
   Those step sessions bring their questions to the Pilot instead of you, tick their step once their work lands, and end; each step done wakes the Pilot, which starts the next ones, and so does a step session that ends before its step is done; once every step is done the Pilot writes a summary in the log and ends.
+  When the Pilot cannot settle a step session's question, it asks you: the card says which session your answer goes to, and that session gets it word for word, as the Pilot does.
+  Dismissing the question sends the session nothing; if your answer cannot reach it, the Pilot is told.
   The Pilot also ends a step session itself when its work landed but it sits idle without ending, or when it is stuck, and starts a fresh one for any step it left undone; such a session shows "ended by its project's Pilot".
   In the sidebar, the Pilot's session carries a **Pilot** badge, **Pilot paused** while you stopped it.
   On a paired computer's project the badge shows too, beside the project's name while its Pilot is not running; that Pilot starts and stops only on its own computer.

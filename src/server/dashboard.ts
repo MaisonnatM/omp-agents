@@ -85,6 +85,7 @@ import { SessionFollowUps } from "./session-follow-ups";
 import { SessionRoutines } from "./session-routines";
 import { sessionReach } from "./session-reach";
 import { ProjectPilots, readCheckout } from "./project-pilot";
+import { PilotAsks } from "./pilot-asks";
 import { PilotEnds } from "./pilot-ends";
 import { PilotClaims } from "./pilot-claims";
 import { PullRequestFollowers } from "./pull-request-followers";
@@ -140,6 +141,15 @@ export class Dashboard {
 	readonly #takeOver: () => void;
 	readonly #moves = new SessionMoves({ session: instanceId => this.#sessions.started(instanceId), admit: this.#admit });
 	readonly #starts = new SessionStarts({ session: instanceId => this.#sessions.started(instanceId), start: request => this.#reach.start(request), projects: () => this.#modules.projects.value, running: () => this.#sessions.sessionIds() });
+	readonly #pilotAsks = new PilotAsks({
+		session: instanceId => this.#sessions.started(instanceId),
+		projects: () => this.#modules.projects.value,
+		titleOf: sessionId => {
+			const live = this.#sessions.bySessionId(sessionId);
+			return (live ? live.row().sessionName : this.#files.savedOf(sessionId)?.title) ?? null;
+		},
+		prompt: (sessionId, text) => this.#reach.prompt(sessionId, text),
+	});
 	readonly #pilotEnds = new PilotEnds({
 		sessionIdOf: instanceId => this.#sessions.started(instanceId)?.sessionId,
 		projects: () => this.#modules.projects.value,
@@ -698,6 +708,7 @@ export class Dashboard {
 			this.#waits.join(instanceId),
 			this.#resumes.join(instanceId),
 			this.#starts.join(instanceId),
+			this.#pilotAsks.join(instanceId),
 			this.#pilotEnds.join(instanceId),
 			this.#pilotClaims.join(instanceId),
 			this.#followUps.join(instanceId),
