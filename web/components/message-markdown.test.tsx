@@ -30,7 +30,7 @@ test("inline and display math render as KaTeX, and a broken formula shows instea
 	const oneLine = renderToStaticMarkup(<MessageMarkdown text={"La formule :\n\n$$P(X = k) = \\frac{e^{-\\lambda}}{k!}$$"} />);
 	expect(oneLine).toContain("katex-display");
 	expect(renderToStaticMarkup(<MessageMarkdown text={"Inline $$x$$ stays inline."} />)).not.toContain("katex-display");
-	for (const prices of ["It costs $5 and $10.", "Between $5 or $10 a month, **$20** max.", "- $3 now, $4 later"]) {
+	for (const prices of ["It costs $5 and $10.", "Between $5 or $10 a month, **$20** max.", "- $3 now, $4 later", "Environ 14 $ d'IA par mois, ou 7 $ avec un modèle moins cher."]) {
 		const priced = renderToStaticMarkup(<MessageMarkdown text={prices} />);
 		expect(priced).not.toContain("katex");
 		expect(priced).toContain("$");

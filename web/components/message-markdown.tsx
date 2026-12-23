@@ -322,15 +322,16 @@ interface MathNode {
 
 /**
  * Pandoc's rule for `$…$`: a formula's text neither starts nor ends with a space, and its closing `$` is not followed by
- * a digit, so prices such as "$5 and $10" stay text. Anything else remark-math read as `$…$` goes back to its source text.
+ * a digit, so prices such as "$5 and $10" or "14 $ or 7 $" stay text. Anything else remark-math read as `$…$` goes back
+ * to its source text. The spaces are read from the source, since remark-math drops one on each side from a node's value.
  */
 const keepPrices = (node: MathNode, source: string): MathNode => {
 	if (node.type === "inlineMath") {
 		const start = node.position?.start.offset;
 		const end = node.position?.end.offset;
 		if (start === undefined || end === undefined || source.startsWith("$$", start)) return node;
-		const value = node.value ?? "";
-		return /^\s|\s$/.test(value) || /\d/.test(source[end] ?? "") ? { type: "text", value: source.slice(start, end), position: node.position } : node;
+		const text = source.slice(start, end);
+		return /^\$\s|\s\$$/.test(text) || /\d/.test(source[end] ?? "") ? { type: "text", value: text, position: node.position } : node;
 	}
 	if (node.children) node.children = node.children.map(child => keepPrices(child, source));
 	return node;
