@@ -20,6 +20,9 @@ The dashboard shows the same lines in Settings › What's new.
 - Fixed: a session that was working on a pull request when the computer restarted can be resumed again, by you or by a scheduled message; it could be refused because the pull request still counted as taken, by that very session.
 - In a conversation, each step an agent takes now shows its action in bold with the details in a lighter grey, on up to three lines. Hover over a step to read more of a long one.
 - The questions an agent asked you now show at the moment they were asked, instead of all at the bottom of its work. The card is easier to read: it says how many you answered, and shows each answer in full under its question.
+- Starter kit: agents now follow a design guide of each project's own, with its look, the apps it takes inspiration from, and the screens you accepted or turned down, and they add your new verdicts to it.
+- Starter kit: when you leave the look open, a separate judge now compares the result with that guide and sends it back up to twice before you see it, and it starts only once the agent has looked at a real reference.
+- Starter kit: every screenshot an agent takes now comes with a list of the edges that miss each other by a few pixels, so it can fix them before you notice.
 - Fixed: a message with two prices written the French way, with the dollar sign after the amount, no longer shows the words between them as a garbled math formula.
 - How much is left on each provider's plan now shows at the bottom of the left sidebar, on one line with each provider's logo and percentage, instead of in the window's top bar. Click one to see its accounts and when they reset.
 - The page now starts at the top of the window while the left sidebar is open, since the empty bar above it is gone. Notices show just under the page's title.

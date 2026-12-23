@@ -28,7 +28,7 @@ export const VERIFIED_STAGES: readonly Stage[] = ["draft_pr", "ready_gate"];
 /** Tools whose call may change files in the checkout; a `task` subagent may edit, so it counts too. */
 const EDIT_TOOLS: Record<string, true> = { edit: true, write: true, ast_edit: true, notebook: true, task: true };
 /** Subagents that review or read and never change the checkout, so a `task` running only them leaves a passing check standing. */
-const READ_ONLY_AGENTS: Record<string, true> = { "thermonuclear-reviewer": true, "thermo-nuclear-code-quality-review": true, "interface-reviewer": true, "untrusted-reader": true, scout: true, reviewer: true, "security-reviewer": true };
+const READ_ONLY_AGENTS: Record<string, true> = { "thermonuclear-reviewer": true, "thermo-nuclear-code-quality-review": true, "interface-reviewer": true, "untrusted-reader": true, "taste-judge": true, scout: true, reviewer: true, "security-reviewer": true };
 /** The temporary directories, which hold no checkout, so a file written there, such as a PR body, changes none. */
 const TEMP_DIRS = [...new Set(["/tmp/", "/private/tmp/", `${tmpdir().replace(/\/+$/, "")}/`])];
 /** A package script that checks the change, such as `test`, `test:agent`, `typecheck`, or `lint`. */
