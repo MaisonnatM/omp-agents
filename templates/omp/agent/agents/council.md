@@ -2,8 +2,8 @@
 name: council
 description: One council member. Spawn it only through the council skill, with a per-call model; without one it runs the first model of its list.
 model:
-  - anthropic/claude-opus-5-5:high
-  - openai-codex/gpt-6.1-sol:high
+  - anthropic/claude-opus-5-6:high
+  - openai-codex/gpt-6.2-sol:high
   - cursor/gemini-3.1-pro:high
 blocking: true
 ---
