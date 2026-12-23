@@ -20,6 +20,7 @@
   **Start now** saves the edits, then starts it at once. A send that is already sending refuses edits.
 - A send that fails, such as a session that cannot resume, stays listed in red with the error, and **Try again** or **Dismiss** in place of **Send now** and **Cancel**.
   It never tries again on its own.
+- A message whose session was still resuming when the dashboard stopped goes once the dashboard runs again; one that may already have reached its session fails instead, so it never arrives twice.
 - A scheduled message carries text only: **Send later** is off while the draft holds attached files or starts with a `!` or `$` command.
 - Sends go on the dashboard's minute tick, so a send can go up to a minute after its time.
   A send whose time passed while the dashboard was closed goes at the first tick after it starts.

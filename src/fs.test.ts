@@ -185,5 +185,5 @@ test.each([false, true])("independent processes grant only one scheduled-send cl
 		console.log(file.claim("send") ? "claimed" : "already claimed");
 	`;
 	expect((await compete(script, path)).toSorted()).toEqual(["already claimed", "claimed"]);
-	expect(new ScheduledFile(path).value.map(send => send.state)).toEqual([{ phase: "sending" }]);
+	expect(new ScheduledFile(path).value.map(send => send.state.phase)).toEqual(["sending"]);
 });

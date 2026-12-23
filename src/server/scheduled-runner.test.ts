@@ -35,17 +35,29 @@ function harness(path = scheduledPath()) {
 		failWith: null as string | null,
 		changes: 0,
 		holds: null as string | null,
+		/** What a start, a resume, or a prompt under way waits on, such as a promise that never settles for a server stopped meanwhile. */
+		stuck: null as Promise<void> | null,
+		/** Settles once a session received its first prompt. */
+		prompted: Promise.withResolvers<void>(),
 	};
 	const recipient = (sessionId: string) => {
 		const received = fake.live.get(sessionId);
-		return received ? { prompt: async (_agentId: string | null, text: string) => void received.push(text) } : null;
+		if (!received) return null;
+		return {
+			async prompt(_agentId: string | null, text: string) {
+				received.push(text);
+				fake.prompted.resolve();
+				await fake.stuck;
+			},
+		};
 	};
 	const start = async (request: StartRequest): Promise<StartResult> => {
 		fake.requests.push(request);
+		await fake.stuck;
 		if (fake.failWith !== null) return { ok: false, error: fake.failWith };
 		const instanceId = `i${fake.requests.length}`;
 		const sessionId = request.kind === "resume" ? request.sessionId : `new-${instanceId}`;
-		fake.live.set(sessionId, []);
+		if (!fake.live.has(sessionId)) fake.live.set(sessionId, []);
 		return { ok: true, instanceId, workspace: "/work/webapp", prompt: null };
 	};
 	const runner = new ScheduledRunner({
@@ -156,16 +168,61 @@ describe("ScheduledRunner", () => {
 		expect(file.value).toEqual([]);
 	});
 
-	test("a send a stopped server left sending fails instead of going again", async () => {
-		const { file, fake, runner, add } = harness();
+	test("a message or a start that a stopped server may have delivered fails instead of going again", async () => {
+		const path = scheduledPath();
+		const stopped = harness(path);
+		stopped.fake.live.set("s1", []);
+		stopped.fake.stuck = new Promise(() => {});
+		stopped.add("m", T0, message("s1", "maybe sent"));
+		stopped.add("s", T0, { kind: "start", request: newSessionRequest("/work/webapp", "Pick up the migration.") });
+		void stopped.runner.sendNow("m");
+		void stopped.runner.sendNow("s");
+		await stopped.fake.prompted.promise;
+		expect([stopped.fake.live.get("s1"), stopped.fake.requests.length]).toEqual([["maybe sent"], 1]);
+
+		const { file, fake, runner } = harness(path);
 		fake.live.set("s1", []);
-		add("m", T0, message("s1", "maybe sent"));
-		file.claim("m");
 		fake.now = T0 + MINUTE;
 		runner.recover();
 		await runner.tick();
-		expect(fake.live.get("s1")).toEqual([]);
-		expect(file.value.map(send => send.state)).toEqual([{ phase: "failed", error: STOPPED_WHILE_SENDING, at: T0 + MINUTE }]);
+		expect([fake.live.get("s1"), fake.requests]).toEqual([[], []]);
+		const failed = { phase: "failed", error: STOPPED_WHILE_SENDING, at: T0 + MINUTE } as const;
+		expect(file.value.map(send => send.state)).toEqual([failed, failed]);
+	});
+
+	test("a message whose session was still resuming when the server stopped goes from the next server, once", async () => {
+		const path = scheduledPath();
+		const stopped = harness(path);
+		stopped.fake.stuck = new Promise(() => {});
+		stopped.add("m", T0, message("s-past", "check the pull request"));
+		void stopped.runner.tick();
+		expect(stopped.fake.requests).toHaveLength(1);
+
+		const { file, fake, runner } = harness(path);
+		runner.recover();
+		await runner.tick();
+		runner.recover();
+		await runner.tick();
+		expect(fake.live.get("s-past")).toEqual(["check the pull request"]);
+		expect(file.value).toEqual([]);
+	});
+
+	test("a message one server resumes a session for, which another server takes back as it starts, still goes once", async () => {
+		const path = scheduledPath();
+		const first = harness(path);
+		const resumed = Promise.withResolvers<void>();
+		first.fake.stuck = resumed.promise;
+		first.add("m", T0, message("s-past", "once"));
+		const sending = first.runner.sendNow("m");
+
+		const second = harness(path);
+		second.fake.live = first.fake.live;
+		second.runner.recover();
+		await second.runner.tick();
+		resumed.resolve();
+		await sending;
+		expect(first.fake.live.get("s-past")).toEqual(["once"]);
+		expect(new ScheduledFile(path).value).toEqual([]);
 	});
 
 	test("a claim that cannot persist delivers nothing and remains dirty until storage recovers", async () => {
@@ -184,7 +241,7 @@ describe("ScheduledRunner", () => {
 			renameSync(`${path}.saved`, path);
 		}
 		flushJsonFiles();
-		expect(new ScheduledFile(path).value.map(send => send.state)).toEqual([{ phase: "sending" }]);
+		expect(new ScheduledFile(path).value.map(send => send.state.phase)).toEqual(["sending"]);
 		await runner.tick();
 		expect(fake.live.get("s1")).toEqual([]);
 		runner.recover();
