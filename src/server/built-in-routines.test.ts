@@ -73,12 +73,13 @@ test("the built-in routines join the routines list once in the dashboard's Works
 	expect(routines.value.map(({ id }) => id)).toEqual(["memory-dreaming-nightly", "harness-loop-daily", "cleanup-daily", "learn-my-words-daily"]);
 });
 
-test("Learn my words runs the kit's prompt script and edits only the My words section the kit's AGENTS.md ships", () => {
+test("Learn my words runs the kit's prompt script, edits only the My words section the kit's AGENTS.md ships, and keeps a repository's words in its memory", () => {
 	const kit = join(sourceDir, "templates/omp/agent");
 	expect(existsSync(join(kit, USER_PROMPTS_SCRIPT.replace("~/.omp/agent/", "")))).toBe(true);
 	expect(readFileSync(join(kit, "AGENTS.md"), "utf8")).toContain("\n## My words\n");
 	expect(LEARN_MY_WORDS_PROMPT).toContain(`python3 ${USER_PROMPTS_SCRIPT} --hours 25`);
 	expect(LEARN_MY_WORDS_PROMPT).toContain("change nothing else in the file");
+	expect(LEARN_MY_WORDS_PROMPT).toContain("call `project_memory` with `repo` set to its main checkout");
 	expect(LEARN_MY_WORDS_PROMPT).not.toMatch(/Board|maxence/i);
 });
 

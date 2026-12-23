@@ -59,7 +59,7 @@ Every `ship_stage` read then gives the autopilot's next step in place of the usu
 When a pull request is requested later and no ship workflow exists yet, start ship then; it grills the choices the code made and resumes at the right stage.
 When the user says "no ship", call `ship_stage({stop: true})` and finish the work without the workflow.
 Subagents never open pull requests; the parent session's ship workflow does.
-A request that only reads, answers, or prototypes does not start ship, and neither does work in a repository that merges locally without pull requests, such as omp-agents.
+A request that only reads, answers, or prototypes does not start ship, and neither does work in a repository that merges locally without pull requests, such as one with `.omp/land.json`.
 Before opening or adopting a PR, or rebasing a branch, read `~/.omp/agent/docs/git-workflow.md`; before marking a PR ready, merging one, or writing its description, read `~/.omp/agent/docs/review-workflow.md`.
 When a gate blocks a merge, make the fastest path that keeps the checks honest the first option you offer.
 

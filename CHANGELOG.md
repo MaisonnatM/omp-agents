@@ -4,6 +4,8 @@ Each update to omp-agents adds a few lines here, newest first, in everyday words
 The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-12-23
+- What you mean by your own words in one project is now kept in that project's memory, so agents working in your other projects no longer read it. Words that hold everywhere stay in your global instructions, and the daily Learn my words routine sorts new ones the same way.
+- The starter kit's instructions no longer name particular projects, and tell agents to keep a rule about one project in that project.
 - Behind the scenes: the check that runs a decision's tests no longer fails them because the computer is busy.
 - The starter kit now sets up Claude Opus 5.6 as the main model, for new sessions, deeper reviews and helper agents.
 - The starter kit's council now asks Claude Opus 5.6 and GPT Sol 6.2, next to Gemini Pro.

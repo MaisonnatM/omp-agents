@@ -15,10 +15,11 @@ An agent follows a stale rule over the code it reads, so a stale line costs more
    Done when every line has a mark:
    - KEEP: still true and still changes what the agent does.
    - FIX: true in spirit, but names something renamed or moved; give the corrected line.
+   - MOVE: sits in a global file under `~/.omp/agent/` but holds in one repository, or uses one repository as its example; name the repository and the place there it goes to, its project memory unless teammates need it too.
    - REMOVE: names something gone, repeats another source, or says what the agent already does without it.
    Quote the line, and for FIX and REMOVE the evidence, such as the missing path or the command's `--help`.
 3. Mark lines that contradict each other, and name which one the code supports.
-4. Show the list, grouped by file, with REMOVE and FIX first.
+4. Show the list, grouped by file, with REMOVE, MOVE and FIX first.
    Edit nothing yet.
 5. Apply only the marks the user approves.
    A file the starter kit installed changes in `templates/omp/` too, as the repository's `CODING_STANDARDS.md` says under Template sync.
