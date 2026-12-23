@@ -1,8 +1,10 @@
 /** The sidebar's foot: how much is left on each provider's plan, and this computer's memory while it runs low. */
+import { useRef } from "react";
 import type { PlanUsage } from "../../src/shared/models";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import type { DashboardState } from "../dashboard-state";
 import { providerOrg } from "../labels";
+import { useTabRowEdges } from "./closable-tab";
 import { GaugeCell, GaugeTile } from "./gauge-tile";
 import { MemoryCard } from "./memory-card";
 import { OrgIcon } from "./org-icon";
@@ -44,6 +46,8 @@ function ProviderTile({ plans }: { plans: readonly PlanUsage[] }) {
 export function SidebarUsage({ usage }: { usage: DashboardState["usage"] }) {
 	const plans = usage?.error === null ? usage.plans : NO_PLANS;
 	const providers = [...Map.groupBy(plans, plan => plan.provider)];
+	const list = useRef<HTMLUListElement>(null);
+	const edges = useTabRowEdges(list, providers.map(([provider]) => provider).join(" "));
 	return (
 		<div className="shrink-0 border-t border-border px-2 py-1.5 text-xs">
 			{plans.length === 0 && (
@@ -52,7 +56,8 @@ export function SidebarUsage({ usage }: { usage: DashboardState["usage"] }) {
 				</div>
 			)}
 			{providers.length > 0 && (
-				<ul aria-label="Plan usage" className="flex gap-1 overflow-x-auto [scrollbar-width:none] *:shrink-0">
+				// The padding leaves room for a focused tile's ring, which the scrolling list would cut.
+				<ul ref={list} aria-label="Plan usage" onScroll={edges.onScroll} style={edges.style} className="-m-0.5 flex gap-1 overflow-x-auto p-0.5 [scrollbar-width:none] *:shrink-0">
 					{providers.map(([provider, group]) => (
 						<GaugeCell key={provider}>
 							{group.length === 1 ? <PlanTile plan={group[0]} gauge={planGauge(group[0], undefined)} compact /> : <ProviderTile plans={group} />}
