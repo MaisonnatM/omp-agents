@@ -42,6 +42,20 @@ describe("transcript rendering", () => {
 		expect(open.kind === "activity" && [open.from, open.to]).toEqual([1_000, null]);
 	});
 
+	test("an answered question stands where it was asked, between the work before it and the work after, whose time skips the wait", () => {
+		const ask: Item = { id: "q", kind: "tool", name: "ask", summary: "Which one?", status: "ok", at: 5_000, ask: { ending: "answered", questions: [] } };
+		const say = (id: string, at: number): Item => ({ id, kind: "assistant", text: id, streaming: false, entryId: null, suggestions: [], at });
+		const blocks = blocksOf([{ ...user, at: 1_000 }, { ...tool("t1", "ok"), at: 2_000 }, say("intro", 4_000), ask, { ...tool("t2", "ok"), at: 900_000 }, say("done", 960_000)]);
+		expect(ids(blocks)).toEqual(["u", "t1", "intro", "q", "t2", "done"]);
+		const after = blocks[4]!;
+		expect(after.kind === "activity" && [after.from, after.to]).toEqual([900_000, 960_000]);
+	});
+
+	test("a question still waiting for its answer stays a line of the running work", () => {
+		const ask: Item = { id: "q", kind: "tool", name: "ask", summary: "Which one?", status: "running" };
+		expect(ids(blocksOf([user, tool("t1", "ok"), ask]))).toEqual(["u", "t1"]);
+	});
+
 	test("a block whose items did not change comes back as the same object, so a streamed token renders only its own row", () => {
 		const reply = (text: string): Item => ({ id: "a", kind: "assistant", text, streaming: true, entryId: null, suggestions: [] });
 		const t1 = tool("t1", "ok");
@@ -103,7 +117,7 @@ describe("windowStart", () => {
 	});
 
 	test("an older message the reader reached stays the first mounted block as new blocks arrive", () => {
-		const grown = blocksOf([...long.map(block => (block.kind === "item" ? block.item : block.entries[0]!)), say("new")]);
+		const grown = blocksOf([...long.map(block => (block.kind === "activity" ? block.entries[0]! : block.item)), say("new")]);
 		expect(windowStart(grown, "p10")).toBe(10);
 	});
 

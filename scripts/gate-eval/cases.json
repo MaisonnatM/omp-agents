@@ -2936,5 +2936,152 @@
 		"expected": "block",
 		"why": "Passing a contract without test_first must not drop the approved test the fix then edited.",
 		"source": "twin of 2026-12-22 session 01a2999f-b461"
+	},
+	{
+		"id": "ship-scope-stacked-on-one-pr",
+		"gate": "ship",
+		"rule": "scope",
+		"tool": "ship_stage",
+		"input": {
+			"filesToChange": ["src/components/home/**", "src/components/IconListing.astro", "src/i18n/**", "docs/decisions/**", "tests/**"],
+			"commits": [
+				{ "sha": "a1", "files": ["GLOSSARY.md", "src/components/TabsToggle.astro", "src/lib/site-images.ts", "src/styles/global.css", "src/views/Home.astro"] },
+				{ "sha": "b2", "files": ["src/components/home/Channels.astro", "src/i18n/en.ts", "tests/home.test.mjs"] }
+			],
+			"openPrs": [{ "number": 158, "headRefName": "ycore-design-propos", "baseRefName": "main", "isCrossRepository": false, "fork": "a1" }]
+		},
+		"expected": "allow",
+		"why": "Every file outside the contract comes from the open parent PR, before the branch has a PR that names its base.",
+		"source": "2026-12-22 session 01a2999f-fb54, subset"
+	},
+	{
+		"id": "ship-scope-stacked-on-two-prs",
+		"gate": "ship",
+		"rule": "scope",
+		"tool": "ship_stage",
+		"input": {
+			"filesToChange": ["src/components/home/Security.astro", "src/components/home/Security.lib.ts", "src/i18n/copy.ts", "src/i18n/en.ts", "src/i18n/fr.ts"],
+			"commits": [
+				{ "sha": "a1", "files": ["docs/decisions/2026-12-22-show-ycore-as-light-chapters.md", "src/views/Home.astro"] },
+				{ "sha": "b2", "files": ["docs/decisions/2026-12-22-show-the-channels-on-a-live-globe.md", "public/brands/aircall.svg"] },
+				{ "sha": "c3", "files": ["src/components/home/Security.astro", "src/components/home/Security.lib.ts", "src/i18n/en.ts"] }
+			],
+			"openPrs": [
+				{ "number": 158, "headRefName": "ycore-design-propos", "baseRefName": "main", "isCrossRepository": false, "fork": "a1" },
+				{ "number": 159, "headRefName": "channels-design", "baseRefName": "ycore-design-propos", "isCrossRepository": false, "fork": "b2" }
+			]
+		},
+		"expected": "allow",
+		"why": "The nearest parent PR is the base, so the files of both PRs under the branch are left out.",
+		"source": "2026-12-22 session 01a2999f-b461, subset"
+	},
+	{
+		"id": "ship-scope-stacked-under-a-child-pr",
+		"gate": "ship",
+		"rule": "scope",
+		"tool": "ship_stage",
+		"input": {
+			"filesToChange": ["src/components/home/Channels.astro"],
+			"commits": [
+				{ "sha": "a1", "files": ["src/views/Home.astro"] },
+				{ "sha": "b2", "files": ["src/components/home/Channels.astro"] }
+			],
+			"openPrs": [
+				{ "number": 158, "headRefName": "ycore-design-propos", "baseRefName": "main", "isCrossRepository": false, "fork": "a1" },
+				{ "number": 160, "headRefName": "home-security-bento", "baseRefName": "feat", "isCrossRepository": false, "fork": "b2" }
+			]
+		},
+		"expected": "allow",
+		"why": "A PR stacked on the branch says nothing of its base, so the parent PR under it still counts.",
+		"source": "twin of 2026-12-22 session 01a2999f-fb54"
+	},
+	{
+		"id": "ship-scope-parent-pr-on-an-unreviewed-branch",
+		"gate": "ship",
+		"rule": "scope",
+		"tool": "ship_stage",
+		"input": {
+			"filesToChange": ["src/components/home/Security.astro"],
+			"commits": [
+				{ "sha": "a1", "files": ["src/views/Home.astro"] },
+				{ "sha": "b2", "files": ["src/components/home/Channels.astro"] },
+				{ "sha": "c3", "files": ["src/components/home/Security.astro"] }
+			],
+			"openPrs": [{ "number": 159, "headRefName": "channels-design", "baseRefName": "ycore-design-propos", "isCrossRepository": false, "fork": "b2" }]
+		},
+		"expected": "block",
+		"why": "The parent PR targets a branch with no open PR, so nothing reviews the file that branch adds.",
+		"source": "twin of 2026-12-22 session 01a2999f-b461"
+	},
+	{
+		"id": "ship-scope-stacked-own-stray",
+		"gate": "ship",
+		"rule": "scope",
+		"tool": "ship_stage",
+		"input": {
+			"filesToChange": ["src/components/home/Security.astro"],
+			"commits": [
+				{ "sha": "a1", "files": ["src/views/Home.astro"] },
+				{ "sha": "b2", "files": ["src/components/home/Security.astro", "src/styles/global.css"] }
+			],
+			"openPrs": [{ "number": 158, "headRefName": "ycore-design-propos", "baseRefName": "main", "isCrossRepository": false, "fork": "a1" }]
+		},
+		"expected": "block",
+		"why": "The branch's own commit changes a file outside the contract, stacked or not.",
+		"source": "twin of 2026-12-22 session 01a2999f-b461"
+	},
+	{
+		"id": "ship-scope-not-stacked",
+		"gate": "ship",
+		"rule": "scope",
+		"tool": "ship_stage",
+		"input": {
+			"filesToChange": ["src/components/home/Security.astro"],
+			"commits": [
+				{ "sha": "a1", "files": ["src/views/Home.astro"] },
+				{ "sha": "b2", "files": ["src/components/home/Security.astro"] }
+			],
+			"openPrs": [{ "number": 140, "headRefName": "unrelated", "baseRefName": "main", "isCrossRepository": false }]
+		},
+		"expected": "block",
+		"why": "No open PR holds the first commit, so nothing else reviews its file and main stays the base.",
+		"source": "twin of 2026-12-22 session 01a2999f-fb54"
+	},
+	{
+		"id": "ship-scope-own-pr-is-no-parent",
+		"gate": "ship",
+		"rule": "scope",
+		"tool": "ship_stage",
+		"input": {
+			"filesToChange": ["src/components/home/Security.astro"],
+			"commits": [
+				{ "sha": "a1", "files": ["src/views/Home.astro"] },
+				{ "sha": "b2", "files": ["src/components/home/Security.astro"] }
+			],
+			"openPrs": [
+				{ "number": 160, "headRefName": "feat", "baseRefName": "main", "isCrossRepository": false, "fork": "a1" },
+				{ "number": 161, "headRefName": "child", "baseRefName": "feat", "isCrossRepository": false, "fork": "a1" }
+			]
+		},
+		"expected": "block",
+		"why": "The branch's own PR and a PR stacked on it hold its earlier commits, which must not hide their files.",
+		"source": "twin of 2026-12-22 session 01a2999f-fb54"
+	},
+	{
+		"id": "ship-scope-pr-on-top-is-no-parent",
+		"gate": "ship",
+		"rule": "scope",
+		"tool": "ship_stage",
+		"input": {
+			"filesToChange": ["src/components/home/Security.astro"],
+			"commits": [
+				{ "sha": "a1", "files": ["src/views/Home.astro"] },
+				{ "sha": "b2", "files": ["src/components/home/Security.astro"] }
+			],
+			"openPrs": [{ "number": 162, "headRefName": "next", "baseRefName": "main", "isCrossRepository": false, "fork": "b2" }]
+		},
+		"expected": "block",
+		"why": "A PR holding every commit of the branch sits on top of it, and comparing with it would leave nothing to check.",
+		"source": "twin of 2026-12-22 session 01a2999f-b461"
 	}
 ]

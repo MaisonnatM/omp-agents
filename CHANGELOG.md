@@ -10,11 +10,14 @@ The dashboard shows the same lines in Settings › What's new.
 - Behind the scenes: the agent guide now says how to explain a changed test in a commit, which the commit check had refused nine times in two days.
 - Fixed: a scheduled message no longer fails when the dashboard restarts while that message's session is still being reopened; it goes once the dashboard is back.
 - Fixed: a session that was working on a pull request when the computer restarted can be resumed again, by you or by a scheduled message; it could be refused because the pull request still counted as taken, by that very session.
+- In a conversation, each step an agent takes now shows its action in bold with the details in a lighter grey, on up to three lines. Hover over a step to read more of a long one.
+- The questions an agent asked you now show at the moment they were asked, instead of all at the bottom of its work. The card is easier to read: it says how many you answered, and shows each answer in full under its question.
 - Fixed: a message with two prices written the French way, with the dollar sign after the amount, no longer shows the words between them as a garbled math formula.
 - How much is left on each provider's plan now shows at the bottom of the left sidebar, on one line with each provider's logo and percentage, instead of in the window's top bar. Click one to see its accounts and when they reset.
 - The page now starts at the top of the window while the left sidebar is open, since the empty bar above it is gone. Notices show just under the page's title.
 - A project's Pilot on another computer now shows in the sidebar: its session comes first with the ship mark, and the mark sits beside the project's name while the Pilot is not running. The project's page also says who that Pilot waits on.
 - Fixed: starting or resuming a session no longer fails after omp is updated or reinstalled while the dashboard is open; the session now runs the omp that is installed at that moment.
+- Behind the scenes: when an agent builds a change on top of another open pull request, ship no longer stops it because of that pull request's files; it checks only what the change itself adds.
 - Behind the scenes: the short test report agents read no longer counts a test file that fails to load twice on the newest Bun, which had blocked every merge from a computer that uses it.
 - Behind the scenes: tested with omp 19.8.11, with the runtime patches ported to it.
 - Behind the scenes: the test copy of the dashboard now starts on a computer that lacks one of the usual project folders, instead of stopping with an error.

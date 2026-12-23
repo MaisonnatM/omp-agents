@@ -102,7 +102,7 @@ function Row({ messageId, settled, className, children }: { messageId: string; s
 	);
 }
 
-/** A turn's work group, with a card for each question form the user saw and each artifact it saved. Memoized on its block, so a token leaves a settled group as it is. */
+/** A turn's work group, with a card for each artifact it saved. Memoized on its block, so a token leaves a settled group as it is. */
 const ActivityRow = memo(function ActivityRow({ block, settled, view, artifacts, shownArtifact }: {
 	block: Extract<Block, { kind: "activity" }>;
 	settled: boolean;
@@ -114,7 +114,6 @@ const ActivityRow = memo(function ActivityRow({ block, settled, view, artifacts,
 	return (
 		<Row messageId={id} settled={settled}>
 			<ActivityGroup entries={entries} from={from} to={to} />
-			{entries.map(item => item.kind === "tool" && item.ask && <AskRecordCard key={item.id} record={item.ask} />)}
 			{entries.filter(savedArtifact).map(item => {
 				const number = versionNumber(artifacts, item);
 				return (
@@ -674,7 +673,9 @@ export const Transcript = memo(function Transcript({ view, working, fork, onFork
 								if (cached !== undefined) return cached;
 								const row = block.kind === "activity"
 									? <ActivityRow key={block.id} block={block} settled={settled} view={view} artifacts={artifacts} shownArtifact={shownArtifact} />
-									: itemRow(block.item, settled);
+									: block.kind === "ask"
+										? <Row key={block.item.id} messageId={block.item.id} settled={settled}><AskRecordCard record={block.item.ask} /></Row>
+										: itemRow(block.item, settled);
 								if (settled) cache.rows.set(block, row);
 								return row;
 							})}

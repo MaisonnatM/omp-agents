@@ -10,7 +10,8 @@ import { commands, located } from "./shell/commands";
 import { quotaExhausted } from "./github/access";
 import { GhRunner } from "./github/runner";
 import { descriptionSnapshot, editDescription } from "./github/description";
-import { baseRefs, batchRefusal, checkedCheckout, checkedContract, ciLocal, commandLine, contractSourceRefusal, declaredChecks, fingerprintDir, formatChecks, formatRefusal, isCheckCommand, lastPassingCheck, missingTargeted, planBrief, plannedTestEdits, PROOF_CONFIG, proofFilesOf, proofMixRefusal, pushRefusal, repoRelative, scopeRefusal, TARGETED_CHECKS, targetedChecks, targetedNote, toolRuns, verificationRefusal, VERIFIED_STAGES, withRejected } from "./ship/checks";
+import { comparisonBase } from "./ship/base";
+import { batchRefusal, checkedCheckout, checkedContract, ciLocal, commandLine, contractSourceRefusal, declaredChecks, fingerprintDir, formatChecks, formatRefusal, isCheckCommand, lastPassingCheck, missingTargeted, planBrief, plannedTestEdits, PROOF_CONFIG, proofFilesOf, proofMixRefusal, pushRefusal, repoRelative, scopeRefusal, TARGETED_CHECKS, targetedChecks, targetedNote, toolRuns, verificationRefusal, VERIFIED_STAGES, withRejected } from "./ship/checks";
 import { parseBranchLog, testFirstCheck } from "./ship/test-first";
 import { contentFingerprint, ProofTracker } from "./ship/proof";
 import { appendTrace, BUGBOT_ASK, type TraceLine, bugbotAskDue, bugbotRefusal, FIX_BUDGET, isFixWork, liveSummary, PR_QUERY, parsePr, REPLY_PUSH_REFUSAL, renderLines, report, settleFixes, type Spent, STALL_ROUNDS, startFix, statusText } from "./ship/live";
@@ -19,6 +20,7 @@ import { seenOnScreen, uiFilesOf, unseenRefusal } from "./ship/screen";
 import { byReview, type Contract, isReviewStage, LABEL, LIVE_WORK, type LiveWork, missingOutput, NEEDS_CURRENT_STATUS, type Post, prOfUrl, REVIEW_STAGES, REVIEWS, type ShipState, STAGES, STATE_ENTRY, type Stage, type StageOutputs, VERDICTS, withFastPath, withPost } from "./ship/stages";
 import { pullRequestOf, readFromDashboard, runningDashboard, staleStatusRefusal } from "./ship/status-source";
 
+export * from "./ship/base";
 export * from "./ship/checks";
 export * from "./ship/test-first";
 export * from "./ship/live";
@@ -595,7 +597,7 @@ export default function ship(pi: ExtensionAPI) {
 			if (proven) outcome.proof = { command: commandLine(String(proven.input.command)), ...(proven.checkout === undefined ? {} : { checkout: proven.checkout, fingerprint: proven.fingerprint, current: fingerprint ?? null }) };
 			checkout = checkedDir ?? ctx.cwd;
 			// A check run in a scratch folder, such as a consumer project for an end-to-end test, holds no branch to diff; the session's checkout does.
-			if (checkout !== ctx.cwd && !(await branchBase(checkout))) checkout = ctx.cwd;
+			if (checkout !== ctx.cwd && !(await branchBase(verified, checkout))) checkout = ctx.cwd;
 			let branchReading: Promise<BranchFiles> | undefined;
 			const changed = () => (branchReading ??= branchFiles(verified, checkout));
 			const read = checkoutReader(checkout);
@@ -730,20 +732,17 @@ export default function ship(pi: ExtensionAPI) {
 		return `The contract is not recorded: files_to_change holds ${existing.join(", ")}, which HEAD already has, and a test that exists guards behavior. Leave it out, or add a constraint \`test-change: <why the behavior changes on purpose>\`.`;
 	}
 
-	/** The commit where the checkout's branch left its default branch, abbreviated, or `undefined` when the checkout has no default branch. */
-	async function branchBase(cwd: string): Promise<string | undefined> {
-		const pr = await pi.exec("gh", ["pr", "view", "--json", "baseRefName", "--jq", ".baseRefName"], { cwd });
-		for (const ref of baseRefs(pr.code === 0 ? pr.stdout.trim() || undefined : undefined)) {
-			const r = await pi.exec("git", ["merge-base", "HEAD", ref], { cwd });
-			if (r.code === 0 && r.stdout.trim()) return r.stdout.trim().slice(0, 12);
-		}
-		return undefined;
+	/** The commit the checkout's branch is compared with before `stage` is recorded, or `undefined` when the checkout has no default branch. */
+	function branchBase(stage: Stage, cwd: string): Promise<string | undefined> {
+		// At draft_pr the state can still name an earlier run's PR, such as the parent this branch is stacked on.
+		const ownPr = stage === "ready_gate" ? state?.pr : undefined;
+		return comparisonBase((command, args, options) => pi.exec(command, args, options), cwd, ownPr);
 	}
 
 	/** Why `stage` may not be recorded for `contract`'s branch: with a `test_first`, a commit changing only that test must come before the code, and no later commit may change the test it approved. */
 	async function testOrderRefusal(stage: Stage, contract: Contract, cwd: string): Promise<string | undefined> {
 		if (!contract.test_first) return undefined;
-		const base = await branchBase(cwd);
+		const base = await branchBase(stage, cwd);
 		if (!base) return `${stage} is not recorded: the contract's test_first is "${contract.test_first}", and ${cwd}, where the last check ran, has no main or master branch to read the branch's commits from. Fetch the default branch there, or run the checks in the PR's checkout, then record ${stage} again.`;
 		const log = await pi.exec("git", ["-c", "core.quotePath=false", "log", "--reverse", "--no-merges", "--format=%x00%h", "--name-only", `${base}..HEAD`], { cwd });
 		if (log.code !== 0) return `${stage} is not recorded: \`git log ${base}..HEAD\` failed, so the test-first order cannot be checked: ${log.stderr.trim()}`;
@@ -756,7 +755,7 @@ export default function ship(pi: ExtensionAPI) {
 
 	/** The files the branch in `cwd` changes against its base, or why `stage` is not recorded. */
 	async function branchFiles(stage: Stage, cwd: string): Promise<BranchFiles> {
-		const base = await branchBase(cwd);
+		const base = await branchBase(stage, cwd);
 		if (!base) return { refusal: purpose => `${stage} is not recorded: ${cwd}, where the last check ran, has no main or master branch to diff the branch against, so ${purpose}. Fetch the default branch there, or run the checks in the PR's checkout, then record ${stage} again.` };
 		const diff = await pi.exec("git", ["-c", "core.quotePath=false", "diff", "--name-only", base, "HEAD"], { cwd });
 		if (diff.code !== 0) return { refusal: purpose => `${stage} is not recorded: \`git diff --name-only ${base} HEAD\` failed, so ${purpose}: ${diff.stderr.trim()}` };

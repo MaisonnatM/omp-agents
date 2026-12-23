@@ -2,7 +2,10 @@
 import { IconAiBotHead, IconArrowCornerDownLeft, IconArrowRotateCounterClockwise, IconArrowsRepeat, IconBrain, IconBubbleAlert, IconBubbleQuestion, IconBug, IconChainLink1, IconChip, IconCircleCheck, IconCircleX, IconCode, IconCodeBrackets, IconConsole, IconFileEdit, IconFileText, IconFlag1, IconFolderOpen, IconGlobe, IconGraduateCap, IconHistory, IconHourglass, IconImac, IconImages1, IconLightBulb, IconNote1, IconPageAdd, IconPageTextSearch, IconPlugin1, IconPullRequest, IconPageSearch, IconShieldCheck, IconShip, IconSparklesTwo, IconTarget, IconTodos, IconToolbox, IconWindowApp } from "central-icons";
 import { createContext, memo, useContext, useState } from "react";
 import { Trace, TraceCollapsible, TraceCollapsibleContent, TraceCollapsibleTrigger, TraceIcon, TraceLine, TraceTitle } from "@/components/ui/trace";
+import { Tooltip } from "@/components/ui/tooltip";
+import { fontWeights } from "@/lib/font-weight";
 import { type IconComponent, useIcon } from "@/lib/icon-context";
+import { cn } from "@/lib/utils";
 import { activityControl } from "../activity";
 import { mediaSrc } from "../api";
 import { durationWords } from "../labels";
@@ -112,6 +115,9 @@ function WorkingTitle({ from }: { from: number | null }) {
 	return <TraceTitle>{took ? `Working for ${took}` : "Working"}</TraceTitle>;
 }
 
+/** What each line of a group did, such as `bash` or `Thought`, stands out from its details; a running call's name also keeps its color while the shimmer crosses the details. */
+const ACTION_WEIGHT = { fontVariationSettings: fontWeights.semibold };
+
 /** One line of an activity group: a narration, a thought, or a tool call. Memoized on its item, which a token leaves as it is unless the token is its own. */
 const ActivityEntry = memo(function ActivityEntry({ entry }: { entry: GroupItem }) {
 	if (entry.kind === "assistant") {
@@ -129,7 +135,9 @@ const ActivityEntry = memo(function ActivityEntry({ entry }: { entry: GroupItem 
 						<TraceIcon>
 							<IconBrain />
 						</TraceIcon>
-						<TraceTitle>{entry.streaming ? "Thinking" : "Thought"}</TraceTitle>
+						<TraceTitle className="text-foreground">
+							<span style={ACTION_WEIGHT}>{entry.streaming ? "Thinking" : "Thought"}</span>
+						</TraceTitle>
 					</TraceLine>
 				</TraceCollapsibleTrigger>
 				<TraceCollapsibleContent className="text-[13px]">
@@ -143,13 +151,20 @@ const ActivityEntry = memo(function ActivityEntry({ entry }: { entry: GroupItem 
 	const Icon = Object.hasOwn(TOOL_ICON, entry.name) ? TOOL_ICON[entry.name]! : entry.name.startsWith("mcp__") ? IconPlugin1 : IconToolbox;
 	return (
 		<>
-			<TraceLine status={entry.status === "ok" ? undefined : entry.status}>
-				<TraceIcon>
+			<TraceLine status={entry.status === "ok" ? undefined : entry.status} className="items-start">
+				<TraceIcon className="h-lh">
 					<Icon />
 				</TraceIcon>
-				<TraceTitle>
-					{entry.name}
-					{entry.summary && <span className="text-muted-foreground"> {entry.summary}</span>}
+				{/* The tooltip's trigger takes over its child's `data-slot`, which the running shimmer finds the title by, so it sits inside. */}
+				<TraceTitle className="text-clip">
+					<Tooltip content={[entry.name, entry.summary].filter(Boolean).join(" ")} className="max-w-lg wrap-anywhere">
+						<span className="line-clamp-3 wrap-anywhere">
+							<span className={cn("[-webkit-text-fill-color:currentColor]", entry.status !== "error" && "text-foreground")} style={ACTION_WEIGHT}>
+								{entry.name}
+							</span>
+							{entry.summary && <span className="text-muted-foreground/90"> {entry.summary}</span>}
+						</span>
+					</Tooltip>
 				</TraceTitle>
 			</TraceLine>
 			{entry.images && <ToolImages id={entry.id} srcs={entry.images} tool={entry.name} />}
