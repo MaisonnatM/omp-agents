@@ -8,7 +8,7 @@ import { GithubQuotaPaused } from "./github-quota";
 import { GitHubQuotaError } from "../templates/omp/agent/extensions/github/access";
 import { errorText, isObject, num, str } from "./json";
 import { directoryOf } from "./paths";
-import { type CheckRunState, type CheckState, isBotAuthor, type PullRequestList, type PullRequestSummary, type PullRequestRole, type PullRequest, type PullRequestCheck, type PullRequestComment, type PullRequestCommit, type PullRequestDetail, type PullRequestEvent, type PullRequestFile, type PullRequestReaction, type PullRequestThread, prKey, pullRequestName, REACTION_CONTENTS, type Repo, type RepoPullRequests, type Reviewer, type ReviewDecision, repoKey, unresolvedOf } from "./shared/github";
+import { type CheckRunState, type CheckState, isBotAuthor, type PullRequestList, type PullRequestSummary, type PullRequestRole, type PullRequest, type PullRequestCheck, type PullRequestComment, type PullRequestCommit, type PullRequestDetail, type PullRequestEvent, type PullRequestFile, type PullRequestReaction, type PullRequestThread, prKey, pullRequestName, REACTION_CONTENTS, type Repo, type RepoPullRequests, type Reviewer, type ReviewDecision, repoKey, unresolvedOf, type WithdrawnApproval } from "./shared/github";
 import { MERGE_METHODS, type MergeMethod } from "./shared/source-control";
 import { type SourceSize, sourceSize } from "./shared/file-tiers";
 
@@ -31,12 +31,22 @@ const REVIEW_FIELDS = `author { login ${AVATAR} }
 	latestReviews(first: 10) { nodes { state author { login ${AVATAR} } } }
 	viewerLatestReview { state }`;
 
-/** A row's fields; a merged pull request's skip its checks list, mergeability, and thread ids, which cost most of the search's time and a merged row does not use. */
+/**
+ * The dismissed reviews, and who approves now: `latestReviews` shows a comment written after an approval in its place.
+ * With the commits {@link withdrawnApprovals} reads beside them, they cost an open search one point more, 5 against 4.
+ */
+const DISMISSAL_FIELDS = `latestOpinionatedReviews(first: 10) { nodes { state author { login } } }
+	timelineItems(last: 10, itemTypes: [REVIEW_DISMISSED_EVENT]) { nodes { ... on ReviewDismissedEvent {
+		createdAt previousReviewState pullRequestCommit { commit { abbreviatedOid } } review { author { __typename login ${AVATAR} } commit { abbreviatedOid } }
+	} } }`;
+
+/** A row's fields; a merged pull request's skip its dismissed reviews, its checks list, mergeability, and thread ids, which cost most of the search's time and a merged row does not use. */
 const prFields = (merged: boolean): string => `... on PullRequest {
 	number title isDraft state reviewDecision ${merged ? "" : "mergeable mergeStateStatus headRefOid baseRef { target { oid } }"} viewerCanUpdateBranch headRefName baseRefName createdAt updatedAt mergedAt additions deletions
 	changedFiles files(first: 100) { nodes { path additions deletions } }
 	labels(first: 20) { nodes { name } }
 	${REVIEW_FIELDS}
+	${merged ? "" : `${DISMISSAL_FIELDS} history: commits(last: 50) { nodes { commit { abbreviatedOid committedDate } } }`}
 	repository { defaultBranchRef { name } }
 	commits(last: 1) { nodes { commit { statusCheckRollup { state ${merged ? "" : CONTEXTS(100)} } } } }
 	comments { totalCount }
@@ -81,6 +91,34 @@ function parseReviewers(node: Record<string, unknown>, author: string): Reviewer
 		if (person && state && person.login !== author && !reviewers.has(person.login)) reviewers.set(person.login, { ...person, state });
 	}
 	return [...reviewers.values()];
+}
+
+/** A commit's short hash in a `{ commit }` node. */
+const shaOf = (node: unknown): string | undefined => (isObject(node) && isObject(node.commit) ? str(node.commit.abbreviatedOid) : undefined);
+
+/** The newest commit made before `at`, unless it is the one reviewed: then no push came between the review and `at`. */
+function pushBefore(history: readonly unknown[], at: number, reviewed: string | undefined): string | null {
+	const sha = shaOf(history.findLast(entry => isObject(entry) && isObject(entry.commit) && Date.parse(str(entry.commit.committedDate) ?? "") <= at));
+	return sha === undefined || sha === reviewed ? null : sha;
+}
+
+/**
+ * The dismissed approvals of each reviewer who has not approved since, latest first. GitHub names the commit when a push
+ * dismissed the approval itself, but not when a person or a bot did after one, so the last commit before stands for it.
+ */
+function withdrawnApprovals(node: Record<string, unknown>): WithdrawnApproval[] {
+	const events = nodesOf(node.timelineItems);
+	if (events.length === 0) return [];
+	const approving = new Set(nodesOf(node.latestOpinionatedReviews).flatMap(review => (isObject(review) && review.state === "APPROVED" && isObject(review.author) ? [review.author.login] : [])));
+	const withdrawn = new Map<string, WithdrawnApproval>();
+	for (const event of events.toReversed()) {
+		if (!isObject(event) || event.previousReviewState !== "APPROVED" || !isObject(event.review)) continue;
+		const reviewer = parsePerson(event.review.author);
+		if (!reviewer || approving.has(reviewer.login) || withdrawn.has(reviewer.login)) continue;
+		const sha = shaOf(event.pullRequestCommit) ?? pushBefore(nodesOf(node.history), Date.parse(str(event.createdAt) ?? ""), shaOf(event.review));
+		withdrawn.set(reviewer.login, { reviewer, sha });
+	}
+	return [...withdrawn.values()];
 }
 
 /**
@@ -165,6 +203,7 @@ function parsePullRequestHead(node: Record<string, unknown>, turns: ReadonlyMap<
 	const rollup = isObject(commit.statusCheckRollup) ? commit.statusCheckRollup : {};
 	const review = reviewOf(str(node.reviewDecision), reviewers);
 	const state = stateOf(node);
+	const withdrawn = state === "open" || state === "draft" ? withdrawnApprovals(node) : [];
 	return {
 		title,
 		head,
@@ -173,6 +212,7 @@ function parsePullRequestHead(node: Record<string, unknown>, turns: ReadonlyMap<
 		reviewers,
 		state,
 		review,
+		...(withdrawn.length > 0 && { withdrawnApprovals: withdrawn }),
 		...checksOf(rollup),
 		// `UNKNOWN` means GitHub has not computed it yet; a merged or closed pull request has nothing to conflict with.
 		conflicts: (state === "open" || state === "draft") && node.mergeable === "CONFLICTING",
@@ -276,6 +316,7 @@ const DETAIL_QUERY = `query($owner: String!, $repo: String!, $number: Int!) {
 			associatedPullRequests(first: 10) { nodes { number } }
 		} } }
 		${REVIEW_FIELDS}
+		${DISMISSAL_FIELDS}
 		commits(last: 1) { nodes { commit { statusCheckRollup { state ${CONTEXTS(100, true)} } } } }
 		files(first: 100) { nodes { path additions deletions changeType } }
 		comments(last: 50) { nodes { ${COMMENT_FIELDS} } }
