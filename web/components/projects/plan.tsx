@@ -4,7 +4,7 @@
  * group, and picks several steps with **Select** to hand to a new session with **Start session**; a step's play button
  * hands it alone. A step a session works on names that session, and whether it runs; Up next passes over one that runs.
  * The Pilot's controls sit on the progress line, or under the empty plan's note, and start, stop, and tune the project's Pilot.
- * A paired machine's plan ticks and edits its steps, but starts neither a session nor a Pilot, which run on that machine.
+ * A paired machine's plan ticks and edits its steps and shows its Pilot, but starts neither a session nor a Pilot, which run on that machine.
  */
 import { IconCheckmark1, IconChevronRightSmall, IconParagraph, IconPlay, IconPlusSmall } from "central-icons";
 import { useMemo, useRef, useState } from "react";
@@ -21,7 +21,7 @@ import { shortcutLabels, useShortcuts } from "../../shortcuts";
 import { offerUndo } from "../toaster";
 import { useDashboardActions } from "../dashboard-context";
 import { AddLine, EmptyNote, type OnProjectChange, PROJECT_UNDO, type ProjectSessions, RemoveButton, RowAction, type SessionRef, SessionLink } from "./parts";
-import { PilotControls, PilotStartError, usePilotStart } from "./pilot";
+import { PilotControls, PilotStartError, RemotePilot, usePilotStart } from "./pilot";
 import { StepInput } from "./step-input";
 import { stepsPrompt } from "./steps-prompt";
 
@@ -41,7 +41,7 @@ export function Plan({ project, sessions, readOnly, onChange }: { project: Proje
 	const next = upNext(groups, running);
 	const pilotStart = usePilotStart(projectId);
 	const canStart = !readOnly && sessions.machineName === undefined;
-	const pilot = canStart && <PilotControls project={project} sessions={sessions} start={pilotStart} onChange={onChange} />;
+	const pilot = sessions.machineName !== undefined ? <RemotePilot project={project} sessions={sessions} /> : canStart && <PilotControls project={project} sessions={sessions} start={pilotStart} onChange={onChange} />;
 	const pilotError = canStart && <PilotStartError error={pilotStart.error} />;
 	// Counts the steps work happens on, so a step with sub-steps counts once per sub-step, not once more for itself.
 	const { done: doneCount, total: leafTotal } = planProgress(project.steps);

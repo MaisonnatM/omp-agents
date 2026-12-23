@@ -125,8 +125,8 @@ function RowBadges({ children }: { children: ReactNode }) {
 	return <span className="flex items-baseline gap-1.5">{children}</span>;
 }
 
-/** The Pilot mark before a row's title: a ship, amber while the user paused it. */
-function PilotMark({ pilot }: { pilot: ProjectPilot }) {
+/** The Pilot mark before a row's title, or on a paired machine's project whose Pilot has no row: a ship, amber while the user paused it. */
+export function PilotMark({ pilot }: { pilot: ProjectPilot }) {
 	const label = pilot.paused ? "Pilot paused" : "Pilot";
 	return <IconShip aria-hidden={false} aria-label={label} className={cn("size-3.5 shrink-0", pilot.paused ? "text-warning-foreground" : "text-muted-foreground")} />;
 }
@@ -416,12 +416,12 @@ export const HostRow = memo(function HostRow({ session: host, placement, showWor
  * A paired machine's session: its dot, label, and age, opening its conversation, which this computer relays; its menu
  * offers what reaches that machine, Archive session included, but no workspace settings or project, which are this computer's.
  */
-export const RemoteHostRow = memo(function RemoteHostRow({ host, placement }: { host: RosterHost; placement: RowPlacement }) {
+export const RemoteHostRow = memo(function RemoteHostRow({ host, placement, pilot }: { host: RosterHost; placement: RowPlacement; pilot?: ProjectPilot }) {
 	const { open: onOpen } = useDashboardActions();
 	const { view, label, status, when, details } = useHostFacts(host);
 	return (
 		<RowMenu entry={{ kind: "live", host }} onScreen={placement !== "hidden"}>
-			<SessionButton view={view} label={label} details={details} badge={null} facts={null} when={when} dot={<HostStatus host={host} status={status} />} placement={placement} onOpen={onOpen} />
+			<SessionButton view={view} label={label} details={details} lead={pilot && <PilotMark pilot={pilot} />} badge={null} facts={null} when={when} dot={<HostStatus host={host} status={status} />} placement={placement} onOpen={onOpen} />
 		</RowMenu>
 	);
 });

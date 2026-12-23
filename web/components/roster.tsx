@@ -19,7 +19,7 @@ import { CommandPicker } from "./command-picker";
 import { CountPill } from "./count-pill";
 import { UpdateMachineButton } from "./update-machine-button";
 import { useDashboardActions, useDashboardStatus } from "./dashboard-context";
-import { HostRow, PastRow, RemoteHostRow } from "./session-row";
+import { HostRow, PastRow, PilotMark, RemoteHostRow } from "./session-row";
 import { useMinute } from "../use-minute";
 import { machineProjectsStore } from "../reads";
 import { StatusDot } from "./status-dot";
@@ -279,10 +279,13 @@ interface MachineProjectFolderProps {
 
 /**
  * A paired machine's project: its name, which opens its page here, with its goal in a tooltip and how much of its plan
- * is done, over its live sessions there.
+ * is done, over its live sessions there, its Pilot's first. The machine lists only live sessions, so a Pilot that sleeps
+ * between two steps shows as a mark on the project's name until the plan is done.
  */
 function MachineProjectFolder({ machineId, group: { project, hosts }, current, open, onOpenChange, layout }: MachineProjectFolderProps) {
 	const { done, total } = planProgress(project.steps);
+	const { pilot } = project;
+	const asleep = pilot && (total === 0 || done < total) && !hosts.some(host => host.sessionId === pilot.sessionId);
 	return (
 		<li className="list-none">
 			<div className="group/project relative">
@@ -298,6 +301,13 @@ function MachineProjectFolder({ machineId, group: { project, hosts }, current, o
 					<Tooltip content={project.goal || project.name} side="right">
 						<span className="min-w-0 flex-1 truncate">{project.name}</span>
 					</Tooltip>
+					{asleep && (
+						<Tooltip content={pilot.paused ? "Pilot paused, not running now" : "Pilot, not running now"} side="right">
+							<span className="flex shrink-0">
+								<PilotMark pilot={pilot} />
+							</span>
+						</Tooltip>
+					)}
 					{total > 0 && <span className="shrink-0 text-xs font-normal tabular-nums text-muted-foreground" aria-label={`${done} of ${total} steps done`}>{`${done}/${total}`}</span>}
 					<WaitingPill count={hosts.filter(needsYou).length} />
 				</a>
@@ -306,7 +316,12 @@ function MachineProjectFolder({ machineId, group: { project, hosts }, current, o
 			{open && hosts.length > 0 && (
 				<SidebarMenu aria-label={`omp sessions in ${project.name}`} className="ml-[15px] w-auto gap-px border-l border-border pl-1">
 					{hosts.map(host => (
-						<RemoteHostRow key={host.instanceId} host={host} placement={rowPlacement(layout, { kind: "live", instanceId: host.instanceId, agentId: null })} />
+						<RemoteHostRow
+							key={host.instanceId}
+							host={host}
+							placement={rowPlacement(layout, { kind: "live", instanceId: host.instanceId, agentId: null })}
+							pilot={host.sessionId === pilot?.sessionId ? pilot : undefined}
+						/>
 					))}
 				</SidebarMenu>
 			)}

@@ -223,7 +223,7 @@ export function PlanCard({ plan, now }: { plan: PlanUsage; now: number }) {
 }
 
 /** A plan's tile: its logo beside a bar; hovering or clicking opens {@link PlanCard}, or for a plan known by name, a tooltip. */
-function PlanTile({ plan, gauge }: { plan: PlanUsage; gauge: PlanGauge }) {
+export function PlanTile({ plan, gauge }: { plan: PlanUsage; gauge: PlanGauge }) {
 	const now = useMinute();
 	const tile = {
 		label: gauge.label,
@@ -274,7 +274,7 @@ export function PlanNote({ usage }: { usage: DashboardState["usage"] }) {
 	return null;
 }
 
-/** One cell of the sidebar foot's grid per plan account, in `omp usage` order. */
+/** One row per plan account, in `omp usage` order. */
 export function PlanTiles({ plans }: { plans: readonly PlanUsage[] }) {
 	const tags = accountTags(plans);
 	return plans.map((plan, index) => (
