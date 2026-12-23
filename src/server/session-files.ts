@@ -1,4 +1,5 @@
 import { dirname } from "node:path";
+import { leftRequest } from "../left-request";
 import { Conversations } from "../conversation-search";
 import { FoldCheckpoints, foldCode } from "../fold-checkpoints";
 import { CachedCheckouts } from "../git";
@@ -9,7 +10,7 @@ import { branchPullRequest } from "../pull-requests";
 import { SessionFactsIndex } from "../session-facts";
 import type { SessionFormat } from "../session-format";
 import { formatOf, SESSION_FORMATS } from "../session-formats";
-import type { ConversationHit, EndCause, PastSession, SessionFacts } from "../shared/sessions";
+import { type ConversationHit, type EndCause, endSleeps, type PastSession, type SessionFacts } from "../shared/sessions";
 
 /**
  * The modules whose code folds a session's transcripts, whose version each saved checkpoint names: the scan, the
@@ -287,6 +288,7 @@ export class SessionFiles {
 					...facts,
 					interrupted: stopped,
 					ended,
+					request: stopped || (ended !== null && endSleeps(ended)) ? leftRequest(session.path) : null,
 				};
 				this.#rows.set(session.path, { saved: session, facts, interrupted: stopped, row });
 				return row;

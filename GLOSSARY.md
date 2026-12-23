@@ -47,7 +47,7 @@ A dashboard session whose omp stopped while no dashboard server watched it, with
 _Avoid_: Crashed session, orphan
 
 **Discarded session**:
-A dashboard session whose omp the dashboard ended after it sat idle, or to make room for a new session, that keeps its row in its workspace's folder and resumes from its session file when opened.
+A dashboard session whose omp the dashboard ended after it sat idle, or to make room for a new session, that keeps its row in its workspace's folder, or in the Inbox while it asks you for something, and resumes from its session file when opened.
 _Avoid_: Suspended session, sleeping session, hibernated session
 
 **Private session**:
@@ -133,7 +133,7 @@ The sessions of the selected Workspace, as the sidebar lists them: its running a
 _Avoid_: Session list
 
 **Inbox**:
-The page, at `#inbox`, that lists what waits on you, ranked by what it waits on: sessions that ask you something, wait for your next message, or finished a turn you have not read, the pull requests in **Your move**, and the programs outside the dashboard that are blocked, failed, or done.
+The page, at `#inbox`, that lists what waits on you, ranked by what it waits on: sessions that ask you something, wait for your next message, or finished a turn you have not read, the interrupted sessions and the ones stopped while idle that still ask you for something, the pull requests in **Your move**, and the programs outside the dashboard that are blocked, failed, or done.
 The list sits on the left and a reader on the right, which shows the open item's conversation or pull request; a pull request a session works on folds into that session's row.
 **Filter** narrows the list by type, status, Workspace or repository, and read state; **Display** adds the snoozed items or puts the unread first; a row's actions, shown while you point at it, archive its session, clear a program, or act on its pull request.
 **Done** takes an item out until it waits on something new, and reads a finished turn; **Snooze** hides it for an hour; both stay in this browser.

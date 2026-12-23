@@ -4,6 +4,8 @@ Each update to omp-agents adds a few lines here, newest first, in everyday words
 The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-12-23
+- A session that asks you for something now stays in the Inbox when it stops while idle or is interrupted, until you mark it Done; you can resume it from there to answer.
+- Clicking a session's notification now opens the Inbox on that session.
 - Agents now suggest what to send next whenever they wait on you, even when their reply asks you a question or ends on screenshots; a click can answer the question.
 - Fixed: after omp updated itself, the dashboard installed the matching omp package but stopped before adding its own fixes; it now finishes the job.
 - Rebase N behind, at the top of the Pull requests page, now starts on the first click. Merge N ready still asks you to confirm.

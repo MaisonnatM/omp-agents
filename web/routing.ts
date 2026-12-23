@@ -155,7 +155,7 @@ export type CorePage =
 	| ({ kind: "settings" } & SettingsRoute)
 	| ({ kind: "pull-requests" } & PullRequestsRoute)
 	| ({ kind: "routines" } & RoutinesRoute)
-	| { kind: "inbox" }
+	| { kind: "inbox"; session: string | null }
 	| { kind: "board" }
 	| { kind: "notifications" }
 	| ({ kind: "scheduled" } & ScheduledRoute);
@@ -174,7 +174,8 @@ type PageOf<K extends CorePage["kind"]> = Extract<CorePage, { kind: K }>;
  * - `#settings/<section>` opens that section of the settings page, whose workspace sections follow the sidebar's workspace.
  *   `#settings` and an unknown section open Preferences; a segment after the section is ignored.
  * - `#scheduled/<id>` opens scheduled send `id`, a new session's start, as an editable draft.
- * - `#inbox` opens the Inbox, the sessions waiting on you and the pull requests whose move is yours.
+ * - `#inbox` opens the Inbox, the sessions waiting on you and the pull requests whose move is yours, and
+ *   `#inbox/<session id>` opens it on that session's item, else on the session itself when nothing there waits on you.
  * - `#board` opens the Board, every running session of every Workspace as a card in the column of its status.
  * - `#pull-requests` shows the sidebar's Pull requests tab, which lists the pull requests of the sidebar's workspace, beside the panes,
  *   and `#pull-requests/<owner>/<repo>/<number>` shows that pull request's details in the main content.
@@ -190,7 +191,7 @@ const PAGES: { [K in CorePage["kind"]]: (rest: string | null, query: URLSearchPa
 	"get-started": () => ({ kind: "get-started" }),
 	settings: rest => ({ kind: "settings", section: settingsSection(rest?.split("/")[0] ?? null) }),
 	scheduled: rest => ({ kind: "scheduled", id: rest ? decodeSegment(rest) : null }),
-	inbox: () => ({ kind: "inbox" }),
+	inbox: rest => ({ kind: "inbox", session: rest ? decodeSegment(rest) : null }),
 	board: () => ({ kind: "board" }),
 	"pull-requests": rest => {
 		const match = rest === null ? null : /^([\w.-]+)\/([\w.-]+)\/(\d+)(\/files(?:\/(.+))?)?$/.exec(rest);
@@ -220,6 +221,7 @@ function restOfPage(page: CorePage): string | null {
 		case "routines":
 			return routineRest(page.routine);
 		case "inbox":
+			return page.session === null ? null : encodeURIComponent(page.session);
 		case "board":
 		case "notifications":
 		case "get-started":
@@ -271,6 +273,8 @@ export const hashForPullRequestFiles = (pr: PullRequest, path: string | null = n
 /** Workspace `workspace`'s routines, every Workspace's for `null`, showing what `routine` names. */
 export const hashForRoutines = (workspace: string | null, routine: RoutineRoute = { kind: "list" }): string => hashForPage({ kind: "routines", workspace, routine });
 export const hashForNotifications = (): string => hashForPage({ kind: "notifications" });
+/** The Inbox, open on session `session`'s item, or on its first item for `null`. */
+export const hashForInbox = (session: string | null): string => hashForPage({ kind: "inbox", session });
 export const hashForSettings = (section: SettingsSection): string => hashForPage({ kind: "settings", section });
 export const hashForScheduled = (id: string): string => hashForPage({ kind: "scheduled", id });
 export const hashForProject = (open: string | null): string => hashForPage({ kind: "projects", open });

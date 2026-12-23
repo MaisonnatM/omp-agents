@@ -5,18 +5,18 @@
 import { IconCheckmark1, IconClockSnooze, IconFolder1, IconInboxChecked, IconLayersTwo, IconSquareArrowTopRight } from "central-icons";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ProgramRecord } from "../../../src/shared/program-status";
-import { hashForSession, type LiveView, type RosterHost } from "../../../src/shared/sessions";
+import { hashForSession, type LiveView, type PastSession, type RosterHost, type View } from "../../../src/shared/sessions";
 import type { Workspace } from "../../../src/shared/workspaces";
 import { Button } from "@/components/ui/button";
 import { Tooltip } from "@/components/ui/tooltip";
 import { SizeProvider } from "@/lib/size-context";
-import { decodeInboxDisplay, EVERY_STATUS, filteredInbox, filtersInbox, type InboxFilter, type InboxItem, inboxOptions, isUnread, NO_INBOX_FILTER, placeOf, type ReadState, statusKey, statusName, stillOpen, unreadFirst, withDone, withOpened, withSnoozed } from "../../inbox-model";
+import { decodeInboxDisplay, EVERY_STATUS, filteredInbox, filtersInbox, type InboxFilter, type InboxItem, inboxOptions, isUnread, NO_INBOX_FILTER, placeOf, type ReadState, sessionIdOf, statusKey, statusName, stillOpen, unreadFirst, withItemDone, withItemSnoozed, withOpened } from "../../inbox-model";
 import { MenuSwitchItem } from "@/components/ui/menu";
 import { activityControl } from "../../activity";
 import { useStoredState } from "../../stored-state";
 import { useShowConversation } from "../../pane-store";
 import { type ModelList, UNREAD } from "../../reads";
-import { hashForPullRequests, hashForView } from "../../routing";
+import { hashForInbox, hashForPullRequests, hashForView } from "../../routing";
 import { shortcutLabels, useShortcuts } from "../../shortcuts";
 import type { Inbox } from "../../use-inbox";
 import { Age } from "../age";
@@ -32,9 +32,11 @@ import { InboxActions } from "./actions";
 import { InboxRow } from "./row";
 import { SidebarToggle } from "../sidebar-panel";
 
-const KIND_LABELS: Record<InboxItem["kind"], string> = { session: "Sessions", "pull-request": "Pull requests", program: "Programs" };
+const KIND_LABELS: Record<InboxItem["kind"], string> = { session: "Sessions", past: "Stopped sessions", "pull-request": "Pull requests", program: "Programs" };
 
 interface InboxPageProps {
+	/** The session whose item the address opens, as a notification's does; `null` for none. */
+	target: string | null;
 	/** The Inbox the app computes once, which the sidebar's count shares. */
 	inbox: Inbox;
 	/** The live sessions of the sidebar's workspace. */
@@ -51,7 +53,7 @@ interface InboxPageProps {
 	detailsSlot: (element: HTMLElement | null) => void;
 }
 
-export function InboxPage({ inbox: { items: waiting, withSnoozed: snoozedToo, marks, loaded, setMarks }, hosts, lastHosts, models, workspaces, rightOpen, onSession, toggleRight, detailsSlot }: InboxPageProps) {
+export function InboxPage({ target, inbox: { items: waiting, withSnoozed: snoozedToo, marks, loaded, setMarks }, hosts, lastHosts, models, workspaces, rightOpen, onSession, toggleRight, detailsSlot }: InboxPageProps) {
 	const { send, end } = useDashboardActions();
 	const [display, setDisplay] = useStoredState("omp-agents.inbox-display", decodeInboxDisplay, JSON.stringify);
 	const items = display.snoozed ? snoozedToo : waiting;
@@ -72,7 +74,7 @@ export function InboxPage({ inbox: { items: waiting, withSnoozed: snoozedToo, ma
 	const kept = byKey < 0 && openKey && openKey === last.current?.key ? stillOpen(last.current, listed, hosts) : null;
 	const found = kept ? listed.indexOf(kept) : byKey;
 	const held = kept && found < 0 ? kept : null;
-	const at = held || openKey === null || listed.length === 0 ? -1 : found >= 0 ? found : openKey === undefined ? 0 : Math.min(lastAt.current, listed.length - 1);
+	const at = held || target !== null || openKey === null || listed.length === 0 ? -1 : found >= 0 ? found : openKey === undefined ? 0 : Math.min(lastAt.current, listed.length - 1);
 	if (at >= 0) lastAt.current = at;
 	const open = held ?? listed[at] ?? null;
 	// A paired machine's session is answered here like this computer's own; **Open** opens its pane, since its past page is that machine's.
@@ -93,7 +95,7 @@ export function InboxPage({ inbox: { items: waiting, withSnoozed: snoozedToo, ma
 			icon: IconLayersTwo,
 			control: "inbox.filter.kind",
 			noun: "types",
-			options: inboxOptions<InboxItem["kind"]>(items, ["session", "pull-request", "program"], filter.kinds, item => item.kind, kind => KIND_LABELS[kind]),
+			options: inboxOptions<InboxItem["kind"]>(items, ["session", "past", "pull-request", "program"], filter.kinds, item => item.kind, kind => KIND_LABELS[kind]),
 			checked: filter.kinds,
 			onChecked: kinds => set({ kinds }),
 		}),
@@ -136,6 +138,18 @@ export function InboxPage({ inbox: { items: waiting, withSnoozed: snoozedToo, ma
 		rows.get(open.key)?.scrollIntoView({ block: "nearest" });
 	}, [open?.key]);
 
+	// The address names its session once: the page then drops it, so the same notification opens it again. A session that waits on nothing here opens itself.
+	useEffect(() => {
+		if (target === null) return;
+		const item = items.find(waits => sessionIdOf(waits) === target);
+		if (!item && !loaded) return;
+		if (item) {
+			setFilter(NO_INBOX_FILTER);
+			setOpenKey(item.key);
+		}
+		location.replace(item ? hashForInbox(null) : hashForSession(target));
+	}, [target, items, loaded]);
+
 	const step = (by: 1 | -1): boolean | void => {
 		const next = listed[at < 0 && !held ? (by === 1 ? 0 : listed.length - 1) : by === 1 ? after : before];
 		if (!next) return listed.length > 0 ? undefined : false;
@@ -151,9 +165,11 @@ export function InboxPage({ inbox: { items: waiting, withSnoozed: snoozedToo, ma
 		settle(item, () => {
 			// A finished turn is read for good, so it leaves the panes' unread marks too; anything else is hidden until it waits on something else.
 			if (item.kind === "session" && item.wait.kind === "turn" && !item.host.machine?.lastSeenAt) send({ t: "read", instanceId: item.host.instanceId });
-			setMarks(prev => withDone(prev, item.key));
+			// The server keeps it, so a stopped session goes to Past on every page.
+			if (item.kind === "past") send({ t: "move-to-past", sessionId: item.session.sessionId });
+			setMarks(prev => withItemDone(prev, item, Date.now()));
 		});
-	const snooze = (item: InboxItem): void => settle(item, () => setMarks(prev => withSnoozed(prev, item.key, Date.now())));
+	const snooze = (item: InboxItem): void => settle(item, () => setMarks(prev => withItemSnoozed(prev, item, Date.now())));
 	/** Ends `item`'s session; once it ends, the reader moves on if it showed it. */
 	const archive = async (item: InboxItem): Promise<void> => {
 		if (item.kind === "session" && (await end(item.host.instanceId)) && item.key === open?.key) settle(item, () => {});
@@ -243,7 +259,9 @@ export function InboxPage({ inbox: { items: waiting, withSnoozed: snoozedToo, ma
 											action={
 												open.kind === "session"
 													? { label: "Open session", icon: <IconSquareArrowTopRight />, href: remote ? hashForView({ kind: "live", instanceId: open.host.instanceId, agentId: null }) : hashForSession(open.host.sessionId) }
-													: { label: "Open in Pull requests", icon: <IconSquareArrowTopRight />, href: hashForPullRequests(open.pr) }
+													: open.kind === "past"
+														? { label: "Open session", icon: <IconSquareArrowTopRight />, href: hashForSession(open.session.sessionId) }
+														: { label: "Open in Pull requests", icon: <IconSquareArrowTopRight />, href: hashForPullRequests(open.pr) }
 											}
 										/>
 									)}
@@ -257,6 +275,8 @@ export function InboxPage({ inbox: { items: waiting, withSnoozed: snoozedToo, ma
 								</DetailBar>
 								{open.kind === "session" ? (
 									<SessionReader host={open.host} lastHost={lastHosts.get(open.host.instanceId) ?? null} models={models.get(open.host.instanceId) ?? UNREAD} workspaces={workspaces} />
+								) : open.kind === "past" ? (
+									<PastReader session={open.session} workspaces={workspaces} />
 								) : open.kind === "program" ? (
 									<ProgramReader record={open.record} />
 								) : (
@@ -276,6 +296,7 @@ export function InboxPage({ inbox: { items: waiting, withSnoozed: snoozedToo, ma
 /** The reader's bar names where the item lives: the session's Workspace and branch, the pull request's repository and branch, or a program's id. */
 function leadingOf(item: InboxItem): string {
 	if (item.kind === "program") return item.record.id;
+	if (item.kind === "past") return placeOf(item);
 	const branch = item.kind === "session" ? item.host.branch?.name : item.pr.head;
 	return branch ? `${placeOf(item)} · ${branch}` : placeOf(item);
 }
@@ -285,6 +306,8 @@ function sectionLabel(item: InboxItem): string {
 	switch (item.kind) {
 		case "session":
 			return "Session";
+		case "past":
+			return "Stopped session";
 		case "pull-request":
 			return `Pull request #${item.pr.number}`;
 		case "program":
@@ -327,6 +350,17 @@ function SessionReader({ host, lastHost, models, workspaces }: SessionReaderProp
 	return (
 		<div className="flex min-h-0 flex-1 flex-col">
 			<ViewConversation view={view} focused={false} host={host} lastHost={lastHost} session={null} models={models} workspaces={workspaces} header={false} />
+		</div>
+	);
+}
+
+/** A stopped session's conversation, as its pane shows it. */
+function PastReader({ session, workspaces }: { session: PastSession; workspaces: Workspace[] }) {
+	const view = useMemo((): View => ({ kind: "past", sessionId: session.sessionId }), [session.sessionId]);
+	useShowConversation(view);
+	return (
+		<div className="flex min-h-0 flex-1 flex-col">
+			<ViewConversation view={view} focused={false} host={null} lastHost={null} session={session} models={UNREAD} workspaces={workspaces} header={false} />
 		</div>
 	);
 }

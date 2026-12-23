@@ -192,6 +192,23 @@ describe("SessionFiles", () => {
 		expect(interrupted!.ended).toBeNull();
 	});
 
+	test("a session that was interrupted or stopped while idle keeps what it asked, in its reply or in a question left unanswered", async () => {
+		const { project, files } = setup();
+		const head = (id: string) => ({ type: "session", version: 3, id, timestamp: at, cwd: "/tmp" });
+		const prompt = message("m1", null, at, "user", "Name it");
+		const reply = message("m2", "m1", at, "assistant", "**Done.**\n\n**Needs you:** pick a name.\n\nSuggestions:\n1. Call it Ada");
+		writeLines(join(project, "reply.jsonl"), [head("reply"), prompt, reply]);
+		writeLines(join(project, "answered.jsonl"), [head("answered"), prompt, reply, message("m3", "m2", at, "user", "Ada"), message("m4", "m3", at, "assistant", "Named Ada.")]);
+		const call = { type: "toolCall", id: "t1", name: "ask", arguments: { html: '<form><fieldset><legend>Which name?</legend><label><input type="radio" name="n" value="ada"> Ada</label></fieldset></form>' } };
+		writeLines(join(project, "asked.jsonl"), [head("asked"), prompt, { ...message("m2", "m1", at, "assistant", ""), message: { role: "assistant", ...model, content: [call], stopReason: "toolUse", timestamp: Date.parse(at) } }]);
+		await files.scan();
+		const requests = (interrupted: boolean, end: "discard" | "user" | null) => Object.fromEntries(files.past(() => false, () => interrupted, () => end, () => false).map(row => [row.sessionId, row.request?.text ?? null]));
+		const kept = { reply: "pick a name.", answered: null, asked: "Which name?" };
+		expect(requests(false, "discard")).toEqual(kept);
+		expect(requests(true, null)).toEqual(kept);
+		expect(requests(false, "user")).toEqual({ reply: null, answered: null, asked: null });
+	});
+
 	test("Claude Code and Codex sessions list beside omp's, never interrupted, and their files' changes are touches", async () => {
 		const { project, claude, codex, files } = setup();
 		writeSession(join(project, "a.jsonl"), "a", "omp session", 1_000_000);

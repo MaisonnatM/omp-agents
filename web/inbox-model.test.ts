@@ -2,8 +2,8 @@ import { fromPartial } from "@total-typescript/shoehorn";
 import { describe, expect, test } from "bun:test";
 import type { LinkedPullRequest, PullRequestSummary, RepoPullRequests } from "../src/shared/github";
 import type { ProgramRecord, ProgramState } from "../src/shared/program-status";
-import type { HostStatus, RosterHost, UnreadTurn, UserRequest } from "../src/shared/sessions";
-import { decodeMarks, encodeMarks, filteredInbox, type InboxItem, inboxItems, inboxOptions, isUnread, keptMarks, NO_INBOX_FILTER, NO_MARKS, nextWake, placeOf, PROGRAMS_PLACE, SNOOZE_MS, shownItems, statusKey, statusName, stillOpen, withDone, withSeen, withSnoozed } from "./inbox-model";
+import type { HostStatus, PastSession, RosterHost, UnreadTurn, UserRequest } from "../src/shared/sessions";
+import { decodeMarks, encodeMarks, filteredInbox, type InboxItem, inboxItems, inboxOptions, isUnread, keptMarks, NO_INBOX_FILTER, NO_MARKS, nextWake, placeOf, PROGRAMS_PLACE, SNOOZE_MS, shownItems, statusKey, statusName, stillOpen, stoppedSessions, withDone, withItemDone, withItemSnoozed, withSeen, withSnoozed } from "./inbox-model";
 
 const host = (
 	instanceId: string,
@@ -15,7 +15,7 @@ const pr = (number: number, fields: Partial<PullRequestSummary> = {}): PullReque
 	fromPartial<PullRequestSummary>({ owner: "acme", repo: "webapp", number, title: `PR ${number}`, role: "author", state: "open", review: "review-required", checks: "passing", conflicts: false, unresolved: { count: 0, exact: true, bots: 0 }, updatedAt: number, ...fields });
 const repos = (...pullRequests: PullRequestSummary[]): RepoPullRequests[] => [{ owner: "acme", repo: "webapp", cwds: ["/code/webapp"], pullRequests }];
 const seen = (at: Record<string, number>) => (key: string) => at[key] ?? 0;
-const names = (items: InboxItem[]): string[] => items.map(item => (item.kind === "session" ? item.host.instanceId : item.kind === "program" ? item.record.id : `#${item.pr.number}`));
+const names = (items: InboxItem[]): string[] => items.map(item => (item.kind === "session" ? item.host.instanceId : item.kind === "past" ? item.session.sessionId : item.kind === "program" ? item.record.id : `#${item.pr.number}`));
 const record = (id: string, state: ProgramState, at: number, fields: Partial<ProgramRecord> = {}): ProgramRecord => ({ id, state, app: null, at, ...fields });
 
 describe("Inbox filter", () => {
@@ -134,6 +134,47 @@ describe("marks", () => {
 		expect(decodeMarks(encodeMarks(marks))).toEqual(marks);
 		expect(decodeMarks("not json")).toEqual(NO_MARKS);
 		expect(decodeMarks(JSON.stringify({ done: [1], snoozed: { a: "soon" }, seen: { b: null } }))).toEqual(NO_MARKS);
+	});
+});
+
+describe("stopped sessions", () => {
+	const turn = { at: 60, reply: "Done." };
+	const running = host("a", "idle", { unread: turn });
+	const stopped = (sessionId: string, at: number | null): PastSession =>
+		fromPartial<PastSession>({ sessionId, cwdDisplay: "~/code/webapp", workspace: null, ended: "discard", interrupted: false, request: at === null ? null : { at, text: "Pick a name." } });
+	const live = inboxItems([running], [], [], seen({}));
+	const left = inboxItems([], [], [], seen({}), [stopped("s-a", 50), stopped("s-b", null)]);
+
+	test("a session that stops with a request stays listed until Done, and one that asks nothing does not list", () => {
+		expect(names(left)).toEqual(["s-a"]);
+		expect([...stoppedSessions(left)]).toEqual(["s-a"]);
+		expect(shownItems(left, withItemDone(NO_MARKS, left[0]!, 70), 80)).toEqual([]);
+	});
+
+	test("it ranks with the questions, over a finished turn", () => {
+		expect(names(inboxItems([host("b", "idle", { unread: { at: 90, reply: "Done." } })], [], [], seen({}), [stopped("s-a", 50)]))).toEqual(["s-a", "b"]);
+	});
+
+	test("Done on the running session holds once it stops, through the storage and other lists, until it asks again", () => {
+		const marks = decodeMarks(encodeMarks(keptMarks(withItemDone(NO_MARKS, live[0]!, 70), [], 71)));
+		expect(shownItems(left, marks, 80)).toEqual([]);
+		const again = inboxItems([], [], [], seen({}), [stopped("s-a", 90)]);
+		expect(shownItems(again, marks, 100)).toEqual(again);
+	});
+
+	test("a snooze on the running session holds once it stops, for its hour, and not for a later request", () => {
+		const marks = keptMarks(withItemSnoozed(NO_MARKS, live[0]!, 70), [], 71);
+		expect(shownItems(left, marks, 80)).toEqual([]);
+		expect(shownItems(left, marks, 80, true)).toEqual(left);
+		expect(shownItems(left, marks, 70 + SNOOZE_MS)).toEqual(left);
+		const again = inboxItems([], [], [], seen({}), [stopped("s-a", 90)]);
+		expect(shownItems(again, marks, 100)).toEqual(again);
+	});
+
+	test("the reader follows a session as it stops and as you resume it", () => {
+		expect(stillOpen(live[0]!, left, [])).toBe(left[0]!);
+		expect(stillOpen(left[0]!, live, [running])).toBe(live[0]!);
+		expect(stillOpen(left[0]!, [], [host("a", "working")])).toMatchObject({ kind: "session", host: { instanceId: "a" } });
 	});
 });
 

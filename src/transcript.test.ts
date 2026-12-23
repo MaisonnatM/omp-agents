@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { buildSkillPromptMessage } from "./omp/prompts";
 import { withFiles } from "./shared/prompt-files";
 import { messageItemsOf, Transcript } from "./transcript";
-import { splitSuggestions, unverifiedNote } from "./shared/transcript";
+import { requestIn, splitSuggestions, unverifiedNote } from "./shared/transcript";
 
 const assistant = (timestamp: number, content: unknown[], extra: Record<string, unknown> = {}) => ({
 	role: "assistant",
@@ -412,6 +412,13 @@ describe("Transcript", () => {
 test("unverifiedNote reads only a bold Not verified line", () => {
 	expect(unverifiedNote("**Done.**\n\n**Not verified:** dark mode was not checked.\n\nSuggestions:\n1. Merge on main")).toBe("dark mode was not checked.");
 	expect(unverifiedNote("**Done.**\n\nThe not verified part is fine.")).toBeNull();
+});
+
+test("requestIn reads the bold Needs you line, its first line below, or a closing question, and nothing else", () => {
+	expect(requestIn("**Done.**\n\n**Needs you:** pick a name.\n\n**Done:** tests pass.")).toBe("pick a name.");
+	expect(requestIn("**Done.**\n\n**Needs you**:\n- pick a name\n- pick a color")).toBe("- pick a name");
+	expect(requestIn("Two ways work.\n\n**Which one do you want?**\n")).toBe("**Which one do you want?**");
+	expect(requestIn("Why did it fail? The cache was stale.\n\nAll fixed.")).toBeNull();
 });
 
 describe("splitSuggestions", () => {

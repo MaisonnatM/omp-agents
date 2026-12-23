@@ -1,8 +1,9 @@
 /** Which live sessions need you, and the alerts they raise, for the desktop app's Dock badge and the session notifications. */
 import type { SessionAlert } from "../src/shared/desktop-bridge";
-import { awaitsScheduled, awaitsSubagents, hashForSession, type RosterHost, type Stop, stopOf, type UnreadTurn, type View } from "../src/shared/sessions";
+import { awaitsScheduled, awaitsSubagents, type RosterHost, type Stop, stopOf, type UnreadTurn, type View } from "../src/shared/sessions";
 import type { DashboardState } from "./dashboard-state";
 import { hostLabel } from "./labels";
+import { hashForInbox } from "./routing";
 
 /** What a session waits on you for now: its {@link Stop}, its ended turn only while you have not looked at it since; `null` while it does not need you. */
 export type Wait = Exclude<Stop, { kind: "turn-ended" }> | { kind: "turn"; turn: UnreadTurn };
@@ -137,7 +138,7 @@ export function attend(before: Attention, hosts: readonly RosterHost[]): { raise
 			attention.set(host.instanceId, { wait: null, heard });
 			continue;
 		}
-		if (seen && raises(seen, moment)) raise.push({ alert: { hash: hashForSession(host.sessionId), title: hostLabel(host), body: moment.body }, turn: moment.kind === "turn" });
+		if (seen && raises(seen, moment)) raise.push({ alert: { hash: hashForInbox(host.sessionId), title: hostLabel(host), body: moment.body }, turn: moment.kind === "turn" });
 		if (moment.kind === "input") attention.set(host.instanceId, { wait: seen?.wait ?? "input", heard });
 		else attention.set(host.instanceId, { wait: "told", heard: heard.has(moment.key) ? heard : new Set([...heard, moment.key]) });
 	}

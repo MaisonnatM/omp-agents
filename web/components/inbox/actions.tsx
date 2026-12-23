@@ -4,7 +4,7 @@
  * Pull requests page offers them.
  * The reader's bar adds the menu of every quick action that applies to the pull request.
  */
-import { IconArchive, IconCheckmark1, IconMerged, IconTrashCan } from "central-icons";
+import { IconArchive, IconCheckmark1, IconMerged, IconPlay, IconTrashCan } from "central-icons";
 import { useState } from "react";
 import { pullRequestActions } from "../../../src/pull-request-actions";
 import { type PullRequestSummary, pullRequestName } from "../../../src/shared/github";
@@ -128,6 +128,19 @@ function ClearButton({ id, onClear }: { id: string; onClear: () => void }) {
 
 const CONFIRM_CLEAR = "Clear status?";
 
+/** **Resume**, which starts a stopped session again, so the reader takes your answer. */
+function ResumeButton({ sessionId }: { sessionId: string }) {
+	const { start } = useDashboardActions();
+	const { starts: { resume } } = useDashboardStatus();
+	const starting = resume?.phase === "starting";
+	const resuming = starting && resume.op.sessionId === sessionId;
+	return (
+		<Button {...activityControl("inbox.resume")} size="compact" leadingIcon={IconPlay} loading={resuming} disabled={starting} className="mx-1 shrink-0" onClick={() => start({ kind: "resume", sessionId })}>
+			Resume to answer
+		</Button>
+	);
+}
+
 interface InboxActionsProps {
 	item: InboxItem;
 	/** Ends a session's item. */
@@ -137,11 +150,13 @@ interface InboxActionsProps {
 	menu?: boolean;
 }
 
-/** `item`'s actions: **Archive session** on a session, a paired machine's included unless it is offline; **Clear** on a program; on a pull request, its move's quick action, **Approve**, **Merge**, and with `menu` every quick action that applies. */
+/** `item`'s actions: **Archive session** on a session, a paired machine's included unless it is offline; with `menu`, **Resume to answer** on a stopped one; **Clear** on a program; on a pull request, its move's quick action, **Approve**, **Merge**, and with `menu` every quick action that applies. */
 export function InboxActions({ item, onArchive, onClear, menu = false }: InboxActionsProps) {
 	switch (item.kind) {
 		case "session":
 			return item.host.machine?.lastSeenAt ? null : <ArchiveButton host={item.host} onArchive={onArchive} />;
+		case "past":
+			return menu ? <ResumeButton sessionId={item.session.sessionId} /> : null;
 		case "program":
 			return <ClearButton id={item.record.id} onClear={onClear} />;
 		case "pull-request":

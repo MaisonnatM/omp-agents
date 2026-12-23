@@ -93,7 +93,7 @@ export const PageSwitch = memo(function PageSwitch({
 		case "settings":
 			return <SettingsPage section={shown.section} cwd={workspace} workspaces={workspaces} onPickWorkspace={pickWorkspace} workspaceList={workspaceList} trustedProjects={trustedProjects} />;
 		case "inbox":
-			return <InboxPage inbox={inbox} hosts={visible.hosts} lastHosts={lastHosts} models={models} workspaces={workspaces} rightOpen={rightOpen} onSession={onInboxSession} toggleRight={() => toggleSidebar("right")} detailsSlot={inboxDetailsSlot} />;
+			return <InboxPage target={shown.session} inbox={inbox} hosts={visible.hosts} lastHosts={lastHosts} models={models} workspaces={workspaces} rightOpen={rightOpen} onSession={onInboxSession} toggleRight={() => toggleSidebar("right")} detailsSlot={inboxDetailsSlot} />;
 		case "board":
 			return <BoardPage hosts={hosts} connected={connected} rosterError={rosterError} />;
 		case "pull-requests":
