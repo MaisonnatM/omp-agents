@@ -5,6 +5,8 @@ decision-makers: Maxence Maisonnat
 governs:
   - templates/omp/agent/AGENTS.md
   - templates/omp/agent/scripts/user-prompts.py
+coexists:
+  - 2026-11-26-context-files-keep-only-undiscoverable-global-lines
 supersedes:
   - 2026-11-27-keep-the-users-words-in-agents-md
 ---
