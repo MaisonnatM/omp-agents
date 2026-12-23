@@ -3322,6 +3322,24 @@
 		"source": "2026-12-23 session 01a29533-4028"
 	},
 	{
+		"id": "ship-verify-ignored-env-after-check",
+		"gate": "ship",
+		"rule": "verify",
+		"tool": "ship_stage",
+		"input": {
+			"stage": "draft_pr",
+			"runs": [
+				{ "name": "edit", "ok": true, "path": "src/a.ts" },
+				{ "name": "bash", "ok": true, "command": "bun run check" },
+				{ "name": "edit", "ok": true, "path": ".env" }
+			],
+			"gitignore": ".env\n"
+		},
+		"expected": "block",
+		"why": "Git ignores the file, but the checks may read it.",
+		"source": "twin of 2026-12-23 session 01a29533-4028"
+	},
+	{
 		"id": "ship-verify-tracked-doc-after-check",
 		"gate": "ship",
 		"rule": "verify",

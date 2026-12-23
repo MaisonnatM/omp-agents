@@ -241,6 +241,9 @@ export function mayChangeFiles(run: ToolRun): boolean {
 /** Whether `path` lies outside any checkout: an internal URL, such as `local://` or `proc://<job>/kill`, or a temporary file. */
 const outsideCheckouts = (path: string) => /^[a-z][\w+.-]*:\/\//i.test(path) || TEMP_DIRS.some(dir => path.startsWith(dir));
 
+/** A note or log by its name, which no check takes as input. */
+const NOTES = /\.(?:md|log)$/i;
+
 /** Whether git ignores the file `path` leads to, past any link; a tracked file never counts, nor does one git cannot answer for. */
 function gitIgnores(path: string): boolean {
 	try {
@@ -253,7 +256,7 @@ function gitIgnores(path: string): boolean {
 
 /**
  * `runs` with each `edit` or `write` after the last passing check marked `ignored` when git ignores every checkout file it names, such as a PR
- * body in `tmp/`: a fingerprint leaves those files out too. Relative paths resolve from `cwd`, the session's directory.
+ * body in `tmp/`, and each is a note no check reads; an ignored `.env` or fixture still counts. Relative paths resolve from `cwd`, the session's directory.
  */
 export function markIgnored(runs: ToolRun[], declared: string[][], cwd: string): ToolRun[] {
 	const check = lastPassingCheck(runs, declared);
@@ -262,7 +265,7 @@ export function markIgnored(runs: ToolRun[], declared: string[][], cwd: string):
 	return runs.map((run, i) => {
 		if (i < from || (run.name !== "edit" && run.name !== "write") || !mayChangeFiles(run)) return run;
 		const paths = editedPaths(run.input);
-		return paths.length > 0 && paths.every(path => outsideCheckouts(path) || gitIgnores(resolve(cwd, path))) ? { ...run, ignored: true as const } : run;
+		return paths.length > 0 && paths.every(path => outsideCheckouts(path) || (NOTES.test(path) && gitIgnores(resolve(cwd, path)))) ? { ...run, ignored: true as const } : run;
 	});
 }
 
@@ -489,6 +492,12 @@ const OWN_EXIT = "A command counts only when its own exit code decides the line'
 /** Commands that may run between `s=$?` and `exit $s`: they print, and none can end the shell or set a variable. */
 const PRINTS: Record<string, true> = { echo: true, tail: true, head: true, grep: true, rg: true, cat: true, wc: true, sed: true };
 
+/** Whether `sed args` only prints: one plain substitution or line selection, since any other script or option may write a file or run a command. */
+function printingSed(args: string[]): boolean {
+	const script = args.find(arg => !arg.startsWith("-"));
+	return args.every(arg => !arg.startsWith("-") || /^-(?:n|E|nE|En)$/.test(arg)) && script !== undefined && /^(?:s([/|])(?:(?!\1)[^\\\n])*\1(?:(?!\1)[^\\\n])*\1[gp\d]*|[\d,$]+[pdq])$/.test(script);
+}
+
 /**
  * Where `line` keeps the exit code of what ran before in a variable it ends by exiting with, as in `check > log 2>&1; s=$?; tail log; exit $s`:
  * the index of the separator before `s=$?`, or `undefined` when it does not, or when anything on the line could change the variable or the
@@ -512,7 +521,7 @@ function keptExit(line: string, end: number): number | undefined {
 	if (/\|\||&(?!\d)/.test(bare.slice(match.index + whole.length, match.index + whole.length + between.length).replace(/&&|>&\d/g, " "))) return undefined;
 	// None of them may write a file: no redirection to one, and no `sed` that edits in place or runs a script file.
 	if (/>(?!&\d|\s*\/dev\/null\b)/.test(bare.slice(match.index + whole.length, match.index + whole.length + between.length))) return undefined;
-	return split(between).every(([run = "", ...args]) => PRINTS[run] && !(run === "sed" && args.some(arg => /^-(?!n$|E$|r$|e$|nE$|En$)/.test(arg) || /(?:^|[;/\d$}])\s*[we]\s*\S*$|\/[gp\d]*[we]/.test(arg)))) ? match.index : undefined;
+	return split(between).every(words => PRINTS[words[0] ?? ""] && !writesOutput(words) && (words[0] !== "sed" || printingSed(words.slice(1)))) ? match.index : undefined;
 }
 
 /**
