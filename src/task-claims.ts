@@ -1,9 +1,10 @@
 /** Atomic task ownership shared by dashboard launches, while the live registry owns release. */
 import { existsSync, readFileSync } from "node:fs";
+import { uptime } from "node:os";
 import { join } from "node:path";
 import { isRunning, OwnerLock } from "../templates/omp/agent/extensions/github/owner-lock";
 import { atomicWriteTextSync } from "./fs";
-import { arrayOf, fields, type Guard, isObject, isSafeInteger, isString, nullable, recordOf } from "./json";
+import { arrayOf, fields, type Guard, isObject, isSafeInteger, isString, nullable, optional, recordOf } from "./json";
 import { keepersDir, taskClaimsFile } from "./paths";
 import { portFromEnv } from "./server/address";
 import type { PullRequest } from "./shared/github";
@@ -19,6 +20,8 @@ export interface TaskClaim {
 	pid: number;
 	keeperPidFile: string;
 	port: number;
+	/** When it was reserved or last bound, in epoch milliseconds; a claim an older server wrote has none. */
+	claimedAt?: number;
 }
 
 /**
@@ -38,7 +41,7 @@ interface ClaimsFile {
 const isPositiveInteger: Guard<number> = (value): value is number => isSafeInteger(value) && value > 0;
 
 const isClaimsFile = fields<ClaimsFile>({
-	claims: arrayOf(fields<TaskClaim>({ repository: isString, identity: isString, instanceId: isString, sessionId: nullable(isString), cwd: isString, pid: isPositiveInteger, keeperPidFile: isString, port: isSafeInteger })),
+	claims: arrayOf(fields<TaskClaim>({ repository: isString, identity: isString, instanceId: isString, sessionId: nullable(isString), cwd: isString, pid: isPositiveInteger, keeperPidFile: isString, port: isSafeInteger, claimedAt: optional(isSafeInteger) })),
 	saved: recordOf(isString),
 });
 
@@ -59,11 +62,13 @@ export class TaskClaims {
 	readonly #file: string;
 	readonly #lock: OwnerLock;
 	readonly #running: (pid: number) => boolean;
+	readonly #bootedAt: () => number;
 
-	constructor(path = taskClaimsFile, running = isRunning) {
+	constructor(path = taskClaimsFile, running = isRunning, bootedAt = () => Date.now() - uptime() * 1000) {
 		this.#file = path;
 		this.#lock = new OwnerLock(`${path}.lock`, 0);
 		this.#running = running;
+		this.#bootedAt = bootedAt;
 	}
 
 	/** Reserves before checkout or spawn. A surviving keeper holds ownership even if its launching server crashed. */
@@ -77,7 +82,7 @@ export class TaskClaims {
 			}
 			conflict = kept.claims.find(claim => claim.repository === repository && claim.identity === identity) ?? null;
 			if (!conflict) {
-				kept.claims.push({ repository, identity, instanceId, sessionId: null, cwd, pid: process.pid, keeperPidFile: join(keepersDir, `${instanceId}.pid`), port: portFromEnv() });
+				kept.claims.push({ repository, identity, instanceId, sessionId: null, cwd, pid: process.pid, keeperPidFile: join(keepersDir, `${instanceId}.pid`), port: portFromEnv(), claimedAt: Date.now() });
 				launching.add(launchKey(this.#file, instanceId));
 			}
 			return kept;
@@ -92,7 +97,7 @@ export class TaskClaims {
 		this.#change(file => {
 			if (!file.claims.some(claim => claim.instanceId === instanceId)) return file;
 			const { [sessionId]: _, ...saved } = file.saved;
-			return { claims: file.claims.map(claim => claim.instanceId === instanceId ? { ...claim, pid, sessionId, cwd } : claim), saved };
+			return { claims: file.claims.map(claim => claim.instanceId === instanceId ? { ...claim, pid, sessionId, cwd, claimedAt: Date.now() } : claim), saved };
 		});
 	}
 
@@ -154,9 +159,11 @@ export class TaskClaims {
 	/**
 	 * Whether `owner` still works on its task: its omp, once bound, or else the server launching it, which is this process
 	 * only for a launch it started. Either way a keeper the launch already started holds it too, since the next server
-	 * reattaches that keeper and binds the claim to its omp.
+	 * reattaches that keeper and binds the claim to its omp. A restart of the computer ended them all, so a process id
+	 * recorded before it now names another program.
 	 */
 	#alive(owner: TaskClaim): boolean {
+		if (owner.claimedAt !== undefined && owner.claimedAt < this.#bootedAt()) return false;
 		const launcher = owner.sessionId === null && owner.pid === process.pid;
 		if (launcher ? launching.has(launchKey(this.#file, owner.instanceId)) : this.#running(owner.pid)) return true;
 		try {

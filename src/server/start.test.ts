@@ -465,6 +465,26 @@ test("resuming a saved session on a pull request claims the same task and refuse
 	}
 });
 
+test("a session that a computer restart cut off resumes on its own task, though another program now has its process id", async () => {
+	const dir = mkdtempSync(join(TMP, "omp-start-reboot-"));
+	try {
+		const path = join(dir, "claims.json");
+		const file = join(dir, "saved.jsonl");
+		writeFileSync(file, `${JSON.stringify({ type: "session", cwd: dir })}\n`);
+		const claims = new TaskClaims(path, () => true);
+		claims.claim("/repo/.git", "pr:acme/app#7", "cut-off", dir);
+		claims.bind("cut-off", 12345, "saved", dir);
+		spyOn(git, "repositoryAt").mockResolvedValue("/repo/.git");
+		spyOn(DashboardSession, "resume").mockImplementation(async id => sessionForStart(id, dir));
+		const resume = (bootedAt: number) => claimedStarter(new LiveSessions(() => {}, new TaskClaims(path, () => true, () => bootedAt)), file)({ kind: "resume", sessionId: "saved" });
+		// The same boot: the process id is still the session's omp, so no second one writes its file.
+		expect(await resume(0)).toMatchObject({ ok: false, error: expect.stringContaining("pr:acme/app#7 is already claimed by #session/saved") });
+		expect((await resume(Date.now() + 1)).ok).toBe(true);
+	} finally {
+		rmSync(dir, { recursive: true, force: true });
+	}
+});
+
 test("a running session blocks the resume of a pull request's owner only when it claimed or worked on that pull request, not when its messages name it", async () => {
 	const dir = mkdtempSync(join(TMP, "omp-start-quoted-"));
 	try {

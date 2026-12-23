@@ -22,8 +22,11 @@ export type ContinueCause = "usage-limit" | "transient";
 /** The prompt that picks a session's cut-off work back up, as one typed in omp's terminal would. */
 export const CONTINUE_PROMPT = "continue";
 
-/** `sending` from its claim until the message reaches omp; a send that succeeds leaves the list, and one that fails stays with why. */
-export type ScheduledState = { phase: "waiting" } | { phase: "sending" } | { phase: "failed"; error: string; at: number };
+/**
+ * `sending` from its claim until the message reaches omp, `reaching` while its session was sent nothing yet, such as while it resumes;
+ * a send that succeeds leaves the list, and one that fails stays with why.
+ */
+export type ScheduledState = { phase: "waiting" } | { phase: "sending"; reaching?: true } | { phase: "failed"; error: string; at: number };
 
 export interface ScheduledSend {
 	id: string;

@@ -11,7 +11,8 @@ type FileChange = Exclude<ScheduledChange, { op: "send-now" }> | ContinueChange;
 
 function parseState(value: unknown): ScheduledState | null {
 	if (!isObject(value)) return null;
-	if (value.phase === "waiting" || value.phase === "sending") return { phase: value.phase };
+	if (value.phase === "waiting") return { phase: "waiting" };
+	if (value.phase === "sending") return value.reaching === true ? { phase: "sending", reaching: true } : { phase: "sending" };
 	return value.phase === "failed" && typeof value.error === "string" && isSafeInteger(value.at) ? { phase: "failed", error: value.error, at: value.at } : null;
 }
 
@@ -36,13 +37,21 @@ export class ScheduledFile extends ReducerFile<ScheduledSend[], [change: FileCha
 
 	/** Persists `sending` before returning the send, or `null` if gone or already claimed; a failed write throws. */
 	claim(id: string): ScheduledSend | null {
-		const claims = this.update(sends => {
-			const index = sends.findIndex(send => send.id === id);
-			const send = sends[index];
-			return !send || send.state.phase === "sending" ? sends : sends.with(index, { ...send, state: { phase: "sending" } });
+		const claimed = this.#setState(id, ({ state, target }) => {
+			if (state.phase === "sending") return null;
+			return target.kind === "start" ? { phase: "sending" } : { phase: "sending", reaching: true };
 		});
-		if (!claims) return null;
-		return this.value.find(send => send.id === id)!;
+		return claimed ? this.value.find(send => send.id === id)! : null;
+	}
+
+	/** Persists that the session of claimed send `id` is about to hear it, or answers `false` when another server took the send back meanwhile, so only that server sends it. */
+	reached(id: string): boolean {
+		return this.#setState(id, ({ state }) => (state.phase === "sending" && state.reaching ? { phase: "sending" } : null));
+	}
+
+	/** Lets send `id`, cut off before its session heard it, wait again; `false` when the session may have heard it. */
+	requeue(id: string): boolean {
+		return this.#setState(id, ({ state }) => (state.phase === "sending" && state.reaching ? { phase: "waiting" } : null));
 	}
 
 	/** Drops send `id`, which reached its session. */
@@ -52,9 +61,16 @@ export class ScheduledFile extends ReducerFile<ScheduledSend[], [change: FileCha
 
 	/** Records why send `id` did not send; it stays until it is sent again or dismissed. */
 	failed(id: string, error: string, at: number): void {
-		this.update(sends => {
+		this.#setState(id, () => ({ phase: "failed", error, at }));
+	}
+
+	/** Gives send `id` the state `next` answers, unless that is `null` or the send is gone; whether it changed. */
+	#setState(id: string, next: (send: ScheduledSend) => ScheduledState | null): boolean {
+		return this.update(sends => {
 			const index = sends.findIndex(send => send.id === id);
-			return index === -1 ? sends : sends.with(index, { ...sends[index]!, state: { phase: "failed", error, at } });
+			const send = sends[index];
+			const state = send ? next(send) : null;
+			return send && state ? sends.with(index, { ...send, state }) : sends;
 		});
 	}
 }

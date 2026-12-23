@@ -1,13 +1,14 @@
 /**
  * Sends the scheduled messages and starts the scheduled sessions once their time comes.
  * A send is claimed on disk before it goes, so a second tick or the next server never sends it twice; one that a stopped
- * server left sending fails rather than going again, since it may have reached its session.
+ * server left sending fails rather than going again, since it may have reached its session, unless that session was still
+ * resuming: then it waits again.
  */
 import { errorText } from "../json";
 import type { LiveSession } from "../live-session";
 import { displayPath } from "../paths";
 import type { WaitingWork } from "../shared/resources";
-import { CONTINUE_PROMPT, isDueSend, type ScheduledTarget } from "../shared/scheduled";
+import { CONTINUE_PROMPT, isDueSend, type ScheduledSend, type ScheduledTarget } from "../shared/scheduled";
 import type { StartRequest, StartResult } from "../shared/sessions";
 import type { ScheduledFile } from "./scheduled-file";
 
@@ -35,12 +36,15 @@ export class ScheduledRunner {
 		this.#deps = deps;
 	}
 
-	/** Fails the sends a stopped server left sending. Called by the server that sends them, when it starts or takes over. */
+	/**
+	 * Takes back the sends a stopped server left sending: one whose session heard nothing yet waits again, and any other fails.
+	 * Called by the server that sends them, when it starts or takes over.
+	 */
 	recover(): void {
 		const { file, now } = this.#deps;
 		file.reload();
 		const stranded = file.value.filter(send => send.state.phase === "sending");
-		for (const send of stranded) file.failed(send.id, STOPPED_WHILE_SENDING, now());
+		for (const { id } of stranded) if (!file.requeue(id)) file.failed(id, STOPPED_WHILE_SENDING, now());
 		if (stranded.length > 0) this.#deps.onChange();
 	}
 
@@ -71,30 +75,37 @@ export class ScheduledRunner {
 		if (!send) return;
 		onChange();
 		try {
-			await this.#deliver(send.target);
-			file.sent(id);
+			if (await this.#deliver(send)) file.sent(id);
 		} catch (error) {
 			file.failed(id, errorText(error), now());
 		}
 		onChange();
 	}
 
-	async #deliver(target: ScheduledTarget): Promise<void> {
+	/** Whether the send went; `false` when another server took it back while its session resumed, and sends it instead. */
+	async #deliver({ id, target }: ScheduledSend): Promise<boolean> {
 		switch (target.kind) {
 			case "start": {
 				const result = await this.#deps.start(target.request);
 				if (!result.ok) throw new Error(result.error);
-				return;
+				return true;
 			}
 			case "message":
-				return (await this.#deps.reach(target.sessionId)).prompt(null, target.text, [], "followUp");
+				return this.#prompt(id, target.sessionId, target.text);
 			case "continue":
-				return (await this.#deps.reach(target.sessionId)).prompt(null, CONTINUE_PROMPT, [], "followUp");
+				return this.#prompt(id, target.sessionId, CONTINUE_PROMPT);
 			default: {
 				const unhandled: never = target;
 				return unhandled;
 			}
 		}
+	}
+
+	async #prompt(id: string, sessionId: string, text: string): Promise<boolean> {
+		const recipient = await this.#deps.reach(sessionId);
+		if (!this.#deps.file.reached(id)) return false;
+		await recipient.prompt(null, text, [], "followUp");
+		return true;
 	}
 }
 
