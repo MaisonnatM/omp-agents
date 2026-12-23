@@ -6,6 +6,10 @@ The dashboard shows the same lines in Settings › What's new.
 ## 2026-12-23
 - Rebase N behind, at the top of the Pull requests page, now starts on the first click. Merge N ready still asks you to confirm.
 - Clear all on the Notifications page now clears on the first click, and a message lets you undo it for eight seconds.
+- You can now see when a reviewer's approval was withdrawn on an open pull request, and after which commit, in the list and in its details, with Ask again to request a new review from a person.
+- A session's Playground link now shows as soon as the session serves a playground, and when its server has stopped, a click starts it again and opens the page.
+- When omp updates itself, the dashboard now installs the matching omp package with its own fixes in the background.
+- Fixed: Keep rebased now tries a pull request again when the computer cut its rebase short, instead of stopping on it.
 - Fixed: the ship workflow no longer refuses a step because of an old plan when the same request brings a corrected one.
 - Behind the scenes: the agent guide now says how to explain a changed test in a commit, which the commit check had refused nine times in two days.
 - Fixed: a scheduled message no longer fails when the dashboard restarts while that message's session is still being reopened; it goes once the dashboard is back.
