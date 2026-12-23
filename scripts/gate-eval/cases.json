@@ -3115,5 +3115,306 @@
 		"expected": "block",
 		"why": "A PR holding every commit of the branch sits on top of it, and comparing with it would leave nothing to check.",
 		"source": "twin of 2026-12-22 session 01a2999f-b461"
+	},
+	{
+		"id": "ship-named-test-committed-with-code",
+		"gate": "ship",
+		"rule": "approved-test",
+		"tool": "ship_stage",
+		"input": {
+			"testFirst": "src/playground/essais-du-document.ts",
+			"commits": [
+				{
+					"sha": "ac906444",
+					"files": [
+						"src/playground/essais-du-document.ts",
+						"src/renderer/document-google-editeur.tsx"
+					]
+				},
+				{
+					"sha": "1fa8d706",
+					"files": [
+						"src/renderer/document-google-editeur.tsx"
+					]
+				}
+			]
+		},
+		"expected": "block",
+		"why": "The named test came with the code, so nothing shows it failed first.",
+		"source": "twin of 2026-12-23 session 01a2a37d-3b72"
+	},
+	{
+		"id": "ship-verify-check-beside-fetch-and-log",
+		"gate": "ship",
+		"rule": "verify",
+		"tool": "ship_stage",
+		"input": {
+			"stage": "ready_gate",
+			"runs": [
+				{
+					"name": "edit",
+					"ok": true,
+					"path": "src/a.ts"
+				},
+				{
+					"name": "bash",
+					"ok": true,
+					"command": "cd /x && set -o pipefail && bun run check 2>&1 | tail -5",
+					"beside": true
+				},
+				{
+					"name": "bash",
+					"ok": true,
+					"command": "cd /x && git fetch -q origin main && git log --oneline -3 origin/main && git status -sb && gh pr checks 151"
+				}
+			]
+		},
+		"expected": "allow",
+		"why": "Fetching and reading the history change no checkout file.",
+		"source": "2026-12-23 session 01a29fe2-098c"
+	},
+	{
+		"id": "ship-verify-check-then-pr-create",
+		"gate": "ship",
+		"rule": "verify",
+		"tool": "ship_stage",
+		"input": {
+			"stage": "ready_gate",
+			"runs": [
+				{
+					"name": "edit",
+					"ok": true,
+					"path": "src/a.ts"
+				},
+				{
+					"name": "bash",
+					"ok": true,
+					"command": "set -o pipefail && cd /x && export PATH=~/.nvm/versions/node/v22.23.1/bin:$PATH && bun run check"
+				},
+				{
+					"name": "bash",
+					"ok": true,
+					"command": "cd /x && gh pr create --draft --title 'a' --body-file tmp/pr.md && git fetch -q origin main && git log --oneline -1"
+				}
+			]
+		},
+		"expected": "allow",
+		"why": "Opening the draft PR changes no checkout file.",
+		"source": "2026-12-23 session 01a2a23c-6eba"
+	},
+	{
+		"id": "ship-verify-semicolon-path-prefix",
+		"gate": "ship",
+		"rule": "verify",
+		"tool": "ship_stage",
+		"input": {
+			"stage": "ready_gate",
+			"runs": [
+				{
+					"name": "edit",
+					"ok": true,
+					"path": "src/a.ts"
+				},
+				{
+					"name": "bash",
+					"ok": true,
+					"command": "cd /x; export PATH=\"$HOME/.nvm/versions/node/v22.23.1/bin:$PATH\"; set -o pipefail; bun run check 2>&1 | tail -5"
+				},
+				{
+					"name": "bash",
+					"ok": true,
+					"command": "cd /x && git fetch -q origin main; echo \"retard main : $(git rev-list --count HEAD..origin/main)\"; git status -sb"
+				}
+			]
+		},
+		"expected": "allow",
+		"why": "The later call only fetches, counts commits, and prints.",
+		"source": "2026-12-23 session 01a2a1a7-b1a0"
+	},
+	{
+		"id": "ship-verify-check-beside-git-pull",
+		"gate": "ship",
+		"rule": "verify",
+		"tool": "ship_stage",
+		"input": {
+			"stage": "ready_gate",
+			"runs": [
+				{
+					"name": "edit",
+					"ok": true,
+					"path": "src/a.ts"
+				},
+				{
+					"name": "bash",
+					"ok": true,
+					"command": "cd /x && set -o pipefail && bun run check 2>&1 | tail -5",
+					"beside": true
+				},
+				{
+					"name": "bash",
+					"ok": true,
+					"command": "cd /x && git fetch -q origin main && git pull -q"
+				}
+			]
+		},
+		"expected": "block",
+		"why": "A pull rewrites checkout files after the check.",
+		"source": "twin of 2026-12-23 session 01a29fe2-098c"
+	},
+	{
+		"id": "ship-verify-check-then-log-patch-driver",
+		"gate": "ship",
+		"rule": "verify",
+		"tool": "ship_stage",
+		"input": {
+			"stage": "ready_gate",
+			"runs": [
+				{
+					"name": "edit",
+					"ok": true,
+					"path": "src/a.ts"
+				},
+				{
+					"name": "bash",
+					"ok": true,
+					"command": "cd /x && set -o pipefail && bun run check 2>&1 | tail -5",
+					"beside": true
+				},
+				{
+					"name": "bash",
+					"ok": true,
+					"command": "cd /x && git log -p --ext-diff -1"
+				}
+			]
+		},
+		"expected": "block",
+		"why": "An external diff driver may write files.",
+		"source": "twin of 2026-12-23 session 01a29fe2-098c"
+	},
+	{
+		"id": "ship-verify-ignored-pr-body-after-check",
+		"gate": "ship",
+		"rule": "verify",
+		"tool": "ship_stage",
+		"input": {
+			"stage": "draft_pr",
+			"runs": [
+				{
+					"name": "edit",
+					"ok": true,
+					"path": "src/a.ts"
+				},
+				{
+					"name": "bash",
+					"ok": true,
+					"command": "bun run check"
+				},
+				{
+					"name": "edit",
+					"ok": true,
+					"path": "tmp/pr-body.md"
+				}
+			],
+			"gitignore": "tmp/\n"
+		},
+		"expected": "allow",
+		"why": "Git ignores the PR body, so the checked change is untouched.",
+		"source": "2026-12-23 session 01a29533-4028"
+	},
+	{
+		"id": "ship-verify-ignored-env-after-check",
+		"gate": "ship",
+		"rule": "verify",
+		"tool": "ship_stage",
+		"input": {
+			"stage": "draft_pr",
+			"runs": [
+				{ "name": "edit", "ok": true, "path": "src/a.ts" },
+				{ "name": "bash", "ok": true, "command": "bun run check" },
+				{ "name": "edit", "ok": true, "path": ".env" }
+			],
+			"gitignore": ".env\n"
+		},
+		"expected": "block",
+		"why": "Git ignores the file, but the checks may read it.",
+		"source": "twin of 2026-12-23 session 01a29533-4028"
+	},
+	{
+		"id": "ship-verify-tracked-doc-after-check",
+		"gate": "ship",
+		"rule": "verify",
+		"tool": "ship_stage",
+		"input": {
+			"stage": "draft_pr",
+			"runs": [
+				{
+					"name": "edit",
+					"ok": true,
+					"path": "src/a.ts"
+				},
+				{
+					"name": "bash",
+					"ok": true,
+					"command": "bun run check"
+				},
+				{
+					"name": "edit",
+					"ok": true,
+					"path": "docs/pr-body.md"
+				}
+			],
+			"gitignore": "tmp/\n"
+		},
+		"expected": "block",
+		"why": "The document is part of the change.",
+		"source": "twin of 2026-12-23 session 01a29533-4028"
+	},
+	{
+		"id": "ship-verify-check-status-kept-then-exit",
+		"gate": "ship",
+		"rule": "verify",
+		"tool": "ship_stage",
+		"input": {
+			"stage": "draft_pr",
+			"runs": [
+				{
+					"name": "edit",
+					"ok": true,
+					"path": "src/a.ts"
+				},
+				{
+					"name": "bash",
+					"ok": true,
+					"command": "cd /x && bun run check && bun run test > tmp/test-final.log 2>&1; s=$?; sed \"s/a/b/\" tmp/test-final.log | grep -E \"Tests|FAIL\"; exit $s"
+				}
+			]
+		},
+		"expected": "allow",
+		"why": "The line keeps the tests' exit code and ends with it.",
+		"source": "2026-12-23 session 01a29533-4028"
+	},
+	{
+		"id": "ship-verify-check-status-kept-then-echo",
+		"gate": "ship",
+		"rule": "verify",
+		"tool": "ship_stage",
+		"input": {
+			"stage": "draft_pr",
+			"runs": [
+				{
+					"name": "edit",
+					"ok": true,
+					"path": "src/a.ts"
+				},
+				{
+					"name": "bash",
+					"ok": true,
+					"command": "cd /x && bun run check && bun run test > tmp/test-final.log 2>&1; s=$?; sed \"s/a/b/\" tmp/test-final.log | grep -E \"Tests|FAIL\"; echo \"code $s\""
+				}
+			]
+		},
+		"expected": "block",
+		"why": "The line exits with echo's code, not the tests'.",
+		"source": "twin of 2026-12-23 session 01a29533-4028"
 	}
 ]

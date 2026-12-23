@@ -4,6 +4,7 @@ date: 2026-12-18
 decision-makers: Maxence Maisonnat
 governs:
   - templates/omp/agent/extensions/ship/checks.ts
+  - templates/omp/agent/extensions/ship/contract.ts
   - templates/omp/agent/extensions/land/judges.ts
 coexists:
   - 2026-11-23-ship-refuses-unverified-stages-and-a-bug-fix-without-its-test-first

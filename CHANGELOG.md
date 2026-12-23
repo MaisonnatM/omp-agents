@@ -12,6 +12,9 @@ The dashboard shows the same lines in Settings › What's new.
 - You can now comment on lines of a session's Diffs tab, or on text you select in a Markdown artifact. Your comments wait above the message box and leave with your next message.
 - Behind the scenes: agents are now told to save a file to the Artifacts tab directly, since one saved from inside a script never showed there.
 - Fixed: the ship workflow no longer refuses a fix whose test was saved first, on its own, when that test's file name does not look like a test.
+- Fixed: the ship workflow no longer asks for the same tests again after a step that changed no project file, such as reading the history, opening the draft pull request, or writing its description in a temporary folder.
+- Fixed: the ship workflow now accepts tests whose output is saved to a file first, when the command still ends with the tests' own result.
+- When a session's folder has been deleted, the ship workflow now says so and names the folder, instead of saying that a program is missing.
 - Fixed: on Windows, Update dashboard now works when the new version needs a newer Bun. It used to go back to the old version and ask you to run bun upgrade, which did not help.
 - What you mean by your own words in one project is now kept in that project's memory, so agents working in your other projects no longer read it. Words that hold everywhere stay in your global instructions, and the daily Learn my words routine sorts new ones the same way.
 - The starter kit's instructions no longer name particular projects, and tell agents to keep a rule about one project in that project.
@@ -166,34 +169,3 @@ The dashboard shows the same lines in Settings › What's new.
 - Behind the scenes: when a landing fails on an error thrown between tests, the report now names that error and its test file.
 - Behind the scenes: a check of the agents' instructions no longer fails when it runs after the ship tests, so landing a change stops failing for no reason.
 - Behind the scenes: the dashboard remembers which tool call an approval is for, even after a restart.
-
-## 2026-12-17
-- Behind the scenes: ship now reads each bot review comment's file and title, so a fix round can tell a repeated finding from a new one.
-- Behind the scenes: tested with omp 19.7.1.
-- Behind the scenes: ship no longer blocks reading the help of the command that opens a pull request, and counts Terraform validate and format checks as checks.
-- A merge that waits on GitHub's auto-merge now follows a push to its branch and merges the new head once its checks pass, instead of stopping; a stack's line then says it merged a newer head. A merge GitHub refuses because the branch is out of date now updates the branch and waits again, and stops only if that update fails.
-- The New session dialog now also says Already running when a running session in the same workspace was started with the same first line, or is titled with your prompt's first line.
-- Nightly memory dreaming now covers every repository you worked in since its last run, not only the dashboard's own, and on Mondays checks the memory of every repository you used in the last month.
-- Nightly memory dreaming now also proposes deleting memories a repository's own rules or docs already say, and proposes a change to those files when it would stop a mistake for good. A decision you state goes to a decision record, never to memory.
-- The Friday routine receipt gets its new instructions, unless you changed them yourself: one added before the Board left kept counting Board tasks that no longer exist.
-- The Daily harness loop now keeps a record of every harness failure it finds, the fix that landed for it, and whether the failure came back after that fix. Each run says how many fixed failures came back, compared with its previous run, so you can see whether its fixes hold.
-- Behind the scenes: the ship skill now tells agents to fix a bot comment found before a pull request goes live without logging it as review work, a step ship refused four times today.
-- You can now give the dashboard a custom theme: ask any session for the look you want, with its colors and an animated background, then pick it in Settings › Preferences › Custom theme.
-- A custom theme updates on screen a few seconds after the agent changes it, and Settings says what is wrong with one it cannot use.
-- Two ready-made themes, Aurora and Paper sun, come with the dashboard-theme skill as a start.
-- Each workspace with JavaScript packages now gets an Update dependencies routine, off at first: once on, every Monday and Thursday it updates the packages with the workspace's own package manager, lists what their release notes suggest, and ships the change the way that workspace ships its work. Turn it on in that workspace's Routines tab.
-- Each workspace that is a git repository now gets a Prune merged branches routine, turned on: on weekday mornings it deletes the local branches whose work is already on the main branch, landed, squash-merged or never pushed, and keeps a branch a worktree uses or one that changed in the last day.
-- A new Learn my words routine, off at first, reads what you typed in your sessions each evening and adds the words you use in your own way to the My words list every agent reads, so agents stop misreading them. Turn it on in the Routines tab.
-- Fixed: on a new install, agents can call the dashboard without ever printing its access token. The helper they were told to use was missing from the starter kit, and it now finds the dashboard on any port.
-- The Weekly harness review is now part of the Daily harness loop: on Mondays the loop also looks back over the whole week, says whether last week's fixes held, and saves past failures to replay against the week's main fix.
-- The Weekly harness review and the weekly retro leave your Routines tab, and the Daily harness loop gets its new instructions, unless you changed them yourself.
-- Behind the scenes: a test now checks that pstack's skills keep their settings as shipped and stay hidden, so the old script that rewrote those settings is no longer needed.
-- Fixed: routines in the dashboard's own folder no longer fail with "not trusted yet" after an update changes that folder's agent settings. Copies of that folder where branches and pull requests are checked out still ask before they run.
-- Fixed: a routine run that started just as the dashboard restarted no longer shows as failed. The next check picks it up again, keeps the session it already started, or starts one.
-- A new Cleanup routine runs every morning and is on from the start: it shrinks sessions idle for three days, removes worktrees nobody touched for three days, and clears caches that rebuild themselves. When it fails or leaves under 20 GB free, it starts a session that says why and lists what still takes room. Turn it off in the Routines tab.
-- Keep rebased now pushes a pull request only when it conflicts, or when GitHub refuses to merge it until it is up to date with its base. Before, an approved pull request that something else blocked was force-pushed each time main moved, which restarted CI and Bugbot every time.
-- Fixed: clicking a workspace in the sidebar folds and unfolds it again, its chevron sits back at the row's right edge, and its New session button shows on hover.
-- Before an agent adds screenshots to a pull request's description, it now removes the older screenshots of the same change, so no outdated one stays.
-- Fixed: the Pull requests page no longer warns about workspaces that are plain folders, such as /tmp or a folder of repositories; it warns only about git repositories with no GitHub origin.
-- A new button under each agent reply shows it in simple French, with its technical words said plainly; click it again to see the original.
-- A check that fails on three or more of a repository's pull requests now shows once on the Pull requests page, as likely broken on main, with a button that fixes it there; those pull requests wait on main instead of your move, and Fix CI on them leaves that check alone.

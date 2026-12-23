@@ -1,7 +1,7 @@
 import { appendFileSync, mkdirSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
-import { planBrief } from "./checks";
+import { planBrief } from "./contract";
 import { FAST_PATH, reviewsBefore, reviewsOf } from "./publish";
 import { LABEL, type LiveWork, nextAction, type PrStatus, REVIEW_STAGES, REVIEWS, type ShipState, STAGES, type Stage, type StageOutputs } from "./stages";
 

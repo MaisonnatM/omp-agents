@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { cooldownDirectory, GitHubAccess, quotaReset } from "./access";
 import { CommandError, type CommandOutput, type Gh, ghJson, ghPath, ghText, parsedAnswer } from "./command";
 
@@ -76,6 +77,10 @@ export class GhRunner {
 		try {
 			return await load();
 		} catch (error) {
+			// Starting any program in a directory that is gone fails with an ENOENT that names the program, not the directory.
+			if (error instanceof Error && /\bENOENT\b/.test(error.message) && !existsSync(cwd)) {
+				throw new CommandError(`This session's folder ${cwd} no longer exists, so gh cannot run in it. Move the session to a folder that exists, or create that one again, then retry.`, undefined);
+			}
 			if (!(error instanceof CommandError && /\bHTTP 401\b/.test(error.message))) throw error;
 			// A concurrent call may already have dropped the token this one ran with.
 			if (unset === this.#unset.length && !(await this.#dropRejectedToken(cwd))) throw error;

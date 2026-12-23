@@ -1,4 +1,5 @@
-import { PROOF_CONFIG, proofFilesOf, proofMixRefusal, shipContract } from "../ship/checks";
+import { PROOF_CONFIG, proofFilesOf, proofMixRefusal } from "../ship/checks";
+import { shipContract } from "../ship/contract";
 import { approvedTestCheck, parseBranchLog } from "../ship/test-first";
 
 /** An entry of the session's branch that may record a ship state. */

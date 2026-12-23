@@ -13,6 +13,15 @@ function sleepingGh(hang: boolean): Exec {
 	};
 }
 
+test("a session folder that is gone is named, while a missing gh keeps its own error", async () => {
+	const missing = async (): Promise<never> => {
+		throw new Error("ENOENT: no such file or directory, posix_spawn 'gh'");
+	};
+	const failure = (cwd: string) => new GhRunner(missing).text(["pr", "view", "12"], cwd).catch(e => e.message);
+	expect(await failure("/gone/worktree")).toContain("folder /gone/worktree no longer exists");
+	expect(await failure("/")).toBe("ENOENT: no such file or directory, posix_spawn 'gh'");
+});
+
 for (const hang of [false, true]) {
 	test(`a gh that outlives the timeout fails promptly with a timed-out message${hang ? " even when exec never reports" : ""}`, async () => {
 		const error = await new GhRunner(sleepingGh(hang), 500).text(["pr", "view", "12", "--json", "body"], "/").catch(e => e);
