@@ -102,7 +102,7 @@ export function ConversationHeader({ view, subject, onEnd, actions, titleAction 
 			alert={!ending && phase.phase === "ended" && !machine?.lastSeenAt}
 		>
 			{machine && <MachineChip machine={machine} />}
-			{subject.kind === "session" && <SessionLinks view={view} facts={shown} />}
+			{subject.kind === "session" && <SessionLinks view={view} sessionId={shown?.sessionId ?? null} facts={shown} />}
 			{isPrivate && (
 				<Tooltip content={PRIVATE_NOTE} side="bottom">
 					<span tabIndex={0} className="flex shrink-0 items-center rounded-full">

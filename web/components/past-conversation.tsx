@@ -52,7 +52,7 @@ export function PastConversation({ sessionId, session, fork, onFork, threads, re
 						status={pastStatus(session)}
 						alert={false}
 					>
-						<SessionLinks view={view} facts={session} />
+						<SessionLinks view={view} sessionId={sessionId} facts={session} />
 						{session && !foreign && (
 									<Tooltip content="Start omp on this session's file from this dashboard, as omp --resume does, and continue it here.">
 										<Button

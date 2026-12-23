@@ -19,7 +19,8 @@ import { type McpServerAdd, type McpServerInput, REMOTE_TRANSPORTS } from "../sh
 import { parseImages, parseModel, parseNewSessionRequest, parseSkill, parseThinking } from "../shared/sessions";
 import { parseContextAction, parseGoalChange } from "../shared/session-controls";
 import { MAX_PROMPT_DOCUMENT_BYTES, type PromptDocument } from "../shared/prompt-files";
-import type { DevServerRequest, ProcessStop } from "../shared/processes";
+import { isLoopbackUrl } from "../shared/desktop-bridge";
+import type { DevServerRequest, PlaygroundStart, ProcessStop } from "../shared/processes";
 import {
 	GITHUB_NAME,
 	MAX_COMMENT_BODY,
@@ -560,6 +561,11 @@ export function parseProcessStop(body: unknown): Parsed<ProcessStop> {
 /** The body of `PUT /api/session-processes/start-server`: a live session's instance id. */
 export function parseDevServerRequest(body: unknown): Parsed<DevServerRequest> {
 	return isObject(body) && isNonEmpty(body.instanceId) ? { ok: { instanceId: body.instanceId } } : null;
+}
+
+/** The body of `PUT /api/session-playground/start`: a session's id and an address on this computer. */
+export function parsePlaygroundStart(body: unknown): Parsed<PlaygroundStart> {
+	return isObject(body) && isNonEmpty(body.sessionId) && isNonEmpty(body.url) && isLoopbackUrl(body.url) ? { ok: { sessionId: body.sessionId, url: body.url } } : null;
 }
 
 /** The most pull requests one queued merge takes: a stack taller than this is merged in parts. */
