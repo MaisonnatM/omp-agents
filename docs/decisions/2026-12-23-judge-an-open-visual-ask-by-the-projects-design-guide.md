@@ -11,6 +11,8 @@ governs:
   - templates/omp/agent/scripts/design-guide.ts
   - templates/omp/agent/scripts/near-misses.ts
 supersedes: 2026-11-13-run-the-design-critic-once-the-direction-is-approved
+coexists:
+  - 2026-12-07-subagents-drop-the-main-sessions-tools-when-they-start
 ---
 
 # Judge an open visual ask by the project's design guide
