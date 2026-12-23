@@ -222,8 +222,8 @@ export function PlanCard({ plan, now }: { plan: PlanUsage; now: number }) {
 	);
 }
 
-/** A plan's tile: its logo beside a bar; hovering or clicking opens {@link PlanCard}, or for a plan known by name, a tooltip. */
-export function PlanTile({ plan, gauge }: { plan: PlanUsage; gauge: PlanGauge }) {
+/** A plan's tile: its logo, name, and figure over a bar, or when `compact` the logo and figure alone; hovering or clicking opens {@link PlanCard}, or for a plan known by name, a tooltip. */
+export function PlanTile({ plan, gauge, compact = false }: { plan: PlanUsage; gauge: PlanGauge; compact?: boolean }) {
 	const now = useMinute();
 	const tile = {
 		label: gauge.label,
@@ -231,14 +231,14 @@ export function PlanTile({ plan, gauge }: { plan: PlanUsage; gauge: PlanGauge })
 		tone: gauge.tone,
 		icon: <OrgIcon org={providerOrg(plan.provider)} className="size-3.5" fallback={<span className="text-3xs font-medium">{plan.name.slice(0, 2)}</span>} />,
 		value: gauge.value,
-		caption: gauge.caption,
+		caption: compact ? null : gauge.caption,
 	};
 	switch (gauge.detail.kind) {
 		case "card":
 			return (
 				<Popover openOnHover delay={0} closeDelay={120}>
 					<PopoverTrigger render={<GaugeTile as="button" {...tile} />} />
-					<PopoverContent side="right" align="end" aria-label={`${plan.name} usage`} className="w-96 max-w-[calc(100vw-2rem)] p-0">
+					<PopoverContent side={compact ? "top" : "right"} align={compact ? "start" : "end"} aria-label={`${plan.name} usage`} className="w-96 max-w-[calc(100vw-2rem)] p-0">
 						<PlanCard plan={plan} now={now} />
 					</PopoverContent>
 				</Popover>

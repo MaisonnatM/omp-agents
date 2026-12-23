@@ -1,7 +1,6 @@
 /** The sidebar's foot: how much is left on each provider's plan, and this computer's memory while it runs low. */
 import type { PlanUsage } from "../../src/shared/models";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { cn } from "@/lib/utils";
 import type { DashboardState } from "../dashboard-state";
 import { providerOrg } from "../labels";
 import { GaugeCell, GaugeTile } from "./gauge-tile";
@@ -28,11 +27,11 @@ function ProviderTile({ plans }: { plans: readonly PlanUsage[] }) {
 						tone={shown.tone}
 						icon={<OrgIcon org={providerOrg(provider)} className="size-3.5" fallback={<span className="text-3xs font-medium">{name.slice(0, 2)}</span>} />}
 						value={shown.value}
-						caption={name}
+						caption={null}
 					/>
 				}
 			/>
-			<PopoverContent side="right" align="end" aria-label={`${name} accounts`} className="w-80 max-w-[calc(100vw-2rem)] p-2">
+			<PopoverContent side="top" align="start" aria-label={`${name} accounts`} className="w-80 max-w-[calc(100vw-2rem)] p-2">
 				<ul aria-label={`${name} accounts`} className="flex flex-col gap-0.5 text-xs">
 					<PlanTiles plans={plans} />
 				</ul>
@@ -41,7 +40,7 @@ function ProviderTile({ plans }: { plans: readonly PlanUsage[] }) {
 	);
 }
 
-/** Two gauges a row, one per provider, so the roster keeps its height however many accounts there are; a provider's only account opens its card at once. */
+/** One line of logos and figures, one per provider, which scrolls sideways when the sidebar is too narrow, so the roster keeps its height; a provider's only account opens its card at once. */
 export function SidebarUsage({ usage }: { usage: DashboardState["usage"] }) {
 	const plans = usage?.error === null ? usage.plans : NO_PLANS;
 	const providers = [...Map.groupBy(plans, plan => plan.provider)];
@@ -53,10 +52,10 @@ export function SidebarUsage({ usage }: { usage: DashboardState["usage"] }) {
 				</div>
 			)}
 			{providers.length > 0 && (
-				<ul aria-label="Plan usage" className={cn("grid gap-x-1 gap-y-0.5", providers.length > 1 && "grid-cols-2")}>
+				<ul aria-label="Plan usage" className="flex gap-1 overflow-x-auto [scrollbar-width:none] *:shrink-0">
 					{providers.map(([provider, group]) => (
 						<GaugeCell key={provider}>
-							{group.length === 1 ? <PlanTile plan={group[0]} gauge={{ ...planGauge(group[0], undefined), caption: group[0].name }} /> : <ProviderTile plans={group} />}
+							{group.length === 1 ? <PlanTile plan={group[0]} gauge={planGauge(group[0], undefined)} compact /> : <ProviderTile plans={group} />}
 						</GaugeCell>
 					))}
 				</ul>
