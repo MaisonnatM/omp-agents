@@ -4,7 +4,8 @@
  * Only versions `patches/` holds patches for are installed. The version being installed is kept in a file until its
  * patches are in, so a server that starts after a run was cut short patches the package that run left unpatched.
  */
-import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { errorText } from "../json";
 import { patchesFor } from "../omp/patches";
@@ -91,32 +92,19 @@ async function step(argv: string[], opts: RunOptions): Promise<void> {
 	throw new Error(`\`${argv.join(" ")}\` exited ${code}${tail && `:\n${tail}`}`);
 }
 
-/** Puts the compiled omp saved at `kept` back at `bin` when `bun install -g` replaced it with the package's link. */
-function restoreBinary(bin: string, kept: string): void {
-	if (!existsSync(kept)) return;
-	let replaced: boolean;
-	try {
-		replaced = locateOmp().compiled === null;
-	} catch {
-		// `bin` is gone or leads nowhere.
-		replaced = true;
-	}
-	if (replaced) renameSync(kept, bin);
-	else rmSync(kept);
-}
-
-/** Installs into the Bun global directory `bin` belongs to, the one {@link locateOmp} reads, whatever this server's Bun is set to. */
-async function installPackage(version: string): Promise<void> {
-	const bin = Bun.which("omp");
+/**
+ * Installs into the Bun global directory `bin`, PATH's compiled omp, belongs to, the one {@link locateOmp} reads, whatever this server's Bun is set to.
+ * Bun links the package's `omp` in a scratch directory: it exits 1 rather than link over a file it did not link, such as the compiled omp.
+ */
+export async function installPackage(version: string, bin = Bun.which("omp")): Promise<void> {
 	if (!bin) throw new Error("`omp` is not on PATH");
 	const global = join(dirname(dirname(bin)), "install", "global");
-	const kept = `${bin}.omp-agents-kept`;
-	copyFileSync(bin, kept);
+	const links = mkdtempSync(join(tmpdir(), "omp-package-bin-"));
 	try {
 		// Not stopped with the server: an install cut short could leave no omp package at all.
-		await step([process.execPath, "install", "-g", `${PACKAGE_NAME}@${version}`], { cwd: HOME, timeoutMs: DOWNLOAD_TIMEOUT_MS, env: { BUN_INSTALL_GLOBAL_DIR: global, BUN_INSTALL_BIN: dirname(bin) } });
+		await step([process.execPath, "install", "-g", `${PACKAGE_NAME}@${version}`], { cwd: HOME, timeoutMs: DOWNLOAD_TIMEOUT_MS, env: { BUN_INSTALL_GLOBAL_DIR: global, BUN_INSTALL_BIN: links } });
 	} finally {
-		restoreBinary(bin, kept);
+		rmSync(links, { recursive: true, force: true });
 	}
 	const installed = readManifest(join(global, "node_modules", PACKAGE_NAME, "package.json")).version;
 	if (installed !== version) throw new Error(`bun install left the omp package at ${String(installed)}, not ${version}`);
@@ -124,9 +112,6 @@ async function installPackage(version: string): Promise<void> {
 
 /** Patches the installed package from a clone of omp's sources made for this run and removed after it. */
 async function patchPackage(version: string, signal: AbortSignal): Promise<void> {
-	const bin = Bun.which("omp");
-	// A server that stopped during the install left the compiled omp aside.
-	if (bin) restoreBinary(bin, `${bin}.omp-agents-kept`);
 	const checkout = join(WORK_DIR, "source");
 	await removeTree(checkout);
 	try {
@@ -139,4 +124,4 @@ async function patchPackage(version: string, signal: AbortSignal): Promise<void>
 
 /** The {@link OmpPackage} of the omp on PATH; `stopping` aborts as the server stops. */
 export const ompPackage = (holdsUnattended: () => string | null, stopping: AbortSignal): OmpPackage =>
-	new OmpPackage({ locate: locateOmp, patchesFor, install: installPackage, patch: version => patchPackage(version, stopping), holdsUnattended, pendingFile: join(WORK_DIR, "pending") });
+	new OmpPackage({ locate: locateOmp, patchesFor, install: version => installPackage(version), patch: version => patchPackage(version, stopping), holdsUnattended, pendingFile: join(WORK_DIR, "pending") });
