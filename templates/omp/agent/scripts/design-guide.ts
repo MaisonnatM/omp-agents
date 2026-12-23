@@ -4,7 +4,7 @@
 
 import { spawnSync } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { basename, dirname, extname, join, resolve } from "node:path";
+import { basename, dirname, extname, join, resolve, sep } from "node:path";
 import { parseArgs } from "node:util";
 
 const USAGE = `Usage: bun design-guide.ts show [--project <path>]
@@ -53,7 +53,7 @@ const examples = join(dir, "examples.md");
 if (command === "show") {
 	if (!existsSync(guide)) fail(`No design guide at ${guide}. Write one with the user before you judge or design by it.`);
 	console.log(`# ${guide}\n\n${readFileSync(guide, "utf8").trim()}`);
-	if (existsSync(examples)) console.log(`\n${readFileSync(examples, "utf8").trim().replaceAll("](examples/", `](${dir}/examples/`)}`);
+	if (existsSync(examples)) console.log(`\n${readFileSync(examples, "utf8").trim().replaceAll("](examples/", `](${dir.replaceAll(sep, "/")}/examples/`)}`);
 } else {
 	const { verdict, image, surface, quote, lesson } = values;
 	if (!verdict || !image || !surface || !quote || !lesson) fail(USAGE);

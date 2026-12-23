@@ -1,5 +1,5 @@
 import { afterAll, afterEach, describe, expect, test } from "bun:test";
-import { existsSync, linkSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, linkSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { git } from "../git";
@@ -131,6 +131,24 @@ describe("UpdateJournal.recover", () => {
 		expect(await journal.recover(null)).toEqual({ kind: "reverted", move, blocked: true });
 		expect(bun.runs()).toEqual(["install --frozen-lockfile"]);
 		expect(journal.blocking(move.to)).toMatchObject({ failed: silent });
+	});
+
+	// Only Windows refuses to run a program whose file the install moved away.
+	test.skipIf(process.platform !== "win32")("an install that replaces the Bun it was started with finishes, and leaves no copy of that Bun", async () => {
+		const { dir, move } = await moved(true);
+		const own = join(dir, "node_modules", "bun", "bin", "bun.exe");
+		mkdirSync(join(own, ".."), { recursive: true });
+		copyFileSync(process.execPath, own);
+		// As installing another version of the `bun` package does: its directory moves away, then an install script runs.
+		writeFileSync(join(dir, "replace.ts"), 'require("node:fs").renameSync("node_modules/bun", "replaced");');
+		writeFileSync(join(dir, "script.ts"), 'require("node:fs").writeFileSync("installed", "");');
+		writeFileSync(join(dir, "package.json"), JSON.stringify({ name: "checkout", scripts: { preinstall: "bun replace.ts", postinstall: "bun script.ts" } }));
+		const journal = await journalIn(dir, own);
+		journal.begin(move);
+		expect(await journal.recover(null)).toEqual({ kind: "reverted", move, blocked: false });
+		expect(existsSync(join(dir, "replaced"))).toBe(true);
+		expect(existsSync(join(dir, "installed"))).toBe(true);
+		expect(readdirSync(join(dir, ".git", "omp-agents"))).toEqual([]);
 	});
 
 	test("a file changed since the move keeps the checkout where it is until the change is gone", async () => {

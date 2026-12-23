@@ -137,15 +137,6 @@ function withMore(err: unknown, more: string): unknown {
 	return err;
 }
 
-/** Installs the packages `bun.lock` names, as `bun install --frozen-lockfile` does. */
-async function bunInstall(dir: string): Promise<void> {
-	try {
-		await runChecked([process.execPath, "install", "--frozen-lockfile"], { cwd: dir, timeoutMs: INSTALL_TIMEOUT_MS });
-	} catch (err) {
-		throw new Error(`bun install --frozen-lockfile failed, so omp-agents did not restart: ${err instanceof Error ? err.message : String(err)}`);
-	}
-}
-
 /**
  * Runs the updated checkout's starter kit installer with `--files`, which replaces only the kit files you never edited
  * and needs a recorded install. A failure is logged and does not stop the server.
@@ -161,7 +152,7 @@ async function installKitFiles(dir: string): Promise<void> {
 
 /** What an update runs in the moved checkout. */
 export interface UpdateSteps {
-	/** Installs the packages before the restart, only when `bun.lock` changed. */
+	/** Installs the packages before the restart, only when `bun.lock` changed; {@link UpdateJournal.install} when left out. */
 	install?: (dir: string) => Promise<void>;
 	/** Brings the starter kit's files up to date at the update's first start. */
 	installKit?: (dir: string) => Promise<void>;
@@ -222,7 +213,7 @@ async function readChangelog({ dir, branch, commit }: RunningBuild): Promise<Cha
 export class SelfUpdate {
 	readonly #checkout: Checkout;
 	readonly #restart: () => void;
-	readonly #install: (dir: string) => Promise<void>;
+	readonly #install: UpdateSteps["install"];
 	readonly #installKit: (dir: string) => Promise<void>;
 	/** The fetches, the counts, and the update, one at a time, so a check never fetches under a fast-forward. */
 	readonly #lane = new SerialLane();
@@ -230,7 +221,7 @@ export class SelfUpdate {
 	#restarting: DashboardUpdateOutcome | null = null;
 
 	/** `restart` stops the server and runs it again on the checkout as it now is. */
-	constructor(checkout: Checkout, restart: () => void, { install = bunInstall, installKit = installKitFiles }: UpdateSteps = {}) {
+	constructor(checkout: Checkout, restart: () => void, { install, installKit = installKitFiles }: UpdateSteps = {}) {
 		this.#checkout = checkout;
 		this.#restart = restart;
 		this.#install = install;
@@ -322,7 +313,7 @@ export class SelfUpdate {
 			journal.begin(move);
 			try {
 				await moveTo(build, to);
-				if (lockChanged) await this.#install(build.dir);
+				if (lockChanged) await (this.#install?.(build.dir) ?? journal.install());
 			} catch (err) {
 				const recovery = await journal.recover(null);
 				throw recovery.kind === "stuck" ? withMore(err, `omp-agents could not go back to ${shortCommit(build.commit)} either: ${recovery.reason}`) : err;

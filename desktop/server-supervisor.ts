@@ -4,6 +4,8 @@
  * window: it tells the listener {@link ServerSupervisor.start} was given. Free of Electron, so a test runs it under Bun.
  */
 import { type ChildProcess, spawn } from "node:child_process";
+import { statSync } from "node:fs";
+import { join } from "node:path";
 import { createInterface, type Interface } from "node:readline";
 import type { Readable } from "node:stream";
 import { errorText } from "../src/json";
@@ -72,6 +74,19 @@ function stopChild(child: ChildProcess): void {
 	const kill = setTimeout(() => child.kill("SIGKILL"), STOP_TIMEOUT_MS);
 	kill.unref();
 	child.once("exit", () => clearTimeout(kill));
+}
+
+/** More than the few hundred bytes of the text file that the `bun` package holds as `bun.exe` until its install script ran. */
+const MIN_BUN_BYTES = 1_000_000;
+
+/**
+ * The Bun that runs the server of the checkout in `dir`. On Windows it is the one among the checkout's packages, which an
+ * update brings to the version its build needs: there the PATH's `bun` may be the copy of itself that an older Bun put
+ * on the PATH when it ran the desktop app, which no update replaces.
+ */
+export function checkoutBun(dir: string): string {
+	const own = join(dir, "node_modules", "bun", "bin", "bun.exe");
+	return process.platform === "win32" && (statSync(own, { throwIfNoEntry: false })?.size ?? 0) > MIN_BUN_BYTES ? own : "bun";
 }
 
 export class ServerSupervisor {
