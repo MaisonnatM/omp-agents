@@ -38,6 +38,15 @@ export interface RunResult {
 	code: number;
 }
 
+/** A command that a signal stopped before it finished, such as under memory pressure or at its time limit, so its failure says nothing about its work. */
+export class KilledError extends Error {}
+
+/** The exit codes of a command stopped by SIGINT, SIGKILL, or SIGTERM: 128 plus the signal, from Bun and from a wrapper script alike. */
+const KILLED_CODES = [130, 137, 143];
+
+/** The error for a command that exited with the non-zero `code`: a {@link KilledError} when a signal stopped it. */
+export const exitError = (code: number, message: string): Error => (KILLED_CODES.includes(code) ? new KilledError(message) : new Error(message));
+
 /** Runs `argv` (no shell) and settles when it exits, whatever its exit code. Rejects only when it cannot spawn. */
 export async function run(argv: string[], opts: RunOptions = {}): Promise<RunResult> {
 	opts.signal?.throwIfAborted();
@@ -134,10 +143,10 @@ export async function runShell(command: string, cwd: string, opts: ShellOptions)
 	}
 }
 
-/** @throws Error with the last non-empty stderr line, else `<argv[0]> exited <code>`, when the command exits non-zero. */
+/** @throws Error with the last non-empty stderr line, else `<argv[0]> exited <code>`, when the command exits non-zero; a {@link KilledError} when a signal stopped it. */
 export async function runChecked(argv: string[], opts?: RunOptions): Promise<string> {
 	const { stdout, stderr, code } = await run(argv, opts);
-	if (code !== 0) throw new Error(stderr.split("\n").findLast(line => line.trim())?.trim() || `${argv[0]} exited ${code}`);
+	if (code !== 0) throw exitError(code, stderr.split("\n").findLast(line => line.trim())?.trim() || `${argv[0]} exited ${code}`);
 	return stdout;
 }
 
@@ -160,12 +169,14 @@ export async function removeTree(path: string): Promise<void> {
 
 /**
  * Runs `argv` and parses stdout as JSON.
- * @throws CommandError when the command exits non-zero, even beside parseable stdout, so a caller never mistakes a failed read's partial output for an answer; its `answer` is that stdout parsed, when it parses. Error as {@link runChecked} does when a successful command's stdout does not parse.
+ * @throws CommandError when the command exits non-zero, even beside parseable stdout, so a caller never mistakes a failed read's partial output for an answer; its `answer` is that stdout parsed, when it parses. KilledError when a signal stopped it. Error as {@link runChecked} does when a successful command's stdout does not parse.
  */
 export async function runJson(argv: string[], opts?: RunOptions): Promise<unknown> {
 	const { stdout, stderr, code } = await run(argv, opts);
 	const failure = stderr.split("\n").findLast(line => line.trim())?.trim() || `${argv[0]} exited ${code}`;
-	if (code !== 0) throw new CommandError(failure, parsedAnswer(stdout));
+	const error = code === 0 ? null : exitError(code, failure);
+	if (error instanceof KilledError) throw error;
+	if (error) throw new CommandError(failure, parsedAnswer(stdout));
 	try {
 		return JSON.parse(stdout);
 	} catch {

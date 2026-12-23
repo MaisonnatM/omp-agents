@@ -2,6 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { KilledError } from "../proc";
 import type { PullRequestList, PullRequestRebase, PullRequestSummary, RebasedPullRequest } from "../shared/github";
 import { KeepRebased } from "./keep-rebased";
 
@@ -135,6 +136,62 @@ describe("KeepRebased repairs", () => {
 		fails = false;
 		await pass(keep);
 		await pass(keep);
+		expect(tried).toEqual([7, 7]);
+	});
+});
+
+describe("KeepRebased when a command is killed", () => {
+	const killed = (): Promise<never> => Promise.reject(new KilledError("gh exited 143"));
+	const rebased = async (): Promise<RebasedPullRequest> => ({ branch: "branch-7", onto: "main", kind: "rebased" });
+
+	test("the next read tries again, while a push refusal stays stopped", async () => {
+		for (const [error, tries, stops] of [[new KilledError("gh exited 143"), 2, 0], [new Error("push refused"), 1, 1]] as const) {
+			let tried = 0;
+			const keep = keepRebased(tempFile(), () => (++tried === 1 ? Promise.reject(error) : rebased()), []);
+			await quietly(() => pass(keep));
+			expect(keep.stops).toHaveLength(stops);
+			await pass(keep);
+			await pass(keep);
+			expect(tried).toBe(tries);
+		}
+	});
+
+	test("the third kill in a row on the same commits stops it, and new commits start the count again", async () => {
+		let tried = 0;
+		const keep = keepRebased(tempFile(), () => (tried++, killed()), []);
+		await quietly(async () => {
+			await pass(keep);
+			await pass(keep);
+			expect(keep.stops).toEqual([]);
+			await pass(keep, list(pr({ baseOid: "main-2" })));
+			await pass(keep, list(pr({ baseOid: "main-2" })));
+			expect(keep.stops).toEqual([]);
+			await pass(keep, list(pr({ baseOid: "main-2" })));
+			await pass(keep, list(pr({ baseOid: "main-2" })));
+		});
+		expect(tried).toBe(5);
+		expect(keep.stops.map(stop => stop.why)).toEqual(["gh exited 143"]);
+	});
+
+	test("a pull request stacked on it waits for the next read", async () => {
+		const tried: number[] = [];
+		const keep = new KeepRebased({
+			path: tempFile(),
+			rebase: ({ number }) => (tried.push(number), tried.length === 1 ? killed() : rebased()),
+			queued: () => false,
+			active: () => true,
+			holdsUnattended: () => null,
+			resolveConflicts: async () => {},
+			now: () => 1,
+			onChange: () => {},
+		});
+		keep.apply({ repo: "acme/webapp", mode: "every" });
+		const above = pr({ number: 8, head: "branch-8", headOid: "head-8", base: "branch-7", stackedOn: "branch-7", baseOid: "head-7" });
+		const stack: PullRequestList = { repos: [{ owner: "Acme", repo: "webapp", cwds: ["/code/webapp"], pullRequests: [pr(), above] }], unmatched: [] };
+		await quietly(() => pass(keep, stack));
+		expect(tried).toEqual([7]);
+		expect(keep.stops).toEqual([]);
+		await pass(keep, stack);
 		expect(tried).toEqual([7, 7]);
 	});
 });
