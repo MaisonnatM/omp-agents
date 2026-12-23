@@ -1,7 +1,7 @@
 ---
 name: poteto-worker
 description: Cheaper editing worker for a planned change. Use it when the parent already made the design decisions and the task names every file to change, the change in each, and the check that proves it done, so the work is typing, not judgment. Keep planning, design calls, debugging with an open cause, reviews, and panel slots on `poteto-agent`.
-model: anthropic/claude-sonnet-5-5:medium
+model: anthropic/claude-sonnet-5-6:medium
 ---
 
 # Poteto worker

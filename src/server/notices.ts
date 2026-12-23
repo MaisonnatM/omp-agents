@@ -24,6 +24,8 @@ export interface NoticeSources {
 	updateOmp(latest: string): Promise<string>;
 	modelUpdates(): Promise<ModelUpdate[]>;
 	upgradeModel(update: ModelUpdate): Promise<void>;
+	/** The older models that agents, or the models a `task` call may pick, name. */
+	agentModelUpdates(): Promise<ModelUpdate[]>;
 	/**
 	 * How many commits origin's branch holds past the commit the omp-agents server runs, after fetching it, or the update that
 	 * did not start while origin still holds its commit; `null` for no commits, or when it cannot update itself.
@@ -55,7 +57,7 @@ export interface NoticeSources {
 }
 
 /** The kinds the update check looks for. */
-export const UPDATE_KINDS = ["omp", "model"] as const satisfies readonly NoticeKind[];
+export const UPDATE_KINDS = ["omp", "model", "agent-model"] as const satisfies readonly NoticeKind[];
 /** The kinds the dashboard check looks for, which fetches omp-agents' own branch. */
 export const DASHBOARD_KINDS = ["dashboard"] as const satisfies readonly NoticeKind[];
 /** The kinds the activity check looks for. */
@@ -117,6 +119,7 @@ const AVAILABLE: NoticeStatus = { state: "available" };
 const LOOKED_FOR: Record<NoticeKind, string> = {
 	omp: "a newer omp",
 	model: "newer models",
+	"agent-model": "newer models for agents",
 	dashboard: "omp-agents updates",
 	"dashboard-failed": "omp-agents updates",
 	"pull-request": "your pull requests' moves",
@@ -335,7 +338,9 @@ export class Notices {
 			case "omp":
 				return all(await this.#ompNotices(), false);
 			case "model":
-				return all(await this.#modelNotices(), false);
+				return all(await this.#modelNotices("model", this.#sources.modelUpdates()), false);
+			case "agent-model":
+				return all(await this.#modelNotices("agent-model", this.#sources.agentModelUpdates()), false);
 			// One check finds both: the commits past the running build, or the update that did not start.
 			case "dashboard":
 			case "dashboard-failed":
@@ -447,9 +452,9 @@ export class Notices {
 		return latest !== null && Bun.semver.order(latest, current) > 0 ? [{ id: `omp:${latest}`, at: this.#sources.now(), kind: "omp", current, latest }] : [];
 	}
 
-	async #modelNotices(): Promise<Unscoped[]> {
+	async #modelNotices(kind: "model" | "agent-model", updates: Promise<ModelUpdate[]>): Promise<Unscoped[]> {
 		const at = this.#sources.now();
-		return (await this.#sources.modelUpdates()).map(update => ({ id: `model:${update.provider}/${update.from.id}>${update.to.id}`, at, kind: "model", ...update }));
+		return (await updates).map(update => ({ id: `${kind}:${update.provider}/${update.from.id}>${update.to.id}`, at, kind, ...update }));
 	}
 
 	/**

@@ -223,6 +223,17 @@ export function presentNotice(notice: Notice, now: number): NoticePresentation {
 				// It comes from the server's own rebase, which you may not watch.
 				toast: { kind: "news", duration: Infinity },
 			};
+		case "agent-model":
+			return {
+				...NEWS,
+				source: "updates",
+				headline: `Subagents can move to ${notice.to.name}`,
+				preview: `${usesClause(notice.uses)} ${notice.from.name}. Change it in Settings › Agents, the agent's file, or config.yml.`,
+				link: { href: hashForSettings("agents"), external: false },
+				face: { kind: "update" },
+				// It comes from a check every six hours, which you may not watch.
+				toast: { kind: "news", duration: Infinity },
+			};
 		case "dashboard-failed":
 			// No Update: origin still holds the commit that did not start, which it would only refuse.
 			return {

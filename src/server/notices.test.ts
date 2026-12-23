@@ -65,6 +65,7 @@ interface State {
 	latest: string | null;
 	installed: string;
 	models: ModelUpdate[];
+	agentModels?: ModelUpdate[];
 	fail?: string;
 	pullRequests?: PullRequestSummary[];
 	/** The answer GitHub gave for the repository instead of its pull requests. */
@@ -112,6 +113,7 @@ function sources(state: State): NoticeSources {
 		upgradeModel: async update => {
 			state.models = state.models.filter(model => model !== update);
 		},
+		agentModelUpdates: async () => state.agentModels ?? [],
 		dashboardNews: async () => {
 			state.dashboardFetches = (state.dashboardFetches ?? 0) + 1;
 			if (!state.dashboardCommits) return null;
@@ -182,6 +184,21 @@ describe("Notices", () => {
 		const second = new Notices(path, sources(state), () => {});
 		await second.check(UPDATE_KINDS);
 		expect(second.list.map(({ id, read }) => [id, read])).toEqual([["omp:18.8.4", true], [OPUS_ID, false]]);
+	});
+
+	test("an agent's older model is a notice apart from the routing's, with no update to run, that goes once the agent moves", async () => {
+		const state: State = { latest: null, installed: "18.8.0", models: [opus], agentModels: [{ ...opus, uses: ["council"] }] };
+		const notices = new Notices(noticesPath(), sources(state), () => {});
+		await notices.check(UPDATE_KINDS);
+		const id = `agent-${OPUS_ID}`;
+		await notices.apply([id], "update");
+		expect(notices.list.map(notice => [notice.id, statusOf(notice)])).toEqual([
+			[OPUS_ID, "available"],
+			[id, null],
+		]);
+		state.agentModels = [];
+		await notices.check(UPDATE_KINDS);
+		expect(notices.list.map(notice => notice.id)).toEqual([OPUS_ID]);
 	});
 
 	test("an update shows its outcome after the check no longer finds it, and a failed one can run again", async () => {

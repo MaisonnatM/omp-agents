@@ -19,12 +19,13 @@ import {
 	resolveSelector,
 	retryChoices,
 	routedSelectors,
+	setting,
 	userRoutingOf,
 	writeRouting,
 	writeUserRouting,
 } from "./omp/config";
 import { discoverOmpFiles, type FoundFile } from "./omp/discovery";
-import { findModelUpdates, upgradeEdits } from "./omp/model-updates";
+import { ALLOWED_MODELS_USE, findAgentModelUpdates, findModelUpdates, upgradeEdits } from "./omp/model-updates";
 import { extraUsageChange, extraUsageOn, parkFallbacks, parkedFallbacks } from "./extra-usage";
 import { ModelProfilesFile } from "./model-profiles-file";
 import { connectedProviders, listModels } from "./omp/models";
@@ -361,6 +362,13 @@ export function saveAgentSetting(cwd: string | null, raw: unknown): Promise<OmpS
 export async function modelUpdates(): Promise<ModelUpdate[]> {
 	const [catalog, connected, config] = await Promise.all([listModels(), connectedProviders(), loadOmpConfig(HOME)]);
 	return findModelUpdates(catalog, config, connected);
+}
+
+/** Each model the user's agents or `task.perCallModelAllow` name that has a newer version, as {@link findAgentModelUpdates} finds them. */
+export async function agentModelUpdates(): Promise<ModelUpdate[]> {
+	const settings = await loadSessionSettings("/");
+	const [catalog, connected, { agents }] = await Promise.all([listModels(), connectedProviders(), readAgentCatalog(null, settings)]);
+	return findAgentModelUpdates(catalog, agents, setting(ALLOWED_MODELS_USE).get(settings) as string[], connected);
 }
 
 /** Names `update.to` in the user's `config.yml` wherever it names `update.from`, each role and fallback keeping its level. */

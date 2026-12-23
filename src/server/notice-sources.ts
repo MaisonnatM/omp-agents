@@ -1,6 +1,6 @@
 /** What the bell's checks read, from omp, the dashboard's checkout, GitHub, Slack, and the dashboard's own parts. */
 import { integrationFetch, integrationSignedIn } from "../integrations";
-import { modelUpdates, upgradeModel } from "../settings";
+import { agentModelUpdates, modelUpdates, upgradeModel } from "../settings";
 import { installedOmp, latestOmp, updateOmp } from "../omp/release";
 import { readCreditRuns } from "../omp/stats";
 import { displayPath } from "../paths";
@@ -53,6 +53,7 @@ export function noticeSources(deps: NoticeSourcesDeps): NoticeSources {
 		updateOmp,
 		modelUpdates,
 		upgradeModel,
+		agentModelUpdates,
 		dashboardNews: () => selfUpdate.news(),
 		updateDashboard: () => selfUpdate.update(),
 		pullRequests: async () => {

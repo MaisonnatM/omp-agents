@@ -1,7 +1,7 @@
 ---
 name: poteto-agent-codex
 description: The second model family for a `/poteto-mode` run, on OpenAI Codex. Use it for pstack panel entries (arena and architect runners, interrogate reviewers, the arena cross-judge) and for second opinions, so they get a different model from `poteto-agent`.
-model: openai-codex/gpt-6.1-sol:xhigh
+model: openai-codex/gpt-6.2-sol:xhigh
 ---
 
 # Poteto subagent, Codex family
