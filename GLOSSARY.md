@@ -189,6 +189,10 @@ A standalone HTML page, Markdown document, or SVG image an agent made in a sessi
 It is not omp's artifacts directory, where omp keeps a session's tool output and subagent files.
 _Avoid_: Canvas (the Browser's board of frames), document, attachment
 
+**Pinned comment**:
+A note the user attaches to lines of a session's diff or to a passage of a Markdown artifact, which waits above the composer and leaves with the next message.
+_Avoid_: Annotation, review comment (a pull request's)
+
 **Canvas**:
 The Browser's board of frames, each the session's app live at a screen size, where the user selects an element, changes its styles and text, and sends the changes to the session with **Apply**.
 _Avoid_: Playground, design mode, editor

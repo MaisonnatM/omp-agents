@@ -425,6 +425,11 @@
   color: var(--color-zinc-950);
 }
 
+/* The passages with a pinned comment, which `web/components/commentable-document.tsx` registers. */
+::highlight(pinned-comments) {
+  background-color: var(--color-warning-surface);
+}
+
 /* A panel inset on the window's sidebar color: the page and the docked details sidebar. */
 @utility inset-panel {
   @apply overflow-hidden rounded-panel border border-border shadow-raised;
