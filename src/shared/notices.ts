@@ -176,6 +176,6 @@ export type Notice = { id: string; at: number; seen: boolean; read: boolean } & 
 	| ProjectDoneSubject
 );
 
-/** `update` installs the release, rewrites the routing, or pulls omp-agents and restarts it; `seen` stops its toast; `read` takes it out of the unread count; `clear` hides it until its state changes. */
-export const NOTICE_OPS = ["update", "seen", "read", "clear"] as const;
+/** `update` installs the release, rewrites the routing, or pulls omp-agents and restarts it; `seen` stops its toast; `read` takes it out of the unread count; `clear` hides it until its state changes; `restore` lists a cleared one again. */
+export const NOTICE_OPS = ["update", "seen", "read", "clear", "restore"] as const;
 export type NoticeOp = (typeof NOTICE_OPS)[number];

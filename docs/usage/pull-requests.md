@@ -115,12 +115,12 @@
   A session's **PRs** sidebar shows the session's first pull request, and its **Summary** and stack menu show another there in its place, without changing the page.
   While the Pull requests page shows a PR, Cmd+Shift+K copies its `#N` and Cmd+Shift+, copies its GitHub link.
 - **Rebase N behind** at the top of the Pull requests page shows while N of your pull requests can rebase on their base, counting the ones stacked on them.
-  The first click arms **Confirm rebase of N?**, and a second click within three seconds rebases them one at a time, as **Rebase on main** does, the bottom of each stack first.
+  One click rebases them one at a time, as **Rebase on main** does, the bottom of each stack first.
   A pull request stacked on one whose rebase stopped at a conflict or failed is skipped, even when a **Rebase on main** click queued that one before.
   One toast with a spinner and a running clock counts the run, such as `Rebasing 2 of 5 pull requests`, and names the branch rebasing now with its step, such as `me/fix: Pushing through the pre-push checks`; when the last one ends, it sums up the run, such as `Rebased 3 of 5 pull requests`, with how many already had their base, stopped at a conflict, failed, or were skipped.
   A conflict or a failure also toasts on its own as it happens.
   The button reads **Rebasing…** beside a spinner and waits while any rebase is queued or running.
-  The command palette's **Rebase pull requests behind** and **Merge ready pull requests** arm these buttons as a first click does, and Enter confirms.
+  The command palette's **Rebase pull requests behind** starts the run too, while **Merge ready pull requests** arms its button as a first click does, and Enter confirms.
 - **Merge N ready** beside it shows while N of your pull requests can be queued to merge: those a **Merge** badge or a **CI running** one would merge, that is open, approved or needing no review, checks passed, absent, or still running, no merge conflicts, no review thread waiting for a resolution, and no queued merge.
   A pull request stacked on another joins its merge only when that one qualifies too, so a stack merges as one queued merge, the bottom first; a stacked pull request whose parent does not qualify is left out, since merging it alone would land it in its parent's branch, and so is a second one stacked on the same parent.
   The first click arms **Confirm merge of N?**, and a second click within three seconds queues one merge per pull request or stack, with the method a pull request's merge button starts on in its repository: Settings' **Default merge method**, or your last merge's method under **Last selected**, when the repository allows it, else the first method it allows.
