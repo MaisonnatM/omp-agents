@@ -580,7 +580,7 @@ export function parseThinking(value: unknown): Parsed<string | null> {
 }
 
 /** `{ ok: null }` for no pinned skill; only one token passes, as `/skill:<name>` takes a name. */
-export function parseSkill(value: unknown): Parsed<string | null> {
+function parseSkill(value: unknown): Parsed<string | null> {
 	if (value === null || value === undefined) return { ok: null };
 	return typeof value === "string" && /^\S+$/.test(value) ? { ok: value } : null;
 }

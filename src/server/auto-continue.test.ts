@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, jest, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -7,6 +7,7 @@ import type { PlanUsage, PlanWindow } from "../shared/models";
 import type { ScheduledTarget } from "../shared/scheduled";
 import { AutoContinue, continueWhen, occupiedBy, UNKNOWN_RESET_WAIT_MS } from "./auto-continue";
 import { ScheduledFile } from "./scheduled-file";
+import { ScheduledRunner } from "./scheduled-runner";
 
 const dirs: string[] = [];
 afterEach(() => {
@@ -14,6 +15,7 @@ afterEach(() => {
 });
 
 const NOW = Date.parse("2026-10-19T12:00:00Z");
+const SECOND = 1000;
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 
@@ -57,7 +59,15 @@ describe("continueWhen", () => {
 function harness(dir = mkdtempSync(join(tmpdir(), "omp-agents-continue-"))) {
 	dirs.push(dir);
 	const file = new ScheduledFile(join(dir, "scheduled.json"));
-	const fake = { changes: 0, plans: [] as PlanUsage[], usageError: null as string | null, gate: null as Promise<void> | null };
+	const fake = { changes: 0, plans: [] as PlanUsage[], usageError: null as string | null, gate: null as Promise<void> | null, now: NOW, holds: null as string | null, sent: [] as string[], sending: Promise.resolve() };
+	const runner = new ScheduledRunner({
+		file,
+		start: () => Promise.reject(new Error("A continue starts no session.")),
+		reach: async sessionId => ({ prompt: async (_agentId, text) => void fake.sent.push(`${sessionId}: ${text}`) }),
+		now: () => fake.now,
+		onChange: () => {},
+		holdsUnattended: () => fake.holds,
+	});
 	const auto = new AutoContinue({
 		file,
 		async plans() {
@@ -65,7 +75,8 @@ function harness(dir = mkdtempSync(join(tmpdir(), "omp-agents-continue-"))) {
 			if (fake.usageError !== null) throw new Error(fake.usageError);
 			return fake.plans;
 		},
-		now: () => NOW,
+		now: () => fake.now,
+		sendDue: (id, at) => (fake.sending = runner.sendDue(id, at)),
 		onChange: () => void fake.changes++,
 	});
 	/** Usage reads wait until the returned function answers them. */
@@ -75,7 +86,7 @@ function harness(dir = mkdtempSync(join(tmpdir(), "omp-agents-continue-"))) {
 		return resolve;
 	};
 	const pending = () => file.value.map(send => [send.target, send.at, send.reset, send.state.phase]);
-	return { dir, file, fake, auto, holdUsage, pending };
+	return { dir, file, fake, auto, runner, holdUsage, pending };
 }
 
 const anthropic = (retryAfterMs: number | null) => limit("anthropic", retryAfterMs);
@@ -186,18 +197,18 @@ describe("AutoContinue", () => {
 	});
 
 	const dropped: TurnFailure = { kind: "transient", provider: "openai-codex" };
-	/** Ends a turn of `s1` on `failure`; the minutes until the continue it then waits on, or `false` when it waits on none. */
+	/** Ends a turn of `s1` on `failure`; the seconds until the continue it then waits on, or `false` when it waits on none. */
 	const endTurn = (file: ScheduledFile, auto: AutoContinue, failure: TurnFailure | null): number | false => {
 		auto.turnEnded("s1", failure);
 		const waiting = file.value.find(send => send.target.kind === "continue" && send.target.sessionId === "s1" && send.state.phase === "waiting");
-		return waiting ? (waiting.at - NOW) / MINUTE : false;
+		return waiting ? (waiting.at - NOW) / SECOND : false;
 	};
 
-	test("a transient fault holds the session for a retry, and faults in a row wait 1, 2, 4, 8, then 16 minutes; the sixth leaves it idle", () => {
+	test("a transient fault holds the session for a retry, and faults in a row wait 10 seconds, then 2, 4, 8, and 16 minutes; the sixth leaves it idle", () => {
 		const { file, auto, pending } = harness();
 		expect([endTurn(file, auto, dropped), pending(), auto.held("s1")]).toEqual([
-			1,
-			[[{ kind: "continue", sessionId: "s1", provider: "OpenAI Codex", cause: "transient" }, NOW + MINUTE, null, "waiting"]],
+			10,
+			[[{ kind: "continue", sessionId: "s1", provider: "OpenAI Codex", cause: "transient" }, NOW + 10 * SECOND, null, "waiting"]],
 			true,
 		]);
 		const waits = [];
@@ -208,8 +219,75 @@ describe("AutoContinue", () => {
 			auto.turnStarted("s1");
 			waits.push(endTurn(file, auto, dropped));
 		}
-		expect([waits, pending(), auto.held("s1")]).toEqual([[2, 4, 8, 16, false], [], false]);
-		expect(endTurn(file, auto, dropped)).toBe(1);
+		expect([waits, pending(), auto.held("s1")]).toEqual([[120, 240, 480, 960, false], [], false]);
+		expect(endTurn(file, auto, dropped)).toBe(10);
+	});
+
+	describe("the first retry's timer", () => {
+		afterEach(() => void jest.useRealTimers());
+
+		/** A harness whose `s1` just dropped its connection, on fake timers that `pass` moves with its clock. */
+		const droppedHarness = () => {
+			jest.useFakeTimers();
+			const h = harness();
+			h.auto.turnEnded("s1", dropped);
+			const pass = async (ms: number): Promise<void> => {
+				h.fake.now += ms;
+				jest.advanceTimersByTime(ms);
+				await h.fake.sending;
+			};
+			return { ...h, pass };
+		};
+
+		test("sends the continue after 10 seconds with no minute tick, once, and leaves the second retry to the tick", async () => {
+			const { file, fake, auto, runner, pass } = droppedHarness();
+			await pass(10 * SECOND - 1);
+			expect(fake.sent).toEqual([]);
+			await pass(1);
+			expect([fake.sent, file.value]).toEqual([["s1: continue"], []]);
+			await runner.tick();
+			await pass(MINUTE);
+			expect(fake.sent).toEqual(["s1: continue"]);
+
+			auto.turnStarted("s1");
+			auto.turnEnded("s1", dropped);
+			await pass(2 * MINUTE);
+			expect(fake.sent).toHaveLength(1);
+			await runner.tick();
+			expect(fake.sent).toHaveLength(2);
+		});
+
+		test("a minute tick at the same moment does not send it twice", async () => {
+			const { fake, runner, pass } = droppedHarness();
+			fake.now += 10 * SECOND;
+			await Promise.all([runner.tick(), pass(10 * SECOND)]);
+			expect(fake.sent).toEqual(["s1: continue"]);
+		});
+
+		test("sends nothing once a turn started, the page canceled or moved the continue, or the server stopped", async () => {
+			const stops: ((auto: AutoContinue, file: ScheduledFile) => void)[] = [
+				auto => auto.turnStarted("s1"),
+				(_auto, file) => void file.apply({ op: "remove", id: file.value[0]!.id }, NOW),
+				(_auto, file) => void file.apply({ op: "update", send: { ...file.value[0]!, at: NOW + HOUR } }, NOW),
+				auto => auto.stop(),
+			];
+			for (const stop of stops) {
+				const h = droppedHarness();
+				stop(h.auto, h.file);
+				await h.pass(10 * SECOND);
+				expect(h.fake.sent).toEqual([]);
+			}
+		});
+
+		test("leaves the continue to a later tick while unattended work waits", async () => {
+			const { fake, runner, pass } = droppedHarness();
+			fake.holds = "The computer is busy.";
+			await pass(10 * SECOND);
+			expect(fake.sent).toEqual([]);
+			fake.holds = null;
+			await runner.tick();
+			expect(fake.sent).toEqual(["s1: continue"]);
+		});
 	});
 
 	test("a turn that ends cleanly or on a usage limit, an edited prompt, and End session start the retries over; a turn start does not", async () => {
@@ -228,6 +306,6 @@ describe("AutoContinue", () => {
 		await auto.limited("s1", anthropic(HOUR));
 		auto.turnStarted("s1");
 		waits.push(endTurn(file, auto, dropped));
-		expect(waits).toEqual([1, 2, false, 1, 2, 1, 1]);
+		expect(waits).toEqual([10, 120, false, 10, 120, 10, 10]);
 	});
 });

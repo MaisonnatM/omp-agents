@@ -16,7 +16,7 @@ const integrations: IntegrationsAnswer = {
 const facts = (pstack: PstackStatus): ToolsFacts => ({
 	github: { kind: "known", value: { state: "signed-in", account: "octocat" } },
 	integrations: { read: { data: integrations, at: 0 }, error: null, refreshing: false },
-	kit: { kind: "known", value: { pending: 0, kept: 0, total: 1, pstack } },
+	kit: { kind: "known", value: { pending: 0, kept: 0, total: 1, edited: [], pstack } },
 });
 const step = (pstack: PstackStatus): string => renderToStaticMarkup(<ToolsStep facts={facts(pstack)} onKitStep={() => {}} onRefresh={() => {}} refreshing={false} />);
 

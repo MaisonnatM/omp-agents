@@ -115,6 +115,7 @@
   `~/.omp/agent/AGENTS.md` and `~/.omp/agent/config.yml` appear even before they exist, marked `missing`.
   If omp cannot load `config.yml`, **Models**, **Agents**, and **omp settings** show omp's error and **Files** still lists the files, so you can fix the broken file there.
   Files from installed plugins and omp's bundled rules are left out.
+  **Starter kit lines you don't have**, above the list, names each starter kit file you edited that lacks lines of the kit's version, and opens to those lines; it shows only when there is one.
 - **Extensions** manages packages, contribution previews, cached marketplace catalogs, the skill registry, and discovery sources; see [Extensions](extensions.md).
 - The **Workflows** section lists your workflows: skills whose `SKILL.md` frontmatter tags them `workflow`, such as the starter kit's `ship` skill, which holds the steps `/ship` follows.
   Each shows its name, how to start it, `/<name>` when a command of the same name exists and `/skill:<name>` otherwise, and whether it is a user or a project skill.

@@ -59,6 +59,14 @@ export class ScheduledRunner {
 		}
 	}
 
+	/** Sends `id`, whose time `at` has come, ahead of the next tick, unless it was canceled, moved, or sent meanwhile, or unattended work waits. */
+	async sendDue(id: string, at: number): Promise<void> {
+		const { file, holdsUnattended } = this.#deps;
+		file.reload();
+		const due = file.value.some(send => send.id === id && send.at === at && send.state.phase === "waiting");
+		if (due && holdsUnattended() === null) await this.sendNow(id);
+	}
+
 	/** The waiting sends whose time came, soonest first, which the Resources page lists while unattended work waits. */
 	waiting(): WaitingWork[] {
 		const at = this.#deps.now();

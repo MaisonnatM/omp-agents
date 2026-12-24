@@ -8,12 +8,10 @@ import { attachToPullRequest, loadPullRequestOptions, markPullRequestFileViewed,
 import { InvalidPullRequestCommit, listPullRequestChanges, readPullRequestFile } from "../pull-request-files";
 import { loadPullRequestStack } from "../pull-request-stack";
 import {
-	type CheckedOutPullRequest,
 	MAX_PULL_REQUEST_ATTACHMENTS,
 	MAX_PULL_REQUEST_IMAGE_BYTES,
 	type OnRebaseStep,
 	type PullRequest,
-	type PullRequestCheckout,
 	type PullRequestRebase,
 	prKey,
 	type RebasedPullRequest,
@@ -26,7 +24,6 @@ import {
 	parseKeepRebasedChange,
 	parseMergeQueueChange,
 	parsePullRequestAttachment,
-	parsePullRequestCheckout,
 	parsePullRequestEdit,
 	parsePullRequestFilesQuery,
 	parsePullRequestQuery,
@@ -39,7 +36,7 @@ import type { MergeQueueAnswer, MergeQueueChange } from "../shared/merge-queue";
 import type { KeepRebasedAnswer, KeepRebasedChange } from "../shared/keep-rebased";
 import type { Handler, RouteKit, Routes } from "./route-kit";
 
-/** What the pull request routes hand on: the merge queue, through which every merge goes, review drafts, checkouts, which can start a session, and rebases, one repository at a time. */
+/** What the pull request routes hand on: the merge queue, through which every merge goes, review drafts, and rebases, one repository at a time. */
 export interface PullRequestRoutesEnv {
 	/** Apply `change` to the merge queue; answers the queued merges after it and what it merged, or rejects with why it refused. */
 	changeMergeQueue(change: MergeQueueChange): Promise<MergeQueueAnswer>;
@@ -47,8 +44,6 @@ export interface PullRequestRoutesEnv {
 	previewReviewDraft(pr: PullRequest): Promise<ReviewPreview>;
 	/** Posts the pull request's review draft once, first with the composer's `submit` applied, and answers it marked posted; rejects with why it cannot. */
 	postReviewDraft(pr: PullRequest, submit?: ReviewSubmit): Promise<ReviewDraft>;
-	/** Checks out the pull request at its place, a worktree with a new session on it or the checkout itself; rejects with why it refused. */
-	checkOutPullRequest(checkout: PullRequestCheckout): Promise<CheckedOutPullRequest>;
 	/** Rebases the pull request's branch onto its base and pushes it through the repository's pre-push hook, calling `onStep` as each step starts; rejects with why it refused or failed. */
 	rebasePullRequest(rebase: PullRequestRebase, onStep: OnRebaseStep): Promise<RebasedPullRequest>;
 	/** The repositories with **Keep rebased** on. */
@@ -171,21 +166,6 @@ export function pullRequestRoutes({ get, media, write }: RouteKit, env: PullRequ
 		(err) => fail(409, errorText(err)),
 	);
 
-	/** `PUT /api/pull-request/checkout`: `PullRequestCheckout`; answers a `CheckedOutPullRequest`, or 409 with why it refused. */
-	const pullRequestCheckout = write(
-		async (body) => {
-			const checkout = checked(
-				parsePullRequestCheckout(body),
-				"Expected { owner, repo, number, cwd, place } with cwd an absolute directory, place worktree or here, and an optional one-word skill",
-			);
-			if (checkout instanceof Response) return checkout;
-			const cwd = await directoryOf(checkout.cwd);
-			return cwd ? { ...checkout, cwd } : fail(404, `${checkout.cwd.trim()} is not a directory.`);
-		},
-		env.checkOutPullRequest,
-		(err) => fail(409, errorText(err)),
-	);
-
 	const rebaseWrite = write(
 		async (body) => {
 			const rebase = checked(parsePullRequestRebase(body), "Expected { owner, repo, number, cwd } with cwd an absolute directory");
@@ -211,7 +191,6 @@ export function pullRequestRoutes({ get, media, write }: RouteKit, env: PullRequ
 		"/api/favicon": { GET: favicon },
 		"/api/link-preview": { GET: linkPreview },
 		"/api/pull-request/attachment": { PUT: pullRequestAttach },
-		"/api/pull-request/checkout": { PUT: pullRequestCheckout },
 		"/api/pull-request/rebase": { PUT: pullRequestRebase },
 		"/api/pull-request/viewed": { PUT: pullRequestViewed },
 		"/api/merge-queue": { PUT: mergeQueue },

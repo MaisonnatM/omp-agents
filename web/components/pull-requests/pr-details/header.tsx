@@ -28,7 +28,6 @@ import { useMergeController } from "../use-merge-controller";
 import { WithdrawnApprovalTag } from "../withdrawn-approval";
 import { withReviewer } from "../../../pull-requests-model";
 import type { DetailContentProps, Placement } from "./detail-props";
-import { CheckoutMenu } from "./checkout-menu";
 import { StackPopover } from "./stack";
 import { SessionChip } from "../../session-chip";
 
@@ -197,7 +196,6 @@ export function DetailHeader({ pr, detail, stack, others, sessions, onOpen, onPi
 						<StateIcon aria-hidden className="size-3.5" />{control.kind === "merged" ? "Merged" : "Closed"}
 					</span>
 				)}
-				<CheckoutMenu pr={pr} cwd={cwd} onOpen={onOpen} />
 				{approvable && (
 					<Tooltip content="Approve">
 						<Button size="xs" variant="outline" className={ACTION_BUTTON} leadingIcon={IconCheckmark1} aria-label="Approve" loading={approve.pending} onClick={() => approve.run()}>

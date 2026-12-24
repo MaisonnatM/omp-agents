@@ -22,7 +22,7 @@
   It never tries again on its own.
 - A message whose session was still resuming when the dashboard stopped goes once the dashboard runs again; one that may already have reached its session fails instead, so it never arrives twice.
 - A scheduled message carries text only: **Send later** is off while the draft holds attached files or starts with a `!` or `$` command.
-- Sends go on the dashboard's minute tick, so a send can go up to a minute after its time.
+- Sends go on the dashboard's minute tick, so a send can go up to a minute after its time; only the first retry after a connection error goes right on time.
   A send whose time passed while the dashboard was closed goes at the first tick after it starts.
 - An agent can schedule a message to its own session, such as a check on CI in five minutes after it pushed a pull request.
   It shows above the composer like one you scheduled, with **Send now**, **Edit**, and **Cancel**, and arrives as your message would.
@@ -33,9 +33,9 @@
   It reads `omp usage` again then, and when every account of that provider has a used-up window, it waits until the soonest account's windows reset, one minute after, such as **Continues when Anthropic 5h resets · Today at 14:32** above the composer.
   Otherwise it waits as long as the provider's error asked, **Continues when Anthropic limit resets**; when the error names no wait, it tries again in one hour and the row says the provider did not say when its limit resets.
   Only the main agent's turn counts: a turn whose subagents hit the limit continues once the main agent's own turn ends on it, and the subagents get no continue of their own.
-- When a connection or provider fault ends a turn of a session the dashboard started, after omp's own retries inside the turn gave up, such as `Couldn't reach chatgpt.com (getaddrinfo ENOTFOUND)` or `Anthropic stream stalled while waiting for the next event`, the dashboard schedules `continue` too, one minute later, such as **Retries after a connection error to Anthropic · Today at 14:32**.
-  Each fault in a row waits twice as long as the one before: 1, 2, 4, 8, then 16 minutes.
-  After five retries in a row that each ended the same way, the dashboard schedules nothing and leaves the session idle; a fault after that starts over at one minute.
+- When a connection or provider fault ends a turn of a session the dashboard started, after omp's own retries inside the turn gave up, such as `Couldn't reach chatgpt.com (getaddrinfo ENOTFOUND)` or `Anthropic stream stalled while waiting for the next event`, the dashboard schedules `continue` too, 10 seconds later, such as **Retries after a connection error to Anthropic · Today at 14:32**.
+  Each further fault in a row waits longer: 2, 4, 8, then 16 minutes.
+  After five retries in a row that each ended the same way, the dashboard schedules nothing and leaves the session idle; a fault after that starts over at 10 seconds.
   A turn that ends any other way, an edited prompt, and **Archive session** start the count over, and so does a dashboard restart.
   A usage limit wins over a fault, so a `429` that names a used-up plan waits for the reset instead.
 - The row has **Send now**, **Edit**, and **Cancel**, as a scheduled message does.

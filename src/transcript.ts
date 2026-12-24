@@ -29,6 +29,8 @@ export interface StartingPrompt {
 	images: PromptImage[];
 }
 
+/** omp's `JOB_RESULT_CUSTOM_TYPE`: the entry holding the result of a tool call that finished in the background. */
+const JOB_RESULT = "job_result";
 const COLLAB_PROMPT = "collab-prompt";
 /** A peer's or the parent agent's message to this session; omp's `irc_message` event also carries relays this session only observes. */
 const IRC_INCOMING = "irc:incoming";
@@ -101,6 +103,31 @@ function artifactSave(toolName: unknown, isError: unknown, details: unknown): { 
 	if (toolName !== "artifact" || isError) return {};
 	const artifact = parseArtifactSave(details);
 	return artifact ? { artifact } : {};
+}
+
+/**
+ * The versions an `eval` result's cells saved through `tool.artifact(...)`, from its `details`. A cell records each call as a status
+ * event with its reply's length, and the save itself only in the view of a printed result, so a view counts only for a
+ * call that did not fail and whose reply it holds; a save the cell never printed leaves no record to show.
+ */
+function evalSaves(details: unknown): ArtifactSave[] {
+	if (!isObject(details) || !Array.isArray(details.cells)) return [];
+	return details.cells.flatMap((cell: unknown) => {
+		if (!isObject(cell) || !Array.isArray(cell.statusEvents) || !Array.isArray(cell.views)) return [];
+		const replies = cell.statusEvents.flatMap((event: unknown) => (isObject(event) && event.op === "artifact" && !event.hasError && event.error === undefined ? [event.chars] : []));
+		const saves: ArtifactSave[] = [];
+		for (const entry of cell.views as unknown[]) {
+			const value = isObject(entry) && isObject(entry.view) && entry.view.kind === "json" ? entry.view.value : null;
+			if (!isObject(value) || typeof value.text !== "string" || value.hasError) continue;
+			const save = parseArtifactSave(value.details);
+			const call = replies.indexOf(value.text.length);
+			// A result printed twice is one save.
+			if (!save || call < 0 || saves.some(other => sameValue(other, save))) continue;
+			replies.splice(call, 1);
+			saves.push(save);
+		}
+		return saves;
+	});
 }
 
 /** Whether two field values are equal, primitives by value and lists or records by contents. */
@@ -210,6 +237,9 @@ export class Transcript {
 				this.#settled.add(key);
 				return this.#applyMessage(key, { ...entry, role: "custom" }, false, null);
 			}
+			case "custom":
+				// A cell that went to the background reports its result here, after its call's own result.
+				return entry.customType === JOB_RESULT && isObject(entry.data) && isObject(entry.data.result) ? this.#upsertEvalSaves(str(entry.data.toolCallId), entry.data.toolName, entry.data.result.details) : [];
 			case "compaction":
 				return this.#upsert({ id, kind: "notice", level: "info", text: "Earlier context was compacted." });
 			case UNREAD_LINE: {
@@ -239,10 +269,13 @@ export class Transcript {
 			case "tool_execution_start":
 				return this.#upsertLiveTool(str(event.toolCallId), str(event.toolName), this.#callSummary(event.toolCallId, event.toolName, event.args, event.intent), "running");
 			case "tool_execution_end":
-				return this.#upsertLiveTool(str(event.toolCallId), str(event.toolName), undefined, event.isError ? "error" : "ok", {
-					...artifactSave(event.toolName, event.isError, isObject(event.result) ? event.result.details : undefined),
-					...this.#askResult(event.toolCallId, isObject(event.result) ? event.result.content : undefined),
-				});
+				return [
+					...this.#upsertLiveTool(str(event.toolCallId), str(event.toolName), undefined, event.isError ? "error" : "ok", {
+						...artifactSave(event.toolName, event.isError, isObject(event.result) ? event.result.details : undefined),
+						...this.#askResult(event.toolCallId, isObject(event.result) ? event.result.content : undefined),
+					}),
+					...this.#upsertEvalSaves(str(event.toolCallId), event.toolName, isObject(event.result) ? event.result.details : undefined),
+				];
 			case "agent_end":
 				// An interrupted turn ends without tool_execution_end for the call it cut off, or message_end for thinking still streaming.
 				return [...this.#items.values()].flatMap(item => {
@@ -323,7 +356,10 @@ export class Transcript {
 			case "toolResult": {
 				const callId = str(message.toolCallId);
 				if (callId) this.#settled.add(`tool:${callId}`);
-				return this.#upsertTool(callId, str(message.toolName), undefined, message.isError ? "error" : "ok", { ...imagesOf(message.content), ...artifactSave(message.toolName, message.isError, message.details), ...this.#askResult(callId, message.content) });
+				return [
+					...this.#upsertTool(callId, str(message.toolName), undefined, message.isError ? "error" : "ok", { ...imagesOf(message.content), ...artifactSave(message.toolName, message.isError, message.details), ...this.#askResult(callId, message.content) }),
+					...this.#upsertEvalSaves(callId, message.toolName, message.details),
+				];
 			}
 			case "bashExecution":
 				return this.#upsert({ id: key, kind: "user", text: shellRun(message), skill: null, from: null, entryId: null });
@@ -374,6 +410,12 @@ export class Transcript {
 	): Item[] {
 		if (!callId || this.#settled.has(`tool:${callId}`)) return [];
 		return this.#upsertTool(callId, name, summary, status, result);
+	}
+
+	/** Each artifact version an `eval` call saved, as the `artifact` call its cell made; a cell that failed after a save still saved it. */
+	#upsertEvalSaves(callId: string | undefined, toolName: unknown, details: unknown): Item[] {
+		if (!callId || toolName !== "eval") return [];
+		return evalSaves(details).flatMap((artifact, index) => this.#upsertTool(`${callId}:artifact:${index}`, "artifact", artifact.title, "ok", { artifact }));
 	}
 
 	/** Tool calls show up as content blocks, execution events, and result messages; merge them by call id. */

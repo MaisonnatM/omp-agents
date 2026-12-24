@@ -4,6 +4,7 @@
  */
 import { IconConsole } from "central-icons";
 import { useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { type BackgroundJob, jobProgress, type JobProgress, jobTimeLeft } from "../../src/shared/jobs";
 import { QUICK_TOOLTIP_DELAY, Tooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
@@ -65,6 +66,12 @@ export function JobsSection({ jobs }: { jobs: readonly BackgroundJob[] }) {
 
 function JobRow({ job }: { job: BackgroundJob }) {
 	const [open, setOpen] = useState(() => failed(job));
+	const row = useRef<HTMLLIElement>(null);
+	const toggle = (): void => {
+		flushSync(() => setOpen(shown => !shown));
+		// The section cuts its list at a maximum height, so a row unfolded near the cut would open out of sight.
+		row.current?.scrollIntoView({ block: "nearest" });
+	};
 	// A job that fails while you look unfolds once, and stays as you leave it after that.
 	const wasFailed = useRef(failed(job));
 	useEffect(() => {
@@ -76,12 +83,12 @@ function JobRow({ job }: { job: BackgroundJob }) {
 	const progress = jobProgress(job.lines);
 	const last = job.lines.at(-1);
 	return (
-		<li className="rounded-md">
+		<li ref={row} className="rounded-md">
 			<button
 				type="button"
 				{...activityControl("overview.job")}
 				aria-expanded={open}
-				onClick={() => setOpen(shown => !shown)}
+				onClick={toggle}
 				className={cn(
 					"group/job grid w-full min-w-0 grid-cols-[1rem_minmax(0,1fr)] gap-x-2.5 gap-y-[3px] rounded-md px-2 py-[7px] text-left text-[13px] leading-5 outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
 					open && "rounded-b-none bg-muted",
@@ -153,7 +160,7 @@ function ProgressLine({ job, progress, elapsed }: { job: BackgroundJob; progress
 	);
 }
 
-/** The job's last lines, wrapped, scrolled to the newest as they come while you have not scrolled up. */
+/** The job's last lines, wrapped, scrolled to the newest as they come while you have not scrolled up; short enough that the whole unfolded job fits in the section's maximum height. */
 function JobTail({ job }: { job: BackgroundJob }) {
 	const box = useRef<HTMLDivElement>(null);
 	const pinned = useRef(true);
@@ -169,7 +176,7 @@ function JobTail({ job }: { job: BackgroundJob }) {
 					const el = event.currentTarget;
 					pinned.current = el.scrollHeight - el.scrollTop - el.clientHeight < 4;
 				}}
-				className="max-h-[262px] overflow-auto rounded-md border border-border bg-background px-2 py-1.5 font-mono text-[11px] leading-4 text-foreground"
+				className="max-h-40 overflow-auto rounded-md border border-border bg-background px-2 py-1.5 font-mono text-[11px] leading-4 text-foreground"
 			>
 				{job.lines.length === 0 ? (
 					<div className="text-muted-foreground">No output yet</div>
