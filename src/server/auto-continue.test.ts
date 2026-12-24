@@ -204,7 +204,7 @@ describe("AutoContinue", () => {
 		return waiting ? (waiting.at - NOW) / SECOND : false;
 	};
 
-	test("a transient fault holds the session for a retry, and faults in a row wait 10 seconds, then 2, 4, 8, and 16 minutes; the sixth leaves it idle", () => {
+	test("a transient fault holds the session for a retry, and faults in a row wait 10 seconds, then 2, 4, 8, and 16 minutes, then an hour 12 times; the next leaves it idle", () => {
 		const { file, auto, pending } = harness();
 		expect([endTurn(file, auto, dropped), pending(), auto.held("s1")]).toEqual([
 			10,
@@ -212,14 +212,14 @@ describe("AutoContinue", () => {
 			true,
 		]);
 		const waits = [];
-		for (let fault = 0; fault < 5; fault++) {
+		for (let fault = 0; fault < 17; fault++) {
 			const id = file.value[0]!.id;
 			file.claim(id);
 			file.sent(id);
 			auto.turnStarted("s1");
 			waits.push(endTurn(file, auto, dropped));
 		}
-		expect([waits, pending(), auto.held("s1")]).toEqual([[120, 240, 480, 960, false], [], false]);
+		expect([waits, pending(), auto.held("s1")]).toEqual([[120, 240, 480, 960, ...Array(12).fill(3600), false], [], false]);
 		expect(endTurn(file, auto, dropped)).toBe(10);
 	});
 

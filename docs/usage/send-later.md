@@ -34,8 +34,8 @@
   Otherwise it waits as long as the provider's error asked, **Continues when Anthropic limit resets**; when the error names no wait, it tries again in one hour and the row says the provider did not say when its limit resets.
   Only the main agent's turn counts: a turn whose subagents hit the limit continues once the main agent's own turn ends on it, and the subagents get no continue of their own.
 - When a connection or provider fault ends a turn of a session the dashboard started, after omp's own retries inside the turn gave up, such as `Couldn't reach chatgpt.com (getaddrinfo ENOTFOUND)` or `Anthropic stream stalled while waiting for the next event`, the dashboard schedules `continue` too, 10 seconds later, such as **Retries after a connection error to Anthropic · Today at 14:32**.
-  Each further fault in a row waits longer: 2, 4, 8, then 16 minutes.
-  After five retries in a row that each ended the same way, the dashboard schedules nothing and leaves the session idle; a fault after that starts over at 10 seconds.
+  Each further fault in a row waits longer: 2, 4, 8, then 16 minutes, then an hour each time, 12 times.
+  After 17 retries in a row, about 12 hours, that each ended the same way, the dashboard schedules nothing and leaves the session idle; a fault after that starts over at 10 seconds.
   A turn that ends any other way, an edited prompt, and **Archive session** start the count over, and so does a dashboard restart.
   A usage limit wins over a fault, so a `429` that names a used-up plan waits for the reset instead.
 - The row has **Send now**, **Edit**, and **Cancel**, as a scheduled message does.
