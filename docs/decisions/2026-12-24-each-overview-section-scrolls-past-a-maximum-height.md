@@ -7,6 +7,7 @@ governs:
   - web/components/session-details.tsx
   - web/components/overview-section.tsx
 supersedes: [2026-11-13-the-session-card-moves-to-an-overview-tab]
+coexists: [2026-11-11-a-new-artifact-version-opens-the-artifacts-tab, 2026-11-11-the-todos-card-drops-the-todo-list-and-ship-steps, 2026-11-16-subagents-show-and-open-in-the-right-sidebar, 2026-11-19-the-linear-tab-opens-behind-the-tab-on-screen-when-a-session-links-an-issue]
 ---
 
 # Each Overview section scrolls past a maximum height
@@ -22,7 +23,7 @@ That tab, its place, and its folding headers stay as that record chose them; onl
 
 A long list shows its first rows, and its cut edge fades to say there is more.
 A short list looks as before.
-An unfolded job's output scrolls inside the Jobs section, which itself scrolls.
+An unfolded job's output scrolls inside the Jobs section, which itself scrolls, so that output is short enough for the whole job to fit in the section.
 
 ## Confirmation
 

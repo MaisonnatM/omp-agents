@@ -37,7 +37,7 @@ export function OverviewSection({ title, count, detail, open, onToggle, fold, ch
 				{detail && <div className="pointer-events-none flex shrink-0 items-center gap-0.5 pr-1.5 text-[11px] tabular-nums [&_button]:pointer-events-auto">{detail}</div>}
 			</div>
 			<CollapsibleContent keepMounted className="h-(--collapsible-panel-height) overflow-hidden transition-[height] duration-200 ease-out data-ending-style:h-0 data-starting-style:h-0 motion-reduce:transition-none">
-				<div className="scroll-fade max-h-80 overflow-y-auto">{children}</div>
+				<div className="scroll-fade max-h-80 scroll-py-6 overflow-y-auto">{children}</div>
 			</CollapsibleContent>
 		</Collapsible>
 	);
