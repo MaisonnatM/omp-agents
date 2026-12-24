@@ -19,6 +19,7 @@ Cosmetic changes one color, spacing, radius, or piece of copy on a layout that s
 Say too whether it is open or settled.
 Open leaves the look to you: a structural ask, a new section, an illustration, or a remark such as "cheap" or "not great" that names no fix.
 Settled names the change, such as "move the button right" or a picked variant with its tweaks.
+For an open ask, read `skill://framing` and check the base before step 2.
 
 Output: the sentence, in your reply.
 
@@ -26,6 +27,7 @@ Output: the sentence, in your reply.
 
 Run `bun ~/.omp/agent/scripts/design-guide.ts show` and `read` the example images of the surface you change.
 The guide holds this project's look, its own inspirations, and the screens the user accepted and rejected; each project has its own, so never carry one project's inspirations to another.
+Name the rejections that cover this surface, and start from a structure none of them used.
 When the project has none, write `.omp/design/guide.md` in its main checkout from its existing screens and decision records, with the sections Look, Inspirations, Reuse, and Rules from his verdicts, and show it to the user with your first round; keep it out of git when the repository keeps `.omp` out.
 
 Before the first edit, write a reference note:
@@ -76,9 +78,11 @@ Every round, screenshot each changed page, variant, and step 4 page in the state
 For an open ask, spawn `task` with `agent: "taste-judge"` before the user sees the round.
 The assignment holds the user's request in their words, the project's path, the path of each finished screenshot under its variant's name, and step 2's `Reference:`, `Borrow:`, and `Adapt:` lines; leave out your own opinion.
 Fix what fails, or take another direction when it says so, then spawn a fresh judge; stop after the second verdict.
-Rough variants skip the judge, since they settle a structure, and so does a settled ask.
+Rough variants go to one judge together, in one assignment: replace each `FAIL` with another structure, then show what still fails after the second verdict with the judge's reason beside it, since the judge can be wrong.
+A settled ask skips the judge.
 
 When the user accepts or rejects a look, record it before the next edit: `bun ~/.omp/agent/scripts/design-guide.ts add --verdict accepted|rejected --image <the screenshot he saw> --surface <name> --quote <his words> --lesson <the rule>`.
+Add `--guess` when he gave no reason and the lesson is yours.
 When a verdict contradicts a rule of the guide, change that rule too.
 
 The critique runs once the user approves the direction: by saying so, or by asking to merge, to mark the PR ready, or to ship.

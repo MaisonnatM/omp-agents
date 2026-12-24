@@ -4,6 +4,11 @@ Each update to omp-agents adds a few lines here, newest first, in everyday words
 The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-12-24
+- When you ask for something open, such as "improve this" or "make 5 protos", agents now first check that the base is right, such as a character's skeleton or a page's structure, and tell you in a few lines when it should be redone before any polish. A precise request still starts at once.
+- On a big subject, a second agent now looks for the one reason the plan would fail before anything is built; you only see that objection when it holds.
+- Rough design drafts now also go through the taste check before you see them.
+- The sites and images you name as models are now kept in the project's design guide, once each, and agents say when a noted reason for a refusal is their own guess.
+- At the end of a big piece of work, agents may now give you one idea you did not ask for, with its reason, instead of a list of up to three later ideas.
 - Agents now ask you fewer and shorter questions: they decide alone what is easy to undo, no longer mark or pick an answer for you, always let you say you don't know, and give their opinion once you have answered.
 - Fixed: a new session no longer waits, sometimes for many minutes, while the dashboard deletes the folder of a session that ended. The files now go in the background.
 - Fixed: the ship workflow no longer asks for the same tests again when their command only sets the place in the queue, hides npm's own lines, lists files in braces, or names files with a quoted star.

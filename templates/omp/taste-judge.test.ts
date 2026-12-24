@@ -89,4 +89,22 @@ describe("design-guide", () => {
 		expect(shown).toContain('He said: "cheap"');
 		expect(shown).toContain(".omp/design/examples/rejected-home-hero-shot-2.png)");
 	});
+
+	test("keeps each source once, whatever the form of its address, and marks a guess", () => {
+		const project = join(dir, "sources");
+		mkdirSync(join(project, ".omp/design"), { recursive: true });
+		execFileSync("git", ["init", "-q", project]);
+		writeFileSync(join(project, ".omp/design/guide.md"), "# Look\nQuiet.\n");
+		const source = (url: string, ...rest: string[]) => run(project, "source", "--url", url, "--name", "Linear", "--likes", "the hero", ...rest);
+		expect(source("https://linear.app/", "--guess").exitCode).toBe(0);
+		expect(source("http://www.linear.app?ref=x").stdout.toString()).toContain("Already there");
+		expect(source("https://linear.app/customers").exitCode).toBe(0);
+		expect(source("https://figma.com/design/a?node-id=1").stdout.toString()).not.toContain("Already there");
+		expect(source("https://figma.com/design/a/?utm_source=x&node-id=2").stdout.toString()).not.toContain("Already there");
+		expect(source("https://figma.com/design/a?node-id=2").stdout.toString()).toContain("Already there");
+
+		const shown = run(project, "show").stdout.toString();
+		expect(shown.match(/^- Linear .*$/gm)).toEqual(["- Linear <https://linear.app/>: the hero (guess)", "- Linear <https://linear.app/customers>: the hero",
+			"- Linear <https://figma.com/design/a?node-id=1>: the hero", "- Linear <https://figma.com/design/a/?utm_source=x&node-id=2>: the hero"]);
+	});
 });
