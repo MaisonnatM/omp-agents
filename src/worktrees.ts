@@ -191,7 +191,13 @@ export class Worktrees {
 	/** Each checkout's measured disk use, by path, and the stamp it was measured at. */
 	readonly #sizes = new Map<string, { stamp: string; at: number; bytes: number }>();
 	readonly #starting = new Set<Promise<unknown>>();
-	constructor(private readonly env: WorktreesEnv) {}
+	/** The deletions waiting or under way, by the removing name of their checkout; they run one at a time. */
+	readonly #deleting = new Map<string, Promise<void>>();
+	#deletions: Promise<unknown> = Promise.resolve();
+	constructor(
+		private readonly env: WorktreesEnv,
+		private readonly deleteTree: (path: string) => Promise<void> = removeTree,
+	) {}
 
 	/** `allocatedUsage` of the checkout at `path`, reused for {@link SIZE_TTL_MS} while its directory, index, and dependencies stay unchanged. */
 	async #usage(path: string, signal?: AbortSignal): Promise<number> {
@@ -225,7 +231,23 @@ export class Worktrees {
 		return next;
 	}
 
-	/** A start already underway finishes registering before removal snapshots; new starts wait only for removal. */
+	/** Deletes the checkout of `repository` at `removing`, as {@link deleteMovedOut} does, outside the checkout chain, so no start waits for its files. */
+	#delete(repository: string, removing: string): Promise<void> {
+		const underWay = this.#deleting.get(removing);
+		if (underWay) return underWay;
+		const deletion = this.#deletions.then(() => deleteMovedOut(repository, removing, this.deleteTree)).finally(() => this.#deleting.delete(removing));
+		this.#deleting.set(removing, deletion);
+		this.#deletions = deletion.catch(() => {});
+		return deletion;
+	}
+
+	/** Resolves once every checkout change and deletion asked for so far has ended. */
+	async settled(): Promise<void> {
+		await this.checkout(async () => {});
+		await this.#deletions;
+	}
+
+	/** A start already underway finishes registering before removal snapshots; new starts wait only until the removed checkouts are moved aside, not for their files to go. */
 	async start<T>(task: () => Promise<T>, checkout: boolean): Promise<T> {
 		// A removal queued while this waited would otherwise take the checkout chain ahead of this start and wait for it.
 		// A removal that failed answers its own caller; this start only waits for it to end.
@@ -413,7 +435,10 @@ export class Worktrees {
 		const listingOf = await probeEach(repositories, async repository => {
 			// A removal a stop cut short is no checkout of yours; it goes behind the removals under way.
 			const all = await worktreesOf(repository);
-			void this.checkout(() => this.#sweep(repository, all)).catch((err: unknown) => console.error(`omp-agents: could not finish removing worktrees of ${displayPath(repository)}: ${errorText(err)}`));
+			const failed = (err: unknown) => console.error(`omp-agents: could not finish removing worktrees of ${displayPath(repository)}: ${errorText(err)}`);
+			void this.checkout(async () => {
+				for (const path of await this.#sweep(repository, all)) void this.#delete(repository, path).catch(failed);
+			}).catch(failed);
 			const listed = all.filter(registration => !REMOVING.test(registration.path));
 			return { listed, mainPath: listed[0] ? await canonical(listed[0].path) : "" };
 		});
@@ -571,32 +596,43 @@ export class Worktrees {
 		const removal = this.checkout(async () => {
 			await Promise.allSettled([...this.#starting]);
 			const snapshot = await this.#snapshot();
-			const results: WorktreeRemovalResult[] = [];
+			const results: { result: WorktreeRemovalResult; removing: string | null }[] = [];
 			for (const confirmed of plans) {
 				const current = await this.preview(confirmed, snapshot);
 				const blockers = [...current.blockers];
 				if (current.kind !== "unreadable" && current.confirmation !== confirmed.confirmation) blockers.push({ code: "drift", message: "The checkout or loss plan changed. Review a new confirmation." });
 				const result: WorktreeRemovalResult = { repository: confirmed.repository, path: confirmed.path, removed: false, blockers, error: null };
+				let removing: string | null = null;
 				if (!blockers.length && current.kind !== "unreadable") {
 					try {
 						if (current.kind === "registration") await runChecked(["git", "-C", current.repository, "worktree", "remove", "--", current.path], { timeoutMs: 30000 });
-						else await moveOut(current.repository, current.path);
+						else removing = await moveOut(current.repository, current.path);
 						result.removed = true;
-						console.log(`omp-agents: removed the worktree ${displayPath(current.path)} for ${by}`);
 					} catch (err) {
 						result.error = errorText(err);
 					}
 				}
-				results.push(result);
+				results.push({ result, removing });
 			}
 			return results;
 		});
 		this.#removing = removal;
+		let moved: Awaited<typeof removal>;
 		try {
-			return await removal;
+			moved = await removal;
 		} finally {
 			if (this.#removing === removal) this.#removing = null;
 		}
+		return Promise.all(moved.map(async ({ result, removing }) => {
+			if (!result.removed) return result;
+			try {
+				if (removing !== null) await this.#delete(await canonical(result.repository), removing);
+			} catch (err) {
+				return { ...result, removed: false, error: errorText(err) };
+			}
+			console.log(`omp-agents: removed the worktree ${displayPath(result.path)} for ${by}`);
+			return result;
+		}));
 	}
 
 	/**
@@ -653,10 +689,12 @@ export class Worktrees {
 	}
 
 	/**
-	 * Finishes each removal of `repository` that a stop cut short: a checkout still registered under its removing name,
-	 * and the files an older server left once it had dropped the registration, which only their `.git` file ties to it.
+	 * The checkouts of `repository` whose removal a stop cut short, left to delete: one still registered under its removing
+	 * name, which lets go of its branch here, and the files an older server left once it had dropped the registration, which
+	 * only their `.git` file ties to it.
 	 */
-	async #sweep(repository: string, listed: Registration[]): Promise<void> {
+	async #sweep(repository: string, listed: Registration[]): Promise<string[]> {
+		const left: string[] = [];
 		// A registration whose directory is gone holds nothing to lose once a branch keeps its commit; git would list it each time.
 		for (const registration of listed) {
 			if (registration.prunable === null || registration.locked !== null || registration.main) continue;
@@ -665,16 +703,22 @@ export class Worktrees {
 		}
 		const present = listed.filter(registration => registration.prunable === null);
 		const registered = new Set(await Promise.all(present.map(registration => canonical(registration.path))));
-		for (const path of registered) if (REMOVING.test(path)) await finishMoveOut(repository, path);
+		for (const path of registered) {
+			// One already being deleted let go of its branch when it moved.
+			if (!REMOVING.test(path) || this.#deleting.has(path)) continue;
+			await letGoOfBranch(repository, path);
+			left.push(path);
+		}
 		const admin = join(repository, "worktrees");
 		for (const parent of new Set([...registered].map(path => dirname(path)))) {
 			for (const name of await readdir(parent).catch(() => [] as string[])) {
 				const path = join(parent, name);
 				if (!REMOVING.test(name) || registered.has(path)) continue;
 				const pointer = /^gitdir: (.+)$/m.exec(await readFile(join(path, ".git"), "utf8").catch(() => ""))?.[1];
-				if (pointer && dirname(await canonical(pointer)) === admin) await removeTree(path);
+				if (pointer && dirname(await canonical(pointer)) === admin) left.push(path);
 			}
 		}
+		return left;
 	}
 }
 
@@ -682,26 +726,31 @@ export class Worktrees {
 const REMOVING = /\.removing-[0-9a-f]{8}$/;
 
 /**
- * Removes the linked worktree at `path`, which {@link Worktrees.preview} just found clean. Git moves it to a sibling
- * name, so `path` is never half deleted, then {@link finishMoveOut} deletes it.
+ * Moves the linked worktree at `path`, which {@link Worktrees.preview} just found clean, to a sibling name, which it
+ * returns, and lets go of its branch, so `path` is never half deleted and both are free before {@link deleteMovedOut} runs.
  * `git worktree remove` deletes the files before the registration, and its 30-second limit cut yampa's `node_modules` short.
  */
-async function moveOut(repository: string, path: string): Promise<void> {
+async function moveOut(repository: string, path: string): Promise<string> {
 	const removing = `${path}.removing-${randomUUID().slice(0, 8)}`;
 	await runChecked(["git", "-C", repository, "worktree", "move", "--", path, removing], { timeoutMs: 30000 });
-	await finishMoveOut(repository, removing);
+	await letGoOfBranch(repository, removing);
+	return removing;
 }
 
-/**
- * Deletes the checkout of `repository` registered at `removing`: it lets go of its branch, then its files go, then its
- * registration. A stop at any step leaves it registered under its removing name, holding no branch once its files start
- * to go, so the next {@link Worktrees.inventory} finishes it.
- */
-async function finishMoveOut(repository: string, removing: string): Promise<void> {
+/** Detaches the checkout of `repository` registered at `removing` from its branch, which can then be checked out elsewhere. */
+async function letGoOfBranch(repository: string, removing: string): Promise<void> {
 	const admin = await registrationOf(repository, removing);
 	// `update-ref` changes no file and runs no hook, as `git checkout --detach` would.
 	if (admin) await runChecked(["git", "--git-dir", admin, "update-ref", "--no-deref", "HEAD", "HEAD"]);
-	await removeTree(removing);
+}
+
+/**
+ * Deletes the files of the checkout of `repository` at `removing`, then its registration, if it still has one. A stop at
+ * any step leaves it registered under its removing name, so the next {@link Worktrees.inventory} finishes it.
+ */
+async function deleteMovedOut(repository: string, removing: string, deleteTree: (path: string) => Promise<void>): Promise<void> {
+	const admin = await registrationOf(repository, removing);
+	await deleteTree(removing);
 	if (admin) await rm(admin, { recursive: true, force: true });
 }
 
