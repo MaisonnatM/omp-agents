@@ -21,6 +21,7 @@ import type { SessionFiles } from "./session-files";
 import type { UsagePoll } from "./usage-poll";
 import type { PrivateDeleting, SetAsideChange } from "../shared/notices";
 import type { Project } from "../shared/projects";
+import type { SyncProblem } from "../shared/settings-sync";
 
 /** The dashboard's parts the bell's checks read. */
 export interface NoticeSourcesDeps {
@@ -43,6 +44,8 @@ export interface NoticeSourcesDeps {
 	setAsides(): SetAsideChange[];
 	/** Every project, archived ones too. */
 	projects(): readonly Project[];
+	/** Why settings sync waits on the user, or `null`. */
+	syncProblem(): SyncProblem | null;
 }
 
 export function noticeSources(deps: NoticeSourcesDeps): NoticeSources {
@@ -96,6 +99,7 @@ export function noticeSources(deps: NoticeSourcesDeps): NoticeSources {
 		privateDeletes: deps.privateDeletes,
 		setAsides: deps.setAsides,
 		doneProjects: () => doneProjectsOf(deps.projects()),
+		syncProblem: deps.syncProblem,
 		now: Date.now,
 	};
 }

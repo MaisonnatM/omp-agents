@@ -4,6 +4,7 @@ import type { PullRequestSummary } from "../src/shared/github";
 import type { YourMove } from "../src/shared/moves";
 import { type Notice, type UpdateSubject, usesClause } from "../src/shared/notices";
 import { hashForSession } from "../src/shared/sessions";
+import type { SyncProblem } from "../src/shared/settings-sync";
 import { folderName, providerLabel } from "./labels";
 import { moveAction } from "./pull-requests-model";
 import type { PullRequestActionId } from "../src/pull-request-actions";
@@ -197,6 +198,17 @@ export function presentNotice(notice: Notice, now: number): NoticePresentation {
 				// You asked for it, and the last step is often ticked by an agent while you look elsewhere.
 				toast: { kind: "news", duration: Infinity },
 			};
+		case "sync":
+			return {
+				...NEWS,
+				source: "updates",
+				...syncWords(notice),
+				failed: notice.problem === "failed",
+				link: { href: hashForSettings("sync"), external: false },
+				face: { kind: "warning" },
+				// It comes from a sync that ran on its own, which you may not watch.
+				toast: { kind: "news", duration: Infinity },
+			};
 		case "private-deleting":
 			return {
 				...NEWS,
@@ -281,6 +293,27 @@ export function presentNotice(notice: Notice, now: number): NoticePresentation {
 						: { kind: "update", updating: status.state === "updating", ready: status.state === "available" || status.state === "failed" },
 				toast: { kind: "update", dismissedElsewhere: notice.seen && status.state === "available" },
 			};
+		}
+	}
+}
+
+/** How a settings sync that waits on you words itself. */
+function syncWords(problem: SyncProblem): { headline: string; preview: string } {
+	switch (problem.problem) {
+		case "conflict": {
+			const { paths } = problem;
+			return {
+				headline: "Sync needs your choice",
+				preview: `${paths.length === 1 ? "1 file" : `${paths.length} files`} changed both here and on another machine. Nothing was overwritten, and sync waits until you choose: ${paths.join(", ")}`,
+			};
+		}
+		case "held":
+			return { headline: "Sync is paused", preview: `It would delete ${problem.deletes} files from your other machines. Open Sync to see them, and press Sync if you meant it.` };
+		case "failed":
+			return { headline: "Sync keeps failing", preview: problem.error };
+		default: {
+			const unhandled: never = problem;
+			return unhandled;
 		}
 	}
 }

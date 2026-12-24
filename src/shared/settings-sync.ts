@@ -109,11 +109,24 @@ export interface SyncConflict {
 	remote: string | null;
 }
 
-/** What the last sync did: the files it changed here (`received`) and on the remote (`sent`). */
+/**
+ * What the last sync did: the files it changed here (`received`) and on the remote (`sent`). One that ran on its own is
+ * `held` when it would have deleted more than {@link MAX_AUTO_DELETES} files, `deletes`, from the remote; it changed nothing.
+ */
 export type SyncOutcome =
 	| { kind: "synced"; at: number; received: string[]; sent: string[]; skipped: SyncSkip[] }
 	| { kind: "conflict"; at: number; conflicts: SyncConflict[]; skipped: SyncSkip[] }
+	| { kind: "held"; at: number; deletes: string[] }
 	| { kind: "failed"; at: number; error: string };
+
+/** How often a sync runs on its own, once the user ran the first one. */
+export const AUTO_SYNC_MINUTES = 10;
+
+/** The most files a sync that runs on its own deletes from the remote, and so from every other machine: an emptied or unreadable directory here must not empty theirs. */
+export const MAX_AUTO_DELETES = 20;
+
+/** Why sync waits on the user: conflicting files to choose a side for, a sync held for its many deletions, or syncs that keep failing. */
+export type SyncProblem = { problem: "conflict"; paths: string[] } | { problem: "held"; deletes: number } | { problem: "failed"; error: string };
 
 /** `GET /api/sync`. */
 export interface SyncAnswer {
@@ -156,5 +169,6 @@ const isConflict: Guard<SyncConflict> = fields<SyncConflict>({ path: isString, i
 export const isSyncOutcome: Guard<SyncOutcome> = tagged<SyncOutcome, "kind">("kind", {
 	synced: { at: isNumber, received: arrayOf(isString), sent: arrayOf(isString), skipped: arrayOf(isSkip) },
 	conflict: { at: isNumber, conflicts: arrayOf(isConflict), skipped: arrayOf(isSkip) },
+	held: { at: isNumber, deletes: arrayOf(isString) },
 	failed: { at: isNumber, error: isString },
 });

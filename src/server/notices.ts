@@ -10,6 +10,7 @@ import type { DashboardNews, DashboardUpdateOutcome } from "../shared/dashboard-
 import type { PlanUsage } from "../shared/models";
 import type { CreditsSubject, ModelUpdate, Notice, NoticeKind, NoticeOp, NoticeStatus, NoticeSubject, PrivateDeleting, ProjectDone, SetAsideChange, StoppedSession, UpdateSubject } from "../shared/notices";
 import { usesClause } from "../shared/notices";
+import type { SyncProblem } from "../shared/settings-sync";
 import type { RebaseStop } from "../shared/keep-rebased";
 import { planProgress, type Project } from "../shared/projects";
 import type { ErroredRun } from "../routine-health";
@@ -53,6 +54,8 @@ export interface NoticeSources {
 	setAsides(): SetAsideChange[];
 	/** The projects that asked for a notice once their plan is done, and whose plan is, as {@link doneProjectsOf} picks them. */
 	doneProjects(): ProjectDone[];
+	/** Why settings sync waits on the user, or `null`. */
+	syncProblem(): SyncProblem | null;
 	now(): number;
 }
 
@@ -80,6 +83,8 @@ export const SET_ASIDE_KINDS = ["set-aside"] as const satisfies readonly NoticeK
 export const MAX_SET_ASIDES = 20;
 /** The kinds the project list looks for each time it changes. */
 export const PROJECT_DONE_KINDS = ["project-done"] as const satisfies readonly NoticeKind[];
+/** The kinds settings sync looks for after each sync. */
+export const SYNC_KINDS = ["sync"] as const satisfies readonly NoticeKind[];
 
 const MARKS = ["seen", "read", "cleared"] as const;
 type Mark = (typeof MARKS)[number];
@@ -132,6 +137,7 @@ const LOOKED_FOR: Record<NoticeKind, string> = {
 	"private-deleting": "private sessions about to be deleted",
 	"set-aside": "agents' changes set aside",
 	"project-done": "projects whose plan is done",
+	sync: "a settings sync that waits on you",
 };
 
 /**
@@ -199,6 +205,12 @@ function stoppedNotices(sessions: StoppedSession[], at: number): Unscoped[] {
 function healthNotices(runs: ErroredRun[], at: number): Unscoped[] {
 	if (runs.length === 0) return [];
 	return [{ id: `routine-health:${runs.map(run => `${run.routineId}@${run.at}`).join(",")}`, at, kind: "routine-health", runs }];
+}
+
+/** The one notice for `problem`; a conflict's id names its files, so the syncs that find the same ones again are no news. */
+function syncNotices(problem: SyncProblem | null, at: number): Unscoped[] {
+	if (problem === null) return [];
+	return [{ id: problem.problem === "conflict" ? `sync:conflict:${problem.paths.join(",")}` : `sync:${problem.problem}`, at, kind: "sync", ...problem }];
 }
 
 /** The open projects of `projects` that asked for a notice once their plan is done, and whose plan has steps and all of them done. */
@@ -382,6 +394,8 @@ export class Notices {
 					this.#sources.doneProjects().map(each => ({ id: `project-done:${each.projectId}`, at: this.#sources.now(), kind: "project-done" as const, ...each })),
 					false,
 				);
+			case "sync":
+				return all(syncNotices(this.#sources.syncProblem(), this.#sources.now()), false);
 		}
 	}
 
