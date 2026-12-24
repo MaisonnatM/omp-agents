@@ -1,11 +1,12 @@
 ---
-status: accepted
+status: superseded
 date: 2026-11-13
 decision-makers: Maxence Maisonnat
 governs:
   - web/components/session-overview.tsx
   - web/components/session-details.tsx
 supersedes: [2026-10-28-files-images-and-sources-live-in-the-todos-card, 2026-11-03-subagents-live-in-the-todos-card, 2026-11-10-the-todos-card-floats-beside-the-messages-again]
+superseded-by: 2026-12-24-each-overview-section-scrolls-past-a-maximum-height
 ---
 
 # The Session card moves to an Overview tab in the session details sidebar

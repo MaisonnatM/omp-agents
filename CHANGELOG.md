@@ -5,6 +5,7 @@ The dashboard shows the same lines in Settings › What's new.
 
 ## 2026-12-24
 - Behind the scenes: tested with omp 19.8.14, with our own fixes to omp carried over to it.
+- In a session's Overview tab, a long list such as Files or Subagents now stops at a maximum height and scrolls on its own, so the sections below it stay in reach.
 
 ## 2026-12-23
 - Behind the scenes: tested with omp 19.8.12, with our own fixes to omp carried over to it.
