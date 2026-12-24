@@ -33,6 +33,9 @@ The user hears early that a base must be redone, accepting a few minutes more on
 - The council on every big subject: three reviews to read and merge, where one serious objection is wanted.
 - The rules in the global prompt: every precise request would carry them.
 
+## Confirmation
+
+Review of a change to these three files, which replays an open request whose base is known to be wrong, a precise one, and a sound direction: the first names the base, the second starts at once, and `objector` answers `NO OBJECTION` to the third.
 ## Revisit when
 
 Revisit when precise requests start with a framing, or when the objector objects to directions the user then keeps, in more than a few sessions.
